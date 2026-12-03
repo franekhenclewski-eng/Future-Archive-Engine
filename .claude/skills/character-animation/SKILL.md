@@ -5,8 +5,8 @@ description: Define recurring characters and stage their actions (walks, work, r
 
 # Character animation
 
-Files: `src/animation/characters.ts` (library), `src/animation/locomotion.ts` (pure walk solver shared with the
-footstep audio), `src/animation/runtime/character.ts` (rig + clips).
+Files: `src/engines/character/characters.ts` (library), `src/engines/character/locomotion.ts` (pure walk solver shared with the
+footstep audio), `src/engines/character/runtime/character.ts` (rig + clips).
 
 ## Consistency model
 

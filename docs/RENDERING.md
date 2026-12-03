@@ -43,7 +43,7 @@ The same spec renders to bit-identical frames. Third-party passes that use `Math
 texture) get a seeded PRNG per shot (`main.ts`). Checked by rendering S04 @1.2 s and S08 @2.0 s twice: identical
 PNG hashes.
 
-## Quality profiles (`src/rendering/profiles.ts`)
+## Quality profiles (`src/engines/render/profiles.ts`)
 
 | profile | size | MSAA | shadow map | AO | DOF | env reflections |
 |---|---|---|---|---|---|---|

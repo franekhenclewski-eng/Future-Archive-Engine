@@ -1,14 +1,14 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { STRUCTURES, ROLE_BEAT } from '../src/story/structures.js';
-import { STAGES, WORLDS, pickWorld } from '../src/story/worlds.js';
-import { composeFilm, speakable, fillTemplate } from '../src/story/composer.js';
-import { critiqueSpec } from '../src/story/critique.js';
-import { generateStory } from '../src/story/engine.js';
-import { isLocalUrl, localModel, refineNarration } from '../src/story/llm.js';
-import { validateSpec } from '../src/story/validate.js';
-import { environments } from '../src/3d/library/catalog.js';
+import { STRUCTURES, ROLE_BEAT } from '../src/engines/story/structures.js';
+import { STAGES, WORLDS, pickWorld } from '../src/engines/story/worlds.js';
+import { composeFilm, speakable, fillTemplate } from '../src/engines/story/composer.js';
+import { critiqueSpec } from '../src/engines/story/critique.js';
+import { generateStory } from '../src/engines/story/engine.js';
+import { isLocalUrl, localModel, refineNarration } from '../src/engines/story/llm.js';
+import { validateSpec } from '../src/engines/story/validate.js';
+import { environments } from '../src/engines/render/library/catalog.js';
 import { buildTimeline } from '../src/core/timeline.js';
 
 const BEATS = ['hook', 'setup', 'development', 'escalation', 'climax', 'resolution'];

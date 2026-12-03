@@ -1,7 +1,7 @@
 # Story rules — how a Future Archive file is written
 
-Rules marked **[validator]** are enforced by `src/story/validate.ts`, those marked **[critique]** by
-`src/story/critique.ts`, which runs inside every `fae validate`. The rest are review criteria for the script
+Rules marked **[validator]** are enforced by `src/engines/story/validate.ts`, those marked **[critique]** by
+`src/engines/story/critique.ts`, which runs inside every `fae validate`. The rest are review criteria for the script
 approval.
 
 ## Format
@@ -53,7 +53,7 @@ approval.
 - The end card names the archive number and title, and the file status.
 - Generated drafts (`fae new`) keep dates consistent automatically (tested), but still need a human read.
 
-## Narrative structures (story engine v2, `src/story/structures.ts`)
+## Narrative structures (story engine v2, `src/engines/story/structures.ts`)
 
 Nine shapes. Each is a list of 10 slots (role → schema beat, staging intent, location, tension, duration, line
 templates). `npm run fae -- structures` lists them.
@@ -74,7 +74,7 @@ Roles: hook, context, inciting, investigation, evidence, escalation, revelation,
 Intents (what the shot shows): establish, arrive, survey, instrument, operate, discover, examine, reaction,
 evidence, escalate, climax, aftermath, artifact. Shots carry this as `shot.story = { role, intent, tension }`.
 
-**Story worlds** (`src/story/worlds.ts`) group the locations one film uses, its cast and its vocabulary:
+**Story worlds** (`src/engines/story/worlds.ts`) group the locations one film uses, its cast and its vocabulary:
 
 - polar station (exterior + signal lab);
 - deep array (array exterior + control centre + observatory);

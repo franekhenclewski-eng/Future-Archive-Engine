@@ -36,7 +36,7 @@ sessions.
   `npm run fae -- validate <id>`. Anything the validator cannot catch belongs in the validator.
 - Colours, typography, loudness, safe areas, lens ranges and pacing come from `src/core/style.ts`. Never
   hard-code them elsewhere; update VISUAL_BIBLE.md in the same change.
-- New anchors/controls/props must be added to `src/3d/library/catalog.ts` (shared contract) *and* implemented
+- New anchors/controls/props must be added to `src/engines/render/library/catalog.ts` (shared contract) *and* implemented
   in the runtime, otherwise the validator and renderer disagree.
 - Look-dev loop for visual work: `npx tsx src/cli/lookdev.ts <id> preview S05:1.8 S09:2.1` → open the PNGs in
   `output/<id>/lookdev/` → adjust → repeat. Use `final` quality only for the last check.

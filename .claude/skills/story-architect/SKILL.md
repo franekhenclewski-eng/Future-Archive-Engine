@@ -21,7 +21,7 @@ validate.
 2. **Look at it before you polish words:**
    `npx tsx src/cli/lookdev-story.ts --project <id> draft`
    This renders one still per shot as a contact sheet in `output/_lookdev/story/<id>.jpg`. Open it. If a shot
-   is unreadable (too dark, subject out of frame), fix the stage table in `src/story/worlds.ts` (all films
+   is unreadable (too dark, subject out of frame), fix the stage table in `src/engines/story/worlds.ts` (all films
    benefit) or the shot in the spec.
    - A stage can override exposure per intent or per `intent@preset`, e.g.
      `exposure: { reaction: 1.75, 'artifact@operations': 0.22 }`.
@@ -30,8 +30,8 @@ validate.
 3. **Check feasibility against the library.**
    - Sets: `lab-interior`, `station-exterior`, `biotech-lab`, `control-center`, `service-corridor`,
      `observatory`, `research-platform`, `array-exterior`.
-   - Props, anchors and controls are in `src/3d/library/catalog.ts`; characters are in
-     `src/animation/characters.ts`.
+   - Props, anchors and controls are in `src/engines/render/library/catalog.ts`; characters are in
+     `src/engines/character/characters.ts`.
    - A story that needs anything else needs the 3d-scene-builder first. Say so; do not fake it with
      descriptions.
 4. **Beats** follow STORY_RULES.md: hook (S01) → setup → development → escalation → climax (one shot) →

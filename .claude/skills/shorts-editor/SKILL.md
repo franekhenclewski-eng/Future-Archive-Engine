@@ -5,7 +5,7 @@ description: Edit the vertical short — shot durations, transitions, captions a
 
 # Shorts editor
 
-Files: `src/core/timeline.ts`, `src/editing/subtitles.ts`, `src/editing/compose.ts`, `src/editing/text.ts`.
+Files: `src/core/timeline.ts`, `src/engines/editing/subtitles.ts`, `src/engines/editing/compose.ts`, `src/engines/editing/text.ts`.
 
 ## Pacing
 

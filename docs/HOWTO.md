@@ -39,7 +39,7 @@ Edit `shots[n].narration[0].text` (and `spoken` if the words differ) in `project
 2. Look at it: `npm run fae -- stills <id> S07:2.0`.
 3. Fix it in one of two places:
    - **One film:** `shots[n].lighting.exposure` (±0.3 stops keeps continuity) or another lighting preset.
-   - **Every film from the composer:** in `src/story/worlds.ts`, set the stage's `exposure` (by intent, or
+   - **Every film from the composer:** in `src/engines/story/worlds.ts`, set the stage's `exposure` (by intent, or
      `intent@preset`) or `intentPresets`, then regenerate the draft.
 4. Re-check with `stills` or `lookdev-story`. Thresholds are `imageQc` in `src/core/style.ts`. Change them only
    together with VISUAL_BIBLE.md, and never just to make a film pass.

@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { environments, props } from '../src/3d/library/catalog.js';
-import { SFX } from '../src/audio/sfx.js';
+import { environments, props } from '../src/engines/render/library/catalog.js';
+import { SFX } from '../src/engines/audio/sfx.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const mainSrc = fs.readFileSync(path.join(ROOT, 'src/3d/runtime/main.ts'), 'utf8');
+const mainSrc = fs.readFileSync(path.join(ROOT, 'src/engines/render/runtime/main.ts'), 'utf8');
 
 describe('scene catalog ↔ runtime contract', () => {
   it('every catalog environment is registered in the runtime and vice versa', () => {
@@ -36,7 +36,7 @@ describe('scene catalog ↔ runtime contract', () => {
       'array-exterior': 'array.ts',
     };
     for (const [id, file] of Object.entries(files)) {
-      const src = fs.readFileSync(path.join(ROOT, 'src/3d/runtime/environments', file), 'utf8');
+      const src = fs.readFileSync(path.join(ROOT, 'src/engines/render/runtime/environments', file), 'utf8');
       const presetBlock = src.slice(src.indexOf('const PRESETS'), src.indexOf('};', src.indexOf('const PRESETS')));
       const presets = [...presetBlock.matchAll(/^\s*([a-zA-Z]+):\s*\{/gm)].map((m) => m[1]).sort();
       expect(presets, id).toEqual(Object.keys(environments[id].lightingPresets).sort());
@@ -47,7 +47,7 @@ describe('scene catalog ↔ runtime contract', () => {
   });
 
   it('every catalog prop has a runtime builder', () => {
-    const src = fs.readFileSync(path.join(ROOT, 'src/3d/runtime/props.ts'), 'utf8');
+    const src = fs.readFileSync(path.join(ROOT, 'src/engines/render/runtime/props.ts'), 'utf8');
     const reg = src.slice(src.indexOf('const kitProps'));
     for (const id of Object.keys(props)) expect(new RegExp(`(^|\\s)'?${id}'?[:,]`, 'm').test(reg), id).toBe(true);
   });

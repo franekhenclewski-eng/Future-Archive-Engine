@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildTimeline } from '../src/core/timeline.js';
-import { buildSubtitles, chunkCaption } from '../src/editing/subtitles.js';
-import { buildVideoGraph } from '../src/editing/compose.js';
+import { buildSubtitles, chunkCaption } from '../src/engines/editing/subtitles.js';
+import { buildVideoGraph } from '../src/engines/editing/compose.js';
 import { safeArea, typography } from '../src/core/style.js';
-import { textWidth } from '../src/editing/text.js';
-import type { PlacedLine } from '../src/audio/narration.js';
+import { textWidth } from '../src/engines/editing/text.js';
+import type { PlacedLine } from '../src/engines/audio/narration.js';
 import { clone, loadArchive001 } from './helpers.js';
 
 const spec = loadArchive001();

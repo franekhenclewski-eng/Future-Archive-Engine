@@ -101,7 +101,7 @@ Full-frame-equivalent focal lengths on a vertical 9:16 sensor (see [docs/CAMERA.
 
 - Adult professionals in expedition gear; stylized-realistic proportions derived from height (no big heads,
   no toy hands). Muted, believable skin tones and wardrobe from the palette.
-- Same character definition in every shot (`src/animation/characters.ts`). Wardrobe changes need a story reason.
+- Same character definition in every shot (`src/engines/character/characters.ts`). Wardrobe changes need a story reason.
 - Acting is restrained: walk, work, look, stare, recoil. Never cartoon timing.
 
 ## 8. Typography & graphics

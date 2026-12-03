@@ -9,7 +9,7 @@ export const paths = {
   projects: path.join(ROOT, 'projects'),
   output: process.env.FAE_OUTPUT_DIR ? path.resolve(process.env.FAE_OUTPUT_DIR) : path.join(ROOT, 'output'),
   runtimeDist: path.join(ROOT, 'dist/runtime'),
-  runtimeSrc: path.join(ROOT, 'src/3d/runtime'),
+  runtimeSrc: path.join(ROOT, 'src/engines/render/runtime'),
   fonts: path.join(ROOT, 'assets/fonts'),
 };
 

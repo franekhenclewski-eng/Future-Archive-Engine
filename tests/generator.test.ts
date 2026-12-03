@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeTopic, generateProject, yearWords } from '../src/story/generator.js';
-import { validateSpec } from '../src/story/validate.js';
+import { analyzeTopic, generateProject, yearWords } from '../src/engines/story/generator.js';
+import { validateSpec } from '../src/engines/story/validate.js';
 
 describe('story generator (rule-based)', () => {
   it('extracts years and motifs from a topic', () => {

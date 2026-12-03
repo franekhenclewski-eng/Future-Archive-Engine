@@ -1,6 +1,6 @@
 ---
 name: audio-designer
-description: Design narration, ambience, SFX and music for a Future Archive film via the spec (shot.audio, narration, voice, music) and the procedural audio library (src/audio). Use when adding or tuning sounds, fixing mix/loudness/sync QC failures, or wiring a narration provider.
+description: Design narration, ambience, SFX and music for a Future Archive film via the spec (shot.audio, narration, voice, music) and the procedural audio library (src/engines/audio). Use when adding or tuning sounds, fixing mix/loudness/sync QC failures, or wiring a narration provider.
 ---
 
 # Audio designer
@@ -26,9 +26,9 @@ Reference: docs/AUDIO.md. Mix levels are in `mix` (`src/core/style.ts`).
 
 ## Adding a sound
 
-Add a generator to `SFX` in `src/audio/sfx.ts` (category, description, defaultDuration, gainDb, `gen(duration,
+Add a generator to `SFX` in `src/engines/audio/sfx.ts` (category, description, defaultDuration, gainDb, `gen(duration,
 seed)`) built from `dsp.ts` (noise colours, biquads with frequency envelopes, ADSR, oscillators, reverb,
-saturation). Listen: `npx tsx -e "import {renderSfx} from './src/audio/sfx.ts'; import {writeWav} from './src/audio/buffer.ts'; writeWav('/tmp/x.wav', renderSfx('alarm', 2, 1))"`.
+saturation). Listen: `npx tsx -e "import {renderSfx} from './src/engines/audio/sfx.ts'; import {writeWav} from './src/engines/audio/buffer.ts'; writeWav('/tmp/x.wav', renderSfx('alarm', 2, 1))"`.
 The library test checks every sound is finite, non-silent, ≤ 0 dBFS and deterministic.
 
 ## Narration

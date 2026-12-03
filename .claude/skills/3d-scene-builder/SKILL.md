@@ -1,12 +1,12 @@
 ---
 name: 3d-scene-builder
-description: Build or modify 3D sets, props, materials and lighting presets in the Three.js runtime (src/3d) so they match the Visual Bible. Use when a story needs a new location or prop, when a set looks wrong in look-dev, or when adding animatable controls.
+description: Build or modify 3D sets, props, materials and lighting presets in the Three.js runtime (src/engines/render) so they match the Visual Bible. Use when a story needs a new location or prop, when a set looks wrong in look-dev, or when adding animatable controls.
 ---
 
 # 3D scene builder
 
-The runtime lives in `src/3d/runtime` and runs inside headless Chromium. The **contract** with stories is
-`src/3d/library/catalog.ts`; every anchor, control, preset and prop you add there must exist in the runtime and
+The runtime lives in `src/engines/render/runtime` and runs inside headless Chromium. The **contract** with stories is
+`src/engines/render/library/catalog.ts`; every anchor, control, preset and prop you add there must exist in the runtime and
 vice versa.
 
 ## Adding or changing a set
@@ -31,7 +31,7 @@ vice versa.
 
 Catalog entry (controls + documented `params`) + builder in `runtime/props.ts`. Register targets
 (`ctx.targets.set('<id>.part', object)`) for anything a camera or character should aim at, and add their suffixes
-to `PROP_TARGET_SUFFIX` in `src/story/validate.ts`.
+to `PROP_TARGET_SUFFIX` in `src/engines/story/validate.ts`.
 
 ## Look-dev loop (mandatory for visual changes)
 
@@ -45,5 +45,5 @@ desk 0.9 m). Finish with one `final` still before rendering a film.
 ## Performance budget (final quality, 4 vCPU)
 
 ≤ 1.5 s/frame for interiors. Watch: shadow-casting lights, transparent overdraw (cones, particles), texture size
-(`quality.textureSize`). Changing anything under `src/3d`, `src/animation` or `src/core` changes the runtime
+(`quality.textureSize`). Changing anything under `src/engines/render`, `src/engines/character` or `src/core` changes the runtime
 hash and invalidates every cached shot.

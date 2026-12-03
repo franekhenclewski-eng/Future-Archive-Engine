@@ -19,7 +19,7 @@
 ## Data flow
 
 ```
-             ┌──────────────────────── src/story (engine v2) ────────────────────────┐
+             ┌──────────────────────── src/engines/story (engine v2) ────────────────────────┐
 topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables) ─▶ critique + score ─▶ project.json
                                                                        ◀── human / story-architect skill edits
                                                               │
@@ -60,7 +60,7 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 - `math.ts` — easing, keyframe sampling, seeded PRNG, value noise.
 - `logger.ts` — console + JSONL per run (`output/<id>/logs/<runId>.jsonl`); QC scans these files.
 
-### `src/3d`
+### `src/engines/render`
 - `library/catalog.ts` — the **contract between story and renderer**: environments (anchors such as `console`,
   `platform`, `door`; animatable controls such as `lab.power`, `lab.alarm`; lighting presets), props and their
   controls, post controls. Shared by the validator (Node) and the runtime (browser).
@@ -80,7 +80,7 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 - `host/` — Node side: `runtime-build.ts` (hash-stamped Vite build), `render-shot.ts` (`RuntimeSession`:
   one Chromium page reused across shots; frames piped into ffmpeg), `stills.ts` (look-dev).
 
-### `src/animation`
+### `src/engines/character`
 - `characters.ts` — the character library (proportions, colours, wardrobe, gait). Characters are referenced by
   id from the cast; changing a definition invalidates exactly the shots they appear in.
 - `locomotion.ts` — pure functions for walking along paths (ramped speed, heading, step phase). The same
@@ -88,18 +88,18 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 - `runtime/character.ts` — procedural rig (joint hierarchy, lathe/tube body parts), clips (idle, walk, type,
   reach, recoil, stare, crouch-inspect), 0.4 s cross-fades, look-at layer, held props (flashlight with light).
 
-### `src/audio`
+### `src/engines/audio`
 DSP primitives → procedural SFX library (`sfx.ts`) → music cue generator (`music.ts`) → narration (`narration.ts`,
 TTS adapters in `tts/`) → `mixer.ts` (placement, auto footsteps, ducking, iterative loudness normalisation,
 true-peak limiting, cue sheet). See [docs/AUDIO.md](docs/AUDIO.md).
 
-### `src/editing`
+### `src/engines/editing`
 - `text.ts` — opentype.js measurement with libass's em-size convention, so wrapping decisions match the render.
 - `subtitles.ts` — caption chunking (≤ 2 lines, phrase-aware), overlays (archive header, timestamp, location
   card, file stamp, end card) as ASS events + layout boxes for QC.
 - `compose.ts` — filtergraph builder (concat for cuts, xfade for dissolves/dips, subtitles) and delivery encode.
 
-### `src/quality`
+### `src/engines/qc`
 `checks.ts` runs the following checks, and `report.ts` writes JSON + Markdown + previews.
 
 - **Files and stream:** shots rendered; format (codec/profile/size/fps/pix_fmt/colour); duration; full decode
@@ -155,8 +155,8 @@ Approval is always a separate, human step.
 - **New character**: entry in `animation/characters.ts`.
 - **New sound / music cue**: generator in `audio/sfx.ts` / `audio/music.ts`.
 - **New narrative structure**: slots (role, intent, location, tension, duration, line templates) in
-  `src/story/structures.ts`. The composer stages it in every world.
-- **New story world / set staging**: a `World` and, for a new set, a `Stage` table in `src/story/worlds.ts`:
+  `src/engines/story/structures.ts`. The composer stages it in every world.
+- **New story world / set staging**: a `World` and, for a new set, a `Stage` table in `src/engines/story/worlds.ts`:
   - entrance path, console, key object, reaction spot, document surface;
   - tension presets and per-intent exposure.
 

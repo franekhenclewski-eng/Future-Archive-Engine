@@ -4,8 +4,8 @@ import path from 'node:path';
 import { parseProductionSpec } from '../core/schema.js';
 import { projectDir, paths } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
-import { QUALITY, type QualityName } from '../rendering/profiles.js';
-import { renderStills } from '../3d/host/stills.js';
+import { QUALITY, type QualityName } from '../engines/render/profiles.js';
+import { renderStills } from '../engines/render/host/stills.js';
 
 const [project, q, ...shots] = process.argv.slice(2);
 const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(project), 'project.json'), 'utf8')));

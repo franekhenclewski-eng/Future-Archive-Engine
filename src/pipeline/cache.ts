@@ -14,9 +14,9 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import type { ProductionSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
-import { characters } from '../animation/characters.js';
-import { run } from '../rendering/ffmpeg.js';
-import type { QualityName } from '../rendering/profiles.js';
+import { characters } from '../engines/character/characters.js';
+import { run } from '../lib/media/ffmpeg.js';
+import type { QualityName } from '../engines/render/profiles.js';
 import { fileSha256, hashJson } from './production.js';
 
 /** Shot fields that never reach the 3D runtime's pixels. */

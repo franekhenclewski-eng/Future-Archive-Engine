@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateSpec } from '../src/story/validate.js';
+import { validateSpec } from '../src/engines/story/validate.js';
 import { parseProductionSpec } from '../src/core/schema.js';
 import { clone, loadArchive001 } from './helpers.js';
 
@@ -68,7 +68,7 @@ describe('story validation', () => {
 
 describe('character action rules (v2)', () => {
   it('rejects device actions without a target and writing without a board', async () => {
-    const { validateSpec } = await import('../src/story/validate.js');
+    const { validateSpec } = await import('../src/engines/story/validate.js');
     const { parseProductionSpec } = await import('../src/core/schema.js');
     const fs = await import('node:fs');
     const raw = JSON.parse(fs.readFileSync('projects/archive-001-the-last-signal/project.json', 'utf8'));

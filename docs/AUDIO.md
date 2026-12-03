@@ -1,6 +1,6 @@
 # Audio engine
 
-All sound in a Future Archive film is generated or imported by `src/audio`. There are no sample packs and no
+All sound in a Future Archive film is generated or imported by `src/engines/audio`. There are no sample packs and no
 stock music. Every procedural sound renders deterministically from a seed, so re-mixing a film gives the same
 mix.
 

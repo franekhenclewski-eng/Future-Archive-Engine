@@ -61,7 +61,7 @@ fix and re-run.
 ## Workers
 
 Default workers = CPU count − 1, capped by available memory (cgroup-aware): `WORKER_MEMORY_MB` in
-`src/rendering/profiles.ts`.
+`src/engines/render/profiles.ts`.
 
 | Quality | Memory per worker |
 |---|---|

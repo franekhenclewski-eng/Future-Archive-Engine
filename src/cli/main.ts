@@ -11,22 +11,19 @@ import os from 'node:os';
 import { Logger } from '../core/logger.js';
 import { outDir, paths, projectDir } from '../core/paths.js';
 import { buildTimeline } from '../core/timeline.js';
-import { QUALITY, type QualityName } from '../rendering/profiles.js';
-import { validateSpec } from '../story/validate.js';
-import { renderScript } from '../story/script.js';
+import { QUALITY, type QualityName } from '../engines/render/profiles.js';
+import { validateSpec } from '../engines/story/validate.js';
+import { renderScript } from '../engines/story/script.js';
 import { approve, fileSha256, loadRecord, loadSpec, scriptHash } from '../pipeline/production.js';
 import { runPipeline, STAGES, type StageName } from '../pipeline/runner.js';
+import { parseArgs } from './args.js';
 import { claimNext, completeJob, enqueue, readQueue } from '../pipeline/queue.js';
 
-const argv = process.argv.slice(2);
-const cmd = argv[0];
-const positional = argv.slice(1).filter((a) => !a.startsWith('--'));
-const flag = (name: string) => argv.includes(`--${name}`);
-const opt = (name: string) => {
-  const i = argv.findIndex((a) => a === `--${name}` || a.startsWith(`--${name}=`));
-  if (i < 0) return undefined;
-  return argv[i].includes('=') ? argv[i].split('=').slice(1).join('=') : argv[i + 1];
-};
+const args = parseArgs(process.argv.slice(2));
+const cmd = args.cmd;
+const positional = args.positional;
+const flag = (name: string) => args.flags.has(name) || args.options.has(name);
+const opt = (name: string) => args.options.get(name);
 const operator = () => process.env.FAE_OPERATOR ?? os.userInfo().username ?? 'operator';
 
 function qualityOpt(): QualityName {
@@ -103,14 +100,14 @@ async function main() {
       const [id] = positional;
       const topic = opt('topic');
       if (!id || !topic) throw new Error('usage: new <id> --topic "<topic>"');
-      const { generateProject } = await import('../story/generator.js');
+      const { generateProject } = await import('../engines/story/generator.js');
       // titles already used by other files in the series (the generator penalises repeats)
       const usedTitles = fs
         .readdirSync(paths.projects)
         .filter((d) => d !== id && fs.existsSync(path.join(paths.projects, d, 'project.json')))
         .map((d) => JSON.parse(fs.readFileSync(path.join(paths.projects, d, 'project.json'), 'utf8')).title as string);
       const base = { id, topic, archiveNumber: Number(opt('archive') ?? 0) || undefined, seed: Number(opt('seed') ?? 0) || undefined, usedTitles };
-      const r = flag('legacy') ? generateProject(base) : (await import('../story/engine.js')).generateStory({ ...base, structure: opt('structure'), world: opt('world'), title: opt('title') });
+      const r = flag('legacy') ? generateProject(base) : (await import('../engines/story/engine.js')).generateStory({ ...base, structure: opt('structure'), world: opt('world'), title: opt('title') });
       const dir = projectDir(id);
       if (fs.existsSync(path.join(dir, 'project.json')) && !flag('overwrite')) throw new Error(`${dir}/project.json exists (use --overwrite)`);
       fs.mkdirSync(dir, { recursive: true });
@@ -126,7 +123,7 @@ async function main() {
 
     case 'refine': {
       const spec = loadSpec(positional[0]);
-      const { modelFromEnv, refineNarration } = await import('../story/llm.js');
+      const { modelFromEnv, refineNarration } = await import('../engines/story/llm.js');
       const model = modelFromEnv();
       if (!model) throw new Error('no local model configured: start an OpenAI-compatible server on this machine (llama.cpp, Ollama, LM Studio) and set FAE_LLM_URL=http://127.0.0.1:<port>/v1 — see docs/STORY_RULES.md');
       const r = await refineNarration(spec, model);
@@ -139,8 +136,8 @@ async function main() {
     }
 
     case 'structures': {
-      const { STRUCTURES } = await import('../story/structures.js');
-      const { WORLDS } = await import('../story/worlds.js');
+      const { STRUCTURES } = await import('../engines/story/structures.js');
+      const { WORLDS } = await import('../engines/story/worlds.js');
       console.log('Narrative structures');
       for (const st of Object.values(STRUCTURES)) console.log(`  ${st.id.padEnd(28)} ${st.summary} [ending: ${st.ending}]`);
       console.log('\nStory worlds');
@@ -207,7 +204,7 @@ async function main() {
     case 'stills': {
       const [id, ...shots] = positional;
       const spec = loadSpec(id);
-      const { renderStills } = await import('../3d/host/stills.js');
+      const { renderStills } = await import('../engines/render/host/stills.js');
       const files = await renderStills(
         spec,
         shots.map((s) => ({ shotId: s.split(':')[0], time: Number(s.split(':')[1] ?? 1) })),
@@ -247,9 +244,9 @@ async function main() {
     }
 
     case 'models': {
-      const { MODELS, modelCached, modelCacheDir } = await import('../audio/models.js');
+      const { MODELS, modelCached, modelCacheDir } = await import('../integrations/models/models.js');
       if (positional[0] === 'fetch') {
-        const { configureTransformers } = await import('../audio/models.js');
+        const { configureTransformers } = await import('../integrations/models/models.js');
         for (const m of Object.values(MODELS)) {
           if (modelCached(m)) {
             console.log(`✓ ${m.id} cached`);
@@ -257,8 +254,8 @@ async function main() {
           }
           console.log(`· downloading ${m.repo} (~${m.approxMB} MB, ${m.licence})`);
           await configureTransformers(m);
-          if (m.id === 'kokoro') await (await import('../audio/tts/kokoro.js')).warmKokoro();
-          else await (await import('../audio/asr.js')).transcribe(new Float32Array(16000));
+          if (m.id === 'kokoro') await (await import('../engines/audio/tts/kokoro.js')).warmKokoro();
+          else await (await import('../integrations/models/asr.js')).transcribe(new Float32Array(16000));
           console.log(modelCached(m) ? `✓ ${m.id} cached` : `✗ ${m.id} download incomplete`);
         }
       } else if (!positional[0] || positional[0] === 'status') {
@@ -269,7 +266,7 @@ async function main() {
     }
 
     case 'voices': {
-      const { KOKORO_VOICES } = await import('../audio/tts/kokoro.js');
+      const { KOKORO_VOICES } = await import('../engines/audio/tts/kokoro.js');
       for (const [id, v] of Object.entries(KOKORO_VOICES)) console.log(`${id.padEnd(10)} ${JSON.stringify(v)}`);
       return;
     }

@@ -10,10 +10,10 @@ import path from 'node:path';
 import { parseProductionSpec } from '../core/schema.js';
 import { paths, projectDir } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
-import { QUALITY, type QualityName } from '../rendering/profiles.js';
-import { renderStills } from '../3d/host/stills.js';
-import { ffmpeg } from '../rendering/ffmpeg.js';
-import { characters } from '../animation/characters.js';
+import { QUALITY, type QualityName } from '../engines/render/profiles.js';
+import { renderStills } from '../engines/render/host/stills.js';
+import { ffmpeg } from '../lib/media/ffmpeg.js';
+import { characters } from '../engines/character/characters.js';
 
 const q = (process.argv[2] ?? 'preview') as QualityName;
 const base = JSON.parse(fs.readFileSync(path.join(projectDir('archive-001-the-last-signal'), 'project.json'), 'utf8'));

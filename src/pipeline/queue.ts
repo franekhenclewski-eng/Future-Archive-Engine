@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { paths } from '../core/paths.js';
-import type { QualityName } from '../rendering/profiles.js';
+import type { QualityName } from '../engines/render/profiles.js';
 
 export interface QueueJob {
   id: string;

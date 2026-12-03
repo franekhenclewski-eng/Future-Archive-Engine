@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { SFX, renderSfx } from '../src/audio/sfx.js';
-import { ACOUSTICS, SFX_V2 } from '../src/audio/sfx-v2.js';
-import { MUSIC_CUES } from '../src/audio/music.js';
-import { environments } from '../src/3d/library/catalog.js';
-import { STRUCTURES } from '../src/story/structures.js';
+import { SFX, renderSfx } from '../src/engines/audio/sfx.js';
+import { ACOUSTICS, SFX_V2 } from '../src/engines/audio/sfx-v2.js';
+import { MUSIC_CUES } from '../src/engines/audio/music.js';
+import { environments } from '../src/engines/render/library/catalog.js';
+import { STRUCTURES } from '../src/engines/story/structures.js';
 
 const rms = (x: Float32Array) => Math.sqrt(x.reduce((a, v) => a + v * v, 0) / x.length);
 

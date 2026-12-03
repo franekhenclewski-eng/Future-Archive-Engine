@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultFStop, dofAperture } from '../src/3d/runtime/optics.js';
+import { defaultFStop, dofAperture } from '../src/engines/render/runtime/optics.js';
 
 describe('camera optics', () => {
   it('shallower depth of field with longer lens, wider aperture and closer focus', () => {

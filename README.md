@@ -102,14 +102,14 @@ engine version.
 
 ```
 src/core        schema (single source of truth), timeline, math, style (machine-readable Visual Bible), logging, paths
-src/story       engine v2 (structures × worlds → composer → critique → scored concepts), validator, script renderer,
+src/engines/story       engine v2 (structures × worlds → composer → critique → scored concepts), validator, script renderer,
                 local-LLM refinement adapter, legacy template generator
-src/3d          library/catalog (sets, anchors, controls, props), runtime (Three.js, runs in Chromium), host (Playwright driver)
-src/animation   character library, locomotion (shared with audio), runtime rig & clips
-src/audio       DSP, procedural SFX library, music, TTS adapters, narration fitting, mixer & loudness
-src/editing     caption layout (ASS), font measurement, ffmpeg composition graph
-src/rendering   ffmpeg helpers, quality & encoding profiles
-src/quality     QC checks (technical, image, framing, story, audio), pure analysis, report & previews
+src/engines/render          library/catalog (sets, anchors, controls, props), runtime (Three.js, runs in Chromium), host (Playwright driver)
+src/engines/character   character library, locomotion (shared with audio), runtime rig & clips
+src/engines/audio       DSP, procedural SFX library, music, TTS adapters, narration fitting, mixer & loudness
+src/engines/editing     caption layout (ASS), font measurement, ffmpeg composition graph
+src/lib/media   ffmpeg helpers, quality & encoding profiles
+src/engines/qc     QC checks (technical, image, framing, story, audio), pure analysis, report & previews
 src/pipeline    production records/approvals, resumable runner, render cache & resource control, file queue
 src/cli         CLI (fae), look-dev helper
 projects/<id>   project.json (spec), script.md, concepts.md, production.json (approvals + history), voice/ (optional recorded VO)

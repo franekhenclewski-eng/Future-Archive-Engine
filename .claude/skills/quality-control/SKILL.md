@@ -27,7 +27,7 @@ QC runs as the `qc` stage of `produce`. Results: `output/<id>/qc/report.md` (+ `
 | id | verifies | typical fix |
 |---|---|---|
 | `shots` | every shot intermediate exists with the expected frame count | re-render the shot (`render --shot Sxx`) |
-| `format` | H.264 High, yuv420p, 1080×1920, 30 fps, BT.709, AAC 48 kHz stereo | profiles in `src/rendering/profiles.ts` |
+| `format` | H.264 High, yuv420p, 1080×1920, 30 fps, BT.709, AAC 48 kHz stereo | profiles in `src/engines/render/profiles.ts` |
 | `duration` | container duration = timeline ±1 frame, inside 30–45 s | spec durations |
 | `decode` | full decode without errors; decoded frame count = timeline frames | corrupt intermediate → re-render |
 | `av-container` | streams start at 0 and their durations agree (≤ 50 ms) | mixer length / compose `-shortest` |

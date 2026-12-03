@@ -9,8 +9,8 @@ import path from 'node:path';
 import { parseProductionSpec } from '../core/schema.js';
 import { paths, projectDir } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
-import { QUALITY, type QualityName } from '../rendering/profiles.js';
-import { renderStills } from '../3d/host/stills.js';
+import { QUALITY, type QualityName } from '../engines/render/profiles.js';
+import { renderStills } from '../engines/render/host/stills.js';
 
 const q = (process.argv[2] ?? 'final') as QualityName;
 const shots = (process.argv[3] ?? 'S01,S02,S04,S08').split(',');

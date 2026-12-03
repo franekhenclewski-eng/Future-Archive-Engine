@@ -9,7 +9,7 @@
 | Fonts (OFL / Apache) | `assets/fonts/` + `assets/fonts/licenses/` | **yes** | Small, licence verified, required for identical captions |
 | Recorded narration | `projects/<id>/voice/*.wav` | small: yes; large: external | Usually < 1 MB per film; move to object storage if it grows |
 | Runtime bundle | `dist/runtime/` | no | Rebuilt automatically from a source hash |
-| Local ML models (Kokoro-82M TTS, Whisper base.en ASR; Apache-2.0) | `assets/cache/hf/` | **no** (.gitignore) | ~620 MB; downloaded once with `fae models fetch` from the Hugging Face repos named in `src/audio/models.ts` (licence recorded there) |
+| Local ML models (Kokoro-82M TTS, Whisper base.en ASR; Apache-2.0) | `assets/cache/hf/` | **no** (.gitignore) | ~620 MB; downloaded once with `fae models fetch` from the Hugging Face repos named in `src/integrations/models/models.ts` (licence recorded there) |
 | Look-dev sheets of films in progress | `docs/lookdev-*.jpg` | yes (≤ 300 KB) | Preview stills, labelled as look-dev, not renders |
 | Shot intermediates, audio stems, final MP4, QC previews, logs | `output/<id>/` | **no** (.gitignore) | Large, reproducible |
 | Run state / cache keys | `output/<id>/state.json` | no | Container-local cache |

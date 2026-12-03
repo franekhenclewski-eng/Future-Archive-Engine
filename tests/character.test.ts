@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { solveArm } from '../src/animation/runtime/ik.js';
-import { JOINTS, walkClip, idleClip, operateClip, recoilClip, EXPRESSIONS } from '../src/animation/runtime/clips.js';
-import { GRIPS } from '../src/animation/runtime/hand.js';
-import { characters, OUTFIT_BASES, HEADGEAR, GEAR } from '../src/animation/characters.js';
+import { solveArm } from '../src/engines/character/runtime/ik.js';
+import { JOINTS, walkClip, idleClip, operateClip, recoilClip, EXPRESSIONS } from '../src/engines/character/runtime/clips.js';
+import { GRIPS } from '../src/engines/character/runtime/hand.js';
+import { characters, OUTFIT_BASES, HEADGEAR, GEAR } from '../src/engines/character/characters.js';
 
 function chain(side: 1 | -1) {
   const chest = new THREE.Group();

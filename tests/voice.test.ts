@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { alignSegments } from '../src/audio/tts/recorded.js';
-import { findPauses } from '../src/audio/narration.js';
-import { numberWords, normaliseWords, textSimilarity, wordErrorRate } from '../src/audio/asr.js';
-import { chunkTimes } from '../src/editing/subtitles.js';
-import { SR, StereoBuffer } from '../src/audio/buffer.js';
-import { MODELS, modelCached } from '../src/audio/models.js';
+import { alignSegments } from '../src/engines/audio/tts/recorded.js';
+import { findPauses } from '../src/engines/audio/narration.js';
+import { numberWords, normaliseWords, textSimilarity, wordErrorRate } from '../src/integrations/models/asr.js';
+import { chunkTimes } from '../src/engines/editing/subtitles.js';
+import { SR, StereoBuffer } from '../src/engines/audio/buffer.js';
+import { MODELS, modelCached } from '../src/integrations/models/models.js';
 
 const lines = [
   { lineId: 'S01-0', text: 'In 1987, a dead station received a signal.', spoken: 'In nineteen eighty-seven, a dead station received a signal.' },
@@ -85,10 +85,10 @@ describe('caption timing follows the voice', () => {
 // Real models: Kokoro speaks a script with a false start, Whisper + silence detection split it back.
 describe.skipIf(!modelCached(MODELS.kokoro) || !modelCached(MODELS.whisper))('neural TTS + recorded-take alignment (local models)', () => {
   it('synthesises lines with Kokoro and recovers them from one continuous take', async () => {
-    const { kokoroProvider } = await import('../src/audio/tts/kokoro.js');
-    const { speechSegments } = await import('../src/audio/tts/recorded.js');
-    const { transcribeFile } = await import('../src/audio/asr.js');
-    const { ffmpeg } = await import('../src/rendering/ffmpeg.js');
+    const { kokoroProvider } = await import('../src/engines/audio/tts/kokoro.js');
+    const { speechSegments } = await import('../src/engines/audio/tts/recorded.js');
+    const { transcribeFile } = await import('../src/integrations/models/asr.js');
+    const { ffmpeg } = await import('../src/lib/media/ffmpeg.js');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-voice-'));
     const parts = ['In nineteen eighty-seven, a dead station received a signal.', 'Meridian.', 'Meridian Station had been abandoned for six years.', 'A recovery team was sent to shut it down.'];
     const files: string[] = [];
@@ -115,7 +115,7 @@ describe.skipIf(!modelCached(MODELS.kokoro) || !modelCached(MODELS.whisper))('ne
 
 describe('production readiness', () => {
   it('scratch narration blocks readiness even when nothing fails; fails always block', async () => {
-    const { productionBlockers } = await import('../src/quality/checks.js');
+    const { productionBlockers } = await import('../src/engines/qc/checks.js');
     const pass = { id: 'a', title: 'A', status: 'pass' as const, detail: '' };
     const softWarn = { id: 'b', title: 'Loudness', status: 'warn' as const, detail: '' };
     const scratch = { id: 'narration', title: 'Narration source', status: 'warn' as const, detail: '', blocksProduction: true };

@@ -4,8 +4,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PermanentError, planWorkers, verifyShotFile, visualShotKey, withRetries } from '../src/pipeline/cache.js';
 import { fileSha256 } from '../src/pipeline/production.js';
-import { ffmpeg } from '../src/rendering/ffmpeg.js';
-import { deadAir, exposureVerdict, framingIssues, lumaStats } from '../src/quality/analysis.js';
+import { ffmpeg } from '../src/lib/media/ffmpeg.js';
+import { deadAir, exposureVerdict, framingIssues, lumaStats } from '../src/engines/qc/analysis.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { clone, loadArchive001 } from './helpers.js';
 

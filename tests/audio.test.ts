@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SR, StereoBuffer, dbToGain, gainToDb, readWav, writeWav } from '../src/audio/buffer.js';
-import { SFX, renderSfx } from '../src/audio/sfx.js';
-import { MUSIC_CUES } from '../src/audio/music.js';
-import { footstepTimes, evaluateLocomotion } from '../src/animation/locomotion.js';
+import { SR, StereoBuffer, dbToGain, gainToDb, readWav, writeWav } from '../src/engines/audio/buffer.js';
+import { SFX, renderSfx } from '../src/engines/audio/sfx.js';
+import { MUSIC_CUES } from '../src/engines/audio/music.js';
+import { footstepTimes, evaluateLocomotion } from '../src/engines/character/locomotion.js';
 import { loadArchive001 } from './helpers.js';
 
 describe('audio buffers', () => {
