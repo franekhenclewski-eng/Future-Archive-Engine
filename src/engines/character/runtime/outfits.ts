@@ -426,14 +426,20 @@ export function gear(T: Tailor, head: THREE.Group) {
         break;
       }
       case 'badge': {
-        const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.035 * H, 0.044 * H), new THREE.MeshStandardMaterial({ map: badgeTexture(o.insignia ?? 'ARCHIVE', def.name.split(' ').pop() ?? ''), roughness: 0.4 }));
+        const badge = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.035 * H, 0.044 * H),
+          new THREE.MeshStandardMaterial({ map: badgeTexture(o.insignia ?? 'ARCHIVE', def.name.split(' ').pop() ?? ''), roughness: 0.4 }),
+        );
         badge.position.set(0.05 * H, 0.04 * H, torsoR * 0.72 + 0.003 * H);
         J.chest.add(badge);
         break;
       }
       case 'lanyard': {
         for (const s of [-1, 1]) box(J.chest, [0.005 * H, 0.13 * H, 0.002 * H], [s * 0.022 * H, 0.08 * H, 0.072 * H * g], T.mat('lanyard', '#7a1f18', 'fabric'), [-0.1, 0, s * -0.2]);
-        const card = new THREE.Mesh(new THREE.PlaneGeometry(0.035 * H, 0.05 * H), new THREE.MeshStandardMaterial({ map: badgeTexture(o.insignia ?? 'ARCHIVE', def.name.split(' ').pop() ?? ''), roughness: 0.35 }));
+        const card = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.035 * H, 0.05 * H),
+          new THREE.MeshStandardMaterial({ map: badgeTexture(o.insignia ?? 'ARCHIVE', def.name.split(' ').pop() ?? ''), roughness: 0.35 }),
+        );
         card.position.set(0, -0.005 * H, 0.078 * H * g);
         card.rotation.x = -0.12;
         J.chest.add(card);
@@ -486,7 +492,8 @@ export function gear(T: Tailor, head: THREE.Group) {
           [0.09, 0.03],
           [-0.09, 0.03],
           [-0.06, -0.06],
-        ]) box(J.spine, [0.035 * H, 0.05 * H, 0.025 * H], [x * H * g, -0.045 * H, z * H * g], T.mat('pouch', '#3a2f25', 'leather'));
+        ])
+          box(J.spine, [0.035 * H, 0.05 * H, 0.025 * H], [x * H * g, -0.045 * H, z * H * g], T.mat('pouch', '#3a2f25', 'leather'));
         const tool = new THREE.Mesh(new THREE.CylinderGeometry(0.006 * H, 0.006 * H, 0.09 * H, 8), metal);
         tool.position.set(0.11 * H * g, -0.07 * H, 0.0);
         J.spine.add(tool);

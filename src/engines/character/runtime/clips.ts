@@ -9,11 +9,29 @@ import { clamp, fbm1, smoothstep } from '../../../core/math.js';
 import { GRIPS, blendHand, type HandPose } from './hand.js';
 
 export type JointName =
-  | 'pelvis' | 'spine' | 'chest' | 'neck' | 'head'
-  | 'shoulderL' | 'shoulderR' | 'elbowL' | 'elbowR' | 'wristL' | 'wristR'
-  | 'hipL' | 'hipR' | 'kneeL' | 'kneeR' | 'ankleL' | 'ankleR' | 'toeL' | 'toeR';
+  'pelvis' | 'spine' | 'chest' | 'neck' | 'head' | 'shoulderL' | 'shoulderR' | 'elbowL' | 'elbowR' | 'wristL' | 'wristR' | 'hipL' | 'hipR' | 'kneeL' | 'kneeR' | 'ankleL' | 'ankleR' | 'toeL' | 'toeR';
 
-export const JOINTS: JointName[] = ['pelvis', 'spine', 'chest', 'neck', 'head', 'shoulderL', 'shoulderR', 'elbowL', 'elbowR', 'wristL', 'wristR', 'hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'toeL', 'toeR'];
+export const JOINTS: JointName[] = [
+  'pelvis',
+  'spine',
+  'chest',
+  'neck',
+  'head',
+  'shoulderL',
+  'shoulderR',
+  'elbowL',
+  'elbowR',
+  'wristL',
+  'wristR',
+  'hipL',
+  'hipR',
+  'kneeL',
+  'kneeR',
+  'ankleL',
+  'ankleR',
+  'toeL',
+  'toeR',
+];
 
 export interface Pose {
   r: Record<JointName, [number, number, number]>;

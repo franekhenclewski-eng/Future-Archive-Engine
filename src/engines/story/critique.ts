@@ -18,7 +18,7 @@ import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import { countWords, type Issue } from './text.js';
 
 const STOP = new Set(
-  'a an the of and or to in on at for from with by is was were be been it its it\'s that this which who as into not yet has have had they them their there then than but so no one all any every each what when where why how just only still also too very same after before over under again out off up down here been being itself something nothing anything everything'.split(
+  "a an the of and or to in on at for from with by is was were be been it its it's that this which who as into not yet has have had they them their there then than but so no one all any every each what when where why how just only still also too very same after before over under again out off up down here been being itself something nothing anything everything".split(
     ' ',
   ),
 );
@@ -48,7 +48,10 @@ function varies(track: Array<[number, number] | [number, number, string]>) {
 function shows(shot: ShotSpec) {
   const keys = Object.keys(shot.tracks);
   const intent = shot.story?.intent ?? '';
-  const display = ['instrument', 'evidence', 'operate'].includes(intent) || shot.camera.size === 'insert' || keys.some((k) => /\.(screens|signal|wall|countdown|activity)$/.test(k) && shot.tracks[k].some((x) => x[1] > 0.2));
+  const display =
+    ['instrument', 'evidence', 'operate'].includes(intent) ||
+    shot.camera.size === 'insert' ||
+    keys.some((k) => /\.(screens|signal|wall|countdown|activity)$/.test(k) && shot.tracks[k].some((x) => x[1] > 0.2));
   const darkening = keys.some((k) => /\.(power|work)$/.test(k) && shot.tracks[k].some((x) => x[1] === 0)) || 'post.fade' in shot.tracks || /blackout|dormant|dark|aftermath/.test(shot.lighting.preset);
   const light = keys.some((k) => /(flash|anomaly|specimen|aurora|intensity|emergency|alarm|lightning)$/.test(k)) || /anomaly|sighting|breach|alert/.test(shot.lighting.preset);
   const document = shot.props.some((p) => p.asset === 'teleprinter-note') || shot.overlays.some((o) => o.kind === 'file-stamp');
@@ -69,7 +72,8 @@ export function critiqueSpec(spec: ProductionSpec): Critique {
   const evidence = firstIdx((r) => ['investigation', 'evidence', 'development', 'inciting'].includes(r));
   const reveal = firstIdx((r) => ['revelation', 'twist'].includes(r));
   if (reveal >= 0 && (evidence < 0 || evidence > reveal)) err('a revelation/twist comes before any investigation or evidence — the viewer has nothing to be surprised against', shots[reveal].id);
-  if (climax >= 0 && !roles.slice(0, climax).some((r) => ['escalation', 'revelation', 'twist'].includes(r))) warn('the climax is not prepared by any escalation, revelation or twist', shots[climax].id);
+  if (climax >= 0 && !roles.slice(0, climax).some((r) => ['escalation', 'revelation', 'twist'].includes(r)))
+    warn('the climax is not prepared by any escalation, revelation or twist', shots[climax].id);
   if (climax >= 0 && climax === shots.length - 1) warn('the film ends on the climax — no resolution beat to let it land');
   roles.forEach((r, i) => {
     if (r === 'aftermath' && climax >= 0 && i < climax && i !== 0) err('aftermath before the climax (only a cold open may show the aftermath first)', shots[i].id);
@@ -108,21 +112,34 @@ export function critiqueSpec(spec: ProductionSpec): Critique {
   // ---------------------------------------------------------------- repetition
   const seen = new Map<string, string>();
   for (const l of lines) {
-    const k = l.text.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+    const k = l.text
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]/g, '')
+      .trim();
     if (seen.has(k)) err(`line repeats ${seen.get(k)}: "${l.text}"`, l.shot.id);
     else seen.set(k, l.shot.id);
   }
   const counts = new Map<string, number>();
   for (const l of lines) for (const w of new Set(words(l.text))) counts.set(w, (counts.get(w) ?? 0) + 1);
   for (const [w, c] of counts) if (c >= 3) warn(`"${w}" is used in ${c} lines — vary the wording`);
-  const openers = lines.map((l) => l.text.split(/\s+/)[0].toLowerCase().replace(/[^a-z]/g, ''));
+  const openers = lines.map((l) =>
+    l.text
+      .split(/\s+/)[0]
+      .toLowerCase()
+      .replace(/[^a-z]/g, ''),
+  );
   for (let i = 2; i < openers.length; i++) if (openers[i] && openers[i] === openers[i - 1] && openers[i] === openers[i - 2]) warn(`three lines in a row start with "${openers[i]}"`, lines[i].shot.id);
 
   // ---------------------------------------------------------------- narration ↔ picture
   for (const l of lines) {
     const t = l.text.toLowerCase();
     const s = shows(l.shot);
-    if ((/\b(empty|abandoned|no one was|nobody was)\b/.test(t) || /\b(they|team|crew|everyone|operators|engineers) (were|was) (gone|missing)\b/.test(t)) && !/\belse\b/.test(t) && s.people && l.shot.beat !== 'setup')
+    if (
+      (/\b(empty|abandoned|no one was|nobody was)\b/.test(t) || /\b(they|team|crew|everyone|operators|engineers) (were|was) (gone|missing)\b/.test(t)) &&
+      !/\belse\b/.test(t) &&
+      s.people &&
+      l.shot.beat !== 'setup'
+    )
       warn(`narration says the place is empty/gone, but the shot shows people`, l.shot.id);
     if (/\b(signal|reading|readings|screen|display|numbers|recording|recordings|instruments?|logs?|data|measurement)\b/.test(t) && !s.display && !s.light && !s.people)
       warn(`narration talks about instruments/data, but the shot shows neither a display nor anyone working`, l.shot.id);
@@ -146,18 +163,20 @@ export function critiqueSpec(spec: ProductionSpec): Critique {
   if (!last.overlays.some((o) => o.kind === 'end-card')) warn('no end card on the last shot', last.id);
   const finalLine = last.narration[last.narration.length - 1]?.text ?? '';
   if (finalLine.trim().endsWith('?')) warn('the film ends on a question — end on a statement and let the image ask', last.id);
-  const setupWords = new Set([...shots.slice(0, Math.max(1, climax)).flatMap((s) => s.narration.flatMap((n) => words(n.text))), ...words(`${spec.concept.premise} ${spec.concept.hook} ${spec.concept.twist}`)]);
+  const setupWords = new Set([
+    ...shots.slice(0, Math.max(1, climax)).flatMap((s) => s.narration.flatMap((n) => words(n.text))),
+    ...words(`${spec.concept.premise} ${spec.concept.hook} ${spec.concept.twist}`),
+  ]);
   const ending = [...shots.slice(climax + 1).flatMap((s) => s.narration.flatMap((n) => words(n.text))), ...last.props.flatMap((p) => words(String(p.params.text ?? '')))];
-  if (climax >= 0 && !ending.some((w) => setupWords.has(w)) && !/sign|name|three/.test(finalLine.toLowerCase()))
-    warn('the ending does not call back to anything set up earlier — no payoff');
+  if (climax >= 0 && !ending.some((w) => setupWords.has(w)) && !/sign|name|three/.test(finalLine.toLowerCase())) warn('the ending does not call back to anything set up earlier — no payoff');
 
   // ---------------------------------------------------------------- credibility
   const eraYear = Number(spec.setting.era.match(/\b(1[89]\d\d|20\d\d)\b/)?.[1] ?? 0);
   const narratedYears = lines.flatMap((l) => [...l.text.matchAll(/\b(1[89]\d\d|20\d\d)\b/g)].map((m) => Number(m[1])));
-  if (eraYear && narratedYears.length && !narratedYears.includes(eraYear) && narratedYears.every((y) => y < eraYear)) warn(`narration years ${narratedYears.join(', ')} never match the setting year ${eraYear}`);
+  if (eraYear && narratedYears.length && !narratedYears.includes(eraYear) && narratedYears.every((y) => y < eraYear))
+    warn(`narration years ${narratedYears.join(', ')} never match the setting year ${eraYear}`);
   for (const s of shots)
-    for (const o of s.overlays)
-      if (o.kind === 'timestamp' && eraYear && !o.text.includes(String(eraYear))) err(`timestamp "${o.text}" disagrees with the setting year ${eraYear}`, s.id);
+    for (const o of s.overlays) if (o.kind === 'timestamp' && eraYear && !o.text.includes(String(eraYear))) err(`timestamp "${o.text}" disagrees with the setting year ${eraYear}`, s.id);
 
   const errors = issues.filter((i) => i.severity === 'error').length;
   const warnings = issues.length - errors;

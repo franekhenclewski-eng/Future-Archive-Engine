@@ -25,12 +25,24 @@ describe('audio library v2', () => {
       expect(SFX[`footstep-${env.footstepSurface}`], `${env.id} footsteps`).toBeTruthy();
     }
     // no set reuses the generic lab room tone except the lab itself
-    const generic = Object.values(environments).filter((e) => e.defaultAmbience.includes('lab-room-tone')).map((e) => e.id);
+    const generic = Object.values(environments)
+      .filter((e) => e.defaultAmbience.includes('lab-room-tone'))
+      .map((e) => e.id);
     expect(generic).toEqual(['lab-interior']);
   });
 
   it.each(Object.keys(MUSIC_CUES))('music cue %s follows the plan: silence after the cut, audible before', (cue) => {
-    const buf = MUSIC_CUES[cue]({ duration: 12, intensity: [[0, 0.3], [8, 1], [12, 0.2]], cutAt: 8, motifAt: [0.2, 11], seed: 3 });
+    const buf = MUSIC_CUES[cue]({
+      duration: 12,
+      intensity: [
+        [0, 0.3],
+        [8, 1],
+        [12, 0.2],
+      ],
+      cutAt: 8,
+      motifAt: [0.2, 11],
+      seed: 3,
+    });
     const at = (t0: number, t1: number) => rms(buf.L.slice(Math.round(t0 * 48000), Math.round(t1 * 48000)));
     expect(at(5, 7.5)).toBeGreaterThan(0.005);
     expect(at(8.2, 8.7)).toBeLessThan(at(5, 7.5) * 0.35);

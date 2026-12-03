@@ -241,7 +241,12 @@ export const SFX_V2: Record<string, SfxDef> = {
       const r = prng(seed);
       const x = new Float32Array(N);
       addTone(x, 0, 80 + r() * 20, 0.2, 0.6, 35);
-      for (const [f, g] of [[410, 0.12], [1130, 0.08], [2290, 0.05]]) addTone(x, 0.002, f * (0.97 + r() * 0.06), 0.4, g, 14 + r() * 6);
+      for (const [f, g] of [
+        [410, 0.12],
+        [1130, 0.08],
+        [2290, 0.05],
+      ])
+        addTone(x, 0.002, f * (0.97 + r() * 0.06), 0.4, g, 14 + r() * 6);
       addNoiseBurst(x, 0, 0.04, 0.25, seed, 120, ['bandpass', 2600, 1]);
       return toStereo(x, (r() - 0.5) * 0.3);
     },

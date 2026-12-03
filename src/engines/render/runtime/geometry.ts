@@ -51,15 +51,7 @@ export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, pos?: [numb
 }
 
 /** Bevelled box mesh shortcut. */
-export function bbox(
-  w: number,
-  h: number,
-  d: number,
-  mat: THREE.Material,
-  pos: [number, number, number],
-  bevel = 0.012,
-  tile = 1,
-): THREE.Mesh {
+export function bbox(w: number, h: number, d: number, mat: THREE.Material, pos: [number, number, number], bevel = 0.012, tile = 1): THREE.Mesh {
   return mesh(worldBox(w, h, d, tile, Math.min(bevel, w / 2.2, h / 2.2, d / 2.2)), mat, pos);
 }
 
@@ -75,7 +67,13 @@ export function tube(points: THREE.Vector3[], radius: number, mat: THREE.Materia
 
 /** Lathe (machined / turned parts) from a [radius, height] profile. */
 export function lathe(profile: Array<[number, number]>, mat: THREE.Material, segments = 48) {
-  return new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments), mat);
+  return new THREE.Mesh(
+    new THREE.LatheGeometry(
+      profile.map(([r, y]) => new THREE.Vector2(r, y)),
+      segments,
+    ),
+    mat,
+  );
 }
 
 /** Merge static meshes sharing a material to cut draw calls. */

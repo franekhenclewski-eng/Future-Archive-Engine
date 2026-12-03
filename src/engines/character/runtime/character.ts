@@ -141,7 +141,15 @@ function buildRig(ctx: BuildContext, def: CharacterDef, holding: CharacterPlacem
   let face: Face | undefined;
   let skullMesh: THREE.Mesh | undefined;
   if (!cover.coversFace) {
-    const built = buildHead(head, H, skin, hairMat, M.plain('iris', { color: '#2a1d14', roughness: 0.2 }), M.plain('sclera', { color: '#b9ae9f', roughness: 0.35 }), M.plain(`lip-${def.id}`, { color: new THREE.Color(def.skin).multiplyScalar(0.78).getStyle(), roughness: 0.55 }));
+    const built = buildHead(
+      head,
+      H,
+      skin,
+      hairMat,
+      M.plain('iris', { color: '#2a1d14', roughness: 0.2 }),
+      M.plain('sclera', { color: '#b9ae9f', roughness: 0.35 }),
+      M.plain(`lip-${def.id}`, { color: new THREE.Color(def.skin).multiplyScalar(0.78).getStyle(), roughness: 0.55 }),
+    );
     face = built.face;
     skullMesh = built.skull;
     if (!cover.coversHair) buildHair(head, built.R, def.hair.style, hairMat);
@@ -423,7 +431,15 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
           if (target) {
             const jitter = (k: number) => new THREE.Vector3(fbm1(t * 0.6, k) * 0.05, Math.max(0, Math.sin(t * 2.3 + k)) ** 8 * -0.015, fbm1(t * 0.5, k + 1) * 0.03);
             ik.push({ side: 'L', point: target.clone().add(sideOffset(heading, 0.16)).add(jitter(seed)), w, reachTip: true });
-            ik.push({ side: 'R', point: target.clone().add(sideOffset(heading, -0.14)).add(jitter(seed + 2.1)), w, reachTip: true });
+            ik.push({
+              side: 'R',
+              point: target
+                .clone()
+                .add(sideOffset(heading, -0.14))
+                .add(jitter(seed + 2.1)),
+              w,
+              reachTip: true,
+            });
           }
           break;
         case 'press': {
@@ -481,9 +497,20 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
             // hold the object ~32 cm in front of the eyes, slightly low
             rig.root.updateMatrixWorld(true);
             const eye = rig.eyesWorld();
-            const p = eye.addScaledVector(facingVec(heading), 0.3).add(new THREE.Vector3(0, -0.17, 0)).add(sideOffset(heading, -0.04));
+            const p = eye
+              .addScaledVector(facingVec(heading), 0.3)
+              .add(new THREE.Vector3(0, -0.17, 0))
+              .add(sideOffset(heading, -0.04));
             ik.push({ side: 'R', point: p, w, reachTip: false });
-            ik.push({ side: 'L', point: p.clone().add(new THREE.Vector3(0, -0.05, 0)).add(sideOffset(heading, 0.1)), w: w * 0.8, reachTip: false });
+            ik.push({
+              side: 'L',
+              point: p
+                .clone()
+                .add(new THREE.Vector3(0, -0.05, 0))
+                .add(sideOffset(heading, 0.1)),
+              w: w * 0.8,
+              reachTip: false,
+            });
             lookTarget = p.clone().add(new THREE.Vector3(0, 0.1, 0));
             lookWeight = Math.max(lookWeight, w);
           }

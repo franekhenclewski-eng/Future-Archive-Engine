@@ -154,7 +154,8 @@ export function readWav(file: string): StereoBuffer {
       for (let i = 0; i < frames; i++) {
         for (let c = 0; c < Math.min(ch, 2); c++) {
           const o = body + (i * ch + c) * bps;
-          const v = fmt === 3 ? (bits === 64 ? b.readDoubleLE(o) : b.readFloatLE(o)) : bits === 16 ? b.readInt16LE(o) / 32768 : bits === 24 ? b.readIntLE(o, 3) / 8388608 : b.readInt32LE(o) / 2147483648;
+          const v =
+            fmt === 3 ? (bits === 64 ? b.readDoubleLE(o) : b.readFloatLE(o)) : bits === 16 ? b.readInt16LE(o) / 32768 : bits === 24 ? b.readIntLE(o, 3) / 8388608 : b.readInt32LE(o) / 2147483648;
           if (c === 0) out.L[i] = v;
           else out.R[i] = v;
         }

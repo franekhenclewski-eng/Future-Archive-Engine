@@ -60,5 +60,14 @@ export function writeReport(report: QcReport, dir: string) {
 }
 
 export function summarize(spec: ProductionSpec, file: string, checks: CheckResult[], previews: QcReport['previews']): QcReport {
-  return { project: spec.id, title: `ARCHIVE ${String(spec.archiveNumber).padStart(3, '0')} — ${spec.title}`, generatedAt: new Date().toISOString(), status: overallStatus(checks), production: { state: productionBlockers(checks).length ? 'blocked' : 'ready-for-review', blockers: productionBlockers(checks) }, file, checks, previews };
+  return {
+    project: spec.id,
+    title: `ARCHIVE ${String(spec.archiveNumber).padStart(3, '0')} — ${spec.title}`,
+    generatedAt: new Date().toISOString(),
+    status: overallStatus(checks),
+    production: { state: productionBlockers(checks).length ? 'blocked' : 'ready-for-review', blockers: productionBlockers(checks) },
+    file,
+    checks,
+    previews,
+  };
 }

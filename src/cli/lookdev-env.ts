@@ -90,13 +90,29 @@ const shots = views.map((v, i) => ({
   audio: { ambience: [], sfx: [], musicIntensity: 0 },
   transitionOut: { type: 'cut', duration: 0 },
 }));
-const spec = parseProductionSpec({ ...base, id: 'lookdev-env', cast: [{ id: 'stand-in', character: 'kaito-reyes', role: 'scale' }], shots, voice: { provider: 'silent', voice: 'x', rate: 1, treatment: 'none' } });
+const spec = parseProductionSpec({
+  ...base,
+  id: 'lookdev-env',
+  cast: [{ id: 'stand-in', character: 'kaito-reyes', role: 'scale' }],
+  shots,
+  voice: { provider: 'silent', voice: 'x', rate: 1, treatment: 'none' },
+});
 const out = path.join(paths.output, '_lookdev', 'env', `${env}-${preset}`);
 fs.rmSync(out, { recursive: true, force: true });
 const t0 = Date.now();
-const files = await renderStills(spec, shots.map((s) => ({ shotId: s.id, time })), QUALITY[q], out, new Logger('lookdev'));
+const files = await renderStills(
+  spec,
+  shots.map((s) => ({ shotId: s.id, time })),
+  QUALITY[q],
+  out,
+  new Logger('lookdev'),
+);
 const cols = Math.min(files.length, 3);
-const graph = files.map((_, i) => `[${i}]scale=360:640[s${i}]`).join(';') + ';' + files.map((_, i) => `[s${i}]`).join('') + `xstack=inputs=${files.length}:layout=${files.map((_, i) => `${(i % cols) * 360}_${Math.floor(i / cols) * 640}`).join('|')}:fill=0x111111[out]`;
+const graph =
+  files.map((_, i) => `[${i}]scale=360:640[s${i}]`).join(';') +
+  ';' +
+  files.map((_, i) => `[s${i}]`).join('') +
+  `xstack=inputs=${files.length}:layout=${files.map((_, i) => `${(i % cols) * 360}_${Math.floor(i / cols) * 640}`).join('|')}:fill=0x111111[out]`;
 const sheet = path.join(paths.output, '_lookdev', 'env', `${env}-${preset}.jpg`);
 await ffmpeg([...files.flatMap((f) => ['-i', f]), '-filter_complex', graph, '-map', '[out]', '-frames:v', '1', '-q:v', '3', sheet]);
 console.log(sheet, `${((Date.now() - t0) / 1000).toFixed(0)}s`);

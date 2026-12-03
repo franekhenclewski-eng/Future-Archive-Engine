@@ -86,7 +86,15 @@ export interface PostChain {
   dispose(): void;
 }
 
-export function createPost(renderer: THREE.WebGLRenderer, width: number, height: number, samples: number, scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: { ao: boolean; dof: boolean }): PostChain {
+export function createPost(
+  renderer: THREE.WebGLRenderer,
+  width: number,
+  height: number,
+  samples: number,
+  scene: THREE.Scene,
+  camera: THREE.PerspectiveCamera,
+  opts: { ao: boolean; dof: boolean },
+): PostChain {
   const rt = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples });
   const composer = new EffectComposer(renderer, rt);
   composer.setPixelRatio(1);

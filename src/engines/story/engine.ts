@@ -36,13 +36,25 @@ export interface StoryResult {
   conceptsMarkdown: string;
 }
 
-export function generateStory(opts: { id: string; topic: string; archiveNumber?: number; seed?: number; usedTitles?: string[]; structure?: string; world?: string; candidates?: number; title?: string }): StoryResult {
+export function generateStory(opts: {
+  id: string;
+  topic: string;
+  archiveNumber?: number;
+  seed?: number;
+  usedTitles?: string[];
+  structure?: string;
+  world?: string;
+  candidates?: number;
+  title?: string;
+}): StoryResult {
   const seed = opts.seed ?? hashString(opts.topic) % 100000;
   if (opts.world && !WORLDS[opts.world]) throw new Error(`unknown world "${opts.world}" (${Object.keys(WORLDS).join(', ')})`);
   if (opts.structure && !STRUCTURES[opts.structure]) throw new Error(`unknown structure "${opts.structure}" (${Object.keys(STRUCTURES).join(', ')})`);
   const picked = opts.world ? { world: WORLDS[opts.world], score: 0 } : pickWorld(opts.topic);
   const ranked = rankStructures(opts.topic);
-  const pool = opts.structure ? [ranked.find((r) => r.structure.id === opts.structure)!, ...ranked.filter((r) => r.structure.id !== opts.structure).slice(0, 2)] : ranked.slice(0, opts.candidates ?? 3);
+  const pool = opts.structure
+    ? [ranked.find((r) => r.structure.id === opts.structure)!, ...ranked.filter((r) => r.structure.id !== opts.structure).slice(0, 2)]
+    : ranked.slice(0, opts.candidates ?? 3);
   const used = (opts.usedTitles ?? []).map((t) => t.toLowerCase());
 
   const candidates: StoryCandidate[] = pool.map(({ structure, fit }, i) => {
@@ -61,7 +73,16 @@ export function generateStory(opts: { id: string; topic: string; archiveNumber?:
   if (opts.title) {
     // the operator's title belongs to the chosen film only; alternatives keep their own
     const s = seed + pool.findIndex((p) => p.structure.id === chosen.structure.id) * 101;
-    const re = composeFilm({ id: opts.id, archiveNumber: opts.archiveNumber ?? 1, topic: opts.topic, structure: chosen.structure, world: picked.world, seed: s, usedTitles: opts.usedTitles, title: opts.title });
+    const re = composeFilm({
+      id: opts.id,
+      archiveNumber: opts.archiveNumber ?? 1,
+      topic: opts.topic,
+      structure: chosen.structure,
+      world: picked.world,
+      seed: s,
+      usedTitles: opts.usedTitles,
+      title: opts.title,
+    });
     chosen = { ...chosen, spec: re.spec, concept: { ...re.concept, score: chosen.score } };
     sorted[0] = chosen;
   }
@@ -91,5 +112,7 @@ export function generateStory(opts: { id: string; topic: string; archiveNumber?:
 
 /** All structure × world concepts for a seed (used by `fae concepts` and the diversity test). */
 export function conceptMatrix(seed: number) {
-  return Object.values(STRUCTURES).flatMap((structure) => Object.values(WORLDS).map((world) => ({ structure: structure.id, world: world.id, concept: conceptFor(structure, storyVars(structure, world, seed)) })));
+  return Object.values(STRUCTURES).flatMap((structure) =>
+    Object.values(WORLDS).map((world) => ({ structure: structure.id, world: world.id, concept: conceptFor(structure, storyVars(structure, world, seed)) })),
+  );
 }

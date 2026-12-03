@@ -57,8 +57,20 @@ export function loadSpec(id: string): ProductionSpec {
 /** Stable content hash of a JSON-serializable value. */
 export function hashJson(v: unknown): string {
   const canon = (x: unknown): unknown =>
-    Array.isArray(x) ? x.map(canon) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x as object).sort().map((k) => [k, canon((x as Record<string, unknown>)[k])])) : x;
-  return crypto.createHash('sha256').update(JSON.stringify(canon(v))).digest('hex').slice(0, 16);
+    Array.isArray(x)
+      ? x.map(canon)
+      : x && typeof x === 'object'
+        ? Object.fromEntries(
+            Object.keys(x as object)
+              .sort()
+              .map((k) => [k, canon((x as Record<string, unknown>)[k])]),
+          )
+        : x;
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify(canon(v)))
+    .digest('hex')
+    .slice(0, 16);
 }
 
 export function scriptHash(spec: ProductionSpec) {

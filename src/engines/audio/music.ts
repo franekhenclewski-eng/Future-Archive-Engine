@@ -257,7 +257,10 @@ export function renderColdGlass(plan: MusicPlan): StereoBuffer {
   const { cut, I, gate } = makePlanTools(plan);
   const rand = prng(plan.seed + 5);
   // bowed drone E1/E2: filtered saws with slow bow-pressure swell
-  for (const [m, lvl] of [[28, 0.07], [40, 0.05]] as const) {
+  for (const [m, lvl] of [
+    [28, 0.07],
+    [40, 0.05],
+  ] as const) {
     const x = saw(N, midiToHz(m), rand());
     biquad(x, 'lowpass', (i) => 160 + 700 * I(i / SR), 1.2);
     for (let i = 0; i < N; i++) {
@@ -305,7 +308,7 @@ export function renderQuietHours(plan: MusicPlan): StereoBuffer {
   let t = 0.3;
   let c = 0;
   while (t < Math.min(plan.duration, cut)) {
-    for (const m of chords[c % 2]) ping(out, t + (m % 3) * 0.03, midiToHz(m), 0.035 * gate(t), (m % 2 ? 0.25 : -0.25), 0.7, 0.35);
+    for (const m of chords[c % 2]) ping(out, t + (m % 3) * 0.03, midiToHz(m), 0.035 * gate(t), m % 2 ? 0.25 : -0.25, 0.7, 0.35);
     t += 4.2;
     c++;
   }

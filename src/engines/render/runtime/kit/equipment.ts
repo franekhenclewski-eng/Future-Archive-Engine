@@ -36,7 +36,14 @@ const mats = (ctx: BuildContext) => {
 };
 
 /** Flat or CRT display in a bezel with a weak screen light (lights whoever works at it). Faces +Z. */
-export function monitor(ctx: BuildContext, kind: ScreenKind, w: number, h: number, text: ScreenText, opts: { depth?: number; stand?: boolean; res?: [number, number] } = {}): { group: THREE.Group; handle: MonitorHandle } {
+export function monitor(
+  ctx: BuildContext,
+  kind: ScreenKind,
+  w: number,
+  h: number,
+  text: ScreenText,
+  opts: { depth?: number; stand?: boolean; res?: [number, number] } = {},
+): { group: THREE.Group; handle: MonitorHandle } {
   const K = mats(ctx);
   const g = new THREE.Group();
   const depth = opts.depth ?? 0.06;
@@ -120,7 +127,7 @@ export function serverRack(ctx: BuildContext, variant: number) {
   const face = ctx.materials.plain('rackFace', { color: '#1d2023', roughness: 0.45, metalness: 0.5 });
   const vent = ctx.materials.plain('rackVent', { color: '#0b0c0d', roughness: 0.85 });
   while (y < 1.85) {
-    const u = [0.045, 0.09, 0.18][Math.floor(((variant * 7 + y * 31) % 3 + 3) % 3)];
+    const u = [0.045, 0.09, 0.18][Math.floor((((variant * 7 + y * 31) % 3) + 3) % 3)];
     g.add(bbox(0.5, u - 0.006, 0.02, face, [0, y + u / 2, 0.41], 0.003));
     g.add(bbox(0.3, u * 0.5, 0.004, vent, [-0.05, y + u / 2, 0.422], 0.001));
     for (let i = 0; i < (u > 0.1 ? 4 : 2); i++) leds.push(new THREE.Vector3(0.17 + (i % 2) * 0.03, y + u / 2 + (i > 1 ? 0.03 : 0), 0.425));
@@ -336,7 +343,16 @@ export function specimenTank(ctx: BuildContext, radius = 0.35, height = 1.6, see
     const a = (i / 6) * Math.PI * 2;
     g.add(cylinder(0.012, height, K.steel, [Math.sin(a) * (radius + 0.02), 0.3 + height / 2, Math.cos(a) * (radius + 0.02)], 6));
   }
-  const fluidMat = new THREE.MeshStandardMaterial({ color: '#0d2a2a', emissive: '#3c8f86', emissiveIntensity: 0, roughness: 0.3, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide });
+  const fluidMat = new THREE.MeshStandardMaterial({
+    color: '#0d2a2a',
+    emissive: '#3c8f86',
+    emissiveIntensity: 0,
+    roughness: 0.3,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
   const fluid = mesh(new THREE.CylinderGeometry(radius - 0.01, radius - 0.01, height * 0.92, 32, 1, true), fluidMat, [0, 0.3 + height * 0.46, 0]);
   g.add(fluid);
   const glass = mesh(new THREE.CylinderGeometry(radius, radius, height, 32, 1, true), K.glass, [0, 0.3 + height / 2, 0]);
@@ -353,7 +369,16 @@ export function specimenTank(ctx: BuildContext, radius = 0.35, height = 1.6, see
     p.setXYZ(i, v.x, v.y, v.z);
   }
   geo.computeVertexNormals();
-  const tissue = new THREE.MeshPhysicalMaterial({ color: '#6b5a4e', roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.3, sheen: 0.5, sheenColor: new THREE.Color('#9c7f6c'), emissive: '#2a1c16', emissiveIntensity: 0.2 });
+  const tissue = new THREE.MeshPhysicalMaterial({
+    color: '#6b5a4e',
+    roughness: 0.42,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.3,
+    sheen: 0.5,
+    sheenColor: new THREE.Color('#9c7f6c'),
+    emissive: '#2a1c16',
+    emissiveIntensity: 0.2,
+  });
   const spec = new THREE.Group();
   spec.add(new THREE.Mesh(geo, tissue));
   for (let i = 0; i < 5; i++) {
@@ -539,7 +564,11 @@ export function stool(ctx: BuildContext) {
 
 /** Instanced LED blinkers at given world positions; returns an updater. */
 export function ledField(ctx: BuildContext, positions: THREE.Vector3[], colors: string[], seed: number) {
-  const leds = new THREE.InstancedMesh(new THREE.BoxGeometry(0.012, 0.008, 0.006), new THREE.MeshStandardMaterial({ color: '#050505', emissive: '#ffffff', emissiveIntensity: 2.4 }), Math.max(1, positions.length));
+  const leds = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.012, 0.008, 0.006),
+    new THREE.MeshStandardMaterial({ color: '#050505', emissive: '#ffffff', emissiveIntensity: 2.4 }),
+    Math.max(1, positions.length),
+  );
   const d = new THREE.Object3D();
   const rand = prng(seed);
   const phase = positions.map(() => [rand(), rand() * 3 + 0.4, Math.floor(rand() * colors.length)] as const);

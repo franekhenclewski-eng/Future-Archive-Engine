@@ -180,7 +180,7 @@ function drawRadar(g: CanvasRenderingContext2D, w: number, h: number, s: ScreenS
   g.stroke();
   const a = s.t * 1.6;
   for (let k = 0; k < 24; k++) {
-    g.globalAlpha = (0.35 * (1 - k / 24)) * s.activity;
+    g.globalAlpha = 0.35 * (1 - k / 24) * s.activity;
     g.fillStyle = PHOSPHOR;
     g.beginPath();
     g.moveTo(cx, cy);

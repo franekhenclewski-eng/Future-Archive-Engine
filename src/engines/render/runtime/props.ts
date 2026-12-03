@@ -161,7 +161,12 @@ const unit7: PropBuilder = (ctx, p) => {
     [0.72, 'rgba(30,24,20,0.5)'],
     [1, 'rgba(0,0,0,0)'],
   ]);
-  const scorch = mesh(new THREE.PlaneGeometry(2.4, 2.4), new THREE.MeshStandardMaterial({ map: scorchTex, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 }), [0, 0.006, 0], [-Math.PI / 2, 0, 0]);
+  const scorch = mesh(
+    new THREE.PlaneGeometry(2.4, 2.4),
+    new THREE.MeshStandardMaterial({ map: scorchTex, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 }),
+    [0, 0.006, 0],
+    [-Math.PI / 2, 0, 0],
+  );
   scorch.receiveShadow = true;
   root.add(scorch);
 
@@ -240,7 +245,12 @@ const note: PropBuilder = (ctx, p) => {
     g.lineTo(w, h);
     g.fill();
   });
-  const m = mesh(new THREE.PlaneGeometry(0.21, 0.29), new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.92, side: THREE.DoubleSide }), [0, 0.002, 0], [-Math.PI / 2, 0, 0]);
+  const m = mesh(
+    new THREE.PlaneGeometry(0.21, 0.29),
+    new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.92, side: THREE.DoubleSide }),
+    [0, 0.002, 0],
+    [-Math.PI / 2, 0, 0],
+  );
   m.receiveShadow = true;
   const g = new THREE.Group();
   g.add(m);
@@ -366,14 +376,21 @@ const kitProps: Record<string, PropBuilder> = {
     ctx.controls.define(`${p.id}.activity`, 1);
     ctx.controls.define(`${p.id}.signal`, 0.3);
     const kind = String(p.params.kind ?? 'telemetry') as ScreenKind;
-    const m = K.monitor(ctx, kind, Number(p.params.w ?? 0.6), Number(p.params.h ?? 0.4), { station: String(p.params.station ?? 'Meridian'), originYear: '', title: p.params.title ? String(p.params.title) : undefined }, { stand: true });
+    const m = K.monitor(
+      ctx,
+      kind,
+      Number(p.params.w ?? 0.6),
+      Number(p.params.h ?? 0.4),
+      { station: String(p.params.station ?? 'Meridian'), originYear: '', title: p.params.title ? String(p.params.title) : undefined },
+      { stand: true },
+    );
     ctx.onUpdate((t, c) => K.drawMonitors([m.handle], t, c.controls.get(`${p.id}.activity`), c.controls.get(`${p.id}.signal`), c.controls.get('post.glitch')));
     return m.group;
   },
   'wall-sign': (ctx, p) => {
     const g = new THREE.Group();
     const lines = String(p.params.text ?? 'NOTICE').split('|');
-    g.add(K.sign(ctx, lines, Number(p.params.w ?? 1.2), Number(p.params.h ?? 0.3), (String(p.params.style ?? 'room') as 'room' | 'hazard' | 'emergency')));
+    g.add(K.sign(ctx, lines, Number(p.params.w ?? 1.2), Number(p.params.h ?? 0.3), String(p.params.style ?? 'room') as 'room' | 'hazard' | 'emergency'));
     return g;
   },
 };

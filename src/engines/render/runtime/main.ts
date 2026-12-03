@@ -67,11 +67,7 @@ async function ensureFonts() {
     for (const [family, url, weight] of FONT_FILES) document.fonts.add(new FontFace(family, `url(${url})`, { weight }));
     fontsAdded = true;
   }
-  await Promise.all([
-    document.fonts.load('bold 40px "JetBrains Mono"'),
-    document.fonts.load('40px "JetBrains Mono"'),
-    document.fonts.load('600 40px "Inter"'),
-  ]);
+  await Promise.all([document.fonts.load('bold 40px "JetBrains Mono"'), document.fonts.load('40px "JetBrains Mono"'), document.fonts.load('600 40px "Inter"')]);
 }
 
 function ensureRenderer(w: number, h: number) {

@@ -86,7 +86,7 @@ export function buildArray(ctx: BuildContext) {
   scene.fog = fog;
   const sky = skyDome(ctx, { top: '#101b33', horizon: '#5d5a78', stars: 0.6, glow: { azimuth: -2.4, color: '#ff9a5a', strength: 1.2, width: 1.4 } });
   ridgeRing(ctx, 420, 38, '#2a2a33', ctx.payload.seed % 17);
-  ridgeRing(ctx, 300, 18, '#3a3740', ctx.payload.seed % 13 + 5);
+  ridgeRing(ctx, 300, 18, '#3a3740', (ctx.payload.seed % 13) + 5);
 
   // ------------------------------------------------------------------ ground
   const ground = mesh(new THREE.PlaneGeometry(900, 900), M.surface('saltFlat', { repeat: [120, 120] }), [0, 0, 0], [-Math.PI / 2, 0, 0]);
@@ -192,7 +192,15 @@ export function buildArray(ctx: BuildContext) {
   scene.add(anomGlow);
 
   const q = ctx.payload.quality.particles;
-  const dust = particleField({ count: Math.floor(1600 * q), box: new THREE.Box3(new THREE.Vector3(-25, 0, -40), new THREE.Vector3(25, 6, 30)), mode: 'snow', color: '#efe3d0', size: 22, seed: ctx.payload.seed + 15, opacity: 0.25 });
+  const dust = particleField({
+    count: Math.floor(1600 * q),
+    box: new THREE.Box3(new THREE.Vector3(-25, 0, -40), new THREE.Vector3(25, 6, 30)),
+    mode: 'snow',
+    color: '#efe3d0',
+    size: 22,
+    seed: ctx.payload.seed + 15,
+    opacity: 0.25,
+  });
   (dust.points.material as THREE.ShaderMaterial).uniforms.uPixel.value = ctx.payload.quality.height / 1920;
   scene.add(dust.points);
 

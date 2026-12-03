@@ -9,18 +9,8 @@ export const manifest: EngineManifest = {
   contract: '1.0.0',
   purpose: 'Automated checks on a composed film (technical PASS/WARN/FAIL) and the separate production-readiness verdict. Never approves a film.',
   entry: 'src/engines/qc/index.ts',
-  inputs: [
-    'final MP4',
-    'spec',
-    'timeline',
-    'cue sheet',
-    'subtitle layout',
-    'framing samples',
-  ],
-  outputs: [
-    'output/<id>/qc/report.json + report.md',
-    'preview frames and contact sheet',
-  ],
+  inputs: ['final MP4', 'spec', 'timeline', 'cue sheet', 'subtitle layout', 'framing samples'],
+  outputs: ['output/<id>/qc/report.json + report.md', 'preview frames and contact sheet'],
   dependsOn: {
     audio: '^1.0.0',
     editing: '^1.0.0',
@@ -28,8 +18,6 @@ export const manifest: EngineManifest = {
     models: '^1.0.0',
   },
   required: true,
-  config: [
-    'FAE_OFFLINE',
-  ],
+  config: ['FAE_OFFLINE'],
   docs: 'docs/engines/qc.md',
 };

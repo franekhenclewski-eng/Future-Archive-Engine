@@ -7,7 +7,19 @@ import { formatArchive, loadSeriesConfig, slugify } from '../src/core/config.js'
 import { ENGINES, engineStatus } from '../src/pipeline/engines.js';
 
 const m = (id: string, contract: string, dependsOn: Record<string, string> = {}, required = true): EngineManifest => ({
-  id, kind: 'engine', name: id, version: '1.0.0', contract, purpose: '', entry: '', inputs: [], outputs: [], dependsOn, required, config: [], docs: '',
+  id,
+  kind: 'engine',
+  name: id,
+  version: '1.0.0',
+  contract,
+  purpose: '',
+  entry: '',
+  inputs: [],
+  outputs: [],
+  dependsOn,
+  required,
+  config: [],
+  docs: '',
 });
 
 describe('SemVer ranges', () => {
@@ -54,7 +66,10 @@ describe('configuration', () => {
 
   it('invalid config fails with the file and field', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-cfg-'));
-    fs.writeFileSync(path.join(dir, 'series.json'), JSON.stringify({ name: 'X', archiveLabel: 'A', projectIdPattern: 'p-{nnn}', narrator: { provider: 'kokoro', voice: 'v' }, narration: { finalProviders: ['kokoro'], draftProviders: ['flite'] } }));
+    fs.writeFileSync(
+      path.join(dir, 'series.json'),
+      JSON.stringify({ name: 'X', archiveLabel: 'A', projectIdPattern: 'p-{nnn}', narrator: { provider: 'kokoro', voice: 'v' }, narration: { finalProviders: ['kokoro'], draftProviders: ['flite'] } }),
+    );
     expect(() => loadSeriesConfig(dir)).toThrow(/series\.json: archiveLabel/);
   });
 

@@ -78,8 +78,8 @@ export const environments: Record<string, EnvironmentEntry> = {
       screens: 'CRT / instrument display activity 0..1',
       signal: 'Signal amplitude shown on scopes and meters 0..1',
       countdown: 'Countdown digits on terminals (value = number shown, <0 hides)',
-      dust: "Airborne dust density 0..1",
-      corridor: "Cold light spilling from the corridor beyond the door 0..1.5",
+      dust: 'Airborne dust density 0..1',
+      corridor: 'Cold light spilling from the corridor beyond the door 0..1.5',
     },
     lightingPresets: {
       dormant: 'Power off: cold spill from the door, emergency practicals only',
@@ -88,7 +88,11 @@ export const environments: Record<string, EnvironmentEntry> = {
       anomaly: 'Room dominated by the device glow, fluorescents struggling',
       aftermath: 'Grey dawn spill, dust hanging, no device light',
     },
-    params: { station: 'Station name on signage and terminal (default Meridian)', originYear: 'Impossible year shown on the terminal (default 2031)', clock: 'HH:MM the wall clock stopped at (default 02:14)' },
+    params: {
+      station: 'Station name on signage and terminal (default Meridian)',
+      originYear: 'Impossible year shown on the terminal (default 2031)',
+      clock: 'HH:MM the wall clock stopped at (default 02:14)',
+    },
     footstepSurface: 'concrete',
     space: 'interior',
     defaultAmbience: ['lab-room-tone'],
@@ -96,9 +100,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   'station-exterior': {
     id: 'station-exterior',
     scope: 'ext',
-    description:
-      'Remote research station on a polar ice plateau at night: modular buildings on stilts, a lattice radio mast ' +
-      'with a red beacon, drifting snow, one window still lit.',
+    description: 'Remote research station on a polar ice plateau at night: modular buildings on stilts, a lattice radio mast ' + 'with a red beacon, drifting snow, one window still lit.',
     anchors: {
       station: [0, 0, -26],
       labWindow: [0.88, 3.34, -21.2],
@@ -180,8 +182,7 @@ export const environments: Record<string, EnvironmentEntry> = {
     id: 'control-center',
     scope: 'ctl',
     description:
-      'Monitoring / mission control room: a curved wall of monitors around a large live map, three tiers of ' +
-      'operator desks facing it, server racks along the west wall, dim downlights.',
+      'Monitoring / mission control room: a curved wall of monitors around a large live map, three tiers of ' + 'operator desks facing it, server racks along the west wall, dim downlights.',
     anchors: {
       center: [0, 0, 0],
       entrance: [2, 0, 5.4],
@@ -218,7 +219,12 @@ export const environments: Record<string, EnvironmentEntry> = {
       alert: 'Alert: red pulsing lights, all displays live, signal high',
       blackout: 'Power loss: emergency lamps only, displays dying',
     },
-    params: { centre: 'Name on the wall sign and displays (default Northern Array Control)', target: 'Title on the main map (default SECTOR 7 / LIVE)', originYear: 'Year shown on terminals', clock: 'UTC time HH:MM on the clock display (default 02:14)' },
+    params: {
+      centre: 'Name on the wall sign and displays (default Northern Array Control)',
+      target: 'Title on the main map (default SECTOR 7 / LIVE)',
+      originYear: 'Year shown on terminals',
+      clock: 'UTC time HH:MM on the clock display (default 02:14)',
+    },
     footstepSurface: 'tile',
     space: 'interior',
     defaultAmbience: ['control-room-hum'],
@@ -444,10 +450,22 @@ export const props: Record<string, PropEntry> = {
     controls: { on: 'Flashlight on 0..1' },
     size: [0.3, 0.05, 0.05],
   },
-  'lab-bench': { id: 'lab-bench', description: 'Resin-top laboratory bench with reagent shelf, glassware, test-tube rack and sink.', controls: {}, size: [2.4, 1.9, 0.8], params: { length: 'Bench length in metres (default 2.4)' } },
+  'lab-bench': {
+    id: 'lab-bench',
+    description: 'Resin-top laboratory bench with reagent shelf, glassware, test-tube rack and sink.',
+    controls: {},
+    size: [2.4, 1.9, 0.8],
+    params: { length: 'Bench length in metres (default 2.4)' },
+  },
   workbench: { id: 'workbench', description: 'Steel workbench with pegboard, hand tools, vise and parts.', controls: {}, size: [1.8, 1.9, 0.75], params: { length: 'Length in metres (default 1.8)' } },
   'server-rack': { id: 'server-rack', description: '19-inch equipment rack with blinking LEDs (static).', controls: {}, size: [0.6, 2.0, 0.8], params: { variant: 'Panel layout variant (integer)' } },
-  crate: { id: 'crate', description: 'Ribbed painted transport crate, optional stencil.', controls: {}, size: [1.0, 0.7, 0.7], params: { w: 'Width', h: 'Height', d: 'Depth', stencil: 'Stencil text' } },
+  crate: {
+    id: 'crate',
+    description: 'Ribbed painted transport crate, optional stencil.',
+    controls: {},
+    size: [1.0, 0.7, 0.7],
+    params: { w: 'Width', h: 'Height', d: 'Depth', stencil: 'Stencil text' },
+  },
   'gas-cylinders': { id: 'gas-cylinders', description: 'Chained cluster of gas cylinders.', controls: {}, size: [0.8, 1.55, 0.3], params: { count: 'Number of cylinders (default 3)' } },
   'tool-cart': { id: 'tool-cart', description: 'Red rolling tool chest with tools on top.', controls: {}, size: [0.75, 0.9, 0.45] },
   stool: { id: 'stool', description: 'Lab/operator stool with backrest.', controls: {}, size: [0.45, 1.05, 0.45] },
@@ -467,7 +485,13 @@ export const props: Record<string, PropEntry> = {
     size: [0.62, 0.55, 0.2],
     params: { kind: 'Display kind (default telemetry)', w: 'Screen width (default 0.6)', h: 'Screen height (default 0.4)', title: 'Title text', station: 'Station/facility name' },
   },
-  'wall-sign': { id: 'wall-sign', description: 'Printed sign; text lines separated by "|".', controls: {}, size: [1.2, 0.3, 0.01], params: { text: 'Lines separated by |', w: 'Width', h: 'Height', style: 'room | hazard | emergency' } },
+  'wall-sign': {
+    id: 'wall-sign',
+    description: 'Printed sign; text lines separated by "|".',
+    controls: {},
+    size: [1.2, 0.3, 0.01],
+    params: { text: 'Lines separated by |', w: 'Width', h: 'Height', style: 'room | hazard | emergency' },
+  },
   'work-lamp': {
     id: 'work-lamp',
     description: 'Battery work lamp on a short tripod casting warm sodium light.',

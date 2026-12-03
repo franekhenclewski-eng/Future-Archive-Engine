@@ -36,4 +36,3 @@ export interface TtsProvider {
   prepare?(lines: ScriptLine[], workDir: string, log: Logger): Promise<void>;
   synthesize(req: TtsRequest, outFile: string): Promise<TtsResult>;
 }
-

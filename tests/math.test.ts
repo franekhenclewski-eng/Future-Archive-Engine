@@ -3,14 +3,20 @@ import { ease, fbm1, hashString, prng, sampleTrack } from '../src/core/math.js';
 
 describe('math', () => {
   it('sampleTrack holds before the first key and after the last', () => {
-    const tr = [[1, 10], [2, 20]] as never;
+    const tr = [
+      [1, 10],
+      [2, 20],
+    ] as never;
     expect(sampleTrack(tr, 0)).toBe(10);
     expect(sampleTrack(tr, 3)).toBe(20);
     expect(sampleTrack(tr, 1.5)).toBeCloseTo(15, 6);
   });
 
   it('sampleTrack applies the easing of the destination key', () => {
-    const tr = [[0, 0], [1, 1, 'easeInOutCubic']] as never;
+    const tr = [
+      [0, 0],
+      [1, 1, 'easeInOutCubic'],
+    ] as never;
     expect(sampleTrack(tr, 0.5)).toBeCloseTo(ease('easeInOutCubic', 0.5), 6);
     expect(sampleTrack(tr, 0.25)).toBeLessThan(0.25);
   });

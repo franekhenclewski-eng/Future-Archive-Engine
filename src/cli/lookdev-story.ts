@@ -27,7 +27,8 @@ if (args[0] === '--project') {
   q = (args[2] ?? 'draft') as QualityName;
 } else {
   const [st, w, seed] = args;
-  if (!STRUCTURES[st] || !WORLDS[w]) throw new Error(`usage: lookdev-story <structure> <world> [seed] [quality]\n structures: ${Object.keys(STRUCTURES).join(', ')}\n worlds: ${Object.keys(WORLDS).join(', ')}`);
+  if (!STRUCTURES[st] || !WORLDS[w])
+    throw new Error(`usage: lookdev-story <structure> <world> [seed] [quality]\n structures: ${Object.keys(STRUCTURES).join(', ')}\n worlds: ${Object.keys(WORLDS).join(', ')}`);
   spec = composeFilm({ id: `lookdev-${st}`, archiveNumber: 99, topic: 'look-dev', structure: STRUCTURES[st], world: WORLDS[w], seed: Number(seed ?? 7) }).spec;
   name = `${st}--${w}`;
   q = (args[3] ?? 'draft') as QualityName;
@@ -35,12 +36,23 @@ if (args[0] === '--project') {
 const out = path.join(paths.output, '_lookdev', 'story', name);
 fs.rmSync(out, { recursive: true, force: true });
 const t0 = Date.now();
-const files = await renderStills(spec, spec.shots.map((s) => ({ shotId: s.id, time: Math.round(s.duration * 0.6 * 30) / 30 })), QUALITY[q], out, new Logger('lookdev'));
+const files = await renderStills(
+  spec,
+  spec.shots.map((s) => ({ shotId: s.id, time: Math.round(s.duration * 0.6 * 30) / 30 })),
+  QUALITY[q],
+  out,
+  new Logger('lookdev'),
+);
 const cols = Math.min(files.length, 6);
 const W = 270;
 const H = 480;
 const graph =
-  files.map((_, i) => `[${i}]scale=${W}:${H},drawtext=fontfile=${path.join(paths.fonts, 'JetBrainsMono-Bold.ttf')}:text='${spec.shots[i].id} ${spec.shots[i].story?.intent ?? spec.shots[i].beat}':x=8:y=8:fontsize=16:fontcolor=white:box=1:boxcolor=black@0.5[s${i}]`).join(';') +
+  files
+    .map(
+      (_, i) =>
+        `[${i}]scale=${W}:${H},drawtext=fontfile=${path.join(paths.fonts, 'JetBrainsMono-Bold.ttf')}:text='${spec.shots[i].id} ${spec.shots[i].story?.intent ?? spec.shots[i].beat}':x=8:y=8:fontsize=16:fontcolor=white:box=1:boxcolor=black@0.5[s${i}]`,
+    )
+    .join(';') +
   ';' +
   files.map((_, i) => `[s${i}]`).join('') +
   `xstack=inputs=${files.length}:layout=${files.map((_, i) => `${(i % cols) * W}_${Math.floor(i / cols) * H}`).join('|')}:fill=0x111111[out]`;

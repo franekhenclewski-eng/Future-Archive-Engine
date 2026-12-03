@@ -39,7 +39,28 @@ export async function transcribeFile(file: string, start?: number, end?: number)
 
 // ------------------------------------------------------------------ text normalisation
 
-const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const ONES = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+];
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 
 function twoDigits(n: number): string[] {
@@ -57,7 +78,9 @@ export function numberWords(n: number): string[] {
   }
   if (n < 100) return twoDigits(n);
   if (n < 1000) return [ONES[Math.floor(n / 100)], 'hundred', ...(n % 100 ? twoDigits(n % 100) : [])];
-  return String(n).split('').map((d) => ONES[Number(d)]);
+  return String(n)
+    .split('')
+    .map((d) => ONES[Number(d)]);
 }
 
 export function normaliseWords(s: string): string[] {
@@ -79,8 +102,7 @@ export function wordErrorRate(reference: string, hypothesis: string): number {
   if (!r.length) return h.length ? 1 : 0;
   const d = Array.from({ length: r.length + 1 }, (_, i) => [i, ...new Array(h.length).fill(0)]);
   for (let j = 1; j <= h.length; j++) d[0][j] = j;
-  for (let i = 1; i <= r.length; i++)
-    for (let j = 1; j <= h.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (r[i - 1] === h[j - 1] ? 0 : 1));
+  for (let i = 1; i <= r.length; i++) for (let j = 1; j <= h.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (r[i - 1] === h[j - 1] ? 0 : 1));
   return d[r.length][h.length] / r.length;
 }
 

@@ -9,19 +9,10 @@ export const manifest: EngineManifest = {
   contract: '1.0.0',
   purpose: 'Download/cache of free local models (Kokoro-82M, Whisper base.en; Apache-2.0) and Whisper ASR. No network after the first fetch.',
   entry: 'src/integrations/models/index.ts',
-  inputs: [
-    'model id',
-  ],
-  outputs: [
-    'assets/cache/hf (not committed)',
-    'transcripts',
-  ],
+  inputs: ['model id'],
+  outputs: ['assets/cache/hf (not committed)', 'transcripts'],
   dependsOn: {},
   required: false,
-  config: [
-    'FAE_MODEL_CACHE',
-    'FAE_OFFLINE',
-    'HTTPS_PROXY',
-  ],
+  config: ['FAE_MODEL_CACHE', 'FAE_OFFLINE', 'HTTPS_PROXY'],
   docs: 'docs/engines/models.md',
 };

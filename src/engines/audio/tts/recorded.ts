@@ -30,7 +30,12 @@ export interface Segment {
 /** Speech segments of a recording, from ffmpeg silencedetect. */
 export async function speechSegments(file: string, noiseDb = -38, minSilence = 0.32): Promise<Segment[]> {
   const r = await run('ffmpeg', ['-hide_banner', '-nostdin', '-i', file, '-af', `silencedetect=noise=${noiseDb}dB:d=${minSilence}`, '-f', 'null', '-'], { allowFail: true });
-  const dur = Number(/Duration: (\d+):(\d+):([\d.]+)/.exec(r.stderr)?.slice(1).reduce((a, x, i) => a + Number(x) * [3600, 60, 1][i], 0) ?? 0);
+  const dur = Number(
+    /Duration: (\d+):(\d+):([\d.]+)/
+      .exec(r.stderr)
+      ?.slice(1)
+      .reduce((a, x, i) => a + Number(x) * [3600, 60, 1][i], 0) ?? 0,
+  );
   const starts = [...r.stderr.matchAll(/silence_start: ([\d.]+)/g)].map((m) => Number(m[1]));
   const ends = [...r.stderr.matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1]));
   const segs: Segment[] = [];
@@ -69,7 +74,10 @@ export function alignSegments(lines: ScriptLine[], segs: Array<Segment & { text:
       if (j < S && best[i][j] + SKIP > best[i][j + 1]) ((best[i][j + 1] = best[i][j] + SKIP), (from[i][j + 1] = [i, j]));
       if (i < L)
         for (let k = j + 1; k <= Math.min(S, j + maxGroup); k++) {
-          const heard = segs.slice(j, k).map((s) => s.text).join(' ');
+          const heard = segs
+            .slice(j, k)
+            .map((s) => s.text)
+            .join(' ');
           const line = lines[i];
           const sc = Math.max(similarity(line.spoken, heard), similarity(line.text, heard));
           if (best[i][j] + sc > best[i + 1][k]) ((best[i + 1][k] = best[i][j] + sc), (from[i + 1][k] = [i, j]));
@@ -84,7 +92,10 @@ export function alignSegments(lines: ScriptLine[], segs: Array<Segment & { text:
     if (!f) throw new Error('alignment failed');
     const [pi, pj] = f;
     if (pi === i - 1) {
-      const heard = segs.slice(pj, j).map((s) => s.text).join(' ');
+      const heard = segs
+        .slice(pj, j)
+        .map((s) => s.text)
+        .join(' ');
       const line = lines[i - 1];
       out.unshift({ lineId: line.lineId, start: segs[pj].start, end: segs[j - 1].end, score: Math.max(similarity(line.spoken, heard), similarity(line.text, heard)), heard });
     }
@@ -144,7 +155,13 @@ export function recordedProvider(projectDir: string): TtsProvider {
       const a = aligned?.get(req.lineId);
       if (take && a) {
         await ffmpeg(['-ss', a.start.toFixed(3), '-to', a.end.toFixed(3), '-i', take, '-af', RECORDED_CLEANUP, '-ac', '1', '-ar', '48000', outFile]);
-        return { file: outFile, provider: 'file', tier: 'recorded', production: true, note: `recorded take ${path.basename(take)} ${a.start.toFixed(2)}–${a.end.toFixed(2)} s (match ${a.score.toFixed(2)}, cleaned)` };
+        return {
+          file: outFile,
+          provider: 'file',
+          tier: 'recorded',
+          production: true,
+          note: `recorded take ${path.basename(take)} ${a.start.toFixed(2)}–${a.end.toFixed(2)} s (match ${a.score.toFixed(2)}, cleaned)`,
+        };
       }
       throw new Error(`No recorded voice for line ${req.lineId}: add ${path.join(dir, req.lineId + '.wav')} or a continuous take (e.g. voice/take.wav)`);
     },

@@ -78,10 +78,15 @@ export function buildControlCenter(ctx: BuildContext) {
     scene.add(mesh(new THREE.BoxGeometry(16, 0.015, 0.01), stripMat, [0, y - 0.06, z0 - 0.002]));
     // steps at both aisles
     for (const sx of [-7.2, 7.2]) stairs(ctx, edgeMat, [sx, y - 0.35, z0 - 0.6], 0, 0.35, 0.9);
-    railing(ctx, M.plain('ctlRailing', { color: '#2b2f33', roughness: 0.35, metalness: 0.7 }), [
-      [-6.6, y, z0 + 0.08],
-      [6.6, y, z0 + 0.08],
-    ], 0.95);
+    railing(
+      ctx,
+      M.plain('ctlRailing', { color: '#2b2f33', roughness: 0.35, metalness: 0.7 }),
+      [
+        [-6.6, y, z0 + 0.08],
+        [6.6, y, z0 + 0.08],
+      ],
+      0.95,
+    );
   }
 
   // ------------------------------------------------------------------ monitor wall (north)
@@ -151,7 +156,11 @@ export function buildControlCenter(ctx: BuildContext) {
   const fixtures: Array<[number, number]> = [];
   for (const x of [-5, -1.7, 1.7, 5]) for (const z of [-6, -2.5, 1, 4.5]) fixtures.push([x, z]);
   const down = ceilingRig(ctx, fixtures, H, { color: '#e8e4da', panel: [0.35, 0.35], lightEvery: 2, shadows: 1, intensity: 48, angle: 0.95 });
-  const emergency = [practicalLamp(ctx, [X[0] + 0.12, 3.2, 3], palette.sodiumAmber, { range: 9 }), practicalLamp(ctx, [X[1] - 0.12, 3.2, -2], palette.sodiumAmber, { range: 9 }), practicalLamp(ctx, [2, 2.8, Z[1] - 0.12], palette.sodiumAmber, { range: 7 })];
+  const emergency = [
+    practicalLamp(ctx, [X[0] + 0.12, 3.2, 3], palette.sodiumAmber, { range: 9 }),
+    practicalLamp(ctx, [X[1] - 0.12, 3.2, -2], palette.sodiumAmber, { range: 9 }),
+    practicalLamp(ctx, [2, 2.8, Z[1] - 0.12], palette.sodiumAmber, { range: 7 }),
+  ];
   const alertLights = [-6, 6].map((x) => {
     const l = new THREE.PointLight(palette.alarmRed, 0, 14, 1.5);
     l.position.set(x, 3.8, -4);
@@ -164,7 +173,15 @@ export function buildControlCenter(ctx: BuildContext) {
   scene.add(hemi);
 
   const q = ctx.payload.quality.particles;
-  const haze = particleField({ count: Math.floor(1000 * q), box: new THREE.Box3(new THREE.Vector3(X[0], 0, Z[0]), new THREE.Vector3(X[1], H, Z[1])), mode: 'dust', color: '#c8d6ea', size: 16, seed: ctx.payload.seed + 6, opacity: 0.32 });
+  const haze = particleField({
+    count: Math.floor(1000 * q),
+    box: new THREE.Box3(new THREE.Vector3(X[0], 0, Z[0]), new THREE.Vector3(X[1], H, Z[1])),
+    mode: 'dust',
+    color: '#c8d6ea',
+    size: 16,
+    seed: ctx.payload.seed + 6,
+    opacity: 0.32,
+  });
   (haze.points.material as THREE.ShaderMaterial).uniforms.uPixel.value = ctx.payload.quality.height / 1920;
   scene.add(haze.points);
 

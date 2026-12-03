@@ -22,15 +22,7 @@ export interface ParticleField {
  * Particles in an axis-aligned box that wrap around (mod) as they drift.
  * mode "dust": slow brownian float, tiny, warm-lit. mode "snow": falling + wind.
  */
-export function particleField(opts: {
-  count: number;
-  box: THREE.Box3;
-  mode: 'dust' | 'snow' | 'rain';
-  color: string;
-  size: number;
-  seed: number;
-  opacity: number;
-}): ParticleField {
+export function particleField(opts: { count: number; box: THREE.Box3; mode: 'dust' | 'snow' | 'rain'; color: string; size: number; seed: number; opacity: number }): ParticleField {
   const rand = prng(opts.seed);
   const n = opts.count;
   const pos = new Float32Array(n * 3);

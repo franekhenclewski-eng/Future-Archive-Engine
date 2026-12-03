@@ -34,7 +34,9 @@ describe('visual-only render cache keys', () => {
     s.shots[i].transitionOut.type = s.shots[i].transitionOut.type === 'dissolve' ? 'dip-to-black' : 'dissolve';
     expect(keys(s)).toEqual(keys(spec));
     s.shots[i].transitionOut.duration += 0.2;
-    const changed = keys(s).map((k, j) => (k !== keys(spec)[j] ? spec.shots[j].id : null)).filter(Boolean);
+    const changed = keys(s)
+      .map((k, j) => (k !== keys(spec)[j] ? spec.shots[j].id : null))
+      .filter(Boolean);
     expect(changed).toEqual([spec.shots[i].id]);
   });
 
@@ -141,9 +143,27 @@ describe('audio continuity QC', () => {
   const env = (quiet: (t: number) => boolean) => Array.from({ length: tl.totalFrames }, (_, f) => ({ t: f / 30, rms: quiet(f / 30) ? -90 : -30 }));
 
   it('flags silence outside the climax, allows the climax breath', () => {
-    expect(deadAir(env(() => false), spec, tl)).toEqual([]);
-    expect(deadAir(env((t) => t > 5 && t < 7), spec, tl)).toEqual([[expect.closeTo(5.03, 1), 7]]);
+    expect(
+      deadAir(
+        env(() => false),
+        spec,
+        tl,
+      ),
+    ).toEqual([]);
+    expect(
+      deadAir(
+        env((t) => t > 5 && t < 7),
+        spec,
+        tl,
+      ),
+    ).toEqual([[expect.closeTo(5.03, 1), 7]]);
     const climax = tl.shots[spec.shots.findIndex((s) => s.beat === 'climax')];
-    expect(deadAir(env((t) => t > climax.start + 0.2 && t < climax.start + 2.5), spec, tl)).toEqual([]);
+    expect(
+      deadAir(
+        env((t) => t > climax.start + 0.2 && t < climax.start + 2.5),
+        spec,
+        tl,
+      ),
+    ).toEqual([]);
   });
 });

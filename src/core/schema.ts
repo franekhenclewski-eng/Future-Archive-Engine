@@ -21,26 +21,11 @@ export type Vec3 = z.infer<typeof Vec3>;
 export const PointRef = z.union([Vec3, z.string().min(1)]);
 export type PointRef = z.infer<typeof PointRef>;
 
-export const EasingName = z.enum([
-  'linear',
-  'easeInQuad',
-  'easeOutQuad',
-  'easeInOutQuad',
-  'easeInCubic',
-  'easeOutCubic',
-  'easeInOutCubic',
-  'easeInOutSine',
-  'easeOutExpo',
-  'easeInExpo',
-  'step',
-]);
+export const EasingName = z.enum(['linear', 'easeInQuad', 'easeOutQuad', 'easeInOutQuad', 'easeInCubic', 'easeOutCubic', 'easeInOutCubic', 'easeInOutSine', 'easeOutExpo', 'easeInExpo', 'step']);
 export type EasingName = z.infer<typeof EasingName>;
 
 /** Keyframe: [time, value] or [time, value, easing used to arrive at this key]. */
-export const Keyframe = z.union([
-  z.tuple([z.number().min(0), z.number()]),
-  z.tuple([z.number().min(0), z.number(), EasingName]),
-]);
+export const Keyframe = z.union([z.tuple([z.number().min(0), z.number()]), z.tuple([z.number().min(0), z.number(), EasingName])]);
 export type Keyframe = z.infer<typeof Keyframe>;
 export const Track = z.array(Keyframe).min(1);
 export type Track = z.infer<typeof Track>;

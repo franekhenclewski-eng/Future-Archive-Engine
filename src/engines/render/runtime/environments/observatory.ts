@@ -73,7 +73,12 @@ export function buildObservatory(ctx: BuildContext) {
   const params = ctx.shot.environment.params;
   const name = String(params.observatory ?? 'Cerro Alto 2.1 m');
   const coords = String(params.coordinates ?? 'RA 17h42m  DEC -28°');
-  const text = { station: name, originYear: '', title: `GUIDE CAM  ${coords}`, lines: [`${name.toUpperCase()}`, `TARGET  ${coords}`, 'SEEING 0.8"  HUMIDITY 14%', 'GUIDING  LOCKED', 'EXPOSURE 30 s  FRAME 01204'] };
+  const text = {
+    station: name,
+    originYear: '',
+    title: `GUIDE CAM  ${coords}`,
+    lines: [`${name.toUpperCase()}`, `TARGET  ${coords}`, 'SEEING 0.8"  HUMIDITY 14%', 'GUIDING  LOCKED', 'EXPOSURE 30 s  FRAME 01204'],
+  };
 
   scene.background = new THREE.Color('#010203');
   scene.fog = new THREE.FogExp2('#05070a', 0.012);
@@ -169,7 +174,16 @@ export function buildObservatory(ctx: BuildContext) {
   const leds = ledField(ctx, rackLeds, [palette.alarmRed, '#7d9bc4', palette.sodiumAmber], ctx.payload.seed + 61);
   place(ctx, toolCart(ctx, rand), [4.6, 0, 3.6], -2.3);
   place(ctx, gasCylinders(ctx, 2, ['#4a5a6a', '#6b6e70']), [5.4, 0, -3.4], -1.0);
-  const door = doorway(ctx, M.surface('paintedMetal', { key: 'obsFrame' }), M.surface('paintedMetal', { key: 'obsDoor', color: '#3d4446' }), new THREE.Vector3(R - 0.05, 0, 0.0), -Math.PI / 2, 1.0, 2.1, {});
+  const door = doorway(
+    ctx,
+    M.surface('paintedMetal', { key: 'obsFrame' }),
+    M.surface('paintedMetal', { key: 'obsDoor', color: '#3d4446' }),
+    new THREE.Vector3(R - 0.05, 0, 0.0),
+    -Math.PI / 2,
+    1.0,
+    2.1,
+    {},
+  );
   door.set(0);
   const nameSign = sign(ctx, [name.toUpperCase(), 'RED LIGHT ONLY WHILE OBSERVING'], 1.5, 0.3, 'room');
   nameSign.position.set(R - 0.08, 2.5, 0);
@@ -220,7 +234,15 @@ export function buildObservatory(ctx: BuildContext) {
   scene.add(hemi);
 
   const q = ctx.payload.quality.particles;
-  const dust = particleField({ count: Math.floor(900 * q), box: new THREE.Box3(new THREE.Vector3(-R, 0, -R), new THREE.Vector3(R, WALL + R * 0.8, R)), mode: 'dust', color: '#d6dcff', size: 16, seed: ctx.payload.seed + 12, opacity: 0.35 });
+  const dust = particleField({
+    count: Math.floor(900 * q),
+    box: new THREE.Box3(new THREE.Vector3(-R, 0, -R), new THREE.Vector3(R, WALL + R * 0.8, R)),
+    mode: 'dust',
+    color: '#d6dcff',
+    size: 16,
+    seed: ctx.payload.seed + 12,
+    opacity: 0.35,
+  });
   (dust.points.material as THREE.ShaderMaterial).uniforms.uPixel.value = ctx.payload.quality.height / 1920;
   scene.add(dust.points);
 

@@ -85,7 +85,10 @@ export function checkCompatibility(manifests: EngineManifest[], disabled: string
   for (const m of manifests) {
     if (byId.has(m.id)) problems.push({ engine: m.id, message: 'duplicate engine id' });
     byId.set(m.id, m);
-    for (const [field, v] of [['version', m.version], ['contract', m.contract]] as const) {
+    for (const [field, v] of [
+      ['version', m.version],
+      ['contract', m.contract],
+    ] as const) {
       try {
         parseSemVer(v);
       } catch {

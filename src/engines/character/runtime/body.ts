@@ -7,9 +7,7 @@ import * as THREE from 'three';
 
 /** Revolve a radius profile [[t (0 = joint, 1 = end), r]] along −Y. Closed at both ends. */
 export function limb(profile: Array<[number, number]>, length: number, rScale: number, mat: THREE.Material, depth = 1, segments = 20): THREE.Mesh {
-  const pts = [...profile]
-    .reverse()
-    .map(([t, r]) => new THREE.Vector2(r * rScale, -t * length));
+  const pts = [...profile].reverse().map(([t, r]) => new THREE.Vector2(r * rScale, -t * length));
   pts.unshift(new THREE.Vector2(0, -length));
   pts.push(new THREE.Vector2(0, 0));
   const m = new THREE.Mesh(new THREE.LatheGeometry(pts, segments), mat);
@@ -111,7 +109,15 @@ export interface Face {
 }
 
 /** Head parts parented to the head joint. Returns the face controls (expressions, blinks). */
-export function buildHead(head: THREE.Group, H: number, skin: THREE.Material, hairMat: THREE.Material, eyeMat: THREE.Material, scleraMat: THREE.Material, lipMat: THREE.Material): { R: number; face: Face; skull: THREE.Mesh } {
+export function buildHead(
+  head: THREE.Group,
+  H: number,
+  skin: THREE.Material,
+  hairMat: THREE.Material,
+  eyeMat: THREE.Material,
+  scleraMat: THREE.Material,
+  lipMat: THREE.Material,
+): { R: number; face: Face; skull: THREE.Mesh } {
   const R = 0.059 * H;
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.024 * H, 0.028 * H, 0.075 * H, 16), skin);
   neck.position.y = -0.008 * H;

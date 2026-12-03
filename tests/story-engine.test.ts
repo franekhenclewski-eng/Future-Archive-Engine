@@ -20,7 +20,10 @@ describe('narrative structures', () => {
       const beats = st.slots.map((s) => BEATS.indexOf(ROLE_BEAT[s.role]));
       expect(beats[0], st.id).toBe(0);
       for (let i = 1; i < beats.length; i++) expect(beats[i], `${st.id} slot ${i}`).toBeGreaterThanOrEqual(beats[i - 1]);
-      expect(st.slots.filter((s) => s.intent === 'climax'), st.id).toHaveLength(1);
+      expect(
+        st.slots.filter((s) => s.intent === 'climax'),
+        st.id,
+      ).toHaveLength(1);
       const total = st.slots.reduce((a, s) => a + s.duration, 0);
       expect(total, st.id).toBeGreaterThanOrEqual(34);
       expect(total, st.id).toBeLessThanOrEqual(43);
@@ -133,7 +136,12 @@ describe('story engine', () => {
   });
 
   it('produces different films for different topics (diversity)', () => {
-    const topics = ['An experiment in a containment lab will not stop', 'A routine night shift at the grid control centre', 'Logs describe a future that never happened at a polar station', 'Everyone on an offshore platform sees a light in the sea'];
+    const topics = [
+      'An experiment in a containment lab will not stop',
+      'A routine night shift at the grid control centre',
+      'Logs describe a future that never happened at a polar station',
+      'Everyone on an offshore platform sees a light in the sea',
+    ];
     const films = topics.map((t, i) => generateStory({ id: `d${i}`, topic: t, seed: 11 }).spec);
     expect(new Set(films.map((f) => f.structure)).size).toBe(4);
     expect(new Set(films.map((f) => f.world)).size).toBeGreaterThanOrEqual(3);

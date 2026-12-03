@@ -194,7 +194,12 @@ export function buildLab(ctx: BuildContext) {
   const needles: THREE.Object3D[] = [];
   for (let i = 0; i < 4; i++) {
     const z = deskZ0 + 0.45 + i * 0.75;
-    const face = mesh(new THREE.PlaneGeometry(0.22, 0.14), new THREE.MeshStandardMaterial({ map: meterFace, roughness: 0.4, emissive: '#ffd9a0', emissiveMap: meterFace, emissiveIntensity: 0.15 }), [-4.465, 1.85, z], [0, Math.PI / 2, 0]);
+    const face = mesh(
+      new THREE.PlaneGeometry(0.22, 0.14),
+      new THREE.MeshStandardMaterial({ map: meterFace, roughness: 0.4, emissive: '#ffd9a0', emissiveMap: meterFace, emissiveIntensity: 0.15 }),
+      [-4.465, 1.85, z],
+      [0, Math.PI / 2, 0],
+    );
     consoleGroup.add(face);
     const pivot = new THREE.Group();
     pivot.position.set(-4.46, 1.79, z);
@@ -236,7 +241,12 @@ export function buildLab(ctx: BuildContext) {
     const sMesh = mesh(new THREE.PlaneGeometry(sw, sh), screen.material, [anchor.x + 0.004, anchor.y, anchor.z], [0, Math.PI / 2, 0]);
     g.add(sMesh);
     // glass: thin glossy pane for reflections
-    const glass = mesh(new THREE.PlaneGeometry(sw, sh), M.plain('glass', { color: '#000000', roughness: 0.22, metalness: 0, transparent: true, opacity: 0.18 }), [anchor.x + 0.012, anchor.y, anchor.z], [0, Math.PI / 2, 0]);
+    const glass = mesh(
+      new THREE.PlaneGeometry(sw, sh),
+      M.plain('glass', { color: '#000000', roughness: 0.22, metalness: 0, transparent: true, opacity: 0.18 }),
+      [anchor.x + 0.012, anchor.y, anchor.z],
+      [0, Math.PI / 2, 0],
+    );
     g.add(glass);
     // bezel
     const bz = M.plain('bezel', { color: '#1b1c1d', roughness: 0.6 });
@@ -358,7 +368,11 @@ export function buildLab(ctx: BuildContext) {
   const tm = ctx.anchor('tapeMachine');
   addRack(tm.x + 0.05, tm.z - 0.3, -Math.PI / 2, 1);
   addRack(tm.x + 0.05, tm.z + 0.3, -Math.PI / 2, 4);
-  const leds = new THREE.InstancedMesh(new THREE.BoxGeometry(0.018, 0.012, 0.01), new THREE.MeshStandardMaterial({ color: '#0a0a0a', emissive: '#ffffff', emissiveIntensity: 2.5 }), rackLedPositions.length);
+  const leds = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.018, 0.012, 0.01),
+    new THREE.MeshStandardMaterial({ color: '#0a0a0a', emissive: '#ffffff', emissiveIntensity: 2.5 }),
+    rackLedPositions.length,
+  );
   const ledRand = prng(ctx.payload.seed + 9);
   const ledPhase = rackLedPositions.map(() => [ledRand(), ledRand() * 3 + 0.5, Math.floor(ledRand() * 3)] as const);
   rackLedPositions.forEach((p, i) => {
@@ -438,7 +452,11 @@ export function buildLab(ctx: BuildContext) {
     }
   });
   stripe.wrapS = THREE.RepeatWrapping;
-  const ring = mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.08, 96, 1, true), new THREE.MeshStandardMaterial({ map: stripe, roughness: 0.7, color: '#bbbbbb', transparent: true, alphaTest: 0.5 }), [0, 0.06, 0]);
+  const ring = mesh(
+    new THREE.CylinderGeometry(1.5, 1.5, 0.08, 96, 1, true),
+    new THREE.MeshStandardMaterial({ map: stripe, roughness: 0.7, color: '#bbbbbb', transparent: true, alphaTest: 0.5 }),
+    [0, 0.06, 0],
+  );
   platform.add(ring);
   ctx.shadows(platform, false, true);
   scene.add(platform);
@@ -480,7 +498,13 @@ export function buildLab(ctx: BuildContext) {
   // overhead services from the shared kit: supply duct, cable tray to the racks, a pipe pair on the right wall
   duct(ctx, M.surface('brushedSteel', { key: 'labDuct' }), [0.6, H - 0.25, 5.8], [0.6, H - 0.25, Z0 + 0.2], 0.55, 0.3);
   cableTray(ctx, M.plain('tray', { color: '#7a7f80', metalness: 0.7, roughness: 0.4 }), rubber, [-3.9, H - 0.2, -2.6], [-3.9, H - 0.2, Z0 + 0.2], 0.35);
-  pipeRun(ctx, [M.plain('labPipe', { color: '#5d6a62', roughness: 0.5, metalness: 0.4 }), M.plain('labPipeIns', { color: '#b7b2a4', roughness: 0.9 })], [W / 2 - 0.15, 3.05, 5.8], [W / 2 - 0.15, 3.05, Z0 + 0.2], { count: 2, spacing: 0.15, radius: 0.045, valves: 1 });
+  pipeRun(
+    ctx,
+    [M.plain('labPipe', { color: '#5d6a62', roughness: 0.5, metalness: 0.4 }), M.plain('labPipeIns', { color: '#b7b2a4', roughness: 0.9 })],
+    [W / 2 - 0.15, 3.05, 5.8],
+    [W / 2 - 0.15, 3.05, Z0 + 0.2],
+    { count: 2, spacing: 0.15, radius: 0.045, valves: 1 },
+  );
 
   // ------------------------------------------------------------------ lighting rig
   const fixtures: Array<{ panel: THREE.Mesh; seed: number }> = [];
@@ -541,7 +565,12 @@ export function buildLab(ctx: BuildContext) {
 
   // alarm beacon above the door (rotating red)
   const beaconPos = new THREE.Vector3(doorX - 1.0, 2.75, Z0 + 0.12);
-  const beaconDome = mesh(new THREE.SphereGeometry(0.08, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.emissive('beacon', palette.alarmRed, 0, '#400'), [beaconPos.x, beaconPos.y, beaconPos.z], [Math.PI / 2, 0, 0]);
+  const beaconDome = mesh(
+    new THREE.SphereGeometry(0.08, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+    M.emissive('beacon', palette.alarmRed, 0, '#400'),
+    [beaconPos.x, beaconPos.y, beaconPos.z],
+    [Math.PI / 2, 0, 0],
+  );
   scene.add(beaconDome);
   const alarmLight = new THREE.SpotLight(palette.alarmRed, 0, 14, 0.5, 0.6, 1.4);
   alarmLight.position.copy(beaconPos).add(new THREE.Vector3(0, 0, 0.15));

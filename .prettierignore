@@ -1,0 +1,7 @@
+node_modules/
+dist/
+output/
+assets/
+package-lock.json
+projects/
+*.md

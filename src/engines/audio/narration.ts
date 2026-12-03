@@ -25,7 +25,10 @@ function voiceFilesKey(projectDir: string) {
   const dir = path.join(projectDir, 'voice');
   if (!fs.existsSync(dir)) return 'none';
   const h = crypto.createHash('sha1');
-  for (const f of fs.readdirSync(dir).sort()) h.update(f).update(String(fs.statSync(path.join(dir, f)).size)).update(String(fs.statSync(path.join(dir, f)).mtimeMs));
+  for (const f of fs.readdirSync(dir).sort())
+    h.update(f)
+      .update(String(fs.statSync(path.join(dir, f)).size))
+      .update(String(fs.statSync(path.join(dir, f)).mtimeMs));
   return h.digest('hex').slice(0, 10);
 }
 const GAP = 0.12;
@@ -105,7 +108,11 @@ export async function prepareNarration(spec: ProductionSpec, timeline: Timeline,
       const spoken = line.spoken ?? line.text;
       const rate = spec.voice.rate * (line.rate ?? 1);
       const voiceKey = spec.voice.provider === 'file' ? voiceFilesKey(opts.projectDir) : '';
-      const key = crypto.createHash('sha1').update(JSON.stringify([spoken, spec.voice, rate, voiceKey, NARRATION_VERSION])).digest('hex').slice(0, 10);
+      const key = crypto
+        .createHash('sha1')
+        .update(JSON.stringify([spoken, spec.voice, rate, voiceKey, NARRATION_VERSION]))
+        .digest('hex')
+        .slice(0, 10);
       const treated = path.join(opts.dir, `${lineId}-${key}.wav`);
       let result: { provider: string; tier: VoiceTier; production: boolean; note?: string } = { provider: provider.id, tier: provider.tier, production: false, note: '' };
       const metaFile = treated + '.json';

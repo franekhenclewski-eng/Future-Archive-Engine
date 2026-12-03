@@ -149,7 +149,8 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
       const h = scriptHash(spec);
       if (opts.approveScript) approve(projectId, 'script', h, opts.approveScript.by, 'approved via CLI --yes');
       const rec = loadRecord(projectId);
-      if (rec.approvals.script?.hash !== h) throw new Error(`script not approved for current spec hash ${h} — review projects/${projectId}/script.md, then run: npm run fae -- approve ${projectId} script`);
+      if (rec.approvals.script?.hash !== h)
+        throw new Error(`script not approved for current spec hash ${h} — review projects/${projectId}/script.md, then run: npm run fae -- approve ${projectId} script`);
     });
 
     // ------------------------------------------------------------ runtime
@@ -266,27 +267,38 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
     writeTiming(projectId, opts.quality, renderStats, state.shots[opts.quality] ?? {}, entry);
     const sound = await stage('audio', () => buildSoundtrack(spec, timeline, { dir: dirs.audio, projectDir: projectDir(projectId), log: log.child('audio') }), 2);
     if (!sound.narrationIsProduction)
-      log.warn('narration is NOT production audio (scratch/placeholder voice) — the film will be blocked from production readiness', { tiers: sound.voiceTiers, providers: [...new Set(sound.lines.map((l) => l.provider))] });
+      log.warn('narration is NOT production audio (scratch/placeholder voice) — the film will be blocked from production readiness', {
+        tiers: sound.voiceTiers,
+        providers: [...new Set(sound.lines.map((l) => l.provider))],
+      });
     else log.info('narration voice', { tiers: sound.voiceTiers, providers: [...new Set(sound.lines.map((l) => l.provider))] });
 
     // ------------------------------------------------------------ captions & graphics
-    const subs = await stage('captions', async () => {
-      fs.mkdirSync(dirs.edit, { recursive: true });
-      const b = buildSubtitles(spec, timeline, sound.lines);
-      const assFile = path.join(dirs.edit, 'film.ass');
-      fs.writeFileSync(assFile, b.ass);
-      fs.writeFileSync(path.join(dirs.edit, 'captions.srt'), b.srt);
-      fs.writeFileSync(path.join(dirs.edit, 'layout.json'), JSON.stringify(b.boxes, null, 2));
-      return { assFile, boxes: b.boxes };
-    }, 2);
+    const subs = await stage(
+      'captions',
+      async () => {
+        fs.mkdirSync(dirs.edit, { recursive: true });
+        const b = buildSubtitles(spec, timeline, sound.lines);
+        const assFile = path.join(dirs.edit, 'film.ass');
+        fs.writeFileSync(assFile, b.ass);
+        fs.writeFileSync(path.join(dirs.edit, 'captions.srt'), b.srt);
+        fs.writeFileSync(path.join(dirs.edit, 'layout.json'), JSON.stringify(b.boxes, null, 2));
+        return { assFile, boxes: b.boxes };
+      },
+      2,
+    );
 
     // ------------------------------------------------------------ compose
     const suffix = opts.quality === 'final' ? '' : `.${opts.quality}`;
     const finalFile = path.join(dirs.final, `${projectId}${suffix}.mp4`);
-    await stage('compose', async () => {
-      await composeFilm({ timeline, shotFiles, audioFile: sound.mixFile, subtitlesFile: subs.assFile, outFile: finalFile, size: { width: spec.format.width, height: spec.format.height }, log });
-      fs.copyFileSync(path.join(dirs.edit, 'captions.srt'), finalFile.replace(/\.mp4$/, '.srt'));
-    }, 2);
+    await stage(
+      'compose',
+      async () => {
+        await composeFilm({ timeline, shotFiles, audioFile: sound.mixFile, subtitlesFile: subs.assFile, outFile: finalFile, size: { width: spec.format.width, height: spec.format.height }, log });
+        fs.copyFileSync(path.join(dirs.edit, 'captions.srt'), finalFile.replace(/\.mp4$/, '.srt'));
+      },
+      2,
+    );
 
     // ------------------------------------------------------------ QC
     const report = await stage('qc', async () => {
@@ -323,16 +335,32 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
 }
 
 /** output/<id>/timing.json: where the time of the last run went (stages, shots, cache). Also kept in the history. */
-function writeTiming(projectId: string, quality: string, render: { rendered: string[]; cached: string[]; framesRendered: number; seconds: number; workers: number; limitedBy: string }, shots: Record<string, ShotState>, entry: HistoryEntry) {
+function writeTiming(
+  projectId: string,
+  quality: string,
+  render: { rendered: string[]; cached: string[]; framesRendered: number; seconds: number; workers: number; limitedBy: string },
+  shots: Record<string, ShotState>,
+  entry: HistoryEntry,
+) {
   const rendered = render.rendered.map((id) => shots[id]).filter(Boolean);
-  const msPerFrame = rendered.length ? Math.round(rendered.reduce((a, s) => a + s.msPerFrame * s.frames, 0) / Math.max(1, rendered.reduce((a, s) => a + s.frames, 0))) : null;
+  const msPerFrame = rendered.length
+    ? Math.round(
+        rendered.reduce((a, s) => a + s.msPerFrame * s.frames, 0) /
+          Math.max(
+            1,
+            rendered.reduce((a, s) => a + s.frames, 0),
+          ),
+      )
+    : null;
   entry.timing = { render: { ...render, msPerFrame } };
   const report = {
     runId: entry.runId,
     quality,
     stages: entry.stages,
     render: { ...render, msPerFrame },
-    shots: Object.fromEntries(Object.entries(shots).map(([id, s]) => [id, { frames: s.frames, seconds: Math.round(s.seconds), msPerFrame: s.msPerFrame, renderedAt: s.renderedAt, cachedThisRun: render.cached.includes(id) }])),
+    shots: Object.fromEntries(
+      Object.entries(shots).map(([id, s]) => [id, { frames: s.frames, seconds: Math.round(s.seconds), msPerFrame: s.msPerFrame, renderedAt: s.renderedAt, cachedThisRun: render.cached.includes(id) }]),
+    ),
     engine: entry.engine,
   };
   const f = path.join(path.dirname(outDir(projectId).state), 'timing.json');

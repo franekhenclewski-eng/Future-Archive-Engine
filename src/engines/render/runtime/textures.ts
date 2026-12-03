@@ -206,11 +206,7 @@ export function radialTexture(size: number, stops: Array<[number, string]>): THR
 }
 
 /** Static printed label / sign / poster texture. */
-export function labelTexture(
-  w: number,
-  h: number,
-  draw: (g: CanvasRenderingContext2D, w: number, h: number) => void,
-): THREE.CanvasTexture {
+export function labelTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void): THREE.CanvasTexture {
   const { c, g } = makeCanvas(w, h);
   draw(g, w, h);
   const t = new THREE.CanvasTexture(c);

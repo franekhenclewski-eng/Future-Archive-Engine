@@ -89,10 +89,20 @@ export function room(ctx: BuildContext, r: RoomSpec) {
     const wg = new THREE.Group();
     wg.position.set(f.origin[0], 0, f.origin[1]);
     wg.rotation.y = f.rotY;
-    const rects = wallWithOpenings(f.len, r.height, (r.openings ?? []).filter((o) => o.wall === wall));
+    const rects = wallWithOpenings(
+      f.len,
+      r.height,
+      (r.openings ?? []).filter((o) => o.wall === wall),
+    );
     for (const [a, b, y0, y1] of rects) {
       const split = r.lower?.height ?? 0;
-      const parts: Array<[number, number, THREE.Material]> = split > 0 ? [[y0, Math.min(y1, split), r.lower!.material], [Math.max(y0, split), y1, r.wall]] : [[y0, y1, r.wall]];
+      const parts: Array<[number, number, THREE.Material]> =
+        split > 0
+          ? [
+              [y0, Math.min(y1, split), r.lower!.material],
+              [Math.max(y0, split), y1, r.wall],
+            ]
+          : [[y0, y1, r.wall]];
       for (const [p0, p1, mat] of parts) {
         if (p1 - p0 < 1e-3) continue;
         const m = mesh(worldPlane(b - a, p1 - p0, r.wallTile ?? 2), mat, [(a + b) / 2, (p0 + p1) / 2, 0]);
@@ -170,7 +180,13 @@ export function duct(ctx: BuildContext, mat: THREE.Material, from: [number, numb
 }
 
 /** Bundle of parallel pipes with brackets and valve wheels. */
-export function pipeRun(ctx: BuildContext, mats: THREE.Material[], from: [number, number, number], to: [number, number, number], opts: { count?: number; spacing?: number; radius?: number; valves?: number; bracketMat?: THREE.Material } = {}) {
+export function pipeRun(
+  ctx: BuildContext,
+  mats: THREE.Material[],
+  from: [number, number, number],
+  to: [number, number, number],
+  opts: { count?: number; spacing?: number; radius?: number; valves?: number; bracketMat?: THREE.Material } = {},
+) {
   const a = new THREE.Vector3(...from);
   const b = new THREE.Vector3(...to);
   const dir = b.clone().sub(a).normalize();
@@ -196,7 +212,12 @@ export function pipeRun(ctx: BuildContext, mats: THREE.Material[], from: [number
   for (let v = 0; v < (opts.valves ?? 0); v++) {
     const p = a.clone().lerp(b, (v + 1) / ((opts.valves ?? 0) + 1));
     const wheel = mesh(new THREE.TorusGeometry(0.11, 0.012, 6, 20), mats[0], [p.x, p.y + 0.16, p.z]);
-    wheel.lookAt(p.clone().add(new THREE.Vector3(0, 1, 0)).add(side));
+    wheel.lookAt(
+      p
+        .clone()
+        .add(new THREE.Vector3(0, 1, 0))
+        .add(side),
+    );
     g.add(wheel);
     g.add(mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.16, 8), mats[0], [p.x, p.y + 0.08, p.z]));
   }
@@ -242,7 +263,10 @@ export function railing(ctx: BuildContext, mat: THREE.Material, points: Array<[n
     ] as const)
       g.add(tube([a.clone().setY(a.y + y), b.clone().setY(b.y + y)], r, mat, 2));
     const toe = bbox(0.01, 0.12, len, mat, [0, 0, 0], 0.002);
-    toe.position.copy(a).lerp(b, 0.5).setY(a.y + 0.06);
+    toe.position
+      .copy(a)
+      .lerp(b, 0.5)
+      .setY(a.y + 0.06);
     toe.lookAt(b.clone().setY(a.y + 0.06));
     g.add(toe);
   }
@@ -295,7 +319,16 @@ export interface DoorRig {
 }
 
 /** Door frame + leaf in an opening. sliding = leaf slides into the wall; else hinged. */
-export function doorway(ctx: BuildContext, frameMat: THREE.Material, leafMat: THREE.Material, pos: THREE.Vector3, rotY: number, w: number, h: number, opts: { sliding?: boolean; window?: boolean; label?: THREE.Texture } = {}): DoorRig {
+export function doorway(
+  ctx: BuildContext,
+  frameMat: THREE.Material,
+  leafMat: THREE.Material,
+  pos: THREE.Vector3,
+  rotY: number,
+  w: number,
+  h: number,
+  opts: { sliding?: boolean; window?: boolean; label?: THREE.Texture } = {},
+): DoorRig {
   const g = new THREE.Group();
   g.position.copy(pos);
   g.rotation.y = rotY;

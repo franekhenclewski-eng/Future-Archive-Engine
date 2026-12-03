@@ -9,26 +9,14 @@ export const manifest: EngineManifest = {
   contract: '1.0.0',
   purpose: 'Narration (TTS adapters, treatment, fit), 39 procedural SFX, set acoustics, 4 music cues, ducking and −14 LUFS mastering.',
   entry: 'src/engines/audio/index.ts',
-  inputs: [
-    'ProductionSpec',
-    'Timeline',
-    'narration provider',
-  ],
-  outputs: [
-    'output/<id>/audio/mix.wav',
-    'stems',
-    'cues.json',
-    'placed narration lines',
-  ],
+  inputs: ['ProductionSpec', 'Timeline', 'narration provider'],
+  outputs: ['output/<id>/audio/mix.wav', 'stems', 'cues.json', 'placed narration lines'],
   dependsOn: {
     render: '^1.0.0',
     character: '^1.0.0',
     models: '^1.0.0',
   },
   required: true,
-  config: [
-    'FAE_OFFLINE',
-    'FAE_TTS_APPROVED (external providers only; needs user approval)',
-  ],
+  config: ['FAE_OFFLINE', 'FAE_TTS_APPROVED (external providers only; needs user approval)'],
   docs: 'docs/engines/audio.md',
 };

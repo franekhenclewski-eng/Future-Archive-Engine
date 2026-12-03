@@ -7,7 +7,11 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ENGINES } from '../src/pipeline/engines.js';
 
-interface Edge { to: string; typeOnly: boolean; dynamic: boolean }
+interface Edge {
+  to: string;
+  typeOnly: boolean;
+  dynamic: boolean;
+}
 
 function sourceGraph(root = 'src'): Record<string, Edge[]> {
   const files: string[] = [];
@@ -56,10 +60,7 @@ const ALLOWED: Record<string, string[]> = {
 /** Browser-bundle code (render runtime + character rig + catalog) imports render/character files directly. */
 const BUNDLE_DIRS = ['src/engines/render/runtime/', 'src/engines/render/library/', 'src/engines/character/'].map((d) => d.split('/').join(path.sep));
 // public entries: index.ts, render/host/index.ts (browser driver) and manifest.ts (read by the registry without loading the engine)
-const ENTRIES = new Set([
-  ...ENGINES.flatMap((m) => [path.normalize(m.entry), path.join(path.dirname(m.entry), 'manifest.ts')]),
-  path.normalize('src/engines/render/host/index.ts'),
-]);
+const ENTRIES = new Set([...ENGINES.flatMap((m) => [path.normalize(m.entry), path.join(path.dirname(m.entry), 'manifest.ts')]), path.normalize('src/engines/render/host/index.ts')]);
 
 describe('architecture', () => {
   const g = sourceGraph();

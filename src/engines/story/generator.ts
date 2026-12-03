@@ -50,7 +50,14 @@ export function analyzeTopic(topic: string, seed = hashString(topic)): TopicAnal
   const years = [...topic.matchAll(/\b(1[89]\d\d|20\d\d)\b/g)].map((m) => Number(m[1]));
   const year = years.find((y) => y < 2000) ?? 1971 + Math.floor(rand() * 18); // analog era suits the station template
   const anomalyYear = years.find((y) => y > year + 10) ?? Math.max(2031, year + 38 + Math.floor(rand() * 14));
-  const keywords = [...new Set(t.replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter((w) => w.length > 3 && !STOP.has(w)))].slice(0, 12);
+  const keywords = [
+    ...new Set(
+      t
+        .replace(/[^a-z0-9\s-]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length > 3 && !STOP.has(w)),
+    ),
+  ].slice(0, 12);
   const notes: string[] = [];
   const fit = ['signal', 'device', 'isolation'].filter((m) => motifs.includes(m as never)).length;
   const feasibility = Math.min(1, 0.45 + fit * 0.17 + (motifs.includes('time') ? 0.04 : 0));
@@ -98,7 +105,28 @@ interface Archetype {
 }
 
 const yearWords = (y: number) => {
-  const ones = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const ones = [
+    '',
+    'one',
+    'two',
+    'three',
+    'four',
+    'five',
+    'six',
+    'seven',
+    'eight',
+    'nine',
+    'ten',
+    'eleven',
+    'twelve',
+    'thirteen',
+    'fourteen',
+    'fifteen',
+    'sixteen',
+    'seventeen',
+    'eighteen',
+    'nineteen',
+  ];
   const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
   const two = (n: number) => (n < 20 ? ones[n] : tens[Math.floor(n / 10)] + (n % 10 ? '-' + ones[n % 10] : ''));
   const hi = Math.floor(y / 100);
@@ -195,7 +223,14 @@ export function generateConcepts(a: TopicAnalysis, seed: number, usedTitles: str
     const motifFit = arch.motifBonus.filter((m) => a.motifs.includes(m)).length / arch.motifBonus.length;
     const longest = Math.max(...[slots.revelation, slots.plateLine, slots.pattern, slots.aftermath].map(countWords));
     const vo = longest <= 10 ? 1 : 0.7;
-    const breakdown = { hook: arch.hook, mystery: arch.mystery, motifFit, feasibility: a.feasibility, vo, repeatPenalty: usedTitles.some((t) => t.toLowerCase() === slots.title.toLowerCase()) ? 0.25 : 0 };
+    const breakdown = {
+      hook: arch.hook,
+      mystery: arch.mystery,
+      motifFit,
+      feasibility: a.feasibility,
+      vo,
+      repeatPenalty: usedTitles.some((t) => t.toLowerCase() === slots.title.toLowerCase()) ? 0.25 : 0,
+    };
     // novelty: the series must not repeat a premise that an existing file already used
     const novelty = usedTitles.some((t) => t.toLowerCase() === slots.title.toLowerCase()) ? 0.25 : 0;
     const score = Math.round((0.3 * arch.hook + 0.25 * arch.mystery + 0.2 * motifFit + 0.15 * a.feasibility + 0.1 * vo - novelty) * 100) / 100;
@@ -248,29 +283,39 @@ export function buildSpec(opts: { id: string; archiveNumber: number; seed: numbe
     [s.aftermath],
     ['They left one message.'],
   ];
-  raw.shots.forEach((shot: { environment: { template: string; params?: Record<string, unknown> }; narration: Array<{ text: string; spoken?: string; at: number }>; overlays?: Array<{ kind: string; text: string; sub?: string }>; props?: Array<{ asset: string; params?: Record<string, unknown> }> }, i: number) => {
-    const [text, spoken] = vo[i] ?? [''];
-    if (shot.narration[0]) {
-      shot.narration[0].text = text;
-      if (spoken) shot.narration[0].spoken = spoken;
-      else delete shot.narration[0].spoken;
-    }
-    for (const o of shot.overlays ?? []) {
-      if (o.kind === 'archive-header') o.sub = `FILE ${archive}`;
-      if (o.kind === 'timestamp') o.text = `${dd} ${MONTHS[month]} ${a.year}  02:14`;
-      if (o.kind === 'location-card') {
-        o.text = stationName.toUpperCase();
-        o.sub = `${s.region.toUpperCase()} · ABANDONED ${a.year - s.abandonedYears}`;
+  raw.shots.forEach(
+    (
+      shot: {
+        environment: { template: string; params?: Record<string, unknown> };
+        narration: Array<{ text: string; spoken?: string; at: number }>;
+        overlays?: Array<{ kind: string; text: string; sub?: string }>;
+        props?: Array<{ asset: string; params?: Record<string, unknown> }>;
+      },
+      i: number,
+    ) => {
+      const [text, spoken] = vo[i] ?? [''];
+      if (shot.narration[0]) {
+        shot.narration[0].text = text;
+        if (spoken) shot.narration[0].spoken = spoken;
+        else delete shot.narration[0].spoken;
       }
-      if (o.kind === 'file-stamp') o.text = `TELEPRINTER OUTPUT · RECOVERED ${String(Math.min(day + 1, 28)).padStart(2, '0')} ${MONTHS[month]} ${a.year}`;
-      if (o.kind === 'end-card') o.text = `ARCHIVE ${archive} — ${s.title.toUpperCase()}`;
-    }
-    if (shot.environment.template === 'lab-interior') shot.environment.params = { ...(shot.environment.params ?? {}), station: s.station, originYear: String(a.anomalyYear) };
-    for (const p of shot.props ?? []) {
-      if (p.asset === 'teleprinter-note') p.params = { ...(p.params ?? {}), text: s.message, station: s.station, date: `${dd}.${String(month + 1).padStart(2, '0')}.${a.year}` };
-      if (p.asset === 'unit7') p.params = { ...(p.params ?? {}), assembled: plateText };
-    }
-  });
+      for (const o of shot.overlays ?? []) {
+        if (o.kind === 'archive-header') o.sub = `FILE ${archive}`;
+        if (o.kind === 'timestamp') o.text = `${dd} ${MONTHS[month]} ${a.year}  02:14`;
+        if (o.kind === 'location-card') {
+          o.text = stationName.toUpperCase();
+          o.sub = `${s.region.toUpperCase()} · ABANDONED ${a.year - s.abandonedYears}`;
+        }
+        if (o.kind === 'file-stamp') o.text = `TELEPRINTER OUTPUT · RECOVERED ${String(Math.min(day + 1, 28)).padStart(2, '0')} ${MONTHS[month]} ${a.year}`;
+        if (o.kind === 'end-card') o.text = `ARCHIVE ${archive} — ${s.title.toUpperCase()}`;
+      }
+      if (shot.environment.template === 'lab-interior') shot.environment.params = { ...(shot.environment.params ?? {}), station: s.station, originYear: String(a.anomalyYear) };
+      for (const p of shot.props ?? []) {
+        if (p.asset === 'teleprinter-note') p.params = { ...(p.params ?? {}), text: s.message, station: s.station, date: `${dd}.${String(month + 1).padStart(2, '0')}.${a.year}` };
+        if (p.asset === 'unit7') p.params = { ...(p.params ?? {}), assembled: plateText };
+      }
+    },
+  );
   return parseProductionSpec(raw);
 }
 
@@ -293,7 +338,7 @@ export interface StoryModel {
 // ------------------------------------------------------------------ entry point
 
 export function generateProject(opts: { id: string; topic: string; archiveNumber?: number; seed?: number; usedTitles?: string[] }) {
-  const seed = opts.seed ?? (hashString(opts.topic) % 100000);
+  const seed = opts.seed ?? hashString(opts.topic) % 100000;
   const analysis = analyzeTopic(opts.topic, seed);
   const concepts = generateConcepts(analysis, seed, opts.usedTitles);
   const [chosen, ...alternatives] = concepts;
@@ -304,16 +349,20 @@ export function generateProject(opts: { id: string; topic: string; archiveNumber
     `Year ${analysis.year} · anomaly year ${analysis.anomalyYear} · motifs: ${analysis.motifs.join(', ')} · library fit ${analysis.feasibility.toFixed(2)} · template ${analysis.template}`,
     ...analysis.notes.map((n) => `> ${n}`),
     '',
-    ...concepts.map((c, i) => [
-      `## ${i === 0 ? '✔ ' : ''}${c.title} — score ${c.score}`,
-      '',
-      `- Premise: ${c.premise}`,
-      `- Hook: ${c.hook}`,
-      `- Twist: ${c.twist}`,
-      `- Ending: ${c.ending}`,
-      `- Breakdown: ${Object.entries(c.breakdown).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' · ')}`,
-      '',
-    ].join('\n')),
+    ...concepts.map((c, i) =>
+      [
+        `## ${i === 0 ? '✔ ' : ''}${c.title} — score ${c.score}`,
+        '',
+        `- Premise: ${c.premise}`,
+        `- Hook: ${c.hook}`,
+        `- Twist: ${c.twist}`,
+        `- Ending: ${c.ending}`,
+        `- Breakdown: ${Object.entries(c.breakdown)
+          .map(([k, v]) => `${k} ${v.toFixed(2)}`)
+          .join(' · ')}`,
+        '',
+      ].join('\n'),
+    ),
   ].join('\n');
   return { analysis, concepts, spec, conceptsMarkdown: md };
 }

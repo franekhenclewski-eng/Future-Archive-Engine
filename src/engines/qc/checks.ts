@@ -113,7 +113,18 @@ async function audioEnvelope(file: string, fps: number): Promise<Array<{ t: numb
   const spf = Math.round(48000 / fps);
   const r = await run(
     'ffmpeg',
-    ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', `aresample=48000,asetnsamples=n=${spf}:p=0,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-`, '-f', 'null', '-'],
+    [
+      '-hide_banner',
+      '-nostats',
+      '-i',
+      file,
+      '-vn',
+      '-af',
+      `aresample=48000,asetnsamples=n=${spf}:p=0,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-`,
+      '-f',
+      'null',
+      '-',
+    ],
     { allowFail: true },
   );
   const out: Array<{ t: number; rms: number }> = [];
@@ -146,7 +157,9 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
       const n = Number(v?.nb_frames ?? 0);
       if (n !== timeline.shots[i].renderFrames) problems.push(`${timeline.shots[i].id}: ${n} frames, expected ${timeline.shots[i].renderFrames}`);
     }
-    results.push(problems.length ? fail('shots', 'All shots rendered', problems.join('; ')) : ok('shots', 'All shots rendered', `${q.shotFiles.length}/${timeline.shots.length} shots with exact frame counts`));
+    results.push(
+      problems.length ? fail('shots', 'All shots rendered', problems.join('; ')) : ok('shots', 'All shots rendered', `${q.shotFiles.length}/${timeline.shots.length} shots with exact frame counts`),
+    );
   }
 
   // 2. container / stream format
@@ -176,10 +189,15 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     results.push(
       issues.length
         ? fail('format', 'Delivery format (H.264/AAC, 1080x1920, 30 fps, 9:16)', issues.join('; '))
-        : ok('format', 'Delivery format (H.264/AAC, 1080x1920, 30 fps, 9:16)', `h264 ${v!.profile} ${v!.width}x${v!.height} ${v!.r_frame_rate} ${v!.pix_fmt} SAR ${v!.sample_aspect_ratio ?? '1:1'} DAR ${v!.display_aspect_ratio ?? '9:16'}; aac ${a!.sample_rate} Hz ${a!.channels} ch`, {
-            video: v,
-            audio: a,
-          }),
+        : ok(
+            'format',
+            'Delivery format (H.264/AAC, 1080x1920, 30 fps, 9:16)',
+            `h264 ${v!.profile} ${v!.width}x${v!.height} ${v!.r_frame_rate} ${v!.pix_fmt} SAR ${v!.sample_aspect_ratio ?? '1:1'} DAR ${v!.display_aspect_ratio ?? '9:16'}; aac ${a!.sample_rate} Hz ${a!.channels} ch`,
+            {
+              video: v,
+              audio: a,
+            },
+          ),
     );
   }
 
@@ -231,7 +249,13 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     const unexpected = segs.filter(([s, e]) => !inAllowed(s) || !inAllowed(e));
     const flat = stats.filter((f) => f.ymax - f.ymin < 6 && !inAllowed(f.t));
     if (unexpected.length || flat.length)
-      results.push(fail('blank-frames', 'No black or empty frames', `black segments: ${JSON.stringify(unexpected)}; uniform frames outside intentional flashes/fades: ${flat.length} (first at ${flat[0]?.t ?? '-'} s)`));
+      results.push(
+        fail(
+          'blank-frames',
+          'No black or empty frames',
+          `black segments: ${JSON.stringify(unexpected)}; uniform frames outside intentional flashes/fades: ${flat.length} (first at ${flat[0]?.t ?? '-'} s)`,
+        ),
+      );
     else
       results.push(
         ok('blank-frames', 'No black or empty frames', `0 black segments ≥0.2 s, 0 uniform frames outside ${allowed.length} intentional flash/fade window(s)`, {
@@ -306,15 +330,34 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     const overlaps = caps.filter((c, i) => i > 0 && c.start < caps[i - 1].end - 1e-3);
     results.push(
       out.length || overlaps.length
-        ? fail('safe-area', 'Captions and graphics inside safe area', `${out.length} box(es) outside: ${out.map((b) => `${b.kind} "${b.text}" [${b.x.toFixed(0)},${b.y.toFixed(0)},${b.w.toFixed(0)}x${b.h.toFixed(0)}]`).join('; ')}; ${overlaps.length} caption overlap(s)`)
-        : ok('safe-area', 'Captions and graphics inside safe area', `${q.layout.length} text boxes inside [${safeArea.left},${safeArea.top}]–[${safeArea.right},${safeArea.bottom}]; ${caps.length} captions, no overlaps`),
+        ? fail(
+            'safe-area',
+            'Captions and graphics inside safe area',
+            `${out.length} box(es) outside: ${out.map((b) => `${b.kind} "${b.text}" [${b.x.toFixed(0)},${b.y.toFixed(0)},${b.w.toFixed(0)}x${b.h.toFixed(0)}]`).join('; ')}; ${overlaps.length} caption overlap(s)`,
+          )
+        : ok(
+            'safe-area',
+            'Captions and graphics inside safe area',
+            `${q.layout.length} text boxes inside [${safeArea.left},${safeArea.top}]–[${safeArea.right},${safeArea.bottom}]; ${caps.length} captions, no overlaps`,
+          ),
     );
   }
 
   // 11. render / pipeline logs
   {
     const errors = q.logFiles.flatMap((f) => readLog(f)).filter((r) => r.level === 'error');
-    results.push(errors.length ? fail('logs', 'No errors in render logs', `${errors.length} error record(s): ${errors.slice(0, 3).map((e) => e.msg + ' ' + JSON.stringify(e.data ?? {})).join(' | ')}`) : ok('logs', 'No errors in render logs', `${q.logFiles.length} log file(s) scanned`));
+    results.push(
+      errors.length
+        ? fail(
+            'logs',
+            'No errors in render logs',
+            `${errors.length} error record(s): ${errors
+              .slice(0, 3)
+              .map((e) => e.msg + ' ' + JSON.stringify(e.data ?? {}))
+              .join(' | ')}`,
+          )
+        : ok('logs', 'No errors in render logs', `${q.logFiles.length} log file(s) scanned`),
+    );
   }
 
   // 12. narration provenance — technical audio correctness is separate from production narration quality.
@@ -386,8 +429,13 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
 
   // 13. exposure per shot (decoded final film; flashes and fades excluded)
   if (fs.existsSync(q.finalFile)) {
-    const plan = timeline.shots.flatMap((ts) => [0.25, 0.5, 0.75].map((k) => ({ shot: ts.id, frame: ts.startFrame + Math.min(ts.frames - 1, Math.round(ts.frames * k)) }))).filter((x) => !inAllowed(x.frame / fps));
-    const imgs = await sampleLuma(q.finalFile, plan.map((x) => x.frame));
+    const plan = timeline.shots
+      .flatMap((ts) => [0.25, 0.5, 0.75].map((k) => ({ shot: ts.id, frame: ts.startFrame + Math.min(ts.frames - 1, Math.round(ts.frames * k)) })))
+      .filter((x) => !inAllowed(x.frame / fps));
+    const imgs = await sampleLuma(
+      q.finalFile,
+      plan.map((x) => x.frame),
+    );
     const byShot = new Map<string, LumaStats[]>();
     for (const x of plan) {
       const img = imgs.get(x.frame);
@@ -396,7 +444,8 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     const shots = timeline.shots.map((ts) => exposureVerdict(ts.id, byShot.get(ts.id) ?? []));
     const black = shots.filter((x) => x.verdict === 'black');
     const bad = shots.filter((x) => x.verdict !== 'ok' && x.verdict !== 'black');
-    const fmt = (xs: typeof shots) => xs.map((x) => `${x.shot} ${x.verdict} (mean ${x.mean}, contrast ${x.contrast}, crushed ${(x.crushed * 100).toFixed(0)}%, clipped ${(x.blown * 100).toFixed(1)}%)`).join('; ');
+    const fmt = (xs: typeof shots) =>
+      xs.map((x) => `${x.shot} ${x.verdict} (mean ${x.mean}, contrast ${x.contrast}, crushed ${(x.crushed * 100).toFixed(0)}%, clipped ${(x.blown * 100).toFixed(1)}%)`).join('; ');
     if (black.length) results.push({ ...fail('exposure', 'Exposure per shot', `effectively black: ${fmt(black)}${bad.length ? `; also ${fmt(bad)}` : ''}`), data: { shots } });
     else if (bad.length) results.push(warn('exposure', 'Exposure per shot', fmt(bad), { shots }));
     else results.push(ok('exposure', 'Exposure per shot', `${shots.length} shots within exposure limits (darkest mean ${Math.min(...shots.map((x) => x.mean))})`, { shots }));
@@ -415,7 +464,8 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
       if (sc.runtimeErrors.length) issues.push(`${ts.id}: runtime errors ${sc.runtimeErrors.slice(0, 2).join(' | ')}`);
     }
     if (issues.length) results.push(fail('scene', 'Scene integrity (sets, props, animated controls)', issues.join('; ')));
-    else if (known < timeline.shots.length) results.push(warn('scene', 'Scene integrity (sets, props, animated controls)', `diagnostics for ${known}/${timeline.shots.length} shots (the others were rendered by an older engine version)`));
+    else if (known < timeline.shots.length)
+      results.push(warn('scene', 'Scene integrity (sets, props, animated controls)', `diagnostics for ${known}/${timeline.shots.length} shots (the others were rendered by an older engine version)`));
     else results.push(ok('scene', 'Scene integrity (sets, props, animated controls)', `${known} shots: every track drives a known control, no runtime errors`));
 
     // 15. character framing
@@ -426,7 +476,10 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     const detail = fi.map((i) => `${i.shot}: ${i.detail}`).join('; ');
     if (fi.some((i) => i.blocking)) results.push(warn('framing', 'Character framing (faces visible where the shot needs them)', detail, { issues: fi }, true));
     else if (fi.length) results.push(warn('framing', 'Character framing (faces visible where the shot needs them)', detail, { issues: fi }));
-    else if (withSamples < needed) results.push(warn('framing', 'Character framing (faces visible where the shot needs them)', `framing samples for ${withSamples}/${needed} shots with characters (re-render the others to inspect them)`));
+    else if (withSamples < needed)
+      results.push(
+        warn('framing', 'Character framing (faces visible where the shot needs them)', `framing samples for ${withSamples}/${needed} shots with characters (re-render the others to inspect them)`),
+      );
     else results.push(ok('framing', 'Character framing (faces visible where the shot needs them)', `${needed} shots with characters: subjects in frame, faces visible in close and reaction shots`));
   }
 
@@ -436,14 +489,19 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     const warns = q.critique.issues.filter((i) => i.severity !== 'error');
     const data = { score: q.critique.score, tension: q.critique.tension, issues: q.critique.issues };
     if (errs.length) results.push(fail('story', 'Story critique (causality, tension, ending)', `${errs.length} error(s): ${errs.map((i) => i.message).join('; ')}`, data));
-    else if (warns.length) results.push(warn('story', 'Story critique (causality, tension, ending)', `score ${q.critique.score}/100; ${warns.map((i) => `${i.shot ? i.shot + ': ' : ''}${i.message}`).join('; ')}`, data));
+    else if (warns.length)
+      results.push(warn('story', 'Story critique (causality, tension, ending)', `score ${q.critique.score}/100; ${warns.map((i) => `${i.shot ? i.shot + ': ' : ''}${i.message}`).join('; ')}`, data));
     else results.push(ok('story', 'Story critique (causality, tension, ending)', `score ${q.critique.score}/100, no issues`, data));
   }
 
   // 17. dead air in the mix
   if (fs.existsSync(q.finalFile)) {
     const runs = deadAir(await audioEnvelope(q.finalFile, fps), spec, timeline);
-    results.push(runs.length ? warn('audio-dead-air', 'No unintended silence in the mix', `silent stretches (s): ${runs.map(([a, b]) => `${a}–${b}`).join(', ')}`, { runs }, true) : ok('audio-dead-air', 'No unintended silence in the mix', 'ambience/music continuous outside the climax silence'));
+    results.push(
+      runs.length
+        ? warn('audio-dead-air', 'No unintended silence in the mix', `silent stretches (s): ${runs.map(([a, b]) => `${a}–${b}`).join(', ')}`, { runs }, true)
+        : ok('audio-dead-air', 'No unintended silence in the mix', 'ambience/music continuous outside the climax silence'),
+    );
   }
   return results;
 }

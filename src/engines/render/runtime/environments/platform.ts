@@ -167,7 +167,9 @@ export function buildPlatform(ctx: BuildContext) {
       const x = -10 + i * 2;
       const y = 1.8 + level * 3.1;
       const lit = rand() > 0.35 || (level === 0 && i === 1);
-      const gm = lit ? new THREE.MeshStandardMaterial({ color: '#2a1a08', emissive: palette.sodiumAmber, emissiveIntensity: 0, roughness: 0.3 }) : M.plain('rigWinDark', { color: '#0b1016', roughness: 0.08, metalness: 0.4 });
+      const gm = lit
+        ? new THREE.MeshStandardMaterial({ color: '#2a1a08', emissive: palette.sodiumAmber, emissiveIntensity: 0, roughness: 0.3 })
+        : M.plain('rigWinDark', { color: '#0b1016', roughness: 0.08, metalness: 0.4 });
       scene.add(bbox(1.2, 0.85, 0.1, grey, [x, y, -7.97], 0.02));
       scene.add(mesh(new THREE.PlaneGeometry(1.05, 0.7), gm, [x, y, -7.91]));
       if (lit) winMats.push(gm);
@@ -329,7 +331,15 @@ export function buildPlatform(ctx: BuildContext) {
 
   // ------------------------------------------------------------------ rain + spray
   const q = ctx.payload.quality.particles;
-  const rain = particleField({ count: Math.floor(5000 * q), box: new THREE.Box3(new THREE.Vector3(-14, -2, -16), new THREE.Vector3(14, 12, 14)), mode: 'rain', color: '#b9c6d4', size: 220, seed: ctx.payload.seed + 14, opacity: 0.45 });
+  const rain = particleField({
+    count: Math.floor(5000 * q),
+    box: new THREE.Box3(new THREE.Vector3(-14, -2, -16), new THREE.Vector3(14, 12, 14)),
+    mode: 'rain',
+    color: '#b9c6d4',
+    size: 220,
+    seed: ctx.payload.seed + 14,
+    opacity: 0.45,
+  });
   (rain.points.material as THREE.ShaderMaterial).uniforms.uPixel.value = ctx.payload.quality.height / 1920;
   scene.add(rain.points);
 

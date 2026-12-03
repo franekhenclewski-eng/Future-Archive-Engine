@@ -41,7 +41,9 @@ export function renderScript(spec: ProductionSpec): string {
     if (s.characters.length) out.push(`- **Characters:** ${s.characters.map((c) => `${c.cast} (${c.actions.map((a) => a.clip).join(' → ') || 'still'})`).join('; ')}`);
     if (s.props.length) out.push(`- **Props:** ${s.props.map((p) => p.asset).join(', ')}`);
     if (Object.keys(s.tracks).length) out.push(`- **Animation:** ${Object.keys(s.tracks).join(', ')}`);
-    out.push(`- **Sound:** ${[...s.audio.ambience, ...s.audio.sfx.map((x) => x.id)].join(', ') || '—'} · music ${s.audio.musicIntensity}${s.audio.musicCut !== undefined ? ` (cut at ${s.audio.musicCut}s)` : ''}`);
+    out.push(
+      `- **Sound:** ${[...s.audio.ambience, ...s.audio.sfx.map((x) => x.id)].join(', ') || '—'} · music ${s.audio.musicIntensity}${s.audio.musicCut !== undefined ? ` (cut at ${s.audio.musicCut}s)` : ''}`,
+    );
     s.narration.forEach((n) => out.push(`- **VO:** "${n.text}"`));
     s.overlays.forEach((o) => out.push(`- **Graphic:** ${o.kind} "${o.text}"${o.sub ? ` / "${o.sub}"` : ''}`));
     out.push(`- **Out:** ${s.transitionOut.type}${s.transitionOut.duration ? ` ${s.transitionOut.duration}s` : ''}`, '');

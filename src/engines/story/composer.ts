@@ -12,7 +12,21 @@
  * story-architect skill) refines it before script approval.
  */
 import type { z } from 'zod';
-import { parseProductionSpec, type CameraRig, type Concept, type Overlay, type PointRef, type ProductionSpec, type ShotSpec as ShotSpecSchema, type Track, type Vec3, type CharacterPlacement as CharacterPlacementZ, type PropPlacement as PropPlacementZ, type SfxCue as SfxCueZ, type ShotSpec as ShotSpecZ } from '../../core/schema.js';
+import {
+  parseProductionSpec,
+  type CameraRig,
+  type Concept,
+  type Overlay,
+  type PointRef,
+  type ProductionSpec,
+  type ShotSpec as ShotSpecSchema,
+  type Track,
+  type Vec3,
+  type CharacterPlacement as CharacterPlacementZ,
+  type PropPlacement as PropPlacementZ,
+  type SfxCue as SfxCueZ,
+  type ShotSpec as ShotSpecZ,
+} from '../../core/schema.js';
 import { prng } from '../../core/math.js';
 import { environments } from '../render/index.js';
 import { lensGrammar, pacing } from '../../core/style.js';
@@ -23,7 +37,28 @@ import { characters as characterLibrary } from '../character/index.js';
 import { loadSeriesConfig } from '../../core/config.js';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const ONES = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+];
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 /** Preset names that are dark enough to need hand-held flashlights in interiors. */
 const DARK_PRESETS = new Set(['dormant', 'flashlights', 'dark', 'blackout', 'failing', 'aftermath', 'sealed', 'closed']);
@@ -140,7 +175,14 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     const ext = environments[c.st.env].space === 'exterior';
     const to = c.st.wide.to ?? push(c.st, c.st.wide.from, 0.6);
     const size = ext ? 'extreme-wide' : 'wide';
-    return { size, lens: lensFor(size, c.st.wide.from.lens), rig: ext ? { ...dolly(c.st.wide.from, to), type: 'crane' } as CameraRig : dolly(c.st.wide.from, to), handheld: 0.1, sfx: ext ? [{ id: 'wind-gust', at: 0.5, gain: -3 }] : [], what: `Establishing ${ext ? 'exterior' : 'interior'} of ${c.vars.site}.` };
+    return {
+      size,
+      lens: lensFor(size, c.st.wide.from.lens),
+      rig: ext ? ({ ...dolly(c.st.wide.from, to), type: 'crane' } as CameraRig) : dolly(c.st.wide.from, to),
+      handheld: 0.1,
+      sfx: ext ? [{ id: 'wind-gust', at: 0.5, gain: -3 }] : [],
+      what: `Establishing ${ext ? 'exterior' : 'interior'} of ${c.vars.site}.`,
+    };
   },
   arrive(c) {
     const e = c.st.entrance;
@@ -154,10 +196,26 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     const techEnd = r3(add(last, add(mul(side(lastRot), 0.75), mul(facing(lastRot), -0.6))));
     const characters: CharacterPlacement[] = [
       { cast: 'lead', at: p0, rotationY: rotToward(p0, path[0]), holding: hold, expression: 'focus', actions: [{ clip: 'walk', start: 0, path, speed: 1.0 }] },
-      { cast: 'tech', at: r3(back), rotationY: rotToward(back, path[0]), holding: hold, expression: 'neutral', actions: [{ clip: 'walk', start: 0.35, path: [...path.slice(0, -1), techEnd], speed: 1.05 }] },
+      {
+        cast: 'tech',
+        at: r3(back),
+        rotationY: rotToward(back, path[0]),
+        holding: hold,
+        expression: 'neutral',
+        actions: [{ clip: 'walk', start: 0.35, path: [...path.slice(0, -1), techEnd], speed: 1.05 }],
+      },
     ];
     const tracks = flashlights(hold === 'flashlight', 'lead', 'tech');
-    return { size: 'medium-wide', lens: lensFor('medium-wide', e.cam.lens), rig: dolly(e.cam, push(c.st, e.cam, 0.3)), handheld: 0.35, characters, tracks, sfx: [...(hold === 'flashlight' ? [{ id: 'flashlight-click', at: 0.1, gain: -2 }] : []), ...(c.st.sounds?.arrive ? [{ id: c.st.sounds.arrive, at: 0.05, gain: -4 }] : [])], what: `${c.vars.Team} walk in.` };
+    return {
+      size: 'medium-wide',
+      lens: lensFor('medium-wide', e.cam.lens),
+      rig: dolly(e.cam, push(c.st, e.cam, 0.3)),
+      handheld: 0.35,
+      characters,
+      tracks,
+      sfx: [...(hold === 'flashlight' ? [{ id: 'flashlight-click', at: 0.1, gain: -2 }] : []), ...(c.st.sounds?.arrive ? [{ id: c.st.sounds.arrive, at: 0.05, gain: -4 }] : [])],
+      what: `${c.vars.Team} walk in.`,
+    };
   },
   survey(c) {
     const hold = holding(c);
@@ -180,16 +238,36 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     const tracks: Record<string, Track> = {};
     const scr = c.ctl('screens');
     const sig = c.ctl('signal');
-    if (scr) tracks[scr] = [[0, 0.3], [0.6, 1, 'easeOutExpo']];
-    if (sig) tracks[sig] = [[0, round(c.t * 0.3)], [0.75, round(c.t * 0.35)], [0.9, round(Math.min(1, c.t + 0.3)), 'easeOutExpo'], [c.dur, round(c.t + 0.15 > 1 ? 1 : c.t + 0.15)]];
-    if (c.t >= 0.45) tracks['post.glitch'] = [[0, 0], [0.8, 0], [0.9, round(c.t * 0.9)], [1.25, 0.05], [c.dur, 0]];
+    if (scr)
+      tracks[scr] = [
+        [0, 0.3],
+        [0.6, 1, 'easeOutExpo'],
+      ];
+    if (sig)
+      tracks[sig] = [
+        [0, round(c.t * 0.3)],
+        [0.75, round(c.t * 0.35)],
+        [0.9, round(Math.min(1, c.t + 0.3)), 'easeOutExpo'],
+        [c.dur, round(c.t + 0.15 > 1 ? 1 : c.t + 0.15)],
+      ];
+    if (c.t >= 0.45)
+      tracks['post.glitch'] = [
+        [0, 0],
+        [0.8, 0],
+        [0.9, round(c.t * 0.9)],
+        [1.25, 0.05],
+        [c.dur, 0],
+      ];
     return {
       size: 'insert',
       lens: lensFor('insert', k.insert.lens),
       rig: dolly(push(c.st, k.insert, -0.25), k.insert, 'easeOutCubic'),
       handheld: 0.12,
       tracks,
-      sfx: [{ id: 'relay-click', at: 0.6 }, { id: c.t >= 0.45 ? 'signal-burst' : 'signal-blip', at: 0.85, gain: c.t >= 0.45 ? -2 : -4 }],
+      sfx: [
+        { id: 'relay-click', at: 0.6 },
+        { id: c.t >= 0.45 ? 'signal-burst' : 'signal-blip', at: 0.85, gain: c.t >= 0.45 ? -2 : -4 },
+      ],
       ambience: ['instrument-hum'],
       what: 'Insert: the main display comes alive with the reading.',
     };
@@ -202,7 +280,11 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     const scr = c.ctl('screens');
     const sig = c.ctl('signal');
     if (scr) tracks[scr] = [[0, 1]];
-    if (sig) tracks[sig] = [[0, round(c.t * 0.6)], [c.dur, round(c.t * 0.85)]];
+    if (sig)
+      tracks[sig] = [
+        [0, round(c.t * 0.6)],
+        [c.dur, round(c.t * 0.85)],
+      ];
     return {
       size: 'medium',
       lens: lensFor('medium', k.ots.lens),
@@ -213,7 +295,10 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
         { cast: 'tech', at: techAt, rotationY: rotToward(techAt, k.screen), holding: 'tablet', expression: 'focus', actions: [{ clip: 'look', start: 0.4, target: k.screen }] },
       ],
       tracks,
-      sfx: [{ id: 'typing', at: 0.1, duration: Math.max(1, c.dur - 0.6) }, { id: 'console-beep', at: round(c.dur * 0.6), gain: -4 }],
+      sfx: [
+        { id: 'typing', at: 0.1, duration: Math.max(1, c.dur - 0.6) },
+        { id: 'console-beep', at: round(c.dur * 0.6), gain: -4 },
+      ],
       ambience: ['instrument-hum'],
       what: 'The lead works the console; the second operator watches the screen over their shoulder.',
     };
@@ -222,8 +307,20 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     const d = c.st.key.discover;
     const tracks: Record<string, Track> = {};
     const an = c.ctl('anomaly');
-    if (an) tracks[an] = [[0, round(c.t * 0.5)], [c.dur, round(c.t * 0.75)]];
-    return { size: 'wide', lens: lensFor('wide', d.from.lens), rig: dolly(d.from, d.to, 'easeInOutCubic'), handheld: 0.2, tracks, sfx: [{ id: 'whoosh-low', at: 1.2, gain: -6 }], what: `The camera finds ${c.vars.thing}.` };
+    if (an)
+      tracks[an] = [
+        [0, round(c.t * 0.5)],
+        [c.dur, round(c.t * 0.75)],
+      ];
+    return {
+      size: 'wide',
+      lens: lensFor('wide', d.from.lens),
+      rig: dolly(d.from, d.to, 'easeInOutCubic'),
+      handheld: 0.2,
+      tracks,
+      sfx: [{ id: 'whoosh-low', at: 1.2, gain: -6 }],
+      what: `The camera finds ${c.vars.thing}.`,
+    };
   },
   examine(c) {
     const r = c.st.reaction;
@@ -236,7 +333,19 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
       lens: lensFor('medium-wide', 34),
       rig: dolly(cam, push(c.st, cam, 0.25)),
       handheld: 0.2,
-      characters: [{ cast: 'tech', at: r.stand, rotationY: r.rot, holding: 'scanner', expression: 'concern', actions: [{ clip: 'examine', start: 0.2, end: 2.0 }, { clip: 'point', start: 2.0, target: c.key }] }],
+      characters: [
+        {
+          cast: 'tech',
+          at: r.stand,
+          rotationY: r.rot,
+          holding: 'scanner',
+          expression: 'concern',
+          actions: [
+            { clip: 'examine', start: 0.2, end: 2.0 },
+            { clip: 'point', start: 2.0, target: c.key },
+          ],
+        },
+      ],
       sfx: [{ id: 'signal-blip', at: 0.6, gain: -6 }],
       what: 'The second operator examines the readings and points toward the source.',
     };
@@ -251,7 +360,16 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
       lens: lensFor('close', cam.lens),
       rig: dolly(cam, push(c.st, cam, 0.12)),
       handheld: 0.2,
-      characters: [{ cast: 'lead', at: r.stand, rotationY: r.rot, holding: holding(c) === 'flashlight' ? 'flashlight' : 'none', expression: expr, actions: [{ clip: 'stare', start: 0, target: c.key, expression: expr }] }],
+      characters: [
+        {
+          cast: 'lead',
+          at: r.stand,
+          rotationY: r.rot,
+          holding: holding(c) === 'flashlight' ? 'flashlight' : 'none',
+          expression: expr,
+          actions: [{ clip: 'stare', start: 0, target: c.key, expression: expr }],
+        },
+      ],
       tracks: flashlights(holding(c) === 'flashlight', 'lead'),
       sfx: c.t >= 0.65 ? [{ id: 'sting', at: 1.5, gain: -3 }] : [],
       what: 'Close on the lead as they understand what they are seeing.',
@@ -265,16 +383,34 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     const scr = c.ctl('screens');
     const sig = c.ctl('signal');
     if (scr) tracks[scr] = [[0, 1]];
-    if (sig) tracks[sig] = [[0, round(c.t)], [c.dur * 0.5, 1], [c.dur, round(c.t)]];
-    tracks['post.glitch'] = [[0, 0], [1.4, 0], [1.5, 0.35], [1.7, 0], [c.dur, 0]];
-    if (environments[c.st.env].controls.countdown && c.t >= 0.6) tracks[`${c.st.scope}.countdown`] = [[0, 9.9], [c.dur, round(9.9 - c.dur * 1.1)]];
+    if (sig)
+      tracks[sig] = [
+        [0, round(c.t)],
+        [c.dur * 0.5, 1],
+        [c.dur, round(c.t)],
+      ];
+    tracks['post.glitch'] = [
+      [0, 0],
+      [1.4, 0],
+      [1.5, 0.35],
+      [1.7, 0],
+      [c.dur, 0],
+    ];
+    if (environments[c.st.env].controls.countdown && c.t >= 0.6)
+      tracks[`${c.st.scope}.countdown`] = [
+        [0, 9.9],
+        [c.dur, round(9.9 - c.dur * 1.1)],
+      ];
     return {
       size: 'extreme-close',
       lens: lensFor('extreme-close', shotCam.lens + (k.evidence ? 0 : 12)),
       rig: dolly(shotCam, near, 'easeOutCubic'),
       handheld: 0.15,
       tracks,
-      sfx: [{ id: 'teleprinter', at: 0.4, duration: 1.4, gain: -8 }, { id: 'signal-burst', at: 1.45, gain: -4 }],
+      sfx: [
+        { id: 'teleprinter', at: 0.4, duration: 1.4, gain: -8 },
+        { id: 'signal-burst', at: 1.45, gain: -4 },
+      ],
       ambience: ['instrument-hum'],
       what: 'Extreme close on the display: the pattern repeats.',
     };
@@ -290,19 +426,50 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     const al = c.ctl('alarm');
     const fl = c.ctl('flicker');
     const an = c.ctl('anomaly');
-    if (al) tracks[al] = [[0, 0], [0.8, 0], [0.9, 1, 'step']];
-    if (fl) tracks[fl] = [[0, 0.3], [c.dur, 0.8]];
-    if (an) tracks[an] = [[0, round(c.t * 0.7)], [c.dur, round(c.t * 0.9), 'easeInQuad']];
-    tracks['post.shake'] = [[0, 0.05], [c.dur, 0.25]];
+    if (al)
+      tracks[al] = [
+        [0, 0],
+        [0.8, 0],
+        [0.9, 1, 'step'],
+      ];
+    if (fl)
+      tracks[fl] = [
+        [0, 0.3],
+        [c.dur, 0.8],
+      ];
+    if (an)
+      tracks[an] = [
+        [0, round(c.t * 0.7)],
+        [c.dur, round(c.t * 0.9), 'easeInQuad'],
+      ];
+    tracks['post.shake'] = [
+      [0, 0.05],
+      [c.dur, 0.25],
+    ];
     return {
       size: 'medium-close',
       lens: lensFor('medium-close', 36),
       rig: dolly(cam, push(c.st, cam, 0.35), 'linear'),
       handheld: 0.6,
       roll: -4,
-      characters: [{ cast: 'lead', at: r.stand, rotationY: rot, holding: holding(c) === 'flashlight' ? 'flashlight' : 'none', expression: 'fear', actions: [{ clip: 'stare', start: 0, target: c.key }, { clip: 'startle', start: 0.95 }] }],
+      characters: [
+        {
+          cast: 'lead',
+          at: r.stand,
+          rotationY: rot,
+          holding: holding(c) === 'flashlight' ? 'flashlight' : 'none',
+          expression: 'fear',
+          actions: [
+            { clip: 'stare', start: 0, target: c.key },
+            { clip: 'startle', start: 0.95 },
+          ],
+        },
+      ],
       tracks,
-      sfx: [...(al ? [{ id: c.st.sounds?.alarm ?? 'alarm', at: 0.9, duration: Math.max(1, c.dur - 0.9), gain: -4 }] : []), ...(c.ctl('flicker') ? [{ id: 'fluorescent-buzz', at: 0, duration: c.dur, gain: -8 }] : [])],
+      sfx: [
+        ...(al ? [{ id: c.st.sounds?.alarm ?? 'alarm', at: 0.9, duration: Math.max(1, c.dur - 0.9), gain: -4 }] : []),
+        ...(c.ctl('flicker') ? [{ id: 'fluorescent-buzz', at: 0, duration: c.dur, gain: -8 }] : []),
+      ],
       what: 'Over the lead’s shoulder toward the source as the alarms start.',
     };
   },
@@ -323,29 +490,67 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     const pw = c.ctl('power');
     if (al) tracks[al] = [[0, 1]];
     if (fl) tracks[fl] = [[0, 0.8]];
-    if (an) tracks[an] = [[0, round(c.t * 0.8)], [t1, 1, 'easeInQuad']];
+    if (an)
+      tracks[an] = [
+        [0, round(c.t * 0.8)],
+        [t1, 1, 'easeInQuad'],
+      ];
     for (const [k, v] of Object.entries(c.st.climaxTracks ?? {})) tracks[k] = v;
     const sfx: SfxCue[] = [];
     let musicCut: number | undefined;
     if (c.climaxStyle === 'flash') {
-      tracks['post.flash'] = [[0, 0], [t1 - 0.1, 0.05], [t1 + 0.25, 1, 'easeInExpo'], [c.dur, 1]];
-      tracks['post.shake'] = [[0, 0.1], [t1 - 0.2, 0.35], [t1 + 0.2, 1], [c.dur, 0.5]];
+      tracks['post.flash'] = [
+        [0, 0],
+        [t1 - 0.1, 0.05],
+        [t1 + 0.25, 1, 'easeInExpo'],
+        [c.dur, 1],
+      ];
+      tracks['post.shake'] = [
+        [0, 0.1],
+        [t1 - 0.2, 0.35],
+        [t1 + 0.2, 1],
+        [c.dur, 0.5],
+      ];
       sfx.push({ id: 'device-charge', at: 0, duration: t1 + 0.2 }, { id: 'impact-boom', at: t1 + 0.2 }, { id: 'whiteout-ring', at: t1 + 0.25, duration: 3, gain: -8 });
       for (const id of c.st.sounds?.climax ?? []) sfx.push({ id, at: id === 'servo' ? 0.2 : round(t1 + 0.3), gain: -3 });
       musicCut = round(t1 + 0.2);
     } else if (c.climaxStyle === 'blackout') {
-      if (pw) tracks[pw] = [[0, 0.8], [t1, 0.8], [t1 + 0.05, 0, 'step']];
+      if (pw)
+        tracks[pw] = [
+          [0, 0.8],
+          [t1, 0.8],
+          [t1 + 0.05, 0, 'step'],
+        ];
       for (const k of ['screens', 'emergency'] as const) {
         const n = c.ctl(k);
-        if (n) tracks[n] = [[0, k === 'screens' ? 1 : 0.4], [t1, k === 'screens' ? 1 : 0.4], [t1 + 0.05, 0, 'step']];
+        if (n)
+          tracks[n] = [
+            [0, k === 'screens' ? 1 : 0.4],
+            [t1, k === 'screens' ? 1 : 0.4],
+            [t1 + 0.05, 0, 'step'],
+          ];
       }
       if (al) delete tracks[al];
-      tracks['post.fade'] = [[0, 0], [t1, 0], [t1 + 0.08, 0.9, 'step'], [c.dur, 0.97]];
+      tracks['post.fade'] = [
+        [0, 0],
+        [t1, 0],
+        [t1 + 0.08, 0.9, 'step'],
+        [c.dur, 0.97],
+      ];
       sfx.push({ id: 'relay-click', at: t1 }, { id: 'sub-drop', at: t1 + 0.05 });
       musicCut = round(t1);
     } else {
-      tracks['post.glitch'] = [[0, 0.1], [t1, 0.6, 'easeInQuad'], [t1 + 0.4, 1]];
-      tracks['post.fade'] = [[0, 0], [t1 + 0.4, 0], [t1 + 0.45, 1, 'step'], [c.dur, 1]];
+      tracks['post.glitch'] = [
+        [0, 0.1],
+        [t1, 0.6, 'easeInQuad'],
+        [t1 + 0.4, 1],
+      ];
+      tracks['post.fade'] = [
+        [0, 0],
+        [t1 + 0.4, 0],
+        [t1 + 0.45, 1, 'step'],
+        [c.dur, 1],
+      ];
       sfx.push({ id: 'static', at: 0.2, duration: t1 + 0.2, gain: -4 }, { id: 'signal-burst', at: t1 - 0.3 });
       musicCut = round(t1 + 0.4);
     }
@@ -356,14 +561,39 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
       rig: dolly(from, push(c.st, from, 0.5), 'easeInQuad'),
       handheld: 0.45,
       characters: [
-        { cast: 'lead', at: r.stand, rotationY: rot, holding: hold, expression: 'fear', actions: [{ clip: 'stare', start: 0, target: c.key }, { clip: 'recoil', start: round(t1 - 0.1) }] },
-        { cast: 'tech', at: tech, rotationY: rotToward(tech, c.key), holding: hold, expression: 'fear', actions: [{ clip: 'stare', start: 0, target: c.key }, { clip: 'recoil', start: round(t1) }] },
+        {
+          cast: 'lead',
+          at: r.stand,
+          rotationY: rot,
+          holding: hold,
+          expression: 'fear',
+          actions: [
+            { clip: 'stare', start: 0, target: c.key },
+            { clip: 'recoil', start: round(t1 - 0.1) },
+          ],
+        },
+        {
+          cast: 'tech',
+          at: tech,
+          rotationY: rotToward(tech, c.key),
+          holding: hold,
+          expression: 'fear',
+          actions: [
+            { clip: 'stare', start: 0, target: c.key },
+            { clip: 'recoil', start: round(t1) },
+          ],
+        },
       ],
       tracks,
       sfx,
       ambience: ['device-drone'],
       musicCut,
-      what: c.climaxStyle === 'blackout' ? 'Both stand frozen; every light in the room goes out at once.' : c.climaxStyle === 'cut' ? 'Both stare at the source; the recording tears and cuts out.' : 'Both stare at the source as it peaks in a blinding flash.',
+      what:
+        c.climaxStyle === 'blackout'
+          ? 'Both stand frozen; every light in the room goes out at once.'
+          : c.climaxStyle === 'cut'
+            ? 'Both stare at the source; the recording tears and cuts out.'
+            : 'Both stare at the source as it peaks in a blinding flash.',
     };
   },
   aftermath(c) {
@@ -371,7 +601,15 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     const interior = environments[c.st.env].space === 'interior';
     const from0 = c.st.wide.to ?? c.st.wide.from;
     if (c.orderly)
-      return { size: 'extreme-wide', lens: lensFor('extreme-wide', from0.lens), rig: dolly(from0, push(c.st, from0, 0.4), 'easeOutCubic'), handheld: 0.05, tracks: {}, sfx: [], what: 'The room the next morning: lights on, everything in its place, nobody there.' };
+      return {
+        size: 'extreme-wide',
+        lens: lensFor('extreme-wide', from0.lens),
+        rig: dolly(from0, push(c.st, from0, 0.4), 'easeOutCubic'),
+        handheld: 0.05,
+        tracks: {},
+        sfx: [],
+        what: 'The room the next morning: lights on, everything in its place, nobody there.',
+      };
     const props: PropPlacement[] = [
       { id: 'torch', asset: 'dropped-flashlight', at: r3(add(r.stand, [0.35, 0, 0.5])), rotationY: 2.2, scale: 1, params: {} },
       { id: 'case', asset: 'equipment-case', at: r3(add(r.stand, [-0.9, 0, 0.4])), rotationY: 0.4, scale: 1, params: {} },
@@ -379,7 +617,11 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     if (interior) props.push({ id: 'chair', asset: 'office-chair', at: r3(add(r.stand, [1.0, 0, -0.5])), rotationY: 0.7, scale: 1, params: { tipped: true } });
     const from = c.st.wide.to ?? c.st.wide.from;
     const tracks: Record<string, Track> = { 'torch.on': [[0, 1]] };
-    if (c.afterFlash) tracks['post.flash'] = [[0, 1], [1.3, 0, 'easeOutCubic']];
+    if (c.afterFlash)
+      tracks['post.flash'] = [
+        [0, 1],
+        [1.3, 0, 'easeOutCubic'],
+      ];
     const dust = c.ctl('dust');
     if (dust) tracks[dust] = [[0, 0.8]];
     // emergency practicals keep the empty room readable
@@ -387,7 +629,16 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     if (em) tracks[em] = [[0, 0.7]];
     const scr = c.ctl('screens');
     if (scr) tracks[scr] = [[0, 0.25]];
-    return { size: 'extreme-wide', lens: lensFor('extreme-wide', from.lens), rig: dolly(from, push(c.st, from, 0.4), 'easeOutCubic'), handheld: 0.08, props, tracks, sfx: [], what: 'The empty set after the event: dropped equipment, one flashlight still burning.' };
+    return {
+      size: 'extreme-wide',
+      lens: lensFor('extreme-wide', from.lens),
+      rig: dolly(from, push(c.st, from, 0.4), 'easeOutCubic'),
+      handheld: 0.08,
+      props,
+      tracks,
+      sfx: [],
+      what: 'The empty set after the event: dropped equipment, one flashlight still burning.',
+    };
   },
   artifact(c) {
     const a = c.st.artifact!;
@@ -399,7 +650,16 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
       lens: lensFor('insert', a.cam.lens),
       rig: dolly(push(c.st, a.cam, -0.3), a.cam, 'easeOutCubic'),
       handheld: 0.1,
-      props: [{ id: 'note', asset: 'teleprinter-note', at: a.at, rotationY: round(rotToward(resolve(c.st, a.at), a.cam.pos) + 0.13), scale: 1, params: { text: c.message, station: c.vars.station, date: c.vars.dotDate, time: c.vars.hour } }],
+      props: [
+        {
+          id: 'note',
+          asset: 'teleprinter-note',
+          at: a.at,
+          rotationY: round(rotToward(resolve(c.st, a.at), a.cam.pos) + 0.13),
+          scale: 1,
+          params: { text: c.message, station: c.vars.station, date: c.vars.dotDate, time: c.vars.hour },
+        },
+      ],
       tracks,
       sfx: [{ id: 'paper', at: 0.2, gain: -6 }],
       what: `Insert: the recovered printout — "${c.message}"`,
@@ -544,19 +804,44 @@ export function composeFilm(o: ComposeOptions): Composition {
     const sfxCue: SfxCue[] = [];
     if (slot.cue === 'light-on') {
       const lamp = ctx.ctl('emergency') ?? ctx.ctl('alarm');
-      if (lamp) tracks[lamp] = [[0, 0], [1.2, 0], [1.25, 0.9, 'step']];
+      if (lamp)
+        tracks[lamp] = [
+          [0, 0],
+          [1.2, 0],
+          [1.25, 0.9, 'step'],
+        ];
       sfxCue.push({ id: 'relay-click', at: 1.2 });
     }
     // the key prop (e.g. the unit7 device) belongs to the set for the whole film
     if (st.key.prop) {
       keyPropEnvs.add(st.env);
       const kp = st.key.prop;
-      props.unshift({ id: 'key', asset: kp.asset, at: kp.at, rotationY: kp.rotationY ?? 0, scale: 1, params: Object.fromEntries(Object.entries(kp.params ?? {}).map(([k, v]) => [k, typeof v === 'string' ? fillTemplate(v, vars) : v])) });
+      props.unshift({
+        id: 'key',
+        asset: kp.asset,
+        at: kp.at,
+        rotationY: kp.rotationY ?? 0,
+        scale: 1,
+        params: Object.fromEntries(Object.entries(kp.params ?? {}).map(([k, v]) => [k, typeof v === 'string' ? fillTemplate(v, vars) : v])),
+      });
       if (afterClimax || (slot.role === 'hook' && slot.intent === 'aftermath')) Object.assign(tracks, { 'key.present': [[0, 0]], 'key.scorch': [[0, 1]] });
       else if (slot.intent === 'climax') {
         const t1 = ctx.climaxAt;
-        Object.assign(tracks, { 'key.intensity': [[0, 0.85], [t1, 1, 'easeInQuad']], 'key.spin': [[0, 1.2], [t1, 2]] });
-      } else tracks['key.intensity'] = [[0, round(0.2 + slot.tension * 0.6)], [slot.duration, round(0.25 + slot.tension * 0.65)]];
+        Object.assign(tracks, {
+          'key.intensity': [
+            [0, 0.85],
+            [t1, 1, 'easeInQuad'],
+          ],
+          'key.spin': [
+            [0, 1.2],
+            [t1, 2],
+          ],
+        });
+      } else
+        tracks['key.intensity'] = [
+          [0, round(0.2 + slot.tension * 0.6)],
+          [slot.duration, round(0.25 + slot.tension * 0.65)],
+        ];
     }
     // narration: the first variant that fits the shot (a climax line starts on the first frame)
     const at = slot.intent === 'climax' ? 0.05 : i === 0 ? 0.2 : 0.3;
@@ -574,17 +859,27 @@ export function composeFilm(o: ComposeOptions): Composition {
       overlays.push({ kind: 'location-card', text: vars.site.toUpperCase(), sub: `${vars.region.toUpperCase()} · ${vars.year}`, at: 0.5, duration: round(Math.min(3.2, slot.duration - 0.6)) });
     }
     const last = i === structure.slots.length - 1;
-    if (slot.intent === 'artifact' && (last || i === 0)) overlays.push({ kind: 'file-stamp', text: `RECOVERED DOCUMENT · ${vars.day} ${vars.month} ${vars.year}`, at: 0.5, duration: last ? 2.0 : round(slot.duration - 1) });
+    if (slot.intent === 'artifact' && (last || i === 0))
+      overlays.push({ kind: 'file-stamp', text: `RECOVERED DOCUMENT · ${vars.day} ${vars.month} ${vars.year}`, at: 0.5, duration: last ? 2.0 : round(slot.duration - 1) });
     if (last) {
       overlays.push({ kind: 'end-card', text: `ARCHIVE ${archive} — ${vars.title.toUpperCase()}`, sub: 'FILE STATUS: OPEN', at: round(slot.duration - 1.4), duration: 1.4 });
-      tracks['post.fade'] = [[0, 0], [round(slot.duration - 1.4), 0], [round(slot.duration - 0.6), 0.72, 'easeInOutSine']];
+      tracks['post.fade'] = [
+        [0, 0],
+        [round(slot.duration - 1.4), 0],
+        [round(slot.duration - 0.6), 0.72, 'easeInOutSine'],
+      ];
     }
     const sfx = [...(sg.sfx ?? []), ...sfxCue];
     if (last) sfx.push({ id: 'sub-drop', at: round(slot.duration - 1.6), gain: 0 }, { id: 'signal-blip', at: round(slot.duration - 0.45), gain: -3 });
     const amb = [...(environments[st.env].defaultAmbience ?? []), ...(sg.ambience ?? []), ...(/storm/.test(preset) ? (st.sounds?.storm ?? []) : [])];
     if (keyPropEnvs.has(st.env) && st.key.prop?.asset === 'unit7' && !afterClimax) amb.push('device-drone');
     const next = structure.slots[i + 1];
-    const transition = slot.intent === 'establish' && next ? { type: 'dissolve' as const, duration: 0.5 } : afterClimax && slot.intent === 'aftermath' && next ? { type: 'dissolve' as const, duration: 0.4 } : { type: 'cut' as const, duration: 0 };
+    const transition =
+      slot.intent === 'establish' && next
+        ? { type: 'dissolve' as const, duration: 0.5 }
+        : afterClimax && slot.intent === 'aftermath' && next
+          ? { type: 'dissolve' as const, duration: 0.4 }
+          : { type: 'cut' as const, duration: 0 };
     const envParams = Object.fromEntries(Object.entries(world.params[st.env] ?? {}).map(([k, v]) => [k, fillTemplate(v, vars)]));
     shots.push({
       id: `S${String(i + 1).padStart(2, '0')}`,
@@ -595,10 +890,22 @@ export function composeFilm(o: ComposeOptions): Composition {
       props,
       characters: sg.characters ?? [],
       camera: { size: sg.size, lens: sg.lens, rig: sg.rig, handheld: sg.handheld, roll: sg.roll ?? 0, dof: 'auto' },
-      lighting: { preset, exposure: st.exposure?.[`${slot.intent}@${preset}`] ?? st.exposure?.[slot.intent] ?? (slot.intent === 'aftermath' ? 1.45 : slot.intent === 'reaction' ? 1.3 : slot.intent === 'artifact' && !DARK_PRESETS.has(preset) ? 0.8 : DARK_PRESETS.has(preset) ? 1.15 : 1.05) },
+      lighting: {
+        preset,
+        exposure:
+          st.exposure?.[`${slot.intent}@${preset}`] ??
+          st.exposure?.[slot.intent] ??
+          (slot.intent === 'aftermath' ? 1.45 : slot.intent === 'reaction' ? 1.3 : slot.intent === 'artifact' && !DARK_PRESETS.has(preset) ? 0.8 : DARK_PRESETS.has(preset) ? 1.15 : 1.05),
+      },
       tracks,
       narration: [{ text, ...(spoken !== text ? { spoken } : {}), at }],
-      audio: { ambience: [...new Set(amb)], sfx, musicIntensity: slot.intent === 'climax' ? 1 : round(0.15 + slot.tension * 0.7), footsteps: true, ...(sg.musicCut !== undefined ? { musicCut: sg.musicCut } : {}) },
+      audio: {
+        ambience: [...new Set(amb)],
+        sfx,
+        musicIntensity: slot.intent === 'climax' ? 1 : round(0.15 + slot.tension * 0.7),
+        footsteps: true,
+        ...(sg.musicCut !== undefined ? { musicCut: sg.musicCut } : {}),
+      },
       overlays,
       transitionOut: last ? { type: 'cut', duration: 0 } : transition,
       story: { role: slot.role, intent: slot.intent, tension: slot.tension },

@@ -66,7 +66,8 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
     warn(`narrator voice "${spec.voice.voice}" differs from the series narrator "${narrator.voice}" (config/series.json) — episodes should sound like one series`);
   if (!loadSeriesConfig().narration.finalProviders.includes(spec.voice.provider) && VOICE_PROVIDERS.includes(spec.voice.provider))
     warn(`voice provider "${spec.voice.provider}" is draft-only: a final-quality production refuses it (config/series.json narration.finalProviders)`);
-  if (spec.voice.provider === 'flite' || spec.voice.provider === 'silent') warn(`voice provider "${spec.voice.provider}" is a scratch/placeholder voice — the film will be blocked from production readiness`);
+  if (spec.voice.provider === 'flite' || spec.voice.provider === 'silent')
+    warn(`voice provider "${spec.voice.provider}" is a scratch/placeholder voice — the film will be blocked from production readiness`);
   if (!MUSIC_CUES[spec.music.cue]) err(`unknown music cue "${spec.music.cue}"`);
   const castIds = new Set(spec.cast.map((c) => c.id));
 

@@ -78,7 +78,9 @@ export async function buildSoundtrack(spec: ProductionSpec, timeline: Timeline, 
     const ambIds = shot.audio.ambience.length ? shot.audio.ambience : environments[shot.environment.template].defaultAmbience;
     for (const id of ambIds) {
       const len = ts.duration + ts.handle;
-      const b = renderSfx(id, len + 0.05, spec.seed + hashString(id) % 1000).slice(0, len).fade(fadeIn, fadeOut);
+      const b = renderSfx(id, len + 0.05, spec.seed + (hashString(id) % 1000))
+        .slice(0, len)
+        .fade(fadeIn, fadeOut);
       const g = MIX.ambienceDb + SFX[id].gainDb;
       ambience.mix(b, ts.start, dbToGain(g));
       cues.push({ kind: 'ambience', id, shotId: shot.id, start: ts.start, end: ts.start + len, gainDb: g });
@@ -178,5 +180,13 @@ export async function buildSoundtrack(spec: ProductionSpec, timeline: Timeline, 
     writeWav(stems[name], b.scale(dbToGain(appliedGainDb)), 's16');
   }
   fs.writeFileSync(path.join(opts.dir, 'cues.json'), JSON.stringify({ duration: total, lines, cues }, null, 2));
-  return { mixFile, stems, lines, cues, loudness: { ...after, appliedGainDb }, voiceTiers: [...new Set(lines.map((l) => l.tier))], narrationIsProduction: lines.length > 0 && lines.every((l) => PRODUCTION_TIERS.includes(l.tier)) };
+  return {
+    mixFile,
+    stems,
+    lines,
+    cues,
+    loudness: { ...after, appliedGainDb },
+    voiceTiers: [...new Set(lines.map((l) => l.tier))],
+    narrationIsProduction: lines.length > 0 && lines.every((l) => PRODUCTION_TIERS.includes(l.tier)),
+  };
 }

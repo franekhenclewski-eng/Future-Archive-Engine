@@ -65,7 +65,10 @@ export function chunkCaption(text: string, maxLines = 2): string[][] {
   const file = typography.caption.file;
   const size = typography.caption.size;
   // first split at sentence/phrase punctuation, then wrap each phrase
-  const phrases = text.match(/[^.!?;:,—]+[.!?;:,—]*\s*/g)?.map((p) => p.trim()).filter(Boolean) ?? [text];
+  const phrases = text
+    .match(/[^.!?;:,—]+[.!?;:,—]*\s*/g)
+    ?.map((p) => p.trim())
+    .filter(Boolean) ?? [text];
   const chunks: string[][] = [];
   let current: string[] = [];
   for (const p of phrases) {
@@ -164,7 +167,12 @@ export function buildSubtitles(spec: ProductionSpec, timeline: Timeline, lines: 
   let srtIndex = 1;
   for (const l of lines) {
     const chunks = chunkCaption(l.text);
-    const times = chunkTimes(l.start, l.end, chunks.map((c) => c.join(' ').length), l.pauses ?? []);
+    const times = chunkTimes(
+      l.start,
+      l.end,
+      chunks.map((c) => c.join(' ').length),
+      l.pauses ?? [],
+    );
     chunks.forEach((c, i) => {
       const start = times[i];
       // hold the last chunk slightly after the voice ends (reading time), never into the next line
@@ -225,7 +233,13 @@ export function buildSubtitles(spec: ProductionSpec, timeline: Timeline, lines: 
           h += 14 + sl.length * 28;
         }
         // amber rule to the left of the card
-        ev(6, start, end, 'Label', `{\\an7\\pos(${L},${y + 4})\\p1\\bord0\\shad0\\1c${assColor(palette.sodiumAmber)}\\fad(350,450)}m 0 0 l 6 0 l 6 ${Math.round(h - 4)} l 0 ${Math.round(h - 4)}{\\p0}`);
+        ev(
+          6,
+          start,
+          end,
+          'Label',
+          `{\\an7\\pos(${L},${y + 4})\\p1\\bord0\\shad0\\1c${assColor(palette.sodiumAmber)}\\fad(350,450)}m 0 0 l 6 0 l 6 ${Math.round(h - 4)} l 0 ${Math.round(h - 4)}{\\p0}`,
+        );
         break;
       }
       case 'file-stamp': {

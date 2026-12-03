@@ -15,7 +15,23 @@ import { fbm1, prng } from '../../../../core/math.js';
 import { bbox, mesh } from '../geometry.js';
 import { particleField } from '../atmosphere.js';
 import { ceilingRig, doorway, duct, practicalLamp, room, windowPane } from '../kit/architecture.js';
-import { biosafetyCabinet, centrifuge, controlDesk, drawMonitors, incubator, labBench, ledField, microscope, monitor, place, serverRack, sign, specimenTank, stool, toWorld } from '../kit/equipment.js';
+import {
+  biosafetyCabinet,
+  centrifuge,
+  controlDesk,
+  drawMonitors,
+  incubator,
+  labBench,
+  ledField,
+  microscope,
+  monitor,
+  place,
+  serverRack,
+  sign,
+  specimenTank,
+  stool,
+  toWorld,
+} from '../kit/equipment.js';
 
 const X: [number, number] = [-6, 6];
 const Z: [number, number] = [-9, 5];
@@ -37,7 +53,12 @@ export function buildBiotech(ctx: BuildContext) {
   const params = ctx.shot.environment.params;
   const facility = String(params.facility ?? 'Halden Biosciences');
   const sample = String(params.sample ?? 'SAMPLE 04-B');
-  const text = { station: facility, originYear: '', title: `${sample}  x400`, lines: [`${facility.toUpperCase()} — CONTAINMENT`, `${sample}: DIVISION LOG`, 'TANK 2  O2 18.2%  T 36.9', 'TANK 3  O2 18.0%  T 37.1', 'AIRLOCK  SEALED', 'NO PERSONNEL IN ZONE B'] };
+  const text = {
+    station: facility,
+    originYear: '',
+    title: `${sample}  x400`,
+    lines: [`${facility.toUpperCase()} — CONTAINMENT`, `${sample}: DIVISION LOG`, 'TANK 2  O2 18.2%  T 36.9', 'TANK 3  O2 18.0%  T 37.1', 'AIRLOCK  SEALED', 'NO PERSONNEL IN ZONE B'],
+  };
 
   scene.background = new THREE.Color('#05070a');
   scene.fog = new THREE.FogExp2('#0c1214', 0.012);
@@ -173,16 +194,30 @@ export function buildBiotech(ctx: BuildContext) {
   const anteFixtures: Array<[number, number]> = [];
   for (const x of [-3.5, 0, 3.5]) for (const z of [-1.4, 2.6]) anteFixtures.push([x, z]);
   const ante = ceilingRig(ctx, anteFixtures, H, { color: '#e9f2f6', panel: [0.6, 0.6], lightEvery: 1, shadows: 1, intensity: 22, haze: 0.006 });
-  const zone = ceilingRig(ctx, [
-    [-3.2, -5.2],
-    [0, -5.2],
-    [3.2, -5.2],
-    [0, -7.8],
-  ], H, { color: '#dbeef0', panel: [0.6, 0.6], lightEvery: 1, shadows: 1, intensity: 18 });
-  const emergency = [practicalLamp(ctx, [-5.85, 2.75, -1.0], palette.sodiumAmber, { range: 7 }), practicalLamp(ctx, [5.85, 2.75, -7.0], palette.sodiumAmber, { range: 7 }), practicalLamp(ctx, [5.85, 2.75, 3.6], palette.sodiumAmber, { range: 6 })];
+  const zone = ceilingRig(
+    ctx,
+    [
+      [-3.2, -5.2],
+      [0, -5.2],
+      [3.2, -5.2],
+      [0, -7.8],
+    ],
+    H,
+    { color: '#dbeef0', panel: [0.6, 0.6], lightEvery: 1, shadows: 1, intensity: 18 },
+  );
+  const emergency = [
+    practicalLamp(ctx, [-5.85, 2.75, -1.0], palette.sodiumAmber, { range: 7 }),
+    practicalLamp(ctx, [5.85, 2.75, -7.0], palette.sodiumAmber, { range: 7 }),
+    practicalLamp(ctx, [5.85, 2.75, 3.6], palette.sodiumAmber, { range: 6 }),
+  ];
   // containment alarm: rotating red beacons in the zone + red wash
   const beaconPos = new THREE.Vector3(-4.8, 2.9, -8.85);
-  const beacon = mesh(new THREE.SphereGeometry(0.09, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.emissive('bioBeacon', palette.alarmRed, 0, '#300'), [beaconPos.x, beaconPos.y, beaconPos.z], [Math.PI / 2, 0, 0]);
+  const beacon = mesh(
+    new THREE.SphereGeometry(0.09, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+    M.emissive('bioBeacon', palette.alarmRed, 0, '#300'),
+    [beaconPos.x, beaconPos.y, beaconPos.z],
+    [Math.PI / 2, 0, 0],
+  );
   scene.add(beacon);
   const alarmSpot = new THREE.SpotLight(palette.alarmRed, 0, 16, 0.55, 0.6, 1.4);
   alarmSpot.position.copy(beaconPos).add(new THREE.Vector3(0, 0, 0.2));
@@ -204,7 +239,15 @@ export function buildBiotech(ctx: BuildContext) {
 
   // ------------------------------------------------------------------ atmosphere
   const q = ctx.payload.quality.particles;
-  const haze = particleField({ count: Math.floor(900 * q), box: new THREE.Box3(new THREE.Vector3(X[0], 0, Z[0]), new THREE.Vector3(X[1], H, Z[1])), mode: 'dust', color: '#cfe8ea', size: 16, seed: ctx.payload.seed + 5, opacity: 0.35 });
+  const haze = particleField({
+    count: Math.floor(900 * q),
+    box: new THREE.Box3(new THREE.Vector3(X[0], 0, Z[0]), new THREE.Vector3(X[1], H, Z[1])),
+    mode: 'dust',
+    color: '#cfe8ea',
+    size: 16,
+    seed: ctx.payload.seed + 5,
+    opacity: 0.35,
+  });
   (haze.points.material as THREE.ShaderMaterial).uniforms.uPixel.value = ctx.payload.quality.height / 1920;
   scene.add(haze.points);
 

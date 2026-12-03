@@ -51,13 +51,26 @@ export function localModel(url: string, model = 'local'): StoryModel {
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ model, temperature: 0.7, max_tokens: 60, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+        body: JSON.stringify({
+          model,
+          temperature: 0.7,
+          max_tokens: 60,
+          messages: [
+            { role: 'system', content: system },
+            { role: 'user', content: user },
+          ],
+        }),
         signal: AbortSignal.timeout(60_000),
       });
       if (!res.ok) throw new Error(`local LLM ${res.status}`);
       const j = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
       const text = j.choices?.[0]?.message?.content?.trim();
-      return text ? text.split('\n')[0].replace(/^["'“]|["'”]$/g, '').trim() : null;
+      return text
+        ? text
+            .split('\n')[0]
+            .replace(/^["'“]|["'”]$/g, '')
+            .trim()
+        : null;
     },
   };
 }

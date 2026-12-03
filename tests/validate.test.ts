@@ -31,7 +31,9 @@ describe('story validation', () => {
     s.shots[3].characters[0].at = 'nowhere';
     s.shots[2].audio.sfx.push({ id: 'laser-pew', at: 1, gain: 0 });
     s.shots[7].tracks['lab.warpdrive'] = [[0, 1]];
-    const msgs = errors(s).map((e) => e.message).join('\n');
+    const msgs = errors(s)
+      .map((e) => e.message)
+      .join('\n');
     expect(msgs).toMatch(/unknown prop asset "flux-capacitor"/);
     expect(msgs).toMatch(/unknown anchor "nowhere"/);
     expect(msgs).toMatch(/unknown sfx "laser-pew"/);
@@ -73,7 +75,10 @@ describe('character action rules (v2)', () => {
     const fs = await import('node:fs');
     const raw = JSON.parse(fs.readFileSync('projects/archive-001-the-last-signal/project.json', 'utf8'));
     const s4 = raw.shots.find((s: { id: string }) => s.id === 'S04');
-    s4.characters[0].actions = [{ clip: 'press', start: 0 }, { clip: 'write', start: 1 }];
+    s4.characters[0].actions = [
+      { clip: 'press', start: 0 },
+      { clip: 'write', start: 1 },
+    ];
     const msgs = validateSpec(parseProductionSpec(raw)).map((i) => i.message);
     expect(msgs.some((m) => m.includes('press needs a target'))).toBe(true);
     expect(msgs.some((m) => m.includes('holds no clipboard'))).toBe(true);

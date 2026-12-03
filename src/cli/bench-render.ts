@@ -33,7 +33,13 @@ for (const [name, quality] of Object.entries(variants)) {
     return orig(msg, data);
   };
   const out = path.join(paths.output, '_bench', `${q}-${name}`);
-  await renderStills(spec, shots.flatMap((s) => [1.0, 1.2, 1.4].map((time) => ({ shotId: s, time }))), quality, out, log);
+  await renderStills(
+    spec,
+    shots.flatMap((s) => [1.0, 1.2, 1.4].map((time) => ({ shotId: s, time }))),
+    quality,
+    out,
+    log,
+  );
   const measured = lines.filter((_, i) => i % 3 !== 0).sort((a, b) => a - b);
   results[name] = measured[Math.floor(measured.length / 2)];
 }

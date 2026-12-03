@@ -40,7 +40,9 @@ export function runtimeSourceHash(): string {
 /** sha256 (16 hex) of the built runtime files, excluding the stamp. */
 export function runtimeBundleHash(dir = paths.runtimeDist): string {
   const h = crypto.createHash('sha256');
-  for (const f of listFiles(dir).filter((f) => path.basename(f) !== STAMP).sort()) {
+  for (const f of listFiles(dir)
+    .filter((f) => path.basename(f) !== STAMP)
+    .sort()) {
     h.update(path.relative(dir, f));
     h.update(fs.readFileSync(f));
   }

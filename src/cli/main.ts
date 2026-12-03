@@ -85,7 +85,9 @@ async function produce(id: string, extra: { stopAfter?: StageName; force?: boole
   if (res.finalFile) console.log(`film:   ${path.relative(process.cwd(), res.finalFile)}`);
   if (res.report) {
     console.log(`QC:     ${res.report.status.toUpperCase()} (${path.relative(process.cwd(), path.join(outDir(id).qc, 'report.md'))})`);
-    console.log(`ready:  ${res.report.production.state === 'blocked' ? `BLOCKED — ${res.report.production.blockers.join('; ')}` : 'ready for review (NOT approved — run: approve <id> film after watching it)'}`);
+    console.log(
+      `ready:  ${res.report.production.state === 'blocked' ? `BLOCKED — ${res.report.production.blockers.join('; ')}` : 'ready for review (NOT approved — run: approve <id> film after watching it)'}`,
+    );
     for (const c of res.report.checks.filter((c) => c.status !== 'pass')) console.log(`  ${c.status.toUpperCase()} ${c.title}: ${c.detail}`);
   }
   console.log(`log:    ${path.relative(process.cwd(), res.logFile)}`);
@@ -104,7 +106,10 @@ async function main() {
       const { engineStatus } = await import('../pipeline/engines.js');
       const st = engineStatus();
       for (const m of st.manifests) {
-        const deps = Object.entries(m.dependsOn).map(([d, r]) => `${d} ${r}`).join(', ') || '—';
+        const deps =
+          Object.entries(m.dependsOn)
+            .map(([d, r]) => `${d} ${r}`)
+            .join(', ') || '—';
         const state = st.disabled.includes(m.id) ? 'DISABLED' : m.required ? 'required' : 'optional';
         console.log(`${m.id.padEnd(10)} v${m.version.padEnd(7)} contract ${m.contract.padEnd(6)} ${state.padEnd(9)} deps: ${deps}`);
         console.log(`${''.padEnd(10)} ${m.purpose}`);
@@ -146,7 +151,9 @@ async function main() {
       fs.writeFileSync(path.join(dir, 'script.md'), renderScript(r.spec));
       console.log(r.conceptsMarkdown);
       const issues = validateSpec(r.spec);
-      console.log(`draft spec: ${path.relative(process.cwd(), dir)}/project.json — ${issues.filter((i) => i.severity === 'error').length} error(s), ${issues.filter((i) => i.severity === 'warning').length} warning(s)`);
+      console.log(
+        `draft spec: ${path.relative(process.cwd(), dir)}/project.json — ${issues.filter((i) => i.severity === 'error').length} error(s), ${issues.filter((i) => i.severity === 'warning').length} warning(s)`,
+      );
       for (const i of issues) console.log(`  ${i.severity.toUpperCase()} ${i.shot ?? ''} ${i.message}`);
       return;
     }
@@ -155,7 +162,10 @@ async function main() {
       const spec = loadSpec(positional[0]);
       const { modelFromEnv, refineNarration } = await import('../engines/story/index.js');
       const model = modelFromEnv();
-      if (!model) throw new Error('no local model configured: start an OpenAI-compatible server on this machine (llama.cpp, Ollama, LM Studio) and set FAE_LLM_URL=http://127.0.0.1:<port>/v1 — see docs/STORY_RULES.md');
+      if (!model)
+        throw new Error(
+          'no local model configured: start an OpenAI-compatible server on this machine (llama.cpp, Ollama, LM Studio) and set FAE_LLM_URL=http://127.0.0.1:<port>/v1 — see docs/STORY_RULES.md',
+        );
       const r = await refineNarration(spec, model);
       for (const p of r.proposals) console.log(`${p.accepted ? 'ACCEPT' : 'reject'} ${p.shot} "${p.before}" → ${p.after === null ? '—' : `"${p.after}"`} (${p.reason})`);
       if (flag('apply')) {
@@ -252,7 +262,9 @@ async function main() {
       const rec = loadRecord(id);
       const h = scriptHash(spec);
       console.log(`${spec.id} — ARCHIVE ${String(spec.archiveNumber).padStart(3, '0')} — ${spec.title}`);
-      console.log(`script approval: ${rec.approvals.script ? (rec.approvals.script.hash === h ? `✓ ${rec.approvals.script.by} ${rec.approvals.script.at}` : '✗ stale (spec changed since approval)') : '✗ not approved'}`);
+      console.log(
+        `script approval: ${rec.approvals.script ? (rec.approvals.script.hash === h ? `✓ ${rec.approvals.script.by} ${rec.approvals.script.at}` : '✗ stale (spec changed since approval)') : '✗ not approved'}`,
+      );
       console.log(`film approval:   ${rec.approvals.film ? `✓ ${rec.approvals.film.by} ${rec.approvals.film.at}` : '✗ not approved'}`);
       const stateFile = outDir(id).state;
       if (fs.existsSync(stateFile)) {
@@ -260,16 +272,20 @@ async function main() {
         for (const [q, shots] of Object.entries(st.shots as Record<string, Record<string, { msPerFrame: number; errors: number }>>))
           console.log(`rendered (${q}): ${Object.keys(shots).sort().join(' ')}`);
       }
-      for (const run of rec.history.slice(-5))
-        console.log(`  ${run.runId} ${run.quality.padEnd(7)} ${run.status.padEnd(17)} qc=${run.qc ?? '-'} ${run.output?.file ?? ''} ${run.error ?? ''}`);
+      for (const run of rec.history.slice(-5)) console.log(`  ${run.runId} ${run.quality.padEnd(7)} ${run.status.padEnd(17)} qc=${run.qc ?? '-'} ${run.output?.file ?? ''} ${run.error ?? ''}`);
       const last = rec.history.at(-1);
       if (last?.timing) {
         const r = last.timing.render;
-        const stages = Object.entries(last.stages).map(([k, v]) => `${k} ${v.seconds !== undefined ? `${Math.round(v.seconds)}s` : v.status}`).join(', ');
-        console.log(`last run: rendered ${r.rendered.length} shot(s) / reused ${r.cached.length} cached; ${r.framesRendered} frames${r.msPerFrame ? ` at ${r.msPerFrame} ms/frame` : ''}; ${r.workers} worker(s) (limited by ${r.limitedBy})`);
+        const stages = Object.entries(last.stages)
+          .map(([k, v]) => `${k} ${v.seconds !== undefined ? `${Math.round(v.seconds)}s` : v.status}`)
+          .join(', ');
+        console.log(
+          `last run: rendered ${r.rendered.length} shot(s) / reused ${r.cached.length} cached; ${r.framesRendered} frames${r.msPerFrame ? ` at ${r.msPerFrame} ms/frame` : ''}; ${r.workers} worker(s) (limited by ${r.limitedBy})`,
+        );
         console.log(`          ${stages}`);
       }
-      if (last?.engine) console.log(`engine:   v${last.engine.engine} git ${last.engine.git}${last.engine.dirty ? ' (uncommitted changes)' : ''}, runtime ${last.engine.runtime}, node ${last.engine.node}`);
+      if (last?.engine)
+        console.log(`engine:   v${last.engine.engine} git ${last.engine.git}${last.engine.dirty ? ' (uncommitted changes)' : ''}, runtime ${last.engine.runtime}, node ${last.engine.node}`);
       return;
     }
 

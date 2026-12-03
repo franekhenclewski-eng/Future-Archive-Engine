@@ -93,12 +93,19 @@ export function framingIssues(spec: ProductionSpec, samples: Record<string, Char
     if (!s?.length || !shot.characters.length) continue;
     const faceShot = shot.story?.intent === 'reaction' || (FACE_SIZES.has(shot.camera.size) && shot.story?.intent !== 'operate' && shot.story?.intent !== 'escalate');
     const faceSeen = s.some((x) => x.views.some((v) => v.head && !v.headOccluded));
-    if (faceShot && !faceSeen) out.push({ shot: shot.id, kind: 'subject-not-visible', blocking: true, detail: `${shot.camera.size} ${shot.story?.intent ?? ''} shot: no character's face visible in any sample`.replace('  ', ' ') });
+    if (faceShot && !faceSeen)
+      out.push({
+        shot: shot.id,
+        kind: 'subject-not-visible',
+        blocking: true,
+        detail: `${shot.camera.size} ${shot.story?.intent ?? ''} shot: no character's face visible in any sample`.replace('  ', ' '),
+      });
     for (const c of shot.characters) {
       const vs = s.map((x) => x.views.find((v) => v.cast === c.cast)).filter((v): v is NonNullable<typeof v> => !!v);
       if (!vs.length) continue;
       if (vs.every((v) => !v.head && !v.chest && !v.feet)) out.push({ shot: shot.id, kind: 'character-off-frame', blocking: false, detail: `${c.cast} never in frame` });
-      else if (vs.filter((v) => v.head).length >= 2 && vs.filter((v) => v.head).every((v) => v.headOccluded)) out.push({ shot: shot.id, kind: 'face-hidden', blocking: false, detail: `${c.cast}: head in frame but always behind an object` });
+      else if (vs.filter((v) => v.head).length >= 2 && vs.filter((v) => v.head).every((v) => v.headOccluded))
+        out.push({ shot: shot.id, kind: 'face-hidden', blocking: false, detail: `${c.cast}: head in frame but always behind an object` });
     }
   }
   return out;
@@ -119,7 +126,7 @@ export function deadAir(env: Array<{ t: number; rms: number }>, spec: Production
     const quiet = i < env.length && env[i].rms < deadAirQc.rmsDb;
     if (quiet && start === null) start = env[i].t;
     if (!quiet && start !== null) {
-      const end = (i < env.length ? env[i].t : env[env.length - 1].t + dt);
+      const end = i < env.length ? env[i].t : env[env.length - 1].t + dt;
       if (end - start > deadAirQc.maxSeconds && !(start >= allowFrom && start < allowTo) && start > 0.3 && end < timeline.duration - 0.3) runs.push([Number(start.toFixed(2)), Number(end.toFixed(2))]);
       start = null;
     }

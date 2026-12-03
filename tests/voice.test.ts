@@ -54,7 +54,12 @@ describe('recorded take alignment', () => {
   });
 
   it('prefers the complete retake over an earlier broken take', () => {
-    const segs = [seg(0, 2, 'In 1987 a dead station received a'), seg(3, 6, 'In 1987, a dead station received a signal.'), seg(7, 9, 'Meridian Station had been abandoned for six years.'), seg(10, 12, 'A recovery team was sent to shut it down.')];
+    const segs = [
+      seg(0, 2, 'In 1987 a dead station received a'),
+      seg(3, 6, 'In 1987, a dead station received a signal.'),
+      seg(7, 9, 'Meridian Station had been abandoned for six years.'),
+      seg(10, 12, 'A recovery team was sent to shut it down.'),
+    ];
     const a = alignSegments(lines, segs, textSimilarity);
     expect(a[0].start).toBe(3);
   });

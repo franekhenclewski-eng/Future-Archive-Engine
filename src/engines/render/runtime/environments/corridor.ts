@@ -120,7 +120,14 @@ export function buildCorridor(ctx: BuildContext) {
   const pipeInsul = M.plain('pipeInsul', { color: '#b7b2a4', roughness: 0.9 });
   pipeRun(ctx, [pipeGrey, pipeGreen, pipeInsul], [CX[0] + 0.2, 2.45, CZ[1] - 0.1], [CX[0] + 0.2, 2.45, CZ[0] + 0.1], { count: 3, spacing: 0.15, radius: 0.05, valves: 3 });
   pipeRun(ctx, [pipeRed, pipeGrey], [CX[1] - 0.18, 2.6, CZ[1] - 0.1], [CX[1] - 0.18, 2.6, CZ[0] + 0.1], { count: 2, spacing: 0.16, radius: 0.06, valves: 2 });
-  cableTray(ctx, M.plain('tray', { color: '#7a7f80', metalness: 0.7, roughness: 0.4 }), M.plain('cable', { color: palette.rubber, roughness: 0.55 }), [0.4, H - 0.15, CZ[1] - 0.1], [0.4, H - 0.15, CZ[0] + 0.1], 0.4);
+  cableTray(
+    ctx,
+    M.plain('tray', { color: '#7a7f80', metalness: 0.7, roughness: 0.4 }),
+    M.plain('cable', { color: palette.rubber, roughness: 0.55 }),
+    [0.4, H - 0.15, CZ[1] - 0.1],
+    [0.4, H - 0.15, CZ[0] + 0.1],
+    0.4,
+  );
   duct(ctx, M.surface('brushedSteel', { key: 'corDuct' }), [-0.55, H - 0.22, CZ[1]], [-0.55, H - 0.22, CZ[0]], 0.5, 0.3);
   // wall equipment: electrical boxes, fire hose reel, gauges
   const boxMat = M.surface('paintedMetal', { key: 'ebox', color: '#7b807a' });
@@ -130,7 +137,7 @@ export function buildCorridor(ctx: BuildContext) {
     g.add(bbox(0.5, 0.65, 0.18, boxMat, [0, 0, 0], 0.01));
     g.add(bbox(0.02, 0.12, 0.03, M.plain('handle', { color: '#9a9a92', metalness: 0.9, roughness: 0.3 }), [0.18, 0, 0.1], 0.004));
     g.position.set(side * (1.6 - 0.09), 1.5, z);
-    g.rotation.y = -side * Math.PI / 2;
+    g.rotation.y = (-side * Math.PI) / 2;
     scene.add(ctx.shadows(g));
   }
   const hose = new THREE.Group();
@@ -203,10 +210,15 @@ export function buildCorridor(ctx: BuildContext) {
   const strips: Array<[number, number]> = [];
   for (let z = 2.5; z > CZ[0]; z -= 3.2) strips.push([0.2, z]);
   const fluo = ceilingRig(ctx, strips, H, { color: '#e6efe9', panel: [0.14, 1.2], lightEvery: 1, shadows: 1, intensity: 26, angle: 1.25, haze: 0.012 });
-  const plantRig = ceilingRig(ctx, [
-    [3.4, -8],
-    [5.4, -8],
-  ], 3.4, { color: '#e9e4d6', panel: [0.14, 1.2], lightEvery: 1, shadows: 1, intensity: 26, angle: 1.3 });
+  const plantRig = ceilingRig(
+    ctx,
+    [
+      [3.4, -8],
+      [5.4, -8],
+    ],
+    3.4,
+    { color: '#e9e4d6', panel: [0.14, 1.2], lightEvery: 1, shadows: 1, intensity: 26, angle: 1.3 },
+  );
   const emLamps: Array<(l: number) => void> = [];
   for (let z = 0.5; z > CZ[0]; z -= 5.4) emLamps.push(practicalLamp(ctx, [CX[1] - 0.12, 2.25, z], palette.sodiumAmber, { range: 6, key: `corEm${z}` }));
   emLamps.push(practicalLamp(ctx, [RX[1] - 0.15, 2.6, -5.6], palette.sodiumAmber, { range: 6 }));
@@ -232,8 +244,24 @@ export function buildCorridor(ctx: BuildContext) {
 
   // ------------------------------------------------------------------ steam + dust
   const q = ctx.payload.quality.particles;
-  const steam = particleField({ count: Math.floor(700 * q), box: new THREE.Box3(new THREE.Vector3(-1.5, 1.4, -13.5), new THREE.Vector3(0.2, 2.9, -11)), mode: 'dust', color: '#e6ecef', size: 60, seed: ctx.payload.seed + 8, opacity: 0.22 });
-  const dust = particleField({ count: Math.floor(900 * q), box: new THREE.Box3(new THREE.Vector3(CX[0], 0, CZ[0]), new THREE.Vector3(RX[1], H, CZ[1])), mode: 'dust', color: '#ffe8c8', size: 16, seed: ctx.payload.seed + 9, opacity: 0.4 });
+  const steam = particleField({
+    count: Math.floor(700 * q),
+    box: new THREE.Box3(new THREE.Vector3(-1.5, 1.4, -13.5), new THREE.Vector3(0.2, 2.9, -11)),
+    mode: 'dust',
+    color: '#e6ecef',
+    size: 60,
+    seed: ctx.payload.seed + 8,
+    opacity: 0.22,
+  });
+  const dust = particleField({
+    count: Math.floor(900 * q),
+    box: new THREE.Box3(new THREE.Vector3(CX[0], 0, CZ[0]), new THREE.Vector3(RX[1], H, CZ[1])),
+    mode: 'dust',
+    color: '#ffe8c8',
+    size: 16,
+    seed: ctx.payload.seed + 9,
+    opacity: 0.4,
+  });
   for (const f of [steam, dust]) {
     (f.points.material as THREE.ShaderMaterial).uniforms.uPixel.value = ctx.payload.quality.height / 1920;
     scene.add(f.points);
