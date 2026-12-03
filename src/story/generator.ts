@@ -74,6 +74,7 @@ interface Slots {
   plateLine: string; // S07 caption text
   plateSpoken: string;
   pattern: string; // S08 line
+  climax: string; // S09 line (the impact)
   aftermath: string; // S10 line
   message: string; // note text
   premise: string;
@@ -121,6 +122,7 @@ const ARCHETYPES: Archetype[] = [
       plateLine: `Its serial plate read: assembled, ${a.anomalyYear}.`,
       plateSpoken: `Its serial plate read. Assembled. ${cap(yearWords(a.anomalyYear))}.`,
       pattern: "The signal wasn't a message. It was a countdown.",
+      climax: 'And then it reached zero.',
       aftermath: 'By morning, the machine was gone. So was the team.',
       premise: `In ${a.year} a recovery team reaches ${st} Station and finds every receiver wired to an unknown machine broadcasting a signal.`,
       hook: "A dead station's oscilloscope erupts with a structured signal.",
@@ -138,9 +140,10 @@ const ARCHETYPES: Archetype[] = [
       team: 'Two engineers were sent to switch it off.',
       object: 'transmitter',
       revelation: 'It was answering a call no one had made yet.',
-      plateLine: `Its log was stamped ${a.anomalyYear}.`,
-      plateSpoken: `Its log was stamped ${yearWords(a.anomalyYear)}.`,
+      plateLine: `Its serial plate was dated ${a.anomalyYear}.`,
+      plateSpoken: `Its serial plate was dated ${yearWords(a.anomalyYear)}.`,
       pattern: 'Each reply arrived before the question.',
+      climax: 'Then the last reply came in.',
       aftermath: 'When the relief crew landed, the room was empty.',
       premise: `Engineers sent to ${st} Station find a transmitter replying to messages that have not been sent.`,
       hook: 'A silent station starts transmitting replies.',
@@ -161,6 +164,7 @@ const ARCHETYPES: Archetype[] = [
       plateLine: `Its plate listed a delivery date: ${a.anomalyYear}.`,
       plateSpoken: `Its plate listed a delivery date. ${cap(yearWords(a.anomalyYear))}.`,
       pattern: 'And it was counting toward something.',
+      climax: 'And then the count ended.',
       aftermath: 'The next audit found the station empty.',
       premise: `An inventory team at ${st} Station finds a device that appears on no manifest.`,
       hook: 'A station that should be dead is drawing power.',
@@ -175,11 +179,11 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export interface ScoredConcept extends Concept {
   archetype: string;
   slots: Slots;
-  breakdown: { hook: number; mystery: number; motifFit: number; feasibility: number; vo: number };
+  breakdown: { hook: number; mystery: number; motifFit: number; feasibility: number; vo: number; repeatPenalty: number };
 }
 
 /** Score = weighted hook strength, mystery, motif fit, staging feasibility and narration fit. */
-export function generateConcepts(a: TopicAnalysis, seed: number): ScoredConcept[] {
+export function generateConcepts(a: TopicAnalysis, seed: number, usedTitles: string[] = []): ScoredConcept[] {
   const rand = prng(seed);
   const station = STATIONS[Math.floor(rand() * STATIONS.length)];
   const region = REGIONS[Math.floor(rand() * REGIONS.length)];
@@ -191,8 +195,10 @@ export function generateConcepts(a: TopicAnalysis, seed: number): ScoredConcept[
     const motifFit = arch.motifBonus.filter((m) => a.motifs.includes(m)).length / arch.motifBonus.length;
     const longest = Math.max(...[slots.revelation, slots.plateLine, slots.pattern, slots.aftermath].map(countWords));
     const vo = longest <= 10 ? 1 : 0.7;
-    const breakdown = { hook: arch.hook, mystery: arch.mystery, motifFit, feasibility: a.feasibility, vo };
-    const score = Math.round((0.3 * arch.hook + 0.25 * arch.mystery + 0.2 * motifFit + 0.15 * a.feasibility + 0.1 * vo) * 100) / 100;
+    const breakdown = { hook: arch.hook, mystery: arch.mystery, motifFit, feasibility: a.feasibility, vo, repeatPenalty: usedTitles.some((t) => t.toLowerCase() === slots.title.toLowerCase()) ? 0.25 : 0 };
+    // novelty: the series must not repeat a premise that an existing file already used
+    const novelty = usedTitles.some((t) => t.toLowerCase() === slots.title.toLowerCase()) ? 0.25 : 0;
+    const score = Math.round((0.3 * arch.hook + 0.25 * arch.mystery + 0.2 * motifFit + 0.15 * a.feasibility + 0.1 * vo - novelty) * 100) / 100;
     return { archetype: arch.id, title: slots.title, premise: slots.premise, hook: slots.hook, twist: slots.twist, ending: slots.ending, score, slots, breakdown };
   }).sort((x, y) => (y.score ?? 0) - (x.score ?? 0));
 }
@@ -238,11 +244,11 @@ export function buildSpec(opts: { id: string; archiveNumber: number; seed: numbe
     [s.revelation],
     [s.plateLine, s.plateSpoken],
     [s.pattern],
-    ['And then it reached zero.'],
+    [s.climax],
     [s.aftermath],
     ['They left one message.'],
   ];
-  raw.shots.forEach((shot: { narration: Array<{ text: string; spoken?: string; at: number }>; overlays?: Array<{ kind: string; text: string; sub?: string }>; props?: Array<{ asset: string; params?: Record<string, unknown> }> }, i: number) => {
+  raw.shots.forEach((shot: { environment: { template: string; params?: Record<string, unknown> }; narration: Array<{ text: string; spoken?: string; at: number }>; overlays?: Array<{ kind: string; text: string; sub?: string }>; props?: Array<{ asset: string; params?: Record<string, unknown> }> }, i: number) => {
     const [text, spoken] = vo[i] ?? [''];
     if (shot.narration[0]) {
       shot.narration[0].text = text;
@@ -259,8 +265,9 @@ export function buildSpec(opts: { id: string; archiveNumber: number; seed: numbe
       if (o.kind === 'file-stamp') o.text = `TELEPRINTER OUTPUT · RECOVERED ${String(Math.min(day + 1, 28)).padStart(2, '0')} ${MONTHS[month]} ${a.year}`;
       if (o.kind === 'end-card') o.text = `ARCHIVE ${archive} — ${s.title.toUpperCase()}`;
     }
+    if (shot.environment.template === 'lab-interior') shot.environment.params = { ...(shot.environment.params ?? {}), station: s.station, originYear: String(a.anomalyYear) };
     for (const p of shot.props ?? []) {
-      if (p.asset === 'teleprinter-note') p.params = { ...(p.params ?? {}), text: s.message };
+      if (p.asset === 'teleprinter-note') p.params = { ...(p.params ?? {}), text: s.message, station: s.station, date: `${dd}.${String(month + 1).padStart(2, '0')}.${a.year}` };
       if (p.asset === 'unit7') p.params = { ...(p.params ?? {}), assembled: plateText };
     }
   });
@@ -285,10 +292,10 @@ export interface StoryModel {
 
 // ------------------------------------------------------------------ entry point
 
-export function generateProject(opts: { id: string; topic: string; archiveNumber?: number; seed?: number }) {
+export function generateProject(opts: { id: string; topic: string; archiveNumber?: number; seed?: number; usedTitles?: string[] }) {
   const seed = opts.seed ?? (hashString(opts.topic) % 100000);
   const analysis = analyzeTopic(opts.topic, seed);
-  const concepts = generateConcepts(analysis, seed);
+  const concepts = generateConcepts(analysis, seed, opts.usedTitles);
   const [chosen, ...alternatives] = concepts;
   const spec = buildSpec({ id: opts.id, archiveNumber: opts.archiveNumber ?? 1, seed, analysis, chosen, alternatives });
   const md = [

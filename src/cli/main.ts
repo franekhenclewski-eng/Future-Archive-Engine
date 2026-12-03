@@ -93,7 +93,12 @@ async function main() {
       const topic = opt('topic');
       if (!id || !topic) throw new Error('usage: new <id> --topic "<topic>"');
       const { generateProject } = await import('../story/generator.js');
-      const r = generateProject({ id, topic, archiveNumber: Number(opt('archive') ?? 0) || undefined, seed: Number(opt('seed') ?? 0) || undefined });
+      // titles already used by other files in the series (the generator penalises repeats)
+      const usedTitles = fs
+        .readdirSync(paths.projects)
+        .filter((d) => d !== id && fs.existsSync(path.join(paths.projects, d, 'project.json')))
+        .map((d) => JSON.parse(fs.readFileSync(path.join(paths.projects, d, 'project.json'), 'utf8')).title as string);
+      const r = generateProject({ id, topic, archiveNumber: Number(opt('archive') ?? 0) || undefined, seed: Number(opt('seed') ?? 0) || undefined, usedTitles });
       const dir = projectDir(id);
       if (fs.existsSync(path.join(dir, 'project.json')) && !flag('overwrite')) throw new Error(`${dir}/project.json exists (use --overwrite)`);
       fs.mkdirSync(dir, { recursive: true });

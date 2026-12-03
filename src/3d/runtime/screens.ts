@@ -79,18 +79,25 @@ function drawScope(g: CanvasRenderingContext2D, w: number, h: number, s: ScreenS
   g.globalAlpha = 1;
 }
 
-const TERMINAL_LINES = [
-  'MERIDIAN STN  SIGRCV 2.1',
+/** Story-specific text shown on instruments (from the environment's params). */
+export interface ScreenText {
+  station: string;
+  originYear: string;
+}
+
+const terminalLines = (tx: ScreenText) => [
+  `${tx.station.toUpperCase()} STN  SIGRCV 2.1`,
   '> RECEIVER ARRAY .... ONLINE',
   '> CH-07 CARRIER ..... LOCK',
   '> SOURCE BEARING .... 000.0',
   '> SOURCE ID ......... UNIT 7',
   '> TIMESTAMP CHECK ... FAIL',
-  '> ORIGIN DATE ....... 2031',
+  `> ORIGIN DATE ....... ${tx.originYear}`,
   '> DECODING .......... 41%',
 ];
 
-function drawTerminal(g: CanvasRenderingContext2D, w: number, h: number, s: ScreenState) {
+function drawTerminal(g: CanvasRenderingContext2D, w: number, h: number, s: ScreenState, tx: ScreenText) {
+  const TERMINAL_LINES = terminalLines(tx);
   g.fillStyle = '#030703';
   g.fillRect(0, 0, w, h);
   if (s.activity <= 0.01) return;
@@ -111,7 +118,7 @@ function drawTerminal(g: CanvasRenderingContext2D, w: number, h: number, s: Scre
   const visible = Math.min(TERMINAL_LINES.length, Math.floor(2 + s.t * 2.2));
   for (let i = 0; i < visible; i++) {
     const line = TERMINAL_LINES[i];
-    const fail = line.includes('FAIL') || line.includes('2031');
+    const fail = line.includes('FAIL') || line.includes('ORIGIN DATE');
     g.globalAlpha = s.activity * (fail ? 1 : 0.8);
     g.fillStyle = fail ? '#e8ffe0' : PHOSPHOR;
     g.fillText(line, 18, 40 + i * 34);
@@ -137,7 +144,7 @@ function drawSpectrum(g: CanvasRenderingContext2D, w: number, h: number, s: Scre
   g.globalAlpha = 1;
 }
 
-export function createScreen(kind: ScreenKind, size: [number, number] = [512, 384]): Screen {
+export function createScreen(kind: ScreenKind, size: [number, number] = [512, 384], text: ScreenText = { station: 'Meridian', originYear: '2031' }): Screen {
   const { c, g } = makeCanvas(size[0], size[1]);
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -153,7 +160,7 @@ export function createScreen(kind: ScreenKind, size: [number, number] = [512, 38
     const w = c.width;
     const h = c.height;
     if (kind === 'scope') drawScope(g, w, h, s);
-    else if (kind === 'terminal') drawTerminal(g, w, h, s);
+    else if (kind === 'terminal') drawTerminal(g, w, h, s, text);
     else drawSpectrum(g, w, h, s);
     // scanlines + interference
     g.fillStyle = 'rgba(0,0,0,0.22)';

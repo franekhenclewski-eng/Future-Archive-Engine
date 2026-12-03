@@ -36,6 +36,10 @@ export function buildLab(ctx: BuildContext) {
   const preset = PRESETS[ctx.shot.lighting.preset] ?? PRESETS.work;
   for (const [k, v] of Object.entries(preset)) ctx.controls.define(`lab.${k}`, v);
   const rand = prng(ctx.payload.seed + 101);
+  // story text baked into the set (signage, terminal); see catalog params
+  const envParams = ctx.shot.environment.params;
+  const station = String(envParams.station ?? 'Meridian');
+  const originYear = String(envParams.originYear ?? '2031');
 
   scene.background = new THREE.Color('#020304');
   scene.fog = new THREE.FogExp2('#0b0e10', 0.035);
@@ -134,7 +138,7 @@ export function buildLab(ctx: BuildContext) {
     g.font = 'bold 74px "JetBrains Mono", monospace';
     g.fillText('SIGNAL LAB B', 60, 120);
     g.font = '40px "JetBrains Mono", monospace';
-    g.fillText('MERIDIAN STATION · RESTRICTED', 60, 196);
+    g.fillText(`${station.toUpperCase()} STATION · RESTRICTED`, 60, 196);
   });
   scene.add(mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshStandardMaterial({ map: sign, roughness: 0.6 }), [doorX, 2.62, Z0 + 0.01]));
 
@@ -226,7 +230,7 @@ export function buildLab(ctx: BuildContext) {
     g.add(bbox(depth, h, w, shell, [bodyCx, baseY + h / 2, anchor.z], 0.02));
     const sw = w * 0.74;
     const sh = h * 0.62;
-    const screen = createScreen(kind);
+    const screen = createScreen(kind, undefined, { station, originYear });
     const sMesh = mesh(new THREE.PlaneGeometry(sw, sh), screen.material, [anchor.x + 0.004, anchor.y, anchor.z], [0, Math.PI / 2, 0]);
     g.add(sMesh);
     // glass: thin glossy pane for reflections

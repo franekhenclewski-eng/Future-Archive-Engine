@@ -215,7 +215,7 @@ const note: PropBuilder = (ctx, p) => {
     }
     g.fillStyle = '#26231f';
     g.font = '24px "JetBrains Mono", monospace';
-    const header = ['MERIDIAN STN  TTY-2', '04.03.1987  02:14', '----------------------'];
+    const header = [`${String(p.params.station ?? 'Meridian').toUpperCase()} STN  TTY-2`, `${String(p.params.date ?? '04.03.1987')}  ${String(p.params.time ?? '02:14')}`, '----------------------'];
     header.forEach((l, i) => g.fillText(l, 50, 60 + i * 34));
     g.font = 'bold 46px "JetBrains Mono", monospace';
     const words = text.split(' ');

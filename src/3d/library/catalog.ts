@@ -21,6 +21,8 @@ export interface EnvironmentEntry {
   lightingPresets: Record<string, string>;
   footstepSurface: 'concrete' | 'snow';
   defaultAmbience: string[];
+  /** Documented static parameters (shot.environment.params). */
+  params?: Record<string, string>;
 }
 
 export interface PropEntry {
@@ -82,6 +84,7 @@ export const environments: Record<string, EnvironmentEntry> = {
       anomaly: 'Room dominated by the device glow, fluorescents struggling',
       aftermath: 'Grey dawn spill, dust hanging, no device light',
     },
+    params: { station: 'Station name on signage and terminal (default Meridian)', originYear: 'Impossible year shown on the terminal (default 2031)' },
     footstepSurface: 'concrete',
     defaultAmbience: ['lab-room-tone'],
   },
@@ -137,6 +140,7 @@ export const props: Record<string, PropEntry> = {
     description: 'A torn teleprinter printout lying on the console. Text from params.text.',
     controls: { reveal: 'Fraction of characters visible 0..1' },
     size: [0.22, 0.01, 0.3],
+    params: { text: 'Message body', station: 'Station name in the header (default Meridian)', date: 'DD.MM.YYYY (default 04.03.1987)', time: 'HH:MM (default 02:14)' },
   },
   'office-chair': {
     id: 'office-chair',

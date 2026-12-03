@@ -54,5 +54,6 @@ script approval.
 
 ## Concept scoring (generator)
 
-`score = 0.30·hook + 0.25·mystery + 0.20·motif fit + 0.15·library feasibility + 0.10·narration fit`.
+`score = 0.30·hook + 0.25·mystery + 0.20·motif fit + 0.15·library feasibility + 0.10·narration fit − 0.25 if an
+existing file already used that premise`.
 Concepts that cannot be staged with existing sets score low; add sets before chasing them.

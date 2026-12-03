@@ -29,6 +29,15 @@ describe('story generator (rule-based)', () => {
     const plateYear = String(r.spec.shots.find((s) => s.props.some((p) => p.asset === 'unit7'))!.props.find((p) => p.asset === 'unit7')!.params.assembled);
     expect(r.spec.shots[6].narration[0].text).toContain(plateYear.split(' / ')[1]);
     expect(r.analysis.anomalyYear).toBeGreaterThan(2030);
+    // station name and dates baked into the set and props match the story
+    const station = r.spec.setting.location.split(' Station')[0];
+    for (const sh of r.spec.shots.filter((x) => x.environment.template === 'lab-interior')) {
+      expect(sh.environment.params.station).toBe(station);
+      expect(sh.environment.params.originYear).toBe(String(r.analysis.anomalyYear));
+    }
+    const note = r.spec.shots.flatMap((x) => x.props).find((p) => p.asset === 'teleprinter-note')!;
+    expect(note.params.station).toBe(station);
+    expect(String(note.params.date)).toMatch(new RegExp(`\\.${r.analysis.year}$`));
   });
 
   it('spells years for TTS', () => {
