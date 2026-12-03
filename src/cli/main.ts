@@ -235,6 +235,14 @@ async function main() {
       }
       for (const run of rec.history.slice(-5))
         console.log(`  ${run.runId} ${run.quality.padEnd(7)} ${run.status.padEnd(17)} qc=${run.qc ?? '-'} ${run.output?.file ?? ''} ${run.error ?? ''}`);
+      const last = rec.history.at(-1);
+      if (last?.timing) {
+        const r = last.timing.render;
+        const stages = Object.entries(last.stages).map(([k, v]) => `${k} ${v.seconds !== undefined ? `${Math.round(v.seconds)}s` : v.status}`).join(', ');
+        console.log(`last run: rendered ${r.rendered.length} shot(s) / reused ${r.cached.length} cached; ${r.framesRendered} frames${r.msPerFrame ? ` at ${r.msPerFrame} ms/frame` : ''}; ${r.workers} worker(s) (limited by ${r.limitedBy})`);
+        console.log(`          ${stages}`);
+      }
+      if (last?.engine) console.log(`engine:   v${last.engine.engine} git ${last.engine.git}${last.engine.dirty ? ' (uncommitted changes)' : ''}, runtime ${last.engine.runtime}, node ${last.engine.node}`);
       return;
     }
 

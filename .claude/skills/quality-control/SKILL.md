@@ -5,9 +5,17 @@ description: Run and interpret Future Archive QC on a produced film, inspect rea
 
 # Quality control
 
-A film is **never** "ready" unless the latest run's QC status is not `fail` **and** you looked at real frames.
-Film approval (`npm run fae -- approve <id> film`) is a human decision; it is refused when QC failed or the file
-changed since QC.
+Three separate states — never mix them up when reporting:
+
+1. **Technical QC**: PASS / WARN / FAIL — the worst check result.
+2. **Production readiness**: `blocked` when any check FAILs or a *blocking* WARN remains (scratch or placeholder
+   narration, narration not verified by ASR, a close/reaction shot with no visible face, dead air in the mix).
+   Otherwise `ready-for-review`.
+3. **Approval**: only a human records it (`npm run fae -- approve <id> film`). It is refused when QC failed or
+   the file changed since QC. Never approve a film or a script yourself, and never describe `ready-for-review`
+   as accepted.
+
+A film is never "ready" unless the latest run's QC is not `fail` **and** you looked at real frames.
 
 ## Run
 
@@ -31,6 +39,14 @@ QC runs as the `qc` stage of `produce`. Results: `output/<id>/qc/report.md` (+ `
 | `logs` | no `error` records in the run log | read `output/<id>/logs/<runId>.jsonl` |
 | `narration` | which TTS provider produced the VO; WARN if not production grade | expected with Flite — report it |
 | `shot-logs` | no runtime errors while rendering any shot | browser console errors are logged per worker |
+| `exposure` | per shot, 3 samples outside flashes and fades: FAIL if effectively black (mean < 6 and p99 < 40); WARN dark / crushed / blown / flat (thresholds `imageQc` in style.ts) | lighting preset, `lighting.exposure`, a practical in frame |
+| `scene` | runtime diagnostics recorded at render time: no empty scene, every track drives a known control, no runtime errors | fix the control name in the spec or add it to catalog + runtime |
+| `framing` | runtime projection of every character at 25/50/75 %: a close or reaction shot with no visible face is a **blocking** WARN; characters never in frame or always behind set dressing WARN | camera target/position, character placement (`Stage` tables for drafts) |
+| `story` | the story critique (causality, tension, ending, narration ↔ picture); errors FAIL | see story-architect |
+| `audio-dead-air` | no stretch below −55 dBFS longer than 1 s, except the climax breath (**blocking**) | missing ambience bed, a cue cut too early |
+
+Cached shots are verified before reuse (frame count, size, checksum); a corrupted intermediate is re-rendered
+automatically and logged as `cached shot is unusable`.
 
 ## Look at the film yourself
 

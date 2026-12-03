@@ -47,6 +47,23 @@ Rules:
   Exterior: `night`, `storm`.
 - Haze cones are subtle (they fade along their axis); they suggest air, not fog machines.
 - Exposure is set per preset; shots inside a scene must match within ±0.3 stops unless the story changes light.
+- **Low-key, never unreadable.** The film is dark by design: ARCHIVE 001's darkest readable shots average a luma
+  of ~14/255, with a lit subject or a practical in frame. QC measures every shot (`imageQc` in `style.ts`, three
+  samples per shot, flashes and fades excluded):
+
+  | Verdict | Condition | QC result |
+  |---|---|---|
+  | effectively black | mean < 6 and p99 < 40 | FAIL |
+  | dark | mean < 11 with no highlight above 150 | WARN |
+  | crushed | > 75 % of pixels at ≤ 4 | WARN |
+  | blown | > 8 % of pixels at ≥ 252 outside a flash | WARN |
+  | flat | p95 − p5 < 22 | WARN |
+
+  A dark frame with a bright screen or practical in it reads on a phone. A dark frame with nothing bright in it
+  does not.
+- **Faces are visible where the shot is about a face.** Close and reaction shots must show an unoccluded face.
+  The runtime projects every character at 25/50/75 % of the shot, and QC blocks production when no face is
+  visible.
 
 ## 4. Grade (applied to every frame in `post.ts`)
 

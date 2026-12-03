@@ -118,3 +118,24 @@ export const mix = {
   sfxDb: -8,
   sampleRate: 48000,
 } as const;
+
+/**
+ * Image QC thresholds (8-bit full-range luma, 0 = black, 255 = white, as decoded for QC), measured per shot on
+ * the delivered film, outside intentional flashes and fades. The look is low-key on purpose (ARCHIVE 001's
+ * darkest readable shots average ~14), so "dark" is a warning; only a shot that is effectively black — dark *and*
+ * without any highlight — fails.
+ */
+export const imageQc = {
+  failMeanLuma: 6, // together with failP99Luma: the shot shows nothing (a dark screen insert with bright traces passes)
+  failP99Luma: 40,
+  minMeanLuma: 11, // below, with no highlight above darkP99Luma: underexposed warning
+  darkP99Luma: 150, // a dark frame with a bright screen or practical (p99 above this) still reads
+  crushedLuma: 4, // pixels at or below count as crushed black
+  maxCrushed: 0.75, // more than this share crushed: shadows swallow the picture
+  blownLuma: 252, // pixels at or above count as clipped white
+  maxBlown: 0.08, // more than this share clipped (outside flashes): blown out
+  minContrast: 22, // p95 − p5 below: flat, muddy image
+} as const;
+
+/** Audio QC: a stretch quieter than this (RMS dBFS per frame) for longer than maxSeconds is dead air. */
+export const deadAirQc = { rmsDb: -55, maxSeconds: 1.0 } as const;

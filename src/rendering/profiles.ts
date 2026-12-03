@@ -47,3 +47,10 @@ export const DELIVERY_VIDEO_ARGS = [
   'tv',
 ];
 export const DELIVERY_AUDIO_ARGS = ['-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-ac', '2'];
+
+/**
+ * Memory one render worker needs (headless Chromium + SwiftShader + its x264 encoder), in MB.
+ * Measured: Chromium peaks at ~1160 MB (final) and ~750 MB (draft) on the control-centre set; the encoder adds
+ * ~150–250 MB at 1080x1920. Used by the pipeline to cap parallel workers so a run never swaps or gets OOM-killed.
+ */
+export const WORKER_MEMORY_MB: Record<QualityName, number> = { final: 1450, preview: 1100, draft: 900 };

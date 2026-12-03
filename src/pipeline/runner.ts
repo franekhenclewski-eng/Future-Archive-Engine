@@ -6,7 +6,11 @@
  *
  * Every stage is idempotent and keyed by a content hash, so re-running after a
  * crash, a closed cloud session or a single edited shot only redoes what changed.
- * Failed shot renders are retried with a fresh browser session.
+ * Shot cache keys cover only what changes pixels (see cache.ts): editing narration,
+ * captions, overlays or sound never re-renders 3D. Cached shot files are verified
+ * (frame count, size, checksum) before reuse. Failed shot renders are retried with a
+ * fresh browser session; transient audio/caption/compose failures are retried once.
+ * Parallel workers are capped by CPU and by available memory.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,19 +19,21 @@ import type { ProductionSpec } from '../core/schema.js';
 import { buildTimeline, type Timeline } from '../core/timeline.js';
 import { Logger } from '../core/logger.js';
 import { outDir, projectDir } from '../core/paths.js';
-import { characters } from '../animation/characters.js';
 import { validateSpec } from '../story/validate.js';
 import { renderScript } from '../story/script.js';
 import { ensureRuntimeBuilt } from '../3d/host/runtime-build.js';
 import { RuntimeSession, renderShot } from '../3d/host/render-shot.js';
-import { QUALITY, type QualityName } from '../rendering/profiles.js';
+import { QUALITY, WORKER_MEMORY_MB, type QualityName } from '../rendering/profiles.js';
 import { hasFfmpeg, probe } from '../rendering/ffmpeg.js';
 import { buildSoundtrack } from '../audio/mixer.js';
 import { buildSubtitles } from '../editing/subtitles.js';
 import { composeFilm } from '../editing/compose.js';
 import { runChecks } from '../quality/checks.js';
 import { makePreviews, summarize, writeReport, type QcReport } from '../quality/report.js';
-import { approve, fileSha256, hashJson, loadRecord, saveRecord, scriptHash, type HistoryEntry } from './production.js';
+import { approve, fileSha256, loadRecord, saveRecord, scriptHash, type HistoryEntry } from './production.js';
+import { availableMemoryMB, engineVersion, planWorkers, verifyShotFile, visualShotKey, withRetries } from './cache.js';
+import type { RenderShotResult } from '../3d/host/render-shot.js';
+import { critiqueSpec } from '../story/critique.js';
 
 export const STAGES = ['validate', 'script-approval', 'runtime', 'render', 'audio', 'captions', 'compose', 'qc', 'film-approval'] as const;
 export type StageName = (typeof STAGES)[number];
@@ -43,7 +49,7 @@ export interface RunOptions {
   log?: Logger;
 }
 
-interface ShotState {
+export interface ShotState {
   key: string;
   file: string;
   frames: number;
@@ -51,6 +57,13 @@ interface ShotState {
   msPerFrame: number;
   errors: number;
   renderedAt: string;
+  sha256?: string;
+  width?: number;
+  height?: number;
+  /** scene diagnostics from the runtime */
+  scene?: { meshes: number; triangles: number; lights: number; unknownTracks: string[]; runtimeErrors: string[] };
+  /** character framing samples (QC) */
+  framing?: RenderShotResult['framing'];
 }
 
 interface PipelineState {
@@ -71,14 +84,8 @@ function saveState(s: PipelineState) {
   fs.writeFileSync(f, JSON.stringify(s, null, 2));
 }
 
-export function shotKey(spec: ProductionSpec, shotId: string, runtimeHash: string, quality: QualityName): string {
-  const shot = spec.shots.find((s) => s.id === shotId)!;
-  const idx = spec.shots.indexOf(shot);
-  const next = spec.shots[idx + 1];
-  const cast = shot.characters.map((c) => characters[spec.cast.find((m) => m.id === c.cast)?.character ?? '']);
-  // the handle length depends on the outgoing transition; the seed on the shot index
-  return hashJson({ shot, cast, runtimeHash, quality, fps: spec.format.fps, seed: spec.seed, idx, last: !next });
-}
+/** Render cache key of a shot: only what changes its pixels (see cache.ts). */
+export const shotKey = visualShotKey;
 
 export interface RunResult {
   status: 'succeeded' | 'failed' | 'awaiting-approval' | 'stopped';
@@ -109,12 +116,12 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
     saveRecord(rec);
     await log.close();
   };
-  const stage = async <T>(name: StageName, fn: () => Promise<T>): Promise<T> => {
+  const stage = async <T>(name: StageName, fn: () => Promise<T>, attempts = 1): Promise<T> => {
     const t0 = Date.now();
     log.info(`▶ ${name}`);
     entry.stages[name] = { status: 'running' };
     try {
-      const r = await fn();
+      const r = await withRetries(() => fn(), { attempts, onRetry: (a, e) => log.warn(`stage ${name} attempt ${a} failed — retrying`, { error: e.message.slice(0, 500) }) });
       entry.stages[name] = { status: 'done', seconds: (Date.now() - t0) / 1000 };
       state.stages[name] = { status: 'done', at: new Date().toISOString() };
       saveState(state);
@@ -151,22 +158,39 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
 
     // ------------------------------------------------------------ runtime
     const runtimeHash = await stage('runtime', () => ensureRuntimeBuilt(log));
+    entry.engine = engineVersion(runtimeHash);
 
     // ------------------------------------------------------------ render
+    const renderStats = { rendered: [] as string[], cached: [] as string[], framesRendered: 0, seconds: 0, workers: 0, limitedBy: '' };
     const shotFiles = await stage('render', async () => {
       const qShots = (state.shots[opts.quality] ??= {});
       const files: string[] = [];
       const pending: string[] = [];
+      const cachedIds: string[] = [];
       for (const s of spec.shots) {
         const key = shotKey(spec, s.id, runtimeHash, opts.quality);
         const file = path.join(dirs.shots, opts.quality, `${s.id}.mp4`);
         files.push(file);
         const forced = opts.force === true || (Array.isArray(opts.force) && opts.force.includes(s.id));
-        const cached = qShots[s.id]?.key === key && fs.existsSync(file);
-        if (cached && !forced) log.info('shot up to date (cached)', { shot: s.id });
-        else pending.push(s.id);
+        const st = qShots[s.id];
+        if (st?.key === key && !forced) {
+          const frames = timeline.shots.find((t) => t.id === s.id)!.renderFrames;
+          const problem = await verifyShotFile(file, { frames, width: quality.width, height: quality.height, sha256: st.sha256 });
+          if (!problem) {
+            log.info('shot up to date (cached, verified)', { shot: s.id });
+            cachedIds.push(s.id);
+            continue;
+          }
+          log.warn('cached shot is unusable — re-rendering', { shot: s.id, problem });
+        }
+        pending.push(s.id);
       }
-      const workers = Math.max(1, Math.min(opts.workers ?? Math.max(1, os.cpus().length - 1), pending.length || 1));
+      const plan = planWorkers({ requested: opts.workers, cpus: os.cpus().length, availableMB: availableMemoryMB(), perWorkerMB: WORKER_MEMORY_MB[opts.quality], pending: pending.length });
+      const workers = plan.workers;
+      if (plan.limitedBy === 'memory') log.warn('render workers limited by available memory', { ...plan, perWorkerMB: WORKER_MEMORY_MB[opts.quality] });
+      renderStats.cached = cachedIds;
+      renderStats.workers = workers;
+      renderStats.limitedBy = plan.limitedBy;
       // longest shots first for better load balancing
       pending.sort((a, b) => timeline.shots.find((s) => s.id === b)!.renderFrames - timeline.shots.find((s) => s.id === a)!.renderFrames);
       log.info('rendering shots', { pending, workers, quality: opts.quality, totalFrames: pending.reduce((n, id) => n + timeline.shots.find((s) => s.id === id)!.renderFrames, 0) });
@@ -204,6 +228,9 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
                   }
                 },
               });
+              const problem = await verifyShotFile(r.file, { frames: timing.renderFrames, width: quality.width, height: quality.height });
+              if (problem) throw new Error(`rendered file failed verification: ${problem}`);
+              const d = r.diagnostics;
               qShots[id] = {
                 key: shotKey(spec, id, runtimeHash, opts.quality),
                 file: r.file,
@@ -212,7 +239,14 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
                 msPerFrame: Math.round(r.msPerFrame),
                 errors: wlog.errors - errorsBefore,
                 renderedAt: new Date().toISOString(),
+                sha256: fileSha256(r.file),
+                width: quality.width,
+                height: quality.height,
+                scene: { meshes: d.drawCalls, triangles: d.triangles, lights: d.lights, unknownTracks: d.unknownTracks, runtimeErrors: d.errors },
+                framing: r.framing,
               };
+              renderStats.rendered.push(id);
+              renderStats.framesRendered += r.frames;
               saveState(state);
               wlog.info('shot rendered', { shot: id, frames: r.frames, seconds: Math.round(r.seconds), msPerFrame: Math.round(r.msPerFrame) });
               break;
@@ -227,12 +261,14 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
         await session?.close();
       };
       await Promise.all(Array.from({ length: workers }, (_, w) => worker(w)));
+      renderStats.seconds = (Date.now() - t0) / 1000;
       return files;
     });
     if (stopHere('render')) return (await finish('succeeded'), { status: 'stopped', runId, logFile });
 
     // ------------------------------------------------------------ audio
-    const sound = await stage('audio', () => buildSoundtrack(spec, timeline, { dir: dirs.audio, projectDir: projectDir(projectId), log: log.child('audio') }));
+    writeTiming(projectId, opts.quality, renderStats, state.shots[opts.quality] ?? {}, entry);
+    const sound = await stage('audio', () => buildSoundtrack(spec, timeline, { dir: dirs.audio, projectDir: projectDir(projectId), log: log.child('audio') }), 2);
     if (!sound.narrationIsProduction)
       log.warn('narration is NOT production audio (scratch/placeholder voice) — the film will be blocked from production readiness', { tiers: sound.voiceTiers, providers: [...new Set(sound.lines.map((l) => l.provider))] });
     else log.info('narration voice', { tiers: sound.voiceTiers, providers: [...new Set(sound.lines.map((l) => l.provider))] });
@@ -246,7 +282,7 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
       fs.writeFileSync(path.join(dirs.edit, 'captions.srt'), b.srt);
       fs.writeFileSync(path.join(dirs.edit, 'layout.json'), JSON.stringify(b.boxes, null, 2));
       return { assFile, boxes: b.boxes };
-    });
+    }, 2);
 
     // ------------------------------------------------------------ compose
     const suffix = opts.quality === 'final' ? '' : `.${opts.quality}`;
@@ -254,13 +290,13 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
     await stage('compose', async () => {
       await composeFilm({ timeline, shotFiles, audioFile: sound.mixFile, subtitlesFile: subs.assFile, outFile: finalFile, size: { width: spec.format.width, height: spec.format.height }, log });
       fs.copyFileSync(path.join(dirs.edit, 'captions.srt'), finalFile.replace(/\.mp4$/, '.srt'));
-    });
+    }, 2);
 
     // ------------------------------------------------------------ QC
     const report = await stage('qc', async () => {
       const qShots = state.shots[opts.quality];
       const cueSheet = JSON.parse(fs.readFileSync(path.join(dirs.audio, 'cues.json'), 'utf8'));
-      const checks = await runChecks({ spec, timeline, finalFile, shotFiles, layout: subs.boxes, cueSheet, logFiles: [logFile] });
+      const checks = await runChecks({ spec, timeline, finalFile, shotFiles, layout: subs.boxes, cueSheet, logFiles: [logFile], shotStates: qShots, critique: critiqueSpec(spec) });
       const shotErrors = spec.shots.filter((s) => (qShots[s.id]?.errors ?? 0) > 0).map((s) => s.id);
       if (shotErrors.length) checks.push({ id: 'shot-logs', title: 'No runtime errors while rendering shots', status: 'fail', detail: `errors during: ${shotErrors.join(', ')}` });
       else checks.push({ id: 'shot-logs', title: 'No runtime errors while rendering shots', status: 'pass', detail: `${spec.shots.length} shot render logs clean` });
@@ -271,6 +307,7 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
       return rep;
     });
 
+    writeTiming(projectId, opts.quality, renderStats, state.shots[opts.quality] ?? {}, entry);
     const p = await probe(finalFile);
     const output = { file: path.relative(process.cwd(), finalFile), sha256: fileSha256(finalFile), bytes: Number(p.format.size), duration: Number(p.format.duration) };
     if (report.status === 'fail') {
@@ -287,6 +324,23 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
     await finish('failed', { error: (e as Error).message.slice(0, 1000) });
     return { status: 'failed', runId, logFile };
   }
+}
+
+/** output/<id>/timing.json: where the time of the last run went (stages, shots, cache). Also kept in the history. */
+function writeTiming(projectId: string, quality: string, render: { rendered: string[]; cached: string[]; framesRendered: number; seconds: number; workers: number; limitedBy: string }, shots: Record<string, ShotState>, entry: HistoryEntry) {
+  const rendered = render.rendered.map((id) => shots[id]).filter(Boolean);
+  const msPerFrame = rendered.length ? Math.round(rendered.reduce((a, s) => a + s.msPerFrame * s.frames, 0) / Math.max(1, rendered.reduce((a, s) => a + s.frames, 0))) : null;
+  entry.timing = { render: { ...render, msPerFrame } };
+  const report = {
+    runId: entry.runId,
+    quality,
+    stages: entry.stages,
+    render: { ...render, msPerFrame },
+    shots: Object.fromEntries(Object.entries(shots).map(([id, s]) => [id, { frames: s.frames, seconds: Math.round(s.seconds), msPerFrame: s.msPerFrame, renderedAt: s.renderedAt, cachedThisRun: render.cached.includes(id) }])),
+    engine: entry.engine,
+  };
+  const f = path.join(path.dirname(outDir(projectId).state), 'timing.json');
+  fs.writeFileSync(f, JSON.stringify(report, null, 2));
 }
 
 export function timelineOf(spec: ProductionSpec): Timeline {

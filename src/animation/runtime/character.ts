@@ -334,6 +334,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
   const castDef = ctx.payload.cast[placement.cast];
   if (!castDef) throw new Error(`Cast member "${placement.cast}" not provided`);
   const rig = buildRig(ctx, castDef, placement.holding);
+  rig.root.userData.cast = placement.cast;
   ctx.scene.add(rig.root);
   const H = rig.H;
   const seed = (hashString(placement.cast) % 997) / 7;

@@ -212,10 +212,87 @@ function render(frame: number): string {
   return renderer.domElement.toDataURL('image/png');
 }
 
+/** Screen-space facts about one character at one frame (QC: framing, occlusion). */
+export interface CharacterView {
+  cast: string;
+  /** head / chest / feet inside the frame (and in front of the camera) */
+  head: boolean;
+  chest: boolean;
+  feet: boolean;
+  /** the line of sight to the head is blocked by another object */
+  headOccluded: boolean;
+  /** projected head-to-feet height as a fraction of the frame height */
+  height: number;
+  /** projected head position, NDC (-1..1) */
+  headNdc: [number, number];
+}
+
+const isOwnedBy = (o: THREE.Object3D | null, cast: string): boolean => {
+  for (let p = o; p; p = p.parent) if (p.userData?.cast === cast) return true;
+  return false;
+};
+
+/**
+ * Inspect frame `frame` without rendering it: where every character of the shot lands in the frame and whether
+ * its head is hidden behind something. The host calls this only after all frames of a shot were rendered, so it
+ * can never change the pictures.
+ */
+function inspect(frame: number): CharacterView[] {
+  if (!current) throw new Error('No shot loaded');
+  step(frame / current.fps);
+  const cam = current.rig.camera;
+  cam.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster();
+  ray.camera = cam; // sprites (labels, glows) need it
+  const views: CharacterView[] = [];
+  for (const c of current.ctx.shot.characters) {
+    const get = (k: string) => current!.ctx.targets.get(k)?.();
+    const head = get(`${c.cast}.head`);
+    const chest = get(c.cast);
+    const feet = get(`${c.cast}.feet`);
+    if (!head || !chest || !feet) continue;
+    const ndc = (p: THREE.Vector3) => {
+      const inFront = p.clone().applyMatrix4(cam.matrixWorldInverse).z < -0.05;
+      const n = p.clone().project(cam);
+      return { n, in: inFront && Math.abs(n.x) <= 1 && Math.abs(n.y) <= 1 };
+    };
+    const h = ndc(head);
+    const ch = ndc(chest);
+    const f = ndc(feet);
+    let headOccluded = false;
+    if (h.in) {
+      const origin = cam.getWorldPosition(new THREE.Vector3());
+      const dir = head.clone().sub(origin);
+      const dist = dir.length();
+      ray.set(origin, dir.normalize());
+      ray.far = dist + 0.2;
+      for (const hit of ray.intersectObjects(current.ctx.scene.children, true)) {
+        const m = hit.object as THREE.Mesh;
+        if (!m.isMesh || !m.visible) continue;
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        if (mats.every((x) => x.transparent && (x.opacity < 0.6 || !x.depthWrite))) continue;
+        if (isOwnedBy(m, c.cast)) break;
+        if (hit.distance < dist - 0.2) headOccluded = true;
+        break;
+      }
+    }
+    views.push({
+      cast: c.cast,
+      head: h.in,
+      chest: ch.in,
+      feet: f.in,
+      headOccluded,
+      height: Math.abs(h.n.y - f.n.y) / 2,
+      headNdc: [Number(h.n.x.toFixed(3)), Number(h.n.y.toFixed(3))],
+    });
+  }
+  return views;
+}
+
 declare global {
   interface Window {
-    FAE: { load: typeof load; render: typeof render; errors: () => string[]; ready: boolean };
+    FAE: { load: typeof load; render: typeof render; inspect: typeof inspect; errors: () => string[]; ready: boolean };
   }
 }
 
-window.FAE = { load, render, errors: () => [...errors], ready: true };
+window.FAE = { load, render, inspect, errors: () => [...errors], ready: true };

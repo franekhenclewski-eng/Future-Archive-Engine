@@ -64,6 +64,10 @@ export class RuntimeSession {
     return this.page.evaluate((p) => window.FAE.load(p), payload);
   }
 
+  async inspect(frame: number) {
+    return this.page.evaluate((f) => window.FAE.inspect(f), frame);
+  }
+
   async renderPng(frame: number): Promise<Buffer> {
     const dataUrl = await this.page.evaluate((f) => window.FAE.render(f), frame);
     return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
@@ -91,6 +95,8 @@ export interface RenderShotResult {
   seconds: number;
   msPerFrame: number;
   diagnostics: Awaited<ReturnType<RuntimeSession['load']>>;
+  /** Character framing at 25 %, 50 % and 75 % of the editorial frames (for QC). */
+  framing: Array<{ frame: number; views: Awaited<ReturnType<RuntimeSession['inspect']>> }>;
 }
 
 /** Render one shot (editorial frames + transition handle) to an intermediate MP4. */
@@ -128,7 +134,14 @@ export async function renderShot(opts: {
     fs.rmSync(tmp, { force: true });
     throw e;
   }
+  // inspect only after every frame is encoded, so inspection can never alter the pictures
+  const framing = [];
+  if (shot.characters.length)
+    for (const q of [0.25, 0.5, 0.75]) {
+      const frame = Math.min(timing.frames - 1, Math.round(timing.frames * q));
+      framing.push({ frame, views: await session.inspect(frame) });
+    }
   fs.renameSync(tmp, outFile);
   const seconds = (Date.now() - t0) / 1000;
-  return { file: outFile, frames: total, seconds, msPerFrame: (Date.now() - tr) / total, diagnostics };
+  return { file: outFile, frames: total, seconds, msPerFrame: (Date.now() - tr) / total, diagnostics, framing };
 }

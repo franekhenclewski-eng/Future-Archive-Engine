@@ -32,6 +32,10 @@ export interface HistoryEntry {
   production?: { state: 'blocked' | 'ready-for-review'; blockers: string[] };
   output?: { file: string; sha256: string; bytes: number; duration: number };
   error?: string;
+  /** versions of the code that produced this run (asset versioning) */
+  engine?: { engine: string; git: string; dirty: boolean; runtime: string; node: string };
+  /** where the render time went: rendered vs cached shots, workers, ms per frame */
+  timing?: { render: { rendered: string[]; cached: string[]; framesRendered: number; seconds: number; workers: number; limitedBy: string; msPerFrame: number | null } };
 }
 
 export interface ProductionRecord {
