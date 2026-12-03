@@ -1,7 +1,7 @@
 /**
  * Visual Bible — machine-readable tokens.
  *
- * VISUAL_BIBLE.md is the human document; this file is its enforceable twin.
+ * docs/VISUAL_BIBLE.md is the human document; this file is its enforceable twin.
  * Every module reads style decisions from here so a change of look is a
  * one-file edit. Extend by adding keys — never hard-code colors elsewhere.
  */
@@ -32,7 +32,7 @@ export const palette = {
 export type PaletteKey = keyof typeof palette;
 
 /**
- * Wardrobe tokens (VISUAL_BIBLE.md §7). Worn, desaturated, institutional — never neon, never pure white.
+ * Wardrobe tokens (docs/VISUAL_BIBLE.md §7). Worn, desaturated, institutional — never neon, never pure white.
  * Each outfit family has a main colour, a panel/secondary colour and one functional accent.
  */
 export const wardrobe = {

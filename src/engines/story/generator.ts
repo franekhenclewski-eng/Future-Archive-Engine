@@ -10,7 +10,7 @@
  * Production templates are shot grammars with text slots. Today there is one:
  * "station-anomaly" (remote station, a found device, an impossible date, a
  * countdown, a disappearance). New templates are added together with the
- * environments/props they need — see ARCHITECTURE.md.
+ * environments/props they need — see docs/ARCHITECTURE.md.
  */
 import fs from 'node:fs';
 import path from 'node:path';

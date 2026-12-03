@@ -5,7 +5,7 @@ description: Design shot framing, lens choice and camera movement for Future Arc
 
 # Cinematic camera
 
-Reference: docs/CAMERA.md (rigs, lens model) and VISUAL_BIBLE.md §5.
+Reference: docs/CAMERA.md (rigs, lens model) and docs/VISUAL_BIBLE.md §5.
 
 ## Blocking a sequence
 

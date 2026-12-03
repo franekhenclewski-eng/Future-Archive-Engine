@@ -22,7 +22,7 @@ same film; editing one shot re-renders only that shot.
 
 Requirements: Node ≥ 20, ffmpeg/ffprobe (with libx264, libass, flite, rubberband filters), Chromium for
 Playwright 1.63 (pre-installed in Claude Code cloud sessions; elsewhere `npx playwright install chromium`).
-No GPU needed — WebGL runs in SwiftShader. See [TECH_STACK.md](TECH_STACK.md).
+No GPU needed — WebGL runs in SwiftShader. See [docs/TECH_STACK.md](docs/TECH_STACK.md).
 
 ```bash
 scripts/setup.sh                 # apt ffmpeg (if missing) + npm ci + checks
@@ -136,15 +136,15 @@ tests           vitest unit tests
 | Pipeline | **Working.** Visual-only cache keys, verified cache, retries, memory-aware workers, timing and engine version per run, queue |
 | Story engine | **Working, rule-based.** 9 structures × 5 worlds, critique and scoring. LLM refinement only through a local model, and none is installed |
 
-See [ROADMAP.md](ROADMAP.md) for what comes next and [ARCHITECTURE.md](ARCHITECTURE.md) for how it fits together.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.
 
 ## Documentation
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — modules, data flow, determinism, caching
-- [TECH_STACK.md](TECH_STACK.md) — technology choices and why
-- [VISUAL_BIBLE.md](VISUAL_BIBLE.md) — the look of Future Archive
-- [STORY_RULES.md](STORY_RULES.md) — how a Future Archive short is written
-- [ROADMAP.md](ROADMAP.md)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — modules, data flow, determinism, caching
+- [docs/TECH_STACK.md](docs/TECH_STACK.md) — technology choices and why
+- [docs/VISUAL_BIBLE.md](docs/VISUAL_BIBLE.md) — the look of Future Archive
+- [docs/STORY_RULES.md](docs/STORY_RULES.md) — how a Future Archive short is written
+- [docs/ROADMAP.md](docs/ROADMAP.md)
 - [CLAUDE.md](CLAUDE.md) — working rules for Claude Code sessions
 - [docs/RENDERING.md](docs/RENDERING.md) — render pipeline, quality profiles, measured cost, GPU limits
 - [docs/AUDIO.md](docs/AUDIO.md) — sounds, acoustics, music cues, narration providers and models

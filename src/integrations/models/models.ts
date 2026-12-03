@@ -6,7 +6,7 @@
  * (and do not hit Hugging Face rate limits). `npm run fae -- models fetch` warms
  * the cache explicitly; it is also done lazily on first use.
  *
- * Licence review (Dec 2026) — see TECH_STACK.md:
+ * Licence review (Dec 2026) — see docs/TECH_STACK.md:
  *   kokoro   onnx-community/Kokoro-82M-v1.0-ONNX  Apache-2.0 weights & code; trained on permissive /
  *            non-copyrighted audio; commercial use allowed. Voice packs ship inside the kokoro-js npm package.
  *   whisper  onnx-community/whisper-base.en (ONNX export of openai/whisper-base.en)  Apache-2.0 (weights),

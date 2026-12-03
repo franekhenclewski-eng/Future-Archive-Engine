@@ -74,7 +74,7 @@ vignette 0.32, film grain 0.055, chromatic aberration 0.0012. Flash, glitch and 
 
 ## 5. Camera & lenses
 
-Full-frame-equivalent focal lengths on a vertical 9:16 sensor (see [docs/CAMERA.md](docs/CAMERA.md)).
+Full-frame-equivalent focal lengths on a vertical 9:16 sensor (see [docs/CAMERA.md](CAMERA.md)).
 
 | Shot size | Lens range | Typical use |
 |---|---|---|

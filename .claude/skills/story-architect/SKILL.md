@@ -16,7 +16,7 @@ validate.
    - The engine picks a story world from the topic, ranks the nine narrative structures and composes the best
      three. It then critiques them and writes `project.json`, `concepts.md` (three candidates with scores) and
      `script.md`.
-   - `npm run fae -- structures` lists structures and worlds; STORY_RULES.md explains each.
+   - `npm run fae -- structures` lists structures and worlds; docs/STORY_RULES.md explains each.
    - `--legacy` uses the old station-anomaly template (ARCHIVE 001).
 2. **Look at it before you polish words:**
    `npx tsx src/cli/lookdev-story.ts --project <id> draft`
@@ -34,7 +34,7 @@ validate.
      `src/engines/character/characters.ts`.
    - A story that needs anything else needs the 3d-scene-builder first. Say so; do not fake it with
      descriptions.
-4. **Beats** follow STORY_RULES.md: hook (S01) → setup → development → escalation → climax (one shot) →
+4. **Beats** follow docs/STORY_RULES.md: hook (S01) → setup → development → escalation → climax (one shot) →
    resolution. 8–14 shots, 30–45 s.
 5. **Narration**:
    - At most one line per shot, 4–10 words.

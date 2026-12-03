@@ -16,6 +16,60 @@
 5. **Nothing is "ready" without QC and a human.** Script approval gates rendering; film approval is only possible
    after QC passed and is bound to the file hash.
 
+## Repository layout
+
+```
+config/            series.json (narrator, naming), engines.json (optional engines off) — zod-validated
+projects/<id>/     project.json (the spec), script.md, concepts.md, production.json (approvals + history)
+src/core/          schema, timeline, style tokens, math, clock, logger, paths, config, engine contracts (no engine imports)
+src/lib/media/     ffmpeg wrapper, x264/AAC argument sets
+src/integrations/  models/ — local model download/cache + Whisper ASR (Kokoro, Whisper; Apache-2.0)
+src/engines/       story/ render/ character/ audio/ editing/ qc/ — each: manifest.ts, index.ts, docs/engines/<id>.md
+src/pipeline/      runner (stages), cache keys, production record, queue, engine registry
+src/cli/           `fae` commands and look-dev tools (the only area allowed to import anything)
+assets/fonts/      bundled fonts + licence files     assets/cache/  downloaded models (git-ignored)
+scripts/           setup.sh, deps-report.mjs
+tests/             vitest: unit, architecture, docs, contracts
+docs/              this file and the rest of the documentation      output/  everything generated (git-ignored)
+```
+
+## Areas, boundaries and contracts
+
+Dependencies point one way: `cli → pipeline → engines → integrations / lib → core`.
+
+| Area | May import |
+|---|---|
+| `core` | nothing outside core |
+| `lib/media` | core |
+| `integrations/models` | core, lib |
+| `engines/<id>` | core, lib, and the engines its `manifest.ts` lists in `dependsOn` |
+| `pipeline` | core, lib, every engine and integration |
+| `cli` | anything |
+
+Rules enforced by `tests/architecture.test.ts`:
+- **Imports respect the table.** For engines the allowed set is read from the manifests, so a manifest cannot drift
+  from the code.
+- **One way in.** Another area reaches an engine only through its public entry: `index.ts`, plus
+  `render/host/index.ts`, which loads the browser driver. The registry may also read `manifest.ts`.
+- **One exception.** `render` ⇄ `character` may import each other's files directly. Their runtime code is a single
+  browser bundle (the character rig is built inside the render runtime).
+- **No runtime import cycles** between files. Type-only and dynamic imports are allowed.
+- **Every engine is registered** in `src/pipeline/engines.ts` and has a doc in `docs/engines/`.
+
+Each engine has two versions:
+- `version`: its implementation version (SemVer);
+- `contract`: the version of its public interface (SemVer).
+
+Dependants declare ranges against `contract`. `src/core/engine.ts` checks them in `checkCompatibility`.
+- **When the check runs:** `npm run fae -- engines` prints the result. Every production runs it in its `validate`
+  stage.
+- **Disabling an engine:** only optional engines (`required: false`, currently `models`) can be disabled, in
+  `config/engines.json`.
+- **What a run records:** each production history entry stores the version of every engine, the git commit and the
+  runtime bundle hash.
+
+Replacing or rolling back one engine is described in `docs/engines/<id>.md` and [DEVELOPMENT.md](DEVELOPMENT.md).
+
 ## Data flow
 
 ```
@@ -32,7 +86,7 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
         │                                                                                    │
         │ render  ─ N workers × RuntimeSession (Playwright + Chromium + dist/runtime)        │
         │           per shot: load(payload) → for f in frames: render(f) → PNG → ffmpeg x264  │
-        │           cache key = hash(visual shot fields, handle, cast defs, runtime hash,    │
+        │           cache key = hash(visual shot fields, handle, cast defs, bundle hash,     │
         │           quality, fps, seed) — narration/audio/overlays/story excluded            │
         │           cached files verified (frames, size, sha256); workers capped by memory   │
         │           after encoding: FAE.inspect → character framing samples for QC           │
@@ -59,6 +113,8 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
   Code reads these values; nobody hard-codes a colour or a loudness target elsewhere.
 - `math.ts` — easing, keyframe sampling, seeded PRNG, value noise.
 - `logger.ts` — console + JSONL per run (`output/<id>/logs/<runId>.jsonl`); QC scans these files.
+- `config.ts` — loads and validates `config/*.json`; lists the `FAE_*` environment variables.
+- `engine.ts` — `EngineManifest`, SemVer ranges, `checkCompatibility`.
 
 ### `src/engines/render`
 - `library/catalog.ts` — the **contract between story and renderer**: environments (anchors such as `console`,
@@ -77,7 +133,8 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
   - `props.ts` — prop builders (`unit7` device, teleprinter note, chair, case, lamp, flashlight).
   - `camera.ts` — rigs: static, dolly, orbit, track (follows a character with lag), crane, POV; handheld
     noise and shake from `post.shake`.
-- `host/` — Node side: `runtime-build.ts` (hash-stamped Vite build), `render-shot.ts` (`RuntimeSession`:
+- `host/` — Node side: `runtime-build.ts` (Vite build, rebuilt when the source hash changes; returns the hash of
+  the *built* bundle, which is the render cache key), `render-shot.ts` (`RuntimeSession`:
   one Chromium page reused across shots; frames piped into ffmpeg), `stills.ts` (look-dev).
 
 ### `src/engines/character`
@@ -91,7 +148,7 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 ### `src/engines/audio`
 DSP primitives → procedural SFX library (`sfx.ts`) → music cue generator (`music.ts`) → narration (`narration.ts`,
 TTS adapters in `tts/`) → `mixer.ts` (placement, auto footsteps, ducking, iterative loudness normalisation,
-true-peak limiting, cue sheet). See [docs/AUDIO.md](docs/AUDIO.md).
+true-peak limiting, cue sheet). See [docs/AUDIO.md](AUDIO.md).
 
 ### `src/engines/editing`
 - `text.ts` — opentype.js measurement with libass's em-size convention, so wrapping decisions match the render.
@@ -143,17 +200,21 @@ Approval is always a separate, human step.
   - `verifyShotFile`: integrity of cached intermediates;
   - `planWorkers` + `availableMemoryMB`: CPU and cgroup-aware memory cap, with the per-worker footprint
     measured per quality (`WORKER_MEMORY_MB`);
-  - `engineVersion`: package, git commit, runtime hash and Node, recorded in each history entry;
+  - `engineVersion`: package, git commit, runtime bundle hash, Node and every engine version, recorded in each
+    history entry;
   - `withRetries`.
 - `queue.ts` — file queue (`output/queue.json`); orphaned jobs (dead PID) are re-queued.
+- `engines.ts` — registry of manifests, enable/disable, compatibility assertion.
 
 ## Extending
 
+- **New engine**: a directory under `src/engines/` with `manifest.ts`, `index.ts` and `docs/engines/<id>.md`,
+  registered in `src/pipeline/engines.ts`. The architecture test lists whatever is missing.
 - **New set**: add an environment to `catalog.ts` (anchors, controls, presets), a builder in
   `runtime/environments/`, register it in `runtime/main.ts`. Validator and docs pick it up automatically.
 - **New prop**: catalog entry + builder in `props.ts`.
-- **New character**: entry in `animation/characters.ts`.
-- **New sound / music cue**: generator in `audio/sfx.ts` / `audio/music.ts`.
+- **New character**: entry in `src/engines/character/characters.ts`.
+- **New sound / music cue**: generator in `src/engines/audio/sfx-v2.ts` / `src/engines/audio/music.ts`.
 - **New narrative structure**: slots (role, intent, location, tension, duration, line templates) in
   `src/engines/story/structures.ts`. The composer stages it in every world.
 - **New story world / set staging**: a `World` and, for a new set, a `Stage` table in `src/engines/story/worlds.ts`:
@@ -164,7 +225,8 @@ Approval is always a separate, human step.
   `src/cli/lookdev-story.ts`.
 - **Clock and dates on sets**: pass them as environment params (`clock`, `originYear`) from the world
   templates, so screens agree with the narration.
-- **New TTS provider**: implement `TtsProvider` in `audio/tts/provider.ts`. Paid providers must stay opt-in
+- **New TTS provider**: implement `TtsProvider` (`src/engines/audio/tts/types.ts`) and register it in
+  `src/engines/audio/tts/provider.ts`. Paid providers must stay opt-in
   (`FAE_TTS_APPROVED=1` + key in the environment, never in git).
 
 ## Why not …

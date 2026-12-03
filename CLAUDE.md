@@ -1,7 +1,7 @@
 # CLAUDE.md — working rules for this repository
 
 Future Archive Engine renders vertical documentary shorts from a JSON spec. Read README.md for the commands and
-ARCHITECTURE.md for the module map before changing code.
+docs/ARCHITECTURE.md for the module map before changing code.
 
 ## Session start (cloud)
 
@@ -35,7 +35,7 @@ sessions.
 - The spec is the single source of truth. Creative changes go into `projects/<id>/project.json`, then
   `npm run fae -- validate <id>`. Anything the validator cannot catch belongs in the validator.
 - Colours, typography, loudness, safe areas, lens ranges and pacing come from `src/core/style.ts`. Never
-  hard-code them elsewhere; update VISUAL_BIBLE.md in the same change.
+  hard-code them elsewhere; update docs/VISUAL_BIBLE.md in the same change.
 - New anchors/controls/props must be added to `src/engines/render/library/catalog.ts` (shared contract) *and* implemented
   in the runtime, otherwise the validator and renderer disagree.
 - Look-dev loop for visual work: `npx tsx src/cli/lookdev.ts <id> preview S05:1.8 S09:2.1` → open the PNGs in
@@ -53,7 +53,7 @@ in sync with the code when you change an interface they describe.
 
 ## Conventions
 
-- TypeScript strict, ESM, `.js` import suffixes. No new runtime dependency without a reason in TECH_STACK.md.
+- TypeScript strict, ESM, `.js` import suffixes. No new runtime dependency without a reason in docs/TECH_STACK.md.
 - Tests in `tests/*.test.ts` (vitest). Every bug fix in pure code gets a test.
 - Commit on the session branch; never commit `output/`, `dist/`, `node_modules/`, `.env`.
 - All repository content in English.

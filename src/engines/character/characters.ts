@@ -6,7 +6,7 @@
  * articulated hands and the modular outfit procedurally from these numbers (src/engines/character/runtime/).
  *
  * Wardrobe is modular: one outfit *base* (garment family) + headgear + gear items. Faces are de-emphasised
- * by design — helmets, visors, hoods, respirators and framing carry identity (VISUAL_BIBLE.md §7).
+ * by design — helmets, visors, hoods, respirators and framing carry identity (docs/VISUAL_BIBLE.md §7).
  */
 import { wardrobe as W } from '../../core/style.js';
 
@@ -71,7 +71,7 @@ export interface CharacterDef {
   id: string;
   name: string;
   description: string;
-  /** Standing height in metres. All body parts are derived from it (see VISUAL_BIBLE.md §7). */
+  /** Standing height in metres. All body parts are derived from it (see docs/VISUAL_BIBLE.md §7). */
   height: number;
   /** 0 = slim, 1 = heavy. Scales girth, never height. */
   build: number;

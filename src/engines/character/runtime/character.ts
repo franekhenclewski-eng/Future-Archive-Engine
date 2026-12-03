@@ -26,7 +26,7 @@ import { JOINTS, type JointName, type Pose } from './clips.js';
 
 const BLEND = 0.4;
 
-/** Proportions as fractions of height H (VISUAL_BIBLE.md §7). */
+/** Proportions as fractions of height H (docs/VISUAL_BIBLE.md §7). */
 export const PROPORTIONS = {
   pelvis: 0.555,
   spine: 0.02,

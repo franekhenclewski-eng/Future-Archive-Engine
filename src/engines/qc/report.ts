@@ -14,9 +14,27 @@ export interface QcReport {
   status: 'pass' | 'warn' | 'fail';
   /** Production readiness: "blocked" or "ready-for-review". Never "approved" — only a human approval does that. */
   production: { state: 'blocked' | 'ready-for-review'; blockers: string[] };
+  /** How the film was made: quality profile, script approval, narration provider. */
+  context?: RunContext;
   file: string;
   checks: CheckResult[];
   previews: { contactSheet?: string; thumbnail?: string; waveform?: string };
+}
+
+export interface RunContext {
+  quality: 'final' | 'preview' | 'draft';
+  scriptApproved: boolean;
+  narrationProvider: string;
+  narrationOverride: boolean;
+}
+
+/** Readiness blockers that come from how the run was made, not from measuring the file. */
+export function contextBlockers(c: RunContext): string[] {
+  const b: string[] = [];
+  if (c.quality !== 'final') b.push(`${c.quality} quality — not a delivery render`);
+  if (!c.scriptApproved) b.push('script not approved by the user (unapproved draft run)');
+  if (c.narrationOverride) b.push(`narration provider overridden to "${c.narrationProvider}" for this run`);
+  return b;
 }
 
 export async function makePreviews(finalFile: string, timeline: Timeline, dir: string) {
@@ -45,8 +63,15 @@ export function writeReport(report: QcReport, dir: string) {
     `- Project: \`${report.project}\``,
     `- File: \`${report.file}\``,
     `- Generated: ${report.generatedAt}`,
+    ...(report.context
+      ? [
+          `- Quality: ${report.context.quality}${report.context.scriptApproved ? '' : ' — **UNAPPROVED SCRIPT (draft run)**'}`,
+          `- Narration: ${report.context.narrationProvider}${report.context.narrationOverride ? ' (explicit override)' : ''}`,
+        ]
+      : []),
     `- **Technical QC: ${icon[report.status]}**`,
     `- **Production readiness: ${report.production.state === 'blocked' ? 'BLOCKED' : 'READY FOR REVIEW (not approved — manual approval required)'}**`,
+    `- Creative review and approval: not part of QC — a person runs \`fae review\` / \`fae approve\` after watching the film`,
     ...report.production.blockers.map((b) => `  - blocker: ${b}`),
     '',
     '| Check | Result | Detail |',
@@ -59,13 +84,15 @@ export function writeReport(report: QcReport, dir: string) {
   fs.writeFileSync(path.join(dir, 'report.md'), md);
 }
 
-export function summarize(spec: ProductionSpec, file: string, checks: CheckResult[], previews: QcReport['previews']): QcReport {
+export function summarize(spec: ProductionSpec, file: string, checks: CheckResult[], previews: QcReport['previews'], context?: RunContext): QcReport {
+  const blockers = [...productionBlockers(checks), ...(context ? contextBlockers(context) : [])];
   return {
     project: spec.id,
     title: `ARCHIVE ${String(spec.archiveNumber).padStart(3, '0')} — ${spec.title}`,
     generatedAt: new Date().toISOString(),
     status: overallStatus(checks),
-    production: { state: productionBlockers(checks).length ? 'blocked' : 'ready-for-review', blockers: productionBlockers(checks) },
+    production: { state: blockers.length ? 'blocked' : 'ready-for-review', blockers },
+    context,
     file,
     checks,
     previews,

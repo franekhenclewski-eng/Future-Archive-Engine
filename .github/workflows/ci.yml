@@ -1,0 +1,115 @@
+# Future Archive Engine — continuous integration.
+#
+# Levels (docs/TESTING.md):
+#   1. static       typecheck (strict + unused code), Prettier, engine compatibility
+#   2. unit         vitest: pure code, architecture boundaries, contracts (ffmpeg needed for encode/analysis tests)
+#   3. integration  every project validates; the runtime bundle builds; a draft still and a draft shot render
+#   4. production   manual only (workflow_dispatch): a draft film end to end with SCRATCH narration + QC report
+#                   as an artifact. It proves the pipeline runs; it is not a production-ready film.
+#   5. approval     never in CI. Script and film approvals are recorded by a person with `fae approve`.
+#
+# No secrets are used. No paid services. Nothing is committed back.
+name: ci
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: 'Project id for the draft end-to-end run'
+        default: archive-001-the-last-signal
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_USE_ENV_PROXY: '1'
+  FAE_OFFLINE: '1' # CI never downloads the ~620 MB speech models
+
+jobs:
+  static-and-unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: System packages
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Format
+        run: npm run format:check
+      - name: Engine compatibility
+        run: npm run -s fae -- engines
+      - name: Unit + architecture tests
+        run: npm test
+      - name: Dependency licences
+        run: npm run -s deps:report -- --check
+
+  integration-render:
+    needs: static-and-unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: System packages
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: npm ci --no-audit --no-fund
+      - name: Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Validate every project
+        run: for p in projects/*/; do npm run -s fae -- validate "$(basename "$p")" || exit 1; done
+      - name: Build runtime bundle
+        run: npm run build:runtime
+      - name: Draft still (render engine smoke test)
+        run: npm run -s fae -- stills archive-001-the-last-signal S04:1.5 --quality draft
+      - name: Draft shot render (pipeline render stage)
+        run: npm run -s fae -- render archive-001-the-last-signal --shot S01 --quality draft --workers 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: draft-smoke
+          path: |
+            output/archive-001-the-last-signal/stills/*.png
+            output/archive-001-the-last-signal/logs/*.jsonl
+          retention-days: 7
+
+  draft-film:
+    if: github.event_name == 'workflow_dispatch'
+    needs: integration-render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: System packages
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Draft film with scratch narration (NOT production-ready by design)
+        env:
+          PROJECT: ${{ inputs.project }}
+        run: npm run -s fae -- produce "$PROJECT" --quality draft --narration flite
+      - uses: actions/upload-artifact@v4
+        with:
+          name: draft-film-${{ inputs.project }}
+          path: |
+            output/${{ inputs.project }}/final/*.mp4
+            output/${{ inputs.project }}/qc/
+          retention-days: 7

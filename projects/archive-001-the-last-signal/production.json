@@ -311,6 +311,67 @@
         "duration": 43.2
       },
       "finishedAt": "2026-12-03T18:00:54.424Z"
+    },
+    {
+      "runId": "2026-12-03T22-08-16-022Z",
+      "startedAt": "2026-12-03T22:08:16.036Z",
+      "status": "succeeded",
+      "quality": "draft",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.092
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.57
+        },
+        "render": {
+          "status": "done",
+          "seconds": 28.422
+        }
+      },
+      "scriptApproved": false,
+      "engine": {
+        "engine": "0.3.0",
+        "git": "3d9766236d3b",
+        "dirty": true,
+        "runtime": "46eb93546bed4307",
+        "node": "v22.23.5",
+        "engines": {
+          "story": "2.0.0",
+          "render": "2.0.0",
+          "character": "2.0.0",
+          "audio": "2.0.0",
+          "editing": "1.1.0",
+          "qc": "2.0.0",
+          "models": "1.0.0"
+        }
+      },
+      "finishedAt": "2026-12-03T22:08:45.137Z"
+    },
+    {
+      "runId": "2026-12-03T22-08-50-542Z",
+      "startedAt": "2026-12-03T22:08:50.556Z",
+      "status": "failed",
+      "quality": "final",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.091
+        },
+        "script-approval": {
+          "status": "failed",
+          "seconds": 0.001,
+          "detail": "final quality needs the user to approve the script for the current spec (npm run fae -- approve <id> script) — spec hash d39c79f56dc7c619, script: projects/archive-001-the-last-signal/script.md"
+        }
+      },
+      "error": "final quality needs the user to approve the script for the current spec (npm run fae -- approve <id> script) — spec hash d39c79f56dc7c619, script: projects/archive-001-the-last-signal/script.md",
+      "finishedAt": "2026-12-03T22:08:50.650Z"
     }
   ]
 }

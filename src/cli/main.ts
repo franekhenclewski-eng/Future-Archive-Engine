@@ -13,7 +13,7 @@ import { outDir, paths, projectDir } from '../core/paths.js';
 import { buildTimeline } from '../core/timeline.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { validateSpec, renderScript } from '../engines/story/index.js';
-import { approve, fileSha256, loadRecord, loadSpec, scriptHash } from '../pipeline/production.js';
+import { addReview, approve, filmStates, fileSha256, loadRecord, loadSpec, scriptHash } from '../pipeline/production.js';
 import { runPipeline, STAGES, type StageName } from '../pipeline/runner.js';
 import { parseArgs } from './args.js';
 import { claimNext, completeJob, enqueue, readQueue } from '../pipeline/queue.js';
@@ -47,9 +47,15 @@ Story
   approve <id> script|film                              record a manual approval (bound to content hash)
 
 Production
-  produce <id> [--quality final|preview|draft] [--workers N] [--yes] [--force[=S01,S02]] [--stop-after <stage>]
-                                                        run the whole pipeline (resumable, cached)
-  render <id> [--shot S05] [--quality q] [--workers N]  render shots only (force re-render with --shot)
+  produce <id> [--quality final|preview|draft] [--workers N] [--force[=S01,S02]] [--stop-after <stage>] [--narration P]
+                                                        run the whole pipeline (resumable, cached). final needs an approved
+                                                        script; draft/preview run unapproved scripts, labelled UNAPPROVED.
+                                                        --narration flite = explicit scratch voice (never allowed for final)
+  render <id> [--shot S05[,S06]] [--quality q] [--workers N]
+                                                        render shots only (--shot: only those shots, re-rendered)
+  review <id> accept|changes [--note "..."]            record YOUR creative review of the last produced film
+  states <id>                                           the four states: technical QC, production readiness, creative
+                                                        review, final approval
   stills <id> S01:1.5 S02:2 [--quality q]               render look-dev stills
   status <id>                                           approvals, cached shots, last runs
 
@@ -71,7 +77,7 @@ Queue
 Stages: ${STAGES.join(' → ')}
 `;
 
-async function produce(id: string, extra: { stopAfter?: StageName; force?: boolean | string[] } = {}) {
+async function produce(id: string, extra: { stopAfter?: StageName; force?: boolean | string[]; only?: string[] } = {}) {
   const forceOpt = opt('force');
   const force = extra.force ?? (forceOpt ? forceOpt.split(',') : flag('force'));
   const res = await runPipeline(id, {
@@ -80,6 +86,8 @@ async function produce(id: string, extra: { stopAfter?: StageName; force?: boole
     force,
     approveScript: flag('yes') ? { by: operator() } : undefined,
     stopAfter: extra.stopAfter ?? (opt('stop-after') as StageName | undefined),
+    narration: opt('narration'),
+    only: extra.only,
   });
   console.log(`\nresult: ${res.status}`);
   if (res.finalFile) console.log(`film:   ${path.relative(process.cwd(), res.finalFile)}`);
@@ -218,8 +226,11 @@ async function main() {
         const last = [...rec.history].reverse().find((h) => h.output);
         if (!last?.output) throw new Error('no produced film to approve');
         if (last.qc === 'fail') throw new Error('the last film failed QC — it cannot be approved');
+        if (last.quality !== 'final') throw new Error(`the last film is a ${last.quality} render — only a final-quality film can be approved`);
         if (!last.production) throw new Error('the last film was produced before production-readiness checks existed — produce it again');
         if (last.production.state === 'blocked') throw new Error(`the last film is BLOCKED from production readiness — it cannot be approved:\n  ${last.production.blockers.join('\n  ')}`);
+        const review = [...(rec.reviews ?? [])].reverse().find((r) => r.hash === last.output!.sha256);
+        if (review?.state === 'changes-requested') throw new Error(`the creative review of this film requested changes (${review.by}: ${review.note ?? 'no note'}) — produce a new version first`);
         const file = path.resolve(last.output.file);
         if (!fs.existsSync(file) || fileSha256(file) !== last.output.sha256) throw new Error(`film file missing or changed since QC: ${last.output.file}`);
         approve(id, 'film', last.output.sha256, operator(), opt('note'));
@@ -236,7 +247,7 @@ async function main() {
 
     case 'render': {
       const shot = opt('shot');
-      const res = await produce(positional[0], { stopAfter: 'render', force: shot ? shot.split(',') : flag('force') });
+      const res = await produce(positional[0], { stopAfter: 'render', force: shot ? shot.split(',') : flag('force'), only: shot ? shot.split(',') : undefined });
       process.exitCode = res.status === 'failed' ? 1 : 0;
       return;
     }
@@ -253,6 +264,40 @@ async function main() {
         new Logger('stills'),
       );
       files.forEach((f) => console.log(path.relative(process.cwd(), f)));
+      return;
+    }
+
+    case 'review': {
+      const [id, verdict] = positional;
+      if (verdict !== 'accept' && verdict !== 'changes') throw new Error('usage: review <id> accept|changes [--note "..."]');
+      const rec = loadRecord(id);
+      const last = [...rec.history].reverse().find((h) => h.output);
+      if (!last?.output) throw new Error('no produced film to review');
+      const file = path.resolve(last.output.file);
+      if (!fs.existsSync(file) || fileSha256(file) !== last.output.sha256) throw new Error(`film file missing or changed since it was produced: ${last.output.file}`);
+      addReview(id, {
+        hash: last.output.sha256,
+        file: last.output.file,
+        state: verdict === 'accept' ? 'accepted' : 'changes-requested',
+        by: operator(),
+        at: new Date().toISOString(),
+        note: opt('note'),
+      });
+      console.log(`creative review recorded for ${last.output.file}: ${verdict === 'accept' ? 'accepted' : 'changes requested'} (this is not the final approval)`);
+      return;
+    }
+
+    case 'states': {
+      const id = positional[0];
+      const spec = loadSpec(id);
+      const s = filmStates(loadRecord(id), scriptHash(spec));
+      console.log(`${spec.id} — ARCHIVE ${String(spec.archiveNumber).padStart(3, '0')} — ${spec.title}`);
+      console.log(`script:              ${s.scriptApproved}`);
+      console.log(`last film:           ${s.file ?? '—'}${s.quality ? ` (${s.quality})` : ''}${s.file && !fs.existsSync(s.file) ? ' — file not in this container' : ''}`);
+      console.log(`1 technical QC:      ${s.technical}`);
+      console.log(`2 production:        ${s.production.state}${s.production.blockers.map((b) => `\n                       - ${b}`).join('')}`);
+      console.log(`3 creative review:   ${s.creative.state}${s.creative.by ? ` (${s.creative.by}${s.creative.note ? `: ${s.creative.note}` : ''})` : ''}`);
+      console.log(`4 final approval:    ${s.approval.state}${s.approval.by ? ` (${s.approval.by} ${s.approval.at})` : ''}`);
       return;
     }
 

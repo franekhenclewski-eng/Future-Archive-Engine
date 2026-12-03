@@ -1,7 +1,7 @@
 /**
  * Body construction helpers: anatomically profiled limbs and torso (lathe surfaces with muscle/garment
  * profiles), the head (cranium, jaw, cheekbones, nose, eyes with lids, brows, mouth, ears) and hair.
- * All dimensions are fractions of the character height H (VISUAL_BIBLE.md §7, ~7.5 heads tall).
+ * All dimensions are fractions of the character height H (docs/VISUAL_BIBLE.md §7, ~7.5 heads tall).
  */
 import * as THREE from 'three';
 

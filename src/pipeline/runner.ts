@@ -28,7 +28,9 @@ import { buildSubtitles, composeFilm } from '../engines/editing/index.js';
 import { runChecks, makePreviews, summarize, writeReport, type QcReport } from '../engines/qc/index.js';
 import { approve, fileSha256, loadRecord, saveRecord, scriptHash, type HistoryEntry } from './production.js';
 import { assertEnginesCompatible } from './engines.js';
-import { availableMemoryMB, engineVersion, planWorkers, verifyShotFile, visualShotKey, withRetries } from './cache.js';
+import { decideRun } from './policy.js';
+import { loadSeriesConfig } from '../core/config.js';
+import { PermanentError, availableMemoryMB, engineVersion, planWorkers, verifyShotFile, visualShotKey, withRetries } from './cache.js';
 
 export const STAGES = ['validate', 'script-approval', 'runtime', 'render', 'audio', 'captions', 'compose', 'qc', 'film-approval'] as const;
 export type StageName = (typeof STAGES)[number];
@@ -38,8 +40,12 @@ export interface RunOptions {
   workers?: number;
   /** Force re-render of these shots (or all if true). */
   force?: boolean | string[];
-  /** Record script approval for the current spec (operator explicitly passed --yes). */
+  /** Record script approval for the current spec (the operator — a person — explicitly passed --yes). */
   approveScript?: { by: string };
+  /** Explicit narration provider for this run (e.g. "flite" for a scratch draft). Final quality refuses scratch voices. */
+  narration?: string;
+  /** Render only these shots (with stopAfter 'render'); others are left as they are. */
+  only?: string[];
   stopAfter?: StageName;
   log?: Logger;
 }
@@ -145,13 +151,17 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
     if (stopHere('validate')) return (await finish('succeeded'), { status: 'stopped', runId, logFile });
 
     // ------------------------------------------------------------ script approval gate
-    await stage('script-approval', async () => {
+    const decision = await stage('script-approval', async () => {
       const h = scriptHash(spec);
       if (opts.approveScript) approve(projectId, 'script', h, opts.approveScript.by, 'approved via CLI --yes');
-      const rec = loadRecord(projectId);
-      if (rec.approvals.script?.hash !== h)
-        throw new Error(`script not approved for current spec hash ${h} — review projects/${projectId}/script.md, then run: npm run fae -- approve ${projectId} script`);
+      const approved = loadRecord(projectId).approvals.script?.hash === h;
+      const d = decideRun({ quality: opts.quality, scriptApproved: approved, specProvider: spec.voice.provider, override: opts.narration, narration: loadSeriesConfig().narration });
+      if (!d.allowed) throw new PermanentError(`${d.reason} — spec hash ${h}, script: projects/${projectId}/script.md`);
+      for (const w of d.warnings) log.warn(w);
+      entry.scriptApproved = approved;
+      return { ...d, scriptApproved: approved };
     });
+    const audioSpec = decision.override ? { ...spec, voice: { ...spec.voice, provider: decision.provider } } : spec;
 
     // ------------------------------------------------------------ runtime
     const runtimeHash = await stage('runtime', () => ensureRuntimeBuilt(log));
@@ -165,6 +175,7 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
       const pending: string[] = [];
       const cachedIds: string[] = [];
       for (const s of spec.shots) {
+        if (opts.only && !opts.only.includes(s.id)) continue;
         const key = shotKey(spec, s.id, runtimeHash, opts.quality);
         const file = path.join(dirs.shots, opts.quality, `${s.id}.mp4`);
         files.push(file);
@@ -265,7 +276,9 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
 
     // ------------------------------------------------------------ audio
     writeTiming(projectId, opts.quality, renderStats, state.shots[opts.quality] ?? {}, entry);
-    const sound = await stage('audio', () => buildSoundtrack(spec, timeline, { dir: dirs.audio, projectDir: projectDir(projectId), log: log.child('audio') }), 2);
+    if (opts.only) throw new PermanentError('--shot renders only some shots; it must stop after the render stage');
+    const sound = await stage('audio', () => buildSoundtrack(audioSpec, timeline, { dir: dirs.audio, projectDir: projectDir(projectId), log: log.child('audio') }), 2);
+    entry.narration = { provider: decision.provider, override: decision.override, tiers: sound.voiceTiers, production: sound.narrationIsProduction };
     if (!sound.narrationIsProduction)
       log.warn('narration is NOT production audio (scratch/placeholder voice) — the film will be blocked from production readiness', {
         tiers: sound.voiceTiers,
@@ -309,7 +322,12 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
       if (shotErrors.length) checks.push({ id: 'shot-logs', title: 'No runtime errors while rendering shots', status: 'fail', detail: `errors during: ${shotErrors.join(', ')}` });
       else checks.push({ id: 'shot-logs', title: 'No runtime errors while rendering shots', status: 'pass', detail: `${spec.shots.length} shot render logs clean` });
       const previews = await makePreviews(finalFile, timeline, dirs.qc);
-      const rep = summarize(spec, finalFile, checks, previews);
+      const rep = summarize(spec, finalFile, checks, previews, {
+        quality: opts.quality,
+        scriptApproved: decision.scriptApproved,
+        narrationProvider: decision.provider,
+        narrationOverride: decision.override,
+      });
       writeReport(rep, dirs.qc);
       for (const c of checks) (c.status === 'fail' ? log.error : c.status === 'warn' ? log.warn : log.info).call(log, `QC ${c.status.toUpperCase()} ${c.title}: ${c.detail}`);
       return rep;

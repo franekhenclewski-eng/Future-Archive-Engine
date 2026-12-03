@@ -24,7 +24,7 @@ vice versa.
 3. Drive animation through the control bus: `ctx.controls.define('lab.power', 1)` and read
    `ctx.controls.get(...)` inside `ctx.onUpdate((t) => …)`. Never use wall-clock time or `Math.random()` —
    use `t` and `ctx.rand`.
-4. Lights: motivated sources only (VISUAL_BIBLE.md §3). Max 2 shadow-casting lights visible per shot; lights
+4. Lights: motivated sources only (docs/VISUAL_BIBLE.md §3). Max 2 shadow-casting lights visible per shot; lights
    with intensity ≈ 0 are hidden automatically.
 
 ## Adding a prop
@@ -38,7 +38,7 @@ to `PROP_TARGET_SUFFIX` in `src/engines/story/validate.ts`.
 ```bash
 npx tsx src/cli/lookdev.ts archive-001-the-last-signal preview S04:2 S05:1.8 S10:2
 ```
-Open the PNGs in `output/<id>/lookdev/` and judge against VISUAL_BIBLE.md: readable silhouettes, no blown
+Open the PNGs in `output/<id>/lookdev/` and judge against docs/VISUAL_BIBLE.md: readable silhouettes, no blown
 highlights (bloom threshold 0.9), no floating objects (check contact shadows), believable scale (door 2.1 m,
 desk 0.9 m). Finish with one `final` still before rendering a film.
 

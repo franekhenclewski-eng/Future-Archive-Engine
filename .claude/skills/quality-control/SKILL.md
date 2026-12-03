@@ -54,7 +54,7 @@ automatically and logged as `cached shot is unusable`.
 ffmpeg -v error -ss 30.5 -i output/<id>/final/<id>.mp4 -frames:v 1 /tmp/f.png    # any frame
 ```
 Open the contact sheet and 3–5 frames around the hook, the twist insert and the climax with the Read tool.
-Judge against VISUAL_BIBLE.md: readable subject, no blown highlights, captions legible, nothing toy-like or
+Judge against docs/VISUAL_BIBLE.md: readable subject, no blown highlights, captions legible, nothing toy-like or
 glitchy that is not intentional. Automated checks cannot see a character's arm through a desk — you can.
 
 ## Reporting

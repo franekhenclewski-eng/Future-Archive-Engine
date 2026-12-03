@@ -20,12 +20,27 @@ export interface Approval {
   note?: string;
 }
 
+/** Creative review of one produced file (a person watched it). Separate from technical QC and from approval. */
+export interface Review {
+  /** sha256 of the reviewed film file */
+  hash: string;
+  file: string;
+  state: 'accepted' | 'changes-requested';
+  by: string;
+  at: string;
+  note?: string;
+}
+
 export interface HistoryEntry {
   runId: string;
   startedAt: string;
   finishedAt?: string;
   status: 'running' | 'succeeded' | 'failed' | 'awaiting-approval';
   quality: string;
+  /** Was the script approved for the spec this run used? Draft/preview runs may run unapproved (labelled). */
+  scriptApproved?: boolean;
+  /** Narration provider actually used and whether an explicit override (e.g. --narration flite) was given. */
+  narration?: { provider: string; override: boolean; tiers: string[]; production: boolean };
   stages: Record<string, { status: string; seconds?: number; detail?: string }>;
   qc?: string;
   /** Production readiness from QC: blocked or ready-for-review (approval is a separate, human step). */
@@ -41,7 +56,51 @@ export interface HistoryEntry {
 export interface ProductionRecord {
   project: string;
   approvals: { script?: Approval; film?: Approval };
+  /** Creative reviews, newest last. */
+  reviews?: Review[];
   history: HistoryEntry[];
+}
+
+/**
+ * The four states of a film, kept apart on purpose:
+ *  1. technical  — automated QC: pass / warn / fail
+ *  2. production — readiness: ready-for-review / blocked (with blockers)
+ *  3. creative   — a person's review of that exact file: pending / accepted / changes-requested
+ *  4. approval   — the user's final approval of that exact file: approved / not-approved
+ * Nothing in the engine moves (3) or (4); only `fae review` and `fae approve` run by a person do.
+ */
+export interface FilmStates {
+  file?: string;
+  quality?: string;
+  scriptApproved: 'approved' | 'not-approved' | 'stale';
+  technical: 'pass' | 'warn' | 'fail' | 'not-run';
+  production: { state: 'ready-for-review' | 'blocked' | 'not-run'; blockers: string[] };
+  creative: { state: 'pending' | 'accepted' | 'changes-requested'; by?: string; note?: string };
+  approval: { state: 'approved' | 'not-approved'; by?: string; at?: string };
+}
+
+export function filmStates(rec: ProductionRecord, currentScriptHash: string): FilmStates {
+  const last = [...rec.history].reverse().find((h) => h.output);
+  const sa = rec.approvals.script;
+  const scriptApproved = !sa ? 'not-approved' : sa.hash === currentScriptHash ? 'approved' : 'stale';
+  const review = last?.output ? [...(rec.reviews ?? [])].reverse().find((r) => r.hash === last.output!.sha256) : undefined;
+  const film = rec.approvals.film;
+  return {
+    file: last?.output?.file,
+    quality: last?.quality,
+    scriptApproved,
+    technical: (last?.qc as FilmStates['technical']) ?? 'not-run',
+    production: last?.production ?? { state: 'not-run', blockers: [] },
+    creative: review ? { state: review.state, by: review.by, note: review.note } : { state: 'pending' },
+    approval: film && last?.output && film.hash === last.output.sha256 ? { state: 'approved', by: film.by, at: film.at } : { state: 'not-approved' },
+  };
+}
+
+export function addReview(id: string, review: Review) {
+  const rec = loadRecord(id);
+  (rec.reviews ??= []).push(review);
+  saveRecord(rec);
+  return rec;
 }
 
 export function specFile(id: string) {
