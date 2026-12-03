@@ -40,7 +40,12 @@ const HELP = `Future Archive Engine
 Usage: npm run fae -- <command> [options]
 
 Story
-  new <id> --topic "<topic>" [--archive N] [--seed N]   generate concepts + a draft spec (rule-based)
+  new <id> --topic "<topic>" [--archive N] [--seed N] [--structure S] [--world W] [--legacy]
+                                                        generate concepts + a draft spec (rule-based story engine v2;
+                                                        --legacy = the original station-anomaly template)
+  structures                                            list the narrative structures and story worlds
+  refine <id> [--apply]                                 reword narration with a LOCAL LLM (FAE_LLM_URL, loopback only),
+                                                        every proposal gated by budget/facts/critique
   validate <id>                                         validate the spec (story, refs, timing)
   script <id>                                           write projects/<id>/script.md
   approve <id> script|film                              record a manual approval (bound to content hash)
@@ -104,7 +109,8 @@ async function main() {
         .readdirSync(paths.projects)
         .filter((d) => d !== id && fs.existsSync(path.join(paths.projects, d, 'project.json')))
         .map((d) => JSON.parse(fs.readFileSync(path.join(paths.projects, d, 'project.json'), 'utf8')).title as string);
-      const r = generateProject({ id, topic, archiveNumber: Number(opt('archive') ?? 0) || undefined, seed: Number(opt('seed') ?? 0) || undefined, usedTitles });
+      const base = { id, topic, archiveNumber: Number(opt('archive') ?? 0) || undefined, seed: Number(opt('seed') ?? 0) || undefined, usedTitles };
+      const r = flag('legacy') ? generateProject(base) : (await import('../story/engine.js')).generateStory({ ...base, structure: opt('structure'), world: opt('world') });
       const dir = projectDir(id);
       if (fs.existsSync(path.join(dir, 'project.json')) && !flag('overwrite')) throw new Error(`${dir}/project.json exists (use --overwrite)`);
       fs.mkdirSync(dir, { recursive: true });
@@ -115,6 +121,30 @@ async function main() {
       const issues = validateSpec(r.spec);
       console.log(`draft spec: ${path.relative(process.cwd(), dir)}/project.json — ${issues.filter((i) => i.severity === 'error').length} error(s), ${issues.filter((i) => i.severity === 'warning').length} warning(s)`);
       for (const i of issues) console.log(`  ${i.severity.toUpperCase()} ${i.shot ?? ''} ${i.message}`);
+      return;
+    }
+
+    case 'refine': {
+      const spec = loadSpec(positional[0]);
+      const { modelFromEnv, refineNarration } = await import('../story/llm.js');
+      const model = modelFromEnv();
+      if (!model) throw new Error('no local model configured: start an OpenAI-compatible server on this machine (llama.cpp, Ollama, LM Studio) and set FAE_LLM_URL=http://127.0.0.1:<port>/v1 — see docs/STORY_RULES.md');
+      const r = await refineNarration(spec, model);
+      for (const p of r.proposals) console.log(`${p.accepted ? 'ACCEPT' : 'reject'} ${p.shot} "${p.before}" → ${p.after === null ? '—' : `"${p.after}"`} (${p.reason})`);
+      if (flag('apply')) {
+        fs.writeFileSync(path.join(projectDir(spec.id), 'project.json'), JSON.stringify(r.spec, null, 2) + '\n');
+        console.log(`applied ${r.proposals.filter((p) => p.accepted).length} change(s) to project.json — re-run validate and re-approve the script`);
+      } else console.log('dry run (use --apply to write project.json)');
+      return;
+    }
+
+    case 'structures': {
+      const { STRUCTURES } = await import('../story/structures.js');
+      const { WORLDS } = await import('../story/worlds.js');
+      console.log('Narrative structures');
+      for (const st of Object.values(STRUCTURES)) console.log(`  ${st.id.padEnd(28)} ${st.summary} [ending: ${st.ending}]`);
+      console.log('\nStory worlds');
+      for (const w of Object.values(WORLDS)) console.log(`  ${w.id.padEnd(28)} ${w.name}: ${[w.exterior, w.main, w.second].filter(Boolean).join(', ')}`);
       return;
     }
 

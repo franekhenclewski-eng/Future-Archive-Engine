@@ -247,6 +247,14 @@ export const ShotSpec = z.object({
   audio: ShotAudio.prefault({}),
   overlays: z.array(Overlay).default([]),
   transitionOut: Transition.default({ type: 'cut', duration: 0 }),
+  /** Narrative metadata written by the story composer (role in the structure, staging intent, target tension). */
+  story: z
+    .object({
+      role: z.string(),
+      intent: z.string(),
+      tension: z.number().min(0).max(1),
+    })
+    .optional(),
 });
 export type ShotSpec = z.infer<typeof ShotSpec>;
 
@@ -300,6 +308,9 @@ export const ProductionSpec = z.object({
   voice: VoiceSpec,
   music: z.object({ cue: z.string().min(1), seed: z.number().int().default(1) }),
   seed: z.number().int().default(1),
+  /** Narrative structure and story world used by the composer (absent for hand-written / legacy specs). */
+  structure: z.string().optional(),
+  world: z.string().optional(),
   shots: z.array(ShotSpec).min(1),
 });
 export type ProductionSpec = z.infer<typeof ProductionSpec>;

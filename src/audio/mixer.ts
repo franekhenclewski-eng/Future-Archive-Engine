@@ -16,8 +16,9 @@ import { environments } from '../3d/library/catalog.js';
 import { characters } from '../animation/characters.js';
 import { footstepTimes } from '../animation/locomotion.js';
 import { SR, StereoBuffer, dbToGain, readWav, writeWav } from './buffer.js';
-import { limit } from './dsp.js';
+import { limit, reverb } from './dsp.js';
 import { SFX, renderSfx } from './sfx.js';
+import { ACOUSTICS } from './sfx-v2.js';
 import { MUSIC_CUES } from './music.js';
 import { prepareNarration, type PlacedLine } from './narration.js';
 import { run } from '../rendering/ffmpeg.js';
@@ -83,10 +84,13 @@ export async function buildSoundtrack(spec: ProductionSpec, timeline: Timeline, 
       ambience.mix(b, ts.start, dbToGain(g));
       cues.push({ kind: 'ambience', id, shotId: shot.id, start: ts.start, end: ts.start + len, gainDb: g });
     }
+    // shot bus: event SFX and footsteps share the room of the shot's set (acoustics), then go to the sfx stem
+    const room = ACOUSTICS[shot.environment.template] ?? { wet: 0.1, room: 0.6, damp: 0.5 };
+    const bus = StereoBuffer.seconds(ts.duration + ts.handle + 6);
     shot.audio.sfx.forEach((c, k) => {
       const b = renderSfx(c.id, c.duration, spec.seed * 31 + i * 101 + k);
       const g = MIX.sfxDb + SFX[c.id].gainDb + c.gain;
-      sfx.mix(b, ts.start + c.at, dbToGain(g));
+      bus.mix(b, c.at, dbToGain(g));
       cues.push({ kind: 'sfx', id: c.id, shotId: shot.id, start: ts.start + c.at, end: ts.start + c.at + b.duration, gainDb: g });
     });
     if (shot.audio.footsteps) {
@@ -99,11 +103,13 @@ export async function buildSoundtrack(spec: ProductionSpec, timeline: Timeline, 
         times.forEach((t, k) => {
           const b = renderSfx(id, undefined, spec.seed + i * 1000 + k + hashString(ch.cast));
           const g = MIX.sfxDb + SFX[id].gainDb + (r() - 0.5) * 3;
-          sfx.mix(b, ts.start + t, dbToGain(g), (r() - 0.5) * 0.4);
+          bus.mix(b, t, dbToGain(g), (r() - 0.5) * 0.4);
           cues.push({ kind: 'footstep', id, shotId: shot.id, start: ts.start + t, end: ts.start + t + b.duration, gainDb: g });
         });
       }
     }
+    sfx.mix(bus, ts.start, 1);
+    if (room.wet > 0 && bus.peak() > 0) sfx.mix(reverb(bus, room.room, room.damp), ts.start, room.wet);
   }
 
   // ---------------------------------------------------------------- music

@@ -16,6 +16,7 @@ import { characters } from '../animation/characters.js';
 import { lensGrammar, pacing } from '../core/style.js';
 import { SFX } from '../audio/sfx.js';
 import { MUSIC_CUES } from '../audio/music.js';
+import { critiqueSpec } from './critique.js';
 
 export interface Issue {
   severity: 'error' | 'warning';
@@ -181,5 +182,8 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
   }
   const words = lines.reduce((a, l) => a + l.words, 0);
   if (words / tl.duration > pacing.wordsPerSecond) err(`narration density ${(words / tl.duration).toFixed(2)} w/s exceeds ${pacing.wordsPerSecond}`);
+
+  // ---------------------------------------------------------------- story quality (critique.ts)
+  issues.push(...critiqueSpec(spec).issues);
   return issues;
 }

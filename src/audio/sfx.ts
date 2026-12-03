@@ -8,6 +8,7 @@
 import { prng } from '../core/math.js';
 import { SR, StereoBuffer } from './buffer.js';
 import { TAU, adEnv, biquad, noise, reverb, saturate, saw, sine, toStereo } from './dsp.js';
+import { SFX_V2 } from './sfx-v2.js';
 
 export interface SfxDef {
   category: 'ambience' | 'foley' | 'device' | 'signal' | 'impact' | 'transition';
@@ -428,6 +429,9 @@ export const SFX: Record<string, SfxDef> = {
     },
   },
 };
+
+// v2 library: location ambiences, metal/tile/gravel footsteps, event effects (sfx-v2.ts)
+Object.assign(SFX, SFX_V2);
 
 /** Render a library effect to a buffer of the requested duration (looping ambience is generated at length). */
 export function renderSfx(id: string, duration: number | undefined, seed: number): StereoBuffer {

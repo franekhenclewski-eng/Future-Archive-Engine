@@ -6,7 +6,7 @@
  * where things are and which controls express tension: the shot composer turns an abstract intent
  * ("operate", "discover", "reaction", …) into a concrete, renderable shot with these points.
  *
- * Every point here was checked in look-dev (output/_lookdev/env) — keep them in sync when a set changes.
+ * Points are checked by rendering composed drafts (src/cli/lookdev-story.ts) — keep them in sync when a set changes.
  */
 import type { PointRef, Vec3 } from '../core/schema.js';
 
@@ -25,15 +25,19 @@ export interface Stage {
   /** Walk-in path (first point = start). */
   entrance?: { path: Vec3[]; cam: Cam };
   /** Operator position at the main console and the point the hands work on. */
-  console?: { stand: Vec3; rot: number; hands: Vec3; screen: Vec3; insert: Cam; ots: Cam };
+  console?: { stand: Vec3; rot: number; hands: Vec3; screen: Vec3; insert: Cam; ots: Cam; /** A second display for evidence inserts (default: the main screen, closer). */ evidence?: Cam };
   /** The key object/phenomenon and a discover move toward it. */
   key: { point: PointRef; discover: { from: Cam; to: Cam }; prop?: { asset: string; at: PointRef; rotationY?: number; params?: Record<string, string | number> } };
   /** Where a character stands for a reaction close-up, facing the key; camera in front. */
   reaction: { stand: Vec3; rot: number; cam: Cam };
   /** Surface for the final artefact (teleprinter note) and the camera on it. */
-  artifact?: { at: Vec3; rot: number; cam: Cam };
+  artifact?: { at: PointRef; rot: number; cam: Cam };
   /** Control names inside the scope (without "scope."). */
   controls: Partial<Record<'screens' | 'signal' | 'alarm' | 'power' | 'flicker' | 'anomaly' | 'emergency' | 'dust', string>>;
+  /** Set-specific sounds: alarm type, arrival (door), extra climax hits, ambience added in tense presets. */
+  sounds?: { alarm?: string; arrive?: string; climax?: string[]; storm?: string[] };
+  /** Floor height at (x, z) where the set has raised levels (characters are placed on it). */
+  floor?: (x: number, z: number) => number;
   /** Extra one-off tracks for the climax (full keys). */
   climaxTracks?: Record<string, Array<[number, number]>>;
 }
@@ -47,10 +51,10 @@ export const STAGES: Record<string, Stage> = {
     presets: { calm: 'dormant', work: 'work', tense: 'flashlights', climax: 'anomaly', after: 'aftermath' },
     wide: { from: { pos: [3.6, 1.7, 4.6], target: [-1.5, 1.2, -4], lens: 20 }, to: { pos: [3.0, 1.65, 3.6], target: [-1.6, 1.2, -4], lens: 20 } },
     entrance: { path: [[-2.4, 0, -10.2], [-2.4, 0, -6.8], [-1.7, 0, -5.7]], cam: { pos: [-0.5, 1.5, -4.1], target: [-2.2, 1.2, -7.0], lens: 30 } },
-    console: { stand: [-2.85, 0, -0.6], rot: -P / 2, hands: [-3.62, 0.93, -0.4], screen: [-3.62, 1.16, -0.25], insert: { pos: [-2.95, 1.22, -0.2], target: [-3.62, 1.16, -0.25], lens: 45 }, ots: { pos: [-1.6, 1.65, 0.35], target: [-3.4, 1.15, -0.5], lens: 35 } },
-    key: { point: [0, 1.3, -2.6], discover: { from: { pos: [2.2, 1.6, 1.8], target: [0, 1.2, -2.6], lens: 30 }, to: { pos: [1.2, 1.45, 0.2], target: [0, 1.25, -2.6], lens: 32 } }, prop: { asset: 'unit7', at: 'platform', params: { assembled: '11 / {future}' } } },
+    console: { stand: [-2.85, 0, -0.6], rot: -P / 2, hands: [-3.62, 0.93, -0.4], screen: [-3.62, 1.16, -0.25], insert: { pos: [-2.95, 1.22, -0.2], target: [-3.62, 1.16, -0.25], lens: 45 }, ots: { pos: [-1.6, 1.65, 0.35], target: [-3.4, 1.15, -0.5], lens: 35 }, evidence: { pos: [-3.15, 1.13, -1.16], target: [-3.6, 1.12, -1.2], lens: 55 } },
+    key: { point: [0, 1.3, -2.6], discover: { from: { pos: [2.2, 1.6, 1.8], target: [0, 1.2, -2.6], lens: 30 }, to: { pos: [1.2, 1.45, 0.2], target: [0, 1.25, -2.6], lens: 32 } }, prop: { asset: 'unit7', at: [0, 0.12, -2.6], params: { assembled: '11 / {future}' } } },
     reaction: { stand: [0.9, 0, -0.6], rot: -2.7, cam: { pos: [0.55, 1.6, -1.4], target: [0.9, 1.58, -0.6], lens: 50 } },
-    artifact: { at: [-3.78, 0.905, 0.25], rot: 0.3, cam: { pos: [-3.3, 1.35, 0.55], target: [-3.78, 0.9, 0.25], lens: 45 } },
+    artifact: { at: 'noteSpot', rot: 1.42, cam: { pos: [-3.5, 1.45, 0.33], target: [-3.79, 0.9, 0.25], lens: 42 } },
     controls: { screens: 'screens', signal: 'signal', alarm: 'alarm', power: 'power', flicker: 'flicker', emergency: 'emergency', dust: 'dust' },
   },
   'station-exterior': {
@@ -59,17 +63,18 @@ export const STAGES: Record<string, Stage> = {
     presets: { calm: 'night', work: 'night', tense: 'storm', climax: 'storm', after: 'night' },
     wide: { from: { pos: [-3.0, 1.4, -10.5], target: [1.0, 3.0, -24], lens: 28 }, to: { pos: [-2.4, 2.7, -13.2], target: [1.0, 3.3, -24], lens: 28 } },
     entrance: { path: [[-1.5, 0, -6], [-0.5, 0, -13]], cam: { pos: [1.8, 1.5, -3.5], target: [-0.8, 1.3, -11], lens: 32 } },
-    key: { point: 'labWindow', discover: { from: { pos: [-1.0, 1.5, -8], target: 'labWindow', lens: 40 }, to: { pos: [-0.2, 1.8, -14], target: 'labWindow', lens: 45 } } },
+    key: { point: 'labWindow', discover: { from: { pos: [-1.0, 1.4, -8], target: [4, 14, -40], lens: 22 }, to: { pos: [-0.6, 1.2, -9], target: [6, 18, -40], lens: 22 } } },
     reaction: { stand: [-0.6, 0, -12], rot: P, cam: { pos: [-0.4, 1.6, -13.1], target: [-0.6, 1.6, -12], lens: 50 } },
     controls: { anomaly: 'aurora' },
   },
   'biotech-lab': {
     env: 'biotech-lab',
     scope: 'bio',
+    sounds: { alarm: 'klaxon', arrive: 'door-hiss' },
     presets: { calm: 'night', work: 'clean', tense: 'night', climax: 'breach', after: 'sealed' },
     wide: { from: { pos: [3.5, 1.7, 4.6], target: [-0.5, 1.2, -4], lens: 18 }, to: { pos: [2.8, 1.75, 3.6], target: [-0.6, 1.2, -4], lens: 18 } },
-    entrance: { path: [[-3, 0, 6.0], [-3, 0, 3.6], [-1.2, 0, 0.2]], cam: { pos: [1.6, 1.5, -1.4], target: [-2.4, 1.2, 3.6], lens: 28 } },
-    console: { stand: [4.45, 0, -0.6], rot: P / 2, hands: [5.05, 0.85, -0.6], screen: [5.25, 1.33, -0.6], insert: { pos: [4.45, 1.36, -0.55], target: [5.25, 1.33, -0.6], lens: 40 }, ots: { pos: [3.0, 1.7, 0.6], target: [5.2, 1.2, -0.8], lens: 32 } },
+    entrance: { path: [[-3, 0, 6.0], [-3, 0, 3.6], [-2.3, 0, 1.4]], cam: { pos: [-0.6, 1.55, -0.6], target: [-2.8, 1.2, 4.0], lens: 28 } },
+    console: { stand: [4.45, 0, -0.6], rot: P / 2, hands: [5.05, 0.85, -0.6], screen: [5.25, 1.33, -0.6], insert: { pos: [4.45, 1.36, -0.55], target: [5.25, 1.33, -0.6], lens: 40 }, ots: { pos: [3.0, 1.7, 0.6], target: [5.2, 1.2, -0.8], lens: 32 }, evidence: { pos: [-1.55, 1.62, -5.15], target: 'tankMonitor', lens: 50 } },
     key: { point: 'tank2Core', discover: { from: { pos: [0.4, 1.6, -1.2], target: 'tank2Core', lens: 30 }, to: { pos: [0.2, 1.45, -4.4], target: 'tank2Core', lens: 34 } } },
     reaction: { stand: [0, 0, -2.2], rot: P, cam: { pos: [0.42, 1.62, -2.85], target: [0, 1.6, -2.2], lens: 50 } },
     artifact: { at: [0.5, 0.945, 1.0], rot: -0.2, cam: { pos: [0.75, 1.4, 0.35], target: [0.5, 0.94, 1.0], lens: 45 } },
@@ -78,10 +83,13 @@ export const STAGES: Record<string, Stage> = {
   'control-center': {
     env: 'control-center',
     scope: 'ctl',
-    presets: { calm: 'night', work: 'operations', tense: 'night', climax: 'alert', after: 'blackout' },
+    sounds: { alarm: 'klaxon' },
+    presets: { calm: 'operations', work: 'operations', tense: 'night', climax: 'alert', after: 'night' },
+    // tiers (control.ts CONTROL_TIERS): row B from z −3.4 at +0.35 m, row C from z −0.4 at +0.7 m
+    floor: (_x, z) => (z >= -0.4 ? 0.7 : z >= -3.4 ? 0.35 : 0),
     wide: { from: { pos: [5.5, 2.6, 5.2], target: [-1, 1.6, -8], lens: 18 }, to: { pos: [4.6, 2.5, 4.2], target: [-1, 1.7, -8], lens: 18 } },
-    entrance: { path: [[2, 0, 7.0], [2, 0, 4.6], [6.4, 0, 3.0], [7.2, 0, -2.5]], cam: { pos: [3.4, 2.0, 1.2], target: [6.6, 1.2, 2.4], lens: 26 } },
-    console: { stand: [0, 0, -4.15], rot: P, hands: [0, 0.84, -4.75], screen: [0.0, 1.27, -5.29], insert: { pos: [0.2, 1.33, -4.45], target: [0.0, 1.27, -5.29], lens: 38 }, ots: { pos: [0.9, 1.75, -2.9], target: [-0.2, 1.2, -5.2], lens: 30 } },
+    entrance: { path: [[2, 0.7, 5.3], [2, 0.7, 3.4], [4.6, 0.7, 2.0]], cam: { pos: [3.2, 2.4, 0.3], target: [2.4, 1.5, 5.0], lens: 26 } },
+    console: { stand: [0, 0, -4.15], rot: P, hands: [0, 0.84, -4.75], screen: [0.0, 1.27, -5.29], insert: { pos: [0.2, 1.33, -4.45], target: [0.0, 1.27, -5.29], lens: 38 }, ots: { pos: [0.9, 1.75, -2.9], target: [-0.2, 1.2, -5.2], lens: 30 }, evidence: { pos: [6.9, 1.75, -6.4], target: 'radarScreen', lens: 50 } },
     key: { point: 'mainDisplay', discover: { from: { pos: [0, 2.1, 2.4], target: 'mainDisplay', lens: 24 }, to: { pos: [0, 1.75, -2.6], target: 'mainDisplay', lens: 26 } } },
     reaction: { stand: [-1.5, 0, -6.6], rot: P, cam: { pos: [-1.25, 1.6, -7.55], target: [-1.5, 1.6, -6.6], lens: 50 } },
     artifact: { at: [1.0, 0.792, -4.72], rot: 0.15, cam: { pos: [1.35, 1.25, -4.2], target: [1.0, 0.79, -4.72], lens: 45 } },
@@ -90,7 +98,8 @@ export const STAGES: Record<string, Stage> = {
   'service-corridor': {
     env: 'service-corridor',
     scope: 'cor',
-    presets: { calm: 'dark', work: 'normal', tense: 'failing', climax: 'emergency', after: 'dark' },
+    sounds: { alarm: 'klaxon', climax: ['steam-burst'] },
+    presets: { calm: 'normal', work: 'normal', tense: 'failing', climax: 'emergency', after: 'dark' },
     wide: { from: { pos: [0.3, 1.6, 3.4], target: [0, 1.3, -14], lens: 20 }, to: { pos: [0.2, 1.55, 1.8], target: [0, 1.3, -14], lens: 20 } },
     entrance: { path: [[0.2, 0, 3.4], [0.2, 0, -3.0], [0.4, 0, -5.6]], cam: { pos: [-0.9, 1.5, -8.6], target: [0.2, 1.2, -1.0], lens: 28 } },
     console: { stand: [6.3, 0, -6.2], rot: P / 2, hands: [6.85, 1.25, -6.2], screen: [6.94, 1.55, -6.2], insert: { pos: [6.3, 1.55, -6.15], target: [6.94, 1.55, -6.2], lens: 40 }, ots: { pos: [4.6, 1.75, -5.4], target: [6.8, 1.3, -6.3], lens: 30 } },
@@ -103,6 +112,7 @@ export const STAGES: Record<string, Stage> = {
   observatory: {
     env: 'observatory',
     scope: 'obs',
+    sounds: { climax: ['servo'] },
     presets: { calm: 'closed', work: 'observing', tense: 'observing', climax: 'sighting', after: 'dawn' },
     wide: { from: { pos: [4.6, 1.6, 4.6], target: [0, 3.5, -2], lens: 16 }, to: { pos: [4.0, 1.4, 4.9], target: [0, 3.8, -2], lens: 16 } },
     entrance: { path: [[6.2, 0, 0.6], [3.2, 0, 3.4], [-3.2, 0, 3.9]], cam: { pos: [-3.4, 1.6, 1.4], target: [4.0, 1.2, 2.6], lens: 24 } },
@@ -115,8 +125,9 @@ export const STAGES: Record<string, Stage> = {
   'research-platform': {
     env: 'research-platform',
     scope: 'rig',
+    sounds: { climax: ['thunder'], storm: ['rain-deck'] },
     presets: { calm: 'calm', work: 'night', tense: 'storm', climax: 'storm', after: 'blackout' },
-    wide: { from: { pos: [6, 2.2, 9.2], target: [-4, 2.5, -8], lens: 18 }, to: { pos: [5, 3.2, 8.4], target: [-4, 2.4, -8], lens: 18 } },
+    wide: { from: { pos: [9, 7, 16], target: [-2, 1, -4], lens: 18 }, to: { pos: [8, 8.5, 14], target: [-2, 0.8, -4], lens: 18 } },
     entrance: { path: [[-6, 0, -6.4], [-3, 0, 0], [-0.8, 0, 5.2]], cam: { pos: [2.6, 1.6, 6.4], target: [-4, 1.1, -3], lens: 26 } },
     key: { point: 'probe', discover: { from: { pos: [-3, 1.7, 2], target: 'probe', lens: 26 }, to: { pos: [-1.4, 1.5, 5.2], target: 'probe', lens: 30 } } },
     reaction: { stand: [-4.5, 0, 9.0], rot: 0, cam: { pos: [-4.2, 1.62, 9.75], target: [-4.5, 1.6, 9.0], lens: 45 } },
@@ -126,6 +137,7 @@ export const STAGES: Record<string, Stage> = {
   'array-exterior': {
     env: 'array-exterior',
     scope: 'arr',
+    sounds: { climax: ['servo'] },
     presets: { calm: 'dusk', work: 'night', tense: 'night', climax: 'anomaly', after: 'dawn' },
     wide: { from: { pos: [-3, 1.7, 26], target: [10, 5, -40], lens: 24 }, to: { pos: [-2.4, 3.2, 22], target: [10, 6, -40], lens: 24 } },
     entrance: { path: [[3, 0, -6], [1, 0, -14], [0.4, 0, -20.5]], cam: { pos: [-4, 1.6, -4], target: [1.2, 1.2, -16], lens: 28 } },
@@ -154,6 +166,7 @@ export interface World {
     thing: string; // "the signal"
     instrument: string; // "the receivers"
     room: string; // "the control room"
+    purpose: string; // completes "{site} was built to …"
     setting: string; // one-sentence description for spec.setting
   };
   /** Era range for the archive year. */
@@ -173,7 +186,7 @@ export const WORLDS: Record<string, World> = {
       { id: 'lead', character: 'ilse-maren', role: 'Recovery team lead' },
       { id: 'tech', character: 'jonah-okafor', role: 'Field technician' },
     ],
-    vocab: { site: '{station} Station', siteNoun: 'station', region: 'Northern Ice Shelf', team: 'A two-person recovery team', thing: 'the machine', instrument: 'the receivers', room: 'the signal lab', setting: 'A remote listening station on an ice plateau: two-tone concrete labs, analog instruments, expedition-orange modules on stilts.' },
+    vocab: { site: '{station} Station', siteNoun: 'station', region: 'Northern Ice Shelf', team: 'A two-person recovery team', thing: 'the machine', instrument: 'the receivers', room: 'the signal lab', purpose: 'listen to the ice', setting: 'A remote listening station on an ice plateau: two-tone concrete labs, analog instruments, expedition-orange modules on stilts.' },
     era: [1974, 1989],
     params: { 'lab-interior': { station: '{station}', originYear: '{future}' } },
   },
@@ -188,7 +201,7 @@ export const WORLDS: Record<string, World> = {
       { id: 'lead', character: 'operator-hale', role: 'Night operator' },
       { id: 'tech', character: 'ana-petrov', role: 'Duty astronomer' },
     ],
-    vocab: { site: '{station} Deep Array', siteNoun: 'array', region: 'Salt Basin', team: 'Two night operators', thing: 'the reply', instrument: 'the dishes', room: 'the control room', setting: 'A near-future radio telescope array on a salt flat: eight 12 m dishes, a monitoring centre with a curved monitor wall, an optical dome on the ridge.' },
+    vocab: { site: '{station} Deep Array', siteNoun: 'array', region: 'Salt Basin', team: 'Two night operators', thing: 'the reply', instrument: 'the dishes', room: 'the control room', purpose: 'listen to the sky', setting: 'A near-future radio telescope array on a salt flat: eight 12 m dishes, a monitoring centre with a curved monitor wall, an optical dome on the ridge.' },
     era: [2029, 2041],
     params: { 'control-center': { centre: '{station} Array Control', target: 'SKY SECTOR 7 / LIVE', originYear: '{future}' }, 'array-exterior': { facility: '{station} Deep Array' }, observatory: { observatory: '{station} Ridge 2.1 m' } },
   },
@@ -202,7 +215,7 @@ export const WORLDS: Record<string, World> = {
       { id: 'lead', character: 'kaito-reyes', role: 'Deck engineer' },
       { id: 'tech', character: 'mira-solberg', role: 'Containment biologist' },
     ],
-    vocab: { site: '{station} Deep', siteNoun: 'platform', region: 'North Atlantic', team: 'A crew of eleven', thing: 'the sample', instrument: 'the probe', room: 'the lab module', setting: 'An offshore research platform: a rain-swept steel deck with a deployment A-frame, and a containment lab module with specimen tanks.' },
+    vocab: { site: '{station} Deep', siteNoun: 'platform', region: 'North Atlantic', team: 'A crew of eleven', thing: 'the sample', instrument: 'the probe', room: 'the lab module', purpose: 'study the deep', setting: 'An offshore research platform: a rain-swept steel deck with a deployment A-frame, and a containment lab module with specimen tanks.' },
     era: [2027, 2036],
     params: { 'research-platform': { platform: '{station} Deep' }, 'biotech-lab': { facility: '{station} Deep Lab', sample: 'SAMPLE 04-B' } },
   },
@@ -213,10 +226,10 @@ export const WORLDS: Record<string, World> = {
     main: 'biotech-lab',
     second: 'service-corridor',
     cast: [
-      { id: 'lead', character: 'mira-solberg', role: 'Containment biologist' },
-      { id: 'tech', character: 'kaito-reyes', role: 'Facility engineer' },
+      { id: 'lead', character: 'kaito-reyes', role: 'Facility engineer' },
+      { id: 'tech', character: 'mira-solberg', role: 'Containment biologist' },
     ],
-    vocab: { site: '{station} Biosciences', siteNoun: 'facility', region: 'Level −2', team: 'The night shift', thing: 'the culture', instrument: 'the monitors', room: 'containment zone B', setting: 'An underground containment laboratory: clean anteroom, glass airlock, specimen tanks; long service corridors and plant rooms around it.' },
+    vocab: { site: '{station} Biosciences', siteNoun: 'facility', region: 'Level −2', team: 'The night shift', thing: 'the culture', instrument: 'the monitors', room: 'containment zone B', purpose: 'contain what it studied', setting: 'An underground containment laboratory: clean anteroom, glass airlock, specimen tanks; long service corridors and plant rooms around it.' },
     era: [2024, 2034],
     params: { 'biotech-lab': { facility: '{station} Biosciences', sample: 'CULTURE 7' }, 'service-corridor': { facility: '{station}', level: 'LEVEL -2' } },
   },
@@ -230,7 +243,7 @@ export const WORLDS: Record<string, World> = {
       { id: 'lead', character: 'kaito-reyes', role: 'Shift engineer' },
       { id: 'tech', character: 'operator-hale', role: 'Grid operator' },
     ],
-    vocab: { site: '{station} Control', siteNoun: 'control centre', region: 'Northern Grid', team: 'Two engineers on the night shift', thing: 'the load', instrument: 'the grid monitors', room: 'the control room', setting: 'A regional infrastructure control centre: tiers of operator desks before a monitor wall, service tunnels and pump rooms below.' },
+    vocab: { site: '{station} Control', siteNoun: 'control centre', region: 'Northern Grid', team: 'Two shift engineers', thing: 'the load', instrument: 'the grid monitors', room: 'the control room', purpose: 'keep the grid alive', setting: 'A regional infrastructure control centre: tiers of operator desks before a monitor wall, service tunnels and pump rooms below.' },
     era: [2026, 2038],
     params: { 'control-center': { centre: '{station} Grid Control', target: 'NORTHERN GRID / LIVE', originYear: '{future}' }, 'service-corridor': { facility: '{station}', level: 'LEVEL -3' } },
   },

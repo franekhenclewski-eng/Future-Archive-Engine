@@ -158,6 +158,173 @@ export function renderArchiveTension(plan: MusicPlan): StereoBuffer {
   return out.slice(0, plan.duration + 1.5).fade(0.05, 1.2);
 }
 
+// ====================================================================== cues v2
+// Shared helpers for the newer cues.
+
+/** Noise + rising tone over the 3 s before the music cut. */
+function riserInto(out: StereoBuffer, cut: number, seed: number, gain = 0.9) {
+  if (!Number.isFinite(cut)) return;
+  const len = 3.0;
+  const start = Math.max(0, cut - len);
+  const M = Math.round(len * SR);
+  const nz = noise(M, seed + 77, 'pink');
+  biquad(nz, 'bandpass', (i) => 300 + 5000 * Math.pow(i / M, 2), 1.4);
+  const s = new StereoBuffer(M);
+  let ph = 0;
+  for (let i = 0; i < M; i++) {
+    const u = i / M;
+    ph += (TAU * (110 * Math.pow(4, u))) / SR;
+    const v = nz[i] * 0.6 * u * u + Math.sin(ph) * 0.15 * u * u;
+    s.L[i] = v;
+    s.R[i] = v;
+  }
+  out.mix(s, start, gain);
+}
+
+/** A soft sine "ping" with a long tail (sonar / glass). */
+function ping(buf: StereoBuffer, at: number, freq: number, gain: number, pan: number, decay = 1.6, fm = 0) {
+  const len = Math.round(SR * Math.min(6, 4 / decay + 0.5));
+  const s = new StereoBuffer(len);
+  for (let i = 0; i < len; i++) {
+    const t = i / SR;
+    const mod = fm ? Math.sin(TAU * freq * 2.76 * t) * fm * Math.exp(-t * 4) : 0;
+    const v = Math.sin(TAU * freq * t + mod) * Math.exp(-t * decay) * Math.min(1, t / 0.003);
+    s.L[i] = v;
+    s.R[i] = v;
+  }
+  buf.mix(s, at, gain, pan);
+}
+
+function makePlanTools(plan: MusicPlan) {
+  const cut = plan.cutAt ?? Infinity;
+  const CODA_GAP = 0.9;
+  return {
+    cut,
+    I: (t: number) => intensityAt(plan, t),
+    gate: (t: number) => (t < cut ? 1 : t < cut + CODA_GAP ? 0 : clamp((t - cut - CODA_GAP) / 1.5) * 0.7),
+  };
+}
+
+/**
+ * "deep-pulse" (A minor, signal/sky stories): sub drone with slow beating, sonar pings whose rate follows the
+ * intensity, a minor-second cluster above 0.55, riser into the cut, descending ping motif E5–C5–B4.
+ */
+export function renderDeepPulse(plan: MusicPlan): StereoBuffer {
+  const N = Math.round(plan.duration * SR) + SR * 2;
+  const out = new StereoBuffer(N);
+  const { cut, I, gate } = makePlanTools(plan);
+  const rand = prng(plan.seed);
+  // drone: A1 + E2 with a slow 0.3 Hz beat, filtered breath noise
+  const breath = biquad(noise(N, plan.seed, 'pink'), 'lowpass', (i) => 300 + 900 * I(i / SR), 0.8);
+  for (let i = 0; i < N; i++) {
+    const t = i / SR;
+    const g = gate(t) * Math.min(1, t / 1.5) * (0.5 + 0.5 * I(t));
+    const v = (Math.sin(TAU * 55 * t) + Math.sin(TAU * 55.3 * t) * 0.8 + Math.sin(TAU * 82.4 * t) * 0.5) * 0.06 * g + breath[i] * 0.05 * g;
+    out.L[i] += v;
+    out.R[i] += v * 0.96;
+  }
+  // sonar pings: every 4 s at rest, every 0.9 s at full intensity
+  let t = 0.6;
+  let k = 0;
+  while (t < Math.min(plan.duration, cut - 0.1)) {
+    const lvl = 0.03 + 0.05 * I(t);
+    ping(out, t, k % 4 === 3 ? 1318.5 : 880, lvl, (rand() - 0.5) * 0.8, 1.2);
+    t += 4 - 3.1 * I(t);
+    k++;
+  }
+  // minor-second cluster above intensity 0.55
+  for (let i = 0; i < N; i++) {
+    const tt = i / SR;
+    const amt = clamp((I(tt) - 0.55) * 2.2) * (tt < cut ? 1 : 0);
+    if (amt <= 0) continue;
+    const v = (Math.sin(TAU * 440 * tt) + Math.sin(TAU * 466.2 * tt)) * 0.022 * amt;
+    out.L[i] += v;
+    out.R[i] += v * 0.9;
+  }
+  riserInto(out, cut, plan.seed);
+  for (const at of plan.motifAt) [76, 72, 71].forEach((m, j) => ping(out, at + j * 0.5, midiToHz(m), 0.07, (j - 1) * 0.4, 0.9, 0.6));
+  out.mix(reverb(out, 0.9, 0.4), 0, 0.5);
+  return out.slice(0, plan.duration + 1.5).fade(0.05, 1.2);
+}
+
+/**
+ * "cold-glass" (E Phrygian, lab/experiment stories): low bowed drone, glassy FM arpeggio whose rate and register
+ * follow the intensity, high harmonic shimmer, riser into the cut, motif E5–F5–B4.
+ */
+export function renderColdGlass(plan: MusicPlan): StereoBuffer {
+  const N = Math.round(plan.duration * SR) + SR * 2;
+  const out = new StereoBuffer(N);
+  const { cut, I, gate } = makePlanTools(plan);
+  const rand = prng(plan.seed + 5);
+  // bowed drone E1/E2: filtered saws with slow bow-pressure swell
+  for (const [m, lvl] of [[28, 0.07], [40, 0.05]] as const) {
+    const x = saw(N, midiToHz(m), rand());
+    biquad(x, 'lowpass', (i) => 160 + 700 * I(i / SR), 1.2);
+    for (let i = 0; i < N; i++) {
+      const t = i / SR;
+      const g = lvl * gate(t) * Math.min(1, t / 2) * (0.55 + 0.45 * Math.sin(t * 0.5) * 0.5 + 0.45 * I(t));
+      out.L[i] += x[i] * g;
+      out.R[i] += x[i] * g * 0.92;
+    }
+  }
+  // glass arpeggio over E Phrygian
+  const scale = [64, 65, 67, 69, 71, 72, 74, 76];
+  let t = 0.8;
+  while (t < Math.min(plan.duration, cut - 0.2)) {
+    const lvl = 0.025 + 0.04 * I(t);
+    const m = scale[Math.floor(rand() * scale.length)] + (I(t) > 0.7 ? 12 : 0);
+    ping(out, t, midiToHz(m), lvl, (rand() - 0.5) * 1.2, 2.2, 1.4);
+    t += 1.4 - 1.0 * I(t) + rand() * 0.3;
+  }
+  // shimmer
+  const sh = biquad(noise(N, plan.seed + 9), 'bandpass', 7000, 6);
+  for (let i = 0; i < N; i++) {
+    const tt = i / SR;
+    const amt = clamp((I(tt) - 0.4) * 1.5) * (tt < cut ? 1 : 0);
+    out.L[i] += sh[i] * 0.03 * amt;
+    out.R[i] -= sh[i] * 0.03 * amt;
+  }
+  riserInto(out, cut, plan.seed, 0.8);
+  for (const at of plan.motifAt) [76, 77, 71].forEach((m, j) => ping(out, at + j * 0.45, midiToHz(m), 0.07, (j - 1) * 0.4, 1.0, 1.2));
+  out.mix(reverb(out, 0.88, 0.25), 0, 0.5);
+  return out.slice(0, plan.duration + 1.5).fade(0.05, 1.2);
+}
+
+/**
+ * "quiet-hours" (C major 7 → A minor 9, the ordinary-night stories): soft electric-piano chords, almost calm.
+ * Tension is one detuned high B that creeps in above 0.4. No riser: the cut is a dead stop (blackout).
+ */
+export function renderQuietHours(plan: MusicPlan): StereoBuffer {
+  const N = Math.round(plan.duration * SR) + SR * 2;
+  const out = new StereoBuffer(N);
+  const { cut, I, gate } = makePlanTools(plan);
+  const chords = [
+    [48, 55, 59, 64],
+    [45, 52, 59, 60, 64],
+  ];
+  let t = 0.3;
+  let c = 0;
+  while (t < Math.min(plan.duration, cut)) {
+    for (const m of chords[c % 2]) ping(out, t + (m % 3) * 0.03, midiToHz(m), 0.035 * gate(t), (m % 2 ? 0.25 : -0.25), 0.7, 0.35);
+    t += 4.2;
+    c++;
+  }
+  for (let i = 0; i < N; i++) {
+    const tt = i / SR;
+    const amt = clamp((I(tt) - 0.4) * 2) * (tt < cut ? 1 : 0);
+    if (amt <= 0) continue;
+    const v = Math.sin(TAU * 987.8 * tt + Math.sin(TAU * 0.4 * tt) * 0.8) * 0.018 * amt;
+    out.L[i] += v;
+    out.R[i] += v;
+  }
+  for (const at of plan.motifAt) [72, 71].forEach((m, j) => ping(out, at + j * 0.6, midiToHz(m), 0.05, (j - 0.5) * 0.5, 0.8, 0.3));
+  out.mix(reverb(out, 0.84, 0.45), 0, 0.45);
+  return out.slice(0, plan.duration + 1.5).fade(0.05, 1.2);
+}
+
 export const MUSIC_CUES: Record<string, (plan: MusicPlan) => StereoBuffer> = {
   'archive-tension': renderArchiveTension,
+  'deep-pulse': renderDeepPulse,
+  'cold-glass': renderColdGlass,
+  'quiet-hours': renderQuietHours,
 };

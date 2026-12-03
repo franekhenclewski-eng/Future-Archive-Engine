@@ -174,7 +174,7 @@ export const environments: Record<string, EnvironmentEntry> = {
     params: { facility: 'Facility name on signage and screens (default Halden Biosciences)', sample: 'Sample id on displays (default SAMPLE 04-B)' },
     footstepSurface: 'tile',
     space: 'interior',
-    defaultAmbience: ['lab-room-tone'],
+    defaultAmbience: ['biolab-air'],
   },
   'control-center': {
     id: 'control-center',
@@ -221,7 +221,7 @@ export const environments: Record<string, EnvironmentEntry> = {
     params: { centre: 'Name on the wall sign and displays (default Northern Array Control)', target: 'Title on the main map (default SECTOR 7 / LIVE)', originYear: 'Year shown on terminals' },
     footstepSurface: 'tile',
     space: 'interior',
-    defaultAmbience: ['lab-room-tone'],
+    defaultAmbience: ['control-room-hum'],
   },
   'service-corridor': {
     id: 'service-corridor',
@@ -267,7 +267,7 @@ export const environments: Record<string, EnvironmentEntry> = {
     params: { level: 'Level marking on the sign (default LEVEL -2)', facility: 'Facility name (default Meridian)' },
     footstepSurface: 'concrete',
     space: 'interior',
-    defaultAmbience: ['lab-room-tone'],
+    defaultAmbience: ['corridor-machinery'],
   },
   observatory: {
     id: 'observatory',
@@ -311,7 +311,7 @@ export const environments: Record<string, EnvironmentEntry> = {
     params: { observatory: 'Name on signage/displays (default Cerro Alto 2.1 m)', coordinates: 'Target coordinates on displays' },
     footstepSurface: 'metal',
     space: 'interior',
-    defaultAmbience: ['lab-room-tone'],
+    defaultAmbience: ['dome-interior'],
   },
   'research-platform': {
     id: 'research-platform',
@@ -357,7 +357,7 @@ export const environments: Record<string, EnvironmentEntry> = {
     params: { platform: 'Platform name on signage and the probe (default Halvard Deep)' },
     footstepSurface: 'metal',
     space: 'exterior',
-    defaultAmbience: ['exterior-wind'],
+    defaultAmbience: ['sea-swell', 'exterior-wind'],
   },
   'array-exterior': {
     id: 'array-exterior',
@@ -400,7 +400,7 @@ export const environments: Record<string, EnvironmentEntry> = {
     params: { facility: 'Facility name on the building (default Kessler Deep Array)' },
     footstepSurface: 'gravel',
     space: 'exterior',
-    defaultAmbience: ['exterior-wind'],
+    defaultAmbience: ['desert-wind'],
   },
 };
 

@@ -1,32 +1,54 @@
 ---
 name: story-architect
-description: Turn a topic into a Future Archive story and a valid production spec (projects/<id>/project.json) — concepts, beat structure, narration lines, shot list. Use when creating a new film, rewriting a script, or fixing story validation errors.
+description: Turn a topic into a Future Archive story and a valid production spec (projects/<id>/project.json) — narrative structure, story world, concepts, beats, narration lines, shot list. Use when creating a new film, rewriting a script, or fixing story validation/critique warnings.
 ---
 
 # Story architect
 
-You own `projects/<id>/project.json` up to script approval: concept, beats, narration, shot intent. Camera,
-lighting and sound details are refined by the other skills, but the draft you hand over must already validate.
+You own `projects/<id>/project.json` up to script approval: concept, structure, beats, narration, shot intent.
+Camera, lighting and sound details are refined by the other skills, but the draft you hand over must already
+validate.
 
 ## Workflow
 
-1. **Draft from the generator** (deterministic, free):
-   `npm run fae -- new <archive-NNN-slug> --topic "<topic>" --archive N`
-   It writes `project.json`, `concepts.md` (3 scored concepts) and `script.md`. Read `concepts.md`; if a non-top
-   concept is better, rewrite the spec's `concept`, narration and overlays accordingly.
-2. **Check feasibility against the library** before writing: sets are `lab-interior` and `station-exterior`
-   (anchors and controls in `src/3d/library/catalog.ts`), props `unit7`, `teleprinter-note`, `office-chair`,
-   `equipment-case`, `work-lamp`, `dropped-flashlight`, characters `ilse-maren`, `jonah-okafor`. A story that
-   needs anything else needs the 3d-scene-builder first — say so, do not fake it with descriptions.
-3. **Write the beats** following STORY_RULES.md: hook (S01) → setup → development → escalation → climax (one
-   shot) → resolution with an open ending. 8–14 shots, 30–45 s total.
-4. **Write narration**: one line per shot max, 4–10 words, digits in `text`, words in `spoken`
-   (`"spoken": "Twenty thirty one"`). Start lines 0.15–0.4 s into a shot. Silence around the climax.
-5. **Keep facts consistent**: year in narration = `timestamp` overlay = `unit7.params.assembled` = file stamp;
-   archive number in `archive-header.sub` and `end-card.text`.
-6. `npm run fae -- validate <id>` until there are no errors; treat warnings as review notes (fix jump-cut
-   warnings by changing shot size or move).
-7. `npm run fae -- script <id>` and ask the user to review `script.md`. Only the user (or an explicit
+1. **Draft with story engine v2** (deterministic, free, no model calls):
+   `npm run fae -- new <archive-NNN-slug> --topic "<topic>" --archive N [--structure S] [--world W]`
+   - The engine picks a story world from the topic, ranks the nine narrative structures and composes the best
+     three. It then critiques them and writes `project.json`, `concepts.md` (three candidates with scores) and
+     `script.md`.
+   - `npm run fae -- structures` lists structures and worlds; STORY_RULES.md explains each.
+   - `--legacy` uses the old station-anomaly template (ARCHIVE 001).
+2. **Look at it before you polish words:**
+   `npx tsx src/cli/lookdev-story.ts --project <id> draft`
+   This renders one still per shot as a contact sheet in `output/_lookdev/story/<id>.jpg`. Open it. If a shot
+   is unreadable (too dark, subject out of frame), fix the stage table in `src/story/worlds.ts` (all films
+   benefit) or the shot in the spec.
+3. **Check feasibility against the library.**
+   - Sets: `lab-interior`, `station-exterior`, `biotech-lab`, `control-center`, `service-corridor`,
+     `observatory`, `research-platform`, `array-exterior`.
+   - Props, anchors and controls are in `src/3d/library/catalog.ts`; characters are in
+     `src/animation/characters.ts`.
+   - A story that needs anything else needs the 3d-scene-builder first. Say so; do not fake it with
+     descriptions.
+4. **Beats** follow STORY_RULES.md: hook (S01) → setup → development → escalation → climax (one shot) →
+   resolution. 8–14 shots, 30–45 s.
+5. **Narration**:
+   - At most one line per shot, 4–10 words.
+   - Digits go in `text`, words in `spoken`; the composer's `speakable()` does years, clock times and small
+     numbers.
+   - Start lines 0.15–0.4 s into a shot.
+6. **Facts stay consistent.** The setting year must match the timestamp overlay, the document date and the
+   narration. The future year must match the serial plate and the narration. The archive number must match the
+   header and the end card. The composer guarantees this for drafts; keep it when you edit.
+7. `npm run fae -- validate <id>` until there are no errors.
+   - Warnings prefixed `story:` come from the critique: causality, tension curve, narration ↔ picture,
+     repetition, ending payoff, inert shots.
+   - Fix them or explain why not in the script review.
+8. Optional:
+   - Run `npm run fae -- refine <id>` only if the operator runs a *local* model (`FAE_LLM_URL` on loopback).
+     Without `--apply` it is a dry run.
+   - Never use a hosted or paid API.
+9. `npm run fae -- script <id>`, then ask the user to review `script.md`. Only the user (or an explicit
    instruction) approves: `npm run fae -- approve <id> script`.
 
 ## Quality bar for a concept
@@ -34,6 +56,7 @@ lighting and sound details are refined by the other skills, but the draft you ha
 - One impossible thing, everything else mundane and procedural.
 - The hook is a fact, not a question. The twist is shown as evidence (insert shot). The ending recontextualises
   the hook and is not explained.
+- Every shot has a role and an intent (`shot.story`); if a shot has neither narration nor action, cut it.
 - Avoid: villains, gore, "scientists baffled" clichés, cyberpunk, explaining the anomaly.
 
 ## Gotchas
@@ -41,4 +64,6 @@ lighting and sound details are refined by the other skills, but the draft you ha
 - `narration[].at` is shot-relative; lines that cannot finish before the next one are sped up (max ×1.3) and
   the validator warns at 2.6 words/s.
 - Changing anything in the spec invalidates the script approval (hash-bound) — re-approve after edits.
-- Do not call paid LLM APIs for refinement; you are the refinement step inside Claude Code.
+- A sealed tinted visor (`mira-solberg`) hides the face: give reaction close-ups to a character whose face shows.
+- The control centre has raised tiers. Composer stages set character heights with `Stage.floor`; hand-placed
+  characters behind z −3.4 need y 0.35, and behind z −0.4 they need y 0.7.
