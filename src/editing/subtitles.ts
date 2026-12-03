@@ -127,6 +127,29 @@ function header(spec: ProductionSpec): string {
   ].join('\n');
 }
 
+/**
+ * Start times of caption chunks inside a narration line. Boundaries are first estimated from the
+ * text share of each chunk, then snapped to the nearest real pause in the voice (detected in the
+ * narration audio) when one lies within 0.45 s — so a caption changes when the narrator breathes.
+ */
+export function chunkTimes(start: number, end: number, weights: number[], pauses: Array<[number, number]>): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0) || 1;
+  const out = [start];
+  let acc = 0;
+  for (let i = 0; i < weights.length - 1; i++) {
+    acc += weights[i];
+    const est = start + ((end - start) * acc) / sum;
+    let best = est;
+    let dist = 0.45;
+    for (const [ps, pe] of pauses) {
+      const mid = start + (ps + pe) / 2;
+      if (Math.abs(mid - est) < dist && mid > out[out.length - 1] + 0.3) ((best = start + pe - 0.03), (dist = Math.abs(mid - est)));
+    }
+    out.push(Math.max(best, out[out.length - 1] + 0.3));
+  }
+  return out;
+}
+
 export function buildSubtitles(spec: ProductionSpec, timeline: Timeline, lines: PlacedLine[]): SubtitleBuild {
   const events: string[] = [];
   const boxes: LayoutBox[] = [];
@@ -141,16 +164,11 @@ export function buildSubtitles(spec: ProductionSpec, timeline: Timeline, lines: 
   let srtIndex = 1;
   for (const l of lines) {
     const chunks = chunkCaption(l.text);
-    const weights = chunks.map((c) => c.join(' ').length);
-    const sum = weights.reduce((a, b) => a + b, 0);
-    let t = l.start;
-    const span = l.end - l.start;
+    const times = chunkTimes(l.start, l.end, chunks.map((c) => c.join(' ').length), l.pauses ?? []);
     chunks.forEach((c, i) => {
-      const dur = (span * weights[i]) / sum;
-      const start = t;
+      const start = times[i];
       // hold the last chunk slightly after the voice ends (reading time), never into the next line
-      const end = i === chunks.length - 1 ? Math.min(l.end + 0.35, l.windowEnd) : t + dur;
-      t += dur;
+      const end = i === chunks.length - 1 ? Math.min(l.end + 0.35, l.windowEnd) : times[i + 1];
       ev(10, start, end, 'Caption', `{\\an2\\pos(${CAPTION_X},${CAPTION_BOTTOM})\\fad(70,90)}${c.map(accent).join('\\N')}`);
       const w = Math.max(...c.map((x) => textWidth(cap.file, x, cap.size))) + cap.outline * 2;
       const h = c.length * cap.size + cap.outline * 2;

@@ -52,6 +52,11 @@ Production
   stills <id> S01:1.5 S02:2 [--quality q]               render look-dev stills
   status <id>                                           approvals, cached shots, last runs
 
+Models (free, local, CPU)
+  models status                                         which local models are cached (Kokoro TTS, Whisper ASR)
+  models fetch                                          download them once into assets/cache/hf (~620 MB)
+  voices                                                list the curated neural narration voices
+
 Queue
   queue add <id> [--quality q]                          queue a production
   queue list                                            show the queue
@@ -74,6 +79,7 @@ async function produce(id: string, extra: { stopAfter?: StageName; force?: boole
   if (res.finalFile) console.log(`film:   ${path.relative(process.cwd(), res.finalFile)}`);
   if (res.report) {
     console.log(`QC:     ${res.report.status.toUpperCase()} (${path.relative(process.cwd(), path.join(outDir(id).qc, 'report.md'))})`);
+    console.log(`ready:  ${res.report.production.state === 'blocked' ? `BLOCKED — ${res.report.production.blockers.join('; ')}` : 'ready for review (NOT approved — run: approve <id> film after watching it)'}`);
     for (const c of res.report.checks.filter((c) => c.status !== 'pass')) console.log(`  ${c.status.toUpperCase()} ${c.title}: ${c.detail}`);
   }
   console.log(`log:    ${path.relative(process.cwd(), res.logFile)}`);
@@ -145,6 +151,8 @@ async function main() {
         const last = [...rec.history].reverse().find((h) => h.output);
         if (!last?.output) throw new Error('no produced film to approve');
         if (last.qc === 'fail') throw new Error('the last film failed QC — it cannot be approved');
+        if (!last.production) throw new Error('the last film was produced before production-readiness checks existed — produce it again');
+        if (last.production.state === 'blocked') throw new Error(`the last film is BLOCKED from production readiness — it cannot be approved:\n  ${last.production.blockers.join('\n  ')}`);
         const file = path.resolve(last.output.file);
         if (!fs.existsSync(file) || fileSha256(file) !== last.output.sha256) throw new Error(`film file missing or changed since QC: ${last.output.file}`);
         approve(id, 'film', last.output.sha256, operator(), opt('note'));
@@ -197,6 +205,34 @@ async function main() {
       }
       for (const run of rec.history.slice(-5))
         console.log(`  ${run.runId} ${run.quality.padEnd(7)} ${run.status.padEnd(17)} qc=${run.qc ?? '-'} ${run.output?.file ?? ''} ${run.error ?? ''}`);
+      return;
+    }
+
+    case 'models': {
+      const { MODELS, modelCached, modelCacheDir } = await import('../audio/models.js');
+      if (positional[0] === 'fetch') {
+        const { configureTransformers } = await import('../audio/models.js');
+        for (const m of Object.values(MODELS)) {
+          if (modelCached(m)) {
+            console.log(`✓ ${m.id} cached`);
+            continue;
+          }
+          console.log(`· downloading ${m.repo} (~${m.approxMB} MB, ${m.licence})`);
+          await configureTransformers(m);
+          if (m.id === 'kokoro') await (await import('../audio/tts/kokoro.js')).warmKokoro();
+          else await (await import('../audio/asr.js')).transcribe(new Float32Array(16000));
+          console.log(modelCached(m) ? `✓ ${m.id} cached` : `✗ ${m.id} download incomplete`);
+        }
+      } else if (!positional[0] || positional[0] === 'status') {
+        console.log(`cache: ${modelCacheDir()}`);
+        for (const m of Object.values(MODELS)) console.log(`${modelCached(m) ? '✓' : '✗'} ${m.id.padEnd(8)} ${m.repo} — ${m.purpose}; ${m.licence}`);
+      } else throw new Error('usage: models status|fetch');
+      return;
+    }
+
+    case 'voices': {
+      const { KOKORO_VOICES } = await import('../audio/tts/kokoro.js');
+      for (const [id, v] of Object.entries(KOKORO_VOICES)) console.log(`${id.padEnd(10)} ${JSON.stringify(v)}`);
       return;
     }
 

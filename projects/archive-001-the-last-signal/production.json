@@ -2,9 +2,9 @@
   "project": "archive-001-the-last-signal",
   "approvals": {
     "script": {
-      "hash": "8ca7da8364813d71",
-      "by": "claude-autonomous",
-      "at": "2026-12-03T17:16:52.671Z",
+      "hash": "2ba6bc82427cf5d4",
+      "by": "root",
+      "at": "2026-12-03T17:54:47.578Z",
       "note": "approved via CLI --yes"
     }
   },
@@ -255,6 +255,62 @@
         "duration": 43.2
       },
       "finishedAt": "2026-12-03T17:18:58.684Z"
+    },
+    {
+      "runId": "2026-12-03T17-54-47-445Z",
+      "startedAt": "2026-12-03T17:54:47.461Z",
+      "status": "awaiting-approval",
+      "quality": "preview",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.111
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.004
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 1.449
+        },
+        "render": {
+          "status": "done",
+          "seconds": 206.465
+        },
+        "audio": {
+          "status": "done",
+          "seconds": 18.847
+        },
+        "captions": {
+          "status": "done",
+          "seconds": 0.07
+        },
+        "compose": {
+          "status": "done",
+          "seconds": 91.527
+        },
+        "qc": {
+          "status": "done",
+          "seconds": 48.318
+        },
+        "film-approval": {
+          "status": "awaiting",
+          "detail": "run: npm run fae -- approve archive-001-the-last-signal film"
+        }
+      },
+      "qc": "pass",
+      "production": {
+        "state": "ready-for-review",
+        "blockers": []
+      },
+      "output": {
+        "file": "output/archive-001-the-last-signal/final/archive-001-the-last-signal.preview.mp4",
+        "sha256": "23f716c16442d1bd437308dc8cc85a5fdbd0d95b5ad654c59a6fd784f804568a",
+        "bytes": 69621378,
+        "duration": 43.2
+      },
+      "finishedAt": "2026-12-03T18:00:54.424Z"
     }
   ]
 }

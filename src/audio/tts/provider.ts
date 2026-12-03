@@ -1,20 +1,23 @@
 /**
- * Text-to-speech adapter layer.
+ * Voice adapter layer. The audio engine only talks to `TtsProvider`.
  *
- * The audio engine only talks to `TtsProvider`. Providers:
- *   flite      — CMU Flite via FFmpeg's built-in `flite` filter. Free, offline,
- *                deterministic, ROBOTIC. Used as a clearly-labelled SCRATCH voice
- *                for timing and review, never presented as final narration.
- *   file       — imports recorded voice files from projects/<id>/voice/<shot>-<n>.wav
- *                (human recording or audio produced elsewhere by an approved service).
- *   silent     — placeholder silence with estimated duration (no audio tools needed).
- *   external   — template for a paid/cloud provider. Disabled: requires explicit
- *                user approval + API key (see docs/AUDIO.md). Never called implicitly.
+ * Every result carries a **tier**, which Quality Control uses to decide production readiness:
+ *
+ *   recorded     a human recording from projects/<id>/voice/ (per-line files or one continuous take,
+ *                aligned to the script automatically)                      → production
+ *   neural       local neural TTS (Kokoro-82M, Apache-2.0, CPU)             → production
+ *   external     a paid/cloud TTS — inert until the user approves it       → production when enabled
+ *   scratch      CMU Flite (robotic, for timing only)                       → BLOCKS production readiness
+ *   placeholder  silence of estimated length                                → BLOCKS production readiness
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { ffmpeg, run } from '../../rendering/ffmpeg.js';
 import { pacing } from '../../core/style.js';
+import type { Logger } from '../../core/logger.js';
+
+export type VoiceTier = 'recorded' | 'neural' | 'external' | 'scratch' | 'placeholder';
+export const PRODUCTION_TIERS: VoiceTier[] = ['recorded', 'neural', 'external'];
 
 export interface TtsRequest {
   text: string;
@@ -28,24 +31,35 @@ export interface TtsRequest {
 export interface TtsResult {
   file: string; // WAV, any sample rate (resampled later)
   provider: string;
-  /** true if this is real, production-grade narration; false for scratch/placeholder audio. */
+  tier: VoiceTier;
+  /** true if this is production-grade narration (tier recorded/neural/external). */
   production: boolean;
   note?: string;
 }
 
+export interface ScriptLine {
+  lineId: string;
+  text: string;
+  spoken: string;
+}
+
 export interface TtsProvider {
   id: string;
+  tier: VoiceTier;
   available(): Promise<boolean>;
+  /** Optional whole-script preparation (e.g. aligning one continuous recorded take). */
+  prepare?(lines: ScriptLine[], workDir: string, log: Logger): Promise<void>;
   synthesize(req: TtsRequest, outFile: string): Promise<TtsResult>;
 }
 
 /** Escape text for an ffmpeg filter argument value. */
 function filterEscape(s: string) {
-  return s.replace(/\\/g, '\\\\').replace(/'/g, "\u2019").replace(/:/g, '\\:').replace(/,/g, '\\,').replace(/;/g, '\\;');
+  return s.replace(/\\/g, '\\\\').replace(/'/g, '\u2019').replace(/:/g, '\\:').replace(/,/g, '\\,').replace(/;/g, '\\;');
 }
 
 export const fliteProvider: TtsProvider = {
   id: 'flite',
+  tier: 'scratch',
   async available() {
     const r = await run('ffmpeg', ['-hide_banner', '-filters'], { allowFail: true });
     return /\bflite\b/.test(r.stdout);
@@ -57,29 +71,14 @@ export const fliteProvider: TtsProvider = {
     const txt = outFile.replace(/\.wav$/, '.txt');
     fs.writeFileSync(txt, req.text.replace(/[\u2018\u2019]/g, "'"));
     const tempo = Math.min(2, Math.max(0.5, req.rate));
-    await ffmpeg(['-f', 'lavfi', '-i', `flite=textfile='${filterEscape(txt)}':voice=${voice}`, '-af', `aresample=48000,atempo=${tempo}`, '-ac', '1', outFile]);
-    return { file: outFile, provider: 'flite', production: false, note: `CMU Flite scratch voice "${voice}" — placeholder, not final narration` };
+    await ffmpeg(['-f', 'lavfi', '-i', `flite=textfile='${filterEscape(txt)}':voice=${voice}`, '-af', `aresample=48000,atempo=${tempo},rubberband=pitch=0.94`, '-ac', '1', outFile]);
+    return { file: outFile, provider: 'flite', tier: 'scratch', production: false, note: `CMU Flite scratch voice "${voice}" — placeholder, not final narration` };
   },
 };
 
-export function fileProvider(projectDir: string): TtsProvider {
-  const lookup = (lineId: string) => ['wav', 'flac', 'mp3', 'm4a'].map((ext) => path.join(projectDir, 'voice', `${lineId}.${ext}`)).find((f) => fs.existsSync(f));
-  return {
-    id: 'file',
-    async available() {
-      return fs.existsSync(path.join(projectDir, 'voice'));
-    },
-    async synthesize(req, outFile) {
-      const src = lookup(req.lineId);
-      if (!src) throw new Error(`No recorded voice file for line ${req.lineId} in ${path.join(projectDir, 'voice')}`);
-      await ffmpeg(['-i', src, '-ac', '1', '-ar', '48000', outFile]);
-      return { file: outFile, provider: 'file', production: true, note: `imported ${path.basename(src)}` };
-    },
-  };
-}
-
 export const silentProvider: TtsProvider = {
   id: 'silent',
+  tier: 'placeholder',
   async available() {
     return true;
   },
@@ -87,7 +86,7 @@ export const silentProvider: TtsProvider = {
     const words = req.text.split(/\s+/).filter(Boolean).length;
     const seconds = Math.max(0.6, words / pacing.wordsPerSecond / req.rate);
     await ffmpeg(['-f', 'lavfi', '-i', `anullsrc=r=48000:cl=mono`, '-t', seconds.toFixed(3), outFile]);
-    return { file: outFile, provider: 'silent', production: false, note: 'silent placeholder with estimated duration' };
+    return { file: outFile, provider: 'silent', tier: 'placeholder', production: false, note: 'silent placeholder with estimated duration' };
   },
 };
 
@@ -99,6 +98,7 @@ export const silentProvider: TtsProvider = {
 export function externalProvider(name: string): TtsProvider {
   return {
     id: name,
+    tier: 'external',
     async available() {
       return false;
     },
@@ -111,15 +111,20 @@ export function externalProvider(name: string): TtsProvider {
   };
 }
 
-export function getProvider(id: string, projectDir: string): TtsProvider {
+export async function getProvider(id: string, projectDir: string): Promise<TtsProvider> {
   switch (id) {
+    case 'kokoro':
+      return (await import('./kokoro.js')).kokoroProvider;
+    case 'file':
+      return (await import('./recorded.js')).recordedProvider(projectDir);
     case 'flite':
       return fliteProvider;
-    case 'file':
-      return fileProvider(projectDir);
     case 'silent':
       return silentProvider;
     default:
       return externalProvider(id);
   }
 }
+
+export const VOICE_FILE_EXT = ['wav', 'flac', 'mp3', 'm4a', 'ogg'];
+export const voiceDir = (projectDir: string) => path.join(projectDir, 'voice');

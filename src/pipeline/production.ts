@@ -28,6 +28,8 @@ export interface HistoryEntry {
   quality: string;
   stages: Record<string, { status: string; seconds?: number; detail?: string }>;
   qc?: string;
+  /** Production readiness from QC: blocked or ready-for-review (approval is a separate, human step). */
+  production?: { state: 'blocked' | 'ready-for-review'; blockers: string[] };
   output?: { file: string; sha256: string; bytes: number; duration: number };
   error?: string;
 }

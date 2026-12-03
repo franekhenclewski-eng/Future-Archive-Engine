@@ -233,7 +233,9 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
 
     // ------------------------------------------------------------ audio
     const sound = await stage('audio', () => buildSoundtrack(spec, timeline, { dir: dirs.audio, projectDir: projectDir(projectId), log: log.child('audio') }));
-    if (!sound.narrationIsProduction) log.warn('narration uses a SCRATCH voice (placeholder) — not production narration', { providers: [...new Set(sound.lines.map((l) => l.provider))] });
+    if (!sound.narrationIsProduction)
+      log.warn('narration is NOT production audio (scratch/placeholder voice) — the film will be blocked from production readiness', { tiers: sound.voiceTiers, providers: [...new Set(sound.lines.map((l) => l.provider))] });
+    else log.info('narration voice', { tiers: sound.voiceTiers, providers: [...new Set(sound.lines.map((l) => l.provider))] });
 
     // ------------------------------------------------------------ captions & graphics
     const subs = await stage('captions', async () => {
@@ -272,13 +274,14 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
     const p = await probe(finalFile);
     const output = { file: path.relative(process.cwd(), finalFile), sha256: fileSha256(finalFile), bytes: Number(p.format.size), duration: Number(p.format.duration) };
     if (report.status === 'fail') {
-      await finish('failed', { qc: report.status, output, error: 'quality control failed' });
+      await finish('failed', { qc: report.status, production: report.production, output, error: 'quality control failed' });
       return { status: 'failed', finalFile, report, runId, logFile };
     }
     // ------------------------------------------------------------ film approval gate (human)
     entry.stages['film-approval'] = { status: 'awaiting', detail: `run: npm run fae -- approve ${projectId} film` };
-    log.info('film passed QC — awaiting manual approval', { file: finalFile, qc: report.status });
-    await finish('awaiting-approval', { qc: report.status, output });
+    if (report.production.state === 'blocked') log.warn('film is technically valid but BLOCKED from production readiness', { blockers: report.production.blockers });
+    else log.info('film passed QC and is ready for review — awaiting manual approval', { file: finalFile, qc: report.status });
+    await finish('awaiting-approval', { qc: report.status, production: report.production, output });
     return { status: 'awaiting-approval', finalFile, report, runId, logFile };
   } catch (e) {
     await finish('failed', { error: (e as Error).message.slice(0, 1000) });

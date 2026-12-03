@@ -4,13 +4,16 @@ import path from 'node:path';
 import type { ProductionSpec } from '../core/schema.js';
 import type { Timeline } from '../core/timeline.js';
 import { ffmpeg } from '../rendering/ffmpeg.js';
-import { type CheckResult, overallStatus } from './checks.js';
+import { type CheckResult, overallStatus, productionBlockers } from './checks.js';
 
 export interface QcReport {
   project: string;
   title: string;
   generatedAt: string;
+  /** Technical QC result. */
   status: 'pass' | 'warn' | 'fail';
+  /** Production readiness: "blocked" or "ready-for-review". Never "approved" — only a human approval does that. */
+  production: { state: 'blocked' | 'ready-for-review'; blockers: string[] };
   file: string;
   checks: CheckResult[];
   previews: { contactSheet?: string; thumbnail?: string; waveform?: string };
@@ -42,11 +45,13 @@ export function writeReport(report: QcReport, dir: string) {
     `- Project: \`${report.project}\``,
     `- File: \`${report.file}\``,
     `- Generated: ${report.generatedAt}`,
-    `- **Overall: ${icon[report.status]}**`,
+    `- **Technical QC: ${icon[report.status]}**`,
+    `- **Production readiness: ${report.production.state === 'blocked' ? 'BLOCKED' : 'READY FOR REVIEW (not approved — manual approval required)'}**`,
+    ...report.production.blockers.map((b) => `  - blocker: ${b}`),
     '',
     '| Check | Result | Detail |',
     '|---|---|---|',
-    ...report.checks.map((c) => `| ${c.title} | ${icon[c.status]} | ${c.detail.replace(/\|/g, '\\|')} |`),
+    ...report.checks.map((c) => `| ${c.title} | ${icon[c.status]}${c.blocksProduction && c.status === 'warn' ? ' (blocking)' : ''} | ${c.detail.replace(/\|/g, '\\|')} |`),
     '',
     report.previews.contactSheet ? `![contact sheet](${path.basename(report.previews.contactSheet)})` : '',
     '',
@@ -55,5 +60,5 @@ export function writeReport(report: QcReport, dir: string) {
 }
 
 export function summarize(spec: ProductionSpec, file: string, checks: CheckResult[], previews: QcReport['previews']): QcReport {
-  return { project: spec.id, title: `ARCHIVE ${String(spec.archiveNumber).padStart(3, '0')} — ${spec.title}`, generatedAt: new Date().toISOString(), status: overallStatus(checks), file, checks, previews };
+  return { project: spec.id, title: `ARCHIVE ${String(spec.archiveNumber).padStart(3, '0')} — ${spec.title}`, generatedAt: new Date().toISOString(), status: overallStatus(checks), production: { state: productionBlockers(checks).length ? 'blocked' : 'ready-for-review', blockers: productionBlockers(checks) }, file, checks, previews };
 }

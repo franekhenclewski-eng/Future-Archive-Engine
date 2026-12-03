@@ -8,6 +8,7 @@
  * exists) and (3) free of contradictory instructions (e.g. two overlapping
  * walks for one character, narration lines that cannot fit).
  */
+import { KOKORO_VOICES } from '../audio/tts/kokoro.js';
 import type { CharacterAction, PointRef, ProductionSpec, ShotSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
 import { environments, props as propCatalog, POST_CONTROLS } from '../3d/library/catalog.js';
@@ -25,7 +26,8 @@ export interface Issue {
 const BEAT_ORDER = ['hook', 'setup', 'development', 'escalation', 'climax', 'resolution'];
 const CAST_TARGET_SUFFIX = ['', '.head', '.eyes', '.hand', '.feet'];
 const PROP_TARGET_SUFFIX: Record<string, string[]> = { unit7: ['', '.core', '.plate'] };
-const VOICE_PROVIDERS = ['flite', 'file', 'silent'];
+/** Local, free providers. Anything else is an external adapter that needs approval. */
+const VOICE_PROVIDERS = ['kokoro', 'file', 'flite', 'silent'];
 
 export function countWords(s: string) {
   return s.split(/\s+/).filter(Boolean).length;
@@ -65,6 +67,8 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
   // ---------------------------------------------------------------- cast & voice & music
   for (const m of spec.cast) if (!characters[m.character]) err(`cast "${m.id}" uses unknown character "${m.character}"`);
   if (!VOICE_PROVIDERS.includes(spec.voice.provider)) warn(`voice provider "${spec.voice.provider}" is an external adapter — requires approval and configuration`);
+  if (spec.voice.provider === 'kokoro' && !KOKORO_VOICES[spec.voice.voice]) err(`unknown Kokoro voice "${spec.voice.voice}" (${Object.keys(KOKORO_VOICES).join(', ')})`);
+  if (spec.voice.provider === 'flite' || spec.voice.provider === 'silent') warn(`voice provider "${spec.voice.provider}" is a scratch/placeholder voice — the film will be blocked from production readiness`);
   if (!MUSIC_CUES[spec.music.cue]) err(`unknown music cue "${spec.music.cue}"`);
   const castIds = new Set(spec.cast.map((c) => c.id));
 

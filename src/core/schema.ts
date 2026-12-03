@@ -152,6 +152,8 @@ export const NarrationLine = z.object({
   spoken: z.string().min(1).optional(),
   /** Shot-local start time in seconds. */
   at: z.number().min(0),
+  /** Per-line pace multiplier on top of voice.rate (e.g. 0.92 for a weighty line). */
+  rate: z.number().min(0.7).max(1.3).optional(),
 });
 export type NarrationLine = z.infer<typeof NarrationLine>;
 
@@ -225,6 +227,8 @@ export const VoiceSpec = z.object({
   rate: z.number().positive().default(1),
   /** Post-processing chain id from the audio engine. */
   treatment: z.enum(['none', 'documentary', 'transmission']).default('documentary'),
+  /** Optional pitch shift in semitones (rubberband, formant-safe range ±2). */
+  pitch: z.number().min(-2).max(2).optional(),
 });
 
 export const Concept = z.object({

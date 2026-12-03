@@ -31,6 +31,34 @@ export const palette = {
 
 export type PaletteKey = keyof typeof palette;
 
+/**
+ * Wardrobe tokens (VISUAL_BIBLE.md §7). Worn, desaturated, institutional — never neon, never pure white.
+ * Each outfit family has a main colour, a panel/secondary colour and one functional accent.
+ */
+export const wardrobe = {
+  parkaOrange: palette.expeditionOrange,
+  parkaOlive: palette.parkaOlive,
+  parkaTrim: '#8c8a80',
+  biosuit: '#cfd3cb', // off-white coated fabric
+  biosuitPanel: '#55707a', // slate-teal reinforcement panels
+  biosuitSeal: '#2f3b40',
+  hazardTape: '#c49a3c', // dull amber hazard tape (practical, matches sodiumAmber family)
+  labCoat: '#cbc6b8',
+  sweater: '#3b4048',
+  coverall: '#3d4851', // technical uniform, slate navy
+  coverallPanel: '#2a3137',
+  reflective: '#b9bab2',
+  hardHat: '#cfc8b4',
+  civilianJacket: '#5a4a3c',
+  denim: '#34404e',
+  knit: '#7d7466',
+  trousers: '#2a2d31',
+  boots: '#1c1a18',
+  gloveDark: '#26292c',
+  gloveNitrile: '#3e5a60',
+  visorTint: '#1a2228',
+} as const;
+
 export const grade = {
   /** ACES filmic tonemapping exposure baseline. */
   exposure: 1.0,

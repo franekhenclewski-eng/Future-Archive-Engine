@@ -12,7 +12,7 @@ const tl = buildTimeline(spec);
 const lines: PlacedLine[] = spec.shots.flatMap((s, i) =>
   s.narration.map((n, k) => {
     const start = tl.shots[i].start + n.at;
-    return { lineId: `${s.id}-${k}`, shotId: s.id, text: n.text, spoken: n.spoken ?? n.text, start, end: start + 2.2, windowEnd: tl.shots[i].end, tempo: 1, file: '', provider: 'test', production: false, note: '' };
+    return { lineId: `${s.id}-${k}`, shotId: s.id, text: n.text, spoken: n.spoken ?? n.text, start, end: start + 2.2, windowEnd: tl.shots[i].end, tempo: 1, file: '', provider: 'test', tier: 'scratch' as const, production: false, note: '', pauses: [] };
   }),
 );
 

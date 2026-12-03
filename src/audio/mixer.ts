@@ -4,6 +4,7 @@
  * and limited. Writes stems, the final mix and a cue sheet (used by QC to
  * verify that every sound event is anchored to its shot).
  */
+import { PRODUCTION_TIERS, type VoiceTier } from './tts/provider.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ProductionSpec } from '../core/schema.js';
@@ -36,6 +37,8 @@ export interface SoundtrackResult {
   lines: PlacedLine[];
   cues: Cue[];
   loudness: { integrated: number; truePeak: number; appliedGainDb: number };
+  /** Voice tiers used by the narration (see src/audio/tts/provider.ts). */
+  voiceTiers: VoiceTier[];
   narrationIsProduction: boolean;
 }
 
@@ -170,5 +173,5 @@ export async function buildSoundtrack(spec: ProductionSpec, timeline: Timeline, 
     writeWav(stems[name], b.scale(dbToGain(appliedGainDb)), 's16');
   }
   fs.writeFileSync(path.join(opts.dir, 'cues.json'), JSON.stringify({ duration: total, lines, cues }, null, 2));
-  return { mixFile, stems, lines, cues, loudness: { ...after, appliedGainDb }, narrationIsProduction: lines.length > 0 && lines.every((l) => l.production) };
+  return { mixFile, stems, lines, cues, loudness: { ...after, appliedGainDb }, voiceTiers: [...new Set(lines.map((l) => l.tier))], narrationIsProduction: lines.length > 0 && lines.every((l) => PRODUCTION_TIERS.includes(l.tier)) };
 }

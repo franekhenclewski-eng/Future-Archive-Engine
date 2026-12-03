@@ -1,7 +1,8 @@
 /**
  * Quality Control. Every check inspects real artifacts (files on disk, the
  * decoded video, the measured audio) — nothing is inferred from the spec
- * alone. A film is only "ready" when no check fails.
+ * alone. Technical status (PASS/WARN/FAIL) and production readiness are reported
+ * separately; see productionBlockers().
  */
 import fs from 'node:fs';
 import type { ProductionSpec } from '../core/schema.js';
@@ -14,6 +15,7 @@ import type { LayoutBox } from '../editing/subtitles.js';
 import type { Cue } from '../audio/mixer.js';
 import type { PlacedLine } from '../audio/narration.js';
 import { measureLoudness } from '../audio/mixer.js';
+import { PRODUCTION_TIERS } from '../audio/tts/provider.js';
 
 export type CheckStatus = 'pass' | 'warn' | 'fail';
 
@@ -23,6 +25,8 @@ export interface CheckResult {
   status: CheckStatus;
   detail: string;
   data?: Record<string, unknown>;
+  /** A WARN that still blocks *production readiness* (e.g. scratch narration). Every FAIL blocks. */
+  blocksProduction?: boolean;
 }
 
 export interface QcInputs {
@@ -36,7 +40,7 @@ export interface QcInputs {
 }
 
 const ok = (id: string, title: string, detail: string, data?: Record<string, unknown>): CheckResult => ({ id, title, status: 'pass', detail, data });
-const warn = (id: string, title: string, detail: string, data?: Record<string, unknown>): CheckResult => ({ id, title, status: 'warn', detail, data });
+const warn = (id: string, title: string, detail: string, data?: Record<string, unknown>, blocksProduction = false): CheckResult => ({ id, title, status: 'warn', detail, data, blocksProduction });
 const fail = (id: string, title: string, detail: string, data?: Record<string, unknown>): CheckResult => ({ id, title, status: 'fail', detail, data });
 
 /** Time windows where uniform (white/black) frames are intentional: flashes and fades at ≥95%. */
@@ -284,18 +288,81 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     results.push(errors.length ? fail('logs', 'No errors in render logs', `${errors.length} error record(s): ${errors.slice(0, 3).map((e) => e.msg + ' ' + JSON.stringify(e.data ?? {})).join(' | ')}`) : ok('logs', 'No errors in render logs', `${q.logFiles.length} log file(s) scanned`));
   }
 
-  // 12. narration provenance (honesty: scratch TTS is never presented as final)
+  // 12. narration provenance — technical audio correctness is separate from production narration quality.
+  //     scratch (Flite) / placeholder (silence) voices never count as finished narration: this check then
+  //     WARNs and *blocks production readiness*, even if every other check passes.
   {
     const lines = q.cueSheet.lines;
-    const providers = [...new Set(lines.map((l) => l.provider))];
-    const production = lines.length > 0 && lines.every((l) => l.production);
-    results.push(
-      production
-        ? ok('narration', 'Narration is production audio', `providers: ${providers.join(', ')}`)
-        : warn('narration', 'Narration is production audio', `SCRATCH narration (${providers.join(', ')}). Replace with recorded or approved TTS voice before publishing.`),
-    );
+    const byTier = new Map<string, string[]>();
+    for (const l of lines) byTier.set(l.tier, [...(byTier.get(l.tier) ?? []), l.lineId]);
+    const summary = [...byTier.entries()].map(([t, ids]) => `${t}: ${ids.length}`).join(', ');
+    const providers = [...new Set(lines.map((l) => `${l.provider}${l.note ? ` (${l.note})` : ''}`))];
+    const nonProduction = lines.filter((l) => !PRODUCTION_TIERS.includes(l.tier));
+    const data = { tiers: Object.fromEntries(byTier), providers };
+    if (!lines.length) results.push(warn('narration', 'Narration source (voice tier)', 'film has no narration', data, true));
+    else if (nonProduction.length)
+      results.push(
+        warn(
+          'narration',
+          'Narration source (voice tier)',
+          `NOT PRODUCTION NARRATION — ${nonProduction.length}/${lines.length} line(s) use a ${[...new Set(nonProduction.map((l) => l.tier.toUpperCase()))].join('/')} voice (${summary}). ` +
+            `Technically correct audio, but blocks production readiness: record voice/ takes or use the local neural voice (provider "kokoro").`,
+          data,
+          true,
+        ),
+      );
+    else {
+      const neural = lines.some((l) => l.tier === 'neural');
+      results.push(ok('narration', 'Narration source (voice tier)', `${summary} — ${providers.join('; ')}${neural ? '. Synthetic (AI) voice: disclose it where the platform requires.' : ''}`, data));
+    }
+  }
+
+  // 13. narration intelligibility & placement, measured on the delivered mix with local speech recognition.
+  //     Each line is transcribed inside its own time window (with music/SFX/ambience present) and compared with
+  //     the script → proves the right words are audible at the times the captions show them.
+  {
+    const lines = q.cueSheet.lines.filter((l) => l.tier !== 'placeholder');
+    const { MODELS, modelCached, readAudio16k } = await import('../audio/models.js');
+    if (!lines.length) results.push(warn('intelligibility', 'Narration intelligible in the mix (ASR)', 'no spoken narration to verify'));
+    else if (!modelCached(MODELS.whisper) && process.env.FAE_OFFLINE === '1')
+      results.push(warn('intelligibility', 'Narration intelligible in the mix (ASR)', 'skipped: speech model not cached (npm run fae -- models fetch)', undefined, true));
+    else {
+      try {
+        const { transcribeRange, wordErrorRate } = await import('../audio/asr.js');
+        const audio = await readAudio16k(q.finalFile);
+        const per: Array<{ lineId: string; wer: number; heard: string }> = [];
+        for (const l of lines) {
+          const heard = await transcribeRange(audio, l.start - 0.06, l.end + 0.12);
+          per.push({ lineId: l.lineId, wer: Number(wordErrorRate(l.spoken, heard).toFixed(3)), heard });
+        }
+        const overall = wordErrorRate(lines.map((l) => l.spoken).join(' '), per.map((p) => p.heard).join(' '));
+        const worst = [...per].sort((a, b) => b.wer - a.wer)[0];
+        const bad = per.filter((p) => p.wer > 0.4);
+        const status: CheckStatus = overall <= 0.12 && !bad.length ? 'pass' : overall <= 0.3 ? 'warn' : 'fail';
+        results.push({
+          id: 'intelligibility',
+          title: 'Narration intelligible in the mix (ASR)',
+          status,
+          detail:
+            `word error rate ${(overall * 100).toFixed(1)}% over ${lines.length} lines (Whisper base.en on the final mix); worst ${worst.lineId} ${(worst.wer * 100).toFixed(0)}%` +
+            (bad.length ? `; unclear: ${bad.map((b) => `${b.lineId} heard "${b.heard}"`).join('; ')}` : ''),
+          data: { overallWer: Number(overall.toFixed(3)), lines: per },
+          blocksProduction: status !== 'pass',
+        });
+      } catch (e) {
+        results.push(warn('intelligibility', 'Narration intelligible in the mix (ASR)', `could not run speech recognition: ${(e as Error).message.slice(0, 200)}`, undefined, true));
+      }
+    }
   }
   return results;
+}
+
+/**
+ * Production readiness is separate from technical QC: a film is "ready for review" only when nothing FAILs and
+ * no blocking WARN remains. Even then it is *not* approved — a human runs `approve <id> film`.
+ */
+export function productionBlockers(results: CheckResult[]): string[] {
+  return results.filter((r) => r.status === 'fail' || (r.status === 'warn' && r.blocksProduction)).map((r) => `${r.status.toUpperCase()} ${r.title}`);
 }
 
 export function overallStatus(results: CheckResult[]): CheckStatus {

@@ -30,4 +30,6 @@ if ! node -e "require('playwright').chromium.executablePath()" >/dev/null 2>&1 |
 fi
 echo "· chromium ok"
 npm run -s build:runtime >/dev/null && echo "· 3D runtime built"
+# free local models (Kokoro TTS, Whisper ASR; Apache-2.0) — ~620 MB once, cached in assets/cache/hf (git-ignored)
+if npm run -s fae -- models fetch; then echo "· local speech models ready"; else echo "! could not fetch local speech models — films using provider "kokoro" cannot be voiced until they are fetched; retry: npm run fae -- models fetch" >&2; fi
 echo "setup complete — try: npm run check && npm run produce:archive-001"

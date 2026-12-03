@@ -5,7 +5,7 @@
 **Topic:** At a remote, abandoned research outpost, scientists discover a signal coming from a device that has not been built yet.  
 **Setting:** Meridian Station, Northern Ice Shelf, March 1987. A cold-war era polar listening station abandoned in 1981. Institutional two-tone concrete labs, analog instruments, phosphor screens, expedition-orange modules on stilts.  
 **Runtime:** 43.2 s · 11 shots · 1080x1920 @ 30 fps  
-**Voice:** flite/rms (documentary)
+**Voice:** kokoro/af_heart (documentary)
 
 ## Concept
 
