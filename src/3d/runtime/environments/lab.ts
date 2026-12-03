@@ -16,6 +16,7 @@ import { bbox, cylinder, mergeStatic, mesh, tube, worldBox, worldPlane } from '.
 import { createScreen, type Screen } from '../screens.js';
 import { glowSprite, lightCone, particleField, setConeOpacity } from '../atmosphere.js';
 import { labelTexture } from '../textures.js';
+import { cableTray, duct, pipeRun } from '../kit/architecture.js';
 
 const W = 10;
 const D = 14;
@@ -473,6 +474,11 @@ export function buildLab(ctx: BuildContext) {
   cableMesh.castShadow = true;
   cableMesh.receiveShadow = true;
   scene.add(cableMesh);
+
+  // overhead services from the shared kit: supply duct, cable tray to the racks, a pipe pair on the right wall
+  duct(ctx, M.surface('brushedSteel', { key: 'labDuct' }), [0.6, H - 0.25, 5.8], [0.6, H - 0.25, Z0 + 0.2], 0.55, 0.3);
+  cableTray(ctx, M.plain('tray', { color: '#7a7f80', metalness: 0.7, roughness: 0.4 }), rubber, [-3.9, H - 0.2, -2.6], [-3.9, H - 0.2, Z0 + 0.2], 0.35);
+  pipeRun(ctx, [M.plain('labPipe', { color: '#5d6a62', roughness: 0.5, metalness: 0.4 }), M.plain('labPipeIns', { color: '#b7b2a4', roughness: 0.9 })], [W / 2 - 0.15, 3.05, 5.8], [W / 2 - 0.15, 3.05, Z0 + 0.2], { count: 2, spacing: 0.15, radius: 0.045, valves: 1 });
 
   // ------------------------------------------------------------------ lighting rig
   const fixtures: Array<{ panel: THREE.Mesh; seed: number }> = [];

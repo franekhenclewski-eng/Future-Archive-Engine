@@ -10,6 +10,8 @@ import { clamp, fbm1, prng } from '../../core/math.js';
 import { bbox, cylinder, lathe, mesh } from './geometry.js';
 import { glowSprite, lightCone, setConeOpacity } from './atmosphere.js';
 import { labelTexture, radialTexture } from './textures.js';
+import * as K from './kit/equipment.js';
+import type { ScreenKind } from './screens.js';
 
 type PropBuilder = (ctx: BuildContext, p: PropPlacement) => THREE.Object3D;
 
@@ -341,7 +343,43 @@ const droppedFlashlight: PropBuilder = (ctx, p) => {
   return g;
 };
 
+// ------------------------------------------------------------------ kit props (asset library, src/3d/runtime/kit)
+const kitProps: Record<string, PropBuilder> = {
+  'lab-bench': (ctx, p) => K.labBench(ctx, Number(p.params.length ?? 2.4), prng(ctx.payload.seed + p.id.length)),
+  workbench: (ctx, p) => K.workbench(ctx, Number(p.params.length ?? 1.8), prng(ctx.payload.seed + p.id.length)),
+  'server-rack': (ctx, p) => K.serverRack(ctx, Number(p.params.variant ?? 0)).group,
+  crate: (ctx, p) => K.crate(ctx, [Number(p.params.w ?? 1), Number(p.params.h ?? 0.7), Number(p.params.d ?? 0.7)], p.params.stencil ? String(p.params.stencil) : undefined),
+  'gas-cylinders': (ctx, p) => K.gasCylinders(ctx, Number(p.params.count ?? 3)),
+  'tool-cart': (ctx, p) => K.toolCart(ctx, prng(ctx.payload.seed + p.id.length)),
+  stool: (ctx) => K.stool(ctx),
+  microscope: (ctx) => K.microscope(ctx),
+  centrifuge: (ctx) => K.centrifuge(ctx),
+  incubator: (ctx) => K.incubator(ctx),
+  'specimen-tank': (ctx, p) => {
+    ctx.controls.define(`${p.id}.glow`, 0.8);
+    ctx.controls.define(`${p.id}.anomaly`, 0);
+    const tk = K.specimenTank(ctx, 0.42, 1.75, p.id.length + 3);
+    ctx.onUpdate((t, c) => tk.set(c.controls.get(`${p.id}.glow`), t, c.controls.get(`${p.id}.anomaly`)));
+    return tk.group;
+  },
+  monitor: (ctx, p) => {
+    ctx.controls.define(`${p.id}.activity`, 1);
+    ctx.controls.define(`${p.id}.signal`, 0.3);
+    const kind = String(p.params.kind ?? 'telemetry') as ScreenKind;
+    const m = K.monitor(ctx, kind, Number(p.params.w ?? 0.6), Number(p.params.h ?? 0.4), { station: String(p.params.station ?? 'Meridian'), originYear: '', title: p.params.title ? String(p.params.title) : undefined }, { stand: true });
+    ctx.onUpdate((t, c) => K.drawMonitors([m.handle], t, c.controls.get(`${p.id}.activity`), c.controls.get(`${p.id}.signal`), c.controls.get('post.glitch')));
+    return m.group;
+  },
+  'wall-sign': (ctx, p) => {
+    const g = new THREE.Group();
+    const lines = String(p.params.text ?? 'NOTICE').split('|');
+    g.add(K.sign(ctx, lines, Number(p.params.w ?? 1.2), Number(p.params.h ?? 0.3), (String(p.params.style ?? 'room') as 'room' | 'hazard' | 'emergency')));
+    return g;
+  },
+};
+
 export const propBuilders: Record<string, PropBuilder> = {
+  ...kitProps,
   unit7,
   'teleprinter-note': note,
   'office-chair': chair,

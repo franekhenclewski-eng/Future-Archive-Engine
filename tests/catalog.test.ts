@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { environments } from '../src/3d/library/catalog.js';
+import { environments, props } from '../src/3d/library/catalog.js';
 import { SFX } from '../src/audio/sfx.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -44,6 +44,12 @@ describe('scene catalog ↔ runtime contract', () => {
       const controls = [...firstPreset.matchAll(/([a-zA-Z]+):/g)].map((m) => m[1]).sort();
       expect(controls, id).toEqual(Object.keys(environments[id].controls).sort());
     }
+  });
+
+  it('every catalog prop has a runtime builder', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'src/3d/runtime/props.ts'), 'utf8');
+    const reg = src.slice(src.indexOf('const kitProps'));
+    for (const id of Object.keys(props)) expect(new RegExp(`(^|\\s)'?${id}'?[:,]`, 'm').test(reg), id).toBe(true);
   });
 
   it('default ambiences exist and footsteps resolve to a sound', () => {
