@@ -1,0 +1,49 @@
+---
+name: 3d-scene-builder
+description: Build or modify 3D sets, props, materials and lighting presets in the Three.js runtime (src/3d) so they match the Visual Bible. Use when a story needs a new location or prop, when a set looks wrong in look-dev, or when adding animatable controls.
+---
+
+# 3D scene builder
+
+The runtime lives in `src/3d/runtime` and runs inside headless Chromium. The **contract** with stories is
+`src/3d/library/catalog.ts`; every anchor, control, preset and prop you add there must exist in the runtime and
+vice versa.
+
+## Adding or changing a set
+
+1. Catalog entry in `catalog.ts`: `id`, `scope` (control prefix, e.g. `lab`), `anchors` (named points stories use),
+   `controls` (animatable 0..1-ish values with a description), `lightingPresets` (default control values +
+   exposure), `footstepSurface`, `defaultAmbience`.
+2. Builder in `runtime/environments/<name>.ts` exporting `build<Name>(ctx: BuildContext)`; register it in
+   `runtime/main.ts`. Use the kit:
+   - `geometry.ts`: `worldBox` (bevelled, world-scaled UVs), `worldPlane`, `cylinder`, `tube`, `lathe`, `mergeStatic`
+     (merge static meshes per material to keep draw calls low — SwiftShader is CPU-bound).
+   - `materials.ts`: `ctx.materials.surface('concreteWall', {repeat})` etc. Procedural seeded PBR recipes; add a
+     recipe rather than loading textures.
+   - `screens.ts` animated CRT canvases; `atmosphere.ts` particles, light cones, glow sprites.
+3. Drive animation through the control bus: `ctx.controls.define('lab.power', 1)` and read
+   `ctx.controls.get(...)` inside `ctx.onUpdate((t) => …)`. Never use wall-clock time or `Math.random()` —
+   use `t` and `ctx.rand`.
+4. Lights: motivated sources only (VISUAL_BIBLE.md §3). Max 2 shadow-casting lights visible per shot; lights
+   with intensity ≈ 0 are hidden automatically.
+
+## Adding a prop
+
+Catalog entry (controls + documented `params`) + builder in `runtime/props.ts`. Register targets
+(`ctx.targets.set('<id>.part', object)`) for anything a camera or character should aim at, and add their suffixes
+to `PROP_TARGET_SUFFIX` in `src/story/validate.ts`.
+
+## Look-dev loop (mandatory for visual changes)
+
+```bash
+npx tsx src/cli/lookdev.ts archive-001-the-last-signal preview S04:2 S05:1.8 S10:2
+```
+Open the PNGs in `output/<id>/lookdev/` and judge against VISUAL_BIBLE.md: readable silhouettes, no blown
+highlights (bloom threshold 0.9), no floating objects (check contact shadows), believable scale (door 2.1 m,
+desk 0.9 m). Finish with one `final` still before rendering a film.
+
+## Performance budget (final quality, 4 vCPU)
+
+≤ 1.5 s/frame for interiors. Watch: shadow-casting lights, transparent overdraw (cones, particles), texture size
+(`quality.textureSize`). Changing anything under `src/3d`, `src/animation` or `src/core` changes the runtime
+hash and invalidates every cached shot.

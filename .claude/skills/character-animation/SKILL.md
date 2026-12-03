@@ -1,0 +1,47 @@
+---
+name: character-animation
+description: Define recurring characters and stage their actions (walks, work, reactions, held props) in shots, keeping them consistent across a film. Use when adding a character, blocking character movement in a shot, or fixing pose/foot-sliding/consistency problems.
+---
+
+# Character animation
+
+Files: `src/animation/characters.ts` (library), `src/animation/locomotion.ts` (pure walk solver shared with the
+footstep audio), `src/animation/runtime/character.ts` (rig + clips).
+
+## Consistency model
+
+A cast member in the spec (`cast: [{id: "lead", character: "ilse-maren", role}]`) always resolves to the same
+`CharacterDef`: height, build, skin, hair, coat colour and trim, accessories, gait. Never re-describe a
+character inside a shot. A wardrobe or look change is a new character definition with a story reason.
+
+New character: add a `CharacterDef` (height 1.55–1.95 m, `build` 0–1, palette colours from `style.ts`), then
+render a look-dev still next to an existing character to compare scale and style.
+
+## Staging actions (`shot.characters[].actions`)
+
+| clip | needs | notes |
+|---|---|---|
+| `idle` | – | breathing, weight shift |
+| `walk` | `path` (anchors/vectors), optional `speed` (m/s, default 1.0) | ramps in/out; heading follows the path; footsteps generated automatically |
+| `type` | target or position at a console | hands to keyboard height |
+| `reach` | `target` | arm IK-ish reach toward the target |
+| `look` | `target` | head/eyes layer, combines with other clips |
+| `stare` | `target` | frozen attention; use before a reveal |
+| `recoil` | `start` at the impact time | step back + arm raise; must not overlap an active walk (validator) |
+| `crouch-inspect` | target | knees bent, head down toward target |
+
+Clips blend over 0.4 s. `intensity` scales the pose amplitude. `holding: "flashlight"` adds a working
+spotlight (control `<cast>.flashlight` 0/1) — use it in dark presets, aim with `look`.
+
+## Rules of thumb
+
+- Walk distances at 1.0 m/s: 4 m ≈ 4.4 s including ramps. Check that a walk ends inside the shot (+ handle).
+- Place characters at anchors (`consoleOperator`, `doorInside`, `walkway`) to keep continuity between shots.
+- Climax reaction timing: `recoil.start` = `post.flash` key = `impact-boom.at` = `musicCut`.
+- Two characters in frame: offset them in depth, not just x, so silhouettes do not merge.
+
+## Debug
+
+`npx tsx src/cli/lookdev.ts <id> preview S03:0.5 S03:2.5 S03:4.2` — check feet on the floor, no sliding (step
+phase must match travel), arms not intersecting the torso, flashlight beam pointing where the head looks.
+Unit tests in `tests/audio.test.ts` assert that footsteps fall only while walking.

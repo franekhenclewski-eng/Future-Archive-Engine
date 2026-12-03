@@ -1,0 +1,107 @@
+# Future Archive — Visual Bible
+
+> The enforceable twin of this document is `src/core/style.ts`. When the two disagree, fix one of them in the
+> same change. New sections are welcome; keep each rule concrete enough that a shot can be checked against it.
+
+## 1. Identity in one sentence
+
+**A recovered archive file**: stylized, well-crafted 3D shot like a restrained documentary — real light, real
+lenses, patient camera, analog institutions confronting something that should not exist.
+
+| We are | We are not |
+|---|---|
+| Stylized-realistic 3D: simplified forms, physically lit, honest materials (concrete, painted steel, paper, rubber) | Roblox / mobile-game look, toy proportions, saturated plastic |
+| Cinematic framing, motivated light, 1–2 light sources per idea | Random effects, lens-flare showers, glow on everything |
+| Documentary presentation: captions, archive labels, timestamps, file stamps | Cyberpunk neon, hologram UI, sci-fi HUDs |
+| Calm, deliberate motion that escalates | Chaotic animation, whip-pans for their own sake |
+| One consistent cast per file, same faces and wardrobe in every shot | Characters that change between shots |
+
+## 2. Colour — every hue carries meaning
+
+| Token | Hex | Meaning / use |
+|---|---|---|
+| graphite / basalt | `#1a1d21` / `#2a2f35` | Shadows, machinery, night interiors |
+| concrete / concreteLight | `#6e6f6b` / `#9c9a92` | Walls, floors, institutional world |
+| institutionalGreen | `#4f5d52` | Lower wall paint (two-tone corridors of the 1970s–80s) |
+| paperWhite | `#d9d2c3` | Aged paper, upper wall paint, label text |
+| expeditionOrange | `#b5562b` | Station modules, parkas — faded, never neon |
+| parkaOlive | `#4a4b3a` | Secondary wardrobe |
+| **sodiumAmber** | `#ffb35c` | **Human practical light** — lamps, windows, safety lights; accent for numbers in captions |
+| **phosphorGreen** | `#9dffb0` | **Instruments, measurement, the known** — CRT traces, terminals |
+| **coldMoon** | `#7d9bc4` | **Exterior, isolation, night** |
+| **alarmRed** | `#ff3b2f` | **Danger** — alarms, beacons, the REC dot in the archive header |
+| **anomalyViolet** | `#c9b8ff` | **The impossible. Only ever used for the anomaly itself.** If it appears, the audience should feel it |
+
+Rules:
+- A frame has one dominant temperature and at most one accent hue.
+- Violet never appears before the anomaly is introduced and never on props that are "normal".
+- The climax may break the palette (white flash) — once per film.
+
+## 3. Light
+
+- **Motivated sources only**: ceiling fixtures, desk lamps, CRT screens, flashlights, the device, moonlight,
+  windows. If a light cannot be pointed at in the set, it does not exist (exception: a weak hemisphere fill
+  that keeps blacks readable on phone screens).
+- **Lighting presets** tell the story arc: `dormant` (emergency only) → `flashlights` (human intrusion) →
+  `work` (power restored) → `anomaly` (flicker, device dominant) → `aftermath` (dust, partial power).
+  Exterior: `night`, `storm`.
+- Haze cones are subtle (they fade along their axis); they suggest air, not fog machines.
+- Exposure is set per preset; shots inside a scene must match within ±0.3 stops unless the story changes light.
+
+## 4. Grade (applied to every frame in `post.ts`)
+
+ACES filmic tone mapping → bloom (strength 0.32, radius 0.42, threshold 0.9) → **ArchiveGrade**:
+saturation 0.86, contrast 1.06, split tone (cool shadows `0.93/1.00/1.08`, warm highlights `1.05/1.00/0.94`),
+vignette 0.32, film grain 0.055, chromatic aberration 0.0012. Flash, glitch and fade are story controls
+(`post.flash`, `post.glitch`, `post.fade`), not decoration.
+
+## 5. Camera & lenses
+
+Full-frame-equivalent focal lengths on a vertical 9:16 sensor (see [docs/CAMERA.md](docs/CAMERA.md)).
+
+| Shot size | Lens range | Typical use |
+|---|---|---|
+| extreme-wide | 14–28 mm | Establishing the station, aftermath tableau |
+| wide | 18–35 mm | Entering a room, geography |
+| medium-wide / medium | 24–50 mm | People at work, two-shots |
+| medium-close / close | 35–85 mm | Reactions, discovery |
+| extreme-close / insert | 40–120 mm | Instruments, serial plates, notes — the evidence |
+| pov | 18–32 mm | Rarely; a character's look |
+
+- Moves are slow and motivated: dolly-in for discovery, crane for revelation, orbit for "something is wrong
+  here", track to follow a person. Handheld 0.15–0.4 for documentary presence; raise it with tension.
+- Dutch roll only from escalation onwards (≤ 5°).
+- Vertical composition: subject in the upper-middle third; keep the bottom 22% for captions and platform UI.
+
+## 6. Sets & props
+
+- Analog research world, circa 1970–1990: concrete, two-tone paint, racks, tape, CRTs, teleprinters, cables
+  on the floor, labels, stopped clocks. Wear and dirt are procedural and seeded.
+- The anomalous device is clean, machined and quiet — it is the only object that looks *newer* than the room.
+- Evidence must be readable: serial plates, notes and screens are framed as inserts with ≥ 40 mm lenses.
+
+## 7. Characters
+
+- Adult professionals in expedition gear; stylized-realistic proportions derived from height (no big heads,
+  no toy hands). Muted, believable skin tones and wardrobe from the palette.
+- Same character definition in every shot (`src/animation/characters.ts`). Wardrobe changes need a story reason.
+- Acting is restrained: walk, work, look, stare, recoil. Never cartoon timing.
+
+## 8. Typography & graphics
+
+| Element | Font | Size @1080w | Position |
+|---|---|---|---|
+| Captions | Inter SemiBold, `#F2EEE6`, 4 px outline | 64 px, ≤ 2 lines, ≤ 818 px wide | Bottom-centre, baseline y≈1415 |
+| Archive header | JetBrains Mono Bold + red ● | 30 px | Top-left of safe area |
+| Timestamp | JetBrains Mono | 30 px | Top-right of safe area |
+| Location / title card | JetBrains Mono Bold + amber rule | 64 / 30 px | Centre-low |
+| File stamp | JetBrains Mono on dark plate | 26 px | Top-centre |
+| End card | JetBrains Mono Bold, red sub-line | 64 / 30 px | Centre |
+
+Numbers and years inside captions are accented in sodium amber. **Safe area**: x 72–930, y 200–1490 — QC
+fails a film if any caption or graphic leaves it.
+
+## 9. Motion & pacing
+
+Shots 1.2–7 s; hook ≤ 3 s of setup before the first line; at least 4 different shot sizes per film; cuts by
+default, dissolves for time/place changes, one white flash at the climax, slow fade at the end.
