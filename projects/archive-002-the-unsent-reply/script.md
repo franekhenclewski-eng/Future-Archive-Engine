@@ -5,7 +5,7 @@
 **Topic:** A radio telescope array receives a reply to a message nobody has sent yet  
 **Setting:** Tamsin Deep Array, Salt Basin, Aug 2038. A near-future radio telescope array on a salt flat: eight 12 m dishes, a monitoring centre with a curved monitor wall, an optical dome on the ridge.  
 **Runtime:** 38.4 s · 10 shots · 1080x1920 @ 30 fps  
-**Voice:** kokoro/af_bella (documentary)
+**Voice:** kokoro/af_heart (documentary)
 
 ## Concept
 

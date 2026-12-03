@@ -1,0 +1,63 @@
+# Render engine
+
+**Purpose.** Draw the pictures. A Three.js runtime (sets, props, lights, cameras, post-processing, characters) is
+bundled with Vite and driven frame by frame in headless Chromium on SwiftShader.
+
+## Public interface
+
+`src/engines/render/index.ts` (Node, no browser):
+
+| Export | Meaning |
+|---|---|
+| `environments`, `props`, `resolveAnchor`, `POST_CONTROLS` | the asset catalog: the contract between the story validator and the runtime |
+| `QUALITY`, `WORKER_MEMORY_MB`, `QualityName`, `QualityProfile` | final / preview / draft profiles and per-worker memory |
+
+`src/engines/render/host/index.ts` (loads Playwright):
+
+| Export | Input → output |
+|---|---|
+| `ensureRuntimeBuilt(log)` | builds `dist/runtime` if its sources changed → **bundle hash** (render cache key) |
+| `RuntimeSession`, `renderShot({...})` | spec + shot + quality → `output/<id>/shots/<q>/<shot>.mp4` (+ inspection samples for QC framing) |
+| `renderStills(spec, requests, quality, dir)` | look-dev PNGs |
+
+## Inputs and outputs
+
+- Inputs: a validated spec, quality profile, runtime bundle.
+- Outputs: per-shot intermediates (x264 CRF 12), stills, framing samples (`FAE.inspect`).
+
+## Dependencies
+
+character (rig and locomotion inside the same browser bundle; the only two-way pair, allowed by the architecture
+test), core, lib/media (ffmpeg, encoding args). No network. Chromium comes pre-installed (Playwright 1.63 pinned).
+
+## Errors and logging
+
+Browser console errors and page errors are logged per shot and counted; a shot whose frame count or size does not
+match is re-rendered (`verifyShotFile` in the pipeline). Transient browser failures are retried by the runner.
+
+## Cache
+
+Shot key = visual fields of the shot + render frames + cast definitions + **bundle hash** + quality + seed.
+The bundle hash is taken from the built files, so edits that do not change the bundle (comments, Node-only core
+modules) do not re-render anything; narration/caption/sound edits never re-render.
+
+## Tests
+
+`tests/catalog.test.ts`, `tests/optics.test.ts`, `tests/pipeline.test.ts`, `tests/pipeline-v2.test.ts`,
+`tests/encode.test.ts`.
+
+## Changelog
+
+- 2.0.0 — GTAO, thin-lens DOF, PMREM reflections, six new sets, modular kit (production upgrade).
+- 2.0.0+contract 1.0.0 — public entries; encoding args moved to `src/lib/media/encoding.ts`; render cache keyed
+  by the built bundle hash instead of the source hash.
+
+## Versioning and rollback
+
+- Implementation version and contract version live in `src/engines/render/manifest.ts` (rules: `src/core/engine.ts`).
+- Bump `version` with every change to this engine and add a line to the changelog below.
+- Bump `contract` MAJOR when a public export of `src/engines/render/index.ts` changes incompatibly, then update the `dependsOn`
+  range of every dependant and run `npm run fae -- engines`.
+- Roll back this engine alone: `git checkout <commit> -- src/engines/render` then `npm run check` and
+  `npm run fae -- engines`. The architecture test fails if the rolled-back code imports an engine its manifest
+  does not declare; the registry fails if contracts no longer match.

@@ -33,7 +33,7 @@ export interface HistoryEntry {
   output?: { file: string; sha256: string; bytes: number; duration: number };
   error?: string;
   /** versions of the code that produced this run (asset versioning) */
-  engine?: { engine: string; git: string; dirty: boolean; runtime: string; node: string };
+  engine?: { engine: string; git: string; dirty: boolean; runtime: string; node: string; engines?: Record<string, string> };
   /** where the render time went: rendered vs cached shots, workers, ms per frame */
   timing?: { render: { rendered: string[]; cached: string[]; framesRendered: number; seconds: number; workers: number; limitedBy: string; msPerFrame: number | null } };
 }

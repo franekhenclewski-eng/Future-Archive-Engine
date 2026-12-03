@@ -1,0 +1,4 @@
+{
+  "$comment": "Which optional engines are switched off. Required engines cannot be disabled (checked by `npm run fae -- engines`).",
+  "disabled": []
+}

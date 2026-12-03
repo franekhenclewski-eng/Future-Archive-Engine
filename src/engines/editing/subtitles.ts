@@ -11,7 +11,7 @@
 import type { ProductionSpec, Overlay } from '../../core/schema.js';
 import type { Timeline } from '../../core/timeline.js';
 import { palette, safeArea, typography } from '../../core/style.js';
-import type { PlacedLine } from '../audio/narration.js';
+import type { PlacedLine } from '../audio/index.js';
 import { fontFamily, textWidth, wrap } from './text.js';
 
 export interface LayoutBox {

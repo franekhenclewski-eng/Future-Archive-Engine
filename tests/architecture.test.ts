@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ENGINES } from '../src/pipeline/engines.js';
 
 interface Edge { to: string; typeOnly: boolean; dynamic: boolean }
 
@@ -38,21 +39,27 @@ export function areaOf(file: string): string {
   return ['engines', 'integrations', 'lib'].includes(p[1]) ? `${p[1]}/${p[2]}` : p[1];
 }
 
-/** Which areas each area may import. Everything not listed is a boundary violation. */
+const engineArea = (id: string) => (ENGINES.find((m) => m.id === id)?.kind === 'integration' ? `integrations/${id}` : `engines/${id}`);
+
+/**
+ * Which areas each area may import. Engines and integrations: core, lib and exactly the engines their manifest
+ * declares in `dependsOn` — so a manifest cannot silently drift from the code. Everything else is a violation.
+ */
 const ALLOWED: Record<string, string[]> = {
   core: [],
   'lib/media': ['core'],
-  'integrations/models': ['core', 'lib/media'],
-  // render ⇄ character: the character runtime is part of the one browser bundle (see docs/ARCHITECTURE.md).
-  'engines/render': ['core', 'lib/media', 'engines/character'],
-  'engines/character': ['core', 'engines/render'],
-  'engines/audio': ['core', 'lib/media', 'integrations/models', 'engines/render', 'engines/character'],
-  'engines/editing': ['core', 'lib/media', 'engines/audio'],
-  'engines/story': ['core', 'engines/render', 'engines/character', 'engines/audio'],
-  'engines/qc': ['core', 'lib/media', 'integrations/models', 'engines/audio', 'engines/editing', 'engines/story', 'engines/render', 'engines/character'],
-  pipeline: ['core', 'lib/media', 'integrations/models', 'engines/render', 'engines/character', 'engines/audio', 'engines/editing', 'engines/story', 'engines/qc'],
+  ...Object.fromEntries(ENGINES.map((m) => [engineArea(m.id), ['core', 'lib/media', ...Object.keys(m.dependsOn).map(engineArea)]])),
+  pipeline: ['core', 'lib/media', ...ENGINES.map((m) => engineArea(m.id))],
   cli: ['*'],
 };
+
+/** Browser-bundle code (render runtime + character rig + catalog) imports render/character files directly. */
+const BUNDLE_DIRS = ['src/engines/render/runtime/', 'src/engines/render/library/', 'src/engines/character/'].map((d) => d.split('/').join(path.sep));
+// public entries: index.ts, render/host/index.ts (browser driver) and manifest.ts (read by the registry without loading the engine)
+const ENTRIES = new Set([
+  ...ENGINES.flatMap((m) => [path.normalize(m.entry), path.join(path.dirname(m.entry), 'manifest.ts')]),
+  path.normalize('src/engines/render/host/index.ts'),
+]);
 
 describe('architecture', () => {
   const g = sourceGraph();
@@ -77,6 +84,30 @@ describe('architecture', () => {
       }
     }
     expect(violations).toEqual([]);
+  });
+
+  it('other areas reach an engine only through its public entry (index.ts)', () => {
+    const violations: string[] = [];
+    for (const [f, es] of Object.entries(g)) {
+      const a = areaOf(f);
+      for (const e of es) {
+        const b = areaOf(e.to);
+        if (b === a || !/^(engines|integrations)\//.test(b) || ENTRIES.has(e.to)) continue;
+        if (BUNDLE_DIRS.some((d) => f.startsWith(d)) && (b === 'engines/render' || b === 'engines/character')) continue;
+        violations.push(`${f} → ${e.to} (use ${[...ENTRIES].find((x) => x.startsWith(path.join('src', b))) ?? 'its index.ts'})`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it('every engine has a manifest, an entry point and maintenance docs', () => {
+    const missing: string[] = [];
+    for (const m of ENGINES) {
+      for (const f of [m.entry, m.docs, path.join(path.dirname(m.entry), 'manifest.ts')]) if (!fs.existsSync(f)) missing.push(`${m.id}: ${f}`);
+    }
+    const dirs = [...fs.readdirSync('src/engines').map((d) => `engines/${d}`), ...fs.readdirSync('src/integrations').map((d) => `integrations/${d}`)];
+    for (const d of dirs) if (!ENGINES.some((m) => engineArea(m.id) === d)) missing.push(`${d}: not registered in src/pipeline/engines.ts`);
+    expect(missing).toEqual([]);
   });
 
   it('has no runtime import cycles between files', () => {

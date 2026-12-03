@@ -1,0 +1,7 @@
+/**
+ * Public interface of the character engine (Node side). The in-browser rig (./runtime) is part of the render
+ * runtime bundle and is imported by it directly. Contract: see manifest.ts.
+ */
+export { manifest } from './manifest.js';
+export { characters, OUTFIT_BASES, HEADGEAR, GEAR, type CharacterDef, type Outfit } from './characters.js';
+export { evaluateLocomotion, footstepTimes, STEP_LENGTH, DEFAULT_WALK_SPEED } from './locomotion.js';

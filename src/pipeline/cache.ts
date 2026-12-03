@@ -14,10 +14,11 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import type { ProductionSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
-import { characters } from '../engines/character/characters.js';
+import { characters } from '../engines/character/index.js';
 import { run } from '../lib/media/ffmpeg.js';
-import type { QualityName } from '../engines/render/profiles.js';
+import type { QualityName } from '../engines/render/index.js';
 import { fileSha256, hashJson } from './production.js';
+import { engineVersions } from './engines.js';
 
 /** Shot fields that never reach the 3D runtime's pixels. */
 export const NON_VISUAL_SHOT_FIELDS = ['beat', 'description', 'narration', 'audio', 'overlays', 'story', 'transitionOut'] as const;
@@ -100,8 +101,11 @@ export interface EngineVersion {
   engine: string;
   git: string;
   dirty: boolean;
+  /** Render-runtime bundle hash (what render cache keys use). */
   runtime: string;
   node: string;
+  /** SemVer of every engine and integration (each engine manifest.ts). */
+  engines: Record<string, string>;
 }
 
 /** Everything that identifies the code that produced an output. */
@@ -115,7 +119,7 @@ export function engineVersion(runtimeHash: string): EngineVersion {
   } catch {
     /* not a git checkout */
   }
-  return { engine: pkg.version, git, dirty, runtime: runtimeHash, node: process.version };
+  return { engine: pkg.version, git, dirty, runtime: runtimeHash, node: process.version, engines: engineVersions() };
 }
 
 /**

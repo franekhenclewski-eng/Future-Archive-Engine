@@ -1,0 +1,52 @@
+# Story engine
+
+**Purpose.** Turn a topic into a draft production spec, and judge any spec: structure, references, timing, story
+quality. It never approves anything.
+
+## Public interface (`src/engines/story/index.ts`)
+
+| Export | Input → output |
+|---|---|
+| `generateStory({id, topic, archiveNumber?, seed?, structure?, world?, title?})` | topic → `{spec, candidates, …}` (structures × worlds × stage tables → composer → critique → scoring) |
+| `generateProject(...)` | legacy single-template generator (`--legacy`) |
+| `validateSpec(spec)` | spec → `Issue[]` (errors block a production, warnings are reported) |
+| `critiqueSpec(spec)` | spec → `Critique` (scores and findings; also run inside `validate`) |
+| `renderScript(spec)` | spec → `script.md` text (what the user approves) |
+| `composeStory`, `speakable`, `STRUCTURES`, `WORLDS`, `rankStructures`, `pickWorld` | building blocks used by look-dev tools |
+| `modelFromEnv`, `refineNarration` | optional narration rewording through a **loopback-only** local LLM; every proposal is re-checked |
+
+## Inputs and outputs
+
+- Inputs: topic text, seed, optional structure/world/title; or an existing `projects/<id>/project.json`.
+- Outputs: `projects/<id>/project.json`, `concepts.md`, `script.md`; validation issues on stdout and in the run log.
+
+## Dependencies
+
+render (asset catalog: sets, anchors, props), character (character library), audio (SFX ids, music cues, voices),
+core (schema, timeline, style). Config: `config/series.json` (series narrator voice). Env: `FAE_LLM_URL`,
+`FAE_LLM_MODEL` (optional, loopback only).
+
+## Errors and logging
+
+Validation never throws: it returns issues. `generateStory` throws on an unknown structure/world id. The pipeline's
+`validate` stage logs every issue and fails on errors.
+
+## Tests
+
+`tests/story-engine.test.ts`, `tests/generator.test.ts`, `tests/validate.test.ts`.
+
+## Changelog
+
+- 2.0.0 — nine structures, five worlds, critique and scoring, operator titles, LLM adapter (production upgrade).
+- 2.0.0+contract 1.0.0 — public entry `index.ts`; `Issue`/`countWords` moved to `text.ts` (cycle removed); one
+  series narrator from `config/series.json`; validator warns when an episode's voice differs from it.
+
+## Versioning and rollback
+
+- Implementation version and contract version live in `src/engines/story/manifest.ts` (rules: `src/core/engine.ts`).
+- Bump `version` with every change to this engine and add a line to the changelog below.
+- Bump `contract` MAJOR when a public export of `src/engines/story/index.ts` changes incompatibly, then update the `dependsOn`
+  range of every dependant and run `npm run fae -- engines`.
+- Roll back this engine alone: `git checkout <commit> -- src/engines/story` then `npm run check` and
+  `npm run fae -- engines`. The architecture test fails if the rolled-back code imports an engine its manifest
+  does not declare; the registry fails if contracts no longer match.

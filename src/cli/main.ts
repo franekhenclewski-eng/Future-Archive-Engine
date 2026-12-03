@@ -11,9 +11,8 @@ import os from 'node:os';
 import { Logger } from '../core/logger.js';
 import { outDir, paths, projectDir } from '../core/paths.js';
 import { buildTimeline } from '../core/timeline.js';
-import { QUALITY, type QualityName } from '../engines/render/profiles.js';
-import { validateSpec } from '../engines/story/validate.js';
-import { renderScript } from '../engines/story/script.js';
+import { QUALITY, type QualityName } from '../engines/render/index.js';
+import { validateSpec, renderScript } from '../engines/story/index.js';
 import { approve, fileSha256, loadRecord, loadSpec, scriptHash } from '../pipeline/production.js';
 import { runPipeline, STAGES, type StageName } from '../pipeline/runner.js';
 import { parseArgs } from './args.js';
@@ -59,6 +58,11 @@ Models (free, local, CPU)
   models fetch                                          download them once into assets/cache/hf (~620 MB)
   voices                                                list the curated neural narration voices
 
+Engines & configuration
+  engines                                               engine/integration versions, contracts, dependencies and the
+                                                        compatibility check (exit 1 if the set is inconsistent)
+  config                                                series config, disabled engines and FAE_* environment variables
+
 Queue
   queue add <id> [--quality q]                          queue a production
   queue list                                            show the queue
@@ -96,18 +100,44 @@ async function main() {
       console.log(HELP);
       return;
 
+    case 'engines': {
+      const { engineStatus } = await import('../pipeline/engines.js');
+      const st = engineStatus();
+      for (const m of st.manifests) {
+        const deps = Object.entries(m.dependsOn).map(([d, r]) => `${d} ${r}`).join(', ') || '—';
+        const state = st.disabled.includes(m.id) ? 'DISABLED' : m.required ? 'required' : 'optional';
+        console.log(`${m.id.padEnd(10)} v${m.version.padEnd(7)} contract ${m.contract.padEnd(6)} ${state.padEnd(9)} deps: ${deps}`);
+        console.log(`${''.padEnd(10)} ${m.purpose}`);
+      }
+      if (st.problems.length) {
+        console.log('\nINCOMPATIBLE:');
+        for (const p of st.problems) console.log(`  ${p.engine}: ${p.message}`);
+        process.exitCode = 1;
+      } else console.log('\ncompatibility: OK');
+      return;
+    }
+
+    case 'config': {
+      const { loadSeriesConfig, loadEnginesConfig, ENV_VARS } = await import('../core/config.js');
+      console.log('config/series.json:', JSON.stringify(loadSeriesConfig(), null, 2));
+      console.log('config/engines.json:', JSON.stringify(loadEnginesConfig()));
+      console.log('\nenvironment (values of FAE_* shown only as set/unset):');
+      for (const [k, d] of Object.entries(ENV_VARS)) console.log(`  ${k.padEnd(17)} ${process.env[k] !== undefined ? 'set  ' : 'unset'}  ${d}`);
+      return;
+    }
+
     case 'new': {
       const [id] = positional;
       const topic = opt('topic');
       if (!id || !topic) throw new Error('usage: new <id> --topic "<topic>"');
-      const { generateProject } = await import('../engines/story/generator.js');
+      const { generateProject } = await import('../engines/story/index.js');
       // titles already used by other files in the series (the generator penalises repeats)
       const usedTitles = fs
         .readdirSync(paths.projects)
         .filter((d) => d !== id && fs.existsSync(path.join(paths.projects, d, 'project.json')))
         .map((d) => JSON.parse(fs.readFileSync(path.join(paths.projects, d, 'project.json'), 'utf8')).title as string);
       const base = { id, topic, archiveNumber: Number(opt('archive') ?? 0) || undefined, seed: Number(opt('seed') ?? 0) || undefined, usedTitles };
-      const r = flag('legacy') ? generateProject(base) : (await import('../engines/story/engine.js')).generateStory({ ...base, structure: opt('structure'), world: opt('world'), title: opt('title') });
+      const r = flag('legacy') ? generateProject(base) : (await import('../engines/story/index.js')).generateStory({ ...base, structure: opt('structure'), world: opt('world'), title: opt('title') });
       const dir = projectDir(id);
       if (fs.existsSync(path.join(dir, 'project.json')) && !flag('overwrite')) throw new Error(`${dir}/project.json exists (use --overwrite)`);
       fs.mkdirSync(dir, { recursive: true });
@@ -123,7 +153,7 @@ async function main() {
 
     case 'refine': {
       const spec = loadSpec(positional[0]);
-      const { modelFromEnv, refineNarration } = await import('../engines/story/llm.js');
+      const { modelFromEnv, refineNarration } = await import('../engines/story/index.js');
       const model = modelFromEnv();
       if (!model) throw new Error('no local model configured: start an OpenAI-compatible server on this machine (llama.cpp, Ollama, LM Studio) and set FAE_LLM_URL=http://127.0.0.1:<port>/v1 — see docs/STORY_RULES.md');
       const r = await refineNarration(spec, model);
@@ -136,8 +166,8 @@ async function main() {
     }
 
     case 'structures': {
-      const { STRUCTURES } = await import('../engines/story/structures.js');
-      const { WORLDS } = await import('../engines/story/worlds.js');
+      const { STRUCTURES } = await import('../engines/story/index.js');
+      const { WORLDS } = await import('../engines/story/index.js');
       console.log('Narrative structures');
       for (const st of Object.values(STRUCTURES)) console.log(`  ${st.id.padEnd(28)} ${st.summary} [ending: ${st.ending}]`);
       console.log('\nStory worlds');
@@ -204,7 +234,7 @@ async function main() {
     case 'stills': {
       const [id, ...shots] = positional;
       const spec = loadSpec(id);
-      const { renderStills } = await import('../engines/render/host/stills.js');
+      const { renderStills } = await import('../engines/render/host/index.js');
       const files = await renderStills(
         spec,
         shots.map((s) => ({ shotId: s.split(':')[0], time: Number(s.split(':')[1] ?? 1) })),
@@ -244,9 +274,9 @@ async function main() {
     }
 
     case 'models': {
-      const { MODELS, modelCached, modelCacheDir } = await import('../integrations/models/models.js');
+      const { MODELS, modelCached, modelCacheDir } = await import('../integrations/models/index.js');
       if (positional[0] === 'fetch') {
-        const { configureTransformers } = await import('../integrations/models/models.js');
+        const { configureTransformers } = await import('../integrations/models/index.js');
         for (const m of Object.values(MODELS)) {
           if (modelCached(m)) {
             console.log(`✓ ${m.id} cached`);
@@ -254,8 +284,8 @@ async function main() {
           }
           console.log(`· downloading ${m.repo} (~${m.approxMB} MB, ${m.licence})`);
           await configureTransformers(m);
-          if (m.id === 'kokoro') await (await import('../engines/audio/tts/kokoro.js')).warmKokoro();
-          else await (await import('../integrations/models/asr.js')).transcribe(new Float32Array(16000));
+          if (m.id === 'kokoro') await (await import('../engines/audio/index.js')).warmKokoro();
+          else await (await import('../integrations/models/index.js')).transcribe(new Float32Array(16000));
           console.log(modelCached(m) ? `✓ ${m.id} cached` : `✗ ${m.id} download incomplete`);
         }
       } else if (!positional[0] || positional[0] === 'status') {
@@ -266,7 +296,7 @@ async function main() {
     }
 
     case 'voices': {
-      const { KOKORO_VOICES } = await import('../engines/audio/tts/kokoro.js');
+      const { KOKORO_VOICES } = await import('../engines/audio/index.js');
       for (const [id, v] of Object.entries(KOKORO_VOICES)) console.log(`${id.padEnd(10)} ${JSON.stringify(v)}`);
       return;
     }

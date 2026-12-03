@@ -1,0 +1,9 @@
+/**
+ * Public interface of the render engine — the Node-side contract: asset catalog (shared with the validator)
+ * and quality profiles. The renderer process API (Chromium, Playwright) is in ./host/index.ts so that importing
+ * the catalog never loads a browser driver. Contract: see manifest.ts.
+ */
+export { manifest } from './manifest.js';
+export { environments, props, resolveAnchor, POST_CONTROLS, type EnvironmentEntry, type PropEntry, type FootstepSurface } from './library/catalog.js';
+export { QUALITY, WORKER_MEMORY_MB, type QualityName } from './profiles.js';
+export type { QualityProfile } from './runtime/context.js';

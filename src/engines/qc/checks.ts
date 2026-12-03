@@ -11,14 +11,12 @@ import { sampleTrack } from '../../core/math.js';
 import { safeArea, mix as MIX } from '../../core/style.js';
 import { readLog } from '../../core/logger.js';
 import { parseRate, probe, run } from '../../lib/media/ffmpeg.js';
-import type { LayoutBox } from '../editing/subtitles.js';
-import type { Cue } from '../audio/mixer.js';
-import type { PlacedLine } from '../audio/narration.js';
-import { measureLoudness } from '../audio/mixer.js';
-import { PRODUCTION_TIERS } from '../audio/tts/provider.js';
+import type { LayoutBox } from '../editing/index.js';
+import { type Cue, type PlacedLine, measureLoudness, PRODUCTION_TIERS } from '../audio/index.js';
 import { spawn } from 'node:child_process';
 import { deadAir, exposureVerdict, framingIssues, lumaStats, type CharacterViewSample, type LumaStats } from './analysis.js';
-import type { Critique } from '../story/critique.js';
+import type { Critique } from '../story/index.js';
+import { offline } from '../../core/config.js';
 
 export type CheckStatus = 'pass' | 'warn' | 'fail';
 
@@ -353,13 +351,13 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
   //     the script → proves the right words are audible at the times the captions show them.
   {
     const lines = q.cueSheet.lines.filter((l) => l.tier !== 'placeholder');
-    const { MODELS, modelCached, readAudio16k } = await import('../../integrations/models/models.js');
+    const { MODELS, modelCached, readAudio16k } = await import('../../integrations/models/index.js');
     if (!lines.length) results.push(warn('intelligibility', 'Narration intelligible in the mix (ASR)', 'no spoken narration to verify'));
-    else if (!modelCached(MODELS.whisper) && process.env.FAE_OFFLINE === '1')
+    else if (!modelCached(MODELS.whisper) && offline())
       results.push(warn('intelligibility', 'Narration intelligible in the mix (ASR)', 'skipped: speech model not cached (npm run fae -- models fetch)', undefined, true));
     else {
       try {
-        const { transcribeRange, wordErrorRate } = await import('../../integrations/models/asr.js');
+        const { transcribeRange, wordErrorRate } = await import('../../integrations/models/index.js');
         const audio = await readAudio16k(q.finalFile);
         const per: Array<{ lineId: string; wer: number; heard: string }> = [];
         for (const l of lines) {

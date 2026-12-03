@@ -12,15 +12,15 @@
  * story-architect skill) refines it before script approval.
  */
 import type { z } from 'zod';
-import { parseProductionSpec, type CameraRig, type Concept, type Overlay, type PointRef, type ProductionSpec, type ShotSpec as ShotSpecSchema, type Track, type Vec3 } from '../../core/schema.js';
-import type { CharacterPlacement as CharacterPlacementZ, PropPlacement as PropPlacementZ, SfxCue as SfxCueZ, ShotSpec as ShotSpecZ } from '../../core/schema.js';
+import { parseProductionSpec, type CameraRig, type Concept, type Overlay, type PointRef, type ProductionSpec, type ShotSpec as ShotSpecSchema, type Track, type Vec3, type CharacterPlacement as CharacterPlacementZ, type PropPlacement as PropPlacementZ, type SfxCue as SfxCueZ, type ShotSpec as ShotSpecZ } from '../../core/schema.js';
 import { prng } from '../../core/math.js';
-import { environments } from '../render/library/catalog.js';
+import { environments } from '../render/index.js';
 import { lensGrammar, pacing } from '../../core/style.js';
 import { CONSOLE_INTENTS, ROLE_BEAT, type Intent, type Slot, type Structure } from './structures.js';
 import { STAGES, STATION_NAMES, type Cam, type Stage, type World } from './worlds.js';
 import { countWords } from './text.js';
-import { characters as characterLibrary } from '../character/characters.js';
+import { characters as characterLibrary } from '../character/index.js';
+import { loadSeriesConfig } from '../../core/config.js';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
@@ -605,7 +605,6 @@ export function composeFilm(o: ComposeOptions): Composition {
     });
   });
 
-  const voices = ['af_heart', 'af_bella', 'af_heart', 'bf_emma'];
   const raw = {
     schemaVersion: 1,
     id: o.id,
@@ -617,7 +616,8 @@ export function composeFilm(o: ComposeOptions): Composition {
     alternatives: o.alternatives ?? [],
     setting: { location: `${vars.site}, ${vars.region}`, era: `${cap(vars.month.toLowerCase())} ${vars.year}`, description: world.vocab.setting },
     cast: world.cast,
-    voice: { provider: 'kokoro', voice: voices[o.seed % voices.length], rate: 1, treatment: 'documentary' },
+    // one narrator for the whole series (config/series.json) — the voice is part of the series identity
+    voice: { ...loadSeriesConfig().narrator },
     music: { cue: structure.music, seed: (o.seed % 97) + 1 },
     seed: o.seed,
     structure: structure.id,

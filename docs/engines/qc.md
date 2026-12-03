@@ -1,0 +1,45 @@
+# Quality-control engine
+
+**Purpose.** Measure a composed film and report. Three separate verdicts, never merged:
+
+1. **Technical QC** — PASS / WARN / FAIL per check (`report.status`).
+2. **Production readiness** — `ready-for-review` or `blocked` with blockers (e.g. scratch narration).
+3. **Approval** — never set by QC. Only the user approves a film (`approve <id> film`).
+
+## Public interface (`src/engines/qc/index.ts`)
+
+| Export | Input → output |
+|---|---|
+| `runChecks(q: QcInputs)` | final MP4 + spec + timeline + cues + subtitle boxes + framing samples → `CheckResult[]` |
+| `productionBlockers(results)`, `overallStatus(results)` | readiness and technical status |
+| `summarize`, `writeReport`, `makePreviews` | `output/<id>/qc/report.json`, `report.md`, preview frames, contact sheet |
+
+## Dependencies
+
+audio (loudness, voice tiers), editing (layout boxes), story (critique), models (Whisper ASR for intelligibility),
+lib/media, core (`imageQc` thresholds in style.ts). Env: `FAE_OFFLINE` (ASR skipped with a WARN if the model is not
+cached).
+
+## Errors and logging
+
+A check that cannot run reports WARN with the reason instead of passing silently. Checks are never disabled to
+get a green report.
+
+## Tests
+
+`tests/pipeline-v2.test.ts` (exposure, framing, dead-air analysis), `tests/audio.test.ts`.
+
+## Changelog
+
+- 2.0.0 — per-shot exposure, scene integrity, character framing, story critique, dead air; readiness separate.
+- 2.0.0+contract 1.0.0 — public entry.
+
+## Versioning and rollback
+
+- Implementation version and contract version live in `src/engines/qc/manifest.ts` (rules: `src/core/engine.ts`).
+- Bump `version` with every change to this engine and add a line to the changelog below.
+- Bump `contract` MAJOR when a public export of `src/engines/qc/index.ts` changes incompatibly, then update the `dependsOn`
+  range of every dependant and run `npm run fae -- engines`.
+- Roll back this engine alone: `git checkout <commit> -- src/engines/qc` then `npm run check` and
+  `npm run fae -- engines`. The architecture test fails if the rolled-back code imports an engine its manifest
+  does not declare; the registry fails if contracts no longer match.

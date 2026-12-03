@@ -1,6 +1,6 @@
 {
   "name": "future-archive-engine",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Automated production engine for original short-form 3D documentary films (Future Archive).",
   "type": "module",
@@ -14,7 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run typecheck && npm run test",
-    "produce:archive-001": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx src/cli/main.ts produce archive-001-the-last-signal --yes"
+    "engines": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx src/cli/main.ts engines"
   },
   "dependencies": {
     "kokoro-js": "^1.2.1",

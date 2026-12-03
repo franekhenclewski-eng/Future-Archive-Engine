@@ -57,7 +57,7 @@
   ],
   "voice": {
     "provider": "kokoro",
-    "voice": "af_bella",
+    "voice": "af_heart",
     "rate": 1,
     "treatment": "documentary"
   },

@@ -122,7 +122,7 @@ export function recordedProvider(projectDir: string): TtsProvider {
         aligned = new Map((JSON.parse(fs.readFileSync(report, 'utf8')) as Alignment[]).map((a) => [a.lineId, a]));
         return;
       }
-      const { transcribeFile, textSimilarity } = await import('../../../integrations/models/asr.js');
+      const { transcribeFile, textSimilarity } = await import('../../../integrations/models/index.js');
       const segs = await speechSegments(take);
       log.info('recorded take: speech segments found', { take: path.basename(take), segments: segs.length });
       const withText = [];

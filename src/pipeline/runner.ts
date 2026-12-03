@@ -19,21 +19,16 @@ import type { ProductionSpec } from '../core/schema.js';
 import { buildTimeline, type Timeline } from '../core/timeline.js';
 import { Logger } from '../core/logger.js';
 import { outDir, projectDir } from '../core/paths.js';
-import { validateSpec } from '../engines/story/validate.js';
-import { renderScript } from '../engines/story/script.js';
-import { ensureRuntimeBuilt } from '../engines/render/host/runtime-build.js';
-import { RuntimeSession, renderShot } from '../engines/render/host/render-shot.js';
-import { QUALITY, WORKER_MEMORY_MB, type QualityName } from '../engines/render/profiles.js';
+import { validateSpec, renderScript, critiqueSpec } from '../engines/story/index.js';
+import { ensureRuntimeBuilt, RuntimeSession, renderShot, type RenderShotResult } from '../engines/render/host/index.js';
+import { QUALITY, WORKER_MEMORY_MB, type QualityName } from '../engines/render/index.js';
 import { hasFfmpeg, probe } from '../lib/media/ffmpeg.js';
-import { buildSoundtrack } from '../engines/audio/mixer.js';
-import { buildSubtitles } from '../engines/editing/subtitles.js';
-import { composeFilm } from '../engines/editing/compose.js';
-import { runChecks } from '../engines/qc/checks.js';
-import { makePreviews, summarize, writeReport, type QcReport } from '../engines/qc/report.js';
+import { buildSoundtrack } from '../engines/audio/index.js';
+import { buildSubtitles, composeFilm } from '../engines/editing/index.js';
+import { runChecks, makePreviews, summarize, writeReport, type QcReport } from '../engines/qc/index.js';
 import { approve, fileSha256, loadRecord, saveRecord, scriptHash, type HistoryEntry } from './production.js';
+import { assertEnginesCompatible } from './engines.js';
 import { availableMemoryMB, engineVersion, planWorkers, verifyShotFile, visualShotKey, withRetries } from './cache.js';
-import type { RenderShotResult } from '../engines/render/host/render-shot.js';
-import { critiqueSpec } from '../engines/story/critique.js';
 
 export const STAGES = ['validate', 'script-approval', 'runtime', 'render', 'audio', 'captions', 'compose', 'qc', 'film-approval'] as const;
 export type StageName = (typeof STAGES)[number];
@@ -140,7 +135,8 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
   try {
     // ------------------------------------------------------------ validate
     await stage('validate', async () => {
-      if (!(await hasFfmpeg())) throw new Error('ffmpeg/ffprobe not found on PATH (see TECH_STACK.md)');
+      if (!(await hasFfmpeg())) throw new Error('ffmpeg/ffprobe not found on PATH (see docs/TECH_STACK.md)');
+      assertEnginesCompatible();
       const issues = validateSpec(spec);
       for (const i of issues) (i.severity === 'error' ? log.error : log.warn).call(log, `story: ${i.message}`, { shot: i.shot });
       if (issues.some((i) => i.severity === 'error')) throw new Error(`${issues.filter((i) => i.severity === 'error').length} story validation error(s)`);

@@ -1,0 +1,16 @@
+{
+  "$comment": "Series-wide creative defaults. Validated by src/core/config.ts (SeriesConfig). Per-film choices live in projects/<id>/project.json.",
+  "name": "Future Archive",
+  "archiveLabel": "ARCHIVE {nnn}",
+  "projectIdPattern": "archive-{nnn}-{slug}",
+  "narrator": {
+    "provider": "kokoro",
+    "voice": "af_heart",
+    "rate": 1,
+    "treatment": "documentary"
+  },
+  "narration": {
+    "finalProviders": ["kokoro", "file"],
+    "draftProviders": ["kokoro", "file", "flite", "silent"]
+  }
+}

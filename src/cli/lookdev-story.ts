@@ -12,12 +12,10 @@ import path from 'node:path';
 import { parseProductionSpec, type ProductionSpec } from '../core/schema.js';
 import { paths, projectDir } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
-import { QUALITY, type QualityName } from '../engines/render/profiles.js';
-import { renderStills } from '../engines/render/host/stills.js';
+import { QUALITY, type QualityName } from '../engines/render/index.js';
+import { renderStills } from '../engines/render/host/index.js';
 import { ffmpeg } from '../lib/media/ffmpeg.js';
-import { STRUCTURES } from '../engines/story/structures.js';
-import { WORLDS } from '../engines/story/worlds.js';
-import { composeFilm } from '../engines/story/composer.js';
+import { STRUCTURES, WORLDS, composeStory as composeFilm } from '../engines/story/index.js';
 
 const args = process.argv.slice(2);
 let spec: ProductionSpec;

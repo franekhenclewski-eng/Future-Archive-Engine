@@ -7,9 +7,10 @@
  * (commas, full stops, ellipses, em dashes create pauses and phrase-final falls).
  */
 import fs from 'node:fs';
-import { MODELS, configureTransformers, modelCached } from '../../../integrations/models/models.js';
+import { MODELS, configureTransformers, modelCached } from '../../../integrations/models/index.js';
 import { StereoBuffer, writeWav } from '../buffer.js';
 import type { TtsProvider } from './types.js';
+import { offline } from '../../../core/config.js';
 
 /** Voices worth using for documentary narration, with the author's quality grade. */
 export const KOKORO_VOICES: Record<string, { grade: string; accent: 'US' | 'UK'; gender: 'F' | 'M' }> = {
@@ -45,7 +46,7 @@ export const kokoroProvider: TtsProvider = {
     } catch {
       return false;
     }
-    return modelCached(MODELS.kokoro) || process.env.FAE_OFFLINE !== '1';
+    return modelCached(MODELS.kokoro) || !offline();
   },
   async synthesize(req, outFile) {
     if (!KOKORO_VOICES[req.voice]) throw new Error(`Kokoro voice "${req.voice}" is not in the curated list (${Object.keys(KOKORO_VOICES).join(', ')})`);

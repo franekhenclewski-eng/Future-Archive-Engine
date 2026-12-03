@@ -27,7 +27,9 @@ No GPU needed — WebGL runs in SwiftShader. See [TECH_STACK.md](TECH_STACK.md).
 ```bash
 scripts/setup.sh                 # apt ffmpeg (if missing) + npm ci + checks
 npm run check                    # typecheck + unit tests
-npm run produce:archive-001      # full production of ARCHIVE 001 at final quality
+npm run fae -- engines           # engine versions + compatibility check
+npm run fae -- produce archive-001-the-last-signal --quality draft   # fast draft (no approval needed, labelled unapproved)
+# final quality only after YOU have read projects/<id>/script.md and run: npm run fae -- approve <id> script
 ```
 
 The film lands in `output/archive-001-the-last-signal/final/archive-001-the-last-signal.mp4`, the QC report in

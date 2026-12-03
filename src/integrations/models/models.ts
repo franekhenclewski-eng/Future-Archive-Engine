@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from '../../core/paths.js';
+import { offline } from '../../core/config.js';
 
 export interface ModelInfo {
   id: string;
@@ -63,9 +64,9 @@ export async function configureTransformers(m: ModelInfo) {
   env.cacheDir = modelCacheDir();
   env.localModelPath = modelCacheDir();
   const cached = modelCached(m);
-  env.allowRemoteModels = !cached && process.env.FAE_OFFLINE !== '1';
+  env.allowRemoteModels = !cached && !offline();
   env.allowLocalModels = true;
-  if (!cached && !env.allowRemoteModels) throw new Error(`model ${m.repo} is not cached and FAE_OFFLINE=1 — run: npm run fae -- models fetch`);
+  if (!cached && !env.allowRemoteModels) throw new Error(`model ${m.repo} is not cached and downloads are off (FAE_OFFLINE=1 or "models" disabled in config/engines.json) — run: npm run fae -- models fetch`);
   if (!cached && (process.env.HTTPS_PROXY || process.env.https_proxy) && process.env.NODE_USE_ENV_PROXY !== '1')
     throw new Error(`model ${m.repo} must be downloaded; behind a proxy Node's fetch needs NODE_USE_ENV_PROXY=1 (the npm scripts set it)`);
   return env;

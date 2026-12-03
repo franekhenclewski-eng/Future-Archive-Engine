@@ -1,0 +1,48 @@
+# Audio engine
+
+**Purpose.** All sound: narration, ambience, SFX, music, mix and mastering. Details of the sound design are in
+`docs/AUDIO.md`.
+
+## Public interface (`src/engines/audio/index.ts`)
+
+| Export | Input → output |
+|---|---|
+| `buildSoundtrack(spec, timeline, {dir, projectDir, log, …})` | → `mix.wav`, stems, `cues.json`, placed narration lines, loudness |
+| `prepareNarration(...)` | TTS per line, treatment, silence trim, tempo fit → `PlacedLine[]` |
+| `getProvider(id, projectDir)` | TTS adapter: `kokoro` (neural), `file` (recorded), `flite` (scratch), `silent`, external stubs |
+| `SFX`, `renderSfx`, `ACOUSTICS`, `MUSIC_CUES`, `KOKORO_VOICES` | libraries (39 SFX, 8 set acoustics, 4 cues, curated voices) |
+| `measureLoudness(file)` | integrated LUFS and true peak (ffmpeg ebur128) |
+
+Contracts: `TtsProvider` (`tts/types.ts`), `SfxDef` (`types.ts`).
+
+## Dependencies
+
+render (set ambience/acoustics from the catalog), character (footsteps), models (Kokoro, Whisper alignment of
+recorded takes), lib/media (ffmpeg), core. Config: `config/series.json` (narrator; final vs draft providers).
+Env: `FAE_OFFLINE`. External TTS needs `FAE_TTS_APPROVED=1` **and** the user's approval of the cost — never set it
+on your own.
+
+## Errors and logging
+
+A provider that cannot run throws with the reason (model missing, offline). Tempo fitting above ×1.3 is refused,
+lower fits are logged per line. Each line is cached by text + voice + chain version (`NARRATION_VERSION`).
+
+## Tests
+
+`tests/audio.test.ts`, `tests/audio-v2.test.ts`, `tests/voice.test.ts`.
+
+## Changelog
+
+- 2.0.0 — Kokoro neural narration, recorded takes with Whisper alignment, set acoustics, 39 SFX, 4 music cues.
+- 2.0.0+contract 1.0.0 — public entry; `tts/types.ts`, `tts/voice-files.ts` and `types.ts` split out (two import
+  cycles removed); offline handling through `core/config.ts`.
+
+## Versioning and rollback
+
+- Implementation version and contract version live in `src/engines/audio/manifest.ts` (rules: `src/core/engine.ts`).
+- Bump `version` with every change to this engine and add a line to the changelog below.
+- Bump `contract` MAJOR when a public export of `src/engines/audio/index.ts` changes incompatibly, then update the `dependsOn`
+  range of every dependant and run `npm run fae -- engines`.
+- Roll back this engine alone: `git checkout <commit> -- src/engines/audio` then `npm run check` and
+  `npm run fae -- engines`. The architecture test fails if the rolled-back code imports an engine its manifest
+  does not declare; the registry fails if contracts no longer match.

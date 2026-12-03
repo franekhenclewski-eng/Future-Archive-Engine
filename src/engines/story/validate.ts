@@ -8,14 +8,13 @@
  * exists) and (3) free of contradictory instructions (e.g. two overlapping
  * walks for one character, narration lines that cannot fit).
  */
-import { KOKORO_VOICES } from '../audio/tts/kokoro.js';
+import { KOKORO_VOICES, SFX, MUSIC_CUES } from '../audio/index.js';
+import { loadSeriesConfig } from '../../core/config.js';
 import type { CharacterAction, PointRef, ProductionSpec, ShotSpec } from '../../core/schema.js';
 import { buildTimeline } from '../../core/timeline.js';
-import { environments, props as propCatalog, POST_CONTROLS } from '../render/library/catalog.js';
-import { characters } from '../character/characters.js';
+import { environments, props as propCatalog, POST_CONTROLS } from '../render/index.js';
+import { characters } from '../character/index.js';
 import { lensGrammar, pacing } from '../../core/style.js';
-import { SFX } from '../audio/sfx.js';
-import { MUSIC_CUES } from '../audio/music.js';
 import { critiqueSpec } from './critique.js';
 
 import { countWords, type Issue } from './text.js';
@@ -62,6 +61,11 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
   for (const m of spec.cast) if (!characters[m.character]) err(`cast "${m.id}" uses unknown character "${m.character}"`);
   if (!VOICE_PROVIDERS.includes(spec.voice.provider)) warn(`voice provider "${spec.voice.provider}" is an external adapter — requires approval and configuration`);
   if (spec.voice.provider === 'kokoro' && !KOKORO_VOICES[spec.voice.voice]) err(`unknown Kokoro voice "${spec.voice.voice}" (${Object.keys(KOKORO_VOICES).join(', ')})`);
+  const narrator = loadSeriesConfig().narrator;
+  if (spec.voice.provider === narrator.provider && spec.voice.voice !== narrator.voice)
+    warn(`narrator voice "${spec.voice.voice}" differs from the series narrator "${narrator.voice}" (config/series.json) — episodes should sound like one series`);
+  if (!loadSeriesConfig().narration.finalProviders.includes(spec.voice.provider) && VOICE_PROVIDERS.includes(spec.voice.provider))
+    warn(`voice provider "${spec.voice.provider}" is draft-only: a final-quality production refuses it (config/series.json narration.finalProviders)`);
   if (spec.voice.provider === 'flite' || spec.voice.provider === 'silent') warn(`voice provider "${spec.voice.provider}" is a scratch/placeholder voice — the film will be blocked from production readiness`);
   if (!MUSIC_CUES[spec.music.cue]) err(`unknown music cue "${spec.music.cue}"`);
   const castIds = new Set(spec.cast.map((c) => c.id));
