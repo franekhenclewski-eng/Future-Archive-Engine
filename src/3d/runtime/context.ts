@@ -1,0 +1,116 @@
+/**
+ * Build context passed to every environment, prop and character builder.
+ * Owns the control bus (animated parameters), per-frame updaters, anchors,
+ * deterministic randomness and shared material/texture caches.
+ */
+import * as THREE from 'three';
+import type { ShotSpec, Track, Vec3 } from '../../core/schema.js';
+import { prng, sampleTrack } from '../../core/math.js';
+import { environments, resolveAnchor } from '../library/catalog.js';
+import type { CharacterDef } from '../../animation/characters.js';
+import { MaterialLibrary } from './materials.js';
+
+export interface QualityProfile {
+  width: number;
+  height: number;
+  samples: number;
+  shadowMapSize: number;
+  textureSize: number;
+  particles: number; // multiplier
+}
+
+export interface RuntimeShot {
+  shot: ShotSpec;
+  cast: Record<string, CharacterDef>;
+  fps: number;
+  seed: number;
+  quality: QualityProfile;
+}
+
+export type Updater = (t: number, ctx: BuildContext) => void;
+
+/** Holds the value of every animatable control for the current frame. */
+export class ControlBus {
+  private defaults = new Map<string, number>();
+  private values = new Map<string, number>();
+  constructor(private tracks: Record<string, Track>) {}
+
+  /** Declare a control with its default (usually from the lighting preset). */
+  define(name: string, value: number) {
+    this.defaults.set(name, value);
+    if (!this.values.has(name)) this.values.set(name, value);
+  }
+  setDefault(name: string, value: number) {
+    this.defaults.set(name, value);
+  }
+  get(name: string, fallback = 0): number {
+    return this.values.get(name) ?? this.defaults.get(name) ?? fallback;
+  }
+  evaluate(t: number) {
+    for (const [k, v] of this.defaults) this.values.set(k, v);
+    for (const [k, track] of Object.entries(this.tracks)) this.values.set(k, sampleTrack(track, t));
+  }
+  known(): string[] {
+    return [...this.defaults.keys()];
+  }
+  tracked(): string[] {
+    return Object.keys(this.tracks);
+  }
+}
+
+export class BuildContext {
+  readonly scene = new THREE.Scene();
+  readonly controls: ControlBus;
+  readonly updaters: Updater[] = [];
+  readonly materials: MaterialLibrary;
+  /** Named points that cameras and characters can target: "@propId", "@propId.core", "@cast", "@cast.head". */
+  readonly targets = new Map<string, () => THREE.Vector3>();
+  readonly envId: string;
+  readonly rand: () => number;
+  readonly renderer: THREE.WebGLRenderer;
+
+  constructor(
+    readonly payload: RuntimeShot,
+    renderer: THREE.WebGLRenderer,
+  ) {
+    this.renderer = renderer;
+    this.envId = payload.shot.environment.template;
+    this.controls = new ControlBus(payload.shot.tracks);
+    this.rand = prng(payload.seed);
+    this.materials = new MaterialLibrary(payload.seed, payload.quality.textureSize, renderer);
+  }
+
+  get shot() {
+    return this.payload.shot;
+  }
+
+  /** Resolve a catalog anchor or explicit coordinates to a Vector3. */
+  anchor(ref: Vec3 | string): THREE.Vector3 {
+    if (typeof ref === 'string' && ref.startsWith('@')) {
+      const fn = this.targets.get(ref.slice(1));
+      if (!fn) throw new Error(`Unknown target "${ref}"`);
+      return fn();
+    }
+    const v = resolveAnchor(this.envId, ref as Vec3 | string);
+    return new THREE.Vector3(v[0], v[1], v[2]);
+  }
+
+  onUpdate(fn: Updater) {
+    this.updaters.push(fn);
+  }
+
+  get environment() {
+    return environments[this.envId];
+  }
+
+  /** Mark every mesh under an object as shadow caster/receiver. */
+  shadows(obj: THREE.Object3D, cast = true, receive = true) {
+    obj.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = cast;
+        o.receiveShadow = receive;
+      }
+    });
+    return obj;
+  }
+}

@@ -1,0 +1,92 @@
+/**
+ * Visual Bible — machine-readable tokens.
+ *
+ * VISUAL_BIBLE.md is the human document; this file is its enforceable twin.
+ * Every module reads style decisions from here so a change of look is a
+ * one-file edit. Extend by adding keys — never hard-code colors elsewhere.
+ */
+
+export const palette = {
+  // Structure — the analog research world
+  graphite: '#1a1d21',
+  basalt: '#2a2f35',
+  concrete: '#6e6f6b',
+  concreteLight: '#9c9a92',
+  institutionalGreen: '#4f5d52', // lower wall paint
+  paperWhite: '#d9d2c3', // aged paper, upper wall paint
+  steel: '#7d848b',
+  rubber: '#151515',
+  expeditionOrange: '#b5562b', // exterior modules, parkas (faded)
+  parkaOlive: '#4a4b3a',
+  // Light — every hue carries meaning
+  sodiumAmber: '#ffb35c', // human practical light: lamps, windows, safety
+  phosphorGreen: '#9dffb0', // instruments, measurement, the known
+  coldMoon: '#7d9bc4', // exterior, isolation, night
+  alarmRed: '#ff3b2f', // danger, alarms, beacons
+  anomalyViolet: '#c9b8ff', // the impossible — ONLY used for anomalous phenomena
+  snow: '#e8eef5',
+  skyTop: '#05070c',
+  skyHorizon: '#1b2a3a',
+} as const;
+
+export type PaletteKey = keyof typeof palette;
+
+export const grade = {
+  /** ACES filmic tonemapping exposure baseline. */
+  exposure: 1.0,
+  saturation: 0.86,
+  /** Split-tone: shadows lean cold, highlights lean warm. */
+  shadowTint: [0.93, 1.0, 1.08] as [number, number, number],
+  highlightTint: [1.05, 1.0, 0.94] as [number, number, number],
+  contrast: 1.06,
+  vignette: 0.32,
+  grain: 0.055,
+  chromaticAberration: 0.0012,
+  bloom: { strength: 0.32, radius: 0.42, threshold: 0.9 },
+} as const;
+
+export const typography = {
+  caption: { font: 'Inter', file: 'Inter-SemiBold.otf', size: 64, outline: 4, shadow: 0, color: '#F2EEE6' },
+  label: { font: 'JetBrains Mono', file: 'JetBrainsMono-Regular.ttf', size: 30, color: '#D9D2C3' },
+  labelBold: { font: 'JetBrains Mono', file: 'JetBrainsMono-Bold.ttf', size: 30, color: '#F2EEE6' },
+  title: { font: 'JetBrains Mono', file: 'JetBrainsMono-Bold.ttf', size: 64, color: '#F2EEE6' },
+} as const;
+
+/**
+ * Safe area for 1080x1920 vertical platforms (Shorts / Reels).
+ * Bottom ~22% is covered by titles/descriptions, the right edge by action
+ * buttons, the top by the platform header. Captions and labels must stay inside.
+ */
+export const safeArea = { left: 72, right: 1080 - 150, top: 200, bottom: 1920 - 430 } as const;
+
+/** Lens grammar: allowed focal range (mm) per shot size. Story validation warns outside it. */
+export const lensGrammar: Record<string, [number, number]> = {
+  'extreme-wide': [14, 28],
+  wide: [18, 35],
+  'medium-wide': [24, 40],
+  medium: [28, 50],
+  'medium-close': [35, 65],
+  close: [40, 85],
+  'extreme-close': [50, 120],
+  insert: [40, 120],
+  pov: [18, 32],
+};
+
+export const pacing = {
+  minShot: 1.2,
+  maxShot: 7.0,
+  hookMaxSeconds: 3.0,
+  wordsPerSecond: 2.6, // narration budget (fast documentary delivery)
+  minDistinctShotSizes: 4,
+} as const;
+
+export const mix = {
+  targetLufs: -14,
+  truePeakDb: -1.5,
+  narrationDb: -3,
+  musicDb: -14,
+  musicDuckDb: -9, // additional reduction under narration
+  ambienceDb: -20,
+  sfxDb: -8,
+  sampleRate: 48000,
+} as const;

@@ -1,0 +1,20 @@
+{
+  "project": "archive-001-the-last-signal",
+  "approvals": {
+    "script": {
+      "hash": "c70ee5f9ca7ca557",
+      "by": "claude-autonomous",
+      "at": "2026-12-03T16:16:08.222Z",
+      "note": "approved via CLI --yes"
+    }
+  },
+  "history": [
+    {
+      "runId": "2026-12-03T16-16-08-037Z",
+      "startedAt": "2026-12-03T16:16:08.050Z",
+      "status": "running",
+      "quality": "final",
+      "stages": {}
+    }
+  ]
+}

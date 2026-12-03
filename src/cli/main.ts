@@ -1,0 +1,230 @@
+/**
+ * Future Archive Engine CLI.
+ *
+ *   npm run fae -- <command> [args]
+ *
+ * See README.md ("Commands") for the full reference.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { Logger } from '../core/logger.js';
+import { outDir, paths, projectDir } from '../core/paths.js';
+import { buildTimeline } from '../core/timeline.js';
+import { QUALITY, type QualityName } from '../rendering/profiles.js';
+import { validateSpec } from '../story/validate.js';
+import { renderScript } from '../story/script.js';
+import { approve, fileSha256, loadRecord, loadSpec, scriptHash } from '../pipeline/production.js';
+import { runPipeline, STAGES, type StageName } from '../pipeline/runner.js';
+import { claimNext, completeJob, enqueue, readQueue } from '../pipeline/queue.js';
+
+const argv = process.argv.slice(2);
+const cmd = argv[0];
+const positional = argv.slice(1).filter((a) => !a.startsWith('--'));
+const flag = (name: string) => argv.includes(`--${name}`);
+const opt = (name: string) => {
+  const i = argv.findIndex((a) => a === `--${name}` || a.startsWith(`--${name}=`));
+  if (i < 0) return undefined;
+  return argv[i].includes('=') ? argv[i].split('=').slice(1).join('=') : argv[i + 1];
+};
+const operator = () => process.env.FAE_OPERATOR ?? os.userInfo().username ?? 'operator';
+
+function qualityOpt(): QualityName {
+  const q = (opt('quality') ?? 'final') as QualityName;
+  if (!QUALITY[q]) throw new Error(`unknown quality "${q}" (${Object.keys(QUALITY).join(', ')})`);
+  return q;
+}
+
+const HELP = `Future Archive Engine
+
+Usage: npm run fae -- <command> [options]
+
+Story
+  new <id> --topic "<topic>" [--archive N] [--seed N]   generate concepts + a draft spec (rule-based)
+  validate <id>                                         validate the spec (story, refs, timing)
+  script <id>                                           write projects/<id>/script.md
+  approve <id> script|film                              record a manual approval (bound to content hash)
+
+Production
+  produce <id> [--quality final|preview|draft] [--workers N] [--yes] [--force[=S01,S02]] [--stop-after <stage>]
+                                                        run the whole pipeline (resumable, cached)
+  render <id> [--shot S05] [--quality q] [--workers N]  render shots only (force re-render with --shot)
+  stills <id> S01:1.5 S02:2 [--quality q]               render look-dev stills
+  status <id>                                           approvals, cached shots, last runs
+
+Queue
+  queue add <id> [--quality q]                          queue a production
+  queue list                                            show the queue
+  queue run                                             drain the queue (sequential jobs)
+
+Stages: ${STAGES.join(' → ')}
+`;
+
+async function produce(id: string, extra: { stopAfter?: StageName; force?: boolean | string[] } = {}) {
+  const forceOpt = opt('force');
+  const force = extra.force ?? (forceOpt ? forceOpt.split(',') : flag('force'));
+  const res = await runPipeline(id, {
+    quality: qualityOpt(),
+    workers: opt('workers') ? Number(opt('workers')) : undefined,
+    force,
+    approveScript: flag('yes') ? { by: operator() } : undefined,
+    stopAfter: extra.stopAfter ?? (opt('stop-after') as StageName | undefined),
+  });
+  console.log(`\nresult: ${res.status}`);
+  if (res.finalFile) console.log(`film:   ${path.relative(process.cwd(), res.finalFile)}`);
+  if (res.report) {
+    console.log(`QC:     ${res.report.status.toUpperCase()} (${path.relative(process.cwd(), path.join(outDir(id).qc, 'report.md'))})`);
+    for (const c of res.report.checks.filter((c) => c.status !== 'pass')) console.log(`  ${c.status.toUpperCase()} ${c.title}: ${c.detail}`);
+  }
+  console.log(`log:    ${path.relative(process.cwd(), res.logFile)}`);
+  return res;
+}
+
+async function main() {
+  switch (cmd) {
+    case undefined:
+    case 'help':
+    case '--help':
+      console.log(HELP);
+      return;
+
+    case 'new': {
+      const [id] = positional;
+      const topic = opt('topic');
+      if (!id || !topic) throw new Error('usage: new <id> --topic "<topic>"');
+      const { generateProject } = await import('../story/generator.js');
+      const r = generateProject({ id, topic, archiveNumber: Number(opt('archive') ?? 0) || undefined, seed: Number(opt('seed') ?? 0) || undefined });
+      const dir = projectDir(id);
+      if (fs.existsSync(path.join(dir, 'project.json')) && !flag('overwrite')) throw new Error(`${dir}/project.json exists (use --overwrite)`);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify(r.spec, null, 2) + '\n');
+      fs.writeFileSync(path.join(dir, 'concepts.md'), r.conceptsMarkdown);
+      fs.writeFileSync(path.join(dir, 'script.md'), renderScript(r.spec));
+      console.log(r.conceptsMarkdown);
+      const issues = validateSpec(r.spec);
+      console.log(`draft spec: ${path.relative(process.cwd(), dir)}/project.json — ${issues.filter((i) => i.severity === 'error').length} error(s), ${issues.filter((i) => i.severity === 'warning').length} warning(s)`);
+      for (const i of issues) console.log(`  ${i.severity.toUpperCase()} ${i.shot ?? ''} ${i.message}`);
+      return;
+    }
+
+    case 'validate': {
+      const spec = loadSpec(positional[0]);
+      const issues = validateSpec(spec);
+      const tl = buildTimeline(spec);
+      console.log(`${spec.id}: ${spec.shots.length} shots, ${tl.duration.toFixed(2)} s, ${tl.totalFrames} frames`);
+      for (const i of issues) console.log(`  ${i.severity.toUpperCase()} ${i.shot ?? '   '} ${i.message}`);
+      const errors = issues.filter((i) => i.severity === 'error').length;
+      console.log(errors ? `✗ ${errors} error(s)` : `✓ valid (${issues.length} warning(s))`);
+      process.exitCode = errors ? 1 : 0;
+      return;
+    }
+
+    case 'script': {
+      const spec = loadSpec(positional[0]);
+      const f = path.join(projectDir(spec.id), 'script.md');
+      fs.writeFileSync(f, renderScript(spec));
+      console.log(`wrote ${path.relative(process.cwd(), f)} (spec hash ${scriptHash(spec)})`);
+      return;
+    }
+
+    case 'approve': {
+      const [id, what] = positional;
+      const spec = loadSpec(id);
+      if (what === 'script') {
+        const errors = validateSpec(spec).filter((i) => i.severity === 'error');
+        if (errors.length) throw new Error(`cannot approve: ${errors.length} validation error(s)`);
+        approve(id, 'script', scriptHash(spec), operator(), opt('note'));
+        console.log(`script approved (hash ${scriptHash(spec)})`);
+      } else if (what === 'film') {
+        const rec = loadRecord(id);
+        const last = [...rec.history].reverse().find((h) => h.output);
+        if (!last?.output) throw new Error('no produced film to approve');
+        if (last.qc === 'fail') throw new Error('the last film failed QC — it cannot be approved');
+        const file = path.resolve(last.output.file);
+        if (!fs.existsSync(file) || fileSha256(file) !== last.output.sha256) throw new Error(`film file missing or changed since QC: ${last.output.file}`);
+        approve(id, 'film', last.output.sha256, operator(), opt('note'));
+        console.log(`film approved: ${last.output.file} (sha256 ${last.output.sha256.slice(0, 16)}…) — ready to publish`);
+      } else throw new Error('usage: approve <id> script|film');
+      return;
+    }
+
+    case 'produce': {
+      const res = await produce(positional[0]);
+      process.exitCode = res.status === 'failed' ? 1 : 0;
+      return;
+    }
+
+    case 'render': {
+      const shot = opt('shot');
+      const res = await produce(positional[0], { stopAfter: 'render', force: shot ? shot.split(',') : flag('force') });
+      process.exitCode = res.status === 'failed' ? 1 : 0;
+      return;
+    }
+
+    case 'stills': {
+      const [id, ...shots] = positional;
+      const spec = loadSpec(id);
+      const { renderStills } = await import('../3d/host/stills.js');
+      const files = await renderStills(
+        spec,
+        shots.map((s) => ({ shotId: s.split(':')[0], time: Number(s.split(':')[1] ?? 1) })),
+        QUALITY[(opt('quality') as QualityName) ?? 'preview'],
+        path.join(paths.output, id, 'stills'),
+        new Logger('stills'),
+      );
+      files.forEach((f) => console.log(path.relative(process.cwd(), f)));
+      return;
+    }
+
+    case 'status': {
+      const id = positional[0];
+      const spec = loadSpec(id);
+      const rec = loadRecord(id);
+      const h = scriptHash(spec);
+      console.log(`${spec.id} — ARCHIVE ${String(spec.archiveNumber).padStart(3, '0')} — ${spec.title}`);
+      console.log(`script approval: ${rec.approvals.script ? (rec.approvals.script.hash === h ? `✓ ${rec.approvals.script.by} ${rec.approvals.script.at}` : '✗ stale (spec changed since approval)') : '✗ not approved'}`);
+      console.log(`film approval:   ${rec.approvals.film ? `✓ ${rec.approvals.film.by} ${rec.approvals.film.at}` : '✗ not approved'}`);
+      const stateFile = outDir(id).state;
+      if (fs.existsSync(stateFile)) {
+        const st = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+        for (const [q, shots] of Object.entries(st.shots as Record<string, Record<string, { msPerFrame: number; errors: number }>>))
+          console.log(`rendered (${q}): ${Object.keys(shots).sort().join(' ')}`);
+      }
+      for (const run of rec.history.slice(-5))
+        console.log(`  ${run.runId} ${run.quality.padEnd(7)} ${run.status.padEnd(17)} qc=${run.qc ?? '-'} ${run.output?.file ?? ''} ${run.error ?? ''}`);
+      return;
+    }
+
+    case 'queue': {
+      const sub = positional[0];
+      if (sub === 'add') {
+        loadSpec(positional[1]);
+        const j = enqueue(positional[1], qualityOpt());
+        console.log(`queued ${j.id}: ${j.project} (${j.quality})`);
+      } else if (sub === 'list') {
+        for (const j of readQueue()) console.log(`${j.id} ${j.project} ${j.quality} ${j.status} attempts=${j.attempts} ${j.result ?? ''}`);
+      } else if (sub === 'run') {
+        for (let job = claimNext(); job; job = claimNext()) {
+          console.log(`\n=== ${job.id}: ${job.project} (${job.quality}) ===`);
+          try {
+            const res = await runPipeline(job.project, { quality: job.quality, workers: opt('workers') ? Number(opt('workers')) : undefined });
+            completeJob(job.id, res.status === 'failed' ? 'failed' : 'done', res.status);
+          } catch (e) {
+            completeJob(job.id, 'failed', (e as Error).message);
+          }
+        }
+        console.log('queue empty');
+      } else throw new Error('usage: queue add|list|run');
+      return;
+    }
+
+    default:
+      console.log(HELP);
+      throw new Error(`unknown command "${cmd}"`);
+  }
+}
+
+main().catch((e) => {
+  console.error(`\x1b[31merror:\x1b[0m ${(e as Error).message}`);
+  process.exitCode = 1;
+});

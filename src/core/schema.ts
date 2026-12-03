@@ -1,0 +1,270 @@
+/**
+ * Production specification schema — the single contract between modules.
+ *
+ * Story Engine  → writes a ProductionSpec (projects/<id>/project.json)
+ * Scene Engine  → reads shots[].environment/props/characters/camera/lighting/tracks
+ * Audio Engine  → reads shots[].narration/audio + music
+ * Editor        → reads shots[].overlays/transitionOut + captions
+ * Quality       → reads format + everything above to verify the output
+ *
+ * All times inside a shot are shot-local seconds (0 = first frame of the shot).
+ * Absolute times are derived exclusively by src/core/timeline.ts.
+ */
+import { z } from 'zod';
+
+export const SCHEMA_VERSION = 1;
+
+export const Vec3 = z.tuple([z.number(), z.number(), z.number()]);
+export type Vec3 = z.infer<typeof Vec3>;
+
+/** A point in a scene: explicit coordinates or a named anchor exposed by the environment/catalog. */
+export const PointRef = z.union([Vec3, z.string().min(1)]);
+export type PointRef = z.infer<typeof PointRef>;
+
+export const EasingName = z.enum([
+  'linear',
+  'easeInQuad',
+  'easeOutQuad',
+  'easeInOutQuad',
+  'easeInCubic',
+  'easeOutCubic',
+  'easeInOutCubic',
+  'easeInOutSine',
+  'easeOutExpo',
+  'easeInExpo',
+  'step',
+]);
+export type EasingName = z.infer<typeof EasingName>;
+
+/** Keyframe: [time, value] or [time, value, easing used to arrive at this key]. */
+export const Keyframe = z.union([
+  z.tuple([z.number().min(0), z.number()]),
+  z.tuple([z.number().min(0), z.number(), EasingName]),
+]);
+export type Keyframe = z.infer<typeof Keyframe>;
+export const Track = z.array(Keyframe).min(1);
+export type Track = z.infer<typeof Track>;
+
+export const Beat = z.enum(['hook', 'setup', 'development', 'escalation', 'climax', 'resolution']);
+export type Beat = z.infer<typeof Beat>;
+
+export const ShotSize = z.enum(['extreme-wide', 'wide', 'medium-wide', 'medium', 'medium-close', 'close', 'extreme-close', 'insert', 'pov']);
+
+// ---------------------------------------------------------------- camera
+const CameraFrame = z.object({ position: PointRef, target: PointRef });
+
+export const CameraRig = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('static'), position: PointRef, target: PointRef }),
+  z.object({
+    type: z.literal('dolly'),
+    from: CameraFrame,
+    to: CameraFrame,
+    easing: EasingName.default('easeInOutCubic'),
+  }),
+  z.object({
+    type: z.literal('orbit'),
+    center: PointRef,
+    radius: z.number().positive(),
+    height: z.number(),
+    fromAngle: z.number(),
+    toAngle: z.number(),
+    targetHeight: z.number().default(1.2),
+    easing: EasingName.default('easeInOutSine'),
+  }),
+  z.object({
+    type: z.literal('track'),
+    subject: z.string(),
+    offset: Vec3,
+    targetOffset: Vec3.default([0, 1.4, 0]),
+    lag: z.number().min(0).max(1).default(0.15),
+  }),
+  z.object({
+    type: z.literal('crane'),
+    from: CameraFrame,
+    to: CameraFrame,
+    easing: EasingName.default('easeInOutSine'),
+  }),
+  z.object({
+    type: z.literal('pov'),
+    subject: z.string(),
+    lookAt: PointRef,
+  }),
+]);
+export type CameraRig = z.infer<typeof CameraRig>;
+
+export const CameraSpec = z.object({
+  size: ShotSize,
+  /** Focal length in mm, vertical-axis full-frame equivalent (see docs/CAMERA.md). */
+  lens: z.number().min(12).max(200),
+  rig: CameraRig,
+  /** 0 = locked tripod, 1 = strong documentary handheld. */
+  handheld: z.number().min(0).max(1).default(0),
+  /** Dutch roll in degrees, used sparingly for unease. */
+  roll: z.number().min(-20).max(20).default(0),
+});
+export type CameraSpec = z.infer<typeof CameraSpec>;
+
+// ---------------------------------------------------------------- scene content
+export const PropPlacement = z.object({
+  id: z.string().min(1),
+  asset: z.string().min(1),
+  at: PointRef,
+  rotationY: z.number().default(0),
+  scale: z.number().positive().default(1),
+  params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).default({}),
+});
+export type PropPlacement = z.infer<typeof PropPlacement>;
+
+export const ActionClip = z.enum(['idle', 'walk', 'type', 'reach', 'look', 'recoil', 'stare', 'crouch-inspect']);
+export type ActionClip = z.infer<typeof ActionClip>;
+
+export const CharacterAction = z.object({
+  clip: ActionClip,
+  start: z.number().min(0),
+  end: z.number().min(0).optional(),
+  /** walk: path points; reach/look: target. */
+  path: z.array(PointRef).optional(),
+  target: PointRef.optional(),
+  speed: z.number().positive().optional(),
+  intensity: z.number().min(0).max(1).optional(),
+});
+export type CharacterAction = z.infer<typeof CharacterAction>;
+
+export const CharacterPlacement = z.object({
+  cast: z.string().min(1),
+  at: PointRef,
+  rotationY: z.number().default(0),
+  holding: z.enum(['none', 'flashlight', 'clipboard']).default('none'),
+  actions: z.array(CharacterAction).default([]),
+});
+export type CharacterPlacement = z.infer<typeof CharacterPlacement>;
+
+export const LightingSpec = z.object({
+  preset: z.string().min(1),
+  exposure: z.number().positive().default(1),
+});
+
+// ---------------------------------------------------------------- audio
+export const NarrationLine = z.object({
+  /** Caption text exactly as displayed (digits, punctuation). */
+  text: z.string().min(1),
+  /** Optional pronunciation override for TTS ("2031" → "twenty thirty-one"). */
+  spoken: z.string().min(1).optional(),
+  /** Shot-local start time in seconds. */
+  at: z.number().min(0),
+});
+export type NarrationLine = z.infer<typeof NarrationLine>;
+
+export const SfxCue = z.object({
+  id: z.string().min(1),
+  at: z.number().min(0),
+  gain: z.number().default(0), // dB relative to library default
+  duration: z.number().positive().optional(),
+});
+export type SfxCue = z.infer<typeof SfxCue>;
+
+export const ShotAudio = z.object({
+  ambience: z.array(z.string()).default([]),
+  sfx: z.array(SfxCue).default([]),
+  /** Music intensity 0..1 at the start of the shot; interpolated to the next shot. */
+  musicIntensity: z.number().min(0).max(1).default(0.4),
+  /** Automatically emit footstep SFX from walk cycles. */
+  footsteps: z.boolean().default(true),
+  /** Shot-local time at which the score is cut dead (climax). Music resumes in a later shot. */
+  musicCut: z.number().min(0).optional(),
+});
+
+// ---------------------------------------------------------------- editorial
+export const Overlay = z.object({
+  kind: z.enum(['archive-header', 'location-card', 'timestamp', 'file-stamp', 'title-card', 'end-card']),
+  text: z.string().default(''),
+  sub: z.string().optional(),
+  at: z.number().min(0),
+  duration: z.number().positive(),
+});
+export type Overlay = z.infer<typeof Overlay>;
+
+export const Transition = z.object({
+  type: z.enum(['cut', 'dissolve', 'dip-to-black', 'dip-to-white']),
+  duration: z.number().min(0).max(2).default(0),
+});
+export type Transition = z.infer<typeof Transition>;
+
+export const ShotSpec = z.object({
+  id: z.string().regex(/^S\d{2}$/),
+  beat: Beat,
+  duration: z.number().min(0.5).max(15),
+  description: z.string().min(10),
+  environment: z.object({
+    template: z.string().min(1),
+    params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).default({}),
+  }),
+  props: z.array(PropPlacement).default([]),
+  characters: z.array(CharacterPlacement).default([]),
+  camera: CameraSpec,
+  lighting: LightingSpec,
+  /** Animated controls, e.g. "device.intensity", "lab.power", "post.flash". */
+  tracks: z.record(z.string(), Track).default({}),
+  narration: z.array(NarrationLine).default([]),
+  audio: ShotAudio.prefault({}),
+  overlays: z.array(Overlay).default([]),
+  transitionOut: Transition.default({ type: 'cut', duration: 0 }),
+});
+export type ShotSpec = z.infer<typeof ShotSpec>;
+
+export const CastMember = z.object({
+  id: z.string().min(1),
+  character: z.string().min(1), // id in the character library
+  role: z.string().min(1),
+});
+
+export const VoiceSpec = z.object({
+  provider: z.string().min(1),
+  voice: z.string().min(1),
+  /** Speed multiplier applied by the provider when supported. */
+  rate: z.number().positive().default(1),
+  /** Post-processing chain id from the audio engine. */
+  treatment: z.enum(['none', 'documentary', 'transmission']).default('documentary'),
+});
+
+export const Concept = z.object({
+  title: z.string(),
+  premise: z.string(),
+  hook: z.string(),
+  twist: z.string(),
+  ending: z.string(),
+  score: z.number().optional(),
+});
+export type Concept = z.infer<typeof Concept>;
+
+export const ProductionSpec = z.object({
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+  archiveNumber: z.number().int().positive(),
+  title: z.string().min(1),
+  topic: z.string().min(1),
+  logline: z.string().min(10),
+  format: z
+    .object({
+      width: z.number().int().default(1080),
+      height: z.number().int().default(1920),
+      fps: z.number().int().default(30),
+      minDuration: z.number().default(30),
+      maxDuration: z.number().default(45),
+    })
+    .prefault({}),
+  concept: Concept,
+  alternatives: z.array(Concept).default([]),
+  setting: z.object({ location: z.string(), era: z.string(), description: z.string() }),
+  cast: z.array(CastMember).default([]),
+  voice: VoiceSpec,
+  music: z.object({ cue: z.string().min(1), seed: z.number().int().default(1) }),
+  seed: z.number().int().default(1),
+  shots: z.array(ShotSpec).min(1),
+});
+export type ProductionSpec = z.infer<typeof ProductionSpec>;
+export type ProductionSpecInput = z.input<typeof ProductionSpec>;
+
+export function parseProductionSpec(data: unknown): ProductionSpec {
+  return ProductionSpec.parse(data);
+}

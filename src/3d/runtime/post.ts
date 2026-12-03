@@ -1,0 +1,111 @@
+/**
+ * Post-processing chain — the "Future Archive look".
+ * Render (MSAA, HDR half-float) → Bloom → ACES tonemap + sRGB → Archive grade
+ * (split-tone, saturation, contrast, vignette, chromatic aberration, grain,
+ * flash, interference glitch, fade). Grain is seeded per frame: deterministic.
+ */
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { grade } from '../../core/style.js';
+
+const ArchiveGradeShader = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    uFrame: { value: 0 },
+    uResolution: { value: new THREE.Vector2(1080, 1920) },
+    uGrain: { value: grade.grain },
+    uVignette: { value: grade.vignette },
+    uCA: { value: grade.chromaticAberration },
+    uSaturation: { value: grade.saturation },
+    uContrast: { value: grade.contrast },
+    uShadowTint: { value: new THREE.Vector3(...grade.shadowTint) },
+    uHighlightTint: { value: new THREE.Vector3(...grade.highlightTint) },
+    uFlash: { value: 0 },
+    uGlitch: { value: 0 },
+    uFade: { value: 0 },
+  },
+  vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse; uniform float uFrame, uGrain, uVignette, uCA, uSaturation, uContrast, uFlash, uGlitch, uFade;
+    uniform vec2 uResolution; uniform vec3 uShadowTint, uHighlightTint;
+    varying vec2 vUv;
+    float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+    void main(){
+      vec2 uv = vUv;
+      // interference: horizontal tearing in bands
+      if (uGlitch > 0.001) {
+        float band = floor(uv.y * 48.0);
+        float r = hash(vec2(band, floor(uFrame*0.5)));
+        float tear = step(1.0 - uGlitch*0.35, r) * (hash(vec2(band, uFrame)) - 0.5) * 0.08 * uGlitch;
+        uv.x += tear;
+      }
+      vec2 dir = uv - 0.5;
+      float ca = uCA + uGlitch*0.008;
+      vec3 col;
+      col.r = texture2D(tDiffuse, uv + dir*ca).r;
+      col.g = texture2D(tDiffuse, uv).g;
+      col.b = texture2D(tDiffuse, uv - dir*ca).b;
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      // split tone: cold shadows, warm highlights
+      vec3 tint = mix(uShadowTint, uHighlightTint, smoothstep(0.15, 0.75, luma));
+      col *= tint;
+      col = mix(vec3(luma), col, uSaturation);
+      col = (col - 0.5) * uContrast + 0.5;
+      // vignette (portrait-aware: stronger vertically)
+      vec2 v = dir * vec2(1.0, 0.82);
+      float vig = smoothstep(0.85, 0.25, length(v) * (1.0 + uVignette));
+      col *= mix(1.0, vig, uVignette * 1.6);
+      // flash: exposure blowout toward warm white
+      col = mix(col, vec3(1.0, 0.98, 1.0), clamp(uFlash, 0.0, 1.0));
+      col += uFlash * 0.4;
+      // film grain, luminance-weighted (more in mids)
+      float g = hash(uv * uResolution + vec2(uFrame*17.0, uFrame*31.0)) - 0.5;
+      col += g * uGrain * (0.6 + 0.8*(1.0 - abs(luma - 0.45)*2.0));
+      col *= 1.0 - clamp(uFade, 0.0, 1.0);
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }`,
+};
+
+export interface PostChain {
+  composer: EffectComposer;
+  gradePass: ShaderPass;
+  bloom: UnrealBloomPass;
+  setScene(scene: THREE.Scene, camera: THREE.Camera): void;
+  render(frame: number, controls: { flash: number; glitch: number; fade: number }): void;
+}
+
+export function createPost(renderer: THREE.WebGLRenderer, width: number, height: number, samples: number): PostChain {
+  const rt = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples });
+  const composer = new EffectComposer(renderer, rt);
+  composer.setPixelRatio(1);
+  composer.setSize(width, height);
+  const renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
+  composer.addPass(renderPass);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(width / 2, height / 2), grade.bloom.strength, grade.bloom.radius, grade.bloom.threshold);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  const gradePass = new ShaderPass(ArchiveGradeShader);
+  gradePass.uniforms.uResolution.value.set(width, height);
+  composer.addPass(gradePass);
+  return {
+    composer,
+    gradePass,
+    bloom,
+    setScene(scene, camera) {
+      renderPass.scene = scene;
+      renderPass.camera = camera;
+    },
+    render(frame, c) {
+      gradePass.uniforms.uFrame.value = frame;
+      gradePass.uniforms.uFlash.value = c.flash;
+      gradePass.uniforms.uGlitch.value = c.glitch;
+      gradePass.uniforms.uFade.value = c.fade;
+      bloom.strength = grade.bloom.strength + c.flash * 1.5;
+      composer.render();
+    },
+  };
+}

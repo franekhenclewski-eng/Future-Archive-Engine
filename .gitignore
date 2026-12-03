@@ -1,0 +1,11 @@
+node_modules/
+dist/
+# All heavy production output (frames, shots, audio stems, final films, reports)
+output/
+# Downloaded heavy assets (see docs/ASSET_STRATEGY.md)
+assets/cache/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example

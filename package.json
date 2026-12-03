@@ -1,0 +1,34 @@
+{
+  "name": "future-archive-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Automated production engine for original short-form 3D documentary films (Future Archive).",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "fae": "tsx src/cli/main.ts",
+    "build:runtime": "vite build --config vite.runtime.config.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm run test",
+    "produce:archive-001": "tsx src/cli/main.ts produce archive-001-the-last-signal --yes"
+  },
+  "dependencies": {
+    "opentype.js": "^1.3.4",
+    "three": "^0.187.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/opentype.js": "^1.3.10",
+    "@types/three": "^0.187.0",
+    "playwright": "1.63.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

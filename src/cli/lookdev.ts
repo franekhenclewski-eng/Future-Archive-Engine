@@ -1,0 +1,17 @@
+/** Dev helper: npx tsx src/cli/lookdev.ts <project> <quality> S01:1.5 S02:2 ... */
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseProductionSpec } from '../core/schema.js';
+import { projectDir, paths } from '../core/paths.js';
+import { Logger } from '../core/logger.js';
+import { QUALITY, type QualityName } from '../rendering/profiles.js';
+import { renderStills } from '../3d/host/stills.js';
+
+const [project, q, ...shots] = process.argv.slice(2);
+const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(project), 'project.json'), 'utf8')));
+const reqs = shots.map((s) => ({ shotId: s.split(':')[0], time: Number(s.split(':')[1] ?? 1) }));
+const out = path.join(paths.output, project, 'lookdev');
+renderStills(spec, reqs, QUALITY[(q as QualityName) ?? 'preview'], out, new Logger('lookdev')).catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

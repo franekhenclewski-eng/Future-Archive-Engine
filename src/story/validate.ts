@@ -1,0 +1,171 @@
+/**
+ * Story / shot-list consistency validation. Runs before anything expensive.
+ * Errors block production; warnings are reported for the human reviewer.
+ *
+ * It verifies that the spec is (1) structurally a good short (hook first,
+ * beats escalate, length on target, varied shot sizes), (2) renderable
+ * (every environment, anchor, prop, control, cast member, sound and music cue
+ * exists) and (3) free of contradictory instructions (e.g. two overlapping
+ * walks for one character, narration lines that cannot fit).
+ */
+import type { CharacterAction, PointRef, ProductionSpec, ShotSpec } from '../core/schema.js';
+import { buildTimeline } from '../core/timeline.js';
+import { environments, props as propCatalog, POST_CONTROLS } from '../3d/library/catalog.js';
+import { characters } from '../animation/characters.js';
+import { lensGrammar, pacing } from '../core/style.js';
+import { SFX } from '../audio/sfx.js';
+import { MUSIC_CUES } from '../audio/music.js';
+
+export interface Issue {
+  severity: 'error' | 'warning';
+  shot?: string;
+  message: string;
+}
+
+const BEAT_ORDER = ['hook', 'setup', 'development', 'escalation', 'climax', 'resolution'];
+const CAST_TARGET_SUFFIX = ['', '.head', '.eyes', '.hand', '.feet'];
+const PROP_TARGET_SUFFIX: Record<string, string[]> = { unit7: ['', '.core', '.plate'] };
+const VOICE_PROVIDERS = ['flite', 'file', 'silent'];
+
+export function countWords(s: string) {
+  return s.split(/\s+/).filter(Boolean).length;
+}
+
+export function validateSpec(spec: ProductionSpec): Issue[] {
+  const issues: Issue[] = [];
+  const err = (message: string, shot?: string) => issues.push({ severity: 'error', shot, message });
+  const warn = (message: string, shot?: string) => issues.push({ severity: 'warning', shot, message });
+  const tl = buildTimeline(spec);
+
+  // ---------------------------------------------------------------- structure
+  const ids = spec.shots.map((s) => s.id);
+  if (new Set(ids).size !== ids.length) err('shot ids are not unique');
+  ids.forEach((id, i) => id !== `S${String(i + 1).padStart(2, '0')}` && warn(`shot id ${id} out of sequence (expected S${String(i + 1).padStart(2, '0')})`));
+  if (tl.duration < spec.format.minDuration || tl.duration > spec.format.maxDuration) err(`film length ${tl.duration.toFixed(2)} s outside ${spec.format.minDuration}–${spec.format.maxDuration} s`);
+  if (spec.shots[0].beat !== 'hook') err('the first shot must be the hook');
+  if (spec.shots[0].duration > pacing.hookMaxSeconds + 1) warn(`hook shot is ${spec.shots[0].duration}s — keep the hook under ~${pacing.hookMaxSeconds}s`, spec.shots[0].id);
+  if (!spec.shots.some((s) => s.beat === 'climax')) err('no climax beat');
+  let maxBeat = 0;
+  for (const s of spec.shots) {
+    const b = BEAT_ORDER.indexOf(s.beat);
+    if (b < maxBeat) err(`beat "${s.beat}" after "${BEAT_ORDER[maxBeat]}" — story must escalate, not regress`, s.id);
+    maxBeat = Math.max(maxBeat, b);
+    if (s.duration < pacing.minShot || s.duration > pacing.maxShot) warn(`shot length ${s.duration}s outside ${pacing.minShot}–${pacing.maxShot}s`, s.id);
+  }
+  const sizes = new Set(spec.shots.map((s) => s.camera.size));
+  if (sizes.size < pacing.minDistinctShotSizes) warn(`only ${sizes.size} distinct shot sizes — vary framing (≥${pacing.minDistinctShotSizes})`);
+  for (let i = 1; i < spec.shots.length; i++) {
+    const a = spec.shots[i - 1];
+    const b = spec.shots[i];
+    if (a.camera.size === b.camera.size && a.environment.template === b.environment.template && a.camera.rig.type === b.camera.rig.type)
+      warn(`consecutive shots ${a.id}/${b.id} share size, place and move — risk of a jump cut`, b.id);
+  }
+  if (spec.shots[spec.shots.length - 1].transitionOut.type !== 'cut') warn('transition out of the last shot is ignored');
+
+  // ---------------------------------------------------------------- cast & voice & music
+  for (const m of spec.cast) if (!characters[m.character]) err(`cast "${m.id}" uses unknown character "${m.character}"`);
+  if (!VOICE_PROVIDERS.includes(spec.voice.provider)) warn(`voice provider "${spec.voice.provider}" is an external adapter — requires approval and configuration`);
+  if (!MUSIC_CUES[spec.music.cue]) err(`unknown music cue "${spec.music.cue}"`);
+  const castIds = new Set(spec.cast.map((c) => c.id));
+
+  // ---------------------------------------------------------------- per shot
+  spec.shots.forEach((shot, i) => validateShot(shot, tl.shots[i].handle));
+
+  function validateShot(shot: ShotSpec, handle: number) {
+    const S = shot.id;
+    const env = environments[shot.environment.template];
+    if (!env) {
+      err(`unknown environment "${shot.environment.template}"`, S);
+      return;
+    }
+    if (!env.lightingPresets[shot.lighting.preset]) err(`lighting preset "${shot.lighting.preset}" not defined for ${env.id} (${Object.keys(env.lightingPresets).join(', ')})`, S);
+    const propIds = new Set<string>();
+    for (const p of shot.props) {
+      if (propIds.has(p.id)) err(`duplicate prop id "${p.id}"`, S);
+      propIds.add(p.id);
+      if (!propCatalog[p.asset]) err(`unknown prop asset "${p.asset}"`, S);
+    }
+    const shotCast = new Set(shot.characters.map((c) => c.cast));
+    const checkRef = (ref: PointRef | undefined, what: string) => {
+      if (ref === undefined || Array.isArray(ref)) return;
+      if (ref.startsWith('@')) {
+        const name = ref.slice(1);
+        const okCast = [...shotCast].some((c) => CAST_TARGET_SUFFIX.some((s) => name === c + s));
+        const okProp = shot.props.some((p) => (PROP_TARGET_SUFFIX[p.asset] ?? ['']).some((s) => name === p.id + s));
+        if (!okCast && !okProp) err(`${what} targets "${ref}" which is not in this shot`, S);
+      } else if (!env.anchors[ref]) err(`${what} uses unknown anchor "${ref}" (available: ${Object.keys(env.anchors).join(', ')})`, S);
+    };
+    shot.props.forEach((p) => checkRef(p.at, `prop ${p.id}`));
+
+    for (const c of shot.characters) {
+      if (!castIds.has(c.cast)) err(`character "${c.cast}" is not in the cast`, S);
+      checkRef(c.at, `character ${c.cast}`);
+      const walks = c.actions.filter((a) => a.clip === 'walk');
+      for (const a of c.actions) validateAction(c.cast, a);
+      const sorted = [...walks].sort((x, y) => x.start - y.start);
+      for (let k = 1; k < sorted.length; k++) if (sorted[k - 1].end === undefined || sorted[k - 1].end! > sorted[k].start) err(`character ${c.cast} has overlapping walk actions`, S);
+      const recoil = c.actions.find((a) => a.clip === 'recoil');
+      if (recoil && walks.some((w) => (w.end ?? Infinity) > recoil.start && w.start < recoil.start + 0.5 && estimatedWalkEnd(w) > recoil.start))
+        err(`character ${c.cast} recoils while still walking`, S);
+    }
+    if (shotCast.size !== shot.characters.length) err('a cast member is placed twice in one shot', S);
+
+    function estimatedWalkEnd(w: CharacterAction) {
+      return w.end ?? w.start + 30;
+    }
+    function validateAction(cast: string, a: CharacterAction) {
+      if (a.start > shot.duration + handle) warn(`${cast} action ${a.clip} starts after the shot ends`, S);
+      if (a.end !== undefined && a.end <= a.start) err(`${cast} action ${a.clip} ends before it starts`, S);
+      if (a.clip === 'walk' && !a.path?.length) err(`${cast} walk has no path`, S);
+      if (['look', 'stare', 'reach', 'crouch-inspect'].includes(a.clip) && a.clip === 'look' && !a.target) err(`${cast} look has no target`, S);
+      a.path?.forEach((p) => checkRef(p, `${cast} walk path`));
+      checkRef(a.target, `${cast} ${a.clip}`);
+    }
+
+    // camera
+    const cam = shot.camera;
+    const [lo, hi] = lensGrammar[cam.size] ?? [12, 200];
+    if (cam.lens < lo || cam.lens > hi) warn(`${cam.lens}mm is outside the lens grammar for a ${cam.size} (${lo}–${hi}mm)`, S);
+    const r = cam.rig;
+    if (r.type === 'static') (checkRef(r.position, 'camera'), checkRef(r.target, 'camera target'));
+    if (r.type === 'dolly' || r.type === 'crane') [r.from.position, r.from.target, r.to.position, r.to.target].forEach((p) => checkRef(p, 'camera'));
+    if (r.type === 'orbit') checkRef(r.center, 'camera orbit');
+    if ((r.type === 'track' || r.type === 'pov') && !shotCast.has(r.subject)) err(`camera subject "${r.subject}" is not in the shot`, S);
+    if (r.type === 'pov') checkRef(r.lookAt, 'pov lookAt');
+
+    // tracks
+    for (const [key, track] of Object.entries(shot.tracks)) {
+      const [scope, control, extra] = key.split('.');
+      let valid = false;
+      if (extra === undefined) {
+        if (scope === 'post') valid = control in POST_CONTROLS;
+        else if (scope === env.scope) valid = control in env.controls || control === 'countdown';
+        else if (propIds.has(scope)) valid = control in (propCatalog[shot.props.find((p) => p.id === scope)!.asset]?.controls ?? {});
+        else if (shotCast.has(scope)) valid = control === 'flashlight';
+      }
+      if (!valid) err(`track "${key}" does not address a known control`, S);
+      for (const k of track) if (k[0] > shot.duration + handle + 1e-6) warn(`track "${key}" has a key at ${k[0]}s after the shot ends`, S);
+    }
+
+    // audio
+    for (const a of shot.audio.ambience) if (!SFX[a]) err(`unknown ambience "${a}"`, S);
+    for (const c of shot.audio.sfx) {
+      if (!SFX[c.id]) err(`unknown sfx "${c.id}"`, S);
+      if (c.at > shot.duration + handle) warn(`sfx ${c.id} at ${c.at}s is after the shot`, S);
+    }
+    if (shot.audio.musicCut !== undefined && shot.audio.musicCut > shot.duration) err('musicCut is after the shot end', S);
+    for (const n of shot.narration) if (n.at > shot.duration) err(`narration starts after the shot ends`, S);
+    if (shot.transitionOut.type !== 'cut' && shot.transitionOut.duration <= 0) err(`${shot.transitionOut.type} needs a duration`, S);
+  }
+
+  // ---------------------------------------------------------------- narration budget
+  const lines = spec.shots.flatMap((s, i) => s.narration.map((n) => ({ shot: s.id, start: tl.shots[i].start + n.at, words: countWords(n.spoken ?? n.text) })));
+  for (let i = 0; i < lines.length; i++) {
+    const next = i + 1 < lines.length ? lines[i + 1].start : tl.duration;
+    const est = lines[i].words / pacing.wordsPerSecond;
+    if (lines[i].start + est > next + 0.3) warn(`narration (~${est.toFixed(1)}s at ${pacing.wordsPerSecond} w/s) may not fit before the next line`, lines[i].shot);
+  }
+  const words = lines.reduce((a, l) => a + l.words, 0);
+  if (words / tl.duration > pacing.wordsPerSecond) err(`narration density ${(words / tl.duration).toFixed(2)} w/s exceeds ${pacing.wordsPerSecond}`);
+  return issues;
+}
