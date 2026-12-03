@@ -1,175 +1,154 @@
 # ARCHIVE 002 — THE UNSENT REPLY
 
-> Engineers sent to Tamsin Station find a transmitter replying to messages that have not been sent. Every reply is timestamped 2039.
+> In 2038, the control room at Tamsin Deep Array receives a structured signal from an empty patch of sky. The signal is a reply to a message no one has sent.
 
-**Topic:** A radio operator at a remote Arctic outpost in 1974 receives a transmission from a satellite that will not launch until 2039  
-**Setting:** Tamsin Station, Northern Ice Shelf, Dec 1974. A remote listening station abandoned in 1967. Institutional two-tone concrete labs, analog instruments, phosphor screens, expedition-orange modules on stilts.  
-**Runtime:** 43.2 s · 11 shots · 1080x1920 @ 30 fps  
-**Voice:** flite/rms (documentary)
+**Topic:** A radio telescope array receives a reply to a message nobody has sent yet  
+**Setting:** Tamsin Deep Array, Salt Basin, Aug 2038. A near-future radio telescope array on a salt flat: eight 12 m dishes, a monitoring centre with a curved monitor wall, an optical dome on the ridge.  
+**Runtime:** 38.4 s · 10 shots · 1080x1920 @ 30 fps  
+**Voice:** kokoro/af_bella (documentary)
 
 ## Concept
 
-- **Premise:** Engineers sent to Tamsin Station find a transmitter replying to messages that have not been sent.
-- **Hook:** A silent station starts transmitting replies.
-- **Twist:** Every reply is timestamped 2039.
-- **Ending:** The engineers vanish mid-shift; the printer holds the last reply: WE WERE TOO LATE.
+- **Premise:** In 2038, the control room at Tamsin Deep Array receives a structured signal from an empty patch of sky.
+- **Hook:** A dead channel starts transmitting.
+- **Twist:** The signal is a reply to a message no one has sent.
+- **Ending:** The console sends the question by itself; the operators are gone by morning.
 
 ### Alternatives considered
 
-- *Inventory Error* (score 0.62) — An inventory team at Tamsin Station finds a device that appears on no manifest.
-- *The Last Signal* (score 0.52) — In 1974 a recovery team reaches Tamsin Station and finds every receiver wired to an unknown machine broadcasting a signal.
+- *What Was Already There* (score 0.64) — In 2035 two night operators at Kessel Deep Array find the reply that appears on no record.
+- *The First Measurement* (score 0.64) — A routine survey at Ostrova Deep Array measures the reply — and the measurement measures back.
 
 ## Narration
 
-- `0:00.2` In 1974, a dead station received a signal.
-- `0:03.9` Tamsin Station had been abandoned for seven years.
-- `0:07.9` Two engineers were sent to switch it off.
-- `0:12.2` But the receivers were still running.
-- `0:16.5` Every cable led to one transmitter.
-- `0:20.1` It was answering a call no one had made yet.
-- `0:24.1` Its serial plate was dated 2039.
-- `0:27.6` Each reply arrived before the question.
-- `0:31.9` Then the last reply came in.
-- `0:35.9` When the relief crew landed, the room was empty.
-- `0:39.6` They left one message.
+- `0:00.2` At 03:54, a dead channel started talking.
+- `0:03.7` Nothing was transmitting toward Tamsin Deep Array.
+- `0:07.7` Two night operators traced it for six hours.
+- `0:11.9` It came from no star and no satellite.
+- `0:15.9` The signal was structured. It repeated.
+- `0:19.5` It wasn't noise. It was a reply.
+- `0:23.3` A reply to a message no one had sent.
+- `0:27.1` Then the console sent the question.
+- `0:30.7` By morning, the control room was empty.
+- `0:34.7` Only one line had been printed.
 
 ## Shot list
 
-### S01 · HOOK · 0:00.0–0:03.6 (3.6s)
+### S01 · HOOK · 0:00.0–0:03.4 (3.4s)
 
-Extreme close-up: a dead oscilloscope in a dark lab flickers alive; a structured signal tears across the phosphor screen.
-
-- **Camera:** extreme-close, 55mm, dolly
-- **Place / light:** lab-interior · dormant
-- **Animation:** lab.screens, lab.signal, lab.emergency, post.glitch
-- **Sound:** lab-room-tone, static, signal-burst, relay-click · music 0.35
-- **VO:** "In 1974, a dead station received a signal."
-- **Graphic:** archive-header "FUTURE ARCHIVE" / "FILE 002"
-- **Graphic:** timestamp "02 DEC 1974  02:14"
-- **Out:** cut
-
-### S02 · SETUP · 0:03.6–0:07.6 (4s)
-
-Wide establishing shot: Meridian Station at night on the ice, snow drifting, a red beacon on the mast; one lab window is still lit.
-
-- **Camera:** extreme-wide, 28mm, crane
-- **Place / light:** station-exterior · night
-- **Animation:** ext.aurora
-- **Sound:** exterior-wind, wind-gust · music 0.3
-- **VO:** "Tamsin Station had been abandoned for seven years."
-- **Graphic:** location-card "TAMSIN STATION" / "NORTHERN ICE SHELF · ABANDONED 1967"
-- **Out:** dissolve 0.5s
-
-### S03 · SETUP · 0:07.6–0:12.0 (4.4s)
-
-Inside the dark lab: two silhouettes with flashlights step through the open door from the cold corridor, beams cutting the dust.
-
-- **Camera:** medium-wide, 30mm, dolly, handheld
-- **Place / light:** lab-interior · flashlights
-- **Characters:** lead (walk); tech (walk)
-- **Animation:** lab.screens, lab.corridor
-- **Sound:** lab-room-tone, flashlight-click · music 0.35
-- **VO:** "Two engineers were sent to switch it off."
-- **Out:** cut
-
-### S04 · DEVELOPMENT · 0:12.0–0:16.2 (4.2s)
-
-Over the shoulder: the lead types at the operator console; the terminal wakes and prints a receiver log while the tech's flashlight holds on the screens.
-
-- **Camera:** medium-close, 40mm, dolly
-- **Place / light:** lab-interior · flashlights
-- **Characters:** lead (type); tech (look)
-- **Props:** work-lamp
-- **Animation:** lab.screens, lab.signal, lamp.on, tech.flashlight
-- **Sound:** lab-room-tone, instrument-hum, typing, relay-click, teleprinter, flashlight-click · music 0.4
-- **VO:** "But the receivers were still running."
-- **Out:** cut
-
-### S05 · DEVELOPMENT · 0:16.2–0:19.8 (3.6s)
-
-Low tracking shot along bundled cables snaking across the floor from the racks, rising to reveal they all converge on one machine on a platform.
-
-- **Camera:** wide, 26mm, crane
-- **Place / light:** lab-interior · flashlights
-- **Props:** unit7, work-lamp
-- **Animation:** unit7.intensity, lab.screens
-- **Sound:** lab-room-tone, device-drone, whoosh-low · music 0.45
-- **VO:** "Every cable led to one transmitter."
-- **Out:** cut
-
-### S06 · DEVELOPMENT · 0:19.8–0:24.0 (4.2s)
-
-Low orbit around the device: three counter-rotating rings around a violet-white core; the lead walks in behind it and stops, staring.
-
-- **Camera:** medium-wide, 30mm, orbit
-- **Place / light:** lab-interior · flashlights
-- **Characters:** lead (walk → stare); tech (look)
-- **Props:** unit7, work-lamp
-- **Animation:** unit7.intensity, lab.screens
-- **Sound:** lab-room-tone, device-drone · music 0.5
-- **VO:** "It was answering a call no one had made yet."
-- **Out:** cut
-
-### S07 · ESCALATION · 0:24.0–0:27.4 (3.4s)
-
-Insert: the machined serial plate on the device base. HALDEN INSTRUMENTS · MODEL U-7 · ASSEMBLED 11/2031.
+Hook · instrument: Insert: the main display comes alive with the reading.
 
 - **Camera:** insert, 40mm, dolly
-- **Place / light:** lab-interior · flashlights
-- **Props:** unit7, work-lamp
-- **Animation:** unit7.intensity
-- **Sound:** device-drone, sting · music 0.55
-- **VO:** "Its serial plate was dated 2039."
+- **Place / light:** control-center · operations
+- **Animation:** ctl.screens, ctl.signal, post.glitch
+- **Sound:** control-room-hum, instrument-hum, relay-click, signal-burst · music 0.5
+- **VO:** "At 03:54, a dead channel started talking."
+- **Graphic:** archive-header "FUTURE ARCHIVE" / "FILE 002"
+- **Graphic:** timestamp "09 AUG 2038  03:54"
 - **Out:** cut
 
-### S08 · ESCALATION · 0:27.4–0:31.8 (4.4s)
+### S02 · SETUP · 0:03.4–0:07.4 (4s)
 
-Handheld, canted: the lights stutter, the alarm beacon starts turning, the terminal switches to a countdown; the lead turns from the console toward the device.
+Context · establish: Establishing exterior of Tamsin Deep Array.
 
-- **Camera:** medium, 32mm, dolly, handheld, roll -4°
-- **Place / light:** lab-interior · anomaly
-- **Characters:** lead (type → look); tech (look)
-- **Props:** unit7, work-lamp
-- **Animation:** lab.flicker, lab.alarm, lab.countdown, unit7.intensity, post.glitch
-- **Sound:** lab-room-tone, device-drone, alarm, fluorescent-buzz, signal-burst · music 0.75
-- **VO:** "Each reply arrived before the question."
+- **Camera:** extreme-wide, 24mm, crane
+- **Place / light:** array-exterior · dusk
+- **Sound:** desert-wind, wind-gust · music 0.29
+- **VO:** "Nothing was transmitting toward Tamsin Deep Array."
+- **Graphic:** location-card "TAMSIN DEEP ARRAY" / "SALT BASIN · 2038"
+- **Out:** dissolve 0.5s
+
+### S03 · SETUP · 0:07.4–0:11.6 (4.2s)
+
+Inciting · operate: The lead works the console; the second operator watches the screen over their shoulder.
+
+- **Camera:** medium, 30mm, dolly
+- **Place / light:** control-center · operations
+- **Characters:** lead (operate); tech (look)
+- **Animation:** ctl.screens, ctl.signal
+- **Sound:** control-room-hum, instrument-hum, typing, console-beep · music 0.39
+- **VO:** "Two night operators traced it for six hours."
 - **Out:** cut
 
-### S09 · CLIMAX · 0:31.8–0:35.2 (3.4s)
+### S04 · DEVELOPMENT · 0:11.6–0:15.6 (4s)
 
-Low wide behind the lead: the device flares, rings blur, light floods the room; the lead throws up her arms as everything whites out.
+Investigation · survey: The lead scans the room; the set is quiet but alive.
+
+- **Camera:** wide, 18mm, dolly
+- **Place / light:** observatory · observing
+- **Characters:** lead (look-around)
+- **Sound:** dome-interior · music 0.44
+- **VO:** "It came from no star and no satellite."
+- **Out:** cut
+
+### S05 · DEVELOPMENT · 0:15.6–0:19.2 (3.6s)
+
+Evidence · evidence: Extreme close on the display: the pattern repeats.
+
+- **Camera:** extreme-close, 50mm, dolly
+- **Place / light:** control-center · operations
+- **Animation:** ctl.screens, ctl.signal, post.glitch
+- **Sound:** control-room-hum, instrument-hum, teleprinter, signal-burst · music 0.54
+- **VO:** "The signal was structured. It repeated."
+- **Out:** cut
+
+### S06 · ESCALATION · 0:19.2–0:23.0 (3.8s)
+
+Twist · reaction: Close on the lead as they understand what they are seeing.
+
+- **Camera:** close, 50mm, dolly
+- **Place / light:** control-center · night
+- **Characters:** lead (stare)
+- **Sound:** control-room-hum, sting · music 0.63
+- **VO:** "It wasn't noise. It was a reply."
+- **Out:** cut
+
+### S07 · ESCALATION · 0:23.0–0:27.0 (4s)
+
+Revelation · escalate: Over the lead’s shoulder toward the source as the alarms start.
+
+- **Camera:** medium-close, 36mm, dolly, handheld, roll -4°
+- **Place / light:** control-center · alert
+- **Characters:** lead (stare → startle)
+- **Animation:** ctl.alarm, post.shake
+- **Sound:** control-room-hum, klaxon · music 0.71
+- **VO:** "A reply to a message no one had sent."
+- **Out:** cut
+
+### S08 · CLIMAX · 0:27.0–0:30.4 (3.4s)
+
+Climax · climax: Both stare at the source as it peaks in a blinding flash.
 
 - **Camera:** wide, 24mm, dolly, handheld
-- **Place / light:** lab-interior · anomaly
+- **Place / light:** control-center · alert
 - **Characters:** lead (stare → recoil); tech (stare → recoil)
-- **Props:** unit7, work-lamp
-- **Animation:** lab.flicker, lab.alarm, unit7.intensity, unit7.spin, post.flash, post.shake
-- **Sound:** device-drone, device-charge, impact-boom, whiteout-ring · music 1 (cut at 2s)
-- **VO:** "Then the last reply came in."
+- **Animation:** ctl.alarm, post.flash, post.shake
+- **Sound:** control-room-hum, device-drone, device-charge, impact-boom, whiteout-ring · music 1 (cut at 2.07s)
+- **VO:** "Then the console sent the question."
 - **Out:** cut
 
-### S10 · RESOLUTION · 0:35.2–0:39.2 (4s)
+### S09 · RESOLUTION · 0:30.4–0:34.4 (4s)
 
-The white fades to cold grey: the platform is empty, a scorched ring where the device stood, a fallen chair, an abandoned case and a flashlight still burning on the floor.
+Aftermath · aftermath: The empty set after the event: dropped equipment, one flashlight still burning.
 
-- **Camera:** extreme-wide, 26mm, dolly
-- **Place / light:** lab-interior · aftermath
-- **Props:** unit7, office-chair, equipment-case, dropped-flashlight
-- **Animation:** unit7.present, unit7.scorch, post.flash, lab.emergency, lab.flicker
-- **Sound:** lab-room-tone, exterior-wind · music 0.15
-- **VO:** "When the relief crew landed, the room was empty."
+- **Camera:** extreme-wide, 18mm, dolly
+- **Place / light:** control-center · night
+- **Props:** dropped-flashlight, equipment-case, office-chair
+- **Animation:** torch.on, post.flash, ctl.haze, ctl.emergency, ctl.screens
+- **Sound:** control-room-hum · music 0.39
+- **VO:** "By morning, the control room was empty."
 - **Out:** dissolve 0.4s
 
-### S11 · RESOLUTION · 0:39.2–0:43.2 (4s)
+### S10 · RESOLUTION · 0:34.4–0:38.4 (4s)
 
-Insert, top-down: a torn teleprinter printout on the console. It reads DO NOT BUILD IT. The terminal behind still glows 00.
+Coda · artifact: Insert: the recovered printout — "WE ALREADY DID."
 
-- **Camera:** insert, 42mm, dolly
-- **Place / light:** lab-interior · aftermath
+- **Camera:** insert, 45mm, dolly
+- **Place / light:** control-center · night
 - **Props:** teleprinter-note
-- **Animation:** lab.screens, lab.countdown, post.fade
-- **Sound:** lab-room-tone, paper, sub-drop, signal-blip · music 0.25
-- **VO:** "They left one message."
-- **Graphic:** file-stamp "TELEPRINTER OUTPUT · RECOVERED 03 DEC 1974"
+- **Animation:** ctl.screens, post.fade
+- **Sound:** control-room-hum, paper, sub-drop, signal-blip · music 0.32
+- **VO:** "Only one line had been printed."
+- **Graphic:** file-stamp "RECOVERED DOCUMENT · 09 AUG 2038"
 - **Graphic:** end-card "ARCHIVE 002 — THE UNSENT REPLY" / "FILE STATUS: OPEN"
 - **Out:** cut

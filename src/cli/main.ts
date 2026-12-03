@@ -40,7 +40,7 @@ const HELP = `Future Archive Engine
 Usage: npm run fae -- <command> [options]
 
 Story
-  new <id> --topic "<topic>" [--archive N] [--seed N] [--structure S] [--world W] [--legacy]
+  new <id> --topic "<topic>" [--archive N] [--seed N] [--structure S] [--world W] [--title T] [--legacy]
                                                         generate concepts + a draft spec (rule-based story engine v2;
                                                         --legacy = the original station-anomaly template)
   structures                                            list the narrative structures and story worlds
@@ -110,7 +110,7 @@ async function main() {
         .filter((d) => d !== id && fs.existsSync(path.join(paths.projects, d, 'project.json')))
         .map((d) => JSON.parse(fs.readFileSync(path.join(paths.projects, d, 'project.json'), 'utf8')).title as string);
       const base = { id, topic, archiveNumber: Number(opt('archive') ?? 0) || undefined, seed: Number(opt('seed') ?? 0) || undefined, usedTitles };
-      const r = flag('legacy') ? generateProject(base) : (await import('../story/engine.js')).generateStory({ ...base, structure: opt('structure'), world: opt('world') });
+      const r = flag('legacy') ? generateProject(base) : (await import('../story/engine.js')).generateStory({ ...base, structure: opt('structure'), world: opt('world'), title: opt('title') });
       const dir = projectDir(id);
       if (fs.existsSync(path.join(dir, 'project.json')) && !flag('overwrite')) throw new Error(`${dir}/project.json exists (use --overwrite)`);
       fs.mkdirSync(dir, { recursive: true });

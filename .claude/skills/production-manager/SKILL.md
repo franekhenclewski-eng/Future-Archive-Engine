@@ -38,7 +38,7 @@ npm run fae -- produce <id> --stop-after validate       # dry run of the gates
 npm run fae -- queue add <id> --quality final && npm run fae -- queue run
 ```
 
-Run final renders **in the background** (≈ 10–12 min for 43 s on 4 vCPU) and monitor the log tail; ETA is
+Run final renders **in the background** (≈ 20–25 min for a 38 s film on 4 vCPU) and monitor the log tail; ETA is
 printed every 30 frames.
 
 ## Approvals

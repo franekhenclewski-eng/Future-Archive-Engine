@@ -34,22 +34,51 @@ The film lands in `output/archive-001-the-last-signal/final/archive-001-the-last
 `output/archive-001-the-last-signal/qc/report.md` (with a contact sheet). `output/` is git-ignored — see
 [docs/ASSET_STRATEGY.md](docs/ASSET_STRATEGY.md).
 
-## ARCHIVE 001 — THE LAST SIGNAL
+## The films
+
+### ARCHIVE 001 — THE LAST SIGNAL
 
 ![contact sheet](docs/archive-001-contact-sheet.jpg)
 
 *1987. A recovery team reaches an abandoned polar listening station whose receivers are still running, wired to a
 machine whose serial plate says it was assembled in 2031.* 11 shots, 43.2 s, two sets, two characters.
 
-Last verified production (4 vCPU cloud container, no GPU): all shots rendered at 1080×1920 in ~13 min with 3
-workers (1.2–1.6 s/frame); QC **12 × PASS, 1 × WARN** (of 13 checks) — the narration is the Flite scratch voice. Two runs from the
-same commit produce byte-identical MP4s (same SHA-256), and independently rendered shots are frame-identical.
-Spec: `projects/archive-001-the-last-signal/project.json`; script: `script.md`; history: `production.json`.
+The contact sheet above is the v0.1 production (4 vCPU cloud container, no GPU):
+- all shots rendered at 1080×1920 in ~13 min with 3 workers (1.2–1.6 s/frame);
+- QC: 12 × PASS, 1 × WARN of 13 checks (the warning: Flite scratch narration);
+- two runs from the same commit produce byte-identical MP4s.
+
+The spec has been updated since (characters v2, Kokoro narration), so a v0.2 re-render needs a fresh script
+approval first. `production.json` records every run.
+
+### ARCHIVE 002 — THE UNSENT REPLY
+
+![look-dev](docs/lookdev-archive-002-the-unsent-reply.jpg)
+
+*2038, Tamsin Deep Array. A dead channel starts transmitting: a reply to a message no one has sent, until the
+console sends it.*
+- Composed with story engine v2 (`unknown-signal` × `deep-array`): 10 shots, 38.4 s, three sets (array
+  exterior, control centre, observatory), Kokoro narration.
+- The image is a preview-quality look-dev sheet (one still per shot), not a render. The film needs a script
+  approval before production.
+- It replaces an earlier draft made with the v0.1 template, which is kept in git history.
+
+### ARCHIVE 003 — test film (draft)
+
+![look-dev](docs/lookdev-archive-003-the-third-signature.jpg)
+
+*A routine night shift at a grid control centre; the morning crew finds the sign-in sheet with three names.*
+- Structure `ordinary-disturbing` × world `grid-control`: blackout climax and the `quiet-hours` score.
+- A test of a second structure/world pair. Its title can be changed with `new --title` before approval.
 
 ## Commands
 
 ```bash
-npm run fae -- new archive-002-my-idea --topic "A radio operator in 1974 hears a satellite that launches in 2039" --archive 2
+npm run fae -- new archive-004-my-idea --topic "A radio operator in 1974 hears a satellite that launches in 2039" --archive 4
+npm run fae -- new <id> --topic "…" --structure unknown-signal --world deep-array --title "My Title"   # force choices
+npm run fae -- structures             # the nine narrative structures and five story worlds
+npx tsx src/cli/lookdev-story.ts --project <id> preview   # one still per shot → output/_lookdev/story/<id>.jpg
+npm run fae -- models fetch           # download Kokoro TTS + Whisper ASR once (~620 MB, Apache-2.0)
 npm run fae -- validate <id>          # story structure, references, timing, narration budget
 npm run fae -- script <id>            # projects/<id>/script.md for review
 npm run fae -- approve <id> script    # manual approval, bound to the spec hash
@@ -62,20 +91,26 @@ npm run fae -- approve <id> film                 # only possible after QC passed
 npm run fae -- queue add <id> && npm run fae -- queue run
 ```
 
-`produce --yes` records the script approval for the current spec (use it only when you have reviewed the script).
+`produce --yes` records the script approval for the current spec. Approvals are a human decision: use it only
+when you have reviewed the script yourself.
+
+Editing narration, captions, overlays or sound re-runs audio and composition only; 3D shots are reused from the
+cache (checked by frame count, size and checksum). `status <id>` shows the cache, the last runs, timings and the
+engine version.
 
 ## Repository layout
 
 ```
 src/core        schema (single source of truth), timeline, math, style (machine-readable Visual Bible), logging, paths
-src/story       generator (topic → concepts → draft spec), validator, script renderer, templates
+src/story       engine v2 (structures × worlds → composer → critique → scored concepts), validator, script renderer,
+                local-LLM refinement adapter, legacy template generator
 src/3d          library/catalog (sets, anchors, controls, props), runtime (Three.js, runs in Chromium), host (Playwright driver)
 src/animation   character library, locomotion (shared with audio), runtime rig & clips
 src/audio       DSP, procedural SFX library, music, TTS adapters, narration fitting, mixer & loudness
 src/editing     caption layout (ASS), font measurement, ffmpeg composition graph
 src/rendering   ffmpeg helpers, quality & encoding profiles
-src/quality     QC checks, report & previews
-src/pipeline    production records/approvals, resumable runner, file queue
+src/quality     QC checks (technical, image, framing, story, audio), pure analysis, report & previews
+src/pipeline    production records/approvals, resumable runner, render cache & resource control, file queue
 src/cli         CLI (fae), look-dev helper
 projects/<id>   project.json (spec), script.md, concepts.md, production.json (approvals + history), voice/ (optional recorded VO)
 assets/fonts    bundled OFL/Apache fonts (only binary assets in git)
@@ -88,17 +123,16 @@ tests           vitest unit tests
 | Area | State |
 |---|---|
 | Spec schema, validator, timeline, script output | **Working** |
-| 3D engine: lab interior + station exterior sets, device & props, lighting presets, post grade | **Working** (stylized; two sets only) |
-| Characters & animation | **Working, prototype quality** — procedural mannequin-style rigs, layered clips; no facial animation |
-| Camera system (static/dolly/orbit/track/crane/POV, handheld) | **Working** |
-| Audio: procedural SFX, original music cue, ducking, −14 LUFS mastering | **Working** |
-| Narration | **Scratch voice only** — Flite (offline, free, robotic). Not production narration; the report says so. Recorded VO can be dropped into `projects/<id>/voice/` |
-| Captions & graphics (libass, safe-area aware) | **Working** |
-| Composition & delivery encode | **Working** |
-| QC (format, duration, decode, black/uniform frames, loudness, A/V sync, safe areas, logs) | **Working** |
-| Pipeline: cache, parallel render, retries, approvals, history, queue | **Working** |
-| Story generator | **Prototype** — rule-based, one production template (station anomaly) |
-| LLM story refinement, production TTS | **Not implemented** (needs approval for paid services) |
+| 3D engine | **Working.** 8 sets on a modular kit; GTAO, depth of field and environment reflections at final quality; stylised look |
+| Characters and animation | **Working, stylised.** Procedural anatomy, articulated hands, outfits, helmets and visors, IK acting, restrained expressions. Still reads as mannequins in close-ups |
+| Camera system (static, dolly, orbit, track, crane, POV; handheld; thin-lens DOF) | **Working** |
+| Audio | **Working.** 39 procedural sounds, per-set acoustics, 4 original music cues, ducking, −14 LUFS mastering |
+| Narration | **Working.** Kokoro-82M local neural TTS (production tier, synthetic voice); recorded VO with automatic take alignment (Whisper); Flite only as a scratch voice, which blocks production readiness |
+| Captions and graphics (libass, safe-area aware) | **Working** |
+| Composition and delivery encode | **Working**, bit-reproducible |
+| QC | **Working.** 19 checks, technical PASS/WARN/FAIL kept separate from production readiness; approvals are human |
+| Pipeline | **Working.** Visual-only cache keys, verified cache, retries, memory-aware workers, timing and engine version per run, queue |
+| Story engine | **Working, rule-based.** 9 structures × 5 worlds, critique and scoring. LLM refinement only through a local model, and none is installed |
 
 See [ROADMAP.md](ROADMAP.md) for what comes next and [ARCHITECTURE.md](ARCHITECTURE.md) for how it fits together.
 
@@ -110,4 +144,7 @@ See [ROADMAP.md](ROADMAP.md) for what comes next and [ARCHITECTURE.md](ARCHITECT
 - [STORY_RULES.md](STORY_RULES.md) — how a Future Archive short is written
 - [ROADMAP.md](ROADMAP.md)
 - [CLAUDE.md](CLAUDE.md) — working rules for Claude Code sessions
-- [docs/ASSET_STRATEGY.md](docs/ASSET_STRATEGY.md), [docs/AUDIO.md](docs/AUDIO.md), [docs/CAMERA.md](docs/CAMERA.md)
+- [docs/RENDERING.md](docs/RENDERING.md) — render pipeline, quality profiles, measured cost, GPU limits
+- [docs/AUDIO.md](docs/AUDIO.md) — sounds, acoustics, music cues, narration providers and models
+- [docs/CAMERA.md](docs/CAMERA.md), [docs/ASSET_STRATEGY.md](docs/ASSET_STRATEGY.md)
+- [docs/HOWTO.md](docs/HOWTO.md) — step-by-step recipes (new film, change a line, fix a dark shot, recorded VO, local LLM)

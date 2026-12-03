@@ -14,7 +14,8 @@ deterministic output, resumable across short-lived sessions.**
 | Video | ffmpeg 6.1 (libx264, libass, xfade, ebur128, blackdetect, signalstats) | Free, everywhere, scriptable; one tool for encode, compose, captions and QC | MoviePy (slow, Python) |
 | Captions | ASS via libass, laid out in TS with opentype.js measurement | Exact typography, safe-area layout known before render (QC checks the boxes) | Burned-in canvas text (no SRT side-output) |
 | Audio | Own DSP in TS (biquads, Freeverb, polyBLEP oscillators, limiter) → WAV → ffmpeg | Original, licence-free SFX and music; deterministic; no sample libraries to verify | Sample packs (licence verification), paid music APIs |
-| Narration | Adapter interface. Implemented: **Flite** (via ffmpeg `flite` filter, offline, free) as a *scratch* voice; `file` provider for recorded VO; `silent`. External providers are inert stubs that refuse to run without explicit approval | No paid TTS without approval; never claim scratch TTS is final narration | Piper/Coqui (models not available offline here; can be added as a provider) |
+| Narration | Adapter interface with voice tiers. **Kokoro-82M** (Apache-2.0) through `kokoro-js` / ONNX Runtime on CPU = production neural voice; `file` provider for recorded VO (takes aligned with local **Whisper base.en**, Apache-2.0 weights); **Flite** = scratch; `silent`. External providers are inert stubs that refuse to run without explicit approval | Free, offline after one download (~620 MB into `assets/cache/hf`, not committed), licences verifiable; no paid TTS without approval | Piper (voice licences vary per voice), Coqui XTTS (non-commercial licence) |
+| Story text | Rule-based composer (structures × worlds × stage tables) + critique; optional refinement through any OpenAI-compatible server on **loopback only** | Deterministic and free; a local model can be added without any paid API | Hosted LLM APIs (paid; a Claude Pro subscription does not include API access) |
 | Tests | Vitest 5 | Fast, TS-native | – |
 
 ## Fonts (bundled, licence files next to them)
@@ -24,19 +25,38 @@ deterministic output, resumable across short-lived sessions.**
 
 ## Runtime dependencies
 
-`three`, `zod`, `opentype.js` — that is all. Dev: `typescript`, `tsx`, `vite`, `vitest`, `playwright` (pinned 1.63.0
+`three`, `zod`, `opentype.js`, `kokoro-js` (local neural TTS; brings `@huggingface/transformers` and ONNX
+Runtime, used for Kokoro and for Whisper ASR in QC). Dev: `typescript`, `tsx`, `vite`, `vitest`, `playwright` (pinned 1.63.0
 to match the pre-installed Chromium), type packages.
 
 ## Measured performance (4 vCPU cloud container, no GPU)
 
-| | final 1080×1920, MSAA 4×, 2048 shadows | preview 540×960 |
-|---|---|---|
-| Lab interior | ~1.3 s / frame | ~0.3 s / frame |
-| Exterior | ~0.8 s / frame | ~0.2 s / frame |
-| 3 parallel sessions | ~1.44 s / frame each (near-linear) | |
+Per-frame cost and per-feature breakdown: docs/RENDERING.md.
 
-A 43 s film (1,300 frames incl. transition handles) renders in ~10–12 min at final quality with 3 workers.
-Audio (synthesis + mix + mastering) ~10 s, composition ~1 min, QC ~1 min.
+| Profile | Per frame | 4-shot benchmark |
+|---|---|---|
+| final (AO + DOF + reflections) | ~3.1 s | median of ARCHIVE 001 shots |
+| final without the v0.2 features | ~1.3 s | |
+| preview (540×960) | ~0.3 s | |
+| draft (360×640) | ~0.2–0.3 s | |
+
+- **Parallel sessions:** 3 sessions scale near-linearly.
+- **Memory per worker:** about 1.2 GB at final quality, 0.75 GB at draft (measured). The runner caps workers by
+  memory.
+- **A 38 s film** is ~1150 frames: estimated at 20–25 min at final quality with 3 workers (per-run timings are
+  recorded in `production.json`).
+- **Audio:** ~10 s procedural, plus Kokoro synthesis at ~0.2× real time after a ~6 s model load.
+- **Composition:** ~1 min. **QC:** ~1–2 min (Whisper ASR included).
+
+## Hardware requirements
+
+| | Minimum | Recommended |
+|---|---|---|
+| CPU | 2 vCPU (1 render worker) | 4–8 vCPU (3–7 workers) |
+| RAM | 4 GB | 8–16 GB (1.45 GB per final-quality worker + 1 GB reserve) |
+| Disk | 3 GB (node_modules, Chromium, models ~620 MB, one film's intermediates ~300 MB) | 10 GB |
+| GPU | not needed (SwiftShader) | any WebGL2 GPU: 20–50× faster, no code change |
+| OS | Linux with ffmpeg 6.x (libass, flite) | Ubuntu 24.04 (what `scripts/setup.sh` targets) |
 
 ## System packages
 

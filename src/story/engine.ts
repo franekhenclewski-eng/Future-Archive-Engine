@@ -36,7 +36,7 @@ export interface StoryResult {
   conceptsMarkdown: string;
 }
 
-export function generateStory(opts: { id: string; topic: string; archiveNumber?: number; seed?: number; usedTitles?: string[]; structure?: string; world?: string; candidates?: number }): StoryResult {
+export function generateStory(opts: { id: string; topic: string; archiveNumber?: number; seed?: number; usedTitles?: string[]; structure?: string; world?: string; candidates?: number; title?: string }): StoryResult {
   const seed = opts.seed ?? hashString(opts.topic) % 100000;
   if (opts.world && !WORLDS[opts.world]) throw new Error(`unknown world "${opts.world}" (${Object.keys(WORLDS).join(', ')})`);
   if (opts.structure && !STRUCTURES[opts.structure]) throw new Error(`unknown structure "${opts.structure}" (${Object.keys(STRUCTURES).join(', ')})`);
@@ -56,8 +56,15 @@ export function generateStory(opts: { id: string; topic: string; archiveNumber?:
     return { structure, world: picked.world, concept: { ...concept, score }, spec, fit, critique: crit.score, errors, score };
   });
   // a forced structure wins; otherwise the best score
-  const sorted = opts.structure ? candidates : [...candidates].sort((a, b) => b.score - a.score);
-  const chosen = sorted[0];
+  const sorted = opts.structure ? [...candidates] : [...candidates].sort((a, b) => b.score - a.score);
+  let chosen = sorted[0];
+  if (opts.title) {
+    // the operator's title belongs to the chosen film only; alternatives keep their own
+    const s = seed + pool.findIndex((p) => p.structure.id === chosen.structure.id) * 101;
+    const re = composeFilm({ id: opts.id, archiveNumber: opts.archiveNumber ?? 1, topic: opts.topic, structure: chosen.structure, world: picked.world, seed: s, usedTitles: opts.usedTitles, title: opts.title });
+    chosen = { ...chosen, spec: re.spec, concept: { ...re.concept, score: chosen.score } };
+    sorted[0] = chosen;
+  }
   const spec = { ...chosen.spec, concept: chosen.concept, alternatives: sorted.slice(1).map((c) => c.concept) };
 
   const md = [

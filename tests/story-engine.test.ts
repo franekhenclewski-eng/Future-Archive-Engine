@@ -35,7 +35,7 @@ describe('stages', () => {
       expect(env, st.env).toBeTruthy();
       expect(env.scope).toBe(st.scope);
       for (const c of Object.values(st.controls)) expect(env.controls[c!], `${st.env}.${c}`).toBeTruthy();
-      for (const p of Object.values(st.presets)) expect(env.lightingPresets[p], `${st.env} preset ${p}`).toBeTruthy();
+      for (const p of [...Object.values(st.presets), ...Object.values(st.intentPresets ?? {})]) expect(env.lightingPresets[p!], `${st.env} preset ${p}`).toBeTruthy();
       if (typeof st.key.point === 'string') expect(env.anchors[st.key.point], `${st.env} key`).toBeTruthy();
       for (const k of Object.keys(st.climaxTracks ?? {})) expect(env.controls[k.split('.')[1]], k).toBeTruthy();
     }
@@ -186,5 +186,40 @@ describe('local LLM adapter', () => {
     expect(r.spec.shots[0].narration[0].text).toBe('Just another quiet night shift.');
     // the same answer for later shots would duplicate the accepted line
     expect(r.proposals.slice(1).every((p) => !p.accepted)).toBe(true);
+  });
+});
+
+describe('operator title', () => {
+  it('a fixed title replaces the template title everywhere, without changing anything else', () => {
+    const base = { id: 'e', topic: 'a reply to an unsent message', structure: 'unknown-signal', world: 'deep-array', seed: 1 };
+    const a = generateStory(base);
+    const b = generateStory({ ...base, title: 'The Unsent Reply' });
+    expect(b.spec.title).toBe('The Unsent Reply');
+    const endCard = b.spec.shots.at(-1)!.overlays.find((o) => o.kind === 'end-card')!;
+    expect(endCard.text).toContain('THE UNSENT REPLY');
+    expect(b.spec.shots.map((s) => s.narration)).toEqual(a.spec.shots.map((s) => s.narration));
+  });
+});
+
+describe('operator title (alternatives)', () => {
+  it('alternatives keep their own titles', () => {
+    const b = generateStory({ id: 'e', topic: 'a reply to an unsent message', structure: 'unknown-signal', world: 'deep-array', seed: 1, title: 'The Unsent Reply' });
+    expect(b.spec.alternatives!.every((a) => a.title !== 'The Unsent Reply')).toBe(true);
+  });
+});
+
+describe('clock consistency', () => {
+  it('sets show the same time as the timestamp overlay', async () => {
+    const { clockLines, parseClock } = await import('../src/core/clock.js');
+    expect(clockLines('03:54')).toEqual(['UTC  03:54:07', 'LOCAL 22:54:07']);
+    expect(parseClock('nonsense', [2, 14])).toEqual([2, 14]);
+    expect(parseClock('25:00', [2, 14])).toEqual([2, 14]);
+    for (const w of ['deep-array', 'grid-control', 'polar-station'] as const) {
+      const { spec, vars } = composeFilm({ id: 'c', archiveNumber: 3, topic: 't', structure: STRUCTURES['unknown-signal'], world: WORLDS[w], seed: 5 });
+      const clocks = spec.shots.filter((s) => ['control-center', 'lab-interior'].includes(s.environment.template)).map((s) => s.environment.params.clock);
+      expect(clocks.length, w).toBeGreaterThan(0);
+      expect(new Set(clocks), w).toEqual(new Set([vars.hour]));
+      expect(spec.shots[0].overlays.find((o) => o.kind === 'timestamp')?.text ?? vars.hour).toContain(vars.hour);
+    }
   });
 });

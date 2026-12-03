@@ -3,8 +3,8 @@
   "id": "archive-002-the-unsent-reply",
   "archiveNumber": 2,
   "title": "The Unsent Reply",
-  "topic": "A radio operator at a remote Arctic outpost in 1974 receives a transmission from a satellite that will not launch until 2039",
-  "logline": "Engineers sent to Tamsin Station find a transmitter replying to messages that have not been sent. Every reply is timestamped 2039.",
+  "topic": "A radio telescope array receives a reply to a message nobody has sent yet",
+  "logline": "In 2038, the control room at Tamsin Deep Array receives a structured signal from an empty patch of sky. The signal is a reply to a message no one has sent.",
   "format": {
     "width": 1080,
     "height": 1920,
@@ -14,954 +14,76 @@
   },
   "concept": {
     "title": "The Unsent Reply",
-    "premise": "Engineers sent to Tamsin Station find a transmitter replying to messages that have not been sent.",
-    "hook": "A silent station starts transmitting replies.",
-    "twist": "Every reply is timestamped 2039.",
-    "ending": "The engineers vanish mid-shift; the printer holds the last reply: WE WERE TOO LATE.",
-    "score": 0.76
+    "premise": "In 2038, the control room at Tamsin Deep Array receives a structured signal from an empty patch of sky.",
+    "hook": "A dead channel starts transmitting.",
+    "twist": "The signal is a reply to a message no one has sent.",
+    "ending": "The console sends the question by itself; the operators are gone by morning.",
+    "score": 0.92
   },
   "alternatives": [
     {
-      "title": "Inventory Error",
-      "premise": "An inventory team at Tamsin Station finds a device that appears on no manifest.",
-      "hook": "A station that should be dead is drawing power.",
-      "twist": "The device is due to be delivered in 2039.",
-      "ending": "Only the audit sheet remains, with one line added: IT IS ALREADY HERE.",
-      "score": 0.62
+      "title": "What Was Already There",
+      "premise": "In 2035 two night operators at Kessel Deep Array find the reply that appears on no record.",
+      "hook": "Something is in the control room that nobody delivered.",
+      "twist": "It is older than the array itself.",
+      "ending": "It wakes; the array is sealed and the file stays open.",
+      "score": 0.64
     },
     {
-      "title": "The Last Signal",
-      "premise": "In 1974 a recovery team reaches Tamsin Station and finds every receiver wired to an unknown machine broadcasting a signal.",
-      "hook": "A dead station's oscilloscope erupts with a structured signal.",
-      "twist": "The machine's serial plate is dated 2039 — the signal is a countdown.",
-      "ending": "The machine and the team vanish; a teleprinter note reads DO NOT ANSWER.",
-      "score": 0.52
+      "title": "The First Measurement",
+      "premise": "A routine survey at Ostrova Deep Array measures the reply — and the measurement measures back.",
+      "hook": "A room that has been sealed since 2031.",
+      "twist": "The measurement took something back.",
+      "ending": "We return to the sealed room: this is how it was found.",
+      "score": 0.64
     }
   ],
   "setting": {
-    "location": "Tamsin Station, Northern Ice Shelf",
-    "era": "Dec 1974",
-    "description": "A remote listening station abandoned in 1967. Institutional two-tone concrete labs, analog instruments, phosphor screens, expedition-orange modules on stilts."
+    "location": "Tamsin Deep Array, Salt Basin",
+    "era": "Aug 2038",
+    "description": "A near-future radio telescope array on a salt flat: eight 12 m dishes, a monitoring centre with a curved monitor wall, an optical dome on the ridge."
   },
   "cast": [
     {
       "id": "lead",
-      "character": "ilse-maren",
-      "role": "Recovery team lead"
+      "character": "operator-hale",
+      "role": "Night operator"
     },
     {
       "id": "tech",
-      "character": "jonah-okafor",
-      "role": "Field technician"
+      "character": "ana-petrov",
+      "role": "Duty astronomer"
     }
   ],
   "voice": {
-    "provider": "flite",
-    "voice": "rms",
-    "rate": 1.08,
+    "provider": "kokoro",
+    "voice": "af_bella",
+    "rate": 1,
     "treatment": "documentary"
   },
   "music": {
-    "cue": "archive-tension",
-    "seed": 52
+    "cue": "deep-pulse",
+    "seed": 74
   },
-  "seed": 67757,
+  "seed": 20249,
+  "structure": "unknown-signal",
+  "world": "deep-array",
   "shots": [
     {
       "id": "S01",
       "beat": "hook",
-      "duration": 3.6,
-      "description": "Extreme close-up: a dead oscilloscope in a dark lab flickers alive; a structured signal tears across the phosphor screen.",
-      "environment": {
-        "template": "lab-interior",
-        "params": {
-          "station": "Tamsin",
-          "originYear": "2039"
-        }
-      },
-      "props": [],
-      "characters": [],
-      "camera": {
-        "size": "extreme-close",
-        "lens": 55,
-        "rig": {
-          "type": "dolly",
-          "from": {
-            "position": [
-              -2.75,
-              1.2,
-              -1
-            ],
-            "target": [
-              -3.6,
-              1.12,
-              -1.2
-            ]
-          },
-          "to": {
-            "position": [
-              -3.15,
-              1.13,
-              -1.16
-            ],
-            "target": [
-              -3.6,
-              1.12,
-              -1.2
-            ]
-          },
-          "easing": "easeOutCubic"
-        },
-        "handheld": 0.15,
-        "roll": 0
-      },
-      "lighting": {
-        "preset": "dormant",
-        "exposure": 1.1
-      },
-      "tracks": {
-        "lab.screens": [
-          [
-            0,
-            0.15
-          ],
-          [
-            0.7,
-            1,
-            "easeOutExpo"
-          ]
-        ],
-        "lab.signal": [
-          [
-            0,
-            0.1
-          ],
-          [
-            0.75,
-            0.15
-          ],
-          [
-            0.9,
-            1,
-            "easeOutExpo"
-          ],
-          [
-            3.6,
-            0.85
-          ]
-        ],
-        "lab.emergency": [
-          [
-            0,
-            0.3
-          ]
-        ],
-        "post.glitch": [
-          [
-            0,
-            0
-          ],
-          [
-            0.75,
-            0
-          ],
-          [
-            0.85,
-            0.8
-          ],
-          [
-            1.2,
-            0.05
-          ],
-          [
-            3.6,
-            0
-          ]
-        ]
-      },
-      "narration": [
-        {
-          "text": "In 1974, a dead station received a signal.",
-          "spoken": "In nineteen seventy-four, a dead station received a signal.",
-          "at": 0.2
-        }
-      ],
-      "audio": {
-        "ambience": [
-          "lab-room-tone"
-        ],
-        "sfx": [
-          {
-            "id": "static",
-            "at": 0,
-            "gain": -4,
-            "duration": 0.9
-          },
-          {
-            "id": "signal-burst",
-            "at": 0.8,
-            "gain": 0
-          },
-          {
-            "id": "relay-click",
-            "at": 0.7,
-            "gain": 0
-          }
-        ],
-        "musicIntensity": 0.35,
-        "footsteps": true
-      },
-      "overlays": [
-        {
-          "kind": "archive-header",
-          "text": "FUTURE ARCHIVE",
-          "sub": "FILE 002",
-          "at": 0,
-          "duration": 39.2
-        },
-        {
-          "kind": "timestamp",
-          "text": "02 DEC 1974  02:14",
-          "at": 0.9,
-          "duration": 2.6
-        }
-      ],
-      "transitionOut": {
-        "type": "cut",
-        "duration": 0
-      }
-    },
-    {
-      "id": "S02",
-      "beat": "setup",
-      "duration": 4,
-      "description": "Wide establishing shot: Meridian Station at night on the ice, snow drifting, a red beacon on the mast; one lab window is still lit.",
-      "environment": {
-        "template": "station-exterior",
-        "params": {}
-      },
-      "props": [],
-      "characters": [],
-      "camera": {
-        "size": "extreme-wide",
-        "lens": 28,
-        "rig": {
-          "type": "crane",
-          "from": {
-            "position": [
-              -3,
-              1.4,
-              -10.5
-            ],
-            "target": [
-              1,
-              3,
-              -24
-            ]
-          },
-          "to": {
-            "position": [
-              -2.4,
-              2.7,
-              -13.2
-            ],
-            "target": [
-              1,
-              3.3,
-              -24
-            ]
-          },
-          "easing": "easeInOutSine"
-        },
-        "handheld": 0.1,
-        "roll": 0
-      },
-      "lighting": {
-        "preset": "night",
-        "exposure": 1
-      },
-      "tracks": {
-        "ext.aurora": [
-          [
-            0,
-            0
-          ]
-        ]
-      },
-      "narration": [
-        {
-          "text": "Tamsin Station had been abandoned for seven years.",
-          "at": 0.3
-        }
-      ],
-      "audio": {
-        "ambience": [
-          "exterior-wind"
-        ],
-        "sfx": [
-          {
-            "id": "wind-gust",
-            "at": 0.4,
-            "gain": -2
-          }
-        ],
-        "musicIntensity": 0.3,
-        "footsteps": true
-      },
-      "overlays": [
-        {
-          "kind": "location-card",
-          "text": "TAMSIN STATION",
-          "sub": "NORTHERN ICE SHELF · ABANDONED 1967",
-          "at": 0.5,
-          "duration": 3.2
-        }
-      ],
-      "transitionOut": {
-        "type": "dissolve",
-        "duration": 0.5
-      }
-    },
-    {
-      "id": "S03",
-      "beat": "setup",
-      "duration": 4.4,
-      "description": "Inside the dark lab: two silhouettes with flashlights step through the open door from the cold corridor, beams cutting the dust.",
-      "environment": {
-        "template": "lab-interior",
-        "params": {
-          "station": "Tamsin",
-          "originYear": "2039"
-        }
-      },
-      "props": [],
-      "characters": [
-        {
-          "cast": "lead",
-          "at": [
-            -2.4,
-            0,
-            -10.2
-          ],
-          "rotationY": 0,
-          "holding": "flashlight",
-          "actions": [
-            {
-              "clip": "walk",
-              "start": 0,
-              "path": [
-                [
-                  -2.4,
-                  0,
-                  -6.8
-                ],
-                [
-                  -1.7,
-                  0,
-                  -5.7
-                ]
-              ],
-              "speed": 1.05
-            }
-          ]
-        },
-        {
-          "cast": "tech",
-          "at": [
-            -2.45,
-            0,
-            -11.6
-          ],
-          "rotationY": 0,
-          "holding": "flashlight",
-          "actions": [
-            {
-              "clip": "walk",
-              "start": 0.3,
-              "path": [
-                [
-                  -2.45,
-                  0,
-                  -7.4
-                ],
-                [
-                  -3,
-                  0,
-                  -6.4
-                ]
-              ],
-              "speed": 1.1
-            }
-          ]
-        }
-      ],
-      "camera": {
-        "size": "medium-wide",
-        "lens": 30,
-        "rig": {
-          "type": "dolly",
-          "from": {
-            "position": [
-              -0.3,
-              1.5,
-              -3.9
-            ],
-            "target": [
-              -2.3,
-              1.25,
-              -7.4
-            ]
-          },
-          "to": {
-            "position": [
-              -0.65,
-              1.45,
-              -4.4
-            ],
-            "target": [
-              -2.1,
-              1.2,
-              -6.9
-            ]
-          },
-          "easing": "easeInOutSine"
-        },
-        "handheld": 0.35,
-        "roll": 0
-      },
-      "lighting": {
-        "preset": "flashlights",
-        "exposure": 1.15
-      },
-      "tracks": {
-        "lab.screens": [
-          [
-            0,
-            0.3
-          ]
-        ],
-        "lab.corridor": [
-          [
-            0,
-            1.2
-          ]
-        ]
-      },
-      "narration": [
-        {
-          "text": "Two engineers were sent to switch it off.",
-          "at": 0.35
-        }
-      ],
-      "audio": {
-        "ambience": [
-          "lab-room-tone"
-        ],
-        "sfx": [
-          {
-            "id": "flashlight-click",
-            "at": 0.1,
-            "gain": 0
-          }
-        ],
-        "musicIntensity": 0.35,
-        "footsteps": true
-      },
-      "overlays": [],
-      "transitionOut": {
-        "type": "cut",
-        "duration": 0
-      }
-    },
-    {
-      "id": "S04",
-      "beat": "development",
-      "duration": 4.2,
-      "description": "Over the shoulder: the lead types at the operator console; the terminal wakes and prints a receiver log while the tech's flashlight holds on the screens.",
-      "environment": {
-        "template": "lab-interior",
-        "params": {
-          "station": "Tamsin",
-          "originYear": "2039"
-        }
-      },
-      "props": [
-        {
-          "id": "lamp",
-          "asset": "work-lamp",
-          "at": [
-            1.9,
-            0,
-            0.9
-          ],
-          "rotationY": -2.45,
-          "scale": 1,
-          "params": {}
-        }
-      ],
-      "characters": [
-        {
-          "cast": "lead",
-          "at": "consoleOperator",
-          "rotationY": -1.5708,
-          "holding": "none",
-          "actions": [
-            {
-              "clip": "type",
-              "start": 0
-            }
-          ]
-        },
-        {
-          "cast": "tech",
-          "at": [
-            -1.75,
-            0,
-            -1.75
-          ],
-          "rotationY": -0.9,
-          "holding": "flashlight",
-          "actions": [
-            {
-              "clip": "look",
-              "start": 0,
-              "target": "terminal"
-            }
-          ]
-        }
-      ],
-      "camera": {
-        "size": "medium-close",
-        "lens": 40,
-        "rig": {
-          "type": "dolly",
-          "from": {
-            "position": [
-              -1.25,
-              1.8,
-              1.15
-            ],
-            "target": [
-              -3.6,
-              1.15,
-              -0.4
-            ]
-          },
-          "to": {
-            "position": [
-              -1.5,
-              1.75,
-              0.85
-            ],
-            "target": [
-              -3.6,
-              1.15,
-              -0.35
-            ]
-          },
-          "easing": "easeInOutSine"
-        },
-        "handheld": 0.25,
-        "roll": 0
-      },
-      "lighting": {
-        "preset": "flashlights",
-        "exposure": 1.1
-      },
-      "tracks": {
-        "lab.screens": [
-          [
-            0,
-            0.35
-          ],
-          [
-            0.8,
-            1,
-            "easeOutCubic"
-          ]
-        ],
-        "lab.signal": [
-          [
-            0,
-            0.5
-          ]
-        ],
-        "lamp.on": [
-          [
-            0,
-            0
-          ]
-        ],
-        "tech.flashlight": [
-          [
-            0,
-            1
-          ],
-          [
-            1,
-            1
-          ],
-          [
-            1.06,
-            0
-          ]
-        ]
-      },
-      "narration": [
-        {
-          "text": "But the receivers were still running.",
-          "at": 0.2
-        }
-      ],
-      "audio": {
-        "ambience": [
-          "lab-room-tone",
-          "instrument-hum"
-        ],
-        "sfx": [
-          {
-            "id": "typing",
-            "at": 0.1,
-            "gain": 0,
-            "duration": 3.8
-          },
-          {
-            "id": "relay-click",
-            "at": 0.6,
-            "gain": 0
-          },
-          {
-            "id": "teleprinter",
-            "at": 1.4,
-            "gain": -6,
-            "duration": 1.6
-          },
-          {
-            "id": "flashlight-click",
-            "at": 1,
-            "gain": -4
-          }
-        ],
-        "musicIntensity": 0.4,
-        "footsteps": true
-      },
-      "overlays": [],
-      "transitionOut": {
-        "type": "cut",
-        "duration": 0
-      }
-    },
-    {
-      "id": "S05",
-      "beat": "development",
-      "duration": 3.6,
-      "description": "Low tracking shot along bundled cables snaking across the floor from the racks, rising to reveal they all converge on one machine on a platform.",
-      "environment": {
-        "template": "lab-interior",
-        "params": {
-          "station": "Tamsin",
-          "originYear": "2039"
-        }
-      },
-      "props": [
-        {
-          "id": "unit7",
-          "asset": "unit7",
-          "at": [
-            0,
-            0.12,
-            -2.6
-          ],
-          "rotationY": 0,
-          "scale": 1,
-          "params": {
-            "assembled": "05 / 2039"
-          }
-        },
-        {
-          "id": "lamp",
-          "asset": "work-lamp",
-          "at": [
-            1.9,
-            0,
-            0.9
-          ],
-          "rotationY": -2.45,
-          "scale": 1,
-          "params": {}
-        }
-      ],
-      "characters": [],
-      "camera": {
-        "size": "wide",
-        "lens": 26,
-        "rig": {
-          "type": "crane",
-          "from": {
-            "position": [
-              2.7,
-              0.28,
-              -6.4
-            ],
-            "target": [
-              1.4,
-              0.05,
-              -4.6
-            ]
-          },
-          "to": {
-            "position": [
-              1.55,
-              0.95,
-              -5.3
-            ],
-            "target": [
-              0,
-              1.15,
-              -2.6
-            ]
-          },
-          "easing": "easeInOutCubic"
-        },
-        "handheld": 0.2,
-        "roll": 0
-      },
-      "lighting": {
-        "preset": "flashlights",
-        "exposure": 1.1
-      },
-      "tracks": {
-        "unit7.intensity": [
-          [
-            0,
-            0.3
-          ],
-          [
-            3.6,
-            0.4
-          ]
-        ],
-        "lab.screens": [
-          [
-            0,
-            0.8
-          ]
-        ]
-      },
-      "narration": [
-        {
-          "text": "Every cable led to one transmitter.",
-          "at": 0.3
-        }
-      ],
-      "audio": {
-        "ambience": [
-          "lab-room-tone",
-          "device-drone"
-        ],
-        "sfx": [
-          {
-            "id": "whoosh-low",
-            "at": 1.6,
-            "gain": -6
-          }
-        ],
-        "musicIntensity": 0.45,
-        "footsteps": true
-      },
-      "overlays": [],
-      "transitionOut": {
-        "type": "cut",
-        "duration": 0
-      }
-    },
-    {
-      "id": "S06",
-      "beat": "development",
-      "duration": 4.2,
-      "description": "Low orbit around the device: three counter-rotating rings around a violet-white core; the lead walks in behind it and stops, staring.",
-      "environment": {
-        "template": "lab-interior",
-        "params": {
-          "station": "Tamsin",
-          "originYear": "2039"
-        }
-      },
-      "props": [
-        {
-          "id": "unit7",
-          "asset": "unit7",
-          "at": [
-            0,
-            0.12,
-            -2.6
-          ],
-          "rotationY": 0,
-          "scale": 1,
-          "params": {
-            "assembled": "05 / 2039"
-          }
-        },
-        {
-          "id": "lamp",
-          "asset": "work-lamp",
-          "at": [
-            1.9,
-            0,
-            0.9
-          ],
-          "rotationY": -2.45,
-          "scale": 1,
-          "params": {}
-        }
-      ],
-      "characters": [
-        {
-          "cast": "lead",
-          "at": [
-            0.4,
-            0,
-            1.6
-          ],
-          "rotationY": 0,
-          "holding": "flashlight",
-          "actions": [
-            {
-              "clip": "walk",
-              "start": 0,
-              "path": [
-                [
-                  0.85,
-                  0,
-                  -0.75
-                ]
-              ],
-              "speed": 0.85
-            },
-            {
-              "clip": "stare",
-              "start": 2.2,
-              "target": "@unit7.core"
-            }
-          ]
-        },
-        {
-          "cast": "tech",
-          "at": [
-            1.6,
-            0,
-            -0.6
-          ],
-          "rotationY": -2.2,
-          "holding": "flashlight",
-          "actions": [
-            {
-              "clip": "look",
-              "start": 0,
-              "target": "@unit7.core"
-            }
-          ]
-        }
-      ],
-      "camera": {
-        "size": "medium-wide",
-        "lens": 30,
-        "rig": {
-          "type": "orbit",
-          "center": "platform",
-          "radius": 2.9,
-          "height": 0.75,
-          "fromAngle": 198,
-          "toAngle": 236,
-          "targetHeight": 1.3,
-          "easing": "easeInOutSine"
-        },
-        "handheld": 0.15,
-        "roll": 0
-      },
-      "lighting": {
-        "preset": "flashlights",
-        "exposure": 1.05
-      },
-      "tracks": {
-        "unit7.intensity": [
-          [
-            0,
-            0.4
-          ],
-          [
-            4.2,
-            0.55
-          ]
-        ],
-        "lab.screens": [
-          [
-            0,
-            0.8
-          ]
-        ]
-      },
-      "narration": [
-        {
-          "text": "It was answering a call no one had made yet.",
-          "at": 0.3
-        }
-      ],
-      "audio": {
-        "ambience": [
-          "lab-room-tone",
-          "device-drone"
-        ],
-        "sfx": [],
-        "musicIntensity": 0.5,
-        "footsteps": true
-      },
-      "overlays": [],
-      "transitionOut": {
-        "type": "cut",
-        "duration": 0
-      }
-    },
-    {
-      "id": "S07",
-      "beat": "escalation",
       "duration": 3.4,
-      "description": "Insert: the machined serial plate on the device base. HALDEN INSTRUMENTS · MODEL U-7 · ASSEMBLED 11/2031.",
+      "description": "Hook · instrument: Insert: the main display comes alive with the reading.",
       "environment": {
-        "template": "lab-interior",
+        "template": "control-center",
         "params": {
-          "station": "Tamsin",
-          "originYear": "2039"
+          "centre": "Tamsin Array Control",
+          "target": "SKY SECTOR 7 / LIVE",
+          "originYear": "2062",
+          "clock": "03:54"
         }
       },
-      "props": [
-        {
-          "id": "unit7",
-          "asset": "unit7",
-          "at": [
-            0,
-            0.12,
-            -2.6
-          ],
-          "rotationY": 0,
-          "scale": 1,
-          "params": {
-            "assembled": "05 / 2039"
-          }
-        },
-        {
-          "id": "lamp",
-          "asset": "work-lamp",
-          "at": [
-            1.9,
-            0,
-            0.9
-          ],
-          "rotationY": -2.45,
-          "scale": 1,
-          "params": {}
-        }
-      ],
+      "props": [],
       "characters": [],
       "camera": {
         "size": "insert",
@@ -970,228 +92,67 @@
           "type": "dolly",
           "from": {
             "position": [
-              0.38,
-              0.7,
-              -1.1
+              0.26,
+              1.35,
+              -4.21
             ],
-            "target": "@unit7.plate"
+            "target": [
+              0,
+              1.27,
+              -5.29
+            ]
           },
           "to": {
             "position": [
-              0.12,
-              0.52,
-              -1.38
+              0.2,
+              1.33,
+              -4.45
             ],
-            "target": "@unit7.plate"
+            "target": [
+              0,
+              1.27,
+              -5.29
+            ]
           },
           "easing": "easeOutCubic"
         },
         "handheld": 0.12,
-        "roll": 0
+        "roll": 0,
+        "dof": "auto"
       },
       "lighting": {
-        "preset": "flashlights",
-        "exposure": 1
-      },
-      "tracks": {
-        "unit7.intensity": [
-          [
-            0,
-            0.55
-          ],
-          [
-            3.4,
-            0.62
-          ]
-        ]
-      },
-      "narration": [
-        {
-          "text": "Its serial plate was dated 2039.",
-          "spoken": "Its serial plate was dated twenty thirty-nine.",
-          "at": 0.15
-        }
-      ],
-      "audio": {
-        "ambience": [
-          "device-drone"
-        ],
-        "sfx": [
-          {
-            "id": "sting",
-            "at": 2.1,
-            "gain": 0
-          }
-        ],
-        "musicIntensity": 0.55,
-        "footsteps": true
-      },
-      "overlays": [],
-      "transitionOut": {
-        "type": "cut",
-        "duration": 0
-      }
-    },
-    {
-      "id": "S08",
-      "beat": "escalation",
-      "duration": 4.4,
-      "description": "Handheld, canted: the lights stutter, the alarm beacon starts turning, the terminal switches to a countdown; the lead turns from the console toward the device.",
-      "environment": {
-        "template": "lab-interior",
-        "params": {
-          "station": "Tamsin",
-          "originYear": "2039"
-        }
-      },
-      "props": [
-        {
-          "id": "unit7",
-          "asset": "unit7",
-          "at": [
-            0,
-            0.12,
-            -2.6
-          ],
-          "rotationY": 0,
-          "scale": 1,
-          "params": {
-            "assembled": "05 / 2039"
-          }
-        },
-        {
-          "id": "lamp",
-          "asset": "work-lamp",
-          "at": [
-            1.9,
-            0,
-            0.9
-          ],
-          "rotationY": -2.45,
-          "scale": 1,
-          "params": {}
-        }
-      ],
-      "characters": [
-        {
-          "cast": "lead",
-          "at": "consoleOperator",
-          "rotationY": -1.5708,
-          "holding": "none",
-          "actions": [
-            {
-              "clip": "type",
-              "start": 0,
-              "end": 2
-            },
-            {
-              "clip": "look",
-              "start": 1.9,
-              "target": "@unit7.core"
-            }
-          ]
-        },
-        {
-          "cast": "tech",
-          "at": [
-            -1.6,
-            0,
-            0.5
-          ],
-          "rotationY": -2.6,
-          "holding": "flashlight",
-          "actions": [
-            {
-              "clip": "look",
-              "start": 1.2,
-              "target": "@unit7.core"
-            }
-          ]
-        }
-      ],
-      "camera": {
-        "size": "medium",
-        "lens": 32,
-        "rig": {
-          "type": "dolly",
-          "from": {
-            "position": [
-              -1.55,
-              1.6,
-              -2.15
-            ],
-            "target": [
-              -3.3,
-              1.2,
-              -0.5
-            ]
-          },
-          "to": {
-            "position": [
-              -1.75,
-              1.55,
-              -1.85
-            ],
-            "target": [
-              -3.2,
-              1.25,
-              -0.45
-            ]
-          },
-          "easing": "linear"
-        },
-        "handheld": 0.65,
-        "roll": -4
-      },
-      "lighting": {
-        "preset": "anomaly",
+        "preset": "operations",
         "exposure": 1.05
       },
       "tracks": {
-        "lab.flicker": [
+        "ctl.screens": [
           [
             0,
-            0.35
+            0.3
           ],
           [
-            4.4,
-            0.85
+            0.6,
+            1,
+            "easeOutExpo"
           ]
         ],
-        "lab.alarm": [
+        "ctl.signal": [
           [
             0,
-            0
+            0.15
+          ],
+          [
+            0.75,
+            0.18
           ],
           [
             0.9,
-            0
+            0.8,
+            "easeOutExpo"
           ],
           [
-            1,
-            1,
-            "step"
-          ]
-        ],
-        "lab.countdown": [
-          [
-            0,
-            9.9
-          ],
-          [
-            4.4,
-            5.5
-          ]
-        ],
-        "unit7.intensity": [
-          [
-            0,
-            0.62
-          ],
-          [
-            4.4,
-            0.85,
-            "easeInQuad"
+            3.4,
+            0.65
           ]
         ],
         "post.glitch": [
@@ -1200,138 +161,865 @@
             0
           ],
           [
-            2.4,
+            0.8,
             0
           ],
           [
-            2.5,
-            0.4
+            0.9,
+            0.45
           ],
           [
-            2.7,
+            1.25,
+            0.05
+          ],
+          [
+            3.4,
             0
           ]
         ]
       },
       "narration": [
         {
-          "text": "Each reply arrived before the question.",
+          "text": "At 03:54, a dead channel started talking.",
+          "spoken": "At three fifty-four, a dead channel started talking.",
           "at": 0.2
         }
       ],
       "audio": {
         "ambience": [
-          "lab-room-tone",
-          "device-drone"
+          "control-room-hum",
+          "instrument-hum"
         ],
         "sfx": [
           {
-            "id": "alarm",
-            "at": 1,
-            "gain": -3,
-            "duration": 3.4
-          },
-          {
-            "id": "fluorescent-buzz",
-            "at": 0,
-            "gain": -6,
-            "duration": 4.4
+            "id": "relay-click",
+            "at": 0.6,
+            "gain": 0
           },
           {
             "id": "signal-burst",
-            "at": 2.45,
-            "gain": -4
+            "at": 0.85,
+            "gain": -2
           }
         ],
-        "musicIntensity": 0.75,
+        "musicIntensity": 0.5,
         "footsteps": true
       },
-      "overlays": [],
+      "overlays": [
+        {
+          "kind": "archive-header",
+          "text": "FUTURE ARCHIVE",
+          "sub": "FILE 002",
+          "at": 0,
+          "duration": 38.4
+        },
+        {
+          "kind": "timestamp",
+          "text": "09 AUG 2038  03:54",
+          "at": 0.9,
+          "duration": 2.4
+        }
+      ],
       "transitionOut": {
         "type": "cut",
         "duration": 0
+      },
+      "story": {
+        "role": "hook",
+        "intent": "instrument",
+        "tension": 0.5
       }
     },
     {
-      "id": "S09",
-      "beat": "climax",
-      "duration": 3.4,
-      "description": "Low wide behind the lead: the device flares, rings blur, light floods the room; the lead throws up her arms as everything whites out.",
+      "id": "S02",
+      "beat": "setup",
+      "duration": 4,
+      "description": "Context · establish: Establishing exterior of Tamsin Deep Array.",
       "environment": {
-        "template": "lab-interior",
+        "template": "array-exterior",
         "params": {
-          "station": "Tamsin",
-          "originYear": "2039"
+          "facility": "Tamsin Deep Array"
         }
       },
-      "props": [
-        {
-          "id": "unit7",
-          "asset": "unit7",
-          "at": [
-            0,
-            0.12,
-            -2.6
-          ],
-          "rotationY": 0,
-          "scale": 1,
-          "params": {
-            "assembled": "05 / 2039"
-          }
+      "props": [],
+      "characters": [],
+      "camera": {
+        "size": "extreme-wide",
+        "lens": 24,
+        "rig": {
+          "type": "crane",
+          "from": {
+            "position": [
+              -3,
+              1.7,
+              26
+            ],
+            "target": [
+              10,
+              5,
+              -40
+            ]
+          },
+          "to": {
+            "position": [
+              -2.4,
+              3.2,
+              22
+            ],
+            "target": [
+              10,
+              6,
+              -40
+            ]
+          },
+          "easing": "easeInOutSine"
         },
+        "handheld": 0.1,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "dusk",
+        "exposure": 1.05
+      },
+      "tracks": {},
+      "narration": [
         {
-          "id": "lamp",
-          "asset": "work-lamp",
-          "at": [
-            1.9,
-            0,
-            0.9
-          ],
-          "rotationY": -2.45,
-          "scale": 1,
-          "params": {}
+          "text": "Nothing was transmitting toward Tamsin Deep Array.",
+          "at": 0.3
         }
       ],
+      "audio": {
+        "ambience": [
+          "desert-wind"
+        ],
+        "sfx": [
+          {
+            "id": "wind-gust",
+            "at": 0.5,
+            "gain": -3
+          }
+        ],
+        "musicIntensity": 0.29,
+        "footsteps": true
+      },
+      "overlays": [
+        {
+          "kind": "location-card",
+          "text": "TAMSIN DEEP ARRAY",
+          "sub": "SALT BASIN · 2038",
+          "at": 0.5,
+          "duration": 3.2
+        }
+      ],
+      "transitionOut": {
+        "type": "dissolve",
+        "duration": 0.5
+      },
+      "story": {
+        "role": "context",
+        "intent": "establish",
+        "tension": 0.2
+      }
+    },
+    {
+      "id": "S03",
+      "beat": "setup",
+      "duration": 4.2,
+      "description": "Inciting · operate: The lead works the console; the second operator watches the screen over their shoulder.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Tamsin Array Control",
+          "target": "SKY SECTOR 7 / LIVE",
+          "originYear": "2062",
+          "clock": "03:54"
+        }
+      },
+      "props": [],
       "characters": [
         {
           "cast": "lead",
           "at": [
-            -0.35,
             0,
-            -0.1
+            0,
+            -4.15
           ],
-          "rotationY": 3.1,
-          "holding": "flashlight",
+          "rotationY": 3.141592653589793,
+          "holding": "none",
+          "expression": "focus",
           "actions": [
             {
-              "clip": "stare",
+              "clip": "operate",
               "start": 0,
-              "target": "@unit7.core"
-            },
-            {
-              "clip": "recoil",
-              "start": 1.75
+              "target": [
+                0,
+                0.84,
+                -4.75
+              ]
             }
           ]
         },
         {
           "cast": "tech",
           "at": [
-            1.35,
-            0,
-            -0.4
+            -0.75,
+            0.35,
+            -3.2
           ],
-          "rotationY": -2.3,
-          "holding": "flashlight",
+          "rotationY": 2.8,
+          "holding": "tablet",
+          "expression": "focus",
+          "actions": [
+            {
+              "clip": "look",
+              "start": 0.4,
+              "target": [
+                0,
+                1.27,
+                -5.29
+              ]
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "medium",
+        "lens": 30,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              0.9,
+              1.75,
+              -2.9
+            ],
+            "target": [
+              -0.2,
+              1.2,
+              -5.2
+            ]
+          },
+          "to": {
+            "position": [
+              0.77,
+              1.69,
+              -3.16
+            ],
+            "target": [
+              -0.2,
+              1.2,
+              -5.2
+            ]
+          },
+          "easing": "easeInOutSine"
+        },
+        "handheld": 0.25,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "operations",
+        "exposure": 1.05
+      },
+      "tracks": {
+        "ctl.screens": [
+          [
+            0,
+            1
+          ]
+        ],
+        "ctl.signal": [
+          [
+            0,
+            0.21
+          ],
+          [
+            4.2,
+            0.3
+          ]
+        ]
+      },
+      "narration": [
+        {
+          "text": "Two night operators traced it for six hours.",
+          "at": 0.3
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "control-room-hum",
+          "instrument-hum"
+        ],
+        "sfx": [
+          {
+            "id": "typing",
+            "at": 0.1,
+            "gain": 0,
+            "duration": 3.6
+          },
+          {
+            "id": "console-beep",
+            "at": 2.52,
+            "gain": -4
+          }
+        ],
+        "musicIntensity": 0.39,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "story": {
+        "role": "inciting",
+        "intent": "operate",
+        "tension": 0.35
+      }
+    },
+    {
+      "id": "S04",
+      "beat": "development",
+      "duration": 4,
+      "description": "Investigation · survey: The lead scans the room; the set is quiet but alive.",
+      "environment": {
+        "template": "observatory",
+        "params": {
+          "observatory": "Tamsin Ridge 2.1 m"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "lead",
+          "at": [
+            2.01,
+            0,
+            2.36
+          ],
+          "rotationY": -3.13,
+          "holding": "tablet",
+          "expression": "focus",
+          "actions": [
+            {
+              "clip": "look-around",
+              "start": 0.2
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 18,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              4,
+              1.4,
+              4.9
+            ],
+            "target": [
+              0,
+              3.8,
+              -2
+            ]
+          },
+          "to": {
+            "position": [
+              3.62,
+              1.63,
+              4.24
+            ],
+            "target": [
+              0,
+              3.8,
+              -2
+            ]
+          },
+          "easing": "easeInOutSine"
+        },
+        "handheld": 0.2,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "observing",
+        "exposure": 1.05
+      },
+      "tracks": {},
+      "narration": [
+        {
+          "text": "It came from no star and no satellite.",
+          "at": 0.3
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "dome-interior"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.44,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "story": {
+        "role": "investigation",
+        "intent": "survey",
+        "tension": 0.42
+      }
+    },
+    {
+      "id": "S05",
+      "beat": "development",
+      "duration": 3.6,
+      "description": "Evidence · evidence: Extreme close on the display: the pattern repeats.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Tamsin Array Control",
+          "target": "SKY SECTOR 7 / LIVE",
+          "originYear": "2062",
+          "clock": "03:54"
+        }
+      },
+      "props": [],
+      "characters": [],
+      "camera": {
+        "size": "extreme-close",
+        "lens": 50,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              6.9,
+              1.75,
+              -6.4
+            ],
+            "target": "radarScreen"
+          },
+          "to": {
+            "position": [
+              7.08,
+              1.75,
+              -6.42
+            ],
+            "target": "radarScreen"
+          },
+          "easing": "easeOutCubic"
+        },
+        "handheld": 0.15,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "operations",
+        "exposure": 1.05
+      },
+      "tracks": {
+        "ctl.screens": [
+          [
+            0,
+            1
+          ]
+        ],
+        "ctl.signal": [
+          [
+            0,
+            0.55
+          ],
+          [
+            1.8,
+            1
+          ],
+          [
+            3.6,
+            0.55
+          ]
+        ],
+        "post.glitch": [
+          [
+            0,
+            0
+          ],
+          [
+            1.4,
+            0
+          ],
+          [
+            1.5,
+            0.35
+          ],
+          [
+            1.7,
+            0
+          ],
+          [
+            3.6,
+            0
+          ]
+        ]
+      },
+      "narration": [
+        {
+          "text": "The signal was structured. It repeated.",
+          "at": 0.3
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "control-room-hum",
+          "instrument-hum"
+        ],
+        "sfx": [
+          {
+            "id": "teleprinter",
+            "at": 0.4,
+            "gain": -8,
+            "duration": 1.4
+          },
+          {
+            "id": "signal-burst",
+            "at": 1.45,
+            "gain": -4
+          }
+        ],
+        "musicIntensity": 0.54,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "story": {
+        "role": "evidence",
+        "intent": "evidence",
+        "tension": 0.55
+      }
+    },
+    {
+      "id": "S06",
+      "beat": "escalation",
+      "duration": 3.8,
+      "description": "Twist · reaction: Close on the lead as they understand what they are seeing.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Tamsin Array Control",
+          "target": "SKY SECTOR 7 / LIVE",
+          "originYear": "2062",
+          "clock": "03:54"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "lead",
+          "at": [
+            -1.5,
+            0,
+            -6.6
+          ],
+          "rotationY": 3.141592653589793,
+          "holding": "none",
+          "expression": "awe",
           "actions": [
             {
               "clip": "stare",
               "start": 0,
-              "target": "@unit7.core"
+              "target": [
+                0,
+                2.42,
+                -9.8
+              ],
+              "expression": "awe"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "close",
+        "lens": 50,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              -1.8,
+              1.56,
+              -7.75
+            ],
+            "target": [
+              -1.5,
+              1.6,
+              -6.6
+            ]
+          },
+          "to": {
+            "position": [
+              -1.77,
+              1.56,
+              -7.63
+            ],
+            "target": [
+              -1.5,
+              1.6,
+              -6.6
+            ]
+          },
+          "easing": "easeInOutSine"
+        },
+        "handheld": 0.2,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "night",
+        "exposure": 1.75
+      },
+      "tracks": {},
+      "narration": [
+        {
+          "text": "It wasn't noise. It was a reply.",
+          "at": 0.3
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "control-room-hum"
+        ],
+        "sfx": [
+          {
+            "id": "sting",
+            "at": 1.5,
+            "gain": -3
+          }
+        ],
+        "musicIntensity": 0.63,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "story": {
+        "role": "twist",
+        "intent": "reaction",
+        "tension": 0.68
+      }
+    },
+    {
+      "id": "S07",
+      "beat": "escalation",
+      "duration": 4,
+      "description": "Revelation · escalate: Over the lead’s shoulder toward the source as the alarms start.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Tamsin Array Control",
+          "target": "SKY SECTOR 7 / LIVE",
+          "originYear": "2062",
+          "clock": "03:54"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "lead",
+          "at": [
+            -1.5,
+            0,
+            -6.6
+          ],
+          "rotationY": 2.7,
+          "holding": "none",
+          "expression": "fear",
+          "actions": [
+            {
+              "clip": "stare",
+              "start": 0,
+              "target": [
+                0,
+                2.42,
+                -9.8
+              ]
+            },
+            {
+              "clip": "startle",
+              "start": 0.95
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "medium-close",
+        "lens": 36,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              -2.22,
+              1.72,
+              -5.83
+            ],
+            "target": [
+              0,
+              1.9,
+              -9.8
+            ]
+          },
+          "to": {
+            "position": [
+              -2.05,
+              1.73,
+              -6.14
+            ],
+            "target": [
+              0,
+              1.9,
+              -9.8
+            ]
+          },
+          "easing": "linear"
+        },
+        "handheld": 0.6,
+        "roll": -4,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "alert",
+        "exposure": 1.05
+      },
+      "tracks": {
+        "ctl.alarm": [
+          [
+            0,
+            0
+          ],
+          [
+            0.8,
+            0
+          ],
+          [
+            0.9,
+            1,
+            "step"
+          ]
+        ],
+        "post.shake": [
+          [
+            0,
+            0.05
+          ],
+          [
+            4,
+            0.25
+          ]
+        ]
+      },
+      "narration": [
+        {
+          "text": "A reply to a message no one had sent.",
+          "at": 0.3
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "control-room-hum"
+        ],
+        "sfx": [
+          {
+            "id": "klaxon",
+            "at": 0.9,
+            "gain": -4,
+            "duration": 3.1
+          }
+        ],
+        "musicIntensity": 0.71,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "story": {
+        "role": "revelation",
+        "intent": "escalate",
+        "tension": 0.8
+      }
+    },
+    {
+      "id": "S08",
+      "beat": "climax",
+      "duration": 3.4,
+      "description": "Climax · climax: Both stare at the source as it peaks in a blinding flash.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Tamsin Array Control",
+          "target": "SKY SECTOR 7 / LIVE",
+          "originYear": "2062",
+          "clock": "03:54"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "lead",
+          "at": [
+            -1.5,
+            0,
+            -6.6
+          ],
+          "rotationY": 2.7,
+          "holding": "none",
+          "expression": "fear",
+          "actions": [
+            {
+              "clip": "stare",
+              "start": 0,
+              "target": [
+                0,
+                2.42,
+                -9.8
+              ]
             },
             {
               "clip": "recoil",
-              "start": 1.85
+              "start": 1.77
+            }
+          ]
+        },
+        {
+          "cast": "tech",
+          "at": [
+            -2.4,
+            0,
+            -7.03
+          ],
+          "rotationY": 2.43,
+          "holding": "none",
+          "expression": "fear",
+          "actions": [
+            {
+              "clip": "stare",
+              "start": 0,
+              "target": [
+                0,
+                2.42,
+                -9.8
+              ]
+            },
+            {
+              "clip": "recoil",
+              "start": 1.87
             }
           ]
         }
@@ -1343,69 +1031,43 @@
           "type": "dolly",
           "from": {
             "position": [
-              0.75,
-              0.85,
-              2.6
+              -2.96,
+              1.75,
+              -4.36
             ],
             "target": [
               0,
-              1.35,
-              -2.6
+              2.42,
+              -9.8
             ]
           },
           "to": {
             "position": [
-              0.6,
-              0.8,
-              2.2
+              -2.72,
+              1.8,
+              -4.8
             ],
             "target": [
               0,
-              1.4,
-              -2.6
+              2.42,
+              -9.8
             ]
           },
           "easing": "easeInQuad"
         },
         "handheld": 0.45,
-        "roll": 0
+        "roll": 0,
+        "dof": "auto"
       },
       "lighting": {
-        "preset": "anomaly",
-        "exposure": 1
+        "preset": "alert",
+        "exposure": 1.05
       },
       "tracks": {
-        "lab.flicker": [
-          [
-            0,
-            0.8
-          ]
-        ],
-        "lab.alarm": [
+        "ctl.alarm": [
           [
             0,
             1
-          ]
-        ],
-        "unit7.intensity": [
-          [
-            0,
-            0.85
-          ],
-          [
-            1.8,
-            1,
-            "easeInQuad"
-          ]
-        ],
-        "unit7.spin": [
-          [
-            0,
-            1.2
-          ],
-          [
-            1.8,
-            2
           ]
         ],
         "post.flash": [
@@ -1414,11 +1076,11 @@
             0
           ],
           [
-            1.7,
+            1.77,
             0.05
           ],
           [
-            2,
+            2.12,
             1,
             "easeInExpo"
           ],
@@ -1433,11 +1095,11 @@
             0.1
           ],
           [
-            1.6,
+            1.6700000000000002,
             0.35
           ],
           [
-            2,
+            2.0700000000000003,
             1
           ],
           [
@@ -1448,12 +1110,13 @@
       },
       "narration": [
         {
-          "text": "Then the last reply came in.",
+          "text": "Then the console sent the question.",
           "at": 0.05
         }
       ],
       "audio": {
         "ambience": [
+          "control-room-hum",
           "device-drone"
         ],
         "sfx": [
@@ -1461,143 +1124,131 @@
             "id": "device-charge",
             "at": 0,
             "gain": 0,
-            "duration": 2
+            "duration": 2.0700000000000003
           },
           {
             "id": "impact-boom",
-            "at": 2,
+            "at": 2.0700000000000003,
             "gain": 0
           },
           {
             "id": "whiteout-ring",
-            "at": 2.05,
+            "at": 2.12,
             "gain": -8,
-            "duration": 3.2
+            "duration": 3
           }
         ],
         "musicIntensity": 1,
         "footsteps": true,
-        "musicCut": 2
+        "musicCut": 2.07
       },
       "overlays": [],
       "transitionOut": {
         "type": "cut",
         "duration": 0
+      },
+      "story": {
+        "role": "climax",
+        "intent": "climax",
+        "tension": 1
       }
     },
     {
-      "id": "S10",
+      "id": "S09",
       "beat": "resolution",
       "duration": 4,
-      "description": "The white fades to cold grey: the platform is empty, a scorched ring where the device stood, a fallen chair, an abandoned case and a flashlight still burning on the floor.",
+      "description": "Aftermath · aftermath: The empty set after the event: dropped equipment, one flashlight still burning.",
       "environment": {
-        "template": "lab-interior",
+        "template": "control-center",
         "params": {
-          "station": "Tamsin",
-          "originYear": "2039"
+          "centre": "Tamsin Array Control",
+          "target": "SKY SECTOR 7 / LIVE",
+          "originYear": "2062",
+          "clock": "03:54"
         }
       },
       "props": [
         {
-          "id": "unit7",
-          "asset": "unit7",
+          "id": "torch",
+          "asset": "dropped-flashlight",
           "at": [
+            -1.15,
             0,
-            0.12,
-            -2.6
+            -6.1
           ],
-          "rotationY": 0,
+          "rotationY": 2.2,
           "scale": 1,
-          "params": {
-            "assembled": "05 / 2039"
-          }
-        },
-        {
-          "id": "chair",
-          "asset": "office-chair",
-          "at": [
-            1.25,
-            0,
-            -1.2
-          ],
-          "rotationY": 0.7,
-          "scale": 1,
-          "params": {
-            "tipped": true
-          }
+          "params": {}
         },
         {
           "id": "case",
           "asset": "equipment-case",
           "at": [
-            -1,
+            -2.4,
             0,
-            -1
+            -6.2
           ],
           "rotationY": 0.4,
           "scale": 1,
           "params": {}
         },
         {
-          "id": "torch",
-          "asset": "dropped-flashlight",
+          "id": "chair",
+          "asset": "office-chair",
           "at": [
-            -0.6,
+            -0.5,
             0,
-            0.6
+            -7.1
           ],
-          "rotationY": 2.2,
+          "rotationY": 0.7,
           "scale": 1,
-          "params": {}
+          "params": {
+            "tipped": true
+          }
         }
       ],
       "characters": [],
       "camera": {
         "size": "extreme-wide",
-        "lens": 26,
+        "lens": 18,
         "rig": {
           "type": "dolly",
           "from": {
             "position": [
-              3.5,
-              2.3,
-              3.4
+              4.6,
+              2.5,
+              4.2
             ],
             "target": [
-              0,
-              0.3,
-              -2.4
+              -1,
+              1.7,
+              -8
             ]
           },
           "to": {
             "position": [
-              2.9,
-              2,
-              2.4
+              4.43,
+              2.48,
+              3.84
             ],
             "target": [
-              0,
-              0.25,
-              -2.5
+              -1,
+              1.7,
+              -8
             ]
           },
           "easing": "easeOutCubic"
         },
-        "handheld": 0.1,
-        "roll": 0
+        "handheld": 0.08,
+        "roll": 0,
+        "dof": "auto"
       },
       "lighting": {
-        "preset": "aftermath",
-        "exposure": 1.45
+        "preset": "night",
+        "exposure": 1.9
       },
       "tracks": {
-        "unit7.present": [
-          [
-            0,
-            0
-          ]
-        ],
-        "unit7.scorch": [
+        "torch.on": [
           [
             0,
             1
@@ -1614,13 +1265,19 @@
             "easeOutCubic"
           ]
         ],
-        "lab.emergency": [
+        "ctl.haze": [
           [
             0,
-            0.55
+            0.8
           ]
         ],
-        "lab.flicker": [
+        "ctl.emergency": [
+          [
+            0,
+            0.7
+          ]
+        ],
+        "ctl.screens": [
           [
             0,
             0.25
@@ -1629,101 +1286,107 @@
       },
       "narration": [
         {
-          "text": "When the relief crew landed, the room was empty.",
-          "at": 0.7
+          "text": "By morning, the control room was empty.",
+          "at": 0.3
         }
       ],
       "audio": {
         "ambience": [
-          "lab-room-tone",
-          "exterior-wind"
+          "control-room-hum"
         ],
         "sfx": [],
-        "musicIntensity": 0.15,
+        "musicIntensity": 0.39,
         "footsteps": true
       },
       "overlays": [],
       "transitionOut": {
         "type": "dissolve",
         "duration": 0.4
+      },
+      "story": {
+        "role": "aftermath",
+        "intent": "aftermath",
+        "tension": 0.35
       }
     },
     {
-      "id": "S11",
+      "id": "S10",
       "beat": "resolution",
       "duration": 4,
-      "description": "Insert, top-down: a torn teleprinter printout on the console. It reads DO NOT BUILD IT. The terminal behind still glows 00.",
+      "description": "Coda · artifact: Insert: the recovered printout — \"WE ALREADY DID.\"",
       "environment": {
-        "template": "lab-interior",
+        "template": "control-center",
         "params": {
-          "station": "Tamsin",
-          "originYear": "2039"
+          "centre": "Tamsin Array Control",
+          "target": "SKY SECTOR 7 / LIVE",
+          "originYear": "2062",
+          "clock": "03:54"
         }
       },
       "props": [
         {
           "id": "note",
           "asset": "teleprinter-note",
-          "at": "noteSpot",
-          "rotationY": 1.42,
+          "at": [
+            1,
+            0.792,
+            -4.72
+          ],
+          "rotationY": 0.72,
           "scale": 1,
           "params": {
-            "text": "WE WERE TOO LATE.",
+            "text": "WE ALREADY DID.",
             "station": "Tamsin",
-            "date": "02.12.1974"
+            "date": "09.08.2038",
+            "time": "03:54"
           }
         }
       ],
       "characters": [],
       "camera": {
         "size": "insert",
-        "lens": 42,
+        "lens": 45,
         "rig": {
           "type": "dolly",
           "from": {
             "position": [
-              -3.42,
-              1.62,
-              0.36
+              1.49,
+              1.43,
+              -4
             ],
             "target": [
-              -3.8,
-              0.9,
-              0.24
+              1,
+              0.79,
+              -4.72
             ]
           },
           "to": {
             "position": [
-              -3.64,
-              1.36,
-              0.28
+              1.35,
+              1.25,
+              -4.2
             ],
             "target": [
-              -3.79,
-              0.9,
-              0.25
+              1,
+              0.79,
+              -4.72
             ]
           },
           "easing": "easeOutCubic"
         },
-        "handheld": 0.12,
-        "roll": 0
+        "handheld": 0.1,
+        "roll": 0,
+        "dof": "auto"
       },
       "lighting": {
-        "preset": "aftermath",
-        "exposure": 1.25
+        "preset": "night",
+        "exposure": 0.8
       },
       "tracks": {
-        "lab.screens": [
+        "ctl.screens": [
           [
             0,
-            0.7
-          ]
-        ],
-        "lab.countdown": [
-          [
-            0,
-            0
+            0.6
           ]
         ],
         "post.fade": [
@@ -1744,13 +1407,13 @@
       },
       "narration": [
         {
-          "text": "They left one message.",
-          "at": 0.35
+          "text": "Only one line had been printed.",
+          "at": 0.3
         }
       ],
       "audio": {
         "ambience": [
-          "lab-room-tone"
+          "control-room-hum"
         ],
         "sfx": [
           {
@@ -1769,13 +1432,13 @@
             "gain": -3
           }
         ],
-        "musicIntensity": 0.25,
+        "musicIntensity": 0.32,
         "footsteps": true
       },
       "overlays": [
         {
           "kind": "file-stamp",
-          "text": "TELEPRINTER OUTPUT · RECOVERED 03 DEC 1974",
+          "text": "RECOVERED DOCUMENT · 09 AUG 2038",
           "at": 0.5,
           "duration": 2
         },
@@ -1790,6 +1453,11 @@
       "transitionOut": {
         "type": "cut",
         "duration": 0
+      },
+      "story": {
+        "role": "coda",
+        "intent": "artifact",
+        "tension": 0.25
       }
     }
   ]

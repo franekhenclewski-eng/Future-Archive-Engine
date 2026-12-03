@@ -417,6 +417,8 @@ export interface ComposeOptions {
   world: World;
   seed: number;
   usedTitles?: string[];
+  /** Fixed film title (the operator's), overriding the structure's title templates. */
+  title?: string;
   alternatives?: Concept[];
   score?: number;
 }
@@ -480,6 +482,7 @@ function stageFor(world: World, where: Slot['where'], intent: Intent): Stage {
 
 function presetFor(st: Stage, slot: Slot, afterClimax: boolean, orderly: boolean): string {
   if (slot.intent === 'climax') return st.presets.climax;
+  if (!afterClimax && st.intentPresets?.[slot.intent]) return st.intentPresets[slot.intent]!;
   if (afterClimax && orderly) return st.presets.work;
   if (afterClimax || slot.intent === 'aftermath' || (slot.role === 'hook' && slot.intent === 'artifact')) return st.presets.after;
   if (slot.tension < 0.3) return st.presets.calm;
@@ -490,6 +493,7 @@ function presetFor(st: Stage, slot: Slot, afterClimax: boolean, orderly: boolean
 export function composeFilm(o: ComposeOptions): Composition {
   const { structure, world } = o;
   const vars = storyVars(structure, world, o.seed, o.usedTitles);
+  if (o.title) vars.title = o.title;
   const concept = conceptFor(structure, vars, o.score);
   const archive = String(o.archiveNumber).padStart(3, '0');
   const total = structure.slots.reduce((a, s) => a + s.duration, 0);
@@ -591,7 +595,7 @@ export function composeFilm(o: ComposeOptions): Composition {
       props,
       characters: sg.characters ?? [],
       camera: { size: sg.size, lens: sg.lens, rig: sg.rig, handheld: sg.handheld, roll: sg.roll ?? 0, dof: 'auto' },
-      lighting: { preset, exposure: slot.intent === 'aftermath' ? 1.45 : slot.intent === 'reaction' ? 1.3 : slot.intent === 'artifact' && !DARK_PRESETS.has(preset) ? 0.8 : DARK_PRESETS.has(preset) ? 1.15 : 1.05 },
+      lighting: { preset, exposure: st.exposure?.[`${slot.intent}@${preset}`] ?? st.exposure?.[slot.intent] ?? (slot.intent === 'aftermath' ? 1.45 : slot.intent === 'reaction' ? 1.3 : slot.intent === 'artifact' && !DARK_PRESETS.has(preset) ? 0.8 : DARK_PRESETS.has(preset) ? 1.15 : 1.05) },
       tracks,
       narration: [{ text, ...(spoken !== text ? { spoken } : {}), at }],
       audio: { ambience: [...new Set(amb)], sfx, musicIntensity: slot.intent === 'climax' ? 1 : round(0.15 + slot.tension * 0.7), footsteps: true, ...(sg.musicCut !== undefined ? { musicCut: sg.musicCut } : {}) },

@@ -19,8 +19,9 @@
 ## Data flow
 
 ```
-             ┌─────────────── src/story ───────────────┐
-topic ──▶ analyzeTopic ─▶ generateConcepts ─▶ buildSpec ─▶ project.json ◀── human / story-architect skill edits
+             ┌──────────────────────── src/story (engine v2) ────────────────────────┐
+topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables) ─▶ critique + score ─▶ project.json
+                                                                       ◀── human / story-architect skill edits
                                                               │
                                                   validateSpec│ renderScript → script.md
                                                               ▼
@@ -31,12 +32,16 @@ topic ──▶ analyzeTopic ─▶ generateConcepts ─▶ buildSpec ─▶ pro
         │                                                                                    │
         │ render  ─ N workers × RuntimeSession (Playwright + Chromium + dist/runtime)        │
         │           per shot: load(payload) → for f in frames: render(f) → PNG → ffmpeg x264  │
-        │           cache key = hash(shot, cast defs, runtime source hash, quality, fps, seed)│
+        │           cache key = hash(visual shot fields, handle, cast defs, runtime hash,    │
+        │           quality, fps, seed) — narration/audio/overlays/story excluded            │
+        │           cached files verified (frames, size, sha256); workers capped by memory   │
+        │           after encoding: FAE.inspect → character framing samples for QC           │
         │ audio   ─ narration (TTS adapter, fit to windows) + ambience + SFX + footsteps      │
         │           + music → ducking → mastering to −14 LUFS → mix.wav + stems + cues.json   │
         │ captions─ narration timings → caption chunks + overlays → film.ass + layout.json    │
         │ compose ─ concat / xfade graph + subtitles → delivery encode → final MP4 (+ .srt)   │
-        │ qc      ─ 13 checks → report.json/.md + contact sheet, thumbnail, waveform           │
+        │ qc      ─ 19 checks → report.json/.md + contact sheet, thumbnail, waveform           │
+        │           technical PASS/WARN/FAIL ≠ production readiness (blocked/ready-for-review) │
         └────────────────────────────────────────────────────────────────────────────────────┘
                                                               │
                                              [film approval: sha256(mp4), only if QC ≠ fail]
@@ -63,7 +68,10 @@ topic ──▶ analyzeTopic ─▶ generateConcepts ─▶ buildSpec ─▶ pro
   `window.FAE.render(frame)`. Per frame: evaluate the **control bus** (every keyframe track `scope.control`
   resolved against preset defaults) → run updaters (lights, screens, particles, characters, props) → camera rig
   → post (bloom, ACES, ArchiveGrade: split-tone, vignette, grain, chromatic aberration, flash/glitch/fade).
-  - `environments/lab.ts`, `environments/exterior.ts` — kit-bashed sets from reusable builders
+  - `FAE.inspect(frame)` returns, for each character, whether head/chest/feet are in frame, the projected
+    height and whether the head is occluded (ray test). The host calls it only after a shot is encoded.
+  - `environments/*.ts`: eight kit-bashed sets (lab, station exterior, biotech lab, control centre, service
+    corridor, observatory, research platform, array exterior) from reusable builders in `kit/`
     (`geometry.ts`, `materials.ts` procedural PBR surfaces, `screens.ts` animated CRT canvases,
     `atmosphere.ts` dust/snow/volumetric cones).
   - `props.ts` — prop builders (`unit7` device, teleprinter note, chair, case, lamp, flashlight).
@@ -92,15 +100,51 @@ true-peak limiting, cue sheet). See [docs/AUDIO.md](docs/AUDIO.md).
 - `compose.ts` — filtergraph builder (concat for cuts, xfade for dissolves/dips, subtitles) and delivery encode.
 
 ### `src/quality`
-`checks.ts` runs: shots rendered, format (codec/profile/size/fps/pix_fmt/colour), duration, full decode with
-frame count, A/V container sync, black and uniform frames (minus intentional flash/fade windows), loudness,
-structural sync (cue sheet vs. timeline), **measured** sync at the climax (luma onset vs. audio onset), caption
-safe area, log errors, narration provenance, shot render errors. `report.ts` writes JSON + Markdown + previews.
+`checks.ts` runs the following checks, and `report.ts` writes JSON + Markdown + previews.
+
+- **Files and stream:** shots rendered; format (codec/profile/size/fps/pix_fmt/colour); duration; full decode
+  with frame count; A/V container sync.
+- **Picture:**
+  - black and uniform frames, minus intentional flash/fade windows;
+  - per-shot exposure (decoded luma samples; thresholds `imageQc` in style.ts);
+  - scene integrity (runtime diagnostics);
+  - character framing (runtime projection + head occlusion ray test, recorded at render time).
+- **Sound:**
+  - loudness;
+  - structural sync (cue sheet vs. timeline);
+  - **measured** sync at the climax (luma onset vs. audio onset);
+  - dead air;
+  - narration provenance (voice tier);
+  - ASR intelligibility (local Whisper).
+- **Text and logs:** caption safe area; log errors; shot render errors.
+- **Story:** the story critique.
+
+The pure analysis (luma statistics, exposure verdicts, framing issues, dead air) lives in `analysis.ts` and is
+unit-tested.
+
+**Readiness rule.** A film is blocked from production readiness by any FAIL or by a WARN marked
+`blocksProduction`:
+- scratch or placeholder narration;
+- unverified narration;
+- a close or reaction shot without a visible face;
+- dead air.
+
+Approval is always a separate, human step.
 
 ### `src/pipeline`
 - `production.ts` — `production.json` (committed): approvals bound to hashes and the full run history.
-- `runner.ts` — stages, per-stage status in `output/<id>/state.json`, per-shot cache, N parallel render
-  workers (longest shot first), up to 3 attempts per shot with a fresh browser, run log per run.
+- `runner.ts`:
+  - stages, with per-stage status in `output/<id>/state.json`;
+  - N parallel render workers (longest shot first), up to 3 attempts per shot with a fresh browser;
+  - audio, captions and compose retried once;
+  - a run log per run, plus `output/<id>/timing.json`.
+- `cache.ts`:
+  - `visualShotKey`: what changes pixels;
+  - `verifyShotFile`: integrity of cached intermediates;
+  - `planWorkers` + `availableMemoryMB`: CPU and cgroup-aware memory cap, with the per-worker footprint
+    measured per quality (`WORKER_MEMORY_MB`);
+  - `engineVersion`: package, git commit, runtime hash and Node, recorded in each history entry;
+  - `withRetries`.
 - `queue.ts` — file queue (`output/queue.json`); orphaned jobs (dead PID) are re-queued.
 
 ## Extending
@@ -110,8 +154,16 @@ safe area, log errors, narration provenance, shot render errors. `report.ts` wri
 - **New prop**: catalog entry + builder in `props.ts`.
 - **New character**: entry in `animation/characters.ts`.
 - **New sound / music cue**: generator in `audio/sfx.ts` / `audio/music.ts`.
-- **New story template**: a shot-grammar JSON in `src/story/templates/` plus slots in `generator.ts`; only after
-  its sets and props exist.
+- **New narrative structure**: slots (role, intent, location, tension, duration, line templates) in
+  `src/story/structures.ts`. The composer stages it in every world.
+- **New story world / set staging**: a `World` and, for a new set, a `Stage` table in `src/story/worlds.ts`:
+  - entrance path, console, key object, reaction spot, document surface;
+  - tension presets and per-intent exposure.
+
+  Tests check that every stage only addresses anchors, controls and presets the catalog defines. Look-dev it with
+  `src/cli/lookdev-story.ts`.
+- **Clock and dates on sets**: pass them as environment params (`clock`, `originYear`) from the world
+  templates, so screens agree with the narration.
 - **New TTS provider**: implement `TtsProvider` in `audio/tts/provider.ts`. Paid providers must stay opt-in
   (`FAE_TTS_APPROVED=1` + key in the environment, never in git).
 

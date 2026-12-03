@@ -9,6 +9,8 @@
 | Fonts (OFL / Apache) | `assets/fonts/` + `assets/fonts/licenses/` | **yes** | Small, licence verified, required for identical captions |
 | Recorded narration | `projects/<id>/voice/*.wav` | small: yes; large: external | Usually < 1 MB per film; move to object storage if it grows |
 | Runtime bundle | `dist/runtime/` | no | Rebuilt automatically from a source hash |
+| Local ML models (Kokoro-82M TTS, Whisper base.en ASR; Apache-2.0) | `assets/cache/hf/` | **no** (.gitignore) | ~620 MB; downloaded once with `fae models fetch` from the Hugging Face repos named in `src/audio/models.ts` (licence recorded there) |
+| Look-dev sheets of films in progress | `docs/lookdev-*.jpg` | yes (≤ 300 KB) | Preview stills, labelled as look-dev, not renders |
 | Shot intermediates, audio stems, final MP4, QC previews, logs | `output/<id>/` | **no** (.gitignore) | Large, reproducible |
 | Run state / cache keys | `output/<id>/state.json` | no | Container-local cache |
 | Contact sheet of a released film | `docs/*.jpg` | yes (≤ 300 KB) | Lets reviewers see results from the repo |
@@ -23,9 +25,11 @@ A full `output/<id>` is ~100 MB — fine for a session, not for git.
 Cloud containers are ephemeral. To keep a film:
 1. Download it from the session (the CLI prints the path), or
 2. publish it to object storage / a release asset (needs an account the user chooses — not configured), or
-3. re-render: same spec + same commit ⇒ same frames (≈ 12 min).
+3. re-render: same spec + same commit ⇒ same frames (≈ 20–25 min at final quality on 4 vCPU).
 
-Option 3 is always available, which is why heavy outputs are not committed.
+Option 3 is always available, which is why heavy outputs are not committed. Each run's engine version (git
+commit, runtime bundle hash) is recorded in `production.json`, so the exact code that produced a film can always
+be checked out again.
 
 ## Third-party assets (future)
 

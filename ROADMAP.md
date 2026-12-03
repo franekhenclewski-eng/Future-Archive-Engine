@@ -16,26 +16,80 @@
 - [x] Rule-based story generator (one template), 8 Claude Code skills
 - [x] ARCHIVE 001 — THE LAST SIGNAL produced end-to-end
 
-## Next (v0.2) — quality of the film
+## Done (v0.2) — production upgrade
 
-- [ ] **Production narration**: choose a voice path (recorded human VO via `projects/<id>/voice/`, a local
-      neural TTS such as Piper if its model licence checks out, or an approved paid API). *Needs a decision.*
-- [ ] Characters: higher-fidelity heads/hands, cloth-like parka shading, secondary motion, blink and breathing
-- [ ] Lighting: baked ambient occlusion for static sets, contact shadows under props and feet
-- [ ] Look-dev regression: golden stills per set compared with a perceptual threshold in CI
-- [ ] More SFX variety (room-specific impulse responses), second music cue
+**Narration**
+- [x] Local neural TTS: Kokoro-82M, Apache-2.0, CPU.
+- [x] Recorded takes: one file per line, or one continuous take split and aligned with local Whisper.
+- [x] Voice tiers in QC.
+- [x] ASR intelligibility check.
 
-## Later (v0.3) — breadth
+**Characters**
+- [x] Anatomy, articulated hands with fingers, faces with restrained expressions.
+- [x] Modular outfits, helmets and visors.
+- [x] IK acting and foot roll.
 
-- [ ] More sets: ocean platform, observatory, desert test site, city archive room, train interior
-- [ ] More story templates bound to those sets; LLM refinement adapter (`StoryModel`) once approved
-- [ ] Prop library growth through kit-bashing helpers; optional glTF import for CC0 assets with licence manifest
-- [ ] Remote render workers (several cloud sessions or a CPU pool) sharing a cache in object storage
-- [ ] Publishing package: title/description/hashtags, thumbnail variants, platform presets (Shorts/Reels/TikTok)
-- [ ] Web review UI: script diff, shot-by-shot playback, approve/reject with notes
+**Sets**
+- [x] A modular kit and six new sets: biotech lab, control centre, service corridor, observatory, research
+      platform, array exterior.
+
+**Rendering**
+- [x] GTAO, thin-lens depth of field, PMREM environment reflections, per-shot seeded randomness.
+- [x] Measured cost per feature (docs/RENDERING.md).
+
+**Story engine v2**
+- [x] Nine narrative structures and five story worlds, with stage tables per set.
+- [x] Story critique inside `validate`.
+- [x] Concept scoring.
+- [x] Fixed operator titles.
+- [x] Local-only LLM refinement adapter.
+
+**Audio v2**
+- [x] 39 procedural sounds (set ambiences, five footstep surfaces, set-specific events).
+- [x] Per-set reverb.
+- [x] Four music cues.
+
+**Pipeline v2**
+- [x] Visual-only render cache keys: narration, caption and sound edits never re-render 3D.
+- [x] Verified cache (frame count, size, sha256).
+- [x] Stage retries.
+- [x] Memory-aware worker count.
+- [x] Engine version and a timing breakdown per run.
+
+**QC v2**
+- [x] Per-shot exposure, scene integrity, character framing (runtime projection + occlusion), story critique and
+      dead air.
+- [x] Production readiness separate from technical QC.
+- [x] Approvals remain human.
+
+**Consistency**
+- [x] Set clocks and screens follow the story's time.
+
+## Next (v0.3) — quality of the film
+
+- [ ] Characters still read as stylised mannequins. Next steps: sculpted head meshes from a CC0/CC-BY base with
+      a licence file, skinned deformation instead of rigid segments, cloth shading.
+- [ ] Look-dev regression: golden stills per set compared with a perceptual threshold in CI.
+- [ ] Escalation over-the-shoulder shots in dark presets: a rim light that follows the subject.
+- [ ] More music: a second cue per structure family, stingers bound to cuts.
+- [ ] Optional local LLM install for narration refinement. *Needs a decision*: download size and CPU time;
+      Qwen2.5-1.5B-Instruct, Apache-2.0.
+
+## Later — breadth
+
+- [ ] More sets: city archive room, train interior, desert test site.
+- [ ] Prop library growth through kit-bashing helpers; optional glTF import for CC0 assets with a licence
+      manifest.
+- [ ] Remote render workers (several cloud sessions or a CPU pool) sharing a cache in object storage.
+- [ ] Publishing package: title/description/hashtags, thumbnail variants, platform presets.
+- [ ] Web review UI: script diff, shot-by-shot playback, approve/reject with notes.
 
 ## Known limitations
 
-- Only two sets and one story template; the generator cannot stage topics that need other places.
-- Rendering is CPU-bound: ~10–12 min per film at final quality on 4 vCPUs.
-- Flite narration is intelligible but robotic and is labelled as scratch in every QC report.
+- **CPU-only rendering.** About 3 s per frame at final quality on SwiftShader. A 38 s film is ~1150 frames, so
+  roughly 20–25 min with 3 workers on 4 vCPU. A GPU would make it 20–50× faster with no code change.
+- **Character fidelity.** Characters are procedural and stylised; close-ups show it.
+- **Narration lines** are rule-based. No LLM is installed.
+- **Kokoro** is a synthetic voice: production tier, but it must be disclosed where platforms require it.
+- **The story engine** can only stage what the sets and stage tables support. A topic that needs another place
+  falls back to the closest world.

@@ -38,6 +38,10 @@ export interface Stage {
   sounds?: { alarm?: string; arrive?: string; climax?: string[]; storm?: string[] };
   /** Floor height at (x, z) where the set has raised levels (characters are placed on it). */
   floor?: (x: number, z: number) => number;
+  /** Per-intent lighting presets before the climax (e.g. the alarm preset when the alarms start). */
+  intentPresets?: Partial<Record<string, string>>;
+  /** Exposure overrides by intent, or by `intent@preset`, where a preset leaves a shot too dark or blows out paper (measured in look-dev / QC). */
+  exposure?: Partial<Record<string, number>>;
   /** Extra one-off tracks for the climax (full keys). */
   climaxTracks?: Record<string, Array<[number, number]>>;
 }
@@ -85,6 +89,10 @@ export const STAGES: Record<string, Stage> = {
     scope: 'ctl',
     sounds: { alarm: 'klaxon' },
     presets: { calm: 'operations', work: 'operations', tense: 'night', climax: 'alert', after: 'night' },
+    // the night preset keeps the room dark around the monitor wall: lift faces and the over-shoulder shot
+    exposure: { reaction: 1.75, aftermath: 1.9, 'artifact@operations': 0.22 },
+    // the alarms start in the escalation shot: its red rotating light also lights the operator
+    intentPresets: { escalate: 'alert' },
     // tiers (control.ts CONTROL_TIERS): row B from z −3.4 at +0.35 m, row C from z −0.4 at +0.7 m
     floor: (_x, z) => (z >= -0.4 ? 0.7 : z >= -3.4 ? 0.35 : 0),
     wide: { from: { pos: [5.5, 2.6, 5.2], target: [-1, 1.6, -8], lens: 18 }, to: { pos: [4.6, 2.5, 4.2], target: [-1, 1.7, -8], lens: 18 } },
@@ -188,7 +196,7 @@ export const WORLDS: Record<string, World> = {
     ],
     vocab: { site: '{station} Station', siteNoun: 'station', region: 'Northern Ice Shelf', team: 'A two-person recovery team', thing: 'the machine', instrument: 'the receivers', room: 'the signal lab', purpose: 'listen to the ice', setting: 'A remote listening station on an ice plateau: two-tone concrete labs, analog instruments, expedition-orange modules on stilts.' },
     era: [1974, 1989],
-    params: { 'lab-interior': { station: '{station}', originYear: '{future}' } },
+    params: { 'lab-interior': { station: '{station}', originYear: '{future}', clock: '{hour}' } },
   },
   'deep-array': {
     id: 'deep-array',
@@ -203,7 +211,7 @@ export const WORLDS: Record<string, World> = {
     ],
     vocab: { site: '{station} Deep Array', siteNoun: 'array', region: 'Salt Basin', team: 'Two night operators', thing: 'the reply', instrument: 'the dishes', room: 'the control room', purpose: 'listen to the sky', setting: 'A near-future radio telescope array on a salt flat: eight 12 m dishes, a monitoring centre with a curved monitor wall, an optical dome on the ridge.' },
     era: [2029, 2041],
-    params: { 'control-center': { centre: '{station} Array Control', target: 'SKY SECTOR 7 / LIVE', originYear: '{future}' }, 'array-exterior': { facility: '{station} Deep Array' }, observatory: { observatory: '{station} Ridge 2.1 m' } },
+    params: { 'control-center': { centre: '{station} Array Control', target: 'SKY SECTOR 7 / LIVE', originYear: '{future}', clock: '{hour}' }, 'array-exterior': { facility: '{station} Deep Array' }, observatory: { observatory: '{station} Ridge 2.1 m' } },
   },
   offshore: {
     id: 'offshore',
@@ -245,7 +253,7 @@ export const WORLDS: Record<string, World> = {
     ],
     vocab: { site: '{station} Control', siteNoun: 'control centre', region: 'Northern Grid', team: 'Two shift engineers', thing: 'the load', instrument: 'the grid monitors', room: 'the control room', purpose: 'keep the grid alive', setting: 'A regional infrastructure control centre: tiers of operator desks before a monitor wall, service tunnels and pump rooms below.' },
     era: [2026, 2038],
-    params: { 'control-center': { centre: '{station} Grid Control', target: 'NORTHERN GRID / LIVE', originYear: '{future}' }, 'service-corridor': { facility: '{station}', level: 'LEVEL -3' } },
+    params: { 'control-center': { centre: '{station} Grid Control', target: 'NORTHERN GRID / LIVE', originYear: '{future}', clock: '{hour}' }, 'service-corridor': { facility: '{station}', level: 'LEVEL -3' } },
   },
 };
 

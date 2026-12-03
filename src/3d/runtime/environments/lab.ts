@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import type { BuildContext } from '../context.js';
 import { palette } from '../../../core/style.js';
 import { clamp, fbm1, prng } from '../../../core/math.js';
+import { parseClock } from '../../../core/clock.js';
 import { bbox, cylinder, mergeStatic, mesh, tube, worldBox, worldPlane } from '../geometry.js';
 import { createScreen, type Screen } from '../screens.js';
 import { glowSprite, lightCone, particleField, setConeOpacity } from '../atmosphere.js';
@@ -389,7 +390,8 @@ export function buildLab(ctx: BuildContext) {
   ctx.shadows(shelf);
   scene.add(shelf);
 
-  // wall clock — stopped at 02:14
+  // wall clock — stopped at the time of the event (param clock, default 02:14)
+  const [clockH, clockM] = parseClock(ctx.shot.environment.params.clock, [2, 14]);
   const clockTex = labelTexture(256, 256, (g, w) => {
     g.fillStyle = '#e9e3d4';
     g.beginPath();
@@ -413,8 +415,8 @@ export function buildLab(ctx: BuildContext) {
       g.lineTo(w / 2 + Math.sin(a) * len, w / 2 - Math.cos(a) * len);
       g.stroke();
     };
-    hand(((2 + 14 / 60) / 12) * Math.PI * 2, 62, 10);
-    hand((14 / 60) * Math.PI * 2, 96, 6);
+    hand((((clockH % 12) + clockM / 60) / 12) * Math.PI * 2, 62, 10);
+    hand((clockM / 60) * Math.PI * 2, 96, 6);
   });
   scene.add(mesh(new THREE.CircleGeometry(0.17, 40), new THREE.MeshStandardMaterial({ map: clockTex, roughness: 0.4 }), [-4.98, 2.75, -3.4], [0, Math.PI / 2, 0]));
 

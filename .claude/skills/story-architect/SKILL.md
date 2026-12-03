@@ -12,7 +12,7 @@ validate.
 ## Workflow
 
 1. **Draft with story engine v2** (deterministic, free, no model calls):
-   `npm run fae -- new <archive-NNN-slug> --topic "<topic>" --archive N [--structure S] [--world W]`
+   `npm run fae -- new <archive-NNN-slug> --topic "<topic>" --archive N [--structure S] [--world W] [--title T]`
    - The engine picks a story world from the topic, ranks the nine narrative structures and composes the best
      three. It then critiques them and writes `project.json`, `concepts.md` (three candidates with scores) and
      `script.md`.
@@ -23,6 +23,10 @@ validate.
    This renders one still per shot as a contact sheet in `output/_lookdev/story/<id>.jpg`. Open it. If a shot
    is unreadable (too dark, subject out of frame), fix the stage table in `src/story/worlds.ts` (all films
    benefit) or the shot in the spec.
+   - A stage can override exposure per intent or per `intent@preset`, e.g.
+     `exposure: { reaction: 1.75, 'artifact@operations': 0.22 }`.
+   - It can also switch presets per intent before the climax: `intentPresets: { escalate: 'alert' }`.
+   - Use `preview` quality for lighting decisions: `draft` has no AO or DOF and reads differently.
 3. **Check feasibility against the library.**
    - Sets: `lab-interior`, `station-exterior`, `biotech-lab`, `control-center`, `service-corridor`,
      `observatory`, `research-platform`, `array-exterior`.
@@ -37,7 +41,8 @@ validate.
    - Digits go in `text`, words in `spoken`; the composer's `speakable()` does years, clock times and small
      numbers.
    - Start lines 0.15–0.4 s into a shot.
-6. **Facts stay consistent.** The setting year must match the timestamp overlay, the document date and the
+6. **Facts stay consistent.** Set clocks and terminals take the story's time from world params
+   (`clock: '{hour}'`). The setting year must match the timestamp overlay, the document date and the
    narration. The future year must match the serial plate and the narration. The archive number must match the
    header and the end card. The composer guarantees this for drafts; keep it when you edit.
 7. `npm run fae -- validate <id>` until there are no errors.

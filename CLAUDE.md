@@ -42,7 +42,8 @@ sessions.
   `output/<id>/lookdev/` → adjust → repeat. Use `final` quality only for the last check.
 - Preview a whole film with `--quality preview` (~4× faster) before a final render.
 - Re-render a single shot with `npm run fae -- render <id> --shot S05`.
-- Rendering at final quality takes ~10–12 min per film: run it in the background and work on something else.
+- Rendering at final quality takes ~20–25 min per film on 4 vCPU (AO + DOF + reflections, ~3 s/frame): run it
+  in the background and work on something else.
 
 ## Skills
 

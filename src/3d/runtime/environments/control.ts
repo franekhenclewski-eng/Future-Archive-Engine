@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import type { BuildContext } from '../context.js';
 import { palette } from '../../../core/style.js';
+import { clockLines } from '../../../core/clock.js';
 import { fbm1, prng } from '../../../core/math.js';
 import { bbox, mesh } from '../geometry.js';
 import { particleField } from '../atmosphere.js';
@@ -142,7 +143,7 @@ export function buildControlCenter(ctx: BuildContext) {
   const eastMon = monitor(ctx, 'radar', 0.9, 0.9, text, { depth: 0.08 });
   place(ctx, eastMon.group, [X[1] - 0.06, 1.3, -6.5], -Math.PI / 2);
   monitors.push(eastMon.handle);
-  const clockMon = monitor(ctx, 'terminal', 1.4, 0.4, { ...text, lines: ['UTC  02:14:07', 'LOCAL 21:14:07', `${centre.toUpperCase()}`] }, { depth: 0.06 });
+  const clockMon = monitor(ctx, 'terminal', 1.4, 0.4, { ...text, lines: [...clockLines(params.clock), `${centre.toUpperCase()}`] }, { depth: 0.06 });
   place(ctx, clockMon.group, [0, 4.0 - 0.4, Z[0] + 0.25]);
   monitors.push(clockMon.handle);
 

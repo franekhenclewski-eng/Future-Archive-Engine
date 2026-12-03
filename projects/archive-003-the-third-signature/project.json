@@ -1,0 +1,1394 @@
+{
+  "schemaVersion": 1,
+  "id": "archive-003-the-third-signature",
+  "archiveNumber": 3,
+  "title": "Nothing Ever Happened Here",
+  "topic": "A routine night shift at a grid control centre: the logbook has three signatures, but only two engineers were on duty",
+  "logline": "Two shift engineers work an uneventful night shift at Calder Control. A light comes on by itself; nobody else is in the building.",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "minDuration": 30,
+    "maxDuration": 45
+  },
+  "concept": {
+    "title": "Nothing Ever Happened Here",
+    "premise": "Two shift engineers work an uneventful night shift at Calder Control.",
+    "hook": "It was a routine night shift.",
+    "twist": "A light comes on by itself; nobody else is in the building.",
+    "ending": "The sign-in sheet lists three names.",
+    "score": 0.86
+  },
+  "alternatives": [
+    {
+      "title": "Officially Nothing",
+      "premise": "Logs from Meridian Control in 2030 describe events that have not happened yet.",
+      "hook": "History records nothing here.",
+      "twist": "Some of the logged events have since come true; the last is dated 2042.",
+      "ending": "Officially nothing happened; one page survived.",
+      "score": 0.75
+    },
+    {
+      "title": "Nine Seconds",
+      "premise": "At Vesper Control, a nine-second test on the load does not stop.",
+      "hook": "A test that should last nine seconds is still running.",
+      "twist": "It is no longer following the test.",
+      "ending": "The room is sealed with the run still going.",
+      "score": 0.75
+    }
+  ],
+  "setting": {
+    "location": "Calder Control, Northern Grid",
+    "era": "Jan 2031",
+    "description": "A regional infrastructure control centre: tiers of operator desks before a monitor wall, service tunnels and pump rooms below."
+  },
+  "cast": [
+    {
+      "id": "lead",
+      "character": "kaito-reyes",
+      "role": "Shift engineer"
+    },
+    {
+      "id": "tech",
+      "character": "operator-hale",
+      "role": "Grid operator"
+    }
+  ],
+  "voice": {
+    "provider": "kokoro",
+    "voice": "af_heart",
+    "rate": 1,
+    "treatment": "documentary"
+  },
+  "music": {
+    "cue": "quiet-hours",
+    "seed": 81
+  },
+  "seed": 12884,
+  "structure": "ordinary-disturbing",
+  "world": "grid-control",
+  "shots": [
+    {
+      "id": "S01",
+      "beat": "hook",
+      "duration": 3.4,
+      "description": "Hook · arrive: Two shift engineers walk in.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Calder Grid Control",
+          "target": "NORTHERN GRID / LIVE",
+          "originYear": "2051",
+          "clock": "01:51"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "lead",
+          "at": [
+            2,
+            0.7,
+            5.3
+          ],
+          "rotationY": 3.14,
+          "holding": "tablet",
+          "expression": "focus",
+          "actions": [
+            {
+              "clip": "walk",
+              "start": 0,
+              "path": [
+                [
+                  2,
+                  0.7,
+                  3.4
+                ],
+                [
+                  4.6,
+                  0.7,
+                  2
+                ]
+              ],
+              "speed": 1
+            }
+          ]
+        },
+        {
+          "cast": "tech",
+          "at": [
+            2,
+            0.7,
+            6.6
+          ],
+          "rotationY": 3.14,
+          "holding": "tablet",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "walk",
+              "start": 0.35,
+              "path": [
+                [
+                  2,
+                  0.7,
+                  3.4
+                ],
+                [
+                  3.72,
+                  0.7,
+                  1.62
+                ]
+              ],
+              "speed": 1.05
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 26,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              3.2,
+              2.4,
+              0.3
+            ],
+            "target": [
+              2.4,
+              1.5,
+              5
+            ]
+          },
+          "to": {
+            "position": [
+              3.15,
+              2.34,
+              0.59
+            ],
+            "target": [
+              2.4,
+              1.5,
+              5
+            ]
+          },
+          "easing": "easeInOutSine"
+        },
+        "handheld": 0.35,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "operations",
+        "exposure": 1.05
+      },
+      "tracks": {},
+      "narration": [
+        {
+          "text": "It was a routine night shift.",
+          "at": 0.2
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "control-room-hum"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.36,
+        "footsteps": true
+      },
+      "overlays": [
+        {
+          "kind": "archive-header",
+          "text": "FUTURE ARCHIVE",
+          "sub": "FILE 003",
+          "at": 0,
+          "duration": 38
+        },
+        {
+          "kind": "timestamp",
+          "text": "09 JAN 2031  01:51",
+          "at": 0.9,
+          "duration": 2.4
+        }
+      ],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "story": {
+        "role": "hook",
+        "intent": "arrive",
+        "tension": 0.3
+      }
+    },
+    {
+      "id": "S02",
+      "beat": "setup",
+      "duration": 4,
+      "description": "Context · establish: Establishing interior of Calder Control.",
+      "environment": {
+        "template": "service-corridor",
+        "params": {
+          "facility": "Calder",
+          "level": "LEVEL -3"
+        }
+      },
+      "props": [],
+      "characters": [],
+      "camera": {
+        "size": "wide",
+        "lens": 20,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              0.3,
+              1.6,
+              3.4
+            ],
+            "target": [
+              0,
+              1.3,
+              -14
+            ]
+          },
+          "to": {
+            "position": [
+              0.2,
+              1.55,
+              1.8
+            ],
+            "target": [
+              0,
+              1.3,
+              -14
+            ]
+          },
+          "easing": "easeInOutSine"
+        },
+        "handheld": 0.1,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "normal",
+        "exposure": 1.05
+      },
+      "tracks": {},
+      "narration": [
+        {
+          "text": "Calder Control. Nothing ever happened here.",
+          "at": 0.3
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "corridor-machinery"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.26,
+        "footsteps": true
+      },
+      "overlays": [
+        {
+          "kind": "location-card",
+          "text": "CALDER CONTROL",
+          "sub": "NORTHERN GRID · 2031",
+          "at": 0.5,
+          "duration": 3.2
+        }
+      ],
+      "transitionOut": {
+        "type": "dissolve",
+        "duration": 0.5
+      },
+      "story": {
+        "role": "context",
+        "intent": "establish",
+        "tension": 0.15
+      }
+    },
+    {
+      "id": "S03",
+      "beat": "setup",
+      "duration": 4.2,
+      "description": "Inciting · operate: The lead works the console; the second operator watches the screen over their shoulder.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Calder Grid Control",
+          "target": "NORTHERN GRID / LIVE",
+          "originYear": "2051",
+          "clock": "01:51"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "lead",
+          "at": [
+            0,
+            0,
+            -4.15
+          ],
+          "rotationY": 3.141592653589793,
+          "holding": "none",
+          "expression": "focus",
+          "actions": [
+            {
+              "clip": "operate",
+              "start": 0,
+              "target": [
+                0,
+                0.84,
+                -4.75
+              ]
+            }
+          ]
+        },
+        {
+          "cast": "tech",
+          "at": [
+            -0.75,
+            0.35,
+            -3.2
+          ],
+          "rotationY": 2.8,
+          "holding": "tablet",
+          "expression": "focus",
+          "actions": [
+            {
+              "clip": "look",
+              "start": 0.4,
+              "target": [
+                0,
+                1.27,
+                -5.29
+              ]
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "medium",
+        "lens": 30,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              0.9,
+              1.75,
+              -2.9
+            ],
+            "target": [
+              -0.2,
+              1.2,
+              -5.2
+            ]
+          },
+          "to": {
+            "position": [
+              0.77,
+              1.69,
+              -3.16
+            ],
+            "target": [
+              -0.2,
+              1.2,
+              -5.2
+            ]
+          },
+          "easing": "easeInOutSine"
+        },
+        "handheld": 0.25,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "operations",
+        "exposure": 1.05
+      },
+      "tracks": {
+        "ctl.screens": [
+          [
+            0,
+            1
+          ]
+        ],
+        "ctl.signal": [
+          [
+            0,
+            0.12
+          ],
+          [
+            4.2,
+            0.17
+          ]
+        ]
+      },
+      "narration": [
+        {
+          "text": "Two shift engineers signed in at 01:51.",
+          "spoken": "Two shift engineers signed in at one fifty-one.",
+          "at": 0.3
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "control-room-hum",
+          "instrument-hum"
+        ],
+        "sfx": [
+          {
+            "id": "typing",
+            "at": 0.1,
+            "gain": 0,
+            "duration": 3.6
+          },
+          {
+            "id": "console-beep",
+            "at": 2.52,
+            "gain": -4
+          }
+        ],
+        "musicIntensity": 0.29,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "story": {
+        "role": "inciting",
+        "intent": "operate",
+        "tension": 0.2
+      }
+    },
+    {
+      "id": "S04",
+      "beat": "development",
+      "duration": 3.8,
+      "description": "Investigation · instrument: Insert: the main display comes alive with the reading.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Calder Grid Control",
+          "target": "NORTHERN GRID / LIVE",
+          "originYear": "2051",
+          "clock": "01:51"
+        }
+      },
+      "props": [],
+      "characters": [],
+      "camera": {
+        "size": "insert",
+        "lens": 40,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              0.26,
+              1.35,
+              -4.21
+            ],
+            "target": [
+              0,
+              1.27,
+              -5.29
+            ]
+          },
+          "to": {
+            "position": [
+              0.2,
+              1.33,
+              -4.45
+            ],
+            "target": [
+              0,
+              1.27,
+              -5.29
+            ]
+          },
+          "easing": "easeOutCubic"
+        },
+        "handheld": 0.12,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "operations",
+        "exposure": 1.05
+      },
+      "tracks": {
+        "ctl.screens": [
+          [
+            0,
+            0.3
+          ],
+          [
+            0.6,
+            1,
+            "easeOutExpo"
+          ]
+        ],
+        "ctl.signal": [
+          [
+            0,
+            0.08
+          ],
+          [
+            0.75,
+            0.09
+          ],
+          [
+            0.9,
+            0.55,
+            "easeOutExpo"
+          ],
+          [
+            3.8,
+            0.4
+          ]
+        ]
+      },
+      "narration": [
+        {
+          "text": "Every system reported normal.",
+          "at": 0.3
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "control-room-hum",
+          "instrument-hum"
+        ],
+        "sfx": [
+          {
+            "id": "relay-click",
+            "at": 0.6,
+            "gain": 0
+          },
+          {
+            "id": "signal-blip",
+            "at": 0.85,
+            "gain": -4
+          }
+        ],
+        "musicIntensity": 0.32,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "story": {
+        "role": "investigation",
+        "intent": "instrument",
+        "tension": 0.25
+      }
+    },
+    {
+      "id": "S05",
+      "beat": "development",
+      "duration": 4,
+      "description": "Evidence · survey: The lead scans the room; the set is quiet but alive.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Calder Grid Control",
+          "target": "NORTHERN GRID / LIVE",
+          "originYear": "2051",
+          "clock": "01:51"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "lead",
+          "at": [
+            2.86,
+            0.7,
+            1.48
+          ],
+          "rotationY": -2.89,
+          "holding": "tablet",
+          "expression": "focus",
+          "actions": [
+            {
+              "clip": "look-around",
+              "start": 0.2
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 20,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              4.6,
+              2.5,
+              4.2
+            ],
+            "target": [
+              -1,
+              1.7,
+              -8
+            ]
+          },
+          "to": {
+            "position": [
+              4.27,
+              2.45,
+              3.47
+            ],
+            "target": [
+              -1,
+              1.7,
+              -8
+            ]
+          },
+          "easing": "easeInOutSine"
+        },
+        "handheld": 0.2,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "operations",
+        "exposure": 1.05
+      },
+      "tracks": {},
+      "narration": [
+        {
+          "text": "The checks were done. The coffee went cold.",
+          "at": 0.3
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "control-room-hum"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.36,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "story": {
+        "role": "evidence",
+        "intent": "survey",
+        "tension": 0.3
+      }
+    },
+    {
+      "id": "S06",
+      "beat": "escalation",
+      "duration": 3.6,
+      "description": "Escalation · evidence: Extreme close on the display: the pattern repeats.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Calder Grid Control",
+          "target": "NORTHERN GRID / LIVE",
+          "originYear": "2051",
+          "clock": "01:51"
+        }
+      },
+      "props": [],
+      "characters": [],
+      "camera": {
+        "size": "extreme-close",
+        "lens": 50,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              6.9,
+              1.75,
+              -6.4
+            ],
+            "target": "radarScreen"
+          },
+          "to": {
+            "position": [
+              7.08,
+              1.75,
+              -6.42
+            ],
+            "target": "radarScreen"
+          },
+          "easing": "easeOutCubic"
+        },
+        "handheld": 0.15,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "operations",
+        "exposure": 1.05
+      },
+      "tracks": {
+        "ctl.screens": [
+          [
+            0,
+            1
+          ]
+        ],
+        "ctl.signal": [
+          [
+            0,
+            0.45
+          ],
+          [
+            1.8,
+            1
+          ],
+          [
+            3.6,
+            0.45
+          ]
+        ],
+        "post.glitch": [
+          [
+            0,
+            0
+          ],
+          [
+            1.4,
+            0
+          ],
+          [
+            1.5,
+            0.35
+          ],
+          [
+            1.7,
+            0
+          ],
+          [
+            3.6,
+            0
+          ]
+        ],
+        "ctl.emergency": [
+          [
+            0,
+            0
+          ],
+          [
+            1.2,
+            0
+          ],
+          [
+            1.25,
+            0.9,
+            "step"
+          ]
+        ]
+      },
+      "narration": [
+        {
+          "text": "Then one light came on by itself.",
+          "at": 0.3
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "control-room-hum",
+          "instrument-hum"
+        ],
+        "sfx": [
+          {
+            "id": "teleprinter",
+            "at": 0.4,
+            "gain": -8,
+            "duration": 1.4
+          },
+          {
+            "id": "signal-burst",
+            "at": 1.45,
+            "gain": -4
+          },
+          {
+            "id": "relay-click",
+            "at": 1.2,
+            "gain": 0
+          }
+        ],
+        "musicIntensity": 0.47,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "story": {
+        "role": "escalation",
+        "intent": "evidence",
+        "tension": 0.45
+      }
+    },
+    {
+      "id": "S07",
+      "beat": "escalation",
+      "duration": 3.6,
+      "description": "Revelation · reaction: Close on the lead as they understand what they are seeing.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Calder Grid Control",
+          "target": "NORTHERN GRID / LIVE",
+          "originYear": "2051",
+          "clock": "01:51"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "lead",
+          "at": [
+            -1.5,
+            0,
+            -6.6
+          ],
+          "rotationY": 3.141592653589793,
+          "holding": "none",
+          "expression": "awe",
+          "actions": [
+            {
+              "clip": "stare",
+              "start": 0,
+              "target": [
+                0,
+                2.42,
+                -9.8
+              ],
+              "expression": "awe"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "close",
+        "lens": 50,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              -1.8,
+              1.56,
+              -7.75
+            ],
+            "target": [
+              -1.5,
+              1.6,
+              -6.6
+            ]
+          },
+          "to": {
+            "position": [
+              -1.77,
+              1.56,
+              -7.63
+            ],
+            "target": [
+              -1.5,
+              1.6,
+              -6.6
+            ]
+          },
+          "easing": "easeInOutSine"
+        },
+        "handheld": 0.2,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "night",
+        "exposure": 1.75
+      },
+      "tracks": {},
+      "narration": [
+        {
+          "text": "Nobody else was in the building.",
+          "at": 0.3
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "control-room-hum"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.57,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "story": {
+        "role": "revelation",
+        "intent": "reaction",
+        "tension": 0.6
+      }
+    },
+    {
+      "id": "S08",
+      "beat": "climax",
+      "duration": 3.4,
+      "description": "Climax · climax: Both stand frozen; every light in the room goes out at once.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Calder Grid Control",
+          "target": "NORTHERN GRID / LIVE",
+          "originYear": "2051",
+          "clock": "01:51"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "lead",
+          "at": [
+            -1.5,
+            0,
+            -6.6
+          ],
+          "rotationY": 2.7,
+          "holding": "none",
+          "expression": "fear",
+          "actions": [
+            {
+              "clip": "stare",
+              "start": 0,
+              "target": [
+                0,
+                2.42,
+                -9.8
+              ]
+            },
+            {
+              "clip": "recoil",
+              "start": 1.77
+            }
+          ]
+        },
+        {
+          "cast": "tech",
+          "at": [
+            -2.4,
+            0,
+            -7.03
+          ],
+          "rotationY": 2.43,
+          "holding": "none",
+          "expression": "fear",
+          "actions": [
+            {
+              "clip": "stare",
+              "start": 0,
+              "target": [
+                0,
+                2.42,
+                -9.8
+              ]
+            },
+            {
+              "clip": "recoil",
+              "start": 1.87
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 24,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              -2.96,
+              1.75,
+              -4.36
+            ],
+            "target": [
+              0,
+              2.42,
+              -9.8
+            ]
+          },
+          "to": {
+            "position": [
+              -2.72,
+              1.8,
+              -4.8
+            ],
+            "target": [
+              0,
+              2.42,
+              -9.8
+            ]
+          },
+          "easing": "easeInQuad"
+        },
+        "handheld": 0.45,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "alert",
+        "exposure": 1.05
+      },
+      "tracks": {
+        "ctl.power": [
+          [
+            0,
+            0.8
+          ],
+          [
+            1.87,
+            0.8
+          ],
+          [
+            1.9200000000000002,
+            0,
+            "step"
+          ]
+        ],
+        "ctl.screens": [
+          [
+            0,
+            1
+          ],
+          [
+            1.87,
+            1
+          ],
+          [
+            1.9200000000000002,
+            0,
+            "step"
+          ]
+        ],
+        "ctl.emergency": [
+          [
+            0,
+            0.4
+          ],
+          [
+            1.87,
+            0.4
+          ],
+          [
+            1.9200000000000002,
+            0,
+            "step"
+          ]
+        ],
+        "post.fade": [
+          [
+            0,
+            0
+          ],
+          [
+            1.87,
+            0
+          ],
+          [
+            1.9500000000000002,
+            0.9,
+            "step"
+          ],
+          [
+            3.4,
+            0.97
+          ]
+        ]
+      },
+      "narration": [
+        {
+          "text": "Then the lights went out.",
+          "at": 0.05
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "control-room-hum",
+          "device-drone"
+        ],
+        "sfx": [
+          {
+            "id": "relay-click",
+            "at": 1.87,
+            "gain": 0
+          },
+          {
+            "id": "sub-drop",
+            "at": 1.9200000000000002,
+            "gain": 0
+          }
+        ],
+        "musicIntensity": 1,
+        "footsteps": true,
+        "musicCut": 1.87
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "story": {
+        "role": "climax",
+        "intent": "climax",
+        "tension": 0.9
+      }
+    },
+    {
+      "id": "S09",
+      "beat": "resolution",
+      "duration": 4,
+      "description": "Aftermath · aftermath: The room the next morning: lights on, everything in its place, nobody there.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Calder Grid Control",
+          "target": "NORTHERN GRID / LIVE",
+          "originYear": "2051",
+          "clock": "01:51"
+        }
+      },
+      "props": [],
+      "characters": [],
+      "camera": {
+        "size": "extreme-wide",
+        "lens": 18,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              4.6,
+              2.5,
+              4.2
+            ],
+            "target": [
+              -1,
+              1.7,
+              -8
+            ]
+          },
+          "to": {
+            "position": [
+              4.43,
+              2.48,
+              3.84
+            ],
+            "target": [
+              -1,
+              1.7,
+              -8
+            ]
+          },
+          "easing": "easeOutCubic"
+        },
+        "handheld": 0.05,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "operations",
+        "exposure": 1.9
+      },
+      "tracks": {},
+      "narration": [
+        {
+          "text": "The morning crew found the room in order.",
+          "at": 0.3
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "control-room-hum"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.36,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "dissolve",
+        "duration": 0.4
+      },
+      "story": {
+        "role": "aftermath",
+        "intent": "aftermath",
+        "tension": 0.3
+      }
+    },
+    {
+      "id": "S10",
+      "beat": "resolution",
+      "duration": 4,
+      "description": "Coda · artifact: Insert: the recovered printout — \"NIGHT LOG - 3 SIGNED IN\"",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Calder Grid Control",
+          "target": "NORTHERN GRID / LIVE",
+          "originYear": "2051",
+          "clock": "01:51"
+        }
+      },
+      "props": [
+        {
+          "id": "note",
+          "asset": "teleprinter-note",
+          "at": [
+            1,
+            0.792,
+            -4.72
+          ],
+          "rotationY": 0.72,
+          "scale": 1,
+          "params": {
+            "text": "NIGHT LOG - 3 SIGNED IN",
+            "station": "Calder",
+            "date": "09.01.2031",
+            "time": "01:51"
+          }
+        }
+      ],
+      "characters": [],
+      "camera": {
+        "size": "insert",
+        "lens": 45,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              1.49,
+              1.43,
+              -4
+            ],
+            "target": [
+              1,
+              0.79,
+              -4.72
+            ]
+          },
+          "to": {
+            "position": [
+              1.35,
+              1.25,
+              -4.2
+            ],
+            "target": [
+              1,
+              0.79,
+              -4.72
+            ]
+          },
+          "easing": "easeOutCubic"
+        },
+        "handheld": 0.1,
+        "roll": 0,
+        "dof": "auto"
+      },
+      "lighting": {
+        "preset": "operations",
+        "exposure": 0.22
+      },
+      "tracks": {
+        "ctl.screens": [
+          [
+            0,
+            0.6
+          ]
+        ],
+        "post.fade": [
+          [
+            0,
+            0
+          ],
+          [
+            2.6,
+            0
+          ],
+          [
+            3.4,
+            0.72,
+            "easeInOutSine"
+          ]
+        ]
+      },
+      "narration": [
+        {
+          "text": "The sign-in sheet listed three names.",
+          "at": 0.3
+        }
+      ],
+      "audio": {
+        "ambience": [
+          "control-room-hum"
+        ],
+        "sfx": [
+          {
+            "id": "paper",
+            "at": 0.2,
+            "gain": -6
+          },
+          {
+            "id": "sub-drop",
+            "at": 2.4,
+            "gain": 0
+          },
+          {
+            "id": "signal-blip",
+            "at": 3.55,
+            "gain": -3
+          }
+        ],
+        "musicIntensity": 0.36,
+        "footsteps": true
+      },
+      "overlays": [
+        {
+          "kind": "file-stamp",
+          "text": "RECOVERED DOCUMENT · 09 JAN 2031",
+          "at": 0.5,
+          "duration": 2
+        },
+        {
+          "kind": "end-card",
+          "text": "ARCHIVE 003 — NOTHING EVER HAPPENED HERE",
+          "sub": "FILE STATUS: OPEN",
+          "at": 2.6,
+          "duration": 1.4
+        }
+      ],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "story": {
+        "role": "coda",
+        "intent": "artifact",
+        "tension": 0.3
+      }
+    }
+  ]
+}
