@@ -17,6 +17,12 @@ export interface QualityProfile {
   shadowMapSize: number;
   textureSize: number;
   particles: number; // multiplier
+  /** Ground-truth ambient occlusion pass (GTAO). */
+  ao: boolean;
+  /** Physical-ish depth of field on shots that ask for it (Bokeh). */
+  dof: boolean;
+  /** Image-based reflections/ambient from a prefiltered environment probe (PMREM). */
+  envMap: boolean;
 }
 
 export interface RuntimeShot {

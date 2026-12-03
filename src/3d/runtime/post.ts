@@ -10,7 +10,10 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { grade } from '../../core/style.js';
+export { dofAperture } from './optics.js';
 
 const ArchiveGradeShader = {
   uniforms: {
@@ -74,17 +77,37 @@ export interface PostChain {
   composer: EffectComposer;
   gradePass: ShaderPass;
   bloom: UnrealBloomPass;
+  ao: GTAOPass | null;
+  dof: BokehPass | null;
   setScene(scene: THREE.Scene, camera: THREE.Camera): void;
+  /** Focus distance (m), aperture factor (see dofAperture) — call per frame when DOF is active. */
+  setFocus(distance: number, aperture: number): void;
   render(frame: number, controls: { flash: number; glitch: number; fade: number }): void;
+  dispose(): void;
 }
 
-export function createPost(renderer: THREE.WebGLRenderer, width: number, height: number, samples: number): PostChain {
+export function createPost(renderer: THREE.WebGLRenderer, width: number, height: number, samples: number, scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: { ao: boolean; dof: boolean }): PostChain {
   const rt = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples });
   const composer = new EffectComposer(renderer, rt);
   composer.setPixelRatio(1);
   composer.setSize(width, height);
-  const renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
+  const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
+  let ao: GTAOPass | null = null;
+  if (opts.ao) {
+    // half-resolution AO keeps the CPU (SwiftShader) cost acceptable; radius in metres (contact + corner darkening)
+    ao = new GTAOPass(scene, camera, Math.round(width / 2), Math.round(height / 2));
+    ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1.2, scale: 1.0, samples: 12, distanceFallOff: 1.0 });
+    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+    ao.blendIntensity = 0.9;
+    composer.addPass(ao);
+  }
+  let dof: BokehPass | null = null;
+  if (opts.dof) {
+    dof = new BokehPass(scene, camera, { focus: 3, aperture: 0, maxblur: 0.012 });
+    dof.enabled = false;
+    composer.addPass(dof);
+  }
   const bloom = new UnrealBloomPass(new THREE.Vector2(width / 2, height / 2), grade.bloom.strength, grade.bloom.radius, grade.bloom.threshold);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -95,9 +118,25 @@ export function createPost(renderer: THREE.WebGLRenderer, width: number, height:
     composer,
     gradePass,
     bloom,
-    setScene(scene, camera) {
-      renderPass.scene = scene;
-      renderPass.camera = camera;
+    ao,
+    dof,
+    setScene(s, c) {
+      renderPass.scene = s;
+      renderPass.camera = c;
+    },
+    setFocus(distance, aperture) {
+      if (!dof) return;
+      dof.enabled = aperture > 1e-5;
+      const u = dof.uniforms as Record<string, THREE.IUniform>;
+      u.focus.value = distance;
+      u.aperture.value = aperture;
+    },
+    dispose() {
+      composer.dispose();
+      rt.dispose();
+      ao?.dispose();
+      dof?.dispose();
+      bloom.dispose();
     },
     render(frame, c) {
       gradePass.uniforms.uFrame.value = frame;

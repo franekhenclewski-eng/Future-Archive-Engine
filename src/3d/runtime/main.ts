@@ -22,6 +22,9 @@ import { propBuilders } from './props.js';
 import { addCharacter } from '../../animation/runtime/character.js';
 import { createCameraRig, type CameraRigRuntime } from './camera.js';
 import { createPost, type PostChain } from './post.js';
+import { dofAperture, defaultFStop } from './optics.js';
+import { createEnvironmentProbe, type EnvironmentProbe } from './probe.js';
+import { prng } from '../../core/math.js';
 import { POST_CONTROLS } from '../library/catalog.js';
 
 const ENVIRONMENTS: Record<string, (ctx: BuildContext) => void> = {
@@ -36,6 +39,10 @@ const ENVIRONMENTS: Record<string, (ctx: BuildContext) => void> = {
 };
 
 interface LoadedShot {
+  probe: EnvironmentProbe | null;
+  hemis: THREE.HemisphereLight[];
+  focus: (() => number) | null;
+  fStop: number;
   ctx: BuildContext;
   lights: THREE.Light[];
   rig: CameraRigRuntime;
@@ -101,8 +108,13 @@ async function load(payload: RuntimeShot) {
   if (current) {
     disposeScene(current.ctx.scene);
     current.ctx.materials.dispose();
+    current.post.dispose();
+    current.probe?.dispose();
     current = null;
   }
+  // Third-party passes (e.g. GTAO's denoise noise) call Math.random(): make it a seeded PRNG so every
+  // frame stays reproducible.
+  Math.random = prng(payload.seed * 7 + 13);
   const ctx = new BuildContext(payload, r);
   const shot = payload.shot;
   for (const k of Object.keys(POST_CONTROLS)) ctx.controls.define(`post.${k}`, k === 'exposure' ? 1 : 0);
@@ -126,11 +138,28 @@ async function load(payload: RuntimeShot) {
   const duration = shot.duration;
   const rig = createCameraRig(ctx, shot.camera, width / height, duration);
   ctx.scene.add(rig.camera);
-  const post = createPost(r, width, height, samples);
-  post.setScene(ctx.scene, rig.camera);
+  const post = createPost(r, width, height, samples, ctx.scene, rig.camera, { ao: payload.quality.ao, dof: payload.quality.dof });
+  const probe = payload.quality.envMap ? createEnvironmentProbe(r, ctx) : null;
   const lights: THREE.Light[] = [];
-  ctx.scene.traverse((o) => (o as THREE.Light).isLight && !(o as THREE.HemisphereLight).isHemisphereLight && lights.push(o as THREE.Light));
-  current = { ctx, rig, post, fps: payload.fps, lights };
+  const hemis: THREE.HemisphereLight[] = [];
+  ctx.scene.traverse((o) => {
+    if ((o as THREE.HemisphereLight).isHemisphereLight) hemis.push(o as THREE.HemisphereLight);
+    else if ((o as THREE.Light).isLight) lights.push(o as THREE.Light);
+  });
+  // depth of field: explicit, or automatic on close sizes (documentary lenses wide open in low light)
+  const cam = shot.camera;
+  const closeSizes = ['extreme-close', 'close', 'medium-close'];
+  const dofOn = cam.dof === 'on' || (cam.dof === 'auto' && (cam.fStop !== undefined || closeSizes.includes(cam.size)));
+  let focus: (() => number) | null = null;
+  if (dofOn) {
+    const ref = cam.focus ?? (cam.rig.type === 'static' ? cam.rig.target : cam.rig.type === 'dolly' || cam.rig.type === 'crane' ? cam.rig.to.target : null);
+    focus = () => {
+      const p = ref ? ctx.anchor(ref) : rig.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(2).add(rig.camera.position);
+      return rig.camera.position.distanceTo(p);
+    };
+  }
+  const fStop = cam.fStop ?? defaultFStop(cam.size);
+  current = { ctx, rig, post, fps: payload.fps, lights, probe, hemis, focus, fStop };
   // evaluate once so shaders compile with real light counts
   step(0);
   r.compile(ctx.scene, rig.camera);
@@ -168,6 +197,9 @@ function step(t: number) {
   for (const l of current.lights) l.visible = l.intensity > 1e-3;
   ctx.scene.updateMatrixWorld(true);
   rig.update(t);
+  // image-based light follows the set's ambient level (hemisphere lights are driven by each set's controls)
+  if (current.probe) current.probe.setLevel(current.hemis.reduce((a, h) => a + h.intensity, 0));
+  if (current.focus) current.post.setFocus(current.focus(), dofAperture(ctx.shot.camera.lens, current.fStop, current.focus()));
 }
 
 function render(frame: number): string {

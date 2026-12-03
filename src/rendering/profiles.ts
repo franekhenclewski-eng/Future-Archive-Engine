@@ -7,9 +7,9 @@ import type { QualityProfile } from '../3d/runtime/context.js';
 export type QualityName = 'final' | 'preview' | 'draft';
 
 export const QUALITY: Record<QualityName, QualityProfile> = {
-  final: { width: 1080, height: 1920, samples: 4, shadowMapSize: 2048, textureSize: 1024, particles: 1 },
-  preview: { width: 540, height: 960, samples: 2, shadowMapSize: 1024, textureSize: 512, particles: 0.7 },
-  draft: { width: 360, height: 640, samples: 0, shadowMapSize: 512, textureSize: 256, particles: 0.5 },
+  final: { width: 1080, height: 1920, samples: 4, shadowMapSize: 2048, textureSize: 1024, particles: 1, ao: true, dof: true, envMap: true },
+  preview: { width: 540, height: 960, samples: 2, shadowMapSize: 1024, textureSize: 512, particles: 0.7, ao: false, dof: true, envMap: true },
+  draft: { width: 360, height: 640, samples: 0, shadowMapSize: 512, textureSize: 256, particles: 0.5, ao: false, dof: false, envMap: true },
 };
 
 /** Intermediate (per-shot) encode: visually lossless, fast to decode for the editor. */

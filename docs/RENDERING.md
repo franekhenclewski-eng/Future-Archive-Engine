@@ -1,0 +1,83 @@
+# Rendering
+
+The renderer is Three.js (r187) running in headless Chromium. In the cloud container there is no GPU:
+WebGL2 is executed by **SwiftShader** (Chromium's CPU rasteriser). Everything below was measured there.
+
+## Pipeline (per frame)
+
+```
+RenderPass (MSAA ×samples, half-float HDR target)
+  → GTAOPass        ambient occlusion, half resolution, Poisson-denoised      (quality.ao)
+  → BokehPass       depth of field, thin-lens aperture                         (quality.dof + shot camera)
+  → UnrealBloomPass practical lights, screens, flashes
+  → OutputPass      ACES filmic tone mapping + sRGB output transform
+  → ArchiveGrade    split tone, saturation, contrast, vignette, CA, grain, flash, glitch, fade
+```
+
+Lighting: physically based (`MeshStandardMaterial` / `MeshPhysicalMaterial`, physically correct light units),
+PCF shadow maps from the key practicals (map size from the quality profile), exponential fog for
+atmospheric depth, volumetric light cones and particle fields (dust, snow, rain) from `atmosphere.ts`.
+
+**Environment reflections** (`probe.ts`, quality.envMap): a PMREM-filtered probe per shot, so glass, metal and
+screens pick up plausible reflections.
+- *Interiors* use the room probe tinted toward the set's fog colour.
+- *Exteriors* use a sky gradient.
+
+Its intensity follows the set's ambient (hemisphere) level every frame: when the power goes out, the
+reflections go with it. Without this, reflections would glow in a blacked-out room.
+
+**Depth of field** (`optics.ts`):
+- *When it applies.* Automatic on `extreme-close`, `close` and `medium-close` shots, forced with
+  `camera.dof: "on"`, or whenever `camera.fStop` is set.
+- *What stays sharp.* The focus point is `camera.focus` (a point or an anchor), otherwise the rig target. It is
+  re-measured every frame, so dollies rack focus naturally.
+- *Blur amount.* It comes from the lens, the f-stop and the focus distance (thin-lens circle of confusion,
+  36 mm vertical gate). The default is f/2.8 on close sizes and f/4 otherwise.
+
+**Colour management:** linear working space, ACES Filmic tone mapping, sRGB output. The x264 delivery stream is
+tagged BT.709 limited range.
+
+## Determinism
+
+The same spec renders to bit-identical frames. Third-party passes that use `Math.random` (GTAO's noise
+texture) get a seeded PRNG per shot (`main.ts`). Checked by rendering S04 @1.2 s and S08 @2.0 s twice: identical
+PNG hashes.
+
+## Quality profiles (`src/rendering/profiles.ts`)
+
+| profile | size | MSAA | shadow map | AO | DOF | env reflections |
+|---|---|---|---|---|---|---|
+| final   | 1080×1920 | 4 | 2048 | yes | yes | yes |
+| preview | 540×960   | 2 | 1024 | no  | yes | yes |
+| draft   | 360×640   | 0 | 512  | no  | no  | yes |
+
+## Measured cost (SwiftShader, final 1080×1920)
+
+`npx tsx src/cli/bench-render.ts final` renders ARCHIVE 001 S01, S02, S04 and S08 at 1.0 s, 1.2 s and 1.4 s with
+each feature toggled. The figure is the median ms per frame; the first frame of each shot (shader compile) is
+excluded.
+
+| variant | ms/frame | × base |
+|---|---|---|
+| base (MSAA, shadows, bloom, grade) | 1304 | 1.00 |
+| + environment reflections | 1886 | 1.45 |
+| + ambient occlusion | 2348 | 1.80 |
+| + depth of field | 1718 | 1.32 |
+| all three (final profile) | 3066 | 2.35 |
+
+**What this means for a film.** A 40 s film is 1200 frames: about 26 min of pure frame time at base cost and
+about 61 min with everything on. The film runner renders shots in parallel workers, and the wall-clock time is
+reported by `production.json` per run. The visible gain is moderate:
+- contact darkening under desks, props and characters;
+- shallow focus on close-ups;
+- correct reflections on screens and glass.
+
+That is why AO is only on in `final`.
+
+**Limits we cannot get around without a GPU:**
+- no ray-traced or screen-space reflections;
+- no real volumetric scattering (light cones are geometry);
+- no motion blur (it would multiply frame cost by the sample count);
+- shadow maps limited to a few practicals per set.
+
+With a GPU, the same code runs 20–50× faster (no code change; Chromium picks the hardware GL backend).

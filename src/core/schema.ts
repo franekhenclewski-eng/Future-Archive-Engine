@@ -101,6 +101,13 @@ export const CameraSpec = z.object({
   handheld: z.number().min(0).max(1).default(0),
   /** Dutch roll in degrees, used sparingly for unease. */
   roll: z.number().min(-20).max(20).default(0),
+  /**
+   * Depth of field. Omitted = automatic (shallow on close/medium-close sizes, focused on the rig target).
+   * fStop: aperture (smaller = shallower). focus: point or target to keep sharp (rack focus follows it).
+   */
+  fStop: z.number().min(1).max(22).optional(),
+  focus: PointRef.optional(),
+  dof: z.enum(['auto', 'on', 'off']).default('auto'),
 });
 export type CameraSpec = z.infer<typeof CameraSpec>;
 
