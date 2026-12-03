@@ -12,6 +12,12 @@ import * as THREE from 'three';
 import { BuildContext, type RuntimeShot } from './context.js';
 import { buildLab } from './environments/lab.js';
 import { buildExterior } from './environments/exterior.js';
+import { buildBiotech } from './environments/biotech.js';
+import { buildControlCenter } from './environments/control.js';
+import { buildCorridor } from './environments/corridor.js';
+import { buildObservatory } from './environments/observatory.js';
+import { buildPlatform } from './environments/platform.js';
+import { buildArray } from './environments/array.js';
 import { propBuilders } from './props.js';
 import { addCharacter } from '../../animation/runtime/character.js';
 import { createCameraRig, type CameraRigRuntime } from './camera.js';
@@ -21,6 +27,12 @@ import { POST_CONTROLS } from '../library/catalog.js';
 const ENVIRONMENTS: Record<string, (ctx: BuildContext) => void> = {
   'lab-interior': buildLab,
   'station-exterior': buildExterior,
+  'biotech-lab': buildBiotech,
+  'control-center': buildControlCenter,
+  'service-corridor': buildCorridor,
+  observatory: buildObservatory,
+  'research-platform': buildPlatform,
+  'array-exterior': buildArray,
 };
 
 interface LoadedShot {

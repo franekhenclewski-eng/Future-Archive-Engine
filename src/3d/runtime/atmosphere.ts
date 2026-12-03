@@ -25,7 +25,7 @@ export interface ParticleField {
 export function particleField(opts: {
   count: number;
   box: THREE.Box3;
-  mode: 'dust' | 'snow';
+  mode: 'dust' | 'snow' | 'rain';
   color: string;
   size: number;
   seed: number;
@@ -60,6 +60,7 @@ export function particleField(opts: {
     uOpacity: { value: opts.opacity },
     uMap: { value: particleSprite() },
     uSnow: { value: opts.mode === 'snow' ? 1 : 0 },
+    uRain: { value: opts.mode === 'rain' ? 1 : 0 },
     uPixel: { value: 1 },
   };
   const mat = new THREE.ShaderMaterial({
@@ -70,13 +71,18 @@ export function particleField(opts: {
     fog: false,
     vertexShader: /* glsl */ `
       attribute vec4 rnd;
-      uniform float uTime, uDensity, uWind, uPointSize, uSnow, uPixel;
+      uniform float uTime, uDensity, uWind, uPointSize, uSnow, uRain, uPixel;
       uniform vec3 uMin, uSize;
       varying float vAlpha;
       void main() {
         vec3 p = position;
         float t = uTime;
-        if (uSnow > 0.5) {
+        if (uRain > 0.5) {
+          // rain: fast fall (box units/s; boxes are ~8-12 m tall), slanted by wind
+          float fall = 0.9 + rnd.x * 0.5;
+          p.y -= t * fall;
+          p.x += t * (0.05 + uWind * 0.35) * (0.8 + rnd.y * 0.4);
+        } else if (uSnow > 0.5) {
           float fall = 0.08 + rnd.x * 0.06;
           p.y -= t * fall;
           p.x += t * (0.03 + uWind * 0.25) * (0.6 + rnd.y) + sin(t * (0.6 + rnd.z) + rnd.w * 6.28) * 0.01;
@@ -97,10 +103,16 @@ export function particleField(opts: {
     fragmentShader: /* glsl */ `
       uniform sampler2D uMap;
       uniform vec3 uColor;
-      uniform float uOpacity;
+      uniform float uOpacity, uRain;
       varying float vAlpha;
       void main() {
         vec4 s = texture2D(uMap, gl_PointCoord);
+        if (uRain > 0.5) {
+          // a thin vertical streak inside the point sprite
+          vec2 q = gl_PointCoord - 0.5;
+          float streak = (1.0 - smoothstep(0.015, 0.05, abs(q.x + q.y * 0.12))) * (1.0 - smoothstep(0.3, 0.5, abs(q.y)));
+          s = vec4(1.0, 1.0, 1.0, streak);
+        }
         gl_FragColor = vec4(uColor * s.rgb, s.a * vAlpha * uOpacity);
       }`,
   });

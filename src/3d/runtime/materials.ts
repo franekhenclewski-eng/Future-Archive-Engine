@@ -57,6 +57,17 @@ const RECIPES: Record<string, Omit<SurfaceRecipe, 'seed'> & { repeat?: number; m
   },
   stationGrey: { base: '#8a8d8c', stain: '#4f5252', stainAmount: 0.45, speckle: 0.1, roughness: [0.55, 0.85], bump: 0.45, grid: { cells: 3, width: 1.4, darkness: 0.4 } },
   snow: { base: '#dfe7f0', stain: '#b8c6d6', stainAmount: 0.4, speckle: 0.12, roughness: [0.7, 0.95], bump: 1.3 },
+  // ---- modular kit surfaces (v2)
+  epoxyFloor: { base: '#b9bcb6', stain: '#8f948e', stainAmount: 0.3, speckle: 0.06, roughness: [0.18, 0.45], bump: 0.15, scratches: 0.6 },
+  cleanPanel: { base: '#d3d5cf', stain: '#a9aca5', stainAmount: 0.25, speckle: 0.04, roughness: [0.35, 0.55], bump: 0.15, grid: { cells: 2, width: 1.1, darkness: 0.35, bevel: 0.4 } },
+  deckSteel: { base: '#4d524f', stain: '#5b4433', stainAmount: 0.55, speckle: 0.15, roughness: [0.45, 0.85], bump: 0.7, scratches: 1.2, grid: { cells: 4, width: 1.2, darkness: 0.5 } },
+  rustSteel: { base: '#5a5650', stain: '#6b4632', stainAmount: 0.7, speckle: 0.2, roughness: [0.55, 0.9], bump: 0.6, streaks: { amount: 1.8, vertical: true } },
+  hazardYellow: { base: '#b38a2e', stain: '#4a3d22', stainAmount: 0.5, speckle: 0.12, roughness: [0.45, 0.8], bump: 0.4, scratches: 1.5 },
+  darkConcrete: { base: '#45484a', stain: '#2b2d2e', stainAmount: 0.45, speckle: 0.2, roughness: [0.7, 0.95], bump: 0.7 },
+  domePanel: { base: '#a7aaa8', stain: '#6e716f', stainAmount: 0.35, speckle: 0.05, roughness: [0.35, 0.6], bump: 0.25, grid: { cells: 6, width: 1.2, darkness: 0.45 } },
+  carpetTile: { base: '#2c3136', stain: '#1e2226', stainAmount: 0.35, speckle: 0.35, roughness: [0.85, 1.0], bump: 0.5, grid: { cells: 2, width: 0.8, darkness: 0.25 } },
+  saltFlat: { base: '#b9b3a6', stain: '#8c8679', stainAmount: 0.45, speckle: 0.2, roughness: [0.75, 0.95], bump: 1.0, grid: { cells: 3, width: 2.5, darkness: 0.18 } },
+  facadePanel: { base: '#8f9496', stain: '#5d6264', stainAmount: 0.3, speckle: 0.05, roughness: [0.3, 0.55], bump: 0.2, grid: { cells: 2, width: 1.0, darkness: 0.5 }, metalness: 0.55 },
   fabric: { base: '#ffffff', stain: '#d8d8d8', stainAmount: 0.25, speckle: 0.2, roughness: [0.8, 0.98], bump: 0.6 },
 };
 
@@ -76,7 +87,7 @@ export class MaterialLibrary {
     if (!m) {
       const r = RECIPES[name];
       if (!r) throw new Error(`Unknown surface recipe ${name}`);
-      const size = name === 'floorTiles' || name === 'snow' ? this.textureSize : Math.max(256, this.textureSize / 2);
+      const size = ['floorTiles', 'snow', 'epoxyFloor', 'deckSteel', 'saltFlat'].includes(name) ? this.textureSize : Math.max(256, this.textureSize / 2);
       m = surface(size, { ...r, seed: this.seed * 31 + name.length * 977 + name.charCodeAt(0) });
       this.maps.set(name, m);
     }

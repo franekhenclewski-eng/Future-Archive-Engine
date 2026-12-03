@@ -91,7 +91,7 @@ export async function buildSoundtrack(spec: ProductionSpec, timeline: Timeline, 
     });
     if (shot.audio.footsteps) {
       const surface = environments[shot.environment.template].footstepSurface;
-      const id = `footstep-${surface}`;
+      const id = SFX[`footstep-${surface}`] ? `footstep-${surface}` : 'footstep-concrete';
       for (const ch of shot.characters) {
         const def = characters[spec.cast.find((m) => m.id === ch.cast)!.character];
         const times = footstepTimes(shot.environment.template, ch, ts.duration + ts.handle, spec.format.fps, def.gait);
