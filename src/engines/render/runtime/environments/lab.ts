@@ -13,9 +13,9 @@ import type { BuildContext } from '../context.js';
 import { palette } from '../../../../core/style.js';
 import { clamp, fbm1, prng } from '../../../../core/math.js';
 import { parseClock } from '../../../../core/clock.js';
-import { bbox, cylinder, mergeStatic, mesh, tube, worldBox, worldPlane } from '../geometry.js';
+import { bbox, cylinder, mergeStatic, mesh, tube, worldPlane } from '../geometry.js';
 import { createScreen, type Screen } from '../screens.js';
-import { glowSprite, lightCone, particleField, setConeOpacity } from '../atmosphere.js';
+import { lightCone, particleField, setConeOpacity } from '../atmosphere.js';
 import { labelTexture } from '../textures.js';
 import { cableTray, duct, pipeRun } from '../kit/architecture.js';
 

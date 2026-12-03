@@ -5,7 +5,7 @@
  */
 import { prng } from '../../core/math.js';
 import { SR, StereoBuffer } from './buffer.js';
-import { TAU, adEnv, biquad, noise, reverb, sine, toStereo } from './dsp.js';
+import { TAU, biquad, noise, reverb, sine, toStereo } from './dsp.js';
 import type { SfxDef } from './types.js';
 
 const n = (sec: number) => Math.max(1, Math.round(sec * SR));
@@ -352,7 +352,7 @@ export const SFX_V2: Record<string, SfxDef> = {
     description: 'Two-tone facility klaxon (alert), harsher than the station alarm.',
     defaultDuration: 3,
     gainDb: -7,
-    gen: (dur, seed) => {
+    gen: (dur, _seed) => {
       const N = n(dur);
       const x = new Float32Array(N);
       let ph = 0;

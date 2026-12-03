@@ -21,7 +21,7 @@ const XFADE: Record<string, string> = { dissolve: 'fade', 'dip-to-black': 'fadeb
 export function buildVideoGraph(timeline: Timeline, size: { width: number; height: number }, subtitlesFile?: string): { graph: string; out: string } {
   const fps = timeline.fps;
   const parts: string[] = [];
-  timeline.shots.forEach((s, i) => {
+  timeline.shots.forEach((_s, i) => {
     parts.push(`[${i}:v]setpts=PTS-STARTPTS,fps=${fps},scale=${size.width}:${size.height}:flags=lanczos,setsar=1,format=yuv420p,settb=1/${fps}[v${i}]`);
   });
   let cur = 'v0';

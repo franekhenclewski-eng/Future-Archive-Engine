@@ -13,7 +13,6 @@
 import fs from 'node:fs';
 import { ffmpeg, run } from '../../../lib/media/ffmpeg.js';
 import { pacing } from '../../../core/style.js';
-import type { Logger } from '../../../core/logger.js';
 
 export type { VoiceTier, TtsRequest, TtsResult, ScriptLine, TtsProvider } from './types.js';
 export { PRODUCTION_TIERS } from './types.js';

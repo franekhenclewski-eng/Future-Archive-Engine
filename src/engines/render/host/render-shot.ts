@@ -33,7 +33,7 @@ export class RuntimeSession {
   private constructor(
     readonly browser: Browser,
     readonly page: Page,
-    private readonly log?: Logger,
+    readonly log?: Logger,
   ) {}
 
   static async open(quality: QualityProfile, log?: Logger): Promise<RuntimeSession> {

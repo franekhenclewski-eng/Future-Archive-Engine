@@ -492,7 +492,7 @@ export function gasCylinders(ctx: BuildContext, n = 3, colors = ['#3c5a40', '#6b
 }
 
 /** Wall-mounted sign (warning, room name, directions). Faces +Z, centred at the origin. */
-export function sign(ctx: BuildContext, lines: string[], w: number, h: number, style: 'hazard' | 'room' | 'emergency' = 'room') {
+export function sign(_ctx: BuildContext, lines: string[], w: number, h: number, style: 'hazard' | 'room' | 'emergency' = 'room') {
   const tex = labelTexture(1024, Math.round((1024 * h) / w), (g, cw, ch) => {
     const bg = style === 'hazard' ? '#c49a3c' : style === 'emergency' ? '#1d5a3a' : '#d9d2c3';
     const fg = style === 'room' ? '#1a1d21' : style === 'hazard' ? '#151515' : '#e9e6dc';

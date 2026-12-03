@@ -36,7 +36,7 @@ const FIT: Record<string, { torso: number; arm: number; leg: number; open: numbe
 
 const darker = (c: string, k = 0.62) => new THREE.Color(c).multiplyScalar(k).getStyle();
 
-function ring(T: Tailor, parent: THREE.Object3D, r: number, tube: number, y: number, mat: THREE.Material, depth = 1) {
+function ring(_T: Tailor, parent: THREE.Object3D, r: number, tube: number, y: number, mat: THREE.Material, depth = 1) {
   const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 8, 40), mat);
   m.rotation.x = Math.PI / 2;
   m.scale.y = depth;
@@ -268,7 +268,7 @@ export function shoe(T: Tailor, side: 'L' | 'R', ankleH: number) {
 
 /** Headgear. Returns true when the face and hair must not be built (fully covered). */
 export function headgear(T: Tailor, head: THREE.Group): { coversHair: boolean; coversFace: boolean } {
-  const { H, def, headR: R } = T;
+  const { def, headR: R } = T;
   const o = def.outfit;
   const panel = T.mat('panel', o.secondary, 'coated');
   switch (o.headgear) {
