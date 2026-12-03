@@ -22,7 +22,7 @@ export function buildVideoGraph(timeline: Timeline, size: { width: number; heigh
   const fps = timeline.fps;
   const parts: string[] = [];
   timeline.shots.forEach((s, i) => {
-    parts.push(`[${i}:v]setpts=PTS-STARTPTS,fps=${fps},scale=${size.width}:${size.height}:flags=lanczos,setsar=1,format=yuv420p[v${i}]`);
+    parts.push(`[${i}:v]setpts=PTS-STARTPTS,fps=${fps},scale=${size.width}:${size.height}:flags=lanczos,setsar=1,format=yuv420p,settb=1/${fps}[v${i}]`);
   });
   let cur = 'v0';
   let length = timeline.shots[0].duration;
@@ -32,7 +32,8 @@ export function buildVideoGraph(timeline: Timeline, size: { width: number; heigh
     const next = `x${i}`;
     if (t.type === 'cut' || prev.handle === 0) {
       parts.push(`[${cur}]trim=duration=${length.toFixed(6)},setpts=PTS-STARTPTS[t${i}]`);
-      parts.push(`[t${i}][v${i}]concat=n=2:v=1:a=0[${next}]`);
+      // concat resets the timebase to 1/1000000; xfade needs both inputs on the same timebase
+      parts.push(`[t${i}][v${i}]concat=n=2:v=1:a=0,settb=1/${fps}[${next}]`);
     } else {
       parts.push(`[${cur}][v${i}]xfade=transition=${XFADE[t.type]}:duration=${prev.handle.toFixed(6)}:offset=${length.toFixed(6)}[${next}]`);
     }

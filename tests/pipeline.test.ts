@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { hashJson, scriptHash } from '../src/pipeline/production.js';
+import { shotKey } from '../src/pipeline/runner.js';
+import { clone, loadArchive001 } from './helpers.js';
+
+describe('production hashing & render cache keys', () => {
+  const spec = loadArchive001();
+
+  it('hashJson is independent of key order', () => {
+    expect(hashJson({ a: 1, b: [1, { c: 2, d: 3 }] })).toBe(hashJson({ b: [1, { d: 3, c: 2 }], a: 1 }));
+    expect(hashJson({ a: 1 })).not.toBe(hashJson({ a: 2 }));
+  });
+
+  it('any spec edit invalidates the script approval hash', () => {
+    const s = clone(spec);
+    s.shots[3].narration[0].text += ' Still.';
+    expect(scriptHash(s)).not.toBe(scriptHash(spec));
+  });
+
+  it('editing one shot changes only that shot’s cache key', () => {
+    const s = clone(spec);
+    s.shots[4].camera.lens += 2;
+    const changed = spec.shots.filter((sh) => shotKey(spec, sh.id, 'rt', 'final') !== shotKey(s, sh.id, 'rt', 'final')).map((sh) => sh.id);
+    expect(changed).toEqual(['S05']);
+  });
+
+  it('changing a transition re-renders the outgoing shot (its handle changes) only', () => {
+    const s = clone(spec);
+    s.shots[2].transitionOut = { type: 'dissolve', duration: 0.5 };
+    const changed = spec.shots.filter((sh) => shotKey(spec, sh.id, 'rt', 'final') !== shotKey(s, sh.id, 'rt', 'final')).map((sh) => sh.id);
+    expect(changed).toEqual(['S03']);
+  });
+
+  it('runtime code, quality and character definitions are part of the key', () => {
+    expect(shotKey(spec, 'S03', 'rt1', 'final')).not.toBe(shotKey(spec, 'S03', 'rt2', 'final'));
+    expect(shotKey(spec, 'S03', 'rt1', 'final')).not.toBe(shotKey(spec, 'S03', 'rt1', 'preview'));
+    const s = clone(spec);
+    s.cast[0].character = 'jonah-okafor';
+    expect(shotKey(s, 'S03', 'rt', 'final')).not.toBe(shotKey(spec, 'S03', 'rt', 'final'));
+    expect(shotKey(s, 'S01', 'rt', 'final')).toBe(shotKey(spec, 'S01', 'rt', 'final')); // nobody in S01
+  });
+});

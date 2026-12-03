@@ -22,7 +22,12 @@ export const DELIVERY_VIDEO_ARGS = [
   '-preset',
   'slow',
   '-crf',
-  '17',
+  '18',
+  // film grain is expensive to encode; cap the rate so a 45 s short stays ~70 MB (platforms re-encode anyway)
+  '-maxrate',
+  '12M',
+  '-bufsize',
+  '24M',
   '-profile:v',
   'high',
   '-level:v',

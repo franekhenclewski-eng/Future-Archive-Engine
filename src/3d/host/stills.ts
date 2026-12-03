@@ -27,7 +27,7 @@ export async function renderStills(spec: ProductionSpec, requests: StillRequest[
       if (!shot) throw new Error(`Unknown shot ${r.shotId}`);
       if (loaded !== shot.id) {
         const d = await session.load(buildPayload(spec, shot, quality));
-        log.info('loaded', { shot: shot.id, drawCalls: d.drawCalls, triangles: d.triangles, unknownTracks: d.unknownTracks });
+        log.info('loaded', { shot: shot.id, meshes: d.drawCalls, triangles: d.triangles, unknownTracks: d.unknownTracks });
         loaded = shot.id;
       }
       const frame = Math.min(Math.round(r.time * spec.format.fps), timeline.shots.find((s) => s.id === shot.id)!.renderFrames - 1);

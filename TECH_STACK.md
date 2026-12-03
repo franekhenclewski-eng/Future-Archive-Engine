@@ -19,8 +19,8 @@ deterministic output, resumable across short-lived sessions.**
 
 ## Fonts (bundled, licence files next to them)
 
-- **Inter** SemiBold / Medium — SIL Open Font License 1.1 (`assets/fonts/OFL-Inter.txt`)
-- **JetBrains Mono** Regular / Bold — Apache 2.0 / OFL (`assets/fonts/LICENSE-JetBrainsMono.txt`)
+- **Inter** SemiBold / Medium — SIL Open Font License 1.1 (`assets/fonts/licenses/OFL-Inter.txt`)
+- **JetBrains Mono** Regular / Bold — Apache 2.0 / OFL (`assets/fonts/licenses/LICENSE-JetBrainsMono.txt`)
 
 ## Runtime dependencies
 

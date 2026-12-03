@@ -123,12 +123,24 @@ async function load(payload: RuntimeShot) {
   step(0);
   r.compile(ctx.scene, rig.camera);
   const unknownTracks = ctx.controls.tracked().filter((k) => !ctx.controls.known().includes(k));
+  // scene statistics (renderer.info is only filled after a render, so count the scene graph instead)
+  let meshes = 0;
+  let triangles = 0;
+  ctx.scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.visible) return;
+    meshes++;
+    const g = m.geometry;
+    const n = g.index ? g.index.count : (g.attributes.position?.count ?? 0);
+    triangles += Math.floor(n / 3) * ((m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1);
+  });
   return {
     ok: true,
     controls: ctx.controls.known(),
     unknownTracks,
-    drawCalls: r.info.render.calls,
-    triangles: r.info.render.triangles,
+    drawCalls: meshes,
+    triangles,
+    lights: lights.length,
     errors: [...errors],
   };
 }

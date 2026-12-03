@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Specs, scripts, concepts, approvals, run history | `projects/<id>/` | **yes** | Small text, the creative record |
 | Code-generated geometry, textures, SFX, music | generated at render time | no (code is) | Deterministic from code + seed — storing them adds nothing |
-| Fonts (OFL / Apache) | `assets/fonts/` + licence files | **yes** | Small, licence verified, required for identical captions |
+| Fonts (OFL / Apache) | `assets/fonts/` + `assets/fonts/licenses/` | **yes** | Small, licence verified, required for identical captions |
 | Recorded narration | `projects/<id>/voice/*.wav` | small: yes; large: external | Usually < 1 MB per film; move to object storage if it grows |
 | Runtime bundle | `dist/runtime/` | no | Rebuilt automatically from a source hash |
 | Shot intermediates, audio stems, final MP4, QC previews, logs | `output/<id>/` | **no** (.gitignore) | Large, reproducible |

@@ -558,6 +558,20 @@
             0,
             0
           ]
+        ],
+        "tech.flashlight": [
+          [
+            0,
+            1
+          ],
+          [
+            1.0,
+            1
+          ],
+          [
+            1.06,
+            0
+          ]
         ]
       },
       "narration": [
@@ -586,6 +600,11 @@
             "at": 1.4,
             "duration": 1.6,
             "gain": -6
+          },
+          {
+            "id": "flashlight-click",
+            "at": 1.0,
+            "gain": -4
           }
         ],
         "musicIntensity": 0.4

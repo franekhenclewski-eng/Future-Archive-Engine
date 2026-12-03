@@ -372,9 +372,10 @@ function buildRig(ctx: BuildContext, def: CharacterDef, holding: CharacterPlacem
     strap.position.y = headR * 1.55;
     head.add(strap);
     for (const s of [-1, 1]) {
-      const lens = new THREE.Mesh(new THREE.CylinderGeometry(headR * 0.24, headR * 0.24, headR * 0.16, 16), M.plain('goggleLens', { color: '#3a2a10', roughness: 0.05, metalness: 0.6 }));
-      lens.rotation.x = Math.PI / 2 - 0.6;
-      lens.position.set(s * headR * 0.3, headR * 1.7, headR * 0.72);
+      // goggles pushed up on the forehead (not over the eyes): smaller, rimmed, smoky lens
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(headR * 0.2, headR * 0.22, headR * 0.12, 16), M.plain('goggleLens', { color: '#6b6250', roughness: 0.12, metalness: 0.35 }));
+      lens.rotation.x = Math.PI / 2 - 0.95;
+      lens.position.set(s * headR * 0.29, headR * 1.9, headR * 0.6);
       head.add(lens);
     }
   }

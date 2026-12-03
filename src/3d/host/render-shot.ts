@@ -109,7 +109,7 @@ export async function renderShot(opts: {
   const t0 = Date.now();
   const diagnostics = await session.load(buildPayload(spec, shot, quality));
   if (diagnostics.unknownTracks.length) log.warn('tracks reference unknown controls', { shot: shot.id, unknown: diagnostics.unknownTracks });
-  log.info('shot scene built', { shot: shot.id, drawCalls: diagnostics.drawCalls, triangles: diagnostics.triangles, loadMs: Date.now() - t0 });
+  log.info('shot scene built', { shot: shot.id, meshes: diagnostics.drawCalls, triangles: diagnostics.triangles, loadMs: Date.now() - t0 });
   const tmp = outFile + '.partial.mp4';
   const enc = ffmpegPipe(['-f', 'image2pipe', '-framerate', String(spec.format.fps), '-c:v', 'png', '-i', '-', ...INTERMEDIATE_ARGS, '-r', String(spec.format.fps), '-an', tmp]);
   const total = timing.renderFrames;

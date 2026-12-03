@@ -80,8 +80,8 @@ Over the shoulder: the lead types at the operator console; the terminal wakes an
 - **Place / light:** lab-interior · flashlights
 - **Characters:** lead (type); tech (look)
 - **Props:** work-lamp
-- **Animation:** lab.screens, lab.signal, lamp.on
-- **Sound:** lab-room-tone, instrument-hum, typing, relay-click, teleprinter · music 0.4
+- **Animation:** lab.screens, lab.signal, lamp.on, tech.flashlight
+- **Sound:** lab-room-tone, instrument-hum, typing, relay-click, teleprinter, flashlight-click · music 0.4
 - **VO:** "But the receivers were still running."
 - **Out:** cut
 

@@ -15,7 +15,7 @@ same film; editing one shot re-renders only that shot.
 | Delivery | |
 |---|---|
 | Format | 1080×1920 (9:16), 30 fps, 30–45 s |
-| Container | MP4 — H.264 High 4.2 yuv420p BT.709, AAC-LC 48 kHz stereo 256 kb/s, faststart |
+| Container | MP4 — H.264 High 4.2 yuv420p BT.709 (CRF 18, ≤ 12 Mb/s), AAC-LC 48 kHz stereo 256 kb/s, faststart |
 | Loudness | −14 LUFS integrated, ≤ −1 dBTP |
 
 ## Quick start

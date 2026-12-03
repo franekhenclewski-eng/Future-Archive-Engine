@@ -221,7 +221,8 @@ export function buildSubtitles(spec: ProductionSpec, timeline: Timeline, lines: 
       }
       case 'end-card': {
         const cx = Math.round((L + R) / 2);
-        const y = 860;
+        // lower third of the safe area: the end card must never cover the evidence framed in the shot
+        const y = 1180;
         const lines = wrap(title.file, o.text, 52, R - L - 40, 2);
         ev(7, start, end, 'Title', `{\\an8\\pos(${cx},${y})\\fs52\\fad(500,0)}${lines.map(escapeAss).join('\\N')}`);
         const tw = Math.max(...lines.map((x) => textWidth(title.file, x, 52, 2)));
