@@ -39,7 +39,7 @@ All boxes are measured and written to `output/<id>/edit/layout.json`; QC fails a
 
 `compose.ts` builds one filtergraph: per-shot normalise → concat (cuts) / xfade (dissolves, offset = editorial
 cut time) → trim to film length → libass subtitles with bundled fonts → delivery encode (H.264 High 4.2,
-CRF 18 capped at 12 Mb/s, BT.709, AAC 256k, faststart). To inspect: the graph is written next to the film as
+CRF 22 tune film — no VBV cap, which would break bit-reproducibility —, BT.709, AAC 256k, faststart). To inspect: the graph is written next to the film as
 `output/<id>/final/<id>.filtergraph.txt` (or call `buildVideoGraph` in a test, see `tests/editing.test.ts`).
 
 ## Iterating

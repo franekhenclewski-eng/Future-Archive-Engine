@@ -15,7 +15,7 @@ same film; editing one shot re-renders only that shot.
 | Delivery | |
 |---|---|
 | Format | 1080×1920 (9:16), 30 fps, 30–45 s |
-| Container | MP4 — H.264 High 4.2 yuv420p BT.709 (CRF 18, ≤ 12 Mb/s), AAC-LC 48 kHz stereo 256 kb/s, faststart |
+| Container | MP4 — H.264 High 4.2 yuv420p BT.709 (CRF 22 tune film, ≈10 Mb/s, bit-reproducible), AAC-LC 48 kHz stereo 256 kb/s, faststart |
 | Loudness | −14 LUFS integrated, ≤ −1 dBTP |
 
 ## Quick start
@@ -33,6 +33,18 @@ npm run produce:archive-001      # full production of ARCHIVE 001 at final quali
 The film lands in `output/archive-001-the-last-signal/final/archive-001-the-last-signal.mp4`, the QC report in
 `output/archive-001-the-last-signal/qc/report.md` (with a contact sheet). `output/` is git-ignored — see
 [docs/ASSET_STRATEGY.md](docs/ASSET_STRATEGY.md).
+
+## ARCHIVE 001 — THE LAST SIGNAL
+
+![contact sheet](docs/archive-001-contact-sheet.jpg)
+
+*1987. A recovery team reaches an abandoned polar listening station whose receivers are still running, wired to a
+machine whose serial plate says it was assembled in 2031.* 11 shots, 43.2 s, two sets, two characters.
+
+Last verified production (4 vCPU cloud container, no GPU): all shots rendered at 1080×1920 in ~13 min with 3
+workers (1.2–1.6 s/frame); QC **12 × PASS, 1 × WARN** (of 13 checks) — the narration is the Flite scratch voice. Two runs from the
+same commit produce byte-identical MP4s (same SHA-256), and independently rendered shots are frame-identical.
+Spec: `projects/archive-001-the-last-signal/project.json`; script: `script.md`; history: `production.json`.
 
 ## Commands
 

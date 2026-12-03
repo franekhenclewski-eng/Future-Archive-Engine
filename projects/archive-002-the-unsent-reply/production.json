@@ -1,0 +1,65 @@
+{
+  "project": "archive-002-the-unsent-reply",
+  "approvals": {
+    "script": {
+      "hash": "c5275e7769f81b62",
+      "by": "claude-autonomous",
+      "at": "2026-12-03T16:47:20.738Z",
+      "note": "approved via CLI --yes"
+    }
+  },
+  "history": [
+    {
+      "runId": "2026-12-03T16-47-20-638Z",
+      "startedAt": "2026-12-03T16:47:20.656Z",
+      "status": "awaiting-approval",
+      "quality": "preview",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.08
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.616
+        },
+        "render": {
+          "status": "done",
+          "seconds": 211.782
+        },
+        "audio": {
+          "status": "done",
+          "seconds": 9.77
+        },
+        "captions": {
+          "status": "done",
+          "seconds": 0.071
+        },
+        "compose": {
+          "status": "done",
+          "seconds": 96.074
+        },
+        "qc": {
+          "status": "done",
+          "seconds": 38.54
+        },
+        "film-approval": {
+          "status": "awaiting",
+          "detail": "run: npm run fae -- approve archive-002-the-unsent-reply film"
+        }
+      },
+      "qc": "warn",
+      "output": {
+        "file": "output/archive-002-the-unsent-reply/final/archive-002-the-unsent-reply.preview.mp4",
+        "sha256": "41302abca2e23d2d6c4f311092ae54fca0f147b7d69ed917000b409ef27c4758",
+        "bytes": 67287001,
+        "duration": 43.2
+      },
+      "finishedAt": "2026-12-03T16:53:17.742Z"
+    }
+  ]
+}

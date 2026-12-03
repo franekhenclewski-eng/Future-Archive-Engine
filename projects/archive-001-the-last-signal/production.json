@@ -2,9 +2,9 @@
   "project": "archive-001-the-last-signal",
   "approvals": {
     "script": {
-      "hash": "c70ee5f9ca7ca557",
+      "hash": "8ca7da8364813d71",
       "by": "claude-autonomous",
-      "at": "2026-12-03T16:16:08.222Z",
+      "at": "2026-12-03T17:16:52.671Z",
       "note": "approved via CLI --yes"
     }
   },
@@ -12,9 +12,249 @@
     {
       "runId": "2026-12-03T16-16-08-037Z",
       "startedAt": "2026-12-03T16:16:08.050Z",
-      "status": "running",
+      "status": "failed",
       "quality": "final",
-      "stages": {}
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.171
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.983
+        },
+        "render": {
+          "status": "done",
+          "seconds": 683.805
+        },
+        "audio": {
+          "status": "done",
+          "seconds": 7.622
+        },
+        "captions": {
+          "status": "done",
+          "seconds": 0.079
+        },
+        "compose": {
+          "status": "failed",
+          "seconds": 1.63,
+          "detail": "ffmpeg exited 234\n5d276208c0] Loading font file '/home/user/future-archive-engine/assets/fonts/Inter-Medium.otf'\n[Parsed_subtitles_83 @ 0x555d276208c0] Loading font file '/home/user/future-archive-engine/assets/fonts/JetBrainsMono-Regular.ttf'\n[Parsed_subtitles_83 @ 0x555d276208c0] Loading font file '/home/user/future-archive-engine/assets/fonts/OFL-Inter.txt'\n[Parsed_subtitles_83 @ 0x555d276208c0] Loading font file '/home/user/future-archive-engine/assets/fonts/Inter-SemiBold.otf'\n[Parsed_subti"
+        }
+      },
+      "error": "ffmpeg exited 234\n5d276208c0] Loading font file '/home/user/future-archive-engine/assets/fonts/Inter-Medium.otf'\n[Parsed_subtitles_83 @ 0x555d276208c0] Loading font file '/home/user/future-archive-engine/assets/fonts/JetBrainsMono-Regular.ttf'\n[Parsed_subtitles_83 @ 0x555d276208c0] Loading font file '/home/user/future-archive-engine/assets/fonts/OFL-Inter.txt'\n[Parsed_subtitles_83 @ 0x555d276208c0] Loading font file '/home/user/future-archive-engine/assets/fonts/Inter-SemiBold.otf'\n[Parsed_subtitles_83 @ 0x555d276208c0] Loading font file '/home/user/future-archive-engine/assets/fonts/LICENSE-JetBrainsMono.txt'\n[Parsed_subtitles_83 @ 0x555d276208c0] Error opening memory font 'OFL-Inter.txt'\n[Parsed_subtitles_83 @ 0x555d276208c0] Error opening memory font 'LICENSE-JetBrainsMono.txt'\n[Parsed_subtitles_83 @ 0x555d276208c0] Using font provider fontconfig\n[Parsed_xfade_58 @ 0x555d266d9980] First input link main timebase (1/1000000) do not match the corresponding second input link xfade timeb",
+      "finishedAt": "2026-12-03T16:27:42.344Z"
+    },
+    {
+      "runId": "2026-12-03T16-33-37-880Z",
+      "startedAt": "2026-12-03T16:33:37.893Z",
+      "status": "awaiting-approval",
+      "quality": "final",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.099
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.003
+        },
+        "render": {
+          "status": "done",
+          "seconds": 663.229
+        },
+        "audio": {
+          "status": "done",
+          "seconds": 6.566
+        },
+        "captions": {
+          "status": "done",
+          "seconds": 0.067
+        },
+        "compose": {
+          "status": "done",
+          "seconds": 96.447
+        },
+        "qc": {
+          "status": "done",
+          "seconds": 35.94
+        },
+        "film-approval": {
+          "status": "awaiting",
+          "detail": "run: npm run fae -- approve archive-001-the-last-signal film"
+        }
+      },
+      "qc": "warn",
+      "output": {
+        "file": "output/archive-001-the-last-signal/final/archive-001-the-last-signal.mp4",
+        "sha256": "d960578c7198c8afe7c45bf9204036f61d919b1af37b5d21ddfff66740c07399",
+        "bytes": 66823918,
+        "duration": 43.2
+      },
+      "finishedAt": "2026-12-03T16:47:00.394Z"
+    },
+    {
+      "runId": "2026-12-03T16-53-52-023Z",
+      "startedAt": "2026-12-03T16:53:52.039Z",
+      "status": "awaiting-approval",
+      "quality": "final",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.095
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.002
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.004
+        },
+        "render": {
+          "status": "done",
+          "seconds": 644.199
+        },
+        "audio": {
+          "status": "done",
+          "seconds": 6.411
+        },
+        "captions": {
+          "status": "done",
+          "seconds": 0.074
+        },
+        "compose": {
+          "status": "done",
+          "seconds": 96.085
+        },
+        "qc": {
+          "status": "done",
+          "seconds": 36.067
+        },
+        "film-approval": {
+          "status": "awaiting",
+          "detail": "run: npm run fae -- approve archive-001-the-last-signal film"
+        }
+      },
+      "qc": "warn",
+      "output": {
+        "file": "output/archive-001-the-last-signal/final/archive-001-the-last-signal.mp4",
+        "sha256": "745fbbeb6e51b20a1fa3e42809127d01754650a71f76647b3f603cd60afe79c2",
+        "bytes": 66501037,
+        "duration": 43.2
+      },
+      "finishedAt": "2026-12-03T17:06:55.139Z"
+    },
+    {
+      "runId": "2026-12-03T17-14-26-585Z",
+      "startedAt": "2026-12-03T17:14:26.598Z",
+      "status": "awaiting-approval",
+      "quality": "final",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.091
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.002
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.003
+        },
+        "render": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "audio": {
+          "status": "done",
+          "seconds": 6.731
+        },
+        "captions": {
+          "status": "done",
+          "seconds": 0.05
+        },
+        "compose": {
+          "status": "done",
+          "seconds": 97.471
+        },
+        "qc": {
+          "status": "done",
+          "seconds": 33.12
+        },
+        "film-approval": {
+          "status": "awaiting",
+          "detail": "run: npm run fae -- approve archive-001-the-last-signal film"
+        }
+      },
+      "qc": "warn",
+      "output": {
+        "file": "output/archive-001-the-last-signal/final/archive-001-the-last-signal.mp4",
+        "sha256": "4851325011cebd91d18879d897e098887992e9e557e7d5dfda31f8ed1fec4277",
+        "bytes": 45166544,
+        "duration": 43.2
+      },
+      "finishedAt": "2026-12-03T17:16:44.178Z"
+    },
+    {
+      "runId": "2026-12-03T17-16-52-574Z",
+      "startedAt": "2026-12-03T17:16:52.585Z",
+      "status": "awaiting-approval",
+      "quality": "final",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.084
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.003
+        },
+        "render": {
+          "status": "done",
+          "seconds": 0.002
+        },
+        "audio": {
+          "status": "done",
+          "seconds": 6.367
+        },
+        "captions": {
+          "status": "done",
+          "seconds": 0.048
+        },
+        "compose": {
+          "status": "done",
+          "seconds": 88.169
+        },
+        "qc": {
+          "status": "done",
+          "seconds": 31.313
+        },
+        "film-approval": {
+          "status": "awaiting",
+          "detail": "run: npm run fae -- approve archive-001-the-last-signal film"
+        }
+      },
+      "qc": "warn",
+      "output": {
+        "file": "output/archive-001-the-last-signal/final/archive-001-the-last-signal.mp4",
+        "sha256": "4851325011cebd91d18879d897e098887992e9e557e7d5dfda31f8ed1fec4277",
+        "bytes": 45166544,
+        "duration": 43.2
+      },
+      "finishedAt": "2026-12-03T17:18:58.684Z"
     }
   ]
 }

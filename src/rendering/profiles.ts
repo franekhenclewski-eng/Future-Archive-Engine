@@ -21,13 +21,12 @@ export const DELIVERY_VIDEO_ARGS = [
   'libx264',
   '-preset',
   'slow',
+  // Rate: the film grain is near-incompressible. Measured on the grainiest shot (S08):
+  //   CRF 18 grain 62 Mb/s · VBV-capped 12 Mb/s → SSIM 0.901 · CRF 22 film 12.7 Mb/s → SSIM 0.902.
+  // VBV (-maxrate) makes multi-threaded x264 non-deterministic (measured), CRF does not —
+  // so we use CRF 22 and get a bit-reproducible delivery file at ~10 Mb/s average.
   '-crf',
-  '18',
-  // film grain is expensive to encode; cap the rate so a 45 s short stays ~70 MB (platforms re-encode anyway)
-  '-maxrate',
-  '12M',
-  '-bufsize',
-  '24M',
+  '22',
   '-profile:v',
   'high',
   '-level:v',
@@ -35,7 +34,7 @@ export const DELIVERY_VIDEO_ARGS = [
   '-pix_fmt',
   'yuv420p',
   '-tune',
-  'grain',
+  'film',
   '-movflags',
   '+faststart',
   '-colorspace',
