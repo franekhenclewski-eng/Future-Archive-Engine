@@ -105,7 +105,7 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
       if (!castIds.has(c.cast)) err(`character "${c.cast}" is not in the cast`, S);
       checkRef(c.at, `character ${c.cast}`);
       const walks = c.actions.filter((a) => a.clip === 'walk');
-      for (const a of c.actions) validateAction(c.cast, a);
+      for (const a of c.actions) validateAction(c.cast, a, c);
       const sorted = [...walks].sort((x, y) => x.start - y.start);
       for (let k = 1; k < sorted.length; k++) if (sorted[k - 1].end === undefined || sorted[k - 1].end! > sorted[k].start) err(`character ${c.cast} has overlapping walk actions`, S);
       const recoil = c.actions.find((a) => a.clip === 'recoil');
@@ -114,14 +114,24 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
     }
     if (shotCast.size !== shot.characters.length) err('a cast member is placed twice in one shot', S);
 
+    function castDef(cast: string) {
+      return characters[spec.cast.find((m) => m.id === cast)?.character ?? ''];
+    }
+    function coveredFace(cast: string) {
+      const d = castDef(cast);
+      return !!d && d.outfit.headgear === 'helmet-visor' && d.outfit.visor !== 'clear';
+    }
     function estimatedWalkEnd(w: CharacterAction) {
       return w.end ?? w.start + 30;
     }
-    function validateAction(cast: string, a: CharacterAction) {
+    function validateAction(cast: string, a: CharacterAction, placement: { holding: string }) {
       if (a.start > shot.duration + handle) warn(`${cast} action ${a.clip} starts after the shot ends`, S);
       if (a.end !== undefined && a.end <= a.start) err(`${cast} action ${a.clip} ends before it starts`, S);
       if (a.clip === 'walk' && !a.path?.length) err(`${cast} walk has no path`, S);
-      if (['look', 'stare', 'reach', 'crouch-inspect'].includes(a.clip) && a.clip === 'look' && !a.target) err(`${cast} look has no target`, S);
+      if (['look', 'operate', 'press', 'point', 'turn'].includes(a.clip) && !a.target) err(`${cast} ${a.clip} needs a target`, S);
+      if (a.clip === 'write' && !['clipboard', 'tablet'].includes(placement.holding)) err(`${cast} writes but holds no clipboard/tablet`, S);
+      if (a.clip === 'examine' && placement.holding === 'none') warn(`${cast} examines with empty hands (holding: none)`, S);
+      if (a.expression && coveredFace(cast)) warn(`${cast} has an expression but their face is covered by ${castDef(cast)?.outfit.headgear} — it will not be visible`, S);
       a.path?.forEach((p) => checkRef(p, `${cast} walk path`));
       checkRef(a.target, `${cast} ${a.clip}`);
     }

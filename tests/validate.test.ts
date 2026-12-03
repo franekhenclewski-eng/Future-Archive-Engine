@@ -65,3 +65,17 @@ describe('story validation', () => {
     expect(() => parseProductionSpec(raw2)).toThrow();
   });
 });
+
+describe('character action rules (v2)', () => {
+  it('rejects device actions without a target and writing without a board', async () => {
+    const { validateSpec } = await import('../src/story/validate.js');
+    const { parseProductionSpec } = await import('../src/core/schema.js');
+    const fs = await import('node:fs');
+    const raw = JSON.parse(fs.readFileSync('projects/archive-001-the-last-signal/project.json', 'utf8'));
+    const s4 = raw.shots.find((s: { id: string }) => s.id === 'S04');
+    s4.characters[0].actions = [{ clip: 'press', start: 0 }, { clip: 'write', start: 1 }];
+    const msgs = validateSpec(parseProductionSpec(raw)).map((i) => i.message);
+    expect(msgs.some((m) => m.includes('press needs a target'))).toBe(true);
+    expect(msgs.some((m) => m.includes('holds no clipboard'))).toBe(true);
+  });
+});

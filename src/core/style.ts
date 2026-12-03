@@ -39,7 +39,7 @@ export const wardrobe = {
   parkaOrange: palette.expeditionOrange,
   parkaOlive: palette.parkaOlive,
   parkaTrim: '#8c8a80',
-  biosuit: '#cfd3cb', // off-white coated fabric
+  biosuit: '#b9bdb5', // off-white coated fabric (kept below 0.75 albedo so it never blows out next to practicals)
   biosuitPanel: '#55707a', // slate-teal reinforcement panels
   biosuitSeal: '#2f3b40',
   hazardTape: '#c49a3c', // dull amber hazard tape (practical, matches sodiumAmber family)

@@ -115,7 +115,32 @@ export const PropPlacement = z.object({
 });
 export type PropPlacement = z.infer<typeof PropPlacement>;
 
-export const ActionClip = z.enum(['idle', 'walk', 'type', 'reach', 'look', 'recoil', 'stare', 'crouch-inspect']);
+export const ActionClip = z.enum([
+  'idle',
+  'walk',
+  'type',
+  'reach',
+  'look',
+  'recoil',
+  'stare',
+  'crouch-inspect',
+  // v2: object manipulation, device operation, reactions, transitions
+  'operate', // two-handed panel work (target = panel point; hands are IK-placed)
+  'press', // one deliberate button press with the index finger (target)
+  'point', // point at something (target)
+  'examine', // raise the held object (or cupped hands) to the face and turn it
+  'write', // write on a held clipboard/tablet
+  'listen', // hand to ear / headset
+  'shield-eyes', // hand raised against a bright source
+  'look-around', // scan the space
+  'startle', // small involuntary flinch (lighter than recoil)
+  'kneel', // one knee down (optional target to inspect)
+  'turn', // turn the whole body to face the target, with stepping
+]);
+export const Expression = z.enum(['neutral', 'focus', 'concern', 'fear', 'awe', 'fatigue']);
+export type Expression = z.infer<typeof Expression>;
+export const HeldProp = z.enum(['none', 'flashlight', 'clipboard', 'tablet', 'sample-vial', 'scanner', 'wrench']);
+export type HeldProp = z.infer<typeof HeldProp>;
 export type ActionClip = z.infer<typeof ActionClip>;
 
 export const CharacterAction = z.object({
@@ -127,6 +152,8 @@ export const CharacterAction = z.object({
   target: PointRef.optional(),
   speed: z.number().positive().optional(),
   intensity: z.number().min(0).max(1).optional(),
+  /** Facial expression while this action runs (visible only when the face is not covered). */
+  expression: Expression.optional(),
 });
 export type CharacterAction = z.infer<typeof CharacterAction>;
 
@@ -134,7 +161,9 @@ export const CharacterPlacement = z.object({
   cast: z.string().min(1),
   at: PointRef,
   rotationY: z.number().default(0),
-  holding: z.enum(['none', 'flashlight', 'clipboard']).default('none'),
+  holding: HeldProp.default('none'),
+  /** Resting facial expression for the shot. */
+  expression: Expression.default('neutral'),
   actions: z.array(CharacterAction).default([]),
 });
 export type CharacterPlacement = z.infer<typeof CharacterPlacement>;

@@ -476,7 +476,12 @@
           "actions": [
             {
               "clip": "type",
-              "start": 0
+              "start": 0,
+              "target": [
+                -3.62,
+                0.93,
+                -0.4
+              ]
             }
           ]
         },
@@ -987,7 +992,12 @@
             {
               "clip": "type",
               "start": 0,
-              "end": 2.0
+              "end": 2.0,
+              "target": [
+                -3.62,
+                0.93,
+                -0.4
+              ]
             },
             {
               "clip": "look",
