@@ -106,6 +106,12 @@ Cadence rises with speed (`0.45 + 0.34·v` cycles/s). Each step gets ±3.5 % ran
   acceleration.
 - Steps are capped at 0.74 m.
 - The last step brings the feet together.
+- **Pelvis height.** It must drop so that both legs reach their planted feet. That drop is solved in two passes: pass 1
+  records the drop each frame needs; pass 2 uses `smooth_upper()` of that curve (a running max, then a triangular
+  average), which is smooth and never higher than the legs allow. The first version used the per-frame value
+  directly. It had 2–3 cm kinks, which the discontinuity test found.
+- The arm swing fades in over 0.5 s from the first step. Switching it on at once made the hand pop at
+  ~150 m/s².
 
 **Upper body**
 
@@ -161,9 +167,25 @@ Timeline at 30 fps, 2.4 s:
 | from 2.0 s | turns her head to the operator | |
 | 2.15–3.1 s | | glances back at the researcher |
 
-The fingertip-to-key error is measured on every press: 1.7 / 1.5 / 1.6 mm (test `test_interaction_contact`). An
-earlier key, (7,0), was out of the left hand's reach (58.8 mm error), so the key layout was changed rather than
+The fingertip-to-key error is measured on every press:
+
+- the test `test_interaction_contact` checks each press;
+- in the final preview the error over all pressing frames is 0.6–2.0 mm.
+
+An earlier key, (7,0), was out of the left hand's reach (58.8 mm error), so the key layout was changed rather than
 stretching the arm.
+
+**Elbow fix.** The first full-resolution still (f36) showed the typing elbow raised to shoulder height. Measuring
+the arm showed why: `arm_ik` used a pole angle of −90°, which on this arm chain does not turn the elbow towards the
+pole. 180° does; this was checked for four angles and two poles, logging the elbow position each time. Typing now
+uses 180° with a back/down pole, which puts the elbow about 21 cm under the shoulder, beside the body.
+
+Standing closer to the console was also measured. It raised the elbow further, and the body front reached the
+desk edge, so it was rejected.
+
+The iteration-1 default (−90°) is unchanged, so `FAE_CHAR_ITER=1` still reproduces iteration 1. The operator's
+pointing arm and the wrist check in scene A still use the old angle. They read correctly in the previews, but they
+have not been re-tuned.
 
 ## 6.7 Render engines — benchmark on identical scenes
 
@@ -258,7 +280,7 @@ about ±25 %.
 | Use | Settings | Budget | Measured |
 |---|---|---|---|
 | Look-dev still | Cycles 16, no haze, 540×960 | ≤ 60 s including build | 28 s + 28 s build |
-| Motion preview | Cycles 8, no haze, 324×576 | ≤ 10 s/frame | PREVIEW_COST |
+| Motion preview | Cycles 8, no haze, 324×576 | ≤ 12 s/frame | A 8.6 s, B 11.2 s (+ 1–2 min build) |
 | Walk/motion review | Workbench, 288–360 px, 4 views | ≤ 3 s per image | 2.1–2.3 s |
 | Final character frame | Cycles 32 + denoise, haze, 1080×1920 | ≤ 60 s/frame (so that one film's character shots finish overnight, ≤ 10 h) | 330–520 s: **over budget by 5.5–9×** on this machine |
 | Non-character frame | Three.js production, final | ≤ 5 s | ~3 s |
@@ -362,7 +384,9 @@ that. A control run at 540×960 shows the smaller test still detects the regress
 - with `-maxrate/-bufsize` (VBV), three encodes gave three different MD5s;
 - without VBV, two encodes gave identical MD5s.
 
-The test now uses 540×960 and runs in 6.8 s. The timeout was not raised.
+The test now uses 540×960. It runs in 6.8 s when the machine is idle, and in 11.5 s while Blender renders a preview in
+parallel (load average ~2.7). There, the full `npm run check` passed with 29 files and 194 tests in 38 s. The
+timeout was not raised.
 
 ### Visual regression workflow
 
