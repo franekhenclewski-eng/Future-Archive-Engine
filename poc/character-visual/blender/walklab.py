@@ -81,9 +81,8 @@ def main():
     sh.light = 'STUDIO'
     sh.color_type = 'MATERIAL'
     sh.show_shadows = True
-    sh.show_cavity = True
-    sh.cavity_type = 'BOTH'
-    sc.display.render_aa = '8'
+    sh.show_cavity = False
+    sc.display.render_aa = 'FXAA'
     sc.render.resolution_x = a.res
     sc.render.resolution_y = int(a.res * 16 / 9)
     sc.view_settings.view_transform = 'Standard'

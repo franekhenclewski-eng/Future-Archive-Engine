@@ -136,7 +136,8 @@ def tablet_prop(rig, s):
     from mathutils import Matrix
     M4 = Matrix((list(X) + [0], list(Y) + [0], list(Z) + [0], [0, 0, 0, 1])).transposed()
     for ob, off in ((body, 0.0), (scr, 0.0065)):
-        ob.matrix_basis = Matrix.Translation(centre + Z * off) @ M4
+        bpy.context.view_layer.update()
+        ob.matrix_basis = rig.matrix_world @ Matrix.Translation(centre + Z * off) @ M4  # rest placement, rig's world
         costume.attach(ob, rig, f'metacarpal3.{s}')
     return body
 
@@ -526,6 +527,50 @@ def scene_c(frames):
     return rig
 
 
+PATH_C = [(-1.3, -15.2), (-1.3, -14.4), (-1.0, -12.6), (0.1, -10.9), (0.7, -9.9)]
+
+
+def scene_c2():
+    """Scene C, iteration 2: footstep-planned walk through the hall (idle, start, accelerate, gentle S-curve,
+    decelerate, stop, look around) carrying a tablet; the camera leads her with a smoothed (lagging) target so it
+    reacts to her rather than moving rigidly with her. Returns (rig, n_frames, metrics)."""
+    import locomotion as LO
+    sets.hall()
+    rig, suit = character('Researcher', 'researcher-hb04')
+    ground_all(rig)
+    tablet_prop(rig, 'L')
+    path = LO.Path(PATH_C)
+    gait = LO.Gait(prop_arm='L', speed=1.2)
+    P, m = LO.animate(rig, path, gait, FPS)
+    print(f"FOOTLOCK2 steps {m['steps']} frames {m['frames']} drift {m['drift_mm']:.1f} mm reach(contact) {m['reach_contact_mm']:.1f} mm "
+          f"reach(swing) {m['reach_swing_mm']:.1f} mm float {m['float_mm']:.1f} mm", flush=True)
+    rig['fae_footlock_mm'] = m['drift_mm']
+    rig['fae_reach_contact_mm'] = m['reach_contact_mm']
+    n = m['frames']
+    sc = bpy.context.scene
+    roots = []
+    for fr in range(1, n + 1):
+        sc.frame_set(fr)
+        roots.append(Vector((rig.location.x, rig.location.y, 0.0)))
+    focus = head_empty(rig)
+    cam = camera((0, 0, 1), (0, 0, 0), 32, fstop=2.8, focus=focus)
+    k = int(0.6 * FPS)
+    for fr in range(1, n + 1):
+        lo, hi = max(0, fr - 1 - k), min(n, fr + k // 2)
+        tgt = sum(roots[lo:hi], Vector()) / (hi - lo)  # lagging, smoothed target
+        u = (fr - 1) / max(1, n - 1)
+        u = u * u * (3 - 2 * u)
+        off = Vector((1.5 - 0.5 * u, 3.6 - 1.2 * u, 0.0))
+        aim_cam(cam, tgt + off + Vector((0, 0, 0.72 + 0.1 * u)), tgt + Vector((0.1, -0.3, 1.12)), roll=-1.0)
+        cam.data.lens = 32 + 8 * u
+        cam.keyframe_insert('location', frame=fr)
+        cam.keyframe_insert('rotation_euler', frame=fr)
+        cam.data.keyframe_insert('lens', frame=fr)
+    sets.area('FillC', (2.5, -8.0, 2.8), (0, -12, 1.2), 90, 3.0, (0.8, 0.88, 1.0))
+    sc.frame_start, sc.frame_end = 1, n
+    return rig, n, m
+
+
 def eevee_settings(samples, quality='high'):
     """Eevee Next (Blender 4.2+): raytraced reflections, fast GI, volumetric haze, soft shadows.
     Runs headless on llvmpipe with EGL_PLATFORM=surfaceless (Mesa libEGL) on this CPU-only machine."""
@@ -656,7 +701,11 @@ def main():
     t0 = time.time()
     out = os.path.join(OUT, a.scene + a.out)
     os.makedirs(out, exist_ok=True)
-    if a.scene == 'C':
+    if a.scene == 'C' and costume.ITER >= 2:
+        _, n_c, _ = scene_c2()
+        if preview and a.end > n_c:
+            a.end = n_c
+    elif a.scene == 'C':
         scene_c((a.start, a.end) if preview else (1, max(a.frame, 2)))
     elif a.scene in ('A', 'B'):
         if preview:
