@@ -1,6 +1,6 @@
 # 6. Second PoC iteration — hands, clothing, helmets, locomotion, interaction, render cost
 
-Status: **experimental — draft in progress (sections marked in capitals are filled when their measurements finish).** The hybrid direction (Blender for character shots, Three.js for the rest) is approved as
+Status: **experimental — iteration 2 complete (2026-12-04); awaiting the user's visual review.** The hybrid direction (Blender for character shots, Three.js for the rest) is approved as
 a development direction only. Nothing here is wired into the production pipeline, and ARCHIVE 001/002/003 are
 untouched. "Verified" below means that a script or test was run and its output read, or that a rendered frame was
 inspected. Judgements of appearance are the author's, not the user's acceptance.
@@ -358,12 +358,32 @@ Tracing the frames showed two separate causes:
 - the arm swing switched on at the first step;
 - the per-frame pelvis drop had 2–3 cm kinks.
 
-Both were fixed (§6.5) and the test now passes. Full-suite results are in the run log quoted in the final report
-of this iteration.
+Both were fixed (§6.5) and the test now passes.
+
+**Full suite, final run after all iteration-2 changes (2026-12-04): `RESULT 15/15 passed`, exit code 0.**
+
+| Test | Result | Time |
+|---|---|---|
+| test_assets_match_manifest | 22 files verified | 0.0 s |
+| test_skeleton_and_weights | 163 bones, 13380/13380 vertices weighted, height 1.662 m | 0.5 s |
+| test_costume_roles | researcher 48, operator 44, security 46 parts | 92 s |
+| test_materials_have_flat_fallback | 6 materials | 0.2 s |
+| test_identity_hash | researcher 756168f2…, operator 0b45223c… | 0.0 s |
+| test_placement_ground_contact | lowest worn point 0.00 mm | 30 s |
+| test_interaction_contact | fingertip-to-key 1.7, 1.8, 1.7 mm (with the corrected typing elbow) | 172 s |
+| test_walk_footlock_and_knees | drift 0.0 mm, reach 0.0 mm, knees forward 104/104 | 43 s |
+| test_camera_frames_character | head and both feet inside 9:16 | 30 s |
+| test_renderer_smoke | Cycles CPU render, 11174 bytes | 33 s |
+| test_version_compatibility | Blender 4.5.17 LTS | 0.1 s |
+| test_gloves_cover_separated_fingers | tips ≤ 3.3 mm, gap 9.2 mm, suit 120 mm from palm (L and R) | 29 s |
+| test_helmet_variants | dome 14, halo 14, slot 17 parts | 82 s |
+| test_locomotion_planned_walk | 11 steps / 211 frames; drift 0.2 mm, float 0.2 mm, swing reach 11.0 mm, body 9.5 m/s², feet 29.0 m/s², lowest foot bone +13 mm | 122 s |
+| test_identity_records_v2 | 3 unique hashes (researcher-hb04, operator-ops11, security-sec02) | 0.0 s |
 
 ### TypeScript
 
-`npm run check` (tsc + vitest): 29 files, 194 tests, green, 31 s.
+`npm run check` (tsc + vitest): 29 files, 194 tests, green. Final run: 34.7 s, while the Blender suite was using
+the CPU at the same time; the encode test (below) passed under that load.
 `tests/character-visual-poc.test.ts` now also checks the new manifest fields: `name`, `commercialUse`, per-file
 `size` and `totalSize`.
 
@@ -532,7 +552,7 @@ which is not proposed.
 | CC0 MakeHuman body + 163-bone rig, sha256-pinned, licence re-verified | **validated** (tests, manifest) |
 | Constructed gloves, folds, chest drape, three helmet variants | **validated as a PoC** (renders + tests); **not production-ready**: no cloth sim; the PoC look still needs the user's review |
 | Footstep-planned locomotion with metrics | **validated as a PoC** (metrics, 4-view review, discontinuity test); **not production-ready**: procedural, no mocap |
-| Timed interaction (typing, pointing, gaze) | **validated as a PoC** (contact ≤ 1.7 mm, preview) |
+| Timed interaction (typing, pointing, gaze) | **validated as a PoC** (contact 1.7–1.8 mm in the test, typing elbow corrected and re-rendered); operator pointing pole not re-tuned |
 | Cycles 32 + denoise as the character-shot renderer | **validated on quality** (SSIM 0.993 vs 128); **cost not viable on 4 vCPU** for whole films (§6.8) |
 | Eevee on this machine | **rejected** (slower than Cycles and worse; measured) |
 | Hybrid: Cycles for character shots, Three.js for the rest | **experimental, approved as a development direction only**. Production use **needs approval**, with the hardware decision of §6.9 |
