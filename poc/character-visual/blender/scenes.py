@@ -352,7 +352,10 @@ def pose_b(a, o, t):
     sh = shoulder_world(o, 'L')
     reach_pt = sh + (SCREEN_B - sh).normalized() * arm_length(o, 'L') * 0.93
     rest_pt = o.matrix_world @ o.pose.bones['lowerarm02.L'].tail
-    arm_ik(o, 'L', rest_pt.lerp(reach_pt, raise_), (0.35, 0.15, -0.45), 'Point')
+    # the hand travels on an arc out to the side and forward (a straight line would sweep it across the chest)
+    side = o.matrix_world.to_3x3() @ Vector((1, -0.35, 0)).normalized()
+    path = rest_pt.lerp(reach_pt, raise_) + side * 0.28 * math.sin(math.pi * raise_)
+    arm_ik(o, 'L', path, (0.35, 0.15, -0.45), 'Point')
     point_hand(o, 'L', raise_)
     return err
 
