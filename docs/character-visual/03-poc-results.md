@@ -1,6 +1,6 @@
 # 3. Proof of concept — results
 
-Comparison sheet (small JPEG, committed): `comparison-sheet.jpg`. Full-resolution frames and previews are in
+Comparison sheet (small JPEG, committed): `comparison-sheet.jpg`; motion frames from the animated previews: `motion-sheet.jpg`. Full-resolution frames and previews are in
 `output/poc-character/` (not in git: regenerate with the commands below).
 
 | Column | What it is |
@@ -29,13 +29,13 @@ Note: the Cycles frame of scene A was rendered before the panel-border fix (iso-
 | Cycles 1080×1920, 128 samples, haze — scene A / B / C | 1327 s / 1102 s / 1160 s per frame (A and part of C ran alongside tests) |
 | Cycles 540×960, 32 samples, haze (look-dev) | ~75 s per frame |
 | Cycles 324×576, 6 samples, no haze (motion check) | 4.5 s per frame |
-| Cycles 432×768, 10 samples, haze (animated previews) | see §3.4 |
+| Cycles 432×768, 10 samples, haze (animated previews, 36–48 frames) | 18.2–20.4 s per frame |
 | Three.js/SwiftShader, new character, 1080×1920 | 0.15 s (single frame, no AO/DOF) |
 | Three.js current engine, final quality | ~3 s per frame (docs/PERFORMANCE.md) |
 | Building a dressed character | 5–10 s; a scene with sets 9–30 s |
 
 **Consequence:** a 60-second film is 1440 frames. At final Cycles quality (~19 min/frame) that is ~450 hours on this
-machine — not feasible. Cycles on 4 vCPU fits stills, thumbnails and a few seconds of character insert at reduced
+machine — not feasible. Even at preview quality (432×768, ~18.5 s/frame) it is ~7.4 hours. Cycles on 4 vCPU fits stills, thumbnails and a few seconds of character insert at reduced
 quality; full films need either much more CPU, a GPU (Cycles GPU or UE5), or the hybrid split where only selected
 shots use Cycles. This is a hardware/cost decision for the user.
 
@@ -48,9 +48,9 @@ shots use Cycles. This is a hardware/cost decision for the user.
 | 3 | Material separation | **Pass** in Cycles (fabric, rubber, painted shell, metal, gold visor); weaker in Three.js (flat approximations) |
 | 4 | Clean construction lines | **Pass** in B/C after the iso-line cut; A (older render) still shows stair-steps at the forearm/knee panels |
 | 5 | Believable hands | **Partial** — thumb fixed, but gloves are blobby at 100 % |
-| 6 | Exact object interaction | **Pass** — 1.8 mm; pointing arm aims at the display (arm reads a little stiff) |
+| 6 | Exact object interaction | **Pass** — 1.8 mm; the pointing arm rises on an arc (fixed after preview B showed it sweeping across the chest) and aims at the display |
 | 7 | Ground contact | **Pass** — 0.0 mm drift, soles on the floor |
-| 8 | Natural walk | **Pass with reservation** — knees forward, heel/toe roll, bob/sway, arm swing; still procedural-looking, no secondary motion |
+| 8 | Natural walk | **Pass with reservation** — knees forward, heel/toe roll, bob/sway, arm swing; still procedural-looking, no secondary motion; feet land slightly towards the midline. Idle (A) motion is very subtle |
 | 9 | Cinematic integration | **Pass** — key/rim/haze, DOF, composed 9:16 frames |
 | 10 | Facial policy / originality | **Pass** — helmets and visors only; original design |
 
