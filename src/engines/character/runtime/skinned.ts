@@ -219,7 +219,7 @@ export class SkinnedIdentity {
         .applyQuaternion(relQuat(rig.joints[`ankle${side}`], rootInv))
         .applyQuaternion(rootQ);
       target.add(off);
-      this.twoBone(`upperleg01.${side}`, `lowerleg01.${side}`, `foot.${side}`, target, 1);
+      this.twoBone(`upperleg01.${side}`, `lowerleg01.${side}`, `foot.${side}`, target, 1, new THREE.Vector3(0, 0, 1).applyQuaternion(rootQ));
       this.restore(`foot.${side}`, rootQ);
     }
     // 4. arms with an active contact: index fingertip (or wrist) to the goal, hand orientation restored
@@ -230,7 +230,7 @@ export class SkinnedIdentity {
       let goal = r.point.clone();
       if (r.reachTip) goal = goal.sub(this.indexTip(r.side).sub(wNow));
       goal = wNow.clone().lerp(goal, Math.min(1, r.w));
-      this.twoBone(`upperarm01.${r.side}`, `lowerarm01.${r.side}`, `wrist.${r.side}`, goal, 1);
+      this.twoBone(`upperarm01.${r.side}`, `lowerarm01.${r.side}`, `wrist.${r.side}`, goal, 1, new THREE.Vector3(0, -0.3, -1).applyQuaternion(rootQ));
       this.restore(`wrist.${r.side}`, rootQ);
       if (r.reachTip && r.w > 0.99) this.contactError[r.side] = this.indexTip(r.side).distanceTo(r.point);
     }
@@ -269,31 +269,48 @@ export class SkinnedIdentity {
     b.updateMatrixWorld(true);
   }
 
-  /** Two-bone IK on world positions: rotates `upper` and `mid` so `end` reaches `target`; keeps the bend plane. */
-  private twoBone(upperName: string, midName: string, endName: string, target: THREE.Vector3, w: number) {
+  /**
+   * Two-bone IK on world positions: rotates `upper` and `mid` so `end` reaches `target`, the middle joint bending
+   * to the side it already bends to (or towards `hint`, a world direction, when the chain is straight).
+   */
+  private twoBone(upperName: string, midName: string, endName: string, target: THREE.Vector3, w: number, hint?: THREE.Vector3) {
     const upper = this.byName.get(upperName)!;
     const mid = this.byName.get(midName)!;
     const end = this.byName.get(endName)!;
     const A = upper.getWorldPosition(new THREE.Vector3());
     const B = mid.getWorldPosition(new THREE.Vector3());
     const C = end.getWorldPosition(new THREE.Vector3());
-    const a = B.distanceTo(A);
-    const b = C.distanceTo(B);
-    const AT = target.clone().sub(A);
-    const d = THREE.MathUtils.clamp(AT.length(), Math.abs(a - b) + 1e-4, (a + b) * 0.9995);
-    const dirT = AT.normalize();
-    // bend plane from the current pose; a straight chain bends towards the current mid offset or forward
-    let n = B.clone().sub(A).cross(C.clone().sub(A));
-    if (n.lengthSq() < 1e-10) n = new THREE.Vector3(1, 0, 0).applyQuaternion(upper.getWorldQuaternion(new THREE.Quaternion()));
-    n.normalize();
-    const angA = Math.acos(THREE.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));
-    const Bp = A.clone().add(dirT.clone().applyAxisAngle(n, angA).multiplyScalar(a));
-    rotateTo(upper, B.clone().sub(A), Bp.clone().sub(A), w);
+    const { knee, end: T } = solveTwoBone(A, B, C, target, hint);
+    rotateTo(upper, B.clone().sub(A), knee.clone().sub(A), w);
     const B2 = mid.getWorldPosition(new THREE.Vector3());
     const C2 = end.getWorldPosition(new THREE.Vector3());
-    const T2 = A.clone().add(dirT.multiplyScalar(d));
-    rotateTo(mid, C2.clone().sub(B2), T2.sub(B2), w);
+    rotateTo(mid, C2.clone().sub(B2), T.sub(B2), w);
   }
+}
+
+/**
+ * Two-bone IK, pure: joints A (root), B (middle), C (end) and a target. Returns where the middle joint and the end
+ * go. The bend plane and direction of the current pose are kept (the middle joint bends the way it bends now); a
+ * straight chain bends towards `hint`. Lengths are kept; an unreachable target is approached along A→target.
+ *
+ * Regression (2026-12-04): the bend axis was (B−A)×(C−A), which rotates the line *away* from B: knees bent
+ * backwards on the shared identity model (a seated character knelt).
+ */
+export function solveTwoBone(A: THREE.Vector3, B: THREE.Vector3, C: THREE.Vector3, target: THREE.Vector3, hint?: THREE.Vector3) {
+  const a = B.distanceTo(A);
+  const b = C.distanceTo(B);
+  const AT = target.clone().sub(A);
+  const d = THREE.MathUtils.clamp(AT.length(), Math.abs(a - b) + 1e-4, (a + b) * 0.9995);
+  const u = C.clone().sub(A);
+  const dirT = AT.lengthSq() > 1e-12 ? AT.normalize() : u.clone().normalize();
+  // bend-plane normal oriented so that rotating A→C about it by a positive angle moves it towards B
+  let n = u.clone().cross(B.clone().sub(A));
+  if (n.lengthSq() < 1e-10 * a * a * a * a) n = u.clone().cross(hint ?? new THREE.Vector3(1, 0, 0));
+  if (n.lengthSq() < 1e-12) n = u.clone().cross(new THREE.Vector3(0, 0, 1));
+  n.normalize();
+  const angA = Math.acos(THREE.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));
+  const knee = A.clone().add(dirT.clone().applyAxisAngle(n, angA).multiplyScalar(a));
+  return { knee, end: A.clone().add(dirT.multiplyScalar(d)) };
 }
 
 /** Rotate bone `o` (in world space, about its own position) so world vector `from` turns into `to`. */

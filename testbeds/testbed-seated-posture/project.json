@@ -70,14 +70,14 @@
         {
           "id": "stool",
           "asset": "stool",
-          "at": [-3.25, 0, -0.4],
+          "at": [-3.25, 0, -0.25],
           "rotationY": -1.5708
         }
       ],
       "characters": [
         {
           "cast": "operator",
-          "at": [-3.25, 0, -0.4],
+          "at": [-3.25, 0, -0.25],
           "rotationY": -1.5708,
           "holding": "none",
           "expression": "neutral",
@@ -85,12 +85,12 @@
             {
               "clip": "sit",
               "start": 0,
-              "target": [-3.25, 0.65, -0.4]
+              "target": [-3.25, 0.65, -0.25]
             },
             {
               "clip": "type",
               "start": 0,
-              "target": [-3.66, 0.93, -0.4]
+              "target": "consoleKeyboard"
             }
           ]
         }
@@ -101,7 +101,7 @@
         "rig": {
           "type": "static",
           "position": [-2.75, 1.0, 1.9],
-          "target": [-3.4, 0.72, -0.4]
+          "target": [-3.4, 0.72, -0.25]
         },
         "handheld": 0,
         "roll": 0,

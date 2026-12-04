@@ -101,7 +101,7 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
         const okCast = [...shotCast].some((c) => CAST_TARGET_SUFFIX.some((s) => name === c + s));
         const okProp = shot.props.some((p) => (PROP_TARGET_SUFFIX[p.asset] ?? ['']).some((s) => name === p.id + s));
         if (!okCast && !okProp) err(`${what} targets "${ref}" which is not in this shot`, S);
-      } else if (!env.anchors[ref]) err(`${what} uses unknown anchor "${ref}" (available: ${Object.keys(env.anchors).join(', ')})`, S);
+      } else if (!env.anchors[ref] && !env.surfaces?.[ref]) err(`${what} uses unknown anchor "${ref}" (available: ${[...Object.keys(env.anchors), ...Object.keys(env.surfaces ?? {})].join(', ')})`, S);
     };
     shot.props.forEach((p) => checkRef(p.at, `prop ${p.id}`));
 

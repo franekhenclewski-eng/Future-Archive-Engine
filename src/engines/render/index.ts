@@ -5,5 +5,6 @@
  */
 export { manifest } from './manifest.js';
 export { environments, props, resolveAnchor, POST_CONTROLS, type EnvironmentEntry, type PropEntry, type FootstepSurface } from './library/catalog.js';
+export { LAB_CONSOLE, LAB_LAYOUT_VERSION, labSurfaces, type Surface } from './library/layouts/lab-interior.js';
 export { QUALITY, WORKER_MEMORY_MB, type QualityName } from './profiles.js';
 export type { QualityProfile } from './runtime/context.js';

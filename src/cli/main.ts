@@ -14,6 +14,7 @@ import { buildTimeline } from '../core/timeline.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { validateSpec, renderScript } from '../engines/story/index.js';
 import { addReview, approve, filmStates, fileSha256, loadRecord, loadSpec, scriptHash } from '../pipeline/production.js';
+import { listDrafts } from '../pipeline/draft-history.js';
 import { runPipeline, STAGES, type StageName } from '../pipeline/runner.js';
 import { parseArgs } from './args.js';
 import { claimNext, completeJob, enqueue, readQueue } from '../pipeline/queue.js';
@@ -508,7 +509,10 @@ async function main() {
         for (const [q, shots] of Object.entries(st.shots as Record<string, Record<string, { msPerFrame: number; errors: number }>>))
           console.log(`rendered (${q}): ${Object.keys(shots).sort().join(' ')}`);
       }
-      for (const run of rec.history.slice(-5)) console.log(`  ${run.runId} ${run.quality.padEnd(7)} ${run.status.padEnd(17)} qc=${run.qc ?? '-'} ${run.output?.file ?? ''} ${run.error ?? ''}`);
+      for (const run of rec.history.slice(-5))
+        console.log(`  ${run.runId} ${run.quality.padEnd(7)} ${run.status.padEnd(17)} qc=${run.qc ?? '-'} ${run.output?.archived ?? run.output?.file ?? ''} ${run.error ?? ''}`);
+      const drafts = listDrafts(id);
+      if (drafts.length) console.log(`draft history (${drafts.length} kept in this container): ${drafts.map((d) => `${d.quality}/${d.runId} ${d.sha256.slice(0, 8)}`).join(', ')}`);
       const last = rec.history.at(-1);
       if (last?.timing) {
         const r = last.timing.render;

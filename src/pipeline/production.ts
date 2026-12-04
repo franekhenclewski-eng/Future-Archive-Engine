@@ -47,7 +47,8 @@ export interface HistoryEntry {
   qc?: string;
   /** Production readiness from QC: blocked or ready-for-review (approval is a separate, human step). */
   production?: { state: 'blocked' | 'ready-for-review'; blockers: string[] };
-  output?: { file: string; sha256: string; bytes: number; duration: number };
+  /** archived: the run's own copy (draft-history.ts), drafts and previews only */
+  output?: { file: string; sha256: string; bytes: number; duration: number; archived?: string };
   error?: string;
   /** versions of the code that produced this run (asset versioning) */
   engine?: { engine: string; git: string; dirty: boolean; runtime: string; node: string; engines?: Record<string, string> };

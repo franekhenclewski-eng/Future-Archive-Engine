@@ -34,6 +34,7 @@ import { loadSeriesConfig } from '../core/config.js';
 import { renderShotCycles } from '../engines/cycles/index.js';
 import { backendChecks, planBackends } from './backends.js';
 import { prepareIdentityModels, shotModels } from './identity-models.js';
+import { archiveDraft } from './draft-history.js';
 import { PermanentError, availableMemoryMB, engineVersion, planWorkers, verifyShotFile, visualShotKey, withRetries } from './cache.js';
 
 export const STAGES = ['validate', 'script-approval', 'runtime', 'framing', 'render', 'audio', 'captions', 'compose', 'qc', 'film-approval'] as const;
@@ -427,7 +428,27 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
 
     writeTiming(projectId, opts.quality, renderStats, state.shots[opts.quality] ?? {}, entry);
     const p = await probe(finalFile);
-    const output = { file: path.relative(process.cwd(), finalFile), sha256: fileSha256(finalFile), bytes: Number(p.format.size), duration: Number(p.format.duration) };
+    const output: NonNullable<HistoryEntry['output']> = {
+      file: path.relative(process.cwd(), finalFile),
+      sha256: fileSha256(finalFile),
+      bytes: Number(p.format.size),
+      duration: Number(p.format.duration),
+    };
+    // drafts and previews keep their own copy (draft-history.ts): the next run overwrites final/ and qc/
+    const archived = archiveDraft({
+      projectId,
+      quality: opts.quality,
+      runId,
+      sha256: output.sha256,
+      scriptHash: scriptHash(spec),
+      files: {
+        'film.mp4': finalFile,
+        'captions.srt': finalFile.replace(/\.mp4$/, '.srt'),
+        'qc-report.json': path.join(dirs.qc, 'report.json'),
+        'contact-sheet.jpg': path.join(dirs.qc, 'contact-sheet.jpg'),
+      },
+    });
+    if (archived) output.archived = path.relative(process.cwd(), archived);
     if (report.status === 'fail') {
       await finish('failed', { qc: report.status, production: report.production, output, error: 'quality control failed' });
       return { status: 'failed', finalFile, report, runId, logFile };

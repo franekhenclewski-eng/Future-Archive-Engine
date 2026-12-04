@@ -18,6 +18,7 @@ import { createScreen, type Screen } from '../screens.js';
 import { lightCone, particleField, setConeOpacity } from '../atmosphere.js';
 import { labelTexture } from '../textures.js';
 import { cableTray, duct, pipeRun } from '../kit/architecture.js';
+import { LAB_CONSOLE } from '../../library/layouts/lab-interior.js';
 
 const W = 10;
 const D = 14;
@@ -147,16 +148,18 @@ export function buildLab(ctx: BuildContext) {
   // ------------------------------------------------------------------ console (left wall)
   const deskMetal = M.surface('paintedMetal', { key: 'desk' });
   const consoleGroup = new THREE.Group();
-  const deskX0 = -4.4;
-  const deskX1 = -3.5;
+  // desk geometry from the layout data (library/layouts/lab-interior.ts): the catalog publishes its surfaces
+  const { desk, pedestal } = LAB_CONSOLE;
+  const deskX0 = desk.x0;
+  const deskX1 = desk.x1;
   const deskCx = (deskX0 + deskX1) / 2;
-  const deskZ0 = -2.3;
-  const deskZ1 = 1.2;
+  const deskZ0 = desk.z0;
+  const deskZ1 = desk.z1;
   const deskCz = (deskZ0 + deskZ1) / 2;
   const deskLen = deskZ1 - deskZ0;
-  consoleGroup.add(bbox(deskX1 - deskX0, 0.05, deskLen, M.plain('desktop', { color: '#3b3a35', roughness: 0.55, metalness: 0.1 }), [deskCx, 0.875, deskCz], 0.01));
-  consoleGroup.add(bbox(0.75, 0.8, 0.5, deskMetal, [deskCx - 0.05, 0.42, deskZ0 + 0.3], 0.01)); // drawer pedestal
-  consoleGroup.add(bbox(0.75, 0.8, 0.5, deskMetal, [deskCx - 0.05, 0.42, deskZ1 - 0.3], 0.01));
+  consoleGroup.add(bbox(deskX1 - deskX0, desk.topThickness, deskLen, M.plain('desktop', { color: '#3b3a35', roughness: 0.55, metalness: 0.1 }), [deskCx, desk.topCentreY, deskCz], 0.01));
+  consoleGroup.add(bbox(pedestal.width, pedestal.height, pedestal.depth, deskMetal, [deskCx - 0.05, 0.42, deskZ0 + pedestal.inset], 0.01)); // drawer pedestal
+  consoleGroup.add(bbox(pedestal.width, pedestal.height, pedestal.depth, deskMetal, [deskCx - 0.05, 0.42, deskZ1 - pedestal.inset], 0.01));
   consoleGroup.add(bbox(0.04, 0.6, deskLen - 1.1, deskMetal, [deskX0 + 0.05, 0.55, deskCz], 0.005)); // modesty panel
   // sloped instrument hutch against wall
   const hutch = M.surface('rackMetal', { key: 'hutch' });
@@ -277,7 +280,8 @@ export function buildLab(ctx: BuildContext) {
   const term = addInstrument('terminal', termPos, 0.5, 0.46, 0.48, crtShell);
   const spec = addInstrument('spectrum', new THREE.Vector3(-3.62, 1.14, 0.75), 0.44, 0.4, 0.45, crtShell);
   // keyboard
-  scene.add(bbox(0.2, 0.035, 0.46, M.plain('keyboard', { color: '#a9a291', roughness: 0.6 }), [-3.7, 0.915, -0.25], 0.008));
+  const kb = LAB_CONSOLE.keyboard;
+  scene.add(bbox(kb.size[0], kb.size[1], kb.size[2], M.plain('keyboard', { color: '#a9a291', roughness: 0.6 }), kb.centre, 0.008));
   const keys: THREE.Mesh[] = [];
   for (let r = 0; r < 4; r++) for (let c = 0; c < 12; c++) keys.push(bbox(0.028, 0.012, 0.028, crtShell, [-3.77 + r * 0.035, 0.937, -0.44 + c * 0.034], 0.003));
   scene.add(mergeStatic(keys, M.plain('keycaps', { color: '#5a564d', roughness: 0.5 })));
