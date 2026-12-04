@@ -25,7 +25,7 @@ export class UnsupportedShotError extends Error {}
  * Actions the Blender acting library performs (render_contract.py). Anything else is refused rather than drawn
  * wrongly: the shot stays on Three.js and the validator says why.
  */
-export const SUPPORTED_ACTIONS = ['idle', 'walk', 'look', 'look-around', 'point', 'press', 'reach', 'type'] as const;
+export const SUPPORTED_ACTIONS = ['idle', 'walk', 'look', 'look-around', 'point', 'press', 'reach', 'type', 'sit'] as const;
 export const SUPPORTED_HOLDING = ['none', 'tablet'] as const;
 
 /** Why a shot cannot be rendered by the Cycles backend (empty = it can). Pure: used by the validator too. */

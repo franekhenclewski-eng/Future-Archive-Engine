@@ -290,6 +290,15 @@ def act(rig, c, t, contact_log):
         elif kind in ('point', 'press', 'reach', 'type') and tgt is not None:
             arm = (kind, a, tgt, w)
     acting.idle2(rig, t, look_yaw=look_yaw, look_pitch=look_pitch)
+    seated = c.get('_seated')
+    if seated is not None:
+        # a state, not a transition (as in Three.js): seated inside [start, end), the root keyed every frame
+        legs, seat, a = seated
+        if t >= a['start'] and (a.get('end') is None or t < a['end']):
+            acting.sit(rig, legs, (seat.x, seat.y), c['_floor_z'])
+        else:
+            rig.location = c['_stand_loc']
+        rig.keyframe_insert('location', frame=round(t * c['_fps']) + 1)
     if arm is None:
         return
     kind, a, tgt, w = arm
@@ -379,6 +388,16 @@ def build_character(c, fps, n_frames, floor_y, contact_log):
         if others:
             warn(f"{c['cast']}: {', '.join(others)} during a walk shot not performed (walk only)")
         return rig, {'walk': {k: round(v, 2) for k, v in m.items() if isinstance(v, (int, float))}}
+    sits = [a for a in c['actions'] if a['type'] == 'sit' and a.get('target')]
+    if sits:
+        a = sits[0]
+        seat = zup(a['target'])
+        legs = acting.seated_legs(*acting.leg_chain(rig, p0.z), seat.z - p0.z, c['height'])
+        if legs['problem']:
+            warn(f"{c['cast']}: {legs['problem']}")
+        c['_seated'], c['_floor_z'], c['_stand_loc'], c['_fps'] = (legs, seat, a), p0.z, rig.location.copy(), fps
+        print(f"FAE_SIT {c['cast']} seat={seat.z - p0.z:.3f} hipY={legs['hipY']:.3f} pitch={math.degrees(legs['thighPitch']):.1f} "
+              f"tilt={math.degrees(legs['shinTilt']):.1f} foot={legs['footForward']:.3f}", flush=True)
     rig.keyframe_insert('location', frame=1)
     rig.keyframe_insert('rotation_euler', frame=1)
     for f in range(n_frames):

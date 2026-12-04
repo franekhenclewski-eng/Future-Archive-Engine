@@ -16,6 +16,7 @@ export { renderShotCycles, cyclesSourceHash, type CyclesShotResult } from './ren
 export {
   ensureIdentityAsset,
   staleIdentityAssets,
+  pruneSuperseded,
   identityAsset,
   identityAssetReady,
   identitySourceHash,

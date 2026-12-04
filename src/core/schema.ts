@@ -128,6 +128,8 @@ export const ActionClip = z.enum([
   'startle', // small involuntary flinch (lighter than recoil)
   'kneel', // one knee down (optional target to inspect)
   'turn', // turn the whole body to face the target, with stepping
+  // v3: postures (a layer under the other actions: the legs sit while the arms type)
+  'sit', // sit on a seat; target = the seat point (its height is the sitting surface), `at` = the floor under it
 ]);
 export const Expression = z.enum(['neutral', 'focus', 'concern', 'fear', 'awe', 'fatigue']);
 export type Expression = z.infer<typeof Expression>;

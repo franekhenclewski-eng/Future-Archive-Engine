@@ -198,3 +198,71 @@ def bake_key(rig, frame):
             local = rest.inverted() @ mats[p.name]
         p.rotation_quaternion = local.to_quaternion()
         p.keyframe_insert('rotation_quaternion', frame=frame)
+
+
+# ---------------------------------------------------------------- seated posture
+# The same geometry as src/engines/character/posture.ts (seatedLegs): keep the two in step (tests compare them).
+HIP_ABOVE_SEAT = 0.048
+PITCH_MIN, PITCH_MAX = -0.35, 0.6
+TILT_MAX = 0.9  # shin tilt beyond which the pose is a squat
+
+
+def seated_legs(hip_height, thigh, shin, ankle_height, seat_height, height):
+    """Leg angles for sitting on a surface `seat_height` m above the floor (see posture.ts)."""
+    hip_y = seat_height + HIP_ABOVE_SEAT * height
+    drop = hip_y - ankle_height
+    x = max(-1.0, min(1.0, (drop - shin) / thigh))
+    pitch = max(PITCH_MIN, min(PITCH_MAX, math.asin(x)))
+    knee_y = hip_y - thigh * math.sin(pitch)
+    shin_drop = knee_y - ankle_height
+    tilt, problem = 0.0, None
+    if shin_drop > shin + 1e-6:
+        problem = f'seat {seat_height:.2f} m is too high: the feet would hang {100 * (shin_drop - shin):.0f} cm above the floor'
+    else:
+        tilt = math.acos(min(1.0, shin_drop / shin))
+        if tilt > TILT_MAX:
+            problem = f'seat {seat_height:.2f} m is too low to sit on with the feet on the floor (a squat)'
+    hip_flex = math.pi / 2 - pitch
+    return {'hipY': hip_y, 'thighPitch': pitch, 'hipFlex': hip_flex, 'shinTilt': tilt, 'kneeFlex': hip_flex - tilt,
+            'footForward': thigh * math.cos(pitch) + shin * math.sin(tilt), 'problem': problem}
+
+
+def leg_chain(rig, floor_z=0.0):
+    """Standing leg chain of a grounded rig in its rest pose (m, heights above floor_z): the inputs of seated_legs."""
+    b = rig.data.bones
+    mw = rig.matrix_world
+    out = []
+    for s in 'LR':
+        hip = mw @ b[f'upperleg01.{s}'].head_local
+        knee = mw @ b[f'lowerleg01.{s}'].head_local
+        ankle = mw @ b[f'lowerleg02.{s}'].tail_local
+        out.append((hip.z - floor_z, (knee - hip).length, (ankle - knee).length, ankle.z - floor_z))
+    return tuple(sum(v[i] for v in out) / 2 for i in range(4))
+
+
+def sit(rig, legs, seat_xy, seat_z):
+    """Seat a posed rig: thighs forward and down by the thigh pitch, shins tilted, feet kept flat, the hip joints
+    centred over seat_xy at legs['hipY'] above the floor (seat_z is the floor height under the seat). The torso keeps
+    whatever the idle put on it (upright). Call after the idle/arm pose, before IK contact (it moves the root)."""
+    R = rig.matrix_world.to_3x3().normalized()
+    inv = R.inverted()
+    fwd = R @ Vector((0, -1, 0))  # the rig faces -Y
+    pitch, tilt = legs['thighPitch'], legs['shinTilt']
+    for s in 'LR':
+        pb = rig.pose.bones
+        bpy.context.view_layer.update()
+        foot = (pb[f'foot.{s}'].tail - pb[f'foot.{s}'].head).normalized() if f'foot.{s}' in pb else None
+        thigh_dir = (fwd * math.cos(pitch) + Vector((0, 0, -math.sin(pitch)))).normalized()
+        shin_dir = (fwd * math.sin(tilt) + Vector((0, 0, -math.cos(tilt)))).normalized()
+        pose.aim(rig, f'upperleg01.{s}', inv @ thigh_dir)
+        pose.aim(rig, f'upperleg02.{s}', inv @ thigh_dir)
+        pose.aim(rig, f'lowerleg01.{s}', inv @ shin_dir)
+        pose.aim(rig, f'lowerleg02.{s}', inv @ shin_dir)
+        if foot is not None:
+            pose.aim(rig, f'foot.{s}', foot)  # flat on the floor as it stood
+    bpy.context.view_layer.update()
+    hips = [rig.matrix_world @ rig.pose.bones[f'upperleg01.{s}'].head for s in 'LR']
+    mid = (hips[0] + hips[1]) / 2
+    goal = Vector((seat_xy[0], seat_xy[1], seat_z + legs['hipY']))
+    rig.location += (goal - mid)
+    bpy.context.view_layer.update()

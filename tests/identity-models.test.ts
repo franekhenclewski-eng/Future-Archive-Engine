@@ -14,7 +14,7 @@ import { Logger } from '../src/core/logger.js';
 import { QUALITY } from '../src/engines/render/index.js';
 import { ASSET_PREFIX, buildPayload, resolveServedFile } from '../src/engines/render/host/render-shot.js';
 import { characters } from '../src/engines/character/index.js';
-import { IDENTITY_SOURCES, identityAsset, identityAssetName, identitySourceHash, staleIdentityAssets } from '../src/engines/cycles/index.js';
+import { IDENTITY_SOURCES, identityAsset, identityAssetName, identitySourceHash, pruneSuperseded, staleIdentityAssets } from '../src/engines/cycles/index.js';
 import { PY_DIR } from '../src/engines/cycles/blender.js';
 import { cinematicCast, prepareIdentityModels, shotModels } from '../src/pipeline/identity-models.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
@@ -106,6 +106,20 @@ describe('identity models: superseded assets', () => {
     for (const n of [cur, old, other, `${old}.partial-123`, 'test']) fs.mkdirSync(path.join(root, n));
     expect(staleIdentityAssets(def, root, cur)).toEqual([old]);
     expect(staleIdentityAssets(def, path.join(root, 'missing'), cur)).toEqual([]);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('keeps the asset just built even when the sources changed during the build', () => {
+    // regression: the pruning after a build recomputed the current name from the (edited) sources and deleted the
+    // model the same run then requested (HTTP 404 in lookdev-cycles, 2026-12-04)
+    const def = characters['operator-ops11'];
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-ids-'));
+    const built = identityAssetName(def, 'cccccccccccc');
+    const older = identityAssetName(def, 'dddddddddddd');
+    for (const n of [built, older]) fs.mkdirSync(path.join(root, n));
+    expect(built).not.toBe(identityAssetName(def)); // the sources "moved on"
+    expect(pruneSuperseded(def, built, root)).toEqual([older]);
+    expect(fs.readdirSync(root)).toEqual([built]);
     fs.rmSync(root, { recursive: true, force: true });
   });
 });

@@ -20,6 +20,7 @@ import { labelTexture } from '../../render/runtime/textures.js';
 import { buildHand, GRIPS, type HandRig, type HandPose } from './hand.js';
 import { solveArm, type ArmChain } from './ik.js';
 import { SkinnedIdentity, hideProcedural } from './skinned.js';
+import { seatedLegs } from '../posture.js';
 import { buildHair, buildHead, type Face } from './body.js';
 import { dress, gear, headgear, shoe, type Tailor } from './outfits.js';
 import * as C from './clips.js';
@@ -378,6 +379,15 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
   const envId = ctx.envId;
   const actions = [...placement.actions].sort((a, b) => a.start - b.start);
   const targetOf = (ref: unknown): THREE.Vector3 | undefined => (ref === undefined ? undefined : ctx.anchor(ref as never));
+  // seated posture: leg angles from the shared geometry (posture.ts), for this rig's proportions
+  const sitAction = actions.find((a) => a.clip === 'sit' && a.target !== undefined);
+  const seated = (() => {
+    if (!sitAction) return null;
+    const P = PROPORTIONS;
+    const seat = targetOf(sitAction.target)!.y;
+    const legs = seatedLegs({ hipHeight: (P.pelvis + P.hipY) * H, thigh: P.thigh * H, shin: P.shin * H, ankleHeight: P.ankle * H }, seat, H);
+    return { ...legs, drop: P.pelvis + P.hipY - legs.hipY / H };
+  })();
   const weightOf = (a: CharacterAction, t: number) => {
     if (t < a.start) return 0;
     const inW = smoothstep(a.start, a.start + BLEND, t);
@@ -402,7 +412,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     }
     for (const a of actions) {
       const w = weightOf(a, t);
-      if (w <= 0 || a.clip === 'look' || a.clip === 'look-around' || a.clip === 'walk') continue;
+      if (w <= 0 || a.clip === 'look' || a.clip === 'look-around' || a.clip === 'walk' || a.clip === 'sit') continue;
       const target = targetOf(a.target);
       if (target && !loco.walking) {
         const u = t - a.start;
@@ -569,12 +579,17 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
       const k = clamp((turnRate - 0.35) / 1.5);
       pose = C.blendPose(pose, C.walkClip(Math.abs(heading) / 1.1, 0.35, t, seed), k);
     }
+    // sitting is a state, not a transition: fully seated inside [start, end) (sitting down / standing up are not
+    // animated; the validator says so when a sit starts or ends inside a shot)
+    const sitW = seated && t >= sitAction!.start && (sitAction!.end === undefined || t < sitAction!.end) ? 1 : 0;
+    if (seated) pose = C.seatedLayer(pose, seated, sitW);
     if (lean > 0) {
-      pose.r.spine[0] += lean * 0.6;
+      // seated, the lean comes from the spine alone (the thighs rest on the seat)
+      pose.r.spine[0] += lean * (0.6 + 0.35 * sitW);
       pose.r.chest[0] += lean * 0.25;
-      pose.r.hipL[0] -= lean * 0.35;
-      pose.r.hipR[0] -= lean * 0.35;
-      pose.back -= lean * 0.04;
+      pose.r.hipL[0] -= lean * 0.35 * (1 - sitW);
+      pose.r.hipR[0] -= lean * 0.35 * (1 - sitW);
+      pose.back -= lean * 0.04 * (1 - sitW);
     }
     // held prop: grip and carrying posture unless a full-body clip owns the arm
     const fullBody = actions.some((a) => ['recoil', 'shield-eyes', 'listen', 'point', 'press', 'operate'].includes(a.clip) && weightOf(a, t) > 0.5);

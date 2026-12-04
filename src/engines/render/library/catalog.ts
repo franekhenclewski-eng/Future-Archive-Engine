@@ -37,6 +37,8 @@ export interface PropEntry {
   size: Vec3;
   /** Documented static parameters (placement.params). */
   params?: Record<string, string>;
+  /** Seats only: height of the sitting surface above the prop's origin (m), the y of a `sit` target on it. */
+  seatHeight?: number;
 }
 
 export const POST_CONTROLS: Record<string, string> = {
@@ -434,9 +436,10 @@ export const props: Record<string, PropEntry> = {
   },
   'office-chair': {
     id: 'office-chair',
-    description: 'Worn swivel chair. params.tipped=true lays it on its side.',
+    description: 'Worn swivel chair. params.tipped=true lays it on its side. Sitting surface 0.51 m (sit target y).',
     controls: {},
     size: [0.6, 1.0, 0.6],
+    seatHeight: 0.51,
   },
   'equipment-case': {
     id: 'equipment-case',
@@ -468,7 +471,7 @@ export const props: Record<string, PropEntry> = {
   },
   'gas-cylinders': { id: 'gas-cylinders', description: 'Chained cluster of gas cylinders.', controls: {}, size: [0.8, 1.55, 0.3], params: { count: 'Number of cylinders (default 3)' } },
   'tool-cart': { id: 'tool-cart', description: 'Red rolling tool chest with tools on top.', controls: {}, size: [0.75, 0.9, 0.45] },
-  stool: { id: 'stool', description: 'Lab/operator stool with backrest.', controls: {}, size: [0.45, 1.05, 0.45] },
+  stool: { id: 'stool', description: 'Lab/operator stool with backrest. Sitting surface 0.65 m (sit target y).', controls: {}, size: [0.45, 1.05, 0.45], seatHeight: 0.65 },
   microscope: { id: 'microscope', description: 'Binocular laboratory microscope (bench-top, place at bench height).', controls: {}, size: [0.22, 0.48, 0.3] },
   centrifuge: { id: 'centrifuge', description: 'Bench-top centrifuge with a lit display.', controls: {}, size: [0.55, 0.35, 0.6] },
   incubator: { id: 'incubator', description: 'Glass-door incubator with culture dishes.', controls: {}, size: [0.7, 0.85, 0.7] },

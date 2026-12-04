@@ -300,6 +300,31 @@ export function crouchClip(t: number): Pose {
   return p;
 }
 
+/**
+ * Seated posture as a leg layer (posture.ts seatedLegs): thighs forward, shins to the floor, pelvis lowered to the
+ * seated hip height; arms, spine and head keep what the actions blended. `w` fades it in and out.
+ */
+export function seatedLayer(p: Pose, legs: { hipFlex: number; kneeFlex: number; shinTilt: number; drop: number }, w: number): Pose {
+  if (w <= 0) return p;
+  const q = clonePose(p);
+  const mix = (a: number, b: number) => a + (b - a) * w;
+  for (const s of ['L', 'R'] as const) {
+    const hip = q.r[`hip${s}`];
+    const knee = q.r[`knee${s}`];
+    const ankle = q.r[`ankle${s}`];
+    const toe = q.r[`toe${s}`];
+    q.r[`hip${s}`] = [mix(hip[0], -legs.hipFlex), mix(hip[1], 0), mix(hip[2], 0)];
+    q.r[`knee${s}`] = [mix(knee[0], legs.kneeFlex), mix(knee[1], 0), mix(knee[2], 0)];
+    q.r[`ankle${s}`] = [mix(ankle[0], legs.shinTilt), mix(ankle[1], 0), mix(ankle[2], 0)];
+    q.r[`toe${s}`] = [mix(toe[0], 0), toe[1], toe[2]];
+  }
+  q.drop = mix(q.drop, legs.drop);
+  q.back = mix(q.back, 0);
+  q.side = mix(q.side, 0);
+  q.bob = mix(q.bob, 0);
+  return q;
+}
+
 /** Kneel on the right knee, left foot planted — inspecting something low. */
 export function kneelClip(t: number): Pose {
   const p = restPose();

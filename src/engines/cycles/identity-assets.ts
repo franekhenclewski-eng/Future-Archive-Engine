@@ -72,10 +72,18 @@ export async function ensureIdentityAsset(def: CharacterDef, blender: string, lo
   fs.rmSync(a.dir, { recursive: true, force: true });
   fs.renameSync(tmp, a.dir);
   log?.info('identity asset built', { identity: def.id, seconds: Math.round((Date.now() - t0) / 1000), bytes: fs.statSync(a.glb).size });
-  const pruned = staleIdentityAssets(def);
-  for (const old of pruned) fs.rmSync(path.join(IDENTITY_ASSET_ROOT(), old), { recursive: true, force: true });
+  // keep the asset just built even if the sources changed during the build (its name was fixed when it started;
+  // recomputing it here once deleted the model this very run was about to serve)
+  const pruned = pruneSuperseded(def, a.name);
   if (pruned.length) log?.info('removed superseded identity assets', { identity: def.id, removed: pruned });
   return a;
+}
+
+/** Delete every complete asset of this identity except `keep` (the one just built); returns the names removed. */
+export function pruneSuperseded(def: CharacterDef, keep: string, root = IDENTITY_ASSET_ROOT()): string[] {
+  const pruned = staleIdentityAssets(def, root, keep);
+  for (const old of pruned) fs.rmSync(path.join(root, old), { recursive: true, force: true });
+  return pruned;
 }
 
 /**

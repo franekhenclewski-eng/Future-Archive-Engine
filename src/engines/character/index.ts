@@ -6,3 +6,4 @@ export { manifest } from './manifest.js';
 export { characters, OUTFIT_BASES, HEADGEAR, GEAR, type CharacterDef, type Outfit } from './characters.js';
 export { evaluateLocomotion, footstepTimes, STEP_LENGTH, DEFAULT_WALK_SPEED } from './locomotion.js';
 export { identityHash, stableJson, cinematicIdentities, cinematicIdentitiesJson, IDENTITIES_FILE, type CinematicIdentityRecord } from './identity.js';
+export { seatedLegs, seatedShoulder, HIP_ABOVE_SEAT, type LegChain, type SeatedLegs } from './posture.js';

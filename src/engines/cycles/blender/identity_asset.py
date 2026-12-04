@@ -30,7 +30,7 @@ import materials  # noqa: E402
 import mh  # noqa: E402
 import pose  # noqa: E402
 
-ASSET_VERSION = 1
+ASSET_VERSION = 2  # 2: sheen colour = tint x weight (sheen_from_spec)
 
 
 def _w(rig, bone, end='head'):
@@ -117,6 +117,43 @@ def measure(rig, body, rec):
     return out
 
 
+def patch_glb(path, fn):
+    """Rewrite the JSON chunk of a GLB in place: fn(doc) edits the glTF document."""
+    import struct
+    with open(path, 'rb') as f:
+        data = f.read()
+    magic, version, _ = struct.unpack_from('<III', data, 0)
+    jlen, jtype = struct.unpack_from('<II', data, 12)
+    assert magic == 0x46546C67 and jtype == 0x4E4F534A, 'not a GLB with a JSON chunk'
+    doc = json.loads(data[20:20 + jlen])
+    fn(doc)
+    js = json.dumps(doc, separators=(',', ':')).encode()
+    js += b' ' * ((4 - len(js) % 4) % 4)
+    rest = data[20 + jlen:]
+    out = struct.pack('<III', magic, version, 12 + 8 + len(js) + len(rest)) + struct.pack('<II', len(js), jtype) + js + rest
+    with open(path, 'wb') as f:
+        f.write(out)
+
+
+def sheen_from_spec(specs):
+    """glTF KHR_materials_sheen has no weight: the sheen colour IS the weight (tint x weight). Blender 4.5's exporter
+    writes the Sheen Tint (white) and drops Sheen Weight, so a 0.35 fabric sheen became a full white sheen that
+    Three.js draws as a light-grey suit (parity run 2026-12-04, renderer luminance ratio 1.6). Set it from the spec."""
+    def fix(doc):
+        for m in doc.get('materials', []):
+            ext = m.get('extensions', {})
+            if 'KHR_materials_sheen' not in ext:
+                continue
+            spec = specs.get(m['name']) or specs.get(m['name'][4:] if m['name'].startswith('fae_') else '') or {}
+            w = float(spec.get('sheen', 0.0))
+            if w <= 0:
+                del ext['KHR_materials_sheen']
+                continue
+            tint = ext['KHR_materials_sheen'].get('sheenColorFactor', [1.0, 1.0, 1.0])
+            ext['KHR_materials_sheen']['sheenColorFactor'] = [round(c * w, 4) for c in tint]
+    return fix
+
+
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:]
     ident, out_dir = argv[0], argv[1]
@@ -156,6 +193,7 @@ def main():
     glb = os.path.join(out_dir, 'model.glb')
     bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=False, export_apply=True, export_skins=True,
                               export_animations=False, export_rest_position_armature=False, export_extras=True, export_yup=True)
+    patch_glb(glb, sheen_from_spec(specs))
     tris = 0
     dg = bpy.context.evaluated_depsgraph_get()
     for o in worn:
