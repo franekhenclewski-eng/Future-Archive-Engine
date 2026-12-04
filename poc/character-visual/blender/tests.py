@@ -1,0 +1,226 @@
+"""
+Tests of the Blender character PoC. Run headless (about 1–2 minutes on 4 vCPU):
+  blender -b --factory-startup --python poc/character-visual/blender/tests.py
+Exit code 0 = all passed. Each test prints PASS/FAIL with its measured value; nothing here is a visual judgement.
+"""
+import hashlib
+import json
+import math
+import os
+import sys
+import tempfile
+import time
+import traceback
+
+import bpy
+from mathutils import Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import costume  # noqa: E402
+import identity  # noqa: E402
+import materials  # noqa: E402
+import mh  # noqa: E402
+import pose  # noqa: E402
+import scenes  # noqa: E402
+
+REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
+results = []
+
+
+def test(fn):
+    def run():
+        t0 = time.time()
+        try:
+            msg = fn() or ''
+            results.append((fn.__name__, True, msg))
+            print(f'PASS {fn.__name__} {msg} ({time.time() - t0:.1f}s)', flush=True)
+        except Exception as e:  # noqa: BLE001
+            results.append((fn.__name__, False, str(e)))
+            print(f'FAIL {fn.__name__}: {e}', flush=True)
+            traceback.print_exc()
+    run.__name__ = fn.__name__
+    return run
+
+
+def fresh():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    materials._cache.clear()
+
+
+@test
+def test_assets_match_manifest():
+    man = json.load(open(os.path.join(HERE, '..', 'assets.manifest.json')))
+    n = 0
+    for a in man['assets']:
+        for f in a.get('files', []):
+            path = os.path.join(REPO, f['path'])
+            assert os.path.exists(path), f'missing {f["path"]} (run poc/character-visual/fetch_assets.sh)'
+            h = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+            assert h == f['sha256'], f'sha256 mismatch {f["path"]}'
+            n += 1
+        assert a['licence'], f'no licence for {a["id"]}'
+    return f'{n} files verified'
+
+
+@test
+def test_skeleton_and_weights():
+    fresh()
+    rig, body = mh.build(name='T', gender=0.5)
+    bones = rig.data.bones
+    assert len(bones) == 163, f'{len(bones)} bones'
+    for b in ('head', 'neck01', 'spine05', 'upperarm01.L', 'lowerarm02.R', 'wrist.L', 'finger2-3.R', 'upperleg01.L', 'lowerleg02.R', 'foot.L'):
+        assert b in bones, f'missing bone {b}'
+    assert bones['lowerarm01.L'].parent.name == 'upperarm02.L'
+    unweighted = [v.index for v in body.data.vertices if sum(g.weight for g in v.groups) < 1e-3]
+    assert not unweighted, f'{len(unweighted)} unweighted vertices'
+    h = mh.height_of(body)
+    assert 1.5 < h < 2.05, f'height {h:.2f} m'
+    return f'163 bones, all {len(body.data.vertices)} vertices weighted, height {h:.3f} m'
+
+
+@test
+def test_costume_roles():
+    out = []
+    for role in costume.ROLES:
+        fresh()
+        rig, body = mh.build(name='T', gender=0.5)
+        suit, parts = costume.dress(rig, body, role)
+        assert suit.parent == rig and any(m.type == 'ARMATURE' for m in suit.modifiers)
+        assert body.hide_render, 'naked body must not render under the suit'
+        for p in parts:
+            assert p.parent == rig, f'{p.name} not attached to the rig'
+            assert p.parent_type == 'BONE' or any(m.type == 'ARMATURE' for m in getattr(p, 'modifiers', [])), f'{p.name} neither bone-parented nor skinned'
+            for slot in getattr(p.data, 'materials', []):
+                assert slot is not None, f'{p.name} has an empty material slot'
+        used = {p.material_index for p in suit.data.polygons}
+        assert {0, 1, 2, 4} <= used, f'suit material zones {used}'
+        out.append(f'{role}:{len(parts)} parts')
+    return ', '.join(out)
+
+
+@test
+def test_materials_have_flat_fallback():
+    fresh()
+    ms = [materials.fabric('f', (0.5, 0.5, 0.5)), materials.rubber('r', (0.1, 0.1, 0.1)), materials.painted('p', (0.6, 0.6, 0.6)),
+          materials.metal('m', (0.6, 0.6, 0.6)), materials.visor('v', 'gold'), materials.emissive('e', (0, 1, 1), 3)]
+    for m in ms:
+        assert m.use_nodes and any(n.type == 'BSDF_PRINCIPLED' for n in m.node_tree.nodes), m.name
+        assert 'fae_emit' in m, f'{m.name} lacks the flat PBR record used for glTF export'
+    assert materials.fabric('f', (0.1, 0.1, 0.1)) is ms[0], 'material cache'
+    return f'{len(ms)} materials'
+
+
+@test
+def test_identity_hash():
+    a1 = identity.identity_hash('researcher-hb04')
+    a2 = identity.identity_hash('researcher-hb04')
+    b = identity.identity_hash('operator-ops11')
+    assert a1 == a2, 'hash not deterministic'
+    assert a1 != b, 'different characters share a hash'
+    return f'researcher {a1}, operator {b}'
+
+
+@test
+def test_placement_ground_contact():
+    fresh()
+    rig, suit = scenes.character('Researcher', 'researcher-hb04')
+    scenes.place(rig, suit, 1.0, 2.0, 40)
+    scenes.stand(rig, 'R', t=0.3)
+    scenes.ground_all(rig)
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    low = min(min((o.evaluated_get(dg).matrix_world @ v.co).z for v in o.evaluated_get(dg).data.vertices)
+              for o in bpy.data.objects if o.type == 'MESH' and o.parent == rig and not o.hide_render)
+    assert abs(low) < 0.001, f'lowest point at {low * 1000:.1f} mm'
+    assert abs(rig.location.x - 1.0) < 1e-6 and abs(rig.location.y - 2.0) < 1e-6
+    return f'lowest worn point {low * 1000:.2f} mm'
+
+
+@test
+def test_interaction_contact():
+    fresh()
+    scenes.scene_b(1.5)
+    a = bpy.data.objects['ResearcherRig']
+    err = a['fae_contact_mm']
+    assert err < 5.0, f'fingertip-to-key {err:.1f} mm'
+    return f'fingertip-to-key {err:.1f} mm'
+
+
+@test
+def test_walk_footlock_and_knees():
+    fresh()
+    rig, suit = scenes.character('Researcher', 'researcher-hb04')
+    ws = scenes.walk(rig, suit, start=(0, 0, 0), heading_deg=0, frames=(1, 52))
+    assert ws['fae_footlock_mm'] < 5.0, f'foot drift {ws["fae_footlock_mm"]:.1f} mm'
+    assert ws['fae_reach_contact_mm'] < 5.0, f'leg reach in contact {ws["fae_reach_contact_mm"]:.1f} mm'
+    bad = 0
+    for fr in range(1, 53):
+        bpy.context.scene.frame_set(fr)
+        P = rig.pose.bones
+        for s in 'LR':
+            hip, knee, ank = P[f'upperleg01.{s}'].head, P[f'lowerleg01.{s}'].head, P[f'foot.{s}'].head
+            axis = (ank - hip).normalized()
+            off = (knee - hip) - axis * (knee - hip).dot(axis)
+            if off.length > 0.01 and off.y > 0:  # rig faces -Y: a bent knee must point forward
+                bad += 1
+    assert bad == 0, f'{bad} knee frames point backwards'
+    return f'drift {ws["fae_footlock_mm"]:.1f} mm, contact reach {ws["fae_reach_contact_mm"]:.1f} mm, knees forward in 104/104 leg-frames'
+
+
+@test
+def test_camera_frames_character():
+    from bpy_extras.object_utils import world_to_camera_view
+    fresh()
+    scenes.scene_a(0.0)
+    sc = bpy.context.scene
+    scenes.render_settings(8)
+    cam = sc.camera
+    assert cam.data.sensor_fit == 'VERTICAL' and sc.render.resolution_x == 1080 and sc.render.resolution_y == 1920
+    assert cam.data.dof.use_dof and cam.data.dof.focus_object is not None
+    rig = bpy.data.objects['ResearcherRig']
+    bpy.context.view_layer.update()  # camera/rig world matrices are stale until the depsgraph is evaluated
+    for b in ('head', 'foot.L', 'foot.R'):
+        p = world_to_camera_view(sc, cam, rig.matrix_world @ rig.pose.bones[b].head)
+        assert 0.02 < p.x < 0.98 and 0.02 < p.y < 0.98 and p.z > 0, f'{b} outside the frame {tuple(round(c, 2) for c in p)}'
+    return 'head and both feet inside the 9:16 frame'
+
+
+@test
+def test_renderer_smoke():
+    fresh()
+    scenes.scene_a(0.0)
+    scenes.render_settings(1, 54, 96)
+    sc = bpy.context.scene
+    out = os.path.join(tempfile.mkdtemp(), 'smoke.png')
+    sc.render.filepath = out
+    bpy.ops.render.render(write_still=True)
+    assert os.path.getsize(out) > 1000, 'empty render'
+    return f'Cycles CPU rendered {os.path.getsize(out)} bytes'
+
+
+@test
+def test_version_compatibility():
+    assert bpy.app.version >= (4, 5, 0), f'Blender {bpy.app.version_string}; the PoC targets 4.5 LTS'
+    fresh()
+    m = bpy.data.materials.new('x')
+    m.use_nodes = True
+    b = m.node_tree.nodes['Principled BSDF']
+    for i in ('Sheen Weight', 'Coat Weight', 'Transmission Weight', 'Emission Strength', 'Specular IOR Level'):
+        assert i in b.inputs, f'Principled BSDF lacks {i}'
+    bpy.context.scene.view_settings.view_transform = 'AgX'  # raises if the transform is unavailable
+    for f in ('characters.json', 'assets.manifest.json'):
+        assert json.load(open(os.path.join(HERE, '..', f)))['schema'] == 1, f
+    return f'Blender {bpy.app.version_string}'
+
+
+if __name__ == '__main__':
+    only = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
+    for t in (test_assets_match_manifest, test_skeleton_and_weights, test_costume_roles, test_materials_have_flat_fallback,
+              test_identity_hash, test_placement_ground_contact, test_interaction_contact, test_walk_footlock_and_knees,
+              test_camera_frames_character, test_renderer_smoke, test_version_compatibility):
+        if not only or t.__name__ in only:
+            t()
+    failed = [r for r in results if not r[1]]
+    print(f'RESULT {len(results) - len(failed)}/{len(results)} passed', flush=True)
+    sys.exit(1 if failed else 0)
