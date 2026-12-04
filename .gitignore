@@ -9,3 +9,5 @@ assets/cache/
 .env
 .env.*
 !.env.example
+# Python bytecode (Blender PoC scripts)
+__pycache__/

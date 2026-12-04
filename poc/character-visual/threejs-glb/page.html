@@ -1,0 +1,68 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><style>html,body{margin:0;background:#000}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head>
+<body>
+<script type="module">
+// Scene A of the character benchmark rebuilt in Three.js around the SAME character mesh exported from Blender
+// (renderer vs asset isolation). Coordinates: Blender (x, y, z) -> three (x, z, -y).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const p = new URLSearchParams(location.search);
+const W = +p.get('w') || 540, H = +p.get('h') || 960;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setSize(W, H);
+r.shadowMap.enabled = true;
+r.shadowMap.type = THREE.PCFSoftShadowMap;
+r.toneMapping = THREE.AgXToneMapping;
+r.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(r.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x020304);
+scene.fog = new THREE.FogExp2(0x0b1416, 0.06);
+const pm = new THREE.PMREMGenerator(r);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.25;
+const B = (x, y, z) => new THREE.Vector3(x, z, -y);
+const std = (c, rough = 0.5, metal = 0, emi = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal, emissive: emi ? c : 0x000000, emissiveIntensity: emi });
+const add = (geo, mat, pos, cast = true) => { const m = new THREE.Mesh(geo, mat); m.position.copy(pos); m.castShadow = cast; m.receiveShadow = true; scene.add(m); return m; };
+// room: floor, back wall, tanks (same layout as sets.lab())
+add(new THREE.BoxGeometry(14, 0.1, 12), std(0x131516, 0.35), B(0, 0, -0.05), false);
+add(new THREE.BoxGeometry(12, 3.4, 0.1), std(0x1a1d1f, 0.4), B(0, 4.45, 1.7), false);
+add(new THREE.BoxGeometry(0.1, 3.4, 12), std(0x1a1d1f, 0.4), B(-6, 0, 1.7), false);
+for (const x of [-3.2, 0, 3.2]) {
+  add(new THREE.CylinderGeometry(0.5, 0.5, 2.0, 48), std(new THREE.Color(0.1, 0.8, 0.7), 0.2, 0, 1.3), B(x, 3.6, 1.3), false);
+  add(new THREE.CylinderGeometry(0.68, 0.68, 0.32, 48), std(0x080909, 0.4), B(x, 3.6, 0.16));
+  add(new THREE.CylinderGeometry(0.68, 0.68, 0.36, 48), std(0x080909, 0.4), B(x, 3.6, 2.68));
+  const l = new THREE.PointLight(new THREE.Color(0.25, 0.95, 0.85), 6, 0, 2);
+  l.position.copy(B(x, 2.9, 1.4));
+  scene.add(l);
+}
+// key (soft spot from the same place as the Cycles area light) + faint fill
+const key = new THREE.SpotLight(new THREE.Color(0.85, 0.92, 1.0), 30, 0, 0.6, 0.8, 2);
+key.position.copy(B(2.6, 1.3, 2.7));
+key.target.position.copy(B(0.55, 2.05, 1.3));
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.radius = 6;
+scene.add(key, key.target);
+const fill = new THREE.DirectionalLight(new THREE.Color(0.6, 0.75, 0.9), 0.15);
+fill.position.copy(B(-0.8, -0.6, 1.4));
+scene.add(fill);
+const cam = new THREE.PerspectiveCamera(2 * Math.atan(18 / 40) * 180 / Math.PI, W / H, 0.05, 200);
+cam.position.copy(B(1.36, -0.2, 0.9));
+cam.lookAt(B(0.52, 2.05, 1.02));
+new GLTFLoader().load(p.get('glb'), (g) => {
+  g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  scene.add(g.scene);
+  const t0 = performance.now();
+  r.render(scene, cam);
+  r.getContext().finish();
+  window.__renderMs = performance.now() - t0;
+  window.__done = true;
+}, undefined, (e) => { window.__error = String(e); window.__done = true; });
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+{
+  "_comment": "Character identities for the PoC. An identity is everything that must stay the same between shots: body parameters, role (costume modules + colours), marking. identity.py hashes this record; a render records the hash so continuity can be checked.",
+  "schema": 1,
+  "characters": {
+    "researcher-hb04": {
+      "displayName": "Researcher HB-04",
+      "body": {
+        "gender": 0.0,
+        "height": 0.5,
+        "muscle": 0.55,
+        "weight": 0.5,
+        "proportions": 0.5
+      },
+      "role": "researcher",
+      "costumeVersion": "0.1.0"
+    },
+    "operator-ops11": {
+      "displayName": "Operator OPS-11",
+      "body": {
+        "gender": 1.0,
+        "height": 0.6,
+        "muscle": 0.6,
+        "weight": 0.5,
+        "proportions": 0.5
+      },
+      "role": "operator",
+      "costumeVersion": "0.1.0"
+    },
+    "security-sec02": {
+      "displayName": "Security SEC-02",
+      "body": {
+        "gender": 1.0,
+        "height": 0.7,
+        "muscle": 0.75,
+        "weight": 0.55,
+        "proportions": 0.5
+      },
+      "role": "security",
+      "costumeVersion": "0.1.0"
+    }
+  }
+}
