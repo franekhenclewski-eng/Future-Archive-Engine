@@ -159,17 +159,23 @@ export const CharacterPlacement = z.object({
   actions: z.array(CharacterAction).default([]),
   /**
    * Framing intent, checked by the framing preflight and QC:
-   *  required  — must be seen in the shot (default)
+   *  required  — must be seen in the shot (when omitted; optional without a default so the spec hash is stable)
    *  optional  — may be in or out of frame
    *  offscreen — deliberately out of frame (present in the scene, e.g. for footsteps or a reflection)
    */
-  framing: z.enum(['required', 'optional', 'offscreen']).default('required'),
+  framing: z.enum(['required', 'optional', 'offscreen']).optional(),
 });
 export type CharacterPlacement = z.infer<typeof CharacterPlacement>;
 
 export const LightingSpec = z.object({
   preset: z.string().min(1),
   exposure: z.number().positive().default(1),
+  /**
+   * What the darkness or brightness of the shot is meant to be (omitted = normal). QC accepts a dark frame in a
+   * low-key shot only while the subject still reads, and tolerates more clipped white in a high-key shot.
+   * Optional without a default so that adding it does not change the hash (and approval) of existing specs.
+   */
+  intent: z.enum(['normal', 'low-key', 'high-key']).optional(),
 });
 
 // ---------------------------------------------------------------- audio

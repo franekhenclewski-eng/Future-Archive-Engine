@@ -17,7 +17,7 @@
 ## Dependencies
 
 audio (loudness, voice tiers), editing (layout boxes), story (critique), models (Whisper ASR for intelligibility),
-lib/media, core (`imageQc` thresholds in style.ts). Env: `FAE_OFFLINE` (ASR skipped with a WARN if the model is not
+lib/media, core (`imageQc` and `lightingQc` thresholds in style.ts). Env: `FAE_OFFLINE` (ASR skipped with a WARN if the model is not
 cached).
 
 ## Errors and logging
@@ -27,12 +27,22 @@ get a green report.
 
 ## Tests
 
-`tests/pipeline-v2.test.ts` (exposure, framing, dead-air analysis), `tests/audio.test.ts`.
+`tests/pipeline-v2.test.ts` (exposure, framing, dead-air analysis), `tests/lighting-qc.test.ts` (lighting intent,
+subject readability, insert clipping), `tests/narration-qc.test.ts`, `tests/framing.test.ts`, `tests/audio.test.ts`.
 
 ## Changelog
 
 - 2.0.0 — per-shot exposure, scene integrity, character framing, story critique, dead air; readiness separate.
 - 2.0.0+contract 1.0.0 — public entry.
+- 2.1.0+contract 1.1.0 —
+  - `narration-lines` check: every line is classified ok / unclear / missing / truncated / duplicated / misassigned;
+  - `caption-sync` check: caption cues against narration timing;
+  - framing honours each character's framing intent (required / optional / offscreen);
+  - exposure judged against `lighting.intent`: a low-key shot passes dark while its subject reads (subject-window
+    contrast and highlight); insert shots are checked for clipped document/screen detail; high-key tolerates more
+    clipped white;
+  - new exports: `lumaStats`, `subjectWindow`, `centreClipped`, `pickSubject`, `EXPOSURE_ACCEPTED`,
+    `intentionalUniformWindows`, `classifyNarrationLine`, `captionSyncIssues`.
 
 ## Versioning and rollback
 

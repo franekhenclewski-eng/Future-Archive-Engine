@@ -4,7 +4,7 @@
  */
 import type { ProductionSpec } from '../../core/schema.js';
 import type { Timeline } from '../../core/timeline.js';
-import { imageQc, deadAirQc } from '../../core/style.js';
+import { imageQc, deadAirQc, lightingQc } from '../../core/style.js';
 import { normaliseWords, wordErrorRate } from '../../integrations/models/index.js';
 
 export interface LumaStats {
@@ -37,6 +37,61 @@ export function lumaStats(px: Uint8Array): LumaStats {
   return { mean: sum / n, p5: pct(0.05), p95: pct(0.95), p99: pct(0.99), crushed: crushed / n, blown: blown / n };
 }
 
+export type LightingIntent = 'normal' | 'low-key' | 'high-key';
+
+/** Readability of the subject region in one frame. */
+export interface SubjectStats {
+  /** highlight − p5 */
+  contrast: number;
+  /** 98th percentile: a rim or key light covers only a few percent of the window */
+  highlight: number;
+  mean: number;
+}
+
+const pctOf = (vals: number[], q: number) => {
+  if (!vals.length) return 0;
+  const s = [...vals].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor(q * s.length))];
+};
+
+/**
+ * Luma statistics of the subject window: head and upper body of a character whose head projects to `headNdc`
+ * (x right, y up, ±1) and who is `height` of the frame height tall. The window is about one body-height wide so a
+ * silhouette is measured against what is behind it.
+ */
+export function subjectWindow(px: Uint8Array, w: number, h: number, headNdc: [number, number], height: number): SubjectStats {
+  const cx = ((headNdc[0] + 1) / 2) * w;
+  const cy = ((1 - headNdc[1]) / 2) * h;
+  const bodyPx = Math.max(0.08, Math.min(1, height)) * h;
+  const halfW = Math.max(6, bodyPx * 0.5);
+  const x0 = Math.max(0, Math.floor(cx - halfW));
+  const x1 = Math.min(w, Math.ceil(cx + halfW));
+  const y0 = Math.max(0, Math.floor(cy - Math.max(4, bodyPx * 0.15)));
+  const y1 = Math.min(h, Math.ceil(cy + Math.max(8, bodyPx * 0.55)));
+  const vals: number[] = [];
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) vals.push(px[y * w + x]);
+  if (!vals.length) return { contrast: 0, highlight: 0, mean: 0 };
+  const hi = pctOf(vals, 0.98);
+  return { contrast: hi - pctOf(vals, 0.05), highlight: hi, mean: vals.reduce((a, v) => a + v, 0) / vals.length };
+}
+
+/** Share of the centre area (lightingQc.insertCentre of width and height) at or above lightingQc.insertClipLuma. */
+export function centreClipped(px: Uint8Array, w: number, h: number): number {
+  const f = lightingQc.insertCentre;
+  const x0 = Math.floor((w * (1 - f)) / 2);
+  const x1 = Math.ceil((w * (1 + f)) / 2);
+  const y0 = Math.floor((h * (1 - f)) / 2);
+  const y1 = Math.ceil((h * (1 + f)) / 2);
+  let n = 0;
+  let c = 0;
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) {
+      n++;
+      if (px[y * w + x] >= lightingQc.insertClipLuma) c++;
+    }
+  return n ? c / n : 0;
+}
+
 export interface ShotExposure {
   shot: string;
   samples: number;
@@ -45,31 +100,87 @@ export interface ShotExposure {
   crushed: number;
   blown: number;
   p99: number;
-  verdict: 'ok' | 'black' | 'dark' | 'crushed' | 'blown' | 'flat';
+  intent: LightingIntent;
+  /** average subject-window contrast and p95 (when a character was in frame) */
+  subject?: { contrast: number; highlight: number; readable: boolean };
+  /** insert shots: share of the centre area clipped */
+  centreClipped?: number;
+  /**
+   * ok · low-key (dark by intent, subject reads: accepted) · black (nothing visible: FAIL) · dark (underexposed) ·
+   * unreadable (low-key, but the subject does not read) · crushed · blown · clipped (document/screen detail lost) · flat
+   */
+  verdict: 'ok' | 'low-key' | 'black' | 'dark' | 'unreadable' | 'crushed' | 'blown' | 'clipped' | 'flat';
+}
+
+export interface ExposureContext {
+  intent?: LightingIntent;
+  /** subject-window stats of the samples that had a visible subject */
+  subject?: SubjectStats[];
+  /** centre clipping per sample (insert shots only) */
+  centreClipped?: number[];
 }
 
 /** Combine a shot's samples (already filtered for intentional flashes/fades) into one verdict. */
-export function exposureVerdict(shot: string, samples: LumaStats[]): ShotExposure {
-  const avg = (f: (s: LumaStats) => number) => samples.reduce((a, s) => a + f(s), 0) / Math.max(1, samples.length);
-  const mean = avg((s) => s.mean);
-  const p99 = avg((s) => s.p99);
-  const contrast = avg((s) => s.p95 - s.p5);
-  const crushed = avg((s) => s.crushed);
-  const blown = avg((s) => s.blown);
+export function exposureVerdict(shot: string, samples: LumaStats[], ctx: ExposureContext = {}): ShotExposure {
+  const avg = <T>(xs: T[], f: (s: T) => number) => xs.reduce((a, s) => a + f(s), 0) / Math.max(1, xs.length);
+  const mean = avg(samples, (s) => s.mean);
+  const p99 = avg(samples, (s) => s.p99);
+  const contrast = avg(samples, (s) => s.p95 - s.p5);
+  const crushed = avg(samples, (s) => s.crushed);
+  const blown = avg(samples, (s) => s.blown);
+  const intent = ctx.intent ?? 'normal';
+  const r = (x: number, d = 1) => Number(x.toFixed(d));
+  let subject: ShotExposure['subject'];
+  if (ctx.subject?.length) {
+    const c = avg(ctx.subject, (s) => s.contrast);
+    const p = avg(ctx.subject, (s) => s.highlight);
+    subject = { contrast: r(c), highlight: r(p), readable: c >= lightingQc.subjectMinContrast && p >= lightingQc.subjectMinHighlight };
+  }
+  const clip = ctx.centreClipped?.length ? avg(ctx.centreClipped, (x) => x) : undefined;
+  // without a character, a low-key frame reads when it has a practical/highlight or real contrast
+  const reads = subject ? subject.readable : p99 >= imageQc.darkP99Luma || contrast >= imageQc.minContrast;
+  const maxBlown = intent === 'high-key' ? lightingQc.highKeyMaxBlown : imageQc.maxBlown;
   let verdict: ShotExposure['verdict'] = 'ok';
   if (!samples.length) verdict = 'ok';
   else if (mean < imageQc.failMeanLuma && p99 < imageQc.failP99Luma) verdict = 'black';
-  else if (blown > imageQc.maxBlown) verdict = 'blown';
-  else if (mean < imageQc.minMeanLuma && p99 < imageQc.darkP99Luma) verdict = 'dark';
-  else if (crushed > imageQc.maxCrushed) verdict = 'crushed';
-  else if (contrast < imageQc.minContrast) verdict = 'flat';
-  const r = (x: number, d = 1) => Number(x.toFixed(d));
-  return { shot, samples: samples.length, mean: r(mean), contrast: r(contrast), crushed: r(crushed, 3), blown: r(blown, 3), verdict, p99: r(p99) };
+  else if (blown > maxBlown) verdict = 'blown';
+  else if (clip !== undefined && clip > lightingQc.insertMaxClipped) verdict = 'clipped';
+  else {
+    const dark = mean < imageQc.minMeanLuma && p99 < imageQc.darkP99Luma;
+    const crush = crushed > imageQc.maxCrushed;
+    if (dark || crush) verdict = intent === 'low-key' ? (reads ? 'low-key' : 'unreadable') : dark ? 'dark' : 'crushed';
+    else if (contrast < imageQc.minContrast && intent !== 'low-key') verdict = 'flat';
+  }
+  return {
+    shot,
+    samples: samples.length,
+    mean: r(mean),
+    contrast: r(contrast),
+    crushed: r(crushed, 3),
+    blown: r(blown, 3),
+    verdict,
+    p99: r(p99),
+    intent,
+    ...(subject ? { subject } : {}),
+    ...(clip !== undefined ? { centreClipped: r(clip, 3) } : {}),
+  };
 }
+
+/**
+ * The character whose readability decides a shot's exposure: the most prominent (tallest on screen) one with a
+ * visible, unoccluded head whose framing intent is not offscreen. Undefined when no such character is in frame.
+ */
+export function pickSubject(shot: ProductionSpec['shots'][number], views: CharacterViewSample['views']) {
+  const intent = new Map(shot.characters.map((c) => [c.cast, c.framing ?? 'required']));
+  return views.filter((v) => v.head && !v.headOccluded && v.headNdc && intent.get(v.cast) !== 'offscreen').sort((a, b) => b.height - a.height)[0];
+}
+
+/** Accepted exposure verdicts (no warning). */
+export const EXPOSURE_ACCEPTED: ReadonlySet<ShotExposure['verdict']> = new Set(['ok', 'low-key']);
 
 export interface CharacterViewSample {
   frame: number;
-  views: Array<{ cast: string; head: boolean; chest: boolean; feet: boolean; headOccluded: boolean; height: number }>;
+  views: Array<{ cast: string; head: boolean; chest: boolean; feet: boolean; headOccluded: boolean; height: number; headNdc?: [number, number] }>;
 }
 
 export interface FramingIssue {

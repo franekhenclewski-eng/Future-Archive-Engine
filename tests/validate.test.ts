@@ -12,6 +12,13 @@ describe('story validation', () => {
     expect(validateSpec(spec)).toEqual([]);
   });
 
+  it('warns when an insert shot is marked low-key (documents and screens must read)', () => {
+    const s = clone(spec);
+    const insert = s.shots.find((x) => x.camera.size === 'insert')!;
+    insert.lighting.intent = 'low-key';
+    expect(validateSpec(s).some((i) => i.severity === 'warning' && i.shot === insert.id && /low-key/.test(i.message))).toBe(true);
+  });
+
   it('rejects a film that does not open with the hook', () => {
     const s = clone(spec);
     s.shots[0].beat = 'setup';

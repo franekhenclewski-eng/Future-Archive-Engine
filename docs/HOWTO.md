@@ -35,10 +35,16 @@ Edit `shots[n].narration[0].text` (and `spoken` if the words differ) in `project
 
 ## Fix a dark or blown-out shot
 
-1. Find it: QC `exposure` lists the shot with its mean luma, crushed and clipped shares.
-2. Look at it: `npm run fae -- stills <id> S07:2.0`.
+1. Find it: QC `exposure` lists the shot with its mean luma, crushed and clipped shares, and (when a character is in
+   frame) whether the subject reads. Before any render: `npm run fae -- exposure <id> [--shot S07]` (draft stills
+   at the QC sample points, judged like QC; ~5 s per shot; stills in `output/<id>/lookdev/exposure/`).
+2. Look at it: `npm run fae -- stills <id> S07:2.0`. Decide: is the darkness meant (a silhouette, an alarm, a
+   blackout) and does the subject still read? Then declare `lighting.intent: "low-key"` — QC accepts it only while
+   the subject reads. If it is not meant, it is underexposure: fix the light.
 3. Fix it in one of two places:
    - **One film:** `shots[n].lighting.exposure` (±0.3 stops keeps continuity) or another lighting preset.
+   - **A clipped document or screen (insert shot):** lower `lighting.exposure` for that shot or the prop's emissive
+     level; QC `clipped` names the share of the page that is pure white.
    - **Every film from the composer:** in `src/engines/story/worlds.ts`, set the stage's `exposure` (by intent, or
      `intent@preset`) or `intentPresets`, then regenerate the draft.
 4. Re-check with `stills` or `lookdev-story`. Thresholds are `imageQc` in `src/core/style.ts`. Change them only

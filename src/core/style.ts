@@ -137,5 +137,23 @@ export const imageQc = {
   minContrast: 22, // p95 − p5 below: flat, muddy image
 } as const;
 
+/**
+ * Lighting intent (shot.lighting.intent) and subject readability. A dark frame is not a defect when it is meant to
+ * be dark and the subject still reads; it is underexposure when the subject region has no contrast or highlight.
+ *  - subject window: the head and upper body of the most prominent required character, from the runtime's head
+ *    position and on-screen height (wide enough to include the background a silhouette reads against);
+ *  - low-key: dark/crushed verdicts are accepted when the window reaches subjectMinHighlight with subjectMinContrast;
+ *  - high-key: allows more clipped white (highKeyMaxBlown) before the shot counts as blown;
+ *  - insert shots (documents, screens, plates): clipped pixels in the centre area destroy legible detail.
+ */
+export const lightingQc = {
+  subjectMinContrast: 18,
+  subjectMinHighlight: 36, // 98th percentile of the subject window
+  highKeyMaxBlown: 0.2,
+  insertCentre: 0.6, // centre area = this share of width and height
+  insertClipLuma: 248, // a document or screen at or above this has lost its texture
+  insertMaxClipped: 0.04, // share of the centre area at or above insertClipLuma
+} as const;
+
 /** Audio QC: a stretch quieter than this (RMS dBFS per frame) for longer than maxSeconds is dead air. */
 export const deadAirQc = { rmsDb: -55, maxSeconds: 1.0 } as const;

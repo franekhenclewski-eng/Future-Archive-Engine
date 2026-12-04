@@ -61,6 +61,19 @@ Rules:
 
   A dark frame with a bright screen or practical in it reads on a phone. A dark frame with nothing bright in it
   does not.
+- **Intentional darkness is declared, not guessed.** `shots[n].lighting.intent` says what the shot is meant to be
+  (`lightingQc` in `style.ts`):
+
+  | Intent | Effect in QC |
+  |---|---|
+  | omitted / `normal` | the table above; a dark shot whose subject reads is still WARN, with a hint to declare intent |
+  | `low-key` | dark / crushed accepted (`low-key`) **only while the subject reads**: in a window around the subject's head and upper body, the 98th percentile reaches 36 and contrast (that minus p5) reaches 18 — a rim light against black passes, a murky figure (`unreadable`) is WARN; without a character, a practical or real contrast must be in frame. Black is FAIL whatever the intent |
+  | `high-key` | up to 20 % clipped white before `blown` |
+
+  Insert shots (documents, screens, plates) must keep their detail: more than 4 % of the centre area (60 % of
+  width and height) at ≥ 248 is `clipped` (WARN). A low-key insert shot is a validator warning.
+  `npm run fae -- exposure <id> [--shot S07]` renders three draft stills per shot and judges them the same way,
+  without a film render.
 - **Faces are visible where the shot is about a face.** Close and reaction shots must show an unoccluded face.
   The runtime projects every character at 25/50/75 % of the shot, and QC blocks production when no face is
   visible.

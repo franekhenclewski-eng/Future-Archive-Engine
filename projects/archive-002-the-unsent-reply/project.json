@@ -894,7 +894,8 @@
       },
       "lighting": {
         "preset": "alert",
-        "exposure": 1.05
+        "exposure": 1.05,
+        "intent": "low-key"
       },
       "tracks": {
         "ctl.alarm": [

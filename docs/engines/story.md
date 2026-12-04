@@ -40,6 +40,9 @@ Validation never throws: it returns issues. `generateStory` throws on an unknown
 - 2.0.0 — nine structures, five worlds, critique and scoring, operator titles, LLM adapter (production upgrade).
 - 2.0.0+contract 1.0.0 — public entry `index.ts`; `Issue`/`countWords` moved to `text.ts` (cycle removed); one
   series narrator from `config/series.json`; validator warns when an episode's voice differs from it.
+- 2.1.0 — the composer stages secondary characters inside the camera frustum (ring search around the subject,
+  camera pull-back and lens variants, checked over the whole camera move) and checks over-the-shoulder offsets;
+  validator warns on a low-key insert shot. Existing specs are unchanged; newly composed films differ.
 
 ## Versioning and rollback
 

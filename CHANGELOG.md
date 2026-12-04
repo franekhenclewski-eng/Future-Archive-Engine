@@ -38,6 +38,42 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
 - The ARCHIVE 002 draft voice changed from `af_bella` to the series voice `af_heart`. Its script is not approved
   yet.
 
+- Story engine 2.1.0: the composer stages secondary characters inside the camera frame and checks
+  over-the-shoulder offsets over the whole camera move (`tests/story-framing.test.ts` covers every world ×
+  structure).
+
+### Production workflow
+- Run policy (`src/pipeline/policy.ts`): final quality needs an approved script and a production narration
+  provider; draft and preview may run with an unapproved script and are labelled UNAPPROVED, which blocks
+  readiness. `--narration` is an explicit, recorded override.
+- Four separate film states (`fae states <id>`): technical QC, production readiness, creative review
+  (`fae review <id> accept|changes`) and final approval. A film can be approved only at final quality and not
+  after "changes requested". Technical PASS never implies approval.
+- Framing preflight stage (`fae framing <id>`): every shot is loaded without rendering and checked against each
+  character's framing intent (`characters[n].framing`: required, optional, offscreen). Blocking at final quality.
+- Exposure preview (`fae exposure <id>`): three draft stills per shot judged like QC, without a film render.
+
+### Quality control (engine 2.1.0)
+- `narration-lines`: every narration line is classified ok, unclear, missing, truncated, duplicated or
+  misassigned from ASR of its window of the mix.
+- `caption-sync`: caption cues against narration timing (±0.12 s).
+- Framing QC honours the framing intent.
+- Exposure is judged against `lighting.intent` (`normal`, `low-key`, `high-key`):
+  - a low-key shot passes dark only while its subject reads (subject-window contrast and highlight);
+  - insert shots are checked for clipped document and screen detail;
+  - thresholds are `lightingQc` in `style.ts` and documented in `docs/VISUAL_BIBLE.md`.
+
+### Films (drafts; no script is approved)
+- ARCHIVE 001 S08: the second operator was ~46° off the lens axis in a ±17.5° frame. Moved into frame, at the
+  note desk. In S04 the operator is marked `offscreen` (the flashlight comes from off screen).
+- ARCHIVE 002 S03, S07 and ARCHIVE 003 S03: restaged so every required character is in frame.
+- ARCHIVE 002 S07 is declared `lighting.intent: "low-key"` (night alarm, rim-lit figure; the subject reads).
+  This is a creative statement for the user to confirm.
+- ARCHIVE 003 S01: exposure 1.05 → 1.35 (the opening walk-in was underexposed; the figures did not read).
+- The recorded script approvals of ARCHIVE 001 and 002 no longer match their specs (stale); both scripts need a
+  fresh approval by the user. The ARCHIVE 002 approval had been recorded by an automated session (`by:
+  claude-autonomous`); because it is stale it has no effect, and it must not be renewed by anyone but the user.
+
 ## 0.2.0 — production upgrade
 
 - **Narration:** Kokoro-82M neural narration; recorded takes aligned with local Whisper; voice tiers in QC; ASR

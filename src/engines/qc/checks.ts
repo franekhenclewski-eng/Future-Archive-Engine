@@ -14,7 +14,21 @@ import { parseRate, probe, run } from '../../lib/media/ffmpeg.js';
 import type { LayoutBox } from '../editing/index.js';
 import { type Cue, type PlacedLine, measureLoudness, PRODUCTION_TIERS } from '../audio/index.js';
 import { spawn } from 'node:child_process';
-import { captionSyncIssues, classifyNarrationLine, deadAir, exposureVerdict, framingIssues, lumaStats, type CharacterViewSample, type LumaStats } from './analysis.js';
+import {
+  captionSyncIssues,
+  centreClipped,
+  classifyNarrationLine,
+  deadAir,
+  EXPOSURE_ACCEPTED,
+  exposureVerdict,
+  framingIssues,
+  lumaStats,
+  pickSubject,
+  subjectWindow,
+  type CharacterViewSample,
+  type LumaStats,
+  type SubjectStats,
+} from './analysis.js';
 import type { Critique } from '../story/index.js';
 import { offline } from '../../core/config.js';
 
@@ -45,9 +59,13 @@ export interface QcInputs {
 }
 
 /** Decode the given frames of a video as small 8-bit luma images (108x192). */
+/** Size of the decoded luma samples (exposure and subject-window analysis). */
+const LUMA_W = 108;
+const LUMA_H = 192;
+
 export function sampleLuma(file: string, frames: number[]): Promise<Map<number, Uint8Array>> {
-  const W = 108;
-  const H = 192;
+  const W = LUMA_W;
+  const H = LUMA_H;
   const wanted = [...new Set(frames)].sort((a, b) => a - b);
   if (!wanted.length) return Promise.resolve(new Map());
   const select = wanted.map((f) => `eq(n\\,${f})`).join('+');
@@ -459,28 +477,53 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     }
   }
 
-  // 13. exposure per shot (decoded final film; flashes and fades excluded)
+  // 13. exposure per shot (decoded final film; flashes and fades excluded), judged against the shot's lighting
+  //     intent: a low-key shot may be dark while its subject reads; insert shots must not clip their detail
   if (fs.existsSync(q.finalFile)) {
+    const KS = [0.25, 0.5, 0.75]; // the same fractions the renderer samples character framing at
     const plan = timeline.shots
-      .flatMap((ts) => [0.25, 0.5, 0.75].map((k) => ({ shot: ts.id, frame: ts.startFrame + Math.min(ts.frames - 1, Math.round(ts.frames * k)) })))
+      .flatMap((ts) => KS.map((k, ki) => ({ shot: ts.id, ki, frame: ts.startFrame + Math.min(ts.frames - 1, Math.round(ts.frames * k)) })))
       .filter((x) => !inAllowed(x.frame / fps));
     const imgs = await sampleLuma(
       q.finalFile,
       plan.map((x) => x.frame),
     );
-    const byShot = new Map<string, LumaStats[]>();
+    const byShot = new Map<string, { luma: LumaStats[]; subject: SubjectStats[]; centre: number[] }>();
     for (const x of plan) {
       const img = imgs.get(x.frame);
-      if (img) byShot.set(x.shot, [...(byShot.get(x.shot) ?? []), lumaStats(img)]);
+      if (!img) continue;
+      const shot = spec.shots.find((s) => s.id === x.shot)!;
+      const acc = byShot.get(x.shot) ?? { luma: [], subject: [], centre: [] };
+      acc.luma.push(lumaStats(img));
+      const views = q.shotStates?.[x.shot]?.framing?.[x.ki]?.views;
+      const subj = views ? pickSubject(shot, views) : undefined;
+      if (subj?.headNdc) acc.subject.push(subjectWindow(img, LUMA_W, LUMA_H, subj.headNdc, subj.height));
+      if (shot.camera.size === 'insert') acc.centre.push(centreClipped(img, LUMA_W, LUMA_H));
+      byShot.set(x.shot, acc);
     }
-    const shots = timeline.shots.map((ts) => exposureVerdict(ts.id, byShot.get(ts.id) ?? []));
+    const shots = timeline.shots.map((ts) => {
+      const a = byShot.get(ts.id);
+      const shot = spec.shots.find((s) => s.id === ts.id)!;
+      return exposureVerdict(ts.id, a?.luma ?? [], { intent: shot.lighting.intent, subject: a?.subject, centreClipped: a?.centre.length ? a.centre : undefined });
+    });
     const black = shots.filter((x) => x.verdict === 'black');
-    const bad = shots.filter((x) => x.verdict !== 'ok' && x.verdict !== 'black');
+    const bad = shots.filter((x) => !EXPOSURE_ACCEPTED.has(x.verdict) && x.verdict !== 'black');
+    const lowKey = shots.filter((x) => x.verdict === 'low-key');
     const fmt = (xs: typeof shots) =>
-      xs.map((x) => `${x.shot} ${x.verdict} (mean ${x.mean}, contrast ${x.contrast}, crushed ${(x.crushed * 100).toFixed(0)}%, clipped ${(x.blown * 100).toFixed(1)}%)`).join('; ');
+      xs
+        .map((x) => {
+          const extra = [
+            x.subject ? `subject contrast ${x.subject.contrast}, highlight ${x.subject.highlight}${x.subject.readable ? ' — reads' : ' — does not read'}` : '',
+            x.centreClipped !== undefined ? `centre clipped ${(x.centreClipped * 100).toFixed(1)}%` : '',
+            x.verdict === 'dark' && x.subject?.readable ? 'set lighting.intent "low-key" if the darkness is intended' : '',
+          ].filter(Boolean);
+          return `${x.shot} ${x.verdict} (mean ${x.mean}, contrast ${x.contrast}, crushed ${(x.crushed * 100).toFixed(0)}%, clipped ${(x.blown * 100).toFixed(1)}%${extra.length ? '; ' + extra.join('; ') : ''})`;
+        })
+        .join('; ');
+    const note = lowKey.length ? ` · low-key by intent, subject reads: ${lowKey.map((x) => x.shot).join(', ')}` : '';
     if (black.length) results.push({ ...fail('exposure', 'Exposure per shot', `effectively black: ${fmt(black)}${bad.length ? `; also ${fmt(bad)}` : ''}`), data: { shots } });
-    else if (bad.length) results.push(warn('exposure', 'Exposure per shot', fmt(bad), { shots }));
-    else results.push(ok('exposure', 'Exposure per shot', `${shots.length} shots within exposure limits (darkest mean ${Math.min(...shots.map((x) => x.mean))})`, { shots }));
+    else if (bad.length) results.push(warn('exposure', 'Exposure per shot', fmt(bad) + note, { shots }));
+    else results.push(ok('exposure', 'Exposure per shot', `${shots.length} shots within exposure limits (darkest mean ${Math.min(...shots.map((x) => x.mean))})${note}`, { shots }));
   }
 
   // 14. scene integrity (runtime diagnostics recorded at render time)

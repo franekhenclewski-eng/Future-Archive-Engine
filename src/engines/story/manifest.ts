@@ -5,7 +5,7 @@ export const manifest: EngineManifest = {
   id: 'story',
   kind: 'engine',
   name: 'Story engine',
-  version: '2.0.0',
+  version: '2.1.0',
   contract: '1.0.0',
   purpose: 'Turns a topic into a validated ProductionSpec: structures × worlds × stage tables → composer → critique → scoring; validator for any spec.',
   entry: 'src/engines/story/index.ts',

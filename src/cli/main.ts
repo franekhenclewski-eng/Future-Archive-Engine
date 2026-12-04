@@ -59,6 +59,7 @@ Production
   stills <id> S01:1.5 S02:2 [--quality q]               render look-dev stills
   framing <id> [--shot S08[,S09]]                       framing preflight: where each character lands, no rendering
                                                         (exit 1 on blocking issues)
+  exposure <id> [--shot S07] [--quality draft|preview]  exposure preview: 3 stills per shot judged like QC (lighting intent)
   status <id>                                           approvals, cached shots, last runs
 
 Models (free, local, CPU)
@@ -280,7 +281,7 @@ async function main() {
         const parts = shotSpec.characters.map((c) => {
           const vs = samples.map((x) => x.views.find((v) => v.cast === c.cast));
           const seen = vs.filter((v) => v && (v.head || v.chest)).length;
-          return `${c.cast}[${c.framing}] ${seen}/${vs.length}${vs.some((v) => v?.headOccluded) ? ' (head occluded)' : ''}`;
+          return `${c.cast}[${c.framing ?? 'required'}] ${seen}/${vs.length}${vs.some((v) => v?.headOccluded) ? ' (head occluded)' : ''}`;
         });
         console.log(`${sid}  ${parts.join('  ')}`);
       }
@@ -288,6 +289,26 @@ async function main() {
         `\n${r.issues.length ? r.issues.map((i) => `${i.blocking ? 'BLOCKING' : 'WARN    '} ${i.shot} ${i.kind}: ${i.detail}`).join('\n') : 'no framing issues'}  (${r.seconds.toFixed(1)} s)`,
       );
       if (r.issues.some((i) => i.blocking)) process.exitCode = 1;
+      return;
+    }
+
+    case 'exposure': {
+      const id = positional[0];
+      const spec = loadSpec(id);
+      const { exposurePreview } = await import('../pipeline/exposure.js');
+      const shot = opt('shot');
+      const q = (opt('quality') ?? 'draft') as 'draft' | 'preview' | 'final';
+      if (q === 'final') throw new Error('exposure previews run at draft or preview quality; final quality is for approved films');
+      const r = await exposurePreview(spec, { shots: shot ? shot.split(',') : undefined, quality: q, log: new Logger('exposure', { minLevel: 'warn' }) });
+      for (const x of r.shots) {
+        const subj = x.subject ? `  subject contrast ${x.subject.contrast} highlight ${x.subject.highlight}${x.subject.readable ? ' reads' : ' does NOT read'}` : '';
+        const clip = x.centreClipped !== undefined ? `  centre clipped ${(x.centreClipped * 100).toFixed(1)}%` : '';
+        console.log(
+          `${x.shot}  ${x.verdict.padEnd(10)} intent ${x.intent.padEnd(8)} mean ${String(x.mean).padStart(5)}  p99 ${String(x.p99).padStart(5)}  contrast ${String(x.contrast).padStart(5)}${subj}${clip}`,
+        );
+      }
+      console.log(`\nstills: ${path.relative(process.cwd(), path.dirname(r.files[0] ?? '.'))}  (${r.seconds.toFixed(1)} s, ${q} quality — a guide, not QC of the film)`);
+      if (r.shots.some((x) => x.verdict === 'black')) process.exitCode = 1;
       return;
     }
 

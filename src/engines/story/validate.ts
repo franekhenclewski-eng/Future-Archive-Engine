@@ -82,6 +82,8 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
       return;
     }
     if (!env.lightingPresets[shot.lighting.preset]) err(`lighting preset "${shot.lighting.preset}" not defined for ${env.id} (${Object.keys(env.lightingPresets).join(', ')})`, S);
+    if (shot.lighting.intent === 'low-key' && shot.camera.size === 'insert')
+      warn('lighting.intent "low-key" on an insert shot: documents, screens and plates must read — QC still checks the subject and clipping', S);
     const propIds = new Set<string>();
     for (const p of shot.props) {
       if (propIds.has(p.id)) err(`duplicate prop id "${p.id}"`, S);
