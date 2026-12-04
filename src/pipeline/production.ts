@@ -39,6 +39,8 @@ export interface HistoryEntry {
   quality: string;
   /** Was the script approved for the spec this run used? Draft/preview runs may run unapproved (labelled). */
   scriptApproved?: boolean;
+  /** Hash of the spec this run used (scriptHash): proves which script a film was made from. */
+  specHash?: string;
   /** Narration provider actually used and whether an explicit override (e.g. --narration flite) was given. */
   narration?: { provider: string; override: boolean; tiers: string[]; production: boolean };
   stages: Record<string, { status: string; seconds?: number; detail?: string }>;

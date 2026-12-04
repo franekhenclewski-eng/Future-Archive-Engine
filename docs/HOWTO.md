@@ -96,3 +96,18 @@ Non-loopback URLs are refused. Hosted and paid APIs are not used.
 - the engine version.
 
 `output/<id>/timing.json` has the per-shot breakdown.
+
+## Retitle a film, or keep its id after a retitle
+
+The project id (`archive-NNN-<slug>`) names the directory, the output and the history. When the title changes, the
+validator warns that the id and the title disagree. This is your decision, not the tool's:
+
+- **Keep the id** (recommended once a film has history): set `"workingTitle"` in `project.json` to the title the id
+  was made from, or run `npm run fae -- retitle <id> --title "New Title"` (sets the title, concept title, end card
+  and `workingTitle`).
+- **Rename everything:** `npm run fae -- retitle <id> --title "New Title" --rename` also renames the id, moves
+  `projects/<id>` and `output/<id>` and updates `production.json`. It refuses to overwrite an existing project.
+  Commit the move with git.
+
+Either way the spec changes, so the script must be approved again by you.
+

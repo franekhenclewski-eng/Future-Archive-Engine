@@ -288,6 +288,11 @@ export const ProductionSpec = z.object({
   id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
   archiveNumber: z.number().int().positive(),
   title: z.string().min(1),
+  /**
+   * The title the project id was made from, when the film has since been retitled and the id is kept on purpose
+   * (ids name directories, output and history). Without it the validator warns that the id and title disagree.
+   */
+  workingTitle: z.string().min(1).optional(),
   topic: z.string().min(1),
   logline: z.string().min(10),
   format: z

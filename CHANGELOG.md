@@ -41,6 +41,14 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
 - Story engine 2.1.0: the composer stages secondary characters inside the camera frame and checks
   over-the-shoulder offsets over the whole camera move (`tests/story-framing.test.ts` covers every world ×
   structure).
+- Sound ↔ picture validator rules (`src/engines/story/sound-picture.ts`): an event sound without its source, a
+  flash nobody hears, footsteps on the wrong floor, wind indoors. The three films have no contradictions.
+
+- Project identity rules (`src/engines/story/identity.ts`): the archive number in the id and on screen must match
+  (error); a title that no longer matches the id's slug is a warning until the user decides. Optional
+  `workingTitle` records "keep this id"; `fae retitle <id> --title "…" [--rename]` carries a new title through
+  title, concept, end card and — with `--rename` — the id, project directory, output directory and record.
+- Story engine contract 1.1.0 (new exports: `identityIssues`, `parseProjectId`, `endCardText`, `soundPictureIssues`).
 
 ### Production workflow
 - Run policy (`src/pipeline/policy.ts`): final quality needs an approved script and a production narration
@@ -52,6 +60,12 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
 - Framing preflight stage (`fae framing <id>`): every shot is loaded without rendering and checked against each
   character's framing intent (`characters[n].framing`: required, optional, offscreen). Blocking at final quality.
 - Exposure preview (`fae exposure <id>`): three draft stills per shot judged like QC, without a film render.
+- Delivery package (`fae deliver <id>`): MP4, captions, QC report, contact sheet, audio report, spec and script,
+  config snapshot, timing, the four states, limitations and a sha256 manifest, in
+  `output/<id>/delivery/<quality>-<runId>/`. Refuses a film that differs from the recorded checksum.
+- Each run records the spec hash it used, so a delivery can say whether the film shows the current spec.
+- Output retention strategy and measured output sizes in `docs/ASSET_STRATEGY.md` (the earlier size figures were
+  too low).
 
 ### Quality control (engine 2.1.0)
 - `narration-lines`: every narration line is classified ok, unclear, missing, truncated, duplicated or
@@ -69,6 +83,8 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
 - ARCHIVE 002 S03, S07 and ARCHIVE 003 S03: restaged so every required character is in frame.
 - ARCHIVE 002 S07 is declared `lighting.intent: "low-key"` (night alarm, rim-lit figure; the subject reads).
   This is a creative statement for the user to confirm.
+- ARCHIVE 003: the id says "the third signature", the title says "Nothing Ever Happened Here". The validator
+  now warns about it; the choice is the user's (`workingTitle` or `fae retitle`).
 - ARCHIVE 003 S01: exposure 1.05 → 1.35 (the opening walk-in was underexposed; the figures did not read).
 - The recorded script approvals of ARCHIVE 001 and 002 no longer match their specs (stale); both scripts need a
   fresh approval by the user. The ARCHIVE 002 approval had been recorded by an automated session (`by:

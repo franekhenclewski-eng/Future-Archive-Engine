@@ -42,7 +42,9 @@ Validation never throws: it returns issues. `generateStory` throws on an unknown
   series narrator from `config/series.json`; validator warns when an episode's voice differs from it.
 - 2.1.0 — the composer stages secondary characters inside the camera frustum (ring search around the subject,
   camera pull-back and lens variants, checked over the whole camera move) and checks over-the-shoulder offsets;
-  validator warns on a low-key insert shot. Existing specs are unchanged; newly composed films differ.
+  validator warns on a low-key insert shot and on sound/picture contradictions (`sound-picture.ts`), and checks
+  project identity (`identity.ts`). Existing specs are unchanged; newly composed films differ.
+- contract 1.1.0 — new exports `identityIssues`, `parseProjectId`, `endCardText`, `soundPictureIssues`.
 
 ## Versioning and rollback
 

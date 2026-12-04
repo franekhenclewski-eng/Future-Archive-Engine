@@ -15,10 +15,35 @@
 | Run state / cache keys | `output/<id>/state.json` | no | Container-local cache |
 | Contact sheet of a released film | `docs/*.jpg` | yes (≤ 300 KB) | Lets reviewers see results from the repo |
 
-## Sizes (ARCHIVE 001, final quality)
+## Sizes (ARCHIVE 001, measured 2026-12-04)
 
-Shot intermediates (x264 CRF 12) ≈ tens of MB in total; final MP4 ≈ 10–20 MB; audio stems ≈ 50 MB (WAV).
-A full `output/<id>` is ~100 MB — fine for a session, not for git.
+| `output/<id>/…` | Size | What |
+|---|---|---|
+| `shots/` | 572 MB | shot intermediates (x264 CRF 12), final and preview qualities together — the render cache |
+| `audio/` | 78 MB | mix and stems (WAV), narration takes, cue sheet |
+| `final/` | 110 MB | `<id>.mp4` (final, 45 MB) and `<id>.preview.mp4` (70 MB; preview frames are upscaled, which costs bits) |
+| `qc/` | 0.4 MB | report, contact sheet, thumbnail, waveform — of the **last** run only |
+
+About 760 MB per film: fine for a session, never for git.
+
+## Drafts, previews and finals; what to keep
+
+- **Names say the quality:** `final/<id>.mp4` is final quality only; drafts and previews are
+  `final/<id>.draft.mp4` and `final/<id>.preview.mp4`. Every run's history entry in `production.json` records the
+  quality, the spec hash, whether the script was approved (unapproved drafts are labelled UNAPPROVED), the
+  narration provider, the engine versions and the MP4's sha256.
+- **`qc/` holds the last run only.** Package a film you want to keep right after its run:
+  `npm run fae -- deliver <id>` → `output/<id>/delivery/<quality>-<runId>/` with the MP4, captions, QC report,
+  contact sheet, audio report, spec and script, config snapshot, timing, the four states, the limitations and a
+  `manifest.json` with every file's sha256. Delivery folders hard-link the large files, so they cost no extra
+  space while the original exists. Deliver refuses a film whose bytes differ from the recorded sha256, or a QC
+  report that belongs to another file.
+- **Retention in a session:**
+  - keep `shots/` while you iterate: it is what makes re-renders cheap;
+  - drafts and previews are disposable once the final exists — the history keeps their record;
+  - keep delivery folders of finals until the film is downloaded or published.
+- **Freeing space:** delete `output/<id>/shots/` (the largest part; the next run re-renders every shot) or old
+  `delivery/` folders. Never delete `projects/<id>/production.json` — it is the record.
 
 ## Keeping finished films
 

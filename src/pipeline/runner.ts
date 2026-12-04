@@ -160,6 +160,7 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
       if (!d.allowed) throw new PermanentError(`${d.reason} — spec hash ${h}, script: projects/${projectId}/script.md`);
       for (const w of d.warnings) log.warn(w);
       entry.scriptApproved = approved;
+      entry.specHash = h;
       return { ...d, scriptApproved: approved };
     });
     const audioSpec = decision.override ? { ...spec, voice: { ...spec.voice, provider: decision.provider } } : spec;

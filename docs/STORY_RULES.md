@@ -51,6 +51,8 @@ approval.
 - Every prop/character that matters in shot *n* is still where it was in shot *n+1* unless the story moved it.
 - Dates match everywhere: timestamp overlay, narration, serial plate, file stamp.
 - The end card names the archive number and title, and the file status.
+- Sound fits picture: no heard event without its source on screen or plausibly off screen, no flash without a
+  hit, footsteps on the set's floor **[validator, sound-picture.ts]**.
 - Generated drafts (`fae new`) keep dates consistent automatically (tested), but still need a human read.
 
 ## Narrative structures (story engine v2, `src/engines/story/structures.ts`)

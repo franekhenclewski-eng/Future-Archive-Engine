@@ -8,6 +8,8 @@ export { validateSpec } from './validate.js';
 export { countWords, type Issue } from './text.js';
 export { critiqueSpec, type Critique } from './critique.js';
 export { renderScript } from './script.js';
+export { identityIssues, parseProjectId, endCardText } from './identity.js';
+export { soundPictureIssues } from './sound-picture.js';
 export { composeFilm as composeStory, speakable } from './composer.js';
 export { STRUCTURES, rankStructures, type Structure } from './structures.js';
 export { WORLDS, pickWorld, type World } from './worlds.js';

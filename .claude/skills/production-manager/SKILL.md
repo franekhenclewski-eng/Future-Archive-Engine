@@ -36,20 +36,40 @@ npm run fae -- render <id> --shot S05,S06               # force-render specific 
 npm run fae -- produce <id> --force                     # re-render everything
 npm run fae -- produce <id> --stop-after validate       # dry run of the gates
 npm run fae -- queue add <id> --quality final && npm run fae -- queue run
+npm run fae -- framing <id> [--shot S08]                # framing preflight, no rendering (seconds)
+npm run fae -- exposure <id> [--shot S07]               # 3 draft stills per shot judged like QC (~5 s/shot)
+npm run fae -- states <id>                              # the four film states
+npm run fae -- deliver <id>                             # package the last film (see docs/ASSET_STRATEGY.md)
+npm run fae -- retitle <id> --title "T" [--rename]      # only on the user's decision
 ```
 
 Run final renders **in the background** (≈ 20–25 min for a 38 s film on 4 vCPU) and monitor the log tail; ETA is
 printed every 30 frames.
 
-## Approvals
+## Approvals and film states
 
-- Script approval is bound to the spec hash, and any spec edit invalidates it.
-  - It is a **human** gate. Record it (`approve <id> script` or `--yes`) only when the user has explicitly
-    approved this script in the conversation. Never do it on your own initiative to get a render going.
-  - Until then, use the look-dev tools: they need no approval.
-    - `npx tsx src/cli/lookdev-story.ts --project <id> draft` — one still per shot;
-    - `npm run fae -- stills <id> S05:1.8`.
-- Film approval is bound to the MP4's sha256 and refused if QC failed. Only on the user's instruction.
+Run policy (`src/pipeline/policy.ts`):
+- **final** quality needs an approved script and a production narration provider (`config/series.json`
+  `finalProviders`: kokoro, file). Without both it is refused.
+- **draft / preview** may run with an unapproved script to test corrections. The run is recorded as
+  UNAPPROVED and is blocked from production readiness. `--narration flite` is an explicit, recorded override
+  for drafts. Scratch narration is never narration-ready.
+
+Approvals:
+- Script approval is bound to the spec hash, and any spec edit invalidates it (`states` shows `stale`).
+  - It is a **human** gate. Record it (`approve <id> script`) only when the user has explicitly approved this
+    script in the conversation. Never do it on your own initiative to get a render going, never with `--yes`
+    on the user's behalf.
+  - Until then use drafts and look-dev: `fae exposure`, `fae framing`, `fae stills`,
+    `npx tsx src/cli/lookdev-story.ts --project <id> draft`.
+- Four separate states (`fae states <id>`):
+  1. technical QC (PASS / WARN / FAIL);
+  2. production readiness;
+  3. creative review (`fae review <id> accept|changes` — the user's verdict);
+  4. final approval.
+  A technical PASS is never an approval.
+- Film approval is bound to the MP4's sha256. It is refused if QC failed, if the film is not final quality, or
+  after "changes requested". Only on the user's instruction.
 
 ## Resuming
 

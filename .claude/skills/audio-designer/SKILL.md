@@ -23,6 +23,17 @@ Reference: docs/AUDIO.md. Mix levels are in `mix` (`src/core/style.ts`).
 - Ambience changes at cuts tell the audience the place changed; keep one bed constant through a scene.
 - Music: raise `musicIntensity` monotonically to the climax, `musicCut` at the impact time, silence/coda after.
 - Leave narration space: no loud SFX within ±0.3 s of a line start; music ducks automatically.
+- **Sound ↔ picture** (validator warnings, `src/engines/story/sound-picture.ts`). Off-screen sources are fine;
+  contradictions are not:
+  - alarm/klaxon without alarm lights (an `*.alarm` track or an alert/anomaly preset);
+  - impact-boom without a flash or shake; whiteout-ring without a flash;
+  - flashlight-click with no flashlight;
+  - a `footstep-*` cue on another floor than the set's `footstepSurface`;
+  - only exterior beds indoors, or only interior beds outdoors (wind layered over the room tone is fine);
+  - a new full flash nobody hears (a whiteout carried over a cut counts as the previous shot's);
+  - alarm lights with no alarm sound in this or the previous shot;
+  - a character walking in frame with `audio.footsteps: false`.
+  Add a rule there (with a test in `tests/sound-picture.test.ts`) when a new event sound needs a visible source.
 
 ## Adding a sound
 

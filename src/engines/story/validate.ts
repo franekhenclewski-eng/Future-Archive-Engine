@@ -16,6 +16,8 @@ import { environments, props as propCatalog, POST_CONTROLS } from '../render/ind
 import { characters } from '../character/index.js';
 import { lensGrammar, pacing } from '../../core/style.js';
 import { critiqueSpec } from './critique.js';
+import { soundPictureIssues } from './sound-picture.js';
+import { identityIssues } from './identity.js';
 
 import { countWords, type Issue } from './text.js';
 export { countWords, type Issue } from './text.js';
@@ -182,6 +184,12 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
   }
   const words = lines.reduce((a, l) => a + l.words, 0);
   if (words / tl.duration > pacing.wordsPerSecond) err(`narration density ${(words / tl.duration).toFixed(2)} w/s exceeds ${pacing.wordsPerSecond}`);
+
+  // ---------------------------------------------------------------- identity: id, archive number, title (identity.ts)
+  issues.push(...identityIssues(spec, loadSeriesConfig()));
+
+  // ---------------------------------------------------------------- sound ↔ picture (sound-picture.ts)
+  issues.push(...soundPictureIssues(spec));
 
   // ---------------------------------------------------------------- story quality (critique.ts)
   issues.push(...critiqueSpec(spec).issues);

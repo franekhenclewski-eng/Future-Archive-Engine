@@ -44,6 +44,8 @@ Story
                                                         every proposal gated by budget/facts/critique
   validate <id>                                         validate the spec (story, refs, timing)
   script <id>                                           write projects/<id>/script.md
+  deliver <id>                                          package the last film: MP4, QC, reports, spec, versions, manifest
+  retitle <id> --title "T" [--rename]                    change the title everywhere; --rename also renames the id/directory
   approve <id> script|film                              record a manual approval (bound to content hash)
 
 Production
@@ -213,6 +215,30 @@ async function main() {
       const f = path.join(projectDir(spec.id), 'script.md');
       fs.writeFileSync(f, renderScript(spec));
       console.log(`wrote ${path.relative(process.cwd(), f)} (spec hash ${scriptHash(spec)})`);
+      return;
+    }
+
+    case 'deliver': {
+      const { deliver } = await import('../pipeline/deliver.js');
+      const r = deliver(positional[0]);
+      console.log(`${path.relative(process.cwd(), r.dir)}/`);
+      for (const f of r.files) console.log(`  ${f.path.padEnd(48)} ${String(f.bytes).padStart(10)}  ${f.sha256.slice(0, 12)}`);
+      console.log(`\nlimitations (${r.limitations.length}):`);
+      for (const l of r.limitations) console.log(`  - ${l}`);
+      return;
+    }
+
+    case 'retitle': {
+      const id = positional[0];
+      const title = opt('title');
+      if (!id || !title) throw new Error('usage: retitle <id> --title "New Title" [--rename]');
+      const { retitleProject } = await import('../pipeline/identity.js');
+      const r = retitleProject(id, title, { rename: flag('rename') });
+      for (const c of r.changes) console.log(`  ${c}`);
+      for (const m of r.moved) console.log(`  moved ${m}`);
+      if (!r.changes.length) console.log('  nothing to change');
+      console.log(`\n${r.id}: the spec changed, so its script needs a fresh approval (npm run fae -- approve ${r.id} script, by you).`);
+      if (r.moved.length) console.log('Commit the directory move with git (git add -A projects/). History entries keep their old paths.');
       return;
     }
 
