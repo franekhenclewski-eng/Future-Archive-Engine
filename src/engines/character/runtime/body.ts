@@ -173,7 +173,12 @@ export function buildHead(
     lidMesh.scale.set(1.2, 1, 0.68);
     lid.add(lidMesh);
     group.add(lid);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(R * 0.28, R * 0.035, R * 0.05), hairMat);
+    // a thin rounded stroke, slightly arched (a box read as a block in close-ups); the geometry is turned, not the
+    // mesh, so expressions keep rotating/raising the mesh as before
+    const browGeo = new THREE.CapsuleGeometry(R * 0.02, R * 0.22, 4, 8);
+    browGeo.rotateZ(Math.PI / 2);
+    browGeo.scale(1, 1, 0.7);
+    const b = new THREE.Mesh(browGeo, hairMat);
     b.position.set(s * R * 0.31, R * 1.3, R * 0.87);
     group.add(b);
     return { lid, brow: b };
@@ -209,13 +214,15 @@ export function buildHair(head: THREE.Group, R: number, style: string, mat: THRE
     return;
   }
   const thick = style === 'cropped' ? 1.02 : 1.05;
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(R * thick, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), mat);
+  // fine tessellation: where the cap's edge meets the skull, coarse triangles drew a saw-toothed hairline
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(R * thick, 56, 32, 0, Math.PI * 2, 0, Math.PI * 0.5), mat);
   cap.scale.set(0.9, 1.02, 1.04);
   cap.position.set(0, R * 1.2, -R * 0.08);
   cap.rotation.x = -0.42;
   head.add(cap);
-  // back of the head, over the nape
-  const back = new THREE.Mesh(new THREE.SphereGeometry(R * thick * 0.97, 20, 12, Math.PI * 0.15, Math.PI * 0.7 + Math.PI, Math.PI * 0.35, Math.PI * 0.35), mat);
+  // back of the head, over the nape. In SphereGeometry φ = 0 is the −x side and the face (+z) is at φ = π/2, so the
+  // band is centred on φ = 3π/2 (the back) and ends at the ears; it used to wrap across the cheeks.
+  const back = new THREE.Mesh(new THREE.SphereGeometry(R * thick * 0.97, 40, 24, Math.PI * 0.95, Math.PI * 1.1, Math.PI * 0.35, Math.PI * 0.35), mat);
   back.scale.set(0.9, 1.0, 1.02);
   back.position.set(0, R * 1.12, -R * 0.1);
   head.add(back);

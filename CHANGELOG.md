@@ -50,6 +50,13 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
   title, concept, end card and — with `--rename` — the id, project directory, output directory and record.
 - Story engine contract 1.1.0 (new exports: `identityIssues`, `parseProjectId`, `endCardText`, `soundPictureIssues`).
 
+### Characters (engine 2.1.0)
+- No frontal close-ups of uncovered stylised faces: the composer's reaction shot is now a lost profile, and the
+  validator warns on frontal face close-ups (`characterStyle` in `style.ts`, `src/engines/story/faces.ts`).
+  ARCHIVE 002 S06 and ARCHIVE 003 S07 were restaged this way (draft changes for the user's review).
+- Hair bug fixed: the nape band wrapped across the cheeks (jagged patch at the temples). Finer hair caps, rounded
+  brows. Characters with bare heads look different in every shot.
+
 ### Production workflow
 - Run policy (`src/pipeline/policy.ts`): final quality needs an approved script and a production narration
   provider; draft and preview may run with an unapproved script and are labelled UNAPPROVED, which blocks

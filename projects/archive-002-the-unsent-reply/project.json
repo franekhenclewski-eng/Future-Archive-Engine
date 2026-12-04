@@ -707,7 +707,7 @@
       "id": "S06",
       "beat": "escalation",
       "duration": 3.8,
-      "description": "Twist · reaction: Close on the lead as they understand what they are seeing.",
+      "description": "Twist · reaction: Close, from beside the lead’s shoulder: they go still in the glow as they understand what they are seeing.",
       "environment": {
         "template": "control-center",
         "params": {
@@ -726,7 +726,7 @@
             0,
             -6.6
           ],
-          "rotationY": 3.141592653589793,
+          "rotationY": 2.7,
           "holding": "none",
           "expression": "awe",
           "actions": [
@@ -745,36 +745,36 @@
       ],
       "camera": {
         "size": "close",
-        "lens": 50,
+        "lens": 40,
         "rig": {
           "type": "dolly",
           "from": {
             "position": [
-              -1.8,
-              1.56,
-              -7.75
+              -2.51,
+              1.62,
+              -6.69
             ],
             "target": [
-              -1.5,
-              1.6,
-              -6.6
+              -1.46,
+              1.52,
+              -6.69
             ]
           },
           "to": {
             "position": [
-              -1.77,
-              1.56,
-              -7.63
+              -2.41,
+              1.61,
+              -6.69
             ],
             "target": [
-              -1.5,
-              1.6,
-              -6.6
+              -1.46,
+              1.52,
+              -6.69
             ]
           },
           "easing": "easeInOutSine"
         },
-        "handheld": 0.2,
+        "handheld": 0.15,
         "roll": 0,
         "dof": "auto"
       },

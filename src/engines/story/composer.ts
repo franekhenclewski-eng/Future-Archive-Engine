@@ -409,19 +409,51 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
   },
   reaction(c) {
     const r = c.st.reaction;
-    // camera ~1.15 m in front of the face, slightly off-axis and just below eye line (helmets and hats shade the face)
-    const cam: Cam = { pos: r3(add(add([r.stand[0], 1.56, r.stand[2]], mul(facing(r.rot), 1.15)), mul(side(r.rot), 0.3))), target: [r.stand[0], 1.6, r.stand[2]], lens: r.cam.lens };
+    // "Lost profile": the stylised characters do not hold a frontal face close-up, so the reaction is read through
+    // posture and the light of what they see. Camera beside and slightly behind the lead's right shoulder (the same
+    // side of the line as the over-the-shoulder escalation that follows), ~110° off the face, a tight lens on head
+    // and shoulders, looking past the head toward the source so its glow rims the face edge.
+    const rot = rotToward(r.stand, c.key);
+    const head: Vec3 = [r.stand[0], 1.6, r.stand[2]];
+    // compose the head on a third with looking room toward the source: try aim points ahead of the face and keep
+    // the one that puts the head nearest |x| = 0.35 of the half-frame, whole head with headgear (±0.2 m) inside the frame
+    const at = (back: number, out: number, lens: number): Cam | null => {
+      const p = r3(add(add(head, mul(facing(rot), -back)), mul(side(rot), out)));
+      const pos: Vec3 = [p[0], 1.62, p[2]];
+      let best: { cam: Cam; err: number } | null = null;
+      for (const d of [0.1, 0.2, 0.3, 0.45, 0.6, 0.8]) {
+        const a = r3(add(head, mul(facing(rot), d)));
+        const cam: Cam = { pos, target: [a[0], 1.52, a[2]], lens };
+        const q = projectPoint(pos, cam.target as Vec3, lens, head);
+        const whole = [-0.2, 0.2].every((dx) => inFrame(pos, cam.target as Vec3, lens, add(head, mul(side(rot), dx)), 0.08));
+        if (!q.inFront || !whole) continue;
+        const err = Math.abs(Math.abs(q.x) - 0.35);
+        if (!best || err < best.err) best = { cam, err };
+      }
+      return best?.cam ?? null;
+    };
+    let cam: Cam | null = null;
+    for (const lens of [40, 50, 32])
+      for (const back of [0.35, 0.5, 0.7])
+        for (const out of [0.95, 1.15, 1.4]) {
+          const k: Cam | null = cam ? null : at(back, out, lens);
+          if (k && framedThroughout(c.st, [k, push(c.st, k, 0.1)], r.stand, 0.1)) cam = k;
+        }
+    // no fit (not the case in any stage table — tests/story-framing.test.ts): plain side view on the head; the framing
+    // preflight reports it if it is still wrong
+    const sideView = r3(add(add(head, mul(facing(rot), -0.5)), mul(side(rot), 1.15)));
+    cam ??= { pos: [sideView[0], 1.62, sideView[2]], target: head, lens: 40 };
     const expr = c.t >= 0.75 ? 'fear' : c.t >= 0.55 ? 'awe' : 'concern';
     return {
       size: 'close',
       lens: lensFor('close', cam.lens),
-      rig: dolly(cam, push(c.st, cam, 0.12)),
-      handheld: 0.2,
+      rig: dolly(cam, push(c.st, cam, 0.1)),
+      handheld: 0.15,
       characters: [
         {
           cast: 'lead',
           at: r.stand,
-          rotationY: r.rot,
+          rotationY: rot,
           holding: holding(c) === 'flashlight' ? 'flashlight' : 'none',
           expression: expr,
           actions: [{ clip: 'stare', start: 0, target: c.key, expression: expr }],
@@ -429,7 +461,7 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
       ],
       tracks: flashlights(holding(c) === 'flashlight', 'lead'),
       sfx: c.t >= 0.65 ? [{ id: 'sting', at: 1.5, gain: -3 }] : [],
-      what: 'Close on the lead as they understand what they are seeing.',
+      what: 'Close, from beside the lead’s shoulder: they go still in the glow as they understand what they are seeing.',
     };
   },
   evidence(c) {

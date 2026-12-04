@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { generateStory, STRUCTURES, WORLDS } from '../src/engines/story/index.js';
 import { projectPoint, type Vec3 } from '../src/core/framing.js';
 import { resolveAnchor } from '../src/engines/render/index.js';
+import { frontalFaceIssues } from '../src/engines/story/faces.js';
 
 describe('story engine framing', () => {
   it('required characters are in frame in every generated shot with a dolly or static camera', () => {
@@ -34,5 +35,15 @@ describe('story engine framing', () => {
       }
     expect(checked).toBeGreaterThan(50);
     expect(problems).toEqual([]);
+  });
+
+  it('no generated shot is a frontal close-up of an uncovered face', () => {
+    const found: string[] = [];
+    for (const world of Object.keys(WORLDS))
+      for (const structure of Object.keys(STRUCTURES)) {
+        const r = generateStory({ id: 'faces-test', topic: 'a signal at night', seed: 7, structure, world });
+        for (const i of frontalFaceIssues(r.spec)) found.push(`${world}/${structure} ${i.shot}: ${i.message.slice(0, 60)}`);
+      }
+    expect(found).toEqual([]);
   });
 });

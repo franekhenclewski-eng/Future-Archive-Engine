@@ -94,9 +94,9 @@ Evidence · evidence: Extreme close on the display: the pattern repeats.
 
 ### S06 · ESCALATION · 0:19.2–0:23.0 (3.8s)
 
-Twist · reaction: Close on the lead as they understand what they are seeing.
+Twist · reaction: Close, from beside the lead’s shoulder: they go still in the glow as they understand what they are seeing.
 
-- **Camera:** close, 50mm, dolly
+- **Camera:** close, 40mm, dolly
 - **Place / light:** control-center · night
 - **Characters:** lead (stare)
 - **Sound:** control-room-hum, sting · music 0.63

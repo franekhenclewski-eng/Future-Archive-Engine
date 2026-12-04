@@ -105,9 +105,9 @@ Escalation · evidence: Extreme close on the display: the pattern repeats.
 
 ### S07 · ESCALATION · 0:23.0–0:26.6 (3.6s)
 
-Revelation · reaction: Close on the lead as they understand what they are seeing.
+Revelation · reaction: Close, from beside the lead’s shoulder: they go still in the glow as they understand what they are seeing.
 
-- **Camera:** close, 50mm, dolly
+- **Camera:** close, 40mm, dolly
 - **Place / light:** control-center · night
 - **Characters:** lead (stare)
 - **Sound:** control-room-hum · music 0.57

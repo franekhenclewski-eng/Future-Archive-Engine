@@ -116,6 +116,12 @@ Full-frame-equivalent focal lengths on a vertical 9:16 sensor (see [docs/CAMERA.
   no toy hands). Muted, believable skin tones and wardrobe from the palette.
 - Same character definition in every shot (`src/engines/character/characters.ts`). Wardrobe changes need a story reason.
 - Acting is restrained: walk, work, look, stare, recoil. Never cartoon timing.
+- **No frontal face close-ups of uncovered faces.** The procedural faces read at medium distance and in profile,
+  not as a frontal close-up. Close, extreme-close and medium-close shots keep the camera more than 60° off the face
+  direction (`characterStyle` in `style.ts`; validator warning). Reactions are shot as a **lost profile**: beside
+  and slightly behind the shoulder, head on a third, looking room toward the source, its glow on the face edge.
+  Sealed visors (`helmet-visor`) cover the face and are exempt; helmets, hoods, headsets and hard hats help
+  silhouettes read but do not cover the face.
 
 ## 8. Typography & graphics
 

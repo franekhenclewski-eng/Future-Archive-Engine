@@ -7,9 +7,25 @@
 | Kokoro-82M (onnx-community/Kokoro-82M-v1.0-ONNX) | Apache-2.0 | ~326 MB | audio (neural narration) |
 | Whisper base.en (onnx-community/whisper-base.en) | Apache-2.0 weights, MIT code | ~290 MB | qc (intelligibility), audio (recorded-take alignment) |
 
-Qwen2.5-1.5B-Instruct (Apache-2.0, ~1 GB at Q4) was evaluated for narration refinement and is **not installed**:
-it needs the user's approval for the download and CPU time. The story engine talks to any loopback
-OpenAI-compatible server instead (`FAE_LLM_URL`).
+### Evaluation: Qwen2.5-1.5B-Instruct for narration refinement (not downloaded)
+
+Evaluated from its published model card and from this repository's code only. Nothing was downloaded or run, so
+**no quality or speed figure below was measured here**; the speed is an estimate to check before relying on it.
+
+| Question | Finding |
+|---|---|
+| Licence | Apache-2.0 for the 1.5B size (the 3B and 72B sizes use other Qwen licences: check the exact repository before downloading) |
+| Size | ~1 GB as a 4-bit GGUF; ~1.5–2 GB RAM while running |
+| Speed on 4 vCPU (estimate) | on the order of 10–20 tokens/s with llama.cpp at 4 bits; one line (≤ 25 words) in a few seconds, a film's 10–11 lines in under a minute |
+| Role | rewording narration lines only. It does not write stories, choose shots or speak: TTS stays Kokoro |
+| Integration | no new dependency: an operator-run loopback server (llama.cpp `llama-server`, MIT; or Ollama, MIT) at `FAE_LLM_URL`. Non-loopback URLs are refused (`isLocalUrl`) |
+| Guardrails already in code (`src/engines/story/llm.ts`) | a proposal is rejected if it is over the shot's word budget, adds numbers or dates, duplicates another line, or lowers the critique score. Every proposal is reported, nothing applied silently |
+| Risks | small models flatten tone and drift into cliché; they can change facts without using digits (names, places), which the guardrails do not catch — a human still reads the script before approving |
+| Need | none for production: the rule-based composer, validator and critique produce complete scripts, and every script is approved by the user anyway |
+
+**Verdict:** optional. Worth a trial only if the user wants alternative wordings to choose from. The trial needs
+the user's approval for a ~1 GB download and CPU time. To try it: run a local server, set `FAE_LLM_URL`, and run
+the story refinement on a draft. Treat each accepted proposal as a suggestion for the user's script review.
 
 ## Public interface (`src/integrations/models/index.ts`)
 

@@ -155,5 +155,17 @@ export const lightingQc = {
   insertMaxClipped: 0.04, // share of the centre area at or above insertClipLuma
 } as const;
 
+/**
+ * Character presentation: stylised cinematic realism. The procedural faces read well at medium distance and in
+ * profile, not in a frontal close-up. A close (or tighter) shot on an uncovered face with the camera within
+ * frontalCloseupDeg of the face direction is a validator warning; sealed visors are exempt (the face is covered).
+ * Prefer a lost profile, an over-the-shoulder, hands or the object of attention.
+ */
+export const characterStyle = {
+  frontalCloseupDeg: 60,
+  closeSizes: ['close', 'extreme-close', 'medium-close'],
+  faceCoveringHeadgear: ['helmet-visor'],
+} as const;
+
 /** Audio QC: a stretch quieter than this (RMS dBFS per frame) for longer than maxSeconds is dead air. */
 export const deadAirQc = { rmsDb: -55, maxSeconds: 1.0 } as const;

@@ -44,6 +44,8 @@ Validation never throws: it returns issues. `generateStory` throws on an unknown
   camera pull-back and lens variants, checked over the whole camera move) and checks over-the-shoulder offsets;
   validator warns on a low-key insert shot and on sound/picture contradictions (`sound-picture.ts`), and checks
   project identity (`identity.ts`). Existing specs are unchanged; newly composed films differ.
+- 2.1.0 also: the reaction shot is a lost profile (no frontal close-up of a stylised face); validator warns on
+  frontal face close-ups (`faces.ts`).
 - contract 1.1.0 — new exports `identityIssues`, `parseProjectId`, `endCardText`, `soundPictureIssues`.
 
 ## Versioning and rollback

@@ -13,7 +13,11 @@ Reference: docs/CAMERA.md (rigs, lens model) and docs/VISUAL_BIBLE.md §5.
 2. Assign shot sizes so that consecutive shots differ in size **or** place **or** move (the validator warns
    otherwise). Plan ≥ 4 sizes per film.
 3. Pick the lens from the grammar (`lensGrammar` in `src/core/style.ts`) — wide for geography, ≥ 40 mm for
-   evidence inserts, 50–85 mm for reactions.
+   evidence inserts, 40–50 mm for reactions.
+   Reactions are a **lost profile**, never a frontal close-up of an uncovered face: camera beside and slightly
+   behind the shoulder on the same side of the line as the next over-the-shoulder, head on a third, aim just past
+   the face (a portrait 50 mm frame is only ±11° wide). The validator warns on frontal close-ups
+   (`src/engines/story/faces.ts`, `characterStyle` in style.ts).
 4. Pick the move by intent: `dolly` push-in = discovery; `crane` = reveal; `orbit` = unease; `track` = follow a
    walker; `static` = evidence or tableau. Movement speed escalates with the story; stillness after the climax.
 5. Handheld: 0.15–0.25 early, 0.3–0.45 in escalation. `roll` (≤ 5°) only from escalation. Climax shake via a
