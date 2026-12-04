@@ -16,7 +16,12 @@ describe('delivery encode', () => {
     ['review', REVIEW_VIDEO_ARGS],
   ])('%s is bit-reproducible (same input → same file, no VBV)', async (_name, ARGS) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-enc-'));
-    const src = ['-f', 'lavfi', '-i', 'testsrc2=size=1080x1920:rate=30:duration=1.5,noise=alls=12:allf=t:all_seed=7'];
+    // What is under test is the argument set (CRF, no VBV), not the frame size: VBV made multi-threaded x264
+    // non-deterministic at every size we measured. 540x960 still runs x264 frame-threaded with lookahead, at a
+    // quarter of the pixels; at 1080x1920 the slow preset took ~16 s per encode under CPU load and this test
+    // (2 encodes + 2 decodes per case, in parallel with other test files) ran into the 60 s test timeout.
+    // See docs/character-visual/06-iteration-2.md §6.10 for the measurements.
+    const src = ['-f', 'lavfi', '-i', 'testsrc2=size=540x960:rate=30:duration=1.5,noise=alls=12:allf=t:all_seed=7'];
     const hashes: string[] = [];
     for (const n of [1, 2]) {
       const out = path.join(dir, `e${n}.mp4`);

@@ -339,12 +339,15 @@ def fold_field(me, zones, rig):
                 f += 0.0038 * env * math.sin(2 * math.pi * h / 0.028 + 2.8 * noise.noise(p * 10.0))
             for s, sh in arms.items():
                 d = p - sh
-                if d.length < 0.16 and d.z < 0.02:
+                # iteration 1 of the folds reached 16 cm down the flank with 3.2 mm waves; on the side of the rib
+                # cage they read as ribs/serratus (anatomy) rather than cloth. Folds from the armpit belong to
+                # the armpit hollow itself, are shallow at rest, and run out before the ribs.
+                if d.length < 0.11 and -0.09 < d.z < 0.02:
                     kk = 1 if s == 'L' else -1
                     u = Vector((-kk * 0.55, 0, -0.83))  # diagonal from the armpit towards the sternum/waist
                     across = d - u * d.dot(u)
-                    env = max(0.0, 1 - d.length / 0.16) ** 1.5
-                    f += 0.0032 * env * math.sin(2 * math.pi * across.length / 0.04 + 1.5 * noise.noise(p * 8.0))
+                    env = max(0.0, 1 - d.length / 0.11) ** 2
+                    f += 0.0016 * env * math.sin(2 * math.pi * across.length / 0.04 + 1.5 * noise.noise(p * 8.0))
         out[i] = max(-FOLD_MAX, min(FOLD_MAX, f))
     return out
 
