@@ -167,7 +167,50 @@ stretching the arm.
 
 ## 6.7 Render engines — benchmark on identical scenes
 
-BENCH_TABLE
+### Setup
+
+The test is a fair comparison:
+
+- **Scene:** the iteration-2 build of scene A — the same character, set, lights, camera (40 mm) and frame for every
+  engine.
+- **Image:** 540×960 (half of 1080×1920) on this machine (4 vCPU Xeon @ 2.3 GHz, no GPU).
+- **Command:** `poc/character-visual/tools/bench_render.sh A 0.5 1`. Raw timings are in
+  `output/poc-character/bench/results.tsv`.
+- **Quality score:** SSIM and PSNR against Cycles 128 (`tools/imgcompare.py`).
+- **Three.js:** the same character exported to GLB (198 146 triangles, flat PBR approximations of the procedural
+  materials). The set was rebuilt by hand in `threejs-glb/page.html` with the same camera, and rendered by
+  SwiftShader in headless Chromium.
+
+Sheet: `docs/character-visual/engine-benchmark-A.jpg`.
+
+### Results
+
+| Engine / settings | s per frame at 540×960 | SSIM / PSNR vs Cycles 128 | Notes |
+|---|---|---|---|
+| Cycles 128 samples, volumetric haze, denoised | 306 | reference | |
+| **Cycles 32, haze, denoised** | **88** | **0.993 / 43.3 dB** | indistinguishable from 128 by eye |
+| Cycles 32, haze, volume step ×4 | 77 | 0.993 / 43.3 dB | 12 % faster, no visible loss |
+| Cycles 16, no haze | 28 | 0.860 / 27.6 dB | loses the atmosphere; fine for motion checks |
+| Eevee 64 "high" (ray tracing, fast GI, volumetrics) | 1341 | 0.816 / 22.1 dB | software GL: about 15 s per sample |
+| Eevee 16 "standard" | 118 | 0.795 / 21.6 dB | sparkle noise on the suit, darker |
+| Eevee 8 "draft" | 69 | 0.783 / 21.3 dB | as above |
+| Three.js GLB, SwiftShader (no AO/DOF/post) | 0.28 (0.82 at 1080×1920) | 0.703 / 15.3 dB | flat look; tank lighting and haze missing |
+| Three.js production engine, final quality (AO, DOF, reflections) | ~3 (1080×1920) | not comparable: different character asset | docs/PERFORMANCE.md |
+
+Building the scene took 26–30 s before each render. The Eevee light-probe bake took a further 11.5 s.
+
+### Findings
+
+- **Eevee is not an option on this machine.** It runs through Mesa llvmpipe, a software rasteriser. It is slower
+  than Cycles at every quality level, and its image is noticeably different: darker, with sparkle noise on the
+  rough fabric. Eevee's advantage exists only on a GPU. That claim is not measured here; no GPU is available.
+- **Cycles 32 with denoising is the quality/cost optimum.** 128 samples buy nothing visible. Increasing the volume
+  step rate is a free 12 %.
+- **The haze is the single largest cost:** 16 samples with haze ≈ 50 s, without haze 28 s.
+- **Correction to iteration 1: the Three.js frame time was under-measured.** Iteration 1 used `gl.finish()` to time the Three.js frame
+  and reported 0.15 s; Chromium returns from it without waiting for its GPU process. With a forced read-back, the
+  real cost is 0.82 s at 1080×1920 for this asset without post effects. Three.js stays two orders of magnitude
+  cheaper than Cycles, but the picture is far from it (SSIM 0.70).
 
 ## 6.8 Full-film estimates from the actual projects
 
@@ -179,7 +222,96 @@ HW_TABLE
 
 ## 6.10 Validation
 
-VALIDATION
+### Blender tests (`poc/character-visual/blender/tests.py`)
+
+The suite now has 15 tests, 4 of them new:
+
+| New test | What it checks | Latest result |
+|---|---|---|
+| `test_gloves_cover_separated_fingers` | every fingertip is within 12 mm of the glove; no webbing between index and middle finger; the suit is cut away from the hand | tips ≤ 3.3 mm, finger gap 9.2 mm, suit 120 mm from the palm |
+| `test_helmet_variants` | each variant has a shell, visor, frame and brow guard, and no empty part; chin guard and respirator follow the variant table; the part sets differ | dome 14, halo 14, slot 17 parts |
+| `test_locomotion_planned_walk` | **sliding** (planted-foot drift < 3 mm); **floating** (< 3 mm); **reach** (contact < 3 mm, swing < 15 mm); **penetration** (foot and toe bones never more than 10 mm under the floor); **discontinuities** (frame-to-frame acceleration: hands, head and pelvis < 15 m/s², feet < 40 m/s²) | drift 0.2 mm, float 0.2 mm, swing reach 11.0 mm, body peak 9.5 m/s², feet 29.0 m/s², lowest foot bone +13 mm |
+| `test_identity_records_v2` | every identity is costume v0.2.0, names an existing helmet variant, and hashes uniquely | 3 unique hashes |
+
+**The new test found a real defect.** Its first run failed with a 97.8 m/s² jump of the left hand at frame 39.
+Tracing the frames showed two separate causes:
+
+- the arm swing switched on at the first step;
+- the per-frame pelvis drop had 2–3 cm kinks.
+
+Both were fixed (§6.5) and the test now passes. Full-suite results are in the run log quoted in the final report
+of this iteration.
+
+### TypeScript
+
+`npm run check` (tsc + vitest): 29 files, 194 tests, green, 31 s.
+`tests/character-visual-poc.test.ts` now also checks the new manifest fields: `name`, `commercialUse`, per-file
+`size` and `totalSize`.
+
+### Encode-test timeout: cause, then fix
+
+`tests/encode.test.ts` checks that the delivery and review encodes are bit-reproducible. Each case does two x264
+encodes and two decodes of a noisy 1.5 s 1080×1920 clip, under vitest's 60 s per-test timeout, while other test
+files run in parallel.
+
+Measured on this machine:
+
+| Encode | Idle | Under Blender load |
+|---|---|---|
+| `slow` preset, 1080×1920, 1.5 s | 9.9 s | 16.1 s |
+| `veryfast`, 1080×1920, 1.5 s | 1.2 s | 2.3 s |
+| `slow`, 540×960, 1.0 s | 1.6 s | — |
+
+The test's real cost, two `slow` encodes plus decodes, is about 22 s when the machine is idle and well over 35 s
+under load. Together with parallel test files and slow-preset lookahead threads this reached the timeout. **Cause:
+the test input is 4× larger than what the property under test needs.** It is not a code regression.
+
+The property under test is that the argument set is deterministic: CRF without VBV. Frame size does not matter for
+that. A control run at 540×960 shows the smaller test still detects the regression:
+
+- with `-maxrate/-bufsize` (VBV), three encodes gave three different MD5s;
+- without VBV, two encodes gave identical MD5s.
+
+The test now uses 540×960 and runs in 6.8 s. The timeout was not raised.
+
+### Visual regression workflow
+
+`tools/imgcompare.py BASE CAND --regress --threshold 0.97` returns non-zero when SSIM drops below the threshold
+and writes a heat map. A fixed reference is a deterministic render: the same build, frame, seed and samples.
+
+1. Render the reference.
+2. Make the change.
+3. Re-render.
+4. Compare.
+
+A drop below the threshold must be explained by an intended change; it is never "accepted" automatically.
+`FAE_CHAR_ITER=1` rebuilds the previous iteration for side-by-side sheets.
+
+This iteration's comparisons:
+
+| Comparison | Result |
+|---|---|
+| Benchmark renders against Cycles 128 | §6.7 |
+| Line-up iteration 1 vs 2 | sheet `lineup-iter1-vs-iter2.jpg` |
+| Fold diagnosis | full / no folds / no drape renders; the cause was found from those, not guessed |
+
+**Human review is still required.** The visual judgements in this file are the author's. The user's assessment
+is recorded separately and is not implied by any passing check.
+
+### Identity consistency
+
+The identity hash covers the identity record and the role definition. Iteration 2 adds the helmet variant to the
+role, so these are the costume v0.2.0 hashes. Any change to a record or a role changes its hash, which is how a
+continuity check notices it.
+
+| Identity | Hash |
+|---|---|
+| researcher | `756168f20a2834d0` |
+| operator | `0b45223c7001ffca` |
+| security | `97be7a028098eea3` |
+
+The same identity builds the same character in every scene (A, B, C, line-up, hand lab, walk lab): one code path,
+`scenes.character(name, identity)`.
 
 ## 6.11 Asset licences (re-verified) and storage strategy
 
@@ -258,4 +390,16 @@ which is not proposed.
 
 ## 6.13 Status of the recommendation
 
-STATUS
+| Item | Status |
+|---|---|
+| CC0 MakeHuman body + 163-bone rig, sha256-pinned, licence re-verified | **validated** (tests, manifest) |
+| Constructed gloves, folds, chest drape, three helmet variants | **validated as a PoC** (renders + tests); **not production-ready**: no cloth sim; the PoC look still needs the user's review |
+| Footstep-planned locomotion with metrics | **validated as a PoC** (metrics, 4-view review, discontinuity test); **not production-ready**: procedural, no mocap |
+| Timed interaction (typing, pointing, gaze) | **validated as a PoC** (contact ≤ 1.7 mm, preview) |
+| Cycles 32 + denoise as the character-shot renderer | **validated on quality** (SSIM 0.993 vs 128); **cost not viable on 4 vCPU** for whole films (§6.8) |
+| Eevee on this machine | **rejected** (slower than Cycles and worse; measured) |
+| Hybrid: Cycles for character shots, Three.js for the rest | **experimental, approved as a development direction only**. Production use **needs approval**, with the hardware decision of §6.9 |
+| A GPU or cloud rendering budget | **needs approval** (paid). Nothing bought or rented |
+| Mocap library for natural motion | **needs approval** (licence and download size). Not downloaded |
+| Wiring the PoC into `src/engines/character` / the production runner | **proposed**, not started; ARCHIVE 001/002/003 untouched |
+| Final-quality renders of ARCHIVE films with the new characters | **blocked** on script approval and hardware decision |

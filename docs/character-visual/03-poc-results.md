@@ -30,7 +30,7 @@ Note: the Cycles frame of scene A was rendered before the panel-border fix (iso-
 | Cycles 540×960, 32 samples, haze (look-dev) | ~75 s per frame |
 | Cycles 324×576, 6 samples, no haze (motion check) | 4.5 s per frame |
 | Cycles 432×768, 10 samples, haze (animated previews, 36–48 frames) | 18.2–20.4 s per frame |
-| Three.js/SwiftShader, new character, 1080×1920 | 0.15 s (single frame, no AO/DOF) |
+| Three.js/SwiftShader, new character, 1080×1920 | 0.15 s (single frame, no AO/DOF) — **under-measured**: `gl.finish()` did not wait for the GPU process; re-measured in 06-iteration-2.md §6.7 at 0.82 s |
 | Three.js current engine, final quality | ~3 s per frame (docs/PERFORMANCE.md) |
 | Building a dressed character | 5–10 s; a scene with sets 9–30 s |
 
