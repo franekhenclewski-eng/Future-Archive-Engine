@@ -13,7 +13,7 @@ import type { Timeline } from '../../core/timeline.js';
 import type { Logger } from '../../core/logger.js';
 import { paths } from '../../core/paths.js';
 import { ffmpeg } from '../../lib/media/ffmpeg.js';
-import { DELIVERY_AUDIO_ARGS, DELIVERY_VIDEO_ARGS } from '../../lib/media/encoding.js';
+import { DELIVERY_AUDIO_ARGS, DELIVERY_VIDEO_ARGS, REVIEW_VIDEO_ARGS } from '../../lib/media/encoding.js';
 
 const XFADE: Record<string, string> = { dissolve: 'fade', 'dip-to-black': 'fadeblack', 'dip-to-white': 'fadewhite' };
 
@@ -57,6 +57,8 @@ export async function composeFilm(opts: {
   subtitlesFile?: string;
   outFile: string;
   size: { width: number; height: number };
+  /** delivery (final quality, default) or review (drafts and previews: fast preset, see REVIEW_VIDEO_ARGS) */
+  encode?: 'delivery' | 'review';
   log: Logger;
 }): Promise<{ file: string; seconds: number; ffmpegLog: string }> {
   const { timeline, shotFiles, audioFile, outFile, log } = opts;
@@ -82,7 +84,7 @@ export async function composeFilm(opts: {
     `${ai}:a`,
     '-af',
     `atrim=0:${timeline.duration.toFixed(6)},asetpts=PTS-STARTPTS`,
-    ...DELIVERY_VIDEO_ARGS,
+    ...(opts.encode === 'review' ? REVIEW_VIDEO_ARGS : DELIVERY_VIDEO_ARGS),
     '-r',
     String(timeline.fps),
     ...DELIVERY_AUDIO_ARGS,

@@ -74,6 +74,11 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
 - Output retention strategy and measured output sizes in `docs/ASSET_STRATEGY.md` (the earlier size figures were
   too low).
 
+### Performance
+- Draft and preview films are encoded with a fast "review" preset (`REVIEW_VIDEO_ARGS`; editing engine 1.2.0):
+  measured 4× faster than the delivery encode, SSIM 0.965 vs 0.978 against the source, still bit-reproducible.
+  Final quality keeps the delivery encode. Pipeline timings: `docs/PERFORMANCE.md`.
+
 ### Quality control (engine 2.1.0)
 - `narration-lines`: every narration line is classified ok, unclear, missing, truncated, duplicated or
   misassigned from ASR of its window of the mix.

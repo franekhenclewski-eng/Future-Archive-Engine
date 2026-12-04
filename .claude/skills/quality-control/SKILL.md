@@ -26,6 +26,7 @@ QC runs as the `qc` stage of `produce`. Results: `output/<id>/qc/report.md` (+ `
 
 | id | verifies | typical fix |
 |---|---|---|
+| `final-exists` | the composed MP4 exists (FAIL stops the remaining file checks) | re-run compose |
 | `shots` | every shot intermediate exists with the expected frame count | re-render the shot (`render --shot Sxx`) |
 | `format` | H.264 High, yuv420p, 1080×1920, 30 fps, BT.709, AAC 48 kHz stereo | profiles in `src/engines/render/profiles.ts` |
 | `duration` | container duration = timeline ±1 frame, inside 30–45 s | spec durations |
@@ -36,11 +37,10 @@ QC runs as the `qc` stage of `produce`. Results: `output/<id>/qc/report.md` (+ `
 | `av-structural` | cues inside their shots, narration lines do not overlap or run past the end | spec timing |
 | `av-measured` | measured offset between flash onset and impact onset ≤ 3 frames | align keys |
 | `safe-area` | every caption/graphic box inside x 72–930, y 200–1490; captions never overlap | wording, overlay text length |
-| `logs` | no `error` records in the run log | read `output/<id>/logs/<runId>.jsonl` |
+| `logs` | no `error` records in the run log, including runtime errors from the render workers (browser console errors are logged per worker) | read `output/<id>/logs/<runId>.jsonl` |
 | `narration` | which TTS provider produced the VO; WARN if not production grade | expected with Flite — report it |
 | `narration-lines` | after ASR on each line's window of the mix: every line classified ok / unclear / missing / truncated / duplicated / misassigned; any structural verdict FAILs | a line cut by the next line or the shot end (`at`, duration), a cue sheet that assigns the take to the wrong line, a missing take file |
 | `caption-sync` | each caption cue starts and ends within ±0.12 s of its narration line | caption timing in the composer / cue sheet; never move captions by hand in the MP4 |
-| `shot-logs` | no runtime errors while rendering any shot | browser console errors are logged per worker |
 | `exposure` | per shot, 3 samples outside flashes and fades: FAIL if effectively black (mean < 6 and p99 < 40); WARN dark / crushed / blown / flat / unreadable (low-key but subject does not read) / clipped (insert detail lost); `low-key` accepted only with a readable subject (thresholds `imageQc`, `lightingQc` in style.ts) | lighting preset, `lighting.exposure`, `lighting.intent` when the darkness is meant, a practical in frame; preview with `fae exposure` |
 | `scene` | runtime diagnostics recorded at render time: no empty scene, every track drives a known control, no runtime errors | fix the control name in the spec or add it to catalog + runtime |
 | `framing` | runtime projection of every character at 25/50/75 % against its framing intent (`characters[n].framing`: required — the default —, optional, offscreen): a close or reaction shot with no visible face, or a required character never in frame, is a **blocking** WARN; required but rarely visible, an offscreen character in view, a head always behind set dressing WARN. `fae framing <id>` runs the same check before rendering | camera target/position, character placement (`Stage` tables for drafts) |

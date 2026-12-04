@@ -71,7 +71,9 @@ console sends it.*
 
 *A routine night shift at a grid control centre; the morning crew finds the sign-in sheet with three names.*
 - Structure `ordinary-disturbing` × world `grid-control`: blackout climax and the `quiet-hours` score.
-- A test of a second structure/world pair. Its title can be changed with `new --title` before approval.
+- A test of a second structure/world pair.
+- **Open decision (yours):** the id says "the third signature", the title says "Nothing Ever Happened Here". The
+  validator warns until you choose: keep the id (`workingTitle`) or `fae retitle … --rename`.
 
 ## Commands
 
@@ -91,6 +93,12 @@ npm run fae -- stills <id> S07:1.5 S09:2.1       # look-dev frames
 npm run fae -- status <id>                       # approvals, cached shots, run history
 npm run fae -- approve <id> film                 # only possible after QC passed; binds the file hash
 npm run fae -- queue add <id> && npm run fae -- queue run
+npm run fae -- framing <id> [--shot S08]         # framing preflight: every character where its intent says, no render
+npm run fae -- exposure <id> [--shot S07]        # 3 draft stills per shot judged like QC (lighting intent)
+npm run fae -- states <id>                       # technical QC · readiness · creative review · final approval
+npm run fae -- review <id> accept|changes        # your creative verdict on the last film
+npm run fae -- deliver <id>                      # checksummed package of the last film with reports and limitations
+npm run fae -- retitle <id> --title "T" [--rename]   # carry a new title through spec, end card (and id)
 ```
 
 `produce --yes` records the script approval for the current spec. Approvals are a human decision: use it only
@@ -126,13 +134,13 @@ tests           vitest unit tests
 |---|---|
 | Spec schema, validator, timeline, script output | **Working** |
 | 3D engine | **Working.** 8 sets on a modular kit; GTAO, depth of field and environment reflections at final quality; stylised look |
-| Characters and animation | **Working, stylised.** Procedural anatomy, articulated hands, outfits, helmets and visors, IK acting, restrained expressions. Still reads as mannequins in close-ups |
+| Characters and animation | **Working, stylised.** Procedural anatomy, articulated hands, outfits, helmets and visors, IK acting, restrained expressions. Faces still read as mannequins up close, so frontal face close-ups are avoided by rule (reactions are shot as a lost profile) |
 | Camera system (static, dolly, orbit, track, crane, POV; handheld; thin-lens DOF) | **Working** |
 | Audio | **Working.** 39 procedural sounds, per-set acoustics, 4 original music cues, ducking, −14 LUFS mastering |
 | Narration | **Working.** Kokoro-82M local neural TTS (production tier, synthetic voice); recorded VO with automatic take alignment (Whisper); Flite only as a scratch voice, which blocks production readiness |
 | Captions and graphics (libass, safe-area aware) | **Working** |
 | Composition and delivery encode | **Working**, bit-reproducible |
-| QC | **Working.** 19 checks, technical PASS/WARN/FAIL kept separate from production readiness; approvals are human |
+| QC | **Working.** 21 checks, among them narration line structure (missing/truncated/duplicated/misassigned), caption sync, framing against intent, exposure against lighting intent. Technical PASS/WARN/FAIL, production readiness, creative review and final approval are four separate states; approvals are human |
 | Pipeline | **Working.** Visual-only cache keys, verified cache, retries, memory-aware workers, timing and engine version per run, queue |
 | Story engine | **Working, rule-based.** 9 structures × 5 worlds, critique and scoring. LLM refinement only through a local model, and none is installed |
 
@@ -149,4 +157,6 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTUR
 - [docs/RENDERING.md](docs/RENDERING.md) — render pipeline, quality profiles, measured cost, GPU limits
 - [docs/AUDIO.md](docs/AUDIO.md) — sounds, acoustics, music cues, narration providers and models
 - [docs/CAMERA.md](docs/CAMERA.md), [docs/ASSET_STRATEGY.md](docs/ASSET_STRATEGY.md)
-- [docs/HOWTO.md](docs/HOWTO.md) — step-by-step recipes (new film, change a line, fix a dark shot, recorded VO, local LLM)
+- [docs/HOWTO.md](docs/HOWTO.md) — step-by-step recipes (new film, change a line, fix a dark shot, recorded VO, local LLM, retitle)
+- [docs/PERFORMANCE.md](docs/PERFORMANCE.md) — where the time goes, measured
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/TESTING.md](docs/TESTING.md), [docs/CONFIGURATION.md](docs/CONFIGURATION.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md), [CHANGELOG.md](CHANGELOG.md)

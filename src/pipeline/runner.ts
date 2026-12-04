@@ -322,7 +322,16 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
     await stage(
       'compose',
       async () => {
-        await composeFilm({ timeline, shotFiles, audioFile: sound.mixFile, subtitlesFile: subs.assFile, outFile: finalFile, size: { width: spec.format.width, height: spec.format.height }, log });
+        await composeFilm({
+          timeline,
+          shotFiles,
+          audioFile: sound.mixFile,
+          subtitlesFile: subs.assFile,
+          outFile: finalFile,
+          size: { width: spec.format.width, height: spec.format.height },
+          encode: opts.quality === 'final' ? 'delivery' : 'review',
+          log,
+        });
         fs.copyFileSync(path.join(dirs.edit, 'captions.srt'), finalFile.replace(/\.mp4$/, '.srt'));
       },
       2,

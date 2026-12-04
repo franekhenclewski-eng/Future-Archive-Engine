@@ -5,7 +5,7 @@ export const manifest: EngineManifest = {
   id: 'editing',
   kind: 'engine',
   name: 'Editing engine',
-  version: '1.1.0',
+  version: '1.2.0',
   contract: '1.0.0',
   purpose: 'Captions (ASS/SRT, safe-area layout), documentary graphics and the final composition and delivery encode.',
   entry: 'src/engines/editing/index.ts',

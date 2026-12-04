@@ -65,12 +65,21 @@
 **Consistency**
 - [x] Set clocks and screens follow the story's time.
 
+## Done (v0.3) — architecture and production readiness
+
+- Engines with manifests, SemVer versions, contracts and a compatibility check; boundaries enforced by tests.
+- CI (static, unit, integration render, manual draft film); dependency and licence inventory.
+- Run policy (drafts without approval, labelled), four film states, creative review, delivery package.
+- Framing preflight and framing intent; exposure against lighting intent; insert clipping; narration line and
+  caption sync checks; sound ↔ picture and identity rules; reaction shots as lost profiles; hair fix.
+
 ## Next (v0.3) — quality of the film
 
 - [ ] Characters still read as stylised mannequins. Next steps: sculpted head meshes from a CC0/CC-BY base with
       a licence file, skinned deformation instead of rigid segments, cloth shading.
 - [ ] Look-dev regression: golden stills per set compared with a perceptual threshold in CI.
-- [ ] Escalation over-the-shoulder shots in dark presets: a rim light that follows the subject.
+- [ ] Escalation over-the-shoulder and reaction shots in dark presets: a rim light that follows the subject
+  (today they pass as declared low-key only while the subject reads).
 - [ ] More music: a second cue per structure family, stingers bound to cuts.
 - [ ] Optional local LLM install for narration refinement. *Needs a decision*: download size and CPU time;
       Qwen2.5-1.5B-Instruct, Apache-2.0.
