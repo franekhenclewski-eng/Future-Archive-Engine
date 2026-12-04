@@ -43,6 +43,8 @@ jobs:
           node-version: 22
           cache: npm
       - name: System packages
+        # a hung package mirror fails fast instead of holding the job to its timeout
+        timeout-minutes: 6
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: npm ci --no-audit --no-fund
       - name: Typecheck
@@ -67,6 +69,8 @@ jobs:
           node-version: 22
           cache: npm
       - name: System packages
+        # a hung package mirror fails fast instead of holding the job to its timeout
+        timeout-minutes: 6
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: npm ci --no-audit --no-fund
       - name: Chromium for Playwright
@@ -99,6 +103,8 @@ jobs:
           node-version: 22
           cache: npm
       - name: System packages
+        # a hung package mirror fails fast instead of holding the job to its timeout
+        timeout-minutes: 6
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium

@@ -10,6 +10,9 @@ Verification has five levels. They answer different questions and are never merg
 | 4. Production-quality verification | Does a whole film pass technical QC, and is it production-ready? | `npm run fae -- produce <id> --quality draft\|preview\|final`, then `output/<id>/qc/report.md` | manually, or the `draft-film` CI job (draft + scratch voice: a pipeline check, never a production-ready film) |
 | 5. Human approval | Is the script right? Is the film good? | a person reads `script.md` and watches the MP4, then runs `fae approve <id> script\|film` | never automated |
 
+In CI, the package install step has a 6-minute limit: on 2026-12-04 a hung apt mirror held `integration-render` for
+over 12 minutes. If that step times out, re-run the failed jobs. The code under test is not at fault.
+
 A technical QC PASS is **not** an approval. Production readiness (`ready-for-review` or `blocked`) is reported
 separately from the technical status.
 
