@@ -13,6 +13,10 @@ description: Run and manage Future Archive productions end to end — approvals,
 `projects/<id>/production.json` (committed). Each history entry records the engine version (package version, git
 commit, runtime bundle hash, Node) and where the time went (rendered vs reused shots, frames, ms/frame, workers).
 `output/<id>/timing.json` has the per-shot breakdown of the last run.
+Draft and preview runs are also archived to `output/<id>/history/<quality>/<runId>/` (film, captions, QC report,
+contact sheet, manifest with the film's sha256), newest 5 per quality (`src/pipeline/draft-history.ts`); `fae status`
+lists them. Finals are not archived there (approval binds to the delivered file). Like all of `output/`, the
+history does not survive the container; `production.json` does.
 
 What re-renders:
 - The render cache key covers only what changes pixels (`visualShotKey` in `src/pipeline/cache.ts`).

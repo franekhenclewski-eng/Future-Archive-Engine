@@ -50,6 +50,15 @@ QC runs as the `qc` stage of `produce`. Results: `output/<id>/qc/report.md` (+ `
 Cached shots are verified before reuse (frame count, size, checksum); a corrupted intermediate is re-rendered
 automatically and logged as `cached shot is unusable`.
 
+## Cross-renderer parity (cinematic identities)
+
+`npx tsx src/cli/parity.ts testbed-material-parity preview` renders the same frame in Three.js and Cycles, raw
+(no bloom or grade), and compares three pairs: **material** (same renderer, procedural vs shared-model suit),
+**renderer** (shared model, Three.js vs Cycles) and **total**. Silhouettes come from frame minus a *shadow plate*
+(the character casts shadows but is invisible to the camera, both backends), so the contact shadow is not counted
+as body. Limits are `PARITY_LIMITS` in `src/engines/qc/parity.ts` (recorded in every report). Never widen a limit to make a run pass — find which pair fails and why (sheets and
+`report.json` under `output/<id>/parity/<run>/`). A parity PASS is technical evidence, not creative approval.
+
 ## Look at the film yourself
 
 ```bash

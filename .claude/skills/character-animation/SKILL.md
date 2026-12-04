@@ -23,15 +23,27 @@ A `CharacterDef` with a `cinematic` block (body shape, `sealed-suit` system vers
 also be drawn by the Cycles backend (MakeHuman CC0 body). Current: `researcher-hb04`, `operator-ops11`,
 `security-sec02`. After changing any definition run `npm run fae -- characters export` (the test fails when
 `src/engines/cycles/blender/identities.json` drifts); `characters list` shows the identity hashes. The Blender
-acting library performs `idle`, `walk` (one per shot), `look`, `look-around`, `point`, `press`, `reach`, `type`
-and carries `tablet` only; anything else keeps the shot on Three.js (`fae validate` says why). Test scenes for
-this live in `testbeds/`, never in the ARCHIVE films.
+acting library performs `idle`, `walk` (one per shot), `sit`, `look`, `look-around`, `point`, `press`, `reach`,
+`type` and carries `tablet` only; anything else keeps the shot on Three.js (`fae validate` says why). Test scenes
+for this live in `testbeds/`, never in the ARCHIVE films. Both backends draw a cinematic identity from the same
+Blender-built skinned GLB (built on demand by the runner and look-dev; docs/character-visual/09-shared-identity-models.md);
+after a change to the Blender sources run `npm run fae -- characters measure` and commit the regenerated
+`src/engines/character/measurements.json` (standing, seated and reach references per identity).
 
 **Reach.** Characters do not step or bend into a target. A `press` / `reach` / `type` target must be within the
-arm of a *standing* character: shoulder at about 0.81 × height, arm + hand about 0.41 × height (measured on the
-cinematic rig; `src/pipeline/staging.ts`). A keyboard on a 0.79 m desk is out of reach standing, and there is no seated
-or bending pose yet (proposed) — use a target at standing height, or keep desk work off-screen. `fae validate` warns; the Cycles report gives the fingertip error and
-QC `cycles-contact` fails above 30 mm.
+arm: standing, the shoulder is at about 0.81 × height and arm + hand about 0.41 × height (measured on the
+cinematic rig; `src/pipeline/staging.ts`); a seated character's shoulder comes from `seatedShoulder()`
+(`src/engines/character/posture.ts`). `fae validate` warns; the Cycles report gives the fingertip error and QC
+`cycles-contact` fails above 30 mm. Never move a target to make a warning go away in an ARCHIVE film.
+
+**Sitting.** `{"clip": "sit", "at": <floor point under the seat>, "target": <seat point>}` for the whole shot (sitting
+is a state; there are no sit-down/stand-up transitions). Seat height comes from the target's y (the catalog's
+`seatHeight` on `stool` 0.65 m and `office-chair` 0.51 m). One shared solver (`seatedLegs`, TS and
+`acting.py:seated_legs`, golden-value tested in both) sets hip height 0.048 × H above the seat, thigh pitch and shin
+tilt; staging warns when the feet would hang (seat too high), when it becomes a squat (too low), when sit and walk
+share a shot, when the target is more than 5 cm from `at`, or when a seat prop nearby has another height. Desk work:
+`type` at a surface such as `consoleKeyboard` (catalog `surfaces`, resolved like anchors). Not done: leaning on a
+surface, footrests, transitions.
 
 ## Staging actions (`shot.characters[].actions`)
 
@@ -39,6 +51,7 @@ QC `cycles-contact` fails above 30 mm.
 |---|---|---|
 | `idle` | – | breathing, weight shift |
 | `walk` | `path` (anchors/vectors), optional `speed` (m/s, default 1.0) | ramps in/out; heading follows the path; footsteps generated automatically |
+| `sit` | `at` + `target` (seat point) | whole shot; see Sitting |
 | `type` | target or position at a console | hands to keyboard height |
 | `reach` | `target` | arm IK-ish reach toward the target |
 | `look` | `target` | head/eyes layer, combines with other clips |

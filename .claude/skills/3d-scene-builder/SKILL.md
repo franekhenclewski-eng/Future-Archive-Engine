@@ -13,7 +13,10 @@ vice versa.
 
 1. Catalog entry in `catalog.ts`: `id`, `scope` (control prefix, e.g. `lab`), `anchors` (named points stories use),
    `controls` (animatable 0..1-ish values with a description), `lightingPresets` (default control values +
-   exposure), `footstepSurface`, `defaultAmbience`.
+   exposure), `footstepSurface`, `defaultAmbience`, a semver `version` (bump it when anchors, surfaces or the layout
+   move), optional `surfaces` (named contact points for hands/seats, resolved like anchors). Layout numbers that
+   characters touch belong in data (`library/layouts/<set>.ts`, e.g. `LAB_CONSOLE`) shared by the builder and the
+   catalog, never duplicated as literals in the builder.
 2. Builder in `runtime/environments/<name>.ts` exporting `build<Name>(ctx: BuildContext)`; register it in
    `runtime/main.ts`. Use the kit:
    - `geometry.ts`: `worldBox` (bevelled, world-scaled UVs), `worldPlane`, `cylinder`, `tube`, `lathe`, `mergeStatic`
@@ -32,6 +35,13 @@ vice versa.
 Catalog entry (controls + documented `params`) + builder in `runtime/props.ts`. Register targets
 (`ctx.targets.set('<id>.part', object)`) for anything a camera or character should aim at, and add their suffixes
 to `PROP_TARGET_SUFFIX` in `src/engines/story/validate.ts`.
+
+## Exporting to the Cycles backend
+
+The Cycles backend imports the set as a GLB (`runtime/describe.ts`). Custom shaders have no glTF form: give such a
+mesh `userData.exportMaterial()` (a standard emissive/colour substitute) or `userData.exportNote` (left out and
+reported, e.g. haze cones, sky domes). Lines, points and sprites are not exported. Check
+`npx tsx src/cli/parity.ts testbed-material-parity preview` after changing materials a character stands in.
 
 ## Look-dev loop (mandatory for visual changes)
 
