@@ -460,6 +460,7 @@ def main():
             'height': c['height'],
             'shoulderZ': round((rig.matrix_world @ b['upperarm01.L'].head_local).z - c['track'][0]['position'][1], 3),
             'reach': round(acting.arm_length(rig, 'L') + (b['finger2-3.L'].tail_local - b['lowerarm02.L'].tail_local).length, 3),
+            'shoulderHalfWidth': round(abs(b['upperarm01.L'].head_local.x - b['upperarm01.R'].head_local.x) / 2 * rig.matrix_world.to_scale().x, 3),
         }
         lap(f"character:{c['cast']}")
     set_objs = import_set(os.path.join(os.path.dirname(contract_file), contract['environment']['setFile']))

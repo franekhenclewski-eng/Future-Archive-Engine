@@ -56,6 +56,105 @@
         }
       },
       "finishedAt": "2026-12-04T15:33:19.435Z"
+    },
+    {
+      "runId": "2026-12-04T15-46-53-321Z",
+      "startedAt": "2026-12-04T15:46:53.330Z",
+      "status": "succeeded",
+      "quality": "draft",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.101
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.009
+        },
+        "framing": {
+          "status": "done",
+          "seconds": 3.785
+        },
+        "render": {
+          "status": "done",
+          "seconds": 953.33
+        }
+      },
+      "scriptApproved": false,
+      "specHash": "f658cab23f9e93bc",
+      "engine": {
+        "engine": "0.3.0",
+        "git": "783149e4c9c8",
+        "dirty": false,
+        "runtime": "bf177d75bfaef5ab",
+        "node": "v22.23.5",
+        "engines": {
+          "story": "2.1.0",
+          "render": "2.1.0",
+          "character": "2.2.0",
+          "cycles": "0.2.0",
+          "audio": "2.0.0",
+          "editing": "1.2.1",
+          "qc": "2.1.0",
+          "models": "1.0.0"
+        }
+      },
+      "finishedAt": "2026-12-04T16:02:50.571Z"
+    },
+    {
+      "runId": "2026-12-04T16-19-52-773Z",
+      "startedAt": "2026-12-04T16:19:52.783Z",
+      "status": "running",
+      "quality": "draft",
+      "stages": {}
+    },
+    {
+      "runId": "2026-12-04T16-36-43-016Z",
+      "startedAt": "2026-12-04T16:36:43.027Z",
+      "status": "succeeded",
+      "quality": "draft",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.088
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.008
+        },
+        "render": {
+          "status": "done",
+          "seconds": 404.063
+        }
+      },
+      "scriptApproved": false,
+      "specHash": "f658cab23f9e93bc",
+      "engine": {
+        "engine": "0.3.0",
+        "git": "783149e4c9c8",
+        "dirty": true,
+        "runtime": "bf177d75bfaef5ab",
+        "node": "v22.23.5",
+        "engines": {
+          "story": "2.1.0",
+          "render": "2.1.0",
+          "character": "2.2.0",
+          "cycles": "0.2.0",
+          "audio": "2.0.0",
+          "editing": "1.2.1",
+          "qc": "2.1.0",
+          "models": "1.0.0"
+        }
+      },
+      "finishedAt": "2026-12-04T16:43:27.198Z"
     }
   ]
 }

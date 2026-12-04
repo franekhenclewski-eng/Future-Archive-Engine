@@ -26,6 +26,33 @@ Then:
 5. Read `output/<id>/qc/report.md` and look at the contact sheet. A person watches the film and approves it with
    `approve <id> film`.
 
+## Next-generation film (ARCHIVE 004+) with the shared characters and the hybrid backend
+
+The film is made exactly as above; these steps add the shared cinematic cast and, where the user decides it,
+Cycles for chosen shots. Nothing changes for films that do not opt in.
+
+1. **Cast from the library.** In `project.json` `cast`, use identities that have a `cinematic` build
+   (`npm run fae -- characters list` marks them): `researcher-hb04`, `operator-ops11`, `security-sec02`. A new
+   person is a new `CharacterDef` in `src/engines/character/characters.ts` with a `cinematic` block, then
+   `npm run fae -- characters export` and `npm run check`. Never re-describe a character inside a shot.
+2. **Stage with what both backends perform.** Standing acting the Blender library performs: `idle`, `look`,
+   `look-around`, `point`, `press`, `reach`, `type`; one `walk` per shot; held prop `tablet`. Other clips are fine
+   but keep their shot on Three.js. `npm run fae -- validate <id>` lists both kinds of problem: shots that ask for
+   Cycles but cannot have it, and hands that cannot reach a `press`/`reach`/`type` target.
+3. **Look-dev both renderers on the same frames** before committing to Cycles:
+   `npx tsx src/cli/lookdev-cycles.ts <id> draft S03:0.5 S03:1.6` → `output/<id>/lookdev-cycles/*_pair.png`
+   (Cycles left, Three.js right).
+4. **Opt shots in** (`"render": { "backend": "cycles" }` on the shot) only after the user has decided which shots
+   get the cinematic renderer: it is a creative and a cost decision.
+5. **Estimate before rendering:** `npm run fae -- estimate <id> --quality <q> --cycles` (add `--device gpu` for the
+   theoretical GPU figure). Every number says whether it was measured or derived.
+6. **Render** with the backend switched on for the session: `FAE_CYCLES=1 npm run fae -- produce <id> --quality
+   draft`. QC adds `render-backends`, `cycles-identity`, `cycles-contact` and `cycles-adapter`; a pass is technical
+   only.
+7. Approvals are unchanged: the user approves the script and the film.
+
+Technical test scenes belong in `testbeds/` (see `testbeds/README.md`), never in a film's spec.
+
 ## Change one narration line
 
 Edit `shots[n].narration[0].text` (and `spoken` if the words differ) in `project.json`, then run `validate`.

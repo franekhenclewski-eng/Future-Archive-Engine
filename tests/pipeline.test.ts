@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hashJson, scriptHash } from '../src/pipeline/production.js';
-import { shotKey } from '../src/pipeline/runner.js';
+import { shotFile, shotKey } from '../src/pipeline/runner.js';
 import { clone, loadArchive001 } from './helpers.js';
 
 describe('production hashing & render cache keys', () => {
@@ -38,5 +38,14 @@ describe('production hashing & render cache keys', () => {
     s.cast[0].character = 'jonah-okafor';
     expect(shotKey(s, 'S03', 'rt', 'final')).not.toBe(shotKey(spec, 'S03', 'rt', 'final'));
     expect(shotKey(s, 'S01', 'rt', 'final')).toBe(shotKey(spec, 'S01', 'rt', 'final')); // nobody in S01
+  });
+});
+
+describe('shot output files', () => {
+  // Regression: `render --shot S02` looked the output up by S02's position in the whole film inside a list that held
+  // only the selected shots, got undefined, and failed after every render attempt. Files are resolved by id.
+  it('resolves by shot id and quality, independent of which shots a run selected', () => {
+    expect(shotFile('/o/shots', 'draft', 'S02')).toBe('/o/shots/draft/S02.mp4');
+    expect(shotFile('/o/shots', 'final', 'S10')).toBe('/o/shots/final/S10.mp4');
   });
 });

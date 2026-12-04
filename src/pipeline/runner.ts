@@ -218,7 +218,7 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
       for (const s of spec.shots) {
         if (opts.only && !opts.only.includes(s.id)) continue;
         const key = keyOf(s.id);
-        const file = path.join(dirs.shots, opts.quality, `${s.id}.mp4`);
+        const file = shotFile(dirs.shots, opts.quality, s.id);
         files.push(file);
         const forced = opts.force === true || (Array.isArray(opts.force) && opts.force.includes(s.id));
         const st = qShots[s.id];
@@ -268,7 +268,8 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
                   wlog.info(`${id} ${f + 1}/${total}`, { overall: `${framesDone}/${totalFrames}`, etaSec: Math.round(eta) });
                 }
               };
-              const outFile = files[spec.shots.indexOf(shot)];
+              // by id: with --shot, `files` holds only the selected shots, so a position in spec.shots is not an index
+              const outFile = shotFile(dirs.shots, opts.quality, id);
               const plan = backends.shots[id];
               let cycles: ShotState['cycles'];
               let r: RenderShotResult;
@@ -473,6 +474,11 @@ function writeTiming(
   };
   const f = path.join(path.dirname(outDir(projectId).state), 'timing.json');
   fs.writeFileSync(f, JSON.stringify(report, null, 2));
+}
+
+/** Where a rendered shot lives: output/<id>/shots/<quality>/<shot>.mp4 (one file per shot id and quality). */
+export function shotFile(shotsDir: string, quality: string, shotId: string): string {
+  return path.join(shotsDir, quality, `${shotId}.mp4`);
 }
 
 export function timelineOf(spec: ProductionSpec): Timeline {

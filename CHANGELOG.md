@@ -38,11 +38,23 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
   project's own earlier renders; every number is marked measured or theoretical.
 - Testbeds: `testbeds/<id>` holds technical test scenes in the spec format (not films); every command resolves an id
   in `projects/` first, then `testbeds/`. First testbed: `testbed-hybrid-control`.
+- `fae validate` warns when a standing character's `press` / `reach` / `type` target is beyond the arm
+  (`src/pipeline/staging.ts`), using rig proportions measured by the Cycles adapter (report `body`). It flags
+  ARCHIVE 001 S04 and S08 (reported, not changed) and the testbed's S03 (standing at a seated-height desk).
 
 ### Fixes
 - Cycles light conversion: Three.js light values are radiometric at a pixel scale of 1 (no 683 lm/W); the first
   version of the adapter divided by 683 and rendered almost black. Derivation in `docs/engines/cycles.md`.
 - A background Blender is killed when the CLI exits or is interrupted.
+- `fae render <id> --shot S02` (any shot but the first): the output file was looked up by the shot's position in
+  the film inside the list of selected shots, came out undefined, and every attempt failed after rendering. Shot
+  files are now resolved by id (`shotFile`).
+- Cycles walk driven by a contract track: the drive is scaled by the path's polyline length (it was scaled by the
+  distance driven, so partial walks ran up to 2.4× ahead and planted feet floated 443 mm), and steps are timed by
+  the speed at their middle, so the first steps keep up with an easing-in track (stance leg had over-stretched by
+  up to 129 mm). Regression test: `test_locomotion_drive_partial_walk`.
+- Cycles: characters are built before the set is imported (build 270 s → 100 s for two characters); the wrist
+  approach offset is in the character's frame, not world axes.
 
 ### Repository
 - `tests/docs.test.ts` checks CHANGELOG.md again instead of exempting it: the old side of a move record must

@@ -24,18 +24,18 @@
     {
       "backend": "cycles",
       "quality": "draft",
-      "secondsPerFrame": 4.8,
-      "buildSeconds": 270,
+      "secondsPerFrame": 4.71,
+      "buildSeconds": 100,
       "characters": 2,
       "pixels": 186624,
       "samples": 8,
-      "frameBytes": 200000,
-      "mp4BytesPerSecond": 250000,
-      "source": "testbed-hybrid-control draft run 2026-12-04: S03 (2 characters, 90 frames) 5.18 s/frame, build 270 s; S02 (1 walking character, 75 frames) 4.46 s/frame, build 120 s; 324x576, 8 samples, denoised, adapter 0.1.x before the build-order change"
+      "frameBytes": 213000,
+      "mp4BytesPerSecond": 225000,
+      "source": "testbed-hybrid-control draft run 2 (2026-12-04, adapter 0.2.0, characters built before the set is imported): S03 (2 characters, 90 frames) 4.91 s/frame, build 100.5 s; S02 (1 walking character, 75 frames) 4.48 s/frame, build 59.9 s; frame-weighted mean 4.71 s/frame; build about 50 s per character; 324x576, 8 samples, denoised. PNG frames 213 kB each (S03, 19.2 MB for 90); shot MP4s 300 kB/s (S03) and 152 kB/s (S02). Run 3 (S02 after the step-timing fix): 4.55 s/frame, build 54.8 s. Run 1 with the old build order: build 270 s (S03) and 120 s (S02)"
     }
   ],
   "gpuAssumption": {
     "speedup": 10,
-    "basis": "not measured here (no GPU; renting one was not authorised). docs/character-visual/06-iteration-2.md \u00a76.9 estimated an RTX 4090 (OptiX) at 100-160x this machine from Blender Open Data scores; 10x is a deliberately conservative figure for an unspecified GPU"
+    "basis": "not measured here (no GPU; renting one was not authorised). docs/character-visual/06-iteration-2.md §6.9 estimated an RTX 4090 (OptiX) at 100-160x this machine from Blender Open Data scores; 10x is a deliberately conservative figure for an unspecified GPU"
   }
 }

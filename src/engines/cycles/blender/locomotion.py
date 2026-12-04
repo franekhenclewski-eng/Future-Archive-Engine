@@ -202,8 +202,15 @@ def plan(gait, path):
     i = 0
     while True:
         foot = 'L' if i % 2 == 0 else 'R'
+        jitter = 1 + g.variation * (rng.random() - 0.5)
         vv = max(v(t_land), 0.35 * g.speed)
-        step_t = 0.5 / g.cadence(vv) * (1 + g.variation * (rng.random() - 0.5))
+        step_t = 0.5 / g.cadence(vv) * jitter
+        if g.drive:
+            # An external track can ease in faster than the cadence at the start speed implies (the first step would
+            # land long after the body has left the feet behind): time each step by the speed at its middle.
+            for _ in range(3):
+                vv = max(v(t_land + step_t / 2), 0.35 * g.speed)
+                step_t = 0.5 / g.cadence(vv) * jitter
         t_land += step_t
         stride = v(t_land) / g.cadence(max(v(t_land), 0.2))
         s_land = S(t_land) + g.lead * stride * (1 + g.variation * (rng.random() - 0.5))

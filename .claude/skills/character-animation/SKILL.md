@@ -27,6 +27,12 @@ acting library performs `idle`, `walk` (one per shot), `look`, `look-around`, `p
 and carries `tablet` only; anything else keeps the shot on Three.js (`fae validate` says why). Test scenes for
 this live in `testbeds/`, never in the ARCHIVE films.
 
+**Reach.** Characters do not step or bend into a target. A `press` / `reach` / `type` target must be within the
+arm of a *standing* character: shoulder at about 0.81 × height, arm + hand about 0.41 × height (measured on the
+cinematic rig; `src/pipeline/staging.ts`). A keyboard on a 0.79 m desk is out of reach standing, and there is no seated
+or bending pose yet (proposed) — use a target at standing height, or keep desk work off-screen. `fae validate` warns; the Cycles report gives the fingertip error and
+QC `cycles-contact` fails above 30 mm.
+
 ## Staging actions (`shot.characters[].actions`)
 
 | clip | needs | notes |

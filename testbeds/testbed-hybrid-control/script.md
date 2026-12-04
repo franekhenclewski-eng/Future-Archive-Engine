@@ -43,7 +43,7 @@ Cycles: the researcher walks along the upper tier carrying a tablet.
 
 ### S03 · RESOLUTION · 0:05.0–0:08.0 (3s)
 
-Cycles: the operator presses a key; security looks at the main display and points at it.
+Cycles: the operator presses a key on the keyboard; security looks at the main display and points at it.
 
 - **Camera:** medium, 28mm, dolly
 - **Place / light:** control-center · operations

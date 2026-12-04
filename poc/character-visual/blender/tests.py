@@ -343,7 +343,8 @@ def test_locomotion_planned_walk():
 def test_locomotion_drive_partial_walk():
     """A walk driven by an external track (scene contract) that ends mid-path, on a raised floor: the root follows
     the track (not stretched over the whole path) and planted feet stay on the floor. Regression: the drive was
-    scaled by the distance driven, so a shot ending at 2 m of a 4.85 m path ran 2.4x ahead and the feet floated."""
+    scaled by the distance driven, so a shot ending at 2 m of a 4.85 m path ran 2.4x ahead and the feet floated.
+    The ease-in drive matches the contract tracks (evaluateLocomotion)."""
     if costume.ITER < 2:
         return 'skipped (FAE_CHAR_ITER=1)'
     import locomotion as LO
@@ -355,8 +356,8 @@ def test_locomotion_drive_partial_walk():
     pts = [(0.0, 0.0), (0.0, -1.9), (2.6, -3.3)]
     path = LO.Path(pts)
     fps, n = scenes.FPS, int(2.5 * scenes.FPS)
-    # the shared solver's shape: ease in over 0.5 s, then 1 m/s, along the control polyline
-    drive = [(f / fps, max(0.0, f / fps - 0.25)) for f in range(n)]
+    # the shared solver's shape: ease in over 0.5 s (speed 0 -> 1 m/s, s = t^2), then 1 m/s, along the control polyline
+    drive = [(f / fps, (f / fps) ** 2 if f / fps < 0.5 else f / fps - 0.25) for f in range(n)]
     P, m = LO.animate(rig, path, LO.Gait(speed=1.0, drive=drive), fps, ground_z=floor, n_frames=n)
     sc = bpy.context.scene
     sc.frame_set(n)
@@ -366,7 +367,10 @@ def test_locomotion_drive_partial_walk():
     assert abs(got - want) < 0.12, f'root at {got:.2f} m along the path, track says {want:.2f} m'
     assert m['float_mm'] < 5.0, f'planted foot floats {m["float_mm"]:.1f} mm'
     assert m['drift_mm'] < 5.0, f'planted foot slides {m["drift_mm"]:.1f} mm'
-    return f'root {got:.2f} m vs track {want:.2f} m, float {m["float_mm"]:.1f} mm, drift {m["drift_mm"]:.1f} mm'
+    # Regression: steps were timed by the cadence at the speed where they started; during the ease-in the first
+    # step landed ~1 s in while the body was already 0.6 m ahead, and the stance leg over-stretched by ~130 mm.
+    assert m['reach_contact_mm'] < 20.0, f'stance leg over-stretched by {m["reach_contact_mm"]:.1f} mm'
+    return f'root {got:.2f} m vs track {want:.2f} m, float {m["float_mm"]:.1f} mm, drift {m["drift_mm"]:.1f} mm, reach {m["reach_contact_mm"]:.1f} mm'
 
 
 @test

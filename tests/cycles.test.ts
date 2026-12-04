@@ -6,7 +6,7 @@ import { loadRenderConfig, cyclesEnabled, RenderConfig } from '../src/core/confi
 import { SceneContract, SCENE_CONTRACT_VERSION } from '../src/core/scene-contract.js';
 import { chooseDevice, cyclesBlockers, parseBlenderVersion, profileFor, renderSize, resolveCharacters, versionAtLeast } from '../src/engines/cycles/index.js';
 import { backendChecks, backendIssues, cyclesCandidates } from '../src/pipeline/backends.js';
-import { reachIssues } from '../src/pipeline/staging.js';
+import { BODY, BODY_SOURCE, MEASURED_BODY, reachIssues } from '../src/pipeline/staging.js';
 import { characters, identityHash } from '../src/engines/character/index.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
 import { estimateFilm, loadBenchmarks, type RenderBenchmarks } from '../src/pipeline/estimate.js';
@@ -282,22 +282,36 @@ describe('backend QC checks', () => {
 });
 
 describe('staging: reach', () => {
-  it('the testbed press is within reach; moving the operator back is reported', () => {
+  it('a standing press on a 0.79 m desk is out of reach with the measured rig, as the Cycles adapter reported', () => {
     const spec = loadTestbed();
-    expect(reachIssues(spec)).toEqual([]);
-    const far = clone(spec);
-    const op = far.shots[2].characters.find((c) => c.cast === 'operator')!;
-    op.at = [0.8, 0, -3.9];
-    const issues = reachIssues(far);
+    const issues = reachIssues(spec);
+    // S03: the adapter measured the target 0.74 m from the shoulder against a 0.74 m reach and drew the fingertip
+    // 75 mm short; the validator must not call that reachable
     expect(issues).toHaveLength(1);
     expect(issues[0]).toMatchObject({ severity: 'warning', shot: 'S03' });
-    expect(issues[0].message).toMatch(/operator .*press target is \d\.\d\d m/);
+    expect(issues[0].message).toMatch(/operator \(1\.79 m\): press target is 0\.7\d m .* reaches about 0\.74 m — the shoulder is 0\.6\d m above it, too low to reach standing/);
+  });
+
+  it('a target at standing height is within reach; moving the operator back is reported', () => {
+    const s = clone(loadTestbed());
+    const op = s.shots[2].characters.find((c) => c.cast === 'operator')!;
+    const press = op.actions.find((a) => a.clip === 'press')!;
+    press.target = [0.8, 1.15, -4.85];
+    expect(reachIssues(s)).toEqual([]);
+    op.at = [0.8, 0, -3.9];
+    expect(reachIssues(s)).toHaveLength(1);
+  });
+
+  it('uses measured proportions per identity', () => {
+    expect(MEASURED_BODY['researcher-hb04'].reach).toBeLessThan(BODY.reach);
+    expect(BODY_SOURCE).toMatch(/measured/);
   });
 
   it('ignores walking characters and actions without contact', () => {
     const spec = loadTestbed();
     const s = clone(spec);
     s.shots[2].characters[1].actions.push({ clip: 'look', start: 0, target: [0, 0, -40] } as (typeof s.shots)[0]['characters'][0]['actions'][0]);
-    expect(reachIssues(s)).toEqual([]);
+    expect(reachIssues(s)).toEqual(reachIssues(spec)); // the far look target adds nothing; S02's walker is never checked
+    expect(reachIssues(s).map((i) => i.shot)).not.toContain('S02');
   });
 });
