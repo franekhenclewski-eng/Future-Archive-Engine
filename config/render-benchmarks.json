@@ -1,0 +1,41 @@
+{
+  "machine": "cloud container, 4 vCPU Intel Xeon @ 2.30GHz, no GPU, Blender 4.5.17 (Cycles CPU), Chromium SwiftShader",
+  "measuredAt": "2026-12-04",
+  "costs": [
+    {
+      "backend": "threejs",
+      "quality": "draft",
+      "secondsPerFrame": 0.54,
+      "mp4BytesPerSecond": 1650000,
+      "source": "testbed-hybrid-control S01 draft, run 2026-12-04T15:0x (75 frames, 41 s, one worker, a Blender render running at the same time); ARCHIVE 001-003 drafts measured 0.27-0.38 s/frame per worker without Blender (docs/PERFORMANCE.md)"
+    },
+    {
+      "backend": "threejs",
+      "quality": "preview",
+      "secondsPerFrame": 0.48,
+      "source": "ARCHIVE 001 preview run 2026-12-03T17-54-47-445Z: render stage 206 s wall for 1296 frames on 3 workers = 0.48 s per frame per worker (docs/PERFORMANCE.md)"
+    },
+    {
+      "backend": "threejs",
+      "quality": "final",
+      "secondsPerFrame": 3.07,
+      "source": "npx tsx src/cli/bench-render.ts final: 3066 ms/frame with reflections, AO and DOF (docs/PERFORMANCE.md, RENDERING.md)"
+    },
+    {
+      "backend": "cycles",
+      "quality": "draft",
+      "secondsPerFrame": 4.8,
+      "buildSeconds": 270,
+      "characters": 2,
+      "pixels": 186624,
+      "samples": 8,
+      "frameBytes": 200000,
+      "mp4BytesPerSecond": 250000,
+      "source": "testbed-hybrid-control draft run 2026-12-04: S03 (2 characters, 90 frames) 5.18 s/frame, build 270 s; S02 (1 walking character, 75 frames) 4.46 s/frame, build 120 s; 324x576, 8 samples, denoised, adapter 0.1.x before the build-order change"
+    }
+  ],
+  "gpuAssumption": {
+    "speedup": 10,
+    "basis": "not measured here (no GPU; renting one was not authorised). docs/character-visual/06-iteration-2.md \u00a76.9 estimated an RTX 4090 (OptiX) at 100-160x this machine from Blender Open Data scores; 10x is a deliberately conservative figure for an unspecified GPU"
+  }
+}

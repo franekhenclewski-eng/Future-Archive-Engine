@@ -35,15 +35,23 @@ import locomotion  # noqa: E402
 import pose  # noqa: E402
 
 CONTRACT_MAJOR = 1
-# Photometric conversion (Three.js physical units → Blender watts) at 683 lm/W, then one calibration gain per light
-# family, measured so a set's mean luminance matches its Three.js render (docs/engines/cycles.md, "Light calibration").
-LM_PER_W = 683.0
+# Light units. Three.js (r155+, physically based mode) names its units candela / lux / nits, but its shaders use the
+# number directly as radiometric intensity at a pixel scale of 1: a Lambert surface of albedo r at distance d from a
+# point light of "I cd" renders as r/pi * I/d^2 (BRDF_Lambert = r/pi; no 683 lm/W anywhere). Cycles renders a point
+# light of P watts as r/pi * P/(4 pi d^2). Equal pixels therefore need P = 4 pi I, a sun of strength I, an area light
+# of P = I * w * h * pi (radiance I over the rectangle) and, for the hemisphere light (irradiance C*I with no pi in
+# Three.js), a uniform world radiance of C*I/pi. GAIN stays as a per-family calibration hook, measured against the
+# Three.js render of the same frame (docs/character-visual/07-production-integration.md); 1.0 = the derivation above.
+# Three.js ACESFilmicToneMapping multiplies the scene by exposure / 0.6 before its curve; AgX has no such pre-scale.
+# The adapter divides by it too, so the same `exposure` lands mid-grey at the same place (curve shapes still differ).
+ACES_PRESCALE = 0.6
 GAIN = {'point': 1.0, 'spot': 1.0, 'directional': 1.0, 'rect': 1.0, 'hemisphere': 1.0}
 # Three.js FogExp2 has transmittance exp(-(density·d)²); a volume with extinction sigma has exp(-sigma·d). Matching
 # them at the typical subject distance D gives sigma = density² · D.
 FOG_MATCH_DISTANCE = 6.0
 
 WARN = []
+REACH_WARNED = set()
 
 
 def warn(msg):
@@ -95,11 +103,11 @@ def light_energy(ls):
     i = ls['intensity']
     t = ls['type']
     if t in ('point', 'spot'):
-        return i * 4 * math.pi / LM_PER_W * GAIN[t]  # candela → W (Blender spot power is specified as for a point)
+        return i * 4 * math.pi * GAIN[t]  # Blender spot power is specified as for a point light
     if t == 'directional':
-        return i / LM_PER_W * GAIN[t]  # lux → W/m²
+        return i * GAIN[t]
     if t == 'rect':
-        return i * ls.get('width', 1) * ls.get('height', 1) * math.pi / LM_PER_W * GAIN[t]  # nits → W
+        return i * ls.get('width', 1) * ls.get('height', 1) * math.pi * GAIN[t]
     return 0.0
 
 
@@ -162,7 +170,7 @@ def apply_world(samples):
         if hemi:
             sky = sum((Vector(h['color']) * h['intensity'] for h in hemi), Vector((0, 0, 0)))
             ground = sum((Vector(h.get('groundColor', h['color'])) * h['intensity'] for h in hemi), Vector((0, 0, 0)))
-            amb = (sky + ground) * 0.5 * GAIN['hemisphere']
+            amb = (sky + ground) * 0.5 / math.pi * GAIN['hemisphere']
             col = amb
             strength = 1.0
         bg.inputs['Color'].default_value = (*col, 1)
@@ -306,7 +314,16 @@ def act(rig, c, t, contact_log):
                     goal = tgt + Vector(((-0.02, 0.02, 0.0)[i % 3], (0.0, 0.015, -0.01)[i % 3], 0))
         pressed = dip > 0.9
         goal = goal + Vector((0, 0, 0.03 * (1 - dip) - 0.003 * dip))
-    wrist = goal + Vector((-0.02 * k, 0.1, 0.1))
+    # wrist start: 10 cm back towards the body and 10 cm up, in the character's frame (the rig faces -Y locally), so
+    # it holds for any heading; contact() then moves it until the fingertip is on the goal
+    wrist = goal + rig.matrix_world.to_3x3().normalized() @ Vector((-0.02 * k, 0.1, 0)) + Vector((0, 0, 0.1))
+    reach = (goal - acting.shoulder_world(rig, s)).length
+    bones = rig.data.bones
+    hand = (bones[f'finger2-3.{s}'].tail_local - bones[f'lowerarm02.{s}'].tail_local).length  # wrist → index tip, rest pose
+    limit = acting.arm_length(rig, s) + hand
+    if reach > limit and f"{c['cast']}:{kind}" not in REACH_WARNED:
+        REACH_WARNED.add(f"{c['cast']}:{kind}")
+        warn(f"{c['cast']}: {kind} target is {reach:.2f} m from the shoulder, the arm reaches {limit:.2f} m — out of reach by {100 * (reach - limit):.0f} cm")
     tgt_e = acting.arm_ik(rig, s, wrist, (0.05 * k, 0.35, -0.5), 'TmpReach', pole_angle=acting.POLE_TOWARDS)
     rig.pose.bones[f'lowerarm02.{s}'].constraints[-1].influence = w
     if kind == 'reach':
@@ -394,7 +411,7 @@ def configure(contract, profile):
     sc.view_settings.view_transform = 'AgX'
     sc.view_settings.look = 'AgX - Medium High Contrast'
     for s in contract['samples']:
-        sc.view_settings.exposure = math.log2(max(s['exposure'], 1e-3))
+        sc.view_settings.exposure = math.log2(max(s['exposure'], 1e-3) / ACES_PRESCALE)
         sc.view_settings.keyframe_insert('exposure', frame=s['frame'] + 1)
     sc.render.image_settings.file_format = 'PNG'
     sc.render.image_settings.color_mode = 'RGB'
@@ -412,26 +429,46 @@ def resolve_device(device):
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:]
     contract_file, frames_dir, report_file = argv[:3]
+    # optional: render only these frames (look-dev); the report then covers only them
+    only = [int(x) for x in argv[3].split(',')] if len(argv) > 3 and argv[3] else None
     with open(contract_file) as f:
         contract = json.load(f)
     major = int(contract['contractVersion'].split('.')[0])
     if major != CONTRACT_MAJOR:
         raise SystemExit(f'scene contract {contract["contractVersion"]}: this adapter reads major {CONTRACT_MAJOR}')
     t0 = time.time()
+    stages = {}
+
+    def lap(name, t=[time.time()]):  # noqa: B006 - deliberate: running timer
+        now = time.time()
+        stages[name] = round(now - t[0], 1)
+        t[0] = now
+
     reset()
     profile = contract['profile']['spec']
-    set_objs = import_set(os.path.join(os.path.dirname(contract_file), contract['environment']['setFile']))
     samples = contract['samples']
-    apply_lights(samples)
-    apply_world(samples)
-    apply_fog(samples, set_objs, profile)
-    apply_camera(samples)
     n = contract['frames']
-    identities, contact_log, motion = {}, [], {}
+    # Characters first: baking their acting evaluates the depsgraph once per frame, which is several times slower
+    # once the set (hundreds of meshes) and the keyed lights are in the scene. Nothing in the build reads the set.
+    identities, contact_log, motion, body = {}, [], {}, {}
     for c in contract['characters']:
         rig, metrics = build_character(c, contract['fps'], n, 0.0, contact_log)
         identities[c['cast']] = rig['fae_identity_hash']
         motion[c['cast']] = metrics
+        b = rig.data.bones
+        body[c['cast']] = {  # rest-pose proportions, for the validator's reach estimate (src/engines/character)
+            'height': c['height'],
+            'shoulderZ': round((rig.matrix_world @ b['upperarm01.L'].head_local).z - c['track'][0]['position'][1], 3),
+            'reach': round(acting.arm_length(rig, 'L') + (b['finger2-3.L'].tail_local - b['lowerarm02.L'].tail_local).length, 3),
+        }
+        lap(f"character:{c['cast']}")
+    set_objs = import_set(os.path.join(os.path.dirname(contract_file), contract['environment']['setFile']))
+    lap('set')
+    apply_lights(samples)
+    apply_world(samples)
+    apply_fog(samples, set_objs, profile)
+    apply_camera(samples)
+    lap('lightsCamera')
     device = resolve_device(contract['device'])
     w, h = configure(contract, profile)
     build_s = time.time() - t0
@@ -439,7 +476,7 @@ def main():
     os.makedirs(frames_dir, exist_ok=True)
     sc = bpy.context.scene
     times = []
-    for f in range(n):
+    for f in (only if only is not None else range(n)):
         t1 = time.time()
         sc.frame_set(f + 1)
         sc.render.filepath = os.path.join(frames_dir, f'f{f:04d}.png')
@@ -453,10 +490,12 @@ def main():
         'width': w,
         'height': h,
         'buildSeconds': round(build_s, 1),
+        'buildStages': stages,
         'frameSeconds': times,
         'identities': identities,
         'contactMaxMm': round(max(contact_log) * 1000, 1) if contact_log else None,
         'motion': motion,
+        'body': body,
         'warnings': WARN,
     }
     with open(report_file, 'w') as f:

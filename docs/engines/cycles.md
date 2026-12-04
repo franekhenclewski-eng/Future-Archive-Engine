@@ -57,6 +57,26 @@ Python (Blender) modules in `src/engines/cycles/blender/`:
 | `locomotion.py` | footstep planner; follows an external root track (`Gait.drive`) so both backends agree |
 | `hardware.py` | device probe (`FAE_HARDWARE {json}`) and device set-up |
 
+## How the runner uses it
+
+`src/pipeline/backends.ts` decides per shot, once per run, before rendering:
+
+1. the shot asks for Cycles (`render.backend: "cycles"`), else Three.js;
+2. the flag is on, else Three.js ("switched off");
+3. `cyclesBlockers` is empty, else Three.js with the blockers;
+4. `findBlender` finds Blender ≥ `cycles.minVersion`, else Three.js;
+5. `detectHardware` + `chooseDevice` pick the device; an impossible request (`gpu` without a GPU) fails the run.
+
+Every fallback is logged and stored in the shot's state record (`fallback`); a Cycles shot's record carries
+`backend: "cycles"` and the report summary (profile, device, samples, render size, build seconds, seconds per frame,
+identity hashes, warnings). Only one Blender runs at a time (it uses every core); Three.js shots keep their workers.
+The shot cache key of a Cycles shot adds `{backend, source: cyclesSourceHash(), profile, blender minor}`; the
+device is left out on purpose (CPU and GPU Cycles draw the same image apart from noise). Three.js keys are unchanged.
+Work files: `output/<id>/cycles/<quality>/<shot>/` (`scene.json`, `set.glb`, `frames/`, `report.json`).
+
+`fae validate` lists shots that ask for Cycles but would get Three.js (steps 1 and 3). `fae estimate <id>` predicts
+render time and disk per shot (`src/pipeline/estimate.ts`, measurements in `config/render-benchmarks.json`).
+
 ## Configuration
 
 `config/render.json` (zod: `RenderConfig` in `src/core/config.ts`):
@@ -82,10 +102,24 @@ recorded in `scene.json` and printed by the builder; the adapter warns when they
 
 ## Light units
 
-Three.js uses physical units (r155+): point/spot candela, directional lux, rect-area nits. The adapter converts at
-683 lm/W: point/spot W = cd·4π/683, sun W/m² = lux/683, area W = nits·w·h·π/683, then applies one gain per light
-family (`GAIN` in `render_contract.py`). Hemisphere lights become the world colour. The gains start at 1.0; their
-calibration against the Three.js render is recorded in docs/character-visual/07-production-integration.md.
+Three.js (r155+, physically based mode) names its units candela, lux and nits, but its shaders use the number as
+radiometric intensity at a pixel scale of 1: a Lambert surface of albedo ρ lit by a point light of intensity I at
+distance d renders as ρ/π · I/d² (`BRDF_Lambert` = ρ/π, no 683 lm/W factor). Cycles renders a point light of P watts
+as ρ/π · P/(4πd²). Equal pixels therefore need:
+
+| Three.js light | Blender |
+|---|---|
+| point / spot, intensity I | point / spot, power 4π·I W (Blender spot power is specified as for a point light) |
+| directional, I | sun, strength I |
+| rect area, I (radiance) | area light, power I·w·h·π W |
+| hemisphere, sky/ground colour C at I | world colour mean(C)·I/π (uniform; Three.js applies no π to it) |
+
+`GAIN` in `render_contract.py` keeps one calibration factor per family on top of this (1.0 = the derivation). The
+first version divided by 683 lm/W as if the Three.js values were photometric; the frames came out about 680× too
+dark under the lights and only the emissive screens were visible. Differences that remain by design: Three.js
+point/spot lights with a `distance` fade to zero at it, Cycles lights do not; Three.js tone-maps with ACES Filmic,
+the adapter with AgX (Medium High Contrast). Measured differences are in
+docs/character-visual/07-production-integration.md.
 
 ## Errors and logging
 
@@ -103,5 +137,7 @@ calibration against the Three.js render is recorded in docs/character-visual/07-
 
 ## Changelog
 
+- 0.2.0 — light conversion fixed (Three.js values are radiometric at pixel scale 1; no 683 lm/W), hemisphere → world
+  radiance divided by π; Blender is killed with the CLI; wired into the runner (`src/pipeline/backends.ts`).
 - 0.1.0 — first version: scene contract 1.0.0, GLB set export, keyed camera/lights/exposure, fog volume, cinematic
   characters with walk (track-driven) and standing actions, profiles and device selection from config.

@@ -123,6 +123,7 @@ src/engines/qc     QC checks (technical, image, framing, story, audio), pure ana
 src/pipeline    production records/approvals, resumable runner, render cache & resource control, file queue
 src/cli         CLI (fae), look-dev helper
 projects/<id>   project.json (spec), script.md, concepts.md, production.json (approvals + history), voice/ (optional recorded VO)
+testbeds/<id>   technical test scenes (same spec format, not films): e.g. the hybrid-backend scene
 assets/fonts    bundled OFL/Apache fonts (only binary assets in git)
 tests           vitest unit tests
 .claude/skills  Claude Code skills for each production role

@@ -31,6 +31,8 @@ import { assertEnginesCompatible } from './engines.js';
 import { decideRun } from './policy.js';
 import { framingPreflight } from './framing.js';
 import { loadSeriesConfig } from '../core/config.js';
+import { renderShotCycles } from '../engines/cycles/index.js';
+import { backendChecks, planBackends } from './backends.js';
 import { PermanentError, availableMemoryMB, engineVersion, planWorkers, verifyShotFile, visualShotKey, withRetries } from './cache.js';
 
 export const STAGES = ['validate', 'script-approval', 'runtime', 'framing', 'render', 'audio', 'captions', 'compose', 'qc', 'film-approval'] as const;
@@ -66,6 +68,23 @@ export interface ShotState {
   scene?: { meshes: number; triangles: number; lights: number; unknownTracks: string[]; runtimeErrors: string[] };
   /** character framing samples (QC) */
   framing?: RenderShotResult['framing'];
+  /** which backend drew the shot (absent = threejs, for records written before the hybrid pipeline) */
+  backend?: 'threejs' | 'cycles';
+  /** Cycles only: profile, device, Blender and the adapter's report (timings, identity hashes, contact, warnings) */
+  cycles?: {
+    profile: string;
+    device: string;
+    blender: string;
+    samples: number;
+    renderSize: [number, number];
+    buildSeconds: number;
+    secondsPerFrame: number;
+    identities: Record<string, string>;
+    contactMaxMm: number | null;
+    warnings: string[];
+  };
+  /** set when the spec asked for another backend and the shot was drawn by Three.js instead */
+  fallback?: string;
 }
 
 interface PipelineState {
@@ -185,13 +204,20 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
     // ------------------------------------------------------------ render
     const renderStats = { rendered: [] as string[], cached: [] as string[], framesRendered: 0, seconds: 0, workers: 0, limitedBy: '' };
     const shotFiles = await stage('render', async () => {
+      const backends = await planBackends(spec, opts.quality, log);
+      const keyOf = (id: string) => {
+        const b = backends.shots[id];
+        return shotKey(spec, id, runtimeHash, opts.quality, b.backend === 'cycles' ? b.salt : undefined);
+      };
+      // Blender uses every core: at most one Cycles render at a time, whatever the Three.js worker count
+      let blenderSlot: Promise<unknown> = Promise.resolve();
       const qShots = (state.shots[opts.quality] ??= {});
       const files: string[] = [];
       const pending: string[] = [];
       const cachedIds: string[] = [];
       for (const s of spec.shots) {
         if (opts.only && !opts.only.includes(s.id)) continue;
-        const key = shotKey(spec, s.id, runtimeHash, opts.quality);
+        const key = keyOf(s.id);
         const file = path.join(dirs.shots, opts.quality, `${s.id}.mp4`);
         files.push(file);
         const forced = opts.force === true || (Array.isArray(opts.force) && opts.force.includes(s.id));
@@ -234,28 +260,58 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
             const errorsBefore = wlog.errors;
             try {
               session ??= await RuntimeSession.open(quality, wlog);
-              const r = await renderShot({
-                session,
-                spec,
-                shot,
-                timing,
-                quality,
-                outFile: files[spec.shots.indexOf(shot)],
-                log: wlog,
-                onFrame: (f, total) => {
-                  framesDone++;
-                  if (f % 30 === 29 || f === total - 1) {
-                    const el = (Date.now() - t0) / 1000;
-                    const eta = (el / framesDone) * (totalFrames - framesDone);
-                    wlog.info(`${id} ${f + 1}/${total}`, { overall: `${framesDone}/${totalFrames}`, etaSec: Math.round(eta) });
-                  }
-                },
-              });
+              const onFrame = (f: number, total: number) => {
+                framesDone++;
+                if (f % 30 === 29 || f === total - 1) {
+                  const el = (Date.now() - t0) / 1000;
+                  const eta = (el / framesDone) * (totalFrames - framesDone);
+                  wlog.info(`${id} ${f + 1}/${total}`, { overall: `${framesDone}/${totalFrames}`, etaSec: Math.round(eta) });
+                }
+              };
+              const outFile = files[spec.shots.indexOf(shot)];
+              const plan = backends.shots[id];
+              let cycles: ShotState['cycles'];
+              let r: RenderShotResult;
+              if (plan.backend === 'cycles') {
+                const s = session;
+                const run = blenderSlot.then(() =>
+                  renderShotCycles({
+                    session: s,
+                    spec,
+                    shot,
+                    timing,
+                    quality,
+                    runQuality: opts.quality,
+                    blender: plan.blender,
+                    device: plan.device,
+                    outFile,
+                    workDir: path.join(dirs.base, 'cycles', opts.quality, id),
+                    log: wlog,
+                    onFrame,
+                  }),
+                );
+                blenderSlot = run.catch(() => undefined);
+                const c = await run;
+                const rep = c.report;
+                cycles = {
+                  profile: c.profile,
+                  device: rep.device,
+                  blender: rep.blender,
+                  samples: rep.samples,
+                  renderSize: [rep.width, rep.height],
+                  buildSeconds: Math.round(rep.buildSeconds * 10) / 10,
+                  secondsPerFrame: Math.round((rep.frameSeconds.reduce((a, b) => a + b, 0) / Math.max(1, rep.frameSeconds.length)) * 100) / 100,
+                  identities: rep.identities,
+                  contactMaxMm: rep.contactMaxMm ?? null,
+                  warnings: rep.warnings,
+                };
+                r = c;
+              } else r = await renderShot({ session, spec, shot, timing, quality, outFile, log: wlog, onFrame });
               const problem = await verifyShotFile(r.file, { frames: timing.renderFrames, width: quality.width, height: quality.height });
               if (problem) throw new Error(`rendered file failed verification: ${problem}`);
               const d = r.diagnostics;
               qShots[id] = {
-                key: shotKey(spec, id, runtimeHash, opts.quality),
+                key: keyOf(id),
                 file: r.file,
                 frames: r.frames,
                 seconds: r.seconds,
@@ -267,6 +323,9 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
                 height: quality.height,
                 scene: { meshes: d.drawCalls, triangles: d.triangles, lights: d.lights, unknownTracks: d.unknownTracks, runtimeErrors: d.errors },
                 framing: r.framing,
+                backend: plan.backend,
+                ...(cycles ? { cycles } : {}),
+                ...(plan.backend === 'threejs' && plan.fallback ? { fallback: plan.fallback } : {}),
               };
               renderStats.rendered.push(id);
               renderStats.framesRendered += r.frames;
@@ -343,6 +402,7 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
       const cueSheet = JSON.parse(fs.readFileSync(path.join(dirs.audio, 'cues.json'), 'utf8'));
       const checks = await runChecks({ spec, timeline, finalFile, shotFiles, layout: subs.boxes, cueSheet, logFiles: [logFile], shotStates: qShots, critique: critiqueSpec(spec) });
       const shotErrors = spec.shots.filter((s) => (qShots[s.id]?.errors ?? 0) > 0).map((s) => s.id);
+      checks.push(...backendChecks(spec, qShots));
       if (shotErrors.length) checks.push({ id: 'shot-logs', title: 'No runtime errors while rendering shots', status: 'fail', detail: `errors during: ${shotErrors.join(', ')}` });
       else checks.push({ id: 'shot-logs', title: 'No runtime errors while rendering shots', status: 'pass', detail: `${spec.shots.length} shot render logs clean` });
       const previews = await makePreviews(finalFile, timeline, dirs.qc);

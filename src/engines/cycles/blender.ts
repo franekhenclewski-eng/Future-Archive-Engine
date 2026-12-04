@@ -76,6 +76,16 @@ export interface BlenderRun {
 export function runBlender(bin: string, script: string, args: string[], opts: { log?: Logger; onLine?: (line: string) => void; timeoutMs?: number } = {}): Promise<BlenderRun> {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', ...args], { env: blenderEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    // a background Blender outlives its parent unless told otherwise: stop it when this process exits
+    // (on exit, and on SIGINT/SIGTERM, which otherwise end Node without running exit handlers)
+    const stop = () => child.kill('SIGKILL');
+    const onSignal = (sig: NodeJS.Signals) => {
+      stop();
+      process.exit(sig === 'SIGINT' ? 130 : 143);
+    };
+    process.once('exit', stop);
+    process.once('SIGINT', onSignal);
+    process.once('SIGTERM', onSignal);
     const lines: string[] = [];
     let buf = '';
     const take = (chunk: Buffer) => {
@@ -94,6 +104,9 @@ export function runBlender(bin: string, script: string, args: string[], opts: { 
     const timer = opts.timeoutMs ? setTimeout(() => child.kill('SIGKILL'), opts.timeoutMs) : null;
     child.on('error', reject);
     child.on('close', (code) => {
+      process.off('exit', stop);
+      process.off('SIGINT', onSignal);
+      process.off('SIGTERM', onSignal);
       if (timer) clearTimeout(timer);
       if (buf) lines.push(buf);
       resolve({ code: code ?? -1, lines });

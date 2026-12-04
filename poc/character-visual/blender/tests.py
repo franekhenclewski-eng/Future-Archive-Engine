@@ -340,6 +340,36 @@ def test_locomotion_planned_walk():
 
 
 @test
+def test_locomotion_drive_partial_walk():
+    """A walk driven by an external track (scene contract) that ends mid-path, on a raised floor: the root follows
+    the track (not stretched over the whole path) and planted feet stay on the floor. Regression: the drive was
+    scaled by the distance driven, so a shot ending at 2 m of a 4.85 m path ran 2.4x ahead and the feet floated."""
+    if costume.ITER < 2:
+        return 'skipped (FAE_CHAR_ITER=1)'
+    import locomotion as LO
+    fresh()
+    rig, suit = scenes.character('Driven', 'researcher-hb04')
+    scenes.ground_all(rig)
+    floor = 0.7
+    rig.location.z += floor
+    pts = [(0.0, 0.0), (0.0, -1.9), (2.6, -3.3)]
+    path = LO.Path(pts)
+    fps, n = scenes.FPS, int(2.5 * scenes.FPS)
+    # the shared solver's shape: ease in over 0.5 s, then 1 m/s, along the control polyline
+    drive = [(f / fps, max(0.0, f / fps - 0.25)) for f in range(n)]
+    P, m = LO.animate(rig, path, LO.Gait(speed=1.0, drive=drive), fps, ground_z=floor, n_frames=n)
+    sc = bpy.context.scene
+    sc.frame_set(n)
+    want = drive[-1][1] * path.length / path.poly_length
+    near = min(range(len(path.pts)), key=lambda i: (path.pts[i].xy - rig.location.xy).length)
+    got = path.s[near]
+    assert abs(got - want) < 0.12, f'root at {got:.2f} m along the path, track says {want:.2f} m'
+    assert m['float_mm'] < 5.0, f'planted foot floats {m["float_mm"]:.1f} mm'
+    assert m['drift_mm'] < 5.0, f'planted foot slides {m["drift_mm"]:.1f} mm'
+    return f'root {got:.2f} m vs track {want:.2f} m, float {m["float_mm"]:.1f} mm, drift {m["drift_mm"]:.1f} mm'
+
+
+@test
 def test_identity_records_v2():
     """Every identity exported from the shared library uses sealed-suit 0.x with a preset and helmet that exist,
     passes the builder's checks, and hashes uniquely."""
@@ -359,7 +389,7 @@ if __name__ == '__main__':
     for t in (test_assets_match_manifest, test_skeleton_and_weights, test_costume_roles, test_materials_have_flat_fallback,
               test_identity_hash, test_placement_ground_contact, test_interaction_contact, test_walk_footlock_and_knees,
               test_camera_frames_character, test_renderer_smoke, test_version_compatibility, test_gloves_cover_separated_fingers,
-              test_helmet_variants, test_locomotion_planned_walk, test_identity_records_v2):
+              test_helmet_variants, test_locomotion_planned_walk, test_locomotion_drive_partial_walk, test_identity_records_v2):
         if not only or t.__name__ in only:
             t()
     failed = [r for r in results if not r[1]]

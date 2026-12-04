@@ -19,13 +19,16 @@
 ## Repository layout
 
 ```
-config/            series.json (narrator, naming), engines.json (optional engines off) — zod-validated
+config/            series.json (narrator, naming), engines.json (optional engines off), render.json (backends,
+                   Cycles profiles and device) — zod-validated
 projects/<id>/     project.json (the spec), script.md, concepts.md, production.json (approvals + history)
+testbeds/<id>/     technical test scenes in the same spec format (not films of the series; testbeds/README.md)
 src/core/          schema, timeline, style tokens, math, clock, logger, paths, config, engine contracts (no engine imports)
 src/lib/media/     ffmpeg wrapper, x264/AAC argument sets
 src/integrations/  models/ — local model download/cache + Whisper ASR (Kokoro, Whisper; Apache-2.0)
-src/engines/       story/ render/ character/ audio/ editing/ qc/ — each: manifest.ts, index.ts, docs/engines/<id>.md
-src/pipeline/      runner (stages), cache keys, production record, queue, engine registry
+src/engines/       story/ render/ character/ audio/ editing/ qc/ cycles/ — each: manifest.ts, index.ts, docs/engines/<id>.md
+src/pipeline/      runner (stages), backend choice per shot (backends.ts), cache keys, production record, queue,
+                   engine registry
 src/cli/           `fae` commands and look-dev tools (the only area allowed to import anything)
 assets/fonts/      bundled fonts + licence files     assets/cache/  downloaded models (git-ignored)
 scripts/           setup.sh, deps-report.mjs

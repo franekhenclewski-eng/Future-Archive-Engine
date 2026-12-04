@@ -23,7 +23,11 @@ import { engineVersions } from './engines.js';
 /** Shot fields that never reach the 3D runtime's pixels. */
 export const NON_VISUAL_SHOT_FIELDS = ['beat', 'description', 'narration', 'audio', 'overlays', 'story', 'transitionOut'] as const;
 
-export function visualShotKey(spec: ProductionSpec, shotId: string, runtimeHash: string, quality: QualityName): string {
+/**
+ * `backend` is set only for a shot drawn by a backend other than Three.js (its sources, profile and version), so the
+ * keys of Three.js shots — every shot of every existing film — are unchanged by the hybrid pipeline.
+ */
+export function visualShotKey(spec: ProductionSpec, shotId: string, runtimeHash: string, quality: QualityName, backend?: Record<string, unknown>): string {
   const idx = spec.shots.findIndex((s) => s.id === shotId);
   if (idx < 0) throw new Error(`unknown shot ${shotId}`);
   const shot = spec.shots[idx];
@@ -33,7 +37,8 @@ export function visualShotKey(spec: ProductionSpec, shotId: string, runtimeHash:
   const renderFrames = buildTimeline(spec).shots[idx].renderFrames;
   const cast = shot.characters.map((c) => characters[spec.cast.find((m) => m.id === c.cast)?.character ?? ''] ?? c.cast);
   // the runtime seed depends on the shot index (buildPayload)
-  return hashJson({ v: 2, visual, renderFrames, cast, runtimeHash, quality, fps: spec.format.fps, seed: spec.seed, idx });
+  const base = { v: 2, visual, renderFrames, cast, runtimeHash, quality, fps: spec.format.fps, seed: spec.seed, idx };
+  return hashJson(backend ? { ...base, backend } : base);
 }
 
 export interface ShotFileExpectation {

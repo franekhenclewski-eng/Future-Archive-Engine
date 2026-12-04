@@ -94,6 +94,8 @@ class Path:
         for i in range(1, len(dense)):
             self.s.append(self.s[-1] + (dense[i] - dense[i - 1]).length)
         self.length = self.s[-1]
+        # length of the control polyline (what an external track measures distance along)
+        self.poly_length = sum((P[i + 1] - P[i]).length for i in range(len(P) - 1))
 
     def at(self, s):
         s = min(max(s, 0.0), self.length)
@@ -139,8 +141,11 @@ def plan(gait, path):
         # Root distance over time given from outside (the scene contract's track, i.e. the same solver the Three.js
         # backend and the footstep audio use): the planner only places feet and body under that root motion.
         d_t = [p[0] for p in g.drive]
-        src_len = max(g.drive[-1][1], 1e-9)
-        d_s = [p[1] * path.length / src_len for p in g.drive]  # the smoothed path is slightly longer than the polyline
+        # the drive measures distance along the control polyline; the smoothed path is slightly longer, so map one
+        # onto the other by the ratio of the two full lengths (NOT by the distance driven so far: a shot that ends
+        # mid-walk would then be stretched over the whole path and run ahead of the track)
+        k = path.length / max(path.poly_length, 1e-9)
+        d_s = [p[1] * k for p in g.drive]
 
         def S_drive(t):
             if t <= d_t[0]:

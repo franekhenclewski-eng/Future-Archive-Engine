@@ -75,6 +75,8 @@ Engines & configuration
   characters [list|export|check]                        character library: list identities (with hashes and which
                                                         backends can draw them); export/check the generated identity
                                                         file the Blender builder reads
+  estimate <id> [--quality q] [--device cpu|gpu]       render time and disk per shot before rendering, each number
+          [--cycles]                                    marked measured (this shot / benchmark) or theoretical
   hardware                                              Cycles backend: find Blender, list CPU/GPU render devices and
                                                         the device each profile would use (no rendering)
   config                                                series config, disabled engines and FAE_* environment variables
@@ -177,6 +179,42 @@ async function main() {
       console.log(`device:  ${requested} → ${chooseDevice(requested, hw)}`);
       return;
     }
+    case 'estimate': {
+      const id = positional[0];
+      if (!id) throw new Error('usage: estimate <id> [--quality draft|preview|final] [--device cpu|gpu] [--cycles]');
+      const spec = loadSpec(id);
+      const { estimateFilm, loadBenchmarks, measuredShots } = await import('../pipeline/estimate.js');
+      const { cyclesEnabled } = await import('../core/config.js');
+      const quality = qualityOpt();
+      const device = (opt('device') ?? 'cpu') as 'cpu' | 'gpu';
+      const bench = loadBenchmarks();
+      const { planWorkers, availableMemoryMB } = await import('../pipeline/cache.js');
+      const { WORKER_MEMORY_MB } = await import('../engines/render/index.js');
+      const os = await import('node:os');
+      // the same worker plan the runner would make on this machine now
+      const workers = planWorkers({
+        requested: opt('workers') ? Number(opt('workers')) : undefined,
+        cpus: os.cpus().length,
+        availableMB: availableMemoryMB(),
+        perWorkerMB: WORKER_MEMORY_MB[quality],
+        pending: spec.shots.length,
+      }).workers;
+      const e = estimateFilm(spec, { quality, device, workers, cyclesOn: flag('cycles') || cyclesEnabled(), bench, measured: measuredShots(id, quality) });
+      const fmt = (s: number | null) => (s === null ? '?' : s >= 3600 ? `${(s / 3600).toFixed(1)} h` : s >= 120 ? `${Math.round(s / 60)} min` : `${s} s`);
+      console.log(`${id} — ${quality}, ${device} (benchmarks: ${bench.machine}, ${bench.measuredAt})`);
+      for (const s of e.shots) console.log(`  ${s.shot}  ${s.backend.padEnd(7)} ${String(s.frames).padStart(5)} fr  ${fmt(s.seconds).padStart(8)}  ${s.basis.padEnd(21)} ${s.note}`);
+      console.log(`render wall clock: ${fmt(e.wallSeconds)} (Cycles one shot at a time, Three.js on ${e.workers} workers)`);
+      console.log(
+        `render total, one worker: ${fmt(e.totalSeconds)}  (${Object.entries(e.byBasis)
+          .filter(([, v]) => v)
+          .map(([k, v]) => `${k} ${fmt(v)}`)
+          .join(', ')})`,
+      );
+      console.log(`disk (shot MP4s + Cycles frames): ${(e.diskBytes / 1e6).toFixed(0)} MB`);
+      for (const a of e.assumptions) console.log(`assumption: ${a}`);
+      console.log('render only: audio, captions, compose and QC add about 1–2 min per film at draft (docs/PERFORMANCE.md)');
+      return;
+    }
     case 'config': {
       const { loadSeriesConfig, loadEnginesConfig, ENV_VARS } = await import('../core/config.js');
       console.log('config/series.json:', JSON.stringify(loadSeriesConfig(), null, 2));
@@ -242,7 +280,9 @@ async function main() {
 
     case 'validate': {
       const spec = loadSpec(positional[0]);
-      const issues = validateSpec(spec);
+      const { backendIssues } = await import('../pipeline/backends.js');
+      const { reachIssues } = await import('../pipeline/staging.js');
+      const issues = [...validateSpec(spec), ...backendIssues(spec), ...reachIssues(spec)];
       const tl = buildTimeline(spec);
       console.log(`${spec.id}: ${spec.shots.length} shots, ${tl.duration.toFixed(2)} s, ${tl.totalFrames} frames`);
       for (const i of issues) console.log(`  ${i.severity.toUpperCase()} ${i.shot ?? '   '} ${i.message}`);

@@ -5,7 +5,7 @@ export const manifest: EngineManifest = {
   id: 'cycles',
   kind: 'engine',
   name: 'Cycles render backend (experimental)',
-  version: '0.1.0',
+  version: '0.2.0',
   contract: '1.0.0',
   purpose:
     'Renders chosen shots in Blender/Cycles from the scene contract the Three.js runtime resolves: the same spec, set (GLB), camera and lights, with MakeHuman-based cinematic characters. Behind a feature flag.',

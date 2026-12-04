@@ -1,0 +1,170 @@
+/**
+ * Render cost estimate for a film or testbed: time per shot / film, CPU or GPU, and disk, before rendering.
+ *
+ * Every number says where it comes from, and the three kinds are never mixed into one figure silently:
+ *   - "measured (this shot)": this shot was rendered on this machine with the same backend and quality (state.json);
+ *   - "measured (benchmark)": a per-frame cost recorded in config/render-benchmarks.json for that backend + quality
+ *     on a named machine, applied to this shot's frame count;
+ *   - "theoretical": no measurement for this combination; derived from a measured one by a stated rule (pixel and
+ *     sample scaling for Cycles profiles, an assumed GPU speed-up). Treat as an order of magnitude only.
+ * Cycles character builds (body, costume, rig) are a per-shot fixed cost, reported separately from per-frame cost.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { z } from 'zod';
+import type { ProductionSpec } from '../core/schema.js';
+import { buildTimeline } from '../core/timeline.js';
+import { CONFIG_DIR, loadRenderConfig } from '../core/config.js';
+import { outDir } from '../core/paths.js';
+import { profileFor, renderSize, type RunQuality } from '../engines/cycles/index.js';
+import { cyclesCandidates } from './backends.js';
+
+const Cost = z.object({
+  backend: z.enum(['threejs', 'cycles']),
+  quality: z.enum(['draft', 'preview', 'final']),
+  /** wall-clock seconds per rendered frame (render only, no encode) */
+  secondsPerFrame: z.number().positive(),
+  /** Cycles: fixed seconds per shot to build characters and import the set */
+  buildSeconds: z.number().nonnegative().default(0),
+  /** Cycles: render size and samples the cost was measured at (for theoretical scaling to other profiles) */
+  pixels: z.number().int().positive().optional(),
+  samples: z.number().int().positive().optional(),
+  /** characters in the measured shot (Cycles build cost scales with it) */
+  characters: z.number().int().nonnegative().optional(),
+  /** bytes per frame of Cycles PNG frames (work dir, deleted or kept per run) */
+  frameBytes: z.number().int().positive().optional(),
+  /** bytes per second of the intermediate shot MP4 */
+  mp4BytesPerSecond: z.number().int().positive().optional(),
+  source: z.string(),
+});
+export const RenderBenchmarks = z.object({
+  machine: z.string(),
+  measuredAt: z.string(),
+  costs: z.array(Cost),
+  /** GPU speed-up over this machine's CPU, by assumption — NOT measured here (no GPU). */
+  gpuAssumption: z.object({ speedup: z.number().positive(), basis: z.string() }),
+});
+export type RenderBenchmarks = z.infer<typeof RenderBenchmarks>;
+export type CostBasis = 'measured (this shot)' | 'measured (benchmark)' | 'theoretical' | 'unknown';
+
+export function loadBenchmarks(dir = CONFIG_DIR): RenderBenchmarks {
+  return RenderBenchmarks.parse(JSON.parse(fs.readFileSync(path.join(dir, 'render-benchmarks.json'), 'utf8')));
+}
+
+export interface ShotEstimate {
+  shot: string;
+  backend: 'threejs' | 'cycles';
+  frames: number;
+  seconds: number | null;
+  basis: CostBasis;
+  note: string;
+  diskBytes: number | null;
+}
+export interface FilmEstimate {
+  project: string;
+  quality: RunQuality;
+  device: 'cpu' | 'gpu';
+  shots: ShotEstimate[];
+  /** sum of per-shot render time (one worker) */
+  totalSeconds: number | null;
+  /** wall clock: Cycles shots run one at a time, Three.js shots spread over `workers` (the runner's behaviour) */
+  wallSeconds: number | null;
+  workers: number;
+  /** seconds per basis, so a reader sees how much of the total is measured */
+  byBasis: Record<CostBasis, number>;
+  diskBytes: number;
+  assumptions: string[];
+}
+
+interface MeasuredShot {
+  backend?: string;
+  frames: number;
+  seconds: number;
+  msPerFrame: number;
+  cycles?: { secondsPerFrame: number; buildSeconds: number };
+}
+
+export function estimateFilm(
+  spec: ProductionSpec,
+  opts: { quality: RunQuality; cyclesOn: boolean; device?: 'cpu' | 'gpu'; workers?: number; bench: RenderBenchmarks; measured?: Record<string, MeasuredShot> },
+): FilmEstimate {
+  const device = opts.device ?? 'cpu';
+  const cfg = loadRenderConfig();
+  const profile = profileFor(cfg, opts.quality);
+  const size = renderSize(spec.format.width, spec.format.height, profile.spec);
+  const pixels = size.width * size.height;
+  const timeline = buildTimeline(spec);
+  const { wanted } = cyclesCandidates(spec, opts.cyclesOn);
+  const assumptions = new Set<string>();
+  const shots: ShotEstimate[] = spec.shots.map((shot) => {
+    const frames = timeline.shots.find((t) => t.id === shot.id)!.renderFrames;
+    const backend = wanted.includes(shot.id) ? 'cycles' : 'threejs';
+    const seconds = shot.duration;
+    const m = opts.measured?.[shot.id];
+    const exact = opts.bench.costs.find((c) => c.backend === backend && c.quality === opts.quality);
+    const disk = (c?: z.infer<typeof Cost>) => (c?.mp4BytesPerSecond ? c.mp4BytesPerSecond * seconds : 0) + (backend === 'cycles' && c?.frameBytes ? c.frameBytes * frames : 0) || null;
+    const gpu = (s: number) => (device === 'gpu' && backend === 'cycles' ? s / opts.bench.gpuAssumption.speedup : s);
+    const gpuNote = device === 'gpu' && backend === 'cycles' ? ` ÷ ${opts.bench.gpuAssumption.speedup} (assumed GPU speed-up)` : '';
+    if (device === 'gpu' && backend === 'cycles') assumptions.add(`GPU: ${opts.bench.gpuAssumption.speedup}× the CPU — ${opts.bench.gpuAssumption.basis}`);
+    if (m && (m.backend ?? 'threejs') === backend && device === 'cpu')
+      return { shot: shot.id, backend, frames, seconds: Math.round(m.seconds), basis: 'measured (this shot)', note: `${(m.msPerFrame / 1000).toFixed(2)} s/frame`, diskBytes: disk(exact) };
+    if (exact) {
+      const chars = shot.characters.length;
+      const build = backend === 'cycles' ? exact.buildSeconds * (exact.characters ? chars / Math.max(1, exact.characters) : 1) : 0;
+      const s = gpu(frames * exact.secondsPerFrame) + build;
+      const basis: CostBasis = gpuNote ? 'theoretical' : 'measured (benchmark)';
+      return {
+        shot: shot.id,
+        backend,
+        frames,
+        seconds: Math.round(s),
+        basis,
+        note: `${frames} × ${exact.secondsPerFrame} s${gpuNote}${build ? ` + build ${Math.round(build)} s` : ''}`,
+        diskBytes: disk(exact),
+      };
+    }
+    // Cycles at a profile nobody measured: scale a measured Cycles cost by pixels × samples (path tracing is roughly
+    // linear in both; denoising and fixed per-frame costs make this an over-estimate at low sizes)
+    const ref = backend === 'cycles' ? opts.bench.costs.find((c) => c.backend === 'cycles' && c.pixels && c.samples) : undefined;
+    if (ref) {
+      const k = (pixels / ref.pixels!) * (profile.spec.samples / ref.samples!);
+      assumptions.add('Cycles cost scales linearly with pixels × samples (theoretical, from the measured draft profile)');
+      const s = gpu(frames * ref.secondsPerFrame * k) + ref.buildSeconds;
+      return {
+        shot: shot.id,
+        backend,
+        frames,
+        seconds: Math.round(s),
+        basis: 'theoretical',
+        note: `${frames} × ${ref.secondsPerFrame} s × ${k.toFixed(2)} (pixels × samples vs ${ref.quality})${gpuNote}`,
+        diskBytes: disk(ref),
+      };
+    }
+    return { shot: shot.id, backend, frames, seconds: null, basis: 'unknown', note: `no measurement for ${backend} at ${opts.quality}`, diskBytes: null };
+  });
+  const byBasis: Record<CostBasis, number> = { 'measured (this shot)': 0, 'measured (benchmark)': 0, theoretical: 0, unknown: 0 };
+  for (const s of shots) byBasis[s.basis] += s.seconds ?? 0;
+  const totalSeconds = shots.some((s) => s.seconds === null) ? null : shots.reduce((a, s) => a + (s.seconds ?? 0), 0);
+  const workers = Math.max(1, opts.workers ?? 3);
+  const sum = (b: string) => shots.filter((x) => x.backend === b).reduce((a, x) => a + (x.seconds ?? 0), 0);
+  const wallSeconds = totalSeconds === null ? null : Math.round(sum('cycles') + sum('threejs') / workers);
+  return {
+    project: spec.id,
+    quality: opts.quality,
+    device,
+    shots,
+    totalSeconds,
+    wallSeconds,
+    workers,
+    byBasis,
+    diskBytes: shots.reduce((a, s) => a + (s.diskBytes ?? 0), 0),
+    assumptions: [...assumptions],
+  };
+}
+
+/** Shots of this project already rendered at `quality` on this machine (output/<id>/state.json). */
+export function measuredShots(projectId: string, quality: RunQuality): Record<string, MeasuredShot> {
+  const f = outDir(projectId).state;
+  if (!fs.existsSync(f)) return {};
+  return (JSON.parse(fs.readFileSync(f, 'utf8')).shots?.[quality] ?? {}) as Record<string, MeasuredShot>;
+}

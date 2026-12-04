@@ -1,0 +1,303 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
+import { loadRenderConfig, cyclesEnabled, RenderConfig } from '../src/core/config.js';
+import { SceneContract, SCENE_CONTRACT_VERSION } from '../src/core/scene-contract.js';
+import { chooseDevice, cyclesBlockers, parseBlenderVersion, profileFor, renderSize, resolveCharacters, versionAtLeast } from '../src/engines/cycles/index.js';
+import { backendChecks, backendIssues, cyclesCandidates } from '../src/pipeline/backends.js';
+import { reachIssues } from '../src/pipeline/staging.js';
+import { characters, identityHash } from '../src/engines/character/index.js';
+import { visualShotKey } from '../src/pipeline/cache.js';
+import { estimateFilm, loadBenchmarks, type RenderBenchmarks } from '../src/pipeline/estimate.js';
+import { projectDir } from '../src/core/paths.js';
+import { buildTimeline } from '../src/core/timeline.js';
+import { clone, loadArchive001 } from './helpers.js';
+
+const TESTBED = 'testbed-hybrid-control';
+const loadTestbed = (): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(TESTBED), 'project.json'), 'utf8')));
+
+describe('testbeds', () => {
+  it('resolve after projects/, and films keep their own directory', () => {
+    expect(projectDir(TESTBED)).toMatch(/testbeds[/\\]testbed-hybrid-control$/);
+    expect(projectDir('archive-001-the-last-signal')).toMatch(/projects[/\\]archive-001-the-last-signal$/);
+    expect(projectDir('does-not-exist')).toMatch(/projects[/\\]does-not-exist$/); // new projects are created in projects/
+  });
+});
+
+describe('cycles: configuration and profiles', () => {
+  const cfg = loadRenderConfig();
+
+  it('ships switched off, with Three.js as the default backend', () => {
+    expect(cfg.backends.default).toBe('threejs');
+    expect(cfg.backends.cycles.enabled).toBe(false);
+    expect(cyclesEnabled({})).toBe(false);
+    expect(cyclesEnabled({ FAE_CYCLES: '1' })).toBe(true);
+    expect(cyclesEnabled({ FAE_CYCLES: '0' })).toBe(false);
+  });
+
+  it('maps every run quality to a defined profile, cheapest for draft', () => {
+    const d = profileFor(cfg, 'draft');
+    const p = profileFor(cfg, 'preview');
+    const f = profileFor(cfg, 'final');
+    expect([d.name, p.name, f.name]).toEqual(['draft', 'review', 'production']);
+    expect(d.spec.samples).toBeLessThanOrEqual(p.spec.samples);
+    expect(p.spec.samples).toBeLessThanOrEqual(f.spec.samples);
+    expect(d.spec.resolutionScale).toBeLessThanOrEqual(f.spec.resolutionScale);
+  });
+
+  it('refuses a quality mapped to an undefined profile', () => {
+    // the schema already rejects this; profileFor must still not return undefined for a hand-built config
+    const broken = { ...clone(cfg), cycles: { ...clone(cfg.cycles), qualityToProfile: { draft: 'nope', preview: 'review', final: 'production' } } } as unknown as RenderConfig;
+    expect(RenderConfig.safeParse(broken).success).toBe(false);
+    expect(() => profileFor(broken, 'draft')).toThrow(/not defined/);
+  });
+
+  it('render sizes are even and scaled', () => {
+    expect(renderSize(1080, 1920, { ...profileFor(cfg, 'draft').spec, resolutionScale: 0.3 })).toEqual({ width: 324, height: 576 });
+    const s = renderSize(1080, 1920, { ...profileFor(cfg, 'draft').spec, resolutionScale: 0.333 });
+    expect(s.width % 2).toBe(0);
+    expect(s.height % 2).toBe(0);
+  });
+});
+
+describe('cycles: Blender version and device choice', () => {
+  it('parses Blender --version output', () => {
+    expect(parseBlenderVersion('Blender 4.5.17 LTS\n\tbuild date: ...')).toBe('4.5.17');
+    expect(parseBlenderVersion('Blender 4.2')).toBe('4.2.0');
+    expect(parseBlenderVersion('not blender')).toBeNull();
+  });
+
+  it('compares versions numerically', () => {
+    expect(versionAtLeast('4.5.17', '4.2.0')).toBe(true);
+    expect(versionAtLeast('4.2.0', '4.2.0')).toBe(true);
+    expect(versionAtLeast('4.10.0', '4.9.9')).toBe(true);
+    expect(versionAtLeast('3.6.9', '4.2.0')).toBe(false);
+  });
+
+  it('picks the preferred GPU backend, else the CPU; refuses an explicit GPU without one', () => {
+    const none = { gpus: [] };
+    const both = {
+      gpus: [
+        { backend: 'CUDA', name: 'card' },
+        { backend: 'OPTIX', name: 'card' },
+      ],
+    };
+    expect(chooseDevice('auto', none)).toBe('cpu');
+    expect(chooseDevice('auto', both)).toBe('gpu:OPTIX');
+    expect(chooseDevice('cpu', both)).toBe('cpu');
+    expect(chooseDevice('gpu', { gpus: [{ backend: 'HIP', name: 'card' }] })).toBe('gpu:HIP');
+    expect(() => chooseDevice('gpu', none)).toThrow(/no GPU/);
+  });
+});
+
+describe('cycles: which shots it may draw', () => {
+  it('the testbed asks for Cycles on S02 and S03 and nothing blocks them', () => {
+    const spec = loadTestbed();
+    expect(spec.shots.filter((s) => s.render?.backend === 'cycles').map((s) => s.id)).toEqual(['S02', 'S03']);
+    for (const s of spec.shots) expect(cyclesBlockers(spec, s)).toEqual(s.id === 'S01' ? ['operator: actions not implemented in the Blender acting library: operate'] : []);
+  });
+
+  it('switched off, every requested shot falls back with the reason', () => {
+    const spec = loadTestbed();
+    const off = cyclesCandidates(spec, false);
+    expect(off.wanted).toEqual([]);
+    expect(Object.keys(off.refused)).toEqual(['S02', 'S03']);
+    expect(off.refused.S02).toMatch(/switched off/);
+    expect(cyclesCandidates(spec, true)).toEqual({ wanted: ['S02', 'S03'], refused: {} });
+  });
+
+  it('refuses characters without a cinematic build, unknown actions and unbuilt props', () => {
+    const spec = loadArchive001(); // legacy cast: no cinematic build
+    const shot = spec.shots.find((s) => s.characters.length)!;
+    expect(cyclesBlockers(spec, shot).join(' ')).toMatch(/no cinematic build/);
+    const tb = loadTestbed();
+    const s = clone(tb.shots[1]);
+    s.characters[0].holding = 'flashlight';
+    s.characters[0].actions.push({ clip: 'kneel', start: 1 } as (typeof s.characters)[0]['actions'][0]);
+    s.characters[0].actions.push(clone(s.characters[0].actions[0]));
+    const b = cyclesBlockers(tb, s).join(' | ');
+    expect(b).toMatch(/kneel/);
+    expect(b).toMatch(/flashlight/);
+    expect(b).toMatch(/more than one walk/);
+  });
+
+  it('the validator warns about a requested shot the backend cannot draw', () => {
+    const spec = loadTestbed();
+    expect(backendIssues(spec)).toEqual([]);
+    const s = clone(spec);
+    s.shots[0].render = { backend: 'cycles' };
+    const issues = backendIssues(s);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ severity: 'warning', shot: 'S01' });
+    expect(issues[0].message).toMatch(/operate/);
+  });
+
+  it('no existing film asks for Cycles', () => {
+    for (const d of fs.readdirSync(path.join(import.meta.dirname, '..', 'projects'))) {
+      const f = path.join(import.meta.dirname, '..', 'projects', d, 'project.json');
+      if (!fs.existsSync(f)) continue;
+      const spec = parseProductionSpec(JSON.parse(fs.readFileSync(f, 'utf8')));
+      expect(spec.shots.filter((s) => s.render?.backend).map((s) => s.id)).toEqual([]);
+    }
+  });
+});
+
+describe('cycles: shot cache key', () => {
+  it('leaves Three.js keys unchanged and separates backends', () => {
+    const spec = loadTestbed();
+    const plain = visualShotKey(spec, 'S02', 'rt', 'draft');
+    expect(visualShotKey(spec, 'S02', 'rt', 'draft', undefined)).toBe(plain);
+    const a = visualShotKey(spec, 'S02', 'rt', 'draft', { backend: 'cycles', source: 'a', profile: { name: 'draft' } });
+    const b = visualShotKey(spec, 'S02', 'rt', 'draft', { backend: 'cycles', source: 'b', profile: { name: 'draft' } });
+    expect(a).not.toBe(plain);
+    expect(a).not.toBe(b);
+  });
+});
+
+describe('cycles: scene contract characters', () => {
+  it('resolves anchors, identity and a per-frame track from the shared locomotion solver', () => {
+    const spec = loadTestbed();
+    const timeline = buildTimeline(spec);
+    const shot = spec.shots.find((s) => s.id === 'S02')!;
+    const frames = timeline.shots.find((t) => t.id === 'S02')!.renderFrames;
+    const [c] = resolveCharacters(spec, shot, frames);
+    expect(c.characterId).toBe('researcher-hb04');
+    expect(c.identityHash).toMatch(/^[0-9a-f]{16}$/);
+    expect(c.track).toHaveLength(frames);
+    expect(c.track[0].position[2]).toBeCloseTo(5.3, 1);
+    const last = c.track[frames - 1];
+    expect(last.position[2]).toBeLessThan(4); // walked from z 5.3 towards the first waypoint [2, 0.7, 3.4]
+    expect(c.track.some((t) => t.walking)).toBe(true);
+    const s3 = spec.shots.find((s) => s.id === 'S03')!;
+    const sec = resolveCharacters(spec, s3, 10).find((x) => x.cast === 'security')!;
+    expect(sec.actions.find((a) => a.type === 'point')!.target).toEqual([0, 2.42, -9.8]); // mainDisplay anchor
+  });
+
+  it('a contract built from those characters parses at the current version', () => {
+    const spec = loadTestbed();
+    const shot = spec.shots.find((s) => s.id === 'S03')!;
+    const chars = resolveCharacters(spec, shot, 2);
+    const sample = {
+      camera: { position: [0, 1.6, 0], quaternion: [0, 0, 0, 1], fovDeg: 40, near: 0.05, far: 200, focus: 3, fStop: 2.8 },
+      lights: [{ id: 'L0:key', type: 'spot', color: [1, 1, 1], intensity: 40, position: [0, 3, 0], direction: [0, -1, 0], angle: 0.6, penumbra: 0.4, distance: 0, castShadow: true }],
+      exposure: 1.35,
+      background: [0, 0, 0],
+      fogDensity: 0.01,
+    };
+    const contract = SceneContract.parse({
+      contractVersion: SCENE_CONTRACT_VERSION,
+      project: spec.id,
+      shot: shot.id,
+      fps: 30,
+      frames: 2,
+      width: 1080,
+      height: 1920,
+      environment: { template: 'control-center', params: {}, setFile: 'set.glb', setSha256: 'x', setFrame: 0, space: 'interior' },
+      lighting: { preset: 'operations' },
+      samples: [0, 1].map((frame) => ({ frame, ...sample })),
+      characters: chars,
+      profile: profileFor(loadRenderConfig(), 'draft'),
+      device: 'cpu',
+      seed: 1,
+    });
+    expect(contract.characters.map((c) => c.cast)).toEqual(['operator', 'security']);
+  });
+});
+
+describe('render estimate', () => {
+  const bench: RenderBenchmarks = {
+    machine: 'test',
+    measuredAt: '2026-12-04',
+    gpuAssumption: { speedup: 10, basis: 'assumed' },
+    costs: [
+      { backend: 'threejs', quality: 'draft', secondsPerFrame: 0.3, buildSeconds: 0, source: 't' },
+      { backend: 'cycles', quality: 'draft', secondsPerFrame: 5, buildSeconds: 60, characters: 2, pixels: 324 * 576, samples: 8, source: 't' },
+    ],
+  };
+
+  it('marks benchmark-based, measured and theoretical numbers separately', () => {
+    const spec = loadTestbed();
+    const draft = estimateFilm(spec, { quality: 'draft', cyclesOn: true, bench });
+    expect(draft.shots.map((s) => [s.shot, s.backend, s.basis])).toEqual([
+      ['S01', 'threejs', 'measured (benchmark)'],
+      ['S02', 'cycles', 'measured (benchmark)'],
+      ['S03', 'cycles', 'measured (benchmark)'],
+    ]);
+    const s2 = draft.shots[1];
+    expect(s2.seconds).toBe(Math.round(s2.frames * 5 + 30)); // one character: half the two-character build
+    // preview: no Cycles measurement → scaled by pixels × samples, labelled theoretical
+    const prev = estimateFilm(spec, { quality: 'preview', cyclesOn: true, bench });
+    expect(prev.shots[1].basis).toBe('theoretical');
+    expect(prev.shots[0].basis).toBe('unknown');
+    expect(prev.totalSeconds).toBeNull();
+    // GPU is never "measured" here
+    const gpu = estimateFilm(spec, { quality: 'draft', cyclesOn: true, device: 'gpu', bench });
+    expect(gpu.shots[1].basis).toBe('theoretical');
+    expect(gpu.shots[1].seconds!).toBeLessThan(s2.seconds!);
+    expect(gpu.assumptions.join(' ')).toMatch(/GPU/);
+    // a shot already rendered here with the same backend wins
+    const m = estimateFilm(spec, { quality: 'draft', cyclesOn: true, bench, measured: { S03: { backend: 'cycles', frames: 90, seconds: 400, msPerFrame: 4400 } } });
+    expect(m.shots[2]).toMatchObject({ basis: 'measured (this shot)', seconds: 400 });
+    // flag off: everything Three.js
+    expect(estimateFilm(spec, { quality: 'draft', cyclesOn: false, bench }).shots.every((s) => s.backend === 'threejs')).toBe(true);
+  });
+
+  it('the committed benchmark file parses', () => {
+    expect(loadBenchmarks().costs.length).toBeGreaterThan(0);
+  });
+});
+
+describe('backend QC checks', () => {
+  const spec = loadTestbed();
+  const hashes = (shot: string) =>
+    Object.fromEntries(spec.shots.find((s) => s.id === shot)!.characters.map((c) => [c.cast, identityHash(characters[spec.cast.find((m) => m.id === c.cast)!.character])]));
+
+  it('pass when every shot got its backend, identities match and hands reached', () => {
+    const r = backendChecks(spec, {
+      S01: { backend: 'threejs' },
+      S02: { backend: 'cycles', cycles: { identities: hashes('S02'), contactMaxMm: null, warnings: [] } },
+      S03: { backend: 'cycles', cycles: { identities: hashes('S03'), contactMaxMm: 4.2, warnings: [] } },
+    });
+    expect(Object.fromEntries(r.map((c) => [c.id, c.status]))).toEqual({ 'render-backends': 'pass', 'cycles-identity': 'pass', 'cycles-contact': 'pass', 'cycles-adapter': 'pass' });
+  });
+
+  it('flag fallbacks, identity drift, missed contacts and adapter warnings', () => {
+    const r = backendChecks(spec, {
+      S01: { backend: 'threejs' },
+      S02: { backend: 'threejs', fallback: 'switched off' },
+      S03: { backend: 'cycles', cycles: { identities: { ...hashes('S03'), security: 'deadbeefdeadbeef' }, contactMaxMm: 185.1, warnings: ['operator: press target out of reach'] } },
+    });
+    const by = Object.fromEntries(r.map((c) => [c.id, c]));
+    expect(by['render-backends'].status).toBe('warn');
+    expect(by['render-backends'].detail).toMatch(/S02: switched off/);
+    expect(by['cycles-identity'].status).toBe('fail');
+    expect(by['cycles-contact'].status).toBe('fail');
+    expect(by['cycles-adapter'].status).toBe('warn');
+  });
+
+  it('a film without Cycles gets only the backend summary', () => {
+    expect(backendChecks(loadArchive001(), {}).map((c) => [c.id, c.status])).toEqual([['render-backends', 'pass']]);
+  });
+});
+
+describe('staging: reach', () => {
+  it('the testbed press is within reach; moving the operator back is reported', () => {
+    const spec = loadTestbed();
+    expect(reachIssues(spec)).toEqual([]);
+    const far = clone(spec);
+    const op = far.shots[2].characters.find((c) => c.cast === 'operator')!;
+    op.at = [0.8, 0, -3.9];
+    const issues = reachIssues(far);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ severity: 'warning', shot: 'S03' });
+    expect(issues[0].message).toMatch(/operator .*press target is \d\.\d\d m/);
+  });
+
+  it('ignores walking characters and actions without contact', () => {
+    const spec = loadTestbed();
+    const s = clone(spec);
+    s.shots[2].characters[1].actions.push({ clip: 'look', start: 0, target: [0, 0, -40] } as (typeof s.shots)[0]['characters'][0]['actions'][0]);
+    expect(reachIssues(s)).toEqual([]);
+  });
+});

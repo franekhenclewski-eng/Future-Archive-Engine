@@ -17,6 +17,16 @@ character inside a shot. A wardrobe or look change is a new character definition
 New character: add a `CharacterDef` (height 1.55–1.95 m, `build` 0–1, palette colours from `style.ts`), then
 render a look-dev still next to an existing character to compare scale and style.
 
+## Cinematic identities (both render backends)
+
+A `CharacterDef` with a `cinematic` block (body shape, `sealed-suit` system version, preset, helmet, marking) can
+also be drawn by the Cycles backend (MakeHuman CC0 body). Current: `researcher-hb04`, `operator-ops11`,
+`security-sec02`. After changing any definition run `npm run fae -- characters export` (the test fails when
+`src/engines/cycles/blender/identities.json` drifts); `characters list` shows the identity hashes. The Blender
+acting library performs `idle`, `walk` (one per shot), `look`, `look-around`, `point`, `press`, `reach`, `type`
+and carries `tablet` only; anything else keeps the shot on Three.js (`fae validate` says why). Test scenes for
+this live in `testbeds/`, never in the ARCHIVE films.
+
 ## Staging actions (`shot.characters[].actions`)
 
 | clip | needs | notes |

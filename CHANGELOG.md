@@ -28,6 +28,22 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
   - `poc/character-visual/characters.json` → the `cinematic` blocks in `src/engines/character/characters.ts`
     (exported to `src/engines/cycles/blender/identities.json`).
 
+### Pipeline
+- The runner chooses a backend per shot (`src/pipeline/backends.ts`): Cycles only when the shot asks for it, the flag
+  is on, nothing blocks it (`cyclesBlockers`) and a Blender ≥ 4.2 is found; otherwise Three.js, with the reason in
+  the log and in the shot's state record. At most one Blender render at a time. Three.js shot cache keys are
+  unchanged; Cycles keys add the Blender-side source hash, the profile and the Blender minor version.
+- `fae validate` warns about shots that ask for Cycles but cannot have it.
+- `fae estimate <id>`: render time and disk per shot before rendering, from `config/render-benchmarks.json` and the
+  project's own earlier renders; every number is marked measured or theoretical.
+- Testbeds: `testbeds/<id>` holds technical test scenes in the spec format (not films); every command resolves an id
+  in `projects/` first, then `testbeds/`. First testbed: `testbed-hybrid-control`.
+
+### Fixes
+- Cycles light conversion: Three.js light values are radiometric at a pixel scale of 1 (no 683 lm/W); the first
+  version of the adapter divided by 683 and rendered almost black. Derivation in `docs/engines/cycles.md`.
+- A background Blender is killed when the CLI exits or is interrupted.
+
 ### Repository
 - `tests/docs.test.ts` checks CHANGELOG.md again instead of exempting it: the old side of a move record must
   exist in git history, every other path must exist now, globs must match. CI checks out full history.

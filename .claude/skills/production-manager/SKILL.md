@@ -81,6 +81,16 @@ In a new session: `scripts/setup.sh`, then re-run the same `produce` command. Wi
 run resumes from cached shots automatically. A shot failing 3 times stops the run with the error in the log;
 fix and re-run.
 
+## Render backends
+
+Three.js draws every shot by default. A shot with `render.backend: "cycles"` is drawn by Blender/Cycles only when
+the backend is switched on (`config/render.json` or `FAE_CYCLES=1` for one session), the shot has no blockers and
+Blender is installed; otherwise it falls back to Three.js and the run log and `output/<id>/state.json` say why.
+Profiles follow the run quality (draft → draft, preview → review, final → production). Before a Cycles run:
+`npm run fae -- hardware` (Blender, devices) and `npm run fae -- estimate <id> --quality <q> --cycles` (time and
+disk, measured vs theoretical). Cycles renders one shot at a time and costs seconds per frame even at draft on
+CPU. Never switch an ARCHIVE film to Cycles without the user's decision; testbeds in `testbeds/` are for that.
+
 ## Workers
 
 Default workers = CPU count − 1, capped by available memory (cgroup-aware): `WORKER_MEMORY_MB` in

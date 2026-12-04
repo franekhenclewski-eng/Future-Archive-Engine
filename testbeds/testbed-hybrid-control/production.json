@@ -1,0 +1,61 @@
+{
+  "project": "testbed-hybrid-control",
+  "approvals": {},
+  "history": [
+    {
+      "runId": "2026-12-04T15-03-47-063Z",
+      "startedAt": "2026-12-04T15:03:47.076Z",
+      "status": "running",
+      "quality": "draft",
+      "stages": {}
+    },
+    {
+      "runId": "2026-12-04T15-13-07-153Z",
+      "startedAt": "2026-12-04T15:13:07.162Z",
+      "status": "succeeded",
+      "quality": "draft",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.093
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.007
+        },
+        "framing": {
+          "status": "done",
+          "seconds": 4.1
+        },
+        "render": {
+          "status": "done",
+          "seconds": 1208.059
+        }
+      },
+      "scriptApproved": false,
+      "specHash": "4f28375b2317c998",
+      "engine": {
+        "engine": "0.3.0",
+        "git": "ba8642fb9e17",
+        "dirty": true,
+        "runtime": "bf177d75bfaef5ab",
+        "node": "v22.23.5",
+        "engines": {
+          "story": "2.1.0",
+          "render": "2.1.0",
+          "character": "2.2.0",
+          "cycles": "0.1.0",
+          "audio": "2.0.0",
+          "editing": "1.2.1",
+          "qc": "2.1.0",
+          "models": "1.0.0"
+        }
+      },
+      "finishedAt": "2026-12-04T15:33:19.435Z"
+    }
+  ]
+}

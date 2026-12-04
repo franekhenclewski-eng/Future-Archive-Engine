@@ -44,6 +44,11 @@ export interface CyclesReport {
   buildSeconds: number;
   frameSeconds: number[];
   identities: Record<string, string>;
+  /** worst fingertip-to-target distance while a hand was fully on its target (press, reach, type), mm */
+  contactMaxMm: number | null;
+  /** rest-pose proportions per cast member (shoulder height above the floor, arm + hand reach), metres */
+  body?: Record<string, { height: number; shoulderZ: number; reach: number }>;
+  buildStages?: Record<string, number>;
   warnings: string[];
 }
 
