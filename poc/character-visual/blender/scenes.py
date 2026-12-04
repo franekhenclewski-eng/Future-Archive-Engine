@@ -309,8 +309,12 @@ def shoulder_world(rig, s):
     return rig.matrix_world @ rig.pose.bones[f'upperarm01.{s}'].head
 
 
-def arm_ik(rig, s, target, pole_local, name):
-    """IK from the shoulder to the wrist (twist bones locked), pole in the rig's frame relative to the shoulder."""
+def arm_ik(rig, s, target, pole_local, name, pole_angle=-90.0):
+    """IK from the shoulder to the wrist (twist bones locked), pole in the rig's frame relative to the shoulder.
+
+    pole_angle: measured on this rig, -90 (the iteration-1 value, kept as the default so iteration 1 reproduces)
+    does NOT put the elbow towards the pole; 180 does (elbow follows the pole's side, back/down). New code passes
+    POLE_TOWARDS."""
     t = pose.empty(f'{name}Target{s}', target)
     sh = rig.data.bones[f'upperarm01.{s}'].head_local
     pl = pose.empty(f'{name}Pole{s}', rig.matrix_world @ (sh + Vector(pole_local)))
@@ -320,7 +324,7 @@ def arm_ik(rig, s, target, pole_local, name):
     c = rig.pose.bones[f'lowerarm02.{s}'].constraints.new('IK')
     c.target = t
     c.pole_target = pl
-    c.pole_angle = math.radians(-90)
+    c.pole_angle = math.radians(pole_angle)
     c.chain_count = 4
     return t
 
@@ -459,16 +463,26 @@ def fingertip_goal(t):
     return keys[-1] + KEY_N * 0.04, None
 
 
+# Scene B, iteration 2: where she stands and how far she leans in. At 0.42 m from the keys (y -3.2, 6 deg) the
+# typing arm had to reach almost straight and the elbow rose to shoulder height; standing closer and leaning
+# further brings the keys into a bent-elbow reach.
+B_RESEARCHER_Y = -3.2
+B_LEAN = 6.0
+POLE_TOWARDS = 180.0  # arm_ik pole_angle that aims the elbow at the pole on the MakeHuman arm chain
+
+
 def pose_b2(a, o, t):
     """Scene B, iteration 2: she types three keys (hover, press, release, move), leaning into the console, then
     looks round at him; he watches the display, then raises his arm on an arc and points; their eyes meet."""
     lean = window(t, 0.2, 2.4, 0.5)
     turn = ease((t - 2.0) / 0.6)
     idle2(a, t, look_yaw=-34 * turn, look_pitch=-18 * (1 - turn) + 8 * turn)
-    pose.rot(a, 'spine04', (1, 0, 0), 6 * lean)
+    pose.rot(a, 'spine04', (1, 0, 0), B_LEAN * lean)
     pose.rot(a, 'spine02', (0, 0, 1), -6 * turn)
     goal, pressed = fingertip_goal(t)
-    tgt = arm_ik(a, 'L', goal + Vector((-0.02, 0.1, 0.1)), (0.35, 0.3, -0.35), 'Panel')
+    # elbow down at her side (keys are at elbow height); with the iteration-1 pole set-up the elbow rose to
+    # shoulder height ('chicken wing', seen in the f36 still)
+    tgt = arm_ik(a, 'L', goal + Vector((-0.02, 0.1, 0.1)), (0.05, 0.35, -0.5), 'Panel', pole_angle=POLE_TOWARDS)
     press_hand(a, 'L', 0.85 + 0.15 * (pressed is not None))
     err = contact(a, 'L', tgt, goal, iters=16)
     point = ease((t - 0.8) / 0.9)
@@ -490,7 +504,7 @@ def scene_b(t):
     sets.lab()
     a, sa = character('Researcher', 'researcher-hb04')
     o, so = character('Operator', 'operator-ops11')
-    place(a, sa, -2.62, -3.2, 0)
+    place(a, sa, -2.62, B_RESEARCHER_Y if costume.ITER >= 2 else -3.2, 0)
     place(o, so, -3.85, -2.9, 15)
     err = pose_b(a, o, t) if costume.ITER < 2 else pose_b2(a, o, t)
     if err is not None:

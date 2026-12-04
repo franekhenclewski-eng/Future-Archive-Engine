@@ -227,9 +227,11 @@ Building the scene took 26–30 s before each render. The Eevee light-probe bake
 | 003 | S01, S03, S05, S07, S08 | 18.6 s of 38.0 s |
 
 - **Frame costs** are measured on this machine at 1080×1920:
-  - Cycles 32 with haze: 339 s (scene A, iteration 2);
+  - Cycles 32 with haze: 396 s, the average of scenes A / B / C in iteration 2 (339 / 330 / 520 s; the hall in
+    scene C is the most expensive);
   - Cycles 128: 1102–1327 s (iteration 1, average 1196 s);
-  - Cycles 16 without haze: 110 s, an estimate (the half-resolution measurement × 4).
+  - Cycles 16 without haze: 128 s, an estimate (the half-resolution measurement × 4, scaled by the same scene
+    average).
 - **Other shots** in the hybrid use the Three.js production renderer, at ~3 s per frame.
 
 Command: `python3 poc/character-visual/tools/film_estimate.py --cost ...`
@@ -238,16 +240,16 @@ Command: `python3 poc/character-visual/tools/film_estimate.py --cost ...`
 
 | Film | Frames (all / character) | Cycles 128: whole / hybrid | **Cycles 32: whole / hybrid** | Cycles 16 no haze (est.): whole / hybrid |
 |---|---|---|---|---|
-| ARCHIVE 001 | 1296 / 618 | 431 h / 206 h | **122 h / 59 h** | 40 h / 19 h |
-| ARCHIVE 002 | 1152 / 582 | 383 h / 194 h | **109 h / 55 h** | 35 h / 18 h |
-| ARCHIVE 003 | 1140 / 558 | 379 h / 186 h | **107 h / 53 h** | 35 h / 18 h |
+| ARCHIVE 001 | 1296 / 618 | 431 h / 206 h | **143 h / 69 h** | 46 h / 23 h |
+| ARCHIVE 002 | 1152 / 582 | 383 h / 194 h | **127 h / 65 h** | 41 h / 21 h |
+| ARCHIVE 003 | 1140 / 558 | 379 h / 186 h | **125 h / 62 h** | 41 h / 20 h |
 
 Iteration 1 used "a 60-second film is 1440 frames". The real films are 38–43 s, and only about half of their frames
-show characters. **Even so, the hybrid at the chosen quality takes 53–59 hours per film on this machine. That is not
+show characters. **Even so, the hybrid at the chosen quality takes 62–69 hours per film on this machine. That is not
 a production option here.** It is a feasible overnight job only on much faster hardware (§6.9).
 
-Scenes B and C have more geometry and their own lighting. Iteration 1 measured all three scenes within about ±11 % of
-their average (1102–1327 s), so scene A's cost is used for all character frames.
+The per-scene spread is large: scene C costs 1.5× scene A. A real film's mix of sets would move these numbers by
+about ±25 %.
 
 ## 6.9 Render budgets and hardware / cloud cost (research only — nothing bought or rented)
 
@@ -258,7 +260,7 @@ their average (1102–1327 s), so scene A's cost is used for all character frame
 | Look-dev still | Cycles 16, no haze, 540×960 | ≤ 60 s including build | 28 s + 28 s build |
 | Motion preview | Cycles 8, no haze, 324×576 | ≤ 10 s/frame | PREVIEW_COST |
 | Walk/motion review | Workbench, 288–360 px, 4 views | ≤ 3 s per image | 2.1–2.3 s |
-| Final character frame | Cycles 32 + denoise, haze, 1080×1920 | ≤ 60 s/frame (so that one film's character shots finish overnight, ≤ 10 h) | 339 s: **over budget by ~6×** on this machine |
+| Final character frame | Cycles 32 + denoise, haze, 1080×1920 | ≤ 60 s/frame (so that one film's character shots finish overnight, ≤ 10 h) | 330–520 s: **over budget by 5.5–9×** on this machine |
 | Non-character frame | Three.js production, final | ≤ 5 s | ~3 s |
 
 **Hardware options.** Research only: nothing was bought, rented or subscribed to. Third-party figures were read on
@@ -266,10 +268,10 @@ their average (1102–1327 s), so scene A's cost is used for all character frame
 
 | Option | Basis | Estimated Cycles-32 frame (1080×1920) | Hybrid render per film (≈ 600 character frames) | Cost |
 |---|---|---|---|---|
-| This machine (4 vCPU Xeon 2.3 GHz) | measured | 339 s | 53–59 h | already available |
-| Desktop 16-core CPU (Ryzen 9 7950X class) | Blender Open Data CPU score ≈ 600; BMW27 ≈ 50 s. Estimated at 5–8× this machine (4× the cores, ~2× the clock) | 42–68 s | 7–12 h | purchase (needs approval) |
-| One RTX 4090 (OptiX) | Blender Open Data median ≈ 13 000 (Blender 3.6), ~20× the 7950X. Estimated at 100–160× this machine | 2–3.5 s | 20–35 min | purchase, or cloud ~$0.34–0.74/h (RunPod community/secure), ~$0.13–0.80/h (Vast.ai marketplace) → **well under $1 per film** at these rates |
-| RTX 5090 | ~36 % faster than the 4090 in the Blender benchmark | 1.5–2.6 s | 15–26 min | purchase |
+| This machine (4 vCPU Xeon 2.3 GHz) | measured | 330–520 s (average 396 s) | 62–69 h | already available |
+| Desktop 16-core CPU (Ryzen 9 7950X class) | Blender Open Data CPU score ≈ 600; BMW27 ≈ 50 s. Estimated at 5–8× this machine (4× the cores, ~2× the clock) | 50–80 s | 8–14 h | purchase (needs approval) |
+| One RTX 4090 (OptiX) | Blender Open Data median ≈ 13 000 (Blender 3.6), ~20× the 7950X. Estimated at 100–160× this machine | 2.5–4 s | 25–40 min | purchase, or cloud ~$0.34–0.74/h (RunPod community/secure), ~$0.13–0.80/h (Vast.ai marketplace) → **well under $1 per film** at these rates |
+| RTX 5090 | ~36 % faster than the 4090 in the Blender benchmark | 1.8–2.9 s | 18–30 min | purchase |
 | Cloud L4 (24 GB) | RunPod ~$0.43/h vs GCP ~$1.15/h | slower than a 4090 (not quantified here) | — | paid service (needs approval) |
 
 How the GPU estimate was made: (open-data GPU score ÷ open-data CPU score of a 16-core desktop) × (desktop ÷ this

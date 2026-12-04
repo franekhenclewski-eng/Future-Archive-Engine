@@ -80,7 +80,7 @@ def apply_pose(rig, name, props):
     if name == 'keypress':
         key = props['keyboard'].location + Vector((0.0, 0.0, props['keyboard'].dimensions.z / 2))
         props['keyboard'].hide_render = False
-        t = S.arm_ik(rig, 'L', key + Vector((-0.02, 0.1, 0.1)), (0.35, 0.3, -0.35), 'Lab')
+        t = S.arm_ik(rig, 'L', key + Vector((-0.02, 0.1, 0.1)), (0.05, 0.35, -0.5), 'Lab', pole_angle=S.POLE_TOWARDS)
         S.press_hand(rig, 'L')
         err = S.contact(rig, 'L', t, key, iters=24)
         return key + Vector((0, 0.03, 0.04)), Vector((0.42, -0.3, 0.22)), err
@@ -94,7 +94,7 @@ def apply_pose(rig, name, props):
         # closed fingers along the knuckle line (the way the tablet and other carried props are attached)
         h = props['handle']
         h.hide_render = False
-        S.arm_ik(rig, 'L', sh + Vector((0.12, -0.38, -0.3)), (0.35, 0.3, -0.35), 'Lab')
+        S.arm_ik(rig, 'L', sh + Vector((0.12, -0.38, -0.3)), (0.2, 0.35, -0.45), 'Lab', pole_angle=S.POLE_TOWARDS)
         pose.grip_hand(rig, 'L', 1.6)
         bpy.context.view_layer.update()
         pb = rig.pose.bones
@@ -108,7 +108,7 @@ def apply_pose(rig, name, props):
         p = props['panel']
         p.hide_render = False
         face = p.location + Vector((0, p.dimensions.y / 2, 0))
-        t = S.arm_ik(rig, 'L', face + Vector((0, 0.08, -0.02)), (0.4, 0.1, -0.4), 'Panel')
+        t = S.arm_ik(rig, 'L', face + Vector((0, 0.08, -0.02)), (0.3, 0.25, -0.4), 'Panel', pole_angle=S.POLE_TOWARDS)
         pose.relax_hand(rig, 'L', curl=0.15, thumb=0.25)
         err = S.contact(rig, 'L', t, face + Vector((0, 0.004, 0.0)), iters=24, finger='finger3-3')
         return face + Vector((0, 0, -0.04)), Vector((0.45, 0.25, 0.12)), err
