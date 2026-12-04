@@ -40,12 +40,19 @@ error that put the grip fabric on the back of the hand. The suit's sleeve is rem
 (`remove_hands`), so no suit remnants show at the wrist.
 
 **Test poses (`handlab.py`).** Relaxed, key press, pointing, grip on a handle, and flat palm on a panel; each pose is
-rendered as a close-up in a neutral studio. Contact errors are printed: see §6.10. The grip places the handle inside
-the closed fist, along the knuckle line, the same way carried props are attached.
+rendered as a close-up in a neutral studio (sheet: `hands-iter2.jpg`). The IK poses print the fingertip-to-target
+error: **key press 1.8 mm, flat palm on the panel 1.9 mm** (done+verified, run log `handlab2.log`). The first run
+gave 28 mm and 52 mm: the keyboard and panel were placed out of the arm's reach and the IK stretched the arm
+straight. The props were moved into a natural working distance (keyboard 30 cm in front of and 38 cm under the
+shoulder, panel 46 cm in front) rather than forcing the arm, and the IK poles use the corrected pole angle (§6.6).
+The grip places the handle inside the closed fist, along the knuckle line, the same way carried props are attached.
 
 **Remaining defects.**
 
-- The thumb is a deformed body thumb with no glove-specific crease, so it looks soft in the grip pose.
+- The thumb is a deformed body thumb with no glove-specific crease, so it looks soft in the grip pose, and it
+  does not wrap around the handle: the grip reads as "holding", not as a firm power grip.
+- The pointing pose is correct in 3D but reads poorly from the hand-lab camera (the index finger points almost at
+  the lens); the operator's pointing in scene B, seen from the side, reads correctly.
 - There is no finger self-collision; strong curls could intersect, but the test poses do not.
 
 ## 6.3 Clothing
