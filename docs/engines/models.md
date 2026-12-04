@@ -48,7 +48,7 @@ Behind a proxy Node needs `NODE_USE_ENV_PROXY=1` (the npm scripts set it).
 
 ## Changelog
 
-- 1.0.0 — Kokoro and Whisper download/cache, ASR helpers (moved from `src/audio` in the reorganization).
+- 1.0.0 — Kokoro and Whisper download/cache, ASR helpers (reorganization: `src/audio/models.ts` and `src/audio/asr.ts` → `src/integrations/models`).
 
 ## Versioning and rollback
 

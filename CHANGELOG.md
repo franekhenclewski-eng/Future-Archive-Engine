@@ -13,7 +13,7 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
   - `src/audio` → `src/engines/audio`;
   - `src/editing` → `src/engines/editing`;
   - `src/quality` → `src/engines/qc`;
-  - `src/audio/models` and the ASR code → `src/integrations/models`;
+  - `src/audio/models.ts` and `src/audio/asr.ts` → `src/integrations/models`;
   - `src/rendering/ffmpeg.ts` → `src/lib/media`.
 - Engine manifests with an implementation version, a contract version and `dependsOn` ranges; public `index.ts`
   entry points; registry and compatibility check (`fae engines`). Each run records every engine's version.

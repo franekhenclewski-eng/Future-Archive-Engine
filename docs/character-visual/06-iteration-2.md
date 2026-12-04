@@ -205,7 +205,7 @@ The test is a fair comparison:
 - **Image:** 540×960 (half of 1080×1920) on this machine (4 vCPU Xeon @ 2.3 GHz, no GPU).
 - **Command:** `poc/character-visual/tools/bench_render.sh A 0.5 1`. Raw timings are in
   `output/poc-character/bench/results.tsv`.
-- **Quality score:** SSIM and PSNR against Cycles 128 (`tools/imgcompare.py`).
+- **Quality score:** SSIM and PSNR against Cycles 128 (`poc/character-visual/tools/imgcompare.py`).
 - **Three.js:** the same character exported to GLB (198 146 triangles, flat PBR approximations of the procedural
   materials). The set was rebuilt by hand in `threejs-glb/page.html` with the same camera, and rendered by
   SwiftShader in headless Chromium.
@@ -417,7 +417,7 @@ timeout was not raised.
 
 ### Visual regression workflow
 
-`tools/imgcompare.py BASE CAND --regress --threshold 0.97` returns non-zero when SSIM drops below the threshold
+`poc/character-visual/tools/imgcompare.py BASE CAND --regress --threshold 0.97` returns non-zero when SSIM drops below the threshold
 and writes a heat map. A fixed reference is a deterministic render: the same build, frame, seed and samples.
 
 1. Render the reference.
