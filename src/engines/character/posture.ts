@@ -82,3 +82,30 @@ export function seatedShoulder(standingShoulderHeight: number, standingHipHeight
   const span = standingShoulderHeight - standingHipHeight;
   return { y: seatHeight + HIP_ABOVE_SEAT * height + span * Math.cos(lean), forward: span * Math.sin(lean) };
 }
+
+/**
+ * Reach lean: the forward lean (rad, before the posture factor) a character takes towards a target `distance` m away
+ * horizontally — none within 0.42·H, growing to REACH_LEAN.max over the next 0.25·H. Shared by the Three.js rig
+ * (character.ts), the Blender acting library (acting.reach_lean, same golden values) and the reach validator.
+ */
+export const REACH_LEAN = { start: 0.42, range: 0.25, max: 0.32 } as const;
+
+/** 0..1: how far into the lean range a target `distance` m away horizontally is. */
+export function reachLeanFactor(distance: number, height: number): number {
+  return Math.min(1, Math.max(0, (distance - REACH_LEAN.start * height) / (REACH_LEAN.range * height)));
+}
+
+export function reachLean(distance: number, height: number): number {
+  return reachLeanFactor(distance, height) * REACH_LEAN.max;
+}
+
+/**
+ * How much of a reach lean becomes torso pitch about the hip: standing, spine 0.6 + chest 0.25 + hip flexion 0.35;
+ * seated, the thighs rest on the seat and the spine bends more (0.6 + 0.35) + chest 0.25.
+ */
+export const TORSO_PITCH_PER_LEAN = { standing: 1.2, seated: 1.2 } as const;
+
+/** Shoulder offset (m) of a torso pitched `pitch` rad forward about the hip: forward and down, from the hip-shoulder span. */
+export function leanedShoulderOffset(span: number, pitch: number): { forward: number; down: number } {
+  return { forward: span * Math.sin(pitch), down: span * (1 - Math.cos(pitch)) };
+}

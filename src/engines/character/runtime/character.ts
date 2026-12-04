@@ -20,7 +20,7 @@ import { labelTexture } from '../../render/runtime/textures.js';
 import { buildHand, GRIPS, type HandRig, type HandPose } from './hand.js';
 import { solveArm, type ArmChain } from './ik.js';
 import { SkinnedIdentity, hideProcedural } from './skinned.js';
-import { seatedLegs } from '../posture.js';
+import { REACH_LEAN, reachLeanFactor, seatedLegs } from '../posture.js';
 import { buildHair, buildHead, type Face } from './body.js';
 import { dress, gear, headgear, shoe, type Tailor } from './outfits.js';
 import * as C from './clips.js';
@@ -570,7 +570,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
       if (target && IK_CLIPS.has(a.clip)) {
         // lean in when the target is beyond comfortable reach
         const d = Math.hypot(target.x - loco.position[0], target.z - loco.position[2]);
-        lean = Math.max(lean, w * clamp((d - 0.42 * H) / (0.25 * H)) * 0.32);
+        lean = Math.max(lean, w * reachLeanFactor(d, H) * REACH_LEAN.max); // posture.ts: shared with Blender and staging
       }
     }
     // locomotion: walking, or stepping while turning in place

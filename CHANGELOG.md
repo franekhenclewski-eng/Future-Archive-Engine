@@ -14,6 +14,10 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
   reach and seat checks in `fae validate`; `testbeds/testbed-seated-posture`.
 - Fixes: GLB sheen exported without its weight (light-grey suits in Three.js); two-bone IK bent knees backwards on
   the shared model; pruning deleted an identity asset just built when sources changed during the build.
+- Hands (Cycles backend): grip-first tablet hold (board placed from the posed hand, thumb on the front face, grip
+  re-applied every frame), pointing with the index finger on the line to the target and the arm not locked;
+  deterministic secondary motion of belt pouches. Parity shadow plates in both backends (silhouette without the
+  contact shadow). Cycles engine 0.5.0.
 - Scene contract 1.1.0: shared bloom, export notes, Three.js ambient probe carried to Cycles; custom-shader meshes
   are left out of the set export and reported instead of arriving as opaque white.
 

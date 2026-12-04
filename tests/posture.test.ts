@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HIP_ABOVE_SEAT, seatedLegs, seatedShoulder } from '../src/engines/character/posture.js';
+import { HIP_ABOVE_SEAT, leanedShoulderOffset, reachLean, seatedLegs, seatedShoulder } from '../src/engines/character/posture.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { reachIssues, legChain, LEGS } from '../src/pipeline/staging.js';
 import { characters } from '../src/engines/character/index.js';
@@ -105,5 +105,35 @@ describe('staging of seated characters', () => {
       }),
     ).toMatch(/too high/);
     expect(msgs((s) => (s.shots[1].characters[0].actions[0].target = undefined))).toMatch(/sit without a target/);
+  });
+});
+
+describe('reach lean (shared by Three.js, Blender and staging)', () => {
+  it('golden values (acting.reach_lean in tests.py uses the same numbers)', () => {
+    expect(reachLean(0.5, 1.79)).toBe(0);
+    expect(reachLean(0.9, 1.79)).toBeCloseTo(0.105975, 6);
+    expect(reachLean(1.0, 1.79)).toBeCloseTo(0.177484, 6);
+    expect(reachLean(1.3, 1.79)).toBe(0.32);
+    const o = leanedShoulderOffset(0.47, 0.2);
+    expect(o.forward).toBeCloseTo(0.093375, 6);
+    expect(o.down).toBeCloseTo(0.009369, 6);
+  });
+
+  it('the reach check measures from the leaned shoulders and says so', () => {
+    const msg = reachIssues(
+      seatedSpec((s) => {
+        const c = s.shots[0].characters[0];
+        c.actions = c.actions.filter((a) => a.clip !== 'sit');
+        const at = c.at as number[];
+        const r = c.rotationY;
+        c.actions[0].target = [at[0] + Math.sin(r) * 1.2, 1.45, at[2] + Math.cos(r) * 1.2];
+      }),
+    )
+      .map((i) => i.message)
+      .join('\n');
+    expect(msg).toMatch(/leaning 22°/);
+    const d = Number(/target is ([0-9.]+) m from the nearer shoulder/.exec(msg)?.[1]);
+    expect(d).toBeLessThan(1.1); // unleaned it is 1.22 m from the nearer shoulder
+    expect(d).toBeGreaterThan(0.95);
   });
 });

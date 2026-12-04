@@ -169,3 +169,54 @@ Sources: [Quaternius UAL](https://quaternius.itch.io/universal-animation-library
   contact sheet in `output/<id>/history/<quality>/<runId>/` with a manifest bound to the film's sha256 (newest 5
   per quality); finals are not archived (approval binds to the file; `fae deliver` copies it out). `fae status`
   lists them. Like all of `output/`, it does not survive the cloud container.
+
+## 9.8 Hands: holding and pointing (Cycles backend)
+
+### Tablet hold — implemented, measured (testbed and test suite)
+
+Before: the tablet was placed from the hand's *rest* bones and parented rigidly, then every frame curled the
+fingers on their own (`relax_hand`). Measured on operator OPS-11 in the carry pose (hand lab, pad surface to the
+board's face): index 75.7 mm, middle 44.6, ring 17.8, little −6.2 (through the board), thumb 111 mm. The hand did
+not hold the board at all (sheet: `docs/character-visual/hands-grip-point.jpg`, left column).
+
+Now **grip first** (`acting.hold_tablet`): the fingers take a holding pose; the board's plane is fitted to their
+pads (least squares, then rolled about the finger axis to the support plane with the smallest total gap); each
+finger flexes at its knuckle until its pad touches the back face (never through it); the top edge sits just
+below the knuckle crease; the thumb wraps over the edge onto the front face (cyclic coordinate descent), and if a
+thumb joint would pass through the board the edge moves below it. The board is parented to metacarpal3 in that
+pose and the solved hand pose is returned and **re-applied on every frame** (`pose.apply_grip`, walk and idle), so
+hand and board cannot drift apart. The free hand performs point/press/reach when the left hand holds the tablet.
+
+Measured (same pose, `test_tablet_grip`): index 0.0 mm, middle 5.0, ring 7.6, little 0.5, thumb tip 0.0 on the
+front face, no thumb joint inside the board, board-to-hand drift after re-applying the grip on another arm pose
+< 0.1 mm. Limits of the result: the middle and ring fingers stay 5–8 mm off the face (their knuckle flexion reaches
+the 30° cap without closing the gap: the MakeHuman finger bones' local X is not the anatomical hinge for every
+finger), and the glove pad thickness is a constant (9 mm), not measured from the mesh. The Cycles report records
+the gaps per cast (`motion.<cast>.grip`).
+
+Three.js holds a tablet differently (palm up on the forearm, `character.ts`): the two backends do **not** stage a
+held tablet the same way. Not changed here: the Three.js pose is what the ARCHIVE films show.
+
+### Pointing — implemented, measured
+
+Before: the wrist went to 0.93 of the arm's length along the shoulder–target line and the hand kept its rest
+orientation: the index finger was 82.9° off the line to the target (the hand drooped; the gesture read as an arm
+raised towards something, not pointing at it).
+
+Now (`acting.point_at`): the wrist goes to 0.86 of the arm (`POINT_REACH`: extended, elbow visibly bent, never
+locked) and the wrist bends so the index finger lies on the line from its knuckle to the target, at most 35° off the
+forearm (`aim_index`; a wrist does not bend further). Measured on three targets (`test_pointing_reads`): error
+0.0°, arm extension 0.86. The Cycles report records the worst error and extension of a shot (`pointing`).
+
+Before/after renders (hand lab, Cycles): `docs/character-visual/hands-grip-point.jpg`.
+
+## 9.9 Secondary motion — implemented, measured (Cycles backend only)
+
+`src/engines/cycles/blender/secondary.py`: belt pouches hang from a hinge at their top edge and swing as a damped
+spring-pendulum (4 Hz, damping ratio 0.4, clamped at 5°) driven by the hinge's own acceleration, measured from the
+keyed animation (second differences of its world position, expressed in the hinge's frame). Nothing is random and
+nothing depends on time of day: the same animation gives the same swing, frame for frame (`test_secondary_motion_deterministic`:
+two builds identical; walk at 1.1 m/s peaks at ~4°, under the clamp). The shared identity asset (GLB) is not
+changed by it, so Three.js draws the pouches rigid. Not done: hoses following the head, cloth simulation, costume
+detail beyond the existing modules (no new costume geometry in this change — proposed: pouch flaps, seams on the
+gloves, wear on the shell edges).

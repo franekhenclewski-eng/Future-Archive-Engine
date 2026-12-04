@@ -4,8 +4,9 @@
  *
  * The body model is each cinematic identity's neutral standing pose P0 (shoulder height above the floor, shoulder
  * half-width, straight arm + hand reach to the index fingertip), measured once on the identity asset and committed
- * (reference-measurements.ts), expressed as fractions of the character's height. Neither backend steps towards a target, and neither bends at the waist for a low one (Three.js leans a
- * little only for targets far away horizontally), so a target beyond the reach is drawn with the hand short of it
+ * (reference-measurements.ts), expressed as fractions of the character's height. Neither backend steps towards a target; both lean the torso in
+ * for a target far away horizontally (posture.ts reachLean, the same lean in Three.js and Blender), which the check
+ * includes, but neither bends at the waist for a low one, so a target beyond the reach is drawn with the hand short of it
  * (the Cycles report then shows the contact error; QC fails it). A standing adult cannot reach a keyboard on a
  * 0.79 m desk this way: seat the character (`sit`, posture.ts) and the shoulder comes down to the seated height.
  *
@@ -16,7 +17,7 @@
  */
 import type { ProductionSpec } from '../core/schema.js';
 import { resolveAnchor, props as propCatalog } from '../engines/render/index.js';
-import { characters, seatedLegs, seatedShoulder, type CharacterDef } from '../engines/character/index.js';
+import { characters, HIP_ABOVE_SEAT, leanedShoulderOffset, reachLean, seatedLegs, seatedShoulder, TORSO_PITCH_PER_LEAN, type CharacterDef } from '../engines/character/index.js';
 import { MEASUREMENTS_FILE, referenceMeasurements } from './reference-measurements.js';
 
 /**
@@ -81,6 +82,7 @@ export function reachIssues(spec: ProductionSpec): ReachIssue[] {
       const h = def.height;
       const body = measuredBody(def) ?? BODY;
       let shoulderY = at[1] + body.shoulderHeight * h;
+      let hipY = at[1] + legChain(def).hipHeight;
       const sit = sits[0];
       if (sits.length > 1) warn(`${c.cast}: ${sits.length} sit actions — one seated posture per shot is drawn (the first)`);
       if (sit && sit.target === undefined) warn(`${c.cast}: sit without a target — the target is the seat point (its height is the sitting surface)`);
@@ -118,6 +120,7 @@ export function reachIssues(spec: ProductionSpec): ReachIssue[] {
           }
           const m = referenceMeasurements(def);
           shoulderY = seatedShoulder(m ? m.shoulderHeight : body.shoulderHeight * h, legs.hipHeight, seat[1], h).y;
+          hipY = seat[1] + HIP_ABOVE_SEAT * h;
         }
       }
       const shoulders = [-1, 1].map((k) => [at[0] + right[0] * k * body.shoulderHalfWidth * h, shoulderY, at[2] + right[2] * k * body.shoulderHalfWidth * h]);
@@ -129,17 +132,24 @@ export function reachIssues(spec: ProductionSpec): ReachIssue[] {
         } catch {
           continue;
         }
-        const d = Math.min(...shoulders.map((s) => Math.hypot(t[0] - s[0], t[1] - s[1], t[2] - s[2])));
+        // both backends lean in towards a target beyond comfortable reach (posture.ts reachLean): the torso pitches
+        // about the hip and the shoulders come forward and down
+        const lean = reachLean(Math.hypot(t[0] - at[0], t[2] - at[2]), h) * TORSO_PITCH_PER_LEAN[sit ? 'seated' : 'standing'];
+        const off = leanedShoulderOffset(shoulderY - hipY, lean);
+        const fwd = [Math.sin(r), 0, Math.cos(r)];
+        const leaned = shoulders.map((s) => [s[0] + fwd[0] * off.forward, s[1] - off.down, s[2] + fwd[2] * off.forward]);
+        const d = Math.min(...leaned.map((s) => Math.hypot(t[0] - s[0], t[1] - s[1], t[2] - s[2])));
         const reach = body.reach * h;
         if (d > reach) {
           // a target far below the shoulder (a keyboard on a seated-height desk) cannot be fixed by stepping closer:
           // the body would have to bend, which neither backend does
-          const drop = shoulders[0][1] - t[1];
+          const drop = leaned[0][1] - t[1];
           const fix =
             drop > 0.8 * reach && !sit
               ? `the shoulder is ${drop.toFixed(2)} m above it, too low to reach standing — seat the character (sit) or use a target at standing height`
               : `move the character ${Math.ceil((d - reach) * 100)} cm closer or the target nearer`;
-          warn(`${c.cast} (${h} m)${sit ? ' seated' : ''}: ${a.clip} target is ${d.toFixed(2)} m from the nearer shoulder, the arm reaches about ${reach.toFixed(2)} m — ${fix}`);
+          const leaning = lean > 0.01 ? `, leaning ${Math.round((lean * 180) / Math.PI)}°` : '';
+          warn(`${c.cast} (${h} m)${sit ? ' seated' : ''}${leaning}: ${a.clip} target is ${d.toFixed(2)} m from the nearer shoulder, the arm reaches about ${reach.toFixed(2)} m — ${fix}`);
         }
       }
     }

@@ -266,3 +266,248 @@ def sit(rig, legs, seat_xy, seat_z):
     goal = Vector((seat_xy[0], seat_xy[1], seat_z + legs['hipY']))
     rig.location += (goal - mid)
     bpy.context.view_layer.update()
+
+
+# ---------------------------------------------------------------- holding a thin board: grip first, board from the hand
+POINT_REACH = 0.86  # wrist distance from the shoulder when pointing, as a fraction of the arm (0.93 looked locked)
+FINGER_PAD = 0.009  # glove pad half-thickness (m): the bone runs inside the finger, the pad surface is this far out
+TABLET_SIZE = (0.17, 0.24, 0.011)  # width, height, thickness (m)
+# the holding pose of fingers 2-5 (degrees about the bone's local X: proximal, middle, distal): fingers nearly flat
+# on the back face, a slightly firmer index/middle, the little finger a little more curled (as a real pinch hold)
+HOLD_FLEX = {2: (14, 8, 4), 3: (12, 7, 4), 4: (14, 9, 5), 5: (18, 11, 6)}
+
+
+def _hand_bones(rig, s):
+    return [p.name for p in rig.pose.bones if p.name.endswith(f'.{s}') and p.name.split('.')[0].startswith(('finger', 'metacarpal'))]
+
+
+def _world(rig, v):
+    return rig.matrix_world @ v
+
+
+def _palmar(rig, s):
+    """Unit vector (world) towards which fingers 2-5 flex (the palm side), measured, not assumed from a bone axis."""
+    pose._upd()
+    before = _world(rig, rig.pose.bones[f'finger3-3.{s}'].tail)
+    saved = rig.pose.bones[f'finger3-1.{s}'].rotation_quaternion.copy()
+    pose.rot_local(rig, f'finger3-1.{s}', (1, 0, 0), 10)
+    pose._upd()
+    after = _world(rig, rig.pose.bones[f'finger3-3.{s}'].tail)
+    rig.pose.bones[f'finger3-1.{s}'].rotation_quaternion = saved
+    pose._upd()
+    u = _finger_axis(rig, s)
+    d = after - before
+    d -= u * d.dot(u)
+    return d.normalized()
+
+
+def _finger_axis(rig, s):
+    pb = rig.pose.bones
+    return (_world(rig, pb[f'finger3-3.{s}'].tail) - _world(rig, pb[f'metacarpal3.{s}'].head)).normalized()
+
+
+def _thumb_to(rig, s, goal, iters=12):
+    """Cyclic coordinate descent of the thumb tip to `goal` (15 degrees per joint step at most)."""
+    pb = rig.pose.bones
+    chain = [f'finger1-{j}.{s}' for j in (1, 2, 3)]
+    inv = rig.matrix_world.to_3x3().inverted()
+    for _ in range(iters):
+        for n in reversed(chain):
+            pose._upd()
+            head = _world(rig, pb[n].head)
+            a, b = _world(rig, pb[chain[-1]].tail) - head, goal - head
+            if a.length < 1e-6 or b.length < 1e-6:
+                continue
+            q = a.rotation_difference(b)
+            if q.angle > 1e-4:
+                pose.rot(rig, n, tuple(inv @ q.axis), math.degrees(min(q.angle, math.radians(15))))
+    pose._upd()
+    return [_world(rig, pb[n].tail) for n in chain]
+
+
+def hold_tablet(rig, s, name='Tablet'):
+    """Pinch hold of a tablet's top edge in hand `s`, grip first: the fingers take the holding pose, the board's
+    plane is fitted to their pads (least squares), each finger then flexes at the knuckle until its pad touches the
+    back face (never through it), the top edge sits in the crease of the knuckles and the thumb wraps over the edge
+    onto the front face (cyclic coordinate descent); if a thumb joint would pass through the board the edge moves
+    down below it. The board is parented rigidly to metacarpal3 and the hand pose is returned, so the caller
+    re-applies exactly this grip on every frame (pose.apply_grip): hand and board never drift apart.
+
+    Returns (board, grip, contact): grip = {bone: quaternion} of the hand's bones; contact = measured gaps in metres
+    (pad surface to face; negative = penetration) per finger and thumb, the thumb tip's distance to its goal and the
+    deepest thumb joint inside the board (0 = none)."""
+    import numpy as np
+    from mathutils import Matrix
+    pb = rig.pose.bones
+    for n in _hand_bones(rig, s):
+        pose.pb(rig, n).rotation_quaternion = (1, 0, 0, 0)
+    for i, flex in HOLD_FLEX.items():
+        for j, deg in zip((1, 2, 3), flex):
+            pose.rot_local(rig, f'finger{i}-{j}.{s}', (1, 0, 0), deg)
+    pose.thumb_in(rig, s, 0.25)
+    pose._upd()
+
+    def pads(i):
+        return [_world(rig, pb[f'finger{i}-{j}.{s}'].tail) for j in (1, 2, 3)]
+
+    pts = np.array([list(x) for i in range(2, 6) for x in pads(i)])
+    _, _, vt = np.linalg.svd(pts - pts.mean(axis=0))
+    n = Vector(vt[2]).normalized()
+    if n.dot(_palmar(rig, s)) < 0:
+        n = -n  # into the board (the palm side)
+    fa = _finger_axis(rig, s)
+    u = (fa - n * fa.dot(n)).normalized()  # down the board
+    # the fingers fan out, so the least-squares plane touches one finger and leaves the others behind it: roll the
+    # plane about the finger axis to the support plane with the smallest total pad gap (the board rests on several)
+    def spread(m):
+        tips = [max(x.dot(m) for x in pads(i)) for i in range(2, 6)]
+        return sum(max(tips) - t for t in tips)
+    n = min((Quaternion(u, math.radians(a)) @ n for a in range(-40, 41, 2)), key=spread)
+    back = max(x.dot(n) for i in range(2, 6) for x in pads(i)) + FINGER_PAD
+    # every finger to the face, at the knuckle in half-degree steps until its pad touches: flexion (up to 30 degrees)
+    # or, for a finger the plane leaves in front of its arc, a slight extension (up to 12) as a hand pressed flat does
+    flexed = {}
+
+    def gap(i):
+        return back - FINGER_PAD - max(x.dot(n) for x in pads(i))
+
+    for i in range(2, 6):
+        bone = f'finger{i}-1.{s}'
+        extra = 0.0
+        g0 = gap(i)
+        pose.rot_local(rig, bone, (1, 0, 0), 0.5)
+        pose._upd()
+        step, cap = (0.5, 30.0) if gap(i) < g0 else (-0.5, 12.0)
+        pose.rot_local(rig, bone, (1, 0, 0), -0.5)
+        pose._upd()
+        best = (gap(i), 0.0)
+        while abs(extra) < cap and gap(i) > 0.0005:
+            pose.rot_local(rig, bone, (1, 0, 0), step)
+            pose._upd()
+            extra += step
+            best = min(best, (gap(i), extra))
+        if gap(i) > 0.0005 and best[1] != extra:  # cannot reach the face: keep the closest, not the most curled
+            pose.rot_local(rig, bone, (1, 0, 0), best[1] - extra)
+            pose._upd()
+            extra = best[1]
+        if gap(i) < -0.0005:
+            pose.rot_local(rig, bone, (1, 0, 0), -step)
+            pose._upd()
+            extra -= step
+        flexed[i] = extra
+    W, H, T = TABLET_SIZE
+    half = T / 2
+    front = back + T
+    knuckles = [_world(rig, pb[f'finger{i}-1.{s}'].head) for i in range(2, 6)]
+    top = sum(k.dot(u) for k in knuckles) / 4 + 0.012  # top edge just below the knuckle crease
+    opp = (_world(rig, pb[f'finger2-2.{s}'].tail) + _world(rig, pb[f'finger3-2.{s}'].tail)) / 2
+    for _ in range(3):
+        goal = opp + u * (top + 0.035 - opp.dot(u)) + n * (front + FINGER_PAD - opp.dot(n))
+        thumb = _thumb_to(rig, s, goal)
+        inside = [x for x in thumb[:-1] if x.dot(u) > top and x.dot(n) - FINGER_PAD < front and x.dot(n) + FINGER_PAD > back]
+        if not inside:
+            break
+        top = max(x.dot(u) for x in inside) + FINGER_PAD + 0.002  # the edge goes below the joint
+    mid = (knuckles[0] + knuckles[3]) / 2
+    centre = mid + u * (top - mid.dot(u) + H / 2) + n * (back + half - mid.dot(n))
+    w = u.cross(n).normalized()
+    R = Matrix((list(-w) + [0], list(-u) + [0], list(n) + [0], [0, 0, 0, 1])).transposed()  # X = Y x Z: right-handed
+    body = costume.rounded_box(f'{name}{s}', TABLET_SIZE, (0, 0, 0), costume.M.painted('tablet', (0.08, 0.085, 0.09), rough=0.38), bevel=0.005)
+    scr = costume.rounded_box(f'{name}Screen{s}', (W - 0.02, H - 0.04, 0.002), (0, 0, 0), costume.M.emissive('tablet-screen', (0.25, 0.7, 0.8), 1.2), bevel=0.001)
+    for ob, off in ((body, 0.0), (scr, half + 0.001)):
+        ob.matrix_world = Matrix.Translation(centre + n * off) @ R
+        _parent_keep_world(ob, rig, f'metacarpal3.{s}')
+    gaps = {f'finger{i}': round(back - FINGER_PAD - max(x.dot(n) for x in pads(i)), 4) for i in range(2, 6)}
+    gaps.update({f'flex{i}': v for i, v in flexed.items()})  # extra knuckle flexion each finger needed (degrees)
+    gaps['thumb'] = round(thumb[-1].dot(n) - FINGER_PAD - front, 4)
+    gaps['thumbToGoal'] = round((thumb[-1] - goal).length, 4)
+    deepest = [min(x.dot(n) + FINGER_PAD - back, front - (x.dot(n) - FINGER_PAD)) for x in thumb[:-1]
+               if x.dot(u) > top and x.dot(n) - FINGER_PAD < front and x.dot(n) + FINGER_PAD > back]
+    gaps['thumbInside'] = round(-max(deepest), 4) if deepest else 0.0
+    grip = {nm: pb[nm].rotation_quaternion.copy() for nm in _hand_bones(rig, s)}
+    return body, grip, gaps
+
+
+def apply_grip(rig, grip):
+    pose.apply_grip(rig, grip)
+
+
+def _parent_keep_world(ob, rig, bone):
+    """Bone-parent `ob` to the rig's CURRENT pose, keeping its world transform."""
+    bpy.context.view_layer.update()
+    mw = ob.matrix_world.copy()
+    ob.parent = rig
+    ob.parent_type = 'BONE'
+    ob.parent_bone = bone
+    bpy.context.view_layer.update()
+    ob.matrix_world = mw
+
+
+# ---------------------------------------------------------------- pointing: the index finger on the line to the target
+def _evaluated(rig):
+    bpy.context.view_layer.update()
+    return rig.evaluated_get(bpy.context.evaluated_depsgraph_get()).pose.bones
+
+
+def index_ray(rig, s):
+    """World origin and direction of the index finger (knuckle -> tip), evaluated (IK included)."""
+    ev = _evaluated(rig)
+    a = rig.matrix_world @ ev[f'finger2-1.{s}'].head
+    b = rig.matrix_world @ ev[f'finger2-3.{s}'].tail
+    return a, (b - a).normalized()
+
+
+def pointing_error_deg(rig, s, target):
+    a, d = index_ray(rig, s)
+    return math.degrees(d.angle((target - a).normalized()))
+
+
+def aim_index(rig, s, target, max_dev=35.0, amount=1.0, iters=5):
+    """Bend the wrist so the extended index finger lies on the line from its knuckle to the target (the gesture
+    reads as pointing *at* something, not an arm raised towards it). The hand first comes in line with the forearm
+    (amount 0: neutral wrist), then turns towards the target, never more than max_dev degrees off the forearm (a
+    wrist does not bend further). Returns the remaining error in degrees."""
+    for _ in range(iters):
+        ev = _evaluated(rig)
+        W = rig.matrix_world.to_3x3()
+        fore = (W @ (ev[f'lowerarm02.{s}'].tail - ev[f'lowerarm01.{s}'].head)).normalized()
+        a, d = index_ray(rig, s)
+        want = (target - a).normalized()
+        dev = fore.angle(want)
+        if dev > math.radians(max_dev):
+            want = fore.slerp(want, math.radians(max_dev) / dev)
+        want = fore.slerp(want, amount) if amount < 1.0 else want
+        q = d.rotation_difference(want)
+        if q.angle < math.radians(0.3):
+            break
+        m = (W @ ev[f'wrist.{s}'].matrix.to_3x3()).to_quaternion()
+        p = pose.pb(rig, f'wrist.{s}')
+        p.rotation_quaternion = p.rotation_quaternion @ (m.inverted() @ q @ m)
+    return pointing_error_deg(rig, s, target)
+
+
+def point_at(rig, s, target, w):
+    """Point hand `s` at a world target with weight w (0..1): the wrist travels on an outward arc to POINT_REACH of
+    the arm's length along the shoulder-target line (extended, never locked straight), the hand makes the pointing
+    shape and, once mostly raised, the wrist bends so the index finger lies on the line to the target.
+    Returns the arm extension (shoulder-to-wrist over arm length)."""
+    k = 1 if s == 'L' else -1
+    sh = shoulder_world(rig, s)
+    reach_pt = sh + (target - sh).normalized() * arm_length(rig, s) * POINT_REACH
+    bpy.context.view_layer.update()
+    rest_pt = rig.matrix_world @ rig.pose.bones[f'lowerarm02.{s}'].tail
+    side = rig.matrix_world.to_3x3() @ Vector((k, -0.35, 0)).normalized()
+    path = rest_pt.lerp(reach_pt, w) + side * 0.28 * math.sin(math.pi * w)
+    arm_ik(rig, s, path, (0.35 * k, 0.15, -0.45), 'TmpPoint')
+    point_hand(rig, s, w)
+    if w > 0.2:
+        aim_index(rig, s, target, amount=min(1.0, (w - 0.2) / 0.6))
+    return arm_extension(rig, s)
+
+
+def arm_extension(rig, s):
+    """Shoulder-to-wrist distance over the arm's length: 1.0 = locked straight."""
+    ev = _evaluated(rig)
+    sh = ev[f'upperarm01.{s}'].head
+    wr = ev[f'lowerarm02.{s}'].tail
+    return (wr - sh).length / arm_length(rig, s)

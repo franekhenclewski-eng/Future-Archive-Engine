@@ -34,6 +34,7 @@ import hardware  # noqa: E402
 import locomotion  # noqa: E402
 import materials  # noqa: E402
 import pose  # noqa: E402
+import secondary  # noqa: E402
 
 CONTRACT_MAJOR = 1
 # Light units. Three.js (r155+, physically based mode) names its units candela / lux / nits, but its shaders use the
@@ -53,6 +54,7 @@ FOG_MATCH_DISTANCE = 6.0
 
 WARN = []
 REACH_WARNED = set()
+POINT_LOG = []  # (index-to-target error in degrees, arm extension) at full pointing weight
 
 
 def warn(msg):
@@ -290,6 +292,8 @@ def act(rig, c, t, contact_log):
         elif kind in ('point', 'press', 'reach', 'type') and tgt is not None:
             arm = (kind, a, tgt, w)
     acting.idle2(rig, t, look_yaw=look_yaw, look_pitch=look_pitch)
+    if c.get('_grip'):
+        pose.apply_grip(rig, c['_grip'])  # the holding hand keeps exactly its solved grip
     seated = c.get('_seated')
     if seated is not None:
         # a state, not a transition (as in Three.js): seated inside [start, end), the root keyed every frame
@@ -303,15 +307,13 @@ def act(rig, c, t, contact_log):
         return
     kind, a, tgt, w = arm
     s = side_of(rig, tgt)
+    if c.get('_grip') and s == 'L':
+        s = 'R'  # the left hand holds the tablet: the free hand acts
     k = 1 if s == 'L' else -1
     if kind == 'point':
-        sh = acting.shoulder_world(rig, s)
-        reach_pt = sh + (tgt - sh).normalized() * acting.arm_length(rig, s) * 0.93
-        rest_pt = rig.matrix_world @ rig.pose.bones[f'lowerarm02.{s}'].tail
-        side = rig.matrix_world.to_3x3() @ Vector((k, -0.35, 0)).normalized()
-        path = rest_pt.lerp(reach_pt, w) + side * 0.28 * math.sin(math.pi * w)
-        acting.arm_ik(rig, s, path, (0.35 * k, 0.15, -0.45), 'TmpPoint')
-        acting.point_hand(rig, s, w)
+        ext = acting.point_at(rig, s, tgt, w)
+        if w > 0.99:
+            POINT_LOG.append((acting.pointing_error_deg(rig, s, tgt), ext))
         return
     goal = tgt.copy()
     pressed = False
@@ -372,7 +374,10 @@ def build_character(c, fps, n_frames, floor_y, contact_log):
     rig.location.z += p0.z
     carry = c['holding'] == 'tablet'
     if carry:
-        acting.tablet_prop(rig, 'L')
+        # grip first: the board is placed from the posed hand and the hand keeps that grip on every frame
+        _board, c['_grip'], gaps = acting.hold_tablet(rig, 'L')
+        print(f"FAE_GRIP {c['cast']} " + ' '.join(f'{k}={v}' for k, v in gaps.items()), flush=True)
+        c['_grip_gaps'] = gaps
     walks = [a for a in c['actions'] if a['type'] == 'walk' and a.get('path')]
     if walks:
         a = walks[0]
@@ -381,7 +386,7 @@ def build_character(c, fps, n_frames, floor_y, contact_log):
         dist = track_distance(tr)
         speed = max(1e-3, max(s['speed'] for s in tr))
         seed = int(c['identityHash'][:6], 16)
-        gait = locomotion.Gait(speed=speed, seed=seed, prop_arm='L' if carry else None,
+        gait = locomotion.Gait(speed=speed, seed=seed, prop_arm='L' if carry else None, prop_grip=c.get('_grip'),
                                drive=[(s['frame'] / fps, d) for s, d in zip(tr, dist)])
         _, m = locomotion.animate(rig, path, gait, frames_fps=fps, ground_z=p0.z, n_frames=n_frames)
         others = [x['type'] for x in c['actions'] if x['type'] not in ('walk', 'idle')]
@@ -519,6 +524,10 @@ def main():
         rig, metrics = build_character(c, contract['fps'], n, 0.0, contact_log)
         identities[c['cast']] = rig['fae_identity_hash']
         motion[c['cast']] = metrics
+        if c.get('_grip_gaps'):
+            metrics['grip'] = c['_grip_gaps']
+        # secondary motion: belt pouches swing from the measured acceleration of the keyed animation
+        metrics['secondaryPeakDeg'] = secondary.swing(secondary.hinge_parts(rig), n, contract['fps'])
         b = rig.data.bones
         body[c['cast']] = {  # rest-pose proportions, for the validator's reach estimate (src/engines/character)
             'height': c['height'],
@@ -529,7 +538,7 @@ def main():
         if os.environ.get('FAE_SHADOW_PLATE') == '1':
             # parity only: the character still casts shadows and shows in reflections, but the camera does not see
             # it, so frame minus this plate is the character alone (src/cli/parity.ts)
-            worn = [o for o in bpy.data.objects if o == rig or o.parent == rig or o.find_armature() == rig]
+            worn = [rig, *rig.children_recursive, *(o for o in bpy.data.objects if o.find_armature() == rig)]
             for o in worn:
                 o.visible_camera = False
             print(f"FAE_SHADOW_PLATE {c['cast']} hidden={len(worn)}", flush=True)
@@ -571,6 +580,7 @@ def main():
         'frameSeconds': times,
         'identities': identities,
         'contactMaxMm': round(max(contact_log) * 1000, 1) if contact_log else None,
+        'pointing': {'maxErrorDeg': round(max(e for e, _ in POINT_LOG), 1), 'maxArmExtension': round(max(x for _, x in POINT_LOG), 3)} if POINT_LOG else None,
         'motion': motion,
         'body': body,
         'warnings': WARN,

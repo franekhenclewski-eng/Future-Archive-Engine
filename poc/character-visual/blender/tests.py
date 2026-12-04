@@ -485,13 +485,96 @@ def test_seated_legs():
     return f"hipY {legs['hipY']:.3f}, pitch {math.degrees(legs['thighPitch']):.1f} deg, foot {legs['footForward']:.3f} m"
 
 
+
+@test
+def test_tablet_grip():
+    """Grip first: the tablet is placed from the posed hand. Every finger pad of 2-5 is on the back face (none through
+    it, the closest touching), the thumb tip is on the front face and no thumb joint passes through the board; the
+    grip re-applied on another frame gives the same hand-to-board geometry."""
+    import acting
+    import builder
+    fresh()
+    rig, _suit, _parts = builder.build('operator-ops11')
+    acting.stand(rig)
+    acting.ground_all(rig)
+    pose.arms_down(rig, 'L', out=0.15, back=0.0, flex=14)
+    board, grip, gaps = acting.hold_tablet(rig, 'L')
+    fingers = [gaps[f'finger{i}'] for i in range(2, 6)]
+    assert min(fingers) >= -0.0005, f'a finger pad is inside the board: {gaps}'
+    assert min(fingers) < 0.001, f'no finger touches the board: {gaps}'
+    assert max(fingers) < 0.012, f'a finger floats more than 12 mm off the board: {gaps}'
+    assert abs(gaps['thumb']) < 0.004, f'thumb tip not on the front face: {gaps}'
+    assert gaps['thumbInside'] >= -0.001, f'thumb passes through the board: {gaps}'
+    # replay on a different arm pose: the board follows the hand, the grip is identical
+    bpy.context.view_layer.update()
+    rel0 = rig.pose.bones['metacarpal3.L'].matrix.inverted() @ (rig.matrix_world.inverted() @ board.matrix_world)
+    pose.reset(rig)
+    pose.arms_down(rig, 'L', out=0.3, back=0.2, flex=40)
+    acting.apply_grip(rig, grip)
+    bpy.context.view_layer.update()
+    rel1 = rig.pose.bones['metacarpal3.L'].matrix.inverted() @ (rig.matrix_world.inverted() @ board.matrix_world)
+    drift = (rel1.translation - rel0.translation).length
+    assert drift < 1e-4, f'board moved relative to the hand by {drift * 1000:.2f} mm'
+    return 'gaps mm ' + ', '.join(f'{k} {v * 1000:.1f}' for k, v in gaps.items() if not k.startswith('flex'))
+
+
+@test
+def test_pointing_reads():
+    """A point at a target 2 m away: the index finger lies within 12 degrees of the line to the target and the arm
+    is not locked straight (shoulder-to-wrist below 0.97 of the arm's length)."""
+    import acting
+    import builder
+    fresh()
+    rig, _suit, _parts = builder.build('operator-ops11')
+    acting.stand(rig)
+    acting.ground_all(rig)
+    bpy.context.view_layer.update()
+    errs = []
+    for tgt in (Vector((1.2, -1.6, 1.4)), Vector((0.4, -2.0, 0.9)), Vector((1.8, -0.8, 2.0))):
+        pose.reset(rig)
+        acting.stand(rig)
+        ext = acting.point_at(rig, 'L', tgt, 1.0)
+        err = acting.pointing_error_deg(rig, 'L', tgt)
+        errs.append((round(err, 1), round(ext, 3)))
+        for c in rig.pose.bones['lowerarm02.L'].constraints:
+            rig.pose.bones['lowerarm02.L'].constraints.remove(c)
+    assert all(e < 12 for e, _ in errs), f'index finger off the line to the target (deg, extension): {errs}'
+    assert all(x < 0.97 for _, x in errs), f'arm locked straight (deg, extension): {errs}'
+    return 'error deg / arm extension: ' + ', '.join(f'{e} / {x}' for e, x in errs)
+
+
+@test
+def test_secondary_motion_deterministic():
+    """Belt pouches swing from the measured acceleration of a walk: subtle (peak within MAX_DEG, above zero) and
+    exactly the same on a second build of the same animation."""
+    import acting
+    import builder
+    import locomotion
+    import secondary
+    peaks = []
+    for _ in range(2):
+        fresh()
+        rig, _suit, _parts = builder.build('security-sec02')
+        acting.stand(rig)
+        acting.ground_all(rig)
+        path = locomotion.Path([(0.0, 0.0), (0.0, -3.0)])
+        locomotion.animate(rig, path, locomotion.Gait(speed=1.1, seed=7), frames_fps=30, ground_z=0.0, n_frames=90)
+        hinges = secondary.hinge_parts(rig)
+        assert hinges, 'no belt pouches found on security-sec02'
+        peaks.append(secondary.swing(hinges, 90, 30))
+    assert peaks[0] == peaks[1], f'not deterministic: {peaks}'
+    vals = list(peaks[0].values())
+    assert all(0.05 < v < secondary.MAX_DEG for v in vals), f'swing peaks (deg) {peaks[0]}: zero or clamped'
+    return 'peak deg ' + ', '.join(f'{v}' for v in vals)
+
 if __name__ == '__main__':
     only = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
     for t in (test_assets_match_manifest, test_skeleton_and_weights, test_costume_roles, test_materials_have_flat_fallback,
               test_identity_hash, test_placement_ground_contact, test_interaction_contact, test_walk_footlock_and_knees,
               test_camera_frames_character, test_renderer_smoke, test_version_compatibility, test_gloves_cover_separated_fingers,
               test_helmet_variants, test_locomotion_planned_walk, test_locomotion_drive_partial_walk, test_identity_records_v2,
-              test_material_spec, test_identity_reference_pose, test_seated_legs):
+              test_material_spec, test_identity_reference_pose, test_seated_legs, test_tablet_grip, test_pointing_reads,
+              test_secondary_motion_deterministic):
         if not only or t.__name__ in only:
             t()
     failed = [r for r in results if not r[1]]

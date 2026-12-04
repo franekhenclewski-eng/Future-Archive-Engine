@@ -28,6 +28,7 @@ import { createEnvironmentProbe, type EnvironmentProbe } from './probe.js';
 import { prng } from '../../../core/math.js';
 import { POST_CONTROLS } from '../library/catalog.js';
 import { sampleFrame, exportSet, type DescribeState } from './describe.js';
+import { hideFromCamera } from './shadow-plate.js';
 
 const ENVIRONMENTS: Record<string, (ctx: BuildContext) => void> = {
   'lab-interior': buildLab,
@@ -337,23 +338,3 @@ declare global {
 }
 
 window.FAE = { load, render, inspect, sample, exportSet: exportSetAt, errors: () => [...errors], ready: true };
-
-/** Layer seen only by shadow cameras (parity shadow plates). */
-const SHADOW_ONLY_LAYER = 5;
-
-/**
- * Parity shadow plate: meshes added after `before` (the characters) move to a layer the camera does not render but
- * every shadow-casting light's shadow camera does, so they keep casting shadows. Lights stay on layer 0.
- */
-function hideFromCamera(scene: THREE.Scene, before: Set<THREE.Object3D>) {
-  for (const root of scene.children) {
-    if (before.has(root)) continue;
-    root.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh || (o as THREE.SkinnedMesh).isSkinnedMesh) o.layers.set(SHADOW_ONLY_LAYER);
-    });
-  }
-  scene.traverse((o) => {
-    const l = o as THREE.Light & { shadow?: THREE.LightShadow };
-    if (l.isLight && l.shadow) l.shadow.camera.layers.enable(SHADOW_ONLY_LAYER);
-  });
-}
