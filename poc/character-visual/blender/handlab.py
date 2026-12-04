@@ -82,7 +82,7 @@ def apply_pose(rig, name, props):
         props['keyboard'].hide_render = False
         t = S.arm_ik(rig, 'L', key + Vector((-0.02, 0.1, 0.1)), (0.35, 0.3, -0.35), 'Lab')
         S.press_hand(rig, 'L')
-        err = S.contact(rig, 'L', t, key, iters=8)
+        err = S.contact(rig, 'L', t, key, iters=24)
         return key + Vector((0, 0.03, 0.04)), Vector((0.42, -0.3, 0.22)), err
     if name == 'point':
         aim = sh + Vector((0.35, -0.75, 0.25)).normalized() * L * 0.93
@@ -110,7 +110,7 @@ def apply_pose(rig, name, props):
         face = p.location + Vector((0, p.dimensions.y / 2, 0))
         t = S.arm_ik(rig, 'L', face + Vector((0, 0.08, -0.02)), (0.4, 0.1, -0.4), 'Panel')
         pose.relax_hand(rig, 'L', curl=0.15, thumb=0.25)
-        err = S.contact(rig, 'L', t, face + Vector((0, 0.004, 0.0)), iters=8, finger='finger3-3')
+        err = S.contact(rig, 'L', t, face + Vector((0, 0.004, 0.0)), iters=24, finger='finger3-3')
         return face + Vector((0, 0, -0.04)), Vector((0.45, 0.25, 0.12)), err
     raise ValueError(name)
 
@@ -133,9 +133,11 @@ def main():
     sh = S.shoulder_world(rig, 'L')
     grey = M.painted('lab-prop', (0.3, 0.31, 0.32), rough=0.5, space='Object')
     props = {
-        'keyboard': prop_box('Keyboard', (0.36, 0.14, 0.025), (sh.x + 0.12, sh.y - 0.38, sh.z - 0.42), grey),
+        # props sit within reach: the shoulder-to-wrist chain is ~0.45 m, so wrist targets stay under ~0.4 m
+        # (the first layout put both 0.49 m away and the contact solver stalled at 28 / 52 mm)
+        'keyboard': prop_box('Keyboard', (0.36, 0.14, 0.025), (sh.x + 0.10, sh.y - 0.30, sh.z - 0.38), grey),
         'handle': handle('Handle', (sh.x + 0.12, sh.y - 0.42, sh.z - 0.28), 0.017, 0.2, M.metal('lab-metal', (0.6, 0.6, 0.62), rough=0.3)),
-        'panel': prop_box('Panel', (0.4, 0.03, 0.4), (sh.x + 0.14, sh.y - 0.56, sh.z - 0.05), grey),
+        'panel': prop_box('Panel', (0.4, 0.03, 0.4), (sh.x + 0.14, sh.y - 0.46, sh.z - 0.05), grey),
     }
     cam = S.camera((0, 0, 0), (0, 0, 1), 50, fstop=8.0, focus=1.0)
     S.render_settings(a.samples, a.res, a.res, False)
