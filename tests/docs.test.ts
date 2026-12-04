@@ -50,8 +50,15 @@ function inHistory(p: string): boolean {
   return git('log', '--all', '-1', '--format=%h', '--', p).trim() !== '';
 }
 
+/** A tracked file, or a folder that holds tracked files. Untracked files do not count: CI only sees what is in git. */
+function trackedPath(p: string, files: string[]): boolean {
+  const dir = p.replace(/\/$/, '');
+  return files.includes(dir) || files.some((f) => f.startsWith(dir + '/'));
+}
+
 /**
- * The rule: a named path must exist now. The one exception is the old side of a recorded move: it no longer
+ * The rule: a named path must be in git now (tracked, so an untracked local file cannot make the check pass here and
+ * fail in CI). The one exception is the old side of a recorded move: it no longer
  * exists by definition, so it must have existed in the history instead (a typo in an old path still fails).
  * Globs (`tests/*.test.ts`) must match at least one tracked file. Placeholders (`<id>`) are not paths.
  */
@@ -64,13 +71,13 @@ export function problems(refs: PathRef[], files: string[], shallow: boolean): st
       if (!globMatches(r.path, files)) bad.push(`${where} (glob matches no tracked file)`);
       continue;
     }
-    if (fs.existsSync(r.path)) continue;
+    if (trackedPath(r.path, files)) continue;
     if (r.moveSource) {
       if (shallow) continue; // history unavailable; CI fetches full history so this branch is local-only
       if (!inHistory(r.path)) bad.push(`${where} (old side of a move, but never existed in git history)`);
       continue;
     }
-    bad.push(`${where} (does not exist)`);
+    bad.push(`${where} (does not exist${fs.existsSync(r.path) ? ' in git: untracked file' : ''})`);
   }
   return bad;
 }
@@ -106,13 +113,23 @@ describe('docs', () => {
       '- `src/lib/media/ffmpeg.ts` → `src/lib/gone`.', // missing move target → caught
       'Tests live in `tests/*.test.ts`; nothing in `tests/*.nope`.', // second glob → caught
       'Per project: `config/<id>.json`.', // placeholder → ignored
+      'Folders: `src/engines/cycles/blender/` and `src/engines/cycles`.', // tracked folders → ok
+      'New: `tests/not-yet-added.test.ts`.', // exists only on disk (untracked) → caught, as CI would
     ].join('\n');
-    const found = problems(pathRefs('fixture.md', doc), files, false);
+    const untracked = path.join('tests', 'not-yet-added.test.ts');
+    fs.writeFileSync(untracked, '');
+    let found: string[];
+    try {
+      found = problems(pathRefs('fixture.md', doc), files, false);
+    } finally {
+      fs.rmSync(untracked, { force: true });
+    }
     expect(found).toEqual([
       'fixture.md:1: src/nowhere/gone.ts (does not exist)',
       'fixture.md:3: src/rendering/ffmpge.ts (old side of a move, but never existed in git history)',
       'fixture.md:4: src/lib/gone (does not exist)',
       'fixture.md:5: tests/*.nope (glob matches no tracked file)',
+      'fixture.md:8: tests/not-yet-added.test.ts (does not exist in git: untracked file)',
     ]);
   });
 });

@@ -33,7 +33,7 @@ npm run fae -- produce <id> --quality draft     # whole film, fast (unapproved s
 |---|---|
 | `architecture.test.ts` | import boundaries from manifests, public entries, no cycles, every engine registered and documented |
 | `engine-contracts.test.ts` | SemVer ranges, compatibility check, config validation, bundle hash |
-| `docs.test.ts` | Markdown links resolve; every backticked `src/`, `tests/`, `scripts/`, `config/`, `poc/` path exists (a glob must match a tracked file). The old side of a move record (`` `old` → `new` ``, e.g. in CHANGELOG.md) must exist in git history instead, so history stays valid without exempting files. A fixture proves the check still fails on a missing path, a typo in an old path, a missing move target and an empty glob. CI checks out full history for it. |
+| `docs.test.ts` | Markdown links resolve; every backticked `src/`, `tests/`, `scripts/`, `config/`, `poc/` path is tracked in git (a file, a folder holding tracked files, or a glob matching one; an untracked local file does not count, so the check gives the same answer locally and in CI). The old side of a move record (`` `old` → `new` ``, e.g. in CHANGELOG.md) must exist in git history instead, so history stays valid without exempting files. A fixture proves the check still fails on a missing path, a typo in an old path, a missing move target, an empty glob and an untracked file. CI checks out full history for it. |
 | `cli-args.test.ts` | option parsing (`--quality draft` is an option, not a shot) |
 | `validate.test.ts`, `story-engine.test.ts`, `generator.test.ts` | spec validation, story engine, critique |
 | `pipeline.test.ts`, `pipeline-v2.test.ts` | cache keys, verification, workers, QC analysis |
