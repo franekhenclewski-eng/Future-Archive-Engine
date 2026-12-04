@@ -49,6 +49,12 @@ export const RenderConfig = z.object({
     /** Feature flag for the Cycles backend; FAE_CYCLES=1 overrides it for a session. */
     cycles: z.object({ enabled: z.boolean().default(false) }).prefault({}),
   }),
+  /**
+   * Three.js draws cast members that have a cinematic identity from the identity's shared model (the Blender
+   * builder's skinned GLB, src/engines/cycles/identity-assets.ts) instead of the procedural stand-in, so both
+   * backends draw the same character. Feature flag: FAE_CINEMATIC_IDENTITIES=1 overrides it for a session.
+   */
+  threejs: z.object({ cinematicIdentities: z.boolean().default(false) }).prefault({}),
   cycles: z.object({
     /** "auto" (FAE_BLENDER, then PATH, then /opt/blender-*) or a path to the blender binary. */
     blender: z.string().default('auto'),
@@ -117,12 +123,18 @@ export const ENV_VARS = {
   FAE_CYCLES: '1 = enable the Cycles render backend for this session (config/render.json backends.cycles.enabled).',
   FAE_BLENDER: 'Path to the blender binary for the Cycles backend (default: PATH, then /opt/blender-*).',
   FAE_CYCLES_DEVICE: 'auto | cpu | gpu — overrides config/render.json cycles.device for this session.',
+  FAE_CINEMATIC_IDENTITIES: '1 = Three.js draws cinematic identities with the shared identity asset (config/render.json threejs.cinematicIdentities); needs Blender to build it once.',
   FAE_TTS_APPROVED: 'Only for an external paid TTS provider after the user approved it. Never set it on your own.',
 } as const;
 
 /** True when no model may be downloaded: FAE_OFFLINE=1 or the `models` integration is disabled. */
 export function offline(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.FAE_OFFLINE === '1' || loadEnginesConfig().disabled.includes('models');
+}
+
+/** Does the Three.js backend draw cinematic identities with their shared Blender-built model (identity asset)? */
+export function cinematicIdentitiesEnabled(env: NodeJS.ProcessEnv = process.env, dir = CONFIG_DIR): boolean {
+  return env.FAE_CINEMATIC_IDENTITIES === '1' || loadRenderConfig(dir).threejs.cinematicIdentities;
 }
 
 /** Is the Cycles backend switched on (config flag or FAE_CYCLES=1)? */

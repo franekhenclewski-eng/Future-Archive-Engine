@@ -20,6 +20,7 @@ import { buildPlatform } from './environments/platform.js';
 import { buildArray } from './environments/array.js';
 import { propBuilders } from './props.js';
 import { addCharacter } from '../../character/runtime/character.js';
+import { loadIdentityModel } from '../../character/runtime/skinned.js';
 import { createCameraRig, type CameraRigRuntime } from './camera.js';
 import { createPost, type PostChain } from './post.js';
 import { dofAperture, defaultFStop } from './optics.js';
@@ -127,6 +128,10 @@ async function load(payload: RuntimeShot) {
     obj.rotation.y = p.rotationY;
     obj.scale.setScalar(p.scale);
     ctx.scene.add(obj);
+  }
+  for (const c of shot.characters) {
+    const url = payload.models?.[c.cast];
+    if (url && !ctx.models.has(c.cast)) ctx.models.set(c.cast, await loadIdentityModel(url));
   }
   for (const c of shot.characters) {
     ctx.controls.define(`${c.cast}.flashlight`, 1);

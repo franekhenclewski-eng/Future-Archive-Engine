@@ -1,14 +1,23 @@
 {
-  "$comment": "Render backends and profiles (src/core/config.ts RenderConfig). The Cycles backend is a feature flag: off here, a shot asks for it with shot.render.backend = \"cycles\", and FAE_CYCLES=1 switches it on for one session. Profiles are chosen by run quality (draft/preview/final), never in code. Measured costs: docs/character-visual/07-production-integration.md.",
+  "$comment": "Render backends and profiles (src/core/config.ts RenderConfig). The Cycles backend is a feature flag: off here, a shot asks for it with shot.render.backend = \"cycles\", and FAE_CYCLES=1 switches it on for one session. Profiles are chosen by run quality (draft/preview/final), never in code. Measured costs: docs/character-visual/07-production-integration.md. threejs.cinematicIdentities (off; FAE_CINEMATIC_IDENTITIES=1 for a session): Three.js draws cinematic identities from the shared Blender-built model instead of the procedural stand-in.",
   "backends": {
     "default": "threejs",
-    "cycles": { "enabled": false }
+    "cycles": {
+      "enabled": false
+    }
+  },
+  "threejs": {
+    "cinematicIdentities": false
   },
   "cycles": {
     "blender": "auto",
     "minVersion": "4.2.0",
     "device": "auto",
-    "qualityToProfile": { "draft": "draft", "preview": "review", "final": "production" },
+    "qualityToProfile": {
+      "draft": "draft",
+      "preview": "review",
+      "final": "production"
+    },
     "profiles": {
       "draft": {
         "resolutionScale": 0.3,

@@ -388,12 +388,77 @@ def test_identity_records_v2():
     return ', '.join(f'{v}:{k}' for k, v in hashes.items())
 
 
+@test
+def test_material_spec():
+    """Every procedural material records the shared specification (materials._flat) that the identity asset exports
+    and Three.js draws: version, family, linear base colour, roughness, metallic; glass visors carry transmission."""
+    fresh()
+    ms = {'fabric': materials.fabric('f', (0.5, 0.4, 0.3)), 'rubber': materials.rubber('r', (0.1, 0.1, 0.1)),
+          'painted': materials.painted('p', (0.6, 0.6, 0.6)), 'metal': materials.metal('m', (0.6, 0.6, 0.6)),
+          'visor:gold': materials.visor('vg', 'gold'), 'visor:tinted': materials.visor('vt', 'tinted'),
+          'emissive': materials.emissive('e', (0, 1, 1), 3), 'paint-mark': materials.paint_mark('pm', (0.8, 0.1, 0.1)),
+          'plain': materials.plain('pl', (0.2, 0.2, 0.2))}
+    for fam, m in ms.items():
+        sp = materials.spec_of(m)
+        assert sp is not None, f'{m.name} has no fae_spec'
+        assert sp['version'] == materials.MATERIAL_SPEC_VERSION, sp
+        assert sp['family'] == fam, (fam, sp['family'])
+        assert len(sp['baseColor']) == 3 and all(0 <= c <= 1 for c in sp['baseColor']), sp
+        assert 0 <= sp['roughness'] <= 1 and 0 <= sp['metallic'] <= 1, sp
+        assert 0 < sp.get('albedoScale', 1.0) <= 1, sp
+    assert materials.spec_of(ms['fabric'])['baseColor'] == [0.5, 0.4, 0.3]
+    assert materials.spec_of(ms['metal'])['metallic'] == 1.0
+    assert materials.spec_of(ms['visor:tinted'])['transmission'] > 0.5, 'tinted visor must be see-through in every renderer'
+    assert materials.spec_of(ms['visor:gold']).get('transmission', 0) == 0, 'gold visor is opaque'
+    assert materials.spec_of(ms['emissive'])['emissiveStrength'] == 3 and materials.spec_of(ms['emissive'])['emissive'] == [0, 1, 1]
+    assert materials.spec_of(ms['fabric'])['emissiveStrength'] == 0
+    return f'{len(ms)} families'
+
+
+@test
+def test_identity_reference_pose():
+    """P0 (identity_asset.reference_pose) is the Three.js rig's rest pose: arms straight down, palms facing the
+    thighs, thumbs along the palm, legs straight, feet on the floor. Measurements from it are neutral-pose values."""
+    import acting
+    import builder
+    import identity_asset
+    fresh()
+    rec = builder.load('operator-ops11')
+    rig, _suit, _parts = builder.build('operator-ops11')
+    body = bpy.data.objects['operator-ops11']
+    identity_asset.reference_pose(rig)
+    acting.ground_all(rig)
+    bpy.context.view_layer.update()
+    w = identity_asset._w
+    for s in 'LR':
+        sh, el, wr = w(rig, f'upperarm01.{s}'), w(rig, f'lowerarm01.{s}'), w(rig, f'lowerarm02.{s}', 'tail')
+        tip = w(rig, f'finger2-3.{s}', 'tail')
+        for a, b, what in ((sh, el, 'upper arm'), (el, wr, 'forearm'), (wr, tip, 'hand')):
+            d = (b - a).normalized()
+            assert d.z < -0.99, f'{s} {what} not straight down: {tuple(round(x, 3) for x in d)}'
+        across = identity_asset._palm_across(rig, s)
+        assert abs(math.atan2(across.x, -across.y)) < math.radians(3), f'{s} palm not facing the thigh'
+        th = (w(rig, f'finger1-3.{s}', 'tail') - w(rig, f'finger1-1.{s}')).normalized()
+        assert th.z < -0.9, f'{s} thumb not along the palm: {tuple(round(x, 3) for x in th)}'
+        hip, an = w(rig, f'upperleg01.{s}'), w(rig, f'lowerleg02.{s}', 'tail')
+        assert (an - hip).normalized().z < -0.99, f'{s} leg not straight'
+    m = identity_asset.measure(rig, body, rec)
+    H = m['height']
+    assert abs(m['bodyMeshHeight'] - H) < 0.03, (m['bodyMeshHeight'], H)
+    assert 0.78 < m['shoulderHeight'] / H < 0.86, m['shoulderHeight'] / H
+    assert 0.38 < m['reach'] / H < 0.46, m['reach'] / H
+    assert 0.40 < m['hipHeight'] / H < 0.60, m['hipHeight'] / H
+    assert m['eyeHeight'] is not None and 0.9 < m['eyeHeight'] / H < 0.97, m['eyeHeight']
+    return f"H {H}, shoulder {m['shoulderHeight']}, reach {m['reach']}, hip {m['hipHeight']}, eye {m['eyeHeight']}"
+
+
 if __name__ == '__main__':
     only = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
     for t in (test_assets_match_manifest, test_skeleton_and_weights, test_costume_roles, test_materials_have_flat_fallback,
               test_identity_hash, test_placement_ground_contact, test_interaction_contact, test_walk_footlock_and_knees,
               test_camera_frames_character, test_renderer_smoke, test_version_compatibility, test_gloves_cover_separated_fingers,
-              test_helmet_variants, test_locomotion_planned_walk, test_locomotion_drive_partial_walk, test_identity_records_v2):
+              test_helmet_variants, test_locomotion_planned_walk, test_locomotion_drive_partial_walk, test_identity_records_v2,
+              test_material_spec, test_identity_reference_pose):
         if not only or t.__name__ in only:
             t()
     failed = [r for r in results if not r[1]]

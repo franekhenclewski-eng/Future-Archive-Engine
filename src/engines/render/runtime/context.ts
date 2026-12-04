@@ -31,6 +31,8 @@ export interface RuntimeShot {
   fps: number;
   seed: number;
   quality: QualityProfile;
+  /** cast id → URL of the identity's shared model (cinematic identities; absent = procedural character) */
+  models?: Record<string, string>;
 }
 
 export type Updater = (t: number, ctx: BuildContext) => void;
@@ -71,6 +73,8 @@ export class BuildContext {
   readonly materials: MaterialLibrary;
   /** Named points that cameras and characters can target: "@propId", "@propId.core", "@cast", "@cast.head". */
   readonly targets = new Map<string, () => THREE.Vector3>();
+  /** cast id → loaded identity model (payload.models), filled by FAE.load before characters are added */
+  readonly models = new Map<string, THREE.Group>();
   readonly envId: string;
   readonly rand: () => number;
   readonly renderer: THREE.WebGLRenderer;

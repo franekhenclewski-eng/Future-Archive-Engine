@@ -1,0 +1,101 @@
+/** Cross-renderer parity metrics (src/engines/qc/parity.ts) on synthetic images with known answers. */
+import { describe, expect, it } from 'vitest';
+import { characterMask, compareRenders, type RgbImage } from '../src/engines/qc/parity.js';
+
+const W = 60;
+const H = 100;
+
+type Px = (x: number, y: number) => [number, number, number] | null;
+
+/** Grey set with a floor; `fig` paints the character (null = set), `shadow` darkens the floor near the feet. */
+function scene(fig?: Px, shadow = 0): RgbImage {
+  const data = new Uint8Array(W * H * 3);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      let c: [number, number, number] = y > 80 ? [110, 110, 110] : [60, 60, 70];
+      if (shadow && y > 84 && y < 92 && x > 12 && x < 48) c = c.map((v) => Math.round(v * (1 - shadow))) as typeof c;
+      const f = fig?.(x, y);
+      if (f) c = f;
+      const i = (y * W + x) * 3;
+      data.set(c, i);
+    }
+  return { width: W, height: H, data };
+}
+
+/** A figure 20 px wide from y0 to 88 with a head (top 10 px) of its own colour; stripes add surface detail. */
+const figure =
+  (body: [number, number, number], head: [number, number, number], opts: { x0?: number; y0?: number; stripes?: boolean; headDetail?: boolean } = {}): Px =>
+  (x, y) => {
+    const x0 = opts.x0 ?? 20;
+    const y0 = opts.y0 ?? 10;
+    if (x < x0 || x >= x0 + 20 || y < y0 || y > 88) return null;
+    if (y < y0 + 10) return opts.headDetail && (x + y) % 2 ? [head[0] * 0.5, head[1] * 0.5, head[2] * 0.5] : head;
+    if (opts.stripes && x % 3 === 0) return [body[0] * 0.6, body[1] * 0.6, body[2] * 0.6];
+    return body;
+  };
+
+const plate = scene();
+const ref = { frame: scene(figure([200, 200, 205], [180, 170, 160], { stripes: true, headDetail: true }), 0.4), plate };
+
+describe('parity: masks', () => {
+  it('finds the character as the difference to its plate', () => {
+    const m = characterMask(ref.frame, plate);
+    const n = m.reduce((a, b) => a + b, 0);
+    expect(n).toBeGreaterThan(20 * 79 * 0.9);
+    expect(n).toBeLessThan(20 * 79 * 1.1); // the shadow it casts is not part of the character
+  });
+});
+
+describe('parity: compareRenders', () => {
+  it('identical renders pass with ideal values', () => {
+    const r = compareRenders(ref, ref);
+    expect(r.failures).toEqual([]);
+    expect(r.metrics.silhouetteIoU).toBe(1);
+    expect(r.metrics.luminanceRatio).toBeCloseTo(1, 6);
+    expect(r.metrics.colourDeltaE).toBeCloseTo(0, 6);
+    expect(r.metrics.detailRatio).toBeCloseTo(1, 6);
+    expect(r.metrics.shadowDelta).toBeCloseTo(0, 6);
+  });
+
+  it('a black helmet dome fails on the head, not on the body', () => {
+    // achromatic black on a grey set: must stay part of the figure, not be taken for a shadow
+    const cand = { frame: scene(figure([200, 200, 205], [12, 12, 14], { stripes: true }), 0.4), plate };
+    const r = compareRenders(ref, cand);
+    const failed = r.failures.map((f) => f.metric);
+    expect(failed).toContain('headLuminanceRatio');
+    expect(failed).not.toContain('silhouetteIoU');
+    expect(r.metrics.silhouetteIoU).toBeGreaterThan(0.95);
+    expect(r.metrics.headLuminanceRatio).toBeLessThan(0.3);
+  });
+
+  it('an opaque visor of the right brightness fails on head detail (the face behind it is not visible)', () => {
+    const flat = { frame: scene(figure([200, 200, 205], [150, 142, 134], { stripes: true }), 0.4), plate };
+    const r = compareRenders(ref, flat);
+    expect(r.metrics.headLuminanceRatio).toBeGreaterThan(0.6);
+    expect(r.failures.map((f) => f.metric)).toContain('headDetailRatio');
+  });
+
+  it('a hue shift at equal brightness fails on colour, not on luminance', () => {
+    // a warm orange vs a cool blue-grey of similar luminance
+    const warm = { frame: scene(figure([230, 160, 90], [180, 170, 160], { stripes: true, headDetail: true }), 0.4), plate };
+    const cool = { frame: scene(figure([150, 175, 225], [180, 170, 160], { stripes: true, headDetail: true }), 0.4), plate };
+    const r = compareRenders(warm, cool);
+    expect(r.metrics.luminanceRatio).toBeGreaterThan(0.8);
+    expect(r.metrics.luminanceRatio).toBeLessThan(1.25);
+    expect(r.failures.map((f) => f.metric)).toContain('colourDeltaE');
+  });
+
+  it('a shifted pose fails on silhouette; a smooth surface fails on detail; a missing shadow fails on shadow', () => {
+    const moved = compareRenders(ref, { frame: scene(figure([200, 200, 205], [180, 170, 160], { x0: 27, stripes: true, headDetail: true }), 0.4), plate });
+    expect(moved.metrics.silhouetteIoU).toBeLessThan(0.85);
+    const smooth = compareRenders(ref, { frame: scene(figure([200, 200, 205], [180, 170, 160], { headDetail: true }), 0.4), plate });
+    expect(smooth.failures.map((f) => f.metric)).toContain('detailRatio');
+    const noShadow = compareRenders(ref, { frame: scene(figure([200, 200, 205], [180, 170, 160], { stripes: true, headDetail: true }), 0), plate });
+    expect(noShadow.failures.map((f) => f.metric)).toContain('shadowDelta');
+  });
+
+  it('refuses images without a character or of different sizes', () => {
+    expect(() => compareRenders({ frame: plate, plate }, ref)).toThrow(/no character/);
+    expect(() => compareRenders(ref, { frame: { width: 2, height: 2, data: new Uint8Array(12) }, plate })).toThrow(/sizes differ/);
+  });
+});

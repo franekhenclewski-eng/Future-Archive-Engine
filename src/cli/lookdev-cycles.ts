@@ -5,8 +5,11 @@
  *
  * Builds the scene contract of each listed shot (as a run would), renders only the requested frames in Blender with
  * the profile for <quality>, renders the same frames in Three.js, and writes both into
- * output/<project>/lookdev-cycles/ as <shot>_f<frame>_cycles.png and <shot>_f<frame>_threejs.png, plus a
- * side-by-side <shot>_f<frame>_pair.png. Ignores the feature flag (it is a development tool) but not the blockers.
+ * output/<project>/lookdev-cycles/<run>/ (one directory per run, so earlier comparisons are kept) as
+ * <shot>_f<frame>_cycles.png, <shot>_f<frame>_threejs.png (procedural characters) and, for cast members with a
+ * cinematic identity, <shot>_f<frame>_threejs-model.png (the shared identity model, built with Blender if missing),
+ * plus a side-by-side <shot>_f<frame>_pair.png (Cycles | Three.js procedural | Three.js shared model).
+ * Ignores the feature flags (it is a development tool) but not the blockers.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,13 +21,15 @@ import { loadRenderConfig } from '../core/config.js';
 import { ffmpeg } from '../lib/media/ffmpeg.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { RuntimeSession, ensureRuntimeBuilt, renderStills } from '../engines/render/host/index.js';
+import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
 import { PY_DIR, buildSceneContract, chooseDevice, cyclesBlockers, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
 
 const [project, q = 'draft', ...reqs] = process.argv.slice(2);
 const quality = q as QualityName;
 const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(project), 'project.json'), 'utf8')));
 const timeline = buildTimeline(spec);
-const out = path.join(paths.output, project, 'lookdev-cycles');
+const runId = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+const out = path.join(paths.output, project, 'lookdev-cycles', runId);
 const log = new Logger('lookdev-cycles');
 
 async function main() {
@@ -39,6 +44,9 @@ async function main() {
     const frame = Math.round(Number(t ?? 1) * spec.format.fps);
     byShot.set(id, [...(byShot.get(id) ?? []), frame]);
   }
+  // shared identity models first: Blender builds them one at a time, before any Cycles frame
+  const { models, skipped } = await prepareIdentityModels(spec, log, { ...process.env, FAE_CINEMATIC_IDENTITIES: '1' });
+  if (Object.keys(skipped).length) log.warn('no shared model for', skipped);
   await ensureRuntimeBuilt(log);
   const session = await RuntimeSession.open(QUALITY[quality], log);
   try {
@@ -65,14 +73,33 @@ async function main() {
         dir,
         log,
       );
+      const used = shotModels(spec, id, models);
+      const modelStills = used
+        ? await renderStills(
+            spec,
+            frames.map((f) => ({ shotId: id, time: f / spec.format.fps })),
+            QUALITY[quality],
+            path.join(dir, 'models'),
+            log,
+            used,
+          )
+        : [];
       for (const [i, f] of frames.entries()) {
         const tag = `${id}_f${String(f).padStart(4, '0')}`;
         const cy = path.join(out, `${tag}_cycles.png`);
         const th = path.join(out, `${tag}_threejs.png`);
         fs.copyFileSync(path.join(framesDir, `f${String(f).padStart(4, '0')}.png`), cy);
         fs.copyFileSync(stills[i], th);
+        const inputs = [cy, th];
+        if (modelStills[i]) {
+          const tm = path.join(out, `${tag}_threejs-model.png`);
+          fs.copyFileSync(modelStills[i], tm);
+          inputs.push(tm);
+        }
         const { width, height } = QUALITY[quality];
-        await ffmpeg(['-y', '-i', cy, '-i', th, '-filter_complex', `[0]scale=${width}:${height}[a];[1]scale=${width}:${height}[b];[a][b]hstack=2`, path.join(out, `${tag}_pair.png`)]);
+        const scaled = inputs.map((_, k) => `[${k}]scale=${width}:${height}[i${k}]`).join(';');
+        const stack = `${inputs.map((_, k) => `[i${k}]`).join('')}hstack=${inputs.length}`;
+        await ffmpeg(['-y', ...inputs.flatMap((f) => ['-i', f]), '-filter_complex', `${scaled};${stack}`, path.join(out, `${tag}_pair.png`)]);
         console.log(path.relative(process.cwd(), path.join(out, `${tag}_pair.png`)));
       }
     }

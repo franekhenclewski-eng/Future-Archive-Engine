@@ -5,10 +5,12 @@
  *  - buildSceneContract(...): scene.json + set.glb for one shot, from the Three.js runtime;
  *  - renderShotCycles(...): render one shot in Blender into the same intermediate MP4 the Three.js backend makes;
  *  - findBlender / detectHardware / chooseDevice: locate Blender, list CPU/GPU devices, pick one;
- *  - profileFor / renderSize: render profiles from config/render.json.
+ *  - profileFor / renderSize: render profiles from config/render.json;
+ *  - ensureIdentityAsset / identityAsset: the builder's skinned model + reference measurements per identity.
  */
 export { manifest } from './manifest.js';
 export { cyclesBlockers, buildSceneContract, resolveCharacters, UnsupportedShotError, SUPPORTED_ACTIONS, SUPPORTED_HOLDING } from './contract.js';
 export { findBlender, detectHardware, chooseDevice, runBlender, parseBlenderVersion, versionAtLeast, GPU_PREFERENCE, PY_DIR, type BlenderInstall, type HardwareReport } from './blender.js';
 export { profileFor, renderSize, type RunQuality } from './profiles.js';
 export { renderShotCycles, cyclesSourceHash, type CyclesShotResult } from './render-shot.js';
+export { ensureIdentityAsset, identityAsset, identityAssetReady, identitySourceHash, identityAssetName, IDENTITY_ASSET_ROOT, IDENTITY_SOURCES, type IdentityAsset } from './identity-assets.js';

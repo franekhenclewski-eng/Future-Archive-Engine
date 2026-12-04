@@ -2,7 +2,11 @@
 Procedural PBR materials (Cycles). No image textures: every pattern is generated, so there is nothing to license.
 Texture coordinates are 'Generated' (rest geometry), so patterns stay attached to a deforming suit.
 """
+import json
+
 import bpy
+
+MATERIAL_SPEC_VERSION = 1
 
 _cache = {}
 
@@ -33,14 +37,33 @@ def _get(name):
     return r
 
 
-def _flat(m, color, rough, metallic=0.0, emit=0.0):
-    """Record the flat PBR values of a procedural material (viewport colour + custom props) so the asset can be
-    exported to a rasteriser (glTF) with a faithful approximation of each surface."""
+def _flat(m, color, rough, metallic=0.0, emit=0.0, family='plain', **extra):
+    """Record the shared material specification of a procedural material (MATERIAL_SPEC_VERSION).
+
+    The procedural Cycles node tree adds detail (weave, wear, grime, smudges) on top of these values; every other
+    renderer draws the material from this record alone (glTF export -> Three.js MeshPhysicalMaterial), so the two
+    backends start from one definition instead of two hand-kept approximations. Keys (linear colours):
+      family, baseColor, roughness, metallic, emissive, emissiveStrength, and optionally transmission, ior,
+      thickness, coat, coatRoughness, sheen, sheenRoughness, specular, albedoScale (mean darkening that the
+      procedural detail applies to baseColor: grime, variation, dust). albedoScale values are estimates read from the
+      node tree; the material parity check (src/cli/parity.ts, Cycles procedural vs Cycles from the spec on the same
+      character and light) measures how far the spec is from the procedural material."""
     m.diffuse_color = (*color, 1.0)
     m.roughness = rough
     m.metallic = metallic
     m['fae_emit'] = emit
+    spec = {'version': MATERIAL_SPEC_VERSION, 'family': family, 'baseColor': [round(c, 5) for c in color], 'roughness': rough,
+            'metallic': metallic, 'emissive': [round(c, 5) for c in (extra.pop('emissiveColor', color) if emit > 0 else (0.0, 0.0, 0.0))],
+            'emissiveStrength': emit}
+    spec.update(extra)
+    m['fae_spec'] = json.dumps(spec, sort_keys=True)
     return m
+
+
+def spec_of(m):
+    """The shared specification recorded by _flat (None for materials made elsewhere)."""
+    raw = m.get('fae_spec') if m is not None else None
+    return json.loads(raw) if raw else None
 
 
 def _coord(nt, scale=1.0, space='Generated'):
@@ -160,7 +183,7 @@ def fabric(name, color, scale=1.0):
     b.inputs['Sheen Weight'].default_value = 0.35
     b.inputs['Sheen Roughness'].default_value = 0.45
     b.inputs['Specular IOR Level'].default_value = 0.35
-    return _flat(m, color, 0.8)
+    return _flat(m, color, 0.8, family='fabric', sheen=0.35, sheenRoughness=0.45, specular=0.35, albedoScale=0.78)
 
 
 def rubber(name, color):
@@ -175,7 +198,7 @@ def rubber(name, color):
     nt.links.new(_ramp(nt, big, 0.38, 0.6), b.inputs['Roughness'])
     nt.links.new(_mix_color(nt, _ramp(nt, _ao(nt, 0.03), 0.4, 0.0), color, tuple(c * 0.5 for c in color)), b.inputs['Base Color'])
     b.inputs['Specular IOR Level'].default_value = 0.5
-    return _flat(m, color, 0.5)
+    return _flat(m, color, 0.5, family='rubber', specular=0.5, albedoScale=0.85)
 
 
 def painted(name, color, rough=0.34, space='Generated'):
@@ -203,7 +226,7 @@ def painted(name, color, rough=0.34, space='Generated'):
     nt.links.new(_bump(nt, _math(nt, 'ADD', _math(nt, 'MULTIPLY', wear, -1.0), _math(nt, 'MULTIPLY', scratch, -0.3)), 0.25, 0.0006), b.inputs['Normal'])
     b.inputs['Coat Weight'].default_value = 0.15
     b.inputs['Coat Roughness'].default_value = 0.2
-    return _flat(m, color, rough)
+    return _flat(m, color, rough, family='painted', coat=0.15, coatRoughness=0.2, albedoScale=0.9)
 
 
 def metal(name, color, rough=0.3, space='Generated'):
@@ -216,7 +239,7 @@ def metal(name, color, rough=0.3, space='Generated'):
     b.inputs['Base Color'].default_value = (*color, 1)
     b.inputs['Anisotropic'].default_value = 0.6
     nt.links.new(_ramp(nt, _noise(nt, v, 30, detail=5), rough - 0.08, rough + 0.1), b.inputs['Roughness'])
-    return _flat(m, color, rough, 1.0)
+    return _flat(m, color, rough, 1.0, family='metal')
 
 
 def visor(name, kind='gold'):
@@ -254,7 +277,10 @@ def visor(name, kind='gold'):
     nt.links.new(sm, rr.inputs[0])
     nt.links.new(rr.outputs[0], b.inputs['Roughness'])
     bc = b.inputs['Base Color'].default_value
-    return _flat(m, (bc[0], bc[1], bc[2]), 0.05, 1.0 if kind in ('gold', 'mirror') else 0.0)
+    extra = {'gold': {}, 'mirror': {}, 'tinted': {'transmission': 0.82, 'ior': 1.58, 'thickness': 0.003, 'coat': 0.6, 'coatRoughness': 0.02},
+             'smoke': {'specular': 1.0, 'coat': 1.0, 'coatRoughness': 0.02}}.get(kind, {})
+    rough = b.inputs['Roughness'].default_value if not b.inputs['Roughness'].is_linked else 0.035
+    return _flat(m, (bc[0], bc[1], bc[2]), round(rough + 0.02, 3), {'gold': 0.92, 'mirror': 1.0}.get(kind, 0.0), family=f'visor:{kind}', **extra)
 
 
 def emissive(name, color, strength=5.0):
@@ -265,7 +291,7 @@ def emissive(name, color, strength=5.0):
     b.inputs['Base Color'].default_value = (*color, 1)
     b.inputs['Emission Color'].default_value = (*color, 1)
     b.inputs['Emission Strength'].default_value = strength
-    return _flat(m, color, 0.4, 0.0, strength)
+    return _flat(m, color, 0.4, 0.0, strength, family='emissive')
 
 
 def paint_mark(name, color):
@@ -275,7 +301,7 @@ def paint_mark(name, color):
     nt, m, b = r
     b.inputs['Base Color'].default_value = (*color, 1)
     b.inputs['Roughness'].default_value = 0.55
-    return _flat(m, color, 0.55)
+    return _flat(m, color, 0.55, family='paint-mark')
 
 
 def plain(name, color, rough=0.5, metallic=0.0):

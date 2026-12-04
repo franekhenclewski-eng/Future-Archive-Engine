@@ -25,7 +25,23 @@ const MIME: Record<string, string> = {
   '.ttf': 'font/ttf',
   '.otf': 'font/otf',
   '.png': 'image/png',
+  '.glb': 'model/gltf-binary',
 };
+/** URL prefix under which the runtime fetches identity models (payload.models) */
+export const ASSET_PREFIX = 'assets/identities/';
+const IDENTITY_ASSETS = () => path.join(paths.output, '_assets', 'identities');
+
+/**
+ * The local file served for a runtime URL path: the runtime bundle, or an identity model under ASSET_PREFIX (built
+ * by the Blender builder, never part of the bundle). null for a path that escapes its root.
+ */
+export function resolveServedFile(urlPath: string, roots = { runtime: paths.runtimeDist, identities: IDENTITY_ASSETS() }): string | null {
+  const rel = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath.slice(1));
+  const asset = rel.startsWith(ASSET_PREFIX);
+  const base = path.resolve(asset ? roots.identities : roots.runtime);
+  const file = path.resolve(base, asset ? rel.slice(ASSET_PREFIX.length) : rel);
+  return file.startsWith(base + path.sep) ? file : null;
+}
 
 export const CHROMIUM_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-sandbox'];
 
@@ -49,9 +65,8 @@ export class RuntimeSession {
     page.on('pageerror', (e) => log?.error('runtime page error', { message: e.message }));
     await page.route(`${ORIGIN}/**`, async (route) => {
       const u = new URL(route.request().url());
-      const rel = u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname.slice(1));
-      const file = path.join(paths.runtimeDist, rel);
-      if (!file.startsWith(paths.runtimeDist) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
+      const file = resolveServedFile(u.pathname);
+      if (!file || !fs.existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
       return route.fulfill({ body: fs.readFileSync(file), contentType: MIME[path.extname(file)] ?? 'application/octet-stream' });
     });
     await page.goto(`${ORIGIN}/index.html`);
@@ -88,7 +103,11 @@ export class RuntimeSession {
   }
 }
 
-export function buildPayload(spec: ProductionSpec, shot: ShotSpec, quality: QualityProfile): RuntimeShot {
+/**
+ * @param models cast id → identity asset name (directory under output/_assets/identities) for cast members drawn
+ *   from their shared cinematic model; omitted = every character is procedural (the default)
+ */
+export function buildPayload(spec: ProductionSpec, shot: ShotSpec, quality: QualityProfile, models?: Record<string, string>): RuntimeShot {
   const cast: Record<string, CharacterDef> = {};
   for (const m of spec.cast) {
     const def = characters[m.character];
@@ -96,7 +115,8 @@ export function buildPayload(spec: ProductionSpec, shot: ShotSpec, quality: Qual
     cast[m.id] = def;
   }
   const shotIndex = spec.shots.findIndex((s) => s.id === shot.id);
-  return { shot, cast, fps: spec.format.fps, seed: spec.seed * 1000 + shotIndex + 1, quality };
+  const urls = models && Object.keys(models).length ? Object.fromEntries(Object.entries(models).map(([c, name]) => [c, `${ORIGIN}/${ASSET_PREFIX}${name}/model.glb`])) : undefined;
+  return { shot, cast, fps: spec.format.fps, seed: spec.seed * 1000 + shotIndex + 1, quality, ...(urls ? { models: urls } : {}) };
 }
 
 export interface RenderShotResult {
@@ -119,11 +139,13 @@ export async function renderShot(opts: {
   outFile: string;
   log: Logger;
   onFrame?: (frame: number, total: number) => void;
+  /** cast id → identity asset name (cinematic identities drawn from their shared model) */
+  models?: Record<string, string>;
 }): Promise<RenderShotResult> {
   const { session, spec, shot, timing, quality, outFile, log } = opts;
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   const t0 = Date.now();
-  const diagnostics = await session.load(buildPayload(spec, shot, quality));
+  const diagnostics = await session.load(buildPayload(spec, shot, quality, opts.models));
   if (diagnostics.unknownTracks.length) log.warn('tracks reference unknown controls', { shot: shot.id, unknown: diagnostics.unknownTracks });
   log.info('shot scene built', { shot: shot.id, meshes: diagnostics.drawCalls, triangles: diagnostics.triangles, loadMs: Date.now() - t0 });
   const tmp = outFile + '.partial.mp4';

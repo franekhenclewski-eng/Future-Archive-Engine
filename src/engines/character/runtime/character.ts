@@ -19,6 +19,7 @@ import { glowSprite, lightCone, setConeOpacity } from '../../render/runtime/atmo
 import { labelTexture } from '../../render/runtime/textures.js';
 import { buildHand, GRIPS, type HandRig, type HandPose } from './hand.js';
 import { solveArm, type ArmChain } from './ik.js';
+import { SkinnedIdentity, hideProcedural } from './skinned.js';
 import { buildHair, buildHead, type Face } from './body.js';
 import { dress, gear, headgear, shoe, type Tailor } from './outfits.js';
 import * as C from './clips.js';
@@ -325,6 +326,17 @@ function buildHeld(ctx: BuildContext, T: Tailor, hands: Rig['hands'], kind: Char
   return undefined;
 }
 
+/** Zero every joint and finger rotation: the rig's rest pose, the retargeting reference of a shared model. */
+function restPose(rig: Rig) {
+  for (const j of JOINTS) rig.joints[j].rotation.set(0, 0, 0);
+  for (const side of ['L', 'R'] as const) {
+    const h = rig.hands[side];
+    for (const f of h.fingers) for (const o of [f.base, ...f.joints]) o.rotation.set(0, 0, 0);
+    for (const t of h.thumb) t.rotation.set(0, 0, 0);
+  }
+  rig.root.updateMatrixWorld(true);
+}
+
 function applyPose(rig: Rig, pose: Pose) {
   for (const j of JOINTS) {
     const r = pose.r[j];
@@ -344,6 +356,15 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
   const rig = buildRig(ctx, castDef, placement.holding);
   rig.root.userData.cast = placement.cast;
   ctx.scene.add(rig.root);
+  // cinematic identity: the shared model draws the character, the procedural rig drives it (skinned.ts)
+  let skinned: SkinnedIdentity | undefined;
+  const model = ctx.models.get(placement.cast);
+  if (model) {
+    restPose(rig);
+    skinned = new SkinnedIdentity(model, rig, rig.held ? { group: rig.held.group, side: rig.held.hand } : undefined);
+    hideProcedural(rig.root, [model, ...(rig.held ? [rig.held.group] : [])]);
+    rig.root.userData.model = 'cinematic';
+  }
   const H = rig.H;
   const seed = (hashString(placement.cast) % 997) / 7;
   const id = placement.cast;
@@ -615,6 +636,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
         solveArm(chain, wrist, clamp(r.w));
       }
     }
+    skinned?.apply(ik.map((r) => ({ side: r.side, point: r.point, w: clamp(r.w), reachTip: r.reachTip })));
     // face: expression + blinks (deterministic, ~every 3–5 s)
     if (rig.face) {
       const blinkPhase = (t + fbm1(Math.floor(t / 4) + seed, 7) * 1.5) % 4;

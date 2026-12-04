@@ -33,6 +33,7 @@ import { framingPreflight } from './framing.js';
 import { loadSeriesConfig } from '../core/config.js';
 import { renderShotCycles } from '../engines/cycles/index.js';
 import { backendChecks, planBackends } from './backends.js';
+import { prepareIdentityModels, shotModels } from './identity-models.js';
 import { PermanentError, availableMemoryMB, engineVersion, planWorkers, verifyShotFile, visualShotKey, withRetries } from './cache.js';
 
 export const STAGES = ['validate', 'script-approval', 'runtime', 'framing', 'render', 'audio', 'captions', 'compose', 'qc', 'film-approval'] as const;
@@ -205,9 +206,15 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
     const renderStats = { rendered: [] as string[], cached: [] as string[], framesRendered: 0, seconds: 0, workers: 0, limitedBy: '' };
     const shotFiles = await stage('render', async () => {
       const backends = await planBackends(spec, opts.quality, log);
+      // shared cinematic models for Three.js shots (feature flag; off = procedural characters, unchanged keys)
+      const needModels = spec.shots.some((s) => (!opts.only || opts.only.includes(s.id)) && backends.shots[s.id].backend === 'threejs');
+      const { models } = needModels ? await prepareIdentityModels(spec, log) : { models: {} };
+      const modelsOf = (id: string) => (backends.shots[id].backend === 'threejs' ? shotModels(spec, id, models) : undefined);
       const keyOf = (id: string) => {
         const b = backends.shots[id];
-        return shotKey(spec, id, runtimeHash, opts.quality, b.backend === 'cycles' ? b.salt : undefined);
+        const m = modelsOf(id);
+        // the asset name carries the identity and builder hashes: a rebuilt model is a legitimate re-render
+        return shotKey(spec, id, runtimeHash, opts.quality, b.backend === 'cycles' ? b.salt : m ? { models: m } : undefined);
       };
       // Blender uses every core: at most one Cycles render at a time, whatever the Three.js worker count
       let blenderSlot: Promise<unknown> = Promise.resolve();
@@ -307,7 +314,7 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
                   warnings: rep.warnings,
                 };
                 r = c;
-              } else r = await renderShot({ session, spec, shot, timing, quality, outFile, log: wlog, onFrame });
+              } else r = await renderShot({ session, spec, shot, timing, quality, outFile, log: wlog, onFrame, models: modelsOf(shot.id) });
               const problem = await verifyShotFile(r.file, { frames: timing.renderFrames, width: quality.width, height: quality.height });
               if (problem) throw new Error(`rendered file failed verification: ${problem}`);
               const d = r.diagnostics;

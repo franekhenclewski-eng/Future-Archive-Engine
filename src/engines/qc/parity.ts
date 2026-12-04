@@ -1,0 +1,281 @@
+/**
+ * Cross-renderer visual parity: compares the same character, pose, camera and light drawn by two renderers
+ * (reference = Cycles, candidate = Three.js), and the procedural Cycles material against its shared specification.
+ *
+ * Every comparison uses four images of equal size: each renderer's frame with the character and its "plate" (the
+ * same frame without the character). The character mask is where a frame differs from its own plate, so the
+ * metrics see the character, not the set; its shadow is measured separately. Metrics (all on linear light, sRGB decoded):
+ *
+ *   silhouetteIoU    shape/pose/proportions: intersection over union of the two masks
+ *   luminanceRatio   overall brightness of the character (candidate / reference)
+ *   colourDeltaE     CIE76 ΔE between the mean colours (Lab) — hue and saturation, not only brightness
+ *   detailRatio      mean |Laplacian| of luminance inside the eroded mask — roughness, texture, folds, normal detail
+ *   highlightDelta   difference in the fraction of specular-highlight pixels (> 4× the region's mean luminance)
+ *   shadowDelta      difference in how much the character darkens the set around its feet (cast/contact shadow;
+ *                    shadow pixels — the plate, darker, same chromaticity — are not part of the character mask)
+ *   head.*           the same luminance/colour/detail metrics in the head region (top 14 % of the reference mask):
+ *                    a helmet visor that is see-through shows the face (detail), an opaque or black dome does not
+ *
+ * Thresholds are provisional (PARITY_LIMITS) and recorded with every report, so a change to them is visible.
+ */
+
+export interface RgbImage {
+  width: number;
+  height: number;
+  /** 8-bit sRGB, RGB interleaved */
+  data: Uint8Array;
+}
+
+export const PARITY_LIMITS = {
+  silhouetteIoU: { min: 0.85 },
+  luminanceRatio: { min: 0.8, max: 1.25 },
+  colourDeltaE: { max: 12 },
+  detailRatio: { min: 0.5, max: 2.0 },
+  highlightDelta: { max: 0.05 },
+  shadowDelta: { max: 0.1 },
+  headLuminanceRatio: { min: 0.6, max: 1.6 },
+  headColourDeltaE: { max: 18 },
+  headDetailRatio: { min: 0.4, max: 2.5 },
+} as const;
+export type ParityMetric = keyof typeof PARITY_LIMITS;
+
+export interface ParityResult {
+  metrics: Record<ParityMetric, number>;
+  failures: { metric: ParityMetric; value: number; limit: { min?: number; max?: number } }[];
+  pixels: { reference: number; candidate: number; intersection: number };
+  limits: typeof PARITY_LIMITS;
+}
+
+const LIN = new Float32Array(256).map((_, i) => {
+  const c = i / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+});
+
+/** Linear RGB planes. */
+export function linearise(img: RgbImage): { r: Float32Array; g: Float32Array; b: Float32Array; lum: Float32Array } {
+  const n = img.width * img.height;
+  const r = new Float32Array(n);
+  const g = new Float32Array(n);
+  const b = new Float32Array(n);
+  const lum = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    r[i] = LIN[img.data[i * 3]];
+    g[i] = LIN[img.data[i * 3 + 1]];
+    b[i] = LIN[img.data[i * 3 + 2]];
+    lum[i] = 0.2126 * r[i] + 0.7152 * g[i] + 0.0722 * b[i];
+  }
+  return { r, g, b, lum };
+}
+
+/**
+ * A pixel that is the plate, only darker with the same chromaticity: a shadow (or occlusion) cast by the character,
+ * not the character itself. Dark costume parts on a neutral floor can be taken for shadow; the closing step of
+ * characterMask fills such holes inside the figure.
+ */
+export function shadowLike(f: Uint8Array, p: Uint8Array, i: number): boolean {
+  const fs = f[i] + f[i + 1] + f[i + 2];
+  const ps = p[i] + p[i + 1] + p[i + 2];
+  if (ps < 24 || fs >= ps * 0.97 || fs < ps * 0.03) return false;
+  const chroma = Math.abs(f[i] / fs - p[i] / ps) + Math.abs(f[i + 1] / fs - p[i + 1] / ps) + Math.abs(f[i + 2] / fs - p[i + 2] / ps);
+  return chroma < 0.03;
+}
+
+/**
+ * The character: pixels where the frame differs from its plate by more than `threshold` (8-bit, any channel),
+ * excluding the shadow it casts. Shadow-like pixels (shadowLike) are excluded only around the feet (the lowest
+ * quarter of the figure and below): higher up, a dark achromatic part such as a black visor would look like a
+ * shadow on a grey set and must stay in the figure.
+ */
+export function characterMask(frame: RgbImage, plate: RgbImage, threshold = 10): Uint8Array {
+  sameSize(frame, plate);
+  const { width: w, height: h } = frame;
+  const n = w * h;
+  const differs = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const d = Math.max(Math.abs(frame.data[i * 3] - plate.data[i * 3]), Math.abs(frame.data[i * 3 + 1] - plate.data[i * 3 + 1]), Math.abs(frame.data[i * 3 + 2] - plate.data[i * 3 + 2]));
+    differs[i] = d > threshold ? 1 : 0;
+  }
+  // the figure's extent without its shadow: rows whose differing pixels are not all shadow-like
+  let top = -1;
+  let bottom = -1;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (differs[i] && !shadowLike(frame.data, plate.data, i * 3)) {
+        if (top < 0) top = y;
+        bottom = y;
+      }
+    }
+  const feet = top < 0 ? h : bottom - 0.25 * (bottom - top);
+  const m = new Uint8Array(n);
+  for (let i = 0; i < n; i++) m[i] = differs[i] && !(Math.floor(i / w) >= feet && shadowLike(frame.data, plate.data, i * 3)) ? 1 : 0;
+  return erode(dilate(m, w, h), w, h); // close pinholes (dark suit on dark set)
+}
+
+export function erode(m: Uint8Array, w: number, h: number): Uint8Array {
+  const o = new Uint8Array(m.length);
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      o[i] = m[i] & m[i - 1] & m[i + 1] & m[i - w] & m[i + w];
+    }
+  return o;
+}
+
+export function dilate(m: Uint8Array, w: number, h: number): Uint8Array {
+  const o = new Uint8Array(m.length);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      o[i] = m[i] | (x > 0 ? m[i - 1] : 0) | (x < w - 1 ? m[i + 1] : 0) | (y > 0 ? m[i - w] : 0) | (y < h - 1 ? m[i + w] : 0);
+    }
+  return o;
+}
+
+function sameSize(a: RgbImage, b: RgbImage) {
+  if (a.width !== b.width || a.height !== b.height) throw new Error(`image sizes differ: ${a.width}×${a.height} vs ${b.width}×${b.height}`);
+}
+
+function lab(r: number, g: number, b: number): [number, number, number] {
+  // linear sRGB → XYZ (D65) → Lab
+  const X = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
+  const Y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const Z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+  const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
+  const fx = f(X);
+  const fy = f(Y);
+  const fz = f(Z);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+interface Region {
+  mean: [number, number, number];
+  lum: number;
+  detail: number;
+  highlight: number;
+  n: number;
+}
+
+function region(px: ReturnType<typeof linearise>, mask: Uint8Array, w: number, h: number): Region {
+  let n = 0;
+  const s = [0, 0, 0];
+  let L = 0;
+  for (let i = 0; i < mask.length; i++)
+    if (mask[i]) {
+      n++;
+      s[0] += px.r[i];
+      s[1] += px.g[i];
+      s[2] += px.b[i];
+      L += px.lum[i];
+    }
+  const lum = n ? L / n : 0;
+  // detail and highlights on the eroded mask: the outline itself is silhouette, not surface
+  const inner = erode(mask, w, h);
+  let d = 0;
+  let dn = 0;
+  let hi = 0;
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      if (!inner[i]) continue;
+      const v = px.lum[i];
+      // relative Laplacian: texture contrast independent of the overall brightness
+      d += Math.abs(4 * v - px.lum[i - 1] - px.lum[i + 1] - px.lum[i - w] - px.lum[i + w]) / (lum + 1e-4);
+      dn++;
+      if (v > 4 * lum) hi++;
+    }
+  return { mean: n ? [s[0] / n, s[1] / n, s[2] / n] : [0, 0, 0], lum, detail: dn ? d / dn : 0, highlight: dn ? hi / dn : 0, n };
+}
+
+function bbox(mask: Uint8Array, w: number): { x0: number; y0: number; x1: number; y1: number } | null {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -1;
+  let y1 = -1;
+  for (let i = 0; i < mask.length; i++)
+    if (mask[i]) {
+      const x = i % w;
+      const y = (i / w) | 0;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  return x1 < 0 ? null : { x0, y0, x1, y1 };
+}
+
+/** Darkening of the set by the character near its feet: 1 − lum(frame)/lum(plate) outside both masks. */
+function shadowDarkening(frame: ReturnType<typeof linearise>, plate: ReturnType<typeof linearise>, outside: Uint8Array, box: { x0: number; y0: number; x1: number; y1: number }, w: number, h: number) {
+  const bh = box.y1 - box.y0;
+  const bw = box.x1 - box.x0;
+  const y0 = Math.max(0, Math.round(box.y1 - 0.15 * bh));
+  const y1 = Math.min(h - 1, Math.round(box.y1 + 0.1 * bh));
+  const x0 = Math.max(0, Math.round(box.x0 - 0.5 * bw));
+  const x1 = Math.min(w - 1, Math.round(box.x1 + 0.5 * bw));
+  let f = 0;
+  let p = 0;
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const i = y * w + x;
+      if (!outside[i]) continue;
+      f += frame.lum[i];
+      p += plate.lum[i];
+    }
+  return p > 0 ? 1 - f / p : 0;
+}
+
+export function compareRenders(ref: { frame: RgbImage; plate: RgbImage }, cand: { frame: RgbImage; plate: RgbImage }, limits = PARITY_LIMITS): ParityResult {
+  sameSize(ref.frame, cand.frame);
+  const { width: w, height: h } = ref.frame;
+  const mA = characterMask(ref.frame, ref.plate);
+  const mB = characterMask(cand.frame, cand.plate);
+  const both = new Uint8Array(mA.length);
+  const outside = new Uint8Array(mA.length);
+  let inter = 0;
+  let uni = 0;
+  let nA = 0;
+  let nB = 0;
+  for (let i = 0; i < mA.length; i++) {
+    both[i] = mA[i] & mB[i];
+    outside[i] = mA[i] | mB[i] ? 0 : 1;
+    inter += both[i];
+    uni += mA[i] | mB[i];
+    nA += mA[i];
+    nB += mB[i];
+  }
+  const box = bbox(mA, w);
+  if (!box || inter === 0) throw new Error(`no character found (reference ${nA} px, candidate ${nB} px, overlap ${inter} px): check the plates`);
+  const A = linearise(ref.frame);
+  const B = linearise(cand.frame);
+  const rA = region(A, both, w, h);
+  const rB = region(B, both, w, h);
+  // head: the top 14 % of the reference figure's height
+  const headMask = new Uint8Array(both.length);
+  const yHead = box.y0 + 0.14 * (box.y1 - box.y0);
+  for (let i = 0; i < both.length; i++) headMask[i] = both[i] && Math.floor(i / w) <= yHead ? 1 : 0;
+  const hA = region(A, headMask, w, h);
+  const hB = region(B, headMask, w, h);
+  const dE = (p: Region, q: Region) => {
+    const a = lab(...p.mean);
+    const b = lab(...q.mean);
+    return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  };
+  const ratio = (b: number, a: number) => (a > 1e-6 ? b / a : b > 1e-6 ? Infinity : 1);
+  const metrics: Record<ParityMetric, number> = {
+    silhouetteIoU: inter / uni,
+    luminanceRatio: ratio(rB.lum, rA.lum),
+    colourDeltaE: dE(rA, rB),
+    detailRatio: ratio(rB.detail, rA.detail),
+    highlightDelta: Math.abs(rB.highlight - rA.highlight),
+    shadowDelta: Math.abs(shadowDarkening(B, linearise(cand.plate), outside, box, w, h) - shadowDarkening(A, linearise(ref.plate), outside, box, w, h)),
+    headLuminanceRatio: ratio(hB.lum, hA.lum),
+    headColourDeltaE: dE(hA, hB),
+    headDetailRatio: ratio(hB.detail, hA.detail),
+  };
+  const failures: ParityResult['failures'] = [];
+  for (const [k, lim] of Object.entries(limits) as [ParityMetric, { min?: number; max?: number }][]) {
+    const v = metrics[k];
+    if ((lim.min !== undefined && !(v >= lim.min)) || (lim.max !== undefined && !(v <= lim.max))) failures.push({ metric: k, value: v, limit: lim });
+  }
+  return { metrics, failures, pixels: { reference: nA, candidate: nB, intersection: inter }, limits };
+}
