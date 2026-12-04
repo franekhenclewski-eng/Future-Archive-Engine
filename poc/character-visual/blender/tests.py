@@ -139,12 +139,15 @@ def test_placement_ground_contact():
 
 @test
 def test_interaction_contact():
-    fresh()
-    scenes.scene_b(1.5)
-    a = bpy.data.objects['ResearcherRig']
-    err = a['fae_contact_mm']
-    assert err < 5.0, f'fingertip-to-key {err:.1f} mm'
-    return f'fingertip-to-key {err:.1f} mm'
+    """Every key press of the typing sequence (iteration 2; iteration 1 has one press) lands within 5 mm."""
+    errs = []
+    times = [tp + 0.07 for tp, _ in scenes.TYPING] if costume.ITER >= 2 else [1.5]
+    for t in times:
+        fresh()
+        scenes.scene_b(t)
+        errs.append(bpy.data.objects['ResearcherRig']['fae_contact_mm'])
+    assert max(errs) < 5.0, f'fingertip-to-key {errs} mm'
+    return 'fingertip-to-key ' + ', '.join(f'{e:.1f}' for e in errs) + ' mm'
 
 
 @test

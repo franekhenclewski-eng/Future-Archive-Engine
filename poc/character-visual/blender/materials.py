@@ -9,7 +9,11 @@ _cache = {}
 
 def _new(name):
     if name in _cache:
-        return None, _cache[name]
+        try:
+            _cache[name].name  # still alive? (a factory reset removes every material)
+            return None, _cache[name]
+        except ReferenceError:
+            del _cache[name]
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     _cache[name] = m
@@ -229,6 +233,13 @@ def visor(name, kind='gold'):
         b.inputs['Base Color'].default_value = (0.5, 0.53, 0.58, 1)
         b.inputs['Metallic'].default_value = 1.0
         b.inputs['Roughness'].default_value = 0.03
+    elif kind == 'tinted':  # semi-transparent smoked polycarbonate: the hood and mask behind it stay readable
+        b.inputs['Base Color'].default_value = (0.16, 0.19, 0.2, 1)
+        b.inputs['Transmission Weight'].default_value = 0.82
+        b.inputs['Roughness'].default_value = 0.03
+        b.inputs['IOR'].default_value = 1.58
+        b.inputs['Coat Weight'].default_value = 0.6
+        b.inputs['Coat Roughness'].default_value = 0.02
     else:  # smoke: dark glossy glass
         b.inputs['Base Color'].default_value = (0.004, 0.005, 0.006, 1)
         b.inputs['Roughness'].default_value = 0.02
@@ -243,7 +254,7 @@ def visor(name, kind='gold'):
     nt.links.new(sm, rr.inputs[0])
     nt.links.new(rr.outputs[0], b.inputs['Roughness'])
     bc = b.inputs['Base Color'].default_value
-    return _flat(m, (bc[0], bc[1], bc[2]), 0.05, 1.0 if kind != 'smoke' else 0.0)
+    return _flat(m, (bc[0], bc[1], bc[2]), 0.05, 1.0 if kind in ('gold', 'mirror') else 0.0)
 
 
 def emissive(name, color, strength=5.0):

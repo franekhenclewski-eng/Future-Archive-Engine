@@ -12,7 +12,8 @@
         "proportions": 0.5
       },
       "role": "researcher",
-      "costumeVersion": "0.1.0"
+      "costumeVersion": "0.2.0",
+      "helmet": "dome"
     },
     "operator-ops11": {
       "displayName": "Operator OPS-11",
@@ -24,7 +25,8 @@
         "proportions": 0.5
       },
       "role": "operator",
-      "costumeVersion": "0.1.0"
+      "costumeVersion": "0.2.0",
+      "helmet": "halo"
     },
     "security-sec02": {
       "displayName": "Security SEC-02",
@@ -36,7 +38,8 @@
         "proportions": 0.5
       },
       "role": "security",
-      "costumeVersion": "0.1.0"
+      "costumeVersion": "0.2.0",
+      "helmet": "slot"
     }
   }
 }

@@ -32,7 +32,7 @@ def character(name, ident):
     """Build a character from its identity record (characters.json); prints the identity hash for continuity."""
     rec = identity.load(ident)
     rig, body = mh.build(name=name, **rec['body'])
-    suit, parts = costume.dress(rig, body, rec['role'])
+    suit, parts = costume.dress(rig, body, rec['role'], rec.get('helmet'))
     pose.reset(rig)
     rig['fae_identity'] = ident
     rig['fae_identity_hash'] = identity.identity_hash(ident)
@@ -49,7 +49,8 @@ def ground_all(rig):
         if o.type == 'MESH' and o.parent == rig and not o.hide_render:
             ev = o.evaluated_get(dg)
             mw = ev.matrix_world
-            low = min(low, min((mw @ v.co).z for v in ev.data.vertices))
+            if len(ev.data.vertices):
+                low = min(low, min((mw @ v.co).z for v in ev.data.vertices))
     rig.location.z -= low
     bpy.context.view_layer.update()
 
@@ -122,6 +123,22 @@ def key_pose(rig, frame, bones=None):
         if bones and p.name not in bones:
             continue
         p.keyframe_insert('rotation_quaternion', frame=frame)
+
+
+def tablet_prop(rig, s):
+    """A data tablet held by its edge in hand `s` (rest-space placement from the hand bones, rigid to metacarpal3)."""
+    b = rig.data.bones[f'metacarpal3.{s}']
+    R3 = b.matrix_local.to_3x3()
+    X, Y, Z = R3.col[0].normalized(), R3.col[1].normalized(), R3.col[2].normalized()
+    centre = b.tail_local + Y * 0.075 + Z * 0.03
+    body = costume.rounded_box(f'Tablet{s}', (0.17, 0.24, 0.011), (0, 0, 0), costume.M.painted('tablet', (0.08, 0.085, 0.09), rough=0.38), bevel=0.005)
+    scr = costume.rounded_box(f'TabletScreen{s}', (0.15, 0.2, 0.002), (0, 0, 0), costume.M.emissive('tablet-screen', (0.25, 0.7, 0.8), 1.2), bevel=0.001)
+    from mathutils import Matrix
+    M4 = Matrix((list(X) + [0], list(Y) + [0], list(Z) + [0], [0, 0, 0, 1])).transposed()
+    for ob, off in ((body, 0.0), (scr, 0.0065)):
+        ob.matrix_basis = Matrix.Translation(centre + Z * off) @ M4
+        costume.attach(ob, rig, f'metacarpal3.{s}')
+    return body
 
 
 # ---------------------------------------------------------------- walk
@@ -262,7 +279,10 @@ def scene_a(t):
     sets.lab()
     rig, suit = character('Researcher', 'researcher-hb04')
     place(rig, suit, 0.55, 2.05, 70)
-    stand(rig, 'R', look_yaw=-24, look_pitch=3, t=t)
+    if costume.ITER >= 2:
+        pose_a2(rig, t)
+    else:
+        stand(rig, 'R', look_yaw=-24, look_pitch=3, t=t)
     ground_all(rig)
     focus = head_empty(rig)
     # low camera on the line tank -> character: the lit tank sits right behind her as a rim/silhouette source
@@ -360,15 +380,120 @@ def pose_b(a, o, t):
     return err
 
 
+def ease(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def window(t, a, b, ramp):
+    """0 before a, eases to 1 over `ramp`, holds, eases back to 0 ending at b."""
+    return ease((t - a) / ramp) * (1 - ease((t - (b - ramp)) / ramp))
+
+
+def idle2(rig, t, look_yaw=0.0, look_pitch=0.0, weight='R'):
+    """Iteration 2 idle: deeper, irregular breathing, a slow weight shift with a posture correction, small
+    asynchronous head and hand movements. Two incommensurate periods keep it from looping visibly."""
+    pose.reset(rig)
+    br = math.sin(2 * math.pi * t / 3.9) + 0.25 * math.sin(2 * math.pi * t / 1.7 + 0.6)
+    shift = 0.75 + 0.25 * math.sin(2 * math.pi * t / 6.3)
+    for s in 'LR':
+        k = 1 if s == 'L' else -1
+        pose.arms_down(rig, s, out=0.12 + 0.01 * br, back=0.06, flex=14 + 4 * math.sin(t * 0.8 + (s == 'L') * 1.3), palm=0)
+        pose.relax_hand(rig, s, curl=0.85 + 0.12 * math.sin(t * 1.1 + k), thumb=0.55 + 0.1 * math.sin(t * 0.7 + k))
+    pose.contrapposto(rig, weight, shift)
+    pose.rot(rig, 'spine02', (1, 0, 0), -1.4 * br)
+    pose.rot(rig, 'spine03', (1, 0, 0), -0.8 * br)
+    pose.rot(rig, 'clavicle.L', (0, 1, 0), 1.0 * br)
+    pose.rot(rig, 'clavicle.R', (0, 1, 0), -1.0 * br)
+    pose.rot(rig, 'spine04', (0, 0, 1), 2.0 * math.sin(2 * math.pi * t / 6.3 + 1.0))
+    pose.look(rig, look_yaw + 3.0 * math.sin(t * 0.9) + 1.5 * math.sin(t * 2.3), look_pitch + 1.6 * math.sin(t * 1.3) - 0.6 * br)
+
+
+def pose_a2(rig, t):
+    """Scene A, iteration 2: she watches the tank, leans in to look closer, then checks her wrist display and looks
+    back. The arm is raised by IK whose influence eases in and out, so FK idle and the action blend smoothly."""
+    lean = window(t, 0.3, 2.0, 0.6)
+    wrist = window(t, 1.5, 3.6, 0.55)
+    idle2(rig, t, look_yaw=-24 * (1 - wrist) + 8 * wrist, look_pitch=3 - 6 * lean - 30 * wrist)
+    pose.rot(rig, 'spine04', (1, 0, 0), 5 * lean)
+    pose.rot(rig, 'neck01', (0, 1, 0), -7 * lean)
+    if wrist > 0.001:
+        sh = shoulder_world(rig, 'L')
+        fwd = rig.matrix_world.to_3x3() @ Vector((0.0, -1.0, 0.0))
+        lft = rig.matrix_world.to_3x3() @ Vector((1.0, 0.0, 0.0))
+        tgt = arm_ik(rig, 'L', sh + fwd * 0.3 - lft * 0.12 + Vector((0, 0, -0.2)), (0.4, 0.3, -0.3), 'Panel')
+        rig.pose.bones['lowerarm02.L'].constraints[-1].influence = wrist
+        pose.twist(rig, 'lowerarm02.L', 70 * wrist)
+
+
+def key_pos(i, j):
+    return Vector((-3.85 + i * 0.17, -3.62 + j * 0.09, 1.013 + j * 0.03))
+
+
+KEY_N = Vector((0.0, math.sin(math.radians(18)), math.cos(math.radians(18))))  # key-top normal (keys tilted -18 deg)
+TYPING = [(0.55, (8, 0)), (1.05, (9, 1)), (1.5, (8, 1))]  # (press time, key)
+
+
+def fingertip_goal(t):
+    """Typing: the fingertip hovers above the next key, descends 3 mm into it, holds, lifts and moves on."""
+    keys = [key_pos(*k) for _, k in TYPING]
+    tp = [x for x, _ in TYPING]
+    if t <= tp[0] - 0.3:
+        u = ease((t + 0.2) / (tp[0] - 0.1))
+        return keys[0] + KEY_N * (0.1 - 0.06 * u), None
+    for n, (t_press, k) in enumerate(TYPING):
+        nxt = TYPING[n + 1][0] if n + 1 < len(TYPING) else t_press + 0.6
+        if t < nxt - 0.3 or n + 1 == len(TYPING):
+            if t < t_press:  # descend
+                h = 0.04 * (1 - ease((t - (t_press - 0.3)) / 0.3)) - 0.003 * ease((t - (t_press - 0.06)) / 0.06)
+                return keys[n] + KEY_N * h, None
+            if t < t_press + 0.14:  # pressed
+                return keys[n] - KEY_N * 0.003, n
+            up = ease((t - t_press - 0.14) / 0.16)
+            if n + 1 == len(TYPING):  # withdraw towards the console edge
+                rest = keys[n] + Vector((0.04, 0.16, -0.01)) + KEY_N * 0.05
+                return (keys[n] + KEY_N * 0.04 * up).lerp(rest, ease((t - t_press - 0.3) / 0.6)), None
+            return keys[n] + KEY_N * (0.04 * up), None
+    return keys[-1] + KEY_N * 0.04, None
+
+
+def pose_b2(a, o, t):
+    """Scene B, iteration 2: she types three keys (hover, press, release, move), leaning into the console, then
+    looks round at him; he watches the display, then raises his arm on an arc and points; their eyes meet."""
+    lean = window(t, 0.2, 2.4, 0.5)
+    turn = ease((t - 2.0) / 0.6)
+    idle2(a, t, look_yaw=-34 * turn, look_pitch=-18 * (1 - turn) + 8 * turn)
+    pose.rot(a, 'spine04', (1, 0, 0), 6 * lean)
+    pose.rot(a, 'spine02', (0, 0, 1), -6 * turn)
+    goal, pressed = fingertip_goal(t)
+    tgt = arm_ik(a, 'L', goal + Vector((-0.02, 0.1, 0.1)), (0.35, 0.3, -0.35), 'Panel')
+    press_hand(a, 'L', 0.85 + 0.15 * (pressed is not None))
+    err = contact(a, 'L', tgt, goal, iters=16)
+    point = ease((t - 0.8) / 0.9)
+    glance = window(t, 2.15, 3.1, 0.3)
+    idle2(o, t + 1.3, look_yaw=18 * (1 - glance) + 52 * glance, look_pitch=14 * (1 - glance) - 4 * glance)
+    pose.rot(o, 'spine02', (0, 0, 1), 6 * point)
+    pose.rot(o, 'spine04', (1, 0, 0), 2.5 * point)
+    sh = shoulder_world(o, 'L')
+    reach_pt = sh + (SCREEN_B - sh).normalized() * arm_length(o, 'L') * 0.93
+    rest_pt = o.matrix_world @ o.pose.bones['lowerarm02.L'].tail
+    side = o.matrix_world.to_3x3() @ Vector((1, -0.35, 0)).normalized()
+    path = rest_pt.lerp(reach_pt, point) + side * 0.28 * math.sin(math.pi * point)
+    arm_ik(o, 'L', path + Vector((0, 0, 0.012 * math.sin(t * 3.1))) * point, (0.35, 0.15, -0.45), 'Point')
+    point_hand(o, 'L', point)
+    return err if pressed is not None else None
+
+
 def scene_b(t):
     sets.lab()
     a, sa = character('Researcher', 'researcher-hb04')
     o, so = character('Operator', 'operator-ops11')
     place(a, sa, -2.62, -3.2, 0)
     place(o, so, -3.85, -2.9, 15)
-    err = pose_b(a, o, t)
-    print(f'CONTACT fingertip-to-key error {err * 1000:.1f} mm', flush=True)
-    a['fae_contact_mm'] = err * 1000
+    err = pose_b(a, o, t) if costume.ITER < 2 else pose_b2(a, o, t)
+    if err is not None:
+        print(f'CONTACT fingertip-to-key error {err * 1000:.1f} mm', flush=True)
+        a['fae_contact_mm'] = err * 1000
     ground_all(a)
     ground_all(o)
     focus = head_empty(a)
@@ -401,9 +526,87 @@ def scene_c(frames):
     return rig
 
 
-def render_settings(samples, w=1080, h=1920, preview=False):
+def eevee_settings(samples, quality='high'):
+    """Eevee Next (Blender 4.2+): raytraced reflections, fast GI, volumetric haze, soft shadows.
+    Runs headless on llvmpipe with EGL_PLATFORM=surfaceless (Mesa libEGL) on this CPU-only machine."""
     sc = bpy.context.scene
-    sc.render.engine = 'CYCLES'
+    sc.render.engine = 'BLENDER_EEVEE_NEXT'
+    e = sc.eevee
+    e.taa_render_samples = samples
+    e.use_raytracing = quality != 'draft'
+    e.ray_tracing_method = 'SCREEN'
+    e.ray_tracing_options.resolution_scale = '2' if quality == 'high' else '4'
+    e.ray_tracing_options.use_denoise = True
+    e.fast_gi_method = 'GLOBAL_ILLUMINATION'
+    e.fast_gi_resolution = '2'
+    e.use_shadows = True
+    e.shadow_ray_count = 2 if quality == 'high' else 1
+    e.shadow_step_count = 6 if quality == 'high' else 3
+    e.shadow_resolution_scale = 1.0 if quality == 'high' else 0.5
+    e.volumetric_tile_size = '4' if quality == 'high' else '8'
+    e.volumetric_samples = 64 if quality == 'high' else 32
+    e.volumetric_end = 60.0
+    e.use_volumetric_shadows = quality == 'high'
+    e.use_bokeh_jittered = quality == 'high'
+    e.use_fast_gi = quality != 'draft'
+    e.use_shadow_jitter_viewport = True
+
+
+def eevee_adapt(bake=True):
+    """Per-engine adaptation for Eevee (the scene stays the same): thin glass is blended with slab refraction (screen
+    space cannot see what is behind a refracting surface), and an irradiance volume is baked so emissive set pieces
+    (tank medium, light strips) bounce onto the characters the way Cycles' path tracing does. The bake depends only
+    on the static set, so a production would bake once per set and reuse it."""
+    for m in bpy.data.materials:
+        if not m.use_nodes:
+            continue
+        bsdf = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+        if bsdf and bsdf.inputs['Transmission Weight'].default_value > 0.3:
+            # thin glass: transparent (tinted by the base colour) mixed with the glossy Principled by Fresnel
+            nt = m.node_tree
+            tw = bsdf.inputs['Transmission Weight'].default_value
+            bsdf.inputs['Transmission Weight'].default_value = 0.0
+            out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
+            tr = nt.nodes.new('ShaderNodeBsdfTransparent')
+            tr.inputs[0].default_value = bsdf.inputs['Base Color'].default_value
+            fr = nt.nodes.new('ShaderNodeLayerWeight')
+            fr.inputs['Blend'].default_value = 0.15
+            add = nt.nodes.new('ShaderNodeMath')
+            add.operation = 'ADD'
+            add.use_clamp = True
+            add.inputs[1].default_value = 1.0 - tw
+            nt.links.new(fr.outputs['Fresnel'], add.inputs[0])
+            mix = nt.nodes.new('ShaderNodeMixShader')
+            nt.links.new(add.outputs[0], mix.inputs[0])
+            nt.links.new(tr.outputs[0], mix.inputs[1])
+            nt.links.new(bsdf.outputs[0], mix.inputs[2])
+            nt.links.new(mix.outputs[0], out.inputs['Surface'])
+            m.surface_render_method = 'BLENDED'
+            m.use_transparency_overlap = False
+    if not bake:
+        return 0.0
+    sets_objs = [o for o in bpy.data.objects if o.type == 'MESH' and o.parent is None and not o.name.endswith('Haze')]
+    lo = Vector((min(min((o.matrix_world @ Vector(c)).x for c in o.bound_box) for o in sets_objs), min(min((o.matrix_world @ Vector(c)).y for c in o.bound_box) for o in sets_objs), 0.0))
+    hi = Vector((max(max((o.matrix_world @ Vector(c)).x for c in o.bound_box) for o in sets_objs), max(max((o.matrix_world @ Vector(c)).y for c in o.bound_box) for o in sets_objs), 3.6))
+    size = hi - lo
+    if size.length > 60:  # the hall: probe only the region around the camera path
+        lo, hi = Vector((-6, -24, 0)), Vector((6, 0, 6))
+        size = hi - lo
+    bpy.ops.object.lightprobe_add(type='VOLUME', location=(lo + hi) / 2)
+    pr = bpy.context.object
+    pr.scale = size / 2
+    pr.data.resolution_x, pr.data.resolution_y, pr.data.resolution_z = 10, 10, 5
+    t = time.time()
+    bpy.context.view_layer.objects.active = pr
+    bpy.ops.object.lightprobe_cache_bake(subset='ALL')
+    return time.time() - t
+
+
+def render_settings(samples, w=1080, h=1920, preview=False, engine='cycles', quality='high'):
+    sc = bpy.context.scene
+    if engine == 'eevee':
+        eevee_settings(samples, quality)
+    sc.render.engine = 'CYCLES' if engine == 'cycles' else 'BLENDER_EEVEE_NEXT'
     sc.cycles.device = 'CPU'
     sc.cycles.samples = samples
     sc.cycles.use_adaptive_sampling = True
@@ -442,6 +645,10 @@ def main():
     ap.add_argument('--nohaze', action='store_true')
     ap.add_argument('--dry', action='store_true')
     ap.add_argument('--out', default='')
+    ap.add_argument('--engine', default='cycles', choices=('cycles', 'eevee'))
+    ap.add_argument('--quality', default='high', choices=('high', 'standard', 'draft'))
+    ap.add_argument('--nobake', action='store_true')
+    ap.add_argument('--volstep', type=float, default=0.0, help='Cycles volume step rate override (larger = faster haze)')
     a = ap.parse_args(argv)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
@@ -480,7 +687,11 @@ def main():
             if o.name.endswith('Haze'):
                 o.hide_render = True
     print(f'BUILD {time.time() - t0:.1f}s', flush=True)
-    render_settings(a.samples or (24 if preview else 192), int(1080 * a.res), int(1920 * a.res), preview)
+    render_settings(a.samples or (24 if preview else 192), int(1080 * a.res), int(1920 * a.res), preview, a.engine, a.quality)
+    if a.engine == 'eevee':
+        print(f'EEVEE_BAKE {eevee_adapt(not a.nobake):.1f}s', flush=True)
+    if a.volstep:
+        sc.cycles.volume_step_rate = a.volstep
     t1 = time.time()
     if a.dry:
         return
@@ -501,9 +712,14 @@ def pose_scene(scene, t):
     """Re-pose an already built scene A/B at time t (used for previews)."""
     rigs = {o.name: o for o in bpy.data.objects if o.type == 'ARMATURE'}
     if scene == 'A':
-        stand(rigs['ResearcherRig'], 'R', look_yaw=-24, look_pitch=3, t=t)
+        if costume.ITER >= 2:
+            pose_a2(rigs['ResearcherRig'], t)
+        else:
+            stand(rigs['ResearcherRig'], 'R', look_yaw=-24, look_pitch=3, t=t)
     else:
-        pose_b(rigs['ResearcherRig'], rigs['OperatorRig'], t)
+        err = (pose_b if costume.ITER < 2 else pose_b2)(rigs['ResearcherRig'], rigs['OperatorRig'], t)
+        if err is not None:
+            print(f'CONTACT t={t:.2f} {err * 1000:.1f} mm', flush=True)
 
 
 def bake_key(rig, frame):

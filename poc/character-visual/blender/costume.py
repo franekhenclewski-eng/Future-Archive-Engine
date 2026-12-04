@@ -13,6 +13,8 @@ one family.
 import math
 
 import bmesh
+import os
+
 import bpy
 from mathutils import Matrix, Vector
 
@@ -31,21 +33,28 @@ ZONE_OF = [
 
 ROLES = {
     'researcher': dict(
+        helmet='dome',
         fabric=(0.44, 0.46, 0.45), panel=(0.16, 0.18, 0.2), accent=(0.05, 0.42, 0.44), rubber=(0.035, 0.038, 0.04),
         shell=(0.6, 0.6, 0.57), visor='gold', modules=('air-unit', 'chest-module', 'belt', 'wrist-unit', 'shoulder-caps', 'knee-guards'),
         marking='HB-04  BIO RESEARCH', light=(0.3, 0.9, 1.0),
     ),
     'operator': dict(
+        helmet='halo',
         fabric=(0.075, 0.08, 0.085), panel=(0.035, 0.037, 0.04), accent=(0.75, 0.32, 0.06), rubber=(0.03, 0.03, 0.03),
         shell=(0.24, 0.25, 0.26), visor='smoke', modules=('chest-module', 'belt', 'wrist-unit', 'shoulder-caps', 'knee-guards', 'hip-pack'),
         marking='OPS-11  SYSTEMS', light=(1.0, 0.55, 0.2),
     ),
     'security': dict(
+        helmet='slot',
         fabric=(0.09, 0.11, 0.14), panel=(0.04, 0.05, 0.06), accent=(0.55, 0.06, 0.05), rubber=(0.025, 0.025, 0.028),
         shell=(0.13, 0.15, 0.18), visor='mirror', modules=('chest-plate', 'belt', 'shoulder-caps', 'knee-guards', 'shin-guards', 'hip-pack'),
         marking='SEC-02', light=(1.0, 0.2, 0.15),
     ),
 }
+
+# Iteration switch: 1 reproduces the first PoC exactly (visual regression baseline), 2 enables the second iteration
+# (constructed gloves, geometric folds, over-layer, helmet variants). Set with FAE_CHAR_ITER.
+ITER = int(os.environ.get('FAE_CHAR_ITER', '2'))
 
 INFLATE = {'head': 0.004, 'torso': 0.03, 'upperarm': 0.024, 'forearm': 0.02, 'hand': 0.0025, 'thigh': 0.028, 'shin': 0.024, 'foot': 0.012}
 # zones whose anatomy the suit hides (smoothed in rest pose before inflation)
@@ -62,8 +71,9 @@ def zone_of_bone(name):
 def _dominant(obj, v):
     best, bw = None, 0.0
     for g in v.groups:
-        if g.weight > bw:
-            best, bw = obj.vertex_groups[g.group].name, g.weight
+        nm = obj.vertex_groups[g.group].name
+        if g.weight > bw and not nm.startswith('fae_'):  # helper groups (inflate, folds) are not bones
+            best, bw = nm, g.weight
     return best
 
 
@@ -126,6 +136,20 @@ def build_suit(body, rig, role, name='Suit'):
     trunk = [v for v in bm.verts if zones[v.index] == 'torso' and v.co.z < bones_neck_z(rig)]
     for _ in range(45):
         bmesh.ops.smooth_vert(bm, verts=trunk, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    if ITER >= 2:  # the hood under a tinted visor: a featureless balaclava, no facial features
+        hood = [v for v in bm.verts if zones[v.index] == 'head' and v.co.z > bones_neck_z(rig) + 0.04]
+        for _ in range(30):
+            bmesh.ops.smooth_vert(bm, verts=hood, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    if ITER >= 2:
+        drape_front(bm, zones, rig)
+        # crotch and seat: a working coverall does not follow the anatomy between the legs; smooth it hard and let
+        # the inseam sit a little lower
+        pel = rig.data.bones['spine05'].head_local
+        crotch = [v for v in bm.verts if zones[v.index] in ('torso', 'thigh') and abs(v.co.x) < 0.11 and pel.z - 0.24 < v.co.z < pel.z - 0.02]
+        for _ in range(40):
+            bmesh.ops.smooth_vert(bm, verts=crotch, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        for v in crotch:
+            v.co.z -= 0.012 * max(0.0, 1 - abs(v.co.x) / 0.11)
     bm.to_mesh(me)
     bm.free()
     me.update()
@@ -169,14 +193,25 @@ def build_suit(body, rig, role, name='Suit'):
                 w = 0.5 + 0.5 * math.cos(math.pi * s_ / half)
                 ribs[i] = max(ribs[i], w * (0.5 + 0.5 * math.cos(2 * math.pi * s_ / 0.017)))
                 bellows[i] = 1.0
+    rib_amp = 0.0045 if ITER < 2 else 0.0012  # iteration 2: soft compression folds replace the uniform rings
     vg = suit.vertex_groups.new(name='fae_inflate')
     for i in range(len(amt)):
-        vg.add([i], min(1.0, (amt[i] + 0.0045 * ribs[i]) / 0.04), 'REPLACE')
+        vg.add([i], min(1.0, (amt[i] + rib_amp * ribs[i]) / 0.04), 'REPLACE')
     disp = suit.modifiers.new('inflate', 'DISPLACE')
     disp.direction = 'NORMAL'
     disp.strength = 0.04
     disp.mid_level = 0.0
     disp.vertex_group = 'fae_inflate'
+    if ITER >= 2:
+        fold = fold_field(me, zones, rig)
+        vf = suit.vertex_groups.new(name='fae_folds')
+        for i, f in enumerate(fold):
+            vf.add([i], max(0.0, min(1.0, 0.5 + f / (2 * FOLD_MAX))), 'REPLACE')
+        dfo = suit.modifiers.new('folds', 'DISPLACE')
+        dfo.direction = 'NORMAL'
+        dfo.strength = 2 * FOLD_MAX
+        dfo.mid_level = 0.5
+        dfo.vertex_group = 'fae_folds'
     # material zones per face
     for mat in (M.fabric('suit-' + role, R['fabric']), M.fabric('panel-' + role, R['panel'], scale=1.4), M.rubber('rubber-' + role, R['rubber']), M.fabric('accent-' + role, R['accent'], scale=1.2), M.fabric('hood', (0.025, 0.026, 0.028), scale=1.6)):
         me.materials.append(mat)
@@ -219,6 +254,99 @@ def build_suit(body, rig, role, name='Suit'):
     body.hide_render = True
     body.hide_viewport = True
     return suit, zones
+
+
+FOLD_MAX = 0.008
+
+
+def drape_front(bm, zones, rig):
+    """Fabric hangs from the most forward point of the chest instead of following the body under it: per 12 mm
+    column, going down, the front surface may recede by at most 14 % of the drop. Fades out towards the belt so the
+    waist can still be cinched. Hides the bust/belly contour the way a real coverall does."""
+    b = rig.data.bones
+    top = bones_neck_z(rig) - 0.04
+    belt = b['spine05'].head_local.z + 0.075
+    cy = b['spine03'].head_local.y
+    cols = {}
+    moved = set()
+    for v in sorted((v for v in bm.verts if zones[v.index] == 'torso' and v.co.y < cy and belt - 0.02 < v.co.z < top), key=lambda v: -v.co.z):
+        key = round(v.co.x / 0.012)
+        prev = cols.get(key)
+        if prev is not None:
+            py, pz = prev
+            curtain = py + 0.05 * (pz - v.co.z)
+            w = min(1.0, max(0.0, (v.co.z - belt) / 0.1))
+            if v.co.y > curtain:
+                v.co.y += (curtain - v.co.y) * w
+                moved.add(v)
+        if prev is None or v.co.y < prev[0] + 0.05 * (prev[1] - v.co.z):
+            cols[key] = (v.co.y, v.co.z)
+    # the per-column curtain is discontinuous across columns: relax the moved region and a ring around it
+    region = set(moved)
+    for v in moved:
+        for e in v.link_edges:
+            region.add(e.other_vert(v))
+    region = [v for v in region if zones[v.index] == 'torso']
+    for _ in range(25):
+        bmesh.ops.smooth_vert(bm, verts=region, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+
+
+def fold_field(me, zones, rig):
+    """Signed normal offsets (metres) for geometric folds in the rest pose: compression folds inside elbows and
+    behind knees, bunching above the belt, stacking above the boots, drag folds from the armpits, and a low,
+    irregular undulation everywhere so the suit stops reading as an inflated skin. Amplitudes stay below
+    FOLD_MAX; phases vary around the limb so no fold is a perfect ring."""
+    from mathutils import noise
+    b = rig.data.bones
+    belt = b['spine05'].head_local.z + 0.075
+    out = [0.0] * len(me.vertices)
+    joints = []
+    for s in 'LR':
+        e = b[f'lowerarm01.{s}']
+        joints.append(('elbow', e.head_local, (e.tail_local - b[f'upperarm01.{s}'].head_local).normalized(), Vector((0, -1, 0)), ('upperarm', 'forearm')))
+        k = b[f'lowerleg01.{s}']
+        joints.append(('knee', k.head_local, (b[f'lowerleg02.{s}'].tail_local - b[f'upperleg01.{s}'].head_local).normalized(), Vector((0, 1, 0)), ('thigh', 'shin')))
+    ankles = {s: b[f'foot.{s}'].head_local.z + 0.13 for s in 'LR'}
+    arms = {s: b[f'upperarm01.{s}'].head_local for s in 'LR'}
+    for i, v in enumerate(me.vertices):
+        z = zones[i]
+        p, n = v.co, v.normal
+        f = 0.0012 * noise.noise(p * 7.0) + 0.0007 * noise.noise(p * 15.0 + Vector((3.1, 0, 0)))
+        if z in ('upperarm', 'forearm', 'thigh', 'shin'):
+            for kind, c, ax, inner, zz in joints:
+                if z not in zz:
+                    continue
+                d = p - c
+                s_ = d.dot(ax)
+                if abs(s_) > 0.09 or (d - ax * s_).length > 0.11:
+                    continue
+                env = 0.5 + 0.5 * math.cos(math.pi * s_ / 0.09)
+                side = max(0.0, n.dot(inner) + 0.25) / 1.25
+                ph = 2.2 * noise.noise(p * 9.0)
+                wl = 0.024 if kind == 'elbow' else 0.03
+                f += (0.0042 if kind == 'elbow' else 0.0048) * env * side * math.sin(2 * math.pi * s_ / wl + ph)
+                f += 0.0012 * env * (1 - side) * math.sin(2 * math.pi * s_ / (wl * 1.6) + ph)
+        if z == 'shin':
+            top = ankles['L' if p.x > 0 else 'R']
+            h = p.z - top
+            if -0.01 < h < 0.11:
+                env = math.sin(math.pi * (h + 0.01) / 0.12)
+                f += 0.0035 * env * math.sin(2 * math.pi * h / 0.032 + 2.5 * noise.noise(p * 11.0) + 3 * p.x)
+        if z == 'torso':
+            h = p.z - belt
+            if 0.02 < h < 0.11:
+                env = math.sin(math.pi * (h - 0.02) / 0.09)
+                f += 0.0038 * env * math.sin(2 * math.pi * h / 0.028 + 2.8 * noise.noise(p * 10.0))
+            for s, sh in arms.items():
+                d = p - sh
+                if d.length < 0.16 and d.z < 0.02:
+                    kk = 1 if s == 'L' else -1
+                    u = Vector((-kk * 0.55, 0, -0.83))  # diagonal from the armpit towards the sternum/waist
+                    across = d - u * d.dot(u)
+                    env = max(0.0, 1 - d.length / 0.16) ** 1.5
+                    f += 0.0032 * env * math.sin(2 * math.pi * across.length / 0.04 + 1.5 * noise.noise(p * 8.0))
+        out[i] = max(-FOLD_MAX, min(FOLD_MAX, f))
+    return out
 
 
 def shell_piece(suit, rig, name, centre, radius, offset, thickness, mat, squash=(1, 1, 1)):
@@ -288,7 +416,9 @@ def _bmesh_object(name, bm, mat):
 
 
 def attach(ob, rig, bone, keep_world=True):
-    """Parent rigidly to a bone, keeping the object's rest-space placement."""
+    """Parent rigidly to a bone, keeping the object's rest-space placement (no-op when rig is None)."""
+    if rig is None:
+        return
     mw = ob.matrix_basis.copy()
     ob.parent = rig
     ob.parent_type = 'BONE'
@@ -416,6 +546,163 @@ def helmet(rig, role, head_centre, name='Helmet'):
     return parts
 
 
+HELMETS = {
+    # visor window: half-width (deg of yaw), bottom and top (unit-sphere z); visor coat; extras
+    'dome': dict(yaw=64, z0=-0.46, z1=0.44, scale=(0.142, 0.158, 0.165), lamps='side', resp=False, chin=False),
+    'halo': dict(yaw=80, z0=-0.62, z1=0.5, scale=(0.146, 0.162, 0.168), lamps='brow', resp='mask', chin=False),
+    'slot': dict(yaw=52, z0=-0.06, z1=0.3, scale=(0.14, 0.156, 0.163), lamps='crown', resp='module', chin=True),
+}
+
+
+def _sphere_part(name, scale, keep, mat, c, thickness, offset=1.0, bevel=0.0):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=72, v_segments=48, radius=1.0)
+    drop = [f for f in bm.faces if not all(keep(v.co) for v in f.verts)]
+    bmesh.ops.delete(bm, geom=drop, context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bmesh.ops.scale(bm, vec=Vector(scale), verts=bm.verts)
+    ob = _bmesh_object(name, bm, mat)
+    so = ob.modifiers.new('thick', 'SOLIDIFY')
+    so.thickness = thickness
+    so.offset = offset
+    so.use_even_offset = True
+    if bevel:
+        bv = ob.modifiers.new('bevel', 'BEVEL')
+        bv.width = bevel
+        bv.segments = 2
+        bv.limit_method = 'ANGLE'
+    ob.location = c
+    return ob
+
+
+def _cyl(name, r, depth, loc, direction, mat, segments=32, bevel=0.002):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=segments, radius1=r, radius2=r, depth=depth)
+    ob = _bmesh_object(name, bm, mat)
+    bv = ob.modifiers.new('bevel', 'BEVEL')
+    bv.width = bevel
+    bv.segments = 2
+    bv.limit_method = 'ANGLE'
+    bv.harden_normals = True
+    ob.location = loc
+    ob.rotation_euler = Vector((0, 0, 1)).rotation_difference(Vector(direction).normalized()).to_euler()
+    return ob
+
+
+def helmet2(rig, role, head_centre, variant='dome', name='Helmet'):
+    """Iteration 2 helmets: one design language (painted polymer shell, dark seals, brushed metal neck ring,
+    coated visor in a rubber frame), three variants that differ in visor window, lighting and respiratory kit.
+    No variant shows an uncovered face: dome/slot visors are opaque coatings; the halo visor is tinted and covers
+    a hood and a respirator mask."""
+    R = ROLES[role]
+    H = HELMETS[variant]
+    c = Vector(head_centre)
+    sx, sy, sz = H['scale']
+    shell_mat = M.painted(f'helmet-{role}', R['shell'])
+    dark = M.rubber('seal', (0.02, 0.02, 0.022))
+    trim = M.painted('helmet-trim', (0.06, 0.062, 0.066), rough=0.4)
+    metal = M.metal('ring-metal', (0.55, 0.56, 0.58), rough=0.32)
+    led = M.emissive(f'led-{role}', R['light'], 7)
+    visor_kind = 'tinted' if variant == 'halo' else R['visor']
+    visor_mat = M.visor(f'visor-{role}-{visor_kind}', visor_kind)
+    parts = []
+
+    def in_visor(p, margin=0.0):
+        yaw = math.degrees(math.atan2(p.x, -p.y))
+        return -p.y > 0 and abs(yaw) < H['yaw'] + margin and H['z0'] - margin / 100 < p.z < H['z1'] + margin / 100
+
+    neck_cut = -0.72
+    parts.append(_sphere_part(name, H['scale'], lambda p: not in_visor(p) and p.z > neck_cut, shell_mat, c, 0.012, 1.0, 0.004))
+    # visor slightly proud of the shell opening, framed by a rubber gasket
+    parts.append(_sphere_part(name + 'Visor', (sx * 1.04, sy * 1.04, sz * 1.02), lambda p: in_visor(p, 4), visor_mat, c, 0.004, 0.0))
+    parts.append(_sphere_part(name + 'Frame', (sx * 1.09, sy * 1.085, sz * 1.065), lambda p: in_visor(p, 13) and not in_visor(p, 1.5), dark, c, 0.008, 0.0, 0.002))
+    # a second shell layer: brow guard over the visor top, two side panels with a seam groove
+    parts.append(_sphere_part(name + 'Brow', (sx * 1.1, sy * 1.1, sz * 1.08),
+                              lambda p: -p.y > -0.25 and H['z1'] + 0.06 < p.z < H['z1'] + 0.3 and abs(math.degrees(math.atan2(p.x, -p.y))) < H['yaw'] + 25,
+                              trim, c, 0.009, 1.0, 0.003))
+    for k in (-1, 1):
+        parts.append(_sphere_part(name + f'Side{k}', (sx * 1.085, sy * 1.07, sz * 1.06),
+                                  (lambda kk: lambda p: p.x * kk > 0.82 and -0.55 < p.z < 0.35)(k), trim, c, 0.006, 1.0, 0.002))
+    if H['chin']:
+        parts.append(_sphere_part(name + 'Chin', (sx * 1.1, sy * 1.12, sz * 1.08),
+                                  lambda p: -p.y > 0.25 and -0.66 < p.z < H['z0'] - 0.03 and abs(math.degrees(math.atan2(p.x, -p.y))) < 70,
+                                  shell_mat, c, 0.012, 1.0, 0.004))
+    # neck ring: metal collar with a rubber seal above it
+    for nm, rr, mr, mat, dz in (('Ring', 0.128, 0.019, metal, -0.172), ('Seal', 0.122, 0.012, dark, -0.15)):
+        bpy.ops.mesh.primitive_torus_add(major_radius=rr, minor_radius=mr, major_segments=64, minor_segments=16)
+        ring = bpy.context.active_object
+        ring.name = name + nm
+        ring.data.materials.append(mat)
+        for p_ in ring.data.polygons:
+            p_.use_smooth = True
+        ring.scale = (1.0, 1.1, 1.5 if nm == 'Ring' else 1.0)
+        ring.location = c + Vector((0, 0.008, dz))
+        bpy.context.view_layer.update()
+        ring.matrix_basis = ring.matrix_world.copy()
+        parts.append(ring)
+    # lighting
+    if H['lamps'] == 'side':
+        for k in (-1, 1):
+            parts.append(rounded_box(name + f'Lamp{k}', (0.024, 0.064, 0.028), c + Vector((k * sx * 1.07, -0.02, 0.02)), dark, bevel=0.007))
+            parts.append(rounded_box(name + f'Led{k}', (0.004, 0.044, 0.007), c + Vector((k * (sx * 1.07 + 0.013), -0.03, 0.02)), led, bevel=0.0015))
+    elif H['lamps'] == 'brow':
+        cu = bpy.data.curves.new(name + 'LightStrip', 'CURVE')
+        cu.dimensions = '3D'
+        cu.bevel_depth = 0.0028
+        sp = cu.splines.new('POLY')
+        zz = H['z1'] + 0.085
+        pts_ = []
+        for k in range(31):
+            yaw = math.radians(-(H['yaw'] + 10) + 2 * (H['yaw'] + 10) * k / 30)
+            r = math.sqrt(max(0.0, 1 - zz * zz))
+            pts_.append(Vector((r * math.sin(yaw) * sx * 1.125, -r * math.cos(yaw) * sy * 1.125, zz * sz * 1.1)))
+        sp.points.add(len(pts_) - 1)
+        for q, p_ in zip(sp.points, pts_):
+            q.co = (*p_, 1)
+        ob = bpy.data.objects.new(name + 'LightStrip', cu)
+        bpy.context.collection.objects.link(ob)
+        ob.data.materials.append(led)
+        ob.location = c
+        parts.append(ob)
+    else:  # crown lamp
+        parts.append(rounded_box(name + 'CrownLamp', (0.07, 0.034, 0.026), c + Vector((0, -sy * 0.62, sz * 0.86)), dark, bevel=0.008, rot=(math.radians(-30), 0, 0)))
+        parts.append(rounded_box(name + 'CrownLed', (0.054, 0.004, 0.012), c + Vector((0, -sy * 0.62 - 0.018, sz * 0.86 - 0.008)), led, bevel=0.0015, rot=(math.radians(-30), 0, 0)))
+    # respiratory equipment
+    if H['resp'] == 'mask':
+        mm = M.rubber('mask-rubber', (0.03, 0.031, 0.033))
+        parts.append(cap(name + 'Mask', (0.052, 0.045, 0.05), c + Vector((0, -0.085, -0.062)), mm, lambda x, y, z: y < -0.05, None, None, 0.006))
+        for k in (-1, 1):
+            parts.append(_cyl(name + f'Filter{k}', 0.021, 0.016, c + Vector((k * 0.05, -0.105, -0.08)), (k * 0.7, -1, -0.35), trim))
+    elif H['resp'] == 'module':
+        parts.append(rounded_box(name + 'Resp', (0.075, 0.04, 0.05), c + Vector((0, -sy * 1.1 - 0.008, -0.075)), trim, bevel=0.012))
+        for k in (-1, 1):
+            parts.append(_cyl(name + f'Filter{k}', 0.02, 0.022, c + Vector((k * 0.05, -sy * 0.98, -0.1)), (k * 0.8, -0.8, -0.3), dark))
+        parts.append(hose(name + 'RespHose', [c + Vector((0.03, -sy * 1.05, -0.1)), c + Vector((0.11, -0.06, -0.17)), c + Vector((0.12, 0.05, -0.22))], 0.011, M.rubber('hose', (0.05, 0.05, 0.055)), None, None))
+    # comms pod on the right side (all variants), seam ridge on top
+    parts.append(_cyl(name + 'Comms', 0.03, 0.014, c + Vector((-sx * 1.1, 0.012, -0.01)), (-1, 0, 0), trim))
+    cu = bpy.data.curves.new(name + 'Ridge', 'CURVE')
+    cu.dimensions = '3D'
+    cu.bevel_depth = 0.006
+    cu.bevel_resolution = 3
+    sp = cu.splines.new('POLY')
+    pts_ = []
+    for k in range(25):
+        t = math.radians(52 + 100 * k / 24)
+        pts_.append(Vector((0, -sy * 1.02 * math.cos(t), sz * 1.02 * math.sin(t))))
+    sp.points.add(len(pts_) - 1)
+    for q, p_ in zip(sp.points, pts_):
+        q.co = (*p_, 1)
+    ridge = bpy.data.objects.new(name + 'Ridge', cu)
+    bpy.context.collection.objects.link(ridge)
+    ridge.data.materials.append(shell_mat)
+    ridge.location = c
+    parts.append(ridge)
+    for p in parts:
+        if p.parent is None:
+            attach(p, rig, 'head')
+    return parts
+
+
 def text_plate(name, text, size, loc, rot, mat):
     cu = bpy.data.curves.new(name, 'FONT')
     cu.body = text
@@ -454,14 +741,19 @@ def modules(rig, suit, role):
         # hoses from the unit to the helmet ring
         for s in (-1, 1):
             out.append(hose(f'Hose{s}', [back + Vector((s * 0.11, 0.12, 0.17)), back + Vector((s * 0.15, 0.04, 0.28)), b['neck01'].head_local + Vector((s * 0.11, -0.01, 0.06))], 0.014, M.rubber('hose', (0.05, 0.05, 0.055)), rig, 'spine01'))
+    pts, kd = surface(suit)
     if 'chest-module' in mods:
-        u = rounded_box('ChestModule', (0.17, 0.05, 0.1), chest + Vector((0.0, -0.13, -0.05)), dark, bevel=0.01)
+        front = -0.13
+        if ITER >= 2:  # sit on the (draped) suit surface, not at a fixed offset from the skeleton
+            near = [p for p in pts if abs(p.x - chest.x) < 0.05 and abs(p.z - (chest.z - 0.05)) < 0.04 and p.y < chest.y]
+            if near:
+                front = min(p.y for p in near) - chest.y - 0.02
+        u = rounded_box('ChestModule', (0.17, 0.05, 0.1), chest + Vector((0.0, front, -0.05)), dark, bevel=0.01)
         attach(u, rig, 'spine02')
         out.append(u)
-        scr = rounded_box('ChestScreen', (0.08, 0.004, 0.035), chest + Vector((0.03, -0.157, -0.045)), led, bevel=0.002)
+        scr = rounded_box('ChestScreen', (0.08, 0.004, 0.035), chest + Vector((0.03, front - 0.027, -0.045)), led, bevel=0.002)
         attach(scr, rig, 'spine02')
         out.append(scr)
-    pts, kd = surface(suit)
     if 'chest-plate' in mods:
         out.append(cap('ChestPlate', (0.17, 0.07, 0.16), chest + Vector((0, -0.075, -0.01)), shell_mat, lambda x, y, z: y < -0.25 and z > -0.75, rig, 'spine02', 0.014))
     if 'belt' in mods:
@@ -489,11 +781,18 @@ def modules(rig, suit, role):
         k = 1 if s == 'L' else -1
         # glove cuffs (gauntlets) over the wrist
         w = b[f'lowerarm02.{s}']
-        p = w.head_local.lerp(w.tail_local, 0.86)
-        ax = (w.tail_local - w.head_local).normalized()
-        r = radius_at(pts, p, ax, 0.015, 0.055) + 0.004
+        ax = (w.tail_local - b[f'lowerarm01.{s}'].head_local).normalized()
+        if ITER >= 2:  # a rolled rim at the top of the gauntlet
+            p = w.tail_local - ax * 0.072
+            r = radius_at(pts, p, ax, 0.008, 0.055) + 0.0075
+            depth = 0.014
+        else:
+            p = w.head_local.lerp(w.tail_local, 0.86)
+            ax = (w.tail_local - w.head_local).normalized()
+            r = radius_at(pts, p, ax, 0.015, 0.055) + 0.004
+            depth = 0.06
         bm = bmesh.new()
-        bmesh.ops.create_cone(bm, cap_ends=False, segments=40, radius1=r * 1.08, radius2=r, depth=0.06)
+        bmesh.ops.create_cone(bm, cap_ends=False, segments=40, radius1=r * (1.0 if ITER >= 2 else 1.08), radius2=r, depth=depth)
         cuff = _bmesh_object(f'Cuff{s}', bm, M.rubber('rubber-' + role, R['rubber']))
         sc_ = cuff.modifiers.new('thick', 'SOLIDIFY')
         sc_.thickness = 0.006
@@ -514,7 +813,12 @@ def modules(rig, suit, role):
             out.append(cap(f'ShinGuard{s}', (0.055, 0.04, 0.13), c + Vector((0, -r + 0.03, 0)), shell_mat, lambda x, y, z: y < -0.3, rig, f'lowerleg02.{s}', 0.01))
         out.extend(boot(suit, rig, pts, kd, s, M.painted('boot', (0.05, 0.05, 0.052), rough=0.5), M.rubber('sole', (0.02, 0.02, 0.02))))
     # role marking on the chest
-    tp = text_plate('Marking', R['marking'], 0.022, chest + Vector((-0.05, -0.152, 0.065)), (math.radians(90), 0, 0), M.paint_mark('mark', (0.85, 0.85, 0.8)))
+    my = -0.152
+    if ITER >= 2:
+        near = [p for p in pts if abs(p.x - (chest.x - 0.05)) < 0.03 and abs(p.z - (chest.z + 0.065)) < 0.02 and p.y < chest.y]
+        if near:
+            my = min(p.y for p in near) - chest.y - 0.002
+    tp = text_plate('Marking', R['marking'], 0.022, chest + Vector((-0.05, my, 0.065)), (math.radians(90), 0, 0), M.paint_mark('mark', (0.85, 0.85, 0.8)))
     attach(tp, rig, 'spine02')
     out.append(tp)
     return out
@@ -548,10 +852,12 @@ def surface(suit):
     from mathutils import kdtree
     me = suit.data
     vg = suit.vertex_groups['fae_inflate'].index
+    vf = suit.vertex_groups['fae_folds'].index if 'fae_folds' in suit.vertex_groups else None
     pts = []
     for v in me.vertices:
         w = next((g.weight for g in v.groups if g.group == vg), 0.0)
-        pts.append(v.co + v.normal * w * 0.04)
+        f = next((g.weight - 0.5 for g in v.groups if g.group == vf), 0.0) * 2 * FOLD_MAX if vf is not None else 0.0
+        pts.append(v.co + v.normal * (w * 0.04 + max(0.0, f)))
     kd = kdtree.KDTree(len(pts))
     for i, p in enumerate(pts):
         kd.insert(p, i)
@@ -707,7 +1013,7 @@ def band(suit, rig, pts, kd, name, z, height, gap, mat, bins=72):
     bv = ob.modifiers.new('bevel', 'BEVEL')
     bv.width = 0.003
     bv.segments = 2
-    skin_to_suit(ob, suit, kd, rig)
+    skin_to_suit(ob, suit, kd, rig, exclude=ARM_BONES)  # a belt never follows the hands resting next to it
     ob.modifiers.move(len(ob.modifiers) - 1, 0)  # armature first, then thickness
     return ob
 
@@ -842,9 +1148,158 @@ def head_centre(rig):
     return h.head_local.lerp(h.tail_local, 0.55) + Vector((0, -0.012, 0))
 
 
-def dress(rig, body, role):
+def palm_axis(rig, bone):
+    """Rest-space direction the inside of the hand faces at `bone` (local -Z of the MakeHuman hand bones; checked
+    by rendering the grip material in the hand lab)."""
+    return -rig.data.bones[bone].matrix_local.to_3x3().col[2].normalized()  # verified on hand-lab renders
+
+
+def _seg_dist(p, a, b):
+    ab = b - a
+    t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-9)))
+    return (p - (a + ab * t)).length
+
+
+def glove(body, suit, rig, role, s):
+    """Constructed glove (iteration 2): its own mesh cut from the body's hand, so fingers keep their separation;
+    a 1.8 mm shell, a grip palm, reinforced fingertips, a raised knuckle guard (real geometry, not bump) and a
+    gauntlet that rises over the sleeve. Weights come from the body, so it deforms with the hand rig."""
+    R = ROLES[role]
+    k = 1 if s == 'L' else -1
+    g = body.copy()
+    g.data = body.data.copy()
+    g.name = f'Glove{s}'
+    bpy.context.collection.objects.link(g)
+    g.modifiers.clear()
+    g.hide_render = g.hide_viewport = False
+    bones = rig.data.bones
+    wrist = bones[f'lowerarm02.{s}'].tail_local
+    fore_dir = (bones[f'lowerarm02.{s}'].tail_local - bones[f'lowerarm01.{s}'].head_local).normalized()
+    me = g.data
+    keep = set()
+    dom = {}
+    for v in me.vertices:
+        if v.co.x * k <= 0.05:
+            continue
+        b = _dominant(g, v) or ''
+        dom[v.index] = b
+        z = zone_of_bone(b)
+        along = (v.co - wrist).dot(fore_dir)  # < 0: towards the elbow
+        if z == 'hand' or (z == 'forearm' and along > -0.075):
+            keep.add(v.index)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    drop = [f for f in bm.faces if not all(v.index in keep for v in f.verts)]
+    bmesh.ops.delete(bm, geom=drop, context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.to_mesh(me)
+    bm.free()
+    sub = g.modifiers.new('sub', 'SUBSURF')
+    sub.levels = 1
+    bpy.context.view_layer.objects.active = g
+    bpy.ops.object.modifier_apply(modifier='sub')
+    me = g.data
+    # fields on the rest mesh: palm side, fingertip, knuckle guard, gauntlet ramp
+    mcp = [bones[f'finger{i}-1.{s}'].head_local for i in range(2, 6)]
+    f_palm, f_tip, f_knuck, lift = [], [], [], []
+    for v in me.vertices:
+        b = _dominant(g, v) or f'lowerarm02.{s}'
+        n = v.normal
+        along = (v.co - wrist).dot(fore_dir)
+        if zone_of_bone(b) == 'hand' and b.startswith(('finger', 'metacarpal', 'wrist')):
+            ax = palm_axis(rig, b if not b.startswith('wrist') else f'metacarpal3.{s}')
+            inside = n.dot(ax)
+        else:
+            inside = -1.0
+        f_palm.append(inside - 0.3 if along > 0.01 else -1.0)
+        if b.startswith('finger') and b.split('.')[0].endswith('-3'):
+            bb = bones[b]
+            t = (v.co - bb.head_local).dot((bb.tail_local - bb.head_local).normalized()) / bb.length
+            f_tip.append(t - 0.3)
+        else:
+            f_tip.append(-1.0)
+        d = min(_seg_dist(v.co, mcp[i], mcp[i + 1]) for i in range(3))
+        back = -inside if inside > -1.0 else -1.0
+        f_knuck.append(min(back - 0.35, 0.017 - d) if b.startswith(('finger', 'metacarpal')) else -1.0)
+        # gauntlet: from 1.8 mm on the hand to over the sleeve (suit forearm inflation 20 mm + 4 mm)
+        r = min(1.0, max(0.0, (-along - 0.005) / 0.03))
+        lift.append(0.0018 + r * r * (3 - 2 * r) * 0.0235)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    for key, vals in (('palm', f_palm), ('tip', f_tip), ('knuck', f_knuck), ('lift', lift)):
+        lay = bm.verts.layers.float.new(key)
+        for v in bm.verts:
+            v[lay] = vals[v.index]
+    for key in ('knuck', 'tip', 'palm'):
+        cut_iso(bm, key)
+    L = {key: bm.verts.layers.float[key] for key in ('palm', 'tip', 'knuck', 'lift')}
+    face_fields = [tuple(sum(v[L[key]] for v in f.verts) / len(f.verts) for key in ('palm', 'tip', 'knuck')) for f in bm.faces]
+    lifts = [v[L['lift']] + (0.0022 if v[L['knuck']] > 0 else 0.0) + (0.0006 if v[L['tip']] > 0 else 0.0) for v in bm.verts]
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    glove_col = tuple(c * 1.4 + 0.012 for c in R['rubber'])
+    mats = [M.rubber(f'glove-{role}', glove_col), M.fabric(f'glove-grip-{role}', tuple(c * 0.8 for c in R['rubber']), scale=3.0),
+            M.rubber(f'glove-tip-{role}', tuple(c * 0.75 for c in R['rubber'])), M.painted('knuckle-guard', (0.055, 0.057, 0.06), rough=0.42)]
+    for m in mats:
+        me.materials.append(m)
+    for p, (fp, ft, fk) in zip(me.polygons, face_fields):
+        p.material_index = 3 if fk > 0 else 2 if ft > 0 else 1 if fp > 0 else 0
+        p.use_smooth = True
+    vg = g.vertex_groups.new(name='fae_glove_lift')
+    for i, w in enumerate(lifts):
+        vg.add([i], min(1.0, w / 0.03), 'REPLACE')
+    d = g.modifiers.new('lift', 'DISPLACE')
+    d.direction = 'NORMAL'
+    d.mid_level = 0.0
+    d.strength = 0.03
+    d.vertex_group = 'fae_glove_lift'
+    a = g.modifiers.new('Armature', 'ARMATURE')
+    a.object = rig
+    a.use_deform_preserve_volume = True
+    sm = g.modifiers.new('smooth', 'SUBSURF')
+    sm.levels = 0
+    sm.render_levels = 1
+    g.parent = rig
+    return g
+
+
+def remove_hands(suit, rig):
+    """Iteration 2: the sleeve ends 5 cm before the wrist, under the glove's gauntlet (which reaches its full
+    over-sleeve height 3.5 cm before the wrist), so the cut edge is never visible; the gloves replace the hand zone."""
+    me = suit.data
+    bones = rig.data.bones
+    cut = set()
+    for v in me.vertices:
+        z = zone_of_bone(_dominant(suit, v) or '')
+        if z == 'hand':
+            cut.add(v.index)
+        elif z == 'forearm':
+            s = 'L' if v.co.x > 0 else 'R'
+            wrist = bones[f'lowerarm02.{s}'].tail_local
+            ax = (wrist - bones[f'lowerarm01.{s}'].head_local).normalized()
+            if (v.co - wrist).dot(ax) > -0.05:
+                cut.add(v.index)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if any(v.index in cut for v in f.verts)], context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+
+
+def dress(rig, body, role, variant=None):
     suit, zones = build_suit(body, rig, role)
-    parts = helmet(rig, role, head_centre(rig))
+    gloves = []
+    if ITER >= 2:
+        remove_hands(suit, rig)
+        gloves = [glove(body, suit, rig, role, s) for s in 'LR']
+    if ITER >= 2:
+        parts = gloves + helmet2(rig, role, head_centre(rig), variant or ROLES[role]['helmet'])
+    else:
+        parts = helmet(rig, role, head_centre(rig))
     parts += modules(rig, suit, role)
     pts, kd = surface(suit)
     parts += details(suit, rig, role, pts, kd)
