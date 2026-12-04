@@ -60,6 +60,228 @@
         "duration": 43.2
       },
       "finishedAt": "2026-12-03T16:53:17.742Z"
+    },
+    {
+      "runId": "2026-12-04T04-08-16-658Z",
+      "startedAt": "2026-12-04T04:08:16.670Z",
+      "status": "awaiting-approval",
+      "quality": "draft",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.088
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.006
+        },
+        "framing": {
+          "status": "done",
+          "seconds": 6.424
+        },
+        "render": {
+          "status": "done",
+          "seconds": 147.243
+        },
+        "audio": {
+          "status": "done",
+          "seconds": 13.972
+        },
+        "captions": {
+          "status": "done",
+          "seconds": 0.051
+        },
+        "compose": {
+          "status": "done",
+          "seconds": 18.944
+        },
+        "qc": {
+          "status": "done",
+          "seconds": 34.787
+        },
+        "film-approval": {
+          "status": "awaiting",
+          "detail": "run: npm run fae -- approve archive-002-the-unsent-reply film"
+        }
+      },
+      "scriptApproved": false,
+      "specHash": "3c6af7cb5682a289",
+      "engine": {
+        "engine": "0.3.0",
+        "git": "12fdf5ef938e",
+        "dirty": false,
+        "runtime": "97a4bee1eee529a1",
+        "node": "v22.23.5",
+        "engines": {
+          "story": "2.1.0",
+          "render": "2.0.0",
+          "character": "2.1.0",
+          "audio": "2.0.0",
+          "editing": "1.2.0",
+          "qc": "2.1.0",
+          "models": "1.0.0"
+        }
+      },
+      "timing": {
+        "render": {
+          "rendered": [
+            "S02",
+            "S04",
+            "S03",
+            "S09",
+            "S07",
+            "S06",
+            "S10",
+            "S05",
+            "S01",
+            "S08"
+          ],
+          "cached": [],
+          "framesRendered": 1179,
+          "seconds": 147.242,
+          "workers": 3,
+          "limitedBy": "cpu",
+          "msPerFrame": 351
+        }
+      },
+      "narration": {
+        "provider": "kokoro",
+        "override": false,
+        "tiers": [
+          "neural"
+        ],
+        "production": true
+      },
+      "qc": "pass",
+      "production": {
+        "state": "blocked",
+        "blockers": [
+          "draft quality — not a delivery render",
+          "script not approved by the user (unapproved draft run)"
+        ]
+      },
+      "output": {
+        "file": "output/archive-002-the-unsent-reply/final/archive-002-the-unsent-reply.draft.mp4",
+        "sha256": "862d58d215cd5835225fa3392380acc846cc0db2a082fed020b544320f91aad7",
+        "bytes": 39994247,
+        "duration": 38.4
+      },
+      "finishedAt": "2026-12-04T04:11:58.355Z"
+    },
+    {
+      "runId": "2026-12-04T04-18-04-907Z",
+      "startedAt": "2026-12-04T04:18:04.920Z",
+      "status": "succeeded",
+      "quality": "draft",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.092
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.007
+        },
+        "framing": {
+          "status": "done",
+          "seconds": 6.808
+        },
+        "render": {
+          "status": "done",
+          "seconds": 0.522
+        },
+        "audio": {
+          "status": "done",
+          "seconds": 5.693
+        },
+        "captions": {
+          "status": "done",
+          "seconds": 0.048
+        },
+        "compose": {
+          "status": "done",
+          "seconds": 19.346
+        },
+        "qc": {
+          "status": "done",
+          "seconds": 33.683
+        },
+        "film-approval": {
+          "status": "not-applicable",
+          "detail": "draft film: for review only; only a final-quality film can be approved"
+        }
+      },
+      "scriptApproved": false,
+      "specHash": "3c6af7cb5682a289",
+      "engine": {
+        "engine": "0.3.0",
+        "git": "12fdf5ef938e",
+        "dirty": true,
+        "runtime": "97a4bee1eee529a1",
+        "node": "v22.23.5",
+        "engines": {
+          "story": "2.1.0",
+          "render": "2.0.0",
+          "character": "2.1.0",
+          "audio": "2.0.0",
+          "editing": "1.2.1",
+          "qc": "2.1.0",
+          "models": "1.0.0"
+        }
+      },
+      "timing": {
+        "render": {
+          "rendered": [],
+          "cached": [
+            "S01",
+            "S02",
+            "S03",
+            "S04",
+            "S05",
+            "S06",
+            "S07",
+            "S08",
+            "S09",
+            "S10"
+          ],
+          "framesRendered": 0,
+          "seconds": 0.001,
+          "workers": 1,
+          "limitedBy": "pending",
+          "msPerFrame": null
+        }
+      },
+      "narration": {
+        "provider": "kokoro",
+        "override": false,
+        "tiers": [
+          "neural"
+        ],
+        "production": true
+      },
+      "qc": "pass",
+      "production": {
+        "state": "blocked",
+        "blockers": [
+          "draft quality — not a delivery render",
+          "script not approved by the user (unapproved draft run)"
+        ]
+      },
+      "output": {
+        "file": "output/archive-002-the-unsent-reply/final/archive-002-the-unsent-reply.draft.mp4",
+        "sha256": "91c3241490aca4f60388cf1c40893e71433cad1e012e4e5b506b9b36cafddacb",
+        "bytes": 39988013,
+        "duration": 38.4
+      },
+      "finishedAt": "2026-12-04T04:19:11.257Z"
     }
   ]
 }

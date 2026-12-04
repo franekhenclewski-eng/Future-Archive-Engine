@@ -372,6 +372,118 @@
       },
       "error": "final quality needs the user to approve the script for the current spec (npm run fae -- approve <id> script) — spec hash d39c79f56dc7c619, script: projects/archive-001-the-last-signal/script.md",
       "finishedAt": "2026-12-03T22:08:50.650Z"
+    },
+    {
+      "runId": "2026-12-04T04-04-27-759Z",
+      "startedAt": "2026-12-04T04:04:27.773Z",
+      "status": "awaiting-approval",
+      "quality": "draft",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.095
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.007
+        },
+        "framing": {
+          "status": "done",
+          "seconds": 5.408
+        },
+        "render": {
+          "status": "done",
+          "seconds": 129.414
+        },
+        "audio": {
+          "status": "done",
+          "seconds": 10.984
+        },
+        "captions": {
+          "status": "done",
+          "seconds": 0.092
+        },
+        "compose": {
+          "status": "done",
+          "seconds": 38.099
+        },
+        "qc": {
+          "status": "done",
+          "seconds": 43.633
+        },
+        "film-approval": {
+          "status": "awaiting",
+          "detail": "run: npm run fae -- approve archive-001-the-last-signal film"
+        }
+      },
+      "scriptApproved": false,
+      "specHash": "b346f3dc2b2b1248",
+      "engine": {
+        "engine": "0.3.0",
+        "git": "5edcceb0007a",
+        "dirty": true,
+        "runtime": "97a4bee1eee529a1",
+        "node": "v22.23.5",
+        "engines": {
+          "story": "2.1.0",
+          "render": "2.0.0",
+          "character": "2.1.0",
+          "audio": "2.0.0",
+          "editing": "1.2.0",
+          "qc": "2.1.0",
+          "models": "1.0.0"
+        }
+      },
+      "timing": {
+        "render": {
+          "rendered": [
+            "S02",
+            "S03",
+            "S10",
+            "S08",
+            "S04",
+            "S11",
+            "S01",
+            "S06",
+            "S05",
+            "S07",
+            "S09"
+          ],
+          "cached": [],
+          "framesRendered": 1323,
+          "seconds": 129.412,
+          "workers": 3,
+          "limitedBy": "cpu",
+          "msPerFrame": 268
+        }
+      },
+      "narration": {
+        "provider": "kokoro",
+        "override": false,
+        "tiers": [
+          "neural"
+        ],
+        "production": true
+      },
+      "qc": "pass",
+      "production": {
+        "state": "blocked",
+        "blockers": [
+          "draft quality — not a delivery render",
+          "script not approved by the user (unapproved draft run)"
+        ]
+      },
+      "output": {
+        "file": "output/archive-001-the-last-signal/final/archive-001-the-last-signal.draft.mp4",
+        "sha256": "7d15e1a2a0821b3da516e67a268f5ddf5be29307ce90ff6db543e4046b651e85",
+        "bytes": 63481444,
+        "duration": 43.2
+      },
+      "finishedAt": "2026-12-04T04:08:15.696Z"
     }
   ]
 }

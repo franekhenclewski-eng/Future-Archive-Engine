@@ -124,7 +124,7 @@ Insert: the machined serial plate on the device base. HALDEN INSTRUMENTS · MODE
 
 ### S08 · ESCALATION · 0:27.4–0:31.8 (4.4s)
 
-Handheld, canted: the lights stutter, the alarm beacon starts turning, the terminal switches to a countdown; the lead turns from the console toward the device.
+Handheld, canted: the lights stutter, the alarm beacon starts turning, the terminal switches to a countdown; the lead turns from the console toward the device; the tech stands by the note desk at frame left, eyes on the device.
 
 - **Camera:** medium, 32mm, dolly, handheld, roll -4°
 - **Place / light:** lab-interior · anomaly

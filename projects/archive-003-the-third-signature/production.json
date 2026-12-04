@@ -1,0 +1,228 @@
+{
+  "project": "archive-003-the-third-signature",
+  "approvals": {},
+  "history": [
+    {
+      "runId": "2026-12-04T04-11-59-415Z",
+      "startedAt": "2026-12-04T04:11:59.426Z",
+      "status": "succeeded",
+      "quality": "draft",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.08
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.006
+        },
+        "framing": {
+          "status": "done",
+          "seconds": 6.223
+        },
+        "render": {
+          "status": "done",
+          "seconds": 159.586
+        },
+        "audio": {
+          "status": "done",
+          "seconds": 12.974
+        },
+        "captions": {
+          "status": "done",
+          "seconds": 0.048
+        },
+        "compose": {
+          "status": "done",
+          "seconds": 20.435
+        },
+        "qc": {
+          "status": "done",
+          "seconds": 37.097
+        },
+        "film-approval": {
+          "status": "not-applicable",
+          "detail": "draft film: for review only; only a final-quality film can be approved"
+        }
+      },
+      "scriptApproved": false,
+      "specHash": "f5ffc37d81aaa7bd",
+      "engine": {
+        "engine": "0.3.0",
+        "git": "12fdf5ef938e",
+        "dirty": true,
+        "runtime": "97a4bee1eee529a1",
+        "node": "v22.23.5",
+        "engines": {
+          "story": "2.1.0",
+          "render": "2.0.0",
+          "character": "2.1.0",
+          "audio": "2.0.0",
+          "editing": "1.2.0",
+          "qc": "2.1.0",
+          "models": "1.0.0"
+        }
+      },
+      "timing": {
+        "render": {
+          "rendered": [
+            "S02",
+            "S09",
+            "S03",
+            "S05",
+            "S04",
+            "S10",
+            "S06",
+            "S01",
+            "S07",
+            "S08"
+          ],
+          "cached": [],
+          "framesRendered": 1167,
+          "seconds": 159.583,
+          "workers": 3,
+          "limitedBy": "cpu",
+          "msPerFrame": 378
+        }
+      },
+      "narration": {
+        "provider": "kokoro",
+        "override": false,
+        "tiers": [
+          "neural"
+        ],
+        "production": true
+      },
+      "qc": "warn",
+      "production": {
+        "state": "blocked",
+        "blockers": [
+          "draft quality — not a delivery render",
+          "script not approved by the user (unapproved draft run)"
+        ]
+      },
+      "output": {
+        "file": "output/archive-003-the-third-signature/final/archive-003-the-third-signature.draft.mp4",
+        "sha256": "d96433c57c740e683364ab668f20e6cfc8e9a74cbbcb259135a38ab95375f96c",
+        "bytes": 46731144,
+        "duration": 38
+      },
+      "finishedAt": "2026-12-04T04:15:56.064Z"
+    },
+    {
+      "runId": "2026-12-04T04-19-12-010Z",
+      "startedAt": "2026-12-04T04:19:12.021Z",
+      "status": "succeeded",
+      "quality": "draft",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.083
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.006
+        },
+        "framing": {
+          "status": "done",
+          "seconds": 5.562
+        },
+        "render": {
+          "status": "done",
+          "seconds": 0.591
+        },
+        "audio": {
+          "status": "done",
+          "seconds": 4.54
+        },
+        "captions": {
+          "status": "done",
+          "seconds": 0.048
+        },
+        "compose": {
+          "status": "done",
+          "seconds": 20.26
+        },
+        "qc": {
+          "status": "done",
+          "seconds": 34.395
+        },
+        "film-approval": {
+          "status": "not-applicable",
+          "detail": "draft film: for review only; only a final-quality film can be approved"
+        }
+      },
+      "scriptApproved": false,
+      "specHash": "f5ffc37d81aaa7bd",
+      "engine": {
+        "engine": "0.3.0",
+        "git": "12fdf5ef938e",
+        "dirty": true,
+        "runtime": "97a4bee1eee529a1",
+        "node": "v22.23.5",
+        "engines": {
+          "story": "2.1.0",
+          "render": "2.0.0",
+          "character": "2.1.0",
+          "audio": "2.0.0",
+          "editing": "1.2.1",
+          "qc": "2.1.0",
+          "models": "1.0.0"
+        }
+      },
+      "timing": {
+        "render": {
+          "rendered": [],
+          "cached": [
+            "S01",
+            "S02",
+            "S03",
+            "S04",
+            "S05",
+            "S06",
+            "S07",
+            "S08",
+            "S09",
+            "S10"
+          ],
+          "framesRendered": 0,
+          "seconds": 0.001,
+          "workers": 1,
+          "limitedBy": "pending",
+          "msPerFrame": null
+        }
+      },
+      "narration": {
+        "provider": "kokoro",
+        "override": false,
+        "tiers": [
+          "neural"
+        ],
+        "production": true
+      },
+      "qc": "warn",
+      "production": {
+        "state": "blocked",
+        "blockers": [
+          "draft quality — not a delivery render",
+          "script not approved by the user (unapproved draft run)"
+        ]
+      },
+      "output": {
+        "file": "output/archive-003-the-third-signature/final/archive-003-the-third-signature.draft.mp4",
+        "sha256": "acb310df4f311cc953eb7117acb9c9eef0863d7a4704426d03caf53ab687f482",
+        "bytes": 46714554,
+        "duration": 38
+      },
+      "finishedAt": "2026-12-04T04:20:17.660Z"
+    }
+  ]
+}
