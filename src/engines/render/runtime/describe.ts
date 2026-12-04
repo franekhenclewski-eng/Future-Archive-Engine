@@ -3,7 +3,12 @@
  *
  *  sampleFrame(state, frame) → camera, lights, exposure and fog exactly as the Three.js render of that frame sees them
  *  exportSet(state, frame)   → GLB of the static set (environment + props) at that frame: no characters, no lights,
- *                              no cameras, no particles/sprites (backend-specific effects are rebuilt there)
+ *                              no cameras, no particles/sprites/lines (backend-specific effects are rebuilt there)
+ *
+ * Custom shaders (THREE.ShaderMaterial) have no glTF form: exported as-is they arrive as opaque white. A mesh with
+ * one is exported only through its `userData.exportMaterial()` substitute (a standard material that carries what
+ * glTF can: colour, emission); otherwise it is left out and listed in `skipped` with `userData.exportNote` (fake
+ * atmospherics such as haze cones and sky domes, which the other backend makes natively: fog volume, world colour).
  *
  * Nothing here changes what the Three.js backend renders: the export hides objects only for the duration of the
  * export and restores their visibility.
@@ -20,6 +25,8 @@ export interface DescribeState {
   focus: (() => number) | null;
   fStop: number;
   exposure: number;
+  /** diffuse light of the environment probe (EnvironmentProbe.ambient); absent without a probe */
+  ambientProbe?: () => [number, number, number];
 }
 
 const v3 = (v: THREE.Vector3 | THREE.Color): [number, number, number] => (v instanceof THREE.Color ? [round(v.r), round(v.g), round(v.b)] : [round(v.x), round(v.y), round(v.z)]);
@@ -76,25 +83,60 @@ export function sampleFrame(s: DescribeState, frame: number): FrameSample {
   const bg = s.scene.background instanceof THREE.Color ? s.scene.background : s.scene.fog ? s.scene.fog.color : new THREE.Color(0, 0, 0);
   const fog = s.scene.fog;
   const fogDensity = fog instanceof THREE.FogExp2 ? fog.density : fog instanceof THREE.Fog ? 2 / Math.max(1, fog.far) : 0;
-  return { frame, camera, lights, exposure: round(s.exposure), background: v3(bg), fogDensity: round(fogDensity) };
+  const probe = s.ambientProbe?.();
+  return {
+    frame,
+    camera,
+    lights,
+    exposure: round(s.exposure),
+    background: v3(bg),
+    fogDensity: round(fogDensity),
+    ...(probe ? { ambientProbe: probe.map(round) as [number, number, number] } : {}),
+  };
 }
+
+const isShader = (m: THREE.Material | THREE.Material[]) => (Array.isArray(m) ? m : [m]).some((x) => (x as THREE.ShaderMaterial).isShaderMaterial);
 
 /** Objects a GLB of the set must not contain. */
 function excluded(o: THREE.Object3D): boolean {
   if (o.userData?.cast) return true; // character roots (the other backend builds its own characters)
   if ((o as THREE.Light).isLight || (o as THREE.Camera).isCamera) return true;
   if ((o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite || (o as THREE.Line).isLine) return true;
+  if ((o as THREE.Mesh).isMesh && isShader((o as THREE.Mesh).material) && typeof o.userData?.exportMaterial !== 'function') return true;
   return false;
 }
 
-export async function exportSet(s: DescribeState): Promise<{ glb: string; meshes: number }> {
+export interface SetExport {
+  glb: string;
+  meshes: number;
+  /** custom-shader meshes exported through their substitute material */
+  substituted: string[];
+  /** visible objects left out because glTF cannot carry them (with the reason) */
+  skipped: string[];
+}
+
+export async function exportSet(s: DescribeState): Promise<SetExport> {
   const hidden: THREE.Object3D[] = [];
+  const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+  const skipped = new Map<string, number>();
+  const substituted = new Map<string, number>();
+  const count = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
   s.scene.traverse((o) => {
-    if (o !== s.scene && o.visible && excluded(o)) {
+    if (o === s.scene || !o.visible) return;
+    if (excluded(o)) {
       hidden.push(o);
       o.visible = false;
+      if ((o as THREE.Mesh).isMesh && !o.userData?.cast) count(skipped, `custom shader: ${o.userData?.exportNote ?? o.name ?? 'unnamed'}`);
+      return;
+    }
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && isShader(mesh.material)) {
+      swapped.push([mesh, mesh.material]);
+      mesh.material = (o.userData.exportMaterial as () => THREE.Material)();
+      count(substituted, o.userData.exportNote ?? o.name ?? 'unnamed');
     }
   });
+  const list = (m: Map<string, number>) => [...m].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k));
   let meshes = 0;
   s.scene.traverseVisible((o) => {
     if ((o as THREE.Mesh).isMesh) meshes++;
@@ -105,8 +147,12 @@ export async function exportSet(s: DescribeState): Promise<{ glb: string; meshes
     const bytes = new Uint8Array(buf);
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return { glb: btoa(bin), meshes };
+    return { glb: btoa(bin), meshes, substituted: list(substituted), skipped: list(skipped) };
   } finally {
     for (const o of hidden) o.visible = true;
+    for (const [m, mat] of swapped) {
+      (m.material as THREE.Material).dispose();
+      m.material = mat;
+    }
   }
 }

@@ -6,7 +6,8 @@ import { loadRenderConfig, cyclesEnabled, RenderConfig } from '../src/core/confi
 import { SceneContract, SCENE_CONTRACT_VERSION } from '../src/core/scene-contract.js';
 import { chooseDevice, cyclesBlockers, parseBlenderVersion, profileFor, renderSize, resolveCharacters, versionAtLeast } from '../src/engines/cycles/index.js';
 import { backendChecks, backendIssues, cyclesCandidates } from '../src/pipeline/backends.js';
-import { BODY, BODY_SOURCE, MEASURED_BODY, reachIssues } from '../src/pipeline/staging.js';
+import { BODY, BODY_SOURCE, measuredBody, reachIssues } from '../src/pipeline/staging.js';
+import { MEASUREMENTS_FILE, loadMeasurements, staleMeasurements } from '../src/pipeline/reference-measurements.js';
 import { characters, identityHash } from '../src/engines/character/index.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
 import { estimateFilm, loadBenchmarks, type RenderBenchmarks } from '../src/pipeline/estimate.js';
@@ -302,9 +303,30 @@ describe('staging: reach', () => {
     expect(reachIssues(s)).toHaveLength(1);
   });
 
-  it('uses measured proportions per identity', () => {
-    expect(MEASURED_BODY['researcher-hb04'].reach).toBeLessThan(BODY.reach);
-    expect(BODY_SOURCE).toMatch(/measured/);
+  it('uses the neutral-pose reference measurements per identity', () => {
+    const r = measuredBody(characters['researcher-hb04'])!;
+    const o = measuredBody(characters['operator-ops11'])!;
+    expect(r.reach).toBeLessThan(o.reach); // the researcher body has proportionally shorter arms
+    for (const b of [r, o]) {
+      expect(b.shoulderHeight).toBeGreaterThan(0.78);
+      expect(b.shoulderHeight).toBeLessThan(0.86);
+      expect(b.reach).toBeGreaterThan(0.36);
+      expect(b.reach).toBeLessThan(0.45);
+    }
+    expect(measuredBody(characters['ilse-maren'])).toBeNull(); // no cinematic build: the fallback BODY applies
+    expect(BODY.reach).toBeGreaterThan(0.36);
+    expect(BODY_SOURCE).toMatch(/P0/);
+  });
+
+  it(`${MEASUREMENTS_FILE} is measured for the current identities (else: fae characters measure)`, () => {
+    expect(staleMeasurements()).toEqual([]);
+    const m = loadMeasurements();
+    expect(m.pose).toMatch(/^P0/);
+    for (const [id, c] of Object.entries(m.characters)) {
+      expect(c.metres.height).toBe(characters[id].height);
+      expect(Math.abs(c.metres.bodyMeshHeight - c.metres.height)).toBeLessThan(0.03);
+      expect(c.metres.reach).toBeCloseTo(c.metres.upperArm + c.metres.forearm + c.metres.handIndex, 3);
+    }
   });
 
   it('ignores walking characters and actions without contact', () => {

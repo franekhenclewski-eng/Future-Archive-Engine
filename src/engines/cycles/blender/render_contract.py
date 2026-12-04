@@ -32,6 +32,7 @@ import acting  # noqa: E402
 import builder  # noqa: E402
 import hardware  # noqa: E402
 import locomotion  # noqa: E402
+import materials  # noqa: E402
 import pose  # noqa: E402
 
 CONTRACT_MAJOR = 1
@@ -172,6 +173,10 @@ def apply_world(samples):
             ground = sum((Vector(h.get('groundColor', h['color'])) * h['intensity'] for h in hemi), Vector((0, 0, 0)))
             amb = (sky + ground) * 0.5 / math.pi * GAIN['hemisphere']
             col = amb
+            strength = 1.0
+        if s.get('ambientProbe'):
+            # the Three.js environment probe's diffuse term (contract 1.1.0): uniform world radiance, added
+            col = col * strength + Vector(s['ambientProbe'])
             strength = 1.0
         bg.inputs['Color'].default_value = (*col, 1)
         bg.inputs['Strength'].default_value = strength
@@ -345,6 +350,10 @@ def build_character(c, fps, n_frames, floor_y, contact_log):
     except KeyError:
         warn(f"{c['cast']}: {c['characterId']} missing from identities.json (built from the contract record)")
     rig, suit, _ = builder.build(c['characterId'], name=c['cast'], record=rec)
+    if os.environ.get('FAE_CYCLES_SPEC_MATERIALS') == '1':
+        # parity check only: draw the character with exactly the shared material specification (what Three.js gets)
+        worn = [o for o in bpy.data.objects if o.parent == rig or o.find_armature() == rig]
+        print(f"FAE_SPEC_MATERIALS {c['cast']} slots={materials.spec_materials(worn)}", flush=True)
     tr = c['track']
     p0 = zup(tr[0]['position'])
     rig.rotation_mode = 'XYZ'
@@ -415,7 +424,43 @@ def configure(contract, profile):
         sc.view_settings.keyframe_insert('exposure', frame=s['frame'] + 1)
     sc.render.image_settings.file_format = 'PNG'
     sc.render.image_settings.color_mode = 'RGB'
+    bloom = (contract.get('post') or {}).get('bloom')
+    if bloom and bloom['strength'] > 0:
+        apply_bloom(sc, bloom)
     return w, h
+
+
+def _set(node, name, value):
+    """Glare settings are node inputs from Blender 4.5 on, node properties before."""
+    if name in node.inputs:
+        node.inputs[name].default_value = value
+        return True
+    attr = name.lower().replace(' ', '_')
+    if hasattr(node, attr):
+        setattr(node, attr, value)
+        return True
+    return False
+
+
+def apply_bloom(sc, bloom):
+    """The shared grade's bloom (contract.post.bloom, from the Three.js UnrealBloomPass settings): highlights above
+    `threshold` in scene-linear radiance (before the view transform and exposure, as in the Three.js composer)
+    are blurred and added. Blender's Bloom glare is the nearest equivalent; strength and size are mapped directly
+    (radius 0..1 -> size 0..1 of the image) and calibrated by the parity sheets, not derived."""
+    sc.use_nodes = True
+    nt = sc.node_tree
+    rl = next((n for n in nt.nodes if n.type == 'R_LAYERS'), None) or nt.nodes.new('CompositorNodeRLayers')
+    comp = next((n for n in nt.nodes if n.type == 'COMPOSITE'), None) or nt.nodes.new('CompositorNodeComposite')
+    g = nt.nodes.new('CompositorNodeGlare')
+    g.glare_type = 'BLOOM'
+    if hasattr(g, 'quality'):
+        g.quality = 'HIGH'
+    _set(g, 'Threshold', bloom['threshold'])
+    _set(g, 'Strength', bloom['strength']) or _set(g, 'Mix', bloom['strength'] * 2 - 1)
+    _set(g, 'Size', bloom['radius']) or _set(g, 'Size', max(1, min(9, round(bloom['radius'] * 9))))
+    nt.links.new(rl.outputs['Image'], g.inputs['Image'])
+    nt.links.new(g.outputs['Image'], comp.inputs['Image'])
+    print(f'FAE_BLOOM threshold={bloom["threshold"]} strength={bloom["strength"]} radius={bloom["radius"]}', flush=True)
 
 
 def resolve_device(device):
@@ -464,6 +509,11 @@ def main():
         }
         lap(f"character:{c['cast']}")
     set_objs = import_set(os.path.join(os.path.dirname(contract_file), contract['environment']['setFile']))
+    notes = contract['environment'].get('exportNotes') or {}
+    for n in notes.get('skipped', []):
+        warn(f'set export left out: {n}')
+    for n in notes.get('substituted', []):
+        warn(f'set export substituted: {n}')
     lap('set')
     apply_lights(samples)
     apply_world(samples)

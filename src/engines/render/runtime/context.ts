@@ -33,6 +33,8 @@ export interface RuntimeShot {
   quality: QualityProfile;
   /** cast id → URL of the identity's shared model (cinematic identities; absent = procedural character) */
   models?: Record<string, string>;
+  /** 'raw': no bloom and no archive grade, only tone mapping (cross-renderer parity measurements); default full */
+  post?: 'full' | 'raw';
 }
 
 export type Updater = (t: number, ctx: BuildContext) => void;

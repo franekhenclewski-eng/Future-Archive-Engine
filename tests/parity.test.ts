@@ -1,6 +1,6 @@
 /** Cross-renderer parity metrics (src/engines/qc/parity.ts) on synthetic images with known answers. */
 import { describe, expect, it } from 'vitest';
-import { characterMask, compareRenders, type RgbImage } from '../src/engines/qc/parity.js';
+import { characterMask, compareRenders, fillHoles, largeComponents, type RgbImage } from '../src/engines/qc/parity.js';
 
 const W = 60;
 const H = 100;
@@ -43,6 +43,36 @@ describe('parity: masks', () => {
     const n = m.reduce((a, b) => a + b, 0);
     expect(n).toBeGreaterThan(20 * 79 * 0.9);
     expect(n).toBeLessThan(20 * 79 * 1.1); // the shadow it casts is not part of the character
+  });
+});
+
+describe('parity: mask clean-up', () => {
+  const grid = (rows: string[]) => ({
+    m: Uint8Array.from(
+      rows
+        .join('')
+        .split('')
+        .map((c) => (c === '#' ? 1 : 0)),
+    ),
+    w: rows[0].length,
+    h: rows.length,
+  });
+  const show = (m: Uint8Array, w: number) =>
+    [...m]
+      .map((v) => (v ? '#' : '.'))
+      .join('')
+      .match(new RegExp(`.{${w}}`, 'g'));
+
+  it('fills holes inside a silhouette but not open bays', () => {
+    const g = grid(['......', '.####.', '.#..#.', '.####.', '.#..#.', '......']);
+    expect(show(fillHoles(g.m, g.w, g.h), g.w)).toEqual(['......', '.####.', '.####.', '.####.', '.#..#.', '......']);
+  });
+
+  it('drops specks far smaller than the figure', () => {
+    const rows = Array.from({ length: 30 }, (_, y) => Array.from({ length: 30 }, (_, x) => (x >= 5 && x < 20 && y >= 2 && y < 28 ? '#' : x === 27 && y === 5 ? '#' : '.')).join(''));
+    const g = grid(rows);
+    const kept = largeComponents(g.m, g.w);
+    expect(kept.reduce((a, b) => a + b, 0)).toBe(15 * 26);
   });
 });
 

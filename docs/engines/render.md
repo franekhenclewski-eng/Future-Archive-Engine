@@ -48,6 +48,7 @@ modules) do not re-render anything; narration/caption/sound edits never re-rende
 
 ## Changelog
 
+- 2.2.0 + contract 1.2.0 — optional `models` in the runtime payload (cast id → identity model URL); the host serves identity assets from `output/_assets/identities` under `assets/identities/` (`resolveServedFile`, refuses paths outside both roots). Without `models` rendering is unchanged.
 - 2.1.0 + contract 1.1.0 — the runtime can describe a loaded shot for other backends: `FAE.sample(frame)` (camera, lights, exposure, fog) and `FAE.exportSet(frame)` (GLB of the static set), exposed as `RuntimeSession.sample()` / `exportSet()` (`src/engines/render/runtime/describe.ts`). Rendering is unchanged.
 - 2.0.0 — GTAO, thin-lens DOF, PMREM reflections, six new sets, modular kit (production upgrade).
 - 2.0.0+contract 1.0.0 — public entries; encoding args moved to `src/lib/media/encoding.ts`; render cache keyed

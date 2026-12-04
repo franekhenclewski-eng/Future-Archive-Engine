@@ -72,5 +72,18 @@ export async function ensureIdentityAsset(def: CharacterDef, blender: string, lo
   fs.rmSync(a.dir, { recursive: true, force: true });
   fs.renameSync(tmp, a.dir);
   log?.info('identity asset built', { identity: def.id, seconds: Math.round((Date.now() - t0) / 1000), bytes: fs.statSync(a.glb).size });
+  const pruned = staleIdentityAssets(def);
+  for (const old of pruned) fs.rmSync(path.join(IDENTITY_ASSET_ROOT(), old), { recursive: true, force: true });
+  if (pruned.length) log?.info('removed superseded identity assets', { identity: def.id, removed: pruned });
   return a;
+}
+
+/**
+ * Complete assets of the same identity that the current definition and builder no longer produce (~6 MB each).
+ * They are a rebuildable cache, never an approved output; a shot rendered from one keeps its own cache key.
+ * Partial builds (`.partial-<pid>`) are left to their process.
+ */
+export function staleIdentityAssets(def: CharacterDef, root = IDENTITY_ASSET_ROOT(), current = identityAssetName(def)): string[] {
+  if (!fs.existsSync(root)) return [];
+  return fs.readdirSync(root).filter((n) => n.startsWith(`${def.id}-`) && n !== current && !n.includes('.partial-') && /^[a-z0-9-]+-[0-9a-f]{16}-[0-9a-f]{12}$/.test(n));
 }

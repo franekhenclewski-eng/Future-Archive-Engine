@@ -32,6 +32,7 @@ subject readability, insert clipping), `tests/narration-qc.test.ts`, `tests/fram
 
 ## Changelog
 
+- 2.2.0 + contract 1.2.0 — `compareRenders` (`parity.ts`): cross-renderer parity metrics on a frame and its plate per renderer — silhouette IoU, luminance ratio, Lab ΔE of the mean colour, surface detail, highlights, cast shadow, and the same in the head region (visor/helmet). Provisional limits in `PARITY_LIMITS`, reported with every result.
 - 2.0.0 — per-shot exposure, scene integrity, character framing, story critique, dead air; readiness separate.
 - 2.0.0+contract 1.0.0 — public entry.
 - 2.1.0+contract 1.1.0 —

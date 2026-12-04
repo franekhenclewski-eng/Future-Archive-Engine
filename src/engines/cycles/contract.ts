@@ -16,6 +16,7 @@ import type { TimelineShot } from '../../core/timeline.js';
 import { SceneContract, SCENE_CONTRACT_VERSION, type ContractCharacter, type FrameSample, type RenderProfileSpec } from '../../core/scene-contract.js';
 import { buildPayload, type RuntimeSession } from '../render/host/index.js';
 import { environments, resolveAnchor, type QualityProfile } from '../render/index.js';
+import { grade } from '../../core/style.js';
 import { characters, evaluateLocomotion, identityHash } from '../character/index.js';
 
 export class UnsupportedShotError extends Error {}
@@ -119,8 +120,10 @@ export async function buildSceneContract(opts: {
       setSha256: crypto.createHash('sha256').update(set.glb).digest('hex'),
       setFrame,
       space: environments[shot.environment.template]?.space ?? 'interior',
+      exportNotes: { substituted: set.substituted, skipped: set.skipped },
     },
     lighting: { preset: shot.lighting.preset, intent: shot.lighting.intent },
+    post: { bloom: { ...grade.bloom } },
     samples,
     characters,
     profile: opts.profile,

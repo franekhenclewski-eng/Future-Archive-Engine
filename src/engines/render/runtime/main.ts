@@ -140,7 +140,7 @@ async function load(payload: RuntimeShot) {
   const duration = shot.duration;
   const rig = createCameraRig(ctx, shot.camera, width / height, duration);
   ctx.scene.add(rig.camera);
-  const post = createPost(r, width, height, samples, ctx.scene, rig.camera, { ao: payload.quality.ao, dof: payload.quality.dof });
+  const post = createPost(r, width, height, samples, ctx.scene, rig.camera, { ao: payload.quality.ao, dof: payload.quality.dof, raw: payload.post === 'raw' });
   const probe = payload.quality.envMap ? createEnvironmentProbe(r, ctx) : null;
   const lights: THREE.Light[] = [];
   const hemis: THREE.HemisphereLight[] = [];
@@ -302,6 +302,7 @@ function describeState(): DescribeState {
     focus: c.focus,
     fStop: c.fStop,
     exposure: c.ctx.shot.lighting.exposure * c.ctx.controls.get('post.exposure', 1),
+    ...(c.probe ? { ambientProbe: () => c.probe!.ambient() } : {}),
   };
 }
 

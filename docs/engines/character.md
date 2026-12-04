@@ -27,6 +27,7 @@ clip id (logged as a browser error for that shot).
 
 ## Changelog
 
+- 2.3.0 + contract 1.2.0 — `SkinnedIdentity` (`runtime/skinned.ts`): the Three.js runtime can draw a cinematic identity from its shared Blender-built model (identity asset GLB, see docs/engines/cycles.md) instead of the procedural stand-in. The procedural rig still animates; its joint rotations are retargeted onto the model relative to the reference pose P0 (world-space deltas), legs are corrected by two-bone IK to the procedural ankles, arms by IK to the fingertip goal of a contact action, held props follow the model's wrist. Behind `threejs.cinematicIdentities` / `FAE_CINEMATIC_IDENTITIES=1`; off = unchanged.
 - 2.2.0 + contract 1.1.0 — optional `cinematic` build on a `CharacterDef` (body shape, costume system, preset, helmet) so one record drives both render backends; three sealed-suit identities (`researcher-hb04`, `operator-ops11`, `security-sec02`); `identityHash()` over the whole definition and `cinematicIdentities()` (exported for Python by `fae characters export`).
 - 2.0.0 — anatomy, articulated hands, modular outfits, helmets and visors, IK acting, foot roll.
 - 2.0.0+contract 1.0.0 — public entry `index.ts`.

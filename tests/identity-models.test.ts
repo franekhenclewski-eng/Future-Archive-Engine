@@ -14,7 +14,7 @@ import { Logger } from '../src/core/logger.js';
 import { QUALITY } from '../src/engines/render/index.js';
 import { ASSET_PREFIX, buildPayload, resolveServedFile } from '../src/engines/render/host/render-shot.js';
 import { characters } from '../src/engines/character/index.js';
-import { IDENTITY_SOURCES, identityAsset, identityAssetName, identitySourceHash } from '../src/engines/cycles/index.js';
+import { IDENTITY_SOURCES, identityAsset, identityAssetName, identitySourceHash, staleIdentityAssets } from '../src/engines/cycles/index.js';
 import { PY_DIR } from '../src/engines/cycles/blender.js';
 import { cinematicCast, prepareIdentityModels, shotModels } from '../src/pipeline/identity-models.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
@@ -93,5 +93,19 @@ describe('identity models: asset naming and cache key', () => {
     expect(a).not.toBe(plain);
     expect(a).not.toBe(b);
     expect(visualShotKey(spec, 'S02', 'rt', 'draft', { models: { researcher: 'researcher-hb04-h-src1' } })).toBe(a);
+  });
+});
+
+describe('identity models: superseded assets', () => {
+  it('lists complete older assets of the same identity only', () => {
+    const def = characters['operator-ops11'];
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-ids-'));
+    const cur = identityAssetName(def, 'aaaaaaaaaaaa');
+    const old = identityAssetName(def, 'bbbbbbbbbbbb');
+    const other = identityAssetName(characters['researcher-hb04'], 'bbbbbbbbbbbb');
+    for (const n of [cur, old, other, `${old}.partial-123`, 'test']) fs.mkdirSync(path.join(root, n));
+    expect(staleIdentityAssets(def, root, cur)).toEqual([old]);
+    expect(staleIdentityAssets(def, path.join(root, 'missing'), cur)).toEqual([]);
+    fs.rmSync(root, { recursive: true, force: true });
   });
 });

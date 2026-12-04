@@ -109,7 +109,68 @@ export function characterMask(frame: RgbImage, plate: RgbImage, threshold = 10):
   const feet = top < 0 ? h : bottom - 0.25 * (bottom - top);
   const m = new Uint8Array(n);
   for (let i = 0; i < n; i++) m[i] = differs[i] && !(Math.floor(i / w) >= feet && shadowLike(frame.data, plate.data, i * 3)) ? 1 : 0;
-  return erode(dilate(m, w, h), w, h); // close pinholes (dark suit on dark set)
+  // close pinholes, drop specks (sample noise, reflections), fill holes where the suit matches the set behind it
+  return fillHoles(largeComponents(erode(dilate(m, w, h), w, h), w), w, h);
+}
+
+/** Keep the connected regions (4-neighbour) of at least `fraction` of the largest one. */
+export function largeComponents(m: Uint8Array, w: number, fraction = 0.05): Uint8Array {
+  const label = new Int32Array(m.length);
+  const sizes: number[] = [0];
+  const stack: number[] = [];
+  for (let i = 0; i < m.length; i++) {
+    if (!m[i] || label[i]) continue;
+    const id = sizes.length;
+    let n = 0;
+    stack.push(i);
+    label[i] = id;
+    while (stack.length) {
+      const j = stack.pop()!;
+      n++;
+      const x = j % w;
+      for (const k of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, j - w, j + w])
+        if (k >= 0 && k < m.length && m[k] && !label[k]) {
+          label[k] = id;
+          stack.push(k);
+        }
+    }
+    sizes.push(n);
+  }
+  const big = Math.max(0, ...sizes);
+  const o = new Uint8Array(m.length);
+  for (let i = 0; i < m.length; i++) o[i] = label[i] && sizes[label[i]] >= fraction * big ? 1 : 0;
+  return o;
+}
+
+/** Fill background regions that do not touch the image border (holes inside a silhouette). */
+export function fillHoles(m: Uint8Array, w: number, h: number): Uint8Array {
+  const outside = new Uint8Array(m.length);
+  const stack: number[] = [];
+  const seed = (i: number) => {
+    if (!m[i] && !outside[i]) {
+      outside[i] = 1;
+      stack.push(i);
+    }
+  };
+  for (let x = 0; x < w; x++) {
+    seed(x);
+    seed((h - 1) * w + x);
+  }
+  for (let y = 0; y < h; y++) {
+    seed(y * w);
+    seed(y * w + w - 1);
+  }
+  while (stack.length) {
+    const j = stack.pop()!;
+    const x = j % w;
+    if (x > 0) seed(j - 1);
+    if (x < w - 1) seed(j + 1);
+    if (j >= w) seed(j - w);
+    if (j < m.length - w) seed(j + w);
+  }
+  const o = new Uint8Array(m.length);
+  for (let i = 0; i < m.length; i++) o[i] = outside[i] ? 0 : 1;
+  return o;
 }
 
 export function erode(m: Uint8Array, w: number, h: number): Uint8Array {

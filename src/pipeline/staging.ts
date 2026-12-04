@@ -2,33 +2,34 @@
  * Staging checks the story validator cannot make because they need the character library and the environment
  * anchors: can a standing character's hand actually reach what the spec tells it to press, reach for or type on?
  *
- * The body model is the cinematic rig's rest pose as the Cycles adapter measures it (report `body`: shoulder height
- * above the floor and arm + hand reach), expressed as fractions of the character's height so it holds for every
- * identity. Neither backend steps towards a target, and neither bends at the waist for a low one (Three.js leans a
+ * The body model is each cinematic identity's neutral standing pose P0 (shoulder height above the floor, shoulder
+ * half-width, straight arm + hand reach to the index fingertip), measured once on the identity asset and committed
+ * (reference-measurements.ts), expressed as fractions of the character's height. Neither backend steps towards a target, and neither bends at the waist for a low one (Three.js leans a
  * little only for targets far away horizontally), so a target beyond the reach is drawn with the hand short of it
  * (the Cycles report then shows the contact error; QC fails it). A standing adult cannot reach a keyboard on a
  * 0.79 m desk this way; there is no seated or bending pose yet (proposed), so put the target at standing height.
  */
 import type { ProductionSpec } from '../core/schema.js';
 import { resolveAnchor } from '../engines/render/index.js';
-import { characters } from '../engines/character/index.js';
+import { characters, type CharacterDef } from '../engines/character/index.js';
+import { MEASUREMENTS_FILE, referenceMeasurements } from './reference-measurements.js';
 
 /**
- * Rest-pose proportions of the cinematic rig as fractions of the character's height, measured by the Cycles adapter
- * (report `body`: shoulder joint height above the floor; straight arm + wrist-to-index-tip) on testbed-hybrid-control
- * S03, where operator-ops11 (1.79 m) and security-sec02 (1.84 m) stand: both 0.814 / 0.411. The researcher-hb04
- * body (1.66 m) has proportionally shorter arms (reach from bone lengths, 0.378); her shoulder height was only seen
- * while walking (0.755–0.780 H between runs, the walk lowers the body), so the standing figure is kept for it.
- * The shoulder half-width is an estimate (the adapter now reports it: researcher 0.161 m = 0.097 H).
+ * Fallback proportions (fractions of height) for characters without reference measurements: the cinematic rig as
+ * the Cycles adapter first measured it on testbed-hybrid-control S03 (operator-ops11 and security-sec02 standing,
+ * both 0.814 / 0.411; shoulder half-width estimated). Superseded for cinematic identities by the neutral-pose
+ * measurements (measuredBody).
  */
 export const BODY = { shoulderHeight: 0.814, shoulderHalfWidth: 0.105, reach: 0.411 };
-export const MEASURED_BODY: Record<string, { shoulderHeight?: number; reach: number }> = {
-  'researcher-hb04': { reach: 0.378 },
-  'operator-ops11': { shoulderHeight: 0.814, reach: 0.411 },
-  'security-sec02': { shoulderHeight: 0.814, reach: 0.411 },
-};
-export const BODY_SOURCE =
-  'measured on the cinematic rig by the Cycles adapter (testbed-hybrid-control S02/S03 reports, Blender 4.5); shoulder half-width estimated — docs/character-visual/07-production-integration.md §7.4.5';
+
+/** Proportions of a cinematic identity from its reference measurements in P0 (reference-measurements.ts). */
+export function measuredBody(def: CharacterDef): { shoulderHeight: number; shoulderHalfWidth: number; reach: number } | null {
+  const m = referenceMeasurements(def);
+  if (!m) return null;
+  return { shoulderHeight: m.shoulderHeight / m.height, shoulderHalfWidth: m.shoulderHalfWidth / m.height, reach: m.reach / m.height };
+}
+
+export const BODY_SOURCE = `neutral standing pose P0 of each identity asset (${MEASUREMENTS_FILE}, \`fae characters measure\`); other characters: the fallback BODY measured by the Cycles adapter — docs/character-visual/09-shared-identity-models.md`;
 
 const CONTACT_CLIPS = new Set(['press', 'reach', 'type']);
 
@@ -55,7 +56,7 @@ export function reachIssues(spec: ProductionSpec): ReachIssue[] {
       const r = c.rotationY;
       const right = [-Math.cos(r), 0, Math.sin(r)];
       const h = def.height;
-      const body = { ...BODY, ...MEASURED_BODY[def.id] };
+      const body = measuredBody(def) ?? BODY;
       const shoulders = [-1, 1].map((k) => [at[0] + right[0] * k * body.shoulderHalfWidth * h, at[1] + body.shoulderHeight * h, at[2] + right[2] * k * body.shoulderHalfWidth * h]);
       for (const a of c.actions) {
         if (!CONTACT_CLIPS.has(a.clip) || a.target === undefined) continue;

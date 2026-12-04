@@ -135,6 +135,9 @@ const unit7: PropBuilder = (ctx, p) => {
       }`,
   });
   const core = mesh(new THREE.SphereGeometry(0.17, 48, 32), coreMat);
+  // glTF has no fresnel shader: other backends get an emissive sphere at the core's current intensity
+  core.userData.exportNote = 'anomaly device core (fresnel shader → emissive substitute)';
+  core.userData.exportMaterial = () => new THREE.MeshStandardMaterial({ color: '#000000', emissive: coreUniforms.uColor.value, emissiveIntensity: 0.35 + coreUniforms.uIntensity.value * 2.4 });
   ringsGroup.add(core);
   const lattice = mesh(new THREE.IcosahedronGeometry(0.24, 1), new THREE.MeshBasicMaterial({ color: palette.anomalyViolet, wireframe: true, transparent: true, opacity: 0.28 }));
   ringsGroup.add(lattice);

@@ -51,6 +51,7 @@ function skyDome(ctx: BuildContext) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 24), mat);
   dome.renderOrder = -10;
   dome.frustumCulled = false;
+  dome.userData.exportNote = 'sky dome (procedural shader; other backends use the world colour from the scene contract)';
   ctx.scene.add(dome);
   return uniforms;
 }

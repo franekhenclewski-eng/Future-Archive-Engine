@@ -66,6 +66,51 @@ def spec_of(m):
     return json.loads(raw) if raw else None
 
 
+def spec_material(src, spec):
+    """A plain Principled BSDF carrying exactly the shared specification (what glTF can express): what every other
+    renderer draws. Used for the identity asset export and, in Cycles, for the material parity check."""
+    f = bpy.data.materials.new('fae_' + src.name)
+    f.use_nodes = True
+    b = f.node_tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = (*[c * spec.get('albedoScale', 1.0) for c in spec['baseColor']], 1)
+    b.inputs['Roughness'].default_value = spec['roughness']
+    b.inputs['Metallic'].default_value = spec['metallic']
+    if spec.get('transmission'):
+        b.inputs['Transmission Weight'].default_value = spec['transmission']
+    if spec.get('ior'):
+        b.inputs['IOR'].default_value = spec['ior']
+    if spec.get('coat'):
+        b.inputs['Coat Weight'].default_value = spec['coat']
+        b.inputs['Coat Roughness'].default_value = spec.get('coatRoughness', 0.03)
+    if spec.get('sheen'):
+        b.inputs['Sheen Weight'].default_value = spec['sheen']
+        b.inputs['Sheen Roughness'].default_value = spec.get('sheenRoughness', 0.5)
+    if 'specular' in spec:
+        b.inputs['Specular IOR Level'].default_value = spec['specular']
+    if spec.get('emissiveStrength', 0) > 0:
+        b.inputs['Emission Color'].default_value = (*spec['emissive'], 1)
+        b.inputs['Emission Strength'].default_value = spec['emissiveStrength']
+    f['fae_spec'] = json.dumps(spec, sort_keys=True)
+    f['fae_source'] = src.name
+    return f
+
+
+def spec_materials(objects):
+    """Replace every procedural material on `objects` with its spec_material (parity check: Cycles drawing
+    exactly what the identity asset carries). Returns the number of slots replaced."""
+    n = 0
+    for o in objects:
+        if o.type != 'MESH':
+            continue
+        for slot in o.material_slots:
+            sp = spec_of(slot.material)
+            if sp is None or slot.material.name.startswith('fae_'):
+                continue
+            slot.material = bpy.data.materials.get('fae_' + slot.material.name) or spec_material(slot.material, sp)
+            n += 1
+    return n
+
+
 def _coord(nt, scale=1.0, space='Generated'):
     """Generated: rest-shape box coordinates (characters; patterns ride on the deforming mesh).
     Object: metres in object space, scaled so a pattern frequency means the same as on a 1.8 m figure (sets)."""

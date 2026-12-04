@@ -88,9 +88,9 @@ export class RuntimeSession {
   }
 
   /** GLB of the static set at `frame` (no characters, lights, cameras). */
-  async exportSet(frame: number): Promise<{ glb: Buffer; meshes: number }> {
+  async exportSet(frame: number): Promise<{ glb: Buffer; meshes: number; substituted: string[]; skipped: string[] }> {
     const r = await this.page.evaluate((f) => window.FAE.exportSet(f), frame);
-    return { glb: Buffer.from(r.glb, 'base64'), meshes: r.meshes };
+    return { glb: Buffer.from(r.glb, 'base64'), meshes: r.meshes, substituted: r.substituted, skipped: r.skipped };
   }
 
   async renderPng(frame: number): Promise<Buffer> {
@@ -107,7 +107,7 @@ export class RuntimeSession {
  * @param models cast id → identity asset name (directory under output/_assets/identities) for cast members drawn
  *   from their shared cinematic model; omitted = every character is procedural (the default)
  */
-export function buildPayload(spec: ProductionSpec, shot: ShotSpec, quality: QualityProfile, models?: Record<string, string>): RuntimeShot {
+export function buildPayload(spec: ProductionSpec, shot: ShotSpec, quality: QualityProfile, models?: Record<string, string>, post?: 'full' | 'raw'): RuntimeShot {
   const cast: Record<string, CharacterDef> = {};
   for (const m of spec.cast) {
     const def = characters[m.character];
@@ -116,7 +116,7 @@ export function buildPayload(spec: ProductionSpec, shot: ShotSpec, quality: Qual
   }
   const shotIndex = spec.shots.findIndex((s) => s.id === shot.id);
   const urls = models && Object.keys(models).length ? Object.fromEntries(Object.entries(models).map(([c, name]) => [c, `${ORIGIN}/${ASSET_PREFIX}${name}/model.glb`])) : undefined;
-  return { shot, cast, fps: spec.format.fps, seed: spec.seed * 1000 + shotIndex + 1, quality, ...(urls ? { models: urls } : {}) };
+  return { shot, cast, fps: spec.format.fps, seed: spec.seed * 1000 + shotIndex + 1, quality, ...(urls ? { models: urls } : {}), ...(post === 'raw' ? { post } : {}) };
 }
 
 export interface RenderShotResult {

@@ -93,7 +93,7 @@ export function createPost(
   samples: number,
   scene: THREE.Scene,
   camera: THREE.PerspectiveCamera,
-  opts: { ao: boolean; dof: boolean },
+  opts: { ao: boolean; dof: boolean; raw?: boolean },
 ): PostChain {
   const rt = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples });
   const composer = new EffectComposer(renderer, rt);
@@ -122,6 +122,11 @@ export function createPost(
   const gradePass = new ShaderPass(ArchiveGradeShader);
   gradePass.uniforms.uResolution.value.set(width, height);
   composer.addPass(gradePass);
+  if (opts.raw) {
+    // parity measurements: the rendered scene after tone mapping only (no bloom, no archive grade)
+    bloom.enabled = false;
+    gradePass.enabled = false;
+  }
   return {
     composer,
     gradePass,

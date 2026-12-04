@@ -159,7 +159,10 @@ position along the path, the held tablet, look and point timing. Differences, la
    look. This is the main gap before a film could mix backends within a scene.
 2. S02 in Cycles is darker around the walker (the upper tier is lit mostly by fill that Three.js approximates with
    a flat hemisphere); the mean-luminance match of §7.4.2 holds for S03, not for every shot.
-3. LED strips along the desks (Three.js `Line` objects) are missing in Cycles: lines are not exported to the GLB.
+3. ~~LED strips along the desks (Three.js `Line` objects) are missing in Cycles: lines are not exported to the
+   GLB.~~ **Corrected in document 09 §9.5:** the runtime has no `Line` objects; the desk LEDs are instanced meshes
+   and reach Cycles (zoomed frames). The real export gap was custom-shader meshes (haze cones, sky domes, the
+   device core), now handled.
 4. No fog in the Cycles draft; Cycles adds contact shadows and bounce light.
 5. In S03 the operator's pressing hand is hidden behind the monitor in both backends, and it falls short of the
    key anyway (§7.4.5).
@@ -177,8 +180,8 @@ position along the path, the held tablet, look and point timing. Differences, la
 - GPU rendering is implemented (device choice, OPTIX/CUDA/HIP/METAL/ONEAPI) but **not verified**: this machine has
   no GPU, and renting one was not authorised.
 - Helmet look differs between backends (§7.4.6 item 1); the Three.js costume is an approximation of the cinematic
-  identity.
+  identity. *Addressed behind a flag in document 09 (shared identity model).*
 - No seated or bending pose in either backend: desk work at seated height cannot be staged with contact (§7.4.5).
-- Lines (LED strips) are not exported to Cycles.
+- ~~Lines (LED strips) are not exported to Cycles.~~ Superseded: see document 09 §9.5.
 - The stance leg still over-stretches by up to 12.6 mm during a fast ease-in (S02, 0.70 s); the Blender test
   allows 20 mm.

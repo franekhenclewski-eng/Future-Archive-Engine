@@ -117,34 +117,6 @@ def measure(rig, body, rec):
     return out
 
 
-def flat_material(src, spec):
-    """A plain Principled BSDF carrying exactly the shared specification (what glTF can express)."""
-    f = bpy.data.materials.new('fae_' + src.name)
-    f.use_nodes = True
-    b = f.node_tree.nodes['Principled BSDF']
-    b.inputs['Base Color'].default_value = (*[c * spec.get('albedoScale', 1.0) for c in spec['baseColor']], 1)
-    b.inputs['Roughness'].default_value = spec['roughness']
-    b.inputs['Metallic'].default_value = spec['metallic']
-    if spec.get('transmission'):
-        b.inputs['Transmission Weight'].default_value = spec['transmission']
-    if spec.get('ior'):
-        b.inputs['IOR'].default_value = spec['ior']
-    if spec.get('coat'):
-        b.inputs['Coat Weight'].default_value = spec['coat']
-        b.inputs['Coat Roughness'].default_value = spec.get('coatRoughness', 0.03)
-    if spec.get('sheen'):
-        b.inputs['Sheen Weight'].default_value = spec['sheen']
-        b.inputs['Sheen Roughness'].default_value = spec.get('sheenRoughness', 0.5)
-    if 'specular' in spec:
-        b.inputs['Specular IOR Level'].default_value = spec['specular']
-    if spec.get('emissiveStrength', 0) > 0:
-        b.inputs['Emission Color'].default_value = (*spec['emissive'], 1)
-        b.inputs['Emission Strength'].default_value = spec['emissiveStrength']
-    f['fae_spec'] = json.dumps(spec, sort_keys=True)
-    f['fae_source'] = src.name
-    return f
-
-
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:]
     ident, out_dir = argv[0], argv[1]
@@ -176,7 +148,7 @@ def main():
             specs[m.name] = spec
             if not m.name.startswith('fae_'):
                 existing = bpy.data.materials.get('fae_' + m.name)
-                slot.material = existing or flat_material(m, spec)
+                slot.material = existing or materials.spec_material(m, spec)
     for o in list(bpy.data.objects):
         if o is not rig and o not in worn:
             bpy.data.objects.remove(o)

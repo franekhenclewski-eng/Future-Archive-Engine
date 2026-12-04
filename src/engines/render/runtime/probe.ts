@@ -13,7 +13,53 @@ import type { BuildContext } from './context.js';
 
 export interface EnvironmentProbe {
   setLevel(ambient: number): void;
+  /**
+   * Diffuse light the probe adds at the current level, as the uniform world radiance (linear RGB) that lights a
+   * Lambert surface the same: the mean shade of a white rough sphere lit by the probe alone at intensity 1
+   * (measured once, see measureIrradiance), times the current environmentIntensity. Other backends add it to their
+   * world light (scene contract FrameSample.ambientProbe).
+   */
+  ambient(): [number, number, number];
   dispose(): void;
+}
+
+/** Mean shade of a white Lambert-like sphere lit only by `env` at intensity 1, linear, no tone mapping. */
+function measureIrradiance(renderer: THREE.WebGLRenderer, env: THREE.Texture): [number, number, number] {
+  const N = 32;
+  const scene = new THREE.Scene();
+  scene.environment = env;
+  scene.environmentIntensity = 1;
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0 }));
+  scene.add(sphere);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+  cam.position.set(0, 0, 5);
+  const rt = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType });
+  const prevTarget = renderer.getRenderTarget();
+  const prevTone = renderer.toneMapping;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.setRenderTarget(rt);
+  renderer.render(scene, cam);
+  const px = new Float32Array(N * N * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, N, N, px);
+  renderer.setRenderTarget(prevTarget);
+  renderer.toneMapping = prevTone;
+  const sum = [0, 0, 0];
+  let n = 0;
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const u = ((x + 0.5) / N) * 2 - 1;
+      const v = ((y + 0.5) / N) * 2 - 1;
+      if (u * u + v * v > 0.8) continue; // the sphere's face, away from the silhouette
+      const i = (y * N + x) * 4;
+      sum[0] += px[i];
+      sum[1] += px[i + 1];
+      sum[2] += px[i + 2];
+      n++;
+    }
+  rt.dispose();
+  sphere.geometry.dispose();
+  (sphere.material as THREE.Material).dispose();
+  return [sum[0] / n, sum[1] / n, sum[2] / n];
 }
 
 function skyProbeScene(top: THREE.Color, horizon: THREE.Color, ground: THREE.Color) {
@@ -53,9 +99,14 @@ export function createEnvironmentProbe(renderer: THREE.WebGLRenderer, ctx: Build
   ctx.scene.environment = rt.texture;
   ctx.scene.environmentIntensity = 0;
   const gain = exterior ? 0.5 : 0.35;
+  const unit = measureIrradiance(renderer, rt.texture);
   return {
     setLevel(ambient) {
       ctx.scene.environmentIntensity = Math.min(0.6, ambient * gain);
+    },
+    ambient() {
+      const k = ctx.scene.environmentIntensity;
+      return [unit[0] * k, unit[1] * k, unit[2] * k];
     },
     dispose() {
       rt.dispose();

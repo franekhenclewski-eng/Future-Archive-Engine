@@ -14,7 +14,7 @@ and the run logs why. ARCHIVE 001–003 do not ask for it.
 spec + shot (render.backend = "cycles")
   │  Three.js runtime: load the shot, FAE.sample(frame) for every frame, FAE.exportSet(0)
   ▼
-scene.json (src/core/scene-contract.ts, v1.0.0) + set.glb          ← one resolution of the shot, renderer-neutral
+scene.json (src/core/scene-contract.ts, v1.1.0) + set.glb          ← one resolution of the shot, renderer-neutral
   │  blender -b --python src/engines/cycles/blender/render_contract.py -- scene.json frames/ report.json
   ▼
 frames/f0000.png … + report.json (device, per-frame seconds, identity hashes, contact error, warnings)
@@ -137,6 +137,7 @@ docs/character-visual/07-production-integration.md.
 
 ## Changelog
 
+- 0.3.0 + contract 1.1.0 — identity assets (`identity-assets.ts`, `blender/identity_asset.py`): one skinned GLB per cinematic identity in the reference pose P0, with the shared material specification (`materials._flat` → `fae_spec`, MATERIAL_SPEC_VERSION 1) and neutral-pose measurements, cached under `output/_assets/identities/<id>-<identityHash>-<sourceHash>/`. Scene contract 1.1.0 adds optional `post.bloom` (the shared grade's bloom); the adapter reproduces it with the compositor's Bloom glare.
 - 0.2.0 — light conversion fixed (Three.js values are radiometric at pixel scale 1; no 683 lm/W), hemisphere → world
   radiance divided by π; Blender is killed with the CLI; wired into the runner (`src/pipeline/backends.ts`).
 - 0.1.0 — first version: scene contract 1.0.0, GLB set export, keyed camera/lights/exposure, fog volume, cinematic

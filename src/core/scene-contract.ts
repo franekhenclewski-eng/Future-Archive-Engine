@@ -15,7 +15,7 @@
 import { z } from 'zod';
 import { Vec3 } from './schema.js';
 
-export const SCENE_CONTRACT_VERSION = '1.0.0';
+export const SCENE_CONTRACT_VERSION = '1.1.0';
 
 /** Costume systems the cinematic (Blender) character builder implements. */
 export const CINEMATIC_SYSTEMS = ['sealed-suit'] as const;
@@ -94,6 +94,11 @@ export const FrameSample = z.object({
   /** Scene background / fog colour and fog density (exponential fog; 0 = none). */
   background: Vec3,
   fogDensity: z.number().min(0),
+  /**
+   * Since 1.1.0: diffuse light of the Three.js environment probe (image-based ambient), as a uniform world radiance
+   * in linear RGB. A backend adds it to its world light; absent when the quality profile has no probe.
+   */
+  ambientProbe: Vec3.optional(),
 });
 export type FrameSample = z.infer<typeof FrameSample>;
 
@@ -168,8 +173,17 @@ export const SceneContract = z.object({
     setSha256: z.string(),
     setFrame: z.number().int().min(0),
     space: z.enum(['interior', 'exterior']),
+    /** Since 1.1.0: what the set export changed because glTF cannot carry it (custom shaders): objects drawn with a
+     *  substitute material, and objects left out (fake atmospherics the backend makes natively). */
+    exportNotes: z.object({ substituted: z.array(z.string()), skipped: z.array(z.string()) }).optional(),
   }),
   lighting: z.object({ preset: z.string(), intent: z.string().optional() }),
+  /**
+   * Post-processing of the shared grade (src/core/style.ts `grade`) that a backend must reproduce so the same
+   * radiance looks the same: bloom (threshold on scene-linear radiance before exposure). Since 1.1.0; absent = none.
+   * The per-frame flash boost of the Three.js bloom is not carried.
+   */
+  post: z.object({ bloom: z.object({ strength: z.number().min(0), radius: z.number().min(0).max(1), threshold: z.number().min(0) }) }).optional(),
   /** One sample per rendered frame. */
   samples: z.array(FrameSample),
   characters: z.array(ContractCharacter),

@@ -5,8 +5,8 @@ export const manifest: EngineManifest = {
   id: 'cycles',
   kind: 'engine',
   name: 'Cycles render backend (experimental)',
-  version: '0.2.0',
-  contract: '1.0.0',
+  version: '0.3.0',
+  contract: '1.1.0',
   purpose:
     'Renders chosen shots in Blender/Cycles from the scene contract the Three.js runtime resolves: the same spec, set (GLB), camera and lights, with MakeHuman-based cinematic characters. Behind a feature flag.',
   entry: 'src/engines/cycles/index.ts',
@@ -17,6 +17,6 @@ export const manifest: EngineManifest = {
     character: '^1.1.0',
   },
   required: false,
-  config: ['config/render.json', 'FAE_CYCLES', 'FAE_BLENDER', 'FAE_CYCLES_DEVICE'],
+  config: ['config/render.json', 'FAE_CYCLES', 'FAE_BLENDER', 'FAE_CYCLES_DEVICE', 'FAE_CINEMATIC_IDENTITIES'],
   docs: 'docs/engines/cycles.md',
 };

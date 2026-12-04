@@ -73,9 +73,14 @@ export interface BlenderRun {
 }
 
 /** Run a Python script in background Blender; `onLine` sees every stdout line as it arrives. */
-export function runBlender(bin: string, script: string, args: string[], opts: { log?: Logger; onLine?: (line: string) => void; timeoutMs?: number } = {}): Promise<BlenderRun> {
+export function runBlender(
+  bin: string,
+  script: string,
+  args: string[],
+  opts: { log?: Logger; onLine?: (line: string) => void; timeoutMs?: number; env?: NodeJS.ProcessEnv } = {},
+): Promise<BlenderRun> {
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', ...args], { env: blenderEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(bin, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', ...args], { env: { ...blenderEnv(), ...opts.env }, stdio: ['ignore', 'pipe', 'pipe'] });
     // a background Blender outlives its parent unless told otherwise: stop it when this process exits
     // (on exit, and on SIGINT/SIGTERM, which otherwise end Node without running exit handlers)
     const stop = () => child.kill('SIGKILL');
