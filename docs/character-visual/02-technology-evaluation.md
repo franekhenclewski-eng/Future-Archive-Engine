@@ -58,7 +58,7 @@ with the source of the statement.
 ### E. Legal asset and animation libraries
 | Source | Licence | Used | Notes |
 |---|---|---|---|
-| MakeHuman 1.x base mesh, targets, default skeleton + weights | **CC0 1.0** (assets; code is AGPL and not used) | Yes | Verified in `LICENSE.md` §C and every file header. Fetched by `poc/character-visual/fetch_assets.sh`, sha256-pinned, ~7.8 MB, gitignored. |
+| MakeHuman 1.x base mesh, targets, default skeleton + weights | **CC0 1.0** (assets; code is AGPL and not used) | Yes | Verified in `LICENSE.md` §C and every file header. Fetched by `poc/character-visual/fetch_assets.sh` → `scripts/fetch-makehuman.sh` (moved in iteration 3), sha256-pinned, ~7.8 MB, gitignored. |
 | Blender | GPL-3 (tool); renders are the user's | Yes | Not redistributed. |
 | Mixamo | Adobe terms, account required, not an open licence | No | Licence not verifiable for redistribution in a repository. |
 | CMU motion capture | Free for use, attribution requested | No | Large; not needed for the PoC (procedural walk). Candidate later, needs approval. |

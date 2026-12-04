@@ -1,0 +1,468 @@
+"""
+Cycles backend adapter: render one shot from its scene contract.
+
+  blender -b --factory-startup --python render_contract.py -- scene.json FRAMES_DIR REPORT.json
+
+The contract (src/core/scene-contract.ts) is the shot as the Three.js runtime resolved it: the static set as a GLB,
+the camera, lights, exposure and fog for every frame, and each character's identity, actions and root track.
+This script rebuilds that scene in Blender:
+
+  set      glTF import of set.glb (geometry, materials, emissive screens)
+  lights   one Blender light per contract light, energy keyed per frame (unit conversion below)
+  world    background + hemisphere fill; fog → a volume domain when the profile allows volumetrics
+  camera   position, orientation, lens and focus keyed per frame
+  people   builder.build(identity) — the MakeHuman body + sealed-suit costume — animated by locomotion.animate()
+           driven by the contract's root track (walks) or by the acting library (idle, look, point, press, type)
+
+and writes FRAMES_DIR/f0000.png … plus REPORT.json (device, timings, identity hashes, contact errors, warnings).
+Coordinates: the contract is Y-up (Three.js); Blender is Z-up: (x, y, z) → (x, -z, y), the same mapping glTF uses.
+"""
+import json
+import math
+import os
+import sys
+import time
+
+import bpy
+from mathutils import Quaternion, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import acting  # noqa: E402
+import builder  # noqa: E402
+import hardware  # noqa: E402
+import locomotion  # noqa: E402
+import pose  # noqa: E402
+
+CONTRACT_MAJOR = 1
+# Photometric conversion (Three.js physical units → Blender watts) at 683 lm/W, then one calibration gain per light
+# family, measured so a set's mean luminance matches its Three.js render (docs/engines/cycles.md, "Light calibration").
+LM_PER_W = 683.0
+GAIN = {'point': 1.0, 'spot': 1.0, 'directional': 1.0, 'rect': 1.0, 'hemisphere': 1.0}
+# Three.js FogExp2 has transmittance exp(-(density·d)²); a volume with extinction sigma has exp(-sigma·d). Matching
+# them at the typical subject distance D gives sigma = density² · D.
+FOG_MATCH_DISTANCE = 6.0
+
+WARN = []
+
+
+def warn(msg):
+    WARN.append(msg)
+    print('FAE_WARN ' + msg, flush=True)
+
+
+def zup(v):
+    return Vector((v[0], -v[2], v[1]))
+
+
+Y_TO_Z = Quaternion((1, 0, 0), math.radians(90))
+
+
+def zup_quat(q):
+    return Y_TO_Z @ Quaternion((q[3], q[0], q[1], q[2]))
+
+
+# ---------------------------------------------------------------- scene
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def import_set(path):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    objs = [o for o in bpy.data.objects if o not in before]
+    for o in objs:
+        if o.type in ('LIGHT', 'CAMERA'):
+            bpy.data.objects.remove(o)  # lights and camera come from the samples, never from the GLB
+    return [o for o in bpy.data.objects if o not in before]
+
+
+def bounds(objs):
+    lo = Vector((math.inf,) * 3)
+    hi = Vector((-math.inf,) * 3)
+    for o in objs:
+        if o.type != 'MESH':
+            continue
+        for c in o.bound_box:
+            w = o.matrix_world @ Vector(c)
+            lo = Vector(map(min, lo, w))
+            hi = Vector(map(max, hi, w))
+    return lo, hi
+
+
+def light_energy(ls):
+    i = ls['intensity']
+    t = ls['type']
+    if t in ('point', 'spot'):
+        return i * 4 * math.pi / LM_PER_W * GAIN[t]  # candela → W (Blender spot power is specified as for a point)
+    if t == 'directional':
+        return i / LM_PER_W * GAIN[t]  # lux → W/m²
+    if t == 'rect':
+        return i * ls.get('width', 1) * ls.get('height', 1) * math.pi / LM_PER_W * GAIN[t]  # nits → W
+    return 0.0
+
+
+def make_light(ls):
+    t = ls['type']
+    kind = {'point': 'POINT', 'spot': 'SPOT', 'directional': 'SUN', 'rect': 'AREA'}[t]
+    data = bpy.data.lights.new(ls['id'], kind)
+    data.use_shadow = True
+    if kind == 'POINT':
+        data.shadow_soft_size = 0.05
+    if kind == 'SPOT':
+        data.spot_size = min(math.pi, 2 * ls.get('angle', 0.5))
+        data.spot_blend = min(1.0, ls.get('penumbra', 0.2))
+        data.shadow_soft_size = 0.05
+    if kind == 'AREA':
+        data.shape = 'RECTANGLE'
+        data.size = ls.get('width', 1)
+        data.size_y = ls.get('height', 1)
+    ob = bpy.data.objects.new(ls['id'], data)
+    bpy.context.collection.objects.link(ob)
+    return ob
+
+
+def apply_lights(samples):
+    """Create every light that appears in any frame and key energy, colour and transform per frame."""
+    objs = {}
+    for s in samples:
+        for ls in s['lights']:
+            if ls['type'] != 'hemisphere' and ls['id'] not in objs:
+                objs[ls['id']] = make_light(ls)
+    for s in samples:
+        fr = s['frame'] + 1
+        present = {ls['id']: ls for ls in s['lights']}
+        for lid, ob in objs.items():
+            ls = present.get(lid)
+            ob.data.energy = light_energy(ls) if ls else 0.0
+            ob.data.keyframe_insert('energy', frame=fr)
+            if not ls:
+                continue
+            ob.data.color = ls['color']
+            ob.data.keyframe_insert('color', frame=fr)
+            ob.location = zup(ls['position'])
+            if 'direction' in ls:
+                ob.rotation_mode = 'QUATERNION'
+                ob.rotation_quaternion = zup(ls['direction']).to_track_quat('-Z', 'Y')
+                ob.keyframe_insert('rotation_quaternion', frame=fr)
+            ob.keyframe_insert('location', frame=fr)
+    return objs
+
+
+def apply_world(samples):
+    w = bpy.data.worlds.new('World')
+    bpy.context.scene.world = w
+    w.use_nodes = True
+    bg = w.node_tree.nodes['Background']
+    for s in samples:
+        hemi = [ls for ls in s['lights'] if ls['type'] == 'hemisphere']
+        col = Vector(s['background'])
+        strength = 0.02
+        if hemi:
+            sky = sum((Vector(h['color']) * h['intensity'] for h in hemi), Vector((0, 0, 0)))
+            ground = sum((Vector(h.get('groundColor', h['color'])) * h['intensity'] for h in hemi), Vector((0, 0, 0)))
+            amb = (sky + ground) * 0.5 * GAIN['hemisphere']
+            col = amb
+            strength = 1.0
+        bg.inputs['Color'].default_value = (*col, 1)
+        bg.inputs['Strength'].default_value = strength
+        bg.inputs['Color'].keyframe_insert('default_value', frame=s['frame'] + 1)
+        bg.inputs['Strength'].keyframe_insert('default_value', frame=s['frame'] + 1)
+
+
+def apply_fog(samples, set_objs, profile):
+    dens = max(s['fogDensity'] for s in samples)
+    if dens <= 0:
+        return None
+    if not profile['volumetrics']:
+        warn(f'fog (FogExp2 {dens:g}) skipped: profile has volumetrics off')
+        return None
+    lo, hi = bounds(set_objs)
+    if not all(math.isfinite(x) for x in (*lo, *hi)):
+        return None
+    lo -= Vector((1, 1, 0.2))
+    hi += Vector((1, 1, 1))
+    bpy.ops.mesh.primitive_cube_add(location=(lo + hi) / 2)
+    box = bpy.context.active_object
+    box.name = 'FogDomain'
+    box.scale = (hi - lo) / 2
+    m = bpy.data.materials.new('fog')
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.remove(nt.nodes['Principled BSDF'])
+    vol = nt.nodes.new('ShaderNodeVolumePrincipled')
+    vol.inputs['Density'].default_value = dens * dens * FOG_MATCH_DISTANCE
+    vol.inputs['Anisotropy'].default_value = 0.45
+    vol.inputs['Color'].default_value = (*[min(1.0, 0.6 + c) for c in samples[0]['background']], 1)
+    nt.links.new(vol.outputs['Volume'], nt.nodes['Material Output'].inputs['Volume'])
+    box.data.materials.append(m)
+    box.visible_shadow = False
+    return box
+
+
+def apply_camera(samples):
+    cam = bpy.data.objects.new('Camera', bpy.data.cameras.new('Camera'))
+    bpy.context.collection.objects.link(cam)
+    bpy.context.scene.camera = cam
+    cam.rotation_mode = 'QUATERNION'
+    cd = cam.data
+    cd.sensor_fit = 'VERTICAL'
+    cd.sensor_height = 36.0
+    for s in samples:
+        fr = s['frame'] + 1
+        c = s['camera']
+        cam.location = zup(c['position'])
+        cam.rotation_quaternion = zup_quat(c['quaternion'])
+        cd.lens = 18.0 / math.tan(math.radians(c['fovDeg']) / 2)
+        cd.clip_start = max(0.01, c['near'])
+        cd.clip_end = c['far']
+        cd.dof.use_dof = c['focus'] is not None
+        if c['focus'] is not None:
+            cd.dof.focus_distance = c['focus']
+            cd.dof.aperture_fstop = c['fStop']
+            cd.dof.keyframe_insert('focus_distance', frame=fr)
+        cam.keyframe_insert('location', frame=fr)
+        cam.keyframe_insert('rotation_quaternion', frame=fr)
+        cd.keyframe_insert('lens', frame=fr)
+    return cam
+
+
+# ---------------------------------------------------------------- characters
+
+def track_distance(track):
+    d = [0.0]
+    for a, b in zip(track, track[1:]):
+        d.append(d[-1] + math.hypot(b['position'][0] - a['position'][0], b['position'][2] - a['position'][2]))
+    return d
+
+
+def side_of(rig, target):
+    local = rig.matrix_world.inverted() @ target
+    return 'L' if local.x > 0 else 'R'  # the rig faces -Y; its left is +X
+
+
+def look_angles(rig, target):
+    """Yaw/pitch (degrees, pose.look convention) that turn the head towards a world point."""
+    bpy.context.view_layer.update()
+    head = rig.matrix_world @ rig.pose.bones['head'].head
+    d = rig.matrix_world.inverted().to_3x3() @ (target - head)
+    yaw = math.degrees(math.atan2(d.x, -d.y))
+    pitch = -math.degrees(math.atan2(d.z, math.hypot(d.x, d.y)))
+    return max(-70.0, min(70.0, yaw)), max(-40.0, min(40.0, pitch))
+
+
+def clear_temp(prefix):
+    for o in [o for o in bpy.data.objects if o.name.startswith(prefix)]:
+        bpy.data.objects.remove(o)
+
+
+def act(rig, c, t, contact_log):
+    """Pose a standing character at time t from its actions (acting library). Constraints are baked by the caller."""
+    look_yaw = look_pitch = 0.0
+    arm = None  # (kind, side, goal, weight)
+    for a in c['actions']:
+        end = a.get('end') or a['start'] + 3.0
+        w = acting.window(t, a['start'], end, 0.35)
+        if w <= 0:
+            continue
+        tgt = zup(a['target']) if a.get('target') else None
+        kind = a['type']
+        if kind == 'look' and tgt is not None:
+            y, p = look_angles(rig, tgt)
+            look_yaw += y * w
+            look_pitch += p * w
+        elif kind == 'look-around':
+            look_yaw += 35 * math.sin(2 * math.pi * (t - a['start']) / 3.2) * w
+        elif kind in ('point', 'press', 'reach', 'type') and tgt is not None:
+            arm = (kind, a, tgt, w)
+    acting.idle2(rig, t, look_yaw=look_yaw, look_pitch=look_pitch)
+    if arm is None:
+        return
+    kind, a, tgt, w = arm
+    s = side_of(rig, tgt)
+    k = 1 if s == 'L' else -1
+    if kind == 'point':
+        sh = acting.shoulder_world(rig, s)
+        reach_pt = sh + (tgt - sh).normalized() * acting.arm_length(rig, s) * 0.93
+        rest_pt = rig.matrix_world @ rig.pose.bones[f'lowerarm02.{s}'].tail
+        side = rig.matrix_world.to_3x3() @ Vector((k, -0.35, 0)).normalized()
+        path = rest_pt.lerp(reach_pt, w) + side * 0.28 * math.sin(math.pi * w)
+        acting.arm_ik(rig, s, path, (0.35 * k, 0.15, -0.45), 'TmpPoint')
+        acting.point_hand(rig, s, w)
+        return
+    goal = tgt.copy()
+    pressed = False
+    if kind in ('press', 'type'):
+        # hover 3 cm above the key, dip 3 mm below its top for 0.14 s per press
+        presses = [a['start'] + 0.5] if kind == 'press' else [a['start'] + 0.45 + 0.42 * i for i in range(12)]
+        end = a.get('end') or a['start'] + 3.0
+        dip = 0.0
+        for i, tp in enumerate(p for p in presses if p < end - 0.2):
+            if tp - 0.1 <= t <= tp + 0.24:
+                u = (t - (tp - 0.1)) / 0.34
+                dip = max(dip, math.sin(math.pi * min(1.0, u)))
+                if kind == 'type':
+                    goal = tgt + Vector(((-0.02, 0.02, 0.0)[i % 3], (0.0, 0.015, -0.01)[i % 3], 0))
+        pressed = dip > 0.9
+        goal = goal + Vector((0, 0, 0.03 * (1 - dip) - 0.003 * dip))
+    wrist = goal + Vector((-0.02 * k, 0.1, 0.1))
+    tgt_e = acting.arm_ik(rig, s, wrist, (0.05 * k, 0.35, -0.5), 'TmpReach', pole_angle=acting.POLE_TOWARDS)
+    rig.pose.bones[f'lowerarm02.{s}'].constraints[-1].influence = w
+    if kind == 'reach':
+        pose.relax_hand(rig, s, curl=0.35)
+    else:
+        acting.press_hand(rig, s, 0.85 + 0.15 * pressed)
+    if w > 0.99:
+        err = acting.contact(rig, s, tgt_e, goal, iters=16)
+        contact_log.append(err)
+
+
+def build_character(c, fps, n_frames, floor_y, contact_log):
+    rec = {'height': c['height'], 'identityHash': c['identityHash'], 'cinematic': c['cinematic']}
+    try:
+        lib = builder.load(c['characterId'])
+        if lib['identityHash'] != c['identityHash']:
+            warn(f"{c['cast']}: identity {c['characterId']} hash {c['identityHash']} differs from identities.json "
+                 f"({lib['identityHash']}): run `npm run fae -- characters export`")
+    except KeyError:
+        warn(f"{c['cast']}: {c['characterId']} missing from identities.json (built from the contract record)")
+    rig, suit, _ = builder.build(c['characterId'], name=c['cast'], record=rec)
+    tr = c['track']
+    p0 = zup(tr[0]['position'])
+    rig.rotation_mode = 'XYZ'
+    rig.rotation_euler = (0, 0, tr[0]['heading'])
+    rig.location = (p0.x, p0.y, 0.0)
+    acting.ground_all(rig)
+    rig.location.z += p0.z
+    carry = c['holding'] == 'tablet'
+    if carry:
+        acting.tablet_prop(rig, 'L')
+    walks = [a for a in c['actions'] if a['type'] == 'walk' and a.get('path')]
+    if walks:
+        a = walks[0]
+        pts = [tr[0]['position']] + a['path']
+        path = locomotion.Path([(zup(p).x, zup(p).y) for p in pts])
+        dist = track_distance(tr)
+        speed = max(1e-3, max(s['speed'] for s in tr))
+        seed = int(c['identityHash'][:6], 16)
+        gait = locomotion.Gait(speed=speed, seed=seed, prop_arm='L' if carry else None,
+                               drive=[(s['frame'] / fps, d) for s, d in zip(tr, dist)])
+        _, m = locomotion.animate(rig, path, gait, frames_fps=fps, ground_z=p0.z, n_frames=n_frames)
+        others = [x['type'] for x in c['actions'] if x['type'] not in ('walk', 'idle')]
+        if others:
+            warn(f"{c['cast']}: {', '.join(others)} during a walk shot not performed (walk only)")
+        return rig, {'walk': {k: round(v, 2) for k, v in m.items() if isinstance(v, (int, float))}}
+    rig.keyframe_insert('location', frame=1)
+    rig.keyframe_insert('rotation_euler', frame=1)
+    for f in range(n_frames):
+        act(rig, c, f / fps, contact_log)
+        acting.bake_key(rig, f + 1)
+        clear_temp('Tmp')
+    pose.reset(rig)
+    return rig, {}
+
+
+# ---------------------------------------------------------------- render
+
+def configure(contract, profile):
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'
+    w = max(2, round(contract['width'] * profile['resolutionScale'] / 2) * 2)
+    h = max(2, round(contract['height'] * profile['resolutionScale'] / 2) * 2)
+    sc.render.resolution_x, sc.render.resolution_y = w, h
+    sc.render.resolution_percentage = 100
+    sc.render.fps = contract['fps']
+    sc.frame_start, sc.frame_end = 1, contract['frames']
+    cy = sc.cycles
+    cy.samples = profile['samples']
+    cy.use_adaptive_sampling = profile['adaptiveThreshold'] > 0
+    if profile['adaptiveThreshold'] > 0:
+        cy.adaptive_threshold = profile['adaptiveThreshold']
+    cy.use_denoising = profile['denoise']
+    cy.denoiser = 'OPENIMAGEDENOISE'
+    cy.max_bounces = profile['maxBounces']
+    cy.diffuse_bounces = min(3, profile['maxBounces'])
+    cy.glossy_bounces = min(3, profile['maxBounces'])
+    cy.transmission_bounces = profile['maxBounces']
+    cy.volume_bounces = 1 if profile['volumetrics'] else 0
+    cy.volume_step_rate = profile['volumeStepRate']
+    cy.sample_clamp_indirect = 4.0
+    cy.seed = contract['seed'] % 2147483647
+    sc.render.use_persistent_data = profile['persistentData']
+    sc.render.use_motion_blur = profile['motionBlur']
+    sc.view_settings.view_transform = 'AgX'
+    sc.view_settings.look = 'AgX - Medium High Contrast'
+    for s in contract['samples']:
+        sc.view_settings.exposure = math.log2(max(s['exposure'], 1e-3))
+        sc.view_settings.keyframe_insert('exposure', frame=s['frame'] + 1)
+    sc.render.image_settings.file_format = 'PNG'
+    sc.render.image_settings.color_mode = 'RGB'
+    return w, h
+
+
+def resolve_device(device):
+    if device == 'auto':
+        gp = hardware.gpus()
+        order = [b for b in hardware.BACKENDS if any(g['backend'] == b for g in gp)]
+        device = f'gpu:{order[0]}' if order else 'cpu'
+    return hardware.apply_device(device)
+
+
+def main():
+    argv = sys.argv[sys.argv.index('--') + 1:]
+    contract_file, frames_dir, report_file = argv[:3]
+    with open(contract_file) as f:
+        contract = json.load(f)
+    major = int(contract['contractVersion'].split('.')[0])
+    if major != CONTRACT_MAJOR:
+        raise SystemExit(f'scene contract {contract["contractVersion"]}: this adapter reads major {CONTRACT_MAJOR}')
+    t0 = time.time()
+    reset()
+    profile = contract['profile']['spec']
+    set_objs = import_set(os.path.join(os.path.dirname(contract_file), contract['environment']['setFile']))
+    samples = contract['samples']
+    apply_lights(samples)
+    apply_world(samples)
+    apply_fog(samples, set_objs, profile)
+    apply_camera(samples)
+    n = contract['frames']
+    identities, contact_log, motion = {}, [], {}
+    for c in contract['characters']:
+        rig, metrics = build_character(c, contract['fps'], n, 0.0, contact_log)
+        identities[c['cast']] = rig['fae_identity_hash']
+        motion[c['cast']] = metrics
+    device = resolve_device(contract['device'])
+    w, h = configure(contract, profile)
+    build_s = time.time() - t0
+    print(f'FAE_BUILD {build_s:.1f}s device={device} {w}x{h}', flush=True)
+    os.makedirs(frames_dir, exist_ok=True)
+    sc = bpy.context.scene
+    times = []
+    for f in range(n):
+        t1 = time.time()
+        sc.frame_set(f + 1)
+        sc.render.filepath = os.path.join(frames_dir, f'f{f:04d}.png')
+        bpy.ops.render.render(write_still=True)
+        times.append(round(time.time() - t1, 2))
+        print(f'FAE_FRAME {f} {times[-1]:.2f}s', flush=True)
+    report = {
+        'device': device,
+        'blender': bpy.app.version_string,
+        'samples': profile['samples'],
+        'width': w,
+        'height': h,
+        'buildSeconds': round(build_s, 1),
+        'frameSeconds': times,
+        'identities': identities,
+        'contactMaxMm': round(max(contact_log) * 1000, 1) if contact_log else None,
+        'motion': motion,
+        'warnings': WARN,
+    }
+    with open(report_file, 'w') as f:
+        json.dump(report, f, indent=1)
+    print('FAE_DONE', flush=True)
+
+
+if __name__ == '__main__':
+    main()

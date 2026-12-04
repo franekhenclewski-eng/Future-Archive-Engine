@@ -9,6 +9,7 @@
  * by design — helmets, visors, hoods, respirators and framing carry identity (docs/VISUAL_BIBLE.md §7).
  */
 import { wardrobe as W } from '../../core/style.js';
+import type { CinematicCharacter } from '../../core/scene-contract.js';
 
 export const OUTFIT_BASES = {
   'expedition-parka': 'Insulated expedition parka (hood down, reflective band, pockets, yoke seam), cargo trousers, boots.',
@@ -82,6 +83,11 @@ export interface CharacterDef {
   outfit: Outfit;
   /** Walk character: 0.85 = cautious, 1.0 = neutral, 1.15 = brisk. */
   gait: number;
+  /**
+   * The cinematic (Blender/Cycles) build of the same character: body shape, costume system, preset and helmet.
+   * Absent = Three.js only. Height and gait above are shared by both backends, so the identity is one record.
+   */
+  cinematic?: CinematicCharacter;
 }
 
 export const characters: Record<string, CharacterDef> = {
@@ -211,6 +217,83 @@ export const characters: Record<string, CharacterDef> = {
     hair: { style: 'ponytail', color: '#2e231c' },
     outfit: { base: 'civilian', primary: W.civilianJacket, secondary: '#463a2f', accent: '#8a7d6c', under: W.knit, trousers: W.denim, boots: '#2b2420', headgear: 'none', gear: ['scarf'] },
     gait: 0.88,
+  },
+  // Sealed-suit crew: one record drives both backends. The Three.js build (biosuit + helmet-visor) is the draft
+  // stand-in; the Cycles build is the MakeHuman body with the sealed-suit costume system (iteration-2 look).
+  'researcher-hb04': {
+    id: 'researcher-hb04',
+    name: 'Researcher HB-04',
+    description: 'Bio-research crew. Pale sealed suit with teal accents, gold-visor dome helmet, air unit. Careful, precise.',
+    height: 1.66,
+    build: 0.4,
+    frame: 0.3,
+    skin: '#b98b6e',
+    hair: { style: 'bun', color: '#3b2a20' },
+    outfit: {
+      base: 'biosuit',
+      primary: '#9da19f',
+      secondary: '#2e3236',
+      accent: '#127a7e',
+      trousers: '#9da19f',
+      boots: '#141516',
+      gloves: '#1f2123',
+      headgear: 'helmet-visor',
+      visor: 'mirrored',
+      gear: ['oxygen-pack', 'badge'],
+      insignia: 'HB-04',
+    },
+    gait: 0.92,
+    cinematic: { system: 'sealed-suit', systemVersion: '0.2.0', body: { gender: 0, muscle: 0.55, weight: 0.5, proportions: 0.5 }, preset: 'researcher', helmet: 'dome' },
+  },
+  'operator-ops11': {
+    id: 'operator-ops11',
+    name: 'Operator OPS-11',
+    description: 'Systems operator. Near-black sealed suit with orange accents, halo helmet with tinted visor over hood and mask.',
+    height: 1.79,
+    build: 0.5,
+    frame: 0.65,
+    skin: '#7a5440',
+    hair: { style: 'cropped', color: '#191512' },
+    outfit: {
+      base: 'biosuit',
+      primary: '#2a2d30',
+      secondary: '#1c1e20',
+      accent: '#c0561a',
+      trousers: '#2a2d30',
+      boots: '#121212',
+      gloves: '#151515',
+      headgear: 'helmet-visor',
+      visor: 'tinted',
+      gear: ['harness', 'badge'],
+      insignia: 'OPS-11',
+    },
+    gait: 1.0,
+    cinematic: { system: 'sealed-suit', systemVersion: '0.2.0', body: { gender: 1, muscle: 0.6, weight: 0.5, proportions: 0.5 }, preset: 'operator', helmet: 'halo' },
+  },
+  'security-sec02': {
+    id: 'security-sec02',
+    name: 'Security SEC-02',
+    description: 'Facility security. Dark blue-grey sealed suit with red accents, slot-visor helmet, chest respirator. Heavy, deliberate.',
+    height: 1.84,
+    build: 0.65,
+    frame: 0.8,
+    skin: '#8e5f45',
+    hair: { style: 'shaved', color: '#141110' },
+    outfit: {
+      base: 'biosuit',
+      primary: '#2b323b',
+      secondary: '#14181d',
+      accent: '#8e1a14',
+      trousers: '#2b323b',
+      boots: '#101112',
+      gloves: '#121314',
+      headgear: 'helmet-visor',
+      visor: 'mirrored',
+      gear: ['harness', 'oxygen-pack', 'knee-pads'],
+      insignia: 'SEC-02',
+    },
+    gait: 0.97,
+    cinematic: { system: 'sealed-suit', systemVersion: '0.2.0', body: { gender: 1, muscle: 0.75, weight: 0.55, proportions: 0.5 }, preset: 'security', helmet: 'slot' },
   },
   'operator-hale': {
     id: 'operator-hale',

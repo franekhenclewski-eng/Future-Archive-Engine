@@ -483,12 +483,12 @@ CC0:
 | The 18 macro targets | CC0 headers |
 | MakeHuman `LICENSE.md` | Section C: assets CC0, output unrestricted |
 
-The data sits in `assets/cache/makehuman/` (7.8 MB). It is fetched by `fetch_assets.sh` and gitignored.
+The data sits in `assets/cache/makehuman/` (7.8 MB). It is fetched by `fetch_assets.sh` (now `scripts/fetch-makehuman.sh`) and gitignored.
 
 Everything else is original project code: the suit, gloves, helmets, materials and sets. Blender is GPL, which
 covers the program but not the files or images it produces. No textures, HDRIs, models or sounds were downloaded.
 
-The manifest `poc/character-visual/assets.manifest.json` now records, for every asset:
+The manifest `poc/character-visual/assets.manifest.json` → `src/engines/cycles/assets.manifest.json` (moved in iteration 3) now records, for every asset:
 
 - `name`, `version`, `source`, `licence`, `licenceEvidence`, `commercialUse`;
 - per file: `path`, `sha256`, `size`;
@@ -502,7 +502,7 @@ The manifest `poc/character-visual/assets.manifest.json` now records, for every 
 |---|---|---|---|
 | Code, specs, manifests, docs | small | git | source of truth |
 | Contact / comparison sheets | 0.1–0.5 MB JPEG each | git, `docs/character-visual/` | review evidence travels with the change (CLAUDE.md allows small JPEG sheets) |
-| CC0 source assets | 7.8 MB | `assets/cache/` (gitignored); reproducible by `fetch_assets.sh` with pinned hashes | no need to version a third-party copy |
+| CC0 source assets | 7.8 MB | `assets/cache/` (gitignored); reproducible by `fetch_assets.sh` (now `scripts/fetch-makehuman.sh`) with pinned hashes | no need to version a third-party copy |
 | Stills, frame sequences, previews, review MP4s | 1–100 MB per take | `output/` (gitignored), regenerated from code | derived data; deterministic builds make it reproducible |
 | Final deliverables (approved films only) | ~50 MB per film | outside git: a release asset or the user's own storage | delivery, not source |
 

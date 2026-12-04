@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Fetch the CC0 MakeHuman base assets used by the Blender character PoC into assets/cache/makehuman/ (gitignored).
+# Fetch the CC0 MakeHuman base assets used by the Blender character builder (src/engines/cycles) into assets/cache/makehuman/ (gitignored).
 # Every file is pinned by sha256: a changed upstream file is rejected, never used silently.
 # Licence: the MakeHuman *assets* (mesh, targets, skeleton, weights) are CC0 1.0 (LICENSE.md, section C, and the
 # header of every file: "explicitly released as CC0 in september 2020"). MakeHuman's code (AGPL) is NOT used.
 # Size: about 7.8 MB.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$ROOT/assets/cache/makehuman"
 BASE="https://raw.githubusercontent.com/makehumancommunity/makehuman/master/makehuman/data"
 LICENSE_URL="https://raw.githubusercontent.com/makehumancommunity/makehuman/master/LICENSE.md"

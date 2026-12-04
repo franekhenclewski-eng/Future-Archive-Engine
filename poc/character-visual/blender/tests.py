@@ -17,6 +17,7 @@ from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, '..', '..', '..', 'src', 'engines', 'cycles', 'blender'))  # character library
 import costume  # noqa: E402
 import identity  # noqa: E402
 import materials  # noqa: E402
@@ -50,12 +51,12 @@ def fresh():
 
 @test
 def test_assets_match_manifest():
-    man = json.load(open(os.path.join(HERE, '..', 'assets.manifest.json')))
+    man = json.load(open(os.path.join(os.path.join(REPO, 'src', 'engines', 'cycles'), 'assets.manifest.json')))
     n = 0
     for a in man['assets']:
         for f in a.get('files', []):
             path = os.path.join(REPO, f['path'])
-            assert os.path.exists(path), f'missing {f["path"]} (run poc/character-visual/fetch_assets.sh)'
+            assert os.path.exists(path), f'missing {f["path"]} (run scripts/fetch-makehuman.sh)'
             h = hashlib.sha256(open(path, 'rb').read()).hexdigest()
             assert h == f['sha256'], f'sha256 mismatch {f["path"]}'
             n += 1
@@ -212,8 +213,8 @@ def test_version_compatibility():
     for i in ('Sheen Weight', 'Coat Weight', 'Transmission Weight', 'Emission Strength', 'Specular IOR Level'):
         assert i in b.inputs, f'Principled BSDF lacks {i}'
     bpy.context.scene.view_settings.view_transform = 'AgX'  # raises if the transform is unavailable
-    for f in ('characters.json', 'assets.manifest.json'):
-        assert json.load(open(os.path.join(HERE, '..', f)))['schema'] == 1, f
+    assert json.load(open(os.path.join(os.path.join(REPO, 'src', 'engines', 'cycles'), 'assets.manifest.json')))['schema'] == 1
+    assert json.load(open(os.path.join(os.path.join(REPO, 'src', 'engines', 'cycles'), 'blender', 'identities.json')))['schema'] == 2
     return f'Blender {bpy.app.version_string}'
 
 
@@ -340,12 +341,14 @@ def test_locomotion_planned_walk():
 
 @test
 def test_identity_records_v2():
-    """Identity records of costume v0.2.0 name a helmet variant that exists, and every identity hashes uniquely."""
-    data = json.load(open(os.path.join(HERE, '..', 'characters.json')))['characters']
+    """Every identity exported from the shared library uses sealed-suit 0.x with a preset and helmet that exist,
+    passes the builder's checks, and hashes uniquely."""
+    import builder
+    data = json.load(open(os.path.join(os.path.join(REPO, 'src', 'engines', 'cycles'), 'blender', 'identities.json')))['characters']
     hashes = {}
     for cid, c in data.items():
-        assert c['costumeVersion'] == '0.2.0', f'{cid} costume {c["costumeVersion"]}'
-        assert c.get('helmet') in costume.HELMETS, f'{cid} helmet {c.get("helmet")}'
+        builder.check_record(c)
+        assert c['cinematic']['helmet'] in costume.HELMETS, f'{cid} helmet {c["cinematic"]["helmet"]}'
         hashes[identity.identity_hash(cid)] = cid
     assert len(hashes) == len(data), 'identity hash collision'
     return ', '.join(f'{v}:{k}' for k, v in hashes.items())

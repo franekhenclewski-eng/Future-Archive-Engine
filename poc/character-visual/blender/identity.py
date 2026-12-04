@@ -1,24 +1,15 @@
 """
-Character identity and continuity: load an identity record from poc/character-visual/characters.json and hash it.
-The hash covers everything that defines how the character looks (body parameters, role, costume version and the
-role's colours/modules from costume.ROLES), so two shots that print the same hash show the same character.
+Character identity for the look-dev labs. Identities are defined once, in the shared character library
+(src/engines/character/characters.ts, `cinematic` block), and exported for Python to
+src/engines/cycles/blender/identities.json by `npm run fae -- characters export`. This module keeps the labs' API.
+The hash is the library's hash of the whole definition, the same one the Cycles backend records.
 """
-import hashlib
-import json
-import os
-
-HERE = os.path.dirname(os.path.abspath(__file__))
-PATH = os.path.join(HERE, '..', 'characters.json')
+import builder
 
 
 def load(ident):
-    with open(PATH) as f:
-        return json.load(f)['characters'][ident]
+    return builder.load(ident)
 
 
 def identity_hash(ident):
-    import costume
-
-    rec = load(ident)
-    payload = {'id': ident, 'record': rec, 'role': costume.ROLES[rec['role']]}
-    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=list).encode()).hexdigest()[:16]
+    return builder.load(ident)['identityHash']

@@ -1,0 +1,48 @@
+{
+  "$comment": "Render backends and profiles (src/core/config.ts RenderConfig). The Cycles backend is a feature flag: off here, a shot asks for it with shot.render.backend = \"cycles\", and FAE_CYCLES=1 switches it on for one session. Profiles are chosen by run quality (draft/preview/final), never in code. Measured costs: docs/character-visual/07-production-integration.md.",
+  "backends": {
+    "default": "threejs",
+    "cycles": { "enabled": false }
+  },
+  "cycles": {
+    "blender": "auto",
+    "minVersion": "4.2.0",
+    "device": "auto",
+    "qualityToProfile": { "draft": "draft", "preview": "review", "final": "production" },
+    "profiles": {
+      "draft": {
+        "resolutionScale": 0.3,
+        "samples": 8,
+        "adaptiveThreshold": 0.1,
+        "denoise": true,
+        "volumetrics": false,
+        "volumeStepRate": 4,
+        "maxBounces": 4,
+        "motionBlur": false,
+        "persistentData": true
+      },
+      "review": {
+        "resolutionScale": 0.5,
+        "samples": 16,
+        "adaptiveThreshold": 0.05,
+        "denoise": true,
+        "volumetrics": true,
+        "volumeStepRate": 4,
+        "maxBounces": 6,
+        "motionBlur": false,
+        "persistentData": true
+      },
+      "production": {
+        "resolutionScale": 1,
+        "samples": 32,
+        "adaptiveThreshold": 0.02,
+        "denoise": true,
+        "volumetrics": true,
+        "volumeStepRate": 4,
+        "maxBounces": 8,
+        "motionBlur": false,
+        "persistentData": true
+      }
+    }
+  }
+}

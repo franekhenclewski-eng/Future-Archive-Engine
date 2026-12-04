@@ -67,6 +67,17 @@ export class RuntimeSession {
     return this.page.evaluate((f) => window.FAE.inspect(f), frame);
   }
 
+  /** Scene-contract sample of one frame (camera, lights, exposure, fog), for another render backend. */
+  async sample(frame: number) {
+    return this.page.evaluate((f) => window.FAE.sample(f), frame);
+  }
+
+  /** GLB of the static set at `frame` (no characters, lights, cameras). */
+  async exportSet(frame: number): Promise<{ glb: Buffer; meshes: number }> {
+    const r = await this.page.evaluate((f) => window.FAE.exportSet(f), frame);
+    return { glb: Buffer.from(r.glb, 'base64'), meshes: r.meshes };
+  }
+
   async renderPng(frame: number): Promise<Buffer> {
     const dataUrl = await this.page.evaluate((f) => window.FAE.render(f), frame);
     return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');

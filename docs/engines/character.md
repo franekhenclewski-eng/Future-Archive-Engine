@@ -27,6 +27,7 @@ clip id (logged as a browser error for that shot).
 
 ## Changelog
 
+- 2.2.0 + contract 1.1.0 — optional `cinematic` build on a `CharacterDef` (body shape, costume system, preset, helmet) so one record drives both render backends; three sealed-suit identities (`researcher-hb04`, `operator-ops11`, `security-sec02`); `identityHash()` over the whole definition and `cinematicIdentities()` (exported for Python by `fae characters export`).
 - 2.0.0 — anatomy, articulated hands, modular outfits, helmets and visors, IK acting, foot roll.
 - 2.0.0+contract 1.0.0 — public entry `index.ts`.
 - 2.1.0 — hair: the nape band was oriented by the wrong φ origin and wrapped across the cheeks (the jagged dark

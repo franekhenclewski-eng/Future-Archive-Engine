@@ -4,7 +4,7 @@ MakeHuman (CC0 assets) → Blender body + armature, without the MakeHuman applic
 Reads the base mesh, applies shape targets (per-vertex deltas) with weights, builds the default 163-bone skeleton
 from its joint helper vertices and binds the mesh with the published skin weights. Helper geometry is removed.
 
-All inputs live in assets/cache/makehuman (fetched by poc/character-visual/fetch_assets.sh, sha256-pinned).
+All inputs live in assets/cache/makehuman (fetched by scripts/fetch-makehuman.sh, sha256-pinned).
 Units: the base mesh is in decimetres, Y up, facing +Z; Blender gets metres, Z up, facing -Y.
 """
 import json
@@ -13,7 +13,8 @@ import os
 import bpy
 from mathutils import Vector
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'assets', 'cache', 'makehuman'))
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..'))
+ROOT = os.environ.get('FAE_MAKEHUMAN_DIR') or os.path.join(REPO, 'assets', 'cache', 'makehuman')
 
 
 def _to_blender(x, y, z):
@@ -70,7 +71,10 @@ def macro_weights(gender=0.5, muscle=0.5, weight=0.5, height=0.5, proportions=0.
     return {k: v for k, v in w.items() if v > 1e-4}
 
 
-def build(name='Body', **macro):
+def build(name='Body', target_height=None, **macro):
+    """Body mesh + 163-bone rig from the macro parameters. With `target_height` (metres) the morphed body is scaled
+    uniformly to that standing height *before* the skeleton is fitted, so rig, weights and costume all see one
+    consistent size (the identity's height is shared with the Three.js backend)."""
     verts, uvs, faces, groups = read_obj(os.path.join(ROOT, 'base.obj'))
     for t, tw in macro_weights(**macro).items():
         for i, dx, dy, dz in read_target(os.path.join(ROOT, 'targets', t + '.target')):
@@ -78,6 +82,14 @@ def build(name='Body', **macro):
             v[0] += dx * tw
             v[1] += dy * tw
             v[2] += dz * tw
+    if target_height:
+        body_ids = {i for k, g in enumerate(groups) if g == 'body' for i in faces[k][0]}
+        ys = [verts[i][1] for i in body_ids]
+        k = target_height / ((max(ys) - min(ys)) * 0.1)
+        for v in verts:
+            v[0] *= k
+            v[1] *= k
+            v[2] *= k
 
     skel = json.load(open(os.path.join(ROOT, 'default.mhskel')))
     weights = json.load(open(os.path.join(ROOT, 'default_weights.mhw')))['weights']

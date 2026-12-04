@@ -3,6 +3,35 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## 0.4.0 — hybrid rendering foundation (unreleased)
+
+### Architecture
+- Scene contract 1.0.0 (`src/core/scene-contract.ts`): the renderer-neutral, resolved description of a shot (camera,
+  lights, exposure and fog per frame; set GLB; characters with identity and root track; render profile; device).
+  The Three.js runtime produces it (`FAE.sample`, `FAE.exportSet`; render engine 2.1.0, contract 1.1.0).
+- New optional engine `cycles` 0.1.0 (`src/engines/cycles`): renders chosen shots in Blender/Cycles from the scene
+  contract into the same intermediate shot files. Feature flag: `config/render.json` `backends.cycles.enabled`
+  (off) or `FAE_CYCLES=1`; a shot opts in with `render.backend: "cycles"` (optional spec field, no hash change).
+- Render profiles `draft` / `review` / `production` and device selection (`auto`, `cpu`, `gpu`) in
+  `config/render.json`; `fae hardware` lists Blender, CPU and GPU devices.
+- One character definition for both backends: optional `cinematic` block on `CharacterDef` (character engine
+  2.2.0, contract 1.1.0); `identityHash()`; `fae characters export|check|list`.
+- The reusable Blender character code moved from the PoC into the engine:
+  - `poc/character-visual/blender/mh.py` → `src/engines/cycles/blender/mh.py`;
+  - `poc/character-visual/blender/costume.py` → `src/engines/cycles/blender/costume.py`;
+  - `poc/character-visual/blender/materials.py` → `src/engines/cycles/blender/materials.py`;
+  - `poc/character-visual/blender/pose.py` → `src/engines/cycles/blender/pose.py`;
+  - `poc/character-visual/blender/locomotion.py` → `src/engines/cycles/blender/locomotion.py`;
+  - acting helpers from `poc/character-visual/blender/scenes.py` → `src/engines/cycles/blender/acting.py`;
+  - `poc/character-visual/assets.manifest.json` → `src/engines/cycles/assets.manifest.json`;
+  - `poc/character-visual/fetch_assets.sh` → `scripts/fetch-makehuman.sh`;
+  - `poc/character-visual/characters.json` → the `cinematic` blocks in `src/engines/character/characters.ts`
+    (exported to `src/engines/cycles/blender/identities.json`).
+
+### Repository
+- `tests/docs.test.ts` checks CHANGELOG.md again instead of exempting it: the old side of a move record must
+  exist in git history, every other path must exist now, globs must match. CI checks out full history.
+
 ## 0.3.0 — architecture reorganization and production readiness (unreleased)
 
 ### Architecture

@@ -1,0 +1,181 @@
+/**
+ * Scene contract — the renderer-neutral, fully resolved description of one shot.
+ *
+ * The production spec (schema.ts) is the creative source of truth. It names environments, anchors, cast ids and
+ * actions. A render backend needs the *resolved* scene: world-space camera per frame, the lights as they are at
+ * each frame, the static set geometry, and every character's identity and root motion. The Three.js runtime
+ * resolves all of that while it builds a shot; `FAE.sample()` / `FAE.exportSet()` read it back out, and the
+ * cycles engine writes it to `scene.json` for Blender. One creative definition, one resolution, two renderers.
+ *
+ * Coordinates are the runtime's: metres, Y up, characters face +Z at heading 0. Each backend converts.
+ *
+ * Versioning: CONTRACT_VERSION is SemVer. Add optional fields → MINOR; change or remove a field → MAJOR, and the
+ * Blender adapter (src/engines/cycles/blender/render_contract.py) checks the major before reading.
+ */
+import { z } from 'zod';
+import { Vec3 } from './schema.js';
+
+export const SCENE_CONTRACT_VERSION = '1.0.0';
+
+/** Costume systems the cinematic (Blender) character builder implements. */
+export const CINEMATIC_SYSTEMS = ['sealed-suit'] as const;
+/** Presets of the sealed-suit system (palette, modules, marking light): src/engines/cycles/blender/costume.py ROLES. */
+export const SEALED_SUIT_PRESETS = ['researcher', 'operator', 'security'] as const;
+export const SEALED_SUIT_HELMETS = ['dome', 'halo', 'slot'] as const;
+
+/**
+ * The cinematic build of a character: what the Blender character builder needs on top of the shared definition
+ * (height comes from CharacterDef.height, so both backends agree on it). Optional on a CharacterDef: a character
+ * without it can only be rendered by the Three.js backend, and the validator says so.
+ */
+export const CinematicCharacter = z.object({
+  system: z.enum(CINEMATIC_SYSTEMS),
+  /** Version of the costume system the look was approved with; the builder refuses an unknown major. */
+  systemVersion: z.string().regex(/^\d+\.\d+\.\d+$/),
+  /** MakeHuman macro parameters 0..1 (body shape only; the builder scales the rig to CharacterDef.height). */
+  body: z.object({
+    gender: z.number().min(0).max(1),
+    muscle: z.number().min(0).max(1),
+    weight: z.number().min(0).max(1),
+    proportions: z.number().min(0).max(1).default(0.5),
+  }),
+  preset: z.enum(SEALED_SUIT_PRESETS),
+  helmet: z.enum(SEALED_SUIT_HELMETS),
+  /** Chest/back marking text; the preset's default when omitted. */
+  marking: z.string().max(24).optional(),
+});
+export type CinematicCharacter = z.infer<typeof CinematicCharacter>;
+
+const Quat = z.tuple([z.number(), z.number(), z.number(), z.number()]);
+
+export const CameraSample = z.object({
+  position: Vec3,
+  /** World orientation (x, y, z, w); the camera looks down its local -Z, Y up. */
+  quaternion: Quat,
+  /** Vertical field of view in degrees. */
+  fovDeg: z.number().positive(),
+  near: z.number().positive(),
+  far: z.number().positive(),
+  /** Focus distance in metres when depth of field is on, else null. */
+  focus: z.number().positive().nullable(),
+  fStop: z.number().positive(),
+});
+export type CameraSample = z.infer<typeof CameraSample>;
+
+export const LightSample = z.object({
+  /** Stable id within the shot (traversal order of the built scene). */
+  id: z.string(),
+  type: z.enum(['point', 'spot', 'directional', 'rect', 'hemisphere']),
+  color: Vec3,
+  /** Three.js intensity in its own units (candela for point/spot, lux for directional, nits for rect). */
+  intensity: z.number(),
+  position: Vec3,
+  /** Unit direction the light points (spot/directional/rect). */
+  direction: Vec3.optional(),
+  distance: z.number().optional(),
+  /** Spot cone half-angle in radians and penumbra 0..1. */
+  angle: z.number().optional(),
+  penumbra: z.number().optional(),
+  /** Rect area size in metres. */
+  width: z.number().optional(),
+  height: z.number().optional(),
+  /** Hemisphere ground colour. */
+  groundColor: Vec3.optional(),
+  castShadow: z.boolean(),
+});
+export type LightSample = z.infer<typeof LightSample>;
+
+export const FrameSample = z.object({
+  frame: z.number().int().min(0),
+  camera: CameraSample,
+  lights: z.array(LightSample),
+  /** Tone-mapping exposure (lighting.exposure × post.exposure). */
+  exposure: z.number(),
+  /** Scene background / fog colour and fog density (exponential fog; 0 = none). */
+  background: Vec3,
+  fogDensity: z.number().min(0),
+});
+export type FrameSample = z.infer<typeof FrameSample>;
+
+export const CharacterTrackSample = z.object({
+  frame: z.number().int().min(0),
+  position: Vec3,
+  /** Radians; facing (sin h, 0, cos h). */
+  heading: z.number(),
+  walking: z.boolean(),
+  speed: z.number().min(0),
+});
+
+export const ResolvedAction = z.object({
+  type: z.string(),
+  start: z.number().min(0),
+  end: z.number().min(0).optional(),
+  /** World-space points (walk path, reach/look target), resolved from anchors. */
+  path: z.array(Vec3).optional(),
+  target: Vec3.optional(),
+  speed: z.number().positive().optional(),
+  intensity: z.number().min(0).max(1).optional(),
+});
+
+export const ContractCharacter = z.object({
+  cast: z.string(),
+  characterId: z.string(),
+  /** sha256 (16 hex) of the full character definition: equal hashes = the same character. */
+  identityHash: z.string().regex(/^[0-9a-f]{16}$/),
+  height: z.number().positive(),
+  gait: z.number().positive(),
+  cinematic: CinematicCharacter,
+  holding: z.string(),
+  actions: z.array(ResolvedAction),
+  track: z.array(CharacterTrackSample),
+});
+export type ContractCharacter = z.infer<typeof ContractCharacter>;
+
+export const RenderProfileSpec = z.object({
+  /** Fraction of the delivery resolution (1 = 1080×1920). */
+  resolutionScale: z.number().min(0.1).max(1),
+  samples: z.number().int().min(1).max(4096),
+  /** Adaptive-sampling noise threshold (0 = off). */
+  adaptiveThreshold: z.number().min(0).max(1),
+  denoise: z.boolean(),
+  /** Volumetric haze (the largest single cost, measured). */
+  volumetrics: z.boolean(),
+  /** Cycles volume step rate (higher = faster, coarser). */
+  volumeStepRate: z.number().min(0.01).max(100),
+  maxBounces: z.number().int().min(0).max(32),
+  /** Motion blur on/off (shutter in frames). */
+  motionBlur: z.boolean(),
+  /** Persistent data: keep the built scene between frames (faster animation renders). */
+  persistentData: z.boolean(),
+});
+export type RenderProfileSpec = z.infer<typeof RenderProfileSpec>;
+
+export const SceneContract = z.object({
+  contractVersion: z.literal(SCENE_CONTRACT_VERSION),
+  project: z.string(),
+  shot: z.string(),
+  fps: z.number().int().positive(),
+  /** Frames to render: 0 .. frames-1 (editorial frames + transition handle). */
+  frames: z.number().int().positive(),
+  /** Delivery resolution before the profile's scale. */
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  environment: z.object({
+    template: z.string(),
+    params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),
+    /** GLB of the static set (environment + props, no characters, no lights) at `setFrame`, relative to the contract file. */
+    setFile: z.string(),
+    setSha256: z.string(),
+    setFrame: z.number().int().min(0),
+    space: z.enum(['interior', 'exterior']),
+  }),
+  lighting: z.object({ preset: z.string(), intent: z.string().optional() }),
+  /** One sample per rendered frame. */
+  samples: z.array(FrameSample),
+  characters: z.array(ContractCharacter),
+  profile: z.object({ name: z.string(), spec: RenderProfileSpec }),
+  /** cpu | gpu:<backend> | auto (the adapter picks; the choice is recorded in its report). */
+  device: z.string(),
+  seed: z.number().int(),
+});
+export type SceneContract = z.infer<typeof SceneContract>;

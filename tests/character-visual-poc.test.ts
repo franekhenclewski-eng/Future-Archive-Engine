@@ -1,15 +1,15 @@
 /**
- * Consistency of the character-visual PoC metadata (no Blender needed): the asset manifest, the pinned fetch
- * script and the identity records must agree. The Blender-side tests live in poc/character-visual/blender/tests.py.
+ * Consistency of the cinematic character data (no Blender needed): the asset manifest, the pinned fetch script and
+ * the identities the Blender builder reads. The Blender-side tests live in poc/character-visual/blender/tests.py.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { characters, cinematicIdentitiesJson, identityHash, IDENTITIES_FILE } from '../src/engines/character/index.js';
+import { CinematicCharacter } from '../src/core/scene-contract.js';
 
-const dir = path.resolve('poc/character-visual');
-const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'assets.manifest.json'), 'utf8'));
-const characters = JSON.parse(fs.readFileSync(path.join(dir, 'characters.json'), 'utf8'));
-const fetchScript = fs.readFileSync(path.join(dir, 'fetch_assets.sh'), 'utf8');
+const manifest = JSON.parse(fs.readFileSync(path.resolve('src/engines/cycles/assets.manifest.json'), 'utf8'));
+const fetchScript = fs.readFileSync(path.resolve('scripts/fetch-makehuman.sh'), 'utf8');
 
 describe('character PoC asset manifest', () => {
   it('gives every asset an id, a version, a source and a licence', () => {
@@ -49,17 +49,21 @@ describe('character PoC asset manifest', () => {
   });
 });
 
-describe('character PoC identities', () => {
-  it('defines complete, bounded identity records', () => {
-    const roles = ['researcher', 'operator', 'security'];
-    for (const [id, c] of Object.entries<{ role: string; body: Record<string, number>; costumeVersion: string }>(characters.characters)) {
-      expect(id).toMatch(/^[a-z]+-[a-z0-9]+$/);
-      expect(roles).toContain(c.role);
-      expect(c.costumeVersion).toMatch(/^\d+\.\d+\.\d+$/);
-      for (const v of Object.values(c.body)) {
-        expect(v).toBeGreaterThanOrEqual(0);
-        expect(v).toBeLessThanOrEqual(1);
-      }
-    }
+describe('cinematic identities', () => {
+  it('every cinematic build is valid and the Python export is up to date (`fae characters export`)', () => {
+    const cin = Object.values(characters).filter((d) => d.cinematic);
+    expect(cin.length).toBeGreaterThanOrEqual(3);
+    for (const d of cin) expect(CinematicCharacter.safeParse(d.cinematic).success).toBe(true);
+    expect(fs.readFileSync(IDENTITIES_FILE, 'utf8')).toBe(cinematicIdentitiesJson());
+  });
+
+  it('the identity hash covers the whole definition and ignores key order', () => {
+    const d = characters['researcher-hb04'];
+    const reordered = Object.fromEntries(Object.entries(d).reverse()) as typeof d;
+    expect(identityHash(reordered)).toBe(identityHash(d));
+    expect(identityHash({ ...d, height: d.height + 0.01 })).not.toBe(identityHash(d));
+    expect(identityHash({ ...d, cinematic: { ...d.cinematic!, helmet: 'slot' } })).not.toBe(identityHash(d));
+    const hashes = Object.values(characters).map(identityHash);
+    expect(new Set(hashes).size).toBe(hashes.length);
   });
 });

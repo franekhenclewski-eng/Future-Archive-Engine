@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { ROOT } from './paths.js';
+import { RenderProfileSpec } from './scene-contract.js';
 
 export const CONFIG_DIR = path.join(ROOT, 'config');
 
@@ -37,6 +38,29 @@ export type SeriesConfig = z.infer<typeof SeriesConfig>;
 export const EnginesConfig = z.object({ disabled: z.array(z.string()).default([]) });
 export type EnginesConfig = z.infer<typeof EnginesConfig>;
 
+export const RenderBackendName = z.enum(['threejs', 'cycles']);
+export type RenderBackendName = z.infer<typeof RenderBackendName>;
+export const RenderProfileName = z.enum(['draft', 'review', 'production']);
+export type RenderProfileName = z.infer<typeof RenderProfileName>;
+
+export const RenderConfig = z.object({
+  backends: z.object({
+    default: RenderBackendName.default('threejs'),
+    /** Feature flag for the Cycles backend; FAE_CYCLES=1 overrides it for a session. */
+    cycles: z.object({ enabled: z.boolean().default(false) }).prefault({}),
+  }),
+  cycles: z.object({
+    /** "auto" (FAE_BLENDER, then PATH, then /opt/blender-*) or a path to the blender binary. */
+    blender: z.string().default('auto'),
+    minVersion: z.string().regex(/^\d+\.\d+\.\d+$/),
+    /** auto | cpu | gpu (gpu = the best available of OPTIX, CUDA, HIP, METAL, ONEAPI; refused when none). */
+    device: z.enum(['auto', 'cpu', 'gpu']).default('auto'),
+    qualityToProfile: z.object({ draft: RenderProfileName, preview: RenderProfileName, final: RenderProfileName }),
+    profiles: z.record(RenderProfileName, RenderProfileSpec),
+  }),
+});
+export type RenderConfig = z.infer<typeof RenderConfig>;
+
 function readJson<T>(file: string, schema: z.ZodType<T>, fallback?: T): T {
   if (!fs.existsSync(file)) {
     if (fallback !== undefined) return fallback;
@@ -60,6 +84,7 @@ function cached<T>(key: string, load: () => T): T {
 }
 
 export const loadSeriesConfig = (dir = CONFIG_DIR): SeriesConfig => cached(`series:${dir}`, () => readJson(path.join(dir, 'series.json'), SeriesConfig));
+export const loadRenderConfig = (dir = CONFIG_DIR): RenderConfig => cached(`render:${dir}`, () => readJson(path.join(dir, 'render.json'), RenderConfig));
 export const loadEnginesConfig = (dir = CONFIG_DIR): EnginesConfig => cached(`engines:${dir}`, () => readJson(path.join(dir, 'engines.json'), EnginesConfig, { disabled: [] }));
 
 /** Format "ARCHIVE {nnn}" / "archive-{nnn}-{slug}" patterns. */
@@ -89,10 +114,18 @@ export const ENV_VARS = {
   FAE_OPERATOR: 'Name recorded with approvals (default: $USER).',
   FAE_LLM_URL: 'Optional OpenAI-compatible server on loopback for narration refinement (http://127.0.0.1:<port>/v1).',
   FAE_LLM_MODEL: 'Model name for FAE_LLM_URL.',
+  FAE_CYCLES: '1 = enable the Cycles render backend for this session (config/render.json backends.cycles.enabled).',
+  FAE_BLENDER: 'Path to the blender binary for the Cycles backend (default: PATH, then /opt/blender-*).',
+  FAE_CYCLES_DEVICE: 'auto | cpu | gpu — overrides config/render.json cycles.device for this session.',
   FAE_TTS_APPROVED: 'Only for an external paid TTS provider after the user approved it. Never set it on your own.',
 } as const;
 
 /** True when no model may be downloaded: FAE_OFFLINE=1 or the `models` integration is disabled. */
 export function offline(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.FAE_OFFLINE === '1' || loadEnginesConfig().disabled.includes('models');
+}
+
+/** Is the Cycles backend switched on (config flag or FAE_CYCLES=1)? */
+export function cyclesEnabled(env: NodeJS.ProcessEnv = process.env, dir = CONFIG_DIR): boolean {
+  return env.FAE_CYCLES === '1' || loadRenderConfig(dir).backends.cycles.enabled;
 }

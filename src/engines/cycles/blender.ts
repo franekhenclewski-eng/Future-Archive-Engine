@@ -1,0 +1,128 @@
+/**
+ * Locating and running Blender, and finding out what it can render on (CPU, GPU backends).
+ *
+ * Blender is an external program (GPL; its output is not covered by the GPL). It is never installed by this code:
+ * `scripts/setup.sh --blender` documents the install, and `findBlender` only looks for it.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import type { RenderConfig } from '../../core/config.js';
+import type { Logger } from '../../core/logger.js';
+
+export const PY_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), 'blender');
+
+export interface BlenderInstall {
+  path: string;
+  version: string;
+}
+
+export function parseBlenderVersion(out: string): string | null {
+  const m = /Blender (\d+)\.(\d+)(?:\.(\d+))?/.exec(out);
+  return m ? `${m[1]}.${m[2]}.${m[3] ?? '0'}` : null;
+}
+
+export function versionAtLeast(v: string, min: string): boolean {
+  const a = v.split('.').map(Number);
+  const b = min.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return true;
+}
+
+function candidates(cfg: RenderConfig, env: NodeJS.ProcessEnv): string[] {
+  const out: string[] = [];
+  if (env.FAE_BLENDER) out.push(env.FAE_BLENDER);
+  if (cfg.cycles.blender !== 'auto') out.push(cfg.cycles.blender);
+  for (const dir of (env.PATH ?? '').split(path.delimiter)) if (dir) out.push(path.join(dir, 'blender'));
+  if (fs.existsSync('/opt'))
+    for (const d of fs
+      .readdirSync('/opt')
+      .filter((n) => n.startsWith('blender-'))
+      .sort()
+      .reverse())
+      out.push(path.join('/opt', d, 'blender'));
+  return out;
+}
+
+/** The first usable Blender (explicit setting first), or null with the reasons each candidate failed. */
+export function findBlender(cfg: RenderConfig, env: NodeJS.ProcessEnv = process.env): { install: BlenderInstall | null; tried: string[] } {
+  const tried: string[] = [];
+  for (const p of candidates(cfg, env)) {
+    if (!fs.existsSync(p)) continue;
+    const r = spawnSync(p, ['--version'], { encoding: 'utf8', timeout: 60_000 });
+    const v = parseBlenderVersion(r.stdout ?? '');
+    if (!v) {
+      tried.push(`${p}: no version output`);
+      continue;
+    }
+    if (!versionAtLeast(v, cfg.cycles.minVersion)) {
+      tried.push(`${p}: ${v} < ${cfg.cycles.minVersion}`);
+      continue;
+    }
+    return { install: { path: p, version: v }, tried };
+  }
+  return { install: null, tried };
+}
+
+/** Headless Blender needs an EGL platform for Eevee/Workbench on machines without a display; Cycles ignores it. */
+export const blenderEnv = (env: NodeJS.ProcessEnv = process.env) => ({ ...env, EGL_PLATFORM: env.EGL_PLATFORM ?? 'surfaceless' });
+
+export interface BlenderRun {
+  code: number;
+  lines: string[];
+}
+
+/** Run a Python script in background Blender; `onLine` sees every stdout line as it arrives. */
+export function runBlender(bin: string, script: string, args: string[], opts: { log?: Logger; onLine?: (line: string) => void; timeoutMs?: number } = {}): Promise<BlenderRun> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(bin, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', ...args], { env: blenderEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const lines: string[] = [];
+    let buf = '';
+    const take = (chunk: Buffer) => {
+      buf += chunk.toString('utf8');
+      let i: number;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 1);
+        lines.push(line);
+        if (lines.length > 4000) lines.splice(0, 1000);
+        opts.onLine?.(line);
+      }
+    };
+    child.stdout.on('data', take);
+    child.stderr.on('data', take);
+    const timer = opts.timeoutMs ? setTimeout(() => child.kill('SIGKILL'), opts.timeoutMs) : null;
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (timer) clearTimeout(timer);
+      if (buf) lines.push(buf);
+      resolve({ code: code ?? -1, lines });
+    });
+  });
+}
+
+export interface HardwareReport {
+  blender: string;
+  cpu: { threads: number; model: string };
+  /** GPU devices Cycles can use, by backend (OPTIX, CUDA, HIP, METAL, ONEAPI). Empty on a CPU-only machine. */
+  gpus: Array<{ backend: string; name: string }>;
+}
+
+/** Ask Blender which Cycles devices exist (src/engines/cycles/blender/hardware.py). */
+export async function detectHardware(bin: string): Promise<HardwareReport> {
+  const r = await runBlender(bin, path.join(PY_DIR, 'hardware.py'), [], { timeoutMs: 120_000 });
+  const line = r.lines.find((l) => l.startsWith('FAE_HARDWARE '));
+  if (r.code !== 0 || !line) throw new Error(`hardware probe failed (exit ${r.code}): ${r.lines.slice(-5).join(' | ')}`);
+  return JSON.parse(line.slice('FAE_HARDWARE '.length)) as HardwareReport;
+}
+
+/** GPU backends in order of preference (fastest first, as Blender documents them for each vendor). */
+export const GPU_PREFERENCE = ['OPTIX', 'CUDA', 'HIP', 'METAL', 'ONEAPI'];
+
+/** Resolve a requested device (auto | cpu | gpu) against what the machine has: "cpu" or "gpu:<BACKEND>". */
+export function chooseDevice(requested: 'auto' | 'cpu' | 'gpu', hw: Pick<HardwareReport, 'gpus'>): string {
+  const backend = GPU_PREFERENCE.find((b) => hw.gpus.some((g) => g.backend === b));
+  if (requested === 'cpu') return 'cpu';
+  if (requested === 'gpu' && !backend) throw new Error('device "gpu" requested but Blender found no GPU (OPTIX/CUDA/HIP/METAL/ONEAPI)');
+  return backend ? `gpu:${backend}` : 'cpu';
+}

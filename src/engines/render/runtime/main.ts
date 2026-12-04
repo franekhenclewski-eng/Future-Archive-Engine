@@ -26,6 +26,7 @@ import { dofAperture, defaultFStop } from './optics.js';
 import { createEnvironmentProbe, type EnvironmentProbe } from './probe.js';
 import { prng } from '../../../core/math.js';
 import { POST_CONTROLS } from '../library/catalog.js';
+import { sampleFrame, exportSet, type DescribeState } from './describe.js';
 
 const ENVIRONMENTS: Record<string, (ctx: BuildContext) => void> = {
   'lab-interior': buildLab,
@@ -285,10 +286,46 @@ function inspect(frame: number): CharacterView[] {
   return views;
 }
 
+function describeState(): DescribeState {
+  if (!current) throw new Error('No shot loaded');
+  const c = current;
+  return {
+    scene: c.ctx.scene,
+    camera: c.rig.camera,
+    lights: c.lights,
+    hemis: c.hemis,
+    focus: c.focus,
+    fStop: c.fStop,
+    exposure: c.ctx.shot.lighting.exposure * c.ctx.controls.get('post.exposure', 1),
+  };
+}
+
+/** Scene-contract sample of frame `frame` (camera, lights, exposure, fog) for another render backend. */
+function sample(frame: number) {
+  if (!current) throw new Error('No shot loaded');
+  step(frame / current.fps);
+  return sampleFrame(describeState(), frame);
+}
+
+/** GLB (base64) of the static set at frame `frame`, without characters, lights or cameras. */
+async function exportSetAt(frame: number) {
+  if (!current) throw new Error('No shot loaded');
+  step(frame / current.fps);
+  return exportSet(describeState());
+}
+
 declare global {
   interface Window {
-    FAE: { load: typeof load; render: typeof render; inspect: typeof inspect; errors: () => string[]; ready: boolean };
+    FAE: {
+      load: typeof load;
+      render: typeof render;
+      inspect: typeof inspect;
+      sample: typeof sample;
+      exportSet: typeof exportSetAt;
+      errors: () => string[];
+      ready: boolean;
+    };
   }
 }
 
-window.FAE = { load, render, inspect, errors: () => [...errors], ready: true };
+window.FAE = { load, render, inspect, sample, exportSet: exportSetAt, errors: () => [...errors], ready: true };

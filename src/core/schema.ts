@@ -245,6 +245,12 @@ export const ShotSpec = z.object({
   audio: ShotAudio.prefault({}),
   overlays: z.array(Overlay).default([]),
   transitionOut: Transition.default({ type: 'cut', duration: 0 }),
+  /**
+   * Render backend for this shot (omitted = the configured default, Three.js). "cycles" asks for the Blender/Cycles
+   * backend; it is used only when that backend is switched on (config/render.json or FAE_CYCLES=1), otherwise the
+   * shot falls back to Three.js with a warning. Optional without a default so existing spec hashes are unchanged.
+   */
+  render: z.object({ backend: z.enum(['threejs', 'cycles']).optional() }).optional(),
   /** Narrative metadata written by the story composer (role in the structure, staging intent, target tension). */
   story: z
     .object({

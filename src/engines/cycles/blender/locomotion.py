@@ -43,6 +43,7 @@ class Gait:
         self.prop_arm = None        # 'L' / 'R': this arm carries something and swings little
         self.variation = 0.035      # per-step random variation of length and timing
         self.seed = 7
+        self.drive = None           # [(t, s)]: root distance along the path over time, from the scene contract
         for k, v in kw.items():
             setattr(self, k, v)
 
@@ -134,14 +135,45 @@ def plan(gait, path):
         return g.speed * (1 - smoothstep((t - t_dec) / g.decel_time))
 
     dt = 1 / 480
-    ts, Ss = [0.0], [0.0]
-    t = 0.0
-    while t < t_stop + g.idle_after + 1.0:
-        t += dt
-        Ss.append(Ss[-1] + v(t) * dt)
-        ts.append(t)
-    scale = path.length / max(Ss[-1], 1e-9)  # absorb integration error so the walk ends exactly at the path end
-    Ss = [x * scale for x in Ss]
+    if g.drive:
+        # Root distance over time given from outside (the scene contract's track, i.e. the same solver the Three.js
+        # backend and the footstep audio use): the planner only places feet and body under that root motion.
+        d_t = [p[0] for p in g.drive]
+        src_len = max(g.drive[-1][1], 1e-9)
+        d_s = [p[1] * path.length / src_len for p in g.drive]  # the smoothed path is slightly longer than the polyline
+
+        def S_drive(t):
+            if t <= d_t[0]:
+                return d_s[0]
+            if t >= d_t[-1]:
+                return d_s[-1]
+            lo, hi = 0, len(d_t) - 1
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                if d_t[mid] <= t:
+                    lo = mid
+                else:
+                    hi = mid
+            u = (t - d_t[lo]) / max(d_t[hi] - d_t[lo], 1e-9)
+            return d_s[lo] + (d_s[hi] - d_s[lo]) * u
+
+        def v(t):  # noqa: F811 - replaces the profile above
+            return max(0.0, (S_drive(t + 0.04) - S_drive(t - 0.04)) / 0.08)
+
+        t_go = next((t for t, s_ in zip(d_t, d_s) if s_ > 0.005), d_t[-1])
+        t_stop = next((t for t, s_ in zip(d_t, d_s) if s_ >= d_s[-1] - 0.005), d_t[-1])
+        t_dec = t_stop
+        ts = [i * dt for i in range(int((t_stop + g.idle_after + 1.0) / dt) + 1)]
+        Ss = [S_drive(t) for t in ts]
+    else:
+        ts, Ss = [0.0], [0.0]
+        t = 0.0
+        while t < t_stop + g.idle_after + 1.0:
+            t += dt
+            Ss.append(Ss[-1] + v(t) * dt)
+            ts.append(t)
+        scale = path.length / max(Ss[-1], 1e-9)  # absorb integration error so the walk ends exactly at the path end
+        Ss = [x * scale for x in Ss]
 
     def S(t):
         i = min(len(ts) - 1, max(0, int(t / dt)))
@@ -253,7 +285,7 @@ def foot_at(P, f, t, foot_len):
     return pos, yaw, pitch, False
 
 
-def animate(rig, path, gait, frames_fps=24, ground_z=0.0, prop_hand=None):
+def animate(rig, path, gait, frames_fps=24, ground_z=0.0, prop_hand=None, n_frames=None):
     """Key the planned walk on `rig` (an unparented armature at the path start). Returns (plan, metrics)."""
     g = gait
     P = plan(g, path)
@@ -268,7 +300,7 @@ def animate(rig, path, gait, frames_fps=24, ground_z=0.0, prop_hand=None):
     base_z = rig.location.z
     for f in 'LR':  # plants are at ankle height
         P['feet'][f] = [(t, Vector((p.x, p.y, ground_z + (rest_ankle_z[f] + base_z - ground_z))), y) for t, p, y in P['feet'][f]]
-    n_frames = int(P['t_end'] * fps) + 1
+    n_frames = n_frames or int(P['t_end'] * fps) + 1
     rig.rotation_mode = 'XYZ'
     metrics = dict(drift=0.0, reach_contact=0.0, reach_swing=0.0, float_mm=0.0, frames=n_frames)
     prev_heading = None

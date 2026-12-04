@@ -47,9 +47,7 @@
         }
       ],
       "fetch": "poc/character-visual/fetch_assets.sh",
-      "dependsOn": [
-        "mh-base-mesh"
-      ],
+      "dependsOn": ["mh-base-mesh"],
       "totalSize": 1015311
     },
     {
@@ -172,9 +170,7 @@
         }
       ],
       "fetch": "poc/character-visual/fetch_assets.sh",
-      "dependsOn": [
-        "mh-base-mesh"
-      ],
+      "dependsOn": ["mh-base-mesh"],
       "totalSize": 5316577
     },
     {
@@ -217,10 +213,7 @@
       "source": "poc/character-visual/blender/costume.py",
       "licence": "project",
       "commercialUse": "yes — original project code",
-      "dependsOn": [
-        "mh-base-mesh",
-        "mh-default-rig"
-      ]
+      "dependsOn": ["mh-base-mesh", "mh-default-rig"]
     },
     {
       "id": "procedural-materials",
@@ -240,9 +233,7 @@
       "source": "poc/character-visual/blender/sets.py",
       "licence": "project",
       "commercialUse": "yes — original project code",
-      "dependsOn": [
-        "procedural-materials"
-      ]
+      "dependsOn": ["procedural-materials"]
     }
   ]
 }

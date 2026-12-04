@@ -71,7 +71,7 @@ rather than full "cinematic stylized realism": the next iteration should target 
 ## 3.5 Reproduce
 
 ```bash
-poc/character-visual/fetch_assets.sh                     # CC0 MakeHuman data, sha256-pinned (~7.8 MB)
+scripts/fetch-makehuman.sh                               # (was poc/character-visual/fetch_assets.sh) CC0 MakeHuman data, sha256-pinned (~7.8 MB)
 B=/opt/blender-4.5.17-linux-x64/blender                  # Blender 4.5 LTS, installed outside the repo
 $B -b --factory-startup --python poc/character-visual/blender/scenes.py -- --scene A --mode still --samples 128
 $B -b --factory-startup --python poc/character-visual/blender/scenes.py -- --scene C --mode preview --samples 10 --res 0.4 --end 48

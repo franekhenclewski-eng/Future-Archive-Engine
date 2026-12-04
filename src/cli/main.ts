@@ -72,6 +72,11 @@ Models (free, local, CPU)
 Engines & configuration
   engines                                               engine/integration versions, contracts, dependencies and the
                                                         compatibility check (exit 1 if the set is inconsistent)
+  characters [list|export|check]                        character library: list identities (with hashes and which
+                                                        backends can draw them); export/check the generated identity
+                                                        file the Blender builder reads
+  hardware                                              Cycles backend: find Blender, list CPU/GPU render devices and
+                                                        the device each profile would use (no rendering)
   config                                                series config, disabled engines and FAE_* environment variables
 
 Queue
@@ -135,6 +140,43 @@ async function main() {
       return;
     }
 
+    case 'characters': {
+      const { characters, identityHash, cinematicIdentitiesJson, IDENTITIES_FILE } = await import('../engines/character/index.js');
+      const sub = args.positional[0] ?? 'list';
+      const file = path.join(process.cwd(), IDENTITIES_FILE);
+      if (sub === 'export') {
+        fs.writeFileSync(file, cinematicIdentitiesJson());
+        console.log(`wrote ${IDENTITIES_FILE}`);
+      } else if (sub === 'check') {
+        const ok = fs.existsSync(file) && fs.readFileSync(file, 'utf8') === cinematicIdentitiesJson();
+        console.log(ok ? `${IDENTITIES_FILE} is up to date` : `${IDENTITIES_FILE} is out of date: run \`npm run fae -- characters export\``);
+        if (!ok) process.exitCode = 1;
+      } else
+        for (const d of Object.values(characters))
+          console.log(
+            `${d.id.padEnd(16)} ${identityHash(d)}  ${d.height.toFixed(2)} m  backends: threejs${d.cinematic ? `, cycles (${d.cinematic.system} ${d.cinematic.systemVersion}, ${d.cinematic.preset}/${d.cinematic.helmet})` : ''}  ${d.name}`,
+          );
+      return;
+    }
+    case 'hardware': {
+      const { loadRenderConfig, cyclesEnabled } = await import('../core/config.js');
+      const { findBlender, detectHardware, chooseDevice } = await import('../engines/cycles/index.js');
+      const cfg = loadRenderConfig();
+      const found = findBlender(cfg);
+      console.log(`cycles backend: ${cyclesEnabled() ? 'ENABLED' : 'disabled (config/render.json; FAE_CYCLES=1 enables it for a session)'}`);
+      if (!found.install) {
+        console.log(`blender: not found (>= ${cfg.cycles.minVersion})${found.tried.length ? ` — ${found.tried.join('; ')}` : ''}`);
+        process.exitCode = 1;
+        return;
+      }
+      console.log(`blender: ${found.install.path} (${found.install.version})`);
+      const hw = await detectHardware(found.install.path);
+      console.log(`cpu:     ${hw.cpu.model} — ${hw.cpu.threads} threads`);
+      console.log(`gpus:    ${hw.gpus.length ? hw.gpus.map((g) => `${g.backend} ${g.name}`).join('; ') : 'none (CPU rendering only)'}`);
+      const requested = (process.env.FAE_CYCLES_DEVICE as 'auto' | 'cpu' | 'gpu' | undefined) ?? cfg.cycles.device;
+      console.log(`device:  ${requested} → ${chooseDevice(requested, hw)}`);
+      return;
+    }
     case 'config': {
       const { loadSeriesConfig, loadEnginesConfig, ENV_VARS } = await import('../core/config.js');
       console.log('config/series.json:', JSON.stringify(loadSeriesConfig(), null, 2));

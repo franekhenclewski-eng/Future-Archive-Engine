@@ -726,7 +726,7 @@ def text_plate(name, text, size, loc, rot, mat):
     return ob
 
 
-def modules(rig, suit, role):
+def modules(rig, suit, role, marking=None):
     """Equipment modules for a role. Positions come from the rest skeleton, so they fit any body."""
     R = ROLES[role]
     b = rig.data.bones
@@ -827,7 +827,7 @@ def modules(rig, suit, role):
         near = [p for p in pts if abs(p.x - (chest.x - 0.05)) < 0.03 and abs(p.z - (chest.z + 0.065)) < 0.02 and p.y < chest.y]
         if near:
             my = min(p.y for p in near) - chest.y - 0.002
-    tp = text_plate('Marking', R['marking'], 0.022, chest + Vector((-0.05, my, 0.065)), (math.radians(90), 0, 0), M.paint_mark('mark', (0.85, 0.85, 0.8)))
+    tp = text_plate('Marking', marking or R['marking'], 0.022, chest + Vector((-0.05, my, 0.065)), (math.radians(90), 0, 0), M.paint_mark('mark', (0.85, 0.85, 0.8)))
     attach(tp, rig, 'spine02')
     out.append(tp)
     return out
@@ -1299,7 +1299,7 @@ def remove_hands(suit, rig):
     me.update()
 
 
-def dress(rig, body, role, variant=None):
+def dress(rig, body, role, variant=None, marking=None):
     suit, zones = build_suit(body, rig, role)
     gloves = []
     if ITER >= 2:
@@ -1309,7 +1309,7 @@ def dress(rig, body, role, variant=None):
         parts = gloves + helmet2(rig, role, head_centre(rig), variant or ROLES[role]['helmet'])
     else:
         parts = helmet(rig, role, head_centre(rig))
-    parts += modules(rig, suit, role)
+    parts += modules(rig, suit, role, marking)
     pts, kd = surface(suit)
     parts += details(suit, rig, role, pts, kd)
     return suit, parts
