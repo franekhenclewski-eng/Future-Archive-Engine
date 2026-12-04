@@ -23,7 +23,7 @@ export async function renderStills(
   outDir: string,
   log: Logger,
   models?: Record<string, string>,
-  post?: 'full' | 'raw',
+  post?: 'full' | 'raw' | 'shadow-plate',
 ): Promise<string[]> {
   await ensureRuntimeBuilt(log);
   const timeline = buildTimeline(spec);

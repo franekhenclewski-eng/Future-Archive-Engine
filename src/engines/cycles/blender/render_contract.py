@@ -526,6 +526,13 @@ def main():
             'reach': round(acting.arm_length(rig, 'L') + (b['finger2-3.L'].tail_local - b['lowerarm02.L'].tail_local).length, 3),
             'shoulderHalfWidth': round(abs(b['upperarm01.L'].head_local.x - b['upperarm01.R'].head_local.x) / 2 * rig.matrix_world.to_scale().x, 3),
         }
+        if os.environ.get('FAE_SHADOW_PLATE') == '1':
+            # parity only: the character still casts shadows and shows in reflections, but the camera does not see
+            # it, so frame minus this plate is the character alone (src/cli/parity.ts)
+            worn = [o for o in bpy.data.objects if o == rig or o.parent == rig or o.find_armature() == rig]
+            for o in worn:
+                o.visible_camera = False
+            print(f"FAE_SHADOW_PLATE {c['cast']} hidden={len(worn)}", flush=True)
         lap(f"character:{c['cast']}")
     set_objs = import_set(os.path.join(os.path.dirname(contract_file), contract['environment']['setFile']))
     notes = contract['environment'].get('exportNotes') or {}

@@ -107,7 +107,7 @@ export class RuntimeSession {
  * @param models cast id → identity asset name (directory under output/_assets/identities) for cast members drawn
  *   from their shared cinematic model; omitted = every character is procedural (the default)
  */
-export function buildPayload(spec: ProductionSpec, shot: ShotSpec, quality: QualityProfile, models?: Record<string, string>, post?: 'full' | 'raw'): RuntimeShot {
+export function buildPayload(spec: ProductionSpec, shot: ShotSpec, quality: QualityProfile, models?: Record<string, string>, post?: 'full' | 'raw' | 'shadow-plate'): RuntimeShot {
   const cast: Record<string, CharacterDef> = {};
   for (const m of spec.cast) {
     const def = characters[m.character];
@@ -116,7 +116,7 @@ export function buildPayload(spec: ProductionSpec, shot: ShotSpec, quality: Qual
   }
   const shotIndex = spec.shots.findIndex((s) => s.id === shot.id);
   const urls = models && Object.keys(models).length ? Object.fromEntries(Object.entries(models).map(([c, name]) => [c, `${ORIGIN}/${ASSET_PREFIX}${name}/model.glb`])) : undefined;
-  return { shot, cast, fps: spec.format.fps, seed: spec.seed * 1000 + shotIndex + 1, quality, ...(urls ? { models: urls } : {}), ...(post === 'raw' ? { post } : {}) };
+  return { shot, cast, fps: spec.format.fps, seed: spec.seed * 1000 + shotIndex + 1, quality, ...(urls ? { models: urls } : {}), ...(post === 'raw' || post === 'shadow-plate' ? { post } : {}) };
 }
 
 export interface RenderShotResult {

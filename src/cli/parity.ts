@@ -8,7 +8,10 @@
  *   cycles        Cycles, procedural materials (the cinematic look)
  *   cycles-spec   Cycles, every character material replaced by its shared specification (FAE_CYCLES_SPEC_MATERIALS)
  *   threejs       Three.js drawing the shared identity model (identity asset GLB, same specification)
- *   + a plate per renderer (the same frame without characters), so the metrics see the character, not the set
+ *   + a shadow plate per renderer: the same frame with the characters still casting shadows and showing in
+ *     reflections but invisible to the camera (Cycles visible_camera off, FAE_SHADOW_PLATE; Three.js post
+ *     'shadow-plate'), so frame minus plate is the character alone — not its contact shadow, which a plate without
+ *     characters left in the Cycles mask (between the legs and under the feet: IoU ~0.73 for matching figures)
  *
  * and compares (src/engines/qc/parity.ts):
  *   material  cycles vs cycles-spec   what the specification loses against the procedural material (same renderer)
@@ -22,7 +25,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { parseProductionSpec, type ProductionSpec } from '../core/schema.js';
+import { parseProductionSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
 import { projectDir, paths } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
@@ -51,11 +54,6 @@ function readRgb(file: string, width: number, height: number): Promise<RgbImage>
     });
   });
 }
-
-const withoutCharacters = (spec: ProductionSpec, shotId: string): ProductionSpec => ({
-  ...spec,
-  shots: spec.shots.map((s) => (s.id === shotId ? { ...s, characters: [] } : s)),
-});
 
 async function main() {
   const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(project), 'project.json'), 'utf8')));
@@ -90,8 +88,6 @@ async function main() {
       const { post: _post, ...contract } = JSON.parse(fs.readFileSync(built.file, 'utf8'));
       const rawFile = path.join(dir, 'scene-raw.json');
       fs.writeFileSync(rawFile, JSON.stringify(contract));
-      const plateFile = path.join(dir, 'scene-plate.json');
-      fs.writeFileSync(plateFile, JSON.stringify({ ...contract, characters: [] }));
       const cycles = async (name: string, file: string, env: NodeJS.ProcessEnv = {}) => {
         const fdir = path.join(dir, name);
         fs.mkdirSync(fdir, { recursive: true });
@@ -109,18 +105,18 @@ async function main() {
       const files = {
         cycles: await cycles('cycles', rawFile),
         cyclesSpec: await cycles('cycles-spec', rawFile, { FAE_CYCLES_SPEC_MATERIALS: '1' }),
-        cyclesPlate: await cycles('cycles-plate', plateFile),
+        cyclesPlate: await cycles('cycles-plate', rawFile, { FAE_SHADOW_PLATE: '1' }),
         threejs: '',
         threejsPlate: '',
       };
-      const still = async (s: ProductionSpec, name: string, m?: Record<string, string>) => {
-        const [f] = await renderStills(s, [{ shotId: id, time: frame / spec.format.fps }], QUALITY[quality], path.join(dir, name), log, m, 'raw');
+      const still = async (name: string, post: 'raw' | 'shadow-plate') => {
+        const [f] = await renderStills(spec, [{ shotId: id, time: frame / spec.format.fps }], QUALITY[quality], path.join(dir, name), log, shotModels(spec, id, models), post);
         const png = path.join(out, `${tag}_${name}.png`);
         fs.copyFileSync(f, png);
         return png;
       };
-      files.threejs = await still(spec, 'threejs', shotModels(spec, id, models));
-      files.threejsPlate = await still(withoutCharacters(spec, id), 'threejs-plate');
+      files.threejs = await still('threejs', 'raw');
+      files.threejsPlate = await still('threejs-plate', 'shadow-plate');
       // compare at the Three.js resolution of this quality (the Cycles profile may render at another scale)
       const { width, height } = QUALITY[quality];
       const img = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, f]) => [k, await readRgb(f, width, height)] as const))) as Record<keyof typeof files, RgbImage>;

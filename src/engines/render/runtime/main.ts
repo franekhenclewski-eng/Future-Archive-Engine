@@ -133,14 +133,16 @@ async function load(payload: RuntimeShot) {
     const url = payload.models?.[c.cast];
     if (url && !ctx.models.has(c.cast)) ctx.models.set(c.cast, await loadIdentityModel(url));
   }
+  const beforeCharacters = new Set(ctx.scene.children);
   for (const c of shot.characters) {
     ctx.controls.define(`${c.cast}.flashlight`, 1);
     addCharacter(ctx, c);
   }
+  if (payload.post === 'shadow-plate') hideFromCamera(ctx.scene, beforeCharacters);
   const duration = shot.duration;
   const rig = createCameraRig(ctx, shot.camera, width / height, duration);
   ctx.scene.add(rig.camera);
-  const post = createPost(r, width, height, samples, ctx.scene, rig.camera, { ao: payload.quality.ao, dof: payload.quality.dof, raw: payload.post === 'raw' });
+  const post = createPost(r, width, height, samples, ctx.scene, rig.camera, { ao: payload.quality.ao, dof: payload.quality.dof, raw: payload.post === 'raw' || payload.post === 'shadow-plate' });
   const probe = payload.quality.envMap ? createEnvironmentProbe(r, ctx) : null;
   const lights: THREE.Light[] = [];
   const hemis: THREE.HemisphereLight[] = [];
@@ -335,3 +337,23 @@ declare global {
 }
 
 window.FAE = { load, render, inspect, sample, exportSet: exportSetAt, errors: () => [...errors], ready: true };
+
+/** Layer seen only by shadow cameras (parity shadow plates). */
+const SHADOW_ONLY_LAYER = 5;
+
+/**
+ * Parity shadow plate: meshes added after `before` (the characters) move to a layer the camera does not render but
+ * every shadow-casting light's shadow camera does, so they keep casting shadows. Lights stay on layer 0.
+ */
+function hideFromCamera(scene: THREE.Scene, before: Set<THREE.Object3D>) {
+  for (const root of scene.children) {
+    if (before.has(root)) continue;
+    root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh || (o as THREE.SkinnedMesh).isSkinnedMesh) o.layers.set(SHADOW_ONLY_LAYER);
+    });
+  }
+  scene.traverse((o) => {
+    const l = o as THREE.Light & { shadow?: THREE.LightShadow };
+    if (l.isLight && l.shadow) l.shadow.camera.layers.enable(SHADOW_ONLY_LAYER);
+  });
+}

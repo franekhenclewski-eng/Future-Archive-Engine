@@ -34,7 +34,9 @@ export interface RuntimeShot {
   /** cast id → URL of the identity's shared model (cinematic identities; absent = procedural character) */
   models?: Record<string, string>;
   /** 'raw': no bloom and no archive grade, only tone mapping (cross-renderer parity measurements); default full */
-  post?: 'full' | 'raw';
+  /** raw: no bloom or grade (parity); shadow-plate: raw, and the characters cast shadows but the camera does not
+   *  see them (parity plates: frame minus plate = the character alone) */
+  post?: 'full' | 'raw' | 'shadow-plate';
 }
 
 export type Updater = (t: number, ctx: BuildContext) => void;
