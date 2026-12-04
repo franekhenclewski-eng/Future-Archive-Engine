@@ -45,6 +45,12 @@ share a shot, when the target is more than 5 cm from `at`, or when a seat prop n
 `type` at a surface such as `consoleKeyboard` (catalog `surfaces`, resolved like anchors). Not done: leaning on a
 surface, footrests, transitions.
 
+**Reach lean and hands.** Both backends lean the torso in towards a target beyond 0.42 × H horizontally (one rule,
+`posture.ts reachLean`; the validator measures from the leaned shoulders). In Cycles, `point` puts the index finger
+on the line to the target (arm at 0.86, never locked) and a held tablet is gripped first (board placed from the
+hand, grip re-applied every frame); the left hand holding a tablet leaves point/press/reach to the right hand.
+Contact numbers are in the Cycles report (`pointing`, `motion.<cast>.grip`).
+
 ## Staging actions (`shot.characters[].actions`)
 
 | clip | needs | notes |

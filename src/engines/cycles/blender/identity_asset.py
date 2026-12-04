@@ -30,7 +30,7 @@ import materials  # noqa: E402
 import mh  # noqa: E402
 import pose  # noqa: E402
 
-ASSET_VERSION = 2  # 2: sheen colour = tint x weight (sheen_from_spec)
+ASSET_VERSION = 3  # 2: sheen colour = tint x weight (sheen_from_spec); 3: P0 palms towards the thighs (twist sign fixed)
 
 
 def _w(rig, bone, end='head'):
@@ -53,13 +53,15 @@ def reference_pose(rig):
             for j in (1, 2, 3):
                 pose.aim(rig, f'finger{i}-{j}.{s}', (0, 0, -1))
         # palm towards the thigh: twist the forearm until the index knuckle is in front of the little one (-Y)
-        for _ in range(3):
+        for _ in range(6):
             bpy.context.view_layer.update()
             a = _palm_across(rig, s)
             ang = math.atan2(a.x, -a.y)  # 0 when `a` points to -Y (front)
             if abs(ang) < 1e-3:
                 break
-            pose.rot(rig, f'lowerarm02.{s}', (0, 0, 1), math.degrees(ang))
+            # minus: a positive turn about +Z moves the knuckle line further from -Y (measured; the old sign doubled
+            # the error each pass, leaving the P0 palms twisted ~34 degrees)
+            pose.rot(rig, f'lowerarm02.{s}', (0, 0, 1), -math.degrees(ang))
         for b in ('upperleg01', 'upperleg02', 'lowerleg01', 'lowerleg02'):
             pose.aim(rig, f'{b}.{s}', (0, 0, -1))
     bpy.context.view_layer.update()

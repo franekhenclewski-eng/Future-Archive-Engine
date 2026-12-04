@@ -511,3 +511,25 @@ def arm_extension(rig, s):
     sh = ev[f'upperarm01.{s}'].head
     wr = ev[f'lowerarm02.{s}'].tail
     return (wr - sh).length / arm_length(rig, s)
+
+
+# ---------------------------------------------------------------- reach lean (same numbers as posture.ts reachLean)
+REACH_LEAN_START, REACH_LEAN_RANGE, REACH_LEAN_MAX = 0.42, 0.25, 0.32
+
+
+def reach_lean(distance, height):
+    """Forward lean (rad, before the posture split) towards a target `distance` m away horizontally."""
+    x = (distance - REACH_LEAN_START * height) / (REACH_LEAN_RANGE * height)
+    return min(1.0, max(0.0, x)) * REACH_LEAN_MAX
+
+
+def lean_torso(rig, lean, seated=False):
+    """Pitch the torso forward by a reach lean, split as the Three.js rig does (character.ts): standing spine 0.6,
+    chest 0.25, hip flexion 0.35 (the pelvis tips, the legs stay); seated spine 0.95, chest 0.25."""
+    if lean <= 0:
+        return
+    deg = math.degrees(lean)
+    pose.rot(rig, 'spine03', (1, 0, 0), deg * (0.95 if seated else 0.6))
+    pose.rot(rig, 'spine01', (1, 0, 0), deg * 0.25)
+    if not seated:
+        pose.rot(rig, 'spine05', (1, 0, 0), deg * 0.35)

@@ -220,3 +220,19 @@ two builds identical; walk at 1.1 m/s peaks at ~4°, under the clamp). The share
 changed by it, so Three.js draws the pouches rigid. Not done: hoses following the head, cloth simulation, costume
 detail beyond the existing modules (no new costume geometry in this change — proposed: pouch flaps, seams on the
 gloves, wear on the shell edges).
+
+## 9.10 Reach lean — one rule in both backends and the validator
+
+Until now only the Three.js rig leaned in towards a far target (`character.ts`, inline numbers); the Blender acting
+library did not, and the reach validator assumed neither did. The rule is now one function,
+`posture.ts reachLean(distance, height)` (none within 0.42·H horizontally, up to 0.32 rad over the next 0.25·H;
+golden values in `tests/posture.test.ts` and `test_reach_lean` in the Blender suite):
+
+- Three.js uses it with unchanged numbers (same expression order, so the ARCHIVE films do not change);
+- Blender: `acting.reach_lean` + `acting.lean_torso` (standing: spine 0.6, chest 0.25, pelvis 0.35 of the lean;
+  seated: spine 0.95, chest 0.25), applied for point/press/reach/type in `render_contract.act`;
+- staging measures from the leaned shoulders (`leanedShoulderOffset`, pitch = 1.2 × lean about the hip) and says
+  so in the warning ("leaning 22°").
+
+The lean is automatic (reach-driven), not a posture a spec can ask for. Not done: leaning *on* a surface (hip or
+hands resting on a desk), which needs a contact pose of its own — proposed.

@@ -295,10 +295,12 @@ def act(rig, c, t, contact_log):
     if c.get('_grip'):
         pose.apply_grip(rig, c['_grip'])  # the holding hand keeps exactly its solved grip
     seated = c.get('_seated')
+    sitting = False
     if seated is not None:
         # a state, not a transition (as in Three.js): seated inside [start, end), the root keyed every frame
         legs, seat, a = seated
-        if t >= a['start'] and (a.get('end') is None or t < a['end']):
+        sitting = t >= a['start'] and (a.get('end') is None or t < a['end'])
+        if sitting:
             acting.sit(rig, legs, (seat.x, seat.y), c['_floor_z'])
         else:
             rig.location = c['_stand_loc']
@@ -306,6 +308,10 @@ def act(rig, c, t, contact_log):
     if arm is None:
         return
     kind, a, tgt, w = arm
+    # reach lean, as the Three.js rig does (posture.ts reachLean): towards a target beyond comfortable reach
+    base = c['_stand_loc'] if seated is not None else rig.location
+    lean = w * acting.reach_lean(math.hypot(tgt.x - base.x, tgt.y - base.y), c['height'])
+    acting.lean_torso(rig, lean, seated=sitting)
     s = side_of(rig, tgt)
     if c.get('_grip') and s == 'L':
         s = 'R'  # the left hand holds the tablet: the free hand acts
