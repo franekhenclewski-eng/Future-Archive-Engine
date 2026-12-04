@@ -137,8 +137,8 @@ def fabric(name, color, scale=1.0):
     # soft folds and creases: low-frequency distorted noise
     folds = _noise(nt, v, 9, detail=3, rough=0.5, distort=0.6)
     creases = _noise(nt, v, 26, detail=2, rough=0.4, distort=1.2)
-    h = _math(nt, 'ADD', _math(nt, 'MULTIPLY', folds, 1.0), _math(nt, 'MULTIPLY', creases, 0.35))
-    nrm = _bump(nt, h, 0.22, distance=0.01)
+    h = _math(nt, 'ADD', _math(nt, 'MULTIPLY', folds, 1.0), _math(nt, 'MULTIPLY', creases, 0.12))
+    nrm = _bump(nt, h, 0.1, distance=0.006)  # stronger relief read as crumpled paper in the 1080p stills
     nrm = _bump(nt, weave, 0.12, distance=0.0008, normal=nrm)
     nt.links.new(nrm, b.inputs['Normal'])
     # colour variation, grime in occluded creases, dust towards the feet

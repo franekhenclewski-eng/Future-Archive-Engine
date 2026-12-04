@@ -514,7 +514,7 @@ def modules(rig, suit, role):
             out.append(cap(f'ShinGuard{s}', (0.055, 0.04, 0.13), c + Vector((0, -r + 0.03, 0)), shell_mat, lambda x, y, z: y < -0.3, rig, f'lowerleg02.{s}', 0.01))
         out.extend(boot(suit, rig, pts, kd, s, M.painted('boot', (0.05, 0.05, 0.052), rough=0.5), M.rubber('sole', (0.02, 0.02, 0.02))))
     # role marking on the chest
-    tp = text_plate('Marking', R['marking'], 0.022, chest + Vector((-0.05, -0.143, 0.065)), (math.radians(90), 0, 0), M.paint_mark('mark', (0.85, 0.85, 0.8)))
+    tp = text_plate('Marking', R['marking'], 0.022, chest + Vector((-0.05, -0.152, 0.065)), (math.radians(90), 0, 0), M.paint_mark('mark', (0.85, 0.85, 0.8)))
     attach(tp, rig, 'spine02')
     out.append(tp)
     return out
