@@ -21,7 +21,8 @@ describe('docs', () => {
   it('source paths named in docs exist', () => {
     const files = execFileSync('git', ['ls-files', '*.md'], { encoding: 'utf8' }).split('\n').filter(Boolean);
     const missing: string[] = [];
-    for (const f of files) {
+    // CHANGELOG.md records moves, so it names old paths on purpose
+    for (const f of files.filter((x) => x !== 'CHANGELOG.md')) {
       for (const m of fs.readFileSync(f, 'utf8').matchAll(/`((?:src|tests|scripts|config)\/[\w./-]+\.(?:ts|mjs|mts|sh|json))`/g)) {
         if (!fs.existsSync(m[1])) missing.push(`${f}: ${m[1]}`);
       }

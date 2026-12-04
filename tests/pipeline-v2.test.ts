@@ -132,8 +132,19 @@ describe('framing QC', () => {
     const off = [0, 1, 2].map((k) => ({ frame: k, views: [view({ head: false, chest: false, feet: false })] }));
     sh.story.intent = 'survey';
     sh.camera.size = 'wide';
-    expect(framingIssues(s, { [shot.id]: off })).toEqual([expect.objectContaining({ kind: 'character-off-frame', blocking: false })]);
+    // a required character that never enters the frame blocks (the ARCHIVE 001 S08 failure)
+    expect(framingIssues(s, { [shot.id]: off })).toEqual([expect.objectContaining({ kind: 'character-off-frame', blocking: true })]);
     expect(framingIssues(s, { [shot.id]: [0, 1, 2].map((k) => ({ frame: k, views: [view({})] })) })).toEqual([]);
+    // optional: out of frame is fine; offscreen: being in frame is the problem
+    sh.characters[0].framing = 'optional';
+    expect(framingIssues(s, { [shot.id]: off })).toEqual([]);
+    sh.characters[0].framing = 'offscreen';
+    expect(framingIssues(s, { [shot.id]: off })).toEqual([]);
+    expect(framingIssues(s, { [shot.id]: [0, 1, 2].map((k) => ({ frame: k, views: [view({})] })) })).toEqual([expect.objectContaining({ kind: 'offscreen-visible', blocking: false })]);
+    // required but visible in only one of five samples
+    sh.characters[0].framing = 'required';
+    const rare = [0, 1, 2, 3, 4].map((k) => ({ frame: k, views: [k === 0 ? view({}) : view({ head: false, chest: false, feet: false })] }));
+    expect(framingIssues(s, { [shot.id]: rare })).toEqual([expect.objectContaining({ kind: 'character-rarely-visible' })]);
   });
 });
 

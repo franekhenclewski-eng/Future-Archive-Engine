@@ -326,7 +326,7 @@
       "id": "S03",
       "beat": "setup",
       "duration": 4.2,
-      "description": "Inciting · operate: The lead works the console; the second operator watches the screen over their shoulder.",
+      "description": "Inciting · operate: The lead works the console; the second operator watches the screen from beside them.",
       "environment": {
         "template": "control-center",
         "params": {
@@ -363,11 +363,11 @@
         {
           "cast": "tech",
           "at": [
-            -0.75,
-            0.35,
-            -3.2
+            0.8,
+            0,
+            -4.15
           ],
-          "rotationY": 2.8,
+          "rotationY": -2.53,
           "holding": "tablet",
           "expression": "focus",
           "actions": [
@@ -385,14 +385,14 @@
       ],
       "camera": {
         "size": "medium",
-        "lens": 30,
+        "lens": 28,
         "rig": {
           "type": "dolly",
           "from": {
             "position": [
-              0.9,
-              1.75,
-              -2.9
+              1.32,
+              1.96,
+              -2.02
             ],
             "target": [
               -0.2,
@@ -402,9 +402,9 @@
           },
           "to": {
             "position": [
-              0.77,
-              1.69,
-              -3.16
+              1.19,
+              1.9,
+              -2.28
             ],
             "target": [
               -0.2,
@@ -864,9 +864,9 @@
           "type": "dolly",
           "from": {
             "position": [
-              -2.22,
+              -2.43,
               1.72,
-              -5.83
+              -5.38
             ],
             "target": [
               0,
@@ -876,9 +876,9 @@
           },
           "to": {
             "position": [
-              -2.05,
+              -2.26,
               1.73,
-              -6.14
+              -5.69
             ],
             "target": [
               0,

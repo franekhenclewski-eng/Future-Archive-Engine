@@ -7,7 +7,7 @@ description: Run and manage Future Archive productions end to end — approvals,
 
 ## Pipeline
 
-`validate → script-approval → runtime → render → audio → captions → compose → qc → film-approval`
+`validate → script-approval → runtime → framing → render → audio → captions → compose → qc → film-approval`
 (`src/pipeline/runner.ts`). Each stage logs to `output/<id>/logs/<runId>.jsonl`; stage status is in
 `output/<id>/state.json`; the run history (status, timings, QC result, output hash) is appended to
 `projects/<id>/production.json` (committed). Each history entry records the engine version (package version, git

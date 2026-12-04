@@ -60,9 +60,9 @@ Context · establish: Establishing exterior of Tamsin Deep Array.
 
 ### S03 · SETUP · 0:07.4–0:11.6 (4.2s)
 
-Inciting · operate: The lead works the console; the second operator watches the screen over their shoulder.
+Inciting · operate: The lead works the console; the second operator watches the screen from beside them.
 
-- **Camera:** medium, 30mm, dolly
+- **Camera:** medium, 28mm, dolly
 - **Place / light:** control-center · operations
 - **Characters:** lead (operate); tech (look)
 - **Animation:** ctl.screens, ctl.signal

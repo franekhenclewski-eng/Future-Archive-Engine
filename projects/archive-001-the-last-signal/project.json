@@ -16,7 +16,7 @@
     "title": "The Last Signal",
     "premise": "In 1987 a recovery team reaches Meridian Station, empty for six years, and finds every receiver wired to an unknown machine broadcasting a signal.",
     "hook": "A dead station's oscilloscope erupts with a structured signal.",
-    "twist": "The machine's serial plate reads ASSEMBLED 11/2031 \u2014 the signal is a countdown.",
+    "twist": "The machine's serial plate reads ASSEMBLED 11/2031 — the signal is a countdown.",
     "ending": "The machine and the team vanish; a teleprinter note on the console reads DO NOT BUILD IT.",
     "score": 0.86
   },
@@ -298,7 +298,7 @@
         {
           "kind": "location-card",
           "text": "MERIDIAN STATION",
-          "sub": "NORTHERN ICE SHELF \u00b7 ABANDONED 1981",
+          "sub": "NORTHERN ICE SHELF · ABANDONED 1981",
           "at": 0.5,
           "duration": 3.2
         }
@@ -500,7 +500,8 @@
               "start": 0,
               "target": "terminal"
             }
-          ]
+          ],
+          "framing": "offscreen"
         }
       ],
       "camera": {
@@ -864,7 +865,7 @@
       "id": "S07",
       "beat": "escalation",
       "duration": 3.4,
-      "description": "Insert: the machined serial plate on the device base. HALDEN INSTRUMENTS \u00b7 MODEL U-7 \u00b7 ASSEMBLED 11/2031.",
+      "description": "Insert: the machined serial plate on the device base. HALDEN INSTRUMENTS · MODEL U-7 · ASSEMBLED 11/2031.",
       "environment": {
         "template": "lab-interior"
       },
@@ -958,7 +959,7 @@
       "id": "S08",
       "beat": "escalation",
       "duration": 4.4,
-      "description": "Handheld, canted: the lights stutter, the alarm beacon starts turning, the terminal switches to a countdown; the lead turns from the console toward the device.",
+      "description": "Handheld, canted: the lights stutter, the alarm beacon starts turning, the terminal switches to a countdown; the lead turns from the console toward the device; the tech stands by the note desk at frame left, eyes on the device.",
       "environment": {
         "template": "lab-interior"
       },
@@ -1009,11 +1010,11 @@
         {
           "cast": "tech",
           "at": [
-            -1.6,
+            -3.23,
             0,
-            0.5
+            0.19
           ],
-          "rotationY": -2.6,
+          "rotationY": 2.28,
           "holding": "flashlight",
           "actions": [
             {
@@ -1643,13 +1644,13 @@
       "overlays": [
         {
           "kind": "file-stamp",
-          "text": "TELEPRINTER OUTPUT \u00b7 RECOVERED 05 MAR 1987",
+          "text": "TELEPRINTER OUTPUT · RECOVERED 05 MAR 1987",
           "at": 0.5,
           "duration": 2.0
         },
         {
           "kind": "end-card",
-          "text": "ARCHIVE 001 \u2014 THE LAST SIGNAL",
+          "text": "ARCHIVE 001 — THE LAST SIGNAL",
           "sub": "FILE STATUS: OPEN",
           "at": 2.6,
           "duration": 1.4

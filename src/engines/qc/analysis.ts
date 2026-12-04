@@ -5,6 +5,7 @@
 import type { ProductionSpec } from '../../core/schema.js';
 import type { Timeline } from '../../core/timeline.js';
 import { imageQc, deadAirQc } from '../../core/style.js';
+import { normaliseWords, wordErrorRate } from '../../integrations/models/index.js';
 
 export interface LumaStats {
   mean: number;
@@ -73,7 +74,7 @@ export interface CharacterViewSample {
 
 export interface FramingIssue {
   shot: string;
-  kind: 'subject-not-visible' | 'character-off-frame' | 'face-hidden';
+  kind: 'subject-not-visible' | 'character-off-frame' | 'character-rarely-visible' | 'offscreen-visible' | 'face-hidden';
   blocking: boolean;
   detail: string;
 }
@@ -103,7 +104,19 @@ export function framingIssues(spec: ProductionSpec, samples: Record<string, Char
     for (const c of shot.characters) {
       const vs = s.map((x) => x.views.find((v) => v.cast === c.cast)).filter((v): v is NonNullable<typeof v> => !!v);
       if (!vs.length) continue;
-      if (vs.every((v) => !v.head && !v.chest && !v.feet)) out.push({ shot: shot.id, kind: 'character-off-frame', blocking: false, detail: `${c.cast} never in frame` });
+      const seen = vs.filter((v) => v.head || v.chest).length / vs.length;
+      const intent = c.framing ?? 'required';
+      if (intent === 'offscreen') {
+        if (seen > 0.5) out.push({ shot: shot.id, kind: 'offscreen-visible', blocking: false, detail: `${c.cast} is marked offscreen but is in frame in ${Math.round(seen * 100)}% of samples` });
+        continue;
+      }
+      if (vs.every((v) => !v.head && !v.chest && !v.feet)) {
+        if (intent === 'required')
+          out.push({ shot: shot.id, kind: 'character-off-frame', blocking: true, detail: `${c.cast} never in frame (required — move the character or the camera, or mark it "optional"/"offscreen")` });
+        continue;
+      }
+      if (intent === 'required' && seen < 0.25)
+        out.push({ shot: shot.id, kind: 'character-rarely-visible', blocking: false, detail: `${c.cast} in frame in only ${Math.round(seen * 100)}% of samples` });
       else if (vs.filter((v) => v.head).length >= 2 && vs.filter((v) => v.head).every((v) => v.headOccluded))
         out.push({ shot: shot.id, kind: 'face-hidden', blocking: false, detail: `${c.cast}: head in frame but always behind an object` });
     }
@@ -132,4 +145,85 @@ export function deadAir(env: Array<{ t: number; rms: number }>, spec: Production
     }
   }
   return runs;
+}
+
+// ---------------------------------------------------------------- narration line verification
+
+export type LineVerdict = 'ok' | 'unclear' | 'missing' | 'truncated' | 'duplicated' | 'misassigned';
+
+export interface LineCheck {
+  lineId: string;
+  verdict: LineVerdict;
+  wer: number;
+  heard: string;
+  detail?: string;
+}
+
+const recall = (ref: string[], heard: string[]) => {
+  if (!ref.length) return 1;
+  const pool = new Map<string, number>();
+  for (const w of heard) pool.set(w, (pool.get(w) ?? 0) + 1);
+  let hit = 0;
+  for (const w of ref) {
+    const n = pool.get(w) ?? 0;
+    if (n > 0) {
+      hit++;
+      pool.set(w, n - 1);
+    }
+  }
+  return hit / ref.length;
+};
+
+/**
+ * What a speech recognizer heard inside one narration line's window, judged against the script:
+ *  - missing      nothing (or almost nothing) of the line is audible
+ *  - misassigned  the audio matches another line of the script better than its own
+ *  - duplicated   the line (or its start) is spoken twice
+ *  - truncated    the beginning is there, the end is not
+ *  - unclear      the words are there but the recognizer struggles (WER > 40 %)
+ * Thresholds are deliberately tolerant: Whisper base.en mishears some words in a mix, so a verdict other than
+ * ok/unclear needs a structural pattern, not just a high error rate.
+ */
+export function classifyNarrationLine(line: { lineId: string; spoken: string }, heard: string, others: Array<{ lineId: string; spoken: string }>): LineCheck {
+  const ref = normaliseWords(line.spoken);
+  const hyp = normaliseWords(heard);
+  const wer = Number(wordErrorRate(line.spoken, heard).toFixed(3));
+  const base = { lineId: line.lineId, wer, heard };
+  const own = recall(ref, hyp);
+  if (!hyp.length || (own < 0.2 && hyp.length < Math.max(2, ref.length * 0.3))) return { ...base, verdict: 'missing', detail: hyp.length ? `only "${heard}" audible` : 'silence in the line window' };
+  const better = others.map((o) => ({ o, wer: wordErrorRate(o.spoken, heard) })).sort((a, b) => a.wer - b.wer)[0];
+  if (better && better.wer <= 0.35 && better.wer + 0.3 < wer) return { ...base, verdict: 'misassigned', detail: `audio matches ${better.o.lineId} ("${better.o.spoken}")` };
+  if (ref.length >= 3 && hyp.length >= ref.length * 1.5) {
+    const head = ref.slice(0, 3).join(' ');
+    const occurrences = hyp.join(' ').split(head).length - 1;
+    if (occurrences >= 2 || recall([...ref, ...ref], hyp) >= 0.8) return { ...base, verdict: 'duplicated', detail: `heard ${hyp.length} words for a ${ref.length}-word line` };
+  }
+  if (ref.length >= 4) {
+    const cut = Math.ceil(ref.length * 0.66);
+    const headRecall = recall(ref.slice(0, cut), hyp);
+    const tailRecall = recall(ref.slice(cut), hyp);
+    if (headRecall >= 0.7 && tailRecall < 0.34) return { ...base, verdict: 'truncated', detail: `last words not heard: "${ref.slice(cut).join(' ')}"` };
+  }
+  if (wer > 0.4) return { ...base, verdict: 'unclear' };
+  return { ...base, verdict: 'ok' };
+}
+
+/**
+ * Captions follow the narration: every spoken line must be covered by caption events that start within
+ * `tolerance` of the line's audio and do not end before it. Returns the problems found.
+ */
+export function captionSyncIssues(lines: Array<{ lineId: string; start: number; end: number }>, captions: Array<{ start: number; end: number }>, tolerance = 0.12): string[] {
+  const issues: string[] = [];
+  for (const l of lines) {
+    const covering = captions.filter((c) => c.end > l.start + 1e-3 && c.start < l.end - 1e-3);
+    if (!covering.length) {
+      issues.push(`${l.lineId}: no caption while it is spoken (${l.start.toFixed(2)}–${l.end.toFixed(2)} s)`);
+      continue;
+    }
+    const first = Math.min(...covering.map((c) => c.start));
+    const last = Math.max(...covering.map((c) => c.end));
+    if (Math.abs(first - l.start) > tolerance) issues.push(`${l.lineId}: caption starts ${(first - l.start).toFixed(2)} s from the voice`);
+    if (last < l.end - tolerance) issues.push(`${l.lineId}: caption ends ${(l.end - last).toFixed(2)} s before the voice`);
+  }
+  return issues;
 }

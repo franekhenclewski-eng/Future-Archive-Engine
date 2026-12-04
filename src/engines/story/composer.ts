@@ -35,6 +35,7 @@ import { STAGES, STATION_NAMES, type Cam, type Stage, type World } from './world
 import { countWords } from './text.js';
 import { characters as characterLibrary } from '../character/index.js';
 import { loadSeriesConfig } from '../../core/config.js';
+import { inFrame, projectPoint } from '../../core/framing.js';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const ONES = [
@@ -116,6 +117,42 @@ function push(st: Stage, cam: Cam, m: number): Cam {
   const dir = norm(sub(resolve(st, cam.target), cam.pos));
   return { ...cam, pos: r3(add(cam.pos, mul(dir, m))) };
 }
+/** Head and chest of a character standing at `feet` (floor-aware), in frame for the camera at both ends of a move? */
+function framedThroughout(st: Stage, cams: Cam[], feet: Vec3, margin = 0.12): boolean {
+  const y0 = st.floor?.(feet[0], feet[2]) ?? feet[1];
+  return cams.every((cam) => {
+    const t = resolve(st, cam.target);
+    return [1.62, 1.3].every((h) => inFrame(cam.pos, t, cam.lens, [feet[0], y0 + h, feet[2]], margin));
+  });
+}
+
+/**
+ * A second character near `anchor` that the camera actually sees: candidates on a ring around the anchor, the one
+ * closest to the preferred spot that is in frame for the whole move, at least 0.25 of a half-frame away from the
+ * subject's head and at most 0.4 m nearer the camera than the subject. Returns null to the preferred spot (the framing preflight and QC
+ * then report it) rather than inventing an arbitrary position.
+ */
+function stageInFrame(st: Stage, cams: Cam[], subject: Vec3, preferred: Vec3, subjectRot?: number): Vec3 | null {
+  const cam = cams[0];
+  const t = resolve(st, cam.target);
+  const sy = st.floor?.(subject[0], subject[2]) ?? 0;
+  const subj = projectPoint(cam.pos, t, cam.lens, [subject[0], sy + 1.62, subject[2]]);
+  const depth = (p: Vec3) => Math.hypot(p[0] - cam.pos[0], p[2] - cam.pos[2]);
+  const candidates: Vec3[] = [];
+  for (const r of [0.8, 1.0, 1.25, 1.5]) for (let k = 0; k < 24; k++) candidates.push(r3([subject[0] + r * Math.sin((k / 24) * 2 * Math.PI), 0, subject[2] + r * Math.cos((k / 24) * 2 * Math.PI)]));
+  const ok = candidates.filter((p) => {
+    if (!framedThroughout(st, cams, p, 0.15)) return false;
+    // never ahead of the subject (that is where the console / work surface is)
+    if (subjectRot !== undefined && (p[0] - subject[0]) * Math.sin(subjectRot) + (p[2] - subject[2]) * Math.cos(subjectRot) > 0.1) return false;
+    const y = st.floor?.(p[0], p[2]) ?? 0;
+    const q = projectPoint(cam.pos, t, cam.lens, [p[0], y + 1.62, p[2]]);
+    return Math.abs(q.x - subj.x) >= 0.3 && depth(p) >= depth(subject) - 0.4;
+  });
+  if (framedThroughout(st, cams, preferred, 0.15)) return preferred;
+  if (!ok.length) return null;
+  return ok.sort((a, b) => Math.hypot(a[0] - preferred[0], a[2] - preferred[2]) - Math.hypot(b[0] - preferred[0], b[2] - preferred[2]))[0];
+}
+
 const facing = (rot: number): Vec3 => [Math.sin(rot), 0, Math.cos(rot)];
 const side = (rot: number): Vec3 => [Math.cos(rot), 0, -Math.sin(rot)];
 const rotToward = (from: Vec3, to: Vec3) => round(Math.atan2(to[0] - from[0], to[2] - from[2]));
@@ -275,7 +312,27 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
   operate(c) {
     const k = c.st.console!;
     const back = mul(facing(k.rot), -0.95);
-    const techAt = r3(add(add(k.stand, back), mul(side(k.rot), 0.75)));
+    // behind and beside the operator — but only where the over-shoulder camera can see the second operator. If the
+    // set's over-shoulder camera is too tight for two people (a portrait frame is narrow), pull it back and/or
+    // open the lens within the medium range before giving up.
+    const preferred = r3(add(add(k.stand, back), mul(side(k.rot), 0.75)));
+    let ots = k.ots;
+    let techAt: Vec3 = preferred;
+    for (const [pull, lens] of [
+      [0, k.ots.lens],
+      [0.5, k.ots.lens],
+      [0.5, 28],
+      [1.0, 28],
+    ] as Array<[number, number]>) {
+      const cam = { ...push(c.st, k.ots, -pull), lens };
+      const found = stageInFrame(c.st, [cam, push(c.st, cam, 0.3)], k.stand, preferred, k.rot);
+      if (found) {
+        ots = cam;
+        techAt = found;
+        break;
+      }
+    }
+    const otsEnd = push(c.st, ots, 0.3);
     const tracks: Record<string, Track> = {};
     const scr = c.ctl('screens');
     const sig = c.ctl('signal');
@@ -287,8 +344,8 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
       ];
     return {
       size: 'medium',
-      lens: lensFor('medium', k.ots.lens),
-      rig: dolly(k.ots, push(c.st, k.ots, 0.3)),
+      lens: lensFor('medium', ots.lens),
+      rig: dolly(ots, otsEnd),
       handheld: 0.25,
       characters: [
         { cast: 'lead', at: k.stand, rotationY: k.rot, expression: 'focus', actions: [{ clip: 'operate', start: 0, target: k.hands }] },
@@ -300,7 +357,7 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
         { id: 'console-beep', at: round(c.dur * 0.6), gain: -4 },
       ],
       ambience: ['instrument-hum'],
-      what: 'The lead works the console; the second operator watches the screen over their shoulder.',
+      what: 'The lead works the console; the second operator watches the screen from beside them.',
     };
   },
   discover(c) {
@@ -419,9 +476,17 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     const r = c.st.reaction;
     const rot = rotToward(r.stand, c.key);
     const head: Vec3 = [r.stand[0], 1.62, r.stand[2]];
-    const camPos = r3(add(add(head, mul(facing(rot), -1.0)), mul(side(rot), 0.32)));
-    // aim below a high source so the lead's head and shoulder stay in the bottom of the frame
-    const cam: Cam = { pos: [camPos[0], 1.72, camPos[2]], target: len(sub(c.key, head)) < 20 ? [c.key[0], Math.min(c.key[1], 1.9), c.key[2]] : c.key, lens: 36 };
+    // over the shoulder: the nearest camera offset (behind, beside) that keeps the lead's head and shoulder in
+    // frame for the whole push-in; aim below a high source so the lead stays in the lower part of the frame
+    const aim: PointRef = len(sub(c.key, head)) < 20 ? [c.key[0], Math.min(c.key[1], 1.9), c.key[2]] : c.key;
+    const otsAt = (back: number, shoulder: number): Cam => {
+      const p = r3(add(add(head, mul(facing(rot), -back)), mul(side(rot), shoulder)));
+      return { pos: [p[0], 1.72, p[2]], target: aim, lens: 36 };
+    };
+    const offsets: Array<[number, number]> = [];
+    for (const back of [1.0, 1.25, 1.5, 1.8]) for (const shoulder of [0.32, 0.45, 0.6]) offsets.push([back, shoulder]);
+    const fit = offsets.find(([b, s]) => framedThroughout(c.st, [otsAt(b, s), push(c.st, otsAt(b, s), 0.35)], r.stand, 0.1));
+    const cam: Cam = otsAt(...(fit ?? [1.0, 0.32]));
     const tracks: Record<string, Track> = {};
     const al = c.ctl('alarm');
     const fl = c.ctl('flicker');

@@ -57,6 +57,8 @@ Production
   states <id>                                           the four states: technical QC, production readiness, creative
                                                         review, final approval
   stills <id> S01:1.5 S02:2 [--quality q]               render look-dev stills
+  framing <id> [--shot S08[,S09]]                       framing preflight: where each character lands, no rendering
+                                                        (exit 1 on blocking issues)
   status <id>                                           approvals, cached shots, last runs
 
 Models (free, local, CPU)
@@ -264,6 +266,28 @@ async function main() {
         new Logger('stills'),
       );
       files.forEach((f) => console.log(path.relative(process.cwd(), f)));
+      return;
+    }
+
+    case 'framing': {
+      const id = positional[0];
+      const spec = loadSpec(id);
+      const { framingPreflight } = await import('../pipeline/framing.js');
+      const shot = opt('shot');
+      const r = await framingPreflight(spec, { shots: shot ? shot.split(',') : undefined, log: new Logger('framing', { minLevel: 'warn' }) });
+      for (const [sid, samples] of Object.entries(r.samples)) {
+        const shotSpec = spec.shots.find((s) => s.id === sid)!;
+        const parts = shotSpec.characters.map((c) => {
+          const vs = samples.map((x) => x.views.find((v) => v.cast === c.cast));
+          const seen = vs.filter((v) => v && (v.head || v.chest)).length;
+          return `${c.cast}[${c.framing}] ${seen}/${vs.length}${vs.some((v) => v?.headOccluded) ? ' (head occluded)' : ''}`;
+        });
+        console.log(`${sid}  ${parts.join('  ')}`);
+      }
+      console.log(
+        `\n${r.issues.length ? r.issues.map((i) => `${i.blocking ? 'BLOCKING' : 'WARN    '} ${i.shot} ${i.kind}: ${i.detail}`).join('\n') : 'no framing issues'}  (${r.seconds.toFixed(1)} s)`,
+      );
+      if (r.issues.some((i) => i.blocking)) process.exitCode = 1;
       return;
     }
 

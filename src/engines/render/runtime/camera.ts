@@ -9,10 +9,9 @@ import type { BuildContext } from './context.js';
 import { ease, fbm1 } from '../../../core/math.js';
 import { evaluateLocomotion } from '../../character/locomotion.js';
 
-/** Vertical FOV (deg) for a focal length, 36mm vertical gate (portrait full-frame equivalent). */
-export function lensToFov(mm: number): number {
-  return (2 * Math.atan(18 / mm) * 180) / Math.PI;
-}
+// optics shared with the story engine's framing (src/core/framing.ts)
+export { lensToFov } from '../../../core/framing.js';
+import { lensToFov } from '../../../core/framing.js';
 
 export interface CameraRigRuntime {
   camera: THREE.PerspectiveCamera;

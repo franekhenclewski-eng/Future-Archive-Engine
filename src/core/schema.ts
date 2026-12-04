@@ -157,6 +157,13 @@ export const CharacterPlacement = z.object({
   /** Resting facial expression for the shot. */
   expression: Expression.default('neutral'),
   actions: z.array(CharacterAction).default([]),
+  /**
+   * Framing intent, checked by the framing preflight and QC:
+   *  required  — must be seen in the shot (default)
+   *  optional  — may be in or out of frame
+   *  offscreen — deliberately out of frame (present in the scene, e.g. for footsteps or a reflection)
+   */
+  framing: z.enum(['required', 'optional', 'offscreen']).default('required'),
 });
 export type CharacterPlacement = z.infer<typeof CharacterPlacement>;
 

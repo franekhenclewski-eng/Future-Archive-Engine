@@ -1,7 +1,7 @@
 /**
  * Production runner — executes the pipeline for one project, resumably.
  *
- *  validate → script-approval → runtime → render (parallel, cached per shot)
+ *  validate → script-approval → runtime → framing (preflight, no rendering) → render (parallel, cached per shot)
  *  → audio → captions → compose → qc → film-approval
  *
  * Every stage is idempotent and keyed by a content hash, so re-running after a
@@ -29,10 +29,11 @@ import { runChecks, makePreviews, summarize, writeReport, type QcReport } from '
 import { approve, fileSha256, loadRecord, saveRecord, scriptHash, type HistoryEntry } from './production.js';
 import { assertEnginesCompatible } from './engines.js';
 import { decideRun } from './policy.js';
+import { framingPreflight } from './framing.js';
 import { loadSeriesConfig } from '../core/config.js';
 import { PermanentError, availableMemoryMB, engineVersion, planWorkers, verifyShotFile, visualShotKey, withRetries } from './cache.js';
 
-export const STAGES = ['validate', 'script-approval', 'runtime', 'render', 'audio', 'captions', 'compose', 'qc', 'film-approval'] as const;
+export const STAGES = ['validate', 'script-approval', 'runtime', 'framing', 'render', 'audio', 'captions', 'compose', 'qc', 'film-approval'] as const;
 export type StageName = (typeof STAGES)[number];
 
 export interface RunOptions {
@@ -166,6 +167,19 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
     // ------------------------------------------------------------ runtime
     const runtimeHash = await stage('runtime', () => ensureRuntimeBuilt(log));
     entry.engine = engineVersion(runtimeHash);
+
+    // ------------------------------------------------------------ framing preflight (no rendering)
+    if (!opts.only) {
+      await stage('framing', async () => {
+        const fr = await framingPreflight(spec, { log: log.child('framing') });
+        const blocking = fr.issues.filter((i) => i.blocking);
+        if (blocking.length && opts.quality === 'final')
+          throw new PermanentError(
+            `framing preflight: ${blocking.map((i) => `${i.shot} ${i.kind}: ${i.detail}`).join('; ')} — fix the spec before a final render (npm run fae -- framing ${projectId})`,
+          );
+        if (blocking.length) log.warn(`framing preflight found ${blocking.length} blocking issue(s) — continuing because this is a ${opts.quality} run; QC will block readiness`);
+      });
+    }
 
     // ------------------------------------------------------------ render
     const renderStats = { rendered: [] as string[], cached: [] as string[], framesRendered: 0, seconds: 0, workers: 0, limitedBy: '' };

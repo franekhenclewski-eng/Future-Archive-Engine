@@ -14,7 +14,7 @@ import { parseRate, probe, run } from '../../lib/media/ffmpeg.js';
 import type { LayoutBox } from '../editing/index.js';
 import { type Cue, type PlacedLine, measureLoudness, PRODUCTION_TIERS } from '../audio/index.js';
 import { spawn } from 'node:child_process';
-import { deadAir, exposureVerdict, framingIssues, lumaStats, type CharacterViewSample, type LumaStats } from './analysis.js';
+import { captionSyncIssues, classifyNarrationLine, deadAir, exposureVerdict, framingIssues, lumaStats, type CharacterViewSample, type LumaStats } from './analysis.js';
 import type { Critique } from '../story/index.js';
 import { offline } from '../../core/config.js';
 
@@ -323,6 +323,19 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     } else results.push(warn('av-measured', 'Measured A/V sync', 'no flash+impact event in this film to measure against'));
   }
 
+  // 9b. captions follow the voice: every placed narration line is captioned from its first to its last word
+  {
+    const issues = captionSyncIssues(
+      q.cueSheet.lines.filter((l) => l.tier !== 'placeholder'),
+      q.layout.filter((b) => b.kind === 'caption'),
+    );
+    results.push(
+      issues.length
+        ? fail('caption-sync', 'Captions in sync with the narration', issues.join('; '))
+        : ok('caption-sync', 'Captions in sync with the narration', `${q.cueSheet.lines.length} narration lines captioned within ±0.12 s`),
+    );
+  }
+
   // 10. text inside platform safe area, captions never overlapping each other
   {
     const out = q.layout.filter((b) => b.x < safeArea.left - 0.5 || b.x + b.w > safeArea.right + 0.5 || b.y < safeArea.top - 0.5 || b.y + b.h > safeArea.bottom + 0.5);
@@ -421,6 +434,25 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
           data: { overallWer: Number(overall.toFixed(3)), lines: per },
           blocksProduction: status !== 'pass',
         });
+        // per-line structure: missing, truncated, duplicated or misassigned narration
+        const verdicts = lines.map((l, i) =>
+          classifyNarrationLine(
+            { lineId: l.lineId, spoken: l.spoken },
+            per[i].heard,
+            lines.filter((o) => o.lineId !== l.lineId),
+          ),
+        );
+        const structural = verdicts.filter((v) => v.verdict !== 'ok' && v.verdict !== 'unclear');
+        results.push(
+          structural.length
+            ? fail(
+                'narration-lines',
+                'Every narration line present once, complete, at its place (ASR)',
+                structural.map((v) => `${v.lineId} ${v.verdict.toUpperCase()}: ${v.detail ?? `heard "${v.heard}"`}`).join('; '),
+              )
+            : ok('narration-lines', 'Every narration line present once, complete, at its place (ASR)', `${verdicts.length} lines: none missing, truncated, duplicated or misassigned`),
+        );
+        results[results.length - 1].data = { lines: verdicts };
       } catch (e) {
         results.push(warn('intelligibility', 'Narration intelligible in the mix (ASR)', `could not run speech recognition: ${(e as Error).message.slice(0, 200)}`, undefined, true));
       }
