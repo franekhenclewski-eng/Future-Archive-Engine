@@ -36,7 +36,7 @@ def main():
     crop = [float(v) for v in a.crop.split(',')] if a.crop else None
     tiles = []
     for c in a.cells:
-        label, _, path = c.partition('=')
+        label, _, path = c.rpartition('=')  # the path is after the last '=' (labels may contain '=')
         if os.path.exists(path):
             im = Image.open(path).convert('RGB')
             if crop:
