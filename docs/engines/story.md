@@ -37,6 +37,7 @@ Validation never throws: it returns issues. `generateStory` throws on an unknown
 
 ## Changelog
 
+- 2.2.0 — the validator and the composer accept an environment's published surfaces (`consoleKeyboard`, …) wherever an anchor is accepted.
 - 2.0.0 — nine structures, five worlds, critique and scoring, operator titles, LLM adapter (production upgrade).
 - 2.0.0+contract 1.0.0 — public entry `index.ts`; `Issue`/`countWords` moved to `text.ts` (cycle removed); one
   series narrator from `config/series.json`; validator warns when an episode's voice differs from it.

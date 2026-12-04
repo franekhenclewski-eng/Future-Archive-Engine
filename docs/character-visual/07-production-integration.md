@@ -181,7 +181,9 @@ position along the path, the held tablet, look and point timing. Differences, la
   no GPU, and renting one was not authorised.
 - Helmet look differs between backends (§7.4.6 item 1); the Three.js costume is an approximation of the cinematic
   identity. *Addressed behind a flag in document 09 (shared identity model).*
-- No seated or bending pose in either backend: desk work at seated height cannot be staged with contact (§7.4.5).
+- ~~No seated or bending pose in either backend: desk work at seated height cannot be staged with contact (§7.4.5).~~
+  Superseded: seated posture (`sit`) in both backends, document 09 §9.4. Bending/leaning against a surface: still
+  missing.
 - ~~Lines (LED strips) are not exported to Cycles.~~ Superseded: see document 09 §9.5.
 - The stance leg still over-stretches by up to 12.6 mm during a fast ease-in (S02, 0.70 s); the Blender test
   allows 20 mm.

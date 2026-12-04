@@ -137,6 +137,7 @@ docs/character-visual/07-production-integration.md.
 
 ## Changelog
 
+- 0.4.0 — `sit` in the Blender acting library (`acting.seated_legs`, `acting.sit`, same golden values as posture.ts; root keyed per frame) and in `SUPPORTED_ACTIONS`; identity asset version 2: glTF sheen colour = tint × weight (the exporter dropped the weight); pruning keeps the asset just built (`pruneSuperseded`). Document 09.
 - 0.3.0 + contract 1.1.0 — identity assets (`identity-assets.ts`, `blender/identity_asset.py`): one skinned GLB per cinematic identity in the reference pose P0, with the shared material specification (`materials._flat` → `fae_spec`, MATERIAL_SPEC_VERSION 1) and neutral-pose measurements, cached under `output/_assets/identities/<id>-<identityHash>-<sourceHash>/`. Scene contract 1.1.0 adds optional `post.bloom` (the shared grade's bloom); the adapter reproduces it with the compositor's Bloom glare.
 - 0.2.0 — light conversion fixed (Three.js values are radiometric at pixel scale 1; no 683 lm/W), hemisphere → world
   radiance divided by π; Blender is killed with the CLI; wired into the runner (`src/pipeline/backends.ts`).

@@ -3,6 +3,28 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## 0.5.0 — production integration: shared identities, parity, postures (unreleased)
+
+### Characters and rendering
+- Shared identity model: one Blender-built skinned GLB per cinematic identity with the shared material
+  specification; Three.js can draw it (`FAE_CINEMATIC_IDENTITIES=1`); reference measurements in P0 committed as
+  `src/engines/character/measurements.json` (`fae characters measure`).
+- Cross-renderer parity suite (`src/cli/parity.ts`, `testbeds/testbed-material-parity`, `qc/parity.ts`).
+- Seated posture `sit` in both backends with shared geometry (`posture.ts` / `acting.seated_legs`), posture-aware
+  reach and seat checks in `fae validate`; `testbeds/testbed-seated-posture`.
+- Fixes: GLB sheen exported without its weight (light-grey suits in Three.js); two-bone IK bent knees backwards on
+  the shared model; pruning deleted an identity asset just built when sources changed during the build.
+- Scene contract 1.1.0: shared bloom, export notes, Three.js ambient probe carried to Cycles; custom-shader meshes
+  are left out of the set export and reported instead of arriving as opaque white.
+
+### Environments and pipeline
+- Set versions for all environments; lab-interior console as layout data with published surfaces (document 08
+  E2/E5 on one set).
+- Draft history: draft/preview runs keep their film, captions, QC report and contact sheet
+  (`output/<id>/history/`).
+
+Details and measured results: docs/character-visual/09-shared-identity-models.md.
+
 ## 0.4.0 — hybrid rendering foundation (unreleased)
 
 ### Architecture
