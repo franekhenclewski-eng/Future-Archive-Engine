@@ -415,6 +415,22 @@ This iteration's comparisons:
 | Benchmark renders against Cycles 128 | §6.7 |
 | Line-up iteration 1 vs 2 | sheet `lineup-iter1-vs-iter2.jpg` |
 | Fold diagnosis | full / no folds / no drape renders; the cause was found from those, not guessed |
+| Scenes A/B/C: current engine vs iteration 1 vs iteration 2 | sheet `comparison-iter2.jpg` (below) |
+| Hands, five test poses | sheet `hands-iter2.jpg` (§6.2) |
+| Walk from four angles; motion strip | sheets `walk-4view-iter2.jpg`, `motion-sheet-iter2.jpg` (§6.5) |
+
+**`comparison-iter2.jpg`.** All three columns are full-resolution (1080×1920) frames.
+
+- *Current engine*: frames of the real ARCHIVE shots. Their cameras and sets differ from the PoC scenes, so this
+  column compares the character and the general look, not the same shot.
+- *Iteration 1 / 2*: identical cameras and sets. In C, iteration 2 is shown at f90, mid-walk, while iteration 1 is
+  at f30; the planned walk (start, turn, stop) puts the character at a different place on the same frame number.
+- *B, iteration 2*: the re-render after the elbow fix (§6.6). The typing elbow is beside the body, not at shoulder
+  height.
+- *Visible differences, iteration 1 → 2* (author's reading): gloves with separate fingers; layered chest rig and
+  folds; helmet variants with brow lights (halo on the operator); the tablet carried at the side in C; the
+  researcher leaning into the console in B.
+- *No T-poses*: no T-pose appears in the nine frames or in the walk and motion sheets (the frames that were inspected).
 
 **Human review is still required.** The visual judgements in this file are the author's. The user's assessment
 is recorded separately and is not implied by any passing check.
