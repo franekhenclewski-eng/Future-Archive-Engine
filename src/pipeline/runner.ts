@@ -365,9 +365,15 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
       return { status: 'failed', finalFile, report, runId, logFile };
     }
     // ------------------------------------------------------------ film approval gate (human)
-    entry.stages['film-approval'] = { status: 'awaiting', detail: `run: npm run fae -- approve ${projectId} film` };
     if (report.production.state === 'blocked') log.warn('film is technically valid but BLOCKED from production readiness', { blockers: report.production.blockers });
     else log.info('film passed QC and is ready for review — awaiting manual approval', { file: finalFile, qc: report.status });
+    if (opts.quality !== 'final') {
+      // a draft or preview is for review only: it can never be approved, so nothing awaits approval
+      entry.stages['film-approval'] = { status: 'not-applicable', detail: `${opts.quality} film: for review only; only a final-quality film can be approved` };
+      await finish('succeeded', { qc: report.status, production: report.production, output });
+      return { status: 'succeeded', finalFile, report, runId, logFile };
+    }
+    entry.stages['film-approval'] = { status: 'awaiting', detail: `run: npm run fae -- approve ${projectId} film` };
     await finish('awaiting-approval', { qc: report.status, production: report.production, output });
     return { status: 'awaiting-approval', finalFile, report, runId, logFile };
   } catch (e) {

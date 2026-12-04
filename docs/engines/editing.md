@@ -28,6 +28,10 @@ bit-reproducible (CRF, no VBV) — see the comment in `src/lib/media/encoding.ts
 
 - 1.1.0 — delivery at CRF 22 (reproducible), caption chunking by pauses.
 - 1.1.0+contract 1.0.0 — public entry; delivery args moved to `src/lib/media/encoding.ts`.
+- 1.2.0 — drafts and previews use the review encode (`REVIEW_VIDEO_ARGS`, `veryfast` CRF 23); final keeps the
+  delivery encode.
+- 1.2.1 — fix: captions split times and numbers at their colon, point or comma ("03:54" was shown as "03: 54", or
+  as "01:" and "51" in two cues). The amber accent now covers the whole number.
 
 ## Versioning and rollback
 

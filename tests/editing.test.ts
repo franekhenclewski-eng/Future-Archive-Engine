@@ -45,6 +45,25 @@ describe('captions', () => {
     expect(chunkCaption(text).flat().join(' ').split(/\s+/)).toEqual(text.split(/\s+/));
   });
 
+  it('never breaks a time or number at its colon, point or comma (ARCHIVE 002/003 drafts showed "03: 54")', () => {
+    for (const text of [
+      'At 03:54, a dead channel started talking.',
+      'Two shift engineers signed in at 01:51, three hours before the morning crew arrived.',
+      'It drew 3.5 megawatts, then 1,200 more.',
+    ]) {
+      const words = chunkCaption(text).flat().join(' ').split(/\s+/);
+      expect(words).toEqual(text.split(/\s+/));
+      for (const t of text.match(/\d+[:.,]\d+/g)!) expect(chunkCaption(text).some((c) => c.join(' ').includes(t))).toBe(true);
+    }
+    // the accent colours the whole time, not its halves
+    const one = [{ ...lines[0], text: 'At 03:54, a dead channel started talking.' }];
+    const { ass, srt } = buildSubtitles(spec, tl, one);
+    expect(srt).toContain('At 03:54, a dead channel');
+    expect(ass).toMatch(/\}03:54\{/);
+    // a real phrase break after a number still splits
+    expect(chunkCaption('It happened at 03:54. Then the room went quiet and nobody spoke again until morning.').length).toBeGreaterThan(1);
+  });
+
   it('all caption and graphic boxes sit inside the vertical safe area', () => {
     const { boxes } = buildSubtitles(spec, tl, lines);
     expect(boxes.length).toBeGreaterThan(lines.length);

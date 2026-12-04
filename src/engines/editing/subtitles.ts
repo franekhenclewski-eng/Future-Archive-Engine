@@ -64,9 +64,10 @@ const escapeAss = (s: string) => s.replace(/\\/g, '\\\\').replace(/\{/g, '(').re
 export function chunkCaption(text: string, maxLines = 2): string[][] {
   const file = typography.caption.file;
   const size = typography.caption.size;
-  // first split at sentence/phrase punctuation, then wrap each phrase
+  // first split at sentence/phrase punctuation, then wrap each phrase; a colon, point or comma between two digits
+  // (03:54, 3.5, 1,200) is part of the number, not a break
   const phrases = text
-    .match(/[^.!?;:,—]+[.!?;:,—]*\s*/g)
+    .match(/(?:[^.!?;:,—]|(?<=\d)[.:,](?=\d))+[.!?;:,—]*\s*/g)
     ?.map((p) => p.trim())
     .filter(Boolean) ?? [text];
   const chunks: string[][] = [];
@@ -94,7 +95,7 @@ export function chunkCaption(text: string, maxLines = 2): string[][] {
 
 /** Highlight tokens that carry the twist (years, numbers) in the practical-amber accent. */
 function accent(line: string): string {
-  return escapeAss(line).replace(/(\d[\d/.,]*)/g, `{\\1c${assColor(palette.sodiumAmber)}}$1{\\1c${assColor(typography.caption.color)}}`);
+  return escapeAss(line).replace(/(\d(?:[\d/.,:]*\d)?)/g, `{\\1c${assColor(palette.sodiumAmber)}}$1{\\1c${assColor(typography.caption.color)}}`);
 }
 
 function header(spec: ProductionSpec): string {

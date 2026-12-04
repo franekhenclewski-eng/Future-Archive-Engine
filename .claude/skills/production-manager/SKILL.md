@@ -70,6 +70,9 @@ Approvals:
   A technical PASS is never an approval.
 - Film approval is bound to the MP4's sha256. It is refused if QC failed, if the film is not final quality, or
   after "changes requested". Only on the user's instruction.
+- Run results: a **final** run ends `awaiting-approval` (the film waits for the user). A **draft / preview** run
+  ends `succeeded` with the `film-approval` stage `not-applicable`: a review copy is never awaiting approval.
+  `failed` means a stage or QC failed.
 
 ## Resuming
 

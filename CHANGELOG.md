@@ -64,6 +64,8 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
 - Four separate film states (`fae states <id>`): technical QC, production readiness, creative review
   (`fae review <id> accept|changes`) and final approval. A film can be approved only at final quality and not
   after "changes requested". Technical PASS never implies approval.
+- A draft or preview run now ends `succeeded`, with the `film-approval` stage `not-applicable`. It used to end
+  `awaiting-approval`, although such a film can never be approved. Final runs still end `awaiting-approval`.
 - Framing preflight stage (`fae framing <id>`): every shot is loaded without rendering and checked against each
   character's framing intent (`characters[n].framing`: required, optional, offscreen). Blocking at final quality.
 - Exposure preview (`fae exposure <id>`): three draft stills per shot judged like QC, without a film render.
@@ -78,6 +80,10 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
 - Draft and preview films are encoded with a fast "review" preset (`REVIEW_VIDEO_ARGS`; editing engine 1.2.0):
   measured 4× faster than the delivery encode, SSIM 0.965 vs 0.978 against the source, still bit-reproducible.
   Final quality keeps the delivery encode. Pipeline timings: `docs/PERFORMANCE.md`.
+
+### Editing (engine 1.2.1)
+- Fix: captions broke times and numbers at their colon, point or comma. The ARCHIVE 002 draft showed "At 03: 54" and
+  ARCHIVE 003 split "01:51" across two cues. Found on the draft contact sheets; covered by `tests/editing.test.ts`.
 
 ### Quality control (engine 2.1.0)
 - `narration-lines`: every narration line is classified ok, unclear, missing, truncated, duplicated or
