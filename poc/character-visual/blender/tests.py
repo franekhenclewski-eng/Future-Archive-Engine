@@ -217,11 +217,140 @@ def test_version_compatibility():
     return f'Blender {bpy.app.version_string}'
 
 
+def _eval_points(ob):
+    """World-space vertices of the evaluated (modifiers applied, posed) mesh of `ob`."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = ob.evaluated_get(dg)
+    me = ev.to_mesh()
+    pts = [ob.matrix_world @ v.co for v in me.vertices]
+    ev.to_mesh_clear()
+    return pts
+
+
+@test
+def test_gloves_cover_separated_fingers():
+    """Iteration 2: the glove is its own mesh, covers every fingertip, keeps the fingers apart (no webbing between
+    index and middle finger), and the suit sleeve no longer reaches into the hand."""
+    from mathutils.kdtree import KDTree
+    if costume.ITER < 2:
+        return 'skipped (FAE_CHAR_ITER=1)'
+    fresh()
+    rig, body = mh.build(name='T', gender=0.5)
+    suit, parts = costume.dress(rig, body, 'researcher')
+    bpy.context.view_layer.update()
+    mw = rig.matrix_world
+    P = rig.pose.bones
+    out = []
+    for s in 'LR':
+        g = bpy.data.objects[f'Glove{s}']
+        assert g in parts and any(m.type == 'ARMATURE' for m in g.modifiers), f'Glove{s} not skinned'
+        pts = _eval_points(g)
+        kd = KDTree(len(pts))
+        for i, p in enumerate(pts):
+            kd.insert(p, i)
+        kd.balance()
+        worst_tip = max(kd.find(mw @ P[f'finger{i}-3.{s}'].tail)[2] for i in range(1, 6))
+        assert worst_tip < 0.012, f'Glove{s}: a fingertip is {worst_tip * 1000:.1f} mm from the glove'
+        mid = (mw @ P[f'finger2-3.{s}'].center + mw @ P[f'finger3-3.{s}'].center) / 2
+        gap = kd.find(mid)[2]
+        assert gap > 0.002, f'Glove{s}: webbing between index and middle finger ({gap * 1000:.1f} mm)'
+        sp = _eval_points(suit)
+        palm = mw @ P[f'metacarpal3.{s}'].center
+        near = min((p - palm).length for p in sp)
+        assert near > 0.03, f'suit reaches into hand {s} ({near * 1000:.0f} mm from the palm)'
+        out.append(f'{s}: tips <= {worst_tip * 1000:.1f} mm, finger gap {gap * 1000:.1f} mm, suit {near * 1000:.0f} mm from palm')
+    return '; '.join(out)
+
+
+@test
+def test_helmet_variants():
+    """Three coherent helmet variants: each has shell, visor, frame, seal ring and lights; respiratory kit and chin
+    guard follow the variant table; the variants differ in their part sets."""
+    if costume.ITER < 2:
+        return 'skipped (FAE_CHAR_ITER=1)'
+    sets = {}
+    for variant, H in costume.HELMETS.items():
+        fresh()
+        rig, body = mh.build(name='T', gender=0.5)
+        suit, parts = costume.dress(rig, body, 'operator', variant=variant)
+        names = {p.name.rstrip('.0123456789') for p in parts if p.name.startswith('Helmet')}
+        for req in ('Helmet', 'HelmetVisor', 'HelmetFrame', 'HelmetBrow'):
+            assert req in names, f'{variant}: missing {req}'
+        for p in parts:
+            if p.name.startswith('Helmet') and p.type == 'MESH':
+                assert len(_eval_points(p)) > 0, f'{variant}: {p.name} is empty'
+        assert ('HelmetChin' in names) == bool(H['chin']), f'{variant}: chin guard'
+        assert (('HelmetMask' in names) or ('HelmetResp' in names)) == bool(H['resp']), f'{variant}: respirator'
+        sets[variant] = names
+    vs = list(sets)
+    for i in range(len(vs)):
+        for j in range(i + 1, len(vs)):
+            assert sets[vs[i]] != sets[vs[j]], f'{vs[i]} and {vs[j]} have the same parts'
+    return ', '.join(f'{v}:{len(n)} parts' for v, n in sets.items())
+
+
+@test
+def test_locomotion_planned_walk():
+    """Footstep-planned walk (idle, start, cruise, turn, stop): planted feet do not slide, legs reach their targets,
+    the soles never go through the floor, and no joint jumps between frames."""
+    if costume.ITER < 2:
+        return 'skipped (FAE_CHAR_ITER=1)'
+    import locomotion as LO
+    fresh()
+    rig, suit = scenes.character('Walker', 'researcher-hb04')
+    scenes.ground_all(rig)
+    path = LO.Path([(0.0, 0.0), (0.0, -2.5), (0.6, -4.5), (2.0, -6.0)])
+    P, m = LO.animate(rig, path, LO.Gait(), scenes.FPS)
+    assert m['steps'] >= 6, f'only {m["steps"]} steps'
+    assert m['drift_mm'] < 3.0, f'planted foot slides {m["drift_mm"]:.1f} mm'
+    assert m['reach_contact_mm'] < 3.0, f'leg cannot reach a planted foot ({m["reach_contact_mm"]:.1f} mm)'
+    assert m['reach_swing_mm'] < 15.0, f'swing reach error {m["reach_swing_mm"]:.1f} mm'
+    assert m['float_mm'] < 3.0, f'planted foot floats {m["float_mm"]:.1f} mm'
+    sc = bpy.context.scene
+    track = ('foot.L', 'foot.R', 'toe1-1.L', 'toe1-1.R', 'head', 'metacarpal3.L', 'metacarpal3.R', 'spine05')
+    track = [b for b in track if b in rig.pose.bones]
+    prev = prev2 = None
+    worst_acc, worst_at, lowest = 0.0, None, 1.0
+    dt = 1.0 / scenes.FPS
+    for fr in range(1, m['frames'] + 1):
+        sc.frame_set(fr)
+        cur = {b: rig.matrix_world @ rig.pose.bones[b].head for b in track}
+        for s in 'LR':
+            for b in (f'foot.{s}', f'toe1-1.{s}'):
+                if b in rig.pose.bones:
+                    lowest = min(lowest, (rig.matrix_world @ rig.pose.bones[b].tail).z)
+        if prev2 is not None:
+            for b in track:
+                acc = (cur[b] - 2 * prev[b] + prev2[b]).length / dt ** 2
+                if acc > worst_acc:
+                    worst_acc, worst_at = acc, (fr, b)
+        prev2, prev = prev, cur
+    # a pop of 2 cm in one frame at 30 fps is ~36 m/s^2; real walking stays well under 25 m/s^2 for these points
+    assert worst_acc < 30.0, f'discontinuity: {worst_acc:.1f} m/s^2 at frame {worst_at}'
+    assert lowest > -0.01, f'foot goes {-lowest * 1000:.0f} mm under the floor'
+    return (f'{m["steps"]} steps, {m["frames"]} frames, drift {m["drift_mm"]:.1f} mm, float {m["float_mm"]:.1f} mm, '
+            f'swing reach {m["reach_swing_mm"]:.1f} mm, peak joint accel {worst_acc:.1f} m/s^2 ({worst_at[1]}), lowest bone {lowest * 1000:.0f} mm')
+
+
+@test
+def test_identity_records_v2():
+    """Identity records of costume v0.2.0 name a helmet variant that exists, and every identity hashes uniquely."""
+    data = json.load(open(os.path.join(HERE, '..', 'characters.json')))['characters']
+    hashes = {}
+    for cid, c in data.items():
+        assert c['costumeVersion'] == '0.2.0', f'{cid} costume {c["costumeVersion"]}'
+        assert c.get('helmet') in costume.HELMETS, f'{cid} helmet {c.get("helmet")}'
+        hashes[identity.identity_hash(cid)] = cid
+    assert len(hashes) == len(data), 'identity hash collision'
+    return ', '.join(f'{v}:{k}' for k, v in hashes.items())
+
+
 if __name__ == '__main__':
     only = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
     for t in (test_assets_match_manifest, test_skeleton_and_weights, test_costume_roles, test_materials_have_flat_fallback,
               test_identity_hash, test_placement_ground_contact, test_interaction_contact, test_walk_footlock_and_knees,
-              test_camera_frames_character, test_renderer_smoke, test_version_compatibility):
+              test_camera_frames_character, test_renderer_smoke, test_version_compatibility, test_gloves_cover_separated_fingers,
+              test_helmet_variants, test_locomotion_planned_walk, test_identity_records_v2):
         if not only or t.__name__ in only:
             t()
     failed = [r for r in results if not r[1]]

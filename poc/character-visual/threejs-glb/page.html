@@ -61,6 +61,10 @@ new GLTFLoader().load(p.get('glb'), (g) => {
   r.render(scene, cam);
   r.getContext().finish();
   window.__renderMs = performance.now() - t0;
+  // steady state: the same frame again (shaders compiled, shadow maps allocated), averaged over 5 renders
+  const t1 = performance.now();
+  for (let i = 0; i < 5; i++) { r.render(scene, cam); r.getContext().finish(); }
+  window.__steadyMs = (performance.now() - t1) / 5;
   window.__done = true;
 }, undefined, (e) => { window.__error = String(e); window.__done = true; });
 </script>

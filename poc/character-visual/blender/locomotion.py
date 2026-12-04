@@ -343,11 +343,12 @@ def animate(rig, path, gait, frames_fps=24, ground_z=0.0, prop_hand=None):
             kk = 1 if f == 'L' else -1
             sw = g.arm_swing * (0.25 + 0.75 * vn) * math.cos(math.pi * gp + (0 if f == 'L' else math.pi)) if i >= 0 else 0.0
             if g.prop_arm == f:
+                # carried at the side: arm nearly straight, tablet hanging upright beside the thigh, held by its top
+                # edge (fingers on the outer face); the carrying arm swings far less than the free one
                 sw *= 0.3
-                pose.arms_down(rig, f, out=0.13, back=0.0, flex=62 + 3 * breath)
-                pose.rot(rig, f'upperarm01.{f}', (1, 0, 0), -12 - sw)
-                pose.rot(rig, f'lowerarm02.{f}', (0, 1, 0), kk * 35)
-                pose.grip_hand(rig, f, 0.75)
+                pose.arms_down(rig, f, out=0.15, back=0.0, flex=14 + 2 * breath)
+                pose.rot(rig, f'upperarm01.{f}', (1, 0, 0), -3 - sw)
+                pose.relax_hand(rig, f, curl=0.3, thumb=0.2)
             else:
                 pose.arms_down(rig, f, out=0.1, back=0.02, flex=16 + 12 * vn + 9 * max(0.0, math.sin(math.radians(sw) * 3)))
                 pose.rot(rig, f'upperarm01.{f}', (1, 0, 0), -sw)

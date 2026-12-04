@@ -1,0 +1,261 @@
+# 6. Second PoC iteration — hands, clothing, helmets, locomotion, interaction, render cost
+
+Status: **experimental — draft in progress (sections marked in capitals are filled when their measurements finish).** The hybrid direction (Blender for character shots, Three.js for the rest) is approved as
+a development direction only. Nothing here is wired into the production pipeline, and ARCHIVE 001/002/003 are
+untouched. "Verified" below means that a script or test was run and its output read, or that a rendered frame was
+inspected. Judgements of appearance are the author's, not the user's acceptance.
+
+Legend used in this file: **done+verified**, **implemented, not verified**, **proposed**, **blocked**.
+
+Iteration 1 is described in 03-poc-results.md (results) and 04-architecture-and-migration.md (architecture). Both
+documents still describe iteration 1. `FAE_CHAR_ITER=1` rebuilds iteration 1 from the same code, for comparisons.
+
+## 6.1 What changed (summary)
+
+| Area | Iteration 1 | Iteration 2 | Status |
+|---|---|---|---|
+| Hands | The body hand skinned under a painted suit; fingers fused into mittens, with no palm or knuckles | A constructed glove per hand, cut from the body hand so the fingers stay separate. Real geometry: a grip palm, rubber fingertips, a raised knuckle guard and a gauntlet over the sleeve. The sleeve is cut away under it | done+verified (renders, test) |
+| Clothing | Rib bump only; the suit follows the body, so the anatomy shows through | Displaced geometric folds: inner elbow and knee, waist bunching above the belt, boot stacking, armpit diagonals. A front drape over the chest; the crotch is smoothed | done+verified (renders) |
+| Chest contour | Bust shape visible through the suit | Handled by garment design: the front panel hangs from the yoke to the belt (`drape_front`), and the chest module sits on the drape surface | done+verified (lineup) |
+| Helmets | One dome, gold visor | Three variants in one design language (§6.4) | done+verified (renders, test) |
+| Locomotion | Constant-speed walk along a line | Footstep planner along a curved path: idle → accelerate → cruise → turn → decelerate → stop → look-around. Asymmetric arm when carrying a prop | done+verified (metrics, 4-view review, test) |
+| Idle | Single breathing sine | Two-period breathing, weight shift over 6.3 s, micro-motion of head and fingers | implemented; seen in previews |
+| Interaction B | Static pointing; arm rises on an arc | Timed key presses (hover → press 3 mm → hold → release), head turn to the partner, pointing on the same arc, glance back | done+verified (contact metric, preview) |
+| Eevee | not usable headless | Runs headless on CPU via Mesa llvmpipe; thin-glass adaptation; irradiance bake | done+verified (benchmark) |
+
+## 6.2 Hands and gloves
+
+**Construction (`costume.glove`).** The glove is a copy of the body's hand and wrist (the hand zone plus 7.5 cm of
+forearm), subdivided once, so every finger keeps its own geometry and weights. It deforms with the 163-bone
+MakeHuman rig through the body's own weights. On top of that:
+
+- a 1.8 mm shell offset;
+- a gauntlet that ramps to +23.5 mm over the sleeve cuff;
+- a raised knuckle guard (+2.2 mm, real displacement);
+- reinforced fingertips (+0.6 mm).
+
+The surface is split by isolines into four materials: glove rubber, palm grip fabric, fingertip rubber and a
+painted knuckle guard. The palm side is −Z of the MakeHuman hand bones; this was verified visually after a sign
+error that put the grip fabric on the back of the hand. The suit's sleeve is removed under the gauntlet
+(`remove_hands`), so no suit remnants show at the wrist.
+
+**Test poses (`handlab.py`).** Relaxed, key press, pointing, grip on a handle, and flat palm on a panel; each pose is
+rendered as a close-up in a neutral studio. Contact errors are printed: see §6.10. The grip places the handle inside
+the closed fist, along the knuckle line, the same way carried props are attached.
+
+**Remaining defects.**
+
+- The thumb is a deformed body thumb with no glove-specific crease, so it looks soft in the grip pose.
+- There is no finger self-collision; strong curls could intersect, but the test poses do not.
+
+## 6.3 Clothing
+
+- **Folds.** `fold_field()` is a per-vertex scalar field driving a second displacement (`fae_folds`, at most
+  ±8 mm). Its components:
+  - compression folds on the inner side of the elbow and knee;
+  - horizontal bunching 2–11 cm above the belt;
+  - stacking over the boot tops;
+  - diagonal folds from the armpit;
+  - a low-amplitude noise undulation.
+
+  They are geometry, so they catch light and shadow in Cycles and Eevee.
+- **Layering.** The suit, belt, harness, chest module, boots and gloves are separate parts. The gauntlet lies over
+  the cuff, and the belt is skinned with the arm bones excluded.
+- **Chest contour.** Handled by design rather than by flattening the body: a front panel hangs from 4 cm under the
+  neck to the belt in 12 mm columns, then is smoothed (25 passes), so the garment bridges the chest the way stiff
+  coverall fabric does. The chest module and markings are placed on that draped surface. Remaining: on the male
+  identity the pectoral shape is still slightly visible at grazing light.
+- **Crotch.** Smoothing (40 passes) and up to 12 mm of lowering remove the anatomical shape between the thighs.
+- **Root-cause fix.** `_dominant` (which decides the bone zone of each vertex) used to pick the new `fae_folds`
+  vertex group, whose weight is about 0.5, as if it were a bone. The torso zones were then wrong and the belt was
+  stretched to the hands. Groups starting with `fae_` are now ignored.
+
+## 6.4 Helmets
+
+| Variant | Who | Visor | Lights | Respiratory kit | Other |
+|---|---|---|---|---|---|
+| `dome` | researcher | wide window (±64°), opaque gold coating | side lamps | none | brow guard, side panels, comms pod |
+| `halo` | operator | widest window (±80°), **tinted transparent** visor over a hood and mask | LED strip in the brow | face mask with two filters | ridge |
+| `slot` | security | narrow slit (±52°) | crown lamp | chest respirator module with filters and hoses | chin guard |
+
+All three variants share:
+
+- a painted polymer shell;
+- a rubber visor frame;
+- a brushed-metal neck ring with a rubber seal.
+
+No variant shows an uncovered face. The transparent `halo` visor covers a hood and a mask, which keeps the identity
+system free of facial animation.
+
+## 6.5 Locomotion and idle
+
+`locomotion.py` plans footsteps along a Catmull-Rom path, from a speed profile:
+
+- acceleration over 1.3 s;
+- cruising at 1.25 m/s;
+- deceleration over 1.4 s;
+- 0.7 s of idle before and 1.6 s after.
+
+Cadence rises with speed (`0.45 + 0.34·v` cycles/s). Each step gets ±3.5 % random variation of length and timing.
+
+**Feet**
+
+- Feet are planted in world space with heel strike, roll and heel-off.
+- A swing foot clears the floor on an arc scaled by step length.
+- A foot is lifted early when the pelvis is more than 0.4 m ahead of it. This removed a 61 mm leg-reach error during
+  acceleration.
+- Steps are capped at 0.74 m.
+- The last step brings the feet together.
+
+**Upper body**
+
+- The pelvis bobs, sways and drops.
+- The chest counter-rotates.
+- The body leans into acceleration and into turns.
+- The head leads the turn and looks around after the stop.
+- An arm carrying a prop swings at 30 % of the free arm. The tablet hangs upright beside the thigh, held by its top
+  edge.
+
+**Measured on the review take.** 17 steps over 293 frames:
+
+| Metric | Value |
+|---|---|
+| Planted-foot drift | 0.2 mm |
+| Leg reach error in contact | 0.0 mm |
+| Leg reach error in swing | 8.4 mm |
+| Planted-foot float | 0.2 mm |
+
+The new test `test_locomotion_planned_walk` adds:
+
+- **discontinuity:** peak joint acceleration of the feet, toes, hands, head and pelvis;
+- **penetration:** the lowest foot or toe bone.
+
+Its results are in §6.10.
+
+**Multi-angle review (`walklab.py`).** The camera tracks the walker over a gridded floor, so foot sliding is visible
+by eye. Four views are available: front, side, rear and three-quarter. Workbench renders a 360 px take at 2.1 s per
+image. Assessment of the side and three-quarter takes:
+
+- start from idle, strides, turn and stop are legible;
+- the feet do not slide against the grid;
+- the turn leans in.
+
+Weaknesses:
+
+- the gait is still procedural: knee flexion during the stance phase and the toe-off push are modest, so the walk
+  reads "careful" rather than natural;
+- there is no secondary motion of the backpack or tablet.
+
+**Idle (`idle2`).** Two-period breathing, a weight shift every 6.3 s, small head drift and finger motion. It is used
+in the lineup and in scenes A and B.
+
+## 6.6 Interaction (scene B)
+
+Timeline at 30 fps, 2.4 s:
+
+| Time | Researcher | Operator |
+|---|---|---|
+| 0–0.3 s | settles, leans | idle |
+| 0.55 / 1.05 / 1.5 s | presses keys (8,0), (9,1), (8,1): hover, 3 mm press held 0.14 s, release | |
+| 0.8–1.7 s | | points at the screen; the arm rises on an arc (the iteration-1 fix is kept) |
+| from 2.0 s | turns her head to the operator | |
+| 2.15–3.1 s | | glances back at the researcher |
+
+The fingertip-to-key error is measured on every press: 1.7 / 1.5 / 1.6 mm (test `test_interaction_contact`). An
+earlier key, (7,0), was out of the left hand's reach (58.8 mm error), so the key layout was changed rather than
+stretching the arm.
+
+## 6.7 Render engines — benchmark on identical scenes
+
+BENCH_TABLE
+
+## 6.8 Full-film estimates from the actual projects
+
+FILM_TABLE
+
+## 6.9 Render budgets and hardware / cloud cost (research only — nothing bought or rented)
+
+HW_TABLE
+
+## 6.10 Validation
+
+VALIDATION
+
+## 6.11 Asset licences (re-verified) and storage strategy
+
+**Licences (re-checked in this iteration).** All 22 third-party files match their pinned sha256. Each of them is
+CC0:
+
+| Asset | Licence evidence |
+|---|---|
+| `base.obj` | Header: "explicitly released as CC0 in september 2020" |
+| `default.mhskel` | `"license": "CC0"` |
+| `default_weights.mhw` | `"license": "CC0"` |
+| The 18 macro targets | CC0 headers |
+| MakeHuman `LICENSE.md` | Section C: assets CC0, output unrestricted |
+
+The data sits in `assets/cache/makehuman/` (7.8 MB). It is fetched by `fetch_assets.sh` and gitignored.
+
+Everything else is original project code: the suit, gloves, helmets, materials and sets. Blender is GPL, which
+covers the program but not the files or images it produces. No textures, HDRIs, models or sounds were downloaded.
+
+The manifest `poc/character-visual/assets.manifest.json` now records, for every asset:
+
+- `name`, `version`, `source`, `licence`, `licenceEvidence`, `commercialUse`;
+- per file: `path`, `sha256`, `size`;
+- `totalSize`.
+
+`tests/character-visual-poc.test.ts` checks every field.
+
+**Storage strategy for outputs.**
+
+| What | Size | Where | Why |
+|---|---|---|---|
+| Code, specs, manifests, docs | small | git | source of truth |
+| Contact / comparison sheets | 0.1–0.5 MB JPEG each | git, `docs/character-visual/` | review evidence travels with the change (CLAUDE.md allows small JPEG sheets) |
+| CC0 source assets | 7.8 MB | `assets/cache/` (gitignored); reproducible by `fetch_assets.sh` with pinned hashes | no need to version a third-party copy |
+| Stills, frame sequences, previews, review MP4s | 1–100 MB per take | `output/` (gitignored), regenerated from code | derived data; deterministic builds make it reproducible |
+| Final deliverables (approved films only) | ~50 MB per film | outside git: a release asset or the user's own storage | delivery, not source |
+
+**Git LFS — evaluated, not recommended now.** GitHub Free and Pro include 10 GiB of LFS storage and 10 GiB of
+bandwidth per month. Beyond that, LFS is metered ($0.07/GiB-month storage, $0.0875/GiB bandwidth), or blocked when
+no payment method is on file (docs.github.com, "Git LFS" billing page, read 2026-12-04). Every fresh cloud session
+clones the repository and pulls LFS objects, so bandwidth would be used up quickly by render outputs that can be
+regenerated anyway.
+
+LFS would make sense only for assets that cannot be regenerated, such as scanned or purchased models, recorded
+narration or licensed music. Each of these needs the user's approval, and none exists today. Adopting LFS later is
+a non-destructive change (`git lfs track` for new paths). Migrating existing history would need a history rewrite,
+which is not proposed.
+
+## 6.12 Limitations
+
+- **Procedural motion, no motion capture.** Gait, idle and gestures are hand-built functions. They are clean by
+  every metric, but they read "careful" rather than natural:
+  - weak stance-phase knee flexion;
+  - no toe-off push;
+  - no secondary motion on the backpack, hoses or tablet.
+
+  Real natural motion needs CC0 or licensed mocap clips plus retargeting. That is a licence and size question for
+  the user; none was downloaded.
+- **No cloth simulation.** The folds come from a designed displacement field, not from simulation. They are
+  convincing at medium distance, subtle at long distance, and they do not respond dynamically to motion.
+- **Hands.**
+  - There is no finger self-collision.
+  - The glove thumb has no dedicated crease.
+  - The grip pose places the prop in the fist; the fingers are not solved against the prop surface.
+- **Faces.** All variants hide the face by design. A visible face would need a separate head and face pipeline,
+  which is not started.
+- **Body.**
+  - A slight pectoral shape still shows on the male identity at grazing light.
+  - The body proportions come from the MakeHuman macro targets only.
+- **Eevee on CPU** renders through Mesa llvmpipe, which works but is software rasterisation. Its timings are not
+  representative of Eevee on a GPU, which is typically one to two orders of magnitude faster.
+- **Hardware numbers for other machines** (§6.9) are third-party benchmark medians and list prices read on
+  2026-12-04. They are estimates, not measurements on this project's scenes.
+- **One machine.** Every measurement in this file comes from one 4-vCPU Xeon @ 2.3 GHz with no GPU and 15 GB RAM.
+  Some runs overlapped with other work; where that happened it is noted.
+
+## 6.13 Status of the recommendation
+
+STATUS

@@ -126,11 +126,12 @@ def key_pose(rig, frame, bones=None):
 
 
 def tablet_prop(rig, s):
-    """A data tablet held by its edge in hand `s` (rest-space placement from the hand bones, rigid to metacarpal3)."""
+    """A data tablet held by its top edge in hand `s`: the tablet lies against the palm side of the fingers, its
+    long side along the fingers (rest-space placement from the hand bones, rigid to metacarpal3)."""
     b = rig.data.bones[f'metacarpal3.{s}']
     R3 = b.matrix_local.to_3x3()
     X, Y, Z = R3.col[0].normalized(), R3.col[1].normalized(), R3.col[2].normalized()
-    centre = b.tail_local + Y * 0.075 + Z * 0.03
+    centre = b.tail_local + Y * 0.06 - Z * 0.022
     body = costume.rounded_box(f'Tablet{s}', (0.17, 0.24, 0.011), (0, 0, 0), costume.M.painted('tablet', (0.08, 0.085, 0.09), rough=0.38), bevel=0.005)
     scr = costume.rounded_box(f'TabletScreen{s}', (0.15, 0.2, 0.002), (0, 0, 0), costume.M.emissive('tablet-screen', (0.25, 0.7, 0.8), 1.2), bevel=0.001)
     from mathutils import Matrix

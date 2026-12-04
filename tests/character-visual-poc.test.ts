@@ -21,6 +21,13 @@ describe('character PoC asset manifest', () => {
       expect(a.version).toBeTruthy();
       expect(a.source).toBeTruthy();
       expect(a.licence).toBeTruthy();
+      expect(a.name).toBeTruthy();
+      expect(a.commercialUse).toBeTruthy();
+      for (const f of a.files ?? []) {
+        expect(f.path).toBeTruthy();
+        expect(Number.isInteger(f.size) && f.size > 0).toBe(true);
+      }
+      if (a.files?.length) expect(a.totalSize).toBe(a.files.reduce((s: number, f: { size: number }) => s + f.size, 0));
     }
     for (const a of manifest.assets) for (const d of a.dependsOn ?? []) expect(ids.has(d)).toBe(true);
   });

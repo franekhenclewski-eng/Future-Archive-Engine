@@ -62,3 +62,19 @@ Per-frame cost and per-feature breakdown: docs/RENDERING.md.
 
 Ubuntu 24.04: `apt-get install -y ffmpeg` (6.1 ships libass, flite and rubberband). `scripts/setup.sh` checks
 for the required filters and fails loudly if one is missing.
+
+## Experimental: Blender character PoC (not part of the production pipeline)
+
+`poc/character-visual/blender/` needs Blender 4.5 LTS (GPL; the tool only — rendered output and the project's
+files are not covered). It is installed by hand under `/opt/blender-4.5.17-linux-x64/` and is **not** installed by
+`scripts/setup.sh`, because the production pipeline does not depend on it.
+
+- **Cycles** runs on the CPU with no extra packages.
+- **Eevee and Workbench headless** need an EGL implementation. On a machine without a GPU, the free Mesa packages
+  are enough: `apt-get install -y libegl1 libegl-mesa0`, then run Blender with `EGL_PLATFORM=surfaceless`. Mesa then
+  renders on the CPU through llvmpipe. "EGL_BAD_MATCH" lines in the log are harmless.
+- The measured costs of each engine are in docs/character-visual/06-iteration-2.md §7.
+
+Why the TS pipeline still says "no Blender" in the table above: that row compares languages for the *production*
+renderer. The Blender PoC is an experimental, separately approved direction (hybrid character renders). It does not
+replace the Three.js runtime.

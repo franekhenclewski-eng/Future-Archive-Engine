@@ -30,7 +30,8 @@ await page.waitForFunction(() => (window as unknown as { __done?: boolean }).__d
 const err = await page.evaluate(() => (window as unknown as { __error?: string }).__error);
 if (err) throw new Error(err);
 const ms = await page.evaluate(() => (window as unknown as { __renderMs: number }).__renderMs);
+const steady = await page.evaluate(() => (window as unknown as { __steadyMs: number }).__steadyMs);
 await page.locator('canvas').screenshot({ path: out });
-console.log(`rendered ${out} (${w}×${h}) in ${ms.toFixed(0)} ms (first frame, includes shader compile)`);
+console.log(`rendered ${out} (${w}×${h}) in ${ms.toFixed(0)} ms (first frame, includes shader compile); steady ${steady.toFixed(0)} ms/frame`);
 await browser.close();
 server.close();

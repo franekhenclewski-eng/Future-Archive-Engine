@@ -58,6 +58,7 @@ def main():
     ap.add_argument('--ident', default='researcher-hb04')
     ap.add_argument('--views', default='front,side,rear,threeq')
     ap.add_argument('--dry', action='store_true')
+    ap.add_argument('--frames', default='', help='comma list of frames to render instead of the whole take')
     a = ap.parse_args(argv)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     t0 = time.time()
@@ -106,7 +107,8 @@ def main():
         cams[name] = cam
     t1 = time.time()
     count = 0
-    for fr in range(1, n + 1, a.every):
+    frames = [int(x) for x in a.frames.split(',')] if a.frames else range(1, n + 1, a.every)
+    for fr in frames:
         sc.frame_set(fr)
         for name, cam in cams.items():
             sc.camera = cam
