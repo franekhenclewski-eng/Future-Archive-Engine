@@ -484,6 +484,54 @@
         "duration": 43.2
       },
       "finishedAt": "2026-12-04T04:08:15.696Z"
+    },
+    {
+      "runId": "2026-12-04T16-49-03-533Z",
+      "startedAt": "2026-12-04T16:49:03.551Z",
+      "status": "succeeded",
+      "quality": "draft",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.105
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.298
+        },
+        "framing": {
+          "status": "done",
+          "seconds": 6.442
+        },
+        "render": {
+          "status": "done",
+          "seconds": 135.523
+        }
+      },
+      "scriptApproved": false,
+      "specHash": "b346f3dc2b2b1248",
+      "engine": {
+        "engine": "0.3.0",
+        "git": "c47651c193ec",
+        "dirty": false,
+        "runtime": "bf177d75bfaef5ab",
+        "node": "v22.23.5",
+        "engines": {
+          "story": "2.1.0",
+          "render": "2.1.0",
+          "character": "2.2.0",
+          "cycles": "0.2.0",
+          "audio": "2.0.0",
+          "editing": "1.2.1",
+          "qc": "2.1.0",
+          "models": "1.0.0"
+        }
+      },
+      "finishedAt": "2026-12-04T16:51:25.936Z"
     }
   ]
 }
