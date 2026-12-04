@@ -276,18 +276,22 @@ def drape_front(bm, zones, rig):
             py, pz = prev
             curtain = py + 0.05 * (pz - v.co.z)
             w = min(1.0, max(0.0, (v.co.z - belt) / 0.1))
-            if v.co.y > curtain:
+            # feather towards the flanks: a curtain that stops abruptly at the side leaves a crease under the
+            # chest (seen at three-quarter view); full effect within 7 cm of the centre line, none beyond 15 cm
+            w *= min(1.0, max(0.0, (0.15 - abs(v.co.x)) / 0.08))
+            if v.co.y > curtain and w > 0.0:
                 v.co.y += (curtain - v.co.y) * w
                 moved.add(v)
         if prev is None or v.co.y < prev[0] + 0.05 * (prev[1] - v.co.z):
             cols[key] = (v.co.y, v.co.z)
     # the per-column curtain is discontinuous across columns: relax the moved region and a ring around it
     region = set(moved)
-    for v in moved:
-        for e in v.link_edges:
-            region.add(e.other_vert(v))
+    for _ in range(3):  # three rings around the moved vertices, so the transition to the flank is relaxed too
+        for v in list(region):
+            for e in v.link_edges:
+                region.add(e.other_vert(v))
     region = [v for v in region if zones[v.index] == 'torso']
-    for _ in range(25):
+    for _ in range(30):
         bmesh.ops.smooth_vert(bm, verts=region, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
 
 
@@ -336,7 +340,9 @@ def fold_field(me, zones, rig):
             h = p.z - belt
             if 0.02 < h < 0.11:
                 env = math.sin(math.pi * (h - 0.02) / 0.09)
-                f += 0.0038 * env * math.sin(2 * math.pi * h / 0.028 + 2.8 * noise.noise(p * 10.0))
+                # fabric bunches front and back above a cinched belt; at 3.8 mm on the flanks it read as ribs
+                facing = 0.3 + 0.7 * abs(n.y)
+                f += 0.0026 * env * facing * math.sin(2 * math.pi * h / 0.028 + 2.8 * noise.noise(p * 10.0))
             for s, sh in arms.items():
                 d = p - sh
                 # iteration 1 of the folds reached 16 cm down the flank with 3.2 mm waves; on the side of the rib

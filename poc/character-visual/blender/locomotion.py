@@ -51,6 +51,23 @@ class Gait:
         return 0.45 + 0.34 * v
 
 
+def smooth_upper(xs, r):
+    """A smooth curve that never falls below `xs`: running max over +-r samples, then a triangular average of
+    radius r. Every value averaged for out[i] is a max over a window that contains i, so out[i] >= xs[i]."""
+    n = len(xs)
+    dil = [max(xs[max(0, i - r):min(n, i + r + 1)]) for i in range(n)]
+    out = []
+    for i in range(n):
+        acc = wsum = 0.0
+        for k in range(-r, r + 1):
+            j = min(n - 1, max(0, i + k))
+            w = r + 1 - abs(k)
+            acc += w * dil[j]
+            wsum += w
+        out.append(acc / wsum)
+    return out
+
+
 def smoothstep(x):
     x = min(1.0, max(0.0, x))
     return x * x * (3 - 2 * x)
@@ -268,122 +285,137 @@ def animate(rig, path, gait, frames_fps=24, ground_z=0.0, prop_hand=None):
                 return i, (t - st[i][0]) / (st[i + 1][0] - st[i][0])
         return len(st) - 1, 0.0
 
-    for fr in range(1, n_frames + 1):
-        t = (fr - 1) / fps
-        v = P['v'](t)
-        a = (P['v'](t + 0.05) - P['v'](t - 0.05)) / 0.1
-        vn = v / g.speed
-        s = P['S'](t)
-        root, d = path.at(s)
-        heading = path.heading(s)
-        ahead = path.heading(min(path.length, s + 0.9 * max(v, 0.2)))
-        turn = (ahead - heading + math.pi) % (2 * math.pi) - math.pi
-        i, u = phase(t)
-        foot = P['steps'][i][1] if i >= 0 else None
-        k = (1 if foot == 'L' else -1) if foot else 0
-        # pelvis over the stance foot; before the first step the weight moves onto the right foot
-        if i < 0:
-            target_sway = -0.6 * g.sway * smoothstep((t - (P['t_go'] - 0.45)) / 0.45)
-        elif t > P['t_settle']:
-            target_sway = 0.35 * g.sway * math.sin(0.5 * (t - P['t_settle']))  # idle weight shift
-        else:
-            target_sway = k * g.sway * (0.35 + 0.65 * max(vn, 0.3)) * math.sin(math.pi * min(1.0, u * 1.15))
-        sway_s += (target_sway - sway_s) * 0.45
-        bob = -g.bob * vn * math.cos(2 * math.pi * u) if i >= 0 and t < P['t_settle'] else 0.0
-        side = Vector((-d.y, d.x, 0.0))
-        rig.rotation_euler = (0, 0, heading)
-        rig.location = (root.x + side.x * sway_s, root.y + side.y * sway_s, base_z - 0.035 * min(1.0, vn * 1.5) + bob)
-        bpy.context.view_layer.update()
-        for p in rig.pose.bones:
-            p.rotation_quaternion = (1, 0, 0, 0)
-        # upper body: counter-rotation, lean into acceleration and the turn, breathing
-        gp = (i + u) if i >= 0 else 0.0
-        yaw = 5.0 * vn * math.cos(math.pi * gp)
-        lean_fwd = 2.5 * vn + 3.0 * max(-1.0, min(1.0, a / 1.2))
-        lean_turn = -math.degrees(turn) * 0.12 * vn
-        breath = math.sin(2 * math.pi * t / (4.0 if v < 0.3 else 2.6))
-        pose.rot(rig, 'spine05', (0, 0, 1), yaw)
-        pose.rot(rig, 'spine05', (0, 1, 0), -3.0 * k * vn * math.sin(math.pi * u) if i >= 0 else 0.0)
-        pose.rot(rig, 'spine04', (1, 0, 0), lean_fwd * 0.6)
-        pose.rot(rig, 'spine03', (0, 1, 0), lean_turn)
-        pose.rot(rig, 'spine02', (0, 0, 1), -yaw * 1.4)
-        pose.rot(rig, 'spine02', (1, 0, 0), lean_fwd * 0.4 - 0.7 * breath)
-        pose.rot(rig, 'clavicle.L', (0, 1, 0), 0.5 * breath)
-        pose.rot(rig, 'clavicle.R', (0, 1, 0), -0.5 * breath)
-        # head: leads the turn, counters the torso yaw and the bob; looks around once stopped
-        look_yaw = math.degrees(turn) * 0.45 + yaw * 0.5
-        if t > P['t_settle'] + 0.3:
-            look_yaw += 22 * smoothstep((t - P['t_settle'] - 0.3) / 0.9) * math.sin(0.9 * (t - P['t_settle']))
-        pose.rot(rig, 'neck01', (0, 0, 1), look_yaw * 0.5)
-        pose.rot(rig, 'head', (0, 0, 1), look_yaw * 0.5)
-        pose.rot(rig, 'neck01', (1, 0, 0), -2.5 - lean_fwd * 0.5)
-        # pelvis height: low enough that both legs reach their foot targets
-        bpy.context.view_layer.update()
-        targets = {}
-        for f in 'LR':
-            pw, fyaw, pitch, stance = foot_at(P, f, t, foot_len[f])
-            targets[f] = (pw, fyaw, pitch, stance)
-        inv = rig.matrix_world.inverted()
-        drop = 0.0
-        for f in 'LR':
-            T = inv @ targets[f][0]
-            H = rig.pose.bones[f'upperleg01.{f}'].head
-            L = leg_len[f] * 0.985
-            dxy = math.hypot(T.x - H.x, T.y - H.y)
-            if dxy < L:
-                drop = max(drop, (H.z - T.z) - math.sqrt(L * L - dxy * dxy))
-        if drop > 0:
-            rig.location.z -= min(drop, 0.07)
+    need = [0.0] * (n_frames + 2)   # pelvis drop each frame needs so both legs reach their foot targets
+    drop_s = None                   # the same, smoothed (used in pass 1)
+    t_first = P['steps'][0][0]
+    for pass_ in (0, 1):
+        if pass_ == 1:
+            drop_s = smooth_upper(need, 4)
+            sway_s = 0.0
+            stance_anchor = {'L': None, 'R': None}
+        for fr in range(1, n_frames + 1):
+            t = (fr - 1) / fps
+            v = P['v'](t)
+            a = (P['v'](t + 0.05) - P['v'](t - 0.05)) / 0.1
+            vn = v / g.speed
+            s = P['S'](t)
+            root, d = path.at(s)
+            heading = path.heading(s)
+            ahead = path.heading(min(path.length, s + 0.9 * max(v, 0.2)))
+            turn = (ahead - heading + math.pi) % (2 * math.pi) - math.pi
+            i, u = phase(t)
+            foot = P['steps'][i][1] if i >= 0 else None
+            k = (1 if foot == 'L' else -1) if foot else 0
+            # pelvis over the stance foot; before the first step the weight moves onto the right foot
+            if i < 0:
+                target_sway = -0.6 * g.sway * smoothstep((t - (P['t_go'] - 0.45)) / 0.45)
+            elif t > P['t_settle']:
+                target_sway = 0.35 * g.sway * math.sin(0.5 * (t - P['t_settle']))  # idle weight shift
+            else:
+                target_sway = k * g.sway * (0.35 + 0.65 * max(vn, 0.3)) * math.sin(math.pi * min(1.0, u * 1.15))
+            sway_s += (target_sway - sway_s) * 0.45
+            bob = -g.bob * vn * math.cos(2 * math.pi * u) if i >= 0 and t < P['t_settle'] else 0.0
+            side = Vector((-d.y, d.x, 0.0))
+            rig.rotation_euler = (0, 0, heading)
+            rig.location = (root.x + side.x * sway_s, root.y + side.y * sway_s, base_z - 0.035 * min(1.0, vn * 1.5) + bob)
             bpy.context.view_layer.update()
+            for p in rig.pose.bones:
+                p.rotation_quaternion = (1, 0, 0, 0)
+            # upper body: counter-rotation, lean into acceleration and the turn, breathing
+            gp = (i + u) if i >= 0 else 0.0
+            yaw = 5.0 * vn * math.cos(math.pi * gp)
+            lean_fwd = 2.5 * vn + 3.0 * max(-1.0, min(1.0, a / 1.2))
+            lean_turn = -math.degrees(turn) * 0.12 * vn
+            breath = math.sin(2 * math.pi * t / (4.0 if v < 0.3 else 2.6))
+            pose.rot(rig, 'spine05', (0, 0, 1), yaw)
+            pose.rot(rig, 'spine05', (0, 1, 0), -3.0 * k * vn * math.sin(math.pi * u) if i >= 0 else 0.0)
+            pose.rot(rig, 'spine04', (1, 0, 0), lean_fwd * 0.6)
+            pose.rot(rig, 'spine03', (0, 1, 0), lean_turn)
+            pose.rot(rig, 'spine02', (0, 0, 1), -yaw * 1.4)
+            pose.rot(rig, 'spine02', (1, 0, 0), lean_fwd * 0.4 - 0.7 * breath)
+            pose.rot(rig, 'clavicle.L', (0, 1, 0), 0.5 * breath)
+            pose.rot(rig, 'clavicle.R', (0, 1, 0), -0.5 * breath)
+            # head: leads the turn, counters the torso yaw and the bob; looks around once stopped
+            look_yaw = math.degrees(turn) * 0.45 + yaw * 0.5
+            if t > P['t_settle'] + 0.3:
+                look_yaw += 22 * smoothstep((t - P['t_settle'] - 0.3) / 0.9) * math.sin(0.9 * (t - P['t_settle']))
+            pose.rot(rig, 'neck01', (0, 0, 1), look_yaw * 0.5)
+            pose.rot(rig, 'head', (0, 0, 1), look_yaw * 0.5)
+            pose.rot(rig, 'neck01', (1, 0, 0), -2.5 - lean_fwd * 0.5)
+            # pelvis height: low enough that both legs reach their foot targets
+            bpy.context.view_layer.update()
+            targets = {}
+            for f in 'LR':
+                pw, fyaw, pitch, stance = foot_at(P, f, t, foot_len[f])
+                targets[f] = (pw, fyaw, pitch, stance)
             inv = rig.matrix_world.inverted()
-        rig.keyframe_insert('location', frame=fr)
-        rig.keyframe_insert('rotation_euler', frame=fr)
-        # arms
-        for f in 'LR':
-            kk = 1 if f == 'L' else -1
-            sw = g.arm_swing * (0.25 + 0.75 * vn) * math.cos(math.pi * gp + (0 if f == 'L' else math.pi)) if i >= 0 else 0.0
-            if g.prop_arm == f:
-                # carried at the side: arm nearly straight, tablet hanging upright beside the thigh, held by its top
-                # edge (fingers on the outer face); the carrying arm swings far less than the free one
-                sw *= 0.3
-                pose.arms_down(rig, f, out=0.15, back=0.0, flex=14 + 2 * breath)
-                pose.rot(rig, f'upperarm01.{f}', (1, 0, 0), -3 - sw)
-                pose.relax_hand(rig, f, curl=0.3, thumb=0.2)
-            else:
-                pose.arms_down(rig, f, out=0.1, back=0.02, flex=16 + 12 * vn + 9 * max(0.0, math.sin(math.radians(sw) * 3)))
-                pose.rot(rig, f'upperarm01.{f}', (1, 0, 0), -sw)
-                pose.rot(rig, f'lowerarm01.{f}', (1, 0, 0), -max(0.0, sw) * 0.5)
-                pose.relax_hand(rig, f, curl=0.75 + 0.1 * vn)
-        # legs (analytic IK), feet aimed by yaw and pitch
-        for f in 'LR':
-            kk = 1 if f == 'L' else -1
-            pw, fyaw, pitch, stance = targets[f]
-            T = inv @ pw
-            e_ = pose.two_bone(rig, (f'upperleg01.{f}', f'upperleg02.{f}'), (f'lowerleg01.{f}', f'lowerleg02.{f}'), T, (kk * 0.08, -1.0, 0.0))
-            if stance:
-                metrics['reach_contact'] = max(metrics['reach_contact'], e_)
-                if e_ > 0.005:
-                    metrics.setdefault('reach_bad', []).append((round(t, 2), f, round(e_ * 1000, 1), round(v, 2)))
-            else:
-                metrics['reach_swing'] = max(metrics['reach_swing'], e_)
-            rel = fyaw - heading
-            fd = foot_vec[f].copy()
-            fd.rotate(Quaternion((1, 0, 0), math.radians(-pitch)))
-            fd.rotate(Quaternion((0, 0, 1), rel))
-            pose.aim(rig, f'foot.{f}', fd)
-            bpy.context.view_layer.update()
-            ank = rig.matrix_world @ rig.pose.bones[f'foot.{f}'].head
-            if stance and abs(pitch) < 0.5:
-                if stance_anchor[f] is None or (stance_anchor[f][1] - ank).length > 0.2:
-                    stance_anchor[f] = (fr, ank.copy())
-                metrics['drift'] = max(metrics['drift'], (ank - stance_anchor[f][1]).length)
-                metrics['float_mm'] = max(metrics['float_mm'], abs(ank.z - (rest_ankle_z[f] + base_z)) * 1000)
-            else:
-                stance_anchor[f] = None
-        for p in rig.pose.bones:
-            p.keyframe_insert('rotation_quaternion', frame=fr)
-        log.append((t, v, a))
-        prev_heading = heading
+            drop = 0.0
+            for f in 'LR':
+                T = inv @ targets[f][0]
+                H = rig.pose.bones[f'upperleg01.{f}'].head
+                L = leg_len[f] * 0.985
+                dxy = math.hypot(T.x - H.x, T.y - H.y)
+                if dxy < L:
+                    drop = max(drop, (H.z - T.z) - math.sqrt(L * L - dxy * dxy))
+            if pass_ == 0:
+                # the hard max() above has corners from frame to frame (2-3 cm pelvis kinks): pass 0 only records
+                # it; pass 1 uses a smooth curve that never goes above the pelvis height the legs allow
+                need[fr] = min(max(drop, 0.0), 0.07)
+                continue
+            if drop_s[fr] > 0:
+                rig.location.z -= drop_s[fr]
+                bpy.context.view_layer.update()
+                inv = rig.matrix_world.inverted()
+            rig.keyframe_insert('location', frame=fr)
+            rig.keyframe_insert('rotation_euler', frame=fr)
+            # arms
+            for f in 'LR':
+                kk = 1 if f == 'L' else -1
+                # fades in over the first half second of walking (switching it on at the first step popped the hands)
+                fade = smoothstep((t - t_first) / 0.5)
+                sw = g.arm_swing * (0.25 + 0.75 * vn) * fade * math.cos(math.pi * gp + (0 if f == 'L' else math.pi)) if i >= 0 else 0.0
+                if g.prop_arm == f:
+                    # carried at the side: arm nearly straight, tablet hanging upright beside the thigh, held by its top
+                    # edge (fingers on the outer face); the carrying arm swings far less than the free one
+                    sw *= 0.3
+                    pose.arms_down(rig, f, out=0.15, back=0.0, flex=14 + 2 * breath)
+                    pose.rot(rig, f'upperarm01.{f}', (1, 0, 0), -3 - sw)
+                    pose.relax_hand(rig, f, curl=0.3, thumb=0.2)
+                else:
+                    pose.arms_down(rig, f, out=0.1, back=0.02, flex=16 + 12 * vn + 9 * max(0.0, math.sin(math.radians(sw) * 3)))
+                    pose.rot(rig, f'upperarm01.{f}', (1, 0, 0), -sw)
+                    pose.rot(rig, f'lowerarm01.{f}', (1, 0, 0), -max(0.0, sw) * 0.5)
+                    pose.relax_hand(rig, f, curl=0.75 + 0.1 * vn)
+            # legs (analytic IK), feet aimed by yaw and pitch
+            for f in 'LR':
+                kk = 1 if f == 'L' else -1
+                pw, fyaw, pitch, stance = targets[f]
+                T = inv @ pw
+                e_ = pose.two_bone(rig, (f'upperleg01.{f}', f'upperleg02.{f}'), (f'lowerleg01.{f}', f'lowerleg02.{f}'), T, (kk * 0.08, -1.0, 0.0))
+                if stance:
+                    metrics['reach_contact'] = max(metrics['reach_contact'], e_)
+                    if e_ > 0.005:
+                        metrics.setdefault('reach_bad', []).append((round(t, 2), f, round(e_ * 1000, 1), round(v, 2)))
+                else:
+                    metrics['reach_swing'] = max(metrics['reach_swing'], e_)
+                rel = fyaw - heading
+                fd = foot_vec[f].copy()
+                fd.rotate(Quaternion((1, 0, 0), math.radians(-pitch)))
+                fd.rotate(Quaternion((0, 0, 1), rel))
+                pose.aim(rig, f'foot.{f}', fd)
+                bpy.context.view_layer.update()
+                ank = rig.matrix_world @ rig.pose.bones[f'foot.{f}'].head
+                if stance and abs(pitch) < 0.5:
+                    if stance_anchor[f] is None or (stance_anchor[f][1] - ank).length > 0.2:
+                        stance_anchor[f] = (fr, ank.copy())
+                    metrics['drift'] = max(metrics['drift'], (ank - stance_anchor[f][1]).length)
+                    metrics['float_mm'] = max(metrics['float_mm'], abs(ank.z - (rest_ankle_z[f] + base_z)) * 1000)
+                else:
+                    stance_anchor[f] = None
+            for p in rig.pose.bones:
+                p.keyframe_insert('rotation_quaternion', frame=fr)
+            log.append((t, v, a))
+            prev_heading = heading
     for fc in rig.animation_data.action.fcurves:
         for kp in fc.keyframe_points:
             kp.interpolation = 'LINEAR'

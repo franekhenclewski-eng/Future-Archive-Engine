@@ -57,13 +57,18 @@ cam.lookAt(B(0.52, 2.05, 1.02));
 new GLTFLoader().load(p.get('glb'), (g) => {
   g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(g.scene);
+  // gl.finish() does not wait for Chromium's GPU process; reading a pixel back does, so every timed render ends
+  // with a 1-pixel readPixels
+  const gl = r.getContext();
+  const px = new Uint8Array(4);
+  const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const t0 = performance.now();
   r.render(scene, cam);
-  r.getContext().finish();
+  sync();
   window.__renderMs = performance.now() - t0;
   // steady state: the same frame again (shaders compiled, shadow maps allocated), averaged over 5 renders
   const t1 = performance.now();
-  for (let i = 0; i < 5; i++) { r.render(scene, cam); r.getContext().finish(); }
+  for (let i = 0; i < 5; i++) { r.render(scene, cam); sync(); }
   window.__steadyMs = (performance.now() - t1) / 5;
   window.__done = true;
 }, undefined, (e) => { window.__error = String(e); window.__done = true; });
