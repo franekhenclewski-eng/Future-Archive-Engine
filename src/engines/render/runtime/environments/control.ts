@@ -17,15 +17,13 @@ import { particleField } from '../atmosphere.js';
 import { ceilingRig, doorway, practicalLamp, railing, room, stairs, wallPoint } from '../kit/architecture.js';
 import { controlDesk, drawMonitors, ledField, monitor, monitorWall, place, serverRack, sign, stool, toWorld, type MonitorHandle } from '../kit/equipment.js';
 import { createScreen } from '../screens.js';
+import { CONTROL_TIERS, CONTROL_TIER_LEAD } from '../../library/floors.js';
 
 const X: [number, number] = [-8, 8];
 const Z: [number, number] = [-10, 6];
 const H = 4.5;
-export const CONTROL_TIERS: Array<{ z: number; y: number }> = [
-  { z: -5, y: 0 },
-  { z: -2, y: 0.35 },
-  { z: 1, y: 0.7 },
-];
+// the tiers are floor data shared with the validator (library/floors.ts)
+export { CONTROL_TIERS };
 
 const PRESETS: Record<string, Record<string, number>> = {
   operations: { power: 0.7, screens: 1, wall: 1, signal: 0.3, alarm: 0, emergency: 0, countdown: -1, haze: 0.2 },
@@ -69,7 +67,7 @@ export function buildControlCenter(ctx: BuildContext) {
   const stripMat = M.emissive('tierStrip', '#7d9bc4', 0.6);
   for (let i = 1; i < CONTROL_TIERS.length; i++) {
     const { z, y } = CONTROL_TIERS[i];
-    const z0 = z - 1.4;
+    const z0 = z - CONTROL_TIER_LEAD;
     const depth = Z[1] - z0;
     const plat = mesh(new THREE.BoxGeometry(16, y, depth), tierMat, [0, y / 2, z0 + depth / 2]);
     plat.receiveShadow = true;

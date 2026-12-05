@@ -18,6 +18,7 @@ import { lensGrammar, pacing } from '../../core/style.js';
 import { critiqueSpec } from './critique.js';
 import { soundPictureIssues } from './sound-picture.js';
 import { identityIssues } from './identity.js';
+import { groundIssues } from './ground.js';
 import { frontalFaceIssues } from './faces.js';
 
 import { countWords, type Issue } from './text.js';
@@ -188,6 +189,7 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
 
   // ---------------------------------------------------------------- identity: id, archive number, title (identity.ts)
   issues.push(...identityIssues(spec, loadSeriesConfig()));
+  issues.push(...groundIssues(spec));
 
   // ---------------------------------------------------------------- frontal face close-ups (faces.ts)
   issues.push(...frontalFaceIssues(spec));

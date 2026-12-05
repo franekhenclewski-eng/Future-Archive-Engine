@@ -9,6 +9,7 @@
  * Points are checked by rendering composed drafts (src/cli/lookdev-story.ts) — keep them in sync when a set changes.
  */
 import type { PointRef, Vec3 } from '../../core/schema.js';
+import { floorAt } from '../render/index.js';
 
 export interface Cam {
   pos: Vec3;
@@ -133,8 +134,8 @@ export const STAGES: Record<string, Stage> = {
     exposure: { reaction: 1.75, aftermath: 1.9, 'artifact@operations': 0.22 },
     // the alarms start in the escalation shot: its red rotating light also lights the operator
     intentPresets: { escalate: 'alert' },
-    // tiers (control.ts CONTROL_TIERS): row B from z −3.4 at +0.35 m, row C from z −0.4 at +0.7 m
-    floor: (_x, z) => (z >= -0.4 ? 0.7 : z >= -3.4 ? 0.35 : 0),
+    // tiers: the set's floor data (render/library/floors.ts), shared with the builder and the validator
+    floor: (x, z) => floorAt('control-center', x, z).y ?? 0,
     wide: { from: { pos: [5.5, 2.6, 5.2], target: [-1, 1.6, -8], lens: 18 }, to: { pos: [4.6, 2.5, 4.2], target: [-1, 1.7, -8], lens: 18 } },
     entrance: {
       path: [
