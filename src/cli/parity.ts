@@ -1,7 +1,7 @@
 /**
  * Cross-renderer parity check for the shared cinematic identities.
  *
- *   npx tsx src/cli/parity.ts [project=testbed-material-parity] [quality=preview] [S01:1 S02:1 ...]
+ *   npx tsx src/cli/parity.ts [project=testbed-material-parity] [quality=preview] [S01:1 S02:1 ...] [--own-pose]
  *
  * For each listed shot (default: every shot at 1 s) it renders, at one frame and the same camera and light:
  *
@@ -13,10 +13,20 @@
  *     'shadow-plate'), so frame minus plate is the character alone — not its contact shadow, which a plate without
  *     characters left in the Cycles mask (between the legs and under the feet: IoU ~0.73 for matching figures)
  *
+ * One authoritative pose: the two backends have different animation systems (Blender: acting.py/locomotion.py;
+ * Three.js: the procedural rig retargeted onto the shared skeleton), so a frame used to compare renderers and poses
+ * at once. The Three.js model's bone matrices at the frame (SkinnedIdentity.snapshot) are therefore saved to
+ * pose.json and every Cycles pass above draws exactly that pose (FAE_POSE_FILE, cycles/blender/pose_source.py).
+ * The pose difference is measured on its own instead, Cycles against Cycles:
+ *   cycles-own (+ plate)   Cycles, procedural materials, Blender's own acting pose
+ * `--own-pose` skips the shared pose (every Cycles pass then uses Blender's acting, as before).
+ *
  * and compares (src/engines/qc/parity.ts):
  *   material  cycles vs cycles-spec   what the specification loses against the procedural material (same renderer)
  *   renderer  cycles-spec vs threejs  what the renderer changes for the same specification
  *   total     cycles vs threejs       what a viewer sees between the two backends
+ *   pose      cycles-own vs cycles    what the two animation systems change (same renderer and materials);
+ *                                     reported, not a pass/fail criterion of this check
  *
  * Output: output/<project>/parity/<run>/ (one directory per run; earlier runs are kept) with every frame, a
  * side-by-side sheet per shot and report.json (metrics, failures and the limits used). Exit code 1 when any total
@@ -32,12 +42,14 @@ import { Logger } from '../core/logger.js';
 import { loadRenderConfig } from '../core/config.js';
 import { ffmpeg } from '../lib/media/ffmpeg.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
-import { RuntimeSession, ensureRuntimeBuilt, renderStills } from '../engines/render/host/index.js';
+import { RuntimeSession, buildPayload, ensureRuntimeBuilt, renderStills } from '../engines/render/host/index.js';
 import { PY_DIR, buildSceneContract, chooseDevice, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
 import { compareRenders, type RgbImage } from '../engines/qc/index.js';
 import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
 
-const [project = 'testbed-material-parity', q = 'preview', ...reqArgs] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const ownPose = args.includes('--own-pose');
+const [project = 'testbed-material-parity', q = 'preview', ...reqArgs] = args.filter((a) => a !== '--own-pose');
 const quality = q as QualityName;
 const log = new Logger('parity');
 
@@ -71,7 +83,7 @@ async function main() {
   if (Object.keys(skipped).length) throw new Error(`no shared model for ${JSON.stringify(skipped)}`);
   await ensureRuntimeBuilt(log);
   const session = await RuntimeSession.open(QUALITY[quality], log);
-  const report: Record<string, unknown> = { project, quality, profile: profile.name, runId, models, shots: {} };
+  const report: Record<string, unknown> = { project, quality, profile: profile.name, runId, models, poseSource: ownPose ? 'own' : 'threejs', shots: {} };
   let failed = 0;
   try {
     for (const r of reqs) {
@@ -102,13 +114,27 @@ async function main() {
         fs.copyFileSync(path.join(fdir, `f${String(frame).padStart(4, '0')}.png`), png);
         return png;
       };
+      // the Three.js model's pose at this frame, drawn by every shared-pose Cycles pass
+      let poseEnv: NodeJS.ProcessEnv = {};
+      if (!ownPose) {
+        await session.load(buildPayload(spec, shot, QUALITY[quality], shotModels(spec, id, models), 'raw'));
+        const poses = await session.poses(frame);
+        const missing = shot.characters.map((c) => c.cast).filter((c) => !poses[c]);
+        if (missing.length) throw new Error(`no shared-model pose for ${missing.join(', ')} in ${id}`);
+        const poseFile = path.join(dir, 'pose.json');
+        fs.writeFileSync(poseFile, JSON.stringify(poses));
+        poseEnv = { FAE_POSE_FILE: poseFile };
+      }
       const files = {
-        cycles: await cycles('cycles', rawFile),
-        cyclesSpec: await cycles('cycles-spec', rawFile, { FAE_CYCLES_SPEC_MATERIALS: '1' }),
-        cyclesPlate: await cycles('cycles-plate', rawFile, { FAE_SHADOW_PLATE: '1' }),
+        cycles: await cycles('cycles', rawFile, poseEnv),
+        cyclesSpec: await cycles('cycles-spec', rawFile, { ...poseEnv, FAE_CYCLES_SPEC_MATERIALS: '1' }),
+        cyclesPlate: await cycles('cycles-plate', rawFile, { ...poseEnv, FAE_SHADOW_PLATE: '1' }),
+        cyclesOwn: ownPose ? '' : await cycles('cycles-own', rawFile),
+        cyclesOwnPlate: ownPose ? '' : await cycles('cycles-own-plate', rawFile, { FAE_SHADOW_PLATE: '1' }),
         threejs: '',
         threejsPlate: '',
       };
+      const poseReport = ownPose ? null : JSON.parse(fs.readFileSync(path.join(dir, 'cycles', 'report.json'), 'utf8')).poseSource;
       const still = async (name: string, post: 'raw' | 'shadow-plate') => {
         const [f] = await renderStills(spec, [{ shotId: id, time: frame / spec.format.fps }], QUALITY[quality], path.join(dir, name), log, shotModels(spec, id, models), post);
         const png = path.join(out, `${tag}_${name}.png`);
@@ -119,7 +145,13 @@ async function main() {
       files.threejsPlate = await still('threejs-plate', 'shadow-plate');
       // compare at the Three.js resolution of this quality (the Cycles profile may render at another scale)
       const { width, height } = QUALITY[quality];
-      const img = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, f]) => [k, await readRgb(f, width, height)] as const))) as Record<keyof typeof files, RgbImage>;
+      const img = Object.fromEntries(
+        await Promise.all(
+          Object.entries(files)
+            .filter(([, f]) => f)
+            .map(async ([k, f]) => [k, await readRgb(f, width, height)] as const),
+        ),
+      ) as Record<keyof typeof files, RgbImage>;
       const pair = (a: 'cycles' | 'cyclesSpec', b: 'cyclesSpec' | 'threejs') => {
         try {
           return compareRenders({ frame: img[a], plate: img.cyclesPlate }, { frame: img[b], plate: b === 'threejs' ? img.threejsPlate : img.cyclesPlate });
@@ -127,8 +159,15 @@ async function main() {
           return { error: (e as Error).message };
         }
       };
-      const res = { material: pair('cycles', 'cyclesSpec'), renderer: pair('cyclesSpec', 'threejs'), total: pair('cycles', 'threejs') };
-      (report.shots as Record<string, unknown>)[id] = { frame, cast: shot.characters.map((c) => c.cast), ...res };
+      const res: Record<string, unknown> = { material: pair('cycles', 'cyclesSpec'), renderer: pair('cyclesSpec', 'threejs'), total: pair('cycles', 'threejs') };
+      if (!ownPose) {
+        try {
+          res.pose = compareRenders({ frame: img.cyclesOwn, plate: img.cyclesOwnPlate }, { frame: img.cycles, plate: img.cyclesPlate });
+        } catch (e) {
+          res.pose = { error: (e as Error).message };
+        }
+      }
+      (report.shots as Record<string, unknown>)[id] = { frame, cast: shot.characters.map((c) => c.cast), poseSource: poseReport, ...res };
       const total = res.total as { failures?: unknown[]; error?: string };
       if (total.error || total.failures?.length) failed++;
       for (const [k, v] of Object.entries(res)) {
@@ -139,7 +178,7 @@ async function main() {
             Object.entries(x.metrics!)
               .map(([m, n]) => `${m}=${n.toFixed(3)}`)
               .join(' ')
-          }${x.failures?.length ? `  FAIL: ${x.failures.map((f) => f.metric).join(', ')}` : ''}`,
+          }${x.failures?.length ? `  ${k === 'pose' ? 'differs' : 'FAIL'}: ${x.failures.map((f) => f.metric).join(', ')}` : ''}`,
         );
       }
       const sheet = path.join(out, `${tag}_sheet.png`);

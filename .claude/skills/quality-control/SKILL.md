@@ -56,7 +56,11 @@ automatically and logged as `cached shot is unusable`.
 (no bloom or grade), and compares three pairs: **material** (same renderer, procedural vs shared-model suit),
 **renderer** (shared model, Three.js vs Cycles) and **total**. Silhouettes come from frame minus a *shadow plate*
 (the character casts shadows but is invisible to the camera, both backends), so the contact shadow is not counted
-as body. Limits are `PARITY_LIMITS` in `src/engines/qc/parity.ts` (recorded in every report). Never widen a limit to make a run pass — find which pair fails and why (sheets and
+as body. **One authoritative pose:** the Three.js model's bone matrices at the frame are saved (`pose.json`) and
+every Cycles pass draws exactly that pose (`FAE_POSE_FILE`, `cycles/blender/pose_source.py`), so renderer and
+material pairs measure rendering only; a fourth pair **pose** (Cycles with Blender's own acting vs the shared pose)
+reports how far the two animation systems differ — diagnostic, not a pass/fail criterion. `--own-pose` restores the
+old behaviour. Limits are `PARITY_LIMITS` in `src/engines/qc/parity.ts` (recorded in every report). Never widen a limit to make a run pass — find which pair fails and why (sheets and
 `report.json` under `output/<id>/parity/<run>/`). A parity PASS is technical evidence, not creative approval.
 
 ## Look at the film yourself

@@ -20,7 +20,7 @@ import { buildPlatform } from './environments/platform.js';
 import { buildArray } from './environments/array.js';
 import { propBuilders } from './props.js';
 import { addCharacter } from '../../character/runtime/character.js';
-import { loadIdentityModel } from '../../character/runtime/skinned.js';
+import { loadIdentityModel, type PoseSnapshot, type SkinnedIdentity } from '../../character/runtime/skinned.js';
 import { createCameraRig, type CameraRigRuntime } from './camera.js';
 import { createPost, type PostChain } from './post.js';
 import { dofAperture, defaultFStop } from './optics.js';
@@ -316,6 +316,18 @@ function sample(frame: number) {
   return sampleFrame(describeState(), frame);
 }
 
+/** Pose of every shared identity model at frame `frame` (cast → bone matrices), for drawing the same pose elsewhere. */
+function poses(frame: number): Record<string, PoseSnapshot> {
+  if (!current) throw new Error('No shot loaded');
+  step(frame / current.fps);
+  const out: Record<string, PoseSnapshot> = {};
+  current.ctx.scene.traverse((o) => {
+    const sk = o.userData?.skinned as SkinnedIdentity | undefined;
+    if (sk && typeof o.userData.cast === 'string') out[o.userData.cast] = sk.snapshot();
+  });
+  return out;
+}
+
 /** GLB (base64) of the static set at frame `frame`, without characters, lights or cameras. */
 async function exportSetAt(frame: number) {
   if (!current) throw new Error('No shot loaded');
@@ -331,10 +343,11 @@ declare global {
       inspect: typeof inspect;
       sample: typeof sample;
       exportSet: typeof exportSetAt;
+      poses: typeof poses;
       errors: () => string[];
       ready: boolean;
     };
   }
 }
 
-window.FAE = { load, render, inspect, sample, exportSet: exportSetAt, errors: () => [...errors], ready: true };
+window.FAE = { load, render, inspect, sample, exportSet: exportSetAt, poses, errors: () => [...errors], ready: true };

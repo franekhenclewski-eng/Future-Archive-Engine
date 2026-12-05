@@ -365,6 +365,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     skinned = new SkinnedIdentity(model, rig, rig.held ? { group: rig.held.group, side: rig.held.hand } : undefined);
     hideProcedural(rig.root, [model, ...(rig.held ? [rig.held.group] : [])]);
     rig.root.userData.model = 'cinematic';
+    rig.root.userData.skinned = skinned;
   }
   const H = rig.H;
   const seed = (hashString(placement.cast) % 997) / 7;

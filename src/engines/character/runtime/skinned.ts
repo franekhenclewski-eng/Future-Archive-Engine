@@ -53,6 +53,12 @@ export interface IkRequest {
   reachTip: boolean;
 }
 
+export interface PoseSnapshot {
+  /** the model root's world matrix */
+  model: number[];
+  bones: Record<string, { world: number[]; ref: number[] }>;
+}
+
 export interface DriverRig {
   root: THREE.Group;
   joints: Record<JointName, THREE.Group>;
@@ -118,6 +124,8 @@ export class SkinnedIdentity {
   private pelvisRest = new THREE.Vector3();
   private ankleOffset: Record<'L' | 'R', THREE.Vector3> = { L: new THREE.Vector3(), R: new THREE.Vector3() };
   private propK?: { group: THREE.Object3D; side: 'L' | 'R'; k: THREE.Matrix4 };
+  /** every bone's matrix relative to the model in P0, for exporting the pose to another backend (snapshot) */
+  private refModel = new Map<THREE.Bone, THREE.Matrix4>();
   /** last frame's fingertip contact error per side (m), for diagnostics */
   readonly contactError: Record<'L' | 'R', number> = { L: 0, R: 0 };
 
@@ -149,6 +157,8 @@ export class SkinnedIdentity {
     for (const name of ['root', 'wrist.L', 'wrist.R', 'foot.L', 'foot.R', 'upperarm01.L', 'lowerarm01.L', 'upperleg01.L', 'lowerleg01.L'])
       if (!this.byName.has(name)) throw new Error(`identity model has no bone ${name}`);
     rig.root.updateMatrixWorld(true);
+    const modelInv = model.matrixWorld.clone().invert();
+    for (const b of this.bones) this.refModel.set(b, modelInv.clone().multiply(b.matrixWorld));
     const rootInv = rig.root.getWorldQuaternion(new THREE.Quaternion()).invert();
     const link = (src: THREE.Object3D, boneName: string) => {
       const bone = this.byName.get(boneName);
@@ -258,6 +268,18 @@ export class SkinnedIdentity {
 
   bone(name: string) {
     return this.byName.get(name);
+  }
+
+  /**
+   * The model's current pose as plain data, so another backend can draw exactly this pose (src/cli/parity.ts →
+   * render_contract.py FAE_POSE_FILE): every bone's world matrix now and its matrix relative to the model in P0
+   * (column-major, Y-up, names as loaded — GLTFLoader strips '.' from 'wrist.L'). Call after apply().
+   */
+  snapshot(): PoseSnapshot {
+    this.model.updateMatrixWorld(true);
+    const bones: PoseSnapshot['bones'] = {};
+    for (const b of this.bones) bones[b.name] = { world: b.matrixWorld.toArray(), ref: this.refModel.get(b)!.toArray() };
+    return { model: this.model.matrixWorld.toArray(), bones };
   }
 
   private restore(name: string, rootQ: THREE.Quaternion) {

@@ -93,6 +93,11 @@ export class RuntimeSession {
     return { glb: Buffer.from(r.glb, 'base64'), meshes: r.meshes, substituted: r.substituted, skipped: r.skipped };
   }
 
+  /** Bone matrices of every shared identity model at `frame` (cast → PoseSnapshot; see SkinnedIdentity.snapshot). */
+  async poses(frame: number) {
+    return this.page.evaluate((f) => window.FAE.poses(f), frame);
+  }
+
   async renderPng(frame: number): Promise<Buffer> {
     const dataUrl = await this.page.evaluate((f) => window.FAE.render(f), frame);
     return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');

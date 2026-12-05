@@ -20,6 +20,7 @@ Coordinates: the contract is Y-up (Three.js); Blender is Z-up: (x, y, z) → (x,
 import json
 import math
 import os
+import resource
 import sys
 import time
 
@@ -34,6 +35,7 @@ import hardware  # noqa: E402
 import locomotion  # noqa: E402
 import materials  # noqa: E402
 import pose  # noqa: E402
+import pose_source  # noqa: E402
 import secondary  # noqa: E402
 
 CONTRACT_MAJOR = 1
@@ -526,6 +528,11 @@ def main():
     # Characters first: baking their acting evaluates the depsgraph once per frame, which is several times slower
     # once the set (hundreds of meshes) and the keyed lights are in the scene. Nothing in the build reads the set.
     identities, contact_log, motion, body = {}, [], {}, {}
+    # parity only: one authoritative pose — the Three.js model's bone matrices at the one rendered frame (pose_source)
+    poses = pose_source.load(os.environ['FAE_POSE_FILE']) if os.environ.get('FAE_POSE_FILE') else None
+    if poses is not None and (only is None or len(only) != 1):
+        raise SystemExit('FAE_POSE_FILE needs exactly one frame to render')
+    pose_report = {}
     for c in contract['characters']:
         rig, metrics = build_character(c, contract['fps'], n, 0.0, contact_log)
         identities[c['cast']] = rig['fae_identity_hash']
@@ -534,6 +541,10 @@ def main():
             metrics['grip'] = c['_grip_gaps']
         # secondary motion: belt pouches swing from the measured acceleration of the keyed animation
         metrics['secondaryPeakDeg'] = secondary.swing(secondary.hinge_parts(rig), n, contract['fps'])
+        if poses is not None:
+            if c['cast'] not in poses:
+                raise SystemExit(f"FAE_POSE_FILE has no pose for {c['cast']}")
+            pose_report[c['cast']] = pose_source.apply(rig, poses[c['cast']], only[0])
         b = rig.data.bones
         body[c['cast']] = {  # rest-pose proportions, for the validator's reach estimate (src/engines/character)
             'height': c['height'],
@@ -589,6 +600,9 @@ def main():
         'pointing': {'maxErrorDeg': round(max(e for e, _ in POINT_LOG), 1), 'maxArmExtension': round(max(x for _, x in POINT_LOG), 3)} if POINT_LOG else None,
         'motion': motion,
         'body': body,
+        'poseSource': pose_report or None,
+        # peak resident memory of this Blender process (Linux reports KiB)
+        'peakRssMb': round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024),
         'warnings': WARN,
     }
     with open(report_file, 'w') as f:
