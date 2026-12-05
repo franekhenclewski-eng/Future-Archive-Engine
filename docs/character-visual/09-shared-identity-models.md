@@ -104,6 +104,51 @@ curves changes the look of every Cycles shot, which is a creative/grade decision
 (0.80–0.82) is the size of the animation difference Blender's acting adds over the shared pose in production
 Cycles shots; it is reported, not judged.
 
+### 9.2.4 Hybrid testbed (`testbed-hybrid-control`) — run, measured; S02 renderer limits not met
+
+Run `20261205-061714` (preview; S02 frame 30: the researcher walking with a tablet; S03 frame 66: the operator
+pressing a key 0.38 m away, the security officer pointing). Same limits as §9.2.2.
+
+**Defect found and fixed first.** The first run (`20261205-052259`) reported the pose mapping at K up to 180° and
+P0 positions 83–106 mm off (163/163 bones matched, heads 0.01 mm): the tablet came out vertical at the
+researcher's side in Cycles and flat in front in Three.js. Cause: `identity_asset._palm_across` measured the palm
+twist of P0 in *world* space, so on a rig turned in its scene (these characters face the camera, yaw 180°) the
+reference palms came out turned 180° and K with them. It now works in armature space; `test_identity_reference_pose`
+also poses a rig turned 180° and requires the same P0 (the old code fails it with exactly 180.0°, 105.2 mm).
+Identity assets are built unturned, so GLBs and measurements are unchanged. After the fix: K 0.00°, P0 0.0 mm,
+heads ≤ 0.01 mm for all three characters.
+
+| Shot | material IoU | renderer IoU | total IoU | renderer luminance | total luminance | pose IoU (diagnostic) |
+|---|---|---|---|---|---|---|
+| S02 researcher, walk + tablet | 0.932 | 0.812 (FAIL) | 0.832 (FAIL) | 1.350 (FAIL) | 1.212 | 0.304 |
+| S03 operator + security, press + point | 0.986 | **0.960** | **0.969** | 1.585 (FAIL) | 1.449 (FAIL) | 0.746 |
+
+(First run, wrong K: S02 renderer IoU 0.717, S03 0.965.)
+
+Sheet: `docs/character-visual/parity-hybrid.jpg` — top: S02 Cycles / Cycles-spec / Three.js and the S02 mask
+overlay (grey both, green Three.js only, red Cycles only); bottom: S03 and, right, Blender's own acting pose for S03.
+
+What the frames and masks show:
+
+- **Pose, hands and objects agree.** S02: arm, hand and tablet angle are the same in both backends. S03: the
+  operator bends over the key and the security officer points along the same line in both. Blender's own pointing
+  in this shot: index finger 0.3° off the target, arm extension 0.86 (Cycles report `pointing`, §9.8).
+- **S02 silhouette 0.812 is a mask-contrast limit, not a shape difference.** The outlines coincide (254 px are in
+  the Cycles mask only, against 12 267 in both); the 2 581 Three.js-only pixels are *holes inside* the Cycles
+  figure — visor, collar, gloves, knee pads — where the dark costume in a dim corner of the set differs from the
+  plate by fewer than 10 levels. The masks come from frame-minus-plate differences (§9.2.2), so a dark figure on a
+  dark background loses pixels. The threshold and the 0.85 limit are unchanged. Proposed: an object-ID/alpha matte
+  per backend for the silhouette instead of plate differences (needs a matte pass in both renderers).
+- **Luminance 1.35–1.59 (Three.js brighter) is lighting, not material** (material pairs 0.89–0.91). This set has
+  62 lights; Three.js lets 1 cast shadows, Cycles shadows all of them, so in Cycles the characters are occluded
+  from most fixtures. Also visible: a green cast in Cycles from the console screens' emission, which Three.js does
+  not bounce. Options (decision needed, they change the Cycles look): shadowless fill lights in the scene contract
+  (`castShadow` honoured by Cycles), or accept the difference as a backend property.
+- **Animation (pose pair, diagnostic).** S02 0.304: Blender's walk is at a different phase and stride position at
+  frame 30 than the Three.js walk (both start from the same mark). S03 0.746: with the press fix (§9.10) Blender's
+  own acting now bends the operator over the key as Three.js does; the officer's pointing arm is bent more in
+  Blender. The two animation systems remain two systems (§9.2.3).
+
 ### 9.2.3 Known remaining differences (not fixed)
 
 - Cycles renders have no ArchiveGradeShader (grain, vignette, tint): a graded Three.js film and a Cycles film differ

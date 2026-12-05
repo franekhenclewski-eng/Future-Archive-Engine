@@ -24,6 +24,9 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
 - Cycles acting: a press on a key low in front bends the torso until it is in reach and looks at the key (the
   arm alone stopped 71 mm short); reach-lean shoulder model calibrated by measurement in both backends
   (`TORSO_PITCH_PER_LEAN.standing` 1.2 → 0.75; validator warnings only).
+- Fix: the reference pose P0 measured the palm twist in world space, so parity frames of a character turned in
+  its scene mapped bone rotations up to 180° wrong (hybrid testbed: tablet at the wrong angle). Now in armature
+  space; regression in `test_identity_reference_pose`. Hybrid testbed parity results in doc 09 §9.2.4.
 - Visual/rendering baseline: `testbeds/testbed-reference-suite` (lab, suit, visor, metal and glass, volumetric
   corridor) and `src/cli/baseline.ts` (both backends, settings, timings, memory).
 - Scene contract 1.1.0: shared bloom, export notes, Three.js ambient probe carried to Cycles; custom-shader meshes
