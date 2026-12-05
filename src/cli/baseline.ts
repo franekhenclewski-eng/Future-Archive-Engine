@@ -5,7 +5,8 @@
  *   npx tsx src/cli/baseline.ts [project=testbed-reference-suite] [quality=preview] [S01:1 S02:1 ...]
  *
  * For each shot (default: every shot at 1 s):
- *   threejs  RuntimeSession load + one frame (full post: grade, bloom), load and frame time, JS heap, draw calls
+ *   threejs  RuntimeSession load + one frame (full post: grade, bloom), load and frame time, Chromium resident
+ *            memory (all its processes; the JS heap figure Chromium reports is coarse), draw calls
  *   cycles   scene contract (src/engines/cycles) + render_contract.py on that one frame; build and frame time and
  *            Blender's peak resident memory, from its report
  * and records the camera, lights, fog, colour management and the quality/profile settings of each backend.
@@ -33,6 +34,22 @@ const quality = q as QualityName;
 const log = new Logger('baseline');
 
 /** Colour management of each backend, as implemented (runtime post / render_contract.py configure). */
+/** Resident memory of every headless Chromium process (MB, summed; shared pages counted per process, so an upper
+ *  bound). The baseline runs one browser, so this is that browser's tree. */
+function chromiumRssMb(): number {
+  let kb = 0;
+  for (const pid of fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
+    try {
+      const st = fs.readFileSync(`/proc/${pid}/status`, 'utf8');
+      if (!/^Name:\s*chrome/m.test(st)) continue;
+      kb += Number(/^VmRSS:\s*(\d+)/m.exec(st)?.[1] ?? 0);
+    } catch {
+      // process ended while scanning
+    }
+  }
+  return Math.round(kb / 1024);
+}
+
 const COLOUR = {
   threejs: 'sRGB output, ACESFilmic tone mapping, exposure = lighting.exposure × post.exposure, shared grade + bloom',
   cycles: 'Filmic-family AgX view, look "AgX - Medium High Contrast", exposure = log2(exposure / 0.6), bloom via compositor glare',
@@ -86,6 +103,7 @@ async function main() {
       const png = await session.renderPng(frame);
       const frameMs = Date.now() - t0;
       const heap = await session.page.evaluate(() => (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0);
+      const chromiumMb = chromiumRssMb();
       const threeFile = path.join(out, `${tag}_threejs.png`);
       fs.writeFileSync(threeFile, png);
       // Cycles: the same shot through the scene contract
@@ -114,7 +132,16 @@ async function main() {
         fogDensity: s.fogDensity,
         ambientProbe: s.ambientProbe ?? null,
         cast: shot.characters.map((c) => c.cast),
-        threejs: { width: threeQ.width, height: threeQ.height, loadMs, frameMs, jsHeapMb: Math.round(heap / 2 ** 20), drawCalls: loaded.drawCalls, triangles: loaded.triangles },
+        threejs: {
+          width: threeQ.width,
+          height: threeQ.height,
+          loadMs,
+          frameMs,
+          jsHeapMb: Math.round(heap / 2 ** 20),
+          chromiumRssMb: chromiumMb,
+          drawCalls: loaded.drawCalls,
+          triangles: loaded.triangles,
+        },
         cycles: {
           width: cyc.width,
           height: cyc.height,
@@ -129,7 +156,7 @@ async function main() {
       };
       (report.shots as Record<string, unknown>)[id] = entry;
       console.log(
-        `${tag} threejs load ${(loadMs / 1000).toFixed(1)} s frame ${(frameMs / 1000).toFixed(1)} s heap ${entry.threejs.jsHeapMb} MB | cycles build ${cyc.buildSeconds} s frame ${cyc.frameSeconds[0]} s peak ${cyc.peakRssMb ?? '?'} MB`,
+        `${tag} threejs load ${(loadMs / 1000).toFixed(1)} s frame ${(frameMs / 1000).toFixed(1)} s chromium ${chromiumMb} MB | cycles build ${cyc.buildSeconds} s frame ${cyc.frameSeconds[0]} s peak ${cyc.peakRssMb ?? '?'} MB`,
       );
       const sheet = path.join(out, `${tag}_sheet.png`);
       const { width, height } = threeQ;
