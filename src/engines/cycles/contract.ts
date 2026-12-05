@@ -10,7 +10,6 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { TimelineShot } from '../../core/timeline.js';
 import { SceneContract, SCENE_CONTRACT_VERSION, type ContractCharacter, type FrameSample, type RenderProfileSpec } from '../../core/scene-contract.js';
@@ -18,6 +17,7 @@ import { buildPayload, type RuntimeSession } from '../render/host/index.js';
 import { environments, resolveAnchor, type QualityProfile } from '../render/index.js';
 import { grade } from '../../core/style.js';
 import { characters, evaluateLocomotion, identityHash } from '../character/index.js';
+import { glbContentHash } from './resume.js';
 
 export class UnsupportedShotError extends Error {}
 
@@ -117,7 +117,7 @@ export async function buildSceneContract(opts: {
       template: shot.environment.template,
       params: shot.environment.params,
       setFile: 'set.glb',
-      setSha256: crypto.createHash('sha256').update(set.glb).digest('hex'),
+      setSha256: glbContentHash(set.glb),
       setFrame,
       space: environments[shot.environment.template]?.space ?? 'interior',
       exportNotes: { substituted: set.substituted, skipped: set.skipped },

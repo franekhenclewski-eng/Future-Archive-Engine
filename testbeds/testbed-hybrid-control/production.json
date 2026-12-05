@@ -169,6 +169,50 @@
       "status": "running",
       "quality": "draft",
       "stages": {}
+    },
+    {
+      "runId": "2026-12-05T09-04-55-041Z",
+      "startedAt": "2026-12-05T09:04:55.053Z",
+      "status": "succeeded",
+      "quality": "draft",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.108
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.009
+        },
+        "render": {
+          "status": "done",
+          "seconds": 631.969
+        }
+      },
+      "scriptApproved": false,
+      "specHash": "f658cab23f9e93bc",
+      "engine": {
+        "engine": "0.3.0",
+        "git": "2f63dcc79d6e",
+        "dirty": false,
+        "runtime": "945e988120ccf74a",
+        "node": "v22.23.5",
+        "engines": {
+          "story": "2.3.0",
+          "render": "2.4.0",
+          "character": "2.5.0",
+          "cycles": "0.6.0",
+          "audio": "2.0.0",
+          "editing": "1.2.1",
+          "qc": "2.3.0",
+          "models": "1.0.0"
+        }
+      },
+      "finishedAt": "2026-12-05T09:15:27.154Z"
     }
   ]
 }

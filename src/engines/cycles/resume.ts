@@ -31,12 +31,42 @@ export const frameName = (f: number) => `f${String(f).padStart(4, '0')}.png`;
 
 const sha = (b: Buffer | string) => crypto.createHash('sha256').update(b).digest('hex');
 
+/**
+ * Content hash of a binary glTF (GLB) that does not depend on the order of its buffer views. Three's GLTFExporter
+ * encodes textures asynchronously and appends each to the binary buffer when its encoding finishes, so two exports of
+ * the same set carry the same images in a different order and differ byte for byte (found end to end: every resume
+ * of a Cycles shot discarded all frames). Every `bufferView` reference (accessors, images) is replaced by the hash of
+ * the bytes it points at, and the layout (`bufferViews`, `buffers`) is left out; what remains is the content.
+ */
+export function glbContentHash(buf: Buffer): string {
+  if (buf.length < 20 || buf.readUInt32LE(0) !== 0x46546c67) throw new Error('not a GLB file');
+  const jsonLen = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.toString('utf8', 20, 20 + jsonLen)) as Record<string, unknown> & { bufferViews?: { byteOffset?: number; byteLength: number }[] };
+  const binStart = 20 + jsonLen + 8;
+  const bin = buf.length > binStart ? buf.subarray(binStart, binStart + buf.readUInt32LE(20 + jsonLen)) : Buffer.alloc(0);
+  const views = json.bufferViews ?? [];
+  const viewHash = (i: number) => sha(bin.subarray(views[i].byteOffset ?? 0, (views[i].byteOffset ?? 0) + views[i].byteLength));
+  const canon = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(canon);
+    if (v && typeof v === 'object')
+      return Object.fromEntries(
+        Object.entries(v)
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([k, x]) => [k, k === 'bufferView' && typeof x === 'number' ? viewHash(x) : canon(x)]),
+      );
+    return v;
+  };
+  const { bufferViews: _views, buffers: _buffers, ...rest } = json;
+  return sha(JSON.stringify(canon(rest)));
+}
+
 /** Key of a Cycles shot render from its input files (contents) and the remaining facts (source hash, Blender). */
 export function frameKey(files: string[], facts: Record<string, string>): string {
   const h = crypto.createHash('sha256');
   for (const f of files) {
     h.update(path.basename(f));
-    h.update(fs.readFileSync(f));
+    // a GLB by its content, not its byte layout (glbContentHash)
+    h.update(f.endsWith('.glb') ? glbContentHash(fs.readFileSync(f)) : fs.readFileSync(f));
   }
   h.update(JSON.stringify(Object.entries(facts).sort()));
   return h.digest('hex').slice(0, 32);

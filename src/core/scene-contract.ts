@@ -170,6 +170,7 @@ export const SceneContract = z.object({
     params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),
     /** GLB of the static set (environment + props, no characters, no lights) at `setFrame`, relative to the contract file. */
     setFile: z.string(),
+    /** content hash of the GLB, independent of its buffer layout (cycles/resume.ts glbContentHash) */
     setSha256: z.string(),
     setFrame: z.number().int().min(0),
     space: z.enum(['interior', 'exterior']),
