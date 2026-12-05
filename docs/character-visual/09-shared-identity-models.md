@@ -153,7 +153,22 @@ next to the clips per CLAUDE.md) — retarget one walk and one sit-down to the M
 with the procedural gait on the S02 locomotion metrics (float, drift, over-stretch) and by eye. Requires the user's
 go-ahead (download + new asset folder). CMU only after the official licence text is checked.
 
+**Licence re-check before download (2026-12-04) — download not made.** The go-ahead was conditional on CC0 being
+verified. The pack page (quaternius.com/packs/universalanimationlibrary.html) still says "License CC0" and links
+the CC0 deed, but the site-wide licence page (quaternius.com/license.html) now publishes the *Quaternius Asset
+License v1.0* (last updated 2026-08-28). It covers "the Assets … regardless of the specific site or platform through
+which they were obtained", forbids redistributing the assets themselves "in original or modified form … whether for
+free or for payment", and says the version in effect *when the assets are obtained* governs (§7). A copy obtained
+today may therefore be under that licence, not CC0: commercial use in a film stays allowed, but committing the
+clips (or retargeted derivatives) to this repository could count as redistribution. The two statements conflict,
+so CC0 is **not verified** and nothing was downloaded. Decision needed from the user (or a written confirmation
+from the author that UAL remains CC0); the evaluation plan above is unchanged and can run as soon as that is
+settled. The itch.io download also requires a browser step (pay-what-you-want dialog), so it cannot be scripted
+without that page. CMU remains the alternative with a verifiable (non-CC0) licence text to be checked.
+
 Sources: [Quaternius UAL](https://quaternius.itch.io/universal-animation-library),
+[UAL pack page](https://quaternius.com/packs/universalanimationlibrary.html),
+[Quaternius Asset License](https://quaternius.com/license.html),
 [UAL 2](https://quaternius.itch.io/universal-animation-library-2),
 [CMU mocap](https://mocap.cs.cmu.edu/resources.php), [CMU BVH (cgspeed)](https://github.com/sfd158/cmu-mocap),
 [100STYLE](https://ianxmason.github.io/100style), [AMASS licence](https://amass.is.tue.mpg.de/license.html).
