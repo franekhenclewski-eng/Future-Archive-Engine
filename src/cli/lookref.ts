@@ -3,7 +3,7 @@
  * and measure them by region (docs/REFERENCE_SCENES.md).
  *
  *   npx tsx src/cli/lookref.ts [project=testbed-cinematic-reference] [quality=preview] [S01 S02 ...]
- *                              [--lights=S01,S09] [--no-legacy] [--no-history]
+ *                              [--lights=S01,S09] [--no-legacy] [--no-history] [--reuse-cycles=<run dir>]
  *
  * Per shot, at the middle frame:
  *   threejs-look / cycles-look      the shot with its spec `look` (Cycles frames through the shared post stage)
@@ -14,6 +14,10 @@
  * Metrics (src/engines/qc/color-metrics.ts) per region: characters, set, reflective objects, and with --lights the
  * directly lit and shadowed set (from the key alone). Renderer pairs are compared (Cycles against Three.js), and each
  * renderer against itself before/after the look.
+ *
+ * --reuse-cycles: take a Cycles frame from an earlier run instead of rendering it when that run's scene contract for
+ *   the same shot and variant is identical apart from `look.refs` (the component names): e.g. after a Three.js-only
+ *   change such as a bloom model, whose contract does not differ. Reused frames are listed in the report.
  *
  * Output: output/<project>/lookref/<run>/ (frames, per-shot sheets, look.jpg, before-after.jpg, report.json); unless
  * --no-history one summary line is appended to docs/benchmarks/history.jsonl. One Blender process at a time.
@@ -42,6 +46,8 @@ const lightsArg = flag('--lights');
 const LIGHT_SHOTS = new Set(lightsArg?.includes('=') ? lightsArg.split('=')[1].split(',') : []);
 const LEGACY = !flag('--no-legacy');
 const HISTORY = !flag('--no-history');
+const reuseArg = flag('--reuse-cycles');
+const REUSE = reuseArg?.includes('=') ? reuseArg.split('=')[1] : undefined;
 const [project = 'testbed-cinematic-reference', q = 'preview', ...only] = argv.filter((a) => !a.startsWith('--'));
 const quality = q as QualityName;
 const log = new Logger('lookref');
@@ -82,6 +88,13 @@ function withoutLook(spec: ProductionSpec): ProductionSpec {
   return { ...rest, shots: spec.shots.map(({ look: _s, ...s }) => s as ShotSpec) } as ProductionSpec;
 }
 
+/** A scene contract without the component names: equal = the same Cycles frame (--reuse-cycles). */
+function contractForReuse(c: Record<string, unknown>): string {
+  const copy = JSON.parse(JSON.stringify(c)) as { look?: { refs?: unknown } };
+  if (copy.look) delete copy.look.refs;
+  return JSON.stringify(copy);
+}
+
 type Group = string;
 const groupOf = (l: { group?: string; type: string }): Group => l.group ?? (l.type === 'hemisphere' ? 'ambient' : 'set');
 
@@ -114,6 +127,7 @@ async function main() {
       fs.mkdirSync(dir, { recursive: true });
       timings[id] = { threejsMs: [], cyclesS: [] };
       const tm = timings[id];
+      const reused: string[] = [];
       const look = resolveLook(spec.look, shot.look);
       const still = async (s: ProductionSpec, name: string, post: 'full' | 'raw' | 'matte', experiment?: LightingExperiment) => {
         const t0 = Date.now();
@@ -139,14 +153,28 @@ async function main() {
         }
         const file = path.join(wdir, 'scene-lookref.json');
         fs.writeFileSync(file, JSON.stringify(c));
-        const t0 = Date.now();
-        const run = await runBlender(blender.path, path.join(PY_DIR, 'render_contract.py'), [file, path.join(wdir, 'frames'), path.join(wdir, 'report.json'), String(frame)], {
-          onLine: (l) => /^(Traceback|Error)/.test(l) && log.warn(l.slice(0, 200)),
-        });
-        if (run.code !== 0) throw new Error(`blender ${id} ${name} exit ${run.code}: ${run.lines.slice(-8).join(' | ')}`);
-        tm.cyclesS.push((Date.now() - t0) / 1000);
         const png = path.join(dir, `${name}.png`);
-        const rendered = path.join(wdir, 'frames', `f${String(frame).padStart(4, '0')}.png`);
+        const fname = `f${String(frame).padStart(4, '0')}.png`;
+        const rendered = path.join(wdir, 'frames', fname);
+        const prior = REUSE ? path.join(REUSE, id, `work-${name}`) : '';
+        if (
+          prior &&
+          fs.existsSync(path.join(prior, 'scene-lookref.json')) &&
+          fs.existsSync(path.join(prior, 'frames', fname)) &&
+          contractForReuse(JSON.parse(fs.readFileSync(path.join(prior, 'scene-lookref.json'), 'utf8'))) === contractForReuse(c)
+        ) {
+          fs.mkdirSync(path.dirname(rendered), { recursive: true });
+          fs.copyFileSync(path.join(prior, 'frames', fname), rendered);
+          reused.push(name);
+        } else {
+          if (REUSE) log.info('cycles frame rendered (no identical contract in the reused run)', { shot: id, variant: name });
+          const t0 = Date.now();
+          const run = await runBlender(blender.path, path.join(PY_DIR, 'render_contract.py'), [file, path.join(wdir, 'frames'), path.join(wdir, 'report.json'), String(frame)], {
+            onLine: (l) => /^(Traceback|Error)/.test(l) && log.warn(l.slice(0, 200)),
+          });
+          if (run.code !== 0) throw new Error(`blender ${id} ${name} exit ${run.code}: ${run.lines.slice(-8).join(' | ')}`);
+          tm.cyclesS.push((Date.now() - t0) / 1000);
+        }
         const g = c.look?.grade as GradeParams | undefined;
         if (g) {
           // the shared post stage, as cycles/grade-stage.ts applies it to a production shot
@@ -215,10 +243,14 @@ async function main() {
           const { lit, shadow } = litShadowMasks(keyOnly, set);
           const by = (k: string) => (img[k] ? { lit: regionMetrics(img[k], lit), shadow: regionMetrics(img[k], shadow) } : undefined);
           const lr = { 'threejs-look': by('threejs-look'), 'cycles-look': by('cycles-look') };
-          entry.litShadow = { ...lr, renderers: { lit: compareRegions(lr['threejs-look']!.lit, lr['cycles-look']!.lit), shadow: compareRegions(lr['threejs-look']!.shadow, lr['cycles-look']!.shadow) } };
+          entry.litShadow = {
+            ...lr,
+            renderers: { lit: compareRegions(lr['threejs-look']!.lit, lr['cycles-look']!.lit), shadow: compareRegions(lr['threejs-look']!.shadow, lr['cycles-look']!.shadow) },
+          };
         }
       }
       entry.timing = { threejsMs: tm.threejsMs, cyclesS: tm.cyclesS.map((s) => Math.round(s * 10) / 10) };
+      if (REUSE) entry.cyclesReused = { from: REUSE, variants: reused };
       (report.shots as Record<string, unknown>)[id] = entry;
       fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2));
       // per-shot sheet: legacy (top) and look (bottom), Three.js left, Cycles right

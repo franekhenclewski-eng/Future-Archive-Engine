@@ -8,7 +8,7 @@
  * `neutral` = Khronos PBR Neutral in both. Everything after it is display-referred and implemented ONCE as pure
  * math: `gradeImage` below is the GLSL of render/runtime/post.ts (ArchiveGradeShader) transcribed operation by
  * operation, so the Three.js shader and the Cycles frames (cycles/grade-stage.ts) get the same grade. Tests compare
- * the two (tests/look-grade.test.ts); film grain is the same distribution, not the same pixels (a float32 hash).
+ * the two (tests/look.test.ts, and scratch measurements on real frames in docs/REFERENCE_SCENES.md); film grain is the same distribution, not the same pixels (a float32 hash).
  */
 import type { ComponentMeta } from './manifest.js';
 import type { Rgb } from './color.js';
@@ -35,13 +35,31 @@ export interface GradeProfile extends ComponentMeta {
   /** exposure offset in stops, applied before the view transform in both renderers */
   exposureBias: number;
   params: Omit<GradeParams, 'distortion'>;
-  bloom: { strength: number; radius: number; threshold: number };
+  bloom: BloomSpec;
 }
 
-const meta = (id: string, description: string, status: 'stable' | 'experimental' = 'experimental') =>
+/**
+ * Bloom. `model` (since grade 1.1.0) says how Three.js implements it; Cycles always uses the compositor Glare (Bloom),
+ * which adds `strength` × the radiance in excess of `threshold`, spread by `radius`.
+ *   unreal (default, every 1.0.0 grade and the ARCHIVE grade): three's UnrealBloomPass as is. Its high pass keeps the
+ *          whole pixel above the threshold and its composite scales by 3 × strength × Σ mip factors (= 3), i.e. it adds
+ *          ~9 × strength × the pixel: several times the Glare energy (docs/REFERENCE_SCENES.md, bloom).
+ *   excess: the Glare definition in Three.js: high pass = the luminance above the threshold, strength ÷ 9.
+ */
+export interface BloomSpec {
+  strength: number;
+  radius: number;
+  threshold: number;
+  model?: 'unreal' | 'excess';
+}
+
+/** UnrealBloomPass composite gain: 3.0 × Σ lerpBloomFactor(f, radius) over its 5 mips (= 3 for every radius). */
+export const UNREAL_BLOOM_GAIN = 9;
+
+const meta = (id: string, description: string, status: 'stable' | 'experimental' = 'experimental', version = '1.0.0') =>
   ({
     id,
-    version: '1.0.0',
+    version,
     kind: 'grade',
     description,
     dependencies: [] as string[],
@@ -112,6 +130,20 @@ export const GRADE_PROFILES: GradeProfile[] = [
   },
 ];
 
+/**
+ * 1.1.0: the same grades with the bloom calibrated to the Cycles Glare (`model: 'excess'`). 1.0.0 stays published
+ * and unchanged (specs pin versions); the reference suite measures both.
+ */
+const CALIBRATED = ['cinematic-neutral', 'teal-amber', 'cold-scifi', 'warm-interior', 'bleach-bypass'];
+for (const id of CALIBRATED) {
+  const g = GRADE_PROFILES.find((x) => x.id === id)!;
+  GRADE_PROFILES.push({
+    ...g,
+    ...meta(id, `${g.description} 1.1.0: bloom calibrated to the Cycles Glare (threshold excess).`, 'experimental', '1.1.0'),
+    bloom: { ...g.bloom, model: 'excess' },
+  });
+}
+
 /** The archive grade of style.ts as grade parameters. */
 export const LEGACY_GRADE: GradeParams = {
   saturation: archiveGrade.saturation,
@@ -128,7 +160,7 @@ export const LEGACY_GRADE: GradeParams = {
  * The post stage of a look: its grade, with the camera profile's lens character (vignette, CA, distortion) in place
  * of the grade's own. A camera profile alone keeps the archive grade. undefined = no look post (the production one).
  */
-export function lookPost(look: { grade?: GradeProfile; camera?: CameraProfile } | undefined): { params: GradeParams; bloom: GradeProfile['bloom'] } | undefined {
+export function lookPost(look: { grade?: GradeProfile; camera?: CameraProfile } | undefined): { params: GradeParams; bloom: BloomSpec } | undefined {
   if (!look?.grade && !look?.camera) return undefined;
   const lens = look.camera;
   return {

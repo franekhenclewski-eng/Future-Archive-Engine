@@ -120,7 +120,7 @@
         "backend": "threejs"
       },
       "look": {
-        "preset": "lab-clean@1.0.0"
+        "preset": "lab-clean@1.1.0"
       }
     },
     {
@@ -190,7 +190,7 @@
         "backend": "threejs"
       },
       "look": {
-        "preset": "cold-scifi@1.0.0"
+        "preset": "cold-scifi@1.1.0"
       }
     },
     {
@@ -279,7 +279,7 @@
         "lighting": "laboratory@1.0.0",
         "atmosphere": "clear@1.0.0",
         "camera": "clean-reference@1.0.0",
-        "grade": "cinematic-neutral@1.0.0",
+        "grade": "cinematic-neutral@1.1.0",
         "subject": [
           0,
           0,
@@ -354,7 +354,7 @@
         "backend": "threejs"
       },
       "look": {
-        "preset": "low-key-mystery@1.0.0"
+        "preset": "low-key-mystery@1.1.0"
       }
     },
     {
@@ -424,7 +424,7 @@
         "backend": "threejs"
       },
       "look": {
-        "preset": "emergency-alert@1.0.0"
+        "preset": "emergency-alert@1.1.0"
       }
     },
     {
@@ -502,7 +502,7 @@
         "backend": "threejs"
       },
       "look": {
-        "preset": "warm-interior@1.0.0",
+        "preset": "warm-interior@1.1.0",
         "subject": [
           0.2,
           0,
@@ -590,7 +590,7 @@
         "backend": "threejs"
       },
       "look": {
-        "preset": "practical-glow@1.0.0",
+        "preset": "practical-glow@1.1.0",
         "subject": [
           6.2,
           0,
@@ -680,7 +680,7 @@
         "backend": "threejs"
       },
       "look": {
-        "preset": "rim-silhouette@1.0.0"
+        "preset": "rim-silhouette@1.1.0"
       }
     },
     {
@@ -750,7 +750,7 @@
         "backend": "threejs"
       },
       "look": {
-        "preset": "noir-contrast@1.0.0"
+        "preset": "noir-contrast@1.1.0"
       }
     },
     {
@@ -820,7 +820,7 @@
         "backend": "threejs"
       },
       "look": {
-        "preset": "exterior-day@1.0.0"
+        "preset": "exterior-day@1.1.0"
       }
     }
   ]

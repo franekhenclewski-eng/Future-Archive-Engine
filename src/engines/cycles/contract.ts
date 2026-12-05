@@ -127,7 +127,8 @@ export async function buildSceneContract(opts: {
       exportNotes: { substituted: set.substituted, skipped: set.skipped },
     },
     lighting: { preset: shot.lighting.preset, intent: shot.lighting.intent },
-    post: { bloom: post ? post.bloom : { ...grade.bloom } },
+    // Cycles has one bloom (the compositor Glare): the Three.js bloom model is not part of the contract
+    post: { bloom: post ? { strength: post.bloom.strength, radius: post.bloom.radius, threshold: post.bloom.threshold } : { ...grade.bloom } },
     ...(look
       ? {
           look: {

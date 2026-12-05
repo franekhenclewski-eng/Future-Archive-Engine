@@ -19,7 +19,7 @@ export * from './atmosphere.js';
 export * from './camera.js';
 export * from './grade.js';
 
-export const LOOK_LIBRARY_VERSION = '1.0.0';
+export const LOOK_LIBRARY_VERSION = '1.1.0';
 
 /** A look preset: one lighting rig, atmosphere, camera and grade that belong together. */
 export interface LookPreset extends ComponentMeta {
@@ -58,6 +58,22 @@ export const LOOK_PRESETS: LookPreset[] = [
   look('practical-glow', 'Motivated practicals: desk lamp and screen glow.', 'practicals@1.0.0', 'lab-haze@1.0.0', 'cinema-ff-prime@1.0.0', 'warm-interior@1.0.0'),
   look('measurement', 'Measurement look: Khronos Neutral, clean camera, clear air, no rig (the set lights only).', 'none', 'clear@1.0.0', 'clean-reference@1.0.0', 'neutral-reference@1.0.0'),
 ].map((l) => (l.lighting === 'none' ? { ...l, lighting: '', dependencies: l.dependencies.filter((d) => d !== 'none') } : l));
+
+/**
+ * 1.1.0: every preset whose grade has a calibrated 1.1.0 (bloom model 'excess', grade.ts) points at it; nothing else
+ * changes. The 1.0.0 presets stay published unchanged.
+ */
+for (const l of [...LOOK_PRESETS]) {
+  const g11 = l.grade.replace(/@1\.0\.0$/, '@1.1.0');
+  if (g11 === l.grade || !GRADE_PROFILES.some((g) => `${g.id}@${g.version}` === g11)) continue;
+  LOOK_PRESETS.push({
+    ...l,
+    version: '1.1.0',
+    description: `${l.description} 1.1.0: calibrated bloom (grade ${g11}).`,
+    dependencies: l.dependencies.map((d) => (d === l.grade ? g11 : d)),
+    grade: g11,
+  });
+}
 
 export const lighting = new Registry<LightingRig>('lighting');
 export const materials = new Registry<PbrPreset>('material');

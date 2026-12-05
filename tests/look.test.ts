@@ -21,6 +21,7 @@ import {
   resolveLook,
   resolveRig,
   REGISTRIES,
+  UNREAL_BLOOM_GAIN,
 } from '../src/core/look/index.js';
 import { snapshot } from '../src/core/look/snapshot.js';
 import { projectPoint } from '../src/core/framing.js';
@@ -210,5 +211,38 @@ describe('shared post stage (gradeImage)', () => {
       expect(h).toBeLessThan(1);
     }
     expect(luminance([1, 1, 1])).toBeCloseTo(1, 6);
+  });
+});
+
+describe('bloom calibration (grade and look 1.1.0)', () => {
+  it('1.1.0 grades are their 1.0.0 with the excess bloom model only; 1.0.0 and the ARCHIVE grade keep UnrealBloom', () => {
+    const v11 = REGISTRIES.grade.all().filter((g) => g.version === '1.1.0');
+    expect(v11.map((g) => g.id).sort()).toEqual(['bleach-bypass', 'cinematic-neutral', 'cold-scifi', 'teal-amber', 'warm-interior']);
+    for (const g of v11) {
+      const old = REGISTRIES.grade.require(`${g.id}@1.0.0`);
+      expect(g.bloom).toEqual({ ...old.bloom, model: 'excess' });
+      expect({ ...g, version: '', description: '', bloom: null }).toEqual({ ...old, version: '', description: '', bloom: null });
+    }
+    for (const g of REGISTRIES.grade.all().filter((x) => x.version === '1.0.0')) expect(g.bloom.model).toBeUndefined();
+  });
+
+  it('1.1.0 look presets differ from 1.0.0 only by the calibrated grade', () => {
+    const v11 = REGISTRIES.look.all().filter((l) => l.version === '1.1.0');
+    expect(v11.length).toBe(10);
+    for (const l of v11) {
+      const old = REGISTRIES.look.require(`${l.id}@1.0.0`);
+      expect(l.grade).toBe(old.grade.replace('@1.0.0', '@1.1.0'));
+      expect({ ...l, version: '', description: '', grade: '', dependencies: [] }).toEqual({ ...old, version: '', description: '', grade: '', dependencies: [] });
+      expect(resolveLook({ preset: refOf(l) })!.grade!.bloom.model).toBe('excess');
+    }
+  });
+
+  it('UNREAL_BLOOM_GAIN matches the installed UnrealBloomPass composite (3.0 × Σ lerpBloomFactor = 9)', () => {
+    const src = fs.readFileSync('node_modules/three/examples/jsm/postprocessing/UnrealBloomPass.js', 'utf8');
+    expect(src).toMatch(/vec3 bloom = 3\.0 \* bloomStrength \*/);
+    expect(src).toMatch(/const bloomFactors = \[ 1\.0, 0\.8, 0\.6, 0\.4, 0\.2 \]/);
+    expect(src).toMatch(/float mirrorFactor = 1\.2 - factor;\s*return mix\( factor, mirrorFactor, bloomRadius \);/);
+    const factors = [1.0, 0.8, 0.6, 0.4, 0.2];
+    for (const r of [0, 0.4, 1]) expect(3 * factors.reduce((a, f) => a + f + (1.2 - f - f) * r, 0)).toBeCloseTo(UNREAL_BLOOM_GAIN, 9);
   });
 });

@@ -13,7 +13,22 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { grade } from '../../../core/style.js';
-import type { GradeParams } from '../../../core/look/grade.js';
+
+/** High pass of the 'excess' bloom model: the radiance above the luminance threshold, hue kept (Cycles Glare). */
+const EXCESS_HIGH_PASS = /* glsl */ `
+uniform sampler2D tDiffuse;
+uniform float luminosityThreshold;
+uniform float smoothWidth;
+uniform vec3 defaultColor;
+uniform float defaultOpacity;
+varying vec2 vUv;
+void main() {
+  vec4 texel = texture2D( tDiffuse, vUv );
+  float v = dot( texel.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+  float e = max( v - luminosityThreshold, 0.0 );
+  gl_FragColor = vec4( texel.rgb * ( e / max( v, 1e-4 ) ), 1.0 );
+}`;
+import { UNREAL_BLOOM_GAIN, type BloomSpec, type GradeParams } from '../../../core/look/grade.js';
 export { dofAperture } from './optics.js';
 
 const ArchiveGradeShader = {
@@ -104,7 +119,7 @@ export function createPost(
     /** grade without the archive grade pass (bloom on): input of the shared post stage equivalence check */
     ungraded?: boolean;
     /** a look's grade and lens (src/core/look/grade.ts); absent = the ARCHIVE grade of style.ts */
-    grade?: { params: GradeParams; bloom: { strength: number; radius: number; threshold: number } };
+    grade?: { params: GradeParams; bloom: BloomSpec };
   },
 ): PostChain {
   const rt = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples });
@@ -130,6 +145,15 @@ export function createPost(
   }
   const bloomSpec = opts.grade?.bloom ?? grade.bloom;
   const bloom = new UnrealBloomPass(new THREE.Vector2(width / 2, height / 2), bloomSpec.strength, bloomSpec.radius, bloomSpec.threshold);
+  // bloom model 'excess' (grade 1.1.0+): the Cycles Glare definition — the luminance above the threshold, at
+  // strength ÷ the UnrealBloom composite gain (src/core/look/grade.ts BloomSpec). 'unreal' keeps the pass as is.
+  const excess = 'model' in bloomSpec && bloomSpec.model === 'excess';
+  const bloomScale = excess ? 1 / UNREAL_BLOOM_GAIN : 1;
+  if (excess) {
+    bloom.materialHighPassFilter.fragmentShader = EXCESS_HIGH_PASS;
+    bloom.materialHighPassFilter.needsUpdate = true;
+  }
+  bloom.strength = bloomSpec.strength * bloomScale;
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const gradePass = new ShaderPass(ArchiveGradeShader);
@@ -182,7 +206,7 @@ export function createPost(
       gradePass.uniforms.uFlash.value = c.flash;
       gradePass.uniforms.uGlitch.value = c.glitch;
       gradePass.uniforms.uFade.value = c.fade;
-      bloom.strength = bloomSpec.strength + c.flash * 1.5;
+      bloom.strength = (bloomSpec.strength + c.flash * 1.5) * bloomScale;
       composer.render();
     },
   };
