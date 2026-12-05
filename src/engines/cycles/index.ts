@@ -12,7 +12,7 @@ export { manifest } from './manifest.js';
 export { cyclesBlockers, buildSceneContract, resolveCharacters, UnsupportedShotError, SUPPORTED_ACTIONS, SUPPORTED_HOLDING } from './contract.js';
 export { findBlender, detectHardware, chooseDevice, runBlender, parseBlenderVersion, versionAtLeast, GPU_PREFERENCE, PY_DIR, type BlenderInstall, type HardwareReport } from './blender.js';
 export { profileFor, renderSize, type RunQuality } from './profiles.js';
-export { renderShotCycles, cyclesSourceHash, type CyclesShotResult } from './render-shot.js';
+export { renderShotCycles, cyclesSourceHash, cyclesSourceFiles, CYCLES_ENTRY, type CyclesShotResult } from './render-shot.js';
 export {
   ensureIdentityAsset,
   staleIdentityAssets,

@@ -1,10 +1,11 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { loadRenderConfig, cyclesEnabled, RenderConfig } from '../src/core/config.js';
 import { SceneContract, SCENE_CONTRACT_VERSION } from '../src/core/scene-contract.js';
-import { chooseDevice, cyclesBlockers, parseBlenderVersion, profileFor, renderSize, resolveCharacters, versionAtLeast } from '../src/engines/cycles/index.js';
+import { PY_DIR, chooseDevice, cyclesBlockers, cyclesSourceFiles, parseBlenderVersion, profileFor, renderSize, resolveCharacters, versionAtLeast } from '../src/engines/cycles/index.js';
 import { backendChecks, backendIssues, cyclesCandidates } from '../src/pipeline/backends.js';
 import { BODY, BODY_SOURCE, measuredBody, reachIssues } from '../src/pipeline/staging.js';
 import { MEASUREMENTS_FILE, loadMeasurements, staleMeasurements } from '../src/pipeline/reference-measurements.js';
@@ -153,6 +154,28 @@ describe('cycles: shot cache key', () => {
     const b = visualShotKey(spec, 'S02', 'rt', 'draft', { backend: 'cycles', source: 'b', profile: { name: 'draft' } });
     expect(a).not.toBe(plain);
     expect(a).not.toBe(b);
+  });
+  it('keys production renders on the static import closure of render_contract.py, not on parity-only code', () => {
+    const files = cyclesSourceFiles();
+    for (const f of ['render_contract.py', 'builder.py', 'acting.py', 'locomotion.py', 'materials.py', 'identities.json']) expect(files).toContain(f);
+    // parity-only modules are loaded by name (importlib) and only with FAE_PARITY_PASSES
+    expect(files).not.toContain('parity.py');
+    expect(files).not.toContain('pose_source.py');
+    const contract = fs.readFileSync(path.join(PY_DIR, 'render_contract.py'), 'utf8');
+    expect(contract).not.toMatch(/^\s*(import|from)\s+(parity|pose_source)\b/m);
+    expect(contract).toMatch(/importlib\.import_module\('parity'\)/);
+    expect(contract).toMatch(/if os\.environ\.get\('FAE_PARITY_PASSES'\):\s*\n\s*parity = importlib/);
+  });
+
+  it('follows imports transitively, at any indentation and in every form', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-py-'));
+    fs.writeFileSync(path.join(dir, 'main.py'), 'import a, b as bee\nfrom c import x\ndef f():\n    import d\nmod = importlib.import_module("e")\n');
+    for (const m of ['a', 'b', 'c', 'e', 'unused']) fs.writeFileSync(path.join(dir, `${m}.py`), '');
+    fs.writeFileSync(path.join(dir, 'd.py'), 'from a import y\nimport f2\n');
+    fs.writeFileSync(path.join(dir, 'f2.py'), '');
+    fs.writeFileSync(path.join(dir, 'data.json'), '{}');
+    expect(cyclesSourceFiles(dir, 'main.py')).toEqual(['a.py', 'b.py', 'c.py', 'd.py', 'data.json', 'f2.py', 'main.py']);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });
 
