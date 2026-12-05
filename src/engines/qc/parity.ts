@@ -361,6 +361,30 @@ export function setLuminanceRatio(ref: RenderSet, cand: RenderSet): number {
   return sa > 1e-9 ? sb / sa : sb > 1e-9 ? Infinity : 1;
 }
 
+/**
+ * Mean linear luminance of one render's figure (inside its own matte) and set (outside it). A ratio between two
+ * renderers cannot say which side moved; these absolute values per renderer and per lighting experiment can.
+ */
+export function regionLuminance(r: RenderSet): { figure: number; set: number } {
+  if (!r.matte) throw new Error('regionLuminance needs a matte');
+  sameSize(r.frame, r.matte);
+  const m = matteMask(r.matte);
+  const L = linearise(r.frame).lum;
+  let f = 0;
+  let nf = 0;
+  let s = 0;
+  let ns = 0;
+  for (let i = 0; i < m.length; i++)
+    if (m[i]) {
+      f += L[i];
+      nf++;
+    } else {
+      s += L[i];
+      ns++;
+    }
+  return { figure: nf ? f / nf : 0, set: ns ? s / ns : 0 };
+}
+
 export function compareRenders(ref: RenderSet, cand: RenderSet, limits = PARITY_LIMITS): ParityResult {
   sameSize(ref.frame, cand.frame);
   const { width: w, height: h } = ref.frame;

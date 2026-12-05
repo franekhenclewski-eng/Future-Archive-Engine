@@ -1,6 +1,6 @@
 /** Cross-renderer parity metrics (src/engines/qc/parity.ts) on synthetic images with known answers. */
 import { describe, expect, it } from 'vitest';
-import { characterMask, compareRenders, fillHoles, largeComponents, setLuminanceRatio, type RgbImage } from '../src/engines/qc/parity.js';
+import { characterMask, compareRenders, fillHoles, largeComponents, regionLuminance, setLuminanceRatio, type RgbImage } from '../src/engines/qc/parity.js';
 
 const W = 60;
 const H = 100;
@@ -199,5 +199,15 @@ describe('parity: set luminance (lighting experiments)', () => {
     expect(setLuminanceRatio(ref, { frame: relit(0.5), plate, matte: m })).toBeCloseTo(0.5, 1);
     expect(setLuminanceRatio(ref, { frame: relit(1), plate, matte: m })).toBeCloseTo(1, 6);
     expect(() => setLuminanceRatio({ frame: ref.frame, plate }, ref)).toThrow(/matte/);
+  });
+
+  it('gives each render its own figure and set luminance, so a ratio can be traced to the side that moved', () => {
+    const m = matte(fig);
+    const a = regionLuminance({ frame: scene(fig), plate, matte: m });
+    const b = regionLuminance({ frame: relit(0.5), plate, matte: m });
+    expect(a.figure).toBeGreaterThan(0);
+    expect(b.figure).toBeCloseTo(a.figure, 9); // the figure's pixels are untouched
+    expect(b.set / a.set).toBeCloseTo(0.5, 1);
+    expect(() => regionLuminance({ frame: scene(fig), plate })).toThrow(/matte/);
   });
 });

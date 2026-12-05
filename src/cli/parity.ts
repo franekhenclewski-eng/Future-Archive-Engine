@@ -56,7 +56,7 @@ import { ffmpeg } from '../lib/media/ffmpeg.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt, renderStills } from '../engines/render/host/index.js';
 import { PY_DIR, buildSceneContract, chooseDevice, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
-import { compareRenders, matteMask, setLuminanceRatio, type RenderSet, type RgbImage } from '../engines/qc/index.js';
+import { compareRenders, matteMask, setLuminanceRatio, regionLuminance, type RenderSet, type RgbImage } from '../engines/qc/index.js';
 import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
 
 const args = process.argv.slice(2);
@@ -241,6 +241,9 @@ async function main() {
             colourDeltaE: m.colourDeltaE,
             headColourDeltaE: m.headColourDeltaE,
             setLuminanceRatio: setLuminanceRatio(cycles, threejs),
+            // absolute mean linear luminance per renderer: which side an experiment moved
+            cycles: regionLuminance(cycles),
+            threejs: regionLuminance(threejs),
           };
         };
         const table: Record<string, ReturnType<typeof row> & { why: string }> = { baseline: { ...row(set('cyclesSpec'), set('threejs')), why: 'the renderer pair as rendered' } };
@@ -249,10 +252,10 @@ async function main() {
           table[v.id] = { ...row(cyc, three(v)), why: v.why };
         }
         res.lighting = table;
-        console.log(`${tag} lighting (Three.js / Cycles-spec): figure lum, head lum, figure ΔE, head ΔE, set lum`);
+        console.log(`${tag} lighting (Three.js / Cycles-spec): figure lum, head lum, figure ΔE, head ΔE, set lum | Cycles figure, set | Three.js figure, set (linear)`);
         for (const [k, r] of Object.entries(table))
           console.log(
-            `${tag}   ${k.padEnd(9)} ${[r.luminanceRatio, r.headLuminanceRatio, r.colourDeltaE, r.headColourDeltaE, r.setLuminanceRatio].map((x) => x.toFixed(3).padStart(7)).join(' ')}   ${r.why}`,
+            `${tag}   ${k.padEnd(9)} ${[r.luminanceRatio, r.headLuminanceRatio, r.colourDeltaE, r.headColourDeltaE, r.setLuminanceRatio].map((x) => x.toFixed(3).padStart(7)).join(' ')} | ${[r.cycles.figure, r.cycles.set, r.threejs.figure, r.threejs.set].map((x) => x.toFixed(4)).join(' ')}   ${r.why}`,
           );
       }
       // silhouette overlay of the renderer pair: grey both, red Cycles only, green Three.js only
@@ -260,7 +263,8 @@ async function main() {
       (report.shots as Record<string, unknown>)[id] = { frame, cast: shot.characters.map((c) => c.cast), poseSource: poseReport, ...res };
       const total = res.total as { failures?: unknown[]; error?: string };
       if (total.error || total.failures?.length) failed++;
-      for (const [k, v] of Object.entries(res)) {
+      // the renderer pairs; the lighting table (no metrics of its own) was printed above
+      for (const [k, v] of Object.entries(res).filter(([key]) => key !== 'lighting')) {
         const x = v as {
           metrics?: Record<string, number>;
           failures?: { metric: string }[];

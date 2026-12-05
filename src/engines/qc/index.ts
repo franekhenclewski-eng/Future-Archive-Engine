@@ -24,6 +24,7 @@ export {
   characterMask,
   matteMask,
   setLuminanceRatio,
+  regionLuminance,
   PARITY_LIMITS,
   type ParityResult,
   type ParityMetric,
