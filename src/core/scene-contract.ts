@@ -15,7 +15,7 @@
 import { z } from 'zod';
 import { Vec3 } from './schema.js';
 
-export const SCENE_CONTRACT_VERSION = '1.1.0';
+export const SCENE_CONTRACT_VERSION = '1.2.0';
 
 /** Costume systems the cinematic (Blender) character builder implements. */
 export const CINEMATIC_SYSTEMS = ['sealed-suit'] as const;
@@ -82,6 +82,10 @@ export const LightSample = z.object({
   /** Hemisphere ground colour. */
   groundColor: Vec3.optional(),
   castShadow: z.boolean(),
+  /** Since 1.2.0: light group of a look rig light (key, fill, rim, …, ambient); absent = the set's own light. */
+  group: z.string().optional(),
+  /** Since 1.2.0: source radius in metres (shadow softness); absent = the adapter's default. */
+  radius: z.number().min(0).optional(),
 });
 export type LightSample = z.infer<typeof LightSample>;
 
@@ -185,6 +189,38 @@ export const SceneContract = z.object({
    * The per-frame flash boost of the Three.js bloom is not carried.
    */
   post: z.object({ bloom: z.object({ strength: z.number().min(0), radius: z.number().min(0).max(1), threshold: z.number().min(0) }) }).optional(),
+  /**
+   * Since 1.2.0: the shot's look (spec `look`, src/core/look) as the backend needs it; absent = the production
+   * behaviour of 1.1.0 (AgX Medium High Contrast, every light shadowing, archive bloom).
+   *   view           view transform: legacy (AgX MHC, ACES pre-scale), agx (AgX base, no pre-scale), neutral (Khronos)
+   *   shadowPolicy   cast-shadow: a light shadows only when castShadow is set (as in Three.js); all: every light
+   *   ambientScale   world light from hemisphere lights and the probe × this (undoes Three.js's occlusion factor)
+   *   atmosphere     volume anisotropy and density multiplier
+   *   shutter        motion blur shutter in frames (0 = off)
+   *   grade          display-referred grade + lens for the shared post stage (cycles/grade-stage.ts)
+   */
+  look: z
+    .object({
+      refs: z.record(z.string(), z.string()),
+      view: z.enum(['legacy', 'agx', 'neutral']),
+      shadowPolicy: z.enum(['cast-shadow', 'all']),
+      ambientScale: z.number().positive(),
+      atmosphere: z.object({ anisotropy: z.number().min(-1).max(1), densityScale: z.number().min(0) }).optional(),
+      shutter: z.number().min(0).max(1),
+      grade: z
+        .object({
+          saturation: z.number(),
+          contrast: z.number(),
+          shadowTint: Vec3,
+          highlightTint: Vec3,
+          vignette: z.number(),
+          grain: z.number(),
+          chromaticAberration: z.number(),
+          distortion: z.number(),
+        })
+        .optional(),
+    })
+    .optional(),
   /** One sample per rendered frame. */
   samples: z.array(FrameSample),
   characters: z.array(ContractCharacter),

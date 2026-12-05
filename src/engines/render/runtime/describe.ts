@@ -59,6 +59,9 @@ export function sampleFrame(s: DescribeState, frame: number): FrameSample {
     if (!type || l.intensity <= 1e-4) return;
     const pos = l.getWorldPosition(new THREE.Vector3());
     const out: LightSample = { id: `L${i}:${l.name || type}`, type, color: v3(l.color), intensity: round(l.intensity), position: v3(pos), castShadow: l.castShadow };
+    // look rig lights (runtime/look.ts): their role and source radius (contract 1.2.0)
+    if (typeof l.userData.lightGroup === 'string') out.group = l.userData.lightGroup;
+    if (typeof l.userData.radius === 'number') out.radius = round(l.userData.radius);
     if (type === 'spot' || type === 'directional') {
       const t = (l as THREE.SpotLight).target;
       t.updateMatrixWorld(true);

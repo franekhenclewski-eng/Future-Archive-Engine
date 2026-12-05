@@ -13,6 +13,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { grade } from '../../../core/style.js';
+import type { GradeParams } from '../../../core/look/grade.js';
 export { dofAperture } from './optics.js';
 
 const ArchiveGradeShader = {
@@ -30,10 +31,11 @@ const ArchiveGradeShader = {
     uFlash: { value: 0 },
     uGlitch: { value: 0 },
     uFade: { value: 0 },
+    uDistortion: { value: 0 },
   },
   vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float uFrame, uGrain, uVignette, uCA, uSaturation, uContrast, uFlash, uGlitch, uFade;
+    uniform sampler2D tDiffuse; uniform float uFrame, uGrain, uVignette, uCA, uSaturation, uContrast, uFlash, uGlitch, uFade, uDistortion;
     uniform vec2 uResolution; uniform vec3 uShadowTint, uHighlightTint;
     varying vec2 vUv;
     float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
@@ -46,6 +48,8 @@ const ArchiveGradeShader = {
         float tear = step(1.0 - uGlitch*0.35, r) * (hash(vec2(band, uFrame)) - 0.5) * 0.08 * uGlitch;
         uv.x += tear;
       }
+      // lens barrel distortion (camera profiles of the look library; 0 = off, the legacy path)
+      if (uDistortion != 0.0) { vec2 dd = uv - 0.5; uv = 0.5 + dd * (1.0 + uDistortion * dot(dd, dd) * 2.0); }
       vec2 dir = uv - 0.5;
       float ca = uCA + uGlitch*0.008;
       vec3 col;
@@ -93,7 +97,15 @@ export function createPost(
   samples: number,
   scene: THREE.Scene,
   camera: THREE.PerspectiveCamera,
-  opts: { ao: boolean; dof: boolean; raw?: boolean },
+  opts: {
+    ao: boolean;
+    dof: boolean;
+    raw?: boolean;
+    /** grade without the archive grade pass (bloom on): input of the shared post stage equivalence check */
+    ungraded?: boolean;
+    /** a look's grade and lens (src/core/look/grade.ts); absent = the ARCHIVE grade of style.ts */
+    grade?: { params: GradeParams; bloom: { strength: number; radius: number; threshold: number } };
+  },
 ): PostChain {
   const rt = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples });
   const composer = new EffectComposer(renderer, rt);
@@ -116,12 +128,26 @@ export function createPost(
     dof.enabled = false;
     composer.addPass(dof);
   }
-  const bloom = new UnrealBloomPass(new THREE.Vector2(width / 2, height / 2), grade.bloom.strength, grade.bloom.radius, grade.bloom.threshold);
+  const bloomSpec = opts.grade?.bloom ?? grade.bloom;
+  const bloom = new UnrealBloomPass(new THREE.Vector2(width / 2, height / 2), bloomSpec.strength, bloomSpec.radius, bloomSpec.threshold);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const gradePass = new ShaderPass(ArchiveGradeShader);
   gradePass.uniforms.uResolution.value.set(width, height);
+  if (opts.grade) {
+    const p = opts.grade.params;
+    const u = gradePass.uniforms;
+    u.uGrain.value = p.grain;
+    u.uVignette.value = p.vignette;
+    u.uCA.value = p.chromaticAberration;
+    u.uSaturation.value = p.saturation;
+    u.uContrast.value = p.contrast;
+    u.uShadowTint.value = new THREE.Vector3(...p.shadowTint);
+    u.uHighlightTint.value = new THREE.Vector3(...p.highlightTint);
+    u.uDistortion.value = p.distortion;
+  }
   composer.addPass(gradePass);
+  if (opts.ungraded) gradePass.enabled = false;
   if (opts.raw) {
     // parity measurements: the rendered scene after tone mapping only (no bloom, no archive grade)
     bloom.enabled = false;
@@ -156,7 +182,7 @@ export function createPost(
       gradePass.uniforms.uFlash.value = c.flash;
       gradePass.uniforms.uGlitch.value = c.glitch;
       gradePass.uniforms.uFade.value = c.fade;
-      bloom.strength = grade.bloom.strength + c.flash * 1.5;
+      bloom.strength = bloomSpec.strength + c.flash * 1.5;
       composer.render();
     },
   };

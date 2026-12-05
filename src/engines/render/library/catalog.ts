@@ -512,6 +512,15 @@ export const props: Record<string, PropEntry> = {
     size: [1.2, 0.3, 0.01],
     params: { text: 'Lines separated by |', w: 'Width', h: 'Height', style: 'room | hazard | emergency' },
   },
+  'material-swatches': {
+    id: 'material-swatches',
+    description:
+      'Material reference row: one 30 cm sphere per PBR preset of the look library (src/core/look/materials.ts) on matte pedestals, ' +
+      'spheres centred 1.05 m above the floor, 0.38 m apart. Look development and the cinematic reference suite only.',
+    controls: {},
+    size: [2.7, 1.2, 0.35],
+    params: { set: 'metals | glass | soft | surfaces (default metals)', version: 'Preset version (default 1.0.0)' },
+  },
   'work-lamp': {
     id: 'work-lamp',
     description: 'Battery work lamp on a short tripod casting warm sodium light.',

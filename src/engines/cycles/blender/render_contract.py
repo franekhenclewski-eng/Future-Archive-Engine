@@ -55,6 +55,9 @@ GAIN = {'point': 1.0, 'spot': 1.0, 'directional': 1.0, 'rect': 1.0, 'hemisphere'
 FOG_MATCH_DISTANCE = 6.0
 
 WARN = []
+# The shot's look (contract 1.2.0 `look`, src/core/look): view transform, shadow policy, ambient scale, volume and
+# shutter. Empty = the 1.1.0 behaviour (AgX Medium High Contrast, every light shadowing).
+LOOK = {}
 REACH_WARNED = set()
 POINT_LOG = []  # (index-to-target error in degrees, arm extension) at full pointing weight
 
@@ -120,13 +123,17 @@ def make_light(ls):
     t = ls['type']
     kind = {'point': 'POINT', 'spot': 'SPOT', 'directional': 'SUN', 'rect': 'AREA'}[t]
     data = bpy.data.lights.new(ls['id'], kind)
-    data.use_shadow = True
+    # shadow policy: 'cast-shadow' follows the Three.js flag (same shadowing lights in both renderers)
+    data.use_shadow = bool(ls['castShadow']) if LOOK.get('shadowPolicy') == 'cast-shadow' else True
+    radius = ls.get('radius', 0.05)  # source radius of look rig lights (contract 1.2.0), else the 1.1.0 default
     if kind == 'POINT':
-        data.shadow_soft_size = 0.05
+        data.shadow_soft_size = radius
+    if kind == 'SUN' and 'radius' in ls:
+        data.angle = min(0.2, ls['radius'])
     if kind == 'SPOT':
         data.spot_size = min(math.pi, 2 * ls.get('angle', 0.5))
         data.spot_blend = min(1.0, ls.get('penumbra', 0.2))
-        data.shadow_soft_size = 0.05
+        data.shadow_soft_size = radius
     if kind == 'AREA':
         data.shape = 'RECTANGLE'
         data.size = ls.get('width', 1)
@@ -175,12 +182,12 @@ def apply_world(samples):
         if hemi:
             sky = sum((Vector(h['color']) * h['intensity'] for h in hemi), Vector((0, 0, 0)))
             ground = sum((Vector(h.get('groundColor', h['color'])) * h['intensity'] for h in hemi), Vector((0, 0, 0)))
-            amb = (sky + ground) * 0.5 / math.pi * GAIN['hemisphere']
+            amb = (sky + ground) * 0.5 / math.pi * GAIN['hemisphere'] * LOOK.get('ambientScale', 1.0)
             col = amb
             strength = 1.0
         if s.get('ambientProbe'):
             # the Three.js environment probe's diffuse term (contract 1.1.0): uniform world radiance, added
-            col = col * strength + Vector(s['ambientProbe'])
+            col = col * strength + Vector(s['ambientProbe']) * LOOK.get('ambientScale', 1.0)
             strength = 1.0
         bg.inputs['Color'].default_value = (*col, 1)
         bg.inputs['Strength'].default_value = strength
@@ -209,8 +216,9 @@ def apply_fog(samples, set_objs, profile):
     nt = m.node_tree
     nt.nodes.remove(nt.nodes['Principled BSDF'])
     vol = nt.nodes.new('ShaderNodeVolumePrincipled')
-    vol.inputs['Density'].default_value = dens * dens * FOG_MATCH_DISTANCE
-    vol.inputs['Anisotropy'].default_value = 0.45
+    atm = LOOK.get('atmosphere') or {}
+    vol.inputs['Density'].default_value = dens * dens * FOG_MATCH_DISTANCE * atm.get('densityScale', 1.0)
+    vol.inputs['Anisotropy'].default_value = atm.get('anisotropy', 0.45)
     vol.inputs['Color'].default_value = (*[min(1.0, 0.6 + c) for c in samples[0]['background']], 1)
     nt.links.new(vol.outputs['Volume'], nt.nodes['Material Output'].inputs['Volume'])
     box.data.materials.append(m)
@@ -457,11 +465,21 @@ def configure(contract, profile):
     cy.sample_clamp_indirect = 4.0
     cy.seed = contract['seed'] % 2147483647
     sc.render.use_persistent_data = profile['persistentData']
-    sc.render.use_motion_blur = profile['motionBlur']
-    sc.view_settings.view_transform = 'AgX'
-    sc.view_settings.look = 'AgX - Medium High Contrast'
+    shutter = LOOK.get('shutter', 0)
+    sc.render.use_motion_blur = profile['motionBlur'] or shutter > 0
+    if shutter > 0:
+        sc.render.motion_blur_shutter = shutter
+    view = LOOK.get('view', 'legacy')
+    if view == 'neutral':
+        sc.view_settings.view_transform = 'Khronos PBR Neutral'
+        sc.view_settings.look = 'None'
+    else:
+        sc.view_settings.view_transform = 'AgX'
+        sc.view_settings.look = 'AgX - Medium High Contrast' if view == 'legacy' else 'None'
+    # Three.js ACES Filmic pre-scales by 1/0.6; its AgX and Neutral curves do not
+    prescale = ACES_PRESCALE if view == 'legacy' else 1.0
     for s in contract['samples']:
-        sc.view_settings.exposure = math.log2(max(s['exposure'], 1e-3) / ACES_PRESCALE)
+        sc.view_settings.exposure = math.log2(max(s['exposure'], 1e-3) / prescale)
         sc.view_settings.keyframe_insert('exposure', frame=s['frame'] + 1)
     sc.render.image_settings.file_format = 'PNG'
     sc.render.image_settings.color_mode = 'RGB'
@@ -531,6 +549,8 @@ def main():
         t[0] = now
 
     reset()
+    LOOK.clear()
+    LOOK.update(contract.get('look') or {})
     profile = contract['profile']['spec']
     samples = contract['samples']
     n = contract['frames']

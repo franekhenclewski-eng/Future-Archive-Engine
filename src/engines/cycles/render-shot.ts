@@ -24,6 +24,7 @@ import { buildSceneContract } from './contract.js';
 import { PY_DIR, runBlender, type BlenderInstall } from './blender.js';
 import { profileFor, renderSize, type RunQuality } from './profiles.js';
 import { frameKey, prepareFrames, recordFrame } from './resume.js';
+import { encodeGraded } from './grade-stage.js';
 
 /** Entry script of a Cycles production render. */
 export const CYCLES_ENTRY = 'render_contract.py';
@@ -156,19 +157,25 @@ export async function renderShotCycles(opts: {
 
   fs.mkdirSync(path.dirname(opts.outFile), { recursive: true });
   const tmp = opts.outFile + '.partial.mp4';
-  await ffmpeg([
-    '-framerate',
-    String(spec.format.fps),
-    '-i',
-    path.join(framesDir, 'f%04d.png'),
-    '-vf',
-    `scale=${quality.width}:${quality.height}:flags=lanczos`,
-    ...INTERMEDIATE_ARGS,
-    '-r',
-    String(spec.format.fps),
-    '-an',
-    tmp,
-  ]);
+  const lookGrade = built.contract.look?.grade;
+  if (lookGrade) {
+    // a spec look: the shared post stage grades the display-referred frames like the Three.js shader does
+    const g = await encodeGraded({ framesDir, width: size.width, height: size.height, fps: spec.format.fps, grade: lookGrade, outFile: tmp, scale: quality });
+    log.info('cycles look grade', { shot: shot.id, frames: g.frames, msPerFrame: Math.round(g.gradeMs / Math.max(1, g.frames)) });
+  } else
+    await ffmpeg([
+      '-framerate',
+      String(spec.format.fps),
+      '-i',
+      path.join(framesDir, 'f%04d.png'),
+      '-vf',
+      `scale=${quality.width}:${quality.height}:flags=lanczos`,
+      ...INTERMEDIATE_ARGS,
+      '-r',
+      String(spec.format.fps),
+      '-an',
+      tmp,
+    ]);
   fs.renameSync(tmp, opts.outFile);
 
   // framing samples from the same scene contract (the runtime still holds the shot buildSceneContract loaded)

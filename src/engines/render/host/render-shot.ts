@@ -12,6 +12,7 @@ import type { ProductionSpec, ShotSpec } from '../../../core/schema.js';
 import type { TimelineShot } from '../../../core/timeline.js';
 import type { Logger } from '../../../core/logger.js';
 import { paths } from '../../../core/paths.js';
+import { resolveLook } from '../../../core/look/index.js';
 import { characters, type CharacterDef } from '../../character/index.js';
 import type { LightingExperiment, QualityProfile, RuntimeShot } from '../runtime/context.js';
 import { ffmpegPipe } from '../../../lib/media/ffmpeg.js';
@@ -129,9 +130,10 @@ export function buildPayload(
   shot: ShotSpec,
   quality: QualityProfile,
   models?: Record<string, string>,
-  post?: 'full' | 'raw' | 'shadow-plate' | 'matte',
+  post?: 'full' | 'raw' | 'shadow-plate' | 'matte' | 'ungraded',
   experiment?: LightingExperiment,
 ): RuntimeShot {
+  const look = resolveLook(spec.look, shot.look);
   const cast: Record<string, CharacterDef> = {};
   for (const m of spec.cast) {
     const def = characters[m.character];
@@ -150,6 +152,7 @@ export function buildPayload(
     ...(post && post !== 'full' ? { post } : {}),
     ...(spec.animation?.contact === 2 ? { contact: 2 as const } : {}),
     ...(experiment ? { experiment } : {}),
+    ...(look ? { look } : {}),
   };
 }
 

@@ -9,6 +9,7 @@ import { prng, sampleTrack } from '../../../core/math.js';
 import { environments, resolveAnchor } from '../library/catalog.js';
 import type { CharacterDef } from '../../character/characters.js';
 import { MaterialLibrary } from './materials.js';
+import type { ResolvedLook } from '../../../core/look/index.js';
 
 export interface QualityProfile {
   width: number;
@@ -36,7 +37,9 @@ export interface RuntimeShot {
   /** raw: no bloom or grade (parity); shadow-plate: raw, and the characters cast shadows but the camera does not
    *  see them (parity plates: frame minus plate = the character alone); matte: object-ID mask of the characters
    *  (white characters, black opaque set, nothing else — runtime/matte.ts) */
-  post?: 'full' | 'raw' | 'shadow-plate' | 'matte';
+  post?: 'full' | 'raw' | 'shadow-plate' | 'matte' | 'ungraded';
+  /** look components of the shot (spec `look`, src/core/look); absent = the production look, unchanged */
+  look?: ResolvedLook;
   /** foot contact model (spec animation.contact); absent = 1, legacy */
   contact?: 2;
   /** parity lighting experiments only (src/cli/parity.ts --lighting); never set by a production render */
@@ -51,6 +54,9 @@ export interface LightingExperiment {
    *  Cycles the same light arrives as world light and the room's walls and ceiling block it (this also removes
    *  the probe's reflections) */
   noAmbient?: true;
+  /** render only one light group: a look rig role (key, fill, rim, …), "set" (the environment's own lights) or
+   *  "ambient" (hemisphere lights and the probe) — per-light diagnostics of the look reference suite */
+  solo?: string;
 }
 
 export type Updater = (t: number, ctx: BuildContext) => void;

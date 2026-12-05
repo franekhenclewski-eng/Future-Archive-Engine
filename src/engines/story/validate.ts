@@ -19,6 +19,7 @@ import { critiqueSpec } from './critique.js';
 import { soundPictureIssues } from './sound-picture.js';
 import { identityIssues } from './identity.js';
 import { groundIssues } from './ground.js';
+import { lookIssues } from '../../core/look/index.js';
 import { frontalFaceIssues } from './faces.js';
 
 import { countWords, type Issue } from './text.js';
@@ -190,6 +191,11 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
   // ---------------------------------------------------------------- identity: id, archive number, title (identity.ts)
   issues.push(...identityIssues(spec, loadSeriesConfig()));
   issues.push(...groundIssues(spec));
+
+  // ---------------------------------------------------------------- look library (src/core/look): references, ARCHIVE protection
+  const looks = lookIssues(spec.id, spec.look, spec.shots);
+  looks.errors.forEach((m) => err(m));
+  looks.warnings.forEach((m) => warn(m));
 
   // ---------------------------------------------------------------- frontal face close-ups (faces.ts)
   issues.push(...frontalFaceIssues(spec));

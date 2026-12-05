@@ -18,6 +18,7 @@ import { environments, resolveAnchor, type QualityProfile } from '../render/inde
 import { grade } from '../../core/style.js';
 import { characters, evaluateLocomotion, identityHash } from '../character/index.js';
 import { glbContentHash } from './resume.js';
+import { lookPost } from '../../core/look/index.js';
 
 export class UnsupportedShotError extends Error {}
 
@@ -105,6 +106,8 @@ export async function buildSceneContract(opts: {
   const setFile = path.join(dir, 'set.glb');
   fs.writeFileSync(setFile, set.glb);
   const shotIndex = spec.shots.findIndex((s) => s.id === shot.id);
+  const look = buildPayload(spec, shot, opts.threeQuality).look;
+  const post = lookPost(look);
   const contract = SceneContract.parse({
     contractVersion: SCENE_CONTRACT_VERSION,
     project: spec.id,
@@ -123,7 +126,20 @@ export async function buildSceneContract(opts: {
       exportNotes: { substituted: set.substituted, skipped: set.skipped },
     },
     lighting: { preset: shot.lighting.preset, intent: shot.lighting.intent },
-    post: { bloom: { ...grade.bloom } },
+    post: { bloom: post ? post.bloom : { ...grade.bloom } },
+    ...(look
+      ? {
+          look: {
+            refs: look.refs,
+            view: look.grade?.view ?? 'legacy',
+            shadowPolicy: look.lighting?.shadowPolicy ?? 'all',
+            ambientScale: 1 / (look.lighting?.ambient.threejsOcclusion ?? 1),
+            ...(look.atmosphere ? { atmosphere: { ...look.atmosphere.volume } } : {}),
+            shutter: look.camera?.shutter ?? 0,
+            ...(post ? { grade: post.params } : {}),
+          },
+        }
+      : {}),
     samples,
     characters,
     profile: opts.profile,

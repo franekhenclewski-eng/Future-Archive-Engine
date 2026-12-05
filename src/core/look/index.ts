@@ -1,0 +1,191 @@
+/**
+ * The look library (version LOOK_LIBRARY_VERSION): registries of versioned rendering components and look presets
+ * that bundle them, plus the resolution of a spec's `look` selection into the components a shot uses.
+ * docs/LOOK_LIBRARY.md describes the architecture; docs/RENDERER_COMPATIBILITY.md the per-renderer support.
+ */
+import crypto from 'node:crypto';
+import { Registry, parseRef, refOf, type ComponentMeta } from './manifest.js';
+import { LIGHTING_RIGS, type LightingRig } from './lighting.js';
+import { MATERIAL_PRESETS, type PbrPreset } from './materials.js';
+import { ATMOSPHERE_PROFILES, type AtmosphereProfile } from './atmosphere.js';
+import { CAMERA_PROFILES, type CameraProfile } from './camera.js';
+import { GRADE_PROFILES, type GradeProfile } from './grade.js';
+
+export * from './manifest.js';
+export * from './color.js';
+export * from './lighting.js';
+export * from './materials.js';
+export * from './atmosphere.js';
+export * from './camera.js';
+export * from './grade.js';
+
+export const LOOK_LIBRARY_VERSION = '1.0.0';
+
+/** A look preset: one lighting rig, atmosphere, camera and grade that belong together. */
+export interface LookPreset extends ComponentMeta {
+  kind: 'look';
+  lighting: string;
+  atmosphere: string;
+  camera: string;
+  grade: string;
+}
+
+const look = (id: string, description: string, lighting: string, atmosphere: string, camera: string, grade: string): LookPreset => ({
+  id,
+  version: '1.0.0',
+  kind: 'look',
+  description,
+  dependencies: [lighting, atmosphere, camera, grade],
+  renderers: { threejs: 'approximate', cycles: 'native' },
+  notes: 'Union of its parts (see each component).',
+  status: 'experimental',
+  lighting,
+  atmosphere,
+  camera,
+  grade,
+});
+
+export const LOOK_PRESETS: LookPreset[] = [
+  look('lab-clean', 'Laboratory, clean cinematic: soft overhead key, light haze, neutral AgX grade.', 'laboratory@1.0.0', 'lab-haze@1.0.0', 'documentary-s35@1.0.0', 'cinematic-neutral@1.0.0'),
+  look('industrial-dust', 'Industrial bay at night: sodium key, floating dust, teal-amber grade.', 'industrial@1.0.0', 'industrial-dust@1.0.0', 'cinema-ff-prime@1.0.0', 'teal-amber@1.0.0'),
+  look('emergency-alert', 'Emergency: red key, smoke, bleach-bypass contrast.', 'emergency@1.0.0', 'smoke@1.0.0', 'documentary-s35@1.0.0', 'bleach-bypass@1.0.0'),
+  look('cold-scifi', 'Cold science fiction: blue-white key, ice rim, cold grade.', 'cold-scifi@1.0.0', 'lab-haze@1.0.0', 'cinema-ff-prime@1.0.0', 'cold-scifi@1.0.0'),
+  look('warm-interior', 'Warm interior: tungsten practical key, warm grade.', 'warm-interior@1.0.0', 'clear@1.0.0', 'cinema-ff-prime@1.0.0', 'warm-interior@1.0.0'),
+  look('noir-contrast', 'High-contrast noir: one hard key, bleach bypass.', 'high-contrast@1.0.0', 'clear@1.0.0', 'vintage-anamorphic-look@1.0.0', 'bleach-bypass@1.0.0'),
+  look('low-key-mystery', 'Low key: side key and rim in a dark room, light shafts.', 'low-key@1.0.0', 'volumetric-shafts@1.0.0', 'cinema-ff-prime@1.0.0', 'teal-amber@1.0.0'),
+  look('exterior-day', 'Exterior: low sun, sky fill, aerial perspective.', 'exterior@1.0.0', 'exterior-perspective@1.0.0', 'documentary-s35@1.0.0', 'cinematic-neutral@1.0.0'),
+  look('rim-silhouette', 'Backlit silhouette: two rims, steam.', 'backlight-rim@1.0.0', 'steam@1.0.0', 'cinema-ff-prime@1.0.0', 'cold-scifi@1.0.0'),
+  look('practical-glow', 'Motivated practicals: desk lamp and screen glow.', 'practicals@1.0.0', 'lab-haze@1.0.0', 'cinema-ff-prime@1.0.0', 'warm-interior@1.0.0'),
+  look('measurement', 'Measurement look: Khronos Neutral, clean camera, clear air, no rig (the set lights only).', 'none', 'clear@1.0.0', 'clean-reference@1.0.0', 'neutral-reference@1.0.0'),
+].map((l) => (l.lighting === 'none' ? { ...l, lighting: '', dependencies: l.dependencies.filter((d) => d !== 'none') } : l));
+
+export const lighting = new Registry<LightingRig>('lighting');
+export const materials = new Registry<PbrPreset>('material');
+export const atmospheres = new Registry<AtmosphereProfile>('atmosphere');
+export const cameras = new Registry<CameraProfile>('camera');
+export const grades = new Registry<GradeProfile>('grade');
+export const looks = new Registry<LookPreset>('look');
+LIGHTING_RIGS.forEach((c) => lighting.add(c));
+MATERIAL_PRESETS.forEach((c) => materials.add(c));
+ATMOSPHERE_PROFILES.forEach((c) => atmospheres.add(c));
+CAMERA_PROFILES.forEach((c) => cameras.add(c));
+GRADE_PROFILES.forEach((c) => grades.add(c));
+LOOK_PRESETS.forEach((c) => looks.add(c));
+
+export const REGISTRIES = { lighting, material: materials, atmosphere: atmospheres, camera: cameras, grade: grades, look: looks } as const;
+
+export function allComponents(): ComponentMeta[] {
+  return Object.values(REGISTRIES).flatMap((r) => r.all() as ComponentMeta[]);
+}
+
+/** Find any component by reference. */
+export function findComponent(ref: string): ComponentMeta | undefined {
+  for (const r of Object.values(REGISTRIES)) {
+    const c = (r as Registry<ComponentMeta>).get(ref);
+    if (c) return c;
+  }
+  return undefined;
+}
+
+/** Content hash of a component (snapshot test: a published id@version never changes). */
+export function componentHash(c: ComponentMeta): string {
+  const canon = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(canon)
+      : v && typeof v === 'object'
+        ? Object.fromEntries(
+            Object.keys(v as object)
+              .sort()
+              .map((k) => [k, canon((v as Record<string, unknown>)[k])]),
+          )
+        : v;
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify(canon(c)))
+    .digest('hex')
+    .slice(0, 16);
+}
+
+/** What a spec may write in `look` (production level and shot level; the shot's fields win). */
+export interface LookSelection {
+  preset?: string;
+  lighting?: string;
+  atmosphere?: string;
+  camera?: string;
+  grade?: string;
+  /** Point the rig lights are placed around (anchor or coordinates); default: the first character, else the camera target. */
+  subject?: string | [number, number, number];
+}
+
+/** The components one shot uses, fully resolved (what the runtime payload and the scene contract carry). */
+export interface ResolvedLook {
+  refs: { preset?: string; lighting?: string; atmosphere?: string; camera?: string; grade?: string };
+  lighting?: LightingRig;
+  atmosphere?: AtmosphereProfile;
+  camera?: CameraProfile;
+  grade?: GradeProfile;
+  subject?: string | [number, number, number];
+}
+
+/** Merge production and shot selections and resolve every reference. Throws on an unknown reference. */
+export function resolveLook(production?: LookSelection, shot?: LookSelection): ResolvedLook | undefined {
+  if (!production && !shot) return undefined;
+  const sel: LookSelection = { ...production, ...shot };
+  if (shot?.preset && production) {
+    // a shot preset replaces the production's parts unless the shot names them itself
+    for (const k of ['lighting', 'atmosphere', 'camera', 'grade'] as const) if (!shot[k]) delete sel[k];
+  }
+  const preset = sel.preset ? looks.require(sel.preset) : undefined;
+  const pick = (k: 'lighting' | 'atmosphere' | 'camera' | 'grade') => sel[k] ?? (preset?.[k] || undefined);
+  const refs = { preset: sel.preset, lighting: pick('lighting'), atmosphere: pick('atmosphere'), camera: pick('camera'), grade: pick('grade') };
+  return {
+    refs: Object.fromEntries(Object.entries(refs).filter(([, v]) => v)) as ResolvedLook['refs'],
+    ...(refs.lighting ? { lighting: lighting.require(refs.lighting) } : {}),
+    ...(refs.atmosphere ? { atmosphere: atmospheres.require(refs.atmosphere) } : {}),
+    ...(refs.camera ? { camera: cameras.require(refs.camera) } : {}),
+    ...(refs.grade ? { grade: grades.require(refs.grade) } : {}),
+    ...(sel.subject !== undefined ? { subject: sel.subject } : {}),
+  };
+}
+
+/** Validator messages for a look selection (errors block; warnings inform). */
+export function lookIssues(projectId: string, production?: LookSelection, shots: Array<{ id: string; look?: LookSelection }> = []): { errors: string[]; warnings: string[] } {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const archive = /^archive-\d+/.test(projectId);
+  const check = (where: string, sel?: LookSelection, base?: LookSelection) => {
+    if (!sel) return;
+    for (const [k, v] of Object.entries(sel)) {
+      if (k === 'subject' || typeof v !== 'string') continue;
+      try {
+        parseRef(v);
+      } catch (e) {
+        errors.push(`${where}: look.${k}: ${(e as Error).message}`);
+        continue;
+      }
+      const reg = REGISTRIES[(k === 'preset' ? 'look' : k) as keyof typeof REGISTRIES] as Registry<ComponentMeta> | undefined;
+      const c = reg?.get(v);
+      if (!c) {
+        const same =
+          reg
+            ?.all()
+            .filter((x) => x.id === parseRef(v).id)
+            .map(refOf) ?? [];
+        errors.push(`${where}: look.${k} "${v}" is not in the look library${same.length ? ` (versions: ${same.join(', ')})` : ''}`);
+      }
+    }
+    let resolved: ResolvedLook | undefined;
+    try {
+      resolved = resolveLook(base, sel);
+    } catch {
+      return;
+    }
+    const parts = [resolved?.lighting, resolved?.atmosphere, resolved?.camera, resolved?.grade].filter(Boolean) as ComponentMeta[];
+    const experimental = parts.filter((p) => p.status === 'experimental').map(refOf);
+    if (experimental.length && archive) errors.push(`${where}: experimental look components are not allowed in ARCHIVE productions: ${experimental.join(', ')}`);
+    else if (experimental.length) warnings.push(`${where}: uses experimental look components ${experimental.join(', ')}`);
+  };
+  check('production', production);
+  for (const s of shots) check(`shot ${s.id}`, s.look, production);
+  return { errors, warnings };
+}

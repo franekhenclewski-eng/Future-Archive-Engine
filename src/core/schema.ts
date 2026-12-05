@@ -228,6 +228,24 @@ export const Transition = z.object({
 });
 export type Transition = z.infer<typeof Transition>;
 
+/**
+ * Look selection (src/core/look): versioned rendering components by exact reference `id@MAJOR.MINOR.PATCH` — a look
+ * preset and/or individual lighting rig, atmosphere, camera and grade profiles. Production level and shot level; the
+ * shot's fields win. Optional without a default: specs without it parse, hash and render exactly as before.
+ */
+export const LookSelection = z
+  .object({
+    preset: z.string().optional(),
+    lighting: z.string().optional(),
+    atmosphere: z.string().optional(),
+    camera: z.string().optional(),
+    grade: z.string().optional(),
+    /** what the rig lights are placed around: an anchor, a target ("@cast") or coordinates; default the first character */
+    subject: PointRef.optional(),
+  })
+  .strict();
+export type LookSelection = z.infer<typeof LookSelection>;
+
 export const ShotSpec = z.object({
   id: z.string().regex(/^S\d{2}$/),
   beat: Beat,
@@ -253,6 +271,8 @@ export const ShotSpec = z.object({
    * shot falls back to Three.js with a warning. Optional without a default so existing spec hashes are unchanged.
    */
   render: z.object({ backend: z.enum(['threejs', 'cycles']).optional() }).optional(),
+  /** Look components for this shot (see LookSelection); overrides the production's `look`. */
+  look: LookSelection.optional(),
   /** Narrative metadata written by the story composer (role in the structure, staging intent, target tension). */
   story: z
     .object({
@@ -333,6 +353,8 @@ export const ProductionSpec = z.object({
     .object({ contact: z.union([z.literal(1), z.literal(2)]).optional() })
     .strict()
     .optional(),
+  /** Look components for every shot (see LookSelection). Opt-in; ARCHIVE productions may only use stable components. */
+  look: LookSelection.optional(),
   shots: z.array(ShotSpec).min(1),
 });
 export type ProductionSpec = z.infer<typeof ProductionSpec>;

@@ -26,11 +26,13 @@ import { createPost, type PostChain } from './post.js';
 import { dofAperture, defaultFStop } from './optics.js';
 import { createEnvironmentProbe, type EnvironmentProbe } from './probe.js';
 import { prng } from '../../../core/math.js';
+import { lookPost } from '../../../core/look/grade.js';
 import { POST_CONTROLS } from '../library/catalog.js';
 import { sampleFrame, exportSet, type DescribeState } from './describe.js';
 import type { FootSample } from '../../character/foot-contact.js';
 import { hideFromCamera } from './shadow-plate.js';
 import { renderMatte } from './matte.js';
+import { applyLook, toneMappingOf, type AppliedLook } from './look.js';
 
 const ENVIRONMENTS: Record<string, (ctx: BuildContext) => void> = {
   'lab-interior': buildLab,
@@ -57,6 +59,12 @@ interface LoadedShot {
   fps: number;
   /** parity matte mode: the character root objects (runtime/matte.ts) */
   matte: Set<THREE.Object3D> | null;
+  /** the shot's look (spec `look`), null without one */
+  look: AppliedLook | null;
+  /** exposure multiplier of the look's grade (2^exposureBias), 1 without one */
+  exposureBias: number;
+  /** per-light diagnostics: only this light group renders (experiment.solo) */
+  solo: string | null;
 }
 
 let renderer: THREE.WebGLRenderer | null = null;
@@ -110,7 +118,7 @@ async function load(payload: RuntimeShot) {
   await ensureFonts();
   const { width, height, samples } = payload.quality;
   const r = ensureRenderer(width, height);
-  r.toneMapping = payload.experiment?.tone === 'neutral' ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+  r.toneMapping = payload.experiment?.tone === 'neutral' ? THREE.NeutralToneMapping : (toneMappingOf(payload.look) ?? THREE.ACESFilmicToneMapping);
   if (current) {
     disposeScene(current.ctx.scene);
     current.ctx.materials.dispose();
@@ -151,10 +159,25 @@ async function load(payload: RuntimeShot) {
   const duration = shot.duration;
   const rig = createCameraRig(ctx, shot.camera, width / height, duration);
   ctx.scene.add(rig.camera);
+  let look: AppliedLook | null = null;
+  const lk = payload.look;
+  if (lk) {
+    // the rig is placed from the camera at the start of the shot (updaters are pure functions of time)
+    ctx.controls.evaluate(0);
+    ctx.scene.updateMatrixWorld(true);
+    for (const u of ctx.updaters) u(0, ctx);
+    ctx.scene.updateMatrixWorld(true);
+    rig.update(0);
+    look = applyLook(ctx, lk, rig.camera.getWorldPosition(new THREE.Vector3()));
+  }
+  const lens = lk?.camera;
+  const gradeSpec = lookPost(lk);
   const post = createPost(r, width, height, samples, ctx.scene, rig.camera, {
     ao: payload.quality.ao,
     dof: payload.quality.dof,
     raw: payload.post === 'raw' || payload.post === 'shadow-plate' || payload.post === 'matte',
+    ungraded: payload.post === 'ungraded',
+    ...(gradeSpec ? { grade: gradeSpec } : {}),
   });
   const probe = payload.quality.envMap ? createEnvironmentProbe(r, ctx) : null;
   const lights: THREE.Light[] = [];
@@ -175,8 +198,11 @@ async function load(payload: RuntimeShot) {
       return rig.camera.position.distanceTo(p);
     };
   }
-  const fStop = cam.fStop ?? defaultFStop(cam.size);
-  current = { ctx, rig, post, fps: payload.fps, lights, probe, hemis, noAmbient: !!payload.experiment?.noAmbient, focus, fStop, matte };
+  // a camera profile's sensor: the spec lens is a full-frame (36 mm vertical) equivalent, so a smaller sensor at the
+  // same field of view has a shorter real focal length and deeper focus — expressed as the equivalent f-stop
+  const fStop = (cam.fStop ?? lens?.fStop ?? defaultFStop(cam.size)) * (lens ? 36 / Math.max(...lens.sensor) : 1);
+  const exposureBias = 2 ** (lk?.grade?.exposureBias ?? 0);
+  current = { ctx, rig, post, fps: payload.fps, lights, probe, hemis, noAmbient: !!payload.experiment?.noAmbient, focus, fStop, matte, look, exposureBias, solo: payload.experiment?.solo ?? null };
   // evaluate once so shaders compile with real light counts
   step(0);
   r.compile(ctx.scene, rig.camera);
@@ -210,7 +236,13 @@ function step(t: number) {
   // characters/props first (camera may target them), then camera
   ctx.scene.updateMatrixWorld(true);
   for (const u of ctx.updaters) u(t, ctx);
+  current.look?.update(t);
   if (current.noAmbient) for (const h of current.hemis) h.intensity = 0;
+  if (current.solo !== null) {
+    const solo = current.solo;
+    for (const l of current.lights) if ((l.userData.lightGroup ?? 'set') !== solo) l.intensity = 0;
+    if (solo !== 'ambient') for (const h of current.hemis) h.intensity = 0;
+  }
   // Lights at zero intensity are removed from shading and shadow passes (big win on CPU rendering).
   for (const l of current.lights) l.visible = l.intensity > 1e-3;
   ctx.scene.updateMatrixWorld(true);
@@ -225,7 +257,7 @@ function render(frame: number): string {
   const t = frame / current.fps;
   step(t);
   const c = current.ctx.controls;
-  renderer.toneMappingExposure = current.ctx.shot.lighting.exposure * c.get('post.exposure', 1);
+  renderer.toneMappingExposure = current.ctx.shot.lighting.exposure * c.get('post.exposure', 1) * current.exposureBias;
   if (current.matte) {
     renderMatte(renderer, current.ctx.scene, current.rig.camera, current.matte);
     return renderer.domElement.toDataURL('image/png');
@@ -321,7 +353,7 @@ function describeState(): DescribeState {
     hemis: c.hemis,
     focus: c.focus,
     fStop: c.fStop,
-    exposure: c.ctx.shot.lighting.exposure * c.ctx.controls.get('post.exposure', 1),
+    exposure: c.ctx.shot.lighting.exposure * c.ctx.controls.get('post.exposure', 1) * c.exposureBias,
     ...(c.probe ? { ambientProbe: () => c.probe!.ambient() } : {}),
   };
 }

@@ -12,6 +12,7 @@ import { glowSprite, lightCone, setConeOpacity } from './atmosphere.js';
 import { labelTexture, radialTexture } from './textures.js';
 import * as K from './kit/equipment.js';
 import type { ScreenKind } from './screens.js';
+import { materialSwatches } from './pbr.js';
 
 type PropBuilder = (ctx: BuildContext, p: PropPlacement) => THREE.Object3D;
 
@@ -406,4 +407,5 @@ export const propBuilders: Record<string, PropBuilder> = {
   'equipment-case': equipmentCase,
   'work-lamp': workLamp,
   'dropped-flashlight': droppedFlashlight,
+  'material-swatches': (ctx, p) => materialSwatches(ctx, p.params),
 };
