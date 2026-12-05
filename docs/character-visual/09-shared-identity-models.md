@@ -75,8 +75,34 @@ light grey.
 
 ### 9.2.2 Parity after the sheen fix
 
-Run in progress at the time of writing; this section is completed with the measured numbers in the same change
-set or the next one. **Not yet verified.**
+**Done+verified** (preview, frame 30, run `20261205-050159`; limits unchanged, silhouette IoU ≥ 0.85).
+
+Two steps closed the silhouette gap (renderer IoU 0.70–0.75 at first):
+
+1. *Shadow plates* in both backends (frame minus a plate where the character casts shadows but is invisible to
+   the camera; Cycles hides the rig, everything parented to it at any depth and every skinned mesh — boot soles
+   were missed before). Renderer IoU 0.78–0.81: the plates then matched exactly and what remained was the pose.
+2. *One authoritative pose.* Measured on the masks: the Cycles stance was ~36 cm between the feet against ~21 cm
+   in Three.js, the pelvis shifted (contrapposto) and the mask centroid 5–7 px off — two animation systems, not
+   two renderers. The Three.js model's bone matrices at the frame now drive every Cycles parity pass
+   (`pose_source.py`; mapping exact: 163/163 bones, per-bone frame correction 0.00°, P0 positions 0.0 mm, heads
+   0.01 mm after posing). The animation difference is measured separately as the `pose` pair.
+
+| Shot | material IoU | renderer IoU | total IoU | renderer luminance | total luminance | pose IoU (diagnostic) |
+|---|---|---|---|---|---|---|
+| S01 researcher | 0.983 | **0.954** | **0.952** | 1.321 (FAIL, > 1.25) | 1.135 | 0.796 |
+| S02 operator | 0.964 | **0.922** | **0.942** | 1.100 | 0.995 | 0.812 |
+| S03 security | 0.951 | **0.913** | **0.931** | 1.184 | 1.021 | 0.817 |
+
+Sheet: `docs/character-visual/parity-shared-pose.jpg` (rows S01–S03; columns Cycles procedural, Cycles with the
+shared specification, Three.js — all in the shared pose).
+
+Every *total* comparison passes all limits (exit code 0). One *renderer* metric still fails: S01 luminance 1.321
+(1.253 with the old pose). The sheet shows matching poses and the light-grey researcher suit brighter in Three.js:
+ACES (Three.js) and AgX (Cycles) compress a near-white material differently. Not fixed here: matching the tone
+curves changes the look of every Cycles shot, which is a creative/grade decision (§9.2.3). The `pose` pair
+(0.80–0.82) is the size of the animation difference Blender's acting adds over the shared pose in production
+Cycles shots; it is reported, not judged.
 
 ### 9.2.3 Known remaining differences (not fixed)
 
@@ -84,6 +110,12 @@ set or the next one. **Not yet verified.**
   by the grade, independently of the characters (proposed: apply the same grade as a compositor pass or in ffmpeg).
 - Contact shadows: Cycles shows the character's floor shadow under these lights, Three.js a weaker one
   (shadowDelta 0.025 on S02).
+- Tone mapping: Three.js ACESFilmic vs Cycles AgX (Medium High Contrast). Near-white materials come out brighter in
+  Three.js (S01 renderer luminance 1.32). Options (proposed, need a decision): AgX in Three.js, an ACES-like view
+  in Cycles, or a per-backend exposure calibration measured on the parity frames.
+- Animation: in production Cycles shots Blender's acting library poses the characters, not the Three.js rig
+  (parity `pose` IoU 0.80–0.82: stance width, pelvis). Parity measures rendering with one pose; the two animation
+  systems are not yet one.
 - The haze light cones are a Three.js shader (fake volumetrics) and are left out of Cycles by design (§9.5).
 
 ## 9.3 Reference measurements (neutral pose P0) — done+verified
