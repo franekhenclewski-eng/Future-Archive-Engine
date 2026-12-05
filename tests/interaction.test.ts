@@ -6,6 +6,8 @@ import { LEGACY_TABLET_GRIP, TABLET_GRIPS, tabletGrip } from '../src/engines/cha
 import { resolveCharacters } from '../src/engines/cycles/contract.js';
 import { scriptHash } from '../src/pipeline/production.js';
 import { validateSpec } from '../src/engines/story/index.js';
+import { IDENTITY_SOURCES } from '../src/engines/cycles/identity-assets.js';
+import { cyclesSourceFiles } from '../src/engines/cycles/render-shot.js';
 
 const ARCHIVES = ['archive-001-the-last-signal', 'archive-002-the-unsent-reply', 'archive-003-the-third-signature'];
 const PART1_SCRIPT_HASH: Record<string, string> = {
@@ -55,5 +57,11 @@ describe('tablet grip contract', () => {
     const issues = validateSpec(parseProductionSpec(raw));
     expect(issues.some((i) => i.severity === 'error' && /grip "read" but holds nothing/.test(i.message))).toBe(true);
     expect(validateSpec(load('testbeds/testbed-tablet-grip/project.json')).filter((i) => i.severity === 'error')).toEqual([]);
+  });
+
+  it('the Cycles reading grip is production code but not an identity source (no identity model rebuild)', () => {
+    expect(cyclesSourceFiles()).toContain('grip.py');
+    expect(IDENTITY_SOURCES).not.toContain('grip.py');
+    for (const f of IDENTITY_SOURCES) if (f.endsWith('.py')) expect(fs.readFileSync(`src/engines/cycles/blender/${f}`, 'utf8')).not.toMatch(/def read_tablet/);
   });
 });

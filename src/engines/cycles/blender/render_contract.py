@@ -31,6 +31,7 @@ from mathutils import Quaternion, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import acting  # noqa: E402
+import grip  # noqa: E402
 import builder  # noqa: E402
 import hardware  # noqa: E402
 import locomotion  # noqa: E402
@@ -402,7 +403,7 @@ def build_character(c, fps, n_frames, floor_y, contact_log):
     carry = c['holding'] == 'tablet'
     if carry and c.get('grip') == 'read':
         # the reading grip (character/interaction.ts): arm and hand solved once, re-applied on every frame
-        _board, c['_grip'], c['_arm'], gaps = acting.read_tablet(rig, 'L')
+        _board, c['_grip'], c['_arm'], gaps = grip.read_tablet(rig, 'L')
         print(f"FAE_GRIP {c['cast']} read " + ' '.join(f'{k}={v}' for k, v in gaps.items()), flush=True)
         c['_grip_gaps'] = gaps
     elif carry:
