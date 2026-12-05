@@ -213,6 +213,57 @@
         }
       },
       "finishedAt": "2026-12-05T09:15:27.154Z"
+    },
+    {
+      "runId": "2026-12-05T09-18-22-395Z",
+      "startedAt": "2026-12-05T09:18:22.410Z",
+      "status": "succeeded",
+      "quality": "draft",
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 0.093
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.747
+        },
+        "render": {
+          "status": "done",
+          "seconds": 636.648
+        }
+      },
+      "scriptApproved": false,
+      "specHash": "f658cab23f9e93bc",
+      "engine": {
+        "engine": "0.3.0",
+        "git": "12b2844eb6bd",
+        "dirty": false,
+        "runtime": "945e988120ccf74a",
+        "node": "v22.23.5",
+        "engines": {
+          "story": "2.3.0",
+          "render": "2.4.0",
+          "character": "2.5.0",
+          "cycles": "0.6.0",
+          "audio": "2.0.0",
+          "editing": "1.2.1",
+          "qc": "2.3.0",
+          "models": "1.0.0"
+        }
+      },
+      "finishedAt": "2026-12-05T09:28:59.916Z"
+    },
+    {
+      "runId": "2026-12-05T10-25-25-340Z",
+      "startedAt": "2026-12-05T10:25:25.357Z",
+      "status": "running",
+      "quality": "draft",
+      "stages": {}
     }
   ]
 }
