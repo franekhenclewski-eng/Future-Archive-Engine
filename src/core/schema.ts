@@ -322,6 +322,17 @@ export const ProductionSpec = z.object({
   /** Narrative structure and story world used by the composer (absent for hand-written / legacy specs). */
   structure: z.string().optional(),
   world: z.string().optional(),
+  /**
+   * Versioned animation behaviour (Three.js runtime). Optional and without a default on purpose: a spec without it
+   * parses exactly as before (scriptHash, approvals and shot cache keys unchanged), and renders as before.
+   *   contact 1  legacy: layers after locomotion (the reach lean) rotate the hips, so planted feet slide
+   *   contact 2  planted feet: the feet stay where the stance put them; the legs absorb later layers (leg IK,
+   *              src/engines/character/runtime/contact.ts). Opt-in per film; changes frames of shots with a lean.
+   */
+  animation: z
+    .object({ contact: z.union([z.literal(1), z.literal(2)]).optional() })
+    .strict()
+    .optional(),
   shots: z.array(ShotSpec).min(1),
 });
 export type ProductionSpec = z.infer<typeof ProductionSpec>;

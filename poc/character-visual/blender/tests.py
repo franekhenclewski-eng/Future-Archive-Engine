@@ -641,8 +641,9 @@ def test_press_reaches_low_key():
 
 @test
 def test_parity_passes_restore():
-    """cycles/blender/parity.py: a plate and a matte rendered between two frames leave the scene as it was (the second
-    frame is pixel-identical to the first), and the matte classifies like the Three.js matte: character white (a
+    """cycles/blender/parity.py: a plate, a matte and each lighting experiment (shadows, direct, noemit, neutral)
+    rendered between two frames leave the scene as it was (the second frame is pixel-identical to the first; each
+    experiment changes its frame), and the matte classifies like the Three.js matte: character white (a
     see-through visor included), an opaque box in front black, a glass pane in front not drawn, background black."""
     import builder
     import parity
@@ -694,6 +695,19 @@ def test_parity_passes_restore():
         bpy.data.images.remove(img)
         return px
 
+    # an emissive panel beside the character (a screen) and a keyed exposure, for the lighting experiments
+    bpy.ops.mesh.primitive_plane_add(size=0.6, location=(-0.7, -0.3, chest.z), rotation=(math.radians(90), 0, math.radians(-30)))
+    screen = bpy.context.active_object
+    em = bpy.data.materials.new('screen')
+    em.use_nodes = True
+    em.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (0.2, 1.0, 0.3, 1)
+    em.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 20.0
+    screen.data.materials.append(em)
+    sc.frame_set(1)
+    sc.view_settings.exposure = 0.3
+    sc.view_settings.keyframe_insert('exposure', frame=1)
+    sample = {'exposure': 1.5, 'lights': [{'id': 'L', 'castShadow': False}]}
+
     rigs = {'operator': rig}
     f1 = render('f1')
     undo = parity._plate(rigs)
@@ -702,10 +716,24 @@ def test_parity_passes_restore():
     undo, counts = parity._matte(rigs, None)
     matte = render('matte')
     undo()
+    lit = {}
+    for name, make in (('shadows', lambda: parity._shadows(sample)), ('direct', parity._direct), ('noemit', lambda: parity._noemit(rigs)), ('neutral', lambda: parity._neutral(sample))):
+        undo = make()
+        if name == 'shadows':
+            assert not light.data.use_shadow, 'shadows: the light Three.js does not shadow still casts shadows'
+        if name == 'noemit':
+            assert not screen.visible_diffuse, 'noemit: the screen still lights by diffuse bounce'
+        if name == 'neutral':
+            assert sc.view_settings.view_transform == 'Khronos PBR Neutral' and abs(sc.view_settings.exposure - math.log2(1.5)) < 1e-6
+        lit[name] = render(name)
+        undo()
+        assert lit[name] != f1, f'{name}: the experiment changed nothing'
+    assert light.data.use_shadow and screen.visible_diffuse and sc.view_settings.view_transform == 'AgX'
     f2 = render('f2')
     assert f1 == f2, f'the scene changed: max diff {max(abs(a - b) for a, b in zip(f1, f2)):.4f}'
+    assert abs(sc.view_settings.exposure - 0.3) < 1e-6, 'keyed exposure not restored'
     assert plate != f1, 'the plate still shows the character'
-    assert counts['hidden'] == 1 and counts['occluders'] == 1, counts
+    assert counts['hidden'] == 1 and counts['occluders'] == 2, counts  # the box and the screen
     W, H = 60, 100
 
     def at(img, p):
@@ -719,7 +747,7 @@ def test_parity_passes_restore():
     assert at(matte, (0.9, 0, 1.0)) < 0.01, 'background not black'
     vals = set(round(v, 3) for v in matte[0::4])
     white = sum(1 for v in matte[0::4] if v > 0.5)
-    return f'restore exact ({len(f1) // 4} px), matte {white} px white, values {sorted(vals)[:2]}…{sorted(vals)[-1:]}, {counts}'
+    return f'restore exact ({len(f1) // 4} px) after plate, matte and {", ".join(lit)}; matte {white} px white, values {sorted(vals)[:2]}…{sorted(vals)[-1:]}, {counts}'
 
 if __name__ == '__main__':
     only = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []

@@ -36,7 +36,12 @@ export const CYCLES_ENTRY = 'render_contract.py';
  * renders never do — so editing parity-only code (parity.py, pose_source.py) does not invalidate cached shots.
  */
 export function cyclesSourceFiles(dir = PY_DIR, entry = CYCLES_ENTRY): string[] {
-  const local = new Set(fs.readdirSync(dir).filter((f) => f.endsWith('.py')).map((f) => f.slice(0, -3)));
+  const local = new Set(
+    fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.py'))
+      .map((f) => f.slice(0, -3)),
+  );
   const seen = new Set<string>();
   const queue = [entry.replace(/\.py$/, '')];
   while (queue.length) {

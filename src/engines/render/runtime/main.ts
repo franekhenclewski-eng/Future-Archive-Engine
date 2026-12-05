@@ -28,6 +28,7 @@ import { createEnvironmentProbe, type EnvironmentProbe } from './probe.js';
 import { prng } from '../../../core/math.js';
 import { POST_CONTROLS } from '../library/catalog.js';
 import { sampleFrame, exportSet, type DescribeState } from './describe.js';
+import type { FootSample } from '../../character/foot-contact.js';
 import { hideFromCamera } from './shadow-plate.js';
 import { renderMatte } from './matte.js';
 
@@ -107,6 +108,7 @@ async function load(payload: RuntimeShot) {
   await ensureFonts();
   const { width, height, samples } = payload.quality;
   const r = ensureRenderer(width, height);
+  r.toneMapping = payload.tone === 'neutral' ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
   if (current) {
     disposeScene(current.ctx.scene);
     current.ctx.materials.dispose();
@@ -147,7 +149,11 @@ async function load(payload: RuntimeShot) {
   const duration = shot.duration;
   const rig = createCameraRig(ctx, shot.camera, width / height, duration);
   ctx.scene.add(rig.camera);
-  const post = createPost(r, width, height, samples, ctx.scene, rig.camera, { ao: payload.quality.ao, dof: payload.quality.dof, raw: payload.post === 'raw' || payload.post === 'shadow-plate' || payload.post === 'matte' });
+  const post = createPost(r, width, height, samples, ctx.scene, rig.camera, {
+    ao: payload.quality.ao,
+    dof: payload.quality.dof,
+    raw: payload.post === 'raw' || payload.post === 'shadow-plate' || payload.post === 'matte',
+  });
   const probe = payload.quality.envMap ? createEnvironmentProbe(r, ctx) : null;
   const lights: THREE.Light[] = [];
   const hemis: THREE.HemisphereLight[] = [];
@@ -336,6 +342,36 @@ function poses(frame: number): Record<string, PoseSnapshot> {
   return out;
 }
 
+/**
+ * Ankle and toe world positions of every character at each of `frames` (procedural rig joints, which also drive the
+ * shared identity model), with the root (ground point) — for the foot-contact measurement (src/cli/foot-contact.ts).
+ */
+function feet(frames: number[]): Record<string, FootSample[]> {
+  if (!current) throw new Error('No shot loaded');
+  const out: Record<string, FootSample[]> = {};
+  const v = new THREE.Vector3();
+  const xyz = (o: THREE.Object3D | undefined): [number, number, number] => {
+    if (!o) throw new Error('character joint missing');
+    o.getWorldPosition(v);
+    return [v.x, v.y, v.z];
+  };
+  for (const f of frames) {
+    step(f / current.fps);
+    current.ctx.scene.traverse((o) => {
+      if (typeof o.userData?.cast !== 'string' || !o.name.startsWith('character:')) return;
+      (out[o.userData.cast] ??= []).push({
+        frame: f,
+        root: xyz(o),
+        heading: o.rotation.y,
+        L: { ankle: xyz(o.getObjectByName('ankleL')), toe: xyz(o.getObjectByName('toeL')) },
+        R: { ankle: xyz(o.getObjectByName('ankleR')), toe: xyz(o.getObjectByName('toeR')) },
+        ...(o.userData.contact ? { expect: { ...o.userData.contact } } : {}),
+      });
+    });
+  }
+  return out;
+}
+
 /** GLB (base64) of the static set at frame `frame`, without characters, lights or cameras. */
 async function exportSetAt(frame: number) {
   if (!current) throw new Error('No shot loaded');
@@ -352,10 +388,11 @@ declare global {
       sample: typeof sample;
       exportSet: typeof exportSetAt;
       poses: typeof poses;
+      feet: typeof feet;
       errors: () => string[];
       ready: boolean;
     };
   }
 }
 
-window.FAE = { load, render, inspect, sample, exportSet: exportSetAt, poses, errors: () => [...errors], ready: true };
+window.FAE = { load, render, inspect, sample, exportSet: exportSetAt, poses, feet, errors: () => [...errors], ready: true };

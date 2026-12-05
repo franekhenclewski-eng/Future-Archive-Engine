@@ -15,7 +15,8 @@ export interface StillRequest {
 }
 
 /** @param models cast id → identity asset name (see buildPayload); omitted = procedural characters
- *  @param post 'raw' = no bloom or grade (parity measurements) */
+ *  @param post 'raw' = no bloom or grade (parity measurements)
+ *  @param tone 'neutral' = parity lighting experiments (RuntimeShot.tone) */
 export async function renderStills(
   spec: ProductionSpec,
   requests: StillRequest[],
@@ -24,6 +25,7 @@ export async function renderStills(
   log: Logger,
   models?: Record<string, string>,
   post?: 'full' | 'raw' | 'shadow-plate' | 'matte',
+  tone?: 'neutral',
 ): Promise<string[]> {
   await ensureRuntimeBuilt(log);
   const timeline = buildTimeline(spec);
@@ -36,7 +38,7 @@ export async function renderStills(
       const shot = spec.shots.find((s) => s.id === r.shotId);
       if (!shot) throw new Error(`Unknown shot ${r.shotId}`);
       if (loaded !== shot.id) {
-        const d = await session.load(buildPayload(spec, shot, quality, models, post));
+        const d = await session.load(buildPayload(spec, shot, quality, models, post, tone));
         log.info('loaded', { shot: shot.id, meshes: d.drawCalls, triangles: d.triangles, unknownTracks: d.unknownTracks });
         loaded = shot.id;
       }

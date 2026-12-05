@@ -1,7 +1,7 @@
 /**
  * Cross-renderer parity check for the shared cinematic identities.
  *
- *   npx tsx src/cli/parity.ts [project=testbed-material-parity] [quality=preview] [S01:1 S02:1 ...] [--own-pose]
+ *   npx tsx src/cli/parity.ts [project=testbed-material-parity] [quality=preview] [S01:1 S02:1 ...] [--own-pose] [--lighting]
  *
  * For each listed shot (default: every shot at 1 s) it renders, at one frame and the same camera and light:
  *
@@ -22,6 +22,12 @@
  * The pose difference is measured on its own instead, Cycles against Cycles:
  *   cycles-own (+ plate, matte)   Cycles, procedural materials, Blender's own acting pose
  * `--own-pose` skips the shared pose (every Cycles pass then uses Blender's acting, as before).
+ *
+ * `--lighting` adds the controlled lighting comparison (doc 09 §9.2.6): one more Blender process renders the renderer
+ * pair's Cycles frame once per experiment, each changing one cause (shadow-casting lights, bounce light, emissive
+ * bounce, view transform; cycles/blender/parity.py modifiers), and Three.js renders once more with Khronos PBR
+ * Neutral. Each experiment reports the figure's and the head's luminance ratio and colour difference and the set's
+ * luminance ratio against Three.js; nothing in production changes.
  *
  * Blender runs twice per shot: one process renders own frame/plate/matte, then applies the shared pose and renders
  * frame/plate/matte again (FAE_PARITY_PASSES, cycles/blender/parity.py; each pass restores what it changed); a
@@ -50,12 +56,26 @@ import { ffmpeg } from '../lib/media/ffmpeg.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt, renderStills } from '../engines/render/host/index.js';
 import { PY_DIR, buildSceneContract, chooseDevice, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
-import { compareRenders, matteMask, type RenderSet, type RgbImage } from '../engines/qc/index.js';
+import { compareRenders, matteMask, setLuminanceRatio, type RenderSet, type RgbImage } from '../engines/qc/index.js';
 import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
 
 const args = process.argv.slice(2);
 const ownPose = args.includes('--own-pose');
-const [project = 'testbed-material-parity', q = 'preview', ...reqArgs] = args.filter((a) => a !== '--own-pose');
+const lighting = args.includes('--lighting');
+const [project = 'testbed-material-parity', q = 'preview', ...reqArgs] = args.filter((a) => !a.startsWith('--'));
+
+/**
+ * `--lighting`: the controlled lighting comparison. Each experiment changes one cause on the Cycles side (specification
+ * materials, the shared pose: the renderer pair) and is compared with the Three.js frame of the same tone mapping;
+ * `all` changes every cause at once. Read against the renderer pair: what moves the ratios towards 1 is a cause.
+ */
+const LIGHTING: Array<{ id: string; mods: string[]; why: string }> = [
+  { id: 'shadows', mods: ['shadows'], why: 'only the lights Three.js shadows cast shadows' },
+  { id: 'direct', mods: ['direct'], why: 'no bounce light (diffuse and glossy bounces 0)' },
+  { id: 'noemit', mods: ['noemit'], why: 'emissive set surfaces light nothing by bounce' },
+  { id: 'neutral', mods: ['neutral'], why: 'both renderers Khronos PBR Neutral at the same exposure' },
+  { id: 'all', mods: ['shadows', 'direct', 'noemit', 'neutral'], why: 'every cause above at once' },
+];
 const quality = q as QualityName;
 const log = new Logger('parity');
 
@@ -167,9 +187,17 @@ async function main() {
         threejsPlate: '',
         threejsMatte: '',
       };
+      const litRun = lighting
+        ? await blenderRun(
+            'cycles-lighting',
+            LIGHTING.map((v) => `${P}:frame+${v.mods.join('+')}`),
+            { ...poseEnv, FAE_CYCLES_SPEC_MATERIALS: '1' },
+          )
+        : null;
+      const litFiles = litRun ? Object.fromEntries(LIGHTING.map((v) => [v.id, litRun.copy(`${P}-frame+${v.mods.join('+')}`, `cycles-spec-${v.id}`)])) : {};
       const poseReport = main.report.poseSource ?? null;
-      const still = async (name: string, post: 'raw' | 'shadow-plate' | 'matte') => {
-        const [f] = await renderStills(spec, [{ shotId: id, time: frame / spec.format.fps }], QUALITY[quality], path.join(dir, name), log, shotModels(spec, id, models), post);
+      const still = async (name: string, post: 'raw' | 'shadow-plate' | 'matte', tone?: 'neutral') => {
+        const [f] = await renderStills(spec, [{ shotId: id, time: frame / spec.format.fps }], QUALITY[quality], path.join(dir, name), log, shotModels(spec, id, models), post, tone);
         const png = path.join(out, `${tag}_${name}.png`);
         fs.copyFileSync(f, png);
         return png;
@@ -201,15 +229,46 @@ async function main() {
       };
       const res: Record<string, unknown> = { material: pair('cycles', 'cyclesSpec'), renderer: pair('cyclesSpec', 'threejs'), total: pair('cycles', 'threejs') };
       if (!ownPose) res.pose = pair('cyclesOwn', 'cycles');
+      if (litRun) {
+        const neutral = await readRgb(await still('threejs-neutral', 'raw', 'neutral'), width, height);
+        const three = (v: { mods: string[] }): RenderSet => ({ frame: v.mods.includes('neutral') ? neutral : img.threejs, plate: img.threejsPlate, matte: img.threejsMatte });
+        // ratios Three.js / Cycles, as in the renderer pair (reference = Cycles)
+        const row = (cycles: RenderSet, threejs: RenderSet) => {
+          const m = compareRenders(cycles, threejs).metrics;
+          return {
+            luminanceRatio: m.luminanceRatio,
+            headLuminanceRatio: m.headLuminanceRatio,
+            colourDeltaE: m.colourDeltaE,
+            headColourDeltaE: m.headColourDeltaE,
+            setLuminanceRatio: setLuminanceRatio(cycles, threejs),
+          };
+        };
+        const table: Record<string, ReturnType<typeof row> & { why: string }> = { baseline: { ...row(set('cyclesSpec'), set('threejs')), why: 'the renderer pair as rendered' } };
+        for (const v of LIGHTING) {
+          const cyc: RenderSet = { frame: await readRgb(litFiles[v.id], width, height), plate: img.cyclesPlate, matte: img.cyclesMatte };
+          table[v.id] = { ...row(cyc, three(v)), why: v.why };
+        }
+        res.lighting = table;
+        console.log(`${tag} lighting (Three.js / Cycles-spec): figure lum, head lum, figure ΔE, head ΔE, set lum`);
+        for (const [k, r] of Object.entries(table))
+          console.log(
+            `${tag}   ${k.padEnd(9)} ${[r.luminanceRatio, r.headLuminanceRatio, r.colourDeltaE, r.headColourDeltaE, r.setLuminanceRatio].map((x) => x.toFixed(3).padStart(7)).join(' ')}   ${r.why}`,
+          );
+      }
       // silhouette overlay of the renderer pair: grey both, red Cycles only, green Three.js only
       await maskOverlay(img.cyclesMatte, img.threejsMatte, path.join(out, `${tag}_matte-overlay.png`));
       (report.shots as Record<string, unknown>)[id] = { frame, cast: shot.characters.map((c) => c.cast), poseSource: poseReport, ...res };
       const total = res.total as { failures?: unknown[]; error?: string };
       if (total.error || total.failures?.length) failed++;
       for (const [k, v] of Object.entries(res)) {
-        const x = v as { metrics?: Record<string, number>; failures?: { metric: string }[]; error?: string; method?: string; diagnosis?: { causes: { kind: string; detail: string }[]; plateMask?: { iou: number } } };
-        if (x.diagnosis)
-          for (const c of x.diagnosis.causes) console.log(`${tag} ${k.padEnd(8)}   ${c.kind}: ${c.detail}`);
+        const x = v as {
+          metrics?: Record<string, number>;
+          failures?: { metric: string }[];
+          error?: string;
+          method?: string;
+          diagnosis?: { causes: { kind: string; detail: string }[]; plateMask?: { iou: number } };
+        };
+        if (x.diagnosis) for (const c of x.diagnosis.causes) console.log(`${tag} ${k.padEnd(8)}   ${c.kind}: ${c.detail}`);
         console.log(
           `${tag} ${k.padEnd(8)} ${
             x.error ??

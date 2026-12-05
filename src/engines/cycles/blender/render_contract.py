@@ -591,7 +591,8 @@ def main():
 
     parity_report = None
     if parity is not None:
-        parity_report = parity.run(passes, rigs, fog, frames_dir, only[0], render_to)
+        sample = next((x for x in contract['samples'] if x['frame'] == only[0]), None)
+        parity_report = parity.run(passes, rigs, fog, frames_dir, only[0], render_to, sample)
         times = [v['seconds'] for v in parity_report['passes'].values()]
     else:
         for f in (only if only is not None else range(n)):

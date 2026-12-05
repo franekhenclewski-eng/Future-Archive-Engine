@@ -17,11 +17,20 @@ One Blender process renders every pass of a parity frame, in order, from one bui
             matte    object-ID mask: characters flat white, opaque set surfaces flat black (they still hide what is
                      behind them), see-through set surfaces, lights, fog, world and post left out — the same
                      classification as the Three.js matte (render/runtime/matte.ts)
+      modifiers (lighting experiments, `--lighting`; one cause at a time, appended to a mode: `shared:frame+shadows`)
+            shadows  only the lights Three.js shadows (`castShadow` in the contract) cast shadows; Cycles shadows all
+            direct   no diffuse or glossy bounces: direct light and the world only (Three.js has no bounce light)
+            noemit   emissive set surfaces (screens, LED panels) light nothing by diffuse bounce (Three.js emission
+                     lights nothing)
+            neutral  view transform Khronos PBR Neutral at exposure log2(E), matching Three.js NeutralToneMapping at
+                     the same exposure (the Three.js side renders with RuntimeShot.tone 'neutral'), instead of AgX vs
+                     ACES Filmic
   FAE_POSE_FILE       pose.json from the Three.js session (needed by `shared` passes)
 
 Every pass restores what it changed, so a pass renders exactly what a process of its own would (checked by
 `test_parity_passes_restore` in poc/character-visual/blender/tests.py).
 """
+import math
 import os
 
 import bpy
@@ -30,6 +39,7 @@ import pose_source
 
 POSES = ('own', 'shared')
 MODES = ('frame', 'plate', 'matte')
+MODIFIERS = ('shadows', 'direct', 'noemit', 'neutral')
 MATTE_STRENGTH = 10.0  # emission well above 1 so any view transform or exposure clips it to white
 
 
@@ -37,8 +47,9 @@ def parse(spec):
     passes = []
     for item in (x.strip() for x in spec.split(',') if x.strip()):
         p, _, m = item.partition(':')
-        if p not in POSES or m not in MODES:
-            raise SystemExit(f'FAE_PARITY_PASSES: bad pass {item!r} (pose {POSES}, mode {MODES})')
+        mode, *mods = m.split('+')
+        if p not in POSES or mode not in MODES or any(x not in MODIFIERS for x in mods) or len(set(mods)) != len(mods):
+            raise SystemExit(f'FAE_PARITY_PASSES: bad pass {item!r} (pose {POSES}, mode {MODES}, modifiers {MODIFIERS})')
         passes.append((p, m))
     if not passes:
         raise SystemExit('FAE_PARITY_PASSES is empty')
@@ -170,10 +181,85 @@ def _matte(rigs, fog):
     return run_undo, counts
 
 
+# ---------------------------------------------------------------- lighting experiments
+
+def _shadows(sample):
+    """Only the lights Three.js shadows cast shadows (contract sample of the frame: castShadow per light id)."""
+    cast = {ls['id']: bool(ls.get('castShadow')) for ls in sample['lights']}
+    undo = []
+    for o in bpy.context.scene.objects:
+        if o.type == 'LIGHT' and o.name in cast and o.data.use_shadow and not cast[o.name]:
+            o.data.use_shadow = False
+            undo.append(lambda o=o: setattr(o.data, 'use_shadow', True))
+    print(f'FAE_PARITY_SHADOWS kept={sum(cast.values())} switched_off={len(undo)}', flush=True)
+    return lambda: [u() for u in undo]
+
+
+def _direct():
+    cy = bpy.context.scene.cycles
+    saved = (cy.diffuse_bounces, cy.glossy_bounces)
+    cy.diffuse_bounces, cy.glossy_bounces = 0, 0
+
+    def undo():
+        cy.diffuse_bounces, cy.glossy_bounces = saved
+    return undo
+
+
+def emissive(mat):
+    """A material that emits light (an Emission node or a Principled BSDF with emission, of a non-black colour)."""
+    if mat is None or not mat.use_nodes:
+        return False
+    for n in mat.node_tree.nodes:
+        if n.type == 'EMISSION':
+            c, k = n.inputs['Color'], n.inputs['Strength']
+        elif n.type == 'BSDF_PRINCIPLED':
+            c, k = n.inputs['Emission Color'], n.inputs['Emission Strength']
+        else:
+            continue
+        if (k.is_linked or k.default_value > 0) and (c.is_linked or max(c.default_value[:3]) > 0):
+            return True
+    return False
+
+
+def _noemit(rigs):
+    character = set().union(*(worn(r) for r in rigs.values()))
+    undo = []
+    for o in bpy.context.scene.objects:
+        if o in character or o.type != 'MESH' or not o.visible_diffuse:
+            continue
+        if any(emissive(s.material) for s in o.material_slots):
+            o.visible_diffuse = False
+            undo.append(lambda o=o: setattr(o, 'visible_diffuse', True))
+    print(f'FAE_PARITY_NOEMIT objects={len(undo)}', flush=True)
+    return lambda: [u() for u in undo]
+
+
+def _neutral(sample):
+    """Khronos PBR Neutral at exposure log2(E) (Three.js NeutralToneMapping multiplies by E, no 0.6 pre-scale)."""
+    sc = bpy.context.scene
+    vs = sc.view_settings
+    curves = []
+    ad = sc.animation_data
+    if ad and ad.action:
+        curves = [fc for fc in ad.action.fcurves if fc.data_path == 'view_settings.exposure' and not fc.mute]
+    saved = (vs.view_transform, vs.look, vs.exposure)
+    for fc in curves:
+        fc.mute = True  # the keyed AgX exposure would override the value set here
+    vs.view_transform, vs.look = 'Khronos PBR Neutral', 'None'
+    vs.exposure = math.log2(max(sample['exposure'], 1e-3))
+
+    def undo():
+        for fc in curves:
+            fc.mute = False
+        vs.view_transform, vs.look, vs.exposure = saved
+    return undo
+
+
 # ---------------------------------------------------------------- driver
 
-def run(passes, rigs, fog, frames_dir, frame, render_frame):
-    """Render `passes` (parse()) at `frame`. `render_frame(path)` renders the current scene to a PNG.
+def run(passes, rigs, fog, frames_dir, frame, render_frame, sample=None):
+    """Render `passes` (parse()) at `frame`. `render_frame(path)` renders the current scene to a PNG; `sample` is the
+    contract's sample of the frame (lights, exposure; needed by the `shadows` and `neutral` modifiers).
     Returns the report block: pose source per cast, matte counts, seconds per pass."""
     report = {'passes': {}, 'poseSource': None}
     shared_applied = False
@@ -190,15 +276,22 @@ def run(passes, rigs, fog, frames_dir, frame, render_frame):
                 report['poseSource'][cast] = pose_source.apply(rig, snaps[cast], frame)
             shared_applied = True
         bpy.context.scene.frame_set(frame + 1)
-        undo, info = (lambda: None), None
-        if m == 'plate':
-            undo = _plate(rigs)
-        elif m == 'matte':
-            undo, info = _matte(rigs, fog)
+        mode, *mods = m.split('+')
+        undos, info = [], None
+        if mode == 'plate':
+            undos.append(_plate(rigs))
+        elif mode == 'matte':
+            u, info = _matte(rigs, fog)
+            undos.append(u)
+        for x in mods:
+            if x in ('shadows', 'neutral') and sample is None:
+                raise SystemExit(f'parity modifier {x} needs the contract sample of the frame')
+            undos.append({'shadows': lambda: _shadows(sample), 'direct': _direct, 'noemit': lambda: _noemit(rigs), 'neutral': lambda: _neutral(sample)}[x]())
         out_dir = os.path.join(frames_dir, f'{p}-{m}')
         os.makedirs(out_dir, exist_ok=True)
         seconds = render_frame(os.path.join(out_dir, f'f{frame:04d}.png'))
-        undo()
+        for u in reversed(undos):
+            u()
         report['passes'][f'{p}-{m}'] = {'seconds': seconds, **({'matte': info} if info else {})}
         print(f'FAE_PARITY_PASS {p}-{m} {seconds:.2f}s', flush=True)
     return report

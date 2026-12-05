@@ -33,11 +33,15 @@ export interface RuntimeShot {
   quality: QualityProfile;
   /** cast id → URL of the identity's shared model (cinematic identities; absent = procedural character) */
   models?: Record<string, string>;
-  /** 'raw': no bloom and no archive grade, only tone mapping (cross-renderer parity measurements); default full */
   /** raw: no bloom or grade (parity); shadow-plate: raw, and the characters cast shadows but the camera does not
    *  see them (parity plates: frame minus plate = the character alone); matte: object-ID mask of the characters
    *  (white characters, black opaque set, nothing else — runtime/matte.ts) */
   post?: 'full' | 'raw' | 'shadow-plate' | 'matte';
+  /** foot contact model (spec animation.contact); absent = 1, legacy */
+  contact?: 2;
+  /** parity lighting experiments only (src/cli/parity.ts --lighting): Khronos PBR Neutral instead of ACES Filmic,
+   *  the view transform Cycles can match exactly; never used by a production render */
+  tone?: 'neutral';
 }
 
 export type Updater = (t: number, ctx: BuildContext) => void;

@@ -37,7 +37,9 @@ export function visualShotKey(spec: ProductionSpec, shotId: string, runtimeHash:
   const renderFrames = buildTimeline(spec).shots[idx].renderFrames;
   const cast = shot.characters.map((c) => characters[spec.cast.find((m) => m.id === c.cast)?.character ?? ''] ?? c.cast);
   // the runtime seed depends on the shot index (buildPayload)
-  const base = { v: 2, visual, renderFrames, cast, runtimeHash, quality, fps: spec.format.fps, seed: spec.seed, idx };
+  // the contact model only when it is not the legacy one, so keys of existing films are unchanged
+  const contact = spec.animation?.contact === 2 ? { contact: 2 } : {};
+  const base = { v: 2, visual, renderFrames, cast, runtimeHash, quality, fps: spec.format.fps, seed: spec.seed, idx, ...contact };
   return hashJson(backend ? { ...base, backend } : base);
 }
 

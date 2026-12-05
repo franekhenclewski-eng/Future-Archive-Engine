@@ -1,6 +1,6 @@
 /** Cross-renderer parity metrics (src/engines/qc/parity.ts) on synthetic images with known answers. */
 import { describe, expect, it } from 'vitest';
-import { characterMask, compareRenders, fillHoles, largeComponents, type RgbImage } from '../src/engines/qc/parity.js';
+import { characterMask, compareRenders, fillHoles, largeComponents, setLuminanceRatio, type RgbImage } from '../src/engines/qc/parity.js';
 
 const W = 60;
 const H = 100;
@@ -139,10 +139,12 @@ function matte(fig: Px): RgbImage {
 
 describe('parity: matte silhouettes (object-ID masks)', () => {
   // a figure whose lower half is the colour of the wall behind it (a dark suit part in a dim set)
-  const darkLegs = (x0 = 20): Px => (x, y) => {
-    const f = figure([200, 200, 205], [180, 170, 160], { x0 })(x, y);
-    return f && y > 50 && y <= 80 ? [60, 60, 70] : f;
-  };
+  const darkLegs =
+    (x0 = 20): Px =>
+    (x, y) => {
+      const f = figure([200, 200, 205], [180, 170, 160], { x0 })(x, y);
+      return f && y > 50 && y <= 80 ? [60, 60, 70] : f;
+    };
   const full = (x0 = 20): Px => figure([200, 200, 205], [180, 170, 160], { x0 });
   const lit = { frame: scene(full()), plate, matte: matte(full()) };
   const dim = { frame: scene(darkLegs()), plate, matte: matte(full()) };
@@ -172,5 +174,30 @@ describe('parity: matte silhouettes (object-ID masks)', () => {
   it('uses the plate masks unless both sides have a matte', () => {
     expect(compareRenders(lit, { frame: dim.frame, plate }).method).toBe('plate');
     expect(() => compareRenders(lit, { ...dim, matte: { width: 2, height: 2, data: new Uint8Array(12) } })).toThrow(/sizes differ/);
+  });
+});
+
+describe('parity: set luminance (lighting experiments)', () => {
+  const fig = figure([200, 200, 205], [180, 170, 160]);
+  /** the same scene with the set (not the figure) scaled by k in linear light */
+  const relit = (k: number): RgbImage => {
+    const img = scene(fig);
+    const lin = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+    const enc = (l: number) => Math.round(255 * (l <= 0.0031308 ? 12.92 * l : 1.055 * l ** (1 / 2.4) - 0.055));
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        if (fig(x, y)) continue;
+        const i = (y * W + x) * 3;
+        for (let c = 0; c < 3; c++) img.data[i + c] = enc(Math.min(1, lin(img.data[i + c]) * k));
+      }
+    return img;
+  };
+
+  it('measures how the room changes outside both figures, independent of the figure', () => {
+    const m = matte(fig);
+    const ref = { frame: scene(fig), plate, matte: m };
+    expect(setLuminanceRatio(ref, { frame: relit(0.5), plate, matte: m })).toBeCloseTo(0.5, 1);
+    expect(setLuminanceRatio(ref, { frame: relit(1), plate, matte: m })).toBeCloseTo(1, 6);
+    expect(() => setLuminanceRatio({ frame: ref.frame, plate }, ref)).toThrow(/matte/);
   });
 });

@@ -57,10 +57,7 @@ export interface ParityResult {
 }
 
 /** Why a comparison differs: one entry per kind of difference found. */
-export type ParityCause =
-  | { kind: 'geometry'; detail: string }
-  | { kind: 'segmentation'; detail: string }
-  | { kind: 'shading'; detail: string };
+export type ParityCause = { kind: 'geometry'; detail: string } | { kind: 'segmentation'; detail: string } | { kind: 'shading'; detail: string };
 
 export interface ParityDiagnosis {
   /** the frame-minus-plate masks against the mattes (method 'matte' only) */
@@ -342,6 +339,26 @@ function shadowDarkening(frame: ReturnType<typeof linearise>, plate: ReturnType<
       p += plate.lum[i];
     }
   return p > 0 ? 1 - f / p : 0;
+}
+
+/**
+ * Mean linear luminance of the set (every pixel outside both characters' mattes) in `cand` over `ref`: how a lighting
+ * change moves the room, beside how it moves the figure (compareRenders' luminanceRatio). Needs mattes on both sides.
+ */
+export function setLuminanceRatio(ref: RenderSet, cand: RenderSet): number {
+  if (!ref.matte || !cand.matte) throw new Error('setLuminanceRatio needs a matte on both sides');
+  const a = matteMask(ref.matte);
+  const b = matteMask(cand.matte);
+  const A = linearise(ref.frame).lum;
+  const B = linearise(cand.frame).lum;
+  let sa = 0;
+  let sb = 0;
+  for (let i = 0; i < a.length; i++)
+    if (!a[i] && !b[i]) {
+      sa += A[i];
+      sb += B[i];
+    }
+  return sa > 1e-9 ? sb / sa : sb > 1e-9 ? Infinity : 1;
 }
 
 export function compareRenders(ref: RenderSet, cand: RenderSet, limits = PARITY_LIMITS): ParityResult {
