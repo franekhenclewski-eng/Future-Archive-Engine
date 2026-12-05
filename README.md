@@ -160,4 +160,5 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTUR
 - [docs/CAMERA.md](docs/CAMERA.md), [docs/ASSET_STRATEGY.md](docs/ASSET_STRATEGY.md)
 - [docs/HOWTO.md](docs/HOWTO.md) — step-by-step recipes (new film, change a line, fix a dark shot, recorded VO, local LLM, retitle)
 - [docs/PERFORMANCE.md](docs/PERFORMANCE.md) — where the time goes, measured
+- [docs/RENDER_BASELINE.md](docs/RENDER_BASELINE.md) — reference scene suite: both backends, settings, timings, memory
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/TESTING.md](docs/TESTING.md), [docs/CONFIGURATION.md](docs/CONFIGURATION.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md), [CHANGELOG.md](CHANGELOG.md)

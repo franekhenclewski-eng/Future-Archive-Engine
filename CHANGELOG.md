@@ -28,7 +28,8 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
   its scene mapped bone rotations up to 180° wrong (hybrid testbed: tablet at the wrong angle). Now in armature
   space; regression in `test_identity_reference_pose`. Hybrid testbed parity results in doc 09 §9.2.4.
 - Visual/rendering baseline: `testbeds/testbed-reference-suite` (lab, suit, visor, metal and glass, volumetric
-  corridor) and `src/cli/baseline.ts` (both backends, settings, timings, memory).
+  corridor) and `src/cli/baseline.ts` (both backends, settings, timings, memory); recorded in
+  docs/RENDER_BASELINE.md.
 - Scene contract 1.1.0: shared bloom, export notes, Three.js ambient probe carried to Cycles; custom-shader meshes
   are left out of the set export and reported instead of arriving as opaque white.
 
