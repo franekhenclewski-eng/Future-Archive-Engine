@@ -39,8 +39,12 @@ def _w(rig, bone, end='head'):
 
 
 def _palm_across(rig, s):
-    """Index knuckle minus little-finger knuckle (world): points to the front of the hand when the palm faces in."""
-    return _w(rig, f'finger2-1.{s}') - _w(rig, f'finger5-1.{s}')
+    """Index knuckle minus little-finger knuckle in the rig's own frame (the model faces -Y): points to the front of
+    the hand when the palm faces in. Armature space, not world: a rig turned in its scene (a parity frame of a
+    character facing the camera) must get the same P0 — in world space the palm twist came out up to 180 degrees
+    wrong and the pose mapping K with it (pose_source.py)."""
+    b = rig.pose.bones
+    return b[f'finger2-1.{s}'].head - b[f'finger5-1.{s}'].head
 
 
 def reference_pose(rig):

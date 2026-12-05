@@ -13,7 +13,7 @@ import time
 import traceback
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -442,6 +442,19 @@ def test_identity_reference_pose():
         assert th.z < -0.9, f'{s} thumb not along the palm: {tuple(round(x, 3) for x in th)}'
         hip, an = w(rig, f'upperleg01.{s}'), w(rig, f'lowerleg02.{s}', 'tail')
         assert (an - hip).normalized().z < -0.99, f'{s} leg not straight'
+    # the same P0 for a rig turned in its scene (armature space; it was measured in world space, wrong when turned)
+    p0 = {pb.name: pb.matrix.copy() for pb in rig.pose.bones}
+    saved = rig.matrix_world.copy()
+    rig.matrix_world = Matrix.Rotation(math.pi, 4, 'Z') @ saved
+    identity_asset.reference_pose(rig)
+    bpy.context.view_layer.update()
+    turned_deg = max(math.degrees((p0[pb.name].to_quaternion().rotation_difference(pb.matrix.to_quaternion())).angle) for pb in rig.pose.bones)
+    turned_mm = max((p0[pb.name].translation - pb.matrix.translation).length for pb in rig.pose.bones) * 1000
+    assert turned_deg < 0.5 and turned_mm < 1, f'P0 depends on the rig turn: {turned_deg:.1f} deg, {turned_mm:.1f} mm'
+    rig.matrix_world = saved
+    identity_asset.reference_pose(rig)
+    acting.ground_all(rig)
+    bpy.context.view_layer.update()
     m = identity_asset.measure(rig, body, rec)
     H = m['height']
     assert abs(m['bodyMeshHeight'] - H) < 0.03, (m['bodyMeshHeight'], H)
