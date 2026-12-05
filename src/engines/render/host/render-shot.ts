@@ -150,7 +150,7 @@ export function buildPayload(
     quality,
     ...(urls ? { models: urls } : {}),
     ...(post && post !== 'full' ? { post } : {}),
-    ...(spec.animation?.contact === 2 ? { contact: 2 as const } : {}),
+    ...(spec.animation?.contact === 2 || spec.animation?.contact === 3 ? { contact: spec.animation.contact } : {}),
     ...(experiment ? { experiment } : {}),
     ...(look ? { look } : {}),
   };

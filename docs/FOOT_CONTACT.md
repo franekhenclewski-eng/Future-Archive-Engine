@@ -1,4 +1,4 @@
-# Foot contact — measurement, contact model 2 and open items
+# Foot contact — measurement, contact models 2 and 3, open items
 
 Three.js characters slid their feet whenever a layer above the walk moved the pelvis or the hips. The first case
 found was the reach lean: the left foot moved forward by 0.134 m at full lean (doc 09, hybrid testbed). This document
@@ -6,6 +6,7 @@ describes:
 
 - how foot slide is measured;
 - the general fix (contact model 2, opt-in per film);
+- locomotion and transitions (contact model 3, opt-in per film);
 - the regression cases and their numbers;
 - what is still open.
 
@@ -14,6 +15,8 @@ describes:
 ```bash
 npx tsx src/cli/foot-contact.ts [--json out.json]
 ```
+
+Every case is measured in contact models 1, 2 and 3.
 
 The tool builds one 3 s shot per case in memory (testbed-material-parity's lab set and the operator; nothing on
 disk changes). It samples every frame's ankles and toes through the runtime's `FAE.feet` and measures each foot once
@@ -39,8 +42,9 @@ For each contact interval the tool reports:
 
 Heights are taken relative to the character's ground point, so raised floors work.
 
-The tool gates only cases that list planted feet. Contact model 2 must keep every such foot within **10 mm**
-(`DRIFT_LIMIT`). Exit code 1 if it does not.
+The tool gates only cases that list planted feet, per model: model 2 the standing and acting cases, model 3 those
+plus walking, turning, kneel and crouch. Every gated foot must stay within **10 mm** (`DRIFT_LIMIT`) during expected
+contact. Exit code 1 if one does not.
 
 ## Contact model 2 (`animation.contact: 2` in the spec)
 
@@ -120,14 +124,68 @@ A first version of model 2 pinned kneel's left foot. That pulled both knees to t
 its left foot steps forward on purpose. Both of kneel's feet are now released. At full kneel the two models give the
 same pose.
 
-## Open items (not fixed by contact model 2)
+## Contact model 3 (`animation.contact: 3` in the spec)
 
-- **Walking: 157 mm drift during the flat-foot phase.** The walk cycle's leg swing does not match the travel speed.
-  Fixing this needs stride-matched phase or a foot lock across the stance phase, with a blended release; without the
-  blend, the foot pops at toe-off.
-- **Turning in place: 111 mm.** Stepping is the walk cycle driven by the heading, with no step targets.
-- **Kneel and crouch-inspect transitions slide the feet.** Kneel moves 82–102 mm in model 2 (only partly pinned
-  during the blend) and 218–272 mm in model 1. Neither clip has a lifted step; a proper fix is a stepping
-  transition.
+Model 3 is model 2 plus locomotion and transitions. It is implemented in the controller (`character.ts`, the pure
+lock curve in `contact.ts stanceLockWeight`) and is versioned like model 2: optional, no default, part of the shot
+cache key only when set, not used by any film.
+
+**Stance lock (walking, turning in place).** Each foot is locked to the world through the flat part of its stance
+phase. The walk clip has the foot flat between cycle positions 0.09 and 0.42; the lock ramps in from 0.06 and is
+released, blended, by 0.48 (toe-off), so the foot does not pop. The plant is where the base stance (idle +
+locomotion) put the ankle at the moment the flat phase began. The animation is a pure function of time, so the
+plant is found by evaluating the stance at that moment (bisection on the gait phase): any frame renders the same
+without state, and plants are cached per step. Turning in place uses the same lock on the turn-step phase, in either
+direction.
+
+**Starts and stops.**
+- Start: the foot that is in its stance when stepping begins stays on its standing plant until its toe-off; the
+  leading foot makes a lifted first step (5 cm arc) to its first flat phase.
+- Stop: when stepping ends, both feet settle in 0.5 s from where they were locked to the standing pose; a foot that
+  has to move more than 3 cm makes a lifted step (6 cm arc).
+
+**Kneel and crouch (root motion).**
+- Kneel is a lunge. In models 1–2 the clip slides the kneeling (right) foot 0.27 m back and the stepping (left) foot
+  forward. Model 3 moves the body instead (root motion, horizontal): the kneeling foot stays where it stood, and the
+  clip's foot travel becomes the left foot's step, lifted 8 cm at mid-transition. The figure therefore ends about
+  0.27 m further forward than in models 1–2.
+- Crouch-inspect: the body moves by the mean of the two feet's travel and both feet are held horizontally (height
+  and orientation from the clip: the squat goes onto the toes).
+
+Plants without an orientation (`FootPlant.quat` absent) hold a foot's position but keep the orientation the clip
+gave it; the IK (`pinFeet`) is shared with model 2.
+
+**Expected contact in model 3** is model 3's own schedule: a foot is expected on the floor while it is locked at full
+weight, through the whole kneel except the stepping foot between its plant and the kneel, through the crouch, and
+outside the settle step.
+
+### Measurements (2026-12-05, draft quality, operator, 90 frames per case)
+
+Largest drift during expected contact (mm, L · R). Model 3 gates walk, turn, kneel and crouch at 10 mm, in addition
+to every case model 2 gates.
+
+| Case | Model 1 | Model 2 | Model 3 |
+|---|---|---|---|
+| stand (idle) | 1.7 · 1.7 | 1.7 · 1.7 | 1.7 · 1.7 |
+| walk 1.6 m | 157.2 · 111.7 | 157.2 · 111.7 | **9.1 · 1.2** |
+| turn in place 180° | 111.2 · 51.6 | 111.2 · 51.6 | **1.7 · 1.5** |
+| lean, press, operate, examine, startle, recoil (all headings, raised floor) | 18.7–340.6 | 1.7 · 1.7 | 1.7 · 1.7 |
+| crouch-inspect | 98.2 · 68.8 | 36.9 · 25.9 | **1.7 · 1.7** |
+| kneel | 217.6 · 272.0 | 81.8 · 102.3 | **1.7 · 1.7** |
+
+The 9.1 mm of the walk is the last frames of a stance in which the leg runs out of reach and the heel rises (the
+ankle lifts from 89 to 116 mm): a heel-rise / toe pivot would remove it. Models 1 and 2 are unchanged to the tenth
+of a millimetre (the controller's locomotion layer was refactored into `gaitAt` without changing a value).
+
+**Frames inspected.** Side views of kneel (t = 0.3, 0.5, 0.7, 2.0 s), crouch (0.5, 2.0 s) and walk (0.5, 0.8, 1.2,
+2.2, 2.6 s) in models 1 and 3: the kneel's back foot stays put and the knee reaches the floor, the front foot steps;
+the walk's last frame of stepping shows the settle step; poses are otherwise the same.
+
+## Open items
+
+- **Walk heel rise:** see above.
+- **Model 3 changes staging of kneels** (root motion): a production that turns it on should check kneel framing.
+- Models 1 and 2 keep their walking (157 mm), turning (111 mm) and kneel/crouch slides: they are the legacy
+  behaviour of every existing film; model 3 is the fix, opt-in.
 - **Cycles' own acting** (`acting.py`, `locomotion.py`) has its own foot lock (`test_walk_footlock_and_knees`) and is
   not measured by this tool. Through the parity shared pose, Cycles draws whatever Three.js produces.

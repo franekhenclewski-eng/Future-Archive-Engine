@@ -17,6 +17,7 @@ export const GRIPS: Record<string, HandPose> = {
   hold: [0.78, 0.74, 0.75, 0.05], // cylinder grip (flashlight, tool, handle)
   flat: [0.18, 0.15, 0.35, 0.05], // supporting a tablet / clipboard from below
   pinch: [0.85, 0.48, 0.62, 0], // small object between thumb and index
+  edge: [0.5, 0.35, 0.95, 0], // the edge of a board between the fingers and the thumb (tablet carried at the side)
   point: [0.95, 0, 0.75, 0],
   spread: [0.05, 0.05, 0.1, 1],
   hover: [0.4, 0.15, 0.4, 0.2], // over a keyboard / panel

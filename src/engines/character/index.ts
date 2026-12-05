@@ -8,3 +8,4 @@ export { evaluateLocomotion, footstepTimes, STEP_LENGTH, DEFAULT_WALK_SPEED } fr
 export { identityHash, stableJson, cinematicIdentities, cinematicIdentitiesJson, IDENTITIES_FILE, type CinematicIdentityRecord } from './identity.js';
 export { seatedLegs, seatedShoulder, HIP_ABOVE_SEAT, REACH_LEAN, reachLean, reachLeanFactor, TORSO_PITCH_PER_LEAN, leanedShoulderOffset, type LegChain, type SeatedLegs } from './posture.js';
 export { measureFootContact, type FootSample, type FootContactResult } from './foot-contact.js';
+export { TABLET_GRIPS, LEGACY_TABLET_GRIP, tabletGrip, type TabletGrip, type GripContract } from './interaction.js';

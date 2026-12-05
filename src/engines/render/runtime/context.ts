@@ -41,7 +41,7 @@ export interface RuntimeShot {
   /** look components of the shot (spec `look`, src/core/look); absent = the production look, unchanged */
   look?: ResolvedLook;
   /** foot contact model (spec animation.contact); absent = 1, legacy */
-  contact?: 2;
+  contact?: 2 | 3;
   /** parity lighting experiments only (src/cli/parity.ts --lighting); never set by a production render */
   experiment?: LightingExperiment;
 }

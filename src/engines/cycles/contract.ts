@@ -64,6 +64,7 @@ export function resolveCharacters(spec: ProductionSpec, shot: ShotSpec, frames: 
       gait: def.gait,
       cinematic: def.cinematic,
       holding: c.holding,
+      ...(c.grip ? { grip: c.grip } : {}),
       actions: c.actions.map((a) => ({
         type: a.clip,
         start: a.start,

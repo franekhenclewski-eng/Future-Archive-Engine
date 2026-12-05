@@ -1,7 +1,12 @@
 /** Foot contact: planted-feet leg IK (character/runtime/contact.ts) and the foot-slide measurement (foot-contact.ts). */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { captureFeet, legsChanged, pinFeet } from '../src/engines/character/runtime/contact.js';
+import { captureFeet, legsChanged, pinFeet, stanceLockWeight } from '../src/engines/character/runtime/contact.js';
+import { parseProductionSpec } from '../src/core/schema.js';
+import { buildPayload } from '../src/engines/render/host/index.js';
+import { QUALITY } from '../src/engines/render/index.js';
+import { visualShotKey } from '../src/pipeline/cache.js';
+import { clone, loadArchive001 } from './helpers.js';
 import { restPose, type JointName } from '../src/engines/character/runtime/clips.js';
 import { measureFootContact, type FootSample, type Vec3 } from '../src/engines/character/foot-contact.js';
 
@@ -143,5 +148,50 @@ describe('foot contact: slide measurement', () => {
     const [L] = measureFootContact(s, 30);
     expect(L.intervals).toBe(2);
     expect(L.slide).toBeCloseTo(0.02, 9);
+  });
+});
+
+describe('foot contact model 3', () => {
+  it('locks a foot through the flat part of its stance and releases it blended', () => {
+    expect(stanceLockWeight(0)).toBe(0);
+    expect(stanceLockWeight(0.06)).toBe(0);
+    expect(stanceLockWeight(0.09)).toBe(1);
+    expect(stanceLockWeight(0.3)).toBe(1);
+    expect(stanceLockWeight(0.42)).toBe(1);
+    expect(stanceLockWeight(0.45)).toBeGreaterThan(0);
+    expect(stanceLockWeight(0.45)).toBeLessThan(1);
+    expect(stanceLockWeight(0.48)).toBe(0);
+    expect(stanceLockWeight(0.8)).toBe(0);
+    // continuous: no step between neighbouring samples larger than the ramp allows
+    for (let x = 0; x < 1; x += 0.001) expect(Math.abs(stanceLockWeight(x + 0.001) - stanceLockWeight(x))).toBeLessThan(0.06);
+  });
+
+  it('holds a foot horizontally and keeps the posed orientation when the plant has none (kneel, crouch)', () => {
+    const { root, J } = legs(0.7);
+    const plants = captureFeet(root, J);
+    lean(J);
+    // the clip puts the foot on its toes: rotate the ankle, then hold only its horizontal position
+    J.ankleL.rotation.x = 0.5;
+    root.updateMatrixWorld(true);
+    const before = pos(J.ankleL);
+    const target = new THREE.Vector3(plants.L.ankle.x, before.y, plants.L.ankle.z);
+    pinFeet(root, J, { L: { ankle: target }, R: plants.R }, { L: 1, R: 1 });
+    expect(pos(J.ankleL).distanceTo(target)).toBeLessThan(1e-4);
+    // the foot's world orientation is what the pose gave it before the leg was solved (not the planted one)
+    expect(J.ankleL.getWorldQuaternion(new THREE.Quaternion()).angleTo(plants.L.quat)).toBeGreaterThan(0.3);
+    expect(pos(J.ankleR).distanceTo(plants.R.ankle)).toBeLessThan(1e-4);
+  });
+
+  it('is opt-in: the spec field accepts 3, the payload and the cache key carry it only when set', () => {
+    const spec = loadArchive001();
+    expect(spec.animation).toBeUndefined();
+    const s3 = parseProductionSpec({ ...clone(spec), animation: { contact: 3 } });
+    expect(() => parseProductionSpec({ ...clone(spec), animation: { contact: 4 } })).toThrow();
+    const shot = spec.shots[0];
+    expect('contact' in buildPayload(spec, shot, QUALITY.preview)).toBe(false);
+    expect(buildPayload(s3, s3.shots[0], QUALITY.preview).contact).toBe(3);
+    const k = (x: typeof spec) => visualShotKey(x, shot.id, 'r', 'preview');
+    expect(k(s3)).not.toBe(k(spec));
+    expect(k(parseProductionSpec({ ...clone(spec), animation: { contact: 2 } }))).not.toBe(k(s3));
   });
 });

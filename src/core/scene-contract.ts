@@ -15,7 +15,7 @@
 import { z } from 'zod';
 import { Vec3 } from './schema.js';
 
-export const SCENE_CONTRACT_VERSION = '1.2.0';
+export const SCENE_CONTRACT_VERSION = '1.3.0';
 
 /** Costume systems the cinematic (Blender) character builder implements. */
 export const CINEMATIC_SYSTEMS = ['sealed-suit'] as const;
@@ -135,6 +135,8 @@ export const ContractCharacter = z.object({
   gait: z.number().positive(),
   cinematic: CinematicCharacter,
   holding: z.string(),
+  /** Since 1.3.0: tablet grip named by the spec (character/interaction.ts); absent = the adapter's legacy grip (carry). */
+  grip: z.enum(['read', 'carry']).optional(),
   actions: z.array(ResolvedAction),
   track: z.array(CharacterTrackSample),
 });

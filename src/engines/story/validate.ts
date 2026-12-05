@@ -112,6 +112,8 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
       checkRef(c.at, `character ${c.cast}`);
       const walks = c.actions.filter((a) => a.clip === 'walk');
       for (const a of c.actions) validateAction(c.cast, a, c);
+      // a grip describes how a tablet / clipboard is held (character/interaction.ts)
+      if (c.grip && !['tablet', 'clipboard'].includes(c.holding)) err(`${c.cast}: grip "${c.grip}" but holds ${c.holding === 'none' ? 'nothing' : `a ${c.holding}`} (grip applies to a tablet or clipboard)`, S);
       const sorted = [...walks].sort((x, y) => x.start - y.start);
       for (let k = 1; k < sorted.length; k++) if (sorted[k - 1].end === undefined || sorted[k - 1].end! > sorted[k].start) err(`character ${c.cast} has overlapping walk actions`, S);
       const recoil = c.actions.find((a) => a.clip === 'recoil');

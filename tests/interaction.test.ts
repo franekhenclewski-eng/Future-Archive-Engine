@@ -1,0 +1,59 @@
+/** Tablet grip contract (character/interaction.ts): selectable, legacy per renderer, carried to Cycles only when set. */
+import fs from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { parseProductionSpec } from '../src/core/schema.js';
+import { LEGACY_TABLET_GRIP, TABLET_GRIPS, tabletGrip } from '../src/engines/character/interaction.js';
+import { resolveCharacters } from '../src/engines/cycles/contract.js';
+import { scriptHash } from '../src/pipeline/production.js';
+import { validateSpec } from '../src/engines/story/index.js';
+
+const ARCHIVES = ['archive-001-the-last-signal', 'archive-002-the-unsent-reply', 'archive-003-the-third-signature'];
+const PART1_SCRIPT_HASH: Record<string, string> = {
+  'archive-001-the-last-signal': 'b346f3dc2b2b1248',
+  'archive-002-the-unsent-reply': '3c6af7cb5682a289',
+  'archive-003-the-third-signature': 'f5ffc37d81aaa7bd',
+};
+const load = (p: string) => parseProductionSpec(JSON.parse(fs.readFileSync(p, 'utf8')));
+
+describe('tablet grip contract', () => {
+  it('defines both grips with the same holding hand, and keeps each renderer legacy grip without a spec choice', () => {
+    expect(Object.keys(TABLET_GRIPS).sort()).toEqual(['carry', 'read']);
+    for (const g of Object.values(TABLET_GRIPS)) {
+      expect(g.hand).toBe('L');
+      expect(g.version).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(g.contacts.length).toBeGreaterThan(0);
+    }
+    expect(LEGACY_TABLET_GRIP).toEqual({ threejs: 'read', cycles: 'carry' });
+    expect(tabletGrip('threejs', undefined)).toBe('read');
+    expect(tabletGrip('cycles', undefined)).toBe('carry');
+    expect(tabletGrip('threejs', 'carry')).toBe('carry');
+    expect(tabletGrip('cycles', 'read')).toBe('read');
+  });
+
+  it('ARCHIVE 001–003 name no grip: their interpretation and script hashes are unchanged', () => {
+    for (const id of ARCHIVES) {
+      const spec = load(`projects/${id}/project.json`);
+      for (const s of spec.shots) for (const c of s.characters) expect(c.grip).toBeUndefined();
+      // the script hash at the end of Part 1 (commit 329ae34): the new optional fields changed no parse
+      expect(scriptHash(spec)).toBe(PART1_SCRIPT_HASH[id]);
+    }
+  });
+
+  it('the reference testbed selects both grips; the Cycles contract carries the grip only when the spec sets it', () => {
+    const spec = load('testbeds/testbed-tablet-grip/project.json');
+    const grips = spec.shots.map((s) => s.characters[0].grip);
+    expect(grips).toEqual([undefined, 'read', 'carry', 'carry']);
+    const legacy = resolveCharacters(spec, spec.shots[0], 2)[0];
+    expect('grip' in legacy).toBe(false);
+    expect(resolveCharacters(spec, spec.shots[1], 2)[0].grip).toBe('read');
+    expect(resolveCharacters(spec, spec.shots[2], 2)[0].grip).toBe('carry');
+  });
+
+  it('the validator refuses a grip without a tablet or clipboard', () => {
+    const raw = JSON.parse(fs.readFileSync('testbeds/testbed-tablet-grip/project.json', 'utf8'));
+    raw.shots[1].characters[0].holding = 'none';
+    const issues = validateSpec(parseProductionSpec(raw));
+    expect(issues.some((i) => i.severity === 'error' && /grip "read" but holds nothing/.test(i.message))).toBe(true);
+    expect(validateSpec(load('testbeds/testbed-tablet-grip/project.json')).filter((i) => i.severity === 'error')).toEqual([]);
+  });
+});

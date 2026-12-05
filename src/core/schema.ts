@@ -156,6 +156,12 @@ export const CharacterPlacement = z.object({
   at: PointRef,
   rotationY: z.number().default(0),
   holding: HeldProp.default('none'),
+  /**
+   * How a held tablet or clipboard is held (src/engines/character/interaction.ts): "read" on the palm in front of
+   * the body, "carry" pinched by its top edge beside the thigh. Optional, no default: without it each renderer
+   * keeps its legacy grip (Three.js read, Cycles carry), so existing specs and their hashes are unchanged.
+   */
+  grip: z.enum(['read', 'carry']).optional(),
   /** Resting facial expression for the shot. */
   expression: Expression.default('neutral'),
   actions: z.array(CharacterAction).default([]),
@@ -348,9 +354,12 @@ export const ProductionSpec = z.object({
    *   contact 1  legacy: layers after locomotion (the reach lean) rotate the hips, so planted feet slide
    *   contact 2  planted feet: the feet stay where the stance put them; the legs absorb later layers (leg IK,
    *              src/engines/character/runtime/contact.ts). Opt-in per film; changes frames of shots with a lean.
+   *   contact 3  model 2 + locomotion: each foot locked to the floor through the flat part of its stance phase
+   *              (walking, turning in place), kneel as a root-compensated lunge with a lifted step, crouch with the
+   *              feet held in place (docs/FOOT_CONTACT.md). Opt-in per film; changes frames of walks, turns, kneels.
    */
   animation: z
-    .object({ contact: z.union([z.literal(1), z.literal(2)]).optional() })
+    .object({ contact: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional() })
     .strict()
     .optional(),
   /** Look components for every shot (see LookSelection). Opt-in; ARCHIVE productions may only use stable components. */

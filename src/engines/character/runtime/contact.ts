@@ -13,6 +13,11 @@
  *      back. Weighted by how planted the feet are (not while walking or stepping through a turn) and per foot by
  *      the clips that deliberately move them (kneel's lunge, crouch-inspect's squat on the toes).
  *
+ * Contact model 3 (`animation.contact: 3`) adds, in character.ts: the stance-phase lock (stanceLockWeight) for
+ * walking and turning in place, the first stance from standing and the settle step after stopping, kneel as a
+ * root-compensated lunge with a lifted step and crouch with both feet held (plants without orientation: the feet
+ * keep the clip's height and orientation, on the toes).
+ *
  * The shared identity model follows the procedural ankles (skinned.ts), so both character paths and the pose sent to
  * Cycles (parity shared pose) keep the feet planted.
  */
@@ -20,21 +25,38 @@ import * as THREE from 'three';
 import type { JointName, Pose } from './clips.js';
 import { rotateTo, solveTwoBone } from './ik.js';
 
-export type ContactModel = 1 | 2;
+export type ContactModel = 1 | 2 | 3;
 export type Side = 'L' | 'R';
 export interface FootPlant {
   ankle: THREE.Vector3;
-  quat: THREE.Quaternion;
+  /** planted orientation; absent = the foot keeps the orientation the pose gave it (contact model 3: a foot held in
+   *  place on its toes, a lifted step) */
+  quat?: THREE.Quaternion;
 }
 export type Plants = Record<Side, FootPlant>;
+/** A captured foot always has its orientation. */
+export type Captured = Record<Side, FootPlant & { quat: THREE.Quaternion }>;
 type Joints = Record<JointName, THREE.Object3D>;
 
 const LEG_JOINTS: JointName[] = ['pelvis', 'hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR'];
 
+/**
+ * Contact model 3: how firmly a foot is locked at walk-cycle position x (0..1 of the foot's own cycle). The walk clip
+ * has the foot flat between 0.09 and 0.42; the lock ramps in from 0.06 (heel strike) and is released, blended, by
+ * 0.48 (toe-off) so the foot does not pop.
+ */
+export function stanceLockWeight(x: number): number {
+  const ss = (a: number, b: number, v: number) => {
+    const u = Math.min(1, Math.max(0, (v - a) / (b - a)));
+    return u * u * (3 - 2 * u);
+  };
+  return ss(0.06, 0.09, x) * (1 - ss(0.42, 0.48, x));
+}
+
 /** World ankle positions and orientations of the current (applied) pose. */
-export function captureFeet(root: THREE.Object3D, J: Joints): Plants {
+export function captureFeet(root: THREE.Object3D, J: Joints): Captured {
   root.updateMatrixWorld(true);
-  const plant = (s: Side): FootPlant => ({
+  const plant = (s: Side) => ({
     ankle: J[`ankle${s}`].getWorldPosition(new THREE.Vector3()),
     quat: J[`ankle${s}`].getWorldQuaternion(new THREE.Quaternion()),
   });
@@ -67,6 +89,7 @@ export function pinFeet(root: THREE.Object3D, J: Joints, plants: Plants, weight:
     const A = hip.getWorldPosition(new THREE.Vector3());
     const B = knee.getWorldPosition(new THREE.Vector3());
     const C = ankle.getWorldPosition(new THREE.Vector3());
+    const posed = ankle.getWorldQuaternion(new THREE.Quaternion());
     const target = C.clone().lerp(plants[s].ankle, w);
     const { knee: K, end: T } = solveTwoBone(A, B, C, target, forward);
     rotateTo(hip, B.clone().sub(A), K.clone().sub(A), 1);
@@ -74,7 +97,8 @@ export function pinFeet(root: THREE.Object3D, J: Joints, plants: Plants, weight:
     const C2 = ankle.getWorldPosition(new THREE.Vector3());
     rotateTo(knee, C2.clone().sub(B2), T.sub(B2), 1);
     // the foot keeps its planted orientation (flat on the floor, same toe-out)
-    const want = ankle.getWorldQuaternion(new THREE.Quaternion()).slerp(plants[s].quat, w);
+    const q = plants[s].quat;
+    const want = q ? ankle.getWorldQuaternion(new THREE.Quaternion()).slerp(q, w) : posed;
     ankle.quaternion.copy(ankle.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(want));
     ankle.updateMatrixWorld(true);
     miss[s] = ankle.getWorldPosition(new THREE.Vector3()).distanceTo(plants[s].ankle) * (w >= 1 ? 1 : 0);

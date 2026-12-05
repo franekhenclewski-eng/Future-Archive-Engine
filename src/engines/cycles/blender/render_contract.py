@@ -311,6 +311,8 @@ def act(rig, c, t, contact_log):
     acting.idle2(rig, t, look_yaw=look_yaw, look_pitch=look_pitch)
     if c.get('_grip'):
         pose.apply_grip(rig, c['_grip'])  # the holding hand keeps exactly its solved grip
+    if c.get('_arm'):
+        pose.apply_grip(rig, c['_arm'])  # reading grip: the arm keeps its solved posture
     seated = c.get('_seated')
     sitting = False
     if seated is not None:
@@ -398,7 +400,12 @@ def build_character(c, fps, n_frames, floor_y, contact_log):
     acting.ground_all(rig)
     rig.location.z += p0.z
     carry = c['holding'] == 'tablet'
-    if carry:
+    if carry and c.get('grip') == 'read':
+        # the reading grip (character/interaction.ts): arm and hand solved once, re-applied on every frame
+        _board, c['_grip'], c['_arm'], gaps = acting.read_tablet(rig, 'L')
+        print(f"FAE_GRIP {c['cast']} read " + ' '.join(f'{k}={v}' for k, v in gaps.items()), flush=True)
+        c['_grip_gaps'] = gaps
+    elif carry:
         # grip first: the board is placed from the posed hand and the hand keeps that grip on every frame
         _board, c['_grip'], gaps = acting.hold_tablet(rig, 'L')
         print(f"FAE_GRIP {c['cast']} " + ' '.join(f'{k}={v}' for k, v in gaps.items()), flush=True)
@@ -411,7 +418,7 @@ def build_character(c, fps, n_frames, floor_y, contact_log):
         dist = track_distance(tr)
         speed = max(1e-3, max(s['speed'] for s in tr))
         seed = int(c['identityHash'][:6], 16)
-        gait = locomotion.Gait(speed=speed, seed=seed, prop_arm='L' if carry else None, prop_grip=c.get('_grip'),
+        gait = locomotion.Gait(speed=speed, seed=seed, prop_arm='L' if carry else None, prop_grip=c.get('_grip'), prop_pose=c.get('_arm'),
                                drive=[(s['frame'] / fps, d) for s, d in zip(tr, dist)])
         _, m = locomotion.animate(rig, path, gait, frames_fps=fps, ground_z=p0.z, n_frames=n_frames)
         others = [x['type'] for x in c['actions'] if x['type'] not in ('walk', 'idle')]

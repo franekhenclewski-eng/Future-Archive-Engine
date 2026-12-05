@@ -1,0 +1,294 @@
+{
+  "schemaVersion": 1,
+  "id": "testbed-tablet-grip",
+  "archiveNumber": 906,
+  "title": "Testbed Tablet Grip",
+  "topic": "Technical test scene: the shared tablet interaction contract, legacy and explicit grips, in both renderers",
+  "logline": "The operator holds a tablet four ways. Not a film of the series.",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "minDuration": 5,
+    "maxDuration": 45
+  },
+  "concept": {
+    "title": "Testbed Tablet Grip",
+    "premise": "A controlled scene for the tablet grip contract.",
+    "hook": "One tablet, two grips.",
+    "twist": "Both renderers draw the grip the spec names.",
+    "ending": "The grips are compared."
+  },
+  "setting": {
+    "location": "Signal laboratory (procedural)",
+    "era": "2031",
+    "description": "The lab-interior environment template under work lighting, used as a neutral technical set."
+  },
+  "cast": [
+    {
+      "id": "researcher",
+      "character": "researcher-hb04",
+      "role": "Researcher"
+    },
+    {
+      "id": "operator",
+      "character": "operator-ops11",
+      "role": "Operator"
+    },
+    {
+      "id": "security",
+      "character": "security-sec02",
+      "role": "Security officer"
+    }
+  ],
+  "voice": {
+    "provider": "flite",
+    "voice": "slt",
+    "rate": 1,
+    "treatment": "documentary"
+  },
+  "music": {
+    "cue": "quiet-hours",
+    "seed": 9
+  },
+  "seed": 906,
+  "shots": [
+    {
+      "id": "S01",
+      "beat": "hook",
+      "duration": 2,
+      "description": "Legacy: no grip in the spec, each renderer keeps its own interpretation (Three.js read, Cycles carry).",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Parity",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "operator",
+          "at": [0, 0, 0.6],
+          "rotationY": 0.35,
+          "holding": "tablet",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "static",
+          "position": [2.1, 1.25, 3.3],
+          "target": [0.2, 1.0, 0.5]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "cycles"
+      }
+    },
+    {
+      "id": "S02",
+      "beat": "setup",
+      "duration": 2,
+      "description": "Grip \"read\": the tablet on the left palm in front of the body, screen up, in both renderers.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Parity",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "operator",
+          "at": [0, 0, 0.6],
+          "rotationY": 0.35,
+          "holding": "tablet",
+          "expression": "neutral",
+          "actions": [],
+          "grip": "read"
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "static",
+          "position": [2.1, 1.25, 3.3],
+          "target": [0.2, 1.0, 0.5]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "cycles"
+      }
+    },
+    {
+      "id": "S03",
+      "beat": "climax",
+      "duration": 2,
+      "description": "Grip \"carry\": the tablet pinched by its top edge beside the left thigh, in both renderers.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Parity",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "operator",
+          "at": [0, 0, 0.6],
+          "rotationY": 0.35,
+          "holding": "tablet",
+          "expression": "neutral",
+          "actions": [],
+          "grip": "carry"
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "static",
+          "position": [2.1, 1.25, 3.3],
+          "target": [0.2, 1.0, 0.5]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "cycles"
+      }
+    },
+    {
+      "id": "S04",
+      "beat": "resolution",
+      "duration": 2,
+      "description": "Grip \"carry\" while walking past the camera.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Parity",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "operator",
+          "at": [0.6, 0, -0.6],
+          "rotationY": 0,
+          "holding": "tablet",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "walk",
+              "start": 0.2,
+              "path": [[0.6, 0, 1.2]]
+            }
+          ],
+          "grip": "carry"
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "static",
+          "position": [2.1, 1.25, 3.3],
+          "target": [0.2, 1.0, 0.5]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "cycles"
+      }
+    }
+  ]
+}
