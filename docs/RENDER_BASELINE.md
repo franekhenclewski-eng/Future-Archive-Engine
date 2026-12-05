@@ -126,6 +126,13 @@ What this shows:
 The contact sheet of the warm run was inspected and matches the earlier runs: same framing, materials and
 lighting in both backends.
 
+**Output unchanged by Part 1 (pixel comparison against `20261205-070614`):**
+- Three.js: all five frames are byte-identical.
+- Cycles, S01, S04 and S05: pixel-identical; only the PNG encoding differs.
+- Cycles, S02 and S03: mean absolute difference 0.000–0.005 levels, at most 5 levels on single pixels. This is
+  the same as between the two runs before Part 1 (`064256` and `070614`: up to 0.005 mean, 7 maximum), which is
+  Cycles' multi-threaded run-to-run noise.
+
 ## Limitations of this baseline
 
 - One frame per shot at preview quality: no motion, no final-quality features (AO, Cycles `final` profile).
