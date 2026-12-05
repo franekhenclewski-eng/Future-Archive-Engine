@@ -3,22 +3,30 @@
  * produced it, its cost and its memory.
  *
  *   npx tsx src/cli/baseline.ts [project=testbed-reference-suite] [quality=preview] [S01:1 S02:1 ...]
+ *                               [--frames N] [--no-history]
  *
  * For each shot (default: every shot at 1 s):
- *   threejs  RuntimeSession load + one frame (full post: grade, bloom), load and frame time — the first frame
- *            includes shader compilation, so the next frame is timed too (steady state) — Chromium resident
- *            memory (all its processes; the JS heap figure Chromium reports is coarse), draw calls
- *   cycles   scene contract (src/engines/cycles) + render_contract.py on that one frame; build and frame time and
- *            Blender's peak resident memory, from its report
- * and records the camera, lights, fog, colour management and the quality/profile settings of each backend.
+ *   threejs  RuntimeSession load + the frame (full post: grade, bloom), then N − 1 more frames (default N = 3):
+ *            the first frame includes shader compilation (cold), the others are the steady per-frame cost (warm);
+ *            Chromium resident memory (all its processes; the JS heap figure Chromium reports is coarse), draw calls
+ *   cycles   scene contract (src/engines/cycles) + render_contract.py on the frame and the next one: build time,
+ *            the first frame (BVH and kernel set-up) and the second (steady state), Blender's peak resident memory
+ * and records the camera, lights, fog, colour management, the quality/profile settings of each backend, the software
+ * (Node, Chromium, Three.js, Blender, git commit) and the cache state the run started from: the runtime bundle and
+ * the identity models either reused (warm) or built by this run (cold; their build time is reported, not hidden in
+ * a shot). VRAM is recorded as not measurable (no GPU on the reference machine).
  *
  * Output: output/<project>/baseline/<run>/ with both frames, a side-by-side sheet per shot, contact.jpg (every
- * shot) and baseline.json. Nothing here changes a production; it reads the spec and renders stills only.
+ * shot) and baseline.json; unless --no-history, one summary line per run is appended to
+ * docs/benchmarks/history.jsonl (committed: the history is kept, earlier runs are never rewritten).
+ * Nothing here changes a production; it reads the spec and renders stills only.
  * Uses Blender (one process at a time) and the Three.js runtime; ignores feature flags (Cycles always runs).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { REVISION as THREE_REVISION } from 'three';
 import { parseProductionSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
 import { projectDir, paths } from '../core/paths.js';
@@ -26,11 +34,20 @@ import { Logger } from '../core/logger.js';
 import { loadRenderConfig } from '../core/config.js';
 import { ffmpeg } from '../lib/media/ffmpeg.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
-import { RuntimeSession, buildPayload, ensureRuntimeBuilt } from '../engines/render/host/index.js';
-import { PY_DIR, buildSceneContract, chooseDevice, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
+import { RuntimeSession, buildPayload, ensureRuntimeBuilt, runtimeBuildCurrent } from '../engines/render/host/index.js';
+import { PY_DIR, buildSceneContract, chooseDevice, detectHardware, findBlender, identityAsset, identityAssetReady, profileFor, runBlender } from '../engines/cycles/index.js';
+import { characters } from '../engines/character/index.js';
 import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
 
-const [project = 'testbed-reference-suite', q = 'preview', ...reqArgs] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+const flag = (name: string) => {
+  const i = argv.indexOf(name);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
+const FRAMES = Math.max(2, Number(flag('--frames') ?? 3));
+const HISTORY = !argv.includes('--no-history');
+const positional = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--frames');
+const [project = 'testbed-reference-suite', q = 'preview', ...reqArgs] = positional;
 const quality = q as QualityName;
 const log = new Logger('baseline');
 
@@ -68,14 +85,38 @@ async function main() {
   if (!blender) throw new Error('Blender not found (set FAE_BLENDER)');
   const device = chooseDevice((process.env.FAE_CYCLES_DEVICE as 'auto' | 'cpu' | 'gpu' | undefined) ?? cfg.cycles.device, await detectHardware(blender.path));
   const profile = profileFor(cfg, quality);
+  // cache state at the start: cold (built by this run, timed) or warm (reused)
+  const modelsWarm = spec.cast.filter((m) => characters[m.character]?.cinematic).every((m) => identityAssetReady(identityAsset(characters[m.character])));
+  let t = Date.now();
   const { models, skipped } = await prepareIdentityModels(spec, log, { ...process.env, FAE_CINEMATIC_IDENTITIES: '1' });
+  const modelsMs = Date.now() - t;
+  const runtimeWarm = runtimeBuildCurrent();
+  t = Date.now();
   await ensureRuntimeBuilt(log);
+  const runtimeMs = Date.now() - t;
   const threeQ = QUALITY[quality];
+  const git = (...a: string[]) => {
+    try {
+      return execFileSync('git', a, { encoding: 'utf8' }).trim();
+    } catch {
+      return null;
+    }
+  };
   const report: Record<string, unknown> = {
     project,
     quality,
     runId,
-    machine: { cpus: os.cpus().length, cpuModel: os.cpus()[0]?.model, memoryGb: Math.round(os.totalmem() / 2 ** 30), gpu: 'none (SwiftShader / Cycles CPU)' },
+    machine: {
+      cpus: os.cpus().length,
+      cpuModel: os.cpus()[0]?.model,
+      memoryGb: Math.round(os.totalmem() / 2 ** 30),
+      gpu: 'none (SwiftShader / Cycles CPU)',
+      vram: 'not measurable (no GPU)',
+      os: `${os.type()} ${os.release()}`,
+    },
+    software: { node: process.version, threejs: THREE_REVISION, blender: blender.version, commit: git('rev-parse', '--short', 'HEAD'), dirty: (git('status', '--porcelain') ?? '').length > 0 },
+    caches: { runtime: runtimeWarm ? 'warm' : 'cold', runtimeBuildMs: runtimeMs, identityModels: modelsWarm ? 'warm' : 'cold', identityModelsMs: modelsMs },
+    framesPerShot: { threejs: FRAMES, cycles: 2 },
     blender: blender.version,
     device,
     threejs: { quality: threeQ, colour: COLOUR.threejs },
@@ -85,6 +126,7 @@ async function main() {
     shots: {},
   };
   const session = await RuntimeSession.open(threeQ, log);
+  (report.software as Record<string, unknown>).chromium = session.browser.version();
   const sheets: string[] = [];
   try {
     for (const r of reqs) {
@@ -103,9 +145,14 @@ async function main() {
       t0 = Date.now();
       const png = await session.renderPng(frame);
       const frameMs = Date.now() - t0;
-      t0 = Date.now();
-      await session.renderPng(Math.min(frame + 1, timing.renderFrames - 1)); // shaders compiled: the steady per-frame cost
-      const nextFrameMs = Date.now() - t0;
+      // shaders compiled: the steady per-frame cost (frames after the first)
+      const steadyMs: number[] = [];
+      for (let k = 1; k < FRAMES; k++) {
+        t0 = Date.now();
+        await session.renderPng(Math.min(frame + k, timing.renderFrames - 1));
+        steadyMs.push(Date.now() - t0);
+      }
+      const nextFrameMs = median(steadyMs);
       const heap = await session.page.evaluate(() => (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0);
       const chromiumMb = chromiumRssMb();
       const threeFile = path.join(out, `${tag}_threejs.png`);
@@ -115,7 +162,8 @@ async function main() {
       const cdir = path.join(dir, 'cycles');
       const rep = path.join(cdir, 'report.json');
       t0 = Date.now();
-      const run = await runBlender(blender.path, path.join(PY_DIR, 'render_contract.py'), [built.file, cdir, rep, String(frame)], {
+      const frames = [frame, Math.min(frame + 1, timing.renderFrames - 1)].filter((f, k, a) => a.indexOf(f) === k);
+      const run = await runBlender(blender.path, path.join(PY_DIR, 'render_contract.py'), [built.file, cdir, rep, frames.join(',')], {
         onLine: (l) => /^(Traceback|Error)/.test(l) && log.warn(l.slice(0, 200)),
       });
       if (run.code !== 0) throw new Error(`blender exit ${run.code}: ${run.lines.slice(-8).join(' | ')}`);
@@ -142,6 +190,7 @@ async function main() {
           loadMs,
           frameMs,
           nextFrameMs,
+          steadyFrameMs: steadyMs,
           jsHeapMb: Math.round(heap / 2 ** 20),
           chromiumRssMb: chromiumMb,
           drawCalls: loaded.drawCalls,
@@ -154,6 +203,7 @@ async function main() {
           buildSeconds: cyc.buildSeconds,
           buildStages: cyc.buildStages,
           frameSeconds: cyc.frameSeconds[0],
+          nextFrameSeconds: cyc.frameSeconds[1] ?? null,
           wallSeconds: wallS,
           peakRssMb: cyc.peakRssMb ?? null,
           warnings: cyc.warnings,
@@ -161,7 +211,7 @@ async function main() {
       };
       (report.shots as Record<string, unknown>)[id] = entry;
       console.log(
-        `${tag} threejs load ${(loadMs / 1000).toFixed(1)} s frame ${(frameMs / 1000).toFixed(1)} s (next ${(nextFrameMs / 1000).toFixed(1)} s) chromium ${chromiumMb} MB | cycles build ${cyc.buildSeconds} s frame ${cyc.frameSeconds[0]} s peak ${cyc.peakRssMb ?? '?'} MB`,
+        `${tag} threejs load ${(loadMs / 1000).toFixed(1)} s frame ${(frameMs / 1000).toFixed(1)} s (next ${(nextFrameMs / 1000).toFixed(1)} s) chromium ${chromiumMb} MB | cycles build ${cyc.buildSeconds} s frame ${cyc.frameSeconds[0]} s (next ${cyc.frameSeconds[1] ?? '?'} s) peak ${cyc.peakRssMb ?? '?'} MB`,
       );
       const sheet = path.join(out, `${tag}_sheet.png`);
       const { width, height } = threeQ;
@@ -180,6 +230,41 @@ async function main() {
     console.log(path.relative(process.cwd(), contact));
   }
   console.log(`baseline: ${path.relative(process.cwd(), path.join(out, 'baseline.json'))}`);
+  if (HISTORY) {
+    const shots = report.shots as Record<
+      string,
+      {
+        threejs: { loadMs: number; frameMs: number; nextFrameMs: number; chromiumRssMb: number };
+        cycles: { buildSeconds: number; frameSeconds: number; nextFrameSeconds: number | null; peakRssMb: number | null };
+      }
+    >;
+    const line = {
+      runId,
+      project,
+      quality,
+      machine: report.machine,
+      software: report.software,
+      caches: report.caches,
+      shots: Object.fromEntries(
+        Object.entries(shots).map(([id, e]) => [
+          id,
+          {
+            threejs: { loadMs: e.threejs.loadMs, frameMs: e.threejs.frameMs, nextFrameMs: e.threejs.nextFrameMs, rssMb: e.threejs.chromiumRssMb },
+            cycles: { buildS: e.cycles.buildSeconds, frameS: e.cycles.frameSeconds, nextFrameS: e.cycles.nextFrameSeconds, peakRssMb: e.cycles.peakRssMb },
+          },
+        ]),
+      ),
+    };
+    const hist = path.join(paths.root, 'docs', 'benchmarks', 'history.jsonl');
+    fs.mkdirSync(path.dirname(hist), { recursive: true });
+    fs.appendFileSync(hist, JSON.stringify(line) + '\n');
+    console.log(`history: ${path.relative(process.cwd(), hist)} (appended)`);
+  }
+}
+
+function median(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0;
 }
 
 main().catch((e) => {

@@ -52,6 +52,14 @@ export function runtimeBundleHash(dir = paths.runtimeDist): string {
 const STAMP = '.build-hash';
 
 /** Build the runtime if its sources changed. Returns the *bundle* hash (the render cache key component). */
+/** Is the built runtime bundle current (ensureRuntimeBuilt would not rebuild it)? */
+export function runtimeBuildCurrent(): boolean {
+  const stamp = path.join(paths.runtimeDist, STAMP);
+  if (!fs.existsSync(stamp)) return false;
+  const [stampSource, stampBundle] = fs.readFileSync(stamp, 'utf8').trim().split(/\s+/);
+  return stampSource === runtimeSourceHash() && !!stampBundle && runtimeBundleHash() === stampBundle;
+}
+
 export async function ensureRuntimeBuilt(log?: Logger): Promise<string> {
   const source = runtimeSourceHash();
   const stamp = path.join(paths.runtimeDist, STAMP);
