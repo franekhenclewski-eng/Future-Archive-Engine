@@ -14,7 +14,7 @@ Output: `output/testbed-reference-suite/baseline/<run>/` — both frames per sho
 reads the spec and renders stills. It uses Blender (one process at a time) and the Three.js runtime, and ignores
 the Cycles feature flag (Cycles always runs here).
 
-Recorded run: `20261205-064256` (preview quality). Contact sheet (each pair: Three.js left, Cycles right; S01–S05):
+Recorded run: `20261205-070614` (preview quality). Contact sheet (each pair: Three.js left, Cycles right; S01–S05):
 
 ![baseline contact sheet](render-baseline-contact.jpg)
 
@@ -55,22 +55,29 @@ Per shot (from `baseline.json`): exposure 1.2 everywhere; fog density S01/S03 0.
 
 ## Timings and memory
 
-One frame (frame 30), wall clock on the machine above.
+One frame (frame 30), wall clock on the machine above. "first frame" includes Three.js shader compilation;
+"next frame" is frame 31 in the same session (the steady per-frame cost of a film render).
 
-| Shot | Three.js load | Three.js frame | Chromium RSS | Draw calls | Triangles | Cycles build | Cycles frame | Cycles wall | Blender peak RSS |
-|---|---|---|---|---|---|---|---|---|---|
-| S01 lab | 2.1 s | 2.6 s | 736 MB | 679 | 128 k | 1.8 s | 31.5 s | 34 s | 1015 MB |
-| S02 suit | 2.0 s | 16.7 s | 919 MB | 722 | 379 k | 42.2 s | 37.8 s | 81 s | 1871 MB |
-| S03 visor | 2.0 s | 3.7 s | 884 MB | 738 | 338 k | 42.6 s | 43.5 s | 87 s | 1709 MB |
-| S04 metal/glass | 1.5 s | 4.3 s | 826 MB | 560 | 110 k | 1.5 s | 47.2 s | 49 s | 967 MB |
-| S05 corridor | 1.7 s | 2.8 s | 797 MB | 410 | 85 k | 1.3 s | 29.8 s | 32 s | 944 MB |
+| Shot | Three.js load | first frame | next frame | Chromium RSS | Draw calls | Triangles | Cycles build | Cycles frame | Cycles wall | Blender peak RSS |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S01 lab | 2.0 s | 2.4 s | 0.5 s | 741 MB | 679 | 128 k | 1.8 s | 33.2 s | 36 s | 1011 MB |
+| S02 suit | 1.9 s | 16.5 s | 2.6 s | 910 MB | 722 | 379 k | 43.5 s | 39.1 s | 83 s | 1873 MB |
+| S03 visor | 2.4 s | 3.6 s | 1.1 s | 890 MB | 738 | 338 k | 43.3 s | 44.2 s | 88 s | 1711 MB |
+| S04 metal/glass | 1.8 s | 3.8 s | 0.5 s | 836 MB | 560 | 110 k | 1.3 s | 43.0 s | 45 s | 968 MB |
+| S05 corridor | 1.6 s | 2.6 s | 0.5 s | 830 MB | 410 | 85 k | 1.4 s | 30.7 s | 33 s | 944 MB |
+
+Run-to-run spread, against the previous run `20261205-064256` (same code apart from the second frame): Cycles
+frames within −9 % … +6 % (S04 47.2 → 43.0 s), Three.js first frames within 0.5 s, Chromium memory within 4 %, Blender peak memory within 0.5 %.
 
 Where the time goes:
 
-- **Cycles build** is the character: 39.4 s (operator) and 40.5 s (security) of the 42 s, the set itself 1.2–2.4 s.
-  The procedural builder rebuilds the identity in every Blender process (docs/PERFORMANCE.md, optimization review:
-  caching the built character as a .blend is proposed there, not done).
-- **Cycles frame** 30–47 s at 16 samples; S04 (glass, transmission) and S03 (visor, close-up) are the slowest.
+- **Cycles build** is the character: 40.8 s (operator) and 41.2 s (security) of the 43 s, the set itself 1.2–2.4 s.
+  The procedural builder rebuilds the identity in every Blender process (docs/PERFORMANCE.md, optimization review,
+  "Scene initialization"; reusing a built character across processes is not done).
+- **Three.js first frame** carries the one-off shader compilation and upload on SwiftShader: 16.5 s in the
+  62-light control centre (Three.js compiles its lit shaders per light configuration; the light count is the
+  likely cause, not isolated here) against 2.4–3.8 s elsewhere; once compiled a frame costs 0.5–2.6 s.
+- **Cycles frame** 31–44 s at 16 samples; S04 (glass, transmission) and S03 (visor, close-up) are the slowest.
 - **Memory**: Blender peaks at ~1 GB for a set alone and ~1.7–1.9 GB with a character; Chromium (all processes)
   740–920 MB. The machine has 16 GB, so one of each at a time leaves ample room.
 
