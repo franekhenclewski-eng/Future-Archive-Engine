@@ -43,8 +43,28 @@ function sided(base: THREE.MeshBasicMaterial, side: THREE.Side | undefined, cach
   return m;
 }
 
-/** Draw the matte of `characters` (root objects) with `camera` into the canvas, then restore the scene. */
-export function renderMatte(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, characters: Set<THREE.Object3D>): { character: number; occluders: number; hidden: number } {
+/**
+ * A reflective set surface (the "reflective objects" region of the look reference suite): metallic, glossy or glass.
+ * Character surfaces are not counted (they have their own region).
+ */
+export function reflective(m: Mat): boolean {
+  const s = m as Mat & { metalness?: number; roughness?: number };
+  if (s.metalness === undefined || s.roughness === undefined) return (m.transmission ?? 0) > 0.5;
+  return s.metalness >= 0.6 || s.roughness <= 0.2 || (m.transmission ?? 0) > 0.5;
+}
+
+/**
+ * Draw the matte of `characters` (root objects) with `camera` into the canvas, then restore the scene.
+ * With `mode` 'reflective' the white set is the reflective set surfaces instead (characters become black occluders;
+ * glass is drawn white rather than left out).
+ */
+export function renderMatte(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  characters: Set<THREE.Object3D>,
+  mode: 'characters' | 'reflective' = 'characters',
+): { character: number; occluders: number; hidden: number } {
   const restore: (() => void)[] = [];
   const cache = new Map<string, THREE.MeshBasicMaterial>();
   const count = { character: 0, occluders: 0, hidden: 0 };
@@ -62,7 +82,7 @@ export function renderMatte(renderer: THREE.WebGLRenderer, scene: THREE.Scene, c
       count.hidden++;
     };
     if ((o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite) return hide();
-    const own = inCharacter(o);
+    const own = mode === 'characters' && inCharacter(o);
     if (line.isLine) {
       if (!own) return hide();
       const prev = line.material;
@@ -74,7 +94,13 @@ export function renderMatte(renderer: THREE.WebGLRenderer, scene: THREE.Scene, c
     if (!mesh.isMesh) return;
     const prev = mesh.material;
     const mats = (Array.isArray(prev) ? prev : [prev]) as Mat[];
-    if (own) {
+    if (mode === 'reflective' && !inCharacter(o)) {
+      if (mats.every((m) => !reflective(m) && seeThrough(m))) return hide();
+      mesh.material = Array.isArray(prev)
+        ? mats.map((m) => (reflective(m) ? sided(WHITE, m.side, cache) : seeThrough(m) ? NONE : sided(BLACK, m.side, cache)))
+        : sided(reflective(mats[0]) ? WHITE : BLACK, mats[0].side, cache);
+      count[mats.some(reflective) ? 'character' : 'occluders']++;
+    } else if (own) {
       mesh.material = Array.isArray(prev) ? mats.map((m) => sided(WHITE, m.side, cache)) : sided(WHITE, mats[0].side, cache);
       count.character++;
     } else {

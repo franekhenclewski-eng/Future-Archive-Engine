@@ -57,6 +57,8 @@ export interface LightingExperiment {
   /** render only one light group: a look rig role (key, fill, rim, …), "set" (the environment's own lights) or
    *  "ambient" (hemisphere lights and the probe) — per-light diagnostics of the look reference suite */
   solo?: string;
+  /** with post 'matte': draw the reflective set surfaces white instead of the characters (runtime/matte.ts) */
+  matte?: 'reflective';
 }
 
 export type Updater = (t: number, ctx: BuildContext) => void;

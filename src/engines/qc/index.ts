@@ -23,6 +23,7 @@ export {
   compareRenders,
   characterMask,
   matteMask,
+  erode,
   setLuminanceRatio,
   regionLuminance,
   PARITY_LIMITS,
@@ -33,3 +34,4 @@ export {
   type ParityCause,
   type ParityDiagnosis,
 } from './parity.js';
+export { regionMetrics, compareRegions, litShadowMasks, type RegionMetrics, type ImageLike } from './color-metrics.js';
