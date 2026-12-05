@@ -65,3 +65,20 @@ at final quality.
 - SwiftShader: CPU rasterisation is the hard ceiling. A GPU container would change every figure above.
 - The final delivery encode at `slow` (about 1 min per 43 s film, extrapolated from the 10 s measurement) is kept
   deliberately: it is paid once per final.
+
+## Optimization review, December 2026 (Cycles backend, parity, look-dev)
+
+Measured on the 4 vCPU container (no GPU), Blender 4.5.17, review profile (540×960, 16 samples). Status per line:
+*fixed*, *measured — no change*, *proposed*.
+
+| Area | Finding (measured) | Status |
+|---|---|---|
+| Cache behaviour | Three.js shot keys cover only visual fields; Cycles keys add `cyclesSourceHash()` (every `.py`/`.json` under `src/engines/cycles/blender`), the profile and the Blender minor version; identity assets are keyed by identity + builder source hashes. No stale-reuse path found. | measured — no change |
+| Cache over-invalidation | The Cycles source hash includes parity-only code (`pose_source.py`): editing it re-renders every cached Cycles shot (20–25 min each at final) although production output cannot change. Excluding files is only safe with a guarantee they never run in production. | proposed (low priority) |
+| Scene initialization | One Blender parity pass = ~45 s build (character 43–47 s, set 1.6–4.7 s) + ~35 s frame; the character is rebuilt and its acting baked for every one of the five passes per shot (~3.7 of ~6.5 min). | proposed: render all parity variants in one Blender process (est. −40 % per shot) |
+| Duplicated computation | Single-frame Cycles renders (parity, baseline, look-dev) still bake the acting for every frame of the shot; secondary motion needs the history, so a shorter bake would change pixels slightly. | proposed (only with a measured equivalence check) |
+| Unnecessary re-rendering | An interrupted Cycles shot restarts at frame 0 (`renderShotCycles` clears its frame folder): the hybrid testbed's S02 was stopped at 30/75 frames and all 30 were lost. Frame-level resume needs a key over contract + adapter sources + Blender version per frame folder. | proposed (medium priority) |
+| Resource loading | Chromium + runtime page open in 0.15–0.19 s (3 runs); the runtime bundle check hashes sources in ~6 ms. Reusing a session instead of `renderStills` saves under 0.5 s per parity shot. | measured — no change |
+| Logging | GLTFExporter printed the same "Merged metalnessMap and roughnessMap" warning once per material on every set export (14 identical lines per parity shot). Repeated identical runtime warnings are now logged once per session; errors are never deduplicated. | fixed |
+| Memory | Blender peak RSS 1.7–1.9 GB per parity/hybrid pass (`peakRssMb`, new report field); Three.js workers keep their measured 0.9–1.45 GB budgets (`WORKER_MEMORY_MB`). One Blender at a time (runner `blenderSlot`) stays right for 4 vCPU. | measured — no change |
+| Safe parallelism | Cycles uses every core; running a Three.js worker beside it costs Blender frame time (not measured in isolation here). Not changed. | measured — no change |
