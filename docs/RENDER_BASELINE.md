@@ -81,6 +81,51 @@ Where the time goes:
 - **Memory**: Blender peaks at ~1 GB for a set alone and ~1.7–1.9 GB with a character; Chromium (all processes)
   740–920 MB. The machine has 16 GB, so one of each at a time leaves ample room.
 
+## Cold and warm runs, Part 1 (2026-12-05)
+
+`src/cli/baseline.ts` now separates the first frame from the steady state (median of `--frames N` − 1 further
+frames; Cycles renders the frame and the next one). It also records the software and the cache state each run
+started from, and appends one line per run to `docs/benchmarks/history.jsonl`. Earlier runs stay in that file
+unchanged; the three runs above were imported into it without software or cache data.
+
+Runs `20261205-104031` (cold) and `20261205-104958` (warm), back to back, same code. Software: Node v22.23.5,
+Three.js r187, Chromium 158.0.8127.36, Blender 4.5.17. Both runs were recorded with `dirty: true`: the testbed's
+production history had uncommitted run entries, and no source file differed.
+
+| Cache | Cold run | Warm run |
+|---|---|---|
+| Runtime bundle (vite build of the Three.js runtime) | rebuilt: 3.2 s (stamp removed before the run) | reused: 8 ms (hash check) |
+| Identity models (shared GLB per cinematic identity) | reused: 117 ms | reused: 104 ms |
+
+Building an identity model cold costs a Blender run per identity. It was not timed here, because removing the
+models would also rebuild them for every other tool.
+
+| Shot | Three.js load (cold / warm) | first frame | steady frame | Chromium RSS | Cycles build | Cycles frame 30 | Cycles frame 31 | Blender peak RSS |
+|---|---|---|---|---|---|---|---|---|
+| S01 lab | 2.2 / 1.9 s | 2.8 / 2.6 s | 0.5 / 0.5 s | 745 / 742 MB | 1.9 / 2.2 s | 34.3 / 36.8 s | 33.9 / 33.3 s | 1021 / 1029 MB |
+| S02 suit | 2.4 / 2.4 s | 17.9 / 18.3 s | 2.7 / 2.6 s | 874 / 879 MB | 46.4 / 48.9 s | 43.6 / 41.3 s | 37.3 / 34.3 s | 1880 / 1881 MB |
+| S03 visor | 2.2 / 2.0 s | 4.0 / 3.8 s | 1.0 / 1.0 s | 902 / 898 MB | 47.3 / 45.9 s | 45.0 / 45.7 s | 42.6 / 44.1 s | 1720 / 1722 MB |
+| S04 metal/glass | 2.1 / 1.9 s | 4.3 / 4.3 s | 0.5 / 0.5 s | 844 / 821 MB | 1.5 / 1.5 s | 44.3 / 47.5 s | 44.7 / 44.9 s | 972 / 973 MB |
+| S05 corridor | 1.6 / 1.9 s | 2.7 / 2.9 s | 0.5 / 0.5 s | 828 / 830 MB | 1.2 / 1.1 s | 29.5 / 30.5 s | 29.3 / 29.6 s | 950 / 946 MB |
+
+What this shows:
+
+- **Cache state matters little on this machine.** A cold runtime costs 3.2 s once per process tree, and nothing
+  else. Per-shot figures differ between the two runs by no more than the run-to-run spread (Cycles frames −5 % …
+  +7 %).
+- **First frame against steady state.**
+  - Three.js: the first frame costs 2.6–18 s and later frames 0.5–2.7 s. The first frame includes shader
+    compilation, so a film render pays it once per shot load, not per frame.
+  - Cycles: frame 31 costs between 1 % more and 17 % less than frame 30. S02 gains most (BVH and kernel set-up
+    in the 62-light control centre).
+- **Against the first baseline** (`20261205-064256` / `070614`, table above): every value is within the same
+  spread. The Part 1 changes add no cost to these production paths: contact model 2 is off, and the matte and
+  lighting passes are parity-only.
+- VRAM: not measurable (no GPU); recorded as such in every history line.
+
+The contact sheet of the warm run was inspected and matches the earlier runs: same framing, materials and
+lighting in both backends.
+
 ## Limitations of this baseline
 
 - One frame per shot at preview quality: no motion, no final-quality features (AO, Cycles `final` profile).
@@ -91,9 +136,13 @@ Where the time goes:
 - Known backend differences visible on the sheet, all documented, none fixed here:
   - tone mapping ACES (Three.js) vs AgX (Cycles): near-white materials are brighter in Three.js (doc 09 §9.2.3);
   - Three.js shadows only the lights marked `castShadow`, Cycles shadows every light: in the 62-light control
-    centre Cycles characters are darker (doc 09 §9.2.4);
+    centre Cycles characters are darker (doc 09 §9.2.4). Part 1 measured this as the largest single cause of the
+    luminance and colour gap; the second is Three.js' unoccluded ambient, and tone mapping is not a cause (doc 09
+    §9.2.6);
   - the haze light cones (S01, S03, S04, S05) are a Three.js shader and are left out of Cycles by design; Cycles
     has its fog volume instead (export notes in the report);
   - the Cycles frames have no ArchiveGradeShader (grain, vignette, tint).
-- The validator does not check a character's floor height against raised set surfaces: S02 first put the operator
-  inside the raised operations tier and had to be restaged by hand.
+- (Resolved in Part 1.) The validator did not check a character's floor height against raised set surfaces: S02
+  first put the operator inside the raised operations tier and had to be restaged by hand. `fae validate` now
+  checks every `at` and walk path against the shared floor data (`render/library/floors.ts`, `story/ground.ts`);
+  `tests/ground.test.ts` keeps this case as a regression.
