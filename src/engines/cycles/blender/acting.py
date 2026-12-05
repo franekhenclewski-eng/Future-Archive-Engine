@@ -533,3 +533,17 @@ def lean_torso(rig, lean, seated=False):
     pose.rot(rig, 'spine01', (1, 0, 0), deg * 0.25)
     if not seated:
         pose.rot(rig, 'spine05', (1, 0, 0), deg * 0.35)
+
+
+def lean_to_reach(rig, s, goal, limit, seated=False, step_deg=2.0, max_deg=30.0, margin=0.93):
+    """Bend the torso forward (lean_torso, in steps) until the shoulder is within `margin` x `limit` (arm + hand) of
+    `goal`: a key low on a desk in front of a standing figure is out of the arm's reach from an upright torso
+    (testbed-hybrid-control S03: 75 mm short). Returns the extra lean in degrees (0 when already in reach)."""
+    applied = 0.0
+    while applied < max_deg:
+        bpy.context.view_layer.update()
+        if (goal - shoulder_world(rig, s)).length <= margin * limit:
+            break
+        lean_torso(rig, math.radians(step_deg), seated=seated)
+        applied += step_deg
+    return applied

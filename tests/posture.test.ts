@@ -131,9 +131,10 @@ describe('reach lean (shared by Three.js, Blender and staging)', () => {
     )
       .map((i) => i.message)
       .join('\n');
-    expect(msg).toMatch(/leaning 22°/);
+    // effective standing pitch 0.75 x lean (measured in both backends, posture.ts): 0.32 x 0.75 = 0.24 rad
+    expect(msg).toMatch(/leaning 14°/);
     const d = Number(/target is ([0-9.]+) m from the nearer shoulder/.exec(msg)?.[1]);
-    expect(d).toBeLessThan(1.1); // unleaned it is 1.22 m from the nearer shoulder
-    expect(d).toBeGreaterThan(0.95);
+    expect(d).toBeLessThan(1.15); // unleaned it is 1.22 m from the nearer shoulder; the shoulders come ~0.11 m forward
+    expect(d).toBeGreaterThan(1.05);
   });
 });

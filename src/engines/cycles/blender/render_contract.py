@@ -293,6 +293,13 @@ def act(rig, c, t, contact_log):
             look_yaw += 35 * math.sin(2 * math.pi * (t - a['start']) / 3.2) * w
         elif kind in ('point', 'press', 'reach', 'type') and tgt is not None:
             arm = (kind, a, tgt, w)
+    looking = any(a['type'] in ('look', 'look-around') and acting.window(t, a['start'], a.get('end') or a['start'] + 3.0, 0.35) > 0
+                  for a in c['actions'])
+    if arm is not None and arm[0] in ('press', 'type', 'reach') and not looking:
+        # the eyes follow the hand to the key, as the Three.js rig's gaze does (character.ts want(target))
+        y, p = look_angles(rig, arm[2] + Vector((0, 0, 0.1)))
+        look_yaw += y * arm[3]
+        look_pitch += p * arm[3]
     acting.idle2(rig, t, look_yaw=look_yaw, look_pitch=look_pitch)
     if c.get('_grip'):
         pose.apply_grip(rig, c['_grip'])  # the holding hand keeps exactly its solved grip
@@ -341,10 +348,12 @@ def act(rig, c, t, contact_log):
     # wrist start: 10 cm back towards the body and 10 cm up, in the character's frame (the rig faces -Y locally), so
     # it holds for any heading; contact() then moves it until the fingertip is on the goal
     wrist = goal + rig.matrix_world.to_3x3().normalized() @ Vector((-0.02 * k, 0.1, 0)) + Vector((0, 0, 0.1))
-    reach = (goal - acting.shoulder_world(rig, s)).length
     bones = rig.data.bones
     hand = (bones[f'finger2-3.{s}'].tail_local - bones[f'lowerarm02.{s}'].tail_local).length  # wrist → index tip, rest pose
     limit = acting.arm_length(rig, s) + hand
+    # a key low in front is out of reach from an upright torso: bend until the shoulder is within reach
+    acting.lean_to_reach(rig, s, goal, limit, seated=sitting)
+    reach = (goal - acting.shoulder_world(rig, s)).length
     if reach > limit and f"{c['cast']}:{kind}" not in REACH_WARNED:
         REACH_WARNED.add(f"{c['cast']}:{kind}")
         warn(f"{c['cast']}: {kind} target is {reach:.2f} m from the shoulder, the arm reaches {limit:.2f} m — out of reach by {100 * (reach - limit):.0f} cm")

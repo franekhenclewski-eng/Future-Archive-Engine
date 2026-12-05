@@ -49,7 +49,9 @@ surface, footrests, transitions.
 `posture.ts reachLean`; the validator measures from the leaned shoulders). In Cycles, `point` puts the index finger
 on the line to the target (arm at 0.86, never locked) and a held tablet is gripped first (board placed from the
 hand, grip re-applied every frame); the left hand holding a tablet leaves point/press/reach to the right hand.
-Contact numbers are in the Cycles report (`pointing`, `motion.<cast>.grip`).
+A press/type/reach whose key is out of the arm's reach from an upright torso (low on a desk) makes the Cycles figure
+bend until it is in reach and look at the key. Contact numbers are in the Cycles report (`pointing`,
+`motion.<cast>.grip`, `contactMaxMm`). Known (Three.js): a reach lean slides the feet up to ~13 cm at full lean.
 
 ## Staging actions (`shot.characters[].actions`)
 

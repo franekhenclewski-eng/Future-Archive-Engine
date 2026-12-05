@@ -21,6 +21,9 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
 - Parity with one authoritative pose: the Three.js shared model's bone matrices (`FAE.poses`,
   `SkinnedIdentity.snapshot`) drive every Cycles parity pass (`FAE_POSE_FILE`, `pose_source.py`, exact: 163 bones,
   0.01 mm); the animation difference is reported separately as the `pose` pair. Limits unchanged.
+- Cycles acting: a press on a key low in front bends the torso until it is in reach and looks at the key (the
+  arm alone stopped 71 mm short); reach-lean shoulder model calibrated by measurement in both backends
+  (`TORSO_PITCH_PER_LEAN.standing` 1.2 → 0.75; validator warnings only).
 - Visual/rendering baseline: `testbeds/testbed-reference-suite` (lab, suit, visor, metal and glass, volumetric
   corridor) and `src/cli/baseline.ts` (both backends, settings, timings, memory).
 - Scene contract 1.1.0: shared bloom, export notes, Three.js ambient probe carried to Cycles; custom-shader meshes

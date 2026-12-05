@@ -100,10 +100,14 @@ export function reachLean(distance: number, height: number): number {
 }
 
 /**
- * How much of a reach lean becomes torso pitch about the hip: standing, spine 0.6 + chest 0.25 + hip flexion 0.35;
- * seated, the thighs rest on the seat and the spine bends more (0.6 + 0.35) + chest 0.25.
+ * Effective torso pitch about the hip per unit of reach lean, for estimating where the shoulders go
+ * (leanedShoulderOffset). The rigs split the lean over several joints (standing: spine 0.6 + chest 0.25 + hip
+ * flexion 0.35; seated: spine 0.95 + chest 0.25), so the shoulders move less than a rigid torso pitched by the sum
+ * about the hip. Standing, measured at full lean (0.32 rad, operator-ops11, hip-shoulder span 0.473 m): shoulders
+ * 0.108 m forward in Three.js (shared model, FAE.poses) and 0.115 m in Blender (tests.py test_reach_lean), i.e. an
+ * effective pitch of 0.72–0.77 × lean; 0.75 is used. Seated: not measured, the sum of the split (1.2) is kept.
  */
-export const TORSO_PITCH_PER_LEAN = { standing: 1.2, seated: 1.2 } as const;
+export const TORSO_PITCH_PER_LEAN = { standing: 0.75, seated: 1.2 } as const;
 
 /** Shoulder offset (m) of a torso pitched `pitch` rad forward about the hip: forward and down, from the hip-shoulder span. */
 export function leanedShoulderOffset(span: number, pitch: number): { forward: number; down: number } {

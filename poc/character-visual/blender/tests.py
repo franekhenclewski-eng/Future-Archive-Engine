@@ -569,8 +569,9 @@ def test_secondary_motion_deterministic():
 
 @test
 def test_reach_lean():
-    """acting.reach_lean has posture.ts reachLean's golden values; lean_torso pitches the torso forward about the
-    hip (shoulders forward and down by about the hip-shoulder span's sin/cos of 1.2 x lean), the feet stay put."""
+    """acting.reach_lean has posture.ts reachLean's golden values; lean_torso brings the shoulders forward and down
+    as the shared model in posture.ts says (effective pitch about the hip 0.75 x lean standing, TORSO_PITCH_PER_LEAN;
+    Three.js measured 0.108 m at full lean), the feet stay put."""
     import acting
     import builder
     for d, want in ((0.5, 0.0), (0.9, 0.105975), (1.0, 0.177484), (1.3, 0.32)):
@@ -588,11 +589,41 @@ def test_reach_lean():
     fwd = rig.matrix_world.to_3x3() @ Vector((0, -1, 0))
     moved = (sh1 - sh0).dot(fwd)
     span = sh0.z - hip.z
-    expect = span * math.sin(1.2 * 0.32)
+    expect = span * math.sin(0.75 * 0.32)  # posture.ts TORSO_PITCH_PER_LEAN.standing
     assert (ank1 - ank0).length < 0.005, f'feet moved {(ank1 - ank0).length * 1000:.1f} mm'
     assert sh1.z < sh0.z, 'shoulder did not come down'
-    assert abs(moved - expect) < 0.06, f'shoulder forward {moved:.3f} m, expected about {expect:.3f} m'
+    assert abs(moved - expect) < 0.02, f'shoulder forward {moved:.3f} m, expected about {expect:.3f} m'
     return f'shoulder forward {moved:.3f} m (model {expect:.3f}), down {sh0.z - sh1.z:.3f} m'
+
+
+@test
+def test_press_reaches_low_key():
+    """A standing press on a desk key 0.38 m in front at 0.815 m (testbed-hybrid-control S03, operator): the
+    fingertip lands on the key (within 5 mm) because the torso bends until the shoulder is within reach, and the
+    head turns down towards the key as the Three.js rig's gaze does. Regression: the arm alone fell 75 mm short."""
+    import acting
+    import builder
+    import render_contract as rc
+    fresh()
+    rig, _suit, _parts = builder.build('operator-ops11')
+    acting.stand(rig)
+    acting.ground_all(rig)
+    bpy.context.view_layer.update()
+    fwd = rig.matrix_world.to_3x3() @ Vector((0, -1, 0))
+    goal = rig.matrix_world.translation + fwd * 0.38
+    goal.z = 0.815
+    three = [goal.x, goal.z, -goal.y]  # contract coordinates (Y-up)
+    c = {'cast': 'operator', 'height': 1.79, 'actions': [{'type': 'press', 'start': 0.4, 'target': three}]}
+    head0 = (rig.matrix_world @ rig.pose.bones['head'].tail).copy()
+    log = []
+    rc.act(rig, c, 0.9, log)  # the press moment (start + 0.5 s), full weight
+    bpy.context.view_layer.update()
+    ev = rig.evaluated_get(bpy.context.evaluated_depsgraph_get()).pose.bones
+    head1 = rig.matrix_world @ ev['head'].tail
+    assert log, 'no contact measured at full weight'
+    assert log[-1] < 0.005, f'fingertip {log[-1] * 1000:.1f} mm from the key'
+    assert head1.z < head0.z - 0.02, f'head did not come down towards the key ({(head0.z - head1.z) * 1000:.0f} mm)'
+    return f'fingertip-to-key {log[-1] * 1000:.1f} mm, head down {(head0.z - head1.z) * 1000:.0f} mm'
 
 if __name__ == '__main__':
     only = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
@@ -601,7 +632,7 @@ if __name__ == '__main__':
               test_camera_frames_character, test_renderer_smoke, test_version_compatibility, test_gloves_cover_separated_fingers,
               test_helmet_variants, test_locomotion_planned_walk, test_locomotion_drive_partial_walk, test_identity_records_v2,
               test_material_spec, test_identity_reference_pose, test_seated_legs, test_tablet_grip, test_pointing_reads,
-              test_secondary_motion_deterministic, test_reach_lean):
+              test_secondary_motion_deterministic, test_reach_lean, test_press_reaches_low_key):
         if not only or t.__name__ in only:
             t()
     failed = [r for r in results if not r[1]]

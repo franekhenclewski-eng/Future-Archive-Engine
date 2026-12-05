@@ -278,8 +278,35 @@ golden values in `tests/posture.test.ts` and `test_reach_lean` in the Blender su
 - Three.js uses it with unchanged numbers (same expression order, so the ARCHIVE films do not change);
 - Blender: `acting.reach_lean` + `acting.lean_torso` (standing: spine 0.6, chest 0.25, pelvis 0.35 of the lean;
   seated: spine 0.95, chest 0.25), applied for point/press/reach/type in `render_contract.act`;
-- staging measures from the leaned shoulders (`leanedShoulderOffset`, pitch = 1.2 × lean about the hip) and says
-  so in the warning ("leaning 22°").
+- staging measures from the leaned shoulders (`leanedShoulderOffset`) and says so in the warning ("leaning 14°").
+
+**Calibrated by measurement (2026-12-05).** The first model pitched a rigid torso by the sum of the split
+(1.2 × lean) about the hip: 0.177 m of shoulder travel at full lean. Measured at full lean (0.32 rad,
+operator-ops11): Three.js 0.108 m forward / 0.024 m down (shared model, `FAE.poses`), Blender 0.115 m / 0.036 m
+(`test_reach_lean`) — the two backends agree within 7 mm, the model was 60 % high. `TORSO_PITCH_PER_LEAN.standing`
+is now the measured effective pitch, 0.75 × lean; `test_reach_lean` checks Blender against it within 20 mm (was a
+60 mm tolerance against the wrong model). Seated is not measured and keeps 1.2. The validator is therefore less
+optimistic about far targets (warnings only; nothing rendered changes).
+
+**Found while measuring, not fixed (pre-existing, Three.js):** at full lean the procedural rig's hip flexion
+(`hipL/hipR −0.35 × lean`) swings the legs: the left foot moves 0.134 m forward (0.009 m up) instead of staying
+planted. Any shot that triggers a reach lean shows a foot slide while the lean ramps in. Fixing it changes Three.js
+frames of every such shot, possibly ARCHIVE shots, so it needs the user's go-ahead (see the final report).
+
+### Pressing a low key (Cycles backend) — fixed, tested
+
+testbed-hybrid-control S03: the operator stands 0.38 m from a desk key 0.815 m high. Blender pressed with the arm
+alone from an upright torso: the fingertip stopped 71–75 mm short ("out of reach by 1 cm") and the head looked
+ahead, while Three.js bent over the key and looked at it. Now `render_contract.act`, for press/type/reach:
+
+- bends the torso (`acting.lean_to_reach`, lean_torso in 2° steps, at most 30°) until the shoulder is within
+  0.93 × (arm + hand) of the key — 0.97 left the arm nearly straight and the contact solver 8.4 mm off;
+- turns the head towards the key (+10 cm) with the action's weight when no `look` is active, as the Three.js rig's
+  gaze does.
+
+`test_press_reaches_low_key`: 71.1 mm before, 1.4 mm after; head 192 mm lower. The typing test
+(`test_interaction_contact`, 1.1/1.8/1.6 mm) is unchanged. No ARCHIVE shot uses the Cycles backend, so no film
+changes.
 
 The lean is automatic (reach-driven), not a posture a spec can ask for. Not done: leaning *on* a surface (hip or
 hands resting on a desk), which needs a contact pose of its own — proposed.
