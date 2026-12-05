@@ -149,6 +149,92 @@ What the frames and masks show:
   own acting now bends the operator over the key as Three.js does; the officer's pointing arm is bent more in
   Blender. The two animation systems remain two systems (§9.2.3).
 
+### 9.2.5 Object-ID mattes: the silhouette measured on geometry — done+verified
+
+**The old problem (§9.2.4).** The silhouette masks were frame-minus-plate differences. A dark part of the figure
+in front of a dark wall differs from the plate by fewer than 10 levels, so it drops out of the mask. On S02 this
+gave a renderer IoU of 0.812 against the 0.85 limit, although the outlines coincide.
+
+**The solution.** Both renderers draw a matte, a third image per frame next to the frame and the plate, under the
+same classification rule:
+
+| Element | In the matte |
+|---|---|
+| Character meshes and lines, transparent visors included | Flat white |
+| Opaque set surfaces | Flat black: occluders, so the set still hides what it covers |
+| See-through set surfaces (opacity < 0.98, transmission > 0.5, custom shaders such as the haze cones) | Not drawn |
+| Points, sprites and set lines | Not drawn |
+| Fog, world, lights and post | None |
+
+The two implementations:
+
+- **Three.js:** `src/engines/render/runtime/matte.ts`. It swaps materials for one draw and restores them.
+- **Cycles:** `src/engines/cycles/blender/parity.py`. It uses flat emission materials as object-linked slot
+  overrides (shared mesh data stays untouched), hides lights and fog, and sets a black world, Standard view, no
+  denoising, 0 bounces and no DOF. Every change is undone after the pass.
+
+`compareRenders` measures the silhouette on the mattes whenever both sides have one (`method: 'matte'`). It keeps
+the plate mask as a diagnosis, which names one of three causes:
+
+| Cause | Meaning |
+|---|---|
+| `segmentation` | The plate mask disagrees but the mattes agree: the mask lost pixels |
+| `geometry` | The mattes differ: shape, pose or a held object |
+| `shading` | Luminance or colour outside the limits on the same pixels: material or lighting |
+
+The 0.85 limit is unchanged.
+
+**One Blender process per shot.** All own- and shared-pose passes (frame, plate, matte) now come from one Blender
+process. The cycles-spec materials still need a second process, because they are a build-time choice. Before, the
+parity check ran five processes.
+
+`test_parity_passes_restore` (Blender suite) renders a frame, then a plate, a matte and every lighting experiment,
+then the frame again. The two frames are pixel-identical. The matte classifies a see-through visor as white, an
+opaque box in front as black and a glass pane in front as not drawn.
+
+Measured cost (hybrid S02 / S03, preview):
+
+| Shot | Process with 1 pass (cycles-spec) | Process with 6 passes (one build) | Same 6 passes as 6 processes (estimate from the 1-pass process) |
+|---|---|---|---|
+| S02 | 138 s | 209 s | ~830 s |
+| S03 | 187 s | 317 s | ~1120 s |
+
+The parity tool's results are not part of production. `parity.py` is imported only when `FAE_PARITY_PASSES` is set,
+and the production cache key is the static import closure of `render_contract.py`, so editing `parity.py` cannot
+invalidate production renders (`tests/cycles.test.ts`).
+
+**Results, run `20261205-074034`** (hybrid testbed, preview, shared pose):
+
+| Shot | Renderer IoU, matte (plate mask) | Total IoU, matte (plate mask) | Material IoU | Diagnosis |
+|---|---|---|---|---|
+| S02 researcher, walk + tablet | **0.945** (0.813) | **0.945** (0.833) | 1.000 | segmentation: the plate mask recovers 77 % / 92 % of the figures; shading: luminance |
+| S03 operator + security | **0.964** (0.960) | **0.964** (0.969) | 1.000 | shading: luminance |
+
+S02 now passes the unchanged silhouette limit: the old 0.812 was the mask, not the shape. Most of the remaining
+5.5 % is the tablet, which the two renderers hold differently (§9.2.7, green in the overlay). S03 was already
+measured correctly and stays valid.
+
+Luminance still fails. Three.js is brighter: S02 renderer 1.436, S03 1.591. §9.2.6 isolates the causes. The
+luminance values differ from §9.2.4 (S02 1.350) because they are now averaged over the matte's pixels. Those include
+the dark visor and gloves that the plate mask had dropped.
+
+### 9.2.7 Tablet grip — the renderers differ by design (decision needed)
+
+With the shared pose the hand bones coincide, but the tablet sits differently in the hand:
+
+| | Three.js (`character.ts` held clipboard/tablet) | Cycles (`acting.hold_tablet`) |
+|---|---|---|
+| Grip | `GRIPS.flat`: the board lies on the open palm, which faces up | Pinch on the top edge, grip first: the fingers take the hold pose, the board is fitted to the pads and the thumb wraps over the edge |
+| Arm, standing | Forearm forward and horizontal, palm up: reading posture | The arm's acting pose; the tablet hangs from the hand |
+| Arm, walking | The same reading posture | Carried at the side, almost straight, swinging at 30 % (§7, locomotion.py) |
+
+On the S02 matte overlay the Three.js tablet is a green slab, seen flat. The Cycles tablet is seen edge-on from the
+same hand.
+
+Neither is a bug: they are two carrying styles. Choosing one (reading in front, or carried at the side) and making
+the other backend follow it is a creative decision, listed for approval before Part 2. Until then the parity check
+reports the difference as geometry on held objects.
+
 ### 9.2.3 Known remaining differences (not fixed)
 
 - Cycles renders have no ArchiveGradeShader (grain, vignette, tint): a graded Three.js film and a Cycles film differ
