@@ -13,7 +13,7 @@ import type { TimelineShot } from '../../../core/timeline.js';
 import type { Logger } from '../../../core/logger.js';
 import { paths } from '../../../core/paths.js';
 import { characters, type CharacterDef } from '../../character/index.js';
-import type { QualityProfile, RuntimeShot } from '../runtime/context.js';
+import type { LightingExperiment, QualityProfile, RuntimeShot } from '../runtime/context.js';
 import { ffmpegPipe } from '../../../lib/media/ffmpeg.js';
 import { INTERMEDIATE_ARGS } from '../../../lib/media/encoding.js';
 
@@ -123,14 +123,14 @@ export class RuntimeSession {
  * @param models cast id → identity asset name (directory under output/_assets/identities) for cast members drawn
  *   from their shared cinematic model; omitted = every character is procedural (the default)
  */
-/** @param tone parity lighting experiments only (RuntimeShot.tone) */
+/** @param experiment parity lighting experiments only (RuntimeShot.experiment) */
 export function buildPayload(
   spec: ProductionSpec,
   shot: ShotSpec,
   quality: QualityProfile,
   models?: Record<string, string>,
   post?: 'full' | 'raw' | 'shadow-plate' | 'matte',
-  tone?: 'neutral',
+  experiment?: LightingExperiment,
 ): RuntimeShot {
   const cast: Record<string, CharacterDef> = {};
   for (const m of spec.cast) {
@@ -149,7 +149,7 @@ export function buildPayload(
     ...(urls ? { models: urls } : {}),
     ...(post && post !== 'full' ? { post } : {}),
     ...(spec.animation?.contact === 2 ? { contact: 2 as const } : {}),
-    ...(tone ? { tone } : {}),
+    ...(experiment ? { experiment } : {}),
   };
 }
 

@@ -39,9 +39,18 @@ export interface RuntimeShot {
   post?: 'full' | 'raw' | 'shadow-plate' | 'matte';
   /** foot contact model (spec animation.contact); absent = 1, legacy */
   contact?: 2;
-  /** parity lighting experiments only (src/cli/parity.ts --lighting): Khronos PBR Neutral instead of ACES Filmic,
-   *  the view transform Cycles can match exactly; never used by a production render */
+  /** parity lighting experiments only (src/cli/parity.ts --lighting); never set by a production render */
+  experiment?: LightingExperiment;
+}
+
+/** One cause isolated on the Three.js side of a parity lighting experiment (doc 09 §9.2.6). */
+export interface LightingExperiment {
+  /** Khronos PBR Neutral instead of ACES Filmic: the view transform Cycles can match exactly */
   tone?: 'neutral';
+  /** hemisphere lights and the environment probe at 0: the unoccluded fill that Three.js adds everywhere, while in
+   *  Cycles the same light arrives as world light and the room's walls and ceiling block it (this also removes
+   *  the probe's reflections) */
+  noAmbient?: true;
 }
 
 export type Updater = (t: number, ctx: BuildContext) => void;

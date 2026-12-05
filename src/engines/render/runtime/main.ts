@@ -46,6 +46,8 @@ const ENVIRONMENTS: Record<string, (ctx: BuildContext) => void> = {
 interface LoadedShot {
   probe: EnvironmentProbe | null;
   hemis: THREE.HemisphereLight[];
+  /** parity experiment: hemisphere lights and probe held at 0 */
+  noAmbient: boolean;
   focus: (() => number) | null;
   fStop: number;
   ctx: BuildContext;
@@ -108,7 +110,7 @@ async function load(payload: RuntimeShot) {
   await ensureFonts();
   const { width, height, samples } = payload.quality;
   const r = ensureRenderer(width, height);
-  r.toneMapping = payload.tone === 'neutral' ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+  r.toneMapping = payload.experiment?.tone === 'neutral' ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
   if (current) {
     disposeScene(current.ctx.scene);
     current.ctx.materials.dispose();
@@ -174,7 +176,7 @@ async function load(payload: RuntimeShot) {
     };
   }
   const fStop = cam.fStop ?? defaultFStop(cam.size);
-  current = { ctx, rig, post, fps: payload.fps, lights, probe, hemis, focus, fStop, matte };
+  current = { ctx, rig, post, fps: payload.fps, lights, probe, hemis, noAmbient: !!payload.experiment?.noAmbient, focus, fStop, matte };
   // evaluate once so shaders compile with real light counts
   step(0);
   r.compile(ctx.scene, rig.camera);
@@ -208,6 +210,7 @@ function step(t: number) {
   // characters/props first (camera may target them), then camera
   ctx.scene.updateMatrixWorld(true);
   for (const u of ctx.updaters) u(t, ctx);
+  if (current.noAmbient) for (const h of current.hemis) h.intensity = 0;
   // Lights at zero intensity are removed from shading and shadow passes (big win on CPU rendering).
   for (const l of current.lights) l.visible = l.intensity > 1e-3;
   ctx.scene.updateMatrixWorld(true);
