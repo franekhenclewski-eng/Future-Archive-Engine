@@ -129,3 +129,48 @@ describe('parity: compareRenders', () => {
     expect(() => compareRenders(ref, { frame: { width: 2, height: 2, data: new Uint8Array(12) }, plate })).toThrow(/sizes differ/);
   });
 });
+
+/** Matte of a figure: white where `fig` paints, black elsewhere. */
+function matte(fig: Px): RgbImage {
+  const data = new Uint8Array(W * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (fig(x, y)) data.fill(255, (y * W + x) * 3, (y * W + x) * 3 + 3);
+  return { width: W, height: H, data };
+}
+
+describe('parity: matte silhouettes (object-ID masks)', () => {
+  // a figure whose lower half is the colour of the wall behind it (a dark suit part in a dim set)
+  const darkLegs = (x0 = 20): Px => (x, y) => {
+    const f = figure([200, 200, 205], [180, 170, 160], { x0 })(x, y);
+    return f && y > 50 && y <= 80 ? [60, 60, 70] : f;
+  };
+  const full = (x0 = 20): Px => figure([200, 200, 205], [180, 170, 160], { x0 });
+  const lit = { frame: scene(full()), plate, matte: matte(full()) };
+  const dim = { frame: scene(darkLegs()), plate, matte: matte(full()) };
+
+  it('measures the geometry where the plate difference loses dark parts, and says so', () => {
+    const plateOnly = compareRenders({ frame: lit.frame, plate }, { frame: dim.frame, plate });
+    expect(plateOnly.method).toBe('plate');
+    expect(plateOnly.metrics.silhouetteIoU).toBeLessThan(0.85); // the false geometric failure
+    const r = compareRenders(lit, dim);
+    expect(r.method).toBe('matte');
+    expect(r.metrics.silhouetteIoU).toBe(1);
+    expect(r.diagnosis!.plateMask!.iou).toBeCloseTo(plateOnly.metrics.silhouetteIoU, 6);
+    expect(r.diagnosis!.plateMask!.candidateRecall).toBeLessThan(0.7);
+    expect(r.diagnosis!.plateMask!.referenceRecall).toBeGreaterThan(0.99);
+    expect(r.diagnosis!.causes.map((c) => c.kind)).toContain('segmentation');
+    expect(r.diagnosis!.causes.map((c) => c.kind)).not.toContain('geometry');
+  });
+
+  it('still fails a real shape difference, as geometry', () => {
+    const moved = { frame: scene(full(27)), plate, matte: matte(full(27)) };
+    const r = compareRenders(lit, moved);
+    expect(r.metrics.silhouetteIoU).toBeLessThan(0.85);
+    expect(r.failures.map((f) => f.metric)).toContain('silhouetteIoU');
+    expect(r.diagnosis!.causes.map((c) => c.kind)).toContain('geometry');
+  });
+
+  it('uses the plate masks unless both sides have a matte', () => {
+    expect(compareRenders(lit, { frame: dim.frame, plate }).method).toBe('plate');
+    expect(() => compareRenders(lit, { ...dim, matte: { width: 2, height: 2, data: new Uint8Array(12) } })).toThrow(/sizes differ/);
+  });
+});

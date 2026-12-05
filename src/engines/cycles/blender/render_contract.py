@@ -17,6 +17,7 @@ This script rebuilds that scene in Blender:
 and writes FRAMES_DIR/f0000.png … plus REPORT.json (device, timings, identity hashes, contact errors, warnings).
 Coordinates: the contract is Y-up (Three.js); Blender is Z-up: (x, y, z) → (x, -z, y), the same mapping glTF uses.
 """
+import importlib
 import json
 import math
 import os
@@ -35,7 +36,6 @@ import hardware  # noqa: E402
 import locomotion  # noqa: E402
 import materials  # noqa: E402
 import pose  # noqa: E402
-import pose_source  # noqa: E402
 import secondary  # noqa: E402
 
 CONTRACT_MAJOR = 1
@@ -537,11 +537,15 @@ def main():
     # Characters first: baking their acting evaluates the depsgraph once per frame, which is several times slower
     # once the set (hundreds of meshes) and the keyed lights are in the scene. Nothing in the build reads the set.
     identities, contact_log, motion, body = {}, [], {}, {}
-    # parity only: one authoritative pose — the Three.js model's bone matrices at the one rendered frame (pose_source)
-    poses = pose_source.load(os.environ['FAE_POSE_FILE']) if os.environ.get('FAE_POSE_FILE') else None
-    if poses is not None and (only is None or len(only) != 1):
-        raise SystemExit('FAE_POSE_FILE needs exactly one frame to render')
-    pose_report = {}
+    # parity only (src/cli/parity.ts): loaded by name, so the production cache key, which follows this file's static
+    # imports (cyclesSourceHash), does not depend on it; a production render never sets FAE_PARITY_PASSES
+    parity, passes = None, None
+    if os.environ.get('FAE_PARITY_PASSES'):
+        parity = importlib.import_module('parity')
+        passes = parity.parse(os.environ['FAE_PARITY_PASSES'])
+        if only is None or len(only) != 1:
+            raise SystemExit('FAE_PARITY_PASSES needs exactly one frame to render')
+    rigs = {}
     for c in contract['characters']:
         rig, metrics = build_character(c, contract['fps'], n, 0.0, contact_log)
         identities[c['cast']] = rig['fae_identity_hash']
@@ -550,10 +554,7 @@ def main():
             metrics['grip'] = c['_grip_gaps']
         # secondary motion: belt pouches swing from the measured acceleration of the keyed animation
         metrics['secondaryPeakDeg'] = secondary.swing(secondary.hinge_parts(rig), n, contract['fps'])
-        if poses is not None:
-            if c['cast'] not in poses:
-                raise SystemExit(f"FAE_POSE_FILE has no pose for {c['cast']}")
-            pose_report[c['cast']] = pose_source.apply(rig, poses[c['cast']], only[0])
+        rigs[c['cast']] = rig
         b = rig.data.bones
         body[c['cast']] = {  # rest-pose proportions, for the validator's reach estimate (src/engines/character)
             'height': c['height'],
@@ -561,13 +562,6 @@ def main():
             'reach': round(acting.arm_length(rig, 'L') + (b['finger2-3.L'].tail_local - b['lowerarm02.L'].tail_local).length, 3),
             'shoulderHalfWidth': round(abs(b['upperarm01.L'].head_local.x - b['upperarm01.R'].head_local.x) / 2 * rig.matrix_world.to_scale().x, 3),
         }
-        if os.environ.get('FAE_SHADOW_PLATE') == '1':
-            # parity only: the character still casts shadows and shows in reflections, but the camera does not see
-            # it, so frame minus this plate is the character alone (src/cli/parity.ts)
-            worn = [rig, *rig.children_recursive, *(o for o in bpy.data.objects if o.find_armature() == rig)]
-            for o in worn:
-                o.visible_camera = False
-            print(f"FAE_SHADOW_PLATE {c['cast']} hidden={len(worn)}", flush=True)
         lap(f"character:{c['cast']}")
     set_objs = import_set(os.path.join(os.path.dirname(contract_file), contract['environment']['setFile']))
     notes = contract['environment'].get('exportNotes') or {}
@@ -578,7 +572,7 @@ def main():
     lap('set')
     apply_lights(samples)
     apply_world(samples)
-    apply_fog(samples, set_objs, profile)
+    fog = apply_fog(samples, set_objs, profile)
     apply_camera(samples)
     lap('lightsCamera')
     device = resolve_device(contract['device'])
@@ -588,13 +582,22 @@ def main():
     os.makedirs(frames_dir, exist_ok=True)
     sc = bpy.context.scene
     times = []
-    for f in (only if only is not None else range(n)):
+
+    def render_to(path):
         t1 = time.time()
-        sc.frame_set(f + 1)
-        sc.render.filepath = os.path.join(frames_dir, f'f{f:04d}.png')
+        sc.render.filepath = path
         bpy.ops.render.render(write_still=True)
-        times.append(round(time.time() - t1, 2))
-        print(f'FAE_FRAME {f} {times[-1]:.2f}s', flush=True)
+        return round(time.time() - t1, 2)
+
+    parity_report = None
+    if parity is not None:
+        parity_report = parity.run(passes, rigs, fog, frames_dir, only[0], render_to)
+        times = [v['seconds'] for v in parity_report['passes'].values()]
+    else:
+        for f in (only if only is not None else range(n)):
+            sc.frame_set(f + 1)
+            times.append(render_to(os.path.join(frames_dir, f'f{f:04d}.png')))
+            print(f'FAE_FRAME {f} {times[-1]:.2f}s', flush=True)
     report = {
         'device': device,
         'blender': bpy.app.version_string,
@@ -609,7 +612,8 @@ def main():
         'pointing': {'maxErrorDeg': round(max(e for e, _ in POINT_LOG), 1), 'maxArmExtension': round(max(x for _, x in POINT_LOG), 3)} if POINT_LOG else None,
         'motion': motion,
         'body': body,
-        'poseSource': pose_report or None,
+        'parity': parity_report,
+        'poseSource': (parity_report or {}).get('poseSource'),
         # peak resident memory of this Blender process (Linux reports KiB)
         'peakRssMb': round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024),
         'warnings': WARN,

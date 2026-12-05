@@ -19,4 +19,4 @@ export {
   type FramingIssue,
   type LineCheck,
 } from './analysis.js';
-export { compareRenders, characterMask, PARITY_LIMITS, type ParityResult, type ParityMetric, type RgbImage } from './parity.js';
+export { compareRenders, characterMask, matteMask, PARITY_LIMITS, type ParityResult, type ParityMetric, type RgbImage, type RenderSet, type ParityCause, type ParityDiagnosis } from './parity.js';

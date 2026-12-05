@@ -638,6 +638,89 @@ def test_press_reaches_low_key():
     assert head1.z < head0.z - 0.02, f'head did not come down towards the key ({(head0.z - head1.z) * 1000:.0f} mm)'
     return f'fingertip-to-key {log[-1] * 1000:.1f} mm, head down {(head0.z - head1.z) * 1000:.0f} mm'
 
+
+@test
+def test_parity_passes_restore():
+    """cycles/blender/parity.py: a plate and a matte rendered between two frames leave the scene as it was (the second
+    frame is pixel-identical to the first), and the matte classifies like the Three.js matte: character white (a
+    see-through visor included), an opaque box in front black, a glass pane in front not drawn, background black."""
+    import builder
+    import parity
+    from bpy_extras.object_utils import world_to_camera_view
+    fresh()
+    rig, _suit, _parts = builder.build('operator-ops11')
+    sc = bpy.context.scene
+    sc.world = bpy.data.worlds.new('W')
+    cam = bpy.data.objects.new('Cam', bpy.data.cameras.new('Cam'))
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    cam.location = (0, -5, 1.0)
+    cam.rotation_euler = (math.radians(90), 0, 0)
+    cam.data.lens = 40
+
+    def mat(name, **inputs):
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        b = m.node_tree.nodes['Principled BSDF']
+        for k, v in inputs.items():
+            b.inputs[k].default_value = v
+        return m
+    bpy.context.view_layer.update()
+    chest = rig.matrix_world @ rig.pose.bones['spine03'].head
+    shin = rig.matrix_world @ rig.pose.bones['lowerleg02.L'].head
+    bpy.ops.mesh.primitive_cube_add(size=0.35, location=(0, -1.0, shin.z))  # hides the shins
+    box = bpy.context.active_object
+    box.data.materials.append(mat('box', **{'Base Color': (0.8, 0.2, 0.2, 1)}))
+    bpy.ops.mesh.primitive_plane_add(size=0.3, location=(0, -1.0, chest.z), rotation=(math.radians(90), 0, 0))  # glass over the chest
+    glass = bpy.context.active_object
+    glass.data.materials.append(mat('glass', **{'Transmission Weight': 1.0, 'Roughness': 0.0}))
+    light = bpy.data.objects.new('L', bpy.data.lights.new('L', 'POINT'))
+    light.data.energy = 800
+    light.location = (1.5, -3, 3)
+    sc.collection.objects.link(light)
+    sc.render.engine = 'CYCLES'
+    sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 60, 100, 100
+    sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.seed = 8, False, 7
+    sc.view_settings.view_transform = 'AgX'
+    sc.render.image_settings.file_format, sc.render.image_settings.color_mode = 'PNG', 'RGB'
+    tmp = tempfile.mkdtemp()
+
+    def render(name):
+        path = os.path.join(tmp, name + '.png')
+        sc.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        img = bpy.data.images.load(path)
+        px = list(img.pixels)
+        bpy.data.images.remove(img)
+        return px
+
+    rigs = {'operator': rig}
+    f1 = render('f1')
+    undo = parity._plate(rigs)
+    plate = render('plate')
+    undo()
+    undo, counts = parity._matte(rigs, None)
+    matte = render('matte')
+    undo()
+    f2 = render('f2')
+    assert f1 == f2, f'the scene changed: max diff {max(abs(a - b) for a, b in zip(f1, f2)):.4f}'
+    assert plate != f1, 'the plate still shows the character'
+    assert counts['hidden'] == 1 and counts['occluders'] == 1, counts
+    W, H = 60, 100
+
+    def at(img, p):
+        v = world_to_camera_view(sc, cam, Vector(p))
+        x, y = min(W - 1, int(v.x * W)), min(H - 1, int(v.y * H))  # Blender images start at the bottom row
+        return img[(y * W + x) * 4]
+    head = rig.matrix_world @ rig.pose.bones['head'].tail
+    assert at(matte, head) > 0.99, 'helmet not white in the matte'
+    assert at(matte, chest) > 0.99, 'chest behind the glass pane not white (glass must not occlude)'
+    assert at(matte, (0, -1.0, shin.z)) < 0.01, 'the box in front of the shins is not black'
+    assert at(matte, (0.9, 0, 1.0)) < 0.01, 'background not black'
+    vals = set(round(v, 3) for v in matte[0::4])
+    white = sum(1 for v in matte[0::4] if v > 0.5)
+    return f'restore exact ({len(f1) // 4} px), matte {white} px white, values {sorted(vals)[:2]}…{sorted(vals)[-1:]}, {counts}'
+
 if __name__ == '__main__':
     only = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
     for t in (test_assets_match_manifest, test_skeleton_and_weights, test_costume_roles, test_materials_have_flat_fallback,
@@ -645,7 +728,7 @@ if __name__ == '__main__':
               test_camera_frames_character, test_renderer_smoke, test_version_compatibility, test_gloves_cover_separated_fingers,
               test_helmet_variants, test_locomotion_planned_walk, test_locomotion_drive_partial_walk, test_identity_records_v2,
               test_material_spec, test_identity_reference_pose, test_seated_legs, test_tablet_grip, test_pointing_reads,
-              test_secondary_motion_deterministic, test_reach_lean, test_press_reaches_low_key):
+              test_secondary_motion_deterministic, test_reach_lean, test_press_reaches_low_key, test_parity_passes_restore):
         if not only or t.__name__ in only:
             t()
     failed = [r for r in results if not r[1]]

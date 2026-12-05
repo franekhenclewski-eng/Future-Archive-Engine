@@ -29,6 +29,7 @@ import { prng } from '../../../core/math.js';
 import { POST_CONTROLS } from '../library/catalog.js';
 import { sampleFrame, exportSet, type DescribeState } from './describe.js';
 import { hideFromCamera } from './shadow-plate.js';
+import { renderMatte } from './matte.js';
 
 const ENVIRONMENTS: Record<string, (ctx: BuildContext) => void> = {
   'lab-interior': buildLab,
@@ -51,6 +52,8 @@ interface LoadedShot {
   rig: CameraRigRuntime;
   post: PostChain;
   fps: number;
+  /** parity matte mode: the character root objects (runtime/matte.ts) */
+  matte: Set<THREE.Object3D> | null;
 }
 
 let renderer: THREE.WebGLRenderer | null = null;
@@ -140,10 +143,11 @@ async function load(payload: RuntimeShot) {
     addCharacter(ctx, c);
   }
   if (payload.post === 'shadow-plate') hideFromCamera(ctx.scene, beforeCharacters);
+  const matte = payload.post === 'matte' ? new Set(ctx.scene.children.filter((o) => !beforeCharacters.has(o))) : null;
   const duration = shot.duration;
   const rig = createCameraRig(ctx, shot.camera, width / height, duration);
   ctx.scene.add(rig.camera);
-  const post = createPost(r, width, height, samples, ctx.scene, rig.camera, { ao: payload.quality.ao, dof: payload.quality.dof, raw: payload.post === 'raw' || payload.post === 'shadow-plate' });
+  const post = createPost(r, width, height, samples, ctx.scene, rig.camera, { ao: payload.quality.ao, dof: payload.quality.dof, raw: payload.post === 'raw' || payload.post === 'shadow-plate' || payload.post === 'matte' });
   const probe = payload.quality.envMap ? createEnvironmentProbe(r, ctx) : null;
   const lights: THREE.Light[] = [];
   const hemis: THREE.HemisphereLight[] = [];
@@ -164,7 +168,7 @@ async function load(payload: RuntimeShot) {
     };
   }
   const fStop = cam.fStop ?? defaultFStop(cam.size);
-  current = { ctx, rig, post, fps: payload.fps, lights, probe, hemis, focus, fStop };
+  current = { ctx, rig, post, fps: payload.fps, lights, probe, hemis, focus, fStop, matte };
   // evaluate once so shaders compile with real light counts
   step(0);
   r.compile(ctx.scene, rig.camera);
@@ -213,6 +217,10 @@ function render(frame: number): string {
   step(t);
   const c = current.ctx.controls;
   renderer.toneMappingExposure = current.ctx.shot.lighting.exposure * c.get('post.exposure', 1);
+  if (current.matte) {
+    renderMatte(renderer, current.ctx.scene, current.rig.camera, current.matte);
+    return renderer.domElement.toDataURL('image/png');
+  }
   current.post.render(frame, { flash: c.get('post.flash'), glitch: c.get('post.glitch'), fade: c.get('post.fade') });
   return renderer.domElement.toDataURL('image/png');
 }

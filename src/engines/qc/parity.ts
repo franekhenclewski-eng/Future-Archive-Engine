@@ -2,9 +2,16 @@
  * Cross-renderer visual parity: compares the same character, pose, camera and light drawn by two renderers
  * (reference = Cycles, candidate = Three.js), and the procedural Cycles material against its shared specification.
  *
- * Every comparison uses four images of equal size: each renderer's frame with the character and its "plate" (the
- * same frame without the character). The character mask is where a frame differs from its own plate, so the
- * metrics see the character, not the set; its shadow is measured separately. Metrics (all on linear light, sRGB decoded):
+ * Every comparison uses images of equal size per renderer: the frame with the character, its "plate" (the same
+ * frame with the character invisible to the camera) and, preferably, its matte (object-ID mask: the character flat
+ * white, opaque set surfaces flat black, nothing else — render/runtime/matte.ts, cycles/blender/parity.py).
+ *
+ * The character mask is the matte when both renderers supply one (method 'matte'): it is geometry only, so a dark
+ * visor on a dark wall still counts. Without mattes it is where a frame differs from its plate (method 'plate'),
+ * which loses dark costume parts in dim light (doc 09 §9.2.4: hybrid S02, 0.812 → see the matte results) — with
+ * mattes the plate mask is still computed and reported as a diagnostic (`diagnosis`): how much of each matte it
+ * recovers and what IoU it would have given, so a segmentation failure is told apart from a geometric difference.
+ * Metrics (all on linear light, sRGB decoded):
  *
  *   silhouetteIoU    shape/pose/proportions: intersection over union of the two masks
  *   luminanceRatio   overall brightness of the character (candidate / reference)
@@ -44,6 +51,58 @@ export interface ParityResult {
   failures: { metric: ParityMetric; value: number; limit: { min?: number; max?: number } }[];
   pixels: { reference: number; candidate: number; intersection: number };
   limits: typeof PARITY_LIMITS;
+  /** how the character masks were made */
+  method: 'matte' | 'plate';
+  diagnosis?: ParityDiagnosis;
+}
+
+/** Why a comparison differs: one entry per kind of difference found. */
+export type ParityCause =
+  | { kind: 'geometry'; detail: string }
+  | { kind: 'segmentation'; detail: string }
+  | { kind: 'shading'; detail: string };
+
+export interface ParityDiagnosis {
+  /** the frame-minus-plate masks against the mattes (method 'matte' only) */
+  plateMask?: {
+    iou: number;
+    /** share of each matte the plate mask recovers */
+    referenceRecall: number;
+    candidateRecall: number;
+    /** plate-mask pixels outside the matte, as a share of the matte (shadow, reflections, noise) */
+    referenceSpill: number;
+    candidateSpill: number;
+  };
+  causes: ParityCause[];
+}
+
+export interface RenderSet {
+  frame: RgbImage;
+  plate: RgbImage;
+  /** object-ID matte (white character on black); used for the masks when both sides have one */
+  matte?: RgbImage;
+}
+
+/** The character in a matte: any channel above half. */
+export function matteMask(m: RgbImage): Uint8Array {
+  const n = m.width * m.height;
+  const o = new Uint8Array(n);
+  for (let i = 0; i < n; i++) o[i] = Math.max(m.data[i * 3], m.data[i * 3 + 1], m.data[i * 3 + 2]) > 127 ? 1 : 0;
+  return o;
+}
+
+function overlap(a: Uint8Array, b: Uint8Array) {
+  let inter = 0;
+  let uni = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    inter += a[i] & b[i];
+    uni += a[i] | b[i];
+    na += a[i];
+    nb += b[i];
+  }
+  return { inter, uni, na, nb, iou: uni ? inter / uni : 1 };
 }
 
 const LIN = new Float32Array(256).map((_, i) => {
@@ -285,11 +344,20 @@ function shadowDarkening(frame: ReturnType<typeof linearise>, plate: ReturnType<
   return p > 0 ? 1 - f / p : 0;
 }
 
-export function compareRenders(ref: { frame: RgbImage; plate: RgbImage }, cand: { frame: RgbImage; plate: RgbImage }, limits = PARITY_LIMITS): ParityResult {
+export function compareRenders(ref: RenderSet, cand: RenderSet, limits = PARITY_LIMITS): ParityResult {
   sameSize(ref.frame, cand.frame);
   const { width: w, height: h } = ref.frame;
-  const mA = characterMask(ref.frame, ref.plate);
-  const mB = characterMask(cand.frame, cand.plate);
+  const method = ref.matte && cand.matte ? 'matte' : 'plate';
+  const pA = characterMask(ref.frame, ref.plate);
+  const pB = characterMask(cand.frame, cand.plate);
+  let mA = pA;
+  let mB = pB;
+  if (method === 'matte') {
+    sameSize(ref.frame, ref.matte!);
+    sameSize(cand.frame, cand.matte!);
+    mA = matteMask(ref.matte!);
+    mB = matteMask(cand.matte!);
+  }
   const both = new Uint8Array(mA.length);
   const outside = new Uint8Array(mA.length);
   let inter = 0;
@@ -338,5 +406,35 @@ export function compareRenders(ref: { frame: RgbImage; plate: RgbImage }, cand: 
     const v = metrics[k];
     if ((lim.min !== undefined && !(v >= lim.min)) || (lim.max !== undefined && !(v <= lim.max))) failures.push({ metric: k, value: v, limit: lim });
   }
-  return { metrics, failures, pixels: { reference: nA, candidate: nB, intersection: inter }, limits };
+  const causes: ParityCause[] = [];
+  const limIoU = limits.silhouetteIoU.min;
+  let plateMask: ParityDiagnosis['plateMask'];
+  if (method === 'matte') {
+    const p = overlap(pA, pB);
+    const ra = overlap(pA, mA);
+    const rb = overlap(pB, mB);
+    plateMask = {
+      iou: p.iou,
+      referenceRecall: ra.inter / Math.max(1, nA),
+      candidateRecall: rb.inter / Math.max(1, nB),
+      referenceSpill: (ra.na - ra.inter) / Math.max(1, nA),
+      candidateSpill: (rb.na - rb.inter) / Math.max(1, nB),
+    };
+    if (p.iou < limIoU && metrics.silhouetteIoU >= limIoU)
+      causes.push({
+        kind: 'segmentation',
+        detail: `the frame-minus-plate mask gives IoU ${p.iou.toFixed(3)} but the mattes agree (${metrics.silhouetteIoU.toFixed(3)}): it recovers ${(plateMask.referenceRecall * 100).toFixed(0)} % / ${(plateMask.candidateRecall * 100).toFixed(0)} % of the figures`,
+      });
+  }
+  if (metrics.silhouetteIoU < limIoU)
+    causes.push({
+      kind: method === 'matte' ? 'geometry' : 'segmentation',
+      detail:
+        method === 'matte'
+          ? `the mattes differ (IoU ${metrics.silhouetteIoU.toFixed(3)}): shape, pose or a held object`
+          : `silhouette IoU ${metrics.silhouetteIoU.toFixed(3)} from frame-minus-plate masks: geometry or segmentation (no mattes to tell them apart)`,
+    });
+  const shading = failures.filter((f) => f.metric !== 'silhouetteIoU').map((f) => f.metric);
+  if (shading.length) causes.push({ kind: 'shading', detail: `${shading.join(', ')} outside limits on the same pixels (material or lighting)` });
+  return { metrics, failures, pixels: { reference: nA, candidate: nB, intersection: inter }, limits, method, diagnosis: { ...(plateMask ? { plateMask } : {}), causes } };
 }
