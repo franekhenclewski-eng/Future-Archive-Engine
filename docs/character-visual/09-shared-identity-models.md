@@ -137,8 +137,8 @@ What the frames and masks show:
   the Cycles mask only, against 12 267 in both); the 2 581 Three.js-only pixels are *holes inside* the Cycles
   figure — visor, collar, gloves, knee pads — where the dark costume in a dim corner of the set differs from the
   plate by fewer than 10 levels. The masks come from frame-minus-plate differences (§9.2.2), so a dark figure on a
-  dark background loses pixels. The threshold and the 0.85 limit are unchanged. Proposed: an object-ID/alpha matte
-  per backend for the silhouette instead of plate differences (needs a matte pass in both renderers).
+  dark background loses pixels. The threshold and the 0.85 limit are unchanged. Done in Part 1: object-ID mattes
+  in both renderers give 0.945 (§9.2.5).
 - **Luminance 1.35–1.59 (Three.js brighter) is lighting, not material** (material pairs 0.89–0.91). This set has
   62 lights; Three.js lets 1 cast shadows, Cycles shadows all of them, so in Cycles the characters are occluded
   from most fixtures. Also visible: a green cast in Cycles from the console screens' emission, which Three.js does
@@ -214,9 +214,121 @@ S02 now passes the unchanged silhouette limit: the old 0.812 was the mask, not t
 5.5 % is the tablet, which the two renderers hold differently (§9.2.7, green in the overlay). S03 was already
 measured correctly and stays valid.
 
-Luminance still fails. Three.js is brighter: S02 renderer 1.436, S03 1.591. §9.2.6 isolates the causes. The
+Luminance still fails. Three.js is brighter: S02 renderer 1.436, S03 1.591. §9.2.6 isolates the causes (run `20261205-083450` reproduces the IoU values above). The
 luminance values differ from §9.2.4 (S02 1.350) because they are now averaged over the matte's pixels. Those include
 the dark visor and gloves that the plate mask had dropped.
+
+### 9.2.6 Lighting and colour: causes isolated (`parity --lighting`)
+
+**The question.** With the shared pose and shared materials, Three.js draws the figures brighter than Cycles and
+with a different colour. On S02 the figure is 1.44× brighter and the head 2.08×. On S03 the figure is 1.59×
+brighter, with ΔE 9.7. Which parts of lighting and colour cause this?
+
+**Method.** Each experiment changes one cause on one side and is compared with the unchanged other side. Every
+experiment keeps:
+- the renderer pair: Cycles with the specification materials against Three.js with the shared model;
+- the shared pose and the same frame;
+- the same matte for the figure pixels.
+
+The Cycles experiments are modifiers applied for one pass in the same Blender process (`parity.py`). Each is undone
+afterwards, and `test_parity_passes_restore` asserts that the scene restores pixel-exactly. Besides the ratios, the
+table gives each renderer's own mean linear luminance of figure and set (`regionLuminance`), so every change can be
+traced to the side that moved.
+
+```bash
+npx tsx src/cli/parity.ts testbed-hybrid-control preview S02:1 S03:2.2 --lighting
+```
+
+| Experiment | Side | What changes |
+|---|---|---|
+| `shadows` | Cycles | Only lights with `castShadow` in the contract cast shadows, as in Three.js. Cycles shadows every light by default. |
+| `direct` | Cycles | Diffuse and glossy bounces set to 0: no indirect light |
+| `noemit` | Cycles | Emissive set surfaces (screens, LED strips, console glow) do not light other objects |
+| `neutral` | both | Khronos PBR Neutral view in both renderers at the same exposure E; Cycles' keyed AgX exposure is muted for the pass |
+| `noambient` | Three.js | Hemisphere lights and the environment probe at 0 |
+| `all` | both | `shadows`, `direct`, `noemit` and `neutral` together |
+
+**Results**, run `20261205-083450` (preview, hybrid testbed). Ratios are Three.js / Cycles. The limits are
+0.8–1.25 for the figure and 0.6–1.6 for the head.
+
+| Experiment | S02 figure | S02 head | S02 ΔE | S02 set | S03 figure | S03 head | S03 ΔE | S03 head ΔE | S03 set |
+|---|---|---|---|---|---|---|---|---|---|
+| baseline | 1.436 | 2.078 | 5.33 | 1.342 | 1.591 | 1.482 | 9.75 | 9.16 | 1.583 |
+| shadows | **1.133** | 1.821 | **4.09** | 1.283 | **1.174** | 1.401 | **4.37** | 7.96 | **1.146** |
+| direct | 1.634 | 2.289 | 6.60 | 1.389 | 1.695 | 1.514 | 10.82 | 9.62 | 1.714 |
+| noemit | 1.536 | 2.320 | 6.00 | 1.362 | 1.616 | 1.503 | 10.01 | 9.46 | 1.598 |
+| neutral | 1.626 | 2.502 | 6.72 | 2.859 | 2.299 | 2.243 | 14.76 | 15.92 | 2.498 |
+| noambient | 0.472 | 0.264 | 8.43 | 0.866 | 1.377 | **1.215** | 6.78 | **4.45** | 1.298 |
+| all | 1.541 | 2.753 | 6.79 | 2.814 | 1.945 | 2.240 | 12.12 | 15.87 | 1.979 |
+
+Mean linear luminance of the figure, per renderer (the set behaves the same way):
+
+| Experiment | S02 Cycles | S02 Three.js | S03 Cycles | S03 Three.js |
+|---|---|---|---|---|
+| baseline | 0.0288 | 0.0436 | 0.1028 | 0.1668 |
+| shadows | 0.0365 | | 0.1395 | |
+| direct | 0.0253 | | 0.0964 | |
+| noemit | 0.0269 | | 0.1012 | |
+| neutral | 0.0173 | 0.0295 | 0.0519 | 0.1221 |
+| noambient | | 0.0139 | | 0.1444 |
+
+The frames were inspected side by side (all variants of both shots) before these conclusions.
+
+**Causes, in order of effect:**
+
+1. **Which lights cast shadows (largest single cause, both shots).**
+   - Three.js casts shadows from one light per set, the key, listed by `castShadow` in the contract. S03 has 8
+     ceiling spots of intensity 33.6, and only one of them (L53) casts a shadow.
+   - Cycles shadows every light. Desks, monitors and the figures themselves therefore block 7 of the 8 white spots
+     that Three.js lets through.
+   - Matching the shadow policy brings the S02 and S03 figure luminance inside the limit (1.13 and 1.17) and halves
+     S03's colour difference (ΔE 9.7 → 4.4).
+   - The same mechanism explains **S03's green figure in Cycles**. With the white spots blocked, the green and blue
+     point lights of the consoles dominate: about 50 lights at 0.3, none of which casts shadows. In the `shadows`
+     frame the operator turns grey, as in Three.js.
+
+2. **Ambient model (S02 above all; S03's head colour).**
+   - Three.js adds the hemisphere light and the environment probe everywhere, with no occlusion. In Cycles the same
+     light becomes world light (`ambientProbe` in the contract), and the room's walls and ceiling block it.
+   - Without them, the Three.js figure keeps only 32 % of its light in S02 (0.0436 → 0.0139) and 87 % in S03. S02's
+     walking figure is lit mostly by ambient in Three.js.
+   - In S03, removing the blue-grey hemisphere tint halves the head colour difference (ΔE 9.2 → 4.5) and brings
+     the head luminance to 1.22.
+   - Cycles' own bounce light is no substitute. Bounces give 12 % of the figure's light in S02 and 6 % in S03
+     (`direct`).
+
+3. **Emissive bounce: small, and not the cause of the green.** Screens and LED strips contribute 7 % of the Cycles
+   figure's light in S02 and 2 % in S03 (`noemit`). Removing them leaves S03's green tint in place.
+
+4. **Tone mapping: not a cause of Three.js being brighter.** With the same Neutral view and exposure on both sides,
+   the gap grows: figure 1.63 / 2.30, set 2.86 / 2.50.
+   - Cycles' production view divides the exposure by 0.6 to match Three.js' ACES pre-scale (`render_contract.py`).
+     Together with AgX it lifts Cycles' figure by 1.7–2.0× and its dark set by 2.3–3.6× relative to Neutral. ACES
+     lifts Three.js' figure by 1.4–1.5× and its set by 1.5–1.7×.
+   - The view transforms therefore already hide part of a difference that lies in scene-linear light (causes 1 and
+     2).
+   - `all` combines a cause that brightens Cycles (`shadows`) with three that darken it or brighten Three.js. It is
+     not a target state.
+
+**Not isolated here.**
+- Distance fade: Three.js point and spot lights with a `distance` fade to zero there, Cycles lights do not. In S03
+  this would make Cycles brighter, not darker.
+- Per-light calibration (`GAIN` = 1 for every family).
+- The head (visor) reflection, which in Three.js comes from the probe and in Cycles from the set.
+
+**What this means.** The renderers differ mainly in two lighting policies, not in materials or tone mapping:
+- which lights cast shadows;
+- whether ambient fill is occluded.
+
+Closing the gap is a lighting decision for one side or the other, and it changes the look of approved films if it
+is made on the Three.js side. The options for Part 2 are:
+- Cycles honours `castShadow` (makes Cycles match Three.js; Cycles loses physically correct shadows from fill
+  lights);
+- Three.js gets more shadowed lights and an occluded ambient, such as SSAO or a lower hemisphere (moves Three.js
+  towards Cycles, and changes ARCHIVE 001–003);
+- both stay as they are, and the parity limits are read with this table in mind.
+
+Part 1 changes no production lighting and no tone mapping. All experiments are parity-only.
 
 ### 9.2.7 Tablet grip — the renderers differ by design (decision needed)
 
@@ -243,7 +355,9 @@ reports the difference as geometry on held objects.
   (shadowDelta 0.025 on S02).
 - Tone mapping: Three.js ACESFilmic vs Cycles AgX (Medium High Contrast). Near-white materials come out brighter in
   Three.js (S01 renderer luminance 1.32). Options (proposed, need a decision): AgX in Three.js, an ACES-like view
-  in Cycles, or a per-backend exposure calibration measured on the parity frames.
+  in Cycles, or a per-backend exposure calibration measured on the parity frames. Measured in Part 1 (§9.2.6): with
+  the same Neutral view on both sides the luminance gap grows, so the view transforms are not why Three.js is
+  brighter; the shadow policy and the unoccluded ambient are.
 - Animation: in production Cycles shots Blender's acting library poses the characters, not the Three.js rig
   (parity `pose` IoU 0.80–0.82: stance width, pelvis). Parity measures rendering with one pose; the two animation
   systems are not yet one.
