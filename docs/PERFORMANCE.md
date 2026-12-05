@@ -82,3 +82,39 @@ Measured on the 4 vCPU container (no GPU), Blender 4.5.17, review profile (540×
 | Logging | GLTFExporter printed the same "Merged metalnessMap and roughnessMap" warning once per material on every set export (14 identical lines per parity shot). Repeated identical runtime warnings are now logged once per session; errors are never deduplicated. | fixed |
 | Memory | Blender peak RSS 1.7–1.9 GB per parity/hybrid pass (`peakRssMb`, new report field); Three.js workers keep their measured 0.9–1.45 GB budgets (`WORKER_MEMORY_MB`). One Blender at a time (runner `blenderSlot`) stays right for 4 vCPU. | measured — no change |
 | Safe parallelism | Cycles uses every core; running a Three.js worker beside it costs Blender frame time (not measured in isolation here). Not changed. | measured — no change |
+
+## Part 1 changes, December 2026 (resume, cache key, one Blender process)
+
+Three items that the optimization review above listed as *proposed* are now done. Their rows above are kept as
+they were measured; this section records what changed and the numbers after.
+
+| Area | Before | After (measured) | Status |
+|---|---|---|---|
+| Unnecessary re-rendering | An interrupted Cycles shot restarted at frame 0. | Frame-level resume (`cycles/resume.ts`, `frames.json`). Hybrid S03, draft, 90 frames, interrupted after 30 (354 s), one frame then deliberately truncated: the re-run reused 29 frames, found the damaged one, rendered 61 and took 526 s. The uninterrupted render takes 636 s. | fixed, verified end to end |
+| Cache over-invalidation | The Cycles source hash covered every file under `cycles/blender`: editing parity-only code (`pose_source.py`, now also `parity.py`) re-rendered every cached Cycles shot. | The production key is the static import closure of `render_contract.py`. Parity code is imported only when `FAE_PARITY_PASSES` is set (`tests/cycles.test.ts` checks both properties). | fixed |
+| Scene initialization | Five Blender processes per parity shot, each building the character and baking its acting again. | One process renders every own- and shared-pose pass (frame, plate, matte, lighting experiments). Only the cycles-spec materials need a second process. Over three runs: S02 does 6 passes in 209–232 s, against 640–950 s as 6 one-pass processes (one pass: 106–159 s); S03 does them in 286–317 s, against 1030–1120 s (one pass: 172–187 s). | fixed |
+
+**The resume key and the set export.** The first end-to-end interruption test failed: the re-run discarded all
+30 finished frames. Three's GLTFExporter encodes textures asynchronously and appends each to the GLB's binary
+buffer as its encoding finishes. Two exports of the same set therefore contain the same images in a different order,
+and their bytes differ, so a key over the GLB's bytes never matched. The key now hashes the GLB's content
+(`glbContentHash`: every `bufferView` reference replaced by the hash of the bytes it points at). Three real exports
+of hybrid S03 give one hash. The unit tests only exercised the manifest logic, which is why this needed the
+end-to-end run.
+
+**What a resumed shot still pays.** Every attempt rebuilds the scene in Blender (scene contract, set import,
+characters, acting bake): 100–146 s at draft for hybrid S03. Only the frames are saved, not this set-up. The saving
+therefore grows with frame cost: at final quality (about 3 s or more per frame, 20–25 min per shot) an interruption
+late in a shot now costs about one build instead of the whole shot.
+
+**Integrity.** A frame is reused only if all of these hold:
+- the render key matches: contract, set content, Blender-side sources and Blender version;
+- the file still has its recorded SHA-256;
+- it is a complete PNG of the expected size (signature, IHDR, IEND).
+
+Otherwise the frame is deleted and rendered again. A changed input discards every frame, so frames of two
+configurations are never mixed.
+
+Benchmarks of the render paths are in docs/RENDER_BASELINE.md, with their history in
+`docs/benchmarks/history.jsonl`.
+
