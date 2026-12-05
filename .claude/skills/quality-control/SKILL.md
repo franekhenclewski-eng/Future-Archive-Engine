@@ -60,8 +60,21 @@ as body. **One authoritative pose:** the Three.js model's bone matrices at the f
 every Cycles pass draws exactly that pose (`FAE_POSE_FILE`, `cycles/blender/pose_source.py`), so renderer and
 material pairs measure rendering only; a fourth pair **pose** (Cycles with Blender's own acting vs the shared pose)
 reports how far the two animation systems differ — diagnostic, not a pass/fail criterion. `--own-pose` restores the
-old behaviour. Limits are `PARITY_LIMITS` in `src/engines/qc/parity.ts` (recorded in every report). Never widen a limit to make a run pass — find which pair fails and why (sheets and
-`report.json` under `output/<id>/parity/<run>/`). A parity PASS is technical evidence, not creative approval.
+old behaviour. Limits are `PARITY_LIMITS` in `src/engines/qc/parity.ts` (recorded in every report). Never widen a
+limit to make a run pass — find which pair fails and why (sheets and `report.json` under
+`output/<id>/parity/<run>/`). A parity PASS is technical evidence, not creative approval.
+
+**Silhouettes from mattes.** Each renderer also draws an object-ID matte: the character white, opaque set black
+(occluders), see-through set surfaces not drawn. The IoU is measured on the mattes (`method: 'matte'`). The
+plate-minus-frame mask is kept as a diagnosis: `segmentation` (the mask lost dark pixels, the mattes agree),
+`geometry` (the mattes differ) or `shading` (luminance or colour). All Cycles passes of a shot run in one Blender
+process (doc 09 §9.2.5).
+
+**Lighting causes.** `--lighting` adds controlled experiments on the shared pose and the spec materials:
+`shadows` (Cycles casts shadows only from lights with `castShadow`, as Three.js does), `direct` (no bounces),
+`noemit` (emissive set surfaces do not light the character) and `neutral` (Khronos PBR Neutral view in both
+renderers, no grade). The report adds a table of the luminance and colour ratios per experiment against the
+baseline. These are diagnostics only: none of them changes production rendering (doc 09 §9.2.6).
 
 ## Look at the film yourself
 

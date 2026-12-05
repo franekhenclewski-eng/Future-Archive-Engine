@@ -85,6 +85,11 @@ In a new session: `scripts/setup.sh`, then re-run the same `produce` command. Wi
 run resumes from cached shots automatically. A shot failing 3 times stops the run with the error in the log;
 fix and re-run.
 
+A Cycles shot also resumes inside the shot. Its frame folder keeps `frames.json`, which holds the render key
+(contract, set, Blender sources, Blender version) and a SHA-256 per finished frame. A re-run keeps the frames whose
+key and hash still match and that are complete PNGs, and Blender renders only the missing ones. A changed input
+discards every frame (`src/engines/cycles/resume.ts`; the log line `cycles resume` gives the `reused`, `toRender` and `discarded` counts, and the report gives `resumedFrames`).
+
 ## Render backends
 
 Three.js draws every shot by default. A shot with `render.backend: "cycles"` is drawn by Blender/Cycles only when

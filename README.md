@@ -161,4 +161,6 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTUR
 - [docs/HOWTO.md](docs/HOWTO.md) — step-by-step recipes (new film, change a line, fix a dark shot, recorded VO, local LLM, retitle)
 - [docs/PERFORMANCE.md](docs/PERFORMANCE.md) — where the time goes, measured
 - [docs/RENDER_BASELINE.md](docs/RENDER_BASELINE.md) — reference scene suite: both backends, settings, timings, memory
+  (history in `docs/benchmarks/history.jsonl`)
+- [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md) — foot slide measurement, contact model 2, open items
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/TESTING.md](docs/TESTING.md), [docs/CONFIGURATION.md](docs/CONFIGURATION.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md), [CHANGELOG.md](CHANGELOG.md)

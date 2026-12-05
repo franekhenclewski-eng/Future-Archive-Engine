@@ -71,4 +71,7 @@ validate.
 - Changing anything in the spec invalidates the script approval (hash-bound) — re-approve after edits.
 - A sealed tinted visor (`mira-solberg`) hides the face: give reaction close-ups to a character whose face shows.
 - The control centre has raised tiers. Composer stages set character heights with `Stage.floor`; hand-placed
-  characters behind z −3.4 need y 0.35, and behind z −0.4 they need y 0.7.
+  characters behind z −3.4 need y 0.35, and behind z −0.4 they need y 0.7. `fae validate` checks every `at`
+  and walk path against the set's floor data (`render/library/floors.ts`). It reports a character inside a tier
+  or platform, floating, outside the set, or walking through a level change other than on the stairs. Entrances
+  from off screen are valid only through a door, whose approach is part of the floor data.

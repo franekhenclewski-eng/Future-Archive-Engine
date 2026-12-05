@@ -137,6 +137,14 @@ docs/character-visual/07-production-integration.md.
 
 ## Changelog
 
+- 0.6.0 — frame-level resume (`resume.ts`, `frames.json`: render key over the contract, set.glb, Blender-side
+  sources and Blender version, plus SHA-256 and a PNG completeness check per frame; only missing frames are
+  rendered, and any changed input discards all frames; report field `resumedFrames`). The production cache key is
+  now the static import closure of `render_contract.py`, so parity-only code (`parity.py`, `pose_source.py`) does
+  not invalidate production renders. All parity passes of a shot run in one Blender process
+  (`FAE_PARITY_PASSES`: frame, plate, object-ID matte, and the lighting experiments `shadows`, `direct`, `noemit`
+  and `neutral`); every pass is undone pixel-exactly (`test_parity_passes_restore`). Document 09 §9.2.5–9.2.6,
+  docs/PERFORMANCE.md.
 - 0.5.1 — parity pose source (`pose_source.py`, `FAE_POSE_FILE`: set the rig to the Three.js model's bone matrices for one frame; per-bone frame correction measured in P0, reported as `poseSource`), report field `peakRssMb`; press/type/reach bend the torso until the key is within reach (`acting.lean_to_reach`) and look at it (testbed-hybrid-control S03: fingertip 71 mm short → 1.4 mm). Document 09 §9.2.2, §9.10.
 - 0.5.0 — grip-first tablet hold (`acting.hold_tablet`: board placed from the posed hand, fingers to the back face, thumb wrapped onto the front, grip re-applied every frame by `pose.apply_grip` in walk and idle; the free hand acts while the left holds), pointing at the target (`acting.point_at`: wrist at 0.86 of the arm, index finger on the line to the target within 35° of the forearm), deterministic secondary motion of belt pouches (`secondary.py`), report fields `pointing` and `motion.<cast>.grip`/`secondaryPeakDeg`; parity shadow plates (`FAE_SHADOW_PLATE=1`: the character and everything it wears are invisible to the camera but cast shadows). Document 09 §9.8–9.9.
 - 0.4.0 — `sit` in the Blender acting library (`acting.seated_legs`, `acting.sit`, same golden values as posture.ts; root keyed per frame) and in `SUPPORTED_ACTIONS`; identity asset version 2: glTF sheen colour = tint × weight (the exporter dropped the weight); pruning keeps the asset just built (`pruneSuperseded`). Document 09.

@@ -51,7 +51,21 @@ on the line to the target (arm at 0.86, never locked) and a held tablet is gripp
 hand, grip re-applied every frame); the left hand holding a tablet leaves point/press/reach to the right hand.
 A press/type/reach whose key is out of the arm's reach from an upright torso (low on a desk) makes the Cycles figure
 bend until it is in reach and look at the key. Contact numbers are in the Cycles report (`pointing`,
-`motion.<cast>.grip`, `contactMaxMm`). Known (Three.js): a reach lean slides the feet up to ~13 cm at full lean.
+`motion.<cast>.grip`, `contactMaxMm`).
+
+**Foot contact (Three.js).** In contact model 1 (the default), action clips and the reach lean slide planted feet:
+19 mm for any action clip, 139 mm at full lean, up to 341 mm for a recoil. Setting `"animation": { "contact": 2 }`
+in the spec pins the feet of the base stance with two-bone IK after those layers. All gated cases then stay
+within 2.2 mm (`runtime/contact.ts`). The field changes the frames of every shot with a lean or an action clip, so
+it is a creative decision per film; ARCHIVE 001–003 do not set it. Measure with
+`npx tsx src/cli/foot-contact.ts`, which reports drift and slide per foot during expected contact for 16 cases in
+both models. Still open in both models: walk (157 mm drift in the flat-foot phase), turn in place (111 mm), and the
+kneel and crouch-inspect transitions. See docs/FOOT_CONTACT.md.
+
+**Ground height.** `fae validate` checks every character's `at` and walk path against the set's floor data
+(`render/library/floors.ts`): it reports a character inside a raised tier or platform, floating above the floor,
+outside the set, or walking through a level change other than on the stairs. Put `at[1]` at the floor height of the
+surface the character stands on (control centre tier B 0.35, tier C 0.7; observatory platform 0.6).
 
 ## Staging actions (`shot.characters[].actions`)
 
@@ -81,4 +95,5 @@ spotlight (control `<cast>.flashlight` 0/1) — use it in dark presets, aim with
 
 `npx tsx src/cli/lookdev.ts <id> preview S03:0.5 S03:2.5 S03:4.2` — check feet on the floor, no sliding (step
 phase must match travel), arms not intersecting the torso, flashlight beam pointing where the head looks.
-Unit tests in `tests/audio.test.ts` assert that footsteps fall only while walking.
+Unit tests in `tests/audio.test.ts` assert that footsteps fall only while walking; `tests/foot-contact.test.ts`
+covers the foot pinning and the slide measurement; `tests/ground.test.ts` covers the floor data and ground checks.

@@ -3,6 +3,36 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## 0.6.0 — Part 1: technical defect closure, render validation, foundation hardening (unreleased)
+
+### Parity and lighting
+- Object-ID matte silhouettes in both renderers. The hybrid testbed's S02 renderer IoU goes from 0.812 (plate mask,
+  lost dark visor pixels) to 0.945 (matte). The 0.85 limit is unchanged. The plate mask stays as a diagnosis:
+  segmentation, geometry or shading. Doc 09 §9.2.5.
+- All Cycles parity passes of a shot run in one Blender process. S02 needs 209 s for 6 passes, against about
+  830 s as 6 processes.
+- `parity --lighting`: controlled experiments that isolate the lighting causes (castShadow-only shadows, direct
+  light only, no emissive bounce, a neutral view in both renderers). Diagnostic only. Doc 09 §9.2.6.
+- Tablet grip: the renderers hold the tablet differently by design (Three.js flat on the palm; Cycles a pinch at
+  the top edge, carried at the side). Documented, and left for a creative decision. Doc 09 §9.2.7.
+
+### Characters
+- Foot contact model 2 (opt-in, `animation.contact: 2`). Gated regression cases stay within 2.2 mm, against up to
+  341 mm in model 1; a measurement tool covers 16 cases. Existing films are unchanged. docs/FOOT_CONTACT.md.
+
+### Validation
+- Ground height: the shared floor data per set catches characters inside tiers or platforms, floating, outside the
+  set, or walking through a level change. Its first run flagged the composer's biotech-lab entrance, which starts
+  behind the south-wall door. The door approach was missing from the floor data and has been added there; no spec
+  or composer staging changed.
+
+### Cycles backend and performance
+- Frame-level resume with integrity checks (`frames.json`, SHA-256 per frame, PNG completeness, render key).
+- Production cache key from the static import closure of `render_contract.py`, so parity-only edits no longer
+  invalidate production renders.
+- Baseline tool: first frame vs steady state, software versions, cold/warm caches, benchmark history
+  (`docs/benchmarks/history.jsonl`).
+
 ## 0.5.0 — production integration: shared identities, parity, postures (unreleased)
 
 ### Characters and rendering

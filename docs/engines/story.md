@@ -37,6 +37,9 @@ Validation never throws: it returns issues. `generateStory` throws on an unknown
 
 ## Changelog
 
+- 2.3.0 — ground validation (`ground.ts`): characters inside a raised surface, floating, outside the set, or walking
+  through a level change other than on stairs are errors; tolerance 3 cm. The composer reads the control centre's
+  tier heights from the shared floor data.
 - 2.2.0 — the validator and the composer accept an environment's published surfaces (`consoleKeyboard`, …) wherever an anchor is accepted.
 - 2.0.0 — nine structures, five worlds, critique and scoring, operator titles, LLM adapter (production upgrade).
 - 2.0.0+contract 1.0.0 — public entry `index.ts`; `Issue`/`countWords` moved to `text.ts` (cycle removed); one
