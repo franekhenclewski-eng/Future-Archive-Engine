@@ -1,0 +1,361 @@
+{
+  "schemaVersion": 1,
+  "id": "testbed-reference-suite",
+  "archiveNumber": 904,
+  "title": "Testbed Reference Suite",
+  "topic": "Technical reference scenes for the visual and rendering baseline: interior, suit, visor, metal and glass, volumetric corridor",
+  "logline": "Five fixed technical frames rendered by both backends to record look, settings, cost and limits. Not a film of the series.",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "minDuration": 5,
+    "maxDuration": 45
+  },
+  "concept": {
+    "title": "Testbed Reference Suite",
+    "premise": "A fixed set of reference frames for measuring renderers.",
+    "hook": "Five frames, two renderers.",
+    "twist": "The same contract drives both.",
+    "ending": "The baseline is recorded."
+  },
+  "setting": {
+    "location": "Reference sets (procedural)",
+    "era": "2031",
+    "description": "Existing procedural environments and cinematic identities, unchanged, framed for technical comparison."
+  },
+  "cast": [
+    {
+      "id": "researcher",
+      "character": "researcher-hb04",
+      "role": "Researcher"
+    },
+    {
+      "id": "operator",
+      "character": "operator-ops11",
+      "role": "Operator"
+    },
+    {
+      "id": "security",
+      "character": "security-sec02",
+      "role": "Security officer"
+    }
+  ],
+  "voice": {
+    "provider": "flite",
+    "voice": "slt",
+    "rate": 1,
+    "treatment": "documentary"
+  },
+  "music": {
+    "cue": "quiet-hours",
+    "seed": 9
+  },
+  "seed": 904,
+  "shots": [
+    {
+      "id": "S01",
+      "beat": "hook",
+      "duration": 2,
+      "description": "Reference 1 \u2014 futuristic laboratory interior, empty, wide: set geometry, emissive screens, work lighting.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Reference",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [],
+      "characters": [],
+      "camera": {
+        "size": "wide",
+        "lens": 24,
+        "rig": {
+          "type": "static",
+          "position": [
+            0.6,
+            1.6,
+            4.8
+          ],
+          "target": [
+            0,
+            1.1,
+            0
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
+    },
+    {
+      "id": "S02",
+      "beat": "setup",
+      "duration": 2,
+      "description": "Reference 2 \u2014 character in a protective suit, full figure, three-quarter view in the control centre.",
+      "environment": {
+        "template": "control-center",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "operator",
+          "at": [
+            0,
+            0,
+            1.2
+          ],
+          "rotationY": 0.35,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 35,
+        "rig": {
+          "type": "static",
+          "position": [
+            0.9,
+            1.05,
+            4.6
+          ],
+          "target": [
+            0,
+            0.95,
+            1.2
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "operations",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
+    },
+    {
+      "id": "S03",
+      "beat": "escalation",
+      "duration": 2,
+      "description": "Reference 3 \u2014 helmet with transparent, reflective visor, close-up of the head and shoulders.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Reference",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "security",
+          "at": [
+            0,
+            0,
+            0.6
+          ],
+          "rotationY": 0.3,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "close",
+        "lens": 85,
+        "rig": {
+          "type": "static",
+          "position": [
+            0.35,
+            1.62,
+            2.3
+          ],
+          "target": [
+            0,
+            1.6,
+            0.6
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
+    },
+    {
+      "id": "S04",
+      "beat": "climax",
+      "duration": 2,
+      "description": "Reference 4 \u2014 metal and glass: the containment partition and lit specimen tanks behind it.",
+      "environment": {
+        "template": "biotech-lab",
+        "params": {}
+      },
+      "props": [],
+      "characters": [],
+      "camera": {
+        "size": "wide",
+        "lens": 28,
+        "rig": {
+          "type": "static",
+          "position": [
+            1.4,
+            1.55,
+            0.6
+          ],
+          "target": [
+            0,
+            1.2,
+            -6.8
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "clean",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
+    },
+    {
+      "id": "S05",
+      "beat": "resolution",
+      "duration": 2,
+      "description": "Reference 5 \u2014 service corridor with fog and haze under bulkhead lamps, looking down its length.",
+      "environment": {
+        "template": "service-corridor",
+        "params": {}
+      },
+      "props": [],
+      "characters": [],
+      "camera": {
+        "size": "wide",
+        "lens": 28,
+        "rig": {
+          "type": "static",
+          "position": [
+            0.3,
+            1.6,
+            2.5
+          ],
+          "target": [
+            0,
+            1.3,
+            -18
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "normal",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
+    }
+  ]
+}

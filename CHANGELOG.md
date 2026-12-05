@@ -18,6 +18,11 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
   re-applied every frame), pointing with the index finger on the line to the target and the arm not locked;
   deterministic secondary motion of belt pouches. Parity shadow plates in both backends (silhouette without the
   contact shadow). Cycles engine 0.5.0.
+- Parity with one authoritative pose: the Three.js shared model's bone matrices (`FAE.poses`,
+  `SkinnedIdentity.snapshot`) drive every Cycles parity pass (`FAE_POSE_FILE`, `pose_source.py`, exact: 163 bones,
+  0.01 mm); the animation difference is reported separately as the `pose` pair. Limits unchanged.
+- Visual/rendering baseline: `testbeds/testbed-reference-suite` (lab, suit, visor, metal and glass, volumetric
+  corridor) and `src/cli/baseline.ts` (both backends, settings, timings, memory).
 - Scene contract 1.1.0: shared bloom, export notes, Three.js ambient probe carried to Cycles; custom-shader meshes
   are left out of the set export and reported instead of arriving as opaque white.
 
