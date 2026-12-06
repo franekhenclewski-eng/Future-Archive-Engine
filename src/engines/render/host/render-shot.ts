@@ -136,7 +136,7 @@ export function buildPayload(
   post?: 'full' | 'raw' | 'shadow-plate' | 'matte' | 'ungraded',
   experiment?: LightingExperiment,
 ): RuntimeShot {
-  const look = resolveLook(spec.look, shot.look);
+  const look = resolveLook(spec.look, shot.look, shot.environment.template);
   const cast: Record<string, CharacterDef> = {};
   for (const m of spec.cast) {
     const def = characters[m.character];

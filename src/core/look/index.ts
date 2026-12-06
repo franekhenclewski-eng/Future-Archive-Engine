@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import { Registry, parseRef, refOf, type ComponentMeta } from './manifest.js';
 import { LIGHTING_RIGS, type LightingRig } from './lighting.js';
+import { resolveAmbientOcclusion } from './occlusion.js';
 import { MATERIAL_PRESETS, type PbrPreset } from './materials.js';
 import { ATMOSPHERE_PROFILES, type AtmosphereProfile } from './atmosphere.js';
 import { CAMERA_PROFILES, type CameraProfile } from './camera.js';
@@ -18,6 +19,7 @@ export * from './materials.js';
 export * from './atmosphere.js';
 export * from './camera.js';
 export * from './grade.js';
+export * from './occlusion.js';
 
 export const LOOK_LIBRARY_VERSION = '1.1.0';
 
@@ -131,6 +133,8 @@ export interface LookSelection {
   grade?: string;
   /** Point the rig lights are placed around (anchor or coordinates); default: the first character, else the camera target. */
   subject?: string | [number, number, number];
+  /** Three.js ambient occlusion in place of the rig's threejsOcclusion: a number in (0, 1] or "set@<version>" (occlusion.ts). */
+  ambientOcclusion?: number | string;
 }
 
 /** The components one shot uses, fully resolved (what the runtime payload and the scene contract carry). */
@@ -141,10 +145,15 @@ export interface ResolvedLook {
   camera?: CameraProfile;
   grade?: GradeProfile;
   subject?: string | [number, number, number];
+  /** where the rig's ambient occlusion factor came from when the spec overrides it */
+  ambientOcclusion?: { value: number; source: string };
 }
 
-/** Merge production and shot selections and resolve every reference. Throws on an unknown reference. */
-export function resolveLook(production?: LookSelection, shot?: LookSelection): ResolvedLook | undefined {
+/**
+ * Merge production and shot selections and resolve every reference. Throws on an unknown reference, and on an
+ * `ambientOcclusion` without a lighting rig or naming a table with no value for `environment` (the shot's template).
+ */
+export function resolveLook(production?: LookSelection, shot?: LookSelection, environment?: string): ResolvedLook | undefined {
   if (!production && !shot) return undefined;
   const sel: LookSelection = { ...production, ...shot };
   if (shot?.preset && production) {
@@ -154,9 +163,17 @@ export function resolveLook(production?: LookSelection, shot?: LookSelection): R
   const preset = sel.preset ? looks.require(sel.preset) : undefined;
   const pick = (k: 'lighting' | 'atmosphere' | 'camera' | 'grade') => sel[k] ?? (preset?.[k] || undefined);
   const refs = { preset: sel.preset, lighting: pick('lighting'), atmosphere: pick('atmosphere'), camera: pick('camera'), grade: pick('grade') };
+  let rig = refs.lighting ? lighting.require(refs.lighting) : undefined;
+  let occlusion: ResolvedLook['ambientOcclusion'];
+  if (sel.ambientOcclusion !== undefined) {
+    if (!rig) throw new Error('look.ambientOcclusion needs a lighting rig (look.lighting or a preset with one)');
+    occlusion = resolveAmbientOcclusion(sel.ambientOcclusion, environment);
+    rig = { ...rig, ambient: { ...rig.ambient, threejsOcclusion: occlusion.value } };
+  }
   return {
     refs: Object.fromEntries(Object.entries(refs).filter(([, v]) => v)) as ResolvedLook['refs'],
-    ...(refs.lighting ? { lighting: lighting.require(refs.lighting) } : {}),
+    ...(rig ? { lighting: rig } : {}),
+    ...(occlusion ? { ambientOcclusion: occlusion } : {}),
     ...(refs.atmosphere ? { atmosphere: atmospheres.require(refs.atmosphere) } : {}),
     ...(refs.camera ? { camera: cameras.require(refs.camera) } : {}),
     ...(refs.grade ? { grade: grades.require(refs.grade) } : {}),
@@ -165,14 +182,18 @@ export function resolveLook(production?: LookSelection, shot?: LookSelection): R
 }
 
 /** Validator messages for a look selection (errors block; warnings inform). */
-export function lookIssues(projectId: string, production?: LookSelection, shots: Array<{ id: string; look?: LookSelection }> = []): { errors: string[]; warnings: string[] } {
+export function lookIssues(
+  projectId: string,
+  production?: LookSelection,
+  shots: Array<{ id: string; look?: LookSelection; environment?: { template: string } }> = [],
+): { errors: string[]; warnings: string[] } {
   const errors: string[] = [];
   const warnings: string[] = [];
   const archive = /^archive-\d+/.test(projectId);
   const check = (where: string, sel?: LookSelection, base?: LookSelection) => {
     if (!sel) return;
     for (const [k, v] of Object.entries(sel)) {
-      if (k === 'subject' || typeof v !== 'string') continue;
+      if (k === 'subject' || k === 'ambientOcclusion' || typeof v !== 'string') continue;
       try {
         parseRef(v);
       } catch (e) {
@@ -191,8 +212,10 @@ export function lookIssues(projectId: string, production?: LookSelection, shots:
       }
     }
     let resolved: ResolvedLook | undefined;
+    // the occlusion override is checked per shot below (it depends on the shot's environment)
+    const strip = (l?: LookSelection) => (l ? Object.fromEntries(Object.entries(l).filter(([k]) => k !== 'ambientOcclusion')) : l) as LookSelection | undefined;
     try {
-      resolved = resolveLook(base, sel);
+      resolved = resolveLook(strip(base), strip(sel));
     } catch {
       return;
     }
@@ -203,5 +226,14 @@ export function lookIssues(projectId: string, production?: LookSelection, shots:
   };
   check('production', production);
   for (const s of shots) check(`shot ${s.id}`, s.look, production);
+  for (const s of shots) {
+    if ({ ...production, ...s.look }.ambientOcclusion === undefined) continue;
+    try {
+      resolveLook(production, s.look, s.environment?.template);
+      if (archive) errors.push(`shot ${s.id}: look.ambientOcclusion is an experimental calibration, not allowed in ARCHIVE productions`);
+    } catch (e) {
+      errors.push(`shot ${s.id}: ${(e as Error).message}`);
+    }
+  }
   return { errors, warnings };
 }

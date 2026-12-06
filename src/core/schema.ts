@@ -249,6 +249,13 @@ export const LookSelection = z
     grade: z.string().optional(),
     /** what the rig lights are placed around: an anchor, a target ("@cast") or coordinates; default the first character */
     subject: PointRef.optional(),
+    /**
+     * Three.js ambient occlusion factor in place of the rig's `threejsOcclusion` (docs/LIGHTING.md, calibration): a
+     * number in (0, 1], or "set@<version>" for the measured value of the shot's environment
+     * (src/core/look/occlusion.ts). Needs a lighting rig. Cycles is unaffected (its world light is occluded by the
+     * geometry). No default.
+     */
+    ambientOcclusion: z.union([z.number().gt(0).lte(1), z.string().regex(/^set@\d+\.\d+\.\d+$/)]).optional(),
   })
   .strict();
 export type LookSelection = z.infer<typeof LookSelection>;

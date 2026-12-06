@@ -1,0 +1,85 @@
+# Benchmarking and comparison methodology
+
+How render benchmarks and cross-renderer comparisons are run, recorded and judged, so that two numbers are only
+compared when they are comparable. Results live next to the subject they measure: render paths in
+[RENDER_BASELINE.md](RENDER_BASELINE.md), the look suite in [REFERENCE_SCENES.md](REFERENCE_SCENES.md), cost drivers
+in [PERFORMANCE.md](PERFORMANCE.md). This page holds the rules, the metadata and the Cycles sampling study.
+
+## Rules for a fair comparison
+
+1. **Same work.** Same spec, shot, frame, camera, resolution and quality on both sides. Renderer comparisons use one
+   pose (the Three.js bone matrices drawn by Cycles: `parity`) and one material specification, so a difference is
+   the renderer's and not the input's.
+2. **One change at a time.** Diagnostics change one cause per pass (`parity --lighting`, `lookref --lights`, the
+   `noAdditive` experiment) and compare against the unchanged other side.
+3. **Cold and warm are reported separately.** The first Cycles frame of a shot pays the scene build and the acting
+   bake; later frames do not. Reuse of a cached frame is reported (`cyclesReused`), never mixed into timings.
+4. **One Blender process at a time** on this 4 vCPU machine. Three.js and Blender share the CPU, so a benchmark is
+   not run while another render job is active.
+5. **Measured or theoretical, never blended.** A number in the docs comes from a run that is named (run id and
+   output directory). Anything not measured on this machine is marked as such (see the hardware audit in
+   [engine-evaluation/README.md](engine-evaluation/README.md)).
+6. **Limits do not move to make a run pass.** A failing comparison is classified (below); the limits change only
+   with a stated reason in the same commit.
+
+## Reproducibility metadata (`src/pipeline/bench-meta.ts`)
+
+Every `lookref` report and history line and every `cycles-sampling` report carries:
+
+| Group | Fields |
+|---|---|
+| machine | CPU model and count, RAM, GPU as detected (`nvidia-smi`, else DRI render nodes, else "none detected"), VRAM (not measurable without a GPU), OS |
+| software | commit and dirty flag, Node, Three.js revision, Blender, ffmpeg |
+| fingerprints | Three.js runtime sources (`runtimeSourceHash`), Cycles adapter facts (adapter sources, pinned MakeHuman assets, Blender version: the same facts as the Cycles cache key), `config/render.json`, `package-lock.json` |
+
+Two history lines are comparable for timing when machine and software match, and for pixels when the fingerprints
+match. A pixel difference between runs with equal fingerprints is noise (sampling) or nondeterminism, and is a bug
+to report. History lines recorded before this metadata existed say so in their `note`.
+
+## Parity verdicts (`src/engines/qc/parity-verdict.ts`)
+
+`parity` used to exit 1 whenever a *total* comparison broke a limit. The hybrid testbed did so on every run since
+Part 1, for reasons that were measured and explained (doc 09 §9.2.6: Three.js shadows only the key light and adds
+unoccluded ambient, so its figures are brighter). An exit code that is always 1 hides a real regression. Each metric
+of each comparison is now classified, with the limits (`PARITY_LIMITS`) unchanged:
+
+| Category | Meaning | Exit code |
+|---|---|---|
+| pass | inside the limits | 0 |
+| known | outside the limits, listed in `config/parity-known.json` with the value measured when it was explained, its cause and the document; no further outside than recorded + 3 % of the bound | 0 |
+| resolved | inside the limits although a gap is listed: remove the record | 0 |
+| regression | listed, but further outside than recorded (or outside on the other side of the range) | 1 |
+| new | outside the limits and not listed: unexplained | 1 |
+
+The *total* pair (Cycles procedural vs Three.js) decides the exit code, as before; renderer and material pairs are
+classified and reported. `--strict` restores the old rule (exit 1 on any total failure). `--verdict=<run dir>`
+classifies an existing report without rendering. A gap is added to the list only together with its explanation in
+a document; the test suite checks that every listed document exists.
+
+Earlier runs, classified again (no rendering):
+
+```bash
+npx tsx src/cli/parity.ts --verdict=output/testbed-hybrid-control/parity/20261206-064000
+```
+
+| Run | Total pair | Renderer pair | Verdict |
+|---|---|---|---|
+| hybrid `20261206-064000` | S02 luminance 1.281, head 2.170 known; S03 luminance 1.451 known | S02 1.436 / 2.078, S03 1.591 known | acceptable (exit 0); `--strict` exit 1 |
+| hybrid `20261205-074034` | the same within 0.003 | the same | acceptable |
+| material `20261205-050159` | all pass | S01 luminance 1.321 known | acceptable |
+
+## Cycles sampling and denoising (`src/cli/cycles-sampling.ts`)
+
+One frame per shot rendered at several sample counts, with OpenImageDenoise and without, against a high-sample
+reference of the same frame (grade and post dropped: the raw path-traced image). Fidelity is PSNR on Rec.709 luma,
+RMSE and the mean-luminance ratio against the reference (`src/engines/qc/noise.ts`).
+
+```bash
+npx tsx src/cli/cycles-sampling.ts testbed-cinematic-reference S01 S05 --scale=0.25
+```
+
+Results: see [Sampling results](#sampling-results).
+
+## Sampling results
+
+Not yet run on this machine. The section is filled from the run's `report.json` when it is.

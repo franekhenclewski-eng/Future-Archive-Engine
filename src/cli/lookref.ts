@@ -4,6 +4,7 @@
  *
  *   npx tsx src/cli/lookref.ts [project=testbed-cinematic-reference] [quality=preview] [S01 S02 ...]
  *                              [--lights=S01,S09 [--groups=ambient,set]] [--no-legacy] [--no-history] [--reuse-cycles=<run dir>]
+ *                              [--ambient-occlusion=<0..1 | set@x.y.z>] [--atmosphere=<id@x.y.z>]
  *
  * Per shot, at the middle frame:
  *   threejs-look / cycles-look      the shot with its spec `look` (Cycles frames through the shared post stage)
@@ -17,6 +18,9 @@
  * directly lit and shadowed set (from the key alone). Renderer pairs are compared (Cycles against Three.js), and each
  * renderer against itself before/after the look.
  *
+ * --ambient-occlusion: every shot's look gets this `ambientOcclusion` (src/core/look/occlusion.ts) for the run only, to
+ *   check a calibration against an earlier run; the spec on disk does not change.
+ * --atmosphere: every shot's look uses this atmosphere profile for the run only (e.g. clear@1.0.0 to isolate a medium).
  * --reuse-cycles: take a Cycles frame from an earlier run instead of rendering it when every input of that frame is
  *   unchanged (src/engines/cycles/fingerprint.ts cyclesReuseKey): the scene contract apart from `look.refs` (the
  *   component names) and the minor contract version, the set's content, the frame, the Blender adapter sources, the
@@ -56,6 +60,11 @@ const LEGACY = !flag('--no-legacy');
 const HISTORY = !flag('--no-history');
 const reuseArg = flag('--reuse-cycles');
 const REUSE = reuseArg?.includes('=') ? reuseArg.split('=')[1] : undefined;
+const aoArg = flag('--ambient-occlusion')?.split('=')[1];
+/** --ambient-occlusion=<0..1 | set@x.y.z>: every shot's look gets this ambientOcclusion (calibration check; the spec on disk is unchanged) */
+const AMBIENT_OCCLUSION = aoArg === undefined ? undefined : /^set@/.test(aoArg) ? aoArg : Number(aoArg);
+/** --atmosphere=<id@version>: every shot's look uses this atmosphere (isolation experiments; the spec on disk is unchanged) */
+const ATMOSPHERE = flag('--atmosphere')?.split('=')[1];
 const [project = 'testbed-cinematic-reference', q = 'preview', ...only] = argv.filter((a) => !a.startsWith('--'));
 const quality = q as QualityName;
 const log = new Logger('lookref');
@@ -104,6 +113,8 @@ const groupOf = (l: { group?: string; type: string }): Group => l.group ?? (l.ty
 
 async function main() {
   const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(project), 'project.json'), 'utf8')));
+  if (AMBIENT_OCCLUSION !== undefined) for (const s of spec.shots) s.look = { ...s.look, ambientOcclusion: AMBIENT_OCCLUSION };
+  if (ATMOSPHERE) for (const s of spec.shots) s.look = { ...s.look, atmosphere: ATMOSPHERE };
   const legacySpec = withoutLook(spec);
   const timeline = buildTimeline(spec);
   const shots = spec.shots.filter((s) => !only.length || only.includes(s.id));
@@ -125,6 +136,8 @@ async function main() {
     quality,
     profile: profile.name,
     runId,
+    ...(AMBIENT_OCCLUSION !== undefined ? { ambientOcclusion: AMBIENT_OCCLUSION } : {}),
+    ...(ATMOSPHERE ? { atmosphere: ATMOSPHERE } : {}),
     commit: execSync('git rev-parse --short HEAD').toString().trim(),
     ...benchMeta(blender.version),
     shots: {},
@@ -141,7 +154,7 @@ async function main() {
       timings[id] = { threejsMs: [], cyclesS: [] };
       const tm = timings[id];
       const reused: string[] = [];
-      const look = resolveLook(spec.look, shot.look);
+      const look = resolveLook(spec.look, shot.look, shot.environment.template);
       const still = async (s: ProductionSpec, name: string, post: 'full' | 'raw' | 'matte', experiment?: LightingExperiment) => {
         const t0 = Date.now();
         const [f] = await renderStills(s, [{ shotId: id, time: frame / fps }], QUALITY[quality], path.join(dir, name), log, shotModels(s, id, models), post, experiment);
