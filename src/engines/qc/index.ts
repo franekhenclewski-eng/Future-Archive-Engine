@@ -35,3 +35,4 @@ export {
   type ParityDiagnosis,
 } from './parity.js';
 export { regionMetrics, compareRegions, litShadowMasks, type RegionMetrics, type ImageLike } from './color-metrics.js';
+export { fidelity, type Fidelity } from './noise.js';

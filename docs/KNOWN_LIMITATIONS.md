@@ -50,9 +50,10 @@ because they change delivered films.
   ([FOOT_CONTACT.md](FOOT_CONTACT.md)).
 - Cycles production acting (`acting.py`, `locomotion.py`) is a separate animation implementation with its own foot
   lock; only parity renders draw the Three.js pose.
-- Tablet grips: the procedural Three.js hand cannot wrap its thumb as the Blender hand does; the carry grip's thumb
-  stays beside the board rather than over its front face. The Cycles `read` grip leaves the little finger 18.6 mm and
-  the palm 13.6 mm under the board ([TABLET_GRIP.md](TABLET_GRIP.md)).
+- Tablet grips: in Three.js, explicit grips are fitted to the drawn hand (Part 3): all fingers touch, nothing
+  penetrates, the carry thumb is on the front face. The legacy Three.js grip (no `grip`, ARCHIVE 001–003) is unchanged
+  and lets fingers into the board by up to 6 mm. The Cycles `read` grip leaves the little finger 18.6 mm and the palm
+  13.6 mm under the board ([TABLET_GRIP.md](TABLET_GRIP.md)).
 
 ## Performance
 

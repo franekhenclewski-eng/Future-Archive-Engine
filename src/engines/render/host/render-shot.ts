@@ -109,6 +109,9 @@ export class RuntimeSession {
   async feet(frames: number[]) {
     return this.page.evaluate((f) => window.FAE.feet(f), frames);
   }
+  async grip(frames: number[]) {
+    return this.page.evaluate((f) => window.FAE.grip(f), frames);
+  }
 
   async renderPng(frame: number): Promise<Buffer> {
     const dataUrl = await this.page.evaluate((f) => window.FAE.render(f), frame);

@@ -57,6 +57,9 @@ export interface LightingExperiment {
   /** render only one light group: a look rig role (key, fill, rim, …), "set" (the environment's own lights) or
    *  "ambient" (hemisphere lights and the probe) — per-light diagnostics of the look reference suite */
   solo?: string;
+  /** hide every additively blended mesh and sprite (the sets' haze cones, glow sprites, shafts): Three.js-only
+   *  elements the scene contract does not export, so their share of a renderer difference can be isolated */
+  noAdditive?: true;
   /** with post 'matte': draw the reflective set surfaces white instead of the characters (runtime/matte.ts) */
   matte?: 'reflective';
 }

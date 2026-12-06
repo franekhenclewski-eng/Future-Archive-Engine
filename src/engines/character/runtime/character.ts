@@ -22,6 +22,7 @@ import { tabletGrip, type TabletGrip } from '../interaction.js';
 import { solveArm, type ArmChain } from './ik.js';
 import { captureFeet, legsChanged, pinFeet, stanceLockWeight, steppingSegmentStart, type Captured, type Plants } from './contact.js';
 import { SkinnedIdentity, hideProcedural } from './skinned.js';
+import { applyFit, fitTabletGrip, gripProbe, proceduralSurface, skinnedSurface, type HandFit } from './grip-fit.js';
 import { REACH_LEAN, reachLeanFactor, seatedLegs } from '../posture.js';
 import { buildHair, buildHead, type Face } from './body.js';
 import { dress, gear, headgear, shoe, type Tailor } from './outfits.js';
@@ -56,6 +57,10 @@ interface Held {
   screen?: THREE.MeshStandardMaterial;
   /** tablet / clipboard carried at the side (grip "carry") instead of read */
   carry?: boolean;
+  /** the board of a tablet / clipboard (grip measurement and fit) */
+  board?: THREE.Mesh;
+  /** fitted finger and thumb rotations, shown whenever the hand shows `grip` (only when the spec names a grip) */
+  fit?: HandFit;
 }
 
 export interface Rig {
@@ -288,7 +293,7 @@ function buildHeld(ctx: BuildContext, T: Tailor, hands: Rig['hands'], kind: Char
         group.add(clip);
       }
       group.rotation.set(0, 0, 0);
-      return { kind, group, hand: 'L', grip: grip === 'carry' ? GRIPS.edge : GRIPS.flat, screen, carry: grip === 'carry' };
+      return { kind, group, hand: 'L', grip: grip === 'carry' ? GRIPS.edge : GRIPS.flat, screen, carry: grip === 'carry', board };
     }
     case 'sample-vial': {
       group.position.set(-0.018 * H, -0.085 * H, palmZ * 1.1);
@@ -353,6 +358,9 @@ function applyPose(rig: Rig, pose: Pose) {
   rig.joints.pelvis.position.set(pose.side * rig.H, rig.pelvisY + (-pose.drop + pose.bob) * rig.H, -pose.back * rig.H);
   rig.hands.L.apply(pose.handL);
   rig.hands.R.apply(pose.handR);
+  // a fitted grip replaces the preset wherever the hand shows the held prop's grip (the same array, not a blend)
+  const held = rig.held;
+  if (held?.fit && (held.hand === 'L' ? pose.handL : pose.handR) === held.grip) applyFit(rig.hands[held.hand], held.fit);
 }
 
 const IK_CLIPS = new Set(['operate', 'press', 'reach', 'point', 'type']);
@@ -373,6 +381,46 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     hideProcedural(rig.root, [model, ...(rig.held ? [rig.held.group] : [])]);
     rig.root.userData.model = 'cinematic';
     rig.root.userData.skinned = skinned;
+  }
+  // tablet / clipboard: fitted to the drawn hand when the spec names a grip (grip-fit.ts); measured in every case
+  const held = rig.held;
+  if (held?.board) {
+    const board = held.board;
+    const hand = rig.hands[held.hand];
+    const grip = tabletGrip('threejs', placement.grip);
+    const surface = skinned ? skinnedSurface(skinned.model, held.hand) : proceduralSurface(hand);
+    if (placement.grip) {
+      const res = fitTabletGrip({
+        grip,
+        hand,
+        // read starts from the support preset; carry from nearly straight fingers (the board lies along them)
+        start: grip === 'carry' ? [0.12, 0.1, 0.95, 0] : held.grip,
+        surface,
+        board,
+        pose: () => {
+          rig.root.updateMatrixWorld(true);
+          skinned?.apply();
+        },
+        moveBoard: (dz) => {
+          if (skinned) skinned.offsetProp(new THREE.Vector3(0, 0, dz));
+          else held.group.position.z += dz;
+        },
+      });
+      held.fit = res.fit;
+      rig.root.userData.gripFit = { boardDz: res.boardDz, contacts: res.contacts, evaluations: res.evaluations };
+    }
+    const s = held.hand;
+    rig.root.userData.gripProbe = gripProbe({
+      grip,
+      fitted: !!placement.grip,
+      surface,
+      board,
+      arm: () =>
+        (skinned ? [`upperarm01.${s}`, `lowerarm01.${s}`, `wrist.${s}`].map((n) => skinned!.bone(n)!) : [rig.joints[`shoulder${s}`], rig.joints[`elbow${s}`], rig.joints[`wrist${s}`]]).map((o) =>
+          o.getWorldPosition(new THREE.Vector3()),
+        ) as [THREE.Vector3, THREE.Vector3, THREE.Vector3],
+      root: () => rig.root.getWorldPosition(new THREE.Vector3()),
+    });
   }
   const H = rig.H;
   const seed = (hashString(placement.cast) % 997) / 7;

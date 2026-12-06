@@ -30,6 +30,7 @@ import { lookPost } from '../../../core/look/grade.js';
 import { POST_CONTROLS } from '../library/catalog.js';
 import { sampleFrame, exportSet, type DescribeState } from './describe.js';
 import type { FootSample } from '../../character/foot-contact.js';
+import type { GripSample } from '../../character/grip-measure.js';
 import { hideFromCamera } from './shadow-plate.js';
 import { renderMatte } from './matte.js';
 import { applyLook, toneMappingOf, type AppliedLook } from './look.js';
@@ -66,6 +67,8 @@ interface LoadedShot {
   exposureBias: number;
   /** per-light diagnostics: only this light group renders (experiment.solo) */
   solo: string | null;
+  /** experiment: additive meshes and sprites hidden */
+  noAdditive: boolean;
 }
 
 let renderer: THREE.WebGLRenderer | null = null;
@@ -219,6 +222,7 @@ async function load(payload: RuntimeShot) {
     look,
     exposureBias,
     solo: payload.experiment?.solo ?? null,
+    noAdditive: !!payload.experiment?.noAdditive,
   };
   // evaluate once so shaders compile with real light counts
   step(0);
@@ -255,6 +259,11 @@ function step(t: number) {
   for (const u of ctx.updaters) u(t, ctx);
   current.look?.update(t);
   if (current.noAmbient) for (const h of current.hemis) h.intensity = 0;
+  if (current.noAdditive)
+    current.ctx.scene.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite) && mat && (Array.isArray(mat) ? mat : [mat]).some((m) => m.blending === THREE.AdditiveBlending)) o.visible = false;
+    });
   if (current.solo !== null) {
     const solo = current.solo;
     for (const l of current.lights) if ((l.userData.lightGroup ?? 'set') !== solo) l.intensity = 0;
@@ -424,6 +433,26 @@ function feet(frames: number[]): Record<string, FootSample[]> {
   return out;
 }
 
+/**
+ * Tablet grip measurement of every character holding a tablet or clipboard at each of `frames`: contacts of the drawn
+ * hand with the board, elbow flexion, screen orientation (character/runtime/grip-fit.ts; src/cli/grip.ts). `fit` is
+ * the build-time fit result when the spec names a grip.
+ */
+function grip(frames: number[]): Record<string, { fit?: unknown; samples: GripSample[] }> {
+  if (!current) throw new Error('No shot loaded');
+  const out: Record<string, { fit?: unknown; samples: GripSample[] }> = {};
+  for (const f of frames) {
+    step(f / current.fps);
+    current.ctx.scene.traverse((o) => {
+      const probe = o.userData?.gripProbe as ((frame: number) => GripSample) | undefined;
+      if (typeof o.userData?.cast !== 'string' || !probe) return;
+      o.updateMatrixWorld(true);
+      (out[o.userData.cast] ??= { fit: o.userData.gripFit, samples: [] }).samples.push(probe(f));
+    });
+  }
+  return out;
+}
+
 /** GLB (base64) of the static set at frame `frame`, without characters, lights or cameras. */
 async function exportSetAt(frame: number) {
   if (!current) throw new Error('No shot loaded');
@@ -441,10 +470,11 @@ declare global {
       exportSet: typeof exportSetAt;
       poses: typeof poses;
       feet: typeof feet;
+      grip: typeof grip;
       errors: () => string[];
       ready: boolean;
     };
   }
 }
 
-window.FAE = { load, render, inspect, sample, exportSet: exportSetAt, poses, feet, errors: () => [...errors], ready: true };
+window.FAE = { load, render, inspect, sample, exportSet: exportSetAt, poses, feet, grip, errors: () => [...errors], ready: true };

@@ -71,3 +71,82 @@ Run `output/testbed-tablet-grip/lookref/20261206-063214` (`npx tsx src/cli/lookr
 - Remaining: the little finger stays 18.6 mm under the board and the palm 13.6 mm (the board rests on the finger
   pads); in Three.js the reading board is seen nearly edge-on at this camera height, so it reads less clearly than in
   Cycles. The Three.js `carry` thumb stays beside the board rather than over its front face.
+
+## Part 3: fitted Three.js grips (contact, thumb wrap, palm, wrist)
+
+When the spec names a `grip`, the Three.js runtime now fits the hand to the board once, when the character is built
+(`src/engines/character/runtime/grip-fit.ts`). It fits against the hand that is actually drawn: the procedural capsule
+hand, or the cinematic identity model's skinned hand. For the skinned hand it uses the vertices as Three.js skins them,
+selected by their strongest bone: MakeHuman `finger1` (thumb), `finger2–5` (index to little), `metacarpal1–4` (palm).
+The board is rigid to the hand, so the fit holds for every frame that shows the grip pose (including walks). The legacy
+grip (no `grip` in the spec) is not fitted and draws exactly as before: ARCHIVE 001–003 are unchanged. No default grip
+is chosen.
+
+| Grip | Fit |
+|---|---|
+| `read` | The board is lowered along its normal onto the palm. Each finger is swept upwards from extended at its base joint and stops where its surface first touches the back face. The thumb moves the least it must (coordinate descent over its five angles) to stay 5 mm clear of the board, as the contract keeps it free. |
+| `carry` | The board's back face is brought against the fingers, and each finger flexes at its base until it touches. The thumb (five angles) is searched until its distal pad rests on the front face, inside the board's outline, with no part of the thumb inside the board: the thumb wraps over the top edge. |
+
+The fit costs 430–570 surface evaluations, well under a second per character at build time.
+
+### Measurement in Three.js
+
+`npx tsx src/cli/grip.ts [--json out.json] [--no-model]` measures testbed-tablet-grip S01–S04 per frame (runtime
+`FAE.grip`) for the procedural hand and for the identity model. Per digit it reports:
+- the gap to the board and the penetration into it, measured with a signed distance to the board box over the drawn
+  surface points (`src/engines/character/grip-measure.ts`, unit-tested);
+- the nearest board face.
+
+It also reports the elbow flexion and the screen orientation (screen·up, screen·inward). Exit 1 if a fitted grip
+breaks the contract, with a tolerance of 3 mm:
+- fingers 2–5 not touching;
+- any penetration;
+- in `read`, a thumb touching the board;
+- in `carry`, a thumb not on the front face.
+
+The legacy grip is measured but not gated.
+
+Middle frame, gap / penetration in mm (run 2026-12-06, exit 0):
+
+| Shot | Hand drawn | Thumb | Index | Middle | Ring | Little | Palm | Elbow | Screen |
+|---|---|---|---|---|---|---|---|---|---|
+| S01 legacy `read` | procedural | 0 / **5.9** | 0.9 / 0 | 0 / **5.3** | 0 / **5.9** | 2.0 / 0 | 12.9 / 0 | 71.6° | ·up 0.92 |
+| S02 fitted `read` | procedural | 5.8 / 0 (free) | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | **0 / 0** | 71.6° | ·up 0.92 |
+| S03, S04 fitted `carry` | procedural | 0 / 0 **front** | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 27.9 / 0 | 12.6° | ·inward 0.94–0.95 |
+| S01 legacy `read` | identity model | 0 / 1.4 | 0 / **4.7** | 0 / **6.0** | 0 / **6.0** | 0 / 0.2 | 12.4 / 0 | 71.6° | ·up 0.92 |
+| S02 fitted `read` | identity model | 5.0 / 0 (free) | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 4.5 / 0 | 71.6° | ·up 0.92 |
+| S03, S04 fitted `carry` | identity model | 0 / 0 **front** | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 25.1 / 0 | 12.6° | ·inward 0.91–0.92 |
+
+- In the legacy Three.js grip the fingers go up to 6 mm into the board and the palm stays 12–13 mm below it. The
+  fitted grips touch with every finger and nothing penetrates, across all sampled frames of the walk (S04) too.
+- The `carry` thumb now lies on the front face. Part 2's open item, "the thumb stays beside the board", is fixed. In
+  `carry` the palm is 25–28 mm from the board: the board hangs below the knuckles and is held by the fingers and the
+  thumb, as the contract describes.
+- Wrist and arm meet the contract in both grips: `read` has its elbow at 71.6° (contract 65–90°) and the screen up
+  (0.92); `carry` has its elbow at 12.6° (10–20°) and the screen towards the body (0.91–0.95).
+
+### Both renderers
+
+Run `output/testbed-tablet-grip/lookref/20261206-075238`; sheet: [tablet-grip-p3.jpg](reference-scenes/tablet-grip-p3.jpg)
+(pairs Three.js | Cycles, S01–S04). Close-ups, legacy | fitted `read` (edge-on) and fitted `carry` (from below),
+procedural hand above, identity model below: [tablet-grip-fit.jpg](reference-scenes/tablet-grip-fit.jpg).
+
+| | Three.js (fitted, identity model) | Cycles (`grip.py`, `acting.py`) |
+|---|---|---|
+| `read` fingers | all touch (0 mm), no penetration | index 0, middle 2.4, ring 0, little 18.6 mm |
+| `read` palm | 4.5 mm | 13.6 mm |
+| `read` thumb | free (5.0 mm) | free |
+| `carry` fingers | all touch | index 0, middle 5.0, ring 7.6, little 0.5 mm |
+| `carry` thumb | on the front face, 0 mm | over the edge, 0 mm to its goal, 0 inside |
+
+The two renderers measure differently: Three.js uses the signed distance of skinned vertices to the board, while
+Blender measures the gaps from finger pads. They agree on what the contract asks. The Three.js fit is now the tighter
+of the two. The Cycles `read` little-finger and palm gaps remain (Cycles adapter not changed in Part 3; see open
+items).
+
+### Open items
+
+- The Cycles `read` grip still leaves the little finger 18.6 mm and the palm 13.6 mm under the board. The same
+  approach (lowering the board onto the palm, then lifting each finger to first contact) would apply in `grip.py`. It
+  changes Cycles frames of explicit-grip shots only.
+- Which grip a production uses remains a creative decision (owner).

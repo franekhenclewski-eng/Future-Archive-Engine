@@ -258,6 +258,11 @@ export class SkinnedIdentity {
     }
   }
 
+  /** Move the held prop in its own frame (m), e.g. a fitted board along its normal (grip-fit.ts). */
+  offsetProp(local: THREE.Vector3) {
+    if (this.propK) this.propK.k.multiply(new THREE.Matrix4().makeTranslation(local.x, local.y, local.z));
+  }
+
   /** Index fingertip, world: the distal phalanx extended by 0.8 of the middle one (glTF stores no bone tails). */
   indexTip(side: 'L' | 'R') {
     const d = this.byName.get(fingerBone(side, 0, 2))!;

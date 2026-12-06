@@ -21,6 +21,20 @@ Nothing here changes ARCHIVE 001–003 (Three.js backend; their payloads and fra
   same inputs as the production key, and runs without a key are never reused. Regression tests change each
   dependency in a copy (`tests/cycles-fingerprint.test.ts`). Production Cycles keys change once (asset pins added).
 
+### Tablet grip (Three.js)
+- Explicit grips (`grip: "read" | "carry"`) are fitted to the drawn hand: the procedural hand or the identity model's
+  skinned vertices. Fingers lift to first contact, the board rests on the palm (`read`), and the thumb either clears
+  the board (`read`) or wraps onto its front face (`carry`). Without `grip` nothing changes. Measured with
+  `src/cli/grip.ts` (new runtime query `FAE.grip`): legacy fingers enter the board by up to 6 mm; fitted grips touch
+  with all fingers, with no penetration over all frames. docs/TABLET_GRIP.md.
+
+### Benchmarks
+- Reproducibility metadata for runs (`src/pipeline/bench-meta.ts`): machine, software versions, and fingerprints of
+  the Three.js runtime, the Cycles adapter, the render profiles and the lockfile. Added to lookref reports and history
+  lines, with the Cycles cache status per shot.
+- `src/cli/cycles-sampling.ts`: Cycles sample/denoise sweep against a high-sample reference (time, build, peak RSS,
+  PSNR; `src/engines/qc/noise.ts`).
+
 ### Foot contact
 - Models 1, 2 and 3 compared on 28 cases: 12 new ones cover raised floors, diagonal and long walks, a bend, turn 90°,
   kneel/crouch at other headings and heights, and walk → kneel/turn/press. The tool also reports height and

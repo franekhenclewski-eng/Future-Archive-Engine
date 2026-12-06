@@ -3,14 +3,16 @@
  * and measure them by region (docs/REFERENCE_SCENES.md).
  *
  *   npx tsx src/cli/lookref.ts [project=testbed-cinematic-reference] [quality=preview] [S01 S02 ...]
- *                              [--lights=S01,S09] [--no-legacy] [--no-history] [--reuse-cycles=<run dir>]
+ *                              [--lights=S01,S09 [--groups=ambient,set]] [--no-legacy] [--no-history] [--reuse-cycles=<run dir>]
  *
  * Per shot, at the middle frame:
  *   threejs-look / cycles-look      the shot with its spec `look` (Cycles frames through the shared post stage)
  *   threejs-legacy / cycles-legacy  the same shot with the look removed: the production behaviour (before)
  *   matte, matte-reflective         object-ID masks (Three.js): characters; metallic/glossy objects
  *   --lights: every light group of the look rendered alone in both renderers (raw: no bloom, no grade): key, fill,
- *             rim, …, "set" (the environment's own lights) and "ambient" (hemisphere + probe / world light)
+ *             rim, …, "set" (the environment's own lights) and "ambient" (hemisphere + probe / world light);
+ *             --groups limits them. The set solo is also rendered in Three.js without the additive haze cones and
+ *             glow sprites (experiment noAdditive), which only Three.js draws, to isolate their share.
  * Metrics (src/engines/qc/color-metrics.ts) per region: characters, set, reflective objects, and with --lights the
  * directly lit and shadowed set (from the key alone). Renderer pairs are compared (Cycles against Three.js), and each
  * renderer against itself before/after the look.
@@ -41,11 +43,15 @@ import { RuntimeSession, ensureRuntimeBuilt, renderStills } from '../engines/ren
 import { PY_DIR, buildSceneContract, chooseDevice, cyclesAdapterFacts, cyclesReuseKey, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
 import { compareRegions, erode, litShadowMasks, matteMask, regionMetrics, type ImageLike } from '../engines/qc/index.js';
 import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
+import { benchMeta } from '../pipeline/bench-meta.js';
 
 const argv = process.argv.slice(2);
 const flag = (name: string) => argv.find((a) => a === name || a.startsWith(`${name}=`));
 const lightsArg = flag('--lights');
 const LIGHT_SHOTS = new Set(lightsArg?.includes('=') ? lightsArg.split('=')[1].split(',') : []);
+const groupsArg = flag('--groups');
+/** with --lights: only these light groups (e.g. ambient,set), to save Cycles renders */
+const ONLY_GROUPS = groupsArg?.includes('=') ? new Set(groupsArg.split('=')[1].split(',')) : undefined;
 const LEGACY = !flag('--no-legacy');
 const HISTORY = !flag('--no-history');
 const reuseArg = flag('--reuse-cycles');
@@ -114,8 +120,16 @@ async function main() {
   await ensureRuntimeBuilt(log);
   const session = await RuntimeSession.open(QUALITY[quality], log);
   const { width, height } = QUALITY[quality];
-  const report: Record<string, unknown> = { project, quality, profile: profile.name, runId, commit: execSync('git rev-parse --short HEAD').toString().trim(), shots: {} };
-  const timings: Record<string, { threejsMs: number[]; cyclesS: number[] }> = {};
+  const report: Record<string, unknown> = {
+    project,
+    quality,
+    profile: profile.name,
+    runId,
+    commit: execSync('git rev-parse --short HEAD').toString().trim(),
+    ...benchMeta(blender.version),
+    shots: {},
+  };
+  const timings: Record<string, { threejsMs: number[]; cyclesS: number[]; cyclesReused?: string[] }> = {};
   try {
     for (const shot of shots) {
       const id = shot.id;
@@ -226,7 +240,7 @@ async function main() {
 
       // per-light diagnostics: each light group alone, raw, in both renderers
       if (LIGHT_SHOTS.has(id) && look?.lighting) {
-        const groups = [...new Set([...look.lighting.lights.map((l) => l.role), 'set', 'ambient'])];
+        const groups = [...new Set([...look.lighting.lights.map((l) => l.role), 'set', 'ambient'])].filter((g) => !ONLY_GROUPS || ONLY_GROUPS.has(g));
         const lights: Record<string, unknown> = {};
         let keyOnly: ImageLike | null = null;
         for (const g of groups) {
@@ -240,6 +254,17 @@ async function main() {
             cycles: Object.fromEntries(Object.entries(lc).map(([k, v]) => [k, v?.luminance ?? null])),
             cyclesOverThreejs: Object.fromEntries(Object.keys(lt).map((k) => [k, compareRegions(lt[k as 'frame'], lc[k as 'frame'])?.luminanceRatio ?? null])),
           };
+          if (g === 'set') {
+            // the set's additive haze cones and glow sprites are Three.js only (the contract does not export them):
+            // the same solo without them isolates their share of the set-light difference (Three.js only)
+            const tn = await readRgb(await still(spec, 'threejs-solo-set-noadditive', 'raw', { solo: g, noAdditive: true }), width, height);
+            const ln = { frame: regionMetrics(tn), ...(figure ? { figure: regionMetrics(tn, figure), set: regionMetrics(tn, set) } : {}) };
+            lights['set-noadditive'] = {
+              threejs: Object.fromEntries(Object.entries(ln).map(([k, v]) => [k, v?.luminance ?? null])),
+              cycles: lights[g] && (lights[g] as { cycles: unknown }).cycles,
+              cyclesOverThreejs: Object.fromEntries(Object.keys(ln).map((k) => [k, compareRegions(ln[k as 'frame'], lc[k as 'frame'])?.luminanceRatio ?? null])),
+            };
+          }
         }
         entry.lights = lights;
         if (keyOnly) {
@@ -253,7 +278,10 @@ async function main() {
         }
       }
       entry.timing = { threejsMs: tm.threejsMs, cyclesS: tm.cyclesS.map((s) => Math.round(s * 10) / 10) };
-      if (REUSE) entry.cyclesReused = { from: REUSE, variants: reused };
+      if (REUSE) {
+        entry.cyclesReused = { from: REUSE, variants: reused };
+        tm.cyclesReused = reused; // cache status in the history line: these variants cost no Cycles time
+      }
       (report.shots as Record<string, unknown>)[id] = entry;
       fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2));
       // per-shot sheet: legacy (top) and look (bottom), Three.js left, Cycles right
@@ -284,7 +312,8 @@ async function main() {
   if (LEGACY) await sheet(['threejs-legacy', 'cycles-legacy', 'threejs-look', 'cycles-look'], 135, 240, 2, path.join(out, 'before-after.jpg'));
   fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2));
   if (HISTORY) {
-    const line = { kind: 'lookref', runId, project, quality, commit: report.commit, shots: timings };
+    // reproducibility metadata (bench-meta.ts) and, per shot, which Cycles frames were reused instead of rendered
+    const line = { kind: 'lookref', runId, project, quality, commit: report.commit, machine: report.machine, software: report.software, fingerprints: report.fingerprints, shots: timings };
     fs.appendFileSync(path.join(paths.root, 'docs', 'benchmarks', 'history.jsonl'), JSON.stringify(line) + '\n');
   }
   console.log(`lookref: ${path.relative(process.cwd(), out)}`);
