@@ -4,7 +4,7 @@
  *  - Final quality needs an approved script for the exact spec (hash) and a production narration provider
  *    (config/series.json narration.finalProviders: Kokoro or recorded). Scratch voices are refused, even when
  *    asked for explicitly.
- *  - Draft and preview runs may use an unapproved script, to validate corrections. They are labelled unapproved
+ *  - Draft, preview and high runs may use an unapproved script, to validate corrections. They are labelled unapproved
  *    and are always blocked from production readiness.
  *  - The narration provider changes only through an explicit override (`--narration flite`); nothing falls back
  *    silently.
@@ -12,7 +12,7 @@
 import type { SeriesConfig } from '../core/config.js';
 
 export interface PolicyInput {
-  quality: 'final' | 'preview' | 'draft';
+  quality: 'final' | 'high' | 'preview' | 'draft';
   scriptApproved: boolean;
   specProvider: string;
   override?: string;

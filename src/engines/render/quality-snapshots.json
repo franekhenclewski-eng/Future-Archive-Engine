@@ -1,0 +1,54 @@
+{
+  "threejs": {
+    "draft": [
+      {
+        "version": "1.0.0",
+        "hash": "8abbbcdfcc867cfa"
+      }
+    ],
+    "preview": [
+      {
+        "version": "1.0.0",
+        "hash": "5e2a2a348f138366"
+      }
+    ],
+    "high": [
+      {
+        "version": "1.0.0",
+        "hash": "282e2ee8b126297c"
+      }
+    ],
+    "final": [
+      {
+        "version": "1.0.0",
+        "hash": "d07126b128fcf893"
+      }
+    ]
+  },
+  "cycles": {
+    "draft": [
+      {
+        "version": "1.0.0",
+        "hash": "05f8e490626e1a82"
+      }
+    ],
+    "review": [
+      {
+        "version": "1.0.0",
+        "hash": "98154941a96cec88"
+      }
+    ],
+    "high": [
+      {
+        "version": "1.0.0",
+        "hash": "94a44b1760a6360b"
+      }
+    ],
+    "production": [
+      {
+        "version": "1.0.0",
+        "hash": "d701a8097e327d63"
+      }
+    ]
+  }
+}

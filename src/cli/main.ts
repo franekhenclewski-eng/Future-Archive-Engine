@@ -11,7 +11,7 @@ import os from 'node:os';
 import { Logger } from '../core/logger.js';
 import { outDir, paths, projectDir } from '../core/paths.js';
 import { buildTimeline } from '../core/timeline.js';
-import { QUALITY, type QualityName } from '../engines/render/index.js';
+import { QUALITY, QUALITY_ORDER, isQualityName, type QualityName } from '../engines/render/index.js';
 import { validateSpec, renderScript } from '../engines/story/index.js';
 import { addReview, approve, filmStates, fileSha256, loadRecord, loadSpec, scriptHash } from '../pipeline/production.js';
 import { listDrafts } from '../pipeline/draft-history.js';
@@ -28,7 +28,7 @@ const operator = () => process.env.FAE_OPERATOR ?? os.userInfo().username ?? 'op
 
 function qualityOpt(): QualityName {
   const q = (opt('quality') ?? 'final') as QualityName;
-  if (!QUALITY[q]) throw new Error(`unknown quality "${q}" (${Object.keys(QUALITY).join(', ')})`);
+  if (!isQualityName(q)) throw new Error(`unknown quality "${q}" (${QUALITY_ORDER.join(', ')})`);
   return q;
 }
 
@@ -50,7 +50,7 @@ Story
   approve <id> script|film                              record a manual approval (bound to content hash)
 
 Production
-  produce <id> [--quality final|preview|draft] [--workers N] [--force[=S01,S02]] [--stop-after <stage>] [--narration P]
+  produce <id> [--quality final|high|preview|draft] [--workers N] [--force[=S01,S02]] [--stop-after <stage>] [--narration P]
                                                         run the whole pipeline (resumable, cached). final needs an approved
                                                         script; draft/preview run unapproved scripts, labelled UNAPPROVED.
                                                         --narration flite = explicit scratch voice (never allowed for final)
@@ -444,8 +444,8 @@ async function main() {
       const spec = loadSpec(id);
       const { exposurePreview } = await import('../pipeline/exposure.js');
       const shot = opt('shot');
-      const q = (opt('quality') ?? 'draft') as 'draft' | 'preview' | 'final';
-      if (q === 'final') throw new Error('exposure previews run at draft or preview quality; final quality is for approved films');
+      const q = (opt('quality') ?? 'draft') as QualityName;
+      if (q !== 'draft' && q !== 'preview') throw new Error('exposure previews run at draft or preview quality; final quality is for approved films');
       const r = await exposurePreview(spec, { shots: shot ? shot.split(',') : undefined, quality: q, log: new Logger('exposure', { minLevel: 'warn' }) });
       for (const x of r.shots) {
         const subj = x.subject ? `  subject contrast ${x.subject.contrast} highlight ${x.subject.highlight}${x.subject.readable ? ' reads' : ' does NOT read'}` : '';

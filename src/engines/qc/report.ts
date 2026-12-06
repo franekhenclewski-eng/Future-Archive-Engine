@@ -22,7 +22,7 @@ export interface QcReport {
 }
 
 export interface RunContext {
-  quality: 'final' | 'preview' | 'draft';
+  quality: 'final' | 'high' | 'preview' | 'draft';
   scriptApproved: boolean;
   narrationProvider: string;
   narrationOverride: boolean;

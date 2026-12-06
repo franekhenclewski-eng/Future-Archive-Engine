@@ -1,5 +1,5 @@
 {
-  "$comment": "Render backends and profiles (src/core/config.ts RenderConfig). The Cycles backend is a feature flag: off here, a shot asks for it with shot.render.backend = \"cycles\", and FAE_CYCLES=1 switches it on for one session. Profiles are chosen by run quality (draft/preview/final), never in code. Measured costs: docs/character-visual/07-production-integration.md. threejs.cinematicIdentities (off; FAE_CINEMATIC_IDENTITIES=1 for a session): Three.js draws cinematic identities from the shared Blender-built model instead of the procedural stand-in.",
+  "$comment": "Render backends and profiles (src/core/config.ts RenderConfig). The Cycles backend is a feature flag: off here, a shot asks for it with shot.render.backend = \"cycles\", and FAE_CYCLES=1 switches it on for one session. Profiles are chosen by run quality (draft/preview/high/final), never in code; their versions and content hashes are in src/engines/render/quality-snapshots.json (docs/QUALITY_PROFILES.md). Measured costs: docs/character-visual/07-production-integration.md. threejs.cinematicIdentities (off; FAE_CINEMATIC_IDENTITIES=1 for a session): Three.js draws cinematic identities from the shared Blender-built model instead of the procedural stand-in.",
   "backends": {
     "default": "threejs",
     "cycles": {
@@ -16,6 +16,7 @@
     "qualityToProfile": {
       "draft": "draft",
       "preview": "review",
+      "high": "high",
       "final": "production"
     },
     "profiles": {
@@ -38,6 +39,17 @@
         "volumetrics": true,
         "volumeStepRate": 4,
         "maxBounces": 6,
+        "motionBlur": false,
+        "persistentData": true
+      },
+      "high": {
+        "resolutionScale": 0.75,
+        "samples": 24,
+        "adaptiveThreshold": 0.03,
+        "denoise": true,
+        "volumetrics": true,
+        "volumeStepRate": 4,
+        "maxBounces": 8,
         "motionBlur": false,
         "persistentData": true
       },

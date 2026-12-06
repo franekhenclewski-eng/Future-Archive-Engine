@@ -40,7 +40,7 @@ export type EnginesConfig = z.infer<typeof EnginesConfig>;
 
 export const RenderBackendName = z.enum(['threejs', 'cycles']);
 export type RenderBackendName = z.infer<typeof RenderBackendName>;
-export const RenderProfileName = z.enum(['draft', 'review', 'production']);
+export const RenderProfileName = z.enum(['draft', 'review', 'high', 'production']);
 export type RenderProfileName = z.infer<typeof RenderProfileName>;
 
 export const RenderConfig = z.object({
@@ -61,7 +61,8 @@ export const RenderConfig = z.object({
     minVersion: z.string().regex(/^\d+\.\d+\.\d+$/),
     /** auto | cpu | gpu (gpu = the best available of OPTIX, CUDA, HIP, METAL, ONEAPI; refused when none). */
     device: z.enum(['auto', 'cpu', 'gpu']).default('auto'),
-    qualityToProfile: z.object({ draft: RenderProfileName, preview: RenderProfileName, final: RenderProfileName }),
+    /** run quality → profile; `high` is optional (a run at high quality is refused when it is missing) */
+    qualityToProfile: z.object({ draft: RenderProfileName, preview: RenderProfileName, high: RenderProfileName.optional(), final: RenderProfileName }),
     profiles: z.record(RenderProfileName, RenderProfileSpec),
   }),
 });

@@ -21,7 +21,7 @@ import { Logger } from '../core/logger.js';
 import { outDir, projectDir } from '../core/paths.js';
 import { validateSpec, renderScript, critiqueSpec } from '../engines/story/index.js';
 import { ensureRuntimeBuilt, RuntimeSession, renderShot, type RenderShotResult } from '../engines/render/host/index.js';
-import { QUALITY, WORKER_MEMORY_MB, type QualityName } from '../engines/render/index.js';
+import { QUALITY, QUALITY_VERSIONS, WORKER_MEMORY_MB, assertDeliveryProfile, profileHash, type QualityName } from '../engines/render/index.js';
 import { hasFfmpeg, probe } from '../lib/media/ffmpeg.js';
 import { buildSoundtrack } from '../engines/audio/index.js';
 import { buildSubtitles, composeFilm } from '../engines/editing/index.js';
@@ -127,9 +127,17 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
   const spec = loadSpec(projectId);
   const timeline = buildTimeline(spec);
   const quality = QUALITY[opts.quality];
+  assertDeliveryProfile(opts.quality, quality);
   const state = loadState(projectId);
   const record = loadRecord(projectId);
-  const entry: HistoryEntry = { runId, startedAt: new Date().toISOString(), status: 'running', quality: opts.quality, stages: {} };
+  const entry: HistoryEntry = {
+    runId,
+    startedAt: new Date().toISOString(),
+    status: 'running',
+    quality: opts.quality,
+    profile: { version: QUALITY_VERSIONS[opts.quality], hash: profileHash(quality) },
+    stages: {},
+  };
   record.history.push(entry);
   saveRecord(record);
   const finish = async (status: HistoryEntry['status'], extra: Partial<HistoryEntry> = {}) => {

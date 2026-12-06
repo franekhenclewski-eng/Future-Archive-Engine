@@ -160,6 +160,8 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTUR
 - [docs/CAMERA.md](docs/CAMERA.md), [docs/ASSET_STRATEGY.md](docs/ASSET_STRATEGY.md)
 - [docs/HOWTO.md](docs/HOWTO.md) — step-by-step recipes (new film, change a line, fix a dark shot, recorded VO, local LLM, retitle)
 - [docs/PERFORMANCE.md](docs/PERFORMANCE.md) — where the time goes, measured
+- [docs/QUALITY_PROFILES.md](docs/QUALITY_PROFILES.md) — the four versioned quality tiers (draft, preview, high, final) per renderer
+- [docs/TEMPORAL_QUALITY.md](docs/TEMPORAL_QUALITY.md) — Cycles sampling/denoising on moving sequences
 - [docs/RENDER_BASELINE.md](docs/RENDER_BASELINE.md) — reference scene suite: both backends, settings, timings, memory
   (history in `docs/benchmarks/history.jsonl`)
 - [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md) — foot slide measurement, contact model 2, open items

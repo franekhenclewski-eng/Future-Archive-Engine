@@ -37,6 +37,9 @@ export interface HistoryEntry {
   finishedAt?: string;
   status: 'running' | 'succeeded' | 'failed' | 'awaiting-approval';
   quality: string;
+  /** The quality profile this run rendered with (docs/QUALITY_PROFILES.md): version and content hash of the Three.js
+   *  tier, so a film's history says exactly which settings drew it. Absent on runs before Part 4. */
+  profile?: { version: string; hash: string };
   /** Was the script approved for the spec this run used? Draft/preview runs may run unapproved (labelled). */
   scriptApproved?: boolean;
   /** Hash of the spec this run used (scriptHash): proves which script a film was made from. */
