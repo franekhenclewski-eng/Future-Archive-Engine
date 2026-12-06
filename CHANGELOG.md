@@ -69,6 +69,10 @@ their Three.js payloads and frames are unchanged. The validator refuses `look.pr
   docs/REFERENCE_LIBRARY.md.
 
 ### Measurements and decisions
+- Cross-renderer parity rerun after all Part 4 changes, with the baselines' frames: material testbed unchanged;
+  hybrid S02/S03 identical to Part 3 (no regression). Hybrid S01, measured for the first time, is outside the figure
+  limit; its cause (unoccluded Three.js ambient) was isolated with `--lighting` and recorded as two known gaps.
+  docs/BENCHMARKING.md, doc 09 §9.2.6.
 - Temporal denoiser benchmark (3 sequences × 8 settings): the current defaults are confirmed (denoised, fixed seed);
   the animated seed is measurably worse; no profile change. docs/TEMPORAL_QUALITY.md.
 - In-scattering: the pass reaches the figure but overshoots Cycles by a shot-dependent factor; it stays opt-in and

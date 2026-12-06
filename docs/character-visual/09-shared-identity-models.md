@@ -330,6 +330,31 @@ is made on the Three.js side. The options for Part 2 are:
 
 Part 1 changes no production lighting and no tone mapping. All experiments are parity-only.
 
+**Part 4: S01 measured for the first time, and the earlier shots repeated** (run `20261206-165007`, preview, hybrid
+testbed, `parity.ts testbed-hybrid-control preview S01:1 S02:1 S03:2.2 --lighting`). Earlier hybrid runs covered
+only S02 and S03. S01 is the testbed's Three.js shot: two seated operators with their backs to the camera, facing
+bright consoles.
+- S02 and S03 repeat the Part 3 values: S03 1.451 / 1.591 exactly, S02 within 0.002. There is no regression.
+- S01 is outside the figure limit: total 1.961, renderer 2.112 (head 1.579 is inside its limit). Its lighting table:
+
+| Experiment | Figure lum | Head lum | Figure ΔE | Head ΔE | Set lum | Cycles figure | Three.js figure |
+|---|---|---|---|---|---|---|---|
+| baseline | 2.112 | 1.579 | 10.25 | 8.76 | 0.882 | 0.0287 | 0.0581 |
+| shadows | 1.354 | 1.496 | 5.42 | 7.85 | 0.838 | 0.0442 | |
+| direct | 2.299 | 1.616 | 11.19 | 9.13 | 0.904 | 0.0264 | |
+| noemit | 2.192 | 1.626 | 10.68 | 9.26 | 0.884 | 0.0276 | |
+| neutral | 2.832 | 2.085 | 12.25 | 12.07 | 1.281 | 0.0149 | 0.0409 |
+| noambient | **1.100** | 0.979 | **1.83** | 0.89 | 0.706 | | 0.0302 |
+| all | 2.082 | 2.066 | 9.76 | 11.94 | 1.252 | 0.0201 | 0.0409 |
+
+- The cause is the same as S02's: **unoccluded Three.js ambient**. Without the hemisphere lights and the probe the
+  Three.js figure keeps 52 % of its light (0.0581 → 0.0302), and the pair falls inside the limit (1.10, ΔE 1.8).
+  The figures' backs face away from every set light except the consoles, so in Three.js they are lit mostly by
+  ambient. The shadow policy is the second cause (1.35).
+- `noambient` is a diagnosis, not a fix: the set then falls to 0.71 of Cycles. The options are the ones listed above.
+- The two S01 values outside a limit (total and renderer figure luminance) are recorded as known gaps in `config/parity-known.json` with this section as the
+  explanation. The limits are unchanged, and nothing in the testbed or a production changed.
+
 ### 9.2.7 Tablet grip — the renderers differ by design (decision needed)
 
 With the shared pose the hand bones coincide, but the tablet sits differently in the hand:

@@ -68,6 +68,23 @@ npx tsx src/cli/parity.ts --verdict=output/testbed-hybrid-control/parity/2026120
 | hybrid `20261205-074034` | the same within 0.003 | the same | acceptable |
 | material `20261205-050159` | all pass | S01 luminance 1.321 known | acceptable |
 
+**Part 4 reruns** (after every Part 4 change; same commands and frames as the baselines). Classes: pass, known,
+resolved, regression, new.
+
+| Run | Shots | Total pair | Renderer pair | Class | Verdict |
+|---|---|---|---|---|---|
+| material `20261206-163626` | S01–S03, frame 30 | all pass | S01 luminance 1.307 known (recorded 1.321) | pass / known | acceptable (exit 0) |
+| hybrid `20261206-161736` | S01–S03, frame 30 (default shot list, **not** the baseline's frames) | S01 1.961 new; S02 known; S03 1.365 known (frame 30) | S01 2.112 new | not comparable with the baseline | exit 1 |
+| hybrid `20261206-165007` | S01:1 S02:1 S03:2.2 `--lighting` (the baseline's frames, plus S01) | S02 1.280 / head 2.168 known; S03 1.451 known (identical) | S02 1.435 / 2.080, S03 1.591 known | no regression, nothing resolved | exit 1 before, exit 0 after S01 was explained |
+
+- The first hybrid rerun used the default shot list. It differs from the baseline: S03 at frame 30, not 66, and S01
+  included. It was repeated with the baseline's frames instead of reading it against the baseline.
+- **S01 is new coverage, not a regression.** No earlier hybrid run measured it. Its two figure-luminance failures were
+  isolated with `--lighting`: without Three.js' unoccluded ambient the pair is 1.10 (inside the limit). The cause is
+  the one already recorded for S02, documented in
+  [doc 09 §9.2.6](character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting).
+  The two values were then added to `config/parity-known.json`; the limits are unchanged.
+
 ## Cycles sampling and denoising (`src/cli/cycles-sampling.ts`)
 
 One frame per shot rendered at several sample counts, with OpenImageDenoise and without, against a high-sample

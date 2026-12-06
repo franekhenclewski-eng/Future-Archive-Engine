@@ -75,8 +75,30 @@
       "metric": "luminanceRatio",
       "value": 1.321,
       "run": "20261205-050159",
-      "cause": "the light-grey researcher suit is brighter in Three.js; shadow policy and ambient (§9.2.6), not the view transform",
+      "cause": "the light-grey researcher suit is brighter in Three.js; shadow policy and ambient (\u00a79.2.6), not the view transform",
       "doc": "docs/character-visual/09-shared-identity-models.md#923-known-remaining-differences-not-fixed"
+    },
+    {
+      "project": "testbed-hybrid-control",
+      "quality": "preview",
+      "shot": "S01",
+      "pair": "total",
+      "metric": "luminanceRatio",
+      "value": 1.961,
+      "run": "20261206-165007",
+      "cause": "the seated figures' backs face away from the set lights and are lit mostly by unoccluded Three.js ambient (hemisphere + probe); without it the pair is 1.10 (parity --lighting, noambient)",
+      "doc": "docs/character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting"
+    },
+    {
+      "project": "testbed-hybrid-control",
+      "quality": "preview",
+      "shot": "S01",
+      "pair": "renderer",
+      "metric": "luminanceRatio",
+      "value": 2.112,
+      "run": "20261206-165007",
+      "cause": "the seated figures' backs face away from the set lights and are lit mostly by unoccluded Three.js ambient (hemisphere + probe); without it the pair is 1.10 (parity --lighting, noambient)",
+      "doc": "docs/character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting"
     }
   ]
 }

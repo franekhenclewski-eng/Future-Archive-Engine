@@ -157,6 +157,12 @@ shots of one scene). The judgement is visual (J).
 - The reference library's `check` compares a new render with the recorded references (`referenceQc`: 5 %
   luminance, ΔE 2). It was exercised on a fresh render of two scenes: `matches` (section E).
 - `libraryIssues` fails when a reference scene changes without a new version.
+- Cross-renderer parity rerun after all Part 4 changes, with the baselines' frames
+  ([BENCHMARKING.md](BENCHMARKING.md#parity-verdicts-srcenginesqcparity-verdictts)):
+  - material testbed: acceptable, unchanged (S01 renderer 1.307 against the recorded 1.321);
+  - hybrid testbed: S02 and S03 identical to Part 3 (no regression, nothing resolved);
+  - S01, measured for the first time, was outside the figure limit (new). Its cause was isolated (unoccluded
+    Three.js ambient, the same as S02's) before it was recorded as known.
 
 ## H. Renderer reliability — met, with documented gaps
 
@@ -166,12 +172,15 @@ shots of one scene). The judgement is visual (J).
 - The final-delivery guard (`assertDeliveryProfile`) and the Cycles ladder check refuse a final run on anything but
   the published final profile.
 - The full reference run rendered all 12 scenes in both renderers without error (run `20261206-131419`).
+- Both parity testbeds re-rendered in Cycles and Three.js without error (runs `20261206-163626`, `20261206-165007`).
 
 **Gaps:** the ones listed in [HYBRID_ARCHITECTURE.md](HYBRID_ARCHITECTURE.md#gaps-measured-documented-not-hidden):
 - set lights are not shared definitions;
 - the sky dome is not exported;
 - Three.js has no media transport;
-- particles are Three.js-only.
+- particles are Three.js-only;
+- the ambient and shadow policies differ (Three.js: unoccluded ambient, one shadowed light per set), which keeps
+  the hybrid testbed's figures 1.3–2.1× brighter in Three.js (known gaps, doc 09 §9.2.6).
 
 ## I. Performance and stability — met for the measured envelope
 
