@@ -19,8 +19,8 @@ findings are judgements and say so.
 | `src/pipeline` | 17 | 2,193 | runner, identity models, bench metadata |
 | `src/cli` | 15 | 2,663 | production CLI and diagnostic tools |
 
-Tests: 49 files, 354 `it` blocks (vitest), plus the Blender-side tests that run when Blender is present. CI
-(`.github/workflows/ci.yml`): green on `aee8cce`; the run on `902e6a2` was cancelled by the next push. This is not a
+Tests: 48 files, 362 tests (vitest, `npm run check` on `c5e16d6`), plus the Blender-side tests that run when Blender is present. CI
+(`.github/workflows/ci.yml`): green on `aee8cce`, `0cb8fbf` and `0f6dd24`; runs superseded by a newer push are cancelled, which is not a
 failure.
 
 ## What holds
