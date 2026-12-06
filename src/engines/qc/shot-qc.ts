@@ -19,6 +19,7 @@
 import { imageQc, lightingQc, shotQc } from '../../core/style.js';
 import { exposureVerdict, lumaStats, type LightingIntent, type LumaStats } from './analysis.js';
 import { regionMetrics, type ImageLike } from './color-metrics.js';
+import { gradeImage, LEGACY_GRADE } from '../../core/look/grade.js';
 
 export type FindingClass = 'hard-failure' | 'anomaly' | 'artistic' | 'intentional';
 export const FINDING_CLASSES: readonly FindingClass[] = ['hard-failure', 'anomaly', 'artistic', 'intentional'];
@@ -57,6 +58,14 @@ export interface ShotQcContext {
   matte?: Uint8Array;
   /** frame of the matte (index into the analysed frames) */
   matteFrame?: number;
+  /**
+   * Noise the grade adds on purpose (film grain), as the shimmer and grain detectors see it after scaling to the
+   * analysis size (`gradeNoiseFloor`). Their limits add it in quadrature: grain the look asks for is not a defect,
+   * noise on top of it still is.
+   */
+  noiseFloor?: { shimmer: number; grain: number };
+  /** the renderer that made the frames: Three.js rasterises, so isolated bright pixels there are content, not fireflies */
+  renderer?: 'threejs' | 'cycles';
 }
 
 /** What these detectors cannot judge from pixels alone; every report lists these for a person to check. */
@@ -296,6 +305,64 @@ export interface ShotQcResult {
 }
 
 /** Run every detector on a shot's frames (all the same size, in order, evenly spaced in time). */
+/** Box-filter (area) resize of a luma plane, the same filter the CLI asks ffmpeg for (`flags=area`). */
+export function areaResize(L: Float32Array, w: number, h: number, W: number, H: number): Float32Array {
+  const out = new Float32Array(W * H);
+  const sx = w / W;
+  const sy = h / H;
+  for (let Y = 0; Y < H; Y++) {
+    const y0 = Y * sy;
+    const y1 = y0 + sy;
+    for (let X = 0; X < W; X++) {
+      const x0 = X * sx;
+      const x1 = x0 + sx;
+      let s = 0;
+      for (let y = Math.floor(y0); y < Math.min(h, Math.ceil(y1)); y++) {
+        const wy = Math.min(y + 1, y1) - Math.max(y, y0);
+        for (let x = Math.floor(x0); x < Math.min(w, Math.ceil(x1)); x++) s += L[y * w + x] * wy * (Math.min(x + 1, x1) - Math.max(x, x0));
+      }
+      out[Y * W + X] = s / (sx * sy);
+    }
+  }
+  return out;
+}
+
+/**
+ * The shimmer and grain the grade's film grain alone produces, measured by the detectors themselves: two consecutive
+ * frames of a flat mid-grey (luma 0.45, where the grain weight peaks: a worst case) graded with only the grain on, at
+ * the render size, quantised to 8 bits, area-scaled to the analysis size. The grain is the CPU twin of the shader
+ * (core/look/grade.ts). It does not model the video encode, which can only remove some of it.
+ */
+export function gradeNoiseFloor(grainAmount: number, render: { width: number; height: number }, analysis: { width: number; height: number }): { shimmer: number; grain: number } {
+  if (!(grainAmount > 0)) return { shimmer: 0, grain: 0 };
+  const { width: rw, height: rh } = render;
+  const grey = new Uint8Array(rw * rh * 3).fill(Math.round(0.45 * 255));
+  const params = {
+    ...LEGACY_GRADE,
+    saturation: 1,
+    contrast: 1,
+    shadowTint: [1, 1, 1] as [number, number, number],
+    highlightTint: [1, 1, 1] as [number, number, number],
+    vignette: 0,
+    chromaticAberration: 0,
+    distortion: 0,
+    grain: grainAmount,
+  };
+  const planes = [0, 1].map((frame) => {
+    const rgb = gradeImage(grey, rw, rh, frame, params);
+    const l = new Float32Array(rw * rh);
+    for (let i = 0; i < l.length; i++) l[i] = 0.2126 * rgb[i * 3] + 0.7152 * rgb[i * 3 + 1] + 0.0722 * rgb[i * 3 + 2];
+    return areaResize(l, rw, rh, analysis.width, analysis.height);
+  });
+  const { width: w, height: h } = analysis;
+  const G = planes.map((l) => gradient(l, w, h));
+  const H = planes.map((l) => highPass(l, w, h));
+  return { shimmer: r2(shimmer(H[0], H[1], G[0], G[1])), grain: r2(Math.max(grain(planes[0], G[0], w, h), grain(planes[1], G[1], w, h))) };
+}
+
+/** A limit with an expected noise floor added in quadrature. */
+export const withFloor = (limit: number, floor = 0) => r2(Math.hypot(limit, floor));
+
 export function analyseShot(frames: ImageLike[], ctx: ShotQcContext = {}): ShotQcResult {
   if (!frames.length) throw new Error('shot QC: no frames');
   const { width: w, height: h } = frames[0];
@@ -432,7 +499,8 @@ export function analyseShot(frames: ImageLike[], ctx: ShotQcContext = {}): ShotQ
   const sh: number[] = [];
   for (let t = 1; t < L.length; t++) if (!inWindows(t, intentional) && !inWindows(t - 1, intentional)) sh.push(shimmer(HP[t - 1], HP[t], G[t - 1], G[t]));
   const shMax = sh.length ? Math.max(...sh) : 0;
-  if (shMax > shotQc.maxShimmer) {
+  const shLimit = withFloor(shotQc.maxShimmer, ctx.noiseFloor?.shimmer);
+  if (shMax > shLimit) {
     const at = sh.indexOf(shMax);
     add({
       check: 'shimmer',
@@ -440,9 +508,9 @@ export function analyseShot(frames: ImageLike[], ctx: ShotQcContext = {}): ShotQ
       frame: at,
       lastFrame: at + 1,
       value: r2(shMax),
-      limit: shotQc.maxShimmer,
+      limit: shLimit,
       unit: 'RMS code values',
-      explanation: 'the fine noise in smooth regions changes from frame to frame: sampling flicker, denoiser crawl or an unstable volume',
+      explanation: `the fine noise in smooth regions changes from frame to frame: sampling flicker, denoiser crawl or an unstable volume${ctx.noiseFloor?.shimmer ? ` (beyond the grade's own film grain, ${ctx.noiseFloor.shimmer})` : ''}`,
       humanReview: true,
     });
   }
@@ -502,30 +570,34 @@ export function analyseShot(frames: ImageLike[], ctx: ShotQcContext = {}): ShotQ
   const ffMax = Math.max(...ff.map((f) => f.perMp));
   if (ffMax > shotQc.maxFirefliesPerMp) {
     const at = ff.findIndex((f) => f.perMp === ffMax);
+    const raster = ctx.renderer === 'threejs';
     add({
       check: 'fireflies',
-      class: 'anomaly',
+      class: raster ? 'artistic' : 'anomaly',
       frame: at,
       region: ff[at].region,
       value: ffMax,
       limit: shotQc.maxFirefliesPerMp,
       unit: 'per megapixel',
-      explanation: 'isolated bright pixels (path-tracing fireflies); small specular glints on metal also count',
+      explanation: raster
+        ? 'isolated bright pixels; a rasteriser makes no sampling fireflies, so these are content (stars, particles, sparks, glints): check they are meant'
+        : 'isolated bright pixels (path-tracing fireflies); small specular glints on metal also count',
       humanReview: true,
     });
   }
   const gr = L.map((l, t) => grain(l, G[t], w, h));
   const grMax = Math.max(...gr);
-  if (grMax > shotQc.maxGrain) {
+  const grLimit = withFloor(shotQc.maxGrain, ctx.noiseFloor?.grain);
+  if (grMax > grLimit) {
     const at = gr.indexOf(grMax);
     add({
       check: 'grain',
       class: 'anomaly',
       frame: at,
       value: r2(grMax),
-      limit: shotQc.maxGrain,
+      limit: grLimit,
       unit: 'RMS code values',
-      explanation: 'visible noise in smooth regions (undersampling, volume or in-scattering jitter)',
+      explanation: `visible noise in smooth regions (undersampling, volume or in-scattering jitter)${ctx.noiseFloor?.grain ? ` beyond the grade's own film grain (${ctx.noiseFloor.grain})` : ''}`,
       humanReview: true,
     });
   }

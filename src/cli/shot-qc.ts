@@ -14,9 +14,12 @@ import { parseProductionSpec, type ProductionSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
 import { paths, projectDir } from '../core/paths.js';
 import { resolveLook } from '../core/look/index.js';
+import { lookPost } from '../core/look/grade.js';
+import { grade as houseGrade } from '../core/style.js';
+import { QUALITY, isQualityName } from '../engines/render/index.js';
 import { ffmpeg } from '../lib/media/ffmpeg.js';
 import { readFramesRgb, readRgb, writeRgbPng, type RgbImage } from '../lib/media/image.js';
-import { analyseShot, intentionalUniformWindows, NOT_AUTOMATED, type Finding, type FindingClass, type ShotQcContext, type ShotQcResult } from '../engines/qc/index.js';
+import { analyseShot, gradeNoiseFloor, intentionalUniformWindows, NOT_AUTOMATED, type Finding, type FindingClass, type ShotQcContext, type ShotQcResult } from '../engines/qc/index.js';
 import type { LightingIntent } from '../engines/qc/index.js';
 
 const argv = process.argv.slice(2);
@@ -112,7 +115,7 @@ function markdown(title: string, res: ShotQcResult): string {
   ].join('\n');
 }
 
-function shotContext(spec: ProductionSpec, id: string, from: number): ShotQcContext {
+function shotContext(spec: ProductionSpec, id: string, from: number, quality: string, analysis: { width: number; height: number }): ShotQcContext {
   const timeline = buildTimeline(spec);
   const idx = spec.shots.findIndex((s) => s.id === id);
   const shot = spec.shots[idx];
@@ -124,7 +127,13 @@ function shotContext(spec: ProductionSpec, id: string, from: number): ShotQcCont
   const look = resolveLook(spec.look, shot.look, shot.environment?.template);
   const dense = ['smoke', 'steam'].includes(look?.atmosphere?.id ?? '');
   const dof = shot.camera.dof === 'on' || (shot.camera.dof === 'auto' && shot.camera.fStop !== undefined && shot.camera.fStop <= 4);
-  return { intent: shot.lighting?.intent as LightingIntent | undefined, intentional: windows, denseAtmosphere: dense, dof };
+  // the grain the shot's grade adds on purpose (a look's grade, else the house grade) at the tier's render size
+  const grainAmount = lookPost(look)?.params.grain ?? houseGrade.grain;
+  const render = isQualityName(quality) ? QUALITY[quality] : analysis;
+  const noiseFloor = gradeNoiseFloor(grainAmount, render, analysis);
+  // shot.render.backend asks for Cycles; a shot that fell back was drawn by Three.js (see the run's render-backends QC)
+  const renderer = shot.render?.backend === 'cycles' ? 'cycles' : 'threejs';
+  return { intent: shot.lighting?.intent as LightingIntent | undefined, intentional: windows, denseAtmosphere: dense, dof, noiseFloor, renderer };
 }
 
 async function report(frames: RgbImage[], ctx: ShotQcContext, dir: string, title: string): Promise<ShotQcResult> {
@@ -175,7 +184,7 @@ async function main() {
     }
     const height = Math.round((width * spec.format.height) / spec.format.width / 2) * 2;
     const frames = await readFramesRgb(file, { width, height, from, count });
-    const res = await report(frames, shotContext(spec, s, from), path.join(paths.output, id, 'qc', 'shots', quality, s), `${id} ${s} ${quality}`);
+    const res = await report(frames, shotContext(spec, s, from, quality, { width, height }), path.join(paths.output, id, 'qc', 'shots', quality, s), `${id} ${s} ${quality}`);
     summary[s] = res.counts;
   }
   fs.writeFileSync(path.join(paths.output, id, 'qc', 'shots', quality, 'summary.json'), JSON.stringify(summary, null, 2));

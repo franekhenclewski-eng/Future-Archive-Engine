@@ -24,8 +24,18 @@ Output goes to `output/<id>/qc/shots/<quality>/<shot>/`:
 | **potential artistic issue** | a measurement that may be a choice | nothing in focus, a silhouette that does not separate |
 | **intentional effect** | a would-be anomaly the spec asks for | a low-key shot's dark frame (the subject still reads), a high-key shot's clipped white, a `post.flash` / `post.fade` window, low contrast inside a dense atmosphere (smoke, steam) |
 
-Context comes from the spec: `lighting.intent`, the flash/fade windows (`intentionalUniformWindows`, the same
-windows production QC uses), the look's atmosphere, and the camera's depth of field.
+Context comes from the spec:
+- `lighting.intent`;
+- the flash/fade windows (`intentionalUniformWindows`, the same windows production QC uses);
+- the look's atmosphere and the camera's depth of field;
+- the renderer (`shot.render.backend`);
+- the **grain noise floor**: the shimmer and grain that the shot's own film grain produces (a look's grade, else the
+  house grade, `grade.grain` 0.055). `gradeNoiseFloor` measures it with the detectors themselves. It grades two flat
+  mid-grey frames at the tier's render size with only the grain on (the CPU twin of the shader), at mid luma where
+  the grain weight peaks (a worst case), and area-scales them to the analysis size. The shimmer and grain limits add
+  the floor in quadrature (`withFloor`). Grain the look asks for is not a defect; noise on top of it still is
+  (`tests/shot-qc-floor.test.ts`). `--frames-dir` runs have no floor: give frames without grain, or read the
+  numbers with that in mind.
 
 Every finding has the measured value, the limit, the unit, the frame(s), the image region where it applies, an
 explanation, and `humanReview`. That flag is set where the measurement cannot tell a defect from content. Examples:
@@ -46,10 +56,10 @@ production QC).
 | duplicated-frame | consecutive frames identical while the shot moves | < 0.05 | frame-to-frame differences |
 | exposure-* | the production QC exposure verdict on every frame (black, dark, crushed, blown, flat, unreadable, low-key) | imageQc | clipping, crushed shadows, exposure |
 | exposure-jump | mean-luma change between consecutive frames | > 0.3 stops | exposure / brightness jumps |
-| shimmer | RMS frame-to-frame change in smooth pixels after removing the global change | > 1.5 | flicker, crawl, denoiser, volumetric instability |
-| popping | a 16×16 tile that goes into one frame and back out (impulse) | > 8 and > 4× the median tile | popping, shadow instability |
-| fireflies | isolated pixels > 80 above their 3×3 median (and ≥ 200) | > 40 / Mpx | volumetric artifacts, reflections (noise) |
-| grain | RMS high-pass residual in smooth pixels | > 2.5 | noise, volumetric artifacts |
+| shimmer | RMS frame-to-frame change of the spatial high-pass (pixel minus its 3×3 mean) in pixels smooth in both frames (gradient of the blurred luma < 3). Motion of smooth surfaces has no high-pass and does not count | > 1.5, plus the grade's grain floor in quadrature | flicker, crawl, denoiser, volumetric instability |
+| popping | a 16×16 tile that goes into one frame and back out (impulse) while no neighbour steps without impulsing too (something moving through a tile steps its neighbours) | > 8 and > 4× the median tile | popping, shadow instability |
+| fireflies | isolated pixels > 80 above their 3×3 median (and ≥ 200) | > 40 / Mpx; in a Three.js shot the finding is *artistic* (a rasteriser has no sampling fireflies: stars, particles, glints) | volumetric artifacts, reflections (noise) |
+| grain | RMS high-pass residual in smooth pixels | > 2.5, plus the grade's grain floor in quadrature | noise, volumetric artifacts |
 | focus | variance of the Laplacian in the sharpest 8×8 tile | < 12 | depth of field and focus |
 | colour-shift | change of the frame's mean a*b* between consecutive frames | > 2.5 | colour shifts, material stability |
 | silhouette | Michelson contrast across the subject matte's edge (when a matte is given) | < 0.12 | silhouettes |
