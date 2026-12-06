@@ -125,8 +125,10 @@ shots of one scene). The judgement is visual (J).
 - `production.json` history records the profile version and hash of every run.
 - Blender scene builds are reproducible through the build cache. Warm equals cold at RMSE 0; uncached builds were
   never bit-identical, because of face order ([PERFORMANCE.md](PERFORMANCE.md)).
-- The reference library hashes each scene's configuration (`configHash`). `check` on a fresh re-render compares it
-  with the recorded measurements (the results of that run are given under G).
+- The reference library hashes each scene's configuration (`configHash`). **Measured:** S01 (lab) and S11
+  (industrial) were rendered again in both renderers (run `20261206-161120`, after a container restart, with the
+  Cycles build cache warm). `reference-library check` gives `matches`, and every region's luminance and Lab are
+  identical to the recorded reference (0.000 %, ΔE 0.0000).
 
 ## F. Visual defect detection — met, within the listed limits
 
@@ -153,7 +155,7 @@ shots of one scene). The judgement is visual (J).
   `high`.
 - Snapshot tests fail on any change to a published component or tier.
 - The reference library's `check` compares a new render with the recorded references (`referenceQc`: 5 %
-  luminance, ΔE 2).
+  luminance, ΔE 2). It was exercised on a fresh render of two scenes: `matches` (section E).
 - `libraryIssues` fails when a reference scene changes without a new version.
 
 ## H. Renderer reliability — met, with documented gaps
