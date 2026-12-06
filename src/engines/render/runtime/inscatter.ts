@@ -49,7 +49,7 @@ export interface InScatterOptions {
  */
 export function inscatterOptions(look: ResolvedLook | undefined, experiment?: number): { inscatter?: InScatterOptions } {
   const atm = look?.atmosphere;
-  const strength = experiment ?? atm?.inscatter ?? 0;
+  const strength = experiment ?? look?.inscatter ?? atm?.inscatter ?? 0; // experiment > shot (D4) > profile
   if (!atm || !(strength > 0)) return {};
   return { inscatter: { anisotropy: atm.volume.anisotropy, densityScale: atm.volume.densityScale, strength } };
 }

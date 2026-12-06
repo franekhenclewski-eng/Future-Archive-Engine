@@ -8,7 +8,10 @@
  * Exit code 1 when a spec has structural errors. Nothing here renders, writes or changes a production.
  */
 import fs from 'node:fs';
+import path from 'node:path';
 import { characters, characterSystem } from '../engines/character/index.js';
+import { generateBody, generationDir } from '../pipeline/body-generation.js';
+import { Logger } from '../core/logger.js';
 
 const { characterGate, fromLegacy, holdIssues, parseCharacterSpec, PROPS, REFERENCE_HAND, resolve, toLegacy, legacyIssues } = characterSystem;
 
@@ -47,7 +50,13 @@ function check(file: string, holds: string[]) {
 }
 
 if (cmd === 'check' && rest[0]) check(rest[0], rest.slice(1));
-else if (cmd === 'legacy' && rest[0]) {
+else if (cmd === 'describe' && rest[0]) describe(rest[0], rest.slice(1));
+else if (cmd === 'generate' && rest[0]) {
+  generate(rest[0], rest.slice(1)).catch((e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  });
+} else if (cmd === 'legacy' && rest[0]) {
   const def = characters[rest[0]];
   if (!def) throw new Error(`unknown character ${rest[0]} (known: ${Object.keys(characters).join(', ')})`);
   console.log(JSON.stringify(fromLegacy(def), null, 2));
@@ -61,6 +70,74 @@ else if (cmd === 'legacy' && rest[0]) {
       );
     }
 } else {
-  console.error('usage: character.ts check <spec.json> [prop@version:hold ...] | legacy <character-id> | props [handLength]');
+  console.error(
+    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | legacy <character-id> | props [handLength]',
+  );
   process.exitCode = 2;
+}
+
+/**
+ * generate: build the body of a character spec in Blender (role `generation`), measure it, judge C1/C4.
+ * --repeat builds it a second time from scratch into <out>/repeat and requires the same geometry hash.
+ */
+async function generate(file: string, args: string[]) {
+  const flag = (n: string) => args.find((a) => a === `--${n}` || a.startsWith(`--${n}=`));
+  const out = flag('out')?.split('=')[1];
+  const log = new Logger('character');
+  const input = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const r = await generateBody(input, { specFile: file, outDir: out, views: !flag('no-views'), force: !!flag('force'), log });
+  const failed = [...r.c1.checks, ...r.c4.checks].filter((c) => !c.pass);
+  console.log(`${r.id}: request ${r.request.requestHash}, geometry ${r.result.geometryHash}, Blender ${r.blender.used}${r.cached ? ' (cached)' : ''}`);
+  console.log(`  C1 ${r.c1.pass ? 'PASS' : 'FAIL'} (${r.c1.checks.length} checks), C4 ${r.c4.pass ? 'PASS' : 'FAIL'} (${r.c4.checks.length} checks)`);
+  for (const c of failed) console.log(`  FAIL ${c.id}: measured ${c.measured}${c.target !== undefined ? `, target ${c.target}` : ''} (limit ${c.limit})`);
+  if (flag('repeat')) {
+    const dir = path.join(out ?? generationDir(r.id, r.request.requestHash!), 'repeat');
+    const again = await generateBody(input, { specFile: file, outDir: dir, views: false, force: true, log });
+    const same = again.result.geometryHash === r.result.geometryHash;
+    console.log(`  repeat: geometry ${again.result.geometryHash} ${same ? '= identical' : '≠ DIFFERENT'}`);
+    if (!same) process.exitCode = 1;
+  }
+  if (!r.c1.pass || !r.c4.pass) process.exitCode = 1;
+}
+
+/**
+ * describe: a body description → a character spec (schema 1.1.0, generator 1.1.0) whose body is the interpreter's
+ * result (system/describe.ts). Prints what each phrase set, the defaults used and the words it did not know.
+ */
+function describe(text: string, args: string[]) {
+  const val = (n: string) =>
+    args
+      .find((a) => a.startsWith(`--${n}=`))
+      ?.split('=')
+      .slice(1)
+      .join('=');
+  const id = val('id');
+  const seed = Number(val('seed') ?? NaN);
+  if (!id || !Number.isInteger(seed)) throw new Error('describe needs --id=<id> and --seed=<integer>');
+  const r = characterSystem.interpretDescription(text);
+  for (const m of r.matched) console.log(`  "${m.phrase}" → ${JSON.stringify(m.set)}`);
+  if (r.defaults.length) console.log(`  defaults: ${r.defaults.join(', ')}`);
+  if (r.unknown.length) console.log(`  not understood (ignored): ${r.unknown.join(' ')}`);
+  if (r.errors.length) {
+    for (const e of r.errors) console.error(`  ERROR ${e}`);
+    process.exitCode = 1;
+    return;
+  }
+  const spec = characterSystem.parseCharacterSpec({
+    schema: '1.1.0',
+    identity: { id, name: id, version: '0.1.0' },
+    narrative: { role: 'Body benchmark', occupation: 'Anatomy benchmark', description: text },
+    body: r.body,
+    head: { face: 'visible', skin: { tone: '#b08a72' } },
+    wardrobe: [{ component: 'outfit-civilian@1.0.0', colors: { primary: '#5d6670', secondary: '#3b4149', accent: '#9aa3ab', trousers: '#33373d', boots: '#1e2024' } }],
+    generation: { seed, generator: '1.1.0' },
+  });
+  const issues = characterSystem.resolve(spec).issues.filter((i) => i.severity === 'error');
+  for (const i of issues) console.error(`  ERROR ${i.area}: ${i.message}`);
+  if (issues.length) process.exitCode = 1;
+  const json = JSON.stringify(spec, null, 2) + '\n';
+  const out = val('out');
+  if (out) fs.writeFileSync(out, json);
+  else process.stdout.write(json);
+  console.log(`  interpreter ${r.interpreter}`);
 }

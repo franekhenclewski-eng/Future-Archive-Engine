@@ -1,0 +1,53 @@
+{
+  "schema": "1.1.0",
+  "identity": {
+    "id": "bench-01-athletic-tall",
+    "name": "bench-01-athletic-tall",
+    "version": "0.1.0"
+  },
+  "narrative": {
+    "role": "Body benchmark",
+    "occupation": "Anatomy benchmark",
+    "description": "tall adult male ~30, athletic, broad shoulders, narrow waist, long limbs, moderately muscular"
+  },
+  "body": {
+    "height": 1.851,
+    "build": 0.35,
+    "muscularity": 0.71,
+    "frame": 0.8,
+    "skeletalForm": 1,
+    "age": 30,
+    "variation": {
+      "legLength": 1,
+      "armLength": 1,
+      "shoulderWidth": 1
+    },
+    "shape": {
+      "waist": -1.2,
+      "vShape": 0.5
+    }
+  },
+  "head": {
+    "face": "visible",
+    "skin": {
+      "tone": "#b08a72"
+    }
+  },
+  "wardrobe": [
+    {
+      "component": "outfit-civilian@1.0.0",
+      "colors": {
+        "primary": "#5d6670",
+        "secondary": "#3b4149",
+        "accent": "#9aa3ab",
+        "trousers": "#33373d",
+        "boots": "#1e2024"
+      }
+    }
+  ],
+  "equipment": [],
+  "generation": {
+    "seed": 101,
+    "generator": "1.1.0"
+  }
+}

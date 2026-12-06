@@ -8,7 +8,7 @@
  * changelog entry). Productions pin exact versions in their spec (`look`), so a new version never changes an
  * existing film. Nothing in the library is applied unless a spec asks for it: ARCHIVE 001–003 use none of it.
  */
-export type LookKind = 'lighting' | 'material' | 'atmosphere' | 'camera' | 'grade' | 'falloff' | 'look';
+export type LookKind = 'lighting' | 'material' | 'atmosphere' | 'camera' | 'grade' | 'falloff' | 'bloom-clamp' | 'look';
 
 /** How a renderer reproduces a component: natively, approximately (documented difference) or not at all. */
 export type RendererSupport = 'native' | 'approximate' | 'none';

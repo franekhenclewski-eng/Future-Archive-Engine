@@ -12,6 +12,7 @@
  * fresh browser session; transient audio/caption/compose failures are retried once.
  * Parallel workers are capped by CPU and by available memory.
  */
+import { runShotQc, shotQcCheck } from './shot-qc.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -421,6 +422,8 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
       const checks = await runChecks({ spec, timeline, finalFile, shotFiles, layout: subs.boxes, cueSheet, logFiles: [logFile], shotStates: qShots, critique: critiqueSpec(spec) });
       const shotErrors = spec.shots.filter((s) => (qShots[s.id]?.errors ?? 0) > 0).map((s) => s.id);
       checks.push(...backendChecks(spec, qShots));
+      // shot QC on every shot's frames: only hard failures block (decision D2, pipeline/shot-qc.ts)
+      checks.push(shotQcCheck(await runShotQc(spec, shotFiles, opts.quality)));
       if (shotErrors.length) checks.push({ id: 'shot-logs', title: 'No runtime errors while rendering shots', status: 'fail', detail: `errors during: ${shotErrors.join(', ')}` });
       else checks.push({ id: 'shot-logs', title: 'No runtime errors while rendering shots', status: 'pass', detail: `${spec.shots.length} shot render logs clean` });
       const previews = await makePreviews(finalFile, timeline, dirs.qc);

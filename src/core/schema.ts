@@ -269,9 +269,29 @@ export const LookSelection = z
      * Absent: as authored (every existing production). No default.
      */
     falloff: z.string().optional(),
+    /**
+     * Bloom input clamp (src/core/look/bloom-clamp.ts), `id@version`: a ceiling on the luminance one pixel may feed
+     * into the Three.js bloom, against the frame flicker of an aliased sub-pixel glint. Cycles is unchanged.
+     * Absent: no clamp (every existing production). No default.
+     */
+    bloomClamp: z.string().optional(),
+    /**
+     * Three.js in-scattering strength for this shot (decision D4; runtime/inscatter.ts): replaces the atmosphere
+     * profile's `inscatter`. 0 turns the pass off. Needs an atmosphere profile. Experimental: validate it against
+     * Cycles (`lookref --inscatter=<k>`) and record the check (docs/ATMOSPHERE.md). Absent: the profile's value
+     * (none in every published profile). No default.
+     */
+    inscatter: z.number().min(0).max(2).optional(),
   })
   .strict();
 export type LookSelection = z.infer<typeof LookSelection>;
+
+/**
+ * Shot QC checks a spec may declare intentional (shot.qc.intentional): measurements that can be a choice. The hard
+ * failures (blank, corrupt, missing texture) and duplicated frames are never declarable.
+ */
+export const QC_DECLARABLE_CHECKS = ['clipping', 'exposure-jump', 'shimmer', 'popping', 'fireflies', 'grain', 'colour-shift', 'focus', 'silhouette'] as const;
+export type QcDeclarableCheck = (typeof QC_DECLARABLE_CHECKS)[number];
 
 export const ShotSpec = z.object({
   id: z.string().regex(/^S\d{2}$/),
@@ -300,6 +320,35 @@ export const ShotSpec = z.object({
   render: z.object({ backend: z.enum(['threejs', 'cycles']).optional() }).optional(),
   /** Look components for this shot (see LookSelection); overrides the production's `look`. */
   look: LookSelection.optional(),
+  /**
+   * Shot QC declarations (Stage 1 decision D6, docs/SHOT_QC.md "Declared intentional effects"): an effect the shot
+   * asks for on purpose — a lens flare, a blinking light, a strobe — that a detector would otherwise report as a
+   * defect. Each names what the effect is, why, which checks it affects (only the measurable checks in
+   * QC_DECLARABLE_CHECKS: a hard failure can never be declared), and optionally when (seconds within the shot) and
+   * where (normalised frame region). A matching finding stays in the report, reclassified `intentional` with the
+   * declaration named and still marked for human review. Optional without a default.
+   */
+  qc: z
+    .object({
+      intentional: z
+        .array(
+          z
+            .object({
+              effect: z.string().min(3),
+              reason: z.string().min(10),
+              checks: z.array(z.enum(QC_DECLARABLE_CHECKS)).min(1),
+              at: z.tuple([z.number().min(0), z.number().min(0)]).optional(),
+              region: z
+                .object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().gt(0).max(1), h: z.number().gt(0).max(1) })
+                .strict()
+                .optional(),
+            })
+            .strict(),
+        )
+        .min(1),
+    })
+    .strict()
+    .optional(),
   /** Narrative metadata written by the story composer (role in the structure, staging intent, target tension). */
   story: z
     .object({
@@ -395,6 +444,18 @@ export const ProductionSpec = z.object({
     .optional(),
   /** Look components for every shot (see LookSelection). Opt-in; ARCHIVE productions may only use stable components. */
   look: LookSelection.optional(),
+  /**
+   * Which new-production defaults `fae new` applied (src/core/production-defaults.ts, decision D1): the profile and
+   * each option's version. A record only: the values themselves are written into the spec. Refused in the protected
+   * productions. Optional, no default.
+   */
+  defaults: z
+    .object({
+      profile: z.string().regex(/^[a-z0-9-]+@\d+\.\d+\.\d+$/),
+      options: z.record(z.string(), z.string().regex(/^\d+\.\d+\.\d+$/)),
+    })
+    .strict()
+    .optional(),
   shots: z.array(ShotSpec).min(1),
 });
 export type ProductionSpec = z.infer<typeof ProductionSpec>;

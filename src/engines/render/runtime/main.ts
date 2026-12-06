@@ -187,6 +187,7 @@ async function load(payload: RuntimeShot) {
     ungraded: payload.post === 'ungraded',
     ...(gradeSpec ? { grade: gradeSpec } : {}),
     ...inscatterOptions(lk, payload.experiment?.inscatter),
+    ...(lk?.bloomClamp ? { bloomCeiling: lk.bloomClamp.ceiling } : {}),
   });
   const probe = payload.quality.envMap ? createEnvironmentProbe(r, ctx, lk?.probeCap ?? 'occluded') : null;
   const lights: THREE.Light[] = [];

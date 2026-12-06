@@ -525,24 +525,46 @@ def _set(node, name, value):
     return False
 
 
+def _compositor(sc):
+    """The scene's compositor: (node tree, render layers node, the input that receives the final image).
+    Blender 4.x: the scene's own node tree with a Composite node. Blender 5.0 removed both: the compositor is a node
+    group assigned to the scene, and its Group Output receives the image (docs/BLENDER_ENVIRONMENT.md)."""
+    if hasattr(sc, 'node_tree'):
+        sc.use_nodes = True
+        nt = sc.node_tree
+        rl = next((n for n in nt.nodes if n.type == 'R_LAYERS'), None) or nt.nodes.new('CompositorNodeRLayers')
+        comp = next((n for n in nt.nodes if n.type == 'COMPOSITE'), None) or nt.nodes.new('CompositorNodeComposite')
+        return nt, rl, comp.inputs['Image']
+    nt = sc.compositing_node_group
+    if nt is None:
+        nt = bpy.data.node_groups.new('fae_compositor', 'CompositorNodeTree')
+        sc.compositing_node_group = nt
+    if 'Image' not in nt.interface.items_tree:
+        nt.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
+    rl = next((n for n in nt.nodes if n.type == 'R_LAYERS'), None) or nt.nodes.new('CompositorNodeRLayers')
+    out = next((n for n in nt.nodes if n.type == 'GROUP_OUTPUT'), None) or nt.nodes.new('NodeGroupOutput')
+    return nt, rl, out.inputs['Image']
+
+
 def apply_bloom(sc, bloom):
     """The shared grade's bloom (contract.post.bloom, from the Three.js UnrealBloomPass settings): highlights above
     `threshold` in scene-linear radiance (before the view transform and exposure, as in the Three.js composer)
     are blurred and added. Blender's Bloom glare is the nearest equivalent; strength and size are mapped directly
     (radius 0..1 -> size 0..1 of the image) and calibrated by the parity sheets, not derived."""
-    sc.use_nodes = True
-    nt = sc.node_tree
-    rl = next((n for n in nt.nodes if n.type == 'R_LAYERS'), None) or nt.nodes.new('CompositorNodeRLayers')
-    comp = next((n for n in nt.nodes if n.type == 'COMPOSITE'), None) or nt.nodes.new('CompositorNodeComposite')
+    nt, rl, out = _compositor(sc)
     g = nt.nodes.new('CompositorNodeGlare')
-    g.glare_type = 'BLOOM'
-    if hasattr(g, 'quality'):
-        g.quality = 'HIGH'
+    if hasattr(g, 'glare_type'):
+        g.glare_type = 'BLOOM'
+        if hasattr(g, 'quality'):
+            g.quality = 'HIGH'
+    else:  # Blender 5.0: type and quality are menu inputs of the node
+        g.inputs['Type'].default_value = 'Bloom'
+        g.inputs['Quality'].default_value = 'High'
     _set(g, 'Threshold', bloom['threshold'])
     _set(g, 'Strength', bloom['strength']) or _set(g, 'Mix', bloom['strength'] * 2 - 1)
     _set(g, 'Size', bloom['radius']) or _set(g, 'Size', max(1, min(9, round(bloom['radius'] * 9))))
     nt.links.new(rl.outputs['Image'], g.inputs['Image'])
-    nt.links.new(g.outputs['Image'], comp.inputs['Image'])
+    nt.links.new(g.outputs['Image'], out)
     print(f'FAE_BLOOM threshold={bloom["threshold"]} strength={bloom["strength"]} radius={bloom["radius"]}', flush=True)
 
 

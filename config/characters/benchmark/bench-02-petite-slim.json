@@ -1,0 +1,58 @@
+{
+  "schema": "1.1.0",
+  "identity": {
+    "id": "bench-02-petite-slim",
+    "name": "bench-02-petite-slim",
+    "version": "0.1.0"
+  },
+  "narrative": {
+    "role": "Body benchmark",
+    "occupation": "Anatomy benchmark",
+    "description": "Petite slim adult, small hands and feet, slightly long neck. Direct parameters."
+  },
+  "body": {
+    "height": 1.55,
+    "build": 0.15,
+    "muscularity": 0.35,
+    "frame": 0.3,
+    "skeletalForm": 0,
+    "age": 24,
+    "variation": {
+      "handSize": -1,
+      "footSize": -1,
+      "neckLength": 0.5,
+      "fingerLength": 0.5
+    },
+    "shape": {
+      "hips": 0.3
+    }
+  },
+  "head": {
+    "face": "visible",
+    "structure": {
+      "faceLength": -0.5,
+      "eyeSize": 0.8,
+      "chin": -0.5
+    },
+    "skin": {
+      "tone": "#c49a7e"
+    }
+  },
+  "wardrobe": [
+    {
+      "component": "outfit-civilian@1.0.0",
+      "colors": {
+        "primary": "#5d6670",
+        "secondary": "#3b4149",
+        "accent": "#9aa3ab",
+        "trousers": "#33373d",
+        "boots": "#1e2024"
+      }
+    }
+  ],
+  "equipment": [],
+  "generation": {
+    "seed": 102,
+    "generator": "1.1.0"
+  }
+}

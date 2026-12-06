@@ -1,0 +1,58 @@
+{
+  "schema": "1.1.0",
+  "identity": {
+    "id": "bench-06-tall-lean-asymmetric",
+    "name": "bench-06-tall-lean-asymmetric",
+    "version": "0.1.0"
+  },
+  "narrative": {
+    "role": "Body benchmark",
+    "occupation": "Anatomy benchmark",
+    "description": "Very tall lean older man, long legs and arms, large hands with long fingers, visibly asymmetric. Direct parameters."
+  },
+  "body": {
+    "height": 1.95,
+    "build": 0.1,
+    "muscularity": 0.3,
+    "frame": 0.4,
+    "skeletalForm": 1,
+    "age": 63,
+    "posture": "stooped",
+    "variation": {
+      "legLength": 2,
+      "armLength": 1.5,
+      "neckLength": 1,
+      "handSize": 1.5,
+      "fingerLength": 1.5
+    },
+    "asymmetry": 0.7
+  },
+  "head": {
+    "face": "visible",
+    "structure": {
+      "faceLength": 1.2,
+      "noseLength": 1,
+      "earSize": 1
+    },
+    "skin": {
+      "tone": "#d2a98c"
+    }
+  },
+  "wardrobe": [
+    {
+      "component": "outfit-civilian@1.0.0",
+      "colors": {
+        "primary": "#5d6670",
+        "secondary": "#3b4149",
+        "accent": "#9aa3ab",
+        "trousers": "#33373d",
+        "boots": "#1e2024"
+      }
+    }
+  ],
+  "equipment": [],
+  "generation": {
+    "seed": 106,
+    "generator": "1.1.0"
+  }
+}

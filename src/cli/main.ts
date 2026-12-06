@@ -37,7 +37,7 @@ const HELP = `Future Archive Engine
 Usage: npm run fae -- <command> [options]
 
 Story
-  new <id> --topic "<topic>" [--archive N] [--seed N] [--structure S] [--world W] [--title T] [--legacy]
+  new <id> --topic "<topic>" [--archive N] [--seed N] [--structure S] [--world W] [--title T] [--legacy] [--defaults=all|none|A,B,…]
                                                         generate concepts + a draft spec (rule-based story engine v2;
                                                         --legacy = the original station-anomaly template)
   structures                                            list the narrative structures and story worlds
@@ -277,6 +277,11 @@ async function main() {
       const r = flag('legacy') ? generateProject(base) : (await import('../engines/story/index.js')).generateStory({ ...base, structure: opt('structure'), world: opt('world'), title: opt('title') });
       const dir = projectDir(id);
       if (fs.existsSync(path.join(dir, 'project.json')) && !flag('overwrite')) throw new Error(`${dir}/project.json exists (use --overwrite)`);
+      // new-production defaults (decision D1): each option on its own, written into the spec, recorded in spec.defaults
+      const { applyProductionDefaults, parseDefaultsSelection } = await import('../core/production-defaults.js');
+      const defaults = applyProductionDefaults(r.spec, parseDefaultsSelection(opt('defaults')));
+      for (const a of defaults.applied)
+        console.log(`default ${a.option}@${a.version}: ${a.changes.length ? a.changes.map((c) => `${c.field} = ${JSON.stringify(c.value)}`).join('; ') : `nothing written (${a.skipped})`}`);
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify(r.spec, null, 2) + '\n');
       fs.writeFileSync(path.join(dir, 'concepts.md'), r.conceptsMarkdown);

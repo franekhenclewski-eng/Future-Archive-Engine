@@ -10,6 +10,7 @@
  */
 export { manifest } from './manifest.js';
 export { cyclesBlockers, buildSceneContract, resolveCharacters, UnsupportedShotError, SUPPORTED_ACTIONS, SUPPORTED_HOLDING } from './contract.js';
+export { loadBlenderEnv, blenderForRole, BLENDER_ROLES, BlenderEnvConfig, type BlenderRole } from './blender-env.js';
 export { findBlender, detectHardware, chooseDevice, runBlender, parseBlenderVersion, versionAtLeast, GPU_PREFERENCE, PY_DIR, type BlenderInstall, type HardwareReport } from './blender.js';
 export { profileFor, renderSize, cyclesLadderIssues, type RunQuality } from './profiles.js';
 export { renderShotCycles, type CyclesShotResult } from './render-shot.js';

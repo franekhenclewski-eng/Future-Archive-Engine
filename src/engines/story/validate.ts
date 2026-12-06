@@ -21,6 +21,7 @@ import { identityIssues } from './identity.js';
 import { groundIssues } from './ground.js';
 import { lookIssues } from '../../core/look/index.js';
 import { PROTECTED_PRODUCTIONS } from '../../core/delivery.js';
+import { defaultsIssues } from '../../core/production-defaults.js';
 import { frontalFaceIssues } from './faces.js';
 
 import { countWords, type Issue } from './text.js';
@@ -200,6 +201,11 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
   const looks = lookIssues(spec.id, spec.look, spec.shots);
   looks.errors.forEach((m) => err(m));
   looks.warnings.forEach((m) => warn(m));
+
+  // ---------------------------------------------------------------- new-production defaults (core/production-defaults.ts, D1)
+  const defs = defaultsIssues(spec);
+  defs.errors.forEach((m) => err(m));
+  defs.warnings.forEach((m) => warn(m));
 
   // ---------------------------------------------------------------- delivery colour pipeline (core/delivery.ts)
   // the protected productions keep the pipeline they were made with; changing it is the owner's decision

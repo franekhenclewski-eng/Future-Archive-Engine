@@ -13,7 +13,7 @@
 import crypto from 'node:crypto';
 import type { CharacterDef, Gear, Headgear, Outfit, OutfitBase } from '../characters.js';
 import { CINEMATIC_SYSTEMS, SEALED_SUIT_HELMETS, SEALED_SUIT_PRESETS } from '../../../core/scene-contract.js';
-import { CHARACTER_SPEC_SCHEMA, type CharacterSpec, type ItemSpec } from './spec.js';
+import { type CharacterSpec, type ItemSpec } from './spec.js';
 
 export const LEGACY_GENERATOR = '1.0.0';
 const HAIR_STYLES = ['short', 'cropped', 'bun', 'ponytail', 'shaved', 'swept'] as const;
@@ -52,7 +52,7 @@ export function fromLegacy(def: CharacterDef): CharacterSpec {
       renderers: ['cycles'],
     });
   return {
-    schema: CHARACTER_SPEC_SCHEMA,
+    schema: '1.0.0',
     identity: { id: def.id, name: def.name, version: '1.0.0' },
     narrative: { role: firstSentence(def.description), occupation: firstSentence(def.description), description: def.description },
     body: {

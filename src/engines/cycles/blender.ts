@@ -10,6 +10,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import type { RenderConfig } from '../../core/config.js';
 import { paths } from '../../core/paths.js';
 import type { Logger } from '../../core/logger.js';
+import { blenderForRole, type BlenderRole } from './blender-env.js';
 
 export const PY_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), 'blender');
 
@@ -30,10 +31,11 @@ export function versionAtLeast(v: string, min: string): boolean {
   return true;
 }
 
-function candidates(cfg: RenderConfig, env: NodeJS.ProcessEnv): string[] {
+function candidates(cfg: RenderConfig, env: NodeJS.ProcessEnv, pinnedDir: string): string[] {
   const out: string[] = [];
   if (env.FAE_BLENDER) out.push(env.FAE_BLENDER);
   if (cfg.cycles.blender !== 'auto') out.push(cfg.cycles.blender);
+  out.push(path.join(pinnedDir, 'blender'));
   for (const dir of (env.PATH ?? '').split(path.delimiter)) if (dir) out.push(path.join(dir, 'blender'));
   if (fs.existsSync('/opt'))
     for (const d of fs
@@ -45,11 +47,20 @@ function candidates(cfg: RenderConfig, env: NodeJS.ProcessEnv): string[] {
   return out;
 }
 
-/** The first usable Blender (explicit setting first), or null with the reasons each candidate failed. */
-export function findBlender(cfg: RenderConfig, env: NodeJS.ProcessEnv = process.env): { install: BlenderInstall | null; tried: string[] } {
+/**
+ * The Blender of a role (config/blender.json): an explicit choice (FAE_BLENDER, `cycles.blender`) is taken as it is,
+ * as long as it meets `cycles.minVersion`; otherwise only the role's pinned version is accepted, wherever it is
+ * installed. A newer or older Blender found on the machine is reported in `tried`, never used silently: every
+ * recorded Cycles output belongs to one version. Null with the reasons when nothing qualifies.
+ */
+export function findBlender(cfg: RenderConfig, env: NodeJS.ProcessEnv = process.env, role: BlenderRole = 'production'): { install: BlenderInstall | null; tried: string[]; pinned: string } {
   const tried: string[] = [];
-  for (const p of candidates(cfg, env)) {
-    if (!fs.existsSync(p)) continue;
+  const pin = blenderForRole(role);
+  const explicit = new Set([env.FAE_BLENDER, cfg.cycles.blender !== 'auto' ? cfg.cycles.blender : undefined].filter(Boolean) as string[]);
+  const seen = new Set<string>();
+  for (const p of candidates(cfg, env, pin.dir)) {
+    if (seen.has(p) || !fs.existsSync(p)) continue;
+    seen.add(p);
     const r = spawnSync(p, ['--version'], { encoding: 'utf8', timeout: 60_000 });
     const v = parseBlenderVersion(r.stdout ?? '');
     if (!v) {
@@ -60,9 +71,13 @@ export function findBlender(cfg: RenderConfig, env: NodeJS.ProcessEnv = process.
       tried.push(`${p}: ${v} < ${cfg.cycles.minVersion}`);
       continue;
     }
-    return { install: { path: p, version: v }, tried };
+    if (!explicit.has(p) && v !== pin.version) {
+      tried.push(`${p}: ${v}, but role ${role} is pinned to ${pin.version} (config/blender.json)`);
+      continue;
+    }
+    return { install: { path: p, version: v }, tried, pinned: pin.version };
   }
-  return { install: null, tried };
+  return { install: null, tried, pinned: pin.version };
 }
 
 /**

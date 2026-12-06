@@ -18,7 +18,7 @@
  * and reviewed by a person (gate.ts).
  */
 import { materials as materialPresets } from '../../../core/look/index.js';
-import { proportionIssues, proportions, type Proportions } from './anthropometry.js';
+import { foundationFor, proportionIssues, proportions, type Proportions } from './anthropometry.js';
 import { component, LAYERS, SOCKETS, type CharacterComponent, type Region, type Socket } from './components.js';
 import { fingerprints, type Fingerprints } from './fingerprint.js';
 import { legacyIssues } from './legacy.js';
@@ -135,7 +135,7 @@ export function resolve(spec: CharacterSpec): CharacterAssembly {
   const pinned = spec.body.foundation?.params.gender;
   const skeletalForm = spec.body.skeletalForm ?? pinned ?? drawSkeletalForm(spec.generation.seed);
   const source = spec.body.skeletalForm !== undefined ? 'spec' : pinned !== undefined ? 'foundation' : 'seed';
-  const prop = proportions({ ...spec.body, skeletalForm });
+  const prop = proportions({ ...spec.body, skeletalForm }, foundationFor(spec.generation.generator));
   for (const p of proportionIssues(prop, spec.body.variation)) issues.push({ severity: p.severity, area: 'proportions', message: p.message });
 
   // items

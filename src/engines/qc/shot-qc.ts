@@ -44,6 +44,19 @@ export interface Finding {
   unit: string;
   explanation: string;
   humanReview: boolean;
+  /** the spec declaration (shot.qc.intentional) that reclassified this finding as intentional, and its class before */
+  declared?: { effect: string; reason: string; was: FindingClass };
+}
+
+/** A declared intentional effect, in analysed-frame indices (the pipeline converts the spec's seconds). */
+export interface DeclaredEffect {
+  effect: string;
+  reason: string;
+  checks: readonly string[];
+  /** first and last analysed frame it covers; absent = the whole shot */
+  frames?: [number, number];
+  /** absent = anywhere in the frame */
+  region?: Region;
 }
 
 export interface ShotQcContext {
@@ -66,6 +79,8 @@ export interface ShotQcContext {
   noiseFloor?: { shimmer: number; grain: number };
   /** the renderer that made the frames: Three.js rasterises, so isolated bright pixels there are content, not fireflies */
   renderer?: 'threejs' | 'cycles';
+  /** effects the spec declares intentional (shot.qc.intentional); see applyDeclarations */
+  declared?: DeclaredEffect[];
 }
 
 /** What these detectors cannot judge from pixels alone; every report lists these for a person to check. */
@@ -659,6 +674,7 @@ export function analyseShot(frames: ImageLike[], ctx: ShotQcContext = {}): ShotQ
       });
   }
 
+  applyDeclarations(findings, ctx.declared);
   const counts = Object.fromEntries(FINDING_CLASSES.map((c) => [c, findings.filter((f) => f.class === c).length])) as Record<FindingClass, number>;
   const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
   return {
@@ -681,4 +697,30 @@ export function analyseShot(frames: ImageLike[], ctx: ShotQcContext = {}): ShotQ
       exposure,
     },
   };
+}
+
+const overlaps = (a: Region, b: Region) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/**
+ * Reclassify the findings a declaration covers (Stage 1 decision D6). A finding matches when the declaration names
+ * its check, its frames overlap the declaration's frames (or the declaration has none), and — when the declaration
+ * has a region — the finding has a region that overlaps it: a whole-frame finding cannot be attributed to a local
+ * effect, so it stays as it is. Hard failures are never reclassified. A matched finding keeps its measurement, is
+ * marked `intentional` with the declaration named, and still asks for human review: declared effects are shown, not
+ * hidden.
+ */
+export function applyDeclarations(findings: Finding[], declared: DeclaredEffect[] = []): void {
+  if (!declared.length) return;
+  for (const f of findings) {
+    if (f.class === 'hard-failure' || f.class === 'intentional') continue;
+    const last = f.lastFrame ?? f.frame;
+    const d = declared.find(
+      (x) => x.checks.includes(f.check) && (!x.frames || (f.frame <= x.frames[1] && last >= x.frames[0])) && (!x.region || (f.region !== undefined && overlaps(f.region, x.region))),
+    );
+    if (!d) continue;
+    f.declared = { effect: d.effect, reason: d.reason, was: f.class };
+    f.class = 'intentional';
+    f.humanReview = true;
+    f.explanation = `declared intentional (${d.effect}): ${f.explanation}`;
+  }
 }

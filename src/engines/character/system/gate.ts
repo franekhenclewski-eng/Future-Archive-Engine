@@ -46,11 +46,23 @@ export interface GateResult {
   evidence: string[];
 }
 
+/** Stage 1 criterion J (the owner's visual review of the Stage 1 evidence): accepted (docs/ACCEPTANCE_GATE.md). */
+export const STAGE1_J = { accepted: true, recorded: '2026-12-06' } as const;
+
+/** A generated body's verdicts (src/pipeline/body-generation.ts), measured on built geometry. */
+export interface GeneratedVerdicts {
+  geometryHash: string;
+  c1: { pass: boolean; checks: Array<{ id: string; pass: boolean; measured: number; limit: string }> };
+  c4: { pass: boolean; checks: Array<{ id: string; pass: boolean; measured: number; limit: string }> };
+}
+
 export interface GateOptions {
   /** props the character must hold in production: `prop@version` and hold id */
   holds?: Array<{ prop: string; hold: string }>;
-  /** Stage 1 human review (criterion J) has been accepted */
+  /** Stage 1 human review (criterion J) has been accepted; default STAGE1_J.accepted */
   stage1Accepted?: boolean;
+  /** the character's generated body, when one was built: C1 is then judged on the geometry and C4 is measured */
+  generated?: GeneratedVerdicts;
 }
 
 export function characterGate(a: CharacterAssembly, opts: GateOptions = {}): { results: GateResult[]; verdict: 'not-ready' | 'ready-for-review'; summary: string } {
@@ -59,11 +71,24 @@ export function characterGate(a: CharacterAssembly, opts: GateOptions = {}): { r
   const results: GateResult[] = [];
   const push = (id: string, s: GateStatus, evidence: string[]) => results.push({ criterion: CHARACTER_GATE.find((c) => c.id === id)!, status: s, evidence });
 
-  const prop1 = byArea('proportions');
-  push('C1', prop1.length ? 'fail' : 'pass', prop1.length ? prop1 : [`${a.body.proportions.foundation}: every joint-centre ratio and index inside the adult ranges`]);
+  const stage1 = opts.stage1Accepted ?? STAGE1_J.accepted;
+  const g = opts.generated;
+  const failedChecks = (v: GeneratedVerdicts['c1']) => v.checks.filter((c) => !c.pass).map((c) => `${c.id} measured ${c.measured} (limit ${c.limit})`);
+  const prop1 = [...byArea('proportions'), ...(g ? failedChecks(g.c1) : [])];
+  push(
+    'C1',
+    prop1.length ? 'fail' : 'pass',
+    prop1.length
+      ? prop1
+      : [
+          `${a.body.proportions.foundation}: every joint-centre ratio and index inside the adult ranges`,
+          ...(g ? [`built geometry ${g.geometryHash}: ${g.c1.checks.length} measured checks within tolerance`] : []),
+        ],
+  );
   push('C2', prop1.length ? 'fail' : 'not-measured', prop1.length ? prop1 : ['proportions plausible; surface anatomy needs built geometry']);
   push('C3', 'not-measured', ['needs the built asset and its matte']);
-  push('C4', 'not-measured', ['needs the built asset']);
+  if (g) push('C4', g.c4.pass ? 'pass' : 'fail', g.c4.pass ? [`built geometry ${g.geometryHash}: ${g.c4.checks.map((c) => `${c.id} ${c.measured}`).join(', ')}`] : failedChecks(g.c4));
+  else push('C4', 'not-measured', ['needs the built asset (character.ts generate)']);
   const layering = byArea('layering', 'component', 'palette', 'param', 'coverage', 'face');
   push('C5', status(layering), layering.length ? layering : ['layers and regions consistent; fit needs built geometry']);
   const sockets = byArea('socket');
@@ -88,12 +113,8 @@ export function characterGate(a: CharacterAssembly, opts: GateOptions = {}): { r
   );
   push('C10', 'not-measured', ['needs the built asset and the reference pose set']);
   push('C11', 'needs-review', ['close-up sheet']);
-  push('C12', opts.stage1Accepted ? 'not-measured' : 'blocked', [
-    opts.stage1Accepted ? 'run the Stage 1 reference scenes with the character' : 'Stage 1 lighting and the human review (J) are not accepted yet',
-  ]);
-  push('C13', opts.stage1Accepted ? 'not-measured' : 'blocked', [
-    opts.stage1Accepted ? 'run the parity suite on the character' : 'Stage 1 criterion J is open; known Three.js/Cycles gaps are documented',
-  ]);
+  push('C12', stage1 ? 'not-measured' : 'blocked', [stage1 ? 'run the Stage 1 reference scenes with the character' : 'Stage 1 lighting and the human review (J) are not accepted yet']);
+  push('C13', stage1 ? 'not-measured' : 'blocked', [stage1 ? 'run the parity suite on the character' : 'Stage 1 criterion J is open; known Three.js/Cycles gaps are documented']);
   push('C14', 'not-measured', ['needs animated renders and the per-region temporal metrics']);
   push('C15', 'needs-review', ['a person reviews and records an approval']);
 

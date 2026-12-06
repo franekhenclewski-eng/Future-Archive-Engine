@@ -25,3 +25,5 @@ export { resolve, bodySockets, drawSkeletalForm, rng, BACKENDS, type CharacterAs
 export * from './props.js';
 export * from './gate.js';
 export * from './assets.js';
+export * from './generation.js';
+export * from './describe.js';

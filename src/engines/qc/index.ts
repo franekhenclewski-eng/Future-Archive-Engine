@@ -49,6 +49,8 @@ export {
   withFloor,
   NOT_AUTOMATED,
   FINDING_CLASSES,
+  applyDeclarations,
+  type DeclaredEffect,
   type Finding,
   type FindingClass,
   type ShotQcContext,

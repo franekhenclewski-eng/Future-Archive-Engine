@@ -30,6 +30,32 @@ void main() {
   gl_FragColor = vec4( texel.rgb * ( e / max( v, 1e-4 ) ), 1.0 );
 }`;
 import { UNREAL_BLOOM_GAIN, type BloomSpec, type GradeParams } from '../../../core/look/grade.js';
+import { BLOOM_CLAMP_GLSL } from '../../../core/look/bloom-clamp.js';
+
+/**
+ * The two high passes with the bloom input clamp (look.bloomClamp, src/core/look/bloom-clamp.ts): the texel is
+ * limited to the ceiling luminance before the threshold. Used only when a clamp is set, so without one the shaders
+ * (and the output) are exactly the ones above / three's own.
+ */
+const UNREAL_HIGH_PASS_CLAMPED = /* glsl */ `
+uniform sampler2D tDiffuse;
+uniform vec3 defaultColor;
+uniform float defaultOpacity;
+uniform float luminosityThreshold;
+uniform float smoothWidth;
+varying vec2 vUv;
+${BLOOM_CLAMP_GLSL}
+void main() {
+  vec4 texel = faeClamp( texture2D( tDiffuse, vUv ) );
+  float v = dot( texel.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+  vec4 outputColor = vec4( defaultColor.rgb, defaultOpacity );
+  float alpha = smoothstep( luminosityThreshold, luminosityThreshold + smoothWidth, v );
+  gl_FragColor = mix( outputColor, texel, alpha );
+}`;
+const EXCESS_HIGH_PASS_CLAMPED = EXCESS_HIGH_PASS.replace('varying vec2 vUv;', `varying vec2 vUv;\n${BLOOM_CLAMP_GLSL}`).replace(
+  'vec4 texel = texture2D( tDiffuse, vUv );',
+  'vec4 texel = faeClamp( texture2D( tDiffuse, vUv ) );',
+);
 export { dofAperture } from './optics.js';
 
 const ArchiveGradeShader = {
@@ -123,6 +149,8 @@ export function createPost(
     grade?: { params: GradeParams; bloom: BloomSpec };
     /** screen-space in-scattering (runtime/inscatter.ts); absent = none, the scene target keeps no depth texture */
     inscatter?: InScatterOptions;
+    /** bloom input ceiling, linear luminance (look.bloomClamp); absent = no clamp, the stock high pass */
+    bloomCeiling?: number;
   },
 ): PostChain {
   const rt = new THREE.WebGLRenderTarget(width, height, {
@@ -166,8 +194,10 @@ export function createPost(
   // strength ÷ the UnrealBloom composite gain (src/core/look/grade.ts BloomSpec). 'unreal' keeps the pass as is.
   const excess = 'model' in bloomSpec && bloomSpec.model === 'excess';
   const bloomScale = excess ? 1 / UNREAL_BLOOM_GAIN : 1;
-  if (excess) {
-    bloom.materialHighPassFilter.fragmentShader = EXCESS_HIGH_PASS;
+  const ceiling = opts.bloomCeiling && opts.bloomCeiling > 0 ? opts.bloomCeiling : 0;
+  if (excess || ceiling) {
+    bloom.materialHighPassFilter.fragmentShader = ceiling ? (excess ? EXCESS_HIGH_PASS_CLAMPED : UNREAL_HIGH_PASS_CLAMPED) : EXCESS_HIGH_PASS;
+    if (ceiling) (bloom.highPassUniforms as Record<string, THREE.IUniform>).uCeiling = { value: ceiling };
     bloom.materialHighPassFilter.needsUpdate = true;
   }
   bloom.strength = bloomSpec.strength * bloomScale;

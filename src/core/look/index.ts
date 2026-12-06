@@ -12,6 +12,7 @@ import { ATMOSPHERE_PROFILES, type AtmosphereProfile } from './atmosphere.js';
 import { CAMERA_PROFILES, type CameraProfile } from './camera.js';
 import { GRADE_PROFILES, type GradeProfile } from './grade.js';
 import { FALLOFF_MODELS, type FalloffModel } from './falloff.js';
+import { BLOOM_CLAMPS, type BloomClamp } from './bloom-clamp.js';
 
 export * from './manifest.js';
 export * from './color.js';
@@ -22,6 +23,7 @@ export * from './camera.js';
 export * from './grade.js';
 export * from './occlusion.js';
 export * from './falloff.js';
+export * from './bloom-clamp.js';
 
 export const LOOK_LIBRARY_VERSION = '1.1.0';
 
@@ -85,6 +87,7 @@ export const atmospheres = new Registry<AtmosphereProfile>('atmosphere');
 export const cameras = new Registry<CameraProfile>('camera');
 export const grades = new Registry<GradeProfile>('grade');
 export const falloffs = new Registry<FalloffModel>('falloff');
+export const bloomClamps = new Registry<BloomClamp>('bloom-clamp');
 export const looks = new Registry<LookPreset>('look');
 LIGHTING_RIGS.forEach((c) => lighting.add(c));
 MATERIAL_PRESETS.forEach((c) => materials.add(c));
@@ -92,9 +95,10 @@ ATMOSPHERE_PROFILES.forEach((c) => atmospheres.add(c));
 CAMERA_PROFILES.forEach((c) => cameras.add(c));
 GRADE_PROFILES.forEach((c) => grades.add(c));
 FALLOFF_MODELS.forEach((c) => falloffs.add(c));
+BLOOM_CLAMPS.forEach((c) => bloomClamps.add(c));
 LOOK_PRESETS.forEach((c) => looks.add(c));
 
-export const REGISTRIES = { lighting, material: materials, atmosphere: atmospheres, camera: cameras, grade: grades, falloff: falloffs, look: looks } as const;
+export const REGISTRIES = { lighting, material: materials, atmosphere: atmospheres, camera: cameras, grade: grades, falloff: falloffs, bloomClamp: bloomClamps, look: looks } as const;
 
 export function allComponents(): ComponentMeta[] {
   return Object.values(REGISTRIES).flatMap((r) => r.all() as ComponentMeta[]);
@@ -143,22 +147,30 @@ export interface LookSelection {
   probeCap?: 'unoccluded';
   /** Light falloff model of the set lights (falloff.ts), `id@version`; absent = as authored. Not part of a preset. */
   falloff?: string;
+  /** Bloom input clamp (bloom-clamp.ts), `id@version`; absent = no clamp. Three.js only. Not part of a preset. */
+  bloomClamp?: string;
+  /** Three.js in-scattering strength for the shot, replacing the atmosphere profile's (decision D4). Needs an atmosphere. */
+  inscatter?: number;
 }
 
 /** The components one shot uses, fully resolved (what the runtime payload and the scene contract carry). */
 export interface ResolvedLook {
-  refs: { preset?: string; lighting?: string; atmosphere?: string; camera?: string; grade?: string; falloff?: string };
+  refs: { preset?: string; lighting?: string; atmosphere?: string; camera?: string; grade?: string; falloff?: string; bloomClamp?: string };
   lighting?: LightingRig;
   atmosphere?: AtmosphereProfile;
   camera?: CameraProfile;
   grade?: GradeProfile;
   /** the set-light falloff model when the spec names one (falloff.ts) */
   falloff?: FalloffModel;
+  /** the bloom input clamp when the spec names one (bloom-clamp.ts) */
+  bloomClamp?: BloomClamp;
   subject?: string | [number, number, number];
   /** where the rig's ambient occlusion factor came from when the spec overrides it */
   ambientOcclusion?: { value: number; source: string };
   /** the probe cap mode when the spec opts in (runtime/probe.ts); absent = the legacy cap */
   probeCap?: 'unoccluded';
+  /** the shot's in-scattering strength when the spec sets one (replaces atmosphere.inscatter) */
+  inscatter?: number;
 }
 
 /**
@@ -174,7 +186,7 @@ export function resolveLook(production?: LookSelection, shot?: LookSelection, en
   }
   const preset = sel.preset ? looks.require(sel.preset) : undefined;
   const pick = (k: 'lighting' | 'atmosphere' | 'camera' | 'grade') => sel[k] ?? (preset?.[k] || undefined);
-  const refs = { preset: sel.preset, lighting: pick('lighting'), atmosphere: pick('atmosphere'), camera: pick('camera'), grade: pick('grade'), falloff: sel.falloff };
+  const refs = { preset: sel.preset, lighting: pick('lighting'), atmosphere: pick('atmosphere'), camera: pick('camera'), grade: pick('grade'), falloff: sel.falloff, bloomClamp: sel.bloomClamp };
   let rig = refs.lighting ? lighting.require(refs.lighting) : undefined;
   let occlusion: ResolvedLook['ambientOcclusion'];
   if (sel.ambientOcclusion !== undefined) {
@@ -183,15 +195,18 @@ export function resolveLook(production?: LookSelection, shot?: LookSelection, en
     rig = { ...rig, ambient: { ...rig.ambient, threejsOcclusion: occlusion.value } };
   }
   if (sel.probeCap && !rig) throw new Error('look.probeCap needs a lighting rig (look.lighting or a preset with one)');
+  if (sel.inscatter !== undefined && !refs.atmosphere) throw new Error('look.inscatter needs an atmosphere profile (look.atmosphere or a preset with one)');
   return {
     refs: Object.fromEntries(Object.entries(refs).filter(([, v]) => v)) as ResolvedLook['refs'],
     ...(rig ? { lighting: rig } : {}),
     ...(occlusion ? { ambientOcclusion: occlusion } : {}),
     ...(sel.probeCap ? { probeCap: sel.probeCap } : {}),
+    ...(sel.inscatter !== undefined ? { inscatter: sel.inscatter } : {}),
     ...(refs.atmosphere ? { atmosphere: atmospheres.require(refs.atmosphere) } : {}),
     ...(refs.camera ? { camera: cameras.require(refs.camera) } : {}),
     ...(refs.grade ? { grade: grades.require(refs.grade) } : {}),
     ...(refs.falloff ? { falloff: falloffs.require(refs.falloff) } : {}),
+    ...(refs.bloomClamp ? { bloomClamp: bloomClamps.require(refs.bloomClamp) } : {}),
     ...(sel.subject !== undefined ? { subject: sel.subject } : {}),
   };
 }
@@ -234,13 +249,20 @@ export function lookIssues(
     } catch {
       return;
     }
-    const parts = [resolved?.lighting, resolved?.atmosphere, resolved?.camera, resolved?.grade, resolved?.falloff].filter(Boolean) as ComponentMeta[];
+    const parts = [resolved?.lighting, resolved?.atmosphere, resolved?.camera, resolved?.grade, resolved?.falloff, resolved?.bloomClamp].filter(Boolean) as ComponentMeta[];
     const experimental = parts.filter((p) => p.status === 'experimental').map(refOf);
     if (experimental.length && archive) errors.push(`${where}: experimental look components are not allowed in ARCHIVE productions: ${experimental.join(', ')}`);
     else if (experimental.length) warnings.push(`${where}: uses experimental look components ${experimental.join(', ')}`);
   };
   check('production', production);
   for (const s of shots) check(`shot ${s.id}`, s.look, production);
+  // per-shot in-scattering (D4): experimental, validated against Cycles per shot
+  if (production?.inscatter !== undefined) errors.push('production: look.inscatter is a per-shot choice (decision D4); set it on the shots that need it');
+  for (const s of shots) {
+    if (s.look?.inscatter === undefined) continue;
+    if (archive) errors.push(`shot ${s.id}: look.inscatter is experimental, not allowed in ARCHIVE productions`);
+    else warnings.push(`shot ${s.id}: look.inscatter ${s.look.inscatter} is experimental: check it against Cycles (lookref --inscatter=${s.look.inscatter}) and record the check (docs/ATMOSPHERE.md)`);
+  }
   for (const s of shots) {
     if ({ ...production, ...s.look }.ambientOcclusion === undefined) continue;
     try {

@@ -20,7 +20,9 @@
  */
 import { z } from 'zod';
 
-export const CHARACTER_SPEC_SCHEMA = '1.0.0';
+export const CHARACTER_SPEC_SCHEMA = '1.1.0';
+/** Schemas this code reads. 1.1.0 adds optional body shape, asymmetry, hand and face parameters (additive). */
+export const CHARACTER_SPEC_SCHEMAS = ['1.0.0', '1.1.0'] as const;
 
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const SEMVER = /^\d+\.\d+\.\d+$/;
@@ -46,6 +48,10 @@ export const BodyVariation = z
     headSize: Sd,
     handSize: Sd,
     footSize: Sd,
+    /** 1.1.0: finger length relative to the palm */
+    fingerLength: Sd,
+    /** 1.1.0: finger thickness */
+    fingerThickness: Sd,
   })
   .partial()
   .strict();
@@ -72,6 +78,16 @@ export const BodySpec = z
     posture: z.enum(['upright', 'neutral', 'relaxed', 'stooped']).optional(),
     variation: BodyVariation.optional(),
     /**
+     * 1.1.0: soft-tissue shape, in SD from what build and muscularity give: chest and waist and hip circumference, and
+     * the V shape of the torso (broad back and chest over a narrow waist). Surface only; the skeleton is unchanged.
+     */
+    shape: z.object({ chest: Sd, waist: Sd, hips: Sd, vShape: Sd }).partial().strict().optional(),
+    /**
+     * 1.1.0: natural left/right asymmetry, 0 (none) … 1 (clearly visible). Its pattern comes from the seed: which side
+     * has the longer arm, the higher shoulder, the wider cheekbone.
+     */
+    asymmetry: Unit.optional(),
+    /**
      * Explicit parameters of a body foundation, overriding the mapping from the values above. For identities that
      * were approved with them (legacy cinematic identities: MakeHuman macro values), so a rebuild stays identical.
      */
@@ -95,6 +111,12 @@ export const FaceStructure = z
     lipFullness: Sd,
     eyeSpacing: Sd,
     chin: Sd,
+    /** 1.1.0 */
+    headWidth: Sd,
+    chinHeight: Sd,
+    mouthWidth: Sd,
+    eyeSize: Sd,
+    earSize: Sd,
   })
   .partial()
   .strict();
@@ -142,7 +164,7 @@ export type ItemSpec = z.infer<typeof ItemSpec>;
 
 export const CharacterSpec = z
   .object({
-    schema: z.literal(CHARACTER_SPEC_SCHEMA),
+    schema: z.enum(CHARACTER_SPEC_SCHEMAS),
     identity: z
       .object({
         id: Slug,
@@ -182,7 +204,19 @@ export const CharacterSpec = z
       })
       .strict(),
   })
-  .strict();
+  .strict()
+  .superRefine((c, ctx) => {
+    if (c.schema !== '1.0.0') return;
+    const v = c.body.variation ?? {};
+    const f = c.head.structure ?? {};
+    const later = [
+      c.body.shape && 'body.shape',
+      c.body.asymmetry !== undefined && 'body.asymmetry',
+      ...(['fingerLength', 'fingerThickness'] as const).filter((k) => v[k] !== undefined).map((k) => `body.variation.${k}`),
+      ...(['headWidth', 'chinHeight', 'mouthWidth', 'eyeSize', 'earSize'] as const).filter((k) => f[k] !== undefined).map((k) => `head.structure.${k}`),
+    ].filter(Boolean);
+    if (later.length) ctx.addIssue({ code: 'custom', message: `schema 1.0.0 has no ${later.join(', ')}: declare schema 1.1.0` });
+  });
 export type CharacterSpec = z.infer<typeof CharacterSpec>;
 export type CharacterSpecInput = z.input<typeof CharacterSpec>;
 
