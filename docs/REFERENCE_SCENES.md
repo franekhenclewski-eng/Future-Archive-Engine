@@ -124,9 +124,9 @@ key-only frame.
 
 | Scene | Difference | Cause | Status |
 |---|---|---|---|
-| S03, S06 (no characters) | Cycles 0.49–0.62 of Three.js | ambient in a closed room (0.19) and the set's additive haze cones / glow sprites, which only Three.js draws | per-set occlusion: Part 3 recommendation |
-| S05 | Cycles 0.48; figure ΔE 16 | the key through the smoke volume (above); red saturated light through AgX in both | documented |
-| S08 | Cycles 2.15× brighter | steam with two strong rims: real in-scattering in Cycles; Three.js has only fog and particles. UnrealBloom (1.0.0) used to hide this | atmosphere calibration: Part 3 |
+| S03, S06 (no characters) | Cycles 0.49–0.62 of Three.js | ambient in a closed room (0.15–0.19) and the set lights' non-physical falloff (decay 1.5 + range in Three.js, 1/d² in Cycles); the additive cones are only 2–4 % (Part 3, [LIGHTING.md](LIGHTING.md#the-set-light-gap-falloff-not-haze-part-3-isolated)) | ambient: opt-in `look.ambientOcclusion`; falloff: decision |
+| S05 | Cycles 0.48; figure ΔE 16 | not the smoke (unchanged in clear air, Part 3, [ATMOSPHERE.md](ATMOSPHERE.md)); the saturated red key itself | documented, not isolated further |
+| S08 | Cycles 2.15× brighter | the steam: 0.85 in clear air (Part 3, [ATMOSPHERE.md](ATMOSPHERE.md)); real in-scattering in Cycles, constant-brightness shaft cones in Three.js | shaft calibration: Part 3 |
 | S09, S10 | Cycles brighter in shadow | bounce light (path tracing) | renderer property |
 | S04 | figure 0.41 | the figure stands in the dark between shafts; Three.js shafts are additive cones without occlusion | documented ([ATMOSPHERE.md](ATMOSPHERE.md)) |
 | S06 | composition | the f/2 close-up fills the frame with two out-of-focus spheres; it tests material response, not framing | reference scene, acceptable |

@@ -132,3 +132,37 @@ interiors carry 1.2–3.5× too much ambient against Cycles; the exterior's 0.9 
 The spread inside one set is large (lab-interior 0.05–0.31): visibility depends on where the subject stands and
 what the camera sees, not only on the room. That is why a shot may give its own number, and why the table is a
 default, not a correction that fits every shot.
+
+## The set-light gap: falloff, not haze (Part 3, isolated)
+
+Part 2 read the set-light difference of S03/S06 (Cycles about 0.5× Three.js) from the frames and attributed it to
+the Three.js-only haze cones and glow sprites. Isolated, that is wrong for those shots. The set solo was rendered in
+Three.js four ways against the same Cycles frame (`lookref --lights … --groups=set --falloff`, runs
+`20261206-080514` and `20261206-085147`, Cycles frames reused):
+
+| Shot | as drawn | without additive elements | + decay 2 | + no range cut-off |
+|---|---|---|---|---|
+| S03 lab (frame) | 0.49 | 0.51 | 1.11 | **1.02** |
+| S06 lab (frame) | 0.51 | 0.53 | 1.03 | **0.97** |
+| S04 corridor (frame / figure) | 0.09 / 0.56 | **1.33 / 1.13** | 1.33 / 1.13 | 1.33 / 1.13 |
+| S08 control centre (frame / figure) | 0.42 / 2.11 | 1.40 / 2.11 | 1.40 / 2.11 | **1.17 / 1.46** |
+
+**Causes, by shot:**
+- **S03, S06: the light falloff (contract).** The sets' own Three.js lights use `decay` 1.3–1.8 (the lab spots 1.5)
+  and a range (`distance`), a non-physical falloff chosen when the sets were lit by eye. Cycles' lamps always fall
+  off as 1/d² and have no range. The contract does not carry `decay`, and the adapter ignores `distance`. With
+  physical falloff in Three.js, the two renderers agree within 3 %.
+- **S04: the additive elements (Three.js only).** The corridor's glow sprites and haze cones account for the whole
+  difference (0.09 → 1.33). The contract does not export them (`exportNote`).
+- **S08: both.** The additive elements dominate the frame and the range cut-off matters at the figure. What remains
+  (1.17 frame, 1.46 figure) is the next term.
+
+**What would close it (a decision, not done).** Each fix changes pixels of existing material, so none is applied
+silently:
+1. Make the set lights physical in Three.js (decay 2, no range). Cycles then matches without approximation, but
+   every set gets darker away from its lamps (about 0.6× at 3 m for decay 1.5). The sets would have to be re-lit,
+   and ARCHIVE 001–003 would change. Only possible as an opt-in for new productions.
+2. Carry `decay` and `distance` in the contract and approximate them in Cycles (match the falloff at the subject
+   distance, as the fog is matched). Cycles has no native power-law falloff or range, so this is exact only at
+   one distance. It changes every Cycles render, so it is a global rendering change that needs approval.
+3. Leave it and document it (current state). The measured difference stays in the parity and lookref reports.
