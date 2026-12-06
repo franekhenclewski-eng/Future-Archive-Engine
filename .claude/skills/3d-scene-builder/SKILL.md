@@ -56,7 +56,8 @@ desk 0.9 m). Finish with one `final` still before rendering a film.
 
 For a new production (never ARCHIVE 001–003) a spec can opt into versioned look components: `"look": {"preset":
 "lab-clean@1.1.0"}` (use 1.1.0 grades and looks: their bloom matches Cycles) or individual `lighting`, `atmosphere`, `camera`, `grade` refs, per production or per shot
-(docs/LOOK_LIBRARY.md). New props and sets can use the PBR presets (`pbrMaterial(ctx, findPreset('metal-brushed'))`,
+(docs/LOOK_LIBRARY.md). `"ambientOcclusion": "set@1.0.0"` (or a number ≤ 1) calibrates the Three.js ambient to the
+measured occlusion of the set (docs/LIGHTING.md "Ambient calibration"). New props and sets can use the PBR presets (`pbrMaterial(ctx, findPreset('metal-brushed'))`,
 docs/MATERIALS.md); the `material-swatches` prop shows a set of them. Never edit a published component: add a new
 version and regenerate `src/core/look/snapshots.json`. Compare both renderers and each light group with
 `npx tsx src/cli/lookref.ts <id> preview --lights=S01` (docs/LIGHTING.md, docs/REFERENCE_SCENES.md); after a

@@ -92,3 +92,19 @@ The per-light results of six scenes are in [REFERENCE_SCENES.md](REFERENCE_SCENE
 
 What is left for calibrated rig versions (a Part 3 recommendation; 1.0.0 rigs stay as published): a per-set
 occlusion table instead of one `threejsOcclusion` per rig, measured with `lookref --lights` on every set.
+
+## Ambient calibration (Part 3)
+
+**Method.** The ambient group (hemisphere lights and the environment probe) is rendered alone in both renderers
+(`lookref --lights=… --groups=ambient,set`, raw: no bloom, no grade). The Cycles / Three.js luminance ratio `r` is
+read on the figure, or on the whole frame when the shot has no figure. Cycles' world light does not depend on the
+rig's `threejsOcclusion` (the adapter divides it back out), so `v = r × threejsOcclusion` is the share of the world
+light that the set's geometry lets through at the subject: the Three.js factor that would have matched Cycles.
+
+**Rules.**
+- `v` is capped at 1. A factor above 1 would brighten Three.js's ambient to stand in for Cycles' bounce light, which
+  is global illumination faked by ambient; bounce stays a documented renderer difference.
+- The table is versioned and frozen (`src/core/look/occlusion.ts`, `set@1.0.0`); a re-measurement is a new version.
+- Per environment the default is the median `v` of its measured shots; a shot can give its own number instead.
+- Opt-in only (`look.ambientOcclusion`); the 1.0.0 rigs, the ARCHIVE productions and every spec without the field
+  render exactly as before. The validator refuses it in ARCHIVE productions.

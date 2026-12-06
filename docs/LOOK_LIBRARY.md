@@ -35,6 +35,10 @@ renderer support per backend (`native` | `approximate` | `none`) with a one-line
   that exist) and refuses experimental components in ARCHIVE productions (`archive-NNN-…`).
 - `subject` (anchor, `@target` or coordinates) is what the rig is placed around; default: the first character, else
   the camera target. The rig is placed from the camera at the start of the shot.
+- `ambientOcclusion` (optional, no default) replaces the rig's Three.js ambient factor `threejsOcclusion`: a number
+  in (0, 1], or `"set@1.0.0"` for the value measured for the shot's environment (`src/core/look/occlusion.ts`,
+  [LIGHTING.md](LIGHTING.md#ambient-calibration-part-3)). It needs a lighting rig, changes only Three.js (Cycles
+  occludes world light with the geometry) and is refused in ARCHIVE productions.
 
 ## Immutability: shared components cannot silently change a production
 
