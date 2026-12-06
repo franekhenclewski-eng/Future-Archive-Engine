@@ -88,3 +88,29 @@ describe('quality profiles: final never inherits a lower tier', () => {
     expect(decideRun({ quality: 'final', scriptApproved: false, specProvider: 'kokoro', narration }).allowed).toBe(false);
   });
 });
+
+describe('quality profiles: cache keys', () => {
+  it('a tier at 1.0.0 leaves shot keys as they were; a new tier version changes them', async () => {
+    const { vi } = await import('vitest');
+    const fs = await import('node:fs');
+    const { parseProductionSpec } = await import('../src/core/schema.js');
+    const spec = parseProductionSpec(JSON.parse(fs.readFileSync('projects/archive-001-the-last-signal/project.json', 'utf8')));
+    const { visualShotKey } = await import('../src/pipeline/cache.js');
+    const { hashJson } = await import('../src/pipeline/production.js');
+    const before = visualShotKey(spec, 'S03', 'rt', 'final');
+    // the key as it was computed before tier versions existed (Part 3): no profile field
+    const { buildTimeline } = await import('../src/core/timeline.js');
+    const idx = spec.shots.findIndex((s) => s.id === 'S03');
+    const visual: Record<string, unknown> = { ...spec.shots[idx] };
+    for (const k of ['beat', 'description', 'narration', 'audio', 'overlays', 'story', 'transitionOut']) delete visual[k];
+    const { characters } = await import('../src/engines/character/index.js');
+    const cast = spec.shots[idx].characters.map((c) => characters[spec.cast.find((m) => m.id === c.cast)?.character ?? ''] ?? c.cast);
+    const legacy = hashJson({ v: 2, visual, renderFrames: buildTimeline(spec).shots[idx].renderFrames, cast, runtimeHash: 'rt', quality: 'final', fps: spec.format.fps, seed: spec.seed, idx });
+    expect(before).toBe(legacy);
+    vi.resetModules();
+    vi.doMock('../src/engines/render/index.js', async (orig) => ({ ...(await orig<object>()), QUALITY_VERSIONS: { ...QUALITY_VERSIONS, final: '1.1.0' } }));
+    const bumped = (await import('../src/pipeline/cache.js')).visualShotKey(spec, 'S03', 'rt', 'final');
+    vi.doUnmock('../src/engines/render/index.js');
+    expect(bumped).not.toBe(before);
+  });
+});
