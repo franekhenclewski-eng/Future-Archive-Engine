@@ -35,6 +35,22 @@ Nothing here changes ARCHIVE 001–003 (Three.js backend; their payloads and fra
 - `src/cli/cycles-sampling.ts`: Cycles sample/denoise sweep against a high-sample reference (time, build, peak RSS,
   PSNR; `src/engines/qc/noise.ts`).
 
+### Parity verdicts
+- `parity` classifies every metric as pass, known, resolved, regression or new against `config/parity-known.json`
+  (value when explained, cause, document). `PARITY_LIMITS` are unchanged. The exit code is 1 only on a regression or
+  an unexplained failure of the total pair; `--strict` keeps the old rule and `--verdict=<run>` reclassifies a report.
+  The hybrid testbed's permanent exit 1 was three documented luminance gaps (doc 09 §9.2.6), now listed as known.
+
+### Ambient calibration (opt-in)
+- `look.ambientOcclusion`: a number in (0, 1] or `set@1.0.0`, the measured visibility of the world light per
+  environment (`src/core/look/occlusion.ts`, ten reference shots). Replaces only the rig's Three.js factor; Cycles is
+  unchanged by construction. Needs a rig; refused in ARCHIVE productions. `lookref --ambient-occlusion` and
+  `--atmosphere` apply overrides for one run.
+
+### Documentation
+- docs/BENCHMARKING.md (fairness rules, metadata, parity verdicts, sampling study), docs/engine-evaluation/
+  (technology evaluation with evidence labels, hardware audit, selection matrix, recommendation; architecture audit).
+
 ### Foot contact
 - Models 1, 2 and 3 compared on 28 cases: 12 new ones cover raised floors, diagonal and long walks, a bend, turn 90°,
   kneel/crouch at other headings and heights, and walk → kneel/turn/press. The tool also reports height and

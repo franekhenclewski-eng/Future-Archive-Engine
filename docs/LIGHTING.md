@@ -108,3 +108,27 @@ light that the set's geometry lets through at the subject: the Three.js factor t
 - Per environment the default is the median `v` of its measured shots; a shot can give its own number instead.
 - Opt-in only (`look.ambientOcclusion`); the 1.0.0 rigs, the ARCHIVE productions and every spec without the field
   render exactly as before. The validator refuses it in ARCHIVE productions.
+
+**Measurements** (preview, raw; runs `20261205-115820` and `20261206-080514` of
+`output/testbed-cinematic-reference/lookref/`; all rigs used `threejsOcclusion` 0.35 except the exterior, 0.9):
+
+| Shot | Environment | Region | Ambient ratio r (Cycles / Three.js) | Visibility v |
+|---|---|---|---|---|
+| S01 | lab-interior | figure | 0.40 | 0.14 |
+| S03 | lab-interior | frame (no figure) | 0.19 | 0.07 |
+| S06 | lab-interior | frame (no figure) | 0.15 | 0.05 |
+| S09 | lab-interior | figure | 0.88 | 0.31 |
+| S02 | control-center | figure | 0.62 | 0.22 |
+| S07 | control-center | figure (two) | 0.60 | 0.21 |
+| S08 | control-center | figure | 0.38 | 0.13 |
+| S04 | service-corridor | figure | 0.38 | 0.13 |
+| S05 | biotech-lab | figure | 0.85 | 0.30 |
+| S10 | station-exterior | figure | 0.89 | 0.80 |
+
+Table `set@1.0.0` (median per environment): lab-interior **0.10**, control-center **0.21**, service-corridor
+**0.13**, biotech-lab **0.30**, station-exterior **0.80**. Every interior is below the rigs' 0.35, so Three.js
+interiors carry 1.2–3.5× too much ambient against Cycles; the exterior's 0.9 is close.
+
+The spread inside one set is large (lab-interior 0.05–0.31): visibility depends on where the subject stands and
+what the camera sees, not only on the room. That is why a shot may give its own number, and why the table is a
+default, not a correction that fits every shot.

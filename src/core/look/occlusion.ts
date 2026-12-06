@@ -56,6 +56,7 @@ export function tableDefaults(t: OcclusionTable): Record<string, number> {
 }
 
 const R1 = '20261205-115820';
+const R2 = '20261206-080514';
 
 /** Published tables. Never edit a published version: add a new one. */
 export const OCCLUSION_TABLES: OcclusionTable[] = [
@@ -68,6 +69,10 @@ export const OCCLUSION_TABLES: OcclusionTable[] = [
       { shot: 'S02', environment: 'control-center', region: 'figure', ratio: 0.62, rigOcclusion: 0.35, run: R1 },
       { shot: 'S05', environment: 'biotech-lab', region: 'figure', ratio: 0.85, rigOcclusion: 0.35, run: R1 },
       { shot: 'S10', environment: 'station-exterior', region: 'figure', ratio: 0.89, rigOcclusion: 0.9, run: R1 },
+      { shot: 'S04', environment: 'service-corridor', region: 'figure', ratio: 0.38, rigOcclusion: 0.35, run: R2 },
+      { shot: 'S06', environment: 'lab-interior', region: 'frame', ratio: 0.15, rigOcclusion: 0.35, run: R2 },
+      { shot: 'S07', environment: 'control-center', region: 'figure', ratio: 0.6, rigOcclusion: 0.35, run: R2 },
+      { shot: 'S08', environment: 'control-center', region: 'figure', ratio: 0.38, rigOcclusion: 0.35, run: R2 },
     ],
   },
 ];
