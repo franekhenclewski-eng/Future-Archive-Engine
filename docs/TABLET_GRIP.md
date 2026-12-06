@@ -34,10 +34,11 @@ A spec selects it per character and shot:
 - `carry` (new): the board hangs below the hand with its top edge at the middle of the fingers (`GRIPS.edge`), the arm
   hangs (elbow 0.22 rad) and the walk keeps its own reduced swing.
 
-**Cycles** (`cycles/blender/acting.py`):
-- `carry` (legacy): `hold_tablet`, the grip-first pinch solver (pads fitted to the board, thumb CCD over the edge,
+**Cycles**:
+- `carry` (legacy): `acting.py` `hold_tablet`, the grip-first pinch solver (pads fitted to the board, thumb CCD over the edge,
   measured gaps per finger).
-- `read` (new): `read_tablet` solves the arm once with the analytic two-bone IK (`pose.two_bone`) to a wrist point in
+- `read` (new): `grip.py` `read_tablet` (kept out of `acting.py`, an identity-model source, so adding it does not
+  rebuild the identity models; `tests/interaction.test.ts`) solves the arm once with the analytic two-bone IK (`pose.two_bone`) to a wrist point in
   front of the shoulder, twists the forearm until the palm faces up (measured palmar direction, not a bone axis),
   lays the fingers nearly flat and fits the board to the highest pad or palm point from above. The arm and hand
   rotations are re-applied every frame (`apply_grip`), also during walks (`Gait.prop_pose`). Gaps per finger and the
