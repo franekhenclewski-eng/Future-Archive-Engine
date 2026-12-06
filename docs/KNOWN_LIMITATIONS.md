@@ -76,13 +76,15 @@ because they change delivered films.
 - The `high` tier in Three.js measured 2.4–4.1 s per frame, with a 1.84 GB peak for the whole process tree. The
   Cycles `high` profile has not been rendered itself; the temporal benchmark brackets it
   ([QUALITY_PROFILES.md](QUALITY_PROFILES.md)).
-- **Open visual defect (Three.js, steam look, moving camera).** In `testbed-temporal-reference` S02 at the high tier
-  (`rim-silhouette@1.1.0`: steam, two rims, orbit), the frame's mean brightness oscillates between 16.5 and 19.2
-  (8-bit luma). That is 7 reversals larger than 0.5 in 54 frames, and the glow around the helmet's glint pulses with
-  it (shot QC: popping at the glint). It stays under the 0.3-stop jump limit, so only the popping detector and the
-  mean-luma series show it. The cause is not diagnosed. The particle motion is smooth, so suspects are the bloom of
-  the glint, the animated screens behind it, or the steam sprites crossing the light. The S01 and S03 sequences show
-  no reversals. ARCHIVE films do not use this look. ([SHOT_QC.md](SHOT_QC.md))
+- **Open visual defect (Three.js, glossy highlight under a moving camera).** In `testbed-temporal-reference` S02 at
+  the high tier (`rim-silhouette@1.1.0`: steam, two rims, orbit), the frame's mean brightness oscillates between 16.5
+  and 19.2 (8-bit luma), with 7 reversals larger than 0.5 in 54 frames. It stays under the 0.3-stop jump limit;
+  shot QC reports popping at the helmet's glint. A tile analysis of the decoded frames locates it: the alternating
+  (second-difference) energy is 8–13 in the tiles holding the rim glint on the helmet and its bloom halo, against a
+  median of 0.18 elsewhere. Likely cause, **not proven**: specular aliasing, where a sub-pixel highlight on a curved
+  glossy surface changes from frame to frame, amplified by bloom. Usual remedies would be specular anti-aliasing
+  (roughness widened by normal variance) or temporal anti-aliasing. Both change how every glossy surface renders, so
+  they belong behind a versioned opt-in and a sequence test. ARCHIVE films do not use this look. ([SHOT_QC.md](SHOT_QC.md))
 - Shot QC is a report, not a production gate. Intersections, missing shadows, reflection and material correctness,
   and texture stretching are not automated; the report lists them for human review ([SHOT_QC.md](SHOT_QC.md)).
 - The reference library has no dedicated spaceship or industrial set. The control centre and the corridor plant

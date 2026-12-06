@@ -82,8 +82,10 @@ strength of metrics alone.
 | character-material stability | colour-shift (whole frame); figure region in lookref | **partly**: no per-frame figure matte in sequences |
 | frame-to-frame colour changes | colour-shift (shot QC) | automated |
 
-**Found:** an open temporal defect in Three.js. In the steam look under an orbiting camera (temporal testbed S02,
-high tier), the frame brightness oscillates and the glint's glow pulses. The cause is not yet diagnosed
+**Found:** an open temporal defect in Three.js. Under an orbiting camera (temporal testbed S02, high tier), the
+helmet's rim glint and its bloom halo flicker; the frame mean oscillates 16.5–19.2. The flicker is confined to the
+glint's tiles. Specular aliasing amplified by bloom is likely but not proven, and the defect is not fixed: a fix
+changes every glossy surface and needs an opt-in version and a sequence test
 ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)).
 
 **Gaps:** reflection-specific and character-region temporal metrics; DOF pumping; motion blur (off). No person has
