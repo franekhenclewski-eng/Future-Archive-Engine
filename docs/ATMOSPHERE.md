@@ -59,3 +59,31 @@ renderer ratio moves towards 1 without the medium, the medium is the cause. Runs
   handles a near-monochromatic red, and the Rec.709 luminance weight of red (0.21).
 - Classification: S08 is a **renderer** difference (in-scattering exists only in Cycles). The shaft model is a
   **Three.js approximation defect** (brightness independent of the light). S05 is not atmospheric.
+
+### Can the shaft strength close S08? (Part 3, measured, not adopted)
+
+The shaft cones' strength was scaled for the run only (`lookref S08 --shaft-scale=<k>`, runtime experiment
+`shaftScale`; the profile, the spec and Cycles unchanged; Cycles frames reused). Runs `20261206-085654` (k = 1),
+`20261206-085755` (k = 4), `20261206-085854` (k = 12), Cycles / Three.js on the look frame:
+
+| k | frame | figure | set |
+|---|---|---|---|
+| 1 (steam@1.0.0) | 2.15 | 1.63 | 2.38 |
+| 4 | 1.51 | 1.63 | 1.47 |
+| 12 | 0.83 | 1.61 | 0.72 |
+
+![S08 Three.js at k = 1, 4, 12, then Cycles](reference-scenes/steam-shaft-sweep.jpg)
+
+- The frame mean can be matched (k ≈ 9 by interpolation), but the **figure does not move** (1.63 → 1.61): the cones
+  sit behind and around the figure, while Cycles' steam puts a forward-scattered veil *in front of* it. Additive
+  geometry cannot reproduce in-scattering along the camera ray.
+- At k = 12 the cone reads as a hard-edged bright ellipse on the wall (frame 3 above), which Cycles does not show.
+  Matching the mean this way would trade one difference for a visible artefact.
+- **Decision: no `steam@1.1.0`.** A published component that matches a mean while looking wrong would be
+  calibration in name only. Options, none adopted without the user's approval of a look change:
+  1. a light-dependent shaft model in Three.js (strength from the light's intensity at the cone, so it follows the
+     rig instead of a constant), still without the veil;
+  2. a screen-space in-scattering pass (a depth-based fog lit by the rig's spots) in the Three.js post chain: the
+     only option that would reach the figure, at a render cost to be measured;
+  3. accept S08 as a renderer difference and render steam-heavy shots in Cycles (the hybrid option B), which is what
+     the evaluation recommends today.

@@ -16,24 +16,31 @@ because they change delivered films.
 
 ## Lighting
 
-- The Three.js ambient is unoccluded; a rig's `threejsOcclusion` is a single number, while the real occlusion depends
-  on the set (closed lab ≈ 0.07 measured, open exterior ≈ 1). Rigs 1.0.0 are not calibrated per set
-  ([LIGHTING.md](LIGHTING.md)).
+- The Three.js ambient is unoccluded; a rig's `threejsOcclusion` is a single number, while the measured visibility of
+  the world light is 0.05–0.31 in the interiors and 0.8 outside. Calibration is opt-in (`look.ambientOcclusion`, table
+  `set@1.0.0`); without it rigs behave as published. Visibility also varies inside one set (lab 0.05–0.31), so the
+  per-set default is a median ([LIGHTING.md](LIGHTING.md#ambient-calibration-part-3)).
+- The sets' own lights fall off non-physically in Three.js (`decay` 1.3–1.8 and a range) and physically in Cycles;
+  the contract does not carry `decay` and the adapter ignores `distance`. This is the S03/S06 set-light gap (Cycles
+  0.5×; 1.0 with physical falloff). Closing it changes pixels and is a decision
+  ([LIGHTING.md](LIGHTING.md#the-set-light-gap-falloff-not-haze-part-3-isolated)).
 - No bounce light in Three.js; GTAO only at final quality.
-- The sets' additive haze cones and glow sprites are Three.js only.
+- The sets' additive haze cones and glow sprites are Three.js only (the whole set-light gap of S04).
 - Looks 1.0.0 keep UnrealBloom in Three.js, several times stronger than the Cycles Glare; use 1.1.0 (`excess`).
-- After the bloom calibration the remaining gaps are scene-specific: closed rooms without characters (S03, S06:
-  Cycles 0.5–0.6×), smoke absorbing the key (S05: 0.48×), steam in-scattering of strong rims (S08: Cycles 2.15×), bounce
-  light in shadow (S09, S10) ([REFERENCE_SCENES.md](REFERENCE_SCENES.md)).
+- Remaining scene-specific gaps: S05's saturated red key (Cycles 0.31×, not the smoke), steam in-scattering in front
+  of the figure (S08), bounce light in shadow (S09, S10) ([REFERENCE_SCENES.md](REFERENCE_SCENES.md),
+  [ATMOSPHERE.md](ATMOSPHERE.md)).
 - Rect lights cannot shadow in Three.js.
 
 ## Materials and atmosphere
 
 - Three.js glass has no refraction of objects behind other glass and no caustics.
 - No subsurface scattering in either path (glTF has none): organic materials use sheen.
-- Particles are Three.js only; light shafts are additive, unshadowed cones in Three.js.
-- Fog in Three.js attenuates only between surface and camera, not along the light path: dense media (smoke, steam)
-  differ most between the renderers. Atmosphere profiles 1.0.0 are not calibrated per medium.
+- Particles are Three.js only; light shafts are additive, unshadowed cones in Three.js whose brightness in profiles
+  1.0.0 does not depend on the light's intensity.
+- Three.js has no in-scattering: the fog colour is a constant. Dense media differ most between the renderers (S08
+  steam: Cycles 2.15×, 0.85× in clear air). The Cycles fog domain does not shadow light (`visible_shadow` off), so a
+  medium never absorbs light on its way to a surface in either renderer.
 
 ## Camera
 

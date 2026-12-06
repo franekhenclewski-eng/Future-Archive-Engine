@@ -82,4 +82,33 @@ Results: see [Sampling results](#sampling-results).
 
 ## Sampling results
 
-Not yet run on this machine. The section is filled from the run's `report.json` when it is.
+Run `output/_bench/sampling/20261206-091901` (commit `0f6dd24`, 4 vCPU Xeon @ 2.1 GHz, no GPU, Blender 4.5.17,
+Cycles CPU, profile `review`, frame 18, 270×480 = `--scale=0.25`). Reference: 256 samples, denoised (208–209 s per
+frame). PSNR in dB against the reference, mean = mean-luminance ratio against the reference. Scene build 41–51 s per
+process and peak RSS 1.30–1.43 GB in every setting.
+
+| Setting | S01 frame s | S01 PSNR | S01 mean | S05 frame s | S05 PSNR | S05 mean |
+|---|---|---|---|---|---|---|
+| 4 spp, OIDN | 9.6 | 33.9 | 1.001 | 8.4 | 34.4 | 1.000 |
+| 8 spp, OIDN | 13.2 | 35.8 | 1.002 | 12.0 | 36.6 | 1.001 |
+| 16 spp, OIDN | 20.1 | 37.5 | 1.001 | 18.2 | 37.7 | 0.998 |
+| 32 spp, OIDN | 31.9 | 38.8 | 1.000 | 30.8 | 39.5 | 0.999 |
+| 64 spp, OIDN | 58.2 | 39.4 | 1.000 | 56.4 | 40.9 | 0.999 |
+| 16 spp, raw | 17.6 | 27.1 | 0.985 | 17.4 | 25.3 | 0.950 |
+| 64 spp, raw | 55.2 | 33.2 | 0.997 | 55.5 | 30.6 | 0.987 |
+
+![S05: 4, 8, 16, 32, 64 spp denoised, 16 and 64 raw, reference](benchmarks/cycles-sampling-S05.jpg)
+
+**What it shows.**
+- OpenImageDenoise at 4–8 samples is closer to the reference than 64 raw samples, at a sixth to a quarter of the
+  time. Without denoising the frames are visibly grainy and darker on average (raw 16 spp: −1.5 % on S01, −5 % on
+  S05, where the smoke volume is noisiest).
+- Beyond 16–32 samples the gain is small (≤ 1.9 dB for doubling twice) while the time doubles each step. The frame
+  time is roughly linear in samples (≈ 0.8 s per sample at this size) plus about 6 s of fixed cost.
+- The scene build (40–51 s, the procedural costume) is the same in every setting and dominates at low sample
+  counts: for a single frame at 4 spp it is 80 % of the wall time (architecture audit finding 2).
+
+**Limits of this measurement.** One still per shot at quarter resolution; PSNR is against a *denoised* reference,
+which favours denoised settings somewhat; temporal stability (denoiser flicker between frames) is not measured, and
+it is where low sample counts usually fail first. Before a production profile is lowered, the same comparison is
+needed at delivery resolution on a moving sequence. No production profile was changed.

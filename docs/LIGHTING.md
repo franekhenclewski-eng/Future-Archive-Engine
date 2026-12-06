@@ -133,6 +133,48 @@ The spread inside one set is large (lab-interior 0.05–0.31): visibility depend
 what the camera sees, not only on the room. That is why a shot may give its own number, and why the table is a
 default, not a correction that fits every shot.
 
+**Verification on the graded look** (lookref run `20261206-085952`, every shot with `--ambient-occlusion=set@1.0.0`,
+against run `20261206-060338`: the same spec, looks 1.1.0, no calibration). Cycles / Three.js luminance ratio of the
+look frame, before → after:
+
+| Shot | Value used | Frame | Figure | Set | Three.js mean luma | Cycles mean luma |
+|---|---|---|---|---|---|---|
+| S01 | 0.10 | 0.82 → 0.88 | 0.82 → 0.86 | 0.74 → 1.02 | −7.6 % | ±0 |
+| S02 | 0.21 | 0.67 → 0.70 | 0.65 → 0.68 | 0.70 → 0.74 | −3.3 % | ±0 |
+| S03 | 0.10 | 0.49 → 0.57 | – | – | −11.1 % | ±0 |
+| S04 | 0.13 | 0.83 → 0.85 | 0.41 → 0.43 | 0.97 → 1.00 | −3.9 % | ±0 |
+| S05 | 0.30 | 0.48 → 0.49 | 0.38 → 0.38 | 0.67 → 0.69 | −2.7 % | ±0 |
+| S06 | 0.10 | 0.62 → 0.68 | – | – | −9.4 % | ±0 |
+| S07 | 0.21 | 0.72 → 0.80 | 0.65 → 0.77 | 0.82 → 0.83 | −11.2 % | ±0 |
+| S08 | 0.21 | 2.15 → 2.22 | 1.63 → 1.77 | 2.38 → 2.41 | −4.6 % | ±0 |
+| S09 | 0.10 | 0.91 → 0.93 | 0.91 → 0.92 | 1.44 → 1.62 | −2.0 % | ±0 |
+| S10 | 0.80 | 1.34 → 1.41 | 1.11 → 1.17 | 1.79 → 1.86 | −1.4 % | +1.6 % |
+
+Mean distance of the ratio from 1, in stops: frame 0.60 → 0.54, figure 0.65 → 0.62, set 0.56 → 0.52.
+
+![Before / after / Cycles for S01, S05, S09, S10](reference-scenes/ambient-calibration.jpg)
+
+*Sheet: for S01, S05, S09 and S10 in turn, Three.js before (run `20261205-115820`, looks 1.0.0), Three.js after,
+Cycles. The "before" column predates the bloom calibration as well, so it shows both changes together; the
+numbers in the table isolate the ambient calibration.*
+
+What this shows:
+
+- **The calibration works where the ambient matters and is small where it does not.** The ambient solos match by
+  construction; in the graded look the ambient is a minor share of the light in most shots, so the look moves by
+  2–11 %. The largest gains are the closed rooms (S03, S06) and the dim two-figure shot (S07). An earlier draft of
+  this comparison used a baseline with looks 1.0.0 and attributed the bloom calibration's effect to the ambient; the
+  table above uses a baseline that differs only in the calibration.
+- **Shots where Three.js was already darker than Cycles get worse**: S08 (steam, a media gap) and S10 (exterior,
+  Cycles 1.34× before; the 0.80 table value is below the rig's 0.9). The calibration does not fix those gaps and
+  should not be used to hide them: an exterior shot would give its own number or keep the rig's.
+- **Cycles is invariant except when the probe saturates.** Cycles' world light = the exported hemisphere and probe
+  level × `ambientScale` (1 / factor). The hemisphere is linear in the factor, so it cancels. The environment probe's
+  level is capped at 0.6 in Three.js (`runtime/probe.ts`); in the bright exterior it is at the cap with both 0.9 and
+  0.8, so Cycles' share of it grows by 0.9 / 0.8 and S10's Cycles frame is 1.6 % brighter. In the interiors the probe
+  is below the cap and Cycles is unchanged to four decimals of mean luma. A fix (export the uncapped level) would
+  change Cycles' exterior frames and is left as a finding.
+
 ## The set-light gap: falloff, not haze (Part 3, isolated)
 
 Part 2 read the set-light difference of S03/S06 (Cycles about 0.5× Three.js) from the frames and attributed it to

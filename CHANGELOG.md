@@ -46,6 +46,22 @@ Nothing here changes ARCHIVE 001–003 (Three.js backend; their payloads and fra
   environment (`src/core/look/occlusion.ts`, ten reference shots). Replaces only the rig's Three.js factor; Cycles is
   unchanged by construction. Needs a rig; refused in ARCHIVE productions. `lookref --ambient-occlusion` and
   `--atmosphere` apply overrides for one run.
+- Verified on all ten reference shots (lookref run `20261206-085952` against `20261206-060338`): Three.js darker by
+  1.4–11 %, Cycles unchanged except S10 (+1.6 %: the environment probe is at its cap outside); the mean distance of
+  the Cycles / Three.js ratio from 1 fell from 0.60 to 0.54 stops (frame), 0.65 to 0.62 (figure), 0.56 to 0.52
+  (set). S08 and S10, where Three.js was already darker, move further away. docs/LIGHTING.md.
+
+### Lighting and media diagnostics (no change to any look)
+- Runtime experiments for one run (`LightingExperiment`): `decay2` and `noCutoff` (set lights with physical falloff
+  and without range), `shaftScale`; lookref `--falloff`, `--shaft-scale`, multi-run `--reuse-cycles`. Inert in
+  production and excluded from production cache keys.
+- Set-light gap (S03/S06) isolated: the falloff, a contract gap (Three.js decay 1.3–1.8 with a range, Cycles 1/d²);
+  the additive cones are 2–4 %. Decision options in docs/LIGHTING.md.
+- Dense media isolated: S08 is the steam (renderers agree within 0.76–1.09 in clear air); S05 is not the smoke. A
+  shaft-strength sweep matches S08's frame mean only with a visible artefact and does not reach the figure, so no new
+  atmosphere version was published. docs/ATMOSPHERE.md.
+- Cycles sampling study (run `20261206-091901`): OIDN at 4–8 spp is closer to the reference than 64 raw samples;
+  returns above 16–32 spp are small. No profile changed. docs/BENCHMARKING.md.
 
 ### Documentation
 - docs/BENCHMARKING.md (fairness rules, metadata, parity verdicts, sampling study), docs/engine-evaluation/
