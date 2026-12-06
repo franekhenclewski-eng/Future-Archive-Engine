@@ -48,3 +48,26 @@ A spec selects it per character and shot:
 
 `testbeds/testbed-tablet-grip` (operator, lab set): S01 legacy (no grip), S02 `read`, S03 `carry`, S04 `carry`
 while walking. Rendered in both renderers, see the results below.
+
+## Results (preview, both renderers)
+
+Run `output/testbed-tablet-grip/lookref/20261206-063214` (`npx tsx src/cli/lookref.ts testbed-tablet-grip preview
+--no-legacy --no-history`); sheet: [tablet-grip.jpg](reference-scenes/tablet-grip.jpg) (pairs Three.js | Cycles, S01–S04).
+
+| Shot | Three.js | Cycles | Cycles contact (gap pad → board, mm) |
+|---|---|---|---|
+| S01 legacy (no `grip`) | `read` (unchanged) | `carry` (unchanged) | index 0, middle 5.0, ring 7.6, little 0.5 |
+| S02 `read` | board on the palm in front of the body | board flat on the palm, screen up | index 0, middle 2.4, ring 0, little 18.6, palm 13.6; palm faces up 0.976 |
+| S03 `carry` | board hanging beside the thigh | the pinch at the side | as S01 |
+| S04 `carry`, walking | carried at the side, reduced swing | carried at the side | as S01 |
+
+- Both renderers now show the same interpretation whenever the spec names a grip; without it each keeps its legacy
+  grip (S01), so ARCHIVE 001–003 are unchanged.
+- The first Blender run of `read` found two defects, both fixed and covered: a bone that does not exist in the
+  MakeHuman rig (`metacarpal5`, test: every bone `grip.py` addresses exists), and the board resting on the index
+  finger alone with the other fingers 49–91 mm below it. The fingers now lift at their base joint until they touch the
+  board (`_lift_finger`). Fitting the board to a least-squares plane through the pads was tried first and rejected:
+  it stood the board up 80° from the palm.
+- Remaining: the little finger stays 18.6 mm under the board and the palm 13.6 mm (the board rests on the finger
+  pads); in Three.js the reading board is seen nearly edge-on at this camera height, so it reads less clearly than in
+  Cycles. The Three.js `carry` thumb stays beside the board rather than over its front face.

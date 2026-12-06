@@ -17,6 +17,25 @@ READ_WRIST = (0.03, -0.34, -0.25)    # wrist target from the shoulder, rig frame
 READ_FLEX = {2: (8, 4, 2), 3: (7, 4, 2), 4: (8, 5, 2), 5: (10, 6, 3)}
 
 
+def _lift_finger(rig, s, i, n, height, tol=0.002):
+    """Rotate finger i's base joint about its flex axis until its highest joint reaches `height` along `n`."""
+    pb = rig.pose.bones
+    top = lambda: max(_world(rig, pb[f'finger{i}-{j}.{s}'].tail).dot(n) for j in (1, 2, 3))  # noqa: E731
+    step = 4.0
+    for _ in range(40):
+        err = height - top()
+        if abs(err) < tol or step < 0.05:
+            break
+        before = top()
+        pose.rot_local(rig, f'finger{i}-1.{s}', (1, 0, 0), step)
+        pose._upd()
+        after = top()
+        if (after - before) * err < 0 or abs(after - height) > abs(before - height):
+            pose.rot_local(rig, f'finger{i}-1.{s}', (1, 0, 0), -step)  # wrong way or overshoot: undo, flip, refine
+            pose._upd()
+            step = -step / 2
+
+
 def read_tablet(rig, s, name='Tablet'):
     """Reading hold: the tablet rests on the palm of hand `s` in front of the body, screen up, its top edge away from
     the character (character/interaction.ts "read", the Three.js legacy grip). The arm is solved once with the
@@ -62,6 +81,10 @@ def read_tablet(rig, s, name='Tablet'):
     pts = [_world(rig, pb[f'finger{i}-{j}.{s}'].tail) for i in range(2, 6) for j in (1, 2, 3)]
     pts += [_world(rig, pb[f'metacarpal{i}.{s}'].tail) for i in range(1, 5)]
     back = max(x.dot(n) for x in pts) + FINGER_PAD
+    # the fingers droop below the palm plane in the rest pose: lift each one at its base joint until its highest
+    # joint touches the back of the board (the board itself stays flat on the palm)
+    for i in range(2, 6):
+        _lift_finger(rig, s, i, n, back - FINGER_PAD)
     W, H, T3 = TABLET_SIZE
     half = T3 / 2
     knuckle = _world(rig, pb[f'metacarpal3.{s}'].tail)
