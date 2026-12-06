@@ -213,24 +213,29 @@ export function grain(L: Float32Array, g: Float32Array, w: number, h: number): n
   return n > 100 ? Math.sqrt(s / n) : 0;
 }
 
+/** Spatial high-pass: each pixel minus its 3×3 mean. */
+export function highPass(L: Float32Array, w: number, h: number): Float32Array {
+  const b = blur3(L, w, h);
+  const out = new Float32Array(L.length);
+  for (let i = 0; i < L.length; i++) out[i] = L[i] - b[i];
+  return out;
+}
+
 /**
- * Shimmer between two frames: RMS of the change in pixels that are smooth in both, after removing the frame's global
- * change. Smooth regions move little in value even when the camera moves, so what remains is noise that changes
- * from frame to frame: denoiser crawl, sampling flicker, unstable volumes.
+ * Shimmer between two frames: RMS of the change of the *spatial high-pass* in pixels that are smooth in both frames.
+ * A smooth region that moves (camera or subject motion) has almost no high-pass, so motion does not count; noise
+ * whose pattern changes from frame to frame (sampling flicker, denoiser crawl, unstable volumes) does. A noise pattern
+ * that stays put (a fixed seed) does not shimmer, even when it is visible as grain.
  */
-export function shimmer(a: Float32Array, b: Float32Array, ga: Float32Array, gb: Float32Array): number {
+export function shimmer(ha: Float32Array, hb: Float32Array, ga: Float32Array, gb: Float32Array): number {
   let n = 0;
-  let sd = 0;
-  for (let i = 0; i < a.length; i++)
+  let s = 0;
+  for (let i = 0; i < ha.length; i++)
     if (ga[i] < shotQc.smoothGradient && gb[i] < shotQc.smoothGradient) {
-      sd += b[i] - a[i];
+      s += (hb[i] - ha[i]) ** 2;
       n++;
     }
-  if (n < 100) return 0;
-  const md = sd / n;
-  let s = 0;
-  for (let i = 0; i < a.length; i++) if (ga[i] < shotQc.smoothGradient && gb[i] < shotQc.smoothGradient) s += (b[i] - a[i] - md) ** 2;
-  return Math.sqrt(s / n);
+  return n < 100 ? 0 : Math.sqrt(s / n);
 }
 
 function magentaShare(img: ImageLike): number {
@@ -423,8 +428,9 @@ export function analyseShot(frames: ImageLike[], ctx: ShotQcContext = {}): ShotQ
   }
 
   // ---- shimmer (flicker, crawl, denoiser), popping
+  const HP = L.map((l) => highPass(l, w, h));
   const sh: number[] = [];
-  for (let t = 1; t < L.length; t++) if (!inWindows(t, intentional) && !inWindows(t - 1, intentional)) sh.push(shimmer(L[t - 1], L[t], G[t - 1], G[t]));
+  for (let t = 1; t < L.length; t++) if (!inWindows(t, intentional) && !inWindows(t - 1, intentional)) sh.push(shimmer(HP[t - 1], HP[t], G[t - 1], G[t]));
   const shMax = sh.length ? Math.max(...sh) : 0;
   if (shMax > shotQc.maxShimmer) {
     const at = sh.indexOf(shMax);
@@ -436,7 +442,7 @@ export function analyseShot(frames: ImageLike[], ctx: ShotQcContext = {}): ShotQ
       value: r2(shMax),
       limit: shotQc.maxShimmer,
       unit: 'RMS code values',
-      explanation: 'smooth regions change from frame to frame beyond the global change: flicker, crawling noise or an unstable volume',
+      explanation: 'the fine noise in smooth regions changes from frame to frame: sampling flicker, denoiser crawl or an unstable volume',
       humanReview: true,
     });
   }
@@ -448,10 +454,29 @@ export function analyseShot(frames: ImageLike[], ctx: ShotQcContext = {}): ShotQ
     // an impulse: the tile goes one way into frame t and back out of it (both steps large, opposite signs). Steady
     // motion of an edge through a tile is a ramp (one step, then none) and does not count; a lasting step in one
     // region cannot be told from motion and is left to the whole-frame jump check and human review.
+    // and the neighbouring tiles do not step: something moving through a tile (a swinging foot) enters or leaves a
+    // neighbour and steps it; a shadow or light that pops in place leaves its neighbours still or impulses them too
+    const step = (k: number) => Math.max(Math.abs(T[t][k] - T[t - 1][k]), Math.abs(T[t + 1][k] - T[t][k]));
     const d2 = Array.from(T[t], (v, k) => {
       const a = v - T[t - 1][k];
       const b = T[t + 1][k] - v;
-      return Math.sign(a) !== Math.sign(b) ? Math.min(Math.abs(a), Math.abs(b)) : 0;
+      if (Math.sign(a) === Math.sign(b)) return 0;
+      const imp = Math.min(Math.abs(a), Math.abs(b));
+      const x = k % grid;
+      const y = Math.floor(k / grid);
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (!(dx || dy) || nx < 0 || ny < 0 || nx >= grid || ny >= grid) continue;
+          const n = ny * grid + nx;
+          const na = T[t][n] - T[t - 1][n];
+          const nb = T[t + 1][n] - T[t][n];
+          // a neighbour that impulses too is part of the same pop; one that steps (enters or leaves) is motion
+          const neighbourImpulse = Math.sign(na) !== Math.sign(nb) && Math.min(Math.abs(na), Math.abs(nb)) >= Math.max(Math.abs(na), Math.abs(nb)) / 2;
+          if (step(n) > imp / 2 && !neighbourImpulse) return 0;
+        }
+      return imp;
     });
     const med = median(d2);
     let k = 0;
@@ -467,7 +492,7 @@ export function analyseShot(frames: ImageLike[], ctx: ShotQcContext = {}): ShotQ
         value: r2(d2[k]),
         limit: shotQc.popLuma,
         unit: 'tile luma impulse',
-        explanation: 'one region flashes in or out for a single frame: a shadow, light or object popping; a fast object crossing a small region can do this too',
+        explanation: 'one region flashes in or out for a single frame while its neighbours stay still: a shadow, light or object popping',
         humanReview: true,
       });
   }

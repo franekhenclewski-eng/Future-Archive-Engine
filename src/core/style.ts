@@ -148,9 +148,9 @@ export const shotQc = {
   frozenMad: 0.05, // consecutive frames closer than this while the shot moves (median mean |Δ| > frozenMoving): duplicated
   frozenMoving: 0.5,
   maxJumpEv: 0.3, // mean-luma change between consecutive frames, stops: an exposure / brightness jump
-  maxShimmer: 1.5, // RMS change in smooth, static-looking pixels after removing the global change: flicker / crawl / denoiser shimmer
+  maxShimmer: 1.5, // RMS frame-to-frame change of the spatial high-pass in smooth pixels: flicker / crawl / denoiser shimmer
   smoothGradient: 3, // a pixel is "smooth" when the gradient of the 3×3-blurred luma is below this (in both frames)
-  popLuma: 8, // a 16×16-tile mean that goes this far into a frame and back out of it (a one-frame impulse): popping
+  popLuma: 8, // a 16×16-tile mean that goes this far into a frame and back out of it while its neighbours stay still: popping
   popRatio: 4, // … and at least this many times the median tile's impulse
   fireflyExcess: 80, // a pixel this far above its 3×3 median and above fireflyMin: an isolated firefly
   fireflyMin: 200,

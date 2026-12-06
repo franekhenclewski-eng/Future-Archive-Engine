@@ -42,6 +42,7 @@ export {
   fireflies,
   grain,
   shimmer,
+  highPass,
   silhouetteContrast,
   NOT_AUTOMATED,
   FINDING_CLASSES,

@@ -29,6 +29,7 @@ const scene = (t: number, gain = 1): ImageLike =>
     return [v, v * 0.98, v * 1.02];
   });
 const seq = (n: number, f: (t: number) => ImageLike = scene) => Array.from({ length: n }, (_v, t) => f(t));
+const lumaOf = (i: ImageLike) => Float32Array.from({ length: W * H }, (_v, k) => i.data[k * 3]);
 const checks = (r: ReturnType<typeof analyseShot>) => r.findings.map((f) => `${f.check}:${f.class}`);
 
 describe('shot QC detectors', () => {
@@ -76,7 +77,7 @@ describe('shot QC detectors', () => {
     };
     const r = analyseShot(seq(6, (t) => noisy(100 + t)));
     expect(checks(r)).toContain('shimmer:anomaly');
-    expect(r.metrics.shimmer.max).toBeGreaterThan(2);
+    expect(r.metrics.shimmer.max).toBeGreaterThan(1.5);
     expect(checks(analyseShot(seq(6, () => noisy(5))))).not.toContain('shimmer:anomaly');
   });
 
@@ -133,10 +134,11 @@ describe('shot QC detectors', () => {
     expect(checks(analyseShot(frames))).toContain('missing-texture:hard-failure');
   });
 
-  it('one region changing against its trend is popping, with the region located', () => {
+  it('a region that flashes for one frame while its surroundings stay still is popping, with the region located', () => {
     const frames = seq(6, () => scene(0));
+    const still = scene(0);
     frames[3] = img((x, y) => {
-      const base = scene(0).data[(y * W + x) * 3];
+      const base = still.data[(y * W + x) * 3];
       const v = x >= 72 && y >= 120 ? base + 60 : base;
       return [v, v, v];
     });
@@ -144,6 +146,17 @@ describe('shot QC detectors', () => {
     expect(p).toMatchObject({ class: 'anomaly', humanReview: true });
     expect(p!.region!.x).toBeGreaterThanOrEqual(0.7);
     expect(p!.region!.y).toBeGreaterThanOrEqual(0.7);
+  });
+
+  it('a small object swinging through a region (entering and leaving its neighbours) is motion, not popping', () => {
+    const still = scene(0);
+    const at = (t: number) =>
+      img((x, y) => {
+        const fx = 30 + t * 9; // a bright 8×8 block moving 9 px per frame
+        const v = x >= fx && x < fx + 8 && y >= 130 && y < 138 ? 240 : still.data[(y * W + x) * 3];
+        return [v, v, v];
+      });
+    expect(checks(analyseShot(seq(6, at)))).not.toContain('popping:anomaly');
   });
 
   it('a colour shift between frames is an anomaly', () => {
@@ -155,7 +168,7 @@ describe('shot QC detectors', () => {
     const matte = new Uint8Array(W * H);
     for (let y = 40; y < 120; y++) for (let x = 30; x < 66; x++) matte[y * W + x] = 255;
     const flat = img(() => [80, 80, 80]);
-    const L = (i: ImageLike) => Float32Array.from({ length: W * H }, (_v, k) => i.data[k * 3]);
+    const L = lumaOf;
     expect(silhouetteContrast(L(flat), matte, W, H)).toBe(0);
     const lit = img((x, y) => (matte[y * W + x] ? [200, 200, 200] : [40, 40, 40]));
     expect(silhouetteContrast(L(lit), matte, W, H)).toBeCloseTo(160 / 240, 2);
