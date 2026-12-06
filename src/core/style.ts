@@ -138,6 +138,31 @@ export const imageQc = {
 } as const;
 
 /**
+ * Shot QC (src/engines/qc/shot-qc.ts, docs/SHOT_QC.md): per-frame and frame-to-frame detectors on a shot's own
+ * frames, in 8-bit luma code values unless stated. Calibrated on the reference renders listed in docs/SHOT_QC.md;
+ * the frame-level exposure limits are imageQc's.
+ */
+export const shotQc = {
+  blankStd: 0.5, // a frame whose luma standard deviation is below this shows nothing (blank / uniform)
+  glitchMad: 24, // mean |Δ| to both neighbours above this while the neighbours agree (< glitchMad / 3): a corrupt frame
+  frozenMad: 0.05, // consecutive frames closer than this while the shot moves (median mean |Δ| > frozenMoving): duplicated
+  frozenMoving: 0.5,
+  maxJumpEv: 0.3, // mean-luma change between consecutive frames, stops: an exposure / brightness jump
+  maxShimmer: 1.5, // RMS change in smooth, static-looking pixels after removing the global change: flicker / crawl / denoiser shimmer
+  smoothGradient: 3, // a pixel is "smooth" when the gradient of the 3×3-blurred luma is below this (in both frames)
+  popLuma: 8, // a 16×16-tile mean that goes this far into a frame and back out of it (a one-frame impulse): popping
+  popRatio: 4, // … and at least this many times the median tile's impulse
+  fireflyExcess: 80, // a pixel this far above its 3×3 median and above fireflyMin: an isolated firefly
+  fireflyMin: 200,
+  maxFirefliesPerMp: 40, // fireflies per megapixel per frame
+  maxGrain: 2.5, // RMS high-pass residual in smooth regions: visible noise (Cycles undersampling, in-scatter jitter)
+  minSharpness: 12, // variance of the Laplacian in the sharpest tile below this: nothing in frame is in focus
+  maxChromaShift: 2.5, // change of mean Lab a*/b* between consecutive frames: a colour shift
+  minSilhouette: 0.12, // Michelson luma contrast across a matte's edge below this: the figure does not separate
+  magentaShare: 0.002, // share of near-pure magenta pixels (R, B ≥ 230, G ≤ 40): a missing texture or shader
+} as const;
+
+/**
  * Lighting intent (shot.lighting.intent) and subject readability. A dark frame is not a defect when it is meant to
  * be dark and the subject still reads; it is underexposure when the subject region has no contrast or highlight.
  *  - subject window: the head and upper body of the most prominent required character, from the runtime's head

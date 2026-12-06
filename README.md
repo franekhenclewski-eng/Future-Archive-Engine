@@ -162,6 +162,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTUR
 - [docs/PERFORMANCE.md](docs/PERFORMANCE.md) — where the time goes, measured
 - [docs/QUALITY_PROFILES.md](docs/QUALITY_PROFILES.md) — the four versioned quality tiers (draft, preview, high, final) per renderer
 - [docs/TEMPORAL_QUALITY.md](docs/TEMPORAL_QUALITY.md) — Cycles sampling/denoising on moving sequences
+- [docs/SHOT_QC.md](docs/SHOT_QC.md) — per-shot frame and sequence QC, four finding classes, human review
 - [docs/RENDER_BASELINE.md](docs/RENDER_BASELINE.md) — reference scene suite: both backends, settings, timings, memory
   (history in `docs/benchmarks/history.jsonl`)
 - [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md) — foot slide measurement, contact model 2, open items

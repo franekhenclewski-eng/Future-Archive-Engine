@@ -113,3 +113,52 @@ export async function writeRgbPng(img: RgbImage, file: string): Promise<void> {
     fs.rmSync(raw, { force: true });
   }
 }
+
+export interface ReadFramesOptions extends ReadRgbOptions {
+  /** first frame to read (0-based, default 0) */
+  from?: number;
+  /** how many frames (default: to the end) */
+  count?: number;
+}
+
+/**
+ * Read consecutive frames of a video as 8-bit RGB, with the same conversion as readRgb (tagged matrix, accurate
+ * rounding, optional scaling). Every frame is decoded, none dropped or duplicated (passthrough timing).
+ */
+export async function readFramesRgb(file: string, opts: ReadFramesOptions = {}): Promise<RgbImage[]> {
+  if ((opts.width === undefined) !== (opts.height === undefined)) throw new Error('readFramesRgb: give both width and height, or neither');
+  const info = await probeImage(file);
+  const width = opts.width ?? info.width;
+  const height = opts.height ?? info.height;
+  const from = opts.from ?? 0;
+  const filter = readFilter(info, opts);
+  const select = from > 0 ? `select=gte(n\\,${from})` : '';
+  const vf = [select, ...(filter.length ? [filter[1]] : [])].filter(Boolean).join(',');
+  const r = await run(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-nostdin',
+      '-v',
+      'error',
+      '-i',
+      file,
+      ...(vf ? ['-vf', vf] : []),
+      '-fps_mode',
+      'passthrough',
+      ...(opts.count ? ['-frames:v', String(opts.count)] : []),
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'rgb24',
+      'pipe:1',
+    ],
+    { binary: true },
+  );
+  const buf = r.stdoutBuffer!;
+  const size = width * height * 3;
+  if (buf.length % size !== 0) throw new Error(`decode ${file}: ${buf.length} bytes is not a whole number of ${width}×${height} frames`);
+  const out: RgbImage[] = [];
+  for (let o = 0; o < buf.length; o += size) out.push({ width, height, data: new Uint8Array(buf.subarray(o, o + size)) });
+  return out;
+}

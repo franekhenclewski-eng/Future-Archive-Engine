@@ -74,6 +74,16 @@ Rules:
   width and height) at ≥ 248 is `clipped` (WARN). A low-key insert shot is a validator warning.
   `npm run fae -- exposure <id> [--shot S07]` renders three draft stills per shot and judges them the same way,
   without a film render.
+- **Stable from frame to frame (Part 4, shot QC).** `shotQc` in `style.ts` sets the limits of the shot detectors.
+  The report is for review only, not a production gate ([SHOT_QC.md](SHOT_QC.md)):
+  - no brightness jump over 0.3 stops between consecutive frames outside a flash or fade;
+  - no shimmer over 1.5 code values (RMS) in smooth areas;
+  - no single-frame pop of a region over 8;
+  - no more than 40 fireflies per megapixel;
+  - no grain over 2.5 (RMS) in smooth areas;
+  - no colour shift over 2.5 a\*b\* between frames;
+  - something in every frame sharp (Laplacian variance ≥ 12 in the sharpest tile);
+  - a figure separates from its background (contrast ≥ 0.12 across its matte edge).
 - **Faces are visible where the shot is about a face.** Close and reaction shots must show an unoccluded face.
   The runtime projects every character at 25/50/75 % of the shot, and QC blocks production when no face is
   visible.
