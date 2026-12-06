@@ -75,6 +75,17 @@ files are not covered). It is installed by hand under `/opt/blender-4.5.17-linux
   renders on the CPU through llvmpipe. "EGL_BAD_MATCH" lines in the log are harmless.
 - The measured costs of each engine are in docs/character-visual/06-iteration-2.md §7.
 
+**Blender versions used by the pipeline.** The Cycles backend and the Stage 2 body generator use the versions
+pinned per role in `config/blender.json` (`production` and `generation`: 5.0.1 since 2026-12-06; 4.5.17 remains
+installable), installed by `scripts/setup-blender.sh` from download.blender.org with SHA-256 checks
+([BLENDER_ENVIRONMENT.md](BLENDER_ENVIRONMENT.md)). The PoC above keeps 4.5.
+
+**MPFB (optional, comparison only).** MPFB 2.0.18 (GPL-3.0-or-later), installed by `scripts/setup-mpfb.sh` into
+`~/.cache/fae/blender-extensions`, outside the repository, pinned by SHA-256. Reason: the owner approved evaluating it
+as a second body provider behind the adapter on 2026-12-06. Nothing imports it unless `character generate
+--provider=mpfb` is run; productions never use it
+([character-system/MPFB_ADAPTER.md](character-system/MPFB_ADAPTER.md)).
+
 Why the TS pipeline still says "no Blender" in the table above: that row compares languages for the *production*
 renderer. The Blender PoC is an experimental, separately approved direction (hybrid character renders). It does not
 replace the Three.js runtime.

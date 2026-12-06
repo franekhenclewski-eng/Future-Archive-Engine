@@ -148,5 +148,6 @@ ARCHIVE productions. Validated on S08 (strength 0.46: the medium's increment 1.1
 shadowed-point-light and sequence-jitter items above are still open.
 
 **Blender 5.0 (volume rendering changes):** 5.0.1 is installed for character generation (decision D5,
-[BLENDER_ENVIRONMENT.md](BLENDER_ENVIRONMENT.md)). The Cycles look references on 5.0.1 match 4.5 within ΔE 0.15,
-including S05 and S08. Production rendering stays on 4.5.17; no claim about 5.0 volume features is made.
+[BLENDER_ENVIRONMENT.md](BLENDER_ENVIRONMENT.md)). Since 2026-12-06 it is also the production version: all 12 Cycles
+look references on 5.0.1 matched the 4.5.17 ones (ΔE ≤ 0.23), the fog, smoke and steam scenes included, and were
+re-recorded. No new 5.0 volume feature is used.

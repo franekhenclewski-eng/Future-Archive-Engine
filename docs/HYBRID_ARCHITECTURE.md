@@ -14,10 +14,10 @@ selection).
  projects/<id>/project.json   ──▶   src/core/look/*  (id@version)   ──▶   Three.js runtime (src/engines/render/runtime)
    shot.look, lighting.intent        lighting rigs, PBR presets,            │ describe.ts
    shot.render.backend               atmosphere, camera, grade,             ▼
-   animation.contact, grip           falloff models                       scene contract (src/core/scene-contract.ts, 1.4.0)
+   animation.contact, grip           falloff models                       scene contract (src/core/scene-contract.ts, 1.5.0)
                                     src/core/style.ts (tokens)              │ render_contract.py (adapter)
                                     config/render.json (profiles)           ▼
-                                                                         Cycles (Blender 4.5)
+                                                                         Cycles (Blender 5.0)
                                     shared post: core/look/grade.ts  ◀──  both: the same grade and lens math on frames
 ```
 
@@ -25,7 +25,7 @@ selection).
 
 | Requirement (§3.1) | Implementation | State |
 |---|---|---|
-| Shared contracts | Scene contract `SCENE_CONTRACT_VERSION` 1.4.0 (zod schema, `src/core/scene-contract.ts`). It carries the set GLB, lights (with group, radius, decay), materials, cameras, poses and look. Every version adds optional fields only. | met |
+| Shared contracts | Scene contract `SCENE_CONTRACT_VERSION` 1.5.0 (zod schema, `src/core/scene-contract.ts`). It carries the set GLB, lights (with group, radius, decay), materials, cameras, poses and look. Every version adds optional fields only. | met |
 | Adapters | Three.js → contract: `runtime/describe.ts`. Contract → Cycles: `cycles/blender/render_contract.py`. The adapter reports what it cannot reproduce (`falloff`, warnings) instead of approximating silently. | met |
 | Versioned scene configs | The spec is versioned by its hash (approval binds to it). Look components are `id@version` with content snapshots (`snapshots.json`). Quality tiers are versioned (`quality-snapshots.json`). | met |
 | Shared camera, light and material definitions | Look library: camera profiles, lighting rigs, PBR presets, atmosphere, grade (`src/core/look`). Each component's manifest states per-renderer support (`native` / `approximate` / `none`). | met; set lights authored in the sets are exported, not shared definitions (see gaps) |

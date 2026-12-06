@@ -4,11 +4,16 @@ The goal: generate new, believable human characters for any story from structure
 methods, modular blocks and CC0 assets, without a closed set of finished characters. Visual target: cinematic stylized
 realism.
 
-**Status (Part II):** bodies are generated from a spec in Blender 5.0.1 (headless, deterministic) and judged on the
-built geometry: C1 (proportions) and C4 (mesh integrity). Six benchmark bodies and three control bodies were
-generated, measured and rendered as neutral clay references. Faces are not judged yet (no eyes or brows, so close-ups,
-C11, cannot be reviewed), and deformation in poses (C10) is not measured. No production uses a generated body; the legacy character
-library remains the source of truth for existing films. Stage 1 was accepted on 2026-12-06 (criterion J).
+**Status (Part II, 2026-12-06):** bodies are generated from a spec in Blender 5.0.1 (headless, deterministic) by
+`mh-skeletal@1.2.0`, with fitted eyes, brows, lashes, teeth and tongue, and judged on the built geometry: C1
+(proportions), C4 (mesh integrity, head proxies included) and C10 (deformation in six poses, relative to the
+unproportioned reference). Six benchmark bodies and three control bodies were generated, measured and rendered as
+neutral clay references; two benchmark bodies fail C4 and eight of nine fail C10, which is reported, not hidden
+([BENCHMARK_BODIES.md](BENCHMARK_BODIES.md)). A production can draw a generated body through `cast[].body`
+([GENERATED_BODIES_IN_PRODUCTION.md](GENERATED_BODIES_IN_PRODUCTION.md)); only `testbed-generated-body` does, and
+ARCHIVE 001–003 are unchanged. MPFB runs behind the provider adapter for comparison
+([MPFB_ADAPTER.md](MPFB_ADAPTER.md)). The appearance has not been approved (C11, C15): the sheets are for the owner's
+review. Stage 1 was accepted on 2026-12-06 (criterion J).
 
 Part I (architecture, foundations) is below in the first table; Part II in the second.
 
@@ -28,12 +33,15 @@ Part I (architecture, foundations) is below in the first table; Part II in the s
 | [PART2_TECHNOLOGY_EVALUATION.md](PART2_TECHNOLOGY_EVALUATION.md) | MakeHuman, MPFB, own generator: licences, headless use, determinism; the choice and its cost |
 | [ANATOMICAL_FOUNDATION.md](ANATOMICAL_FOUNDATION.md) | fae-anthro 1.1.0 (barefoot), calibration, plausibility ranges, what is not claimed |
 | [BODY_PROPORTION_ENGINE.md](BODY_PROPORTION_ENGINE.md) | spec 1.1.0 body controls, the description interpreter, the macro grid, the skeletal solve, asymmetry |
-| [HEAD_AND_FACE_GENERATION.md](HEAD_AND_FACE_GENERATION.md) | face controls → targets, face control bodies, what is missing (eyes, brows; C11) |
+| [HEAD_AND_FACE_GENERATION.md](HEAD_AND_FACE_GENERATION.md) | face controls → targets, head proxies (eyes, brows, lashes, teeth, tongue), the lip resolver, face control bodies, close-ups |
 | [HANDS_AND_FEET.md](HANDS_AND_FEET.md) | hand, finger and foot controls and measurements |
 | [GEOMETRY_AND_TOPOLOGY.md](GEOMETRY_AND_TOPOLOGY.md) | the base mesh, C4 checks, bind pose against P0 |
+| [DEFORMATION.md](DEFORMATION.md) | C10: six reference poses, judging against the reference, the shoulder skin fix, results |
 | [BLENDER_GENERATION_PIPELINE.md](BLENDER_GENERATION_PIPELINE.md) | the headless flow, caching, determinism, versions, cost |
-| [ANATOMICAL_VALIDATION.md](ANATOMICAL_VALIDATION.md) | C1 and C4: checks, tolerances, tests |
-| [BENCHMARK_BODIES.md](BENCHMARK_BODIES.md) | the six benchmark and three control bodies: specs, hashes, verdicts, measurements, sheets |
+| [ANATOMICAL_VALIDATION.md](ANATOMICAL_VALIDATION.md) | C1, C4 and C10: checks, tolerances, tests |
+| [BENCHMARK_BODIES.md](BENCHMARK_BODIES.md) | the six benchmark and three control bodies: specs, hashes, verdicts, measurements, sheets; the testbed bodies |
+| [GENERATED_BODIES_IN_PRODUCTION.md](GENERATED_BODIES_IN_PRODUCTION.md) | `cast[].body`: a generated body in a film, validation, Blender, identity assets, the testbed |
+| [MPFB_ADAPTER.md](MPFB_ADAPTER.md) | MPFB 2.0.18 behind the provider adapter; comparison with `mh-skeletal` on bench-03; decision |
 | [PART2_IMPLEMENTATION_ROADMAP.md](PART2_IMPLEMENTATION_ROADMAP.md) | what Part II delivered, what comes next |
 | [PART2_KNOWN_LIMITATIONS.md](PART2_KNOWN_LIMITATIONS.md) | what Part II does not do |
 
@@ -74,7 +82,7 @@ npx tsx src/cli/character.ts generate config/characters/benchmark/bench-03-avera
 
 It exits 1 on structural errors. `legacy` prints a library character as a spec. `props` lists every hold and its
 feasibility for a hand length. `describe` turns a body description into a spec and says what each phrase set and
-which words it did not know. `generate` builds the body in Blender, judges C1 and C4, and writes the GLB, the
-measurements and five clay views to `output/_characters/` ([BLENDER_GENERATION_PIPELINE.md](BLENDER_GENERATION_PIPELINE.md)).
+which words it did not know. `generate` builds the body in Blender, judges C1, C4 and C10, and writes the GLB,
+`body.blend`, the measurements and six clay views to `output/_characters/` ([BLENDER_GENERATION_PIPELINE.md](BLENDER_GENERATION_PIPELINE.md)).
 
 Code: `src/engines/character/system/` (pure TypeScript, no renderer imports); tests: `tests/character-system.test.ts`.

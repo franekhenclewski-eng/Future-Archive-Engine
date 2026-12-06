@@ -81,7 +81,7 @@ results worse and were rejected ([DEFORMATION.md](DEFORMATION.md)). The gates we
 refuse these two bodies ([GENERATED_BODIES_IN_PRODUCTION.md](GENERATED_BODIES_IN_PRODUCTION.md)).
 
 Every body has 13,380 vertices and 13,378 quads (26,756 triangles), the same topology. The GLB is ~2.15 MB with the
-eyes, brows, lashes, teeth and tongue. Per body: 38–44 s with views (the views take ~23 s of that), and a peak RSS of
+eyes, brows, lashes, teeth and tongue. Per body: 38–44 s with views (the views take 20–26 s of that), and a peak RSS of
 ~1,000 MB.
 
 ## Control bodies

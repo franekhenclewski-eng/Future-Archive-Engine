@@ -115,8 +115,13 @@ head. C4 fails if the generated fit cuts the skin in more triangle pairs than th
 
 ![Head views: benchmark 03 and the two face control bodies, front and three-quarter](benchmark/controls-heads.jpg)
 
-The sheet is a geometry reference in clay with textured eyes, brows and lashes. The new face close-ups are in
-[benchmark/face-closeups.jpg](benchmark/face-closeups.jpg).
+The sheet is a geometry reference in clay with textured eyes, brows and lashes.
+
+![Face close-ups of the nine generated bodies, generator 1.2.0, front, same lighting](benchmark/face-closeups.jpg)
+
+The close-ups are the `face.png` view of each body (orthographic, the same lights for all). They show the fitted
+eyes, brows and lashes, and the lips the resolver separated (ctrl-face-broad-strong). They are for the owner's
+review: the eye material reads reddish-brown, and the faces are clay with no skin, hair or expression.
 
 ## Eyes, brows, lashes, teeth, tongue (1.2.0)
 

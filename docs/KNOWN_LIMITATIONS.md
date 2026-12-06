@@ -31,8 +31,8 @@ because they change delivered films.
   [LIGHTING.md](LIGHTING.md#environment-probe-cap-part-4)).
 - The S10 exterior sky dome is not exported to Cycles. That causes most of the S10 set gap. Exporting it changes
   Cycles exterior frames and is not done.
-- Blender 5.0 volumetrics (and any Blender other than 4.5.17) are untested. The download is large, which needs
-  approval (brief §10.2).
+- Production Cycles runs on Blender 5.0.1 since 2026-12-06; its volumetrics were checked only through the 12
+  reference scenes ([BLENDER_ENVIRONMENT.md](BLENDER_ENVIRONMENT.md)). New 5.0 volume features are not used.
 - No bounce light in Three.js; GTAO only at final quality.
 - The sets' additive haze cones and glow sprites are Three.js only (the whole set-light gap of S04).
 - Looks 1.0.0 keep UnrealBloom in Three.js, several times stronger than the Cycles Glare; use 1.1.0 (`excess`).

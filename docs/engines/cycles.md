@@ -104,6 +104,12 @@ gait. `npm run fae -- characters export` writes `src/engines/cycles/blender/iden
 when that file drifts from the library. The identity hash (`identityHash`, sha256 of the whole definition) is
 recorded in `scene.json` and printed by the builder; the adapter warns when they differ.
 
+A cast member with `body` (a generated body, [../character-system/GENERATED_BODIES_IN_PRODUCTION.md](../character-system/GENERATED_BODIES_IN_PRODUCTION.md))
+reaches the contract as the library definition plus `cinematic.generated`. The builder then appends the rig and body
+from that body's `body.blend` instead of building the MakeHuman macro body, and dresses them with the same costume.
+The adapter skips the `identities.json` comparison for it (a generated body is not in that file) and prints
+`FAE_GENERATED_BODY`.
+
 ## Light units
 
 Three.js (r155+, physically based mode) names its units candela, lux and nits, but its shaders use the number as
@@ -141,6 +147,12 @@ docs/character-visual/07-production-integration.md.
 
 ## Changelog
 
+- 0.8.0 + scene contract 1.5.0 — production role Blender 5.0.1 (re-baseline in
+  [../BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md)); the identity source hash includes the production Blender
+  version. Optional `cinematic.generated` in the contract: the builder appends a generated body's rig and body from
+  `body.blend` and dresses them with the same costume. Identity assets of generated bodies are named
+  `<id>-gen-<request8>-…`, and superseded-asset pruning matches the base name exactly (a prefix test would have
+  deleted the generated variant).
 - 0.7.0 — Blender roles (`config/blender.json`: `production` 4.5.17, `generation` 5.0.1; `findBlender(cfg, env,
   role)`, `blender-env.ts`); the compositor set-up works on Blender 5.0 (node-group compositor, Glare inputs) and 4.5.
   Production rendering stays on 4.5.17 ([../BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md)).

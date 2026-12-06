@@ -152,8 +152,10 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 - `runtime/character.ts` — procedural rig (joint hierarchy, lathe/tube body parts), clips (idle, walk, type,
   reach, recoil, stare, crouch-inspect), 0.4 s cross-fades, look-at layer, held props (flashlight with light).
 - `system/` — Stage 2 universal character system (spec, proportions, building blocks, fingerprints, props, gate),
-  renderer-independent and not yet wired into productions. `system/generation.ts` turns a spec into a body request
-  and judges the built body (C1, C4); `generation/blender/body_gen.py` builds it in Blender (role `generation`).
+  renderer-independent. `system/generation.ts` turns a spec into a body request and judges the built body (C1, C4,
+  C10); `generation/blender/body_gen.py` builds it in Blender (role `generation`; `mpfb_gen.py` is the comparison
+  provider). `cast.ts` resolves a cast member with `body` to the library definition plus its generated body
+  (`castCharacter`), the one entry point the Cycles contract, the cache keys and the identity models use.
   See [character-system/README.md](character-system/README.md).
 
 ### `src/engines/audio`
@@ -219,7 +221,9 @@ Approval is always a separate, human step.
 - `shot-qc.ts` — shot QC as a production check: hard failures block readiness, declared intentional effects are
   listed (decisions D2, D6; [SHOT_QC.md](SHOT_QC.md)).
 - `body-generation.ts` — runs the body generator in Blender, caches by request hash, generator and Blender
-  version, checks `--repeat` determinism, and writes `report.json` with the C1 and C4 verdicts.
+  version, checks `--repeat` determinism, and writes `report.json` with the C1, C4 and C10 verdicts.
+- `generated-bodies.ts` — before the render stage and the identity models: generates each cast member's body that
+  is missing and refuses one that fails C1 or C4 ([character-system/GENERATED_BODIES_IN_PRODUCTION.md](character-system/GENERATED_BODIES_IN_PRODUCTION.md)).
 
 ## Extending
 

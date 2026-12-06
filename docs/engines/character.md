@@ -32,6 +32,13 @@ clip id (logged as a browser error for that shot).
 
 ## Changelog
 
+- 2.8.0 — generated bodies in productions and generator 1.2.0 (Stage 2 Part II follow-up): `cast.ts`
+  (`castCharacter`, `generatedBodyRef`, `castBodyIssues`, `GENERATED_HEIGHT_TOLERANCE`) for the optional spec field
+  `cast[].body`; `mh-skeletal@1.2.0` (eyes, brows, lashes, teeth and tongue fitted to the head, shoulder skin
+  smoothing, the lip resolver, the age blend, `body.blend`); C10 deformation in six reference poses; provider `mpfb`
+  (adapter 1.0.0, MPFB 2.0.18, comparison only). Library definitions and identity hashes unchanged: a cast member
+  without `body` resolves exactly as before. docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md, DEFORMATION.md,
+  MPFB_ADAPTER.md.
 - 2.7.0 — body generation (Stage 2 Part II): spec schema 1.1.0 (shape, asymmetry, face and finger controls),
   foundation `fae-anthro@1.1.0` (barefoot), the description interpreter `fae-describe@1.0.0`, body requests and the
   C1/C4 judge (`system/generation.ts`), the Blender generator `mh-skeletal@1.1.1`

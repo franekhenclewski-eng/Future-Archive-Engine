@@ -27,9 +27,10 @@ describe('master reference library', () => {
   });
 
   it('flags uncovered categories, unstated limitations and a history that does not end at the version', () => {
-    const broken: ReferenceLibrary = { version: '1.0.0', entries: [{ ...lib.entries[0], limitations: [], version: '1.1.0' }] };
+    // a version past the entry's last history line (independent of how often the entry was re-recorded)
+    const broken: ReferenceLibrary = { version: '1.0.0', entries: [{ ...lib.entries[0], limitations: [], version: '99.0.0' }] };
     const issues = libraryIssues(broken);
-    expect(issues).toEqual(expect.arrayContaining([expect.stringMatching(/limitations/), expect.stringMatching(/history entry must be version 1.1.0/), 'category night is not covered']));
+    expect(issues).toEqual(expect.arrayContaining([expect.stringMatching(/limitations/), expect.stringMatching(/history entry must be version 99.0.0/), 'category night is not covered']));
   });
 
   it('regression check: within the limits matches, beyond them is a change', () => {

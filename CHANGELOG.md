@@ -11,7 +11,7 @@ unless a new production names it, and refused in ARCHIVE productions.
 ### Stage 1
 - Criterion J accepted (2026-12-06); Stage 1 is accepted. docs/ACCEPTANCE_GATE.md, docs/engine-evaluation/STAGE1_DECISIONS.md.
 - D1: new-production defaults profile `new-production@1.0.0` (options A–F, each versioned, written into the spec by
-  `fae new`, `--defaults=`); `src/core/production-defaults.ts`.
+  `fae new`, `--defaults=`); `src/core/production-defaults.ts`. `new-production@1.1.0` adds G (D3).
 - D2: shot-QC hard failures block production readiness; anomalies never block.
 - D3: bloom input clamp `glint-clamp@1.0.0` (opt-in, Three.js only; ceiling 128 from an S02 sweep). No SSAA or TAA.
 - D4: per-shot in-scattering `shot.look.inscatter`, validated on S08 and S05 against Cycles.
@@ -28,6 +28,21 @@ unless a new production names it, and refused in ARCHIVE productions.
   deterministic rebuild and `--repeat` check, GLB and five clay views.
 - Six benchmark bodies and three control bodies with sheets in docs/character-system/benchmark/;
   docs/character-system/ (11 Part II documents).
+
+### Follow-up, 2026-12-06 (still Part II; owner-approved items)
+- Generator `mh-skeletal@1.2.0`: eyes, brows, lashes, teeth and tongue fitted to every head and checked in C4;
+  shoulder skin smoothing (fixes the P0 armpit artefact); the lip resolver (ctrl-face-broad-strong passes C4); the
+  young/old age blend; `body.blend` for the production builder.
+- C10: deformation in six reference poses, judged against the unproportioned reference. 8 of 9 bodies fail it,
+  reported in docs/character-system/DEFORMATION.md. bench-04 and bench-06 fail C4 because of the age targets; the
+  gates were not changed.
+- MPFB 2.0.18 behind the provider adapter (`--provider=mpfb`, `scripts/setup-mpfb.sh`, installed outside the
+  repository); compared on bench-03. `mh-skeletal` stays the production provider.
+- `cast[].body` (optional, no default): a production can draw a generated body (character engine 2.8.0, scene
+  contract 1.5.0, Cycles engine 0.8.0). A body failing C1 or C4 is refused; refused in ARCHIVE 001–003.
+  `testbeds/testbed-generated-body`.
+- Production Blender role moved to 5.0.1 (docs/BLENDER_ENVIRONMENT.md); 4.5.17 stays installable.
+- D3 accepted: option G (bloom input clamp) in `new-production@1.1.0`.
 
 ## 0.10.0 — Stage 2 Part I: universal character system foundations (unreleased)
 

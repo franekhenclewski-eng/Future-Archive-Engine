@@ -80,7 +80,8 @@ machine), the measurements themselves in the registry, and a committed sheet.
 - The new scenes S11 (industrial stand-in) and S12 (night exterior) were checked on the sheet. Both read: the figure
   is placed and lit, and the set is recognisable. In S12 the figure is front-lit in Three.js and a silhouette in
   Cycles; that is recorded as a limitation, not tuned.
-- The reference measurements are of this machine (4 vCPU, no GPU, SwiftShader, Blender 4.5.17). On another machine,
+- The reference measurements are of this machine (4 vCPU, no GPU, SwiftShader; Blender 5.0.1 since the 1.1.0
+  references, 4.5.17 before). On another machine,
   re-record (`record`) before comparing: the `referenceQc` limits absorb small cross-machine differences, not a
   different GPU path.
 

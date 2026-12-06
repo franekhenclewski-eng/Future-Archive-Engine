@@ -15,7 +15,7 @@ against it.
 | Age was in the spec but not built | MakeHuman's young/old age blend, from 25 to 90 years, on the surface | [BLENDER_GENERATION_PIPELINE.md](BLENDER_GENERATION_PIPELINE.md) |
 | MPFB was not installed or run | Installed by `scripts/setup-mpfb.sh` (pinned SHA-256, outside the repository) and run behind the provider adapter; compared on bench-03 | [MPFB_ADAPTER.md](MPFB_ADAPTER.md) |
 | Generated bodies could not be used in a film | `cast[].body` in the spec; Cycles appends `body.blend`, Three.js draws it through the shared identity model; a body failing C1 or C4 is refused | [GENERATED_BODIES_IN_PRODUCTION.md](GENERATED_BODIES_IN_PRODUCTION.md) |
-| Production rendering stayed on Blender 4.5.17 | The production role is Blender 5.0.1 (re-baseline results in [BLENDER_ENVIRONMENT.md](BLENDER_ENVIRONMENT.md)) | [BLENDER_ENVIRONMENT.md](BLENDER_ENVIRONMENT.md) |
+| Production rendering stayed on Blender 4.5.17 | The production role is Blender 5.0.1 (re-baseline results in [BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md)) | [BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md) |
 | D3 was measured on one shot | Accepted by the owner as a new-production default (option G); existing productions are unchanged | [STAGE1_DECISIONS.md](../engine-evaluation/STAGE1_DECISIONS.md) |
 
 ## Bodies
@@ -76,7 +76,7 @@ against it.
 ## Technology
 
 - **The MakeHuman application was not installed** (AGPL-3.0); MPFB covers the comparison.
-- **`scripts/setup-blender.sh`:** see [BLENDER_ENVIRONMENT.md](BLENDER_ENVIRONMENT.md) for which branches have run.
+- **`scripts/setup-blender.sh`:** see [BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md) for which branches have run.
 
 ## Visual review
 

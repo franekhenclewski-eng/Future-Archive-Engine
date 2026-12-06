@@ -30,11 +30,14 @@ Blender-built skinned GLB (built on demand by the runner and look-dev; docs/char
 after a change to the Blender sources run `npm run fae -- characters measure` and commit the regenerated
 `src/engines/character/measurements.json` (standing, seated and reach references per identity).
 
-**Generated bodies (character system, not yet in films).** A character spec (spec 1.1.0, e.g. `config/characters/benchmark/`)
-can be built into a measured body in Blender 5.0.1: `npx tsx src/cli/character.ts generate <spec.json> [--repeat]`
-(C1 proportions and C4 integrity are judged on the built geometry), and `describe "<words>" --id=<id> --seed=<n>` turns a description into
-a spec. Generated bodies are not wired into productions yet (docs/character-system/PART2_IMPLEMENTATION_ROADMAP.md);
-do not put them in a film without approval.
+**Generated bodies.** A character spec (spec 1.1.0, e.g. `config/characters/benchmark/`) is built into a measured
+body in Blender 5.0.1: `npx tsx src/cli/character.ts generate <spec.json> [--repeat] [--provider=mpfb]`. C1
+(proportions), C4 (integrity, head proxies included) and C10 (deformation in six poses, relative to the unproportioned
+reference) are judged on the built geometry; `describe "<words>" --id=<id> --seed=<n>` turns a description into a
+spec. A film uses one through `cast[].body` (repo-relative spec path) on a character with a cinematic build: the
+spec's stature must match the character height within 5 mm, a body failing C1 or C4 is refused, C10 is reported.
+Three.js draws it only through the shared identity model. Never in ARCHIVE 001–003 (the validator refuses it);
+the test scene is `testbeds/testbed-generated-body`. docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md.
 
 **Reach.** Characters do not step or bend into a target. A `press` / `reach` / `type` target must be within the
 arm: standing, the shoulder is at about 0.81 × height and arm + hand about 0.41 × height (measured on the

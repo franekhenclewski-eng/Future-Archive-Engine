@@ -62,14 +62,16 @@ keys and identity assets as before (`tests/cast-body.test.ts`).
 
 ## Blender versions
 
-`body.blend` is written by the generation role (Blender 5.0.1). The production role (4.5.17) appends it. This was
-tested on 2026-12-06:
+`body.blend` is written by the generation role (Blender 5.0.1) and appended by the production role. Both were
+tested:
 
-- the identity assets of both testbed bodies were built by 4.5.17 from the 5.0.1 files, with no warnings in the log;
-- the assets' measurements differ from the library assets as the specs ask: for example, operator forearm
-  0.2846 m against 0.2767 m.
+- with production on 4.5.17 (before the re-baseline): the identity assets of both testbed bodies were built by
+  4.5.17 from the 5.0.1 files, with no warnings in the log, so an older Blender reads them;
+- with production on 5.0.1 (after the re-baseline, [../BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md)): the
+  testbed was rendered again (below).
 
-The production role was not moved to 5.0.1 for this (BLENDER_ENVIRONMENT.md).
+The assets' measurements differ from the library assets as the specs ask: for example, operator forearm 0.2846 m
+against 0.2767 m.
 
 `bodyMeshHeight` in the identity asset is the height of the rest mesh. For a generated body that is the generator's
 bind pose (1.778 m for the 1.79 m operator: the legs are not quite straight in the bind pose). The stature C1
@@ -96,3 +98,11 @@ npx tsx src/cli/lookdev-cycles.ts testbed-generated-body preview S01:1 S02:1 S03
 ```
 
 The results and the comparison with the library bodies are in BENCHMARK_BODIES.md ("Generated bodies in a production").
+
+After the production re-baseline the testbed was rendered again on 5.0.1 (run `20261206-213654`, the same three
+stills). Both identity assets were rebuilt by 5.0.1, because the source hash includes the production Blender. The
+superseded 4.5.17 assets of the two generated variants were pruned, and the library characters' assets were left
+alone. The builder printed `FAE_GENERATED_BODY` for both cast members. The log has no warning beyond the expected
+ones: C10 reported for both bodies, and the set's haze cone left out of the Cycles export as before. In the stills,
+Cycles and the Three.js shared model draw the generated bodies. Three.js without the shared model draws the
+procedural character, as the validator warns.

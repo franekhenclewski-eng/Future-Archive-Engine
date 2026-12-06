@@ -145,7 +145,7 @@ tests           vitest unit tests
 | Spec schema, validator, timeline, script output | **Working** |
 | 3D engine | **Working.** 8 sets on a modular kit; GTAO, depth of field and environment reflections at final quality; stylised look |
 | Characters and animation | **Working, stylised.** Procedural anatomy, articulated hands, outfits, helmets and visors, IK acting, restrained expressions. Faces still read as mannequins up close, so frontal face close-ups are avoided by rule (reactions are shot as a lost profile) |
-| Character generation (Stage 2) | **In development, not in films.** Bodies generated from a spec in Blender 5.0.1, deterministic, measured and judged on the built geometry (proportions C1, mesh integrity C4). No eyes, brows, skin or clothing on generated bodies yet |
+| Character generation (Stage 2) | **In development, not in films.** Bodies generated from a spec in Blender 5.0.1, deterministic, measured and judged on the built geometry (proportions C1, mesh integrity C4, deformation in poses C10), with fitted eyes, brows, lashes and teeth. A production can draw one under its costume (`cast[].body`); only a testbed does. Most bodies deform slightly worse than the base asset in poses (C10 fails, reported); no skin shading, hair or own clothing; appearance not yet reviewed |
 | Camera system (static, dolly, orbit, track, crane, POV; handheld; thin-lens DOF) | **Working** |
 | Audio | **Working.** 39 procedural sounds, per-set acoustics, 4 original music cues, ducking, −14 LUFS mastering |
 | Narration | **Working.** Kokoro-82M local neural TTS (production tier, synthetic voice); recorded VO with automatic take alignment (Whisper); Flite only as a scratch voice, which blocks production readiness |
