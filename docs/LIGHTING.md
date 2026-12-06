@@ -1,0 +1,94 @@
+# Lighting model and cinematic light rigs
+
+Look library ([LOOK_LIBRARY.md](LOOK_LIBRARY.md)), `src/core/look/lighting.ts` (data), `src/engines/render/runtime/look.ts`
+(Three.js), `src/engines/cycles/blender/render_contract.py` (Cycles). Measured results:
+[REFERENCE_SCENES.md](REFERENCE_SCENES.md).
+
+## What is explicit in a rig
+
+Part 1 found three causes of the brightness gap between the renderers (doc 09 §9.2.6): the shadow policy (largest),
+the unoccluded Three.js ambient (68 % of the light on the S02 figure) and, much smaller, the view transform. A rig
+makes every one of them an explicit, versioned parameter instead of a side effect:
+
+| Component | Parameter | Three.js | Cycles |
+|---|---|---|---|
+| Rig lights (key, fill, rim, kicker, practical, bounce, background, sun) | type, colour temperature or colour, **target illuminance at the aim point**, azimuth/elevation from the camera axis, distance, aim height, cone and penumbra, area size, source radius, shadow flag | SpotLight / PointLight / DirectionalLight / RectAreaLight, physical falloff (decay 2) | the same lights through the scene contract (`group` = role, `radius` → soft shadow size, sun angle) |
+| Intensity | illuminance E at distance d: spot/point candela = E·d², rect radiance = E·d²/(w·h), directional = E | as computed | P = 4πI (point/spot), I (sun), I·w·h·π (area): the Part 1 derivation, `GAIN` = 1 |
+| Shadows | `shadow` per light + `shadowPolicy` | shadow maps (blur radius from the source radius) | traced; `cast-shadow` policy = exactly the flagged lights |
+| Ambient | `ambient {illuminance, kelvin, ground, threejsOcclusion}` | hemisphere light × `threejsOcclusion` (and the probe at the same level) | world light × `ambientScale` = 1/`threejsOcclusion`, occluded by the real set |
+| The set's own lights | `environment` (multiplier) | scaled every frame after the set's updaters | carried by the contract at the scaled value |
+| Exposure | grade `exposureBias` (stops) | `toneMappingExposure` × 2^bias | view exposure, same formula |
+
+Rect lights never cast shadows (Three.js `RectAreaLight` has none), so a soft *shadowing* key is a spot with a large
+source radius. All ten rigs use the `cast-shadow` policy so that both renderers shadow the same lights.
+
+## Rigs (library 1.0.0, experimental)
+
+| Rig | Key | Other lights | Ambient (lux · K) | Set lights × |
+|---|---|---|---|---|
+| `laboratory` | soft 5000 K spot, 50° up | warm rect fill, neutral rim | 0.35 · 5500 | 0.55 |
+| `industrial` | hard 2400 K sodium spot | cool rect bounce, 2900 K practical | 0.25 · 6200 | 0.7 |
+| `emergency` | saturated red spot from above | amber rim | 0.06 · 4000 | 0.3 |
+| `cold-scifi` | soft 9000 K spot | 14 000 K rim, cyan rect fill | 0.3 · 10 000 | 0.5 |
+| `warm-interior` | 3000 K spot | 3400 K rect fill, 4300 K rim | 0.35 · 3200 | 0.6 |
+| `high-contrast` | hard 5600 K side spot, 10 lux | — | 0.06 · 6000 | 0.25 |
+| `low-key` | dim 4300 K side spot | thin rim | 0.04 · 6000 | 0.15 |
+| `exterior` | 5200 K sun, 32° | sky hemisphere | 0.9 · 9000 | 1 |
+| `backlight-rim` | two strong rims | faint frontal rect fill | 0.1 · 6000 | 0.3 |
+| `practicals` | 2700 K practical point | 7500 K screen-glow rect | 0.12 · 5000 | 0.4 |
+
+Rigs are placed from the camera at the start of the shot around the look's `subject`, so a rig looks the same at
+any camera distance and for any staging. A shot that wants a different balance names a different rig or version.
+
+## Per-light diagnostics
+
+`npx tsx src/cli/lookref.ts <project> preview --lights=S01,S03` renders, in both renderers, the shot with only one
+light group switched on: each rig role (`key`, `fill`, `rim`, …), `set` (the environment's own lights) and `ambient`
+(hemisphere lights, the probe, the world). The report gives the mean luminance of each group per renderer and the
+ratio Cycles / Three.js, and splits the frame into directly lit and shadowed regions from the key-only frame
+(`litShadowMasks`), so a gap can be attributed to a light and to lit or shadowed surfaces.
+
+Grouping uses the light's `group` (rig role) from the scene contract; a light without one is `set`, a hemisphere is
+`ambient`. Emissive surfaces (screens, LED strips) are not lights and stay on in every solo frame, in both renderers.
+
+## What the diagnostics showed (S03, laboratory rig, lab-interior set)
+
+Mean luminance of the display-referred frame, raw (view transform only: no bloom, no grade), Cycles / Three.js:
+
+| Group | Three.js | Cycles | Cycles / Three.js |
+|---|---|---|---|
+| key (soft spot, shadowed) | 0.0164 | 0.0104 | 0.63 |
+| fill (rect, unshadowed) | 0.0062 | 0.0082 | 1.32 |
+| rim (spot, shadowed) | 0.0116 | 0.0117 | 1.01 |
+| set lights | 0.0365 | 0.0178 | 0.49 |
+| ambient | 0.0135 | 0.0026 | 0.19 |
+| all | 0.1076 | 0.0428 | 0.40 |
+
+- The rig lights agree within a factor 0.6–1.3: the explicit illuminance model works across renderers. The key's
+  0.63 is shadowing (a soft traced shadow of the swatch stands darkens more of the floor than the blurred shadow map);
+  the fill's 1.32 is bounce light, which only Cycles has.
+- **The set's own lights (0.49) and the ambient (0.19) make the gap.** The lab-interior set is a closed room: world
+  light reaches the swatches only through the room's openings, so the effective occlusion of this set is about
+  0.35 × 0.19 ≈ 0.07, not the rig's 0.35 (frames: the Three.js ambient lights the back wall evenly, the Cycles
+  ambient leaves the room almost black). Both renderers shadow the same set lights (policy `cast-shadow`); the
+  visible difference under the set's own lights is the set's additive haze cones and glow sprites, which Three.js
+  draws and the contract does not export (Part 1 finding, `exportNote`). That is the most likely main cause of the
+  0.49; it was read from the frames, not isolated by a separate render.
+- Consequence: **occlusion is a property of the set, not of the rig.** A rig's `threejsOcclusion` can only be right
+  for one kind of room. The full-suite numbers per set ([REFERENCE_SCENES.md](REFERENCE_SCENES.md)) are the data for
+  publishing calibrated versions; the current 1.0.0 rigs are not changed after the fact (immutability).
+
+## The whole suite (ten scenes) and the bloom finding
+
+The per-light results of six scenes are in [REFERENCE_SCENES.md](REFERENCE_SCENES.md). In summary:
+
+- Rig lights agree within 0.6–1.7× in 12 of 13 raw solo measurements. The exception is a key through smoke (S05,
+  0.33), which the Cycles volume absorbs.
+- Ambient ranges from 0.19 (closed lab) to 1.39 (exterior) between the renderers: it is the set-dependent term.
+- **The largest cause of the look-mode gap was not lighting but bloom.** Raw solos agreed while the finished frames did
+  not (S01 set region 0.27). Three.js UnrealBloom added about 9 × strength × the whole pixel above the threshold. With
+  the Glare definition in Three.js (grades and looks 1.1.0, bloom model `excess`), the suite's mean renderer difference
+  on the figure fell from 1.20 to 0.65 stops and on the set from 1.24 to 0.56 stops. Legacy is 1.12 and 0.90.
+
+What is left for calibrated rig versions (a Part 3 recommendation; 1.0.0 rigs stay as published): a per-set
+occlusion table instead of one `threejsOcclusion` per rig, measured with `lookref --lights` on every set.

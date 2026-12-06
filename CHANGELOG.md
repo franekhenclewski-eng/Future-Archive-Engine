@@ -3,6 +3,41 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## 0.7.0 — Part 2: cinematic rendering, visual quality, rendering system (unreleased)
+
+Nothing here changes ARCHIVE 001–003: every new capability is opt-in through a spec field without a default, and
+their scriptHash, payloads and Three.js frames are unchanged (tests; byte-identical stills).
+
+### Look library (`src/core/look`, docs/LOOK_LIBRARY.md)
+- Versioned, immutable components (`id@x.y.z`, snapshot test): 10 lighting rigs, 25 PBR material presets,
+  7 atmosphere profiles, 4 camera profiles with composition presets, 7 grades, 11 look presets. Manifests carry
+  dependencies, renderer support and status; experimental components are refused in ARCHIVE productions.
+- Shared, display-referred post stage: the grade is one pure function (`gradeImage`) used by the Three.js shader and
+  by the Cycles post stage. On real frames the two agree within 1 code value (grain off; with grain the same
+  distribution). docs/COLOR_MANAGEMENT.md.
+- Bloom calibrated to the Cycles Glare (grades and looks 1.1.0, bloom model `excess`): UnrealBloomPass adds about
+  9 × strength × the whole pixel above the threshold, the Glare strength × the excess. This was the largest cause
+  of the look-mode brightness gap. 1.0.0 versions are unchanged. docs/REFERENCE_SCENES.md.
+
+### Lighting and colour
+- Rigs with explicit illuminance, placement from the camera, shadow policy and ambient occlusion factor; per-light
+  diagnostics (`lookref --lights`) attribute the renderer gap to each light group. docs/LIGHTING.md.
+- Colour-management audit of both renderers and region colour metrics (characters, set, reflective, lit, shadowed;
+  `src/engines/qc/color-metrics.ts`). Finding awaiting approval: the delivery MP4 is tagged BT.709 but converted with
+  the BT.601 matrix (ΔE 10.4 on saturated greens); not changed because it changes every film.
+
+### Characters
+- Foot contact model 3 (opt-in `animation.contact: 3`): stance lock for walking and turning, lifted first step and
+  settle step, root motion for kneel and crouch. Gated cases ≤ 9.1 mm (walk), 1.7 mm (turn, kneel, crouch).
+  docs/FOOT_CONTACT.md.
+- Tablet grip contract (`src/engines/character/interaction.ts`): grips `read` and `carry`, selectable per character
+  (`grip`) and implemented in both renderers; without it each renderer keeps its legacy grip. docs/TABLET_GRIP.md.
+  Scene contract 1.3.0 (optional `grip`).
+
+### Tools and reference scenes
+- `src/cli/lookref.ts`: ten cinematic reference scenes in both renderers, before/after, per-light diagnostics,
+  `--reuse-cycles`. docs/REFERENCE_SCENES.md. Reference testbeds `testbed-cinematic-reference`, `testbed-tablet-grip`.
+
 ## 0.6.0 — Part 1: technical defect closure, render validation, foundation hardening (unreleased)
 
 ### Parity and lighting

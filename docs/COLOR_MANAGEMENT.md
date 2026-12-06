@@ -13,7 +13,7 @@ How colour travels from a material or a light to the delivered file, in both ren
 | Ambient | hemisphere lights + PMREM probe, **unoccluded** | world light, **occluded by the set** | no (legacy); explicit with a look (`threejsOcclusion` ↔ `ambientScale`) |
 | Bounce light | none (AO only, GTAO at final quality) | path traced (diffuse/glossy bounces) | no — renderer property, documented |
 | Buffer | HalfFloat render target, MSAA | 32-bit float | equivalent |
-| Bloom | UnrealBloom on scene-linear radiance before exposure | compositor Glare (Bloom) on scene-linear radiance | approximately (`apply_bloom`) |
+| Bloom | UnrealBloom on scene-linear radiance before exposure; looks 1.1.0: the `excess` model (radiance above the threshold, strength ÷ 9) | compositor Glare (Bloom) on scene-linear radiance (`apply_bloom`) | legacy and 1.0.0: **no** (UnrealBloom adds ≈ 9 × strength × the whole pixel, see finding 6); 1.1.0: matched definition |
 | Exposure | `toneMappingExposure` = lighting.exposure × post.exposure × 2^look.exposureBias | `view_settings.exposure` = log2(exposure / pre-scale), keyed per frame | yes |
 | View transform | `legacy`: ACES Filmic (÷0.6 pre-scale) | `legacy`: AgX + "Medium High Contrast" | **no** (different curves, Part 1 §9.2.6) |
 |  | `agx` (look): AgXToneMapping | `agx`: AgX, look None (base) | yes (Three.js AgX is the Blender AgX base curve) |
@@ -41,7 +41,12 @@ How colour travels from a material or a light to the delivered file, in both ren
    look the factor is explicit and measured per rig (per-light diagnostics, [LIGHTING.md](LIGHTING.md)).
 5. Film grain is a float32 hash in the shader; the Node stage computes the same hash with `Math.fround`, so grain has
    the same distribution and amplitude, not necessarily the same pixel pattern (GPU float behaviour may differ).
-6. Per-frame post controls (`post.flash`, `post.glitch`, `post.fade`) are not in the scene contract: the Cycles post
+6. **Bloom energy (fixed for looks 1.1.0).** three r187 `UnrealBloomPass` keeps the whole pixel above the threshold
+   and composites `3.0 × strength × Σ mip factors` (the factors sum to 3 at any radius): about 9 × strength × the
+   pixel. Blender's Glare adds strength × the excess over the threshold. In the reference suite this was the largest
+   cause of the look-mode gap (S01 set region Cycles/Three.js 0.27 → 0.77 with the `excess` model). ARCHIVE keeps
+   UnrealBloom (its approved look); `tests/look.test.ts` pins the constant to the installed three source.
+7. Per-frame post controls (`post.flash`, `post.glitch`, `post.fade`) are not in the scene contract: the Cycles post
    stage does not apply them (legacy Cycles frames did not either).
 
 ## The grading workflow (looks)

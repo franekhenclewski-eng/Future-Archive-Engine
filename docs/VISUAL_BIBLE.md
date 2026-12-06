@@ -141,3 +141,22 @@ fails a film if any caption or graphic leaves it.
 
 Shots 1.2–7 s; hook ≤ 3 s of setup before the first line; at least 4 different shot sizes per film; cuts by
 default, dissolves for time/place changes, one white flash at the climax, slow fade at the end.
+
+## 10. Versioned style components (look library, Part 2)
+
+Everything above is the **ARCHIVE house style**: the tokens in `src/core/style.ts`, applied to every film by default.
+Part 2 adds a library of reusable, versioned style components for future productions
+([LOOK_LIBRARY.md](LOOK_LIBRARY.md)): lighting rigs ([LIGHTING.md](LIGHTING.md)), PBR materials
+([MATERIALS.md](MATERIALS.md)), atmospheres ([ATMOSPHERE.md](ATMOSPHERE.md)), camera profiles and compositions
+([CAMERA.md](CAMERA.md)), grades ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md)) and look presets that combine them.
+
+- A component is addressed as `id@MAJOR.MINOR.PATCH` and never changes once published (snapshot test); a change is a
+  new version. A production opts in with `look` in its spec (production-wide or per shot).
+- The house grade of §4 is published as the stable component `archive-legacy@1.0.0` (bit-for-bit the style.ts
+  values, tested), so a production can combine the ARCHIVE tone with other components.
+- Every other component is `experimental`. The validator refuses experimental components in ARCHIVE productions,
+  and ARCHIVE 001–003 use no look: their frames, hashes and approvals are unchanged.
+- Look shots use the same view transform (AgX or Khronos PBR Neutral) and the same grade in both renderers.
+- The style tokens of §1–§9 stay in `style.ts`; the look library holds only its own components and refers to
+  `style.ts` for the archive grade.
+

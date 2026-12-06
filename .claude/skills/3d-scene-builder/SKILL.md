@@ -52,6 +52,16 @@ Open the PNGs in `output/<id>/lookdev/` and judge against docs/VISUAL_BIBLE.md: 
 highlights (bloom threshold 0.9), no floating objects (check contact shadows), believable scale (door 2.1 m,
 desk 0.9 m). Finish with one `final` still before rendering a film.
 
+## Looks: reusable rigs, materials, atmospheres (new productions only)
+
+For a new production (never ARCHIVE 001–003) a spec can opt into versioned look components: `"look": {"preset":
+"lab-clean@1.1.0"}` (use 1.1.0 grades and looks: their bloom matches Cycles) or individual `lighting`, `atmosphere`, `camera`, `grade` refs, per production or per shot
+(docs/LOOK_LIBRARY.md). New props and sets can use the PBR presets (`pbrMaterial(ctx, findPreset('metal-brushed'))`,
+docs/MATERIALS.md); the `material-swatches` prop shows a set of them. Never edit a published component: add a new
+version and regenerate `src/core/look/snapshots.json`. Compare both renderers and each light group with
+`npx tsx src/cli/lookref.ts <id> preview --lights=S01` (docs/LIGHTING.md, docs/REFERENCE_SCENES.md); after a
+Three.js-only change add `--reuse-cycles=<earlier run dir>` to skip the Cycles renders.
+
 ## Performance budget (final quality, 4 vCPU)
 
 ≤ 1.5 s/frame for interiors. Watch: shadow-casting lights, transparent overdraw (cones, particles), texture size

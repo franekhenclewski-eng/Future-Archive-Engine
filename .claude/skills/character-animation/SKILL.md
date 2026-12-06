@@ -58,9 +58,16 @@ bend until it is in reach and look at the key. Contact numbers are in the Cycles
 in the spec pins the feet of the base stance with two-bone IK after those layers. All gated cases then stay
 within 2.2 mm (`runtime/contact.ts`). The field changes the frames of every shot with a lean or an action clip, so
 it is a creative decision per film; ARCHIVE 001–003 do not set it. Measure with
-`npx tsx src/cli/foot-contact.ts`, which reports drift and slide per foot during expected contact for 16 cases in
-both models. Still open in both models: walk (157 mm drift in the flat-foot phase), turn in place (111 mm), and the
-kneel and crouch-inspect transitions. See docs/FOOT_CONTACT.md.
+`npx tsx src/cli/foot-contact.ts`, which reports drift per foot during expected contact for 16 cases in
+models 1, 2 and 3. `"contact": 3` adds locomotion and transitions: each foot locked through the flat part of its
+stance (walk, turn in place), a lifted first step and a settle step after stopping, kneel as root motion (the body
+moves, the kneeling foot stays; the figure ends ~0.27 m further forward) and crouch with both feet held. Walk 9.1 mm,
+turn 1.7 mm, kneel and crouch 1.7 mm (models 1–2: 157 / 111 / 272 / 98 mm). Opt-in, a creative decision per film;
+check kneel framing when you turn it on. See docs/FOOT_CONTACT.md.
+
+**Tablet grip.** `grip: "read" | "carry"` next to `holding: "tablet"` (or clipboard) selects how it is held, in both
+renderers (`character/interaction.ts`, docs/TABLET_GRIP.md). Without it Three.js reads and Cycles carries (legacy;
+ARCHIVE 001–003). Name the grip whenever a shot may render in Cycles and the grip matters to the story.
 
 **Ground height.** `fae validate` checks every character's `at` and walk path against the set's floor data
 (`render/library/floors.ts`): it reports a character inside a raised tier or platform, floating above the floor,

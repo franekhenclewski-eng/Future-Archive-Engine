@@ -76,6 +76,15 @@ process (doc 09 §9.2.5).
 renderers, no grade). The report adds a table of the luminance and colour ratios per experiment against the
 baseline. These are diagnostics only: none of them changes production rendering (doc 09 §9.2.6).
 
+## Brightness and colour between renderers (looks)
+
+`npx tsx src/cli/lookref.ts <id> preview [--lights=S01,S03]` renders each shot in both renderers with and without
+its look and reports per region (characters from the object-ID matte, the set, reflective objects, directly lit and
+shadowed areas): luminance and exposure in stops, p05/p99, clipped fraction, saturation, mean colour (ΔE*ab between
+renders) and neutral-grey cast (`src/engines/qc/color-metrics.ts`, docs/COLOR_MANAGEMENT.md). `--lights` adds per
+light group renders (key, fill, rim, set, ambient) and their Cycles/Three.js ratio. Read the frames too: the numbers
+say how much, the frames say why.
+
 ## Look at the film yourself
 
 ```bash

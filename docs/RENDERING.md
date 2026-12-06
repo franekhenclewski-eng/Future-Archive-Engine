@@ -37,6 +37,13 @@ reflections go with it. Without this, reflections would glow in a blacked-out ro
 **Colour management:** linear working space, ACES Filmic tone mapping, sRGB output. The x264 delivery stream is
 tagged BT.709 limited range.
 
+**Looks (opt-in, Part 2).** A shot with a `look` ([LOOK_LIBRARY.md](LOOK_LIBRARY.md)) adds a lighting rig, an
+ambient term with an explicit occlusion factor, an atmosphere and a camera profile in `runtime/look.ts`, uses the
+grade's view transform (AgX or Khronos PBR Neutral instead of ACES Filmic) and the grade's parameters in the same
+ArchiveGrade pass. The Cycles backend applies the same view transform in Blender and the same grade to its frames
+(`cycles/grade-stage.ts`). Shots without a look are rendered exactly as before (verified: the reference suite's
+Three.js frames are byte-identical before and after Part 2).
+
 ## Determinism
 
 The same spec renders to bit-identical frames. Third-party passes that use `Math.random` (GTAO's noise

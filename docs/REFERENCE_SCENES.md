@@ -1,0 +1,144 @@
+# Cinematic reference scenes — results
+
+Ten reference scenes render the look library ([LOOK_LIBRARY.md](LOOK_LIBRARY.md)) in both renderers, before and
+after the look, and measure each by region with `src/engines/qc/color-metrics.ts`. Spec:
+`testbeds/testbed-cinematic-reference/project.json`; tool: `src/cli/lookref.ts`. Related:
+[LIGHTING.md](LIGHTING.md), [COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md), [MATERIALS.md](MATERIALS.md),
+[ATMOSPHERE.md](ATMOSPHERE.md), [CAMERA.md](CAMERA.md), [RENDERER_COMPATIBILITY.md](RENDERER_COMPATIBILITY.md).
+
+```bash
+npx tsx src/cli/lookref.ts testbed-cinematic-reference preview --lights=S01,S02,S03,S05,S09,S10
+```
+
+The reference suite is a testbed: no ARCHIVE production uses a look, and none of these frames is a production render.
+
+## The scenes
+
+| Shot | Set | What it tests | Look (1.1.0 run) |
+|---|---|---|---|
+| S01 | lab-interior | laboratory: researcher, soft overhead key, haze, neutral AgX grade | `lab-clean` |
+| S02 | control-center | suit character: operator full figure, cold key and ice rim | `cold-scifi` |
+| S03 | lab-interior | metal and glass: the six metal presets in front of the six glass presets | laboratory rig, clear air, clean camera, `cinematic-neutral` |
+| S04 | service-corridor | volumetric corridor: side key, rim, light shafts in haze | `low-key-mystery` |
+| S05 | biotech-lab | dramatic multi-light: red emergency key, amber rim, smoke | `emergency-alert` |
+| S06 | lab-interior | material close-up: fabric, rubber, polymer, carbon, composite under a warm key, f/2 | `warm-interior` |
+| S07 | control-center | depth of field and composition: over the shoulder, f/2, practical glow | `practical-glow` |
+| S08 | control-center | multi-light with reflections: two rims beside polished and brushed metal, steam | `rim-silhouette` |
+| S09 | lab-interior | direct vs indirect light: one hard key in a dark lab (Cycles adds the bounce) | `noir-contrast` |
+| S10 | station-exterior | colour grading outdoors: low sun, aerial perspective, neutral AgX grade | `exterior-day` |
+
+Per shot, at the middle frame: the shot with its look (`threejs-look`, `cycles-look`; Cycles frames through the shared
+post stage), the same shot without any look (`legacy`, the production behaviour: before), the object-ID mattes
+(characters, reflective objects), and for `--lights` shots every light group alone, raw.
+
+## Runs
+
+| Run | Looks | Cycles frames | Notes |
+|---|---|---|---|
+| `20261205-115820` | 1.0.0 (bloom model `unreal`) | rendered (preview profile, 16 samples, 540×960) | full suite, 1 h 16 min |
+| `20261206-060338` | 1.1.0 (bloom model `excess`) | reused from the run above (`--reuse-cycles`: contracts identical apart from the component names and the minor contract version) | Three.js re-rendered, 8 min |
+
+Contact sheets (Three.js left, Cycles right in each pair; S01–S05 top row, S06–S10 bottom row):
+
+- [look-1.1.0.jpg](reference-scenes/look-1.1.0.jpg): the calibrated looks.
+- [look-1.0.0.jpg](reference-scenes/look-1.0.0.jpg): the same with the 1.0.0 looks. The Three.js frames have a milky veil
+  and large halos; that is UnrealBloom.
+- [before-after-1.1.0.jpg](reference-scenes/before-after-1.1.0.jpg): per shot, legacy Three.js, legacy Cycles, look
+  Three.js, look Cycles.
+
+## Brightness and colour between the renderers
+
+Cycles / Three.js mean luminance by region, and ΔE*ab of the mean figure colour. Values are listed as legacy (no look)
+/ look 1.0.0 / look 1.1.0. A ratio of 1 means equal brightness. The last column is the look's effect on each renderer
+against its own legacy frame (Three.js 1.1.0 / Cycles).
+
+| Shot | frame | figure | set | ΔE figure | after/before Three.js / Cycles |
+|---|---|---|---|---|---|
+| S01 | 0.57 / 0.53 / 0.82 | 0.5 / 0.59 / 0.82 | 1 / 0.27 / 0.74 | 15.1 / 12.7 / 4.5 | 0.87 / 1.26 |
+| S02 | 0.44 / 0.4 / 0.67 | 0.3 / 0.42 / 0.65 | 0.6 / 0.37 / 0.7 | 19.9 / 17.5 / 7.7 | 0.84 / 1.29 |
+| S03 | 0.95 / 0.4 / 0.49 | – | – | – | 1.89 / 0.97 |
+| S04 | 1.67 / 0.66 / 0.83 | 0.42 / 0.29 / 0.41 | 2.8 / 0.79 / 0.97 | 4.3 / 10.6 / 7.0 | 4.44 / 2.2 |
+| S05 | 0.57 / 0.28 / 0.48 | 0.32 / 0.21 / 0.38 | 1.06 / 0.43 / 0.67 | 19.5 / 22.9 / 16.3 | 0.39 / 0.32 |
+| S06 | 1.14 / 0.53 / 0.62 | – | – | – | 1.17 / 0.63 |
+| S07 | 0.82 / 0.39 / 0.72 | 0.54 / 0.36 / 0.65 | 1.36 / 0.42 / 0.82 | 8.8 / 12.6 / 4.6 | 0.55 / 0.48 |
+| S08 | 1.18 / 1 / 2.15 | 0.79 / 0.61 / 1.63 | 2.22 / 1.25 / 2.38 | 2.5 / 6.7 / 5.6 | 8.09 / 14.69 |
+| S09 | 0.35 / 0.59 / 0.91 | 0.33 / 0.61 / 0.91 | 0.65 / 0.14 / 1.44 | 16.3 / 9.3 / 1.7 | 1.16 / 2.99 |
+| S10 | 1.31 / 0.91 / 1.34 | 0.75 / 0.67 / 1.11 | 6.21 / 1.58 / 1.79 | 16.4 / 9.6 / 1.9 | 1.6 / 1.64 |
+
+Consistency over the suite (mean |Δ stops| between the renderers; mean ΔE*ab):
+
+| Region | legacy | look 1.0.0 | look 1.1.0 |
+|---|---|---|---|
+| frame (10 shots) | 0.63 stops, ΔE 7.5 | 0.92, ΔE 9.7 | **0.61, ΔE 6.0** |
+| figure (8 shots) | 1.12 stops, ΔE 12.9 | 1.20, ΔE 12.7 | **0.65, ΔE 6.1** |
+| set (8 shots) | 0.90 stops, ΔE 6.9 | 1.24, ΔE 8.9 | **0.56, ΔE 4.9** |
+
+- With the 1.1.0 looks, characters and sets agree between the renderers about twice as well as the production
+  (legacy) path: half the stops and half the colour difference on the figure. That comes from the explicit rigs and
+  the shared grade. The frame mean is no better than legacy, because the legacy path's frame-level errors partly
+  cancel each other (dark figure, bright set).
+- **The 1.0.0 looks were worse than legacy**, and the reason was found by the suite: bloom. See below.
+
+## Bloom: the largest single cause of the look-mode gap
+
+S01 broken down by stage, mean luminance (frame / figure / set):
+
+| Stage | Three.js | Cycles |
+|---|---|---|
+| view transform only, no bloom | 0.149 / 0.227 / 0.041 | (solo groups agree, see LIGHTING.md) |
+| + bloom 1.0.0 (UnrealBloom) | 0.244 / 0.329 / 0.127 | 0.128 / 0.195 / 0.036 (Glare) |
+| + bloom 1.1.0 (`excess`) | 0.159 / 0.239 / 0.047 | unchanged |
+| + grade (final) 1.0.0 → 1.1.0 | 0.223 → 0.146 | 0.119 |
+
+UnrealBloom tripled the luminance of the dark set (0.041 → 0.127): its high pass keeps the whole pixel above the
+threshold, and its composite gain is 3 × strength × Σ mip factors (= 9 × strength). Blender's Glare adds strength × the
+excess over the threshold. The `excess` model ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md) finding 6) applies the Glare
+definition in Three.js. The grade math itself was checked separately on real frames: the Three.js shader and the
+shared Node stage agree within 1 code value (cinematic-neutral, teal-amber; grain off). With bleach-bypass and the
+anamorphic lens, 5.6 % of pixels differ by more than 8 (grain pattern and distortion sampling), but 8×8 block means
+agree within 2.1.
+
+## Per light group (raw: no bloom, no grade)
+
+Cycles / Three.js, frame / figure / set. The lit/shadowed columns use the full look frames (1.1.0), split by the
+key-only frame.
+
+| Shot | key | fill | rim | set lights | ambient | sun | lit set | shadowed set |
+|---|---|---|---|---|---|---|---|---|
+| S01 | 0.92 / 0.91 / 1.2 | 1.07 / 1 / 1.61 | 1.52 / 1.54 / 1.47 | 0.77 / 0.73 / 1 | 0.41 / 0.4 / 0.41 | – | 0.61 | 0.78 |
+| S02 | 0.81 / 0.7 / 1.16 | 1.09 / 1.09 / 1.1 | 1.31 / 1.35 / 1.3 | 0.66 / 0.8 / 0.6 | 0.67 / 0.62 / 0.71 | – | 0.61 | 0.87 |
+| S03 | 0.63 | 1.32 | 1.01 | 0.49 | 0.19 | – | 0.52 | 0.46 |
+| S05 | 0.33 / 0.31 / 0.38 | – | 1.66 / 1.25 / 2.42 | 1.08 / 1.16 / 1.01 | 0.7 / 0.85 / 0.52 | – | 0.41 | 1.21 |
+| S09 | 0.88 / 0.88 / 0.81 | – | – | 1.24 / 1.16 / 2.08 | 0.9 / 0.88 / 1.05 | – | 0.65 | 3 |
+| S10 | – | – | – | 0.94 / 1.34 / 0.57 | 1.39 / 0.89 / 2.14 | 1.25 / 2.1 / 0.8 | 0.76 | 3.69 |
+
+- Rig lights (key, fill, rim, sun; frame) agree within 0.6–1.7 in 12 of 13 measurements. The exception is S05's key (0.33): the emergency key
+  crosses the `smoke` volume, which absorbs it in Cycles; Three.js fog attenuates only between the surface and the
+  camera. This is the likely cause; it was not isolated.
+- Ambient is the most set-dependent term: 0.19 (closed lab, S03) to 1.39 (exterior, S10). The rig's single
+  `threejsOcclusion` cannot be right for every set ([LIGHTING.md](LIGHTING.md)).
+- Shadowed set regions are brighter in Cycles where bounce light exists (S09 3.0, S10 3.7: path-traced indirect light,
+  which Three.js does not compute). S09 was built to show exactly this.
+
+## Remaining differences, documented
+
+| Scene | Difference | Cause | Status |
+|---|---|---|---|
+| S03, S06 (no characters) | Cycles 0.49–0.62 of Three.js | ambient in a closed room (0.19) and the set's additive haze cones / glow sprites, which only Three.js draws | per-set occlusion: Part 3 recommendation |
+| S05 | Cycles 0.48; figure ΔE 16 | the key through the smoke volume (above); red saturated light through AgX in both | documented |
+| S08 | Cycles 2.15× brighter | steam with two strong rims: real in-scattering in Cycles; Three.js has only fog and particles. UnrealBloom (1.0.0) used to hide this | atmosphere calibration: Part 3 |
+| S09, S10 | Cycles brighter in shadow | bounce light (path tracing) | renderer property |
+| S04 | figure 0.41 | the figure stands in the dark between shafts; Three.js shafts are additive cones without occlusion | documented ([ATMOSPHERE.md](ATMOSPHERE.md)) |
+| S06 | composition | the f/2 close-up fills the frame with two out-of-focus spheres; it tests material response, not framing | reference scene, acceptable |
+
+## Performance and memory (preview, 4 vCPU, CPU only)
+
+| | Three.js (SwiftShader) | Cycles (CPU, 16 samples, 540×960) |
+|---|---|---|
+| one still | 5–29 s for the first still of a shot (scene load); 3–10 s per further still | scene build 2–85 s + frame 22–75 s |
+| look vs legacy | the same within noise | the same within noise (S03 and S06: 22 vs 41 s, clear air) |
+| peak memory | — (not measured per still) | 1.05–2.57 GB RSS (S07, two characters, the heaviest) |
+| full suite | 8 min (all Three.js frames, Cycles reused) | 1 h 04 min of the 1 h 16 min run (45 Cycles frames) |
+
+Looks add no measurable cost: volumes and the shared post stage are cheap at preview quality. The timings of each run
+are in `docs/benchmarks/history.jsonl` (`kind: lookref`).

@@ -13,20 +13,20 @@ Every component carries a manifest (`src/core/look/manifest.ts`): `id`, `version
 renderer support per backend (`native` | `approximate` | `none`) with a one-line note, and `status`
 (`stable` | `experimental`).
 
-| Kind | File | Library 1.0.0 |
+| Kind | File | Library 1.0.0 (1.1.0 additions in brackets) |
 |---|---|---|
 | lighting rig | `src/core/look/lighting.ts` | laboratory, industrial, emergency, cold-scifi, warm-interior, high-contrast, low-key, exterior, backlight-rim, practicals |
 | PBR material | `src/core/look/materials.ts` | 6 metals, 6 glasses, suit fabric, canvas, rubber, glossy polymer, matte plastic, carbon fibre, composite, concrete, wall paint, glazed ceramic, epoxy floor, powder coat, organic specimen |
 | atmosphere | `src/core/look/atmosphere.ts` | clear, lab-haze, industrial-dust, smoke, steam, exterior-perspective, volumetric-shafts |
 | camera | `src/core/look/camera.ts` | documentary-s35, cinema-ff-prime, vintage-anamorphic-look, clean-reference (+ composition presets) |
-| grade | `src/core/look/grade.ts` | archive-legacy (stable), neutral-reference, cinematic-neutral, teal-amber, cold-scifi, warm-interior, bleach-bypass |
-| look preset | `src/core/look/index.ts` | lab-clean, industrial-dust, emergency-alert, cold-scifi, warm-interior, noir-contrast, low-key-mystery, exterior-day, rim-silhouette, practical-glow, measurement |
+| grade | `src/core/look/grade.ts` | archive-legacy (stable), neutral-reference, cinematic-neutral, teal-amber, cold-scifi, warm-interior, bleach-bypass (1.1.0: the last five with the calibrated bloom model `excess`) |
+| look preset | `src/core/look/index.ts` | lab-clean, industrial-dust, emergency-alert, cold-scifi, warm-interior, noir-contrast, low-key-mystery, exterior-day, rim-silhouette, practical-glow, measurement (1.1.0: all but `measurement`, pointing at the 1.1.0 grades) |
 
 ## Using it in a production
 
 ```json
-{ "look": { "preset": "lab-clean@1.0.0" },
-  "shots": [ { "id": "S04", "look": { "grade": "teal-amber@1.0.0", "subject": "@researcher" } } ] }
+{ "look": { "preset": "lab-clean@1.1.0" },
+  "shots": [ { "id": "S04", "look": { "grade": "teal-amber@1.1.0", "subject": "@researcher" } } ] }
 ```
 
 - Production `look` applies to every shot; a shot's `look` overrides field by field (a shot `preset` replaces the
@@ -43,7 +43,10 @@ renderer support per backend (`native` | `approximate` | `none`) with a one-line
   a published component changes or a new one is added without updating the snapshot. Change = publish a new version.
 - The spec field is optional with no default, so specs without it keep their `scriptHash`, approvals and cache keys,
   and their payloads (test: ARCHIVE 001–003 payloads carry no look).
-- Scene contract 1.2.0 adds optional fields only; the Cycles adapter reads them only when present.
+- Scene contract 1.2.0 (looks) and 1.3.0 (tablet `grip`) add optional fields only; the Cycles adapter reads them only
+  when present.
+- Use the newest version of a component in new work. 1.1.0 grades and looks differ from 1.0.0 only by the calibrated
+  bloom (`model: 'excess'`, [REFERENCE_SCENES.md](REFERENCE_SCENES.md)); 1.0.0 stays available for specs that pin it.
 
 ## Data flow
 
