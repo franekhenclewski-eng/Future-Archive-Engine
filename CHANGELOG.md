@@ -7,6 +7,13 @@ Release notes for the repository. Each engine also keeps its own changelog in `d
 
 Nothing here changes ARCHIVE 001–003 (Three.js backend; their payloads and frames are unchanged).
 
+### Delivery colour
+- Opt-in delivery colour pipeline `delivery.color: "bt709@1.0.0"` (`src/core/delivery.ts`): converts the composed
+  BT.601 YUV to the BT.709 matrix the file is tagged with. `legacy` (absent) is byte-identical to before; the validator
+  refuses any `delivery.color` in ARCHIVE 001–003. Measured with `src/cli/colorcheck.ts` through the real encode path:
+  saturated patches from up to 18.7 ΔE to ≤ 2.5 (within 1.3 of the 8-bit floor), skin from ≤ 3.7 to ≤ 0.65, greys
+  unchanged. docs/COLOR_MANAGEMENT.md.
+
 ### Cache correctness
 - One fingerprint module for every Cycles key (`src/engines/cycles/fingerprint.ts`): scene contract, set content,
   adapter sources, the pinned MakeHuman assets (new) and the Blender version. `lookref --reuse-cycles` used to compare

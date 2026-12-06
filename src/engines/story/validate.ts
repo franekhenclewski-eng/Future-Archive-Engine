@@ -20,6 +20,7 @@ import { soundPictureIssues } from './sound-picture.js';
 import { identityIssues } from './identity.js';
 import { groundIssues } from './ground.js';
 import { lookIssues } from '../../core/look/index.js';
+import { PROTECTED_PRODUCTIONS } from '../../core/delivery.js';
 import { frontalFaceIssues } from './faces.js';
 
 import { countWords, type Issue } from './text.js';
@@ -199,6 +200,11 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
   const looks = lookIssues(spec.id, spec.look, spec.shots);
   looks.errors.forEach((m) => err(m));
   looks.warnings.forEach((m) => warn(m));
+
+  // ---------------------------------------------------------------- delivery colour pipeline (core/delivery.ts)
+  // the protected productions keep the pipeline they were made with; changing it is the owner's decision
+  if (spec.delivery?.color && (PROTECTED_PRODUCTIONS as readonly string[]).includes(spec.id))
+    err(`delivery.color "${spec.delivery.color}": the delivery colour pipeline of ${spec.id} is a decision reserved for the owner (protected production)`);
 
   // ---------------------------------------------------------------- frontal face close-ups (faces.ts)
   issues.push(...frontalFaceIssues(spec));

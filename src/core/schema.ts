@@ -11,6 +11,7 @@
  * Absolute times are derived exclusively by src/core/timeline.ts.
  */
 import { z } from 'zod';
+import { DELIVERY_COLORS } from './delivery.js';
 
 export const SCHEMA_VERSION = 1;
 
@@ -360,6 +361,16 @@ export const ProductionSpec = z.object({
    */
   animation: z
     .object({ contact: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional() })
+    .strict()
+    .optional(),
+  /**
+   * Delivery file options. Optional and without a default: a spec without it delivers exactly as before.
+   *   color  delivery colour pipeline (src/lib/media/encoding.ts DELIVERY_COLORS): 'legacy' (BT.601 pixels under a
+   *          BT.709 tag, every film before Part 3) or 'bt709@1.0.0' (pixels converted to the BT.709 matrix,
+   *          src/core/delivery.ts). The validator refuses a colour pipeline in the protected productions.
+   */
+  delivery: z
+    .object({ color: z.enum(DELIVERY_COLORS).optional() })
     .strict()
     .optional(),
   /** Look components for every shot (see LookSelection). Opt-in; ARCHIVE productions may only use stable components. */

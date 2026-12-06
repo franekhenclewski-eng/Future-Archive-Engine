@@ -22,7 +22,8 @@ How colour travels from a material or a light to the delivered file, in both ren
 | Grade | ArchiveGradeShader (display-referred) | legacy: **none**; look: the same math in Node (`src/engines/cycles/grade-stage.ts`) | legacy no; look yes |
 | Frame file | PNG 8-bit sRGB | PNG 8-bit sRGB | yes |
 | Intermediate MP4 | x264 yuv420p, swscale default matrix (BT.601), untagged | same | yes |
-| Delivery MP4 | x264 yuv420p, **tagged BT.709**, converted with the BT.601 matrix | same | see finding 1 |
+| Composition | concat/xfade, captions and graphics (libass) on the BT.601 YUV of the intermediates | same | yes |
+| Delivery MP4 | x264 yuv420p, **tagged BT.709**; `legacy`: BT.601 pixels; `bt709@1.0.0` (opt-in, Part 3): converted to the BT.709 matrix | same | see finding 1 and the delivery section |
 
 ### Findings
 
@@ -33,6 +34,7 @@ How colour travels from a material or a light to the delivered file, in both ren
    filter (`scale=out_color_matrix=bt709:out_range=tv` before the encode, and `in_color_matrix=bt601` when the
    untagged intermediates are read). It changes the delivered colours of every film, ARCHIVE 001–003 included, so it
    is **not applied** in Part 2: it is listed for approval in the Part 2 report and in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+   Part 3 adds the fix as an opt-in, versioned pipeline (`delivery.color: "bt709@1.0.0"`); see the delivery section.
 2. **Legacy view transforms differ** (ACES Filmic vs AgX MHC). Part 1 measured it as a minor cause of the renderer gap;
    it stays for ARCHIVE (its approved look). Looks choose `agx` or `neutral`, which are the same curve in both.
 3. **Legacy Cycles frames carry no grade.** Production Cycles shots of ARCHIVE stay ungraded (unchanged behaviour);
@@ -48,6 +50,78 @@ How colour travels from a material or a light to the delivered file, in both ren
    UnrealBloom (its approved look); `tests/look.test.ts` pins the constant to the installed three source.
 7. Per-frame post controls (`post.flash`, `post.glitch`, `post.fade`) are not in the scene contract: the Cycles post
    stage does not apply them (legacy Cycles frames did not either).
+
+## Delivery colour pipelines (Part 3)
+
+**Where the matrix comes from.** Every frame (Three.js and Cycles alike) is an 8-bit sRGB PNG. The per-shot
+intermediate encode (`INTERMEDIATE_ARGS`) converts RGB → YUV 4:2:0 with swscale's default matrix, BT.601, limited
+range, and writes no colour tags; decoders read untagged streams as BT.601, so the intermediates are self-consistent.
+The composition (`src/engines/editing/compose.ts`) concatenates, cross-fades, scales and burns in captions and
+graphics on that YUV without converting it, and the delivery encode (`DELIVERY_VIDEO_ARGS`) only **tags** the stream
+BT.709. A player that honours the tag decodes BT.601 numbers with the BT.709 matrix. Previews and finals share the path
+(review encode = delivery arguments with a fast preset), so drafts, previews, finals and the QC frames read from them
+are all affected in the same way; the intermediates and stills are not. The metadata is correct; the pixels are not.
+
+**The two pipelines** (`src/core/delivery.ts`, filter in `src/lib/media/encoding.ts deliveryColorFilter`):
+
+| `delivery.color` | What happens | Used by |
+|---|---|---|
+| absent / `legacy` | nothing added: BT.601 pixels under the BT.709 tag (the graph is byte-identical to Part 2) | every film before Part 3; ARCHIVE 001–003 (the validator refuses any `delivery.color` in them) |
+| `bt709@1.0.0` | the end of the composition graph adds `scale=in_color_matrix=bt601:out_color_matrix=bt709:in_range=tv:out_range=tv:flags=accurate_rnd+full_chroma_int`; matrix only (sRGB and BT.709 share primaries; the transfer tag stays `bt709` as before) | opt-in per production |
+
+Without `accurate_rnd+full_chroma_int` swscale's YUV → YUV conversion costs about 4 code values on a saturated green
+(measured: (44, 158, 75) instead of (46, 161, 78) for a (48, 160, 80) source); the colorspace filter gives the same
+result as the chosen one within 2 code values.
+
+**Measurement** (`npx tsx src/cli/colorcheck.ts <frames…>`: every input is copied first; run `output/_color/20261206-071543`,
+ffmpeg 6.1.1). Each image goes through the real path: intermediate, composition tail, delivery encode; it is decoded
+as a tag-honouring player does and compared with the source (ΔE*ab, CIE76). The *floor* is the intermediate alone (8-bit
+4:2:0 quantisation, decoded with its own matrix): no delivery can do better.
+
+| Patch | source | legacy decoded | ΔE legacy | bt709 decoded | ΔE bt709 | floor |
+|---|---|---|---|---|---|---|
+| red | 220, 30, 30 | 236, 49, 28 | 7.53 | 220, 31, 31 | 0.45 | 0.45 |
+| green | 48, 160, 80 | 39, 145, 77 | 8.06 | 46, 161, 78 | 1.71 | 1.16 |
+| cyan | 30, 190, 210 | 15, 176, 212 | 11.09 | 30, 190, 210 | 0 | 0.61 |
+| magenta | 200, 40, 180 | 211, 64, 184 | 7.88 | 199, 40, 179 | 0.47 | 0.39 |
+| yellow | 230, 210, 40 | 234, 202, 32 | 5.86 | 230, 209, 39 | 0.55 | 0.24 |
+| pure green | 0, 255, 0 | 0, 216, 0 | 18.66 | 0, 255, 1 | 0.08 | 0 |
+| emergency red | 255, 0, 0 | 255, 24, 0 | 2.16 | 254, 0, 0 | 0.37 | 0.37 |
+| teal (look grades) | 20, 120, 130 | 10, 111, 131 | 7.49 | 18, 120, 129 | 0.75 | 0.67 |
+| amber (look grades) | 230, 140, 40 | 240, 143, 34 | 5.11 | 231, 141, 38 | 1.09 | 0.79 |
+| ice rim | 150, 200, 255 | 144, 198, 255 | 1.65 | 148, 201, 252 | 2.48 | 1.17 |
+| skin light / medium / tan / deep | | | 2.25 / 3.69 / 3.02 / 3.09 | | 0.41 / 0.64 / 0.65 / 0 | 0.64 / 0 / 0.48 / 0.72 |
+| greys, white, black, shadow | | identical | 0–0.37 | identical | 0–0.37 | 0–0.37 |
+| near white / warm highlight | 245, 240, 230 / 255, 230, 200 | | 0.45 / 1.55 | | 0.45 / 0.63 | 0.67 / 0 |
+
+Ramps (mean / max ΔE across the ramp): grey 0.20 / 0.59 → 0.12 / 0.52; red 4.34 / 6.77 → 0.48 / 1.12; green
+10.58 / 18.82 → 0.47 / 1.53; skin 1.74 / 2.33 → 0.70 / 1.10. The ice rim is the one patch where legacy reads closer:
+its blue is near 255 and legacy's shift is clipped back to 255 by chance; bt709 is within 1.3 of the floor there.
+
+Rendered frames (copies; mean / 95th percentile / max ΔE per pixel):
+
+| Frame | legacy | bt709@1.0.0 | floor |
+|---|---|---|---|
+| reference S02 (Three.js, cold-scifi) | 1.42 / 3.55 / 25.9 | 1.41 / 3.45 / 24.3 | 0.89 / 2.14 / 19.7 |
+| reference S05 (Cycles, emergency red) | 1.41 / 3.26 / 25.1 | 1.35 / 3.11 / 25.9 | 0.82 / 1.75 / 15.8 |
+| reference S10 (Cycles, exterior) | 1.48 / 3.25 / 13.6 | 1.46 / 3.07 / 16.9 | 0.95 / 1.98 / 12.2 |
+| reference S01 (Three.js, laboratory) | 1.60 / 3.54 / 29.0 | 1.54 / 3.50 / 29.0 | 1.04 / 2.23 / 27.1 |
+| ARCHIVE 001 S04 still (copy) | 1.42 / 4.28 / 25.5 | 1.39 / 3.94 / 28.8 | 0.87 / 2.18 / 25.2 |
+
+The films are mostly desaturated, so the average change on real frames is small (≤ 0.06 ΔE mean, ≤ 0.34 at the 95th
+percentile); the difference is in saturated light: emergency reds, screen greens and cyans, teal/amber grades, LED
+strips. The maxima are single pixels at hard chroma edges (4:2:0 subsampling), present in both pipelines and in the
+floor. Composition with transitions, captions and graphics (ARCHIVE 001 timeline and captions, chart shots, scratch
+copy): legacy max 19.15 ΔE, bt709 max 2.29; captions and graphics render identically
+([delivery-legacy-vs-bt709.jpg](color/delivery-legacy-vs-bt709.jpg), left legacy, right bt709;
+[delivery-colorcheck-sheet.jpg](color/delivery-colorcheck-sheet.jpg): source | legacy | bt709). Tags of both files:
+`bt709 / bt709 / bt709 / tv`.
+
+**Migration for new productions** (the decision is the owner's): setting `delivery.color: "bt709@1.0.0"` changes only
+the compose stage (no shot is re-rendered); colours chosen by eye on legacy deliveries (graded on a tag-honouring
+player) will look more saturated in greens/cyans and less orange in reds than before; QC colour metrics read from the
+delivery file change accordingly. A future default would be a new spec version or a series setting, never a silent
+change of `legacy`.
 
 ## The grading workflow (looks)
 

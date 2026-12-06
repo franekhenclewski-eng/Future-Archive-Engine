@@ -7,8 +7,9 @@ because they change delivered films.
 
 - **Approval — delivery colour matrix.** Delivery MP4s are tagged BT.709 but converted with swscale's default BT.601
   matrix: saturated colours shift on players that honour the tag (ΔE*ab 10.4 on a green test patch; greys are not
-  affected). The one-filter fix changes every film, ARCHIVE 001–003 included, so it is not applied
-  ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md), finding 1).
+  affected). Part 3 adds the fix as the opt-in pipeline `delivery.color: "bt709@1.0.0"` (measured: saturated patches
+  from up to 18.7 to ≤ 2.5 ΔE). It is not the default and the validator refuses it in ARCHIVE 001–003; making it the
+  default for new productions is the owner's decision ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md)).
 - Legacy Three.js (ACES Filmic) and legacy Cycles (AgX Medium High Contrast) keep different view transforms and
   legacy Cycles frames carry no grade. Only look shots use one curve and one grade in both.
 - Per-frame post controls (`post.flash`, `post.glitch`, `post.fade`) are not applied to Cycles frames.

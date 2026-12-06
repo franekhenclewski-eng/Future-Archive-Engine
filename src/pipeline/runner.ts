@@ -398,6 +398,7 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
           outFile: finalFile,
           size: { width: spec.format.width, height: spec.format.height },
           encode: opts.quality === 'final' ? 'delivery' : 'review',
+          color: spec.delivery?.color,
           log,
         });
         fs.copyFileSync(path.join(dirs.edit, 'captions.srt'), finalFile.replace(/\.mp4$/, '.srt'));

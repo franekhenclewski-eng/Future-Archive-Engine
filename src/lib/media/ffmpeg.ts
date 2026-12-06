@@ -6,18 +6,21 @@ export interface RunResult {
   code: number;
   stdout: string;
   stderr: string;
+  /** raw stdout, only with `binary` (stdout is then empty) */
+  stdoutBuffer?: Buffer;
 }
 
-export function run(cmd: string, args: string[], opts: { input?: Buffer | string; allowFail?: boolean } = {}): Promise<RunResult> {
+export function run(cmd: string, args: string[], opts: { input?: Buffer | string; allowFail?: boolean; binary?: boolean } = {}): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     const p = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
+    const chunks: Buffer[] = [];
     let stderr = '';
-    p.stdout.on('data', (d) => (stdout += d));
+    p.stdout.on('data', (d: Buffer) => (opts.binary ? chunks.push(d) : (stdout += d)));
     p.stderr.on('data', (d) => (stderr += d));
     p.on('error', reject);
     p.on('close', (code) => {
-      const r = { code: code ?? -1, stdout, stderr };
+      const r: RunResult = { code: code ?? -1, stdout, stderr, ...(opts.binary ? { stdoutBuffer: Buffer.concat(chunks) } : {}) };
       if (code !== 0 && !opts.allowFail) reject(new Error(`${cmd} exited ${code}\n${stderr.slice(-3000)}`));
       else resolve(r);
     });
