@@ -828,7 +828,13 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
           const k = smoothstep(0, 1, settle.u);
           const from = settle.from[s];
           const lift = from.ankle.distanceTo(now[s].ankle) > 0.03 ? 0.06 * Math.sin(Math.PI * settle.u) : 0;
-          targets[s] = { ankle: from.ankle.clone().lerp(now[s].ankle, k).setY(from.ankle.y + (now[s].ankle.y - from.ankle.y) * k + lift), quat: from.quat.clone().slerp(now[s].quat, k) };
+          targets[s] = {
+            ankle: from.ankle
+              .clone()
+              .lerp(now[s].ankle, k)
+              .setY(from.ankle.y + (now[s].ankle.y - from.ankle.y) * k + lift),
+            quat: from.quat.clone().slerp(now[s].quat, k),
+          };
           w[s] = 1;
           contactNow[s] = lift === 0;
         } else if (lock) {

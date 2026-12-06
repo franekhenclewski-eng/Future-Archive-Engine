@@ -16,8 +16,10 @@
  * renderer against itself before/after the look.
  *
  * --reuse-cycles: take a Cycles frame from an earlier run instead of rendering it when that run's scene contract for
- *   the same shot and variant is identical apart from `look.refs` (the component names): e.g. after a Three.js-only
- *   change such as a bloom model, whose contract does not differ. Reused frames are listed in the report.
+ *   the same shot and variant is identical apart from `look.refs` (the component names) and the minor contract
+ *   version (minor versions only add optional fields): e.g. after a Three.js-only change such as a bloom model, whose
+ *   contract does not differ. It does not compare the Blender adapter code: use it only across changes that cannot
+ *   affect the reused shots. Reused frames are listed in the report.
  *
  * Output: output/<project>/lookref/<run>/ (frames, per-shot sheets, look.jpg, before-after.jpg, report.json); unless
  * --no-history one summary line is appended to docs/benchmarks/history.jsonl. One Blender process at a time.
@@ -90,8 +92,10 @@ function withoutLook(spec: ProductionSpec): ProductionSpec {
 
 /** A scene contract without the component names: equal = the same Cycles frame (--reuse-cycles). */
 function contractForReuse(c: Record<string, unknown>): string {
-  const copy = JSON.parse(JSON.stringify(c)) as { look?: { refs?: unknown } };
+  const copy = JSON.parse(JSON.stringify(c)) as { contractVersion?: string; look?: { refs?: unknown } };
   if (copy.look) delete copy.look.refs;
+  // minor contract versions only add optional fields: the same fields mean the same frame
+  if (copy.contractVersion) copy.contractVersion = copy.contractVersion.split('.')[0];
   return JSON.stringify(copy);
 }
 

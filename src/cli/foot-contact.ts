@@ -113,9 +113,7 @@ for (const c of CASES) {
   const bad3 = over(d);
   failed ||= bad2 || bad3;
   const mark = (p: Array<'L' | 'R'>) => (p.length === 2 ? '*' : p.length ? `*${p.join('')}` : ' ');
-  console.log(
-    `${c.name.padEnd(36)} ${f(a).padEnd(15)} ${(f(b) + ' ' + mark(b.planted)).padEnd(18)} ${f(d)} ${mark(d.planted)}${bad2 ? '  FAIL model 2' : ''}${bad3 ? '  FAIL model 3' : ''}`,
-  );
+  console.log(`${c.name.padEnd(36)} ${f(a).padEnd(15)} ${(f(b) + ' ' + mark(b.planted)).padEnd(18)} ${f(d)} ${mark(d.planted)}${bad2 ? '  FAIL model 2' : ''}${bad3 ? '  FAIL model 3' : ''}`);
 }
 console.log(`\n* gated feet (*L / *R: that foot only): each must stay within ${DRIFT_LIMIT * 1000} mm during expected contact in that model`);
 if (json) fs.writeFileSync(json, JSON.stringify({ driftLimit: DRIFT_LIMIT, rows }, null, 2));

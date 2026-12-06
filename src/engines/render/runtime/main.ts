@@ -203,7 +203,23 @@ async function load(payload: RuntimeShot) {
   // same field of view has a shorter real focal length and deeper focus — expressed as the equivalent f-stop
   const fStop = (cam.fStop ?? lens?.fStop ?? defaultFStop(cam.size)) * (lens ? 36 / Math.max(...lens.sensor) : 1);
   const exposureBias = 2 ** (lk?.grade?.exposureBias ?? 0);
-  current = { ctx, rig, post, fps: payload.fps, lights, probe, hemis, noAmbient: !!payload.experiment?.noAmbient, focus, fStop, matte, matteMode: payload.experiment?.matte === 'reflective' ? 'reflective' : 'characters', look, exposureBias, solo: payload.experiment?.solo ?? null };
+  current = {
+    ctx,
+    rig,
+    post,
+    fps: payload.fps,
+    lights,
+    probe,
+    hemis,
+    noAmbient: !!payload.experiment?.noAmbient,
+    focus,
+    fStop,
+    matte,
+    matteMode: payload.experiment?.matte === 'reflective' ? 'reflective' : 'characters',
+    look,
+    exposureBias,
+    solo: payload.experiment?.solo ?? null,
+  };
   // evaluate once so shaders compile with real light counts
   step(0);
   r.compile(ctx.scene, rig.camera);
