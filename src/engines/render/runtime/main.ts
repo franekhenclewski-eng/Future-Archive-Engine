@@ -25,6 +25,7 @@ import { createCameraRig, type CameraRigRuntime } from './camera.js';
 import { createPost, type PostChain } from './post.js';
 import { dofAperture, defaultFStop } from './optics.js';
 import { createEnvironmentProbe, type EnvironmentProbe } from './probe.js';
+import { inscatterOptions } from './inscatter.js';
 import { prng } from '../../../core/math.js';
 import { lookPost } from '../../../core/look/grade.js';
 import { POST_CONTROLS } from '../library/catalog.js';
@@ -185,6 +186,7 @@ async function load(payload: RuntimeShot) {
     raw: payload.post === 'raw' || payload.post === 'shadow-plate' || payload.post === 'matte',
     ungraded: payload.post === 'ungraded',
     ...(gradeSpec ? { grade: gradeSpec } : {}),
+    ...inscatterOptions(lk, payload.experiment?.inscatter),
   });
   const probe = payload.quality.envMap ? createEnvironmentProbe(r, ctx, lk?.probeCap ?? 'occluded') : null;
   const lights: THREE.Light[] = [];

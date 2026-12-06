@@ -120,6 +120,19 @@ def light_energy(ls):
     return 0.0
 
 
+FALLOFF = {'lights': 0, 'mismatched': []}
+
+
+def note_falloff(ls):
+    """Cycles' lamps fall off as 1/d² without range: list the point/spot lights the contract draws otherwise."""
+    if ls['type'] not in ('point', 'spot'):
+        return
+    FALLOFF['lights'] += 1
+    decay = ls.get('decay', 2)
+    if abs(decay - 2) > 1e-6 or ls.get('distance', 0) > 0:
+        FALLOFF['mismatched'].append({'id': ls['id'], 'decay': decay, 'distance': ls.get('distance', 0)})
+
+
 def make_light(ls):
     t = ls['type']
     kind = {'point': 'POINT', 'spot': 'SPOT', 'directional': 'SUN', 'rect': 'AREA'}[t]
@@ -151,6 +164,7 @@ def apply_lights(samples):
         for ls in s['lights']:
             if ls['type'] != 'hemisphere' and ls['id'] not in objs:
                 objs[ls['id']] = make_light(ls)
+                note_falloff(ls)
     for s in samples:
         fr = s['frame'] + 1
         present = {ls['id']: ls for ls in s['lights']}
@@ -639,6 +653,8 @@ def main():
         'buildSeconds': round(build_s, 1),
         'buildStages': stages,
         'buildCache': build_cache,
+        # contract 1.4.0: point/spot lights whose Three.js falloff Cycles does not reproduce (falloff.ts)
+        'falloff': {'lights': FALLOFF['lights'], 'mismatched': len(FALLOFF['mismatched']), 'examples': FALLOFF['mismatched'][:6]},
         'frameSeconds': times,
         'identities': identities,
         'contactMaxMm': round(max(contact_log) * 1000, 1) if contact_log else None,

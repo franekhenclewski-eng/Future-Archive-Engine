@@ -5,7 +5,7 @@
  *   npx tsx src/cli/lookref.ts [project=testbed-cinematic-reference] [quality=preview] [S01 S02 ...]
  *                              [--lights=S01,S09 [--groups=ambient,set]] [--no-legacy] [--no-history] [--reuse-cycles=<run dir>]
  *                              [--ambient-occlusion=<0..1 | set@x.y.z>] [--atmosphere=<id@x.y.z>] [--shaft-scale=<x>] [--falloff]
- *                              [--probe-cap=unoccluded]
+ *                              [--probe-cap=unoccluded] [--falloff-model=<id@x.y.z>] [--inscatter=<strength>]
  *
  * Per shot, at the middle frame:
  *   threejs-look / cycles-look      the shot with its spec `look` (Cycles frames through the shared post stage)
@@ -25,6 +25,9 @@
  * --shaft-scale: every Three.js render multiplies the atmosphere's light-shaft strength (experiment shaftScale).
  * --falloff: the set solo also in Three.js with physical decay (set-decay2) and without range cut-off (set-physical).
  * --probe-cap=unoccluded: every shot's look gets `probeCap: "unoccluded"` for the run only (runtime/probe.ts).
+ * --falloff-model: every shot's look uses this set-light falloff model for the run only (src/core/look/falloff.ts).
+ * --inscatter: every Three.js render adds the screen-space in-scattering pass at this strength (experiment inscatter,
+ *   runtime/inscatter.ts); combine with --shaft-scale=0 to drop the additive shaft cones it replaces.
  * --reuse-cycles takes a comma-separated list of runs; a frame comes from the first with the same inputs.
  * --reuse-cycles: take a Cycles frame from an earlier run instead of rendering it when every input of that frame is
  *   unchanged (src/engines/cycles/fingerprint.ts cyclesReuseKey): the scene contract apart from `look.refs` (the
@@ -80,6 +83,10 @@ const FALLOFF = !!flag('--falloff');
 /** --probe-cap=unoccluded: every shot's look gets this probeCap (the spec on disk is unchanged) */
 const PROBE_CAP = flag('--probe-cap')?.split('=')[1];
 if (PROBE_CAP !== undefined && PROBE_CAP !== 'unoccluded') throw new Error('--probe-cap: only "unoccluded"');
+/** --falloff-model=<id@version>: every shot's look uses this falloff model (the spec on disk is unchanged) */
+const FALLOFF_MODEL = flag('--falloff-model')?.split('=')[1];
+/** --inscatter=<strength>: every Three.js render adds the in-scattering pass (experiment inscatter) */
+const INSCATTER = flag('--inscatter') ? Number(flag('--inscatter')!.split('=')[1]) : undefined;
 const [project = 'testbed-cinematic-reference', q = 'preview', ...only] = argv.filter((a) => !a.startsWith('--'));
 const quality = q as QualityName;
 const log = new Logger('lookref');
@@ -105,6 +112,7 @@ async function main() {
   if (AMBIENT_OCCLUSION !== undefined) for (const s of spec.shots) s.look = { ...s.look, ambientOcclusion: AMBIENT_OCCLUSION };
   if (ATMOSPHERE) for (const s of spec.shots) s.look = { ...s.look, atmosphere: ATMOSPHERE };
   if (PROBE_CAP) for (const s of spec.shots) if (s.look || spec.look) s.look = { ...s.look, probeCap: 'unoccluded' };
+  if (FALLOFF_MODEL) for (const s of spec.shots) s.look = { ...s.look, falloff: FALLOFF_MODEL };
   const legacySpec = withoutLook(spec);
   const timeline = buildTimeline(spec);
   const shots = spec.shots.filter((s) => !only.length || only.includes(s.id));
@@ -130,6 +138,8 @@ async function main() {
     ...(ATMOSPHERE ? { atmosphere: ATMOSPHERE } : {}),
     ...(SHAFT_SCALE !== undefined ? { shaftScale: SHAFT_SCALE } : {}),
     ...(PROBE_CAP ? { probeCap: PROBE_CAP } : {}),
+    ...(FALLOFF_MODEL ? { falloffModel: FALLOFF_MODEL } : {}),
+    ...(INSCATTER !== undefined ? { inscatter: INSCATTER } : {}),
     commit: execSync('git rev-parse --short HEAD').toString().trim(),
     ...benchMeta(blender.version),
     shots: {},
@@ -149,7 +159,8 @@ async function main() {
       const look = resolveLook(spec.look, shot.look, shot.environment.template);
       const still = async (s: ProductionSpec, name: string, post: 'full' | 'raw' | 'matte', experiment?: LightingExperiment) => {
         const t0 = Date.now();
-        const exp: LightingExperiment | undefined = SHAFT_SCALE !== undefined ? { ...experiment, shaftScale: SHAFT_SCALE } : experiment;
+        const extra = { ...(SHAFT_SCALE !== undefined ? { shaftScale: SHAFT_SCALE } : {}), ...(INSCATTER !== undefined ? { inscatter: INSCATTER } : {}) };
+        const exp: LightingExperiment | undefined = Object.keys(extra).length ? { ...experiment, ...extra } : experiment;
         const [f] = await renderStills(s, [{ shotId: id, time: frame / fps }], QUALITY[quality], path.join(dir, name), log, shotModels(s, id, models), post, exp);
         tm.threejsMs.push(Date.now() - t0);
         const png = path.join(dir, `${name}.png`);

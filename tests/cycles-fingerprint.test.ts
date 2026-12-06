@@ -108,7 +108,7 @@ describe('cycles fingerprint: production frame key', () => {
 });
 
 describe('cycles fingerprint: lookref --reuse-cycles key', () => {
-  const contract = { contractVersion: '1.3.0', look: { refs: { grade: 'teal-amber@1.0.0' }, exposure: 1 }, samples: [{ lights: [{ type: 'spot', intensity: 10 }] }] };
+  const contract = { contractVersion: '1.4.0', look: { refs: { grade: 'teal-amber@1.0.0' }, exposure: 1 }, samples: [{ lights: [{ type: 'spot', intensity: 10 }] }] };
   const facts = { source: 's1', assets: 'a1', blender: '4.5.17' };
 
   function withSet<T>(fn: (set: string) => T): T {

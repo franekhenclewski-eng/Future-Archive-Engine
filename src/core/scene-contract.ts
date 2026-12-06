@@ -15,7 +15,7 @@
 import { z } from 'zod';
 import { Vec3 } from './schema.js';
 
-export const SCENE_CONTRACT_VERSION = '1.3.0';
+export const SCENE_CONTRACT_VERSION = '1.4.0';
 
 /** Costume systems the cinematic (Blender) character builder implements. */
 export const CINEMATIC_SYSTEMS = ['sealed-suit'] as const;
@@ -72,7 +72,13 @@ export const LightSample = z.object({
   position: Vec3,
   /** Unit direction the light points (spot/directional/rect). */
   direction: Vec3.optional(),
+  /** Point/spot range cut-off in metres (0 = none). Cycles' lamps have no range (falloff contract, src/core/look/falloff.ts). */
   distance: z.number().optional(),
+  /**
+   * Since 1.4.0: point/spot distance-decay exponent as the Three.js light uses it. Cycles' lamps always fall off with
+   * exponent 2; the adapter reports every light it cannot reproduce (render report `falloff`). Absent = 2.
+   */
+  decay: z.number().min(0).optional(),
   /** Spot cone half-angle in radians and penumbra 0..1. */
   angle: z.number().optional(),
   penumbra: z.number().optional(),

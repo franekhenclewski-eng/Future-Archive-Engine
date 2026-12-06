@@ -20,6 +20,7 @@ renderer support per backend (`native` | `approximate` | `none`) with a one-line
 | atmosphere | `src/core/look/atmosphere.ts` | clear, lab-haze, industrial-dust, smoke, steam, exterior-perspective, volumetric-shafts |
 | camera | `src/core/look/camera.ts` | documentary-s35, cinema-ff-prime, vintage-anamorphic-look, clean-reference (+ composition presets) |
 | grade | `src/core/look/grade.ts` | archive-legacy (stable), neutral-reference, cinematic-neutral, teal-amber, cold-scifi, warm-interior, bleach-bypass (1.1.0: the last five with the calibrated bloom model `excess`) |
+| falloff (Part 4) | `src/core/look/falloff.ts` | authored (stable, the legacy behaviour), physical (experimental) |
 | look preset | `src/core/look/index.ts` | lab-clean, industrial-dust, emergency-alert, cold-scifi, warm-interior, noir-contrast, low-key-mystery, exterior-day, rim-silhouette, practical-glow, measurement (1.1.0: all but `measurement`, pointing at the 1.1.0 grades) |
 
 ## Using it in a production
@@ -39,6 +40,12 @@ renderer support per backend (`native` | `approximate` | `none`) with a one-line
   in (0, 1], or `"set@1.0.0"` for the value measured for the shot's environment (`src/core/look/occlusion.ts`,
   [LIGHTING.md](LIGHTING.md#ambient-calibration-part-3)). It needs a lighting rig, changes only Three.js (Cycles
   occludes world light with the geometry) and is refused in ARCHIVE productions.
+- `falloff` (optional, no default, Part 4): a falloff model `id@version` for the set's own point and spot lights
+  ([LIGHTING.md](LIGHTING.md#light-falloff-contract-part-4)). It is not part of any preset and needs no rig.
+- `probeCap: "unoccluded"` (optional, no default, Part 4) applies the environment probe's cap before the Three.js
+  ambient factor, so Cycles' probe light no longer depends on that factor
+  ([LIGHTING.md](LIGHTING.md#environment-probe-cap-part-4)). It needs a lighting rig and is refused in ARCHIVE
+  productions.
 
 ## Immutability: shared components cannot silently change a production
 
@@ -47,7 +54,7 @@ renderer support per backend (`native` | `approximate` | `none`) with a one-line
   a published component changes or a new one is added without updating the snapshot. Change = publish a new version.
 - The spec field is optional with no default, so specs without it keep their `scriptHash`, approvals and cache keys,
   and their payloads (test: ARCHIVE 001–003 payloads carry no look).
-- Scene contract 1.2.0 (looks) and 1.3.0 (tablet `grip`) add optional fields only; the Cycles adapter reads them only
+- Scene contract 1.2.0 (looks), 1.3.0 (tablet `grip`) and 1.4.0 (light `decay`, falloff contract) add optional fields only; the Cycles adapter reads them only
   when present.
 - Use the newest version of a component in new work. 1.1.0 grades and looks differ from 1.0.0 only by the calibrated
   bloom (`model: 'excess'`, [REFERENCE_SCENES.md](REFERENCE_SCENES.md)); 1.0.0 stays available for specs that pin it.

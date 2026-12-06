@@ -78,8 +78,12 @@ export function sampleFrame(s: DescribeState, frame: number): FrameSample {
       out.angle = round(sp.angle);
       out.penumbra = round(sp.penumbra);
       out.distance = sp.distance;
+      out.decay = round(sp.decay);
     }
-    if (type === 'point') out.distance = (l as THREE.PointLight).distance;
+    if (type === 'point') {
+      out.distance = (l as THREE.PointLight).distance;
+      out.decay = round((l as THREE.PointLight).decay);
+    }
     if (type === 'hemisphere') out.groundColor = v3((l as THREE.HemisphereLight).groundColor);
     lights.push(out);
   });

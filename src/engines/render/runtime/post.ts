@@ -13,6 +13,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { grade } from '../../../core/style.js';
+import { InScatterPass, type InScatterOptions } from './inscatter.js';
 
 /** High pass of the 'excess' bloom model: the radiance above the luminance threshold, hue kept (Cycles Glare). */
 const EXCESS_HIGH_PASS = /* glsl */ `
@@ -120,14 +121,29 @@ export function createPost(
     ungraded?: boolean;
     /** a look's grade and lens (src/core/look/grade.ts); absent = the ARCHIVE grade of style.ts */
     grade?: { params: GradeParams; bloom: BloomSpec };
+    /** screen-space in-scattering (runtime/inscatter.ts); absent = none, the scene target keeps no depth texture */
+    inscatter?: InScatterOptions;
   },
 ): PostChain {
-  const rt = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples });
+  const rt = new THREE.WebGLRenderTarget(width, height, {
+    type: THREE.HalfFloatType,
+    samples,
+    ...(opts.inscatter ? { depthTexture: new THREE.DepthTexture(width, height) } : {}),
+  });
   const composer = new EffectComposer(renderer, rt);
   composer.setPixelRatio(1);
   composer.setSize(width, height);
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
+  let inscatter: InScatterPass | null = null;
+  if (opts.inscatter) {
+    const lights: THREE.Light[] = [];
+    scene.traverse((o) => {
+      if ((o as THREE.Light).isLight) lights.push(o as THREE.Light);
+    });
+    inscatter = new InScatterPass(scene, camera, lights, width, height, opts.inscatter);
+    composer.addPass(inscatter.captureDepth());
+  }
   let ao: GTAOPass | null = null;
   if (opts.ao) {
     // half-resolution AO keeps the CPU (SwiftShader) cost acceptable; radius in metres (contact + corner darkening)
@@ -137,6 +153,7 @@ export function createPost(
     ao.blendIntensity = 0.9;
     composer.addPass(ao);
   }
+  if (inscatter) composer.addPass(inscatter);
   let dof: BokehPass | null = null;
   if (opts.dof) {
     dof = new BokehPass(scene, camera, { focus: 3, aperture: 0, maxblur: 0.012 });
@@ -198,6 +215,7 @@ export function createPost(
       composer.dispose();
       rt.dispose();
       ao?.dispose();
+      inscatter?.dispose();
       dof?.dispose();
       bloom.dispose();
     },

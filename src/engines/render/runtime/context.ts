@@ -66,6 +66,8 @@ export interface LightingExperiment {
   noCutoff?: true;
   /** multiplier on the atmosphere's Three.js light-shaft strength (calibration of shafts against Cycles in-scatter) */
   shaftScale?: number;
+  /** Three.js in-scattering pass at this strength (runtime/inscatter.ts), in place of the profile's `inscatter` */
+  inscatter?: number;
   /** with post 'matte': draw the reflective set surfaces white instead of the characters (runtime/matte.ts) */
   matte?: 'reflective';
 }

@@ -9,6 +9,13 @@
  */
 import type { ComponentMeta } from './manifest.js';
 
+/**
+ * Distance (m) at which the Cycles volume is matched to the FogExp2 transmittance: σ = density² · this. Mirrored in
+ * src/engines/cycles/blender/render_contract.py (FOG_MATCH_DISTANCE; tests/inscatter.test.ts checks they agree) and
+ * used by the Three.js in-scattering pass (runtime/inscatter.ts).
+ */
+export const FOG_MATCH_DISTANCE = 6;
+
 export interface ParticleLayer {
   mode: 'dust' | 'snow' | 'rain';
   count: number;
@@ -28,6 +35,11 @@ export interface AtmosphereProfile extends ComponentMeta {
   particles: ParticleLayer[];
   /** Additive light-shaft cones on rig spot lights in Three.js (Cycles makes shafts from the volume). */
   shafts: number;
+  /**
+   * Three.js screen-space single scattering (runtime/inscatter.ts) at this strength (1 = the physical estimate with
+   * the volume's parameters); absent = none (every 1.0.0 profile).
+   */
+  inscatter?: number;
 }
 
 const meta = (id: string, description: string, notes: string) =>

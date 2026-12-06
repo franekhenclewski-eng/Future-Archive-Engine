@@ -175,6 +175,110 @@ What this shows:
   is below the cap and Cycles is unchanged to four decimals of mean luma. A fix (export the uncapped level) would
   change Cycles' exterior frames and is left as a finding.
 
+## Light falloff contract (Part 4)
+
+The Part 3 finding above (S03/S06: the set lights' falloff, not haze) is now an explicit, versioned contract. A new
+look component kind, `falloff` (`src/core/look/falloff.ts`), describes how the sets' own point and spot lights lose
+intensity with distance. Both renderers follow it:
+
+| Model | Three.js set lights | Cycles | Status |
+|---|---|---|---|
+| `authored@1.0.0` (= no model: every existing production) | their own `decay` 1.3–1.8 and range | 1/d², no range (the documented gap) | stable |
+| `physical@1.0.0` | decay 2, no range, intensity × k per light | 1/d², no range (the scaled intensity, from the contract) | experimental |
+
+`k` matches each changed light to its authored light at a reference distance: the distance to the subject's chest
+(look subject, else the first character, else the camera target, 1.35 m above the ground point). When the subject
+is beyond the first half of the light's range, half the range is used instead, so a lamp that only lights its own
+corner keeps its pool rather than being switched off. The distance is at least 0.5 m. Because 1/d² is steeper than
+the authored decay, the light is brighter than authored nearer the lamp and darker farther away, and it no longer
+stops at the range. Look rig lights are already physical and never change.
+
+- **Opt-in:** `look.falloff: "physical@1.0.0"` at production or shot level. It is not part of any preset and needs
+  no lighting rig. The validator refuses it in ARCHIVE productions (experimental).
+- **Contract 1.4.0:** every point/spot light carries its `decay`. The Cycles adapter lists the lights whose falloff it
+  cannot reproduce in the render report (`falloff: {lights, mismatched, examples}`), so a remaining gap is reported
+  rather than silent. Under `physical@1.0.0` that list is empty.
+
+**Evidence** (`lookref S03 S06 --lights=S03,S06 --groups=set --falloff-model=physical@1.0.0`, run
+`20261206-115317`, against `20261206-085147`, preview). Cycles / Three.js:
+
+| Shot | Set solo: authored | Set solo: physical@1.0.0 | Set solo without additive elements | Look frame: authored → physical |
+|---|---|---|---|---|
+| S03 lab | 0.49 | **0.86** | 0.51 → **0.89** | 0.49 → **0.64** |
+| S06 lab | 0.51 | **0.89** | 0.53 → **0.93** | 0.62 → **0.79** |
+
+Three.js frame luminance moves by about 1 %: set solo 0.0365 → 0.0354 (S03) and 0.0566 → 0.0570 (S06); look frame
+0.0871 → 0.0865 and 0.0795 → 0.0802. Cycles' look frame rises by 30 % (0.0428 → 0.0557, 0.0494 → 0.0637), because it
+now receives the intensity that lights the subject as the set was lit.
+
+![S03 and S06: Three.js authored, Three.js physical, Cycles authored, Cycles physical](reference-scenes/falloff-physical.jpg)
+
+*Sheet, per row: Three.js authored, Three.js `physical@1.0.0`, Cycles authored, Cycles `physical@1.0.0`.*
+
+- **What it fixes.** The renderers' set light is within 7–14 % instead of off by half. This is done without
+  darkening the sets, which was the cost of the Part 3 experiment (decay 2 at the authored intensity:
+  Three.js set 0.0161 instead of 0.0365). The Three.js frames are visibly the same picture.
+- **What remains.** The set solo is not at 1.0 (0.86–0.93), because one scale per light matches only at one
+  distance. The look frame (0.64, 0.79) also contains the rig and the remaining renderer differences
+  (docs/RENDERER_COMPATIBILITY.md).
+- **Recommendation:** use `physical@1.0.0` for new productions that render in both backends, or that will move
+  between them. Keep `authored` (the default) for everything existing. Making it a default is decision F in
+  docs/engine-evaluation/PART4_DECISIONS.md and needs approval.
+
+## Environment probe cap (Part 4)
+
+The Three.js environment probe's level is `min(0.6, hemisphere total × gain)` (gain 0.5 exterior, 0.35 interior;
+`runtime/probe.ts`, cap `PROBE_CAP`). The cap came in with the probe and was never documented. A scan of every scene
+contract in the reference suites shows where it binds:
+
+| Environment | Contracts | Largest uncapped level | Frames at the cap |
+|---|---|---|---|
+| biotech-lab | 2 | 0.22 | 0 % |
+| control-center | 4 | 0.12 | 0 % |
+| lab-interior | 14 | 0.05 | 0 % |
+| service-corridor | 2 | 0.17 | 0 % |
+| station-exterior | 1 | **0.74** | **100 %** |
+
+The cap binds only in the bright exterior, where it limits the reflections on visors and metal. The Part 3 finding
+was that Cycles' world light is the exported probe level × `ambientScale` (1 / the look's Three.js occlusion
+factor). Below the cap the factor cancels; at the cap it does not, so Cycles' probe light grows by 1 / factor.
+
+**Opt-in fix: `look.probeCap: "unoccluded"`.** The cap is applied to the level *before* the occlusion factor, so
+Cycles gets `min(0.6, unoccluded level)` whatever the factor. Three.js renders exactly as before. Without a factor
+(no look, factor 1) the two modes are identical (`probeLevels`, tests/probe-cap.test.ts). Absent means the legacy cap,
+which every existing production uses. The validator refuses `probeCap` in ARCHIVE productions, though they use no
+look and could not be affected.
+
+**Evidence** (`lookref S10 --probe-cap=unoccluded`, run `20261206-114945`, against `20261206-110444`, preview):
+
+| S10, look frame | Before | After |
+|---|---|---|
+| exported probe (linear RGB) | 0.163, 0.224, 0.292 | 0.147, 0.201, 0.263 (×0.9 = the factor) |
+| Cycles luminance: frame / figure / set | 0.1168 / 0.0828 / 0.2225 | 0.1141 / 0.0809 / 0.2175 (−2.3 %) |
+| Cycles / Three.js: frame / figure / set | 1.34 / 1.11 / 1.79 | 1.31 / 1.08 / 1.75 |
+| Three.js | — | unchanged |
+
+![S10: Three.js, Cycles before, Cycles with probeCap unoccluded](reference-scenes/probe-cap.jpg)
+
+*Sheet: Three.js; Cycles with the legacy cap; Cycles with `probeCap: "unoccluded"`.*
+
+- The change is small (2 %), as expected: the probe is a minor share of the light even outdoors. It removes a
+  dependency of Cycles on a Three.js-only calibration factor. It does not close the S10 gap.
+- **The larger S10 gap is the sky, a new finding.** The exterior's sky dome is a ShaderMaterial (gradient, stars,
+  aurora). The contract cannot export it (`skipped` in the set report), so Cycles shows its world colour, a flat
+  light grey, where Three.js draws a night sky. That accounts for most of the "set" ratio of 1.75. Fix options:
+  export the dome with a standard emissive substitute (`userData.exportMaterial`, gradient without the stars), or
+  give the Cycles world a camera-ray background colour. Neither is applied: both change Cycles exterior frames, and
+  ARCHIVE 001 has an exterior shot (Three.js only, so it is unaffected either way).
+- **Three.js determinism check.** Two renders at the same commit are identical (0 differing pixels, run
+  `20261206-115406` against `20261206-114945`). Against the Part 3 run, 684 pixels differ at one shadow edge under
+  the helmet (max 26 code values). The cause is the identity model, which was rebuilt because the builder sources
+  changed (the cache key includes them). A fresh build has the same faces in a different order (docs/PERFORMANCE.md,
+  "Scene-build cache"), and the shadow map rasterises edge pixels differently. With the build cache, later identity
+  exports reuse one build.
+- **Recommendation:** safe without approval as an opt-in. Making it the default for future look versions is
+  part of decision F (lighting contract) in docs/engine-evaluation/PART4_DECISIONS.md.
+
 ## The set-light gap: falloff, not haze (Part 3, isolated)
 
 Part 2 read the set-light difference of S03/S06 (Cycles about 0.5× Three.js) from the frames and attributed it to
