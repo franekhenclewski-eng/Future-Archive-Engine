@@ -3,6 +3,20 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## 0.10.0 — Stage 2 Part I: universal character system foundations (unreleased)
+
+Nothing renders differently and no production reads the new modules. ARCHIVE 001–003 unchanged.
+
+- `src/engines/character/system/` (character engine 2.6.0): character specification schema 1.0.0, anthropometric
+  foundation `fae-anthro@1.0.0` calibrated on the MakeHuman P0 measurements, plausibility ranges, building-block
+  registry (layers, regions, sockets, palettes, per-backend builds), layered fingerprints with approval records and
+  variants, lossless bridge from the legacy library (all 11 identity hashes unchanged), prop/grip-site/hold model
+  with feasibility per hand size and contact on box/cylinder/sphere, asset licence policy, character gate C1–C15.
+  CLI `src/cli/character.ts`; example `config/characters/example-senior-biotechnologist.json`;
+  `tests/character-system.test.ts`. docs/character-system/.
+- Stage 1 review (docs/engine-evaluation/STAGE1_REVIEW.md): gap classification, the S02 glint flicker cause
+  measured (unresolved, fix needs approval), temporal-metric plan, intentional-effect proposal, open decisions.
+
 ## 0.9.0 — Part 4: Part III remediation, production-ready rendering system (unreleased)
 
 Nothing here changes ARCHIVE 001–003: they use no look, so the probe cap and falloff options never reach them, and

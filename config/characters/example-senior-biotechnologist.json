@@ -1,0 +1,38 @@
+{
+  "schema": "1.0.0",
+  "identity": { "id": "example-senior-biotechnologist", "name": "Senior Biotechnologist (example)", "version": "0.1.0" },
+  "narrative": {
+    "role": "Senior biotechnologist",
+    "occupation": "Biotechnology research",
+    "description": "Senior biotechnologist working in an advanced underground research facility. Tall, lean build, realistic human proportions, professional laboratory protective suit, layered technical clothing, gloves, integrated equipment and dark reflective visor.",
+    "setting": "Underground research facility",
+    "traits": ["precise", "unhurried"]
+  },
+  "body": {
+    "height": 1.88,
+    "build": 0.2,
+    "muscularity": 0.45,
+    "frame": 0.55,
+    "age": 52,
+    "posture": "upright",
+    "variation": { "legLength": 0.6, "armLength": 0.4, "neckLength": 0.5, "handSize": 0.3 }
+  },
+  "head": {
+    "face": "covered",
+    "structure": { "faceLength": 0.8, "cheekbones": 0.6, "jawWidth": -0.4 },
+    "hair": { "style": "short", "color": "#5a5550" },
+    "skin": { "tone": "#a87a5c" }
+  },
+  "wardrobe": [
+    {
+      "component": "outfit-biosuit@1.0.0",
+      "colors": { "primary": "#c9cdc8", "secondary": "#3a4046", "accent": "#1f7f86", "trousers": "#c9cdc8", "boots": "#202326" },
+      "marking": "BIO-LAB 3"
+    },
+    { "component": "gloves-work@1.0.0", "colors": { "main": "#2a3a3e" } },
+    { "component": "headgear-helmet-visor@1.0.0", "params": { "visor": "mirrored" } }
+  ],
+  "equipment": [{ "component": "gear-oxygen-pack@1.0.0" }, { "component": "gear-harness@1.0.0" }, { "component": "gear-badge@1.0.0" }],
+  "motion": { "gait": 0.93 },
+  "generation": { "seed": 48213, "generator": "1.0.0" }
+}

@@ -1,0 +1,27 @@
+/**
+ * Universal character system, Stage 2 Part I foundations (docs/character-system/README.md). Renderer-independent and
+ * opt-in: nothing in a production uses it yet, and it changes no existing character, renderer or film.
+ */
+export * from './spec.js';
+export * from './anthropometry.js';
+export {
+  COMPONENTS,
+  REGIONS,
+  LAYERS as GARMENT_LAYERS,
+  SOCKETS,
+  component,
+  refOf as componentRef,
+  type CharacterComponent,
+  type ComponentKind,
+  type Region,
+  type Layer,
+  type Socket,
+  type BuildSupport,
+  type ParamDef,
+} from './components.js';
+export * from './fingerprint.js';
+export { fromLegacy, toLegacy, legacyIssues, seedOf, LEGACY_GENERATOR } from './legacy.js';
+export { resolve, bodySockets, drawSkeletalForm, rng, BACKENDS, type CharacterAssembly, type ResolvedItem, type AssemblyIssue, type BuildReport, type Backend } from './representation.js';
+export * from './props.js';
+export * from './gate.js';
+export * from './assets.js';

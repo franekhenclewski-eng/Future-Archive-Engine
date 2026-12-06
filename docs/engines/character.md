@@ -9,8 +9,13 @@ gear), the walk solver, and the in-browser rig and clips.
 |---|---|
 | `characters`, `CharacterDef`, `OUTFIT_BASES`, `HEADGEAR`, `GEAR` | the character library (part of every render cache key that shows the character) |
 | `evaluateLocomotion`, `footstepTimes`, `STEP_LENGTH`, `DEFAULT_WALK_SPEED` | deterministic walk solver; the audio engine places footsteps from it |
+| `characterSystem` | Stage 2 character system namespace (`system/index.ts`): spec schema, `resolve`, proportions, fingerprints, props, gate |
 
 `./runtime/*` (rig, outfits, clips) is imported only by the render runtime bundle.
+
+`./system/*` is the Stage 2 universal character system: specification schema, proportions, building blocks,
+layered fingerprints, props and holds, character gate. Pure TypeScript, no renderer imports, used by
+`src/cli/character.ts` only; no production reads it yet. See [../character-system/README.md](../character-system/README.md).
 
 ## Dependencies
 
@@ -27,6 +32,10 @@ clip id (logged as a browser error for that shot).
 
 ## Changelog
 
+- 2.6.0 + contract 1.5.0 — `characterSystem` (namespace export of `system/`): character specification schema 1.0.0, anthropometric foundation
+  `fae-anthro@1.0.0`, building-block registry, layered fingerprints with approvals and variants, lossless bridge
+  from the legacy library (all 11 identity hashes unchanged), prop/hold model with contact on any shape, asset
+  licence policy, character gate C1–C15; CLI `src/cli/character.ts`. Opt-in: nothing renders differently.
 - 2.5.0 + contract 1.4.0 — foot contact model 2 (`runtime/contact.ts`, spec `animation.contact: 2`, opt-in):
   feet captured in the base stance (idle + locomotion + seat) and pinned with two-bone IK after actions and the
   reach lean; `solveTwoBone` and `rotateTo` moved to `runtime/ik.ts`; the controller publishes the expected contact

@@ -147,6 +147,8 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
   function drives the rig in the browser and the footstep sounds in Node, so steps are frame-accurate.
 - `runtime/character.ts` — procedural rig (joint hierarchy, lathe/tube body parts), clips (idle, walk, type,
   reach, recoil, stare, crouch-inspect), 0.4 s cross-fades, look-at layer, held props (flashlight with light).
+- `system/` — Stage 2 universal character system (spec, proportions, building blocks, fingerprints, props, gate),
+  renderer-independent and not yet wired into productions. See [character-system/README.md](character-system/README.md).
 
 ### `src/engines/audio`
 DSP primitives → procedural SFX library (`sfx.ts`) → music cue generator (`music.ts`) → narration (`narration.ts`,

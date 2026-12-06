@@ -81,10 +81,16 @@ because they change delivered films.
   and 19.2 (8-bit luma), with 7 reversals larger than 0.5 in 54 frames. It stays under the 0.3-stop jump limit;
   shot QC reports popping at the helmet's glint. A tile analysis of the decoded frames locates it: the alternating
   (second-difference) energy is 8–13 in the tiles holding the rim glint on the helmet and its bloom halo, against a
-  median of 0.18 elsewhere. Likely cause, **not proven**: specular aliasing, where a sub-pixel highlight on a curved
-  glossy surface changes from frame to frame, amplified by bloom. Usual remedies would be specular anti-aliasing
-  (roughness widened by normal variance) or temporal anti-aliasing. Both change how every glossy surface renders, so
-  they belong behind a versioned opt-in and a sequence test. ARCHIVE films do not use this look. ([SHOT_QC.md](SHOT_QC.md))
+  median of 0.18 elsewhere. **Cause measured (Stage 2 Part I):**
+  - the frame-level flicker is the bloom: without bloom the frame mean varies by 0.03;
+  - its source is specular aliasing of a sub-pixel highlight on the brim edge: 2×2 supersampling cuts it 8× before
+    bloom;
+  - bloom amplifies what remains: with supersampling the bloomed flicker falls only 2.3×.
+
+  Still **unresolved**. The candidate remedies (a versioned bloom input clamp, specular AA, a supersampling profile)
+  change how glossy surfaces render and need approval
+  ([engine-evaluation/STAGE1_REVIEW.md](engine-evaluation/STAGE1_REVIEW.md#3-the-s02-helmet-glint-flicker-threejs)).
+  ARCHIVE films do not use this look. ([SHOT_QC.md](SHOT_QC.md))
 - Shot QC is a report, not a production gate. Intersections, missing shadows, reflection and material correctness,
   and texture stretching are not automated; the report lists them for human review ([SHOT_QC.md](SHOT_QC.md)).
 - The reference library has no dedicated spaceship or industrial set. The control centre and the corridor plant

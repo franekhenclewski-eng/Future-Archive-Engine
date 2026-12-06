@@ -84,9 +84,10 @@ strength of metrics alone.
 
 **Found:** an open temporal defect in Three.js. Under an orbiting camera (temporal testbed S02, high tier), the
 helmet's rim glint and its bloom halo flicker; the frame mean oscillates 16.5–19.2. The flicker is confined to the
-glint's tiles. Specular aliasing amplified by bloom is likely but not proven, and the defect is not fixed: a fix
-changes every glossy surface and needs an opt-in version and a sequence test
-([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)).
+glint's tiles. The Stage 2 Part I ablation measured the cause: specular aliasing of a sub-pixel highlight, amplified
+by bloom. Supersampling reduces the flicker but does not remove it. The defect is not fixed: a fix changes every
+glossy surface and needs an opt-in version and a sequence test
+([engine-evaluation/STAGE1_REVIEW.md](engine-evaluation/STAGE1_REVIEW.md#3-the-s02-helmet-glint-flicker-threejs)).
 
 **Gaps:** reflection-specific and character-region temporal metrics; DOF pumping; motion blur (off). No person has
 reviewed the sequences in motion yet (J).
@@ -214,6 +215,7 @@ document):
 - whether the frames are convincing (A);
 - whether the sequences hold up in motion (B);
 - whether the remaining Three.js–Cycles differences are acceptable per scene (A, D);
-- the opt-in decisions A–F in [engine-evaluation/PART4_DECISIONS.md](engine-evaluation/PART4_DECISIONS.md).
+- the opt-in decisions A–F in [engine-evaluation/PART4_DECISIONS.md](engine-evaluation/PART4_DECISIONS.md), and the
+  six open decisions in [engine-evaluation/STAGE1_REVIEW.md](engine-evaluation/STAGE1_REVIEW.md#9-open-decisions-all-six-remain-open).
 
 Until then this criterion is open, and Stage 1 is not complete.

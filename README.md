@@ -165,6 +165,9 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTUR
 - [docs/SHOT_QC.md](docs/SHOT_QC.md) — per-shot frame and sequence QC, four finding classes, human review
 - [docs/HYBRID_ARCHITECTURE.md](docs/HYBRID_ARCHITECTURE.md) — Three.js primary, Cycles per shot: contracts, adapters, caches, OpenUSD evaluation
 - [docs/ACCEPTANCE_GATE.md](docs/ACCEPTANCE_GATE.md) — the visual quality acceptance gate A–J: evidence and status
+  ([Stage 1 review](docs/engine-evaluation/STAGE1_REVIEW.md): gaps, the S02 glint flicker, open decisions)
+- [docs/character-system/README.md](docs/character-system/README.md) — Stage 2 universal human character system:
+  specs, proportions, building blocks, identity and versioning, props and holds, character gate (foundations only)
 - [docs/REFERENCE_LIBRARY.md](docs/REFERENCE_LIBRARY.md) — the master reference scenes: coverage, versions, traceable changes, regression check
 - [docs/RENDER_BASELINE.md](docs/RENDER_BASELINE.md) — reference scene suite: both backends, settings, timings, memory
   (history in `docs/benchmarks/history.jsonl`)

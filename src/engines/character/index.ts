@@ -10,3 +10,5 @@ export { seatedLegs, seatedShoulder, HIP_ABOVE_SEAT, REACH_LEAN, reachLean, reac
 export { measureFootContact, type FootSample, type FootContactResult } from './foot-contact.js';
 export { DIGITS, boxSdf, digitContact, gripContacts, gripVerdict, nearestFace, type Digit, type DigitContact, type GripContacts, type GripSample, type BoardFace } from './grip-measure.js';
 export { TABLET_GRIPS, LEGACY_TABLET_GRIP, tabletGrip, type TabletGrip, type GripContract } from './interaction.js';
+/** Stage 2 universal character system (renderer-independent; not used by productions yet). docs/character-system/. */
+export * as characterSystem from './system/index.js';

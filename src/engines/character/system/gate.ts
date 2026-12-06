@@ -1,0 +1,110 @@
+/**
+ * Character Visual Acceptance Gate (docs/character-system/VISUAL_QUALITY.md): the criteria a generated character
+ * must meet, what evidence each one takes, and what can be checked today.
+ *
+ * Statuses:
+ *   pass / fail       measured now, from the assembly (structure and proportions only)
+ *   not-measured      the measurement is designed but needs built geometry or renders (planned per Part)
+ *   blocked           depends on a Stage 1 decision or on the Stage 1 human review (criterion J)
+ *   needs-review      only a person can judge it
+ * The verdict is never "accepted": at best a character is ready for a person's review. Passing structural checks
+ * says nothing about how the character looks.
+ */
+import type { CharacterAssembly } from './representation.js';
+import { holdIssues, prop } from './props.js';
+
+export type GateStatus = 'pass' | 'fail' | 'not-measured' | 'blocked' | 'needs-review';
+
+export interface GateCriterion {
+  id: string;
+  title: string;
+  /** how it will be measured (automated, on geometry, on renders) or judged */
+  method: string;
+}
+
+export const CHARACTER_GATE: GateCriterion[] = [
+  { id: 'C1', title: 'Overall human proportions', method: 'joint-centre ratios and indices inside adult ranges (anthropometry.ts); on built geometry: measured P0 skeleton vs the representation' },
+  { id: 'C2', title: 'Anatomical plausibility', method: 'proportions (now); joint limits, mass distribution and surface anatomy on built geometry (planned)' },
+  { id: 'C3', title: 'Silhouette', method: 'object-ID matte in P0 and reference poses; silhouette distinctness against the other characters of a production (planned)' },
+  { id: 'C4', title: 'Geometry integrity', method: 'manifold, no degenerate faces, normals, triangle budget per quality tier (planned, on the built asset)' },
+  { id: 'C5', title: 'Clothing structure and fit', method: 'layers and regions (now); body–garment penetration and gap in reference poses (planned)' },
+  { id: 'C6', title: 'Equipment placement', method: 'sockets and exclusivity (now); attachment distance to the body surface in reference poses (planned)' },
+  { id: 'C7', title: 'Material quality', method: 'Stage 1 PBR presets only (now: references resolve); material review sheet under the reference lights (needs review)' },
+  { id: 'C8', title: 'Hands and feet', method: 'hand and foot proportions (now); finger joint ranges and foot contact (foot-contact.ts) on renders (planned)' },
+  { id: 'C9', title: 'Hand-prop contact and grip', method: 'hold feasibility for this hand (now, props.ts); per-digit gap and penetration on built hands (shapeContacts, as the tablet grip)' },
+  { id: 'C10', title: 'Pose compatibility', method: 'reference pose set (P0, reach, sit, kneel, walk) without penetration or collapse (planned)' },
+  { id: 'C11', title: 'Close-up quality', method: 'close-up review sheet (needs review)' },
+  { id: 'C12', title: 'Lighting compatibility', method: 'Stage 1 reference scenes with the character: exposure, readability, colour (blocked until Stage 1 lighting is accepted)' },
+  { id: 'C13', title: 'Renderer consistency', method: 'parity suite on the character (parity.ts) against known Three.js/Cycles gaps (blocked until Stage 1 J)' },
+  { id: 'C14', title: 'Temporal consistency', method: 'shot QC and per-region temporal stability on the figure matte (planned; Stage 1 temporal metrics)' },
+  { id: 'C15', title: 'Human visual review', method: 'a person reviews the character sheet, poses and close-ups and records an approval (fingerprint.ts)' },
+];
+
+export interface GateResult {
+  criterion: GateCriterion;
+  status: GateStatus;
+  evidence: string[];
+}
+
+export interface GateOptions {
+  /** props the character must hold in production: `prop@version` and hold id */
+  holds?: Array<{ prop: string; hold: string }>;
+  /** Stage 1 human review (criterion J) has been accepted */
+  stage1Accepted?: boolean;
+}
+
+export function characterGate(a: CharacterAssembly, opts: GateOptions = {}): { results: GateResult[]; verdict: 'not-ready' | 'ready-for-review'; summary: string } {
+  const byArea = (...areas: string[]) => a.issues.filter((i) => areas.includes(i.area) && i.severity === 'error').map((i) => i.message);
+  const status = (errors: string[], planned = true): GateStatus => (errors.length ? 'fail' : planned ? 'not-measured' : 'pass');
+  const results: GateResult[] = [];
+  const push = (id: string, s: GateStatus, evidence: string[]) => results.push({ criterion: CHARACTER_GATE.find((c) => c.id === id)!, status: s, evidence });
+
+  const prop1 = byArea('proportions');
+  push('C1', prop1.length ? 'fail' : 'pass', prop1.length ? prop1 : [`${a.body.proportions.foundation}: every joint-centre ratio and index inside the adult ranges`]);
+  push('C2', prop1.length ? 'fail' : 'not-measured', prop1.length ? prop1 : ['proportions plausible; surface anatomy needs built geometry']);
+  push('C3', 'not-measured', ['needs the built asset and its matte']);
+  push('C4', 'not-measured', ['needs the built asset']);
+  const layering = byArea('layering', 'component', 'palette', 'param', 'coverage', 'face');
+  push('C5', status(layering), layering.length ? layering : ['layers and regions consistent; fit needs built geometry']);
+  const sockets = byArea('socket');
+  push('C6', status(sockets), sockets.length ? sockets : ['sockets consistent; attachment distance needs built geometry']);
+  const mats = byArea('material');
+  push('C7', mats.length ? 'fail' : 'needs-review', mats.length ? mats : ['material references resolve; quality is judged on a review sheet']);
+  push('C8', prop1.some((m) => /hand|foot/.test(m)) ? 'fail' : 'not-measured', [`hand ${a.body.proportions.segments.hand} m, foot ${a.body.proportions.segments.foot} m`]);
+  const holdErrors: string[] = [];
+  const holdWarnings: string[] = [];
+  for (const h of opts.holds ?? []) {
+    const p = prop(h.prop);
+    if (!p) {
+      holdErrors.push(`unknown prop ${h.prop}`);
+      continue;
+    }
+    for (const i of holdIssues(p, h.hold, a.body.proportions.segments.hand)) (i.severity === 'error' ? holdErrors : holdWarnings).push(i.message);
+  }
+  push(
+    'C9',
+    holdErrors.length ? 'fail' : 'not-measured',
+    holdErrors.length ? holdErrors : [...holdWarnings, opts.holds?.length ? `${opts.holds.length} hold(s) feasible for this hand; contact needs built hands` : 'no holds requested'],
+  );
+  push('C10', 'not-measured', ['needs the built asset and the reference pose set']);
+  push('C11', 'needs-review', ['close-up sheet']);
+  push('C12', opts.stage1Accepted ? 'not-measured' : 'blocked', [
+    opts.stage1Accepted ? 'run the Stage 1 reference scenes with the character' : 'Stage 1 lighting and the human review (J) are not accepted yet',
+  ]);
+  push('C13', opts.stage1Accepted ? 'not-measured' : 'blocked', [
+    opts.stage1Accepted ? 'run the parity suite on the character' : 'Stage 1 criterion J is open; known Three.js/Cycles gaps are documented',
+  ]);
+  push('C14', 'not-measured', ['needs animated renders and the per-region temporal metrics']);
+  push('C15', 'needs-review', ['a person reviews and records an approval']);
+
+  const failed = results.filter((r) => r.status === 'fail');
+  const open = results.filter((r) => r.status !== 'pass' && r.status !== 'fail');
+  // ready-for-review only when nothing structural fails and every automatable criterion has evidence: not reachable
+  // until the planned geometry and render measurements exist, which is the honest state of Part I
+  const verdict = failed.length === 0 && open.every((r) => r.status === 'needs-review') ? 'ready-for-review' : 'not-ready';
+  return {
+    results,
+    verdict,
+    summary: `${results.filter((r) => r.status === 'pass').length} pass, ${failed.length} fail, ${open.length} open (${open.map((r) => `${r.criterion.id} ${r.status}`).join(', ')})`,
+  };
+}
