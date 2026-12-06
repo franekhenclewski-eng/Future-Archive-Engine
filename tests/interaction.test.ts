@@ -72,15 +72,37 @@ describe('tablet grip contract', () => {
     const src = fs.readFileSync('src/engines/cycles/blender/grip.py', 'utf8');
     const lines = src.split('\n');
     const flexKeys = [...(src.match(/READ_FLEX = \{([^}]*)\}/)?.[1] ?? '').matchAll(/(\d+):/g)].map((m) => +m[1]);
-    const names: string[] = [];
-    for (const [k, l] of lines.entries()) {
-      // loop variables come from this line or the loops just above it
+    // loop variables come from this line or the loops just above it
+    const loopRanges = (k: number) => {
       const line = lines.slice(Math.max(0, k - 3), k + 1).join(' ');
       const ranges: Record<string, number[]> = {};
       for (const m of line.matchAll(/for (\w), \w+ in READ_FLEX\.items\(\)/g)) ranges[m[1]] = flexKeys;
       for (const m of line.matchAll(/for (\w), \w+ in zip\(\(([\d, ]+)\)/g)) ranges[m[1]] = m[2].split(',').map(Number);
       for (const m of line.matchAll(/for (\w) in range\((\d+), (\d+)\)/g)) ranges[m[1]] = Array.from({ length: +m[3] - +m[2] }, (_, k) => +m[2] + k);
       for (const m of line.matchAll(/for (\w) in \(([\d, ]+)\)/g)) ranges[m[1]] = m[2].split(',').map(Number);
+      return ranges;
+    };
+    // a helper's parameters take the values its call sites pass from their loops (e.g. _lift_finger(rig, s, i, ...))
+    const params: Record<string, string[]> = {};
+    for (const m of src.matchAll(/^def (\w+)\(([^)]*)\)/gm)) params[m[1]] = m[2].split(',').map((a) => a.trim().split('=')[0]);
+    const paramRanges: Record<string, Record<string, number[]>> = {};
+    for (const [k, l] of lines.entries()) {
+      if (/^\s*def /.test(l)) continue;
+      for (const m of l.matchAll(/\b(\w+)\(([^()]*)\)/g)) {
+        if (!params[m[1]]) continue;
+        const ranges = loopRanges(k);
+        m[2].split(',').forEach((arg, p) => {
+          const r = ranges[arg.trim()];
+          const name = params[m[1]][p];
+          if (r && name) (paramRanges[m[1]] ??= {})[name] = [...new Set([...(paramRanges[m[1]]?.[name] ?? []), ...r])];
+        });
+      }
+    }
+    const names: string[] = [];
+    let fn = '';
+    for (const [k, l] of lines.entries()) {
+      fn = l.match(/^def (\w+)/)?.[1] ?? (/^\S/.test(l) ? '' : fn);
+      const ranges = { ...(paramRanges[fn] ?? {}), ...loopRanges(k) };
       for (const m of l.matchAll(/f'([a-z]+[a-z0-9{}-]*)\.\{s\}'/g)) {
         let expanded = [m[1]];
         for (const v of Object.keys(ranges)) if (m[1].includes(`{${v}}`)) expanded = expanded.flatMap((t) => ranges[v].map((x) => t.replaceAll(`{${v}}`, String(x))));
