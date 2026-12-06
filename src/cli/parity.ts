@@ -1,7 +1,8 @@
 /**
  * Cross-renderer parity check for the shared cinematic identities.
  *
- *   npx tsx src/cli/parity.ts [project=testbed-material-parity] [quality=preview] [S01:1 S02:1 ...] [--own-pose] [--lighting]
+ *   npx tsx src/cli/parity.ts [project=testbed-material-parity] [quality=preview] [S01:1 S02:1 ...] [--own-pose] [--lighting] [--strict]
+ *   npx tsx src/cli/parity.ts --verdict=<run dir>     classify an earlier run's report.json again (no rendering)
  *
  * For each listed shot (default: every shot at 1 s) it renders, at one frame and the same camera and light:
  *
@@ -42,7 +43,13 @@
  *
  * Output: output/<project>/parity/<run>/ (one directory per run; earlier runs are kept) with every frame, a
  * side-by-side sheet and a matte overlay (grey both, red Cycles only, green Three.js only) per shot and report.json
- * (metrics, failures and the limits used). Exit code 1 when any total comparison fails its limits. Uses Blender (one process at a time) and the Three.js runtime; ignores feature flags.
+ * (metrics, failures and the limits used). Uses Blender (one process at a time) and the Three.js runtime; ignores feature flags.
+ *
+ * Verdict (src/engines/qc/parity-verdict.ts, docs/BENCHMARKING.md): every metric of every comparison is classified
+ * as pass, known (a documented gap in config/parity-known.json, no worse than recorded), resolved (a recorded gap
+ * that now passes: remove the record), regression (worse than recorded) or new (an unexplained failure). The limits
+ * are unchanged. Exit code 1 when a total comparison has a regression or a new failure, or a comparison errors;
+ * `--strict` exits 1 on any total failure, known or not (the behaviour before the categories).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,12 +64,27 @@ import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt, renderStills } from '../engines/render/host/index.js';
 import { PY_DIR, buildSceneContract, chooseDevice, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
 import type { LightingExperiment } from '../engines/render/index.js';
-import { compareRenders, matteMask, setLuminanceRatio, regionLuminance, type RenderSet, type RgbImage } from '../engines/qc/index.js';
+import {
+  PARITY_LIMITS,
+  classifyComparison,
+  compareRenders,
+  matteMask,
+  parseKnownGaps,
+  regionLuminance,
+  setLuminanceRatio,
+  summariseVerdicts,
+  type MetricVerdict,
+  type ParityMetric,
+  type RenderSet,
+  type RgbImage,
+} from '../engines/qc/index.js';
 import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
 
 const args = process.argv.slice(2);
 const ownPose = args.includes('--own-pose');
 const lighting = args.includes('--lighting');
+const strict = args.includes('--strict');
+const verdictRun = args.find((a) => a.startsWith('--verdict='))?.split('=')[1];
 const [project = 'testbed-material-parity', q = 'preview', ...reqArgs] = args.filter((a) => !a.startsWith('--'));
 
 /**
@@ -128,7 +150,6 @@ async function main() {
   await ensureRuntimeBuilt(log);
   const session = await RuntimeSession.open(QUALITY[quality], log);
   const report: Record<string, unknown> = { project, quality, profile: profile.name, runId, models, poseSource: ownPose ? 'own' : 'threejs', shots: {} };
-  let failed = 0;
   try {
     for (const r of reqs) {
       const [id, t] = r.split(':');
@@ -270,8 +291,6 @@ async function main() {
       // silhouette overlay of the renderer pair: grey both, red Cycles only, green Three.js only
       await maskOverlay(img.cyclesMatte, img.threejsMatte, path.join(out, `${tag}_matte-overlay.png`));
       (report.shots as Record<string, unknown>)[id] = { frame, cast: shot.characters.map((c) => c.cast), poseSource: poseReport, ...res };
-      const total = res.total as { failures?: unknown[]; error?: string };
-      if (total.error || total.failures?.length) failed++;
       // the renderer pairs; the lighting table (no metrics of its own) was printed above
       for (const [k, v] of Object.entries(res).filter(([key]) => key !== 'lighting')) {
         const x = v as {
@@ -299,10 +318,57 @@ async function main() {
     }
   } finally {
     await session.close();
+    const ok = verdict(report);
     fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+    if (!ok) process.exitCode = 1;
   }
   console.log(`report: ${path.relative(process.cwd(), path.join(out, 'report.json'))}`);
-  if (failed) process.exitCode = 1;
+}
+
+const PAIRS = ['total', 'renderer', 'material'] as const;
+
+/**
+ * Classify every comparison of a parity report against the known gaps, print one line per failing metric and return
+ * whether the run is acceptable: no regression or new failure in a total comparison and no error (any total failure
+ * with --strict). The verdict is also written into the report (`verdict`).
+ */
+function verdict(report: Record<string, unknown>): boolean {
+  const known = parseKnownGaps(JSON.parse(fs.readFileSync(path.join(paths.root, 'config', 'parity-known.json'), 'utf8')), Object.keys(PARITY_LIMITS));
+  const shots = report.shots as Record<string, Record<string, { metrics?: Record<ParityMetric, number>; limits?: typeof PARITY_LIMITS; error?: string }>>;
+  const out: Record<string, Record<string, { counts: Record<string, number>; metrics: MetricVerdict[] } | { error: string }>> = {};
+  let ok = true;
+  console.log(`\nparity verdict (${known.length} known gap(s) in config/parity-known.json; limits unchanged${strict ? '; --strict' : ''})`);
+  for (const [shot, res] of Object.entries(shots)) {
+    out[shot] = {};
+    for (const pair of PAIRS) {
+      const x = res[pair];
+      if (!x) continue;
+      if (x.error || !x.metrics) {
+        out[shot][pair] = { error: x.error ?? 'no metrics' };
+        if (pair === 'total') ok = false;
+        console.log(`  ${shot} ${pair.padEnd(8)} ERROR ${x.error ?? 'no metrics'}`);
+        continue;
+      }
+      const v = classifyComparison({ project: String(report.project), quality: String(report.quality), shot, pair }, x.metrics, x.limits ?? PARITY_LIMITS, known);
+      const s = summariseVerdicts(v);
+      out[shot][pair] = { counts: s.counts, metrics: v.filter((m) => m.category !== 'pass') };
+      if (pair === 'total' && (strict ? s.counts.known + s.counts.regression + s.counts.new > 0 : !s.acceptable)) ok = false;
+      const flagged = v.filter((m) => m.category !== 'pass');
+      console.log(
+        `  ${shot} ${pair.padEnd(8)} ${flagged.length ? flagged.map((m) => `${m.metric}=${m.value.toFixed(3)} ${m.category.toUpperCase()}${m.known ? ` (recorded ${m.known.value}, run ${m.known.run})` : ''}`).join('; ') : 'pass'}`,
+      );
+    }
+  }
+  report.verdict = { knownGaps: 'config/parity-known.json', strict, acceptable: ok, shots: out };
+  console.log(`  verdict: ${ok ? 'acceptable' : 'NOT acceptable'} (exit code ${ok ? 0 : 1}; renderer/material pairs are reported, the total pair decides)`);
+  return ok;
+}
+
+if (verdictRun) {
+  const file = path.join(verdictRun, 'report.json');
+  const report = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+  const ok = verdict(report);
+  process.exit(ok ? 0 : 1);
 }
 
 main().catch((e) => {
