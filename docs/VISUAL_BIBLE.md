@@ -84,6 +84,9 @@ Rules:
   - no colour shift over 2.5 a\*b\* between frames;
   - something in every frame sharp (Laplacian variance ≥ 12 in the sharpest tile);
   - a figure separates from its background (contrast ≥ 0.12 across its matte edge).
+- **Reference scenes do not drift unnoticed (Part 4).** `referenceQc` in `style.ts`: a re-render of a reference
+  scene that moves a region's mean luminance by more than 5 % or its mean colour by more than 2 ΔE is a change to
+  record, not noise ([REFERENCE_LIBRARY.md](REFERENCE_LIBRARY.md)).
 - **Faces are visible where the shot is about a face.** Close and reaction shots must show an unoccluded face.
   The runtime projects every character at 25/50/75 % of the shot, and QC blocks production when no face is
   visible.

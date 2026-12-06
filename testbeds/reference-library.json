@@ -1,0 +1,401 @@
+{
+  "version": "1.0.0",
+  "entries": [
+    {
+      "id": "lab",
+      "version": "1.0.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S01",
+      "covers": [
+        "lab",
+        "character"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
+      "kind": "lookref",
+      "configHash": "be45a72bf24a3c20",
+      "limitations": [
+        "Static figure; motion is covered by temporal-walk."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "suit-character",
+      "version": "1.0.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S02",
+      "covers": [
+        "character",
+        "spaceship",
+        "rim"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
+      "kind": "lookref",
+      "configHash": "ec7f8cdbe1564ec8",
+      "limitations": [
+        "No spaceship set exists: the sci-fi control-centre interior stands in for one.",
+        "Ice rim is 0.8 ΔE off in the bt709 colour check (docs/COLOR_MANAGEMENT.md)."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "metal-glass",
+      "version": "1.0.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S03",
+      "covers": [
+        "metal",
+        "glass",
+        "lab"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
+      "kind": "lookref",
+      "configHash": "47ea67f692b21cf0",
+      "limitations": [
+        "Set light falloff differs between the renderers unless falloff physical@1.0.0 is used (docs/LIGHTING.md)."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "volumetric-corridor",
+      "version": "1.0.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S04",
+      "covers": [
+        "corridor",
+        "dark",
+        "deep-atmosphere"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
+      "kind": "lookref",
+      "configHash": "f53eb8deb72d5e5e",
+      "limitations": [
+        "Three.js shafts are cones unless the in-scattering pass is opted in (docs/ATMOSPHERE.md)."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "emergency-smoke",
+      "version": "1.0.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S05",
+      "covers": [
+        "smoke-steam",
+        "high-contrast"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
+      "kind": "lookref",
+      "configHash": "5dfc9dd56928153e",
+      "limitations": [
+        "Three.js is about twice as bright as Cycles on this shot from the lighting, not the smoke (docs/ATMOSPHERE.md)."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "material-closeup",
+      "version": "1.0.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S06",
+      "covers": [
+        "material-closeup"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
+      "kind": "lookref",
+      "configHash": "153f369d2c4c93b9",
+      "limitations": [
+        "Set light falloff differs between the renderers unless falloff physical@1.0.0 is used."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "dof-composition",
+      "version": "1.0.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S07",
+      "covers": [
+        "character"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
+      "kind": "lookref",
+      "configHash": "bbfc3cbe8e78a39c",
+      "limitations": [
+        "Bokeh shape differs between the renderers (docs/CAMERA.md)."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "rim-steam-metal",
+      "version": "1.0.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S08",
+      "covers": [
+        "rim",
+        "smoke-steam",
+        "metal",
+        "deep-atmosphere"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
+      "kind": "lookref",
+      "configHash": "7252e3b3a8237faf",
+      "limitations": [
+        "Steam veil: Three.js has no in-scattering unless opted in; with it the veil is too strong under authored falloff (docs/ATMOSPHERE.md)."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "direct-indirect",
+      "version": "1.0.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S09",
+      "covers": [
+        "high-contrast",
+        "indirect-light",
+        "dark"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
+      "kind": "lookref",
+      "configHash": "980e310a37d17cbc",
+      "limitations": [
+        "Three.js computes no bounce light; the difference to Cycles is the subject of this scene."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "exterior-grade",
+      "version": "1.0.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S10",
+      "covers": [
+        "deep-atmosphere"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
+      "kind": "lookref",
+      "configHash": "e65b1561604d5c6f",
+      "limitations": [
+        "The sky dome is not exported to Cycles (most of the set gap).",
+        "Day exterior: its atmosphere is the aerial perspective over distance, not a dense medium."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "industrial",
+      "version": "1.0.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S11",
+      "covers": [
+        "industrial",
+        "dark"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
+      "kind": "lookref",
+      "configHash": "e3f37a951279640d",
+      "limitations": [
+        "No industrial set exists: the corridor plant room with the industrial-dust look stands in for one."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "night-exterior",
+      "version": "1.0.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S12",
+      "covers": [
+        "night",
+        "deep-atmosphere"
+      ],
+      "renderers": [
+        "threejs",
+        "cycles"
+      ],
+      "kind": "lookref",
+      "configHash": "906a023ed2687a32",
+      "limitations": [
+        "Rain is a Three.js particle effect; Cycles does not draw it."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "temporal-walk",
+      "version": "1.0.0",
+      "testbed": "testbed-temporal-reference",
+      "shot": "S01",
+      "covers": [
+        "moving-subject",
+        "moving-camera",
+        "lab",
+        "character"
+      ],
+      "renderers": [
+        "cycles"
+      ],
+      "kind": "temporal",
+      "configHash": "95a9a7ef933616a8",
+      "limitations": [
+        "Reference is a 6-frame window at 1/4 resolution (docs/TEMPORAL_QUALITY.md)."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "temporal-steam-orbit",
+      "version": "1.0.0",
+      "testbed": "testbed-temporal-reference",
+      "shot": "S02",
+      "covers": [
+        "moving-camera",
+        "smoke-steam",
+        "rim",
+        "deep-atmosphere"
+      ],
+      "renderers": [
+        "cycles"
+      ],
+      "kind": "temporal",
+      "configHash": "72b5605cc66b1e29",
+      "limitations": [
+        "Reference is a 6-frame window at 1/4 resolution."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    },
+    {
+      "id": "temporal-closeup-push",
+      "version": "1.0.0",
+      "testbed": "testbed-temporal-reference",
+      "shot": "S03",
+      "covers": [
+        "moving-camera",
+        "material-closeup"
+      ],
+      "renderers": [
+        "cycles"
+      ],
+      "kind": "temporal",
+      "configHash": "07165077275756c7",
+      "limitations": [
+        "Reference is a 6-frame window at 1/4 resolution."
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ]
+    }
+  ]
+}

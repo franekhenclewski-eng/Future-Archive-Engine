@@ -822,6 +822,143 @@
       "look": {
         "preset": "exterior-day@1.1.0"
       }
+    },
+    {
+      "id": "S11",
+      "beat": "resolution",
+      "duration": 1.2,
+      "description": "Cinematic reference 11 — industrial: security officer at the manifold in the plant room, sodium work light, dust, teal-amber grade.",
+      "environment": {
+        "template": "service-corridor",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "security",
+          "at": [
+            5.4,
+            0,
+            -8.0
+          ],
+          "rotationY": 1.5708,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 28,
+        "rig": {
+          "type": "static",
+          "position": [
+            2.3,
+            1.6,
+            -9.9
+          ],
+          "target": [
+            5.6,
+            1.35,
+            -7.8
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "normal",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "industrial-dust@1.1.0"
+      }
+    },
+    {
+      "id": "S12",
+      "beat": "resolution",
+      "duration": 1.2,
+      "description": "Cinematic reference 12 — night exterior: operator on the deck of the research platform in the rain under sodium floodlights, lit module windows behind.",
+      "environment": {
+        "template": "research-platform",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "operator",
+          "at": [
+            -5.2,
+            0,
+            -5.2
+          ],
+          "rotationY": 0.35,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "static",
+          "position": [
+            -3.9,
+            1.6,
+            -1.6
+          ],
+          "target": [
+            -5.2,
+            1.4,
+            -5.2
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "night",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
     }
   ]
 }

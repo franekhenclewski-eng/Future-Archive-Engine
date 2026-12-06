@@ -163,6 +163,16 @@ export const shotQc = {
 } as const;
 
 /**
+ * Reference library regression check (src/pipeline/reference-library.ts, docs/REFERENCE_LIBRARY.md): how far a new
+ * render of a reference scene may drift from its recorded measurements before it counts as a change. Renders of the
+ * same commit on the same machine are identical (measured, Part 4), so these limits only absorb cross-machine noise.
+ */
+export const referenceQc = {
+  maxLuminanceDrift: 0.05, // relative change of a region's mean luminance
+  maxDeltaE: 2, // CIELAB ΔE76 of a region's mean colour
+} as const;
+
+/**
  * Lighting intent (shot.lighting.intent) and subject readability. A dark frame is not a defect when it is meant to
  * be dark and the subject still reads; it is underexposure when the subject region has no contrast or highlight.
  *  - subject window: the head and upper body of the most prominent required character, from the runtime's head
