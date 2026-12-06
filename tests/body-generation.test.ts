@@ -195,3 +195,11 @@ describe('C1 / C4 on a generated body', () => {
     expect(judge(req, result(measured(), { ...integrity, edgeStretch: { min: 0.5, max: 1.2 } })).c4.pass).toBe(false);
   });
 });
+
+describe('generator version', () => {
+  it('the Blender script and BODY_PROVIDERS name the same generator version', () => {
+    const py = fs.readFileSync(cs.BODY_PROVIDERS['mh-skeletal'].script, 'utf8');
+    const m = /^GENERATOR_VERSION = '([^']+)'/m.exec(py);
+    expect(m?.[1]).toBe(cs.BODY_PROVIDERS['mh-skeletal'].version);
+  });
+});

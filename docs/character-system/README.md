@@ -4,10 +4,13 @@ The goal: generate new, believable human characters for any story from structure
 methods, modular blocks and CC0 assets, without a closed set of finished characters. Visual target: cinematic stylized
 realism.
 
-**Status (Part I):** the architecture is in place and the renderer-independent foundations are implemented and tested.
-Nothing renders differently, and no production uses the new modules. The legacy character library remains the
-source of truth for existing films. Stage 1 is not complete (criterion J), and the parts of Stage 2 that depend on it
-wait ([ARCHITECTURE.md §5](ARCHITECTURE.md#5-stage-1-dependency-what-can-proceed)).
+**Status (Part II):** bodies are generated from a spec in Blender 5.0.1 (headless, deterministic) and judged on the
+built geometry: C1 (proportions) and C4 (mesh integrity). Six benchmark bodies and three control bodies were
+generated, measured and rendered as neutral clay references. Faces are not judged yet (no eyes or brows, so close-ups,
+C11, cannot be reviewed), and deformation in poses (C10) is not measured. No production uses a generated body; the legacy character
+library remains the source of truth for existing films. Stage 1 was accepted on 2026-12-06 (criterion J).
+
+Part I (architecture, foundations) is below in the first table; Part II in the second.
 
 | Document | Contents |
 |---|---|
@@ -19,6 +22,22 @@ wait ([ARCHITECTURE.md §5](ARCHITECTURE.md#5-stage-1-dependency-what-can-procee
 | [VISUAL_QUALITY.md](VISUAL_QUALITY.md) | Character Visual Acceptance Gate, benchmark library design, temporal metrics, Stage 1 integration |
 | [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) | Parts by dependency |
 | [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | what is implemented, validated, designed, blocked |
+
+| Part II document | Contents |
+|---|---|
+| [PART2_TECHNOLOGY_EVALUATION.md](PART2_TECHNOLOGY_EVALUATION.md) | MakeHuman, MPFB, own generator: licences, headless use, determinism; the choice and its cost |
+| [ANATOMICAL_FOUNDATION.md](ANATOMICAL_FOUNDATION.md) | fae-anthro 1.1.0 (barefoot), calibration, plausibility ranges, what is not claimed |
+| [BODY_PROPORTION_ENGINE.md](BODY_PROPORTION_ENGINE.md) | spec 1.1.0 body controls, the description interpreter, the macro grid, the skeletal solve, asymmetry |
+| [HEAD_AND_FACE_GENERATION.md](HEAD_AND_FACE_GENERATION.md) | face controls → targets, face control bodies, what is missing (eyes, brows; C11) |
+| [HANDS_AND_FEET.md](HANDS_AND_FEET.md) | hand, finger and foot controls and measurements |
+| [GEOMETRY_AND_TOPOLOGY.md](GEOMETRY_AND_TOPOLOGY.md) | the base mesh, C4 checks, bind pose against P0 |
+| [BLENDER_GENERATION_PIPELINE.md](BLENDER_GENERATION_PIPELINE.md) | the headless flow, caching, determinism, versions, cost |
+| [ANATOMICAL_VALIDATION.md](ANATOMICAL_VALIDATION.md) | C1 and C4: checks, tolerances, tests |
+| [BENCHMARK_BODIES.md](BENCHMARK_BODIES.md) | the six benchmark and three control bodies: specs, hashes, verdicts, measurements, sheets |
+| [PART2_IMPLEMENTATION_ROADMAP.md](PART2_IMPLEMENTATION_ROADMAP.md) | what Part II delivered, what comes next |
+| [PART2_KNOWN_LIMITATIONS.md](PART2_KNOWN_LIMITATIONS.md) | what Part II does not do |
+
+Blender versions and their roles: [../BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md).
 
 History: the earlier character work (diagnosis, technology evaluation, Blender PoC, shared identity models, parity)
 is in [../character-visual/](../character-visual/); its architecture (doc 04) is the starting point this system
@@ -38,6 +57,14 @@ npx tsx src/cli/character.ts legacy researcher-hb04
 npx tsx src/cli/character.ts props 0.17
 ```
 
+```bash
+npx tsx src/cli/character.ts describe "a very tall, slim woman with long legs" --id=my-character --seed=7 --out=my-character.json
+```
+
+```bash
+npx tsx src/cli/character.ts generate config/characters/benchmark/bench-03-average-intermediate.json --repeat
+```
+
 `check` resolves a spec and prints:
 - fingerprints per layer;
 - proportions and sockets;
@@ -46,6 +73,8 @@ npx tsx src/cli/character.ts props 0.17
 - issues, legacy drawability and the gate.
 
 It exits 1 on structural errors. `legacy` prints a library character as a spec. `props` lists every hold and its
-feasibility for a hand length.
+feasibility for a hand length. `describe` turns a body description into a spec and says what each phrase set and
+which words it did not know. `generate` builds the body in Blender, judges C1 and C4, and writes the GLB, the
+measurements and five clay views to `output/_characters/` ([BLENDER_GENERATION_PIPELINE.md](BLENDER_GENERATION_PIPELINE.md)).
 
 Code: `src/engines/character/system/` (pure TypeScript, no renderer imports); tests: `tests/character-system.test.ts`.

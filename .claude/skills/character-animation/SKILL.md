@@ -30,6 +30,12 @@ Blender-built skinned GLB (built on demand by the runner and look-dev; docs/char
 after a change to the Blender sources run `npm run fae -- characters measure` and commit the regenerated
 `src/engines/character/measurements.json` (standing, seated and reach references per identity).
 
+**Generated bodies (character system, not yet in films).** A character spec (spec 1.1.0, e.g. `config/characters/benchmark/`)
+can be built into a measured body in Blender 5.0.1: `npx tsx src/cli/character.ts generate <spec.json> [--repeat]`
+(C1 proportions and C4 integrity are judged on the built geometry), and `describe "<words>" --id=<id> --seed=<n>` turns a description into
+a spec. Generated bodies are not wired into productions yet (docs/character-system/PART2_IMPLEMENTATION_ROADMAP.md);
+do not put them in a film without approval.
+
 **Reach.** Characters do not step or bend into a target. A `press` / `reach` / `type` target must be within the
 arm: standing, the shoulder is at about 0.81 × height and arm + hand about 0.41 × height (measured on the
 cinematic rig; `src/pipeline/staging.ts`); a seated character's shoulder comes from `seatedShoulder()`

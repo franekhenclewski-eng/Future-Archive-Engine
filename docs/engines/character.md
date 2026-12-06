@@ -32,6 +32,11 @@ clip id (logged as a browser error for that shot).
 
 ## Changelog
 
+- 2.7.0 — body generation (Stage 2 Part II): spec schema 1.1.0 (shape, asymmetry, face and finger controls),
+  foundation `fae-anthro@1.1.0` (barefoot), the description interpreter `fae-describe@1.0.0`, body requests and the
+  C1/C4 judge (`system/generation.ts`), the Blender generator `mh-skeletal@1.1.1`
+  (`generation/blender/body_gen.py`, role `generation`, Blender 5.0.1). Contract unchanged: the additions are inside
+  the `characterSystem` namespace. No production reads them; nothing renders differently.
 - 2.6.0 + contract 1.5.0 — `characterSystem` (namespace export of `system/`): character specification schema 1.0.0, anthropometric foundation
   `fae-anthro@1.0.0`, building-block registry, layered fingerprints with approvals and variants, lossless bridge
   from the legacy library (all 11 identity hashes unchanged), prop/hold model with contact on any shape, asset

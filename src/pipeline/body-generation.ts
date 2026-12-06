@@ -77,6 +77,8 @@ export async function generateBody(
   }
   const result = JSON.parse(fs.readFileSync(resultFile, 'utf8')) as GenerationReport['result'];
   if (result.requestHash !== req.requestHash) throw new Error(`result.json in ${dir} belongs to request ${String(result.requestHash)}, not ${req.requestHash}`);
+  if (result.generatorVersion !== provider.version)
+    throw new Error(`result.json in ${dir} was made by generator ${String(result.generatorVersion)}, but provider ${provider.id} is ${provider.version} (the script and BODY_PROVIDERS disagree)`);
   const verdict = judge(req, result);
   const report: GenerationReport = {
     schema: '1.0.0',

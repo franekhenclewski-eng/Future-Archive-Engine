@@ -169,4 +169,6 @@ The cinematic reference suite (`src/cli/lookref.ts`) reports them for every rend
 
 ## Status after Part 4
 
-BT.709 delivery conversion (`delivery.color: "bt709@1.0.0"`) stays opt-in. The recommendation is to adopt it for new productions. ARCHIVE 001–003 keep the `legacy` delivery pipeline. Making it a default needs approval. Decision report: [PART4_DECISIONS.md §A](engine-evaluation/PART4_DECISIONS.md).
+BT.709 delivery conversion (`delivery.color: "bt709@1.0.0"`) is written into every new production by `fae new` since
+2026-12-06 (Stage 1 decision D1, option A; `--defaults=none` leaves it out). ARCHIVE 001–003 keep the `legacy`
+delivery pipeline. Decision: [STAGE1_DECISIONS.md §D1](engine-evaluation/STAGE1_DECISIONS.md#d1-new-production-defaults).

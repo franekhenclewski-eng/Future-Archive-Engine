@@ -118,6 +118,10 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 - `logger.ts` — console + JSONL per run (`output/<id>/logs/<runId>.jsonl`); QC scans these files.
 - `config.ts` — loads and validates `config/*.json`; lists the `FAE_*` environment variables.
 - `engine.ts` — `EngineManifest`, SemVer ranges, `checkCompatibility`.
+- `production-defaults.ts` — the new-production defaults profile `new-production@1.0.0` (options A–F, each
+  versioned, written into the spec by `fae new`; refused for ARCHIVE 001–003) and its validator issues (Stage 1
+  decision D1).
+- `look/bloom-clamp.ts` — the versioned bloom input clamp `glint-clamp@1.0.0` (opt-in, Three.js only, decision D3).
 
 ### `src/engines/render`
 - `library/catalog.ts` — the **contract between story and renderer**: environments (anchors such as `console`,
@@ -148,7 +152,9 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 - `runtime/character.ts` — procedural rig (joint hierarchy, lathe/tube body parts), clips (idle, walk, type,
   reach, recoil, stare, crouch-inspect), 0.4 s cross-fades, look-at layer, held props (flashlight with light).
 - `system/` — Stage 2 universal character system (spec, proportions, building blocks, fingerprints, props, gate),
-  renderer-independent and not yet wired into productions. See [character-system/README.md](character-system/README.md).
+  renderer-independent and not yet wired into productions. `system/generation.ts` turns a spec into a body request
+  and judges the built body (C1, C4); `generation/blender/body_gen.py` builds it in Blender (role `generation`).
+  See [character-system/README.md](character-system/README.md).
 
 ### `src/engines/audio`
 DSP primitives → procedural SFX library (`sfx.ts`) → music cue generator (`music.ts`) → narration (`narration.ts`,
@@ -210,6 +216,10 @@ Approval is always a separate, human step.
   - `withRetries`.
 - `queue.ts` — file queue (`output/queue.json`); orphaned jobs (dead PID) are re-queued.
 - `engines.ts` — registry of manifests, enable/disable, compatibility assertion.
+- `shot-qc.ts` — shot QC as a production check: hard failures block readiness, declared intentional effects are
+  listed (decisions D2, D6; [SHOT_QC.md](SHOT_QC.md)).
+- `body-generation.ts` — runs the body generator in Blender, caches by request hash, generator and Blender
+  version, checks `--repeat` determinism, and writes `report.json` with the C1 and C4 verdicts.
 
 ## Extending
 

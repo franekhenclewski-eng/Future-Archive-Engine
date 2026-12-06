@@ -150,7 +150,7 @@ S01's look, 1.54 / 1.07 for S02's and S03's.
 | Shot | Shimmer | Popping | Findings |
 |---|---|---|---|
 | S01 walk + dolly | 1.89 (limit 1.82) | 20.7 at the boots | shimmer just over the limit at f52; popping at the feet on the floor (a foot contact or its shadow, for review) |
-| S02 steam + orbit | 1.04 | up to 24.9 at the helmet glint, 5 times | **open defect**: the frame mean oscillates 16.5–19.2 with 7 reversals, and the glint's glow pulses ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)) |
+| S02 steam + orbit | 1.04 | up to 24.9 at the helmet glint, 5 times | **defect**: the frame mean oscillates 16.5–19.2 with 7 reversals, and the glint's glow pulses. Opt-in remedy since Stage 1 D3: `look.bloomClamp: "glint-clamp@1.0.0"` (0 reversals) ([engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md#d3-bloom-input-clamp)) |
 | S03 close-up push | 1.42 | 0.8 | none |
 
 The S02 finding is why the detectors exist: a still frame of that shot looks fine.
@@ -162,6 +162,39 @@ weaker. For a strict check, analyse `high` or `final` renders (lower floors), or
 
 ## Relation to production QC
 
-Shot QC is not part of the production gate, and existing films' QC verdicts are unchanged. Making it part of the
-gate changes the readiness of existing productions, so it needs the owner's decision. It is listed as an
-outstanding decision in docs/engine-evaluation/PART4_DECISIONS.md.
+**Since 2026-12-06 (Stage 1 decision D2) shot QC is part of production readiness, and only hard failures block.**
+`src/pipeline/shot-qc.ts` runs shot QC on the rendered shots of a production run (`runner.ts`) and adds one check:
+
+| Shot QC result | Production check | Blocks readiness |
+|---|---|---|
+| any hard failure (e.g. a blank or frozen frame) | WARN, `blocksProduction`, detail `S02 f7 blank-frame: …` per finding | yes |
+| anomalies or artistic findings only | WARN, listed for review | no |
+| only declared intentional findings, or nothing | PASS, declared findings listed in the check's data | no |
+
+The policy is `SHOT_QC_BLOCKING` (`enabled: true, since: '2026-12-06'`). Anomalies never block: glints, light cues
+and grain need a person, not a gate. Existing films keep their delivered verdicts; the check applies when a
+production is run again.
+
+## Declaring intentional effects (decision D6)
+
+A shot can declare an effect it wants, so the findings it causes are classified `intentional` instead of `anomaly`:
+
+```json
+"qc": { "intentional": [ { "effect": "beacon lens flare", "reason": "the beacon flares the lens on purpose at the reveal",
+  "checks": ["fireflies", "clipping"], "at": [1.0, 2.5], "region": { "x": 0.4, "y": 0.1, "w": 0.3, "h": 0.3 } } ] }
+```
+
+Each entry has:
+- `effect` and `reason`;
+- `checks`: which checks the effect explains, from `QC_DECLARABLE_CHECKS`: clipping, exposure-jump, shimmer, popping,
+  fireflies, grain, colour-shift, focus, silhouette;
+- optionally `at`: seconds within the shot;
+- optionally `region`: a normalised frame box.
+
+`applyDeclarations` (`src/engines/qc/shot-qc.ts`) reclassifies only findings that match all four. It keeps the
+measured value, sets `humanReview`, and prefixes the explanation with "declared intentional (effect): ".
+
+**It cannot hide a real problem:**
+- a hard failure is never reclassified;
+- a regional declaration needs an overlapping finding region;
+- every declared finding is still listed and still asks for review.

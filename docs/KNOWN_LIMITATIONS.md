@@ -87,12 +87,15 @@ because they change delivered films.
     bloom;
   - bloom amplifies what remains: with supersampling the bloomed flicker falls only 2.3×.
 
-  Still **unresolved**. The candidate remedies (a versioned bloom input clamp, specular AA, a supersampling profile)
-  change how glossy surfaces render and need approval
-  ([engine-evaluation/STAGE1_REVIEW.md](engine-evaluation/STAGE1_REVIEW.md#3-the-s02-helmet-glint-flicker-threejs)).
+  **Remedy available, opt-in (Stage 1 decision D3):** `look.bloomClamp: "glint-clamp@1.0.0"` limits what one pixel
+  feeds into the bloom. On S02 it removes the frame-mean reversals (7 → 0) and cuts the glint's alternating energy
+  from 493 to 2.4. It is off by default, so a look without it still flickers, and it changes the halo's look (faint
+  and steady). No supersampling or TAA was added
+  ([engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md#d3-bloom-input-clamp)).
   ARCHIVE films do not use this look. ([SHOT_QC.md](SHOT_QC.md))
-- Shot QC is a report, not a production gate. Intersections, missing shadows, reflection and material correctness,
-  and texture stretching are not automated; the report lists them for human review ([SHOT_QC.md](SHOT_QC.md)).
+- Shot QC blocks production readiness only on hard failures (decision D2). Anomalies and artistic findings are listed
+  for review. Intersections, missing shadows, reflection and material correctness, and texture stretching are not
+  automated; the report lists them for human review ([SHOT_QC.md](SHOT_QC.md)).
 - The reference library has no dedicated spaceship or industrial set. The control centre and the corridor plant
   room stand in ([REFERENCE_LIBRARY.md](REFERENCE_LIBRARY.md)).
 

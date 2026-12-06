@@ -132,4 +132,14 @@ grain also flagged.
 - The temporal error includes the reference's own residual noise (128 samples, animated seed). It is a floor shared
   by all settings, so comparisons between settings hold, but the absolute values are not "error to ground truth".
 - Sequences were judged by these metrics, the difference videos and still rows. A person has not yet reviewed the
-  MP4s in motion (`<run>/<shot>/<setting>.mp4`): acceptance gate J.
+  MP4s in motion (`<run>/<shot>/<setting>.mp4`). Gate J (human review of Stage 1) was accepted on 2026-12-06
+  ([ACCEPTANCE_GATE.md](ACCEPTANCE_GATE.md)).
+
+## Three.js: the bloom input clamp (Stage 1 decision D3)
+
+The one temporal defect measured on the Three.js side is the S02 helmet glint: an aliased sub-pixel highlight that
+bloom amplifies into a pulsing halo and a frame-mean flicker. The approved remedy is opt-in and versioned:
+`look.bloomClamp: "glint-clamp@1.0.0"` limits the luminance one pixel may feed into the bloom (ceiling 128, hue kept).
+On S02 (54 frames) the frame-mean reversals fall from 7 to 0 and the glint's alternating energy from 493 to 2.4.
+Other bright surfaces change by at most 2/255. No supersampling and no TAA were added; Cycles is unchanged.
+Measurements and the ceiling sweep: [engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md#d3-bloom-input-clamp).

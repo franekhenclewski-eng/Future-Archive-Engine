@@ -3,6 +3,32 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## 0.11.0 — Stage 2 Part II: generated bodies; Stage 1 accepted and decisions D1–D6 (unreleased)
+
+ARCHIVE 001–003 unchanged: no spec, frame or delivery of an existing production changed. Every new option is off
+unless a new production names it, and refused in ARCHIVE productions.
+
+### Stage 1
+- Criterion J accepted (2026-12-06); Stage 1 is accepted. docs/ACCEPTANCE_GATE.md, docs/engine-evaluation/STAGE1_DECISIONS.md.
+- D1: new-production defaults profile `new-production@1.0.0` (options A–F, each versioned, written into the spec by
+  `fae new`, `--defaults=`); `src/core/production-defaults.ts`.
+- D2: shot-QC hard failures block production readiness; anomalies never block.
+- D3: bloom input clamp `glint-clamp@1.0.0` (opt-in, Three.js only; ceiling 128 from an S02 sweep). No SSAA or TAA.
+- D4: per-shot in-scattering `shot.look.inscatter`, validated on S08 and S05 against Cycles.
+- D5: Blender 5.0.1 installed from download.blender.org (SHA-256 verified), roles in `config/blender.json`
+  (`production` 4.5.17, `generation` 5.0.1), `scripts/setup-blender.sh`; compositor works on 5.0 and 4.5.
+  docs/BLENDER_ENVIRONMENT.md.
+- D6: `shot.qc.intentional` declarations; hard failures are never reclassified.
+
+### Character system (character engine 2.7.0)
+- Spec schema 1.1.0 (shape, asymmetry, face and finger controls), foundation `fae-anthro@1.1.0` (barefoot), the
+  description interpreter `fae-describe@1.0.0` (`character.ts describe`).
+- Body generator `mh-skeletal@1.1.1` in Blender (`character.ts generate`): MakeHuman CC0 base mesh and 68 pinned CC0
+  targets, an iterative skeletal solve, measurement on the built body, C1 (40 checks) and C4 (8 checks, bind pose),
+  deterministic rebuild and `--repeat` check, GLB and five clay views.
+- Six benchmark bodies and three control bodies with sheets in docs/character-system/benchmark/;
+  docs/character-system/ (11 Part II documents).
+
 ## 0.10.0 — Stage 2 Part I: universal character system foundations (unreleased)
 
 Nothing renders differently and no production reads the new modules. ARCHIVE 001–003 unchanged.

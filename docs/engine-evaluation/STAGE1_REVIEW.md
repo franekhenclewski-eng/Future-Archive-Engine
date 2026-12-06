@@ -1,12 +1,12 @@
 # Stage 1 review before Stage 2 (Stage 2 brief §1–§2)
 
-Status: **Stage 1 is not complete.** Criterion J (human visual review) has not been carried out, so no part of this
-review marks it as met. Everything below is evidence and proposals. Nothing in it changes a default, a production,
-a threshold or the QC blocking policy.
+Status (2026-12-06): **Stage 1 is accepted.** The owner approved criterion J and decided the six open questions in
+the Stage 2 Part II brief. Record and implementation: [STAGE1_DECISIONS.md](STAGE1_DECISIONS.md). The review below
+is the evidence the decisions were taken on. It is kept as written before the decision, with §1 and §9 updated.
 
 ## 1. Criterion J
 
-Unchanged: open ([../ACCEPTANCE_GATE.md](../ACCEPTANCE_GATE.md#j-human-visual-review--not-met)). The review material
+Accepted by the owner on 2026-12-06 ([../ACCEPTANCE_GATE.md](../ACCEPTANCE_GATE.md)). The review material
 is listed there. Stage 2 work that needs J is marked B or C in
 [../character-system/ARCHITECTURE.md §5](../character-system/ARCHITECTURE.md#5-stage-1-dependency-what-can-proceed).
 
@@ -169,9 +169,9 @@ curve hair all work in 4.5 LTS). It would matter only if a specific 5.x feature 
 changes for dense media) were shown to be required. The download (about 300 MB, estimated in
 [README.md](README.md)) and the re-baseline of every Cycles reference need approval. It was not downloaded.
 
-## 9. Open decisions (all six remain open)
+## 9. The six decisions (decided 2026-12-06: see [STAGE1_DECISIONS.md](STAGE1_DECISIONS.md))
 
-No option below is selected. Each needs the owner's choice.
+The table is the proposal as it stood before the decision. What was chosen and implemented: [STAGE1_DECISIONS.md](STAGE1_DECISIONS.md).
 
 | # | Decision | Alternatives | Recommendation | Consequences |
 |---|---|---|---|---|

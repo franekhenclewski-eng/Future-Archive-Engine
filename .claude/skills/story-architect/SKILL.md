@@ -18,6 +18,10 @@ validate.
      `script.md`.
    - `npm run fae -- structures` lists structures and worlds; docs/STORY_RULES.md explains each.
    - `--legacy` uses the old station-anomaly template (ARCHIVE 001).
+   - New productions get the approved defaults profile `new-production@1.0.0` written into `project.json`
+     (BT.709 delivery, foot contact 3, measured AO in closed interiors, physical falloff for dual-backend films;
+     recorded in `spec.defaults`). `--defaults=A,F` picks options, `--defaults=none` applies none. Never apply them
+     to ARCHIVE 001–003 (refused). docs/engine-evaluation/STAGE1_DECISIONS.md §D1.
 2. **Look at it before you polish words:**
    `npx tsx src/cli/lookdev-story.ts --project <id> draft`
    This renders one still per shot as a contact sheet in `output/_lookdev/story/<id>.jpg`. Open it. If a shot

@@ -141,6 +141,9 @@ docs/character-visual/07-production-integration.md.
 
 ## Changelog
 
+- 0.7.0 — Blender roles (`config/blender.json`: `production` 4.5.17, `generation` 5.0.1; `findBlender(cfg, env,
+  role)`, `blender-env.ts`); the compositor set-up works on Blender 5.0 (node-group compositor, Glare inputs) and 4.5.
+  Production rendering stays on 4.5.17 ([../BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md)).
 - 0.6.0 — frame-level resume (`resume.ts`, `frames.json`: render key over the contract, set.glb, Blender-side
   sources and Blender version, plus SHA-256 and a PNG completeness check per frame; only missing frames are
   rendered, and any changed input discards all frames; report field `resumedFrames`). The production cache key is

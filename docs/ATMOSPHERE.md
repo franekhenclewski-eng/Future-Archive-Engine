@@ -140,5 +140,13 @@ What this shows:
 - Before any strength becomes a default, the open items are: shadowed point lights (cube shadow maps) in the pass,
   and a sequence test of its per-pixel jitter (shot QC shimmer).
 
-**Blender 5.0 (volume rendering changes):** not tested. Installing it needs a large download (brief §10: approval).
-Nothing here depends on it, and no claim about it is made.
+**Stage 1 decision D4 (2026-12-06): per-shot strength.** `shot.look.inscatter` (0 … 2) sets the strength for one shot
+and takes precedence over the atmosphere profile's. It needs an atmosphere and is refused at production level and in
+ARCHIVE productions. Validated on S08 (strength 0.46: the medium's increment 1.11× Cycles', the figure 1.26×) and S05
+(0.69; S05's remaining gap is base lighting, not the medium)
+([engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md#d4-per-shot-in-scattering)). The
+shadowed-point-light and sequence-jitter items above are still open.
+
+**Blender 5.0 (volume rendering changes):** 5.0.1 is installed for character generation (decision D5,
+[BLENDER_ENVIRONMENT.md](BLENDER_ENVIRONMENT.md)). The Cycles look references on 5.0.1 match 4.5 within ΔE 0.15,
+including S05 and S08. Production rendering stays on 4.5.17; no claim about 5.0 volume features is made.

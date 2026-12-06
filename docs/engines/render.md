@@ -48,6 +48,9 @@ modules) do not re-render anything; narration/caption/sound edits never re-rende
 
 ## Changelog
 
+- 2.5.0 — optional bloom input clamp (`look.bloomClamp: "glint-clamp@1.0.0"`, decision D3) and per-shot
+  in-scattering strength (`shot.look.inscatter`, decision D4). Both off unless a spec names them; ARCHIVE payloads
+  and frames unchanged.
 - 2.4.0 + contract 1.4.0 — floor data per set (`library/floors.ts`: walkable area with door approaches, raised
   levels, stairs; `floorAt`), shared by the control centre builder, the composer and the validator; object-ID matte
   pass (`runtime/matte.ts`); `FAE.feet(frames)` (ankle and toe samples with the expected contact); optional payload

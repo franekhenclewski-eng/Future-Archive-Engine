@@ -32,6 +32,9 @@ subject readability, insert clipping), `tests/narration-qc.test.ts`, `tests/fram
 
 ## Changelog
 
+- 2.4.0 — intentional-effect declarations (`applyDeclarations`, `QC_DECLARABLE_CHECKS`; decision D6): a matching
+  finding becomes `intentional`, keeps its measurement and still asks for review; hard failures are never
+  reclassified. Contract unchanged (additive).
 - 2.3.0 + contract 1.3.0 — `compareRenders` measures silhouettes on object-ID mattes when both sides have one
   (`method: 'matte'`) and keeps the plate mask as a diagnosis (`segmentation`, `geometry`, `shading`);
   `setLuminanceRatio` for the set around the character (lighting experiments).

@@ -37,6 +37,9 @@ Validation never throws: it returns issues. `generateStory` throws on an unknown
 
 ## Changelog
 
+- 2.4.0 — the validator reports new-production defaults issues (`defaultsIssues`: unknown profile or option,
+  defaults in a protected production, a held tablet or clipboard without a grip) and per-shot `look.inscatter`
+  rules (decisions D1, D4).
 - 2.3.0 — ground validation (`ground.ts`): characters inside a raised surface, floating, outside the set, or walking
   through a level change other than on stairs are errors; tolerance 3 cm. The composer reads the control centre's
   tier heights from the shared floor data.

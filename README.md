@@ -80,6 +80,7 @@ console sends it.*
 ```bash
 npm run fae -- new archive-004-my-idea --topic "A radio operator in 1974 hears a satellite that launches in 2039" --archive 4
 npm run fae -- new <id> --topic "…" --structure unknown-signal --world deep-array --title "My Title"   # force choices
+npm run fae -- new <id> --topic "…" --defaults=A,F   # pick new-production defaults (default: all of A–F; none: --defaults=none)
 npm run fae -- structures             # the nine narrative structures and five story worlds
 npx tsx src/cli/lookdev-story.ts --project <id> preview   # one still per shot → output/_lookdev/story/<id>.jpg
 npm run fae -- models fetch           # download Kokoro TTS + Whisper ASR once (~620 MB, Apache-2.0)
@@ -99,6 +100,14 @@ npm run fae -- states <id>                       # technical QC · readiness · 
 npm run fae -- review <id> accept|changes        # your creative verdict on the last film
 npm run fae -- deliver <id>                      # checksummed package of the last film with reports and limitations
 npm run fae -- retitle <id> --title "T" [--rename]   # carry a new title through spec, end card (and id)
+```
+
+Character system (Stage 2, not used by any film yet):
+
+```bash
+scripts/setup-blender.sh              # pinned Blender installs from config/blender.json, SHA-256 verified (idempotent)
+npx tsx src/cli/character.ts describe "a tall, slim man with long arms" --id=my-character --seed=1 --out=my-character.json
+npx tsx src/cli/character.ts generate config/characters/benchmark/bench-03-average-intermediate.json --repeat
 ```
 
 `produce --yes` records the script approval for the current spec. Approvals are a human decision: use it only
@@ -136,12 +145,13 @@ tests           vitest unit tests
 | Spec schema, validator, timeline, script output | **Working** |
 | 3D engine | **Working.** 8 sets on a modular kit; GTAO, depth of field and environment reflections at final quality; stylised look |
 | Characters and animation | **Working, stylised.** Procedural anatomy, articulated hands, outfits, helmets and visors, IK acting, restrained expressions. Faces still read as mannequins up close, so frontal face close-ups are avoided by rule (reactions are shot as a lost profile) |
+| Character generation (Stage 2) | **In development, not in films.** Bodies generated from a spec in Blender 5.0.1, deterministic, measured and judged on the built geometry (proportions C1, mesh integrity C4). No eyes, brows, skin or clothing on generated bodies yet |
 | Camera system (static, dolly, orbit, track, crane, POV; handheld; thin-lens DOF) | **Working** |
 | Audio | **Working.** 39 procedural sounds, per-set acoustics, 4 original music cues, ducking, −14 LUFS mastering |
 | Narration | **Working.** Kokoro-82M local neural TTS (production tier, synthetic voice); recorded VO with automatic take alignment (Whisper); Flite only as a scratch voice, which blocks production readiness |
 | Captions and graphics (libass, safe-area aware) | **Working** |
 | Composition and delivery encode | **Working**, bit-reproducible |
-| QC | **Working.** 21 checks, among them narration line structure (missing/truncated/duplicated/misassigned), caption sync, framing against intent, exposure against lighting intent. Technical PASS/WARN/FAIL, production readiness, creative review and final approval are four separate states; approvals are human |
+| QC | **Working.** Shot-QC hard failures block readiness; declared intentional effects are listed for review. 21 checks, among them narration line structure (missing/truncated/duplicated/misassigned), caption sync, framing against intent, exposure against lighting intent. Technical PASS/WARN/FAIL, production readiness, creative review and final approval are four separate states; approvals are human |
 | Pipeline | **Working.** Visual-only cache keys, verified cache, retries, memory-aware workers, timing and engine version per run, queue |
 | Story engine | **Working, rule-based.** 9 structures × 5 worlds, critique and scoring. LLM refinement only through a local model, and none is installed |
 
@@ -165,9 +175,12 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTUR
 - [docs/SHOT_QC.md](docs/SHOT_QC.md) — per-shot frame and sequence QC, four finding classes, human review
 - [docs/HYBRID_ARCHITECTURE.md](docs/HYBRID_ARCHITECTURE.md) — Three.js primary, Cycles per shot: contracts, adapters, caches, OpenUSD evaluation
 - [docs/ACCEPTANCE_GATE.md](docs/ACCEPTANCE_GATE.md) — the visual quality acceptance gate A–J: evidence and status
-  ([Stage 1 review](docs/engine-evaluation/STAGE1_REVIEW.md): gaps, the S02 glint flicker, open decisions)
+  ([Stage 1 review](docs/engine-evaluation/STAGE1_REVIEW.md); Stage 1 accepted 2026-12-06, decisions D1–D6 in
+  [STAGE1_DECISIONS.md](docs/engine-evaluation/STAGE1_DECISIONS.md))
 - [docs/character-system/README.md](docs/character-system/README.md) — Stage 2 universal human character system:
-  specs, proportions, building blocks, identity and versioning, props and holds, character gate (foundations only)
+  specs, proportions, building blocks, identity and versioning, props and holds, character gate; Part II: bodies
+  generated in Blender from a spec, measured and judged (C1, C4), six benchmark bodies
+- [docs/BLENDER_ENVIRONMENT.md](docs/BLENDER_ENVIRONMENT.md) — pinned Blender versions, roles, 4.5 → 5.0 compatibility
 - [docs/REFERENCE_LIBRARY.md](docs/REFERENCE_LIBRARY.md) — the master reference scenes: coverage, versions, traceable changes, regression check
 - [docs/RENDER_BASELINE.md](docs/RENDER_BASELINE.md) — reference scene suite: both backends, settings, timings, memory
   (history in `docs/benchmarks/history.jsonl`)

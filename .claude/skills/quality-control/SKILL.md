@@ -9,8 +9,12 @@ Three separate states — never mix them up when reporting:
 
 1. **Technical QC**: PASS / WARN / FAIL — the worst check result.
 2. **Production readiness**: `blocked` when any check FAILs or a *blocking* WARN remains (scratch or placeholder
-   narration, narration not verified by ASR, a close/reaction shot with no visible face, dead air in the mix).
-   Otherwise `ready-for-review`.
+   narration, narration not verified by ASR, a close/reaction shot with no visible face, dead air in the mix, a
+   shot-QC **hard failure** such as a blank or frozen frame). Otherwise `ready-for-review`. Shot-QC anomalies and
+   artistic findings never block; they are listed for you to review (docs/SHOT_QC.md, decision D2).
+   A shot may declare an intended effect in `shot.qc.intentional[]` (effect, reason, `checks`, optional `at` and
+   `region`): matching findings become `intentional`, still listed and still for review. Hard failures are never
+   reclassified. Declare only what the shot really intends — never to silence a real problem (decision D6).
 3. **Approval**: only a human records it (`npm run fae -- approve <id> film`). It is refused when QC failed or
    the file changed since QC. Never approve a film or a script yourself, and never describe `ready-for-review`
    as accepted.

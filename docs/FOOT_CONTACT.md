@@ -279,4 +279,7 @@ choice is the owner's; nothing changes until a spec sets `animation.contact: 3`.
 
 ## Status after Part 4
 
-Contact model 3 stays opt-in (`animation.contact: 3`). The recommendation is to adopt it for new productions after the floor check. ARCHIVE 001–003 keep their contact model. Making it a default needs the owner's approval. Decision report: [PART4_DECISIONS.md §B](engine-evaluation/PART4_DECISIONS.md).
+Contact model 3 (`animation.contact: 3`) is written into every new production by `fae new` since 2026-12-06 (Stage 1
+decision D1, option B). The boot-vertex floor check is still open, so a new production should check its kneel
+framing. ARCHIVE 001–003 keep their contact model. Decision:
+[STAGE1_DECISIONS.md §D1](engine-evaluation/STAGE1_DECISIONS.md#d1-new-production-defaults).

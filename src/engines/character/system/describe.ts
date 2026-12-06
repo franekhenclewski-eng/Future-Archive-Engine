@@ -10,7 +10,8 @@
  * spec body: it is validated (schema, proportion plausibility) like a hand-written one.
  *
  * The reference statures are engineering values for adults (not a survey): mean 1.76 m / SD 0.07 m (skeletal form 1)
- * and 1.63 m / SD 0.065 m (form 0), interpolated in between. "Tall" is +1.3 SD, "very tall" +2 SD.
+ * and 1.63 m / SD 0.065 m (form 0), interpolated in between. "Tall" is +1.3 SD; "very" scales a phrase by 1.5 (very tall
+ * +1.95 SD), "slightly" by 0.5.
  */
 import type { BodySpec } from './spec.js';
 

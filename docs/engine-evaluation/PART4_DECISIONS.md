@@ -7,6 +7,11 @@ productions.
 The owner decides whether any becomes a default for **new** productions. Changing an existing production is a
 production migration (brief §10.6), which needs explicit approval.
 
+**Decided 2026-12-06 (Stage 1 decision D1):** A–F become defaults for new productions only, each on its own and
+versioned, through profile `new-production@1.0.0` applied by `fae new`. ARCHIVE 001–003 are refused. What each option
+writes and when: [STAGE1_DECISIONS.md §D1](STAGE1_DECISIONS.md#d1-new-production-defaults). The table below is the
+Part 4 recommendation the decision was taken on.
+
 "Safe without approval" below means safe to *use in a new production that opts in*. Making any of these a
 global default always needs approval (§10.9).
 

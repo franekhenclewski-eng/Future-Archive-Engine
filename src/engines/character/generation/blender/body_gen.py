@@ -45,7 +45,7 @@ sys.path.insert(0, CYCLES_PY)
 import mh  # noqa: E402  (read_obj, read_target, asset root: unchanged, shared with the production builder)
 
 GENERATOR = 'mh-skeletal'
-GENERATOR_VERSION = '1.1.0'  # 1.1.0: C4 in the bind pose (P0 integrity kept as poseP0), views in the bind pose
+GENERATOR_VERSION = '1.1.1'  # 1.1.0: C4 in the bind pose (P0 kept as poseP0), bind-pose views; 1.1.1: new and removed self-intersection pairs, named
 ITERATIONS = 5
 
 SIDES = ('L', 'R')
@@ -361,8 +361,9 @@ def measure_body(rig, body, sk, req, ia):
         sides[s] = {
             'footLength': round(float(fy.max() - fy.min()), 4),
             'footWidth': round(float(fx.max() - fx.min()), 4),
-            'handSpanZ': round(float(hp[:, 2].max() - hp[:, 2].min()), 4),
         }
+        # the hand mesh's vertical extent in P0 (the hand hangs: wrist crease to fingertip, skin included)
+        m.setdefault('hands', {})[s] = {'meshLengthZ': round(float(hp[:, 2].max() - hp[:, 2].min()), 4)}
         b = rig.pose.bones
         mc = rig.matrix_world
         knuckles = [mc @ b[f'finger{i}-1.{s}'].head for i in (2, 5)]
@@ -468,11 +469,7 @@ def integrity(body, base_P, P, faces, labels=None):
                 tris.append((f[0], f[i], f[i + 1]))
         tree = BVHTree.FromPolygons([tuple(x) for x in X], tris, all_triangles=True, epsilon=0.0)
         pairs = tree.overlap(tree)
-        n = 0
-        for a, b in pairs:
-            if a < b and not (set(tris[a]) & set(tris[b])):
-                n += 1
-        return n
+        return {(a, b) for a, b in pairs if a < b and not (set(tris[a]) & set(tris[b]))}, tris
 
     # where the extremes are: the dominant bone of each vertex (so a failing C4 names the region)
     worst = {}
@@ -481,7 +478,14 @@ def integrity(body, base_P, P, faces, labels=None):
         worst['edges'] = [{'ratio': round(float(ratio[i]), 3), 'bones': sorted({labels[E[i, 0]], labels[E[i, 1]]})} for i in np.argsort(-lr)[:6]]
         turn = np.degrees(np.arccos(np.clip(cosang, -1, 1)))
         worst['normals'] = [{'deg': round(float(turn[i]), 1), 'bones': sorted({labels[v] for v in faces[i]})} for i in np.argsort(-turn)[:6]]
-    hits0, hits1 = self_hits(base_P), self_hits(P)
+    (pairs0, tris), (pairs1, _) = self_hits(base_P), self_hits(P)
+    hits0, hits1 = len(pairs0), len(pairs1)
+    # the net count can hide a new intersection behind a removed one: also count the pairs that are new, and name them
+    new_pairs = sorted(pairs1 - pairs0)
+    new_where = []
+    if labels is not None:
+        for a, b in new_pairs[:6]:
+            new_where.append(sorted({labels[v] for v in (*tris[a], *tris[b])}))
     # signed volume (closed surfaces only approximate it; the body has small openings at the eyes and mouth)
     vol = 0.0
     for f in faces:
@@ -493,7 +497,8 @@ def integrity(body, base_P, P, faces, labels=None):
         'nonManifoldEdges': non_manifold, 'boundaryEdges': boundary, 'looseVertices': loose_verts,
         'degenerateFaces': degenerate, 'flippedFaces': flipped, 'maxNormalTurnDeg': round(max_turn, 2),
         'edgeStretch': {'min': round(float(ratio.min()), 4), 'max': round(float(ratio.max()), 4), 'p99': round(float(np.percentile(ratio, 99)), 4), 'p1': round(float(np.percentile(ratio, 1)), 4)},
-        'selfIntersections': {'reference': hits0, 'generated': hits1, 'added': hits1 - hits0},
+        'selfIntersections': {'reference': hits0, 'generated': hits1, 'added': hits1 - hits0, 'new': len(new_pairs),
+                              'removed': len(pairs0 - pairs1), **({'newAt': new_where} if labels is not None else {})},
         'volume': round(vol, 5),
         **({'worst': worst} if worst else {}),
     }

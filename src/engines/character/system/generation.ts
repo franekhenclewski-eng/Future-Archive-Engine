@@ -10,7 +10,7 @@
  *  - the presentation settings of the views.
  * Its hash (`requestHash`) is the cache key of the geometry: equal requests build equal bodies.
  *
- * Providers are adapters (`BODY_PROVIDERS`). One exists: `mh-skeletal@1.1.0`, executed in Blender (role
+ * Providers are adapters (`BODY_PROVIDERS`). One exists: `mh-skeletal@1.1.1`, executed in Blender (role
  * `generation`, config/blender.json) by src/engines/character/generation/blender/body_gen.py.
  */
 import crypto from 'node:crypto';
@@ -35,7 +35,7 @@ export interface BodyProvider {
 export const BODY_PROVIDERS: Record<string, BodyProvider> = {
   'mh-skeletal': {
     id: 'mh-skeletal',
-    version: '1.1.0',
+    version: '1.1.1',
     blenderRole: 'generation',
     script: 'src/engines/character/generation/blender/body_gen.py',
     capabilities: ['macro', 'skeleton', 'shape', 'face', 'hands', 'asymmetry'],

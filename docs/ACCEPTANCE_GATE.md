@@ -23,11 +23,15 @@ SwiftShader, Blender 4.5.17 Cycles on CPU. Verified again in Part 4 (`machine` i
 | G | Regression protection | met |
 | H | Renderer reliability | met, with documented gaps |
 | I | Performance and stability | met for the measured envelope |
-| J | Human visual review | **not met**: the material is ready; the review by a person has not happened |
+| J | Human visual review | **met**: accepted by the owner on 2026-12-06 (Stage 2 Part II brief §0) |
 
-**Verdict: Stage 1 is not complete.** J needs the owner's review of the sheets and sequences below. A–D have
-known, documented gaps that a reviewer must accept or send back. Nothing in this file declares them good on the
-strength of metrics alone.
+**Verdict (2026-12-06): Stage 1 is accepted.** The owner approved criterion J in the Stage 2 Part II brief (§0)
+and decided the six open questions ([engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md)).
+A–D keep their documented gaps: the owner accepted them as they are, and they stay listed as limitations. The
+acceptance is the owner's decision, not a conclusion from the metrics.
+
+Until 2026-12-06 the verdict read: "Stage 1 is not complete. J needs the owner's review of the sheets and sequences
+below." The sections below are unchanged evidence from Part 4.
 
 ---
 
@@ -197,7 +201,7 @@ shots of one scene). The judgement is visual (J).
 - A final film takes about 20–25 min in Three.js. A Cycles final is much longer and is approval-gated; none was
   rendered in Part 4.
 
-## J. Human visual review — not met
+## J. Human visual review — met (owner's acceptance, 2026-12-06)
 
 **Material prepared for review** (all small JPEGs in `docs/`; full-size outputs are rebuilt by the commands in each
 document):
@@ -218,4 +222,7 @@ document):
 - the opt-in decisions A–F in [engine-evaluation/PART4_DECISIONS.md](engine-evaluation/PART4_DECISIONS.md), and the
   six open decisions in [engine-evaluation/STAGE1_REVIEW.md](engine-evaluation/STAGE1_REVIEW.md#9-open-decisions-all-six-remain-open).
 
-Until then this criterion is open, and Stage 1 is not complete.
+**Outcome (2026-12-06).** The owner accepted J and chose the six decisions. The record is in
+[engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md), with what was implemented for each.
+Code: `STAGE1_J` in `src/engines/character/system/gate.ts` (character gate criteria C12/C13 read it) and
+`SHOT_QC_BLOCKING` in `src/pipeline/shot-qc.ts` (decision D2).
