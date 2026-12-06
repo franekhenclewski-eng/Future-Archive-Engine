@@ -64,4 +64,23 @@ Images are not stored in git beyond small sheets in `docs/reference-scenes/` (do
 reference is the run directory under `output/` that the measurements came from (rebuilt with `lookref` on any
 machine), the measurements themselves in the registry, and a committed sheet.
 
-*The first references are recorded from the Part 4 full run; see the section below once it is done.*
+### First references (Part 4, library 1.0.0)
+
+| Kind | Run | Quality | Commit | Sheet |
+|---|---|---|---|---|
+| lookref (12 scenes) | `output/testbed-cinematic-reference/lookref/20261206-131419` | preview, Cycles `review` | 3fb460f | [reference-library.jpg](reference-scenes/reference-library.jpg) |
+| temporal (3 scenes) | `output/_bench/temporal/20261206-120502` | Cycles, 1/4 size, 6 frames, 128-sample reference | 79cacbb | [temporal-reference.jpg](reference-scenes/temporal-reference.jpg) |
+
+![S01–S12, Three.js | Cycles per scene](reference-scenes/reference-library.jpg)
+
+- The lookref entries store their measurements: mean luminance and Lab of the frame, figure, set and reflective
+  regions per renderer. `check` compares a new run against them.
+- The temporal entries point to the benchmark run. Their measurements are in [TEMPORAL_QUALITY.md](TEMPORAL_QUALITY.md).
+  `check` does not compare temporal runs automatically yet: re-run `cycles-temporal` and compare the table.
+- The new scenes S11 (industrial stand-in) and S12 (night exterior) were checked on the sheet. Both read: the figure
+  is placed and lit, and the set is recognisable. In S12 the figure is front-lit in Three.js and a silhouette in
+  Cycles; that is recorded as a limitation, not tuned.
+- The reference measurements are of this machine (4 vCPU, no GPU, SwiftShader, Blender 4.5.17). On another machine,
+  re-record (`record`) before comparing: the `referenceQc` limits absorb small cross-machine differences, not a
+  different GPU path.
+
