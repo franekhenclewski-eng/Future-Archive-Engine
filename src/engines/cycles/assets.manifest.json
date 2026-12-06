@@ -657,6 +657,282 @@
       "fetch": "scripts/fetch-makehuman.sh",
       "dependsOn": ["mh-base-mesh"],
       "totalSize": 3378835
+    },
+    {
+      "id": "mh-age-targets",
+      "name": "MakeHuman old-age macro targets for the Stage 2 body generator (young-old blend)",
+      "version": "makehuman-1.x-master@sha256-pinned",
+      "kind": "morph-targets",
+      "source": "https://github.com/makehumancommunity/makehuman (makehuman/data/targets/macrodetails)",
+      "licence": "CC0-1.0",
+      "licenceEvidence": "LICENSE.md section C; file headers: 'explicitly released as CC0 in september 2020'",
+      "commercialUse": "yes — CC0-1.0, no attribution required",
+      "fetch": "scripts/fetch-makehuman.sh",
+      "dependsOn": ["mh-base-mesh"],
+      "totalSize": 5660151,
+      "files": [
+        {
+          "path": "assets/cache/makehuman/targets/african-female-old.target",
+          "remote": "targets/macrodetails/african-female-old.target",
+          "sha256": "c165e7caf01aaf45511ebc78a441c8c73ead13231af1a8c6666941345f088b61",
+          "size": 408823
+        },
+        {
+          "path": "assets/cache/makehuman/targets/african-male-old.target",
+          "remote": "targets/macrodetails/african-male-old.target",
+          "sha256": "59ec94956b3525dbb30238d1239b2bce52adc3bfae091f12cd85d2570aa1933c",
+          "size": 411367
+        },
+        {
+          "path": "assets/cache/makehuman/targets/asian-female-old.target",
+          "remote": "targets/macrodetails/asian-female-old.target",
+          "sha256": "1a90cb281df640df55fbce3acd6588f27b28affeb96a7f693f6f038aefc204d8",
+          "size": 426301
+        },
+        {
+          "path": "assets/cache/makehuman/targets/asian-male-old.target",
+          "remote": "targets/macrodetails/asian-male-old.target",
+          "sha256": "36dc5a3a135ded33885e814806b0e3668ca5bf44bddcebdee48ae75ae68bc3d3",
+          "size": 427966
+        },
+        {
+          "path": "assets/cache/makehuman/targets/caucasian-female-old.target",
+          "remote": "targets/macrodetails/caucasian-female-old.target",
+          "sha256": "6560982486c4b1a7a0b1d82b0ad3f09770c16b4f87c8f949537dc9cfc941a0b0",
+          "size": 408930
+        },
+        {
+          "path": "assets/cache/makehuman/targets/caucasian-male-old.target",
+          "remote": "targets/macrodetails/caucasian-male-old.target",
+          "sha256": "b0d2b1d58cba0358af59833740e70229265f7da1c20a11240f4123b7192cfd6d",
+          "size": 400125
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-female-old-minmuscle-minweight.target",
+          "remote": "targets/macrodetails/universal-female-old-minmuscle-minweight.target",
+          "sha256": "806f995cb9356c70645da92a6b64dddbd8de9ac5480420f64b6d1a651cff254d",
+          "size": 245778
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-female-old-minmuscle-averageweight.target",
+          "remote": "targets/macrodetails/universal-female-old-minmuscle-averageweight.target",
+          "sha256": "89c2756e3abacf3d2fb9fae1cc05e68c3e0a244ba2ff244a1f3831da5897a26b",
+          "size": 103383
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-female-old-minmuscle-maxweight.target",
+          "remote": "targets/macrodetails/universal-female-old-minmuscle-maxweight.target",
+          "sha256": "788850da7e8e75f74f37003a91473270d84a6e599b5851ed7a6fecafff8fdbd8",
+          "size": 197647
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-female-old-averagemuscle-minweight.target",
+          "remote": "targets/macrodetails/universal-female-old-averagemuscle-minweight.target",
+          "sha256": "ebb291456482aab827ca0d0bb3928553b422ee0fc6900ae9c9d5fa75195dc23a",
+          "size": 150212
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-female-old-averagemuscle-averageweight.target",
+          "remote": "targets/macrodetails/universal-female-old-averagemuscle-averageweight.target",
+          "sha256": "4ba5396ddabda448ece15650a566fbebfbb10239256ccb201e8f883429e12249",
+          "size": 604
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-female-old-averagemuscle-maxweight.target",
+          "remote": "targets/macrodetails/universal-female-old-averagemuscle-maxweight.target",
+          "sha256": "c7ff884ece15a4ea161bf9843c9668261e486135aa4c408ecc88dd7e5bc366b2",
+          "size": 157586
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-female-old-maxmuscle-minweight.target",
+          "remote": "targets/macrodetails/universal-female-old-maxmuscle-minweight.target",
+          "sha256": "453f066a5972f59f40b238bc7d9e6ea68e96d0f1e49cf28f486c3c8c674c192b",
+          "size": 148741
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-female-old-maxmuscle-averageweight.target",
+          "remote": "targets/macrodetails/universal-female-old-maxmuscle-averageweight.target",
+          "sha256": "c8ab63d583bd1bcf75a3bbbd6b5e43ee30782a704584ea01a3aecbfec510dc42",
+          "size": 141235
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-female-old-maxmuscle-maxweight.target",
+          "remote": "targets/macrodetails/universal-female-old-maxmuscle-maxweight.target",
+          "sha256": "11549de05d8ab39daee36ca692a56a737f3778006a89684c56f70208c2e7c452",
+          "size": 163497
+        },
+        {
+          "path": "assets/cache/makehuman/targets/female-old-averagemuscle-averageweight-idealproportions.target",
+          "remote": "targets/macrodetails/proportions/female-old-averagemuscle-averageweight-idealproportions.target",
+          "sha256": "d2efe289a062817d79ed8fa94bd52f3b947c7e81395703354e7fc185950ae7fa",
+          "size": 349566
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-male-old-minmuscle-minweight.target",
+          "remote": "targets/macrodetails/universal-male-old-minmuscle-minweight.target",
+          "sha256": "2d2f1bc78b1ac1f87adcf4e632a58bfb1237ab1f4b8b5527f2e6907d38b2364d",
+          "size": 182402
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-male-old-minmuscle-averageweight.target",
+          "remote": "targets/macrodetails/universal-male-old-minmuscle-averageweight.target",
+          "sha256": "761fbb7b920b2ebf0d00c94b5743709bc90a5a2a0410fe3d57dea34c99715751",
+          "size": 156099
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-male-old-minmuscle-maxweight.target",
+          "remote": "targets/macrodetails/universal-male-old-minmuscle-maxweight.target",
+          "sha256": "57ba4273844dfbf03b5548059b577901502354845f30389d9f4b083689b636a2",
+          "size": 235736
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-male-old-averagemuscle-minweight.target",
+          "remote": "targets/macrodetails/universal-male-old-averagemuscle-minweight.target",
+          "sha256": "dd7cae80610fc806b424f0b26d43994060053c9dd15f141001ca4e60479ddd5e",
+          "size": 148768
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-male-old-averagemuscle-averageweight.target",
+          "remote": "targets/macrodetails/universal-male-old-averagemuscle-averageweight.target",
+          "sha256": "4ba5396ddabda448ece15650a566fbebfbb10239256ccb201e8f883429e12249",
+          "size": 604
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-male-old-averagemuscle-maxweight.target",
+          "remote": "targets/macrodetails/universal-male-old-averagemuscle-maxweight.target",
+          "sha256": "ac49086cf6a33f38fa3e0208c3036d335a70529e22f15f0836244b7c7448c10b",
+          "size": 154294
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-male-old-maxmuscle-minweight.target",
+          "remote": "targets/macrodetails/universal-male-old-maxmuscle-minweight.target",
+          "sha256": "bfe62f32e70f1e178af19437c0e86af21a68afaaaffd0f255b5679d72545420b",
+          "size": 150982
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-male-old-maxmuscle-averageweight.target",
+          "remote": "targets/macrodetails/universal-male-old-maxmuscle-averageweight.target",
+          "sha256": "6385a3125af0dbc445b8f2a10100166ba93a7c62ac2d49a13557feb3791f2c74",
+          "size": 149874
+        },
+        {
+          "path": "assets/cache/makehuman/targets/universal-male-old-maxmuscle-maxweight.target",
+          "remote": "targets/macrodetails/universal-male-old-maxmuscle-maxweight.target",
+          "sha256": "cf232cbd26aff7177ec6e264e0a1024a4bb7696168c8040270f1990711cb1d49",
+          "size": 175314
+        },
+        {
+          "path": "assets/cache/makehuman/targets/male-old-averagemuscle-averageweight-idealproportions.target",
+          "remote": "targets/macrodetails/proportions/male-old-averagemuscle-averageweight-idealproportions.target",
+          "sha256": "d9452857903d18a2100ca26105d5a61083e7064fbe16f035863446728755ec20",
+          "size": 164317
+        }
+      ]
+    },
+    {
+      "id": "mh-head-proxies",
+      "name": "MakeHuman eyes, eyebrows, eyelashes, teeth and tongue proxies fitted to the generated head",
+      "version": "makehuman_system_assets_cc0.zip@sha256:b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107",
+      "kind": "proxy-meshes",
+      "source": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+      "licence": "CC0-1.0",
+      "licenceEvidence": "packs/makehuman_system_assets.json: \"license\": \"CC0\" for every asset; .mhclo headers: 'explicitly released as CC0 in september 2020'",
+      "commercialUse": "yes — CC0-1.0, no attribution required",
+      "fetch": "scripts/fetch-makehuman.sh",
+      "dependsOn": ["mh-base-mesh"],
+      "totalSize": 1639938,
+      "files": [
+        {
+          "path": "assets/cache/makehuman/proxies/eyes/high-poly/high-poly.mhclo",
+          "remote": "eyes/high-poly/high-poly.mhclo",
+          "sha256": "b183cfe37120ab726f9b3f2ea6cd3a64c44ce7b4bd91a77c841cf70c04f83a0d",
+          "size": 72490
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/eyes/high-poly/high-poly.obj",
+          "remote": "eyes/high-poly/high-poly.obj",
+          "sha256": "da2493215b708a344c33dc72f2a9a5b8fa985dcc5a70ad3b208995cf871da8e1",
+          "size": 100882
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/eyes/materials/brown.mhmat",
+          "remote": "eyes/materials/brown.mhmat",
+          "sha256": "4abad93ce50541c08127721e77bce035640c9f16bed16cd0f5524b1cd5908465",
+          "size": 1247
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/eyes/materials/brown_eye.png",
+          "remote": "eyes/materials/brown_eye.png",
+          "sha256": "4659691c7295ad6206c78b003e5fd0e5f91dcd53032fa914a229bb48cabe424b",
+          "size": 610817
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/eyebrows/eyebrow001/eyebrow001.mhclo",
+          "remote": "eyebrows/eyebrow001/eyebrow001.mhclo",
+          "sha256": "54c8892c2ba577f4152d779ce1f20f7cd323beb8cbd9cb701796165c221b4f5b",
+          "size": 9141
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/eyebrows/eyebrow001/eyebrow001.obj",
+          "remote": "eyebrows/eyebrow001/eyebrow001.obj",
+          "sha256": "88b13146395133f3901715e11706cdfd293e5d6087ad7c5e01efe1485a26b513",
+          "size": 8227
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/eyebrows/eyebrow001/eyebrow001.png",
+          "remote": "eyebrows/eyebrow001/eyebrow001.png",
+          "sha256": "9940f7d0b1b223709a19b05156ba6f6e9e4dbdbced02d7574f4d51d72c58967b",
+          "size": 89619
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/eyelashes/eyelashes01/eyelashes01.mhclo",
+          "remote": "eyelashes/eyelashes01/eyelashes01.mhclo",
+          "sha256": "5a86b29c15649273d723084954b7fa7bf199112571d4f58539b46734d397ee6b",
+          "size": 2265
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/eyelashes/eyelashes01/eyelashes01.obj",
+          "remote": "eyelashes/eyelashes01/eyelashes01.obj",
+          "sha256": "f78f5b93fea1946fcae103d32c4f082dd9612a1ec2e7e2f90b03ebe59b0baf20",
+          "size": 18832
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/eyelashes/eyelashes01/eyelashes01.png",
+          "remote": "eyelashes/eyelashes01/eyelashes01.png",
+          "sha256": "4b69c0fff2648874460e9caf80c31413c444218a5c50afebc425aeaa65484a35",
+          "size": 91600
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/teeth/teeth_base/teeth_base.mhclo",
+          "remote": "teeth/teeth_base/teeth_base.mhclo",
+          "sha256": "9edc3deff3bb97a95c791878064dd069a74a38f95ea6d9707a9ba68d888b3b5c",
+          "size": 263220
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/teeth/teeth_base/teeth_base.obj",
+          "remote": "teeth/teeth_base/teeth_base.obj",
+          "sha256": "f55198069e55d360c4b4cc7ecb1cc292b2c7665753ab8b65eabf46a8783f2875",
+          "size": 313110
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/tongue/tongue01/tongue01.mhclo",
+          "remote": "tongue/tongue01/tongue01.mhclo",
+          "sha256": "61d825899cd78ff3146fa1324118060cb44b095fae1427d408c199ade74e3c9e",
+          "size": 2113
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/tongue/tongue01/tongue01.obj",
+          "remote": "tongue/tongue01/tongue01.obj",
+          "sha256": "12f4a6a9f85abae2ce3b4aa42d8119e1f679a437e0e89cb928ec68b29a7a1587",
+          "size": 17155
+        },
+        {
+          "path": "assets/cache/makehuman/proxies/packs/makehuman_system_assets.json",
+          "remote": "packs/makehuman_system_assets.json",
+          "sha256": "e86f1572432cfd062f372adddba4eb7c2e2e31280e96c29291a970320e0a5df0",
+          "size": 39220
+        }
+      ]
     }
   ]
 }

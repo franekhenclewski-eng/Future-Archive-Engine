@@ -13,7 +13,7 @@ import { loadSeriesConfig } from '../../core/config.js';
 import type { CharacterAction, PointRef, ProductionSpec, ShotSpec } from '../../core/schema.js';
 import { buildTimeline } from '../../core/timeline.js';
 import { environments, props as propCatalog, POST_CONTROLS } from '../render/index.js';
-import { characters } from '../character/index.js';
+import { castBodyIssues, characters } from '../character/index.js';
 import { lensGrammar, pacing } from '../../core/style.js';
 import { critiqueSpec } from './critique.js';
 import { soundPictureIssues } from './sound-picture.js';
@@ -66,6 +66,12 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
 
   // ---------------------------------------------------------------- cast & voice & music
   for (const m of spec.cast) if (!characters[m.character]) err(`cast "${m.id}" uses unknown character "${m.character}"`);
+  // generated bodies (cast[].body): never in the protected productions, stature equal to the character's height
+  castBodyIssues(spec, PROTECTED_PRODUCTIONS).forEach((m) => err(m));
+  for (const m of spec.cast.filter((c) => c.body && characters[c.character]?.cinematic))
+    warn(
+      `cast "${m.id}" draws generated body ${m.body}: Cycles builds it; Three.js shows it only through the shared identity model (threejs.cinematicIdentities), otherwise the procedural character is drawn`,
+    );
   if (!VOICE_PROVIDERS.includes(spec.voice.provider)) warn(`voice provider "${spec.voice.provider}" is an external adapter — requires approval and configuration`);
   if (spec.voice.provider === 'kokoro' && !KOKORO_VOICES[spec.voice.voice]) err(`unknown Kokoro voice "${spec.voice.voice}" (${Object.keys(KOKORO_VOICES).join(', ')})`);
   const narrator = loadSeriesConfig().narrator;

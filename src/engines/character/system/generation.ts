@@ -30,20 +30,39 @@ export interface BodyProvider {
   /** what the provider can vary (anything else in a request is refused) */
   capabilities: Array<'macro' | 'skeleton' | 'shape' | 'face' | 'hands' | 'asymmetry'>;
   licence: string;
+  /** environment for the Blender process (`~` = the home directory) */
+  env?: Record<string, string>;
 }
 
 export const BODY_PROVIDERS: Record<string, BodyProvider> = {
   'mh-skeletal': {
     id: 'mh-skeletal',
-    version: '1.1.1',
+    version: '1.2.0',
     blenderRole: 'generation',
     script: 'src/engines/character/generation/blender/body_gen.py',
     capabilities: ['macro', 'skeleton', 'shape', 'face', 'hands', 'asymmetry'],
     licence: 'FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code',
   },
+  /**
+   * Comparison adapter (not a production provider): MPFB, the MakeHuman Plugin For Blender (GPL-3.0-or-later),
+   * installed outside the repository by scripts/setup-mpfb.sh. Macro sliders and a uniform stature scale only, so it
+   * cannot meet fae-anthro's segment targets; C1 then measures by how much (docs/character-system/MPFB_ADAPTER.md).
+   */
+  mpfb: {
+    id: 'mpfb',
+    version: '1.0.0',
+    blenderRole: 'generation',
+    script: 'src/engines/character/generation/blender/mpfb_gen.py',
+    capabilities: ['macro'],
+    licence: 'FAE adapter code; MPFB 2.0.18 add-on GPL-3.0-or-later, installed outside the repository (scripts/setup-mpfb.sh), never committed',
+    env: { BLENDER_USER_EXTENSIONS: '~/.cache/fae/blender-extensions' },
+  },
 };
 
 export const DEFAULT_PROVIDER = 'mh-skeletal';
+
+/** MakeHuman CC0 head proxies fitted by `mh-skeletal` ≥ 1.2.0 (scripts/fetch-makehuman.sh, PROXYPINS). */
+export const HEAD_PROXIES = ['eyes', 'eyebrows', 'eyelashes', 'teeth', 'tongue'] as const;
 
 /** Per-side targets of the skeleton solve (metres). */
 export interface SideTargets {
@@ -64,10 +83,12 @@ export interface BodyRequest {
   providerVersion: string;
   seed: number;
   height: number;
-  macro: { gender: number; muscle: number; weight: number; proportions: number };
+  macro: { gender: number; muscle: number; weight: number; proportions: number; age?: number };
   targetWeights: Record<string, number>;
   proportions: { foundation: string; heights: Proportions['heights']; segments: Proportions['segments']; widths: Proportions['widths']; sides: { L: SideTargets; R: SideTargets } };
   asymmetry: { amount: number; factors: { L: Record<string, number>; R: Record<string, number> } };
+  /** head proxies fitted to the generated head (generator ≥ 1.2.0) */
+  proxies: string[];
   views: { enabled: boolean; samples: number };
   requestHash?: string;
 }
@@ -76,11 +97,15 @@ const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
 
 /**
- * MakeHuman macro targets for a young adult: sex blend × the full muscle × weight grid (min / average / max at 0,
- * 0.5, 1, linear in between, as MakeHuman's own macro modifier), the ideal-proportions target, and an equal
- * ethnic-base blend. The average-muscle average-weight target is the base (zero) and is left out.
+ * MakeHuman macro targets: sex blend × the full muscle × weight grid (min / average / max at 0, 0.5, 1, linear in
+ * between, as MakeHuman's own macro modifier), the ideal-proportions target, and an equal ethnic-base blend. The
+ * average-muscle average-weight targets are the base (empty files, young and old) and are left out.
+ *
+ * Age (generator 1.2.0): MakeHuman's age model blends every young target with its old counterpart, old weight
+ * (age − 25) ÷ 65 (25 years = young, 90 = old). Age < 25 or no age = young (the adult range starts at 18; the child
+ * targets are not used). Age shapes the surface only: the skeleton still follows fae-anthro, which has no age term.
  */
-export function macroTargets(gender: number, muscle: number, weight: number, proportionsW = 0.5): Record<string, number> {
+export function macroTargets(gender: number, muscle: number, weight: number, proportionsW = 0.5, age?: number): Record<string, number> {
   const out: Record<string, number> = {};
   const add = (k: string, w: number) => {
     if (w > 1e-6) out[k] = r6((out[k] ?? 0) + w);
@@ -99,16 +124,28 @@ export function macroTargets(gender: number, muscle: number, weight: number, pro
           [names[1], 1 - (x - 0.5) * 2],
           [names[2], (x - 0.5) * 2],
         ];
-  for (const e of ['african', 'asian', 'caucasian']) for (const [s, sw] of sexes) add(`${e}-${s}-young`, sw / 3);
-  for (const [s, sw] of sexes) {
-    for (const [m, mw] of levels(muscle, ['minmuscle', 'averagemuscle', 'maxmuscle']))
-      for (const [w, ww] of levels(weight, ['minweight', 'averageweight', 'maxweight'])) {
-        if (m === 'averagemuscle' && w === 'averageweight') continue;
-        add(`universal-${s}-young-${m}-${w}`, sw * mw * ww);
-      }
-    add(`${s}-young-averagemuscle-averageweight-idealproportions`, sw * proportionsW);
+  const old = ageOldWeight(age);
+  const ages: Array<[string, number]> = [
+    ['young', 1 - old],
+    ['old', old],
+  ];
+  for (const [a, aw] of ages) {
+    for (const e of ['african', 'asian', 'caucasian']) for (const [s, sw] of sexes) add(`${e}-${s}-${a}`, (aw * sw) / 3);
+    for (const [s, sw] of sexes) {
+      for (const [m, mw] of levels(muscle, ['minmuscle', 'averagemuscle', 'maxmuscle']))
+        for (const [w, ww] of levels(weight, ['minweight', 'averageweight', 'maxweight'])) {
+          if (m === 'averagemuscle' && w === 'averageweight') continue;
+          add(`universal-${s}-${a}-${m}-${w}`, aw * sw * mw * ww);
+        }
+      add(`${s}-${a}-averagemuscle-averageweight-idealproportions`, aw * sw * proportionsW);
+    }
   }
   return out;
+}
+
+/** MakeHuman's old-target weight for an adult age in years: 0 up to 25, 1 at 90 and above. */
+export function ageOldWeight(age?: number): number {
+  return age === undefined ? 0 : clamp((age - 25) / 65, 0, 1);
 }
 
 /** A signed SD value → the decr/incr pair of a target (|sd| = 2.5 → full target). */
@@ -193,6 +230,7 @@ export function bodyRequest(spec: CharacterSpec, opts: { skeletalForm: number; v
     muscle: pinned?.muscle ?? b.muscularity,
     weight: pinned?.weight ?? b.build,
     proportions: pinned?.proportions ?? 0.5,
+    ...(b.age !== undefined ? { age: b.age } : {}),
   };
   const amount = b.asymmetry ?? 0;
   const factors = asymmetryFactors(spec.generation.seed, amount);
@@ -217,7 +255,8 @@ export function bodyRequest(spec: CharacterSpec, opts: { skeletalForm: number; v
     seed: spec.generation.seed,
     height: b.height,
     macro,
-    targetWeights: { ...macroTargets(macro.gender, macro.muscle, macro.weight, macro.proportions), ...surfaceTargets(spec, factors) },
+    targetWeights: { ...macroTargets(macro.gender, macro.muscle, macro.weight, macro.proportions, b.age), ...surfaceTargets(spec, factors) },
+    proxies: [...HEAD_PROXIES],
     proportions: { foundation: p.foundation, heights: p.heights, segments: p.segments, widths: p.widths, sides: { L: side('L'), R: side('R') } },
     asymmetry: { amount, factors },
     views: { enabled: true, samples: 24, ...opts.views },
@@ -271,8 +310,34 @@ export interface GeneratedIntegrity {
   flippedFaces: number;
   maxNormalTurnDeg: number;
   edgeStretch: { min: number; max: number };
-  selfIntersections: { reference: number; generated: number; added: number };
+  /** `new`: pairs the unproportioned body does not have (generator ≥ 1.1.1); the net `added` can hide them */
+  selfIntersections: { reference: number; generated: number; added: number; new?: number; removed?: number };
+  /** head proxies against the skin (generator ≥ 1.2.0): `new` = pairs the unproportioned body's fit does not have */
+  proxies?: Record<string, { vertices: number; skinHitsReference: number; skinHitsGenerated: number; new: number; newAt: string[] }>;
 }
+
+/** C10 measures of one body in one reference pose (body_gen.py `deformation`). */
+export interface PoseDeformation {
+  regions: Record<'shoulders' | 'hips' | 'hands' | 'other', { edgeMin: number; edgeMax: number; folded: number; newIntersections: number }>;
+  edgeStretch: { min: number; max: number };
+  foldedFaces: number;
+  maxNormalDeviationDeg: number;
+  foldedAt: string[];
+  newIntersections: number;
+  intersectionsAt: Record<string, number>;
+}
+
+/** The generated body and its unproportioned reference (same skin) in the same poses. */
+export interface GeneratedDeformation {
+  generated: Record<string, PoseDeformation>;
+  reference: Record<string, PoseDeformation>;
+}
+
+/** Reference poses of C10 (body_gen.py C10_POSES). */
+export const C10_POSES = ['P0', 'stand', 'walk', 'sit', 'reach', 'overhead'] as const;
+
+/** C10 tolerance: how much the generated body's edge extremes may exceed the reference's in the same pose. */
+export const DEFORMATION_TOLERANCE = { edge: 0.15 } as const;
 
 export interface Check {
   id: string;
@@ -327,6 +392,49 @@ export function c1Checks(req: BodyRequest, m: GeneratedMeasurements): Check[] {
 }
 
 /** C4: mesh integrity of the built body. */
+/**
+ * C10 (pose compatibility), judged relative to the base asset: in each reference pose the generated body may not fold
+ * more faces, cut through itself in more places, or stretch or compress its edges more (beyond DEFORMATION_TOLERANCE)
+ * than the unproportioned body with the same skin. The absolute values are recorded too; where the base asset itself
+ * deforms badly (a curled hand's fingers, the crotch in a deep sit) that is a limitation of the base rig, reported as
+ * such, not a pass of the pose (docs/character-system/DEFORMATION.md).
+ */
+export function c10Checks(d: GeneratedDeformation): Check[] {
+  const t = DEFORMATION_TOLERANCE.edge;
+  const out: Check[] = [];
+  for (const pose of C10_POSES) {
+    const g = d.generated[pose];
+    const r = d.reference[pose];
+    if (!g || !r) {
+      out.push({ id: `${pose}.measured`, measured: 0, limit: 'pose measured', pass: false });
+      continue;
+    }
+    out.push({ id: `${pose}.foldedFaces`, target: r.foldedFaces, measured: g.foldedFaces, limit: `≤ reference (${r.foldedFaces})`, pass: g.foldedFaces <= r.foldedFaces });
+    out.push({
+      id: `${pose}.newIntersections`,
+      target: r.newIntersections,
+      measured: g.newIntersections,
+      limit: `≤ reference (${r.newIntersections})`,
+      pass: g.newIntersections <= r.newIntersections,
+    });
+    out.push({
+      id: `${pose}.edgeMin`,
+      target: r.edgeStretch.min,
+      measured: g.edgeStretch.min,
+      limit: `≥ reference × ${1 - t}`,
+      pass: g.edgeStretch.min >= r.edgeStretch.min * (1 - t),
+    });
+    out.push({
+      id: `${pose}.edgeMax`,
+      target: r.edgeStretch.max,
+      measured: g.edgeStretch.max,
+      limit: `≤ reference × ${1 + t}`,
+      pass: g.edgeStretch.max <= r.edgeStretch.max * (1 + t),
+    });
+  }
+  return out;
+}
+
 export function c4Checks(g: GeneratedIntegrity): Check[] {
   const t = GEOMETRY_TOLERANCE;
   return [
@@ -337,6 +445,14 @@ export function c4Checks(g: GeneratedIntegrity): Check[] {
     { id: 'maxNormalTurnDeg', measured: g.maxNormalTurnDeg, limit: `≤ ${t.normalTurnDeg}°`, pass: g.maxNormalTurnDeg <= t.normalTurnDeg },
     { id: 'edgeStretch.min', measured: g.edgeStretch.min, limit: `≥ ${t.edgeStretch[0]}`, pass: g.edgeStretch.min >= t.edgeStretch[0] },
     { id: 'edgeStretch.max', measured: g.edgeStretch.max, limit: `≤ ${t.edgeStretch[1]}`, pass: g.edgeStretch.max <= t.edgeStretch[1] },
-    { id: 'selfIntersections.added', measured: g.selfIntersections.added, limit: '≤ 0 (none beyond the unproportioned body)', pass: g.selfIntersections.added <= 0 },
+    g.selfIntersections.new === undefined
+      ? { id: 'selfIntersections.added', measured: g.selfIntersections.added, limit: '≤ 0 (none beyond the unproportioned body)', pass: g.selfIntersections.added <= 0 }
+      : { id: 'selfIntersections.new', measured: g.selfIntersections.new, limit: '0 (none the unproportioned body does not have)', pass: g.selfIntersections.new === 0 },
+    ...Object.entries(g.proxies ?? {}).map(([name, p]) => ({
+      id: `proxy.${name}.skinIntersections.new`,
+      measured: p.new,
+      limit: '0 (none the unproportioned fit does not have)',
+      pass: p.new === 0,
+    })),
   ];
 }

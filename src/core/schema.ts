@@ -364,6 +364,13 @@ export const CastMember = z.object({
   id: z.string().min(1),
   character: z.string().min(1), // id in the character library
   role: z.string().min(1),
+  /**
+   * Optional: repo-relative path of a character spec (config/characters/…json) whose generated body replaces the
+   * library character's MakeHuman macro body in the cinematic build (Cycles, and Three.js through the identity
+   * asset). Stature must equal the character's height; refused in the protected productions.
+   * docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md.
+   */
+  body: z.string().min(1).optional(),
 });
 
 export const VoiceSpec = z.object({

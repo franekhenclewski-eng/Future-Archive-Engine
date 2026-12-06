@@ -80,6 +80,8 @@ describe('identity models: asset naming and cache key', () => {
     const h = identitySourceHash();
     expect(h).toMatch(/^[0-9a-f]{12}$/);
     expect(identitySourceHash()).toBe(h);
+    // regression: the production Blender was not part of the key, so moving the role would have reused old models
+    expect(identitySourceHash('4.5.17')).not.toBe(identitySourceHash('5.0.1'));
     expect(identityAssetName(def, 'abc')).toMatch(/^operator-ops11-[0-9a-f]+-abc$/);
     expect(identityAsset(def, 'abc').glb).toMatch(/operator-ops11-[0-9a-f]+-abc[/\\]model\.glb$/);
     for (const f of IDENTITY_SOURCES) expect(fs.existsSync(path.join(PY_DIR, f)), f).toBe(true);

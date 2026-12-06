@@ -396,12 +396,16 @@ def act(rig, c, t, contact_log):
 def build_character(c, fps, n_frames, floor_y, contact_log):
     rec = {'height': c['height'], 'identityHash': c['identityHash'], 'cinematic': c['cinematic']}
     try:
+        if c['cinematic'].get('generated'):
+            raise LookupError  # a generated body is not in identities.json by design
         lib = builder.load(c['characterId'])
         if lib['identityHash'] != c['identityHash']:
             warn(f"{c['cast']}: identity {c['characterId']} hash {c['identityHash']} differs from identities.json "
                  f"({lib['identityHash']}): run `npm run fae -- characters export`")
     except KeyError:
         warn(f"{c['cast']}: {c['characterId']} missing from identities.json (built from the contract record)")
+    except LookupError:
+        print(f"FAE_GENERATED_BODY {c['cast']} {c['cinematic']['generated']['spec']} {c['cinematic']['generated']['requestHash']}", flush=True)
     rig, suit, _ = builder.build(c['characterId'], name=c['cast'], record=rec)
     if os.environ.get('FAE_CYCLES_SPEC_MATERIALS') == '1':
         # parity check only: draw the character with exactly the shared material specification (what Three.js gets)

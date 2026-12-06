@@ -18,10 +18,11 @@ const fresh = (mut?: (s: ProductionSpec) => void): ProductionSpec => {
 
 describe('D1: new-production defaults', () => {
   it('every option of the profile has a version, an effect and a source', () => {
-    expect(DEFAULTS_PROFILE).toBe('new-production@1.0.0');
+    expect(DEFAULTS_PROFILE).toBe('new-production@1.1.0');
     for (const id of DEFAULT_OPTION_IDS) {
       expect(DEFAULT_OPTIONS[id].version).toMatch(/^\d+\.\d+\.\d+$/);
-      expect(DEFAULT_OPTIONS[id].source).toMatch(/PART4_DECISIONS/);
+      // A–F: the Part 4 recommendations; G: Stage 1 decision D3
+      expect(DEFAULT_OPTIONS[id].source).toMatch(id === 'G' ? /STAGE1_DECISIONS/ : /PART4_DECISIONS/);
     }
   });
 
@@ -46,7 +47,9 @@ describe('D1: new-production defaults', () => {
     // F: Three.js-only production keeps the authored falloff
     expect(s.look?.falloff).toBeUndefined();
     expect(r.applied.find((a) => a.option === 'F')?.skipped).toMatch(/Three\.js only/);
-    expect(s.defaults).toEqual({ profile: DEFAULTS_PROFILE, options: { A: '1.0.0', B: '1.0.0', C: '1.0.0', D: '1.0.0', E: '1.0.0', F: '1.0.0' } });
+    // G: the bloom input clamp
+    expect(s.look?.bloomClamp).toBe('glint-clamp@1.0.0');
+    expect(s.defaults).toEqual({ profile: DEFAULTS_PROFILE, options: { A: '1.0.0', B: '1.0.0', C: '1.0.0', D: '1.0.0', E: '1.0.0', F: '1.0.0', G: '1.0.0' } });
     const parsed = parseProductionSpec(JSON.parse(JSON.stringify(s)));
     expect(validateSpec(parsed).filter((i) => i.severity === 'error' && /defaults|look|delivery/.test(i.message))).toEqual([]);
   });
@@ -87,6 +90,19 @@ describe('D1: new-production defaults', () => {
     expect(i.warnings.join()).toMatch(/without a grip/);
     expect(i.errors.join()).toMatch(/A: version 9\.9\.9/);
   });
+
+  it('a spec written under profile 1.0.0 stays valid; G is not part of 1.0.0; explicit bloomClamp wins', () => {
+    const old = fresh();
+    old.defaults = { profile: 'new-production@1.0.0', options: { A: '1.0.0', F: '1.0.0' } };
+    expect(defaultsIssues(old).errors).toEqual([]);
+    old.defaults = { profile: 'new-production@1.0.0', options: { G: '1.0.0' } };
+    expect(defaultsIssues(old).errors.join()).toMatch(/not part of profile new-production@1\.0\.0/);
+    const s = fresh((x) => {
+      x.look = { bloomClamp: 'glint-clamp@1.0.0' };
+    });
+    const r = applyProductionDefaults(s, ['G']);
+    expect(r.applied[0]!.skipped).toMatch(/already sets look\.bloomClamp/);
+  });
 });
 
 describe('D4: per-shot in-scattering strength', () => {
@@ -111,9 +127,10 @@ describe('D4: per-shot in-scattering strength', () => {
 });
 
 describe('D5: Blender environment', () => {
-  it('the committed configuration pins production to 4.5 and generation to 5.0 from download.blender.org', () => {
+  it('the committed configuration pins both roles to 5.0.1 (production re-baselined 2026-12-06) and keeps 4.5.17 installed, all from download.blender.org', () => {
     const env = loadBlenderEnv();
-    expect(blenderForRole('production', env).version).toBe('4.5.17');
+    expect(blenderForRole('production', env).version).toBe('5.0.1');
+    expect(env.installs['4.5.17']).toBeDefined();
     expect(blenderForRole('generation', env).version).toBe('5.0.1');
     for (const i of Object.values(env.installs)) {
       expect(i.url.startsWith('https://download.blender.org/release/')).toBe(true);

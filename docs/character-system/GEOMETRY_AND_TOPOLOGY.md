@@ -64,10 +64,28 @@ How this was decided (Part II, recorded so it is not mistaken for a loosened gat
 | 05 muscular female | 0.89 … 1.25 | 7.9° | 0 | 0.72 … 1.25 | 11.2° | 0 |
 | 06 tall lean asymmetric | 0.71 … 1.47 | 32.3° | 0 | 0.60 … 2.65 | 27.2° | 0 |
 
-**The P0 artefact is real and visible.** The arms sink into the torso when posed straight down. It belongs to the
-rig and skinning (pose-space correction or better shoulder weights), not to body generation. It is listed in
-[PART2_KNOWN_LIMITATIONS.md](PART2_KNOWN_LIMITATIONS.md). P0 is still used for measurement, because joint centres
-do not depend on skinning.
+The table above is generator 1.1.1.
+
+**The P0 artefact came from the published shoulder weights, and 1.2.0 reduces it.** The arms sank into the torso
+when posed straight down, because the published weights change from upper arm to trunk over one or two edges.
+Generator 1.2.0 smooths the shoulder-zone weights over the surface (`SKIN_SMOOTHING`, [DEFORMATION.md](DEFORMATION.md)).
+
+On bench-01 in P0, the shoulder region changed:
+
+- minimum edge ratio 0.13 → 0.24;
+- folded faces 8 → 0;
+- new self-intersections 28 → 0.
+
+The net new bind-to-P0 pairs went from 26 to 0. P0 is still used for measurement, because joint centres do not
+depend on skinning.
+
+**1.2.0 bind-pose C4, two failures, both with the age targets.**
+
+- **bench-04 (age 55):** four seat edges of 1.2–3.5 mm are compressed to 0.43–0.56 at `spine05`.
+- **bench-06 (age 63):** 28 neck edges are stretched from ~9 mm to ~16 mm (up to 1.75). The neck is lengthened 34 % on
+  geometry the old targets have already changed.
+
+Without age both bodies are back inside the limits for edges (DEFORMATION.md).
 
 ## Fingerprints
 

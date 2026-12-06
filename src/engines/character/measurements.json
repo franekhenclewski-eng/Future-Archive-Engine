@@ -5,8 +5,8 @@
   "characters": {
     "researcher-hb04": {
       "identityHash": "7fa5cfbfb26981a9",
-      "asset": "researcher-hb04-7fa5cfbfb26981a9-811b3d66c2e3",
-      "blender": "4.5.17 LTS",
+      "asset": "researcher-hb04-7fa5cfbfb26981a9-91a9dfe99c1c",
+      "blender": "5.0.1",
       "metres": {
         "height": 1.66,
         "bodyMeshHeight": 1.66,
@@ -29,8 +29,8 @@
     },
     "operator-ops11": {
       "identityHash": "80648a59827ca124",
-      "asset": "operator-ops11-80648a59827ca124-811b3d66c2e3",
-      "blender": "4.5.17 LTS",
+      "asset": "operator-ops11-80648a59827ca124-91a9dfe99c1c",
+      "blender": "5.0.1",
       "metres": {
         "height": 1.79,
         "bodyMeshHeight": 1.79,
@@ -53,8 +53,8 @@
     },
     "security-sec02": {
       "identityHash": "510b5206c66c40c5",
-      "asset": "security-sec02-510b5206c66c40c5-811b3d66c2e3",
-      "blender": "4.5.17 LTS",
+      "asset": "security-sec02-510b5206c66c40c5-91a9dfe99c1c",
+      "blender": "5.0.1",
       "metres": {
         "height": 1.84,
         "bodyMeshHeight": 1.84,

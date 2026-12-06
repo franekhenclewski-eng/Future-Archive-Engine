@@ -16,7 +16,7 @@
     }
   },
   "roles": {
-    "production": "4.5.17",
+    "production": "5.0.1",
     "generation": "5.0.1"
   }
 }

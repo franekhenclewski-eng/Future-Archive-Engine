@@ -8,7 +8,8 @@
 import type { ProductionSpec } from '../core/schema.js';
 import type { Logger } from '../core/logger.js';
 import { cinematicIdentitiesEnabled, loadRenderConfig } from '../core/config.js';
-import { characters } from '../engines/character/index.js';
+import { castCharacter, characters } from '../engines/character/index.js';
+import { ensureGeneratedBodies } from './generated-bodies.js';
 import { ensureIdentityAsset, findBlender, identityAsset, identityAssetReady } from '../engines/cycles/index.js';
 
 export interface IdentityModels {
@@ -32,8 +33,15 @@ export async function prepareIdentityModels(spec: ProductionSpec, log: Logger, e
     return out;
   }
   const found = findBlender(loadRenderConfig(), env);
+  // generated bodies (cast[].body) first: the identity asset of such a cast member is built from its body.blend
+  let bodiesError = '';
+  if (spec.cast.some((m) => m.body)) await ensureGeneratedBodies(spec, log).catch((e: Error) => (bodiesError = e.message.slice(0, 300)));
   for (const c of cast) {
-    const def = characters[spec.cast.find((m) => m.id === c)!.character];
+    if (bodiesError && spec.cast.find((m) => m.id === c)?.body) {
+      out.skipped[c] = `generated body not available: ${bodiesError}`;
+      continue;
+    }
+    const def = castCharacter(spec, c)!;
     const ready = identityAsset(def);
     if (identityAssetReady(ready)) {
       out.models[c] = ready.name;

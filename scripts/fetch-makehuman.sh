@@ -3,7 +3,8 @@
 # Every file is pinned by sha256: a changed upstream file is rejected, never used silently.
 # Licence: the MakeHuman *assets* (mesh, targets, skeleton, weights) are CC0 1.0 (LICENSE.md, section C, and the
 # header of every file: "explicitly released as CC0 in september 2020"). MakeHuman's code (AGPL) is NOT used.
-# Size: about 7.8 MB, plus 3.4 MB of generation targets (second block).
+# Size: about 7.8 MB, plus 3.4 MB of generation targets, 5.5 MB of age targets, and the 281 MB system asset pack
+# (cached outside the repository) for the head proxies.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$ROOT/assets/cache/makehuman"
@@ -126,4 +127,87 @@ targets/r-eye-trans-out.target targets/eyes/r-eye-trans-out.target 02143e686611f
 targets/forehead-trans-backward.target targets/forehead/forehead-trans-backward.target f5f16d4c7837cbad69a3bd9dd6cfedd9b2b3232cd922ce37958988f8f952e015
 targets/forehead-trans-forward.target targets/forehead/forehead-trans-forward.target b58ddd3e8a22c9b933b9b6a560599719b4f567ac49eb90560e4a65740eb938c0
 GENPINS
+# Age targets (generator 1.2.0: the old end of MakeHuman's young-old macro blend). Same licence and evidence.
+while read -r local remote sha; do
+  fetch "$local" "$BASE/$remote" "$sha"
+done <<'AGEPINS'
+targets/african-female-old.target targets/macrodetails/african-female-old.target c165e7caf01aaf45511ebc78a441c8c73ead13231af1a8c6666941345f088b61
+targets/african-male-old.target targets/macrodetails/african-male-old.target 59ec94956b3525dbb30238d1239b2bce52adc3bfae091f12cd85d2570aa1933c
+targets/asian-female-old.target targets/macrodetails/asian-female-old.target 1a90cb281df640df55fbce3acd6588f27b28affeb96a7f693f6f038aefc204d8
+targets/asian-male-old.target targets/macrodetails/asian-male-old.target 36dc5a3a135ded33885e814806b0e3668ca5bf44bddcebdee48ae75ae68bc3d3
+targets/caucasian-female-old.target targets/macrodetails/caucasian-female-old.target 6560982486c4b1a7a0b1d82b0ad3f09770c16b4f87c8f949537dc9cfc941a0b0
+targets/caucasian-male-old.target targets/macrodetails/caucasian-male-old.target b0d2b1d58cba0358af59833740e70229265f7da1c20a11240f4123b7192cfd6d
+targets/universal-female-old-minmuscle-minweight.target targets/macrodetails/universal-female-old-minmuscle-minweight.target 806f995cb9356c70645da92a6b64dddbd8de9ac5480420f64b6d1a651cff254d
+targets/universal-female-old-minmuscle-averageweight.target targets/macrodetails/universal-female-old-minmuscle-averageweight.target 89c2756e3abacf3d2fb9fae1cc05e68c3e0a244ba2ff244a1f3831da5897a26b
+targets/universal-female-old-minmuscle-maxweight.target targets/macrodetails/universal-female-old-minmuscle-maxweight.target 788850da7e8e75f74f37003a91473270d84a6e599b5851ed7a6fecafff8fdbd8
+targets/universal-female-old-averagemuscle-minweight.target targets/macrodetails/universal-female-old-averagemuscle-minweight.target ebb291456482aab827ca0d0bb3928553b422ee0fc6900ae9c9d5fa75195dc23a
+targets/universal-female-old-averagemuscle-averageweight.target targets/macrodetails/universal-female-old-averagemuscle-averageweight.target 4ba5396ddabda448ece15650a566fbebfbb10239256ccb201e8f883429e12249
+targets/universal-female-old-averagemuscle-maxweight.target targets/macrodetails/universal-female-old-averagemuscle-maxweight.target c7ff884ece15a4ea161bf9843c9668261e486135aa4c408ecc88dd7e5bc366b2
+targets/universal-female-old-maxmuscle-minweight.target targets/macrodetails/universal-female-old-maxmuscle-minweight.target 453f066a5972f59f40b238bc7d9e6ea68e96d0f1e49cf28f486c3c8c674c192b
+targets/universal-female-old-maxmuscle-averageweight.target targets/macrodetails/universal-female-old-maxmuscle-averageweight.target c8ab63d583bd1bcf75a3bbbd6b5e43ee30782a704584ea01a3aecbfec510dc42
+targets/universal-female-old-maxmuscle-maxweight.target targets/macrodetails/universal-female-old-maxmuscle-maxweight.target 11549de05d8ab39daee36ca692a56a737f3778006a89684c56f70208c2e7c452
+targets/female-old-averagemuscle-averageweight-idealproportions.target targets/macrodetails/proportions/female-old-averagemuscle-averageweight-idealproportions.target d2efe289a062817d79ed8fa94bd52f3b947c7e81395703354e7fc185950ae7fa
+targets/universal-male-old-minmuscle-minweight.target targets/macrodetails/universal-male-old-minmuscle-minweight.target 2d2f1bc78b1ac1f87adcf4e632a58bfb1237ab1f4b8b5527f2e6907d38b2364d
+targets/universal-male-old-minmuscle-averageweight.target targets/macrodetails/universal-male-old-minmuscle-averageweight.target 761fbb7b920b2ebf0d00c94b5743709bc90a5a2a0410fe3d57dea34c99715751
+targets/universal-male-old-minmuscle-maxweight.target targets/macrodetails/universal-male-old-minmuscle-maxweight.target 57ba4273844dfbf03b5548059b577901502354845f30389d9f4b083689b636a2
+targets/universal-male-old-averagemuscle-minweight.target targets/macrodetails/universal-male-old-averagemuscle-minweight.target dd7cae80610fc806b424f0b26d43994060053c9dd15f141001ca4e60479ddd5e
+targets/universal-male-old-averagemuscle-averageweight.target targets/macrodetails/universal-male-old-averagemuscle-averageweight.target 4ba5396ddabda448ece15650a566fbebfbb10239256ccb201e8f883429e12249
+targets/universal-male-old-averagemuscle-maxweight.target targets/macrodetails/universal-male-old-averagemuscle-maxweight.target ac49086cf6a33f38fa3e0208c3036d335a70529e22f15f0836244b7c7448c10b
+targets/universal-male-old-maxmuscle-minweight.target targets/macrodetails/universal-male-old-maxmuscle-minweight.target bfe62f32e70f1e178af19437c0e86af21a68afaaaffd0f255b5679d72545420b
+targets/universal-male-old-maxmuscle-averageweight.target targets/macrodetails/universal-male-old-maxmuscle-averageweight.target 6385a3125af0dbc445b8f2a10100166ba93a7c62ac2d49a13557feb3791f2c74
+targets/universal-male-old-maxmuscle-maxweight.target targets/macrodetails/universal-male-old-maxmuscle-maxweight.target cf232cbd26aff7177ec6e264e0a1024a4bb7696168c8040270f1990711cb1d49
+targets/male-old-averagemuscle-averageweight-idealproportions.target targets/macrodetails/proportions/male-old-averagemuscle-averageweight-idealproportions.target d9452857903d18a2100ca26105d5a61083e7064fbe16f035863446728755ec20
+AGEPINS
+
+# Proxies fitted to the generated head (generator 1.2.0): eyes, eyebrows, eyelashes, teeth, tongue. They are not in the
+# MakeHuman code repository; they come from MakeHuman's official system asset pack, whose metadata
+# (packs/makehuman_system_assets.json) marks every asset "license": "CC0", and every .mhclo carries the same CC0
+# header as the files above. The pack is 281 MB; it is downloaded once into ~/.cache/fae/ (outside the repository),
+# pinned by sha256, and only the files below are extracted.
+PACK_URL="https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip"
+PACK_SHA="b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107"
+PACK="${FAE_MH_PACK_CACHE:-$HOME/.cache/fae/mh-system-assets}/makehuman_system_assets_cc0.zip"
+# Every extracted file is pinned too (path in the pack, sha256).
+PROXIES=()
+declare -A PROXY_SHA
+while read -r f sha; do PROXIES+=("$f"); PROXY_SHA[$f]=$sha; done <<'PROXYPINS'
+eyes/high-poly/high-poly.mhclo b183cfe37120ab726f9b3f2ea6cd3a64c44ce7b4bd91a77c841cf70c04f83a0d
+eyes/high-poly/high-poly.obj da2493215b708a344c33dc72f2a9a5b8fa985dcc5a70ad3b208995cf871da8e1
+eyes/materials/brown.mhmat 4abad93ce50541c08127721e77bce035640c9f16bed16cd0f5524b1cd5908465
+eyes/materials/brown_eye.png 4659691c7295ad6206c78b003e5fd0e5f91dcd53032fa914a229bb48cabe424b
+eyebrows/eyebrow001/eyebrow001.mhclo 54c8892c2ba577f4152d779ce1f20f7cd323beb8cbd9cb701796165c221b4f5b
+eyebrows/eyebrow001/eyebrow001.obj 88b13146395133f3901715e11706cdfd293e5d6087ad7c5e01efe1485a26b513
+eyebrows/eyebrow001/eyebrow001.png 9940f7d0b1b223709a19b05156ba6f6e9e4dbdbced02d7574f4d51d72c58967b
+eyelashes/eyelashes01/eyelashes01.mhclo 5a86b29c15649273d723084954b7fa7bf199112571d4f58539b46734d397ee6b
+eyelashes/eyelashes01/eyelashes01.obj f78f5b93fea1946fcae103d32c4f082dd9612a1ec2e7e2f90b03ebe59b0baf20
+eyelashes/eyelashes01/eyelashes01.png 4b69c0fff2648874460e9caf80c31413c444218a5c50afebc425aeaa65484a35
+teeth/teeth_base/teeth_base.mhclo 9edc3deff3bb97a95c791878064dd069a74a38f95ea6d9707a9ba68d888b3b5c
+teeth/teeth_base/teeth_base.obj f55198069e55d360c4b4cc7ecb1cc292b2c7665753ab8b65eabf46a8783f2875
+tongue/tongue01/tongue01.mhclo 61d825899cd78ff3146fa1324118060cb44b095fae1427d408c199ade74e3c9e
+tongue/tongue01/tongue01.obj 12f4a6a9f85abae2ce3b4aa42d8119e1f679a437e0e89cb928ec68b29a7a1587
+packs/makehuman_system_assets.json e86f1572432cfd062f372adddba4eb7c2e2e31280e96c29291a970320e0a5df0
+PROXYPINS
+need=0
+for f in "${PROXIES[@]}"; do
+  if ! { [[ -f "$DEST/proxies/$f" ]] && echo "${PROXY_SHA[$f]}  $DEST/proxies/$f" | sha256sum -c --status; }; then need=1; fi
+done
+if [[ $need == 1 ]]; then
+  mkdir -p "$(dirname "$PACK")" "$DEST/proxies"
+  if ! { [[ -f "$PACK" ]] && echo "$PACK_SHA  $PACK" | sha256sum -c --status; }; then
+    curl -fsSL --retry 3 -o "$PACK.part" "$PACK_URL"
+    if ! echo "$PACK_SHA  $PACK.part" | sha256sum -c --status; then
+      echo "sha256 mismatch for the MakeHuman system asset pack — refusing to use it" >&2
+      rm -f -- "$PACK.part"
+      exit 1
+    fi
+    mv -- "$PACK.part" "$PACK"
+  fi
+  unzip -o -q "$PACK" "${PROXIES[@]}" -d "$DEST/proxies"
+  for f in "${PROXIES[@]}"; do
+    if ! echo "${PROXY_SHA[$f]}  $DEST/proxies/$f" | sha256sum -c --status; then
+      echo "sha256 mismatch for proxy file $f — refusing to use it" >&2
+      exit 1
+    fi
+  done
+fi
 echo "MakeHuman CC0 assets OK in $DEST"

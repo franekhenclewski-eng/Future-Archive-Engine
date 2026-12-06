@@ -124,6 +124,25 @@ describe('generation requests', () => {
     expect(cs.macroTargets(0.5, 0.5, 0.5)['universal-female-young-averagemuscle-averageweight']).toBeUndefined();
   });
 
+  it('age blends young and old targets as MakeHuman does: old weight (age − 25) ÷ 65, none below 25', () => {
+    expect(cs.ageOldWeight(undefined)).toBe(0);
+    expect(cs.ageOldWeight(20)).toBe(0);
+    expect(cs.ageOldWeight(25)).toBe(0);
+    expect(cs.ageOldWeight(57.5)).toBeCloseTo(0.5, 9);
+    expect(cs.ageOldWeight(95)).toBe(1);
+    const young = cs.macroTargets(0.3, 0.8, 0.2);
+    expect(Object.keys(young).some((k) => k.includes('-old'))).toBe(false);
+    expect(cs.macroTargets(0.3, 0.8, 0.2, 0.5, 25)).toEqual(young);
+    const t = cs.macroTargets(0.3, 0.8, 0.2, 0.5, 57.5);
+    // every young target has its old counterpart at the same weight (old weight 0.5)
+    for (const [k, w] of Object.entries(young)) {
+      expect(t[k]).toBeCloseTo(w / 2, 5);
+      expect(t[k.replace('-young', '-old')]).toBeCloseTo(w / 2, 5);
+    }
+    // the average/average cells are the (empty) base of both grids
+    expect(t['universal-female-old-averagemuscle-averageweight']).toBeUndefined();
+  });
+
   it('the request hash covers anatomy only: clothing, narrative and views never change it', () => {
     const s = bench('bench-04-heavy');
     const a = request(s);
@@ -180,7 +199,7 @@ describe('C1 / C4 on a generated body', () => {
   it('passes a body that measures as requested', () => {
     const v = judge(req, result(measured()));
     expect(v.c1.pass).toBe(true);
-    expect(v.c4.pass).toBe(true);
+    expect(v.c4!.pass).toBe(true);
   });
 
   it('fails a segment beyond 2 % and names it', () => {
@@ -190,9 +209,20 @@ describe('C1 / C4 on a generated body', () => {
   });
 
   it('fails C4 on added self-intersections, flipped faces or extreme stretch', () => {
-    expect(judge(req, result(measured(), { ...integrity, selfIntersections: { reference: 10, generated: 12, added: 2 } })).c4.pass).toBe(false);
-    expect(judge(req, result(measured(), { ...integrity, flippedFaces: 1 })).c4.pass).toBe(false);
-    expect(judge(req, result(measured(), { ...integrity, edgeStretch: { min: 0.5, max: 1.2 } })).c4.pass).toBe(false);
+    expect(judge(req, result(measured(), { ...integrity, selfIntersections: { reference: 10, generated: 12, added: 2 } })).c4!.pass).toBe(false);
+    expect(judge(req, result(measured(), { ...integrity, flippedFaces: 1 })).c4!.pass).toBe(false);
+    expect(judge(req, result(measured(), { ...integrity, edgeStretch: { min: 0.5, max: 1.2 } })).c4!.pass).toBe(false);
+  });
+
+  it('judges new self-intersection pairs, which a net count hides, and proxy pairs against the skin', () => {
+    // net −2 but one new pair: the net count would pass, the pair count does not
+    const hidden = { reference: 10, generated: 8, added: -2, new: 1, removed: 3 };
+    const v = judge(req, result(measured(), { ...integrity, selfIntersections: hidden }));
+    expect(v.c4!.pass).toBe(false);
+    expect(v.c4!.checks.filter((c) => !c.pass).map((c) => c.id)).toEqual(['selfIntersections.new']);
+    const proxies = { eyes: { vertices: 1064, skinHitsReference: 1006, skinHitsGenerated: 1007, new: 1, newAt: ['orbicularis03.L'] } };
+    const w = judge(req, result(measured(), { ...integrity, selfIntersections: { ...hidden, new: 0 }, proxies }));
+    expect(w.c4!.checks.filter((c) => !c.pass).map((c) => c.id)).toEqual(['proxy.eyes.skinIntersections.new']);
   });
 });
 

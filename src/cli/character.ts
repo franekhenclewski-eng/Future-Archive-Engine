@@ -77,7 +77,7 @@ else if (cmd === 'generate' && rest[0]) {
 }
 
 /**
- * generate: build the body of a character spec in Blender (role `generation`), measure it, judge C1/C4.
+ * generate: build the body of a character spec in Blender (role `generation`), measure it, judge C1/C4/C10.
  * --repeat builds it a second time from scratch into <out>/repeat and requires the same geometry hash.
  */
 async function generate(file: string, args: string[]) {
@@ -85,19 +85,23 @@ async function generate(file: string, args: string[]) {
   const out = flag('out')?.split('=')[1];
   const log = new Logger('character');
   const input = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const r = await generateBody(input, { specFile: file, outDir: out, views: !flag('no-views'), force: !!flag('force'), log });
-  const failed = [...r.c1.checks, ...r.c4.checks].filter((c) => !c.pass);
+  const provider = flag('provider')?.split('=')[1];
+  const r = await generateBody(input, { specFile: file, outDir: out, views: !flag('no-views'), force: !!flag('force'), log, provider });
+  const failed = [...r.c1.checks, ...(r.c4?.checks ?? []), ...(r.c10?.checks ?? [])].filter((c) => !c.pass);
   console.log(`${r.id}: request ${r.request.requestHash}, geometry ${r.result.geometryHash}, Blender ${r.blender.used}${r.cached ? ' (cached)' : ''}`);
-  console.log(`  C1 ${r.c1.pass ? 'PASS' : 'FAIL'} (${r.c1.checks.length} checks), C4 ${r.c4.pass ? 'PASS' : 'FAIL'} (${r.c4.checks.length} checks)`);
+  const c10 = r.c10 ? `, C10 ${r.c10.pass ? 'PASS' : 'FAIL'} (${r.c10.checks.length} checks)` : '';
+  const c4 = r.c4 ? `, C4 ${r.c4.pass ? 'PASS' : 'FAIL'} (${r.c4.checks.length} checks)` : ', C4 not measured (no unproportioned reference)';
+  console.log(`  C1 ${r.c1.pass ? 'PASS' : 'FAIL'} (${r.c1.checks.length} checks)${c4}${c10}`);
+  for (const w of r.warnings) console.log(`  WARN ${w}`);
   for (const c of failed) console.log(`  FAIL ${c.id}: measured ${c.measured}${c.target !== undefined ? `, target ${c.target}` : ''} (limit ${c.limit})`);
   if (flag('repeat')) {
     const dir = path.join(out ?? generationDir(r.id, r.request.requestHash!), 'repeat');
-    const again = await generateBody(input, { specFile: file, outDir: dir, views: false, force: true, log });
+    const again = await generateBody(input, { specFile: file, outDir: dir, views: false, force: true, log, provider });
     const same = again.result.geometryHash === r.result.geometryHash;
     console.log(`  repeat: geometry ${again.result.geometryHash} ${same ? '= identical' : '≠ DIFFERENT'}`);
     if (!same) process.exitCode = 1;
   }
-  if (!r.c1.pass || !r.c4.pass) process.exitCode = 1;
+  if (!r.c1.pass || r.c4?.pass === false || r.c10?.pass === false) process.exitCode = 1;
 }
 
 /**

@@ -10,17 +10,23 @@ stature, and the joint-centre proportions the body must have (fae-anthro). Nothi
 script only executes the request and measures what it built.
 
 Steps:
-  1. base mesh + weighted shape targets (MakeHuman CC0 assets, assets/cache/makehuman, sha256-pinned);
+  1. base mesh + weighted shape targets (MakeHuman CC0 assets, assets/cache/makehuman, sha256-pinned); macro targets
+     blend young and old by age (1.2.0); surface targets that press the lips into each other are separated along the
+     surface normals (or, failing that, reduced), recorded either way;
   2. uniform scale to the requested stature;
   3. skeletal proportioning: per-bone axial and uniform scale factors, applied to the mesh by linear blend skinning
      with the published skin weights, so the skeleton and the surface change together. The factors are solved
      iteratively against measurements of the actually built body in the reference pose P0 (identity_asset.measure:
      the same measurement the fae-anthro foundation was calibrated with);
-  4. the armature is rebuilt from the deformed joints (same 163 bones, same weights);
+  4. the armature is rebuilt from the deformed joints (same 163 bones); the rig's skin weights are the published ones
+     with the shoulder and armpit band smoothed (1.2.0, SKIN_SMOOTHING); head proxies (eyes, brows, lashes, teeth,
+     tongue; CC0) are fitted on the shaped base and moved by the same proportioning;
   5. measurement of the final body (P0 joints, surface heights, girths by cross-section, hands and feet), mesh
-     integrity checks (C4) and a geometry fingerprint;
-  6. exports: body.glb (skinned, P0), views (front, side, back, head front and three-quarter) rendered in Cycles under a
-     neutral clay material and fixed lights and cameras, so bodies can be compared one to one.
+     integrity checks (C4, proxies against the skin included), deformation in six reference poses against the
+     unproportioned body (C10) and a geometry fingerprint;
+  6. exports: body.glb (skinned, P0, proxies included), views (front, side, back, head front and three-quarter, face
+     close-up) rendered in Cycles under a neutral clay material (textured eyes, brows and lashes) and fixed lights and
+     cameras, so bodies can be compared one to one.
 
 Writes <out-dir>/result.json. Exit code 1 on any failure (the error is printed with the prefix FAE_GEN_ERROR).
 """
@@ -28,6 +34,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import resource
 import sys
 import time
@@ -45,8 +52,9 @@ sys.path.insert(0, CYCLES_PY)
 import mh  # noqa: E402  (read_obj, read_target, asset root: unchanged, shared with the production builder)
 
 GENERATOR = 'mh-skeletal'
-GENERATOR_VERSION = '1.1.1'  # 1.1.0: C4 in the bind pose (P0 kept as poseP0), bind-pose views; 1.1.1: new and removed self-intersection pairs, named
+GENERATOR_VERSION = '1.2.0'  # 1.1.0: C4 in the bind pose (P0 kept as poseP0), bind-pose views; 1.1.1: new and removed self-intersection pairs, named; 1.2.0: head proxies (eyes, brows, lashes, teeth, tongue) and body.blend (rig + body) for the production builder
 ITERATIONS = 5
+ia = None  # identity_asset (P0, poses), imported in main() once Blender is reset
 
 SIDES = ('L', 'R')
 LEG_UP = ('upperleg01', 'upperleg02')
@@ -64,30 +72,111 @@ def log(*a):
 # ---------------------------------------------------------------------------------------------------------------------
 # 1–2. Shaped base mesh
 
+MACRO_TARGET = re.compile(r'^((african|asian|caucasian)-(male|female)-(young|old)|universal-.*|(male|female)-(young|old)-.*)$')
+RESOLVE_STEPS = 8
+SEPARATE_STEP_DM = 0.001  # 0.1 mm
+SEPARATE_MAX_STEPS = 30  # at most 3 mm per vertex
+
+
+def load_target(name):
+    path = os.path.join(mh.ROOT, 'targets', name + '.target')
+    if not os.path.exists(path):
+        raise RuntimeError(f'target {name} is not in {mh.ROOT}/targets (run scripts/fetch-makehuman.sh)')
+    t = mh.read_target(path)
+    if not t:  # an empty target is the base of its grid (zero displacement)
+        return None
+    return np.array([r[0] for r in t], dtype=np.int64), np.array([r[1:] for r in t], dtype=np.float64)
+
+
+def body_pairs(V, tris):
+    tree = BVHTree.FromPolygons([tuple(x) for x in V], tris, all_triangles=True, epsilon=0.0)
+    return {(a, b) for a, b in tree.overlap(tree) if a < b and not (set(tris[a]) & set(tris[b]))}
+
+
 def shaped_base(req):
+    """Base mesh + target weights. Surface targets (soft tissue, face, hands) are checked against the macro-only body:
+    if they make the surface cut through itself (full lips pressed into the opposite lip), the overlapping surfaces are
+    first deflated along their normals (`separated`: the requested shape is kept elsewhere); only if that does not
+    resolve it within 3 mm are the targets that cause it scaled down together, by bisection (`resolved`). Either is recorded and
+    reported as a warning, never silent."""
     verts, uvs, faces, groups = mh.read_obj(os.path.join(mh.ROOT, 'base.obj'))
-    V = np.array(verts, dtype=np.float64)
-    applied = {}
-    for name, w in sorted(req['targetWeights'].items()):
-        if abs(w) < 1e-6:
-            continue
-        path = os.path.join(mh.ROOT, 'targets', name + '.target')
-        if not os.path.exists(path):
-            raise RuntimeError(f'target {name} is not in {mh.ROOT}/targets (run scripts/fetch-makehuman.sh)')
-        t = mh.read_target(path)
-        idx = np.array([r[0] for r in t], dtype=np.int64)
-        d = np.array([r[1:] for r in t], dtype=np.float64)
-        np.add.at(V, idx, d * w)
-        applied[name] = round(w, 6)
-    # MakeHuman: decimetres, Y up, facing +Z  →  metres, Z up, facing -Y
-    B = np.stack([V[:, 0] * 0.1, -V[:, 2] * 0.1, V[:, 1] * 0.1], axis=1)
+    V0 = np.array(verts, dtype=np.float64)
     body_faces = [k for k, g in enumerate(groups) if g == 'body']
     body_ids = sorted({i for k in body_faces for i in faces[k][0]})
+    tris = [(f[0], f[i], f[i + 1]) for f in (faces[k][0] for k in body_faces) for i in range(1, len(f) - 1)]
+    weights = {n: w for n, w in sorted(req['targetWeights'].items()) if abs(w) >= 1e-6}
+    data = {n: load_target(n) for n in weights}
+    data = {n: d for n, d in data.items() if d is not None}
+
+    def apply(names, scale=None):
+        V = V0.copy()
+        for n in names:
+            idx, d = data[n]
+            np.add.at(V, idx, d * weights[n] * (scale.get(n, 1.0) if scale else 1.0))
+        return V
+
+    macro = [n for n in data if MACRO_TARGET.match(n)]
+    surface = [n for n in data if not MACRO_TARGET.match(n)]
+    V_macro = apply(macro)
+    V = apply(macro + surface)
+    resolved = []
+    separated = None
+    report = {'macroOnly': None, 'shaped': None, 'new': 0}
+    if surface:
+        p0, p1 = body_pairs(V_macro, tris), body_pairs(V, tris)
+        new = p1 - p0
+        report = {'macroOnly': len(p0), 'shaped': len(p1), 'new': len(new)}
+        if new:
+            # 1. separate: the new pairs are surfaces pressed into each other (full lips into the opposite lip).
+            #    Move the vertices of every intersecting triangle back along their normal (deflate the overlap),
+            #    0.1 mm a step, until no new pair is left: the shape the targets asked for is kept elsewhere.
+            T = np.array(tris)
+            Vs = V.copy()
+            moved = np.zeros(len(V))
+            steps = 0
+            left = new
+            while left and steps < SEPARATE_MAX_STEPS:
+                fn = np.cross(Vs[T[:, 1]] - Vs[T[:, 0]], Vs[T[:, 2]] - Vs[T[:, 0]])
+                vn = np.zeros_like(Vs)
+                for c in range(3):
+                    np.add.at(vn, T[:, c], fn)
+                vn /= np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12)
+                ids = sorted({v for a2, b2 in left for v in (*tris[a2], *tris[b2])})
+                Vs[ids] -= vn[ids] * SEPARATE_STEP_DM
+                moved[ids] += SEPARATE_STEP_DM
+                steps += 1
+                left = body_pairs(Vs, tris) - p0
+            if not left:
+                V = Vs
+                report.update({'method': 'separate', 'steps': steps, 'movedVertices': int((moved > 0).sum()),
+                               'maxMoveMm': round(float(moved.max()) * 100, 2), 'newAfter': 0})
+                separated = report
+            else:
+                # 2. fallback: scale down together the targets that on their own add pairs, to the largest factor
+                #    without new pairs (recorded: the face is then less strong than requested)
+                culprits = sorted(n for n in surface if body_pairs(apply(macro + [n]), tris) - p0) or sorted(surface)
+                new_at = lambda names, f: body_pairs(apply(macro + surface, {n: f for n in names}), tris) - p0  # noqa: E731
+                if new_at(culprits, 0.0):
+                    culprits = sorted(surface)
+                lo, hi = 0.0, 1.0
+                for _ in range(RESOLVE_STEPS):
+                    mid = (lo + hi) / 2
+                    if new_at(culprits, mid):
+                        hi = mid
+                    else:
+                        lo = mid
+                f = round(lo, 4)
+                V = apply(macro + surface, {n: f for n in culprits})
+                resolved = [{'target': n, 'requested': round(weights[n], 6), 'built': round(weights[n] * f, 6)} for n in culprits]
+                report.update({'method': 'reduce', 'resolvedFactor': f, 'targets': culprits, 'newAfter': len(body_pairs(V, tris) - p0)})
+    applied = {n: round(weights[n] * next((r['built'] / r['requested'] for r in resolved if r['target'] == n), 1.0), 6) for n in data}
+    # MakeHuman: decimetres, Y up, facing +Z  →  metres, Z up, facing -Y
+    B = np.stack([V[:, 0] * 0.1, -V[:, 2] * 0.1, V[:, 1] * 0.1], axis=1)
     z = B[body_ids, 2]
     k = req['height'] / (z.max() - z.min())
     B *= k
     B[:, 2] -= B[body_ids, 2].min()
-    return B, uvs, faces, groups, body_faces, body_ids, applied
+    return B, uvs, faces, groups, body_faces, body_ids, applied, {'surfaceTargets': report, 'resolved': resolved, 'separated': separated}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -148,6 +237,17 @@ class Skeleton:
             P[n] = (P[p] + L[p] @ (h - self.head[p])) if p else h.copy()
         return P, L
 
+    def deform_points(self, X, W, axial, uniform):
+        """Points with their own bone weights (rows of W, normalised), moved exactly as the skin is."""
+        P, L = self.transforms(axial, uniform)
+        acc = np.zeros_like(X)
+        for j, n in enumerate(self.names):
+            w = W[:, j]
+            nz = w > 0
+            if nz.any():
+                acc[nz] += w[nz, None] * (P[n] + (X[nz] - self.head[n]) @ L[n].T)
+        return acc
+
     def deform(self, B, axial, uniform):
         P, L = self.transforms(axial, uniform)
         out = B.copy()
@@ -174,6 +274,56 @@ class Skeleton:
 # ---------------------------------------------------------------------------------------------------------------------
 # 4. Blender objects
 
+SHOULDER_BONES = ('clavicle', 'shoulder01', 'upperarm01', 'upperarm02')
+# the zone the shoulder weights may spread into: the shoulder bones and the upper trunk; the forearm, hand, neck, lower
+# spine and pelvis are a fixed boundary (their weights are never changed)
+SHOULDER_ZONE = SHOULDER_BONES + ('spine01', 'spine02', 'spine03', 'breast')
+SKIN_SMOOTHING = {'iterations': 20, 'alpha': 0.5, 'maxInfluences': 4}
+
+
+def smoothed_skin(sk, faces, body_faces, iterations, alpha, max_influences=4):
+    """Skin weights for the rig (also used by the solve, which measures in P0): the shoulder and armpit weights
+    smoothed over the surface. The published weights change from upper arm to trunk over a narrow band at the armpit, so
+    an arm lowered from the bind pose collapses that band and folds it (C10: edges down to a tenth of their length).
+    Smoothing widens the band. Only vertices that carry a shoulder bone and whose dominant bone is in the shoulder zone
+    change; each of them keeps at most `max_influences` bones (glTF carries four). Every other vertex keeps the
+    published weights exactly."""
+    W = sk.W.copy()
+    n = len(W)
+    col = {b: i for i, b in enumerate(sk.names)}
+    sh = [col[f'{b}.{x}'] for b in SHOULDER_BONES for x in SIDES if f'{b}.{x}' in col]
+    zone = np.array([sk.names[int(np.argmax(W[i]))].split('.')[0] in SHOULDER_ZONE if sk.weighted[i] else False for i in range(n)])
+    region = zone & (W[:, sh].sum(axis=1) > 1e-3)
+    nbr = [set() for _ in range(n)]
+    for k in body_faces:
+        f = faces[k][0]
+        for i in range(len(f)):
+            a, b = f[i], f[(i + 1) % len(f)]
+            nbr[a].add(b)
+            nbr[b].add(a)
+    idx = np.array([i for i in np.nonzero(region)[0] if nbr[i]])
+    rows = [np.array(sorted(nbr[i])) for i in idx]
+    for _ in range(iterations):
+        avg = np.array([W[r].mean(axis=0) for r in rows])
+        W[idx] = (1 - alpha) * W[idx] + alpha * avg
+    sub = W[idx]
+    keep = np.argsort(-sub, axis=1)[:, :max_influences]
+    Wk = np.zeros_like(sub)
+    np.put_along_axis(Wk, keep, np.take_along_axis(sub, keep, axis=1), axis=1)
+    Wk /= Wk.sum(axis=1, keepdims=True)
+    Wk[Wk < 1e-4] = 0
+    Wk /= Wk.sum(axis=1, keepdims=True)
+    W[idx] = Wk
+    changed = set(idx.tolist())
+    out = {}
+    for bn, vw in sk.weights.items():
+        out[bn] = [(i, w) for i, w in vw if i not in changed]
+    for j, bn in enumerate(sk.names):
+        nz = np.nonzero(Wk[:, j])[0]
+        out.setdefault(bn, []).extend((int(idx[i]), float(Wk[i, j])) for i in nz)
+    return {bn: vw for bn, vw in out.items() if vw}, len(idx)
+
+
 def clear_scene():
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
@@ -183,7 +333,7 @@ def clear_scene():
                 coll.remove(x)
 
 
-def build_objects(name, B, uvs, faces, groups, body_faces, sk, heads, tails, planes):
+def build_objects(name, B, uvs, faces, groups, body_faces, sk, heads, tails, planes, skin=None):
     used = sorted({i for k in body_faces for i in faces[k][0]})
     remap = {old: new for new, old in enumerate(used)}
     mesh = bpy.data.meshes.new(name)
@@ -222,7 +372,7 @@ def build_objects(name, B, uvs, faces, groups, body_faces, sk, heads, tails, pla
             ebs[bn].parent = ebs[b['parent']]
             ebs[bn].use_connect = False
     bpy.ops.object.mode_set(mode='OBJECT')
-    for bn, vw in sk.weights.items():
+    for bn, vw in (skin if skin is not None else sk.weights).items():
         vg = body.vertex_groups.new(name=bn)
         for i, w in vw:
             if i in remap:
@@ -504,6 +654,164 @@ def integrity(body, base_P, P, faces, labels=None):
     }
 
 
+# C10: deformation in reference poses. Each pose is applied to the bind pose; the measures are invariant to the pose's
+# rigid motion: edge length ratio (posed ÷ bind), folded faces (a face's normal turned more than 90° away from its
+# bone's rotation of the bind normal: the surface has folded over), and self-intersection pairs that the bind pose does
+# not have (some are contact, e.g. a hanging arm against the torso; they are named by bone).
+
+def _down(d):
+    return Vector(d).normalized()
+
+
+def _arms_down(rig, s, back=0.05):
+    ia.pose.arms_down(rig, s, back=back)
+
+
+def pose_stand(rig):
+    for s in SIDES:
+        _arms_down(rig, s)
+        ia.pose.relax_hand(rig, s)
+    ia.pose.contrapposto(rig, 'R')
+
+
+def pose_walk(rig):
+    # left heel strike, right toe-off; arms swing opposite
+    a, b = math.radians(25), math.radians(5)
+    ia.pose.aim(rig, 'upperleg01.L', (0, -math.sin(a), -math.cos(a)))
+    ia.pose.aim(rig, 'upperleg02.L', (0, -math.sin(a), -math.cos(a)))
+    ia.pose.aim(rig, 'lowerleg01.L', (0, -math.sin(b), -math.cos(b)))
+    ia.pose.aim(rig, 'lowerleg02.L', (0, -math.sin(b), -math.cos(b)))
+    a, b = math.radians(12), math.radians(40)
+    ia.pose.aim(rig, 'upperleg01.R', (0, math.sin(a), -math.cos(a)))
+    ia.pose.aim(rig, 'upperleg02.R', (0, math.sin(a), -math.cos(a)))
+    ia.pose.aim(rig, 'lowerleg01.R', (0, math.sin(b), -math.cos(b)))
+    ia.pose.aim(rig, 'lowerleg02.R', (0, math.sin(b), -math.cos(b)))
+    _arms_down(rig, 'L', back=0.35)
+    _arms_down(rig, 'R', back=-0.35)
+    for s in SIDES:
+        ia.pose.relax_hand(rig, s)
+
+
+def pose_sit(rig):
+    for s in SIDES:
+        for bn in ('upperleg01', 'upperleg02'):
+            ia.pose.aim(rig, f'{bn}.{s}', (0, -1, -0.08))
+        for bn in ('lowerleg01', 'lowerleg02'):
+            ia.pose.aim(rig, f'{bn}.{s}', (0, 0.05, -1))
+        _arms_down(rig, s)
+        ia.pose.relax_hand(rig, s)
+
+
+def pose_reach(rig):
+    for bn in ('upperarm01', 'upperarm02'):
+        ia.pose.aim(rig, f'{bn}.R', (-0.12, -1, 0.05))
+    for bn in ('lowerarm01', 'lowerarm02'):
+        ia.pose.aim(rig, f'{bn}.R', (-0.05, -1, 0.1))
+    _arms_down(rig, 'L')
+    ia.pose.relax_hand(rig, 'L')
+
+
+def pose_overhead(rig):
+    for bn in ('upperarm01', 'upperarm02', 'lowerarm01', 'lowerarm02'):
+        ia.pose.aim(rig, f'{bn}.R', (-0.25, -0.1, 1))
+    _arms_down(rig, 'L')
+    ia.pose.relax_hand(rig, 'L')
+
+
+C10_POSES = (('P0', None), ('stand', pose_stand), ('walk', pose_walk), ('sit', pose_sit), ('reach', pose_reach), ('overhead', pose_overhead))
+
+
+def region_of(bone):
+    b = bone.split('.')[0]
+    if b.startswith(('finger', 'metacarpal', 'wrist')):
+        return 'hands'
+    if b in ('clavicle', 'shoulder01', 'upperarm01', 'upperarm02'):
+        return 'shoulders'
+    if b in ('upperleg01', 'upperleg02', 'pelvis', 'spine05', 'root'):
+        return 'hips'
+    return 'other'
+
+
+C10_REGIONS = ('shoulders', 'hips', 'hands', 'other')
+
+
+def deformation(rig, body, P_bind, faces, labels):
+    """C10 measures of `body` in every reference pose (the rig is left in the bind pose)."""
+    tris = tris_of(faces)
+    tri_face = [k for k, f in enumerate(faces) for _ in range(len(f) - 2)]
+    edges = np.array(sorted({(min(f[i], f[(i + 1) % len(f)]), max(f[i], f[(i + 1) % len(f)])) for f in faces for i in range(len(f))}))
+    l0 = np.linalg.norm(P_bind[edges[:, 0]] - P_bind[edges[:, 1]], axis=1)
+
+    def normals(X):
+        out = np.zeros((len(faces), 3))
+        for k, f in enumerate(faces):
+            a = X[f[0]]
+            for i in range(1, len(f) - 1):
+                out[k] += np.cross(X[f[i]] - a, X[f[i + 1]] - a)
+        return out
+
+    def pairs(X):
+        tree = BVHTree.FromPolygons([tuple(x) for x in X], tris, all_triangles=True, epsilon=0.0)
+        return {(a, b) for a, b in tree.overlap(tree) if a < b and not (set(tris[a]) & set(tris[b]))}
+
+    N0 = normals(P_bind)
+    pairs0 = pairs(P_bind)
+    # each face's bone: the most common dominant bone of its vertices
+    face_bone = []
+    for f in faces:
+        c = {}
+        for v in f:
+            c[labels[v]] = c.get(labels[v], 0) + 1
+        face_bone.append(max(sorted(c), key=lambda b: c[b]))
+    prio = {'hands': 0, 'shoulders': 1, 'hips': 2, 'other': 3}
+    edge_region = np.array([min((region_of(labels[a]), region_of(labels[b])), key=lambda r: prio[r]) for a, b in edges])
+    out = {}
+    for name, fn in C10_POSES:
+        ia.pose.reset(rig)
+        if name == 'P0':
+            ia.reference_pose(rig)
+        else:
+            fn(rig)
+        bpy.context.view_layer.update()
+        P = world_verts(body)
+        rot = {}
+        for bn in set(face_bone):
+            if bn in rig.pose.bones:
+                pbn = rig.pose.bones[bn]
+                rot[bn] = np.array((pbn.matrix @ pbn.bone.matrix_local.inverted()).to_3x3().normalized())
+        N1 = normals(P)
+        exp = np.array([rot[b] @ N0[k] if b in rot else N0[k] for k, b in enumerate(face_bone)])
+        cos = (exp * N1).sum(axis=1) / np.maximum(np.linalg.norm(exp, axis=1) * np.linalg.norm(N1, axis=1), 1e-18)
+        dev = np.degrees(np.arccos(np.clip(cos, -1, 1)))
+        folded = np.nonzero(dev > 90)[0]
+        ratio = np.linalg.norm(P[edges[:, 0]] - P[edges[:, 1]], axis=1) / np.maximum(l0, 1e-12)
+        lr = np.abs(np.log(np.maximum(ratio, 1e-9)))
+        new = sorted(pairs(P) - pairs0)
+        where = {}
+        for a, b in new:
+            key = ' / '.join(sorted({face_bone[tri_face[a]], face_bone[tri_face[b]]}))
+            where[key] = where.get(key, 0) + 1
+        regions = {}
+        for rg in C10_REGIONS:
+            em = edge_region == rg
+            fm = np.array([region_of(b) == rg for b in face_bone])
+            regions[rg] = {'edgeMin': round(float(ratio[em].min()), 4), 'edgeMax': round(float(ratio[em].max()), 4),
+                           'folded': int((dev[fm] > 90).sum()),
+                           'newIntersections': sum(1 for a, b in new if rg in (region_of(face_bone[tri_face[a]]), region_of(face_bone[tri_face[b]])))}
+        out[name] = {
+            'regions': regions,
+            'edgeStretch': {'min': round(float(ratio.min()), 4), 'max': round(float(ratio.max()), 4)},
+            'worstEdges': [{'ratio': round(float(ratio[i]), 3), 'bones': sorted({labels[edges[i, 0]], labels[edges[i, 1]]})} for i in np.argsort(-lr)[:4]],
+            'foldedFaces': int(len(folded)), 'maxNormalDeviationDeg': round(float(dev.max()), 1),
+            'foldedAt': sorted({face_bone[k] for k in folded})[:8],
+            'newIntersections': len(new),
+            'intersectionsAt': dict(sorted(where.items(), key=lambda kv: -kv[1])[:6]),
+        }
+    ia.pose.reset(rig)
+    bpy.context.view_layer.update()
+    return out
+
+
 def geometry_hash(P, faces, rig):
     h = hashlib.sha256()
     h.update(np.round(P, 5).astype(np.float64).tobytes())
@@ -512,6 +820,156 @@ def geometry_hash(P, faces, rig):
     for b in rig.data.bones:
         h.update(b.name.encode())
         h.update(np.round(np.array(tuple(b.head_local) + tuple(b.tail_local)), 5).tobytes())
+    return h.hexdigest()[:16]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 4b. Head proxies: eyes, brows, lashes, teeth, tongue (MakeHuman CC0 system assets, scripts/fetch-makehuman.sh PROXYPINS)
+
+PROXIES = (  # name, mhclo (relative to <makehuman>/proxies), colour texture or None, flat colour, roughness
+    ('eyes', 'eyes/high-poly/high-poly.mhclo', 'eyes/materials/brown_eye.png', None, 0.12),
+    ('eyebrows', 'eyebrows/eyebrow001/eyebrow001.mhclo', 'eyebrows/eyebrow001/eyebrow001.png', None, 0.7),
+    ('eyelashes', 'eyelashes/eyelashes01/eyelashes01.mhclo', 'eyelashes/eyelashes01/eyelashes01.png', None, 0.7),
+    ('teeth', 'teeth/teeth_base/teeth_base.mhclo', None, (0.78, 0.75, 0.66), 0.3),
+    ('tongue', 'tongue/tongue01/tongue01.mhclo', None, (0.42, 0.16, 0.16), 0.45),
+)
+
+
+def read_mhclo(path):
+    """A MakeHuman proxy fitting: per proxy vertex three base-mesh vertices with barycentric weights and an offset,
+    or a single base vertex; offsets are scaled per axis by the distance of two base vertices (x/y/z_scale)."""
+    scale, refs, ws, offs, obj = {}, [], [], [], None
+    in_verts = False
+    with open(path) as f:
+        for line in f:
+            p = line.split()
+            if not p or p[0].startswith('#'):
+                continue
+            if in_verts and p[0].isdigit():
+                if len(p) == 9:
+                    refs.append([int(x) for x in p[:3]])
+                    ws.append([float(x) for x in p[3:6]])
+                    offs.append([float(x) for x in p[6:9]])
+                elif len(p) == 1:
+                    refs.append([int(p[0])] * 3)
+                    ws.append([1.0, 0.0, 0.0])
+                    offs.append([0.0, 0.0, 0.0])
+                else:
+                    raise RuntimeError(f'{path}: unexpected vertex line {line.strip()!r}')
+                continue
+            in_verts = p[0] == 'verts'
+            if p[0] in ('x_scale', 'y_scale', 'z_scale'):
+                scale[p[0][0]] = (int(p[1]), int(p[2]), float(p[3]))
+            elif p[0] == 'obj_file':
+                obj = p[1]
+    if set(scale) != {'x', 'y', 'z'} or not obj or not refs:
+        raise RuntimeError(f'{path}: incomplete proxy file')
+    return {'scale': scale, 'refs': np.array(refs, dtype=np.int64), 'w': np.array(ws), 'd': np.array(offs),
+            'obj': os.path.join(os.path.dirname(path), obj)}
+
+
+def fit_proxy(B, clo):
+    """Proxy vertex positions on the base mesh B (metres, Z up, facing -Y). MakeHuman's axes: x → X, y (up) → Z,
+    z (front) → -Y. The scale ratio uses B, so stature and the skeletal solve size the offsets too."""
+    def s(axis, col):
+        a, b, ref = clo['scale'][axis]
+        return abs(B[a, col] - B[b, col]) / ref
+    sx, sy, sz = s('x', 0), s('y', 2), s('z', 1)
+    d = clo['d']
+    off = np.stack([d[:, 0] * sx, -d[:, 2] * sz, d[:, 1] * sy], axis=1)
+    return (B[clo['refs']] * clo['w'][:, :, None]).sum(axis=1) + off
+
+
+def proxy_material(name, tex, colour, rough):
+    m = bpy.data.materials.new('fae_' + name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes.get('Principled BSDF')
+    bsdf.inputs['Roughness'].default_value = rough
+    if tex:
+        img = bpy.data.images.load(os.path.join(mh.ROOT, 'proxies', tex), check_existing=True)
+        tn = nt.nodes.new('ShaderNodeTexImage')
+        tn.image = img
+        nt.links.new(tn.outputs['Color'], bsdf.inputs['Base Color'])
+        nt.links.new(tn.outputs['Alpha'], bsdf.inputs['Alpha'])
+    else:
+        bsdf.inputs['Base Color'].default_value = (*colour, 1)
+    return m
+
+
+def proxy_weights(sk, clo, name):
+    Wp = (sk.W[clo['refs']] * clo['w'][:, :, None]).sum(axis=1)
+    s = Wp.sum(axis=1, keepdims=True)
+    if (s[:, 0] < 1e-9).any():
+        raise RuntimeError(f'proxy {name}: {int((s[:, 0] < 1e-9).sum())} vertices reference unweighted base vertices')
+    return Wp / s
+
+
+def proxy_positions(B0, sk, clo, name, factors):
+    """Fitted on the shaped base B0 (stature-scaled, before proportioning, where MakeHuman's per-axis offset scales
+    are valid), then moved by the skeletal proportioning with the weights of the reference vertices: the proxy follows
+    the generated head exactly as the skin it sits on. (Fitting on the proportioned body instead takes the offset scales
+    from body-wide vertex pairs, so a broad-shouldered body pushed the eyes through the lids. Moving the fitted points
+    by the barycentric displacement of their reference vertices instead was tried for 1.2.0 and gave 8-116 new
+    eye-to-lid pairs: it does not scale the offsets with the head.)"""
+    return sk.deform_points(fit_proxy(B0, clo), proxy_weights(sk, clo, name), factors['axial'], factors['uniform'])
+
+
+def build_proxies(B0, sk, rig, which, factors):
+    """Fit, weight and rig the head proxies: each proxy vertex takes the skin weights of its reference vertices, so
+    it follows the rig like the skin it sits on."""
+    out = {}
+    for name, rel, tex, colour, rough in PROXIES:
+        if name not in which:
+            continue
+        clo = read_mhclo(os.path.join(mh.ROOT, 'proxies', rel))
+        _, puvs, pfaces, _ = mh.read_obj(clo['obj'])
+        X = proxy_positions(B0, sk, clo, name, factors)
+        Wp = proxy_weights(sk, clo, name)
+        mesh = bpy.data.meshes.new('Gen_' + name)
+        mesh.from_pydata([tuple(x) for x in X], [], [f[0] for f in pfaces])
+        uv = mesh.uv_layers.new(name='UVMap')
+        loop = 0
+        for f in pfaces:
+            for t in f[1]:
+                uv.data[loop].uv = puvs[t] if t >= 0 else (0, 0)
+                loop += 1
+        mesh.validate()
+        for p in mesh.polygons:
+            p.use_smooth = True
+        mesh.materials.append(proxy_material(name, tex, colour, rough))
+        obj = bpy.data.objects.new('Gen_' + name, mesh)
+        bpy.context.collection.objects.link(obj)
+        for j in np.nonzero((Wp > 0).any(axis=0))[0]:
+            vg = obj.vertex_groups.new(name=sk.names[j])
+            for i in np.nonzero(Wp[:, j] > 0)[0]:
+                vg.add([int(i)], float(Wp[i, j]), 'REPLACE')
+        obj.parent = rig
+        mod = obj.modifiers.new('Armature', 'ARMATURE')
+        mod.object = rig
+        mod.use_deform_preserve_volume = True
+        out[name] = {'obj': obj, 'faces': [list(p.vertices) for p in mesh.polygons]}
+    return out
+
+
+def tris_of(faces):
+    return [(f[0], f[i], f[i + 1]) for f in faces for i in range(1, len(f) - 1)]
+
+
+def proxy_skin_hits(X, pfaces, P, bfaces):
+    """Triangle pairs where a proxy cuts through the skin."""
+    tp = BVHTree.FromPolygons([tuple(x) for x in X], tris_of(pfaces), all_triangles=True, epsilon=0.0)
+    tb = BVHTree.FromPolygons([tuple(x) for x in P], tris_of(bfaces), all_triangles=True, epsilon=0.0)
+    return set(tp.overlap(tb))
+
+
+def proxy_hash(proxies):
+    h = hashlib.sha256()
+    for name in sorted(proxies):
+        h.update(name.encode())
+        h.update(np.round(world_verts(proxies[name]['obj']), 5).astype(np.float64).tobytes())
+        for f in proxies[name]['faces']:
+            h.update(np.array(f, dtype=np.int32).tobytes())
     return h.hexdigest()[:16]
 
 
@@ -583,13 +1041,15 @@ def render_views(body, out_dir, req):
         ('back', (0, 6, None), full),
         ('head_front', (0, -6, 'head'), {'width': 360, 'height': 360, 'orthoScale': 0.34}),
         ('head_three_quarter', (4.2, -4.2, 'head'), {'width': 360, 'height': 360, 'orthoScale': 0.34}),
+        # the face close-up for C11 (eyes, brows, lashes, lips at 2.5 px per mm)
+        ('face', (0, -6, 'face'), {'width': 520, 'height': 520, 'orthoScale': 0.2}),
     ]
     for name, (x, y, mode), fmt in shots:
         scene.render.resolution_x = fmt['width']
         scene.render.resolution_y = fmt['height']
         scene.render.resolution_percentage = 100
         cam_d.ortho_scale = fmt['orthoScale']
-        cz = (head_top - 0.12) if mode == 'head' else fmt['centerZ']
+        cz = (head_top - 0.12) if mode == 'head' else (head_top - 0.13) if mode == 'face' else fmt['centerZ']
         cam.location = (x, y, cz)
         cam.rotation_euler = (Vector((0, 0, cz)) - Vector((x, y, cz))).to_track_quat('-Z', 'Y').to_euler()
         path = os.path.join(out_dir, f'{name}.png')
@@ -601,7 +1061,7 @@ def render_views(body, out_dir, req):
 
 # ---------------------------------------------------------------------------------------------------------------------
 
-def solve(req, B0, uvs, faces, groups, body_faces, sk, ia):
+def solve(req, B0, uvs, faces, groups, body_faces, sk, ia, skin=None):
     T = req['proportions']
     axial, uniform = {}, {}
     hist = []
@@ -612,7 +1072,7 @@ def solve(req, B0, uvs, faces, groups, body_faces, sk, ia):
         uniform = {k: round(v, 5) for k, v in uniform.items()}
         clear_scene()
         B, heads, tails, planes = sk.deform(B0, axial, uniform)
-        rig, body, used = build_objects('GenBody', B, uvs, faces, groups, body_faces, sk, heads, tails, planes)
+        rig, body, used = build_objects('GenBody', B, uvs, faces, groups, body_faces, sk, heads, tails, planes, skin)
         ia.reference_pose(rig)
         ia.acting.ground_all(rig)
         bpy.context.view_layer.update()
@@ -673,13 +1133,16 @@ def main():
     out_dir = argv[1]
     os.makedirs(out_dir, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    global ia
     import identity_asset as ia  # noqa: E402  (P0 and its measurement: the calibration's own)
     stages = {}
-    B0, uvs, faces, groups, body_faces, body_ids, applied = shaped_base(req)
+    B0, uvs, faces, groups, body_faces, body_ids, applied, surface = shaped_base(req)
     stages['shape'] = round(time.time() - t0, 2)
     sk = Skeleton(B0)
     t1 = time.time()
-    rig, body, factors, hist = solve(req, B0, uvs, faces, groups, body_faces, sk, ia)
+    sm = SKIN_SMOOTHING
+    skin, smoothed_vertices = smoothed_skin(sk, faces, body_faces, sm['iterations'], sm['alpha'], sm['maxInfluences'])
+    rig, body, factors, hist = solve(req, B0, uvs, faces, groups, body_faces, sk, ia, skin)
     stages['solve'] = round(time.time() - t1, 2)
     t1 = time.time()
     meas, P = measure_body(rig, body, sk, req, ia)
@@ -691,39 +1154,61 @@ def main():
     rig_ref_state = (rig, body)
     clear_scene()
     B_ref, h_ref, t_ref, pl_ref = sk.deform(B0, {}, {})
-    rig_ref, body_ref, _ = build_objects('RefBody', B_ref, uvs, faces, groups, body_faces, sk, h_ref, t_ref, pl_ref)
+    rig_ref, body_ref, _ = build_objects('RefBody', B_ref, uvs, faces, groups, body_faces, sk, h_ref, t_ref, pl_ref, skin)
     bpy.context.view_layer.update()
     P_ref_bind = world_verts(body_ref)
+    used = sorted({i for k in body_faces for i in faces[k][0]})
+    labels = [sk.names[int(np.argmax(sk.W[i]))] if sk.weighted[i] else '-' for i in used]
+    c10_ref = deformation(rig_ref, body_ref, P_ref_bind, body_faces_local, labels)
     ia.reference_pose(rig_ref)
     ia.acting.ground_all(rig_ref)
     bpy.context.view_layer.update()
     P_ref = world_verts(body_ref)
     clear_scene()
     B, heads, tails, planes = sk.deform(B0, factors['axial'], factors['uniform'])
-    rig, body, _ = build_objects('GenBody', B, uvs, faces, groups, body_faces, sk, heads, tails, planes)
+    rig, body, _ = build_objects('GenBody', B, uvs, faces, groups, body_faces, sk, heads, tails, planes, skin)
+    which = req.get('proxies', [p[0] for p in PROXIES])
+    proxies = build_proxies(B0, sk, rig, which, factors)
     bpy.context.view_layer.update()
     P_gen_bind = world_verts(body)
+    c10 = deformation(rig, body, P_gen_bind, body_faces_local, labels)
     ia.reference_pose(rig)
     ia.acting.ground_all(rig)
     bpy.context.view_layer.update()
     P_gen2 = world_verts(body)
     if not np.allclose(P_gen, P_gen2, atol=1e-7):
         raise RuntimeError('the rebuilt body differs from the solved one (non-deterministic build)')
-    used = sorted({i for k in body_faces for i in faces[k][0]})
-    labels = [sk.names[int(np.argmax(sk.W[i]))] if sk.weighted[i] else '-' for i in used]
     # C4 judges what the generator does to the geometry: the bind (rest) pose, where proportioning acts. The same
     # check in P0 is kept as a diagnostic: P0 aims the arms straight down, and linear blend skinning with the default
     # weights pushes the upper arm into the torso (the unproportioned reference body already self-intersects there),
     # so P0 numbers mix the pose's own skinning artefact with the generator's work.
     integ = integrity(body, P_ref_bind, P_gen_bind, body_faces_local, labels)
     integ['poseP0'] = integrity(body, P_ref, P_gen2, body_faces_local, labels)
+    # proxies against the skin, bind pose: the same fit on the unproportioned reference gives the pairs the assets
+    # already have (lashes rooted in the lid, for example); new pairs are what the generated head does to them
+    integ['proxies'] = {}
+    for name in sorted(proxies):
+        clo = read_mhclo(os.path.join(mh.ROOT, 'proxies', next(p[1] for p in PROXIES if p[0] == name)))
+        pf = proxies[name]['faces']
+        h0 = proxy_skin_hits(proxy_positions(B0, sk, clo, name, {'axial': {}, 'uniform': {}}), pf, P_ref_bind, body_faces_local)
+        h1 = proxy_skin_hits(proxy_positions(B0, sk, clo, name, factors), pf, P_gen_bind, body_faces_local)
+        btris = tris_of(body_faces_local)
+        new_at = sorted({labels[v] for _, b in sorted(h1 - h0)[:50] for v in btris[b]})
+        integ['proxies'][name] = {'vertices': len(proxies[name]['obj'].data.vertices), 'skinHitsReference': len(h0),
+                                  'skinHitsGenerated': len(h1), 'new': len(h1 - h0), 'newAt': new_at}
     ghash = geometry_hash(P_gen2, body_faces_local, rig)
+    phash = proxy_hash(proxies) if proxies else None
     stages['measure'] = round(time.time() - t1, 2)
     t1 = time.time()
     glb = os.path.join(out_dir, 'body.glb')
     bpy.ops.object.select_all(action='DESELECT')
     bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=False, export_apply=True, export_skins=True,
                               export_animations=False, export_yup=True)
+    # rig and body for the production builder (cast[].body; builder.py appends them and dresses them): bind pose, no
+    # material (the costume hides the body), no proxies (the sealed suit's hood covers the face)
+    ia.pose.reset(rig)
+    blend = os.path.join(out_dir, 'body.blend')
+    bpy.data.libraries.write(blend, {rig, body}, fake_user=False, compress=True)
     stages['export'] = round(time.time() - t1, 2)
     t1 = time.time()
     # neutral references in the bind pose (the generated geometry itself, free of the P0 arm-skinning artefact)
@@ -734,9 +1219,11 @@ def main():
     doc = {
         'generator': GENERATOR, 'generatorVersion': GENERATOR_VERSION,
         'blender': bpy.app.version_string, 'requestHash': req.get('requestHash'),
-        'id': req.get('id'), 'appliedTargets': applied, 'factors': factors, 'solverErrorsMm': hist,
-        'measurements': meas, 'integrity': integ, 'geometryHash': ghash,
-        'files': {'glb': 'body.glb', 'glbBytes': os.path.getsize(glb), 'views': views},
+        'id': req.get('id'), 'appliedTargets': applied, 'surfaceTargets': surface, 'factors': factors, 'solverErrorsMm': hist,
+        'skin': {**SKIN_SMOOTHING, 'zone': list(SHOULDER_ZONE), 'smoothedVertices': smoothed_vertices},
+        'measurements': meas, 'integrity': integ, 'deformation': {'generated': c10, 'reference': c10_ref}, 'geometryHash': ghash, 'proxyHash': phash,
+        'proxies': sorted(proxies),
+        'files': {'glb': 'body.glb', 'glbBytes': os.path.getsize(glb), 'blend': 'body.blend', 'blendObjects': [rig.name, body.name], 'views': views},
         'timing': {**stages, 'total': round(time.time() - t0, 2)},
         'peakRssMb': round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1),
     }

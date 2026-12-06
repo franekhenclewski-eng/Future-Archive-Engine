@@ -16,7 +16,7 @@ import { SceneContract, SCENE_CONTRACT_VERSION, type ContractCharacter, type Fra
 import { buildPayload, type RuntimeSession } from '../render/host/index.js';
 import { environments, resolveAnchor, type QualityProfile } from '../render/index.js';
 import { grade } from '../../core/style.js';
-import { characters, evaluateLocomotion, identityHash } from '../character/index.js';
+import { castCharacter, evaluateLocomotion, identityHash } from '../character/index.js';
 import { glbContentHash } from './resume.js';
 import { lookPost } from '../../core/look/index.js';
 
@@ -33,8 +33,7 @@ export const SUPPORTED_HOLDING = ['none', 'tablet'] as const;
 export function cyclesBlockers(spec: ProductionSpec, shot: ShotSpec): string[] {
   const out: string[] = [];
   for (const c of shot.characters) {
-    const member = spec.cast.find((m) => m.id === c.cast);
-    const def = member ? characters[member.character] : undefined;
+    const def = castCharacter(spec, c.cast);
     if (!def) out.push(`${c.cast}: unknown character`);
     else if (!def.cinematic) out.push(`${c.cast}: character "${def.id}" has no cinematic build (Three.js only)`);
     const odd = c.actions.filter((a) => !(SUPPORTED_ACTIONS as readonly string[]).includes(a.clip)).map((a) => a.clip);
@@ -48,8 +47,7 @@ export function cyclesBlockers(spec: ProductionSpec, shot: ShotSpec): string[] {
 export function resolveCharacters(spec: ProductionSpec, shot: ShotSpec, frames: number): ContractCharacter[] {
   const env = shot.environment.template;
   return shot.characters.map((c) => {
-    const member = spec.cast.find((m) => m.id === c.cast);
-    const def = member ? characters[member.character] : undefined;
+    const def = castCharacter(spec, c.cast);
     if (!def?.cinematic) throw new UnsupportedShotError(cyclesBlockers(spec, shot).join('; '));
     const track = [];
     for (let f = 0; f < frames; f++) {

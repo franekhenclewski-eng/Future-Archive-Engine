@@ -35,6 +35,7 @@ import { loadSeriesConfig } from '../core/config.js';
 import { renderShotCycles } from '../engines/cycles/index.js';
 import { backendChecks, planBackends } from './backends.js';
 import { prepareIdentityModels, shotModels } from './identity-models.js';
+import { ensureGeneratedBodies } from './generated-bodies.js';
 import { archiveDraft } from './draft-history.js';
 import { PermanentError, availableMemoryMB, engineVersion, planWorkers, verifyShotFile, visualShotKey, withRetries } from './cache.js';
 
@@ -216,6 +217,8 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
     const renderStats = { rendered: [] as string[], cached: [] as string[], framesRendered: 0, seconds: 0, workers: 0, limitedBy: '' };
     const shotFiles = await stage('render', async () => {
       const backends = await planBackends(spec, opts.quality, log);
+      // generated bodies (cast[].body) before any Blender build needs them; a body the gates refused stops the run
+      if (spec.cast.some((m) => m.body)) await ensureGeneratedBodies(spec, log);
       // shared cinematic models for Three.js shots (feature flag; off = procedural characters, unchanged keys)
       const needModels = spec.shots.some((s) => (!opts.only || opts.only.includes(s.id)) && backends.shots[s.id].backend === 'threejs');
       const { models } = needModels ? await prepareIdentityModels(spec, log) : { models: {} };

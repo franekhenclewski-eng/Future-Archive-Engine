@@ -4,8 +4,10 @@ The head is part of the generated body: the same CC0 base mesh, shaped by target
 This file says which face controls exist, how they reach the geometry, what was generated to check them, and what is
 still missing.
 
-**State in one line:** the face controls change the generated head measurably and deterministically. The head has no
-eyes, teeth or brows yet, so faces are **not judged**: close-up quality (C11) cannot be reviewed yet, and no face has a human review (C15).
+**State in one line:** the face controls change the generated head measurably and deterministically. Since generator
+1.2.0 the head has eyes, eyebrows, eyelashes, teeth and tongue fitted to it, and surface targets that would press the
+lips into each other are separated. Close-ups (C11) can now be reviewed, and sheets were sent to the owner. No face has
+a human verdict yet (C15): nothing here says a face looks right.
 
 ## Controls (`head.structure`, spec 1.1.0)
 
@@ -65,41 +67,81 @@ Measured head (bounding box of the head vertex group, in P0; metres):
 
 | Body | Width (incl. ears) | Depth | Height (vertex → lowest head-bound point) | C1 | C4 |
 |---|---|---|---|---|---|
-| bench-03 (base) | 0.170 | 0.212 | 0.225 | pass | pass |
-| ctrl-face-long-narrow | 0.126 (−26 %) | 0.182 (−14 %) | 0.230 (+2 %) | pass | pass |
-| ctrl-face-broad-strong | 0.207 (+22 %) | 0.230 (+9 %) | 0.222 (−1 %) | pass | **fail** (below) |
+| bench-03 (base, age 40) | 0.168 | 0.210 | 0.227 | pass | pass |
+| ctrl-face-long-narrow | 0.125 (−26 %) | 0.181 (−14 %) | 0.232 (+2 %) | pass | pass |
+| ctrl-face-broad-strong | 0.205 (+22 %) | 0.229 (+9 %) | 0.224 (−1 %) | pass | pass (lips separated, below) |
+
+Generator 1.2.0, 2026-12-06. In 1.1.1 bench-03 measured 0.170 / 0.212 / 0.225; the small change comes from the age
+targets, which 1.2.0 applies.
 
 Stature, eye height and every body segment are the same in all three (C1 passes on each): the face controls change
 the head's shape without moving the skeleton. Each was built twice in separate processes with identical geometry
 hashes.
 
-**`ctrl-face-broad-strong` fails C4.** The built body has one self-intersecting triangle pair more than its
-unproportioned reference (168 against 167), at the lips (bones `oris01`, `oris05`). The reference carries the same face
-targets, so this pair comes from the skeletal proportioning. The reference itself has 167 pairs against bench-03's
-56: the strong face targets (lip fullness +1.5, jaw width +2, chin +1.5 among them) add intersections on their own. The verdict stands
-as measured; the threshold was not changed and the control body was not edited to pass.
+**The lips (fixed in 1.2.0).** In 1.1.1, `ctrl-face-broad-strong` failed C4: one new self-intersecting pair at the
+lips. C4 also missed a larger problem. It compared against a reference that already carried the face targets, and the
+targets on their own pressed the lips into each other.
 
-What this shows:
-- C4 works on the face: it found and located a one-pair change.
-- **A limit of C4:** it compares against a reference that already has the face targets, so intersections that the
-  targets cause on their own (the 111 extra pairs here) are not judged. Where those pairs are was not recorded.
-  Strong combined mouth controls can close the lips into each other; a lip-separation check is the next step
-  ([PART2_KNOWN_LIMITATIONS.md](PART2_KNOWN_LIMITATIONS.md)).
+1.2.0 checks the surface targets themselves (`shaped_base` in `body_gen.py`):
+
+1. It counts the body's self-intersecting triangle pairs with the macro targets only (`macroOnly`), then with every
+   target (`shaped`).
+   - The plain base mesh has 0 pairs.
+   - bench-03's macros give 56, all at the toes. These come from MakeHuman's own macro targets and are outside this
+     check.
+2. If the surface targets add pairs, the vertices of the intersecting triangles are moved apart along their normals,
+   0.1 mm per step for at most 30 steps, until no new pair is left (`separated` in the result, and a warning in the
+   report).
+3. Only if that fails are the targets that cause pairs on their own reduced by bisection (`resolved`, also a
+   warning). This keeps the face the spec asked for wherever the geometry allows it.
+
+Result on `ctrl-face-broad-strong`:
+
+- lip volume +0.6 and head-scale-vert −0.4 added 118 pairs at `oris01`/`oris03` (174 shaped against 56 from the macros);
+- 97 vertices were moved apart by at most 0.8 mm in 8 steps;
+- every target was kept at its requested weight;
+- C4 now passes (0 new pairs).
+
+An earlier attempt reduced the culprit targets. It had to scale the lip and head-height targets down to 2 % of their
+weight, which erased the requested face. That method is kept only as the fallback.
+
+**Proxies against the skin (C4).** Each proxy is fitted twice, to the unproportioned reference and to the generated
+head. C4 fails if the generated fit cuts the skin in more triangle pairs than the reference fit
+(`proxy.<name>.skinIntersections.new`).
+
+- 0 new pairs on bench-01 to bench-05 and on the three controls.
+- bench-06 (age 63, neck lengthened 34 %) has 3 new teeth pairs and fails.
+- With age, the testbed operator's eyelashes gained 2 pairs. Its spec was set to age 30, where it passes.
 
 ![Head views: benchmark 03 and the two face control bodies, front and three-quarter](benchmark/controls-heads.jpg)
 
-The sheet is a geometry reference in clay. Read it for shape only: the eye sockets are empty (below).
+The sheet is a geometry reference in clay with textured eyes, brows and lashes. The new face close-ups are in
+[benchmark/face-closeups.jpg](benchmark/face-closeups.jpg).
 
-## What is missing, and why faces are not judged
+## Eyes, brows, lashes, teeth, tongue (1.2.0)
 
-- **Eyes, teeth, tongue, brows, lashes, hair.** The CC0 asset set has them as separate proxy meshes. The generator
-  does not fit them to the generated head yet, so the views show empty eye sockets. A face without eyes cannot be
-  judged for structure or detail.
-- **Close-up quality (C11) is not reviewable yet.** Nothing here is a statement that a face looks right. The measurements show the
-  controls work; a person judges faces once the eyes and brows are fitted.
+The CC0 MakeHuman proxies (`eyes/high-poly`, `eyebrow001`, `eyelashes01`, `teeth_base`, `tongue01`) are pinned in
+`scripts/fetch-makehuman.sh` (PROXYPINS) and fitted with their `.mhclo` reference triangles and offsets. The fitting
+works in two steps:
+
+1. The fit is made on the shaped base before proportioning, where MakeHuman's per-axis offset scales are valid.
+2. The fitted points are then moved by the skeletal proportioning, using the skin weights of their reference
+   vertices. So a proxy follows the generated head as the skin it sits on does.
+
+Fitting on the proportioned body pushed bench-01's eyes through the lids, and moving the fitted points by the
+barycentric displacement of their reference vertices gave 8–116 new eye-to-lid pairs. Both were rejected.
+
+The proxies are skinned to the rig, exported in `body.glb`, and in the proxy hash of the result. The eyes are
+textured (brown iris); brows and lashes use alpha textures. Teeth and tongue have plain materials.
+
+## What is still missing
+
+- **Hair.** Not fitted (no CC0 hair proxy was pinned).
+- **No human verdict (C15).** The close-up sheets were sent to the owner for review. Until the owner answers, the
+  face quality gate is open; it is not declared passed.
+- **Eye material.** The iris reads reddish-brown and the specular highlight is large in the clay views: it is a
+  reference material, not a look.
 - **No expression or face rig.** The base rig's face bones are carried and not posed.
 - **No soft-tissue asymmetry** beyond the four paired targets.
 - **Range:** each control reaches at most its full target at ±2.5 SD. A face beyond the targets' range needs new
   targets, which were not downloaded.
-
-Next step: [PART2_IMPLEMENTATION_ROADMAP.md](PART2_IMPLEMENTATION_ROADMAP.md) item 2.

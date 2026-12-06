@@ -13,6 +13,11 @@ FAE_BUILD_CACHE=<dir> the objects of a fresh build are written to <dir>/<key>.bl
 key append them instead of rebuilding. The key (cache_key) covers the record, the name, the builder's Python sources,
 the MakeHuman asset files, FAE_CHAR_ITER, the Blender version and the cache format. Unset (the default) or "0": every
 build is fresh, exactly as before. A file that cannot be read is ignored and rebuilt.
+
+Generated bodies (record cinematic.generated, set by the pipeline from a production's cast[].body;
+docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md): instead of the MakeHuman macro build, the rig and body the
+Stage 2 body generator saved (body.blend) are appended and dressed with the same costume. The record carries the
+generation request hash, so the cache key changes with the body.
 """
 import hashlib
 import json
@@ -186,11 +191,41 @@ def build(ident, name=None, record=None):
     return rig, suit, parts
 
 
+def generated_body(gen, name):
+    """Append the generated rig and body (body.blend written by body_gen.py), named as mh.build names its objects."""
+    path = gen['blend'] if os.path.isabs(gen['blend']) else os.path.join(mh.REPO, gen['blend'])
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"generated body {gen['spec']} (request {gen['requestHash']}) is not built: {path} is missing "
+                                f"(npx tsx src/cli/character.ts generate {gen['spec']})")
+    with bpy.data.libraries.load(path, link=False) as (src, dst):
+        dst.objects = [n for n in src.objects]
+    rig = next((o for o in dst.objects if o is not None and o.type == 'ARMATURE'), None)
+    body = next((o for o in dst.objects if o is not None and o.type == 'MESH'), None)
+    if rig is None or body is None or len(dst.objects) != 2:
+        raise ValueError(f'{path}: expected one armature and one mesh, got {[o.name for o in dst.objects if o]}')
+    for o in (rig, body):
+        bpy.context.collection.objects.link(o)
+    rig.name = name + 'Rig'
+    body.name = name
+    body.data.name = name
+    lib = bpy.data.libraries.get(os.path.basename(path))
+    if lib is not None:
+        bpy.data.libraries.remove(lib)
+    mod = next((m for m in body.modifiers if m.type == 'ARMATURE'), None)
+    if mod is None or mod.object is not rig or body.parent is not rig:
+        raise ValueError(f'{path}: the body is not skinned to the rig')
+    bpy.context.view_layer.update()
+    return rig, body
+
+
 def _fresh(ident, name, rec):
     cin = rec['cinematic']
-    b = cin['body']
-    rig, body = mh.build(name=name, target_height=rec['height'], gender=b['gender'], muscle=b['muscle'], weight=b['weight'],
-                         proportions=b.get('proportions', 0.5), height=0.5)
+    if cin.get('generated'):
+        rig, body = generated_body(cin['generated'], name)
+    else:
+        b = cin['body']
+        rig, body = mh.build(name=name, target_height=rec['height'], gender=b['gender'], muscle=b['muscle'], weight=b['weight'],
+                             proportions=b.get('proportions', 0.5), height=0.5)
     suit, parts = costume.dress(rig, body, cin['preset'], cin['helmet'], marking=cin.get('marking'))
     pose.reset(rig)
     rig['fae_identity'] = ident

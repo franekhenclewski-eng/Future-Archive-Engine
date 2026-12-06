@@ -1,5 +1,6 @@
 /**
- * Defaults for NEW productions (Stage 2 Part II decision D1; docs/engine-evaluation/PART4_DECISIONS.md A–F).
+ * Defaults for NEW productions (Stage 2 Part II decision D1; docs/engine-evaluation/PART4_DECISIONS.md A–F, and G: the
+ * bloom input clamp of decision D3, docs/engine-evaluation/STAGE1_DECISIONS.md).
  *
  * The owner accepted the Part 4 recommendations as defaults for new productions. Each option is applied on its
  * own, has its own version and can be left out (`fae new … --defaults=A,F` or `--defaults=none`). They are applied
@@ -15,10 +16,17 @@ import { PROTECTED_PRODUCTIONS } from './delivery.js';
 import { OCCLUSION_TABLES } from './look/occlusion.js';
 import { resolveLook } from './look/index.js';
 
-export const DEFAULTS_PROFILE = 'new-production@1.0.0';
+export const DEFAULTS_PROFILE = 'new-production@1.1.0';
 
-export const DEFAULT_OPTION_IDS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
+export const DEFAULT_OPTION_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'] as const;
 export type DefaultOptionId = (typeof DEFAULT_OPTION_IDS)[number];
+
+/** Every published profile and its options: a spec written under an older profile stays valid. */
+export const KNOWN_PROFILES: Record<string, readonly DefaultOptionId[]> = {
+  'new-production@1.0.0': ['A', 'B', 'C', 'D', 'E', 'F'],
+  // 1.1.0: G, the bloom input clamp (Stage 1 decision D3, accepted by the owner for new productions)
+  'new-production@1.1.0': DEFAULT_OPTION_IDS,
+};
 
 export interface DefaultChange {
   /** spec path, e.g. "delivery.color" or "shots[S03].look.ambientOcclusion" */
@@ -140,6 +148,18 @@ export const DEFAULT_OPTIONS: Record<DefaultOptionId, DefaultOption> = {
       return changes.length ? { changes } : { changes, skipped: 'the spec already sets them' };
     },
   },
+  G: {
+    id: 'G',
+    version: '1.0.0',
+    title: 'Bloom input clamp',
+    effect: 'look.bloomClamp = "glint-clamp@1.0.0" (Three.js: a pixel feeds at most luminance 128 into the bloom; a glint keeps a faint, steady halo instead of a large pulsing one)',
+    source: 'STAGE1_DECISIONS.md §D3',
+    apply(spec) {
+      if (spec.look?.bloomClamp !== undefined) return { changes: [], skipped: `the spec already sets look.bloomClamp "${spec.look.bloomClamp}"` };
+      spec.look = { ...spec.look, bloomClamp: 'glint-clamp@1.0.0' };
+      return { changes: [{ field: 'look.bloomClamp', value: 'glint-clamp@1.0.0' }] };
+    },
+  },
 };
 
 export interface DefaultsRecord {
@@ -189,10 +209,12 @@ export function defaultsIssues(spec: ProductionSpec): { errors: string[]; warnin
   const d = spec.defaults;
   if (!d) return { errors, warnings };
   if ((PROTECTED_PRODUCTIONS as readonly string[]).includes(spec.id)) errors.push(`defaults: ${spec.id} is a protected production; new-production defaults never apply to it`);
-  if (d.profile !== DEFAULTS_PROFILE) errors.push(`defaults.profile "${d.profile}" is unknown (known: ${DEFAULTS_PROFILE})`);
+  const profileOptions = KNOWN_PROFILES[d.profile];
+  if (!profileOptions) errors.push(`defaults.profile "${d.profile}" is unknown (known: ${Object.keys(KNOWN_PROFILES).join(', ')})`);
   for (const [id, v] of Object.entries(d.options)) {
     const o = DEFAULT_OPTIONS[id as DefaultOptionId];
     if (!o) errors.push(`defaults.options.${id}: unknown option`);
+    else if (profileOptions && !profileOptions.includes(o.id)) errors.push(`defaults.options.${id}: not part of profile ${d.profile}`);
     else if (o.version !== v) errors.push(`defaults.options.${id}: version ${v} is unknown (known: ${o.version})`);
   }
   if (d.options.C)

@@ -17,12 +17,19 @@ import { paths } from '../../core/paths.js';
 import type { Logger } from '../../core/logger.js';
 import { identityHash, type CharacterDef } from '../character/index.js';
 import { PY_DIR, runBlender } from './blender.js';
+import { blenderForRole } from './blender-env.js';
 
 /** Python sources that change the character's geometry, rig or materials (not the shot adapter). */
 export const IDENTITY_SOURCES = ['identity_asset.py', 'builder.py', 'mh.py', 'costume.py', 'materials.py', 'pose.py', 'acting.py', 'identities.json'];
 
-export function identitySourceHash(): string {
+/**
+ * Hash of the builder sources and the production Blender pin (config/blender.json). The pin is part of it because a
+ * model built by another Blender is a different build (the 4.5 and 5.0 scene builds differ by vertex order and up to
+ * 0.07 mm, docs/BLENDER_ENVIRONMENT.md): without it, moving the production role would have reused the old models.
+ */
+export function identitySourceHash(blender: string = blenderForRole('production').version): string {
   const h = crypto.createHash('sha256');
+  h.update(`blender:${blender}`);
   for (const f of IDENTITY_SOURCES) {
     h.update(f);
     h.update(fs.readFileSync(path.join(PY_DIR, f)));
@@ -32,8 +39,17 @@ export function identitySourceHash(): string {
 
 export const IDENTITY_ASSET_ROOT = () => path.join(paths.output, '_assets', 'identities');
 
+/**
+ * The asset's identity part: the character id, or for a generated cinematic body (cast[].body) the id with the
+ * generation request, so the variant and the library character never prune each other's assets.
+ */
+export function identityAssetBase(def: CharacterDef): string {
+  const g = def.cinematic?.generated;
+  return g ? `${def.id}-gen-${g.requestHash.slice(0, 8)}` : def.id;
+}
+
 export function identityAssetName(def: CharacterDef, sourceHash = identitySourceHash()): string {
-  return `${def.id}-${identityHash(def)}-${sourceHash}`;
+  return `${identityAssetBase(def)}-${identityHash(def)}-${sourceHash}`;
 }
 
 export interface IdentityAsset {
@@ -62,7 +78,15 @@ export async function ensureIdentityAsset(def: CharacterDef, blender: string, lo
   fs.rmSync(tmp, { recursive: true, force: true });
   const t0 = Date.now();
   log?.info('building identity asset', { identity: def.id, asset: a.name });
-  const run = await runBlender(blender, path.join(PY_DIR, 'identity_asset.py'), [def.id, tmp], {
+  // a generated body is not in identities.json: the record goes with the call (the shot adapter does the same)
+  const args = [def.id, tmp];
+  if (def.cinematic.generated) {
+    fs.mkdirSync(tmp, { recursive: true });
+    const recFile = path.join(tmp, 'record.json');
+    fs.writeFileSync(recFile, JSON.stringify({ height: def.height, identityHash: identityHash(def), cinematic: def.cinematic }));
+    args.push(recFile);
+  }
+  const run = await runBlender(blender, path.join(PY_DIR, 'identity_asset.py'), args, {
     onLine: (l) => /^(Traceback|Error)/.test(l) && log?.warn('blender', { line: l.slice(0, 300) }),
   });
   if (run.code !== 0 || !fs.existsSync(path.join(tmp, 'model.glb'))) {
@@ -93,5 +117,7 @@ export function pruneSuperseded(def: CharacterDef, keep: string, root = IDENTITY
  */
 export function staleIdentityAssets(def: CharacterDef, root = IDENTITY_ASSET_ROOT(), current = identityAssetName(def)): string[] {
   if (!fs.existsSync(root)) return [];
-  return fs.readdirSync(root).filter((n) => n.startsWith(`${def.id}-`) && n !== current && !n.includes('.partial-') && /^[a-z0-9-]+-[0-9a-f]{16}-[0-9a-f]{12}$/.test(n));
+  // the base must match exactly: a prefix test once took `ana-b-…` (another identity) for a stale asset of `ana`
+  const base = identityAssetBase(def);
+  return fs.readdirSync(root).filter((n) => n !== current && !n.includes('.partial-') && /^[a-z0-9-]+-[0-9a-f]{16}-[0-9a-f]{12}$/.test(n) && n.slice(0, -30) === base);
 }

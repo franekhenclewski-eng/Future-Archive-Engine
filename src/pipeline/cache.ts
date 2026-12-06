@@ -14,7 +14,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import type { ProductionSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
-import { characters } from '../engines/character/index.js';
+import { castCharacter } from '../engines/character/index.js';
 import { run } from '../lib/media/ffmpeg.js';
 import { QUALITY_VERSIONS, type QualityName } from '../engines/render/index.js';
 import { fileSha256, hashJson } from './production.js';
@@ -35,7 +35,9 @@ export function visualShotKey(spec: ProductionSpec, shotId: string, runtimeHash:
   for (const k of NON_VISUAL_SHOT_FIELDS) delete visual[k];
   // the transition only matters through the length of the rendered handle
   const renderFrames = buildTimeline(spec).shots[idx].renderFrames;
-  const cast = shot.characters.map((c) => characters[spec.cast.find((m) => m.id === c.cast)?.character ?? ''] ?? c.cast);
+  // the drawn character (a generated cinematic body changes it; without one this is the library definition, so the keys
+  // of existing films are unchanged)
+  const cast = shot.characters.map((c) => castCharacter(spec, c.cast) ?? c.cast);
   // the runtime seed depends on the shot index (buildPayload)
   // the contact model only when it is not the legacy one, so keys of existing films are unchanged
   const contact = spec.animation?.contact === 2 || spec.animation?.contact === 3 ? { contact: spec.animation.contact } : {};

@@ -165,8 +165,9 @@ def main():
     ident, out_dir = argv[0], argv[1]
     os.makedirs(out_dir, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    rec = builder.load(ident)
-    rig, suit, parts = builder.build(ident)
+    # a generated body (cast[].body) is not in identities.json: its record comes with the call
+    rec = json.load(open(argv[2])) if len(argv) > 2 else builder.load(ident)
+    rig, suit, parts = builder.build(ident, record=rec)
     body = bpy.data.objects[ident]
     reference_pose(rig)
     acting.ground_all(rig)

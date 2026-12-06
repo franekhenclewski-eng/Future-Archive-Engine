@@ -15,7 +15,7 @@
 import { z } from 'zod';
 import { Vec3 } from './schema.js';
 
-export const SCENE_CONTRACT_VERSION = '1.4.0';
+export const SCENE_CONTRACT_VERSION = '1.5.0';
 
 /** Costume systems the cinematic (Blender) character builder implements. */
 export const CINEMATIC_SYSTEMS = ['sealed-suit'] as const;
@@ -43,6 +43,24 @@ export const CinematicCharacter = z.object({
   helmet: z.enum(SEALED_SUIT_HELMETS),
   /** Chest/back marking text; the preset's default when omitted. */
   marking: z.string().max(24).optional(),
+  /**
+   * Since 1.5.0: the body is a generated one (Stage 2 body generator, `mh-skeletal`) instead of the MakeHuman macro
+   * build from `body`. Set only by the pipeline from a cast member's `body` (never written in the library): the
+   * builder appends rig and body from `blend` and dresses them with the same costume. docs/character-system/
+   * GENERATED_BODIES_IN_PRODUCTION.md.
+   */
+  generated: z
+    .object({
+      /** Repo-relative path of the character spec the body was generated from. */
+      spec: z.string().min(1),
+      /** Generation request hash (equal requests build equal geometry) and the generator that built it. */
+      requestHash: z.string().regex(/^[0-9a-f]{16}$/),
+      generator: z.string().min(1),
+      /** Path of the saved rig + body (`body.blend`), relative to the repository root when inside it. */
+      blend: z.string().min(1),
+    })
+    .strict()
+    .optional(),
 });
 export type CinematicCharacter = z.infer<typeof CinematicCharacter>;
 

@@ -11,14 +11,14 @@ ARCHIVE 001–003 are unchanged by every decision below. No existing production'
 | J | Stage 1 accepted | `STAGE1_J` (`gate.ts`); [../ACCEPTANCE_GATE.md](../ACCEPTANCE_GATE.md) | — |
 | D1 | Part 4 A–F become defaults for **new** productions, each on its own, versioned | `src/core/production-defaults.ts`, `fae new --defaults=` | new productions only |
 | D2 | Production QC blocks only on genuine hard errors | `SHOT_QC_BLOCKING`, `shotQcCheck` (`src/pipeline/shot-qc.ts`) | on |
-| D3 | Optional, versioned brightness limit before bloom; tested on S02; no global SSAA/TAA | `look.bloomClamp: "glint-clamp@1.0.0"` | off |
+| D3 | Optional, versioned brightness limit before bloom; tested on S02; no global SSAA/TAA | `look.bloomClamp: "glint-clamp@1.0.0"` | off; new productions: option G (`new-production@1.1.0`) |
 | D4 | In-scattering per shot (strength, or Cycles), with comparison and documented validation | `shot.look.inscatter` | off |
 | D5 | Install Blender 5.0; keep 4.5 until 5.0 passes; version-controlled environment | `config/blender.json`, `scripts/setup-blender.sh` | roles |
 | D6 | `qc.intentional` declarations: effect, where, which checks; never hide real problems | `shot.qc.intentional`, `applyDeclarations` | — |
 
 ## D1. New-production defaults
 
-`fae new <id> --topic …` applies profile `new-production@1.0.0`. Each option is applied on its own and records its
+`fae new <id> --topic …` applies profile `new-production@1.1.0` (1.0.0 was A–F; 1.1.0 adds G). Each option is applied on its own and records its
 version in `spec.defaults`. The values are **written into project.json**: the spec stays the single source of
 truth, and a later change of this file cannot change an existing production. `--defaults=A,F` picks options and
 `--defaults=none` applies none. An explicit value in the spec always wins.
@@ -31,6 +31,7 @@ truth, and a later change of this file cannot change an existing production. `--
 | D measured ambient occlusion | 1.0.0 | `look.ambientOcclusion: "set@1.0.0"` per shot | shots in a closed interior (environments measured with the interior rig factor) with a lighting rig |
 | E in-scattering | 1.0.0 | nothing | rule: per shot only (D4) |
 | F physical falloff | 1.0.0 | `look.falloff: "physical@1.0.0"`, `look.probeCap: "unoccluded"` | productions with at least one Cycles shot; the probe cap only when every shot has a lighting rig |
+| G bloom input clamp | 1.0.0 | `look.bloomClamp: "glint-clamp@1.0.0"` | always; added 2026-12-06 after the owner accepted the halo change (D3) |
 
 Refused for the protected productions: `applyProductionDefaults` throws, and the validator rejects a `defaults`
 record in them. Tests: `tests/stage2-decisions.test.ts` (D1).
@@ -73,6 +74,10 @@ outer bloom, which is a large-radius effect. Other bright surfaces change by at 
 
 **What a person should check before adopting it:** with the clamp, the glint keeps a faint, steady halo instead of
 the large pulsing one. That is a visible change of the highlight's look.
+
+**Accepted (2026-12-06).** The owner accepted this look change for new productions. It is option G of
+`new-production@1.1.0`; a spec that sets `look.bloomClamp` keeps its own value. Existing productions, ARCHIVE 001–003
+included, are unchanged, and the clamp is still off unless a spec sets it.
 
 ## D4. Per-shot in-scattering
 

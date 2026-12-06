@@ -12,3 +12,4 @@ export { DIGITS, boxSdf, digitContact, gripContacts, gripVerdict, nearestFace, t
 export { TABLET_GRIPS, LEGACY_TABLET_GRIP, tabletGrip, type TabletGrip, type GripContract } from './interaction.js';
 /** Stage 2 universal character system (renderer-independent; not used by productions yet). docs/character-system/. */
 export * as characterSystem from './system/index.js';
+export { castCharacter, castBodyIssues, generatedBodyRef, generatedBodyDir, withGeneratedBody, GENERATED_HEIGHT_TOLERANCE, type GeneratedBodyRef } from './cast.js';

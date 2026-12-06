@@ -36,7 +36,7 @@ import { ffmpeg } from '../lib/media/ffmpeg.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt, runtimeBuildCurrent } from '../engines/render/host/index.js';
 import { PY_DIR, buildSceneContract, chooseDevice, detectHardware, findBlender, identityAsset, identityAssetReady, profileFor, runBlender } from '../engines/cycles/index.js';
-import { characters } from '../engines/character/index.js';
+import { castCharacter, characters } from '../engines/character/index.js';
 import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
 
 const argv = process.argv.slice(2);
@@ -86,7 +86,7 @@ async function main() {
   const device = chooseDevice((process.env.FAE_CYCLES_DEVICE as 'auto' | 'cpu' | 'gpu' | undefined) ?? cfg.cycles.device, await detectHardware(blender.path));
   const profile = profileFor(cfg, quality);
   // cache state at the start: cold (built by this run, timed) or warm (reused)
-  const modelsWarm = spec.cast.filter((m) => characters[m.character]?.cinematic).every((m) => identityAssetReady(identityAsset(characters[m.character])));
+  const modelsWarm = spec.cast.filter((m) => characters[m.character]?.cinematic).every((m) => identityAssetReady(identityAsset(castCharacter(spec, m.id)!)));
   let t = Date.now();
   const { models, skipped } = await prepareIdentityModels(spec, log, { ...process.env, FAE_CINEMATIC_IDENTITIES: '1' });
   const modelsMs = Date.now() - t;
