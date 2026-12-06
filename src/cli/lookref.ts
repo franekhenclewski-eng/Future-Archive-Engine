@@ -4,7 +4,7 @@
  *
  *   npx tsx src/cli/lookref.ts [project=testbed-cinematic-reference] [quality=preview] [S01 S02 ...]
  *                              [--lights=S01,S09 [--groups=ambient,set]] [--no-legacy] [--no-history] [--reuse-cycles=<run dir>]
- *                              [--ambient-occlusion=<0..1 | set@x.y.z>] [--atmosphere=<id@x.y.z>]
+ *                              [--ambient-occlusion=<0..1 | set@x.y.z>] [--atmosphere=<id@x.y.z>] [--shaft-scale=<x>] [--falloff]
  *
  * Per shot, at the middle frame:
  *   threejs-look / cycles-look      the shot with its spec `look` (Cycles frames through the shared post stage)
@@ -21,6 +21,9 @@
  * --ambient-occlusion: every shot's look gets this `ambientOcclusion` (src/core/look/occlusion.ts) for the run only, to
  *   check a calibration against an earlier run; the spec on disk does not change.
  * --atmosphere: every shot's look uses this atmosphere profile for the run only (e.g. clear@1.0.0 to isolate a medium).
+ * --shaft-scale: every Three.js render multiplies the atmosphere's light-shaft strength (experiment shaftScale).
+ * --falloff: the set solo also in Three.js with physical decay (set-decay2) and without range cut-off (set-physical).
+ * --reuse-cycles takes a comma-separated list of runs; a frame comes from the first with the same inputs.
  * --reuse-cycles: take a Cycles frame from an earlier run instead of rendering it when every input of that frame is
  *   unchanged (src/engines/cycles/fingerprint.ts cyclesReuseKey): the scene contract apart from `look.refs` (the
  *   component names) and the minor contract version, the set's content, the frame, the Blender adapter sources, the
@@ -59,12 +62,18 @@ const ONLY_GROUPS = groupsArg?.includes('=') ? new Set(groupsArg.split('=')[1].s
 const LEGACY = !flag('--no-legacy');
 const HISTORY = !flag('--no-history');
 const reuseArg = flag('--reuse-cycles');
-const REUSE = reuseArg?.includes('=') ? reuseArg.split('=')[1] : undefined;
+/** one or more earlier runs (comma-separated): a frame is taken from the first run that has it with the same inputs */
+const REUSE_RUNS = reuseArg?.includes('=') ? reuseArg.split('=')[1].split(',').filter(Boolean) : [];
+const REUSE = REUSE_RUNS.length ? REUSE_RUNS.join(',') : undefined;
 const aoArg = flag('--ambient-occlusion')?.split('=')[1];
 /** --ambient-occlusion=<0..1 | set@x.y.z>: every shot's look gets this ambientOcclusion (calibration check; the spec on disk is unchanged) */
 const AMBIENT_OCCLUSION = aoArg === undefined ? undefined : /^set@/.test(aoArg) ? aoArg : Number(aoArg);
 /** --atmosphere=<id@version>: every shot's look uses this atmosphere (isolation experiments; the spec on disk is unchanged) */
 const ATMOSPHERE = flag('--atmosphere')?.split('=')[1];
+/** --shaft-scale=<x>: every Three.js render scales the atmosphere's light shafts (shaft calibration) */
+const SHAFT_SCALE = flag('--shaft-scale') ? Number(flag('--shaft-scale')!.split('=')[1]) : undefined;
+/** --falloff: with the set solo, also Three.js with physical decay and without range cut-off (contract gap) */
+const FALLOFF = !!flag('--falloff');
 const [project = 'testbed-cinematic-reference', q = 'preview', ...only] = argv.filter((a) => !a.startsWith('--'));
 const quality = q as QualityName;
 const log = new Logger('lookref');
@@ -138,6 +147,7 @@ async function main() {
     runId,
     ...(AMBIENT_OCCLUSION !== undefined ? { ambientOcclusion: AMBIENT_OCCLUSION } : {}),
     ...(ATMOSPHERE ? { atmosphere: ATMOSPHERE } : {}),
+    ...(SHAFT_SCALE !== undefined ? { shaftScale: SHAFT_SCALE } : {}),
     commit: execSync('git rev-parse --short HEAD').toString().trim(),
     ...benchMeta(blender.version),
     shots: {},
@@ -157,7 +167,8 @@ async function main() {
       const look = resolveLook(spec.look, shot.look, shot.environment.template);
       const still = async (s: ProductionSpec, name: string, post: 'full' | 'raw' | 'matte', experiment?: LightingExperiment) => {
         const t0 = Date.now();
-        const [f] = await renderStills(s, [{ shotId: id, time: frame / fps }], QUALITY[quality], path.join(dir, name), log, shotModels(s, id, models), post, experiment);
+        const exp: LightingExperiment | undefined = SHAFT_SCALE !== undefined ? { ...experiment, shaftScale: SHAFT_SCALE } : experiment;
+        const [f] = await renderStills(s, [{ shotId: id, time: frame / fps }], QUALITY[quality], path.join(dir, name), log, shotModels(s, id, models), post, exp);
         tm.threejsMs.push(Date.now() - t0);
         const png = path.join(dir, `${name}.png`);
         fs.copyFileSync(f, png);
@@ -185,8 +196,10 @@ async function main() {
         // every input of the frame: contract, set content, frame, adapter sources, pinned assets, Blender (fingerprint.ts)
         const key = cyclesReuseKey(c, built.setFile, frame, adapterFacts);
         fs.writeFileSync(path.join(wdir, REUSE_KEY), key);
-        const prior = REUSE ? path.join(REUSE, id, `work-${name}`) : '';
-        const priorKey = prior && fs.existsSync(path.join(prior, REUSE_KEY)) ? fs.readFileSync(path.join(prior, REUSE_KEY), 'utf8') : '';
+        const keyOf = (dirPath: string) => (fs.existsSync(path.join(dirPath, REUSE_KEY)) ? fs.readFileSync(path.join(dirPath, REUSE_KEY), 'utf8') : '');
+        const candidates = REUSE_RUNS.map((r) => path.join(r, id, `work-${name}`));
+        const prior = candidates.find((d) => keyOf(d) === key && fs.existsSync(path.join(d, 'frames', fname))) ?? candidates.find((d) => keyOf(d)) ?? '';
+        const priorKey = prior ? keyOf(prior) : '';
         if (priorKey === key && fs.existsSync(path.join(prior, 'frames', fname))) {
           fs.mkdirSync(path.dirname(rendered), { recursive: true });
           fs.copyFileSync(path.join(prior, 'frames', fname), rendered);
@@ -277,6 +290,21 @@ async function main() {
               cycles: lights[g] && (lights[g] as { cycles: unknown }).cycles,
               cyclesOverThreejs: Object.fromEntries(Object.keys(ln).map((k) => [k, compareRegions(ln[k as 'frame'], lc[k as 'frame'])?.luminanceRatio ?? null])),
             };
+            // --falloff: Cycles' lamps fall off as 1/d² with no range; the set's Three.js lights use decay 1.3–1.8 and a
+            // range. The same solo (without additive elements) with decay 2, then also without the range.
+            if (FALLOFF)
+              for (const [variant, exp] of [
+                ['set-decay2', { solo: g, noAdditive: true, decay2: true }],
+                ['set-physical', { solo: g, noAdditive: true, decay2: true, noCutoff: true }],
+              ] as const) {
+                const tf = await readRgb(await still(spec, `threejs-solo-${variant}`, 'raw', exp), width, height);
+                const lf = { frame: regionMetrics(tf), ...(figure ? { figure: regionMetrics(tf, figure), set: regionMetrics(tf, set) } : {}) };
+                lights[variant] = {
+                  threejs: Object.fromEntries(Object.entries(lf).map(([k, v]) => [k, v?.luminance ?? null])),
+                  cycles: lights[g] && (lights[g] as { cycles: unknown }).cycles,
+                  cyclesOverThreejs: Object.fromEntries(Object.keys(lf).map((k) => [k, compareRegions(lf[k as 'frame'], lc[k as 'frame'])?.luminanceRatio ?? null])),
+                };
+              }
           }
         }
         entry.lights = lights;

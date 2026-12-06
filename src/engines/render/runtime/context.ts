@@ -60,6 +60,12 @@ export interface LightingExperiment {
   /** hide every additively blended mesh and sprite (the sets' haze cones, glow sprites, shafts): Three.js-only
    *  elements the scene contract does not export, so their share of a renderer difference can be isolated */
   noAdditive?: true;
+  /** every point/spot light falls off physically (decay 2), as Cycles' lamps do; set lights use 1.3–1.8 */
+  decay2?: true;
+  /** no range cut-off (distance 0): Cycles' lamps have none; the contract carries `distance`, the adapter ignores it */
+  noCutoff?: true;
+  /** multiplier on the atmosphere's Three.js light-shaft strength (calibration of shafts against Cycles in-scatter) */
+  shaftScale?: number;
   /** with post 'matte': draw the reflective set surfaces white instead of the characters (runtime/matte.ts) */
   matte?: 'reflective';
 }

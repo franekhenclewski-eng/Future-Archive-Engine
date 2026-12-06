@@ -69,6 +69,9 @@ interface LoadedShot {
   solo: string | null;
   /** experiment: additive meshes and sprites hidden */
   noAdditive: boolean;
+  /** diagnostics: physical falloff / no range cut-off on every point and spot light (LightingExperiment) */
+  decay2: boolean;
+  noCutoff: boolean;
 }
 
 let renderer: THREE.WebGLRenderer | null = null;
@@ -223,6 +226,8 @@ async function load(payload: RuntimeShot) {
     exposureBias,
     solo: payload.experiment?.solo ?? null,
     noAdditive: !!payload.experiment?.noAdditive,
+    decay2: !!payload.experiment?.decay2,
+    noCutoff: !!payload.experiment?.noCutoff,
   };
   // evaluate once so shaders compile with real light counts
   step(0);
@@ -264,6 +269,13 @@ function step(t: number) {
       const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
       if (((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite) && mat && (Array.isArray(mat) ? mat : [mat]).some((m) => m.blending === THREE.AdditiveBlending)) o.visible = false;
     });
+  if (current.decay2 || current.noCutoff)
+    for (const l of current.lights) {
+      const p = l as THREE.PointLight | THREE.SpotLight;
+      if (!(p as THREE.PointLight).isPointLight && !(p as THREE.SpotLight).isSpotLight) continue;
+      if (current.decay2) p.decay = 2;
+      if (current.noCutoff) p.distance = 0;
+    }
   if (current.solo !== null) {
     const solo = current.solo;
     for (const l of current.lights) if ((l.userData.lightGroup ?? 'set') !== solo) l.intensity = 0;

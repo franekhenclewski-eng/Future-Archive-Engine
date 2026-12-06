@@ -115,7 +115,7 @@ export function applyLook(ctx: BuildContext, look: ResolvedLook, camera: THREE.V
     amb.name = 'look-ambient';
     amb.userData.lightGroup = 'ambient';
     scene.add(amb);
-    const shafts = look.atmosphere?.shafts ?? 0;
+    const shafts = (look.atmosphere?.shafts ?? 0) * (ctx.payload.experiment?.shaftScale ?? 1);
     if (shafts > 0) for (const l of resolveRig(rig, [subject.x, subject.y, subject.z], [camera.x, camera.y, camera.z])) if (l.type === 'spot') scene.add(shaft(l, shafts));
   }
 
