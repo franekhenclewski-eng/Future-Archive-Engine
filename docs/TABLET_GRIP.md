@@ -150,3 +150,7 @@ items).
   approach (lowering the board onto the palm, then lifting each finger to first contact) would apply in `grip.py`. It
   changes Cycles frames of explicit-grip shots only.
 - Which grip a production uses remains a creative decision (owner).
+
+## Status after Part 4
+
+The grip stays a per-action spec choice (`grip: "read" | "carry"`). There is no default grip, because choosing one is a creative decision. Decision report: [PART4_DECISIONS.md §C](engine-evaluation/PART4_DECISIONS.md).

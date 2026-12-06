@@ -57,12 +57,24 @@ their Three.js payloads and frames are unchanged. The validator refuses `look.pr
   focus, colour shifts and matte silhouettes, classified as hard failure, anomaly, potential artistic issue or
   intentional effect, with an annotated sheet and a human-review list. Report only: no production verdict changes.
   Limits in `style.ts` `shotQc`. docs/SHOT_QC.md.
+- Calibrated on real renders. Shimmer is measured on the spatial high-pass, so motion does not count, and popping
+  ignores tiles whose neighbours step (lossless Cycles sequences: clean settings pass, raw sampling fails). The
+  grade's own film grain is a measured noise floor added to the shimmer and grain limits (`gradeNoiseFloor`). In
+  Three.js shots, fireflies are an artistic finding. The ARCHIVE 001 previews were read only.
 
 ### Reference library
 - `testbeds/reference-library.json`: 15 versioned reference scenes covering every category of the brief, with
   configuration hashes, recorded measurements, limitations and history; a changed scene fails the tests until it is
   recorded as a new version. Cinematic reference S11 (industrial) and S12 (night exterior) added.
   docs/REFERENCE_LIBRARY.md.
+
+### Measurements and decisions
+- Temporal denoiser benchmark (3 sequences × 8 settings): the current defaults are confirmed (denoised, fixed seed);
+  the animated seed is measurably worse; no profile change. docs/TEMPORAL_QUALITY.md.
+- In-scattering: the pass reaches the figure but overshoots Cycles by a shot-dependent factor; it stays opt-in and
+  no global preset is published. docs/ATMOSPHERE.md, decision E.
+- Visual quality acceptance gate A–J with evidence and status: docs/ACCEPTANCE_GATE.md (Stage 1 not complete:
+  human review open).
 
 ### Architecture
 - docs/HYBRID_ARCHITECTURE.md: the §3.1 requirements mapped to their implementation, the gaps, and the OpenUSD

@@ -276,3 +276,7 @@ choice is the owner's; nothing changes until a spec sets `animation.contact: 3`.
   behaviour of every existing film; model 3 is the fix, opt-in.
 - **Cycles' own acting** (`acting.py`, `locomotion.py`) has its own foot lock (`test_walk_footlock_and_knees`) and is
   not measured by this tool. Through the parity shared pose, Cycles draws whatever Three.js produces.
+
+## Status after Part 4
+
+Contact model 3 stays opt-in (`animation.contact: 3`). The recommendation is to adopt it for new productions after the floor check. ARCHIVE 001–003 keep their contact model. Making it a default needs the owner's approval. Decision report: [PART4_DECISIONS.md §B](engine-evaluation/PART4_DECISIONS.md).

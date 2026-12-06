@@ -166,3 +166,7 @@ mean luminance and exposure in stops relative to 18 % grey, shadows (p05) and hi
 clipped fraction, mean saturation, mean colour in CIELAB and ΔE*ab between two renders, neutral-grey cast (a*, b* of the
 mean of near-neutral pixels). Suit colours are the character region; reflective response is the reflective region.
 The cinematic reference suite (`src/cli/lookref.ts`) reports them for every renderer pair and before/after.
+
+## Status after Part 4
+
+BT.709 delivery conversion (`delivery.color: "bt709@1.0.0"`) stays opt-in. The recommendation is to adopt it for new productions. ARCHIVE 001–003 keep the `legacy` delivery pipeline. Making it a default needs approval. Decision report: [PART4_DECISIONS.md §A](engine-evaluation/PART4_DECISIONS.md).

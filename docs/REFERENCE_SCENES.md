@@ -146,3 +146,7 @@ key-only frame.
 
 Looks add no measurable cost: volumes and the shared post stage are cheap at preview quality. The timings of each run
 are in `docs/benchmarks/history.jsonl` (`kind: lookref`).
+
+## Status after Part 4
+
+The S01–S10 suite is extended into the master reference library: 15 scenes with S11 (industrial stand-in), S12 (night exterior) and three temporal sequences. Each scene has a configuration hash, recorded reference measurements, limitations and a history ([REFERENCE_LIBRARY.md](REFERENCE_LIBRARY.md)). The first references come from run `20261206-131419`. The renderer differences per scene listed above are unchanged by Part 4, except where [ATMOSPHERE.md](ATMOSPHERE.md) (in-scattering, opt-in) and [LIGHTING.md](LIGHTING.md) (falloff, opt-in) say otherwise. Acceptance status: [ACCEPTANCE_GATE.md](ACCEPTANCE_GATE.md).
