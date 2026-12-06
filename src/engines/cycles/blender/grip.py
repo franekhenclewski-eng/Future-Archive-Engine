@@ -60,7 +60,7 @@ def read_tablet(rig, s, name='Tablet'):
     fa = _finger_axis(rig, s)
     u = (fa - n * fa.dot(n)).normalized()  # forward along the fingers: the board's top
     pts = [_world(rig, pb[f'finger{i}-{j}.{s}'].tail) for i in range(2, 6) for j in (1, 2, 3)]
-    pts += [_world(rig, pb[f'metacarpal{i}.{s}'].tail) for i in range(2, 6)]
+    pts += [_world(rig, pb[f'metacarpal{i}.{s}'].tail) for i in range(1, 5)]
     back = max(x.dot(n) for x in pts) + FINGER_PAD
     W, H, T3 = TABLET_SIZE
     half = T3 / 2
@@ -74,7 +74,7 @@ def read_tablet(rig, s, name='Tablet'):
         ob.matrix_world = Matrix.Translation(centre + n * off) @ R
         _parent_keep_world(ob, rig, f'metacarpal3.{s}')
     gaps = {f'finger{i}': round(back - FINGER_PAD - max(_world(rig, pb[f'finger{i}-{j}.{s}'].tail).dot(n) for j in (1, 2, 3)), 4) for i in range(2, 6)}
-    gaps['palm'] = round(back - FINGER_PAD - max(_world(rig, pb[f'metacarpal{i}.{s}'].tail).dot(n) for i in range(2, 6)), 4)
+    gaps['palm'] = round(back - FINGER_PAD - max(_world(rig, pb[f'metacarpal{i}.{s}'].tail).dot(n) for i in range(1, 5)), 4)
     gaps['palmUp'] = round(n.dot(up), 3)
     grip = {nm: pb[nm].rotation_quaternion.copy() for nm in _hand_bones(rig, s)}
     arm = {nm: pb[nm].rotation_quaternion.copy() for nm in (f'upperarm01.{s}', f'upperarm02.{s}', f'lowerarm01.{s}', f'lowerarm02.{s}')}

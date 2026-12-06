@@ -64,4 +64,33 @@ describe('tablet grip contract', () => {
     expect(IDENTITY_SOURCES).not.toContain('grip.py');
     for (const f of IDENTITY_SOURCES) if (f.endsWith('.py')) expect(fs.readFileSync(`src/engines/cycles/blender/${f}`, 'utf8')).not.toMatch(/def read_tablet/);
   });
+
+  // regression: read_tablet addressed metacarpal5 (the MakeHuman rig has metacarpal1–4) and failed in Blender
+  const SKEL = 'assets/cache/makehuman/default.mhskel';
+  it.skipIf(!fs.existsSync(SKEL))('every bone the Cycles reading grip addresses exists in the MakeHuman rig', () => {
+    const bones = new Set(Object.keys((JSON.parse(fs.readFileSync(SKEL, 'utf8')) as { bones: Record<string, unknown> }).bones));
+    const src = fs.readFileSync('src/engines/cycles/blender/grip.py', 'utf8');
+    const lines = src.split('\n');
+    const flexKeys = [...(src.match(/READ_FLEX = \{([^}]*)\}/)?.[1] ?? '').matchAll(/(\d+):/g)].map((m) => +m[1]);
+    const names: string[] = [];
+    for (const [k, l] of lines.entries()) {
+      // loop variables come from this line or the loops just above it
+      const line = lines.slice(Math.max(0, k - 3), k + 1).join(' ');
+      const ranges: Record<string, number[]> = {};
+      for (const m of line.matchAll(/for (\w), \w+ in READ_FLEX\.items\(\)/g)) ranges[m[1]] = flexKeys;
+      for (const m of line.matchAll(/for (\w), \w+ in zip\(\(([\d, ]+)\)/g)) ranges[m[1]] = m[2].split(',').map(Number);
+      for (const m of line.matchAll(/for (\w) in range\((\d+), (\d+)\)/g)) ranges[m[1]] = Array.from({ length: +m[3] - +m[2] }, (_, k) => +m[2] + k);
+      for (const m of line.matchAll(/for (\w) in \(([\d, ]+)\)/g)) ranges[m[1]] = m[2].split(',').map(Number);
+      for (const m of l.matchAll(/f'([a-z]+[a-z0-9{}-]*)\.\{s\}'/g)) {
+        let expanded = [m[1]];
+        for (const v of Object.keys(ranges)) if (m[1].includes(`{${v}}`)) expanded = expanded.flatMap((t) => ranges[v].map((x) => t.replaceAll(`{${v}}`, String(x))));
+        names.push(...expanded);
+      }
+    }
+    expect(names.length).toBeGreaterThan(10);
+    for (const n of names) {
+      expect(n, n).not.toMatch(/[{}]/);
+      for (const side of ['L', 'R']) expect(bones.has(`${n}.${side}`), `${n}.${side}`).toBe(true);
+    }
+  });
 });
