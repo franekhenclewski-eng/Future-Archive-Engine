@@ -16,7 +16,7 @@ global default always needs approval (§10.9).
 | B | Foot contact model 3 | `animation.contact: 3` | adopt for new productions after the floor check | yes |
 | C | Tablet grip | `grip: "read" \| "carry"` per action | specify per shot; no default grip | yes (a default grip is creative) |
 | D | ambientOcclusion (Three.js ambient calibration) | `look.ambientOcclusion` | selective: closed interiors with a look | yes |
-| E | Atmospheric presets / in-scattering | atmosphere profiles; `inscatter` (Part 4) | see E | yes |
+| E | Atmospheric presets / in-scattering | atmosphere profiles; `inscatter` (Part 4) | opt-in, shot-specific, checked against Cycles; no new global preset | yes |
 | F | Lighting falloff (and the probe cap) | `look.falloff`, `look.probeCap` (Part 4) | `physical@1.0.0` for dual-backend productions | yes |
 
 ---
@@ -137,7 +137,26 @@ critical. Leave exteriors on the rig's factor (0.9 vs measured 0.80: small). Not
 
 ## E. Atmospheric presets (steam, smoke, shafts; in-scattering)
 
-*Filled in from the Part 4 in-scattering measurements: see the section at the end of this file.*
+**Technical explanation.** Three.js' `FogExp2` blends towards one fixed colour; Cycles scatters every light into the
+medium. Part 3 showed that the additive shaft cones cannot close the S08 gap, because the figure never changes.
+Part 4 adds a screen-space single-scattering pass (`runtime/inscatter.ts`, opt-in through an atmosphere's `inscatter`
+strength) that evaluates the same integral as Cycles' volume.
+
+**Evidence** ([ATMOSPHERE.md](../ATMOSPHERE.md#in-scattering-in-threejs-part-4-measured-opt-in-not-adopted-as-a-default),
+`docs/reference-scenes/inscatter.jpg`, lookref runs `084053`, `115926`, `130649`, `131026`, all measured on this
+machine):
+- the pass puts the veil in front of the figure, which the shafts could not;
+- at strength 1 the medium's added light is 2.19× Cycles' in S08 and 1.45–2.11× in S05 (physical / authored falloff);
+- the pass gives a flatter veil than Cycles' lit cone.
+
+| | |
+|---|---|
+| Pros | Light transport through the medium in Three.js at no measurable still cost. The figure is reached. Parameters shared with Cycles. |
+| Cons | Overshoots by a shot-dependent factor. Unshadowed point lights. No multiple scattering. Sequence stability not yet measured. |
+| Compatibility | Opt-in per atmosphere profile. No published profile sets it. Cycles unchanged. |
+| Effect on existing productions | None: ARCHIVE 001–003 use no look, so the pass is never reached and their frames and hashes are unchanged. |
+| Recommendation | Keep it opt-in. No new global steam or smoke preset, and no change to shaft intensity. Use it shot-specifically, checked against Cycles and reviewed by a person. Dense hero shots can stay on Cycles. Blender 5.0 is untested (its download needs approval). |
+| Safe without approval? | Yes as it stands (opt-in, nothing uses it). A published profile that sets `inscatter`, or a new default, needs approval. |
 
 ## F. Lighting falloff (and the probe cap)
 

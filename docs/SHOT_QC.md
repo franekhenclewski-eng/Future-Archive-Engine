@@ -80,7 +80,73 @@ shot does not have, so every report lists them and the sheet is for a person to 
 
 ## Calibration and evidence
 
-*Measured on real renders: see the section added below once the reference sequences are analysed.*
+Measured on real renders on this machine. The limits were not moved to fit these numbers: the two changes below
+correct what the detectors measure, each with a test.
+
+**1. Lossless Cycles sequences** (`testbed-temporal-reference` S01: walking figure and slow dolly, 270×480 PNG
+frames, no grade; [TEMPORAL_QUALITY.md](TEMPORAL_QUALITY.md)):
+
+| Setting | Shimmer | Findings |
+|---|---|---|
+| 128 samples, denoised (reference) | 1.10 | none |
+| 4 samples, denoised | 0.78 | none |
+| 32 samples, production sampling | 0.93 | none |
+| 16 samples, denoised, animated seed | 1.02 | none |
+| 16 samples, raw | 4.93 | shimmer; fireflies 46/Mpx; grain 6.85 |
+
+The first version measured shimmer as the plain frame-to-frame change of smooth pixels. It read 2.9 on the
+reference, because a dolly and a walking figure move smooth areas too. It also flagged a swinging boot as popping.
+The fixes:
+- shimmer is measured on the spatial high-pass, which motion does not produce;
+- a popping tile must not be explained by a neighbour stepping;
+- a neighbour that impulses too belongs to the same pop.
+
+With these, every clean setting passes and the raw one fails on three counts (`tests/shot-qc.test.ts`).
+
+**2. ARCHIVE 001 preview** (Three.js, 540×960 crf-12 intermediates, analysed at 360 wide; read only, nothing about
+the film changed). The first pass flagged shimmer (2.0–4.1) and grain (2.7–3.5) in almost every shot. The cause is
+the house grade's film grain (`grade.grain` 0.055), a new pattern every frame by design. Measured with the detectors,
+that grain alone gives at most:
+
+| Tier (render width) | Shimmer floor | Grain floor |
+|---|---|---|
+| final (1080) | 2.49 | 1.74 |
+| high (810) | 2.84 | 1.97 |
+| preview (540) | 4.12 | 2.90 |
+| draft (360) | 7.57 | 5.33 |
+
+These are at 360-wide analysis, mid-grey (the worst case), and 0.055 grain. Looks with 0.02–0.035 grain have
+proportionally lower floors. The limits now add the floor in quadrature (`tests/shot-qc-floor.test.ts`). In
+Three.js shots, fireflies are an artistic finding: a rasteriser has no sampling fireflies.
+
+After the change (analysis at 360 wide):
+
+| Shot | Shimmer / grain (limit 4.38 / 3.83) | Remaining findings | What the sheet shows |
+|---|---|---|---|
+| S01 | 2.24 / 1.57 | exposure jumps f0–2 (1.21, 0.59, 0.34 stops); popping f40 | the oscilloscope screen powering up at the start of the shot; the trace's peak |
+| S02 | 3.22 / 2.31 | colour shift f123 (4.29) | the beacon's red light sweeping the snow |
+| S03 | 2.04 / 1.68 | popping f59, f114 | content (review) |
+| S04 | 2.53 / 1.89 | exposure jumps f30–31 (0.74, 0.49); popping f5 | the flashlight beam leaving the CRT |
+| S05 | 2.61 / 1.78 | popping f65–66 (≈ 9) | content (review) |
+| S06 | 3.51 / 2.52 | exposure jump, popping, colour shift 2.66; fireflies 126/Mpx (artistic) | small lights and particles |
+| S07 | 2.23 / 1.57 | none | |
+| S08 | 3.43 / 2.58 | colour shift f30 (5.25); popping f59 | the red alarm washing the room; a headset indicator |
+| S09 | 3.97 / 3.09 | popping (up to 63); fireflies 43/Mpx (artistic); focus (artistic); 44 fade frames intentional | the device's flashes and the alarm light on the floor |
+| S10 | 2.99 / 2.30 | popping (18); fireflies 169/Mpx (artistic); 4 white frames intentional | blinking rack indicators, dust motes, the white fade-in |
+| S11 | 3.12 / 2.18 | none | |
+
+![ARCHIVE 001 preview, shots S04, S08 and S10 with their findings boxed](reference-scenes/shot-qc-archive-001.jpg)
+
+Reading: every remaining ARCHIVE finding seen on the sheets is a story event: a light switching, a flash, an alarm,
+a blinking indicator. None is a rendering defect. They stay *anomalies for review*, not *intentional*. The spec
+declares flashes and fades, but not light cues such as a CRT powering up or a beam moving. A detector cannot tell a
+light cue from a light that pops by mistake, so marking them intentional would need the spec to declare them
+(an outstanding item, not done).
+
+**What the calibration costs.** On top of the house grain, the shimmer limit at preview size lets through up to
+≈ 1.5 of extra noise at mid-grey (the bare limit, by construction), and more in dark areas where the grain is
+weaker. For a strict check, analyse `high` or `final` renders (lower floors), or frames rendered without grain.
+
 
 ## Relation to production QC
 

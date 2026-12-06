@@ -87,3 +87,58 @@ The shaft cones' strength was scaled for the run only (`lookref S08 --shaft-scal
      only option that would reach the figure, at a render cost to be measured;
   3. accept S08 as a renderer difference and render steam-heavy shots in Cycles (the hybrid option B), which is what
      the evaluation recommends today.
+
+## In-scattering in Three.js (Part 4, measured, opt-in, not adopted as a default)
+
+Option 2 above is implemented as `runtime/inscatter.ts`: a screen-space single-scattering pass. Each pixel's camera
+ray is marched to the first opaque surface, and every selected light contributes σ · albedo · phase · attenuation ·
+cone · shadow · transmittance, with the parameters Cycles' volume uses (see the file header). It runs only when an
+atmosphere profile sets `inscatter` (a strength, 1 = the physical estimate) or with the lookref experiment
+`--inscatter=<k>`. No published profile sets it, so no existing shot changes.
+
+**Experiment.** `lookref testbed-cinematic-reference preview S05 S08`. The table compares runs with and without the
+pass, so the increment the medium adds can be compared between the renderers. Shafts are off (`--shaft-scale=0`)
+because the pass replaces them. Mean luminance of the look frame (linear):
+
+| Run | Falloff | Atmosphere | S05 Three.js | S05 Cycles | S08 Three.js | S08 Cycles |
+|---|---|---|---|---|---|---|
+| `084053` | authored | clear | 0.0476 | 0.0192 | 0.0158 | 0.0134 |
+| `115926` | authored | profile + in-scatter 1 | 0.0535 | 0.0220 | 0.0700 | 0.0382 |
+| `130649` | `physical@1.0.0` | clear | 0.0500 | 0.0260 | 0.0162 | 0.0135 |
+| `131026` | `physical@1.0.0` | profile + in-scatter 1 | 0.0561 | 0.0302 | 0.0705 | 0.0383 |
+
+| Increment the medium adds (Three.js ÷ Cycles) | S05 (smoke, weak) | S08 (steam, dense) |
+|---|---|---|
+| authored falloff | 2.11× | 2.19× |
+| physical falloff | 1.45× | 2.19× |
+
+![Before (shafts), in-scatter 1, Cycles; bottom: physical falloff](reference-scenes/inscatter.jpg)
+
+What this shows:
+- **The pass reaches the figure.** The shaft cones could not do that (figure ratio 1.63 → 1.61 at any strength,
+  above). With the pass, S08's figure moves from 1.63× darker than Cycles to 2.0× brighter (Cycles/Three.js 0.49).
+  The veil in front of the subject exists now. It is too strong.
+- **It overshoots, and not by one constant.** S08's increment is 2.19× the Cycles increment under either falloff
+  model. In S05 the physical falloff takes it from 2.11× to 1.45×. A single global strength cannot match both.
+  Strength ≈ 0.46 would match S08's mean, and ≈ 0.69 S05's, but that is fitting a mean, the thing the brief rules out.
+- **The shape differs, not only the level.** Cycles' steam is a lit cone, bright near the fixture and dark at the
+  floor and edges. The pass gives a flatter veil over the whole frame (bottom row of the sheet). Likely causes,
+  **not verified**:
+  1. point lights in the pass are unshadowed, so they scatter through occluders;
+  2. Cycles shadows the medium inside fixtures and housings, which the pass cannot see;
+  3. the pass leaves out multiple scattering.
+- **Cost:** within the run-to-run noise of a lookref still (S08 Three.js 39.6 s with the pass, 45.5 s without,
+  including set-up). The per-frame cost on a sequence was not measured.
+
+**Decision (Part 4): kept opt-in, no new published profile, no shaft change.**
+- No `steam@1.1.0` or `smoke@1.1.0` with `inscatter`: the evidence does not support one strength for every shot.
+- Shaft intensity unchanged: forcing the mean through the shafts was rejected in Part 3, and the pass makes it
+  unnecessary.
+- For a shot that needs a dense medium in Three.js, the recommendation is shot-specific. Make a per-shot
+  atmosphere choice with an `inscatter` strength, check it against Cycles with `lookref --inscatter=<k>`, and have a
+  person review it. Hero shots in dense steam or smoke can still render in Cycles (`shot.render.backend`).
+- Before any strength becomes a default, the open items are: shadowed point lights (cube shadow maps) in the pass,
+  and a sequence test of its per-pixel jitter (shot QC shimmer).
+
+**Blender 5.0 (volume rendering changes):** not tested. Installing it needs a large download (brief §10: approval).
+Nothing here depends on it, and no claim about it is made.

@@ -48,7 +48,88 @@ the same scene build (build cache), frames and camera.
 | 2nd difference | no-reference flicker index (the same index sequence QC uses on any render) | yes, compared within one shot |
 | frame time, build time, peak RSS | cost | yes |
 
-## Results
+## Results (measured on this machine, run `output/_bench/temporal/20261206-120502`)
 
-*The run on this machine is in progress; the measured table and the recommendation are added when it finishes.
-No profile setting changes before then.*
+4 vCPU Xeon @ 2.1 GHz, no GPU, Blender 4.5.17. 270×480 (1/4 size), six frames per shot. Frame time is Cycles render
+time per frame; the scene build (22–38 s) is shared through the build cache.
+
+| Shot | Setting | Frame s | PSNR mean / min (dB) | Temporal error | Static flicker | Mean drift | 2nd diff |
+|---|---|---|---|---|---|---|---|
+| S01 walk | 128d reference | 93.99 | ref | | | | 21.93 |
+| | 4d | 6.14 | 33.73 / 33.30 | 5.28 | 0.77 | 0.0002 | 21.69 |
+| | 8d | 10.15 | 36.59 / 36.46 | 4.25 | 0.65 | 0.0007 | 21.77 |
+| | 16d | 17.23 | 38.52 / 38.15 | 3.61 | 0.59 | 0.0004 | 21.92 |
+| | 32d | 27.67 | 40.33 / 40.02 | 3.09 | 0.55 | 0.0004 | 21.83 |
+| | 16r (raw) | 12.49 | 28.07 / 28.02 | 9.25 | 5.43 | 0.0003 | 26.28 |
+| | 16d-anim | 14.98 | 38.54 / 38.39 | 3.91 | 0.89 | 0.0004 | 22.02 |
+| | 32d-prod | 28.39 | 40.33 / 40.02 | 3.09 | 0.55 | 0.0004 | 21.83 |
+| S02 steam orbit | 128d reference | 102.62 | ref | | | | 3.44 |
+| | 4d | 5.72 | 34.99 / 34.81 | 2.23 | 0.31 | 0.0006 | 1.50 |
+| | 8d | 8.75 | 36.60 / 36.50 | 2.21 | 0.27 | 0.0004 | 1.55 |
+| | 16d | 17.47 | 38.68 / 38.23 | 2.17 | 0.24 | 0.0004 | 1.39 |
+| | 32d | 29.47 | 39.99 / 39.63 | 2.13 | 0.21 | 0.0004 | 1.25 |
+| | 16r (raw) | 14.72 | 20.08 / 20.07 | 3.17 | 1.17 | 0.0004 | 3.86 |
+| | 16d-anim | 14.77 | 38.44 / 38.08 | 3.65 | 1.41 | 0.0008 | 5.30 |
+| | 32d-prod | 26.84 | 39.99 / 39.63 | 2.13 | 0.21 | 0.0004 | 1.25 |
+| S03 close-up push | 128d reference | 43.10 | ref | | | | 1.72 |
+| | 4d | 2.14 | 42.07 / 41.95 | 1.32 | 0.62 | 0.0005 | 2.05 |
+| | 8d | 3.66 | 44.93 / 44.50 | 1.13 | 0.58 | 0.0002 | 1.88 |
+| | 16d | 6.32 | 47.24 / 46.85 | 1.04 | 0.53 | 0.0003 | 1.72 |
+| | 32d | 11.30 | 49.07 / 48.74 | 0.94 | 0.50 | 0.0001 | 1.61 |
+| | 16r (raw) | 5.44 | 28.15 / 28.06 | 6.22 | 5.20 | 0.0004 | 10.33 |
+| | 16d-anim | 6.69 | 47.16 / 46.91 | 1.32 | 0.68 | 0.0006 | 2.31 |
+| | 32d-prod | 12.31 | 49.07 / 48.74 | 0.94 | 0.50 | 0.0001 | 1.61 |
+
+Peak memory of the Blender process (`report.json`): 1.45–1.59 GB for S01 and S02 and 0.76 GB for S03 with the denoiser; 0.08–0.16 GB less without it. Memory does not depend on the sample count.
+
+Shot QC on the same lossless S01 frames ([SHOT_QC.md](SHOT_QC.md#calibration-and-evidence)): shimmer 1.10
+(reference), 0.78 (4d), 1.02 (16d-anim), 0.93 (32d-prod), all under the limit. 16r gave 4.93, with fireflies and
+grain also flagged.
+
+### What the sequences show
+
+1. **The denoiser is required.** 16 samples raw are 10–19 dB below 16 denoised. Their temporal error is 1.5–6×
+   higher and their static flicker 5–10×. Raw sampling is not an option at any budget measured here.
+2. **A fixed seed is temporally better than an animated seed.** At equal samples (16), PSNR is the same: within
+   0.24 dB, and on S01 the animated seed is 0.02 dB higher. On the sequence the animated seed is worse in all three
+   shots:
+
+   | Shot | Temporal error, fixed → animated | Static flicker, fixed → animated |
+   |---|---|---|
+   | S01 | 3.61 → 3.91 | 0.59 → 0.89 |
+   | S02 (steam) | 2.17 → 3.65 | 0.24 → 1.41 (5.9×) |
+   | S03 | 1.04 → 1.32 | 0.53 → 0.68 |
+
+   A still-frame metric would not have separated the two: this is the case the brief warned about. The reference
+   itself uses the animated seed, so a fixed-seed setting gains nothing from sharing its noise.
+3. **More samples help steadily, with diminishing returns.** From 16 to 32 samples, PSNR rises 1.3–1.8 dB and
+   temporal error falls 2–14 %, at 1.6–1.8× the frame time. S02's temporal error is nearly flat from 4 to 32
+   samples (2.23 → 2.13): the remaining error there is the volume's structure, not noise.
+4. **Adaptive sampling at 0.02 changed nothing at 32 samples.** `32d-prod` (the production profile's sampling) is
+   identical to fixed `32d` in every quality metric. Its frame time is within ±10 % (28.4 vs 27.7 s; 26.8 vs 29.5 s;
+   12.3 vs 11.3 s). At this size and budget, no pixel converged early enough to matter.
+5. **No exposure pumping.** Mean drift is ≤ 0.0008 for every denoised setting.
+
+### Recommendation
+
+- **No profile change.** The sequences confirm the current defaults rather than overturning them:
+  - the denoiser is on in every profile;
+  - the seed is fixed (`animatedSeed` off; `render_contract.py` sets `use_animated_seed` only when a profile asks);
+  - production uses 32 samples.
+- **Keep `animatedSeed` off for every tier.** Turning it on would be a measured regression (finding 2).
+- **`high` (24 samples, adaptive 0.03)** sits between the measured 16d and 32d. It was not benchmarked itself, so
+  its numbers are not claimed. By interpolation it is expected to lie between those rows; that is an inference,
+  not a measurement.
+- **Adaptive sampling** is kept as it is: it costs nothing measurable and may save time at full resolution. That
+  saving is not demonstrated here.
+
+### Limitations
+
+- 1/4 resolution and six frames per shot. The denoiser sees four times fewer pixels than at delivery size, so
+  full-size behaviour (usually better) is not measured.
+- One machine and one run. The numbers are reproducible on this commit (the build cache fixes face order), not
+  across Blender versions.
+- The temporal error includes the reference's own residual noise (128 samples, animated seed). It is a floor shared
+  by all settings, so comparisons between settings hold, but the absolute values are not "error to ground truth".
+- Sequences were judged by these metrics, the difference videos and still rows. A person has not yet reviewed the
+  MP4s in motion (`<run>/<shot>/<setting>.mp4`): acceptance gate J.
