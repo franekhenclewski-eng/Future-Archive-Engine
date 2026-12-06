@@ -143,6 +143,18 @@ declares flashes and fades, but not light cues such as a CRT powering up or a be
 light cue from a light that pops by mistake, so marking them intentional would need the spec to declare them
 (an outstanding item, not done).
 
+**3. Three.js high-tier sequences** (`testbed-temporal-reference --quality high`, 810×1440, analysed at 360). These
+are the same controlled moves as the Cycles benchmark. Each look's grade grain gives its own floor: 1.03 / 0.71 for
+S01's look, 1.54 / 1.07 for S02's and S03's.
+
+| Shot | Shimmer | Popping | Findings |
+|---|---|---|---|
+| S01 walk + dolly | 1.89 (limit 1.82) | 20.7 at the boots | shimmer just over the limit at f52; popping at the feet on the floor (a foot contact or its shadow, for review) |
+| S02 steam + orbit | 1.04 | up to 24.9 at the helmet glint, 5 times | **open defect**: the frame mean oscillates 16.5–19.2 with 7 reversals, and the glint's glow pulses ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)) |
+| S03 close-up push | 1.42 | 0.8 | none |
+
+The S02 finding is why the detectors exist: a still frame of that shot looks fine.
+
 **What the calibration costs.** On top of the house grain, the shimmer limit at preview size lets through up to
 ≈ 1.5 of extra noise at mid-grey (the bare limit, by construction), and more in dark areas where the grain is
 weaker. For a strict check, analyse `high` or `final` renders (lower floors), or frames rendered without grain.

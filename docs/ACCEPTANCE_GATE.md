@@ -82,6 +82,10 @@ strength of metrics alone.
 | character-material stability | colour-shift (whole frame); figure region in lookref | **partly**: no per-frame figure matte in sequences |
 | frame-to-frame colour changes | colour-shift (shot QC) | automated |
 
+**Found:** an open temporal defect in Three.js. In the steam look under an orbiting camera (temporal testbed S02,
+high tier), the frame brightness oscillates and the glint's glow pulses. The cause is not yet diagnosed
+([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)).
+
 **Gaps:** reflection-specific and character-region temporal metrics; DOF pumping; motion blur (off). No person has
 reviewed the sequences in motion yet (J).
 

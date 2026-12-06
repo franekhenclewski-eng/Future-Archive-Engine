@@ -57,8 +57,9 @@ Values are tier 1.0.0. "—" means the renderer has no such setting; the column 
 Cycles frames are scaled to the Three.js size of the run, so a high run's Cycles shots are 810×1440 too.
 
 The Cycles `high` profile is new in Part 4. Its values sit between `review` and `production` on every ladder
-setting. They are not measured yet, and the denoiser and seed choices follow the temporal benchmark
-([TEMPORAL_QUALITY.md](TEMPORAL_QUALITY.md)): no setting there changes without sequence evidence.
+setting. The profile itself was not rendered in Part 4. The measured 16- and 32-sample settings of the temporal
+benchmark bracket it, and that benchmark confirmed its denoiser and seed choices (denoised, fixed seed)
+([TEMPORAL_QUALITY.md](TEMPORAL_QUALITY.md)).
 
 ## Guarantees and how they are enforced
 
@@ -88,5 +89,20 @@ change would re-render them only on an approved final run.
 ## Measured cost
 
 Per-frame cost of draft, preview and final: [PERFORMANCE.md](PERFORMANCE.md) and `config/render-benchmarks.json`.
-`npm run fae -- estimate <id> --quality high` scales from the nearest benchmark (pixels × samples) and says so. The
-high tier's own cost is not measured yet. `WORKER_MEMORY_MB.high` is set to the final value as a safe upper bound.
+`npm run fae -- estimate <id> --quality high` scales from the nearest benchmark (pixels × samples) and says so,
+and uses a shot's own measured time once it has one.
+
+**High tier, Three.js, measured (Part 4).** `render testbed-temporal-reference --quality high --workers 1`, 3 shots ×
+54 frames at 810×1440 with AO, DOF and reflections (the final effects; `samples` 4):
+
+| Shot | Content | s / frame |
+|---|---|---|
+| S01 | lab, walking figure, dolly | 2.37 |
+| S02 | control centre, steam look, orbit | 4.06 |
+| S03 | close-up push at f/2 | 2.81 |
+
+Whole run: 524 s wall time. Peak RSS of the whole process tree (Node, Chromium, ffmpeg), sampled each second: 1842 MB.
+The Chromium worker alone fits the `WORKER_MEMORY_MB.high` budget (1450 MB, the final value). The figure is still
+a budget, not a per-worker measurement. For comparison, the final tier's benchmark frame is 3.07 s
+(`bench-render.ts final`, another scene). The Cycles `high` profile was not rendered: no shot of this testbed asks
+for Cycles.

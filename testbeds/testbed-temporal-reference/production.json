@@ -1,0 +1,58 @@
+{
+  "project": "testbed-temporal-reference",
+  "approvals": {},
+  "history": [
+    {
+      "runId": "2026-12-06T16-02-33-007Z",
+      "startedAt": "2026-12-06T16:02:33.027Z",
+      "status": "succeeded",
+      "quality": "high",
+      "profile": {
+        "version": "1.0.0",
+        "hash": "282e2ee8b126297c"
+      },
+      "stages": {
+        "validate": {
+          "status": "done",
+          "seconds": 1.344
+        },
+        "script-approval": {
+          "status": "done",
+          "seconds": 0.001
+        },
+        "runtime": {
+          "status": "done",
+          "seconds": 0.891
+        },
+        "framing": {
+          "status": "done",
+          "seconds": 7.696
+        },
+        "render": {
+          "status": "done",
+          "seconds": 508.617
+        }
+      },
+      "scriptApproved": false,
+      "specHash": "7cfb1b54ca87ba98",
+      "engine": {
+        "engine": "0.3.0",
+        "git": "3fb460f700a0",
+        "dirty": false,
+        "runtime": "69edaf1c4370dd90",
+        "node": "v22.23.5",
+        "engines": {
+          "story": "2.3.0",
+          "render": "2.4.0",
+          "character": "2.5.0",
+          "cycles": "0.6.0",
+          "audio": "2.0.0",
+          "editing": "1.2.1",
+          "qc": "2.3.0",
+          "models": "1.0.0"
+        }
+      },
+      "finishedAt": "2026-12-06T16:11:11.590Z"
+    }
+  ]
+}

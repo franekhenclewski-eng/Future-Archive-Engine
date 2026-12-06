@@ -73,9 +73,16 @@ because they change delivered films.
 
 ## Quality profiles, QC and the reference library (Part 4)
 
-- The `high` tier (Three.js 810×1440 with every final effect; Cycles `high` at 0.75 scale and 24 samples) is not
-  measured yet. Its worker memory is set to the final value as an upper bound
+- The `high` tier in Three.js measured 2.4–4.1 s per frame, with a 1.84 GB peak for the whole process tree. The
+  Cycles `high` profile has not been rendered itself; the temporal benchmark brackets it
   ([QUALITY_PROFILES.md](QUALITY_PROFILES.md)).
+- **Open visual defect (Three.js, steam look, moving camera).** In `testbed-temporal-reference` S02 at the high tier
+  (`rim-silhouette@1.1.0`: steam, two rims, orbit), the frame's mean brightness oscillates between 16.5 and 19.2
+  (8-bit luma). That is 7 reversals larger than 0.5 in 54 frames, and the glow around the helmet's glint pulses with
+  it (shot QC: popping at the glint). It stays under the 0.3-stop jump limit, so only the popping detector and the
+  mean-luma series show it. The cause is not diagnosed. The particle motion is smooth, so suspects are the bloom of
+  the glint, the animated screens behind it, or the steam sprites crossing the light. The S01 and S03 sequences show
+  no reversals. ARCHIVE films do not use this look. ([SHOT_QC.md](SHOT_QC.md))
 - Shot QC is a report, not a production gate. Intersections, missing shadows, reflection and material correctness,
   and texture stretching are not automated; the report lists them for human review ([SHOT_QC.md](SHOT_QC.md)).
 - The reference library has no dedicated spaceship or industrial set. The control centre and the corridor plant
