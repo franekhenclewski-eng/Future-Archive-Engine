@@ -21,6 +21,14 @@ Nothing here changes ARCHIVE 001–003 (Three.js backend; their payloads and fra
   same inputs as the production key, and runs without a key are never reused. Regression tests change each
   dependency in a copy (`tests/cycles-fingerprint.test.ts`). Production Cycles keys change once (asset pins added).
 
+### Foot contact
+- Models 1, 2 and 3 compared on 28 cases: 12 new ones cover raised floors, diagonal and long walks, a bend, turn 90°,
+  kneel/crouch at other headings and heights, and walk → kneel/turn/press. The tool also reports height and
+  stability (penetration, float, bob, jitter). Model 3: slide ≤ 9.1 mm everywhere (models 1–2 up to 272 mm), walk
+  jitter 0.6 mm per frame (13 mm). Still opt-in; the recommendation is in docs/FOOT_CONTACT.md.
+- Fix: model 3 solved a turn after a walk from the walk's start: the foot was planted 0.68 m away and the leg kicked
+  up. The new `steppingSegmentStart` finds the current stepping segment. Now 9.1 / 1.7 mm. Covered by tests.
+
 ## 0.7.0 — Part 2: cinematic rendering, visual quality, rendering system (unreleased)
 
 Nothing here changes ARCHIVE 001–003: every new capability is opt-in through a spec field without a default, and

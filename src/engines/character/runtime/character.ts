@@ -20,7 +20,7 @@ import { labelTexture } from '../../render/runtime/textures.js';
 import { buildHand, GRIPS, type HandRig, type HandPose } from './hand.js';
 import { tabletGrip, type TabletGrip } from '../interaction.js';
 import { solveArm, type ArmChain } from './ik.js';
-import { captureFeet, legsChanged, pinFeet, stanceLockWeight, type Captured, type Plants } from './contact.js';
+import { captureFeet, legsChanged, pinFeet, stanceLockWeight, steppingSegmentStart, type Captured, type Plants } from './contact.js';
 import { SkinnedIdentity, hideProcedural } from './skinned.js';
 import { REACH_LEAN, reachLeanFactor, seatedLegs } from '../posture.js';
 import { buildHair, buildHead, type Face } from './body.js';
@@ -485,12 +485,15 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     }
     return hi;
   };
-  const stepsAt = (t: number) => !!gaitAt(t).walk;
-  /** start of the stepping segment that contains t (within 3 s) */
-  const segmentStart = (t: number) => {
-    const lo = Math.max(0, t - 3);
-    return stepsAt(lo) ? lo : firstTime(lo, t, stepsAt);
+  const stepsCache = new Map<string, boolean>();
+  const stepsAt = (t: number) => {
+    const key = t.toFixed(6);
+    let v = stepsCache.get(key);
+    if (v === undefined) stepsCache.set(key, (v = !!gaitAt(t).walk));
+    return v;
   };
+  /** start of the stepping segment that contains t (within 3 s; a walk, a stop and a turn are separate segments) */
+  const segmentStart = (t: number) => steppingSegmentStart(t, stepsAt);
   const footLock = (t: number, side: 'L' | 'R', phase: number): { plant: Captured['L']; w: number } | null => {
     const off = side === 'R' ? 0.5 : 0;
     const p = phase + off;

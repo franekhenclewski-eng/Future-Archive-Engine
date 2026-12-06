@@ -41,6 +41,8 @@ interface Case {
   heading?: number;
   floor?: number;
   holding?: string;
+  /** shot length (s), default 3 */
+  duration?: number;
   actions: Array<Record<string, unknown>>;
 }
 
@@ -69,13 +71,68 @@ const CASES: Case[] = [
     actions: [{ clip: 'point', start: 0, target: ahead(h, 1.4, 1.47) }],
   })),
   { name: 'lean forward, raised floor +0.4 m', planted: BOTH, floor: 0.4, actions: [{ clip: 'point', start: 0, target: ahead(0, 1.4, 1.47, 0.4) }] },
+  // Part 3: ground conditions, headings, longer walks and transitions
+  {
+    name: 'walk 1.6 m, raised floor +0.4 m',
+    planted: [],
+    planted3: BOTH,
+    floor: 0.4,
+    actions: [
+      {
+        clip: 'walk',
+        start: 0.3,
+        path: [
+          [AT[0], 0.4, AT[2]],
+          [0, 0.4, 2.2],
+        ],
+      },
+    ],
+  },
+  { name: 'walk 1.6 m, diagonal (45°)', planted: [], planted3: BOTH, heading: Math.PI / 4, actions: [{ clip: 'walk', start: 0.3, path: [AT, [AT[0] + 1.13, 0, AT[2] + 1.13]] }] },
+  { name: 'walk 3.2 m (long)', planted: [], planted3: BOTH, duration: 4.5, actions: [{ clip: 'walk', start: 0.3, path: [AT, [0, 0, 3.8]] }] },
+  { name: 'walk with a bend (two segments)', planted: [], planted3: BOTH, duration: 4, actions: [{ clip: 'walk', start: 0.3, path: [AT, [0, 0, 1.6], [1.2, 0, 2.4]] }] },
+  { name: 'turn in place 90°', planted: [], planted3: BOTH, actions: [{ clip: 'turn', start: 0.3, target: [2, 1.5, 0.6] }] },
+  { name: 'turn 180°, raised floor +0.4 m', planted: [], planted3: BOTH, floor: 0.4, actions: [{ clip: 'turn', start: 0.3, target: [0, 1.9, -2] }] },
+  { name: 'kneel, heading 90°', planted: [], planted3: BOTH, heading: Math.PI / 2, actions: [{ clip: 'kneel', start: 0.3 }] },
+  { name: 'kneel, raised floor +0.4 m', planted: [], planted3: BOTH, floor: 0.4, actions: [{ clip: 'kneel', start: 0.3 }] },
+  { name: 'crouch-inspect, raised floor +0.4 m', planted: [], planted3: BOTH, floor: 0.4, actions: [{ clip: 'crouch-inspect', start: 0.3 }] },
+  {
+    name: 'walk, then kneel (transition)',
+    planted: [],
+    planted3: BOTH,
+    duration: 4.5,
+    actions: [
+      { clip: 'walk', start: 0.3, path: [AT, [0, 0, 1.8]] },
+      { clip: 'kneel', start: 2.4 },
+    ],
+  },
+  {
+    name: 'walk, then turn (transition)',
+    planted: [],
+    planted3: BOTH,
+    duration: 4.5,
+    actions: [
+      { clip: 'walk', start: 0.3, path: [AT, [0, 0, 1.8]] },
+      { clip: 'turn', start: 2.4, target: [-2, 1.5, 1.8] },
+    ],
+  },
+  {
+    name: 'walk, then press (transition)',
+    planted: [],
+    planted3: BOTH,
+    duration: 4,
+    actions: [
+      { clip: 'walk', start: 0.3, path: [AT, [0, 0, 1.6]] },
+      { clip: 'press', start: 2.3, target: [0, 1.1, 2.05] },
+    ],
+  },
 ];
 
 function specFor(c: Case, contact: 1 | 2 | 3) {
   const raw = structuredClone(base);
   const shot = structuredClone(raw.shots[1]);
   shot.id = 'S01';
-  shot.duration = 3;
+  shot.duration = c.duration ?? 3;
   shot.characters = [{ ...(shot.characters[0] as object), at: [AT[0], c.floor ?? 0, AT[2]], rotationY: c.heading ?? 0, holding: c.holding ?? 'none', actions: c.actions }];
   raw.shots = [shot];
   if (contact > 1) raw.animation = { contact };
@@ -116,5 +173,31 @@ for (const c of CASES) {
   console.log(`${c.name.padEnd(36)} ${f(a).padEnd(15)} ${(f(b) + ' ' + mark(b.planted)).padEnd(18)} ${f(d)} ${mark(d.planted)}${bad2 ? '  FAIL model 2' : ''}${bad3 ? '  FAIL model 3' : ''}`);
 }
 console.log(`\n* gated feet (*L / *R: that foot only): each must stay within ${DRIFT_LIMIT * 1000} mm during expected contact in that model`);
-if (json) fs.writeFileSync(json, JSON.stringify({ driftLimit: DRIFT_LIMIT, rows }, null, 2));
+
+// heights and stability during expected contact, against the standing rest heights of the same model (stand case):
+// pen = deepest ankle/toe below rest (penetration), float = highest ankle above rest, bob = largest ankle height
+// range within one contact, jitter = RMS per-frame step (mm)
+const rest = (m: number) => rows.find((r) => r.case === 'stand (idle)' && r.contact === m)!.feet;
+const heights = (r: (typeof rows)[number]) => {
+  const ref = rest(r.contact);
+  return r.feet.map((f, i) => {
+    if (f.lowAnkle === null || f.lowToe === null || f.highAnkle === null) return null;
+    return {
+      pen: Math.max(0, ref[i].lowAnkle! - f.lowAnkle, ref[i].lowToe! - f.lowToe),
+      float: Math.max(0, f.highAnkle - ref[i].highAnkle!),
+      bob: f.bob,
+      jitter: f.jitter,
+    };
+  });
+};
+console.log('\nheights and stability during expected contact (mm, worse foot): pen / float / bob / jitter');
+console.log(`${'case'.padEnd(36)} ${'model 1'.padEnd(26)} ${'model 2'.padEnd(26)} model 3`);
+const worst = (h: ReturnType<typeof heights>) => {
+  const v = h.filter((x): x is NonNullable<typeof x> => !!x);
+  if (!v.length) return 'no contact'.padEnd(26);
+  const k = (key: 'pen' | 'float' | 'bob' | 'jitter') => (Math.max(...v.map((x) => x[key])) * 1000).toFixed(1);
+  return `${k('pen')} / ${k('float')} / ${k('bob')} / ${k('jitter')}`.padEnd(26);
+};
+for (const c of CASES) console.log(`${c.name.padEnd(36)} ${[1, 2, 3].map((m) => worst(heights(rows.find((r) => r.case === c.name && r.contact === m)!))).join(' ')}`);
+if (json) fs.writeFileSync(json, JSON.stringify({ driftLimit: DRIFT_LIMIT, rows: rows.map((r) => ({ ...r, heights: heights(r) })) }, null, 2));
 process.exit(failed ? 1 : 0);

@@ -45,7 +45,9 @@ because they change delivered films.
 - Contact model 3 (`animation.contact: 3`) is opt-in and not used by any film. The walk lock leaves up to 9 mm in
   the last frames of a stance where the leg runs out of reach (the heel rises); stops settle with one step over 0.5 s.
   Kneel moves the body forward by the length of the kneeling leg's travel in the clip (root motion), so a kneel
-  ends about 0.27 m further forward than in models 1 and 2 ([FOOT_CONTACT.md](FOOT_CONTACT.md)).
+  ends about 0.27 m further forward than in models 1 and 2. Kneel and crouch keep the clip's foot heights in every
+  model; the joint measure cannot rule out the boot mesh dipping below the floor (no floor clamp yet)
+  ([FOOT_CONTACT.md](FOOT_CONTACT.md)).
 - Cycles production acting (`acting.py`, `locomotion.py`) is a separate animation implementation with its own foot
   lock; only parity renders draw the Three.js pose.
 - Tablet grips: the procedural Three.js hand cannot wrap its thumb as the Blender hand does; the carry grip's thumb

@@ -12,6 +12,10 @@
  *   drift  largest horizontal distance of the ankle from where the interval started (m)
  *   slide  horizontal path length of the ankle over the interval (m)
  *   speed  largest horizontal ankle speed between two contact frames (m/s)
+ *   jitter RMS of the per-frame horizontal ankle steps during contact (m): contact stability
+ *   bob    largest range of ankle height within one contact interval (m): a planted foot that pumps up and down
+ *   lowAnkle / lowToe / highAnkle  lowest ankle and toe, highest ankle height above the ground point during contact
+ *          (m; null without contact). Against the standing rest heights: penetration (lower) or floating (higher)
  *
  * A heel strike or toe-off is not expected contact (the foot is not flat), so a walk cycle's roll is not slide.
  */
@@ -37,6 +41,11 @@ export interface FootContactResult {
   drift: number;
   slide: number;
   speed: number;
+  jitter: number;
+  bob: number;
+  lowAnkle: number | null;
+  lowToe: number | null;
+  highAnkle: number | null;
 }
 
 const flat = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]);
@@ -49,24 +58,51 @@ export function measureFootContact(samples: FootSample[], fps: number, tolerance
     const ankleMin = Math.min(...ankleH);
     const toeMin = Math.min(...toeH);
     const contact = samples.map((s, i) => (s.expect ? s.expect[side] : ankleH[i] - ankleMin <= tolerance && toeH[i] - toeMin <= tolerance));
-    const r: FootContactResult = { side, contactFrames: contact.filter(Boolean).length, frames: samples.length, intervals: 0, drift: 0, slide: 0, speed: 0 };
+    const r: FootContactResult = {
+      side,
+      contactFrames: contact.filter(Boolean).length,
+      frames: samples.length,
+      intervals: 0,
+      drift: 0,
+      slide: 0,
+      speed: 0,
+      jitter: 0,
+      bob: 0,
+      lowAnkle: null,
+      lowToe: null,
+      highAnkle: null,
+    };
     let start = -1;
+    let sq = 0;
+    let steps = 0;
+    let lo = Infinity;
+    let hi = -Infinity;
     for (let i = 0; i < samples.length; i++) {
       if (!contact[i]) {
         start = -1;
         continue;
       }
+      r.lowAnkle = Math.min(r.lowAnkle ?? Infinity, ankleH[i]);
+      r.lowToe = Math.min(r.lowToe ?? Infinity, toeH[i]);
+      r.highAnkle = Math.max(r.highAnkle ?? -Infinity, ankleH[i]);
       // consecutive frames only: a gap in the sampled frames ends the interval
       if (start < 0 || samples[i].frame !== samples[i - 1].frame + 1) {
         start = i;
         r.intervals++;
+        lo = hi = ankleH[i];
         continue;
       }
+      lo = Math.min(lo, ankleH[i]);
+      hi = Math.max(hi, ankleH[i]);
+      r.bob = Math.max(r.bob, hi - lo);
       const step = flat(samples[i][side].ankle, samples[i - 1][side].ankle);
       r.slide += step;
+      sq += step * step;
+      steps++;
       r.speed = Math.max(r.speed, step * fps);
       r.drift = Math.max(r.drift, flat(samples[i][side].ankle, samples[start][side].ankle));
     }
+    r.jitter = steps ? Math.sqrt(sq / steps) : 0;
     out.push(r);
   }
   return out;

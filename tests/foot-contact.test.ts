@@ -1,7 +1,7 @@
 /** Foot contact: planted-feet leg IK (character/runtime/contact.ts) and the foot-slide measurement (foot-contact.ts). */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { captureFeet, legsChanged, pinFeet, stanceLockWeight } from '../src/engines/character/runtime/contact.js';
+import { captureFeet, legsChanged, pinFeet, stanceLockWeight, steppingSegmentStart } from '../src/engines/character/runtime/contact.js';
 import { parseProductionSpec } from '../src/core/schema.js';
 import { buildPayload } from '../src/engines/render/host/index.js';
 import { QUALITY } from '../src/engines/render/index.js';
@@ -148,6 +148,62 @@ describe('foot contact: slide measurement', () => {
     const [L] = measureFootContact(s, 30);
     expect(L.intervals).toBe(2);
     expect(L.slide).toBeCloseTo(0.02, 9);
+  });
+});
+
+describe('foot contact: heights and stability', () => {
+  const at = (frame: number, ankleY: number, toeY: number, x = 0, rootY = 0): FootSample => ({
+    frame,
+    root: [0, rootY, 0],
+    heading: 0,
+    L: { ankle: [x, ankleY + rootY, 0], toe: [x, toeY + rootY, 0.1] },
+    R: { ankle: [0, 0.08 + rootY, 0], toe: [0, 0.02 + rootY, 0.1] },
+    expect: { L: true, R: true },
+  });
+
+  it('reports the lowest and highest heights during contact (penetration, floating) from the ground point', () => {
+    const s = [at(0, 0.08, 0.02), at(1, 0.07, 0.015), at(2, 0.09, 0.02)].map((x) => at(x.frame, x.L.ankle[1], x.L.toe[1], 0, 0.4));
+    const [L, R] = measureFootContact(s, 30);
+    expect(L.lowAnkle).toBeCloseTo(0.07, 9);
+    expect(L.lowToe).toBeCloseTo(0.015, 9);
+    expect(L.highAnkle).toBeCloseTo(0.09, 9);
+    expect(L.bob).toBeCloseTo(0.02, 9);
+    expect(R.bob).toBeCloseTo(0, 9);
+  });
+
+  it('jitter is the RMS per-frame step; no contact gives no heights', () => {
+    const s = [at(0, 0.08, 0.02, 0), at(1, 0.08, 0.02, 0.003), at(2, 0.08, 0.02, 0), at(3, 0.08, 0.02, 0.004)];
+    const [L] = measureFootContact(s, 30);
+    expect(L.jitter).toBeCloseTo(Math.sqrt((0.003 ** 2 + 0.003 ** 2 + 0.004 ** 2) / 3), 9);
+    expect(L.drift).toBeCloseTo(0.004, 9);
+    const none = measureFootContact(
+      s.map((x) => ({ ...x, expect: { L: false, R: false } })),
+      30,
+    );
+    expect(none[0]).toMatchObject({ contactFrames: 0, lowAnkle: null, lowToe: null, highAnkle: null, jitter: 0, bob: 0 });
+  });
+});
+
+describe('foot contact model 3: stepping segments', () => {
+  // a walk from 0.3 to 1.8 s, standing, then a turn in place from 2.4 s
+  const steps = (t: number) => (t >= 0.3 && t < 1.8) || t >= 2.4;
+
+  it('finds the start of the segment that contains t, not of an earlier one (regression: walk, then turn)', () => {
+    expect(steppingSegmentStart(2.6, steps)).toBeCloseTo(2.4, 5);
+    expect(steppingSegmentStart(3.3, steps)).toBeCloseTo(2.4, 5);
+    expect(steppingSegmentStart(1.0, steps)).toBeCloseTo(0.3, 5);
+    expect(steppingSegmentStart(1.79, steps)).toBeCloseTo(0.3, 5);
+  });
+
+  it('resolves gaps of a frame or more; shorter gaps are one segment; starts at 0 and the window limit', () => {
+    const gapOfAFrame = (t: number) => (t >= 0.2 && t < 0.3) || t >= 0.34;
+    expect(steppingSegmentStart(0.5, gapOfAFrame)).toBeCloseTo(0.34, 5);
+    // a stop shorter than one frame (1/30 s) cannot be seen at the frame rate: the segment continues through it
+    const subFrame = (t: number) => (t >= 0.31 && t < 0.32) || t >= 0.33;
+    expect(steppingSegmentStart(0.5, subFrame)).toBeCloseTo(0.31, 5);
+    expect(steppingSegmentStart(1.0, () => true)).toBe(0);
+    expect(steppingSegmentStart(5.0, () => true)).toBeCloseTo(2.0, 9);
+    expect(steppingSegmentStart(5.0, (t) => t >= 1.0)).toBeCloseTo(2.0, 9); // longer than the window
   });
 });
 

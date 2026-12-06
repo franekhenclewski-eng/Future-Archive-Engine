@@ -53,6 +53,49 @@ export function stanceLockWeight(x: number): number {
   return ss(0.06, 0.09, x) * (1 - ss(0.42, 0.48, x));
 }
 
+/**
+ * Contact model 3: the start of the stepping segment that contains time t (stepping at t), at most `window` s back.
+ * Stepping is not monotonic over a shot (walk, stop, turn in place, walk again), so the segment is found by walking
+ * back on a fixed grid of `dt` to the last time that is not stepping and bisecting between it and the next grid
+ * point. The grid is global (multiples of dt), so successive frames evaluate the same times (`stepsAt` may cache).
+ * Returns t - window (clamped at 0) if stepping lasts the whole window.
+ *
+ * Regression (Part 3): a single bisection over [t - 3 s, t] assumed one segment; after a walk followed by a turn in
+ * place it could land inside the walk, and the turn locked its feet to plants of the walk, 0.7 m away.
+ */
+export function steppingSegmentStart(t: number, stepsAt: (t: number) => boolean, window = 3, dt = 1 / 30): number {
+  const lo = Math.max(0, t - window);
+  let k = Math.floor(t / dt + 1e-9);
+  // [g, hi]: g = the latest grid time ≤ t (or lo) that is not stepping; hi = the stepping time after it
+  let hi = t;
+  while (k * dt > lo) {
+    const g = k * dt;
+    if (g < hi && !stepsAt(g)) {
+      let a = g;
+      let b = hi;
+      for (let i = 0; i < 24; i++) {
+        const mid = (a + b) / 2;
+        if (stepsAt(mid)) b = mid;
+        else a = mid;
+      }
+      return b;
+    }
+    if (g < hi) hi = g;
+    k--;
+  }
+  if (!stepsAt(lo)) {
+    let a = lo;
+    let b = hi;
+    for (let i = 0; i < 24; i++) {
+      const mid = (a + b) / 2;
+      if (stepsAt(mid)) b = mid;
+      else a = mid;
+    }
+    return b;
+  }
+  return lo;
+}
+
 /** World ankle positions and orientations of the current (applied) pose. */
 export function captureFeet(root: THREE.Object3D, J: Joints): Captured {
   root.updateMatrixWorld(true);
