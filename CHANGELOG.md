@@ -34,6 +34,39 @@ their Three.js payloads and frames are unchanged. The validator refuses `look.pr
 - Light falloff models, a new look component kind `falloff` (`src/core/look/falloff.ts`): `authored@1.0.0` (as
   drawn, the legacy behaviour) and `physical@1.0.0` (1/d² without range in both renderers, intensity matched to the
   authored light at the subject). Opt-in with `look.falloff`; not part of any preset.
+- Scene contract 1.4.0: each exported point/spot light carries its `decay`; the Cycles report gains `falloff`
+  (lights it cannot reproduce: a decay other than 2 or a range).
+
+### Atmosphere
+- Three.js in-scattering pass (`runtime/inscatter.ts`): screen-space single scattering of point, spot and
+  directional lights through the shot's medium, with the Cycles volume's parameters (σ, albedo, HG anisotropy),
+  spot-light shadows from their shadow maps and camera transmittance. Off unless an atmosphere profile sets
+  `inscatter` (no published profile does) or the lookref experiment asks (`--inscatter=<strength>`).
+
+### Quality profiles
+- Four versioned tiers: draft, preview, the new **high** (every final effect at 810×1440; Cycles `high` profile at
+  0.75 scale, 24 samples) and final. Versions and content hashes in `src/engines/render/quality-snapshots.json`;
+  profiles are frozen; runs record `profile {version, hash}`; the shot key includes a tier version once it is not
+  1.0.0 (existing keys unchanged). A final run refuses any profile but the published final one, and a configuration
+  whose final Cycles profile is below full resolution or a lower tier. High runs need no script approval and are never
+  delivered or approvable. docs/QUALITY_PROFILES.md.
+
+### Shot QC
+- Per-shot frame and sequence detectors (`src/engines/qc/shot-qc.ts`, CLI `src/cli/shot-qc.ts`): blank, corrupt,
+  missing-texture and duplicated frames, the exposure verdict, exposure jumps, shimmer, popping, fireflies, grain,
+  focus, colour shifts and matte silhouettes, classified as hard failure, anomaly, potential artistic issue or
+  intentional effect, with an annotated sheet and a human-review list. Report only: no production verdict changes.
+  Limits in `style.ts` `shotQc`. docs/SHOT_QC.md.
+
+### Reference library
+- `testbeds/reference-library.json`: 15 versioned reference scenes covering every category of the brief, with
+  configuration hashes, recorded measurements, limitations and history; a changed scene fails the tests until it is
+  recorded as a new version. Cinematic reference S11 (industrial) and S12 (night exterior) added.
+  docs/REFERENCE_LIBRARY.md.
+
+### Architecture
+- docs/HYBRID_ARCHITECTURE.md: the §3.1 requirements mapped to their implementation, the gaps, and the OpenUSD
+  evaluation (not adopted: no consumer).
 
 ## 0.8.0 — Part 3: rendering engine evaluation, calibration, technology selection (unreleased)
 

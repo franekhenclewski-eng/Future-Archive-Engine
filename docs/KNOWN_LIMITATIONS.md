@@ -20,10 +20,19 @@ because they change delivered films.
   the world light is 0.05–0.31 in the interiors and 0.8 outside. Calibration is opt-in (`look.ambientOcclusion`, table
   `set@1.0.0`); without it rigs behave as published. Visibility also varies inside one set (lab 0.05–0.31), so the
   per-set default is a median ([LIGHTING.md](LIGHTING.md#ambient-calibration-part-3)).
-- The sets' own lights fall off non-physically in Three.js (`decay` 1.3–1.8 and a range) and physically in Cycles;
-  the contract does not carry `decay` and the adapter ignores `distance`. This is the S03/S06 set-light gap (Cycles
-  0.5×; 1.0 with physical falloff). Closing it changes pixels and is a decision
-  ([LIGHTING.md](LIGHTING.md#the-set-light-gap-falloff-not-haze-part-3-isolated)).
+- The sets' own lights fall off non-physically in Three.js (`decay` 1.3–1.8 and a range) and physically in Cycles.
+  Since Part 4 the contract carries `decay` (1.4.0) and the Cycles report lists the lights it cannot reproduce.
+  `look.falloff: "physical@1.0.0"` (opt-in, experimental) makes both renderers compute 1/d² without range: S03/S06
+  set solo 0.49/0.51 → 0.86/0.89. Without it (every existing production), the S03/S06 set-light gap remains
+  (Cycles 0.5×). One intensity scale per light matches at one distance only (residual 7–14 %)
+  ([LIGHTING.md](LIGHTING.md#light-falloff-contract-part-4)).
+- The environment probe saturates its 0.6 cap only on the bright exterior. In the legacy cap mode, Cycles then gets
+  1 / occlusion more probe light (S10). `look.probeCap: "unoccluded"` removes this (opt-in;
+  [LIGHTING.md](LIGHTING.md#environment-probe-cap-part-4)).
+- The S10 exterior sky dome is not exported to Cycles. That causes most of the S10 set gap. Exporting it changes
+  Cycles exterior frames and is not done.
+- Blender 5.0 volumetrics (and any Blender other than 4.5.17) are untested. The download is large, which needs
+  approval (brief §10.2).
 - No bounce light in Three.js; GTAO only at final quality.
 - The sets' additive haze cones and glow sprites are Three.js only (the whole set-light gap of S04).
 - Looks 1.0.0 keep UnrealBloom in Three.js, several times stronger than the Cycles Glare; use 1.1.0 (`excess`).
@@ -61,6 +70,16 @@ because they change delivered films.
   penetrates, the carry thumb is on the front face. The legacy Three.js grip (no `grip`, ARCHIVE 001–003) is unchanged
   and lets fingers into the board by up to 6 mm. The Cycles `read` grip leaves the little finger 18.6 mm and the palm
   13.6 mm under the board ([TABLET_GRIP.md](TABLET_GRIP.md)).
+
+## Quality profiles, QC and the reference library (Part 4)
+
+- The `high` tier (Three.js 810×1440 with every final effect; Cycles `high` at 0.75 scale and 24 samples) is not
+  measured yet. Its worker memory is set to the final value as an upper bound
+  ([QUALITY_PROFILES.md](QUALITY_PROFILES.md)).
+- Shot QC is a report, not a production gate. Intersections, missing shadows, reflection and material correctness,
+  and texture stretching are not automated; the report lists them for human review ([SHOT_QC.md](SHOT_QC.md)).
+- The reference library has no dedicated spaceship or industrial set. The control centre and the corridor plant
+  room stand in ([REFERENCE_LIBRARY.md](REFERENCE_LIBRARY.md)).
 
 ## Performance
 
