@@ -38,6 +38,12 @@ their scriptHash, payloads and Three.js frames are unchanged (tests; byte-identi
 - `src/cli/lookref.ts`: ten cinematic reference scenes in both renderers, before/after, per-light diagnostics,
   `--reuse-cycles`. docs/REFERENCE_SCENES.md. Reference testbeds `testbed-cinematic-reference`, `testbed-tablet-grip`.
 
+### Part 1 guarantees re-checked after Part 2
+- Hybrid parity (`parity.ts testbed-hybrid-control preview S02:1 S03:2.2`): silhouette IoU 0.945 / 0.964 (limit
+  0.85). Every layer's metrics are within 0.002 of the last Part 1 run, including the luminance ratios that were
+  already outside their limits in Part 1 (S02 total 1.28, S03 total 1.45).
+- `animation.contact: 2` stays opt-in; ground-height validation and the Cycles content-key resumption are unchanged.
+
 ## 0.6.0 — Part 1: technical defect closure, render validation, foundation hardening (unreleased)
 
 ### Parity and lighting
