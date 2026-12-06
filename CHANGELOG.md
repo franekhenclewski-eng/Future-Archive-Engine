@@ -3,6 +3,17 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## 0.8.0 — Part 3: rendering engine evaluation, calibration, technology selection (unreleased)
+
+Nothing here changes ARCHIVE 001–003 (Three.js backend; their payloads and frames are unchanged).
+
+### Cache correctness
+- One fingerprint module for every Cycles key (`src/engines/cycles/fingerprint.ts`): scene contract, set content,
+  adapter sources, the pinned MakeHuman assets (new) and the Blender version. `lookref --reuse-cycles` used to compare
+  scene contracts only, so a change of the Blender adapter or of the set could reuse a stale frame; it now uses the
+  same inputs as the production key, and runs without a key are never reused. Regression tests change each
+  dependency in a copy (`tests/cycles-fingerprint.test.ts`). Production Cycles keys change once (asset pins added).
+
 ## 0.7.0 — Part 2: cinematic rendering, visual quality, rendering system (unreleased)
 
 Nothing here changes ARCHIVE 001–003: every new capability is opt-in through a spec field without a default, and

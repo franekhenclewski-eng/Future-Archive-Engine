@@ -5,7 +5,7 @@
  * The frame folder now carries `frames.json`: the key of the render that wrote it and, per finished frame, its
  * SHA-256 and size. The key covers every input of the pixels: the scene contract (camera, lights, exposure, fog,
  * characters and their actions, profile, device, seed, size), the exported set (set.glb), the Blender-side sources
- * that production renders run (cyclesSourceHash) and the Blender version. On the next attempt:
+ * that production renders run, the pinned MakeHuman assets and the Blender version (fingerprint.ts). On the next attempt:
  *
  *   key differs (any input changed) → every frame is discarded; outputs of two configurations are never mixed
  *   key matches → each recorded frame is kept only if the file still has its recorded hash and is a complete PNG

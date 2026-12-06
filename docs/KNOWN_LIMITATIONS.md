@@ -56,5 +56,3 @@ because they change delivered films.
 - Cycles preview frames of the reference scenes take 22–75 s to render plus 2–85 s of scene build each on 4 vCPU (CPU
   only), 1.05–2.57 GB peak RSS; a per-light diagnostic run of one shot is 5–7 Cycles renders
   ([REFERENCE_SCENES.md](REFERENCE_SCENES.md)). `lookref --reuse-cycles` skips Cycles when only Three.js changed.
-- `--reuse-cycles` compares scene contracts, not the Blender adapter code: valid only across changes that cannot
-  affect the reused shots.

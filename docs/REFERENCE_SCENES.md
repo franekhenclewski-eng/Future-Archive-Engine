@@ -36,7 +36,7 @@ post stage), the same shot without any look (`legacy`, the production behaviour:
 | Run | Looks | Cycles frames | Notes |
 |---|---|---|---|
 | `20261205-115820` | 1.0.0 (bloom model `unreal`) | rendered (preview profile, 16 samples, 540×960) | full suite, 1 h 16 min |
-| `20261206-060338` | 1.1.0 (bloom model `excess`) | reused from the run above (`--reuse-cycles`: contracts identical apart from the component names and the minor contract version) | Three.js re-rendered, 8 min |
+| `20261206-060338` | 1.1.0 (bloom model `excess`) | reused from the run above (`--reuse-cycles`, Part 2 key: contracts identical apart from the component names and the minor contract version; the adapter had not changed between the runs. Since Part 3 the key also covers the set, the adapter sources, the asset pins and Blender, and runs without a key are not reused) | Three.js re-rendered, 8 min |
 
 Contact sheets (Three.js left, Cycles right in each pair; S01–S05 top row, S06–S10 bottom row):
 

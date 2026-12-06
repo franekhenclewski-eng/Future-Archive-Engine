@@ -43,6 +43,7 @@ What comes from where:
 | `findBlender`, `detectHardware`, `chooseDevice` | locate Blender (`FAE_BLENDER`, config, PATH, `/opt/blender-*`), list CPU/GPU devices, pick one |
 | `profileFor`, `renderSize` | the render profile for a run quality, from `config/render.json` |
 | `cyclesSourceHash()` | hash of the Python sources + identities (part of the shot cache key) |
+| `cyclesAssetPinsHash()`, `cyclesAdapterFacts()`, `cyclesReuseKey()` | the pinned MakeHuman assets; the adapter facts of every Cycles key; the key of `lookref --reuse-cycles` (`fingerprint.ts`) |
 | `SUPPORTED_ACTIONS`, `SUPPORTED_HOLDING` | what the Blender acting library performs |
 
 Python (Blender) modules in `src/engines/cycles/blender/`:
@@ -70,8 +71,11 @@ Python (Blender) modules in `src/engines/cycles/blender/`:
 Every fallback is logged and stored in the shot's state record (`fallback`); a Cycles shot's record carries
 `backend: "cycles"` and the report summary (profile, device, samples, render size, build seconds, seconds per frame,
 identity hashes, warnings). Only one Blender runs at a time (it uses every core); Three.js shots keep their workers.
-The shot cache key of a Cycles shot adds `{backend, source: cyclesSourceHash(), profile, blender minor}`; the
+The shot cache key of a Cycles shot adds `{backend, source: cyclesSourceHash(), assets: cyclesAssetPinsHash(), profile, blender minor}`; the
 device is left out on purpose (CPU and GPU Cycles draw the same image apart from noise). Three.js keys are unchanged.
+What a Cycles frame depends on and which hash covers it is listed in `src/engines/cycles/fingerprint.ts`; the frame key
+(`resume.ts frameKey`) and the lookref reuse key both use it, and `tests/cycles-fingerprint.test.ts` changes each
+dependency in a copy and checks that the key changes (and that parity-only modules and comments do not change it).
 Work files: `output/<id>/cycles/<quality>/<shot>/` (`scene.json`, `set.glb`, `frames/`, `report.json`).
 
 `fae validate` lists shots that ask for Cycles but would get Three.js (steps 1 and 3). `fae estimate <id>` predicts

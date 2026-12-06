@@ -11,7 +11,6 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { TimelineShot } from '../../core/timeline.js';
 import type { Logger } from '../../core/logger.js';
@@ -24,50 +23,10 @@ import { buildSceneContract } from './contract.js';
 import { PY_DIR, runBlender, type BlenderInstall } from './blender.js';
 import { profileFor, renderSize, type RunQuality } from './profiles.js';
 import { frameKey, prepareFrames, recordFrame } from './resume.js';
+import { cyclesAdapterFacts } from './fingerprint.js';
 import { encodeGraded } from './grade-stage.js';
 
-/** Entry script of a Cycles production render. */
-export const CYCLES_ENTRY = 'render_contract.py';
-
-/**
- * The Blender-side files that can change a production Cycles render: the entry script, every module of PY_DIR it
- * imports statically (`import x` / `from x import …`, at any depth, followed transitively) and every .json beside
- * them (data the modules read, e.g. identities.json). Modules loaded by name at run time (importlib) are not
- * followed: render_contract.py loads parity.py that way, only when FAE_PARITY_PASSES is set, which production
- * renders never do — so editing parity-only code (parity.py, pose_source.py) does not invalidate cached shots.
- */
-export function cyclesSourceFiles(dir = PY_DIR, entry = CYCLES_ENTRY): string[] {
-  const local = new Set(
-    fs
-      .readdirSync(dir)
-      .filter((f) => f.endsWith('.py'))
-      .map((f) => f.slice(0, -3)),
-  );
-  const seen = new Set<string>();
-  const queue = [entry.replace(/\.py$/, '')];
-  while (queue.length) {
-    const mod = queue.pop()!;
-    if (seen.has(mod) || !local.has(mod)) continue;
-    seen.add(mod);
-    const src = fs.readFileSync(path.join(dir, `${mod}.py`), 'utf8');
-    for (const m of src.matchAll(/^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+([\w., \t]+))/gm)) {
-      const names = m[1] ? [m[1]] : m[2].split(',').map((x) => x.trim().split(/\s+/)[0]);
-      for (const n of names) queue.push(n.split('.')[0]);
-    }
-  }
-  const json = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
-  return [...[...seen].map((m) => `${m}.py`), ...json].sort();
-}
-
-/** Hash of everything in the Blender side that changes production pixels (cyclesSourceFiles). */
-export function cyclesSourceHash(): string {
-  const h = crypto.createHash('sha256');
-  for (const f of cyclesSourceFiles()) {
-    h.update(f);
-    h.update(fs.readFileSync(path.join(PY_DIR, f)));
-  }
-  return h.digest('hex').slice(0, 16);
-}
+export { CYCLES_ENTRY, cyclesSourceFiles, cyclesSourceHash } from './fingerprint.js';
 
 export interface CyclesReport {
   device: string;
@@ -119,7 +78,7 @@ export async function renderShotCycles(opts: {
   // frames of an interrupted attempt with exactly these inputs are kept (resume.ts); anything else starts clean
   const framesDir = path.join(opts.workDir, 'frames');
   const total = timing.renderFrames;
-  const key = frameKey([built.file, built.setFile], { source: cyclesSourceHash(), blender: opts.blender.version });
+  const key = frameKey([built.file, built.setFile], cyclesAdapterFacts(opts.blender.version));
   const prep = prepareFrames(framesDir, key, total, size.width, size.height);
   const reportFile = path.join(opts.workDir, 'report.json');
   const reportKeyFile = reportFile + '.key';

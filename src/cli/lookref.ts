@@ -15,11 +15,11 @@
  * directly lit and shadowed set (from the key alone). Renderer pairs are compared (Cycles against Three.js), and each
  * renderer against itself before/after the look.
  *
- * --reuse-cycles: take a Cycles frame from an earlier run instead of rendering it when that run's scene contract for
- *   the same shot and variant is identical apart from `look.refs` (the component names) and the minor contract
- *   version (minor versions only add optional fields): e.g. after a Three.js-only change such as a bloom model, whose
- *   contract does not differ. It does not compare the Blender adapter code: use it only across changes that cannot
- *   affect the reused shots. Reused frames are listed in the report.
+ * --reuse-cycles: take a Cycles frame from an earlier run instead of rendering it when every input of that frame is
+ *   unchanged (src/engines/cycles/fingerprint.ts cyclesReuseKey): the scene contract apart from `look.refs` (the
+ *   component names) and the minor contract version, the set's content, the frame, the Blender adapter sources, the
+ *   pinned MakeHuman assets and the Blender version. E.g. after a Three.js-only change such as a bloom model. Runs
+ *   older than the key (no reuse-key.txt) are never reused. Reused frames are listed in the report.
  *
  * Output: output/<project>/lookref/<run>/ (frames, per-shot sheets, look.jpg, before-after.jpg, report.json); unless
  * --no-history one summary line is appended to docs/benchmarks/history.jsonl. One Blender process at a time.
@@ -38,7 +38,7 @@ import { gradeImage, type GradeParams } from '../core/look/grade.js';
 import { resolveLook } from '../core/look/index.js';
 import { QUALITY, type LightingExperiment, type QualityName } from '../engines/render/index.js';
 import { RuntimeSession, ensureRuntimeBuilt, renderStills } from '../engines/render/host/index.js';
-import { PY_DIR, buildSceneContract, chooseDevice, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
+import { PY_DIR, buildSceneContract, chooseDevice, cyclesAdapterFacts, cyclesReuseKey, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
 import { compareRegions, erode, litShadowMasks, matteMask, regionMetrics, type ImageLike } from '../engines/qc/index.js';
 import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
 
@@ -90,14 +90,8 @@ function withoutLook(spec: ProductionSpec): ProductionSpec {
   return { ...rest, shots: spec.shots.map(({ look: _s, ...s }) => s as ShotSpec) } as ProductionSpec;
 }
 
-/** A scene contract without the component names: equal = the same Cycles frame (--reuse-cycles). */
-function contractForReuse(c: Record<string, unknown>): string {
-  const copy = JSON.parse(JSON.stringify(c)) as { contractVersion?: string; look?: { refs?: unknown } };
-  if (copy.look) delete copy.look.refs;
-  // minor contract versions only add optional fields: the same fields mean the same frame
-  if (copy.contractVersion) copy.contractVersion = copy.contractVersion.split('.')[0];
-  return JSON.stringify(copy);
-}
+/** File beside each Cycles variant's contract: the key its frame was rendered under (fingerprint.ts cyclesReuseKey). */
+const REUSE_KEY = 'reuse-key.txt';
 
 type Group = string;
 const groupOf = (l: { group?: string; type: string }): Group => l.group ?? (l.type === 'hemisphere' ? 'ambient' : 'set');
@@ -115,6 +109,7 @@ async function main() {
   if (!blender) throw new Error('Blender not found (set FAE_BLENDER)');
   const device = chooseDevice((process.env.FAE_CYCLES_DEVICE as 'auto' | 'cpu' | 'gpu' | undefined) ?? cfg.cycles.device, await detectHardware(blender.path));
   const profile = profileFor(cfg, quality);
+  const adapterFacts = cyclesAdapterFacts(blender.version);
   const { models } = await prepareIdentityModels(spec, log, { ...process.env, FAE_CINEMATIC_IDENTITIES: '1' });
   await ensureRuntimeBuilt(log);
   const session = await RuntimeSession.open(QUALITY[quality], log);
@@ -160,18 +155,22 @@ async function main() {
         const png = path.join(dir, `${name}.png`);
         const fname = `f${String(frame).padStart(4, '0')}.png`;
         const rendered = path.join(wdir, 'frames', fname);
+        // every input of the frame: contract, set content, frame, adapter sources, pinned assets, Blender (fingerprint.ts)
+        const key = cyclesReuseKey(c, built.setFile, frame, adapterFacts);
+        fs.writeFileSync(path.join(wdir, REUSE_KEY), key);
         const prior = REUSE ? path.join(REUSE, id, `work-${name}`) : '';
-        if (
-          prior &&
-          fs.existsSync(path.join(prior, 'scene-lookref.json')) &&
-          fs.existsSync(path.join(prior, 'frames', fname)) &&
-          contractForReuse(JSON.parse(fs.readFileSync(path.join(prior, 'scene-lookref.json'), 'utf8'))) === contractForReuse(c)
-        ) {
+        const priorKey = prior && fs.existsSync(path.join(prior, REUSE_KEY)) ? fs.readFileSync(path.join(prior, REUSE_KEY), 'utf8') : '';
+        if (priorKey === key && fs.existsSync(path.join(prior, 'frames', fname))) {
           fs.mkdirSync(path.dirname(rendered), { recursive: true });
           fs.copyFileSync(path.join(prior, 'frames', fname), rendered);
           reused.push(name);
         } else {
-          if (REUSE) log.info('cycles frame rendered (no identical contract in the reused run)', { shot: id, variant: name });
+          if (REUSE)
+            log.info('cycles frame rendered (the reused run has no frame with the same inputs)', {
+              shot: id,
+              variant: name,
+              reason: priorKey ? 'inputs differ' : 'no reuse key (run older than the adapter fingerprint)',
+            });
           const t0 = Date.now();
           const run = await runBlender(blender.path, path.join(PY_DIR, 'render_contract.py'), [file, path.join(wdir, 'frames'), path.join(wdir, 'report.json'), String(frame)], {
             onLine: (l) => /^(Traceback|Error)/.test(l) && log.warn(l.slice(0, 200)),

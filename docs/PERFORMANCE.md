@@ -73,7 +73,7 @@ Measured on the 4 vCPU container (no GPU), Blender 4.5.17, review profile (540×
 
 | Area | Finding (measured) | Status |
 |---|---|---|
-| Cache behaviour | Three.js shot keys cover only visual fields; Cycles keys add `cyclesSourceHash()` (every `.py`/`.json` under `src/engines/cycles/blender`), the profile and the Blender minor version; identity assets are keyed by identity + builder source hashes. No stale-reuse path found. | measured — no change |
+| Cache behaviour | Three.js shot keys cover only visual fields; Cycles keys add `cyclesSourceHash()` (the statically imported `.py` and every `.json` under `src/engines/cycles/blender`), the MakeHuman asset pins (Part 3), the profile and the Blender minor version; identity assets are keyed by identity + builder source hashes. No stale-reuse path found. | measured — no change |
 | Cache over-invalidation | The Cycles source hash includes parity-only code (`pose_source.py`): editing it re-renders every cached Cycles shot (20–25 min each at final) although production output cannot change. Excluding files is only safe with a guarantee they never run in production. | proposed (low priority) |
 | Scene initialization | One Blender parity pass = ~45 s build (character 43–47 s, set 1.6–4.7 s) + ~35 s frame; the character is rebuilt and its acting baked for every one of the five passes per shot (~3.7 of ~6.5 min). | proposed: render all parity variants in one Blender process (est. −40 % per shot) |
 | Duplicated computation | Single-frame Cycles renders (parity, baseline, look-dev) still bake the acting for every frame of the shot; secondary motion needs the history, so a shorter bake would change pixels slightly. | proposed (only with a measured equivalence check) |
@@ -108,7 +108,8 @@ therefore grows with frame cost: at final quality (about 3 s or more per frame, 
 late in a shot now costs about one build instead of the whole shot.
 
 **Integrity.** A frame is reused only if all of these hold:
-- the render key matches: contract, set content, Blender-side sources and Blender version;
+- the render key matches: contract, set content, Blender-side sources, pinned MakeHuman assets and Blender version
+  (`src/engines/cycles/fingerprint.ts`);
 - the file still has its recorded SHA-256;
 - it is a complete PNG of the expected size (signature, IHDR, IEND).
 

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { glb } from './helpers.js';
 import { FRAME_MANIFEST, frameKey, frameName, glbContentHash, pngComplete, prepareFrames, readManifest, recordFrame } from '../src/engines/cycles/resume.js';
 
 /** Minimal PNG-shaped bytes: signature, IHDR with the size, a payload, IEND (pngComplete checks exactly these). */
@@ -97,40 +98,6 @@ describe('cycles resume: key', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
-
-/** A GLB whose images sit in the binary buffer in the given order (as GLTFExporter writes them as they finish). */
-function glb(images: Buffer[], order: number[]): Buffer {
-  const views: { buffer: number; byteOffset: number; byteLength: number }[] = [];
-  const parts: Buffer[] = [];
-  const imageView: number[] = [];
-  let offset = 0;
-  for (const i of order) {
-    imageView[i] = views.length;
-    views.push({ buffer: 0, byteOffset: offset, byteLength: images[i].length });
-    const padded = Buffer.concat([images[i], Buffer.alloc((4 - (images[i].length % 4)) % 4)]);
-    parts.push(padded);
-    offset += padded.length;
-  }
-  const bin = Buffer.concat(parts);
-  const json = {
-    asset: { version: '2.0' },
-    images: images.map((_, i) => ({ mimeType: 'image/png', bufferView: imageView[i] })),
-    bufferViews: views,
-    buffers: [{ byteLength: bin.length }],
-  };
-  let js = Buffer.from(JSON.stringify(json));
-  js = Buffer.concat([js, Buffer.alloc((4 - (js.length % 4)) % 4, 0x20)]);
-  const head = Buffer.alloc(20);
-  head.writeUInt32LE(0x46546c67, 0);
-  head.writeUInt32LE(2, 4);
-  head.writeUInt32LE(12 + 8 + js.length + 8 + bin.length, 8);
-  head.writeUInt32LE(js.length, 12);
-  head.write('JSON', 16, 'latin1');
-  const binHead = Buffer.alloc(8);
-  binHead.writeUInt32LE(bin.length, 0);
-  binHead.write('BIN\0', 4, 'latin1');
-  return Buffer.concat([head, js, binHead, bin]);
-}
 
 describe('GLB content hash (regression: every resume discarded all frames)', () => {
   const imgs = [Buffer.from('first texture'), Buffer.from('second, longer texture'), Buffer.from('third')];
