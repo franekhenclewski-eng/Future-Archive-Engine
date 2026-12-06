@@ -119,3 +119,62 @@ configurations are never mixed.
 Benchmarks of the render paths are in docs/RENDER_BASELINE.md, with their history in
 `docs/benchmarks/history.jsonl`.
 
+
+## Scene-build cache (Part 4)
+
+Each Cycles render process builds every cinematic character from scratch: MakeHuman body, costume, helmet, modules
+and materials (`cycles/blender/builder.py`). That took 39–47 s per character on 4 vCPU, on every shot, every
+resume and every look-dev pass. The build result is now cached as a `.blend` library per character build and
+appended on later builds.
+
+**Key.** sha256 over the cache format, the Blender version, the costume iteration (`FAE_CHAR_ITER`), the figure
+name, the identity record and the bytes of the builder sources (`builder.py`, `costume.py`, `mh.py`, `pose.py`,
+`materials.py`) and of the pinned MakeHuman asset files. A change of any of them is a new key, so a stale build is
+never appended. A file that cannot be read is rebuilt and overwritten, never trusted (status `unreadable`). Files are
+written to a temporary name and renamed, so an interrupted write leaves no partial file.
+
+**Where.** `FAE_BUILD_CACHE`: a directory, or `0` / empty to turn the cache off. The Node side sets it to
+`output/_cache/blender-build/` unless the environment sets it (`cycles/blender.ts`), so it lives and dies with
+`output/`. About 17.6 MB per character and key. There is no eviction: an old key's file stays until `output/_cache`
+is deleted, which is always safe. The render report lists the status per character (`buildCache`: off / miss / hit /
+unreadable).
+
+**Correctness, data level** (`cycles/blender/check_build_cache.py`, researcher-hb04). Each scene was reduced to a
+digest of everything a render reads:
+- objects, parents and bones, world matrices (after the pose is evaluated), custom properties;
+- modifiers, constraints, vertex groups and weights;
+- vertices, faces with their UVs, attributes and shape keys;
+- armature bones and pose, materials and their node trees.
+
+Faces are compared as a set: two fresh builds already have the same faces in a different order (bmesh does not
+keep face order from run to run). Results: cold = fresh, warm = fresh, a corrupted file rebuilt = fresh, and two
+figures of the same identity in one scene (name clashes) warm = fresh. Times: fresh 30.0 s, warm 0.2 s.
+
+**Correctness and time, pixel level** (`npx tsx src/cli/build-cache-bench.ts testbed-cinematic-reference S01 S07`,
+run `20261206-113644`, preview profile at scale 0.25). The same frame is rendered four times: twice without the cache
+(fresh-a, fresh-b), then with an empty cache (cold), then again (warm).
+
+| Shot | Run | Build s | Characters s | Frame s | Peak RSS MB | PSNR vs fresh-a (dB) | Cache |
+|---|---|---|---|---|---|---|---|
+| S01 (1 figure) | fresh-a | 44.9 | 42.4 | 17.9 | 1421 | — | off |
+| | fresh-b | 49.5 | 47.2 | 16.6 | 1417 | 46.9 | off |
+| | cold | 45.9 | 44.2 | 17.1 | 1417 | 86.5 | miss |
+| | warm | **14.8** | 12.7 | 16.1 | 1431 | 86.5 | hit |
+| S07 (2 figures) | fresh-a | 87.2 | 83.8 | 19.0 | 2241 | — | off |
+| | fresh-b | 85.9 | 83.2 | 18.4 | 2232 | 84.5 | off |
+| | cold | 90.4 | 87.1 | 19.1 | 2242 | 81.8 | miss, miss |
+| | warm | **28.8** | 26.0 | 20.0 | 2235 | 81.8 | hit, hit |
+
+What this shows:
+- **Warm renders are identical to cold renders**: RMSE 0 in both shots. Against an uncached build they differ by
+  no more than two uncached builds differ from each other.
+- **Uncached builds were never bit-reproducible.** Two fresh builds differ by RMSE 1.15 code values in S01
+  (46.9 dB) and 0.02 in S07 (84.5 dB): the same faces in a different order sample differently. With the cache, every render after the first
+  uses the same mesh, so repeated renders of a shot are now reproducible. This also helps A/B comparisons.
+- **Time.** Character build time falls by about 30 s per character, from 42–47 s to 13 s. What remains in the
+  "character" stage is posing and the acting bake, which depend on the shot. Wall time per process for S01 falls from
+  64–67 s to 32 s. The hit rate on the second run is 100 %. Peak memory does not change, and the cold run's extra write is within the run-to-run
+  spread of the fresh builds.
+- **Decision:** the cache stays on by default. The data and pixel checks found no difference beyond the existing
+  build-to-build noise, and the rest of the render path is untouched. `FAE_BUILD_CACHE=0` restores the old path
+  exactly.

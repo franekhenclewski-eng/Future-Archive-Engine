@@ -186,7 +186,7 @@ async function load(payload: RuntimeShot) {
     ungraded: payload.post === 'ungraded',
     ...(gradeSpec ? { grade: gradeSpec } : {}),
   });
-  const probe = payload.quality.envMap ? createEnvironmentProbe(r, ctx) : null;
+  const probe = payload.quality.envMap ? createEnvironmentProbe(r, ctx, lk?.probeCap ?? 'occluded') : null;
   const lights: THREE.Light[] = [];
   const hemis: THREE.HemisphereLight[] = [];
   ctx.scene.traverse((o) => {
@@ -286,7 +286,11 @@ function step(t: number) {
   ctx.scene.updateMatrixWorld(true);
   rig.update(t);
   // image-based light follows the set's ambient level (hemisphere lights are driven by each set's controls)
-  if (current.probe) current.probe.setLevel(current.hemis.reduce((a, h) => a + h.intensity, 0));
+  if (current.probe)
+    current.probe.setLevel(
+      current.hemis.reduce((a, h) => a + h.intensity, 0),
+      current.look?.occlusion ?? 1,
+    );
   if (current.focus) current.post.setFocus(current.focus(), dofAperture(ctx.shot.camera.lens, current.fStop, current.focus()));
 }
 

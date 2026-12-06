@@ -53,13 +53,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { parseProductionSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
 import { projectDir, paths } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
 import { loadRenderConfig } from '../core/config.js';
 import { ffmpeg } from '../lib/media/ffmpeg.js';
+import { readRgb as readImage, writeRgbPng } from '../lib/media/image.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt, renderStills } from '../engines/render/host/index.js';
 import { PY_DIR, buildSceneContract, chooseDevice, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
@@ -103,19 +103,8 @@ const LIGHTING: Array<{ id: string; mods: string[]; three?: LightingExperiment; 
 const quality = q as QualityName;
 const log = new Logger('parity');
 
-function readRgb(file: string, width: number, height: number): Promise<RgbImage> {
-  return new Promise((resolve, reject) => {
-    const p = spawn('ffmpeg', ['-hide_banner', '-nostdin', '-i', file, '-vf', `scale=${width}:${height}:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
-    const chunks: Buffer[] = [];
-    p.stdout.on('data', (d: Buffer) => chunks.push(d));
-    p.on('error', reject);
-    p.on('close', (code) => {
-      const data = new Uint8Array(Buffer.concat(chunks));
-      if (code !== 0 || data.length !== width * height * 3) reject(new Error(`ffmpeg decode ${file}: exit ${code}, ${data.length} bytes`));
-      else resolve({ width, height, data });
-    });
-  });
-}
+/** Shared reader; Three.js stills are RGBA with opaque alpha, ignored as before. */
+const readRgb = (file: string, width: number, height: number): Promise<RgbImage> => readImage(file, { width, height, alpha: 'drop' });
 
 /** Two mattes as one picture: grey where both have the character, red reference only, green candidate only. */
 async function maskOverlay(a: RgbImage, b: RgbImage, file: string) {
@@ -127,10 +116,7 @@ async function maskOverlay(a: RgbImage, b: RgbImage, file: string) {
     else if (ma[i]) px[i * 3] = 255;
     else if (mb[i]) px[i * 3 + 1] = 255;
   }
-  const raw = `${file}.rgb`;
-  fs.writeFileSync(raw, px);
-  await ffmpeg(['-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${a.width}x${a.height}`, '-i', raw, file]);
-  fs.rmSync(raw);
+  await writeRgbPng({ width: a.width, height: a.height, data: new Uint8Array(px) }, file);
 }
 
 async function main() {

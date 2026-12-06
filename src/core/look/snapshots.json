@@ -10,6 +10,8 @@
   "camera:clean-reference@1.0.0": "aacce53e438deacd",
   "camera:documentary-s35@1.0.0": "2776e9b2303de58e",
   "camera:vintage-anamorphic-look@1.0.0": "a27653e2b6ee683f",
+  "falloff:authored@1.0.0": "01e77fd4fde17b16",
+  "falloff:physical@1.0.0": "b67be6fc0a92208b",
   "grade:archive-legacy@1.0.0": "2d081f645604e246",
   "grade:bleach-bypass@1.0.0": "fdb13d6478e46750",
   "grade:bleach-bypass@1.1.0": "a258aae6d144473b",

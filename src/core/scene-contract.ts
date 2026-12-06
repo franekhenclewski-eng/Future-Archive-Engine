@@ -158,6 +158,8 @@ export const RenderProfileSpec = z.object({
   motionBlur: z.boolean(),
   /** Persistent data: keep the built scene between frames (faster animation renders). */
   persistentData: z.boolean(),
+  /** A new sampling-noise pattern every frame (Cycles animated seed). Absent = off, the behaviour before Part 4. */
+  animatedSeed: z.boolean().optional(),
 });
 export type RenderProfileSpec = z.infer<typeof RenderProfileSpec>;
 

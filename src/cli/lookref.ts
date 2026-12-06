@@ -5,6 +5,7 @@
  *   npx tsx src/cli/lookref.ts [project=testbed-cinematic-reference] [quality=preview] [S01 S02 ...]
  *                              [--lights=S01,S09 [--groups=ambient,set]] [--no-legacy] [--no-history] [--reuse-cycles=<run dir>]
  *                              [--ambient-occlusion=<0..1 | set@x.y.z>] [--atmosphere=<id@x.y.z>] [--shaft-scale=<x>] [--falloff]
+ *                              [--probe-cap=unoccluded]
  *
  * Per shot, at the middle frame:
  *   threejs-look / cycles-look      the shot with its spec `look` (Cycles frames through the shared post stage)
@@ -23,6 +24,7 @@
  * --atmosphere: every shot's look uses this atmosphere profile for the run only (e.g. clear@1.0.0 to isolate a medium).
  * --shaft-scale: every Three.js render multiplies the atmosphere's light-shaft strength (experiment shaftScale).
  * --falloff: the set solo also in Three.js with physical decay (set-decay2) and without range cut-off (set-physical).
+ * --probe-cap=unoccluded: every shot's look gets `probeCap: "unoccluded"` for the run only (runtime/probe.ts).
  * --reuse-cycles takes a comma-separated list of runs; a frame comes from the first with the same inputs.
  * --reuse-cycles: take a Cycles frame from an earlier run instead of rendering it when every input of that frame is
  *   unchanged (src/engines/cycles/fingerprint.ts cyclesReuseKey): the scene contract apart from `look.refs` (the
@@ -36,13 +38,14 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, execSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import { parseProductionSpec, type ProductionSpec, type ShotSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
 import { projectDir, paths } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
 import { loadRenderConfig } from '../core/config.js';
 import { ffmpeg } from '../lib/media/ffmpeg.js';
+import { readRgb as readImage, writeRgbPng } from '../lib/media/image.js';
 import { gradeImage, type GradeParams } from '../core/look/grade.js';
 import { resolveLook } from '../core/look/index.js';
 import { QUALITY, type LightingExperiment, type QualityName } from '../engines/render/index.js';
@@ -74,39 +77,16 @@ const ATMOSPHERE = flag('--atmosphere')?.split('=')[1];
 const SHAFT_SCALE = flag('--shaft-scale') ? Number(flag('--shaft-scale')!.split('=')[1]) : undefined;
 /** --falloff: with the set solo, also Three.js with physical decay and without range cut-off (contract gap) */
 const FALLOFF = !!flag('--falloff');
+/** --probe-cap=unoccluded: every shot's look gets this probeCap (the spec on disk is unchanged) */
+const PROBE_CAP = flag('--probe-cap')?.split('=')[1];
+if (PROBE_CAP !== undefined && PROBE_CAP !== 'unoccluded') throw new Error('--probe-cap: only "unoccluded"');
 const [project = 'testbed-cinematic-reference', q = 'preview', ...only] = argv.filter((a) => !a.startsWith('--'));
 const quality = q as QualityName;
 const log = new Logger('lookref');
 
-function readRgb(file: string, width?: number, height?: number): Promise<ImageLike> {
-  return new Promise((resolve, reject) => {
-    const vf = width ? ['-vf', `scale=${width}:${height}:flags=area`] : [];
-    const p = spawn('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file]);
-    let dims = '';
-    p.stdout.on('data', (d) => (dims += d));
-    p.on('close', () => {
-      const [w0, h0] = dims.trim().split(',').map(Number);
-      const w = width ?? w0;
-      const h = height ?? h0;
-      const d = spawn('ffmpeg', ['-hide_banner', '-nostdin', '-i', file, ...vf, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
-      const chunks: Buffer[] = [];
-      d.stdout.on('data', (c: Buffer) => chunks.push(c));
-      d.on('error', reject);
-      d.on('close', (code) => {
-        const data = new Uint8Array(Buffer.concat(chunks));
-        if (code !== 0 || data.length !== w * h * 3) reject(new Error(`decode ${file}: exit ${code}, ${data.length} bytes`));
-        else resolve({ width: w, height: h, data });
-      });
-    });
-  });
-}
-
-async function writePng(img: ImageLike, file: string) {
-  const raw = `${file}.rgb`;
-  fs.writeFileSync(raw, img.data);
-  await ffmpeg(['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${img.width}x${img.height}`, '-i', raw, file]);
-  fs.rmSync(raw);
-}
+/** Frames are read with the shared reader; Three.js stills are RGBA with opaque alpha, which is ignored (as before). */
+const readRgb = (file: string, width?: number, height?: number): Promise<ImageLike> => readImage(file, width === undefined ? { alpha: 'drop' } : { width, height, alpha: 'drop' });
+const writePng = writeRgbPng;
 
 /** The spec without any look: the production behaviour the look is compared against. */
 function withoutLook(spec: ProductionSpec): ProductionSpec {
@@ -124,6 +104,7 @@ async function main() {
   const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(project), 'project.json'), 'utf8')));
   if (AMBIENT_OCCLUSION !== undefined) for (const s of spec.shots) s.look = { ...s.look, ambientOcclusion: AMBIENT_OCCLUSION };
   if (ATMOSPHERE) for (const s of spec.shots) s.look = { ...s.look, atmosphere: ATMOSPHERE };
+  if (PROBE_CAP) for (const s of spec.shots) if (s.look || spec.look) s.look = { ...s.look, probeCap: 'unoccluded' };
   const legacySpec = withoutLook(spec);
   const timeline = buildTimeline(spec);
   const shots = spec.shots.filter((s) => !only.length || only.includes(s.id));
@@ -148,6 +129,7 @@ async function main() {
     ...(AMBIENT_OCCLUSION !== undefined ? { ambientOcclusion: AMBIENT_OCCLUSION } : {}),
     ...(ATMOSPHERE ? { atmosphere: ATMOSPHERE } : {}),
     ...(SHAFT_SCALE !== undefined ? { shaftScale: SHAFT_SCALE } : {}),
+    ...(PROBE_CAP ? { probeCap: PROBE_CAP } : {}),
     commit: execSync('git rev-parse --short HEAD').toString().trim(),
     ...benchMeta(blender.version),
     shots: {},

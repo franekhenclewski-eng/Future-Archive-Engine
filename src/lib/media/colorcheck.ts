@@ -13,13 +13,9 @@ import { deltaE, srgbToLinear, type Rgb } from '../../core/look/color.js';
 import type { DeliveryColor } from '../../core/delivery.js';
 import { DELIVERY_VIDEO_ARGS, INTERMEDIATE_ARGS, deliveryColorFilter } from './encoding.js';
 import { ffmpeg, run } from './ffmpeg.js';
+import { readRgb, writeRgbPng, type RgbImage } from './image.js';
 
-export interface RgbImage {
-  width: number;
-  height: number;
-  /** rgb24, row-major */
-  data: Uint8Array;
-}
+export type { RgbImage };
 
 export interface Patch {
   name: string;
@@ -89,27 +85,16 @@ export function chartImage(): { image: RgbImage; ramps: { name: string; y: numbe
   return { image: { width, height, data }, ramps };
 }
 
-export async function writeRgbPng(img: RgbImage, file: string): Promise<void> {
-  const raw = `${file}.rgb`;
-  fs.writeFileSync(raw, img.data);
-  try {
-    await ffmpeg(['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${img.width}x${img.height}`, '-i', raw, file]);
-  } finally {
-    fs.rmSync(raw, { force: true });
-  }
-}
+export { writeRgbPng };
 
 /**
  * Decode the first frame of a file to rgb24 as a tag-honouring player does: swscale's input matrix and range come
- * from the stream (BT.601 when untagged), accurate rounding.
+ * from the stream (BT.601 when untagged), accurate rounding (the shared reader, image.ts).
  */
 export async function decodeRgb(file: string, width: number, height: number): Promise<RgbImage> {
-  const r = await run('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=flags=accurate_rnd+full_chroma_int,format=rgb24', '-f', 'rawvideo', 'pipe:1'], {
-    binary: true,
-  });
-  const data = new Uint8Array(r.stdoutBuffer!);
-  if (data.length !== width * height * 3) throw new Error(`decode ${file}: ${data.length} bytes, expected ${width * height * 3}`);
-  return { width, height, data };
+  const img = await readRgb(file, { accurate: true });
+  if (img.width !== width || img.height !== height) throw new Error(`decode ${file}: ${img.width}×${img.height}, expected ${width}×${height}`);
+  return img;
 }
 
 export interface ColorTags {

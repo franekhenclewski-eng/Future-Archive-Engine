@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import type { RenderConfig } from '../../core/config.js';
+import { paths } from '../../core/paths.js';
 import type { Logger } from '../../core/logger.js';
 
 export const PY_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), 'blender');
@@ -64,8 +65,21 @@ export function findBlender(cfg: RenderConfig, env: NodeJS.ProcessEnv = process.
   return { install: null, tried };
 }
 
-/** Headless Blender needs an EGL platform for Eevee/Workbench on machines without a display; Cycles ignores it. */
-export const blenderEnv = (env: NodeJS.ProcessEnv = process.env) => ({ ...env, EGL_PLATFORM: env.EGL_PLATFORM ?? 'surfaceless' });
+/**
+ * Where built characters are cached between Blender processes (blender/builder.py, docs/PERFORMANCE.md "Scene-build
+ * cache"). FAE_BUILD_CACHE overrides it; "0" turns the cache off (every build fresh, as before Part 4).
+ */
+export const BUILD_CACHE_DIR = () => path.join(paths.output, '_cache', 'blender-build');
+
+/**
+ * The environment of every Blender process. Headless Blender needs an EGL platform for Eevee/Workbench on machines
+ * without a display (Cycles ignores it); the build cache directory is set unless the caller chose one or "0".
+ */
+export const blenderEnv = (env: NodeJS.ProcessEnv = process.env) => ({
+  ...env,
+  EGL_PLATFORM: env.EGL_PLATFORM ?? 'surfaceless',
+  FAE_BUILD_CACHE: env.FAE_BUILD_CACHE ?? BUILD_CACHE_DIR(),
+});
 
 export interface BlenderRun {
   code: number;

@@ -36,4 +36,5 @@ export {
 } from './parity.js';
 export { regionMetrics, compareRegions, litShadowMasks, type RegionMetrics, type ImageLike } from './color-metrics.js';
 export { fidelity, type Fidelity } from './noise.js';
+export { temporalAgainstReference, flickerIndex, type TemporalReferenceMetrics, type FlickerIndex } from './temporal.js';
 export { classifyComparison, classifyMetric, limitExcess, parseKnownGaps, summariseVerdicts, PARITY_DRIFT, type KnownParityGap, type MetricVerdict, type ParityCategory } from './parity-verdict.js';

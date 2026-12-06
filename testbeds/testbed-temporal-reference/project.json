@@ -1,0 +1,339 @@
+{
+  "schemaVersion": 1,
+  "id": "testbed-temporal-reference",
+  "archiveNumber": 906,
+  "title": "Testbed Temporal Reference",
+  "topic": "Moving reference shots for sequence quality: camera and subject motion, volumes, reflections, depth of field",
+  "logline": "Three short moving shots rendered as frame sequences to measure temporal stability (denoiser flicker, crawl, volume and reflection stability). Not a film of the series.",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "minDuration": 5,
+    "maxDuration": 45
+  },
+  "concept": {
+    "title": "Testbed Temporal Reference",
+    "premise": "Short moving shots for sequence measurements.",
+    "hook": "Motion, not stills.",
+    "twist": "A clean still can flicker in motion.",
+    "ending": "Stability is measured."
+  },
+  "setting": {
+    "location": "Reference sets (procedural)",
+    "era": "2031",
+    "description": "Existing procedural environments and cinematic identities, lit and graded by look library components."
+  },
+  "cast": [
+    {
+      "id": "researcher",
+      "character": "researcher-hb04",
+      "role": "Researcher"
+    },
+    {
+      "id": "operator",
+      "character": "operator-ops11",
+      "role": "Operator"
+    },
+    {
+      "id": "security",
+      "character": "security-sec02",
+      "role": "Security officer"
+    }
+  ],
+  "voice": {
+    "provider": "flite",
+    "voice": "slt",
+    "rate": 1,
+    "treatment": "documentary"
+  },
+  "music": {
+    "cue": "quiet-hours",
+    "seed": 9
+  },
+  "seed": 905,
+  "shots": [
+    {
+      "id": "S01",
+      "beat": "hook",
+      "duration": 1.8,
+      "description": "Temporal reference 1 - walking figure in the lab, slow dolly: character motion, moving shadows, glossy floor reflections, haze.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "researcher",
+          "at": [
+            1.6,
+            0,
+            1.6
+          ],
+          "rotationY": -1.57,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "walk",
+              "start": 0,
+              "path": [
+                [
+                  -0.6,
+                  0,
+                  1.4
+                ]
+              ],
+              "speed": 1
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              0.9,
+              1.5,
+              4.4
+            ],
+            "target": [
+              0.8,
+              1.2,
+              1.5
+            ]
+          },
+          "to": {
+            "position": [
+              0.5,
+              1.5,
+              4.2
+            ],
+            "target": [
+              0.4,
+              1.2,
+              1.5
+            ]
+          },
+          "easing": "linear"
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "lab-clean@1.1.0"
+      }
+    },
+    {
+      "id": "S02",
+      "beat": "climax",
+      "duration": 1.8,
+      "description": "Temporal reference 2 - steam and rims in the control centre, slow orbit: volumetric in-scattering, moving camera, metal reflections.",
+      "environment": {
+        "template": "control-center",
+        "params": {}
+      },
+      "props": [
+        {
+          "id": "metals",
+          "asset": "material-swatches",
+          "at": [
+            -6.3,
+            0.35,
+            -3.3
+          ],
+          "rotationY": 0,
+          "scale": 1,
+          "params": {
+            "set": "metals"
+          }
+        }
+      ],
+      "characters": [
+        {
+          "cast": "security",
+          "at": [
+            -6.6,
+            0.35,
+            -2.4
+          ],
+          "rotationY": 0.25,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "orbit",
+          "center": [
+            -6.6,
+            0.35,
+            -2.4
+          ],
+          "radius": 2.0,
+          "height": 1.45,
+          "fromAngle": 0.35,
+          "toAngle": 0.6,
+          "targetHeight": 1.1,
+          "easing": "linear"
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "night",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "rim-silhouette@1.1.0"
+      }
+    },
+    {
+      "id": "S03",
+      "beat": "resolution",
+      "duration": 1.8,
+      "description": "Temporal reference 3 - material close-up, push-in at f/2: depth of field, fine fabric and composite detail, small highlights.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {}
+      },
+      "props": [
+        {
+          "id": "soft",
+          "asset": "material-swatches",
+          "at": [
+            0,
+            0,
+            2.3
+          ],
+          "rotationY": 0,
+          "scale": 1,
+          "params": {
+            "set": "soft"
+          }
+        }
+      ],
+      "characters": [],
+      "camera": {
+        "size": "insert",
+        "lens": 60,
+        "rig": {
+          "type": "dolly",
+          "from": {
+            "position": [
+              0.6,
+              1.27,
+              3.35
+            ],
+            "target": [
+              0.2,
+              1.04,
+              2.3
+            ]
+          },
+          "to": {
+            "position": [
+              0.5,
+              1.23,
+              3.05
+            ],
+            "target": [
+              0.2,
+              1.04,
+              2.3
+            ]
+          },
+          "easing": "linear"
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "on",
+        "fStop": 2,
+        "focus": [
+          0.19,
+          1.05,
+          2.3
+        ]
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "warm-interior@1.1.0",
+        "subject": [
+          0.2,
+          0,
+          2.3
+        ]
+      }
+    }
+  ]
+}

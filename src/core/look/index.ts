@@ -11,6 +11,7 @@ import { MATERIAL_PRESETS, type PbrPreset } from './materials.js';
 import { ATMOSPHERE_PROFILES, type AtmosphereProfile } from './atmosphere.js';
 import { CAMERA_PROFILES, type CameraProfile } from './camera.js';
 import { GRADE_PROFILES, type GradeProfile } from './grade.js';
+import { FALLOFF_MODELS, type FalloffModel } from './falloff.js';
 
 export * from './manifest.js';
 export * from './color.js';
@@ -20,6 +21,7 @@ export * from './atmosphere.js';
 export * from './camera.js';
 export * from './grade.js';
 export * from './occlusion.js';
+export * from './falloff.js';
 
 export const LOOK_LIBRARY_VERSION = '1.1.0';
 
@@ -82,15 +84,17 @@ export const materials = new Registry<PbrPreset>('material');
 export const atmospheres = new Registry<AtmosphereProfile>('atmosphere');
 export const cameras = new Registry<CameraProfile>('camera');
 export const grades = new Registry<GradeProfile>('grade');
+export const falloffs = new Registry<FalloffModel>('falloff');
 export const looks = new Registry<LookPreset>('look');
 LIGHTING_RIGS.forEach((c) => lighting.add(c));
 MATERIAL_PRESETS.forEach((c) => materials.add(c));
 ATMOSPHERE_PROFILES.forEach((c) => atmospheres.add(c));
 CAMERA_PROFILES.forEach((c) => cameras.add(c));
 GRADE_PROFILES.forEach((c) => grades.add(c));
+FALLOFF_MODELS.forEach((c) => falloffs.add(c));
 LOOK_PRESETS.forEach((c) => looks.add(c));
 
-export const REGISTRIES = { lighting, material: materials, atmosphere: atmospheres, camera: cameras, grade: grades, look: looks } as const;
+export const REGISTRIES = { lighting, material: materials, atmosphere: atmospheres, camera: cameras, grade: grades, falloff: falloffs, look: looks } as const;
 
 export function allComponents(): ComponentMeta[] {
   return Object.values(REGISTRIES).flatMap((r) => r.all() as ComponentMeta[]);
@@ -135,18 +139,26 @@ export interface LookSelection {
   subject?: string | [number, number, number];
   /** Three.js ambient occlusion in place of the rig's threejsOcclusion: a number in (0, 1] or "set@<version>" (occlusion.ts). */
   ambientOcclusion?: number | string;
+  /** "unoccluded": the probe cap applies before the Three.js ambient occlusion factor (runtime/probe.ts). */
+  probeCap?: 'unoccluded';
+  /** Light falloff model of the set lights (falloff.ts), `id@version`; absent = as authored. Not part of a preset. */
+  falloff?: string;
 }
 
 /** The components one shot uses, fully resolved (what the runtime payload and the scene contract carry). */
 export interface ResolvedLook {
-  refs: { preset?: string; lighting?: string; atmosphere?: string; camera?: string; grade?: string };
+  refs: { preset?: string; lighting?: string; atmosphere?: string; camera?: string; grade?: string; falloff?: string };
   lighting?: LightingRig;
   atmosphere?: AtmosphereProfile;
   camera?: CameraProfile;
   grade?: GradeProfile;
+  /** the set-light falloff model when the spec names one (falloff.ts) */
+  falloff?: FalloffModel;
   subject?: string | [number, number, number];
   /** where the rig's ambient occlusion factor came from when the spec overrides it */
   ambientOcclusion?: { value: number; source: string };
+  /** the probe cap mode when the spec opts in (runtime/probe.ts); absent = the legacy cap */
+  probeCap?: 'unoccluded';
 }
 
 /**
@@ -162,7 +174,7 @@ export function resolveLook(production?: LookSelection, shot?: LookSelection, en
   }
   const preset = sel.preset ? looks.require(sel.preset) : undefined;
   const pick = (k: 'lighting' | 'atmosphere' | 'camera' | 'grade') => sel[k] ?? (preset?.[k] || undefined);
-  const refs = { preset: sel.preset, lighting: pick('lighting'), atmosphere: pick('atmosphere'), camera: pick('camera'), grade: pick('grade') };
+  const refs = { preset: sel.preset, lighting: pick('lighting'), atmosphere: pick('atmosphere'), camera: pick('camera'), grade: pick('grade'), falloff: sel.falloff };
   let rig = refs.lighting ? lighting.require(refs.lighting) : undefined;
   let occlusion: ResolvedLook['ambientOcclusion'];
   if (sel.ambientOcclusion !== undefined) {
@@ -170,13 +182,16 @@ export function resolveLook(production?: LookSelection, shot?: LookSelection, en
     occlusion = resolveAmbientOcclusion(sel.ambientOcclusion, environment);
     rig = { ...rig, ambient: { ...rig.ambient, threejsOcclusion: occlusion.value } };
   }
+  if (sel.probeCap && !rig) throw new Error('look.probeCap needs a lighting rig (look.lighting or a preset with one)');
   return {
     refs: Object.fromEntries(Object.entries(refs).filter(([, v]) => v)) as ResolvedLook['refs'],
     ...(rig ? { lighting: rig } : {}),
     ...(occlusion ? { ambientOcclusion: occlusion } : {}),
+    ...(sel.probeCap ? { probeCap: sel.probeCap } : {}),
     ...(refs.atmosphere ? { atmosphere: atmospheres.require(refs.atmosphere) } : {}),
     ...(refs.camera ? { camera: cameras.require(refs.camera) } : {}),
     ...(refs.grade ? { grade: grades.require(refs.grade) } : {}),
+    ...(refs.falloff ? { falloff: falloffs.require(refs.falloff) } : {}),
     ...(sel.subject !== undefined ? { subject: sel.subject } : {}),
   };
 }
@@ -193,7 +208,7 @@ export function lookIssues(
   const check = (where: string, sel?: LookSelection, base?: LookSelection) => {
     if (!sel) return;
     for (const [k, v] of Object.entries(sel)) {
-      if (k === 'subject' || k === 'ambientOcclusion' || typeof v !== 'string') continue;
+      if (k === 'subject' || k === 'ambientOcclusion' || k === 'probeCap' || typeof v !== 'string') continue;
       try {
         parseRef(v);
       } catch (e) {
@@ -219,7 +234,7 @@ export function lookIssues(
     } catch {
       return;
     }
-    const parts = [resolved?.lighting, resolved?.atmosphere, resolved?.camera, resolved?.grade].filter(Boolean) as ComponentMeta[];
+    const parts = [resolved?.lighting, resolved?.atmosphere, resolved?.camera, resolved?.grade, resolved?.falloff].filter(Boolean) as ComponentMeta[];
     const experimental = parts.filter((p) => p.status === 'experimental').map(refOf);
     if (experimental.length && archive) errors.push(`${where}: experimental look components are not allowed in ARCHIVE productions: ${experimental.join(', ')}`);
     else if (experimental.length) warnings.push(`${where}: uses experimental look components ${experimental.join(', ')}`);
@@ -231,6 +246,15 @@ export function lookIssues(
     try {
       resolveLook(production, s.look, s.environment?.template);
       if (archive) errors.push(`shot ${s.id}: look.ambientOcclusion is an experimental calibration, not allowed in ARCHIVE productions`);
+    } catch (e) {
+      errors.push(`shot ${s.id}: ${(e as Error).message}`);
+    }
+  }
+  for (const s of shots) {
+    if ({ ...production, ...s.look }.probeCap === undefined) continue;
+    if (archive) errors.push(`shot ${s.id}: look.probeCap changes the Cycles probe light, not allowed in ARCHIVE productions`);
+    try {
+      resolveLook(production, s.look, s.environment?.template);
     } catch (e) {
       errors.push(`shot ${s.id}: ${(e as Error).message}`);
     }

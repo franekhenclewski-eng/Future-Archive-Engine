@@ -3,6 +3,38 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## 0.9.0 — Part 4: Part III remediation, production-ready rendering system (unreleased)
+
+Nothing here changes ARCHIVE 001–003: they use no look, so the probe cap and falloff options never reach them, and
+their Three.js payloads and frames are unchanged. The validator refuses `look.probeCap` and experimental components
+(`physical@1.0.0`) in ARCHIVE productions.
+
+### Performance
+- Scene-build cache for Blender characters (`builder.py`, `FAE_BUILD_CACHE`, default `output/_cache/blender-build`):
+  key over the identity record, builder sources, MakeHuman assets, costume iteration and Blender version; atomic
+  writes; unreadable files are rebuilt. Data-level check (`check_build_cache.py`): cold, warm, corrupt and
+  name-clash builds equal a fresh build. Pixel check (`src/cli/build-cache-bench.ts`): warm = cold exactly, and both
+  are within the fresh-vs-fresh spread. Build time 44.9 → 14.8 s (S01), 87.2 → 28.8 s (S07). docs/PERFORMANCE.md.
+
+### Image reading
+- One reader for every tool (`src/lib/media/image.ts`): explicit alpha policy (reject by default, drop, over
+  black), grey expanded to RGB, 16-bit and YUV inputs, size checks. lookref, parity, cycles-sampling and colorcheck
+  use it; their results are byte-identical to before (tests/image-io.test.ts). docs/COLOR_MANAGEMENT.md.
+
+### Temporal quality
+- Temporal metrics (`src/engines/qc/temporal.ts`): per-frame PSNR, temporal error against a reference sequence,
+  static-pixel flicker, mean drift, and a no-reference flicker index. Benchmark tool `src/cli/cycles-temporal.ts`
+  and testbed `testbed-temporal-reference` (three moving shots). Optional render-profile field `animatedSeed`
+  (absent = fixed seed, as before).
+
+### Lighting contract
+- Environment probe cap mode (`look.probeCap: "unoccluded"`, opt-in): the 0.6 cap applies before the Three.js
+  ambient occlusion factor, so Cycles' probe light no longer grows by 1 / factor where the probe saturates (only the
+  bright exterior). Three.js renders the same; the legacy mode is unchanged.
+- Light falloff models, a new look component kind `falloff` (`src/core/look/falloff.ts`): `authored@1.0.0` (as
+  drawn, the legacy behaviour) and `physical@1.0.0` (1/d² without range in both renderers, intensity matched to the
+  authored light at the subject). Opt-in with `look.falloff`; not part of any preset.
+
 ## 0.8.0 — Part 3: rendering engine evaluation, calibration, technology selection (unreleased)
 
 Nothing here changes ARCHIVE 001–003 (Three.js backend; their payloads and frames are unchanged).

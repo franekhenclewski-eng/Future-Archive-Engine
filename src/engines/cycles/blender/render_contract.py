@@ -472,6 +472,8 @@ def configure(contract, profile):
     cy.volume_step_rate = profile['volumeStepRate']
     cy.sample_clamp_indirect = 4.0
     cy.seed = contract['seed'] % 2147483647
+    # a new noise pattern every frame (Blender's animated seed); off unless a profile asks for it (docs/TEMPORAL_QUALITY.md)
+    cy.use_animated_seed = bool(profile.get('animatedSeed', False))
     sc.render.use_persistent_data = profile['persistentData']
     shutter = LOOK.get('shutter', 0)
     sc.render.use_motion_blur = profile['motionBlur'] or shutter > 0
@@ -573,9 +575,10 @@ def main():
         passes = parity.parse(os.environ['FAE_PARITY_PASSES'])
         if only is None or len(only) != 1:
             raise SystemExit('FAE_PARITY_PASSES needs exactly one frame to render')
-    rigs = {}
+    rigs, build_cache = {}, {}
     for c in contract['characters']:
         rig, metrics = build_character(c, contract['fps'], n, 0.0, contact_log)
+        build_cache[c['cast']] = dict(builder.LAST)
         identities[c['cast']] = rig['fae_identity_hash']
         motion[c['cast']] = metrics
         if c.get('_grip_gaps'):
@@ -635,6 +638,7 @@ def main():
         'height': h,
         'buildSeconds': round(build_s, 1),
         'buildStages': stages,
+        'buildCache': build_cache,
         'frameSeconds': times,
         'identities': identities,
         'contactMaxMm': round(max(contact_log) * 1000, 1) if contact_log else None,

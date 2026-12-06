@@ -123,6 +123,27 @@ player) will look more saturated in greens/cyans and less orange in reds than be
 delivery file change accordingly. A future default would be a new spec version or a series setting, never a silent
 change of `legacy`.
 
+## Reading images (Part 4)
+
+Every tool that measures pixels reads them through one function, `readRgb` in `src/lib/media/image.ts`; the
+lookref, parity, cycles-sampling and colour-check tools used to carry their own ffmpeg readers. What it returns is
+stated, not implied:
+
+| Input | Result |
+|---|---|
+| RGB PNG (8-bit) | the stored code values (sRGB-encoded for every PNG this project writes); no transfer function, no grade |
+| RGBA | refused unless the caller says what alpha means: `drop` (ignore it, ffmpeg's rgba→rgb24) or `over-black` (colour × alpha) |
+| grey | expanded to R = G = B |
+| 16-bit | reduced to 8 bits (an 8-bit image widened to 16 reads back exactly) |
+| YUV (video) | the first frame, converted with the stream's tagged matrix and range (BT.601 if untagged), accurate rounding: what a tag-honouring player shows |
+| a size given | scaled with the named filter (`area` by default) |
+
+Three.js stills are RGBA with opaque alpha; the tools that read them pass `alpha: 'drop'`, which is what they did
+before. `tests/image-io.test.ts` compares the shared reader's bytes with the earlier command lines (RGB, RGBA,
+scaled, YUV), and the migration was checked on real frames of both renderers: identical bytes. The grey readers of
+the QC checks and the exposure probe (`format=gray`, a luma measurement) and the streaming grade stage are not
+image readers of this kind and keep their own ffmpeg calls.
+
 ## The grading workflow (looks)
 
 - **Where:** a shared, display-referred post stage. Decision: the grade is implemented once as pure math

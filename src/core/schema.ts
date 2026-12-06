@@ -256,6 +256,19 @@ export const LookSelection = z
      * geometry). No default.
      */
     ambientOcclusion: z.union([z.number().gt(0).lte(1), z.string().regex(/^set@\d+\.\d+\.\d+$/)]).optional(),
+    /**
+     * "unoccluded": the environment probe's 0.6 cap applies to the probe level before the Three.js ambient occlusion
+     * factor, so the probe light exported to Cycles no longer grows by 1 / factor where the probe saturates (the bright
+     * exterior; docs/LIGHTING.md "Environment probe cap"). Three.js' own render is unchanged. Needs a lighting rig.
+     * Absent: the legacy cap (every existing production). No default.
+     */
+    probeCap: z.literal('unoccluded').optional(),
+    /**
+     * Light falloff model of the set's own point/spot lights (src/core/look/falloff.ts), `id@version`:
+     * "physical@1.0.0" makes both renderers use 1/d² without range, matched to the authored light at the subject.
+     * Absent: as authored (every existing production). No default.
+     */
+    falloff: z.string().optional(),
   })
   .strict();
 export type LookSelection = z.infer<typeof LookSelection>;

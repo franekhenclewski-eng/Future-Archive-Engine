@@ -15,13 +15,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { parseProductionSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
 import { paths, projectDir } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
 import { loadRenderConfig } from '../core/config.js';
 import { ffmpeg } from '../lib/media/ffmpeg.js';
+import { readRgb } from '../lib/media/image.js';
 import { QUALITY } from '../engines/render/index.js';
 import { RuntimeSession, ensureRuntimeBuilt } from '../engines/render/host/index.js';
 import { PY_DIR, buildSceneContract, chooseDevice, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
@@ -39,21 +39,8 @@ const REFERENCE = Number(opt('reference') ?? 256);
 const HISTORY = !argv.includes('--no-history');
 const [project = 'testbed-cinematic-reference', ...only] = argv.filter((a) => !a.startsWith('--'));
 
-function decode(file: string): Promise<ImageLike> {
-  return new Promise((resolve, reject) => {
-    const p = spawn('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file]);
-    let dims = '';
-    p.stdout.on('data', (d) => (dims += d));
-    p.on('close', () => {
-      const [width, height] = dims.trim().split(',').map(Number);
-      const d = spawn('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
-      const chunks: Buffer[] = [];
-      d.stdout.on('data', (c: Buffer) => chunks.push(c));
-      d.on('error', reject);
-      d.on('close', () => resolve({ width, height, data: new Uint8Array(Buffer.concat(chunks)) }));
-    });
-  });
-}
+/** Cycles frames are rgb24; the shared reader checks the byte count the earlier decoder did not. */
+const decode = (file: string): Promise<ImageLike> => readRgb(file);
 
 interface Setting {
   name: string;
