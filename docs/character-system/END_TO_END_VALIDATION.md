@@ -131,8 +131,8 @@ Wall times are with the body cached (a body takes 33–66 s more); about two thi
   The long-arm and wide-waist variations stretch the coarse shoulder and hip regions.
 - **Head, hands, feet:** eye height 1.810 m; hand 0.2405 m; foot 0.293 m.
 - **Clothing:** sports suit (base) under work suit (outer), shoes02: 21/34. Every fitted-state check passes. Failing:
-  skin through the sports suit in all five skinned poses (8.7–15.2 %), skin through the work suit (4.1–7.4 %), the
-  sports suit through the work suit in sit (7.2 %), stand (2.2 %) and walk (2.01 %, limit 2 %). The shoe stays under both
+  skin through the sports suit in all five skinned poses (8.7–15.2 %), skin through the work suit (4.1–7.5 %), the
+  sports suit through the work suit in sit (7.0 %), stand and walk (2.1 %, limit 2 %). The shoe stays under both
   trouser legs in all six poses.
 - **Grips:** supply crate lift (both hands hooked on the bars), portable analyser operate (both handles), tablet
   present (edge pinch, both hands): all plausible.
