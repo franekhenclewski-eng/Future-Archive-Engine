@@ -22,6 +22,11 @@ export interface ViewSpec {
   lens?: number;
   width: number;
   height: number;
+  /**
+   * `world`: the uniform world colour fills the background, as a Cycles render with an opaque film shows it (the
+   * storyboard). Default: transparent, for the silhouette comparisons.
+   */
+  background?: 'transparent' | 'world';
 }
 
 export interface LightSpec {
@@ -95,6 +100,7 @@ export function renderViews(scene: THREE.Scene, model: THREE.Object3D, views: Vi
     cam.up.set(0, 1, 0);
     (cam as THREE.PerspectiveCamera).updateProjectionMatrix?.();
     cam.lookAt(toThree(v.target));
+    scene.background = v.background === 'world' ? new THREE.Color().setRGB(...light.world, THREE.LinearSRGBColorSpace) : null;
     renderer.render(scene, cam);
     out.push({ name: v.name, png: canvas.toDataURL('image/png') });
   }

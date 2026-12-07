@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadStoryboard, Storyboard, storyboardIssues } from '../src/pipeline/storyboard-test.js';
+import { classifyRepeat, loadStoryboard, Storyboard, storyboardIssues } from '../src/pipeline/storyboard-test.js';
 
 const FILE = 'testbeds/testbed-character-storyboard/storyboard.json';
 
@@ -26,5 +26,22 @@ describe('storyboard dev test', () => {
     const raw = { ...loadStoryboard(FILE) } as Record<string, unknown>;
     expect(Storyboard.safeParse({ ...raw, frames: [{ id: 'F01', beat: '', pose: 'dance', framing: 'full', azimuth: 0, lens: 35 }] }).success).toBe(false);
     expect(Storyboard.safeParse({ ...raw, extra: 1 }).success).toBe(false);
+  });
+
+  it('a repeat is judged by the decoded pixels: PNG bytes can differ (metadata) with the same picture (Part IV fix)', () => {
+    const prev = [
+      { id: 'F01', cyclesSha256: 'a', cyclesPixelSha256: 'p1' },
+      { id: 'F02', cyclesSha256: 'b', cyclesPixelSha256: 'p2' },
+      { id: 'F03', cyclesSha256: 'c', cyclesPixelSha256: 'p3' },
+      { id: 'F04', cyclesSha256: 'd' }, // an earlier report without pixel hashes
+    ];
+    const cur = [
+      { id: 'F01', cyclesSha256: 'a', cyclesPixelSha256: 'p1' }, // same file
+      { id: 'F02', cyclesSha256: 'B', cyclesPixelSha256: 'p2' }, // other bytes, same picture
+      { id: 'F03', cyclesSha256: 'C', cyclesPixelSha256: 'P3' }, // another picture
+      { id: 'F04', cyclesSha256: 'D', cyclesPixelSha256: 'p4' }, // cannot tell: compare the pixels
+      { id: 'F05', cyclesSha256: 'e', cyclesPixelSha256: 'p5' }, // not in the earlier run
+    ];
+    expect(classifyRepeat(prev, cur)).toEqual({ identicalPixels: ['F01', 'F02'], identicalBytes: ['F01'], compare: ['F03', 'F04'], missing: ['F05'] });
   });
 });

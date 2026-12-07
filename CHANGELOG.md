@@ -75,6 +75,33 @@ C11 and C15 stay open (a person's review).
 - C5 and C10 in the character gate are judged from the generated body's measurements and the appearance checks when
   they are given.
 
+### Follow-up, 2026-12-07 (still Part II, by the owner's decision; the "Stage 2 Part IV" brief)
+Development and test work only. ARCHIVE 001–003 unchanged; no acceptance threshold changed; C11 and C15 stay open;
+the skinning architecture (O5) is unchanged. docs/character-system/PART4_AUDIT.md classifies every capability.
+- Generator `mh-skeletal@1.4.0`: the ankle is solved in the proportioning (`ankleHeight` in C1, 41 checks; the
+  e2e-03 ankle was 14 mm above plan); C4 eye–skin contacts at age 74 with a small head fixed at the cause (negative
+  MakeHuman weights and float32 rounding), the limit unchanged.
+- Appearance 0.3.0 → 0.4.0 → 0.4.1 (0.4.1: UV layers on equipment parts; the e2e readiness step failed without them):
+  - surfaces from versioned look-library presets with a Cycles and a Three.js conversion (34 presets, 15 families);
+    parametric hair and fabric colour; deterministic wear (vertex colour, Cycles roughness);
+  - hair–garment measurement; the presentation pose (P0) among the checked poses;
+  - procedural equipment on sockets (box, cylinder) and a fitted helmet with a glass visor, checked for
+    penetration in every pose; e2e step 7 judged from it;
+  - the dressed GLB in Three.js with converted materials (card hair alpha-tested, cornea blended, visor
+    transmission) and a measured comparison with Cycles (`character.ts compare`).
+- Fix: the chest-badge and back-pack sockets were at elbow height (middle of spine03); moved to spine01 and spine02.
+- Fix: short02 read as a grey, shiny cap under studio light. Part III gave card hair an estimated roughness (0.45) and
+  the default specular, which summed over stacked cards; the `hair-cards` preset (roughness 0.62, specular 0.25)
+  replaces it.
+- Grasp visualization: resolved static holds drawn in Cycles and Three.js for every registered object
+  (`character.ts grasp-render`); e2e step 8 draws the run's own grips.
+- Staging props for still frames (a seat under the sit pose, a desk, a wall panel), used by the visual benchmark and
+  the storyboard test. The pose is never changed to meet them.
+- Storyboard dev test `testbeds/testbed-character-storyboard` (`character.ts storyboard`): six vertical frames of a
+  dressed e2e character in a plain set, both renderers, repeatability by pixel hash. A dev test, not a film.
+- Persistent artefact index `config/characters/artifacts.json` (`character.ts artifacts`); look components as
+  artefact records; a glTF reader (`character.ts gltf`); a skinning comparison for decision O5 (nothing changed).
+
 ## 0.10.0 — Stage 2 Part I: universal character system foundations (unreleased)
 
 Nothing renders differently and no production reads the new modules. ARCHIVE 001–003 unchanged.

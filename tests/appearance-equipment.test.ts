@@ -22,7 +22,7 @@ const KIT = [
   { id: 'radio', shape: 'box' as const, socket: 'belt-left', size: [0.06, 0.11, 0.035] as [number, number, number], preset: 'polymer-glossy@1.0.0' },
 ];
 
-describe('equipment in the appearance spec (0.4.0)', () => {
+describe('equipment in the appearance spec (0.4.x)', () => {
   it('accepts a helmet and socket parts, and refuses what cannot be built', () => {
     expect(appearanceIssues({ id: 'x', items: ITEMS, equipment: KIT })).toEqual([]);
     const bad = (e: object) => appearanceIssues({ id: 'x', items: ITEMS, equipment: [e as never] }).join('; ');

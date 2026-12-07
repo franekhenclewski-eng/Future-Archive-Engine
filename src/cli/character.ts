@@ -12,6 +12,9 @@
  *   npx tsx src/cli/character.ts e2e-failures <spec.json>                   the controlled failure cases
  *   npx tsx src/cli/character.ts gltf <file.glb|file.gltf>                  read a glTF asset safely: summary, findings, sha256
  *   npx tsx src/cli/character.ts compare <appearance-dir> [--out=<dir>]     same views in Cycles and Three.js, measured side by side
+ *   npx tsx src/cli/character.ts grasp-render [object...] [--out=<dir>]     resolved holds drawn in Cycles and Three.js
+ *   npx tsx src/cli/character.ts storyboard <file> [--out=] [--repeat-of=]   storyboard dev test of a dressed e2e character
+ *   npx tsx src/cli/character.ts artifacts [status|plan <key>...]           the persistent artefact index
  *
  * Exit code 1 when a spec has structural errors. Nothing here renders, writes or changes a production.
  */
@@ -110,7 +113,7 @@ else if (cmd === 'generate' && rest[0]) {
         );
       if (r.repeat)
         console.log(
-          `repeat of ${r.repeat.of}: identical ${r.repeat.identical.join(' ') || 'none'}; differing ${r.repeat.differing.map((d) => `${d.id} (max ${d.maxAbs}, mean ${d.meanAbs})`).join(' ') || 'none'}`,
+          `repeat of ${r.repeat.of}: identical pixels ${r.repeat.identicalPixels.join(' ') || 'none'} (bytes too: ${r.repeat.identicalBytes.join(' ') || 'none'}); differing ${r.repeat.differing.map((d) => `${d.id} (max ${d.maxAbs}, mean ${d.meanAbs})`).join(' ') || 'none'}`,
         );
       console.log(`sheet ${r.sheet}; Cycles ${r.seconds.cycles} s, Three.js ${r.seconds.three} s`);
     })

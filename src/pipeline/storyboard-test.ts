@@ -6,7 +6,9 @@
  * (storyboard_frames.py) poses the character, stages each frame, renders it in Cycles and exports the posed scene as a
  * GLB; Three.js draws each GLB from the same camera under the same light (appearance-view.ts, materials converted by
  * preset). Per frame: the colour difference of the two pictures and a side-by-side; for the run: a contact sheet of
- * both renderers and the SHA-256 of every Cycles frame, so a repeated run can be compared exactly (`repeatOf`).
+ * both renderers and two SHA-256 of every Cycles frame, of the file and of its decoded pixels, so a repeated run can be
+ * compared exactly (`repeatOf`). The pixel hash is the reproducibility test: a PNG can differ in bytes (metadata) with
+ * the same picture.
  *
  * Not a production render: no film spec, no shot QC, no narration. ARCHIVE 001–003 are never involved.
  */
@@ -82,13 +84,58 @@ export interface StoryboardReport {
   blender: string;
   three: string;
   light: LightSpec;
-  frames: Array<{ id: string; beat: string; pose: string; framing: string; lens: number; props: Record<string, unknown>; cyclesSha256: string; renderSeconds: number; compare: ViewCompare }>;
+  frames: Array<{
+    id: string;
+    beat: string;
+    pose: string;
+    framing: string;
+    lens: number;
+    props: Record<string, unknown>;
+    cyclesSha256: string;
+    cyclesPixelSha256?: string;
+    renderSeconds: number;
+    compare: ViewCompare;
+  }>;
   seconds: { cycles: number; three: number };
   sheet: string;
-  repeat?: { of: string; identical: string[]; differing: Array<{ id: string; maxAbs: number; meanAbs: number }> };
+  repeat?: StoryboardRepeat;
+}
+
+/**
+ * A repeated run against an earlier one, per Cycles frame: `identicalPixels` (the decoded pictures are the same; the
+ * reproducibility claim), of which `identicalBytes` (the files too), and `differing` with the pixel difference.
+ */
+export interface StoryboardRepeat {
+  of: string;
+  identicalPixels: string[];
+  identicalBytes: string[];
+  differing: Array<{ id: string; maxAbs: number; meanAbs: number }>;
+  missing: string[];
+}
+
+type FrameHashes = { id: string; cyclesSha256: string; cyclesPixelSha256?: string };
+
+/**
+ * Sort the frames of a repeat by their hashes (pure). Frames whose pixel hash matches need no pixel comparison; the
+ * others (`compare`) do. An earlier report without pixel hashes (before Part IV's fix) can only match by bytes.
+ */
+export function classifyRepeat(prev: FrameHashes[], cur: FrameHashes[]): { identicalPixels: string[]; identicalBytes: string[]; compare: string[]; missing: string[] } {
+  const out = { identicalPixels: [] as string[], identicalBytes: [] as string[], compare: [] as string[], missing: [] as string[] };
+  for (const f of cur) {
+    const p = prev.find((x) => x.id === f.id);
+    if (!p) out.missing.push(f.id);
+    else if (p.cyclesSha256 === f.cyclesSha256) {
+      out.identicalBytes.push(f.id);
+      out.identicalPixels.push(f.id);
+    } else if (p.cyclesPixelSha256 && p.cyclesPixelSha256 === f.cyclesPixelSha256) out.identicalPixels.push(f.id);
+    else out.compare.push(f.id);
+  }
+  return out;
 }
 
 const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const pixelSha = (img: { width: number; height: number; data: Uint8Array | Uint8ClampedArray | Buffer }) =>
+  crypto.createHash('sha256').update(`${img.width}x${img.height}:`).update(img.data).digest('hex');
 
 export async function runStoryboardTest(file: string, opts: { outDir?: string; repeatOf?: string; log?: Logger } = {}): Promise<StoryboardReport> {
   const sb = loadStoryboard(file);
@@ -131,7 +178,7 @@ export async function runStoryboardTest(file: string, opts: { outDir?: string; r
   const frames: StoryboardReport['frames'] = [];
   const pairs: string[] = [];
   for (const f of meta.frames) {
-    const view: ViewSpec = { name: f.id, eye: f.eye, target: f.target, orthoScale: 1, lens: f.lens, width: f.width, height: f.height };
+    const view: ViewSpec = { name: f.id, eye: f.eye, target: f.target, orthoScale: 1, lens: f.lens, width: f.width, height: f.height, background: 'world' };
     const b64 = fs.readFileSync(path.join(out, 'glb', `${f.id}.glb`)).toString('base64');
     const th = await runViewer<{ views: Array<{ name: string; png: string }> }>(VIEWER, 'faeAppearanceView', [b64, [view], light, surfaces]);
     const tf = path.join(out, 'three', `${f.id}.png`);
@@ -150,6 +197,7 @@ export async function runStoryboardTest(file: string, opts: { outDir?: string; r
       lens: f.lens,
       props: f.props,
       cyclesSha256: sha(cf),
+      cyclesPixelSha256: pixelSha(a),
       renderSeconds: f.renderSeconds,
       compare: compareImages(f.id, a, b),
     });
@@ -181,26 +229,23 @@ export async function runStoryboardTest(file: string, opts: { outDir?: string; r
   };
   if (opts.repeatOf) {
     const prev = JSON.parse(fs.readFileSync(path.join(path.resolve(opts.repeatOf), 'storyboard.json'), 'utf8')) as StoryboardReport;
-    const identical: string[] = [];
-    const differing: NonNullable<StoryboardReport['repeat']>['differing'] = [];
-    for (const f of frames) {
-      const p = prev.frames.find((x) => x.id === f.id);
-      if (!p) continue;
-      if (p.cyclesSha256 === f.cyclesSha256) identical.push(f.id);
-      else {
-        const a = await readRgba(path.join(path.resolve(opts.repeatOf), 'cycles', `${f.id}.png`));
-        const b = await readRgba(path.join(out, 'cycles', `${f.id}.png`));
-        let max = 0;
-        let sum = 0;
-        for (let i = 0; i < a.data.length; i++) {
-          const d = Math.abs(a.data[i]! - b.data[i]!);
-          max = Math.max(max, d);
-          sum += d;
-        }
-        differing.push({ id: f.id, maxAbs: max, meanAbs: Math.round((sum / a.data.length) * 1000) / 1000 });
+    const c = classifyRepeat(prev.frames, frames);
+    const differing: StoryboardRepeat['differing'] = [];
+    for (const id of c.compare) {
+      const a = await readRgba(path.join(path.resolve(opts.repeatOf), 'cycles', `${id}.png`));
+      const b = await readRgba(path.join(out, 'cycles', `${id}.png`));
+      let max = 0;
+      let sum = 0;
+      for (let k = 0; k < a.data.length; k++) {
+        const d = Math.abs(a.data[k]! - b.data[k]!);
+        max = Math.max(max, d);
+        sum += d;
       }
+      // a frame decoded the same can still hash differently if an earlier report has no pixel hash
+      if (max === 0) c.identicalPixels.push(id);
+      else differing.push({ id, maxAbs: max, meanAbs: Math.round((sum / a.data.length) * 1000) / 1000 });
     }
-    report.repeat = { of: path.relative(paths.root, path.resolve(opts.repeatOf)), identical, differing };
+    report.repeat = { of: path.relative(paths.root, path.resolve(opts.repeatOf)), identicalPixels: c.identicalPixels, identicalBytes: c.identicalBytes, differing, missing: c.missing };
   }
   fs.writeFileSync(path.join(out, 'storyboard.json'), JSON.stringify(report, null, 1));
   return report;

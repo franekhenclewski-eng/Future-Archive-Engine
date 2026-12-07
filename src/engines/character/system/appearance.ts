@@ -17,7 +17,8 @@ import { materials as lookMaterials } from '../../../core/look/index.js';
 import { surfaceAssignment, SURFACES_VERSION, type SurfaceAssignment, type SurfaceClass } from './surfaces.js';
 
 export const APPEARANCE_SCHEMA = '0.1.0';
-export const APPEARANCE_VERSION = '0.4.0';
+/** 0.4.1: equipment parts carry a UV layer (box projection), so they can be textured (Part IV fix). */
+export const APPEARANCE_VERSION = '0.4.1';
 
 /** From the skin outwards. Hair is placed before headwear; a hat (shell) sits on the hair. */
 export const LAYERS = ['base', 'mid', 'outer', 'shell'] as const;
@@ -493,7 +494,7 @@ export interface AppearanceResult {
         /** per inner item under this one: its covered vertices showing through, and how many it has covered */
         layerPoke?: Record<string, { pokeThrough: number; covered: number; pokeMaxMm: number }>;
         /** visible skin the item does not cover that is inside it (a hand on a trouser leg); reported, not judged */
-        contactInside?: { vertices: number; regions: Record<string, number> };
+        contactInside?: { vertices: number; regions: Record<string, number>; maxDepthMm?: number; p90DepthMm?: number };
         /** hair only (0.4.0): its vertices inside each garment or headwear, as in `hairGarment` */
         inGarments?: Record<string, HairInGarment>;
       }

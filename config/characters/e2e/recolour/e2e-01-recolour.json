@@ -1,0 +1,7 @@
+{
+  "id": "e2e-01-recolour",
+  "items": ["male_casualsuit02", "shoes01", "short02"],
+  "skin": "young_caucasian_male",
+  "eyes": "brown",
+  "colours": { "hair": "#8f8a82", "items": { "shoes01": ["#141414", "#2e2e2e"] } }
+}

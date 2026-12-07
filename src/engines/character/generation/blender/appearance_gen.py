@@ -48,7 +48,7 @@ import body_gen as bg  # noqa: E402
 
 mh = bg.mh
 ia = None  # identity_asset (P0, grounding, pose reset): imported in main, after the factory reset
-APPEARANCE_VERSION = '0.4.0'
+APPEARANCE_VERSION = '0.4.1'  # 0.4.1: equipment UVs (box_uv)
 LAYER_ORDER = ('base', 'mid', 'outer', 'shell')
 POSES = (('bind', lambda rig: None), ('stand', bg.pose_stand), ('walk', bg.pose_walk), ('sit', bg.pose_sit), ('reach', bg.pose_reach), ('overhead', bg.pose_overhead), ('present', lambda rig: ia.reference_pose(rig)))
 
@@ -495,10 +495,35 @@ def outermost_height(trees, origin, n, reach=0.1):
     return None if best is None else reach - best
 
 
+def box_uv(me):
+    """A UV layer by box projection (0.4.1): each face goes to one of six square tiles of a 3 × 3 atlas by its dominant
+    normal axis and sign, the two other coordinates scaled by the part's largest extent (one texel density for the
+    whole part). A face looking down an axis is mirrored so that no UV triangle is flipped. Before 0.4.1 the parts had
+    no UV layer, and the readiness check (correctly) said they could not be textured."""
+    uv = me.uv_layers.new(name='UVMap')
+    co = np.array([v.co[:] for v in me.vertices])
+    lo = co.min(0)
+    L = max(float((co.max(0) - lo).max()), 1e-6)
+    for pl in me.polygons:
+        n = pl.normal
+        k = max(range(3), key=lambda i: abs(n[i]))
+        neg = n[k] < 0
+        t = 2 * k + int(neg)
+        col, row = t % 3, t // 3
+        ai, bi = (k + 1) % 3, (k + 2) % 3
+        for li in pl.loop_indices:
+            p = (co[me.loops[li].vertex_index] - lo) / L
+            a, b = float(p[ai]), float(p[bi])
+            if neg:
+                a = 1.0 - a
+            uv.data[li].uv = ((col + 0.02 + 0.96 * a) / 3, (row + 0.02 + 0.96 * b) / 3)
+
+
 def rigid_object(name, V, F, rig, bone, material, smooth=False, solidify=None):
     me = bpy.data.meshes.new('Eq_' + name)
     me.from_pydata([tuple(v) for v in V], [], [list(f) for f in F])
     me.validate()
+    box_uv(me)
     for pl in me.polygons:
         pl.use_smooth = smooth
     me.materials.append(material)
@@ -1164,12 +1189,18 @@ def main():
                 free = np.nonzero(visible & ~np.isin(np.arange(len(PB)), b['cover']))[0]
                 if len(free):
                     dc, _, lc = signed_to(surface(PG, b['faces']), PB[free], lateral=True)
-                    ins = free[(dc < -req['pokeTolerance']) & (dc > -0.04) & (lc <= req.get('coverLateral', 0.002))]
+                    sel = (dc < -req['pokeTolerance']) & (dc > -0.04) & (lc <= req.get('coverLateral', 0.002))
+                    ins = free[sel]
                     if len(ins):
                         reg = {}
                         for k in ins:
                             reg[dom[k]] = reg.get(dom[k], 0) + 1
-                        row[b['it']['id']]['contactInside'] = {'vertices': int(len(ins)), 'regions': dict(sorted(reg.items()))}
+                        # how deep the skin is inside the cloth (report only, Part IV): a few mm reads as the cloth
+                        # pressed by a resting hand, centimetres as the hand inside the trouser leg
+                        depth = -dc[sel]
+                        row[b['it']['id']]['contactInside'] = {'vertices': int(len(ins)), 'regions': dict(sorted(reg.items())),
+                                                               'maxDepthMm': round(float(depth.max()) * 1000, 2),
+                                                               'p90DepthMm': round(float(np.percentile(depth, 90)) * 1000, 2)}
         poses[pname] = row
     ia.pose.reset(rig)
     bpy.context.view_layer.update()

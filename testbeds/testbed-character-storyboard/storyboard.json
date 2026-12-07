@@ -9,7 +9,7 @@
     { "id": "F01", "beat": "wide: the subject stands in the empty room", "pose": "present", "framing": "full", "azimuth": 25, "elevation": 4, "lens": 35 },
     { "id": "F02", "beat": "medium: walking toward camera left", "pose": "walk", "framing": "medium", "azimuth": -35, "elevation": 2, "lens": 50 },
     { "id": "F03", "beat": "wide: seated at a desk", "pose": "sit", "props": ["seat", "desk"], "framing": "full", "azimuth": 40, "elevation": 8, "lens": 35 },
-    { "id": "F04", "beat": "medium: reaches for a control on the wall panel", "pose": "reach", "props": ["desk"], "framing": "medium", "azimuth": 70, "elevation": 4, "lens": 50 },
+    { "id": "F04", "beat": "wide: reaches for a control on the wall panel", "pose": "reach", "props": ["desk"], "framing": "full", "azimuth": -60, "elevation": 4, "lens": 35 },
     { "id": "F05", "beat": "close-up: three-quarter face", "pose": "present", "framing": "close", "azimuth": 30, "elevation": 2, "lens": 85 },
     { "id": "F06", "beat": "wide, from behind: walking away", "pose": "walk", "framing": "full", "azimuth": 165, "elevation": 5, "lens": 35 }
   ]

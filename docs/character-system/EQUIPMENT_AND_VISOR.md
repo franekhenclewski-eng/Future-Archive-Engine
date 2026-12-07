@@ -1,6 +1,6 @@
 # Equipment and the helmet visor
 
-Stage 2 Part IV, appearance 0.4.0.
+Stage 2 Part IV, appearance 0.4.0; 0.4.1 adds a UV layer to every part.
 
 Code:
 
@@ -29,7 +29,9 @@ asset is used, and none of it is a production design (owner decision O2/O4). It 
 ```
 
 - `box` and `cylinder` sit on a socket (`SOCKETS`): chest-badge, belt-right, belt-left, back-pack, wrist-left,
-  head-top.
+  head-top. The first helmet run showed the Part III chest badge at elbow height (1.12 m on a 1.75 m body). Part IV
+  moved it to the upper chest (spine01 at 0.15) and the back pack between the shoulder blades (spine02 at 0.5); see
+  [SKIN_FACIAL_APPEARANCE.md](SKIN_FACIAL_APPEARANCE.md#attachment-points).
 - `size` is width × height × depth in metres. For a cylinder it is diameter, –, depth. Each dimension is
   5 mm–0.5 m.
 - `helmet` takes no socket or size: it is fitted to the head. There is at most one helmet, and never together with a
@@ -53,6 +55,11 @@ A part is then placed as follows:
    found by a ray cast back along the normal. The part is lifted by the highest of these plus a 2 mm gap
    (`EQUIP_GAP`). The lift is reported (`liftMm`).
 3. **Binding.** The part is bound rigidly to the socket's bone (one vertex group, weight 1, armature modifier).
+4. **UVs (0.4.1).** Every part, the helmet included, gets a UV layer by box projection (`box_uv`). Each face goes to
+   one of six square tiles of a 3 × 3 atlas by its dominant normal axis and sign. Coordinates are scaled by the
+   part's largest extent, so the texel density is the same over the part. Faces looking down an axis are mirrored so
+   that no UV triangle is flipped (checked on a cube, an ellipsoid and a cylinder: 0 flipped). The first e2e run
+   with equipment failed the UV readiness check because the parts had no UV layer and could not be textured.
 
 ## Helmet
 
@@ -116,3 +123,32 @@ It is dark from outside. In each renderer:
   This is listed as dropped in the surface's `three.dropped`.
 
 Measured comparison: [THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md).
+
+## Results
+
+e2e-01-helmet (e2e-01 body, `male_worksuit01`, `shoes02`, `short02`, a helmet and a chest light), first run with the
+Part III sockets:
+
+| Value | Result |
+| --- | --- |
+| helmet radii | 116.4 × 143.7 × 153.1 mm (half-width, half-depth, half-height) |
+| covered points | 4103 head and 1755 hair vertices (4642 above the rim) |
+| least room over the covered points | 12.02 mm (target 12 mm) |
+| visor to face, least | 20.6 mm |
+| penetrating vertices, all 7 poses (bind, stand, walk, sit, reach, overhead, present) | 0 for the shell, visor and chest light |
+| e2e step 7 | pass |
+
+Reading the renders (`dressed_head.png`, `dressed_side.png`):
+
+- **The fit is right.** The shell clears the hair everywhere and the visor clears the nose and brow.
+- **The visor hides the face.** This is the preset, not a defect: `glass-visor` is gold-coated and dark from
+  outside, by design. For a shot where the face must read, `glass-clear` or `glass-tinted` is the choice. Which visor
+  a production uses is an appearance decision (O4).
+- **The nape is open.** The rim is at −0.45 rad all round, so from the side the neck shows under the back of the
+  shell. A rim that comes lower at the back would have to be fitted against the neck and trapezius, which move with
+  the head. That is a skinned-attachment problem (Stage 3), so the rim was left where no pose reaches it.
+- **Proportion.** The shell is an ellipsoid around head and hair plus 12 mm, with no padding layer. It reads as a
+  light bubble helmet. A production helmet would add a padding volume and a hard-surface design (O4).
+- **The chest light sat at elbow height.** Its socket was wrong; fixed (see Spec). The re-run is in the e2e results
+  ([END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md)).
+

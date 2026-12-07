@@ -78,7 +78,8 @@ def build_set(st):
 
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:]
-    req = json.load(open(argv[0]))
+    with open(argv[0]) as fh:
+        req = json.load(fh)
     out = os.path.abspath(argv[1])
     for d in ('cycles', 'glb'):
         os.makedirs(os.path.join(out, d), exist_ok=True)
@@ -92,9 +93,9 @@ def main():
             bpy.data.objects.remove(o)
     rig = next(o for o in scene.objects if o.type == 'ARMATURE')
     meshes = [o for o in scene.objects if o.type == 'MESH']
-    import body_gen as bg  # noqa: E402
-    import identity_asset as ia  # noqa: E402
-    import staging  # noqa: E402
+    import body_gen as bg
+    import identity_asset as ia
+    import staging
 
     bg.ia = ia
     poses = {'stand': bg.pose_stand, 'walk': bg.pose_walk, 'sit': bg.pose_sit, 'reach': bg.pose_reach, 'overhead': bg.pose_overhead, 'present': ia.reference_pose}
@@ -107,6 +108,14 @@ def main():
     scene.render.film_transparent = False
     scene.render.image_settings.file_format = 'PNG'
     scene.render.image_settings.color_mode = 'RGBA'
+    # no stamp metadata (date, time, host, memory) in the PNG. Cycles still writes its own timing text chunks
+    # (render_time, total_time), so two renders of the same picture differ in bytes: storyboard-test.ts compares pixels
+    for k in dir(scene.render):
+        if k.startswith('use_stamp'):
+            try:
+                setattr(scene.render, k, False)
+            except (AttributeError, TypeError):
+                pass
     scene.view_settings.view_transform = 'Standard'
     scene.view_settings.look = 'None'
     scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = req['width'], req['height'], 100
@@ -161,8 +170,14 @@ def main():
             target = Vector((target.x, target.y, target.z + 0.06 * H))
             size = 0.26 * H
         elif f['framing'] == 'medium':
-            target = mw @ pb['spine03'].head if 'spine03' in pb else (lo + hi) / 2
+            # head to hips: the frame's top 4 % of stature above the crown (the highest point of the mesh within 0.15 m of
+            # the head bone, horizontally: hair included, a raised hand not), centred on the chest
             size = 0.62 * H
+            hb = mw @ pb['head'].head
+            crown_z = max(p.z for p in staging.posed_points(meshes) if math.hypot(p.x - hb.x, p.y - hb.y) < 0.15 and p.z > hb.z)
+            crown = Vector((hb.x, hb.y, crown_z))
+            chest = mw @ pb['spine02'].head if 'spine02' in pb else (lo + hi) / 2
+            target = Vector((chest.x, chest.y, crown.z + 0.04 * H - size / 2))
         else:
             target = (lo + hi) / 2
             size = 1.12 * (hi.z - lo.z)
@@ -188,7 +203,8 @@ def main():
         for o in props:
             bpy.data.objects.remove(o)
     del set_objs
-    json.dump({'schema': '0.1.0', 'blender': bpy.app.version_string, 'samples': scene.cycles.samples, 'frames': frames}, open(os.path.join(out, 'frames.json'), 'w'), indent=1)
+    with open(os.path.join(out, 'frames.json'), 'w') as fh:
+        json.dump({'schema': '0.1.0', 'blender': bpy.app.version_string, 'samples': scene.cycles.samples, 'frames': frames}, fh, indent=1)
     print('FAE_STORYBOARD_OK', flush=True)
 
 
