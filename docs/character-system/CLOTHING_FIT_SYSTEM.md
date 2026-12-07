@@ -129,7 +129,7 @@ and hats 50), then in that layer order (appearance 0.2.0; 0.2.1 below). For each
 | covered skin | skin vertices up to 4 cm inside the item **and under its surface**: offset from the normal of the nearest item point ≤ 2 mm (`coverLateral`). Beside a hem or an opening the nearest point is on the edge and the offset is sideways, so that skin is next to the garment, not under it. Only visible covered skin counts for poke-through: masked skin is not drawn. |
 | `pokeThrough` (per pose) | covered visible skin outside the item by more than 2 mm, with the body regions it lies in (`pokeRegions`) |
 | `layerPoke` (per pose) | vertices of a lower item that the item covered in the bind pose and that are outside it in the pose |
-| `contactInside` (per pose) | visible skin the item does not cover that is inside it, for example a hand resting on a trouser leg. Reported, not judged (see Limits) |
+| `contactInside` (per pose) | visible skin the item does not cover that is inside it, for example a hand resting on a trouser leg, with its maximum and 90th-percentile depth (`maxDepthMm`, `p90DepthMm`, from appearance 0.4.1). Reported, not judged (see Limits) |
 | `selfLayer`, `compressedUnder` | what the two pressing steps changed |
 
 The poses are `bind` (the fitted state itself) plus `stand`, `walk`, `sit`, `reach` and `overhead` (the body
@@ -210,7 +210,8 @@ RSS ~1.1 GB.
 
 - **No cloth simulation** (out of scope): garments are skinned, so they do not drape, fold or slide.
 - **Pose-time interpenetration** (above) is measured and reported, not corrected.
-- **Hand–garment contact** is measured (`contactInside`), not prevented.
+- **Hand–garment contact** is measured (`contactInside`), not prevented. In P0 it is deep: on e2e-01 the hands are
+  up to 39 mm inside the jeans (p90 13.7 mm), visible in the dressed views ([VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md)).
 - **Clearances and tolerances are estimates.**
 - **The texture is the asset's.** female_casualsuit01's jeans show light patches at the hem where the texture's UV
   islands meet its background.

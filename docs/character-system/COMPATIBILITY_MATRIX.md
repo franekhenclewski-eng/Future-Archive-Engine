@@ -158,5 +158,22 @@ This is a decision for the owner and for Stage 3 (deformation is animation work)
   between Blender versions is not verified in another tool.
 - **More than base colour.** Normal, roughness and subsurface channels are not compared after import. The skin's
   subsurface does not exist in Three.js at all ([SKIN_FACIAL_APPEARANCE.md](SKIN_FACIAL_APPEARANCE.md)).
-- **Dressed characters.** Hair cards with alpha and layered garments are exported as `dressed.glb` by the
-  appearance stage but are not in this round trip.
+- **Dressed characters in other formats.** `dressed.glb` is not in the format round trip above (FBX, USD, Alembic).
+  Its Three.js side is covered by the section below.
+
+## Dressed characters in Three.js (Part IV)
+
+The dressed GLB (body, garments, shoes, card hair, eyes, teeth, equipment, materials as preset references) is drawn
+by Three.js and compared with Cycles view by view ([THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md)).
+
+| Element | Status | Evidence (e2e-01, e2e-01-field, e2e-01-helmet; appearance 0.4.1) |
+| --- | --- | --- |
+| geometry and skinning of body, garments, shoes | VERIFIED | silhouette IoU 0.994–0.999 in 18 views |
+| card hair (short02, ponytail01) | VERIFIED WITH LIMITATIONS | alpha-tested: no seams, hard hairline edge |
+| skin | VERIFIED WITH LIMITATIONS | no subsurface; 4–6 % brighter in head views |
+| eyes (cornea blended, drawn last) | VERIFIED | readable in head views of both |
+| garment textures and fabric presets | VERIFIED | colour within a few code values |
+| equipment parts (box, cylinder) on sockets | VERIFIED | same position and preset in both |
+| helmet shell and glass visor | VERIFIED WITH LIMITATIONS | screen-space transmission; no scene reflections in the visor |
+| wear (roughness part) | NOT SUPPORTED | colour part drawn; roughness part dropped |
+| posed dressed scene (storyboard) | VERIFIED WITH LIMITATIONS | GLB exported posed with modifiers applied, no skin; mean abs Δ 3.1–7.6 per frame ([STORYBOARD_TEST.md](STORYBOARD_TEST.md)) |

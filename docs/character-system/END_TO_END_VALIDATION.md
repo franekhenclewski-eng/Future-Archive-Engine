@@ -66,7 +66,7 @@ Every report carries the source spec, its version, seed and generator, the provi
 fingerprints, the geometry measurements, topology and UV results, the gate, the asset sources with licence and
 SHA-256 of each file read, the exchange results and the renders.
 
-## Results
+## Results (Part III, appearance 0.2.1, generator 1.3.0)
 
 Verdict of every run: **fail**: no new character passes C10. The runs also found real defects in other steps (the
 shoe layering, fixed and re-run; the ankle height, open; "Defects found" below). The numbers here are from the
@@ -175,15 +175,67 @@ verdict on C11 or C15.
 - The hand view shows the fingers of a hand at rest going into the trouser leg (`contactInside`: reported, not
   judged).
 
+## Part IV re-run (appearance 0.4.1, generator 1.4.0)
+
+Run on 2026-12-07, Blender 5.0.1, 4 vCPU. The four Part III runs plus `e2e-01-helmet` (e2e-01 in the work suit with
+the procedural helmet, the gold visor and a chest light). Bodies were rebuilt by generator 1.4.0 (ankle in the
+solve, C4 eye contacts fixed); appearances by 0.4.1 (look-library presets, spec hair colour, P0 among the checked
+poses, equipment, UVs on equipment).
+
+| Step | e2e-01 | e2e-01-field | e2e-01-helmet | e2e-02 | e2e-03 |
+|---|---|---|---|---|---|
+| 1 spec | pass | pass | pass | pass | pass |
+| 2 generation | pass | pass | pass | pass | pass |
+| 3 anatomy | **fail**: C10 18/24 (C1 41/41, C4 13/13) | **fail**: C10 18/24 | **fail**: C10 18/24 | **fail**: C10 20/24 | **fail**: C10 18/24 (C1 41/41, C4 13/13) |
+| 4 head, hands, feet | pass | pass | pass | pass | pass |
+| 5 hair, appearance | limitation | limitation | limitation | limitation | limitation |
+| 6 clothing | limitation: 16/17 | limitation: 16/17 | limitation: 11/17 | limitation: 23/39 | limitation: 11/17 |
+| 7 equipment | limitation (none worn) | limitation: posed penetration of the belt radio | **pass**: helmet and chest light | limitation | limitation |
+| 8 grasp | limitation: 3/3 plausible, drawn | limitation | limitation: 1/1 | limitation: 3/3 | limitation: 3/3 |
+| 9 identity, variant | pass | pass | pass | pass | pass |
+| 10 posture | limitation | limitation | limitation | **fail**: reach above the run's ceiling (intended) | limitation |
+| 11 readiness | limitation | limitation (was an error on 0.4.0: equipment had no UVs) | limitation | limitation | limitation |
+| 12 Blender | pass (27 views) | pass | pass | pass | pass |
+| 13 Three.js | limitation | limitation | limitation | limitation | limitation |
+| 14 visual | review | review | review | review | review |
+| gate | C1, C4 pass; C5, C10 fail | same | same | same | same |
+| wall time | 324 s | 307 s | 328 s | 323 s | 333 s |
+
+**What changed against Part III.**
+
+- **e2e-03's C1 and C4 now pass** (41/41, 13/13): the ankle and the eye contacts were fixed at their causes in
+  generator 1.4.0, without changing a limit.
+- **C10 still fails on every new body**, for the same reasons: a few new self-intersections over the reference
+  (e2e-01: stand 271 vs 265, sit 335 vs 325) and edge stretch on e2e-02. Stage 3 corrective shapes.
+- **C5 now fails on every run.** P0 was added to the checked poses in Part IV. In P0 every garment fails its
+  skin-through check: on e2e-01 the forearms come through the sleeve cuffs (6.3 % of the covered skin, limit 2 %),
+  and the hands go into the trouser legs ([VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md#fingers-inside-the-trouser-leg-p0)).
+  e2e-02, e2e-03 and the helmet run (work suit on e2e-01) also fail the skinned poses, as in Part III. The limits were
+  not changed and P0 was not taken out.
+- **The helmet run's step 7 passes:** the shell clears head and hair by at least 12.0 mm, the visor is 20.6 mm in
+  front of the face, and no equipment part penetrates in any pose.
+- **The field variant's belt radio** goes up to 20.3 mm into the suit in overhead, reach and sit: a rigid part on a
+  skinned surface (Stage 3, skinned attachment).
+
+**Selected character for the storyboard test: e2e-01.** It has the fewest clothing failures (only P0) and one
+garment layer, and it is the base of the field, helmet and recolour variants. Its storyboard frames are in
+[STORYBOARD_TEST.md](STORYBOARD_TEST.md). Its one visible defect there is the P0 hands in F01.
+
+Sheets: [benchmark/e2e-characters-part4.jpg](benchmark/e2e-characters-part4.jpg) (the same six views as the Part III
+sheet, five runs) and [benchmark/part4-before-after.jpg](benchmark/part4-before-after.jpg) (short02 and the seat).
+
 ## Defects found
 
 | Defect | Where | Status |
 |---|---|---|
 | Shoes were fitted after the garments and against the feet only. Trouser legs and shoes were never fitted against each other or checked against each other; the shoe upper came through the jeans | e2e-03 render; 12 unchecked overlaps on e2e-01 | **fixed** in appearance 0.2.0 (`tests/appearance.test.ts`): trouser legs now lie over the shoes in every pose of all four runs |
-| The ankle joint is built −2.3 to +14 mm from its planned height; nothing compares the two | e2e-03 fails C1 plausibility | open: needs a planned-vs-built ankle check and the ankle in the proportioning solve (re-baselines every body) |
-| Eye–skin intersections at age 74 with a small head | e2e-03 C4 | open: Part III's C4 fix did not cover this combination |
+| The ankle joint is built −2.3 to +14 mm from its planned height; nothing compares the two | e2e-03 fails C1 plausibility | **fixed** in generator 1.4.0 (Part IV): the ankle is in the proportioning solve and `ankleHeight` is a C1 check; e2e-03 C1 41/41 |
+| Eye–skin intersections at age 74 with a small head | e2e-03 C4 | **fixed** in generator 1.4.0 at the cause (negative MakeHuman weights, float32 rounding); the limit unchanged; e2e-03 C4 13/13 |
 | C10 fails on every new body | all four | open: Stage 3 corrective shapes, as for the Part II bodies |
-| The spec's hair colour is not applied | e2e-01, e2e-02 | open: owner decision O2 |
+| In P0 (arms straight down) the hands go into loose trouser legs and the forearms through the sleeve cuffs | all five Part IV runs; visible on e2e-01 and in storyboard F01 | open: measured and classified (unacceptable penetration); owner decision on the presentation pose, and Stage 3 body–garment collision |
+| Equipment parts had no UV layer; the readiness step reported an error | e2e-01-field on appearance 0.4.0 | **fixed** in appearance 0.4.1 (box-projected UVs, tested) |
+| The chest-badge and back-pack sockets were at elbow height | Part III sockets, seen on the field variant | **fixed** in Part IV (spine01 and spine02, tested) |
+| The spec's hair colour is not applied | e2e-01, e2e-02 | **fixed** in appearance 0.3.0 (Part IV): the spec's colour recolours the run's hair item and the brows. e2e-02's spec sets no colour |
 | An explicit `FAE_BLENDER` that does not exist fell back silently to the pinned Blender | controlled failure | **fixed**, tested |
 | C5 and C10 showed `not-measured` in the gate although both were measured | first e2e reports | **fixed**: the gate takes the generated C10 and the appearance checks, tested |
 
@@ -207,5 +259,10 @@ an item outside the catalogue, and an object too large for the hand.
 - **Renders:** e2e-01 run again with `--reference` to the first run: 27 of 27 shots unchanged
   (`output/_characters/e2e/e2e-01-repeat`).
 - **Variant:** the variant's body is bit-identical to its base's.
+- **Part IV (0.4.1):** e2e-01 run again with `--reference=output/_characters/e2e/e2e-01/benchmark` (the benchmark
+  directory of the first run): 27 of 27 shots unchanged, the same appearance record reused by request hash
+  (`e2e-01@e5c476056eed6648`). The storyboard test repeats with identical pixels in all six frames
+  ([STORYBOARD_TEST.md](STORYBOARD_TEST.md)). The recolour build of the same body reproduces the geometry layer
+  (`b1781cc2375226ff`) ([CHARACTER_IDENTITY_VARIANTS.md](CHARACTER_IDENTITY_VARIANTS.md)).
 
 Not covered: reproducibility on another machine or another Blender build.

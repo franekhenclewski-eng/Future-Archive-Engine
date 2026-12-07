@@ -90,9 +90,10 @@ the skinning architecture (O5) is unchanged. docs/character-system/PART4_AUDIT.m
   - the dressed GLB in Three.js with converted materials (card hair alpha-tested, cornea blended, visor
     transmission) and a measured comparison with Cycles (`character.ts compare`).
 - Fix: the chest-badge and back-pack sockets were at elbow height (middle of spine03); moved to spine01 and spine02.
-- Fix: short02 read as a grey, shiny cap under studio light. Part III gave card hair an estimated roughness (0.45) and
-  the default specular, which summed over stacked cards; the `hair-cards` preset (roughness 0.62, specular 0.25)
-  replaces it.
+- Fix: short02 read as a grey, shiny cap under studio light. Two causes: Part III gave card hair an estimated
+  roughness (0.45) and the default specular, which summed over stacked cards (the `hair-cards` preset, roughness 0.62
+  and specular 0.25, more than halves the white patches); and the spec's hair colour was not applied, leaving the
+  asset's light ash-brown. e2e-01's spec colour is now applied; e2e-02's spec sets none (owner choice).
 - Grasp visualization: resolved static holds drawn in Cycles and Three.js for every registered object
   (`character.ts grasp-render`); e2e step 8 draws the run's own grips.
 - Staging props for still frames (a seat under the sit pose, a desk, a wall panel), used by the visual benchmark and

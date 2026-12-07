@@ -68,4 +68,51 @@ posed scene.
 
 ## Results
 
-Recorded after the Part IV runs; see the end of this file.
+Run on 2026-12-07: appearance 0.4.1, Blender 5.0.1, Three.js 0.187.0, 4 vCPU. Three dressed versions of e2e-01:
+the base (casual suit, short02), the field variant (ponytail01, badge, backpack, radio, wrist device) and the helmet
+run (work suit, helmet with the gold visor, chest light).
+
+| Run | View | Silhouette IoU | mean abs Δ (R/G/B) | luminance Three.js / Cycles |
+| --- | --- | --- | --- | --- |
+| e2e-01 | full front | 0.9950 | 4.35 (5.27/4.19/3.59) | 1.021 |
+| | full ¾ | 0.9946 | 5.73 | 1.040 |
+| | full back | 0.9949 | 2.52 | 0.978 |
+| | head front | 0.9982 | 5.94 | 1.044 |
+| | head ¾ | 0.9984 | 6.25 | 1.047 |
+| | head side | 0.9983 | 4.79 | 1.037 |
+| e2e-01-field | full front | 0.9948 | 4.48 | 1.023 |
+| | full ¾ | 0.9949 | 6.49 | 1.050 |
+| | full back | 0.9948 | 4.26 | 1.019 |
+| | head front | 0.9982 | 6.61 | 1.047 |
+| | head ¾ | 0.9979 | 7.09 | 1.061 |
+| | head side | 0.9938 | 6.01 | 1.064 |
+| e2e-01-helmet | full front | 0.9937 | 4.88 | 1.018 |
+| | full ¾ | 0.9938 | 5.27 | 1.024 |
+| | full back | 0.9939 | 2.93 | 1.015 |
+| | head front | 0.9989 | 4.44 | 1.012 |
+| | head ¾ | 0.9990 | 4.25 | 1.014 |
+| | head side | 0.9988 | 4.25 | 1.013 |
+
+Time per comparison (six views each side): Cycles 51–60 s, Three.js 8.1–9.5 s.
+
+**Reading the sheets.**
+
+- **Shape.** IoU 0.994–0.999 in every view: the GLB carries the same geometry, skinning and card alpha. The 0.5–0.6 %
+  missing on the full figures is the card-hair edge (alpha-tested at 0.4 against Cycles' soft edge) and the
+  anti-aliased outline.
+- **Skin.** Three.js draws skin 4–6 % brighter and flatter in the head views: no subsurface scattering, so no soft
+  red fill in the shadowed side of the nose, lips and ears. That is the largest share of the head-view difference.
+- **Card hair.** short02 is dark brown in both renderers (the Part III grey cap is gone). Ponytail01 shows no dark
+  seams in Three.js. The cost of alpha testing shows at the hairline: the edge of the scalp cards is hard and
+  jagged in Three.js where Cycles fades it. Visible in head close-ups; not visible in the full-figure views.
+- **Visor.** The gold-coated visor is dark from outside in both. Cycles shows the character's shoulder and strap
+  reflected in the lower visor; Three.js reflects only the uniform world, not the scene. The face behind the visor
+  is invisible in both at this light, by design of the preset ([EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md)).
+- **Garments.** The jeans, shirt graphic, work-suit denim and shoes match in colour within a few code values; the
+  difference images show them mostly as outlines.
+- **Equipment.** Box and cylinder parts on their presets match; the badge (on the shirt graphic) and the backpack of the field variant sit on
+  the chest and back in both (the comparison views use the bind pose).
+
+**What is not equal, and stays so.** Subsurface, soft card edges, scene reflections in the visor and the wear
+roughness are dropped in Three.js (table above). For a storyboard or preview pass that is acceptable. For a
+close-up hero shot, Cycles is the renderer of record.

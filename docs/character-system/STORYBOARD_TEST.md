@@ -124,6 +124,10 @@ by decoded pixels (`classifyRepeat`, tested).
 
 **Reading the frames.**
 
+- **Defect, F01:** the fingers of both hands go into the trouser legs. F01 is P0, the measurement pose, with the arms
+  straight down; the jeans are not pushed aside by the hands. It is measured (668 skin vertices inside the garment in
+  P0) and classified as unacceptable penetration in [VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md). It was not
+  hidden by changing F01's pose. No penetration is visible in the other five frames at this size.
 - The character reads the same in both renderers: hair, skin, garment colours and the graphic on the shirt.
 - The sit and the reach read as staged: the body sits on the seat with no gap, and the fingertips stop at the panel.
 - The glossy epoxy floor clips to white under the sun in F06 (Standard view transform, no tone mapping). That is the

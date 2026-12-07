@@ -13,27 +13,50 @@ Anything whose fix would change approved artistic content or identity was not ch
 
 | Issue | Classification | Cause | Status |
 | --- | --- | --- | --- |
-| short02 reads as a grey, shiny cap (e2e-01, e2e-02) | failure (material) | Part III's card-hair material | fixed by the `hair-cards` preset |
+| short02 reads as a grey, shiny cap (e2e-01, e2e-02) | failure (material) and an unset colour | stacked specular on card hair; the asset's own light ash-brown where the spec gives no hair colour | shine fixed by the `hair-cards` preset; e2e-01 now uses its spec colour; e2e-02's colour is an owner choice |
 | e2e-03's fringe covers an eye | fit; the occlusion is the asset's styling | bob01 is styled with a side-swept fringe | owner decision (O2/O4) |
 | ponytail dark seams | failure (Three.js draw order) | sorted blending of crossing cards | fixed: cards alpha-tested |
 | a heavy body reads broad, not heavy (e2e-02) | fit; a calibration question | `build` 0.85 gives BMI ≈ 28, waist/height 0.51 | owner decision (spec scale) |
 | the sit pose floats (no seat) | failure (staging) | the benchmark rendered no seat | fixed: seat from the posed body |
-| fingers inside the trouser leg (e2e-02) | unacceptable penetration (P0 only), hidden in the rendered views | the P0 arms against a broad hip and loose overalls; no body–garment collision | measured, not fixed: Stage 3 |
+| fingers inside the trouser leg (P0; reported on e2e-02, worse on e2e-01) | **unacceptable penetration**, visible on e2e-01 | P0 aims each arm straight down into the space of a loose trouser leg; no body–garment collision | measured, **not fixed**: owner decision and Stage 3 |
 
 ## short02: the grey cap
 
 **Seen.** In the Part III e2e sheet the short02 hair of e2e-01 and e2e-02 reads as a light grey, shiny cap in the
-studio portrait. The same hair in the appearance stage's own renders reads dark brown.
+studio portrait.
 
-**Cause.** Part III built the card-hair material from the item table: an estimated roughness of 0.45 and Blender's
-default specular (`Specular IOR Level` 0.5, F0 4 %). A card hair is many stacked alpha-cut layers. Each layer adds its
-own specular lobe under the studio key, and the sum whitens the dark texture. The MakeHuman `.mhmat` gives only a
-Phong `shininess` (0.96 for short02) and a specular colour of 0.05, which Part III did not use.
+**Two causes, measured apart.**
 
-**Fix.** Part IV gives every surface a look-library preset. `hair-cards@1.0.0` has roughness 0.62 and specular
-intensity 0.25 (level 0.125): "low, broad specular so stacked cards do not whiten".
+1. **Shine.** Part III built the card-hair material from the item table: an estimated roughness of 0.45 and
+   Blender's default specular (`Specular IOR Level` 0.5, F0 4 %). A card hair is many stacked alpha-cut layers. Each
+   layer adds its own specular lobe under the studio key, and the sum shows as white patches. The MakeHuman `.mhmat`
+   gives only a Phong `shininess` (0.96 for short02) and a specular colour of 0.05, which Part III did not use.
+2. **Colour.** Part III did not apply the spec's hair colour, so short02 kept its own texture: a light ash-brown
+   (mean sRGB #4b3c31 over the opaque texels). Under the studio key and the AgX view transform that renders at about
+   #8e7f71 and reads grey. Part IV applies the spec's hair colour by recolouring the texture by luminance
+   ([MATERIAL_ARCHITECTURE.md](MATERIAL_ARCHITECTURE.md#parametric-colour)).
 
-**Evidence.** See "Isolation test" below.
+**Fix.**
+
+- Every surface gets a look-library preset. `hair-cards@1.0.0` has roughness 0.62 and specular intensity 0.25 (level
+  0.125): "low, broad specular so stacked cards do not whiten".
+- e2e-01's spec sets the hair colour `#3b2a20`, which is now applied.
+- e2e-02's spec sets no hair colour, so it still shows the asset's own colour. Choosing one is an appearance choice
+  for the owner (O4); none was invented.
+
+**Isolation test.** A copy of e2e-01's Part IV `dressed.blend` with only the card-hair material set back to the Part
+III values (roughness 0.45, specular level 0.5), rendered by the same benchmark
+(`output/_isolation/hair-part3-bench`). Hair region of the studio portrait, 8-bit sRGB:
+
+| Build | mean RGB | 90th percentile luminance | pixels brighter than 170 |
+| --- | --- | --- | --- |
+| Part IV material, spec colour (e2e-01) | 123, 100, 87 | 139 | 5.2 % |
+| Part III material, spec colour (isolation) | 132, 113, 103 | 183 | 12.5 % |
+| Part IV material, no spec colour (e2e-02) | 142, 127, 113 | 165 | 7.9 % |
+
+So the preset more than halves the white patches. Most of the "grey" in Part III, though, was the uncoloured
+asset: e2e-02 with the new material is still lighter than e2e-01 with the old one. Before/after sheet:
+[benchmark/part4-before-after.jpg](benchmark/part4-before-after.jpg).
 
 ## e2e-03: the fringe over the eye
 
@@ -91,7 +114,7 @@ lowest point (contact, no gap), no wider than the thighs so that it does not swa
 posture and the storyboard's sit frame use it. The pose is not changed to meet it. On e2e-01 the seat top is at
 0.43 m.
 
-## Fingers inside the trouser leg
+## Fingers inside the trouser leg (P0)
 
 **Seen.** The e2e-02 left-hand close-up (P0) shows the fingers against the trouser leg of the work suit.
 
@@ -124,12 +147,30 @@ view the hand reads as resting against the leg. The side of the hand that is in 
 the rendered views shows the cloth cutting through a finger. The benchmark's hand close-up is a different case: it is
 taken from 60° off the front, and the hand only lies in front of the leg in perspective.
 
-**Classification.** At 13–16 mm the hand is not pressing the cloth (a few millimetres); it is inside the trouser leg.
-That is **unacceptable penetration**, limited to P0, and hidden in the views rendered here. A low front camera or
-motion past the hip would show it. The C10 poses have no hand contact.
+**e2e-01 is worse, and it shows.** The same check on e2e-01 (`male_casualsuit02`, the jeans and shirt) finds 668
+skin vertices inside the garment in P0, almost all of them fingers and metacarpals of both hands, against 2–4 in each
+C10 pose. Its P0 sleeve cuffs also let 24 forearm and wrist vertices through (up to 11.6 mm, 6.3 % of the covered
+skin against a 2 % limit): that is the C5 failure of e2e-01. The e2e-01 appearance was built before the depth was
+reported. The recolour build of the same body and garments, with the same fitted geometry, gives it: in P0, 668
+vertices, p90 13.7 mm, max 39.2 mm, which is at the 4 cm edge of the window the check looks in. In the dressed front view only thin
+slivers of the hands remain outside the jeans; in the side view the back half of the hand is in the trouser leg; in
+the storyboard's F01 the fingers of both hands disappear into the trouser legs.
+
+**Cause.** P0 is the measurement pose: the Three.js rig's rest pose, each arm segment aimed straight down. On a body
+whose hips are about as wide as its shoulders, the hand lands where a loose trouser leg is. Nothing moves the cloth
+out of the way: garments are fitted in the bind pose and follow the skeleton, with no collision against the body's own
+hands. The C10 `stand` pose (`arms_down` with the arms 5 % back and relaxed hands) clears the cloth: 3 skin vertices
+inside on e2e-01.
+
+**Classification.** At 13–16 mm (e2e-02) the hand is not pressing the cloth (a few millimetres); it is inside the
+trouser leg. That is **unacceptable penetration** in P0. On e2e-02 it is hidden in the rendered views; on e2e-01 it is
+visible in the dressed views and in storyboard frame F01, so **the P0 frames do not meet "no critical visual defects"**.
 
 **Not fixed, on purpose.**
 
 - Changing P0's arm angle changes the reference pose every measurement and identity uses.
+- Showing dressed characters in another pose than P0 (for instance `stand`) would change what the dressed sheets
+  and the storyboard's presentation frame show. That is the owner's choice, and it would not remove the P0 check.
 - Pushing the cloth out around the hand is a pose-dependent garment deformation: body–garment collision is Stage 3.
-- The thresholds were not touched, and the report keeps the number visible in every e2e run.
+- The thresholds were not touched, P0 stays among the checked poses, and the report keeps the numbers visible in
+  every e2e run.

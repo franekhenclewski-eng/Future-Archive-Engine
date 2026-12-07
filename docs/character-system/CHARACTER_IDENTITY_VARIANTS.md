@@ -111,6 +111,29 @@ The same dependencies are recorded on the artefacts themselves ([../GENERATION_I
 
 **Intentional or accidental.** An intentional change is in a variant field, or is declared. Anything else is drift.
 
+### Continuity across appearance versions and a recolour (Part IV)
+
+The persistent artefact index (`config/characters/artifacts.json`) splits each appearance fingerprint into a
+geometry layer (which items, fitted to which body) and a look layer (surface presets, colours, wear). Two checks on
+e2e-01, from the index:
+
+| Appearance record | Generator | Body | `layer:geometry` | `layer:look` | item hashes |
+| --- | --- | --- | --- | --- | --- |
+| `e2e-01@06263413489edea7` | 0.3.0 | `e2e-01-standard@7cd0bee390537942` | `b1781cc2375226ff` | `b1bbde489d6ab6c2` | casual suit, shoes01, short02: equal |
+| `e2e-01@707769406be402a8` | 0.4.0 | same | `b1781cc2375226ff` | `87d3dc2dbe4f5529` | equal |
+| `e2e-01@e5c476056eed6648` | 0.4.1 | same | `b1781cc2375226ff` | `87d3dc2dbe4f5529` | equal |
+| `e2e-01-recolour@8a49e54ac46f1285` | 0.4.1 | same | `b1781cc2375226ff` | `d42241f3def9cd01` | equal |
+
+- **Across versions.** The material work of Part IV (0.3.0 → 0.4.0) changed the look layer and left the geometry
+  layer as it was. 0.4.0 → 0.4.1 added UVs to equipment, which e2e-01 does not wear: both layers stay equal.
+- **Recolour** (`config/characters/e2e/recolour/e2e-01-recolour.json`): the same items with grey hair and darker
+  shoes. Only the look layer changed. The body, the items and their fitted geometry are the same, and so are the
+  fit checks (25 of 26 pass in both; the one failure is the same P0 check,
+  [VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md)).
+
+So a colour or material change is recognisable as a look change and does not count as drift of the person or the
+fit. A geometry change shows in `layer:geometry` even when the colours are the same.
+
 ## Limits
 
 - **Hair, facial hair and skin material are not in the appearance spec's item list.** The appearance stage takes its
