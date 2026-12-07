@@ -44,6 +44,35 @@ unless a new production names it, and refused in ARCHIVE productions.
 - Production Blender role moved to 5.0.1 (docs/BLENDER_ENVIRONMENT.md); 4.5.17 stays installable.
 - D3 accepted: option G (bloom input clamp) in `new-production@1.1.0`.
 
+### Follow-up, 2026-12-07 (still Part II, by the owner's decision; the "Stage 2 Part III" brief)
+All new tools are opt-in and outside production; ARCHIVE 001–003 unchanged. No acceptance threshold changed.
+C11 and C15 stay open (a person's review).
+- Generator `mh-skeletal@1.3.0`: proportioning weights smoothed at the neck and seat (`REST_SMOOTHING`; the skin
+  weights are untouched). C4 passes on all 11 bodies; C10
+  failures smaller on four bodies, still 8 of 9 fail (docs/character-system/C10_DEFORMATION_IMPROVEMENTS.md).
+- Compatibility: format round trips in Blender 5.0.1 and 4.5.17 and a Three.js probe (`character.ts exchange`),
+  docs/character-system/COMPATIBILITY_MATRIX.md.
+- Assets: catalogue, licence policy, provenance (SHA-256 per file read), safe import (nothing executed), adapter
+  architecture.
+- Appearance stage (`character.ts dress`): CC0 garments in layers, shoes, hair, skins and eyes fitted to a
+  generated body, checked in six poses; sockets measured on the outer surface; `dressed.blend` kept for rendering.
+- Object interaction spec and grasp engine (`character.ts grasp`): static grips solved for any measured hand.
+- Posture: its own spec layer (`posture.habitual`, fingerprinted outside the body) and static posture checks.
+- Identity: variant classification (variant / declared / drift), variant fingerprints, history, rollback,
+  dependency-aware invalidation, drift checks (`character.ts variant | history | rollback`).
+- Readiness: topology, UV and skinning measurements; visual benchmark with fixed views and regression comparison
+  (`character.ts benchmark`); anatomical diversity sweep.
+- End-to-end: 14-step run (`character.ts e2e`) on four new test characters in `config/characters/e2e/` (not
+  designs, not in ARCHIVE films) and controlled failures (`character.ts e2e-failures`).
+- Fix: an explicit `FAE_BLENDER` that does not exist or is not Blender is now an error, not a silent fallback to the
+  pinned Blender.
+- Fix (appearance 0.2.0): shoes are placed before garments (MakeHuman `z_depth`) and cover the legs, so a trouser leg
+  is fitted over a shoe's upper and checked against it in every pose. Found by the end-to-end run: shoes06 came
+  through the jeans of e2e-03 and no check saw it. Items under a garment are fitted against with their faces turned
+  away from the body (a shoe's lining faces the leg).
+- C5 and C10 in the character gate are judged from the generated body's measurements and the appearance checks when
+  they are given.
+
 ## 0.10.0 — Stage 2 Part I: universal character system foundations (unreleased)
 
 Nothing renders differently and no production reads the new modules. ARCHIVE 001–003 unchanged.

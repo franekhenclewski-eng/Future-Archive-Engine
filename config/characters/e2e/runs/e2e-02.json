@@ -1,0 +1,30 @@
+{
+  "schema": "0.1.0",
+  "id": "e2e-02",
+  "purpose": "substantially different proportions (tall, heavy, long arms); two clothing layers; integrated equipment sockets; two-handed grips",
+  "spec": "config/characters/e2e/e2e-02-tall-heavy.json",
+  "appearance": {
+    "id": "e2e-02",
+    "items": ["female_sportsuit01", "male_worksuit01", "shoes02", "short02"],
+    "skin": "middleage_african_female",
+    "eyes": "brownlight"
+  },
+  "grips": [
+    {
+      "object": "supply-crate",
+      "intent": "lift"
+    },
+    {
+      "object": "portable-analyser",
+      "intent": "operate"
+    },
+    {
+      "object": "tablet",
+      "intent": "present"
+    }
+  ],
+  "posture": {
+    "seatHeight": 0.45,
+    "ceiling": 2.2
+  }
+}

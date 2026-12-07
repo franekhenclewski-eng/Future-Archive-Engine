@@ -4,6 +4,10 @@ Six benchmark bodies, each generated from its own spec by the same generator, an
 the face and hand controls. They are **generated geometry**, not chosen finished models: every one is built from the
 CC0 base mesh by `mh-skeletal@1.2.0` in Blender 5.0.1, measured, judged and rendered by the same code.
 
+> **Part III.** All bodies were rebuilt with `mh-skeletal@1.3.0` ([C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md)).
+> Dressed versions, diversity sweeps and the end-to-end test characters are in [ANATOMICAL_DIVERSITY.md](ANATOMICAL_DIVERSITY.md)
+> and [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md).
+
 ```bash
 npx tsx src/cli/character.ts generate config/characters/benchmark/<id>.json --repeat
 ```

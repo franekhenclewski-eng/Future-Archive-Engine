@@ -1,0 +1,30 @@
+{
+  "schema": "0.1.0",
+  "id": "e2e-01",
+  "purpose": "standard proportions; one-handed grips; several static postures",
+  "spec": "config/characters/e2e/e2e-01-standard.json",
+  "appearance": {
+    "id": "e2e-01",
+    "items": ["male_casualsuit02", "shoes01", "short02"],
+    "skin": "young_caucasian_male",
+    "eyes": "brown"
+  },
+  "grips": [
+    {
+      "object": "flashlight",
+      "intent": "aim"
+    },
+    {
+      "object": "tablet",
+      "intent": "read"
+    },
+    {
+      "object": "equipment-case",
+      "intent": "carry"
+    }
+  ],
+  "posture": {
+    "seatHeight": 0.45,
+    "ceiling": 2.4
+  }
+}

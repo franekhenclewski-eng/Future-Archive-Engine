@@ -15,7 +15,7 @@
 import { hash16, type PhysicalValue } from '../../../core/generation/artifact.js';
 
 export const APPEARANCE_SCHEMA = '0.1.0';
-export const APPEARANCE_VERSION = '0.1.0';
+export const APPEARANCE_VERSION = '0.2.0';
 
 /** From the skin outwards. Hair is placed before headwear; a hat (shell) sits on the hair. */
 export const LAYERS = ['base', 'mid', 'outer', 'shell'] as const;
@@ -26,12 +26,14 @@ export interface CatalogItem {
   id: string;
   kind: ItemKind;
   layer: Layer;
-  /** MakeHuman z_depth (its own draw order; recorded, ours is `layer`) */
+  /** MakeHuman z_depth, its draw order: lower is nearer the skin. Items are placed in this order first (shoes 5 under
+   * trousers 50), then by `layer`. */
   zDepth: number;
   /** under assets/cache/makehuman/proxies */
   mhclo: string;
   material: { diffuse: string; normal?: string; alpha?: boolean; roughness: number };
-  /** body regions the item covers (for reports and the attachment points) */
+  /** body regions the item covers. Two items are fitted against each other only where their regions overlap: a shoe
+   * covers `legs` too, because its upper reaches the shin under the trouser hem. */
   covers: string[];
   licence: 'CC0-1.0';
   source: string;
@@ -70,9 +72,9 @@ export const APPEARANCE_CATALOG: CatalogItem[] = [
   item('female_elegantsuit01', 'garment', 'mid', 'clothes', 'female_elegantsuit01', { normal: true, roughness: 0.7, covers: ['torso', 'arms', 'legs'] }),
   item('male_casualsuit02', 'garment', 'mid', 'clothes', 'male_casualsuit02', { normal: true, covers: ['torso', 'arms', 'legs'] }),
   item('male_worksuit01', 'garment', 'outer', 'clothes', 'male_worksuit01', { normal: true, roughness: 0.85, covers: ['torso', 'arms', 'legs'] }),
-  item('shoes01', 'shoes', 'outer', 'clothes', 'shoes01', { normal: true, roughness: 0.5, covers: ['feet'], zDepth: 5 }),
-  item('shoes02', 'shoes', 'outer', 'clothes', 'shoes02', { roughness: 0.5, covers: ['feet'], zDepth: 5 }),
-  item('shoes06', 'shoes', 'outer', 'clothes', 'shoes06', { roughness: 0.5, covers: ['feet'], zDepth: 5 }),
+  item('shoes01', 'shoes', 'outer', 'clothes', 'shoes01', { normal: true, roughness: 0.5, covers: ['feet', 'legs'], zDepth: 5 }),
+  item('shoes02', 'shoes', 'outer', 'clothes', 'shoes02', { roughness: 0.5, covers: ['feet', 'legs'], zDepth: 5 }),
+  item('shoes06', 'shoes', 'outer', 'clothes', 'shoes06', { roughness: 0.5, covers: ['feet', 'legs'], zDepth: 5 }),
   {
     ...item('fedora01', 'headwear', 'shell', 'clothes', 'fedora', { normal: true, roughness: 0.75, covers: ['head'] }),
     material: { diffuse: 'clothes/fedora01/fedora_diffuse.png', normal: 'clothes/fedora01/fedora_normal.png', roughness: 0.75 },
@@ -202,6 +204,7 @@ export interface AppearanceRequestItem {
   kind: ItemKind;
   layer: Layer;
   order: number;
+  zDepth: number;
   mhclo: string;
   material: CatalogItem['material'];
   clearance: number;
@@ -274,6 +277,7 @@ export function appearanceRequest(spec: AppearanceSpec, body: BodyRef): Appearan
       kind: c.kind,
       layer: c.layer,
       order: i,
+      zDepth: c.zDepth,
       mhclo: c.mhclo,
       material: c.material,
       clearance: LAYER_CLEARANCE[c.kind === 'hair' ? 'hair' : c.layer].value,
@@ -315,7 +319,7 @@ export function appearanceRequestHash(req: AppearanceRequest): string {
 
 export interface LayerResolve {
   before: { inside: number; withinClearance: number; maxDepthMm: number };
-  after: { inside: number; withinClearance: number; maxDepthMm: number };
+  after: { inside: number; withinClearance: number; maxDepthMm: number; left?: Array<{ vertex: number; depthMm: number; lateralMm: number }> };
   moved: number;
   maxMoveMm: number;
 }

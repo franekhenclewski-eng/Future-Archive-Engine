@@ -4,6 +4,20 @@ What Part II does not do, or does only partly. Each item says how it was found a
 section lists what the follow-up work on 2026-12-06 closed or reduced, so that the remaining items can be read
 against it.
 
+## Closed or reduced in Stage 2 Part III (2026-12-07, generator 1.3.0)
+
+The items below the Part III table are kept as they were written, as the baseline. Read them against this table.
+What Part III leaves open is in [STAGE2_PART3_LIMITATIONS.md](STAGE2_PART3_LIMITATIONS.md).
+
+| Part II item | Now | Where |
+|---|---|---|
+| Age causes two C4 failures (bench-04, bench-06) | C4 passes on all 11 bodies; no threshold changed | [C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md) |
+| C10 fails for 8 of 9 bodies | still 8 of 9; smaller for four bodies (bench-04's seat and thigh fixed at the cause). The rest needs pose-space correctives (Stage 3) | [C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md) |
+| Posture is not built; it sat in `body.posture` | Posture is its own spec layer (`posture.habitual`) with its own fingerprint, outside the body. Static postures are checked (seat range, overhead reach). The habitual offsets are still not drawn | [POSTURE_SYSTEM.md](POSTURE_SYSTEM.md) |
+| No hair, no skin shading | CC0 hair, garments, shoes, skins and eyes fitted to generated bodies and checked in six poses (opt-in `character.ts dress`) | [CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md), [HAIR_APPEARANCE_SYSTEM.md](HAIR_APPEARANCE_SYSTEM.md) |
+| Generated characters had no end-to-end check | 14-step end-to-end run on four new test characters, with controlled failure cases | [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md) |
+| An explicit `FAE_BLENDER` that did not exist was skipped silently | Now an error naming it | [DETERMINISM_AND_RECOVERY.md](DETERMINISM_AND_RECOVERY.md) |
+
 ## Closed or reduced on 2026-12-06 (generator 1.2.0)
 
 | Was | Now | Where |
@@ -94,5 +108,5 @@ against it.
 
 - **GitHub webhooks could not be inspected.** `gh api repos/<owner>/<repo>/hooks` returns HTTP 403 ("Access to this
   GitHub API path is not permitted through this proxy"). This was checked at the start of Part II, at its end and
-  again on 2026-12-06. No webhook configuration was verified, and none is claimed. CI status was read through the
+  again on 2026-12-06 and 2026-12-07 (Part III). No webhook configuration was verified, and none is claimed. CI status was read through the
   Actions API.

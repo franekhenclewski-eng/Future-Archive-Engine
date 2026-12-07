@@ -54,6 +54,10 @@ export interface GeneratedVerdicts {
   geometryHash: string;
   c1: { pass: boolean; checks: Array<{ id: string; pass: boolean; measured: number; limit: string }> };
   c4: { pass: boolean; checks: Array<{ id: string; pass: boolean; measured: number; limit: string }> };
+  /** pose compatibility in the six reference poses (generator ≥ 1.2.0) */
+  c10?: { pass: boolean; checks: Array<{ id: string; pass: boolean; measured: number; limit: string }> };
+  /** the appearance stage's fit checks on this body (src/pipeline/appearance.ts), when it was dressed */
+  clothing?: { checks: Array<{ id: string; pass: boolean }> };
 }
 
 export interface GateOptions {
@@ -90,7 +94,15 @@ export function characterGate(a: CharacterAssembly, opts: GateOptions = {}): { r
   if (g) push('C4', g.c4.pass ? 'pass' : 'fail', g.c4.pass ? [`built geometry ${g.geometryHash}: ${g.c4.checks.map((c) => `${c.id} ${c.measured}`).join(', ')}`] : failedChecks(g.c4));
   else push('C4', 'not-measured', ['needs the built asset (character.ts generate)']);
   const layering = byArea('layering', 'component', 'palette', 'param', 'coverage', 'face');
-  push('C5', status(layering), layering.length ? layering : ['layers and regions consistent; fit needs built geometry']);
+  const fit = g?.clothing?.checks;
+  if (layering.length) push('C5', 'fail', layering);
+  else if (fit)
+    push(
+      'C5',
+      fit.every((c) => c.pass) ? 'pass' : 'fail',
+      fit.every((c) => c.pass) ? [`fitted and checked in the reference poses: ${fit.length} checks pass`] : fit.filter((c) => !c.pass).map((c) => `${c.id} failed`),
+    );
+  else push('C5', 'not-measured', ['layers and regions consistent; fit needs built geometry']);
   const sockets = byArea('socket');
   push('C6', status(sockets), sockets.length ? sockets : ['sockets consistent; attachment distance needs built geometry']);
   const mats = byArea('material');
@@ -111,7 +123,8 @@ export function characterGate(a: CharacterAssembly, opts: GateOptions = {}): { r
     holdErrors.length ? 'fail' : 'not-measured',
     holdErrors.length ? holdErrors : [...holdWarnings, opts.holds?.length ? `${opts.holds.length} hold(s) feasible for this hand; contact needs built hands` : 'no holds requested'],
   );
-  push('C10', 'not-measured', ['needs the built asset and the reference pose set']);
+  if (g?.c10) push('C10', g.c10.pass ? 'pass' : 'fail', g.c10.pass ? [`built geometry ${g.geometryHash}: ${g.c10.checks.length} pose checks within the reference`] : failedChecks(g.c10));
+  else push('C10', 'not-measured', ['needs the built asset and the reference pose set']);
   push('C11', 'needs-review', ['close-up sheet']);
   push('C12', stage1 ? 'not-measured' : 'blocked', [stage1 ? 'run the Stage 1 reference scenes with the character' : 'Stage 1 lighting and the human review (J) are not accepted yet']);
   push('C13', stage1 ? 'not-measured' : 'blocked', [stage1 ? 'run the parity suite on the character' : 'Stage 1 criterion J is open; known Three.js/Cycles gaps are documented']);

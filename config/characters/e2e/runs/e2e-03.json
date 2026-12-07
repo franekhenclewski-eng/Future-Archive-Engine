@@ -1,0 +1,30 @@
+{
+  "schema": "0.1.0",
+  "id": "e2e-03",
+  "purpose": "age-related configuration (74), small stature and hands, stooped habitual posture; precision grips",
+  "spec": "config/characters/e2e/e2e-03-senior-petite.json",
+  "appearance": {
+    "id": "e2e-03",
+    "items": ["female_casualsuit01", "shoes06", "bob01"],
+    "skin": "old_caucasian_female",
+    "eyes": "blue"
+  },
+  "grips": [
+    {
+      "object": "sample-vial",
+      "intent": "inspect"
+    },
+    {
+      "object": "access-card",
+      "intent": "show"
+    },
+    {
+      "object": "trigger-scanner",
+      "intent": "scan"
+    }
+  ],
+  "posture": {
+    "seatHeight": 0.45,
+    "ceiling": 2.0
+  }
+}

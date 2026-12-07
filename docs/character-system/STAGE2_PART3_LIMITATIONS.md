@@ -17,6 +17,32 @@ the step that would close it. Part II's list, with its history, is in
   - Closing it needs pose-space corrective shapes (Stage 3) ([C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md)).
   - No threshold was changed.
 
+## Found by the end-to-end run
+
+Evidence: [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md). Four new test characters went through all fourteen
+steps. None passes: every one fails C10, and the run found these defects.
+
+- **Shoes came through the trousers (fixed, appearance 0.2.0).** Shoes were placed last and against the feet only,
+  so a trouser leg was never fitted over a shoe's upper and no check compared them. On e2e-03 this showed as light
+  patches on both shins. Shoes are now placed first (MakeHuman `z_depth`) and cover the legs; the trouser leg is
+  fitted over them and `<shoe>.under.<garment>.<pose>` checks it in every pose. The fit now sees every item under a
+  garment with its faces turned away from the body: a shoe's lining faces the leg, and with its own orientation a
+  few hem vertices were pushed back and forth between lining and upper.
+- **The ankle joint is not placed where the plan puts it.** The generator matches stature, eye and shoulder height
+  and the segment lengths, but the ankle (`lowerleg02` tail) lands −2.3 to +14.0 mm from the planned height on the
+  20 bodies built so far. No check compares the two. On e2e-03 (1.53 m, smallest feet, age 74) it is 14 mm high,
+  and the built ankle ratio 0.0514 fails C1's plausibility range (≤ 0.05) although the planned 0.0423 is inside it.
+  Closing it: a planned-versus-built ankle check in C1 and the ankle in the proportioning solve (a generator change,
+  which re-baselines every body).
+- **C4 fails again at age 74 with a petite head.** Two eye–skin intersections the unproportioned fit does not have
+  (`proxy.eyes.skinIntersections.new` = 2). Part III's C4 fix covered the benchmark ages; this combination was not
+  in the set.
+- **The spec's hair colour is not applied.** The hair item keeps its asset texture (owner decision O2): short02
+  renders as a grey, shiny cap on e2e-01 and e2e-02, whatever the spec says.
+- **A heavy build does not read heavy in the renders.** e2e-02 (build 0.85) looks broad, not heavy, in work clothes.
+  Judging it is part of the owner's visual review (C11).
+- **Seated renders float.** The sit pose is rendered without a seat.
+
 ## Compatibility
 
 Evidence: [COMPATIBILITY_MATRIX.md](COMPATIBILITY_MATRIX.md).
@@ -46,7 +72,8 @@ Evidence: [ASSET_VALIDATION.md](ASSET_VALIDATION.md), [ASSET_LICENSES.md](ASSET_
 Evidence: [CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md), [HAIR_APPEARANCE_SYSTEM.md](HAIR_APPEARANCE_SYSTEM.md),
 [SKIN_FACIAL_APPEARANCE.md](SKIN_FACIAL_APPEARANCE.md).
 
-- **Garments are skinned, not simulated.** They do not drape, fold or slide.
+- **Garments are skinned, not simulated.** They do not drape, fold or slide. A hand at the side rests inside the
+  trouser leg (reported as `contactInside`, not judged).
   - Poke-through in skinned poses is measured and reported, not corrected.
   - Clearances are estimates.
 - **Hair is card hair from the pack.**
@@ -85,7 +112,8 @@ Evidence: [TOPOLOGY_UV_DEFORMATION_READINESS.md](TOPOLOGY_UV_DEFORMATION_READINE
 
 - **Measured, not changed.** No re-topology and no corrective shape was made. Adding edge loops to the base mesh would
   break every proxy, garment and target that shares its topology.
-- **The asset pack has no normal maps.** Tangent and normal-map conventions are unchecked because nothing uses them.
+- **Normal maps reach Cycles only.** The garments, shoes and hair use the pack's normal maps in `dressed.blend`; the
+  GLB carries base colour only. Tangent and green-channel conventions are unchecked.
 
 ## Visual benchmark
 

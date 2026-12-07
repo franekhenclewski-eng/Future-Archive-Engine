@@ -68,6 +68,24 @@ describe('appearance catalog and request', () => {
     expect(appearanceRequest(SPEC, { ...BODY, geometryHash: 'def' }).requestHash).not.toBe(a.requestHash);
     expect(appearanceRequest({ ...SPEC, items: SPEC.items.slice(0, 3) }, BODY).requestHash).not.toBe(a.requestHash);
   });
+
+  it('shoes are fitted before the trousers, which lie over their uppers (MakeHuman z_depth)', () => {
+    // found by the end-to-end run: shoes06's upper came through the jeans, because shoes were placed last and only
+    // against the feet, so neither the fit nor the layer checks saw the trouser leg over them
+    const r = appearanceRequest({ id: 'x', items: ['female_casualsuit01', 'shoes06', 'bob01'] }, BODY);
+    // the order appearance_gen.py places items in: hair first, then z_depth, then layer, then the spec's order
+    const layers = ['base', 'mid', 'outer', 'shell'];
+    const placed = [...r.items].sort((a, b) => Number(a.kind !== 'hair') - Number(b.kind !== 'hair') || a.zDepth - b.zDepth || layers.indexOf(a.layer) - layers.indexOf(b.layer) || a.order - b.order);
+    expect(placed.map((i) => i.id)).toEqual(['bob01', 'shoes06', 'female_casualsuit01']);
+    for (const shoe of APPEARANCE_CATALOG.filter((c) => c.kind === 'shoes'))
+      for (const g of APPEARANCE_CATALOG.filter((c) => c.kind === 'garment')) {
+        expect(shoe.zDepth).toBeLessThan(g.zDepth);
+        expect(
+          shoe.covers.some((x) => g.covers.includes(x)),
+          `${shoe.id} under ${g.id}`,
+        ).toBe(true);
+      }
+  });
 });
 
 describe('appearance checks', () => {

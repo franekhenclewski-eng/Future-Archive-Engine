@@ -1,0 +1,59 @@
+{
+  "schema": "1.1.0",
+  "identity": {
+    "id": "e2e-03-senior-petite",
+    "name": "e2e-03-senior-petite",
+    "version": "0.1.0"
+  },
+  "narrative": {
+    "role": "End-to-end test subject",
+    "occupation": "Pipeline validation",
+    "description": "Small older adult: short stature, slight build, small hands, aged surface. Test subject for the Stage 2 end-to-end run: not a character design, not for ARCHIVE 001-003."
+  },
+  "body": {
+    "height": 1.53,
+    "build": 0.3,
+    "muscularity": 0.25,
+    "frame": 0.3,
+    "skeletalForm": 0,
+    "age": 74,
+    "variation": {
+      "handSize": -1.0,
+      "footSize": -0.8,
+      "headSize": 0.5
+    }
+  },
+  "head": {
+    "face": "visible",
+    "skin": {
+      "tone": "#e0bfa6"
+    }
+  },
+  "wardrobe": [
+    {
+      "component": "outfit-civilian@1.0.0",
+      "colors": {
+        "primary": "#5d6670",
+        "secondary": "#3b4149",
+        "accent": "#9aa3ab",
+        "trousers": "#33373d",
+        "boots": "#1e2024"
+      }
+    }
+  ],
+  "equipment": [
+    {
+      "component": "gear-glasses@1.0.0"
+    },
+    {
+      "component": "gear-lanyard@1.0.0"
+    }
+  ],
+  "posture": {
+    "habitual": "stooped"
+  },
+  "generation": {
+    "seed": 303,
+    "generator": "1.1.0"
+  }
+}

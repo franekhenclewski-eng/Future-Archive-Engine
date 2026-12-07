@@ -82,10 +82,12 @@ reports.
 
 ## Not covered
 
-- **Tangents and normal-map conventions.** The pack has no normal maps (`normalMap: false` on every material), so
-  there is nothing to check yet. A future normal map needs:
+- **Tangents and normal-map conventions.** In `dressed.blend` the garments, shoes and hair use MakeHuman's normal
+  maps (e2e-01: `male_casualsuit02_normal.png` 4096², `shoes01_normal.png`, `short02_normal.png`). The body, eyes,
+  teeth and tongue have none. The exported GLB carries base colour only, so it reports `normalMap: false` on every
+  material (an earlier version of this page took that for the pack). Not checked yet:
   - MikkTSpace tangents, which both Blender and Three.js use;
-  - a check of the green-channel convention (OpenGL, Y+).
+  - the green-channel convention of the pack's maps (OpenGL, Y+), which matters once the GLB carries them.
 - **Texture resolution.** Texture sizes are listed, but no rule ties pixels to on-screen size yet.
 - **Material behaviour across renderers** is the exchange matrix's material rows plus the visual benchmark's GLB
   finding: the GLB carries base colour only.

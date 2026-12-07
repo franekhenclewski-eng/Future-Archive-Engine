@@ -1,0 +1,22 @@
+{
+  "schema": "0.1.0",
+  "id": "e2e-01-field",
+  "purpose": "variant of e2e-01: hair, posture and equipment change; body and face must not drift",
+  "spec": "config/characters/e2e/e2e-01-standard-field.json",
+  "base": "config/characters/e2e/e2e-01-standard.json",
+  "appearance": {
+    "id": "e2e-01-field",
+    "items": ["male_casualsuit02", "shoes01", "ponytail01"],
+    "skin": "young_caucasian_male",
+    "eyes": "brown"
+  },
+  "grips": [
+    {
+      "object": "flashlight",
+      "intent": "aim"
+    }
+  ],
+  "posture": {
+    "seatHeight": 0.45
+  }
+}

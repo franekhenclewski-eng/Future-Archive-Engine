@@ -53,12 +53,12 @@ async function shotStats(file: string, name: string): Promise<Stats> {
   return { name, mean: mean.map((v) => Math.round(v * 1000) / 1000) as [number, number, number], thumb, thumbSize: THUMB };
 }
 
-/** A labelled grid of every shot (9 per row). */
-export async function contactSheet(dir: string, names: string[], out: string, title: string): Promise<void> {
+/** A labelled grid of every shot (9 per row unless `perRow` is given). */
+export async function contactSheet(dir: string, names: string[], out: string, title: string, perRow = 9): Promise<void> {
   const font = path.join(paths.fonts, 'JetBrainsMono-Bold.ttf');
   const w = 200;
   const h = 300;
-  const cols = Math.min(9, names.length);
+  const cols = Math.min(perRow, names.length);
   const rows = Math.ceil(names.length / cols);
   const chains = names.map((n, i) => `[${i}]scale=${w}:${h},drawtext=fontfile=${font}:text='${n}':x=4:y=4:fontsize=11:fontcolor=white:box=1:boxcolor=black@0.6[s${i}]`);
   const layout = names.map((_n, i) => `${(i % cols) * w}_${Math.floor(i / cols) * h}`).join('|');

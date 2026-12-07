@@ -8,6 +8,8 @@
  *   npx tsx src/cli/character.ts grasp <object> <intent> [handLength]        experimental: solve a static grasp
  *   npx tsx src/cli/character.ts exchange <body-dir> [--out=<dir>]           format round trips (Blender, Three.js)
  *   npx tsx src/cli/character.ts benchmark <model> [--out=<dir>] [--quick] [--reference=<run>]   visual benchmark views + readiness
+ *   npx tsx src/cli/character.ts e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark>]   end-to-end run (14 steps)
+ *   npx tsx src/cli/character.ts e2e-failures <spec.json>                   the controlled failure cases
  *
  * Exit code 1 when a spec has structural errors. Nothing here renders, writes or changes a production.
  */
@@ -18,6 +20,7 @@ import { generateBody, generationDir } from '../pipeline/body-generation.js';
 import { dressBody } from '../pipeline/appearance.js';
 import { runExchange } from '../pipeline/exchange.js';
 import { runVisualBenchmark } from '../pipeline/visual-benchmark.js';
+import { e2eFailureCases, runCharacterE2E } from '../pipeline/character-e2e.js';
 import { Logger } from '../core/logger.js';
 
 const { characterGate, fromLegacy, holdIssues, parseCharacterSpec, PROPS, REFERENCE_HAND, resolve, toLegacy, legacyIssues } = characterSystem;
@@ -98,6 +101,26 @@ else if (cmd === 'generate' && rest[0]) {
       console.error(e instanceof Error ? e.message : e);
       process.exit(1);
     });
+} else if (cmd === 'e2e' && rest[0]) {
+  runCharacterE2E(rest[0], { outDir: rest.find((a) => a.startsWith('--out='))?.slice(6), reference: rest.find((a) => a.startsWith('--reference='))?.slice(12), log: new Logger('e2e') })
+    .then((r) => {
+      console.log(`${r.run.id} (${r.character.id}@${r.character.version}): ${r.verdict} in ${r.seconds} s`);
+      for (const s of r.steps) {
+        console.log(`${String(s.n).padStart(2)} ${s.step.padEnd(36)} ${s.status}`);
+        for (const e of s.evidence) console.log(`     ${e}`);
+      }
+      if (r.gate) console.log(`gate ${r.gate.verdict}: ${r.gate.summary}`);
+      if (r.verdict === 'fail') process.exitCode = 1;
+    })
+    .catch((e) => {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(1);
+    });
+} else if (cmd === 'e2e-failures' && rest[0]) {
+  e2eFailureCases(rest[0]).then((cases) => {
+    for (const c of cases) console.log(`${c.clear ? 'clear  ' : 'UNCLEAR'} ${c.case}: ${c.error}`);
+    if (cases.some((c) => !c.clear)) process.exitCode = 1;
+  });
 } else if (cmd === 'variant' && rest[0] && rest[1]) {
   const load = (f: string) => parseCharacterSpec(JSON.parse(fs.readFileSync(f, 'utf8')));
   const r = characterSystem.variantReport(load(rest[0]), load(rest[1]));
@@ -145,7 +168,7 @@ else if (cmd === 'generate' && rest[0]) {
     }
 } else {
   console.error(
-    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | legacy <character-id> | props [handLength]',
+    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark dir>] | e2e-failures <spec.json> | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | legacy <character-id> | props [handLength]',
   );
   process.exitCode = 2;
 }

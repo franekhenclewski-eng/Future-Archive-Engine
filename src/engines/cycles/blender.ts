@@ -49,7 +49,8 @@ function candidates(cfg: RenderConfig, env: NodeJS.ProcessEnv, pinnedDir: string
 
 /**
  * The Blender of a role (config/blender.json): an explicit choice (FAE_BLENDER, `cycles.blender`) is taken as it is,
- * as long as it meets `cycles.minVersion`; otherwise only the role's pinned version is accepted, wherever it is
+ * as long as it meets `cycles.minVersion`, and an explicit choice that is missing or unusable gives null (no silent
+ * fallback to another Blender); otherwise only the role's pinned version is accepted, wherever it is
  * installed. A newer or older Blender found on the machine is reported in `tried`, never used silently: every
  * recorded Cycles output belongs to one version. Null with the reasons when nothing qualifies.
  */
@@ -58,6 +59,10 @@ export function findBlender(cfg: RenderConfig, env: NodeJS.ProcessEnv = process.
   const pin = blenderForRole(role);
   const explicit = new Set([env.FAE_BLENDER, cfg.cycles.blender !== 'auto' ? cfg.cycles.blender : undefined].filter(Boolean) as string[]);
   const seen = new Set<string>();
+  // an explicit choice that cannot be used is an error, not a reason to take another Blender silently
+  for (const p of explicit) {
+    if (!fs.existsSync(p)) return { install: null, tried: [`${p} (${p === env.FAE_BLENDER ? 'FAE_BLENDER' : 'cycles.blender'}): does not exist`], pinned: pin.version };
+  }
   for (const p of candidates(cfg, env, pin.dir)) {
     if (seen.has(p) || !fs.existsSync(p)) continue;
     seen.add(p);
@@ -65,10 +70,12 @@ export function findBlender(cfg: RenderConfig, env: NodeJS.ProcessEnv = process.
     const v = parseBlenderVersion(r.stdout ?? '');
     if (!v) {
       tried.push(`${p}: no version output`);
+      if (explicit.has(p)) return { install: null, tried, pinned: pin.version };
       continue;
     }
     if (!versionAtLeast(v, cfg.cycles.minVersion)) {
       tried.push(`${p}: ${v} < ${cfg.cycles.minVersion}`);
+      if (explicit.has(p)) return { install: null, tried, pinned: pin.version };
       continue;
     }
     if (!explicit.has(p) && v !== pin.version) {

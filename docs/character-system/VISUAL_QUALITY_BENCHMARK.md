@@ -118,6 +118,9 @@ These are working observations from the first runs. They are not a judgement of 
 3. **Shared and mirrored UVs** in the MakeHuman assets: shoes (all triangles overlap their mirror), teeth, eyes and
    lashes. This is correct for the pack's textures; it blocks painting unique detail.
 
+The benchmark is step 12 and step 14 of the end-to-end run, which renders it for four new test characters
+([END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md)).
+
 ## For the owner's review (C11, C15)
 
 To review a character:

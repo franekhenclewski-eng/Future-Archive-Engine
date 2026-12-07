@@ -39,6 +39,17 @@ spec's stature must match the character height within 5 mm, a body failing C1 or
 Three.js draws it only through the shared identity model. Never in ARCHIVE 001–003 (the validator refuses it);
 the test scene is `testbeds/testbed-generated-body`. docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md.
 
+**Stage 2 Part III tools (opt-in, outside production).** All `npx tsx src/cli/character.ts …`:
+`dress <body-dir> <appearance.json>` fits CC0 garments, hair, skin and eyes to a generated body and checks them in
+six poses; `grasp <object> <intent> [handLength]` solves a static grip; `exchange <body-dir>` runs the format round
+trips and the Three.js probe; `benchmark <body.blend|dressed.blend>` renders the fixed views and measures topology,
+UV and skinning readiness (`--reference=<run>` compares, never overwrites); `variant <base> <variant>`,
+`history <spec> --record`, `rollback <spec> <version>` manage variants and versions; `e2e <run.json>` takes one
+character through all 14 steps (configs in `config/characters/e2e/runs/`) and `e2e-failures <spec>` the controlled
+failures. Habitual posture is the top-level `posture.habitual`, never a change to the body; `check` prints the posture
+checks (seat range, overhead reach). The e2e and benchmark characters are test subjects: never put them in ARCHIVE
+001–003. Visual quality (C11, C15) stays a person's call. docs/character-system/END_TO_END_VALIDATION.md.
+
 **Reach.** Characters do not step or bend into a target. A `press` / `reach` / `type` target must be within the
 arm: standing, the shoulder is at about 0.81 × height and arm + hand about 0.41 × height (measured on the
 cinematic rig; `src/pipeline/staging.ts`); a seated character's shoulder comes from `seatedShoulder()`

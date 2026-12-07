@@ -1,0 +1,207 @@
+# End-to-end validation
+
+Stage 2 Part III (brief §14). Separate module tests do not show that the character pipeline works as one system.
+This run takes new characters from a specification through all fourteen steps, on one machine, with the real
+tools: Blender 5.0.1, CPU Cycles, the Three.js probe. It also runs the controlled failures. Every number below
+comes from a run on 2026-12-07 (generator 1.3.0, appearance 0.2.0, benchmark 0.1.0, 4 vCPU).
+
+The four characters are **test subjects, not character designs**. They are not approved and must never appear in
+ARCHIVE 001–003; a test checks that no production spec names them. **C11 and C15 are not accepted**: the renders
+wait for the owner's review.
+
+```bash
+npx tsx src/cli/character.ts e2e config/characters/e2e/runs/<run>.json [--out=<dir>] [--reference=<earlier benchmark dir>]
+npx tsx src/cli/character.ts e2e-failures config/characters/e2e/e2e-01-standard.json
+```
+
+Code: `src/pipeline/character-e2e.ts` (runner, verdict, failure cases), `src/cli/character.ts`. Tests:
+`tests/character-e2e.test.ts`. A run writes `output/_characters/e2e/<run>/e2e-report.json`, the benchmark renders
+in `benchmark/` and the exchange results in `exchange/`.
+
+## The fourteen steps
+
+| # | Step | What runs | Status rule |
+|---|---|---|---|
+| 1 | Specification | spec 1.1.0 parsed and resolved; identity and appearance fingerprints | fail on a parse or resolve error |
+| 2 | Procedural generation | `mh-skeletal@1.3.0` in Blender 5.0.1, from the body request | fail if no body |
+| 3 | Anatomy | C1 (40 checks), C4 (13), C10 (24) on the built geometry | fail if any fails |
+| 4 | Head, face, hands, feet | head, hand and foot measurements; hand fingerprints; C1 regional checks | fail if a regional check fails |
+| 5 | Hair and appearance | hair fit (coverage, clipping per pose), skin, eyes | fail on a hair check; limitation for the GLB |
+| 6 | Clothing and layers | fit, layer resolve, poke-through in six poses | fail on a fitted-state check; limitation for skinned-pose failures (`clothingStatus`) |
+| 7 | Equipment and attachment | the spec's equipment slots; sockets measured on what the body wears | limitation: no equipment meshes |
+| 8 | Grasp | each grip solved with the hand measured on this body (`handFromMeasurements`) | fail if infeasible; limitation: not drawn |
+| 9 | Identity and variant | layer fingerprints; for a variant, `variantReport` and `generationDrift` against the base | fail on an invalid variant or drift |
+| 10 | Static posture | seat range, overhead reach against the run's ceiling, habitual posture | fail on an unsupported posture |
+| 11 | Topology, UV, deformation readiness | readiness rules on `dressed.blend` | limitation for READY WITH LIMITATIONS |
+| 12 | Blender rendering | the 27 benchmark views | fail if a view is missing |
+| 13 | Three.js | `runExchange`: format round trips and the Three.js probe on the body GLB | limitation for VERIFIED WITH LIMITATIONS |
+| 14 | Visual benchmark | contact sheet; comparison with `--reference` | always `review`: a person judges it |
+
+The verdict is `fail` if any step fails, else `pass-with-limitations` if any step is a limitation or review, else
+`pass`. The report also carries the C1–C15 gate (`characterGate`) with the built body's C1, C4, C10 and the
+appearance checks as C5.
+
+## The characters and what they cover
+
+| Run | Spec | Body | Appearance | Grips | Posture |
+|---|---|---|---|---|---|
+| e2e-01 | `e2e-01-standard` | 1.75 m, build 0.45, skeletal form 0.7, age 34, seed 301 | male_casualsuit02, shoes01, short02; young_caucasian_male, brown | flashlight aim, tablet read, equipment-case carry (one hand) | upright; seat 0.45 m, ceiling 2.4 m |
+| e2e-01-field | `e2e-01-standard-field`, variant of e2e-01 | same body | the same, hair ponytail01 | flashlight aim | relaxed; badge and backpack |
+| e2e-02 | `e2e-02-tall-heavy` | 1.93 m, build 0.85, frame 0.85, long arms, short legs, wide waist, age 47, seed 302 | female_sportsuit01 (base) + male_worksuit01 (outer), shoes02, short02; middleage_african_female, brownlight | supply-crate lift, portable-analyser operate, tablet present (two hands) | relaxed; seat 0.45 m, ceiling 2.2 m; tool belt and radio |
+| e2e-03 | `e2e-03-senior-petite` | 1.53 m, build 0.3, skeletal form 0, small hands and feet, age 74, seed 303 | female_casualsuit01, shoes06, bob01; old_caucasian_female, blue | sample-vial inspect (precision), access-card show (lateral), trigger-scanner scan | stooped; ceiling 2.0 m; glasses and lanyard |
+
+Coverage of §14, checked by `tests/character-e2e.test.ts`:
+
+- standard proportions: e2e-01;
+- substantially different proportions: e2e-02 and e2e-03 (0.40 m apart in stature);
+- several clothing layers: e2e-02 (base and outer garment);
+- integrated equipment: equipment slots on all four, sockets measured on each body (no equipment meshes exist);
+- one-handed grips: e2e-01, e2e-03; two-handed grips: e2e-02;
+- an age-related configuration: e2e-03 (74);
+- several static postures: upright, relaxed and stooped habitual postures; stand, sit, reach and overhead in C10
+  and the clothing checks; sit, stand and overhead rendered;
+- a variant: e2e-01-field (hair declared as the variant change).
+
+Every report carries the source spec, its version, seed and generator, the provider and Blender versions, the layer
+fingerprints, the geometry measurements, topology and UV results, the gate, the asset sources with licence and
+SHA-256 of each file read, the exchange results and the renders.
+
+## Results
+
+Verdict of every run: **fail**. No new character passes C10, and two other steps found real defects. The pipeline
+itself ran end to end every time: no stage crashed, every step produced its evidence, and the failures are measured
+results, not errors.
+
+| Step | e2e-01 | e2e-01-field | e2e-02 | e2e-03 |
+|---|---|---|---|---|
+| 1 spec | pass | pass | pass | pass |
+| 2 generation | pass | pass (body identical to e2e-01) | pass | pass |
+| 3 anatomy | **fail**: C10 18/24 | **fail**: C10 18/24 | **fail**: C10 20/24 | **fail**: C1 39/40, C4 12/13, C10 17/24 |
+| 4 head, hands, feet | pass | pass | pass | pass |
+| 5 hair, appearance | limitation | limitation | limitation | limitation |
+| 6 clothing | **fail**: 14/15 (fitted state) | **fail**: 14/15 (fitted state) | limitation: 21/34 | limitation: 10/15 |
+| 7 equipment | limitation | limitation | limitation | limitation |
+| 8 grasp | limitation (3/3 plausible) | limitation (1/1) | limitation (3/3) | limitation (3/3) |
+| 9 identity, variant | pass | pass (valid variant, no drift) | pass | pass |
+| 10 posture | limitation | limitation | **fail**: reach above the run's ceiling | limitation |
+| 11 readiness | limitation | limitation | limitation | limitation |
+| 12 Blender | pass (27 views) | pass | pass | pass |
+| 13 Three.js | limitation | limitation | limitation | limitation |
+| 14 visual | review | review | review | review |
+| gate (C1–C15) | C1, C4 pass; C5, C10 fail | C1, C4 pass; C5, C10 fail | C1, C4 pass; C5, C10 fail | C1, C2, C4, C5, C10 fail |
+| wall time | 226 s | 220 s | 209 s | 223 s |
+
+Wall times are with the body cached (a body takes 33–66 s more); about two thirds of each run is the 27 Cycles views.
+
+### e2e-01: standard proportions, one-handed grips
+
+- **Body** (geometry `7c753b7d041594c9`): C1 40/40 and C4 13/13 pass. C10 fails 6 of 24 checks, all small: new
+  self-intersections a few above the unproportioned reference (stand 267 vs 265, sit 331 vs 325, reach 221 vs 220,
+  overhead 219 vs 218) and 11 folded faces in sit (reference 9).
+- **Head, hands, feet:** head 0.233 m high, eye height 1.640 m; hand 0.2015 m; foot 0.264 m; 9/9 regional checks.
+- **Clothing:** casual suit and shoes01, 14/15 checks. The fail is new with the shoe fix: one trouser hem vertex lies
+  1.7 mm inside the shoe's upper after the layer resolve (`male_casualsuit02.inside`), where the resolve cannot settle
+  it. Before the fix the same check did not compare trousers with shoes at all. Measured on `dressed.blend`,
+  appearance 0.1.0 had 12 trouser vertices inside shoes01 (up to 5.7 mm), unchecked; 0.2.0 has 2.
+- **Grips:** flashlight aim (cylindrical, right hand), tablet read (flat on the back face), equipment case carry
+  (hook on the handle): all plausible for this hand.
+- **Posture:** sits on 0.15–0.66 m seats (0.45 m: hip 0.534 m, knee 87°); raised hand 2.10 m, under the 2.4 m ceiling.
+- **Readiness:** coarsest regions shoulder 1.69×, hip 1.98×, knee 2.05× the body's mean edge length; shoes01 has
+  1660 flipped UV triangles; 1859 vertices had more than 4 influences before the GLB's limit.
+- **Three.js:** geometry round trip within 0.009 mm; four-influence linear skinning against Blender's
+  dual-quaternion pose p99 5.1 mm, max 13.5 mm.
+
+### e2e-01-field: a variant of e2e-01
+
+- **Variant:** valid; the only declared change is `head.hair.style` (`variantChanges: ["hair"]`); variant fingerprint
+  `785f6e6bc4a0af22`.
+- **No drift:** body geometry and head proxies are identical to the base (`7c753b7d041594c9`). The invalidation is
+  conservative: a head-layer change lists the body as invalidated, and the rebuild shows the body unchanged.
+- **Hair:** ponytail01 covers 73 % of the scalp (limit 60 %). In the top portraits, dark seams between the hair cards
+  run across the top of the head, with a bright highlight beside them. 40 coincident vertices in the hair mesh.
+- Everything else as e2e-01.
+
+### e2e-02: tall, heavy, two layers, two-handed grips
+
+- **Body** (`3d734cdebfe56823`): C1 40/40, C4 13/13. C10 fails 4 of 24 on edge stretch, not intersections: longest
+  edge 1.21× the reference in P0, 1.24× in walk, 1.29× in sit (limit 1.15×); shortest edge in sit 0.75× (limit 0.85×).
+  The long-arm and wide-waist variations stretch the coarse shoulder and hip regions.
+- **Head, hands, feet:** eye height 1.810 m; hand 0.2405 m; foot 0.293 m.
+- **Clothing:** sports suit (base) under work suit (outer), shoes02: 21/34. Every fitted-state check passes. Failing:
+  skin through the sports suit in all five skinned poses (8.7–15.2 %), skin through the work suit (4.1–7.5 %), the
+  sports suit through the work suit in sit (7.0 %), stand and walk (2.1 %, limit 2 %). The shoe stays under both
+  trouser legs in all six poses.
+- **Grips:** supply crate lift (both hands hooked on the bars), portable analyser operate (both handles), tablet
+  present (edge pinch, both hands): all plausible.
+- **Posture:** sits on 0.15–0.72 m seats; the raised hand reaches 2.38 m, so the arms-raised posture is refused under
+  the run's 2.2 m ceiling. That is the check working: the ceiling was set to test it.
+- **Readiness:** work suit knee region 1.82×; body shoulder 1.79×, hip 1.90×.
+- **Three.js:** geometry within 0.012 mm; skinning p99 6.5 mm, max 17.4 mm against dual quaternion.
+
+### e2e-03: 74 years, petite, precision grips
+
+- **Body** (`202d1627535ecd4e`): three gates fail.
+  - C1: the built ankle ratio is 0.0514, above the plausible 0.05. Planned 0.0423; the ankle was built 14 mm higher
+    than planned (see "Defects found").
+  - C4: two eye–skin intersections that the unproportioned fit does not have.
+  - C10: 7 of 24, new self-intersections well above the reference (stand 368 vs 260, sit 396 vs 302, P0 1708 vs
+    1574) and 16 folded faces overhead (reference 14).
+- **Head, hands, feet:** eye height 1.430 m; hand 0.153 m; foot 0.219 m.
+- **Hair:** bob01 covers 98 % of the scalp; 18 vertices clip the head in one pose (within 1 %). Its fringe covers the
+  right eye. 225 coincident vertices.
+- **Clothing:** female casual suit and shoes06, 10/15. Every fitted-state check passes; skin pokes through the shirt
+  at 2.8–4.5 % in the five skinned poses. The jeans now lie over shoes06 in all six poses (0 %).
+- **Grips:** sample vial inspect (precision), access card show (lateral pinch), trigger scanner scan (handle grip):
+  plausible for the smallest hand of the set (0.153 m).
+- **Posture:** stooped, eye height about 1.399 m (1.430 m upright); sits on 0.15–0.56 m; raised hand 1.79 m.
+- **Readiness:** hip 2.17×, knee 1.96×; shoes06 UVs fully overlapping (1532 flipped triangles).
+- **Three.js:** geometry within 0.009 mm; skinning p99 3.9 mm, max 10.7 mm.
+
+### What the renders show
+
+Sheet: [benchmark/e2e-characters.jpg](benchmark/e2e-characters.jpg). Six of the 27 views of each character: front,
+portrait, left hand, feet, seated, wireframe. These are observations to help the owner's review. They are not a
+verdict on C11 or C15.
+
+- The shoes now sit under the trouser hems. In the first e2e-03 renders, the upper of shoes06 came through the jeans
+  as light patches on both shins.
+- short02 renders as a grey, shiny cap on e2e-01 and e2e-02, whatever hair colour the spec gives.
+- e2e-02's build 0.85 reads broad rather than heavy under the work suit.
+- e2e-03's fringe hides one eye. The ponytail of e2e-01-field shows dark seams between its cards on top of the head.
+- The seated view has no seat: the figure sits on air.
+- The hand view shows the fingers of a hand at rest going into the trouser leg (`contactInside`: reported, not
+  judged).
+
+## Defects found
+
+| Defect | Where | Status |
+|---|---|---|
+| Shoes were fitted after the garments and against the feet only. Trouser legs and shoes were never fitted against each other or checked against each other; the shoe upper came through the jeans | e2e-03 render; 12 unchecked overlaps on e2e-01 | **fixed** in appearance 0.2.0 (`tests/appearance.test.ts`); one hem vertex on e2e-01 still 1.7 mm in, now caught by the check |
+| The ankle joint is built −2.3 to +14 mm from its planned height; nothing compares the two | e2e-03 fails C1 plausibility | open: needs a planned-vs-built ankle check and the ankle in the proportioning solve (re-baselines every body) |
+| Eye–skin intersections at age 74 with a small head | e2e-03 C4 | open: Part III's C4 fix did not cover this combination |
+| C10 fails on every new body | all four | open: Stage 3 corrective shapes, as for the Part II bodies |
+| The spec's hair colour is not applied | e2e-01, e2e-02 | open: owner decision O2 |
+| An explicit `FAE_BLENDER` that does not exist fell back silently to the pinned Blender | controlled failure | **fixed**, tested |
+| C5 and C10 showed `not-measured` in the gate although both were measured | first e2e reports | **fixed**: the gate takes the generated C10 and the appearance checks, tested |
+
+## Controlled failures
+
+```bash
+npx tsx src/cli/character.ts e2e-failures config/characters/e2e/e2e-01-standard.json
+```
+
+All nine stop before any Blender work with an error that names the cause. The table with the exact messages is in
+[DETERMINISM_AND_RECOVERY.md](DETERMINISM_AND_RECOVERY.md#controlled-failures). Cases: an invalid stature, a missing
+seed, an unknown provider, a missing Blender, missing garment assets, two pairs of shoes, two garments on one layer,
+an item outside the catalogue, and an object too large for the hand.
+
+## Reproducibility
+
+- **Body:** the reruns reused each body by request hash; the geometry hashes match the first runs.
+- **Appearance:** e2e-01's appearance was built three times from scratch with the same code; every build has fingerprint
+  `80119b1fe1150324`.
+- **Renders:** e2e-01 run again with `--reference` to the first run: 27 of 27 shots unchanged
+  (`output/_characters/e2e/e2e-01-repeat`).
+- **Variant:** the variant's body is bit-identical to its base's.
+
+Not covered: reproducibility on another machine or another Blender build.

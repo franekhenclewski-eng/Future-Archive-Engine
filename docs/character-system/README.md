@@ -45,6 +45,39 @@ Part I (architecture, foundations) is below in the first table; Part II in the s
 | [PART2_IMPLEMENTATION_ROADMAP.md](PART2_IMPLEMENTATION_ROADMAP.md) | what Part II delivered, what comes next |
 | [PART2_KNOWN_LIMITATIONS.md](PART2_KNOWN_LIMITATIONS.md) | what Part II does not do |
 
+### Stage 2 Part III
+
+Opt-in tools outside production; nothing here changes ARCHIVE 001–003 or an approved design.
+
+| Document | Contents |
+|---|---|
+| [STAGE2_PART3_ROADMAP.md](STAGE2_PART3_ROADMAP.md) | what Part III delivered, owner decisions, Stage 3 dependencies |
+| [STAGE2_PART3_LIMITATIONS.md](STAGE2_PART3_LIMITATIONS.md) | what Part III does not do |
+| [C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md) | C4 (age) resolved, C10 causes and corrections, generator 1.3.0 |
+| [COMPATIBILITY_MATRIX.md](COMPATIBILITY_MATRIX.md) | formats and engines: round trips, Three.js probe, verdicts |
+| [TECHNOLOGY_EVALUATION.md](TECHNOLOGY_EVALUATION.md) | tools and libraries considered for Part III |
+| [ASSET_DISCOVERY.md](ASSET_DISCOVERY.md) | catalogue of external resources, licences, recommendations |
+| [ASSET_LICENSES.md](ASSET_LICENSES.md) | licence policy and usage restrictions |
+| [ASSET_PROVENANCE.md](ASSET_PROVENANCE.md) | provenance records, hashes, repeatability of dressed results |
+| [ASSET_VALIDATION.md](ASSET_VALIDATION.md) | what an imported asset is checked for; nothing in it is executed |
+| [ASSET_ADAPTER_ARCHITECTURE.md](ASSET_ADAPTER_ARCHITECTURE.md) | how external assets enter through adapters |
+| [CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md) | garment fitting, layers, six-pose checks, sockets |
+| [HAIR_APPEARANCE_SYSTEM.md](HAIR_APPEARANCE_SYSTEM.md) | hair fitting and checks |
+| [SKIN_FACIAL_APPEARANCE.md](SKIN_FACIAL_APPEARANCE.md) | skin, eyes, facial appearance foundations |
+| [OBJECT_INTERACTION_SPEC.md](OBJECT_INTERACTION_SPEC.md) | interaction objects: shapes, affordances, intents |
+| [GRASP_ADAPTATION_ENGINE.md](GRASP_ADAPTATION_ENGINE.md) | static grasp solver for any hand |
+| [GRIP_VALIDATION.md](GRIP_VALIDATION.md) | grip checks and results |
+| [POSTURE_SYSTEM.md](POSTURE_SYSTEM.md) | habitual posture as its own layer; static posture checks |
+| [CHARACTER_IDENTITY_VARIANTS.md](CHARACTER_IDENTITY_VARIANTS.md) | variant classification, history, rollback, invalidation, drift |
+| [ANATOMICAL_DIVERSITY.md](ANATOMICAL_DIVERSITY.md) | coverage of the parameter space, boundaries, compatibility |
+| [TOPOLOGY_UV_DEFORMATION_READINESS.md](TOPOLOGY_UV_DEFORMATION_READINESS.md) | topology, UV and skinning measurements |
+| [VISUAL_QUALITY_BENCHMARK.md](VISUAL_QUALITY_BENCHMARK.md) | fixed views, lights, regression comparison |
+| [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md) | four new test characters through 14 steps |
+| [DETERMINISM_AND_RECOVERY.md](DETERMINISM_AND_RECOVERY.md) | reproducibility, caching, recovery, controlled failures |
+
+Shared generation architecture: [../UNIVERSAL_GENERATION_ARCHITECTURE.md](../UNIVERSAL_GENERATION_ARCHITECTURE.md),
+[../GENERATION_INTEGRITY_ADAPTATION.md](../GENERATION_INTEGRITY_ADAPTATION.md).
+
 Blender versions and their roles: [../BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md).
 
 History: the earlier character work (diagnosis, technology evaluation, Blender PoC, shared identity models, parity)

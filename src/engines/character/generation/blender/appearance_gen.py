@@ -48,7 +48,7 @@ import body_gen as bg  # noqa: E402
 
 mh = bg.mh
 ia = None  # identity_asset (P0, grounding, pose reset): imported in main, after the factory reset
-APPEARANCE_VERSION = '0.1.0'
+APPEARANCE_VERSION = '0.2.0'
 LAYER_ORDER = ('base', 'mid', 'outer', 'shell')
 POSES = (('bind', lambda rig: None), ('stand', bg.pose_stand), ('walk', bg.pose_walk), ('sit', bg.pose_sit), ('reach', bg.pose_reach), ('overhead', bg.pose_overhead))
 
@@ -171,6 +171,20 @@ def signed_to(tree, X, lateral=False):
     return (d, n, lat) if lateral else (d, n)
 
 
+def inside_after(X, under, clearance, reach=0.02):
+    """What is left inside or within the clearance of the surface under an item (the `after` of a layer resolve), with
+    the first few vertices still inside for diagnosis."""
+    d, _ = signed_to(under, X)
+    na = np.abs(d) < reach
+    out = {'inside': int(((d < 0) & na).sum()), 'withinClearance': int(((d < clearance - 1e-6) & na).sum()),
+           'maxDepthMm': round(float(max(0.0, -d[na].min() if na.any() else 0.0)) * 1000, 2)}
+    left = np.nonzero((d < 0) & na)[0][:5]
+    if len(left):
+        _, _, lat = signed_to(under, X[left], lateral=True)
+        out['left'] = [{'vertex': int(i), 'depthMm': round(float(-d[i]) * 1000, 2), 'lateralMm': round(float(l) * 1000, 2)} for i, l in zip(left, lat)]
+    return out
+
+
 def resolve_layer(X, under, clearance, passes=4, reach=0.02):
     """Move vertices that are closer than `clearance` to the surface under them out along its normal. Repeated (a
     moved vertex can come nearest to another face of the surface under it), at most `passes` times. Only vertices
@@ -189,10 +203,7 @@ def resolve_layer(X, under, clearance, passes=4, reach=0.02):
         moved |= move
         X2[move] = X2[move] + n[move] * (clearance - d[move])[:, None]
         d, n = signed_to(under, X2)
-    d2 = d
-    na = np.abs(d2) < reach
-    after = {'inside': int(((d2 < 0) & na).sum()), 'withinClearance': int(((d2 < clearance - 1e-6) & na).sum()),
-             'maxDepthMm': round(float(max(0.0, -d2[na].min() if na.any() else 0.0)) * 1000, 2)}
+    after = inside_after(X2, under, clearance, reach)
     shift = np.linalg.norm(X2 - X, axis=1)
     return X2, {'before': before, 'after': after, 'moved': int(moved.sum()), 'maxMoveMm': round(float(shift.max()) * 1000, 2) if len(shift) else 0.0}
 
@@ -360,6 +371,20 @@ def orient_outwards(X, faces, body_tree):
         if loc is not None and bl is not None:
             s += nrm.dot(bn)
     return [list(reversed(f)) for f in faces] if s < 0 else faces
+
+
+def faces_away_from(X, faces, body_tree):
+    """The faces of an item turned, one by one, to face away from the body. An item under another is a layer whose
+    outside is away from the skin; its own meshes need not say so: a shoe's lining faces the leg, a millimetre inside
+    its upper, and with that orientation a trouser hem between the two was pushed back and forth and never settled.
+    Used only for the surface an item is fitted over; the item's own faces are not changed."""
+    out = []
+    for f in faces:
+        a, b, c = (Vector(X[f[0]]), Vector(X[f[1]]), Vector(X[f[2]]))
+        n = (b - a).cross(c - a)
+        _, bn, _, _ = body_tree.find_nearest((a + b + c) / 3)
+        out.append(list(reversed(f)) if bn is not None and n.dot(bn) < 0 else f)
+    return out
 
 
 def scalp_vertices(body_P, sk, used, labels_dom, eye_z):
@@ -559,8 +584,9 @@ def main():
     Ws = skin_matrix(sk, skin)
     dom = [sk.names[int(np.argmax(sk.W[i]))] if sk.weighted[i] else '-' for i in used]
 
-    # 2-3. items, from the skin outwards
-    items = sorted(req['items'], key=lambda it: (0 if it['kind'] == 'hair' and it['layer'] != 'shell' else 1, LAYER_ORDER.index(it['layer']), it.get('order', 0)))
+    # 2-3. items, from the skin outwards: hair first, then MakeHuman's z_depth (shoes 5 before garments 50: a trouser leg
+    # lies over a shoe's upper), then our layer
+    items = sorted(req['items'], key=lambda it: (0 if it['kind'] == 'hair' and it['layer'] != 'shell' else 1, it.get('zDepth', 50), LAYER_ORDER.index(it['layer']), it.get('order', 0)))
     built = []
     report = {}
     remap = {old: new for new, old in enumerate(used)}
@@ -585,14 +611,14 @@ def main():
             if i in remap:
                 mask[remap[i]] = True
         # the surface under this item: the visible skin (not hidden by this item or one under it) and the items already
-        # placed whose regions it overlaps (a shoe does not sit on a trouser leg; hair is never under a garment: it is
-        # compressed under headwear instead, below)
+        # placed whose regions it overlaps (a trouser leg lies over a shoe's upper: shoes cover `legs` too; hair is never
+        # under a garment: it is compressed under headwear instead, below)
         regions = set(it.get('covers', []))
         below = [b for b in built if b['it']['kind'] != 'hair' and it['kind'] != 'hair' and regions & set(b['it'].get('covers', []))]
         vis = ~(hidden | mask)
         skin_faces = [f for f in body_tris if vis[f].all()]
         under_X = [P_body] + [b['X'] for b in below]
-        under_F = [skin_faces] + [b['faces'] for b in below]
+        under_F = [skin_faces] + [faces_away_from(b['X'], b['faces'], body_tree) for b in below]
         offs = np.cumsum([0] + [len(x) for x in under_X])
         UX = np.concatenate(under_X)
         UF = [[v + offs[k] for v in f] for k, fl in enumerate(under_F) for f in fl]

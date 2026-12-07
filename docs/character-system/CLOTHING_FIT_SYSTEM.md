@@ -78,26 +78,39 @@ every result:
 | shell | 5 mm | stiff shell, hat band over hair |
 | hair | 1 mm | hair cards on the scalp |
 
-Items are placed in that order. For each item:
+Items are placed hair first, then in MakeHuman's own draw order (`z_depth`, lower nearer the skin: shoes 5, garments
+and hats 50), then in that layer order (appearance 0.2.0). For each item:
 
 1. **What is under it.** This is the visible skin (not hidden by its own mask or one already applied) plus the items
-   already placed whose regions (`covers`) overlap its own. A shoe is not resolved against a trouser leg. Hair is
-   never under a garment.
-2. **Resolve.** A vertex closer than the clearance to the surface under it moves out along that surface's normal, at
+   already placed whose regions (`covers`) overlap its own. Shoes cover `feet` and `legs`, because a shoe's upper
+   reaches the shin: a trouser leg is fitted over it, and the layer checks look for the shoe coming through the
+   trouser leg (`<shoe>.under.<garment>.<pose>`). Hair is never under a garment.
+
+   In appearance 0.1.0, shoes were placed last and against the feet only. The end-to-end run found the result:
+   on e2e-03 (1.53 m) the upper of shoes06 came through the jeans as light patches on both shins, and no check saw
+   it, because the trouser leg and the shoe were never compared ([END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md)).
+   Measured afterwards on e2e-01's `dressed.blend` with the shoe's own face normals: 12 trouser vertices were inside
+   shoes01 with 0.1.0 (up to 5.7 mm), unchecked.
+2. **Which way is out.** The items under this one are seen with every face turned away from the body
+   (`faces_away_from`), whatever the asset says. A shoe's lining faces the leg a millimetre inside its upper; with that
+   orientation the first 0.2.0 runs left 1–3 trouser hem vertices (0.2–1.7 mm) inside the shoe on six of eleven
+   bodies, pushed back and forth between lining and upper. Only the surface an item is fitted over is turned; the
+   item's own mesh is unchanged.
+3. **Resolve.** A vertex closer than the clearance to the surface under it moves out along that surface's normal, at
    most four passes. Only vertices whose nearest surface is within 2 cm count. Farther away there is nothing directly
    under the vertex (hidden skin, an opening), and the sign of the distance means nothing. The report gives the
    counts before and after (inside, within clearance), the number moved and the largest move.
-3. **Shells of one item.** One asset can hold several disconnected shells. male_worksuit01 contains a T-shirt under
+4. **Shells of one item.** One asset can hold several disconnected shells. male_worksuit01 contains a T-shirt under
    its bib: a white island in its texture. A shell whose vertices lie mostly inside another shell is under it, and
    where it shows through it is pressed back under by 1.5 mm (`self_layer`). On bench-03, 89 shirt vertices were
    pressed under the bib. Before this step the shirt showed through the bib in white patches: seen in the first renders
    and gone in the last.
-4. **Layers under it.** A vertex of a lower item that lies over this item (on the normal of one of its points) and
+5. **Layers under it.** A vertex of a lower item that lies over this item (on the normal of one of its points) and
    less than 2 cm outside it is pressed in under it by this item's clearance, as a garment is compressed by the one
    over it. Reported as `compressedUnder`.
-5. **Hair under headwear.** Seen from the middle of the head, a hair vertex beyond the hat is pulled in under it.
+6. **Hair under headwear.** Seen from the middle of the head, a hair vertex beyond the hat is pulled in under it.
    On bench-03, 494 hair vertices went under the fedora.
-6. **Skin weights.** A garment vertex takes the skin weights of the skin point under it (barycentric in the nearest
+7. **Skin weights.** A garment vertex takes the skin weights of the skin point under it (barycentric in the nearest
    triangle, top four bones). This is `weightTransfer: "surface"`, the default. The alternative, `"references"`
    (interpolating the weights of the fitting's reference vertices, MakeHuman's way), is kept for comparison. On
    bench-03 the surface transfer gave 24 of 37 checks against 22 of 37. Hair keeps its reference weights.

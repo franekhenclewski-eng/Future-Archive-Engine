@@ -1,0 +1,60 @@
+{
+  "schema": "1.1.0",
+  "identity": {
+    "id": "e2e-01-standard-field",
+    "name": "e2e-01-standard-field",
+    "version": "0.1.0",
+    "variantOf": "e2e-01-standard@0.1.0",
+    "variantChanges": ["hair"]
+  },
+  "narrative": {
+    "role": "End-to-end test subject",
+    "occupation": "Pipeline validation",
+    "description": "Variant of e2e-01-standard: other hair, relaxed posture, field equipment. Test subject for the Stage 2 end-to-end run: not a character design, not for ARCHIVE 001-003."
+  },
+  "body": {
+    "height": 1.75,
+    "build": 0.45,
+    "muscularity": 0.5,
+    "frame": 0.5,
+    "skeletalForm": 0.7,
+    "age": 34
+  },
+  "head": {
+    "face": "visible",
+    "hair": {
+      "style": "ponytail",
+      "color": "#3b2a20"
+    },
+    "skin": {
+      "tone": "#c49a7c"
+    }
+  },
+  "wardrobe": [
+    {
+      "component": "outfit-civilian@1.0.0",
+      "colors": {
+        "primary": "#5d6670",
+        "secondary": "#3b4149",
+        "accent": "#9aa3ab",
+        "trousers": "#33373d",
+        "boots": "#1e2024"
+      }
+    }
+  ],
+  "equipment": [
+    {
+      "component": "gear-badge@1.0.0"
+    },
+    {
+      "component": "gear-backpack@1.0.0"
+    }
+  ],
+  "posture": {
+    "habitual": "relaxed"
+  },
+  "generation": {
+    "seed": 301,
+    "generator": "1.1.0"
+  }
+}

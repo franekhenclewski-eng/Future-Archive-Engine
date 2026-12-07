@@ -3,6 +3,10 @@
 Stage 2 Part II. Generator `mh-skeletal@1.2.0` (`src/engines/character/generation/blender/body_gen.py`), judged by
 `c10Checks` in `src/engines/character/system/generation.ts`.
 
+> **Part III.** Generator 1.3.0 changed the results below for four bodies; the current numbers and causes are in
+> [C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md). Topology, UV and skinning readiness are in
+> [TOPOLOGY_UV_DEFORMATION_READINESS.md](TOPOLOGY_UV_DEFORMATION_READINESS.md). This page is the Part II baseline.
+
 C10 checks that a generated body still deforms correctly when the rig poses it. The proportioning (segment lengths,
 widths, asymmetry) changes where the skin sits relative to the bones. If the generator broke the skinning, it would
 show up as folds, collapsed or stretched edges, or the surface cutting through itself in poses that the bind pose
