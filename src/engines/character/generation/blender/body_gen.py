@@ -284,7 +284,7 @@ SHOULDER_BONES = ('clavicle', 'shoulder01', 'upperarm01', 'upperarm02')
 SHOULDER_ZONE = SHOULDER_BONES + ('spine01', 'spine02', 'spine03', 'breast')
 SKIN_SMOOTHING = {'iterations': 20, 'alpha': 0.5, 'maxInfluences': 4}
 # transition zones of the rest-shape proportioning (rest_weights, 1.3.0). Measured on the nine benchmark and control
-# bodies (docs/character-system/C4_C10_INVESTIGATION.md): the neck zone removes bench-06's neck stretch (1.75 -> 1.53)
+# bodies (docs/character-system/C10_DEFORMATION_IMPROVEMENTS.md): the neck zone removes bench-06's neck stretch (1.75 -> 1.53)
 # and its new teeth pairs; the seat zone removes bench-04's compressed crotch edges (0.43 -> 0.85) and halves its
 # walk and sit stretch. Uniform smoothing at the seat (0.45) and a neck zone grown by three rings (more reach
 # intersections) were measured and not taken. FAE_GEN_EXPERIMENT (JSON: restSmoothing, rigidProxies) overrides both
@@ -938,7 +938,12 @@ def read_mhclo(path):
                 else:
                     raise RuntimeError(f'{path}: unexpected vertex line {line.strip()!r}')
                 continue
-            in_verts = p[0] == 'verts'
+            if p[0].isdigit():
+                continue  # delete_verts ranges (never applied: the anatomy is kept)
+            # a key ends the vertex table only if it starts another section: some assets (shoes02, bob01, ...) put
+            # `material` after `verts 0`, and MakeHuman's own reader keeps reading vertices after it
+            if p[0] in ('verts', 'delete_verts'):
+                in_verts = p[0] == 'verts'
             if p[0] in ('x_scale', 'y_scale', 'z_scale'):
                 scale[p[0][0]] = (int(p[1]), int(p[2]), float(p[3]))
             elif p[0] == 'obj_file':

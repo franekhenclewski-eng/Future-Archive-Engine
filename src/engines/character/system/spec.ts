@@ -75,6 +75,11 @@ export const BodySpec = z
     skeletalForm: Unit.optional(),
     /** Age in years (adult). Affects posture and surface ageing later; not the skeleton in 1.0.0. */
     age: z.number().int().min(18).max(95).optional(),
+    /**
+     * Legacy place of the habitual posture (kept so existing specs parse). Posture is not anatomy: use the top-level
+     * `posture` (Stage 2 Part III, docs/character-system/POSTURE_SYSTEM.md). Either place goes into the posture
+     * fingerprint layer, never the body layer.
+     */
     posture: z.enum(['upright', 'neutral', 'relaxed', 'stooped']).optional(),
     variation: BodyVariation.optional(),
     /**
@@ -172,6 +177,12 @@ export const CharacterSpec = z
         version: z.string().regex(SEMVER),
         /** A variant shares the body and head of another identity (`id@version`) and changes wardrobe/equipment. */
         variantOf: Ref.optional(),
+        /**
+         * Stage 2 Part III: identity-level changes a variant declares on purpose (hair style, facial hair, skin
+         * material, age). Anything else that differs from the base's body or head is drift
+         * (docs/character-system/CHARACTER_IDENTITY_VARIANTS.md).
+         */
+        variantChanges: z.array(z.enum(['hair', 'facialHair', 'skinMaterial', 'age'])).optional(),
       })
       .strict(),
     narrative: z
@@ -187,6 +198,14 @@ export const CharacterSpec = z
     head: HeadSpec,
     wardrobe: z.array(ItemSpec).min(1),
     equipment: z.array(ItemSpec).default([]),
+    /**
+     * Stage 2 Part III: how the character habitually holds the body, separate from the body itself. Changing it
+     * changes neither the body, the identity nor the appearance fingerprint (docs/character-system/POSTURE_SYSTEM.md).
+     */
+    posture: z
+      .object({ habitual: z.enum(['upright', 'neutral', 'relaxed', 'stooped']) })
+      .strict()
+      .optional(),
     /** Movement character (Stage 3 owns motion; the walk tempo is part of identity already). */
     motion: z
       .object({ gait: z.number().min(0.7).max(1.3) })
@@ -206,6 +225,8 @@ export const CharacterSpec = z
   })
   .strict()
   .superRefine((c, ctx) => {
+    if (c.posture && c.body.posture && c.posture.habitual !== c.body.posture)
+      ctx.addIssue({ code: 'custom', message: `posture.habitual ${c.posture.habitual} and the legacy body.posture ${c.body.posture} disagree: keep one (posture.habitual)` });
     if (c.schema !== '1.0.0') return;
     const v = c.body.variation ?? {};
     const f = c.head.structure ?? {};

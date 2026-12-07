@@ -24,7 +24,8 @@ export interface DomainStatus {
   /** the stage that owns the next step (Stage 3: motion and physics, 4: environment, 5: audio and effects, 6: story,
    * 7: post-production; 2: characters) */
   next: number;
-  /** uses the shared artefact record and graph (src/core/generation) today */
+  /** its results can be expressed as the shared artefact record (src/core/generation) today: body and appearance reports
+   * carry one (`artifact`); grips through `gripArtifact` (the grasp CLI does not persist it) */
   sharedRecord: boolean;
 }
 
@@ -34,7 +35,7 @@ export const DOMAIN_AUDIT: DomainStatus[] = [
     class: 'A',
     has: 'bodies generated from a spec (mh-skeletal 1.3.0), measured, judged by C1/C4/C10, reproducible by hash',
     missing: 'soft-tissue targets, more than one topology, posture (Stage 3)',
-    code: ['src/engines/character/generation/blender/body_gen.py', 'src/engines/character/system/generation.ts', 'src/pipeline/body-generation.ts'],
+    code: ['src/engines/character/generation/blender/body_gen.py', 'src/engines/character/system/generation.ts', 'src/pipeline/body-generation.ts', 'src/engines/character/system/artifacts.ts'],
     next: 2,
     sharedRecord: true,
   },
@@ -43,7 +44,7 @@ export const DOMAIN_AUDIT: DomainStatus[] = [
     class: 'B',
     has: 'CC0 garments, hair and skin fitted to a generated body by the experimental appearance stage; layer clearance and penetration measured',
     missing: 'production use, cloth simulation (Stage 3), approved looks (owner)',
-    code: ['src/engines/character/generation/blender/appearance_gen.py', 'src/engines/character/system/appearance.ts'],
+    code: ['src/engines/character/generation/blender/appearance_gen.py', 'src/engines/character/system/appearance.ts', 'src/engines/character/system/artifacts.ts'],
     next: 2,
     sharedRecord: true,
   },
@@ -79,7 +80,7 @@ export const DOMAIN_AUDIT: DomainStatus[] = [
     class: 'B',
     has: 'static grasp solved per hand and object, measured (contact, penetration, opposition, support, forbidden zones, controls), registry with invalidation',
     missing: 'drawing a solved grasp in the renderers (they draw the tablet contract only), reach and arm IK (Stage 3)',
-    code: ['src/engines/character/system/grasp.ts'],
+    code: ['src/engines/character/system/grasp.ts', 'src/engines/character/system/artifacts.ts'],
     next: 3,
     sharedRecord: true,
   },

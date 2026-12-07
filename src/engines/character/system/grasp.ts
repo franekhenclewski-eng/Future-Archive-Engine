@@ -1,5 +1,5 @@
 /**
- * Adaptive static grasp engine (docs/character-system/GRASP_ADAPTATION.md).
+ * Adaptive static grasp engine (docs/character-system/GRASP_ADAPTATION_ENGINE.md).
  *
  * The prop library (props.ts) says where an object may be held and by which grasp. This module turns that into a
  * hand configuration for one particular character's hand, and measures it:

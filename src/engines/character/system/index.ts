@@ -20,6 +20,22 @@ export {
   type ParamDef,
 } from './components.js';
 export * from './fingerprint.js';
+export {
+  variantIssues,
+  variantReport,
+  classifyChanges,
+  recordVersion,
+  rollback,
+  emptyHistory,
+  invalidatedBy,
+  generationDrift,
+  diffFields,
+  type CharacterHistory,
+  type HistoryEntry,
+  type VariantReport,
+  type ClassifiedChange,
+} from './variants.js';
+export * as variants from './variants.js';
 export { fromLegacy, toLegacy, legacyIssues, seedOf, LEGACY_GENERATOR } from './legacy.js';
 export { resolve, bodySockets, drawSkeletalForm, rng, BACKENDS, type CharacterAssembly, type ResolvedItem, type AssemblyIssue, type BuildReport, type Backend } from './representation.js';
 export * from './props.js';
@@ -27,3 +43,14 @@ export * from './gate.js';
 export * from './assets.js';
 export * from './generation.js';
 export * from './describe.js';
+// Stage 2 Part III (experimental, opt-in): appearance, safe asset import, object interaction
+export * as appearance from './appearance.js';
+export * as assetImport from './asset-import.js';
+export * as assetRegistry from './asset-registry.js';
+export * as grasp from './grasp.js';
+export * as artifacts from './artifacts.js';
+export * as exchange from './exchange.js';
+export * as interaction from './interaction-objects.js';
+export * as posture from './posture.js';
+export * as readiness from './readiness.js';
+export * as visualBenchmark from './visual-benchmark.js';

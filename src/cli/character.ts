@@ -4,6 +4,10 @@
  *   npx tsx src/cli/character.ts check <spec.json> [prop@version:hold ...]   resolve, fingerprints, issues, gate
  *   npx tsx src/cli/character.ts legacy <character-id>                       a library character as a spec (JSON)
  *   npx tsx src/cli/character.ts props [handLength]                          the prop library and hold feasibility
+ *   npx tsx src/cli/character.ts dress <body-dir> <appearance.json> [--force] experimental: dress a generated body
+ *   npx tsx src/cli/character.ts grasp <object> <intent> [handLength]        experimental: solve a static grasp
+ *   npx tsx src/cli/character.ts exchange <body-dir> [--out=<dir>]           format round trips (Blender, Three.js)
+ *   npx tsx src/cli/character.ts benchmark <model> [--out=<dir>] [--quick] [--reference=<run>]   visual benchmark views + readiness
  *
  * Exit code 1 when a spec has structural errors. Nothing here renders, writes or changes a production.
  */
@@ -11,6 +15,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { characters, characterSystem } from '../engines/character/index.js';
 import { generateBody, generationDir } from '../pipeline/body-generation.js';
+import { dressBody } from '../pipeline/appearance.js';
+import { runExchange } from '../pipeline/exchange.js';
+import { runVisualBenchmark } from '../pipeline/visual-benchmark.js';
 import { Logger } from '../core/logger.js';
 
 const { characterGate, fromLegacy, holdIssues, parseCharacterSpec, PROPS, REFERENCE_HAND, resolve, toLegacy, legacyIssues } = characterSystem;
@@ -38,6 +45,8 @@ function check(file: string, holds: string[]) {
   console.log(`  blocks        ${a.items.map((i) => i.ref + (i.socket ? `→${i.socket}` : '')).join(', ')}`);
   for (const [b, r] of Object.entries(a.build))
     console.log(`  ${b.padEnd(13)} ${r.support}${r.missing.length ? `; cannot build ${r.missing.join(', ')}` : ''}${r.notes.length ? `; ${r.notes.join('; ')}` : ''}`);
+  for (const c of characterSystem.posture.postureChecks(p, { habitual: characterSystem.habitualPosture(spec) }))
+    console.log(`  posture       ${c.severity === 'error' ? 'ERROR ' : ''}${c.posture}: ${c.message}`);
   for (const i of a.issues) console.log(`  ${i.severity.toUpperCase().padEnd(8)} [${i.area}] ${i.message}`);
   const legacy = legacyIssues(spec);
   console.log(
@@ -56,6 +65,71 @@ else if (cmd === 'generate' && rest[0]) {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);
   });
+} else if (cmd === 'dress' && rest[0] && rest[1]) {
+  dress(rest[0], rest[1], rest.slice(2)).catch((e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  });
+} else if (cmd === 'exchange' && rest[0]) {
+  const out = rest.find((a) => a.startsWith('--out='))?.split('=')[1];
+  runExchange(rest[0], { outDir: out, log: new Logger('exchange') })
+    .then((r) => {
+      for (const v of r.verdicts) console.log(`${v.status.padEnd(26)} ${v.subject.padEnd(34)} ${v.aspect.padEnd(11)} ${v.evidence}`);
+    })
+    .catch((e) => {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(1);
+    });
+} else if (cmd === 'benchmark' && rest[0]) {
+  const arg = (k: string) => rest.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+  runVisualBenchmark(rest[0], { outDir: arg('out') ?? path.join(path.dirname(rest[0]), 'benchmark'), quick: rest.includes('--quick'), reference: arg('reference'), log: new Logger('benchmark') })
+    .then((r) => {
+      console.log(`${r.shots.length} shots in ${r.seconds} s; sheet ${r.sheet}`);
+      for (const [area, v] of Object.entries(r.readiness)) {
+        console.log(`${area.padEnd(12)} ${v.status}`);
+        for (const f of v.findings.filter((x) => x.severity !== 'info')) console.log(`  ${f.severity.padEnd(10)} ${f.object}: ${f.message}`);
+      }
+      for (const c of r.reference?.comparisons ?? [])
+        if (c.verdict !== 'unchanged')
+          console.log(`${c.verdict.padEnd(9)} ${c.name}${c.meanAbs !== undefined ? ` mean ${c.meanAbs} changed ${c.changedFraction}${c.region ? ` in ${c.region.join(',')}` : ''}` : ''}`);
+      if (r.reference) console.log(`compared with ${r.reference.dir}: ${r.reference.comparisons.filter((c) => c.verdict === 'unchanged').length}/${r.reference.comparisons.length} unchanged`);
+    })
+    .catch((e) => {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(1);
+    });
+} else if (cmd === 'variant' && rest[0] && rest[1]) {
+  const load = (f: string) => parseCharacterSpec(JSON.parse(fs.readFileSync(f, 'utf8')));
+  const r = characterSystem.variantReport(load(rest[0]), load(rest[1]));
+  console.log(`${r.variant} of ${r.base}: ${r.ok ? 'valid variant' : 'NOT a variant'}  variant fingerprint ${r.variantFingerprint}  layers ${r.changedLayers.join(', ') || 'none'}`);
+  for (const c of r.changes) console.log(`  ${c.class.padEnd(8)} ${c.path}: ${JSON.stringify(c.before)} → ${JSON.stringify(c.after)}${c.class === 'variant' ? '' : `  (${c.reason})`}`);
+  if (r.changedLayers.length) console.log(`  invalidates: ${characterSystem.invalidatedBy(r.changedLayers).join('; ') || 'nothing built'}`);
+  if (!r.ok) process.exitCode = 1;
+} else if ((cmd === 'history' || cmd === 'rollback') && rest[0]) {
+  const spec = parseCharacterSpec(JSON.parse(fs.readFileSync(rest[0], 'utf8')));
+  const file = path.join('config', 'characters', 'history', `${spec.identity.id}.json`);
+  let h: ReturnType<typeof characterSystem.emptyHistory> = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : characterSystem.emptyHistory(spec.identity.id);
+  if (cmd === 'rollback') {
+    if (!rest[1]) throw new Error('rollback <spec.json> <version> [--out=<file>]');
+    const out = rest.find((a) => a.startsWith('--out='))?.slice(6) ?? rest[0];
+    fs.writeFileSync(out, JSON.stringify(characterSystem.rollback(h, rest[1]), null, 2) + '\n');
+    console.log(`${spec.identity.id}@${rest[1]} written to ${out}`);
+  } else {
+    if (rest.includes('--record')) {
+      const note = rest.find((a) => a.startsWith('--note='))?.slice(7) ?? '';
+      const r = characterSystem.recordVersion(h, spec, note, new Date().toISOString().slice(0, 10));
+      h = r.history;
+      if (r.recorded) {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, JSON.stringify(h, null, 1) + '\n');
+      }
+      console.log(r.recorded ? `recorded ${spec.identity.id}@${spec.identity.version} in ${file}` : 'already recorded (same content)');
+    }
+    for (const e of h.entries)
+      console.log(`  ${e.version.padEnd(8)} ${e.recorded}  identity ${e.fingerprints.identity}  appearance ${e.fingerprints.appearance}  changed ${e.changedLayers.join(', ')}  ${e.note}`);
+  }
+} else if (cmd === 'grasp' && rest[0] && rest[1]) {
+  graspCmd(rest[0], rest[1], Number(rest[2] ?? REFERENCE_HAND));
 } else if (cmd === 'legacy' && rest[0]) {
   const def = characters[rest[0]];
   if (!def) throw new Error(`unknown character ${rest[0]} (known: ${Object.keys(characters).join(', ')})`);
@@ -71,7 +145,7 @@ else if (cmd === 'generate' && rest[0]) {
     }
 } else {
   console.error(
-    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | legacy <character-id> | props [handLength]',
+    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | legacy <character-id> | props [handLength]',
   );
   process.exitCode = 2;
 }
@@ -144,4 +218,29 @@ function describe(text: string, args: string[]) {
   if (out) fs.writeFileSync(out, json);
   else process.stdout.write(json);
   console.log(`  interpreter ${r.interpreter}`);
+}
+
+/** dress: the experimental appearance stage on a generated body (docs/character-system/CLOTHING_FIT_SYSTEM.md). */
+async function dress(bodyDir: string, file: string, args: string[]) {
+  const spec = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const r = await dressBody(spec, bodyDir, { force: args.includes('--force'), log: new Logger('character') });
+  console.log(`${r.id}: body ${r.body.geometryHash}, appearance ${r.fingerprint}, Blender ${r.blender}${r.cached ? ' (cached)' : ''}`);
+  for (const f of r.assets.findings.filter((x) => x.severity !== 'info')) console.log(`  ${f.severity.toUpperCase()} ${f.file}: ${f.message}`);
+  for (const c of r.checks.filter((x) => !x.pass)) console.log(`  FAIL ${c.id}: ${c.measured} (limit ${c.limit})`);
+  console.log(`  ${r.checks.filter((c) => c.pass).length}/${r.checks.length} checks pass`);
+  if (!r.pass) process.exitCode = 1;
+}
+
+/** grasp: solve one intent of a reference interaction object for reference hands of a given length. */
+function graspCmd(objectId: string, intent: string, hand: number) {
+  const { grasp, interaction } = characterSystem;
+  const s = grasp.solveGrasp(interaction.interactionObject(objectId), intent, { hands: { L: grasp.referenceHand('L', hand), R: grasp.referenceHand('R', hand) } });
+  console.log(`${s.object} ${s.intent}: ${s.verdict} ${s.plan.hands.map((h) => `${h.side}:${h.affordance}:${h.strategy}`).join(' + ')}`);
+  for (const h of s.hands)
+    for (const [d, r] of Object.entries(h.digits))
+      console.log(
+        `  ${h.side} ${d.padEnd(7)} joints ${r.joints.join('/')}  ${r.touching ? 'contact' : `gap ${(r.gap * 1000).toFixed(1)} mm`}${r.penetration ? `  pen ${(r.penetration * 1000).toFixed(1)} mm` : ''}`,
+      );
+  for (const r of s.rejected) console.log(`  rejected ${r.plan.hands.map((h) => `${h.side}:${h.affordance}:${h.strategy}`).join('+')}: ${r.reasons.join('; ')}`);
+  if (s.verdict !== 'plausible') process.exitCode = 1;
 }

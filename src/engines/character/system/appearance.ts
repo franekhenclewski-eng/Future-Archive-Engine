@@ -1,5 +1,5 @@
 /**
- * Appearance of a generated body (experimental, opt-in; Stage 2 Part III, docs/character-system/CLOTHING_AND_APPEARANCE.md):
+ * Appearance of a generated body (experimental, opt-in; Stage 2 Part III, docs/character-system/CLOTHING_FIT_SYSTEM.md):
  * fitted garments, shoes, headwear and hair, skin and eye materials, attachment points — layered over a body that is
  * never changed by them.
  *
@@ -135,6 +135,14 @@ export const APPEARANCE_TOLERANCE = {
   pokeThroughFraction: 0.02,
   /** a skin vertex this far outside the garment counts as poking through (m) */
   pokeTolerance: 0.002,
+  /**
+   * a skin (or inner-layer) vertex is covered by a garment only if it lies on the normal of a garment point: its
+   * offset along the garment surface from the nearest point is at most this (m). Beside a hem or an opening the
+   * nearest point is on the edge and the offset is sideways: that skin is next to the garment, not under it.
+   */
+  coverLateral: 0.002,
+  /** an inner layer showing through the layer over it, as a fraction of the inner vertices it covers, per pose */
+  layerPokeThroughFraction: 0.02,
   /** scalp vertices with hair above them, for a hair item */
   hairCoverage: 0.6,
   /** hair vertices inside the head by more than 2 mm in any pose, as a fraction of the hair */
@@ -168,8 +176,18 @@ export interface AppearanceSpec {
   eyes?: EyeColour;
   irisStudy?: boolean;
   poses?: string[];
+  /**
+   * where a garment vertex takes its skin weights from: `surface` (default) the skin point under it, `references` the
+   * fitting's reference vertices (MakeHuman's way; kept for comparison, see CLOTHING_FIT_SYSTEM.md)
+   */
+  weightTransfer?: WeightTransfer;
   views?: { enabled?: boolean; samples?: number };
 }
+
+export const WEIGHT_TRANSFER = ['surface', 'references'] as const;
+export type WeightTransfer = (typeof WEIGHT_TRANSFER)[number];
+/** the poses a dressed body is checked in; `bind` is the fitted state itself (no skinning) */
+export const APPEARANCE_POSES = ['bind', 'stand', 'walk', 'sit', 'reach', 'overhead'] as const;
 
 export interface BodyRef {
   id: string;
@@ -187,6 +205,7 @@ export interface AppearanceRequestItem {
   mhclo: string;
   material: CatalogItem['material'];
   clearance: number;
+  covers: string[];
 }
 
 export interface AppearanceRequest {
@@ -200,7 +219,11 @@ export interface AppearanceRequest {
   irisStudy: boolean;
   sockets: SocketSpec[];
   poses: string[];
+  weightTransfer: WeightTransfer;
   pokeTolerance: number;
+  coverLateral: number;
+  /** gap kept between two shells of one item when one lies under the other (a work suit's built-in shirt under its bib) */
+  selfLayerGap: number;
   views: { enabled: boolean; samples: number };
   exportGlb: boolean;
   requestHash?: string;
@@ -231,6 +254,8 @@ export function appearanceIssues(spec: AppearanceSpec): string[] {
   }
   if (spec.skin && !SKINS[spec.skin]) out.push(`unknown skin ${spec.skin}`);
   if (spec.eyes && !EYES.includes(spec.eyes)) out.push(`unknown eye colour ${spec.eyes}`);
+  for (const p of spec.poses ?? []) if (!(APPEARANCE_POSES as readonly string[]).includes(p)) out.push(`unknown pose ${p}`);
+  if (spec.weightTransfer && !WEIGHT_TRANSFER.includes(spec.weightTransfer)) out.push(`unknown weight transfer ${spec.weightTransfer}`);
   return out;
 }
 
@@ -244,7 +269,16 @@ export function appearanceRequest(spec: AppearanceSpec, body: BodyRef): Appearan
     version: APPEARANCE_VERSION,
     id: spec.id,
     body,
-    items: items.map((c, i) => ({ id: c.id, kind: c.kind, layer: c.layer, order: i, mhclo: c.mhclo, material: c.material, clearance: LAYER_CLEARANCE[c.kind === 'hair' ? 'hair' : c.layer].value })),
+    items: items.map((c, i) => ({
+      id: c.id,
+      kind: c.kind,
+      layer: c.layer,
+      order: i,
+      mhclo: c.mhclo,
+      material: c.material,
+      clearance: LAYER_CLEARANCE[c.kind === 'hair' ? 'hair' : c.layer].value,
+      covers: c.covers,
+    })),
     ...(spec.skin
       ? {
           skin: {
@@ -261,8 +295,11 @@ export function appearanceRequest(spec: AppearanceSpec, body: BodyRef): Appearan
     ...(spec.eyes ? { eyes: spec.eyes } : {}),
     irisStudy: spec.irisStudy ?? false,
     sockets: SOCKETS,
-    poses: spec.poses ?? ['stand', 'walk', 'sit', 'reach', 'overhead'],
+    poses: spec.poses ?? [...APPEARANCE_POSES],
+    weightTransfer: spec.weightTransfer ?? 'surface',
     pokeTolerance: APPEARANCE_TOLERANCE.pokeTolerance,
+    coverLateral: APPEARANCE_TOLERANCE.coverLateral,
+    selfLayerGap: LAYER_CLEARANCE.base.value,
     views: { enabled: spec.views?.enabled ?? true, samples: spec.views?.samples ?? 32 },
     exportGlb: true,
   };
@@ -301,7 +338,22 @@ export interface AppearanceResult {
       clippingVertices?: number;
     }
   >;
-  poses: Record<string, Record<string, { pokeThrough?: number; pokeMaxMm?: number; covered?: number; clippingVertices?: number }>>;
+  poses: Record<
+    string,
+    Record<
+      string,
+      {
+        pokeThrough?: number;
+        pokeMaxMm?: number;
+        covered?: number;
+        clippingVertices?: number;
+        /** per inner item under this one: its covered vertices showing through, and how many it has covered */
+        layerPoke?: Record<string, { pokeThrough: number; covered: number; pokeMaxMm: number }>;
+        /** visible skin the item does not cover that is inside it (a hand on a trouser leg); reported, not judged */
+        contactInside?: { vertices: number; regions: Record<string, number> };
+      }
+    >
+  >;
   sockets: Record<string, { bone: string; surface: string; position: number[]; normal: number[]; depthFromBoneMm: number } | null>;
 }
 
@@ -342,6 +394,11 @@ export function appearanceChecks(req: AppearanceRequest, r: AppearanceResult): A
       } else if (p.covered) {
         const f = (p.pokeThrough ?? 0) / p.covered;
         out.push({ id: `${it.id}.${pose}.pokeThrough`, measured: Math.round(f * 1e4) / 1e4, limit: `≤ ${t.pokeThroughFraction}`, pass: f <= t.pokeThroughFraction });
+      }
+      for (const [inner, lp] of Object.entries(p.layerPoke ?? {})) {
+        if (!lp.covered) continue;
+        const f = lp.pokeThrough / lp.covered;
+        out.push({ id: `${inner}.under.${it.id}.${pose}`, measured: Math.round(f * 1e4) / 1e4, limit: `≤ ${t.layerPokeThroughFraction}`, pass: f <= t.layerPokeThroughFraction });
       }
     }
   }

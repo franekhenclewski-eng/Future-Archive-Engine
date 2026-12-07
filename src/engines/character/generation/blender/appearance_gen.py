@@ -47,9 +47,10 @@ sys.path.insert(0, HERE)
 import body_gen as bg  # noqa: E402
 
 mh = bg.mh
+ia = None  # identity_asset (P0, grounding, pose reset): imported in main, after the factory reset
 APPEARANCE_VERSION = '0.1.0'
 LAYER_ORDER = ('base', 'mid', 'outer', 'shell')
-POSES = (('stand', bg.pose_stand), ('walk', bg.pose_walk), ('sit', bg.pose_sit), ('reach', bg.pose_reach), ('overhead', bg.pose_overhead))
+POSES = (('bind', lambda rig: None), ('stand', bg.pose_stand), ('walk', bg.pose_walk), ('sit', bg.pose_sit), ('reach', bg.pose_reach), ('overhead', bg.pose_overhead))
 
 
 def log(*a):
@@ -64,6 +65,30 @@ def read_mhmat(path):
             p = line.split()
             if len(p) >= 2 and p[0] in ('diffuseTexture', 'normalmapTexture', 'transparent', 'diffuseColor', 'z_depth'):
                 out[p[0]] = p[1:] if len(p) > 2 else p[1]
+    return out
+
+
+def read_delete_verts(path):
+    """The base-mesh vertices an mhclo hides (`delete_verts`): single indices and ranges written "a - b"."""
+    out = set()
+    on = False
+    import re
+    with open(path) as f:
+        for line in f:
+            p = line.split()
+            if not p or p[0].startswith('#'):
+                continue
+            if p[0] == 'delete_verts':
+                on = True
+                continue
+            if on and p[0][0].isdigit():
+                for m in re.finditer(r'(\d+)\s*-\s*(\d+)|(\d+)', line):
+                    if m.group(3) is not None:
+                        out.add(int(m.group(3)))
+                    else:
+                        out.update(range(int(m.group(1)), int(m.group(2)) + 1))
+            elif on:
+                on = False
     return out
 
 
@@ -101,32 +126,75 @@ def surface(X, faces):
     return BVHTree.FromPolygons([tuple(x) for x in X], tris(faces), all_triangles=True, epsilon=0.0)
 
 
-def signed_to(tree, X):
-    """Signed distance of each point to the surface (positive on the side its face normal points to)."""
+def surface_weights(X, P, faces, W):
+    """Skin weights at the skin point nearest each of X (barycentric in the nearest triangle): what the garment vertex
+    lies on, rather than the (possibly distant, non-convex) reference vertices of its fitting."""
+    T = tris(faces)
+    tree = BVHTree.FromPolygons([tuple(x) for x in P], T, all_triangles=True, epsilon=0.0)
+    out = np.zeros((len(X), W.shape[1]))
+    for i, x in enumerate(X):
+        loc, _, k, _ = tree.find_nearest(Vector(x))
+        a, b, c = T[k]
+        A, Bv, C = P[a], P[b], P[c]
+        v0, v1, v2 = Bv - A, C - A, np.array(loc) - A
+        d00, d01, d11, d20, d21 = v0 @ v0, v0 @ v1, v1 @ v1, v2 @ v0, v2 @ v1
+        den = d00 * d11 - d01 * d01
+        if abs(den) < 1e-18:
+            out[i] = W[a]
+            continue
+        v = (d11 * d20 - d01 * d21) / den
+        w = (d00 * d21 - d01 * d20) / den
+        u = 1 - v - w
+        out[i] = np.clip(u, 0, 1) * W[a] + np.clip(v, 0, 1) * W[b] + np.clip(w, 0, 1) * W[c]
+    return top4(out)
+
+
+def signed_to(tree, X, lateral=False):
+    """Signed distance of each point to the surface (positive on the side its face normal points to). With `lateral`,
+    also the offset of the point from the normal through its nearest surface point: ~0 where the point lies over the
+    surface, large where the nearest point is on an edge of an open surface (the point is beside a hem, not under it)."""
     d = np.zeros(len(X))
     n = np.zeros((len(X), 3))
+    lat = np.zeros(len(X))
     for i, x in enumerate(X):
         loc, nrm, _, dist = tree.find_nearest(Vector(x))
         if loc is None:
             d[i] = np.inf
+            lat[i] = np.inf
             continue
-        s = 1.0 if (Vector(x) - loc).dot(nrm) >= 0 else -1.0
+        v = Vector(x) - loc
+        along = v.dot(nrm)
+        s = 1.0 if along >= 0 else -1.0
         d[i] = s * dist
         n[i] = tuple(nrm)
-    return d, n
+        lat[i] = (v - nrm * along).length
+    return (d, n, lat) if lateral else (d, n)
 
 
-def resolve_layer(X, under, clearance):
-    """Move vertices that are closer than `clearance` to the surface under them out along its normal."""
+def resolve_layer(X, under, clearance, passes=4, reach=0.02):
+    """Move vertices that are closer than `clearance` to the surface under them out along its normal. Repeated (a
+    moved vertex can come nearest to another face of the surface under it), at most `passes` times. Only vertices
+    whose nearest surface lies within `reach` are considered: further away there is nothing directly under the vertex
+    (skin hidden by the item, an opening), and the sign of the distance says nothing."""
     d, n = signed_to(under, X)
-    before = {'inside': int((d < 0).sum()), 'withinClearance': int((d < clearance).sum()), 'maxDepthMm': round(float(max(0.0, -d.min())) * 1000, 2)}
-    move = d < clearance
+    nb = np.abs(d) < reach
+    before = {'inside': int(((d < 0) & nb).sum()), 'withinClearance': int(((d < clearance) & nb).sum()), 'maxDepthMm': round(float(max(0.0, -d[nb].min() if nb.any() else 0.0)) * 1000, 2)}
     X2 = X.copy()
-    X2[move] = X[move] + n[move] * (clearance - d[move])[:, None]
-    d2, _ = signed_to(under, X2)
-    after = {'inside': int((d2 < 0).sum()), 'withinClearance': int((d2 < clearance - 1e-6).sum()), 'maxDepthMm': round(float(max(0.0, -d2.min())) * 1000, 2)}
+    moved = np.zeros(len(X), dtype=bool)
+    near = np.abs(d) < reach
+    for _ in range(passes):
+        move = near & (d < clearance - 1e-6)
+        if not move.any():
+            break
+        moved |= move
+        X2[move] = X2[move] + n[move] * (clearance - d[move])[:, None]
+        d, n = signed_to(under, X2)
+    d2 = d
+    na = np.abs(d2) < reach
+    after = {'inside': int(((d2 < 0) & na).sum()), 'withinClearance': int(((d2 < clearance - 1e-6) & na).sum()),
+             'maxDepthMm': round(float(max(0.0, -d2[na].min() if na.any() else 0.0)) * 1000, 2)}
     shift = np.linalg.norm(X2 - X, axis=1)
-    return X2, {'before': before, 'after': after, 'moved': int(move.sum()), 'maxMoveMm': round(float(shift.max()) * 1000, 2) if len(shift) else 0.0}
+    return X2, {'before': before, 'after': after, 'moved': int(moved.sum()), 'maxMoveMm': round(float(shift.max()) * 1000, 2) if len(shift) else 0.0}
 
 
 def item_material(name, mat, root, kind):
@@ -198,6 +266,19 @@ def build_item(name, X, faces, uvs_f, puvs, Wp, rig, sk, material):
     return obj
 
 
+def unmasked_verts(body):
+    """Posed skin with the clothes mask switched off (every vertex, in order)."""
+    m = body.modifiers.get('FAEClothesMask')
+    if m:
+        m.show_viewport = False
+    bpy.context.view_layer.update()
+    P = local_verts(body)
+    if m:
+        m.show_viewport = True
+        bpy.context.view_layer.update()
+    return P
+
+
 def local_verts(obj):
     """Evaluated (posed) vertex positions in the rig's space (the objects are parented to the rig without offset)."""
     dg = bpy.context.evaluated_depsgraph_get()
@@ -208,14 +289,65 @@ def local_verts(obj):
     return out
 
 
-def poke_through(body_P, body_cover, garment_P, garment_faces, tol):
-    """Skin vertices (of those the garment covers in the bind pose) that lie outside the garment by more than tol."""
+def components(n, faces):
+    """Connected shells of a mesh (vertex labels)."""
+    parent = list(range(n))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    for f in faces:
+        r = find(f[0])
+        for v in f[1:]:
+            q = find(v)
+            if q != r:
+                parent[q] = r
+    return np.array([find(i) for i in range(n)])
+
+
+def self_layer(X, faces, gap, lat_tol, min_over=20):
+    """One item made of several shells (a work suit with its own shirt under the bib): a shell whose vertices over
+    another shell lie mostly inside it is under it, and where it shows through it is pressed in under that shell by
+    `gap`. The resolve above moves vertices one by one against what is under the item, so two shells of one item can
+    cross; this restores their order."""
+    lab = components(len(X), faces)
+    shells = [np.nonzero(lab == r)[0] for r in np.unique(lab)]
+    shells = [s for s in shells if len(s) >= min_over]
+    if len(shells) < 2:
+        return X, {'shells': len(shells), 'pressed': 0, 'pairs': []}
+    fl = [list(f) for f in faces]
+    X = X.copy()
+    pressed = 0
+    pairs = []
+    for i, inner in enumerate(shells):
+        for j, outer in enumerate(shells):
+            if i == j:
+                continue
+            ids = set(outer.tolist())
+            of = [f for f in fl if f[0] in ids]
+            tree = surface(X, of)
+            d, n, lat = signed_to(tree, X[inner], lateral=True)
+            over = (lat <= lat_tol) & (np.abs(d) < 0.02)
+            if over.sum() < min_over or (d[over] < 0).mean() < 0.5:
+                continue
+            press = over & (d > -gap)
+            X[inner[press]] -= n[press] * (d[press] + gap)[:, None]
+            pressed += int(press.sum())
+            pairs.append({'inner': int(len(inner)), 'outer': int(len(outer)), 'over': int(over.sum()), 'pressed': int(press.sum())})
+    return X, {'shells': len(shells), 'pressed': pressed, 'pairs': pairs}
+
+
+def poke_through(body_P, body_cover, garment_P, garment_faces, tol, which=False):
+    """Vertices (of those the garment covers in the bind pose) that lie outside the garment by more than tol."""
     if not len(body_cover):
-        return 0, 0.0
+        return (0, 0.0, []) if which else (0, 0.0)
     tree = surface(garment_P, garment_faces)
     d, _ = signed_to(tree, body_P[body_cover])
     out = d > tol
-    return int(out.sum()), round(float(d[out].max()) * 1000, 2) if out.any() else 0.0
+    r = (int(out.sum()), round(float(d[out].max()) * 1000, 2) if out.any() else 0.0)
+    return (*r, np.asarray(body_cover)[out]) if which else r
 
 
 def orient_outwards(X, faces, body_tree):
@@ -262,9 +394,31 @@ def expression_checks(rig, body, bfaces, proxies):
     out = {}
 
     def measure():
-        bpy.context.view_layer.update()
-        PB = bg.world_verts(body)
+        PB = unmasked_verts(body)
         return {n: proxy_hits(proxies, n, PB, bfaces) for n in ('teeth', 'tongue', 'eyes') if n in proxies}
+
+    def axis_for(bones, want, deg=10):
+        """The local axis and sign whose rotation moves the bones' tails most along `want` (world) and least across
+        it: the rig's local axes are not assumed."""
+        w = Vector(want).normalized()
+        t0 = [rig.matrix_world @ rig.pose.bones[b].tail for b in bones]
+        best = None
+        # Y is a bone's own axis (roll): it does not move the tail. The score is the cosine between the tail's
+        # displacement and the wanted direction.
+        for ax in 'XZ':
+            for sgn in (1, -1):
+                ia.pose.reset(rig)
+                for b in bones:
+                    rotate(b, ax, deg * sgn)
+                bpy.context.view_layer.update()
+                score = 0.0
+                for b, t in zip(bones, t0):
+                    dv = (rig.matrix_world @ rig.pose.bones[b].tail) - t
+                    score += dv.dot(w) / dv.length if dv.length > 1e-7 else -1.0
+                if best is None or score > best[2]:
+                    best = (ax, sgn, score)
+        ia.pose.reset(rig)
+        return best[0], best[1]
 
     def rotate(bone, axis, deg):
         pb = rig.pose.bones[bone]
@@ -277,43 +431,41 @@ def expression_checks(rig, body, bfaces, proxies):
     neutral = measure()
     out['neutral'] = neutral
     if 'jaw' in rig.pose.bones:
-        # the sign that lowers the jaw's tip (the rig's local axes are not assumed)
-        tail0 = (rig.matrix_world @ rig.pose.bones['jaw'].tail).z
-        best = None
-        for sgn in (1, -1):
-            ia.pose.reset(rig)
-            rotate('jaw', 'X', 15 * sgn)
-            bpy.context.view_layer.update()
-            dz = (rig.matrix_world @ rig.pose.bones['jaw'].tail).z - tail0
-            if best is None or dz < best[1]:
-                best = (sgn, dz)
+        # opening: the chin swings down and back (the character faces -Y)
+        tail0 = rig.matrix_world @ rig.pose.bones['jaw'].tail
+        jax, jsg = axis_for(['jaw'], (0, 0.5, -1))
+        out['jawAxis'] = f'{"+" if jsg > 0 else "-"}{jax}'
         for deg in (8, 15, 22):
             ia.pose.reset(rig)
-            rotate('jaw', 'X', deg * best[0])
-            out[f'jawOpen{deg}'] = {**measure(), 'jawTipDropMm': round(-((rig.matrix_world @ rig.pose.bones['jaw'].tail).z - tail0) * 1000, 1)}
-    for name, axis, deg in (('lookLeft', 'Z', 20), ('lookRight', 'Z', -20), ('lookUp', 'X', 15), ('lookDown', 'X', -15)):
-        ia.pose.reset(rig)
-        for s in bg.SIDES:
-            if f'eye.{s}' in rig.pose.bones:
-                rotate(f'eye.{s}', axis, deg)
-        out[name] = measure()
+            rotate('jaw', jax, deg * jsg)
+            bpy.context.view_layer.update()
+            dv = (rig.matrix_world @ rig.pose.bones['jaw'].tail) - tail0
+            out[f'jawOpen{deg}'] = {**measure(), 'chinMoveMm': [round(x * 1000, 1) for x in dv]}
+    eyes = [f'eye.{s}' for s in bg.SIDES if f'eye.{s}' in rig.pose.bones]
+    if eyes:
+        # the character's left is +X; up is +Z
+        for name, want, deg in (('lookLeft', (1, 0, 0), 20), ('lookRight', (-1, 0, 0), 20), ('lookUp', (0, 0, 1), 15), ('lookDown', (0, 0, -1), 15)):
+            ax, sg = axis_for(eyes, want)
+            ia.pose.reset(rig)
+            for b in eyes:
+                rotate(b, ax, deg * sg)
+            out[name] = {**measure(), 'axis': f'{"+" if sg > 0 else "-"}{ax}'}
     ia.pose.reset(rig)
     bpy.context.view_layer.update()
     return out
 
 
 def ring_colour(path):
-    """Mean linear colour of the iris in a centred eye render: the ring between 12 % and 30 % of the half width (the
-    pupil and the sclera excluded), and of the sclera beyond it, from the written (display-referred) PNG."""
+    """Mean colour of the iris in a centred eye render: the ring between 12 % and 30 % of the half width (the pupil
+    and the sclera excluded), from the written (display-referred) PNG."""
     img = bpy.data.images.load(path)
     w, h = img.size
     px = np.array(img.pixels[:]).reshape(h, w, 4)[:, :, :3]
     yy, xx = np.mgrid[0:h, 0:w]
     r = np.hypot(xx - w / 2, yy - h / 2) / (w / 2)
     ring = px[(r > 0.12) & (r < 0.3)].mean(axis=0)
-    sclera = px[(r > 0.45) & (r < 0.6)].mean(axis=0)
     bpy.data.images.remove(img)
-    return {'iris': [round(float(x), 4) for x in ring], 'sclera': [round(float(x), 4) for x in sclera]}
+    return {'iris': [round(float(x), 4) for x in ring]}
 
 
 def texture_colour(path):
@@ -365,6 +517,7 @@ def main():
     out_dir = argv[1]
     os.makedirs(out_dir, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    global ia
     import identity_asset as ia  # noqa: E402
     bg.ia = ia
     body_req = req['body']['request']
@@ -410,18 +563,36 @@ def main():
     items = sorted(req['items'], key=lambda it: (0 if it['kind'] == 'hair' and it['layer'] != 'shell' else 1, LAYER_ORDER.index(it['layer']), it.get('order', 0)))
     built = []
     report = {}
+    remap = {old: new for new, old in enumerate(used)}
+    hidden = np.zeros(len(P_body), dtype=bool)  # skin hidden in the render by the items' delete_verts (masks, never deleted)
+    body_tris = [f for f in body_faces_local]
     for it in items:
         clo = bg.read_mhclo(asset_path(it['mhclo']))
         V, puvs, pfaces, _ = mh.read_obj(clo['obj'])
-        X = bg.proxy_positions(B0, sk, clo, it['id'], factors)
-        Wp = top4((Ws[clo['refs']] * clo['w'][:, :, None]).sum(axis=1))
+        # fitted on the final (proportioned) rest body, as MakeHuman fits a proxy to the morphed mesh. Not moved by the
+        # proportioning like the head proxies (bg.proxy_positions): clothes and hair use non-convex barycentric
+        # coordinates (up to 68 % of a shoe's vertices have a negative one) over references far apart (shin, foot, toes),
+        # and blending the bones' transforms with those weights extrapolates: shoes were pushed 15 cm out, long hair
+        # 1.27 m (CLOTHING_FIT_SYSTEM.md, "Fitting").
+        X = bg.fit_proxy(B, clo)
+        Wp = top4(np.clip((Ws[clo['refs']] * clo['w'][:, :, None]).sum(axis=1), 0.0, None))
         fv = [f[0] for f in pfaces]
         ft = [f[1] for f in pfaces]
-        # the surface under this item: the body and the items already placed that it covers (a garment does not cover
-        # hair, which falls over it; headwear covers hair; hair covers only the head)
-        below = [b for b in built if it['kind'] != 'hair' and (b['it']['kind'] != 'hair' or it['kind'] == 'headwear')]
+        # the skin this item hides: MakeHuman's delete_verts, kept as a render mask; the body geometry is unchanged
+        dv = read_delete_verts(asset_path(it['mhclo']))
+        mask = np.zeros(len(P_body), dtype=bool)
+        for i in dv:
+            if i in remap:
+                mask[remap[i]] = True
+        # the surface under this item: the visible skin (not hidden by this item or one under it) and the items already
+        # placed whose regions it overlaps (a shoe does not sit on a trouser leg; hair is never under a garment: it is
+        # compressed under headwear instead, below)
+        regions = set(it.get('covers', []))
+        below = [b for b in built if b['it']['kind'] != 'hair' and it['kind'] != 'hair' and regions & set(b['it'].get('covers', []))]
+        vis = ~(hidden | mask)
+        skin_faces = [f for f in body_tris if vis[f].all()]
         under_X = [P_body] + [b['X'] for b in below]
-        under_F = [body_faces_local] + [b['faces'] for b in below]
+        under_F = [skin_faces] + [b['faces'] for b in below]
         offs = np.cumsum([0] + [len(x) for x in under_X])
         UX = np.concatenate(under_X)
         UF = [[v + offs[k] for v in f] for k, fl in enumerate(under_F) for f in fl]
@@ -429,18 +600,76 @@ def main():
         clearance = it['clearance']
         X2, res = resolve_layer(X, under, clearance)
         fv = orient_outwards(X2, fv, body_tree)
-        obj = build_item(it['id'], X2, fv, ft, puvs, Wp, rig, sk, item_material(it['id'], it['material'], mh.ROOT, it['kind']))
-        # skin the item covers in the bind pose: skin vertices within 4 cm inside it
+        self_res = None
+        if it['kind'] != 'hair':
+            X2, self_res = self_layer(X2, fv, req.get('selfLayerGap', 0.0015), req.get('coverLateral', 0.002))
+        # skin the item covers in the bind pose: skin vertices within 4 cm inside it and under its surface (on the
+        # normal of a garment point, not beside a hem: req['coverLateral']). Of them, the visible ones count for
+        # poke-through: hidden skin is not drawn.
+        lat_tol = req.get('coverLateral', 0.002)
+        under_items = {}
         if it['kind'] != 'hair':
             gtree = surface(X2, fv)
-            d, _ = signed_to(gtree, P_body)
-            cover = np.nonzero((d < 0) & (d > -0.04))[0]
+            d, _, lat = signed_to(gtree, P_body, lateral=True)
+            cover = np.nonzero((d < 0) & (d > -0.04) & (lat <= lat_tol))[0]
+            # the layers under this one: where one shows through (its vertex outside this item's surface, over it and
+            # within 2 cm), it is pressed in under this item by this item's clearance, as hair is under a hat. A real
+            # garment is compressed by the one over it; this keeps the inner layer's shape elsewhere.
+            for b in below:
+                db, nb, lb = signed_to(gtree, b['X'], lateral=True)
+                over = (lb <= lat_tol) & (db > -0.04) & (db < 0.02)
+                press = over & (db > -clearance)
+                b['X'] = b['X'].copy()
+                b['X'][press] -= nb[press] * (db[press] + clearance)[:, None]
+                under_items[b['it']['id']] = np.nonzero(over)[0]
+                report[b['it']['id']].setdefault('compressedUnder', {})[it['id']] = int(press.sum())
         else:
             cover = np.array([], dtype=np.int64)
-        built.append({'it': it, 'obj': obj, 'faces': fv, 'cover': cover, 'X': X2})
-        h = hashlib.sha256(np.round(X2, 5).astype(np.float64).tobytes()).hexdigest()[:16]
-        report[it['id']] = {'under': ['body'] + [b['it']['id'] for b in below], 'kind': it['kind'], 'layer': it['layer'], 'vertices': len(X2), 'faces': len(fv), 'clearanceMm': round(clearance * 1000, 2), 'layerResolve': res,
-                            'coveredSkinVertices': int(len(cover)), 'geometryHash': h}
+        hidden |= mask
+        built.append({'it': it, 'obj': None, 'faces': fv, 'ft': ft, 'puvs': puvs, 'Wp': Wp, 'cover': cover, 'X': X2, 'coverItems': under_items})
+        report[it['id']] = {'under': ['body'] + [b['it']['id'] for b in below], 'kind': it['kind'], 'layer': it['layer'], 'vertices': len(X2), 'faces': len(fv),
+                            'clearanceMm': round(clearance * 1000, 2), 'layerResolve': res, 'coveredSkinVertices': int(len(cover)),
+                            'hidesSkinVertices': int(mask.sum()), **({'selfLayer': self_res} if self_res else {})}
+
+    # hair under headwear: seen from the middle of the head, a hair vertex beyond the hat is pulled in under it (the hat
+    # compresses the hair; the hat's mesh may be a shell with two sides, so its normals are not used). What that pushes
+    # into the head is caught by the clipping check below.
+    hb = rig.data.bones['head']
+    centre = (Vector(hb.head_local) + Vector(hb.tail_local)) / 2
+    for h in [b for b in built if b['it']['kind'] == 'hair']:
+        for hat in [b for b in built if b['it']['kind'] == 'headwear']:
+            tree = surface(hat['X'], hat['faces'])
+            low = hat['X'][:, 2].min()
+            n_in = 0
+            for k, x in enumerate(h['X']):
+                if x[2] <= low:
+                    continue
+                v = Vector(x) - centre
+                dist = v.length
+                if dist < 1e-6:
+                    continue
+                loc, _, _, hit = tree.ray_cast(centre, v.normalized(), dist + 0.2)
+                if loc is not None and hit < dist + hat['it']['clearance']:
+                    h['X'][k] = tuple(centre + v.normalized() * max(0.0, hit - hat['it']['clearance']))
+                    n_in += 1
+            report[h['it']['id']].setdefault('compressedUnder', {})[hat['it']['id']] = n_in
+    for b in built:
+        it = b['it']
+        if req.get('weightTransfer', 'surface') == 'surface':
+            # the weights of the skin under the (resolved, compressed) vertex; the reference weights are kept for hair
+            # and for the comparison run (`weightTransfer: references`)
+            if it['kind'] != 'hair':
+                b['Wp'] = surface_weights(b['X'], P_body, body_faces_local, Ws[used])
+        b['obj'] = build_item(it['id'], b['X'], b['faces'], b['ft'], b['puvs'], b['Wp'], rig, sk, item_material(it['id'], it['material'], mh.ROOT, it['kind']))
+        report[it['id']]['geometryHash'] = hashlib.sha256(np.round(b['X'], 5).astype(np.float64).tobytes()).hexdigest()[:16]
+    # the render mask on the body: a vertex group of hidden skin and a Mask modifier (after the armature)
+    if hidden.any():
+        vg = body.vertex_groups.new(name='fae_hidden_by_clothes')
+        vg.add([int(i) for i in np.nonzero(hidden)[0]], 1.0, 'REPLACE')
+        mm = body.modifiers.new('FAEClothesMask', 'MASK')
+        mm.vertex_group = 'fae_hidden_by_clothes'
+        mm.invert_vertex_group = True
+    visible = ~hidden
 
     # hair: coverage of the scalp and clipping into the head
     eye_z = float(np.mean([rig.pose.bones[f'eye.{s}'].head.z for s in bg.SIDES]))
@@ -467,8 +696,7 @@ def main():
             continue
         ia.pose.reset(rig)
         fn(rig)
-        bpy.context.view_layer.update()
-        PB = local_verts(body)
+        PB = unmasked_verts(body)
         row = {}
         for b in built:
             PG = local_verts(b['obj'])
@@ -476,8 +704,33 @@ def main():
                 d, _ = signed_to(surface(PB, body_faces_local), PG)
                 row[b['it']['id']] = {'clippingVertices': int((d < -0.002).sum())}
             else:
-                n, mx = poke_through(PB, b['cover'], PG, b['faces'], req['pokeTolerance'])
-                row[b['it']['id']] = {'pokeThrough': n, 'pokeMaxMm': mx, 'covered': int(len(b['cover']))}
+                cov = b['cover'][visible[b['cover']]]
+                n, mx, idx_out = poke_through(PB, cov, PG, b['faces'], req['pokeTolerance'], which=True)
+                na, _ = poke_through(PB, b['cover'], PG, b['faces'], req['pokeTolerance'])
+                regions = {}
+                for k in idx_out:
+                    regions[dom[k]] = regions.get(dom[k], 0) + 1
+                row[b['it']['id']] = {'pokeThrough': n, 'pokeMaxMm': mx, 'covered': int(len(cov)), 'pokeThroughIncludingHidden': na, 'coveredIncludingHidden': int(len(b['cover'])),
+                                      'pokeRegions': dict(sorted(regions.items()))}
+                lp = {}
+                for inner_id, idx in b['coverItems'].items():
+                    inner = next(x for x in built if x['it']['id'] == inner_id)
+                    k, mk = poke_through(local_verts(inner['obj']), idx, PG, b['faces'], req['pokeTolerance'])
+                    lp[inner_id] = {'pokeThrough': k, 'covered': int(len(idx)), 'pokeMaxMm': mk}
+                if lp:
+                    row[b['it']['id']]['layerPoke'] = lp
+                # contact: visible skin this item does not cover that is inside it (a hand resting on a trouser leg
+                # goes into the cloth: no collision between body parts and garments without simulation). Reported,
+                # not judged: the contact itself is wanted, the interpenetration is a Stage 3 matter.
+                free = np.nonzero(visible & ~np.isin(np.arange(len(PB)), b['cover']))[0]
+                if len(free):
+                    dc, _, lc = signed_to(surface(PG, b['faces']), PB[free], lateral=True)
+                    ins = free[(dc < -req['pokeTolerance']) & (dc > -0.04) & (lc <= req.get('coverLateral', 0.002))]
+                    if len(ins):
+                        reg = {}
+                        for k in ins:
+                            reg[dom[k]] = reg.get(dom[k], 0) + 1
+                        row[b['it']['id']]['contactInside'] = {'vertices': int(len(ins)), 'regions': dict(sorted(reg.items()))}
         poses[pname] = row
     ia.pose.reset(rig)
     bpy.context.view_layer.update()
@@ -588,6 +841,14 @@ def main():
             o.select_set(o.type in ('MESH', 'ARMATURE') and not o.name.startswith('floor'))
         bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_apply=True, export_skins=True, export_animations=False, export_yup=True)
         files['glb'] = 'dressed.glb'
+
+    # the dressed scene with its full Cycles materials (skin subsurface, eyes), for the visual benchmark
+    # (visual_benchmark.py); the GLB carries base colour only
+    for o in list(scene.objects):
+        if o.type in ('LIGHT', 'CAMERA') or o.name.startswith('floor'):
+            bpy.data.objects.remove(o)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, 'dressed.blend'), copy=True)
+    files['blend'] = 'dressed.blend'
 
     doc = {
         'stage': 'appearance', 'version': APPEARANCE_VERSION, 'blender': bpy.app.version_string, 'requestHash': req.get('requestHash'),

@@ -17,6 +17,7 @@ import { characterSystem as cs, generatedBodyDir } from '../engines/character/in
 import { findBlender, runBlender } from '../engines/cycles/index.js';
 import { loadRenderConfig } from '../core/config.js';
 import { paths } from '../core/paths.js';
+import type { ArtifactRecord } from '../core/generation/artifact.js';
 import type { Logger } from '../core/logger.js';
 
 export interface GenerationReport {
@@ -43,6 +44,8 @@ export interface GenerationReport {
   c10?: { pass: boolean; checks: cs.Check[] };
   /** things the build did differently from the request, on purpose (e.g. face targets reduced to stop the surface cutting through itself) */
   warnings: string[];
+  /** the same result as a shared artefact record (src/core/generation; docs/UNIVERSAL_GENERATION_ARCHITECTURE.md) */
+  artifact?: ArtifactRecord;
   cached: boolean;
   wallMs: number;
 }
@@ -120,6 +123,7 @@ export async function generateBody(
     cached,
     wallMs: Date.now() - t0,
   };
+  report.artifact = cs.artifacts.bodyArtifact(report);
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 2));
   return report;
 }

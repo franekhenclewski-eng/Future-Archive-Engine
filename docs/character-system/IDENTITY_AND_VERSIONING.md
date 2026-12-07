@@ -20,10 +20,11 @@ Each layer of a spec is hashed on its own (sha256, 16 hex, keys sorted):
 
 | Fingerprint | Covers | Changes when |
 |---|---|---|
-| `body` | body spec + seed + generator | anatomy changes |
+| `body` | body spec + seed + generator, without the habitual posture | anatomy changes |
 | `head` | head spec + seed + generator | face, hair or skin changes |
 | `wardrobe` | wardrobe items + generator | clothing changes |
 | `equipment` | equipment items + generator | equipment changes |
+| `posture` | habitual posture (Stage 2 Part III, [POSTURE_SYSTEM.md](POSTURE_SYSTEM.md)) | how the body is held changes; not in identity or appearance |
 | `motion` | gait | movement character changes |
 | `narrative` | story text | text changes |
 | **identity** | id + body + head | the person changes |
@@ -33,7 +34,8 @@ The guarantees the brief asks for are tests (`tests/character-system.test.ts`):
 - a clothing change changes `wardrobe` and `appearance`, never `body`, `head` or `identity`;
 - an equipment or narrative change leaves `identity` alone; narrative never changes `appearance`;
 - held props are not in the spec at all. They belong to a shot, so they cannot change identity or anatomy;
-- a body change is a different identity.
+- a body change is a different identity;
+- a posture change changes only `posture` (`tests/character-posture.test.ts`).
 
 ## 3. Variants and continuity
 
@@ -48,7 +50,7 @@ versions + the backend builder's source hash, as `identity-assets.ts` does for c
 
 An approval records the appearance fingerprint, the layer fingerprints and the generator version, with the evidence
 reviewed (a sheet or a render run), who approved and when (`ApprovalRecord`). `approvalStatus(record, spec)` returns:
-- `current`: nothing drawn has changed. Narrative and motion text edits keep an approval;
+- `current`: nothing drawn has changed. Narrative, motion and posture edits keep an approval;
 - `changed`: lists the layers that changed and whether the generator changed. A shared block or generator update
   therefore never alters an approved character silently: it surfaces as a stale approval needing review;
 - `other-identity`: the record belongs to another character.

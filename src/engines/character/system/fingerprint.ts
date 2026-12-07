@@ -2,15 +2,18 @@
  * Layered content fingerprints (docs/character-system/IDENTITY_AND_VERSIONING.md).
  *
  * Each layer of a spec is hashed on its own, so a change is traceable to the layer it touched and cannot leak:
- *   body       body spec + seed + generator   (the seed fills unspecified body values, the generator resolves them)
+ *   body       body spec + seed + generator   (the seed fills unspecified body values, the generator resolves them);
+ *              without the habitual posture, which is not anatomy
+ *   posture    habitual posture (top-level `posture`, or the legacy body.posture): how the body is held
  *   head       head spec + seed + generator
  *   wardrobe   garments, footwear, gloves, headwear (+ generator)
  *   equipment  mounted equipment (+ generator)
  *   motion     movement character
  *   narrative  story text: never part of the appearance
  * and combined:
- *   identity   who the character is: id + body + head. Clothing, equipment and held props never change it.
- *   appearance what a renderer draws: body + head + wardrobe + equipment.
+ *   identity   who the character is: id + body + head. Clothing, equipment, posture and held props never change it.
+ *   appearance what a renderer draws: body + head + wardrobe + equipment. Posture, like motion, is how the
+ *              approved appearance is posed in a shot, so it does not invalidate an approval.
  * Held props are not in the spec at all (they belong to a shot), so they cannot change any of these.
  *
  * An approval pins the appearance fingerprint and the generator version. approvalStatus() reports which layers
@@ -20,7 +23,7 @@ import { stableJson } from '../identity.js';
 import crypto from 'node:crypto';
 import type { CharacterSpec } from './spec.js';
 
-export const LAYERS = ['body', 'head', 'wardrobe', 'equipment', 'motion', 'narrative'] as const;
+export const LAYERS = ['body', 'head', 'wardrobe', 'equipment', 'posture', 'motion', 'narrative'] as const;
 export type SpecLayer = (typeof LAYERS)[number];
 
 export const hash16 = (v: unknown) => crypto.createHash('sha256').update(stableJson(v)).digest('hex').slice(0, 16);
@@ -32,13 +35,21 @@ export interface Fingerprints {
   spec: string;
 }
 
+/** The habitual posture of a spec, wherever it is written (top-level `posture`, or the legacy body.posture). */
+export function habitualPosture(spec: CharacterSpec): NonNullable<CharacterSpec['body']['posture']> | null {
+  return spec.posture?.habitual ?? spec.body.posture ?? null;
+}
+
 export function fingerprints(spec: CharacterSpec): Fingerprints {
   const g = spec.generation;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { posture: _posture, ...anatomy } = spec.body;
   const layers: Record<SpecLayer, string> = {
-    body: hash16({ body: spec.body, seed: g.seed, generator: g.generator }),
+    body: hash16({ body: anatomy, seed: g.seed, generator: g.generator }),
     head: hash16({ head: spec.head, seed: g.seed, generator: g.generator }),
     wardrobe: hash16({ wardrobe: spec.wardrobe, generator: g.generator }),
     equipment: hash16({ equipment: spec.equipment, generator: g.generator }),
+    posture: hash16({ posture: habitualPosture(spec) }),
     motion: hash16({ motion: spec.motion ?? null }),
     narrative: hash16({ narrative: spec.narrative }),
   };
@@ -76,7 +87,7 @@ export function approvalStatus(record: ApprovalRecord, spec: CharacterSpec): App
   if (record.identity !== spec.identity.id) return { state: 'other-identity', message: `approval is for ${record.identity}, not ${spec.identity.id}` };
   const f = fingerprints(spec);
   if (f.appearance === record.appearance) return { state: 'current' };
-  const layers = LAYERS.filter((l) => l !== 'narrative' && l !== 'motion' && f.layers[l] !== record.layers[l]);
+  const layers = LAYERS.filter((l) => l !== 'narrative' && l !== 'motion' && l !== 'posture' && f.layers[l] !== record.layers[l]);
   const generatorChanged = record.generator !== spec.generation.generator;
   return {
     state: 'changed',
@@ -84,15 +95,4 @@ export function approvalStatus(record: ApprovalRecord, spec: CharacterSpec): App
     generatorChanged,
     message: `appearance changed since approval (${layers.join(', ') || 'none'}${generatorChanged ? `; generator ${record.generator} → ${spec.generation.generator}` : ''}): needs a new review`,
   };
-}
-
-/** A variant keeps its base identity's body and head; only wardrobe, equipment, motion and narrative may differ. */
-export function variantIssues(base: CharacterSpec, variant: CharacterSpec): string[] {
-  const out: string[] = [];
-  const ref = `${base.identity.id}@${base.identity.version}`;
-  if (variant.identity.variantOf !== ref) out.push(`variant names ${variant.identity.variantOf ?? 'no base'}, not ${ref}`);
-  const fb = fingerprints(base).layers;
-  const fv = fingerprints(variant).layers;
-  for (const l of ['body', 'head'] as const) if (fb[l] !== fv[l]) out.push(`variant changes the ${l} of ${ref}: a different body or head is a different identity`);
-  return out;
 }
