@@ -68,7 +68,9 @@ SHA-256 of each file read, the exchange results and the renders.
 
 ## Results
 
-Verdict of every run: **fail**. No new character passes C10, and two other steps found real defects. The pipeline
+Verdict of every run: **fail**: no new character passes C10. The runs also found real defects in other steps (the
+shoe layering, fixed and re-run; the ankle height, open; "Defects found" below). The numbers here are from the
+re-runs with the fix. The pipeline
 itself ran end to end every time: no stage crashed, every step produced its evidence, and the failures are measured
 results, not errors.
 
@@ -79,7 +81,7 @@ results, not errors.
 | 3 anatomy | **fail**: C10 18/24 | **fail**: C10 18/24 | **fail**: C10 20/24 | **fail**: C1 39/40, C4 12/13, C10 17/24 |
 | 4 head, hands, feet | pass | pass | pass | pass |
 | 5 hair, appearance | limitation | limitation | limitation | limitation |
-| 6 clothing | **fail**: 14/15 (fitted state) | **fail**: 14/15 (fitted state) | limitation: 21/34 | limitation: 10/15 |
+| 6 clothing | pass: 15/15 | pass: 15/15 | limitation: 21/34 | limitation: 10/15 |
 | 7 equipment | limitation | limitation | limitation | limitation |
 | 8 grasp | limitation (3/3 plausible) | limitation (1/1) | limitation (3/3) | limitation (3/3) |
 | 9 identity, variant | pass | pass (valid variant, no drift) | pass | pass |
@@ -88,8 +90,8 @@ results, not errors.
 | 12 Blender | pass (27 views) | pass | pass | pass |
 | 13 Three.js | limitation | limitation | limitation | limitation |
 | 14 visual | review | review | review | review |
-| gate (C1–C15) | C1, C4 pass; C5, C10 fail | C1, C4 pass; C5, C10 fail | C1, C4 pass; C5, C10 fail | C1, C2, C4, C5, C10 fail |
-| wall time | 226 s | 220 s | 209 s | 223 s |
+| gate (C1–C15) | C1, C4, C5 pass; C10 fail | C1, C4, C5 pass; C10 fail | C1, C4 pass; C5, C10 fail | C1, C2, C4, C5, C10 fail |
+| wall time | 224 s | 229 s | 270 s | 232 s |
 
 Wall times are with the body cached (a body takes 33–66 s more); about two thirds of each run is the 27 Cycles views.
 
@@ -99,10 +101,11 @@ Wall times are with the body cached (a body takes 33–66 s more); about two thi
   self-intersections a few above the unproportioned reference (stand 267 vs 265, sit 331 vs 325, reach 221 vs 220,
   overhead 219 vs 218) and 11 folded faces in sit (reference 9).
 - **Head, hands, feet:** head 0.233 m high, eye height 1.640 m; hand 0.2015 m; foot 0.264 m; 9/9 regional checks.
-- **Clothing:** casual suit and shoes01, 14/15 checks. The fail is new with the shoe fix: one trouser hem vertex lies
-  1.7 mm inside the shoe's upper after the layer resolve (`male_casualsuit02.inside`), where the resolve cannot settle
-  it. Before the fix the same check did not compare trousers with shoes at all. Measured on `dressed.blend`,
-  appearance 0.1.0 had 12 trouser vertices inside shoes01 (up to 5.7 mm), unchecked; 0.2.0 has 2.
+- **Clothing:** casual suit and shoes01, 15/15 checks, in all six poses. Measured on `dressed.blend`, appearance
+  0.1.0 had 12 trouser vertices inside shoes01 (up to 5.7 mm), and no check compared the two. The first 0.2.0 build
+  still left one hem vertex 1.7 mm inside the shoe: the resolve took the shoe's lining, which faces the leg, as the
+  surface to push out of. Fitting against the items underneath with their faces turned away from the body fixed it
+  (0 vertices inside).
 - **Grips:** flashlight aim (cylindrical, right hand), tablet read (flat on the back face), equipment case carry
   (hook on the handle): all plausible for this hand.
 - **Posture:** sits on 0.15–0.66 m seats (0.45 m: hip 0.534 m, knee 87°); raised hand 2.10 m, under the 2.4 m ceiling.
@@ -128,8 +131,8 @@ Wall times are with the body cached (a body takes 33–66 s more); about two thi
   The long-arm and wide-waist variations stretch the coarse shoulder and hip regions.
 - **Head, hands, feet:** eye height 1.810 m; hand 0.2405 m; foot 0.293 m.
 - **Clothing:** sports suit (base) under work suit (outer), shoes02: 21/34. Every fitted-state check passes. Failing:
-  skin through the sports suit in all five skinned poses (8.7–15.2 %), skin through the work suit (4.1–7.5 %), the
-  sports suit through the work suit in sit (7.0 %), stand and walk (2.1 %, limit 2 %). The shoe stays under both
+  skin through the sports suit in all five skinned poses (8.7–15.2 %), skin through the work suit (4.1–7.4 %), the
+  sports suit through the work suit in sit (7.2 %), stand (2.2 %) and walk (2.01 %, limit 2 %). The shoe stays under both
   trouser legs in all six poses.
 - **Grips:** supply crate lift (both hands hooked on the bars), portable analyser operate (both handles), tablet
   present (edge pinch, both hands): all plausible.
@@ -176,7 +179,7 @@ verdict on C11 or C15.
 
 | Defect | Where | Status |
 |---|---|---|
-| Shoes were fitted after the garments and against the feet only. Trouser legs and shoes were never fitted against each other or checked against each other; the shoe upper came through the jeans | e2e-03 render; 12 unchecked overlaps on e2e-01 | **fixed** in appearance 0.2.0 (`tests/appearance.test.ts`); one hem vertex on e2e-01 still 1.7 mm in, now caught by the check |
+| Shoes were fitted after the garments and against the feet only. Trouser legs and shoes were never fitted against each other or checked against each other; the shoe upper came through the jeans | e2e-03 render; 12 unchecked overlaps on e2e-01 | **fixed** in appearance 0.2.0 (`tests/appearance.test.ts`): trouser legs now lie over the shoes in every pose of all four runs |
 | The ankle joint is built −2.3 to +14 mm from its planned height; nothing compares the two | e2e-03 fails C1 plausibility | open: needs a planned-vs-built ankle check and the ankle in the proportioning solve (re-baselines every body) |
 | Eye–skin intersections at age 74 with a small head | e2e-03 C4 | open: Part III's C4 fix did not cover this combination |
 | C10 fails on every new body | all four | open: Stage 3 corrective shapes, as for the Part II bodies |
