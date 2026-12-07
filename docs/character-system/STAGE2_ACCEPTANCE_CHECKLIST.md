@@ -31,21 +31,21 @@ Statuses:
 | 2 | Part IV audited | done | [STAGE2_CAPABILITY_MATRIX.md](STAGE2_CAPABILITY_MATRIX.md#part-iv-objectives-re-audited-in-part-v): one wiring defect found and fixed (C9), one renderer defect found and fixed (white props) |
 | 3 | Canonical pipeline documented | done | [STAGE2_FINAL_ARCHITECTURE.md](STAGE2_FINAL_ARCHITECTURE.md) |
 | 4 | Identity preserved across stages | done | identity = hash(id, body, head); equal across appearance versions and the Part V re-run ([END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md#part-v-re-run)) |
-| 5 | Anatomy, clothing, hair, materials, equipment integrate | done, open item | e2e steps 2–7 on five runs; C5 fails (D1, S3-2, S3-3) |
-| 6 | Three.js appearance path works | done, open item | [THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md); storyboard F01–F08 in Three.js; linear skinning (D3) |
+| 5 | Anatomy, clothing, hair, materials, equipment integrate | done, open item | e2e steps 2–7 on five runs (D1 re-run); C5 passes on two, fails on three (S3-2, S3-3) |
+| 6 | Three.js appearance path works | done, open item | [THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md); storyboard F01–F08 in Three.js; linear skinning by default, dual quaternions opt-in (D3) |
 | 7 | Blender/Cycles intact | done | the storyboard's F01–F06 repeat with identical pixels; e2e Cycles steps pass |
 | 8 | Renderer limitations documented with evidence | done | [THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md), [SKINNING_STRATEGY_O5.md](SKINNING_STRATEGY_O5.md#part-v-evaluation-what-dual-quaternions-in-threejs-would-leave-over) |
 | 9 | Object attachment and static grasp work | done | storyboard F07 (carry) and F08 (read) on the character's own hand, contacts measured ([STORYBOARD_TEST.md](STORYBOARD_TEST.md#part-v-object-interaction-f07-f08)); grasp views for six categories |
 | 10 | Presentation and measurement poses separated | done | [STAGE2_FINAL_ARCHITECTURE.md](STAGE2_FINAL_ARCHITECTURE.md#poses-measurement-presentation-animation); storyboard poses are named per frame |
 | 11 | P0 remains in QC | done | P0 is still among the appearance check poses and the C10 poses; no check was removed |
-| 12 | P0 hand penetration corrected, or documented with a justification and a classification | done, open item | root cause measured; a correction (6° upper-arm abduction) is verified by measurement but **not applied**, because it changes the measurement pose: D1 ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)) |
+| 12 | P0 hand penetration corrected, or documented with a justification and a classification | done | **corrected** by D1 (owner-approved; generator 1.5.0): 0 hand vertices in skin, at most 1 in a garment, on all three bodies; F01 checked by eye ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md#d1-applied)) |
 | 13 | C4 re-evaluated, including age 74 and a small head | done | e2e-03: 13/13 |
-| 14 | C5 re-evaluated without weaker limits | done | fails on all five runs, limits unchanged |
+| 14 | C5 re-evaluated without weaker limits | done | after D1: passes on e2e-01 and e2e-01-field, fails on three (upper-arm sleeve pokes); limits unchanged |
 | 15 | C10 still measured, limits unchanged | done | fails on all five runs, limits unchanged (S3-1) |
 | 16 | Clothing and appearance regression tests pass, or failures documented | done | `tests/appearance.test.ts`, `tests/surfaces.test.ts`; the full suite in the Part V report |
 | 17 | Identities and fingerprints consistent | done | [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md#part-v-re-run) |
-| 18 | E2E pipeline verified | done | four e2e runs repeated in Part V |
-| 19 | Storyboard preserved and updated | done | F01–F06 unchanged; F07 and F08 added; sheet `storyboard-test.jpg` |
+| 18 | E2E pipeline verified | done | four e2e runs repeated in Part V; all five rebuilt for D1 |
+| 19 | Storyboard preserved and updated | done | F07 and F08 added; after D1 only the P0 frames F01 and F05 changed; sheet `storyboard-test.jpg` |
 | 20 | Cycles and Three.js outputs available | done | every storyboard frame and e2e appearance in both renderers |
 | 21 | Reproducibility verified | done | storyboard pixel repeat; e2e re-run against Part IV |
 | 22 | E2E characters re-evaluated | done | [STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md) |
