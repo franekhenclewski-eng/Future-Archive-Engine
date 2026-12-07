@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { artifactIssues, artifactKey, estimates } from '../src/core/generation/artifact.js';
 import { ArtifactGraph } from '../src/core/generation/graph.js';
 import { appearanceRequest, type AppearanceResult } from '../src/engines/character/system/appearance.js';
-import { appearanceArtifact, bodyArtifact, gripArtifact, type BodyReportLike } from '../src/engines/character/system/artifacts.js';
+import { appearanceArtifact, appearanceMaterials, bodyArtifact, gripArtifact, type BodyReportLike } from '../src/engines/character/system/artifacts.js';
 import { referenceHand, solveGrasp } from '../src/engines/character/system/grasp.js';
 import { interactionObject } from '../src/engines/character/system/interaction-objects.js';
 
@@ -36,7 +36,7 @@ function build(bodyGeometry = 'g1', itemHash = 'h1') {
   const a = appearanceArtifact(req, { items }, [check('a'), check('b', false)], bk, { [bk]: b.fingerprint });
   const sol = solveGrasp(interactionObject('tablet'), 'read', { hands: { L: referenceHand('L', 0.19), R: referenceHand('R', 0.19) } });
   const g = gripArtifact(sol, bk, { [bk]: b.fingerprint });
-  return { b, a, g };
+  return { b, a, g, m: appearanceMaterials(req) };
 }
 
 describe('character results as shared artefact records', () => {
@@ -50,8 +50,13 @@ describe('character results as shared artefact records', () => {
   });
 
   it('an appearance record depends on its body and lists the estimates it used', () => {
-    const { a, b } = build();
-    expect(a.dependencies).toEqual([artifactKey(b)]);
+    const { a, b, m } = build();
+    // its body, then the material presets of its items and body surfaces (non-character records, appearance 0.3.0)
+    expect(a.dependencies).toEqual([artifactKey(b), ...m.map((x) => artifactKey(x))]);
+    expect(m.map((x) => x.domain)).toEqual(m.map(() => 'material'));
+    expect(m.map((x) => x.id)).toEqual(expect.arrayContaining(['fabric-knit', 'hair-cards', 'skin-subsurface']));
+    expect(a.inputs['layer:geometry']).toMatch(/^[0-9a-f]{16}$/);
+    expect(a.inputs['layer:look']).toMatch(/^[0-9a-f]{16}$/);
     expect(a.gates[0]).toMatchObject({ verdict: 'fail', detail: '1/2' });
     // the base-layer and hair clearances, the skin roughness and the subsurface weight are estimates; the scattering
     // radii and IOR are literature values
@@ -73,20 +78,20 @@ describe('character results as shared artefact records', () => {
 
   it('in one graph a new body makes its appearance and grips stale; a changed garment only the appearance', () => {
     const before = build();
-    const graph = new ArtifactGraph([before.b, before.a, before.g]);
+    const graph = new ArtifactGraph([...before.m, before.b, before.a, before.g]);
     expect(graph.issues()).toEqual([]);
     expect(graph.stale()).toEqual([]);
 
     // the same body regenerated with a different geometry: same key (same request), new input
     const nb = bodyArtifact(body('g2'));
-    const g2 = new ArtifactGraph([nb, { ...before.a }, { ...before.g }]);
+    const g2 = new ArtifactGraph([...before.m, nb, { ...before.a }, { ...before.g }]);
     expect(g2.stale().sort()).toEqual([artifactKey(before.a), artifactKey(before.g)].sort());
 
     // a garment geometry changed: only the appearance
     const after = build('g1', 'h2');
-    const g3 = new ArtifactGraph([before.b, after.a, before.g]);
+    const g3 = new ArtifactGraph([...before.m, before.b, after.a, before.g]);
     expect(g3.stale()).toEqual([]); // records built fresh are current...
-    const g4 = new ArtifactGraph([before.b, { ...after.a, fingerprint: before.a.fingerprint }, before.g]);
+    const g4 = new ArtifactGraph([...before.m, before.b, { ...after.a, fingerprint: before.a.fingerprint }, before.g]);
     expect(g4.stale()).toEqual([artifactKey(after.a)]); // ...and an old fingerprint with new inputs is stale
   });
 });

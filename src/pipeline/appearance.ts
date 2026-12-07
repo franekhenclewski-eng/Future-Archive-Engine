@@ -13,6 +13,7 @@ import { findBlender, runBlender } from '../engines/cycles/index.js';
 import { loadRenderConfig } from '../core/config.js';
 import { paths } from '../core/paths.js';
 import { artifactKey, type ArtifactRecord } from '../core/generation/artifact.js';
+import { recordInIndexFile } from './artifact-index.js';
 import type { Logger } from '../core/logger.js';
 
 type AppearanceCheck = cs.appearance.AppearanceCheck;
@@ -122,7 +123,11 @@ export function bodyRef(bodyDir: string): cs.appearance.BodyRef {
   return { id: result.id ?? request.id, generatorVersion: result.generatorVersion, geometryHash: result.geometryHash, request, factors: result.factors };
 }
 
-export async function dressBody(spec: AppearanceSpec, bodyDir: string, opts: { outDir?: string; force?: boolean; log?: Logger; env?: NodeJS.ProcessEnv } = {}): Promise<AppearanceReport> {
+export async function dressBody(
+  spec: AppearanceSpec,
+  bodyDir: string,
+  opts: { outDir?: string; force?: boolean; log?: Logger; env?: NodeJS.ProcessEnv; index?: string } = {},
+): Promise<AppearanceReport> {
   const t0 = Date.now();
   const body = bodyRef(bodyDir);
   const req = cs.appearance.appearanceRequest(spec, body);
@@ -178,5 +183,11 @@ export async function dressBody(spec: AppearanceSpec, bodyDir: string, opts: { o
     report.artifact = cs.artifacts.appearanceArtifact(req, result, checks, bk, { [bk]: bodyArtifact.fingerprint }, licences);
   }
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 2));
+  if (opts.index && report.artifact)
+    recordInIndexFile(opts.index, [
+      ...cs.artifacts.appearanceMaterials(req).map((record) => ({ record })),
+      ...(bodyArtifact ? [{ record: bodyArtifact, report: bodyReport }] : []),
+      { record: report.artifact, report: path.join(dir, 'report.json') },
+    ]);
   return report;
 }

@@ -119,7 +119,7 @@ export function e2eAppearance(a: cs.appearance.AppearanceSpec, spec: Pick<cs.Cha
   return { ...a, colours: { ...a.colours, hair: spec.head.hair.color } };
 }
 
-export async function runCharacterE2E(file: string, opts: { outDir?: string; reference?: string; log?: Logger; env?: NodeJS.ProcessEnv } = {}): Promise<E2EReport> {
+export async function runCharacterE2E(file: string, opts: { outDir?: string; reference?: string; log?: Logger; env?: NodeJS.ProcessEnv; index?: string } = {}): Promise<E2EReport> {
   const t0 = Date.now();
   const loaded = loadE2ERun(file);
   // an earlier run to compare the renders with (read only: the benchmark refuses to write into it)
@@ -158,7 +158,7 @@ export async function runCharacterE2E(file: string, opts: { outDir?: string; ref
   };
 
   // 2 generation ------------------------------------------------------------------------------------------------------
-  const g = await generateBody(specInput, { specFile: run.spec, views: true, log, env: opts.env, provider: run.provider });
+  const g = await generateBody(specInput, { specFile: run.spec, views: true, log, env: opts.env, provider: run.provider, index: opts.index });
   const bodyDir = generationDir(run.provider && run.provider !== cs.DEFAULT_PROVIDER ? `${g.id}@${run.provider}` : g.id, g.request.requestHash!);
   report.body = { dir: rel(bodyDir), provider: g.provider, blender: g.blender.used, requestHash: g.request.requestHash!, geometryHash: g.result.geometryHash, cached: g.cached };
   sources.push({ what: 'body', source: `${g.provider.id}@${g.provider.version} (MakeHuman base mesh and targets)`, licence: g.provider.licence });
@@ -194,7 +194,7 @@ export async function runCharacterE2E(file: string, opts: { outDir?: string; ref
   // 5–7 appearance, clothing, equipment ------------------------------------------------------------------------------
   let app: AppearanceReport | undefined;
   try {
-    app = await dressBody(e2eAppearance(run.appearance as unknown as cs.appearance.AppearanceSpec, spec), bodyDir, { log, env: opts.env });
+    app = await dressBody(e2eAppearance(run.appearance as unknown as cs.appearance.AppearanceSpec, spec), bodyDir, { log, env: opts.env, index: opts.index });
   } catch (e) {
     for (const [n, name] of [
       [5, 'hair and appearance'],

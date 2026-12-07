@@ -26,6 +26,8 @@ import { runAppearanceCompare } from '../pipeline/appearance-compare.js';
 import { runVisualBenchmark } from '../pipeline/visual-benchmark.js';
 import { e2eFailureCases, runCharacterE2E } from '../pipeline/character-e2e.js';
 import { Logger } from '../core/logger.js';
+import { CHARACTER_INDEX, readIndex } from '../pipeline/artifact-index.js';
+import { indexPlan, indexStatus } from '../core/generation/artifact-index.js';
 
 const { characterGate, fromLegacy, holdIssues, parseCharacterSpec, PROPS, REFERENCE_HAND, resolve, toLegacy, legacyIssues } = characterSystem;
 
@@ -87,6 +89,8 @@ else if (cmd === 'generate' && rest[0]) {
       console.error(e instanceof Error ? e.message : e);
       process.exit(1);
     });
+} else if (cmd === 'artifacts') {
+  artifacts(rest);
 } else if (cmd === 'gltf' && rest[0]) {
   const bytes = new Uint8Array(fs.readFileSync(rest[0]));
   const r = characterSystem.gltfImport.readGltf(path.basename(rest[0]), bytes);
@@ -122,7 +126,12 @@ else if (cmd === 'generate' && rest[0]) {
       process.exit(1);
     });
 } else if (cmd === 'e2e' && rest[0]) {
-  runCharacterE2E(rest[0], { outDir: rest.find((a) => a.startsWith('--out='))?.slice(6), reference: rest.find((a) => a.startsWith('--reference='))?.slice(12), log: new Logger('e2e') })
+  runCharacterE2E(rest[0], {
+    outDir: rest.find((a) => a.startsWith('--out='))?.slice(6),
+    reference: rest.find((a) => a.startsWith('--reference='))?.slice(12),
+    log: new Logger('e2e'),
+    index: rest.includes('--no-index') ? undefined : CHARACTER_INDEX,
+  })
     .then((r) => {
       console.log(`${r.run.id} (${r.character.id}@${r.character.version}): ${r.verdict} in ${r.seconds} s`);
       for (const s of r.steps) {
@@ -188,7 +197,7 @@ else if (cmd === 'generate' && rest[0]) {
     }
 } else {
   console.error(
-    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark dir>] | e2e-failures <spec.json> | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | legacy <character-id> | props [handLength]',
+    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark dir>] | e2e-failures <spec.json> | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | legacy <character-id> | props [handLength] | artifacts [status|plan <key>...] [--index=<file>]',
   );
   process.exitCode = 2;
 }
@@ -203,7 +212,7 @@ async function generate(file: string, args: string[]) {
   const log = new Logger('character');
   const input = JSON.parse(fs.readFileSync(file, 'utf8'));
   const provider = flag('provider')?.split('=')[1];
-  const r = await generateBody(input, { specFile: file, outDir: out, views: !flag('no-views'), force: !!flag('force'), log, provider });
+  const r = await generateBody(input, { specFile: file, outDir: out, views: !flag('no-views'), force: !!flag('force'), log, provider, index: flag('no-index') ? undefined : CHARACTER_INDEX });
   const failed = [...r.c1.checks, ...(r.c4?.checks ?? []), ...(r.c10?.checks ?? [])].filter((c) => !c.pass);
   console.log(`${r.id}: request ${r.request.requestHash}, geometry ${r.result.geometryHash}, Blender ${r.blender.used}${r.cached ? ' (cached)' : ''}`);
   const c10 = r.c10 ? `, C10 ${r.c10.pass ? 'PASS' : 'FAIL'} (${r.c10.checks.length} checks)` : '';
@@ -266,7 +275,7 @@ function describe(text: string, args: string[]) {
 /** dress: the experimental appearance stage on a generated body (docs/character-system/CLOTHING_FIT_SYSTEM.md). */
 async function dress(bodyDir: string, file: string, args: string[]) {
   const spec = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const r = await dressBody(spec, bodyDir, { force: args.includes('--force'), log: new Logger('character') });
+  const r = await dressBody(spec, bodyDir, { force: args.includes('--force'), log: new Logger('character'), index: args.includes('--no-index') ? undefined : CHARACTER_INDEX });
   console.log(`${r.id}: body ${r.body.geometryHash}, appearance ${r.fingerprint}, Blender ${r.blender}${r.cached ? ' (cached)' : ''}`);
   for (const f of r.assets.findings.filter((x) => x.severity !== 'info')) console.log(`  ${f.severity.toUpperCase()} ${f.file}: ${f.message}`);
   for (const c of r.checks.filter((x) => !x.pass)) console.log(`  FAIL ${c.id}: ${c.measured} (limit ${c.limit})`);
@@ -286,4 +295,37 @@ function graspCmd(objectId: string, intent: string, hand: number) {
       );
   for (const r of s.rejected) console.log(`  rejected ${r.plan.hands.map((h) => `${h.side}:${h.affordance}:${h.strategy}`).join('+')}: ${r.reasons.join('; ')}`);
   if (s.verdict !== 'plausible') process.exitCode = 1;
+}
+
+/**
+ * artifacts: the persistent artefact index (docs/ARTIFACT_INDEX.md). `status` (default) lists every entry with its
+ * state against the generators in this checkout; `plan <key>...` what a change to those keys makes stale.
+ */
+function artifacts(args: string[]) {
+  const file = args.find((a) => a.startsWith('--index='))?.slice(8) ?? CHARACTER_INDEX;
+  const ix = readIndex(file);
+  const pos = args.filter((a) => !a.startsWith('--'));
+  if (pos[0] === 'plan') {
+    const p = indexPlan(ix, pos.slice(1));
+    console.log(`regenerate (dependencies first):\n${p.regenerate.map((k) => `  ${k}`).join('\n') || '  nothing'}`);
+    console.log(`reuse: ${p.reuse.length} artefacts`);
+    return;
+  }
+  const generators: Record<string, string> = {
+    appearance: characterSystem.appearance.APPEARANCE_VERSION,
+    grasp: characterSystem.grasp.GRASP_ENGINE_VERSION,
+    ...Object.fromEntries(Object.entries(characterSystem.BODY_PROVIDERS).map(([id, p]) => [id, p.version])),
+  };
+  const st = indexStatus(ix, generators);
+  const counts: Record<string, number> = {};
+  for (const s of st) {
+    counts[s.state] = (counts[s.state] ?? 0) + 1;
+    console.log(`${s.state.padEnd(22)} ${s.key}${s.gates ? `  [${s.gates}]` : ''}`);
+    for (const r of s.reasons) console.log(`${' '.repeat(23)}- ${r}`);
+  }
+  console.log(
+    `${path.relative(process.cwd(), file)}: ${st.length} entries, ${ix.events.length} events; ${Object.entries(counts)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(', ')}`,
+  );
 }

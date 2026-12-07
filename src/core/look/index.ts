@@ -5,6 +5,7 @@
  */
 import crypto from 'node:crypto';
 import { Registry, parseRef, refOf, type ComponentMeta } from './manifest.js';
+import { artifactFingerprint, artifactKey, type ArtifactRecord, type Domain } from '../generation/artifact.js';
 import { LIGHTING_RIGS, type LightingRig } from './lighting.js';
 import { resolveAmbientOcclusion } from './occlusion.js';
 import { MATERIAL_PRESETS, type PbrPreset } from './materials.js';
@@ -130,6 +131,45 @@ export function componentHash(c: ComponentMeta): string {
     .update(JSON.stringify(canon(c)))
     .digest('hex')
     .slice(0, 16);
+}
+
+/** Artefact domain of each kind of look component (docs/ARTIFACT_INDEX.md: non-character records). */
+export const LOOK_ARTIFACT_DOMAIN: Record<ComponentMeta['kind'], Domain> = {
+  lighting: 'lighting',
+  material: 'material',
+  atmosphere: 'effect',
+  camera: 'camera',
+  grade: 'post',
+  falloff: 'lighting',
+  'bloom-clamp': 'post',
+  look: 'post',
+};
+
+export const lookArtifactKey = (c: ComponentMeta) => artifactKey({ domain: LOOK_ARTIFACT_DOMAIN[c.kind], id: c.id, version: c.version });
+
+/**
+ * A published look component as an artefact record: authored, immutable (its content hash is its input), depending
+ * on the components it names. Something built with a preset (a dressed character's surfaces) lists this key, so a new
+ * preset version shows up as a superseded dependency in the artefact index instead of a silent change.
+ */
+export function lookArtifact(ref: string): ArtifactRecord {
+  const c = findComponent(ref);
+  if (!c) throw new Error(`unknown look component ${ref}`);
+  const deps = c.dependencies.filter(Boolean).map((d) => lookArtifact(d));
+  const fp = Object.fromEntries(deps.map((d) => [artifactKey(d), d.fingerprint]));
+  const r: Omit<ArtifactRecord, 'fingerprint'> = {
+    domain: LOOK_ARTIFACT_DOMAIN[c.kind],
+    id: c.id,
+    version: c.version,
+    generator: { id: `look-library/${c.kind}`, version: c.version },
+    inputs: { content: componentHash(c) },
+    dependencies: deps.map((d) => artifactKey(d)),
+    provenance: { origin: 'authored', assets: [] },
+    values: [],
+    gates: [{ id: 'snapshot', verdict: 'pass', detail: 'published versions are immutable (tests/look.test.ts)' }],
+    lifecycle: c.status === 'stable' ? 'approved' : 'registered',
+  };
+  return { ...r, fingerprint: artifactFingerprint(r, (k) => fp[k] ?? 'missing') };
 }
 
 /** What a spec may write in `look` (production level and shot level; the shot's fields win). */

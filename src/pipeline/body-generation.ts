@@ -18,6 +18,7 @@ import { findBlender, runBlender } from '../engines/cycles/index.js';
 import { loadRenderConfig } from '../core/config.js';
 import { paths } from '../core/paths.js';
 import type { ArtifactRecord } from '../core/generation/artifact.js';
+import { recordInIndexFile } from './artifact-index.js';
 import type { Logger } from '../core/logger.js';
 
 export interface GenerationReport {
@@ -72,7 +73,7 @@ export function judge(req: cs.BodyRequest, result: GenerationReport['result']) {
 
 export async function generateBody(
   specInput: unknown,
-  opts: { specFile?: string; outDir?: string; views?: boolean; force?: boolean; log?: Logger; env?: NodeJS.ProcessEnv; provider?: string } = {},
+  opts: { specFile?: string; outDir?: string; views?: boolean; force?: boolean; log?: Logger; env?: NodeJS.ProcessEnv; provider?: string; index?: string } = {},
 ): Promise<GenerationReport> {
   const t0 = Date.now();
   const spec = cs.parseCharacterSpec(specInput);
@@ -125,5 +126,6 @@ export async function generateBody(
   };
   report.artifact = cs.artifacts.bodyArtifact(report);
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 2));
+  if (opts.index) recordInIndexFile(opts.index, [{ record: report.artifact, report: path.join(dir, 'report.json') }]);
   return report;
 }

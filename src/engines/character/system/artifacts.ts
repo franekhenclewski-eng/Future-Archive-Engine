@@ -8,8 +8,9 @@
  *
  * Inputs are structural (the fields used), so the engine does not import the pipeline that writes the reports.
  */
-import { artifactFingerprint, type ArtifactRecord, type GateRecord, type PhysicalValue } from '../../../core/generation/artifact.js';
-import { LAYER_CLEARANCE, SKIN_OPTICS, type AppearanceCheck, type AppearanceRequest, type AppearanceResult } from './appearance.js';
+import { artifactFingerprint, artifactKey, type ArtifactRecord, type GateRecord, type PhysicalValue } from '../../../core/generation/artifact.js';
+import { LAYER_CLEARANCE, SKIN_OPTICS, appearanceLayers, type AppearanceCheck, type AppearanceRequest, type AppearanceResult } from './appearance.js';
+import { lookArtifact } from '../../../core/look/index.js';
 import type { Check } from './generation.js';
 import type { GraspSolution } from './grasp.js';
 
@@ -52,7 +53,19 @@ export function bodyArtifact(r: BodyReportLike): ArtifactRecord {
   );
 }
 
-/** A dressed body: depends on the body it was fitted to. Its physical values are the layer clearances and skin optics it used. */
+/** The look-library material presets a dressed body uses (its items' and its body surfaces'), as artefact records. */
+export function appearanceMaterials(req: Pick<AppearanceRequest, 'items' | 'surfaces'>): ArtifactRecord[] {
+  const refs = new Set<string>();
+  for (const i of req.items) if (i.surface) refs.add(i.surface.preset);
+  for (const s of Object.values(req.surfaces ?? {})) if (s) refs.add(s.preset);
+  return [...refs].sort().map((r) => lookArtifact(r));
+}
+
+/**
+ * A dressed body: depends on the body it was fitted to and (appearance 0.3.0) on the material presets it uses. Its
+ * inputs carry the geometry and look fingerprint layers, so a recolour and a refit are told apart in the index. Its
+ * physical values are the layer clearances and skin optics it used.
+ */
 export function appearanceArtifact(
   req: AppearanceRequest,
   result: Pick<AppearanceResult, 'items'>,
@@ -64,20 +77,28 @@ export function appearanceArtifact(
   const layers = [...new Set(req.items.map((i) => (i.kind === 'hair' ? 'hair' : i.layer)))].sort() as Array<keyof typeof LAYER_CLEARANCE>;
   const values: PhysicalValue[] = [...layers.map((l) => LAYER_CLEARANCE[l]), ...(req.skin ? SKIN_OPTICS : [])];
   const failed = checks.filter((c) => !c.pass);
+  const mats = appearanceMaterials(req);
+  const fpLayers = appearanceLayers(req, result);
+  const knownAll = { ...known, ...Object.fromEntries(mats.map((m) => [artifactKey(m), m.fingerprint])) };
   return finish(
     {
       domain: 'character-appearance',
       id: req.id,
       version: req.requestHash ?? 'unhashed',
       generator: { id: 'appearance', version: req.version },
-      inputs: Object.fromEntries([['request', req.requestHash ?? 'unhashed'], ...Object.entries(result.items).map(([id, it]) => [`item:${id}`, it.geometryHash])]),
-      dependencies: [bodyKey],
+      inputs: Object.fromEntries([
+        ['request', req.requestHash ?? 'unhashed'],
+        ['layer:geometry', fpLayers.geometry],
+        ['layer:look', fpLayers.look],
+        ...Object.entries(result.items).map(([id, it]) => [`item:${id}`, it.geometryHash]),
+      ]),
+      dependencies: [bodyKey, ...mats.map((m) => artifactKey(m))],
       provenance: { origin: 'generated', assets: req.items.map((i) => ({ id: `appearance/${i.id}`, licence: licences[i.id] ?? 'CC0-1.0' })) },
       values,
       gates: [{ id: 'appearance', verdict: failed.length ? 'fail' : 'pass', detail: `${checks.length - failed.length}/${checks.length}` }],
       lifecycle: 'registered',
     },
-    known,
+    knownAll,
   );
 }
 
