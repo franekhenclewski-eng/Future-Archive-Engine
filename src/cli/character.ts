@@ -10,15 +10,19 @@
  *   npx tsx src/cli/character.ts benchmark <model> [--out=<dir>] [--quick] [--reference=<run>]   visual benchmark views + readiness
  *   npx tsx src/cli/character.ts e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark>]   end-to-end run (14 steps)
  *   npx tsx src/cli/character.ts e2e-failures <spec.json>                   the controlled failure cases
+ *   npx tsx src/cli/character.ts gltf <file.glb|file.gltf>                  read a glTF asset safely: summary, findings, sha256
+ *   npx tsx src/cli/character.ts compare <appearance-dir> [--out=<dir>]     same views in Cycles and Three.js, measured side by side
  *
  * Exit code 1 when a spec has structural errors. Nothing here renders, writes or changes a production.
  */
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { characters, characterSystem } from '../engines/character/index.js';
 import { generateBody, generationDir } from '../pipeline/body-generation.js';
 import { dressBody } from '../pipeline/appearance.js';
 import { runExchange } from '../pipeline/exchange.js';
+import { runAppearanceCompare } from '../pipeline/appearance-compare.js';
 import { runVisualBenchmark } from '../pipeline/visual-benchmark.js';
 import { e2eFailureCases, runCharacterE2E } from '../pipeline/character-e2e.js';
 import { Logger } from '../core/logger.js';
@@ -73,6 +77,22 @@ else if (cmd === 'generate' && rest[0]) {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);
   });
+} else if (cmd === 'compare' && rest[0]) {
+  runAppearanceCompare(rest[0], { outDir: rest.find((a) => a.startsWith('--out='))?.slice(6), log: new Logger('compare') })
+    .then((r) => {
+      for (const v of r.views) console.log(`${v.view.padEnd(11)} IoU ${v.iou}  mean |Δ| ${v.meanAbsAll} (${v.meanAbs.join('/')})  luminance three/cycles ${v.luminanceRatio}`);
+      console.log(`cycles ${r.seconds.cycles} s, three ${r.seconds.three} s`);
+    })
+    .catch((e) => {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(1);
+    });
+} else if (cmd === 'gltf' && rest[0]) {
+  const bytes = new Uint8Array(fs.readFileSync(rest[0]));
+  const r = characterSystem.gltfImport.readGltf(path.basename(rest[0]), bytes);
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  console.log(JSON.stringify({ reader: characterSystem.gltfImport.GLTF_READER_VERSION, sha256, accepted: characterSystem.gltfImport.gltfAccepted(r), ...r }, null, 2));
+  process.exitCode = characterSystem.gltfImport.gltfAccepted(r) ? 0 : 1;
 } else if (cmd === 'exchange' && rest[0]) {
   const out = rest.find((a) => a.startsWith('--out='))?.split('=')[1];
   runExchange(rest[0], { outDir: out, log: new Logger('exchange') })

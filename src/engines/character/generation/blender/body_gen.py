@@ -52,7 +52,7 @@ sys.path.insert(0, CYCLES_PY)
 import mh  # noqa: E402  (read_obj, read_target, asset root: unchanged, shared with the production builder)
 
 GENERATOR = 'mh-skeletal'
-GENERATOR_VERSION = '1.3.0'  # 1.1.0: C4 in the bind pose (P0 kept as poseP0), bind-pose views; 1.1.1: new and removed self-intersection pairs, named; 1.2.0: head proxies (eyes, brows, lashes, teeth, tongue) and body.blend (rig + body) for the production builder; 1.3.0: rest-shape weights smoothed at the neck-head and seat transitions (REST_SMOOTHING), rest finger segment lengths measured
+GENERATOR_VERSION = '1.4.0'  # 1.1.0: C4 in the bind pose (P0 kept as poseP0), bind-pose views; 1.1.1: new and removed self-intersection pairs, named; 1.2.0: head proxies (eyes, brows, lashes, teeth, tongue) and body.blend (rig + body) for the production builder; 1.3.0: rest-shape weights smoothed at the neck-head and seat transitions (REST_SMOOTHING), rest finger segment lengths measured; 1.4.0: foot vertical scale solved to the planned ankle height (C1 ankleHeight), proxy weights non-negative (eye-to-lid C4 on e2e-03)
 ITERATIONS = 5
 ia = None  # identity_asset (P0, poses), imported in main() once Blender is reset
 
@@ -224,11 +224,13 @@ class Skeleton:
         # transition zone is smoothed (rest_weights)
         self.Wd = W
 
-    def transforms(self, axial, uniform):
+    def transforms(self, axial, uniform, vertical=None):
         """Per bone: P (new head), L (3x3) such that T_b(x) = P + L (x - h_b). Uniform scale is inherited by the
         subtree (head, hands, feet scale as a whole); axial scale is the bone's own (a longer thigh does not stretch the
-        shin)."""
-        P, L, U = {}, {}, {}
+        shin); vertical scale (1.4.0) is inherited by the subtree and scales world z only: the foot's height below the
+        ankle, which its length (uniform) does not set."""
+        vertical = vertical or {}
+        P, L, U, V = {}, {}, {}, {}
         for n in self.order:
             p = self.bones[n]['parent']
             h, t = self.head[n], self.tail[n]
@@ -236,14 +238,17 @@ class Skeleton:
             ln = np.linalg.norm(d)
             d = d / ln if ln > 1e-9 else np.array([0.0, 0.0, 1.0])
             U[n] = (U[p] if p else 1.0) * uniform.get(n, 1.0)
+            V[n] = (V[p] if p else 1.0) * vertical.get(n, 1.0)
             a = axial.get(n, 1.0)
             L[n] = U[n] * (np.eye(3) + (a - 1.0) * np.outer(d, d))
+            if V[n] != 1.0:
+                L[n] = np.diag([1.0, 1.0, V[n]]) @ L[n]
             P[n] = (P[p] + L[p] @ (h - self.head[p])) if p else h.copy()
         return P, L
 
-    def deform_points(self, X, W, axial, uniform):
-        """Points with their own bone weights (rows of W, normalised), moved exactly as the skin is."""
-        P, L = self.transforms(axial, uniform)
+    def deform_points(self, X, W, axial, uniform, vertical=None):
+        """Points with their own bone weights (rows of W, normalised, non-negative), moved exactly as the skin is."""
+        P, L = self.transforms(axial, uniform, vertical)
         acc = np.zeros_like(X)
         for j, n in enumerate(self.names):
             w = W[:, j]
@@ -252,8 +257,8 @@ class Skeleton:
                 acc[nz] += w[nz, None] * (P[n] + (X[nz] - self.head[n]) @ L[n].T)
         return acc
 
-    def deform(self, B, axial, uniform):
-        P, L = self.transforms(axial, uniform)
+    def deform(self, B, axial, uniform, vertical=None):
+        P, L = self.transforms(axial, uniform, vertical)
         out = B.copy()
         idx = np.where(self.weighted)[0]
         acc = np.zeros((len(idx), 3))
@@ -296,6 +301,9 @@ REST_SMOOTHING = [
      'iterations': 20, 'alpha': 0.5, 'metric': 'inverse-length'},
 ]
 RIGID_PROXIES = set()
+# bounds of the foot's vertical scale (1.4.0): a planned ankle height outside what these give is not met, and C1's
+# ankleHeight check reports it, rather than the foot being flattened or stretched beyond a plausible shape
+FOOT_VERTICAL = (0.7, 1.3)
 EXPERIMENT = json.loads(os.environ.get('FAE_GEN_EXPERIMENT', '{}') or '{}')
 if 'restSmoothing' in EXPERIMENT:
     REST_SMOOTHING = EXPERIMENT['restSmoothing']
@@ -984,7 +992,14 @@ def proxy_material(name, tex, colour, rough):
 
 
 def proxy_weights(sk, clo, name, W=None):
+    """Skin weights of the proxy vertices: the barycentric blend of their reference vertices' weights. MakeHuman's
+    reference weights (clo['w']) may be slightly negative (a point fitted just outside its reference triangle), so the
+    blend can carry small negative bone weights; those are dropped and the rest renormalised (1.4.0). Before 1.4.0 the
+    rig dropped them (vertex groups take w > 0) but the proportioning summed only w > 0 without renormalising: an
+    eye vertex with eye.L 1.0006 / orbicularis03.L -0.0006 was moved by 1.0006 of its transform, 0.87 mm off at eye
+    height, and differently on every body, which swapped near-tangent eye-to-lid pairs (C4 on e2e-03)."""
     Wp = ((sk.W if W is None else W)[clo['refs']] * clo['w'][:, :, None]).sum(axis=1)
+    Wp = np.clip(Wp, 0.0, None)
     s = Wp.sum(axis=1, keepdims=True)
     if (s[:, 0] < 1e-9).any():
         raise RuntimeError(f'proxy {name}: {int((s[:, 0] < 1e-9).sum())} vertices reference unweighted base vertices')
@@ -1001,7 +1016,7 @@ def proxy_positions(B0, sk, clo, name, factors):
     Wp = proxy_weights(sk, clo, name, sk.Wd)
     if name in RIGID_PROXIES:
         Wp = np.repeat(Wp.mean(axis=0, keepdims=True), len(Wp), axis=0)
-    return sk.deform_points(fit_proxy(B0, clo), Wp, factors['axial'], factors['uniform'])
+    return sk.deform_points(fit_proxy(B0, clo), Wp, factors['axial'], factors['uniform'], factors.get('vertical'))
 
 
 def build_proxies(B0, sk, rig, which, factors):
@@ -1050,6 +1065,37 @@ def proxy_skin_hits(X, pfaces, P, bfaces):
     tp = BVHTree.FromPolygons([tuple(x) for x in X], tris_of(pfaces), all_triangles=True, epsilon=0.0)
     tb = BVHTree.FromPolygons([tuple(x) for x in P], tris_of(bfaces), all_triangles=True, epsilon=0.0)
     return set(tp.overlap(tb))
+
+
+HEAD_FRAME_QUANTUM = 1e-6  # m: 1 um, below anything a render or a fit can show
+
+
+def head_frame(sk, factors):
+    """The generated head's similarity (scale s about the reference head joint, moved to the generated joint): every
+    head proxy and the skin they touch follow it. Returns the map from generated bind-pose coordinates back to the
+    reference head's frame."""
+    P, L = sk.transforms(factors['axial'], factors['uniform'], factors.get('vertical'))
+    s = float(L['head'][0, 0])
+    if not np.allclose(L['head'], s * np.eye(3), atol=1e-12):
+        raise RuntimeError('the head transform is not a similarity: the head-frame proxy check does not apply')
+    ph, hh = P['head'].copy(), sk.head['head'].copy()
+    return lambda Y: (np.asarray(Y, dtype=np.float64) - ph) / s + hh
+
+
+def canonical_hits(X, pfaces, P, bfaces, back=None):
+    """proxy_skin_hits evaluated in the reference head's frame, on coordinates rounded to HEAD_FRAME_QUANTUM (1.4.0).
+
+    Why: a triangle-pair intersection test is invariant under a similarity, so where the generated head is a scaled copy
+    of the reference head the pairs must be the same. Measured on the bind pose they were not: the skin comes from the
+    Blender mesh (float32) and the proxy from numpy (float64), and an eye whose rim touches the lid within a micrometre
+    (MakeHuman fits the eyeballs into the lids: ~1000 contact pairs) flipped single pairs between neighbouring triangles
+    (bench-07: 2 swapped, 2 removed; a pure similarity of the reference reproduces them; the same body measured through
+    another code path gave a different count). Both are now taken from numpy (float64; the caller checks the mesh agrees
+    within 1 um), mapped into the head frame and put on a 1 um grid: the reference and a scaled copy then give identical
+    inputs, and any real change of the fit larger than 1 um still changes the pairs. The limit (0 new pairs)
+    is unchanged. Before 1.4.0 the test ran on raw coordinates (integrity.proxyFrame in result.json says which)."""
+    q = lambda Y: np.round((back(Y) if back else np.asarray(Y, dtype=np.float64)) / HEAD_FRAME_QUANTUM) * HEAD_FRAME_QUANTUM  # noqa: E731
+    return proxy_skin_hits(q(X), pfaces, q(P), bfaces)
 
 
 def proxy_hash(proxies):
@@ -1152,15 +1198,16 @@ def render_views(body, out_dir, req):
 
 def solve(req, B0, uvs, faces, groups, body_faces, sk, ia, skin=None):
     T = req['proportions']
-    axial, uniform = {}, {}
+    axial, uniform, vertical = {}, {}, {}
     hist = []
     rig = body = None
     for it in range(ITERATIONS + 1):
         # the factors are recorded rounded; build with exactly the recorded values so a rebuild is identical
         axial = {k: round(v, 5) for k, v in axial.items()}
         uniform = {k: round(v, 5) for k, v in uniform.items()}
+        vertical = {k: round(v, 5) for k, v in vertical.items()}
         clear_scene()
-        B, heads, tails, planes = sk.deform(B0, axial, uniform)
+        B, heads, tails, planes = sk.deform(B0, axial, uniform, vertical)
         rig, body, used = build_objects('GenBody', B, uvs, faces, groups, body_faces, sk, heads, tails, planes, skin)
         ia.reference_pose(rig)
         ia.acting.ground_all(rig)
@@ -1175,10 +1222,12 @@ def solve(req, B0, uvs, faces, groups, body_faces, sk, ia, skin=None):
             ids = group_verts(body, subtree(sk, f'foot.{s}'), 0.5)
             fy = P[ids, 1]
             foot[s] = float(fy.max() - fy.min())
+        ankle = {s: (rig.matrix_world @ rig.pose.bones[f'lowerleg02.{s}'].tail).z - float(P[:, 2].min()) for s in SIDES}
         err = {
             'stature': top - req['height'], 'eye': eye - T['heights']['eye'], 'shoulder': sh - T['heights']['shoulder'],
             **{f'{k}.{s}': seg[s][k] - T['sides'][s][k] for s in SIDES for k in ('upperArm', 'forearm', 'hand', 'thigh', 'shin', 'shoulderHalfWidth', 'hipHalfWidth')},
             **{f'foot.{s}': foot[s] - T['sides'][s]['foot'] for s in SIDES},
+            **{f'ankle.{s}': ankle[s] - T['heights']['ankle'] for s in SIDES},
         }
         hist.append({k: round(v * 1000, 2) for k, v in err.items()})  # mm
         log(f'FAE_GEN_SOLVE it={it} max|err|={max(abs(v) for v in err.values()) * 1000:.2f} mm')
@@ -1193,6 +1242,9 @@ def solve(req, B0, uvs, faces, groups, body_faces, sk, ia, skin=None):
                     axial[f'{b}.{s}'] = axial.get(f'{b}.{s}', 1.0) * r
             uniform[f'wrist.{s}'] = uniform.get(f'wrist.{s}', 1.0) * tg['hand'] / ms['hand']
             uniform[f'foot.{s}'] = uniform.get(f'foot.{s}', 1.0) * tg['foot'] / foot[s]
+            # the ankle over the sole: the foot's height below the ankle (its length is set by the uniform scale)
+            v = vertical.get(f'foot.{s}', 1.0) * T['heights']['ankle'] / ankle[s]
+            vertical[f'foot.{s}'] = min(max(v, FOOT_VERTICAL[0]), FOOT_VERTICAL[1])
             span = ms['clavicleSpan']
             axial[f'clavicle.{s}'] = axial.get(f'clavicle.{s}', 1.0) * (span + tg['shoulderHalfWidth'] - ms['shoulderHalfWidth']) / span
             span = ms['pelvisSpan']
@@ -1211,7 +1263,8 @@ def solve(req, B0, uvs, faces, groups, body_faces, sk, ia, skin=None):
         for b in NECK:
             axial[b] = axial.get(b, 1.0) * k
         uniform['head'] = uniform.get('head', 1.0) * (req['height'] - T['heights']['eye']) / (top - eye)
-    factors = {'axial': {k: round(v, 5) for k, v in sorted(axial.items())}, 'uniform': {k: round(v, 5) for k, v in sorted(uniform.items())}}
+    factors = {'axial': {k: round(v, 5) for k, v in sorted(axial.items())}, 'uniform': {k: round(v, 5) for k, v in sorted(uniform.items())},
+               'vertical': {k: round(v, 5) for k, v in sorted(vertical.items())}}
     return rig, body, factors, hist
 
 
@@ -1257,7 +1310,7 @@ def main():
     bpy.context.view_layer.update()
     P_ref = world_verts(body_ref)
     clear_scene()
-    B, heads, tails, planes = sk.deform(B0, factors['axial'], factors['uniform'])
+    B, heads, tails, planes = sk.deform(B0, factors['axial'], factors['uniform'], factors.get('vertical'))
     rig, body, _ = build_objects('GenBody', B, uvs, faces, groups, body_faces, sk, heads, tails, planes, skin)
     which = req.get('proxies', [p[0] for p in PROXIES])
     proxies = build_proxies(B0, sk, rig, which, factors)
@@ -1279,11 +1332,19 @@ def main():
     # proxies against the skin, bind pose: the same fit on the unproportioned reference gives the pairs the assets
     # already have (lashes rooted in the lid, for example); new pairs are what the generated head does to them
     integ['proxies'] = {}
+    integ['proxyFrame'] = {'frame': 'reference head', 'quantumM': HEAD_FRAME_QUANTUM, 'skin': 'numpy float64'}
+    back = head_frame(sk, factors)
+    # the skin as numpy built it (float64): the Blender mesh stores it in float32, whose rounding alone flips contact
+    # pairs (1.4.0 first used the mesh and kept 1-4 such pairs); the bind pose is the built geometry itself
+    S_ref, S_gen = B_ref[used], B[used]
+    for S, M in ((S_ref, P_ref_bind), (S_gen, P_gen_bind)):
+        if not np.allclose(S, M, atol=1e-6):
+            raise RuntimeError('the bind-pose mesh differs from the numpy skin it was built from')
     for name in sorted(proxies):
         clo = read_mhclo(os.path.join(mh.ROOT, 'proxies', next(p[1] for p in PROXIES if p[0] == name)))
         pf = proxies[name]['faces']
-        h0 = proxy_skin_hits(proxy_positions(B0, sk, clo, name, {'axial': {}, 'uniform': {}}), pf, P_ref_bind, body_faces_local)
-        h1 = proxy_skin_hits(proxy_positions(B0, sk, clo, name, factors), pf, P_gen_bind, body_faces_local)
+        h0 = canonical_hits(proxy_positions(B0, sk, clo, name, {'axial': {}, 'uniform': {}}), pf, S_ref, body_faces_local)
+        h1 = canonical_hits(proxy_positions(B0, sk, clo, name, factors), pf, S_gen, body_faces_local, back)
         btris = tris_of(body_faces_local)
         new_at = sorted({labels[v] for _, b in sorted(h1 - h0)[:50] for v in btris[b]})
         integ['proxies'][name] = {'vertices': len(proxies[name]['obj'].data.vertices), 'skinHitsReference': len(h0),

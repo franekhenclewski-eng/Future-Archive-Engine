@@ -1,0 +1,328 @@
+/**
+ * glTF 2.0 / GLB reader for external assets (Stage 2 Part IV, docs/character-system/GLTF_ADAPTER.md).
+ *
+ * glTF is FAE's first third-party format: it is what free asset libraries publish most (CC0 kits, Khronos samples),
+ * Blender and Three.js both read it, and its content is pure data (JSON + binary buffers): there is nothing to execute.
+ * FBX (proprietary, binary SDK), USD (composition can reference other files and run plug-ins) and third-party
+ * `.blend` files (can carry Python that runs on open) are not read; the ranking is in the doc.
+ *
+ * What the reader does, without Blender and without executing or following anything:
+ *  - parses a GLB container (magic, version 2, JSON chunk, optional BIN chunk) or a `.gltf` JSON text;
+ *  - refuses URIs that leave the asset's directory: only plain file names next to the asset, or base64 `data:` URIs;
+ *    `http(s):`, `file:`, absolute paths and `..` are errors (nothing is fetched);
+ *  - refuses `extensionsRequired` FAE cannot honour (an asset that needs them would render wrong), and lists every
+ *    used extension the renderers drop, so no feature is lost silently;
+ *  - checks every accessor and buffer view against its buffer (no read past the end);
+ *  - reports geometry (meshes, primitives, vertices, triangles), skins (joint counts, influences per vertex),
+ *    morph targets, animations, materials (and which features each uses), images and the bounding box;
+ *  - reads the scale: glTF is metres and +Y up by specification; a figure whose height is not a plausible metre value
+ *    is reported (an asset exported in centimetres is 100× too tall), with the conversion FAE applies (+Y up → +Z up).
+ *
+ * Pure: bytes in, summary and findings out. Fingerprinting (sha256 of the bytes) is the caller's, as for the
+ * MakeHuman readers (asset-import.ts).
+ */
+import { isPlainFileName, type ImportFinding } from './asset-import.js';
+
+export const GLTF_READER_VERSION = '1.0.0';
+
+/** Extensions both renderers honour (Three.js GLTFLoader natively; Blender's importer to the Principled BSDF). */
+export const GLTF_SUPPORTED_EXTENSIONS = [
+  'KHR_materials_clearcoat',
+  'KHR_materials_transmission',
+  'KHR_materials_volume',
+  'KHR_materials_ior',
+  'KHR_materials_sheen',
+  'KHR_materials_specular',
+  'KHR_materials_emissive_strength',
+  'KHR_materials_unlit',
+  'KHR_texture_transform',
+  'KHR_mesh_quantization',
+] as const;
+
+/** Extensions one renderer drops or approximates: accepted, reported per asset. */
+export const GLTF_PARTIAL_EXTENSIONS: Record<string, string> = {
+  KHR_materials_anisotropy: "Blender's importer maps it approximately (no anisotropy rotation texture)",
+  KHR_materials_iridescence: "Blender's importer ignores it",
+  KHR_materials_dispersion: 'Three.js approximates it; Blender ignores it',
+  KHR_texture_basisu: 'needs a KTX2 transcoder in Three.js; Blender cannot read it',
+  EXT_texture_webp: 'Blender reads it; older Three.js builds need a WebP-capable browser',
+  KHR_draco_mesh_compression: 'needs the Draco decoder in Three.js; Blender reads it',
+  EXT_meshopt_compression: 'needs the meshopt decoder in Three.js; Blender cannot read it',
+  KHR_lights_punctual: 'lights in an asset are ignored by FAE (lighting comes from the scene)',
+  KHR_materials_variants: 'only the default variant is used',
+};
+
+const COMPONENT_BYTES: Record<number, number> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+const TYPE_COUNT: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+
+export interface GltfMaterialSummary {
+  name: string;
+  alphaMode: 'OPAQUE' | 'MASK' | 'BLEND';
+  doubleSided: boolean;
+  /** textures and factors in use: baseColor, metallicRoughness, normal, occlusion, emissive, and extension names */
+  features: string[];
+}
+
+export interface GltfSummary {
+  container: 'glb' | 'gltf';
+  generator?: string;
+  version: string;
+  meshes: number;
+  primitives: number;
+  vertices: number;
+  triangles: number;
+  skins: Array<{ name?: string; joints: number }>;
+  /** influences per vertex the file can carry: 4 per JOINTS_n set */
+  maxInfluences: number;
+  morphTargets: number;
+  animations: number;
+  materials: GltfMaterialSummary[];
+  images: Array<{ name?: string; mimeType?: string; source: 'bufferView' | 'data-uri' | 'file' }>;
+  /** axis-aligned bounds of all POSITION accessors in their mesh space (glTF: metres, +Y up) */
+  bounds?: { min: [number, number, number]; max: [number, number, number] };
+  /** height along +Y in metres, and the scale FAE would read it at */
+  height?: number;
+  units: 'metres' | 'centimetres?' | 'millimetres?' | 'unknown';
+  extensionsUsed: string[];
+  extensionsRequired: string[];
+  /** files next to the asset the reader would have to load (it does not load them) */
+  externalFiles: string[];
+  conversion: string;
+}
+
+export interface GltfReadResult {
+  summary?: GltfSummary;
+  findings: ImportFinding[];
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Json = any;
+
+/** Split a GLB container into its JSON text and BIN chunk; findings for a malformed container. */
+export function parseGlb(file: string, bytes: Uint8Array): { json?: string; bin?: Uint8Array; findings: ImportFinding[] } {
+  const f: ImportFinding[] = [];
+  const err = (message: string) => ({ findings: [...f, { file, severity: 'error' as const, message }] });
+  if (bytes.length < 20) return err('too short for a GLB');
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint32(0, true) !== 0x46546c67) return err('not a GLB (magic is not "glTF")');
+  const version = dv.getUint32(4, true);
+  if (version !== 2) return err(`GLB version ${version}: only glTF 2.0 is read`);
+  const total = dv.getUint32(8, true);
+  if (total > bytes.length) return err(`header length ${total} exceeds the file (${bytes.length} bytes)`);
+  let off = 12;
+  let json: string | undefined;
+  let bin: Uint8Array | undefined;
+  while (off + 8 <= total) {
+    const len = dv.getUint32(off, true);
+    const type = dv.getUint32(off + 4, true);
+    if (off + 8 + len > total) return err(`chunk at ${off} runs past the end of the file`);
+    const body = bytes.subarray(off + 8, off + 8 + len);
+    if (type === 0x4e4f534a) {
+      if (json !== undefined) return err('two JSON chunks');
+      json = new TextDecoder('utf-8', { fatal: true }).decode(body);
+    } else if (type === 0x004e4942) {
+      if (bin) return err('two BIN chunks');
+      bin = body;
+    } else f.push({ file, severity: 'info', message: `unknown chunk type 0x${type.toString(16)} skipped` });
+    off += 8 + len; // chunk lengths include their padding (4-aligned by specification)
+  }
+  if (json === undefined) return err('no JSON chunk');
+  return { json, bin, findings: f };
+}
+
+function uriKind(uri: string): 'data' | 'file' | 'refused' {
+  if (/^data:[a-z/+.-]+;base64,/i.test(uri)) return 'data';
+  return isPlainFileName(decodeURIComponent(uri)) ? 'file' : 'refused';
+}
+
+/** Read a glTF asset: `bytes` is a GLB, or the UTF-8 text of a .gltf. */
+export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
+  const isGlb = bytes.length >= 4 && bytes[0] === 0x67 && bytes[1] === 0x6c && bytes[2] === 0x54 && bytes[3] === 0x46;
+  const findings: ImportFinding[] = [];
+  const add = (severity: ImportFinding['severity'], message: string) => findings.push({ file, severity, message });
+  let text: string;
+  let bin: Uint8Array | undefined;
+  if (isGlb) {
+    const g = parseGlb(file, bytes);
+    findings.push(...g.findings);
+    if (g.json === undefined) return { findings };
+    text = g.json;
+    bin = g.bin;
+  } else {
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      add('error', 'not UTF-8 text and not a GLB');
+      return { findings };
+    }
+  }
+  let j: Json;
+  try {
+    j = JSON.parse(text);
+  } catch (e) {
+    add('error', `JSON does not parse: ${(e as Error).message}`);
+    return { findings };
+  }
+  if (!j || typeof j !== 'object' || !j.asset || typeof j.asset.version !== 'string') {
+    add('error', 'no asset.version: not a glTF document');
+    return { findings };
+  }
+  if (!/^2\./.test(j.asset.version)) {
+    add('error', `glTF ${j.asset.version}: only 2.x is read`);
+    return { findings };
+  }
+  const arr = (k: string): Json[] => (Array.isArray(j[k]) ? j[k] : []);
+
+  // extensions
+  const used: string[] = Array.isArray(j.extensionsUsed) ? j.extensionsUsed.map(String) : [];
+  const required: string[] = Array.isArray(j.extensionsRequired) ? j.extensionsRequired.map(String) : [];
+  const supported = new Set<string>(GLTF_SUPPORTED_EXTENSIONS);
+  for (const e of required) if (!supported.has(e)) add('error', `required extension ${e} is not supported by both renderers${GLTF_PARTIAL_EXTENSIONS[e] ? ` (${GLTF_PARTIAL_EXTENSIONS[e]})` : ''}`);
+  for (const e of used) {
+    if (required.includes(e) || supported.has(e)) continue;
+    add('warning', `extension ${e} ${GLTF_PARTIAL_EXTENSIONS[e] ?? 'is unknown to FAE: ignored by both renderers'}`);
+  }
+
+  // buffers and URIs
+  const externalFiles: string[] = [];
+  const bufferLen: number[] = [];
+  arr('buffers').forEach((b, i) => {
+    const len = Number(b.byteLength);
+    if (!Number.isInteger(len) || len < 0) add('error', `buffer ${i}: invalid byteLength`);
+    if (b.uri === undefined) {
+      if (!isGlb || i !== 0) add('error', `buffer ${i}: no uri and not the GLB's BIN chunk`);
+      else if (!bin || bin.length < len) add('error', `buffer 0: byteLength ${len} exceeds the BIN chunk (${bin?.length ?? 0})`);
+    } else {
+      const k = uriKind(String(b.uri));
+      if (k === 'refused') add('error', `buffer ${i}: uri "${String(b.uri).slice(0, 60)}" leaves the asset's directory or is remote (not followed)`);
+      if (k === 'file') externalFiles.push(decodeURIComponent(String(b.uri)));
+    }
+    bufferLen.push(len);
+  });
+  const images = arr('images').map((im, i) => {
+    if (im.uri !== undefined) {
+      const k = uriKind(String(im.uri));
+      if (k === 'refused') add('error', `image ${i}: uri "${String(im.uri).slice(0, 60)}" leaves the asset's directory or is remote (not followed)`);
+      if (k === 'file') externalFiles.push(decodeURIComponent(String(im.uri)));
+      return { name: im.name, mimeType: im.mimeType, source: k === 'data' ? ('data-uri' as const) : ('file' as const) };
+    }
+    if (im.bufferView === undefined) add('error', `image ${i}: neither uri nor bufferView`);
+    if (im.mimeType && !/^image\/(png|jpeg|webp|ktx2)$/.test(im.mimeType)) add('warning', `image ${i}: mime type ${im.mimeType} is not read by both renderers`);
+    return { name: im.name, mimeType: im.mimeType, source: 'bufferView' as const };
+  });
+
+  // buffer views and accessors stay inside their buffers
+  const views = arr('bufferViews');
+  views.forEach((v, i) => {
+    const end = (v.byteOffset ?? 0) + v.byteLength;
+    if (bufferLen[v.buffer] === undefined) add('error', `bufferView ${i}: buffer ${v.buffer} does not exist`);
+    else if (end > bufferLen[v.buffer]!) add('error', `bufferView ${i}: ends at ${end}, past its buffer (${bufferLen[v.buffer]})`);
+  });
+  const accessors = arr('accessors');
+  accessors.forEach((a, i) => {
+    const size = (COMPONENT_BYTES[a.componentType] ?? 0) * (TYPE_COUNT[a.type] ?? 0);
+    if (!size) return add('error', `accessor ${i}: unknown componentType ${a.componentType} or type ${a.type}`);
+    if (a.bufferView === undefined) return; // all zeros (or sparse): nothing to read past
+    const v = views[a.bufferView];
+    if (!v) return add('error', `accessor ${i}: bufferView ${a.bufferView} does not exist`);
+    const stride = v.byteStride ?? size;
+    const need = (a.byteOffset ?? 0) + (a.count > 0 ? stride * (a.count - 1) + size : 0);
+    if (need > v.byteLength) add('error', `accessor ${i}: needs ${need} bytes, its bufferView has ${v.byteLength}`);
+  });
+
+  // geometry
+  let primitives = 0;
+  let vertices = 0;
+  let triangles = 0;
+  let morphTargets = 0;
+  let maxInfluences = 0;
+  let lo: [number, number, number] | undefined;
+  let hi: [number, number, number] | undefined;
+  for (const m of arr('meshes')) {
+    for (const p of Array.isArray(m.primitives) ? m.primitives : []) {
+      primitives++;
+      const pos = accessors[p.attributes?.POSITION];
+      if (!pos) {
+        add('error', `mesh ${m.name ?? '?'}: a primitive has no POSITION`);
+        continue;
+      }
+      vertices += pos.count;
+      const mode = p.mode ?? 4;
+      const n = p.indices !== undefined ? (accessors[p.indices]?.count ?? 0) : pos.count;
+      if (mode === 4) triangles += Math.floor(n / 3);
+      else if (mode === 5 || mode === 6) triangles += Math.max(0, n - 2);
+      else add('info', `mesh ${m.name ?? '?'}: primitive mode ${mode} (points or lines) is not drawn as a surface`);
+      if (Array.isArray(pos.min) && Array.isArray(pos.max)) {
+        lo = lo ? (lo.map((x, k) => Math.min(x, pos.min[k])) as [number, number, number]) : ([...pos.min] as [number, number, number]);
+        hi = hi ? (hi.map((x, k) => Math.max(x, pos.max[k])) as [number, number, number]) : ([...pos.max] as [number, number, number]);
+      } else add('warning', `mesh ${m.name ?? '?'}: POSITION has no min/max (required by the specification)`);
+      const sets = Object.keys(p.attributes).filter((k) => /^JOINTS_\d+$/.test(k)).length;
+      maxInfluences = Math.max(maxInfluences, 4 * sets);
+      morphTargets = Math.max(morphTargets, Array.isArray(p.targets) ? p.targets.length : 0);
+    }
+  }
+  if (!primitives) add('error', 'no mesh primitives');
+  if (maxInfluences > 4) add('warning', `${maxInfluences} influences per vertex: Three.js skins with the first 4 only (COMPATIBILITY_MATRIX.md)`);
+  const skins = arr('skins').map((s) => ({ name: s.name, joints: Array.isArray(s.joints) ? s.joints.length : 0 }));
+
+  // materials
+  const materials: GltfMaterialSummary[] = arr('materials').map((m, i) => {
+    const pbr = m.pbrMetallicRoughness ?? {};
+    const features = [
+      ...(pbr.baseColorTexture ? ['baseColorTexture'] : []),
+      ...(pbr.metallicRoughnessTexture ? ['metallicRoughnessTexture'] : []),
+      ...(m.normalTexture ? ['normalTexture'] : []),
+      ...(m.occlusionTexture ? ['occlusionTexture'] : []),
+      ...(m.emissiveTexture || (Array.isArray(m.emissiveFactor) && m.emissiveFactor.some((x: number) => x > 0)) ? ['emissive'] : []),
+      ...Object.keys(m.extensions ?? {}),
+    ];
+    if (m.occlusionTexture) add('info', `material ${m.name ?? i}: occlusion texture is used by Three.js and ignored by Cycles (it computes occlusion)`);
+    return { name: m.name ?? `material${i}`, alphaMode: m.alphaMode ?? 'OPAQUE', doubleSided: !!m.doubleSided, features };
+  });
+
+  // scale and axes
+  let height: number | undefined;
+  let units: GltfSummary['units'] = 'unknown';
+  if (lo && hi) {
+    height = hi[1] - lo[1];
+    if (height >= 0.05 && height <= 5) units = 'metres';
+    else if (height > 5 && height <= 500) units = 'centimetres?';
+    else if (height > 500) units = 'millimetres?';
+    if (units !== 'metres') add('warning', `height ${height.toFixed(2)} along +Y: not a plausible size in metres (${units}); node scales are not applied by this check`);
+  }
+  const nodesScaled = arr('nodes').some((n) => Array.isArray(n.scale) && n.scale.some((s: number) => Math.abs(s - 1) > 1e-6));
+  if (nodesScaled) add('info', 'some nodes carry a scale: the bounds above are in mesh space, before node transforms');
+  if (arr('animations').length) add('info', `${arr('animations').length} animation(s): FAE drives characters from its own rig and ignores asset animation`);
+  if (arr('cameras').length) add('info', 'cameras in the asset are ignored');
+
+  return {
+    summary: {
+      container: isGlb ? 'glb' : 'gltf',
+      ...(j.asset.generator ? { generator: String(j.asset.generator) } : {}),
+      version: j.asset.version,
+      meshes: arr('meshes').length,
+      primitives,
+      vertices,
+      triangles,
+      skins,
+      maxInfluences,
+      morphTargets,
+      animations: arr('animations').length,
+      materials,
+      images,
+      ...(lo && hi ? { bounds: { min: lo, max: hi } } : {}),
+      ...(height !== undefined ? { height: Math.round(height * 10000) / 10000 } : {}),
+      units,
+      extensionsUsed: used,
+      extensionsRequired: required,
+      externalFiles,
+      conversion: 'glTF +Y up, metres → FAE/Blender +Z up, metres: (x, y, z) → (x, -z, y); Three.js reads +Y up natively',
+    },
+    findings,
+  };
+}
+
+/** Whether a read asset may enter the catalog: no errors. Warnings are recorded with the asset, never dropped. */
+export function gltfAccepted(r: GltfReadResult): boolean {
+  return !!r.summary && !r.findings.some((f) => f.severity === 'error');
+}

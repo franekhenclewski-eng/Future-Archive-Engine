@@ -109,6 +109,16 @@ export function loadE2ERun(file: string): E2ERun {
   return E2ERun.parse(readJson(file));
 }
 
+/**
+ * The run's appearance request with the character spec's hair colour (Part IV): the spec is the source of truth for
+ * the colour; the run chooses the hair item (its style), and an explicit `colours.hair` in the run wins.
+ */
+export function e2eAppearance(a: cs.appearance.AppearanceSpec, spec: Pick<cs.CharacterSpec, 'head'>): cs.appearance.AppearanceSpec {
+  const hasHair = a.items.some((id) => cs.appearance.APPEARANCE_CATALOG.find((c) => c.id === id)?.kind === 'hair');
+  if (!hasHair || !spec.head.hair || a.colours?.hair) return a;
+  return { ...a, colours: { ...a.colours, hair: spec.head.hair.color } };
+}
+
 export async function runCharacterE2E(file: string, opts: { outDir?: string; reference?: string; log?: Logger; env?: NodeJS.ProcessEnv } = {}): Promise<E2EReport> {
   const t0 = Date.now();
   const loaded = loadE2ERun(file);
@@ -184,7 +194,7 @@ export async function runCharacterE2E(file: string, opts: { outDir?: string; ref
   // 5–7 appearance, clothing, equipment ------------------------------------------------------------------------------
   let app: AppearanceReport | undefined;
   try {
-    app = await dressBody(run.appearance as unknown as cs.appearance.AppearanceSpec, bodyDir, { log, env: opts.env });
+    app = await dressBody(e2eAppearance(run.appearance as unknown as cs.appearance.AppearanceSpec, spec), bodyDir, { log, env: opts.env });
   } catch (e) {
     for (const [n, name] of [
       [5, 'hair and appearance'],
@@ -205,9 +215,15 @@ export async function runCharacterE2E(file: string, opts: { outDir?: string; ref
     step(5, 'hair and appearance', hairChecks.every((c) => c.pass) ? 'limitation' : 'fail', [
       ...hair.map(([id, v]) => `${id}: scalp coverage ${v.scalpCoverage ?? '-'}; clipping ${v.clippingVertices ?? 0} vertices`),
       `skin ${String((run.appearance as Record<string, unknown>).skin ?? 'default')}, eyes ${String((run.appearance as Record<string, unknown>).eyes ?? 'default')}`,
-      ...(spec.head.hair ? [`spec hair ${spec.head.hair.style} ${spec.head.hair.color}: the colour is not applied; the hair item keeps its asset texture (owner decision O2)`] : []),
+      ...(spec.head.hair
+        ? [
+            app.request.items.some((i) => i.kind === 'hair' && i.tint)
+              ? `spec hair ${spec.head.hair.style} ${spec.head.hair.color}: colour applied to the hair item and the brows (luminance recolour, appearance ${app.request.version}); the style is the run's item`
+              : `spec hair ${spec.head.hair.style} ${spec.head.hair.color}: the colour is not applied (no hair item)`,
+          ]
+        : []),
       `hair checks ${hairChecks.filter((c) => c.pass).length}/${hairChecks.length}`,
-      'limitation: the exported GLB carries base colour only (no skin subsurface, iris reads orange in GLB viewers); the benchmark renders dressed.blend',
+      'limitation: glTF has no subsurface: Three.js draws skin and teeth without it; hair cards are alpha-tested there (THREEJS_APPEARANCE.md); the iris texture reads red-brown in both renderers (asset, owner decision)',
     ]);
     const clothing = app.checks.filter((c) => !hairChecks.includes(c));
     const cl = clothingStatus(clothing);

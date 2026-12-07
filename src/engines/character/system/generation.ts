@@ -37,7 +37,7 @@ export interface BodyProvider {
 export const BODY_PROVIDERS: Record<string, BodyProvider> = {
   'mh-skeletal': {
     id: 'mh-skeletal',
-    version: '1.3.0',
+    version: '1.4.0',
     blenderRole: 'generation',
     script: 'src/engines/character/generation/blender/body_gen.py',
     capabilities: ['macro', 'skeleton', 'shape', 'face', 'hands', 'asymmetry'],
@@ -360,6 +360,8 @@ export function c1Checks(req: BodyRequest, m: GeneratedMeasurements): Check[] {
   abs('stature', req.height, m.stature, t.height);
   abs('eyeHeight', req.proportions.heights.eye, m.eyeHeight, t.height);
   abs('shoulderHeight', req.proportions.heights.shoulder, m.shoulderHeight, t.height);
+  // the ankle over the sole (generator ≥ 1.4.0 solves it): the planned leg chain the seated and standing poses use
+  abs('ankleHeight', req.proportions.heights.ankle, m.ankleHeight, t.height);
   for (const s of ['L', 'R'] as const) {
     const tg = req.proportions.sides[s];
     const ms = m.sides[s];

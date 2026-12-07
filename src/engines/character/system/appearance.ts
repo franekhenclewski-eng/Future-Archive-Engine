@@ -13,9 +13,10 @@
  * measurements; the layer clearances and the tolerances are estimates, to be revised from the measured results.
  */
 import { hash16, type PhysicalValue } from '../../../core/generation/artifact.js';
+import { surfaceAssignment, SURFACES_VERSION, type SurfaceAssignment, type SurfaceClass } from './surfaces.js';
 
 export const APPEARANCE_SCHEMA = '0.1.0';
-export const APPEARANCE_VERSION = '0.2.1';
+export const APPEARANCE_VERSION = '0.3.0';
 
 /** From the skin outwards. Hair is placed before headwear; a hat (shell) sits on the hair. */
 export const LAYERS = ['base', 'mid', 'outer', 'shell'] as const;
@@ -184,6 +185,15 @@ export interface AppearanceSpec {
    */
   weightTransfer?: WeightTransfer;
   views?: { enabled?: boolean; samples?: number };
+  /**
+   * Parametric colour (0.3.0), sRGB hex. `hair`: the hair item (and the brows) recoloured from its texture, keeping the
+   * texture's light and dark (its luminance relative to its mean). `items`: per garment or shoe, one colour per colour
+   * region of its texture, darkest region first (the regions are found by clustering the texture: see
+   * MATERIAL_ARCHITECTURE.md). Absent: the asset's own colours.
+   */
+  colours?: { hair?: string; items?: Record<string, string[]> };
+  /** Context-sensitive wear (0.3.0): 0 none (default) … 1 heavy; darkens and roughens knees, elbows, seat, cuffs, hems, toes. */
+  wear?: number;
 }
 
 export const WEIGHT_TRANSFER = ['surface', 'references'] as const;
@@ -209,6 +219,10 @@ export interface AppearanceRequestItem {
   material: CatalogItem['material'];
   clearance: number;
   covers: string[];
+  /** the material preset and its conversions (surfaces.ts) */
+  surface: SurfaceAssignment;
+  /** recolour of the item's texture: one colour (hair) or one per colour region (garments, shoes) */
+  tint?: { method: 'luminance' | 'regions'; colours: string[] };
 }
 
 export interface AppearanceRequest {
@@ -229,6 +243,10 @@ export interface AppearanceRequest {
   selfLayerGap: number;
   views: { enabled: boolean; samples: number };
   exportGlb: boolean;
+  /** surfaces of the parts that are not catalog items: skin and the head proxies (0.3.0) */
+  surfaces: Partial<Record<SurfaceClass, SurfaceAssignment>>;
+  surfacesVersion: string;
+  wear: number;
   requestHash?: string;
 }
 
@@ -239,6 +257,9 @@ export function catalogItem(id: string): CatalogItem {
 }
 
 const value = (vs: PhysicalValue[], n: string) => vs.find((v) => v.name === n)!.value;
+
+/** Most colour regions a garment texture is split into for recolouring. */
+export const MAX_REGIONS = 3;
 
 /** Problems with a spec, before anything runs: unknown items, two items on one layer of one region, two hairs. */
 export function appearanceIssues(spec: AppearanceSpec): string[] {
@@ -259,6 +280,19 @@ export function appearanceIssues(spec: AppearanceSpec): string[] {
   if (spec.eyes && !EYES.includes(spec.eyes)) out.push(`unknown eye colour ${spec.eyes}`);
   for (const p of spec.poses ?? []) if (!(APPEARANCE_POSES as readonly string[]).includes(p)) out.push(`unknown pose ${p}`);
   if (spec.weightTransfer && !WEIGHT_TRANSFER.includes(spec.weightTransfer)) out.push(`unknown weight transfer ${spec.weightTransfer}`);
+  const hex = /^#[0-9a-fA-F]{6}$/;
+  if (spec.colours?.hair !== undefined) {
+    if (!hex.test(spec.colours.hair)) out.push(`hair colour ${spec.colours.hair} is not #rrggbb`);
+    if (!known.some((x) => x.kind === 'hair')) out.push('a hair colour without a hair item');
+  }
+  for (const [id, cs] of Object.entries(spec.colours?.items ?? {})) {
+    const it = known.find((x) => x.id === id);
+    if (!it) out.push(`colours for ${id}, which is not in the items`);
+    else if (it.kind === 'hair') out.push(`${id}: a hair item takes colours.hair`);
+    if (!Array.isArray(cs) || cs.length < 1 || cs.length > MAX_REGIONS) out.push(`${id}: 1–${MAX_REGIONS} colours`);
+    else for (const c of cs) if (!hex.test(c)) out.push(`${id}: colour ${c} is not #rrggbb`);
+  }
+  if (spec.wear !== undefined && !(spec.wear >= 0 && spec.wear <= 1)) out.push(`wear ${spec.wear} is outside 0–1`);
   return out;
 }
 
@@ -282,6 +316,12 @@ export function appearanceRequest(spec: AppearanceSpec, body: BodyRef): Appearan
       material: c.material,
       clearance: LAYER_CLEARANCE[c.kind === 'hair' ? 'hair' : c.layer].value,
       covers: c.covers,
+      surface: surfaceAssignment(c.kind === 'hair' ? 'hair' : c.kind, { itemId: c.id, textured: true }),
+      ...(c.kind === 'hair' && spec.colours?.hair
+        ? { tint: { method: 'luminance' as const, colours: [spec.colours.hair.toLowerCase()] } }
+        : spec.colours?.items?.[c.id]
+          ? { tint: { method: 'regions' as const, colours: spec.colours.items[c.id]!.map((x) => x.toLowerCase()) } }
+          : {}),
     })),
     ...(spec.skin
       ? {
@@ -306,7 +346,19 @@ export function appearanceRequest(spec: AppearanceSpec, body: BodyRef): Appearan
     selfLayerGap: LAYER_CLEARANCE.base.value,
     views: { enabled: spec.views?.enabled ?? true, samples: spec.views?.samples ?? 32 },
     exportGlb: true,
+    surfaces: {
+      skin: surfaceAssignment('skin', { textured: true }),
+      eye: surfaceAssignment('eye', { textured: true }),
+      brows: surfaceAssignment('brows', { textured: true }),
+      lashes: surfaceAssignment('lashes', { textured: true }),
+      teeth: surfaceAssignment('teeth', { textured: false }),
+      tongue: surfaceAssignment('tongue', { textured: false }),
+    },
+    surfacesVersion: SURFACES_VERSION,
+    wear: spec.wear ?? 0,
   };
+  // the brows take the hair colour: the same person's hair
+  if (spec.colours?.hair) req.surfaces.brows = { ...req.surfaces.brows!, tint: { method: 'luminance', colours: [spec.colours.hair.toLowerCase()] } };
   req.requestHash = appearanceRequestHash(req);
   return req;
 }
@@ -412,4 +464,26 @@ export function appearanceChecks(req: AppearanceRequest, r: AppearanceResult): A
 /** Fingerprint of a dressed character's appearance, separate from the anatomy fingerprint (it depends on it). */
 export function appearanceFingerprint(req: AppearanceRequest, r: Pick<AppearanceResult, 'items'>): string {
   return hash16({ request: req.requestHash ?? appearanceRequestHash(req), items: Object.fromEntries(Object.entries(r.items).map(([k, v]) => [k, v.geometryHash])) });
+}
+
+/**
+ * The appearance fingerprint split in two layers (0.3.0): `geometry` (the body, the items, their fit) and `look` (material
+ * presets, colours, wear, skin and eye textures). A colour or material change moves `look` only; the fitted geometry,
+ * the body and the identity keep their fingerprints, so nothing downstream of the geometry needs re-validation.
+ */
+export function appearanceLayers(req: AppearanceRequest, r: Pick<AppearanceResult, 'items'>): { geometry: string; look: string } {
+  const geometry = hash16({
+    body: req.body.geometryHash,
+    items: req.items.map((i) => ({ id: i.id, layer: i.layer, clearance: i.clearance, mhclo: i.mhclo })),
+    weightTransfer: req.weightTransfer,
+    fitted: Object.fromEntries(Object.entries(r.items).map(([k, v]) => [k, v.geometryHash])),
+  });
+  const look = hash16({
+    items: req.items.map((i) => ({ id: i.id, material: i.material, surface: i.surface.preset, tint: i.tint ?? null })),
+    surfaces: Object.fromEntries(Object.entries(req.surfaces).map(([k, v]) => [k, { preset: v!.preset, tint: v!.tint ?? null }])),
+    skin: req.skin ?? null,
+    eyes: req.eyes ?? null,
+    wear: req.wear,
+  });
+  return { geometry, look };
 }

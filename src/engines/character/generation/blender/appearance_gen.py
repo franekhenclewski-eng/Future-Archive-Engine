@@ -48,7 +48,7 @@ import body_gen as bg  # noqa: E402
 
 mh = bg.mh
 ia = None  # identity_asset (P0, grounding, pose reset): imported in main, after the factory reset
-APPEARANCE_VERSION = '0.2.1'
+APPEARANCE_VERSION = '0.3.0'
 LAYER_ORDER = ('base', 'mid', 'outer', 'shell')
 POSES = (('bind', lambda rig: None), ('stand', bg.pose_stand), ('walk', bg.pose_walk), ('sit', bg.pose_sit), ('reach', bg.pose_reach), ('overhead', bg.pose_overhead))
 
@@ -208,14 +208,115 @@ def resolve_layer(X, under, clearance, passes=4, reach=0.02):
     return X2, {'before': before, 'after': after, 'moved': int(moved.sum()), 'maxMoveMm': round(float(shift.max()) * 1000, 2) if len(shift) else 0.0}
 
 
-def item_material(name, mat, root, kind):
+# ---------------------------------------------------------------------------------------------------------------------
+# Surfaces and parametric colour (0.3.0, docs/character-system/MATERIAL_ARCHITECTURE.md)
+
+def srgb_to_linear(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def linear_to_srgb(c):
+    c = np.clip(c, 0.0, 1.0)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+def hex_linear(h):
+    return srgb_to_linear(np.array([int(h[i:i + 2], 16) / 255.0 for i in (1, 3, 5)]))
+
+
+LUMA = np.array([0.2126, 0.7152, 0.0722])
+
+
+def recolour(px, tint):
+    """Recolour texture pixels (N x 4, sRGB-encoded, as Blender stores an 8-bit PNG) to the tint's colours, keeping the
+    texture's light and dark. `luminance`: one colour; each pixel becomes colour × (its luminance / the mean luminance of
+    the opaque pixels), so the strands' shading stays. `regions`: k colours; the opaque pixels are clustered into k
+    colour regions (k-means in linear RGB, initialised at luminance quantiles, on every 7th pixel; deterministic), the
+    regions are ordered darkest first and each takes its colour the same way, with soft weights near region borders.
+    Alpha is kept. Returns new pixels and what was done (for the report)."""
+    rgb = srgb_to_linear(px[:, :3])
+    a = px[:, 3]
+    lum = rgb @ LUMA
+    opaque = a > 0.5 if (a < 0.999).any() else np.ones(len(a), dtype=bool)
+    cols = np.array([hex_linear(c) for c in tint['colours']])
+    if tint['method'] == 'luminance' or len(cols) == 1:
+        m = float(lum[opaque].mean()) if opaque.any() else 0.5
+        out = cols[0][None, :] * (lum / max(m, 1e-4))[:, None]
+        info = {'method': 'luminance', 'meanLuminance': round(m, 4)}
+    else:
+        k = len(cols)
+        sample = rgb[opaque][::7]
+        sl = sample @ LUMA
+        qs = np.quantile(sl, [(i + 0.5) / k for i in range(k)])
+        C = np.array([sample[np.argmin(np.abs(sl - q))] for q in qs])
+        for _ in range(12):
+            d = ((sample[:, None, :] - C[None, :, :]) ** 2).sum(-1)
+            lab = d.argmin(1)
+            C = np.array([sample[lab == j].mean(0) if (lab == j).any() else C[j] for j in range(k)])
+        order = np.argsort(C @ LUMA)
+        C = C[order]
+        d = ((rgb[:, None, :] - C[None, :, :]) ** 2).sum(-1)
+        sep = min(((C[i] - C[j]) ** 2).sum() for i in range(k) for j in range(i + 1, k))
+        w = np.exp(-(d - d.min(1, keepdims=True)) / max(0.25 * sep, 1e-6))
+        w /= w.sum(1, keepdims=True)
+        cl = C @ LUMA
+        out = sum(w[:, j:j + 1] * cols[j][None, :] * (lum / max(float(cl[j]), 1e-4))[:, None] for j in range(k))
+        hard = d.argmin(1)
+        info = {'method': 'regions', 'regions': [{'meanLinear': [round(float(x), 4) for x in C[j]], 'share': round(float((hard[opaque] == j).mean()), 4)} for j in range(k)]}
+    res = px.copy()
+    res[:, :3] = linear_to_srgb(out)
+    return res, info
+
+
+TINTS = {}
+
+
+def tinted_image(rel, tint, out_dir, name):
+    """The texture `rel` recoloured by `tint`, written once per (texture, tint) into <out>/textures/ (the GLB embeds it,
+    the .blend packs it): both renderers read the same pixels."""
+    key = (rel, json.dumps(tint, sort_keys=True))
+    if key in TINTS:
+        return TINTS[key][0]
+    src = bpy.data.images.load(asset_path(rel), check_existing=True)
+    w, h = src.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    src.pixels.foreach_get(px)
+    res, info = recolour(px.reshape(-1, 4).astype(np.float64), tint)
+    os.makedirs(os.path.join(out_dir, 'textures'), exist_ok=True)
+    path = os.path.join(out_dir, 'textures', f'{name}_tint.png')
+    img = bpy.data.images.new(f'{name}_tint', w, h, alpha=True)
+    img.pixels.foreach_set(res.astype(np.float32).ravel())
+    img.filepath_raw = path
+    img.file_format = 'PNG'
+    img.save()
+    img.pack()
+    info.update({'source': rel, 'colours': tint['colours'], 'file': os.path.relpath(path, out_dir)})
+    TINTS[key] = (img, info)
+    return img
+
+
+def apply_surface(m, surface):
+    """Principled BSDF inputs of the surface's preset (computed in surfaces.ts) and the preset reference, which the GLB
+    carries as material extras so Three.js converts the material by class (alpha-tested cards, sorted cornea)."""
+    if not surface:
+        return
+    bsdf = m.node_tree.nodes.get('Principled BSDF')
+    for k, v in surface['cycles'].items():
+        if k in bsdf.inputs and not bsdf.inputs[k].is_linked:
+            bsdf.inputs[k].default_value = v
+    m['fae_surface'] = surface['preset']
+    m['fae_class'] = surface['cls']
+    m['fae_alpha'] = surface['three']['alpha']
+
+
+def item_material(name, mat, root, kind, surface=None, tint=None, out_dir=None):
     m = bpy.data.materials.new('fae_' + name)
     m.use_nodes = True
     nt = m.node_tree
     bsdf = nt.nodes.get('Principled BSDF')
     bsdf.inputs['Roughness'].default_value = mat.get('roughness', 0.8)
     if mat.get('diffuse'):
-        img = bpy.data.images.load(asset_path(mat['diffuse']), check_existing=True)
+        img = tinted_image(mat['diffuse'], tint, out_dir, name) if tint else bpy.data.images.load(asset_path(mat['diffuse']), check_existing=True)
         tn = nt.nodes.new('ShaderNodeTexImage')
         tn.image = img
         nt.links.new(tn.outputs['Color'], bsdf.inputs['Base Color'])
@@ -229,6 +330,7 @@ def item_material(name, mat, root, kind):
         nm = nt.nodes.new('ShaderNodeNormalMap')
         nt.links.new(tn.outputs['Color'], nm.inputs['Color'])
         nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
+    apply_surface(m, surface)
     return m
 
 
@@ -561,7 +663,7 @@ def main():
     sm = bg.SKIN_SMOOTHING
     skin, _ = bg.smoothed_skin(sk, faces, body_faces, sm['iterations'], sm['alpha'], sm['maxInfluences'])
     bg.clear_scene()
-    B, heads, tails, planes = sk.deform(B0, factors['axial'], factors['uniform'])
+    B, heads, tails, planes = sk.deform(B0, factors['axial'], factors['uniform'], factors.get('vertical'))
     rig, body, used = bg.build_objects('GenBody', B, uvs, faces, groups, body_faces, sk, heads, tails, planes, skin)
     body_faces_local = [list(p.vertices) for p in body.data.polygons]
     ia.reference_pose(rig)
@@ -689,7 +791,7 @@ def main():
             # and for the comparison run (`weightTransfer: references`)
             if it['kind'] != 'hair':
                 b['Wp'] = surface_weights(b['X'], P_body, body_faces_local, Ws[used])
-        b['obj'] = build_item(it['id'], b['X'], b['faces'], b['ft'], b['puvs'], b['Wp'], rig, sk, item_material(it['id'], it['material'], mh.ROOT, it['kind']))
+        b['obj'] = build_item(it['id'], b['X'], b['faces'], b['ft'], b['puvs'], b['Wp'], rig, sk, item_material(it['id'], it['material'], mh.ROOT, it['kind'], it.get('surface'), it.get('tint'), out_dir))
         report[it['id']]['geometryHash'] = hashlib.sha256(np.round(b['X'], 5).astype(np.float64).tobytes()).hexdigest()[:16]
     # the render mask on the body: a vertex group of hidden skin and a Mask modifier (after the armature)
     if hidden.any():
@@ -796,6 +898,18 @@ def main():
     else:
         body.data.materials.clear()
         body.data.materials.append(bg.clay_material())
+    surfaces = req.get('surfaces', {})
+    apply_surface(body.data.materials[0], surfaces.get('skin'))
+    for pname, cls in (('eyes', 'eye'), ('eyebrows', 'brows'), ('eyelashes', 'lashes'), ('teeth', 'teeth'), ('tongue', 'tongue')):
+        if pname in proxies and surfaces.get(cls):
+            pm = proxies[pname]['obj'].active_material
+            t = surfaces[cls].get('tint')
+            if t:
+                tn = next((n for n in pm.node_tree.nodes if n.type == 'TEX_IMAGE'), None)
+                if tn is not None:
+                    rel = os.path.relpath(bpy.path.abspath(tn.image.filepath), os.path.join(mh.ROOT, 'proxies'))
+                    tn.image = tinted_image(rel, t, out_dir, pname)
+            apply_surface(pm, surfaces[cls])
 
     files = {}
     iris = {}
@@ -868,7 +982,7 @@ def main():
     if req.get('exportGlb', True):
         for o in list(scene.objects):
             o.select_set(o.type in ('MESH', 'ARMATURE') and not o.name.startswith('floor'))
-        bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_apply=True, export_skins=True, export_animations=False, export_yup=True)
+        bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_apply=True, export_skins=True, export_animations=False, export_yup=True, export_extras=True)
         files['glb'] = 'dressed.glb'
 
     # the dressed scene with its full Cycles materials (skin subsurface, eyes), for the visual benchmark
@@ -882,7 +996,7 @@ def main():
     doc = {
         'stage': 'appearance', 'version': APPEARANCE_VERSION, 'blender': bpy.app.version_string, 'requestHash': req.get('requestHash'),
         'id': req.get('id'), 'body': {'geometryHash': ghash, 'generatorVersion': bg.GENERATOR_VERSION, 'unchanged': True},
-        'items': report, 'poses': poses, 'expressions': expressions, 'sockets': sockets, 'iris': iris, 'skin': req.get('skin'), 'files': files,
+        'items': report, 'poses': poses, 'expressions': expressions, 'sockets': sockets, 'iris': iris, 'skin': req.get('skin'), 'files': files, 'tints': [v[1] for v in TINTS.values()], 'surfaces': {k: v['preset'] for k, v in req.get('surfaces', {}).items()},
         'glbBytes': os.path.getsize(glb) if os.path.exists(glb) else None,
         'timing': {'total': round(time.time() - t0, 2)}, 'peakRssMb': round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1),
     }

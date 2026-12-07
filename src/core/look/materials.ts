@@ -13,7 +13,7 @@ export type DetailPattern = 'none' | 'brushed' | 'scratches' | 'weave' | 'orange
 
 export interface PbrPreset extends ComponentMeta {
   kind: 'material';
-  family: 'metal' | 'glass' | 'fabric' | 'rubber' | 'polymer' | 'composite' | 'mineral' | 'paint' | 'coating' | 'organic';
+  family: 'metal' | 'glass' | 'fabric' | 'rubber' | 'polymer' | 'composite' | 'mineral' | 'paint' | 'coating' | 'organic' | 'skin' | 'hair' | 'eye' | 'leather' | 'mechanical';
   base: string;
   metalness: number;
   roughness: number;
@@ -34,6 +34,17 @@ export interface PbrPreset extends ComponentMeta {
   /** Brushed metal: anisotropic highlight strength 0..1. */
   anisotropy?: number;
   detail: { pattern: DetailPattern; /** pattern repeats per metre */ scale: number; normal: number };
+  /**
+   * Subsurface scattering (Cycles Principled BSDF: weight, per-channel radius in mm). glTF has no subsurface: Three.js
+   * draws the surface without it (renderer support `approximate`).
+   */
+  subsurface?: { weight: number; radiusMm: [number, number, number] };
+  /**
+   * How the base colour's alpha is drawn: `cards` = hair and lash cards, alpha-tested in Three.js (sorted blending of
+   * thousands of crossing cards shows dark seams) and alpha-blended in Cycles (exact in a path tracer); `blend` = a
+   * smooth transparent surface (the eye's cornea). Absent: opaque.
+   */
+  alpha?: 'cards' | 'blend';
   /** Worn layer revealed in patches: what lies under the surface (bare metal under paint, darker grime is not used). */
   wear?: { amount: number; base: string; metalness: number; roughness: number };
 }
@@ -321,5 +332,115 @@ export const MATERIAL_PRESETS: PbrPreset[] = [
     sheenColor: '#ffd2c4',
     sheenRoughness: 0.4,
     detail: { pattern: 'cells', scale: 30, normal: 0.35 },
+  },
+  // character surfaces (Stage 2 Part IV): textured MakeHuman items take the scalar parameters (roughness, sheen,
+  // specular, subsurface, alpha handling); their own textures replace `base` and the procedural detail
+  {
+    ...meta(
+      'skin-subsurface',
+      'Human skin: dielectric with subsurface scattering, mid roughness.',
+      { threejs: 'approximate', cycles: 'native' },
+      'Cycles scatters under the surface (radius per channel); glTF has no subsurface, so Three.js draws the diffuse texture only.',
+    ),
+    family: 'skin',
+    base: '#c89a80',
+    metalness: 0,
+    // the values of SKIN_OPTICS (src/engines/character/system/appearance.ts): Jensen et al. 2001 skin1 mean free
+    // paths, epidermis IOR 1.4; weight and roughness are look estimates
+    roughness: 0.5,
+    ior: 1.4,
+    subsurface: { weight: 1, radiusMm: [3.67, 1.37, 0.68] },
+    detail: { pattern: 'pores', scale: 400, normal: 0.05 },
+  },
+  {
+    ...meta(
+      'hair-cards',
+      'Card hair: textured, alpha-cut strips; low, broad specular so stacked cards do not whiten.',
+      { threejs: 'approximate', cycles: 'native' },
+      'Three.js alpha-tests the cards (no sorting seams, hard edges); Cycles blends the alpha exactly. Neither has a strand (Marschner) model.',
+    ),
+    family: 'hair',
+    base: '#4a3626',
+    metalness: 0,
+    roughness: 0.62,
+    specularIntensity: 0.25,
+    alpha: 'cards',
+    detail: { pattern: 'none', scale: 1, normal: 0 },
+  },
+  {
+    ...meta('eye-wet', 'Eye: wet, glossy surface over the iris texture; the cornea layer blends.', { threejs: 'native', cycles: 'native' }),
+    family: 'eye',
+    base: '#f2f0ea',
+    metalness: 0,
+    roughness: 0.08,
+    clearcoat: 1,
+    clearcoatRoughness: 0.03,
+    alpha: 'blend',
+    detail: { pattern: 'none', scale: 1, normal: 0 },
+  },
+  {
+    ...meta('teeth-enamel', 'Tooth enamel: off-white, satin, slightly translucent.', { threejs: 'approximate', cycles: 'native' }, 'No subsurface in Three.js.'),
+    family: 'organic',
+    base: '#e6dfcc',
+    metalness: 0,
+    roughness: 0.3,
+    subsurface: { weight: 0.1, radiusMm: [0.6, 0.5, 0.4] },
+    detail: { pattern: 'none', scale: 1, normal: 0 },
+  },
+  {
+    ...meta('fabric-cotton', 'Woven cotton (shirts, casual trousers, jeans): matte, faint sheen.', { threejs: 'native', cycles: 'approximate' }, 'Sheen model differs between renderers.'),
+    family: 'fabric',
+    base: '#6b7179',
+    metalness: 0,
+    roughness: 0.86,
+    roughnessVariation: 0.04,
+    sheen: 0.3,
+    sheenColor: '#ffffff',
+    sheenRoughness: 0.6,
+    detail: { pattern: 'weave', scale: 220, normal: 0.12 },
+  },
+  {
+    ...meta('fabric-knit', 'Knit (sportswear, jersey): very matte, soft sheen.', { threejs: 'native', cycles: 'approximate' }, 'Sheen model differs between renderers.'),
+    family: 'fabric',
+    base: '#4d5560',
+    metalness: 0,
+    roughness: 0.9,
+    sheen: 0.5,
+    sheenColor: '#ffffff',
+    sheenRoughness: 0.45,
+    detail: { pattern: 'weave', scale: 320, normal: 0.08 },
+  },
+  {
+    ...meta('fabric-technical', 'Technical polyester / nylon work fabric: satin, tight weave.', { threejs: 'native', cycles: 'approximate' }, 'Sheen model differs between renderers.'),
+    family: 'fabric',
+    base: '#3f4a52',
+    metalness: 0,
+    roughness: 0.55,
+    roughnessVariation: 0.05,
+    sheen: 0.2,
+    sheenColor: '#ffffff',
+    sheenRoughness: 0.35,
+    detail: { pattern: 'ripstop', scale: 120, normal: 0.1 },
+  },
+  {
+    ...meta('leather-smooth', 'Smooth finished leather (shoes, belts, straps): grain, thin wax coat.'),
+    family: 'leather',
+    base: '#3a2a20',
+    metalness: 0,
+    roughness: 0.42,
+    roughnessVariation: 0.08,
+    clearcoat: 0.2,
+    clearcoatRoughness: 0.35,
+    detail: { pattern: 'grain', scale: 60, normal: 0.2 },
+  },
+  {
+    ...meta('mechanical-assembly', 'Mechanical hardware: dark powder-coated housing worn to steel at edges and fasteners.'),
+    family: 'mechanical',
+    base: '#2f3336',
+    metalness: 0,
+    roughness: 0.5,
+    roughnessVariation: 0.08,
+    detail: { pattern: 'orange-peel', scale: 30, normal: 0.12 },
+    wear: { amount: 0.12, base: '#9a9da0', metalness: 1, roughness: 0.3 },
   },
 ];

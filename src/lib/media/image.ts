@@ -102,6 +102,22 @@ export async function readRgb(file: string, opts: ReadRgbOptions = {}): Promise<
   return { width, height, data };
 }
 
+export interface RgbaImage {
+  width: number;
+  height: number;
+  /** rgba: 8-bit code values as stored, RGBA interleaved, row-major */
+  data: Uint8Array;
+}
+
+/** Read the first frame of an image as 8-bit RGBA (straight alpha; an image without alpha reads as opaque). */
+export async function readRgba(file: string): Promise<RgbaImage> {
+  const info = await probeImage(file);
+  const r = await run('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-i', file, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'], { binary: true });
+  const data = new Uint8Array(r.stdoutBuffer!);
+  if (data.length !== info.width * info.height * 4) throw new Error(`decode ${file}: ${data.length} bytes, expected ${info.width}×${info.height}×4`);
+  return { width: info.width, height: info.height, data };
+}
+
 /** Write 8-bit RGB as a PNG (rgb24, lossless). */
 export async function writeRgbPng(img: RgbImage, file: string): Promise<void> {
   if (img.data.length !== img.width * img.height * 3) throw new Error(`writeRgbPng: ${img.data.length} bytes for ${img.width}×${img.height}`);

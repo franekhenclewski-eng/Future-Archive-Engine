@@ -61,8 +61,12 @@
   "material:composite-panel@1.0.0": "a34fcda721968e87",
   "material:concrete@1.0.0": "e3e7f96bed112fd2",
   "material:equipment-powdercoat@1.0.0": "90987b11ace9e130",
+  "material:eye-wet@1.0.0": "57c6bb9694d4e41c",
   "material:fabric-canvas@1.0.0": "bfd5f23e2bf467b8",
+  "material:fabric-cotton@1.0.0": "71e782e6be12c093",
+  "material:fabric-knit@1.0.0": "7efb53ac24b4dd89",
   "material:fabric-suit@1.0.0": "063e57a340b0f93e",
+  "material:fabric-technical@1.0.0": "f46b9833fa8fd993",
   "material:floor-epoxy@1.0.0": "8cca2eecc5821362",
   "material:glass-clear@1.0.0": "77fa10ff00901cea",
   "material:glass-frosted@1.0.0": "a298faed2eed209d",
@@ -70,6 +74,9 @@
   "material:glass-reflective@1.0.0": "745e3b5f8911ccfd",
   "material:glass-tinted@1.0.0": "f0cd8dd04d160044",
   "material:glass-visor@1.0.0": "cfd4f48d7c9d4ba3",
+  "material:hair-cards@1.0.0": "295e5e29aa2bc5f4",
+  "material:leather-smooth@1.0.0": "6407a25d3ac5a59e",
+  "material:mechanical-assembly@1.0.0": "baf1aa55d95c3c56",
   "material:metal-anodized@1.0.0": "bcf64c2d48391ac2",
   "material:metal-brushed@1.0.0": "8f70a39f303aac47",
   "material:metal-painted@1.0.0": "67998910c8b10854",
@@ -80,5 +87,7 @@
   "material:paint-wall@1.0.0": "61dfd18d44821c0e",
   "material:plastic-matte@1.0.0": "562d7d260802257f",
   "material:polymer-glossy@1.0.0": "f309df1ceb10e8d6",
-  "material:rubber-matte@1.0.0": "1487b5079d07e808"
+  "material:rubber-matte@1.0.0": "1487b5079d07e808",
+  "material:skin-subsurface@1.0.0": "a6b8c96b15b9d4d2",
+  "material:teeth-enamel@1.0.0": "4bdeb3cd013c763d"
 }

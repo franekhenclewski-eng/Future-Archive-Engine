@@ -96,8 +96,8 @@ describe('body proportion engine: descriptions', () => {
 });
 
 describe('generation requests', () => {
-  it('the six benchmark specs are valid, distinct and plausible', () => {
-    expect(BENCH).toHaveLength(6);
+  it('the seven benchmark specs are valid, distinct and plausible', () => {
+    expect(BENCH).toHaveLength(7);
     const hashes = new Set<string>();
     for (const n of BENCH) {
       const s = bench(n);
@@ -105,7 +105,7 @@ describe('generation requests', () => {
       expect(cs.resolve(s).issues.filter((i) => i.severity === 'error')).toEqual([]);
       hashes.add(request(s).requestHash!);
     }
-    expect(hashes.size).toBe(6);
+    expect(hashes.size).toBe(7);
   });
 
   it('the macro grid weights of each sex sum to its share', () => {
@@ -206,6 +206,13 @@ describe('C1 / C4 on a generated body', () => {
     const v = judge(req, result(measured(1.03)));
     expect(v.c1.pass).toBe(false);
     expect(v.c1.checks.filter((c) => !c.pass).map((c) => c.id)).toEqual(['upperArm.L']);
+  });
+
+  it('fails an ankle built 14 mm above its planned height (e2e-03 on generator 1.3.0) and names it', () => {
+    const v = judge(req, result({ ...measured(), ankleHeight: req.proportions.heights.ankle + 0.014 }));
+    expect(v.c1.pass).toBe(false);
+    expect(v.c1.checks.filter((c) => !c.pass).map((c) => c.id)[0]).toBe('ankleHeight');
+    expect(judge(req, result({ ...measured(), ankleHeight: req.proportions.heights.ankle + 0.0049 })).c1.checks.find((c) => c.id === 'ankleHeight')!.pass).toBe(true);
   });
 
   it('fails C4 on added self-intersections, flipped faces or extreme stretch', () => {
