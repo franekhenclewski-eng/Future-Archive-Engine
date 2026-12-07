@@ -79,7 +79,7 @@ every result:
 | hair | 1 mm | hair cards on the scalp |
 
 Items are placed hair first, then in MakeHuman's own draw order (`z_depth`, lower nearer the skin: shoes 5, garments
-and hats 50), then in that layer order (appearance 0.2.0). For each item:
+and hats 50), then in that layer order (appearance 0.2.0; 0.2.1 below). For each item:
 
 1. **What is under it.** This is the visible skin (not hidden by its own mask or one already applied) plus the items
    already placed whose regions (`covers`) overlap its own. Shoes cover `feet` and `legs`, because a shoe's upper
@@ -91,11 +91,17 @@ and hats 50), then in that layer order (appearance 0.2.0). For each item:
    it, because the trouser leg and the shoe were never compared ([END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md)).
    Measured afterwards on e2e-01's `dressed.blend` with the shoe's own face normals: 12 trouser vertices were inside
    shoes01 with 0.1.0 (up to 5.7 mm), unchecked.
-2. **Which way is out.** The items under this one are seen with every face turned away from the body
+2. **Which way is out.** A shoe under this item is seen with every face turned away from the body
    (`faces_away_from`), whatever the asset says. A shoe's lining faces the leg a millimetre inside its upper; with that
    orientation the first 0.2.0 runs left 1–3 trouser hem vertices (0.2–1.7 mm) inside the shoe on six of eleven
    bodies, pushed back and forth between lining and upper. Only the surface an item is fitted over is turned; the
    item's own mesh is unchanged.
+
+   Garments are not turned face by face (appearance 0.2.1). A garment is one sheet, already turned outwards as a whole
+   (`orient_outwards`). Turned face by face, a loose sleeve whose nearest skin is another limb was flipped: about a
+   quarter of the sports suit's faces on bench-03. A work suit vertex lying on the sports suit was then left 1.7 mm
+   inside it (bench-03), and one casual suit vertex on ctrl-face-broad-strong; both were fitted-state failures
+   (`<item>.inside`).
 3. **Resolve.** A vertex closer than the clearance to the surface under it moves out along that surface's normal, at
    most four passes. Only vertices whose nearest surface is within 2 cm count. Farther away there is nothing directly
    under the vertex (hidden skin, an opening), and the sign of the distance means nothing. The report gives the

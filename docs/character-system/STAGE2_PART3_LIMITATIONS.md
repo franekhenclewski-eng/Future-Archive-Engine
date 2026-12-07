@@ -25,9 +25,10 @@ steps. None passes: every one fails C10, and the run found these defects.
 - **Shoes came through the trousers (fixed, appearance 0.2.0).** Shoes were placed last and against the feet only,
   so a trouser leg was never fitted over a shoe's upper and no check compared them. On e2e-03 this showed as light
   patches on both shins. Shoes are now placed first (MakeHuman `z_depth`) and cover the legs; the trouser leg is
-  fitted over them and `<shoe>.under.<garment>.<pose>` checks it in every pose. The fit now sees every item under a
+  fitted over them and `<shoe>.under.<garment>.<pose>` checks it in every pose. The fit now sees a shoe under a
   garment with its faces turned away from the body: a shoe's lining faces the leg, and with its own orientation a
-  few hem vertices were pushed back and forth between lining and upper.
+  few hem vertices were pushed back and forth between lining and upper. Garments keep their own orientation
+  (appearance 0.2.1): turned face by face, a loose base layer left an outer-garment vertex inside it on two bodies.
 - **The ankle joint is not placed where the plan puts it.** The generator matches stature, eye and shoulder height
   and the segment lengths, but the ankle (`lowerleg02` tail) lands −2.3 to +14.0 mm from the planned height on the
   20 bodies built so far. No check compares the two. On e2e-03 (1.53 m, smallest feet, age 74) it is 14 mm high,

@@ -15,7 +15,7 @@
 import { hash16, type PhysicalValue } from '../../../core/generation/artifact.js';
 
 export const APPEARANCE_SCHEMA = '0.1.0';
-export const APPEARANCE_VERSION = '0.2.0';
+export const APPEARANCE_VERSION = '0.2.1';
 
 /** From the skin outwards. Hair is placed before headwear; a hat (shell) sits on the hair. */
 export const LAYERS = ['base', 'mid', 'outer', 'shell'] as const;

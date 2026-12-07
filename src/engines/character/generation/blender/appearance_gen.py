@@ -48,7 +48,7 @@ import body_gen as bg  # noqa: E402
 
 mh = bg.mh
 ia = None  # identity_asset (P0, grounding, pose reset): imported in main, after the factory reset
-APPEARANCE_VERSION = '0.2.0'
+APPEARANCE_VERSION = '0.2.1'
 LAYER_ORDER = ('base', 'mid', 'outer', 'shell')
 POSES = (('bind', lambda rig: None), ('stand', bg.pose_stand), ('walk', bg.pose_walk), ('sit', bg.pose_sit), ('reach', bg.pose_reach), ('overhead', bg.pose_overhead))
 
@@ -377,7 +377,10 @@ def faces_away_from(X, faces, body_tree):
     """The faces of an item turned, one by one, to face away from the body. An item under another is a layer whose
     outside is away from the skin; its own meshes need not say so: a shoe's lining faces the leg, a millimetre inside
     its upper, and with that orientation a trouser hem between the two was pushed back and forth and never settled.
-    Used only for the surface an item is fitted over; the item's own faces are not changed."""
+    Used only for shoes, and only for the surface an item is fitted over; the item's own faces are not changed. A
+    garment is a single sheet already turned outwards as a whole (`orient_outwards`); turned face by face, a loose
+    sleeve whose nearest skin is another limb flipped about a quarter of a sports suit's faces, and a work suit vertex
+    lying on it was left inside (bench-03, appearance 0.2.0)."""
     out = []
     for f in faces:
         a, b, c = (Vector(X[f[0]]), Vector(X[f[1]]), Vector(X[f[2]]))
@@ -618,7 +621,7 @@ def main():
         vis = ~(hidden | mask)
         skin_faces = [f for f in body_tris if vis[f].all()]
         under_X = [P_body] + [b['X'] for b in below]
-        under_F = [skin_faces] + [faces_away_from(b['X'], b['faces'], body_tree) for b in below]
+        under_F = [skin_faces] + [faces_away_from(b['X'], b['faces'], body_tree) if b['it']['kind'] == 'shoes' else b['faces'] for b in below]
         offs = np.cumsum([0] + [len(x) for x in under_X])
         UX = np.concatenate(under_X)
         UF = [[v + offs[k] for v in f] for k, fl in enumerate(under_F) for f in fl]

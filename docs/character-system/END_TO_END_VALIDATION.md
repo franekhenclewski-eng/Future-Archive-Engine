@@ -3,7 +3,7 @@
 Stage 2 Part III (brief §14). Separate module tests do not show that the character pipeline works as one system.
 This run takes new characters from a specification through all fourteen steps, on one machine, with the real
 tools: Blender 5.0.1, CPU Cycles, the Three.js probe. It also runs the controlled failures. Every number below
-comes from a run on 2026-12-07 (generator 1.3.0, appearance 0.2.0, benchmark 0.1.0, 4 vCPU).
+comes from a run on 2026-12-07 (generator 1.3.0, appearance 0.2.1, benchmark 0.1.0, 4 vCPU).
 
 The four characters are **test subjects, not character designs**. They are not approved and must never appear in
 ARCHIVE 001–003; a test checks that no production spec names them. **C11 and C15 are not accepted**: the renders
@@ -104,8 +104,8 @@ Wall times are with the body cached (a body takes 33–66 s more); about two thi
 - **Clothing:** casual suit and shoes01, 15/15 checks, in all six poses. Measured on `dressed.blend`, appearance
   0.1.0 had 12 trouser vertices inside shoes01 (up to 5.7 mm), and no check compared the two. The first 0.2.0 build
   still left one hem vertex 1.7 mm inside the shoe: the resolve took the shoe's lining, which faces the leg, as the
-  surface to push out of. Fitting against the items underneath with their faces turned away from the body fixed it
-  (0 vertices inside).
+  surface to push out of. Fitting against the shoe with its faces turned away from the body fixed it (0 vertices
+  inside).
 - **Grips:** flashlight aim (cylindrical, right hand), tablet read (flat on the back face), equipment case carry
   (hook on the handle): all plausible for this hand.
 - **Posture:** sits on 0.15–0.66 m seats (0.45 m: hip 0.534 m, knee 87°); raised hand 2.10 m, under the 2.4 m ceiling.

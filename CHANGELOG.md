@@ -68,8 +68,10 @@ C11 and C15 stay open (a person's review).
   pinned Blender.
 - Fix (appearance 0.2.0): shoes are placed before garments (MakeHuman `z_depth`) and cover the legs, so a trouser leg
   is fitted over a shoe's upper and checked against it in every pose. Found by the end-to-end run: shoes06 came
-  through the jeans of e2e-03 and no check saw it. Items under a garment are fitted against with their faces turned
+  through the jeans of e2e-03 and no check saw it. A shoe under a garment is fitted against with its faces turned
   away from the body (a shoe's lining faces the leg).
+- Fix (appearance 0.2.1): only shoes are turned face by face. Applied to garments too, it flipped the loose parts of
+  a base layer and left one outer-garment vertex inside it on bench-03 and ctrl-face-broad-strong.
 - C5 and C10 in the character gate are judged from the generated body's measurements and the appearance checks when
   they are given.
 
