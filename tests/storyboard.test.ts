@@ -6,7 +6,7 @@ const FILE = 'testbeds/testbed-character-storyboard/storyboard.json';
 describe('storyboard dev test', () => {
   it('the testbed storyboard parses and has no issues; it is a dev test on an e2e run, not an ARCHIVE film', () => {
     const sb = loadStoryboard(FILE);
-    expect(sb.frames.map((f) => f.id)).toEqual(['F01', 'F02', 'F03', 'F04', 'F05', 'F06']);
+    expect(sb.frames.map((f) => f.id)).toEqual(['F01', 'F02', 'F03', 'F04', 'F05', 'F06', 'F07', 'F08']);
     expect(sb.character.run).toMatch(/^config\/characters\/e2e\/runs\//);
     // vertical frames (shorts)
     expect(sb.render.height / sb.render.width).toBeCloseTo(16 / 9, 2);
@@ -19,6 +19,8 @@ describe('storyboard dev test', () => {
     expect(with_({ set: { floor: 'nope@1.0.0', wall: base.set.wall } })).toMatch(/unknown material preset nope/);
     expect(with_({ frames: [{ ...base.frames[0]!, props: ['seat'] }] })).toMatch(/seat only under the sit pose/);
     expect(with_({ frames: [{ ...base.frames[0]!, props: ['desk'] }] })).toMatch(/desk or panel only/);
+    expect(with_({ frames: [{ ...base.frames[0]!, hold: 'tablet-carry' }] })).toMatch(/held object only with the stand pose/);
+    expect(with_({ frames: [{ ...base.frames[0]!, pose: 'stand', hold: 'tablet-read' }] })).toBe('');
     expect(with_({ character: { run: 'projects/archive-001-the-last-signal/project.json' } })).toMatch(/ARCHIVE/);
   });
 

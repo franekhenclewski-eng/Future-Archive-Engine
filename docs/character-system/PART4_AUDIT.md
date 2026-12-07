@@ -34,3 +34,9 @@ Evidence is in the linked documents. Part IV changes are in the last column.
 | Teeth–lip contact with an open jaw | limited (measured, not fixed) | **deferred** | needs jaw and lip weights, which is facial rigging (prohibited in Part IV) |
 | Hair–garment intersections | not measured | **measured** | see [CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md) |
 | Skinning parity (DQS vs linear) | limited (documented options) | **owner (O5)** | comparison and recommendation ([SKINNING_STRATEGY_O5.md](SKINNING_STRATEGY_O5.md)); nothing changed |
+
+## Part V
+
+Part V re-audited these objectives against the code and the re-run results. The result, with one wiring defect
+(C9) and one renderer defect (white held props) found and fixed, is in
+[STAGE2_CAPABILITY_MATRIX.md](STAGE2_CAPABILITY_MATRIX.md#part-iv-objectives-re-audited-in-part-v).

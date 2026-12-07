@@ -370,6 +370,22 @@ describe('character gate', () => {
     expect(st.C6).toBe('fail');
     expect(st.C9).toBe('fail');
   });
+
+  it('C9 takes the grasp engine grips (Part V): an implausible grip fails, plausible ones stay not-measured with evidence', () => {
+    const a = resolve(example());
+    const ok = characterGate(a, { grips: { cases: [{ id: 'sample-vial@1.0.0 inspect', plausible: true }], evidence: ['drawn sample-vial-inspect: contacts 3 touching'] } });
+    const c9 = ok.results.find((r) => r.criterion.id === 'C9')!;
+    expect(c9.status).toBe('not-measured');
+    expect(c9.evidence).toContain('1 grip(s) plausible for this hand');
+    expect(c9.evidence).toContain('drawn sample-vial-inspect: contacts 3 touching');
+    expect(c9.evidence.join(' ')).not.toMatch(/no holds requested/);
+    const bad = characterGate(a, { grips: { cases: [{ id: 'supply-crate@1.0.0 lift', plausible: false, reason: 'out of reach' }], evidence: [] } });
+    const b9 = bad.results.find((r) => r.criterion.id === 'C9')!;
+    expect(b9.status).toBe('fail');
+    expect(b9.evidence[0]).toMatch(/supply-crate@1.0.0 lift not plausible for this hand: out of reach/);
+    // nothing requested: unchanged wording
+    expect(characterGate(a).results.find((r) => r.criterion.id === 'C9')!.evidence).toEqual(['no holds requested']);
+  });
 });
 
 describe('asset policy', () => {

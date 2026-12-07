@@ -103,6 +103,23 @@ the skinning architecture (O5) is unchanged. docs/character-system/PART4_AUDIT.m
 - Persistent artefact index `config/characters/artifacts.json` (`character.ts artifacts`); look components as
   artefact records; a glTF reader (`character.ts gltf`); a skinning comparison for decision O5 (nothing changed).
 
+### Follow-up, 2026-12-07 (still Part II, by the owner's decision; the "Stage 2 Part V" closure brief)
+Integration and closure work. ARCHIVE 001–003 unchanged; no threshold, check or measurement pose changed; P0 stays
+in QC; C11 and C15 stay open; the skinning strategy (O5) is unchanged. Owner decisions D1–D8:
+docs/character-system/STAGE2_ACCEPTANCE_CHECKLIST.md.
+- C5 in P0: root cause measured with a read-only diagnostic (`c5_hand_contact.py`). P0 puts the wrist under the
+  shoulder, so the hand is inside the thigh (skin and cloth), on all three e2e bodies. 6° of upper-arm abduction
+  clears it by measurement; not applied (decision D1). docs/character-system/C5_P0_HAND_CONTACT.md.
+- Fix: the gate reported C9 "no holds requested" although the e2e runs solve grips; it now takes the grasp engine's
+  grips (an implausible grip fails C9), and stays not measured for contact on the built hand mesh.
+- Fix: procedural materials without a look preset (held props) drew white in Three.js; their material record
+  (`fae_spec`) is now converted.
+- Storyboard: `frames[].hold` (tablet carry and read, through the existing tablet grip contract, only with `stand`);
+  frames F07 and F08 with measured contacts and clearance; F01–F06 unchanged to the pixel.
+- O5 evaluation (`skinning_compare.py`, read-only): what dual quaternions with 4 influences would leave in Three.js.
+- Closure docs: STAGE2_FINAL_ARCHITECTURE, STAGE2_CAPABILITY_MATRIX, STAGE2_QUALITY_GATE_STATUS, STAGE3_DEPENDENCIES,
+  STAGE2_ACCEPTANCE_CHECKLIST (with a freeze proposal, not declared); the Part V e2e re-run in END_TO_END_VALIDATION.
+
 ## 0.10.0 — Stage 2 Part I: universal character system foundations (unreleased)
 
 Nothing renders differently and no production reads the new modules. ARCHIVE 001–003 unchanged.

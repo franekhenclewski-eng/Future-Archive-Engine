@@ -76,6 +76,67 @@ def build_set(st):
     return objs
 
 
+def hold(rig, meshes, kind):
+    """The right hand holds a tablet through the existing grip contract, unchanged: `tablet-carry` is
+    acting.hold_tablet (pinch of the top edge, the arm as posed), `tablet-read` is grip.read_tablet (the arm solved once
+    to the reading position, the board on the palm). Returns the board objects and the contract's measured gaps, plus
+    the board's clearance to the character (body and clothes, the holding hand excluded): the board vertex nearest to
+    them, and how many board vertices are inside them (none expected)."""
+    import acting
+    import grip
+    import pose
+    from mathutils.bvhtree import BVHTree
+    if kind == 'tablet-carry':
+        # the carrying arm's posture of the contract (locomotion.py, "carried at the side", at rest: no swing, no
+        # breath), then the grip: the same order as render_contract.py
+        pose.arms_down(rig, 'R', out=0.15, back=0.0, flex=14)
+        pose.rot(rig, 'upperarm01.R', (1, 0, 0), -3)
+        pose._upd()
+        board, _g, gaps = acting.hold_tablet(rig, 'R')
+    else:
+        board, _g, _arm, gaps = grip.read_tablet(rig, 'R')
+    bpy.context.view_layer.update()
+    held = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('Tablet')]
+    # the clothes mask removes covered skin from the evaluated body, so its vertex indices no longer match the vertex
+    # groups: switched off for the measurement and restored before the frame is rendered
+    masks = [m for o in meshes for m in o.modifiers if m.type == 'MASK' and m.show_viewport]
+    for m in masks:
+        m.show_viewport = False
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    V, F = [], []
+    for o in meshes:
+        # the holding hand touches the board by design (the contract measures that contact): its skin is left out
+        hand = set()
+        if o.vertex_groups:
+            gi = {g.index: g.name for g in o.vertex_groups}
+            for v in o.data.vertices:
+                if v.groups:
+                    top = gi[max(v.groups, key=lambda g: g.weight).group]
+                    if top.endswith('.R') and top.startswith(('finger', 'metacarpal', 'wrist')):
+                        hand.add(v.index)
+        e = o.evaluated_get(dg)
+        m = e.to_mesh()
+        off = len(V)
+        V += [tuple(e.matrix_world @ v.co) for v in m.vertices]
+        F += [tuple(i + off for i in p.vertices) for p in m.polygons if not any(i in hand for i in p.vertices)]
+        e.to_mesh_clear()
+    for m in masks:
+        m.show_viewport = True
+    bpy.context.view_layer.update()
+    bvh = BVHTree.FromPolygons(V, F)
+    nearest, inside = 1e9, 0
+    for v in board.data.vertices:
+        p = board.matrix_world @ v.co
+        loc, n, _, d = bvh.find_nearest(p, 0.5)
+        if loc is None:
+            continue
+        sd = d if (p - loc).dot(n) >= 0 else -d
+        nearest = min(nearest, sd)
+        inside += sd < 0
+    return held, {'kind': kind, 'hand': 'R', 'contact': gaps, 'boardToCharacterMinM': round(nearest, 4), 'boardVerticesInside': int(inside)}
+
+
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:]
     with open(argv[0]) as fh:
@@ -146,6 +207,9 @@ def main():
         ia.pose.reset(rig)
         rig.location = (0, 0, 0)
         poses[f['pose']](rig)
+        held, hold_info = [], None
+        if f.get('hold'):
+            held, hold_info = hold(rig, meshes, f['hold'])
         bpy.context.view_layer.update()
         lo, _ = character_bounds(meshes)
         rig.location.z -= lo.z  # stand (or sit, with the feet) on the floor at z = 0
@@ -162,6 +226,8 @@ def main():
             if r:
                 props.extend(r[0])
                 info['desk'] = r[1]
+        if hold_info is not None:
+            info['hold'] = hold_info
         H = req['height_m']
         pb = rig.pose.bones
         mw = rig.matrix_world
@@ -191,7 +257,13 @@ def main():
         tr = time.time()
         bpy.ops.render.render(write_still=True)
         render_s = round(time.time() - tr, 2)
-        # the posed scene for Three.js: character (modifiers applied: the pose, the clothes mask), set and props
+        # the posed scene for Three.js: character (modifiers applied: the pose, the clothes mask), set and props. A held
+        # board is parented to a hand bone; the rig is not exported, so it is unparented in place first
+        for o in held:
+            mw = o.matrix_world.copy()
+            o.parent = None
+            o.matrix_world = mw
+        bpy.context.view_layer.update()
         for o in scene.objects:
             o.select_set(o.type == 'MESH')
         bpy.ops.export_scene.gltf(filepath=os.path.join(out, 'glb', f"{f['id']}.glb"), export_format='GLB', use_selection=True, export_apply=True,
@@ -200,7 +272,7 @@ def main():
                        'lens': f['lens'], 'width': req['width'], 'height': req['height'], 'props': info, 'renderSeconds': render_s,
                        'seconds': round(time.time() - t0, 2), 'characterHeightM': round(hi.z - lo.z, 4)})
         log('frame', f['id'], render_s)
-        for o in props:
+        for o in props + held:
             bpy.data.objects.remove(o)
     del set_objs
     with open(os.path.join(out, 'frames.json'), 'w') as fh:

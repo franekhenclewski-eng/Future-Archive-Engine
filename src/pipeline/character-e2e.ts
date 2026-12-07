@@ -398,6 +398,23 @@ export async function runCharacterE2E(file: string, opts: { outDir?: string; ref
   // C1–C15 ------------------------------------------------------------------------------------------------------------
   report.gate = cs.characterGate(a, {
     generated: g.c4 ? { geometryHash: g.result.geometryHash, c1: g.c1, c4: g.c4, ...(g.c10 ? { c10: g.c10 } : {}), ...(app ? { clothing: { checks: app.checks } } : {}) } : undefined,
+    grips: {
+      cases: grips.map((s) => ({
+        id: `${s.object} ${s.intent}`,
+        plausible: !('error' in s) && s.verdict === 'plausible',
+        ...('error' in s
+          ? { reason: s.error }
+          : s.verdict === 'plausible'
+            ? {}
+            : {
+                reason: s.rejected
+                  .flatMap((r) => r.reasons)
+                  .slice(0, 2)
+                  .join('; '),
+              }),
+      })),
+      evidence: drawn,
+    },
   });
   steps.sort((x, y) => x.n - y.n);
   report.verdict = e2eVerdict(steps);

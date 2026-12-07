@@ -174,3 +174,18 @@ visible in the dressed views and in storyboard frame F01, so **the P0 frames do 
 - Pushing the cloth out around the hand is a pose-dependent garment deformation: body–garment collision is Stage 3.
 - The thresholds were not touched, P0 stays among the checked poses, and the report keeps the numbers visible in
   every e2e run.
+
+## Part V status
+
+Part V found the cause of the P0 finding and re-checked the others. Nothing was changed on the owner's behalf.
+
+| Issue | Part V status |
+| --- | --- |
+| short02 grey cap | shine fixed in Part IV; e2e-02's hair colour is still unset in its spec: decision D5 |
+| e2e-03 fringe | unchanged: decision D6 |
+| ponytail seams | fixed in Part IV; still alpha-tested in the Part V storyboard |
+| heavy reads broad | unchanged: decision D6 (what `build` means) |
+| sit pose without a seat | fixed in Part IV |
+| fingers inside the trouser leg (P0) | **root cause found.** P0 aims every arm segment straight down, so the wrist is under the shoulder and the hand is in the thigh, under the skin as well as the cloth. 6° of upper-arm abduction clears it on all three e2e bodies, by measurement. It is not applied, because it changes the measurement pose: decision D1 ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)) |
+
+The decisions are in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md#decisions).

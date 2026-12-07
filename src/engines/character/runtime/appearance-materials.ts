@@ -20,9 +20,48 @@ export interface ConvertedMaterial {
   physical: boolean;
 }
 
+/** The shared material record of a procedural Cycles material (materials.py `_flat`, glTF extra `fae_spec`). */
+export interface MaterialSpecRecord {
+  family?: string;
+  baseColor: [number, number, number];
+  roughness: number;
+  metallic?: number;
+  emissive?: [number, number, number];
+  emissiveStrength?: number;
+  coat?: number;
+  coatRoughness?: number;
+  albedoScale?: number;
+}
+
+/**
+ * Three.js material from a procedural material's shared record, for materials that have no surface preset (a held
+ * prop of the grip contract: the tablet). glTF cannot carry the Cycles node tree, so without this the exporter's
+ * default (white) is drawn. Colours in the record are linear, as Three.js's working space. The base colour takes the
+ * record's mean darkening (`albedoScale`): the procedural wear and grime are not drawn (Stage 2 Part V).
+ */
+export function specMaterial(spec: MaterialSpecRecord, name: string): THREE.MeshPhysicalMaterial {
+  const k = spec.albedoScale ?? 1;
+  const p = new THREE.MeshPhysicalMaterial({
+    name,
+    color: new THREE.Color().setRGB(spec.baseColor[0] * k, spec.baseColor[1] * k, spec.baseColor[2] * k, THREE.LinearSRGBColorSpace),
+    roughness: spec.roughness,
+    metalness: spec.metallic ?? 0,
+  });
+  if (spec.coat) {
+    p.clearcoat = spec.coat;
+    p.clearcoatRoughness = spec.coatRoughness ?? 0.03;
+  }
+  if (spec.emissiveStrength && spec.emissive) {
+    p.emissive = new THREE.Color().setRGB(spec.emissive[0], spec.emissive[1], spec.emissive[2], THREE.LinearSRGBColorSpace);
+    p.emissiveIntensity = spec.emissiveStrength;
+  }
+  return p;
+}
+
 /**
  * Convert in place every material under `root` that carries a FAE surface preset. `surfaces` maps a preset reference
- * (`id@version`) to its Three.js parameters. Materials without a preset are left as loaded and reported.
+ * (`id@version`) to its Three.js parameters. A material without a preset that carries a procedural material record
+ * (`fae_spec`) is drawn from that record; any other material is left as loaded. All are reported.
  */
 export function convertAppearanceMaterials(root: THREE.Object3D, surfaces: Record<string, ThreeSurface>): ConvertedMaterial[] {
   const done = new Map<THREE.Material, ConvertedMaterial>();
@@ -35,6 +74,13 @@ export function convertAppearanceMaterials(root: THREE.Object3D, surfaces: Recor
       const ref = src.userData?.fae_surface as string | undefined;
       const s = ref ? surfaces[ref] : undefined;
       if (!s) {
+        const raw = src.userData?.fae_spec as string | undefined;
+        if (!ref && raw) {
+          const p = specMaterial(JSON.parse(raw) as MaterialSpecRecord, src.name);
+          p.userData = { ...src.userData };
+          done.set(src, { name: src.name, cls: 'spec', alpha: 'opaque', physical: true });
+          return p;
+        }
         done.set(src, { name: src.name, alpha: src.transparent ? 'blend' : 'opaque', physical: false });
         return src;
       }

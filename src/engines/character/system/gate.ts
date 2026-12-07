@@ -67,6 +67,9 @@ export interface GateOptions {
   stage1Accepted?: boolean;
   /** the character's generated body, when one was built: C1 is then judged on the geometry and C4 is measured */
   generated?: GeneratedVerdicts;
+  /** grips solved by the grasp engine for this character's hands (interaction objects): `object intent` and whether
+   * the solver found a plausible plan; `evidence` = what was measured (contacts on the solved hold) */
+  grips?: { cases: Array<{ id: string; plausible: boolean; reason?: string }>; evidence: string[] };
 }
 
 export function characterGate(a: CharacterAssembly, opts: GateOptions = {}): { results: GateResult[]; verdict: 'not-ready' | 'ready-for-review'; summary: string } {
@@ -118,10 +121,22 @@ export function characterGate(a: CharacterAssembly, opts: GateOptions = {}): { r
     }
     for (const i of holdIssues(p, h.hold, a.body.proportions.segments.hand)) (i.severity === 'error' ? holdErrors : holdWarnings).push(i.message);
   }
+  // grips of the grasp engine: an implausible grip is a feasibility failure, as an infeasible hold is. Contact is
+  // measured on the solved hold drawn with capsule hands, not on the built hand mesh, so C9 stays not-measured
+  const grips = opts.grips?.cases ?? [];
+  for (const gr of grips) if (!gr.plausible) holdErrors.push(`grip ${gr.id} not plausible for this hand${gr.reason ? `: ${gr.reason}` : ''}`);
+  const requested = (opts.holds?.length ?? 0) + grips.length;
   push(
     'C9',
     holdErrors.length ? 'fail' : 'not-measured',
-    holdErrors.length ? holdErrors : [...holdWarnings, opts.holds?.length ? `${opts.holds.length} hold(s) feasible for this hand; contact needs built hands` : 'no holds requested'],
+    holdErrors.length
+      ? holdErrors
+      : [
+          ...holdWarnings,
+          ...(opts.holds?.length ? [`${opts.holds.length} hold(s) feasible for this hand`] : []),
+          ...(grips.length ? [`${grips.length} grip(s) plausible for this hand`, ...(opts.grips?.evidence ?? [])] : []),
+          requested ? 'contact on the built hand mesh is not measured (holds are drawn with capsule hands)' : 'no holds requested',
+        ],
   );
   if (g?.c10) push('C10', g.c10.pass ? 'pass' : 'fail', g.c10.pass ? [`built geometry ${g.geometryHash}: ${g.c10.checks.length} pose checks within the reference`] : failedChecks(g.c10));
   else push('C10', 'not-measured', ['needs the built asset and the reference pose set']);

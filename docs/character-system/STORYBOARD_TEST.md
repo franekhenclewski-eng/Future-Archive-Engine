@@ -32,6 +32,8 @@ A storyboard names:
   - an id and a beat;
   - a pose: `stand`, `walk`, `sit`, `reach` and `overhead` are body_gen's C10 poses; `present` is P0;
   - staging props: `seat` (sit only), `desk` (sit or reach);
+  - optionally a held object, `hold` (stand only, Part V): `tablet-carry` or `tablet-read`, through the existing
+    tablet grip contract in the right hand;
   - a framing: `full`, `medium` or `close`;
   - a camera: azimuth and elevation around the target, focal length in mm on a 36 mm sensor across the frame's
     height.
@@ -42,6 +44,7 @@ A storyboard names:
 - unknown presets;
 - a seat outside the sit pose;
 - a desk outside sit and reach;
+- a held object outside the stand pose;
 - an ARCHIVE project as the character source.
 
 ## Staging props
@@ -135,3 +138,55 @@ by decoded pixels (`classifyRepeat`, tested).
 - Three.js draws card hair with hard edges (alpha-tested): at the hairline of the close-up (F05) single cards show
   as lighter flecks. Known and listed in [THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md).
 - Nothing moves: these are posed stills. The walk is one pose of the cycle; animation is Stage 3.
+
+## Part V: object interaction (F07, F08)
+
+Two frames were added. F01–F06 are unchanged, and P0 stays in F01, so its defect stays visible
+([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)).
+
+- **F07, carry** (`hold: tablet-carry`, full shot). The right arm takes the carrying-arm posture that locomotion uses
+  for carry (`arms_down` out 0.15, elbow 14°, upper arm 3° forward). Then `acting.hold_tablet` pinches the top
+  edge, unchanged.
+- **F08, read** (`hold: tablet-read`, medium shot from the right). `grip.read_tablet` solves the arm once, and the
+  board rests on the palm, screen up.
+
+Both use the tablet grip contract exactly as productions do (`render_contract.py`). The board is parented to the
+hand. Before the GLB export it is unparented in place, because the rig is not exported and the board would
+otherwise land at its bone-local position. Each frame records the contract's own contact gaps and the board's
+clearance to the body and clothes (the holding hand excluded):
+
+| Frame | Contract contact (m) | Board to body and clothes |
+| --- | --- | --- |
+| F07 carry | fingers 0.0005, 0, 0.0003, 0.0107 (little finger); thumb −0.0122, 0.027 from its goal, no thumb joint inside the board | 32.3 mm, no board vertex inside |
+| F08 read | fingers 0.0172, 0.0004, 0, 0; palm 0.0297; palm-up 0.985 | 66.5 mm, no board vertex inside |
+
+Results (2026-12-07, same set-up as above): Cycles 78.5 s for eight frames, Three.js 48.7 s.
+
+| Frame | mean abs Δ (8-bit) | luminance Three.js / Cycles |
+| --- | --- | --- |
+| F07 | 6.30 | 0.958 |
+| F08 | 5.77 | 0.992 |
+
+**Repeat.** Against the Part IV run, F01–F06 gave identical pixels (pixel SHA-256 equal). F07 and F08 are new.
+
+**Found and fixed on the way.**
+
+- **The board was missing from the Three.js frames.** It was exported at its bone-local position, because the rig
+  is not exported. It is now unparented in place before the export.
+- **Carry with the arm as `stand` leaves it brought the board against the thigh.** The board's lower corner
+  disappeared behind the jeans. That first measurement still counted the holding hand: 2 board vertices 30.5 mm
+  inside the character. The contract's carrying-arm posture (above) clears it: 32.3 mm with the hand excluded.
+- **The board was drawn white in Three.js.** Its materials are procedural (`painted`, `emissive`) with no surface
+  preset, so glTF carried no colour. Three.js now draws a material without a preset from its procedural material
+  record (`fae_spec`): base colour × mean darkening, roughness, metalness, coat, emission
+  (`appearance-materials.ts` `specMaterial`, tested in `tests/surfaces.test.ts`). The procedural wear is not drawn.
+- **F08's first framing (from the left) cut the tablet off.** It is now shot from the right.
+
+**Reading the frames.**
+
+- **F07.** The tablet hangs beside the thigh, held at its top edge. The fingers are on the outer face. The thumb is
+  behind the board and does not reach its goal on the front face (27 mm short). This is the contract's measured
+  result on this generated hand, not a penetration.
+- **F08.** The board lies on the fingers. The palm is 30 mm below it (the contract's measured gap: the fingers carry
+  the board). The screen faces up and towards the character.
+- **Not checked visually at this size:** contact of the individual finger pads.

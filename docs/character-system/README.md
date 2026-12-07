@@ -75,6 +75,33 @@ Opt-in tools outside production; nothing here changes ARCHIVE 001–003 or an ap
 | [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md) | four new test characters through 14 steps |
 | [DETERMINISM_AND_RECOVERY.md](DETERMINISM_AND_RECOVERY.md) | reproducibility, caching, recovery, controlled failures |
 
+### Stage 2 Part IV
+
+| Document | Contents |
+|---|---|
+| [PART4_AUDIT.md](PART4_AUDIT.md) | classification of every capability at the start of Part IV |
+| [THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md) | the dressed GLB in Three.js; measured comparison with Cycles |
+| [MATERIAL_ARCHITECTURE.md](MATERIAL_ARCHITECTURE.md) | versioned, renderer-aware material presets; hair and fabric colour |
+| [EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md) | procedural equipment on sockets; helmet and visor |
+| [GRASP_VISUALIZATION.md](GRASP_VISUALIZATION.md) | solved holds drawn in both renderers |
+| [GLTF_ADAPTER.md](GLTF_ADAPTER.md) | the glTF reader |
+| [SKINNING_STRATEGY_O5.md](SKINNING_STRATEGY_O5.md) | skinning across renderers (owner decision O5) |
+| [STORYBOARD_TEST.md](STORYBOARD_TEST.md) | the storyboard dev test (not a film) |
+| [VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md) | the owner's visual review findings: causes, classification, status |
+
+### Stage 2 Part V: closure
+
+| Document | Contents |
+|---|---|
+| [STAGE2_FINAL_ARCHITECTURE.md](STAGE2_FINAL_ARCHITECTURE.md) | the canonical character contract, poses, objects, error reporting |
+| [STAGE2_CAPABILITY_MATRIX.md](STAGE2_CAPABILITY_MATRIX.md) | every capability: status, evidence, tests, readiness; Part IV re-audit |
+| [STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md) | C1–C15 on the e2e characters |
+| [C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md) | why the hands are inside the thighs in P0; the correction awaiting a decision |
+| [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md) | what Stage 3 must build, with evidence |
+| [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md) | the 33 criteria, owner decisions, visual review package, freeze proposal |
+
+The end-to-end validation of Part V is a section of [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md#part-v-re-run).
+
 Shared generation architecture: [../UNIVERSAL_GENERATION_ARCHITECTURE.md](../UNIVERSAL_GENERATION_ARCHITECTURE.md),
 [../GENERATION_INTEGRITY_ADAPTATION.md](../GENERATION_INTEGRITY_ADAPTATION.md).
 

@@ -44,6 +44,9 @@ export const Storyboard = z
             beat: z.string(),
             pose: z.enum(STORYBOARD_POSES),
             props: z.array(z.enum(['seat', 'desk'])).optional(),
+            /** An object held by the right hand, through the existing tablet grip contract (acting.hold_tablet: carry,
+             * grip.read_tablet: read). Opt-in, standing frames only. */
+            hold: z.enum(['tablet-carry', 'tablet-read']).optional(),
             framing: z.enum(['full', 'medium', 'close']),
             azimuth: z.number().min(-180).max(180),
             elevation: z.number().min(-45).max(60).optional(),
@@ -65,6 +68,8 @@ export function storyboardIssues(sb: Storyboard): string[] {
   for (const f of sb.frames) {
     if (f.props?.includes('seat') && f.pose !== 'sit') out.push(`${f.id}: a seat only under the sit pose`);
     if (f.props?.includes('desk') && f.pose !== 'sit' && f.pose !== 'reach') out.push(`${f.id}: a desk or panel only with the sit or reach pose`);
+    // the grip contract is solved from a standing arm; P0 is the measurement pose and is never changed by a prop
+    if (f.hold && f.pose !== 'stand') out.push(`${f.id}: a held object only with the stand pose`);
   }
   if (/archive-00[123]/.test(sb.id) || /archive-00[123]/.test(sb.character.run)) out.push('ARCHIVE 001–003 are never used by a dev test');
   return out;
@@ -89,6 +94,7 @@ export interface StoryboardReport {
     beat: string;
     pose: string;
     framing: string;
+    hold?: string;
     lens: number;
     props: Record<string, unknown>;
     cyclesSha256: string;
@@ -194,6 +200,7 @@ export async function runStoryboardTest(file: string, opts: { outDir?: string; r
       beat: spec.beat,
       pose: spec.pose,
       framing: spec.framing,
+      ...(spec.hold ? { hold: spec.hold } : {}),
       lens: f.lens,
       props: f.props,
       cyclesSha256: sha(cf),

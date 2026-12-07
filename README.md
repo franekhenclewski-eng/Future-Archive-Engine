@@ -179,7 +179,8 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTUR
   [STAGE1_DECISIONS.md](docs/engine-evaluation/STAGE1_DECISIONS.md))
 - [docs/character-system/README.md](docs/character-system/README.md) — Stage 2 universal human character system:
   specs, proportions, building blocks, identity and versioning, props and holds, character gate; Part II: bodies
-  generated in Blender from a spec, measured and judged (C1, C4), six benchmark bodies
+  generated in Blender from a spec, measured and judged (C1, C4), six benchmark bodies; Stage 2 closure status:
+  [STAGE2_ACCEPTANCE_CHECKLIST.md](docs/character-system/STAGE2_ACCEPTANCE_CHECKLIST.md)
 - [docs/BLENDER_ENVIRONMENT.md](docs/BLENDER_ENVIRONMENT.md) — pinned Blender versions, roles, 4.5 → 5.0 compatibility
 - [docs/REFERENCE_LIBRARY.md](docs/REFERENCE_LIBRARY.md) — the master reference scenes: coverage, versions, traceable changes, regression check
 - [docs/RENDER_BASELINE.md](docs/RENDER_BASELINE.md) — reference scene suite: both backends, settings, timings, memory

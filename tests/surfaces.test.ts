@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type * as THREE_T from 'three';
 import { appearanceIssues, appearanceLayers, appearanceRequest, SKIN_OPTICS, APPEARANCE_CATALOG, type BodyRef } from '../src/engines/character/system/appearance.js';
 import { CLASS_PRESETS, ITEM_PRESETS, principledInputs, surfaceAssignment, surfacePreset, threeSurface } from '../src/engines/character/system/surfaces.js';
 import { materials } from '../src/core/look/index.js';
@@ -81,5 +82,30 @@ describe('parametric colour and the appearance fingerprint layers', () => {
     expect(e2eAppearance({ ...base, colours: { hair: '#101010' } }, spec).colours).toEqual({ hair: '#101010' });
     expect(e2eAppearance({ id: 'a', items: ['shoes01'] }, spec).colours).toBeUndefined();
     expect(surfaceAssignment('hair', { textured: true }).three.alpha).toBe('cards');
+  });
+});
+
+describe('procedural material record in Three.js (Part V: the held tablet drew white)', () => {
+  it('a material without a preset but with fae_spec is drawn from the record; others stay as loaded', async () => {
+    const THREE = await import('three');
+    const { convertAppearanceMaterials, specMaterial } = await import('../src/engines/character/runtime/appearance-materials.js');
+    const spec = { family: 'painted', baseColor: [0.08, 0.085, 0.09] as [number, number, number], roughness: 0.38, metallic: 0, coat: 0.15, coatRoughness: 0.2, albedoScale: 0.9 };
+    const m = specMaterial(spec, 'tablet');
+    expect(m.color.r).toBeCloseTo(0.072, 5);
+    expect(m.roughness).toBe(0.38);
+    expect(m.clearcoat).toBe(0.15);
+    const screen = specMaterial({ baseColor: [0.25, 0.7, 0.8], roughness: 0.3, emissive: [0.25, 0.7, 0.8], emissiveStrength: 1.2 }, 'screen');
+    expect(screen.emissiveIntensity).toBe(1.2);
+    expect(screen.emissive.g).toBeCloseTo(0.7, 5);
+    const withSpec = new THREE.MeshStandardMaterial({ name: 'tablet' });
+    withSpec.userData = { fae_spec: JSON.stringify(spec) };
+    const plain = new THREE.MeshStandardMaterial({ name: 'unknown' });
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(), withSpec), new THREE.Mesh(new THREE.BoxGeometry(), plain));
+    const rep = convertAppearanceMaterials(root, {});
+    expect(rep.find((r) => r.name === 'tablet')).toMatchObject({ physical: true, cls: 'spec' });
+    expect(rep.find((r) => r.name === 'unknown')).toMatchObject({ physical: false });
+    expect(((root.children[0] as THREE_T.Mesh).material as THREE_T.MeshPhysicalMaterial).isMeshPhysicalMaterial).toBe(true);
+    expect((root.children[1] as THREE_T.Mesh).material).toBe(plain);
   });
 });
