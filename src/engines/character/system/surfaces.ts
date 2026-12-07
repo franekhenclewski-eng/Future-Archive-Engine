@@ -44,8 +44,8 @@ export const ITEM_PRESETS: Record<string, string> = {
   fedora01: 'fabric-canvas@1.0.0',
 };
 
-export function surfacePreset(cls: SurfaceClass, itemId?: string): PbrPreset {
-  const ref = (itemId && ITEM_PRESETS[itemId]) || CLASS_PRESETS[cls];
+export function surfacePreset(cls: SurfaceClass, itemId?: string, preset?: string): PbrPreset {
+  const ref = preset || (itemId && ITEM_PRESETS[itemId]) || CLASS_PRESETS[cls];
   return lookMaterials.require(ref);
 }
 
@@ -99,6 +99,10 @@ export interface ThreeSurface {
   sheen?: number;
   sheenRoughness?: number;
   sheenColor?: string;
+  /** glass (the visor): transmitted share, index of refraction, thickness (m) */
+  transmission?: number;
+  ior?: number;
+  thickness?: number;
   /** cards: alphaTest (opaque pass, no sorting); blend: sorted transparency; opaque: alpha ignored */
   alpha: 'cards' | 'blend' | 'opaque';
   alphaTest?: number;
@@ -116,9 +120,14 @@ export function threeSurface(p: PbrPreset): ThreeSurface {
     specularIntensity: p.specularIntensity ?? 1,
     ...(p.clearcoat ? { clearcoat: p.clearcoat, clearcoatRoughness: p.clearcoatRoughness ?? 0.03 } : {}),
     ...(p.sheen ? { sheen: p.sheen, sheenRoughness: p.sheenRoughness ?? 0.5, sheenColor: p.sheenColor ?? '#ffffff' } : {}),
+    ...(p.transmission ? { transmission: p.transmission, ior: p.ior ?? 1.5, thickness: p.thickness ?? 0 } : {}),
     alpha: p.alpha ?? 'opaque',
     ...(p.alpha === 'cards' ? { alphaTest: CARD_ALPHA_TEST } : {}),
-    dropped: [...(p.subsurface ? ['subsurface'] : []), ...(p.alpha === 'cards' ? ['soft card edges (alpha-tested)'] : [])],
+    dropped: [
+      ...(p.subsurface ? ['subsurface'] : []),
+      ...(p.alpha === 'cards' ? ['soft card edges (alpha-tested)'] : []),
+      ...(p.transmission ? ['refraction of other transmissive surfaces and absorption (screen-space transmission)'] : []),
+    ],
   };
 }
 
@@ -132,7 +141,12 @@ export interface SurfaceAssignment {
   tint?: { method: 'luminance' | 'regions'; colours: string[] };
 }
 
-export function surfaceAssignment(cls: SurfaceClass, opts: { itemId?: string; textured: boolean }): SurfaceAssignment {
-  const p = surfacePreset(cls, opts.itemId);
+export function surfaceAssignment(cls: SurfaceClass, opts: { itemId?: string; textured: boolean; preset?: string }): SurfaceAssignment {
+  const p = surfacePreset(cls, opts.itemId, opts.preset);
   return { cls, preset: `${p.id}@${p.version}`, cycles: principledInputs(p, opts.textured), three: threeSurface(p) };
+}
+
+/** Whether a reference names a material preset of the look library. */
+export function isPreset(ref: string): boolean {
+  return !!lookMaterials.get(ref);
 }

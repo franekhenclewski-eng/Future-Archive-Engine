@@ -48,9 +48,9 @@ import body_gen as bg  # noqa: E402
 
 mh = bg.mh
 ia = None  # identity_asset (P0, grounding, pose reset): imported in main, after the factory reset
-APPEARANCE_VERSION = '0.3.0'
+APPEARANCE_VERSION = '0.4.0'
 LAYER_ORDER = ('base', 'mid', 'outer', 'shell')
-POSES = (('bind', lambda rig: None), ('stand', bg.pose_stand), ('walk', bg.pose_walk), ('sit', bg.pose_sit), ('reach', bg.pose_reach), ('overhead', bg.pose_overhead))
+POSES = (('bind', lambda rig: None), ('stand', bg.pose_stand), ('walk', bg.pose_walk), ('sit', bg.pose_sit), ('reach', bg.pose_reach), ('overhead', bg.pose_overhead), ('present', lambda rig: ia.reference_pose(rig)))
 
 
 def log(*a):
@@ -309,6 +309,109 @@ def apply_surface(m, surface):
     m['fae_alpha'] = surface['three']['alpha']
 
 
+# context-sensitive wear (0.4.0): where clothes are soiled and abraded first, on the bind pose of the rig: knees,
+# elbows, cuffs (wrists), hems (ankles), the seat and the toes. Radius (m) and weight per zone.
+WEAR_ZONES = (
+    ('knee', 'lowerleg01.{s}', 'head', 0.07, 1.0),
+    ('elbow', 'lowerarm01.{s}', 'head', 0.06, 0.8),
+    ('cuff', 'lowerarm02.{s}', 'tail', 0.05, 0.7),
+    ('hem', 'lowerleg02.{s}', 'tail', 0.06, 0.7),
+    ('toe', 'foot.{s}', 'tail', 0.06, 0.9),
+)
+WEAR_SEAT = ('seat', 0.10, 0.6)
+# a fully worn surface: base colour × (1 − WEAR_DARKEN), roughness + WEAR_ROUGHEN
+WEAR_DARKEN = 0.35
+WEAR_ROUGHEN = 0.25
+WEAR_NOISE_SCALE = 0.04
+
+
+def value_noise(X, seed, scale=WEAR_NOISE_SCALE):
+    """Deterministic value noise in [0, 1] at points X (m): random values on a lattice of `scale`, smoothly
+    interpolated. The lattice values come from a hash of the cell and the seed, so the pattern is a function of the
+    position and the item, not of vertex order."""
+    g = X / scale
+    i0 = np.floor(g).astype(np.int64)
+    f = g - i0
+    f = f * f * (3 - 2 * f)
+
+    def lat(c):
+        h = (c[:, 0] * 73856093) ^ (c[:, 1] * 19349663) ^ (c[:, 2] * 83492791) ^ seed
+        h = (h ^ (h >> 13)) * 1274126177
+        return ((h ^ (h >> 16)) & 0xFFFF) / 65535.0
+    out = np.zeros(len(X))
+    for dx in (0, 1):
+        for dy in (0, 1):
+            for dz in (0, 1):
+                w = (f[:, 0] if dx else 1 - f[:, 0]) * (f[:, 1] if dy else 1 - f[:, 1]) * (f[:, 2] if dz else 1 - f[:, 2])
+                out += w * lat(i0 + np.array([dx, dy, dz]))
+    return out
+
+
+def wear_mask(X, rig, amount, seed):
+    """Per-vertex wear in [0, 1] for an item at bind-pose points X: `amount` × the zones' Gaussian falloff × a noise
+    break-up (0.55–1). Returns the mask and the share of vertices above 0.25 per zone (for the report)."""
+    zones = []
+    for name, bone, end, r, w in WEAR_ZONES:
+        for sd in bg.SIDES:
+            b = rig.data.bones.get(bone.format(s=sd))
+            if b is not None:
+                zones.append((name, np.array(b.head_local if end == 'head' else b.tail_local), r, w))
+    hips = [rig.data.bones.get(f'upperleg01.{sd}') for sd in bg.SIDES]
+    if all(hips):
+        c = (np.array(hips[0].head_local) + np.array(hips[1].head_local)) / 2 + np.array([0.0, 0.08, -0.04])
+        zones.append((WEAR_SEAT[0], c, WEAR_SEAT[1], WEAR_SEAT[2]))
+    raw = np.zeros(len(X))
+    per = {}
+    for name, c, r, w in zones:
+        z = w * np.exp(-(((X - c) ** 2).sum(1)) / (r * r))
+        per[name] = np.maximum(per.get(name, 0), z)
+        raw = np.maximum(raw, z)
+    m = np.clip(amount * raw * (0.55 + 0.45 * value_noise(X, seed)), 0, 1)
+    share = {k: round(float(((v * amount) > 0.25).mean()), 4) for k, v in sorted(per.items())}
+    return m, share
+
+
+def apply_wear(obj, m):
+    """The wear mask as a colour attribute (glTF COLOR_0: base colour × it in both renderers) and, in Cycles, a
+    roughness increase from the same attribute (Three.js keeps the preset roughness: THREEJS_APPEARANCE.md)."""
+    me = obj.data
+    a = me.color_attributes.new('fae_wear', 'FLOAT_COLOR', 'POINT')
+    k = 1.0 - WEAR_DARKEN * m
+    a.data.foreach_set('color', np.column_stack([k, k, k, np.ones(len(k))]).astype(np.float32).ravel())
+    me.color_attributes.active_color = a
+    for mat in me.materials:
+        nt = mat.node_tree
+        bsdf = nt.nodes.get('Principled BSDF')
+        ca = nt.nodes.new('ShaderNodeVertexColor')
+        ca.layer_name = 'fae_wear'
+        base = bsdf.inputs['Base Color']
+        mix = nt.nodes.new('ShaderNodeMix')
+        mix.data_type = 'RGBA'
+        mix.blend_type = 'MULTIPLY'
+        mix.inputs['Factor'].default_value = 1.0
+        if base.is_linked:
+            nt.links.new(base.links[0].from_socket, mix.inputs['A'])
+        else:
+            mix.inputs['A'].default_value = base.default_value
+        nt.links.new(ca.outputs['Color'], mix.inputs['B'])
+        nt.links.new(mix.outputs['Result'], base)
+        sep = nt.nodes.new('ShaderNodeSeparateColor')
+        nt.links.new(ca.outputs['Color'], sep.inputs['Color'])
+        # roughness = r0 + (1 − k) × WEAR_ROUGHEN / WEAR_DARKEN
+        inv = nt.nodes.new('ShaderNodeMath')
+        inv.operation = 'SUBTRACT'
+        inv.inputs[0].default_value = 1.0
+        nt.links.new(sep.outputs['Red'], inv.inputs[1])
+        mad = nt.nodes.new('ShaderNodeMath')
+        mad.operation = 'MULTIPLY_ADD'
+        mad.use_clamp = True
+        nt.links.new(inv.outputs['Value'], mad.inputs[0])
+        mad.inputs[1].default_value = WEAR_ROUGHEN / WEAR_DARKEN
+        mad.inputs[2].default_value = bsdf.inputs['Roughness'].default_value
+        nt.links.new(mad.outputs['Value'], bsdf.inputs['Roughness'])
+        mat['fae_wear'] = True
+
+
 def item_material(name, mat, root, kind, surface=None, tint=None, out_dir=None):
     m = bpy.data.materials.new('fae_' + name)
     m.use_nodes = True
@@ -332,6 +435,182 @@ def item_material(name, mat, root, kind, surface=None, tint=None, out_dir=None):
         nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
     apply_surface(m, surface)
     return m
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Equipment (0.4.0, docs/character-system/EQUIPMENT_AND_VISOR.md): rigid parts on the rig, sized to what the character
+# wears. Procedural geometry only (no third-party asset): a box or a cylinder on a socket, and a helmet with a visor
+# fitted around the head and the hair.
+
+EQUIP_GAP = 0.002  # what is left between an equipment part and the surface it sits on (m)
+HELMET_CLEARANCE = 0.012  # inside the shell: room left over the head and the hair (m)
+HELMET_SHELL = {'rim': -0.45, 'windowAzimuth': 1.15, 'windowTop': 0.35, 'thickness': 0.004}
+HELMET_VISOR = {'azimuth': 1.22, 'bottom': -0.85, 'top': 0.42, 'scale': 1.03, 'thickness': 0.003}
+
+
+def frame_from_normal(n):
+    n = np.asarray(n, dtype=float)
+    n = n / np.linalg.norm(n)
+    up = np.array([0.0, 0.0, 1.0])
+    if abs(n @ up) > 0.9:
+        up = np.array([1.0, 0.0, 0.0])
+    x = np.cross(up, n)
+    x /= np.linalg.norm(x)
+    return x, np.cross(n, x), n
+
+
+def box_geometry(size):
+    """A box, its base on z = 0 and its depth along +z (the socket's outward normal)."""
+    w, h, d = size
+    V = [(sx * w / 2, sy * h / 2, z) for z in (0.0, d) for sy in (-1, 1) for sx in (-1, 1)]
+    F = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+    return np.array(V), F
+
+
+def cylinder_geometry(size, n=24):
+    """A cylinder of diameter size[0], its base on z = 0 and its axis along +z."""
+    r, d = size[0] / 2, size[2]
+    V = [(r * math.cos(2 * math.pi * k / n), r * math.sin(2 * math.pi * k / n), z) for z in (0.0, d) for k in range(n)]
+    F = [tuple(reversed(range(n))), tuple(range(n, 2 * n))] + [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)]
+    return np.array(V), F
+
+
+def base_samples(size, shape, k=5):
+    """Points on the base of a part (local, z = 0), for seating it on the surface."""
+    if shape == 'cylinder':
+        r = size[0] / 2
+        return np.array([(r * t * math.cos(a), r * t * math.sin(a), 0.0) for t in (0.0, 0.5, 1.0) for a in np.linspace(0, 2 * math.pi, 12, endpoint=False)])
+    w, h = size[0], size[1]
+    return np.array([(x, y, 0.0) for x in np.linspace(-w / 2, w / 2, k) for y in np.linspace(-h / 2, h / 2, k)])
+
+
+def outermost_height(trees, origin, n, reach=0.1):
+    """Height along n of the outermost surface under `origin` (cast from origin + n·reach back along −n)."""
+    start = Vector(origin + n * reach)
+    best = None
+    for tr in trees:
+        loc, _, _, dist = tr.ray_cast(start, Vector(-n), 2 * reach)
+        if loc is not None and (best is None or dist < best):
+            best = dist
+    return None if best is None else reach - best
+
+
+def rigid_object(name, V, F, rig, bone, material, smooth=False, solidify=None):
+    me = bpy.data.meshes.new('Eq_' + name)
+    me.from_pydata([tuple(v) for v in V], [], [list(f) for f in F])
+    me.validate()
+    for pl in me.polygons:
+        pl.use_smooth = smooth
+    me.materials.append(material)
+    obj = bpy.data.objects.new('Eq_' + name, me)
+    bpy.context.collection.objects.link(obj)
+    if solidify:
+        so = obj.modifiers.new('Solidify', 'SOLIDIFY')
+        so.thickness = solidify
+        so.offset = 1.0
+        so.use_even_offset = True
+    vg = obj.vertex_groups.new(name=bone)
+    vg.add(list(range(len(V))), 1.0, 'REPLACE')
+    obj.parent = rig
+    mod = obj.modifiers.new('Armature', 'ARMATURE')
+    mod.object = rig
+    return obj
+
+
+def plain_material(name, surface):
+    m = bpy.data.materials.new('fae_eq_' + name)
+    m.use_nodes = True
+    apply_surface(m, surface)
+    return m
+
+
+def socket_part(e, sock, trees, rig):
+    """A box or a cylinder on a socket: oriented by the surface normal there, seated on the outermost surface under its
+    whole base (not only at the socket point: the surface curves), EQUIP_GAP above it."""
+    x, y, n = frame_from_normal(sock['normal'])
+    p = np.array(sock['position'])
+    R = np.column_stack([x, y, n])
+    hs = [outermost_height(trees, p + R @ q, n) for q in base_samples(e['size'], e['shape'])]
+    hs = [h for h in hs if h is not None]
+    lift = max(0.0, max(hs) if hs else 0.0) + EQUIP_GAP
+    V, F = box_geometry(e['size']) if e['shape'] == 'box' else cylinder_geometry(e['size'])
+    W = p + (V + np.array([0, 0, lift])) @ R.T
+    obj = rigid_object(e['id'], W, F, rig, sock['bone'], plain_material(e['id'], e['surface']))
+    return [obj], {'shape': e['shape'], 'socket': e['socket'], 'bone': sock['bone'], 'surface': sock['surface'], 'liftMm': round(lift * 1000, 2),
+                   'sizeMm': [round(v * 1000, 1) for v in e['size']], 'preset': e['surface']['preset']}
+
+
+def ellipsoid_patch(c, r, inside, n_az=96, n_el=40, el_min=-1.2):
+    """Quads of the ellipsoid c + r·(sin a cos e, −cos a cos e, sin e) whose centre (a, e) satisfies inside(a, e); a = 0 is
+    the front (−Y). Faces turned outwards."""
+    az = np.linspace(-math.pi, math.pi, n_az + 1)
+    el = np.linspace(el_min, math.pi / 2, n_el + 1)
+    pt = lambda a, e: c + r * np.array([math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)])
+    V, F, idx = [], [], {}
+
+    def vid(i, j):
+        key = (i % n_az, j) if j < n_el else ('pole',)
+        if key not in idx:
+            idx[key] = len(V)
+            V.append(pt(az[i % n_az], el[j]))
+        return idx[key]
+    for i in range(n_az):
+        for j in range(n_el):
+            if not inside((az[i] + az[i + 1]) / 2, (el[j] + el[j + 1]) / 2):
+                continue
+            f = [vid(i, j), vid(i + 1, j), vid(i + 1, j + 1), vid(i, j + 1)]
+            f = [v for k, v in enumerate(f) if v not in f[:k]]
+            A, B, C = V[f[0]], V[f[1]], V[f[2]]
+            if np.dot(np.cross(B - A, C - A), (A + B + C) / 3 - c) < 0:
+                f = list(reversed(f))
+            F.append(f)
+    return np.array(V), F
+
+
+def helmet(e, rig, P_body, dom, built):
+    """A helmet shell and a visor, fitted around the head and the hair in the bind pose: an ellipsoid around every head
+    vertex (the head bone and the face bones under it) and every hair vertex above the rim, scaled until each lies
+    HELMET_CLEARANCE inside. The shell is open at the face (the window) and under the rim; the visor covers the window
+    and the lower face, 3 % outside the shell."""
+    hb = rig.data.bones['head']
+    head_bones = {'head'} | {b.name for b in hb.children_recursive}
+    H = P_body[[k for k, d in enumerate(dom) if d in head_bones]]
+    lo, hi = H.min(0), H.max(0)
+    c = (lo + hi) / 2
+    r0 = (hi - lo) / 2
+    hair = [b['X'] for b in built if b['it']['kind'] == 'hair']
+    pts = np.concatenate([H] + hair) if hair else H
+    u = (pts - c) / r0
+    el = np.arcsin(np.clip(u[:, 2] / np.maximum(np.linalg.norm(u, axis=1), 1e-9), -1, 1))
+    cov = pts[el >= HELMET_SHELL['rim']]
+    # the scale at which every covered point is HELMET_CLEARANCE inside (radially, in the ellipsoid's metric)
+    rho = np.linalg.norm((cov - c) / r0, axis=1)
+    s = float(rho.max())
+    r = r0 * s + HELMET_CLEARANCE
+    rho2 = np.linalg.norm((cov - c) / r, axis=1)
+    radial = np.linalg.norm(cov - c, axis=1)
+    clearance = radial * (1 / np.maximum(rho2, 1e-9) - 1)
+    sh = HELMET_SHELL
+    shell_in = lambda a, e_: e_ >= sh['rim'] and not (abs(a) <= sh['windowAzimuth'] and e_ <= sh['windowTop'])
+    vs = HELMET_VISOR
+    visor_in = lambda a, e_: abs(a) <= vs['azimuth'] and vs['bottom'] <= e_ <= vs['top']
+    VS, FS = ellipsoid_patch(c, r, shell_in, el_min=sh['rim'])
+    VV, FV = ellipsoid_patch(c, r * vs['scale'], visor_in, el_min=vs['bottom'])
+    shell = rigid_object(e['id'] + '_shell', VS, FS, rig, 'head', plain_material(e['id'] + '_shell', e['surface']), smooth=True, solidify=sh['thickness'])
+    visor = rigid_object(e['id'] + '_visor', VV, FV, rig, 'head', plain_material(e['id'] + '_visor', e['visor']), smooth=True, solidify=vs['thickness'])
+    info = {'shape': 'helmet', 'bone': 'head', 'preset': e['surface']['preset'], 'visorPreset': e['visor']['preset'],
+            'radiiMm': [round(v * 1000, 1) for v in r], 'centre': [round(v, 4) for v in c],
+            'fittedPoints': {'head': int(len(H)), 'hair': int(sum(len(h) for h in hair)), 'covered': int(len(cov))},
+            'minClearanceMm': round(float(clearance.min()) * 1000, 2), 'visorToFaceMm': None}
+    # the visor's distance to the face (the nose tip and the brow are the closest points): from each visor vertex to the
+    # head surface
+    tree_h = surface(P_body, [f for f in body_faces_cache['faces'] if all(dom[v] in head_bones for v in f)])
+    dmin = min(tree_h.find_nearest(Vector(v))[3] for v in VV)
+    info['visorToFaceMm'] = round(float(dmin) * 1000, 1)
+    return [shell, visor], info
+
+
+body_faces_cache = {}
 
 
 def skin_material(spec):
@@ -820,6 +1099,34 @@ def main():
         report[b['it']['id']]['scalpVertices'] = int(len(scalp))
         report[b['it']['id']]['clippingVertices'] = int((d < -0.001).sum())
 
+    # hair against the garments (bind pose): hair vertices inside a garment's surface, within 4 cm under it. Shallower
+    # than the garment's clearance is contact (hair lying on a collar); deeper is penetration.
+    def hair_in_garments(get):
+        out = {}
+        for h in [x for x in built if x['it']['kind'] == 'hair']:
+            HX = get(h)
+            row = {}
+            for g in [x for x in built if x['it']['kind'] in ('garment', 'headwear')]:
+                d, _, lat = signed_to(surface(get(g), g['faces']), HX, lateral=True)
+                inside = (d < 0) & (d > -0.04) & (lat <= req.get('coverLateral', 0.002))
+                deep = inside & (d < -g['it']['clearance'])
+                if inside.any():
+                    row[g['it']['id']] = {'inside': int(inside.sum()), 'penetrating': int(deep.sum()), 'maxDepthMm': round(float(-d[inside].min()) * 1000, 2)}
+            out[h['it']['id']] = row
+        return out
+    hair_garment = {'bind': hair_in_garments(lambda b: b['X'])}
+
+    # wear (0.4.0): a deterministic mask per item from the rig's joints and a noise seeded by the item and the body
+    wear = {}
+    if req.get('wear', 0) > 0:
+        for b in built:
+            if b['it']['kind'] == 'hair':
+                continue
+            seed = int(hashlib.sha256(f"{b['it']['id']}:{ghash}".encode()).hexdigest()[:8], 16)
+            m, share = wear_mask(b['X'], rig, float(req['wear']), seed)
+            apply_wear(b['obj'], m)
+            wear[b['it']['id']] = {'mean': round(float(m.mean()), 4), 'max': round(float(m.max()), 4), 'zonesOver025': share, 'seed': seed}
+
     # 4. poses: skin poking through each garment it is covered by; hair cutting into the head
     poses = {}
     for pname, fn in POSES:
@@ -834,6 +1141,7 @@ def main():
             if b['it']['kind'] == 'hair':
                 d, _ = signed_to(surface(PB, body_faces_local), PG)
                 row[b['it']['id']] = {'clippingVertices': int((d < -0.002).sum())}
+                row[b['it']['id']]['inGarments'] = hair_in_garments(lambda x: local_verts(x['obj'])).get(b['it']['id'], {})
             else:
                 cov = b['cover'][visible[b['cover']]]
                 n, mx, idx_out = poke_through(PB, cov, PG, b['faces'], req['pokeTolerance'], which=True)
@@ -889,6 +1197,45 @@ def main():
                 best = (nm, loc, dist, nrm)
         sockets[s['id']] = None if best is None else {'bone': s['bone'], 'surface': best[0], 'position': [round(x, 4) for x in best[1]], 'normal': [round(x, 3) for x in best[3]],
                                                        'depthFromBoneMm': round(best[2] * 1000, 1)}
+
+    # 5a'. equipment (0.4.0): rigid parts on the sockets and the helmet, then checked in every pose against the skin and
+    # each garment (inside one by more than the poke tolerance = penetrating; hair is not checked against the helmet:
+    # it is fitted inside it, with clearance, in the bind pose)
+    equipment = {}
+    body_faces_cache['faces'] = body_faces_local
+    eq_objs = []
+    for e in req.get('equipment', []):
+        if e['shape'] == 'helmet':
+            objs, info = helmet(e, rig, P_body, dom, built)
+        else:
+            sock = sockets.get(e['socket'])
+            if sock is None:
+                equipment[e['id']] = {'error': f"socket {e['socket']} not found on the outermost surface"}
+                continue
+            objs, info = socket_part(e, sock, trees, rig)
+        equipment[e['id']] = info
+        eq_objs.append((e['id'], objs))
+    if eq_objs:
+        bpy.context.view_layer.update()
+        for pname, fn in POSES:
+            if pname not in req.get('poses', [p[0] for p in POSES]):
+                continue
+            ia.pose.reset(rig)
+            fn(rig)
+            bpy.context.view_layer.update()
+            layers = [('body', unmasked_verts(body), body_faces_local)] + [(b['it']['id'], local_verts(b['obj']), b['faces']) for b in built if b['it']['kind'] != 'hair']
+            ltrees = [(nm, surface(X, f)) for nm, X, f in layers]
+            for eid, objs in eq_objs:
+                EV = np.concatenate([local_verts(o) for o in objs])
+                row = {}
+                for nm, tr in ltrees:
+                    d, _, lat = signed_to(tr, EV, lateral=True)
+                    ins = (d < -req['pokeTolerance']) & (d > -0.04) & (lat <= req.get('coverLateral', 0.002))
+                    if ins.any():
+                        row[nm] = {'vertices': int(ins.sum()), 'maxDepthMm': round(float(-d[ins].min()) * 1000, 2)}
+                equipment[eid].setdefault('poses', {})[pname] = {'penetrating': row}
+        ia.pose.reset(rig)
+        bpy.context.view_layer.update()
 
     # 5b. materials
     scene = bpy.context.scene
@@ -982,7 +1329,7 @@ def main():
     if req.get('exportGlb', True):
         for o in list(scene.objects):
             o.select_set(o.type in ('MESH', 'ARMATURE') and not o.name.startswith('floor'))
-        bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_apply=True, export_skins=True, export_animations=False, export_yup=True, export_extras=True)
+        bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_apply=True, export_skins=True, export_animations=False, export_yup=True, export_extras=True, export_vertex_color='ACTIVE')
         files['glb'] = 'dressed.glb'
 
     # the dressed scene with its full Cycles materials (skin subsurface, eyes), for the visual benchmark
@@ -996,7 +1343,7 @@ def main():
     doc = {
         'stage': 'appearance', 'version': APPEARANCE_VERSION, 'blender': bpy.app.version_string, 'requestHash': req.get('requestHash'),
         'id': req.get('id'), 'body': {'geometryHash': ghash, 'generatorVersion': bg.GENERATOR_VERSION, 'unchanged': True},
-        'items': report, 'poses': poses, 'expressions': expressions, 'sockets': sockets, 'iris': iris, 'skin': req.get('skin'), 'files': files, 'tints': [v[1] for v in TINTS.values()], 'surfaces': {k: v['preset'] for k, v in req.get('surfaces', {}).items()},
+        'items': report, 'poses': poses, 'equipment': equipment, 'hairGarment': hair_garment, 'wear': wear, 'expressions': expressions, 'sockets': sockets, 'iris': iris, 'skin': req.get('skin'), 'files': files, 'tints': [v[1] for v in TINTS.values()], 'surfaces': {k: v['preset'] for k, v in req.get('surfaces', {}).items()},
         'glbBytes': os.path.getsize(glb) if os.path.exists(glb) else None,
         'timing': {'total': round(time.time() - t0, 2)}, 'peakRssMb': round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1),
     }

@@ -47,6 +47,9 @@ export function convertAppearanceMaterials(root: THREE.Object3D, surfaces: Recor
         metalness: s.metalness,
         roughness: s.roughness,
         side: THREE.DoubleSide,
+        // wear (appearance 0.4.0): glTF COLOR_0 multiplies the base colour, as the Cycles material does; the roughness
+        // increase Cycles also takes from it is not drawn here (THREEJS_APPEARANCE.md)
+        vertexColors: src.vertexColors,
       });
       p.specularIntensity = s.specularIntensity;
       if (s.clearcoat) {
@@ -57,6 +60,13 @@ export function convertAppearanceMaterials(root: THREE.Object3D, surfaces: Recor
         p.sheen = s.sheen;
         p.sheenRoughness = s.sheenRoughness ?? 0.5;
         p.sheenColor = new THREE.Color(s.sheenColor ?? '#ffffff');
+      }
+      if (s.transmission) {
+        // the visor: screen-space transmission (Three.js samples a blurred copy of what is behind; no refraction of other
+        // glass, no absorption): THREEJS_APPEARANCE.md
+        p.transmission = s.transmission;
+        p.ior = s.ior ?? 1.5;
+        p.thickness = s.thickness ?? 0;
       }
       if (s.alpha === 'cards') {
         p.transparent = false;

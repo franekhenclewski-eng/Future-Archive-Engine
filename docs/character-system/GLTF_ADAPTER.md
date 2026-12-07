@@ -1,0 +1,66 @@
+# glTF adapter and third-party format priority
+
+Stage 2 Part IV. Code: `src/engines/character/system/gltf-import.ts` (reader 1.0.0, pure), CLI
+`npx tsx src/cli/character.ts gltf <file>`. Tests: `tests/gltf-import.test.ts`. Adapter architecture:
+[ASSET_ADAPTER_ARCHITECTURE.md](ASSET_ADAPTER_ARCHITECTURE.md). Licences: [ASSET_LICENSES.md](ASSET_LICENSES.md).
+
+## Priority of readers
+
+Ranked by value to FAE and by risk:
+
+| Rank | Format | Decision | Why |
+| --- | --- | --- | --- |
+| 1 | glTF 2.0 / GLB | **implemented (reader 1.0.0)** | What free libraries publish most (Khronos samples, CC0 kits such as Quaternius). Read natively by both renderers. Pure data (JSON and buffers): nothing executes. |
+| 2 | FBX | not implemented | Proprietary binary with no public specification. Blender's importer is reverse-engineered. Skinning and unit conventions vary by exporter. Conversion to glTF in Blender is the recommended path when an asset only exists as FBX; that conversion is a Blender job, not a reader. |
+| 3 | USD / USDZ | not implemented | Composition can reference other layers and assets (arcs, payloads), so "reading a file" means resolving a graph of files. Plug-ins can run. Worth it later for scene assembly, not for single assets. |
+| 4 | third-party `.blend` | refused | A `.blend` can carry Python that runs on open (auto-run is off in FAE's Blender calls, but the risk is not worth it). FAE's own `.blend` files are written by FAE and are not third-party. |
+
+OBJ and MakeHuman proxies already have readers (`asset-import.ts`).
+
+## What the glTF reader checks
+
+It runs without Blender and without fetching or executing anything:
+
+- **Container.** GLB magic, version 2, JSON chunk and optional BIN chunk, or a `.gltf` JSON text.
+- **References.** A URI may only be a plain file name next to the asset, or a base64 `data:` URI. `http(s):`, `file:`,
+  absolute paths and `..` are errors. External files are listed in `externalFiles`. They are not opened by the reader:
+  the caller fingerprints them, as for any import.
+- **Extensions.**
+  - `extensionsRequired` that FAE cannot honour: the asset is refused.
+  - Extensions one renderer drops or approximates: a warning per extension, so nothing is lost silently
+    (`GLTF_PARTIAL_EXTENSIONS`).
+  - Unknown extensions: a warning.
+- **Bounds.** Every buffer view and accessor is checked against its buffer, so nothing reads past the end.
+- **Summary.**
+  - geometry (meshes, primitives, vertices, triangles);
+  - skins (joints, maximum influences);
+  - morph targets and animations;
+  - materials with the features each uses;
+  - images and their source;
+  - bounding box and height.
+- **Units.** glTF is metres and +Y up by specification. FAE converts +Y up to +Z up. An object whose height is not
+  plausible in metres is reported as a likely centimetre export (100× too tall).
+
+## Test on real CC0 assets
+
+Three assets from the Khronos glTF-Sample-Assets repository were used. Each licence was read from the model's
+`metadata.json`; only CC0-1.0 models were used. They were downloaded into a scratch directory and are not committed
+(the reader needs no asset in git).
+
+| Asset (licence) | Container | Result | Findings |
+| --- | --- | --- | --- |
+| SheenChair (CC0-1.0, Eric Chadwick) | GLB, 4.1 MB | accepted | 4 meshes, 22 459 vertices, 39 936 triangles; height 0.686 m (metres). Extensions: `KHR_texture_transform`, `KHR_materials_sheen`, `KHR_materials_variants`. Warning: variants, only the default variant is used. Info: occlusion textures are used by Three.js and ignored by Cycles. |
+| TransmissionTest (CC0-1.0, Adobe) | GLB, 1.5 MB | accepted | 22 meshes, 66 902 vertices, 128 775 triangles; height 1.257 m. Extensions: `KHR_materials_transmission` (supported) and `KHR_xmp` (unknown to FAE: warning, ignored by both renderers). Nodes carry a scale: the bounds are reported in mesh space. Cameras in the asset are ignored. |
+| SimpleSkin (CC0-1.0, Marco Hutter), embedded | `.gltf` with data URIs | accepted | 1 skin, 2 joints, 4 influences; 1 animation (FAE drives characters from its own rig). |
+| SimpleSkin, separate buffers | `.gltf` + 4 `.bin` | refused while the `.bin` files were missing; accepted once they were downloaded | The reader lists the 4 buffers in `externalFiles`. The CLI checks that each exists next to the asset, fingerprints it (sha256), and fails the import when one is missing. |
+
+## Limits
+
+- **External buffers are checked for existence, not bounds.** Accessor bounds are only checked for GLB and data URIs.
+  For a separate-buffer `.gltf`, the CLI checks and fingerprints each listed file but does not compare its size with
+  `byteLength`.
+- **The reader judges the file, not the content.** Whether a glTF garment fits a body, or a glTF prop's affordances
+  are right, is the clothing fit system's and the interaction registry's job. Neither accepts glTF items yet: their
+  catalog is the MakeHuman pack.
+- **No skin or rig translation.** A glTF character's skeleton is not mapped to FAE's rig. Retargeting is a Stage 3
+  topic.

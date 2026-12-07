@@ -46,6 +46,14 @@ describe('appearance catalog and request', () => {
     expect(r.pokeTolerance).toBe(APPEARANCE_TOLERANCE.pokeTolerance);
   });
 
+  it('the chest badge and the back pack sit on the chest and the upper back, not at elbow height (Part IV fix)', () => {
+    // MakeHuman default rig: spine05 lowest … spine01 highest. Part III used the middle of spine03 (1.12 m on e2e-01).
+    const at = (id: string) => SOCKETS.find((s) => s.id === id)!;
+    expect([at('chest-badge').bone, at('chest-badge').at]).toEqual(['spine01', 0.15]);
+    expect([at('back-pack').bone, at('back-pack').at]).toEqual(['spine02', 0.5]);
+    expect(SOCKETS.some((s) => s.bone === 'spine03')).toBe(false);
+  });
+
   it('every physical value says where it comes from', () => {
     const rec: Omit<ArtifactRecord, 'values'> = {
       domain: 'character-appearance',

@@ -48,6 +48,7 @@ export * as appearance from './appearance.js';
 export * as assetImport from './asset-import.js';
 export * as gltfImport from './gltf-import.js';
 export * as surfaces from './surfaces.js';
+export * as graspScene from './grasp-scene.js';
 export * as assetRegistry from './asset-registry.js';
 export * as grasp from './grasp.js';
 export * as artifacts from './artifacts.js';

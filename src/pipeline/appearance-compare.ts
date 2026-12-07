@@ -100,7 +100,7 @@ export function compareImages(view: string, a: RgbaImage, b: RgbaImage): ViewCom
 }
 
 /** Over a mid-grey backdrop, RGB: Cycles | Three.js | |difference|×4. */
-function sideBySide(a: RgbaImage, b: RgbaImage): { width: number; height: number; data: Uint8Array } {
+export function sideBySide(a: RgbaImage, b: RgbaImage): { width: number; height: number; data: Uint8Array } {
   const w = a.width;
   const h = a.height;
   const out = new Uint8Array(w * 3 * h * 3);
@@ -120,11 +120,12 @@ function sideBySide(a: RgbaImage, b: RgbaImage): { width: number; height: number
   return { width: w * 3, height: h, data: out };
 }
 
-async function threeRender(glb: string, views: ViewSpec[], light: LightSpec, surfaces: Record<string, cs.surfaces.ThreeSurface>) {
+/** Bundle a browser-side viewer (an iife exposing `globalThis[globalName]`), run it in Chromium and return its result. */
+export async function runViewer<T>(entry: string, globalName: string, args: unknown[]): Promise<T> {
   const bundle = (await build({
     configFile: false,
     logLevel: 'silent',
-    build: { write: false, lib: { entry: path.join(paths.root, VIEWER), formats: ['iife'], name: 'FaeAppearanceView' }, minify: false },
+    build: { write: false, lib: { entry: path.join(paths.root, entry), formats: ['iife'], name: 'FaeViewer' }, minify: false },
   })) as Array<{ output: Array<{ type: string; code?: string }> }>;
   const code = bundle[0]!.output.find((o) => o.type === 'chunk')!.code!;
   const browser = await chromium.launch({ args: CHROMIUM_ARGS });
@@ -132,16 +133,15 @@ async function threeRender(glb: string, views: ViewSpec[], light: LightSpec, sur
     const page = await browser.newPage();
     await page.setContent('<!doctype html><html><body></body></html>');
     await page.addScriptTag({ content: code });
-    const b64 = fs.readFileSync(glb).toString('base64');
-    return (await page.evaluate(([b, v, l, s]) => (globalThis as unknown as { faeAppearanceView: (...a: unknown[]) => Promise<unknown> }).faeAppearanceView(b, v, l, s), [
-      b64,
-      views,
-      light,
-      surfaces,
-    ] as const)) as { views: Array<{ name: string; png: string }>; materials: AppearanceCompareReport['materials']; meshes: number };
+    return (await page.evaluate(([g, a]) => (globalThis as unknown as Record<string, (...x: unknown[]) => unknown>)[g as string]!(...(a as unknown[])), [globalName, args] as const)) as T;
   } finally {
     await browser.close();
   }
+}
+
+async function threeRender(glb: string, views: ViewSpec[], light: LightSpec, surfaces: Record<string, cs.surfaces.ThreeSurface>) {
+  const b64 = fs.readFileSync(glb).toString('base64');
+  return runViewer<{ views: Array<{ name: string; png: string }>; materials: AppearanceCompareReport['materials']; meshes: number }>(VIEWER, 'faeAppearanceView', [b64, views, light, surfaces]);
 }
 
 export async function runAppearanceCompare(appDir: string, opts: { outDir?: string; px?: number; samples?: number; log?: Logger } = {}): Promise<AppearanceCompareReport> {

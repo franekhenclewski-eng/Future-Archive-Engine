@@ -466,6 +466,7 @@ def main():
 
     if rig:
         import body_gen as bg  # noqa: E402
+        import staging  # noqa: E402
 
         for pname, fn in (('stand', bg.pose_stand), ('sit', bg.pose_sit), ('overhead', bg.pose_overhead)):
             bg.ia.pose.reset(rig)
@@ -473,12 +474,16 @@ def main():
             bpy.context.view_layer.update()
             z0 = rig.location.z
             ground(rig, meshes, lo.z)
+            # a staging seat under the thighs (staging.py): sitting on nothing read as a defect in review (Part IV)
+            seat = staging.seat_for(rig, meshes, lo.z) if pname == 'sit' else None
             plo, phi = bounds(meshes)
             pc = Vector(((plo.x + phi.x) / 2, (plo.y + phi.y) / 2, (plo.z + phi.z) / 2))
             name = f'posture-{pname}'
             s = shoot(scene, cam, cd, pc, 35, 4, 1.12 * max(H, phi.z - plo.z), 50, os.path.join(out, f'{name}.png'))
-            shots.append({'name': name, 'kind': 'posture', 'light': 'studio', 'view': 'full-34', 'pose': pname, 'seconds': s})
+            shots.append({'name': name, 'kind': 'posture', 'light': 'studio', 'view': 'full-34', 'pose': pname, 'seconds': s, **({'seat': seat[1]} if seat else {})})
             log('shot', name, s)
+            if seat:
+                bpy.data.objects.remove(seat[0])
             rig.location.z = z0
         bg.ia.pose.reset(rig)
 

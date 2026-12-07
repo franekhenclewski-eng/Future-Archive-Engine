@@ -534,6 +534,13 @@ export interface DigitResult {
   point: Vec3;
   normal: Vec3;
   tip: Vec3;
+  /**
+   * Drawing only (grasp visualization, docs/character-system/GRASP_VISUALIZATION.md; not in any fingerprint): a
+   * digit's axis from its base through each joint to the tip, or the palm's four corners on its skin side; and the
+   * radius (half thickness for the palm) the solver measured with.
+   */
+  bones?: Vec3[];
+  radius?: number;
 }
 
 export interface HandGrasp {
@@ -552,9 +559,13 @@ function measureDigit(c: Chain | null, ang: number[], s: ObjectShape, palmPts?: 
   let point: Vec3 = [0, 0, 0];
   let deepest = 0;
   let tip: Vec3 = [0, 0, 0];
+  let bones: Vec3[] = [];
+  let radius = 0;
   if (c) {
     const segs = chainPoints(c, ang);
     tip = segs[2][SAMPLES];
+    bones = [c.base, ...segs.map((x) => x[SAMPLES])];
+    radius = c.radius;
     segs.forEach((pts, j) =>
       pts.forEach((p) => {
         const d = objectSdf(p, s) - c.radius;
@@ -567,6 +578,9 @@ function measureDigit(c: Chain | null, ang: number[], s: ObjectShape, palmPts?: 
       }),
     );
   } else if (palmPts) {
+    // corners of the 11 × 5 sample grid (palmPoints): along the fingers i = 0…10, across k = 0…4
+    bones = [0, 4, 54, 50].map((i) => palmPts.pts[i]!);
+    radius = palmPts.r;
     for (const p of palmPts.pts) {
       const d = objectSdf(p, s) - palmPts.r;
       if (d < best) {
@@ -590,6 +604,8 @@ function measureDigit(c: Chain | null, ang: number[], s: ObjectShape, palmPts?: 
     point: surface.map(r2) as Vec3,
     normal: normal.map(r2) as Vec3,
     tip: tip.map(r2) as Vec3,
+    bones: bones.map((b) => b.map(r2) as Vec3),
+    radius: r2(radius),
   };
 }
 

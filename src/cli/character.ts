@@ -23,6 +23,8 @@ import { generateBody, generationDir } from '../pipeline/body-generation.js';
 import { dressBody } from '../pipeline/appearance.js';
 import { runExchange } from '../pipeline/exchange.js';
 import { runAppearanceCompare } from '../pipeline/appearance-compare.js';
+import { runGraspRender } from '../pipeline/grasp-render.js';
+import { runStoryboardTest } from '../pipeline/storyboard-test.js';
 import { runVisualBenchmark } from '../pipeline/visual-benchmark.js';
 import { e2eFailureCases, runCharacterE2E } from '../pipeline/character-e2e.js';
 import { Logger } from '../core/logger.js';
@@ -89,14 +91,48 @@ else if (cmd === 'generate' && rest[0]) {
       console.error(e instanceof Error ? e.message : e);
       process.exit(1);
     });
+} else if (cmd === 'grasp-render') {
+  runGraspRender({ outDir: rest.find((a) => a.startsWith('--out='))?.slice(6), only: rest.filter((a) => !a.startsWith('--')), log: new Logger('grasp') })
+    .then((r) => {
+      for (const s of r.scenes) console.log(`${s.name.padEnd(30)} ${s.verdict.padEnd(11)} ${s.plan}  IoU ${s.views.map((v) => v.iou).join(' / ')}  Δ ${s.views.map((v) => v.meanAbsAll).join(' / ')}`);
+      console.log(`Cycles ${r.seconds.cycles} s, Three.js ${r.seconds.three} s`);
+    })
+    .catch((e) => {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(1);
+    });
+} else if (cmd === 'storyboard' && rest[0]) {
+  runStoryboardTest(rest[0], { outDir: rest.find((a) => a.startsWith('--out='))?.slice(6), repeatOf: rest.find((a) => a.startsWith('--repeat-of='))?.slice(12), log: new Logger('storyboard') })
+    .then((r) => {
+      for (const f of r.frames)
+        console.log(
+          `${f.id} ${f.pose.padEnd(8)} ${f.framing.padEnd(7)} ${f.lens} mm  Cycles ${f.renderSeconds} s  mean |Δ| ${f.compare.meanAbsAll}  luminance three/cycles ${f.compare.luminanceRatio}`,
+        );
+      if (r.repeat)
+        console.log(
+          `repeat of ${r.repeat.of}: identical ${r.repeat.identical.join(' ') || 'none'}; differing ${r.repeat.differing.map((d) => `${d.id} (max ${d.maxAbs}, mean ${d.meanAbs})`).join(' ') || 'none'}`,
+        );
+      console.log(`sheet ${r.sheet}; Cycles ${r.seconds.cycles} s, Three.js ${r.seconds.three} s`);
+    })
+    .catch((e) => {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(1);
+    });
 } else if (cmd === 'artifacts') {
   artifacts(rest);
 } else if (cmd === 'gltf' && rest[0]) {
   const bytes = new Uint8Array(fs.readFileSync(rest[0]));
   const r = characterSystem.gltfImport.readGltf(path.basename(rest[0]), bytes);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  console.log(JSON.stringify({ reader: characterSystem.gltfImport.GLTF_READER_VERSION, sha256, accepted: characterSystem.gltfImport.gltfAccepted(r), ...r }, null, 2));
-  process.exitCode = characterSystem.gltfImport.gltfAccepted(r) ? 0 : 1;
+  // external buffers and images the reader listed: they must exist next to the asset (fingerprinted with it)
+  const external = (r.summary?.externalFiles ?? []).map((f) => {
+    const p = path.join(path.dirname(rest[0]), f);
+    return fs.existsSync(p) ? { file: f, sha256: createHash('sha256').update(fs.readFileSync(p)).digest('hex') } : { file: f, missing: true };
+  });
+  for (const e of external) if ('missing' in e) r.findings.push({ severity: 'error', file: e.file, message: 'referenced by the asset and missing next to it' });
+  const accepted = characterSystem.gltfImport.gltfAccepted(r);
+  console.log(JSON.stringify({ reader: characterSystem.gltfImport.GLTF_READER_VERSION, sha256, accepted, external, ...r }, null, 2));
+  process.exitCode = accepted ? 0 : 1;
 } else if (cmd === 'exchange' && rest[0]) {
   const out = rest.find((a) => a.startsWith('--out='))?.split('=')[1];
   runExchange(rest[0], { outDir: out, log: new Logger('exchange') })
@@ -197,7 +233,7 @@ else if (cmd === 'generate' && rest[0]) {
     }
 } else {
   console.error(
-    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark dir>] | e2e-failures <spec.json> | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | legacy <character-id> | props [handLength] | artifacts [status|plan <key>...] [--index=<file>]',
+    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark dir>] | e2e-failures <spec.json> | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | legacy <character-id> | props [handLength] | artifacts [status|plan <key>...] [--index=<file>] | grasp-render [object...] [--out=<dir>] | storyboard <storyboard.json> [--out=<dir>] [--repeat-of=<earlier run>]',
   );
   process.exitCode = 2;
 }

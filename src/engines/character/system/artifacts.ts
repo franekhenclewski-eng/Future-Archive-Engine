@@ -54,8 +54,12 @@ export function bodyArtifact(r: BodyReportLike): ArtifactRecord {
 }
 
 /** The look-library material presets a dressed body uses (its items' and its body surfaces'), as artefact records. */
-export function appearanceMaterials(req: Pick<AppearanceRequest, 'items' | 'surfaces'>): ArtifactRecord[] {
+export function appearanceMaterials(req: Pick<AppearanceRequest, 'items' | 'surfaces' | 'equipment'>): ArtifactRecord[] {
   const refs = new Set<string>();
+  for (const e of req.equipment ?? []) {
+    refs.add(e.surface.preset);
+    if (e.visor) refs.add(e.visor.preset);
+  }
   for (const i of req.items) if (i.surface) refs.add(i.surface.preset);
   for (const s of Object.values(req.surfaces ?? {})) if (s) refs.add(s.preset);
   return [...refs].sort().map((r) => lookArtifact(r));

@@ -54,10 +54,9 @@ async function shotStats(file: string, name: string): Promise<Stats> {
 }
 
 /** A labelled grid of every shot (9 per row unless `perRow` is given). */
-export async function contactSheet(dir: string, names: string[], out: string, title: string, perRow = 9): Promise<void> {
+export async function contactSheet(dir: string, names: string[], out: string, title: string, perRow = 9, tile: { w: number; h: number } = { w: 200, h: 300 }): Promise<void> {
   const font = path.join(paths.fonts, 'JetBrainsMono-Bold.ttf');
-  const w = 200;
-  const h = 300;
+  const { w, h } = tile;
   const cols = Math.min(perRow, names.length);
   const rows = Math.ceil(names.length / cols);
   const chains = names.map((n, i) => `[${i}]scale=${w}:${h},drawtext=fontfile=${font}:text='${n}':x=4:y=4:fontsize=11:fontcolor=white:box=1:boxcolor=black@0.6[s${i}]`);

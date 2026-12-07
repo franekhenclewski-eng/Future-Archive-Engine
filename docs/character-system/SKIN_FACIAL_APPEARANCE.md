@@ -101,9 +101,9 @@ Reading it:
 Equipment attachment points are data, not fixed coordinates (`SOCKETS`). Each names a bone, a position along it and
 an outward direction:
 
-- **chest-badge:** spine03;
+- **chest-badge:** spine01 at 0.15, the upper chest (Part IV; Part III had spine03, see below);
 - **belt-left / belt-right:** pelvis.L / pelvis.R;
-- **back-pack:** spine03, backwards;
+- **back-pack:** spine02 at 0.5, backwards (Part IV; Part III had spine03);
 - **wrist-left:** lowerarm02.L;
 - **head-top:** head.
 
@@ -111,7 +111,7 @@ The appearance stage ray-casts each from its bone outwards to the **outermost su
 skin. It records the surface hit, the position, the normal and the depth from the bone. So a badge sits on the work
 suit, not on the skin under it, and a head lamp sits on the hat if there is one.
 
-Results on bench-03, layered:
+Results on bench-03, layered (Part III sockets, before the Part IV move):
 
 | Socket | Lands on | Depth from bone |
 |---|---|---|
@@ -123,3 +123,8 @@ Results on bench-03, layered:
 
 The sockets follow the body because they are measured per body. The Stage 1 gear blocks (`components.ts`) still use
 their authored mounts; connecting them to these sockets is listed in [STAGE2_PART3_ROADMAP.md](STAGE2_PART3_ROADMAP.md).
+
+**Part IV correction.** The first equipment renders showed the Part III chest badge at elbow height. On e2e-01
+(stature 1.75 m) the middle of spine03 is at 1.12 m; the nipple line is at 1.27 m. The badge moved to spine01 at
+0.15 (about 1.33 m) and the back pack to spine02 at 0.5 (about 1.23 m), with a test in `tests/appearance.test.ts`.
+Equipment is in [EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md).

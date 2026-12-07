@@ -12,7 +12,7 @@ const spec = (f: string) => cs.parseCharacterSpec(JSON.parse(fs.readFileSync(f, 
 
 describe('end-to-end run configurations', () => {
   it('every run parses; every spec resolves without errors and is a test subject outside ARCHIVE 001–003', () => {
-    expect(runs.map((r) => r.id).sort()).toEqual(['e2e-01', 'e2e-01-field', 'e2e-02', 'e2e-03']);
+    expect(runs.map((r) => r.id).sort()).toEqual(['e2e-01', 'e2e-01-field', 'e2e-01-helmet', 'e2e-02', 'e2e-03']);
     for (const r of runs) {
       const s = spec(r.spec);
       expect(cs.resolve(s).issues.filter((i) => i.severity === 'error')).toEqual([]);

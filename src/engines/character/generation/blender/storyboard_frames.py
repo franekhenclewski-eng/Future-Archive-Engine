@@ -1,0 +1,200 @@
+"""
+Storyboard test frames of a dressed generated character (Stage 2 Part IV, docs/character-system/STORYBOARD_TEST.md).
+
+    blender -b --factory-startup --python storyboard_frames.py -- <request.json> <out_dir>
+
+request.json (src/pipeline/storyboard-test.ts): the dressed character (`model`, a dressed.blend from
+appearance_gen.py), the set's surfaces (Principled inputs of look-library presets), the light (one sun of strength =
+irradiance and a uniform world, as the comparison views), the render size and samples, and the frames. Each frame: a
+pose of the rig (body_gen.py's C10 poses, or `present` = P0), staging props (staging.py), a framing (full, medium,
+close) and a camera (azimuth and elevation around the target, focal length in mm on a 36 mm sensor across the
+frame's height: a vertical 9:16 frame).
+
+Per frame it writes <out>/cycles/<id>.png (Cycles, Standard view transform, no tone mapping, as the Three.js side),
+<out>/glb/<id>.glb (the posed character with the set and props, modifiers applied: what the Three.js side draws) and
+the camera in <out>/frames.json. Prints FAE_STORYBOARD_OK at the end.
+"""
+import json
+import math
+import os
+import sys
+import time
+import traceback
+
+import bpy
+from mathutils import Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+
+def log(*a):
+    print('FAE_STORYBOARD', *a, flush=True)
+
+
+def character_bounds(meshes):
+    dg = bpy.context.evaluated_depsgraph_get()
+    lo, hi = Vector((1e9,) * 3), Vector((-1e9,) * 3)
+    for o in meshes:
+        e = o.evaluated_get(dg)
+        m = e.to_mesh()
+        for v in m.vertices:
+            p = e.matrix_world @ v.co
+            lo = Vector(map(min, lo, p))
+            hi = Vector(map(max, hi, p))
+        e.to_mesh_clear()
+    return lo, hi
+
+
+def plain(name, inputs):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes['Principled BSDF']
+    for k, v in inputs['cycles'].items():
+        if k in b.inputs:
+            b.inputs[k].default_value = v
+    m['fae_surface'] = inputs['preset']
+    m['fae_class'] = 'set'
+    m['fae_alpha'] = 'opaque'
+    return m
+
+
+def build_set(st):
+    """A floor and two walls (behind the character, +Y, and to its right, +X: the character faces -Y)."""
+    objs = []
+    for name, V, mat in (
+        ('fae_set_floor', [(-4, -4, 0), (4, -4, 0), (4, 4, 0), (-4, 4, 0)], 'floor'),
+        ('fae_set_wall_back', [(-4, 2.2, 0), (4, 2.2, 0), (4, 2.2, 3.2), (-4, 2.2, 3.2)], 'wall'),
+        ('fae_set_wall_side', [(2.6, -4, 0), (2.6, 2.2, 0), (2.6, 2.2, 3.2), (2.6, -4, 3.2)], 'wall'),
+    ):
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(V, [], [(0, 1, 2, 3)])
+        me.materials.append(plain(name, st[mat]))
+        ob = bpy.data.objects.new(name, me)
+        bpy.context.scene.collection.objects.link(ob)
+        objs.append(ob)
+    return objs
+
+
+def main():
+    argv = sys.argv[sys.argv.index('--') + 1:]
+    req = json.load(open(argv[0]))
+    out = os.path.abspath(argv[1])
+    for d in ('cycles', 'glb'):
+        os.makedirs(os.path.join(out, d), exist_ok=True)
+    bpy.ops.wm.open_mainfile(filepath=req['model'])
+    scene = bpy.context.scene
+    for o in bpy.data.objects:
+        if o.name not in scene.collection.all_objects:
+            scene.collection.objects.link(o)
+    for o in list(scene.objects):
+        if o.type in ('CAMERA', 'LIGHT'):
+            bpy.data.objects.remove(o)
+    rig = next(o for o in scene.objects if o.type == 'ARMATURE')
+    meshes = [o for o in scene.objects if o.type == 'MESH']
+    import body_gen as bg  # noqa: E402
+    import identity_asset as ia  # noqa: E402
+    import staging  # noqa: E402
+
+    bg.ia = ia
+    poses = {'stand': bg.pose_stand, 'walk': bg.pose_walk, 'sit': bg.pose_sit, 'reach': bg.pose_reach, 'overhead': bg.pose_overhead, 'present': ia.reference_pose}
+
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = req.get('samples', 32)
+    scene.cycles.use_denoising = True
+    scene.cycles.seed = 0
+    scene.render.film_transparent = False
+    scene.render.image_settings.file_format = 'PNG'
+    scene.render.image_settings.color_mode = 'RGBA'
+    scene.view_settings.view_transform = 'Standard'
+    scene.view_settings.look = 'None'
+    scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = req['width'], req['height'], 100
+    light = req['light']
+    world = bpy.data.worlds.new('fae_uniform')
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs['Color'].default_value = (*light['world'], 1)
+    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 1
+    scene.world = world
+    sun_d = bpy.data.lights.new('fae_sun', 'SUN')
+    sun_d.energy = light['irradiance']
+    sun_d.angle = math.radians(light.get('angleDeg', 0.0))
+    sun = bpy.data.objects.new('fae_sun', sun_d)
+    scene.collection.objects.link(sun)
+    sun.rotation_euler = (-Vector(light['sun'])).to_track_quat('-Z', 'Y').to_euler()
+    set_objs = build_set(req['set'])
+    cam_d = bpy.data.cameras.new('fae_cam')
+    cam_d.sensor_fit = 'VERTICAL'
+    cam_d.sensor_height = 36
+    cam_d.clip_start, cam_d.clip_end = 0.05, 100
+    cam = bpy.data.objects.new('fae_cam', cam_d)
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+
+    frames = []
+    for f in req['frames']:
+        t0 = time.time()
+        ia.pose.reset(rig)
+        rig.location = (0, 0, 0)
+        poses[f['pose']](rig)
+        bpy.context.view_layer.update()
+        lo, _ = character_bounds(meshes)
+        rig.location.z -= lo.z  # stand (or sit, with the feet) on the floor at z = 0
+        bpy.context.view_layer.update()
+        lo, hi = character_bounds(meshes)
+        props, info = [], {}
+        if 'seat' in f.get('props', []):
+            r = staging.seat_for(rig, meshes, 0.0)
+            if r:
+                props.append(r[0])
+                info['seat'] = r[1]
+        if 'desk' in f.get('props', []):
+            r = staging.desk_for(rig, meshes, 0.0, f['pose'])
+            if r:
+                props.extend(r[0])
+                info['desk'] = r[1]
+        H = req['height_m']
+        pb = rig.pose.bones
+        mw = rig.matrix_world
+        if f['framing'] == 'close':
+            target = mw @ pb['head'].head
+            target = Vector((target.x, target.y, target.z + 0.06 * H))
+            size = 0.26 * H
+        elif f['framing'] == 'medium':
+            target = mw @ pb['spine03'].head if 'spine03' in pb else (lo + hi) / 2
+            size = 0.62 * H
+        else:
+            target = (lo + hi) / 2
+            size = 1.12 * (hi.z - lo.z)
+        cam_d.lens = f['lens']
+        dist = size / 2 / math.tan(math.atan(18 / f['lens'])) * 1.05
+        a, e = math.radians(f['azimuth']), math.radians(f.get('elevation', 0))
+        eye = target + Vector((math.sin(a) * math.cos(e) * dist, -math.cos(a) * math.cos(e) * dist, math.sin(e) * dist))
+        cam.location = eye
+        cam.rotation_euler = (target - eye).to_track_quat('-Z', 'Y').to_euler()
+        scene.render.filepath = os.path.join(out, 'cycles', f"{f['id']}.png")
+        tr = time.time()
+        bpy.ops.render.render(write_still=True)
+        render_s = round(time.time() - tr, 2)
+        # the posed scene for Three.js: character (modifiers applied: the pose, the clothes mask), set and props
+        for o in scene.objects:
+            o.select_set(o.type == 'MESH')
+        bpy.ops.export_scene.gltf(filepath=os.path.join(out, 'glb', f"{f['id']}.glb"), export_format='GLB', use_selection=True, export_apply=True,
+                                  export_skins=False, export_animations=False, export_yup=True, export_extras=True, export_vertex_color='ACTIVE')
+        frames.append({'id': f['id'], 'pose': f['pose'], 'framing': f['framing'], 'eye': [round(x, 5) for x in eye], 'target': [round(x, 5) for x in target],
+                       'lens': f['lens'], 'width': req['width'], 'height': req['height'], 'props': info, 'renderSeconds': render_s,
+                       'seconds': round(time.time() - t0, 2), 'characterHeightM': round(hi.z - lo.z, 4)})
+        log('frame', f['id'], render_s)
+        for o in props:
+            bpy.data.objects.remove(o)
+    del set_objs
+    json.dump({'schema': '0.1.0', 'blender': bpy.app.version_string, 'samples': scene.cycles.samples, 'frames': frames}, open(os.path.join(out, 'frames.json'), 'w'), indent=1)
+    print('FAE_STORYBOARD_OK', flush=True)
+
+
+try:
+    main()
+except Exception:
+    traceback.print_exc()
+    print('FAE_STORYBOARD_ERROR', flush=True)
+    sys.exit(1)

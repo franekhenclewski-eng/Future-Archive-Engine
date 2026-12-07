@@ -13,10 +13,11 @@
  * measurements; the layer clearances and the tolerances are estimates, to be revised from the measured results.
  */
 import { hash16, type PhysicalValue } from '../../../core/generation/artifact.js';
+import { materials as lookMaterials } from '../../../core/look/index.js';
 import { surfaceAssignment, SURFACES_VERSION, type SurfaceAssignment, type SurfaceClass } from './surfaces.js';
 
 export const APPEARANCE_SCHEMA = '0.1.0';
-export const APPEARANCE_VERSION = '0.3.0';
+export const APPEARANCE_VERSION = '0.4.0';
 
 /** From the skin outwards. Hair is placed before headwear; a hat (shell) sits on the hair. */
 export const LAYERS = ['base', 'mid', 'outer', 'shell'] as const;
@@ -162,15 +163,53 @@ export interface SocketSpec {
   purpose: string;
 }
 
-/** Data-driven attachment points: where equipment sits on whatever the character wears (the outermost surface). */
+/**
+ * Data-driven attachment points: where equipment sits on whatever the character wears (the outermost surface).
+ * Bones of the MakeHuman default rig: spine05 is the lowest spine bone and spine01 the highest (it ends at the neck).
+ * On e2e-01 (stature 1.75 m) spine03 spans 1.09–1.16 m, spine02 1.16–1.30 m (the nipple line is 1.27 m) and spine01
+ * 1.30–1.49 m. Part III put the chest badge and the back pack at the middle of spine03, 1.12 m: elbow height, under
+ * the chest. Part IV moved them: the badge to the upper chest (spine01 at 0.15, about 1.33 m), the pack centre between
+ * the shoulder blades (spine02 at 0.5, about 1.23 m).
+ */
 export const SOCKETS: SocketSpec[] = [
-  { id: 'chest-badge', bone: 'spine03', at: 0.5, direction: [0, -1, 0], purpose: 'badge, ID card, chest light' },
+  { id: 'chest-badge', bone: 'spine01', at: 0.15, direction: [0, -1, 0], purpose: 'badge, ID card, chest light' },
   { id: 'belt-right', bone: 'pelvis.R', at: 0.6, direction: [-1, 0, 0], purpose: 'holster, tool pouch' },
   { id: 'belt-left', bone: 'pelvis.L', at: 0.6, direction: [1, 0, 0], purpose: 'radio, sample case' },
-  { id: 'back-pack', bone: 'spine03', at: 0.5, direction: [0, 1, 0], purpose: 'backpack, oxygen unit' },
+  { id: 'back-pack', bone: 'spine02', at: 0.5, direction: [0, 1, 0], purpose: 'backpack, oxygen unit' },
   { id: 'wrist-left', bone: 'lowerarm02.L', at: 0.95, direction: [0, -1, 0], purpose: 'wrist device' },
   { id: 'head-top', bone: 'head', at: 0.9, direction: [0, 0, 1], purpose: 'head lamp' },
 ];
+
+/**
+ * Equipment (0.4.0, docs/character-system/EQUIPMENT_AND_VISOR.md): procedural rigid parts. `box` and `cylinder` sit on
+ * a socket (SOCKETS), oriented by the outermost surface there and seated on it under their whole base; `size` is
+ * width × height × depth in metres (a cylinder: diameter, –, depth). `helmet` is a shell and a visor fitted around the
+ * head and the hair. Presets are look-library materials (`id@version`).
+ */
+export const EQUIPMENT_SHAPES = ['box', 'cylinder', 'helmet'] as const;
+export type EquipmentShape = (typeof EQUIPMENT_SHAPES)[number];
+export interface EquipmentSpec {
+  id: string;
+  shape: EquipmentShape;
+  socket?: string;
+  size?: [number, number, number];
+  preset?: string;
+  /** helmet only: the visor's preset (default glass-visor) */
+  visorPreset?: string;
+}
+export const EQUIPMENT_DEFAULT_PRESET = 'equipment-powdercoat@1.0.0';
+export const VISOR_DEFAULT_PRESET = 'glass-visor@1.0.0';
+/** smallest and largest dimension of a socket part (m) */
+export const EQUIPMENT_SIZE_RANGE: [number, number] = [0.005, 0.5];
+
+export interface AppearanceRequestEquipment {
+  id: string;
+  shape: EquipmentShape;
+  socket?: string;
+  size?: [number, number, number];
+  surface: SurfaceAssignment;
+  visor?: SurfaceAssignment;
+}
 
 export interface AppearanceSpec {
   id: string;
@@ -192,14 +231,21 @@ export interface AppearanceSpec {
    * MATERIAL_ARCHITECTURE.md). Absent: the asset's own colours.
    */
   colours?: { hair?: string; items?: Record<string, string[]> };
-  /** Context-sensitive wear (0.3.0): 0 none (default) … 1 heavy; darkens and roughens knees, elbows, seat, cuffs, hems, toes. */
+  /**
+   * Context-sensitive wear (0.4.0; accepted but not drawn by 0.3.0): 0 none (default) … 1 heavy; darkens and roughens
+   * knees, elbows, seat, cuffs, hems and toes (a vertex-colour mask, MATERIAL_ARCHITECTURE.md).
+   */
   wear?: number;
+  equipment?: EquipmentSpec[];
 }
 
 export const WEIGHT_TRANSFER = ['surface', 'references'] as const;
 export type WeightTransfer = (typeof WEIGHT_TRANSFER)[number];
-/** the poses a dressed body is checked in; `bind` is the fitted state itself (no skinning) */
-export const APPEARANCE_POSES = ['bind', 'stand', 'walk', 'sit', 'reach', 'overhead'] as const;
+/**
+ * the poses a dressed body is checked in; `bind` is the fitted state itself (no skinning); `present` (0.4.0) is P0, arms
+ * down, the pose of the dressed views and the visual benchmark's close-ups
+ */
+export const APPEARANCE_POSES = ['bind', 'stand', 'walk', 'sit', 'reach', 'overhead', 'present'] as const;
 
 export interface BodyRef {
   id: string;
@@ -247,6 +293,8 @@ export interface AppearanceRequest {
   surfaces: Partial<Record<SurfaceClass, SurfaceAssignment>>;
   surfacesVersion: string;
   wear: number;
+  /** present only when the spec has equipment, so a request without it hashes as before */
+  equipment?: AppearanceRequestEquipment[];
   requestHash?: string;
 }
 
@@ -293,6 +341,33 @@ export function appearanceIssues(spec: AppearanceSpec): string[] {
     else for (const c of cs) if (!hex.test(c)) out.push(`${id}: colour ${c} is not #rrggbb`);
   }
   if (spec.wear !== undefined && !(spec.wear >= 0 && spec.wear <= 1)) out.push(`wear ${spec.wear} is outside 0–1`);
+  out.push(...equipmentIssues(spec.equipment ?? [], known));
+  return out;
+}
+
+function equipmentIssues(eq: EquipmentSpec[], items: CatalogItem[]): string[] {
+  const out: string[] = [];
+  const ids = new Set<string>();
+  for (const e of eq) {
+    if (!/^[a-z0-9-]+$/.test(e.id ?? '')) out.push(`equipment id ${e.id} is not lower-case letters, digits and hyphens`);
+    if (ids.has(e.id)) out.push(`equipment ${e.id} is listed twice`);
+    ids.add(e.id);
+    if (!(EQUIPMENT_SHAPES as readonly string[]).includes(e.shape)) {
+      out.push(`equipment ${e.id}: unknown shape ${e.shape}`);
+      continue;
+    }
+    for (const ref of [e.preset, e.visorPreset]) if (ref && !lookMaterials.get(ref)) out.push(`equipment ${e.id}: unknown material preset ${ref}`);
+    if (e.shape === 'helmet') {
+      if (e.socket || e.size) out.push(`equipment ${e.id}: a helmet is fitted to the head (no socket or size)`);
+      if (items.some((i) => i.kind === 'headwear')) out.push(`equipment ${e.id}: a helmet and a headwear item together`);
+    } else {
+      if (!e.socket || !SOCKETS.some((s) => s.id === e.socket)) out.push(`equipment ${e.id}: unknown socket ${e.socket}`);
+      if (!Array.isArray(e.size) || e.size.length !== 3) out.push(`equipment ${e.id}: size is [width, height, depth] in metres`);
+      else for (const v of e.size) if (!(v >= EQUIPMENT_SIZE_RANGE[0] && v <= EQUIPMENT_SIZE_RANGE[1])) out.push(`equipment ${e.id}: size ${v} m is outside ${EQUIPMENT_SIZE_RANGE.join('–')} m`);
+    }
+    if (e.visorPreset && e.shape !== 'helmet') out.push(`equipment ${e.id}: only a helmet has a visor`);
+  }
+  if (eq.filter((e) => e.shape === 'helmet').length > 1) out.push('more than one helmet');
   return out;
 }
 
@@ -356,6 +431,18 @@ export function appearanceRequest(spec: AppearanceSpec, body: BodyRef): Appearan
     },
     surfacesVersion: SURFACES_VERSION,
     wear: spec.wear ?? 0,
+    ...(spec.equipment?.length
+      ? {
+          equipment: spec.equipment.map((e) => ({
+            id: e.id,
+            shape: e.shape,
+            ...(e.socket ? { socket: e.socket } : {}),
+            ...(e.size ? { size: e.size } : {}),
+            surface: surfaceAssignment('equipment', { textured: false, preset: e.preset ?? EQUIPMENT_DEFAULT_PRESET }),
+            ...(e.shape === 'helmet' ? { visor: surfaceAssignment('equipment', { textured: false, preset: e.visorPreset ?? VISOR_DEFAULT_PRESET }) } : {}),
+          })),
+        }
+      : {}),
   };
   // the brows take the hair colour: the same person's hair
   if (spec.colours?.hair) req.surfaces.brows = { ...req.surfaces.brows!, tint: { method: 'luminance', colours: [spec.colours.hair.toLowerCase()] } };
@@ -407,10 +494,46 @@ export interface AppearanceResult {
         layerPoke?: Record<string, { pokeThrough: number; covered: number; pokeMaxMm: number }>;
         /** visible skin the item does not cover that is inside it (a hand on a trouser leg); reported, not judged */
         contactInside?: { vertices: number; regions: Record<string, number> };
+        /** hair only (0.4.0): its vertices inside each garment or headwear, as in `hairGarment` */
+        inGarments?: Record<string, HairInGarment>;
       }
     >
   >;
+  /**
+   * Hair against garments and headwear (0.4.0), in the bind pose: hair vertices inside an item's surface within 4 cm.
+   * `inside` up to the item's clearance deep is contact (hair lying on a collar); `penetrating` is deeper. Reported.
+   */
+  hairGarment?: { bind: Record<string, Record<string, HairInGarment>> };
+  /** wear mask per item (0.4.0): mean and max of the mask, share of vertices over 0.25 per zone, the noise seed */
+  wear?: Record<string, { mean: number; max: number; zonesOver025: Record<string, number>; seed: number }>;
+  equipment?: Record<string, EquipmentResult>;
   sockets: Record<string, { bone: string; surface: string; position: number[]; normal: number[]; depthFromBoneMm: number } | null>;
+}
+
+export interface HairInGarment {
+  inside: number;
+  penetrating: number;
+  maxDepthMm: number;
+}
+
+export interface EquipmentResult {
+  shape?: EquipmentShape;
+  error?: string;
+  bone?: string;
+  preset?: string;
+  visorPreset?: string;
+  socket?: string;
+  /** socket parts: the surface it sits on and how far it was lifted to clear the surface under its whole base */
+  surface?: string;
+  liftMm?: number;
+  sizeMm?: number[];
+  /** helmet: ellipsoid radii, the smallest room left over the head and the hair, the visor's distance to the face */
+  radiiMm?: number[];
+  minClearanceMm?: number;
+  visorToFaceMm?: number;
+  fittedPoints?: { head: number; hair: number; covered: number };
+  /** per pose: equipment vertices inside the skin or a garment (deeper than the poke tolerance), per layer */
+  poses?: Record<string, { penetrating: Record<string, { vertices: number; maxDepthMm: number }> }>;
 }
 
 export interface AppearanceCheck {
@@ -458,6 +581,15 @@ export function appearanceChecks(req: AppearanceRequest, r: AppearanceResult): A
       }
     }
   }
+  // equipment (0.4.0): built, and clear of the skin and every garment where it was fitted (the bind pose). Posed
+  // penetration of a rigid part on a skinned surface is reported in the result, not judged here (as skin contact).
+  for (const e of req.equipment ?? []) {
+    const m = r.equipment?.[e.id];
+    out.push({ id: `equipment.${e.id}.present`, measured: m && !m.error ? 1 : 0, limit: 'built', pass: !!m && !m.error });
+    if (!m || m.error) continue;
+    const bind = Object.values(m.poses?.bind?.penetrating ?? {}).reduce((s, v) => s + v.vertices, 0);
+    out.push({ id: `equipment.${e.id}.bind.penetrating`, measured: bind, limit: '= 0', pass: bind === 0 });
+  }
   return out;
 }
 
@@ -484,6 +616,7 @@ export function appearanceLayers(req: AppearanceRequest, r: Pick<AppearanceResul
     skin: req.skin ?? null,
     eyes: req.eyes ?? null,
     wear: req.wear,
+    equipment: (req.equipment ?? []).map((e) => ({ id: e.id, surface: e.surface.preset, visor: e.visor?.preset ?? null })),
   });
   return { geometry, look };
 }

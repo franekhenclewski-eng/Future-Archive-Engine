@@ -34,6 +34,7 @@ import { generateBody, generationDir, type GenerationReport } from './body-gener
 import { dressBody, validateAppearanceAssets, type AppearanceReport } from './appearance.js';
 import { runExchange } from './exchange.js';
 import { runVisualBenchmark, type VisualBenchmarkReport } from './visual-benchmark.js';
+import { runGraspRender } from './grasp-render.js';
 import { paths } from '../core/paths.js';
 import type { Logger } from '../core/logger.js';
 
@@ -96,7 +97,8 @@ export function e2eVerdict(steps: Pick<E2EStep, 'status'>[]): E2EReport['verdict
  */
 export function clothingStatus(checks: Array<{ id: string; pass: boolean }>): { status: StepStatus; fitted: string[]; skinned: string[] } {
   const failed = checks.filter((c) => !c.pass).map((c) => c.id);
-  const posed = (id: string) => /\.(stand|walk|sit|reach|overhead)(\.|$)/.test(id);
+  // every skinned pose (appearance 0.4.0 adds `present`, P0); `bind` is the fitted state
+  const posed = (id: string) => /\.(stand|walk|sit|reach|overhead|present)(\.|$)/.test(id);
   const fitted = failed.filter((id) => !posed(id));
   const skinned = failed.filter(posed);
   return { status: fitted.length ? 'fail' : skinned.length ? 'limitation' : 'pass', fitted, skinned };
@@ -225,7 +227,7 @@ export async function runCharacterE2E(file: string, opts: { outDir?: string; ref
       `hair checks ${hairChecks.filter((c) => c.pass).length}/${hairChecks.length}`,
       'limitation: glTF has no subsurface: Three.js draws skin and teeth without it; hair cards are alpha-tested there (THREEJS_APPEARANCE.md); the iris texture reads red-brown in both renderers (asset, owner decision)',
     ]);
-    const clothing = app.checks.filter((c) => !hairChecks.includes(c));
+    const clothing = app.checks.filter((c) => !hairChecks.includes(c) && !c.id.startsWith('equipment.'));
     const cl = clothingStatus(clothing);
     const garments = Object.entries(items).filter(([, v]) => v.kind !== 'hair');
     step(6, 'clothing layers', cl.status, [
@@ -238,7 +240,20 @@ export async function runCharacterE2E(file: string, opts: { outDir?: string; ref
       ...(cl.skinned.length ? [`skinned-pose failures (linear blend skinning of garment and skin; Stage 3): ${cl.skinned.join(', ')}`] : []),
     ]);
     const sockets = Object.entries(app.result.sockets);
-    step(7, 'equipment and attachment', sockets.every(([, s]) => s) ? 'limitation' : 'fail', [
+    const eqChecks = app.checks.filter((c) => c.id.startsWith('equipment.'));
+    const eq = Object.entries(app.result.equipment ?? {});
+    const posedHits = eq.flatMap(([id, e]) =>
+      Object.entries(e.poses ?? {})
+        .filter(([p, v]) => p !== 'bind' && Object.keys(v.penetrating).length)
+        .map(
+          ([p, v]) =>
+            `${id} ${p}: ${Object.entries(v.penetrating)
+              .map(([l, x]) => `${x.vertices} vertices in ${l} (max ${x.maxDepthMm} mm)`)
+              .join(', ')}`,
+        ),
+    );
+    const eqStatus: StepStatus = !sockets.every(([, s]) => s) || eqChecks.some((c) => !c.pass) ? 'fail' : !eq.length || posedHits.length ? 'limitation' : 'pass';
+    step(7, 'equipment and attachment', eqStatus, [
       `spec equipment: ${
         a.items
           .filter((i) => i.socket)
@@ -246,7 +261,20 @@ export async function runCharacterE2E(file: string, opts: { outDir?: string; ref
           .join(', ') || 'none'
       }`,
       ...sockets.map(([id, s]) => (s ? `socket ${id}: on ${s.surface}, ${s.depthFromBoneMm} mm from ${s.bone}` : `socket ${id}: NOT FOUND`)),
-      'limitation: equipment meshes are not integrated on the generated character; the sockets are measured on whatever it wears',
+      ...eq.map(([id, e]) =>
+        e.error
+          ? `equipment ${id}: ERROR ${e.error}`
+          : e.shape === 'helmet'
+            ? `equipment ${id}: helmet ${e.preset} + visor ${e.visorPreset}, radii ${e.radiiMm?.join(' × ')} mm, least room over head and hair ${e.minClearanceMm} mm, visor ${e.visorToFaceMm} mm from the face`
+            : `equipment ${id}: ${e.shape} ${e.sizeMm?.join(' × ')} mm ${e.preset} on ${e.socket} (${e.surface}), lifted ${e.liftMm} mm to clear the surface under its base`,
+      ),
+      ...eqChecks.map((c) => `${c.pass ? '' : 'FAIL '}${c.id}: ${c.measured} (${c.limit})`),
+      ...(eq.length
+        ? posedHits.length
+          ? [...posedHits.map((h) => `posed penetration (rigid part on a skinned surface; Stage 3): ${h}`)]
+          : ['no equipment vertex inside the skin or a garment in any checked pose']
+        : ['limitation: no equipment in this run; the sockets are measured on whatever the character wears']),
+      'equipment is procedural stand-in geometry (box, cylinder, helmet shell and visor) on the rig: not a production design',
     ]);
   }
 
@@ -258,6 +286,19 @@ export async function runCharacterE2E(file: string, opts: { outDir?: string; ref
       return { object: gr.object, intent: gr.intent, verdict: 'error', error: e instanceof Error ? e.message : String(e) } as const;
     }
   });
+  // the solved holds drawn in both renderers with this character's hands (static holds: GRASP_VISUALIZATION.md)
+  let drawn: string[] = [];
+  if (run.grips.length) {
+    try {
+      const gr = await runGraspRender({ outDir: path.join(out, 'grasp'), hands, body: { shoulderHalfWidth: m.shoulderHalfWidth, reach: m.reach }, cases: run.grips, samples: 32, log });
+      drawn = gr.scenes.map(
+        (s) =>
+          `drawn ${s.name}: Cycles and Three.js, silhouette IoU ${s.views.map((v) => v.iou).join(' / ')}; contacts ${s.contacts.filter((c) => c.state === 'touching').length} touching, ${s.contacts.filter((c) => c.state === 'penetrating').length} penetrating, ${s.contacts.filter((c) => c.state === 'missing').length} missing`,
+      );
+    } catch (e) {
+      drawn = [`grasp drawing failed: ${e instanceof Error ? e.message : String(e)}`];
+    }
+  }
   step(8, 'grasp', grips.every((s) => s.verdict === 'plausible') ? 'limitation' : 'fail', [
     ...grips.map((s) =>
       'error' in s
@@ -271,7 +312,8 @@ export async function runCharacterE2E(file: string, opts: { outDir?: string; ref
                   .join('; ')}`
           }`,
     ),
-    'limitation: solved grips are measured on the generated hands, not drawn by either renderer',
+    ...(drawn.length ? drawn : ['solved grips are measured on the generated hands; not drawn in this run']),
+    'limitation: static holds as primitives (hand bones as capsules, the object as its affordance shapes); no reach, approach or release, and the posed character mesh does not hold the object (Stage 3)',
   ]);
 
   // 9 identity and variant --------------------------------------------------------------------------------------------
