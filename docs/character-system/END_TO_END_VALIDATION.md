@@ -91,7 +91,7 @@ results, not errors.
 | 13 Three.js | limitation | limitation | limitation | limitation |
 | 14 visual | review | review | review | review |
 | gate (C1–C15) | C1, C4, C5 pass; C10 fail | C1, C4, C5 pass; C10 fail | C1, C4 pass; C5, C10 fail | C1, C2, C4, C5, C10 fail |
-| wall time | 224 s | 229 s | 270 s | 232 s |
+| wall time | 244 s | 247 s | 226 s | 228 s |
 
 Wall times are with the body cached (a body takes 33–66 s more); about two thirds of each run is the 27 Cycles views.
 
@@ -201,8 +201,9 @@ an item outside the catalogue, and an object too large for the hand.
 ## Reproducibility
 
 - **Body:** the reruns reused each body by request hash; the geometry hashes match the first runs.
-- **Appearance:** e2e-01's appearance was built three times from scratch with the same code; every build has fingerprint
-  `80119b1fe1150324`.
+- **Appearance:** e2e-01's appearance (0.2.1) was built twice from scratch, by the run and by
+  `character.ts dress … --force`; both builds have fingerprint `57117d92a30967ea`. The same held for 0.2.0
+  (`c0e37d2f4bc6e4d7`, twice) and for the first build (`80119b1fe1150324`, three times).
 - **Renders:** e2e-01 run again with `--reference` to the first run: 27 of 27 shots unchanged
   (`output/_characters/e2e/e2e-01-repeat`).
 - **Variant:** the variant's body is bit-identical to its base's.
