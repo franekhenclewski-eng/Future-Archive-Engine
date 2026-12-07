@@ -216,6 +216,44 @@ export function asymmetryFactors(seed: number, amount: number) {
   return { L, R };
 }
 
+/**
+ * What `body.build` produces, measured (decision D6, docs/character-system/BUILD_CALIBRATION.md): BMI and waist-to-height
+ * of generated bodies at the reference values below, build 0 … 1 in steps of 0.25
+ * (src/engines/character/generation/blender/body_volume.py: closed-mesh volume × 1010 kg/m³ / height², and the waist
+ * girth of the generator's own measurement). Both are linear in build. The generator scales a body with its height,
+ * so waist-to-height does not depend on height (0.427 at 1.55, 1.75 and 1.93 m, build 0.5) and BMI is proportional to
+ * it. Build therefore keeps its meaning: the waist-to-height of an average-muscled body. Lower muscularity, skeletal
+ * form towards male and `shape.waist` add to it.
+ */
+export const BUILD_CALIBRATION = {
+  generator: 'mh-skeletal@1.5.0',
+  reference: { height: 1.75, muscularity: 0.5, frame: 0.5, skeletalForm: 0.7, age: 34 },
+  densityKgM3: 1010,
+  points: [
+    { build: 0, bmi: 19.17, waistToHeight: 0.396 },
+    { build: 0.25, bmi: 20.3, waistToHeight: 0.412 },
+    { build: 0.5, bmi: 21.47, waistToHeight: 0.427 },
+    { build: 0.75, bmi: 22.54, waistToHeight: 0.453 },
+    { build: 1, bmi: 23.64, waistToHeight: 0.474 },
+  ],
+} as const;
+
+/** Expected BMI and waist-to-height of a build at a height, other parameters at the calibration reference. */
+export function buildMeasures(build: number, height: number = BUILD_CALIBRATION.reference.height): { bmi: number; waistToHeight: number } {
+  const pts = BUILD_CALIBRATION.points;
+  const b = Math.min(1, Math.max(0, build));
+  let i = 1;
+  while (i < pts.length - 1 && b > pts[i]!.build) i++;
+  const p0 = pts[i - 1]!;
+  const p1 = pts[i]!;
+  const t = (b - p0.build) / (p1.build - p0.build);
+  const bmiRef = p0.bmi + t * (p1.bmi - p0.bmi);
+  return {
+    bmi: Math.round(bmiRef * (height / BUILD_CALIBRATION.reference.height) * 100) / 100,
+    waistToHeight: Math.round((p0.waistToHeight + t * (p1.waistToHeight - p0.waistToHeight)) * 1000) / 1000,
+  };
+}
+
 export function bodyRequest(spec: CharacterSpec, opts: { skeletalForm: number; views?: Partial<BodyRequest['views']>; provider?: string } = { skeletalForm: 0.5 }): BodyRequest {
   const provider = BODY_PROVIDERS[opts.provider ?? DEFAULT_PROVIDER];
   if (!provider) throw new Error(`unknown body provider ${opts.provider}`);

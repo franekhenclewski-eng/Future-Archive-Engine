@@ -49,9 +49,10 @@ Why not A: correctives are animation-stage work (Stage 3). They also add an arte
 
 ## Status
 
-- Not applied.
-- No code path in this repository changes skinning.
-- Listed as O5 in the Part IV report for the owner.
+- **Decision D3 (Part V): implemented as an opt-in flag, off by default.** See
+  [D3: the opt-in dual-quaternion path](#d3-the-opt-in-dual-quaternion-path).
+- No production character is skinned with dual quaternions. The default stays linear until the comparison on the
+  reference scenes is accepted.
 
 ## Part V evaluation: what dual quaternions in Three.js would leave over
 
@@ -115,3 +116,49 @@ Risks of the DQS shader option (C):
 **Status: unchanged.** No skinning path was changed and DQS was not enabled anywhere. The evaluation supports the
 existing recommendation (option C, behind a flag, with approval). The data show it would remove almost the whole
 difference on clothed characters. Decision D3 in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md#decisions).
+
+## D3: the opt-in dual-quaternion path
+
+Decision D3: dual-quaternion skinning in Three.js as an opt-in flag, **off for productions** until it has been compared
+on the reference scenes.
+
+Code: `src/engines/character/runtime/dq-skinning.ts`; tests in `tests/dq-skinning.test.ts`.
+
+- `DEFAULT_SKINNING_MODE = 'linear'`. `applySkinningMode(root)` with the default changes nothing. Nothing in the
+  production runtime calls it with `'dual-quaternion'`.
+- `useDualQuaternionSkinning(material)` patches the vertex shader chunks `skinbase_vertex`, `skinnormal_vertex` and
+  `skinning_vertex`, and keys the program (`fae-dq`).
+  - Each bone matrix (bone world × inverse bind) becomes a unit dual quaternion.
+  - The four influences are blended with their signs aligned to the first, normalised, and applied in bind space.
+  - Normals are rotated by the blended real part.
+- `skinnedLocalPositions(mesh, mode)` is the same arithmetic on the CPU, for measurement and tests.
+- Dual quaternions do not carry scale. `rigidity(mesh)` measures the largest bone-scale deviation; the CPU path refuses a
+  skeleton that is not rigid (`RIGID_TOLERANCE` 1e-3). The generated rigs pose by rotation only.
+- The exchange probe (`npm run fae -- exchange`, `exchange-probe.ts`) now reports the dual-quaternion result next to the
+  linear one (`posedErrorMmDualQuaternion`, `boneScaleDeviation`).
+
+### Measurement
+
+Three.js against Blender with dual quaternions on every weight (production), on the Part V exchange files of the three
+e2e characters, posed. Values are p99 / max in mm.
+
+| Character | Three.js linear (today) | Three.js dual quaternion (D3, opt-in) |
+| --- | --- | --- |
+| e2e-01 | 5.11 / 13.5 | 1.11 / 13.5 |
+| e2e-02 | 6.45 / 17.4 | 1.31 / 16.7 |
+| e2e-03 | 3.93 / 10.8 | 1.01 / 10.8 |
+
+- The p99 falls four- to fivefold, close to what the Blender evaluation above predicted for DQS-4 (1.0–1.4 mm).
+- The max is unchanged: it is the 4-influence truncation at the shoulder and hip, which dual quaternions do not remove.
+- The GPU shader and the CPU path agree: on all three characters the rendered silhouettes match (IoU 1, no differing
+  pixel). The dual-quaternion silhouette differs from the linear one, so the patch is active.
+
+### Before switching it on for a production
+
+1. Compare linear and dual quaternion on the reference scenes (the storyboard frames and the Stage 1 identities), with
+   the frames looked at.
+2. Re-measure the Stage 1 parity (C12).
+3. Record the decision. Only then change the default or call `applySkinningMode(root, 'dual-quaternion')` in the
+   production runtime.
+
+Until then the flag is for comparisons only.

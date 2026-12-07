@@ -65,7 +65,7 @@ The record is the contract; the files are its outputs.
 | Record field | Meaning |
 | --- | --- |
 | `domain/id@version` | `character-body/<spec id>@<request hash>`, `character-appearance/<id>@<request hash>` |
-| `generator` | `mh-skeletal@1.4.0`, `appearance@0.4.1`, `grasp@…`: a new version marks dependants `generator-changed` |
+| `generator` | `mh-skeletal@1.5.0`, `appearance@0.5.0`, `grasp@…`: a new version marks dependants `generator-changed` |
 | `inputs` | request hash; for an appearance also `layer:geometry`, `layer:look` and each item's geometry hash |
 | `dependencies` | the appearance depends on its body and on every material preset it uses (`look` records) |
 | `provenance` | generated, plus each external asset's licence (CC0 MakeHuman items) |

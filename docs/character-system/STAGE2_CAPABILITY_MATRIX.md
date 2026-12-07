@@ -24,7 +24,7 @@ off unless a spec names it.
 | Capability | Status | Evidence | Tests | Production | Limitations | Renderers | Stage 3 / owner |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Character spec (schema 1.1.0, layers, validation) | verified | [GENERATION_MODEL.md](GENERATION_MODEL.md) | `tests/character-system.test.ts` | yes (`cast[].body`) | — | independent | — |
-| Body generation (`mh-skeletal@1.4.0`) | verified | [BENCHMARK_BODIES.md](BENCHMARK_BODIES.md), e2e step 2 | `tests/body-generation.test.ts`, `tests/generator.test.ts` | opt-in (`cast[].body`) | C10 fails on proportioned bodies | Cycles `.blend`, Three.js GLB | S3-1 |
+| Body generation (`mh-skeletal@1.5.0`, D1 P0) | verified | [BENCHMARK_BODIES.md](BENCHMARK_BODIES.md), e2e step 2 | `tests/body-generation.test.ts`, `tests/generator.test.ts` | opt-in (`cast[].body`) | C10 fails on proportioned bodies | Cycles `.blend`, Three.js GLB | S3-1 |
 | Head and face (proxies: eyes, brows, lashes, teeth, tongue) | limited | [HEAD_AND_FACE_GENERATION.md](HEAD_AND_FACE_GENERATION.md) | `tests/faces.test.ts` | opt-in | teeth–lip contact with an open jaw | both | S3-7 |
 | Anatomy validation (C1 41 checks, C4) | verified | e2e step 3; [ANATOMICAL_VALIDATION.md](ANATOMICAL_VALIDATION.md) | `tests/body-generation.test.ts` | — | C2 has no method | — | — |
 | Identity and variants (layered fingerprints) | verified | [CHARACTER_IDENTITY_VARIANTS.md](CHARACTER_IDENTITY_VARIANTS.md); Part V re-run: fingerprints equal | `tests/character-variants.test.ts`, `tests/identity.test.ts` | yes | — | independent | — |
@@ -34,7 +34,7 @@ off unless a spec names it.
 
 | Capability | Status | Evidence | Tests | Production | Limitations | Renderers | Stage 3 / owner |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Clothing fitting and layers (MakeHuman CC0 items) | limited | [CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md); e2e steps 5–6 | `tests/appearance.test.ts` | owner (O2) | C5 fails: P0 hands (D1), pokes in bent poses, inner layer through outer | both | S3-2, S3-3; D1, O2 |
+| Clothing fitting and layers (MakeHuman CC0 items) | limited | [CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md); e2e steps 5–6 | `tests/appearance.test.ts` | owner (O2) | C5 passes on e2e-01 and e2e-01-field; fails elsewhere on upper-arm sleeve pokes and inner layer through outer | both | S3-2, S3-3 |
 | Clothing generation (new garments) | not implemented | only fitted CC0 items | — | — | no garment generator | — | after O2/O3 |
 | Hair (cards, colour from spec) | limited | [HAIR_APPEARANCE_SYSTEM.md](HAIR_APPEARANCE_SYSTEM.md) | `tests/appearance.test.ts` | owner (O2) | rigid; 14–34 vertices clip; fringe and colour choices are the owner's | Cycles blended, Three.js alpha-tested | S3-8; D5, D6 |
 | Skin and eye materials | limited | [SKIN_FACIAL_APPEARANCE.md](SKIN_FACIAL_APPEARANCE.md) | `tests/surfaces.test.ts` | owner (O4) | no subsurface in Three.js | Cycles full, Three.js approximate | — |
@@ -51,7 +51,7 @@ off unless a spec names it.
 | Static grasp solving | verified | [GRASP_ADAPTATION_ENGINE.md](GRASP_ADAPTATION_ENGINE.md); e2e step 8 | `tests/grasp.test.ts`, `tests/grasp-scene.test.ts` | no (dev) | static only | — | S3-6 |
 | Grasp visualisation (capsule hands) | verified | [GRASP_VISUALIZATION.md](GRASP_VISUALIZATION.md) | `tests/grasp-scene.test.ts` | no (dev) | the character mesh does not hold the object | both | S3-6 |
 | Tablet grip on the character (carry, read) | verified | productions (`render_contract.py`); storyboard F07, F08 | `tests/interaction.test.ts`, `tests/storyboard.test.ts` | yes (shot `holding`) | thumb short of its goal in carry on e2e-01's hand (27 mm) | both | — |
-| Measurement vs presentation pose | verified | [C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md); storyboard per-frame pose | `tests/storyboard.test.ts` | — | `stand` is not clean on e2e-03 | — | D1, D2 |
+| Measurement vs presentation pose | verified | [C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md); storyboard per-frame pose | `tests/storyboard.test.ts` | — | `stand` is not clean on e2e-03; every sheet names its pose (D2, `viewPose`) | — | — |
 | Scene staging (floor, seat, desk, panel) | verified | [STORYBOARD_TEST.md](STORYBOARD_TEST.md) | `tests/storyboard.test.ts` | dev tests | props are not contact solves | both | — |
 | Generated body in a production | limited | [GENERATED_BODIES_IN_PRODUCTION.md](GENERATED_BODIES_IN_PRODUCTION.md) | `tests/cast-body.test.ts` | opt-in, testbed only | body without clothes | both | O2 |
 
@@ -69,7 +69,7 @@ off unless a spec names it.
 
 | Capability | Status | Evidence | Tests | Production | Limitations | Renderers | Stage 3 / owner |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Gate C1–C15 | partial | [STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md) | `tests/character-system.test.ts` | — | C2, C3, C6, C8, C12, C13 have no measurement on generated characters; C5, C10 fail | — | S3-1, S3-2; O1 |
+| Gate C1–C15 | partial | [STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md) | `tests/character-system.test.ts` | — | C2, C3, C6, C8, C12, C13 have no measurement on generated characters; C10 fails; C5 fails on 3 of 5 runs | — | S3-1, S3-2; O1 |
 | E2E runner (14 steps) | verified | [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md) | `tests/character-e2e.test.ts` | dev | — | both | — |
 | Persistent artefact index | verified | [../ARTIFACT_INDEX.md](../ARTIFACT_INDEX.md) | `tests/artifact-index.test.ts`, `tests/character-artifacts.test.ts` | yes | render shots and audio not indexed | — | — |
 | Asset registry and licences | verified | [ASSET_LICENSES.md](ASSET_LICENSES.md), [ASSET_PROVENANCE.md](ASSET_PROVENANCE.md) | `tests/asset-registry.test.ts` | owner (O2: registered `validated`, not `integrated`) | — | — | O2, O3 |
@@ -86,7 +86,7 @@ off unless a spec names it.
 | Three.js clothing and hair | limited | limited. A new defect was found and fixed: materials without a preset drew white (held props) |
 | Material parity | limited | limited, unchanged |
 | Grasp rendering | verified (static) | verified (static). The tablet contract is also used on the character in the storyboard |
-| Full e2e success | partial | partial: no stage crashes; C5 and C10 fail on every run, with causes known |
+| Full e2e success | partial | partial: no stage crashes; C10 fails on every run and C5 on three, with causes known |
 | Equipment and helmet | limited | limited (S3-4) |
 | Storyboard dev test | verified with a defect | verified. F01's defect is root-caused (D1); F07/F08 add object interaction |
 | Visual review issues | classified | re-classified in [VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md#part-v-status) |
@@ -98,3 +98,11 @@ off unless a spec names it.
 
 No Part IV regression was found: F01–F06 of the storyboard repeat with identical pixels, and the e2e re-run reproduces
 the Part IV fingerprints ([END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md#part-v-re-run)).
+
+## Added by the owner's decisions (D1–D8)
+
+| Capability | Status | Evidence | Tests | Use | Limitation | Renderers | Next |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Dual-quaternion skinning in Three.js (D3) | verified, off | [SKINNING_STRATEGY_O5.md](SKINNING_STRATEGY_O5.md#d3-the-opt-in-dual-quaternion-path) | `tests/dq-skinning.test.ts` | opt-in, not in productions | max error unchanged (4-influence truncation); needs the reference-scene comparison before use | Three.js | reference scenes, C12 |
+| `cast[].appearance` and look approval (D7, D8) | contract and gate verified; drawing not built | [PRODUCTION_APPEARANCE.md](PRODUCTION_APPEARANCE.md) | `tests/look-approval.test.ts` | refused until S3-9; ARCHIVE never | production renderers draw the suit | — | S3-9 |
+| `build` measured against BMI and waist-to-height (D6) | verified | [BUILD_CALIBRATION.md](BUILD_CALIBRATION.md) | `tests/build-calibration.test.ts` | spec guidance (`buildMeasures`) | highest build reaches waist-to-height 0.47 at average muscle | both | re-measure per generator version |

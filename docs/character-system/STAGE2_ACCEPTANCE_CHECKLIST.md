@@ -64,7 +64,8 @@ Statuses:
 ## Decisions
 
 Each decision says what is asked, why, the recommendation, what happens if it waits, and whether it blocks closing
-Stage 2. Nothing below has been applied.
+Stage 2. The owner approved the recommendations on 2026-12-07; what was done for each is in
+[Decision status](#decision-status).
 
 | # | Decision | Why | Recommendation | If it waits | Blocks closure |
 | --- | --- | --- | --- | --- | --- |
@@ -79,6 +80,22 @@ Stage 2. Nothing below has been applied.
 
 Downloads for missing garments (O3) are unchanged from Part III and are not needed to close Stage 2.
 
+### Decision status
+
+The owner told the agent to carry out D1–D8 as recommended. Where a decision is the owner's own judgement, the agent
+prepared it and did not decide it.
+
+| # | Status | Where |
+| --- | --- | --- |
+| D1 | **applied**: generator `mh-skeletal@1.5.0`, appearance 0.5.0; P0 of generated characters turns each upper arm out 6°. Production identity assets (ARCHIVE, `cast[].body`) keep the straight-down P0. Results: [C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md#d1-applied) | `body_gen.py` `reference_pose` |
+| D2 | **applied as a policy**: no substitute pose. Every appearance report records the pose of its sheets (`viewPose`); the storyboard names a pose per frame | `appearance_gen.py` |
+| D3 | **applied as an opt-in flag, off**: dual-quaternion skinning in Three.js, measured p99 1.0–1.3 mm against Cycles (linear: 3.9–6.5 mm). Not used by any production | [SKINNING_STRATEGY_O5.md](SKINNING_STRATEGY_O5.md#d3-the-opt-in-dual-quaternion-path) |
+| D4 | **waiting for the owner**: C11 and C15 stay needs review. The agent cannot accept them. The package below is updated for generator 1.5.0 | [Visual review package](#visual-review-package) |
+| D5 | **asset colour kept**: e2e-02 has no hair colour in its spec, so the asset's light ash-brown is used. No colour was invented. If the owner names one, it goes into the run spec's `colours.hair` | `config/characters/e2e/runs/e2e-02.json` |
+| D6 | **fringe: another cut** (e2e-03 now wears `short02`). **`build`: measured** against BMI and waist-to-height. It is already a linear, height-independent waist-to-height scale, so a remapping would change nothing, and no new spec version was made. The broad look of e2e-02 comes from frame, `shape.waist` and height | [BUILD_CALIBRATION.md](BUILD_CALIBRATION.md) |
+| D7 | **contract applied, drawing not built**: `cast[].appearance` in the production spec, validated; the production renderers do not draw it yet (S3-9), so it is refused rather than drawn as the suit | [PRODUCTION_APPEARANCE.md](PRODUCTION_APPEARANCE.md) |
+| D8 | **gate applied**: an appearance needs the owner's look approval for its exact inputs (`config/characters/look-approvals.json`, empty) | [PRODUCTION_APPEARANCE.md](PRODUCTION_APPEARANCE.md#look-approval-d8) |
+
 ## Visual review package
 
 All sheets are in the repository. Where a finding has a Part V status, it is in the
@@ -86,14 +103,14 @@ All sheets are in the repository. Where a finding has a Part V status, it is in 
 
 | Subject | Sheet | What to look at |
 | --- | --- | --- |
-| Overview of the e2e characters | [benchmark/e2e-characters-part4.jpg](benchmark/e2e-characters-part4.jpg) | five dressed runs, front and three-quarter |
+| Overview of the e2e characters | [benchmark/e2e-characters-d1.jpg](benchmark/e2e-characters-d1.jpg) (generator 1.5.0, D1); Part IV: [benchmark/e2e-characters-part4.jpg](benchmark/e2e-characters-part4.jpg) | five dressed runs: front, portrait, hand, feet, sit, wireframe. e2e-03 with `short02` (D6); hair colours are the assets' (D5) |
 | Proportions | [benchmark/benchmark-bodies.jpg](benchmark/benchmark-bodies.jpg) | six benchmark bodies; heavy vs average |
 | Clothing and hair, both renderers | [appearance/appearance-sheet.jpg](appearance/appearance-sheet.jpg) | garments, hair cards, skin, eyes; Cycles vs Three.js |
 | Before and after Part IV fixes | [benchmark/part4-before-after.jpg](benchmark/part4-before-after.jpg) | short02 cap, ponytail seams, seat |
 | Faces | [benchmark/face-closeups.jpg](benchmark/face-closeups.jpg) | eyes, lids, teeth (jaw closed) |
 | Hands and feet | [benchmark/controls-hands-feet.jpg](benchmark/controls-hands-feet.jpg) | finger and foot shape |
 | Object interaction | [grasp-views.jpg](grasp-views.jpg), [storyboard-test.jpg](storyboard-test.jpg) (F07, F08) | grips per category; the tablet on the character's hand |
-| Storyboard, Cycles and Three.js | [storyboard-test.jpg](storyboard-test.jpg) | eight frames, each in both renderers |
+| Storyboard, Cycles and Three.js | [storyboard-test.jpg](storyboard-test.jpg) | eight frames, each in both renderers; F01 and F05 in the D1 P0 |
 | Generated body in a production | [benchmark/generated-in-production.jpg](benchmark/generated-in-production.jpg) | the testbed character in both renderers |
 
 Known differences between the renderers: linear skinning in Three.js (bent elbows and knees), no subsurface, hard
@@ -101,7 +118,6 @@ hair-card edges, no scene reflections on the visor ([THREEJS_APPEARANCE.md](THRE
 
 Known defects to look for:
 
-- **P0 hands** in the trouser legs: storyboard F01, the dressed front views (D1);
 - **radio against the belt** of e2e-01-field in bent poses, up to 20.3 mm (S3-4);
 - **inner layer through the outer** on e2e-02 in sit, up to 36.8 mm (S3-3);
 - **e2e-03's right hand** at the garment hip in `stand` (S3-2).
@@ -111,14 +127,14 @@ Review findings and their status:
 | Finding | Status |
 | --- | --- |
 | short02 grey cap | shine fixed (Part IV); e2e-02's colour: D5 |
-| e2e-02 hair colour | D5 |
-| e2e-03 fringe | D6 |
+| e2e-02 hair colour | asset colour kept, none invented (D5) |
+| e2e-03 fringe | another cut: short02 (D6) |
 | ponytail seams | fixed (Part IV) |
-| heavy body reads broad | D6 |
-| P0 hands | root cause found; fix verified, not applied: D1 |
+| heavy body reads broad | measured: frame, waist shape and height, not `build` (D6) |
+| P0 hands | fixed by D1 (generator 1.5.0) |
 | radio and belt | Stage 3 (S3-4) |
 | visor | works in both renderers; look: D8 |
-| presentation pose | D2 |
+| presentation pose | each sheet names its pose (D2) |
 
 ## Freeze proposal
 
@@ -127,8 +143,8 @@ Stage 2.
 
 - **Stable modules:**
   - spec and fingerprints (`src/engines/character/system/`);
-  - body generator `mh-skeletal@1.4.0`;
-  - appearance 0.4.1;
+  - body generator `mh-skeletal@1.5.0`;
+  - appearance 0.5.0;
   - grasp solver;
   - artefact index;
   - material presets;
@@ -144,8 +160,10 @@ Stage 2.
   - `cast[].body`;
   - the appearance stage;
   - the storyboard dev test;
-  - the C5 hand-contact diagnostic.
-- **Remaining defects:** C5 (D1, S3-2, S3-3) and C10 (S3-1).
+  - the C5 hand-contact diagnostic;
+  - `cast[].appearance` (refused until S3-9);
+  - dual-quaternion skinning in Three.js (off).
+- **Remaining defects:** C5 outside P0 (S3-2, S3-3, S3-4) and C10 (S3-1).
 - **Deferred capabilities:** [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md).
 - **Maintenance rule:** after the freeze, a change to a frozen interface or a stable module needs a maintenance
   request that states the defect, the evidence and the regression test. Changes that only add are allowed in Stage 3.

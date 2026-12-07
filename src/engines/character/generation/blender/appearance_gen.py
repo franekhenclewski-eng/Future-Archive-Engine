@@ -1374,7 +1374,7 @@ def main():
     doc = {
         'stage': 'appearance', 'version': APPEARANCE_VERSION, 'blender': bpy.app.version_string, 'requestHash': req.get('requestHash'),
         'id': req.get('id'), 'body': {'geometryHash': ghash, 'generatorVersion': bg.GENERATOR_VERSION, 'unchanged': True},
-        'items': report, 'poses': poses, 'equipment': equipment, 'hairGarment': hair_garment, 'wear': wear, 'expressions': expressions, 'sockets': sockets, 'iris': iris, 'skin': req.get('skin'), 'files': files, 'tints': [v[1] for v in TINTS.values()], 'surfaces': {k: v['preset'] for k, v in req.get('surfaces', {}).items()},
+        'items': report, 'poses': poses, 'equipment': equipment, 'hairGarment': hair_garment, 'wear': wear, 'expressions': expressions, 'sockets': sockets, 'iris': iris, 'skin': req.get('skin'), 'files': files, 'viewPose': 'present: P0 of generator ' + bg.GENERATOR_VERSION + ' (upper arms out ' + format(bg.P0_ARM_ABDUCTION_DEG, 'g') + ' deg; decision D2: every sheet names its pose)', 'tints': [v[1] for v in TINTS.values()], 'surfaces': {k: v['preset'] for k, v in req.get('surfaces', {}).items()},
         'glbBytes': os.path.getsize(glb) if os.path.exists(glb) else None,
         'timing': {'total': round(time.time() - t0, 2)}, 'peakRssMb': round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1),
     }

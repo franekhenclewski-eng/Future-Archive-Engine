@@ -4,9 +4,9 @@ Stage 2 Part V. These are limitations that need animation or deformation work, w
 Every item here is measured, and none is hidden: each still fails or is flagged by its check, and no limit was
 changed to let it pass.
 
-**Not in this list:** the P0 hand penetration. Its cause is P0's definition, a Stage 2 item that is waiting on an owner
-decision ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md), decision D1). If D1 is rejected, the hand-on-thigh contact
-in P0 joins item S3-2 here.
+**Not in this list:** the P0 hand penetration. Its cause was P0's definition, a Stage 2 item. The owner approved
+decision D1 (P0 of generated characters with the upper arms turned out 6°, generator 1.5.0), which removes it
+([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)).
 
 Owner decisions are listed in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md#decisions).
 
@@ -17,6 +17,8 @@ Owner decisions are listed in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE
 3. S3-4 skinned attachments.
 4. S3-5 animation layer (posture offsets, C14 temporal metrics), then S3-6 dynamic grasp.
 5. S3-7 facial rig, and S3-8 hair secondary motion. These two are independent of the others.
+6. S3-9 dressed cast members in the production renderers. Independent of the deformation items, but a dressed
+   production shot shows their limits, so S3-1 to S3-3 come first for action shots.
 
 ## S3-1. Deformation correctives (C10)
 
@@ -126,11 +128,32 @@ Owner decisions are listed in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE
 - **Depends on.** S3-5.
 - **Regression tests.** `tests/appearance.test.ts` (hair gate).
 
+## S3-9. Dressed cast members in the production renderers (D7, D8)
+
+- **Limitation.** The production spec can name clothing and hair for a generated cast member (`cast[].appearance`,
+  decision D7), and the validator gates it on the owner's look approval (D8). The production renderers still build
+  every cast member in the sealed-suit costume, so the validator refuses even an approved appearance rather than
+  drawing the suit in its place.
+- **Evidence.** [PRODUCTION_APPEARANCE.md](PRODUCTION_APPEARANCE.md); `PRODUCTION_RENDERERS_DRAW_APPEARANCE = false`
+  in `src/engines/character/look-approval.ts`.
+- **Module.** `costume.py` and `builder.py` (Cycles), `identity_asset.py` (Three.js export), the material presets of
+  the dressed comparison.
+- **Root cause.** Integration, not a defect: the dressed objects exist (`dressed.blend`) and are compared in both
+  renderers, but no production scene loads them.
+- **Required.**
+  - Append the dressed objects in place of the costume in Cycles, and export them with the identity asset for Three.js.
+  - Convert their materials by preset.
+  - Make the shot acting that assumes the suit (gloves, helmet, held props) work with them.
+  - Set the flag, and render one non-protected test production in both renderers, with the frames looked at.
+- **Depends on.** S3-1 to S3-3 for shots with bent poses; static and walking shots do not.
+- **Regression tests.** `tests/look-approval.test.ts`.
+
 ## Not Stage 3
 
 These are open but are not deformation or animation work:
 
-- **Three.js skinning difference (O5).** An owner decision (D3). [SKINNING_STRATEGY_O5.md](SKINNING_STRATEGY_O5.md).
+- **Three.js skinning difference (O5).** Decision D3: an opt-in dual-quaternion path exists and is off for productions
+  until the reference-scene comparison. [SKINNING_STRATEGY_O5.md](SKINNING_STRATEGY_O5.md).
 - **Three.js material limits** (no subsurface, alpha-tested hair cards). A renderer limitation.
   [THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md).
 - **C11, C15 and the look of each character.** Owner decisions.

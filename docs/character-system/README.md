@@ -85,7 +85,7 @@ Opt-in tools outside production; nothing here changes ARCHIVE 001–003 or an ap
 | [EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md) | procedural equipment on sockets; helmet and visor |
 | [GRASP_VISUALIZATION.md](GRASP_VISUALIZATION.md) | solved holds drawn in both renderers |
 | [GLTF_ADAPTER.md](GLTF_ADAPTER.md) | the glTF reader |
-| [SKINNING_STRATEGY_O5.md](SKINNING_STRATEGY_O5.md) | skinning across renderers (owner decision O5) |
+| [SKINNING_STRATEGY_O5.md](SKINNING_STRATEGY_O5.md) | skinning across renderers (O5); the opt-in dual-quaternion path (D3) |
 | [STORYBOARD_TEST.md](STORYBOARD_TEST.md) | the storyboard dev test (not a film) |
 | [VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md) | the owner's visual review findings: causes, classification, status |
 
@@ -96,7 +96,9 @@ Opt-in tools outside production; nothing here changes ARCHIVE 001–003 or an ap
 | [STAGE2_FINAL_ARCHITECTURE.md](STAGE2_FINAL_ARCHITECTURE.md) | the canonical character contract, poses, objects, error reporting |
 | [STAGE2_CAPABILITY_MATRIX.md](STAGE2_CAPABILITY_MATRIX.md) | every capability: status, evidence, tests, readiness; Part IV re-audit |
 | [STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md) | C1–C15 on the e2e characters |
-| [C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md) | why the hands are inside the thighs in P0; the correction awaiting a decision |
+| [C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md) | why the hands were inside the thighs in P0; the correction (D1) and its results |
+| [PRODUCTION_APPEARANCE.md](PRODUCTION_APPEARANCE.md) | clothing and hair in productions (D7) and the look approval (D8) |
+| [BUILD_CALIBRATION.md](BUILD_CALIBRATION.md) | what `build` means, measured against BMI and waist-to-height (D6) |
 | [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md) | what Stage 3 must build, with evidence |
 | [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md) | the 33 criteria, owner decisions, visual review package, freeze proposal |
 

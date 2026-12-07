@@ -1,9 +1,10 @@
 # C5: hands inside the clothes in P0 (root cause)
 
 Stage 2 Part V. Investigation of the P0 penetration defect recorded in Part IV
-([VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md#fingers-inside-the-trouser-leg-p0), storyboard frame F01). **Nothing
-in the generator, the appearance stage, P0, the C5 check or its limits was changed.** This document records the
-cause, the measured effect of candidate corrections, and the decision the owner is asked to make.
+([VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md#fingers-inside-the-trouser-leg-p0), storyboard frame F01). The
+sections up to [Q-B](#q-b-resolution-of-c5) record the cause and the measured candidate corrections, written before
+any change. The owner then approved decision D1. [D1 applied](#d1-applied) records what changed and the results. The
+C5 check and its limits were not changed at any point.
 
 Diagnostic: `src/engines/character/generation/blender/c5_hand_contact.py` (read-only; it measures a dressed
 character and saves nothing):
@@ -114,3 +115,62 @@ chooses its pose per frame in configuration, so nothing is substituted silently.
 - **C5 failures outside P0** have other causes, not addressed here: e2e-03's right hand in `stand` (contrapposto),
   small shoulder and neck pokes on e2e-02 and e2e-03 (4–9 vertices, ≤ 5.8 mm), and inner layers through outer
   layers on e2e-02 (up to 36.8 mm in sit). See [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md).
+
+## D1 applied
+
+The owner approved D1. What changed:
+
+- **P0 of generated characters.** `body_gen.reference_pose` is the old P0 with each upper arm turned out 6° (wrist
+  away from the body).
+  - Generator `mh-skeletal@1.5.0` and appearance 0.5.0. Every generated body and dressed result was rebuilt, with
+    new request hashes.
+  - The C10 references, the solve, the measurements and the dressed-view checks all use it.
+- **Unchanged:**
+  - the P0 of production identity assets (ARCHIVE 001–003 and `cast[].body` via `identity_asset.reference_pose`), so
+    their measurements and Three.js rest poses are unchanged;
+  - the C5 check, its poses and its limits;
+  - the diagnostic `c5_hand_contact.py`, which still measures from the old P0 and its variants.
+- **Skeletal measurements do not depend on the arm angle:** segment lengths, and the shoulder, hip, knee and ankle
+  positions. Identity fingerprints and the benchmark (27/27) are unchanged. The geometry hash changes because it is
+  taken in P0.
+
+Results of the e2e re-run (`output/_characters/e2e-d1`), skin through garment in P0, against Part V. Values are
+vertices / max depth in mm, with the body regions involved.
+
+| Run | Part V (P0 v1) | D1 (P0 v2) | C5 | Step 6 checks |
+| --- | --- | --- | --- | --- |
+| e2e-01 (casualsuit02) | 24 / 11.6: forearms and wrists through the cuffs | 0 | **pass** (26 checks) | pass, 17/17 |
+| e2e-01-field (same body and suit) | 24 / 11.6, as e2e-01 | 0 | **pass** (34 checks) | pass |
+| e2e-01-helmet (worksuit01) | 6 / 11.9: upper-arm sleeve | 8 / 10.5: upper-arm sleeve (stand: 12 / 13.6) | fail | 11/17, unchanged |
+| e2e-02 sportsuit01 | 1 / 2.2: neck | 3 / 3.6: neck, right upper arm | fail | 24/39 (was 23) |
+| e2e-02 worksuit01 | 3 / 7.7: neck, upper arms | **10 / 18.1: upper arms** (stand: 12 / 21.0) | fail | |
+| e2e-02 sportsuit01 under worksuit01 | fails | **passes** | | |
+| e2e-03 casualsuit01 | 4 / 5.1: upper arms | 7 / 5.1: upper arms (stand: 8 / 5.8) | fail | 11/17, unchanged |
+
+Reading the table:
+
+- **The defect D1 was approved for is gone.** On e2e-01, hands, wrists and forearms no longer pass through the cuffs
+  and trousers in P0, and C5 passes. The hand-in-garment measurements are in
+  [the hand diagnostic on 1.5.0](#hand-diagnostic-on-generator-150).
+- **On the other three runs, C5 still fails in P0.** It also fails in every other checked pose, for a different
+  reason: skin of the upper arm through the sleeve of worksuit01 and casualsuit01. That is a body–garment contact
+  defect of the skinned pose (S3-2), present in `stand` as well.
+- **Turning the arms out makes that defect larger in P0.** It now approaches the `stand` values. On e2e-02, worksuit01
+  goes from 3 to 10 vertices and from 7.7 to 18.1 mm. This is a cost of D1, measured and recorded here. It is not
+  hidden by the framing and not offset by a limit.
+- C10 is unchanged (e2e-01: stand 271 vs 265, walk 267 vs 265).
+
+### Hand diagnostic on generator 1.5.0
+
+`c5_hand_contact.py … 6` was run on the dressed files of the D1 re-run. It poses from the old P0, so its
+"P0 + upper arms out 6 deg" row is the new P0. Values are vertices and p90 / max depth in mm.
+
+| Character | Old P0: hand in garment | Old P0: hand in skin | New P0: hand in garment | New P0: hand in skin | New P0: forearm through cuff |
+| --- | --- | --- | --- | --- | --- |
+| e2e-01 | 738 (13.3 / 20.0) | 376 | 1 (24.9, one vertex at the wrist) | 0 | 0 (was 24) |
+| e2e-02 | 54 (7.0 / 8.6) | 14 | 0 | 0 | 0 |
+| e2e-03 | 2 867 (22.3 / 40.0) | 1 734 | 0 | 0 | 0 |
+
+- Every pose the two runs share gives the same numbers as the Part V run on the 1.4.0 files. This includes bind,
+  `stand`, the old P0 and its variants.
+- So the bind-pose body and the fitted garments are unchanged by D1. Only the pose changed.
