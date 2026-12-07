@@ -85,16 +85,16 @@ A refused proportion is an error in `resolve()` and in `character generate`. The
 ### Clothing
 
 The appearance stage fits the same CC0 garments to different bodies and measures them in six poses
-([CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md)). Results on 2026-12-07:
+([CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md)). Results on 2026-12-07, appearance 0.2.1:
 
 | Body | Items | Result |
 |---|---|---|
-| bench-01 athletic tall | casual suit, shoes, bob | all 23 checks pass |
-| bench-04 heavy | casual suit, shoes, short hair | all 23 checks pass |
+| bench-01 athletic tall | casual suit, shoes, bob | all 29 checks pass |
+| bench-04 heavy | casual suit, shoes, short hair | all 29 checks pass |
 | bench-02 petite slim | casual suit (female), shoes, ponytail | poke-through in skinned poses |
 | bench-05 muscular female | elegant suit, shoes, afro | poke-through in stand and sit |
 | bench-06 tall lean asymmetric | two layers, shoes, long hair | poke-through of the base layer in skinned poses |
-| ctrl-face-broad-strong | two layers, shoes, braid | same |
+| ctrl-face-broad-strong | two layers, shoes, braid | poke-through of both layers in skinned poses |
 | bench-03 average | two layers, shoes, hair, hat | same |
 
 **Fitting works on every body; skinned poses do not always.** Every check of the fitted state (bind pose) and of the

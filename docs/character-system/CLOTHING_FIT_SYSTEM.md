@@ -146,32 +146,38 @@ from results:
 
 The body's own gates (C1, C4, C10) are judged before dressing and never changed by it.
 
-## Results (2026-12-07, Blender 5.0.1, generator 1.3.0)
+## Results (2026-12-07, Blender 5.0.1, generator 1.3.0, appearance 0.2.1)
 
 Sheet: [appearance/appearance-sheet.jpg](appearance/appearance-sheet.jpg).
 
 - **Top row:** bench-03 in layered work clothes.
-- **Feet:** shoes01 and shoes06 after the fitting fix.
+- **Feet:** shoes01 and shoes06 after the first fitting fix (appearance 0.1.0, shoes still fitted last). The shoes
+  under the trouser hems with 0.2.1 are in the end-to-end sheet, feet column
+  ([benchmark/e2e-characters.jpg](benchmark/e2e-characters.jpg)).
 - **Bottom:** four other bodies.
 
 | Body | Items | Checks | Bind pose | Failing |
 |---|---|---|---|---|
-| bench-03 average | sportsuit (base) + worksuit (outer) + shoes02 + short02 + fedora01 | 24/37 | all pass | skin poke-through 3.3–11.5 % (neck, upper arms) in every skinned pose; sportsuit under worksuit 2.5–6.5 % (stand, walk, sit) |
-| bench-02 petite | female_casualsuit01 + shoes06 + ponytail01 | 12/17 | all pass | poke-through 2.3–8.1 % (neck, upper arms) |
-| bench-04 heavy | male_casualsuit02 + shoes01 + short02 | **23/23** | all pass | — |
+| bench-03 average | sportsuit (base) + worksuit (outer) + shoes02 + short02 + fedora01 | 35/49 | all pass | skin poke-through 3.4–11.5 % (neck, upper arms) in every skinned pose; sportsuit under worksuit 2.1–6.6 % (overhead, stand, walk, sit) |
+| bench-02 petite | female_casualsuit01 + shoes06 + ponytail01 | 18/23 | all pass | poke-through 2.3–8.1 % (neck, upper arms) |
+| bench-04 heavy | male_casualsuit02 + shoes01 + short02 | **29/29** | all pass | — |
 | bench-05 muscular | female_elegantsuit01 + shoes02 + afro01 | 15/17 | all pass | poke-through 2.2 % in stand and sit (neck, forearm, waist) |
-| bench-06 tall | sportsuit + worksuit + shoes01 + long01 | 23/30 | all pass | poke-through 2.6–8.3 % (neck, upper arm); sportsuit under worksuit 3.95 % in sit |
-| bench-01 athletic | male_casualsuit02 + shoes06 + bob01 | **23/23** | all pass | — |
-| ctrl-face-broad-strong | sportsuit (base) + female_casualsuit01 (mid) + shoes02 + braid01 | 20/30 | sportsuit 1 of 163 (0.6 %) | poke-through 4.1–10.4 % in every skinned pose (sportsuit and casualsuit); inner layer under the casualsuit within 2 % (14–26 of 1772) |
+| bench-06 tall | sportsuit + worksuit + shoes01 + long01 | 35/42 | all pass | poke-through 2.6–8.3 % (neck, upper arm); sportsuit under worksuit 3.9 % in sit |
+| bench-01 athletic | male_casualsuit02 + shoes06 + bob01 | **29/29** | all pass | — |
+| ctrl-face-broad-strong | sportsuit (base) + female_casualsuit01 (mid) + shoes02 + braid01 | 32/42 | sportsuit 1 of 163 (0.6 %) | poke-through 4.1–11.7 % in every skinned pose (sportsuit and casualsuit); inner layer under the casualsuit within 2 % in every pose |
+
+The counts are higher than with appearance 0.1.0 (for example 23 → 29 on bench-01): every garment over a shoe now
+has a `<shoe>.under.<garment>` check in each of the six poses. Each of them passes on every body: no shoe comes
+through a trouser leg in any pose.
 
 Further measurements:
 
 - **Body unchanged:** on all seven bodies (hash check).
-- **Layer resolve:** ends with 0 vertices inside on every item. The largest single move is 24 mm (worksuit over the
-  sportsuit, bench-06).
-- **Shoes:** moved 0 vertices on every body. After the fitting fix they sit on the foot.
+- **Layer resolve:** ends with 0 vertices inside on every item. The largest single move is 25 mm (worksuit over the
+  sportsuit, bench-03).
+- **Shoes:** moved 0–6 vertices (at most 1.2 mm) on each body. They sit on the foot.
 - **Contact:** on bench-02 in the stand pose, 84 vertices of the right hand's fingers are inside the jeans (visible
-  in the side view). In the other poses, at most 7 vertices on any body.
+  in the side view). In the other poses, at most 14 vertices on any body (bench-05, overhead).
 
 Reading the failures:
 
