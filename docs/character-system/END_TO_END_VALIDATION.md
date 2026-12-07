@@ -224,6 +224,41 @@ garment layer, and it is the base of the field, helmet and recolour variants. It
 Sheets: [benchmark/e2e-characters-part4.jpg](benchmark/e2e-characters-part4.jpg) (the same six views as the Part III
 sheet, five runs) and [benchmark/part4-before-after.jpg](benchmark/part4-before-after.jpg) (short02 and the seat).
 
+## Part V re-run
+
+Run on 2026-12-07, Blender 5.0.1, 4 vCPU, after the Part V code changes: the C9 gate wiring, the material-record
+conversion in Three.js, and the storyboard's held objects. Four runs (e2e-01, e2e-01-field, e2e-02, e2e-03) went to
+`output/_characters/e2e-p5/<id>`, each with `--reference` to its Part IV benchmark. e2e-01-helmet was not repeated:
+it shares e2e-01's body, and none of the Part V changes touches equipment.
+
+| | e2e-01 | e2e-01-field | e2e-02 | e2e-03 |
+| --- | --- | --- | --- | --- |
+| identity / appearance fingerprints | equal to Part IV | equal | equal | equal |
+| body request and geometry hash | equal (reused) | equal (reused) | equal (reused) | equal (reused) |
+| appearance fingerprint | equal (reused by request hash) | equal | equal | equal |
+| steps 1–14 | same status as Part IV | same | same | same |
+| gate | C1, C4 pass; C5, C10 fail; 11 open | same | same | same |
+| visual benchmark | 27/27 shots unchanged | 27/27 | 27/27 | 27/27 |
+| C9 evidence | 3 grips plausible, drawn | 1 grip | 3 grips | 3 grips |
+| wall time | 255 s | 222 s | 216 s | 211 s |
+
+**What changed against Part IV.**
+
+- **Only the C9 evidence.** Part IV showed "no holds requested". It now lists the grips the run solved and their drawn
+  contacts, for example "drawn tablet-read: Cycles and Three.js, silhouette IoU 0.9947 / 0.9976; contacts 5
+  touching, 0 penetrating, 0 missing". C9 stays **not measured**: the holds are drawn with capsule hands, not
+  measured on the built hand mesh.
+- **Everything else is the same.** No step changed status. The fingerprints and hashes are equal, and all 108
+  benchmark shots are identical to Part IV. The index recorded only `unchanged` events.
+- **Why it was faster.** The bodies and appearances were reused by request hash, as the index intends. The
+  from-scratch rebuild was shown in Part IV (see [Reproducibility](#reproducibility)).
+
+**C5 in P0**, the one visible defect, has its root cause measured in [C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md).
+
+**Storyboard.** The storyboard test was run again with two new frames: F07, the tablet carried, and F08, the tablet
+read, both on e2e-01's own hand. F01–F06 are pixel-identical to Part IV. The contacts and clearances are in
+[STORYBOARD_TEST.md](STORYBOARD_TEST.md#part-v-object-interaction-f07-f08).
+
 ## Defects found
 
 | Defect | Where | Status |
@@ -232,7 +267,8 @@ sheet, five runs) and [benchmark/part4-before-after.jpg](benchmark/part4-before-
 | The ankle joint is built −2.3 to +14 mm from its planned height; nothing compares the two | e2e-03 fails C1 plausibility | **fixed** in generator 1.4.0 (Part IV): the ankle is in the proportioning solve and `ankleHeight` is a C1 check; e2e-03 C1 41/41 |
 | Eye–skin intersections at age 74 with a small head | e2e-03 C4 | **fixed** in generator 1.4.0 at the cause (negative MakeHuman weights, float32 rounding); the limit unchanged; e2e-03 C4 13/13 |
 | C10 fails on every new body | all four | open: Stage 3 corrective shapes, as for the Part II bodies |
-| In P0 (arms straight down) the hands go into loose trouser legs and the forearms through the sleeve cuffs | all five Part IV runs; visible on e2e-01 and in storyboard F01 | open: measured and classified (unacceptable penetration); owner decision on the presentation pose, and Stage 3 body–garment collision |
+| The gate showed C9 "no holds requested" although every run solves grips | all Part IV reports | **fixed** in Part V: the gate takes the grasp engine's grips (`tests/character-system.test.ts`); C9 stays not measured |
+| In P0 (arms straight down) the hands go into loose trouser legs and the forearms through the sleeve cuffs | all five Part IV runs; visible on e2e-01 and in storyboard F01 | open. Part V: root cause is the P0 definition (the hand is inside the thigh); a 6° correction is verified but awaits decision D1 ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)) |
 | Equipment parts had no UV layer; the readiness step reported an error | e2e-01-field on appearance 0.4.0 | **fixed** in appearance 0.4.1 (box-projected UVs, tested) |
 | The chest-badge and back-pack sockets were at elbow height | Part III sockets, seen on the field variant | **fixed** in Part IV (spine01 and spine02, tested) |
 | The spec's hair colour is not applied | e2e-01, e2e-02 | **fixed** in appearance 0.3.0 (Part IV): the spec's colour recolours the run's hair item and the brows. e2e-02's spec sets no colour |
