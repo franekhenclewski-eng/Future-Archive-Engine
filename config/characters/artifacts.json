@@ -2110,7 +2110,7 @@
             "detail": "20/26"
           }
         ],
-        "lifecycle": "registered",
+        "lifecycle": "retired",
         "fingerprint": "887efdec9fa60be5"
       },
       "recordedAt": "2026-12-07T15:37:23.746Z",
@@ -2361,6 +2361,129 @@
       },
       "recordedAt": "2026-12-07T15:16:01.053Z",
       "report": "output/_characters/e2e-03-senior-petite/a1885b7af2487882/appearance/e2e-03-8a7eb5e67d255b15/report.json"
+    },
+    {
+      "key": "character-appearance/e2e-03@bf3fa4ab17ef78b2",
+      "record": {
+        "domain": "character-appearance",
+        "id": "e2e-03",
+        "version": "bf3fa4ab17ef78b2",
+        "generator": {
+          "id": "appearance",
+          "version": "0.5.0"
+        },
+        "inputs": {
+          "request": "bf3fa4ab17ef78b2",
+          "layer:geometry": "5b5720c215443069",
+          "layer:look": "4f36b88b48831b4a",
+          "item:female_casualsuit01": "b9de54e7d133c54b",
+          "item:shoes06": "ed1dcb973079c730",
+          "item:short02": "d5cf2551cff1c4f8"
+        },
+        "dependencies": [
+          "character-body/e2e-03-senior-petite@6e3157821739d8bd",
+          "material/eye-wet@1.0.0",
+          "material/fabric-cotton@1.0.0",
+          "material/hair-cards@1.0.0",
+          "material/leather-smooth@1.0.0",
+          "material/organic-specimen@1.0.0",
+          "material/skin-subsurface@1.0.0",
+          "material/teeth-enamel@1.0.0"
+        ],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "appearance/female_casualsuit01",
+              "licence": "CC0-1.0"
+            },
+            {
+              "id": "appearance/shoes06",
+              "licence": "CC0-1.0"
+            },
+            {
+              "id": "appearance/short02",
+              "licence": "CC0-1.0"
+            }
+          ]
+        },
+        "values": [
+          {
+            "name": "clearanceHair",
+            "value": 0.001,
+            "unit": "m",
+            "source": "estimate",
+            "basis": "hair cards rest on the scalp"
+          },
+          {
+            "name": "clearanceMid",
+            "value": 0.003,
+            "unit": "m",
+            "source": "estimate",
+            "basis": "woven shirt/trousers ~1-2 mm plus margin"
+          },
+          {
+            "name": "clearanceOuter",
+            "value": 0.004,
+            "unit": "m",
+            "source": "estimate",
+            "basis": "work suit/jacket ~2-3 mm plus margin"
+          },
+          {
+            "name": "subsurfaceRadiusR",
+            "value": 3.67,
+            "unit": "mm",
+            "source": "literature",
+            "basis": "Jensen et al. 2001, table 1, skin1 mean free path (red)"
+          },
+          {
+            "name": "subsurfaceRadiusG",
+            "value": 1.37,
+            "unit": "mm",
+            "source": "literature",
+            "basis": "Jensen et al. 2001, table 1, skin1 mean free path (green)"
+          },
+          {
+            "name": "subsurfaceRadiusB",
+            "value": 0.68,
+            "unit": "mm",
+            "source": "literature",
+            "basis": "Jensen et al. 2001, table 1, skin1 mean free path (blue)"
+          },
+          {
+            "name": "ior",
+            "value": 1.4,
+            "unit": "1",
+            "source": "literature",
+            "basis": "Tuchin, Tissue Optics: epidermis refractive index 1.40–1.44 (lower bound)"
+          },
+          {
+            "name": "subsurfaceWeight",
+            "value": 1,
+            "unit": "1",
+            "source": "estimate",
+            "basis": "full subsurface: the albedo comes from the texture; to be reviewed on renders"
+          },
+          {
+            "name": "roughness",
+            "value": 0.5,
+            "unit": "1",
+            "source": "estimate",
+            "basis": "typical skin roughness in PBR practice (0.4–0.6); to be reviewed on renders"
+          }
+        ],
+        "gates": [
+          {
+            "id": "appearance",
+            "verdict": "fail",
+            "detail": "20/26"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "b82d26836f58ff3f"
+      },
+      "recordedAt": "2026-12-07T20:01:16.965Z",
+      "report": "output/_characters/e2e-03-senior-petite/6e3157821739d8bd/appearance/e2e-03-bf3fa4ab17ef78b2/report.json"
     },
     {
       "key": "character-body/bench-01-athletic-tall@4f4ee314a8cc3c65",
@@ -2697,6 +2820,630 @@
       },
       "recordedAt": "2026-12-07T14:18:47.217Z",
       "report": "output/_characters/bench-07-senior-small-head/4ffa16f86fc694b7/report.json"
+    },
+    {
+      "key": "character-body/calib-build-000@77b2e1c4c9e70afd",
+      "record": {
+        "domain": "character-body",
+        "id": "calib-build-000",
+        "version": "77b2e1c4c9e70afd",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "77b2e1c4c9e70afd",
+          "geometry": "d8beb546bb365a3f"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "pass",
+            "detail": "24/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "29b5a6229166cfd5"
+      },
+      "recordedAt": "2026-12-07T20:07:44.678Z",
+      "report": "../../../tmp/claude-0/-home-user-future-archive-engine/8011c6cc-da45-5c1f-a321-dd4d9790a8a6/scratchpad/calib/out/calib-build-000/report.json"
+    },
+    {
+      "key": "character-body/calib-build-025@e7c609e7374ec577",
+      "record": {
+        "domain": "character-body",
+        "id": "calib-build-025",
+        "version": "e7c609e7374ec577",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "e7c609e7374ec577",
+          "geometry": "4c53e91b6ec0264c"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "fail",
+            "detail": "23/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "c8fb81cf2774d788"
+      },
+      "recordedAt": "2026-12-07T20:08:04.722Z",
+      "report": "../../../tmp/claude-0/-home-user-future-archive-engine/8011c6cc-da45-5c1f-a321-dd4d9790a8a6/scratchpad/calib/out/calib-build-025/report.json"
+    },
+    {
+      "key": "character-body/calib-build-050@f83c00f49ed25858",
+      "record": {
+        "domain": "character-body",
+        "id": "calib-build-050",
+        "version": "f83c00f49ed25858",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "f83c00f49ed25858",
+          "geometry": "2bc38a1baf26b78c"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "fail",
+            "detail": "17/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "28022e4173a3e0e5"
+      },
+      "recordedAt": "2026-12-07T20:08:23.500Z",
+      "report": "../../../tmp/claude-0/-home-user-future-archive-engine/8011c6cc-da45-5c1f-a321-dd4d9790a8a6/scratchpad/calib/out/calib-build-050/report.json"
+    },
+    {
+      "key": "character-body/calib-build-075@cfbb38da48f14d25",
+      "record": {
+        "domain": "character-body",
+        "id": "calib-build-075",
+        "version": "cfbb38da48f14d25",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "cfbb38da48f14d25",
+          "geometry": "72864f225c76b1c2"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "fail",
+            "detail": "18/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "40c905471d4750e0"
+      },
+      "recordedAt": "2026-12-07T20:08:42.065Z",
+      "report": "../../../tmp/claude-0/-home-user-future-archive-engine/8011c6cc-da45-5c1f-a321-dd4d9790a8a6/scratchpad/calib/out/calib-build-075/report.json"
+    },
+    {
+      "key": "character-body/calib-build-100@5a4556a85ff471cc",
+      "record": {
+        "domain": "character-body",
+        "id": "calib-build-100",
+        "version": "5a4556a85ff471cc",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "5a4556a85ff471cc",
+          "geometry": "309a4f1eabad2828"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "fail",
+            "detail": "21/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "793734497cd81a4e"
+      },
+      "recordedAt": "2026-12-07T20:09:01.085Z",
+      "report": "../../../tmp/claude-0/-home-user-future-archive-engine/8011c6cc-da45-5c1f-a321-dd4d9790a8a6/scratchpad/calib/out/calib-build-100/report.json"
+    },
+    {
+      "key": "character-body/calib2-e2e02-b050@a8e2a972aeeaa20a",
+      "record": {
+        "domain": "character-body",
+        "id": "calib2-e2e02-b050",
+        "version": "a8e2a972aeeaa20a",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "a8e2a972aeeaa20a",
+          "geometry": "bbacae7d40cf8add"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "fail",
+            "detail": "19/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "07e629bf90e13c76"
+      },
+      "recordedAt": "2026-12-07T20:10:06.386Z",
+      "report": "../../../tmp/claude-0/-home-user-future-archive-engine/8011c6cc-da45-5c1f-a321-dd4d9790a8a6/scratchpad/calib/out/calib2-e2e02-b050/report.json"
+    },
+    {
+      "key": "character-body/calib2-f085@3fd4c4c30ab127e3",
+      "record": {
+        "domain": "character-body",
+        "id": "calib2-f085",
+        "version": "3fd4c4c30ab127e3",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "3fd4c4c30ab127e3",
+          "geometry": "89dd129a1e95dc63"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "fail",
+            "detail": "21/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "2ab8e27edca57b7c"
+      },
+      "recordedAt": "2026-12-07T20:10:24.234Z",
+      "report": "../../../tmp/claude-0/-home-user-future-archive-engine/8011c6cc-da45-5c1f-a321-dd4d9790a8a6/scratchpad/calib/out/calib2-f085/report.json"
+    },
+    {
+      "key": "character-body/calib2-h155@61c1383f6954b92f",
+      "record": {
+        "domain": "character-body",
+        "id": "calib2-h155",
+        "version": "61c1383f6954b92f",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "61c1383f6954b92f",
+          "geometry": "ac17185bdfa9b4e4"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "fail",
+            "detail": "17/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "1cc47ae89950c8dd"
+      },
+      "recordedAt": "2026-12-07T20:10:42.350Z",
+      "report": "../../../tmp/claude-0/-home-user-future-archive-engine/8011c6cc-da45-5c1f-a321-dd4d9790a8a6/scratchpad/calib/out/calib2-h155/report.json"
+    },
+    {
+      "key": "character-body/calib2-h193@196c734c7665e518",
+      "record": {
+        "domain": "character-body",
+        "id": "calib2-h193",
+        "version": "196c734c7665e518",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "196c734c7665e518",
+          "geometry": "50b037e37e5b938b"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "fail",
+            "detail": "17/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "667571098b2ca36e"
+      },
+      "recordedAt": "2026-12-07T20:10:59.558Z",
+      "report": "../../../tmp/claude-0/-home-user-future-archive-engine/8011c6cc-da45-5c1f-a321-dd4d9790a8a6/scratchpad/calib/out/calib2-h193/report.json"
+    },
+    {
+      "key": "character-body/calib2-h193b100@40e160abb7229116",
+      "record": {
+        "domain": "character-body",
+        "id": "calib2-h193b100",
+        "version": "40e160abb7229116",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "40e160abb7229116",
+          "geometry": "55780cefb88284ba"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "fail",
+            "detail": "21/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "ff6204e741054786"
+      },
+      "recordedAt": "2026-12-07T20:11:17.458Z",
+      "report": "../../../tmp/claude-0/-home-user-future-archive-engine/8011c6cc-da45-5c1f-a321-dd4d9790a8a6/scratchpad/calib/out/calib2-h193b100/report.json"
+    },
+    {
+      "key": "character-body/calib2-m020@e3dbebab31abdd0d",
+      "record": {
+        "domain": "character-body",
+        "id": "calib2-m020",
+        "version": "e3dbebab31abdd0d",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "e3dbebab31abdd0d",
+          "geometry": "4c2e1c068a93bd3a"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "fail",
+            "detail": "17/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "37821a3a7d4f9095"
+      },
+      "recordedAt": "2026-12-07T20:11:36.530Z",
+      "report": "../../../tmp/claude-0/-home-user-future-archive-engine/8011c6cc-da45-5c1f-a321-dd4d9790a8a6/scratchpad/calib/out/calib2-m020/report.json"
+    },
+    {
+      "key": "character-body/calib2-m080@dbf9d02dc035a497",
+      "record": {
+        "domain": "character-body",
+        "id": "calib2-m080",
+        "version": "dbf9d02dc035a497",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "dbf9d02dc035a497",
+          "geometry": "cfc6731d127c1e82"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "fail",
+            "detail": "19/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "eb57ccb230128fd5"
+      },
+      "recordedAt": "2026-12-07T20:11:56.383Z",
+      "report": "../../../tmp/claude-0/-home-user-future-archive-engine/8011c6cc-da45-5c1f-a321-dd4d9790a8a6/scratchpad/calib/out/calib2-m080/report.json"
+    },
+    {
+      "key": "character-body/calib2-sf100@f6192b61a345d831",
+      "record": {
+        "domain": "character-body",
+        "id": "calib2-sf100",
+        "version": "f6192b61a345d831",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "f6192b61a345d831",
+          "geometry": "8f16e9369e8b4b1e"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "fail",
+            "detail": "23/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "d808cf6ab79741c8"
+      },
+      "recordedAt": "2026-12-07T20:12:16.012Z",
+      "report": "../../../tmp/claude-0/-home-user-future-archive-engine/8011c6cc-da45-5c1f-a321-dd4d9790a8a6/scratchpad/calib/out/calib2-sf100/report.json"
     },
     {
       "key": "character-body/ctrl-face-broad-strong@2a3bf853de67b5c7",
@@ -3131,6 +3878,54 @@
       "report": "output/_characters/e2e-02-tall-heavy/abb5eb8c8b2b7558/report.json"
     },
     {
+      "key": "character-body/e2e-03-senior-petite@6e3157821739d8bd",
+      "record": {
+        "domain": "character-body",
+        "id": "e2e-03-senior-petite",
+        "version": "6e3157821739d8bd",
+        "generator": {
+          "id": "mh-skeletal",
+          "version": "1.5.0"
+        },
+        "inputs": {
+          "request": "6e3157821739d8bd",
+          "geometry": "3f23daf4823609e9"
+        },
+        "dependencies": [],
+        "provenance": {
+          "origin": "generated",
+          "assets": [
+            {
+              "id": "mh-base-mesh",
+              "licence": "FAE code; MakeHuman CC0-1.0 assets (mesh, targets, skeleton, weights), no MakeHuman code"
+            }
+          ]
+        },
+        "values": [],
+        "gates": [
+          {
+            "id": "C1",
+            "verdict": "pass",
+            "detail": "41/41"
+          },
+          {
+            "id": "C4",
+            "verdict": "pass",
+            "detail": "13/13"
+          },
+          {
+            "id": "C10",
+            "verdict": "fail",
+            "detail": "18/24"
+          }
+        ],
+        "lifecycle": "registered",
+        "fingerprint": "cc80f03d41efdfcf"
+      },
+      "recordedAt": "2026-12-07T20:00:50.386Z",
+      "report": "output/_characters/e2e-03-senior-petite/6e3157821739d8bd/report.json"
+    },
+    {
       "key": "character-body/e2e-03-senior-petite@a1885b7af2487882",
       "record": {
         "domain": "character-body",
@@ -3172,7 +3967,7 @@
             "detail": "18/24"
           }
         ],
-        "lifecycle": "registered",
+        "lifecycle": "retired",
         "fingerprint": "51a4c85ab91b122d"
       },
       "recordedAt": "2026-12-07T14:23:46.719Z",
@@ -5637,6 +6432,156 @@
       "key": "character-appearance/e2e-02@2cfe9e115998e0aa",
       "event": "recorded",
       "fingerprint": "ea7b037d16bbffdb"
+    },
+    {
+      "at": "2026-12-07T20:00:50.386Z",
+      "key": "character-body/e2e-03-senior-petite@a1885b7af2487882",
+      "event": "retired",
+      "fingerprint": "51a4c85ab91b122d"
+    },
+    {
+      "at": "2026-12-07T20:00:50.386Z",
+      "key": "character-body/e2e-03-senior-petite@6e3157821739d8bd",
+      "event": "recorded",
+      "fingerprint": "cc80f03d41efdfcf"
+    },
+    {
+      "at": "2026-12-07T20:01:16.965Z",
+      "key": "material/eye-wet@1.0.0",
+      "event": "unchanged",
+      "fingerprint": "812941e35db5bbf5"
+    },
+    {
+      "at": "2026-12-07T20:01:16.965Z",
+      "key": "material/fabric-cotton@1.0.0",
+      "event": "unchanged",
+      "fingerprint": "656e0cd191cc1a0c"
+    },
+    {
+      "at": "2026-12-07T20:01:16.965Z",
+      "key": "material/hair-cards@1.0.0",
+      "event": "unchanged",
+      "fingerprint": "e0f765cdcb30ee1f"
+    },
+    {
+      "at": "2026-12-07T20:01:16.965Z",
+      "key": "material/leather-smooth@1.0.0",
+      "event": "unchanged",
+      "fingerprint": "badb73599ec98446"
+    },
+    {
+      "at": "2026-12-07T20:01:16.965Z",
+      "key": "material/organic-specimen@1.0.0",
+      "event": "unchanged",
+      "fingerprint": "16f17b2a75ae5d37"
+    },
+    {
+      "at": "2026-12-07T20:01:16.965Z",
+      "key": "material/skin-subsurface@1.0.0",
+      "event": "unchanged",
+      "fingerprint": "63efac21d294857a"
+    },
+    {
+      "at": "2026-12-07T20:01:16.965Z",
+      "key": "material/teeth-enamel@1.0.0",
+      "event": "unchanged",
+      "fingerprint": "ceecf047f7561c93"
+    },
+    {
+      "at": "2026-12-07T20:01:16.965Z",
+      "key": "character-body/e2e-03-senior-petite@6e3157821739d8bd",
+      "event": "unchanged",
+      "fingerprint": "cc80f03d41efdfcf"
+    },
+    {
+      "at": "2026-12-07T20:01:16.965Z",
+      "key": "character-appearance/e2e-03@2e34a96149d2a4b9",
+      "event": "retired",
+      "fingerprint": "887efdec9fa60be5"
+    },
+    {
+      "at": "2026-12-07T20:01:16.965Z",
+      "key": "character-appearance/e2e-03@bf3fa4ab17ef78b2",
+      "event": "recorded",
+      "fingerprint": "b82d26836f58ff3f"
+    },
+    {
+      "at": "2026-12-07T20:07:44.678Z",
+      "key": "character-body/calib-build-000@77b2e1c4c9e70afd",
+      "event": "recorded",
+      "fingerprint": "29b5a6229166cfd5"
+    },
+    {
+      "at": "2026-12-07T20:08:04.722Z",
+      "key": "character-body/calib-build-025@e7c609e7374ec577",
+      "event": "recorded",
+      "fingerprint": "c8fb81cf2774d788"
+    },
+    {
+      "at": "2026-12-07T20:08:23.500Z",
+      "key": "character-body/calib-build-050@f83c00f49ed25858",
+      "event": "recorded",
+      "fingerprint": "28022e4173a3e0e5"
+    },
+    {
+      "at": "2026-12-07T20:08:42.065Z",
+      "key": "character-body/calib-build-075@cfbb38da48f14d25",
+      "event": "recorded",
+      "fingerprint": "40c905471d4750e0"
+    },
+    {
+      "at": "2026-12-07T20:09:01.085Z",
+      "key": "character-body/calib-build-100@5a4556a85ff471cc",
+      "event": "recorded",
+      "fingerprint": "793734497cd81a4e"
+    },
+    {
+      "at": "2026-12-07T20:10:06.386Z",
+      "key": "character-body/calib2-e2e02-b050@a8e2a972aeeaa20a",
+      "event": "recorded",
+      "fingerprint": "07e629bf90e13c76"
+    },
+    {
+      "at": "2026-12-07T20:10:24.234Z",
+      "key": "character-body/calib2-f085@3fd4c4c30ab127e3",
+      "event": "recorded",
+      "fingerprint": "2ab8e27edca57b7c"
+    },
+    {
+      "at": "2026-12-07T20:10:42.350Z",
+      "key": "character-body/calib2-h155@61c1383f6954b92f",
+      "event": "recorded",
+      "fingerprint": "1cc47ae89950c8dd"
+    },
+    {
+      "at": "2026-12-07T20:10:59.558Z",
+      "key": "character-body/calib2-h193@196c734c7665e518",
+      "event": "recorded",
+      "fingerprint": "667571098b2ca36e"
+    },
+    {
+      "at": "2026-12-07T20:11:17.458Z",
+      "key": "character-body/calib2-h193b100@40e160abb7229116",
+      "event": "recorded",
+      "fingerprint": "ff6204e741054786"
+    },
+    {
+      "at": "2026-12-07T20:11:36.530Z",
+      "key": "character-body/calib2-m020@e3dbebab31abdd0d",
+      "event": "recorded",
+      "fingerprint": "37821a3a7d4f9095"
+    },
+    {
+      "at": "2026-12-07T20:11:56.383Z",
+      "key": "character-body/calib2-m080@dbf9d02dc035a497",
+      "event": "recorded",
+      "fingerprint": "eb57ccb230128fd5"
+    },
+    {
+      "at": "2026-12-07T20:12:16.012Z",
+      "key": "character-body/calib2-sf100@f6192b61a345d831",
+      "event": "recorded",
+      "fingerprint": "d808cf6ab79741c8"
     }
   ]
 }
