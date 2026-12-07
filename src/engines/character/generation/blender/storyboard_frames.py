@@ -159,7 +159,7 @@ def main():
     import staging
 
     bg.ia = ia
-    poses = {'stand': bg.pose_stand, 'walk': bg.pose_walk, 'sit': bg.pose_sit, 'reach': bg.pose_reach, 'overhead': bg.pose_overhead, 'present': ia.reference_pose}
+    poses = {'stand': bg.pose_stand, 'walk': bg.pose_walk, 'sit': bg.pose_sit, 'reach': bg.pose_reach, 'overhead': bg.pose_overhead, 'present': bg.reference_pose}
 
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'

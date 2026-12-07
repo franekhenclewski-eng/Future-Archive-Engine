@@ -5,7 +5,7 @@
   "spec": "config/characters/e2e/e2e-03-senior-petite.json",
   "appearance": {
     "id": "e2e-03",
-    "items": ["female_casualsuit01", "shoes06", "bob01"],
+    "items": ["female_casualsuit01", "shoes06", "short02"],
     "skin": "old_caucasian_female",
     "eyes": "blue"
   },

@@ -48,9 +48,9 @@ import body_gen as bg  # noqa: E402
 
 mh = bg.mh
 ia = None  # identity_asset (P0, grounding, pose reset): imported in main, after the factory reset
-APPEARANCE_VERSION = '0.4.1'  # 0.4.1: equipment UVs (box_uv)
+APPEARANCE_VERSION = '0.5.0'  # 0.4.1: equipment UVs (box_uv); 0.5.0: P0 of generator 1.5.0 (bg.reference_pose, decision D1)
 LAYER_ORDER = ('base', 'mid', 'outer', 'shell')
-POSES = (('bind', lambda rig: None), ('stand', bg.pose_stand), ('walk', bg.pose_walk), ('sit', bg.pose_sit), ('reach', bg.pose_reach), ('overhead', bg.pose_overhead), ('present', lambda rig: ia.reference_pose(rig)))
+POSES = (('bind', lambda rig: None), ('stand', bg.pose_stand), ('walk', bg.pose_walk), ('sit', bg.pose_sit), ('reach', bg.pose_reach), ('overhead', bg.pose_overhead), ('present', lambda rig: bg.reference_pose(rig)))
 
 
 def log(*a):
@@ -970,7 +970,7 @@ def main():
     B, heads, tails, planes = sk.deform(B0, factors['axial'], factors['uniform'], factors.get('vertical'))
     rig, body, used = bg.build_objects('GenBody', B, uvs, faces, groups, body_faces, sk, heads, tails, planes, skin)
     body_faces_local = [list(p.vertices) for p in body.data.polygons]
-    ia.reference_pose(rig)
+    bg.reference_pose(rig)
     ia.acting.ground_all(rig)
     bpy.context.view_layer.update()
     ghash = bg.geometry_hash(bg.world_verts(body), body_faces_local, rig)
@@ -1315,7 +1315,7 @@ def main():
         scene.collection.objects.link(cam)
         scene.camera = cam
         # the presentation pose: P0 (arms down), so garments are seen as worn
-        ia.reference_pose(rig)
+        bg.reference_pose(rig)
         ia.acting.ground_all(rig)
         bpy.context.view_layer.update()
         top = max((body.matrix_world @ vv.co).z for vv in body.data.vertices)

@@ -17,8 +17,11 @@ import { materials as lookMaterials } from '../../../core/look/index.js';
 import { surfaceAssignment, SURFACES_VERSION, type SurfaceAssignment, type SurfaceClass } from './surfaces.js';
 
 export const APPEARANCE_SCHEMA = '0.1.0';
-/** 0.4.1: equipment parts carry a UV layer (box projection), so they can be textured (Part IV fix). */
-export const APPEARANCE_VERSION = '0.4.1';
+/**
+ * 0.4.1: equipment parts carry a UV layer (box projection), so they can be textured (Part IV fix).
+ * 0.5.0: the presentation pose is the P0 of generator 1.5.0, upper arms turned out 6° (decision D1).
+ */
+export const APPEARANCE_VERSION = '0.5.0';
 
 /** From the skin outwards. Hair is placed before headwear; a hat (shell) sits on the hair. */
 export const LAYERS = ['base', 'mid', 'outer', 'shell'] as const;

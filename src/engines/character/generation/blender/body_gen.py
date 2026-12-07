@@ -52,9 +52,25 @@ sys.path.insert(0, CYCLES_PY)
 import mh  # noqa: E402  (read_obj, read_target, asset root: unchanged, shared with the production builder)
 
 GENERATOR = 'mh-skeletal'
-GENERATOR_VERSION = '1.4.0'  # 1.1.0: C4 in the bind pose (P0 kept as poseP0), bind-pose views; 1.1.1: new and removed self-intersection pairs, named; 1.2.0: head proxies (eyes, brows, lashes, teeth, tongue) and body.blend (rig + body) for the production builder; 1.3.0: rest-shape weights smoothed at the neck-head and seat transitions (REST_SMOOTHING), rest finger segment lengths measured; 1.4.0: foot vertical scale solved to the planned ankle height (C1 ankleHeight), proxy weights non-negative (eye-to-lid C4 on e2e-03)
+GENERATOR_VERSION = '1.5.0'  # 1.1.0: C4 in the bind pose (P0 kept as poseP0), bind-pose views; 1.1.1: new and removed self-intersection pairs, named; 1.2.0: head proxies (eyes, brows, lashes, teeth, tongue) and body.blend (rig + body) for the production builder; 1.3.0: rest-shape weights smoothed at the neck-head and seat transitions (REST_SMOOTHING), rest finger segment lengths measured; 1.4.0: foot vertical scale solved to the planned ankle height (C1 ankleHeight), proxy weights non-negative (eye-to-lid C4 on e2e-03); 1.5.0: P0 with the upper arms turned out 6 degrees (reference_pose, decision D1)
 ITERATIONS = 5
 ia = None  # identity_asset (P0, poses), imported in main() once Blender is reset
+
+#: P0 of generated characters (generator 1.5.0, decision D1): identity_asset.reference_pose, which aims every arm
+#: segment straight down, then each upper arm turned out by this angle about the front axis. The straight-down P0 put
+#: the wrist under the shoulder and the hand inside the thigh, so every garment failed C5 in P0
+#: (docs/character-system/C5_P0_HAND_CONTACT.md). Skeletal measurements do not change: they are segment lengths and
+#: shoulder, hip, knee and ankle positions, none of which an upper-arm rotation moves. Production identity assets
+#: (identity_asset.py: ARCHIVE 001-003, cast[].body) keep the straight-down P0 as the rest pose they are driven from.
+P0_ARM_ABDUCTION_DEG = 6.0
+
+
+def reference_pose(rig):
+    """P0 of a generated character (see P0_ARM_ABDUCTION_DEG)."""
+    ia.reference_pose(rig)
+    for s, sign in (('L', -1.0), ('R', 1.0)):
+        ia.pose.rot(rig, f'upperarm01.{s}', (0, 1, 0), sign * P0_ARM_ABDUCTION_DEG)  # the wrist away from the body
+    bpy.context.view_layer.update()
 
 SIDES = ('L', 'R')
 LEG_UP = ('upperleg01', 'upperleg02')
@@ -567,7 +583,7 @@ def convex_hull(A):
 def measure_body(rig, body, sk, req, ia):
     """P0 joint measurements (identity_asset.measure, the fae-anthro calibration's own measurement) plus surface
     measures of the built mesh."""
-    ia.reference_pose(rig)
+    reference_pose(rig)
     ia.acting.ground_all(rig)
     bpy.context.view_layer.update()
     m = ia.measure(rig, body, {'height': req['height']})
@@ -858,7 +874,7 @@ def deformation(rig, body, P_bind, faces, labels):
     for name, fn in C10_POSES:
         ia.pose.reset(rig)
         if name == 'P0':
-            ia.reference_pose(rig)
+            reference_pose(rig)
         else:
             fn(rig)
         bpy.context.view_layer.update()
@@ -1209,7 +1225,7 @@ def solve(req, B0, uvs, faces, groups, body_faces, sk, ia, skin=None):
         clear_scene()
         B, heads, tails, planes = sk.deform(B0, axial, uniform, vertical)
         rig, body, used = build_objects('GenBody', B, uvs, faces, groups, body_faces, sk, heads, tails, planes, skin)
-        ia.reference_pose(rig)
+        reference_pose(rig)
         ia.acting.ground_all(rig)
         bpy.context.view_layer.update()
         seg = segment_measures(rig, ia)
@@ -1305,7 +1321,7 @@ def main():
     used = sorted({i for k in body_faces for i in faces[k][0]})
     labels = [sk.names[int(np.argmax(sk.W[i]))] if sk.weighted[i] else '-' for i in used]
     c10_ref = deformation(rig_ref, body_ref, P_ref_bind, body_faces_local, labels)
-    ia.reference_pose(rig_ref)
+    reference_pose(rig_ref)
     ia.acting.ground_all(rig_ref)
     bpy.context.view_layer.update()
     P_ref = world_verts(body_ref)
@@ -1317,7 +1333,7 @@ def main():
     bpy.context.view_layer.update()
     P_gen_bind = world_verts(body)
     c10 = deformation(rig, body, P_gen_bind, body_faces_local, labels)
-    ia.reference_pose(rig)
+    reference_pose(rig)
     ia.acting.ground_all(rig)
     bpy.context.view_layer.update()
     P_gen2 = world_verts(body)

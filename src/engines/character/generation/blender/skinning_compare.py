@@ -72,7 +72,7 @@ def stats(a, b):
 
 objs = [body] + garments
 copies = {o.name: truncated(o) for o in objs}
-poses = {'stand': bg.pose_stand, 'walk': bg.pose_walk, 'sit': bg.pose_sit, 'reach': bg.pose_reach, 'overhead': bg.pose_overhead, 'P0': ia.reference_pose}
+poses = {'stand': bg.pose_stand, 'walk': bg.pose_walk, 'sit': bg.pose_sit, 'reach': bg.pose_reach, 'overhead': bg.pose_overhead, 'P0': bg.reference_pose}
 res = {'character': report['id'], 'garments': [g.name[4:] for g in garments], 'objects': {}}
 for o in objs:
     c = copies[o.name]

@@ -43,7 +43,7 @@ export interface ProviderAdapter {
 export const PROVIDERS: Record<string, ProviderAdapter> = {
   'makehuman-mesh': {
     id: 'makehuman-mesh',
-    version: '1.4.0',
+    version: '1.5.0',
     categories: ['anatomy', 'rig', 'morph'],
     formats: ['obj', 'target', 'mhskel', 'mhw'],
     code: 'src/engines/character/generation/blender/body_gen.py (mh-skeletal provider)',
