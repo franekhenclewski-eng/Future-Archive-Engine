@@ -371,6 +371,13 @@ export const CastMember = z.object({
    * docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md.
    */
   body: z.string().min(1).optional(),
+  /**
+   * Optional (decision D7): repo-relative path of an appearance file (garments, shoes, hair, skin, eyes, colours from
+   * the appearance catalogue) fitted to the generated body in `body`. Needs a look approval for this exact character
+   * and appearance (D8, config/characters/look-approvals.json); refused in the protected productions.
+   * docs/character-system/PRODUCTION_APPEARANCE.md.
+   */
+  appearance: z.string().min(1).optional(),
 });
 
 export const VoiceSpec = z.object({

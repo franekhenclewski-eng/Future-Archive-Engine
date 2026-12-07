@@ -120,6 +120,25 @@ docs/character-system/STAGE2_ACCEPTANCE_CHECKLIST.md.
 - Closure docs: STAGE2_FINAL_ARCHITECTURE, STAGE2_CAPABILITY_MATRIX, STAGE2_QUALITY_GATE_STATUS, STAGE3_DEPENDENCIES,
   STAGE2_ACCEPTANCE_CHECKLIST (with a freeze proposal, not declared); the Part V e2e re-run in END_TO_END_VALIDATION.
 
+### Follow-up, 2026-12-07 (still Part II): the owner's decisions D1–D8, as recommended
+ARCHIVE 001–003 unchanged. No threshold or check changed; C11 and C15 stay open (D4 is the owner's review).
+docs/character-system/STAGE2_ACCEPTANCE_CHECKLIST.md#decision-status.
+- D1: P0 of generated characters turns each upper arm out 6° (`body_gen.reference_pose`); generator
+  `mh-skeletal@1.5.0`, appearance 0.5.0. Production identity assets keep their P0. All five e2e runs rebuilt: C5
+  passes on e2e-01 and e2e-01-field; the other three still fail C5 on upper-arm sleeve pokes (S3-2), which are
+  larger in the new P0. Storyboard F01/F05 changed, the rest pixel-identical. C5_P0_HAND_CONTACT.md#d1-applied.
+- D2: the appearance report records the pose of its sheets (`viewPose`); no substitute pose.
+- D3: opt-in dual-quaternion skinning for Three.js (`runtime/dq-skinning.ts`, GPU shader patch and CPU path), off by
+  default and unused by productions; the exchange probe reports it. p99 vs Cycles 1.0–1.3 mm (linear 3.9–6.5 mm).
+- D5: e2e-02 keeps the asset's hair colour; none invented.
+- D6: e2e-03 wears `short02` (fringe). `build`: measured against BMI and waist-to-height (`body_volume.py`,
+  read-only, 13 bodies). It is already linear and height-independent in waist-to-height, so no remapping and no new
+  spec version; the data is `BUILD_CALIBRATION` / `buildMeasures`. BUILD_CALIBRATION.md.
+- D7, D8: `cast[].appearance` in the production spec, validated, gated by the owner's look approval
+  (`config/characters/look-approvals.json`, empty; key from `character look-key`). Refused in ARCHIVE productions,
+  and refused everywhere until the production renderers draw generated clothing (S3-9), never drawn as the suit.
+  PRODUCTION_APPEARANCE.md.
+
 ## 0.10.0 — Stage 2 Part I: universal character system foundations (unreleased)
 
 Nothing renders differently and no production reads the new modules. ARCHIVE 001–003 unchanged.

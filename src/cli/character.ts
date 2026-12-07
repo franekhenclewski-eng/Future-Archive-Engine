@@ -21,7 +21,7 @@
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { characters, characterSystem } from '../engines/character/index.js';
+import { characters, characterSystem, lookApprovalKey, readAppearanceFile } from '../engines/character/index.js';
 import { generateBody, generationDir } from '../pipeline/body-generation.js';
 import { dressBody } from '../pipeline/appearance.js';
 import { runExchange } from '../pipeline/exchange.js';
@@ -221,6 +221,10 @@ else if (cmd === 'generate' && rest[0]) {
   }
 } else if (cmd === 'grasp' && rest[0] && rest[1]) {
   graspCmd(rest[0], rest[1], Number(rest[2] ?? REFERENCE_HAND));
+} else if (cmd === 'look-key' && rest[0] && rest[1]) {
+  // the key a look approval is recorded under (D8): printed for the owner, who writes the approval
+  const key = lookApprovalKey(JSON.parse(fs.readFileSync(path.resolve(rest[0]), 'utf8')), readAppearanceFile(rest[1]));
+  console.log(JSON.stringify({ character: rest[0], appearance: rest[1], key }, null, 2));
 } else if (cmd === 'legacy' && rest[0]) {
   const def = characters[rest[0]];
   if (!def) throw new Error(`unknown character ${rest[0]} (known: ${Object.keys(characters).join(', ')})`);
@@ -236,7 +240,7 @@ else if (cmd === 'generate' && rest[0]) {
     }
 } else {
   console.error(
-    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark dir>] | e2e-failures <spec.json> | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | legacy <character-id> | props [handLength] | artifacts [status|plan <key>...] [--index=<file>] | grasp-render [object...] [--out=<dir>] | storyboard <storyboard.json> [--out=<dir>] [--repeat-of=<earlier run>]',
+    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark dir>] | e2e-failures <spec.json> | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | look-key <spec.json> <appearance.json> | legacy <character-id> | props [handLength] | artifacts [status|plan <key>...] [--index=<file>] | grasp-render [object...] [--out=<dir>] | storyboard <storyboard.json> [--out=<dir>] [--repeat-of=<earlier run>]',
   );
   process.exitCode = 2;
 }

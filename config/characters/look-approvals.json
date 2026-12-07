@@ -1,0 +1,5 @@
+{
+  "schema": "0.1.0",
+  "$comment": "Look approvals (decision D8, docs/character-system/PRODUCTION_APPEARANCE.md). Written by the owner only, after reviewing a character's sheets: one record per character spec and appearance file, with the key `character look-key <spec> <appearance>` prints. A changed input or version needs a new approval.",
+  "approvals": []
+}

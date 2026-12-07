@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { applyDualQuaternionBoneTransform, rigidity } from './dq-skinning.js';
 
 export interface ProbeResult {
   meshes: number;
@@ -22,9 +23,13 @@ export interface ProbeResult {
   maxInfluences: number;
   /** positions per requested time, flattened xyz in Blender axes */
   positions: number[][];
+  /** the same with dual-quaternion skinning (opt-in mode, decision D3); empty when the bones are not rigid */
+  positionsDualQuaternion: number[][];
+  /** largest bone-matrix column deviation from unit length over the requested times */
+  boneScaleDeviation: number;
 }
 
-function skinnedPositions(mesh: THREE.SkinnedMesh): number[] {
+function skinnedPositions(mesh: THREE.SkinnedMesh, dualQuaternion = false): number[] {
   const pos = mesh.geometry.attributes.position!;
   const morphs = mesh.geometry.morphAttributes.position ?? [];
   const infl = mesh.morphTargetInfluences ?? [];
@@ -46,7 +51,8 @@ function skinnedPositions(mesh: THREE.SkinnedMesh): number[] {
         else v.addScaledVector(m.sub(base), w);
       }
     }
-    mesh.applyBoneTransform(i, v);
+    if (dualQuaternion) applyDualQuaternionBoneTransform(mesh, i, v);
+    else mesh.applyBoneTransform(i, v);
     v.applyMatrix4(mesh.matrixWorld);
     out.push(v.x, -v.z, v.y);
   }
@@ -70,10 +76,15 @@ export async function probe(glbBase64: string, times: number[]): Promise<ProbeRe
   const mixer = new THREE.AnimationMixer(scene);
   for (const clip of gltf.animations) mixer.clipAction(clip).play();
   const positions: number[][] = [];
+  const positionsDualQuaternion: number[][] = [];
+  let boneScaleDeviation = 0;
   for (const t of times) {
     mixer.setTime(t);
     scene.updateMatrixWorld(true);
-    positions.push((main as THREE.SkinnedMesh).isSkinnedMesh ? skinnedPositions(main as THREE.SkinnedMesh) : []);
+    const sk = (main as THREE.SkinnedMesh).isSkinnedMesh ? (main as THREE.SkinnedMesh) : null;
+    positions.push(sk ? skinnedPositions(sk) : []);
+    if (sk) boneScaleDeviation = Math.max(boneScaleDeviation, rigidity(sk));
+    positionsDualQuaternion.push(sk && boneScaleDeviation <= 1e-3 ? skinnedPositions(sk, true) : []);
   }
   return {
     meshes: meshes.length,
@@ -87,6 +98,8 @@ export async function probe(glbBase64: string, times: number[]): Promise<ProbeRe
     texture: mats.some((x) => !!x.map),
     maxInfluences,
     positions,
+    positionsDualQuaternion,
+    boneScaleDeviation,
   };
 }
 

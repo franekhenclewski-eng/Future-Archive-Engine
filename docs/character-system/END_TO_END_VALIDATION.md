@@ -259,6 +259,35 @@ it shares e2e-01's body, and none of the Part V changes touches equipment.
 read, both on e2e-01's own hand. F01–F06 are pixel-identical to Part IV. The contacts and clearances are in
 [STORYBOARD_TEST.md](STORYBOARD_TEST.md#part-v-object-interaction-f07-f08).
 
+## D1 re-run (generator 1.5.0, appearance 0.5.0)
+
+Run on 2026-12-07 after the owner approved decision D1: the P0 of generated characters now turns the upper arms out
+6° ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md#d1-applied)).
+
+- All five runs went to `output/_characters/e2e-d1/<id>`, each with `--reference` to its Part IV benchmark.
+- Every body and appearance was rebuilt from scratch. The generator version is part of the request hash, so nothing
+  was reused.
+- e2e-03 now wears `short02` instead of `bob01` (decision D6: the fringe over the eye).
+
+| | e2e-01 | e2e-01-field | e2e-01-helmet | e2e-02 | e2e-03 |
+| --- | --- | --- | --- | --- | --- |
+| identity fingerprint | equal | equal | equal | equal | equal |
+| body request / geometry hash | new (1.5.0) | new | new | new | new |
+| step 6 (clothing layers) | **limitation → pass**, 17/17 | **limitation → pass** | limitation, 11/17 | limitation, 24/39 (was 23) | limitation, 11/17 |
+| C5 | **fail → pass** | **fail → pass** | fail | fail | fail |
+| C10 | fail, unchanged | unchanged | unchanged | unchanged | fail; P0 self-intersections 1 706 → 666 |
+| other steps | unchanged | unchanged | unchanged | unchanged | unchanged |
+| gate | 3 pass, 1 fail (C10), 11 open | same | 2 pass, 2 fail, 11 open | same | same |
+| benchmark (step 12) | 27 Cycles views, pass | pass | pass | pass | pass |
+| wall time | 313 s | 290 s | 250 s | 280 s | 295 s |
+
+- **C5 on e2e-01-helmet, e2e-02 and e2e-03** fails on skin of the upper arm through the sleeve in every pose, P0
+  included. D1 does not address it: that is S3-2.
+- **Storyboard** (`output/storyboard-d1`, repeat of Part V):
+  - Only F01 and F05, the two P0 frames, changed. F02–F04 and F06–F08 are pixel-identical.
+  - In F01 the hands now hang clear of the thighs in both renderers. Before, the fingers were inside the trouser legs.
+    The frames were looked at.
+
 ## Defects found
 
 | Defect | Where | Status |

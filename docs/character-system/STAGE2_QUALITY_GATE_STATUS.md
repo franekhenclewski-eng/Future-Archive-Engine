@@ -10,7 +10,8 @@ The runs:
 - e2e-02 (tall, heavy, two garment layers);
 - e2e-03 (petite, age 74, stooped).
 
-Generator `mh-skeletal@1.4.0`, appearance 0.4.1. The Part V re-run is in
+Generator `mh-skeletal@1.5.0`, appearance 0.5.0: decision D1 applied, P0 of generated characters with the upper arms
+turned out 6°. The Part V re-run and the D1 re-run are in
 [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md#part-v-re-run).
 
 Statuses: **pass**, **fail**, **not measured** (no method on built geometry yet), **needs review** (a person
@@ -24,7 +25,7 @@ judges), **awaiting approval** (blocked on an owner decision), **deferred** (Sta
 | C2 anatomical plausibility | n/m | n/m | n/m | n/m | n/m | **not measured** | method planned (joint limits, mass, surface anatomy) |
 | C3 silhouette | n/m | n/m | n/m | n/m | n/m | **not measured** | method planned (matte distinctness within a cast) |
 | C4 geometry integrity | pass | pass | pass | pass | pass | **pass** | — (age 74 / small head included: e2e-03 13/13) |
-| C5 clothing fit | fail | fail | fail | fail | fail | **fail** | P0: Stage 2, awaiting approval (D1). Other poses: Stage 3 (S3-2, S3-3) |
+| C5 clothing fit | **pass** | **pass** | fail | fail | fail | **fail** (2 of 5 pass) | P0 hands fixed by D1. Upper-arm sleeve pokes in every pose, inner layer through outer: Stage 3 (S3-2, S3-3) |
 | C6 equipment placement | n/m | n/m | n/m | n/m | n/m | **not measured** | gate method planned; the e2e equipment step measures it (see below) |
 | C7 material quality | review | review | review | review | review | **needs review** | owner (sheets) |
 | C8 hands and feet | n/m | n/m | n/m | n/m | n/m | **not measured** | finger ranges and foot contact on renders planned |
@@ -36,7 +37,7 @@ judges), **awaiting approval** (blocked on an owner decision), **deferred** (Sta
 | C14 temporal consistency | n/m | n/m | n/m | n/m | n/m | **deferred** | needs animation (S3-5) |
 | C15 human review | review | review | review | review | review | **needs review** | owner (O1) |
 
-No character reaches `ready-for-review`: C5 and C10 fail on all of them.
+No character reaches `ready-for-review`: C10 fails on all of them, and C5 on three.
 
 ## Per criterion
 
@@ -65,14 +66,21 @@ No character reaches `ready-for-review`: C5 and C10 fail on all of them.
 
 ### C5: clothing structure and fit — fail
 
-- **P0, every run.** The hands are inside the thighs and the clothes over them (e2e-01: 738 hand vertices in the
-  garment, p90 13.3 mm, plus 24 forearm vertices through the cuffs; e2e-03: 2 867, p90 22.3 mm).
-  - **Root cause:** P0's definition puts the wrist under the shoulder, so the hand lands in the thigh
-    ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)).
-  - **Fix available, not applied:** turning the upper arms out by 6° clears it on all three bodies. It changes the
-    measurement pose, so it needs approval: decision **D1**.
+- **P0 hands: fixed by D1.**
+  - Before: the hands were inside the thighs and the clothes over them (e2e-01: 738 hand vertices in the garment,
+    p90 13.3 mm, plus 24 forearm vertices through the cuffs; e2e-03: 2 867, p90 22.3 mm).
+  - Root cause: P0's definition put the wrist under the shoulder ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)).
+  - The owner approved D1: generator 1.5.0 turns the upper arms out 6° in the P0 of generated characters. C5 now
+    passes on e2e-01 and e2e-01-field, where the cuffs were the only P0 failure.
+- **C5 still fails on e2e-01-helmet, e2e-02 and e2e-03, in P0 as in every other pose.** The cause there was never the
+  hands. It is skin of the upper arm through the sleeve of worksuit01 and casualsuit01.
+  - The Part V forecast ("C5 in P0 passes on e2e-01 to e2e-03") was wrong for these three runs. It was based on the
+    hand diagnostic alone.
+  - D1 makes the sleeve poke in P0 larger, close to its `stand` value. On e2e-02, worksuit01 goes from 3 to 10
+    vertices and from 7.7 to 18.1 mm; `stand` is 12 vertices, 21.0 mm.
+  - [C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md#d1-applied) has the table.
 - **Other poses (e2e-01-helmet, e2e-02, e2e-03).**
-  - Small skin pokes at the upper arm and neck: 4–9 vertices, up to 5.8 mm.
+  - Skin pokes at the upper arm and neck: 4–12 vertices, up to 21 mm (worksuit01 on e2e-02).
   - Inner layer through the outer layer on e2e-02: up to 36.8 mm in sit.
   - e2e-03's right hand into the garment hip in `stand`.
   - These are Stage 3 contact work ([STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md) S3-2, S3-3).
@@ -143,7 +151,6 @@ No character reaches `ready-for-review`: C5 and C10 fail on all of them.
 
 | Change | Effect |
 | --- | --- |
-| D1 approved (P0 revised: upper arms out 6°) | C5 in P0 passes on e2e-01 to e2e-03, by measurement. The other C5 failures remain; C10 references re-baselined |
-| D1 rejected | C5 keeps failing in P0; the limitation is documented and carried to Stage 3 (S3-2) |
+| D1 (applied) | C5 passes on e2e-01 and e2e-01-field. The upper-arm sleeve pokes keep it failing on the other three |
 | S3-1, S3-2, S3-3 done | C10 and the rest of C5 can pass without a limit change |
 | Owner review | C7, C11 and C15 move from needs review to pass or fail |

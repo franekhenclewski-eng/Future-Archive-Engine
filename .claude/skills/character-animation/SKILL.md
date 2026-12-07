@@ -38,6 +38,10 @@ spec. A film uses one through `cast[].body` (repo-relative spec path) on a chara
 spec's stature must match the character height within 5 mm, a body failing C1 or C4 is refused, C10 is reported.
 Three.js draws it only through the shared identity model. Never in ARCHIVE 001–003 (the validator refuses it);
 the test scene is `testbeds/testbed-generated-body`. docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md.
+`cast[].appearance` (clothing and hair on a generated body, decision D7) needs the owner's look approval for its exact
+inputs (`config/characters/look-approvals.json`, key from `character.ts look-key <spec> <appearance>`; never write
+one yourself). The validator refuses it until the production renderers draw generated clothing (S3-9).
+docs/character-system/PRODUCTION_APPEARANCE.md.
 
 **Stage 2 Part III tools (opt-in, outside production).** All `npx tsx src/cli/character.ts …`:
 `dress <body-dir> <appearance.json>` fits CC0 garments, hair, skin and eyes to a generated body and checks them in

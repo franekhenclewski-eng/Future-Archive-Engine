@@ -39,6 +39,11 @@ export interface ThreeProbe {
   posedErrorMm: Stats;
   /** against Blender's pose with linear skinning: what remains is the 4-influence limit and implementation */
   posedErrorMmLinear: Stats;
+  /**
+   * The opt-in dual-quaternion mode (decision D3, off in productions) against Blender's own pose: what remains is the
+   * 4-influence limit. Null when the bones are not rigid.
+   */
+  posedErrorMmDualQuaternion?: Stats;
 }
 
 function stats(v: number[]): Stats {
@@ -78,7 +83,7 @@ export function nearestMap(src: number[][], pts: number[]): { map: number[]; dis
   return { map, dist };
 }
 
-async function threeProbe(glb: string, sourceJson: string, version: string): Promise<ThreeProbe> {
+export async function threeProbe(glb: string, sourceJson: string, version: string): Promise<ThreeProbe> {
   const src = JSON.parse(fs.readFileSync(sourceJson, 'utf8')) as { rest: number[][]; pose: number[][]; poseLinear: number[][]; restFrame: number; poseFrame: number; fps: number };
   const bundle = (await build({
     configFile: false,
@@ -103,10 +108,12 @@ async function threeProbe(glb: string, sourceJson: string, version: string): Pro
       texture: boolean;
       maxInfluences: number;
       positions: number[][];
+      positionsDualQuaternion: number[][];
     };
     const [rest, pose] = r.positions as [number[], number[]];
     const { map, dist } = nearestMap(src.rest, rest);
-    const err = (ref: number[][]) => map.map((j, k) => Math.hypot(pose[3 * k]! - ref[j]![0]!, pose[3 * k + 1]! - ref[j]![1]!, pose[3 * k + 2]! - ref[j]![2]!) * 1000);
+    const err = (ref: number[][], p: number[] = pose) => map.map((j, k) => Math.hypot(p[3 * k]! - ref[j]![0]!, p[3 * k + 1]! - ref[j]![1]!, p[3 * k + 2]! - ref[j]![2]!) * 1000);
+    const poseDq = r.positionsDualQuaternion[1] ?? [];
     const threeVersion = JSON.parse(fs.readFileSync(path.join(paths.root, 'node_modules', 'three', 'package.json'), 'utf8')).version as string;
     return {
       glbFrom: version,
@@ -121,6 +128,7 @@ async function threeProbe(glb: string, sourceJson: string, version: string): Pro
       restErrorMm: stats(dist.map((d) => d * 1000)),
       posedErrorMm: stats(err(src.pose)),
       posedErrorMmLinear: stats(err(src.poseLinear)),
+      posedErrorMmDualQuaternion: poseDq.length ? stats(err(src.pose, poseDq)) : null,
     };
   } finally {
     await browser.close();

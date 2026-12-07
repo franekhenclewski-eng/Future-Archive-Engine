@@ -189,3 +189,14 @@ Part V found the cause of the P0 finding and re-checked the others. Nothing was 
 | fingers inside the trouser leg (P0) | **root cause found.** P0 aims every arm segment straight down, so the wrist is under the shoulder and the hand is in the thigh, under the skin as well as the cloth. 6° of upper-arm abduction clears it on all three e2e bodies, by measurement. It is not applied, because it changes the measurement pose: decision D1 ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)) |
 
 The decisions are in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md#decisions).
+
+## Status after the owner's decisions (D1–D8)
+
+| Issue | Status |
+| --- | --- |
+| short02 grey cap, e2e-02 hair colour | the spec gives no colour, so the asset's light ash-brown stays. None was invented (D5); the owner can name one in the run's `colours.hair` |
+| e2e-03 fringe | another cut: e2e-03 wears `short02`. Its colour is the asset's too, because e2e-03 has none in its spec (D5, D6) |
+| heavy reads broad | measured (D6): `build` is a linear waist-to-height scale, independent of height. e2e-02's broad look comes from frame 0.85, `shape.waist` +1.2 SD and its height ([BUILD_CALIBRATION.md](BUILD_CALIBRATION.md)). No spec changed |
+| fingers inside the trouser leg (P0) | **fixed by D1** (generator 1.5.0). Storyboard F01 shows the hands clear of the thighs in both renderers. The sleeve pokes at the upper arm (S3-2) remain and are slightly larger in P0 ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md#d1-applied)) |
+
+New overview: [benchmark/e2e-characters-d1.jpg](benchmark/e2e-characters-d1.jpg).

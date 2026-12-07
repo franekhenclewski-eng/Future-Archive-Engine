@@ -13,7 +13,7 @@ import { loadSeriesConfig } from '../../core/config.js';
 import type { CharacterAction, PointRef, ProductionSpec, ShotSpec } from '../../core/schema.js';
 import { buildTimeline } from '../../core/timeline.js';
 import { environments, props as propCatalog, POST_CONTROLS } from '../render/index.js';
-import { castBodyIssues, characters } from '../character/index.js';
+import { castAppearanceIssues, castBodyIssues, characters } from '../character/index.js';
 import { lensGrammar, pacing } from '../../core/style.js';
 import { critiqueSpec } from './critique.js';
 import { soundPictureIssues } from './sound-picture.js';
@@ -68,6 +68,9 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
   for (const m of spec.cast) if (!characters[m.character]) err(`cast "${m.id}" uses unknown character "${m.character}"`);
   // generated bodies (cast[].body): never in the protected productions, stature equal to the character's height
   castBodyIssues(spec, PROTECTED_PRODUCTIONS).forEach((m) => err(m));
+  // clothing and hair (cast[].appearance, D7): only with a generated body, never in the protected productions, and
+  // only with the owner's look approval (D8)
+  castAppearanceIssues(spec, PROTECTED_PRODUCTIONS).forEach((m) => err(m));
   for (const m of spec.cast.filter((c) => c.body && characters[c.character]?.cinematic))
     warn(
       `cast "${m.id}" draws generated body ${m.body}: Cycles builds it; Three.js shows it only through the shared identity model (threejs.cinematicIdentities), otherwise the procedural character is drawn`,
