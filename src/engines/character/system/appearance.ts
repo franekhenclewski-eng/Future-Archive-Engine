@@ -1,0 +1,354 @@
+/**
+ * Appearance of a generated body (experimental, opt-in; Stage 2 Part III, docs/character-system/CLOTHING_AND_APPEARANCE.md):
+ * fitted garments, shoes, headwear and hair, skin and eye materials, attachment points — layered over a body that is
+ * never changed by them.
+ *
+ * The catalog holds the CC0 MakeHuman assets pinned in scripts/fetch-makehuman.sh (`--appearance`), each with its
+ * layer and licence. A request names a body that was already generated and judged (its geometry hash), the items and
+ * the materials; src/engines/character/generation/blender/appearance_gen.py executes it and measures the result, and
+ * `appearanceChecks` judges it. Nothing here is used by a production: the spec has no field that selects an item, and
+ * ARCHIVE 001–003 keep their sealed suits.
+ *
+ * Every number that is not measured says where it comes from (PhysicalValue): the skin's scattering radii are published
+ * measurements; the layer clearances and the tolerances are estimates, to be revised from the measured results.
+ */
+import { hash16, type PhysicalValue } from '../../../core/generation/artifact.js';
+
+export const APPEARANCE_SCHEMA = '0.1.0';
+export const APPEARANCE_VERSION = '0.1.0';
+
+/** From the skin outwards. Hair is placed before headwear; a hat (shell) sits on the hair. */
+export const LAYERS = ['base', 'mid', 'outer', 'shell'] as const;
+export type Layer = (typeof LAYERS)[number];
+export type ItemKind = 'garment' | 'shoes' | 'headwear' | 'hair';
+
+export interface CatalogItem {
+  id: string;
+  kind: ItemKind;
+  layer: Layer;
+  /** MakeHuman z_depth (its own draw order; recorded, ours is `layer`) */
+  zDepth: number;
+  /** under assets/cache/makehuman/proxies */
+  mhclo: string;
+  material: { diffuse: string; normal?: string; alpha?: boolean; roughness: number };
+  /** body regions the item covers (for reports and the attachment points) */
+  covers: string[];
+  licence: 'CC0-1.0';
+  source: string;
+}
+
+const MH = 'MakeHuman 1.x system assets (makehuman-assets, CC0 since September 2020), pinned by sha256 in scripts/fetch-makehuman.sh --appearance';
+
+const item = (
+  id: string,
+  kind: ItemKind,
+  layer: Layer,
+  dir: string,
+  base: string,
+  opts: { normal?: boolean; alpha?: boolean; roughness?: number; covers: string[]; zDepth?: number; tex?: string },
+): CatalogItem => ({
+  id,
+  kind,
+  layer,
+  zDepth: opts.zDepth ?? 50,
+  mhclo: `${dir}/${id}/${id}.mhclo`,
+  material: {
+    diffuse: `${dir}/${id}/${opts.tex ?? base}_diffuse.png`,
+    ...(opts.normal ? { normal: `${dir}/${id}/${opts.tex ?? base}_normal.png` } : {}),
+    ...(opts.alpha ? { alpha: true } : {}),
+    roughness: opts.roughness ?? 0.8,
+  },
+  covers: opts.covers,
+  licence: 'CC0-1.0',
+  source: MH,
+});
+
+/** Roughness values are estimates for the look of each fabric (the mhmat files carry a Phong shininess, not a PBR value). */
+export const APPEARANCE_CATALOG: CatalogItem[] = [
+  item('female_sportsuit01', 'garment', 'base', 'clothes', 'female_sportsuit01', { normal: true, roughness: 0.6, covers: ['torso', 'arms', 'legs'] }),
+  item('female_casualsuit01', 'garment', 'mid', 'clothes', 'female_casualsuit01', { normal: true, covers: ['torso', 'arms', 'legs'] }),
+  item('female_elegantsuit01', 'garment', 'mid', 'clothes', 'female_elegantsuit01', { normal: true, roughness: 0.7, covers: ['torso', 'arms', 'legs'] }),
+  item('male_casualsuit02', 'garment', 'mid', 'clothes', 'male_casualsuit02', { normal: true, covers: ['torso', 'arms', 'legs'] }),
+  item('male_worksuit01', 'garment', 'outer', 'clothes', 'male_worksuit01', { normal: true, roughness: 0.85, covers: ['torso', 'arms', 'legs'] }),
+  item('shoes01', 'shoes', 'outer', 'clothes', 'shoes01', { normal: true, roughness: 0.5, covers: ['feet'], zDepth: 5 }),
+  item('shoes02', 'shoes', 'outer', 'clothes', 'shoes02', { roughness: 0.5, covers: ['feet'], zDepth: 5 }),
+  item('shoes06', 'shoes', 'outer', 'clothes', 'shoes06', { roughness: 0.5, covers: ['feet'], zDepth: 5 }),
+  {
+    ...item('fedora01', 'headwear', 'shell', 'clothes', 'fedora', { normal: true, roughness: 0.75, covers: ['head'] }),
+    material: { diffuse: 'clothes/fedora01/fedora_diffuse.png', normal: 'clothes/fedora01/fedora_normal.png', roughness: 0.75 },
+  },
+  item('short02', 'hair', 'base', 'hair', 'short02', { normal: true, alpha: true, roughness: 0.45, covers: ['scalp'] }),
+  item('bob01', 'hair', 'base', 'hair', 'bob01', { alpha: true, roughness: 0.45, covers: ['scalp'] }),
+  item('ponytail01', 'hair', 'base', 'hair', 'ponytail01', { alpha: true, roughness: 0.45, covers: ['scalp'] }),
+  item('afro01', 'hair', 'base', 'hair', 'afro01', { alpha: true, roughness: 0.55, covers: ['scalp'], tex: 'afro' }),
+  item('long01', 'hair', 'base', 'hair', 'long01', { alpha: true, roughness: 0.45, covers: ['scalp'] }),
+  item('braid01', 'hair', 'base', 'hair', 'braid01', { alpha: true, roughness: 0.45, covers: ['scalp'] }),
+];
+
+export const SKINS: Record<string, { diffuse: string; licence: 'CC0-1.0' }> = {
+  young_caucasian_male: { diffuse: 'skins/young_caucasian_male/young_lightskinned_male_diffuse.png', licence: 'CC0-1.0' },
+  middleage_caucasian_male: { diffuse: 'skins/middleage_caucasian_male/middleage_lightskinned_male_diffuse.png', licence: 'CC0-1.0' },
+  middleage_african_female: { diffuse: 'skins/middleage_african_female/middleage_darkskinned_female_diffuse.png', licence: 'CC0-1.0' },
+  old_asian_male: { diffuse: 'skins/old_asian_male/old_lightskinned_male_diffuse2.png', licence: 'CC0-1.0' },
+  old_caucasian_female: { diffuse: 'skins/old_caucasian_female/old_lightskinned_female_diffuse.png', licence: 'CC0-1.0' },
+  young_asian_female: { diffuse: 'skins/young_asian_female/young_lightskinned_female_diffuse3.png', licence: 'CC0-1.0' },
+};
+
+export const EYES = ['brown', 'brownlight', 'blue', 'green'] as const;
+export type EyeColour = (typeof EYES)[number];
+
+/**
+ * Skin scattering. Radii: mean free paths of Jensen et al. 2001 ("A Practical Model for Subsurface Light Transport",
+ * table 1, skin1: 3.67, 1.37, 0.68 mm for R, G, B), the common source of Cycles' skin presets. IOR 1.4: the refractive
+ * index of the epidermis (Tuchin, "Tissue Optics", ~1.40–1.44). Weight and roughness are look estimates.
+ */
+export const SKIN_OPTICS: PhysicalValue[] = [
+  { name: 'subsurfaceRadiusR', value: 3.67, unit: 'mm', source: 'literature', basis: 'Jensen et al. 2001, table 1, skin1 mean free path (red)' },
+  { name: 'subsurfaceRadiusG', value: 1.37, unit: 'mm', source: 'literature', basis: 'Jensen et al. 2001, table 1, skin1 mean free path (green)' },
+  { name: 'subsurfaceRadiusB', value: 0.68, unit: 'mm', source: 'literature', basis: 'Jensen et al. 2001, table 1, skin1 mean free path (blue)' },
+  { name: 'ior', value: 1.4, unit: '1', source: 'literature', basis: 'Tuchin, Tissue Optics: epidermis refractive index 1.40–1.44 (lower bound)' },
+  { name: 'subsurfaceWeight', value: 1, unit: '1', source: 'estimate', basis: 'full subsurface: the albedo comes from the texture; to be reviewed on renders' },
+  { name: 'roughness', value: 0.5, unit: '1', source: 'estimate', basis: 'typical skin roughness in PBR practice (0.4–0.6); to be reviewed on renders' },
+];
+
+/**
+ * Minimum gap a layer keeps to what lies under it (metres). Estimates from fabric thickness: a knit base layer ~1 mm, a
+ * shirt or trousers ~1–2 mm with drape, a work suit ~2–3 mm, a hat brim over hair more. They decide where the resolver
+ * pushes vertices out, so they are reported with every result.
+ */
+export const LAYER_CLEARANCE: Record<Layer | 'hair', PhysicalValue> = {
+  base: { name: 'clearanceBase', value: 0.0015, unit: 'm', source: 'estimate', basis: 'knit fabric ~1 mm thick plus 0.5 mm margin' },
+  mid: { name: 'clearanceMid', value: 0.003, unit: 'm', source: 'estimate', basis: 'woven shirt/trousers ~1-2 mm plus margin' },
+  outer: { name: 'clearanceOuter', value: 0.004, unit: 'm', source: 'estimate', basis: 'work suit/jacket ~2-3 mm plus margin' },
+  shell: { name: 'clearanceShell', value: 0.005, unit: 'm', source: 'estimate', basis: 'hat band over hair; stiff shell' },
+  hair: { name: 'clearanceHair', value: 0.001, unit: 'm', source: 'estimate', basis: 'hair cards rest on the scalp' },
+};
+
+/**
+ * Acceptance of a dressed result. New gates (no earlier values exist); estimates, to be revised from measured results.
+ * They never change what is accepted for a body: the body's own gates (C1, C4, C10) are judged before dressing.
+ */
+export const APPEARANCE_TOLERANCE = {
+  /** after layer resolution, no vertex of an item may lie inside what is under it */
+  insideAfterResolve: 0,
+  /** skin poking through a garment it is covered by, as a fraction of the covered skin, per pose */
+  pokeThroughFraction: 0.02,
+  /** a skin vertex this far outside the garment counts as poking through (m) */
+  pokeTolerance: 0.002,
+  /** scalp vertices with hair above them, for a hair item */
+  hairCoverage: 0.6,
+  /** hair vertices inside the head by more than 2 mm in any pose, as a fraction of the hair */
+  hairClippingFraction: 0.01,
+} as const;
+
+export interface SocketSpec {
+  id: string;
+  bone: string;
+  /** fraction along the bone, head → tail */
+  at: number;
+  /** direction to cast outwards from the bone (rig space) */
+  direction: [number, number, number];
+  purpose: string;
+}
+
+/** Data-driven attachment points: where equipment sits on whatever the character wears (the outermost surface). */
+export const SOCKETS: SocketSpec[] = [
+  { id: 'chest-badge', bone: 'spine03', at: 0.5, direction: [0, -1, 0], purpose: 'badge, ID card, chest light' },
+  { id: 'belt-right', bone: 'pelvis.R', at: 0.6, direction: [-1, 0, 0], purpose: 'holster, tool pouch' },
+  { id: 'belt-left', bone: 'pelvis.L', at: 0.6, direction: [1, 0, 0], purpose: 'radio, sample case' },
+  { id: 'back-pack', bone: 'spine03', at: 0.5, direction: [0, 1, 0], purpose: 'backpack, oxygen unit' },
+  { id: 'wrist-left', bone: 'lowerarm02.L', at: 0.95, direction: [0, -1, 0], purpose: 'wrist device' },
+  { id: 'head-top', bone: 'head', at: 0.9, direction: [0, 0, 1], purpose: 'head lamp' },
+];
+
+export interface AppearanceSpec {
+  id: string;
+  items: string[];
+  skin?: keyof typeof SKINS;
+  eyes?: EyeColour;
+  irisStudy?: boolean;
+  poses?: string[];
+  views?: { enabled?: boolean; samples?: number };
+}
+
+export interface BodyRef {
+  id: string;
+  generatorVersion: string;
+  geometryHash: string;
+  request: unknown;
+  factors: unknown;
+}
+
+export interface AppearanceRequestItem {
+  id: string;
+  kind: ItemKind;
+  layer: Layer;
+  order: number;
+  mhclo: string;
+  material: CatalogItem['material'];
+  clearance: number;
+}
+
+export interface AppearanceRequest {
+  schema: string;
+  version: string;
+  id: string;
+  body: BodyRef;
+  items: AppearanceRequestItem[];
+  skin?: { diffuse: string; subsurface: { weight: number; radiusMm: [number, number, number] }; ior: number; roughness: number };
+  eyes?: EyeColour;
+  irisStudy: boolean;
+  sockets: SocketSpec[];
+  poses: string[];
+  pokeTolerance: number;
+  views: { enabled: boolean; samples: number };
+  exportGlb: boolean;
+  requestHash?: string;
+}
+
+export function catalogItem(id: string): CatalogItem {
+  const c = APPEARANCE_CATALOG.find((x) => x.id === id);
+  if (!c) throw new Error(`unknown appearance item ${id}`);
+  return c;
+}
+
+const value = (vs: PhysicalValue[], n: string) => vs.find((v) => v.name === n)!.value;
+
+/** Problems with a spec, before anything runs: unknown items, two items on one layer of one region, two hairs. */
+export function appearanceIssues(spec: AppearanceSpec): string[] {
+  const out: string[] = [];
+  const items = spec.items.map((id) => APPEARANCE_CATALOG.find((x) => x.id === id));
+  spec.items.forEach((id, i) => {
+    if (!items[i]) out.push(`unknown item ${id}`);
+  });
+  const known = items.filter((x): x is CatalogItem => !!x);
+  if (new Set(spec.items).size !== spec.items.length) out.push('an item is listed twice');
+  if (known.filter((x) => x.kind === 'hair').length > 1) out.push('more than one hair item');
+  if (known.filter((x) => x.kind === 'shoes').length > 1) out.push('more than one pair of shoes');
+  for (const l of LAYERS) {
+    const g = known.filter((x) => x.kind === 'garment' && x.layer === l);
+    if (g.length > 1) out.push(`two garments on layer ${l}: ${g.map((x) => x.id).join(', ')}`);
+  }
+  if (spec.skin && !SKINS[spec.skin]) out.push(`unknown skin ${spec.skin}`);
+  if (spec.eyes && !EYES.includes(spec.eyes)) out.push(`unknown eye colour ${spec.eyes}`);
+  return out;
+}
+
+/** The request for appearance_gen.py. Its hash covers the body's geometry hash, so a new body is a new appearance. */
+export function appearanceRequest(spec: AppearanceSpec, body: BodyRef): AppearanceRequest {
+  const issues = appearanceIssues(spec);
+  if (issues.length) throw new Error(`appearance ${spec.id}: ${issues.join('; ')}`);
+  const items = spec.items.map(catalogItem);
+  const req: AppearanceRequest = {
+    schema: APPEARANCE_SCHEMA,
+    version: APPEARANCE_VERSION,
+    id: spec.id,
+    body,
+    items: items.map((c, i) => ({ id: c.id, kind: c.kind, layer: c.layer, order: i, mhclo: c.mhclo, material: c.material, clearance: LAYER_CLEARANCE[c.kind === 'hair' ? 'hair' : c.layer].value })),
+    ...(spec.skin
+      ? {
+          skin: {
+            diffuse: SKINS[spec.skin]!.diffuse,
+            subsurface: {
+              weight: value(SKIN_OPTICS, 'subsurfaceWeight'),
+              radiusMm: [value(SKIN_OPTICS, 'subsurfaceRadiusR'), value(SKIN_OPTICS, 'subsurfaceRadiusG'), value(SKIN_OPTICS, 'subsurfaceRadiusB')],
+            },
+            ior: value(SKIN_OPTICS, 'ior'),
+            roughness: value(SKIN_OPTICS, 'roughness'),
+          },
+        }
+      : {}),
+    ...(spec.eyes ? { eyes: spec.eyes } : {}),
+    irisStudy: spec.irisStudy ?? false,
+    sockets: SOCKETS,
+    poses: spec.poses ?? ['stand', 'walk', 'sit', 'reach', 'overhead'],
+    pokeTolerance: APPEARANCE_TOLERANCE.pokeTolerance,
+    views: { enabled: spec.views?.enabled ?? true, samples: spec.views?.samples ?? 32 },
+    exportGlb: true,
+  };
+  req.requestHash = appearanceRequestHash(req);
+  return req;
+}
+
+/** Hash of what decides the geometry: the body, the items and their clearances, the poses (not the views). */
+export function appearanceRequestHash(req: AppearanceRequest): string {
+  const { requestHash: _h, views: _v, irisStudy: _i, ...rest } = req;
+  return hash16({ ...rest, body: { id: req.body.id, generatorVersion: req.body.generatorVersion, geometryHash: req.body.geometryHash } });
+}
+
+export interface LayerResolve {
+  before: { inside: number; withinClearance: number; maxDepthMm: number };
+  after: { inside: number; withinClearance: number; maxDepthMm: number };
+  moved: number;
+  maxMoveMm: number;
+}
+
+export interface AppearanceResult {
+  version: string;
+  requestHash?: string;
+  body: { geometryHash: string; generatorVersion: string; unchanged: boolean };
+  items: Record<
+    string,
+    {
+      kind: ItemKind;
+      layer: Layer;
+      vertices: number;
+      layerResolve: LayerResolve;
+      coveredSkinVertices: number;
+      geometryHash: string;
+      scalpCoverage?: number;
+      scalpVertices?: number;
+      clippingVertices?: number;
+    }
+  >;
+  poses: Record<string, Record<string, { pokeThrough?: number; pokeMaxMm?: number; covered?: number; clippingVertices?: number }>>;
+  sockets: Record<string, { bone: string; surface: string; position: number[]; normal: number[]; depthFromBoneMm: number } | null>;
+}
+
+export interface AppearanceCheck {
+  id: string;
+  measured: number;
+  limit: string;
+  pass: boolean;
+}
+
+/** Judge a dressed result: the body unchanged, layers resolved, no poke-through or hair clipping beyond tolerance. */
+export function appearanceChecks(req: AppearanceRequest, r: AppearanceResult): AppearanceCheck[] {
+  const t = APPEARANCE_TOLERANCE;
+  const out: AppearanceCheck[] = [];
+  out.push({
+    id: 'body.unchanged',
+    measured: r.body.geometryHash === req.body.geometryHash ? 1 : 0,
+    limit: `geometry hash ${req.body.geometryHash}`,
+    pass: r.body.geometryHash === req.body.geometryHash,
+  });
+  for (const it of req.items) {
+    const m = r.items[it.id];
+    if (!m) {
+      out.push({ id: `${it.id}.present`, measured: 0, limit: 'item in the result', pass: false });
+      continue;
+    }
+    out.push({ id: `${it.id}.inside`, measured: m.layerResolve.after.inside, limit: `= ${t.insideAfterResolve}`, pass: m.layerResolve.after.inside <= t.insideAfterResolve });
+    if (it.kind === 'hair') {
+      const cov = m.scalpCoverage ?? 0;
+      out.push({ id: `${it.id}.scalpCoverage`, measured: cov, limit: `≥ ${t.hairCoverage}`, pass: cov >= t.hairCoverage });
+    }
+    for (const [pose, row] of Object.entries(r.poses)) {
+      const p = row[it.id];
+      if (!p) continue;
+      if (it.kind === 'hair') {
+        const f = (p.clippingVertices ?? 0) / Math.max(1, m.vertices);
+        out.push({ id: `${it.id}.${pose}.clipping`, measured: Math.round(f * 1e4) / 1e4, limit: `≤ ${t.hairClippingFraction}`, pass: f <= t.hairClippingFraction });
+      } else if (p.covered) {
+        const f = (p.pokeThrough ?? 0) / p.covered;
+        out.push({ id: `${it.id}.${pose}.pokeThrough`, measured: Math.round(f * 1e4) / 1e4, limit: `≤ ${t.pokeThroughFraction}`, pass: f <= t.pokeThroughFraction });
+      }
+    }
+  }
+  return out;
+}
+
+/** Fingerprint of a dressed character's appearance, separate from the anatomy fingerprint (it depends on it). */
+export function appearanceFingerprint(req: AppearanceRequest, r: Pick<AppearanceResult, 'items'>): string {
+  return hash16({ request: req.requestHash ?? appearanceRequestHash(req), items: Object.fromEntries(Object.entries(r.items).map(([k, v]) => [k, v.geometryHash])) });
+}

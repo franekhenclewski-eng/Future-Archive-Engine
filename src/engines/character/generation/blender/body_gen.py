@@ -52,7 +52,7 @@ sys.path.insert(0, CYCLES_PY)
 import mh  # noqa: E402  (read_obj, read_target, asset root: unchanged, shared with the production builder)
 
 GENERATOR = 'mh-skeletal'
-GENERATOR_VERSION = '1.2.0'  # 1.1.0: C4 in the bind pose (P0 kept as poseP0), bind-pose views; 1.1.1: new and removed self-intersection pairs, named; 1.2.0: head proxies (eyes, brows, lashes, teeth, tongue) and body.blend (rig + body) for the production builder
+GENERATOR_VERSION = '1.3.0'  # 1.1.0: C4 in the bind pose (P0 kept as poseP0), bind-pose views; 1.1.1: new and removed self-intersection pairs, named; 1.2.0: head proxies (eyes, brows, lashes, teeth, tongue) and body.blend (rig + body) for the production builder; 1.3.0: rest-shape weights smoothed at the neck-head and seat transitions (REST_SMOOTHING), rest finger segment lengths measured
 ITERATIONS = 5
 ia = None  # identity_asset (P0, poses), imported in main() once Blender is reset
 
@@ -200,6 +200,7 @@ class Skeleton:
 
         for n in self.bones:
             visit(n)
+        self.B0 = B
         self.joint = {nm: B[ids].mean(axis=0) for nm, ids in self.skel['joints'].items()}
         self.head = {n: self.joint[b['head']] for n, b in self.bones.items()}
         self.tail = {n: self.joint[b['tail']] for n, b in self.bones.items()}
@@ -219,6 +220,9 @@ class Skeleton:
         W[self.weighted] /= s[self.weighted]
         self.W = W
         self.weights = w
+        # the weights of the rest-shape proportioning (deform, deform_points); the published weights unless a
+        # transition zone is smoothed (rest_weights)
+        self.Wd = W
 
     def transforms(self, axial, uniform):
         """Per bone: P (new head), L (3x3) such that T_b(x) = P + L (x - h_b). Uniform scale is inherited by the
@@ -255,7 +259,7 @@ class Skeleton:
         acc = np.zeros((len(idx), 3))
         X = B[idx]
         for j, n in enumerate(self.names):
-            w = self.W[idx, j]
+            w = self.Wd[idx, j]
             nz = w > 0
             if not nz.any():
                 continue
@@ -279,6 +283,24 @@ SHOULDER_BONES = ('clavicle', 'shoulder01', 'upperarm01', 'upperarm02')
 # spine and pelvis are a fixed boundary (their weights are never changed)
 SHOULDER_ZONE = SHOULDER_BONES + ('spine01', 'spine02', 'spine03', 'breast')
 SKIN_SMOOTHING = {'iterations': 20, 'alpha': 0.5, 'maxInfluences': 4}
+# transition zones of the rest-shape proportioning (rest_weights, 1.3.0). Measured on the nine benchmark and control
+# bodies (docs/character-system/C4_C10_INVESTIGATION.md): the neck zone removes bench-06's neck stretch (1.75 -> 1.53)
+# and its new teeth pairs; the seat zone removes bench-04's compressed crotch edges (0.43 -> 0.85) and halves its
+# walk and sit stretch. Uniform smoothing at the seat (0.45) and a neck zone grown by three rings (more reach
+# intersections) were measured and not taken. FAE_GEN_EXPERIMENT (JSON: restSmoothing, rigidProxies) overrides both
+# for a measured experiment and is recorded in result.json; a production request never sets it.
+REST_SMOOTHING = [
+    {'name': 'neck', 'bones': ['neck01', 'neck02', 'neck03'], 'zone': ['neck01', 'neck02', 'neck03', 'head', 'jaw', 'spine01'],
+     'iterations': 20, 'alpha': 0.5, 'metric': 'inverse-length'},
+    {'name': 'seat', 'bones': ['pelvis.L', 'pelvis.R', 'upperleg01.L', 'upperleg01.R'], 'zone': ['spine05', 'spine04', 'pelvis', 'upperleg01', 'root'],
+     'iterations': 20, 'alpha': 0.5, 'metric': 'inverse-length'},
+]
+RIGID_PROXIES = set()
+EXPERIMENT = json.loads(os.environ.get('FAE_GEN_EXPERIMENT', '{}') or '{}')
+if 'restSmoothing' in EXPERIMENT:
+    REST_SMOOTHING = EXPERIMENT['restSmoothing']
+if 'rigidProxies' in EXPERIMENT:
+    RIGID_PROXIES = set(EXPERIMENT['rigidProxies'])
 
 
 def smoothed_skin(sk, faces, body_faces, iterations, alpha, max_influences=4):
@@ -322,6 +344,60 @@ def smoothed_skin(sk, faces, body_faces, iterations, alpha, max_influences=4):
         nz = np.nonzero(Wk[:, j])[0]
         out.setdefault(bn, []).extend((int(idx[i]), float(Wk[i, j])) for i in nz)
     return {bn: vw for bn, vw in out.items() if vw}, len(idx)
+
+
+def surface_neighbours(n, faces, body_faces):
+    nbr = [set() for _ in range(n)]
+    for k in body_faces:
+        f = faces[k][0]
+        for i in range(len(f)):
+            a, b = f[i], f[(i + 1) % len(f)]
+            nbr[a].add(b)
+            nbr[b].add(a)
+    return nbr
+
+
+def rest_weights(sk, faces, body_faces, zones):
+    """Weights for the rest-shape proportioning only (the rig keeps its own skin). Linear blend skinning stretches an
+    edge by the weight gradient times the difference of the two bones' transforms; where a stretched neck meets a
+    uniformly scaled head, or a shortened pelvis meets the lower spine, the published weights change over one or two
+    rings and the edges there stretch or compress far beyond either bone's own scale. Each zone smooths the weights of
+    the vertices that carry one of its `bones` and whose dominant bone is in `zone`, grown by `grow` rings inside the
+    zone; every other vertex is a fixed boundary. No influence limit: this moves vertex positions, nothing is
+    exported as weights."""
+    W = sk.W.copy()
+    n = len(W)
+    col = {b: i for i, b in enumerate(sk.names)}
+    nbr = surface_neighbours(n, faces, body_faces)
+    dom = [sk.names[int(np.argmax(W[i]))] if sk.weighted[i] else '' for i in range(n)]
+    report = []
+    for z in zones:
+        cols = [col[b] for b in z['bones'] if b in col]
+        inzone = np.array([d in z['zone'] or d.split('.')[0] in z['zone'] for d in dom])
+        region = inzone & (W[:, cols].sum(axis=1) > 1e-3)
+        for _ in range(z.get('grow', 0)):
+            grown = region.copy()
+            for i in np.nonzero(region)[0]:
+                for j in nbr[i]:
+                    if inzone[j]:
+                        grown[j] = True
+            region = grown
+        idx = np.array([i for i in np.nonzero(region)[0] if nbr[i]])
+        rows = [np.array(sorted(nbr[i])) for i in idx]
+        # 'uniform': every neighbour counts the same (the shoulder's smoothing); 'inverse-length': a neighbour counts
+        # by 1/edge length on the shaped base, so vertices a millimetre apart end up with nearly the same weights
+        # (uniform smoothing leaves a weight step across a very short edge, which then compresses or stretches it)
+        if z.get('metric', 'uniform') == 'inverse-length':
+            k = [1.0 / np.maximum(np.linalg.norm(sk.B0[r] - sk.B0[i], axis=1), 1e-5) for i, r in zip(idx, rows)]
+            k = [x / x.sum() for x in k]
+        else:
+            k = [np.full(len(r), 1.0 / len(r)) for r in rows]
+        for _ in range(z['iterations']):
+            avg = np.array([(W[r] * kk[:, None]).sum(axis=0) for r, kk in zip(rows, k)])
+            W[idx] = (1 - z['alpha']) * W[idx] + z['alpha'] * avg
+        W[idx] /= W[idx].sum(axis=1, keepdims=True)
+        report.append({'name': z['name'], 'vertices': int(len(idx))})
+    return W, report
 
 
 def clear_scene():
@@ -524,6 +600,11 @@ def measure_body(rig, body, sk, req, ia):
             p3 = mc @ b[f'finger{i}-3.{s}'].tail
             lens[f'finger{i}'] = round((p3 - p0).length, 4)
         m.setdefault('fingers', {})[s] = lens
+        # rest bone lengths of each digit (thumb: metacarpal, proximal, distal), for the grasp engine (1.3.0)
+        segs = {}
+        for i in range(1, 6):
+            segs[f'finger{i}'] = [round(((mc @ rig.data.bones[f'finger{i}-{k}.{s}'].tail_local) - (mc @ rig.data.bones[f'finger{i}-{k}.{s}'].head_local)).length, 4) for k in (1, 2, 3)]
+        m.setdefault('fingerSegments', {})[s] = segs
     m['feet'] = sides
     m['footLength'] = round((sides['L']['footLength'] + sides['R']['footLength']) / 2, 4)
     # girths (rest of the torso only: the loop around the body axis)
@@ -897,8 +978,8 @@ def proxy_material(name, tex, colour, rough):
     return m
 
 
-def proxy_weights(sk, clo, name):
-    Wp = (sk.W[clo['refs']] * clo['w'][:, :, None]).sum(axis=1)
+def proxy_weights(sk, clo, name, W=None):
+    Wp = ((sk.W if W is None else W)[clo['refs']] * clo['w'][:, :, None]).sum(axis=1)
     s = Wp.sum(axis=1, keepdims=True)
     if (s[:, 0] < 1e-9).any():
         raise RuntimeError(f'proxy {name}: {int((s[:, 0] < 1e-9).sum())} vertices reference unweighted base vertices')
@@ -912,7 +993,10 @@ def proxy_positions(B0, sk, clo, name, factors):
     from body-wide vertex pairs, so a broad-shouldered body pushed the eyes through the lids. Moving the fitted points
     by the barycentric displacement of their reference vertices instead was tried for 1.2.0 and gave 8-116 new
     eye-to-lid pairs: it does not scale the offsets with the head.)"""
-    return sk.deform_points(fit_proxy(B0, clo), proxy_weights(sk, clo, name), factors['axial'], factors['uniform'])
+    Wp = proxy_weights(sk, clo, name, sk.Wd)
+    if name in RIGID_PROXIES:
+        Wp = np.repeat(Wp.mean(axis=0, keepdims=True), len(Wp), axis=0)
+    return sk.deform_points(fit_proxy(B0, clo), Wp, factors['axial'], factors['uniform'])
 
 
 def build_proxies(B0, sk, rig, which, factors):
@@ -1139,6 +1223,9 @@ def main():
     B0, uvs, faces, groups, body_faces, body_ids, applied, surface = shaped_base(req)
     stages['shape'] = round(time.time() - t0, 2)
     sk = Skeleton(B0)
+    rest = None
+    if REST_SMOOTHING:
+        sk.Wd, rest = rest_weights(sk, faces, body_faces, REST_SMOOTHING)
     t1 = time.time()
     sm = SKIN_SMOOTHING
     skin, smoothed_vertices = smoothed_skin(sk, faces, body_faces, sm['iterations'], sm['alpha'], sm['maxInfluences'])
@@ -1221,6 +1308,8 @@ def main():
         'blender': bpy.app.version_string, 'requestHash': req.get('requestHash'),
         'id': req.get('id'), 'appliedTargets': applied, 'surfaceTargets': surface, 'factors': factors, 'solverErrorsMm': hist,
         'skin': {**SKIN_SMOOTHING, 'zone': list(SHOULDER_ZONE), 'smoothedVertices': smoothed_vertices},
+        'restWeights': {'zones': REST_SMOOTHING, 'smoothed': rest, 'rigidProxies': sorted(RIGID_PROXIES)},
+        'experiment': EXPERIMENT or None,
         'measurements': meas, 'integrity': integ, 'deformation': {'generated': c10, 'reference': c10_ref}, 'geometryHash': ghash, 'proxyHash': phash,
         'proxies': sorted(proxies),
         'files': {'glb': 'body.glb', 'glbBytes': os.path.getsize(glb), 'blend': 'body.blend', 'blendObjects': [rig.name, body.name], 'views': views},

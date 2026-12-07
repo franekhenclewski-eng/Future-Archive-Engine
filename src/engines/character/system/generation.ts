@@ -37,7 +37,7 @@ export interface BodyProvider {
 export const BODY_PROVIDERS: Record<string, BodyProvider> = {
   'mh-skeletal': {
     id: 'mh-skeletal',
-    version: '1.2.0',
+    version: '1.3.0',
     blenderRole: 'generation',
     script: 'src/engines/character/generation/blender/body_gen.py',
     capabilities: ['macro', 'skeleton', 'shape', 'face', 'hands', 'asymmetry'],
