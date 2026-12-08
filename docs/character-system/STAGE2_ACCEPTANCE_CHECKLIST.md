@@ -1,8 +1,9 @@
 # Stage 2 acceptance checklist
 
-Stage 2 Part V. This page is for the owner's final acceptance of Stage 2:
+Final Part V (end of Stage 2). This page is for the owner's final acceptance of Stage 2:
 
-- the 33 completion criteria of the Part V brief, each with its status and evidence;
+- the verdict of the agent;
+- the 33 acceptance criteria of the final Part V brief, each with its status and evidence;
 - the decisions only the owner can take;
 - the visual review package;
 - a proposal for freezing Stage 2. It is a proposal: **the freeze is not declared**.
@@ -17,49 +18,72 @@ Four things are reported separately:
 A system that runs is not a passed gate: C5 and C10 fail on every e2e character
 ([STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md)).
 
-## Completion criteria
+## Verdict
+
+**READY WITH DOCUMENTED STAGE 3 DEPENDENCIES**
+
+What this verdict means:
+
+- Every criterion below is met or documented with a measured cause.
+- The open defects have a component, a fix and a regression check in
+  [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md):
+  - C5 fails on three of five runs (S3-2, S3-3);
+  - C10 fails on all five (S3-1);
+  - the wrist device is in contact in `present` (S3-4);
+  - teeth touch the lips on e2e-03 (S3-7).
+
+  None of them was hidden, and no limit was changed.
+
+It is not "READY FOR STAGE 2 FINAL ACCEPTANCE", because C5 and C10 do not pass. It is not "NOT READY FOR CLOSURE",
+because no Stage 2 deliverable is missing and every failure has a measured cause outside Stage 2's scope (correctives,
+contact correction, facial rig).
+
+**This is the agent's verdict, not acceptance.** C7, C11 and C15 wait for the owner (D4), and the freeze below is a
+proposal.
+
+## Acceptance criteria (final Part V)
 
 Statuses:
 
-- **done**: verified in Part V, with the evidence named;
+- **done**: verified in the final Part V runs, with the evidence named;
 - **done, open item**: verified, with a known item that is documented and classified;
-- **not done**: say why.
+- **not done**: with the reason.
 
 | # | Criterion | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | Repository and GitHub state verified | done | branch `claude/modest-carson-vnzd41`, synced with origin; CI on the pushed commit (Part V report, section A); webhook delivery unverified (HTTP 403 from the proxy) |
-| 2 | Part IV audited | done | [STAGE2_CAPABILITY_MATRIX.md](STAGE2_CAPABILITY_MATRIX.md#part-iv-objectives-re-audited-in-part-v): one wiring defect found and fixed (C9), one renderer defect found and fixed (white props) |
-| 3 | Canonical pipeline documented | done | [STAGE2_FINAL_ARCHITECTURE.md](STAGE2_FINAL_ARCHITECTURE.md) |
-| 4 | Identity preserved across stages | done | identity = hash(id, body, head); equal across appearance versions and the Part V re-run ([END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md#part-v-re-run)) |
-| 5 | Anatomy, clothing, hair, materials, equipment integrate | done, open item | e2e steps 2–7 on five runs (D1 re-run); C5 passes on two, fails on three (S3-2, S3-3) |
-| 6 | Three.js appearance path works | done, open item | [THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md); storyboard F01–F08 in Three.js; linear skinning by default, dual quaternions opt-in (D3) |
-| 7 | Blender/Cycles intact | done | the storyboard's F01–F06 repeat with identical pixels; e2e Cycles steps pass |
-| 8 | Renderer limitations documented with evidence | done | [THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md), [SKINNING_STRATEGY_O5.md](SKINNING_STRATEGY_O5.md#part-v-evaluation-what-dual-quaternions-in-threejs-would-leave-over) |
-| 9 | Object attachment and static grasp work | done | storyboard F07 (carry) and F08 (read) on the character's own hand, contacts measured ([STORYBOARD_TEST.md](STORYBOARD_TEST.md#part-v-object-interaction-f07-f08)); grasp views for six categories |
-| 10 | Presentation and measurement poses separated | done | [STAGE2_FINAL_ARCHITECTURE.md](STAGE2_FINAL_ARCHITECTURE.md#poses-measurement-presentation-animation); storyboard poses are named per frame |
-| 11 | P0 remains in QC | done | P0 is still among the appearance check poses and the C10 poses; no check was removed |
-| 12 | P0 hand penetration corrected, or documented with a justification and a classification | done | **corrected** by D1 (owner-approved; generator 1.5.0): 0 hand vertices in skin, at most 1 in a garment, on all three bodies; F01 checked by eye ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md#d1-applied)) |
-| 13 | C4 re-evaluated, including age 74 and a small head | done | e2e-03: 13/13 |
-| 14 | C5 re-evaluated without weaker limits | done | after D1: passes on e2e-01 and e2e-01-field, fails on three (upper-arm sleeve pokes); limits unchanged |
-| 15 | C10 still measured, limits unchanged | done | fails on all five runs, limits unchanged (S3-1) |
-| 16 | Clothing and appearance regression tests pass, or failures documented | done | `tests/appearance.test.ts`, `tests/surfaces.test.ts`; the full suite in the Part V report |
-| 17 | Identities and fingerprints consistent | done | [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md#part-v-re-run) |
-| 18 | E2E pipeline verified | done | four e2e runs repeated in Part V; all five rebuilt for D1 |
-| 19 | Storyboard preserved and updated | done | F07 and F08 added; after D1 only the P0 frames F01 and F05 changed; sheet `storyboard-test.jpg` |
-| 20 | Cycles and Three.js outputs available | done | every storyboard frame and e2e appearance in both renderers |
-| 21 | Reproducibility verified | done | storyboard pixel repeat; e2e re-run against Part IV |
-| 22 | E2E characters re-evaluated | done | [STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md) |
-| 23 | Stage 3 dependencies documented | done | [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md) |
-| 24 | Asset ecosystem traceable | done | [ASSET_PROVENANCE.md](ASSET_PROVENANCE.md); index records carry provenance |
-| 25 | Artefact index verified, not rebuilt | done | the index code is unchanged; the re-run reuses its records |
-| 26 | Documentation matches the implementation | done | this page, the matrix, the architecture page; `tests/docs.test.ts` checks paths and links |
-| 27 | Visual review material prepared | done | [the package below](#visual-review-package) |
-| 28 | C11 and C15 not accepted without the owner | done | both are needs review |
-| 29 | No approved production content modified | done | ARCHIVE 001–003 and their specs are unchanged |
-| 30 | No limits weakened | done | no limit in `gate.ts`, the appearance checks or C10 changed |
-| 31 | Tests and CI reported accurately | done | the Part V report |
-| 32 | Branch clean and synced | done | the Part V report |
-| 33 | The report separates technical completion, gate status, production readiness, Stage 3 and approval | done | this page and the Part V report |
+| 1 | Repository and GitHub verified | done | branch `claude/modest-carson-vnzd41`, synced with origin; CI on the final commit (final report, section A). Webhook delivery stays **unverified** (HTTP 403 from the proxy) |
+| 2 | Part IV audited | done | [STAGE2_CAPABILITY_MATRIX.md](STAGE2_CAPABILITY_MATRIX.md#part-iv-objectives-re-audited-in-part-v) |
+| 3 | Architecture evaluated against alternatives | done | [STAGE2_TECHNOLOGY_AUDIT.md](STAGE2_TECHNOLOGY_AUDIT.md): eleven candidates with licences. Blender Human Base Meshes were downloaded, measured and rendered against FAE |
+| 4 | Best solution selected | done | the FAE generator stays; HBM is a CC0 reference and component source; AGPL and non-commercial candidates rejected; migration rule ([STAGE2_TECHNOLOGY_AUDIT.md](STAGE2_TECHNOLOGY_AUDIT.md#decision-and-migration-policy)) |
+| 5 | Generation contract documented | done | [STAGE2_FINAL_ARCHITECTURE.md](STAGE2_FINAL_ARCHITECTURE.md), with the quality-evaluation section |
+| 6 | Anatomy validated | done, open item | C1 41/41 and C4 13/13 on all five runs; C10 fails (S3-1) |
+| 7 | Static head and face validated | done, open item | head close-ups at 85 mm under six lights (framed on head and jaw skin); `eyes.visible` passes on every face that is not behind a visor. Teeth touch the lips on e2e-03 (14 triangles, as in its reference head: S3-7) |
+| 8 | Skin and eye materials validated | done, open item | `skin.clipped`, `skin.crushed`, `skin.saturation` pass on every run. The brown iris reads red-brown (asset; owner decision); light skin turns pale under the cinematic key (saturation 0.14–0.15, judged, not flagged) |
+| 9 | Hair validated | done, open item | scalp coverage and clipping pass; development colours on e2e-02 and e2e-03 (§8, §24.2). Card-edge cracks at the ponytail crown are an asset limitation (S3-8). The alpha-bleed experiment was rejected (§19) |
+| 10 | Hands validated | done, open item | left-hand close-ups at six lights on every run; `hands.contact` measured: 15 wrist and cuff vertices (e2e-01, -field), 134 hand vertices at the hip in `stand` (e2e-03), S3-2. The depth is quoted only where it is a hand depth (Part V fix, tested) |
+| 11 | Clothing validated | done, open item | C5 passes on e2e-01 and -field. It fails on three runs: sleeve and collar pokes, and the inner layer through the outer on e2e-02 (124 vertices, 36.8 mm in sit). Cause measured ([C5_SLEEVE_CONTACT.md](C5_SLEEVE_CONTACT.md)); S3-2, S3-3 |
+| 12 | Equipment validated | done, open item | belt radio clear in all seven poses after the socket change (was 21.7 mm in); wrist device 1 vertex, 3.14 mm in `present` (S3-4); helmet clears the head by 12.0 mm, visor 20.6 mm from the face |
+| 13 | Identity preserved | done | identity fingerprints equal to D1 on all five runs; bodies reused by request hash ([STAGE2_E2E_VALIDATION.md](STAGE2_E2E_VALIDATION.md)) |
+| 14 | Renderer compatibility measured | done | final storyboard, ten frames in Cycles and Three.js: mean abs Δ 3.3–20.2, luminance Three.js / Cycles 0.67–1.00. The side light is darker in Three.js ([STORYBOARD_TEST.md](STORYBOARD_TEST.md#final-part-v)) |
+| 15 | Cycles preserved | done | e2e step 12 passes on five runs; the storyboard repeat ([STORYBOARD_TEST.md](STORYBOARD_TEST.md#final-part-v)) |
+| 16 | Three.js preserved | done | every storyboard frame drawn; e2e step 13 (GLB probe). Linear skinning stays the default; dual quaternions opt-in only (D3) |
+| 17 | Static grasp preserved | done | the grasp solver is unchanged since Part IV. Six-category views: [grasp-views.jpg](grasp-views.jpg). The tablet read hold in F09 and F10 of the final storyboard, in both renderers |
+| 18 | P0 and C5 honestly evaluated | done | P0 is still in QC; the limits are unchanged; C5 fails where it fails ([STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md)) |
+| 19 | C10 honestly evaluated | done | fails on all five runs, 18/24 or 20/24 poses; limits unchanged |
+| 20 | All of C1–C15 reported | done | [STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md#audit-23): status, measurement, regression coverage, limitations, closure relevance, Stage 3, owner |
+| 21 | Visual-quality benchmarks created | done | seven distances × six lights, ID masks, checks A–G, defects with component, fix and status ([STAGE2_VISUAL_QUALITY_REPORT.md](STAGE2_VISUAL_QUALITY_REPORT.md)) |
+| 22 | Multi-character regression | done | five runs against their earlier benchmarks: 27/27, 22/27, 27/27, 22/27, 10/27 shots unchanged, each change explained ([STAGE2_E2E_VALIDATION.md](STAGE2_E2E_VALIDATION.md)) |
+| 23 | E2E production test | done, open item | fourteen steps on five runs. e2e-02 step 10 is a correct refusal (raised arms reach 2.38 m under the run's 2.20 m ceiling) |
+| 24 | Storyboard test | done | full, medium, close-up, clothing, equipment and object interaction, under studio, side and low-key light; no ARCHIVE content ([STORYBOARD_TEST.md](STORYBOARD_TEST.md#final-part-v)) |
+| 25 | Reproducibility | done | bodies and identities reused by hash; e2e-01 and -helmet rendered 27/27 unchanged after a re-dress; the storyboard repeat |
+| 26 | Licences and provenance | done | no asset was added to the repository in Part V. HBM is CC0, verified from its metadata, and not committed. AGPL candidates were rejected ([ASSET_PROVENANCE.md](ASSET_PROVENANCE.md)) |
+| 27 | Stage 3 dependencies | done | [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md), updated with the final Part V findings |
+| 28 | Architecture docs updated | done | [STAGE2_FINAL_ARCHITECTURE.md](STAGE2_FINAL_ARCHITECTURE.md), [STAGE2_CAPABILITY_MATRIX.md](STAGE2_CAPABILITY_MATRIX.md) |
+| 29 | Visual-review package | done | [the package below](#visual-review-package) |
+| 30 | No approved production content modified | done | `projects/` and the ARCHIVE 001–003 specs have no change since the start of Part V (`git diff`) |
+| 31 | No thresholds weakened | done | `gate.ts` unchanged; the appearance check tolerances unchanged; the new image limits are new checks, not relaxed ones |
+| 32 | Branch clean and synced | done | final report, section A |
+| 33 | Final report | done | the final report (Polish, sections A–L) |
 
 ## Decisions
 
@@ -91,7 +115,7 @@ prepared it and did not decide it.
 | D2 | **applied as a policy**: no substitute pose. Every appearance report records the pose of its sheets (`viewPose`); the storyboard names a pose per frame | `appearance_gen.py` |
 | D3 | **applied as an opt-in flag, off**: dual-quaternion skinning in Three.js, measured p99 1.0–1.3 mm against Cycles (linear: 3.9–6.5 mm). Not used by any production | [SKINNING_STRATEGY_O5.md](SKINNING_STRATEGY_O5.md#d3-the-opt-in-dual-quaternion-path) |
 | D4 | **waiting for the owner**: C11 and C15 stay needs review. The agent cannot accept them. The package below is updated for generator 1.5.0 | [Visual review package](#visual-review-package) |
-| D5 | **asset colour kept**: e2e-02 has no hair colour in its spec, so the asset's light ash-brown is used. No colour was invented. If the owner names one, it goes into the run spec's `colours.hair` | `config/characters/e2e/runs/e2e-02.json` |
+| D5 | **asset colour kept in D1; development colour in the final Part V.** The final brief (§8, §24.2) lets the agent choose hair colours for development and benchmark characters: e2e-02 has `#2a1d16` and e2e-03 `#b5afa8` in their run specs. These are not production specifications and not the owner's artistic approval. The owner can name others | `config/characters/e2e/runs/e2e-02.json`, `e2e-03.json` |
 | D6 | **fringe: another cut** (e2e-03 now wears `short02`). **`build`: measured** against BMI and waist-to-height. It is already a linear, height-independent waist-to-height scale, so a remapping would change nothing, and no new spec version was made. The broad look of e2e-02 comes from frame, `shape.waist` and height | [BUILD_CALIBRATION.md](BUILD_CALIBRATION.md) |
 | D7 | **contract applied, drawing not built**: `cast[].appearance` in the production spec, validated; the production renderers do not draw it yet (S3-9), so it is refused rather than drawn as the suit | [PRODUCTION_APPEARANCE.md](PRODUCTION_APPEARANCE.md) |
 | D8 | **gate applied**: an appearance needs the owner's look approval for its exact inputs (`config/characters/look-approvals.json`, empty) | [PRODUCTION_APPEARANCE.md](PRODUCTION_APPEARANCE.md#look-approval-d8) |

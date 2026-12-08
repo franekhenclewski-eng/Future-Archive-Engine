@@ -201,3 +201,76 @@ Results (2026-12-07, same set-up as above): Cycles 78.5 s for eight frames, Thre
 - **F08.** The board lies on the fingers. The palm is 30 mm below it (the contract's measured gap: the fingers carry
   the board). The screen faces up and towards the character.
 - **Not checked visually at this size:** contact of the individual finger pads.
+
+## Final Part V
+
+### Spec
+
+[`storyboard-part5.json`](../../testbeds/testbed-character-storyboard/storyboard-part5.json), on e2e-01-field (the
+run with equipment), with these settings:
+
+- appearance fingerprint `57f02f70a935d65c`, identity `dc41fdc78a4ef259`;
+- 432 × 768, 32 samples;
+- Blender 5.0.1, Three.js 0.187.0, 4 vCPU.
+
+The frames are development content: no ARCHIVE character, set or line.
+
+Command:
+
+```bash
+npx tsx src/cli/character.ts storyboard testbeds/testbed-character-storyboard/storyboard-part5.json --out=output/storyboard-p5f --e2e=output/_characters/e2e-p5f/e2e-01-field/e2e-report.json
+```
+
+### Frames
+
+| Frame | Pose, framing, lens | Light | Hold | mean abs Δ (8-bit) | luminance Three.js / Cycles | Cycles |
+| --- | --- | --- | --- | --- | --- | --- |
+| F01 | stand, full, 35 mm | studio | — | 6.22 | 0.960 | 7.2 s |
+| F02 | stand, full, 35 mm | side | — | 14.42 | 0.804 | 6.7 s |
+| F03 | walk, medium, 50 mm | studio | — | 6.05 | 0.989 | 7.7 s |
+| F04 | stand, close, 85 mm | studio | — | 3.25 | 1.000 | 9.9 s |
+| F05 | stand, close, 85 mm | side | — | 18.13 | 0.779 | 9.6 s |
+| F06 | stand, close, 85 mm | low-key | — | 4.44 | 0.930 | 9.2 s |
+| F07 | stand, clothing detail, 85 mm | studio | — | 8.15 | 0.990 | 8.4 s |
+| F08 | stand, equipment detail (belt radio), 85 mm | side | — | 20.19 | 0.667 | 6.4 s |
+| F09 | stand, medium, 50 mm | studio | tablet read | 5.86 | 0.993 | 8.7 s |
+| F10 | stand, medium, 50 mm | low-key | tablet read | 5.54 | 0.962 | 11.7 s |
+
+Cycles took 92.5 s for the ten frames and Three.js 53.4 s. Sheet: [storyboard-part5.jpg](storyboard-part5.jpg), the
+Cycles row over the Three.js row.
+
+### Findings
+
+- **Renderers agree under the studio and low-key lights.** Mean abs Δ is 3.3–8.2, and luminance is within 7 %.
+- **The side light is darker in Three.js.** F02, F05 and F08 come out 20–33 % darker. A single hard lamp at 90°
+  leaves the far half of the frame to the world light and to bounce light. Cycles traces the bounce; Three.js has
+  only its ambient term. This is a renderer difference, not a character defect. It is the C12/C13 work that Stage 3
+  starts with.
+- **Hair.**
+  - Under low-key light (F06), the ponytail's crown shows light gaps between hair cards in Cycles. This is the card
+    layering of the CC0 asset (S3-8).
+  - In Three.js the hairline is jagged, because the hair cards are alpha-tested there
+    ([THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md)).
+- **Equipment (F08).** The radio sits behind the hip on the rear-side belt socket, clear of the suit.
+- **Object interaction (F09, F10).** The tablet lies on the left hand in the read grip in both renderers, and it
+  holds in the low-key light.
+- **Clothing detail (F07).** The sleeve stripe, the shoulder seam and the hair over the shoulder read the same in both
+  renderers.
+
+These are the agent's notes from the sheet. They are not the owner's review.
+
+### Repeat
+
+The Part IV–V storyboard ([`storyboard.json`](../../testbeds/testbed-character-storyboard/storyboard.json), eight
+frames) was run again on e2e-01 from the final Part V e2e run, and compared with the D1 run:
+
+```bash
+npx tsx src/cli/character.ts storyboard testbeds/testbed-character-storyboard/storyboard.json --out=output/storyboard-p5f-repeat --repeat-of=output/storyboard-d1 --e2e=output/_characters/e2e-p5f/e2e-01/e2e-report.json
+```
+
+- **Identical pixels in all eight Cycles frames** (F01–F08). The file bytes differ, because Cycles writes render
+  times into PNG text chunks.
+- The e2e-01 appearance has a new fingerprint: the socket table is part of every appearance request. e2e-01 wears no
+  belt equipment, so the picture cannot change, and it did not.
+- The renderer comparison is the same as in D1 (mean abs Δ 3.1–7.6, luminance 0.96–1.02).
+- Cycles took 64.6 s, Three.js 41.7 s.
