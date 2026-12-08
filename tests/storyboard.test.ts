@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { classifyRepeat, loadStoryboard, Storyboard, storyboardIssues } from '../src/pipeline/storyboard-test.js';
+import { classifyRepeat, loadStoryboard, Storyboard, STORYBOARD_LIGHTS, storyboardIssues } from '../src/pipeline/storyboard-test.js';
+import { COMPARE_LIGHT } from '../src/pipeline/appearance-compare.js';
+import { lensGrammar } from '../src/core/style.js';
 
 const FILE = 'testbeds/testbed-character-storyboard/storyboard.json';
 
@@ -45,5 +47,27 @@ describe('storyboard dev test', () => {
       { id: 'F05', cyclesSha256: 'e', cyclesPixelSha256: 'p5' }, // not in the earlier run
     ];
     expect(classifyRepeat(prev, cur)).toEqual({ identicalPixels: ['F01', 'F02'], identicalBytes: ['F01'], compare: ['F03', 'F04'], missing: ['F05'] });
+  });
+
+  it('Part V storyboard: every required shot type under more than one light, lenses in the lens grammar', () => {
+    const sb = loadStoryboard('testbeds/testbed-character-storyboard/storyboard-part5.json');
+    expect(new Set(sb.frames.map((f) => f.framing))).toEqual(new Set(['full', 'medium', 'close', 'clothing', 'equipment']));
+    expect(sb.frames.some((f) => f.hold)).toBe(true);
+    expect(new Set(sb.frames.map((f) => f.light ?? 'studio')).size).toBeGreaterThan(1);
+    // P0 is the measurement pose, not a presentation pose
+    expect(sb.frames.every((f) => f.pose !== 'present')).toBe(true);
+    const size: Record<string, string> = { full: 'wide', medium: 'medium', close: 'close', clothing: 'insert', equipment: 'insert' };
+    for (const f of sb.frames) {
+      const [lo, hi] = lensGrammar[size[f.framing]!]!;
+      expect(f.lens, f.id).toBeGreaterThanOrEqual(lo);
+      expect(f.lens, f.id).toBeLessThanOrEqual(hi);
+    }
+  });
+
+  it('a frame without a light keeps the comparison light, so the earlier frames render as before', () => {
+    expect(STORYBOARD_LIGHTS.studio).toBe(COMPARE_LIGHT);
+    expect(loadStoryboard(FILE).frames.every((f) => f.light === undefined)).toBe(true);
+    const raw = { ...loadStoryboard(FILE) } as Record<string, unknown>;
+    expect(Storyboard.safeParse({ ...raw, frames: [{ id: 'F01', beat: '', pose: 'stand', framing: 'full', azimuth: 0, lens: 35, light: 'disco' }] }).success).toBe(false);
   });
 });

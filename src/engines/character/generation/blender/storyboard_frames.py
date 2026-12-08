@@ -7,7 +7,8 @@ request.json (src/pipeline/storyboard-test.ts): the dressed character (`model`, 
 appearance_gen.py), the set's surfaces (Principled inputs of look-library presets), the light (one sun of strength =
 irradiance and a uniform world, as the comparison views), the render size and samples, and the frames. Each frame: a
 pose of the rig (body_gen.py's C10 poses, or `present` = P0), staging props (staging.py), a framing (full, medium,
-close) and a camera (azimuth and elevation around the target, focal length in mm on a 36 mm sensor across the
+close; Part V: clothing = the left sleeve and shoulder seam, equipment = the first worn part), its light (`lightSpec`,
+Part V; the request's `light` when absent) and a camera (azimuth and elevation around the target, focal length in mm on a 36 mm sensor across the
 frame's height: a vertical 9:16 frame).
 
 Per frame it writes <out>/cycles/<id>.png (Cycles, Standard view transform, no tone mapping, as the Three.js side),
@@ -201,9 +202,30 @@ def main():
     scene.collection.objects.link(cam)
     scene.camera = cam
 
+    def set_light(L):
+        world.node_tree.nodes['Background'].inputs['Color'].default_value = (*L['world'], 1)
+        sun_d.energy = L['irradiance']
+        sun_d.angle = math.radians(L.get('angleDeg', 0.0))
+        sun.rotation_euler = (-Vector(L['sun'])).to_track_quat('-Z', 'Y').to_euler()
+
+    def equipment_part():
+        # the first worn equipment part, a belt radio preferred; the helmet is a head close-up, not a detail
+        eq = sorted((o for o in scene.objects if o.type == 'MESH' and o.name.startswith('Eq_') and 'helmet' not in o.name.lower()), key=lambda o: o.name)
+        radio = [o for o in eq if 'radio' in o.name.lower()]
+        return (radio or eq or [None])[0]
+
+    def object_bounds(o):
+        dg = bpy.context.evaluated_depsgraph_get()
+        e = o.evaluated_get(dg)
+        m = e.to_mesh()
+        P = [o.matrix_world @ v.co for v in m.vertices]
+        e.to_mesh_clear()
+        return Vector(map(min, *P)), Vector(map(max, *P))
+
     frames = []
     for f in req['frames']:
         t0 = time.time()
+        set_light(f.get('lightSpec', light))
         ia.pose.reset(rig)
         rig.location = (0, 0, 0)
         poses[f['pose']](rig)
@@ -244,6 +266,18 @@ def main():
             crown = Vector((hb.x, hb.y, crown_z))
             chest = mw @ pb['spine02'].head if 'spine02' in pb else (lo + hi) / 2
             target = Vector((chest.x, chest.y, crown.z + 0.04 * H - size / 2))
+        elif f['framing'] == 'clothing':
+            # the left sleeve and shoulder seam: the middle of the upper arm, a frame of a fifth of the stature
+            ub = pb['upperarm01.L']
+            target = mw @ ub.head.lerp(ub.tail, 0.35)
+            size = 0.2 * H
+        elif f['framing'] == 'equipment':
+            part = equipment_part()
+            if part is None:
+                raise RuntimeError(f"{f['id']}: an equipment frame, but the character wears no equipment part")
+            plo, phi = object_bounds(part)
+            target = (plo + phi) / 2
+            size = max(3.0 * max(phi - plo), 0.18 * H)
         else:
             target = (lo + hi) / 2
             size = 1.12 * (hi.z - lo.z)

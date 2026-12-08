@@ -11,11 +11,14 @@ It is a **development test**, not a film of the series:
 
 Code:
 
-- spec: `testbeds/testbed-character-storyboard/storyboard.json`;
+- specs: `testbeds/testbed-character-storyboard/storyboard.json` (Part IV–V, e2e-01) and `storyboard-part5.json`
+  (Part V final test, e2e-01-field);
 - runner: `src/pipeline/storyboard-test.ts`;
 - Blender: `src/engines/character/generation/blender/storyboard_frames.py`, staging props in
   `src/engines/character/generation/blender/staging.py`;
-- CLI: `npx tsx src/cli/character.ts storyboard <file> [--out=<dir>] [--repeat-of=<dir>]`.
+- CLI: `npx tsx src/cli/character.ts storyboard <file> [--out=<dir>] [--repeat-of=<dir>] [--e2e=<e2e-report.json>]`.
+  `--e2e` names the e2e report when the run was written with `--out`; otherwise the report is read from
+  `output/_characters/e2e/<run id>/`.
 
 Tests: `tests/storyboard.test.ts`.
 
@@ -34,7 +37,15 @@ A storyboard names:
   - staging props: `seat` (sit only), `desk` (sit or reach);
   - optionally a held object, `hold` (stand only, Part V): `tablet-carry` or `tablet-read`, through the existing
     tablet grip contract in the right hand;
-  - a framing: `full`, `medium` or `close`;
+  - a framing: `full`, `medium` or `close`. Part V adds two detail framings:
+    - `clothing`: the left sleeve and shoulder seam, on the middle of the upper arm, a frame of a fifth of the
+      stature;
+    - `equipment`: the first worn equipment part (a belt radio preferred, never the helmet), framed on its posed
+      bounds;
+  - optionally a light (Part V): `studio`, the dressed-appearance comparison light and the default; `side`, a hard
+    low key from the subject's right over a dark world; or `lowkey`, a high back-side key over a near-black world.
+    Each is one sun and a uniform world, so Three.js draws the same light. A frame without a light renders exactly as
+    before;
   - a camera: azimuth and elevation around the target, focal length in mm on a 36 mm sensor across the frame's
     height.
 

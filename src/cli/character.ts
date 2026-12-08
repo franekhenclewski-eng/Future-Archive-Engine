@@ -14,7 +14,7 @@
  *   npx tsx src/cli/character.ts gltf <file.glb|file.gltf>                  read a glTF asset safely: summary, findings, sha256
  *   npx tsx src/cli/character.ts compare <appearance-dir> [--out=<dir>]     same views in Cycles and Three.js, measured side by side
  *   npx tsx src/cli/character.ts grasp-render [object...] [--out=<dir>]     resolved holds drawn in Cycles and Three.js
- *   npx tsx src/cli/character.ts storyboard <file> [--out=] [--repeat-of=]   storyboard dev test of a dressed e2e character
+ *   npx tsx src/cli/character.ts storyboard <file> [--out=] [--repeat-of=] [--e2e=<e2e-report.json>]   storyboard dev test of a dressed e2e character
  *   npx tsx src/cli/character.ts artifacts [status|plan <key>...]           the persistent artefact index
  *
  * Exit code 1 when a spec has structural errors. Nothing here renders, writes or changes a production.
@@ -107,11 +107,16 @@ else if (cmd === 'generate' && rest[0]) {
       process.exit(1);
     });
 } else if (cmd === 'storyboard' && rest[0]) {
-  runStoryboardTest(rest[0], { outDir: rest.find((a) => a.startsWith('--out='))?.slice(6), repeatOf: rest.find((a) => a.startsWith('--repeat-of='))?.slice(12), log: new Logger('storyboard') })
+  runStoryboardTest(rest[0], {
+    outDir: rest.find((a) => a.startsWith('--out='))?.slice(6),
+    repeatOf: rest.find((a) => a.startsWith('--repeat-of='))?.slice(12),
+    e2eReport: rest.find((a) => a.startsWith('--e2e='))?.slice(6),
+    log: new Logger('storyboard'),
+  })
     .then((r) => {
       for (const f of r.frames)
         console.log(
-          `${f.id} ${f.pose.padEnd(8)} ${f.framing.padEnd(7)} ${f.lens} mm  Cycles ${f.renderSeconds} s  mean |Δ| ${f.compare.meanAbsAll}  luminance three/cycles ${f.compare.luminanceRatio}`,
+          `${f.id} ${f.pose.padEnd(8)} ${f.framing.padEnd(9)} ${f.light.padEnd(6)} ${f.lens} mm  Cycles ${f.renderSeconds} s  mean |Δ| ${f.compare.meanAbsAll}  luminance three/cycles ${f.compare.luminanceRatio}`,
         );
       if (r.repeat)
         console.log(
@@ -267,7 +272,7 @@ else if (cmd === 'generate' && rest[0]) {
     }
 } else {
   console.error(
-    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark dir>] | quality <appearance-dir> [--out=<dir>] [--samples=<n>] [--distances=a,b] [--lights=a,b] [--pose=stand|present|bind] [--e2e=<e2e-report.json>] [--reference=<earlier run>] [--review=<review.json>] | e2e-failures <spec.json> | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | look-key <spec.json> <appearance.json> | legacy <character-id> | props [handLength] | artifacts [status|plan <key>...] [--index=<file>] | grasp-render [object...] [--out=<dir>] | storyboard <storyboard.json> [--out=<dir>] [--repeat-of=<earlier run>]',
+    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark dir>] | quality <appearance-dir> [--out=<dir>] [--samples=<n>] [--distances=a,b] [--lights=a,b] [--pose=stand|present|bind] [--e2e=<e2e-report.json>] [--reference=<earlier run>] [--review=<review.json>] | e2e-failures <spec.json> | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | look-key <spec.json> <appearance.json> | legacy <character-id> | props [handLength] | artifacts [status|plan <key>...] [--index=<file>] | grasp-render [object...] [--out=<dir>] | storyboard <storyboard.json> [--out=<dir>] [--repeat-of=<earlier run>] [--e2e=<e2e-report.json>]',
   );
   process.exitCode = 2;
 }

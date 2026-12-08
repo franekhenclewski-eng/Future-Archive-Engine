@@ -28,6 +28,20 @@ const SCRIPT = 'src/engines/character/generation/blender/storyboard_frames.py';
 const VIEWER = 'src/engines/character/runtime/appearance-view.ts';
 export const STORYBOARD_POSES = ['stand', 'walk', 'sit', 'reach', 'overhead', 'present'] as const;
 
+/**
+ * Lights a frame can name (Part V). `studio` is the dressed-appearance comparison light and the default, so frames
+ * without a light render as before. `side` is a hard directional key from the subject's right, low, over a dark world;
+ * `lowkey` is a high back-side key over a near-black world. One sun and a uniform world each, so Three.js draws the
+ * same light (view-stage.ts).
+ */
+export const STORYBOARD_LIGHTS = {
+  studio: COMPARE_LIGHT,
+  side: { sun: [-0.96, -0.1, 0.26], irradiance: 4, world: [0.05, 0.05, 0.055] },
+  lowkey: { sun: [0.5, 0.45, 0.74], irradiance: 3.5, world: [0.02, 0.02, 0.025] },
+} as const satisfies Record<string, LightSpec>;
+export type StoryboardLight = keyof typeof STORYBOARD_LIGHTS;
+const LIGHT_IDS = Object.keys(STORYBOARD_LIGHTS) as [StoryboardLight, ...StoryboardLight[]];
+
 export const Storyboard = z
   .object({
     schema: z.literal('0.1.0'),
@@ -47,7 +61,10 @@ export const Storyboard = z
             /** An object held by the right hand, through the existing tablet grip contract (acting.hold_tablet: carry,
              * grip.read_tablet: read). Opt-in, standing frames only. */
             hold: z.enum(['tablet-carry', 'tablet-read']).optional(),
-            framing: z.enum(['full', 'medium', 'close']),
+            /** `clothing`: the left sleeve and shoulder seam; `equipment`: the first worn equipment part (a belt radio
+             * preferred, never the helmet), Part V */
+            framing: z.enum(['full', 'medium', 'close', 'clothing', 'equipment']),
+            light: z.enum(LIGHT_IDS).optional(),
             azimuth: z.number().min(-180).max(180),
             elevation: z.number().min(-45).max(60).optional(),
             lens: z.number().min(14).max(200),
@@ -95,6 +112,7 @@ export interface StoryboardReport {
     pose: string;
     framing: string;
     hold?: string;
+    light: StoryboardLight;
     lens: number;
     props: Record<string, unknown>;
     cyclesSha256: string;
@@ -143,13 +161,14 @@ const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(f)
 const pixelSha = (img: { width: number; height: number; data: Uint8Array | Uint8ClampedArray | Buffer }) =>
   crypto.createHash('sha256').update(`${img.width}x${img.height}:`).update(img.data).digest('hex');
 
-export async function runStoryboardTest(file: string, opts: { outDir?: string; repeatOf?: string; log?: Logger } = {}): Promise<StoryboardReport> {
+export async function runStoryboardTest(file: string, opts: { outDir?: string; repeatOf?: string; e2eReport?: string; log?: Logger } = {}): Promise<StoryboardReport> {
   const sb = loadStoryboard(file);
   const out = path.resolve(opts.outDir ?? path.join(paths.output, sb.id));
   fs.mkdirSync(path.join(out, 'three'), { recursive: true });
   // the character: the dressed result of the e2e run named by the storyboard
   const run = JSON.parse(fs.readFileSync(path.join(paths.root, sb.character.run), 'utf8')) as { id: string };
-  const e2eReport = path.join(paths.output, '_characters', 'e2e', run.id, 'e2e-report.json');
+  // the run's report in its default place, or one named by --e2e (a run written with --out)
+  const e2eReport = opts.e2eReport ? path.resolve(opts.e2eReport) : path.join(paths.output, '_characters', 'e2e', run.id, 'e2e-report.json');
   if (!fs.existsSync(e2eReport)) throw new Error(`no e2e report for ${run.id}: run \`npx tsx src/cli/character.ts e2e ${sb.character.run}\` first`);
   const rep = JSON.parse(fs.readFileSync(e2eReport, 'utf8')) as { appearance?: { dir: string; fingerprint: string }; character?: { fingerprints?: { identity?: string } } };
   if (!rep.appearance) throw new Error(`the e2e run ${run.id} has no dressed character`);
@@ -159,7 +178,17 @@ export async function runStoryboardTest(file: string, opts: { outDir?: string; r
   const setSurface = (ref: string) => cs.surfaces.surfaceAssignment('equipment', { textured: false, preset: ref });
   const set = { floor: setSurface(sb.set.floor), wall: setSurface(sb.set.wall) };
   const light = COMPARE_LIGHT;
-  const req = { model: path.join(appDir, 'dressed.blend'), set, light, width: sb.render.width, height: sb.render.height, samples: sb.render.samples, height_m: H, frames: sb.frames };
+  const frameLight = (f: { light?: StoryboardLight }): LightSpec => STORYBOARD_LIGHTS[f.light ?? 'studio'];
+  const req = {
+    model: path.join(appDir, 'dressed.blend'),
+    set,
+    light,
+    width: sb.render.width,
+    height: sb.render.height,
+    samples: sb.render.samples,
+    height_m: H,
+    frames: sb.frames.map((f) => ({ ...f, lightSpec: frameLight(f) })),
+  };
   fs.writeFileSync(path.join(out, 'request.json'), JSON.stringify(req, null, 1));
 
   const env = loadBlenderEnv();
@@ -186,7 +215,8 @@ export async function runStoryboardTest(file: string, opts: { outDir?: string; r
   for (const f of meta.frames) {
     const view: ViewSpec = { name: f.id, eye: f.eye, target: f.target, orthoScale: 1, lens: f.lens, width: f.width, height: f.height, background: 'world' };
     const b64 = fs.readFileSync(path.join(out, 'glb', `${f.id}.glb`)).toString('base64');
-    const th = await runViewer<{ views: Array<{ name: string; png: string }> }>(VIEWER, 'faeAppearanceView', [b64, [view], light, surfaces]);
+    const spec = sb.frames.find((x) => x.id === f.id)!;
+    const th = await runViewer<{ views: Array<{ name: string; png: string }> }>(VIEWER, 'faeAppearanceView', [b64, [view], frameLight(spec), surfaces]);
     const tf = path.join(out, 'three', `${f.id}.png`);
     fs.writeFileSync(tf, Buffer.from(th.views[0]!.png.split(',')[1]!, 'base64'));
     const cf = path.join(out, 'cycles', `${f.id}.png`);
@@ -194,13 +224,13 @@ export async function runStoryboardTest(file: string, opts: { outDir?: string; r
     const b = await readRgba(tf);
     await writeRgbPng(sideBySide(a, b), path.join(out, `pair-${f.id}.png`));
     pairs.push(`pair-${f.id}`);
-    const spec = sb.frames.find((x) => x.id === f.id)!;
     frames.push({
       id: f.id,
       beat: spec.beat,
       pose: spec.pose,
       framing: spec.framing,
       ...(spec.hold ? { hold: spec.hold } : {}),
+      light: spec.light ?? 'studio',
       lens: f.lens,
       props: f.props,
       cyclesSha256: sha(cf),
