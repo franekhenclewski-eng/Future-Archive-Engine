@@ -8,6 +8,7 @@
  *   npx tsx src/cli/character.ts grasp <object> <intent> [handLength]        experimental: solve a static grasp
  *   npx tsx src/cli/character.ts exchange <body-dir> [--out=<dir>]           format round trips (Blender, Three.js)
  *   npx tsx src/cli/character.ts benchmark <model> [--out=<dir>] [--quick] [--reference=<run>]   visual benchmark views + readiness
+ *   npx tsx src/cli/character.ts quality <appearance-dir> [--out=<dir>] [--e2e=<e2e-report.json>] [--reference=<earlier run>] [--review=<review.json>]   7 distances × 6 lights, checks A–G
  *   npx tsx src/cli/character.ts e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark>]   end-to-end run (14 steps)
  *   npx tsx src/cli/character.ts e2e-failures <spec.json>                   the controlled failure cases
  *   npx tsx src/cli/character.ts gltf <file.glb|file.gltf>                  read a glTF asset safely: summary, findings, sha256
@@ -29,6 +30,7 @@ import { runAppearanceCompare } from '../pipeline/appearance-compare.js';
 import { runGraspRender } from '../pipeline/grasp-render.js';
 import { runStoryboardTest } from '../pipeline/storyboard-test.js';
 import { runVisualBenchmark } from '../pipeline/visual-benchmark.js';
+import { runVisualQuality } from '../pipeline/visual-quality.js';
 import { e2eFailureCases, runCharacterE2E } from '../pipeline/character-e2e.js';
 import { Logger } from '../core/logger.js';
 import { CHARACTER_INDEX, readIndex } from '../pipeline/artifact-index.js';
@@ -164,6 +166,31 @@ else if (cmd === 'generate' && rest[0]) {
       console.error(e instanceof Error ? e.message : e);
       process.exit(1);
     });
+} else if (cmd === 'quality' && rest[0]) {
+  const opt = (k: string) => rest.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+  runVisualQuality(rest[0], {
+    outDir: opt('out'),
+    samples: opt('samples') ? Number(opt('samples')) : undefined,
+    distances: opt('distances')?.split(','),
+    lights: opt('lights')?.split(','),
+    pose: opt('pose') as 'stand' | 'present' | 'bind' | undefined,
+    e2eReport: opt('e2e'),
+    reference: opt('reference'),
+    review: opt('review'),
+    log: new Logger('quality'),
+  })
+    .then((r) => {
+      console.log(`${r.character}: ${r.shots.length} shots, pose ${r.pose}, ${r.seconds} s, sheet ${r.sheet}`);
+      for (const [d, s] of Object.entries(r.summary))
+        console.log(`  ${d} ${characterSystem.visualQuality.DIMENSIONS[d as 'A'].padEnd(26)} ${s.checks} checks, ${s.flags} flagged, ${s.notMeasured} not measured`);
+      for (const c of r.objective.filter((x) => x.status !== 'pass')) console.log(`  ${c.status.toUpperCase().padEnd(12)} ${c.id}: ${c.measured} (limit ${c.limit})`);
+      for (const d of r.defects) console.log(`  defect ${d.id} [${d.severity}, ${d.status}] ${d.component}`);
+      if (r.regression) console.log(`  regression: ${r.regression.filter((x) => x.verdict !== 'unchanged').length} of ${r.regression.length} shots changed`);
+    })
+    .catch((e) => {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(1);
+    });
 } else if (cmd === 'e2e' && rest[0]) {
   runCharacterE2E(rest[0], {
     outDir: rest.find((a) => a.startsWith('--out='))?.slice(6),
@@ -240,7 +267,7 @@ else if (cmd === 'generate' && rest[0]) {
     }
 } else {
   console.error(
-    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark dir>] | e2e-failures <spec.json> | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | look-key <spec.json> <appearance.json> | legacy <character-id> | props [handLength] | artifacts [status|plan <key>...] [--index=<file>] | grasp-render [object...] [--out=<dir>] | storyboard <storyboard.json> [--out=<dir>] [--repeat-of=<earlier run>]',
+    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark dir>] | quality <appearance-dir> [--out=<dir>] [--samples=<n>] [--distances=a,b] [--lights=a,b] [--pose=stand|present|bind] [--e2e=<e2e-report.json>] [--reference=<earlier run>] [--review=<review.json>] | e2e-failures <spec.json> | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | look-key <spec.json> <appearance.json> | legacy <character-id> | props [handLength] | artifacts [status|plan <key>...] [--index=<file>] | grasp-render [object...] [--out=<dir>] | storyboard <storyboard.json> [--out=<dir>] [--repeat-of=<earlier run>]',
   );
   process.exitCode = 2;
 }

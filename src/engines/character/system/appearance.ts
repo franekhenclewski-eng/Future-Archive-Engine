@@ -174,11 +174,17 @@ export interface SocketSpec {
  * 1.30–1.49 m. Part III put the chest badge and the back pack at the middle of spine03, 1.12 m: elbow height, under
  * the chest. Part IV moved them: the badge to the upper chest (spine01 at 0.15, about 1.33 m), the pack centre between
  * the shoulder blades (spine02 at 0.5, about 1.23 m).
+ *
+ * Part V (F4) turned the belt sockets 45° towards the back. Straight out to the side ([±1, 0, 0]), the arm hanging
+ * in stand, sit, reach and overhead passes through a belt radio: the radio itself did not move, the arm and its sleeve
+ * went into its upper corner, up to 21.7 mm on e2e-01-field. Turned 45° to the front, the thigh hits it in sit
+ * (13.5 mm). At the back of the hip, 45°, the radio is clear in all seven test poses (docs/character-system/
+ * EQUIPMENT_AND_VISOR.md).
  */
 export const SOCKETS: SocketSpec[] = [
   { id: 'chest-badge', bone: 'spine01', at: 0.15, direction: [0, -1, 0], purpose: 'badge, ID card, chest light' },
-  { id: 'belt-right', bone: 'pelvis.R', at: 0.6, direction: [-1, 0, 0], purpose: 'holster, tool pouch' },
-  { id: 'belt-left', bone: 'pelvis.L', at: 0.6, direction: [1, 0, 0], purpose: 'radio, sample case' },
+  { id: 'belt-right', bone: 'pelvis.R', at: 0.6, direction: [-0.7071, 0.7071, 0], purpose: 'holster, tool pouch' },
+  { id: 'belt-left', bone: 'pelvis.L', at: 0.6, direction: [0.7071, 0.7071, 0], purpose: 'radio, sample case' },
   { id: 'back-pack', bone: 'spine02', at: 0.5, direction: [0, 1, 0], purpose: 'backpack, oxygen unit' },
   { id: 'wrist-left', bone: 'lowerarm02.L', at: 0.95, direction: [0, -1, 0], purpose: 'wrist device' },
   { id: 'head-top', bone: 'head', at: 0.9, direction: [0, 0, 1], purpose: 'head lamp' },

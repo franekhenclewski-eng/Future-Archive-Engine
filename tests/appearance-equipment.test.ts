@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  SOCKETS,
   APPEARANCE_POSES,
   APPEARANCE_VERSION,
   EQUIPMENT_DEFAULT_PRESET,
@@ -115,5 +116,20 @@ describe('clothing status with the presentation pose', () => {
     const s = clothingStatus([{ id: 'male_worksuit01.present.pokeThrough', pass: false }]);
     expect(s.status).toBe('limitation');
     expect(s.skinned).toEqual(['male_worksuit01.present.pokeThrough']);
+  });
+});
+
+describe('belt sockets (Part V F4)', () => {
+  it('sit at the back of the hip, out of the plane the hanging arm swings in', () => {
+    for (const id of ['belt-left', 'belt-right']) {
+      const s = SOCKETS.find((x) => x.id === id)!;
+      const [x, y, z] = s.direction;
+      const n = Math.hypot(x, y, z);
+      // behind the side (towards +Y, the character faces -Y), about 45°: straight sideways the arm went through the
+      // radio, towards the front the thigh did in sit
+      expect(y / n).toBeGreaterThan(0.5);
+      expect(Math.abs(x / n)).toBeGreaterThan(0.5);
+      expect(Math.sign(x)).toBe(id === 'belt-left' ? 1 : -1);
+    }
   });
 });

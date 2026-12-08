@@ -57,3 +57,4 @@ export * as interaction from './interaction-objects.js';
 export * as posture from './posture.js';
 export * as readiness from './readiness.js';
 export * as visualBenchmark from './visual-benchmark.js';
+export * as visualQuality from './visual-quality.js';
