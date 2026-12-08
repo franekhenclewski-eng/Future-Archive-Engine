@@ -10,6 +10,13 @@ decision D1 (P0 of generated characters with the upper arms turned out 6°, gene
 
 Owner decisions are listed in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md#decisions).
 
+## Stage III Part I status
+
+Stage III Part I built the physical foundation (`src/engines/physics/`, [docs/physics/](../physics/README.md)). It
+resolves **none** of S3-1 to S3-9: each stays open until its regression tests below pass without a limit change.
+The traceability table, with what Part I implemented for each item, is in
+[STAGE2_HANDOVER_RECONCILIATION.md](../physics/STAGE2_HANDOVER_RECONCILIATION.md).
+
 ## Order
 
 1. S3-1 corrective deformation: the base for S3-2 and S3-3.

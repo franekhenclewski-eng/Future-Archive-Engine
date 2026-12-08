@@ -3,6 +3,28 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## 0.12.0 — Stage III Part I: physical foundation (unreleased)
+
+Opt-in: no production stage calls the physics engine, no production default changed, ARCHIVE 001–003 and
+`projects/` unchanged. No C1–C15 gate or threshold changed. None of the Stage 3 dependencies S3-1 to S3-9 is
+resolved; docs/physics/STAGE2_HANDOVER_RECONCILIATION.md.
+
+- New engine `physics` 0.1.0 (contract 1.0.0), `src/engines/physics/`, registered as not required. docs/physics/.
+- Technology audit with installed candidates (Rapier, Jolt, cannon-es, PyBullet, MuJoCo, Blender cloth) on the
+  same scenes; Rapier deterministic-compat 0.21.0 (Apache-2.0) adopted, pinned. docs/physics/TECHNOLOGY_AUDIT.md.
+- World contract in SI units; solver adapter interface with refusal and approximation reports; Rapier adapter
+  (rigid, kinematic, CCD, impulse and multibody joints, limits, acceleration- and force-based motors, cloth, FEM).
+- Fixed-step time model, input fingerprints, float-exact state hashes, checkpoints and resume, a cache in
+  `output/_physics/` (`FAE_PHYSICS_CACHE=off`).
+- Physical materials 1.0.0, all 34 visual presets mapped. Physical QC P01–P15, separate from C1–C15.
+- Benchmarks A–F: 15 of 15 scenarios pass (docs/physics/benchmarks/results.json).
+- Character proxies from generated bodies (mass from volume, de Leva segments, support polygon, balance margin);
+  passive ragdoll passes all QC on four e2e bodies; pose-holding ragdoll experimental (P02 fails on three bodies,
+  P10 on one).
+- Diagnostics (SVG plots, contact table) and the CLI `npm run physics` (`bench`, `run`, `character`).
+- ADR-001 to ADR-009 in docs/physics/adr/; proposed roadmap reconciled with STAGE3_DEPENDENCIES.
+- Tests: `tests/physics.test.ts`, `tests/physics-sim.test.ts`.
+
 ## 0.11.0 — Stage 2 Part II: generated bodies; Stage 1 accepted and decisions D1–D6 (unreleased)
 
 ARCHIVE 001–003 unchanged: no spec, frame or delivery of an existing production changed. Every new option is off

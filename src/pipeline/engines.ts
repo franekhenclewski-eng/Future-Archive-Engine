@@ -11,9 +11,10 @@ import { manifest as audio } from '../engines/audio/manifest.js';
 import { manifest as editing } from '../engines/editing/manifest.js';
 import { manifest as qc } from '../engines/qc/manifest.js';
 import { manifest as cycles } from '../engines/cycles/manifest.js';
+import { manifest as physics } from '../engines/physics/manifest.js';
 import { manifest as models } from '../integrations/models/manifest.js';
 
-export const ENGINES: EngineManifest[] = [story, render, character, cycles, audio, editing, qc, models];
+export const ENGINES: EngineManifest[] = [story, render, character, cycles, physics, audio, editing, qc, models];
 
 export interface EngineStatus {
   manifests: EngineManifest[];

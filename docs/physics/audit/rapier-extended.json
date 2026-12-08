@@ -1,0 +1,235 @@
+{
+  "engine": "@dimforge/rapier3d-deterministic-compat",
+  "node": "v22.23.5",
+  "dt": 0.004166666666666667,
+  "scenes": {
+    "stackIterations": {
+      "4": {
+        "topDrop": 0.021579408645629794,
+        "drift": 0.009135590016419136,
+        "wallMs": 94
+      },
+      "8": {
+        "topDrop": 0.021252536773681552,
+        "drift": 0.004645070868002369,
+        "wallMs": 17
+      },
+      "16": {
+        "topDrop": 0.019301438331603915,
+        "drift": 0.007317335369903977,
+        "wallMs": 22
+      },
+      "32": {
+        "topDrop": 0.016025209426879794,
+        "drift": 0.010950995466715647,
+        "wallMs": 33
+      },
+      "4-allowedError0.0001": {
+        "topDrop": 0.021579408645629794,
+        "drift": 0.009135590016419136,
+        "wallMs": 12
+      },
+      "4-contactHz60": {
+        "topDrop": 0.006822609901428134,
+        "drift": 0.001069677215572014,
+        "wallMs": 11
+      },
+      "4-contactHz120": {
+        "topDrop": 0.0022397279739378995,
+        "drift": 0.00016431448506382826,
+        "wallMs": 11
+      },
+      "8-contactHz120": {
+        "topDrop": 0.0022363901138304776,
+        "drift": 0.0005714630297098148,
+        "wallMs": 13
+      }
+    },
+    "femHangingBar": {
+      "corotational-E100000": {
+        "particles": 99,
+        "stretch": 0.012344559033711752,
+        "expected": 0.0122625,
+        "relError": 0.006691868192599371,
+        "nan": false,
+        "wallMs": 190
+      },
+      "corotational-E1000000": {
+        "particles": 99,
+        "stretch": 0.0012310610877143012,
+        "expected": 0.00122625,
+        "relError": 0.003923415057534241,
+        "nan": false,
+        "wallMs": 139
+      },
+      "neoHookean-E100000": {
+        "particles": 99,
+        "stretch": 0.012345287534925673,
+        "expected": 0.0122625,
+        "relError": 0.006751277058158811,
+        "nan": false,
+        "wallMs": 196
+      },
+      "neoHookean-E1000000": {
+        "particles": 99,
+        "stretch": 0.0012310610877143012,
+        "expected": 0.00122625,
+        "relError": 0.003923415057534241,
+        "nan": false,
+        "wallMs": 146
+      }
+    },
+    "clothHang": {
+      "particles": 625,
+      "edges": 3502,
+      "maxStructuralStrainEverySecondQuarter": [
+        0.1893,
+        0.3799,
+        0.2332,
+        0.0541,
+        0.144,
+        0.4668,
+        0.0874,
+        0.0751,
+        0.2843,
+        0.2133,
+        0.0863,
+        0.1479,
+        0.2216,
+        0.1533,
+        0.0809,
+        0.1196
+      ],
+      "finalKineticEnergyJ": 0.14721976717703386,
+      "minY": 1.2314023971557617,
+      "hash": "4c8b582bb9cb40c0",
+      "nan": false,
+      "wallMs": 9244
+    },
+    "clothHangSoftness240": {
+      "particles": 625,
+      "edges": 3502,
+      "maxStructuralStrainEverySecondQuarter": [
+        0.0194,
+        0.0474,
+        0.0477,
+        0.0146,
+        0.0241,
+        0.0203,
+        0.0297,
+        0.0253,
+        0.031,
+        0.0474,
+        0.0133,
+        0.0236,
+        0.0425,
+        0.0353,
+        0.0209,
+        0.0239
+      ],
+      "finalKineticEnergyJ": 0.37555677348705246,
+      "minY": 1.491689920425415,
+      "hash": "f39162ce177dfda0",
+      "nan": false,
+      "wallMs": 8676
+    },
+    "clothHangSoftness240Iter4": {
+      "particles": 625,
+      "edges": 3502,
+      "maxStructuralStrainEverySecondQuarter": [
+        0.014,
+        0.0198,
+        0.0251,
+        0.012,
+        0.015,
+        0.0133,
+        0.0182,
+        0.0164,
+        0.0258,
+        0.0254,
+        0.0088,
+        0.0106,
+        0.0294,
+        0.0199,
+        0.0164,
+        0.013
+      ],
+      "finalKineticEnergyJ": 0.384870571899499,
+      "minY": 1.455089807510376,
+      "hash": "a0edb47ebcae3c44",
+      "nan": false,
+      "wallMs": 11108
+    },
+    "clothHangRepeat": {
+      "particles": 625,
+      "edges": 3502,
+      "maxStructuralStrainEverySecondQuarter": [
+        0.1893,
+        0.3799,
+        0.2332,
+        0.0541,
+        0.144,
+        0.4668,
+        0.0874,
+        0.0751,
+        0.2843,
+        0.2133,
+        0.0863,
+        0.1479,
+        0.2216,
+        0.1533,
+        0.0809,
+        0.1196
+      ],
+      "finalKineticEnergyJ": 0.14721976717703386,
+      "minY": 1.2314023971557617,
+      "hash": "4c8b582bb9cb40c0",
+      "nan": false,
+      "wallMs": 9312
+    },
+    "clothDrapeSphere": {
+      "particles": 625,
+      "edges": 3502,
+      "maxStructuralStrainEverySecondQuarter": [
+        0.0813,
+        0.0949,
+        0.0645,
+        0.0737,
+        0.0676,
+        0.0684,
+        0.0702,
+        0.0685,
+        0.0688,
+        0.0699,
+        0.0674,
+        0.0691,
+        0.0676,
+        0.0669,
+        0.0682,
+        0.0663
+      ],
+      "finalKineticEnergyJ": 0.00009787116625592394,
+      "minY": 0.7879093885421753,
+      "hash": "34df88338722a097",
+      "nan": false,
+      "minClearanceToSphere": 0.020813399515247466,
+      "wallMs": 9528
+    },
+    "chainMultibody": {
+      "maxJointGap": 1.2235215557770094e-7,
+      "tipY": 2.962719440460205,
+      "wallMs": 83
+    },
+    "chainImpulse": {
+      "maxJointGap": 0.004945164672627009,
+      "tipY": 2.058074951171875,
+      "wallMs": 48
+    },
+    "clothSnapshot": {
+      "straight": "3d9b74289d389298",
+      "restored": "3d9b74289d389298",
+      "matches": true,
+      "wallMs": 932
+    }
+  }
+}

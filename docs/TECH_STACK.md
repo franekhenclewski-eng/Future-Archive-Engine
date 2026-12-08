@@ -29,6 +29,13 @@ deterministic output, resumable across short-lived sessions.**
 Runtime, used for Kokoro and for Whisper ASR in QC). Dev: `typescript`, `tsx`, `vite`, `vitest`, `playwright` (pinned 1.63.0
 to match the pre-installed Chromium), type packages.
 
+`@dimforge/rapier3d-deterministic-compat` 0.21.0 (Apache-2.0, pinned exactly) — the solver behind the opt-in physics
+engine (`src/engines/physics`). Reason: of the six physics libraries installed and benchmarked
+(docs/physics/TECHNOLOGY_AUDIT.md) it is the only one that gives, from Node, rigid and articulated bodies, CCD,
+cloth and FEM soft bodies, bit-exact snapshots and cross-platform determinism under a permissive licence. The
+`-compat` build embeds its WebAssembly, so no bundler step is needed. It is loaded lazily: nothing in a film
+production imports it. Decision record: docs/physics/adr/ADR-002-rigid-technology.md.
+
 ## Measured performance (4 vCPU cloud container, no GPU)
 
 Per-frame cost and per-feature breakdown: docs/RENDERING.md.

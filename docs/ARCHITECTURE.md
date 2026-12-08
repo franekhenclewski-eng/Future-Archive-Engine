@@ -26,7 +26,7 @@ testbeds/<id>/     technical test scenes in the same spec format (not films of t
 src/core/          schema, timeline, style tokens, math, clock, logger, paths, config, engine contracts (no engine imports)
 src/lib/media/     ffmpeg wrapper, x264/AAC argument sets
 src/integrations/  models/ — local model download/cache + Whisper ASR (Kokoro, Whisper; Apache-2.0)
-src/engines/       story/ render/ character/ audio/ editing/ qc/ cycles/ — each: manifest.ts, index.ts, docs/engines/<id>.md
+src/engines/       story/ render/ character/ audio/ editing/ qc/ cycles/ physics/ — each: manifest.ts, index.ts, docs/engines/<id>.md
 src/pipeline/      runner (stages), backend choice per shot (backends.ts), cache keys, production record, queue,
                    engine registry
 src/cli/           `fae` commands and look-dev tools (the only area allowed to import anything)
@@ -157,6 +157,12 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
   provider). `cast.ts` resolves a cast member with `body` to the library definition plus its generated body
   (`castCharacter`), the one entry point the Cycles contract, the cache keys and the identity models use.
   See [character-system/README.md](character-system/README.md).
+
+### `src/engines/physics`
+Stage III Part I, opt-in: no production stage calls it. SI world specs simulated at a fixed step through a solver
+adapter (Rapier deterministic-compat), with input fingerprints, checkpoints, a cache in `output/_physics/`, physical
+materials mapped from the visual presets, the physical QC P01–P15, benchmarks A–F and character proxies and ragdolls
+read from generated bodies. See [physics/README.md](physics/README.md).
 
 ### `src/engines/audio`
 DSP primitives → procedural SFX library (`sfx.ts`) → music cue generator (`music.ts`) → narration (`narration.ts`,

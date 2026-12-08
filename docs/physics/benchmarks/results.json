@@ -1,0 +1,2563 @@
+{
+  "schema": "fae.physics.benchmarks/1",
+  "environment": {
+    "node": "v22.23.5",
+    "platform": "linux-x64",
+    "cpus": 4,
+    "solver": {
+      "id": "rapier",
+      "package": "@dimforge/rapier3d-deterministic-compat",
+      "version": "0.21.0"
+    }
+  },
+  "thresholds": {
+    "restingPenetration": 0.005,
+    "transientPenetration": 0.02,
+    "energyGain": 0.01,
+    "jointSeparation": 0.005,
+    "worldBound": 1000,
+    "restSpeed": 0.01,
+    "footSlide": 0.01,
+    "limitTolerance": 0.03490658503988659,
+    "clothStrain": 0.05,
+    "clothPenetration": 0.002,
+    "massRatio": 100,
+    "wallPerSimSecond": 24
+  },
+  "scenarios": [
+    {
+      "id": "a1-free-fall",
+      "group": "A-rigid",
+      "what": "Sphere (r 0.1 m) released at 10 m, no drag, 1 s. Exact answer of the time integrator: y = y0 − g·dt²·n(n+1)/2; analytic: y0 − g t²/2.",
+      "fingerprint": "fe0947ac05118825e588fa3d",
+      "stateHash": "f4b1f6da3e0b7e0df5d4e5d9",
+      "measurements": [
+        {
+          "name": "height vs analytic",
+          "measured": 5.091564655303955,
+          "expected": 5.096675,
+          "tolerance": {
+            "abs": 0.03
+          },
+          "unit": "m",
+          "pass": true,
+          "note": "first-order integration lags the parabola by ≈ g·dt·t/2 = 2 cm"
+        },
+        {
+          "name": "height vs integrator",
+          "measured": 5.091564655303955,
+          "expected": 5.076244479166666,
+          "tolerance": {
+            "abs": 0.02
+          },
+          "unit": "m",
+          "pass": true
+        },
+        {
+          "name": "speed",
+          "measured": 9.806585311889648,
+          "expected": 9.80665,
+          "tolerance": {
+            "rel": 0.001
+          },
+          "unit": "m/s",
+          "pass": true
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "n/a",
+          "measured": "contacts not recorded",
+          "threshold": "—",
+          "why": "enable record.contacts"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "pass",
+          "measured": "max gain 0 J",
+          "threshold": "≤ 32.2562 J (1 % of the initial 3224.623 J + 0.01 J)",
+          "why": "energy gain without a driver is numerical instability"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "n/a",
+          "measured": "no joints",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "n/a",
+          "measured": "no bodies expected at rest",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "0.146 s per simulated s (0.61 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P03",
+          "P05",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [],
+      "perf": {
+        "wallMs": 146,
+        "msPerStep": 0.6100405999999999,
+        "realtimeFactor": 6.8301464962605225,
+        "bodies": 1,
+        "particles": 0
+      }
+    },
+    {
+      "id": "a2-incline-friction",
+      "group": "A-rigid",
+      "what": "Cube on a 30° plane, μ = 0.6 (concrete on concrete): a = g(sin θ − μ cos θ) is negative, so the cube must stay; then μ = 0.35 polycarbonate slides with s = a t²/2.",
+      "fingerprint": "5baf25f838bdfcd9e9478da3",
+      "stateHash": "045650ee529ae63982bf609d",
+      "measurements": [
+        {
+          "name": "static cube displacement",
+          "measured": 0.004196062247993526,
+          "expected": 0,
+          "tolerance": {
+            "abs": 0.005
+          },
+          "unit": "m",
+          "pass": true,
+          "note": "μ = 0.6 > tan 30° = 0.577: must hold"
+        },
+        {
+          "name": "effective friction coefficient (sliding cube)",
+          "measured": 0.46588157188290663,
+          "expected": 0.475,
+          "tolerance": {
+            "rel": 0.02
+          },
+          "unit": "",
+          "pass": true,
+          "note": "pair μ 0.475 (mean of 0.35 and 0.6)"
+        },
+        {
+          "name": "sliding distance",
+          "measured": 0.47334112356839714,
+          "unit": "m",
+          "pass": true,
+          "note": "analytic 0.4346 m (+8.9 %): a = g(sin θ − μ cos θ) is a small difference, so a 1 % friction error is ~9 % in distance"
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "pass",
+          "measured": "resting 0.09 mm, peak 0.09 mm",
+          "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)",
+          "why": "overlap is visible as interpenetration on screen"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "pass",
+          "measured": "max gain 0 J",
+          "threshold": "≤ 0.7056 J (1 % of the initial -69.5623 J + 0.01 J)",
+          "why": "energy gain without a driver is numerical instability"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "n/a",
+          "measured": "no joints",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "n/a",
+          "measured": "no bodies expected at rest",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "0.016 s per simulated s (0.066 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P02",
+          "P03",
+          "P05",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [],
+      "perf": {
+        "wallMs": 16,
+        "msPerStep": 0.06630725000000008,
+        "realtimeFactor": 62.838779570358625,
+        "bodies": 3,
+        "particles": 0
+      }
+    },
+    {
+      "id": "a3-restitution",
+      "group": "A-rigid",
+      "what": "Rubber sphere (e = 0.7) dropped from 1 m onto concrete (e = 0.2): the pair takes the larger e, so the rebound apex is e²·h = 0.49 m.",
+      "fingerprint": "3c75095d4d338dac0dd9fd20",
+      "stateHash": "f66b1b13759b700f85926fff",
+      "measurements": [
+        {
+          "name": "rebound apex",
+          "measured": 0.47942122220993044,
+          "expected": 0.49,
+          "tolerance": {
+            "rel": 0.08
+          },
+          "unit": "m",
+          "pass": true,
+          "note": "sampled at 24 fps: the apex can fall between samples"
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "pass",
+          "measured": "resting 0 mm, peak 13.72 mm",
+          "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)",
+          "why": "overlap is visible as interpenetration on screen"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "pass",
+          "measured": "max gain 0 J",
+          "threshold": "≤ 0.5296 J (1 % of the initial 51.9637 J + 0.01 J)",
+          "why": "energy gain without a driver is numerical instability"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "n/a",
+          "measured": "no joints",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "n/a",
+          "measured": "no bodies expected at rest",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "0.005 s per simulated s (0.019 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P02",
+          "P03",
+          "P05",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [],
+      "perf": {
+        "wallMs": 7,
+        "msPerStep": 0.019356836111111084,
+        "realtimeFactor": 215.25556360292495,
+        "bodies": 2,
+        "particles": 0
+      }
+    },
+    {
+      "id": "a4-stack",
+      "group": "A-rigid",
+      "what": "Ten 0.2 m concrete cubes stacked, 5 s: the stack must stand (top drop and drift under 1 cm).",
+      "fingerprint": "1aaea80a6a558f91c82128f9",
+      "stateHash": "3733bc3a5ee2a5fb95079893",
+      "measurements": [
+        {
+          "name": "top cube drop",
+          "measured": 0.0022357940673827237,
+          "expected": 0,
+          "tolerance": {
+            "abs": 0.01
+          },
+          "unit": "m",
+          "pass": true,
+          "note": "soft contacts settle ≈ 0.2 mm per contact level at 120 Hz"
+        },
+        {
+          "name": "max drift",
+          "measured": 0.00015604189870624012,
+          "expected": 0,
+          "tolerance": {
+            "abs": 0.01
+          },
+          "unit": "m",
+          "pass": true
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "pass",
+          "measured": "resting 0 mm, peak 0 mm",
+          "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)",
+          "why": "overlap is visible as interpenetration on screen"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "pass",
+          "measured": "max gain 0 J",
+          "threshold": "≤ 18.8388 J (1 % of the initial 1882.8769 J + 0.01 J)",
+          "why": "energy gain without a driver is numerical instability"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "n/a",
+          "measured": "no joints",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "pass",
+          "measured": "max speed in the last 0.5 s 0.11 mm/s",
+          "threshold": "≤ 10 mm/s",
+          "why": "jitter of a resting object is visible frame to frame"
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "0.027 s per simulated s (0.113 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P02",
+          "P03",
+          "P05",
+          "P06",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [],
+      "perf": {
+        "wallMs": 136,
+        "msPerStep": 0.11315418,
+        "realtimeFactor": 36.82291424556006,
+        "bodies": 11,
+        "particles": 0
+      }
+    },
+    {
+      "id": "a5-sliding-stop",
+      "group": "A-rigid",
+      "what": "Cube launched at 3 m/s along a concrete floor (pair μ 0.6): stops after v²/(2μg) = 0.765 m.",
+      "fingerprint": "f4b61b9b96ba490cd1535be0",
+      "stateHash": "4270f46b1994a3c242b8ad77",
+      "measurements": [
+        {
+          "name": "stopping distance",
+          "measured": 0.7632293701171875,
+          "expected": 0.7647871597334462,
+          "tolerance": {
+            "rel": 0.05
+          },
+          "unit": "m",
+          "pass": true
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "pass",
+          "measured": "resting 0.11 mm, peak 0.11 mm",
+          "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)",
+          "why": "overlap is visible as interpenetration on screen"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "pass",
+          "measured": "max gain 0 J",
+          "threshold": "≤ 1.0623 J (1 % of the initial 105.2288 J + 0.01 J)",
+          "why": "energy gain without a driver is numerical instability"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "n/a",
+          "measured": "no joints",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "pass",
+          "measured": "max speed in the last 0.5 s 0 mm/s",
+          "threshold": "≤ 10 mm/s",
+          "why": "jitter of a resting object is visible frame to frame"
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "0.005 s per simulated s (0.019 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P02",
+          "P03",
+          "P05",
+          "P06",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [],
+      "perf": {
+        "wallMs": 7,
+        "msPerStep": 0.019042683333333345,
+        "realtimeFactor": 218.80669828569316,
+        "bodies": 2,
+        "particles": 0
+      }
+    },
+    {
+      "id": "a6-free-rotation",
+      "group": "A-rigid",
+      "what": "Box (0.4 × 0.2 × 0.1 m) spinning at 5 rad/s about its major principal axis in zero gravity: angular speed and energy are conserved.",
+      "fingerprint": "fc2a3ded5e8d8ddebf024a87",
+      "stateHash": "832c83accff90b0bc94d545d",
+      "measurements": [
+        {
+          "name": "angular speed",
+          "measured": 5.002054214477539,
+          "expected": 5,
+          "tolerance": {
+            "rel": 0.001
+          },
+          "unit": "rad/s",
+          "pass": true
+        },
+        {
+          "name": "kinetic energy drift",
+          "measured": 0.003143444720090649,
+          "expected": 0,
+          "tolerance": {
+            "abs": 0.0038250003010034564
+          },
+          "unit": "J",
+          "pass": true
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "n/a",
+          "measured": "contacts not recorded",
+          "threshold": "—",
+          "why": "enable record.contacts"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "pass",
+          "measured": "max gain 0.0031 J",
+          "threshold": "≤ 0.0483 J (1 % of the initial 3.825 J + 0.01 J)",
+          "why": "energy gain without a driver is numerical instability"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "n/a",
+          "measured": "no joints",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "n/a",
+          "measured": "no bodies expected at rest",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "0.002 s per simulated s (0.008 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P03",
+          "P05",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [],
+      "perf": {
+        "wallMs": 7,
+        "msPerStep": 0.007616044791666709,
+        "realtimeFactor": 547.0906199535134,
+        "bodies": 1,
+        "particles": 0
+      }
+    },
+    {
+      "id": "b1-ccd-thin-wall",
+      "group": "B-collision",
+      "what": "Steel sphere (r 5 cm) at 100 m/s toward a 5 mm wall, with CCD on: it must not tunnel (a discrete step moves it 42 cm); the overlap at impact is reported.",
+      "fingerprint": "88d7f464133a18cd31adac56",
+      "stateHash": "46a6402344a1ee294ec1bbe8",
+      "measurements": [
+        {
+          "name": "centre never crosses the wall plane",
+          "measured": -0.03685392066836357,
+          "unit": "m",
+          "pass": true,
+          "note": "tunnelling = the centre ends up past the wall"
+        },
+        {
+          "name": "deepest overlap at impact",
+          "measured": 0.015646079331636427,
+          "unit": "m",
+          "pass": true,
+          "note": "reported, not judged: a 42 cm step resolved against a 5 mm wall"
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "pass",
+          "measured": "resting 0 mm, peak 5 mm",
+          "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)",
+          "why": "overlap is visible as interpenetration on screen"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "pass",
+          "measured": "max gain 0 J",
+          "threshold": "≤ 205.5225 J (1 % of the initial 20551.2524 J + 0.01 J)",
+          "why": "energy gain without a driver is numerical instability"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "n/a",
+          "measured": "no joints",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "n/a",
+          "measured": "no bodies expected at rest",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "0.02 s per simulated s (0.086 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P02",
+          "P03",
+          "P05",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [],
+      "perf": {
+        "wallMs": 2,
+        "msPerStep": 0.08647862499999803,
+        "realtimeFactor": 48.181462953033325,
+        "bodies": 2,
+        "particles": 0
+      }
+    },
+    {
+      "id": "b2-layers-and-sensor",
+      "group": "B-collision",
+      "what": "A debris cube whose layer ignores the environment falls through the floor; a prop cube lands; a sensor volume reports the prop entering it.",
+      "fingerprint": "0cd593dafdb6ffdcd737892c",
+      "stateHash": "77552d87662b30163a103dce",
+      "measurements": [
+        {
+          "name": "debris below the floor",
+          "measured": -4.4084343910217285,
+          "unit": "m",
+          "pass": true,
+          "note": "its mask excludes the environment layer"
+        },
+        {
+          "name": "prop resting height",
+          "measured": 0.04993109032511711,
+          "expected": 0.05,
+          "tolerance": {
+            "abs": 0.003
+          },
+          "unit": "m",
+          "pass": true
+        },
+        {
+          "name": "sensor entry time",
+          "measured": 0.17916666666666667,
+          "expected": 0.17490422061613567,
+          "tolerance": {
+            "abs": 0.008333333333333333
+          },
+          "unit": "s",
+          "pass": true,
+          "note": "free fall to the top of the sensor (0.3 m)"
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "pass",
+          "measured": "resting 0.02 mm, peak 0.51 mm",
+          "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)",
+          "why": "overlap is visible as interpenetration on screen"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "pass",
+          "measured": "max gain 0 J",
+          "threshold": "≤ 0.2454 J (1 % of the initial 23.536 J + 0.01 J)",
+          "why": "energy gain without a driver is numerical instability"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "n/a",
+          "measured": "no joints",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "n/a",
+          "measured": "no bodies expected at rest",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "0.005 s per simulated s (0.021 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P02",
+          "P03",
+          "P05",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [],
+      "perf": {
+        "wallMs": 5,
+        "msPerStep": 0.02141407916666651,
+        "realtimeFactor": 194.57603729944947,
+        "bodies": 4,
+        "particles": 0
+      }
+    },
+    {
+      "id": "c1-pendulum",
+      "group": "C-articulated",
+      "what": "Point-like bob on a 1 m spherical joint released at 10°: period 2π√(L/g)(1 + θ²/16 + 11θ⁴/3072).",
+      "fingerprint": "1d1e4d0a3e40a8ee755d1b6e",
+      "stateHash": "f200adb20229f0b0db83ad61",
+      "measurements": [
+        {
+          "name": "period",
+          "measured": 2.010394854108179,
+          "expected": 2.0103966917028213,
+          "tolerance": {
+            "rel": 0.001
+          },
+          "unit": "s",
+          "pass": true
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "n/a",
+          "measured": "contacts not recorded",
+          "threshold": "—",
+          "why": "enable record.contacts"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "pass",
+          "measured": "max gain 0.0001 J",
+          "threshold": "≤ 0.0362 J (1 % of the initial 2.6189 J + 0.01 J)",
+          "why": "energy gain without a driver is numerical instability"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "pass",
+          "measured": "max separation 0 mm",
+          "threshold": "≤ 5 mm",
+          "why": "a gap at a joint shows as a detached limb"
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "n/a",
+          "measured": "no bodies expected at rest",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "0.004 s per simulated s (0.017 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P03",
+          "P04",
+          "P05",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [],
+      "perf": {
+        "wallMs": 42,
+        "msPerStep": 0.017344299999999986,
+        "realtimeFactor": 240.23262205258618,
+        "bodies": 2,
+        "particles": 0
+      }
+    },
+    {
+      "id": "c2-chain-reduced-vs-maximal",
+      "group": "C-articulated",
+      "what": "Two 10-link capsule chains released horizontally: reduced coordinates (no stretch possible) and maximal coordinates (constraint drift measured).",
+      "fingerprint": "83d44756764e3e13850919dc",
+      "stateHash": "ba5aaa379891366ed14a2b12",
+      "measurements": [
+        {
+          "name": "reduced: max joint gap",
+          "measured": 1.2975218006332995e-7,
+          "expected": 0,
+          "tolerance": {
+            "abs": 0.00001
+          },
+          "unit": "m",
+          "pass": true
+        },
+        {
+          "name": "maximal: max joint gap",
+          "measured": 0.001548972506995008,
+          "expected": 0,
+          "tolerance": {
+            "abs": 0.005
+          },
+          "unit": "m",
+          "pass": true,
+          "note": "constraint drift of free bodies"
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "n/a",
+          "measured": "contacts not recorded",
+          "threshold": "—",
+          "why": "enable record.contacts"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "pass",
+          "measured": "max gain 0 J",
+          "threshold": "≤ 0.4758 J (1 % of the initial 46.5825 J + 0.01 J)",
+          "why": "energy gain without a driver is numerical instability"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "pass",
+          "measured": "max separation 1.549 mm",
+          "threshold": "≤ 5 mm",
+          "why": "a gap at a joint shows as a detached limb"
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "n/a",
+          "measured": "no bodies expected at rest",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "0.114 s per simulated s (0.476 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P03",
+          "P04",
+          "P05",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [],
+      "perf": {
+        "wallMs": 571,
+        "msPerStep": 0.47553839000000003,
+        "realtimeFactor": 8.761998514287493,
+        "bodies": 22,
+        "particles": 0
+      }
+    },
+    {
+      "id": "c3-hinge-limit-motor",
+      "group": "C-articulated",
+      "what": "A 1 m door on a vertical hinge: one driven by a position motor to 60°, one pushed open past its 90° limit by an initial spin.",
+      "fingerprint": "19a97b61f1576942f02c3947",
+      "stateHash": "88b4e1b2a96313f5c8e3c550",
+      "measurements": [
+        {
+          "name": "motor door angle",
+          "measured": 1.0471983053791036,
+          "expected": 1.0471975511965976,
+          "tolerance": {
+            "abs": 0.03490658503988659
+          },
+          "unit": "rad",
+          "pass": true
+        },
+        {
+          "name": "limited door: largest |angle|",
+          "measured": 1.5707962425012016,
+          "expected": 1.5707963267948966,
+          "tolerance": {
+            "abs": 0.05235987755982988
+          },
+          "unit": "rad",
+          "pass": true,
+          "note": "stops at the 90° limit"
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "n/a",
+          "measured": "contacts not recorded",
+          "threshold": "—",
+          "why": "enable record.contacts"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "n/a",
+          "measured": "scene is driven (motors, kinematic bodies or deformables)",
+          "threshold": "—",
+          "why": "only an undriven rigid scene must not gain energy"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "pass",
+          "measured": "max separation 0.009 mm",
+          "threshold": "≤ 5 mm",
+          "why": "a gap at a joint shows as a detached limb"
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "pass",
+          "measured": "all hinges inside their limits",
+          "threshold": "≤ 2° beyond",
+          "why": "a hinge past its anatomical range reads as a broken joint"
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "n/a",
+          "measured": "no bodies expected at rest",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "0.004 s per simulated s (0.015 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P04",
+          "P11",
+          "P05",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [],
+      "perf": {
+        "wallMs": 11,
+        "msPerStep": 0.015207526388888622,
+        "realtimeFactor": 273.9871403222448,
+        "bodies": 4,
+        "particles": 0
+      }
+    },
+    {
+      "id": "e1-cloth-hang",
+      "group": "E-cloth",
+      "what": "1 m square of cotton (25 × 25 particles) pinned at two corners, hanging 3 s: structural stretch and stability.",
+      "fingerprint": "1ec2088a0bcc05e06fb0490e",
+      "stateHash": "8a73e68dfbca285522f5ab71",
+      "measurements": [
+        {
+          "name": "max structural strain after 0.5 s",
+          "measured": 0.046790779554813255,
+          "unit": "",
+          "expected": 0,
+          "tolerance": {
+            "abs": 0.05
+          },
+          "pass": true,
+          "note": "P12 limit"
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "pass",
+          "measured": "resting 0 mm, peak 0 mm",
+          "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)",
+          "why": "overlap is visible as interpenetration on screen"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "n/a",
+          "measured": "scene is driven (motors, kinematic bodies or deformables)",
+          "threshold": "—",
+          "why": "only an undriven rigid scene must not gain energy"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "n/a",
+          "measured": "no joints",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "n/a",
+          "measured": "no bodies expected at rest",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "pass",
+          "measured": "max structural strain after 0.5 s 4.68 %",
+          "threshold": "≤ 5 %",
+          "why": "woven fabric that stretches more reads as rubber"
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no colliders named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "1.505 s per simulated s (6.269 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P02",
+          "P05",
+          "P12",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [
+        "sheet: shear springs raised from 73 Hz to 199 Hz (lattice floor: half the stretch frequency)"
+      ],
+      "perf": {
+        "wallMs": 4514,
+        "msPerStep": 6.269009266666666,
+        "realtimeFactor": 0.6646451599332458,
+        "bodies": 0,
+        "particles": 625
+      }
+    },
+    {
+      "id": "e2-cloth-drape",
+      "group": "E-cloth",
+      "what": "The same cotton square dropped onto a fixed sphere (r 0.3 m): clearance between particles and the sphere, stretch.",
+      "fingerprint": "7b842fd059065a49c1374280",
+      "stateHash": "3d8e8d6c37fe531ced304596",
+      "measurements": [
+        {
+          "name": "min particle–sphere clearance",
+          "measured": 0.008273322964327923,
+          "unit": "m",
+          "pass": true,
+          "note": "particles carry a collision radius, so clearance ≈ that radius"
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "pass",
+          "measured": "resting 0 mm, peak 6.23 mm",
+          "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)",
+          "why": "overlap is visible as interpenetration on screen"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "n/a",
+          "measured": "scene is driven (motors, kinematic bodies or deformables)",
+          "threshold": "—",
+          "why": "only an undriven rigid scene must not gain energy"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "n/a",
+          "measured": "no joints",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "n/a",
+          "measured": "no bodies expected at rest",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "pass",
+          "measured": "max structural strain after 0.5 s 2.34 %",
+          "threshold": "≤ 5 %",
+          "why": "woven fabric that stretches more reads as rubber"
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "pass",
+          "measured": "min particle distance 8.27 mm",
+          "threshold": "≥ −2 mm",
+          "why": "cloth inside a body or prop is the C5 failure class"
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "2.157 s per simulated s (8.986 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P02",
+          "P05",
+          "P12",
+          "P13",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [
+        "sheet: shear springs raised from 73 Hz to 199 Hz (lattice floor: half the stretch frequency)"
+      ],
+      "perf": {
+        "wallMs": 6470,
+        "msPerStep": 8.98555816388889,
+        "realtimeFactor": 0.4637070497647707,
+        "bodies": 2,
+        "particles": 625
+      }
+    },
+    {
+      "id": "f1-fem-hanging-bar",
+      "group": "F-deformable",
+      "what": "Soft rubber bar (0.1 × 0.5 × 0.1 m) hanging from its top face: elongation under own weight ρgL²/(2E) (uniaxial; ν = 0.48 shrinks it a little).",
+      "fingerprint": "76d802a824fab6b6c17ccd39",
+      "stateHash": "6f657796f73b8fc68a7431be",
+      "measurements": [
+        {
+          "name": "bottom-face displacement",
+          "measured": -0.0006175835927327474,
+          "expected": -0.00070485296875,
+          "tolerance": {
+            "rel": 0.15
+          },
+          "unit": "m",
+          "pass": true,
+          "note": "1-D formula; the FEM solid includes lateral contraction"
+        }
+      ],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "n/a",
+          "measured": "contacts not recorded",
+          "threshold": "—",
+          "why": "enable record.contacts"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "n/a",
+          "measured": "scene is driven (motors, kinematic bodies or deformables)",
+          "threshold": "—",
+          "why": "only an undriven rigid scene must not gain energy"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "n/a",
+          "measured": "no joints",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "n/a",
+          "measured": "no bodies expected at rest",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "n/a",
+          "measured": "no repeat run given",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "n/a",
+          "measured": "no resumed run given",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no cloth",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "0.27 s per simulated s (1.127 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [],
+        "pass": [
+          "P01",
+          "P05",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [],
+      "perf": {
+        "wallMs": 811,
+        "msPerStep": 1.126848041666666,
+        "realtimeFactor": 3.697629593874923,
+        "bodies": 0,
+        "particles": 99
+      }
+    },
+    {
+      "id": "f2-determinism-mixed",
+      "group": "F-deformable",
+      "what": "Mixed scene (40 tumbling boxes, a cloth, a hinge): run twice and resumed from a mid checkpoint; the state hash must match exactly.",
+      "fingerprint": "5764f85a3d58c8f41e1f4fee",
+      "stateHash": "842b4e64ea0942ecbc433340",
+      "measurements": [],
+      "qc": [
+        {
+          "id": "P01",
+          "name": "numerical validity",
+          "status": "pass",
+          "measured": "all values finite",
+          "threshold": "no NaN or Inf",
+          "why": "a non-finite value means the solver diverged"
+        },
+        {
+          "id": "P02",
+          "name": "contact penetration",
+          "status": "warn",
+          "measured": "resting 0.1 mm, peak 34.61 mm",
+          "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)",
+          "why": "overlap is visible as interpenetration on screen"
+        },
+        {
+          "id": "P03",
+          "name": "energy conservation",
+          "status": "n/a",
+          "measured": "scene is driven (motors, kinematic bodies or deformables)",
+          "threshold": "—",
+          "why": "only an undriven rigid scene must not gain energy"
+        },
+        {
+          "id": "P04",
+          "name": "joint integrity",
+          "status": "pass",
+          "measured": "max separation 0 mm",
+          "threshold": "≤ 5 mm",
+          "why": "a gap at a joint shows as a detached limb"
+        },
+        {
+          "id": "P11",
+          "name": "joint limits",
+          "status": "n/a",
+          "measured": "no limited hinges",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P05",
+          "name": "containment (tunnelling, explosion)",
+          "status": "pass",
+          "measured": "all dynamic bodies inside the world bound",
+          "threshold": "|p| ≤ 1000 m",
+          "why": "a body far from the scene tunnelled through geometry or was ejected"
+        },
+        {
+          "id": "P06",
+          "name": "rest stability",
+          "status": "n/a",
+          "measured": "no bodies expected at rest",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P07",
+          "name": "determinism (repeat run)",
+          "status": "pass",
+          "measured": "842b4e64ea0942ecbc433340 vs 842b4e64ea0942ecbc433340",
+          "threshold": "identical state hash",
+          "why": "caching and review need the same result every time"
+        },
+        {
+          "id": "P08",
+          "name": "checkpoint and resume",
+          "status": "pass",
+          "measured": "842b4e64ea0942ecbc433340 vs 842b4e64ea0942ecbc433340",
+          "threshold": "identical state hash",
+          "why": "a resumed long simulation must equal the uninterrupted one"
+        },
+        {
+          "id": "P09",
+          "name": "character balance",
+          "status": "n/a",
+          "measured": "no character",
+          "threshold": "COM projection inside the support polygon",
+          "why": "a standing pose with the COM outside the feet would fall"
+        },
+        {
+          "id": "P10",
+          "name": "foot sliding",
+          "status": "n/a",
+          "measured": "no feet named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P12",
+          "name": "cloth stretch",
+          "status": "pass",
+          "measured": "max structural strain after 0.5 s 0.15 %",
+          "threshold": "≤ 5 %",
+          "why": "woven fabric that stretches more reads as rubber"
+        },
+        {
+          "id": "P13",
+          "name": "cloth–collider clearance",
+          "status": "n/a",
+          "measured": "no colliders named",
+          "threshold": "—",
+          "why": ""
+        },
+        {
+          "id": "P14",
+          "name": "scene plausibility",
+          "status": "pass",
+          "measured": "masses, ratios and rates plausible",
+          "threshold": "jointed mass ratio ≤ 100; 1 g ≤ m ≤ 10 t; step a multiple of 24 fps",
+          "why": "implausible inputs produce plausible-looking wrong motion"
+        },
+        {
+          "id": "P15",
+          "name": "performance budget",
+          "status": "pass",
+          "measured": "0.241 s per simulated s (1.006 ms/step)",
+          "threshold": "≤ 24 s per simulated s",
+          "why": "an offline shot budget of 4 min per 10 s of simulation"
+        }
+      ],
+      "qcSummary": {
+        "fail": [],
+        "warn": [
+          "P02"
+        ],
+        "pass": [
+          "P01",
+          "P04",
+          "P05",
+          "P07",
+          "P08",
+          "P12",
+          "P14",
+          "P15"
+        ]
+      },
+      "pass": true,
+      "warnings": [
+        "flag: shear springs raised from 91 Hz to 240 Hz (lattice floor: half the stretch frequency)",
+        "flag: warp, weft stiffness of technical-ripstop capped at 480 Hz (twice the step rate); measured stretch is in the result"
+      ],
+      "perf": {
+        "wallMs": 483,
+        "msPerStep": 1.0057686208333356,
+        "realtimeFactor": 4.1427686053819714,
+        "bodies": 43,
+        "particles": 117
+      }
+    }
+  ]
+}

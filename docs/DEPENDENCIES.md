@@ -74,6 +74,7 @@ Models and fonts are not npm packages:
 
 | Package | Range | Locked | Kind | Licence | Purpose |
 |---|---|---|---|---|---|
+| `@dimforge/rapier3d-deterministic-compat` | 0.21.0 | 0.21.0 | runtime | Apache-2.0 | physics engine solver (rigid, articulated, cloth, FEM; cross-platform deterministic build) — docs/physics/adr/ADR-002-rigid-technology.md |
 | `kokoro-js` | ^1.2.1 | 1.2.1 | runtime | Apache-2.0 | local neural TTS (Kokoro-82M) via @huggingface/transformers / ONNX Runtime |
 | `opentype.js` | ^1.3.4 | 1.3.4 | runtime | MIT | font metrics for caption layout |
 | `three` | ^0.187.0 | 0.187.0 | runtime | MIT | 3D runtime (bundled into dist/runtime) |
@@ -88,12 +89,12 @@ Models and fonts are not npm packages:
 | `vite` | ^8.4.1 | 8.4.1 | dev | MIT | runtime bundle |
 | `vitest` | ^5.1.2 | 5.1.2 | dev | MIT | tests |
 
-### All installed packages (183, from package-lock.json)
+### All installed packages (184, from package-lock.json)
 
 | Licence | Packages | Note |
 |---|---|---|
 | MIT | 112 |  |
-| Apache-2.0 | 24 |  |
+| Apache-2.0 | 25 |  |
 | BSD-3-Clause | 14 |  |
 | MPL-2.0 | 12 | `lightningcss` (dev only, CSS step of Vite); file-level copyleft applies only if its files are modified. |
 | LGPL-3.0-or-later | 10 | libvips binaries of `sharp` (optional, pulled by @huggingface/transformers); dynamically linked, unmodified — LGPL obligations are met by not modifying/statically linking them. |
