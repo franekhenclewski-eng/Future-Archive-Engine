@@ -456,25 +456,31 @@ export function dimensionChecks(app: AppearanceReportLike, gate?: GateLike): Qua
   }
   if (!hair.length) out.push({ id: 'hair.none', dimension: 'D', title: 'hair', measured: 'no hair item', limit: '-', status: 'not-measured', source: 'appearance.json items' });
   // hands: hand skin inside a garment it does not belong to (resting on the hip, the thigh)
+  // The report keeps one depth per garment and pose, over all its regions: it is the hands' depth only where every
+  // contact vertex of that row is a hand vertex. Otherwise the depth may belong to another region (a forearm, a shin)
+  // and is not quoted as the hands'.
   let handIn = 0;
   let handDepth = 0;
+  let mixed = false;
   const handPoses: string[] = [];
   for (const [p, row] of Object.entries(app.poses))
     for (const v of Object.values(row)) {
-      const n = Object.entries(v.contactInside?.regions ?? {})
-        .filter(([b]) => HAND_RE.test(b))
-        .reduce((a, [, k]) => a + k, 0);
+      const regions = Object.entries(v.contactInside?.regions ?? {});
+      const n = regions.filter(([b]) => HAND_RE.test(b)).reduce((a, [, k]) => a + k, 0);
       if (n) {
         handIn += n;
-        handDepth = Math.max(handDepth, v.contactInside!.maxDepthMm);
+        if (regions.every(([b]) => HAND_RE.test(b))) handDepth = Math.max(handDepth, v.contactInside!.maxDepthMm);
+        else mixed = true;
         handPoses.push(p);
       }
     }
+  const depthText = handDepth ? `, up to ${handDepth} mm` : '';
+  const mixedText = mixed ? '; where hand and other regions share a garment and pose, the depth is not separable and is not quoted' : '';
   out.push({
     id: 'hands.contact',
     dimension: 'E',
     title: 'hands do not sink into the clothes they rest on',
-    measured: handIn ? `${handIn} hand vertices inside a garment, up to ${handDepth} mm (${[...new Set(handPoses)].join(', ')})` : 'none',
+    measured: handIn ? `${handIn} hand vertices inside a garment${depthText} (${[...new Set(handPoses)].join(', ')})${mixedText}` : 'none',
     limit: '0 (reported: contact without collision is Stage 3, S3-2)',
     status: handIn ? 'flag' : 'pass',
     source: 'appearance.json poses.*.contactInside',

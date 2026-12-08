@@ -143,6 +143,19 @@ describe('dimension checks A–G', () => {
     expect(by('equipment.light.penetration').measured).toMatch(/10.9 mm into body \(sit\)/);
   });
 
+  it('quotes a hand depth only where all contact vertices of the row are hand vertices (Part V fix)', () => {
+    const mixed: AppearanceReportLike = {
+      ...APP,
+      poses: { walk: { suit: { pokeThrough: 0, contactInside: { vertices: 2, regions: { 'wrist.R': 1, 'lowerleg02.R': 1 }, maxDepthMm: 39.2 } } } },
+    };
+    const m = dimensionChecks(mixed).find((x) => x.id === 'hands.contact')!;
+    expect(m.status).toBe('flag');
+    expect(m.measured).toMatch(/^1 hand vertices inside a garment \(walk\); .*not separable/);
+    expect(m.measured).not.toMatch(/39\.2/);
+    // a row of hand vertices only keeps its depth
+    expect(dimensionChecks(APP).find((x) => x.id === 'hands.contact')!.measured).toMatch(/8 hand vertices inside a garment \(stand\)/);
+  });
+
   it('takes anatomy from the e2e gate when given', () => {
     const c = dimensionChecks(APP, {
       results: [
