@@ -6489,6 +6489,12 @@
    "key": "character-appearance/e2e-01-helmet@343196bac1705044",
    "event": "recorded",
    "fingerprint": "ec3f61124d667c69"
+  },
+  {
+   "at": "2026-12-08T04:39:28.327Z",
+   "key": "character-body/e2e-02-tall-heavy@5447aa750a8690c1",
+   "event": "unchanged",
+   "fingerprint": "a4ebb9545a43f1ff"
   }
  ]
 }
