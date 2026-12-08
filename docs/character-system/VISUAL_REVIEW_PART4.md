@@ -200,3 +200,16 @@ The decisions are in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIS
 | fingers inside the trouser leg (P0) | **fixed by D1** (generator 1.5.0). Storyboard F01 shows the hands clear of the thighs in both renderers. The sleeve pokes at the upper arm (S3-2) remain and are slightly larger in P0 ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md#d1-applied)) |
 
 New overview: [benchmark/e2e-characters-d1.jpg](benchmark/e2e-characters-d1.jpg).
+
+## Final Part V status
+
+| Issue | Status |
+| --- | --- |
+| e2e-02 hair colour | development colour `#2a1d16` (dark brown). The final brief lets the agent choose colours for development characters (§8, §24.2); it is not an artistic approval |
+| e2e-03 hair colour | development colour `#b5afa8` (grey, for age 74), on the same terms |
+| ponytail crown | light gaps between hair cards under low-key light. An alpha-bleed fix was tried and rejected (no visible change); it is the asset's card layering (S3-8) |
+| belt radio | clear in all seven poses since the belt sockets point 45° to the rear; the wrist device remains (S3-4) |
+| new: skin at e2e-02's collar | a small patch of skin through the T-shirt collar in the head close-up, the measured sportsuit01 poke (S3-2) |
+
+The per-character renders at seven distances and six lights are in
+[STAGE2_VISUAL_QUALITY_REPORT.md](STAGE2_VISUAL_QUALITY_REPORT.md#results).

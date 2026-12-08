@@ -140,7 +140,7 @@ docs/character-system/STAGE2_ACCEPTANCE_CHECKLIST.md#decision-status.
   PRODUCTION_APPEARANCE.md.
 
 ### Follow-up, 2026-12-08 (still Part II): "Stage 2 Part V — final Stage 2 completion" brief
-ARCHIVE 001–003 unchanged. No threshold, check or gate definition changed; C11 and C15 stay with the owner.
+ARCHIVE 001–003 unchanged. No threshold, check or gate definition changed; C11 and C15 stay with the owner. See
 docs/character-system/STAGE2_ACCEPTANCE_CHECKLIST.md.
 - Technology audit with licences and a measured comparison against Blender Human Base Meshes (CC0): the FAE
   generator stays; HBM is a reference and component source (`hbm_compare.py`, STAGE2_TECHNOLOGY_AUDIT.md).
@@ -159,6 +159,16 @@ docs/character-system/STAGE2_ACCEPTANCE_CHECKLIST.md.
   as before. STORYBOARD_TEST.md.
 - Development hair colours for e2e-02 (#2a1d16) and e2e-03 (#b5afa8): the agent's choice under the brief's §24.2
   (development characters), replacing D5 for these two runs; the character specs are unchanged.
+- Visual-quality fixes found while reviewing its own sheets, each with a test: the hand-contact depth is quoted only
+  where it is a hand depth; the equipment framing is not measured on a character that wears none; face flags
+  behind a visor name the visor preset (`by-design`); an eye flag names the eyes and the framing, not the skin
+  material; the head close-up is framed on the head and jaw skin, so the
+  mouth is in frame; the closed-mouth check says what it counts and files e2e-03's 14 teeth–lip contacts (the same
+  in its reference head) under S3-7.
+- Final runs: five e2e runs (identity equal to D1, C1/C4 pass, C5 2/5, C10 0/5), quality reports on all five, the
+  final storyboard (ten frames, three lights, both renderers) and a repeat of the Part IV–V storyboard with identical
+  pixels. STAGE2_E2E_VALIDATION.md, STAGE2_QUALITY_GATE_STATUS.md (§23 audit), STAGE2_ACCEPTANCE_CHECKLIST.md
+  (verdict: ready with documented Stage 3 dependencies; not the owner's acceptance).
 
 ## 0.10.0 — Stage 2 Part I: universal character system foundations (unreleased)
 

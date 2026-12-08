@@ -114,6 +114,12 @@ describe('image measurements', () => {
     expect(dv.component).toContain('glass-visor@1.0.0');
     expect(dv.status).toBe('by-design');
     expect(defectsFrom(imageChecks([shot('neutral', 'head', { coverage: 0 })])).find((d) => d.id === 'framing.head')!.component).toBe('quality_views.py framing');
+    // an eye flag names the eyes and the framing, not the skin material (Part V fix)
+    const eyesDefect = defectsFrom(imageChecks([shot('neutral', 'head', { coverage: 0.3 })]).map((x) => (x.id === 'eyes.visible' ? { ...x, status: 'flag' as const } : x))).find(
+      (d) => d.id === 'eyes.visible',
+    )!;
+    expect(eyesDefect.component).toMatch(/eyes/);
+    expect(eyesDefect.component).not.toMatch(/skin material/);
     // grey skin under neutral light
     c = imageChecks([shot('neutral', 'head', { saturation: 0.05 })]);
     expect(c.find((x) => x.id === 'skin.saturation')!.status).toBe('flag');

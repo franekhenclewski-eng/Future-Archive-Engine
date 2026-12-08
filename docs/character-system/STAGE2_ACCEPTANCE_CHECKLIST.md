@@ -58,7 +58,7 @@ Statuses:
 | 5 | Generation contract documented | done | [STAGE2_FINAL_ARCHITECTURE.md](STAGE2_FINAL_ARCHITECTURE.md), with the quality-evaluation section |
 | 6 | Anatomy validated | done, open item | C1 41/41 and C4 13/13 on all five runs; C10 fails (S3-1) |
 | 7 | Static head and face validated | done, open item | head close-ups at 85 mm under six lights (framed on head and jaw skin); `eyes.visible` passes on every face that is not behind a visor. Teeth touch the lips on e2e-03 (14 triangles, as in its reference head: S3-7) |
-| 8 | Skin and eye materials validated | done, open item | `skin.clipped`, `skin.crushed`, `skin.saturation` pass on every run. The brown iris reads red-brown (asset; owner decision); light skin turns pale under the cinematic key (saturation 0.14–0.15, judged, not flagged) |
+| 8 | Skin and eye materials validated | done, open item | `skin.clipped`, `skin.crushed`, `skin.saturation` pass on every run. The brown iris reads red-brown (asset; owner decision); light skin turns pale under the cinematic key (saturation 0.14–0.16 under the cinematic light, judged, not flagged) |
 | 9 | Hair validated | done, open item | scalp coverage and clipping pass; development colours on e2e-02 and e2e-03 (§8, §24.2). Card-edge cracks at the ponytail crown are an asset limitation (S3-8). The alpha-bleed experiment was rejected (§19) |
 | 10 | Hands validated | done, open item | left-hand close-ups at six lights on every run; `hands.contact` measured: 15 wrist and cuff vertices (e2e-01, -field), 134 hand vertices at the hip in `stand` (e2e-03), S3-2. The depth is quoted only where it is a hand depth (Part V fix, tested) |
 | 11 | Clothing validated | done, open item | C5 passes on e2e-01 and -field. It fails on three runs: sleeve and collar pokes, and the inner layer through the outer on e2e-02 (124 vertices, 36.8 mm in sit). Cause measured ([C5_SLEEVE_CONTACT.md](C5_SLEEVE_CONTACT.md)); S3-2, S3-3 |
@@ -127,6 +127,8 @@ All sheets are in the repository. Where a finding has a Part V status, it is in 
 
 | Subject | Sheet | What to look at |
 | --- | --- | --- |
+| Visual quality per character (final Part V) | [benchmark/quality-e2e-01.jpg](benchmark/quality-e2e-01.jpg), [-field](benchmark/quality-e2e-01-field.jpg), [-helmet](benchmark/quality-e2e-01-helmet.jpg), [e2e-02](benchmark/quality-e2e-02.jpg), [e2e-03](benchmark/quality-e2e-03.jpg) | seven distances (rows) under six lights (columns) and the ID mask; the defects per character are in [STAGE2_VISUAL_QUALITY_REPORT.md](STAGE2_VISUAL_QUALITY_REPORT.md#results) |
+| Storyboard, final Part V | [storyboard-part5.jpg](storyboard-part5.jpg) | ten frames on e2e-01-field: full, medium, close-up, clothing and equipment detail, the tablet held; studio, side and low-key light; Cycles over Three.js |
 | Overview of the e2e characters | [benchmark/e2e-characters-d1.jpg](benchmark/e2e-characters-d1.jpg) (generator 1.5.0, D1); Part IV: [benchmark/e2e-characters-part4.jpg](benchmark/e2e-characters-part4.jpg) | five dressed runs: front, portrait, hand, feet, sit, wireframe. e2e-03 with `short02` (D6); hair colours are the assets' (D5) |
 | Proportions | [benchmark/benchmark-bodies.jpg](benchmark/benchmark-bodies.jpg) | six benchmark bodies; heavy vs average |
 | Clothing and hair, both renderers | [appearance/appearance-sheet.jpg](appearance/appearance-sheet.jpg) | garments, hair cards, skin, eyes; Cycles vs Three.js |
@@ -142,21 +144,24 @@ hair-card edges, no scene reflections on the visor ([THREEJS_APPEARANCE.md](THRE
 
 Known defects to look for:
 
-- **radio against the belt** of e2e-01-field in bent poses, up to 20.3 mm (S3-4);
+- **wrist device** of e2e-01-field in `present`, 1 vertex, 3.14 mm (S3-4). The belt radio is clear since the final
+  Part V socket change;
 - **inner layer through the outer** on e2e-02 in sit, up to 36.8 mm (S3-3);
-- **e2e-03's right hand** at the garment hip in `stand` (S3-2).
+- **e2e-03's right hand** at the garment hip in `stand` (S3-2);
+- **teeth against the lips** of e2e-03 in the neutral face (S3-7);
+- **ponytail crown** card gaps in low-key light (asset, S3-8).
 
 Review findings and their status:
 
 | Finding | Status |
 | --- | --- |
 | short02 grey cap | shine fixed (Part IV); e2e-02's colour: D5 |
-| e2e-02 hair colour | asset colour kept, none invented (D5) |
+| e2e-02 hair colour | asset colour in D1 (D5); a development colour in the final Part V (§8, §24.2), not an artistic approval |
 | e2e-03 fringe | another cut: short02 (D6) |
 | ponytail seams | fixed (Part IV) |
 | heavy body reads broad | measured: frame, waist shape and height, not `build` (D6) |
 | P0 hands | fixed by D1 (generator 1.5.0) |
-| radio and belt | Stage 3 (S3-4) |
+| radio and belt | fixed in the final Part V (belt sockets 45° to the rear); the wrist device remains (S3-4) |
 | visor | works in both renderers; look: D8 |
 | presentation pose | each sheet names its pose (D2) |
 

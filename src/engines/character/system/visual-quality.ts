@@ -642,7 +642,15 @@ const KNOWN: Array<{ re: RegExp; component: string; severity: Severity; fix: str
     regression: 'equipment.*.poses in appearance.json; tests/appearance-equipment.test.ts',
   },
   { re: /^hair\./, component: 'appearance_gen.py (hair fit)', severity: 'major', fix: 'hair fit clearance (Stage 2) or S3-8', status: 'open', regression: 'clippingVertices in appearance.json' },
-  { re: /^(skin|eyes)\./, component: 'surfaces.ts / skin material', severity: 'minor', fix: 'material preset (Stage 2 look-dev)', status: 'open', regression: 'this report, skin.* checks' },
+  {
+    re: /^eyes\.visible$/,
+    component: 'head proxies (eyes, lids) or the head close-up framing',
+    severity: 'minor',
+    fix: 'look at the head close-up: a closed, covered or missing eye is a defect of the head proxies; an open eye that is small in a frame sized to a large head is not',
+    status: 'open',
+    regression: 'eyes.visible in this report; C4 proxies.eyes',
+  },
+  { re: /^skin\./, component: 'surfaces.ts / skin material', severity: 'minor', fix: 'material preset (Stage 2 look-dev)', status: 'open', regression: 'this report, skin.* checks' },
   { re: /^framing\./, component: 'quality_views.py framing', severity: 'cosmetic', fix: 'framing of the quality view (not the character)', status: 'open', regression: 'framing.* checks' },
   {
     re: /^face\.mouth-closed$/,
