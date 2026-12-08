@@ -139,6 +139,27 @@ docs/character-system/STAGE2_ACCEPTANCE_CHECKLIST.md#decision-status.
   and refused everywhere until the production renderers draw generated clothing (S3-9), never drawn as the suit.
   PRODUCTION_APPEARANCE.md.
 
+### Follow-up, 2026-12-08 (still Part II): "Stage 2 Part V — final Stage 2 completion" brief
+ARCHIVE 001–003 unchanged. No threshold, check or gate definition changed; C11 and C15 stay with the owner.
+docs/character-system/STAGE2_ACCEPTANCE_CHECKLIST.md.
+- Technology audit with licences and a measured comparison against Blender Human Base Meshes (CC0): the FAE
+  generator stays; HBM is a reference and component source (`hbm_compare.py`, STAGE2_TECHNOLOGY_AUDIT.md).
+- Human visual-quality system: seven camera distances × six lights in Cycles with ID masks, image checks per mask
+  class, dimension checks A–G from the appearance report, defects with component, fix, status and regression
+  (`character.ts quality`; `system/visual-quality.ts`, `pipeline/visual-quality.ts`, `quality_views.py`).
+  STAGE2_VISUAL_QUALITY_REPORT.md.
+- C5 sleeve-contact diagnostic (`c5_sleeve_contact.py`, read-only): weights are not the cause; the flagged
+  upper-arm skin is hidden under the hanging arm, whose own garment panel flips the nearest-surface sign. C5 is
+  unchanged; a measure against the bound garment point is proposed to the owner. C5_SLEEVE_CONTACT.md.
+- Belt sockets point 45° to the rear (`SOCKETS`): the field variant's belt radio, up to 21.7 mm into the suit in
+  five poses before, is clear in all seven. Every appearance fingerprint moves (sockets are measured on every
+  character); bodies are reused. EQUIPMENT_AND_VISOR.md.
+- Storyboard frames take a light (`studio`, `side`, `lowkey`) and the detail framings `clothing` and `equipment`;
+  `--e2e=<report>`. A second spec on e2e-01-field covers every shot type of the brief. Frames without a light render
+  as before. STORYBOARD_TEST.md.
+- Development hair colours for e2e-02 (#2a1d16) and e2e-03 (#b5afa8): the agent's choice under the brief's §24.2
+  (development characters), replacing D5 for these two runs; the character specs are unchanged.
+
 ## 0.10.0 — Stage 2 Part I: universal character system foundations (unreleased)
 
 Nothing renders differently and no production reads the new modules. ARCHIVE 001–003 unchanged.
