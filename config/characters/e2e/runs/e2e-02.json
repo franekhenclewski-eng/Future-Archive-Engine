@@ -7,7 +7,10 @@
     "id": "e2e-02",
     "items": ["female_sportsuit01", "male_worksuit01", "shoes02", "short02"],
     "skin": "middleage_african_female",
-    "eyes": "brownlight"
+    "eyes": "brownlight",
+    "colours": {
+      "hair": "#2a1d16"
+    }
   },
   "grips": [
     {

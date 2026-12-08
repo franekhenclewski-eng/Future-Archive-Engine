@@ -92,7 +92,6 @@ bpy.context.view_layer.update()
 names = {g.index: g.name for g in body.vertex_groups}
 import re  # noqa: E402
 
-HEAD = re.compile(r'^(head|jaw|neck02|eye\.|levator|oris|orbicularis|temporalis|special|tongue|risorius|cheek)')
 HAND = re.compile(r'^(wrist|metacarpal\d|finger\d-\d)\.L$')
 V, F = evaluated(body)
 w = []
@@ -109,7 +108,20 @@ def cut(rx, thr=0.5):
     return [V[i] for i in used], [[idx[i] for i in f] for f in faces]
 
 
-fae_parts = {'head': cut(HEAD), 'hand': cut(HAND)}
+def cut_head():
+    # everything above the bottom of the neck02 bone, within the head's width: the bone-name cut left holes where
+    # face bones the pattern does not name (brows) carry the weight
+    rig = bpy.data.objects['GenBodyRig']
+    nb = rig.pose.bones['neck02']
+    z0 = (rig.matrix_world @ nb.head).z
+    keep = {i for i, v in enumerate(V) if v.z >= z0 and abs(v.x) < 0.13}
+    faces = [f for f in F if all(i in keep for i in f)]
+    used = sorted({i for f in faces for i in f})
+    idx = {i: k for k, i in enumerate(used)}
+    return [V[i] for i in used], [[idx[i] for i in f] for f in faces]
+
+
+fae_parts = {'head': cut_head(), 'hand': cut(HAND)}
 quads = lambda Fs: round(sum(1 for f in Fs if len(f) == 4) / max(1, len(Fs)), 3)
 fae_info = {p: {'vertices': len(v), 'faces': len(f), 'quadShare': quads(f)} for p, (v, f) in fae_parts.items()}
 hbm_info = {p: {'vertices': len(v), 'faces': len(f), 'quadShare': quads(f)} for p, (v, f) in H.items()}

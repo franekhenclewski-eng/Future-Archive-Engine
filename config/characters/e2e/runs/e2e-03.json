@@ -7,7 +7,10 @@
     "id": "e2e-03",
     "items": ["female_casualsuit01", "shoes06", "short02"],
     "skin": "old_caucasian_female",
-    "eyes": "blue"
+    "eyes": "blue",
+    "colours": {
+      "hair": "#b5afa8"
+    }
   },
   "grips": [
     {

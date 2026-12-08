@@ -112,7 +112,7 @@ export const QUALITY_LIGHTS: QualityLight[] = [
     ],
     expect: 'rim',
   },
-  { id: 'environment', label: 'environment (procedural sky, sun)', world: [0, 0, 0], worldStrength: 0, sky: { sunElevation: 35, sunRotation: 140, strength: 0.35 }, lamps: [], expect: 'contrast' },
+  { id: 'environment', label: 'environment (procedural sky, sun)', world: [0, 0, 0], worldStrength: 0, sky: { sunElevation: 35, sunRotation: 140, strength: 0.08 }, lamps: [], expect: 'contrast' },
 ];
 
 export type MaskClass = 'skin' | 'eyes' | 'hair' | 'garment' | 'equipment' | 'other';
