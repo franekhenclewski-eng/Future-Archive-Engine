@@ -268,6 +268,8 @@ export interface QualityCheck {
   status: CheckStatus;
   /** the shots or report fields the measurement comes from */
   source: string;
+  /** set when the flag has a known cause outside the character's own quality, e.g. a visor that hides the face by design */
+  coveredBy?: string;
 }
 
 /**
@@ -286,7 +288,7 @@ export const IMAGE_LIMITS = {
 
 /** `wearsEquipment`: whether the character wears any equipment. Without it the equipment camera falls back to the hip
  * and its framing is not measured (a character with nothing to frame is not a framing defect). */
-export function imageChecks(shots: ShotMeasure[], opts: { wearsEquipment?: boolean } = {}): QualityCheck[] {
+export function imageChecks(shots: ShotMeasure[], opts: { wearsEquipment?: boolean; faceCoveredBy?: string } = {}): QualityCheck[] {
   const out: QualityCheck[] = [];
   for (const d of QUALITY_DISTANCES) {
     const of = shots.filter((s) => s.distance === d.id);
@@ -358,8 +360,15 @@ export function imageChecks(shots: ShotMeasure[], opts: { wearsEquipment?: boole
       source: 'head close-up masks',
     });
   }
+  // A visor that hides the face by design keeps its flags (the face is not visible), but names the visor as the cause.
+  if (opts.faceCoveredBy) {
+    for (const c of out) if (c.status === 'flag' && FACE_CHECKS.includes(c.id)) c.coveredBy = opts.faceCoveredBy;
+  }
   return out;
 }
+
+/** The image checks a visor or mask over the face can fail without any defect in the face itself. */
+const FACE_CHECKS = ['framing.upper', 'framing.head', 'eyes.visible'];
 
 /** The parts of appearance.json the dimension checks read (appearance_gen.py report). */
 export interface AppearanceReportLike {
@@ -378,7 +387,7 @@ export interface AppearanceReportLike {
       }
     >
   >;
-  equipment?: Record<string, { error?: string; minClearanceMm?: number; poses?: Record<string, { penetrating: Record<string, { vertices: number; maxDepthMm: number }> }> }>;
+  equipment?: Record<string, { error?: string; minClearanceMm?: number; visorPreset?: string; poses?: Record<string, { penetrating: Record<string, { vertices: number; maxDepthMm: number }> }> }>;
   expressions?: Record<string, { teeth?: number; tongue?: number }>;
   skin?: { diffuse?: string; subsurface?: { weight: number } } | null;
 }
@@ -545,7 +554,7 @@ export function dimensionChecks(app: AppearanceReportLike, gate?: GateLike): Qua
 // report
 
 export type Severity = 'critical' | 'major' | 'minor' | 'cosmetic';
-export type DefectStatus = 'open' | 'fixed' | 'stage3' | 'needs-decision';
+export type DefectStatus = 'open' | 'fixed' | 'stage3' | 'needs-decision' | 'by-design';
 
 export interface Defect {
   id: string;
@@ -643,7 +652,15 @@ export function defectsFrom(checks: QualityCheck[]): Defect[] {
   return checks
     .filter((c) => c.status === 'flag')
     .map((c) => {
-      const k = KNOWN.find((x) => x.re.test(c.id));
+      const k = c.coveredBy
+        ? {
+            component: `${c.coveredBy} (covers the face by design)`,
+            severity: 'cosmetic' as Severity,
+            fix: 'none in the character: review the face on a run without the visor; the visor tint is an owner decision',
+            status: 'by-design' as DefectStatus,
+            regression: 'the same check on a run without the visor',
+          }
+        : KNOWN.find((x) => x.re.test(c.id));
       return {
         id: c.id,
         dimension: c.dimension,

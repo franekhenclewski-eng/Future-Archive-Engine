@@ -98,7 +98,13 @@ export async function runVisualQuality(appDir: string, opts: QualityRunOptions =
 
   const app = JSON.parse(fs.readFileSync(appFile, 'utf8')) as AppearanceReportLike & { id?: string };
   const gate = opts.e2eReport ? (JSON.parse(fs.readFileSync(opts.e2eReport, 'utf8')) as { gate?: GateLike }).gate : undefined;
-  const objective = [...cs.visualQuality.dimensionChecks(app, gate), ...cs.visualQuality.imageChecks(shots, { wearsEquipment: Object.keys(app.equipment ?? {}).length > 0 })];
+  const objective = [
+    ...cs.visualQuality.dimensionChecks(app, gate),
+    ...cs.visualQuality.imageChecks(shots, {
+      wearsEquipment: Object.keys(app.equipment ?? {}).length > 0,
+      faceCoveredBy: Object.values(app.equipment ?? {}).find((e) => e.visorPreset)?.visorPreset,
+    }),
+  ];
   const defects = cs.visualQuality.defectsFrom(objective);
   const subjective = opts.review && fs.existsSync(opts.review) ? (JSON.parse(fs.readFileSync(opts.review, 'utf8')) as ReviewNote[]) : [];
 

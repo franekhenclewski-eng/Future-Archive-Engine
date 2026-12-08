@@ -105,6 +105,15 @@ describe('image measurements', () => {
     expect(imageChecks([eq(0)], { wearsEquipment: false }).find((x) => x.id === 'framing.equipment')!.status).toBe('not-measured');
     expect(imageChecks([eq(0)], { wearsEquipment: true }).find((x) => x.id === 'framing.equipment')!.status).toBe('flag');
     expect(imageChecks([eq(0.05)], { wearsEquipment: true }).find((x) => x.id === 'framing.equipment')!.status).toBe('pass');
+    // a visor over the face (Part V fix): the face flags stay flags, but the defect names the visor, not the framing
+    const covered = imageChecks([shot('neutral', 'head', { coverage: 0 })], { faceCoveredBy: 'glass-visor@1.0.0' });
+    const head = covered.find((x) => x.id === 'framing.head')!;
+    expect(head.status).toBe('flag');
+    expect(head.coveredBy).toBe('glass-visor@1.0.0');
+    const dv = defectsFrom(covered).find((d) => d.id === 'framing.head')!;
+    expect(dv.component).toContain('glass-visor@1.0.0');
+    expect(dv.status).toBe('by-design');
+    expect(defectsFrom(imageChecks([shot('neutral', 'head', { coverage: 0 })])).find((d) => d.id === 'framing.head')!.component).toBe('quality_views.py framing');
     // grey skin under neutral light
     c = imageChecks([shot('neutral', 'head', { saturation: 0.05 })]);
     expect(c.find((x) => x.id === 'skin.saturation')!.status).toBe('flag');
