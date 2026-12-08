@@ -284,7 +284,9 @@ export const IMAGE_LIMITS = {
   skinSaturation: [0.15, 0.75] as [number, number],
 } as const;
 
-export function imageChecks(shots: ShotMeasure[]): QualityCheck[] {
+/** `wearsEquipment`: whether the character wears any equipment. Without it the equipment camera falls back to the hip
+ * and its framing is not measured (a character with nothing to frame is not a framing defect). */
+export function imageChecks(shots: ShotMeasure[], opts: { wearsEquipment?: boolean } = {}): QualityCheck[] {
   const out: QualityCheck[] = [];
   for (const d of QUALITY_DISTANCES) {
     const of = shots.filter((s) => s.distance === d.id);
@@ -296,7 +298,7 @@ export function imageChecks(shots: ShotMeasure[]): QualityCheck[] {
       title: `${d.label}: the ${d.subject} fills the frame`,
       measured: `${d.subject} ${(worst * 100).toFixed(1)} % of the frame (lowest over ${of.length} lights)`,
       limit: `≥ ${(d.minSubject * 100).toFixed(0)} %`,
-      status: worst >= d.minSubject ? 'pass' : 'flag',
+      status: d.subject === 'equipment' && opts.wearsEquipment === false ? 'not-measured' : worst >= d.minSubject ? 'pass' : 'flag',
       source: of.map((s) => s.name).join(', '),
     });
   }

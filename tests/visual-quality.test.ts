@@ -100,6 +100,11 @@ describe('image measurements', () => {
     c = imageChecks([shot('neutral', 'head', { coverage: 0.1 })]);
     expect(c.find((x) => x.id === 'framing.head')!.status).toBe('flag');
     expect(c.find((x) => x.id === 'eyes.visible')!.status).toBe('pass');
+    // a character without equipment: the equipment framing is not measured (Part V fix), with equipment it is judged
+    const eq = (cov: number) => ({ ...shot('neutral', 'equipment', {}), classes: { equipment: { coverage: cov, meanLuminance: 0.3, sdLuminance: 0, clipped: 0, crushed: 0, saturation: 0.1 } } });
+    expect(imageChecks([eq(0)], { wearsEquipment: false }).find((x) => x.id === 'framing.equipment')!.status).toBe('not-measured');
+    expect(imageChecks([eq(0)], { wearsEquipment: true }).find((x) => x.id === 'framing.equipment')!.status).toBe('flag');
+    expect(imageChecks([eq(0.05)], { wearsEquipment: true }).find((x) => x.id === 'framing.equipment')!.status).toBe('pass');
     // grey skin under neutral light
     c = imageChecks([shot('neutral', 'head', { saturation: 0.05 })]);
     expect(c.find((x) => x.id === 'skin.saturation')!.status).toBe('flag');
