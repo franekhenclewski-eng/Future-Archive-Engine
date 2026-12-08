@@ -170,6 +170,16 @@ describe('dimension checks A–G', () => {
     expect(dimensionChecks(APP).find((x) => x.id === 'hands.contact')!.measured).toMatch(/8 hand vertices inside a garment \(stand\)/);
   });
 
+  it('flags teeth against the lips in the neutral face and files it under S3-7 (Part V)', () => {
+    const c = dimensionChecks({ ...APP, expressions: { neutral: { teeth: 14, tongue: 0 } } });
+    const m = c.find((x) => x.id === 'face.mouth-closed')!;
+    expect(m.status).toBe('flag');
+    expect(m.measured).toBe('14 teeth or tongue triangles touching the skin');
+    const d = defectsFrom(c).find((x) => x.id === 'face.mouth-closed')!;
+    expect(d.status).toBe('stage3');
+    expect(d.fix).toMatch(/S3-7/);
+  });
+
   it('takes anatomy from the e2e gate when given', () => {
     const c = dimensionChecks(APP, {
       results: [

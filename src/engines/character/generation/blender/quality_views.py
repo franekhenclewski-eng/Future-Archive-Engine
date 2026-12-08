@@ -180,7 +180,14 @@ def main():
         b = rig.pose.bones[name]
         return rig.matrix_world @ (b.head + (b.tail - b.head) * at)
 
-    head = bone('head', 0.6)
+    # the head close-up is framed on the skin weighted to the head and jaw, so chin and mouth are in frame
+    # (Part V: centring on the head bone cut the frame at the mouth)
+    head_pts = weighted_points(body, r'^(head|jaw)$')
+    if head_pts:
+        klo, khi = box(head_pts)
+        head, head_size = (klo + khi) / 2, (khi.z - klo.z) * 1.35
+    else:
+        head, head_size = bone('head', 0.6), None
     hand_pts = weighted_points(body, r'^(wrist|metacarpal\d|finger\d-\d)\.L$')
     hlo, hhi = box(hand_pts)
     hand, hand_size = (hlo + hhi) / 2, max((hhi - hlo).length, 0.05)
@@ -197,13 +204,15 @@ def main():
     targets = {
         'body': centre,
         'chest': bone('spine02', 0.3),
-        'upper': (bone('spine01', 0.9) + head) / 2,
+        'upper': (bone('spine01', 0.9) + bone('head', 0.6)) / 2,
         'head': head,
         'hand': hand,
         'garment': shoulder,
         'equipment': equip,
     }
     sizes = {'body': 1.1 * H, 'hand': 1.25 * hand_size, 'equipment': equip_size}
+    if head_size:
+        sizes['head'] = head_size
 
     scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = plan['width'], plan['height'], 100
     scene.render.image_settings.file_format = 'PNG'

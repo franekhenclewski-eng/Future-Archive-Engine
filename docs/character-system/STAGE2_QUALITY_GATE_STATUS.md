@@ -1,6 +1,6 @@
 # Stage 2 quality gate status (C1–C15)
 
-Stage 2 Part V. This is the status of the Character Visual Acceptance Gate (`src/engines/character/system/gate.ts`,
+Final Part V (end of Stage 2). This is the status of the Character Visual Acceptance Gate (`src/engines/character/system/gate.ts`,
 [VISUAL_QUALITY.md](VISUAL_QUALITY.md)) on the e2e characters, reassessed at the end of Stage 2. **No limit, check or
 pose was changed to reach these results**, and none of them has been accepted on the owner's behalf.
 
@@ -14,30 +14,69 @@ Generator `mh-skeletal@1.5.0`, appearance 0.5.0: decision D1 applied, P0 of gene
 turned out 6°. The Part V re-run and the D1 re-run are in
 [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md#part-v-re-run).
 
-Statuses: **pass**, **fail**, **not measured** (no method on built geometry yet), **needs review** (a person
-judges), **awaiting approval** (blocked on an owner decision), **deferred** (Stage 3).
+Final Part V runs: [STAGE2_E2E_VALIDATION.md](STAGE2_E2E_VALIDATION.md). The visual-quality reports per character are
+in [STAGE2_VISUAL_QUALITY_REPORT.md](STAGE2_VISUAL_QUALITY_REPORT.md).
+
+The §23 statuses:
+
+- **technical pass**: measured on built geometry, inside the unchanged limits;
+- **technical fail**: measured, outside the limits;
+- **not measured**: there is no method on built geometry yet; this is not a pass;
+- **needs review**: a person judges from the sheets;
+- **awaiting user acceptance**: only the owner can close it;
+- **deferred to Stage 3**: the fix is a listed Stage 3 dependency.
 
 ## Summary
 
-| | e2e-01 | e2e-01-field | e2e-01-helmet | e2e-02 | e2e-03 | Part V status | Kind of open item |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| C1 proportions | pass | pass | pass | pass | pass | **pass** | — |
-| C2 anatomical plausibility | n/m | n/m | n/m | n/m | n/m | **not measured** | method planned (joint limits, mass, surface anatomy) |
-| C3 silhouette | n/m | n/m | n/m | n/m | n/m | **not measured** | method planned (matte distinctness within a cast) |
-| C4 geometry integrity | pass | pass | pass | pass | pass | **pass** | — (age 74 / small head included: e2e-03 13/13) |
-| C5 clothing fit | **pass** | **pass** | fail | fail | fail | **fail** (2 of 5 pass) | P0 hands fixed by D1. Upper-arm sleeve pokes in every pose, inner layer through outer: Stage 3 (S3-2, S3-3) |
-| C6 equipment placement | n/m | n/m | n/m | n/m | n/m | **not measured** | gate method planned; the e2e equipment step measures it (see below) |
-| C7 material quality | review | review | review | review | review | **needs review** | owner (sheets) |
-| C8 hands and feet | n/m | n/m | n/m | n/m | n/m | **not measured** | finger ranges and foot contact on renders planned |
-| C9 hand–prop contact | n/m | n/m | n/m | n/m | n/m | **not measured** | contact on the built hand mesh; grips are feasible (see below) |
-| C10 pose compatibility | fail | fail | fail | fail | fail | **fail → deferred** | Stage 3 correctives (S3-1) |
-| C11 close-up quality | review | review | review | review | review | **needs review** | owner (O1) |
-| C12 lighting compatibility | n/m | n/m | n/m | n/m | n/m | **not measured** | Stage 1 reference scenes with the character not run |
-| C13 renderer consistency | n/m | n/m | n/m | n/m | n/m | **not measured** | parity suite not run on generated characters; the dressed comparison measures IoU |
-| C14 temporal consistency | n/m | n/m | n/m | n/m | n/m | **deferred** | needs animation (S3-5) |
-| C15 human review | review | review | review | review | review | **needs review** | owner (O1) |
+| | e2e-01 | e2e-01-field | e2e-01-helmet | e2e-02 | e2e-03 | Final Part V status |
+| --- | --- | --- | --- | --- | --- | --- |
+| C1 proportions | pass | pass | pass | pass | pass | **technical pass** |
+| C2 anatomical plausibility | n/m | n/m | n/m | n/m | n/m | **not measured** |
+| C3 silhouette | n/m | n/m | n/m | n/m | n/m | **not measured** |
+| C4 geometry integrity | pass | pass | pass | pass | pass | **technical pass** |
+| C5 clothing fit | **pass** | **pass** | fail | fail | fail | **technical fail** (2 of 5 pass), deferred to Stage 3 |
+| C6 equipment placement | n/m | n/m | n/m | n/m | n/m | **not measured** in the gate; the e2e step measures it |
+| C7 material quality | review | review | review | review | review | **needs review**, awaiting user acceptance |
+| C8 hands and feet | n/m | n/m | n/m | n/m | n/m | **not measured** |
+| C9 hand–prop contact | n/m | n/m | n/m | n/m | n/m | **not measured** |
+| C10 pose compatibility | fail 18/24 | fail 18/24 | fail 18/24 | fail 20/24 | fail 18/24 | **technical fail**, deferred to Stage 3 |
+| C11 close-up quality | review | review | review | review | review | **needs review**, awaiting user acceptance |
+| C12 lighting compatibility | n/m | n/m | n/m | n/m | n/m | **not measured** |
+| C13 renderer consistency | n/m | n/m | n/m | n/m | n/m | **not measured** |
+| C14 temporal consistency | n/m | n/m | n/m | n/m | n/m | **deferred to Stage 3** |
+| C15 human review | review | review | review | review | review | **awaiting user acceptance** |
 
-No character reaches `ready-for-review`: C10 fails on all of them, and C5 on three.
+No character reaches `ready-for-review`: C10 fails on all of them, and C5 on three. This is the same as in the D1
+re-run.
+
+## Audit (§23)
+
+The table gives, per criterion:
+
+- the regression coverage: tests that fail if the gate logic or the measurement changes, and the runs that re-measure
+  it;
+- the known limitations;
+- whether it is needed to close Stage 2;
+- its Stage 3 dependency ([STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md));
+- whether it waits on the owner.
+
+| | Measurement (final Part V) | Regression coverage | Known limitations | Stage 2 closure | Stage 3 | Owner |
+| --- | --- | --- | --- | --- | --- | --- |
+| C1 | 41/41 checks on the built skeleton, every run | `body-generation`, `visual-quality`, `character-system` tests; e2e step 3 | adult ranges only | required: met | — | no |
+| C2 | none | none | no method (joint limits, mass, surface anatomy) | not required: documented gap | method | no |
+| C3 | renderer IoU only | none | distinctness within a cast not built | not required: documented gap | method | no |
+| C4 | 13/13 bind checks, every run, age 74 included | `visual-quality`, `character-artifacts` tests; e2e step 3 | bind pose only | required: met | — | no |
+| C5 | passes on e2e-01 and -field. Upper-arm sleeve and collar pokes (4–12 vertices, up to 21.0 mm) and inner layer through outer (124 vertices, 36.8 mm in sit, e2e-02) on the other three | `character-e2e` test; C5 step of every e2e run; `c5_sleeve_contact.py`; quality `clothing.*` checks | the cause is the garment's own sheets in a hanging arm, not the weights ([C5_SLEEVE_CONTACT.md](C5_SLEEVE_CONTACT.md)) | measured and reported honestly: met; passing is not | S3-2, S3-3 | definition change proposed, not made |
+| C6 | gate: none. e2e step 7: belt radio clear in all 7 poses (was 21.7 mm in); wrist device 1 vertex, 3.14 mm in `present`; helmet shell ≥ 12.0 mm, visor 20.6 mm from the face | `character-system` test (gate logic); `appearance-equipment` test; e2e step 7; quality `equipment.*` checks | rigid parts on sockets do not follow the skin | not required: documented gap | S3-4 | no |
+| C7 | presets resolve; quality sheets at 7 distances × 6 lights | `visual-quality` test (image checks); review sheets | judged by a person | needs the review package: met | — | yes |
+| C8 | hand and foot lengths only; quality `hands.contact` | `visual-quality` test | finger ranges and foot contact on renders not measured | not required: documented gap | method | no |
+| C9 | grasp engine grips wired in; contact with capsule hands | `character-system` test (C9 wiring) | not on the built hand mesh | not required: documented gap | S3-6 | no |
+| C10 | 18/24 or 20/24 poses within the self-intersection reference | `character-e2e`, `character-artifacts`, `universal-generation` tests; e2e step 3 | proportioning moves skin away from the weights | measured and reported honestly: met; passing is not | S3-1 | no |
+| C11 | head close-ups at 85 mm under 6 lights; `eyes.visible`, skin checks | `visual-quality` test; review sheets | judged by a person | needs the review package: met | — | yes |
+| C12 | none; quality runs use 6 lights, not the Stage 1 reference scenes | `character-system` test (status not-measured) | not run in a production light rig | not required: documented gap | first integration step | no |
+| C13 | dressed silhouette IoU 0.994–0.999; storyboard in both renderers | `character-system` test; dressed comparison | parity suite not run on generated characters | not required: documented gap | parity suite | no |
+| C14 | none | none | needs animation | not required | S3-5 | no |
+| C15 | none | `character-system` test (needs-review) | only the owner can record it | owner decision | — | **yes, not accepted for the owner** |
 
 ## Per criterion
 
@@ -91,7 +130,11 @@ No character reaches `ready-for-review`: C10 fails on all of them, and C5 on thr
 - **Gate.** The gate's method (distance from the attachment to the body surface) is not wired.
 - **The e2e equipment step measures placement directly:**
   - helmet: the shell clears the head and hair by at least 12.0 mm, and the visor is 20.6 mm in front of the face;
-  - field variant: the belt radio goes up to 20.3 mm into the suit in bent poses (Stage 3, S3-4).
+  - field variant, before the final Part V socket change: the belt radio went up to 21.7 mm into the suit in bent
+    poses;
+  - field variant, final Part V: the belt sockets point 45° to the rear, and the radio is clear in all seven poses
+    ([EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md#part-v-belt-sockets)). The wrist device remains, 1 vertex
+    3.14 mm into the suit in `present` (Stage 3, S3-4).
 
 ### C7: material quality — needs review
 

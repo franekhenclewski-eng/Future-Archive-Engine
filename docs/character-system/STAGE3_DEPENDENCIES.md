@@ -132,6 +132,10 @@ Owner decisions are listed in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE
 - **Limitation.** With the jaw open, the upper teeth touch the inside of the lip on some heads (measured in Part
   III; deferred in Part IV).
 - **Evidence.** [PART4_AUDIT.md](PART4_AUDIT.md) ("Teeth–lip contact").
+- **Final Part V.** The visual-quality system also checks the closed mouth. On e2e-03 (age 74), the neutral face
+  shows 14 teeth triangles touching the skin. The body report's reference head has the same 14 (C4
+  `proxies.teeth`: 0 new), so they come from the age and face targets on the MakeHuman teeth proxy, not from the
+  proportioning. The other runs show 0.
 - **Module.** `body_gen.py` (head proxies, lip resolver).
 - **Root cause.** The MakeHuman jaw and lip weights are not adapted to the generated head's proportions.
 - **Required.** Jaw and lip weights per head, or lip-corrective targets. This is facial rigging, excluded from Stage

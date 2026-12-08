@@ -29,7 +29,7 @@ export interface QualityDistance {
   id: string;
   label: string;
   target: Target;
-  /** framed height as a fraction of stature (body, hand and equipment are sized from geometry in Blender) */
+  /** framed height as a fraction of stature (body, head, hand and equipment are sized from geometry in Blender; head: the skin weighted to head and jaw, this value is the fallback) */
   size: number;
   /** focal length (mm), inside the lens grammar of the matching shot size (src/core/style.ts) */
   lens: number;
@@ -424,7 +424,7 @@ export function dimensionChecks(app: AppearanceReportLike, gate?: GateLike): Qua
       id: 'face.mouth-closed',
       dimension: 'B',
       title: 'teeth and tongue stay behind the lips (neutral face)',
-      measured: `${n} vertices through the lips`,
+      measured: `${n} teeth or tongue triangles touching the skin`,
       limit: '0',
       status: n === 0 ? 'pass' : 'flag',
       source: 'appearance.json expressions.neutral',
@@ -644,6 +644,14 @@ const KNOWN: Array<{ re: RegExp; component: string; severity: Severity; fix: str
   { re: /^hair\./, component: 'appearance_gen.py (hair fit)', severity: 'major', fix: 'hair fit clearance (Stage 2) or S3-8', status: 'open', regression: 'clippingVertices in appearance.json' },
   { re: /^(skin|eyes)\./, component: 'surfaces.ts / skin material', severity: 'minor', fix: 'material preset (Stage 2 look-dev)', status: 'open', regression: 'this report, skin.* checks' },
   { re: /^framing\./, component: 'quality_views.py framing', severity: 'cosmetic', fix: 'framing of the quality view (not the character)', status: 'open', regression: 'framing.* checks' },
+  {
+    re: /^face\.mouth-closed$/,
+    component: 'body_gen.py head proxies (teeth against the inner lip)',
+    severity: 'minor',
+    fix: "S3-7 lip correctives; where the body report's reference head has the same contacts (C4 proxies.teeth new 0), the cause is the face targets, not the proportioning",
+    status: 'stage3',
+    regression: 'C4 proxies.teeth in the body report; expressions.neutral in appearance.json',
+  },
   { re: /^(anatomy|face)\./, component: 'body_gen.py / head proxies', severity: 'major', fix: 'see the gate evidence', status: 'open', regression: 'e2e gate' },
 ];
 
