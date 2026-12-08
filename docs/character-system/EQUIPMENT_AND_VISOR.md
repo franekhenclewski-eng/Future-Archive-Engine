@@ -152,3 +152,24 @@ Reading the renders (`dressed_head.png`, `dressed_side.png`):
 - **The chest light sat at elbow height.** Its socket was wrong; fixed (see Spec). The re-run is in the e2e results
   ([END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md)).
 
+
+## Part V: belt sockets
+
+The belt radio of e2e-01-field went into the suit in five of the seven poses. The radio did not move: the hanging
+left arm passed through its top corner, because the belt sockets pointed straight sideways (`[±1, 0, 0]`).
+
+Three socket directions were tried, all measured on e2e-01-field across the seven poses:
+
+| Belt socket direction | Radio lift off the pelvis | Radio penetration |
+| --- | --- | --- |
+| sideways (Part III) | 13.5 mm | up to 21.7 mm in stand, sit, reach, overhead and present |
+| 45° forward | 20.5 mm | clear except sit: 13.5 mm into the body, 16.7 mm into the suit (the thigh comes up) |
+| **45° to the rear (chosen)** | 15.5 mm | **none, in all seven poses** |
+
+- **The new sockets.** `belt-right` is `[-0.7071, 0.7071, 0]` and `belt-left` is `[0.7071, 0.7071, 0]`: sideways and
+  back, out of the arm's swing and of the thigh in a sit. The penetration check and its tolerance are unchanged.
+- **The test.** `tests/appearance-equipment.test.ts` ("belt sockets") fixes the rearward direction.
+- **The fingerprints.** The change moves the appearance fingerprint of every character that wears belt equipment, so
+  those characters are re-dressed. Bodies are reused.
+- **What remains.** The wrist device goes 3.1 mm into the suit in `present`. That is a rigid part on a twisting
+  forearm (STAGE3_DEPENDENCIES.md, S3-4).

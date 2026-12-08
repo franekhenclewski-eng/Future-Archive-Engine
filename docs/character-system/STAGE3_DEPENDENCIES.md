@@ -48,6 +48,17 @@ Owner decisions are listed in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE
 - **Module.** `src/engines/character/generation/blender/appearance_gen.py` (garment skinning and the pose checks).
 - **Root cause.** Garments follow the skin's weights (nearest skin triangle, 4 influences). Where the skin folds or
   two body parts meet, the garment folds with the skin and nothing pushes it out. There is no contact response.
+  Part V measured the upper-arm and neck pokes in detail ([C5_SLEEVE_CONTACT.md](C5_SLEEVE_CONTACT.md)):
+  - **Weights are not the cause.** The upper-arm garment weights match the skin's: mean L1 difference 0.013–0.024.
+  - **No visible upper-arm skin pokes through its own sleeve.** Measured against the garment point each skin vertex
+    was bound to, 5–8 of the flagged vertices per garment are hidden under the hanging arm. One is a real collar poke
+    at neck01.
+  - **The flag comes from the hanging arm.** The garment's own torso panel sinks into the arm, so the nearest garment
+    surface to the arm skin is the torso panel, seen from inside. That flips the sign of the nearest-surface
+    distance.
+
+  The C5 definition (nearest surface, 2 mm) is unchanged. A measure against the bound garment point for visible skin
+  is proposed to the owner, not applied.
 - **Required.** Pose-time contact correction: garment vertices pushed outside the posed body with a clearance, or
   corrective shapes per pose region (S3-1). It is judged by the existing poke-through and contact checks.
 - **Depends on.** S3-1.
@@ -61,6 +72,9 @@ Owner decisions are listed in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE
 - **Module.** `appearance_gen.py` (layer resolve in bind, `layerResolve`; per-pose `layerPoke`).
 - **Root cause.** Layers are resolved once, in bind: the inner layer is pressed inside the outer one (0 inside
   after the resolve). Both layers are then skinned independently, so they cross again in bent poses.
+  Part V's close-ups show that this is the main visible C5-type defect: at the armpit of e2e-02 in `stand`, the
+  sports suit shows through the work suit (39 vertices). The skin does not show there
+  ([C5_SLEEVE_CONTACT.md](C5_SLEEVE_CONTACT.md), `benchmark/c5-sleeve-closeups.jpg`).
 - **Required.** Per-pose layer resolve, or a shared deformation for stacked layers (the outer one driven by the
   inner one), after S3-2.
 - **Depends on.** S3-2.
@@ -68,11 +82,20 @@ Owner decisions are listed in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE
 
 ## S3-4. Rigid equipment on skinned surfaces
 
-- **Limitation.** The field variant's belt radio goes up to 20.3 mm into the suit in overhead, reach and sit.
-- **Evidence.** [EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md), e2e-01-field step 7.
-- **Module.** `appearance_gen.py` (equipment on sockets).
+- **Limitation.** Before Part V, the field variant's belt radio went up to 21.7 mm into the suit in stand, sit,
+  reach, overhead and present.
+  - **Part V fix.** The radio is clear in all seven poses, measured on e2e-01-field.
+  - **What remains.** The wrist device goes 3.1 mm into the suit in `present`.
+- **Evidence.** [EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md) ("Part V: belt sockets"), e2e-01-field step 7,
+  `tests/appearance-equipment.test.ts` ("belt sockets").
+- **Module.** `appearance_gen.py` (equipment on sockets); `SOCKETS` in `src/engines/character/system/appearance.ts`.
 - **Root cause.** A rigid part follows one bone (the socket). The surface under it follows several bones and bends
   away under it.
+  - **The radio.** Part V found a more specific cause: the radio did not move; the hanging arm passed through its
+    top corner, because the belt sockets pointed straight sideways. They now point 45° to the rear (sideways and
+    back), out of the arm's swing; 45° forward collided in `sit`, measured. This is a Stage 2 fix of a socket
+    direction, not a fix of rigid attachment.
+  - **The wrist device.** It sits where the sleeve cuff bends with the forearm twist.
 - **Required.** Skinned attachment (the part follows the surface it sits on, using the surface's weights), or a
   per-pose offset along the socket normal.
 - **Depends on.** Nothing in Stage 3; it is best done with S3-2.
