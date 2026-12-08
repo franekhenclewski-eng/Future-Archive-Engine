@@ -142,6 +142,26 @@ for penetration in every pose ([EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md))
   - it is not yet in a production: whether productions may choose clothing and hair is decision O2;
   - its look needs approval (O4).
 
+## Quality evaluation
+
+Three layers judge a character. Each has its own place, and none replaces another:
+
+1. **The gate (C1–C15).** Pass or fail against fixed limits, read from the generator's and the appearance stage's own
+   measurements (`gate.ts`, [STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md)).
+2. **The visual-quality system (final Part V).**
+   - Seven camera distances under six lights, in Cycles, with an ID mask per camera.
+   - Image checks per mask class (framing, clipped and crushed skin, skin saturation, visible eyes) and the
+     dimension checks A–G, read from the same measurements as the gate.
+   - Each flag becomes a defect with its component, fix, status and regression check.
+   - Code: `system/visual-quality.ts` (pure), `pipeline/visual-quality.ts`, `blender/quality_views.py`.
+   - It flags; it does not change a gate result
+     ([STAGE2_VISUAL_QUALITY_REPORT.md](STAGE2_VISUAL_QUALITY_REPORT.md)).
+3. **Review.** Subjective notes (`review.json`) carry their author. The owner's approval is per fingerprint (C11,
+   C15, O1). The agent's notes are never an approval.
+
+The storyboard test (final Part V) checks the character in a scene: per-frame lights (studio, side, low-key) and
+detail framings (clothing, equipment), in both renderers ([STORYBOARD_TEST.md](STORYBOARD_TEST.md)).
+
 ## Error reporting
 
 - **Validation.** Every stage validates its input and refuses with a message that names the field: an unknown

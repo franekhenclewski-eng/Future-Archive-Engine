@@ -53,6 +53,11 @@ character through all 14 steps (configs in `config/characters/e2e/runs/`) and `e
 failures. Habitual posture is the top-level `posture.habitual`, never a change to the body; `check` prints the posture
 checks (seat range, overhead reach). The e2e and benchmark characters are test subjects: never put them in ARCHIVE
 001–003. Visual quality (C11, C15) stays a person's call. docs/character-system/END_TO_END_VALIDATION.md.
+`quality <appearance-dir> [--e2e=<report>] [--reference=<run>] [--review=<review.json>]` renders a dressed character
+at seven distances under six lights and lists flagged checks as defects (docs/character-system/
+STAGE2_VISUAL_QUALITY_REPORT.md): a flag sends you to the picture; it is not a gate result. Write your own
+impressions only into a `review.json` with yourself as author, never as an approval. `storyboard <file>
+[--e2e=<report>]` takes per-frame `light` (studio, side, lowkey) and the `clothing` and `equipment` framings.
 
 **Reach.** Characters do not step or bend into a target. A `press` / `reach` / `type` target must be within the
 arm: standing, the shoulder is at about 0.81 × height and arm + hand about 0.41 × height (measured on the

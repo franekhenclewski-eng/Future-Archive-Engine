@@ -40,7 +40,7 @@ off unless a spec names it.
 | Skin and eye materials | limited | [SKIN_FACIAL_APPEARANCE.md](SKIN_FACIAL_APPEARANCE.md) | `tests/surfaces.test.ts` | owner (O4) | no subsurface in Three.js | Cycles full, Three.js approximate | — |
 | Material presets (character surfaces) | verified | [MATERIAL_ARCHITECTURE.md](MATERIAL_ARCHITECTURE.md) | `tests/surfaces.test.ts`, `tests/look.test.ts` | yes (look library) | procedural detail only in Cycles | both (one preset, two conversions) | — |
 | Procedural prop materials in Three.js (`fae_spec`) | verified (Part V) | storyboard F07/F08 | `tests/surfaces.test.ts` | dev tests | mean colour only, no wear | both | — |
-| Equipment (box, cylinder, helmet, visor) | limited | [EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md); e2e step 7 | `tests/appearance-equipment.test.ts` | owner (O2) | rigid parts penetrate in bent poses (radio 20.3 mm); visor without scene reflections in Three.js | both | S3-4 |
+| Equipment (box, cylinder, helmet, visor) | limited | [EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md); e2e step 7 | `tests/appearance-equipment.test.ts` | owner (O2) | belt radio clear in all poses since the Part V socket fix; the wrist device goes 3.1 mm into the suit in `present`; visor without scene reflections in Three.js | both | S3-4 |
 | Appearance assembly (dressed `.blend` and GLB) | verified | e2e steps 5–7, 12–13 | `tests/appearance.test.ts` | owner (O2) | — | both | — |
 
 ## Interaction and scene
@@ -53,6 +53,7 @@ off unless a spec names it.
 | Tablet grip on the character (carry, read) | verified | productions (`render_contract.py`); storyboard F07, F08 | `tests/interaction.test.ts`, `tests/storyboard.test.ts` | yes (shot `holding`) | thumb short of its goal in carry on e2e-01's hand (27 mm) | both | — |
 | Measurement vs presentation pose | verified | [C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md); storyboard per-frame pose | `tests/storyboard.test.ts` | — | `stand` is not clean on e2e-03; every sheet names its pose (D2, `viewPose`) | — | — |
 | Scene staging (floor, seat, desk, panel) | verified | [STORYBOARD_TEST.md](STORYBOARD_TEST.md) | `tests/storyboard.test.ts` | dev tests | props are not contact solves | both | — |
+| Storyboard lights and detail framings (studio, side, low-key; clothing, equipment) | verified (final Part V) | [STORYBOARD_TEST.md](STORYBOARD_TEST.md), `storyboard-part5.json` | `tests/storyboard.test.ts` | dev tests | one sun and a uniform world per light (both renderers can draw it) | both | — |
 | Generated body in a production | limited | [GENERATED_BODIES_IN_PRODUCTION.md](GENERATED_BODIES_IN_PRODUCTION.md) | `tests/cast-body.test.ts` | opt-in, testbed only | body without clothes | both | O2 |
 
 ## Renderers and interchange
@@ -76,6 +77,9 @@ off unless a spec names it.
 | Determinism and repeat checks | verified | [DETERMINISM_AND_RECOVERY.md](DETERMINISM_AND_RECOVERY.md); storyboard pixel repeat | `tests/storyboard.test.ts`, `tests/body-generation.test.ts` | — | one machine; another CPU or Blender build may change Cycles noise | Cycles | — |
 | Visual benchmark | verified | [VISUAL_QUALITY_BENCHMARK.md](VISUAL_QUALITY_BENCHMARK.md) | `tests/readiness-benchmark.test.ts` | dev | — | both | — |
 | C5 hand-contact diagnostic | verified (Part V) | [C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md) | read-only Blender script | dev | — | Blender | — |
+| C5 sleeve-contact diagnostic (bound garment point, weights) | verified (final Part V) | [C5_SLEEVE_CONTACT.md](C5_SLEEVE_CONTACT.md) | read-only Blender script | dev | diagnostic only; the C5 definition is unchanged | Blender | S3-2, S3-3 |
+| Human visual-quality system (7 distances × 6 lights, mask measurements, checks A–G, defects) | verified (final Part V) | [STAGE2_VISUAL_QUALITY_REPORT.md](STAGE2_VISUAL_QUALITY_REPORT.md) | `tests/visual-quality.test.ts` | dev | image limits are estimates (flags, not verdicts); subjective notes are kept apart | Cycles | O1 (review) |
+| Technology audit (alternatives, licences, measured comparison) | done (final Part V) | [STAGE2_TECHNOLOGY_AUDIT.md](STAGE2_TECHNOLOGY_AUDIT.md) | — | — | Blender Human Base Meshes accepted as a CC0 reference, not integrated | — | S3-1 |
 
 ## Part IV objectives, re-audited in Part V
 
