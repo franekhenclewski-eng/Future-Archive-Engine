@@ -2098,7 +2098,7 @@
       "detail": "33/48"
      }
     ],
-    "lifecycle": "registered",
+    "lifecycle": "retired",
     "fingerprint": "ea7b037d16bbffdb"
    },
    "recordedAt": "2026-12-07T19:56:44.742Z",
@@ -2361,6 +2361,135 @@
    },
    "recordedAt": "2026-12-07T15:10:48.961Z",
    "report": "output/_characters/e2e-02-tall-heavy/abb5eb8c8b2b7558/appearance/e2e-02-79da26aff2b32055/report.json"
+  },
+  {
+   "key": "character-appearance/e2e-02@de77c96eab3e0e46",
+   "record": {
+    "domain": "character-appearance",
+    "id": "e2e-02",
+    "version": "de77c96eab3e0e46",
+    "generator": {
+     "id": "appearance",
+     "version": "0.5.0"
+    },
+    "inputs": {
+     "request": "de77c96eab3e0e46",
+     "layer:geometry": "a37da6a741f9ff57",
+     "layer:look": "25fd6fc475a13ab3",
+     "item:female_sportsuit01": "20841354a4b6da02",
+     "item:male_worksuit01": "c4cb157462589dd5",
+     "item:shoes02": "5d5ec66b3ce2e56d",
+     "item:short02": "9ac2717a5890a574"
+    },
+    "dependencies": [
+     "character-body/e2e-02-tall-heavy@5447aa750a8690c1",
+     "material/eye-wet@1.0.0",
+     "material/fabric-knit@1.0.0",
+     "material/fabric-technical@1.0.0",
+     "material/hair-cards@1.0.0",
+     "material/organic-specimen@1.0.0",
+     "material/rubber-matte@1.0.0",
+     "material/skin-subsurface@1.0.0",
+     "material/teeth-enamel@1.0.0"
+    ],
+    "provenance": {
+     "origin": "generated",
+     "assets": [
+      {
+       "id": "appearance/female_sportsuit01",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/male_worksuit01",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/shoes02",
+       "licence": "CC0-1.0"
+      },
+      {
+       "id": "appearance/short02",
+       "licence": "CC0-1.0"
+      }
+     ]
+    },
+    "values": [
+     {
+      "name": "clearanceBase",
+      "value": 0.0015,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "knit fabric ~1 mm thick plus 0.5 mm margin"
+     },
+     {
+      "name": "clearanceHair",
+      "value": 0.001,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "hair cards rest on the scalp"
+     },
+     {
+      "name": "clearanceOuter",
+      "value": 0.004,
+      "unit": "m",
+      "source": "estimate",
+      "basis": "work suit/jacket ~2-3 mm plus margin"
+     },
+     {
+      "name": "subsurfaceRadiusR",
+      "value": 3.67,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (red)"
+     },
+     {
+      "name": "subsurfaceRadiusG",
+      "value": 1.37,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (green)"
+     },
+     {
+      "name": "subsurfaceRadiusB",
+      "value": 0.68,
+      "unit": "mm",
+      "source": "literature",
+      "basis": "Jensen et al. 2001, table 1, skin1 mean free path (blue)"
+     },
+     {
+      "name": "ior",
+      "value": 1.4,
+      "unit": "1",
+      "source": "literature",
+      "basis": "Tuchin, Tissue Optics: epidermis refractive index 1.40–1.44 (lower bound)"
+     },
+     {
+      "name": "subsurfaceWeight",
+      "value": 1,
+      "unit": "1",
+      "source": "estimate",
+      "basis": "full subsurface: the albedo comes from the texture; to be reviewed on renders"
+     },
+     {
+      "name": "roughness",
+      "value": 0.5,
+      "unit": "1",
+      "source": "estimate",
+      "basis": "typical skin roughness in PBR practice (0.4–0.6); to be reviewed on renders"
+     }
+    ],
+    "gates": [
+     {
+      "id": "appearance",
+      "verdict": "fail",
+      "detail": "33/48"
+     }
+    ],
+    "lifecycle": "registered",
+    "fingerprint": "d93cbf29005ef400"
+   },
+   "recordedAt": "2026-12-08T04:39:59.039Z",
+   "report": "output/_characters/e2e-02-tall-heavy/5447aa750a8690c1/appearance/e2e-02-de77c96eab3e0e46/report.json"
   },
   {
    "key": "character-appearance/e2e-03@2e34a96149d2a4b9",
@@ -6495,6 +6624,78 @@
    "key": "character-body/e2e-02-tall-heavy@5447aa750a8690c1",
    "event": "unchanged",
    "fingerprint": "a4ebb9545a43f1ff"
+  },
+  {
+   "at": "2026-12-08T04:39:59.039Z",
+   "key": "material/eye-wet@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "812941e35db5bbf5"
+  },
+  {
+   "at": "2026-12-08T04:39:59.039Z",
+   "key": "material/fabric-knit@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "d2827ffadbd51aef"
+  },
+  {
+   "at": "2026-12-08T04:39:59.039Z",
+   "key": "material/fabric-technical@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "e003f2f4f989d0f2"
+  },
+  {
+   "at": "2026-12-08T04:39:59.039Z",
+   "key": "material/hair-cards@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "e0f765cdcb30ee1f"
+  },
+  {
+   "at": "2026-12-08T04:39:59.039Z",
+   "key": "material/organic-specimen@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "16f17b2a75ae5d37"
+  },
+  {
+   "at": "2026-12-08T04:39:59.039Z",
+   "key": "material/rubber-matte@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "890ea92f626e5791"
+  },
+  {
+   "at": "2026-12-08T04:39:59.039Z",
+   "key": "material/skin-subsurface@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "63efac21d294857a"
+  },
+  {
+   "at": "2026-12-08T04:39:59.039Z",
+   "key": "material/teeth-enamel@1.0.0",
+   "event": "unchanged",
+   "fingerprint": "ceecf047f7561c93"
+  },
+  {
+   "at": "2026-12-08T04:39:59.039Z",
+   "key": "character-body/e2e-02-tall-heavy@5447aa750a8690c1",
+   "event": "unchanged",
+   "fingerprint": "a4ebb9545a43f1ff"
+  },
+  {
+   "at": "2026-12-08T04:39:59.039Z",
+   "key": "character-appearance/e2e-02@2cfe9e115998e0aa",
+   "event": "retired",
+   "fingerprint": "ea7b037d16bbffdb"
+  },
+  {
+   "at": "2026-12-08T04:39:59.039Z",
+   "key": "character-appearance/e2e-02@de77c96eab3e0e46",
+   "event": "recorded",
+   "fingerprint": "d93cbf29005ef400"
+  },
+  {
+   "at": "2026-12-08T04:43:09.646Z",
+   "key": "character-body/e2e-03-senior-petite@6e3157821739d8bd",
+   "event": "unchanged",
+   "fingerprint": "cc80f03d41efdfcf"
   }
  ]
 }
