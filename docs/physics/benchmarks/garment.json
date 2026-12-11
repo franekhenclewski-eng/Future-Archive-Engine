@@ -1,0 +1,436 @@
+{
+  "schema": "fae.physics.garment-benchmarks/1",
+  "engine": "0.2.0",
+  "environment": {
+    "node": "v22.23.5",
+    "platform": "linux-x64",
+    "cpus": 4,
+    "solver": {
+      "id": "rapier",
+      "package": "@dimforge/rapier3d-deterministic-compat",
+      "version": "0.21.0"
+    }
+  },
+  "thresholds": {
+    "clothPenetrationM": 0.002,
+    "c5Fraction": 0.02
+  },
+  "cases": [
+    {
+      "id": "g1-one-garment",
+      "title": "one character, one garment (and shoes)",
+      "characters": [
+        "e2e-01-bee77ffb9fff6d90"
+      ],
+      "garments": 2,
+      "layersInOrder": [
+        [
+          "shoes01",
+          "male_casualsuit02"
+        ]
+      ],
+      "equipmentParts": 0,
+      "poses": 7,
+      "particles": {
+        "mean": 2136,
+        "max": 2136
+      },
+      "contacts": {
+        "mean": 171,
+        "max": 227
+      },
+      "sweeps": {
+        "mean": 186,
+        "max": 503
+      },
+      "rounds": {
+        "mean": 3.4,
+        "max": 13
+      },
+      "ms": {
+        "mean": 240,
+        "median": 214,
+        "p95": 321,
+        "max": 321,
+        "total": 1677
+      },
+      "memory": {
+        "peakRssMB": 323,
+        "peakHeapMB": 186
+      },
+      "cache": {
+        "firstRunHits": 0,
+        "secondRunHits": 7,
+        "hitRate": 1,
+        "meanHitMs": 2.4
+      },
+      "stability": {
+        "converged": 7,
+        "settled": 7,
+        "repeatable": 7,
+        "nonFinite": 0,
+        "of": 7
+      },
+      "qc": {
+        "pass": 57,
+        "fail": 0,
+        "experimental": 20,
+        "notMeasured": 0,
+        "notApplicable": 14,
+        "failed": []
+      }
+    },
+    {
+      "id": "g2-layers",
+      "title": "one character, two garment layers",
+      "characters": [
+        "e2e-02-de77c96eab3e0e46"
+      ],
+      "garments": 3,
+      "layersInOrder": [
+        [
+          "shoes02",
+          "female_sportsuit01",
+          "male_worksuit01"
+        ]
+      ],
+      "equipmentParts": 0,
+      "poses": 7,
+      "particles": {
+        "mean": 5560,
+        "max": 5560
+      },
+      "contacts": {
+        "mean": 474,
+        "max": 687
+      },
+      "sweeps": {
+        "mean": 947,
+        "max": 1491
+      },
+      "rounds": {
+        "mean": 14.7,
+        "max": 28
+      },
+      "ms": {
+        "mean": 709,
+        "median": 724,
+        "p95": 850,
+        "max": 850,
+        "total": 4960
+      },
+      "memory": {
+        "peakRssMB": 330,
+        "peakHeapMB": 145
+      },
+      "cache": {
+        "firstRunHits": 0,
+        "secondRunHits": 7,
+        "hitRate": 1,
+        "meanHitMs": 4.4
+      },
+      "stability": {
+        "converged": 7,
+        "settled": 7,
+        "repeatable": 7,
+        "nonFinite": 0,
+        "of": 7
+      },
+      "qc": {
+        "pass": 53,
+        "fail": 1,
+        "experimental": 23,
+        "notMeasured": 0,
+        "notApplicable": 14,
+        "failed": [
+          "e2e-02-de77c96eab3e0e46/sit/G06"
+        ]
+      }
+    },
+    {
+      "id": "g3-equipment",
+      "title": "one character, one garment, four worn parts",
+      "characters": [
+        "e2e-01-field-4fa8046887c417e4"
+      ],
+      "garments": 2,
+      "layersInOrder": [
+        [
+          "shoes01",
+          "male_casualsuit02"
+        ]
+      ],
+      "equipmentParts": 4,
+      "poses": 7,
+      "particles": {
+        "mean": 2136,
+        "max": 2136
+      },
+      "contacts": {
+        "mean": 185,
+        "max": 236
+      },
+      "sweeps": {
+        "mean": 186,
+        "max": 503
+      },
+      "rounds": {
+        "mean": 3.4,
+        "max": 13
+      },
+      "ms": {
+        "mean": 1183,
+        "median": 1163,
+        "p95": 1269,
+        "max": 1269,
+        "total": 8280
+      },
+      "memory": {
+        "peakRssMB": 343,
+        "peakHeapMB": 138
+      },
+      "cache": {
+        "firstRunHits": 0,
+        "secondRunHits": 7,
+        "hitRate": 1,
+        "meanHitMs": 2.7
+      },
+      "stability": {
+        "converged": 7,
+        "settled": 7,
+        "repeatable": 7,
+        "nonFinite": 0,
+        "of": 7
+      },
+      "qc": {
+        "pass": 71,
+        "fail": 0,
+        "experimental": 20,
+        "notMeasured": 0,
+        "notApplicable": 0,
+        "failed": []
+      }
+    },
+    {
+      "id": "g4-combined",
+      "title": "two layers and a part on the outer layer",
+      "characters": [
+        "e2e-02-de77c96eab3e0e46"
+      ],
+      "garments": 3,
+      "layersInOrder": [
+        [
+          "shoes02",
+          "female_sportsuit01",
+          "male_worksuit01"
+        ]
+      ],
+      "equipmentParts": 1,
+      "poses": 7,
+      "particles": {
+        "mean": 5560,
+        "max": 5560
+      },
+      "contacts": {
+        "mean": 492,
+        "max": 701
+      },
+      "sweeps": {
+        "mean": 950,
+        "max": 1491
+      },
+      "rounds": {
+        "mean": 14.7,
+        "max": 28
+      },
+      "ms": {
+        "mean": 1291,
+        "median": 1278,
+        "p95": 1497,
+        "max": 1497,
+        "total": 9035
+      },
+      "memory": {
+        "peakRssMB": 347,
+        "peakHeapMB": 142
+      },
+      "cache": {
+        "firstRunHits": 0,
+        "secondRunHits": 7,
+        "hitRate": 1,
+        "meanHitMs": 4.5
+      },
+      "stability": {
+        "converged": 7,
+        "settled": 7,
+        "repeatable": 7,
+        "nonFinite": 0,
+        "of": 7
+      },
+      "qc": {
+        "pass": 66,
+        "fail": 2,
+        "experimental": 23,
+        "notMeasured": 0,
+        "notApplicable": 0,
+        "failed": [
+          "e2e-02-de77c96eab3e0e46/sit/G10",
+          "e2e-02-de77c96eab3e0e46/sit/G11"
+        ]
+      }
+    },
+    {
+      "id": "g5-characters",
+      "title": "five characters",
+      "characters": [
+        "e2e-01-bee77ffb9fff6d90",
+        "e2e-01-field-4fa8046887c417e4",
+        "e2e-01-helmet-343196bac1705044",
+        "e2e-02-de77c96eab3e0e46",
+        "e2e-03-3a6bf166d5005bfd"
+      ],
+      "garments": 11,
+      "layersInOrder": [
+        [
+          "shoes01",
+          "male_casualsuit02"
+        ],
+        [
+          "shoes01",
+          "male_casualsuit02"
+        ],
+        [
+          "shoes02",
+          "male_worksuit01"
+        ],
+        [
+          "shoes02",
+          "female_sportsuit01",
+          "male_worksuit01"
+        ],
+        [
+          "shoes06",
+          "female_casualsuit01"
+        ]
+      ],
+      "equipmentParts": 5,
+      "poses": 35,
+      "particles": {
+        "mean": 3158,
+        "max": 5560
+      },
+      "contacts": {
+        "mean": 320,
+        "max": 687
+      },
+      "sweeps": {
+        "mean": 379,
+        "max": 1491
+      },
+      "rounds": {
+        "mean": 6.3,
+        "max": 28
+      },
+      "ms": {
+        "mean": 627,
+        "median": 709,
+        "p95": 1213,
+        "max": 1318,
+        "total": 21959
+      },
+      "memory": {
+        "peakRssMB": 353,
+        "peakHeapMB": 146
+      },
+      "cache": {
+        "firstRunHits": 0,
+        "secondRunHits": 35,
+        "hitRate": 1,
+        "meanHitMs": 3.4
+      },
+      "stability": {
+        "converged": 35,
+        "settled": 35,
+        "repeatable": 35,
+        "nonFinite": 0,
+        "of": 35
+      },
+      "qc": {
+        "pass": 305,
+        "fail": 2,
+        "experimental": 106,
+        "notMeasured": 0,
+        "notApplicable": 42,
+        "failed": [
+          "e2e-02-de77c96eab3e0e46/sit/G06",
+          "e2e-03-3a6bf166d5005bfd/reach/G05"
+        ]
+      }
+    },
+    {
+      "id": "g6-sequence",
+      "title": "pose sequence: 9 frames blended stand → walk → reach (large change per frame)",
+      "characters": [
+        "e2e-01-bee77ffb9fff6d90"
+      ],
+      "garments": 2,
+      "layersInOrder": [
+        [
+          "shoes01",
+          "male_casualsuit02"
+        ]
+      ],
+      "equipmentParts": 0,
+      "poses": 9,
+      "particles": {
+        "mean": 2136,
+        "max": 2136
+      },
+      "contacts": {
+        "mean": 167,
+        "max": 178
+      },
+      "sweeps": {
+        "mean": 165,
+        "max": 503
+      },
+      "rounds": {
+        "mean": 2.7,
+        "max": 13
+      },
+      "ms": {
+        "mean": 211,
+        "median": 195,
+        "p95": 290,
+        "max": 290,
+        "total": 1902
+      },
+      "memory": {
+        "peakRssMB": 350,
+        "peakHeapMB": 149
+      },
+      "cache": {
+        "firstRunHits": 0,
+        "secondRunHits": 9,
+        "hitRate": 1,
+        "meanHitMs": 2.5
+      },
+      "stability": {
+        "converged": 9,
+        "settled": 9,
+        "repeatable": 9,
+        "nonFinite": 0,
+        "of": 9
+      },
+      "qc": {
+        "pass": 73,
+        "fail": 0,
+        "experimental": 26,
+        "notMeasured": 0,
+        "notApplicable": 18,
+        "failed": []
+      },
+      "popM": 0.016109783803334717
+    }
+  ]
+}

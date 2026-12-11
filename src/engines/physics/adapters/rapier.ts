@@ -18,7 +18,9 @@ import { clothMaterial, rigidMaterial, softMaterial } from '../materials.js';
 import type { ClothTopology, SolverAdapter, SolverCapabilities, SolverInstance, StepContact, StepEvent } from '../solver.js';
 import { approximations, unsupported } from '../solver.js';
 import { samplePath } from '../time.js';
-import { quatConj, quatMul, rotate, sub, type Quat, type Vec3 } from '../units.js';
+import { add, quatConj, quatMul, rotate, sub, type Quat, type Vec3 } from '../units.js';
+
+const diff = sub;
 
 type R = typeof RapierNS;
 
@@ -157,6 +159,8 @@ function build(R: R, spec: PhysicsWorldSpec): Built {
   }
 
   for (const j of spec.joints) {
+    // joints with a time window are created and removed while stepping (instance)
+    if (j.window) continue;
     const a = byId.get(j.bodyA)!;
     const b = byId.get(j.bodyB)!;
     const sa = specById.get(j.bodyA)!;
@@ -337,8 +341,48 @@ function buildCloth(R: R, world: RapierNS.World, spec: PhysicsWorldSpec, c: Clot
   return { handle: sb.handle, gridToParticle, topology: { edges: new Uint32Array(edges), rest: new Float32Array(rest) } };
 }
 
-function instance(R: R, spec: PhysicsWorldSpec, b: Built, stepIndex0: number): SolverInstance {
+function instance(R: R, spec: PhysicsWorldSpec, b: Built, stepIndex0: number, windowed0?: Array<number | null>): SolverInstance {
   const { world } = b;
+  // joints with a time window: the handle of each while it exists
+  const index = new Map(spec.bodies.map((s, i) => [s.id, i]));
+  const windowed = spec.joints.filter((j) => j.window).map((j, k) => ({ j, handle: windowed0?.[k] ?? null, a: index.get(j.bodyA)!, b: index.get(j.bodyB)! }));
+  const syncWindowed = (ts: number) => {
+    for (const w of windowed) {
+      const win = w.j.window!;
+      const on = ts >= win.fromS - 1e-12 && (win.untilS === undefined || ts < win.untilS - 1e-12);
+      if (on && w.handle === null) {
+        const ra = world.getRigidBody(b.bodyHandles[w.a]);
+        const rb = world.getRigidBody(b.bodyHandles[w.b]);
+        const sa = spec.bodies[w.a];
+        const sb = spec.bodies[w.b];
+        const lb = rotate(quatConj(sb.rotation), diff(w.j.anchor, sb.position));
+        let la: Vec3;
+        let fa = quatConj(sa.rotation);
+        let fb = quatConj(sb.rotation);
+        if (win.attach === 'initial') la = rotate(quatConj(sa.rotation), diff(w.j.anchor, sa.position));
+        else {
+          const tb = rb.translation();
+          const qb = rb.rotation();
+          const ta = ra.translation();
+          const qa = ra.rotation();
+          const QB: Quat = [qb.x, qb.y, qb.z, qb.w];
+          const QA: Quat = [qa.x, qa.y, qa.z, qa.w];
+          const at = add([tb.x, tb.y, tb.z], rotate(QB, lb));
+          if (win.snapY !== undefined) at[1] = win.snapY;
+          la = rotate(quatConj(QA), diff(at, [ta.x, ta.y, ta.z]));
+          fa = quatConj(QA);
+          fb = quatConj(QB);
+        }
+        const data = w.j.type === 'fixed' ? R.JointData.fixed(v3(la), q4(fa), v3(lb), q4(fb)) : R.JointData.spherical(v3(la), v3(lb));
+        const ij = world.createImpulseJoint(data, ra, rb, true);
+        ij.setContactsEnabled(w.j.collideConnected);
+        w.handle = ij.handle;
+      } else if (!on && w.handle !== null) {
+        world.removeImpulseJoint(world.getImpulseJoint(w.handle), true);
+        w.handle = null;
+      }
+    }
+  };
   const queue = new R.EventQueue(true);
   const pending: StepEvent[] = [];
   const kinematic = spec.bodies.map((s, i) => ({ s, h: b.bodyHandles[i] })).filter((x) => x.s.motion === 'kinematic');
@@ -354,6 +398,7 @@ function instance(R: R, spec: PhysicsWorldSpec, b: Built, stepIndex0: number): S
     step(t: number) {
       for (let k = 1; k <= sub; k++) {
         const ts = t - dtStep + (dtStep * k) / sub;
+        if (windowed.length) syncWindowed(ts - dtStep / sub);
         for (const { s, h } of kinematic) {
           const at = samplePath(s.path!, ts);
           const rb = world.getRigidBody(h);
@@ -461,7 +506,7 @@ function instance(R: R, spec: PhysicsWorldSpec, b: Built, stepIndex0: number): S
     },
     snapshot() {
       const bytes = world.takeSnapshot();
-      const meta = new TextEncoder().encode(JSON.stringify({ stepIndex }));
+      const meta = new TextEncoder().encode(JSON.stringify(windowed.length ? { stepIndex, windowed: windowed.map((w) => w.handle) } : { stepIndex }));
       const out = new Uint8Array(4 + meta.length + bytes.length);
       new DataView(out.buffer).setUint32(0, meta.length, true);
       out.set(meta, 4);
@@ -497,11 +542,11 @@ export const rapierAdapter: SolverAdapter = {
   async restore(spec, snap) {
     const R = await loadRapier();
     const metaLen = new DataView(snap.buffer, snap.byteOffset, snap.byteLength).getUint32(0, true);
-    const meta = JSON.parse(new TextDecoder().decode(snap.subarray(4, 4 + metaLen))) as { stepIndex: number };
+    const meta = JSON.parse(new TextDecoder().decode(snap.subarray(4, 4 + metaLen))) as { stepIndex: number; windowed?: Array<number | null> };
     // rebuild the id maps from a throwaway world built the same way (handles are assigned in creation order)
     const proto = build(R, spec);
     const world = R.World.restoreSnapshot(snap.subarray(4 + metaLen));
     proto.world.free();
-    return instance(R, spec, { ...proto, world }, meta.stepIndex);
+    return instance(R, spec, { ...proto, world }, meta.stepIndex, meta.windowed);
   },
 };

@@ -103,6 +103,21 @@ export const JointSchema = z.object({
    * one reduced chain as the child.
    */
   coordinates: z.enum(['maximal', 'reduced']).default('maximal'),
+  /**
+   * A joint that exists for part of the run only (the ground anchor of a planted foot): created at `fromS`, removed
+   * at `untilS`. With `attach: 'at-activation'` bodyB's anchor point is the one `anchor` names in the initial pose and
+   * bodyA's is wherever that point is when the joint is created (moved to the height `snapY` first, when given): the
+   * joint then holds bodyB where it is at that moment instead of pulling it back to where it started. Fixed and
+   * spherical joints in maximal coordinates only, without a motor.
+   */
+  window: z
+    .object({
+      fromS: z.number().nonnegative().default(0),
+      untilS: z.number().positive().optional(),
+      attach: z.enum(['initial', 'at-activation']).default('at-activation'),
+      snapY: z.number().optional(),
+    })
+    .optional(),
 });
 export type JointSpec = z.infer<typeof JointSchema>;
 
@@ -203,6 +218,12 @@ export const PhysicsWorldSpecSchema = z
       for (const b of [j.bodyA, j.bodyB]) if (!bodies.has(b)) ctx.addIssue({ code: 'custom', path: ['joints', i], message: `${j.id}: unknown body ${b}` });
       if ((j.type === 'revolute' || j.type === 'prismatic') && !j.axis) ctx.addIssue({ code: 'custom', path: ['joints', i], message: `${j.id}: a ${j.type} joint needs an axis` });
       if (j.limits && j.limits[0] > j.limits[1]) ctx.addIssue({ code: 'custom', path: ['joints', i], message: `${j.id}: limits min > max` });
+      if (j.window) {
+        if (j.type !== 'fixed' && j.type !== 'spherical') ctx.addIssue({ code: 'custom', path: ['joints', i], message: `${j.id}: only fixed and spherical joints can have a time window` });
+        if (j.coordinates === 'reduced' || j.motor)
+          ctx.addIssue({ code: 'custom', path: ['joints', i], message: `${j.id}: a joint with a time window is a plain maximal-coordinate joint (no motor)` });
+        if (j.window.untilS !== undefined && j.window.untilS <= j.window.fromS) ctx.addIssue({ code: 'custom', path: ['joints', i], message: `${j.id}: window ends before it starts` });
+      }
       if (j.limits && (j.type === 'fixed' || j.type === 'spherical')) ctx.addIssue({ code: 'custom', path: ['joints', i], message: `${j.id}: ${j.type} joints take no [min, max] limits` });
       if (j.coordinates === 'reduced') {
         if (reducedChild.has(j.bodyB)) ctx.addIssue({ code: 'custom', path: ['joints', i], message: `${j.id}: ${j.bodyB} is already the child of a reduced joint` });

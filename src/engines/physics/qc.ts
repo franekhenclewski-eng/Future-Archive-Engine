@@ -72,8 +72,13 @@ export function jointMetrics(spec: PhysicsWorldSpec, r: SimulationResult): { sep
   for (const j of spec.joints) {
     const A = bodies.get(j.bodyA)!;
     const B = bodies.get(j.bodyB)!;
-    const la = rotate(quatConj(A.rotation), sub(j.anchor, A.position));
+    let la = rotate(quatConj(A.rotation), sub(j.anchor, A.position));
     const lb = rotate(quatConj(B.rotation), sub(j.anchor, B.position));
+    // a joint that exists for a time window only is measured in that window only; one attached where the bodies
+    // are when it begins has its anchor on A from that moment (the snap to a height included: the joint has to
+    // close that distance, and it counts as separation until it has)
+    const w = j.window;
+    let attached = !w || w.attach !== 'at-activation';
     const rel0 = quatMul(quatConj(A.rotation), B.rotation);
     const axisA = j.axis ? rotate(quatConj(A.rotation), j.axis) : undefined;
     let sep = 0;
@@ -83,8 +88,14 @@ export function jointMetrics(spec: PhysicsWorldSpec, r: SimulationResult): { sep
       const a = s.bodies[j.bodyA];
       const b = s.bodies[j.bodyB];
       if (!a || !b) continue;
-      const wa = add(a.p, rotate(a.q, la));
+      if (w && (s.t < w.fromS - 1e-9 || (w.untilS !== undefined && s.t >= w.untilS - 1e-9))) continue;
       const wb = add(b.p, rotate(b.q, lb));
+      if (!attached) {
+        const at: Vec3 = [wb[0], w?.snapY ?? wb[1], wb[2]];
+        la = rotate(quatConj(a.q as Quat), sub(at, a.p));
+        attached = true;
+      }
+      const wa = add(a.p, rotate(a.q, la));
       sep = Math.max(sep, length(sub(wa, wb)));
       if (j.type === 'revolute' && axisA) {
         const rel = quatMul(quatConj(a.q as Quat), b.q as Quat);
