@@ -132,10 +132,13 @@ non-loopback URL is refused.
 Every proposal is listed with the reason it was accepted or rejected.
 
 Status: the adapter is implemented and tested against a local mock server. No model is installed in the cloud
-container.
+container or connected to the adapter.
 
-Candidates for a local install, each needing an operator decision about download size and CPU time:
-- Qwen2.5-1.5B-Instruct GGUF (Apache-2.0, ~1 GB);
-- Llama-3.2-3B-Instruct (Llama licence, ~2 GB).
+Candidates for a local install:
+- Qwen2.5-1.5B-Instruct GGUF (Apache-2.0, ~1.1 GB): downloaded and checked with llama.cpp in the git-ignored resource
+  cache, not integrated (15.8 tokens/s on 4 vCPU; it ignored a format instruction in its one test). Connecting it is
+  global stage 7 work and still needs a decision about CPU time and quality
+  ([resources/RESOURCE_REGISTRY.md](resources/RESOURCE_REGISTRY.md));
+- Llama-3.2-3B-Instruct: rejected in the resource audit on licence grounds (registry entry `llama-3-2-3b`).
 
 Rule-based lines remain the default and are what every render so far used.

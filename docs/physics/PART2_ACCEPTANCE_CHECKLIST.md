@@ -55,9 +55,9 @@ Test files are named in full the first time; `garment` = `tests/physics-garment.
 | B7 | No C5 threshold has been weakened | PASS | Every check in GR has limit 0.02; `regressions` › 'were measured with this engine version and the unchanged Stage 2 limits'; `garment` › 'uses the existing thresholds, unchanged' |
 
 Beside these criteria, not one of them: uncovered skin inside a garment (`contactInside`, the report-only measure
-behind G12) rises on three garments after the fit (e2e-02 worksuit 24 → 63 vertices over seven poses) while the
-e2e-03 hip case falls (167 → 9). It is not a gate and is not counted above; visibility NOT VERIFIED
-([PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md)).
+behind G12) rises on three garments after the fit (for example e2e-02 worksuit 24 → 63 vertices over seven poses)
+while it falls on e2e-03 (167 → 9; the hip case 149 → 1 of it). It is not a gate and is not counted above;
+visibility NOT VERIFIED, cause not investigated ([PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md)).
 
 ## C. Multi-layer clothing
 

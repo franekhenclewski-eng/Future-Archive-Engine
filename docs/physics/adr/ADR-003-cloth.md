@@ -1,7 +1,7 @@
 # ADR-003. Cloth
 
-**Status.** Accepted for sheets. Garments on characters are handled by Part II's per-pose fit, not by this dynamic
-cloth ([ADR-010](ADR-010-garment-fit.md)).
+**Status.** Accepted for sheets. Garments on characters do not use this dynamic cloth: Part II fits them per pose, in
+the opt-in physics engine that no production stage uses ([ADR-010](ADR-010-garment-fit.md)).
 
 ## Context
 

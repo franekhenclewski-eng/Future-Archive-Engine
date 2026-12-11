@@ -32,8 +32,8 @@ Related records:
   RT = REJECTED — TECHNICAL COMPATIBILITY, NR = NOT REQUIRED.
 - **What a registry status means.** DOWNLOADED AND VERIFIED: downloaded, pinned by SHA-256, checked against an
   upstream hash where one is published, and a basic functional check run. It never means integrated. PREPARED FOR
-  FUTURE INTEGRATION: licence read, source reachable, size known; nothing was fetched or configured. No resource is
-  INSTALLED AND CONFIGURED.
+  FUTURE INTEGRATION: licence read, source reachable, size known where it could be measured (3 of the 7); nothing
+  was fetched or configured. No resource is INSTALLED AND CONFIGURED.
 - **Acceptance criteria.** Where the repository already has a gate, it is named. Where it has none, the criteria
   are marked *proposed*: they follow the addendum's scope and are not approved by the owner.
 
@@ -283,7 +283,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     `tests/physics-garment-pipeline.test.ts`, `tests/physics-garment-regressions.test.ts`,
     `tests/physics-equipment.test.ts`, `tests/physics-feet.test.ts`.
 - **Internal work.** Internal Stage III, Parts I–VI. Registry entries for physics and animation carry their Part:
-  I 5, II 6, III 3, IV 17, V 9, VI 6 resources.
+  I 5, II 6, III 4, IV 17, V 9, VI 7 resources. Part III includes one stage 3 entry, `blender-human-base-meshes`.
 - **Registry resources.** 32: 3 AA, 1 DV, 2 PF, 13 RE, 9 RL, 3 RT, 1 NR. Key: Rapier 0.21.0 (AA, Apache-2.0, the
   solver); Blender cloth and soft body (AA, GPL-3.0-or-later); Jolt Physics (RE, MIT); MuJoCo (RE, Apache-2.0);
   CMU motion capture database (PF); 100STYLE (PF, CC-BY-4.0). See

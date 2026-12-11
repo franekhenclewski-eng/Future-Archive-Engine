@@ -163,7 +163,8 @@ describe('committed garment regressions (five generated characters, seven poses)
   });
 
   it('cuff contact on e2e-01 (hand skin inside the cuff, a Stage 2 report-only measure) is not claimed fixed', () => {
-    // contactInside counts skin the renderer shows (hands) inside the garment's volume; the fit does not move skin.
+    // contactInside counts visible skin inside the garment's volume (here wrist and forearm skin at the cuffs, plus one
+    // leg and one upper-spine vertex); the fit does not move skin.
     // It is reported as experimental (G12, uncovered skin inside a garment; G08 is experimental here too), never as
     // a pass.
     const p = pose('e2e-01', 'present');

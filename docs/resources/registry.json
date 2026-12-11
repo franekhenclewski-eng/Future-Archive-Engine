@@ -50,15 +50,15 @@
     }
   ],
   "method": [
-    "Nothing was downloaded or installed for this audit except licence texts, small metadata pages and HTTP headers (all under the audit-a scratch directory).",
-    "Status PREPARED FOR FUTURE INTEGRATION here means only: licence read, source URL reachable and size known. No file was fetched and nothing was configured.",
+    "The two audits themselves downloaded nothing except licence texts, small metadata pages and HTTP headers. The 30 DOWNLOADED AND VERIFIED resources were fetched afterwards, in a separate acquisition step (config/resources.json, scripts/fetch-resources.sh, each entry's acquisition object).",
+    "Status PREPARED FOR FUTURE INTEGRATION here means only: licence read, source URL reachable and size known where it could be measured (download.sizeBytes is null where it could not). No file was fetched and nothing was configured.",
     "licence.verified is true only where a primary licence text or an official licence/terms page was fetched and read on 2026-12-11; the exact URL read is in licence.url. Local files of already-installed software are given as filesystem paths.",
     "Versions come from registry.npmjs.org, pypi.org, download.blender.org listings or files on the projects' default branches as served on 2026-12-11. GitHub release pages and the GitHub API were not readable from this session.",
     "Where licence.verified is false, commercialUse/redistribution/modification are conservative placeholders (the schema allows only yes/no/conditional), not findings; licence.notes says exactly what was and was not read.",
     "alreadyPresent is true when the item is installed by the repository setup or bundled inside the installed Blender / node_modules; compatibility says where, and whether FAE code actually uses it.",
-    "stage3Parts uses the repository's Stage III (physics and animation) part numbering I-VI and is filled only for physics/animation items.",
+    "stage3Parts uses the repository's Stage III (global stage 4: physics and animation) part numbering I-VI. It is filled for physics/animation items and for any item a Stage III Part would use; one stage 3 asset (blender-human-base-meshes) has a Part for that reason.",
     "Two audits were run on 2026-12-11 (stages 1-5 and stages 6-9) and merged here; six resources appeared in both and were merged into one entry each (mergeNote).",
-    "DOWNLOADED AND VERIFIED means: downloaded, SHA-256 pinned, checked against an upstream-published hash where one exists, and a basic functional check run (acquisition.check). It never means integrated."
+    "DOWNLOADED AND VERIFIED means: downloaded, SHA-256 pinned, checked against an upstream-published hash where one exists, and a functional check run on real input beyond download and hash (acquisition.check says exactly what was run and what was not). It never means integrated."
   ],
   "unreachableHosts": [
     "github.com — HTML repository and /releases pages return 403 (session GitHub access is bound to its configured repositories). raw.githubusercontent.com and github.com/<owner>/<repo>/releases/download/... asset URLs DO work.",
@@ -212,7 +212,7 @@
       },
       "compatibility": "A 33 KB text config that uses OCIO built-in transforms and needs OCIO >= 2.5. Checked: OpenColorIO 2.6.0 (PyPI) loads and validates it; Blender 5.0.1's bundled OCIO 2.4.2 refuses it, and the v4.0.0 release has no OCIO 2.4 variant.",
       "dependencies": ["OpenColorIO >= 2.5"],
-      "install": "curl the single .ocio file next to its LICENSE into assets/color/ocio-aces/ (33 KB)",
+      "install": "Fetched and pinned by scripts/fetch-resources.sh into assets/cache/resources/ocio-config-aces/ (git-ignored). At integration (not done): copy the single .ocio file next to its LICENSE into a tracked folder such as assets/color/ocio-aces/ and load it with OCIO >= 2.5.",
       "download": {
         "url": "https://github.com/AcademySoftwareFoundation/OpenColorIO-Config-ACES/releases/download/v4.0.0/cg-config-v4.0.0_aces-v2.0_ocio-v2.5.ocio",
         "sizeBytes": 32807,
@@ -819,7 +819,7 @@
             "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
           }
         ],
-        "check": "Radiance header read: #?RADIANCE, 32-bit_rle_rgbe, 2048x1024.",
+        "check": "Radiance header read (#?RADIANCE, 32-bit_rle_rgbe, 2048x1024), then decoded with ffmpeg 6.1.1 to 32-bit float RGB: 3 x 2048 x 1024 values, all finite, 0 to 548, mean luminance 0.716, 11.4 % of pixels above 1.0 (real HDR range).",
         "integration": "not integrated: nothing in package.json, src/ or the render path uses it",
         "cache": "assets/cache/resources/polyhaven-hdris/ (git-ignored; does not survive the cloud container)"
       }
@@ -1951,7 +1951,7 @@
             "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
           }
         ],
-        "check": "Unzipped; the binary prints \"Rhubarb Lip Sync version 1.14.0\"; no missing shared libraries (ldd).",
+        "check": "Unzipped; the binary prints \"Rhubarb Lip Sync version 1.14.0\"; no missing shared libraries (ldd). Run on a 1.71 s Kokoro narration WAV from an earlier draft render: 13 mouth cues over 0.00-1.71 s using shapes A, B, C, E, F, H, X (JSON output). Lip-sync quality not judged.",
         "integration": "not integrated: nothing in package.json, src/ or the render path uses it",
         "cache": "assets/cache/resources/rhubarb-lip-sync/ (git-ignored; does not survive the cloud container)"
       }
@@ -2833,7 +2833,7 @@
             "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
           }
         ],
-        "check": "Zip listing: Color, NormalGL, NormalDX, Roughness, AmbientOcclusion, Displacement JPGs (1K), .mtlx, .blend, preview.",
+        "check": "Zip unpacked: Color, NormalGL, NormalDX, Roughness, AmbientOcclusion, Displacement JPGs, .mtlx, .usdc, .blend, preview. Color, NormalGL and Roughness decoded with ffmpeg (1024x1024 each); the .mtlx parses as MaterialX 1.39 with 4 image nodes. Not rendered.",
         "integration": "not integrated: nothing in package.json, src/ or the render path uses it",
         "cache": "assets/cache/resources/ambientcg/ (git-ignored; does not survive the cloud container)"
       }
@@ -3878,7 +3878,7 @@
             "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
           }
         ],
-        "check": "HDF5 signature present (SOFA files are netCDF-4/HDF5). Contents not yet read with a SOFA reader.",
+        "check": "Read with h5py 3.16.0 (BSD-3-Clause, scratch venv): SOFA SimpleFreeFieldHRIR 1.0, Data.IR 710 directions x 2 ears x 512 taps at 44.1 kHz (11.6 ms), azimuth 0-355 deg, elevation -40 to 90 deg, all values finite, peak 0.818. The file's License attribute: 'provided without any usage restrictions', citation requested. Not yet used to spatialise audio.",
         "integration": "not integrated: nothing in package.json, src/ or the render path uses it",
         "cache": "assets/cache/resources/hrtf-mit-kemar-sofa/ (git-ignored; does not survive the cloud container)"
       }
@@ -6725,7 +6725,7 @@
             "upstreamHash": "PyPI sha256 digest (pypi.org JSON API)"
           }
         ],
-        "check": "Unpacked wheel; py-spy --version prints 0.4.4.",
+        "check": "Unpacked wheel; py-spy --version prints 0.4.4. `py-spy record -r 50 -d 2 -f raw` on a small Python loop in this container: 99 samples, 0 errors, stacks attribute the time to the inner loop (74 / 25 samples on its two lines).",
         "integration": "not integrated: nothing in package.json, src/ or the render path uses it",
         "cache": "assets/cache/resources/py-spy/ (git-ignored; does not survive the cloud container)"
       }
@@ -6902,7 +6902,7 @@
             "upstreamHash": "PyPI sha256 digest (pypi.org JSON API)"
           }
         ],
-        "check": "reuse 6.3.0 installed with its PyPI dependencies into a Python 3.13 scratch venv; reuse --version runs. The repository was not linted.",
+        "check": "reuse 6.3.0 installed with its PyPI dependencies into a Python 3.13 scratch venv. `reuse lint` on a one-file sample with SPDX headers and LICENSES/MIT.txt: compliant (exit 0); on a sample without headers: not compliant, missing copyright and licensing information (exit 1). The repository was not linted.",
         "integration": "not integrated: nothing in package.json, src/ or the render path uses it",
         "cache": "assets/cache/resources/reuse-tool/ (git-ignored; does not survive the cloud container)"
       }
@@ -6959,7 +6959,7 @@
             "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
           }
         ],
-        "check": "osv-scanner 2.7.1 (osv-scalibr 0.5.3) runs (--version). No scan was run: a scan sends the lockfile package list to api.osv.dev.",
+        "check": "osv-scanner 2.7.1 (osv-scalibr 0.5.3) runs (--version). `osv-scanner scan source --lockfile` on a one-package dummy package-lock.json (lodash 4.17.20, nothing from this repository): 4 advisories returned (GHSA-29mw-wpgm-hmr9, GHSA-35jh-r3h4-6jhm, GHSA-r5fr-rjxr-66jc, GHSA-xxjr-mmjv-4gpg). That query went to api.osv.dev. The repository's own lockfile was not scanned: a scan sends its package list to api.osv.dev.",
         "integration": "not integrated: nothing in package.json, src/ or the render path uses it",
         "cache": "assets/cache/resources/osv-scanner/ (git-ignored; does not survive the cloud container)"
       }

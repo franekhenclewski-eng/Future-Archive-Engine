@@ -88,8 +88,9 @@ and the release-level backlog.
 - [ ] Escalation over-the-shoulder and reaction shots in dark presets: a rim light that follows the subject
   (today they pass as declared low-key only while the subject reads).
 - [ ] More music: a second cue per structure family, stingers bound to cuts.
-- [ ] Optional local LLM install for narration refinement. *Needs a decision*: download size and CPU time;
-      Qwen2.5-1.5B-Instruct, Apache-2.0.
+- [ ] Optional local LLM for narration refinement (global stage 7). Qwen2.5-1.5B-Instruct (Apache-2.0) and llama.cpp
+      are downloaded and checked in the git-ignored resource cache, not integrated. *Needs a decision*: CPU time
+      (15.8 tokens/s on 4 vCPU) and output quality.
 
 ## Later — breadth
 
@@ -105,7 +106,7 @@ and the release-level backlog.
 - **CPU-only rendering.** About 3 s per frame at final quality on SwiftShader. A 38 s film is ~1150 frames, so
   roughly 20–25 min with 3 workers on 4 vCPU. A GPU would make it 20–50× faster with no code change.
 - **Character fidelity.** Characters are procedural and stylised; close-ups show it.
-- **Narration lines** are rule-based. No LLM is installed.
+- **Narration lines** are rule-based. No LLM is installed or connected (a candidate is only in the download cache).
 - **Kokoro** is a synthetic voice: production tier, but it must be disclosed where platforms require it.
 - **The story engine** can only stage what the sets and stage tables support. A topic that needs another place
   falls back to the closest world.

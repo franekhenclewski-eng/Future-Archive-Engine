@@ -75,7 +75,9 @@ criteria are in [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md).
 - R1–R3 run the engine again on the real exports and compare with the committed state hashes. They need
   `output/_physics/dressed/*.json` (Blender and the generated characters) and are **SKIPPED** without them, for
   example in CI. A skipped test is not a pass. In the documentation check, in a container where the exports exist,
-  `npx vitest run tests/physics-garment-regressions.test.ts` ran R1–R3 with the other 13: 16 passed, none skipped.
+  `npx vitest run tests/physics-garment-regressions.test.ts` ran R1–R3 with the file's other 13 tests: 16 passed,
+  none skipped. With the `contactInside` test added later the file has 17; a later run there: 17 passed, none
+  skipped.
 - T11–T13 re-simulate committed fixtures (`tests/fixtures/physics/`) or a synthetic world and need no Blender.
 
 ## Regression table
@@ -217,16 +219,24 @@ on e2e-03 and rises on three garments'):
 | e2e-02 | `male_worksuit01` | 24 | 63 | 6 / 0 |
 | e2e-02 | `female_sportsuit01` | 2 | 3 | 1 / 1 |
 
-All 35 poses: 275 → 193 vertices. The fall is the e2e-03 hip case (149 → 1 in `stand`). The rises are new vertices
-at the upper arms (`upperarm02`) on `male_worksuit01` (for example e2e-02 `stand` 2 → 11: neck 2 → 3, upper arms
-0 → 8) and one more vertex at `spine01` on `male_casualsuit02` in four poses (e2e-01-field `present` also wrist.L
-3 → 6). The deepest vertex stays about the same (14–26 mm on `male_worksuit01`, 39.34 mm on `male_casualsuit02`).
+All 35 poses: 275 → 193 vertices. The fall comes from e2e-03 (167 → 9), most of it the hip case (149 → 1 in
+`stand`); without e2e-03 the sum rises from 108 to 184. On `male_worksuit01` most of the rise is at the upper arms
+(`upperarm02`: net +55 of +64 over e2e-01-helmet and e2e-02; the rest at `neck01` +4 and `spine01` +5; for example
+e2e-02 `stand` 2 → 11: neck 2 → 3, upper arms 0 → 8). On `male_casualsuit02` it is one more vertex at `spine01` in
+`stand`, `walk`, `sit` and `present` on both characters, and on e2e-01-field `present` also wrist.L 3 → 6. On e2e-02
+`female_sportsuit01`: `bind` 0 → 2 at `neck01`, `reach` 2 → 1. The deepest vertex after the fit is 14.48–25.80 mm
+on `male_worksuit01` (14.51–22.39 mm as exported) and 39.34 mm on `male_casualsuit02` (39.24–39.25 mm as exported).
+Per pose it changes by at most 0.7 mm on these two garments, except `overhead` (e2e-02 22.39 → 25.80 mm,
+e2e-01-helmet 20.50 → 22.23 mm) and e2e-01-helmet `bind` (none → 17.19 mm).
 
-The fit moves cloth, never skin, so these are places where raised cloth now encloses uncovered skin near an opening
-(a sleeve end, a collar, a hem). Whether that is visible in a render, or only a consequence of the measure's sign
-near an open edge, is **NOT VERIFIED**: no renderer consumes the result yet, and no picture of these poses was
-checked for it. The cause was not investigated further in Part II. It is recorded as an open finding, not as a pass
-and not as a fixed defect; every pose with any of it reports G12 as experimental (same test).
+The fit moves cloth, never skin, so every change in this count comes from moved cloth. One reading, not checked:
+raised cloth now encloses uncovered skin near an opening (a sleeve end, a collar). The regions do not contradict it:
+the new vertices are at `upperarm02`, `neck01`, `spine01` (the top of the spine, below the neck) and `wrist.L`; none
+is in a hem region. Region names are bone names, not measured distances to an opening. Whether the skin is visible
+in a render, or only a consequence of the measure's sign near an open edge, is **NOT VERIFIED**: no renderer consumes
+the result yet, and no picture of these poses was checked for it. The cause was not investigated further in Part II.
+It is recorded as an open finding, not as a pass and not as a fixed defect; every pose with any of it reports G12 as
+experimental (same test), and that is all 35 poses.
 
 ## P10 and the step
 

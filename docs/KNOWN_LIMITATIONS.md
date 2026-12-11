@@ -137,11 +137,12 @@ C10 remain technical failures; C7, C11 and C15 are not accepted. Measurements:
 - **Cuff case not fixed.** On e2e-01 the hand skin inside the cuff opening (`contactInside`, a Stage 2 report-only
   measure) is not fixed by the fit, which does not move skin: in `present` 10 vertices, 39.24 mm deepest as
   exported, 11 vertices, 39.34 mm after. Reported as experimental (G08, G12), NOT claimed fixed.
-- **More uncovered skin inside raised cloth on three garments.** The same measure falls on e2e-03 (167 → 9 vertices
-  over seven poses, the hip case) but rises on e2e-02 `male_worksuit01` (24 → 63), e2e-01-helmet `male_worksuit01`
-  (16 → 41) and `male_casualsuit02` (33 → 37 on e2e-01, 33 → 40 on e2e-01-field): raised sleeves and collars now
-  enclose skin near their openings. Report-only (no gate), G12 experimental; whether it is visible is NOT VERIFIED
-  and the cause was not investigated ([physics/PART2_REGRESSION_REPORT.md](physics/PART2_REGRESSION_REPORT.md)).
+- **More uncovered skin inside the cloth on three garments.** The same measure falls on e2e-03 (167 → 9 vertices
+  over seven poses, 149 → 1 of it the hip case) but rises on e2e-02 `male_worksuit01` (24 → 63), e2e-01-helmet
+  `male_worksuit01` (16 → 41), `male_casualsuit02` (33 → 37 on e2e-01, 33 → 40 on e2e-01-field) and e2e-02
+  `female_sportsuit01` (2 → 3). A reading, not checked: raised sleeves and collars now enclose skin near their
+  openings. Report-only (no gate), G12 experimental; whether it is visible is NOT VERIFIED and the cause was not
+  investigated ([physics/PART2_REGRESSION_REPORT.md](physics/PART2_REGRESSION_REPORT.md)).
 - **Cost.** A pose takes 211–1291 ms on average per benchmark case on 4 CPUs (two solves per pose for the
   repeatability check, measurement and QC included); peak RSS 323–353 MB
   ([physics/BENCHMARKS.md](physics/BENCHMARKS.md)).

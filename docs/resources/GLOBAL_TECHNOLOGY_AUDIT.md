@@ -200,13 +200,17 @@ npm registry, Hugging Face or a release checksum file). For 5 only some files ha
 the SHA-256 was recorded at the first download. That pin protects against a later change of the file. It cannot prove
 that the first download was the intended file.
 
-`config/resources.json` lists fewer stages than the registry for `rhubarb-lip-sync` and `ocio-config-aces`. The
-registry is authoritative for stages.
+`config/resources.json` carries the registry's stages for every pinned resource, and `tests/resources.test.ts`
+requires it. Before the correction recorded in section 8, it listed fewer stages for `rhubarb-lip-sync` and
+`ocio-config-aces`. The registry is authoritative for stages.
 
 ### Check run on each
 
-Copied from `acquisition.check` in the registry. These are basic functional checks: they show that the file is what it
-claims to be and that it loads or runs. They are not quality evaluations.
+Copied from `acquisition.check` in the registry. They are basic checks, not quality evaluations. Most show that the
+file loads or runs on a test input. Seven first had weaker checks (a file header, a zip listing or an HDF5
+signature; four tools only printed their version); they were checked again on real input before this report was
+final: the HDRI and three of the ambientCG textures decoded, the SOFA file read with h5py, Rhubarb run on a narration
+WAV, py-spy run on a Python loop, `reuse lint` run on two samples, OSV-Scanner run on a one-package dummy lockfile.
 
 - **nvidia-flip.** Installed into a Python 3.12 venv (the wheel is cp312; the system python3 is 3.13) with numpy,
   which the wheel does not declare. flip_evaluator.evaluate on two 64x64 images: mean FLIP 0.05247 for a changed 10x10
@@ -216,17 +220,23 @@ claims to be and that it loads or runs. They are not quality evaluations.
   need it.
 - **physically-based-db.** Parsed: schemaVersion 2.2, header licence "CC0 1.0 Universal", 122 materials with name,
   color, metalness, roughness, ior fields.
-- **polyhaven-hdris.** Radiance header read: #?RADIANCE, 32-bit_rle_rgbe, 2048x1024.
+- **polyhaven-hdris.** Radiance header read (#?RADIANCE, 32-bit_rle_rgbe, 2048x1024), then decoded with ffmpeg 6.1.1
+  to 32-bit float RGB: 3 x 2048 x 1024 values, all finite, 0 to 548, mean luminance 0.716, 11.4 % of pixels above 1.0
+  (real HDR range).
 - **rhubarb-lip-sync.** Unzipped; the binary prints "Rhubarb Lip Sync version 1.14.0"; no missing shared libraries
-  (ldd).
-- **ambientcg.** Zip listing: Color, NormalGL, NormalDX, Roughness, AmbientOcclusion, Displacement JPGs (1K), .mtlx,
-  .blend, preview.
+  (ldd). Run on a 1.71 s Kokoro narration WAV from an earlier draft render: 13 mouth cues over 0.00-1.71 s using
+  shapes A, B, C, E, F, H, X (JSON output). Lip-sync quality not judged.
+- **ambientcg.** Zip unpacked: Color, NormalGL, NormalDX, Roughness, AmbientOcclusion, Displacement JPGs, .mtlx,
+  .usdc, .blend, preview. Color, NormalGL and Roughness decoded with ffmpeg (1024x1024 each); the .mtlx parses as
+  MaterialX 1.39 with 4 image nodes. Not rendered.
 - **gltf-transform.** With property-graph 4.1.0 (its only dependency) in an isolated node_modules: a one-triangle
   Document written as a 504-byte GLB.
 - **meshoptimizer.** MeshoptEncoder/MeshoptDecoder (WASM) ready; an index buffer encoded and decoded back unchanged.
 - **gltf-validator.** validateBytes on the gltf-transform test GLB: validator 2.0.0-dev.3.10, 0 errors, 0 warnings.
-- **hrtf-mit-kemar-sofa.** HDF5 signature present (SOFA files are netCDF-4/HDF5). Contents not yet read with a SOFA
-  reader.
+- **hrtf-mit-kemar-sofa.** Read with h5py 3.16.0 (BSD-3-Clause, scratch venv): SOFA SimpleFreeFieldHRIR 1.0, Data.IR
+  710 directions x 2 ears x 512 taps at 44.1 kHz (11.6 ms), azimuth 0-355 deg, elevation -40 to 90 deg, all values
+  finite, peak 0.818. The file's License attribute: 'provided without any usage restrictions', citation requested. Not
+  yet used to spatialise audio.
 - **cmudict.** 135166 lines; "archive AA1 R K AY2 V" and "signal S IH1 G N AH0 L" present.
 - **dnsmos-p835.** Loaded and run with onnxruntime-node 1.21.0 (already in node_modules): input_1 [1,144160] float, 3
   raw scores. Not calibrated: the polynomial mapping of the DNSMOS script was not applied; scores are not yet
@@ -240,7 +250,9 @@ claims to be and that it loads or runs. They are not quality evaluations.
   variant (checked).
 - **mediainfo.** The four .deb files extracted (not installed); with LD_LIBRARY_PATH the CLI reports MediaInfoLib
   v26.10 and reads a preview shot: AVC 540x960 30.000 fps.
-- **py-spy.** Unpacked wheel; py-spy --version prints 0.4.4.
+- **py-spy.** Unpacked wheel; py-spy --version prints 0.4.4. `py-spy record -r 50 -d 2 -f raw` on a small Python loop
+  in this container: 99 samples, 0 errors, stacks attribute the time to the inner loop (74 / 25 samples on its two
+  lines).
 - **hyperfine.** hyperfine --version prints 2.0.0; a 5-run benchmark of `true` completed.
 - **gitleaks.** gitleaks version prints 8.30.1; a redacted scan of the full git history of this repository reported 0
   findings.
@@ -264,20 +276,26 @@ claims to be and that it loads or runs. They are not quality evaluations.
 - **bagit.** bagit-python 1.9.0 installed from the sdist into a scratch venv: make_bag with sha256 on a test folder,
   is_valid() true.
 - **rclone.** rclone v1.76.1 runs (version; lsf on a local folder). No remote configured; nothing uploaded.
-- **reuse-tool.** reuse 6.3.0 installed with its PyPI dependencies into a Python 3.13 scratch venv; reuse --version
-  runs. The repository was not linted.
-- **osv-scanner.** osv-scanner 2.7.1 (osv-scalibr 0.5.3) runs (--version). No scan was run: a scan sends the lockfile
-  package list to api.osv.dev.
+- **reuse-tool.** reuse 6.3.0 installed with its PyPI dependencies into a Python 3.13 scratch venv. `reuse lint` on a
+  one-file sample with SPDX headers and LICENSES/MIT.txt: compliant (exit 0); on a sample without headers: not
+  compliant, missing copyright and licensing information (exit 1). The repository was not linted.
+- **osv-scanner.** osv-scanner 2.7.1 (osv-scalibr 0.5.3) runs (--version). `osv-scanner scan source --lockfile` on a
+  one-package dummy package-lock.json (lodash 4.17.20, nothing from this repository): 4 advisories returned
+  (GHSA-29mw-wpgm-hmr9, GHSA-35jh-r3h4-6jhm, GHSA-r5fr-rjxr-66jc, GHSA-xxjr-mmjv-4gpg). That query went to
+  api.osv.dev. The repository's own lockfile was not scanned: a scan sends its package list to api.osv.dev.
 
 What the checks do not cover yet (from the same records):
 
-- The HRTF file was only recognised as HDF5; its contents were not read with a SOFA reader.
+- The HRTF data was read but not used to spatialise any sound.
+- The Poly Haven HDRI was decoded but not used for lighting; the ambientCG textures were decoded and the .mtlx parsed,
+  but the material was not rendered.
+- Rhubarb's mouth cues were not judged for quality; py-spy profiled a test loop only, not an FAE process.
 - DNSMOS scores are raw: the calibration mapping of the DNSMOS script was not applied.
 - all-MiniLM-L6-v2: pooling and normalisation are not implemented, so no embedding was compared.
 - Qwen2.5-1.5B-Instruct did not follow a format instruction in its one test; its quality for FAE tasks is not
   measured.
-- OSV-Scanner was not run on the lockfile (a scan sends package names to api.osv.dev). The REUSE tool did not lint the
-  repository. rclone has no remote and uploaded nothing.
+- OSV-Scanner was run only on a dummy one-package lockfile, not on the repository's (a scan sends package names to
+  api.osv.dev). The REUSE tool did not lint the repository. rclone has no remote and uploaded nothing.
 - Python tools (FLIP, colour-science, OpenTimelineIO, BagIt, REUSE) were checked in scratch virtual environments, not
   in the project.
 
@@ -404,7 +422,7 @@ Licence read and source reachable; nothing fetched. Each waits for the stage tha
 | cmu-mocap | 4 | IV | LicenseRef-CMU-Mocap | 1.08 GB | Part IV: 5–10 clips (walk, sit, reach, turn) retargeted in Blender and compared with the procedural gait. Plain-HTTP source: check by SHA-256. Keep clips and retargeted derivatives out of git. |
 | 100style | 4 | IV | CC-BY-4.0 | 1.47 GB | Part IV: optional second source after the CMU subset works. |
 | polyhaven-textures-models | 5 |  | CC0-1.0 | not known | Stage 5: terrain and ground materials for one exterior set, chosen by the owner and registered in the asset registry. Assets are chosen one by one. |
-| nasa-3d-resources | 5 |  | LicenseRef-NASA-Media-Usage-Guidelines | not known | Stage 5, or story selection in stage 7 (its `futureIntegration` says "Stage 6 story selection", its `acquisitionNote` says "Stage 5/7"): only when a script needs real spacecraft; per-asset owner review. NASA insignia are not public domain. |
+| nasa-3d-resources | 5 |  | LicenseRef-NASA-Media-Usage-Guidelines | not known | Stage 5, or story selection in stage 7 (`futureIntegration` and `acquisitionNote`; until the correction in section 8, `futureIntegration` said "Stage 6 story selection" in the older numbering): only when a script needs real spacecraft; per-asset owner review. NASA insignia are not public domain. |
 | vmaf | 8 |  | BSD-2-Clause-Patent | not known | Stage 8: a WARN-level encode-fidelity QC metric. The downloaded static ffmpeg build has the libvmaf filter (see `ffmpeg-static-build`). |
 | noto-fonts | 8 |  | OFL-1.1 | 0.83 MB (one Regular file) | Stage 8: when localisation is planned; fonts go through `src/core/style.ts` and the Visual Bible. |
 | ffv1-matroska-archive | 8 |  | LGPL-2.1-or-later (ffmpeg's FFV1 encoder); IETF Trust terms (RFC text) | not known | Stage 8: an optional lossless "archive" delivery profile, off by default. |
@@ -527,7 +545,7 @@ requires `config/resources.json` to carry the registry's stages for every pinned
 | `qwen2-5-1-5b-instruct-gguf` | `risks` | the download needs owner approval, "which is why this is not 'download-now'" | `decision` is download-now; status DOWNLOADED AND VERIFIED |
 | `ocio-config-aces` | `compatibility` | Blender's OCIO 2.4.2 "may not load it — not tested" | `acquisition.check`: OCIO 2.4.2 refuses the file |
 | `nvidia-warp` | `stage3Parts` | Parts II, III, V | `futureIntegration` names Part VI |
-| `blender-human-base-meshes` | `stages`, `stage3Parts` | stage 3, no Part | `futureIntegration` names "Stage 4 Part III"; now `stage3Parts` is [III], and the text says it is a stage 3 asset used during internal Stage III Part III (global stage 4) |
+| `blender-human-base-meshes` | `stage3Parts`, `futureIntegration` | no Part; "Stage 4 Part III (S3-1 correctives)" | `futureIntegration` names Part III; now `stage3Parts` is [III], `stages` stays [3], and the text says it is a stage 3 asset used during internal Stage III Part III (global stage 4) |
 | `nasa-3d-resources` | `futureIntegration` | "Stage 6 story selection" (older numbering) | story selection is global stage 7; its `acquisitionNote` says "Stage 5/7" |
 | `blender-mantaflow-openvdb` | `futureIntegration` | "building on Stage 3 physics records" | the physics records are internal Stage III, which is global stage 4 |
 | `rhubarb-lip-sync`, `ocio-config-aces` | `stages` in `config/resources.json` | [3, 4] and [1] | registry: [3, 4, 6] and [1, 8]; the registry is authoritative |

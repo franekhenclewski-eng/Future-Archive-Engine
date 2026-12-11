@@ -130,13 +130,13 @@ another. Each line names the entry.
 | 4 (Part V) needs 3 | `rhubarb-lip-sync` (DV), `ict-facekit` (RE) | lip sync and expression shapes need the facial rig first (internal item S3-7, Stage III Part V). |
 | 4 (Part IV) needs 3 | `cmu-mocap` (PF), `100style` (PF), `blender-rigify` (RE), `three-vrm` (RE) | motion capture is retargeted in Blender to the MakeHuman skeleton that stage 3 generates. |
 | 4 (Part IV) needs 3 | `mujoco` (RE) | validation only: FAE joint trajectories replayed on a humanoid built from the generated skeleton. |
-| 4 (Part III) needs 3 | `libigl` (RE) | skinning weights compared with the current smoothed MakeHuman weights on the C10 pose set. |
+| 4 (Part III) needs 3 | `libigl` (RE), `blender-human-base-meshes` (RE) | skinning weights compared with the current smoothed MakeHuman weights on the C10 pose set; donor corrective shapes after a wrap or transfer to the MakeHuman topology. |
 | 4 (Part II) needs 3 | `garmentcode` (RE) | a garment generated from a FAE body's measurements, judged by the existing appearance gates. |
-| 6 needs 4 | `blender-mantaflow-openvdb` (AA) | a smoke or fluid bake "building on Stage 3 physics records". In this entry "Stage 3" is the internal Stage III, which is global stage 4. The bake settings go into the shot key of the Cycles adapter (2) and the cache (9). |
+| 6 needs 4 | `blender-mantaflow-openvdb` (AA) | a smoke or fluid bake "building on the global Stage 4 physics records (internal Stage III)". The bake settings go into the shot key of the Cycles adapter (2) and the cache (9). |
 | 6 and 8 share | `dnsmos-p835` (DV), `loudness-specs-bs1770-r128` (AA) | voice and loudness measurements made for the audio stage are checked again in delivery QC. |
 | 8 and 4 (Part V) need 6 | `whisper-base-en-onnx` (AA) | its word timestamps are to be evaluated as the alignment source for captions (8) and visemes (4). |
 | 7 needs 3, 4, 5, 6 | `all-minilm-l6-v2-onnx` (DV) | a selection layer that ranks registry entries for a script; output reviewed, never auto-approved. |
-| 7 needs 5 | `nasa-3d-resources` (PF) | spacecraft models only when a script needs them. The entry says "Stage 6 story selection": that is the older numbering; story is global stage 7. |
+| 7 needs 5 | `nasa-3d-resources` (PF) | spacecraft models only when a script needs them: "Stage 5 (or global Stage 7, story selection)". |
 | 7 needs 9 | `or-tools` (NR) | NOT REQUIRED: the planning engine is to estimate cost and time from timings the runner records instead. |
 | 1 and 5 share | `physically-based-db` (DV), `polyhaven-hdris` (DV), `ambientcg` (DV) | material and lighting references: look-dev and material parity (1), environment materials (5). |
 | 1 and 8 share | `opencolorio` (AA), `ocio-config-aces` (DV), `colour-science` (DV) | colour: one view transform baked to a LUT for Three.js and ffmpeg; a stage 8 test of the baked look. |
@@ -258,7 +258,7 @@ stages would share if those candidates were adopted.
 
 Which stages depend on which technologies. Every candidate lists its stages; the per-stage lists are in
 [GLOBAL_TECHNOLOGY_AUDIT.md](GLOBAL_TECHNOLOGY_AUDIT.md#9-stage-by-stage) and RESOURCE_REGISTRY.md. Here: how many
-candidates two stages share, and the 47 candidates that serve more than one stage or name Stage III Parts.
+candidates two stages share, and the 48 candidates that serve more than one stage or name Stage III Parts.
 
 ### 4.1 Candidates shared by two stages
 
@@ -305,6 +305,7 @@ are Stage III Parts inside global stage 4.
 | `colour-science` | DV | 1, 8 |  | Stage 1: an independent cross-check of the colour-chart sheet in docs/color/. |
 | `ocio-config-aces` | DV | 1, 8 |  | Stage 8: reference only, together with the opencolorio entry; no production change without owner approval. |
 | `openusd` | AA | 2, 3, 5 |  | Stage 5 scene assembly/layout-as-data could export USD for external review; Stage 2 if another renderer is trialled. |
+| `blender-human-base-meshes` | RE | 3 | III | Stage 3 asset, used during internal Stage III Part III (global Stage 4, S3-1 correctives): donor shapes after a wrap/transfer to the MakeHuman topology; commit the licence statement next to any derived asset. |
 | `blender-rigify` | RE | 3, 4 | IV | Stage 4 Part IV: only as an intermediate rig for retargeting mocap in Blender before baking to the MakeHuman skeleton. |
 | `garmentcode` | RE | 3, 4 | II | Stage 4 Part II: one garment (a tunic) generated from a FAE body's measurements, draped in Blender cloth, judged by the existing appearance gates. |
 | `ict-facekit` | RE | 3, 4 | V | Stage 4 Part V (S3-7 facial rig): evaluate as the expression basis for jaw-open and lip shapes. |
@@ -320,7 +321,7 @@ are Stage III Parts inside global stage 4.
 | `jolt-physics` | RE | 4 | I, VI | Stage 4 Part VI (final technology evaluation): rerun the audit scenes plus a ragdoll and a soft-body case before deciding on a second adapter. |
 | `mujoco` | RE | 4 | I, IV, VI | Stage 4 Part IV: validation-only role - replay FAE joint trajectories on a MuJoCo humanoid built from the generated skeleton and report torque/limit violations. |
 | `myosuite` | RE | 4 | IV | Stage 4 Part IV: optional source of joint-limit and hand-opposition reference values for the grasp and posture systems. |
-| `nvidia-warp` | RE | 4 | II, III, V | Stage 4 Part VI: include in the final technology evaluation with the repository's cloth scenes (hang, drape) on CPU. |
+| `nvidia-warp` | RE | 4 | II, III, V, VI | Stage 4 Part VI: include in the final technology evaluation with the repository's cloth scenes (hang, drape) on CPU. |
 | `rapier-deterministic` | AA | 4 | I, II, IV, VI | Current; the locked version is the newest published. |
 | `three-vrm-springbone` | RE | 4 | V | Stage 4 Part V (S3-8): reference implementation to compare against an in-house deterministic spring chain. |
 | `quaternius-ual` | RE | 4, 5 | IV | Needs the owner's decision (or the author's written confirmation of CC0) before any download. |
@@ -410,7 +411,7 @@ stage should fetch its own copy:
 | GPU-only technologies | 2, 4 | `unreal-engine-5`, `nvidia-omniverse-rtx`, `physx-5` (GPU features), `nvidia-audio2face-3d` are rejected because the container has no GPU; `nvidia-warp` runs on CPU but publishes only CUDA performance. |
 | Earlier stages need a later one | 1, 2, 3, 5 | The render and Cycles engines need the character engine, and the character engine needs the render runtime and the set anchors of the catalogue (section 1.2). An interface change in either engine affects the other, and the planned order (1.3) does not show this. |
 | Every new shot input must enter the cache key | 2, 4, 5, 6, 9 | Physics caches, simulation bakes and imported assets change frames; the runner re-renders only when the content hash changes (`src/pipeline/cache.ts`; `blender-mantaflow-openvdb` futureIntegration). |
-| Stage lists differ between the two records | 1, 3, 4, 6, 8 | `config/resources.json` lists fewer stages than the registry for `rhubarb-lip-sync` and `ocio-config-aces`. The registry is authoritative. |
+| Stage lists in the two records (resolved) | 1, 3, 4, 6, 8 | `config/resources.json` listed fewer stages than the registry for `rhubarb-lip-sync` and `ocio-config-aces`. Both now carry the registry's stages, and `tests/resources.test.ts` requires the two records to agree for every pinned resource. The registry is authoritative. |
 
 ## 6. Graphs
 

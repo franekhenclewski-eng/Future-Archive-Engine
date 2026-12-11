@@ -15,7 +15,7 @@ A status is a fact about this repository on the check date. It is not a plan to 
 | ALREADY AVAILABLE | Already in the repository, its lockfile, or the configured toolchain (for example Blender 5.0.1). |
 | DOWNLOADED AND VERIFIED | Downloaded, pinned by SHA-256, compared with an upstream-published hash where one exists, and a basic functional check run. Never means integrated. |
 | INSTALLED AND CONFIGURED | Installed and configured for use by FAE. No resource of this audit is in this class. |
-| PREPARED FOR FUTURE INTEGRATION | Licence read, source reachable, size known. Nothing fetched or configured. Waits for its stage. |
+| PREPARED FOR FUTURE INTEGRATION | Licence read, source reachable, size known where it could be measured. Nothing fetched or configured. Waits for its stage. |
 | REQUIRES FURTHER EVALUATION | Not decided: a measurement, a licence question or a design decision is open (see its `risks` and `futureIntegration`). |
 | REJECTED — LICENSE | Not usable in commercial production: AGPL in the production chain, non-commercial terms, or terms that could not be verified. |
 | REJECTED — TECHNICAL COMPATIBILITY | Does not fit the platform (CPU only, Linux, headless, Node/TypeScript and Blender pipeline). |
@@ -35,9 +35,13 @@ Each entry also records:
 - No AGPL or non-commercial resource is marked usable in production.
 - No resource with an unread licence is marked usable in production. Two kinds are exempt: published specifications
   and the project's own code.
-- The downloaded-and-verified entries are exactly the resources pinned in `config/resources.json`. Each has a recorded
-  check and a read, permissive licence.
-- None of the downloaded packages is a dependency in `package.json`. No file under `src/` reads the download cache.
+- The downloaded-and-verified entries are exactly the resources pinned in `config/resources.json`, with the same
+  hashes and stages. Each has a recorded check and a read licence that is not AGPL or non-commercial (GPL is not
+  excluded: `ffmpeg-static-build` is a GPL-3.0 binary).
+- Every pinned file has an https URL, a size and a SHA-256; every pinned resource is marked "not integrated".
+- Seven of the downloaded npm packages (pixelmatch, @gltf-transform/core, property-graph, gltf-validator, wink-nlp,
+  wink-eng-lite-web-model, meshoptimizer) are not dependencies in `package.json`; fountain-js and harfbuzzjs are not
+  in that list. No tracked file under `src/` names the download cache folder.
 - The tables below match `registry.json`.
 
 ## Updating
@@ -77,13 +81,13 @@ Pinned in `config/resources.json`, restored by `scripts/fetch-resources.sh` into
 | pixelmatch | 8.0.0 | ISC | 1 | 0.0 | Imported from an isolated node_modules: 10 differing pixels counted on a 16x16 test pair with 10 changed pixe… |
 | colour-science | 0.4.7 (PyPI, 2025-12-06) | BSD-3-Clause | 1, 8 | 9.1 | Installed with numpy into a Python 3.12 scratch venv: colour 0.4.7; sRGB 0.5 grey -> XYZ [0.2034, 0.214, 0.23… |
 | physically-based-db | v2 data files (deploy/v2), rolling (che… | CC0-1.0 | 1, 5 | 0.3 | Parsed: schemaVersion 2.2, header licence "CC0 1.0 Universal", 122 materials with name, color, metalness, rou… |
-| polyhaven-hdris | rolling (checked 2026-12-11) | CC0-1.0 | 1, 5 | 6.3 | Radiance header read: #?RADIANCE, 32-bit_rle_rgbe, 2048x1024. |
-| rhubarb-lip-sync | 1.14.0 | MIT | 3, 4, 6 | 87.2 | Unzipped; the binary prints "Rhubarb Lip Sync version 1.14.0"; no missing shared libraries (ldd). |
-| ambientcg | rolling (checked 2026-12-11) | CC0-1.0 | 1, 5 | 9.4 | Zip listing: Color, NormalGL, NormalDX, Roughness, AmbientOcclusion, Displacement JPGs (1K), .mtlx, .blend, p… |
+| polyhaven-hdris | rolling (checked 2026-12-11) | CC0-1.0 | 1, 5 | 6.3 | Radiance header read (#?RADIANCE, 32-bit_rle_rgbe, 2048x1024), then decoded with ffmpeg 6.1.1 to 32-bit float… |
+| rhubarb-lip-sync | 1.14.0 | MIT | 3, 4, 6 | 87.2 | Unzipped; the binary prints "Rhubarb Lip Sync version 1.14.0"; no missing shared libraries (ldd). Run on a 1.… |
+| ambientcg | rolling (checked 2026-12-11) | CC0-1.0 | 1, 5 | 9.4 | Zip unpacked: Color, NormalGL, NormalDX, Roughness, AmbientOcclusion, Displacement JPGs, .mtlx, .usdc, .blend… |
 | gltf-transform | 4.5.1 | MIT | 5 | 0.4 | With property-graph 4.1.0 (its only dependency) in an isolated node_modules: a one-triangle Document written… |
 | meshoptimizer | 1.3.0 (npm latest); 1.1.1 already in th… | MIT | 5 | 0.1 | MeshoptEncoder/MeshoptDecoder (WASM) ready; an index buffer encoded and decoded back unchanged. |
 | gltf-validator | 2.0.0-dev.3.10 (npm latest; pubspec on… | Apache-2.0 | 5, 3 | 0.1 | validateBytes on the gltf-transform test GLB: validator 2.0.0-dev.3.10, 0 errors, 0 warnings. |
-| hrtf-mit-kemar-sofa | mit_kemar_normal_pinna.sofa (file dated… | LicenseRef-MIT-KEMAR (no usage restrict… | 6 | 1.2 | HDF5 signature present (SOFA files are netCDF-4/HDF5). Contents not yet read with a SOFA reader. |
+| hrtf-mit-kemar-sofa | mit_kemar_normal_pinna.sofa (file dated… | LicenseRef-MIT-KEMAR (no usage restrict… | 6 | 1.2 | Read with h5py 3.16.0 (BSD-3-Clause, scratch venv): SOFA SimpleFreeFieldHRIR 1.0, Data.IR 710 directions x 2… |
 | cmudict | rolling (checked 2026-12-11) | BSD-2-Clause | 6, 7 | 3.6 | 135166 lines; "archive AA1 R K AY2 V" and "signal S IH1 G N AH0 L" present. |
 | dnsmos-p835 | rolling (checked 2026-12-11; sig_bak_ov… | CC-BY-4.0 AND MIT | 6, 8 | 1.2 | Loaded and run with onnxruntime-node 1.21.0 (already in node_modules): input_1 [1,144160] float, 3 raw scores… |
 | llama-cpp | v1.1.1 (2026-12-04); nightly build tags… | MIT | 7 | 23.9 | Unpacked; llama-completion reports version 1.1.1-dev (build 13171, commit 88405c1af). With the Qwen2.5-1.5B q… |
@@ -97,10 +101,10 @@ Pinned in `config/resources.json`, restored by `scripts/fetch-resources.sh` into
 | mediainfo | 26.10 (mediaarea.net); Ubuntu 24.04 apt… | BSD-2-Clause | 8 | 3.4 | The four .deb files extracted (not installed); with LD_LIBRARY_PATH the CLI reports MediaInfoLib v26.10 and r… |
 | bagit | BagIt 1.0 (RFC 8493); bagit-python 1.9.… | CC0-1.0 (bagit-python); IETF Trust term… | 8 | 0.0 | bagit-python 1.9.0 installed from the sdist into a scratch venv: make_bag with sha256 on a test folder, is_va… |
 | rclone | 1.76.1 (2026-12-09) | MIT | 9, 8 | 31.7 | rclone v1.76.1 runs (version; lsf on a local folder). No remote configured; nothing uploaded. |
-| py-spy | 0.4.4 (PyPI, 2026-11-19) | MIT | 9 | 3.0 | Unpacked wheel; py-spy --version prints 0.4.4. |
+| py-spy | 0.4.4 (PyPI, 2026-11-19) | MIT | 9 | 3.0 | Unpacked wheel; py-spy --version prints 0.4.4. `py-spy record -r 50 -d 2 -f raw` on a small Python loop in th… |
 | hyperfine | 2.0.0 (2026-10-07) | MIT OR Apache-2.0 | 9 | 0.7 | hyperfine --version prints 2.0.0; a 5-run benchmark of `true` completed. |
-| reuse-tool | reuse 6.3.0 (PyPI, 2026-10-30); REUSE s… | Apache-2.0 AND CC0-1.0 AND CC-BY-SA-4.0… | 9 | 0.3 | reuse 6.3.0 installed with its PyPI dependencies into a Python 3.13 scratch venv; reuse --version runs. The r… |
-| osv-scanner | 2.7.1 (2026-11-09) | Apache-2.0 | 9 | 58.2 | osv-scanner 2.7.1 (osv-scalibr 0.5.3) runs (--version). No scan was run: a scan sends the lockfile package li… |
+| reuse-tool | reuse 6.3.0 (PyPI, 2026-10-30); REUSE s… | Apache-2.0 AND CC0-1.0 AND CC-BY-SA-4.0… | 9 | 0.3 | reuse 6.3.0 installed with its PyPI dependencies into a Python 3.13 scratch venv. `reuse lint` on a one-file… |
+| osv-scanner | 2.7.1 (2026-11-09) | Apache-2.0 | 9 | 58.2 | osv-scanner 2.7.1 (osv-scalibr 0.5.3) runs (--version). `osv-scanner scan source --lockfile` on a one-package… |
 | gitleaks | 8.30.1 (2026-03-21) | MIT | 9 | 8.2 | gitleaks version prints 8.30.1; a redacted scan of the full git history of this repository reported 0 finding… |
 
 ## Stage 1 — Visual & Rendering (23)
