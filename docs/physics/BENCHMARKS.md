@@ -110,8 +110,8 @@ new empty directory, then a second time to measure the result cache.
 - **What `ms` is.** Wall time per pose in the first run (`cases[].ms`). That run solves every pose twice (for G13),
   measures C5 before and after, seats the parts, runs the QC and writes the result. The fit's own time for one solve
   is `stats.ms` per pose in [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json).
-- **p95.** Nearest rank (`bench.ts`). With 7 or 9 poses the p95 is the largest value; for g5 (35 poses) the largest
-  is 1318 ms.
+- **p95.** The sorted value at index round(0.95 × (n − 1)) (`stat()` in `bench.ts`). With 7 or 9 poses that is the
+  largest value; for g5 (35 poses) it is the 33rd, and the largest is 1318 ms (`ms.max`).
 - **Stability.** Every pose of every case converged, settled, was repeatable (G13) and had no non-finite value
   (`cases[].stability`: 7/7, 7/7, 7/7, 7/7, 35/35, 9/9).
 - **Cache.** The first run had 0 hits in every case; the second reused every pose (hit rate 1) at 2.4–4.5 ms per pose
@@ -173,8 +173,8 @@ npm run physics -- feet <body dir>… --write docs/physics/benchmarks/feet.json
   `garment-bench` always uses validation mode.
 - The regression file lists the characters in the order given; `tests/physics-garment-regressions.test.ts` expects
   e2e-01, e2e-01-field, e2e-01-helmet, e2e-02, e2e-03.
-- `garment` and `feet` exit with code 1 when a run still fails (a garment QC fail; an anchored body failing P02 or P10).
-  With the committed results (two failing poses) the `garment` command exits 1.
+- `garment` and `feet` exit with code 1 when a run still fails (a garment QC fail; an anchored generated body failing
+  P02 or P10). A `garment` re-run that reproduces the committed regressions (two failing poses) therefore exits 1.
 - The dressed exports and the generated bodies live under `output/`, which does not survive the container. Without
   them the re-run tests in `tests/physics-garment-regressions.test.ts` are SKIPPED (as in CI), which is not a pass.
 - What each file holds and which test reads it: [benchmarks/README.md](benchmarks/README.md).

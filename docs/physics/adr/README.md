@@ -9,7 +9,7 @@ Stage 2 or of any gate.
 | --- | --- | --- |
 | [ADR-001](ADR-001-solver-abstraction.md) | FAE world spec and a solver adapter interface; no solver type outside the adapters | accepted |
 | [ADR-002](ADR-002-rigid-technology.md) | Rapier deterministic-compat 0.21.0 as the first solver | accepted |
-| [ADR-003](ADR-003-cloth.md) | mass-spring cloth in the solver adapter; Blender cloth for comparison only | accepted (sheets), garments planned |
+| [ADR-003](ADR-003-cloth.md) | mass-spring cloth in the solver adapter; Blender cloth for comparison only | accepted (sheets); garment contact on characters took another path in Part II: ADR-010 |
 | [ADR-004](ADR-004-deformable-strategy.md) | body deformation: pose-space correctives first; DQS stays opt-in; FEM only for props | proposed |
 | [ADR-005](ADR-005-character-representation.md) | characters as 16 mass proxies from the generated body; no change to the generator | accepted |
 | [ADR-006](ADR-006-time-and-determinism.md) | fixed step, samples on the step grid, fingerprints and exact state hashes | accepted |

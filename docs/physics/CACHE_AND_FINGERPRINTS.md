@@ -84,7 +84,8 @@ One JSON file per pose (`GarmentResult` in `run.ts`):
 The path is `output/_physics/garment/<character>/<pose>.<fingerprint>.json`, where `<character>` is the export's
 appearance id (for example `e2e-02-de77c96eab3e0e46` in
 [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json)). The name is in the path but not in the
-fingerprint: a renamed character gets a directory of its own with the same fingerprints.
+fingerprint: a renamed character gets a directory of its own with the same fingerprints, so its first run finds no
+stored file there and solves again.
 
 A renderer takes a result through the conversion layer `toRenderer()` (`src/engines/physics/garment/convert.ts`):
 `three` gets +Y up and `Float32Array`s; `blender` and `cycles` get the rig's space as it is. No renderer consumes it
@@ -103,8 +104,10 @@ Otherwise the file is ignored, the pose is solved again and the file is overwrit
 
 - Reuse happens only in modes that write (`preview`, `validation`). `disabled` reads nothing
   ([FEATURE_FLAGS.md](FEATURE_FLAGS.md)).
-- `--no-cache` (CLI), `cache: false` (API) or `FAE_PHYSICS_CACHE=off` (environment) solve every pose; the result is
-  still written.
+- `--no-cache` (CLI) or `cache: false` (API) solve every pose; the result is still written. `FAE_PHYSICS_CACHE=off`
+  has the same effect only when the caller leaves `cache` unset (`runDressed()` in `run.ts`). The `garment` command
+  always sets it (on, or off with `--no-cache`) and the benchmark harness sets it on, so for them the environment
+  variable changes nothing.
 - A reused result takes the mode of the run that reads it.
 - A changed input gets a new fingerprint and a new file. The old file stays on disk and is not used.
 
@@ -115,8 +118,8 @@ Tests (`tests/physics-garment-pipeline.test.ts`, describe "result cache"):
 - "a changed physical input is solved again; the old result stays and is not used" (shirt material changed to
   leather).
 - "never trusts a stale or damaged file: another version, another fingerprint inside, broken JSON": another fit
-  version, another fingerprint inside the file, another schema and broken JSON are each solved again, to the same
-  state hash as the first solve.
+  version, another fingerprint inside the file and another schema are each solved again, to the same state hash as
+  the first solve; broken JSON is solved again too (the test checks that it is not reused).
 
 ## Versions
 

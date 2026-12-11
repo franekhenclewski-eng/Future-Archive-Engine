@@ -54,8 +54,10 @@ of P01–P15 and changes none of their thresholds.
   (`JointSchema.window`, used by the foot anchors; [FOOT_ANCHORING.md](FOOT_ANCHORING.md)). P04 (joint integrity) now
   measures such a joint only inside its window, against the anchor made when it begins (`jointMetrics()` in
   `src/engines/physics/qc.ts`). Measured against its authored anchor for the whole run, a step's anchor had read as
-  300 mm of "separation" (implementing session). Joints without a window are measured as before; the 5 mm limit is
-  unchanged.
+  300 mm of "separation" (reported by the implementing session; no committed JSON file holds that run). Joints
+  without a window are measured as before; the 5 mm limit (`QC_THRESHOLDS.jointSeparation`) is unchanged. Test "a
+  foot the animation lifts is let go, follows its track and is anchored again where it lands"
+  (`tests/physics-feet.test.ts`) asserts P04 pass for the anchored step.
 - **P10 is unchanged.** It compares every low, slow sample of a foot with the first one. That is right for a standing
   pose and reads a whole stride as sliding: in the step case P10 fails with 300 mm in the unanchored and in the
   anchored run ([benchmarks/feet.json](benchmarks/feet.json), `cases[foot-step].runs[].P10`). F02 measures the same

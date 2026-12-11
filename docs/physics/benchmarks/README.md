@@ -11,7 +11,7 @@ files also record the engine version (`engine`: 0.2.0).
 
 | file | schema | part | what it holds | written by | read by a test |
 | --- | --- | --- | --- | --- | --- |
-| [results.json](results.json) | `fae.physics.benchmarks/1` | I | the 15 scenarios A–F: analytic checks, P01–P15, ms per step | `npm run physics -- bench --write docs/physics/benchmarks/results.json` | no; the fast scenarios are re-simulated in `tests/physics-sim.test.ts` |
+| [results.json](results.json) | `fae.physics.benchmarks/1` | I | the 15 scenarios a1–f2 (groups A, B, C, E, F): analytic checks, P01–P15, ms per step | `npm run physics -- bench --write docs/physics/benchmarks/results.json` | no; the fast scenarios are re-simulated in `tests/physics-sim.test.ts` |
 | [character.json](character.json) | `fae.physics.character-runs/1` | I | proxies, balance, passive and pose-holding ragdolls of four generated bodies | `npm run physics -- character <body dir>… --write docs/physics/benchmarks/character.json` | no |
 | [garment-regressions.json](garment-regressions.json) | `fae.physics.garment-regressions/1` | II | five dressed characters × seven poses: fingerprints, state hashes, fit statistics, C5 checks and contact before and after, seating, garment QC (one line per pose) | `npm run physics -- garment <dressed.json>… --mode validation --repeat --no-cache --write docs/physics/benchmarks/garment-regressions.json` | yes: `tests/physics-garment-regressions.test.ts` |
 | [garment.json](garment.json) | `fae.physics.garment-benchmarks/1` | II | the six garment benchmark cases g1–g6: time, particles, contacts, sweeps, rounds, memory, cache, stability, QC; `popM` for g6 | `npm run physics -- garment-bench <dir> --write docs/physics/benchmarks/garment.json` | no; the harness is tested on synthetic data |
@@ -53,7 +53,8 @@ generated characters) and are SKIPPED when it is absent, as in CI. A skipped tes
 **Fixtures.** `tests/physics-feet.test.ts` re-simulates the ragdolls of e2e-01-standard and e2e-03-senior-petite from
 `tests/fixtures/physics/ragdoll-hold-e2e-01-standard.json` and
 `tests/fixtures/physics/ragdoll-hold-e2e-03-senior-petite.json` (written by
-`npm run physics -- feet <body dir> --dump-world <dir>`). They need no Blender and run in CI.
+`npm run physics -- feet <body dir> --dump-world <dir>`). They need no Blender, so these tests are not skipped when the
+dressed exports are absent.
 
 **garment.json** is not read by a test. `runBenchCase()` itself is tested on synthetic data
 (`tests/physics-garment-pipeline.test.ts`, describe "benchmark harness": "measures time, contacts, sweeps, memory, the
@@ -61,7 +62,7 @@ cache and repeatability of a case" and "a pose sequence reports how far the resu
 frames").
 
 **results.json and character.json** are not read by a test. `tests/physics-sim.test.ts` re-simulates the fast
-scenarios A–C and checks their analytic criteria and QC.
+scenarios a1–a6, b1, b2, c1 and c3 and checks their analytic criteria and QC.
 
 ## When an engine version changes
 

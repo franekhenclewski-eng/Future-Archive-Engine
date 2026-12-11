@@ -32,7 +32,8 @@ stage uses it). The `production-opt-in` mode is defined and refused until Part V
    code: switching it is a code change, made with the Part VI integration.
 5. **Protected productions run no garment physics at all**: every mode except `disabled` is refused for them.
 6. **Isolation is tested.** No production code names the garment engine. The engine registry
-   (`src/pipeline/engines.ts`) may import the physics manifest and nothing else of it.
+   (`src/pipeline/engines.ts`) is the only file in the production folders that may name `engines/physics`; it imports
+   the physics manifest and must not name `runDressed`, `resolveGarmentMode`, `GarmentFit` or `withFootAnchors`.
 7. **Results are stored per pose by fingerprint** at `output/_physics/garment/<character>/<pose>.<fingerprint>.json`,
    schema `fae.physics.garment-result/1`. A file is reused only if its schema, the fingerprint inside it and the run,
    fit and equipment versions all match. A damaged or mismatched file is ignored and solved again, never trusted.
@@ -81,7 +82,9 @@ Details: [FEATURE_FLAGS.md](../FEATURE_FLAGS.md), [CACHE_AND_FINGERPRINTS.md](..
 
 - Production output cannot change through Part II: no stage asks for a mode, and the one mode that would feed a
   renderer is refused on every path.
-- A changed physical input never reuses an old result; a changed name or mode never forces a new solve.
+- A changed physical input never reuses an old result. A changed name or mode does not change the fingerprint: a run
+  in another mode reuses the stored result; a renamed character is stored in a directory of its own
+  (`output/_physics/garment/<character>/`), so its first run solves again, to the same fingerprint.
 - `output/` does not survive the container, as for renders and Part I worlds: a new container solves every pose again.
 - Raising `GARMENT_FIT_VERSION`, `GARMENT_MATERIALS_VERSION` or the garment contract changes every fingerprint; raising
   `GARMENT_RUN_VERSION` or `EQUIPMENT_VERSION` makes stored results unusable on read.

@@ -63,8 +63,8 @@ characters; nothing in the engine calls Blender at render time.
 
 ## Configuration
 
-- `FAE_PHYSICS_CACHE=off` re-simulates every time (Part I worlds) and re-solves every pose (garment runs). Results go
-  to `output/_physics/`.
+- `FAE_PHYSICS_CACHE=off` re-simulates every time (Part I worlds). For garment runs it applies only when the caller
+  leaves `cache` unset; the `garment` command uses `--no-cache` instead. Results go to `output/_physics/`.
 - `FAE_GARMENT_PHYSICS`: `disabled` (default), `preview` or `validation`. Production use cannot be set from the
   environment ([FEATURE_FLAGS.md](../physics/FEATURE_FLAGS.md)).
 - Garment results: `output/_physics/garment/<character>/<pose>.<fingerprint>.json`, schema

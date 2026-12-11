@@ -127,7 +127,8 @@ C10 remain technical failures; C7, C11 and C15 are not accepted. Measurements:
   experimental metric, no threshold). Animation needs a warm start or a filter: DEFERRED to Part IV
   ([physics/adr/ADR-010-garment-fit.md](physics/adr/ADR-010-garment-fit.md)).
 - **Self-collision** is handled only between sheets over two facing body parts. A fold over a fold of the same sheet is
-  not simulated: DEFERRED.
+  not simulated: DEFERRED; it needs a dynamic garment solve, which no Part schedules yet
+  ([physics/ROADMAP.md](physics/ROADMAP.md)).
 - **No renderer consumes the result.** The garment result is positions in the rig's space, converted for Three.js,
   Blender and Cycles by `src/engines/physics/garment/convert.ts`. No production renderer reads it; writing a posed
   correction back into a skinned Blender mesh needs the inverse of its skinning. DEFERRED to Part VI; NOT VERIFIED in
