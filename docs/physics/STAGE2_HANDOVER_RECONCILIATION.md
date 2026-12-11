@@ -170,7 +170,7 @@ Cases 1–3 and 9–15 are unchanged from the Part I table above.
 | item | status | waits for |
 | --- | --- | --- |
 | e2e-03 `reach` collar | FAIL | a fit with tangential motion; no Part schedules it yet |
-| e2e-02 `sit` inner layer | FAIL | body-side room: deformation correctives (Part III) |
+| e2e-02 `sit` inner layer | FAIL | body-side room: deformation correctives (Part III), as G04 states; that they resolve it is NOT VERIFIED |
 | Fitted garments in a render (all of S3-2, S3-3, S3-4) | NOT VERIFIED | production integration (Part VI, S3-9) |
 | Cuff: hand skin inside the cuff opening | not fixed | not scheduled; the fit does not move skin |
 | C10 (S3-1) | open — not started | Part III |

@@ -98,7 +98,7 @@ Labels:
 | Foot release on a pulling force (`pullFraction`) | interface only (reserved) | `garment/contracts.ts` | not enforced; Part IV |
 | Garment run modes (disabled, preview, validation, production-opt-in) | implemented; default disabled; production refused | `garment/modes.ts` | [FEATURE_FLAGS.md](FEATURE_FLAGS.md) |
 | Garment fingerprints and result cache | implemented | `garment/fingerprint.ts`, `garment/run.ts` | [CACHE_AND_FINGERPRINTS.md](CACHE_AND_FINGERPRINTS.md) |
-| Garment QC G01–G13, foot checks F01–F03 | implemented (G04, G09, G12 experimental; G08 experimental when a count rises) | `garment/qc.ts`, `foot-run.ts` | [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md) |
+| Garment QC G01–G13, foot checks F01–F03 | implemented; G04, G08, G09, G12 have no accepted limit: G09 is experimental whenever cloth is solved, G04, G08 and G12 when they find something (pass otherwise) | `garment/qc.ts`, `foot-run.ts` | [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md) |
 | Garment diagnostics (before/after panels, markers, cross-sections) | built; no test covers it | `garment/diagnostics.ts` | `--images`; contact sheet above |
 | Renderer conversion (Three.js, Blender, Cycles) | implemented; no renderer consumes it | `garment/convert.ts` | in a render NOT VERIFIED (Part VI) |
 | Temporal coherence of the fit between frames | deferred | — | g6 pop 16.11 mm ([benchmarks/garment.json](benchmarks/garment.json)); Part IV |

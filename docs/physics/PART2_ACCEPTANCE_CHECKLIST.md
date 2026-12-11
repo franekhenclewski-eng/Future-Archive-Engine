@@ -25,11 +25,11 @@ Test files are named in full the first time; `garment` = `tests/physics-garment.
 
 **Verdict.** Part II is **not complete** by §22. Counts over the 47 criteria:
 
-- 30 PASS;
+- 31 PASS;
 - 7 PASS with a second part that is NOT VERIFIED or DEFERRED (C6, D2, D4, E6, F6, G3, G4);
 - 2 with a PASS part and a FAIL part (B3, D5);
 - 3 FAIL (B6, C2, C3);
-- 5 NOT VERIFIED (A6, B4, C4, G6, G7; the general self-collision part of C4 is DEFERRED).
+- 4 NOT VERIFIED (A6, B4, C4, G7; the general self-collision part of C4 is DEFERRED).
 
 ## A. Architecture
 
@@ -54,13 +54,18 @@ Test files are named in full the first time; `garment` = `tests/physics-garment.
 | B6 | The solution works across the generated character set | **FAIL** | Five characters: failing C5 checks 27 → 2; e2e-01, e2e-01-field, e2e-01-helmet pass after; e2e-02 (`sit` layer, 2.07 %) and e2e-03 (`reach` collar, 2.25 %) still fail. `regressions` › 'C5 gate checks failing: 27 as handed over, 2 after the fit — and those two are recorded as failing' |
 | B7 | No C5 threshold has been weakened | PASS | Every check in GR has limit 0.02; `regressions` › 'were measured with this engine version and the unchanged Stage 2 limits'; `garment` › 'uses the existing thresholds, unchanged' |
 
+Beside these criteria, not one of them: uncovered skin inside a garment (`contactInside`, the report-only measure
+behind G12) rises on three garments after the fit (e2e-02 worksuit 24 → 63 vertices over seven poses) while the
+e2e-03 hip case falls (167 → 9). It is not a gate and is not counted above; visibility NOT VERIFIED
+([PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md)).
+
 ## C. Multi-layer clothing
 
 | # | criterion | status | evidence |
 | --- | --- | --- | --- |
 | C1 | Inner and outer garments have explicit layer relationships | PASS | Order from an explicit relation, else the class, never mesh positions; GR `runs[].system.layerOrder`. `garment` › 'takes the order of the dressed character from its stated relations' |
 | C2 | Inter-layer collision works | **FAIL** | Synthetic: `garment` › 'removes it: the jacket is raised over the shirt and the shirt over the skin' passes. e2e-02: over the limit in `stand`, `sit`, `present` as exported, in `sit` only after (2.07 % against 2 %). `regressions` › 'inner layer through outer on e2e-02: over the limit in stand, sit and present as handed over, in sit after' |
-| C3 | The original 124-vertex / 36.8 mm layer-intersection case is addressed | **FAIL** | e2e-02 `sit`: 6.92 % (117 of 1691, 36.80 mm) → 2.07 % (35 of 1691, 35.04 mm), limit 2 %. Improved, still failing (G06). `regressions` › 'remaining failure 2 (inner layer through outer): e2e-02 sit 6.92 % → 2.07 % against 2 % — still failing, G06 fails'. Waits for room on the body side (Part III) |
+| C3 | The original 124-vertex / 36.8 mm layer-intersection case is addressed | **FAIL** | e2e-02 `sit`: 6.92 % (117 of 1691, 36.80 mm) → 2.07 % (35 of 1691, 35.04 mm), limit 2 %. Improved, still failing (G06). `regressions` › 'remaining failure 2 (inner layer through outer): e2e-02 sit 6.92 % → 2.07 % against 2 % — still failing, G06 fails'. Waits for room on the body side (Part III, as G04 states); that correctives resolve it is NOT VERIFIED |
 | C4 | Self-collision works without excessive false contacts | NOT VERIFIED; general self-collision DEFERRED | Self-contact is handled only between sheets over two facing body parts (gap bounds, `facingFaces`); `garment` › 'where an arm leaves less room than the cloth needs, the cloth stays out of both and the zone is reported'. A fold over a fold of the same sheet is not simulated: DEFERRED to a dynamic garment solve that no Part schedules yet. False contacts between adjacent triangles: not tested |
 | C5 | Layer ordering remains deterministic | PASS | Order from relations and classes only; `garment` › 'orders garments by explicit relations and by class, never by where the meshes are', 'refuses to guess: two garments of one class with no relation, a cycle, an unknown garment'; G13 in 35 of 35 poses (GR) |
 | C6 | Cuffs, collars and overlapping garments remain stable | PASS per pose; between frames DEFERRED (Part IV) | Per pose: G02 converged and settled and G13 repeatable in 35 of 35 poses (GR); `garment` › 'a collar-like edge and a cuff-like edge: the open ends of both layers end up in order', 'keeps the hems stable: a border particle moves no further than the cloth beside it'. Between frames: no temporal coherence; g6 pop 16.11 mm (GB `cases[g6-sequence].popM`, experimental) |
@@ -103,12 +108,12 @@ Test files are named in full the first time; `garment` = `tests/physics-garment.
 
 | # | criterion | status | evidence |
 | --- | --- | --- | --- |
-| G1 | All new tests pass | PASS (local run); CI: REP §4 | 104 new tests in 5 files; local `npm run check`: 832 passed before the margin/swept change, final local run 90 files, 833 tests (REP §5). Three export-dependent tests are SKIPPED without the exports, for example in CI; a skipped test is not a pass |
+| G1 | All new tests pass | PASS (local run); CI: REP §4 | 104 new tests in 5 files at `f9dfa6f` (105 with the `contactInside` regression test added later); local `npm run check`: 832 passed before the margin/swept change, 90 files, 833 tests at `f9dfa6f`; after the documentation commits 91 files, 841 tests, none skipped (REP §5). Three export-dependent tests are SKIPPED without the exports, for example in CI; a skipped test is not a pass |
 | G2 | Existing tests pass | PASS (local run); CI: REP §4 | The 729 Part I tests are inside the local count (729 + 104 = 833) |
 | G3 | Determinism is validated | PASS on one machine; across machines NOT VERIFIED | G13 in 35 of 35 poses (GR); `garment` › 'is repeatable: the same input twice gives the same positions bit for bit, in a new solver too'; `equipment` › 'is deterministic'. REP §16 |
 | G4 | Checkpoint/resume is validated | PASS (foot anchors); jointed equipment parts NOT VERIFIED | `feet` › 'two runs agree bit for bit, and a run resumed on either side of a window boundary ends in the same state' (steps 120 and 312). The garment fit has no time state; checkpoint/resume of a jointed equipment part: NOT VERIFIED |
 | G5 | Performance is measured | PASS | GB (six cases: mean, median, p95, peak RSS, contacts, sweeps, cache hits, stability); FT `wallMs`. Garment self-collision is not measured separately (not simulated). REP §15 |
-| G6 | CI is reported accurately | NOT VERIFIED here | `0e46a1e`: static-and-unit success, integration-render success, draft-film **skipped**. The `f9dfa6f` result is filled into REP §4 from GitHub |
+| G6 | CI is reported accurately | PASS | Read from GitHub check runs. `0e46a1e`: static-and-unit success, integration-render success, draft-film **skipped**. `f9dfa6f`: static-and-unit success, integration-render success, draft-film **skipped** (run 48875602885; REP §4). A skipped job is not a pass. The CI results of the documentation commits after `f9dfa6f` are in the session's final report, not here |
 | G7 | Documentation reflects actual implementation | NOT VERIFIED | No test checks content against code. `tests/docs.test.ts` checks only that links and repository paths resolve |
 | G8 | No prohibited licence or paid dependency was introduced | PASS | `package.json` unchanged between `0e46a1e` and `f9dfa6f`; no new dependency; Rapier 0.21.0 (Apache-2.0) stays; Blender 5.0.1 only for export, not linked ([TECHNOLOGY_AUDIT.md](TECHNOLOGY_AUDIT.md)) |
 | G9 | No ARCHIVE 001–003 or `projects/` content was modified | PASS | `git diff 0e46a1e f9dfa6f -- projects` is empty; protected productions are refused by `resolveGarmentMode` (`pipeline` › 'refuses production use: …') |

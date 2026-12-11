@@ -99,7 +99,8 @@ describe('committed garment regressions (five generated characters, seven poses)
           if (b.pass) expect(a.pass).toBe(true);
           if (a.measured > b.measured + 1e-9) rose.push(`${a.id} ${b.measured.toFixed(4)} → ${a.measured.toFixed(4)}`);
         }
-    // known and reported (docs/physics/PART2_REGRESSION_REPORT.md): one vertex each, in the bind pose
+    // known and reported (docs/physics/PART2_REGRESSION_REPORT.md), both in the bind pose: 2 of 1691 vertices
+    // (e2e-02, inner layer) and 1 of 178 (e2e-03)
     expect(rose).toEqual(['female_sportsuit01.under.male_worksuit01.bind 0.0000 → 0.0012', 'female_casualsuit01.bind.pokeThrough 0.0000 → 0.0056']);
   });
 
@@ -163,11 +164,44 @@ describe('committed garment regressions (five generated characters, seven poses)
 
   it('cuff contact on e2e-01 (hand skin inside the cuff, a Stage 2 report-only measure) is not claimed fixed', () => {
     // contactInside counts skin the renderer shows (hands) inside the garment's volume; the fit does not move skin.
-    // It is reported as experimental (G08), never as a pass.
+    // It is reported as experimental (G12, uncovered skin inside a garment; G08 is experimental here too), never as
+    // a pass.
     const p = pose('e2e-01', 'present');
     expect(p.contact.before.male_casualsuit02.contactInside.vertices).toBeGreaterThan(0);
     expect(p.contact.after.male_casualsuit02.contactInside.vertices).toBeGreaterThan(0);
+    expect(p.qc.find((q) => q.id === 'G12')!.status).toBe('experimental');
     expect(p.qc.find((q) => q.id === 'G08')!.status).toBe('experimental');
+  });
+
+  it('uncovered skin inside a garment (contactInside, report-only) falls on e2e-03 and rises on three garments', () => {
+    // Not a gate in Stage 2 or here, but a measure the fit made worse on some garments: recorded so that any change
+    // is seen (docs/physics/PART2_REGRESSION_REPORT.md, "Uncovered skin inside a garment").
+    const sums: Record<string, [number, number]> = {};
+    for (const r of reg.runs) {
+      const who = r.character.replace(/-[0-9a-f]{6,}$/, '');
+      for (const p of r.poses)
+        for (const g of Object.keys(p.contact.before)) {
+          const k = `${who} ${g}`;
+          const s = (sums[k] ??= [0, 0]);
+          s[0] += p.contact.before[g]!.contactInside.vertices;
+          s[1] += p.contact.after[g]!.contactInside.vertices;
+        }
+    }
+    const moved = Object.fromEntries(Object.entries(sums).filter(([, [b, a]]) => b !== 0 || a !== 0));
+    expect(moved).toEqual({
+      'e2e-01 male_casualsuit02': [33, 37],
+      'e2e-01-field male_casualsuit02': [33, 40],
+      'e2e-01-helmet male_worksuit01': [16, 41],
+      'e2e-02 female_sportsuit01': [2, 3],
+      'e2e-02 male_worksuit01': [24, 63],
+      'e2e-03 female_casualsuit01': [167, 9],
+    });
+    // a pose with any of it, before or after, is reported as experimental (G12), never as a pass
+    for (const r of reg.runs)
+      for (const p of r.poses) {
+        const any = Object.keys(p.contact.before).some((g) => p.contact.before[g]!.contactInside.vertices + p.contact.after[g]!.contactInside.vertices > 0);
+        expect(p.qc.find((q) => q.id === 'G12')!.status, `${r.character} ${p.pose}`).toBe(any ? 'experimental' : 'pass');
+      }
   });
 });
 

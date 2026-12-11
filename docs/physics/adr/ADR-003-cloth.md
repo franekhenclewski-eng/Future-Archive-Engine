@@ -1,6 +1,7 @@
 # ADR-003. Cloth
 
-**Status.** Accepted for sheets. Garments on characters are planned (Part II).
+**Status.** Accepted for sheets. Garments on characters are handled by Part II's per-pose fit, not by this dynamic
+cloth ([ADR-010](ADR-010-garment-fit.md)).
 
 ## Context
 

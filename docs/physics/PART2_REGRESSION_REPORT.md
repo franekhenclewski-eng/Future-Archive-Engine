@@ -14,8 +14,9 @@ criteria are in [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md).
   radio is clear in all seven poses, before and after.
 - With foot anchors, P02 (failed on three bodies) and P10 (failed on one) pass on all four bodies.
 - No threshold was changed. C10 is unchanged (not a Part II gate).
-- All of this is measured in the opt-in garment engine (validation mode). No renderer draws the fitted garments yet:
-  in a render this is NOT VERIFIED (Part VI).
+- All of this is measured in the opt-in physics engine: the garment rows with the garment engine in validation mode,
+  the feet rows with the foot anchors. No renderer draws the fitted garments yet: in a render this is NOT VERIFIED
+  (Part VI).
 
 ## How it was measured
 
@@ -73,7 +74,8 @@ criteria are in [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md).
 - T1–T10 read the committed JSON. They prove what was measured, not that it is still so.
 - R1–R3 run the engine again on the real exports and compare with the committed state hashes. They need
   `output/_physics/dressed/*.json` (Blender and the generated characters) and are **SKIPPED** without them, for
-  example in CI. A skipped test is not a pass.
+  example in CI. A skipped test is not a pass. In the documentation check, in a container where the exports exist,
+  `npx vitest run tests/physics-garment-regressions.test.ts` ran R1–R3 with the other 13: 16 passed, none skipped.
 - T11–T13 re-simulate committed fixtures (`tests/fixtures/physics/`) or a synthetic world and need no Blender.
 
 ## Regression table
@@ -127,7 +129,7 @@ of the covered vertices of the item in that pose ("12 of 145" = 12 vertices over
 | 39 | e2e-03 `overhead` `female_casualsuit01.overhead.pokeThrough` | 2.25 % (4 of 178, 5.81 mm) FAIL | 0.56 % (1 of 178, 2.39 mm) pass | 2 % | T1 | pass | GR |
 | 40 | e2e-03 `present` `female_casualsuit01.present.pokeThrough` | 3.93 % (7 of 178, 5.05 mm) FAIL | 1.12 % (2 of 178, 3.05 mm) pass | 2 % | T1 | pass | GR |
 | **Equipment** | | | | | | | |
-| 41 | wrist device, e2e-01-field `present` (Stage 2: 3.1 mm into the suit) | 1 vertex of `male_casualsuit02` inside the part, 3.15 mm | none | penetration ≤ 2 mm (`validation.penetrationToleranceM` 0.002, G10) | T7, R1 | pass (G10, G11) | GR `e2e-01-field` / `present` `.contact.equipmentBefore` / `equipmentAfter` `wrist-device` |
+| 41 | wrist device, e2e-01-field `present` (Stage 2: 3.1 mm into the suit) | 1 vertex of the wrist device inside `male_casualsuit02`, 3.15 mm | none | penetration ≤ 2 mm (`validation.penetrationToleranceM` 0.002, G10) | T7, R1 | pass (G10, G11) | GR `e2e-01-field` / `present` `.contact.equipmentBefore` / `equipmentAfter` `wrist-device` |
 | 42 | belt radio (`hip.L`), e2e-01-field, seven poses (Stage 2: clear in all 7 after the socket fix) | clear in 7 of 7 | clear in 7 of 7; `seats[radio].liftM` 0 in every pose | ≤ 2 mm | T8, R1 | pass | GR `e2e-01-field` `equipmentBefore` / `equipmentAfter` `radio`, `seats` |
 | 43 | backpack (`back`) and badge (`chest`), e2e-01-field, seven poses | clear in 7 of 7 | clear in 7 of 7 | ≤ 2 mm | — (JSON only) | pass | GR `e2e-01-field` |
 | 44 | chest light, e2e-01-helmet, seven poses | clear in 7 of 7 | clear in 7 of 7 | ≤ 2 mm | — (JSON only) | pass | GR `e2e-01-helmet` |
@@ -138,11 +140,11 @@ of the covered vertices of the item in that pose ("12 of 145" = 12 vertices over
 | 48 | P02, e2e-02-tall-heavy | 5.16 mm (peak 7.01 mm) FAIL | 0.12 mm (peak 2.97 mm) pass | ≤ 5 mm | T10 (no fixture) | pass | FT `e2e-02-tall-heavy` |
 | 49 | P02, e2e-03-senior-petite | 4.52 mm (peak 7.85 mm) pass | 0.19 mm (peak 3.13 mm) pass | ≤ 5 mm | T10 | pass | FT `e2e-03-senior-petite` |
 | 50 | P10, e2e-03-senior-petite (Part I: 2–3 mm/s drift) | max planted slide 12.5 mm; left foot `driftRateMS` 0.00309 m/s (3.09 mm/s) FAIL | 1.1 mm; drift rate below 0.01 mm/s pass | planted slide ≤ 10 mm | T10, T12 | pass | FT `e2e-03-senior-petite` `P10`, `feet[]` |
-| 51 | P10, e2e-01-standard, e2e-01-standard-field, e2e-02-tall-heavy | 8.7 mm, 8.7 mm, 7.6 mm pass | 1 mm, 1.0 mm, 0.9 mm pass | ≤ 10 mm | T10 | pass | FT `P10` |
+| 51 | P10, e2e-01-standard, e2e-01-standard-field, e2e-02-tall-heavy | 8.7 mm, 8.7 mm, 7.6 mm pass | 1 mm, 1 mm, 0.9 mm pass | ≤ 10 mm | T10 | pass | FT `P10` |
 | 52 | foot release: a step (synthetic, not a Stage 2 case) | — | F01, F02 (0.57 mm), F03 (0.14 mm from the track) pass; P02, P04 pass; P10 300 mm FAIL with and without anchors | F01 ≤ 5 mm, F02 ≤ 10 mm, F03 ≤ 10 mm from the track | T13 | pass (F01–F03); P10 FAIL (see below) | FT `cases[foot-step].checksAnchored`, `runs[]` |
 
-Rows 10–40 are every C5 check whose value changed or that failed before or after. The other 55 of the 91 checks are
-0 % before and after.
+Rows 3, 5, 7, 8, 9 and 10–40 are the 36 C5 checks that failed before or after or whose value changed (row 6
+summarises checks that also have rows of their own). The other 55 of the 91 checks are 0 % before and after.
 
 ## The two remaining C5 failures
 
@@ -156,7 +158,8 @@ Both are stated as failures. Neither threshold was changed.
    against 2 %. **FAIL**, G06 fails in that pose. Cause given by the implementation: the thigh folded against the
    trunk leaves less room than the thicknesses of the two layers (a confined zone, reported by G04: 17 particles, 1
    where the two body parts overlap; GR `e2e-02` / `sit` `.qc` G04). The deepest inner vertex barely moves (36.80 →
-   35.04 mm). Waits for: body-side room, that is deformation correctives (Part III).
+   35.04 mm). Waits for: body-side room; G04 (`src/engines/physics/garment/qc.ts`) names the deformation correctives
+   of Part III. That correctives resolve this case is NOT VERIFIED.
 
 ## What else the table shows
 
@@ -197,6 +200,33 @@ pass.
 No check is `not-measured` (test 'every pose converged and solved twice to the same state (G13); nothing was
 skipped'). G08 is experimental in 23 poses because a vertex count rose inside its gate. Most of those rises are "skin
 inside" (`contactInside`) counts, the same counts G12 reports; the fit does not move skin.
+
+## Uncovered skin inside a garment (`contactInside`)
+
+`contactInside` is the Stage 2 report-only measure behind G12: visible skin that a garment does not cover but that
+lies inside it, deeper than 2 mm and less than 4 cm. It is not a gate in Stage 2 and not one here. Summed over the
+seven poses (vertex counts, committed JSON; test 'uncovered skin inside a garment (contactInside, report-only) falls
+on e2e-03 and rises on three garments'):
+
+| character | garment | as exported | after the fit | poses that rose / fell |
+| --- | --- | --- | --- | --- |
+| e2e-03 | `female_casualsuit01` | 167 | 9 | 0 / 7 |
+| e2e-01 | `male_casualsuit02` | 33 | 37 | 4 / 0 |
+| e2e-01-field | `male_casualsuit02` | 33 | 40 | 4 / 0 |
+| e2e-01-helmet | `male_worksuit01` | 16 | 41 | 7 / 0 |
+| e2e-02 | `male_worksuit01` | 24 | 63 | 6 / 0 |
+| e2e-02 | `female_sportsuit01` | 2 | 3 | 1 / 1 |
+
+All 35 poses: 275 → 193 vertices. The fall is the e2e-03 hip case (149 → 1 in `stand`). The rises are new vertices
+at the upper arms (`upperarm02`) on `male_worksuit01` (for example e2e-02 `stand` 2 → 11: neck 2 → 3, upper arms
+0 → 8) and one more vertex at `spine01` on `male_casualsuit02` in four poses (e2e-01-field `present` also wrist.L
+3 → 6). The deepest vertex stays about the same (14–26 mm on `male_worksuit01`, 39.34 mm on `male_casualsuit02`).
+
+The fit moves cloth, never skin, so these are places where raised cloth now encloses uncovered skin near an opening
+(a sleeve end, a collar, a hem). Whether that is visible in a render, or only a consequence of the measure's sign
+near an open edge, is **NOT VERIFIED**: no renderer consumes the result yet, and no picture of these poses was
+checked for it. The cause was not investigated further in Part II. It is recorded as an open finding, not as a pass
+and not as a fixed defect; every pose with any of it reports G12 as experimental (same test).
 
 ## P10 and the step
 

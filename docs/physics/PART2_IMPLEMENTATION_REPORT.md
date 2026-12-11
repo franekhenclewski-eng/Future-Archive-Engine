@@ -33,6 +33,10 @@ Abbreviations for the committed measurement files:
   The belt radio is clear in all seven poses before and after, and is never lifted.
 - **Feet.** With anchors, no P check fails on the four generated bodies (P02 failed on three and P10 on one as handed
   over; FT).
+- **A measure the fit made worse.** Uncovered skin inside a garment (`contactInside`, the Stage 2 report-only measure
+  behind G12) falls from 275 to 193 vertices over the 35 poses, but only because the e2e-03 hip case falls (167 → 9);
+  it rises on three garments (e2e-02 worksuit 24 → 63, e2e-01-helmet worksuit 16 → 41, e2e-01/e2e-01-field casual
+  suit 33 → 37/40). Whether this is visible is NOT VERIFIED ([regression report](PART2_REGRESSION_REPORT.md)).
 - **Not done.** No renderer draws the fitted garments (NOT VERIFIED in a renderer, Part VI). C10 is unchanged
   (Part III). Production use is refused while `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false.
 - **Boundaries.** Thresholds were not weakened. Stage 2 is not accepted or frozen; C7, C11 and C15 are not accepted.
@@ -44,14 +48,16 @@ Abbreviations for the committed measurement files:
 | --- | --- |
 | `0e46a1e` | starting point: Stage III Part I (physical foundation engine) |
 | `f9dfa6f` | Part II code, tests and committed measurements, on top of `0e46a1e` |
-| the commit after `f9dfa6f` | this documentation (its hash is not recorded here) |
+| the commits after `f9dfa6f` | this documentation and its verification corrections (hashes not recorded here) |
 
 ## 3. Branch and GitHub synchronization status
 
 - Branch `claude/modest-carson-vnzd41`. Part II is committed on top of Part I. It is not merged into `main`; `main`
   is untouched.
-- When this report was written, the local remote-tracking ref `origin/claude/modest-carson-vnzd41` pointed at
-  `f9dfa6f`, and the local refs counted the branch 133 commits ahead of `origin/main` and 0 behind.
+- `f9dfa6f` is 133 commits ahead of `origin/main` and 0 behind (`git rev-list --left-right --count
+  origin/main...f9dfa6f`; Part I's `0e46a1e` was 132 ahead). By the local remote-tracking ref
+  `origin/claude/modest-carson-vnzd41`, `f9dfa6f` and the documentation commits after it are on the remote branch.
+  These counts come from local refs; they were not re-fetched from GitHub.
 - Webhooks remain unverified.
 
 ## 4. CI status
@@ -62,7 +68,12 @@ Abbreviations for the committed measurement files:
 
 CI result for `f9dfa6f` (Part II code and tests):
 
-<!-- CI-F9DFA6F -->
+| commit | static-and-unit | integration-render | draft-film |
+| --- | --- | --- | --- |
+| `f9dfa6f` (Part II) | success | success | **skipped** (not executed; a skipped job is not a pass) |
+
+Read from GitHub (`gh api repos/…/commits/f9dfa6f…/check-runs`): static-and-unit ran 21:05:42–21:08:47Z and
+integration-render 21:08:49–21:12:47Z on 2026-12-11, in workflow run 48875602885.
 
 Three tests in `tests/physics-garment-regressions.test.ts` re-run the engine on the real dressed exports. CI has no
 exports (`output/_physics/dressed/*.json` needs Blender and the generated characters), so these three are skipped
@@ -77,6 +88,7 @@ All counts are from local `npm run check` runs (typecheck, prettier, vitest) in 
 | Part I baseline | 85 | 729 passed |
 | Part II code and tests, before the collision-margin and swept-test change | 90 | 832 passed |
 | final local run recorded in the `f9dfa6f` commit message ("Local run: 90 files, 833 tests") | 90 | 833 (the margin/swept change adds one test) |
+| final local run after the documentation commits (adds `tests/resources.test.ts`, 7 tests, for the resource registry, and one regression test for `contactInside`), dressed exports present | 91 | 841 passed, none skipped |
 
 New test files (729 + 104 = 833):
 
@@ -88,7 +100,10 @@ New test files (729 + 104 = 833):
 | `tests/physics-feet.test.ts` | 21 | foot states, anchors, the sinking mechanism, P02/P10 regressions on fixtures, release, determinism and resume |
 | `tests/physics-garment-regressions.test.ts` | 16 | the committed measurements (13 always run); 3 re-run the engine on real exports and are SKIPPED without them |
 
-The sources do not record whether the three export-dependent tests ran or were skipped in the final local run.
+The sources do not record whether the three export-dependent tests ran or were skipped in the final local run. In
+the documentation check, in a container where `output/_physics/dressed/*.json` exists,
+`npx vitest run tests/physics-garment-regressions.test.ts` ran all 16 tests of the file, the three re-runs included:
+16 passed, none skipped.
 Fixtures: `tests/fixtures/physics/ragdoll-hold-e2e-01-standard.json` and
 `tests/fixtures/physics/ragdoll-hold-e2e-03-senior-petite.json`.
 
@@ -137,8 +152,8 @@ All exported from `src/engines/physics/index.ts`. Contract `fae.physics.garment/
 
 What is not a stable interface:
 
-- QC checks G04, G09 and G12 are experimental, and G08 is experimental when a count rises; none of them has an
-  accepted limit.
+- QC checks G04, G08, G09 and G12 have no accepted limit. G09 is `experimental` whenever cloth is solved; G04, G08
+  and G12 are `experimental` when they find something and `pass` when they find nothing (`garment/qc.ts`).
 - `syntheticDressed` (`synthetic.ts`) is a synthetic dressed character for tests.
 - The contract field `pullFraction` (release on a pulling force) is RESERVED and not enforced.
 - Kinematic and transform-driven attachments, and the hand-held regions, are interfaces without behaviour in Part II.
@@ -248,6 +263,11 @@ the definition is the Stage 2 one, unchanged.
   passed before fails after (G07 pass in 35 of 35 poses).
 - Some Stage 2 counts are not reproduced exactly (117 against 124 vertices for the `sit` layer case; 10 against 15
   for the cuff). The reason is not recorded in this report's sources.
+- `contactInside` (report-only, no gate) rises on three garments while the e2e-03 hip case falls: 275 → 193 vertices
+  over all poses; e2e-02 `male_worksuit01` 24 → 63, e2e-01-helmet `male_worksuit01` 16 → 41, `male_casualsuit02`
+  33 → 37 (e2e-01) and 33 → 40 (e2e-01-field). Test 'uncovered skin inside a garment (contactInside, report-only)
+  falls on e2e-03 and rises on three garments'. Visibility NOT VERIFIED; cause not investigated
+  ([PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md)).
 
 ## 13. C10 regression status
 
@@ -269,7 +289,7 @@ when anchored'.
 | body | P02 original | P02 anchored | P10 original | P10 anchored | failed P checks original → anchored |
 | --- | --- | --- | --- | --- | --- |
 | e2e-01-standard | **fail** 5.16 mm (peak 7.48) | pass 0.16 mm (peak 3) | pass 8.7 mm | pass 1 mm | P02 → none |
-| e2e-01-standard-field | **fail** 5.16 mm (peak 7.48) | pass 0.16 mm (peak 3) | pass 8.7 mm | pass 1.0 mm | P02 → none |
+| e2e-01-standard-field | **fail** 5.16 mm (peak 7.48) | pass 0.16 mm (peak 3) | pass 8.7 mm | pass 1 mm | P02 → none |
 | e2e-02-tall-heavy | **fail** 5.16 mm (peak 7.01) | pass 0.12 mm (peak 2.97) | pass 7.6 mm | pass 0.9 mm | P02 → none |
 | e2e-03-senior-petite | pass 4.52 mm (peak 7.85) | pass 0.19 mm (peak 3.13) | **fail** 12.5 mm | pass 1.1 mm | P10 → none |
 
@@ -311,7 +331,7 @@ Source: GB (4 vCPU, node v22.23.5). Times per pose; "sweeps" are the fit's solve
 | equipment | deterministic seating and dynamics | `tests/physics-equipment.test.ts` › 'is deterministic and does not move a garment the part does not touch', 'is deterministic' |
 | foot anchors, checkpoint and resume | two runs and runs resumed at steps 120 and 312 (either side of a window boundary) end in the same state hash | `tests/physics-feet.test.ts` › 'two runs agree bit for bit, and a run resumed on either side of a window boundary ends in the same state' |
 | cache restoration | a stored result is reused only when schema, fingerprint and versions match | `tests/physics-garment-pipeline.test.ts` › 'stores a result per fingerprint and reuses it only when everything that names it matches' |
-| re-run against the committed state hashes | SKIPPED without the dressed exports (CI) | `tests/physics-garment-regressions.test.ts`, three `re-run on the export` tests |
+| re-run against the committed state hashes | SKIPPED without the dressed exports (CI); with the exports present, all three passed in the documentation check (section 5) | `tests/physics-garment-regressions.test.ts`, three `re-run on the export` tests |
 | across machines | NOT VERIFIED: all runs on one machine | — |
 
 The garment fit has no time state: it solves each pose on its own, so checkpoint/resume does not apply to it.
@@ -336,7 +356,8 @@ Details: [CACHE_AND_FINGERPRINTS.md](CACHE_AND_FINGERPRINTS.md); decision:
   a worn part, with where it is and with its attachment contract', 'a changed physical input is solved again; the old
   result stays and is not used', 'never trusts a stale or damaged file: another version, another fingerprint inside,
   broken JSON'. Foot anchors: `tests/physics-feet.test.ts` › 'the anchors are part of the fingerprint'.
-- GB: the second run of every benchmark case reused every pose (hit rate 1) in 2.4–4.5 ms per pose.
+- GB: the second run of every benchmark case reused every pose (hit rate 1), in a mean of 2.4–4.5 ms per pose
+  (`cache.meanHitMs`).
 
 ## 18. Visual diagnostic evidence
 
@@ -381,6 +402,9 @@ The pictures are physics diagnostics, not renders by a production renderer.
 - **No room, no fix.** Confined zones are placed in order and reported (G04), not resolved.
 - **Self-collision.** A fold over a fold of the same sheet is not simulated.
 - **Skin is never moved.** Hand skin inside a cuff opening stays (e2e-01 cuff case).
+- **Uncovered skin inside raised cloth.** The fit raises sleeves and collars; on three garments more uncovered skin
+  near an opening now lies inside the garment (`contactInside` 24 → 63 on the e2e-02 worksuit). Report-only, G12
+  experimental; visibility NOT VERIFIED, cause not investigated.
 - **Fewer vertices, not always shallower.** In seven passing checks the deepest remaining vertex is deeper after the
   fit than before ([PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md)).
 - **Unused material values.** Only thickness and bending act in the fit; the other preset values enter the
@@ -397,7 +421,7 @@ The pictures are physics diagnostics, not renders by a production renderer.
 | item | status | waits for |
 | --- | --- | --- |
 | Fitted garments in Three.js, Blender or Cycles renders; production use | DEFERRED (`production-opt-in` refused) | Part VI (production integration, S3-9) |
-| Confined zones (e2e-02 `sit` layer) | DEFERRED | Part III (deformation correctives, S3-1) |
+| Confined zones (e2e-02 `sit` layer) | DEFERRED | Part III (deformation correctives, S3-1), as G04 in `garment/qc.ts` states; that correctives resolve it is NOT VERIFIED |
 | C10 | DEFERRED | Part III |
 | Temporal coherence of the fit between frames | DEFERRED | Part IV (animation integration) |
 | Release on a pulling force (`pullFraction`), dynamic grasp (hand-held regions) | DEFERRED | Part IV |

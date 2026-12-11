@@ -14,7 +14,7 @@ pass without a limit change ([STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER
 | Part | scope | S3 items | status | commit |
 | --- | --- | --- | --- | --- |
 | I | physical foundation: solver adapter, cloth adapter, character proxies, physical QC | — (foundations) | done; resolves no S3 item | `0e46a1e` |
-| II | garment–body contact, garment layers, equipment attachment, foot anchoring | S3-2, S3-3, S3-4 | done as an opt-in engine, disabled by default; **two C5 checks still fail** | `f9dfa6f` |
+| II | garment–body contact, garment layers, equipment attachment, foot anchoring | S3-2, S3-3, S3-4 | implemented as an opt-in engine, disabled by default; **not complete** by the §22 criteria of the Part II brief ([checklist](PART2_ACCEPTANCE_CHECKLIST.md)); **two C5 checks still fail** | `f9dfa6f` |
 | III | body deformation corrections and skinning | S3-1 | **next; NOT started; needs the owner's approval** | — |
 | IV | animation integration and dynamic grasp | S3-5, S3-6 | not started | — |
 | V | facial interaction and hair dynamics | S3-7, S3-8 | not started | — |
@@ -27,7 +27,7 @@ pass without a limit change ([STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER
 - **Resolved:** none of S3-1 to S3-9. It found two QC failures of its own on the pose-holding ragdoll: P02 on three
   bodies and P10 on one ([CHARACTER_PHYSICS.md](CHARACTER_PHYSICS.md)).
 
-## Part II — Body–garment contact and garment layers (done as opt-in)
+## Part II — Body–garment contact and garment layers (implemented as opt-in; not complete by §22)
 
 - **Commit:** `f9dfa6f`.
 - **Mode:** opt-in, `disabled` by default. `production-opt-in` is refused while

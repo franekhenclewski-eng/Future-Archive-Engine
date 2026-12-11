@@ -369,6 +369,10 @@ visible skin through cloth (more than 2 mm). Violet: inner layer through outer.
   occurs on these garments: between sheets over two facing body parts (gap bounds, `facingFaces`). The garment
   contract's `selfCollision` flag is not read by the fit.
 - **Skin is never moved.** Skin inside a cuff opening stays where it is (the e2e-01 case above).
+- **Raised cloth can enclose uncovered skin.** `contactInside` rises on three garments after the fit (e2e-02
+  `male_worksuit01` 24 → 63 vertices over seven poses, new vertices at the upper arms) while it falls on e2e-03
+  (167 → 9). Report-only, G12 experimental; visibility NOT VERIFIED
+  ([PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md)).
 - **Strain is concentrated.** G09 (experimental, no accepted limit) reports edge strain against the skinned garment.
   The largest values sit where the cloth is confined; for example e2e-02 `sit`: male_worksuit01 p95 4.46 %, max
   271.16 % (garment-regressions.json, `qc` G09).

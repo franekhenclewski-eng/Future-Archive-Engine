@@ -194,14 +194,14 @@ Part I files extended in Part II:
 
 ```
 appearance dir (dressed.blend) ──export_dressed.py (Blender 5.0.1, read-only)──▶ fae.physics.dressed-poses/1 JSON
-                                   │ readDressed
+                                   │
                                    ▼
-             buildDressedSystem: body surface + regions, garments + fabric presets,
-                                 layer plan (resolveLayers), worn parts
-                                   │ for each pose
-                                   ▼
-             resolveGarmentMode ── disabled → nothing read, solved or written
+             resolveGarmentMode ── disabled (default) → nothing read, solved or written; runDressed returns null
                                    │ preview / validation   (production-opt-in refused)
+                                   ▼ readDressed (the CLI reads the file only after the mode check)
+             buildDressedSystem: body surface + regions, garments + fabric presets,
+                                 layer plan (resolveLayers); dressedParts: worn parts
+                                   │ for each pose
                                    ▼
              garmentFingerprint ──▶ output/_physics/garment/<character>/<pose>.<fingerprint>.json
                                    │ reused only if schema, fingerprint and run/fit/equipment versions match
@@ -220,10 +220,13 @@ appearance dir (dressed.blend) ──export_dressed.py (Blender 5.0.1, read-only
 ### Data flow: feet and worn parts
 
 ```
-ragdoll world (Part I ragdollWorld, pose holding) ──simulate──▶ foot tracks
+animation foot tracks (default standingTrack: both feet still for the whole run)
      ──classifyFeet──▶ states (planted, walking, running, lifting, sliding, passive) ──plantedIntervals──▶ intervals
-     ──withFootAnchors──▶ world + windowed spherical joints (heel, ball) ──simulate (Rapier)──▶ result
-     ──physicalQc──▶ P01–P15        ──footChecks──▶ F01–F03
+ragdoll world (Part I ragdollWorld, pose holding) ──withFootAnchors(intervals)──▶ world + windowed spherical joints
+     (heel, ball)
+original world and anchored world, each ──simulate (Rapier)──▶ result
+     ──physicalQc──▶ P01–P15 (P02, P10 reported)   ──footReport──▶ simulated per-foot states, drift, penetration
+     ──footChecks──▶ F01–F03 (the simulated feet against the animation tracks)
 
 attachment contract ──attachmentWorld──▶ world (body frame + part + fixed/spherical/revolute joint)
      ──simulate (Rapier)──▶ attachmentDynamics: drift, peak force, detachment, residual swing
