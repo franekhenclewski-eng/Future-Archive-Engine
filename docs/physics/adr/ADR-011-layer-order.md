@@ -46,7 +46,7 @@ Details: [MULTI_LAYER_CLOTHING.md](../MULTI_LAYER_CLOTHING.md).
   handover's 124 vertices; the two counts are not reconciled here.
 - Four of the five real characters report one `class-contradiction`: the shoes (Stage 2 `outer`, class jacket) are
   stated under a suit of class shirt or base. The explicit relation is used. Every shoe layer check is 0 % before and
-  after.
+  after. e2e-01-helmet reports none: its suit and its shoes are both class jacket.
 
 ## Consequences
 
@@ -57,7 +57,7 @@ Details: [MULTI_LAYER_CLOTHING.md](../MULTI_LAYER_CLOTHING.md).
 - `inner-yields`, `shared`, `collide: false` and relation `regions` are implemented but no test and no real character
   uses them: NOT VERIFIED.
 - Layer order is decided before the solve. It cannot fix a confined zone: e2e-02 `sit` still fails because the body
-  leaves less room than the two layers need (Part III).
+  leaves less room than the two layers need. Whether Part III correctives change that room is NOT VERIFIED.
 - C5, which includes the layer check, remains a Stage 2 technical failure. Its limits are unchanged.
 
 ## Revisit when

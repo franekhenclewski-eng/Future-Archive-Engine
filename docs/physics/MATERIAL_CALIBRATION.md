@@ -40,12 +40,13 @@ Contact values and basis:
 
 The three garment fields:
 
-- `airPermeability`: 0 is air-tight (leather, a coated shell), 1 fully open; scales the normal air drag.
+- `airPermeability`: 0 is air-tight (leather, a coated shell), 1 fully open; meant to scale the normal air drag
+  (code comment in `materials.ts`). No solver reads it yet.
 - `compressedThicknessFraction`: the fraction of the thickness left when the sheet is pinched between two surfaces.
 - `compressionRatio`: compression stiffness against in-plane shortening, as a fraction of the stretch stiffness.
 
-The garment `cotton` preset has the same values as the Part I `cotton-woven` preset. The others differ from the
-Part I presets.
+The garment `cotton` preset has the same physical values as the Part I `cotton-woven` preset (only its description
+and `basis` text differ). The others differ from the Part I presets.
 
 **Plausibility checks.** `garmentMaterialIssues()` checks that ids are unique and each value lies in a plausible
 range: areal density 0.03–1.5 kg/m², thickness 0.1–3 mm, stretch 50–1e5 N/m, shear positive and below the weaker

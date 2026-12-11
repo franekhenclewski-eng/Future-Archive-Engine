@@ -6,8 +6,8 @@ never from where the meshes are. The fit that uses it is described in
 [adr/ADR-011-layer-order.md](adr/ADR-011-layer-order.md).
 
 **Status.** Implemented and opt-in (disabled by default, [FEATURE_FLAGS.md](FEATURE_FLAGS.md)). Measured on one
-real two-layer character (e2e-02). After the fit the inner layer still shows through the outer one in one pose
-(`sit`), above the unchanged C5 limit. That check FAILS.
+real two-layer character (e2e-02). After the fit the inner layer is still outside the outer one beyond the unchanged
+C5 limit in one pose (`sit`). That check FAILS.
 
 ## Layer classes and relations
 
@@ -150,17 +150,22 @@ The contradiction is always the shoes. They are Stage 2 layer `outer`, mapped to
 states them under a suit of a lower class (shirt or base). The explicit relation is used; the issue is reported, not
 hidden. It changes no position. Every `shoes*.under.*` C5 check is 0 % before and after in all poses.
 
+e2e-01-helmet reports no issue. Its suit, male_worksuit01, has material technical, which the dressed path gives to
+Stage 2 layer `outer` (`STAGE2_LAYER_MATERIAL`), so its class is jacket, the same class as its shoes. The planner
+reports `class-contradiction` only when the inner garment's class ranks above the outer one's (`layers.ts`).
+
 ## Limitations
 
 - **One unknown per particle.** A layer can only move along its own skin's normal. It cannot slide sideways past the
   layer under it.
-- **Confined zones** are placed in order and reported, not solved: the room is the body's (Part III correctives).
+- **Confined zones** are placed in order and reported, not solved. The room comes from the body's shape in the pose;
+  Part III correctives may change it (NOT VERIFIED).
 - **Thickness does not compress.** The materials' `compressedThicknessFraction` is not read by the fit
   ([MATERIAL_CALIBRATION.md](MATERIAL_CALIBRATION.md)).
 - **Excessive separation** between two layers is not measured. No QC check looks for an outer layer that floats too
   far off the inner one.
-- **Seams.** No seam or boundary constraint is implemented. The only boundary test is the hem test in
-  [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md).
+- **Seams.** No seam or boundary constraint is implemented. Open edges are tested on synthetic geometry only: the hem
+  test in [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md) and the collar-like and cuff-like edge test above.
 - **Self-collision.** A fold over a fold of the same garment is not simulated (DEFERRED; it needs a dynamic garment
   solve, not scheduled in a Part).
 - **Stage 2 classes are coarse.** Three Stage 2 layers map to three of the ten classes.

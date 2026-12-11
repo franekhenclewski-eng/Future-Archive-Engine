@@ -95,7 +95,8 @@ therefore needs a rule for "another body part straight ahead": the gap bound.
 - **No sideways motion.** A particle cannot slide along the skin. The e2e-03 `reach` collar check stays at 2.25 %
   against 2 % (FAIL).
 - **No room, no fix.** The e2e-02 `sit` layer check stays at 2.07 % against 2 % (FAIL): the thigh folded against the
-  trunk leaves less room than the two layers need. That room is the body's (Part III).
+  trunk leaves less room than the two layers need. That room comes from the body's shape in the pose; Part III
+  (deformation correctives) may change it, NOT VERIFIED.
 - **Self-collision** is handled only between sheets over two facing body parts. A fold over a fold of the same sheet
   is not simulated (DEFERRED).
 - **Most material values are unused.** Only thickness and bending stiffness act in the fit

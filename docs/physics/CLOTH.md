@@ -50,8 +50,8 @@ above real cotton.
 - **Cause (corrected in Part II).** Part I put the remaining stretch down to the frequency cap at a 240 Hz step. The
   Part II investigation on e1 found iteration-limited convergence of a long chain of soft constraints instead, not a
   frequency cap. More substeps or iterations cost up to 5.5× the time and gain little; a coarser 13 × 13 sheet helps
-  most. The adapter's cloth settings and the P12 limit (5 %) are unchanged
-  ([MATERIAL_CALIBRATION.md](MATERIAL_CALIBRATION.md)).
+  most. The adapter's cloth settings and the P12 limit (5 %) are unchanged. The investigation's runs are not committed
+  as a benchmark file or test ([MATERIAL_CALIBRATION.md](MATERIAL_CALIBRATION.md)).
 - **Stiffer cloth** needs a higher step rate or more iterations. At 480 Hz the flag's strain halves (0.1 %).
 - **Garments.** The Part II garment fit has no time step, so it states no step rate. A future dynamic garment solve
   must state its step rate and iterations from these measurements and from the Part II softness investigation.
@@ -81,9 +81,11 @@ Part II adds garments on characters, but not as a dynamic simulation of this clo
   one height per particle along its own skin's normal ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)). It is
   opt-in and disabled by default. Failing C5 checks on five generated characters: 27 as exported, 2 after the fit;
   both remaining failures are recorded as FAIL.
-- **Why not this cloth.** Rapier trimesh soft bodies were tried for garment contact on a real two-layer character and
+- **Why not a dynamic Rapier solve.** This cloth is `SoftBodyDesc.clothAnisotropic` on a grid. Rapier trimesh soft
+  bodies (`SoftBodyDesc.trimesh`) were tried for garment contact on a real two-layer character (e2e-02 `sit`) and
   rejected: 168 983 ms for 60 steps, and worse in three of four measures
-  ([adr/ADR-010-garment-fit.md](adr/ADR-010-garment-fit.md)).
+  ([adr/ADR-010-garment-fit.md](adr/ADR-010-garment-fit.md)). These numbers come from the Part II session and are not
+  in a committed benchmark file.
 - **Layers.** Stated relations, then layer classes, never mesh positions
   ([MULTI_LAYER_CLOTHING.md](MULTI_LAYER_CLOTHING.md), [adr/ADR-011-layer-order.md](adr/ADR-011-layer-order.md)).
 - **Materials.** Eight garment presets, calibrated approximations, and the softness investigation of e1
