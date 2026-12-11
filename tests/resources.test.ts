@@ -115,6 +115,7 @@ describe('resource registry', () => {
     expect(verified.sort()).toEqual(pinned.resources.map((r) => r.id).sort());
     for (const r of registry.resources.filter((x) => x.status === 'DOWNLOADED AND VERIFIED')) {
       const p = pinned.resources.find((x) => x.id === r.id)!;
+      expect(p.stages, `${r.id}: config/resources.json and the registry disagree on its stages`).toEqual(r.stages);
       expect(r.acquisition, r.id).toBeDefined();
       expect(r.acquisition!.files.map((f) => f.sha256)).toEqual(p.files.map((f) => f.sha256));
       expect(r.acquisition!.check.length, `${r.id}: a downloaded resource needs a recorded check`).toBeGreaterThan(20);

@@ -21,22 +21,25 @@ this report needs updating.
 "Stage" means a global roadmap stage 1–9 from the addendum. The repository's older documents use internal names. This
 is how they map:
 
-| global stage | name | earlier repository work it continues |
-| --- | --- | --- |
-| 1 | Visual & Rendering | internal "Stage 1": Three.js runtime, look library, Cycles backend, parity |
-| 2 | Rendering Engine Evaluation & Technology Selection | internal "Stage 1": technology evaluation, benchmarks |
-| 3 | Character & Anatomy | internal "Stage 2": character system ([character-system/](../character-system/README.md)) |
-| 4 | Physics & Animation | internal "Stage III", Parts I–VI ([physics/](../physics/README.md)) |
-| 5 | Assets & Environment | no internal stage; earlier release work only ([ROADMAP.md](../ROADMAP.md)) |
-| 6 | Audio & Cinematic Effects | no internal stage; earlier release work only |
-| 7 | Story & Content Generation | no internal stage; one stage with three systems: Story Engine, Narrative-to-Film Interpretation Engine, Production Planning Engine |
-| 8 | Post-Production & Delivery | no internal stage; earlier release work only |
-| 9 | Production Orchestration & Optimization | no internal stage; earlier release work only |
+| global stage | name | earlier repository work it continues | status (as in GLOBAL_ROADMAP.md) | evidence |
+| --- | --- | --- | --- | --- |
+| 1 | Visual & Rendering | internal "Stage 1": Three.js runtime, look library, Cycles backend, parity | partly implemented | [ACCEPTANCE_GATE.md](../ACCEPTANCE_GATE.md), `src/engines/render/`, `src/core/look/` |
+| 2 | Rendering Engine Evaluation & Technology Selection | internal "Stage 1": technology evaluation, benchmarks | partly implemented | [engine-evaluation/README.md](../engine-evaluation/README.md), `src/engines/cycles/` (opt-in) |
+| 3 | Character & Anatomy | internal "Stage 2": character system ([character-system/](../character-system/README.md)) | partly implemented; not accepted and not frozen (C7, C11 and C15 are not accepted) | [STAGE2_ACCEPTANCE_CHECKLIST.md](../character-system/STAGE2_ACCEPTANCE_CHECKLIST.md), `src/engines/character/` |
+| 4 | Physics & Animation | internal "Stage III", Parts I–VI ([physics/](../physics/README.md)) | partly implemented: Part I done (opt-in); Part II implemented as opt-in, two C5 checks still fail (e2e-03 reach collar 2.25 %, e2e-02 sit inner layer 2.07 %, limit 2 %); Part III not started, needs the owner's approval; Parts IV–VI planned. Physics is disabled by default. | [physics/ROADMAP.md](../physics/ROADMAP.md), `src/engines/physics/` |
+| 5 | Assets & Environment | no internal stage; earlier release work only ([ROADMAP.md](../ROADMAP.md)) | partly implemented (baseline only) | `src/engines/render/runtime/environments/` |
+| 6 | Audio & Cinematic Effects | no internal stage; earlier release work only | partly implemented (baseline only) | `src/engines/audio/` |
+| 7 | Story & Content Generation | no internal stage; one stage with three systems: Story Engine, Narrative-to-Film Interpretation Engine, Production Planning Engine | partly implemented (baseline only: a rule-based story engine) | `src/engines/story/` |
+| 8 | Post-Production & Delivery | no internal stage; earlier release work only | partly implemented (baseline only) | `src/engines/editing/`, `src/engines/qc/`, `src/pipeline/deliver.ts` |
+| 9 | Production Orchestration & Optimization | no internal stage; earlier release work only | partly implemented (baseline only) | `src/pipeline/runner.ts`, `src/pipeline/cache.ts`, `src/pipeline/queue.ts` |
+
+"Baseline only" means that code from the releases v0.1–v0.3 exists and no work defined by the stage has started. No
+stage is accepted. GLOBAL_ROADMAP.md keeps the full status, criteria and evidence of each stage; this report only
+repeats it.
 
 The registry field `stage3Parts` uses the internal Stage III Part numbers I–VI (physics and animation only).
-[CROSS_STAGE_GENERATION_ROADMAP.md](../CROSS_STAGE_GENERATION_ROADMAP.md) uses an older numbering: its Stage 2 to
-Stage 7 are global stages 3 to 8, and its "8–9" is global stage 9. The implementation status of each stage is recorded
-in GLOBAL_ROADMAP.md, not here. This report records no stage acceptance.
+[CROSS_STAGE_GENERATION_ROADMAP.md](../CROSS_STAGE_GENERATION_ROADMAP.md) uses an older numbering: its Stage 1 covers
+global stages 1 and 2, its Stage 2 to Stage 7 are global stages 3 to 8, and its "8–9" is global stage 9.
 
 ## 1. Method
 
@@ -127,7 +130,7 @@ Section 9 of the addendum asks to keep five things apart. This is where each res
 | --- | --- | --- |
 | Implemented and tested | FAE code uses the resource today, and that code has tests | the ALREADY AVAILABLE resources in the table below |
 | Downloaded and verified | status DOWNLOADED AND VERIFIED (definition in section 1) | 30 (section 4) |
-| Prepared but not integrated | downloaded and verified, or prepared for future integration; in both cases no FAE code uses it | 30 downloaded + 7 prepared (sections 4 and 6) |
+| Prepared but not integrated | prepared for future integration (nothing fetched); the 30 downloaded resources are also not integrated, so this class overlaps the one above | 7 prepared (section 6); with the downloaded ones, 37 resources that no FAE code uses |
 | Evaluated but not selected | REQUIRES FURTHER EVALUATION, REJECTED (licence or technical) or NOT REQUIRED | 52 + 35 + 6 + 16 = 109 (section 5) |
 | Not yet investigated | licences that could not be read, checks that were not run, and anything not in the registry | section 8 |
 
@@ -147,8 +150,11 @@ not say whether those tests passed in any particular session; `npm run check` re
 | zod-json-schema-constrained-output (Zod) | `src/core/schema.ts` | `tests/validate.test.ts` |
 | fae-in-repo-orchestration | `src/pipeline/runner.ts`, `src/pipeline/cache.ts`, `src/pipeline/queue.ts`, `src/pipeline/production.ts` | `tests/pipeline.test.ts` |
 
-Other ALREADY AVAILABLE entries are present but used only partly or not at all (for example OpenUSD and OpenEXR inside
-Blender). Their `compatibility` field says which.
+The table is a grouping made for this report; the registry has no such field. Other ALREADY AVAILABLE entries are also
+used by FAE code, for example flite as the scratch narration provider (`src/engines/audio/tts/provider.ts`), libass
+for caption burn-in (`src/engines/editing/compose.ts`) and the ffmpeg ebur128 filter for loudness
+(`src/engines/audio/mixer.ts`). Others are present but not used by FAE code, for example OpenUSD and OpenEXR inside
+Blender. Each entry's `compatibility` field says which.
 
 ## 4. The 30 downloaded and verified resources
 
@@ -285,7 +291,9 @@ What the checks do not cover yet (from the same records):
 - The script accepts only https URLs. A file already present with the pinned hash is not downloaded again. A
   downloaded file whose SHA-256 differs from the pin is deleted and the script stops.
 - `tests/resources.test.ts` checks that the DOWNLOADED AND VERIFIED entries are exactly the pinned resources, with the
-  same hashes, a recorded check and a read, permissive licence. It also checks that seven npm package names
+  same hashes, a recorded check and a read licence that is not AGPL or non-commercial. It checks that every pinned
+  file has an https URL, a size, a SHA-256 and an upstream-hash note, and that every pinned resource's `integration`
+  text begins with "not integrated". It also checks that seven npm package names
   (pixelmatch, @gltf-transform/core, property-graph, gltf-validator, wink-nlp, wink-eng-lite-web-model, meshoptimizer)
   are not dependencies in `package.json` and that no tracked file under `src/` reads the cache.
 
@@ -396,10 +404,13 @@ Licence read and source reachable; nothing fetched. Each waits for the stage tha
 | cmu-mocap | 4 | IV | LicenseRef-CMU-Mocap | 1.08 GB | Part IV: 5–10 clips (walk, sit, reach, turn) retargeted in Blender and compared with the procedural gait. Plain-HTTP source: check by SHA-256. Keep clips and retargeted derivatives out of git. |
 | 100style | 4 | IV | CC-BY-4.0 | 1.47 GB | Part IV: optional second source after the CMU subset works. |
 | polyhaven-textures-models | 5 |  | CC0-1.0 | not known | Stage 5: terrain and ground materials for one exterior set, chosen by the owner and registered in the asset registry. Assets are chosen one by one. |
-| nasa-3d-resources | 5 |  | LicenseRef-NASA-Media-Usage-Guidelines | not known | Stage 5, or story selection in stage 7: only when a script needs real spacecraft; per-asset owner review. NASA insignia are not public domain. |
+| nasa-3d-resources | 5 |  | LicenseRef-NASA-Media-Usage-Guidelines | not known | Stage 5, or story selection in stage 7 (its `futureIntegration` says "Stage 6 story selection", its `acquisitionNote` says "Stage 5/7"): only when a script needs real spacecraft; per-asset owner review. NASA insignia are not public domain. |
 | vmaf | 8 |  | BSD-2-Clause-Patent | not known | Stage 8: a WARN-level encode-fidelity QC metric. The downloaded static ffmpeg build has the libvmaf filter (see `ffmpeg-static-build`). |
 | noto-fonts | 8 |  | OFL-1.1 | 0.83 MB (one Regular file) | Stage 8: when localisation is planned; fonts go through `src/core/style.ts` and the Visual Bible. |
 | ffv1-matroska-archive | 8 |  | LGPL-2.1-or-later (ffmpeg's FFV1 encoder); IETF Trust terms (RFC text) | not known | Stage 8: an optional lossless "archive" delivery profile, off by default. |
+
+`scripts/fetch-resources.sh` accepts only https URLs. The CMU archive is served over plain HTTP, so it cannot be pinned
+there as it is; its download needs another route with a recorded SHA-256.
 
 ## 7. Findings that need the owner
 
@@ -412,7 +423,8 @@ decision is the owner's.
   package phonemizer 1.2.1. That package declares Apache-2.0 in its LICENSE and package.json. Its README says it uses
   eSpeak NG, and its `dist/phonemizer.js` contains compiled eSpeak NG symbols. eSpeak NG is GPL-3.0 (COPYING read).
 - **Why it matters.** GPL-3.0 code runs as WebAssembly inside the Node process. The licence allow-list in
-  [DEPENDENCIES.md](../DEPENDENCIES.md) contains no GPL licence. `scripts/deps-report.mjs` reads only the declared
+  [DEPENDENCIES.md](../DEPENDENCIES.md) contains no GPL licence (only LGPL-3.0-or-later, for the libvips binaries of
+  sharp). `scripts/deps-report.mjs` reads only the declared
   Apache-2.0, so the CI licence check does not see it. The registry notes that the GPL does not restrict the generated
   audio, but it matters as soon as FAE code is distributed.
 - **Registry.** `espeak-ng-via-phonemizer`: REQUIRES FURTHER EVALUATION. `kokoro-js`: ALREADY AVAILABLE, production
@@ -445,10 +457,11 @@ decision is the owner's.
 
 ### F4. FFmpeg licence and VMAF
 
-- **Found.** The installed ffmpeg is the Ubuntu 6.1.1 build. It was configured with --enable-gpl and without
-  --enable-nonfree, so it is a GPL binary that may be redistributed. FAE calls it as a separate executable, so the GPL
-  does not reach FAE code or the rendered films. Redistributing the binary itself, for example in a container image,
-  would carry the GPL obligations.
+- **Found.** The installed ffmpeg is the Ubuntu 6.1.1 build (registry `ffmpeg`: GPL-2.0-or-later for this build;
+  FFmpeg's core is LGPL-2.1-or-later). It was configured with --enable-gpl and without --enable-nonfree, so it is a
+  GPL binary that may be redistributed. FAE calls it as a separate executable, so the GPL does not reach FAE code or
+  the rendered films. Redistributing the binary itself, for example in a container image, would carry the GPL
+  obligations. Codec patents are a separate question that the registry does not answer (`x264`, `x265`, `fdk-aac`).
 - **VMAF.** The installed ffmpeg has no libvmaf filter, and the image has no apt candidate. The downloaded static
   build (`ffmpeg-static-build`, FFmpeg 9.1 branch, GPL-3.0 binary) has the filter and produced VMAF scores in its
   check. It would be a second ffmpeg beside the production one.
@@ -502,6 +515,22 @@ decision is the owner's.
 - **Nothing was installed or configured** (INSTALLED AND CONFIGURED: 0).
 - **Outside the registry.** A technology or asset that has no entry in registry.json was not investigated. The
   registry is the complete list of what was.
+
+### Registry text that disagrees with other fields
+
+Found while writing this report and corrected in `registry.json` and `config/resources.json` in the same change.
+The table keeps what each field said before, so the correction can be traced. `tests/resources.test.ts` now also
+requires `config/resources.json` to carry the registry's stages for every pinned resource.
+
+| entry | field | what it said | what the other record says (now also in the field) |
+| --- | --- | --- | --- |
+| `qwen2-5-1-5b-instruct-gguf` | `risks` | the download needs owner approval, "which is why this is not 'download-now'" | `decision` is download-now; status DOWNLOADED AND VERIFIED |
+| `ocio-config-aces` | `compatibility` | Blender's OCIO 2.4.2 "may not load it — not tested" | `acquisition.check`: OCIO 2.4.2 refuses the file |
+| `nvidia-warp` | `stage3Parts` | Parts II, III, V | `futureIntegration` names Part VI |
+| `blender-human-base-meshes` | `stages`, `stage3Parts` | stage 3, no Part | `futureIntegration` names "Stage 4 Part III"; now `stage3Parts` is [III], and the text says it is a stage 3 asset used during internal Stage III Part III (global stage 4) |
+| `nasa-3d-resources` | `futureIntegration` | "Stage 6 story selection" (older numbering) | story selection is global stage 7; its `acquisitionNote` says "Stage 5/7" |
+| `blender-mantaflow-openvdb` | `futureIntegration` | "building on Stage 3 physics records" | the physics records are internal Stage III, which is global stage 4 |
+| `rhubarb-lip-sync`, `ocio-config-aces` | `stages` in `config/resources.json` | [3, 4] and [1] | registry: [3, 4, 6] and [1, 8]; the registry is authoritative |
 
 ## 9. Stage by stage
 

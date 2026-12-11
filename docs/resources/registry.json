@@ -210,7 +210,7 @@
         "verified": true,
         "notes": "LICENSE read: BSD 3-Clause; README (read) is CC BY 4.0 documentation and says the software is under the New BSD License. The ACES system's own Academy licence was not read (www.oscars.org answers 403, acescentral.com not consulted)."
       },
-      "compatibility": "A 33 KB text config that uses OCIO built-in transforms (needs OCIO >= 2.5 per file name; OCIO 2.6.0 on PyPI qualifies, Blender 5.0.1's bundled 2.4.2 may not load it — not tested).",
+      "compatibility": "A 33 KB text config that uses OCIO built-in transforms and needs OCIO >= 2.5. Checked: OpenColorIO 2.6.0 (PyPI) loads and validates it; Blender 5.0.1's bundled OCIO 2.4.2 refuses it, and the v4.0.0 release has no OCIO 2.4 variant.",
       "dependencies": ["OpenColorIO >= 2.5"],
       "install": "curl the single .ocio file next to its LICENSE into assets/color/ocio-aces/ (33 KB)",
       "download": {
@@ -1443,7 +1443,7 @@
       "category": "asset-pack",
       "purpose": "High-quality sculpt base meshes (realistic/stylised heads, hands, feet, eyes, jaw) as reference and as a possible donor of corrective sculpt shapes for head and hand detail.",
       "stages": [3],
-      "stage3Parts": [],
+      "stage3Parts": ["III"],
       "source": "https://www.blender.org/download/demo-files/",
       "licence": {
         "spdx": "CC0-1.0",
@@ -1469,7 +1469,7 @@
       "limitations": "Fixed sculpts, different topology from the MakeHuman mesh: use needs a topology transfer.",
       "risks": "Licence statement currently rests on a previous session's reading; .blend files can carry scripts (open with --factory-startup and auto-run disabled).",
       "alternatives": ["ICT-FaceKit (face only, MIT)"],
-      "futureIntegration": "Stage 4 Part III (S3-1 correctives): donor shapes after a wrap/transfer to the MakeHuman topology; commit the licence statement next to any derived asset.",
+      "futureIntegration": "Stage 3 asset, used during internal Stage III Part III (global Stage 4, S3-1 correctives): donor shapes after a wrap/transfer to the MakeHuman topology; commit the licence statement next to any derived asset.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -2179,7 +2179,7 @@
       "category": "library",
       "purpose": "Python framework that JIT-compiles simulation kernels to CPU (LLVM) or CUDA: XPBD/VBD cloth, FEM, particles - a candidate offline cloth and soft-tissue solver with self-collision.",
       "stages": [4],
-      "stage3Parts": ["II", "III", "V"],
+      "stage3Parts": ["II", "III", "V", "VI"],
       "source": "https://github.com/NVIDIA/warp",
       "licence": {
         "spdx": "Apache-2.0",
@@ -2907,7 +2907,7 @@
       "limitations": "Real hardware only; several contributors are contractors (listed in the README), so each model's origin matters. No sizes probed.",
       "risks": "Logos/insignia on textures must be removed; a documentary showing real NASA hardware must not suggest endorsement.",
       "alternatives": ["procedural spacecraft (present approach)"],
-      "futureIntegration": "Stage 5 (or Stage 6 story selection): only when a script needs a real spacecraft; per-asset review by the owner.",
+      "futureIntegration": "Stage 5 (or global Stage 7, story selection): only when a script needs a real spacecraft; per-asset review by the owner.",
       "auditedIn": ["stages-1-5"],
       "acquisitionNote": "Not downloaded: needs a per-asset choice and review (NASA media guidelines, no endorsement) when a script calls for a real spacecraft (Stage 5/7)."
     },
@@ -4414,7 +4414,7 @@
       "limitations": "Volume rendering in Cycles on 4 vCPU is expensive; simulation caches are large (must stay in output/, never in git); bit-exact repeatability of multithreaded bakes is not verified.",
       "risks": "Render-time growth per shot; cache invalidation must enter the Cycles cache key.",
       "alternatives": ["procedural volumes/noise in Cycles shaders (no simulation)", "existing Three.js shader particles and fog (docs/ATMOSPHERE.md)"],
-      "futureIntegration": "Stage 6, building on Stage 3 physics records: a bake step in the Cycles adapter with the domain settings hashed into the shot key; start with one smoke testbed and measure cost.",
+      "futureIntegration": "Stage 6, building on the global Stage 4 physics records (internal Stage III): a bake step in the Cycles adapter with the domain settings hashed into the shot key; start with one smoke testbed and measure cost.",
       "auditedIn": ["stages-6-9"]
     },
     {
@@ -4643,7 +4643,7 @@
       "status": "DOWNLOADED AND VERIFIED",
       "productionEligible": "yes",
       "limitations": "Small model: flattens tone, drifts into cliché, can change facts without digits (the repo's own finding). Not sufficient for script-to-shot-list reasoning.",
-      "risks": "Training data of any LLM is not licence-audited; output must be human-reviewed (already a project rule). The repo requires owner approval for the ~1 GB download, which is why this is not 'download-now'.",
+      "risks": "Training data of any LLM is not licence-audited; output must be human-reviewed (already a project rule). The ~1.1 GB file was downloaded under the addendum's authorisation for free, appropriately licensed resources; nothing uses it until global Stage 7.",
       "alternatives": ["Qwen3-4B (Apache-2.0)", "Granite 4.2 3B (Apache-2.0 per HF metadata, GGUF repo ibm-granite/granite-4.2-3b-GGUF)", "SmolLM3-3B (Apache-2.0 per HF metadata)"],
       "futureIntegration": "Stage 7: downloaded and checked (acquisition); after the Stage 7 design picks the model, a measured trial of 'fae refine' (tokens/s, acceptance rate of proposals through the existing guardrails).",
       "auditedIn": ["stages-6-9"],

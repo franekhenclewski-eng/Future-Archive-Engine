@@ -68,12 +68,12 @@ timeline, look) is imported by every engine and is listed as shared infrastructu
 | stage | needs stage | what is used | evidence (code) |
 | --- | --- | --- | --- |
 | 1 | 3 | the render runtime draws the characters | `src/engines/render/manifest.ts` (dependsOn character ^1.0.0); `src/engines/render/runtime/main.ts` imports the character runtime |
-| 3 | 1, 5 | locomotion places characters on set anchors from the render catalogue | `src/engines/character/manifest.ts` (dependsOn render ^1.0.0); `src/engines/character/locomotion.ts` imports `resolveAnchor` from `src/engines/render/library/catalog.ts` |
+| 3 | 1, 5 | locomotion places characters on set anchors from the render catalogue (5); the character runtime uses the render runtime's build context, atmosphere and texture helpers (1) | `src/engines/character/manifest.ts` (dependsOn render ^1.0.0); `src/engines/character/locomotion.ts` imports `resolveAnchor` from `src/engines/render/library/catalog.ts`; `src/engines/character/runtime/character.ts` and `src/engines/character/runtime/outfits.ts` import from `src/engines/render/runtime/` |
 | 2 | 1 | Cycles reuses the runtime payload, the sets, the anchors and the look | `src/engines/cycles/manifest.ts` (dependsOn render ^1.1.0); `src/engines/cycles/contract.ts` |
 | 2 | 3 | Cycles casts the characters and evaluates locomotion | `src/engines/cycles/manifest.ts` (dependsOn character ^1.1.0); `src/engines/cycles/contract.ts` |
 | 4 | 3 | physics builds its skeleton from the character system | `src/engines/physics/manifest.ts` (dependsOn character ^1.5.0, required false); `src/engines/physics/skeleton.ts` |
 | 4 | 1 | physics material parameters come from the look library's material presets | `src/engines/physics/materials.ts` imports `src/core/look/materials.ts` |
-| 6 | 5 | the mixer reads the set definitions | `src/engines/audio/mixer.ts` imports `environments` from the render engine |
+| 6 | 5 | the mixer reads the set definitions (the stage 5 baseline, kept in the render engine) | `src/engines/audio/manifest.ts` (dependsOn render ^1.0.0); `src/engines/audio/mixer.ts` imports `environments` from the render engine |
 | 6 | 3, 4 | the mixer reads the cast and the footstep times of the locomotion | `src/engines/audio/manifest.ts` (dependsOn character ^1.0.0); `src/engines/audio/mixer.ts` imports `footstepTimes` (`src/engines/character/locomotion.ts`) |
 | 6 | models | Kokoro narration through the models integration | `src/engines/audio/manifest.ts` (dependsOn models ^1.0.0); `src/engines/audio/tts/kokoro.ts` |
 | 7 | 1, 5 | shot composition and validation read sets, props and post controls | `src/engines/story/manifest.ts` (dependsOn render ^1.0.0); `src/engines/story/composer.ts`, `src/engines/story/validate.ts` |
@@ -88,11 +88,12 @@ timeline, look) is imported by every engine and is listed as shared infrastructu
 What the code edges show:
 
 - **Stage 1 and stage 3 depend on each other.** The render engine needs the character engine and the character engine
-  needs the render catalogue (both manifests, rows 1 and 2). Stage 2 also needs stage 3. These are the only code edges
-  from an earlier stage to a later one. The planned order in 1.3 has none: there, every stage needs only earlier
-  stages.
-- **The opt-in engines are leaves.** No other engine imports Cycles or physics code; only `src/pipeline/` does. Both
-  manifests say `required: false`. Physics imports only the character engine and the look library. The character
+  needs the render runtime and catalogue (both manifests, rows 1 and 2). Stage 2 also needs stage 3, and stage 3 needs
+  the set anchors of stage 5. These are the only code edges from an earlier stage to a later one. The planned order
+  in 1.3 has none: there, every stage needs only earlier stages.
+- **The opt-in engines are leaves.** No other engine imports Cycles or physics code; only `src/pipeline/` and the
+  command-line tools in `src/cli/` do. Both manifests say `required: false`. Of the other engines, physics imports
+  only the character engine; from `src/core/` it uses the look library's material presets. The character
   engine does read data files kept under `src/engines/cycles/` (for example
   `src/engines/cycles/blender/identities.json`, named in `src/engines/character/identity.ts`).
 - **Stages 6, 7 and 8 already form a chain** (story needs audio; editing and QC need audio and story), as the planned
@@ -166,7 +167,7 @@ with the code users from section 1. Versions are from the registry.
 | Artefact graph, artefact index, asset registry | code: 3, 9; planned: 5 and 7 (registry `gltf-transform`, `polyhaven-textures-models`, `all-minilm-l6-v2-onnx`) | `src/core/generation/graph.ts`, `src/pipeline/artifact-index.ts`, `src/engines/character/system/asset-registry.ts` | Built for character assets. Stages 5 and 7 plan to register and select through it. |
 | Runner, cache and queue | `fae-in-repo-orchestration` 9; used by every render | `src/pipeline/runner.ts`, `src/pipeline/cache.ts`, `src/pipeline/queue.ts` | Content-hash keys decide re-renders. Any new input of a shot (a physics cache, a bake, an imported asset) must enter the key. |
 | glTF 2.0 | `gltf-2-spec` 1, 3, 5 | GLTFLoader/GLTFExporter in `src/`; `src/engines/character/system/gltf-import.ts` | The exchange format between Blender and Three.js. Known losses: more than 4 skin influences, dual-quaternion skinning (`gltf-2-spec` compatibility). |
-| Python environments | 20 candidates name Python, a venv, numpy, scipy, torch or bpy (stages 1, 2, 3, 4, 5, 6, 7, 8, 9) | production Python runs only inside Blender (the three folders above) | Every other Python tool is planned in its own venv (section 5.2). |
+| Python environments | 20 candidates name Python, a venv or conda environment, numpy, scipy, torch or bpy (stages 1, 2, 3, 4, 5, 6, 7, 8, 9) | production Python runs only inside Blender (the three folders above) | Every other Python tool is planned in its own venv (section 5.2). |
 | Resource cache | all 9 stages (30 resources) | `config/resources.json`, `scripts/fetch-resources.sh`, `tests/resources.test.ts` | Pinned by SHA-256, outside git, not read by `src/` (section 5.2). |
 
 ## 3. Resource to resource
@@ -236,7 +237,7 @@ found the libvmaf filter; the system `ffmpeg` has none).
 | `blender-compositor-oiio` (AA) | 8 | `blender-cycles` (AA) | Blender 5.0.1 |
 
 Most-needed entries: `blender-cycles` 15, `ffmpeg` 9, `threejs` 6, `transformers-js` 4, `playwright-chromium` 3,
-`llama-cpp` 3, `x264` 2, `libass-ass-format` 2.
+`llama-cpp` 3, `x264` 2, `libass-ass-format` 2, `flite` 2, `ffmpeg-static-build` 2.
 
 ### 3.2 External dependencies shared by several candidates
 
@@ -248,7 +249,7 @@ stages would share if those candidates were adopted.
 | numpy | 12 | 1, 2, 3, 4, 7, 8 | `openimageio`, `nvidia-flip`, `colour-science`, `anny-body-model`, `ict-facekit`, `libigl`, `garmentcode`, `mujoco`, `myosuite`, `nvidia-warp`, `ipc-toolkit`, `spacy` |
 | scipy | 5 | 1, 3, 4, 8 | `colour-science`, `libigl`, `garmentcode`, `myosuite`, `ipc-toolkit` |
 | torch | 3 | 1, 2, 3, 6 | `lpips`, `anny-body-model`, `chatterbox-tts` |
-| a Python version or venv | 10 | 1, 2, 4, 5, 6, 7, 8, 9 | `nvidia-flip`, `mitsuba-3`, `mujoco`, `infinigen`, `piper-tts`, `chatterbox-tts`, `montreal-forced-aligner`, `spacy`, `opentimelineio`, `reuse-tool` |
+| a Python version, venv or conda environment | 10 | 1, 2, 4, 5, 6, 7, 8, 9 | `nvidia-flip`, `mitsuba-3`, `mujoco`, `infinigen`, `piper-tts`, `chatterbox-tts`, `montreal-forced-aligner`, `spacy`, `opentimelineio`, `reuse-tool` |
 | onnxruntime (Node or Python) | 7 | 4, 6, 7, 8 | `myosuite`, `kokoro-82m-onnx`, `kokoro-js`, `whisper-base-en-onnx`, `piper-tts`, `dnsmos-p835`, `transformers-js` |
 | three-mesh-bvh | 2 | 2, 4 | `three-gpu-pathtracer`, `closed-chain-ik` |
 | a cloth simulator | 1 | 3, 4 | `garmentcode` |
@@ -403,11 +404,11 @@ stage should fetch its own copy:
 | Two ffmpeg binaries | 6, 8 | System 6.1.1 (`ffmpeg`) and the static 9.1 build (`ffmpeg-static-build`). A second binary must never replace the production encoder silently. Finding F4. |
 | Two versions of one library | 1, 5, 8 | `meshoptimizer` 1.3.0 downloaded, 1.1.1 in the lockfile; HarfBuzz 8.3.0 inside libass and 15.0.0 in `harfbuzzjs` (risk: layout and render drift apart); OpenColorIO 2.4.2 in Blender and 2.6.0 used for the check; MaterialX 1.39.3 in Blender, 1.39.6 on PyPI. |
 | Version pins that cannot share one environment | 1, 3, 4, 5 | `myosuite` needs mujoco<4 while the physics audit measured MuJoCo 4.1.0; `garmentcode` pins numpy<2; `infinigen` pins bpy 4.2.0 and Python 3.11 (a third Blender beside 5.0.1 and 4.5.17); `nvidia-flip` has a cp312 wheel only. |
-| Python beside TypeScript | all | 20 candidates need Python (section 2). The pipeline is TypeScript plus Blender-side Python; each Python tool needs its own pinned environment. |
+| Python beside TypeScript | all | 20 candidates need Python or a conda environment (section 2). The pipeline is TypeScript plus Blender-side Python; each Python tool needs its own pinned environment. |
 | One upgrade touches three stages | 6, 7, 8 | `transformers-js` is locked at 3.8.1 (npm latest 4.3.2). Kokoro, Whisper and the planned embeddings all load through it. |
 | glTF exchange limits | 3, 4, 5 | At most 4 skin influences and no dual-quaternion skinning in glTF (`gltf-2-spec`). Stage III Part III (skinning, correctives) and imported stage 5 assets are affected by it. |
 | GPU-only technologies | 2, 4 | `unreal-engine-5`, `nvidia-omniverse-rtx`, `physx-5` (GPU features), `nvidia-audio2face-3d` are rejected because the container has no GPU; `nvidia-warp` runs on CPU but publishes only CUDA performance. |
-| Earlier stages need a later one | 1, 2, 3 | The render and Cycles engines need the character engine, and the character engine needs the render catalogue (section 1.2). An interface change in either engine affects the other, and the planned order (1.3) does not show this. |
+| Earlier stages need a later one | 1, 2, 3, 5 | The render and Cycles engines need the character engine, and the character engine needs the render runtime and the set anchors of the catalogue (section 1.2). An interface change in either engine affects the other, and the planned order (1.3) does not show this. |
 | Every new shot input must enter the cache key | 2, 4, 5, 6, 9 | Physics caches, simulation bakes and imported assets change frames; the runner re-renders only when the content hash changes (`src/pipeline/cache.ts`; `blender-mantaflow-openvdb` futureIntegration). |
 | Stage lists differ between the two records | 1, 3, 4, 6, 8 | `config/resources.json` lists fewer stages than the registry for `rhubarb-lip-sync` and `ocio-config-aces`. The registry is authoritative. |
 
