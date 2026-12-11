@@ -1,7 +1,9 @@
 # Physics decision records
 
-Stage III Part I. Each record states the decision, the measured evidence and what would change it. **Status**
-values: accepted (for this engine, opt-in), proposed (needs the owner), superseded.
+Stage III Parts I (ADR-001 to ADR-009) and II (ADR-010 to ADR-014). Each record states the decision, the measured
+evidence and what would change it. **Status** values: accepted (for this engine, opt-in), proposed (needs the owner),
+superseded. "Accepted" is an engineering decision for the opt-in physics engine; it is not the owner's acceptance of
+Stage 2 or of any gate.
 
 | record | decision | status |
 | --- | --- | --- |
@@ -14,3 +16,8 @@ values: accepted (for this engine, opt-in), proposed (needs the owner), supersed
 | [ADR-007](ADR-007-collision.md) | fixed collision layers, two-sided masks, sensors, opt-in CCD | accepted |
 | [ADR-008](ADR-008-materials.md) | physical materials separate from visual presets, versioned, mapped | accepted |
 | [ADR-009](ADR-009-caching.md) | results cached by input fingerprint under `output/_physics/` | accepted |
+| [ADR-010](ADR-010-garment-fit.md) | garment contact as a quasi-static fit per pose on the skin surface (one height per particle, contacts as bounds); Rapier trimesh soft bodies and an own relaxation solver rejected | accepted (opt-in, disabled by default) |
+| [ADR-011](ADR-011-layer-order.md) | layer order from stated relations, then layer classes, never from mesh positions; same class without a relation refused | accepted (opt-in, disabled by default) |
+| [ADR-012](ADR-012-equipment-attachment.md) | one attachment contract for every worn part; seating per pose and jointed dynamics; who yields is stated | accepted (opt-in, disabled by default) |
+| [ADR-013](ADR-013-foot-anchoring.md) | time-windowed spherical ground anchors on planted feet, released by the animation's track; P02 and P10 unchanged | accepted (opt-in) |
+| [ADR-014](ADR-014-garment-modes-and-cache.md) | garment run modes (default disabled; production use refused until Part VI) and garment results stored by fingerprint | accepted (opt-in, disabled by default) |

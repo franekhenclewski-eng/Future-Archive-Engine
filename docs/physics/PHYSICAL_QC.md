@@ -1,4 +1,4 @@
-# Physical QC P01–P15
+# Physical QC P01–P15, garment QC G01–G13 and foot checks F01–F03
 
 `src/engines/physics/qc.ts`. These checks judge a simulation result. They are separate from the character gates
 C1–C15, which are unchanged and are not replaced by anything here.
@@ -40,3 +40,121 @@ the failure is reported:
 
 **C5 and C10 are not changed.** Their thresholds and definitions stay as Stage 2 left them. P02 and P13 are the
 physics-side counterparts that later parts will use for body–garment contact. They do not replace C5.
+
+## Stage III Part II: P01–P15 unchanged
+
+Part II adds two sets of checks beside P01–P15: the garment QC G01–G13 and the foot checks F01–F03. It replaces none
+of P01–P15 and changes none of their thresholds.
+
+- **Thresholds.** `QC_THRESHOLDS` is unchanged. Test "uses the existing thresholds, unchanged"
+  (`tests/physics-garment.test.ts`) asserts resting penetration 5 mm, transient penetration 20 mm, foot slide 10 mm,
+  cloth strain 5 % and cloth penetration 2 mm. Test "are those of Part I" (`tests/physics-feet.test.ts`) does the
+  same for the foot thresholds.
+- **One measurement extended, for a new kind of joint.** Part II adds joints that exist for a time window only
+  (`JointSchema.window`, used by the foot anchors; [FOOT_ANCHORING.md](FOOT_ANCHORING.md)). P04 (joint integrity) now
+  measures such a joint only inside its window, against the anchor made when it begins (`jointMetrics()` in
+  `src/engines/physics/qc.ts`). Measured against its authored anchor for the whole run, a step's anchor had read as
+  300 mm of "separation" (implementing session). Joints without a window are measured as before; the 5 mm limit is
+  unchanged.
+- **P10 is unchanged.** It compares every low, slow sample of a foot with the first one. That is right for a standing
+  pose and reads a whole stride as sliding: in the step case P10 fails with 300 mm in the unanchored and in the
+  anchored run ([benchmarks/feet.json](benchmarks/feet.json), `cases[foot-step].runs[].P10`). F02 measures the same
+  drift stance by stance, beside P10.
+
+## Status values of the three sets
+
+| set | code | statuses |
+| --- | --- | --- |
+| P01–P15 | `src/engines/physics/qc.ts` | pass, warn, fail, n/a |
+| G01–G13 | `src/engines/physics/garment/qc.ts` | pass, fail, not-measured, not-applicable, experimental |
+| F01–F03 | `src/engines/physics/foot-run.ts` (`footChecks()`) | pass, fail, not-applicable |
+
+Meaning of the Part II statuses:
+
+- **pass**: measured, within the threshold. Only pass is a pass.
+- **fail**: measured, beyond the threshold.
+- **not-measured**: the check exists, but this run has no data for it (for example G13 when every pose was solved
+  once).
+- **not-applicable**: nothing of that kind in the scene (for example G10 without equipment).
+- **experimental**: measured, but there is no accepted threshold yet. Reported with its value, never counted as a
+  pass.
+
+A check that did not run is never a pass. A vitest test that is skipped (for example the re-runs on real exports in
+`tests/physics-garment-regressions.test.ts` when `output/_physics/dressed/` is absent, as in CI) is not a pass either.
+
+## Garment QC G01–G13
+
+`garmentQc()` in `src/engines/physics/garment/qc.ts` judges one garment solve (one pose of one dressed character). It
+is part of every garment result ([CACHE_AND_FINGERPRINTS.md](CACHE_AND_FINGERPRINTS.md)). Its thresholds are existing
+ones, unchanged: Stage 2 C5 (2 mm, 2 % of the covered vertices per item per pose; `C5_FRACTION_LIMIT` 0.02) and P13
+(2 mm; `GARMENT_QC_THRESHOLDS.clothPenetrationM` = `QC_THRESHOLDS.clothPenetration`).
+
+| id | check | measured | pass | other statuses |
+| --- | --- | --- | --- | --- |
+| G01 | numerical validity | non-finite output coordinates | none | fail if any |
+| G02 | solve converged and settled | per garment: relaxation converged; last coarse-face correction | relaxation at its tolerance and no correction above 0.1 mm left | fail otherwise |
+| G03 | cloth–body penetration | deepest cloth particle inside the body after the fit, where the body leaves room | ≤ 2 mm (P13) | fail above; not-applicable with no garment |
+| G04 | cloth between body parts with no room | particles in confined zones or where two body parts overlap | none | experimental when any: no accepted limit, the cloth cannot make room the body does not leave (Part III) |
+| G05 | skin through cloth (C5) | the Stage 2 `pokeThrough` checks after the fit | every item ≤ 2 % of its covered vertices beyond 2 mm | fail if any item is above; not-applicable when nothing is covered |
+| G06 | inner layer through outer (C5) | the Stage 2 layer checks (`<inner>.under.<outer>`) after the fit | every pair ≤ 2 % | fail if any pair is above; not-applicable when nothing is covered |
+| G07 | no C5 gate made worse | C5 checks that passed before the fit | all still pass | fail if one fails after |
+| G08 | vertex counts not increased | skin through cloth, skin inside, inner layer through outer: vertex counts before and after | no count rises | experimental when one rises: no accepted limit below the C5 gates |
+| G09 | edge strain against the skinned garment | p95 and largest strain of the solved cloth against its skinned shape | — | always experimental when cloth was solved; not-applicable otherwise. P12 (5 %) measures strain against rest length in a simulation, a different quantity |
+| G10 | equipment penetration | deepest point of a seated part in cloth or skin | ≤ 2 mm (Stage 2 tolerance) | fail above; not-measured without seating; not-applicable without equipment |
+| G11 | equipment lift within its limit | lift each part needs | ≤ the part's `allowedMotion.maxLiftM` | fail when a part needs more; not-measured / not-applicable as G10 |
+| G12 | uncovered skin inside a garment | the Stage 2 report-only measure `contactInside`, before and after | none before and after | experimental when any: no Stage 2 gate (a hand at a hip can be resolved; a wrist inside a cuff opening is not penetration of the cloth) |
+| G13 | repeatable | state hashes of two solves of one input | identical | fail if different; not-measured when solved once |
+
+Tests (`tests/physics-garment.test.ts`, describe "garment QC"):
+
+- "uses the existing thresholds, unchanged";
+- "never counts what it did not measure as a pass": a solve without seating and without a repeat reports G10, G11 and
+  G13 as not-measured and G09 as experimental; the statuses add up to the 13 checks and pass is fewer than 13;
+- "fails when the solve is switched off and the defect stays": G05 and G06 fail;
+- "a repeated solve is checked, and a different second state fails" (G13).
+
+**Measured on the generated characters.** [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json),
+`runs[].poses[].qc`: five characters, seven poses each, validation mode with `--repeat` (35 poses).
+
+| check | pass | fail | experimental | not-applicable |
+| --- | --- | --- | --- | --- |
+| G01, G02, G03, G07, G13 | 35 each | 0 | 0 | 0 |
+| G04 | 22 | 0 | 13 | 0 |
+| G05 | 34 | 1 (e2e-03 `reach`, collar: 2.81 % → 2.25 % against 2 %) | 0 | 0 |
+| G06 | 34 | 1 (e2e-02 `sit`, inner layer through outer: 6.92 % → 2.07 % against 2 %) | 0 | 0 |
+| G08 | 12 | 0 | 23 | 0 |
+| G09 | 0 | 0 | 35 | 0 |
+| G10, G11 | 14 each | 0 | 0 | 21 each |
+| G12 | 0 | 0 | 35 | 0 |
+
+- Two poses fail. Both are remaining C5 failures, judged by the unchanged Stage 2 measurement
+  ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md), [MULTI_LAYER_CLOTHING.md](MULTI_LAYER_CLOTHING.md)).
+  C5 remains a Stage 2 technical failure; not all Stage 2 quality gates pass.
+- The experimental counts are reports, not passes. G12 is experimental in all 35 poses: skin inside a garment is
+  reported with its depth, and the fit does not move skin. The cuff case on e2e-01 (hand skin inside the cuff
+  opening) is NOT claimed fixed: in `present` 10 vertices, 39.24 mm deepest as exported, and 11 vertices, 39.34 mm
+  after (`contact.before` / `contact.after`, `male_casualsuit02.contactInside`).
+- Tests that read these values: `tests/physics-garment-regressions.test.ts`, "every pose converged and solved twice to
+  the same state (G13); nothing was skipped", "remaining failure 1 (collar): e2e-03 reach 2.81 % → 2.25 % against 2 %
+  — improved, still failing, G05 fails" and "remaining failure 2 (inner layer through outer): e2e-02 sit 6.92 % →
+  2.07 % against 2 % — still failing, G06 fails".
+
+## Foot checks F01–F03
+
+`footChecks()` in `src/engines/physics/foot-run.ts` judges the feet of a simulated world against what the animation
+says they do. They stand beside P02 and P10 and use their thresholds (`QC_THRESHOLDS.restingPenetration` 5 mm,
+`QC_THRESHOLDS.footSlide` 10 mm). Details: [FOOT_ANCHORING.md](FOOT_ANCHORING.md).
+
+| id | check | measured | pass | other statuses |
+| --- | --- | --- | --- | --- |
+| F01 | sole under the ground | sole penetration at the end of the run, and the deepest | at the end ≤ 5 mm (the P02 limit) | fail above |
+| F02 | drift within a stance | largest horizontal drift of a sole within a stance | ≤ 10 mm (the P10 limit) | fail above |
+| F03 | released foot follows the animation | where the animation has a foot above the contact height: horizontal distance from its track, and its lowest height while the track is above 2 cm | ≤ 10 mm from the track and above the ground | fail otherwise; not-applicable when no foot leaves the ground |
+
+- In the committed [benchmarks/feet.json](benchmarks/feet.json) F01–F03 are computed for the two step cases
+  (`cases[].checksAnchored`): the released step passes all three (F02 0.57 mm; F03 0.14 mm from the track, lowest
+  20.12 mm while the track is above 2 cm); the never-released step fails all three (F01 31.45 mm at the end, F02
+  24.12 mm, F03 304.18 mm from the track). For the four generated bodies the file holds P02 and P10, not F01–F03.
+- Tests (`tests/physics-feet.test.ts`, describe "release"): "a foot the animation lifts is let go, follows its track
+  and is anchored again where it lands", "an anchor that is never released holds the foot back, and every check says
+  so" and "F03 is not applicable, not passed, when no foot leaves the ground".

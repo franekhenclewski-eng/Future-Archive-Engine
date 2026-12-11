@@ -1,36 +1,90 @@
-# Stage III roadmap (proposed after Part I)
+# Stage III roadmap
 
 **Reconciled with** [STAGE3_DEPENDENCIES.md](../character-system/STAGE3_DEPENDENCIES.md) (S3-1 to S3-9).
 
-**What Part I does and does not resolve.** Part I builds the physical foundation those items need. It resolves
-none of them: each stays open until its own regression tests pass without a limit change
-([STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md)).
+**Status of this plan.** Part I proposed this roadmap. The owner's Part II request allowed it to be accepted as the
+working engineering plan, and it is used as such. That does not approve any later Part for implementation: each Part
+starts only with the owner's approval.
 
-**Proposal only.** The order below is a proposal for the owner. Nothing in it is approved.
+**What a Part resolves.** A Part builds what an S3 item needs. An item stays open until its own regression tests
+pass without a limit change ([STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md)).
 
-## Part II — Body–garment contact and garment layers (S3-2, S3-3, S3-4)
+## Progress
 
-**Builds on:**
-- the cloth adapter;
-- the character proxies;
-- P02/P13.
+| Part | scope | S3 items | status | commit |
+| --- | --- | --- | --- | --- |
+| I | physical foundation: solver adapter, cloth adapter, character proxies, physical QC | — (foundations) | done; resolves no S3 item | `0e46a1e` |
+| II | garment–body contact, garment layers, equipment attachment, foot anchoring | S3-2, S3-3, S3-4 | done as an opt-in engine, disabled by default; **two C5 checks still fail** | `f9dfa6f` |
+| III | body deformation corrections and skinning | S3-1 | **next; NOT started; needs the owner's approval** | — |
+| IV | animation integration and dynamic grasp | S3-5, S3-6 | not started | — |
+| V | facial interaction and hair dynamics | S3-7, S3-8 | not started | — |
+| VI | production integration and a second solver | S3-9 | not started | — |
 
-**Work:**
-- **Collision bodies.** Build a per-pose collision body from the generated skin. Capsules are too coarse for a
-  2 mm clearance, so this needs a convex decomposition or a signed-distance proxy of the skinned mesh.
-- **Pose-time contact correction.** Push garment vertices outside the posed body, with a clearance, then judge the
-  result by the existing C5 measurement, unchanged.
-- **Layer resolve per pose.** Inner garments are pushed inside outer ones (S3-3).
-- **Skinned or offset attachment** of rigid equipment (S3-4, the 3.1 mm wrist device).
-- **Planted-foot anchors** for the pose-holding ragdoll: this fixes the P02/P10 failures recorded in
-  [CHARACTER_PHYSICS.md](CHARACTER_PHYSICS.md).
+## Part I — Physical foundation (done)
 
-**Gate:** the C5 steps of the e2e runs and Addendum T cases 3–8, with no limit change.
+- **Commit:** `0e46a1e`.
+- **Built:** the Rapier solver adapter, the cloth adapter, character proxies and physical QC P01–P15.
+- **Resolved:** none of S3-1 to S3-9. It found two QC failures of its own on the pose-holding ragdoll: P02 on three
+  bodies and P10 on one ([CHARACTER_PHYSICS.md](CHARACTER_PHYSICS.md)).
 
-## Part III — Deformation correctives (S3-1)
+## Part II — Body–garment contact and garment layers (done as opt-in)
+
+- **Commit:** `f9dfa6f`.
+- **Mode:** opt-in, `disabled` by default. `production-opt-in` is refused while
+  `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false ([FEATURE_FLAGS.md](FEATURE_FLAGS.md)).
+- **Evidence:** [PART2_IMPLEMENTATION_REPORT.md](PART2_IMPLEMENTATION_REPORT.md),
+  [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md), [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md).
+
+**Planned work and what was built.**
+
+| planned in Part I | built in Part II | measured result (source) |
+| --- | --- | --- |
+| Collision bodies from the generated skin (convex decomposition or a signed-distance proxy) | the posed skin itself as a triangle-mesh collision surface (BVH, angle-weighted pseudo-normals), 18 anatomical regions ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)) | see the next row |
+| Pose-time contact correction, judged by the unchanged C5 | the quasi-static garment fit ([ADR-010](adr/ADR-010-garment-fit.md)) | failing C5 gate checks 27 as exported → 2 after the fit, 5 characters × 7 poses ([garment-regressions.json](benchmarks/garment-regressions.json)) |
+| Layer resolve per pose (S3-3) | explicit layer relations and a layer planner ([MULTI_LAYER_CLOTHING.md](MULTI_LAYER_CLOTHING.md), [ADR-011](adr/ADR-011-layer-order.md)) | e2e-02 inner layer through outer: 3 failing checks → 1 (`sit` 6.92 % → 2.07 %, limit 2 %) |
+| Attachment of rigid equipment (S3-4) | the equipment contract and seating ([EQUIPMENT_ATTACHMENT.md](EQUIPMENT_ATTACHMENT.md), [ADR-012](adr/ADR-012-equipment-attachment.md)) | wrist device in `present`: 1 vertex 3.15 mm → clear; belt radio clear in 7 poses |
+| Planted-foot anchors for P02/P10 | windowed spherical ground joints ([FOOT_ANCHORING.md](FOOT_ANCHORING.md), [ADR-013](adr/ADR-013-foot-anchoring.md)) | with anchors no P check fails on the 4 bodies; P02 0.12–0.19 mm, P10 0.9–1.1 mm ([feet.json](benchmarks/feet.json)) |
+
+**Gate.** The Part I plan set this gate: the C5 steps of the e2e runs and Addendum T cases 3–8, with no limit
+change. The gate is **not met in full**:
+
+- **e2e-03 `reach` collar:** 2.81 % → 2.25 % against 2 %, still FAIL (G05).
+- **e2e-02 `sit` inner layer through outer:** 6.92 % → 2.07 % against 2 %, still FAIL (G06).
+- **Addendum T case 3** (skin–skin contact in `sit` and `reach`) is counted inside C10 and stays with Part III.
+- **Addendum T case 4** (cuff contact) is not fixed: the fit does not move skin.
+- **Addendum T case 6** (e2e-02 collar) has no dedicated test: NOT VERIFIED.
+- **No renderer** draws the fitted garments: S3-2, S3-3 and S3-4 are NOT VERIFIED in a render (Part VI).
+
+Limits were not changed. C5 is still judged by the Stage 2 definition (2 mm, 2 % of covered vertices per item per
+pose). The case-by-case table is in the
+[Part II section of the handover reconciliation](STAGE2_HANDOVER_RECONCILIATION.md#stage-iii-part-ii).
+
+**Left for later Parts.** From section 21 of the [implementation report](PART2_IMPLEMENTATION_REPORT.md#21-deferred-work):
+
+| item | status | waits for |
+| --- | --- | --- |
+| Confined zones (e2e-02 `sit` layer); C10 | DEFERRED | Part III |
+| Temporal coherence of the fit between frames (pose-sequence pop 16.11 mm, an experimental metric, [garment.json](benchmarks/garment.json) g6) | DEFERRED | Part IV |
+| Release on a pulling force (`pullFraction`, reserved); dynamic grasp | DEFERRED | Part IV |
+| Walking or running on a generated ragdoll | NOT VERIFIED | Part IV |
+| Fitted garments in Three.js, Blender or Cycles; production use | DEFERRED | Part VI |
+| e2e-03 `reach` collar (sideways motion in the fit) | FAIL | not scheduled in any Part yet |
+| General cloth self-collision; a dynamic garment solve | DEFERRED | not scheduled in any Part yet |
+| Determinism across machines | NOT VERIFIED | a second machine |
+
+## Part III — Deformation correctives (S3-1) — next, not started
+
+**Not started. It needs the owner's approval.** The recommendation for the owner's decision is in section 24 of the
+[implementation report](PART2_IMPLEMENTATION_REPORT.md#24-recommended-next-step-for-part-iii).
 
 - **Correctives.** Pose-space corrective shapes or helper bones per joint region, judged by C10 unchanged.
 - **Skinning mode.** DQS stays opt-in (decision D3). Correctives are made for one skinning mode, chosen by the owner.
+  Part II made no skinning decision.
+- **Addendum T case 3** (skin–skin contact in `sit` and `reach`), inside C10.
+- **Inputs from Part II.** The posed body surface and its regions are available as data. The e2e-02 `sit` layer
+  failure is a body-side lack of room (reported by G04); whether correctives change it is NOT VERIFIED.
+- **Regression gate from Part II.** Re-run the garment engine on the five characters in validation mode. Failing C5
+  checks must not rise above the 2 recorded in [garment-regressions.json](benchmarks/garment-regressions.json).
 
 ## Part IV — Animation layer and dynamic grasp (S3-5, S3-6)
 
@@ -39,6 +93,11 @@ none of them: each stays open until its own regression tests pass without a limi
 - **Arm IK** to grip frames with approach and release. The existing grasp solver stays the source of grip frames.
 - **Physics blending** of animation: an active ragdoll driven by clip targets, built on the force-based motors of
   Part I.
+- **From Part II:**
+  - temporal coherence of the garment fit (warm start or filter);
+  - foot release on a pulling force (`pullFraction`);
+  - the hand-held attachment regions, which are an interface only today;
+  - foot anchors on walking and running ragdolls.
 
 ## Part V — Face and hair (S3-7, S3-8)
 
@@ -49,6 +108,9 @@ none of them: each stays open until its own regression tests pass without a limi
 ## Part VI — Production integration (S3-9) and second solver
 
 - **Dressed cast** in the production renderers, after S3-1 to S3-3 for bent poses.
+- **Fitted garments in a renderer.** A renderer reads the Part II result through its conversion layer. Writing a
+  posed correction back into a skinned Blender mesh needs the inverse of its skinning. Until this Part,
+  `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` stays false.
 - **Jolt adapter** behind `SolverAdapter`, compared scenario by scenario ([TECHNOLOGY_AUDIT.md](TECHNOLOGY_AUDIT.md)).
 - **Offline biomechanics** evaluation with MuJoCo, if the owner wants muscle-level motion.
 

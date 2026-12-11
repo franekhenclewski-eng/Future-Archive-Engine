@@ -164,6 +164,30 @@ adapter (Rapier deterministic-compat), with input fingerprints, checkpoints, a c
 materials mapped from the visual presets, the physical QC P01–P15, benchmarks A–F and character proxies and ragdolls
 read from generated bodies. See [physics/README.md](physics/README.md).
 
+Stage III Part II (engine 0.2.0) adds garment–body contact, still opt-in. The garment engine is `disabled` by default
+and production use is refused ([physics/FEATURE_FLAGS.md](physics/FEATURE_FLAGS.md)):
+
+- `garment/` — the garment engine. `contracts.ts` (body collision, garment, layer relation, equipment attachment, foot
+  contact, contact diagnostic, modes), `mesh.ts` and `body-surface.ts` (BVH and the posed skin with signed distance),
+  `regions.ts` (18 anatomical regions), `materials.ts` (eight fabric presets), `layers.ts` (layer order),
+  `fit.ts` (the quasi-static garment fit), `dressed.ts` and `dressed-solve.ts` (dressed exports, one pose solved),
+  `measure.ts` (the Stage 2 C5 measurement, same definition), `equipment.ts` and `surface-part.ts` (worn parts),
+  `render-binding.ts` (render mesh bound to the simulation mesh), `modes.ts` (run modes), `fingerprint.ts`,
+  `run.ts` (a garment run and its result store under `output/_physics/garment/`), `qc.ts` (G01–G13), `convert.ts`
+  (the only place that knows a renderer's axes), `bench.ts`, `diagnostics.ts` (before/after pictures) and
+  `synthetic.ts` (a synthetic dressed character for tests).
+- `foot-contact.ts` — foot states and time-windowed ground anchors on a world spec; `foot-run.ts` — original against
+  anchored runs and the foot checks F01–F03.
+- `blender/export_dressed.py` — exports a dressed character in its reference poses (Blender, read-only on the
+  character; `npm run physics -- dressed`).
+
+Data flow: dressed export (`fae.physics.dressed-poses/1`) → `runDressed()` → one result per pose
+(`fae.physics.garment-result/1`, rig space) → `toRenderer()`. No renderer consumes the result yet (Part VI). The
+garment engine is run only by its CLI (`src/cli/physics.ts`). In the production folders only the engine registry
+(`src/pipeline/engines.ts`) imports anything of the physics engine, and only its manifest
+(`tests/physics-garment-pipeline.test.ts`, "no production code reaches the garment engine").
+See [physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md).
+
 ### `src/engines/audio`
 DSP primitives → procedural SFX library (`sfx.ts`) → music cue generator (`music.ts`) → narration (`narration.ts`,
 TTS adapters in `tts/`) → `mixer.ts` (placement, auto footsteps, ducking, iterative loudness normalisation,

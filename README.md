@@ -110,6 +110,14 @@ npx tsx src/cli/character.ts describe "a tall, slim man with long arms" --id=my-
 npx tsx src/cli/character.ts generate config/characters/benchmark/bench-03-average-intermediate.json --repeat
 ```
 
+Resources prepared for later roadmap stages (not used by any film; see
+[docs/resources/RESOURCE_REGISTRY.md](docs/resources/RESOURCE_REGISTRY.md)):
+
+```bash
+scripts/fetch-resources.sh --list     # the pinned downloads of config/resources.json, sizes and licences
+scripts/fetch-resources.sh            # download them into assets/cache/resources/ (git-ignored), SHA-256 verified
+```
+
 `produce --yes` records the script approval for the current spec. Approvals are a human decision: use it only
 when you have reviewed the script yourself.
 
@@ -186,4 +194,6 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTUR
 - [docs/RENDER_BASELINE.md](docs/RENDER_BASELINE.md) — reference scene suite: both backends, settings, timings, memory
   (history in `docs/benchmarks/history.jsonl`)
 - [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md) — foot slide measurement, contact model 2, open items
+- [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) — the nine global stages, their status and the mapping to the
+  internal stages; resources audited for them: [docs/resources/RESOURCE_REGISTRY.md](docs/resources/RESOURCE_REGISTRY.md)
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/TESTING.md](docs/TESTING.md), [docs/CONFIGURATION.md](docs/CONFIGURATION.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md), [CHANGELOG.md](CHANGELOG.md)

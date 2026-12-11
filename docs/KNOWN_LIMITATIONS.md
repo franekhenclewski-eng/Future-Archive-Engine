@@ -1,4 +1,4 @@
-# Known limitations (rendering, look library, animation)
+# Known limitations (rendering, look library, animation, physics)
 
 Open items after Part 2, with where they are measured. Items marked **approval** need a decision by the owner
 because they change delivered films.
@@ -104,3 +104,45 @@ because they change delivered films.
 - Cycles preview frames of the reference scenes take 22–75 s to render plus 2–85 s of scene build each on 4 vCPU (CPU
   only), 1.05–2.57 GB peak RSS; a per-light diagnostic run of one shot is 5–7 Cycles renders
   ([REFERENCE_SCENES.md](REFERENCE_SCENES.md)). `lookref --reuse-cycles` skips Cycles when only Three.js changed.
+
+## Physics: garment–body contact (Stage III Part II, opt-in)
+
+The physics engine and its garment engine are opt-in and disabled by default. No production render, approved project
+or ARCHIVE 001–003 uses them, so none of the items below affects a delivered film. Stage 2 is not accepted; C5 and
+C10 remain technical failures; C7, C11 and C15 are not accepted. Measurements:
+[physics/benchmarks/garment-regressions.json](physics/benchmarks/garment-regressions.json) and
+[physics/benchmarks/garment.json](physics/benchmarks/garment.json).
+
+- **Two C5 failures remain after the fit**, judged by the unchanged Stage 2 measurement (2 mm; 2 % of the covered
+  vertices per item per pose):
+  - e2e-03 `reach`, collar: `female_casualsuit01.reach.pokeThrough` 2.81 % as exported → 2.25 % after: FAIL (G05).
+    A garment particle moves only along the normal of its own skin; a collar particle framed on the shoulder cannot
+    move sideways away from the neck.
+  - e2e-02 `sit`, inner layer through outer: `female_sportsuit01.under.male_worksuit01.sit` 6.92 % → 2.07 %: FAIL
+    (G06). The thigh folded against the trunk leaves less room than the two layers' thicknesses; the zone is
+    reported (G04, experimental). The room belongs to the body: Part III correctives.
+  ([physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md))
+- **Quasi-static fit.** Each pose is solved on its own, with no time integration. In the g6 sequence (9 blended
+  frames) a garment particle moves up to 16.11 mm more between frames than its input (`cases[g6-sequence].popM`;
+  experimental metric, no threshold). Animation needs a warm start or a filter: DEFERRED to Part IV
+  ([physics/adr/ADR-010-garment-fit.md](physics/adr/ADR-010-garment-fit.md)).
+- **Self-collision** is handled only between sheets over two facing body parts. A fold over a fold of the same sheet is
+  not simulated: DEFERRED.
+- **No renderer consumes the result.** The garment result is positions in the rig's space, converted for Three.js,
+  Blender and Cycles by `src/engines/physics/garment/convert.ts`. No production renderer reads it; writing a posed
+  correction back into a skinned Blender mesh needs the inverse of its skinning. DEFERRED to Part VI; NOT VERIFIED in
+  a renderer. `production-opt-in` is refused until then ([physics/FEATURE_FLAGS.md](physics/FEATURE_FLAGS.md)).
+- **Cuff case not fixed.** On e2e-01 the hand skin inside the cuff opening (`contactInside`, a Stage 2 report-only
+  measure) is not changed by the fit, which does not move skin: in `present` 10 vertices, 39.24 mm deepest as
+  exported, 11 vertices, 39.34 mm after. Reported as experimental (G08, G12), NOT claimed fixed.
+- **Cost.** A pose takes 211–1291 ms on average per benchmark case on 4 CPUs (two solves per pose for the
+  repeatability check, measurement and QC included); peak RSS 323–353 MB
+  ([physics/BENCHMARKS.md](physics/BENCHMARKS.md)).
+- **Foot anchoring** was measured on standing pose-holding ragdolls (four generated bodies) and on a synthetic step.
+  Walking or running on a generated ragdoll: NOT VERIFIED. Release on a pulling force (`pullFraction`) is reserved and
+  not enforced: DEFERRED to Part IV ([physics/FOOT_ANCHORING.md](physics/FOOT_ANCHORING.md)).
+- **Equipment.** Hand-held parts are an interface only (no dynamic grasp until Part IV); `kinematic` and
+  `transform-driven` mounts are not simulated ([physics/EQUIPMENT_ATTACHMENT.md](physics/EQUIPMENT_ATTACHMENT.md)).
+- **Determinism** is tested on one machine. Equality of results across machines: NOT VERIFIED.
+- **Results do not survive the container.** Garment results and dressed exports live under `output/`; a new container
+  solves again, and the re-run tests on real exports are SKIPPED without them (as in CI).

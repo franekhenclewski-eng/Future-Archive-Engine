@@ -5,10 +5,21 @@ shared record, graph and domain interface are described in
 [UNIVERSAL_GENERATION_ARCHITECTURE.md](UNIVERSAL_GENERATION_ARCHITECTURE.md); integrity rules in
 [GENERATION_INTEGRITY_ADAPTATION.md](GENERATION_INTEGRITY_ADAPTATION.md).
 
-**About the stage plan.** The brief describes a nine-stage FAE plan. The repository has no document of it:
-`docs/ROADMAP.md` lists releases v0.1–v0.x, and stages appear only as "Stage 1", "Stage 2" and "Stage 3" in the
-character documents. The mapping below follows the brief's preliminary mapping, checked against code dependencies.
-It cannot be checked against Stages 8–9, which are not described anywhere in the repository.
+**About the stage plan.** The nine-stage FAE plan is now recorded in [GLOBAL_ROADMAP.md](GLOBAL_ROADMAP.md). This
+file was written before it, in internal Stage 2 Part III, and keeps its own stage numbers: its Stages 2–7 are one
+lower than the global ones, its Stage 1 covers global stages 1 and 2, and its "8–9" is global stage 9. The rest of
+this file is unchanged. Read its stage numbers with this table:
+
+| Stage in this file | Global stage ([GLOBAL_ROADMAP.md](GLOBAL_ROADMAP.md)) |
+|---|---|
+| 1 | 1 Visual & Rendering and 2 Rendering Engine Evaluation (the audio engine named "Stage 1" here is global 6; composition and delivery are global 8) |
+| 2 | 3 Character & Anatomy |
+| 3 | 4 Physics & Animation (internal Stage III) |
+| 4 | 5 Assets & Environment |
+| 5 | 6 Audio & Cinematic Effects |
+| 6 | 7 Story & Content Generation |
+| 7 | 8 Post-Production & Delivery |
+| 8–9 | 9 Production Orchestration & Optimization (distribution also touches global 8) |
 
 ## Ownership
 

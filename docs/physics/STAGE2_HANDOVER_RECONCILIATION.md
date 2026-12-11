@@ -1,7 +1,8 @@
 # Stage 2 Part V handover reconciliation
 
 Stage III Part I. This document reconciles the Stage 2 Part V handover with the physical foundation built in this
-part.
+part. What Part II changed is in the section "Stage III Part II" at the end; the Part I sections are kept as
+written.
 
 **Summary.** Part I resolves none of the Stage 3 dependencies S3-1 to S3-9. It builds the solver, the contracts, the
 physical QC and a measured character model that the later parts need. Every S3 item stays open until its own
@@ -90,3 +91,99 @@ measurements, not Stage 2 gates:
 | 15 | deterministic storyboard | repeat judged by decoded pixels | yes | — | — | `storyboard` |
 
 No case above is claimed fixed by Part I. Cases 1–6, 8–11 still fail or are only reported, as in Stage 2.
+
+## Stage III Part II
+
+Part II (commit `f9dfa6f`, on top of Part I `0e46a1e`) built the garment–body contact engine: a per-pose garment fit
+on the posed skin, explicit layer order, equipment attachment and foot anchoring. It is opt-in and disabled by
+default. Full results: [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md),
+[PART2_IMPLEMENTATION_REPORT.md](PART2_IMPLEMENTATION_REPORT.md),
+[PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md).
+
+**Summary.**
+
+- Part II changes the technical status of S3-2, S3-3 and S3-4 only, and only where it has measured evidence.
+- It resolves none of them for production: no renderer draws the fitted garments (Part VI).
+- It also changes the status of the Part I physical QC failures P02 and P10.
+- Every other S3 item keeps its Part I status.
+- Stage 2 is still not accepted and not frozen.
+
+### What Part II changed
+
+Measured in validation mode on the five generated e2e characters in seven poses, with the Stage 2 C5 definition and
+limits unchanged (2 mm, 2 % of covered vertices per item per pose). GR is
+[benchmarks/garment-regressions.json](benchmarks/garment-regressions.json); FT is
+[benchmarks/feet.json](benchmarks/feet.json). Tests are in `tests/physics-garment-regressions.test.ts` unless named.
+
+| Stage 2 finding | dependency | as exported (Part II measurement) | after Part II | test | Part II status |
+| --- | --- | --- | --- | --- | --- |
+| Skin through garment in bent poses (upper arm, neck, collar) | S3-2 | 24 failing skin-through-cloth checks over 35 poses; e2e-02 `stand` worksuit 12 of 145 vertices, 20.95 mm | 1 failing: e2e-03 `reach` collar 2.25 % (limit 2 %) | 'C5 gate checks failing: 27 as handed over, 2 after the fit — and those two are recorded as failing'; 'remaining failure 1 (collar): e2e-03 reach 2.81 % → 2.25 % against 2 % — improved, still failing, G05 fails' | **open — improved, not resolved** |
+| e2e-03 hand into the garment hip in `stand` | S3-2 | `contactInside` 149 vertices, 8.68 mm; C5 check 4.49 % FAIL | `contactInside` 1 vertex, 3.28 mm (G12, experimental); C5 1.12 % pass | 'hip and sleeve pokes on e2e-03 (stand): failing as handed over, passing after' | passes C5 in the opt-in engine |
+| Inner garment through outer | S3-3 | e2e-02: 3 failing checks (`stand`, `sit`, `present`); `sit` 117 of 1691 vertices, 36.80 mm (6.92 %) | 1 failing: `sit` 35 of 1691, 35.04 mm (2.07 %, limit 2 %) | 'remaining failure 2 (inner layer through outer): e2e-02 sit 6.92 % → 2.07 % against 2 % — still failing, G06 fails' | **open — improved, not resolved** |
+| Rigid equipment on skinned surfaces | S3-4 | wrist device in `present`: 1 vertex, 3.15 mm into the suit; belt radio clear in 7 poses | wrist device clear; radio clear in 7 poses, never lifted | 'wrist device in `present` (e2e-01-field): 1 vertex 3.15 mm in the suit as handed over, clear after'; 'belt radio (e2e-01-field): clear in all seven poses, before and after, and never lifted off its seat' | **technical fix measured, opt-in**; not drawn in production (S3-9) |
+| Pose-holding ragdoll feet (Part I P02, P10) | — (Part I QC) | P02 fails on 3 bodies (resting 5.16 mm); P10 fails on e2e-03 (12.5 mm, 3.09 mm/s) | with anchors no P check fails on any of the 4 bodies (P02 0.12–0.19 mm, P10 0.9–1.1 mm) | 'P02 failed on three bodies and P10 on one as handed over; with anchors no P check fails on any'; `tests/physics-feet.test.ts` P02 and P10 regressions | **pass with anchors** (opt-in); thresholds unchanged |
+
+The Part II measurement does not reproduce every Stage 2 count exactly: the `sit` layer case is 117 vertices here
+and 124 in Stage 2 (36.80 mm against 36.8 mm); the armpit case in `stand` is 41 here and 39 in Stage 2; the cuff case
+is 10 vertices in `present` here and 15 in Stage 2. The hip case (149) matches the lower end of the Stage 2 range
+149–168. The reason for the differences is not recorded in the Part II sources.
+
+### C5 after Part II
+
+- **Still a Stage 2 technical failure.** Failing C5 gate checks: 27 as exported → 2 after the fit (GR).
+- **The two that remain:** e2e-03 `reach` collar, 2.25 % against 2 %, and e2e-02 `sit` inner layer through outer,
+  2.07 % against 2 %.
+- **Unchanged measure.** The definition and both limits are unchanged; no new C5 measure was introduced. The fit's
+  pseudo-normal sign is not used to judge C5.
+- **Opt-in engine only.** The improvement exists in the opt-in garment engine only. No Stage 2 run, production render
+  or approved project uses the fitted garments.
+
+### C10 after Part II
+
+- **Unchanged.** It remains a Stage 2 technical failure: 18/24 poses on four runs, 20/24 on one. It was not
+  re-measured.
+- **Nothing in Part II touches it.** Part II does not deform the body, does not touch skinning and does not enable
+  DQS. `git diff 0e46a1e f9dfa6f -- src/engines/character` is empty.
+- **Where it waits.** C10 waits for S3-1 (Part III). The e2e-02 `sit` layer failure is also a body-side lack of room,
+  reported by G04.
+
+### Addendum T cases, Part II
+
+Cases 1–3 and 9–15 are unchanged from the Part I table above.
+
+| # | case | Part II test | value as exported → after | status |
+| --- | --- | --- | --- | --- |
+| 4 | cuff contact, e2e-01 and e2e-01-field | 'cuff contact on e2e-01 (hand skin inside the cuff, a Stage 2 report-only measure) is not claimed fixed' | e2e-01 `present` `contactInside` 10 vertices, 39.24 mm → 11, 39.34 mm; C5 passes before and after | executable; **not fixed** (the fit does not move skin) |
+| 5 | hip contact, e2e-03 | 'hip and sleeve pokes on e2e-03 (stand): failing as handed over, passing after' | 149 vertices, 8.68 mm → 1, 3.28 mm; C5 4.49 % → 1.12 % | executable; C5 passes in the opt-in engine |
+| 6 | e2e-02 collar | no dedicated test; the item-level C5 checks are in 'C5 gate checks failing: 27 as handed over, 2 after the fit — and those two are recorded as failing' | sportsuit pokes with `neck01` vertices FAIL in six poses → 0 % in every pose | specified and measured; dedicated test NOT VERIFIED |
+| 6b | e2e-03 collar in `reach` (not a separate Addendum T case; listed because it still fails) | 'remaining failure 1 (collar): e2e-03 reach 2.81 % → 2.25 % against 2 % — improved, still failing, G05 fails' | 2.81 % → 2.25 %, limit 2 % | executable; **FAIL** |
+| 7 | belt radio in 7 poses | 'belt radio (e2e-01-field): clear in all seven poses, before and after, and never lifted off its seat' | clear → clear | executable; pass |
+| 8 | wrist device in `present` | 'wrist device in `present` (e2e-01-field): 1 vertex 3.15 mm in the suit as handed over, clear after' | 1 vertex, 3.15 mm → clear | executable; pass in the opt-in engine |
+
+- **What these tests read.** They read the committed measurement (GR). They prove what was measured, not that it is
+  still so.
+- **Re-runs.** Three more tests re-run the engine on the real exports. They are SKIPPED without
+  `output/_physics/dressed/*.json`, for example in CI; a skipped test is not a pass.
+
+### What remains open
+
+| item | status | waits for |
+| --- | --- | --- |
+| e2e-03 `reach` collar | FAIL | a fit with tangential motion; no Part schedules it yet |
+| e2e-02 `sit` inner layer | FAIL | body-side room: deformation correctives (Part III) |
+| Fitted garments in a render (all of S3-2, S3-3, S3-4) | NOT VERIFIED | production integration (Part VI, S3-9) |
+| Cuff: hand skin inside the cuff opening | not fixed | not scheduled; the fit does not move skin |
+| C10 (S3-1) | open — not started | Part III |
+| S3-5 to S3-9 | unchanged from Part I | Parts IV–VI |
+
+### Boundaries
+
+- C1 and C4 are unchanged; no character code changed.
+- C5 and C10 remain Stage 2 technical failures.
+- C7, C11 and C15 are reserved for the owner and not accepted.
+- Stage 2 is not accepted and not frozen. Part II does not claim that all Stage 2 gates pass.
+- The physics engine and the garment engine are opt-in and disabled by default. No production render, approved
+  project or ARCHIVE 001–003 uses them. `production-opt-in` is refused while `PRODUCTION_STAGES_USE_GARMENT_PHYSICS`
+  is false.
+- DQS is not enabled globally; no Part III skinning decision was made.
+- Rapier 0.21.0 stays the solver.

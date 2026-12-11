@@ -13,6 +13,7 @@
 | Look-dev sheets of films in progress | `docs/lookdev-*.jpg` | yes (≤ 300 KB) | Preview stills, labelled as look-dev, not renders |
 | Shot intermediates, audio stems, final MP4, QC previews, logs | `output/<id>/` | **no** (.gitignore) | Large, reproducible |
 | Run state / cache keys | `output/<id>/state.json` | no | Container-local cache |
+| Third-party resources prepared for later roadmap stages (tools, models, reference data, CC0 textures) | `assets/cache/resources/<id>/` | **no** (.gitignore) | ~1.4 GB (30 resources, 40 files); pinned by SHA-256 in `config/resources.json`, restored by `scripts/fetch-resources.sh`; licences in [resources/RESOURCE_REGISTRY.md](resources/RESOURCE_REGISTRY.md); none is used by a film yet |
 | Contact sheet of a released film | `docs/*.jpg` | yes (≤ 300 KB) | Lets reviewers see results from the repo |
 
 ## Sizes (ARCHIVE 001, measured 2026-12-04)

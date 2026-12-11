@@ -8,7 +8,9 @@
 - collision with rigid bodies;
 - self-collision.
 
-**Not yet.** Garments on characters (Part II, [ROADMAP.md](ROADMAP.md)).
+**Garments on characters** are not simulated by this cloth. Part II corrects skinned garments per pose with a
+quasi-static contact solve instead (opt-in, disabled by default): [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)
+and the Part II section below.
 
 A cloth is a rectangular grid in the world spec:
 - `origin`, `u`, `v`, `nu`, `nv`;
@@ -43,10 +45,16 @@ The Rapier adapter builds an anisotropic mass-spring sheet:
 | Blender 5.0.1 cloth, same hang (audit) | 625 | 2–16 % | repeat run identical | 0.5 s |
 
 The P12 limit is 5 %. Woven cotton stretches less than 3 % under its own weight. The 4.68 % of e1 passes, but it is
-above real cotton. The remaining stretch is the cost of the frequency cap at a 240 Hz step:
+above real cotton.
 
+- **Cause (corrected in Part II).** Part I put the remaining stretch down to the frequency cap at a 240 Hz step. The
+  Part II investigation on e1 found iteration-limited convergence of a long chain of soft constraints instead, not a
+  frequency cap. More substeps or iterations cost up to 5.5× the time and gain little; a coarser 13 × 13 sheet helps
+  most. The adapter's cloth settings and the P12 limit (5 %) are unchanged
+  ([MATERIAL_CALIBRATION.md](MATERIAL_CALIBRATION.md)).
 - **Stiffer cloth** needs a higher step rate or more iterations. At 480 Hz the flag's strain halves (0.1 %).
-- **Garments in Part II** must state their step rate and iterations from these measurements.
+- **Garments.** The Part II garment fit has no time step, so it states no step rate. A future dynamic garment solve
+  must state its step rate and iterations from these measurements and from the Part II softness investigation.
 
 ## Soft bodies (FEM)
 
@@ -64,3 +72,21 @@ above real cotton. The remaining stretch is the cost of the frequency cap at a 2
 Soft-tissue deformation of characters is not built in this part. FEM tissue would need a tetrahedral body per
 character, and the deformation plan ([adr/ADR-004-deformable-strategy.md](adr/ADR-004-deformable-strategy.md)) puts
 pose-space correctives first.
+
+## Part II
+
+Part II adds garments on characters, but not as a dynamic simulation of this cloth.
+
+- **Garment fit.** Skinned garments are corrected per pose by a quasi-static contact solve against the posed skin,
+  one height per particle along its own skin's normal ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)). It is
+  opt-in and disabled by default. Failing C5 checks on five generated characters: 27 as exported, 2 after the fit;
+  both remaining failures are recorded as FAIL.
+- **Why not this cloth.** Rapier trimesh soft bodies were tried for garment contact on a real two-layer character and
+  rejected: 168 983 ms for 60 steps, and worse in three of four measures
+  ([adr/ADR-010-garment-fit.md](adr/ADR-010-garment-fit.md)).
+- **Layers.** Stated relations, then layer classes, never mesh positions
+  ([MULTI_LAYER_CLOTHING.md](MULTI_LAYER_CLOTHING.md), [adr/ADR-011-layer-order.md](adr/ADR-011-layer-order.md)).
+- **Materials.** Eight garment presets, calibrated approximations, and the softness investigation of e1
+  ([MATERIAL_CALIBRATION.md](MATERIAL_CALIBRATION.md)).
+- **Unchanged.** This cloth (the Rapier adapter's mass-spring sheet), its settings and the P12 and P13 limits. The
+  [ADR-003](adr/ADR-003-cloth.md) consequence "garment meshes are not grids" still holds for dynamic cloth.

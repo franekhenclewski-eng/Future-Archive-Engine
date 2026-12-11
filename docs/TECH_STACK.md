@@ -36,6 +36,14 @@ cloth and FEM soft bodies, bit-exact snapshots and cross-platform determinism un
 `-compat` build embeds its WebAssembly, so no bundler step is needed. It is loaded lazily: nothing in a film
 production imports it. Decision record: docs/physics/adr/ADR-002-rigid-technology.md.
 
+Stage III Part II (physics engine 0.2.0, garment–body contact) adds no runtime or dev dependency: `package.json` is
+unchanged. The garment fit, layer planner, equipment seating and foot anchoring are FAE's own TypeScript; Rapier
+0.21.0 stays the solver for rigid bodies, ragdolls, joints and the Part I cloth. Rapier's trimesh soft bodies were
+tried for garment contact and rejected (docs/physics/adr/ADR-010-garment-fit.md). Blender 5.0.1 is used only by
+`npm run physics -- dressed` (`src/engines/physics/blender/export_dressed.py`) to export dressed characters in their
+reference poses, read-only on the character; nothing calls Blender at render time for physics. Both the physics engine
+and its garment engine are opt-in and disabled by default (docs/physics/FEATURE_FLAGS.md).
+
 ## Measured performance (4 vCPU cloud container, no GPU)
 
 Per-frame cost and per-feature breakdown: docs/RENDERING.md.

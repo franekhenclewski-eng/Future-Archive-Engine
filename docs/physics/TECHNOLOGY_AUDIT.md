@@ -1,7 +1,10 @@
-# Physics technology audit (Stage III Part I)
+# Physics technology audit (Stage III Parts I–II)
 
-Every number here comes from a real install and a run in this repository's cloud container: 4 vCPU Intel Xeon at
-2.30 GHz, 15 GB RAM, no GPU, Node v22.23.5, Python 3.13. Raw results:
+Part I made this audit. Part II added no dependency and kept its verdicts; what Part II used and tried is in
+[Part II: technology used and tried](#part-ii-technology-used-and-tried) at the end.
+
+Every number in the Part I sections comes from a real install and a run in this repository's cloud container:
+4 vCPU Intel Xeon at 2.30 GHz, 15 GB RAM, no GPU, Node v22.23.5, Python 3.13. Raw results:
 
 - [audit/js-engines.json](audit/js-engines.json)
 - [audit/python-engines.json](audit/python-engines.json)
@@ -119,3 +122,50 @@ The comparison matrix by domain is below. Every Rapier cell is measured in this 
 | licence | Apache-2.0 | MIT | Apache-2.0 | GPL (tool, not linked) | |
 
 Decision record: [adr/ADR-002-rigid-technology.md](adr/ADR-002-rigid-technology.md).
+
+## Part II: technology used and tried
+
+**Dependencies.**
+
+- **No new dependency.** `package.json` and `package-lock.json` are unchanged between `0e46a1e` and `f9dfa6f`
+  (`git diff`). The adopted solver stays listed in [../DEPENDENCIES.md](../DEPENDENCIES.md).
+- **No third-party asset or data file.** `f9dfa6f` adds code, tests, test fixtures made from FAE's own generated
+  bodies, and measurement JSON in [benchmarks/](benchmarks/README.md).
+- **No paid service, paid API, AGPL or non-commercial licence** in Part II.
+
+**What Part II runs on.**
+
+| technology | version and licence | Part II use | not used for |
+| --- | --- | --- | --- |
+| Rapier (`@dimforge/rapier3d-deterministic-compat`) | 0.21.0, Apache-2.0 (unchanged from Part I) | stays the solver. Equipment attachment dynamics and the foot anchors run on it through the Part I adapter. Part II adds time-windowed joints to that adapter. | the garment fit: `fit.ts` is FAE's own code and does not call Rapier |
+| FAE garment fit (`src/engines/physics/garment/fit.ts`) | FAE's own code | per-pose garment contact: bounds, a strictly convex quadratic solved by projected Gauss–Seidel, coarse-face corrections ([ADR-010](adr/ADR-010-garment-fit.md)) | time integration: each pose is solved on its own |
+| Blender | 5.0.1, GPL (a tool, not linked) | export of a dressed character in its poses (`src/engines/physics/blender/export_dressed.py`), read-only on the character; the `.blend` is not saved | render time; it is never linked or called by the garment fit |
+
+The CLI finds Blender through the Cycles engine's lookup (`src/cli/physics.ts`). The physics engine does not import
+the Cycles engine.
+
+**Approaches tried for garment contact and not adopted.** These were measured in the session that built Part II.
+They are not in a committed JSON file, and the code of the second approach is not in the repository. The record
+of the decision is [ADR-010](adr/ADR-010-garment-fit.md).
+
+| approach | case | session measurement | verdict |
+| --- | --- | --- | --- |
+| Rapier `SoftBodyDesc.trimesh` (Part I's solver): body as a fixed trimesh collider, two garments as trimesh soft bodies, self contacts on, particle radius 1.5 mm, gravity 0 | e2e-02 `sit`, 60 steps | 168 983 ms (2.8 s per step). Sportsuit poke 7 → 3 vertices (4.62 mm); worksuit poke 12 → 15 (9.65 mm); inner layer through outer 117 → 327 vertices (31.81 mm); shoes under the sportsuit 0 → 212; largest particle move 51.9 / 56.9 mm. No layer model, no anchoring to the skeleton. | rejected for garment contact |
+| An own projective-dynamics relaxation solver (edge springs, hinge bending, fit spring, inertia, drag, friction, swept test, half-space contacts) | e2e-02 `stand`; full run | Body contact alone converged (residual 223 µm, strain 4.4 %). With self contact the upper-arm pokes went from 12 to 0–2, but strain was 66–112 %. No case with layers converged (residual 0.6–11 mm, strain 300–1000 %). Full run: `stand` did not converge; worksuit poke 12 → 13; `sit` layer 117 → 70. | abandoned; removed from the repository, not shipped |
+
+One finding of the second approach was kept: the upper-arm C5 pokes are crossings of the arm's sheet and the trunk's
+sheet, so the fit has a rule for another body part straight ahead (the gap bounds).
+
+**Part I verdicts after Part II.**
+
+| candidate | Part I verdict | after Part II |
+| --- | --- | --- |
+| Rapier 0.21 | Adopt | unchanged; still the only solver |
+| Jolt 1.1.2 | Evaluate further; second adapter candidate | unchanged. Part II added no Jolt code. The adapter is planned for Part VI ([ROADMAP.md](ROADMAP.md)). |
+| MuJoCo 4.1 | Evaluate further (offline biomechanics) | unchanged; Part VI, if the owner wants it |
+| Blender cloth | Evaluate further (garment authoring, offline cloth) | unchanged. Part II uses Blender for export only, not its cloth solver. |
+| PyBullet, cannon-es, ammo.js, PhysX, Chaos, Havok | Reject or defer | unchanged; not re-tested |
+
+**Limits of this section.** Part II measured no other engine. The dynamic cloth of Part I (Rapier mass-spring) is
+unchanged and is not used by the garment fit. General cloth self-collision and a dynamic garment solve are DEFERRED
+and no Part schedules them yet ([PART2_IMPLEMENTATION_REPORT.md](PART2_IMPLEMENTATION_REPORT.md#21-deferred-work)).

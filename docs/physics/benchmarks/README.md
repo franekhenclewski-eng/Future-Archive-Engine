@@ -1,0 +1,70 @@
+# Physics benchmark data
+
+Committed measurement records of the physics engine. Each file is compact JSON written by a `--write` option of
+`npm run physics` (`src/cli/physics.ts`): no per-sample data, no geometry beyond what a test needs. They are records,
+not a cache: the cache lives under `output/_physics/`, which is never committed and does not survive the container
+([CACHE_AND_FINGERPRINTS.md](../CACHE_AND_FINGERPRINTS.md)).
+
+Every file has an `environment` block: Node version, platform, CPU count and solver package and version. In all five
+files it reads Node v22.23.5, linux-x64, 4 CPUs, `@dimforge/rapier3d-deterministic-compat` 0.21.0. The three Part II
+files also record the engine version (`engine`: 0.2.0).
+
+| file | schema | part | what it holds | written by | read by a test |
+| --- | --- | --- | --- | --- | --- |
+| [results.json](results.json) | `fae.physics.benchmarks/1` | I | the 15 scenarios A–F: analytic checks, P01–P15, ms per step | `npm run physics -- bench --write docs/physics/benchmarks/results.json` | no; the fast scenarios are re-simulated in `tests/physics-sim.test.ts` |
+| [character.json](character.json) | `fae.physics.character-runs/1` | I | proxies, balance, passive and pose-holding ragdolls of four generated bodies | `npm run physics -- character <body dir>… --write docs/physics/benchmarks/character.json` | no |
+| [garment-regressions.json](garment-regressions.json) | `fae.physics.garment-regressions/1` | II | five dressed characters × seven poses: fingerprints, state hashes, fit statistics, C5 checks and contact before and after, seating, garment QC (one line per pose) | `npm run physics -- garment <dressed.json>… --mode validation --repeat --no-cache --write docs/physics/benchmarks/garment-regressions.json` | yes: `tests/physics-garment-regressions.test.ts` |
+| [garment.json](garment.json) | `fae.physics.garment-benchmarks/1` | II | the six garment benchmark cases g1–g6: time, particles, contacts, sweeps, rounds, memory, cache, stability, QC; `popM` for g6 | `npm run physics -- garment-bench <dir> --write docs/physics/benchmarks/garment.json` | no; the harness is tested on synthetic data |
+| [feet.json](feet.json) | `fae.physics.foot-anchoring/1` | II | four generated bodies, original and anchored (P02, P10, per-foot report, wall time); loaded-feet and step cases with F01–F03 | `npm run physics -- feet <body dir>… --write docs/physics/benchmarks/feet.json` | yes: `tests/physics-garment-regressions.test.ts` |
+
+Commands and how to re-run them: [BENCHMARKS.md](../BENCHMARKS.md). Run modes of the `garment` command:
+[FEATURE_FLAGS.md](../FEATURE_FLAGS.md).
+
+## What the tests assert
+
+**garment-regressions.json** (`tests/physics-garment-regressions.test.ts`, describe "committed garment regressions
+(five generated characters, seven poses)"):
+
+- the schema; `engine` equals the current manifest version; the thresholds are `clothPenetrationM` 0.002 and
+  `c5Fraction` 0.02; every C5 check has the limit 0.02; the characters are e2e-01, e2e-01-field, e2e-01-helmet,
+  e2e-02 and e2e-03 in this order, each with the poses bind, stand, walk, sit, reach, overhead, present;
+- every pose converged and solved twice to the same state (G13);
+- failing C5 gate checks: 27 as handed over, 2 after the fit, and those two are recorded as failing;
+- no check that passed as handed over fails after the fit; the two that rose stay far inside the limit;
+- the collar case (e2e-03 `reach`, 2.81 % → 2.25 % against 2 %, G05 fails) and the layer case (e2e-02 `sit`, 6.92 % →
+  2.07 % against 2 %, G06 fails);
+- e2e-02 inner layer through outer: over the limit in stand, sit and present as handed over, in sit after;
+- e2e-03 `stand` (hip and sleeve pokes): failing as handed over, passing after;
+- wrist device in `present` (e2e-01-field): 1 vertex 3.15 mm in the suit as handed over, clear after; belt radio
+  clear in all seven poses and never lifted;
+- the cuff contact on e2e-01 is not claimed fixed.
+
+**feet.json** (same file, describe "committed foot anchoring results (four generated bodies)"):
+
+- the schema; `engine` equals the current manifest version; the thresholds equal `QC_THRESHOLDS.restingPenetration`
+  and `QC_THRESHOLDS.footSlide`;
+- P02 failed on e2e-01-standard, e2e-01-standard-field and e2e-02-tall-heavy and P10 on e2e-03-senior-petite as
+  handed over; anchored, each body has 4 anchors and no failed P check.
+
+**Re-runs on the real exports.** Three describes in the same test file solve e2e-01-field, e2e-03 and e2e-02 again and
+compare with the committed state hashes and values. They need `output/_physics/dressed/*.json` (Blender and the
+generated characters) and are SKIPPED when it is absent, as in CI. A skipped test is not a pass.
+
+**Fixtures.** `tests/physics-feet.test.ts` re-simulates the ragdolls of e2e-01-standard and e2e-03-senior-petite from
+`tests/fixtures/physics/ragdoll-hold-e2e-01-standard.json` and
+`tests/fixtures/physics/ragdoll-hold-e2e-03-senior-petite.json` (written by
+`npm run physics -- feet <body dir> --dump-world <dir>`). They need no Blender and run in CI.
+
+**garment.json** is not read by a test. `runBenchCase()` itself is tested on synthetic data
+(`tests/physics-garment-pipeline.test.ts`, describe "benchmark harness": "measures time, contacts, sweeps, memory, the
+cache and repeatability of a case" and "a pose sequence reports how far the result jumps beyond its input between
+frames").
+
+**results.json and character.json** are not read by a test. `tests/physics-sim.test.ts` re-simulates the fast
+scenarios A–C and checks their analytic criteria and QC.
+
+## When an engine version changes
+
+The tests compare `engine` in garment-regressions.json and feet.json with `manifest.version`. A new engine version
+therefore needs a new measurement of both files (with the dressed exports and the generated bodies), not an edit of
+the version string.

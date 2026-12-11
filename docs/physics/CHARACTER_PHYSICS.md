@@ -83,6 +83,8 @@ exactly.
 contact model 3 in the Three.js controller, and add contact-aware ankle control. Until then the P02 and P10
 failures stay reported. No threshold was changed.
 
+Part II found the cause and added the anchors (opt-in): see "Part II" below and [FOOT_ANCHORING.md](FOOT_ANCHORING.md).
+
 ## Not in this part
 
 - **Balance control.** There is no stepping, ankle or hip strategy.
@@ -91,3 +93,50 @@ failures stay reported. No threshold was changed.
 - **Driving the ragdoll from an animation.** The motor targets are the rest pose only.
 
 These are in [ROADMAP.md](ROADMAP.md). The C5 and C10 gates are unchanged ([PHYSICAL_QC.md](PHYSICAL_QC.md)).
+
+## Part II: foot anchors, windowed joints and equipment
+
+Stage III Part II adds to the character worlds without changing them: `character.ts` and `character-run.ts` are
+unchanged, and `npm run physics -- character` still simulates the pose-holding ragdoll without anchors (the table
+above). Everything here is opt-in, like the rest of the engine. Details: [FOOT_ANCHORING.md](FOOT_ANCHORING.md),
+[EQUIPMENT_ATTACHMENT.md](EQUIPMENT_ATTACHMENT.md), [ADR-013](adr/ADR-013-foot-anchoring.md),
+[ADR-012](adr/ADR-012-equipment-attachment.md).
+
+**Why the feet sink and creep.** A world with no motor at all, two 0.9 kg box feet each carrying 32 kg on a fixed
+joint, also sinks (sole 2.47 mm and 2.74 mm under at the end) and creeps (P10 fail, 10.9 mm). The same load on 8 kg
+feet stays at 0.48 mm (P10 0.1 mm). The solver's contact stiffness scales with the mass of the touching body, so a
+light foot proxy carrying the body sinks, and friction does not hold a contact that is never at rest. Source:
+[benchmarks/feet.json](benchmarks/feet.json), cases `loaded-feet-0.9kg-under-32kg` and `loaded-feet-8kg-under-32kg`.
+
+**Foot anchors.** `src/engines/physics/foot-contact.ts` classifies each foot from the animation's track (planted,
+walking, running, lifting, sliding, passive) and gives every planted interval two spherical joints between the ground
+and the sole, at 15 % (heel) and 75 % (ball) of the foot box's length, made where the foot is when the interval
+begins. Contact between foot and ground stays on. Only planted intervals are held; the feet are not frozen. The
+anchors only add joints: the foot proxies, their mass and the ankle motors are unchanged, and the contact-aware ankle
+control named in the Part I remedy above was not added.
+
+**Windowed joints.** A Part I joint can now exist for part of a run only (`JointSchema.window`: `fromS`, `untilS`,
+`attach`, `snapY`; fixed and spherical joints without a motor). The Rapier adapter creates and removes them while
+stepping and keeps them in snapshots; P04 measures such a joint only inside its window.
+
+**Results, 4 s pose-holding ragdoll, both feet planted.** Source: [benchmarks/feet.json](benchmarks/feet.json),
+`cases[<body>].runs[original|anchored]`. The original runs reproduce the Part I values above.
+
+| body | anchors | P02 resting: original → anchored | P10: original → anchored | failed P checks with anchors |
+| --- | --- | --- | --- | --- |
+| e2e-01-standard | 4 | **fail 5.16 mm** → pass 0.16 mm | pass 8.7 mm → pass 1 mm | none |
+| e2e-01-standard-field | 4 | **fail 5.16 mm** → pass 0.16 mm | pass 8.7 mm → pass 1 mm | none |
+| e2e-02-tall-heavy | 4 | **fail 5.16 mm** → pass 0.12 mm | pass 7.6 mm → pass 0.9 mm | none |
+| e2e-03-senior-petite | 4 | pass 4.52 mm → pass 0.19 mm | **fail 12.5 mm** → pass 1.1 mm | none |
+
+- Thresholds unchanged: P02 resting ≤ 5 mm, P10 ≤ 10 mm.
+- Tests: `tests/physics-feet.test.ts` re-simulates e2e-01-standard (P02) and e2e-03-senior-petite (P10) from
+  committed fixtures; `tests/physics-garment-regressions.test.ts` checks the committed JSON for all four bodies.
+- Only standing was measured on these bodies. Release and re-planting were measured on a synthetic step world
+  (F01–F03 pass). Walking or running on a generated ragdoll: NOT VERIFIED.
+- Pose holding stays experimental. Driving the ragdoll from an animation and release on a pulling force are DEFERRED
+  to Part IV.
+
+**Equipment.** The equipment attachment contract and its dynamics test live in the garment engine
+(`src/engines/physics/garment/equipment.ts`). A jointed part is measured on a kinematic frame body that stands for
+the bone it hangs on, not on the ragdoll's proxies: Part II mounts no equipment on the 16 proxies.

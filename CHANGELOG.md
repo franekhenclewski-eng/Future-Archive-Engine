@@ -3,6 +3,52 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## 0.13.0 — Stage III Part II: garment–body contact (unreleased)
+
+Opt-in: the physics engine and its garment engine are disabled by default; no production stage, approved project or
+ARCHIVE 001–003 uses them, and production use is refused while `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false
+(Part VI). ARCHIVE 001–003, `projects/` and the character engine are unchanged. No C1–C15 gate or threshold and no
+P01–P15 threshold changed. Stage 2 is not accepted or frozen; C5 and C10 remain technical failures; C7, C11 and C15
+are not accepted. Rapier 0.21.0 stays the solver; no new dependency.
+
+- Physics engine 0.1.0 → 0.2.0 (contract 1.0.0). New `src/engines/physics/garment/`, `foot-contact.ts`,
+  `foot-run.ts` and the Blender export `src/engines/physics/blender/export_dressed.py` (Blender only for exporting
+  dressed characters, never at render time).
+- Garment fit (fit 1.0.0): a quasi-static contact solve per pose on the posed skin surface, one height per particle,
+  contacts as bounds, explicit layer order, worn parts as colliders. Rapier trimesh soft bodies and an own relaxation
+  solver were tried on real exports and rejected (ADR-010). docs/physics/BODY_GARMENT_COLLISION.md,
+  docs/physics/MULTI_LAYER_CLOTHING.md.
+- C5 on five generated characters, seven poses (docs/physics/benchmarks/garment-regressions.json): failing C5 gate
+  checks 27 as exported → 2 after the fit, measured with the unchanged Stage 2 definition (2 mm, 2 %). Still failing:
+  e2e-03 `reach` collar 2.81 % → 2.25 % and e2e-02 `sit` inner layer through outer 6.92 % → 2.07 %. The cuff case
+  (hand skin inside the cuff, report-only) is not claimed fixed.
+- Equipment attachment contract (equipment 1.0.0): seating per pose with stated collision behaviour, jointed-part
+  dynamics. e2e-01-field wrist device in `present`: 1 vertex 3.15 mm in the suit as exported → clear; belt radio clear
+  in all seven poses. docs/physics/EQUIPMENT_ATTACHMENT.md.
+- Foot anchoring (foot contact 1.0.0): time-windowed spherical ground anchors on planted feet (`JointSchema.window`),
+  released by the animation's track. Pose-holding ragdolls (docs/physics/benchmarks/feet.json): P02 fails on three
+  bodies and P10 on one without anchors; with anchors no P check fails. P04 measures a windowed joint inside its
+  window only. docs/physics/FOOT_ANCHORING.md.
+- Eight garment material presets 1.0.0 (calibrated approximations, not measured by FAE).
+  docs/physics/MATERIAL_CALIBRATION.md.
+- Garment QC G01–G13 and foot checks F01–F03 beside P01–P15, with the statuses pass, fail, not-measured,
+  not-applicable and experimental. docs/physics/PHYSICAL_QC.md.
+- Run modes disabled (default), preview, validation, production-opt-in (refused); `FAE_GARMENT_PHYSICS`.
+  docs/physics/FEATURE_FLAGS.md.
+- Garment fingerprints and results stored per pose under `output/_physics/garment/`, schema
+  `fae.physics.garment-result/1`; reused only on a matching fingerprint, schema and versions.
+  docs/physics/CACHE_AND_FINGERPRINTS.md.
+- Renderer conversion layer (`toRenderer`: three, blender, cycles). No renderer consumes garment results yet (Part VI).
+- Benchmarks g1–g6 (docs/physics/benchmarks/garment.json): 211–1291 ms per pose on average per case, peak RSS
+  323–353 MB, second run 100 % cache hits; g6 pose sequence pop 16.11 mm (experimental, no temporal coherence).
+  docs/physics/BENCHMARKS.md.
+- CLI `npm run physics -- dressed | garment | garment-bench | feet`; before/after pictures with `--images`; contact
+  sheet docs/physics/part2-garment-contact-sheet.jpg.
+- ADR-010 to ADR-014 in docs/physics/adr/.
+- Tests: `tests/physics-garment.test.ts`, `tests/physics-garment-pipeline.test.ts`,
+  `tests/physics-equipment.test.ts`, `tests/physics-feet.test.ts`, `tests/physics-garment-regressions.test.ts` (three
+  describes of the last are SKIPPED without the dressed exports, as in CI).
+
 ## 0.12.0 — Stage III Part I: physical foundation (unreleased)
 
 Opt-in: no production stage calls the physics engine, no production default changed, ARCHIVE 001–003 and

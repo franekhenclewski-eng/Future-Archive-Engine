@@ -85,3 +85,16 @@ All 34 visual presets are mapped. The main ones are listed here; the full table 
   - `skin-subsurface` maps to soft-tissue-contact (proxies).
 - **Hair.** `hair-cards` → soft-tissue-contact. Hair is not simulated in this part; the head proxy collides for it
   (S3-8).
+
+## Part II: garment materials
+
+Garments in the Part II garment engine use their own presets, in `src/engines/physics/garment/materials.ts`
+(`GARMENT_MATERIALS_VERSION` 1.0.0): cotton, denim, wool, polyester, nylon, leather, technical and stretch.
+
+- They extend the cloth material above with air permeability, compressed thickness fraction and compression ratio.
+- Every value is a calibrated approximation, not measured by FAE; each `basis` says so.
+- The garment fit reads only thickness and bending stiffness. The other values enter the garment fingerprint.
+- Stage 2 garments get a preset by layer: `base` → stretch, `mid` → cotton, `outer` → technical.
+- The cloth, rigid and FEM presets above and the visual → physical mapping are unchanged.
+
+Values, their use and the cloth softness investigation: [MATERIAL_CALIBRATION.md](MATERIAL_CALIBRATION.md).
