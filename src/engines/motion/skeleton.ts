@@ -226,7 +226,7 @@ export function clonePose(p: MotionPose): MotionPose {
   return { root: { q: [...p.root.q] as Q, t: [...p.root.t] as V3 }, local: p.local.map((q) => [...q] as Q) };
 }
 
-/** Hierarchy problems of a rig (parents before children, one root, indices in range). */
+/** Hierarchy problems of a rig (integer parent indices, parents before children, one root, indices in range). */
 export function hierarchyIssues(rig: MotionRig): RigIssue[] {
   const out: RigIssue[] = [];
   const n = rig.bones.length;
@@ -239,6 +239,10 @@ export function hierarchyIssues(rig: MotionRig): RigIssue[] {
     if (seen.has(name)) out.push({ code: 'duplicate-bone', severity: 'error', bones: [name], message: `bone name ${name} appears twice` });
     seen.set(name, b);
     const p = rig.parents[b];
+    if (typeof p !== 'number' || !Number.isInteger(p)) {
+      out.push({ code: 'invalid-hierarchy', severity: 'error', bones: [name], message: `bone ${name} has parent index ${String(p)}, not an integer` });
+      continue;
+    }
     if (p < 0) roots++;
     else if (p >= n) out.push({ code: 'invalid-hierarchy', severity: 'error', bones: [name], message: `bone ${name} has parent index ${p} outside the rig` });
     else if (p >= b)

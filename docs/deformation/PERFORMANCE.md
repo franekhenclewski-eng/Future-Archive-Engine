@@ -187,13 +187,13 @@ instead of 300 ms.
 | --- | --- | --- |
 | skinning, DQS | 3–13 ms | 3–5 ms |
 | `tension-relax` | 18–96 ms | 27–110 ms |
-| `skin-contact` | 2.1–7.3 s | 0.55–0.72 s |
+| `skin-contact` | 2.1–7.3 s | 0.54–0.72 s |
 | default stack | 2.1–7.1 s | 0.58–0.72 s |
 | default stack, one subdivision level (53,514 vertices, `sit`) | 34–49 s | 2.3–2.4 s |
 
 - 2.0.0 with the old broad phase took 3.0–4.0 s per pose, about the same as 1.0.0. The speed-up is the broad phase,
   which 1.0.0 uses too; 2.0.0 itself costs about what 1.0.0 cost.
-- 2.0.0's `skin-contact` time hardly varies with the pose (0.55–0.72 s) because it runs a fixed 8 iterations; 1.0.0
+- 2.0.0's `skin-contact` time hardly varies with the pose (0.54–0.72 s) because it runs a fixed 8 iterations; 1.0.0
   stopped when no step improved, so its time followed the pose (2.1–7.3 s).
 - Against 41.7 ms per frame the stack is still 14–17 times over: an offline step, about 0.7 s per frame and 17 s per
   second of 24 frames on this machine. No real-time or GPU claim.

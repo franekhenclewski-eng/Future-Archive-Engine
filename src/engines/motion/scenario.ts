@@ -354,7 +354,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   const notRun = (names: string[], why: string) => {
     for (const s of names) stage(s, true, frames.length, frames.length - 1, 'not-run', why);
   };
-  const LATER = ['approach', 'pre-grasp', 'contact', 'closure', 'hold', 'lift', 'carry-walk', 'place-transfer', 'place-lower', 'release', 'recover', 'neutral'];
+  const LATER = ['approach', 'pre-grasp', 'contact', 'closure', 'hold', 'lift', 'carry-walk', 'stop-at-surface', 'place-transfer', 'place-lower', 'release', 'recover', 'neutral'];
   let attachStart = -1,
     attachEnd = -1;
   let offset: Xform | null = null;

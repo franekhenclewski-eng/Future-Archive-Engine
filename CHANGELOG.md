@@ -22,7 +22,8 @@ unchanged. Part III is not accepted. No new dependency.
   docs/motion/INTERACTION.md, docs/engines/motion.md.
 - Deformation engine 0.2.0 (contract 1.1.0): `tension-relax` 2.0.0 and `skin-contact` 2.0.0 without yes-or-no
   decisions are the validation default (1.0.0 stays selectable; ADR-026). Same 12 sequences: largest change per frame
-  21.98 → 9.95 mm, 99th percentile 18.14 → 3.68 mm, largest correction 25.59 → 25.29 mm (strength not reduced);
+  21.98 → 9.95 mm, 99th percentile 18.14 → 3.68 mm, largest correction on the three deep `bind→sit`
+  contacts the same or larger (strength not reduced);
   0.80 mm worst sub-step at 1/64 of a frame (docs/deformation/TEMPORAL.md §8). Pairs inside one hand are no longer
   corrected. **Not solved for animation:** on the motion engine's reference track the correction still changes by up
   to 25.9 mm per frame (inner thighs while walking) and is rough at 1/256 of a frame; 1.0.0 gives up to 66.7 mm on
@@ -31,11 +32,20 @@ unchanged. Part III is not accepted. No new dependency.
   (1.0.0: 72): e2e-03 `P0` fails by one finger pair, which the mirror does not see (docs/deformation/C10_DIAGNOSIS.md §5).
 - Part II gate with 2.0.0: C5 90 of 91; e2e-03 `reach` now passes, e2e-02 `sit` layer 2.42 % still fails (registry
   2.07 %, 1.0.0 2.90 %); foot anchoring re-run 16 of 16 identical to Part II (docs/deformation/PART2_INTEGRATION.md).
-- `joint-volume` 1.0.0 (opt-in, not default: breaks three C10 `overhead` checks), rig and body support checks that
-  refuse a corrective which cannot run (contract 1.1.0 `body` field), a faster triangle broad phase (about 300 → 55 ms
+- `joint-volume` 1.0.0 (opt-in, not default: breaks three C10 `overhead` checks), rig and body support checks (a body whose correctives
+  cannot run is refused with the reason before any file is written; contract 1.1.0 adds the `body` field: measures,
+  proportions outside the measured range marked NOT VERIFIED, unknown bones listed), a faster triangle broad phase (about 300 → 55 ms
   per call, identical output). ADR-027.
 - Determinism: bit-identical on one machine; hashes of 2.0.0 fixtures and of the motion reference track are pinned in
   tests (`tests/deformation-temporal.test.ts`, `tests/motion-scenario.test.ts`) so CI checks them on a second machine.
+- Fixes from the end-of-part review: the cup scenario's failure path now records all 16 stages (`stop-at-surface`
+  was missing; records written before, among them `motion-track-part4.json`, list 15); a non-integer parent index is
+  an `invalid-hierarchy` issue instead of a TypeError; `cupScenarioKey` also hashes the grasp, interaction, recovery
+  and anatomy constants and the character engine version; continuity claims in the corrective sources, the
+  deformation manifest and docs qualified by the H1 animation failure; corrected numbers in the docs (grasp failure
+  on e2e-02: the hand 23.5–32.8 mm into the table; one gate pose with 0.5 mm on a hand; 1.0.0 against 2.0.0 frame by
+  frame; foot anchoring cases; `skin-contact` 0.54–0.72 s). Tests: `tests/motion-primitives.test.ts` (foundation
+  primitives) and new cases in `tests/motion-scenario.test.ts` and `tests/motion-rig.test.ts`.
 - Part IV follow-up statuses are in docs/deformation/PART3_ACCEPTANCE_CHECKLIST.md ("Part IV follow-up").
 
 ## 0.14.0 — Stage III Part III: character deformation engine (unreleased)

@@ -82,7 +82,7 @@ calibrated against measured human motion; every one has a note in `MOTION_QC_THR
 | foot drift from lock | 10 / 25 mm | yes |
 | sole penetration | 5 / 10 mm | yes |
 | joint limit excess | 2° / 8° | 2° no (anatomy tolerance), 8° yes |
-| pose pop | ×3 its neighbourhood and ≥ 12° | yes |
+| pose pop | more than max(12°, 3 × the median of its neighbourhood) | yes |
 | pelvis speed | 4 m/s | yes |
 | geometric contact gap | 5 mm after a soft-tissue allowance (palm 15 mm, fingertip 6 mm) | yes |
 | attachment error | 1 mm | no |
@@ -165,8 +165,10 @@ They are skeleton diagnostics, not renders of the body. Skinned bodies are the r
 - **Cache key.** `cupScenarioKey` covers:
   - the engine version and contract, the track schema and the generator version;
   - the skeleton fingerprint, the floor and the spec;
-  - by value, every constant the generator reads: timing, ratios, gaits, locomotion constants, QC thresholds and
-    the cup model.
+  - by value, the constants the generator reads: timing, ratios, gaits, locomotion constants, QC thresholds, the
+    cup model, the grasp and interaction tolerances and poles, the recovery guard and the joint limits;
+  - the module versions of grasp and interaction and the version of the character engine, whose grasp solver
+    `chooseGrasp` calls. Constants of the character engine itself are covered only through its version.
 
   Names of outputs, the run mode and sheet settings are not inputs. The CLI records the key and the track hash in
   `report.json`. It always rebuilds, because a run takes seconds.
@@ -189,12 +191,15 @@ A change that alters the poses of the same spec must bump the generator version.
   simulation. Nothing in the reference scenario is `physically-simulated`.
 - **Primitives.** Pick, place and carry are implemented end to end. Pass, push, pull, support, door, drawer, button
   and lean are foundations: paths and contact plans without a scenario that exercises them.
-- **One body end to end.** The reference scenario completes on e2e-01 (the CC0 fixture rig). Built on the rig
-  exports of e2e-02 (tall, heavy) and e2e-03 (senior, petite) it stops at `grasp-choice`, reported as failed with
-  the reason and every later stage `not-run`: on e2e-02 every realised variant puts the fingers 20.6–23.5 mm into
-  the table; on e2e-03 all 72 variants are infeasible because the cup is 0.47 hand lengths across, outside the
-  character engine's 0.1–0.4 range for cylindrical and wrap grasps. The walk to the table completes on both
-  ([deformation/TEMPORAL.md §8.9](../deformation/TEMPORAL.md)).
+- **One body end to end.** The reference scenario completes on e2e-01 (the CC0 fixture rig). Built on the rig exports
+  of e2e-02 (tall, heavy) and e2e-03 (senior, petite) it stops at `grasp-choice`, reported as failed with the reason
+  and every later stage `not-run`: on e2e-02 the solver places 36 of 72 variants, the arm realises 13 of them, and
+  each of those puts the hand 23.5–32.8 mm into the table (20.6–41.0 mm over all 36); on e2e-03 all 72 variants are
+  infeasible because the cup is 0.47 hand lengths across, outside the character engine's 0.1–0.4 range for cylindrical
+  and wrap grasps. The walk to the table completes on both
+  ([deformation/TEMPORAL.md §8.9](../deformation/TEMPORAL.md)). Records written before the end-of-part review fix,
+  among them `docs/deformation/benchmarks/motion-track-part4.json`, leave `stop-at-surface` out of the failure path
+  (15 stages, 13 failed required instead of 14); the deformation numbers in them are unaffected.
 - **The run is not validated.** `GAITS.run` is planned and synthesised, but no test and no scenario uses it. A
   session probe on the fixture rig (a straight 4 m path, `planFootsteps` and `synthesizeLocomotion`) gave a run
   with 7 frames of flight, the knees turning up to 16.2° per frame and the pelvis moving up to 15.3 mm per frame:

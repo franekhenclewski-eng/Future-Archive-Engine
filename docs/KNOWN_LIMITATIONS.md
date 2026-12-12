@@ -167,7 +167,7 @@ continuous: up to 25.9 mm per frame while walking, rough at 1/256 of a frame (H1
 longer corrected at all; C10 in the mirror 379 of 384 (one new fold on bench-05 `reach` at `neck01`) and in Blender 71 of 72 (e2e-03 `P0`
 fails by one finger pair; Part III passed all 72); C5 e2e-02 `sit`
 layer 2.42 % (still failing), e2e-03 `reach` now passes ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md));
-`skin-contact` takes 0.55–0.72 s per pose; rigs with other bone names and invalid hierarchies are refused, and bodies
+`skin-contact` takes 0.54–0.72 s per pose; rigs with other bone names and invalid hierarchies are refused, and bodies
 outside the measured range are reported NOT VERIFIED ([deformation/MORPHOLOGY.md](deformation/MORPHOLOGY.md) §5); foot
 anchoring re-run, bit-identical. Still open: joint correction in the default stack (`joint-volume` is opt-in because it
 breaks three C10 checks in `overhead`), the hip volume lost to contact flattening, cross-machine determinism beyond

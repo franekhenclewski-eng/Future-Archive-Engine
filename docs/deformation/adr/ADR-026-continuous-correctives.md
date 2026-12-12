@@ -44,8 +44,10 @@ Alternative 4, as new versions; the 1.0.0 versions stay selectable for compariso
 - It removes the cause found in Part III, not its symptom.
 - No temporal state enters the contract, the fingerprint or the cache.
 - Measured on the same 12 sequences: largest change per frame 21.98 → 9.95 mm, 99th percentile 18.14 → 3.68 mm, no
-  sub-step of the 12 worst steps carries a frame's change, 0.80 mm at 1/64 of a frame; the largest correction is
-  unchanged (25.59 → 25.29 mm), so the strength was not reduced ([TEMPORAL.md](../TEMPORAL.md) §8).
+  sub-step of the 12 worst steps carries a frame's change, 0.80 mm at 1/64 of a frame. On the three deep contacts
+  (`bind→sit`) the largest correction is the same or larger (22.17 → 22.46, 24.74 → 25.29, 14.63 → 16.88 mm), so the
+  strength was not reduced there; in the other 9 sequences it fell, because their maximum was at the fingers, which
+  2.0.0 no longer corrects, or a pop in `stand→walk` ([TEMPORAL.md](../TEMPORAL.md) §8).
 
 ## Evidence
 

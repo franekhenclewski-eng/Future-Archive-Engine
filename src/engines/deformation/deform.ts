@@ -256,8 +256,9 @@ export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
 };
 
 /**
- * The default corrective stack: tension relaxation, then skin contact, in the versions that are continuous in the pose
- * (Stage III Part IV, H1). Part III's default was tension-relax 1.0.0 then skin-contact 1.0.0.
+ * The default corrective stack: tension relaxation, then skin contact, in the versions without yes-or-no decisions
+ * (Stage III Part IV, H1). Part III's default was tension-relax 1.0.0 then skin-contact 1.0.0. On the motion engine's
+ * tracks the correction is still not continuous (H1 FAIL for animation, docs/deformation/TEMPORAL.md §8.9).
  */
 export const DEFAULT_CORRECTIVES: CorrectiveSpec[] = [
   { id: TENSION_RELAX_ID, version: TENSION_RELAX2_VERSION, enabled: true, options: {} },

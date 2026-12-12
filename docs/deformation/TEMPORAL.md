@@ -425,7 +425,7 @@ call takes about 55 ms instead of 300 ms. `tests/deformation-broadphase.test.ts`
 | per pose, 3 bodies × `P0`, `sit`, `overhead` | Part III (1.0.0) | Part IV (2.0.0, new broad phase) |
 | --- | --- | --- |
 | default stack | 2.1–7.1 s | 0.58–0.72 s |
-| `skin-contact` | 2.1–7.3 s | 0.55–0.72 s |
+| `skin-contact` | 2.1–7.3 s | 0.54–0.72 s |
 | `tension-relax` | 18–96 ms | 27–110 ms |
 | skinning (DQS) | 3–13 ms | 3–5 ms |
 | one density level up (53,514 vertices, `sit`) | 34–49 s | 2.3–2.4 s |
@@ -466,7 +466,9 @@ above.
 - **H2 (no unexplained jumps): PASS on the 12 interpolated sequences, PARTIAL overall.** All 12 worst steps probed
   and each explained by vertex, bone and corrective; the regression fixtures detect the 1.0.0 jumps. On the motion
   track (§8.9) the worst steps are located (vertex, bone, stage, sub-step) but their cause is not established, so
-  they are not explained. They were not introduced by Part IV: 1.0.0 is 2.1–2.6 × larger on the same frames.
+  they are not explained. In aggregate they were not introduced by Part IV (1.0.0's largest change per frame is
+  2.1–2.6 × 2.0.0's), but not frame by frame: 2.0.0 changes more than 1.0.0 on 37 of 445, 12 of 90 and 2 of 83
+  frames (§8.9).
 - **H3 (deterministic): PASS on one machine, bit-identical.** Across machines: bit-identical on the CI runner for the
   two fixtures and the motion reference track (same Node version, x86-64); not tested on other Node versions, other
   architectures or real bodies.
@@ -507,17 +509,20 @@ sub-step deformed with 2.0.0):
   17–38 mm, at `upperleg02`). The gait places the feet from the skeleton and does not know the thighs' girth, so the
   deformation engine is asked to resolve a deep contact that slides every step.
 - 2.0.0's correction of that contact is **not continuous in practice**. At 1/16 and at 1/256 of a frame it still
-  changes by many times the skin's own motion in every sub-step, and the sub-step changes add up to several times the
-  net change: the correction oscillates. Refining the sampling 16 × reduced the largest per-step change only 6.4 ×
+  changes by many times the skin's own motion in every sub-step, and the sub-step maxima (each the largest change of
+  any vertex, so not one vertex's path) add up to several times the net change. That fits a correction that
+  oscillates or a contact front that moves across the thigh; per-vertex paths were not recorded. Refining the sampling 16 × reduced the largest per-step change only 6.4 ×
   (e2e-02 frame 27: 13.90 → 2.18 mm), and in that 1/16 window the 1/256 steps still add up to 24.7 mm for a 13.9 mm
   step; a correction that follows the skin smoothly would shrink about 16 ×.
 - e2e-01 `recover` frame 409 is a fast change at the forearm: 8.69 mm in the first 1/16 of the frame (the skin there
   moves 0.83 mm), then at most 0.33 mm per 1/16. At 1/256 it is not one jump: the steps are 0.38–2.25 mm, together
   8.84 mm, 7.41 mm of it in the first 1/32; but the correction moves up to 45 × faster than the skin (2.25 against
   0.05 mm).
-- 2.0.0 is 2.1–2.6 × smaller than 1.0.0 on the same frames (e2e-01 12.95 against 27.56 mm, e2e-02 25.85 against
-  66.68 mm, e2e-03 17.48 against 42.76 mm; steps above 5 mm on e2e-01: 18 against 89): an improvement, not
-  continuity. On e2e-01 1.0.0 also changes by 11–18 mm per frame in `approach`, `closure`, `lift`, `carry-walk`,
+- 2.0.0's largest change per frame is 2.1–2.6 × smaller than 1.0.0's (e2e-01 12.95 mm at frame 27 against 27.56 mm
+  at frame 19; e2e-02 25.85 against 66.68 mm and e2e-03 17.48 against 42.76 mm, each on the same frame; steps above
+  5 mm on e2e-01: 18 against 89): an improvement, not continuity, and not on every frame. 2.0.0 changes more than
+  1.0.0 on 37 of 445 frames (e2e-01), 12 of 90 (e2e-02) and 2 of 83 (e2e-03), among them two of its own worst:
+  e2e-01 frame 419 (`recover`, 9.06 against 7.38 mm) and e2e-02 frame 29 (22.42 against 21.36 mm). On e2e-01 1.0.0 also changes by 11–18 mm per frame in `approach`, `closure`, `lift`, `carry-walk`,
   `place-transfer`, `release` and `recover` (the hand around the cup); 2.0.0 does not correct finger pairs, and its
   largest change in those stages is 9.27 mm (`recover`), 0.31 mm in `approach`.
 - **Cause: not established.** Candidates, none verified: (a) in a deep, sliding contact pairs enter and leave at a
@@ -528,7 +533,9 @@ sub-step deformed with 2.0.0):
 - The original 12-sequence measurement did not see this because its poses have no sliding deep contact. The H1 PASS
   that §8.8 would have given on those sequences alone does not stand: **H1 is FAIL for animation.**
 
-The scenario's own failures on e2e-02 and e2e-03 (grasp choice: fingers 20.6–23.5 mm into the table; cup 0.47 hand
+The scenario's own failures on e2e-02 and e2e-03 (grasp choice: on e2e-02 the hand
+enters the table by 23.5–32.8 mm in every variant the arm realises, 20.6–41.0 mm over the 36 variants the solver
+places; cup 0.47 hand
 lengths across, outside the grasp solver's 0.1–0.4 range) are motion-engine limits, recorded in
 [motion/README.md](../motion/README.md) "Limits".
 

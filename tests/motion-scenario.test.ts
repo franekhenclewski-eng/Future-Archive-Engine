@@ -8,7 +8,7 @@ import { skeletonFingerprint } from '../src/engines/motion/skeleton.js';
 import { CUP_SCENARIO_GENERATOR, cupScenario, referenceCupSpec, type CupScenarioResult, type CupScenarioSpec } from '../src/engines/motion/scenario.js';
 import { surfacePoint, surfaceSdf, type Surface } from '../src/engines/motion/objects.js';
 import { MOTION_TRACK_SCHEMA } from '../src/engines/motion/track.js';
-import { cupScenarioKey, trackHash } from '../src/engines/motion/fingerprint.js';
+import { cupScenarioConstants, cupScenarioKey, trackHash } from '../src/engines/motion/fingerprint.js';
 
 const { skel, ground } = fixtureSkeleton();
 
@@ -128,6 +128,21 @@ describe('cup scenario: determinism', () => {
   });
 });
 
+describe('cup scenario: failure record', () => {
+  it('a failed grasp choice records all 16 stages, every later one not-run with the reason', { timeout: 120_000 }, () => {
+    // the cup on a 2.2 m shelf is out of reach for the fixture body: grasp-choice fails, nothing after it may run, and
+    // the record must still list every stage (stop-at-surface was missing from the failure path before Part IV's review)
+    const ref = referenceCupSpec();
+    const r = cupScenario(skel, ground, { ...ref, id: 'out-of-reach', pickFrom: { ...ref.pickFrom, height: 2.2 } });
+    expect(r.track.stages.map((s) => s.name)).toEqual(STAGES);
+    const status = Object.fromEntries(r.track.stages.map((s) => [s.name, s.status]));
+    expect(status['grasp-choice']).toBe('failed');
+    for (const name of STAGES.slice(STAGES.indexOf('grasp-choice') + 1)) expect(status[name], name).toBe('not-run');
+    expect(r.verdict.ok).toBe(false);
+    expect(r.verdict.failedRequired.join('\n')).toMatch(/stop-at-surface/);
+  });
+});
+
 describe('cup scenario: cache key', () => {
   it('changes with the skeleton, the floor and every part of the spec, and not with a key order', () => {
     const fp = r0Fingerprint();
@@ -148,6 +163,30 @@ describe('cup scenario: cache key', () => {
     expect(cupScenarioKey(fp, ground, { ...referenceCupSpec(), cupYaw: 0.1 })).not.toBe(base);
     expect(cupScenarioKey(fp, ground, { ...referenceCupSpec(), timing: { lift: 1.0 } })).not.toBe(base);
     expect(cupScenarioKey(fp, ground, { ...referenceCupSpec(), recover: false })).not.toBe(base);
+    // every top-level field of the spec, including the optional ones the reference leaves out
+    const ref = referenceCupSpec();
+    const changed: Array<[string, CupScenarioSpec]> = [
+      ['id', { ...ref, id: 'other' }],
+      ['fps', { ...ref, fps: 30 }],
+      ['floor', { ...ref, floor: 0.01 }],
+      ['start', { ...ref, start: { ...ref.start, heading: ref.start.heading + 0.1 } }],
+      ['pickFrom', { ...ref, pickFrom: { ...ref.pickFrom, height: ref.pickFrom.height + 0.01 } }],
+      ['cupAt', { ...ref, cupAt: [ref.cupAt[0] + 0.01, ref.cupAt[1]] }],
+      ['placeOn', { ...ref, placeOn: { ...ref.placeOn, yaw: ref.placeOn.yaw + 0.1 } }],
+      ['placeAt', { ...ref, placeAt: [0.1, 0.2] }],
+    ];
+    const keys = new Set([base]);
+    for (const [label, spec] of changed) {
+      const k = cupScenarioKey(fp, ground, spec);
+      expect(keys.has(k), label).toBe(false);
+      keys.add(k);
+    }
+  });
+
+  it('hashes the generator constants of every module the scenario reads, and the character engine version', () => {
+    const c = cupScenarioConstants();
+    expect(Object.keys(c).sort()).toEqual(['anatomy', 'character', 'cup', 'gaits', 'grasp', 'interaction', 'locomotion', 'qc', 'ratios', 'recovery', 'timing']);
+    expect(c.character).toEqual({ id: 'character', version: expect.stringMatching(/^\d+\.\d+\.\d+$/) });
   });
 });
 

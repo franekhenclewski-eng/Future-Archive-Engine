@@ -38,10 +38,14 @@
  * against finger was the largest remaining source of jumps and of C10 hand pairs that the solver made worse, and it is
  * reported as such in docs/deformation/TEMPORAL.md §8. The benefit test of the first drafts (`benefitRings` > 0) is off.
  *
- * No step depends on a decision: the pair set changes only where a pair's depth is 0, and everything else is a smooth
- * or min/max function of the positions with a fixed number of iterations, so the corrective is continuous in the pose.
- * What 2.0.0 gives up is 1.0.0's guarantee that the result never has more intersecting pairs than the input and never a
- * newly folded face: the guard limits those smoothly instead of refusing a step, and both are measured and reported
+ * No step depends on a yes-or-no decision: the pair set is meant to change only where a pair's depth is 0, and
+ * everything else is a smooth or min/max function of the positions with a fixed number of iterations. That was the
+ * design argument for continuity in the pose. On the 12 interpolated sequences no sub-step down to 1/64 of a frame
+ * carries a frame's change (steep ramps remain, TEMPORAL.md §8.3), but on the motion engine's tracks the correction
+ * still jumps within 1/256 of a frame, and a pair entering at a non-zero depth is one candidate cause
+ * (docs/deformation/TEMPORAL.md §8.9: H1 FAIL for animation, cause not established). What 2.0.0 gives up is 1.0.0's
+ * guarantee that the result never has more intersecting pairs than the input and never a newly folded face: the guard
+ * limits those smoothly instead of refusing a step, and both are measured and reported
  * (`pairsBefore`, `pairsAfter`, `newFolds`). It is a visual approximation of soft-tissue contact, not a simulation.
  */
 import { selfIntersectingPairs } from '../tri-intersect.js';

@@ -260,6 +260,10 @@ describe('motion rig validation (G3)', () => {
       ['no root', (r) => (r.parents[0] = 3)],
       ['parents length', (r) => r.parents.pop()],
       ['rest length', (r) => r.rest.splice(-16, 16)],
+      // non-integer parent indices pass every < / >= comparison; before the fix buildSkeleton threw a TypeError
+      ['parent index NaN', (r) => (r.parents[10] = Number.NaN)],
+      ['parent index null', (r) => ((r.parents as unknown as Array<number | null>)[10] = null)],
+      ['parent index 2.5', (r) => (r.parents[10] = 2.5)],
     ];
     for (const [label, mutate] of variants) {
       const r = cloneRig(RIG);
@@ -279,10 +283,6 @@ describe('motion rig validation (G3)', () => {
     dup.bones[idx(dup, 'toe2-1.L')] = 'foot.L';
     expect(codes(buildSkeleton(dup, MAKEHUMAN_MAPPING))).toContain('duplicate-bone');
   });
-
-  // hierarchyIssues reads parent indices with < and >= only, so null, NaN or 2.5 pass every check and buildSkeleton
-  // then throws a TypeError in restXforms instead of returning an invalid-hierarchy issue (reported to the lead).
-  it.todo('(d) a non-integer parent index (null, NaN, 2.5) is an invalid-hierarchy issue, not a TypeError');
 
   it('(e) unusual proportions: out-of-range errors against the supported ranges', () => {
     const issuesOf = (r: RigFixture) => buildSkeleton(r, MAKEHUMAN_MAPPING, RANGES).validation.issues.filter((i) => i.code === 'out-of-range');

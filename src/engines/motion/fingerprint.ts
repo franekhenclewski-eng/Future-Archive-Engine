@@ -22,10 +22,19 @@ import { CUP_SCENARIO_GENERATOR, CUP_SCENARIO_RATIOS, CUP_TIMING, type CupScenar
 import { EXTRA_ROLL_ITERATIONS, GAITS, LEG_REACH, PELVIS_DROP_WINDOW, ROLL_WINDOW, SWING_REACH_SOFTNESS, TOE_RELEASE } from './locomotion.js';
 import { MOTION_QC_THRESHOLDS } from './qc.js';
 import { MOTION_CUP } from './objects.js';
+import { GRASP_TOLERANCES, MOTION_GRASP_VERSION, OPEN_HAND } from './grasp.js';
+import { GRASP_POLES, MOTION_INTERACTION_VERSION, ORIENTATION_TOLERANCE_DEG } from './interaction.js';
+import { RECOVERY_GUARD_MM } from './recovery.js';
+import { JOINT_LIMITS, LIMIT_TOLERANCE_DEG } from './anatomy.js';
+import { manifest as characterManifest } from '../character/manifest.js';
 
 const sha = (s: string | Uint8Array): string => crypto.createHash('sha256').update(s).digest('hex');
 
-/** The generator-side constants of the cup scenario, by value. */
+/**
+ * The generator-side constants of the cup scenario, by value: timing, ratios, gaits, locomotion, QC thresholds, the
+ * cup, the grasp and interaction tolerances, the recovery guard, the joint limits, the module versions of grasp and
+ * interaction, and the version of the character engine whose grasp solver `chooseGrasp` calls.
+ */
 export function cupScenarioConstants(): Record<string, unknown> {
   return {
     timing: CUP_TIMING,
@@ -34,6 +43,11 @@ export function cupScenarioConstants(): Record<string, unknown> {
     locomotion: { LEG_REACH, SWING_REACH_SOFTNESS, PELVIS_DROP_WINDOW, ROLL_WINDOW, TOE_RELEASE, EXTRA_ROLL_ITERATIONS },
     qc: MOTION_QC_THRESHOLDS,
     cup: MOTION_CUP,
+    grasp: { version: MOTION_GRASP_VERSION, tolerances: GRASP_TOLERANCES, openHand: OPEN_HAND },
+    interaction: { version: MOTION_INTERACTION_VERSION, poles: GRASP_POLES, orientationToleranceDeg: ORIENTATION_TOLERANCE_DEG },
+    recovery: { guardMm: RECOVERY_GUARD_MM },
+    anatomy: { limits: JOINT_LIMITS, limitToleranceDeg: LIMIT_TOLERANCE_DEG },
+    character: { id: characterManifest.id, version: characterManifest.version },
   };
 }
 
