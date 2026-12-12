@@ -462,15 +462,18 @@ export function oralReport(ex: HeadExport, neutral = 'neutral'): OralReport {
     });
   }
   const closed = states.find((s) => s.jawDeg === 0);
+  // the tongue is optional: without it the visibility checks judge the teeth alone (engine 0.1.0 turned a missing tongue into
+  // NOT TESTED here and FAIL below, although the teeth were measured)
+  const withTongue = hasComponent(ex, 'tongue');
   if (closed) {
-    const v = Math.max(closed.visibility.teethFront, closed.visibility.tongueFront);
+    const v = withTongue ? Math.max(closed.visibility.teethFront, closed.visibility.tongueFront) : closed.visibility.teethFront;
     checks.push({
       id: 'oral.closed-hidden',
       status: !Number.isFinite(v) ? 'NOT TESTED' : v <= L.closedVisiblePass ? 'PASS' : v <= L.closedVisiblePartial ? 'PARTIAL' : 'FAIL',
       value: v,
       limit: L.closedVisiblePass,
       unit: 'fraction',
-      detail: `front view, jaw 0: teeth ${closed.visibility.teethFront}, tongue ${closed.visibility.tongueFront} of the sampled vertices visible (PASS ≤ ${L.closedVisiblePass}: grazing rays at the lip seam; PARTIAL ≤ ${L.closedVisiblePartial}; provisional)`,
+      detail: `front view, jaw 0: teeth ${closed.visibility.teethFront}, tongue ${withTongue ? closed.visibility.tongueFront : 'none (no tongue)'} of the sampled vertices visible (PASS ≤ ${L.closedVisiblePass}: grazing rays at the lip seam; PARTIAL ≤ ${L.closedVisiblePartial}; provisional)`,
     });
   }
   // transitions over the jaw states
@@ -524,11 +527,12 @@ export function oralReport(ex: HeadExport, neutral = 'neutral'): OralReport {
   });
   if (closed && states.length > 1) {
     const last = states[states.length - 1];
-    const rises = last.visibility.teethFront > closed.visibility.teethFront && last.visibility.tongueFront > closed.visibility.tongueFront;
+    const rises = last.visibility.teethFront > closed.visibility.teethFront && (!withTongue || last.visibility.tongueFront > closed.visibility.tongueFront);
+    const metrics = withTongue ? ['teethFront', 'tongueFront'] : ['teethFront'];
     checks.push({
       id: 'oral.visibility-rises',
-      status: worst([rises ? 'PASS' : 'FAIL', ...transitions.filter((t) => t.metric === 'teethFront' || t.metric === 'tongueFront').map((t) => t.status)]),
-      detail: `front visible fraction from jaw ${closed.jawDeg}° to ${last.jawDeg}°: teeth ${closed.visibility.teethFront} → ${last.visibility.teethFront}, tongue ${closed.visibility.tongueFront} → ${last.visibility.tongueFront}`,
+      status: worst([rises ? 'PASS' : 'FAIL', ...transitions.filter((t) => metrics.includes(t.metric)).map((t) => t.status)]),
+      detail: `front visible fraction from jaw ${closed.jawDeg}° to ${last.jawDeg}°: teeth ${closed.visibility.teethFront} → ${last.visibility.teethFront}, tongue ${withTongue ? `${closed.visibility.tongueFront} → ${last.visibility.tongueFront}` : 'none (no tongue)'}`,
     });
   }
   return { states, bite, transitions, checks };

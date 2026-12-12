@@ -9,6 +9,7 @@
  *   npm run detail -- check <name|export.json>… [--write <file>]
  *   npm run detail -- expressions [appearance.json…] [--head <name|export.json>]
  *   npm run detail -- fixture <full export.json> <out.json> mouth|face
+ *   npm run detail -- scalp-fixture <full export.json> <out.json> [id]
  *   npm run detail -- bench [--repeat 5] [--write <file>]
  *
  * head-export runs blender/head_export.py on a dressed character (opened read-only, nothing saved) and writes
@@ -27,12 +28,15 @@
  * expressions judges the `expressions` block of appearance.json files (expression.ts); with no file, every
  *             appearance.json under output/_characters. --head compares the axes with a head export's.
  * fixture     reduces a full head export to a test fixture (fixture.ts; tests/fixtures/character-detail/README-face.md).
+ * scalp-fixture  the hair tests' scalp fixture of a full head export (hair/scalp.ts buildScalpFixture;
+ *             tests/fixtures/character-detail/README-hair.md).
  * bench       shot-planning time, cache and determinism benchmark (detail-bench.ts); exits 1 if a plan is not
  *             repeatable.
  *
  * head-export and views write files, so they need a run mode (--mode, or FAE_CHARACTER_DETAIL); with the default
  * `disabled` nothing runs. iris, optics, check and expressions only read and print (check and iris write a report only
- * with --write); fixture writes the file it is given (a test fixture, by hand) and is not a run of the engine.
+ * with --write); fixture and scalp-fixture write the file they are given (a test fixture, by hand) and are not a run
+ * of the engine.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,6 +50,7 @@ import { bench } from './detail-bench.js';
 import {
   FIXTURE_PRESETS,
   IRIS_VERSION,
+  buildScalpFixture,
   OPTICS_VERSION,
   RIG_CONTRACT_VERSION,
   checkIris,
@@ -264,6 +269,14 @@ function fixture(c: Cli): void {
   console.log(`${to}: ${(bytes / 1024).toFixed(0)} KB, ${kept.components.map((k) => `${k} ${kept.vertexCount[k]}`).join(', ')}; states ${kept.doc.states.map((s) => s.name).join(', ')}`);
 }
 
+function scalpFixture(c: Cli): void {
+  const [from, to, id] = c.positional;
+  if (!from || !to) throw new Error('usage: scalp-fixture <full export.json> <out.json> [id]');
+  const fx = buildScalpFixture(readHeadExport(from), id ?? path.basename(from, '.json'));
+  fs.writeFileSync(to, JSON.stringify(fx) + '\n');
+  console.log(`${to}: ${(fs.statSync(to).size / 1024).toFixed(0)} KB, scalp ${fx.scalp.positions.length / 3} vertices, cards ${fx.cards ? 'yes' : 'no'}, helmet ${fx.helmet ? 'yes' : 'no'}`);
+}
+
 async function main(): Promise<void> {
   const [cmd, ...rest] = process.argv.slice(2);
   const c = parse(rest);
@@ -274,11 +287,12 @@ async function main(): Promise<void> {
   if (cmd === 'check') return check(c);
   if (cmd === 'expressions') return expressions(c);
   if (cmd === 'fixture') return fixture(c);
+  if (cmd === 'scalp-fixture') return scalpFixture(c);
   if (cmd === 'bench') {
     if (!(await bench({ repeat: Number(c.options.get('repeat') ?? 5), write: c.options.get('write') }))) process.exitCode = 1;
     return;
   }
-  console.log('usage: npm run detail -- head-export|views|iris|optics|check|expressions|fixture|bench … (see src/cli/detail.ts)');
+  console.log('usage: npm run detail -- head-export|views|iris|optics|check|expressions|fixture|scalp-fixture|bench … (see src/cli/detail.ts)');
   if (cmd) process.exitCode = 1;
 }
 

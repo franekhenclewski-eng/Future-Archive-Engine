@@ -29,7 +29,10 @@ export const COVERAGE_DEFAULTS = {
   clearVisorTransmission: 0.9,
   /** glasses: crown glass n ≈ 1.52, ≈ 4 % per surface: ≈ 0.92 through two */
   glassesTransmission: 0.92,
-  /** a visor preset whose effective transmission (optics.ts, both surfaces of the shell) is at or below this is opaque */
+  /**
+   * a cover, or a stack of covers, whose transmission (for a visor preset: the effective value of optics.ts, both
+   * surfaces of the shell) is at or below this is opaque (combineRegion; coverageFromAppearance for visor presets)
+   */
   opaqueBelowTransmission: 0.02,
   /**
    * lowest point of the rim below the head joint (m), per kind:
@@ -162,9 +165,15 @@ export function combineRegion(cs: readonly RegionCoverage[]): RegionCoverage {
   const glass = cs.filter((c) => c.state === 'covered-transparent').reduce((p, c) => p * c.transmission, 1);
   const parts = cs.filter((c) => c.state === 'partial');
   const hasGlass = cs.some((c) => c.state === 'covered-transparent');
+  // a cover (or a stack of them) that lets almost no light through is opaque, whichever way it was given (engine 0.1.0 kept
+  // any transparent cover see-through, even at transmission 0, unless it came from a visor preset)
+  const opaque = (t: number): boolean => t <= COVERAGE_DEFAULTS.opaqueBelowTransmission;
+  if (hasGlass && opaque(glass)) return { state: 'covered-opaque', fraction: 1, transmission: 0, contains };
   if (parts.length) {
     const fraction = 1 - parts.reduce((p, c) => p * (1 - c.fraction), 1);
     const over = parts.reduce((p, c) => p * c.transmission, 1) * glass;
+    // the uncovered share is seen through `over`: when that is opaque, nothing of the region is seen
+    if (opaque(over)) return { state: 'covered-opaque', fraction: 1, transmission: 0, contains };
     return { state: 'partial', fraction, transmission: over, contains };
   }
   if (hasGlass) return { state: 'covered-transparent', fraction: 1, transmission: glass, contains };

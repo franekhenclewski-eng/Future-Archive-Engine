@@ -152,6 +152,106 @@ e2e-01-helmet: 10 shots, 32 samples, 360 s in total (16–45 s a shot). All ten 
   render 25–35 % too dark under direct light. That is a change to production rendering and needs the owner's
   approval. Nothing in production changed here.
 
+## Hair
+
+What the hair system ([ADR-032](adr/ADR-032-hair-system.md)) looks like when rendered, with the final code of Part V.
+Static renders only: hair motion is tested on data (`tests/character-detail-dynamics.test.ts`), no animated render was
+made.
+
+![Hair validation sheet](hair-validation-sheet.jpg)
+
+*The sheet (28 of the 32 final shots, reduced): row 1 the seven styles at L0, three-quarter; row 2 backs, a profile
+and the bald reference; row 3 long hair at L0, L1, L2, L3 and hybrid, then in the hood; row 4 the helmet, and the far
+shots of L0, L2 and L3 cropped to the head and enlarged three times (at their real size the head is about 30 px).*
+
+### Method
+
+- **Character.** e2e-01 dressed (`dressed.blend` of the standard body; the helmet shots use the e2e-01-helmet blend),
+  with its catalogue hair card `short02` hidden. The hair is grown on the scalp of the e2e-01 head export.
+- **Grooms.** The seven presets of `hair/groom.ts` (buzz, short, bob, ponytail, long, afro, braid): 400 guides (buzz
+  600), 64 children per guide. Colliders: the radial head surface from the skin, the neck capsule, and an upper-body
+  surface ray-cast from the skin and clothing of the dressed blend. The head export has no torso, so that surface comes
+  from a body dump made outside the engine with a scratch script (carryover, class 2). Containers: the hood proxy (the
+  head ellipsoid grown by the hood rule) and the helmet's inner shell, measured from the helmet mesh.
+- **Levels.** L0 strands, L1 clumps, L2 cards, L3 envelope, hybrid (cards and every 8th guide as a strand). L0–L2 and
+  the hybrid sit on the underlayer (scalp in the hair colour, transparent at the hairline).
+- **Renderer.** Blender 5.0.1 Cycles CPU, 480 × 480 px, 24 samples, denoised, AgX, the `key` rig of the method above;
+  `detail_views.py` 1.4.0. Strands are Cycles hair curves with the Principled Hair BSDF (Chiang, colour
+  parametrisation). The colour is fed as `(colour × tint)^2.5`: the BSDF's colour-to-absorption mapping made the
+  linear value read much lighter than the same colour on a mesh. Cards, envelope and underlayer use the Principled BSDF
+  with the colour × `MESH_HAIR_GAIN` 0.65; the envelope's `alpha` attribute drives its opacity at the edges.
+- **Shots.** Three-quarter (azimuth 35°, elevation 8°, 0.9 m, 85 mm), back (160°), profile (90°) and far (3.2 m), all
+  aimed at the head. 27 shots on the standard blend in 239 s (2.6–16 s a shot) and 5 on the helmet blend in 35 s.
+
+### What was looked at
+
+| pictures | seen |
+| --- | --- |
+| seven styles at L0, three-quarter, and the bald reference | each style reads as its kind: buzz a dense close crop, short a layered cut with a fringe, bob a chin-length cut, ponytail and braid tied back, long hair over the shoulders, afro a curly volume; no skin shows through on the crown; the hairline sits on the forehead, not on the brows; no strand crosses the face or the eyes |
+| five backs and the long-hair profile | bob cut level at the chin line; ponytail one tail from the crown, braid a woven plait from the nape; long hair hangs to the shoulders and rests on them, without the shoulder sheet and the nape gap of the first renders; the afro back is round and curly |
+| long hair, L0 → L1 → L2 → L3 → hybrid, three-quarter and far | the silhouette holds at every level; L1 is slightly lighter and less dense on top; L2 and the hybrid are cards, lighter and smoother than strands; L3 is a closed cap. At three-quarter L3 shows a stair-stepped hairline and a light notch at the parting; at far distance (where L3 is meant to be used) only the notch is visible, as a few pixels |
+| long hair in the hood proxy, front, back, and with the proxy drawn | the hair is inside the hood, rounded at the back like hair under a hood; the face stays clear. The jagged opening seen with the proxy drawn is the proxy's own mesh |
+| long hair and afro in the helmet, front and back, and the empty helmet | nothing pierces the shell; the afro is entirely under it, with a little hair visible under the rim at the nape; long hair comes out under the rim at the back and hangs over the shoulders; the visor (as built: a dark mirror, F6) hides the face |
+
+### Findings fixed during the hair work
+
+Each one was seen in a render, then measured and fixed in the code, with a test (`tests/character-detail-hair.test.ts`).
+
+| seen | measured | fix |
+| --- | --- | --- |
+| long hair spread over the shoulders as a flat sheet | no shoulder contact rule: strands slid along the shoulder slope; points below the shoulder line outside the trapezius 0.54 of the total on a synthetic trapezius | resting rule (`RESTING`): strands that reach the shoulders stay on them; 0.54 → under 0.05 on the same check |
+| a vertical gap down the nape | share of nape points on the midline 0.002 | parted flow ends at the crown and the back falls straight; 0.06 |
+| L3 with holes at the crown, loose quads, an open brim on the afro | cell coverage, mesh pieces (afro 2430/62/2/2 triangles) | envelope 1.2.0: per-cell 0.95 quantile, closing passes, small-group filter, smoothing, tapered edges with alpha, a top pole, small mesh pieces dropped |
+| strands much lighter than the same colour on cards | colour on shared hair pixels against the catalogue card | colour fed as `(colour × tint)^2.5` to the hair BSDF; mesh levels × 0.65 |
+| (data, not seen) L1 clumps a few millimetres inside the head | 86 of 74 800 L1 points of `long`, up to 3.9 mm inside the solids (L0: 0 of 598 000); bob 2, braid 2, short 1 | the resampled clump strands are resolved against the colliders like L0; 0 in the test, with the projected strand area kept |
+
+The L1 fix came after the final renders (they show the L1 of before it; 3.9 mm under the hair is not visible there).
+
+### LOD colour (long hair)
+
+Mean colour of the pixels that are hair in both pictures, against L0, CIE76 ΔE (`lodpair.py`, scratch script: bald
+reference to find the hair pixels, linear sRGB → Lab).
+
+| level | ΔE far (3.2 m) | ΔE three-quarter (0.9 m) | L0 ÷ level, linear R, G, B |
+| --- | --- | --- | --- |
+| L1 clumps | 2.9 | 2.8 | 0.86–0.90 |
+| L2 cards | 5.1 | 4.8 | 0.79–0.86 |
+| L3 envelope | 6.0 | 5.7 | 0.74–0.79 |
+| hybrid | 5.1 | 4.8 | 0.79–0.86 |
+
+Every reduced level is lighter than L0: L1 by 11–16 %, L2 and the hybrid by 16–27 %, L3 by 27–35 % (linear). The renders of the envelope 1.2.0 before the mesh-piece
+filter gave for short hair L2 8.7–9.1 and L3 3.2–3.4, and for the afro L2 3.5–3.7 and L3 5.9–8.2: one
+`MESH_HAIR_GAIN` does not fit every style (carryover, class 2).
+
+### Collisions and containment (final export, 25 600 children per style)
+
+| measure | result |
+| --- | --- |
+| L0 strand points inside the head, neck or upper body (roots skipped, 0.5 mm tolerance) | 0 for all seven styles (117 000 – 806 000 points a style) |
+| L1 points inside the solids | before the fix above 86 (long), 2 (bob, braid), 1 (short), up to 3.9 mm; after it 0 in the test |
+| hybrid strand points inside the solids | 0 for all styles |
+| long hair in the hood: guide points outside the hood | 41.4 % before containment (up to 160 mm), 0 after |
+| afro in the helmet: guide points outside the helmet's inner shell | 32.9 % before (up to 47.5 mm), 0 after |
+| long hair in the helmet | 0 before and after: long hair lies inside that large dome already, so it does not test the helmet |
+| L0 strand points outside the hood / helmet after containment | 0 of 598 000 / 0 of 806 000 |
+
+### Known artefacts (not fixed)
+
+- L3 at close range: a stair-stepped hairline and a light notch at the parting of long hair. L3 is a far level; at far
+  distance only the notch shows, as a few pixels.
+- L3 of the afro is a lumpy cap with a closed edge (seen in the earlier envelope renders; not re-rendered after the
+  mesh-piece filter).
+- L2, the hybrid and L3 are 16–35 % lighter than L0 (above).
+- The hood is a proxy; its opening is jagged.
+- Afro at L0 is thinner at the front hairline than at the back and the crown.
+
+Regenerate (scratch scripts are not committed; they call the engine's exported functions): grow and export the
+representations, write a plan, then
+
+```bash
+blender -b --factory-startup <dressed.blend> -t 4 --python src/engines/character-detail/blender/detail_views.py -- x <plan.json> <out dir>
+```
+
 ## Model against render
 
 | model | render evidence | agreement |
@@ -167,4 +267,4 @@ e2e-01-helmet: 10 shots, 32 samples, 360 s in total (16–45 s a shot). All ten 
 - Animation: no animated render was inspected; temporal stability of detail switching (LOD crossfades, hair motion)
   is tested on data only.
 - Hands, feet, clothing and equipment other than the helmet: not rendered in close-up in Part V.
-- Rendered colour per LOD representation of the hair (strands, cards, shells): see [Hair](#hair).
+- Hair in motion: no animated render; the hair LOD colour is measured on long hair only (see [Hair](#hair)).

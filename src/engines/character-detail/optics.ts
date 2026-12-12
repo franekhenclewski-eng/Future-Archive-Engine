@@ -73,7 +73,10 @@ export function presetOptics(ref: string): CoverOptics {
   return coverOptics(p, `${p.id}@${p.version}`);
 }
 
-/** Light through thin covers in series (a visor, then glasses, …): the product of their one-surface transmissions. */
+/**
+ * Light through thin sheets in series, each drawn as one surface (a film, a lens): the product of their `single`
+ * transmissions. A solidified shell such as a visor is crossed at two surfaces: list it twice, or use its `double`.
+ */
 export function combinedTransmission(covers: readonly CoverOptics[]): number {
   return round(covers.reduce((t, c) => t * c.single, 1));
 }

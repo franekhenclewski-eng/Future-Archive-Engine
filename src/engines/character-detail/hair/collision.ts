@@ -1,0 +1,649 @@
+/**
+ * Hair colliders of the character detail engine (Stage III Part V, §8): solids the strands stay out of (head
+ * ellipsoid, neck capsule, shoulder capsules) and equipment containers the strands stay inside (helmet, hood).
+ *
+ * Frames. Head-frame shapes use the hair head frame of hair/scalp.ts (origin at the head joint, x = the character's
+ * left, y = backwards, z = up: the world axes at rest, carried by the head bone). Body shapes (neck, shoulders) are
+ * given in the frame the caller states (world in the dynamics, head frame at rest for grooming).
+ *
+ * What is measured and what is estimated:
+ * - head ellipsoid: least-squares axis-aligned ellipsoid through the cranium vertices of an exported skin
+ *   (headColliderFromSkin);
+ * - neck capsule: along the neck bones through the middle of the neck skin at the base, radius = half its front-to-back
+ *   depth there (neckCapsule);
+ * - shoulder capsules: clavicle head → shoulder01 head → upperarm01 head of the rig fixture (rest pose, relative to the
+ *   head); the radius is an estimate (SHOULDER_RADIUS), the head export has no shoulder skin;
+ * - helmet container: ellipsoid through the inner surface of the exported Eq_helmet_shell (vertices whose normal
+ *   points towards the head), open below the shell's lowest point (helmetContainerFromShell);
+ * - hood container: the head ellipsoid grown by HOOD_CLEARANCE (estimate), open at the face and below the collar.
+ *
+ * Projection is radial for ellipsoids (along the ray from the centre: not the closest surface point, but continuous and
+ * deterministic) and to the closest point for spheres and capsules.
+ */
+import type { Collider, RigidFrame, V3 } from '../contracts.js';
+
+// ---------------------------------------------------------------------------------------------------------------
+// Small vector helpers (local, so the module has no renderer or engine dependency)
+
+const sub = (a: ArrayLike<number>, b: ArrayLike<number>): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: ArrayLike<number>, b: ArrayLike<number>): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mul = (a: ArrayLike<number>, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a: ArrayLike<number>, b: ArrayLike<number>): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = (a: ArrayLike<number>): number => Math.hypot(a[0], a[1], a[2]);
+
+/** A point in a frame's local coordinates. */
+export const frameToLocal = (f: RigidFrame, p: ArrayLike<number>): V3 => {
+  const v = sub(p, f.origin);
+  return [dot(v, f.x), dot(v, f.y), dot(v, f.z)];
+};
+/** A local point of a frame in the world. */
+export const frameToWorld = (f: RigidFrame, p: ArrayLike<number>): V3 => [
+  f.origin[0] + f.x[0] * p[0] + f.y[0] * p[1] + f.z[0] * p[2],
+  f.origin[1] + f.x[1] * p[0] + f.y[1] * p[1] + f.z[1] * p[2],
+  f.origin[2] + f.x[2] * p[0] + f.y[2] * p[1] + f.z[2] * p[2],
+];
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ellipsoid fit
+
+export interface Ellipsoid {
+  center: V3;
+  radii: V3;
+}
+
+export interface EllipsoidFit extends Ellipsoid {
+  /** radial residual (distance along the ray from the centre between point and surface): RMS and largest, m */
+  rms: number;
+  maxResidual: number;
+  /** points fitted */
+  points: number;
+  /** share of the points inside the fitted surface */
+  insideFraction: number;
+}
+
+/** Normalised radius of a point in an ellipsoid: 1 on the surface, < 1 inside. */
+export function ellipsoidRho(e: Ellipsoid, p: ArrayLike<number>): number {
+  return Math.hypot((p[0] - e.center[0]) / e.radii[0], (p[1] - e.center[1]) / e.radii[1], (p[2] - e.center[2]) / e.radii[2]);
+}
+
+/** Solve a small dense linear system (Gaussian elimination with partial pivoting). Throws when singular. */
+export function solveLinear(A: number[][], b: number[]): number[] {
+  const n = b.length;
+  const M = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-300) throw new Error('collision: singular system (points do not span an ellipsoid)');
+    [M[c], M[p]] = [M[p], M[c]];
+    for (let r = c + 1; r < n; r++) {
+      const k = M[r][c] / M[c][c];
+      for (let j = c; j <= n; j++) M[r][j] -= k * M[c][j];
+    }
+  }
+  const x = new Array<number>(n).fill(0);
+  for (let r = n - 1; r >= 0; r--) {
+    let s = M[r][n];
+    for (let j = r + 1; j < n; j++) s -= M[r][j] * x[j];
+    x[r] = s / M[r][r];
+  }
+  return x;
+}
+
+/**
+ * Axis-aligned ellipsoid through points (least squares of A x² + B y² + C z² + D x + E y + F z = 1, points taken
+ * relative to their mean for conditioning). `idx` selects vertices of a flat xyz array (all when omitted).
+ */
+export function fitEllipsoid(P: ArrayLike<number>, idx?: ArrayLike<number>): EllipsoidFit {
+  const n = idx ? idx.length : P.length / 3;
+  if (n < 9) throw new Error(`collision: an ellipsoid fit needs at least 9 points (got ${n})`);
+  const at = (k: number): number => (idx ? idx[k] : k);
+  const m: V3 = [0, 0, 0];
+  for (let k = 0; k < n; k++) for (let a = 0; a < 3; a++) m[a] += P[3 * at(k) + a] / n;
+  const AtA = Array.from({ length: 6 }, () => new Array<number>(6).fill(0));
+  const Atb = new Array<number>(6).fill(0);
+  for (let k = 0; k < n; k++) {
+    const i = at(k);
+    const x = P[3 * i] - m[0],
+      y = P[3 * i + 1] - m[1],
+      z = P[3 * i + 2] - m[2];
+    const row = [x * x, y * y, z * z, x, y, z];
+    for (let r = 0; r < 6; r++) {
+      Atb[r] += row[r];
+      for (let c = 0; c < 6; c++) AtA[r][c] += row[r] * row[c];
+    }
+  }
+  const [A, B, C, D, E, F] = solveLinear(AtA, Atb);
+  if (!(A > 0 && B > 0 && C > 0)) throw new Error('collision: the points do not describe an ellipsoid (a quadratic coefficient is not positive)');
+  const cx = -D / (2 * A),
+    cy = -E / (2 * B),
+    cz = -F / (2 * C);
+  const g = 1 + A * cx * cx + B * cy * cy + C * cz * cz;
+  if (!(g > 0)) throw new Error('collision: degenerate ellipsoid fit');
+  const e: Ellipsoid = { center: [cx + m[0], cy + m[1], cz + m[2]], radii: [Math.sqrt(g / A), Math.sqrt(g / B), Math.sqrt(g / C)] };
+  let ss = 0,
+    mx = 0,
+    inside = 0;
+  for (let k = 0; k < n; k++) {
+    const i = at(k);
+    const p = [P[3 * i], P[3 * i + 1], P[3 * i + 2]];
+    const rho = ellipsoidRho(e, p);
+    const r = len(sub(p, e.center));
+    const res = rho > 0 ? r * (1 - 1 / rho) : 0;
+    ss += res * res;
+    mx = Math.max(mx, Math.abs(res));
+    if (rho < 1) inside++;
+  }
+  return { ...e, rms: Math.sqrt(ss / n), maxResidual: mx, points: n, insideFraction: inside / n };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Containers (equipment)
+
+export type ContainerCollider = Extract<Collider, { kind: 'container' }>;
+
+/**
+ * An equipment container: the contract's container (ellipsoid shell open below `openBelowZ`) plus, for a hood, an
+ * opening at the face: points with dot(normal, p) > offset are in the opening and not constrained.
+ */
+export interface EquipmentContainer extends ContainerCollider {
+  item: 'helmet' | 'hood';
+  opening?: { normal: V3; offset: number };
+  /** where the numbers come from */
+  source: string;
+}
+
+/**
+ * A star-shaped surface around a centre: its radius per direction on an azimuth × elevation grid (head frame;
+ * azimuth 0 = front (−y), +90° = the character's left (+x); elevation from −90° to +90°), bilinear between grid
+ * points. Built by casting rays from the centre at a mesh (radialSurfaceFromMesh): unlike an ellipsoid it follows the
+ * real skin (flat occiput, forehead, cheeks). Directions with no surface (radius 0, e.g. below the jaw line) constrain
+ * nothing. Solid: points nearer the centre than the surface are pushed out along the ray.
+ */
+export interface RadialSurface {
+  kind: 'radial';
+  id: string;
+  center: V3;
+  azimuths: number;
+  elevations: number;
+  /** elevation of the first and last grid row (radians) */
+  elMin: number;
+  elMax: number;
+  /** radius per grid point (m), azimuth fastest; 0 = no surface */
+  radius: Float64Array;
+  source: string;
+}
+
+/** Every shape a strand point is tested against. */
+export type HairCollider = Collider | EquipmentContainer | RadialSurface;
+
+/** Inside a container (or in its open part, which constrains nothing), with a tolerance (m). */
+export function containerHolds(c: ContainerCollider | EquipmentContainer, p: ArrayLike<number>, tolerance = 0): boolean {
+  if (!constrainedByContainer(c, p)) return true;
+  const rho = ellipsoidRho(c, p);
+  if (rho <= 1) return true;
+  return len(sub(p, c.center)) * (1 - 1 / rho) <= tolerance;
+}
+
+/** A point the container constrains: above the open bottom and not in the opening. */
+export function constrainedByContainer(c: ContainerCollider | EquipmentContainer, p: ArrayLike<number>): boolean {
+  if (p[2] < c.openBelowZ) return false;
+  const o = (c as EquipmentContainer).opening;
+  if (o && dot(o.normal, p) > o.offset) return false;
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Inside tests and projection
+
+/** Depth of a point inside a solid collider (m, > 0 inside), or for a container how far outside it is (constrained part only). */
+export function penetration(c: HairCollider, p: ArrayLike<number>): number {
+  switch (c.kind) {
+    case 'radial': {
+      const d = sub(p, c.center);
+      const r = len(d);
+      const R = radialRadius(c, d);
+      return R > 0 ? R - r : 0;
+    }
+    case 'sphere':
+      return c.radius - len(sub(p, c.center));
+    case 'capsule':
+      return c.radius - len(sub(p, closestOnSegment(c.a, c.b, p)));
+    case 'ellipsoid': {
+      const rho = ellipsoidRho(c, p);
+      return rho > 0 ? len(sub(p, c.center)) * (1 / rho - 1) : Math.min(...c.radii);
+    }
+    case 'container': {
+      if (!constrainedByContainer(c, p)) return 0;
+      const rho = ellipsoidRho(c, p);
+      return rho > 1 ? len(sub(p, c.center)) * (1 - 1 / rho) : 0;
+    }
+  }
+}
+
+/** Inside a solid collider by more than `tolerance` (containers: outside their constrained part by more than it). */
+export function violates(c: HairCollider, p: ArrayLike<number>, tolerance = 0): boolean {
+  return penetration(c, p) > tolerance;
+}
+
+export function closestOnSegment(a: ArrayLike<number>, b: ArrayLike<number>, p: ArrayLike<number>): V3 {
+  const ab = sub(b, a);
+  const l2 = dot(ab, ab);
+  const t = l2 > 0 ? Math.min(1, Math.max(0, dot(sub(p, a), ab) / l2)) : 0;
+  return add(a, mul(ab, t));
+}
+
+/**
+ * The point moved to satisfy the collider with a margin (m): pushed out of a solid to its surface + margin, pulled
+ * into a container to its surface − margin. Points already satisfying it are returned unchanged.
+ */
+export function projectOut(p: ArrayLike<number>, c: HairCollider, margin = 0): V3 {
+  const out: V3 = [p[0], p[1], p[2]];
+  projectInPlace(out, 0, c, margin);
+  return out;
+}
+
+/** projectOut on point i of a flat xyz array, in place. Returns true when the point moved. */
+export function projectInPlace(P: { [k: number]: number; length: number }, i: number, c: HairCollider, margin = 0): boolean {
+  const o = 3 * i;
+  const x = P[o],
+    y = P[o + 1],
+    z = P[o + 2];
+  switch (c.kind) {
+    case 'radial': {
+      const dx = x - c.center[0],
+        dy = y - c.center[1],
+        dz = z - c.center[2];
+      const r = Math.hypot(dx, dy, dz);
+      if (r < 1e-12) return false;
+      const R = radialRadius(c, [dx, dy, dz]);
+      if (!(R > 0) || r >= R + margin) return false;
+      const k = (R + margin) / r;
+      P[o] = c.center[0] + dx * k;
+      P[o + 1] = c.center[1] + dy * k;
+      P[o + 2] = c.center[2] + dz * k;
+      return true;
+    }
+    case 'sphere':
+    case 'capsule': {
+      const q = c.kind === 'sphere' ? c.center : closestOnSegment(c.a, c.b, [x, y, z]);
+      const dx = x - q[0],
+        dy = y - q[1],
+        dz = z - q[2];
+      const d = Math.hypot(dx, dy, dz);
+      const r = c.radius + margin;
+      if (d >= r) return false;
+      if (d < 1e-12) {
+        P[o + 2] = q[2] + r;
+        return true;
+      }
+      const k = r / d;
+      P[o] = q[0] + dx * k;
+      P[o + 1] = q[1] + dy * k;
+      P[o + 2] = q[2] + dz * k;
+      return true;
+    }
+    case 'ellipsoid': {
+      const dx = x - c.center[0],
+        dy = y - c.center[1],
+        dz = z - c.center[2];
+      const rho = Math.hypot(dx / (c.radii[0] + margin), dy / (c.radii[1] + margin), dz / (c.radii[2] + margin));
+      if (rho >= 1) return false;
+      if (rho < 1e-12) {
+        P[o + 2] = c.center[2] + c.radii[2] + margin;
+        return true;
+      }
+      P[o] = c.center[0] + dx / rho;
+      P[o + 1] = c.center[1] + dy / rho;
+      P[o + 2] = c.center[2] + dz / rho;
+      return true;
+    }
+    case 'container': {
+      if (!constrainedByContainer(c, [x, y, z])) return false;
+      const dx = x - c.center[0],
+        dy = y - c.center[1],
+        dz = z - c.center[2];
+      const rho = Math.hypot(dx / (c.radii[0] - margin), dy / (c.radii[1] - margin), dz / (c.radii[2] - margin));
+      if (rho <= 1) return false;
+      P[o] = c.center[0] + dx / rho;
+      P[o + 1] = c.center[1] + dy / rho;
+      P[o + 2] = c.center[2] + dz / rho;
+      return true;
+    }
+  }
+}
+
+/** A sphere or capsule carried by a frame (local → world). Ellipsoids and containers stay local: test points in the frame. */
+export function colliderToWorld<C extends Extract<Collider, { kind: 'sphere' | 'capsule' }>>(c: C, f: RigidFrame): C {
+  if (c.kind === 'sphere') return { ...c, center: frameToWorld(f, c.center) };
+  return { ...c, a: frameToWorld(f, (c as Extract<Collider, { kind: 'capsule' }>).a), b: frameToWorld(f, (c as Extract<Collider, { kind: 'capsule' }>).b) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Radial surfaces
+
+/** Every field of a radial surface that radialRadius reads, for content keys (id, centre, grid, elevation range, radii). */
+export function radialSurfaceKey(s: RadialSurface): Record<string, unknown> {
+  return { kind: 'radial', id: s.id, center: s.center, azimuths: s.azimuths, elevations: s.elevations, elMin: s.elMin, elMax: s.elMax, radius: s.radius };
+}
+
+/** Radius of a radial surface in a direction (any length; 0 where the surface has no data). */
+export function radialRadius(s: RadialSurface, d: ArrayLike<number>): number {
+  const r = Math.hypot(d[0], d[1], d[2]);
+  if (r < 1e-15) return 0;
+  const el = Math.asin(Math.max(-1, Math.min(1, d[2] / r)));
+  if (el < s.elMin) return 0;
+  const az = Math.atan2(d[0], -d[1]);
+  const fu = ((az + Math.PI) / (2 * Math.PI)) * s.azimuths;
+  const fv = Math.min(s.elevations - 1, ((el - s.elMin) / (s.elMax - s.elMin)) * (s.elevations - 1));
+  const u0 = Math.floor(fu),
+    v0 = Math.min(s.elevations - 2, Math.floor(fv));
+  const tu = fu - u0,
+    tv = fv - v0;
+  let acc = 0,
+    w = 0;
+  for (const [du, dv, wt] of [
+    [0, 0, (1 - tu) * (1 - tv)],
+    [1, 0, tu * (1 - tv)],
+    [0, 1, (1 - tu) * tv],
+    [1, 1, tu * tv],
+  ] as const) {
+    const R = s.radius[(v0 + dv) * s.azimuths + ((u0 + du) % s.azimuths)];
+    if (R > 0 && wt > 0) {
+      acc += R * wt;
+      w += wt;
+    }
+  }
+  return w > 0.25 ? acc / w : 0;
+}
+
+/** Ray from o along unit d against triangle (a, b, c): distance, or −1 (Möller–Trumbore, both faces). */
+function rayTriangle(o: V3, d: V3, P: ArrayLike<number>, a: number, b: number, c: number): number {
+  const e1 = [P[3 * b] - P[3 * a], P[3 * b + 1] - P[3 * a + 1], P[3 * b + 2] - P[3 * a + 2]];
+  const e2 = [P[3 * c] - P[3 * a], P[3 * c + 1] - P[3 * a + 1], P[3 * c + 2] - P[3 * a + 2]];
+  const h = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]];
+  const det = dot(e1, h);
+  if (Math.abs(det) < 1e-18) return -1;
+  const inv = 1 / det;
+  const sv = [o[0] - P[3 * a], o[1] - P[3 * a + 1], o[2] - P[3 * a + 2]];
+  const u = dot(sv, h) * inv;
+  if (u < 0 || u > 1) return -1;
+  const q = [sv[1] * e1[2] - sv[2] * e1[1], sv[2] * e1[0] - sv[0] * e1[2], sv[0] * e1[1] - sv[1] * e1[0]];
+  const v = dot(d, q) * inv;
+  if (v < 0 || u + v > 1) return -1;
+  const t = dot(e2, q) * inv;
+  return t > 0 ? t : -1;
+}
+
+/**
+ * A radial surface from a triangle mesh (same frame as `center`): per grid direction the farthest hit of a ray from the
+ * centre (the outer skin). Single missing grid points with hits on both sides in azimuth (eye openings of the body
+ * mesh) are filled with their neighbours' mean; elsewhere misses stay 0 (no surface).
+ */
+export function radialSurfaceFromMesh(
+  P: ArrayLike<number>,
+  tris: ArrayLike<number>,
+  center: V3,
+  opts: { id?: string; azimuths?: number; elevations?: number; elMinDeg?: number; source?: string } = {},
+): RadialSurface {
+  const nu = opts.azimuths ?? 72,
+    nv = opts.elevations ?? 31;
+  const elMin = ((opts.elMinDeg ?? -60) * Math.PI) / 180,
+    elMax = Math.PI / 2;
+  const radius = new Float64Array(nu * nv);
+  // bucket triangles by the direction of their centroid (coarse culling)
+  const nt = tris.length / 3;
+  const dirs: V3[] = [];
+  for (let t = 0; t < nt; t++) {
+    const c = [0, 1, 2].map((k) => [P[3 * tris[3 * t + k]], P[3 * tris[3 * t + k] + 1], P[3 * tris[3 * t + k] + 2]]);
+    const m: V3 = [(c[0][0] + c[1][0] + c[2][0]) / 3 - center[0], (c[0][1] + c[1][1] + c[2][1]) / 3 - center[1], (c[0][2] + c[1][2] + c[2][2]) / 3 - center[2]];
+    const l = len(m) || 1;
+    dirs.push([m[0] / l, m[1] / l, m[2] / l]);
+  }
+  for (let iv = 0; iv < nv; iv++) {
+    const el = elMin + (iv / (nv - 1)) * (elMax - elMin);
+    for (let iu = 0; iu < nu; iu++) {
+      const az = -Math.PI + (iu / nu) * 2 * Math.PI;
+      const d: V3 = [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
+      let best = 0;
+      for (let t = 0; t < nt; t++) {
+        if (dot(dirs[t], d) < 0.8) continue;
+        const h = rayTriangle(center, d, P, tris[3 * t], tris[3 * t + 1], tris[3 * t + 2]);
+        if (h > best) best = h;
+      }
+      radius[iv * nu + iu] = best;
+    }
+  }
+  const filled = Float64Array.from(radius);
+  for (let iv = 0; iv < nv; iv++)
+    for (let iu = 0; iu < nu; iu++) {
+      const k = iv * nu + iu;
+      if (radius[k] > 0) continue;
+      const a = radius[iv * nu + ((iu + nu - 1) % nu)],
+        b = radius[iv * nu + ((iu + 1) % nu)];
+      if (a > 0 && b > 0) filled[k] = (a + b) / 2;
+    }
+  return { kind: 'radial', id: opts.id ?? 'head', center, azimuths: nu, elevations: nv, elMin, elMax, radius: filled, source: opts.source ?? 'ray-cast from the centre at a mesh' };
+}
+
+/** The radial surface of an ellipsoid (analytic fallback). */
+export function radialSurfaceFromEllipsoid(e: Ellipsoid, opts: { id?: string; azimuths?: number; elevations?: number; elMinDeg?: number } = {}): RadialSurface {
+  const nu = opts.azimuths ?? 72,
+    nv = opts.elevations ?? 31;
+  const elMin = ((opts.elMinDeg ?? -60) * Math.PI) / 180,
+    elMax = Math.PI / 2;
+  const radius = new Float64Array(nu * nv);
+  for (let iv = 0; iv < nv; iv++) {
+    const el = elMin + (iv / (nv - 1)) * (elMax - elMin);
+    for (let iu = 0; iu < nu; iu++) {
+      const az = -Math.PI + (iu / nu) * 2 * Math.PI;
+      const d = [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
+      radius[iv * nu + iu] = 1 / Math.hypot(d[0] / e.radii[0], d[1] / e.radii[1], d[2] / e.radii[2]);
+    }
+  }
+  return { kind: 'radial', id: opts.id ?? 'head', center: [...e.center] as V3, azimuths: nu, elevations: nv, elMin, elMax, radius, source: 'ellipsoid (analytic fallback)' };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Colliders from measured geometry
+
+/** Radius of the shoulder capsules (m). Estimate: half the front-to-back depth of an adult shoulder (~110 mm); the
+ * head export holds no shoulder skin to measure it from. */
+export const SHOULDER_RADIUS = { value: 0.055, source: 'estimate (half an adult shoulder depth, ~110 mm)' } as const;
+/** Hood: clearance over the head ellipsoid (m) and the collar height below the head joint (m). Estimates. */
+export const HOOD_CLEARANCE = { value: 0.03, source: 'estimate (fabric over ~2 cm of hair)' } as const;
+export const HOOD_COLLAR_DROP = { value: 0.16, source: 'estimate (a hood opening ends at the collar)' } as const;
+/** Clearance kept between strands and solid colliders, and inside containers (m). */
+export const COLLISION_MARGIN = 0.001;
+
+/** Head ellipsoid in the head frame from skin vertices (head frame, flat xyz) and the indices of the cranium vertices. */
+export function headColliderFromSkin(P: ArrayLike<number>, cranium: ArrayLike<number>, id = 'head'): Extract<Collider, { kind: 'ellipsoid' }> & { fit: EllipsoidFit } {
+  const fit = fitEllipsoid(P, cranium);
+  return { kind: 'ellipsoid', id, center: fit.center, radii: fit.radii, fit };
+}
+
+/**
+ * Neck capsule (frame of P): the axis runs along the neck bones (neck01's head `neckBase` towards the head joint)
+ * through the middle of the neck's front-to-back extent at the base height (neck-weighted skin within ±15 mm of it);
+ * radius = half that extent (the depth, not the width: at the base the width includes the trapezius slope); from 20 mm
+ * below the base to 60 % of the way up to the head joint's height (above that the head surface takes over).
+ * Conservative where the neck leans forward: the back of the upper neck lies outside the capsule, never inside.
+ */
+export function neckCapsule(neckBase: V3, headJoint: V3, P: ArrayLike<number>, neckIdx: ArrayLike<number>, id = 'neck'): Extract<Collider, { kind: 'capsule' }> & { radiusSamples: number } {
+  const slice = (h: number): number[] => Array.from(neckIdx).filter((i) => Math.abs(P[3 * i + 2] - neckBase[2]) <= h);
+  let sl = slice(0.015);
+  if (sl.length < 6) sl = slice(0.03);
+  if (sl.length < 6) throw new Error(`collision: too few neck vertices near the neck base to fit the neck capsule (${sl.length})`);
+  let ymin = Infinity,
+    ymax = -Infinity,
+    xs = 0;
+  for (const i of sl) {
+    ymin = Math.min(ymin, P[3 * i + 1]);
+    ymax = Math.max(ymax, P[3 * i + 1]);
+    xs += P[3 * i] / sl.length;
+  }
+  const c0: V3 = [xs, (ymin + ymax) / 2, neckBase[2]];
+  const up = sub(headJoint, neckBase);
+  const dir = mul(up, 1 / len(up));
+  const a = add(c0, mul(dir, -0.02 / dir[2]));
+  const b = add(c0, mul(dir, (0.6 * (headJoint[2] - neckBase[2])) / dir[2]));
+  return { kind: 'capsule', id, a, b, radius: (ymax - ymin) / 2, radiusSamples: sl.length };
+}
+
+/** Rest positions (bone heads) the body colliders need, in any one frame. */
+export interface BodyJoints {
+  neckBase: V3;
+  head: V3;
+  clavicle: { L: V3; R: V3 };
+  shoulder: { L: V3; R: V3 };
+  upperarm: { L: V3; R: V3 };
+}
+
+/** Shoulder capsules (two per side: clavicle → shoulder01 → upperarm01) with the estimated radius. */
+export function shoulderCapsules(j: BodyJoints, radius: number = SHOULDER_RADIUS.value): Extract<Collider, { kind: 'capsule' }>[] {
+  const out: Extract<Collider, { kind: 'capsule' }>[] = [];
+  for (const s of ['L', 'R'] as const) {
+    out.push({ kind: 'capsule', id: `shoulder-inner.${s}`, a: j.clavicle[s], b: j.shoulder[s], radius });
+    out.push({ kind: 'capsule', id: `shoulder-outer.${s}`, a: j.shoulder[s], b: j.upperarm[s], radius });
+  }
+  return out;
+}
+
+/** Bone heads of a rig fixture / motion rig (bones, row-major world rest matrices), in the world. */
+export function bodyJointsFromRest(bones: readonly string[], rest: ArrayLike<number>): BodyJoints {
+  const at = (b: string): V3 => {
+    const i = bones.indexOf(b);
+    if (i < 0) throw new Error(`collision: the rig has no bone ${b}`);
+    return [rest[16 * i + 3], rest[16 * i + 7], rest[16 * i + 11]];
+  };
+  return {
+    neckBase: at('neck01'),
+    head: at('head'),
+    clavicle: { L: at('clavicle.L'), R: at('clavicle.R') },
+    shoulder: { L: at('shoulder01.L'), R: at('shoulder01.R') },
+    upperarm: { L: at('upperarm01.L'), R: at('upperarm01.R') },
+  };
+}
+
+/** Body joints moved into a frame's local coordinates (e.g. the hair head frame at rest). */
+export function bodyJointsToLocal(j: BodyJoints, f: RigidFrame): BodyJoints {
+  const l = (p: V3): V3 => frameToLocal(f, p);
+  return {
+    neckBase: l(j.neckBase),
+    head: l(j.head),
+    clavicle: { L: l(j.clavicle.L), R: l(j.clavicle.R) },
+    shoulder: { L: l(j.shoulder.L), R: l(j.shoulder.R) },
+    upperarm: { L: l(j.upperarm.L), R: l(j.upperarm.R) },
+  };
+}
+
+/**
+ * Helmet container from the shell mesh (head frame, flat xyz, triangles): the inner surface is the set of vertices
+ * whose area-weighted normal points towards the shell's centroid (a solidified shell is closed; its inner wall faces
+ * the head); the container is the ellipsoid through them, open below the shell's lowest point.
+ */
+export function helmetContainerFromShell(P: ArrayLike<number>, tris: ArrayLike<number>, id = 'helmet'): EquipmentContainer & { fit: EllipsoidFit; innerVertices: number[] } {
+  const nv = P.length / 3;
+  const N = new Float64Array(nv * 3);
+  for (let t = 0; t < tris.length; t += 3) {
+    const a = tris[t],
+      b = tris[t + 1],
+      c = tris[t + 2];
+    const e1 = [P[3 * b] - P[3 * a], P[3 * b + 1] - P[3 * a + 1], P[3 * b + 2] - P[3 * a + 2]];
+    const e2 = [P[3 * c] - P[3 * a], P[3 * c + 1] - P[3 * a + 1], P[3 * c + 2] - P[3 * a + 2]];
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    for (const v of [a, b, c]) for (let k = 0; k < 3; k++) N[3 * v + k] += n[k];
+  }
+  const cen: V3 = [0, 0, 0];
+  for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) cen[k] += P[3 * i + k] / nv;
+  let minZ = Infinity;
+  for (let i = 0; i < nv; i++) minZ = Math.min(minZ, P[3 * i + 2]);
+  const inner: number[] = [];
+  for (let i = 0; i < nv; i++) {
+    const r = [P[3 * i] - cen[0], P[3 * i + 1] - cen[1], P[3 * i + 2] - cen[2]];
+    const n = [N[3 * i], N[3 * i + 1], N[3 * i + 2]];
+    const ln = len(n),
+      lr = len(r);
+    // inner wall, away from the rim (the rim faces are the shell's edge, not its wall)
+    if (ln > 0 && lr > 0 && dot(n, r) / (ln * lr) < -0.5 && P[3 * i + 2] > minZ + 0.01) inner.push(i);
+  }
+  const fit = fitEllipsoid(P, inner);
+  return {
+    kind: 'container',
+    id,
+    item: 'helmet',
+    center: fit.center,
+    radii: fit.radii,
+    openBelowZ: minZ,
+    fit,
+    innerVertices: inner,
+    source: 'inner wall of the exported helmet shell (ellipsoid fit), open below its lowest point',
+  };
+}
+
+/** Hood: the head ellipsoid grown by the clearance, open below the collar and at the face (in front of the brows). */
+export function hoodContainer(head: Ellipsoid, faceFrontY: number, id = 'hood'): EquipmentContainer {
+  const g = HOOD_CLEARANCE.value;
+  return {
+    kind: 'container',
+    id,
+    item: 'hood',
+    center: head.center,
+    radii: [head.radii[0] + g, head.radii[1] + g, head.radii[2] + g],
+    openBelowZ: -HOOD_COLLAR_DROP.value,
+    // the face opening: everything in front of the plane 25 mm behind the brows' front (the character faces −y)
+    opening: { normal: [0, -1, 0], offset: -(faceFrontY + 0.025) },
+    source: `head ellipsoid + ${g * 1000} mm (${HOOD_CLEARANCE.source}), open below ${HOOD_COLLAR_DROP.value * 1000} mm (${HOOD_COLLAR_DROP.source}) and at the face`,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Clipping measurement
+
+export interface ClippingReport {
+  points: number;
+  /** points inside a solid collider by more than the tolerance (or outside a container's constrained part) */
+  inside: number;
+  fraction: number;
+  /** deepest violation (m) */
+  worst: number;
+  /** per collider id: points violating it */
+  byCollider: Record<string, number>;
+}
+
+/** Points of a flat xyz array (skipping indices in `skip`, e.g. pinned roots) that violate the colliders. */
+export function measureClipping(P: ArrayLike<number>, colliders: readonly HairCollider[], tolerance = 0.0005, skip?: (i: number) => boolean): ClippingReport {
+  const n = P.length / 3;
+  let inside = 0,
+    worst = 0,
+    count = 0;
+  const by: Record<string, number> = {};
+  for (const c of colliders) by[c.id] = 0;
+  for (let i = 0; i < n; i++) {
+    if (skip?.(i)) continue;
+    count++;
+    const p = [P[3 * i], P[3 * i + 1], P[3 * i + 2]];
+    let bad = false;
+    for (const c of colliders) {
+      const d = penetration(c, p);
+      if (d > tolerance) {
+        bad = true;
+        by[c.id]++;
+        worst = Math.max(worst, d);
+      }
+    }
+    if (bad) inside++;
+  }
+  return { points: count, inside, fraction: count ? inside / count : 0, worst, byCollider: by };
+}
+
+/** Every point projected out of (into) every collider, `iterations` passes (later colliders can undo earlier ones). */
+export function projectAll(P: Float64Array, colliders: readonly HairCollider[], margin = COLLISION_MARGIN, iterations = 2, skip?: (i: number) => boolean): Float64Array {
+  const out = Float64Array.from(P);
+  const n = out.length / 3;
+  for (let it = 0; it < iterations; it++)
+    for (let i = 0; i < n; i++) {
+      if (skip?.(i)) continue;
+      for (const c of colliders) projectInPlace(out, i, c, margin);
+    }
+  return out;
+}

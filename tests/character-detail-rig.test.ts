@@ -148,6 +148,12 @@ describe('rig axes', () => {
     delete bare.bones.rest;
     expect(compareExportAxes(parseHeadExport(bare)).status).toBe('NOT TESTED');
     expect(compareExportAxes(parseHeadExport(bare), loadRigFixture()).status).toBe('PASS');
+
+    // an export that names no axis compares nothing: NOT TESTED, not PASS (before review it passed)
+    const none = structuredClone(doc);
+    none.axes = { jaw: null, eyeYaw: null, eyePitch: null };
+    delete none.axisSearch;
+    expect(compareExportAxes(parseHeadExport(none))).toMatchObject({ status: 'NOT TESTED', problems: [] });
   });
 });
 

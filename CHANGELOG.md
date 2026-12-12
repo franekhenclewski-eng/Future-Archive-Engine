@@ -3,6 +3,41 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## 0.16.0 — Stage III Part V: character detail, face, eyes, mouth, hair (unreleased)
+
+Validation only: the new `character-detail` engine defaults to `disabled`, `production-opt-in` is refused while
+`PRODUCTION_STAGES_USE_CHARACTER_DETAIL` is false, and every mode but `disabled` is refused for ARCHIVE 001–003. No
+production render, approved project, production hair or skinning default changes; LBS stays the default, DQS and
+joint volume are not enabled. No new dependency, model or downloaded asset.
+
+- New engine `character-detail` 0.2.0 (contract 2.1.0), `src/engines/character-detail/`: canonical regions and
+  coverage by worn items, per-component visibility (helmet, visor, hood, mouth), a render/simulation dependency
+  graph, a whole-shot LOD schedule, content-keyed caches and shot plans (ADR-029, ADR-030); face, eye and oral checks
+  on head geometry exported from Blender per jaw/gaze state, rig contracts (ADR-031); cover optics and iris
+  measurement (ADR-033); a hair system (scalp, groom, strands/clumps/cards/envelope/hybrid with an underlayer,
+  solids-win colliders, helmet and hood containers, approximate guide dynamics on a checkpointed timeline) and
+  approximate secondary dynamics (ADR-032). CLI `npm run detail`. Documentation: docs/character-detail/,
+  docs/engines/character-detail.md.
+- Deformation engine 0.3.0 (contract 1.2.0, additive): experimental `skin-contact` 3.0.0 (continuous, bounded gain;
+  not default: C10 337 of 384 in the mirror) and probe functions. **H1 is not solved for the default stack**; Part V
+  establishes and tests a safe boundary instead (the detail engine never consumes corrected positions; no corrective
+  moves the head region). docs/deformation/TEMPORAL.md §9, ADR-028.
+- Adversarial review before the commit (three reviewers, three verifiers; 21 findings, 17 confirmed and fixed, 4
+  already fixed; ADR-032, Review). Hair: L1 clumps resolved against the head after resampling (render data
+  before: 86 of 74 800 points inside, worst 3.9 mm; after: 0 in the test, the renders were not redone); curl turns from the helix pitch; groom and dynamics content keys from every
+  field of a radial surface; edge-connected mesh pieces; L3 vertex budget. Hair dynamics 1.2.0: a virtual frame −1
+  (no start jolt), containers per giving of an item (`id#n`), no crash on an item changed at frame 0. Secondary
+  dynamics 1.1.0: exact damped-oscillator transition (Euler diverged), equilibrium start, ear radius validated.
+  Code committed earlier in Part V: the visible transmission is no longer lowered by opaque occluders beside the
+  line of sight; a transparent cover or stack at transmission ≤ 0.02 is opaque; a barely parted mouth is sealed
+  (occluded, enclosed) at any distance, before back-facing and subpixel; oral checks without a tongue judge the
+  teeth; `rig.axes` with nothing compared is NOT TESTED; shot-plan baselines simulate only items worn. Code findings
+  got a regression test (those for the earlier-committed code were run against it and fail there); documentation
+  findings were corrected in place.
+- Found and recorded, not changed (owner decisions or other stages): the `brown` eye texture is red, oversized
+  eyeballs and lid clearance, teeth/tongue interpenetration, the opaque `glass-visor` preset, visor light transport
+  in Cycles (docs/character-detail/CARRYOVER.md).
+
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 
 Validation only: the new motion engine and the deformation engine both default to `disabled`; no production stage,

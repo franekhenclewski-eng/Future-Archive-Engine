@@ -461,7 +461,9 @@ export function compareExportAxes(ex: HeadExport, fallbackRig?: RigLike): AxisCo
     }
   }
   for (const t of ties) problems.push(`axis search tie ${t}`);
-  return { exported, geometric, ties, problems, status: !rig ? 'NOT TESTED' : problems.length ? 'FAIL' : 'PASS' };
+  // a comparison needs both sides of at least one axis: none compared is NOT TESTED, not PASS (engine 0.1.0 passed it)
+  const compared = keys.filter((k) => exported[k] && geometric[k]).length;
+  return { exported, geometric, ties, problems, status: !rig ? 'NOT TESTED' : problems.length ? 'FAIL' : compared === 0 ? 'NOT TESTED' : 'PASS' };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

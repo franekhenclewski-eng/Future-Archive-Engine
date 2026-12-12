@@ -178,6 +178,22 @@ describe('oral checks catch broken exports', () => {
   });
 });
 
+describe('optional tongue', () => {
+  it('without a tongue the closed and rising visibility checks judge the teeth alone (before review: NOT TESTED and FAIL)', () => {
+    const d = mouthDoc() as Record<string, any>;
+    delete d.static.tongue;
+    delete d.objects.tongue;
+    for (const st of d.states) {
+      delete st.geometry.tongue;
+      for (const v of Object.values(st.visibility) as Array<Record<string, any>>) if (v?.components) delete v.components.tongue;
+    }
+    const r = oralReport(parseHeadExport(d));
+    expect(statusOf(r.checks, 'oral.closed-hidden')).toBe('PASS');
+    expect(statusOf(r.checks, 'oral.visibility-rises')).toBe('PASS');
+    expect(r.checks.find((c) => c.id === 'oral.visibility-rises')!.detail).toContain('no tongue');
+  });
+});
+
 describe('fixture reduction', () => {
   it('maps fan triangles to their polygons', () => {
     expect(

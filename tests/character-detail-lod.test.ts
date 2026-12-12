@@ -628,6 +628,18 @@ describe('shot planning: §3.6 scenarios on the rig', () => {
     expect(runs(stateTrack(p, 'eyes'))).toEqual(['0:visible', '30:through-transparent']);
   });
 
+  it('the full-detail and reduced baselines run a simulation only while its item is worn (before review: every frame)', () => {
+    const jacket = { id: 'j', kind: 'garment' as const, covers: ['torso' as const] };
+    const p = planShot(baseShot({ frames: 60, equipment: [{ frame: 30, id: 'j', item: jacket }] }));
+    expect(p.components).toContain('clothing');
+    // hair on all 60 frames, the jacket's clothing on the 30 it is worn
+    expect(p.stats.fullDetail.simulationFrames).toBe(60 + 30);
+    expect(p.stats.reduced.simulationFrames).toBe(60 + 30);
+    const worn = planShot(baseShot({ frames: 60, items: [jacket] }));
+    expect(worn.stats.fullDetail.simulationFrames).toBe(120);
+    expect(p.stats.workAvoided.simulationFramesSkipped).toBe(p.stats.fullDetail.simulationFrames - p.stats.plan.simulationFrames);
+  });
+
   it('a one-frame visibility change does not change any level (no LOD flicker), at the first frame, mid-shot and the last frame', () => {
     for (const fr of [0, 30, 59]) {
       const flash = { id: 'flash', center: [EYES_MID[0], (EYES_MID[1] + FRONT.position[1]) / 2, EYES_MID[2]] as V3, radius: 0.2, transmission: 0, from: fr, to: fr };

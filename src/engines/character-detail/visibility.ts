@@ -686,11 +686,17 @@ function proxyVisibility(p0: DetailProxy, ctx: Ctx): ProxyResult {
     if (jaw <= o.mouthClosedDeg) return hidden('occluded', `${p.part}: lips closed (jaw ${jaw.toFixed(1)}° ≤ ${o.mouthClosedDeg}°)`, true);
     mouth = mouthOpen;
     if (facing <= 0) return hidden('occluded', `${p.part}: cheeks and lips hide the mouth interior ${angle.toFixed(0)}° off its opening (limit ${p.facingLimitDeg ?? 100}°)`, true);
+    // sealed wherever the camera is: before the occluder, back-facing and subpixel tests (engine 0.1.0 let a far camera report
+    // the sealed interior as subpixel and not enclosed)
+    if (lipsSealed) return hidden('occluded', `${p.part}: lips barely parted (opening ${(mouth * 100).toFixed(1)} % < ${(o.hiddenBelow * 100).toFixed(0)} %, jaw ${jaw.toFixed(1)}°)`, true);
     if (mouth < 1) reasons.push(`${p.part}: mouth opening ${(mouth * 100).toFixed(0)} % (jaw ${jaw.toFixed(1)}°)`);
   }
   const occ = occlusionSamples(ctx.camera.position, center, p.radius, ctx.occluders, o.raySamples);
   if (occ.clear + occ.through <= 1 - 0.98) return hidden('occluded', `${p.part}: ${(occ.blocked * 100).toFixed(0)} % of rays blocked by occluders`);
   if (occ.blocked > 0 || occ.through > 0) reasons.push(`${p.part}: occluders block ${(occ.blocked * 100).toFixed(0)} %, ${(occ.through * 100).toFixed(0)} % seen through`);
+  // occluded precedes back-facing and subpixel (STATE_PRECEDENCE): the share left by the covers and the occluders alone
+  const unhidden = (cs.clear * (occ.clear + occ.through) + cs.through * (occ.clear + occ.through)) * mouth;
+  if (unhidden < o.hiddenBelow) return hidden('occluded', `${p.part}: ${(unhidden * 100).toFixed(1)} % left by covers and occluders`);
   if (p.facing && facing <= 0) return hidden('back-facing', `${p.part}: faces ${angle.toFixed(0)}° away from the camera (limit ${p.facingLimitDeg ?? 100}°)`);
   if (proj.screenPx < o.subpixelPx) return hidden('subpixel', `${p.part}: ${proj.screenPx.toFixed(2)} px`);
   const k = proj.inView * facing * mouth;
@@ -698,10 +704,12 @@ function proxyVisibility(p0: DetailProxy, ctx: Ctx): ProxyResult {
   if (facing < 1) reasons.push(`${p.part}: ${angle.toFixed(0)}° off-axis`);
   const clear = k * cs.clear * occ.clear;
   const through = k * (cs.through * (occ.clear + occ.through) + cs.clear * occ.through);
+  // mean transmission over the rays that reach the part through something: through the cover (then past the
+  // occluders, clear or see-through) or through an occluder alone. Rays an opaque occluder blocks lower only the visible
+  // fraction (engine 0.1.0 also multiplied the cover term by the unblocked share, so blocking lowered the transmission)
   const transmission =
     through > 0
-      ? (cs.through * (occ.clear + occ.through) * cs.transmission * (occ.clear + occ.through * occ.transmission) + cs.clear * occ.through * occ.transmission) /
-        (cs.through * (occ.clear + occ.through) + cs.clear * occ.through)
+      ? (cs.through * cs.transmission * (occ.clear + occ.through * occ.transmission) + cs.clear * occ.through * occ.transmission) / (cs.through * (occ.clear + occ.through) + cs.clear * occ.through)
       : 1;
   const total = clear + through;
   if (total < o.hiddenBelow) return hidden('occluded', `${p.part}: ${(total * 100).toFixed(1)} % visible${lipsSealed ? ' (lips barely parted)' : ''}`, lipsSealed);

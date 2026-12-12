@@ -6,10 +6,15 @@ renderer integration is Part VI. Engine page: [engines/character-detail.md](../e
 
 - [CARRYOVER.md](CARRYOVER.md): what Parts I–IV left open, the class of each item, what Part V did with it, and
   what Part V found outside its own code.
-- [VISUAL_VALIDATION.md](VISUAL_VALIDATION.md): the renders that were looked at, what was seen, findings F1–F14.
-- [PERFORMANCE.md](PERFORMANCE.md): planning time, caching, determinism, head export and check times.
+- [VISUAL_VALIDATION.md](VISUAL_VALIDATION.md): the renders that were looked at, what was seen, findings F1–F14, and
+  the hair renders (styles, levels of detail, LOD colour, hood and helmet).
+- [PERFORMANCE.md](PERFORMANCE.md): planning time, caching, determinism, head export and check times, hair build and
+  dynamics times.
 - Decision records: [adr/README.md](adr/README.md) (ADR-029 boundary, ADR-030 visibility and LOD, ADR-031 face, eye,
-  oral and rig checks, ADR-033 cover optics and iris).
+  oral and rig checks, ADR-032 hair system, ADR-033 cover optics and iris).
+- Hair system: `src/engines/character-detail/hair/` (scalp, colliders, groom, representations, dynamics), the
+  checkpointed timeline (`timeline.ts`) and secondary dynamics (`secondary.ts`). Approximate dynamics, labelled
+  `APPROXIMATION_LABEL` in every result; not a physical hair simulation.
 - H1 and the safe boundary that keeps corrective deformation out of this engine's inputs:
   [deformation/TEMPORAL.md §9](../deformation/TEMPORAL.md), [ADR-028](../deformation/adr/ADR-028-volumetric-contact-and-safe-boundary.md).
 
@@ -36,8 +41,9 @@ npm run detail -- views <dressed dir> <plan.json> <out dir> --mode validation   
 npm run detail -- iris                                          # iris colour of the catalogue eye textures
 npm run detail -- optics                                        # transmission of the cover presets
 npm run detail -- bench                                         # planning time, cache, determinism
+npm run detail -- scalp-fixture output/_detail/head/e2e-01.json <out.json> e2e-01   # hair tests' scalp fixture
 ```
 
 Every command reads and prints; `head-export` and `views` write under `output/` and need a run mode, `fixture`,
-`check --write` and `bench --write` write the file they are given. None touches a production, a character's files or
+`scalp-fixture`, `check --write` and `bench --write` write the file they are given. None touches a production, a character's files or
 a renderer's production path.

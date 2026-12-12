@@ -26,12 +26,21 @@ plan.json:
       "hide": [object name prefixes],                       (optional)
       "hood": {"auto": true, "margin": m, "thickness": m, "faceOpening": deg} (world-aligned around the head), or
               {"radius": [rx, ry, rz], "centre": [x, y, z], "faceDir", "downDir" (head frame), ...} (optional),
-      "strands": [{"file": path, "colour": [r, g, b] (linear), "radius": m}],    (optional; points in the head frame)
-      "shells": [{"file": path, "colour": [r, g, b]}]          (optional; a triangle mesh in the head frame)
+      "strands": [{"file": path, "colour": [r, g, b] (linear), "radius": m, "taper": tip/root}],
+                 (optional; points in the head frame; radius: root radius when the file gives no widths)
+      "shells": [{"file": path, "colour": [r, g, b], "kind": "plain" | "underlayer" | "cards" | "envelope"}]
+                 (optional; a triangle mesh in the head frame)
     }] }
 
-strands file: {"frame": "head", "strands": [[x, y, z, x, y, z, ...], ...]} (metres, head bone frame).
-shells file: {"frame": "head", "positions": [x, y, z, ...], "triangles": [i, j, k, ...]}.
+strands file, either {"frame": "head", "strands": [[x, y, z, x, y, z, ...], ...]} (metres, head bone frame), or
+  {"frame": "head", "format": "f32", "count": N, "points": P, "data": file} with `data` (relative to the JSON file)
+  holding little-endian float32: N × P × 3 positions, then N root widths (m), then N tints (colour factors).
+  Strands are drawn as Cycles hair curves (Principled Hair BSDF, Chiang model, (colour × tint) ^ HAIR_COLOUR_EXPONENT,
+  per-strand random roughness), radius tapering from the root to `taper` × root over the last 40 % of the length.
+shells file: {"frame": "head", "positions": [x, y, z, ...], "triangles": [i, j, k, ...]} plus, optionally, "alpha"
+  (per vertex: the underlayer's opacity), "uvs" (per vertex, u across, v along a card), "opacity" and "tint" (per
+  triangle). kind underlayer: matte, opacity from "alpha"; cards: alpha from a procedural strand mask on the card UVs
+  × "opacity" (no texture asset is used); envelope and plain: opaque.
 
 Bones are posed with the axis/sign search of head_export.py (the rig's local axes are not assumed). Exit 1 on
 failure (prefix FAE_DV_ERROR).
@@ -46,7 +55,7 @@ import traceback
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-DETAIL_VIEWS_VERSION = '1.3.0'
+DETAIL_VIEWS_VERSION = '1.4.0'
 
 
 def log(*a):
@@ -204,29 +213,186 @@ def thin_glass(name, ior=1.5, rough=0.02):
     return m
 
 
-def strands_object(name, path, M, colour, radius):
+def _nodes(m):
+    m.use_nodes = True
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    return nt, nt.nodes.new('ShaderNodeOutputMaterial')
+
+
+def _math(nt, op, a, b):
+    n = nt.nodes.new('ShaderNodeMath')
+    n.operation = op
+    for k, v in enumerate((a, b)):
+        if isinstance(v, (int, float)):
+            n.inputs[k].default_value = v
+        else:
+            nt.links.new(v, n.inputs[k])
+    return n.outputs['Value']
+
+
+def _attribute(nt, name, kind='GEOMETRY'):
+    a = nt.nodes.new('ShaderNodeAttribute')
+    a.attribute_type = kind
+    a.attribute_name = name
+    return a.outputs['Fac']
+
+
+def _tinted(nt, colour, tint):
+    """colour (linear RGB) × a scalar socket."""
+    rgb = nt.nodes.new('ShaderNodeRGB')
+    rgb.outputs[0].default_value = (*colour, 1)
+    mix = nt.nodes.new('ShaderNodeVectorMath')
+    mix.operation = 'SCALE'
+    nt.links.new(rgb.outputs[0], mix.inputs[0])
+    nt.links.new(tint, mix.inputs['Scale'])
+    return mix.outputs['Vector']
+
+
+# Principled Hair's direct colouring maps a colour to an absorption that makes a whole head of hair that colour after
+# multiple scattering: the spec colour used as is (an albedo, as the cards and shells use it) rendered linear
+# (0.08, 0.05, 0.03) as light blond. Raising it to this power before the BSDF matched a Principled BSDF of the spec
+# colour on the same strands (mean of two hair patches, e2e-01 short L0, key light: exponent 2 → 0.165 / 0.366,
+# 3 → 0.116 / 0.283, Principled BSDF 0.139 / 0.323 linear red). Calibrated for that dark brown only.
+HAIR_COLOUR_EXPONENT = 2.5
+
+
+def hair_material(name, colour):
+    """Principled Hair BSDF (Chiang), direct colouring: (colour × the strand's tint) ^ HAIR_COLOUR_EXPONENT; random
+    roughness per strand."""
+    m = bpy.data.materials.new(name)
+    nt, out = _nodes(m)
+    h = nt.nodes.new('ShaderNodeBsdfHairPrincipled')
+    h.model = 'CHIANG'
+    h.parametrization = 'COLOR'
+    sep = nt.nodes.new('ShaderNodeSeparateColor')
+    nt.links.new(_tinted(nt, colour, _attribute(nt, 'tint')), sep.inputs['Color'])
+    comb = nt.nodes.new('ShaderNodeCombineColor')
+    for k in ('Red', 'Green', 'Blue'):
+        nt.links.new(_math(nt, 'POWER', sep.outputs[k], HAIR_COLOUR_EXPONENT), comb.inputs[k])
+    nt.links.new(comb.outputs['Color'], h.inputs['Color'])
+    h.inputs['Roughness'].default_value = 0.3
+    h.inputs['Radial Roughness'].default_value = 0.3
+    h.inputs['Coat'].default_value = 0.0
+    h.inputs['IOR'].default_value = 1.55
+    h.inputs['Offset'].default_value = math.radians(2.0)
+    h.inputs['Random Roughness'].default_value = 0.2
+    info = nt.nodes.new('ShaderNodeHairInfo')
+    nt.links.new(info.outputs['Random'], h.inputs['Random'])
+    nt.links.new(h.outputs['BSDF'], out.inputs['Surface'])
+    return m
+
+
+def strands_object(name, path, M, colour, radius, taper=0.25):
+    """Hair curves (one curve per strand) in the world, from a strands file in the head frame."""
+    import numpy as np
     with open(path) as f:
         data = json.load(f)
-    cu = bpy.data.curves.new(name, 'CURVE')
-    cu.dimensions = '3D'
-    cu.bevel_depth = radius
-    cu.bevel_resolution = 1
-    for s in data['strands']:
-        n = len(s) // 3
-        if n < 2:
-            continue
-        sp = cu.splines.new('POLY')
-        sp.points.add(n - 1)
-        for i in range(n):
-            p = M @ Vector((s[3 * i], s[3 * i + 1], s[3 * i + 2]))
-            sp.points[i].co = (p.x, p.y, p.z, 1)
+    if data.get('format') == 'f32':
+        n, P = int(data['count']), int(data['points'])
+        raw = np.fromfile(os.path.join(os.path.dirname(path), data['data']), dtype='<f4')
+        if raw.size != n * P * 3 + 2 * n:
+            raise ValueError(f'{path}: {raw.size} floats, expected {n * P * 3 + 2 * n}')
+        pts = raw[:n * P * 3].reshape(-1, 3).astype(np.float64)
+        widths = raw[n * P * 3:n * P * 3 + n].astype(np.float64)
+        tints = raw[n * P * 3 + n:].astype(np.float64)
+        sizes = [P] * n
+    else:
+        lines = [s for s in data['strands'] if len(s) >= 6]
+        n = len(lines)
+        sizes = [len(s) // 3 for s in lines]
+        pts = np.array([v for s in lines for v in s], dtype=np.float64).reshape(-1, 3)
+        widths = np.full(n, 2 * radius)
+        tints = np.ones(n)
+    Mn = np.array(M)
+    world = pts @ Mn[:3, :3].T + Mn[:3, 3]
+    cu = bpy.data.hair_curves.new(name)
+    cu.add_curves(sizes)
+    cu.position_data.foreach_set('vector', world.astype(np.float32).ravel())
+    # radius: root radius over the first 60 % of the length, then down to taper × root at the tip
+    u = np.concatenate([np.linspace(0, 1, k) for k in sizes])
+    root = np.repeat(widths / 2, sizes)
+    ramp = np.clip((u - 0.6) / 0.4, 0, 1)
+    rad = root * (1 - (1 - taper) * ramp * ramp * (3 - 2 * ramp))
+    r = cu.attributes.get('radius') or cu.attributes.new('radius', 'FLOAT', 'POINT')
+    r.data.foreach_set('value', rad.astype(np.float32))
+    t = cu.attributes.new('tint', 'FLOAT', 'CURVE')
+    t.data.foreach_set('value', tints.astype(np.float32))
     ob = bpy.data.objects.new(name, cu)
     bpy.context.scene.collection.objects.link(ob)
-    ob.data.materials.append(material(name + '_mat', colour, rough=0.45))
-    return ob, len(data['strands'])
+    ob.data.materials.append(hair_material(name + '_mat', colour))
+    return ob, n
 
 
-def shell_object(name, path, M, colour):
+def underlayer_material(name, colour):
+    """The hair-coloured scalp under the strands: matte, opacity from the vertex attribute `alpha`."""
+    m = bpy.data.materials.new(name)
+    nt, out = _nodes(m)
+    b = nt.nodes.new('ShaderNodeBsdfPrincipled')
+    b.inputs['Base Color'].default_value = (*[c * MESH_HAIR_GAIN for c in colour], 1)
+    b.inputs['Roughness'].default_value = 0.8
+    nt.links.new(_attribute(nt, 'alpha'), b.inputs['Alpha'])
+    nt.links.new(b.outputs['BSDF'], out.inputs['Surface'])
+    return m
+
+
+def card_material(name, colour):
+    """Cards: alpha from a procedural strand mask on the card UVs (u across, v along) × the card's opacity."""
+    m = bpy.data.materials.new(name)
+    nt, out = _nodes(m)
+    uv = nt.nodes.new('ShaderNodeUVMap')
+    uv.uv_map = 'UVMap'
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(uv.outputs['UV'], sep.inputs[0])
+    mp = nt.nodes.new('ShaderNodeMapping')
+    mp.inputs['Scale'].default_value = (60.0, 1.5, 1.0)
+    nt.links.new(uv.outputs['UV'], mp.inputs['Vector'])
+    noise = nt.nodes.new('ShaderNodeTexNoise')
+    noise.inputs['Scale'].default_value = 1.0
+    noise.inputs['Detail'].default_value = 2.0
+    nt.links.new(mp.outputs['Vector'], noise.inputs['Vector'])
+    strands = nt.nodes.new('ShaderNodeMapRange')
+    strands.inputs['From Min'].default_value = 0.42
+    strands.inputs['From Max'].default_value = 0.58
+    nt.links.new(noise.outputs['Fac'], strands.inputs['Value'])
+    # fade at the card's long edges (u = 0, 1) and towards the tip (v = 1)
+    edge = _math(nt, 'SUBTRACT', 1.0, _math(nt, 'POWER', _math(nt, 'ABSOLUTE', _math(nt, 'SUBTRACT', _math(nt, 'MULTIPLY', sep.outputs['X'], 2.0), 1.0), 0.0), 3.0))
+    tip = nt.nodes.new('ShaderNodeMapRange')
+    tip.interpolation_type = 'SMOOTHSTEP'
+    tip.inputs['From Min'].default_value = 1.0
+    tip.inputs['From Max'].default_value = 0.75
+    nt.links.new(sep.outputs['Y'], tip.inputs['Value'])
+    alpha = _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', strands.outputs['Result'], edge), tip.outputs['Result']), _attribute(nt, 'opacity'))
+    b = nt.nodes.new('ShaderNodeBsdfPrincipled')
+    shade = _math(nt, 'ADD', 0.85, _math(nt, 'MULTIPLY', noise.outputs['Fac'], 0.3))
+    nt.links.new(_tinted(nt, [c * MESH_HAIR_GAIN for c in colour], _math(nt, 'MULTIPLY', _attribute(nt, 'tint'), shade)), b.inputs['Base Color'])
+    b.inputs['Roughness'].default_value = 0.5
+    b.inputs['Specular IOR Level'].default_value = 0.3
+    nt.links.new(alpha, b.inputs['Alpha'])
+    nt.links.new(b.outputs['BSDF'], out.inputs['Surface'])
+    return m
+
+
+# Cards and the envelope are meshes with a Principled BSDF of the spec colour × this gain: chosen so their mean hair
+# colour in a render matches the strands' (docs/character-detail/VISUAL_VALIDATION.md, Hair, LOD colour).
+MESH_HAIR_GAIN = 0.65
+
+
+def envelope_material(name, colour):
+    """The L3 envelope: matte-ish hair colour, opacity from the vertex attribute `alpha` (fades over the edge cells)."""
+    m = bpy.data.materials.new(name)
+    nt, out = _nodes(m)
+    b = nt.nodes.new('ShaderNodeBsdfPrincipled')
+    b.inputs['Base Color'].default_value = (*[c * MESH_HAIR_GAIN for c in colour], 1)
+    b.inputs['Roughness'].default_value = 0.55
+    b.inputs['Specular IOR Level'].default_value = 0.3
+    nt.links.new(_attribute(nt, 'alpha'), b.inputs['Alpha'])
+    nt.links.new(b.outputs['BSDF'], out.inputs['Surface'])
+    return m
+
+
+def shell_object(name, path, M, colour, kind='plain'):
     with open(path) as f:
         data = json.load(f)
     P = data['positions']
@@ -236,9 +402,29 @@ def shell_object(name, path, M, colour):
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts, [], faces)
     me.update()
+    if 'alpha' in data:
+        a = me.attributes.new('alpha', 'FLOAT', 'POINT')
+        a.data.foreach_set('value', data['alpha'])
+    for key in ('opacity', 'tint'):
+        a = me.attributes.new(key, 'FLOAT', 'FACE')
+        a.data.foreach_set('value', data.get(key, [1.0] * len(faces)))
+    if 'uvs' in data:
+        uvl = me.uv_layers.new(name='UVMap')
+        U = data['uvs']
+        for poly in me.polygons:
+            for li in poly.loop_indices:
+                v = me.loops[li].vertex_index
+                uvl.data[li].uv = (U[2 * v], U[2 * v + 1])
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
-    ob.data.materials.append(material(name + '_mat', colour, rough=0.6))
+    if kind == 'underlayer':
+        ob.data.materials.append(underlayer_material(name + '_mat', colour))
+    elif kind == 'cards':
+        ob.data.materials.append(card_material(name + '_mat', colour))
+    elif kind == 'envelope':
+        ob.data.materials.append(envelope_material(name + '_mat', colour))
+    else:
+        ob.data.materials.append(material(name + '_mat', colour, rough=0.6))
     return ob
 
 
@@ -346,6 +532,11 @@ def main():
     scene.cycles.device = 'CPU'
     scene.cycles.samples = int(plan.get('samples', 48))
     scene.cycles.use_denoising = True
+    # hair curves as round tubes; enough transparent bounces for stacked cards and the underlayer fade
+    if hasattr(scene, 'cycles_curves'):
+        scene.cycles_curves.shape = 'THICK'
+        scene.cycles_curves.subdivisions = 2
+    scene.cycles.transparent_max_bounces = 64
     scene.render.resolution_x = int(plan.get('width', 640))
     scene.render.resolution_y = int(plan.get('height', 640))
     scene.render.film_transparent = False
@@ -395,11 +586,11 @@ def main():
         added = []
         counts = {}
         for k, s in enumerate(shot.get('strands', [])):
-            ob, n = strands_object(f"DV_strands_{k}", s['file'], M, tuple(s.get('colour', (0.05, 0.035, 0.02))), s.get('radius', 0.0004))
+            ob, n = strands_object(f"DV_strands_{k}", s['file'], M, tuple(s.get('colour', (0.05, 0.035, 0.02))), s.get('radius', 0.0004), s.get('taper', 0.25))
             added.append(ob)
             counts[ob.name] = n
         for k, s in enumerate(shot.get('shells', [])):
-            added.append(shell_object(f"DV_shell_{k}", s['file'], M, tuple(s.get('colour', (0.05, 0.035, 0.02)))))
+            added.append(shell_object(f"DV_shell_{k}", s['file'], M, tuple(s.get('colour', (0.05, 0.035, 0.02))), s.get('kind', 'plain')))
         if shot.get('hood'):
             h = dict(shot['hood'])
             if h.get('auto'):

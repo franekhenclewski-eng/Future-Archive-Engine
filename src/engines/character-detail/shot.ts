@@ -446,10 +446,13 @@ export function planShot(shot: DetailShot, cache: DetailCache<ComponentVisibilit
       if (lvl === 'L0') reduced.l0++;
       reduced.cost += RENDER_COST[lvl];
     }
-    full.simulationFrames += simulated.length;
-    full.cost += simulated.length * SIMULATION_COST;
-    reduced.simulationFrames += simulated.length;
-    reduced.cost += simulated.length * SIMULATION_COST;
+    // only what is worn at this frame has a simulation to run (before review an item put on or taken off mid-shot was
+    // counted on every frame, which overstated the work the plan avoids)
+    const sims = simulated.filter((c) => !notWorn.has(`${f}:${c}`)).length;
+    full.simulationFrames += sims;
+    full.cost += sims * SIMULATION_COST;
+    reduced.simulationFrames += sims;
+    reduced.cost += sims * SIMULATION_COST;
   }
   let transitions = 0;
   let maxStep = 0;

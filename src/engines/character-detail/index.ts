@@ -21,4 +21,7 @@ export * from './face.js';
 export * from './rig-contracts.js';
 export * from './oral.js';
 export * from './expression.js';
+export * from './hair/index.js';
+export * from './timeline.js';
+export * from './secondary.js';
 export { FIXTURE_PRESETS, REDUCTION_RULE, selectHeadSubset, reduceHeadExport, writeHeadFixture, triangleOwners, type FixturePreset, type Reduction } from './fixture.js';

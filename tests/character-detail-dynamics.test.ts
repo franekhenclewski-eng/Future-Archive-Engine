@@ -1,0 +1,603 @@
+// Checkpointed timeline (src/engines/character-detail/timeline.ts) and guide-strand dynamics
+// (src/engines/character-detail/hair/dynamics.ts), the §7 named tests. Head frames come from synthetic rigid motion or
+// from the motion engine's walk/run on the CC0 rig fixture; the scalp, head surface, neck and helmet come from the
+// scalp fixtures reduced from the real e2e-01 exports. Measurements are printed as `HAIR-MEASURE {...}` lines.
+import fs from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { APPROXIMATION_LABEL, type EquipmentEvent, type HairStyle, type RigidFrame, type V3 } from '../src/engines/character-detail/contracts.js';
+import { CheckpointStore, CheckpointedSimulation, digest, inputsDigest, sequenceKey, type SequenceDefinition } from '../src/engines/character-detail/timeline.js';
+import { fixtureHeadSurface, fixtureHelmetContainer, fixtureNeckCapsule, headFrameFromBone, scalpFromFixture, type ScalpFixture } from '../src/engines/character-detail/hair/scalp.js';
+import {
+  bodyJointsFromRest,
+  bodyJointsToLocal,
+  colliderToWorld,
+  containerHolds,
+  hoodContainer,
+  measureClipping,
+  shoulderCapsules,
+  type BodyJoints,
+} from '../src/engines/character-detail/hair/collision.js';
+import { bindChildren, groomPreset, growGroom, type Groom, type GroomContext } from '../src/engines/character-detail/hair/groom.js';
+import { representationForLevel } from '../src/engines/character-detail/hair/representations.js';
+import {
+  HairDynamics,
+  equipmentTimeline,
+  interpolateFrame,
+  lengthError,
+  quatFromFrame,
+  frameFromQuat,
+  settleFrame,
+  strandDeviation,
+  type Capsule,
+  type HairSequence,
+} from '../src/engines/character-detail/hair/dynamics.js';
+import { fixtureSkeleton } from './motion-fixture.js';
+import { neutralStance, stanceParams } from '../src/engines/motion/stance.js';
+import { jointBone, worldTransforms } from '../src/engines/motion/skeleton.js';
+import { footSoles } from '../src/engines/motion/balance.js';
+import { qRotate } from '../src/engines/motion/math.js';
+import { GAITS, planFootsteps, synthesizeLocomotion } from '../src/engines/motion/locomotion.js';
+
+const measure = (name: string, v: Record<string, unknown>): void => console.info(`HAIR-MEASURE ${JSON.stringify({ test: name, ...v })}`);
+const mm = (m: number): number => Math.round(m * 1e5) / 100;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Timeline on a toy sequence
+
+interface Toy {
+  x: Float64Array;
+}
+
+function toyDefinition(id: string, frames = 50, gain = 0.9): SequenceDefinition<Toy, number> {
+  const input = (f: number): number => Math.sin(0.37 * f) + 0.1 * f;
+  return {
+    sequenceId: id,
+    kind: 'toy',
+    version: '1',
+    params: { gain },
+    inputsHash: inputsDigest(frames, input),
+    frames,
+    initial: () => ({ x: new Float64Array([0.5, -0.25]) }),
+    inputs: input,
+    step: (s, _f, u) => ({ x: new Float64Array([gain * s.x[0] + 0.1 * Math.cos(s.x[1]) + u, s.x[1] + 0.01 * s.x[0] * u]) }),
+    clone: (s) => ({ x: Float64Array.from(s.x) }),
+  };
+}
+
+const bits = (t: Toy): string => digest(t.x);
+
+describe('timeline: checkpointed sequential evaluation', () => {
+  const N = 50;
+  const sequential = (): string[] => {
+    const s = new CheckpointedSimulation(toyDefinition('seq'), { interval: 7 });
+    return s.evaluateRange(0, N - 1).map(bits);
+  };
+  const ref = sequential();
+
+  it('forward, backward, random order and repeated evaluation are bit-identical to a sequential run', () => {
+    const fwd = new CheckpointedSimulation(toyDefinition('seq'), { interval: 7 });
+    expect(Array.from({ length: N }, (_, f) => bits(fwd.evaluate(f)))).toEqual(ref);
+    const back = new CheckpointedSimulation(toyDefinition('seq'), { interval: 7 });
+    for (let f = N - 1; f >= 0; f--) expect(bits(back.evaluate(f))).toBe(ref[f]);
+    const rnd = new CheckpointedSimulation(toyDefinition('seq'), { interval: 7 });
+    let s = 3;
+    for (let i = 0; i < 200; i++) {
+      s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+      const f = s % N;
+      expect(bits(rnd.evaluate(f))).toBe(ref[f]);
+      expect(bits(rnd.evaluate(f))).toBe(ref[f]);
+    }
+    const st = rnd.stats();
+    expect(st.checkpoints).toBe(Math.floor((N - 1) / 7) + 1);
+    expect(st.maxStepsPerEvaluation).toBeLessThanOrEqual(N);
+    expect(st.exactHits).toBeGreaterThan(0);
+  });
+
+  it('random access after a full pass runs at most K − 1 steps per frame', () => {
+    const s = new CheckpointedSimulation(toyDefinition('seq'), { interval: 7 });
+    s.evaluate(N - 1);
+    const before = s.stats().stepsRun;
+    for (const f of [40, 3, 22, 48, 15]) s.evaluate(f);
+    const ran = s.stats().stepsRun - before;
+    expect(ran).toBeLessThanOrEqual(5 * 6);
+  });
+
+  it('reset forgets cursor and checkpoints; results do not change', () => {
+    const s = new CheckpointedSimulation(toyDefinition('seq'), { interval: 7 });
+    s.evaluate(30);
+    s.reset();
+    expect(s.stats().checkpoints).toBe(0);
+    expect(bits(s.evaluate(30))).toBe(ref[30]);
+    expect(s.stats().coldStarts).toBe(2);
+  });
+
+  it('a returned state is a copy: changing it changes nothing', () => {
+    const s = new CheckpointedSimulation(toyDefinition('seq'), { interval: 7 });
+    const a = s.evaluate(14);
+    a.x[0] = 1e9;
+    expect(bits(s.evaluate(14))).toBe(ref[14]);
+    expect(bits(s.evaluate(20))).toBe(ref[20]);
+  });
+
+  it('two instances do not share state; a shared store is keyed by content', () => {
+    const store = new CheckpointStore<Toy>();
+    const a = new CheckpointedSimulation(toyDefinition('seq'), { interval: 7, store });
+    const b = new CheckpointedSimulation(toyDefinition('seq', N, 0.8), { interval: 7, store });
+    expect(a.key).not.toBe(b.key);
+    a.evaluate(N - 1);
+    // b has its own key: nothing of a's is used
+    expect(b.checkpointFrames()).toEqual([]);
+    const bRef = new CheckpointedSimulation(toyDefinition('seq', N, 0.8), { interval: 7 }).evaluate(33);
+    expect(bits(b.evaluate(33))).toBe(bits(bRef));
+    // an instance with the same key reuses a's checkpoints and gets the same results
+    const c = new CheckpointedSimulation(toyDefinition('seq'), { interval: 7, store });
+    expect(bits(c.evaluate(42))).toBe(ref[42]);
+    expect(c.stats().checkpointResumes + c.stats().exactHits).toBe(1);
+    // the key covers the sequence id, params and inputs
+    expect(sequenceKey(toyDefinition('other'))).not.toBe(a.key);
+    expect(store.keys().sort()).toEqual([a.key, b.key].sort());
+  });
+
+  it('refuses bad frames and definitions', () => {
+    const s = new CheckpointedSimulation(toyDefinition('seq'));
+    expect(() => s.evaluate(N)).toThrow(/outside/);
+    expect(() => s.evaluate(-1)).toThrow(/outside/);
+    expect(() => new CheckpointedSimulation({ ...toyDefinition('seq'), inputsHash: 'x' })).toThrow(/inputsHash/);
+    expect(() => new CheckpointedSimulation(toyDefinition('seq'), { interval: 0 })).toThrow(/interval/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Hair context: fixtures and rig
+
+const readFixture = (id: string): ScalpFixture => JSON.parse(fs.readFileSync(`tests/fixtures/character-detail/scalp-${id}.json`, 'utf8')) as ScalpFixture;
+const FX = readFixture('e2e-01-helmet');
+const SCALP = scalpFromFixture(FX);
+const HEAD = fixtureHeadSurface(FX);
+const NECK = fixtureNeckCapsule(FX)!;
+const HELMET = fixtureHelmetContainer(FX)!;
+const { skel, ground, rig } = fixtureSkeleton();
+const norm = (a: number[]): V3 => {
+  const l = Math.hypot(a[0], a[1], a[2]);
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+const REST_HEAD = (() => {
+  const o = 16 * rig.bones.indexOf('head'),
+    m = rig.rest;
+  return headFrameFromBone({ origin: [m[o + 3], m[o + 7], m[o + 11]], x: norm([m[o], m[o + 4], m[o + 8]]), y: norm([m[o + 1], m[o + 5], m[o + 9]]), z: norm([m[o + 2], m[o + 6], m[o + 10]]) });
+})();
+const SHOULDERS_LOCAL = shoulderCapsules(bodyJointsToLocal(bodyJointsFromRest(rig.bones, rig.rest), REST_HEAD));
+const CTX: GroomContext = { scalp: SCALP, head: HEAD, colliders: [NECK, ...SHOULDERS_LOCAL] };
+
+const grooms = new Map<string, Groom>();
+const groomOf = (style: HairStyle, over: Record<string, unknown> = {}): Groom => {
+  const k = style + JSON.stringify(over);
+  if (!grooms.has(k)) grooms.set(k, growGroom(groomPreset(style, { guides: 100, ...over }), CTX));
+  return grooms.get(k)!;
+};
+
+const I: RigidFrame = { origin: [0, 0, 1.6], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+function rotZ(deg: number, origin: V3 = I.origin): RigidFrame {
+  const a = (deg * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a);
+  const r = (v: V3): V3 => [c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]];
+  return { origin, x: r(I.x), y: r(I.y), z: r(I.z) };
+}
+/** shoulders carried rigidly with the head (synthetic motions) */
+const rigidBody = (head: readonly RigidFrame[]): Capsule[][] => head.map((f) => SHOULDERS_LOCAL.map((c) => colliderToWorld(c, f)));
+
+function sequence(id: string, groom: Groom, head: RigidFrame[], extra: Partial<HairSequence> = {}): HairSequence {
+  return { sequenceId: id, fps: 30, groom, head, headSurface: HEAD, headSolids: [NECK], body: rigidBody(head), ...extra };
+}
+
+interface RunStats {
+  dev: number[];
+  tip: number[];
+  clipInside: number;
+  clipWorst: number;
+  lengthError: number;
+  frames: string[];
+}
+
+function run(d: HairDynamics, groom: Groom, reference = d.definition.restLocal): RunStats {
+  const out: RunStats = { dev: [], tip: [], clipInside: 0, clipWorst: 0, lengthError: 0, frames: [] };
+  const np = groom.strands.points;
+  for (let f = 0; f < d.frames; f++) {
+    const r = d.frame(f);
+    expect(r.label).toBe(APPROXIMATION_LABEL);
+    const dv = strandDeviation(r.local, reference, np);
+    out.dev.push(dv.max);
+    out.tip.push(dv.tipMax);
+    const clip = measureClipping(r.local, d.collidersAt(f, false), 0.0005, (i) => i % np === 0);
+    out.clipInside = Math.max(out.clipInside, clip.inside);
+    out.clipWorst = Math.max(out.clipWorst, clip.worst);
+    out.lengthError = Math.max(out.lengthError, lengthError(r.positions, groom.strands.segment, np));
+    out.frames.push(digest(r.positions));
+  }
+  return out;
+}
+
+// motion engine walk/run on the rig fixture: hair head frames and shoulder capsules per frame
+function locomotion(gait: 'walk' | 'run'): { head: RigidFrame[]; body: Capsule[][] } {
+  const sp = stanceParams(skel, ground);
+  const soles = footSoles(skel, ground);
+  const st = neutralStance(skel, sp, { x: 0, y: 0, heading: 0 });
+  const plan = planFootsteps(sp, st.feet, { x: 0, y: -2.4, heading: 0 }, GAITS[gait]);
+  const frames = synthesizeLocomotion(skel, sp, plan, soles, { fps: 30, base: st.pose });
+  const hb = jointBone(skel, 'head');
+  const idx = (n: string): number => skel.bones.indexOf(n);
+  const head: RigidFrame[] = [];
+  const body: Capsule[][] = [];
+  for (const fr of frames) {
+    const w = worldTransforms(skel, fr.pose);
+    const x = w[hb];
+    head.push(headFrameFromBone({ origin: [...x.t] as V3, x: qRotate(x.q, [1, 0, 0]), y: qRotate(x.q, [0, 1, 0]), z: qRotate(x.q, [0, 0, 1]) }));
+    const t = (n: string): V3 => [...w[idx(n)].t] as V3;
+    const j: BodyJoints = {
+      neckBase: t('neck01'),
+      head: t('head'),
+      clavicle: { L: t('clavicle.L'), R: t('clavicle.R') },
+      shoulder: { L: t('shoulder01.L'), R: t('shoulder01.R') },
+      upperarm: { L: t('upperarm01.L'), R: t('upperarm01.R') },
+    };
+    body.push(shoulderCapsules(j));
+  }
+  return { head, body };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+
+describe('hair dynamics: frames and inputs', () => {
+  it('frame interpolation: quaternion round trip, end points exact, unit axes', () => {
+    const f = rotZ(37, [0.1, 0.2, 1.5]);
+    const back = frameFromQuat(quatFromFrame(f), f.origin);
+    for (const k of ['x', 'y', 'z'] as const) for (let i = 0; i < 3; i++) expect(back[k][i]).toBeCloseTo(f[k][i], 12);
+    const a = rotZ(0),
+      b = rotZ(90, [0, 0.1, 1.6]);
+    expect(interpolateFrame(a, b, 0)).toBe(a);
+    expect(interpolateFrame(a, b, 1)).toBe(b);
+    const m = interpolateFrame(a, b, 0.5);
+    expect(Math.hypot(...m.x)).toBeCloseTo(1, 12);
+    expect(Math.atan2(m.x[1], m.x[0]) * (180 / Math.PI)).toBeCloseTo(45, 9);
+  });
+
+  it('equipment timeline: on, off, worn from the start, hood down does not contain', () => {
+    const helmet = { id: 'h', kind: 'helmet' as const };
+    const t = equipmentTimeline(10, [
+      { frame: 3, item: helmet, id: 'h' },
+      { frame: 7, item: null, id: 'h' },
+    ]).frames;
+    expect(t.map((e) => e.active)).toEqual([null, null, null, 'h', 'h', 'h', 'h', null, null, null]);
+    expect(t[3].sinceOn).toBe(0);
+    expect(t[5].sinceOn).toBe(2);
+    expect(t[7].release).toBe('h');
+    const start = equipmentTimeline(3, [], [helmet]).frames;
+    expect(start[0].active).toBe('h');
+    expect(start[0].sinceOn).toBe(Infinity);
+    const hood = equipmentTimeline(2, [], [{ id: 'd', kind: 'hood', up: false }]).frames;
+    expect(hood[0].active).toBeNull();
+    // every giving of an id is its own key; an item given again while worn is a change (release the old giving)
+    const again = equipmentTimeline(4, [{ frame: 2, item: { id: 'd', kind: 'hood', up: true, rimDrop: 0.03 }, id: 'd' }], [{ id: 'd', kind: 'hood', up: true }]);
+    expect(again.frames.map((e) => e.activeKey)).toEqual(['d#0', 'd#0', 'd#1', 'd#1']);
+    expect(again.frames[2].releaseKey).toBe('d#0');
+    expect(again.items.get('d#0')!.rimDrop).toBeUndefined();
+    expect(again.items.get('d#1')!.rimDrop).toBe(0.03);
+  });
+
+  it('equipment changed at frame 0 starts from the frame-0 equipment and releases nothing (1.1.0 crashed)', () => {
+    const g = groomOf('afro', { guides: 60 });
+    const head = Array.from({ length: 6 }, () => I);
+    const helmet = { id: 'h', kind: 'helmet' as const };
+    // removed at frame 0: same as never worn
+    const off = equipmentTimeline(3, [{ frame: 0, item: null, id: 'h' }], [helmet]).frames;
+    expect(off.map((e) => [e.active, e.release])).toEqual([
+      [null, null],
+      [null, null],
+      [null, null],
+    ]);
+    const removed = new HairDynamics(sequence('off-at-0', g, head, { equipment: { initial: [helmet], events: [{ frame: 0, item: null, id: 'h' }], containers: { helmet: HELMET } } }));
+    const plain = new HairDynamics(sequence('plain-0', g, head));
+    for (let f = 0; f < 6; f++) expect(digest(removed.frame(f).positions)).toBe(digest(plain.frame(f).positions));
+    // swapped at frame 0: the new item is worn from the start, contained, nothing released
+    const swap = equipmentTimeline(2, [{ frame: 0, item: { id: 'B', kind: 'helmet' }, id: 'A' }], [{ id: 'A', kind: 'helmet' }]).frames;
+    expect(swap[0]).toMatchObject({ active: 'B', activeKey: 'B#0', release: null, releaseKey: null, sinceOn: Infinity });
+    const sw = new HairDynamics(
+      sequence('swap-at-0', g, head, { equipment: { initial: [{ id: 'A', kind: 'helmet' }], events: [{ frame: 0, item: { id: 'B', kind: 'helmet' }, id: 'A' }], containers: { helmet: HELMET } } }),
+    );
+    for (let f = 0; f < 6; f++) expect(sw.contained(f, 1e-9)).toBe(true);
+  });
+
+  it('a later event never changes earlier frames: hood down at frame 20 keeps the rimDrop of the hood worn before', () => {
+    const g = groomOf('long', { guides: 60 });
+    const head = Array.from({ length: 24 }, (_, f) => rotZ(8 * Math.sin(f / 4)));
+    const hood = hoodContainer(SCALP.cranium, SCALP.landmarks.browFrontY);
+    const initial = [{ id: 'hood', kind: 'hood' as const, up: true, rimDrop: 0.05 }];
+    const still = new HairDynamics(sequence('hood-still', g, head, { equipment: { initial, containers: { hood } } }));
+    const down = new HairDynamics(sequence('hood-down', g, head, { equipment: { initial, events: [{ frame: 20, item: { id: 'hood', kind: 'hood', up: false }, id: 'hood' }], containers: { hood } } }));
+    expect(down.definition.containers.get('hood#0')!.openBelowZ).toBeCloseTo(-0.05, 12);
+    for (let f = 0; f < 20; f++) expect(digest(down.frame(f).positions)).toBe(digest(still.frame(f).positions));
+    expect(down.frame(20).equipment).toMatchObject({ active: null, release: 'hood', releaseKey: 'hood#0' });
+  });
+
+  it('a head already moving at frame 0 carries the guides without a start jolt (1.1.0 started from rest)', () => {
+    const g = groomOf('long', { guides: 60 });
+    // constant 1.4 m/s forward from frame 0 (no acceleration in any frame)
+    const head = Array.from({ length: 20 }, (_, f) => rotZ(0, [0, (-1.4 * f) / 30, 1.6]));
+    const d = new HairDynamics(sequence('moving-start', g, head));
+    let worst = 0;
+    for (let f = 0; f < 20; f++) worst = Math.max(worst, strandDeviation(d.frame(f).local, d.definition.restLocal, g.strands.points).max);
+    measure('moving-start', { worstDeviationMm: mm(worst) });
+    expect(worst).toBeLessThan(1e-6);
+  });
+
+  it('the content key covers every field of the head surface (1.1.0 left out elMax)', () => {
+    const g = groomOf('short', { guides: 60 });
+    const head = Array.from({ length: 4 }, () => I);
+    const a = new HairDynamics(sequence('key', g, head));
+    const b = new HairDynamics(sequence('key', g, head, { headSurface: { ...HEAD, elMax: HEAD.elMax - 0.6 } }));
+    expect(a.simulation.key).not.toBe(b.simulation.key);
+  });
+});
+
+describe('hair dynamics (§7 named tests)', () => {
+  it('static: strands stay within 0.1 mm of rest (synthetic head and the rig rest head)', () => {
+    for (const style of ['short', 'long', 'afro'] as const) {
+      const g = groomOf(style);
+      const head = Array.from({ length: 60 }, () => I);
+      const r = run(new HairDynamics(sequence(`static-${style}`, g, head)), g);
+      expect(Math.max(...r.dev)).toBeLessThan(0.0001);
+      measure('static', { style, maxDeviationMm: mm(Math.max(...r.dev)) });
+    }
+    const g = groomOf('long');
+    const head = Array.from({ length: 40 }, () => REST_HEAD);
+    const r = run(new HairDynamics(sequence('static-rig', g, head, { params: { restOrientation: REST_HEAD } })), g);
+    expect(Math.max(...r.dev)).toBeLessThan(0.0001);
+  });
+
+  it('head rotation: strands follow a 60° turn, the lag is bounded and they settle', () => {
+    for (const style of ['short', 'bob', 'long'] as const) {
+      const g = groomOf(style);
+      const head = Array.from({ length: 100 }, (_, f) => rotZ(60 * Math.min(1, f / 10)));
+      const r = run(new HairDynamics(sequence(`yaw-${style}`, g, head)), g);
+      const lag = Math.max(...r.dev);
+      const settled = settleFrame(r.dev, 0.0001, 10);
+      expect(lag).toBeLessThan(0.25 * g.spec.length);
+      expect(settled).not.toBeNull();
+      expect(settled! - 10).toBeLessThanOrEqual(60);
+      expect(r.clipInside).toBe(0);
+      measure('head-rotation', { style, lengthMm: mm(g.spec.length), maxLagMm: mm(lag), settleFramesAfterTurn: settled! - 10, maxLengthError: r.lengthError });
+    }
+  });
+
+  it('walk (motion engine, rig fixture): bounded tip excursion, no point inside head/neck/shoulders beyond 0.5 mm', () => {
+    const { head, body } = locomotion('walk');
+    for (const style of ['short', 'long', 'ponytail'] as const) {
+      const g = groomOf(style);
+      const t0 = performance.now();
+      const d = new HairDynamics({ sequenceId: `walk-${style}`, fps: 30, groom: g, head, headSurface: HEAD, headSolids: [NECK], body, params: { restOrientation: REST_HEAD } });
+      const r = run(d, g);
+      const ms = (performance.now() - t0) / head.length;
+      const tip = Math.max(...r.tip);
+      expect(tip).toBeLessThan(Math.min(0.05, 0.25 * g.spec.length));
+      expect(r.clipInside).toBe(0);
+      measure('walk', {
+        style,
+        frames: head.length,
+        guides: g.strands.count,
+        points: g.strands.points,
+        tipExcursionMaxMm: mm(tip),
+        clippedPoints: r.clipInside,
+        worstPenetrationMm: mm(r.clipWorst),
+        maxLengthError: r.lengthError,
+        msPerFrameInclMeasures: Math.round(ms * 10) / 10,
+      });
+    }
+  });
+
+  it('run (GAITS.run, NOT VALIDATED in docs/motion/README.md): same measures, labelled', () => {
+    let motion: { head: RigidFrame[]; body: Capsule[][] };
+    try {
+      motion = locomotion('run');
+    } catch (e) {
+      measure('run', { status: 'SKIPPED', reason: `the motion engine refused the run: ${(e as Error).message}` });
+      return;
+    }
+    for (const style of ['short', 'long'] as const) {
+      const g = groomOf(style);
+      const d = new HairDynamics({
+        sequenceId: `run-${style}`,
+        fps: 30,
+        groom: g,
+        head: motion.head,
+        headSurface: HEAD,
+        headSolids: [NECK],
+        body: motion.body,
+        params: { restOrientation: REST_HEAD },
+      });
+      const r = run(d, g);
+      const tip = Math.max(...r.tip);
+      expect(Number.isFinite(tip)).toBe(true);
+      expect(tip).toBeLessThan(0.25 * g.spec.length);
+      expect(r.clipInside).toBe(0);
+      measure('run', {
+        label: 'NOT VALIDATED: the motion engine run is not validated (docs/motion/README.md)',
+        style,
+        frames: motion.head.length,
+        tipExcursionMaxMm: mm(tip),
+        clippedPoints: r.clipInside,
+        maxLengthError: r.lengthError,
+      });
+    }
+  });
+
+  it('sudden movement and recovery: a 30° / 50 mm jolt in two frames, settled within N frames', () => {
+    for (const style of ['short', 'long', 'ponytail', 'buzz'] as const) {
+      const g = groomOf(style);
+      const J = 10;
+      const head = Array.from({ length: 130 }, (_, f) => {
+        const t = Math.min(1, Math.max(0, (f - J) / 2));
+        return rotZ(30 * t, [0.05 * t, 0, 1.6]);
+      });
+      const r = run(new HairDynamics(sequence(`jolt-${style}`, g, head)), g);
+      const settled = settleFrame(r.dev, 0.0001, J + 2);
+      expect(settled).not.toBeNull();
+      const N = settled! - (J + 2);
+      expect(N).toBeLessThanOrEqual(60);
+      expect(r.clipInside).toBe(0);
+      measure('sudden-movement', { style, peakDeviationMm: mm(Math.max(...r.dev)), settleFrames: N });
+    }
+  });
+
+  it('equipment change: helmet on mid-sequence contains every point within a few frames; off releases and settles', () => {
+    const ON = 20,
+      OFF = 60,
+      N = 110;
+    const events: EquipmentEvent[] = [
+      { frame: ON, item: { id: 'helmet-1', kind: 'helmet', visor: 'opaque' }, id: 'helmet-1' },
+      { frame: OFF, item: null, id: 'helmet-1' },
+    ];
+    const head = Array.from({ length: N }, (_, f) => rotZ(10 * Math.sin(f / 7), [0, -0.02 * f, 1.6]));
+    for (const style of ['afro', 'short', 'long'] as const) {
+      const g = groomOf(style);
+      const d = new HairDynamics(sequence(`helmet-${style}`, g, head, { equipment: { events, containers: { helmet: HELMET } } }));
+      const ref = new HairDynamics(sequence(`helmet-ref-${style}`, g, head));
+      // before the helmet: bit-identical to the run without equipment
+      for (let f = 0; f < ON; f++) expect(digest(d.frame(f).positions)).toBe(digest(ref.frame(f).positions));
+      let contained = -1;
+      for (let f = ON; f < OFF; f++) {
+        const c = d.contained(f, 1e-9);
+        if (c && contained < 0) contained = f;
+        if (contained >= 0) expect(c).toBe(true);
+      }
+      expect(contained).toBeGreaterThanOrEqual(ON);
+      const framesToContain = contained - ON + 1;
+      expect(framesToContain).toBeLessThanOrEqual(d.definition.sequence.params?.containFrames ?? 4);
+      // released: converges to the run that never wore the helmet
+      const diff: number[] = [];
+      for (let f = 0; f < N; f++) diff.push(strandDeviation(d.frame(f).local, ref.frame(f).local, g.strands.points).max);
+      const settled = settleFrame(diff, 0.0001, OFF);
+      expect(settled).not.toBeNull();
+      expect(settled! - OFF).toBeLessThanOrEqual(30);
+      const restOutside = d.definition.restLocal.length / 3 - countHeld(d.definition.restLocal);
+      measure('equipment', {
+        style,
+        restPointsOutsideHelmet: restOutside,
+        framesToContain,
+        releaseSettleFrames: settled! - OFF,
+        containedRestDeviationMm: mm(strandDeviation(d.definition.containedRest.get('helmet-1#0')!, d.definition.restLocal, g.strands.points).max),
+      });
+    }
+  });
+
+  it('equipment: a helmet worn from frame 0 starts contained; a hood up contains with the face open', () => {
+    const g = groomOf('afro');
+    const head = Array.from({ length: 12 }, () => I);
+    const d = new HairDynamics(sequence('helmet-start', g, head, { equipment: { initial: [{ id: 'h', kind: 'helmet' }], containers: { helmet: HELMET } } }));
+    for (let f = 0; f < 12; f++) expect(d.contained(f, 1e-9)).toBe(true);
+    const hood = hoodContainer(SCALP.cranium, SCALP.landmarks.browFrontY);
+    const dh = new HairDynamics(
+      sequence(
+        'hood',
+        g,
+        Array.from({ length: 12 }, () => I),
+        { equipment: { events: [{ frame: 2, item: { id: 'hood', kind: 'hood', up: true }, id: 'hood' }], containers: { hood } } },
+      ),
+    );
+    expect(dh.contained(11, 1e-9)).toBe(true);
+    expect(() => new HairDynamics(sequence('no-geometry', g, head, { equipment: { initial: [{ id: 'h', kind: 'helmet' }] } }))).toThrow(/container geometry/);
+  });
+
+  it('camera transition: a LOD/camera change does not change guide positions', () => {
+    const g = groomOf('bob', { guides: 60, childrenPerGuide: 4 });
+    const head = Array.from({ length: 40 }, (_, f) => rotZ(20 * Math.sin(f / 5)));
+    const plain = new HairDynamics(sequence('camera', g, head));
+    const withLod = new HairDynamics(sequence('camera', g, head));
+    const binding = bindChildren(g);
+    const levels = ['L0', 'L1', 'L2', 'L3', 'off', 'L2', 'L0'] as const;
+    for (let f = 0; f < 40; f++) {
+      const r = withLod.frame(f);
+      const before = digest(r.positions);
+      representationForLevel(levels[Math.floor(f / 6)], { groom: g, binding, guides: r.positions, scalp: SCALP, frame: head[f] }, { hybrid: f % 2 === 0 });
+      expect(digest(r.positions)).toBe(before);
+      expect(digest(withLod.frame(f).positions)).toBe(digest(plain.frame(f).positions));
+    }
+    // neither the camera nor the level is an input of the guide sequence
+    expect(withLod.simulation.key).toBe(plain.simulation.key);
+  });
+
+  it('repeated evaluation, random access, resets and two sequences are bit-identical and independent', () => {
+    const g = groomOf('long', { guides: 60 });
+    const { head, body } = locomotion('walk');
+    const seq: HairSequence = { sequenceId: 'walk-a', fps: 30, groom: g, head, headSurface: HEAD, headSolids: [NECK], body, params: { restOrientation: REST_HEAD } };
+    const sequential = new HairDynamics(seq, { interval: 8 });
+    const ref = Array.from({ length: head.length }, (_, f) => digest(sequential.frame(f).positions));
+    const rnd = new HairDynamics(seq, { interval: 8 });
+    let s = 5;
+    for (let i = 0; i < 120; i++) {
+      s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+      const f = s % head.length;
+      expect(digest(rnd.frame(f).positions)).toBe(ref[f]);
+    }
+    for (let f = head.length - 1; f >= 0; f -= 7) expect(digest(rnd.frame(f).positions)).toBe(ref[f]);
+    rnd.reset();
+    expect(digest(rnd.frame(50).positions)).toBe(ref[50]);
+    // a second sequence (other head motion) in a shared store does not disturb the first
+    const store = new CheckpointStore<{ P: Float64Array; Q: Float64Array }>();
+    const a = new HairDynamics(seq, { interval: 8, store });
+    const b = new HairDynamics({ ...seq, sequenceId: 'walk-b', head: head.map((h) => rotZ(5, h.origin)) }, { interval: 8, store });
+    for (let f = 0; f < head.length; f += 9) {
+      b.frame(head.length - 1 - f);
+      expect(digest(a.frame(f).positions)).toBe(ref[f]);
+    }
+    expect(a.simulation.key).not.toBe(b.simulation.key);
+  });
+
+  it('wind is deterministic and seeded, and bounded', () => {
+    const g = groomOf('long', { guides: 60 });
+    const head = Array.from({ length: 60 }, () => I);
+    const wind = (seed: number) => new HairDynamics(sequence(`wind-${seed}`, g, head, { params: { wind: { direction: [1, 0.2, 0], acceleration: 3, gust: 0.5, seed } } }));
+    const a = run(wind(1), g),
+      b = run(wind(1), g),
+      c = run(wind(2), g);
+    expect(a.frames).toEqual(b.frames);
+    expect(c.frames[59]).not.toBe(a.frames[59]);
+    const tip = Math.max(...a.tip);
+    expect(tip).toBeGreaterThan(0.001);
+    expect(tip).toBeLessThan(g.spec.length);
+    expect(a.clipInside).toBe(0);
+    measure('wind', { style: 'long', accelerationMs2: 3, tipExcursionMaxMm: mm(tip) });
+  });
+
+  it('performance: 400 guides × 12 points, ms per frame and checkpoint memory', () => {
+    const g = growGroom(groomPreset('bob', { guides: 400, points: 12 }), CTX);
+    const { head, body } = locomotion('walk');
+    const d = new HairDynamics({ sequenceId: 'perf', fps: 30, groom: g, head, headSurface: HEAD, headSolids: [NECK], body, params: { restOrientation: REST_HEAD } }, { interval: 12 });
+    d.frame(4);
+    const t0 = performance.now();
+    for (let f = 5; f < head.length; f++) d.frame(f);
+    const ms = (performance.now() - t0) / (head.length - 5);
+    const st = d.stats();
+    const perCheckpoint = 2 * 400 * 12 * 3 * 8;
+    expect(st.checkpointBytes).toBe(st.checkpoints * perCheckpoint);
+    expect(ms).toBeLessThan(250);
+    measure('performance', {
+      guides: 400,
+      points: 12,
+      substeps: 2,
+      iterations: 3,
+      frames: head.length - 5,
+      msPerFrame: Math.round(ms * 100) / 100,
+      checkpoints: st.checkpoints,
+      checkpointBytes: st.checkpointBytes,
+      bytesPerCheckpoint: perCheckpoint,
+      interval: 12,
+    });
+  });
+});
+
+function countHeld(local: Float64Array): number {
+  let n = 0;
+  for (let i = 0; i < local.length; i += 3) if (containerHolds(HELMET, [local[i], local[i + 1], local[i + 2]], 1e-9)) n++;
+  return n;
+}

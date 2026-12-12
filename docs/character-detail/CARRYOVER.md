@@ -67,3 +67,21 @@ Part V unless the last column says so; every fix listed as class 4 changes the a
 | oral cavity reads flat and light; `short02` cap lumpy; ponytail crown seams | Stage II assets | renders F5, F8, F11 | 3 | not changed |
 | visor reflections and edge refraction are not in the visibility model | renderer light transport | renders F12, F13 | 3 (Part VI) | recorded as limits; visibility classes unaffected |
 | a face behind a visor drawn as refractive glass renders at 0.72 of its open-visor brightness (direct light does not pass refractive glass in Cycles); drawn as a thin sheet, 0.97–0.98 | production visor material (look preset drawn as a refractive solid) | renders F14 with three visor variants, two light rigs | 4 | not changed: drawing visors as thin sheets changes production renders (Part VI) |
+
+## Left open by the hair system (Part V)
+
+What the hair and secondary-dynamics work of Part V leaves for later, with the same classes. Evidence:
+[ADR-032](adr/ADR-032-hair-system.md), [VISUAL_VALIDATION.md](VISUAL_VALIDATION.md#hair),
+[PERFORMANCE.md](PERFORMANCE.md#hair).
+
+| item | evidence | class | state |
+| --- | --- | --- | --- |
+| hair dynamics are approximate (position-based, no hair–hair contact, no friction); worst single guide segment stretched or compressed by up to 15 % in the walk (long hair) | `tests/character-detail-dynamics.test.ts` measures | 2 | labelled `APPROXIMATION_LABEL` in every result; not a physical simulation |
+| the dynamics were measured, not watched: no animated hair render | — | 2 (Part VI) | static renders only; "a successful static render is not proof of animated stability" |
+| the head export has no torso: the renders' torso collider is ray-cast from a body dump made outside the engine | VISUAL_VALIDATION, Hair | 2 | the engine accepts any radial surface (`radialSurfaceFromMesh`); exporting the torso with the head is Part VI work |
+| `RESTING` (strands on the body go down its front or back) is a grooming rule, not friction | ADR-032; regression test on a synthetic trapezius | 2 | kept; replace with a contact model if one is built |
+| hood container is a proxy (head ellipsoid + clearance); where it is tighter than the head the strands stay outside it (solids win) | hood renders; hair test "hood" | 3 | a hood garment's own inner surface should replace the proxy |
+| L2 cards and the L3 envelope differ from L0 by ΔE 3–9 (CIE76, shared hair pixels); L3 has a small see-through notch at the parting of long hair, a stair-stepped hairline at three-quarter distance, and reads as a lumpy cap on the afro | VISUAL_VALIDATION, Hair (LOD colour) | 2 | `MESH_HAIR_GAIN` 0.65 is one compromise for all styles; per-style calibration would need more renders |
+| a head tilted at frame 0 makes the groomed hair settle under gravity in the first frames (30° pitch: long hair 22.9 mm, 29 frames) | ADR-032, Limitations | 2 | the caller passes the starting orientation as `restOrientation`; a groom per orientation is not built |
+| accessories (pendant, badge, antenna) do not collide with the body; secondary spring constants are estimates | `secondary.ts` | 3 | recorded in every result's `source` fields |
+| production hair is still the catalogue's MakeHuman cards; using the hair system in a production workflow | brief §1 | 4 | not activated |

@@ -665,6 +665,43 @@ describe('review regressions (closed mouth, screen size, cover monotonicity, clo
       }
   });
 
+  it('an opaque occluder beside the line of sight lowers how much is seen through a visor, never the transmission of what is seen', () => {
+    // a thin pen halfway to the camera, beside one eye's line of sight: it blocks a quarter of that eye's rays
+    const eye = toWorld(BONES.head, [0.0845 - 0.032, 0.0383, 0]);
+    const at: V3 = [eye[0] + 0.01, (eye[1] + FRONT.position[1]) / 2, eye[2]];
+    const visor: WornItem = { id: 'h', kind: 'helmet', visor: 'clear', transmission: 0.5 };
+    const plain = see({ items: [visor] });
+    const pen = see({ items: [visor], occluders: [{ id: 'pen', center: at, radius: 0.008, transmission: 0 }] });
+    expect(pen.eyes.state).toBe('through-transparent');
+    expect(pen.eyes.visibleFraction).toBeLessThan(plain.eyes.visibleFraction - 0.1);
+    // before review the transmission was multiplied by the unblocked share (measured 0.417)
+    expect(pen.eyes.transmission).toBeCloseTo(0.5, 10);
+  });
+
+  it('a transparent cover or stack that lets almost no light through is opaque (before review: covered-transparent at 0)', () => {
+    const glass = (t: number): RegionCoverage => ({ state: 'covered-transparent', fraction: 1, transmission: t, contains: false });
+    expect(combineRegion([glass(0)])).toEqual({ state: 'covered-opaque', fraction: 1, transmission: 0, contains: false });
+    expect(combineRegion([glass(0.1), glass(0.1)]).state).toBe('covered-opaque');
+    const two = combineRegion([glass(0.2), glass(0.2)]);
+    expect(two.state).toBe('covered-transparent');
+    expect(two.transmission).toBeCloseTo(0.04, 12);
+    // a partial cover under a dark glass: the uncovered share is seen through the glass alone, so it is opaque too
+    const under = combineRegion([{ state: 'partial', fraction: 0.3, transmission: 1, contains: true }, glass(0.01)]);
+    expect(under).toEqual({ state: 'covered-opaque', fraction: 1, transmission: 0, contains: true });
+    expect(combineRegion([{ state: 'partial', fraction: 0.3, transmission: 1, contains: false }, glass(0.5)])).toMatchObject({ state: 'partial', transmission: 0.5 });
+  });
+
+  it('the barely parted mouth is sealed at any distance: occluded and enclosed, not subpixel (before review: subpixel, not enclosed)', () => {
+    const far = cam([0, -300, 0.04]);
+    const v = byComponent(componentVisibility({ camera: far, bones: BONES, hair: { style: 'short' }, jawDeg: 2.2 }));
+    for (const t of teethOf(v)) {
+      expect(t.state, t.component).toBe('occluded');
+      expect(t.enclosed, t.component).toBe(true);
+    }
+    // the eyes (larger than the teeth) are subpixel from there: the precedence test is real
+    expect(v.eyes.state).toBe('subpixel');
+  });
+
   it('clothing proxies come from the garments worn, once per body part', () => {
     expect(itemProxies([]).filter((p) => p.component === 'clothing')).toEqual([]);
     expect(BODY_PROXIES.some((p) => p.component === 'clothing')).toBe(false);

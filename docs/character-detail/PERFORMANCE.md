@@ -55,3 +55,39 @@ edits after a call), `tests/character-detail-visibility.test.ts`.
 
 Cycles CPU, 3 threads, 480 × 480 px: 101 face/helmet shots at 24 samples in 1854 s (8–35 s a shot, mean 18 s); 10
 clear-visor shots at 32 samples in 360 s (16–45 s). See [VISUAL_VALIDATION.md](VISUAL_VALIDATION.md).
+
+## Hair
+
+Node 22, one thread, e2e-01 (`output/_detail/head/e2e-01.json`), torso radial surface from the dressed body, style
+presets with 400 guides × 64 children (26 000 strands; buzz 39 000), times of one run (`msGroom` includes the guide
+collision pass; a level includes building its children and resolving their collisions).
+
+| style | groom ms | L0 ms | L1 ms | L2 ms | L3 ms | hybrid ms | child points moved out of colliders | L3 triangles |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| buzz | 288 | 266 | 265 | 259 | 282 | 239 | 8 | 3594 |
+| short | 205 | 398 | 376 | 407 | 459 | 360 | 187 | 4608 |
+| bob | 245 | 722 | 720 | 769 | 896 | 792 | 6 209 | 4274 |
+| ponytail | 273 | 1183 | 1122 | 1142 | 1346 | 1106 | 12 134 | 3850 |
+| long | 308 | 1067 | 1141 | 1168 | 1356 | 1162 | 36 297 | 4570 |
+| afro | 344 | 1443 | 1495 | 1526 | 1731 | 1599 | 4 | 3872 |
+| braid | 341 | 1143 | 1153 | 1117 | 1378 | 1134 | 10 538 | 3899 |
+| long in a hood | 627 | 1217 | — | — | — | — | 115 107 | — |
+| long in the helmet | 743 | 1171 | — | — | — | — | 39 523 | — |
+| afro in the helmet | 761 | 1478 | — | — | — | — | 74 788 | — |
+
+L3 triangle counts are those of envelope 1.2.0 (budget `ENVELOPE_MAX_TRIANGLES` = 6840). Every level rebuilds L0
+from the guides; a caller that draws several levels of one groom can pass the L0 it has (`buildEnvelope(inp, l0)`,
+`buildHybrid(inp, l0)`).
+
+**Dynamics** (`tests/character-detail-dynamics.test.ts`, rig fixture walk): 400 guides × 12 points, 2 substeps, 3
+iterations: 16 ms per frame; checkpoints every 12 frames, 230 400 bytes each (positions and previous positions,
+float64). 100 guides × 24 points with the measures of the test: 6.9–7.7 ms per frame. Offline numbers, not a
+real-time claim.
+
+**Determinism.** The same spec gives bit-identical guides and children; frame evaluation on the checkpointed
+timeline is bit-identical forward, backward, in random order, repeated, after a reset and in a second instance
+(tests above). The scalp fixtures regenerate byte-identical from the full exports (`npm run detail -- scalp-fixture`).
+
+**Hair renders.** Cycles CPU, 4 threads, 480 × 480 px, 24 samples, `cycles_curves` thick: 27 LOD shots (short, long,
+afro at L0, L2, L3 and hybrid, near and far) in about 3 minutes, 2–16 s a shot (file times; the strand levels are
+the slow ones). Loading 26 000 strands into `hair_curves` is a numpy `foreach_set`, not a per-point Python loop.

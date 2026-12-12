@@ -32,6 +32,13 @@ workflow uses it. Renderer integration is Stage III Part VI.
 | `RIG_CONTRACTS`, `checkRigContract`, `rigChecks` (`rig-contracts.ts`) | facial, jaw, eye, scalp, hair and hair-strand rig contracts (1.0.0) and deformation scopes |
 | `judgeExpressions` (`expression.ts`) | the generator's `expressions` block as an independent check |
 | `writeHeadFixture` (`fixture.ts`) | reduced head exports for tests |
+| scalp (`hair/scalp.ts`) | hair head frame (`headFrameFromBone`), scalp from an exported skin or an ellipsoid, landmarks, `scalpChecks`, card-root coverage, `buildScalpFixture` |
+| colliders (`hair/collision.ts`) | head radial surface, ellipsoid, neck and shoulder capsules, radial surfaces from any mesh (`radialSurfaceFromMesh`), helmet and hood containers, `projectInPlace`, `measureClipping` |
+| groom (`hair/groom.ts`) | `GroomSpec` validation, `STYLE_PRESETS`, `growGroom`, `bindChildren`, `childStrands`, `groomStats`, `RESTING` |
+| representations (`hair/representations.ts`) | L0 strands, L1 clumps, L2 cards, L3 envelope, hybrid, underlayer; `hairBudget`, `representationChecks`, `meanColour`, `strandCoverage` |
+| hair dynamics (`hair/dynamics.ts`) | approximate position-based guide dynamics on the timeline: head frames, body colliders, wind, helmet/hood events, `containedRest` |
+| timeline (`timeline.ts`) | `CheckpointedSimulation`, `CheckpointStore`, content keys (`sequenceKey`, `inputsDigest`) |
+| secondary (`secondary.ts`) | approximate facial soft tissue, ear and accessory dynamics (`SecondaryDynamics`) |
 
 ## Boundaries
 
@@ -48,6 +55,10 @@ workflow uses it. Renderer integration is Stage III Part VI.
   closed lips: no shadow, no proxy, no hold); the LOD hold is a symmetric whole-shot debounce (`fillShortRuns`) also
   applied to drawn/not drawn; `lodAt` keeps no memo; clothing proxies only for worn garments; screen size from the
   shown proxies; `GroundTruthComparison.reachedButHidden`. Commands `check`, `expressions`, `fixture`, `bench`.
+- 0.2.0 — contract 2.1.0 (additive): hair system exported from the engine index (scalp 1.0.0, groom 1.1.0,
+  representations 1.2.0, hair dynamics 1.2.0), checkpointed timeline 1.0.0, secondary dynamics 1.1.0
+  ([ADR-032](../character-detail/adr/ADR-032-hair-system.md)); command `scalp-fixture`; `detail_views.py` 1.4.0 draws
+  strands as Cycles hair curves and the mesh levels with calibrated materials.
 
 ## Versioning and rollback
 
