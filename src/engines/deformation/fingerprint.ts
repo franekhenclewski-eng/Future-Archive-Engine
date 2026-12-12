@@ -1,0 +1,76 @@
+/**
+ * Deformation fingerprints (Stage III Part III). A deformed pose is reused only if everything that shapes it is the same:
+ *
+ * - body: bind positions, topology (faces), skin weights, skeleton (bone names, parents, rest matrices) and the
+ *   dominant-bone label of every vertex (the correctives scope by it);
+ * - configuration: skinning mode and its algorithm version, the corrective stack (ids, versions, options, enabled),
+ *   hybrid weights, quality profile, the engine contract and version;
+ * - pose: the posed bone matrices.
+ *
+ * Names, labels for display, the character id, appearance (garments, hair, colours), output paths and the run mode are
+ * not inputs and never invalidate a result. Numbers are hashed as float64 bit patterns, so equal fingerprints mean bit-equal
+ * inputs. Cross-machine reproducibility of the *outputs* is not claimed: it has not been tested (docs/deformation/CACHE.md).
+ */
+import crypto from 'node:crypto';
+import { stableJson } from '../../core/generation/artifact.js';
+import { manifest } from './manifest.js';
+import { DEFORMATION_CONTRACT, type DeformationConfig } from './contracts.js';
+import type { SkinRig, SkinWeights } from './skinning.js';
+
+/** Version of the skinning algorithms in skinning.ts (Blender-compatible LBS and DQS with the scale path). */
+export const SKINNING_VERSION = '1.0.0';
+
+export const sha256 = (s: string | Uint8Array): string => crypto.createHash('sha256').update(s).digest('hex');
+
+/** SHA-256 (24 hex) of numbers as float64 bit patterns. */
+export function hashNumbers(values: ArrayLike<number>): string {
+  const a = values instanceof Float64Array ? values : Float64Array.from(values);
+  return sha256(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)).slice(0, 24);
+}
+
+/** SHA-256 (24 hex) of integers as int32. */
+export function hashInts(values: ArrayLike<number>): string {
+  const a = values instanceof Int32Array ? values : Int32Array.from(values);
+  return sha256(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)).slice(0, 24);
+}
+
+/** Topology hash: vertex count and the face list. */
+export function topologyHash(vertexCount: number, faces: readonly (readonly number[])[]): string {
+  return sha256(stableJson({ vertexCount, faces })).slice(0, 24);
+}
+
+export interface BodyIdentity {
+  topology: string;
+  bind: string;
+  weights: string;
+  skeleton: string;
+  labels: string;
+}
+
+export function bodyIdentity(bind: ArrayLike<number>, faces: readonly (readonly number[])[], weights: SkinWeights, rig: SkinRig, labels: readonly string[]): BodyIdentity {
+  return {
+    topology: topologyHash(bind.length / 3, faces),
+    labels: sha256(stableJson(labels)).slice(0, 24),
+    bind: hashNumbers(bind),
+    weights: sha256(`${weights.stride}:${hashInts(weights.index)}:${hashNumbers(weights.value)}`).slice(0, 24),
+    skeleton: sha256(stableJson({ bones: rig.bones, parents: Array.from(rig.parents), rest: hashNumbers(rig.rest) })).slice(0, 24),
+  };
+}
+
+/** Fingerprint of one configuration (independent of body and pose). */
+export function configFingerprint(config: DeformationConfig): string {
+  return sha256(
+    stableJson({
+      contract: DEFORMATION_CONTRACT,
+      engine: manifest.version,
+      skinning: { mode: config.skinning, version: SKINNING_VERSION, hybridByPart: config.hybridByPart, hybridDefault: config.hybridDefault },
+      correctives: config.correctives.filter((c) => c.enabled).map((c) => ({ id: c.id, version: c.version, options: c.options })),
+      quality: config.quality,
+    }),
+  ).slice(0, 24);
+}
+
+/** Fingerprint of one deformed pose: body + configuration + posed bone matrices. */
+export function poseFingerprint(body: BodyIdentity, config: DeformationConfig, boneMatrices: ArrayLike<number>): string {
+  return sha256(stableJson({ body, config: configFingerprint(config), pose: hashNumbers(boneMatrices) })).slice(0, 24);
+}

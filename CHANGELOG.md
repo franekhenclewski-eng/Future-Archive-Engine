@@ -3,6 +3,54 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## 0.14.0 — Stage III Part III: character deformation engine (unreleased)
+
+Opt-in: the new deformation engine's run modes default to `disabled`; no production stage, approved project,
+ARCHIVE 001–003 or character-generation workflow uses it, and production use is refused while
+`PRODUCTION_STAGES_USE_DEFORMATION` is false (Part VI). Production skinning is unchanged (Blender generator:
+preserve-volume DQS; Three.js: LBS by default; DQS not enabled globally). The character engine, its C10 measure and
+thresholds, the physics engine (0.2.0) and `docs/physics/benchmarks/garment-regressions.json` are unchanged. Stage 2
+is not accepted or frozen; C10 and C5 remain technical failures of the generator's own output; C7, C11 and C15 are
+not accepted. No new dependency.
+
+- New engine `deformation` 0.1.0 (contract 1.0.0), `src/engines/deformation/`: LBS, Blender's preserve-volume DQS
+  (with its scale path) and a hybrid on CPU; rig exports and a Blender measure tool
+  (`src/engines/deformation/blender/rig_tool.py`, read-only on characters); a TypeScript mirror of the C10 measures;
+  correctives `tension-relax` 1.0.0 and `skin-contact` 1.0.0 (default stack) and `pose-space` 1.0.0 (experimental,
+  Gaussian RBF); run modes; fingerprints and a result store under `output/_deformation/`; output contract
+  `fae.deformation.output/1`. CLI `npm run deformation -- export | run | measure | bench | temporal | jumps | perf | psd | part2 |
+  diagnose`. Documentation: docs/engines/deformation.md, docs/deformation/README.md, ADR-015 to ADR-025 (docs/deformation/adr/), the Part III
+  acceptance checklist (docs/deformation/PART3_ACCEPTANCE_CHECKLIST.md).
+- C10 with the engine's positions (default stack, measured by the unchanged `body_gen.deformation` in Blender
+  5.0.1): e2e-01 18 → 24, e2e-02 20 → 24, e2e-03 18 → 24 of 24 checks; mirror over 16 rig exports 326 → 382 of 384,
+  none that passed before fails; two remaining failures (bench-02 `walk.edgeMin`, bench-06 `reach.foldedFaces`)
+  failed before and are unchanged. The generator's own C10 verdict is unchanged: no production path uses the
+  engine's positions (docs/deformation/C10_DIAGNOSIS.md).
+- Part II gate with the corrected body (docs/deformation/PART2_INTEGRATION.md): C5 89 of 91, the same two failures,
+  none broken; G07 and G13 fail in no pose; no QC check that passed fails (equipment G10/G11 included); the
+  correction is 0.00 mm on both feet in every pose, so foot anchoring was not re-run. Not resolved: e2e-03
+  `reach` collar unchanged (2.25 %), e2e-02 `sit` layer worse in degree (2.07 % → 2.90 %). With `--correctives none`
+  every fingerprint and state hash equals the registry (35 of 35).
+- Temporal continuity (docs/deformation/TEMPORAL.md): the correction is repeatable (80 frames deformed twice,
+  bit-identical, one machine) but not continuous in the pose. On 12 interpolated sequences it changes by up to
+  21.98 mm per frame; the jump probe finds 22.18 mm between two poses an eighth of a frame apart (`tension-relax`
+  guard rounds switching, e2e-02 `sit`) and 15.93 mm (`skin-contact` pair search, e2e-01 `P0` hands). Acceptance
+  criterion H1 fails; the fix is handed to Part IV. The pose-space model alone changes by at most 3.34 mm per frame
+  and passes 22 of 24 C10 checks on e2e-02.
+- Performance (docs/deformation/PERFORMANCE.md): skinning 3–10 ms per pose; `skin-contact` 2.0–7.3 s per pose,
+  96–99 % of the stack; 4× the vertices costs 5.5–8.7× the stack time. Single-threaded CPU reference; no real-time
+  claim (ADR-025).
+- Fixed before the first commit (each with a test): the pose-space model file lost its Float64Arrays in
+  `JSON.stringify`, so a loaded model corrected nothing; the run fingerprint did not include the model content;
+  corrective option values were not checked for kind.
+- Benchmarks in `docs/deformation/benchmarks/`: `skinning.json`, `c10.json`, `c10-diagnosis.json`, `temporal.json`,
+  `temporal-jumps.json`, `temporal-pose-space.json`, `pose-space.json`, `pose-space-e2e-01.json`, `performance.json`,
+  `part2-gate.json`, `part2-identity.json`; contact sheet `docs/deformation/corrected-bodies.jpg`.
+- Tests: `tests/deformation-engine.test.ts` (synthetic) and `tests/deformation-c10.test.ts` (real rig exports;
+  skipped where none exist, as in CI). `tests/physics-garment-pipeline.test.ts` ("no production code reaches the
+  garment engine") now allows a second command-line caller of `runDressed`, the deformation CLI's Part II gate, and
+  requires that it makes exactly one call, in validation mode; production code is still checked as before.
+
 ## 0.13.0 — Stage III Part II: garment–body contact (unreleased)
 
 Opt-in: the physics engine and its garment engine are disabled by default; no production stage, approved project or

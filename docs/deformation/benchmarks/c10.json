@@ -1,0 +1,7918 @@
+{
+ "schema": "fae.deformation.c10-benchmark/1",
+ "rule": "c10Checks (src/engines/character/system/generation.ts), unchanged: foldedFaces and newIntersections <= reference; edgeMin >= reference x 0.85; edgeMax <= reference x 1.15",
+ "authoritative": "Blender 5.0.1, body_gen.deformation on the engine positions (npm run deformation -- measure)",
+ "blender": [
+  {
+   "id": "e2e-01-standard",
+   "blender": "5.0.1",
+   "run": "validation-ebaebc4a5a614c3d",
+   "fingerprint": "ebaebc4a5a614c3d",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "1.0.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "1.0.0"
+    }
+   ],
+   "passBefore": 18,
+   "passAfter": 24,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (22)",
+     "before": 22,
+     "after": 22,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (386)",
+     "before": 386,
+     "after": 348,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.1766,
+     "after": 0.1767,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 3.0346,
+     "after": 2.9471,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (3)",
+     "before": 3,
+     "after": 2,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (265)",
+     "before": 271,
+     "after": 168,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.2099,
+     "after": 0.2099,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 2.0764,
+     "after": 2.0764,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (3)",
+     "before": 3,
+     "after": 2,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (265)",
+     "before": 267,
+     "after": 168,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.2099,
+     "after": 0.2099,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 2.7383,
+     "after": 2.5067,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (9)",
+     "before": 11,
+     "after": 6,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (325)",
+     "before": 335,
+     "after": 174,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.1765,
+     "after": 0.1774,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 5.9219,
+     "after": 3.3733,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (0)",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (220)",
+     "before": 223,
+     "after": 164,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.21,
+     "after": 0.2099,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 2.8907,
+     "after": 2.8907,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (8)",
+     "before": 8,
+     "after": 8,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (218)",
+     "before": 221,
+     "after": 162,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.21,
+     "after": 0.2099,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 4.9197,
+     "after": 4.9197,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ],
+   "regions": {
+    "P0": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.1463,
+       "edgeMax": 2.0058,
+       "folded": 0,
+       "newIntersections": 10
+      },
+      "hips": {
+       "edgeMin": 0.805,
+       "edgeMax": 1.8493,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2732,
+       "edgeMax": 3.0347,
+       "folded": 22,
+       "newIntersections": 376
+      },
+      "other": {
+       "edgeMin": 0.5767,
+       "edgeMax": 2.4841,
+       "folded": 0,
+       "newIntersections": 10
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.1766,
+       "edgeMax": 2.0003,
+       "folded": 0,
+       "newIntersections": 10
+      },
+      "hips": {
+       "edgeMin": 0.805,
+       "edgeMax": 1.8789,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.273,
+       "edgeMax": 3.0346,
+       "folded": 22,
+       "newIntersections": 376
+      },
+      "other": {
+       "edgeMin": 0.5782,
+       "edgeMax": 2.4755,
+       "folded": 0,
+       "newIntersections": 8
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.1767,
+       "edgeMax": 2.0003,
+       "folded": 0,
+       "newIntersections": 10
+      },
+      "hips": {
+       "edgeMin": 0.805,
+       "edgeMax": 1.7654,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2941,
+       "edgeMax": 2.9471,
+       "folded": 22,
+       "newIntersections": 338
+      },
+      "other": {
+       "edgeMin": 0.5782,
+       "edgeMax": 2.4755,
+       "folded": 0,
+       "newIntersections": 8
+      }
+     }
+    },
+    "stand": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.1988,
+       "edgeMax": 1.7098,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.7677,
+       "edgeMax": 1.1409,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2099,
+       "edgeMax": 1.8249,
+       "folded": 3,
+       "newIntersections": 265
+      },
+      "other": {
+       "edgeMin": 0.6695,
+       "edgeMax": 2.0827,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.2202,
+       "edgeMax": 1.7059,
+       "folded": 0,
+       "newIntersections": 6
+      },
+      "hips": {
+       "edgeMin": 0.7654,
+       "edgeMax": 1.1435,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2099,
+       "edgeMax": 1.825,
+       "folded": 3,
+       "newIntersections": 265
+      },
+      "other": {
+       "edgeMin": 0.6707,
+       "edgeMax": 2.0764,
+       "folded": 0,
+       "newIntersections": 6
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.2708,
+       "edgeMax": 1.7059,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.7654,
+       "edgeMax": 1.1435,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2099,
+       "edgeMax": 1.825,
+       "folded": 2,
+       "newIntersections": 168
+      },
+      "other": {
+       "edgeMin": 0.6707,
+       "edgeMax": 2.0764,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     }
+    },
+    "walk": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.3698,
+       "edgeMax": 1.7467,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.6718,
+       "edgeMax": 2.68,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2099,
+       "edgeMax": 1.825,
+       "folded": 3,
+       "newIntersections": 265
+      },
+      "other": {
+       "edgeMin": 0.4871,
+       "edgeMax": 2.1316,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.3798,
+       "edgeMax": 1.7426,
+       "folded": 0,
+       "newIntersections": 2
+      },
+      "hips": {
+       "edgeMin": 0.672,
+       "edgeMax": 2.7383,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2099,
+       "edgeMax": 1.8249,
+       "folded": 3,
+       "newIntersections": 265
+      },
+      "other": {
+       "edgeMin": 0.4884,
+       "edgeMax": 2.1251,
+       "folded": 0,
+       "newIntersections": 2
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.3798,
+       "edgeMax": 1.7426,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.672,
+       "edgeMax": 2.5067,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2099,
+       "edgeMax": 1.825,
+       "folded": 2,
+       "newIntersections": 168
+      },
+      "other": {
+       "edgeMin": 0.4884,
+       "edgeMax": 2.1251,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     }
+    },
+    "sit": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.1988,
+       "edgeMax": 1.7098,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.1786,
+       "edgeMax": 5.7605,
+       "folded": 4,
+       "newIntersections": 60
+      },
+      "hands": {
+       "edgeMin": 0.2099,
+       "edgeMax": 1.8249,
+       "folded": 3,
+       "newIntersections": 265
+      },
+      "other": {
+       "edgeMin": 0.4008,
+       "edgeMax": 2.0827,
+       "folded": 2,
+       "newIntersections": 16
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.2202,
+       "edgeMax": 1.7059,
+       "folded": 0,
+       "newIntersections": 6
+      },
+      "hips": {
+       "edgeMin": 0.1765,
+       "edgeMax": 5.9219,
+       "folded": 6,
+       "newIntersections": 64
+      },
+      "hands": {
+       "edgeMin": 0.21,
+       "edgeMax": 1.8249,
+       "folded": 3,
+       "newIntersections": 265
+      },
+      "other": {
+       "edgeMin": 0.4024,
+       "edgeMax": 2.0765,
+       "folded": 2,
+       "newIntersections": 22
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.2708,
+       "edgeMax": 1.7059,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.1774,
+       "edgeMax": 3.3733,
+       "folded": 4,
+       "newIntersections": 6
+      },
+      "hands": {
+       "edgeMin": 0.2099,
+       "edgeMax": 1.825,
+       "folded": 2,
+       "newIntersections": 168
+      },
+      "other": {
+       "edgeMin": 0.4055,
+       "edgeMax": 2.0764,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     }
+    },
+    "reach": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.1988,
+       "edgeMax": 2.8427,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2099,
+       "edgeMax": 1.6283,
+       "folded": 0,
+       "newIntersections": 218
+      },
+      "other": {
+       "edgeMin": 0.4104,
+       "edgeMax": 2.3196,
+       "folded": 0,
+       "newIntersections": 2
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.2202,
+       "edgeMax": 2.8907,
+       "folded": 0,
+       "newIntersections": 3
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.21,
+       "edgeMax": 1.6282,
+       "folded": 0,
+       "newIntersections": 218
+      },
+      "other": {
+       "edgeMin": 0.4113,
+       "edgeMax": 2.3173,
+       "folded": 0,
+       "newIntersections": 5
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.2709,
+       "edgeMax": 2.8907,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2099,
+       "edgeMax": 1.6282,
+       "folded": 0,
+       "newIntersections": 162
+      },
+      "other": {
+       "edgeMin": 0.4113,
+       "edgeMax": 2.3173,
+       "folded": 0,
+       "newIntersections": 2
+      }
+     }
+    },
+    "overhead": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.1988,
+       "edgeMax": 4.6751,
+       "folded": 8,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2099,
+       "edgeMax": 1.6283,
+       "folded": 0,
+       "newIntersections": 218
+      },
+      "other": {
+       "edgeMin": 0.5767,
+       "edgeMax": 4.8729,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.2202,
+       "edgeMax": 4.743,
+       "folded": 8,
+       "newIntersections": 3
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.21,
+       "edgeMax": 1.6282,
+       "folded": 0,
+       "newIntersections": 218
+      },
+      "other": {
+       "edgeMin": 0.5782,
+       "edgeMax": 4.9197,
+       "folded": 0,
+       "newIntersections": 3
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.2457,
+       "edgeMax": 4.7429,
+       "folded": 8,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2099,
+       "edgeMax": 1.6282,
+       "folded": 0,
+       "newIntersections": 162
+      },
+      "other": {
+       "edgeMin": 0.5782,
+       "edgeMax": 4.9197,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     }
+    }
+   },
+   "diagnostics": [
+    {
+     "pose": "P0",
+     "maxCorrectionMm": 10.48,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 86,
+       "maxDisplacementM": 0.0003616517282044895,
+       "meanDisplacementM": 0.00006543336966430723,
+       "ms": 77,
+       "detail": {
+        "activeVertices": 86,
+        "guardRoundsUsed": 6,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 336,
+       "maxDisplacementM": 0.010484617357503317,
+       "meanDisplacementM": 0.0005521276835976406,
+       "ms": 2387,
+       "detail": {
+        "pairsBefore": 386,
+        "pairsAfter": 348,
+        "iterations": 2,
+        "stop": "no-improving-step",
+        "byParts": {
+         "arm.R / torso": 3,
+         "arm.R / arm.R": 2,
+         "hand.R / hand.R": 188,
+         "arm.L / arm.L": 2,
+         "arm.L / torso": 3,
+         "hand.L / hand.L": 188
+        },
+        "clusterSteps": 34,
+        "acceptedSteps": 6
+       }
+      }
+     ]
+    },
+    {
+     "pose": "stand",
+     "maxCorrectionMm": 10.35,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 0,
+       "maxDisplacementM": 0,
+       "meanDisplacementM": 0,
+       "ms": 29,
+       "detail": {
+        "activeVertices": 0,
+        "guardRoundsUsed": 0,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 508,
+       "maxDisplacementM": 0.01035189155472385,
+       "meanDisplacementM": 0.0008202024822954918,
+       "ms": 5262,
+       "detail": {
+        "pairsBefore": 271,
+        "pairsAfter": 168,
+        "iterations": 6,
+        "stop": "no-improving-step",
+        "byParts": {
+         "arm.R / torso": 2,
+         "arm.R / arm.R": 1,
+         "hand.R / hand.R": 47,
+         "arm.L / arm.L": 1,
+         "arm.L / torso": 2,
+         "hand.L / hand.L": 218
+        },
+        "clusterSteps": 76,
+        "acceptedSteps": 20
+       }
+      }
+     ]
+    },
+    {
+     "pose": "walk",
+     "maxCorrectionMm": 10.35,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 91,
+       "maxDisplacementM": 0.0034824002952484187,
+       "meanDisplacementM": 0.00033159181831045515,
+       "ms": 96,
+       "detail": {
+        "activeVertices": 91,
+        "guardRoundsUsed": 6,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 467,
+       "maxDisplacementM": 0.010352796752109096,
+       "meanDisplacementM": 0.0009005936501656045,
+       "ms": 5266,
+       "detail": {
+        "pairsBefore": 267,
+        "pairsAfter": 168,
+        "iterations": 6,
+        "stop": "no-improving-step",
+        "byParts": {
+         "hand.R / hand.R": 47,
+         "arm.L / arm.L": 1,
+         "arm.L / torso": 1,
+         "hand.L / hand.L": 218
+        },
+        "clusterSteps": 75,
+        "acceptedSteps": 19
+       }
+      }
+     ]
+    },
+    {
+     "pose": "sit",
+     "maxCorrectionMm": 22.17,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 418,
+       "maxDisplacementM": 0.02212427371785319,
+       "meanDisplacementM": 0.0019133947442433075,
+       "ms": 53,
+       "detail": {
+        "activeVertices": 418,
+        "guardRoundsUsed": 6,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 722,
+       "maxDisplacementM": 0.011321941405310017,
+       "meanDisplacementM": 0.0008300193649052698,
+       "ms": 6139,
+       "detail": {
+        "pairsBefore": 329,
+        "pairsAfter": 174,
+        "iterations": 6,
+        "stop": "no-improving-step",
+        "byParts": {
+         "arm.R / torso": 2,
+         "arm.R / arm.R": 1,
+         "hand.R / hand.R": 47,
+         "leg.R / pelvis": 20,
+         "pelvis / pelvis": 2,
+         "leg.R / leg.R": 8,
+         "arm.L / arm.L": 1,
+         "arm.L / torso": 2,
+         "hand.L / hand.L": 218,
+         "leg.L / pelvis": 20,
+         "leg.L / leg.L": 8
+        },
+        "clusterSteps": 97,
+        "acceptedSteps": 23
+       }
+      }
+     ]
+    },
+    {
+     "pose": "reach",
+     "maxCorrectionMm": 10.35,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 0,
+       "maxDisplacementM": 0,
+       "meanDisplacementM": 0,
+       "ms": 28,
+       "detail": {
+        "activeVertices": 0,
+        "guardRoundsUsed": 0,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 355,
+       "maxDisplacementM": 0.010352366758524405,
+       "meanDisplacementM": 0.0007743849168459714,
+       "ms": 4796,
+       "detail": {
+        "pairsBefore": 223,
+        "pairsAfter": 164,
+        "iterations": 6,
+        "stop": "no-improving-step",
+        "byParts": {
+         "head / torso": 2,
+         "arm.L / arm.L": 1,
+         "arm.L / torso": 2,
+         "hand.L / hand.L": 218
+        },
+        "clusterSteps": 62,
+        "acceptedSteps": 14
+       }
+      }
+     ]
+    },
+    {
+     "pose": "overhead",
+     "maxCorrectionMm": 10.35,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 0,
+       "maxDisplacementM": 0,
+       "meanDisplacementM": 0,
+       "ms": 34,
+       "detail": {
+        "activeVertices": 0,
+        "guardRoundsUsed": 0,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 355,
+       "maxDisplacementM": 0.010352366758524405,
+       "meanDisplacementM": 0.0007743849168459714,
+       "ms": 4636,
+       "detail": {
+        "pairsBefore": 221,
+        "pairsAfter": 162,
+        "iterations": 6,
+        "stop": "no-improving-step",
+        "byParts": {
+         "arm.L / arm.L": 1,
+         "arm.L / torso": 2,
+         "hand.L / hand.L": 218
+        },
+        "clusterSteps": 62,
+        "acceptedSteps": 14
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "e2e-02-tall-heavy",
+   "blender": "5.0.1",
+   "run": "validation-56de2d01570170a5",
+   "fingerprint": "56de2d01570170a5",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "1.0.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "1.0.0"
+    }
+   ],
+   "passBefore": 20,
+   "passAfter": 24,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (22)",
+     "before": 22,
+     "after": 22,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (526)",
+     "before": 408,
+     "after": 358,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.2759,
+     "after": 0.3119,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 3.7069,
+     "after": 3.0151,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (3)",
+     "before": 3,
+     "after": 2,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (377)",
+     "before": 265,
+     "after": 192,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.1915,
+     "after": 0.1915,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 2.0235,
+     "after": 2.0235,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (3)",
+     "before": 3,
+     "after": 2,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (359)",
+     "before": 265,
+     "after": 192,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.1915,
+     "after": 0.1915,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 5.2566,
+     "after": 4.2494,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (19)",
+     "before": 19,
+     "after": 12,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (437)",
+     "before": 345,
+     "after": 208,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.1277,
+     "after": 0.1661,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 10.71,
+     "after": 6.3147,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (0)",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (274)",
+     "before": 218,
+     "after": 186,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.1915,
+     "after": 0.1915,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 2.441,
+     "after": 2.4411,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (8)",
+     "before": 7,
+     "after": 7,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (274)",
+     "before": 218,
+     "after": 186,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.1319,
+     "after": 0.1319,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 5.1168,
+     "after": 5.1168,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ],
+   "regions": {
+    "P0": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.3938,
+       "edgeMax": 2.0456,
+       "folded": 0,
+       "newIntersections": 126
+      },
+      "hips": {
+       "edgeMin": 0.7579,
+       "edgeMax": 3.0671,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2759,
+       "edgeMax": 3.0151,
+       "folded": 22,
+       "newIntersections": 400
+      },
+      "other": {
+       "edgeMin": 0.561,
+       "edgeMax": 2.6128,
+       "folded": 0,
+       "newIntersections": 124
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.3119,
+       "edgeMax": 1.9091,
+       "folded": 0,
+       "newIntersections": 8
+      },
+      "hips": {
+       "edgeMin": 0.7568,
+       "edgeMax": 3.7069,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2759,
+       "edgeMax": 3.0151,
+       "folded": 22,
+       "newIntersections": 400
+      },
+      "other": {
+       "edgeMin": 0.5809,
+       "edgeMax": 2.3987,
+       "folded": 0,
+       "newIntersections": 8
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.3119,
+       "edgeMax": 1.9091,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.7568,
+       "edgeMax": 1.9091,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.3121,
+       "edgeMax": 3.0151,
+       "folded": 22,
+       "newIntersections": 358
+      },
+      "other": {
+       "edgeMin": 0.5809,
+       "edgeMax": 2.3987,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     }
+    },
+    "stand": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.4243,
+       "edgeMax": 1.7336,
+       "folded": 0,
+       "newIntersections": 112
+      },
+      "hips": {
+       "edgeMin": 0.6493,
+       "edgeMax": 1.357,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.1914,
+       "edgeMax": 1.8283,
+       "folded": 3,
+       "newIntersections": 265
+      },
+      "other": {
+       "edgeMin": 0.644,
+       "edgeMax": 2.1812,
+       "folded": 0,
+       "newIntersections": 108
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.3284,
+       "edgeMax": 1.6372,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.6122,
+       "edgeMax": 1.496,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.1915,
+       "edgeMax": 1.8283,
+       "folded": 3,
+       "newIntersections": 265
+      },
+      "other": {
+       "edgeMin": 0.661,
+       "edgeMax": 2.0235,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.3285,
+       "edgeMax": 1.6372,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.6127,
+       "edgeMax": 1.4956,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.1915,
+       "edgeMax": 1.8283,
+       "folded": 2,
+       "newIntersections": 192
+      },
+      "other": {
+       "edgeMin": 0.661,
+       "edgeMax": 2.0235,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     }
+    },
+    "walk": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.3509,
+       "edgeMax": 1.7739,
+       "folded": 0,
+       "newIntersections": 94
+      },
+      "hips": {
+       "edgeMin": 0.5982,
+       "edgeMax": 4.254,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.1914,
+       "edgeMax": 1.8284,
+       "folded": 3,
+       "newIntersections": 265
+      },
+      "other": {
+       "edgeMin": 0.4162,
+       "edgeMax": 2.2337,
+       "folded": 0,
+       "newIntersections": 89
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.4104,
+       "edgeMax": 1.6723,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.5976,
+       "edgeMax": 5.2566,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.1915,
+       "edgeMax": 1.8284,
+       "folded": 3,
+       "newIntersections": 265
+      },
+      "other": {
+       "edgeMin": 0.3936,
+       "edgeMax": 2.0692,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.4104,
+       "edgeMax": 1.6723,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.5988,
+       "edgeMax": 4.2494,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.1915,
+       "edgeMax": 1.8283,
+       "folded": 2,
+       "newIntersections": 192
+      },
+      "other": {
+       "edgeMin": 0.3936,
+       "edgeMax": 2.0692,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     }
+    },
+    "sit": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.4243,
+       "edgeMax": 1.7336,
+       "folded": 0,
+       "newIntersections": 112
+      },
+      "hips": {
+       "edgeMin": 0.1696,
+       "edgeMax": 8.35,
+       "folded": 16,
+       "newIntersections": 60
+      },
+      "hands": {
+       "edgeMin": 0.1914,
+       "edgeMax": 1.8283,
+       "folded": 3,
+       "newIntersections": 265
+      },
+      "other": {
+       "edgeMin": 0.3218,
+       "edgeMax": 2.1812,
+       "folded": 0,
+       "newIntersections": 126
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.3285,
+       "edgeMax": 1.6372,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.1277,
+       "edgeMax": 10.71,
+       "folded": 16,
+       "newIntersections": 78
+      },
+      "hands": {
+       "edgeMin": 0.1915,
+       "edgeMax": 1.8283,
+       "folded": 3,
+       "newIntersections": 265
+      },
+      "other": {
+       "edgeMin": 0.329,
+       "edgeMax": 2.0236,
+       "folded": 0,
+       "newIntersections": 20
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.3285,
+       "edgeMax": 1.6372,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.1661,
+       "edgeMax": 6.3147,
+       "folded": 10,
+       "newIntersections": 16
+      },
+      "hands": {
+       "edgeMin": 0.1915,
+       "edgeMax": 1.8283,
+       "folded": 2,
+       "newIntersections": 192
+      },
+      "other": {
+       "edgeMin": 0.3195,
+       "edgeMax": 2.0235,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     }
+    },
+    "reach": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.2852,
+       "edgeMax": 2.8405,
+       "folded": 0,
+       "newIntersections": 56
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.1914,
+       "edgeMax": 1.6172,
+       "folded": 0,
+       "newIntersections": 218
+      },
+      "other": {
+       "edgeMin": 0.4305,
+       "edgeMax": 2.6149,
+       "folded": 0,
+       "newIntersections": 54
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.3125,
+       "edgeMax": 2.441,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.1915,
+       "edgeMax": 1.6172,
+       "folded": 0,
+       "newIntersections": 218
+      },
+      "other": {
+       "edgeMin": 0.4577,
+       "edgeMax": 2.311,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.3125,
+       "edgeMax": 2.4411,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.1915,
+       "edgeMax": 1.6172,
+       "folded": 0,
+       "newIntersections": 186
+      },
+      "other": {
+       "edgeMin": 0.4577,
+       "edgeMax": 2.3109,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     }
+    },
+    "overhead": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.1253,
+       "edgeMax": 5.3163,
+       "folded": 8,
+       "newIntersections": 56
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.1914,
+       "edgeMax": 1.6172,
+       "folded": 0,
+       "newIntersections": 218
+      },
+      "other": {
+       "edgeMin": 0.561,
+       "edgeMax": 5.4156,
+       "folded": 0,
+       "newIntersections": 54
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.1319,
+       "edgeMax": 4.1177,
+       "folded": 7,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.1915,
+       "edgeMax": 1.6172,
+       "folded": 0,
+       "newIntersections": 218
+      },
+      "other": {
+       "edgeMin": 0.5809,
+       "edgeMax": 5.1168,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.1319,
+       "edgeMax": 4.1177,
+       "folded": 7,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.1915,
+       "edgeMax": 1.6172,
+       "folded": 0,
+       "newIntersections": 186
+      },
+      "other": {
+       "edgeMin": 0.5809,
+       "edgeMax": 5.1168,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     }
+    }
+   },
+   "diagnostics": [
+    {
+     "pose": "P0",
+     "maxCorrectionMm": 16.58,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 128,
+       "maxDisplacementM": 0.004182639612592183,
+       "meanDisplacementM": 0.0005985342246315071,
+       "ms": 99,
+       "detail": {
+        "activeVertices": 128,
+        "guardRoundsUsed": 6,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 372,
+       "maxDisplacementM": 0.016584904704387546,
+       "meanDisplacementM": 0.0008611073568485992,
+       "ms": 2369,
+       "detail": {
+        "pairsBefore": 408,
+        "pairsAfter": 358,
+        "iterations": 2,
+        "stop": "no-improving-step",
+        "byParts": {
+         "arm.R / torso": 4,
+         "hand.R / hand.R": 200,
+         "arm.L / torso": 4,
+         "hand.L / hand.L": 200
+        },
+        "clusterSteps": 32,
+        "acceptedSteps": 8
+       }
+      }
+     ]
+    },
+    {
+     "pose": "stand",
+     "maxCorrectionMm": 10.3,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 50,
+       "maxDisplacementM": 0.0000012211660389935348,
+       "meanDisplacementM": 3.6433251786976017e-7,
+       "ms": 46,
+       "detail": {
+        "activeVertices": 50,
+        "guardRoundsUsed": 0,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 362,
+       "maxDisplacementM": 0.010302060100362203,
+       "meanDisplacementM": 0.0008522450100841469,
+       "ms": 5761,
+       "detail": {
+        "pairsBefore": 265,
+        "pairsAfter": 192,
+        "iterations": 6,
+        "stop": "no-improving-step",
+        "byParts": {
+         "hand.R / hand.R": 47,
+         "hand.L / hand.L": 218
+        },
+        "clusterSteps": 81,
+        "acceptedSteps": 12
+       }
+      }
+     ]
+    },
+    {
+     "pose": "walk",
+     "maxCorrectionMm": 10.43,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 169,
+       "maxDisplacementM": 0.00451117142157836,
+       "meanDisplacementM": 0.0005028393760504508,
+       "ms": 19,
+       "detail": {
+        "activeVertices": 169,
+        "guardRoundsUsed": 0,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 360,
+       "maxDisplacementM": 0.010428318135361492,
+       "meanDisplacementM": 0.0008657739095223612,
+       "ms": 5525,
+       "detail": {
+        "pairsBefore": 265,
+        "pairsAfter": 192,
+        "iterations": 6,
+        "stop": "no-improving-step",
+        "byParts": {
+         "hand.R / hand.R": 47,
+         "hand.L / hand.L": 218
+        },
+        "clusterSteps": 81,
+        "acceptedSteps": 12
+       }
+      }
+     ]
+    },
+    {
+     "pose": "sit",
+     "maxCorrectionMm": 24.74,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 424,
+       "maxDisplacementM": 0.0246980925916827,
+       "meanDisplacementM": 0.003412847754239038,
+       "ms": 41,
+       "detail": {
+        "activeVertices": 424,
+        "guardRoundsUsed": 0,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 626,
+       "maxDisplacementM": 0.014472249031146467,
+       "meanDisplacementM": 0.0011344693818941323,
+       "ms": 6327,
+       "detail": {
+        "pairsBefore": 341,
+        "pairsAfter": 208,
+        "iterations": 6,
+        "stop": "no-improving-step",
+        "byParts": {
+         "hand.R / hand.R": 47,
+         "leg.R / leg.R": 11,
+         "leg.R / pelvis": 27,
+         "hand.L / hand.L": 218,
+         "leg.L / pelvis": 27,
+         "leg.L / leg.L": 11
+        },
+        "clusterSteps": 99,
+        "acceptedSteps": 17
+       }
+      }
+     ]
+    },
+    {
+     "pose": "reach",
+     "maxCorrectionMm": 7.05,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 0,
+       "maxDisplacementM": 0,
+       "meanDisplacementM": 0,
+       "ms": 39,
+       "detail": {
+        "activeVertices": 0,
+        "guardRoundsUsed": 0,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 243,
+       "maxDisplacementM": 0.007048562114090066,
+       "meanDisplacementM": 0.0005760195035772541,
+       "ms": 1947,
+       "detail": {
+        "pairsBefore": 218,
+        "pairsAfter": 186,
+        "iterations": 2,
+        "stop": "no-improving-step",
+        "byParts": {
+         "hand.L / hand.L": 218
+        },
+        "clusterSteps": 21,
+        "acceptedSteps": 6
+       }
+      }
+     ]
+    },
+    {
+     "pose": "overhead",
+     "maxCorrectionMm": 7.05,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 0,
+       "maxDisplacementM": 0,
+       "meanDisplacementM": 0,
+       "ms": 17,
+       "detail": {
+        "activeVertices": 0,
+        "guardRoundsUsed": 0,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 243,
+       "maxDisplacementM": 0.007048562114090066,
+       "meanDisplacementM": 0.0005760195035772541,
+       "ms": 1853,
+       "detail": {
+        "pairsBefore": 218,
+        "pairsAfter": 186,
+        "iterations": 2,
+        "stop": "no-improving-step",
+        "byParts": {
+         "hand.L / hand.L": 218
+        },
+        "clusterSteps": 21,
+        "acceptedSteps": 6
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "e2e-03-senior-petite",
+   "blender": "5.0.1",
+   "run": "validation-46aff156b7fcc131",
+   "fingerprint": "46aff156b7fcc131",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "1.0.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "1.0.0"
+    }
+   ],
+   "passBefore": 18,
+   "passAfter": 24,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (22)",
+     "before": 22,
+     "after": 22,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (559)",
+     "before": 666,
+     "after": 524,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.2804,
+     "after": 0.2806,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 2.7768,
+     "after": 2.7712,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (3)",
+     "before": 3,
+     "after": 2,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (260)",
+     "before": 386,
+     "after": 199,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.2079,
+     "after": 0.2079,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 1.7888,
+     "after": 1.7888,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (3)",
+     "before": 3,
+     "after": 2,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (260)",
+     "before": 336,
+     "after": 199,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.2079,
+     "after": 0.2079,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 2.1076,
+     "after": 2.1076,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (9)",
+     "before": 9,
+     "after": 8,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (302)",
+     "before": 404,
+     "after": 213,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.0828,
+     "after": 0.0828,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 4.0137,
+     "after": 2.4976,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (0)",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (217)",
+     "before": 259,
+     "after": 173,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.2079,
+     "after": 0.2079,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 2.5628,
+     "after": 2.5628,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (14)",
+     "before": 14,
+     "after": 14,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (215)",
+     "before": 257,
+     "after": 171,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "before": 0.2079,
+     "after": 0.2079,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "before": 3.599,
+     "after": 3.599,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ],
+   "regions": {
+    "P0": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.5117,
+       "edgeMax": 1.638,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.4777,
+       "edgeMax": 1.144,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2806,
+       "edgeMax": 2.7768,
+       "folded": 22,
+       "newIntersections": 559
+      },
+      "other": {
+       "edgeMin": 0.526,
+       "edgeMax": 2.0138,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.4479,
+       "edgeMax": 1.6415,
+       "folded": 0,
+       "newIntersections": 106
+      },
+      "hips": {
+       "edgeMin": 0.4458,
+       "edgeMax": 1.144,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2804,
+       "edgeMax": 2.7768,
+       "folded": 22,
+       "newIntersections": 560
+      },
+      "other": {
+       "edgeMin": 0.5133,
+       "edgeMax": 2.0253,
+       "folded": 0,
+       "newIntersections": 106
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.4619,
+       "edgeMax": 1.6415,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.5261,
+       "edgeMax": 1.144,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2806,
+       "edgeMax": 2.7712,
+       "folded": 22,
+       "newIntersections": 524
+      },
+      "other": {
+       "edgeMin": 0.5133,
+       "edgeMax": 2.0252,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     }
+    },
+    "stand": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.512,
+       "edgeMax": 1.5254,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.8848,
+       "edgeMax": 1.1412,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.7832,
+       "folded": 3,
+       "newIntersections": 260
+      },
+      "other": {
+       "edgeMin": 0.6534,
+       "edgeMax": 1.8392,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.4428,
+       "edgeMax": 1.5149,
+       "folded": 0,
+       "newIntersections": 84
+      },
+      "hips": {
+       "edgeMin": 0.8636,
+       "edgeMax": 1.1417,
+       "folded": 0,
+       "newIntersections": 42
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.7833,
+       "folded": 3,
+       "newIntersections": 302
+      },
+      "other": {
+       "edgeMin": 0.6453,
+       "edgeMax": 1.7888,
+       "folded": 0,
+       "newIntersections": 84
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.4598,
+       "edgeMax": 1.5149,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.8636,
+       "edgeMax": 1.1417,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.7833,
+       "folded": 2,
+       "newIntersections": 199
+      },
+      "other": {
+       "edgeMin": 0.6454,
+       "edgeMax": 1.7888,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     }
+    },
+    "walk": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.4627,
+       "edgeMax": 1.6658,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.6542,
+       "edgeMax": 1.2868,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.7833,
+       "folded": 3,
+       "newIntersections": 260
+      },
+      "other": {
+       "edgeMin": 0.5809,
+       "edgeMax": 2.1548,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.3941,
+       "edgeMax": 1.6568,
+       "folded": 0,
+       "newIntersections": 76
+      },
+      "hips": {
+       "edgeMin": 0.6531,
+       "edgeMax": 1.3414,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.7833,
+       "folded": 3,
+       "newIntersections": 260
+      },
+      "other": {
+       "edgeMin": 0.6015,
+       "edgeMax": 2.1076,
+       "folded": 0,
+       "newIntersections": 76
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.4006,
+       "edgeMax": 1.6568,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.6531,
+       "edgeMax": 1.3414,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.7833,
+       "folded": 2,
+       "newIntersections": 199
+      },
+      "other": {
+       "edgeMin": 0.6015,
+       "edgeMax": 2.1076,
+       "folded": 0,
+       "newIntersections": 0
+      }
+     }
+    },
+    "sit": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.512,
+       "edgeMax": 1.5089,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.082,
+       "edgeMax": 3.7199,
+       "folded": 4,
+       "newIntersections": 40
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.7834,
+       "folded": 3,
+       "newIntersections": 260
+      },
+      "other": {
+       "edgeMin": 0.4683,
+       "edgeMax": 2.556,
+       "folded": 2,
+       "newIntersections": 40
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.4428,
+       "edgeMax": 1.4989,
+       "folded": 0,
+       "newIntersections": 84
+      },
+      "hips": {
+       "edgeMin": 0.0828,
+       "edgeMax": 4.0137,
+       "folded": 4,
+       "newIntersections": 58
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.7833,
+       "folded": 3,
+       "newIntersections": 260
+      },
+      "other": {
+       "edgeMin": 0.4689,
+       "edgeMax": 2.5445,
+       "folded": 2,
+       "newIntersections": 124
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.462,
+       "edgeMax": 1.4989,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 0.0828,
+       "edgeMax": 2.1095,
+       "folded": 4,
+       "newIntersections": 12
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.7833,
+       "folded": 2,
+       "newIntersections": 199
+      },
+      "other": {
+       "edgeMin": 0.4801,
+       "edgeMax": 2.4976,
+       "folded": 2,
+       "newIntersections": 14
+      }
+     }
+    },
+    "reach": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.2795,
+       "edgeMax": 2.2467,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.6423,
+       "folded": 0,
+       "newIntersections": 215
+      },
+      "other": {
+       "edgeMin": 0.391,
+       "edgeMax": 2.5804,
+       "folded": 0,
+       "newIntersections": 2
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.2299,
+       "edgeMax": 2.4443,
+       "folded": 0,
+       "newIntersections": 42
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.6423,
+       "folded": 0,
+       "newIntersections": 215
+      },
+      "other": {
+       "edgeMin": 0.3304,
+       "edgeMax": 2.5628,
+       "folded": 0,
+       "newIntersections": 44
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.2299,
+       "edgeMax": 2.4443,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.6423,
+       "folded": 0,
+       "newIntersections": 171
+      },
+      "other": {
+       "edgeMin": 0.3304,
+       "edgeMax": 2.5628,
+       "folded": 0,
+       "newIntersections": 2
+      }
+     }
+    },
+    "overhead": {
+     "reference": {
+      "shoulders": {
+       "edgeMin": 0.3258,
+       "edgeMax": 2.9936,
+       "folded": 11,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.6423,
+       "folded": 0,
+       "newIntersections": 215
+      },
+      "other": {
+       "edgeMin": 0.3736,
+       "edgeMax": 3.5792,
+       "folded": 3,
+       "newIntersections": 0
+      }
+     },
+     "before": {
+      "shoulders": {
+       "edgeMin": 0.3494,
+       "edgeMax": 3.2996,
+       "folded": 11,
+       "newIntersections": 42
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.6423,
+       "folded": 0,
+       "newIntersections": 215
+      },
+      "other": {
+       "edgeMin": 0.4109,
+       "edgeMax": 3.599,
+       "folded": 3,
+       "newIntersections": 42
+      }
+     },
+     "after": {
+      "shoulders": {
+       "edgeMin": 0.3494,
+       "edgeMax": 3.2996,
+       "folded": 11,
+       "newIntersections": 0
+      },
+      "hips": {
+       "edgeMin": 1,
+       "edgeMax": 1,
+       "folded": 0,
+       "newIntersections": 0
+      },
+      "hands": {
+       "edgeMin": 0.2079,
+       "edgeMax": 1.6423,
+       "folded": 0,
+       "newIntersections": 171
+      },
+      "other": {
+       "edgeMin": 0.4109,
+       "edgeMax": 3.599,
+       "folded": 3,
+       "newIntersections": 0
+      }
+     }
+    }
+   },
+   "diagnostics": [
+    {
+     "pose": "P0",
+     "maxCorrectionMm": 8.06,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 87,
+       "maxDisplacementM": 0.0009243223920645726,
+       "meanDisplacementM": 0.00016404486305980365,
+       "ms": 54,
+       "detail": {
+        "activeVertices": 87,
+        "guardRoundsUsed": 6,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 460,
+       "maxDisplacementM": 0.008059435723641645,
+       "meanDisplacementM": 0.0007959843007614277,
+       "ms": 2212,
+       "detail": {
+        "pairsBefore": 666,
+        "pairsAfter": 524,
+        "iterations": 2,
+        "stop": "no-improving-step",
+        "byParts": {
+         "arm.R / torso": 53,
+         "hand.R / hand.R": 280,
+         "arm.L / torso": 53,
+         "hand.L / hand.L": 280
+        },
+        "clusterSteps": 28,
+        "acceptedSteps": 6
+       }
+      }
+     ]
+    },
+    {
+     "pose": "stand",
+     "maxCorrectionMm": 5.35,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 0,
+       "maxDisplacementM": 0,
+       "meanDisplacementM": 0,
+       "ms": 22,
+       "detail": {
+        "activeVertices": 0,
+        "guardRoundsUsed": 0,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 729,
+       "maxDisplacementM": 0.005353731249960787,
+       "meanDisplacementM": 0.0006017181846696426,
+       "ms": 3258,
+       "detail": {
+        "pairsBefore": 386,
+        "pairsAfter": 199,
+        "iterations": 3,
+        "stop": "no-improving-step",
+        "byParts": {
+         "arm.R / torso": 42,
+         "hand.R / leg.R": 42,
+         "hand.R / hand.R": 45,
+         "arm.L / torso": 42,
+         "hand.L / hand.L": 215
+        },
+        "clusterSteps": 46,
+        "acceptedSteps": 14
+       }
+      }
+     ]
+    },
+    {
+     "pose": "walk",
+     "maxCorrectionMm": 6.84,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 0,
+       "maxDisplacementM": 0,
+       "meanDisplacementM": 0,
+       "ms": 24,
+       "detail": {
+        "activeVertices": 0,
+        "guardRoundsUsed": 0,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 580,
+       "maxDisplacementM": 0.0068383376417130185,
+       "meanDisplacementM": 0.0006079793412847064,
+       "ms": 3175,
+       "detail": {
+        "pairsBefore": 336,
+        "pairsAfter": 199,
+        "iterations": 3,
+        "stop": "no-improving-step",
+        "byParts": {
+         "arm.R / torso": 40,
+         "hand.R / hand.R": 45,
+         "arm.L / torso": 36,
+         "hand.L / hand.L": 215
+        },
+        "clusterSteps": 44,
+        "acceptedSteps": 12
+       }
+      }
+     ]
+    },
+    {
+     "pose": "sit",
+     "maxCorrectionMm": 14.63,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 408,
+       "maxDisplacementM": 0.014633398334575167,
+       "meanDisplacementM": 0.001267400197094552,
+       "ms": 50,
+       "detail": {
+        "activeVertices": 408,
+        "guardRoundsUsed": 6,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 822,
+       "maxDisplacementM": 0.01318630555058097,
+       "meanDisplacementM": 0.0008689303185180257,
+       "ms": 3876,
+       "detail": {
+        "pairsBefore": 396,
+        "pairsAfter": 213,
+        "iterations": 3,
+        "stop": "no-improving-step",
+        "byParts": {
+         "arm.R / torso": 42,
+         "hand.R / hand.R": 45,
+         "leg.R / leg.R": 24,
+         "leg.R / pelvis": 2,
+         "arm.L / torso": 42,
+         "hand.L / hand.L": 215,
+         "leg.L / pelvis": 2,
+         "leg.L / leg.L": 24
+        },
+        "clusterSteps": 59,
+        "acceptedSteps": 19
+       }
+      }
+     ]
+    },
+    {
+     "pose": "reach",
+     "maxCorrectionMm": 5.35,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 0,
+       "maxDisplacementM": 0,
+       "meanDisplacementM": 0,
+       "ms": 17,
+       "detail": {
+        "activeVertices": 0,
+        "guardRoundsUsed": 0,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 380,
+       "maxDisplacementM": 0.005353666357594789,
+       "meanDisplacementM": 0.0006404197055736621,
+       "ms": 2828,
+       "detail": {
+        "pairsBefore": 259,
+        "pairsAfter": 173,
+        "iterations": 3,
+        "stop": "no-improving-step",
+        "byParts": {
+         "head / torso": 2,
+         "arm.L / torso": 42,
+         "hand.L / hand.L": 215
+        },
+        "clusterSteps": 36,
+        "acceptedSteps": 8
+       }
+      }
+     ]
+    },
+    {
+     "pose": "overhead",
+     "maxCorrectionMm": 5.35,
+     "correctives": [
+      {
+       "id": "tension-relax",
+       "version": "1.0.0",
+       "movedVertices": 0,
+       "maxDisplacementM": 0,
+       "meanDisplacementM": 0,
+       "ms": 16,
+       "detail": {
+        "activeVertices": 0,
+        "guardRoundsUsed": 0,
+        "guardViolations": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "version": "1.0.0",
+       "movedVertices": 380,
+       "maxDisplacementM": 0.005353666357594789,
+       "meanDisplacementM": 0.0006404197055736621,
+       "ms": 2987,
+       "detail": {
+        "pairsBefore": 257,
+        "pairsAfter": 171,
+        "iterations": 3,
+        "stop": "no-improving-step",
+        "byParts": {
+         "arm.L / torso": 42,
+         "hand.L / hand.L": 215
+        },
+        "clusterSteps": 36,
+        "acceptedSteps": 8
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "mirror": {
+  "note": "TypeScript C10 mirror (not the gate) on every rig export; same rule; the bench/ctrl/testbed exports rebuild 1.4.0 requests with the current generator code, so their geometry differs from the stored 1.4.0 bodies and only the mirror measures them; regions per row omitted, regionWorse lists any C10 region measure the default stack made worse",
+  "regionMeasures": {
+   "improved": 455,
+   "unchanged": 1080,
+   "worse": 1,
+   "edgeTolerance": 0.0002
+  },
+  "rows": [
+   {
+    "id": "bench-01-athletic-tall",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 22,
+     "n": 400,
+     "mn": 0.1259,
+     "mx": 3.0255
+    },
+    "before": {
+     "f": 22,
+     "n": 400,
+     "mn": 0.2572,
+     "mx": 3.0944
+    },
+    "after": {
+     "f": 22,
+     "n": 342,
+     "mn": 0.2872,
+     "mx": 2.9413
+    },
+    "maxCorrectionMm": 11.51,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 130,
+      "maxMm": 3.15,
+      "ms": 69,
+      "activeVertices": 130,
+      "guardRoundsUsed": 1,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 338,
+      "maxMm": 11.51,
+      "ms": 3689,
+      "pairsBefore": 400,
+      "pairsAfter": 342,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 200,
+       "hand.L / hand.L": 200
+      },
+      "clusterSteps": 46,
+      "acceptedSteps": 8
+     }
+    ]
+   },
+   {
+    "id": "bench-01-athletic-tall",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 267,
+     "mn": 0.1549,
+     "mx": 2.0175
+    },
+    "before": {
+     "f": 3,
+     "n": 267,
+     "mn": 0.2104,
+     "mx": 1.9496
+    },
+    "after": {
+     "f": 2,
+     "n": 172,
+     "mn": 0.2104,
+     "mx": 1.9496
+    },
+    "maxCorrectionMm": 9.9,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 40,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 454,
+      "maxMm": 9.9,
+      "ms": 5829,
+      "pairsBefore": 267,
+      "pairsAfter": 172,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "hand.L / hand.L": 220
+      },
+      "clusterSteps": 77,
+      "acceptedSteps": 18
+     }
+    ]
+   },
+   {
+    "id": "bench-01-athletic-tall",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 267,
+     "mn": 0.2103,
+     "mx": 3.9951
+    },
+    "before": {
+     "f": 3,
+     "n": 267,
+     "mn": 0.2104,
+     "mx": 4.2896
+    },
+    "after": {
+     "f": 2,
+     "n": 168,
+     "mn": 0.2104,
+     "mx": 2.8523
+    },
+    "maxCorrectionMm": 9.9,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 127,
+      "maxMm": 4.55,
+      "ms": 78,
+      "activeVertices": 127,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 451,
+      "maxMm": 9.9,
+      "ms": 6944,
+      "pairsBefore": 267,
+      "pairsAfter": 168,
+      "iterations": 7,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "hand.L / hand.L": 220
+      },
+      "clusterSteps": 86,
+      "acceptedSteps": 19
+     }
+    ]
+   },
+   {
+    "id": "bench-01-athletic-tall",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 11,
+     "n": 306,
+     "mn": 0.1549,
+     "mx": 7.4466
+    },
+    "before": {
+     "f": 13,
+     "n": 314,
+     "mn": 0.2104,
+     "mx": 8.1552
+    },
+    "after": {
+     "f": 6,
+     "n": 172,
+     "mn": 0.2103,
+     "mx": 4.1998
+    },
+    "maxCorrectionMm": 24.29,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 418,
+      "maxMm": 24.27,
+      "ms": 57,
+      "activeVertices": 418,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 556,
+      "maxMm": 9.9,
+      "ms": 5895,
+      "pairsBefore": 307,
+      "pairsAfter": 172,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "leg.R / pelvis": 20,
+       "hand.L / hand.L": 220,
+       "leg.L / pelvis": 20
+      },
+      "clusterSteps": 78,
+      "acceptedSteps": 19
+     }
+    ]
+   },
+   {
+    "id": "bench-01-athletic-tall",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 1,
+     "n": 220,
+     "mn": 0.1549,
+     "mx": 2.842
+    },
+    "before": {
+     "f": 0,
+     "n": 220,
+     "mn": 0.2104,
+     "mx": 2.4501
+    },
+    "after": {
+     "f": 0,
+     "n": 166,
+     "mn": 0.2103,
+     "mx": 2.4501
+    },
+    "maxCorrectionMm": 8.84,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 45,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 337,
+      "maxMm": 8.84,
+      "ms": 5317,
+      "pairsBefore": 220,
+      "pairsAfter": 166,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.L / hand.L": 220
+      },
+      "clusterSteps": 65,
+      "acceptedSteps": 12
+     }
+    ]
+   },
+   {
+    "id": "bench-01-athletic-tall",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 8,
+     "n": 220,
+     "mn": 0.1549,
+     "mx": 5.1642
+    },
+    "before": {
+     "f": 8,
+     "n": 220,
+     "mn": 0.1886,
+     "mx": 5.1519
+    },
+    "after": {
+     "f": 8,
+     "n": 166,
+     "mn": 0.1886,
+     "mx": 5.1519
+    },
+    "maxCorrectionMm": 8.84,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 41,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 337,
+      "maxMm": 8.84,
+      "ms": 5179,
+      "pairsBefore": 220,
+      "pairsAfter": 166,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.L / hand.L": 220
+      },
+      "clusterSteps": 65,
+      "acceptedSteps": 12
+     }
+    ]
+   },
+   {
+    "id": "bench-02-petite-slim",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 22,
+     "n": 366,
+     "mn": 0.3369,
+     "mx": 2.947
+    },
+    "before": {
+     "f": 22,
+     "n": 368,
+     "mn": 0.3369,
+     "mx": 2.947
+    },
+    "after": {
+     "f": 22,
+     "n": 354,
+     "mn": 0.3767,
+     "mx": 2.947
+    },
+    "maxCorrectionMm": 7.94,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 84,
+      "maxMm": 0.35,
+      "ms": 84,
+      "activeVertices": 84,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 172,
+      "maxMm": 7.94,
+      "ms": 1248,
+      "pairsBefore": 368,
+      "pairsAfter": 354,
+      "iterations": 1,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 184,
+       "hand.L / hand.L": 184
+      },
+      "clusterSteps": 8,
+      "acceptedSteps": 2
+     }
+    ]
+   },
+   {
+    "id": "bench-02-petite-slim",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 295,
+     "mn": 0.2194,
+     "mx": 1.8296
+    },
+    "before": {
+     "f": 3,
+     "n": 333,
+     "mn": 0.2194,
+     "mx": 1.8423
+    },
+    "after": {
+     "f": 2,
+     "n": 160,
+     "mn": 0.2297,
+     "mx": 1.8423
+    },
+    "maxCorrectionMm": 9.67,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 53,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 662,
+      "maxMm": 9.67,
+      "ms": 8139,
+      "pairsBefore": 333,
+      "pairsAfter": 160,
+      "iterations": 9,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / leg.R": 38,
+       "hand.R / hand.R": 47,
+       "hand.L / hand.L": 248
+      },
+      "clusterSteps": 91,
+      "acceptedSteps": 25
+     }
+    ]
+   },
+   {
+    "id": "bench-02-petite-slim",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 295,
+     "mn": 0.2194,
+     "mx": 1.9706
+    },
+    "before": {
+     "f": 3,
+     "n": 295,
+     "mn": 0.1836,
+     "mx": 1.9498
+    },
+    "after": {
+     "f": 2,
+     "n": 160,
+     "mn": 0.1836,
+     "mx": 1.9498
+    },
+    "maxCorrectionMm": 6.79,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 47,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 546,
+      "maxMm": 6.79,
+      "ms": 8216,
+      "pairsBefore": 295,
+      "pairsAfter": 160,
+      "iterations": 9,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "hand.L / hand.L": 248
+      },
+      "clusterSteps": 89,
+      "acceptedSteps": 23
+     }
+    ]
+   },
+   {
+    "id": "bench-02-petite-slim",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 11,
+     "n": 349,
+     "mn": 0.1406,
+     "mx": 3.5939
+    },
+    "before": {
+     "f": 11,
+     "n": 351,
+     "mn": 0.144,
+     "mx": 3.5942
+    },
+    "after": {
+     "f": 8,
+     "n": 196,
+     "mn": 0.144,
+     "mx": 2.5625
+    },
+    "maxCorrectionMm": 18.88,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 370,
+      "maxMm": 10.98,
+      "ms": 75,
+      "activeVertices": 370,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 686,
+      "maxMm": 18.88,
+      "ms": 9463,
+      "pairsBefore": 349,
+      "pairsAfter": 196,
+      "iterations": 9,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "leg.R / leg.R": 27,
+       "hand.L / hand.L": 248,
+       "leg.L / leg.L": 27
+      },
+      "clusterSteps": 135,
+      "acceptedSteps": 33
+     }
+    ]
+   },
+   {
+    "id": "bench-02-petite-slim",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 0,
+     "n": 248,
+     "mn": 0.2371,
+     "mx": 2.5398
+    },
+    "before": {
+     "f": 0,
+     "n": 248,
+     "mn": 0.2296,
+     "mx": 2.5686
+    },
+    "after": {
+     "f": 0,
+     "n": 151,
+     "mn": 0.2296,
+     "mx": 2.5686
+    },
+    "maxCorrectionMm": 6.79,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 40,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 435,
+      "maxMm": 6.79,
+      "ms": 6368,
+      "pairsBefore": 248,
+      "pairsAfter": 151,
+      "iterations": 9,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.L / hand.L": 248
+      },
+      "clusterSteps": 69,
+      "acceptedSteps": 18
+     }
+    ]
+   },
+   {
+    "id": "bench-02-petite-slim",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 7,
+     "n": 248,
+     "mn": 0.2311,
+     "mx": 3.4506
+    },
+    "before": {
+     "f": 7,
+     "n": 248,
+     "mn": 0.2371,
+     "mx": 3.7526
+    },
+    "after": {
+     "f": 7,
+     "n": 151,
+     "mn": 0.237,
+     "mx": 3.7526
+    },
+    "maxCorrectionMm": 6.79,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 51,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 435,
+      "maxMm": 6.79,
+      "ms": 6328,
+      "pairsBefore": 248,
+      "pairsAfter": 151,
+      "iterations": 9,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.L / hand.L": 248
+      },
+      "clusterSteps": 69,
+      "acceptedSteps": 18
+     }
+    ]
+   },
+   {
+    "id": "bench-03-average-intermediate",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 22,
+     "n": 410,
+     "mn": 0.2869,
+     "mx": 3.0308
+    },
+    "before": {
+     "f": 22,
+     "n": 426,
+     "mn": 0.2871,
+     "mx": 3.0309
+    },
+    "after": {
+     "f": 20,
+     "n": 340,
+     "mn": 0.3046,
+     "mx": 3.0309
+    },
+    "maxCorrectionMm": 12.91,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 45,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 502,
+      "maxMm": 12.91,
+      "ms": 1686,
+      "pairsBefore": 426,
+      "pairsAfter": 340,
+      "iterations": 2,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 23,
+       "hand.R / hand.R": 190,
+       "arm.L / torso": 23,
+       "hand.L / hand.L": 190
+      },
+      "clusterSteps": 14,
+      "acceptedSteps": 8
+     }
+    ]
+   },
+   {
+    "id": "bench-03-average-intermediate",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 279,
+     "mn": 0.2084,
+     "mx": 1.9566
+    },
+    "before": {
+     "f": 3,
+     "n": 287,
+     "mn": 0.2083,
+     "mx": 1.9473
+    },
+    "after": {
+     "f": 2,
+     "n": 175,
+     "mn": 0.2083,
+     "mx": 1.9473
+    },
+    "maxCorrectionMm": 9.21,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 47,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 604,
+      "maxMm": 9.21,
+      "ms": 4993,
+      "pairsBefore": 287,
+      "pairsAfter": 175,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 9,
+       "hand.R / hand.R": 45,
+       "arm.L / torso": 9,
+       "hand.L / hand.L": 224
+      },
+      "clusterSteps": 66,
+      "acceptedSteps": 17
+     }
+    ]
+   },
+   {
+    "id": "bench-03-average-intermediate",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 269,
+     "mn": 0.2083,
+     "mx": 2.0249
+    },
+    "before": {
+     "f": 3,
+     "n": 269,
+     "mn": 0.2083,
+     "mx": 2.0688
+    },
+    "after": {
+     "f": 2,
+     "n": 175,
+     "mn": 0.2083,
+     "mx": 1.9931
+    },
+    "maxCorrectionMm": 9.21,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 73,
+      "maxMm": 1.26,
+      "ms": 53,
+      "activeVertices": 73,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 460,
+      "maxMm": 9.21,
+      "ms": 4913,
+      "pairsBefore": 269,
+      "pairsAfter": 175,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 45,
+       "hand.L / hand.L": 224
+      },
+      "clusterSteps": 64,
+      "acceptedSteps": 15
+     }
+    ]
+   },
+   {
+    "id": "bench-03-average-intermediate",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 9,
+     "n": 355,
+     "mn": 0.1246,
+     "mx": 4.808
+    },
+    "before": {
+     "f": 9,
+     "n": 363,
+     "mn": 0.1287,
+     "mx": 4.9516
+    },
+    "after": {
+     "f": 2,
+     "n": 175,
+     "mn": 0.136,
+     "mx": 2.7681
+    },
+    "maxCorrectionMm": 20.15,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 420,
+      "maxMm": 20.08,
+      "ms": 23,
+      "activeVertices": 420,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 820,
+      "maxMm": 10.92,
+      "ms": 5105,
+      "pairsBefore": 351,
+      "pairsAfter": 175,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 9,
+       "hand.R / hand.R": 45,
+       "leg.R / pelvis": 20,
+       "pelvis / pelvis": 2,
+       "leg.R / leg.R": 11,
+       "arm.L / torso": 9,
+       "hand.L / hand.L": 224,
+       "leg.L / pelvis": 20,
+       "leg.L / leg.L": 11
+      },
+      "clusterSteps": 69,
+      "acceptedSteps": 20
+     }
+    ]
+   },
+   {
+    "id": "bench-03-average-intermediate",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 0,
+     "n": 229,
+     "mn": 0.2083,
+     "mx": 2.7104
+    },
+    "before": {
+     "f": 0,
+     "n": 233,
+     "mn": 0.2083,
+     "mx": 2.7552
+    },
+    "after": {
+     "f": 0,
+     "n": 169,
+     "mn": 0.2083,
+     "mx": 2.7552
+    },
+    "maxCorrectionMm": 9.21,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 39,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 416,
+      "maxMm": 9.21,
+      "ms": 4042,
+      "pairsBefore": 233,
+      "pairsAfter": 169,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.L / torso": 9,
+       "hand.L / hand.L": 224
+      },
+      "clusterSteps": 55,
+      "acceptedSteps": 11
+     }
+    ]
+   },
+   {
+    "id": "bench-03-average-intermediate",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 8,
+     "n": 229,
+     "mn": 0.2083,
+     "mx": 4.3901
+    },
+    "before": {
+     "f": 8,
+     "n": 233,
+     "mn": 0.2083,
+     "mx": 4.4293
+    },
+    "after": {
+     "f": 8,
+     "n": 169,
+     "mn": 0.2083,
+     "mx": 4.4293
+    },
+    "maxCorrectionMm": 9.21,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 14,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 416,
+      "maxMm": 9.21,
+      "ms": 4166,
+      "pairsBefore": 233,
+      "pairsAfter": 169,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.L / torso": 9,
+       "hand.L / hand.L": 224
+      },
+      "clusterSteps": 55,
+      "acceptedSteps": 11
+     }
+    ]
+   },
+   {
+    "id": "bench-04-heavy",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 28,
+     "n": 534,
+     "mn": 0.3088,
+     "mx": 3.2332
+    },
+    "before": {
+     "f": 28,
+     "n": 544,
+     "mn": 0.3089,
+     "mx": 3.2332
+    },
+    "after": {
+     "f": 22,
+     "n": 328,
+     "mn": 0.3658,
+     "mx": 3.2231
+    },
+    "maxCorrectionMm": 19.1,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 115,
+      "maxMm": 3.54,
+      "ms": 93,
+      "activeVertices": 115,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 670,
+      "maxMm": 19.1,
+      "ms": 2624,
+      "pairsBefore": 544,
+      "pairsAfter": 328,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 75,
+       "arm.R / arm.R": 4,
+       "hand.R / hand.R": 193,
+       "arm.L / torso": 75,
+       "arm.L / arm.L": 4,
+       "hand.L / hand.L": 193
+      },
+      "clusterSteps": 24,
+      "acceptedSteps": 14
+     }
+    ]
+   },
+   {
+    "id": "bench-04-heavy",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 5,
+     "n": 413,
+     "mn": 0.2081,
+     "mx": 2.1486
+    },
+    "before": {
+     "f": 5,
+     "n": 403,
+     "mn": 0.2081,
+     "mx": 2.0552
+    },
+    "after": {
+     "f": 2,
+     "n": 199,
+     "mn": 0.2081,
+     "mx": 2.0552
+    },
+    "maxCorrectionMm": 9.46,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 41,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 731,
+      "maxMm": 9.46,
+      "ms": 3577,
+      "pairsBefore": 403,
+      "pairsAfter": 199,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / arm.R": 3,
+       "arm.R / torso": 59,
+       "hand.R / hand.R": 50,
+       "arm.L / arm.L": 3,
+       "arm.L / torso": 59,
+       "hand.L / hand.L": 229
+      },
+      "clusterSteps": 37,
+      "acceptedSteps": 14
+     }
+    ]
+   },
+   {
+    "id": "bench-04-heavy",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 5,
+     "n": 406,
+     "mn": 0.2081,
+     "mx": 3.9593
+    },
+    "before": {
+     "f": 5,
+     "n": 370,
+     "mn": 0.2081,
+     "mx": 4.6277
+    },
+    "after": {
+     "f": 2,
+     "n": 178,
+     "mn": 0.2081,
+     "mx": 4.4735
+    },
+    "maxCorrectionMm": 11.56,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 171,
+      "maxMm": 3.13,
+      "ms": 28,
+      "activeVertices": 171,
+      "guardRoundsUsed": 1,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 778,
+      "maxMm": 11.56,
+      "ms": 5463,
+      "pairsBefore": 370,
+      "pairsAfter": 178,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / arm.R": 6,
+       "arm.R / torso": 55,
+       "hand.R / hand.R": 50,
+       "arm.L / arm.L": 3,
+       "arm.L / torso": 27,
+       "hand.L / hand.L": 229
+      },
+      "clusterSteps": 63,
+      "acceptedSteps": 21
+     }
+    ]
+   },
+   {
+    "id": "bench-04-heavy",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 29,
+     "n": 529,
+     "mn": 0.1006,
+     "mx": 6.727
+    },
+    "before": {
+     "f": 29,
+     "n": 527,
+     "mn": 0.062,
+     "mx": 7.9868
+    },
+    "after": {
+     "f": 10,
+     "n": 206,
+     "mn": 0.114,
+     "mx": 6.3002
+    },
+    "maxCorrectionMm": 25.06,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 424,
+      "maxMm": 26.01,
+      "ms": 42,
+      "activeVertices": 424,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 1101,
+      "maxMm": 19.58,
+      "ms": 6050,
+      "pairsBefore": 493,
+      "pairsAfter": 206,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / arm.R": 3,
+       "arm.R / torso": 59,
+       "hand.R / hand.R": 50,
+       "leg.R / pelvis": 29,
+       "leg.R / leg.R": 16,
+       "arm.L / arm.L": 3,
+       "arm.L / torso": 59,
+       "hand.L / hand.L": 229,
+       "leg.L / pelvis": 29,
+       "leg.L / leg.L": 16
+      },
+      "clusterSteps": 81,
+      "acceptedSteps": 27
+     }
+    ]
+   },
+   {
+    "id": "bench-04-heavy",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 298,
+     "mn": 0.2081,
+     "mx": 3.6955
+    },
+    "before": {
+     "f": 2,
+     "n": 296,
+     "mn": 0.2081,
+     "mx": 3.0872
+    },
+    "after": {
+     "f": 1,
+     "n": 171,
+     "mn": 0.2081,
+     "mx": 3.0872
+    },
+    "maxCorrectionMm": 9.46,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 31,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 542,
+      "maxMm": 9.46,
+      "ms": 4337,
+      "pairsBefore": 296,
+      "pairsAfter": 171,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "head / torso": 5,
+       "arm.L / arm.L": 3,
+       "arm.L / torso": 59,
+       "hand.L / hand.L": 229
+      },
+      "clusterSteps": 46,
+      "acceptedSteps": 17
+     }
+    ]
+   },
+   {
+    "id": "bench-04-heavy",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 9,
+     "n": 296,
+     "mn": 0.2081,
+     "mx": 7.1902
+    },
+    "before": {
+     "f": 9,
+     "n": 291,
+     "mn": 0.2055,
+     "mx": 6.0452
+    },
+    "after": {
+     "f": 8,
+     "n": 166,
+     "mn": 0.2055,
+     "mx": 6.0452
+    },
+    "maxCorrectionMm": 9.46,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 32,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 542,
+      "maxMm": 9.46,
+      "ms": 4341,
+      "pairsBefore": 291,
+      "pairsAfter": 166,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.L / arm.L": 3,
+       "arm.L / torso": 59,
+       "hand.L / hand.L": 229
+      },
+      "clusterSteps": 46,
+      "acceptedSteps": 17
+     }
+    ]
+   },
+   {
+    "id": "bench-05-muscular-female",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 22,
+     "n": 456,
+     "mn": 0.2035,
+     "mx": 3.0851
+    },
+    "before": {
+     "f": 22,
+     "n": 432,
+     "mn": 0.2132,
+     "mx": 3.0851
+    },
+    "after": {
+     "f": 22,
+     "n": 336,
+     "mn": 0.2185,
+     "mx": 2.9989
+    },
+    "maxCorrectionMm": 10.3,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 88,
+      "maxMm": 1.64,
+      "ms": 23,
+      "activeVertices": 88,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 545,
+      "maxMm": 10.3,
+      "ms": 2889,
+      "pairsBefore": 432,
+      "pairsAfter": 336,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 26,
+       "hand.R / hand.R": 190,
+       "arm.L / torso": 26,
+       "hand.L / hand.L": 190
+      },
+      "clusterSteps": 41,
+      "acceptedSteps": 10
+     }
+    ]
+   },
+   {
+    "id": "bench-05-muscular-female",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 318,
+     "mn": 0.147,
+     "mx": 1.8497
+    },
+    "before": {
+     "f": 3,
+     "n": 306,
+     "mn": 0.1751,
+     "mx": 1.8387
+    },
+    "after": {
+     "f": 2,
+     "n": 174,
+     "mn": 0.1822,
+     "mx": 1.8387
+    },
+    "maxCorrectionMm": 8.5,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 17,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 663,
+      "maxMm": 8.5,
+      "ms": 5636,
+      "pairsBefore": 306,
+      "pairsAfter": 174,
+      "iterations": 7,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 15,
+       "hand.R / hand.R": 47,
+       "arm.L / torso": 15,
+       "hand.L / hand.L": 229
+      },
+      "clusterSteps": 68,
+      "acceptedSteps": 21
+     }
+    ]
+   },
+   {
+    "id": "bench-05-muscular-female",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 4,
+     "n": 320,
+     "mn": 0.2013,
+     "mx": 1.989
+    },
+    "before": {
+     "f": 3,
+     "n": 318,
+     "mn": 0.205,
+     "mx": 1.9938
+    },
+    "after": {
+     "f": 2,
+     "n": 174,
+     "mn": 0.2052,
+     "mx": 1.9938
+    },
+    "maxCorrectionMm": 8.5,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 50,
+      "maxMm": 0,
+      "ms": 25,
+      "activeVertices": 50,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 586,
+      "maxMm": 8.5,
+      "ms": 5704,
+      "pairsBefore": 318,
+      "pairsAfter": 174,
+      "iterations": 7,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "arm.L / torso": 42,
+       "hand.L / hand.L": 229
+      },
+      "clusterSteps": 67,
+      "acceptedSteps": 20
+     }
+    ]
+   },
+   {
+    "id": "bench-05-muscular-female",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 11,
+     "n": 378,
+     "mn": 0.147,
+     "mx": 3.9266
+    },
+    "before": {
+     "f": 13,
+     "n": 370,
+     "mn": 0.1751,
+     "mx": 4.0912
+    },
+    "after": {
+     "f": 10,
+     "n": 212,
+     "mn": 0.1822,
+     "mx": 2.7412
+    },
+    "maxCorrectionMm": 17.94,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 369,
+      "maxMm": 13.61,
+      "ms": 60,
+      "activeVertices": 369,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 790,
+      "maxMm": 17.94,
+      "ms": 7752,
+      "pairsBefore": 368,
+      "pairsAfter": 212,
+      "iterations": 7,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 15,
+       "hand.R / hand.R": 47,
+       "pelvis / pelvis": 8,
+       "leg.R / leg.R": 27,
+       "arm.L / torso": 15,
+       "hand.L / hand.L": 229,
+       "leg.L / leg.L": 27
+      },
+      "clusterSteps": 132,
+      "acceptedSteps": 22
+     }
+    ]
+   },
+   {
+    "id": "bench-05-muscular-female",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 0,
+     "n": 255,
+     "mn": 0.147,
+     "mx": 2.8091
+    },
+    "before": {
+     "f": 0,
+     "n": 249,
+     "mn": 0.1635,
+     "mx": 2.7526
+    },
+    "after": {
+     "f": 0,
+     "n": 171,
+     "mn": 0.1635,
+     "mx": 2.7526
+    },
+    "maxCorrectionMm": 8.5,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 17,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 394,
+      "maxMm": 8.5,
+      "ms": 5648,
+      "pairsBefore": 249,
+      "pairsAfter": 171,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "head / torso": 5,
+       "arm.L / torso": 15,
+       "hand.L / hand.L": 229
+      },
+      "clusterSteps": 82,
+      "acceptedSteps": 11
+     }
+    ]
+   },
+   {
+    "id": "bench-05-muscular-female",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 9,
+     "n": 250,
+     "mn": 0.0763,
+     "mx": 4.6013
+    },
+    "before": {
+     "f": 9,
+     "n": 244,
+     "mn": 0.0829,
+     "mx": 4.3828
+    },
+    "after": {
+     "f": 9,
+     "n": 166,
+     "mn": 0.0829,
+     "mx": 4.3828
+    },
+    "maxCorrectionMm": 8.5,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 20,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 394,
+      "maxMm": 8.5,
+      "ms": 4827,
+      "pairsBefore": 244,
+      "pairsAfter": 166,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.L / torso": 15,
+       "hand.L / hand.L": 229
+      },
+      "clusterSteps": 61,
+      "acceptedSteps": 11
+     }
+    ]
+   },
+   {
+    "id": "bench-06-tall-lean-asymmetric",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 22,
+     "n": 388,
+     "mn": 0.3536,
+     "mx": 2.9938
+    },
+    "before": {
+     "f": 22,
+     "n": 390,
+     "mn": 0.3536,
+     "mx": 2.9938
+    },
+    "after": {
+     "f": 22,
+     "n": 362,
+     "mn": 0.3536,
+     "mx": 2.9002
+    },
+    "maxCorrectionMm": 11.85,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 151,
+      "maxMm": 4.4,
+      "ms": 45,
+      "activeVertices": 151,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 306,
+      "maxMm": 11.85,
+      "ms": 3864,
+      "pairsBefore": 390,
+      "pairsAfter": 362,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 194,
+       "hand.L / hand.L": 196
+      },
+      "clusterSteps": 62,
+      "acceptedSteps": 8
+     }
+    ]
+   },
+   {
+    "id": "bench-06-tall-lean-asymmetric",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 2,
+     "n": 345,
+     "mn": 0.223,
+     "mx": 2.2137
+    },
+    "before": {
+     "f": 2,
+     "n": 345,
+     "mn": 0.223,
+     "mx": 1.9802
+    },
+    "after": {
+     "f": 2,
+     "n": 207,
+     "mn": 0.2335,
+     "mx": 1.9802
+    },
+    "maxCorrectionMm": 13.83,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 24,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 676,
+      "maxMm": 13.83,
+      "ms": 7783,
+      "pairsBefore": 345,
+      "pairsAfter": 207,
+      "iterations": 10,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 52,
+       "hand.L / hand.L": 293
+      },
+      "clusterSteps": 106,
+      "acceptedSteps": 26
+     }
+    ]
+   },
+   {
+    "id": "bench-06-tall-lean-asymmetric",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 2,
+     "n": 345,
+     "mn": 0.223,
+     "mx": 3.4027
+    },
+    "before": {
+     "f": 2,
+     "n": 345,
+     "mn": 0.223,
+     "mx": 3.5566
+    },
+    "after": {
+     "f": 2,
+     "n": 207,
+     "mn": 0.2335,
+     "mx": 2.7423
+    },
+    "maxCorrectionMm": 13.83,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 178,
+      "maxMm": 5.1,
+      "ms": 16,
+      "activeVertices": 178,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 677,
+      "maxMm": 13.83,
+      "ms": 8255,
+      "pairsBefore": 345,
+      "pairsAfter": 207,
+      "iterations": 10,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 52,
+       "hand.L / hand.L": 293
+      },
+      "clusterSteps": 106,
+      "acceptedSteps": 26
+     }
+    ]
+   },
+   {
+    "id": "bench-06-tall-lean-asymmetric",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 8,
+     "n": 357,
+     "mn": 0.2218,
+     "mx": 5.3568
+    },
+    "before": {
+     "f": 8,
+     "n": 363,
+     "mn": 0.2154,
+     "mx": 5.5702
+    },
+    "after": {
+     "f": 6,
+     "n": 207,
+     "mn": 0.2154,
+     "mx": 2.8825
+    },
+    "maxCorrectionMm": 22.29,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 400,
+      "maxMm": 22.29,
+      "ms": 93,
+      "activeVertices": 400,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 676,
+      "maxMm": 13.83,
+      "ms": 8362,
+      "pairsBefore": 347,
+      "pairsAfter": 207,
+      "iterations": 10,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 52,
+       "leg.R / pelvis": 1,
+       "hand.L / hand.L": 293,
+       "leg.L / pelvis": 1
+      },
+      "clusterSteps": 106,
+      "acceptedSteps": 26
+     }
+    ]
+   },
+   {
+    "id": "bench-06-tall-lean-asymmetric",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 0,
+     "n": 293,
+     "mn": 0.2335,
+     "mx": 2.4521
+    },
+    "before": {
+     "f": 2,
+     "n": 293,
+     "mn": 0.2335,
+     "mx": 2.4268
+    },
+    "after": {
+     "f": 2,
+     "n": 168,
+     "mn": 0.2335,
+     "mx": 2.4268
+    },
+    "maxCorrectionMm": 13.83,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 35,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 575,
+      "maxMm": 13.83,
+      "ms": 6854,
+      "pairsBefore": 293,
+      "pairsAfter": 168,
+      "iterations": 10,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.L / hand.L": 293
+      },
+      "clusterSteps": 77,
+      "acceptedSteps": 24
+     }
+    ]
+   },
+   {
+    "id": "bench-06-tall-lean-asymmetric",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 7,
+     "n": 293,
+     "mn": 0.2335,
+     "mx": 3.9452
+    },
+    "before": {
+     "f": 7,
+     "n": 293,
+     "mn": 0.2335,
+     "mx": 4.515
+    },
+    "after": {
+     "f": 7,
+     "n": 168,
+     "mn": 0.2335,
+     "mx": 4.515
+    },
+    "maxCorrectionMm": 13.83,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 15,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 575,
+      "maxMm": 13.83,
+      "ms": 6750,
+      "pairsBefore": 293,
+      "pairsAfter": 168,
+      "iterations": 10,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.L / hand.L": 293
+      },
+      "clusterSteps": 77,
+      "acceptedSteps": 24
+     }
+    ]
+   },
+   {
+    "id": "bench-07-senior-small-head",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 22,
+     "n": 602,
+     "mn": 0.2953,
+     "mx": 2.8692
+    },
+    "before": {
+     "f": 22,
+     "n": 660,
+     "mn": 0.2951,
+     "mx": 2.8691
+    },
+    "after": {
+     "f": 20,
+     "n": 479,
+     "mn": 0.3384,
+     "mx": 2.8691
+    },
+    "maxCorrectionMm": 13.55,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 23,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 658,
+      "maxMm": 13.55,
+      "ms": 3198,
+      "pairsBefore": 660,
+      "pairsAfter": 479,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 48,
+       "hand.R / hand.R": 282,
+       "arm.L / torso": 48,
+       "hand.L / hand.L": 282
+      },
+      "clusterSteps": 28,
+      "acceptedSteps": 15
+     }
+    ]
+   },
+   {
+    "id": "bench-07-senior-small-head",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 262,
+     "mn": 0.2009,
+     "mx": 1.7997
+    },
+    "before": {
+     "f": 3,
+     "n": 342,
+     "mn": 0.2009,
+     "mx": 1.7996
+    },
+    "after": {
+     "f": 2,
+     "n": 212,
+     "mn": 0.2009,
+     "mx": 1.7997
+    },
+    "maxCorrectionMm": 6.06,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 28,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 564,
+      "maxMm": 6.06,
+      "ms": 3036,
+      "pairsBefore": 342,
+      "pairsAfter": 212,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 40,
+       "hand.R / hand.R": 45,
+       "arm.L / torso": 40,
+       "hand.L / hand.L": 217
+      },
+      "clusterSteps": 39,
+      "acceptedSteps": 11
+     }
+    ]
+   },
+   {
+    "id": "bench-07-senior-small-head",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 268,
+     "mn": 0.2009,
+     "mx": 2.0783
+    },
+    "before": {
+     "f": 3,
+     "n": 319,
+     "mn": 0.2009,
+     "mx": 2.0493
+    },
+    "after": {
+     "f": 2,
+     "n": 212,
+     "mn": 0.2008,
+     "mx": 2.0494
+    },
+    "maxCorrectionMm": 7.1,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 21,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 537,
+      "maxMm": 7.1,
+      "ms": 3119,
+      "pairsBefore": 319,
+      "pairsAfter": 212,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 34,
+       "hand.R / hand.R": 45,
+       "arm.L / torso": 23,
+       "hand.L / hand.L": 217
+      },
+      "clusterSteps": 39,
+      "acceptedSteps": 11
+     }
+    ]
+   },
+   {
+    "id": "bench-07-senior-small-head",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 7,
+     "n": 294,
+     "mn": 0.0943,
+     "mx": 3.9625
+    },
+    "before": {
+     "f": 7,
+     "n": 394,
+     "mn": 0.1038,
+     "mx": 4.3127
+    },
+    "after": {
+     "f": 6,
+     "n": 224,
+     "mn": 0.1038,
+     "mx": 2.396
+    },
+    "maxCorrectionMm": 18.02,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 414,
+      "maxMm": 18.09,
+      "ms": 54,
+      "activeVertices": 414,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 811,
+      "maxMm": 11.13,
+      "ms": 3830,
+      "pairsBefore": 394,
+      "pairsAfter": 224,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 40,
+       "hand.R / hand.R": 45,
+       "leg.R / pelvis": 10,
+       "pelvis / pelvis": 2,
+       "leg.R / leg.R": 15,
+       "arm.L / torso": 40,
+       "hand.L / hand.L": 217,
+       "leg.L / pelvis": 10,
+       "leg.L / leg.L": 15
+      },
+      "clusterSteps": 60,
+      "acceptedSteps": 14
+     }
+    ]
+   },
+   {
+    "id": "bench-07-senior-small-head",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 0,
+     "n": 219,
+     "mn": 0.2009,
+     "mx": 2.4462
+    },
+    "before": {
+     "f": 0,
+     "n": 259,
+     "mn": 0.2008,
+     "mx": 2.4365
+    },
+    "after": {
+     "f": 0,
+     "n": 184,
+     "mn": 0.2009,
+     "mx": 2.4365
+    },
+    "maxCorrectionMm": 6.06,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 21,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 350,
+      "maxMm": 6.06,
+      "ms": 1872,
+      "pairsBefore": 259,
+      "pairsAfter": 184,
+      "iterations": 2,
+      "stop": "no-improving-step",
+      "byParts": {
+       "head / torso": 2,
+       "arm.L / torso": 40,
+       "hand.L / hand.L": 217
+      },
+      "clusterSteps": 22,
+      "acceptedSteps": 7
+     }
+    ]
+   },
+   {
+    "id": "bench-07-senior-small-head",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 9,
+     "n": 217,
+     "mn": 0.2009,
+     "mx": 3.6651
+    },
+    "before": {
+     "f": 9,
+     "n": 257,
+     "mn": 0.2008,
+     "mx": 3.7126
+    },
+    "after": {
+     "f": 9,
+     "n": 182,
+     "mn": 0.2009,
+     "mx": 3.7126
+    },
+    "maxCorrectionMm": 6.06,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 16,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 350,
+      "maxMm": 6.06,
+      "ms": 1820,
+      "pairsBefore": 257,
+      "pairsAfter": 182,
+      "iterations": 2,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.L / torso": 40,
+       "hand.L / hand.L": 217
+      },
+      "clusterSteps": 22,
+      "acceptedSteps": 7
+     }
+    ]
+   },
+   {
+    "id": "ctrl-face-broad-strong",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 22,
+     "n": 410,
+     "mn": 0.2871,
+     "mx": 3.0309
+    },
+    "before": {
+     "f": 22,
+     "n": 436,
+     "mn": 0.2869,
+     "mx": 3.0308
+    },
+    "after": {
+     "f": 20,
+     "n": 340,
+     "mn": 0.3046,
+     "mx": 3.0309
+    },
+    "maxCorrectionMm": 12.91,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 37,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 512,
+      "maxMm": 12.91,
+      "ms": 1514,
+      "pairsBefore": 436,
+      "pairsAfter": 340,
+      "iterations": 2,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 28,
+       "hand.R / hand.R": 190,
+       "arm.L / torso": 28,
+       "hand.L / hand.L": 190
+      },
+      "clusterSteps": 14,
+      "acceptedSteps": 8
+     }
+    ]
+   },
+   {
+    "id": "ctrl-face-broad-strong",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 279,
+     "mn": 0.2084,
+     "mx": 1.9566
+    },
+    "before": {
+     "f": 3,
+     "n": 295,
+     "mn": 0.2083,
+     "mx": 1.9569
+    },
+    "after": {
+     "f": 2,
+     "n": 175,
+     "mn": 0.2083,
+     "mx": 1.9569
+    },
+    "maxCorrectionMm": 9.21,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 38,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 616,
+      "maxMm": 9.21,
+      "ms": 4426,
+      "pairsBefore": 295,
+      "pairsAfter": 175,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 13,
+       "hand.R / hand.R": 45,
+       "arm.L / torso": 13,
+       "hand.L / hand.L": 224
+      },
+      "clusterSteps": 66,
+      "acceptedSteps": 17
+     }
+    ]
+   },
+   {
+    "id": "ctrl-face-broad-strong",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 269,
+     "mn": 0.2083,
+     "mx": 2.0249
+    },
+    "before": {
+     "f": 3,
+     "n": 269,
+     "mn": 0.2083,
+     "mx": 2.0782
+    },
+    "after": {
+     "f": 2,
+     "n": 175,
+     "mn": 0.2083,
+     "mx": 2.0031
+    },
+    "maxCorrectionMm": 9.21,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 73,
+      "maxMm": 1.3,
+      "ms": 47,
+      "activeVertices": 73,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 460,
+      "maxMm": 9.21,
+      "ms": 4426,
+      "pairsBefore": 269,
+      "pairsAfter": 175,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 45,
+       "hand.L / hand.L": 224
+      },
+      "clusterSteps": 64,
+      "acceptedSteps": 15
+     }
+    ]
+   },
+   {
+    "id": "ctrl-face-broad-strong",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 9,
+     "n": 355,
+     "mn": 0.1245,
+     "mx": 4.808
+    },
+    "before": {
+     "f": 9,
+     "n": 371,
+     "mn": 0.1268,
+     "mx": 4.9857
+    },
+    "after": {
+     "f": 4,
+     "n": 175,
+     "mn": 0.1327,
+     "mx": 2.7949
+    },
+    "maxCorrectionMm": 20.2,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 420,
+      "maxMm": 20.12,
+      "ms": 49,
+      "activeVertices": 420,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 835,
+      "maxMm": 10.92,
+      "ms": 4887,
+      "pairsBefore": 359,
+      "pairsAfter": 175,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 13,
+       "hand.R / hand.R": 45,
+       "leg.R / pelvis": 20,
+       "pelvis / pelvis": 2,
+       "leg.R / leg.R": 11,
+       "arm.L / torso": 13,
+       "hand.L / hand.L": 224,
+       "leg.L / pelvis": 20,
+       "leg.L / leg.L": 11
+      },
+      "clusterSteps": 69,
+      "acceptedSteps": 20
+     }
+    ]
+   },
+   {
+    "id": "ctrl-face-broad-strong",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 0,
+     "n": 229,
+     "mn": 0.2083,
+     "mx": 2.7104
+    },
+    "before": {
+     "f": 0,
+     "n": 237,
+     "mn": 0.2083,
+     "mx": 2.7976
+    },
+    "after": {
+     "f": 0,
+     "n": 169,
+     "mn": 0.2083,
+     "mx": 2.7976
+    },
+    "maxCorrectionMm": 9.21,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 35,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 422,
+      "maxMm": 9.21,
+      "ms": 3959,
+      "pairsBefore": 237,
+      "pairsAfter": 169,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.L / torso": 13,
+       "hand.L / hand.L": 224
+      },
+      "clusterSteps": 55,
+      "acceptedSteps": 11
+     }
+    ]
+   },
+   {
+    "id": "ctrl-face-broad-strong",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 8,
+     "n": 229,
+     "mn": 0.2083,
+     "mx": 4.3901
+    },
+    "before": {
+     "f": 8,
+     "n": 237,
+     "mn": 0.2083,
+     "mx": 4.4493
+    },
+    "after": {
+     "f": 8,
+     "n": 169,
+     "mn": 0.2083,
+     "mx": 4.4493
+    },
+    "maxCorrectionMm": 9.21,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 22,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 422,
+      "maxMm": 9.21,
+      "ms": 4049,
+      "pairsBefore": 237,
+      "pairsAfter": 169,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.L / torso": 13,
+       "hand.L / hand.L": 224
+      },
+      "clusterSteps": 55,
+      "acceptedSteps": 11
+     }
+    ]
+   },
+   {
+    "id": "ctrl-face-long-narrow",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 22,
+     "n": 410,
+     "mn": 0.2871,
+     "mx": 3.0309
+    },
+    "before": {
+     "f": 22,
+     "n": 406,
+     "mn": 0.2871,
+     "mx": 3.0309
+    },
+    "after": {
+     "f": 20,
+     "n": 340,
+     "mn": 0.3045,
+     "mx": 3.0309
+    },
+    "maxCorrectionMm": 12.91,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 15,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 466,
+      "maxMm": 12.91,
+      "ms": 1585,
+      "pairsBefore": 406,
+      "pairsAfter": 340,
+      "iterations": 2,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 13,
+       "hand.R / hand.R": 190,
+       "arm.L / torso": 13,
+       "hand.L / hand.L": 190
+      },
+      "clusterSteps": 14,
+      "acceptedSteps": 8
+     }
+    ]
+   },
+   {
+    "id": "ctrl-face-long-narrow",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 279,
+     "mn": 0.2083,
+     "mx": 1.9566
+    },
+    "before": {
+     "f": 3,
+     "n": 269,
+     "mn": 0.2083,
+     "mx": 1.9287
+    },
+    "after": {
+     "f": 2,
+     "n": 175,
+     "mn": 0.2083,
+     "mx": 1.9287
+    },
+    "maxCorrectionMm": 9.21,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 16,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 460,
+      "maxMm": 9.21,
+      "ms": 4747,
+      "pairsBefore": 269,
+      "pairsAfter": 175,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 45,
+       "hand.L / hand.L": 224
+      },
+      "clusterSteps": 64,
+      "acceptedSteps": 15
+     }
+    ]
+   },
+   {
+    "id": "ctrl-face-long-narrow",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 269,
+     "mn": 0.2083,
+     "mx": 2.0249
+    },
+    "before": {
+     "f": 3,
+     "n": 269,
+     "mn": 0.2083,
+     "mx": 2.0506
+    },
+    "after": {
+     "f": 2,
+     "n": 175,
+     "mn": 0.2083,
+     "mx": 1.9736
+    },
+    "maxCorrectionMm": 9.21,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 73,
+      "maxMm": 1.19,
+      "ms": 59,
+      "activeVertices": 73,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 460,
+      "maxMm": 9.21,
+      "ms": 4713,
+      "pairsBefore": 269,
+      "pairsAfter": 175,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 45,
+       "hand.L / hand.L": 224
+      },
+      "clusterSteps": 64,
+      "acceptedSteps": 15
+     }
+    ]
+   },
+   {
+    "id": "ctrl-face-long-narrow",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 9,
+     "n": 355,
+     "mn": 0.1245,
+     "mx": 4.808
+    },
+    "before": {
+     "f": 9,
+     "n": 337,
+     "mn": 0.1331,
+     "mx": 4.885
+    },
+    "after": {
+     "f": 4,
+     "n": 175,
+     "mn": 0.1428,
+     "mx": 2.7159
+    },
+    "maxCorrectionMm": 20.17,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 420,
+      "maxMm": 20,
+      "ms": 27,
+      "activeVertices": 420,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 677,
+      "maxMm": 10.94,
+      "ms": 4938,
+      "pairsBefore": 329,
+      "pairsAfter": 175,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 45,
+       "pelvis / pelvis": 2,
+       "leg.R / pelvis": 18,
+       "leg.R / leg.R": 11,
+       "hand.L / hand.L": 224,
+       "leg.L / pelvis": 18,
+       "leg.L / leg.L": 11
+      },
+      "clusterSteps": 67,
+      "acceptedSteps": 18
+     }
+    ]
+   },
+   {
+    "id": "ctrl-face-long-narrow",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 0,
+     "n": 229,
+     "mn": 0.2083,
+     "mx": 2.7104
+    },
+    "before": {
+     "f": 0,
+     "n": 224,
+     "mn": 0.2083,
+     "mx": 2.6741
+    },
+    "after": {
+     "f": 0,
+     "n": 169,
+     "mn": 0.2083,
+     "mx": 2.674
+    },
+    "maxCorrectionMm": 9.21,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 29,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 344,
+      "maxMm": 9.21,
+      "ms": 4277,
+      "pairsBefore": 224,
+      "pairsAfter": 169,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.L / hand.L": 224
+      },
+      "clusterSteps": 54,
+      "acceptedSteps": 10
+     }
+    ]
+   },
+   {
+    "id": "ctrl-face-long-narrow",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 8,
+     "n": 229,
+     "mn": 0.2083,
+     "mx": 4.3902
+    },
+    "before": {
+     "f": 8,
+     "n": 224,
+     "mn": 0.2083,
+     "mx": 4.3908
+    },
+    "after": {
+     "f": 8,
+     "n": 169,
+     "mn": 0.2083,
+     "mx": 4.3908
+    },
+    "maxCorrectionMm": 9.21,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 24,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 344,
+      "maxMm": 9.21,
+      "ms": 4243,
+      "pairsBefore": 224,
+      "pairsAfter": 169,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.L / hand.L": 224
+      },
+      "clusterSteps": 54,
+      "acceptedSteps": 10
+     }
+    ]
+   },
+   {
+    "id": "ctrl-hands-feet-large",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 26,
+     "n": 606,
+     "mn": 0.3162,
+     "mx": 3.1433
+    },
+    "before": {
+     "f": 26,
+     "n": 622,
+     "mn": 0.3372,
+     "mx": 3.1433
+    },
+    "after": {
+     "f": 24,
+     "n": 338,
+     "mn": 0.3371,
+     "mx": 3.1433
+    },
+    "maxCorrectionMm": 10.19,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 52,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 994,
+      "maxMm": 10.19,
+      "ms": 4039,
+      "pairsBefore": 622,
+      "pairsAfter": 338,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 23,
+       "hand.R / hand.R": 288,
+       "arm.L / torso": 23,
+       "hand.L / hand.L": 288
+      },
+      "clusterSteps": 70,
+      "acceptedSteps": 14
+     }
+    ]
+   },
+   {
+    "id": "ctrl-hands-feet-large",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 411,
+     "mn": 0.1641,
+     "mx": 1.9733
+    },
+    "before": {
+     "f": 3,
+     "n": 419,
+     "mn": 0.1641,
+     "mx": 1.9731
+    },
+    "after": {
+     "f": 1,
+     "n": 192,
+     "mn": 0.1754,
+     "mx": 1.9732
+    },
+    "maxCorrectionMm": 11.78,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 34,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 937,
+      "maxMm": 11.78,
+      "ms": 8642,
+      "pairsBefore": 419,
+      "pairsAfter": 192,
+      "iterations": 10,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 9,
+       "hand.R / hand.R": 50,
+       "arm.L / torso": 9,
+       "hand.L / hand.L": 351
+      },
+      "clusterSteps": 117,
+      "acceptedSteps": 30
+     }
+    ]
+   },
+   {
+    "id": "ctrl-hands-feet-large",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 401,
+     "mn": 0.1641,
+     "mx": 2.0249
+    },
+    "before": {
+     "f": 3,
+     "n": 401,
+     "mn": 0.1641,
+     "mx": 2.0688
+    },
+    "after": {
+     "f": 1,
+     "n": 192,
+     "mn": 0.1754,
+     "mx": 1.9931
+    },
+    "maxCorrectionMm": 11.78,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 73,
+      "maxMm": 1.26,
+      "ms": 55,
+      "activeVertices": 73,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 793,
+      "maxMm": 11.78,
+      "ms": 8706,
+      "pairsBefore": 401,
+      "pairsAfter": 192,
+      "iterations": 10,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 50,
+       "hand.L / hand.L": 351
+      },
+      "clusterSteps": 115,
+      "acceptedSteps": 28
+     }
+    ]
+   },
+   {
+    "id": "ctrl-hands-feet-large",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 9,
+     "n": 487,
+     "mn": 0.1246,
+     "mx": 4.808
+    },
+    "before": {
+     "f": 9,
+     "n": 495,
+     "mn": 0.1287,
+     "mx": 4.9516
+    },
+    "after": {
+     "f": 1,
+     "n": 192,
+     "mn": 0.136,
+     "mx": 2.7681
+    },
+    "maxCorrectionMm": 20.15,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 420,
+      "maxMm": 20.08,
+      "ms": 39,
+      "activeVertices": 420,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 1153,
+      "maxMm": 11.78,
+      "ms": 9163,
+      "pairsBefore": 483,
+      "pairsAfter": 192,
+      "iterations": 10,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 9,
+       "hand.R / hand.R": 50,
+       "leg.R / pelvis": 20,
+       "pelvis / pelvis": 2,
+       "leg.R / leg.R": 11,
+       "arm.L / torso": 9,
+       "hand.L / hand.L": 351,
+       "leg.L / pelvis": 20,
+       "leg.L / leg.L": 11
+      },
+      "clusterSteps": 120,
+      "acceptedSteps": 33
+     }
+    ]
+   },
+   {
+    "id": "ctrl-hands-feet-large",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 0,
+     "n": 356,
+     "mn": 0.164,
+     "mx": 2.7104
+    },
+    "before": {
+     "f": 0,
+     "n": 360,
+     "mn": 0.1642,
+     "mx": 2.7552
+    },
+    "after": {
+     "f": 0,
+     "n": 182,
+     "mn": 0.1754,
+     "mx": 2.7552
+    },
+    "maxCorrectionMm": 11.78,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 33,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 737,
+      "maxMm": 11.78,
+      "ms": 7621,
+      "pairsBefore": 360,
+      "pairsAfter": 182,
+      "iterations": 10,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.L / torso": 9,
+       "hand.L / hand.L": 351
+      },
+      "clusterSteps": 87,
+      "acceptedSteps": 25
+     }
+    ]
+   },
+   {
+    "id": "ctrl-hands-feet-large",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 8,
+     "n": 356,
+     "mn": 0.164,
+     "mx": 4.3901
+    },
+    "before": {
+     "f": 8,
+     "n": 360,
+     "mn": 0.1642,
+     "mx": 4.4293
+    },
+    "after": {
+     "f": 8,
+     "n": 182,
+     "mn": 0.1754,
+     "mx": 4.4293
+    },
+    "maxCorrectionMm": 11.78,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 21,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 737,
+      "maxMm": 11.78,
+      "ms": 8478,
+      "pairsBefore": 360,
+      "pairsAfter": 182,
+      "iterations": 10,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.L / torso": 9,
+       "hand.L / hand.L": 351
+      },
+      "clusterSteps": 87,
+      "acceptedSteps": 25
+     }
+    ]
+   },
+   {
+    "id": "e2e-01-standard",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 22,
+     "n": 386,
+     "mn": 0.1463,
+     "mx": 3.0347
+    },
+    "before": {
+     "f": 22,
+     "n": 386,
+     "mn": 0.1766,
+     "mx": 3.0346
+    },
+    "after": {
+     "f": 22,
+     "n": 348,
+     "mn": 0.1767,
+     "mx": 2.9471
+    },
+    "maxCorrectionMm": 10.48,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 86,
+      "maxMm": 0.36,
+      "ms": 51,
+      "activeVertices": 86,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 336,
+      "maxMm": 10.48,
+      "ms": 2344,
+      "pairsBefore": 386,
+      "pairsAfter": 348,
+      "iterations": 2,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 3,
+       "arm.R / arm.R": 2,
+       "hand.R / hand.R": 188,
+       "arm.L / arm.L": 2,
+       "arm.L / torso": 3,
+       "hand.L / hand.L": 188
+      },
+      "clusterSteps": 34,
+      "acceptedSteps": 6
+     }
+    ]
+   },
+   {
+    "id": "e2e-01-standard",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 265,
+     "mn": 0.1988,
+     "mx": 2.0827
+    },
+    "before": {
+     "f": 3,
+     "n": 271,
+     "mn": 0.2099,
+     "mx": 2.0764
+    },
+    "after": {
+     "f": 2,
+     "n": 168,
+     "mn": 0.2099,
+     "mx": 2.0764
+    },
+    "maxCorrectionMm": 10.35,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 34,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 508,
+      "maxMm": 10.35,
+      "ms": 5556,
+      "pairsBefore": 271,
+      "pairsAfter": 168,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 2,
+       "arm.R / arm.R": 1,
+       "hand.R / hand.R": 47,
+       "arm.L / arm.L": 1,
+       "arm.L / torso": 2,
+       "hand.L / hand.L": 218
+      },
+      "clusterSteps": 76,
+      "acceptedSteps": 20
+     }
+    ]
+   },
+   {
+    "id": "e2e-01-standard",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 265,
+     "mn": 0.2099,
+     "mx": 2.68
+    },
+    "before": {
+     "f": 3,
+     "n": 267,
+     "mn": 0.2099,
+     "mx": 2.7383
+    },
+    "after": {
+     "f": 2,
+     "n": 168,
+     "mn": 0.2099,
+     "mx": 2.5067
+    },
+    "maxCorrectionMm": 10.35,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 91,
+      "maxMm": 3.48,
+      "ms": 43,
+      "activeVertices": 91,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 467,
+      "maxMm": 10.35,
+      "ms": 5553,
+      "pairsBefore": 267,
+      "pairsAfter": 168,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "arm.L / arm.L": 1,
+       "arm.L / torso": 1,
+       "hand.L / hand.L": 218
+      },
+      "clusterSteps": 75,
+      "acceptedSteps": 19
+     }
+    ]
+   },
+   {
+    "id": "e2e-01-standard",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 9,
+     "n": 325,
+     "mn": 0.1786,
+     "mx": 5.7605
+    },
+    "before": {
+     "f": 11,
+     "n": 335,
+     "mn": 0.1765,
+     "mx": 5.9219
+    },
+    "after": {
+     "f": 6,
+     "n": 174,
+     "mn": 0.1774,
+     "mx": 3.3733
+    },
+    "maxCorrectionMm": 22.17,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 418,
+      "maxMm": 22.12,
+      "ms": 56,
+      "activeVertices": 418,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 722,
+      "maxMm": 11.32,
+      "ms": 6618,
+      "pairsBefore": 329,
+      "pairsAfter": 174,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 2,
+       "arm.R / arm.R": 1,
+       "hand.R / hand.R": 47,
+       "leg.R / pelvis": 20,
+       "pelvis / pelvis": 2,
+       "leg.R / leg.R": 8,
+       "arm.L / arm.L": 1,
+       "arm.L / torso": 2,
+       "hand.L / hand.L": 218,
+       "leg.L / pelvis": 20,
+       "leg.L / leg.L": 8
+      },
+      "clusterSteps": 97,
+      "acceptedSteps": 23
+     }
+    ]
+   },
+   {
+    "id": "e2e-01-standard",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 0,
+     "n": 220,
+     "mn": 0.1988,
+     "mx": 2.8427
+    },
+    "before": {
+     "f": 0,
+     "n": 223,
+     "mn": 0.21,
+     "mx": 2.8907
+    },
+    "after": {
+     "f": 0,
+     "n": 164,
+     "mn": 0.2099,
+     "mx": 2.8907
+    },
+    "maxCorrectionMm": 10.35,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 30,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 355,
+      "maxMm": 10.35,
+      "ms": 4875,
+      "pairsBefore": 223,
+      "pairsAfter": 164,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "head / torso": 2,
+       "arm.L / arm.L": 1,
+       "arm.L / torso": 2,
+       "hand.L / hand.L": 218
+      },
+      "clusterSteps": 62,
+      "acceptedSteps": 14
+     }
+    ]
+   },
+   {
+    "id": "e2e-01-standard",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 8,
+     "n": 218,
+     "mn": 0.1988,
+     "mx": 4.8729
+    },
+    "before": {
+     "f": 8,
+     "n": 221,
+     "mn": 0.21,
+     "mx": 4.9197
+    },
+    "after": {
+     "f": 8,
+     "n": 162,
+     "mn": 0.2099,
+     "mx": 4.9197
+    },
+    "maxCorrectionMm": 10.35,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 14,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 355,
+      "maxMm": 10.35,
+      "ms": 4821,
+      "pairsBefore": 221,
+      "pairsAfter": 162,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.L / arm.L": 1,
+       "arm.L / torso": 2,
+       "hand.L / hand.L": 218
+      },
+      "clusterSteps": 62,
+      "acceptedSteps": 14
+     }
+    ]
+   },
+   {
+    "id": "e2e-01-standard-field",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 22,
+     "n": 386,
+     "mn": 0.1463,
+     "mx": 3.0347
+    },
+    "before": {
+     "f": 22,
+     "n": 386,
+     "mn": 0.1766,
+     "mx": 3.0346
+    },
+    "after": {
+     "f": 22,
+     "n": 348,
+     "mn": 0.1767,
+     "mx": 2.9471
+    },
+    "maxCorrectionMm": 10.48,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 86,
+      "maxMm": 0.36,
+      "ms": 77,
+      "activeVertices": 86,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 336,
+      "maxMm": 10.48,
+      "ms": 2504,
+      "pairsBefore": 386,
+      "pairsAfter": 348,
+      "iterations": 2,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 3,
+       "arm.R / arm.R": 2,
+       "hand.R / hand.R": 188,
+       "arm.L / arm.L": 2,
+       "arm.L / torso": 3,
+       "hand.L / hand.L": 188
+      },
+      "clusterSteps": 34,
+      "acceptedSteps": 6
+     }
+    ]
+   },
+   {
+    "id": "e2e-01-standard-field",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 265,
+     "mn": 0.1988,
+     "mx": 2.0827
+    },
+    "before": {
+     "f": 3,
+     "n": 271,
+     "mn": 0.2099,
+     "mx": 2.0764
+    },
+    "after": {
+     "f": 2,
+     "n": 168,
+     "mn": 0.2099,
+     "mx": 2.0764
+    },
+    "maxCorrectionMm": 10.35,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 65,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 508,
+      "maxMm": 10.35,
+      "ms": 5898,
+      "pairsBefore": 271,
+      "pairsAfter": 168,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 2,
+       "arm.R / arm.R": 1,
+       "hand.R / hand.R": 47,
+       "arm.L / arm.L": 1,
+       "arm.L / torso": 2,
+       "hand.L / hand.L": 218
+      },
+      "clusterSteps": 76,
+      "acceptedSteps": 20
+     }
+    ]
+   },
+   {
+    "id": "e2e-01-standard-field",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 265,
+     "mn": 0.2099,
+     "mx": 2.68
+    },
+    "before": {
+     "f": 3,
+     "n": 267,
+     "mn": 0.2099,
+     "mx": 2.7383
+    },
+    "after": {
+     "f": 2,
+     "n": 168,
+     "mn": 0.2099,
+     "mx": 2.5067
+    },
+    "maxCorrectionMm": 10.35,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 91,
+      "maxMm": 3.48,
+      "ms": 49,
+      "activeVertices": 91,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 467,
+      "maxMm": 10.35,
+      "ms": 5637,
+      "pairsBefore": 267,
+      "pairsAfter": 168,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "arm.L / arm.L": 1,
+       "arm.L / torso": 1,
+       "hand.L / hand.L": 218
+      },
+      "clusterSteps": 75,
+      "acceptedSteps": 19
+     }
+    ]
+   },
+   {
+    "id": "e2e-01-standard-field",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 9,
+     "n": 325,
+     "mn": 0.1786,
+     "mx": 5.7605
+    },
+    "before": {
+     "f": 11,
+     "n": 335,
+     "mn": 0.1765,
+     "mx": 5.9219
+    },
+    "after": {
+     "f": 6,
+     "n": 174,
+     "mn": 0.1774,
+     "mx": 3.3733
+    },
+    "maxCorrectionMm": 22.17,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 418,
+      "maxMm": 22.12,
+      "ms": 49,
+      "activeVertices": 418,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 722,
+      "maxMm": 11.32,
+      "ms": 6391,
+      "pairsBefore": 329,
+      "pairsAfter": 174,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 2,
+       "arm.R / arm.R": 1,
+       "hand.R / hand.R": 47,
+       "leg.R / pelvis": 20,
+       "pelvis / pelvis": 2,
+       "leg.R / leg.R": 8,
+       "arm.L / arm.L": 1,
+       "arm.L / torso": 2,
+       "hand.L / hand.L": 218,
+       "leg.L / pelvis": 20,
+       "leg.L / leg.L": 8
+      },
+      "clusterSteps": 97,
+      "acceptedSteps": 23
+     }
+    ]
+   },
+   {
+    "id": "e2e-01-standard-field",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 0,
+     "n": 220,
+     "mn": 0.1988,
+     "mx": 2.8427
+    },
+    "before": {
+     "f": 0,
+     "n": 223,
+     "mn": 0.21,
+     "mx": 2.8907
+    },
+    "after": {
+     "f": 0,
+     "n": 164,
+     "mn": 0.2099,
+     "mx": 2.8907
+    },
+    "maxCorrectionMm": 10.35,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 19,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 355,
+      "maxMm": 10.35,
+      "ms": 4750,
+      "pairsBefore": 223,
+      "pairsAfter": 164,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "head / torso": 2,
+       "arm.L / arm.L": 1,
+       "arm.L / torso": 2,
+       "hand.L / hand.L": 218
+      },
+      "clusterSteps": 62,
+      "acceptedSteps": 14
+     }
+    ]
+   },
+   {
+    "id": "e2e-01-standard-field",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 8,
+     "n": 218,
+     "mn": 0.1988,
+     "mx": 4.8729
+    },
+    "before": {
+     "f": 8,
+     "n": 221,
+     "mn": 0.21,
+     "mx": 4.9197
+    },
+    "after": {
+     "f": 8,
+     "n": 162,
+     "mn": 0.2099,
+     "mx": 4.9197
+    },
+    "maxCorrectionMm": 10.35,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 21,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 355,
+      "maxMm": 10.35,
+      "ms": 4576,
+      "pairsBefore": 221,
+      "pairsAfter": 162,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.L / arm.L": 1,
+       "arm.L / torso": 2,
+       "hand.L / hand.L": 218
+      },
+      "clusterSteps": 62,
+      "acceptedSteps": 14
+     }
+    ]
+   },
+   {
+    "id": "e2e-02-tall-heavy",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 22,
+     "n": 526,
+     "mn": 0.2759,
+     "mx": 3.0671
+    },
+    "before": {
+     "f": 22,
+     "n": 408,
+     "mn": 0.2759,
+     "mx": 3.7069
+    },
+    "after": {
+     "f": 22,
+     "n": 358,
+     "mn": 0.3119,
+     "mx": 3.0151
+    },
+    "maxCorrectionMm": 16.58,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 128,
+      "maxMm": 4.18,
+      "ms": 71,
+      "activeVertices": 128,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 372,
+      "maxMm": 16.58,
+      "ms": 2720,
+      "pairsBefore": 408,
+      "pairsAfter": 358,
+      "iterations": 2,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 4,
+       "hand.R / hand.R": 200,
+       "arm.L / torso": 4,
+       "hand.L / hand.L": 200
+      },
+      "clusterSteps": 32,
+      "acceptedSteps": 8
+     }
+    ]
+   },
+   {
+    "id": "e2e-02-tall-heavy",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 377,
+     "mn": 0.1914,
+     "mx": 2.1812
+    },
+    "before": {
+     "f": 3,
+     "n": 265,
+     "mn": 0.1915,
+     "mx": 2.0235
+    },
+    "after": {
+     "f": 2,
+     "n": 192,
+     "mn": 0.1915,
+     "mx": 2.0235
+    },
+    "maxCorrectionMm": 10.3,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 50,
+      "maxMm": 0,
+      "ms": 15,
+      "activeVertices": 50,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 362,
+      "maxMm": 10.3,
+      "ms": 6162,
+      "pairsBefore": 265,
+      "pairsAfter": 192,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "hand.L / hand.L": 218
+      },
+      "clusterSteps": 81,
+      "acceptedSteps": 12
+     }
+    ]
+   },
+   {
+    "id": "e2e-02-tall-heavy",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 359,
+     "mn": 0.1914,
+     "mx": 4.254
+    },
+    "before": {
+     "f": 3,
+     "n": 265,
+     "mn": 0.1915,
+     "mx": 5.2566
+    },
+    "after": {
+     "f": 2,
+     "n": 192,
+     "mn": 0.1915,
+     "mx": 4.2494
+    },
+    "maxCorrectionMm": 10.43,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 169,
+      "maxMm": 4.51,
+      "ms": 38,
+      "activeVertices": 169,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 360,
+      "maxMm": 10.43,
+      "ms": 6137,
+      "pairsBefore": 265,
+      "pairsAfter": 192,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "hand.L / hand.L": 218
+      },
+      "clusterSteps": 81,
+      "acceptedSteps": 12
+     }
+    ]
+   },
+   {
+    "id": "e2e-02-tall-heavy",
+    "pose": "sit",
+    "regionWorse": [
+     "other.eMin 0.329->0.3195"
+    ],
+    "ref": {
+     "f": 19,
+     "n": 437,
+     "mn": 0.1696,
+     "mx": 8.35
+    },
+    "before": {
+     "f": 19,
+     "n": 345,
+     "mn": 0.1277,
+     "mx": 10.71
+    },
+    "after": {
+     "f": 12,
+     "n": 208,
+     "mn": 0.1661,
+     "mx": 6.3147
+    },
+    "maxCorrectionMm": 24.74,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 424,
+      "maxMm": 24.7,
+      "ms": 34,
+      "activeVertices": 424,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 626,
+      "maxMm": 14.47,
+      "ms": 6756,
+      "pairsBefore": 341,
+      "pairsAfter": 208,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "leg.R / leg.R": 11,
+       "leg.R / pelvis": 27,
+       "hand.L / hand.L": 218,
+       "leg.L / pelvis": 27,
+       "leg.L / leg.L": 11
+      },
+      "clusterSteps": 99,
+      "acceptedSteps": 17
+     }
+    ]
+   },
+   {
+    "id": "e2e-02-tall-heavy",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 0,
+     "n": 274,
+     "mn": 0.1914,
+     "mx": 2.8405
+    },
+    "before": {
+     "f": 0,
+     "n": 218,
+     "mn": 0.1915,
+     "mx": 2.441
+    },
+    "after": {
+     "f": 0,
+     "n": 186,
+     "mn": 0.1915,
+     "mx": 2.4411
+    },
+    "maxCorrectionMm": 7.05,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 20,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 243,
+      "maxMm": 7.05,
+      "ms": 1965,
+      "pairsBefore": 218,
+      "pairsAfter": 186,
+      "iterations": 2,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.L / hand.L": 218
+      },
+      "clusterSteps": 21,
+      "acceptedSteps": 6
+     }
+    ]
+   },
+   {
+    "id": "e2e-02-tall-heavy",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 8,
+     "n": 274,
+     "mn": 0.1253,
+     "mx": 5.4156
+    },
+    "before": {
+     "f": 7,
+     "n": 218,
+     "mn": 0.1319,
+     "mx": 5.1168
+    },
+    "after": {
+     "f": 7,
+     "n": 186,
+     "mn": 0.1319,
+     "mx": 5.1168
+    },
+    "maxCorrectionMm": 7.05,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 15,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 243,
+      "maxMm": 7.05,
+      "ms": 1915,
+      "pairsBefore": 218,
+      "pairsAfter": 186,
+      "iterations": 2,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.L / hand.L": 218
+      },
+      "clusterSteps": 21,
+      "acceptedSteps": 6
+     }
+    ]
+   },
+   {
+    "id": "e2e-03-senior-petite",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 22,
+     "n": 560,
+     "mn": 0.2806,
+     "mx": 2.7768
+    },
+    "before": {
+     "f": 22,
+     "n": 666,
+     "mn": 0.2804,
+     "mx": 2.7768
+    },
+    "after": {
+     "f": 22,
+     "n": 524,
+     "mn": 0.2806,
+     "mx": 2.7712
+    },
+    "maxCorrectionMm": 8.06,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 87,
+      "maxMm": 0.92,
+      "ms": 58,
+      "activeVertices": 87,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 460,
+      "maxMm": 8.06,
+      "ms": 2067,
+      "pairsBefore": 666,
+      "pairsAfter": 524,
+      "iterations": 2,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 53,
+       "hand.R / hand.R": 280,
+       "arm.L / torso": 53,
+       "hand.L / hand.L": 280
+      },
+      "clusterSteps": 28,
+      "acceptedSteps": 6
+     }
+    ]
+   },
+   {
+    "id": "e2e-03-senior-petite",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 260,
+     "mn": 0.2079,
+     "mx": 1.8392
+    },
+    "before": {
+     "f": 3,
+     "n": 386,
+     "mn": 0.2079,
+     "mx": 1.7888
+    },
+    "after": {
+     "f": 2,
+     "n": 199,
+     "mn": 0.2079,
+     "mx": 1.7888
+    },
+    "maxCorrectionMm": 5.35,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 21,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 729,
+      "maxMm": 5.35,
+      "ms": 3303,
+      "pairsBefore": 386,
+      "pairsAfter": 199,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 42,
+       "hand.R / leg.R": 42,
+       "hand.R / hand.R": 45,
+       "arm.L / torso": 42,
+       "hand.L / hand.L": 215
+      },
+      "clusterSteps": 46,
+      "acceptedSteps": 14
+     }
+    ]
+   },
+   {
+    "id": "e2e-03-senior-petite",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 260,
+     "mn": 0.2079,
+     "mx": 2.1548
+    },
+    "before": {
+     "f": 3,
+     "n": 336,
+     "mn": 0.2079,
+     "mx": 2.1076
+    },
+    "after": {
+     "f": 2,
+     "n": 199,
+     "mn": 0.2079,
+     "mx": 2.1076
+    },
+    "maxCorrectionMm": 6.84,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 20,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 580,
+      "maxMm": 6.84,
+      "ms": 3198,
+      "pairsBefore": 336,
+      "pairsAfter": 199,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 40,
+       "hand.R / hand.R": 45,
+       "arm.L / torso": 36,
+       "hand.L / hand.L": 215
+      },
+      "clusterSteps": 44,
+      "acceptedSteps": 12
+     }
+    ]
+   },
+   {
+    "id": "e2e-03-senior-petite",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 9,
+     "n": 302,
+     "mn": 0.082,
+     "mx": 3.7199
+    },
+    "before": {
+     "f": 9,
+     "n": 404,
+     "mn": 0.0828,
+     "mx": 4.0137
+    },
+    "after": {
+     "f": 8,
+     "n": 213,
+     "mn": 0.0828,
+     "mx": 2.4976
+    },
+    "maxCorrectionMm": 14.63,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 408,
+      "maxMm": 14.63,
+      "ms": 50,
+      "activeVertices": 408,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 822,
+      "maxMm": 13.19,
+      "ms": 3711,
+      "pairsBefore": 396,
+      "pairsAfter": 213,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 42,
+       "hand.R / hand.R": 45,
+       "leg.R / leg.R": 24,
+       "leg.R / pelvis": 2,
+       "arm.L / torso": 42,
+       "hand.L / hand.L": 215,
+       "leg.L / pelvis": 2,
+       "leg.L / leg.L": 24
+      },
+      "clusterSteps": 59,
+      "acceptedSteps": 19
+     }
+    ]
+   },
+   {
+    "id": "e2e-03-senior-petite",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 0,
+     "n": 217,
+     "mn": 0.2079,
+     "mx": 2.5804
+    },
+    "before": {
+     "f": 0,
+     "n": 259,
+     "mn": 0.2079,
+     "mx": 2.5628
+    },
+    "after": {
+     "f": 0,
+     "n": 173,
+     "mn": 0.2079,
+     "mx": 2.5628
+    },
+    "maxCorrectionMm": 5.35,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 22,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 380,
+      "maxMm": 5.35,
+      "ms": 2712,
+      "pairsBefore": 259,
+      "pairsAfter": 173,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "head / torso": 2,
+       "arm.L / torso": 42,
+       "hand.L / hand.L": 215
+      },
+      "clusterSteps": 36,
+      "acceptedSteps": 8
+     }
+    ]
+   },
+   {
+    "id": "e2e-03-senior-petite",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 14,
+     "n": 215,
+     "mn": 0.2079,
+     "mx": 3.5792
+    },
+    "before": {
+     "f": 14,
+     "n": 257,
+     "mn": 0.2079,
+     "mx": 3.599
+    },
+    "after": {
+     "f": 14,
+     "n": 171,
+     "mn": 0.2079,
+     "mx": 3.599
+    },
+    "maxCorrectionMm": 5.35,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 20,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 380,
+      "maxMm": 5.35,
+      "ms": 2770,
+      "pairsBefore": 257,
+      "pairsAfter": 171,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.L / torso": 42,
+       "hand.L / hand.L": 215
+      },
+      "clusterSteps": 36,
+      "acceptedSteps": 8
+     }
+    ]
+   },
+   {
+    "id": "testbed-operator-athletic",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 22,
+     "n": 400,
+     "mn": 0.1196,
+     "mx": 3.0252
+    },
+    "before": {
+     "f": 22,
+     "n": 400,
+     "mn": 0.2573,
+     "mx": 3.0967
+    },
+    "after": {
+     "f": 22,
+     "n": 342,
+     "mn": 0.2877,
+     "mx": 2.941
+    },
+    "maxCorrectionMm": 11.14,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 130,
+      "maxMm": 3.07,
+      "ms": 26,
+      "activeVertices": 130,
+      "guardRoundsUsed": 1,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 338,
+      "maxMm": 11.14,
+      "ms": 3098,
+      "pairsBefore": 400,
+      "pairsAfter": 342,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 200,
+       "hand.L / hand.L": 200
+      },
+      "clusterSteps": 46,
+      "acceptedSteps": 8
+     }
+    ]
+   },
+   {
+    "id": "testbed-operator-athletic",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 267,
+     "mn": 0.151,
+     "mx": 2.0272
+    },
+    "before": {
+     "f": 3,
+     "n": 267,
+     "mn": 0.2104,
+     "mx": 1.9582
+    },
+    "after": {
+     "f": 2,
+     "n": 171,
+     "mn": 0.2104,
+     "mx": 1.9582
+    },
+    "maxCorrectionMm": 9.58,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 18,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 443,
+      "maxMm": 9.58,
+      "ms": 5225,
+      "pairsBefore": 267,
+      "pairsAfter": 171,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "hand.L / hand.L": 220
+      },
+      "clusterSteps": 74,
+      "acceptedSteps": 17
+     }
+    ]
+   },
+   {
+    "id": "testbed-operator-athletic",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 3,
+     "n": 267,
+     "mn": 0.2104,
+     "mx": 3.9913
+    },
+    "before": {
+     "f": 3,
+     "n": 267,
+     "mn": 0.2105,
+     "mx": 4.3033
+    },
+    "after": {
+     "f": 2,
+     "n": 171,
+     "mn": 0.2104,
+     "mx": 2.7978
+    },
+    "maxCorrectionMm": 9.58,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 124,
+      "maxMm": 4.54,
+      "ms": 21,
+      "activeVertices": 124,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 443,
+      "maxMm": 9.58,
+      "ms": 5363,
+      "pairsBefore": 267,
+      "pairsAfter": 171,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "hand.L / hand.L": 220
+      },
+      "clusterSteps": 74,
+      "acceptedSteps": 17
+     }
+    ]
+   },
+   {
+    "id": "testbed-operator-athletic",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 11,
+     "n": 306,
+     "mn": 0.151,
+     "mx": 7.4835
+    },
+    "before": {
+     "f": 11,
+     "n": 314,
+     "mn": 0.2104,
+     "mx": 8.2194
+    },
+    "after": {
+     "f": 8,
+     "n": 177,
+     "mn": 0.2104,
+     "mx": 4.1039
+    },
+    "maxCorrectionMm": 23.71,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 420,
+      "maxMm": 23.68,
+      "ms": 44,
+      "activeVertices": 420,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 553,
+      "maxMm": 10.52,
+      "ms": 5346,
+      "pairsBefore": 307,
+      "pairsAfter": 177,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 47,
+       "leg.R / pelvis": 20,
+       "hand.L / hand.L": 220,
+       "leg.L / pelvis": 20
+      },
+      "clusterSteps": 75,
+      "acceptedSteps": 18
+     }
+    ]
+   },
+   {
+    "id": "testbed-operator-athletic",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 1,
+     "n": 220,
+     "mn": 0.151,
+     "mx": 2.8464
+    },
+    "before": {
+     "f": 0,
+     "n": 220,
+     "mn": 0.2104,
+     "mx": 2.4856
+    },
+    "after": {
+     "f": 0,
+     "n": 165,
+     "mn": 0.2104,
+     "mx": 2.4856
+    },
+    "maxCorrectionMm": 7.83,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 20,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 326,
+      "maxMm": 7.83,
+      "ms": 4778,
+      "pairsBefore": 220,
+      "pairsAfter": 165,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.L / hand.L": 220
+      },
+      "clusterSteps": 62,
+      "acceptedSteps": 11
+     }
+    ]
+   },
+   {
+    "id": "testbed-operator-athletic",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 8,
+     "n": 220,
+     "mn": 0.151,
+     "mx": 5.183
+    },
+    "before": {
+     "f": 8,
+     "n": 220,
+     "mn": 0.1919,
+     "mx": 5.081
+    },
+    "after": {
+     "f": 8,
+     "n": 165,
+     "mn": 0.1919,
+     "mx": 5.081
+    },
+    "maxCorrectionMm": 7.83,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 23,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 326,
+      "maxMm": 7.83,
+      "ms": 4635,
+      "pairsBefore": 220,
+      "pairsAfter": 165,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.L / hand.L": 220
+      },
+      "clusterSteps": 62,
+      "acceptedSteps": 11
+     }
+    ]
+   },
+   {
+    "id": "testbed-security-heavy",
+    "pose": "P0",
+    "regionWorse": [],
+    "ref": {
+     "f": 24,
+     "n": 516,
+     "mn": 0.2593,
+     "mx": 3.0182
+    },
+    "before": {
+     "f": 24,
+     "n": 486,
+     "mn": 0.2594,
+     "mx": 3.0315
+    },
+    "after": {
+     "f": 22,
+     "n": 348,
+     "mn": 0.2903,
+     "mx": 3.0121
+    },
+    "maxCorrectionMm": 13.74,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 123,
+      "maxMm": 3.46,
+      "ms": 48,
+      "activeVertices": 123,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 588,
+      "maxMm": 13.74,
+      "ms": 3693,
+      "pairsBefore": 486,
+      "pairsAfter": 348,
+      "iterations": 3,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / arm.R": 5,
+       "arm.R / torso": 38,
+       "hand.R / hand.R": 200,
+       "arm.L / arm.L": 5,
+       "arm.L / torso": 38,
+       "hand.L / hand.L": 200
+      },
+      "clusterSteps": 64,
+      "acceptedSteps": 10
+     }
+    ]
+   },
+   {
+    "id": "testbed-security-heavy",
+    "pose": "stand",
+    "regionWorse": [],
+    "ref": {
+     "f": 5,
+     "n": 385,
+     "mn": 0.1901,
+     "mx": 2.2081
+    },
+    "before": {
+     "f": 5,
+     "n": 315,
+     "mn": 0.1901,
+     "mx": 2.1969
+    },
+    "after": {
+     "f": 2,
+     "n": 171,
+     "mn": 0.1901,
+     "mx": 2.1969
+    },
+    "maxCorrectionMm": 9.43,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 50,
+      "maxMm": 0,
+      "ms": 14,
+      "activeVertices": 50,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 657,
+      "maxMm": 9.43,
+      "ms": 5297,
+      "pairsBefore": 315,
+      "pairsAfter": 171,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / arm.R": 5,
+       "arm.R / torso": 19,
+       "hand.R / hand.R": 47,
+       "arm.L / arm.L": 5,
+       "arm.L / torso": 19,
+       "hand.L / hand.L": 220
+      },
+      "clusterSteps": 76,
+      "acceptedSteps": 19
+     }
+    ]
+   },
+   {
+    "id": "testbed-security-heavy",
+    "pose": "walk",
+    "regionWorse": [],
+    "ref": {
+     "f": 4,
+     "n": 360,
+     "mn": 0.1901,
+     "mx": 3.9561
+    },
+    "before": {
+     "f": 4,
+     "n": 309,
+     "mn": 0.1901,
+     "mx": 4.426
+    },
+    "after": {
+     "f": 2,
+     "n": 171,
+     "mn": 0.1901,
+     "mx": 4.4173
+    },
+    "maxCorrectionMm": 9.43,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 121,
+      "maxMm": 4.27,
+      "ms": 21,
+      "activeVertices": 121,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 604,
+      "maxMm": 9.43,
+      "ms": 5423,
+      "pairsBefore": 309,
+      "pairsAfter": 171,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / arm.R": 7,
+       "arm.R / torso": 26,
+       "hand.R / hand.R": 47,
+       "arm.L / arm.L": 3,
+       "arm.L / torso": 6,
+       "hand.L / hand.L": 220
+      },
+      "clusterSteps": 76,
+      "acceptedSteps": 19
+     }
+    ]
+   },
+   {
+    "id": "testbed-security-heavy",
+    "pose": "sit",
+    "regionWorse": [],
+    "ref": {
+     "f": 17,
+     "n": 467,
+     "mn": 0.1547,
+     "mx": 8.6341
+    },
+    "before": {
+     "f": 17,
+     "n": 418,
+     "mn": 0.1348,
+     "mx": 9.8081
+    },
+    "after": {
+     "f": 14,
+     "n": 203,
+     "mn": 0.1523,
+     "mx": 6.038
+    },
+    "maxCorrectionMm": 23.61,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 424,
+      "maxMm": 23.59,
+      "ms": 23,
+      "activeVertices": 424,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 925,
+      "maxMm": 18.98,
+      "ms": 6935,
+      "pairsBefore": 397,
+      "pairsAfter": 203,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / arm.R": 5,
+       "arm.R / torso": 19,
+       "hand.R / hand.R": 47,
+       "leg.R / leg.R": 12,
+       "leg.R / pelvis": 29,
+       "arm.L / arm.L": 5,
+       "arm.L / torso": 19,
+       "hand.L / hand.L": 220,
+       "leg.L / pelvis": 29,
+       "leg.L / leg.L": 12
+      },
+      "clusterSteps": 101,
+      "acceptedSteps": 30
+     }
+    ]
+   },
+   {
+    "id": "testbed-security-heavy",
+    "pose": "reach",
+    "regionWorse": [],
+    "ref": {
+     "f": 1,
+     "n": 280,
+     "mn": 0.1901,
+     "mx": 3.6946
+    },
+    "before": {
+     "f": 1,
+     "n": 245,
+     "mn": 0.1901,
+     "mx": 3.2553
+    },
+    "after": {
+     "f": 0,
+     "n": 166,
+     "mn": 0.1901,
+     "mx": 3.2553
+    },
+    "maxCorrectionMm": 7.98,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 35,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 432,
+      "maxMm": 7.98,
+      "ms": 4829,
+      "pairsBefore": 245,
+      "pairsAfter": 166,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "torso / torso": 1,
+       "arm.L / arm.L": 5,
+       "arm.L / torso": 19,
+       "hand.L / hand.L": 220
+      },
+      "clusterSteps": 63,
+      "acceptedSteps": 12
+     }
+    ]
+   },
+   {
+    "id": "testbed-security-heavy",
+    "pose": "overhead",
+    "regionWorse": [],
+    "ref": {
+     "f": 10,
+     "n": 279,
+     "mn": 0.1435,
+     "mx": 6.804
+    },
+    "before": {
+     "f": 9,
+     "n": 244,
+     "mn": 0.1326,
+     "mx": 6.0552
+    },
+    "after": {
+     "f": 8,
+     "n": 165,
+     "mn": 0.1326,
+     "mx": 6.0552
+    },
+    "maxCorrectionMm": 7.98,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "moved": 0,
+      "maxMm": 0,
+      "ms": 21,
+      "activeVertices": 0,
+      "guardRoundsUsed": 0,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "moved": 432,
+      "maxMm": 7.98,
+      "ms": 4821,
+      "pairsBefore": 244,
+      "pairsAfter": 165,
+      "iterations": 6,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.L / arm.L": 5,
+       "arm.L / torso": 19,
+       "hand.L / hand.L": 220
+      },
+      "clusterSteps": 63,
+      "acceptedSteps": 12
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -95,7 +95,7 @@ Part III is work inside global stage 4. It is not global stage 3.
 | Stage 2, Parts I–V, decisions D1–D8 | universal human character system | 3 | not accepted, not frozen; C7, C11, C15 await the owner | [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md) |
 | Stage III, Part I | foundational architecture, physics, animation ecosystem, deformation systems, production infrastructure | 4 | done, opt-in | [physics/README.md](physics/README.md) |
 | Stage III, Part II | garment–body contact, cloth collision, garment layers, attachments, foot anchoring, opt-in integration | 4 | implemented as opt-in; two C5 failures remain | [physics/benchmarks/garment-regressions.json](physics/benchmarks/garment-regressions.json) |
-| Stage III, Part III | body deformation, skinning, correctives, PSD-based deformation | 4 (on global 3's rig) | not started; needs the owner's approval | [physics/ROADMAP.md](physics/ROADMAP.md) |
+| Stage III, Part III | body deformation, skinning, correctives, PSD-based deformation | 4 (on global 3's rig) | implemented as an opt-in deformation engine, disabled by default; partial against its acceptance criteria; C10 passes with the engine's positions on the three e2e bodies, the generator's own C10 verdict is unchanged; the two C5 failures remain | [deformation/README.md](deformation/README.md), [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md) |
 | Stage III, Part IV | animation–physics blending, temporal integration, dynamic interaction and grasp | 4 | planned | [physics/ROADMAP.md](physics/ROADMAP.md) |
 | Stage III, Part V | facial and hair physics, teeth–lip contact, character dynamics | 4 | planned | [physics/ROADMAP.md](physics/ROADMAP.md) |
 | Stage III, Part VI | production integration, validation, renderer compatibility, performance, final technology evaluation | 4 (touches 1 and 2) | planned | [physics/ROADMAP.md](physics/ROADMAP.md) |
@@ -217,7 +217,9 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   gate ([character-system/STAGE2_QUALITY_GATE_STATUS.md](character-system/STAGE2_QUALITY_GATE_STATUS.md)), with no
   limit change. C5 and C10 must pass on the e2e characters (fixes S3-1 to S3-3, inside global stage 4). The owner
   accepts C7, C11 and C15 (decision D4) and declares the Stage 2 freeze; today the freeze is only a proposal.
-- **Main risks.** C10 fails on all five e2e runs; it needs correctives (Stage III Part III, inside global 4). C5
+- **Main risks.** C10 fails on all five e2e runs of the generator's own output. Stage III Part III's opt-in
+  correctives pass it on the three e2e bodies (Blender's measure, [deformation/C10_DIAGNOSIS.md](deformation/C10_DIAGNOSIS.md)),
+  but no production path uses the corrected positions yet (Part VI), so the gate result of the generator is unchanged. C5
   fails on three of five runs in Stage 2's gate. C2, C3, C8, C9, C12 and C13 are not measured on generated
   characters; C6 is measured only in the e2e step, not in the gate. Many body and face models carry
   non-commercial, AGPL or vendor terms: 7 of 22 stage-3 resources are REJECTED — LICENSE (for example SMPL, FLAME,
@@ -272,7 +274,14 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     the fit. The two left: e2e-03 `reach` collar 2.25 % and e2e-02 `sit` inner layer through outer 2.07 %, limit
     2 % ([garment-regressions.json](physics/benchmarks/garment-regressions.json)). With foot anchors, no P check
     fails on the four e2e bodies ([feet.json](physics/benchmarks/feet.json)).
-  - Part III: not started; it needs the owner's approval. Parts IV–VI: planned.
+  - Part III: implemented as an opt-in deformation engine (`src/engines/deformation/`, manifest version 0.1.0),
+    disabled by default; production skinning unchanged. With its default correctives C10 passes on the three e2e
+    bodies in Blender's own measure (18, 20, 18 → 24 of 24) and on 14 of 16 bodies in the mirror; the Part II gate
+    with the corrected body keeps C5 at the same two failures (e2e-02 `sit` layer worse in degree, 2.07 % → 2.90 %).
+    The correction is repeatable but not continuous in the pose (jumps up to 22 mm between nearby poses; criterion H1
+    fails, fix handed to Part IV, [deformation/TEMPORAL.md](deformation/TEMPORAL.md)).
+    Partial against its acceptance criteria ([deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md)).
+    Parts IV–VI: planned.
   - **Physics is disabled by default.** The garment mode defaults to `disabled`, and production use is refused while
     `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false (`src/engines/physics/garment/modes.ts`). No production stage
     calls the engine.
@@ -281,7 +290,8 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     `src/engines/character/locomotion.ts`, `src/engines/character/foot-contact.ts`).
   - Tests: `tests/physics.test.ts`, `tests/physics-sim.test.ts`, `tests/physics-garment.test.ts`,
     `tests/physics-garment-pipeline.test.ts`, `tests/physics-garment-regressions.test.ts`,
-    `tests/physics-equipment.test.ts`, `tests/physics-feet.test.ts`.
+    `tests/physics-equipment.test.ts`, `tests/physics-feet.test.ts`, `tests/deformation-engine.test.ts`,
+    `tests/deformation-c10.test.ts`.
 - **Internal work.** Internal Stage III, Parts I–VI. Registry entries for physics and animation carry their Part:
   I 5, II 6, III 4, IV 17, V 9, VI 7 resources. Part III includes one stage 3 entry, `blender-human-base-meshes`.
 - **Registry resources.** 32: 3 AA, 1 DV, 2 PF, 13 RE, 9 RL, 3 RT, 1 NR. Key: Rapier 0.21.0 (AA, Apache-2.0, the
@@ -446,8 +456,10 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
 
 1. **Finish Stage III Part II reporting** (global stage 4). The two remaining C5 failures stay reported as
    failures. No threshold changes.
-2. **Stage III Part III only after the owner approves it.** It is not started. The skinning mode for the
-   correctives is the owner's choice ([physics/ROADMAP.md](physics/ROADMAP.md)).
+2. **Stage III Part III is implemented as opt-in and partial.** Open items are in
+   [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md): the two C5 failures, the
+   temporal continuity of the solver correctives, and the production use of corrected positions (Part VI). Production
+   skinning stays as it is until the owner decides.
 3. **Future stages stay prepared, not implemented.** The 30 downloaded resources stay in the git-ignored cache,
    outside `src/` and `package.json`, until their stage starts.
 
@@ -456,7 +468,7 @@ Decisions open for the owner, from the sources above:
 | Decision | Stage | Where |
 | --- | --- | --- |
 | C7, C11, C15 (material quality, close-up quality, human review) and the Stage 2 freeze | 3 | [STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md) |
-| Approval of Stage III Part III, and the skinning mode for correctives | 4 | [physics/ROADMAP.md](physics/ROADMAP.md) |
+| Acceptance of Stage III Part III; whether production ever uses the deformation engine's positions, and on which skinning (DQS is the engine's corrective base; production skinning unchanged) | 4 | [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md), [deformation/adr/ADR-016-skinning.md](deformation/adr/ADR-016-skinning.md) |
 | Move the Blender pin from 5.0.1 to the 5.2 LTS line (needs a parity re-baseline) | 2 | [registry.json](resources/registry.json), entry `blender-cycles` |
 | Which local model the Stage 7 engines use | 7 | [registry.json](resources/registry.json), entries `llama-cpp`, `qwen2-5-1-5b-instruct-gguf` |
 

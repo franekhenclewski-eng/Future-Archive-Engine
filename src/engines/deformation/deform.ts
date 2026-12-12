@@ -1,0 +1,263 @@
+/**
+ * The deformation pipeline (Stage III Part III): skinning, then the corrective stack, for one body and one pose.
+ *
+ *   bind positions ──skinning (config.skinning)──▶ skinned ──corrective 1──▶ … ──corrective n──▶ deformed
+ *
+ * Every corrective is a pure function of the body, the pose and its options (pose-space also of the model it is given),
+ * identified by id and version; a config that names a version this build does not have, an option the corrective does
+ * not know or an option value of the wrong kind is refused rather than silently reinterpreted. The fingerprint hashes
+ * the options a config sets, not the defaults: a corrective's defaults belong to its version, so changing one needs a
+ * version bump. The content of a pose-space model is in the run fingerprint (run.ts). Per-vertex skinning rotations (the
+ * normalised blended dual quaternion rotation) are given to every corrective that needs the orientation skinning
+ * gives the surface; for 'linear' skinning they are the same DQS rotations (LBS has no per-vertex rotation of its own).
+ */
+import { DeformationConfigSchema, type CorrectiveDiagnostics, type CorrectiveSpec, type DeformationConfig, type DeformationConfigInput, type PoseDeformation } from './contracts.js';
+import { bodyIdentity, type BodyIdentity } from './fingerprint.js';
+import { boneDualQuaternions, deformMatrices, skinDualQuaternion, skinHybrid, skinLinear, vertexRotations, type SkinRig, type SkinWeights } from './skinning.js';
+import { meshTopology, partOfBone, type BodyPart, type MeshTopology } from './topology.js';
+import { selfIntersectingPairs } from './tri-intersect.js';
+import { invert4, mul4, rotation3Normalized } from './math.js';
+import { DEFAULT_TENSION_RELAX, TENSION_RELAX_ID, TENSION_RELAX_VERSION, tensionRelax, type TensionRelaxOptions } from './correctives/tension-relax.js';
+import { CONTACT_ID, CONTACT_VERSION, DEFAULT_CONTACT, resolveContacts, type ContactOptions } from './correctives/contact.js';
+import { POSE_SPACE_ID, POSE_SPACE_VERSION, evaluatePoseSpace, type PoseSpaceModel } from './correctives/pose-space.js';
+
+/** A body as the engine needs it: rig, weights, bind positions, faces and each vertex's dominant bone. */
+export interface DeformationBody {
+  rig: SkinRig;
+  weights: SkinWeights;
+  bind: Float64Array;
+  faces: number[][];
+  labels: readonly string[];
+}
+
+export interface PreparedBody {
+  body: DeformationBody;
+  topo: MeshTopology;
+  parts: BodyPart[];
+  /** "i,j" keys of triangle pairs that intersect in the bind pose */
+  bindPairs: Set<string>;
+  /** rig bone index of each polygon face's dominant bone (most common vertex label, ties to the alphabetically first, as C10) */
+  faceBone: Int32Array;
+  identity: BodyIdentity;
+}
+
+/** Dominant bone of each face, as the C10 measure picks it. */
+function faceBones(faces: readonly (readonly number[])[], labels: readonly string[], bones: readonly string[]): Int32Array {
+  const index = new Map(bones.map((b, i) => [b, i] as [string, number]));
+  return Int32Array.from(
+    faces.map((f) => {
+      const count = new Map<string, number>();
+      for (const v of f) count.set(labels[v], (count.get(labels[v]) ?? 0) + 1);
+      const names = [...count.keys()].sort();
+      let best = names[0];
+      for (const n of names) if ((count.get(n) ?? 0) > (count.get(best) ?? 0)) best = n;
+      const i = index.get(best);
+      if (i === undefined) throw new Error(`deformation: label ${best} is not a bone of the rig`);
+      return i;
+    }),
+  );
+}
+
+/** Each face's expected rotation in a pose: the normalised rotation of its dominant bone's pose · rest⁻¹ (9 per face). */
+export function faceRotations(prepared: PreparedBody, boneMatrices: ArrayLike<number>): Float64Array {
+  const { rig } = prepared.body;
+  const byBone = new Map<number, number[]>();
+  const out = new Float64Array(prepared.faceBone.length * 9);
+  prepared.faceBone.forEach((b, k) => {
+    let R = byBone.get(b);
+    if (!R) {
+      const D = mul4(Array.prototype.slice.call(boneMatrices, b * 16, b * 16 + 16), invert4(Array.prototype.slice.call(rig.rest, b * 16, b * 16 + 16)));
+      R = Array.from(rotation3Normalized(D));
+      byBone.set(b, R);
+    }
+    out.set(R, k * 9);
+  });
+  return out;
+}
+
+export function prepareBody(body: DeformationBody): PreparedBody {
+  const nv = body.bind.length / 3;
+  if (body.labels.length !== nv) throw new Error(`deformation: ${body.labels.length} labels for ${nv} vertices`);
+  const topo = meshTopology(nv, body.faces);
+  return {
+    body,
+    topo,
+    parts: body.labels.map(partOfBone),
+    bindPairs: new Set(selfIntersectingPairs(body.bind, topo.tris).map(([a, b]) => `${a},${b}`)),
+    faceBone: faceBones(body.faces, body.labels, body.rig.bones),
+    identity: bodyIdentity(body.bind, body.faces, body.weights, body.rig, body.labels),
+  };
+}
+
+/** Context a corrective runs in. */
+export interface CorrectiveContext {
+  prepared: PreparedBody;
+  boneMatrices: ArrayLike<number>;
+  /** skinned positions before any corrective */
+  skinned: Float64Array;
+  rotations: Float64Array;
+  /** trained pose-space models by name (pose-space corrective only) */
+  models: Readonly<Record<string, PoseSpaceModel>>;
+}
+
+interface CorrectiveRun {
+  positions: Float64Array;
+  detail: Record<string, unknown>;
+  outOfRange?: string[];
+}
+
+interface CorrectiveImpl {
+  version: string;
+  defaults: Record<string, unknown>;
+  run(ctx: CorrectiveContext, input: Float64Array, options: Record<string, unknown>): CorrectiveRun;
+}
+
+/** The correctives this build implements. */
+export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
+  [TENSION_RELAX_ID]: {
+    version: TENSION_RELAX_VERSION,
+    defaults: { ...DEFAULT_TENSION_RELAX },
+    run(ctx, input, options) {
+      const r = tensionRelax(ctx.prepared.topo, ctx.prepared.body.bind, input, ctx.rotations, ctx.prepared.body.labels, options as unknown as TensionRelaxOptions);
+      return { positions: r.positions, detail: { activeVertices: r.activeVertices, guardRoundsUsed: r.guardRoundsUsed, guardViolations: r.guardViolations } };
+    },
+  },
+  [CONTACT_ID]: {
+    version: CONTACT_VERSION,
+    defaults: { ...DEFAULT_CONTACT },
+    run(ctx, input, options) {
+      const c = resolveContacts(
+        ctx.prepared.topo,
+        ctx.prepared.body.bind,
+        input,
+        ctx.rotations,
+        ctx.prepared.parts,
+        ctx.prepared.bindPairs,
+        options as unknown as ContactOptions,
+        faceRotations(ctx.prepared, ctx.boneMatrices),
+      );
+      return {
+        positions: c.positions,
+        detail: {
+          pairsBefore: c.pairsBefore,
+          pairsAfter: c.pairsAfter,
+          iterations: c.iterations,
+          stop: c.stop,
+          byParts: c.byParts,
+          clusterSteps: c.steps.length,
+          acceptedSteps: c.steps.filter((s) => s.accepted).length,
+        },
+      };
+    },
+  },
+  [POSE_SPACE_ID]: {
+    version: POSE_SPACE_VERSION,
+    defaults: { model: '' },
+    run(ctx, input, options) {
+      const name = String(options.model ?? '');
+      const model = ctx.models[name];
+      if (!model) throw new Error(`deformation: pose-space model "${name}" is not loaded`);
+      // a pose-space model stores per-vertex corrections of one body: another mesh or another body shape is unsupported
+      const id = ctx.prepared.identity;
+      if (model.body.topology !== id.topology) throw new Error(`deformation: pose-space model "${name}" was trained on another mesh (topology ${model.body.topology}, this body ${id.topology})`);
+      if (model.body.bind !== id.bind)
+        throw new Error(
+          `deformation: pose-space model "${name}" was trained on another body shape (bind ${model.body.bind}, this body ${id.bind}); a pose-space model is valid only for the body it was trained on`,
+        );
+      const r = evaluatePoseSpace(model, ctx.prepared.body.rig, ctx.boneMatrices, ctx.rotations, input);
+      return { positions: r.positions, detail: { model: name, regions: r.regions }, outOfRange: r.outOfRange };
+    },
+  },
+};
+
+/** The default corrective stack: tension relaxation, then skin contact. */
+export const DEFAULT_CORRECTIVES: CorrectiveSpec[] = [
+  { id: TENSION_RELAX_ID, version: TENSION_RELAX_VERSION, enabled: true, options: {} },
+  { id: CONTACT_ID, version: CONTACT_VERSION, enabled: true, options: {} },
+];
+
+/** Parse a config; without `correctives` the default stack is used (an explicit empty list means none). */
+export function deformationConfig(input: DeformationConfigInput = {}): DeformationConfig {
+  const parsed = DeformationConfigSchema.parse(input);
+  if (input.correctives === undefined) parsed.correctives = DEFAULT_CORRECTIVES.map((c) => ({ ...c, options: {} }));
+  for (const c of parsed.correctives) resolvedOptions(c);
+  return parsed;
+}
+
+const optionKind = (x: unknown): string => (Array.isArray(x) ? 'array' : x === null ? 'null' : typeof x);
+
+/**
+ * The options a corrective runs with: its defaults overridden by the spec. Unknown ids, versions and options throw, and
+ * so does a value of another kind than the option's default (a number for a number, a string for a string, an array for
+ * an array; numbers must be finite), so a config that would be silently misread is refused.
+ */
+export function resolvedOptions(spec: CorrectiveSpec): Record<string, unknown> {
+  const impl = CORRECTIVES[spec.id];
+  if (!impl) throw new Error(`deformation: unknown corrective "${spec.id}" (${Object.keys(CORRECTIVES).join(', ')})`);
+  if (spec.version !== impl.version) throw new Error(`deformation: corrective ${spec.id}@${spec.version} is not available (this build has ${impl.version})`);
+  for (const [k, v] of Object.entries(spec.options)) {
+    if (!(k in impl.defaults)) throw new Error(`deformation: corrective ${spec.id} has no option "${k}"`);
+    const want = optionKind(impl.defaults[k]);
+    if (optionKind(v) !== want || (typeof v === 'number' && !Number.isFinite(v)))
+      throw new Error(`deformation: option ${spec.id}.${k} must be a${want === 'array' ? 'n' : ''} ${want === 'number' ? 'finite number' : want}`);
+  }
+  return { ...impl.defaults, ...spec.options };
+}
+
+/** Per-vertex DQS share for hybrid skinning (1 = DQS), by body part. */
+export function hybridAlpha(prepared: PreparedBody, config: DeformationConfig): Float64Array {
+  return Float64Array.from(prepared.parts, (p) => config.hybridByPart[p] ?? config.hybridDefault);
+}
+
+/** Skinned positions for a pose under the config's skinning mode, and the per-vertex skinning rotations. */
+export function skinPose(prepared: PreparedBody, config: DeformationConfig, boneMatrices: ArrayLike<number>): { skinned: Float64Array; rotations: Float64Array } {
+  const { rig, weights, bind } = prepared.body;
+  const dq = boneDualQuaternions(rig, boneMatrices);
+  const rotations = vertexRotations(weights, dq, bind.length / 3);
+  let skinned: Float64Array;
+  if (config.skinning === 'dual-quaternion') skinned = skinDualQuaternion(bind, weights, dq);
+  else if (config.skinning === 'linear') skinned = skinLinear(bind, weights, deformMatrices(rig, boneMatrices));
+  else skinned = skinHybrid(skinLinear(bind, weights, deformMatrices(rig, boneMatrices)), skinDualQuaternion(bind, weights, dq), hybridAlpha(prepared, config));
+  return { skinned, rotations };
+}
+
+function displacement(a: Float64Array, b: Float64Array): { moved: number; max: number; mean: number } {
+  let moved = 0,
+    max = 0,
+    sum = 0;
+  for (let v = 0; v < a.length / 3; v++) {
+    const d = Math.hypot(a[v * 3] - b[v * 3], a[v * 3 + 1] - b[v * 3 + 1], a[v * 3 + 2] - b[v * 3 + 2]);
+    if (d > 0) {
+      moved++;
+      sum += d;
+      if (d > max) max = d;
+    }
+  }
+  return { moved, max, mean: moved ? sum / moved : 0 };
+}
+
+/** Deform one pose: skinning, then each enabled corrective in order, with per-corrective diagnostics. */
+export function deformPose(
+  prepared: PreparedBody,
+  config: DeformationConfig,
+  pose: { name: string; boneMatrices: ArrayLike<number> },
+  models: Readonly<Record<string, PoseSpaceModel>> = {},
+): PoseDeformation {
+  const { skinned, rotations } = skinPose(prepared, config, pose.boneMatrices);
+  const ctx: CorrectiveContext = { prepared, boneMatrices: pose.boneMatrices, skinned, rotations, models };
+  let X = skinned;
+  const diagnostics: CorrectiveDiagnostics[] = [];
+  const outOfRange: string[] = [];
+  for (const spec of config.correctives) {
+    if (!spec.enabled) continue;
+    const options = resolvedOptions(spec);
+    const t0 = performance.now();
+    const r = CORRECTIVES[spec.id].run(ctx, X, options);
+    const ms = performance.now() - t0;
+    const d = displacement(X, r.positions);
+    diagnostics.push({ id: spec.id, version: spec.version, movedVertices: d.moved, maxDisplacement: d.max, meanDisplacement: d.mean, detail: r.detail, ms });
+    if (r.outOfRange) outOfRange.push(...r.outOfRange.map((f) => `${spec.id}:${f}`));
+    X = r.positions;
+  }
+  return { pose: pose.name, positions: X, correctives: diagnostics, maxCorrection: displacement(skinned, X).max, outOfRange };
+}

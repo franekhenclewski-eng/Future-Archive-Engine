@@ -1,0 +1,452 @@
+[
+ {
+  "id": "e2e-01-standard",
+  "vertices": 13380,
+  "polygons": 13378,
+  "bones": 163,
+  "maxInfluences": 9,
+  "repeats": 3,
+  "prepareMs": 452,
+  "memoryMb": {
+   "prepareHeap": 83,
+   "prepareArrayBuffers": 1.7,
+   "afterPosesRss": 521.2
+  },
+  "perPose": [
+   {
+    "pose": "P0",
+    "skinningMs": {
+     "linear": 9.3,
+     "dual-quaternion": 4.33
+    },
+    "stackMs": {
+     "skinning only": 13.05,
+     "tension-relax": 77.64,
+     "skin-contact": 2592.5,
+     "tension-relax + skin-contact (default)": 2457.97
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 79,
+      "moved": 86
+     },
+     {
+      "id": "skin-contact",
+      "ms": 2533.3,
+      "moved": 336
+     }
+    ]
+   },
+   {
+    "pose": "sit",
+    "skinningMs": {
+     "linear": 9.5,
+     "dual-quaternion": 5.03
+    },
+    "stackMs": {
+     "skinning only": 3.49,
+     "tension-relax": 48.36,
+     "skin-contact": 7295.56,
+     "tension-relax + skin-contact (default)": 7116.76
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 62.7,
+      "moved": 418
+     },
+     {
+      "id": "skin-contact",
+      "ms": 6345.3,
+      "moved": 722
+     }
+    ]
+   },
+   {
+    "pose": "overhead",
+    "skinningMs": {
+     "linear": 5,
+     "dual-quaternion": 3.19
+    },
+    "stackMs": {
+     "skinning only": 3.48,
+     "tension-relax": 18.49,
+     "skin-contact": 4924.61,
+     "tension-relax + skin-contact (default)": 5560.97
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 18.8,
+      "moved": 0
+     },
+     {
+      "id": "skin-contact",
+      "ms": 5932.5,
+      "moved": 355
+     }
+    ]
+   }
+  ],
+  "density": [
+   {
+    "level": 0,
+    "vertices": 13380,
+    "polygons": 13378,
+    "skinningMs": 5.03,
+    "stackMs": 7116.76,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 62.7,
+      "moved": 418
+     },
+     {
+      "id": "skin-contact",
+      "ms": 6345.3,
+      "moved": 722
+     }
+    ]
+   },
+   {
+    "level": 1,
+    "vertices": 53514,
+    "polygons": 53512,
+    "prepareMs": 3047.3,
+    "skinningMs": 13.23,
+    "stackMs": 48836.5,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 282.7,
+      "moved": 1323,
+      "activeVertices": 1323,
+      "guardRoundsUsed": 5,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "ms": 48539.3,
+      "moved": 955,
+      "pairsBefore": 635,
+      "pairsAfter": 462,
+      "iterations": 8,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 85,
+       "leg.R / pelvis": 45,
+       "pelvis / pelvis": 18,
+       "leg.R / leg.R": 12,
+       "hand.L / hand.L": 418,
+       "leg.L / pelvis": 45,
+       "leg.L / leg.L": 12
+      },
+      "clusterSteps": 131,
+      "acceptedSteps": 27
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "e2e-02-tall-heavy",
+  "vertices": 13380,
+  "polygons": 13378,
+  "bones": 163,
+  "maxInfluences": 9,
+  "repeats": 3,
+  "prepareMs": 344.2,
+  "memoryMb": {
+   "prepareHeap": 66.1,
+   "prepareArrayBuffers": -9.2,
+   "afterPosesRss": 538.3
+  },
+  "perPose": [
+   {
+    "pose": "P0",
+    "skinningMs": {
+     "linear": 5.93,
+     "dual-quaternion": 7.64
+    },
+    "stackMs": {
+     "skinning only": 5.39,
+     "tension-relax": 96.04,
+     "skin-contact": 2547.69,
+     "tension-relax + skin-contact (default)": 2560.44
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 46.3,
+      "moved": 128
+     },
+     {
+      "id": "skin-contact",
+      "ms": 2441.8,
+      "moved": 372
+     }
+    ]
+   },
+   {
+    "pose": "sit",
+    "skinningMs": {
+     "linear": 3.75,
+     "dual-quaternion": 4.33
+    },
+    "stackMs": {
+     "skinning only": 4.19,
+     "tension-relax": 21.14,
+     "skin-contact": 6691.65,
+     "tension-relax + skin-contact (default)": 6990.24
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 20.8,
+      "moved": 424
+     },
+     {
+      "id": "skin-contact",
+      "ms": 7068.5,
+      "moved": 626
+     }
+    ]
+   },
+   {
+    "pose": "overhead",
+    "skinningMs": {
+     "linear": 5,
+     "dual-quaternion": 5.24
+    },
+    "stackMs": {
+     "skinning only": 6.56,
+     "tension-relax": 27.11,
+     "skin-contact": 2367.23,
+     "tension-relax + skin-contact (default)": 2209.74
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 19.2,
+      "moved": 0
+     },
+     {
+      "id": "skin-contact",
+      "ms": 2000.3,
+      "moved": 243
+     }
+    ]
+   }
+  ],
+  "density": [
+   {
+    "level": 0,
+    "vertices": 13380,
+    "polygons": 13378,
+    "skinningMs": 4.33,
+    "stackMs": 6990.24,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 20.8,
+      "moved": 424
+     },
+     {
+      "id": "skin-contact",
+      "ms": 7068.5,
+      "moved": 626
+     }
+    ]
+   },
+   {
+    "level": 1,
+    "vertices": 53514,
+    "polygons": 53512,
+    "prepareMs": 3276.5,
+    "skinningMs": 16.28,
+    "stackMs": 38476,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 143.8,
+      "moved": 1399,
+      "activeVertices": 1399,
+      "guardRoundsUsed": 3,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "ms": 38313.9,
+      "moved": 978,
+      "pairsBefore": 713,
+      "pairsAfter": 620,
+      "iterations": 5,
+      "stop": "no-improving-step",
+      "byParts": {
+       "hand.R / hand.R": 85,
+       "leg.R / leg.R": 36,
+       "leg.R / pelvis": 67,
+       "pelvis / pelvis": 6,
+       "hand.L / hand.L": 416,
+       "leg.L / leg.L": 36,
+       "leg.L / pelvis": 67
+      },
+      "clusterSteps": 110,
+      "acceptedSteps": 20
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "e2e-03-senior-petite",
+  "vertices": 13380,
+  "polygons": 13378,
+  "bones": 163,
+  "maxInfluences": 9,
+  "repeats": 3,
+  "prepareMs": 300.7,
+  "memoryMb": {
+   "prepareHeap": 87.3,
+   "prepareArrayBuffers": -9.2,
+   "afterPosesRss": 586.2
+  },
+  "perPose": [
+   {
+    "pose": "P0",
+    "skinningMs": {
+     "linear": 3.67,
+     "dual-quaternion": 3.08
+    },
+    "stackMs": {
+     "skinning only": 3.46,
+     "tension-relax": 49.38,
+     "skin-contact": 2100.81,
+     "tension-relax + skin-contact (default)": 2113.88
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 50.6,
+      "moved": 87
+     },
+     {
+      "id": "skin-contact",
+      "ms": 2135.5,
+      "moved": 460
+     }
+    ]
+   },
+   {
+    "pose": "sit",
+    "skinningMs": {
+     "linear": 3.22,
+     "dual-quaternion": 3.02
+    },
+    "stackMs": {
+     "skinning only": 3.54,
+     "tension-relax": 45.53,
+     "skin-contact": 3829.65,
+     "tension-relax + skin-contact (default)": 3904.44
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 49.5,
+      "moved": 408
+     },
+     {
+      "id": "skin-contact",
+      "ms": 3905.6,
+      "moved": 822
+     }
+    ]
+   },
+   {
+    "pose": "overhead",
+    "skinningMs": {
+     "linear": 3.44,
+     "dual-quaternion": 4.2
+    },
+    "stackMs": {
+     "skinning only": 4.36,
+     "tension-relax": 17.74,
+     "skin-contact": 2817.31,
+     "tension-relax + skin-contact (default)": 2837.2
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 17.6,
+      "moved": 0
+     },
+     {
+      "id": "skin-contact",
+      "ms": 2933.5,
+      "moved": 380
+     }
+    ]
+   }
+  ],
+  "density": [
+   {
+    "level": 0,
+    "vertices": 13380,
+    "polygons": 13378,
+    "skinningMs": 3.02,
+    "stackMs": 3904.44,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 49.5,
+      "moved": 408
+     },
+     {
+      "id": "skin-contact",
+      "ms": 3905.6,
+      "moved": 822
+     }
+    ]
+   },
+   {
+    "level": 1,
+    "vertices": 53514,
+    "polygons": 53512,
+    "prepareMs": 2480.1,
+    "skinningMs": 13.34,
+    "stackMs": 33903.3,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 185.1,
+      "moved": 1271,
+      "activeVertices": 1271,
+      "guardRoundsUsed": 6,
+      "guardViolations": 0
+     },
+     {
+      "id": "skin-contact",
+      "ms": 33700.1,
+      "moved": 1123,
+      "pairsBefore": 797,
+      "pairsAfter": 545,
+      "iterations": 4,
+      "stop": "no-improving-step",
+      "byParts": {
+       "arm.R / torso": 86,
+       "hand.R / hand.R": 81,
+       "pelvis / pelvis": 28,
+       "leg.R / leg.R": 49,
+       "arm.L / torso": 86,
+       "hand.L / hand.L": 418,
+       "leg.L / leg.L": 49
+      },
+      "clusterSteps": 118,
+      "acceptedSteps": 21
+     }
+    ]
+   }
+  ]
+ }
+]

@@ -1,0 +1,765 @@
+# Corrective stack (Stage III Part III)
+
+The deformation engine deforms a body in two steps: skinning, then a stack of correctives applied in order. This
+document describes the three correctives the code implements, as the code implements them: what each one corrects,
+its algorithm, its options and their defaults, its guards, its diagnostics, its determinism, its cost and its
+limitations. It reports no measured results of its own. It quotes two: why `skin-contact` holds its edge ratio range
+per body part, from [ADR-017](adr/ADR-017-solver-correctives.md), and the `guardViolations` of `tension-relax` in the
+stored C10 runs, from [benchmarks/c10.json](benchmarks/c10.json). Results are in
+[C10_DIAGNOSIS.md](C10_DIAGNOSIS.md),
+[MORPHOLOGY.md](MORPHOLOGY.md), [POSE_SPACE.md](POSE_SPACE.md), [TEMPORAL.md](TEMPORAL.md) and
+[PART2_INTEGRATION.md](PART2_INTEGRATION.md).
+
+The engine is opt-in and disabled by default ([FEATURE_FLAGS.md](FEATURE_FLAGS.md)). No production stage calls it,
+and production skinning is unchanged. C10, C5 and Stage 2 are not accepted or resolved by anything described here.
+
+- Code: `src/engines/deformation/deform.ts` (`CORRECTIVES`, `DEFAULT_CORRECTIVES`, `deformationConfig`,
+  `resolvedOptions`, `prepareBody`, `faceRotations`, `deformPose`),
+  `src/engines/deformation/correctives/tension-relax.ts`, `src/engines/deformation/correctives/contact.ts`,
+  `src/engines/deformation/correctives/pose-space.ts`, `src/engines/deformation/topology.ts` (`BODY_PARTS`,
+  `partOfBone`, `meshTopology`, `umbrellaLaplacian`), `src/engines/deformation/tri-intersect.ts`,
+  `src/engines/deformation/rbf.ts`, `src/engines/deformation/fk.ts`, `src/cli/deformation.ts`.
+- Tests: `tests/deformation-engine.test.ts`, describes "deformation engine: geometry and correctives",
+  "deformation engine: kinematics and RBF" and "deformation engine: pose-space model files". `tests/deformation-c10.test.ts` needs a rig export of a generated body and
+  is skipped where none exists, which includes CI.
+- Decision records: [adr/ADR-017-solver-correctives.md](adr/ADR-017-solver-correctives.md) (tension relaxation and
+  skin contact), [adr/ADR-018-pose-space.md](adr/ADR-018-pose-space.md) (pose-space correctives),
+  [adr/ADR-022-anatomy-and-soft-tissue.md](adr/ADR-022-anatomy-and-soft-tissue.md) (joint correction and soft tissue
+  as space constraints on the skin, no muscle simulation).
+
+## The stack
+
+`deformPose()` skins the pose with the configuration's skinning mode, then runs every enabled corrective of
+`config.correctives` in list order. Each corrective receives the positions the one before it returned (the skinned
+positions for the first) and returns new positions.
+
+```
+bind ──skinning──▶ skinned ──tension-relax──▶ ──skin-contact──▶ deformed        (the default stack)
+```
+
+| id | version | in `DEFAULT_CORRECTIVES` | file | what it corrects |
+| --- | --- | --- | --- | --- |
+| `tension-relax` | 1.0.0 | yes, first | `correctives/tension-relax.ts` | over-stretched and crushed skin at the hip and lower spine |
+| `skin-contact` | 1.0.0 | yes, second | `correctives/contact.ts` | skin pushed through skin, between body parts and inside one part (finger against finger) |
+| `pose-space` | 1.0.0 | no | `correctives/pose-space.ts` | a smooth approximation of the two above, interpolated from training poses |
+
+All three are at version 1.0.0.
+
+### What a corrective is
+
+A corrective has two halves: the spec a configuration names, and the implementation this build registers.
+
+**The spec** (`CorrectiveSpecSchema`, `src/engines/deformation/contracts.ts`), one entry of `config.correctives`:
+
+| field | type | default | meaning |
+| --- | --- | --- | --- |
+| `id` | string, not empty | none | which corrective: a key of `CORRECTIVES` |
+| `version` | string, not empty | none | must equal the version this build implements |
+| `enabled` | boolean | `true` | `false` skips it in `deformPose()` and leaves it out of the fingerprint |
+| `options` | object | `{}` | overrides of the corrective's defaults; part of the fingerprint as given |
+
+**The implementation** (`CorrectiveImpl` and the registry `CORRECTIVES`, `src/engines/deformation/deform.ts`):
+
+| member | meaning |
+| --- | --- |
+| `version` | the one version this build has (`TENSION_RELAX_VERSION`, `CONTACT_VERSION`, `POSE_SPACE_VERSION`) |
+| `defaults` | every option the corrective accepts, with its default value (`DEFAULT_TENSION_RELAX`, `DEFAULT_CONTACT`, `{ model: '' }`) |
+| `run(ctx, input, options)` | returns `positions` (3 per vertex), `detail` (corrective-specific diagnostics) and optionally `outOfRange` (strings) |
+
+`input` is the output of the corrective before it, or the skinned positions for the first. `ctx` is the
+`CorrectiveContext` (below). `options` is the merge of `defaults` and the spec's `options`.
+
+**Per pose,** `deformPose()` turns each run into a `CorrectiveDiagnostics` entry: `id`, `version`, `movedVertices`,
+`maxDisplacement`, `meanDisplacement` (m, against the corrective's own input), `detail` as the corrective returned it,
+and `ms`. The `detail` keys of each corrective are listed in its section below.
+
+### Configuration
+
+- `deformationConfig()` without `correctives` uses the default stack. An explicit empty list means no corrective.
+- `resolvedOptions()` checks every spec when the configuration is parsed and again before the corrective runs. It
+  refuses an id that is not in `CORRECTIVES` ("unknown corrective"), a version other than the one this build has ("is
+  not available") and an option name that is not a key of the corrective's defaults ("has no option").
+- It checks the kind of each option value against the kind of its default: a number for a number (and finite), a
+  string for a string, an array for an array ("must be a …"). It does not check ranges, the contents of a string or
+  the elements of an array: the corrective receives `{ ...defaults, ...options }`, cast to its options type.
+- A spec with `enabled: false` is skipped and is not in the fingerprint.
+- The configuration fingerprint (`configFingerprint()`, `fingerprint.ts`) holds each enabled corrective's id, version
+  and the options the spec sets, not the defaults ([CACHE.md](CACHE.md)).
+- No corrective reads `config.quality` or the run mode. `run --mode preview` runs the same corrective settings as
+  `run --mode validation`.
+- Nothing refuses the same id twice in one list; each entry runs in turn.
+
+Test "configs refuse unknown correctives, versions, options and option values of the wrong kind, and fingerprint what matters" checks the three
+refusals, the default stack, the empty stack and which changes give another fingerprint. No test covers the kind
+check.
+
+### What a corrective is given
+
+`CorrectiveContext` (`deform.ts`):
+
+| field | content |
+| --- | --- |
+| `prepared` | the body (rig, weights, bind positions, faces, the dominant-bone label of every vertex) with its topology, the body part of every vertex, the triangle pairs that intersect in the bind pose, the dominant bone of every face and the body's identity hashes |
+| `boneMatrices` | the pose's armature-space bone matrices, 16 per bone |
+| `skinned` | the skinned positions, before any corrective |
+| `rotations` | the per-vertex skinning rotation, 3×3: the rotation of the vertex's blended dual quaternion (`vertexRotations()`, `src/engines/deformation/skinning.ts`). `skinPose()` computes it this way for every skinning mode, `linear` and `hybrid` included |
+| `models` | the loaded pose-space models, by name |
+
+`skinned` is in the context, but none of the three correctives reads it: each works on its `input`.
+
+The C10 reference body is not in this context. C10 compares the generated body with an unproportioned reference body.
+The engine reads the reference body only on the measurement side: `run` measures it with the C10 mirror, `bench` and
+`psd` compare against its C10 measures, `diagnose` measures it with the mirror, and `measure` re-measures it in
+Blender. No corrective reads it, its positions or its measures.
+
+### Diagnostics common to every corrective
+
+`deformPose()` records, per corrective and pose (`CorrectiveDiagnostics`, `src/engines/deformation/contracts.ts`):
+the number of vertices it moved, the largest and the mean displacement from its input (m; the mean is over the vertices
+it moved), its time (ms) and its own `detail`. Per pose it records `maxCorrection`, the largest distance of the final
+positions from the skinned ones, and `outOfRange`, the out-of-range reports of every corrective prefixed with its id.
+`run` writes them into `deformation.json` ([OUTPUT_CONTRACT.md](OUTPUT_CONTRACT.md)).
+
+### Choosing the stack on the command line
+
+`configFromArgs()` in `src/cli/deformation.ts`:
+
+| flags | stack |
+| --- | --- |
+| none, or `--correctives default` | `tension-relax`, `skin-contact` |
+| `--correctives none` | none: plain skinning |
+| `--correctives <id,id>` | the named correctives in the given order, taken from the default stack only; `pose-space` cannot be named here |
+| `--psd <model.json>` | appends `pose-space` with `model` set to the file's base name. Without `--correctives` (or with `default`) the list is empty before the append, so `--psd` alone runs `pose-space` alone. `--correctives tension-relax,skin-contact --psd <model.json>` runs all three (see the `pose-space` limitations on what that adds) |
+
+Options cannot be set on the command line, apart from `model`, which `--psd` sets. A caller sets them through
+`deformationConfig({ correctives: [{ id, version, options }] })`.
+
+## `tension-relax` 1.0.0
+
+**Problem.** Skinning concentrates a joint's motion on the few edges where the skin weights change fastest. Around the
+hip in a seated pose this over-stretches some edges and collapses the crease at the front of the hip (header of
+`tension-relax.ts`). The corrective re-solves the strained part of the surface so that its local shape is as close to
+the rest shape as the surrounding skinned surface allows. It is the joint correction of the stack (section
+"Anatomical joint correction and space constraints").
+
+### Algorithm
+
+`tensionRelax()`:
+
+1. **Strain.** Per vertex, the largest |ln(posed length / bind length)| over its edges (`vertexStrain()`). With
+   `strain: 'stretch'` only ln > 0 counts. Edges of length ≤ 1e-12 m in either state are skipped.
+2. **Mask.** Per vertex, smoothstep((strain − `strainLow`) / (`strainHigh` − `strainLow`)), a value in [0, 1].
+3. **Growth.** `rings` times, every vertex takes the largest of its own mask and `ringFalloff` × each neighbour's.
+4. **Scope.** The mask is set to 0 at every vertex whose dominant bone, without its `.L`/`.R` side, is not in `bones`.
+5. **Target.** The umbrella Laplacian of the bind positions: δ_v = x_v − the mean of its neighbours
+   (`umbrellaLaplacian()`, `topology.ts`). These are the rest-pose Laplacian coordinates (Sorkine et al. 2004, cited
+   in the file's header).
+6. **Regions and their range.** The vertices with mask > 0 are split into connected regions (mesh edges), numbered by
+   their lowest vertex. Each region gets a floor and a ceiling: the smallest and the largest posed / bind edge ratio
+   of the input over the edges of its vertices.
+7. **Solve.** `iterations` Jacobi sweeps, starting from the input positions p. Each sweep sets every masked vertex to
+   x_v ← (1 − m_v) p_v + m_v (mean of its neighbours' current positions + R_v δ_v), where R_v is the vertex's skinning
+   rotation. A vertex with mask 0 keeps its input position. The sweep count is fixed; there is no convergence test.
+8. **Guard.** After a solve, every edge of a region vertex that ends shorter than floor × bind length or longer than
+   ceiling × bind length (tolerance 1e-12) marks both its ends. If no edge does, or `guardRounds` rounds have run, it
+   stops. Otherwise the mask is halved at every marked vertex and at each of its neighbours (a vertex next to several
+   marked vertices is halved several times), in the last round the marked vertices are set to 0, and the solve is
+   repeated.
+
+In the bind pose every strain is 0 (or within rounding of 0), so with `strainLow` > 0 the mask is 0 and the output is the input. Test "tension
+relaxation leaves the rest pose and unstrained surfaces untouched" checks this, checks that a stretched row of a
+synthetic sheet switches the mask on with no guard violation and no wider edge-ratio range, and checks that nothing
+moves when no vertex's bone is in `bones`. Test "a pose with no correctives is plain skinning, and the bind pose needs
+no correction" checks that the default stack moves no vertex in the bind pose.
+
+### Options
+
+`DEFAULT_TENSION_RELAX`:
+
+| option | default | meaning |
+| --- | --- | --- |
+| `strainLow` | `Math.log(1.6)` | strain where the mask starts: an edge at 1.6 times, or (with `'both'`) 1/1.6 of, its bind length |
+| `strainHigh` | `Math.log(3)` | strain where the mask is full: 3 times, or 1/3 of, the bind length |
+| `rings` | 4 | rings the mask grows by |
+| `ringFalloff` | 0.75 | fraction of a neighbour's mask a vertex takes in one ring |
+| `iterations` | 120 | Jacobi sweeps per solve |
+| `strain` | `'both'` | `'both'`: stretch and compression drive the mask; `'stretch'`: stretch only |
+| `bones` | `['spine05', 'pelvis', 'upperleg01', 'root']` | dominant bones whose vertices may move, as base names (both sides) |
+| `guardRounds` | 6 | rounds in which the guard may halve the mask |
+
+### Guard: what it promises and what it does not
+
+The guard is a constraint on the corrective's own input. Within each mask region, no edge may end with a posed /
+bind ratio below the smallest or above the largest ratio that region had in the input. Every edge whose length can
+change touches a region vertex, and each region's range lies inside the whole mesh's range, so when the guard holds
+the whole mesh's smallest and largest edge ratio are not widened either.
+
+- It is not a hard guarantee. When `guardRounds` rounds have run, the result is returned as it is, and
+  `guardViolations` counts the vertices of edges still outside their region's range. A pose with `guardViolations`
+  above 0 has a region whose worst compression or worst stretch is worse than in the input.
+- The range is held per mask region, not per body part. A region that spans two body parts (the pelvis and a thigh,
+  for example) may give an edge of one part the extreme ratio the region had in the other part. Only the region's and
+  the whole mesh's extremes are held.
+- The regions are fixed from the first mask. A vertex whose mask a later round sets to 0 still belongs to its region
+  for the check.
+- It checks edge lengths only. `tension-relax` has no fold guard and no intersection guard.
+
+### Diagnostics
+
+`detail`: `activeVertices` (vertices with mask > 0 after the last round), `guardRoundsUsed`, `guardViolations`.
+`tensionRelax()` also returns the per-vertex mask and its own displacement figures; the registry does not pass them
+on.
+
+### Determinism and continuity
+
+- A Jacobi sweep reads only the previous sweep, so the result does not depend on the order vertices are visited.
+  Neighbour lists are sorted (`meshTopology()`), regions are numbered by their lowest vertex, and nothing is random.
+  Repeatability across machines has not been tested ([CACHE.md](CACHE.md)).
+- The mask is a continuous function of the pose (a smoothstep of a maximum of strains), so the corrective switches on
+  gradually. The guard is not continuous: whether a round halves the mask at a vertex is a yes-or-no decision, and the
+  split into regions depends on which vertices have a mask above 0. The header's sentence "Strain, mask and solve are
+  continuous in the pose" is true of those three steps, not of the corrective with its guard. Measured continuity:
+  [TEMPORAL.md](TEMPORAL.md).
+
+### Cost
+
+Per pose: a few passes over all edges (strain, `rings` growth passes, the Laplacian), then up to `guardRounds` + 1
+solves of `iterations` sweeps each over the masked vertices and their neighbours, with one guard pass over the region
+edges per solve. With the defaults that is at most 7 solves of 120 sweeps. It runs no intersection search.
+`npm run deformation -- perf` times it alone (stack `tension-relax`).
+
+### Limitations
+
+- It moves only vertices whose dominant bone is in `bones`: by default the hip and the lower spine. Every other joint
+  gets no relaxation.
+- The shape it restores is the body's own bind shape. It knows nothing else about anatomy: no muscle bulge, no skin
+  sliding over bone.
+- Each vertex's rest Laplacian is turned by the vertex's skinning rotation, not by a rotation fitted to its
+  neighbourhood. The Laplacian is uniform (no area or angle weights).
+- Its bone list and thresholds were chosen on the e2e bodies and are not derived from anatomy
+  ([ADR-017](adr/ADR-017-solver-correctives.md)).
+
+## `skin-contact` 1.0.0
+
+**Problem.** Skinning moves each body part rigidly about its joints and knows nothing about the neighbouring part. A
+hanging upper arm sinks into the ribcage, a flexed thigh into the lower belly, a finger into the next finger (header
+of `contact.ts`). Soft tissue flattens on contact instead. The corrective removes such interpenetration by stepping
+both surfaces into their own bodies. It is the space constraint of the stack.
+
+### What counts as a contact
+
+A contact pair is a pair of fan triangles of the body's polygons that share no vertex and intersect
+(`selfIntersectingPairs()`, `tri-intersect.ts`: Möller's interval-overlap triangle–triangle test in float64;
+coplanar pairs are not reported, touching counts), minus the pairs that already intersect in the bind pose
+(`prepared.bindPairs`), minus the pairs whose two triangles belong to one body part that is listed in `ignoreWithin`.
+A triangle's body part is that of its first vertex, unless its other two vertices share another part (`triPart()`).
+
+With `ignoreWithin` empty, the default, these are exactly the triangle pairs the C10 mirror counts as new
+intersections for the same positions: the same fan triangulation, the same intersection test and the same removal of
+bind-pose pairs (`prepareBody()`; `c10Topology()` and `measureC10Pose()` in `src/engines/deformation/c10-mirror.ts`).
+
+### Algorithm
+
+`resolveContacts()`:
+
+1. **Input ranges.** For each body part, the smallest and the largest posed / bind edge ratio of the input over the
+   edges touching that part. An edge counts for the parts of both its ends; edges with a bind length ≤ 1e-12 m are
+   skipped.
+2. **Pairs.** The contact pairs of the input. `pairsBefore` and `byParts` are counted here.
+3. **Iterations.** Up to `maxIterations` times, while pairs remain:
+   1. **Push field** (`pushField()`). For each pair, both ways round, and each vertex of one triangle: s is its signed
+      distance from the partner triangle's plane, along the partner's unit normal. The vertex is skipped if
+      s ≥ `margin`, if −s > `maxDepth`, or if its own (area-weighted) vertex normal and the partner's normal do not
+      face each other: their cosine must be at most `facingCos`. Otherwise its step points along its own inward
+      normal and is sized so that its distance along the partner's normal grows by `share` × (`margin` − s). A vertex
+      in several pairs keeps its largest step.
+   2. **Spread.** `smoothing` sweeps. A vertex without a step of its own takes the mean of its neighbours' steps once
+      any neighbour has one; a vertex with its own step keeps it.
+   3. **Clusters.** The vertices with a step are split into connected clusters, visited in order of their lowest
+      vertex.
+   4. **One step per cluster.** The local pairs of a cluster are the contact pairs with at least one triangle touching
+      it; a cluster without local pairs is skipped. The step is tried scaled by λ = 1, then 0.5, then 0.25 (fixed in
+      the code). For each λ, up to `maskRounds` + 1 attempts: apply the step to the cluster's vertices that are not
+      held, find the damaged vertices (next table), hold them (their step is dropped) and try again. If damage remains
+      after the last attempt, that λ is rejected. Otherwise the step is accepted only if the local pairs decrease. The
+      first accepted λ is applied, and the next cluster starts from the result.
+   5. **Stop.** If no cluster's step was accepted, it stops with `stop: 'no-improving-step'`. Otherwise all contact
+      pairs are counted again; if none is left, `stop` is `'resolved'`.
+4. If the iterations run out with pairs left, `stop` is `'max-iterations'`.
+
+When its input is the bind positions, every intersecting pair is a bind-pose pair, so there is no contact pair and
+nothing moves.
+
+**Damage tests** (`damagedVertices()`). They look at the vertices that move in the attempt and compare the state
+before the step (X), the attempt (Y), the corrective's input and the bind pose:
+
+| test | a vertex is damaged when |
+| --- | --- |
+| triangle fold | a triangle touching it is not folded in X and is folded in Y. Folded: the triangle's normal points more than 90° away from its bind normal turned by the sum of its three vertices' skinning rotations (`folded()`) |
+| polygon fold | a polygon touching it is not folded in X and is folded in Y. Folded: the C10 test, the polygon's fan-sum normal more than 90° away from its bind normal turned by the rotation of the polygon's dominant bone (`polygonFolded()`, rotations from `faceRotations()`) |
+| crushed edge | an edge of it got shorter and ends below `minEdgeRatio` of its length in X |
+| part range, compression | an edge of it got shorter and ends with a posed / bind ratio below the input minimum of the body part of either end |
+| compressed skin | an edge of it got shorter, ends below `compressionFloor` × its bind length and is more than `compressedShrink` shorter than in the input |
+| part range, stretch | an edge of it got longer and ends with a ratio above the input maximum of the body part of either end |
+| stretched skin | an edge of it got longer, ends above `stretchCeiling` × its bind length and is more than `stretchedGrow` longer than in the input |
+
+For a damaged edge, both ends are held if both move. The polygon test runs only when face rotations are given. The
+registry always gives them: `faceRotations(ctx.prepared, ctx.boneMatrices)`, one per polygon. A wrong count throws
+("face rotations").
+
+### Options
+
+`DEFAULT_CONTACT`:
+
+| option | default | meaning |
+| --- | --- | --- |
+| `margin` | `2e-4` | clearance, in m, a pushed vertex ends at in front of the partner's plane (0.2 mm) |
+| `share` | 0.5 | fraction of the gap each side's vertex closes |
+| `maxIterations` | 12 | iterations of push, spread and cluster steps |
+| `smoothing` | 3 | neighbour-averaging sweeps that spread a push |
+| `ignoreWithin` | `[]` | body parts (`BODY_PARTS`) whose internal contacts are ignored |
+| `facingCos` | -0.3 | a vertex is pushed only if the cosine between its normal and the partner's normal is at most this |
+| `maxDepth` | 0.06 | a vertex more than this far behind the partner's plane, in m, is not pushed |
+| `minEdgeRatio` | 0.5 | a step may not shorten an edge below this fraction of its length before the step |
+| `compressionFloor` | 0.5 | an edge below this fraction of its bind length counts as compressed |
+| `compressedShrink` | 0.05 | a compressed edge may end at most this fraction shorter than in the input |
+| `stretchCeiling` | 2 | an edge above this multiple of its bind length counts as stretched |
+| `stretchedGrow` | 0.05 | a stretched edge may end at most this fraction longer than in the input |
+| `maskRounds` | 4 | further attempts per λ, each with the damaged vertices of all earlier attempts held |
+
+### Guards: what follows from them
+
+All of these are relative to the corrective's own input:
+
+- No triangle and no polygon ends folded that was not folded in the input: each accepted step folds nothing that was
+  unfolded before it.
+- For every body part, no edge touching it ends outside the input's edge-ratio range for that part. So the whole
+  mesh's smallest and largest edge ratio are not widened.
+- A compressed edge ends at most `compressedShrink` shorter, a stretched edge at most `stretchedGrow` longer, than in
+  the input.
+- Every accepted step lowers the local pair count, and pairs between triangles away from the cluster do not change.
+  So the number of contact pairs never rises. Pairs that intersect in the bind pose, and pairs inside a part listed in
+  `ignoreWithin`, are not counted, so they are not covered.
+- `minEdgeRatio` is relative to the length before each step, not to the input. Over several accepted steps an edge
+  can shorten more than that; the part range still bounds it.
+
+**Why the range is per body part.** An edge's posed / bind ratio must stay inside the input ranges of both body parts
+its ends belong to: above the larger of their two minima and below the smaller of their two maxima. An earlier
+version held only the whole mesh's range. A hand region's largest ratio then rose from about 1.83 to about 1.99
+while the mesh's largest stayed in the torso, which the C10 regions exposed
+([ADR-017](adr/ADR-017-solver-correctives.md)). So the range is held per body part.
+
+With `ignoreWithin` empty and face rotations given, as the registry calls it, the C10 mirror's folded-face count,
+new-intersection count and whole-mesh edge-ratio extremes of the output are therefore no worse than those of the
+corrective's input. Of the mirror's per-region edge extremes (`hands`, `shoulders`, `hips`, `other`, `regionOf()` in
+`src/engines/deformation/c10-mirror.ts`), only `hands` covers the same edges as a body part (`hand.L`, `hand.R`), so
+only its extremes follow from the guard; the other C10 regions cut across body parts. This says nothing about the
+reference body, which the corrective does not read, and so nothing about whether a C10 check passes.
+
+Tests:
+
+- "skin contact resolves a local penetration, never adds pairs and is deterministic": one synthetic sheet dented
+  through another; fewer pairs after; every accepted step has fewer local pairs after than before; a second run gives
+  the same positions; contacts inside one body part count, unless that part is in `ignoreWithin`.
+- "skin contact never stretches an edge past its guards, keeps every body part extreme edge ratio and never folds a
+  polygon against its expected rotation": with `stretchCeiling: 0, stretchedGrow: 0` no edge ends longer than in the
+  input; with the defaults no part's extreme edge ratios get worse; with identity face rotations no polygon turns
+  against its bind orientation; a wrong number of face rotations throws.
+
+### Diagnostics
+
+`detail`: `pairsBefore`, `pairsAfter`, `iterations` (iterations with at least one accepted step), `stop`, `byParts`
+(the pairs before, by sorted body-part pair, for example `arm.L / torso`), `clusterSteps` (cluster steps tried) and
+`acceptedSteps`. `resolveContacts()` also returns every step it tried (iteration, cluster size, λ, vertices held,
+local pairs before and after, accepted); the registry passes only the two counts on.
+
+### Determinism and continuity
+
+- Clusters are visited in order of their lowest vertex, damaged vertices are sorted, pair lists are sorted
+  (`selfIntersectingPairs()`), λ is tried in a fixed order, and nothing is random. The test above checks that two runs
+  give the same positions. Repeatability across machines has not been tested.
+- It is a per-pose solve with accept and reject decisions, so it is not continuous in the pose by construction
+  ([ADR-017](adr/ADR-017-solver-correctives.md)). Measured continuity: [TEMPORAL.md](TEMPORAL.md).
+
+### Cost
+
+The work is dominated by triangle-pair searches. `selfIntersectingPairs()` builds a uniform grid over all triangles
+on every call; the `only` flags restrict which pairs are tested, not the grid. Per pose it runs one full search at the
+start; in every iteration, for every cluster, one restricted search before the step (a cluster without local pairs
+stops there) and, for a cluster with local pairs, one for each λ that passes the damage tests; and one full search
+after every iteration with an accepted step. Each attempt also runs the damage tests over the cluster's triangles,
+polygons and edges: up to 3 × (`maskRounds` + 1) attempts per cluster and iteration. Every call also builds the face
+rotations and the bind polygon normals. The bind-pose pairs are found once per body, in `prepareBody()`. The cost
+therefore grows with the number of contact pairs and clusters in the pose, not only with the mesh size.
+`npm run deformation -- perf` times it alone (stack `skin-contact`).
+
+### Limitations
+
+- A visual approximation: no material, mass, volume preservation or dynamics (next section but one).
+- It acts only where triangles intersect. Skin that comes close without intersecting is not touched; there is no
+  contact zone and no flattening by proximity.
+- Pairs that intersect in the bind pose are left alone in every pose.
+- A vertex more than `maxDepth` behind the partner's plane is not pushed. The depth is measured to the partner
+  triangle's plane, not to the partner body.
+- `stop` may be `no-improving-step` or `max-iterations` with pairs left; `pairsAfter` counts them.
+- `share` splits the depth between the two sides at a fixed fraction; it is not derived from tissue stiffness.
+- It sees the body mesh only. Garments, equipment and props are not inputs.
+- Its thresholds were chosen on the e2e bodies and are not derived from anatomy
+  ([ADR-017](adr/ADR-017-solver-correctives.md)).
+
+## `pose-space` 1.0.0
+
+**Problem.** The two solvers are computed per pose with discrete steps and are not guaranteed to be continuous
+between poses. The pose-space corrective is pose space deformation (Lewis, Cordner and Fong 2000) with Gaussian
+radial-basis-function interpolation, written for this engine: a model trained from the solvers (the *teacher*) at
+sampled poses, smooth in its features by construction. It approximates its teacher. It is experimental, opt-in only
+(`--psd`) and not in the default stack ([ADR-018](adr/ADR-018-pose-space.md)).
+
+### The model
+
+`PoseSpaceModel`, schema `fae.deformation.pose-space/1` (`POSE_SPACE_SCHEMA`):
+
+| field | content |
+| --- | --- |
+| `schema`, `version` | `fae.deformation.pose-space/1`, `POSE_SPACE_VERSION` |
+| `body` | topology hash and bind hash of the body it was trained on (`psd` stores the whole body identity, which also holds the weights, skeleton and labels hashes) |
+| `teacher` | id and version of each teacher corrective, for provenance |
+| `trainingPoses` | names of the training poses that were used, sorted |
+| `regions` | per region: name, driver bones, the vertices it may correct, the fitted RBF (centres, weights, radius, regularisation) and its out-of-range distance |
+
+### Algorithm
+
+**Features** (`poseFeatures()`): for each driver bone, the rotation vector (axis × angle, in radians) of its local
+rotation, concatenated. The local rotations are recovered from the armature-space pose matrices by inverting
+Blender's forward kinematics (`localBases()`, `fk.ts`), each as a unit quaternion with w ≥ 0. A driver that is not in
+the rig throws.
+
+**Training** (`trainPoseSpace()`), per region:
+
+1. The bind pose is the first centre, with a zero correction.
+2. For each training sample: its features. A sample within 1e-9 rad (every component) of an existing centre is
+   skipped. Otherwise it becomes a centre whose value is the teacher's correction of every region vertex in bind
+   space, R_vᵀ (corrected − skinned).
+3. `fitRbf()` (`rbf.ts`): kernel φ(r) = exp(−(r / radius)²); weights from (Φ + λI) W = V, solved by Cholesky in
+   float64. A matrix that is not positive definite throws.
+4. The out-of-range distance is `radius` × `rangeFactor`.
+
+**Evaluation** (`evaluatePoseSpace()`), per region: the pose's features; the distance to the nearest centre; the
+kernel activations; out of range when the distance exceeds the region's range; the correction Σ φ_i w_i. Each region
+vertex's correction is turned by its skinning rotation R_v and added to the corrective's input, so it adds to whatever
+ran before it. An out-of-range pose is still evaluated: the Gaussian kernel makes the correction fade to zero away
+from every centre.
+
+### Options
+
+| option | default | meaning |
+| --- | --- | --- |
+| `model` | `''` | name of a model in `ctx.models`; a name that is not loaded throws ("is not loaded") |
+
+It is the only option. `run --psd` sets it; the default `''` names no model, so a spec without it throws.
+
+### Guards
+
+None. `pose-space` has no fold, edge-ratio or intersection guard. Out of range is a diagnostic only: an out-of-range
+pose is still evaluated and its correction still added.
+
+Training options, `DEFAULT_POSE_SPACE_TRAINING`. They are arguments of `trainPoseSpace()`. The model keeps `radius`
+and `regularization` in each region's `rbf`, and `rangeFactor` only through the region's `range` (radius ×
+rangeFactor). They are not options of the corrective and are not in the configuration fingerprint; what the model
+keeps of them reaches the run fingerprint with the model's content (`modelFingerprints()`, see the limitations).
+
+| option | default | meaning |
+| --- | --- | --- |
+| `radius` | 0.6 | kernel radius, in feature units (radians) |
+| `regularization` | 1e-6 | ridge λ added to the kernel matrix diagonal |
+| `rangeFactor` | 1 | out-of-range distance as a multiple of the radius |
+
+### How the model is trained
+
+`npm run deformation -- psd <id>` (`psdExperiment()`, `src/engines/deformation/experiments.ts`):
+
+- Teacher: the default stack (`tension-relax`, then `skin-contact`).
+- Training poses (`trainingGrid()`): both thighs flexed 0, 30, 60, 90 or 110° and abducted −8, 0 or 15°; each thigh
+  alone flexed 30, 60 or 90°; each upper arm lowered 0, 15, 30, 45 or 55° and swung −20, 0, 25 or 50°. The rest pose
+  itself is not in the grid. The six C10 poses are never training poses.
+- Regions (`PSD_DRIVERS`): `hips`, driven by `upperleg01.L` and `upperleg01.R`; `shoulder.L`, driven by
+  `upperarm01.L`; `shoulder.R`, driven by `upperarm01.R`. A region's vertices are those the teacher moved in that
+  region's training poses, limited to the region's body parts (`hips`: `pelvis`, `leg.L`, `leg.R`; `shoulder.L`:
+  `arm.L` and the `torso` vertices with bind x > 0; `shoulder.R`: `arm.R` and the other `torso` vertices).
+- It writes the model to `output/_deformation/<id>/pose-space.json` and measures it on the C10 poses it did not see.
+  Results: [POSE_SPACE.md](POSE_SPACE.md).
+
+### Diagnostics
+
+`detail`: `model` (the name) and `regions`, per region `name`, `distance` (rad, to the nearest centre: the bind pose
+or a training pose),
+`maxActivation` (the largest kernel activation: 1 at a centre, towards 0 far from every centre) and `outOfRange`. Each
+out-of-range region adds `pose-space:<region>(<distance> rad from the nearest training pose)` to the pose's
+`outOfRange`; `run` prints such poses with "OUT OF RANGE".
+
+### Determinism and continuity
+
+The fit is a float64 Cholesky solve; the same centres, values and options give the same weights (test "RBF
+interpolates its centres, fades to zero far away and is deterministic", which also checks that the interpolant
+reproduces its centres and is near zero far from them). Evaluation has no accept or reject step: the correction is a
+smooth function of the driver rotations. One exception follows from the features: a rotation vector is taken from a
+quaternion with w ≥ 0 (`basisRotation()`, `quatLog()` in `src/engines/deformation/fk.ts`), so it jumps where a
+driver's local rotation passes through 180°. Test "forward kinematics inverts exactly" checks `localBases()` against
+`poseFromBases()`.
+
+In the bind pose the correction is close to zero but not guaranteed to be exactly zero: with the ridge term λ > 0 the
+fit does not pass exactly through its samples, the zero-correction bind sample included.
+
+### Cost
+
+Evaluation, per region: one inversion of the forward kinematics over all bones, distances and activations over its n
+centres (at most the number of training samples plus one), and a weighted sum over n × 3 × the region's vertices.
+Training: the full teacher stack on every training pose, then per region an n × n kernel matrix, its Cholesky
+factorisation and one pair of triangular solves per output column (3 per region vertex).
+
+### Limitations
+
+- It approximates its teacher. On the held-out C10 poses it does not reproduce its teacher well enough to replace it,
+  and it is not selected for the default stack ([ADR-018](adr/ADR-018-pose-space.md), [POSE_SPACE.md](POSE_SPACE.md)).
+- It is trained to replace the solvers, not to follow them: its values are the teacher's whole correction
+  (teacher output − skinned), and `psd` evaluates it on the skinned positions alone. `evaluatePoseSpace()` adds its
+  correction to whatever it is given, so `--correctives tension-relax,skin-contact --psd <model.json>` applies the
+  solvers' correction and then the model's approximation of the same correction on top of it.
+- Test "a trained model reproduces its training correction, survives a file round trip, and a model that cannot be
+  evaluated is refused" trains a model on a two-bone rig with `trainPoseSpace()` and evaluates it. Test "a pose with no
+  correctives is plain skinning, and the bind pose needs no correction" runs `pose-space` through `deformPose()` with
+  models that have no regions, to check the body refusal below; the other tests cover `rbf.ts` and `fk.ts`.
+- `run --psd` reads the file with `poseSpaceModelFromJson()`, which refuses a model whose `schema` or `version` is
+  not this build's, whose body hashes are missing, which has no regions, or whose regions do not have the expected
+  shape. The registry then refuses a model whose `body.topology` or `body.bind` differs from the body being deformed
+  ("trained on another mesh", "trained on another body shape"). `evaluatePoseSpace()` itself checks nothing.
+- The config holds only the model's name (`options.model`, the file's base name with `--psd`). The run fingerprint
+  adds a hash of the content of every model an enabled `pose-space` corrective names (`modelFingerprints()` in
+  `src/engines/deformation/run.ts`), so a model retrained into the same file gets a new fingerprint and is computed,
+  not read from the store ([CACHE.md](CACHE.md)). A run without `pose-space` hashes exactly as before.
+- The model's `rbf.centers` and `rbf.weights` are `Float64Array`s, which plain `JSON.stringify` would write as
+  objects keyed by index. `psd` therefore writes the model with `poseSpaceModelToJson()` (arrays), and
+  `poseSpaceModelFromJson()` turns them back into `Float64Array`s and refuses a file where they are not arrays of
+  numbers. Before this was fixed in Part III, `psd` wrote the model with plain `JSON.stringify` and `run --psd` read
+  it back unconverted: every region then counted as out of range and the corrective added nothing, without an
+  error. The test above checks the round trip (bit-equal positions) and the refusal of such a file.
+- `part2` loads no model, so `part2 --psd` stops with "is not loaded".
+- The regions, drivers and training grid are fixed lists in `experiments.ts`. A model belongs to the one body it was
+  trained on.
+
+## Practical soft tissue vs physical simulation
+
+`skin-contact` flattens skin where two surfaces of the body pass through each other. Each side steps into its own
+body by `share` of the depth needed to clear the other side's plane by `margin`, and the step is spread over the
+neighbouring skin, as soft tissue flattens where it presses against soft tissue. It is a visual approximation of that result, computed from geometry
+alone:
+
+| property | in `skin-contact` |
+| --- | --- |
+| material (stiffness, Poisson ratio, damping) | none. `share` splits the depth between the two sides at a fixed fraction |
+| mass, inertia, gravity | none |
+| volume | not preserved. Pushed skin moves inward; nothing bulges out elsewhere |
+| time | none. Every pose is solved from its own skinned input; no state is carried from one frame to the next, so there is no jiggle or secondary motion |
+| force or pressure | none. The only quantity is the geometric clearance `margin` |
+
+`tension-relax` is not physical either. It pulls strained skin towards its own bind shape; it has no elastic energy
+and no material.
+
+Physical soft tissue is not used. There is no FEM, no tetrahedral body and no tissue model in the deformation engine.
+The physics engine (Stage III Parts I and II) stays opt-in, its garment mode defaults to `disabled`
+([../physics/FEATURE_FLAGS.md](../physics/FEATURE_FLAGS.md)), and no corrective calls it: the deformation engine's
+TypeScript imports no other engine (test "no production code reaches the deformation engine, and it reaches no other
+engine"; its Blender tool `src/engines/deformation/blender/rig_tool.py` uses the character generator's Python
+functions). Part I's deformable strategy (ADR-004, status "Proposed") keeps FEM for props and specimens and does
+not plan FEM tissue for characters
+([../physics/adr/ADR-004-deformable-strategy.md](../physics/adr/ADR-004-deformable-strategy.md)). The one command that
+runs a part of the physics engine is `part2`, which runs the Part II garment engine in `validation` mode on bodies the
+correctives changed, as a regression measurement ([PART2_INTEGRATION.md](PART2_INTEGRATION.md)). It simulates no
+tissue.
+
+## Anatomical joint correction and space constraints
+
+**Joint correction: `tension-relax`.** It corrects the skin around a joint where skinning crushes or over-stretches
+it. Every masked vertex is moved, in proportion to its mask, towards the mean of its neighbours plus its rest-pose
+Laplacian coordinate (its offset from that mean in the bind pose), turned with the vertex's skinning rotation. Only vertices whose dominant bone is in
+`bones` may move: by default `spine05`, `pelvis`, `upperleg01` and `root`, both sides, that is the hip and the lower
+spine. No other joint (shoulder, elbow, wrist, fingers, knee, ankle, neck) gets a joint correction; there the skin is
+as skinning leaves it, apart from what `skin-contact` changes. The skinning benchmark measures a skin-patch volume
+around seven joint types (`jointPatches()`, `experiments.ts`); that is a measure, not a correction.
+
+**Space constraint: `skin-contact`.** It keeps skin out of skin: between body parts (an upper arm against the ribcage,
+a thigh against the belly, a hand against a thigh) and, because `ignoreWithin` is empty by default, inside one part
+(a finger against the next finger of the same hand). Pairs that already intersect in the bind pose are left alone.
+The body part of a vertex comes from its dominant bone (`partOfBone()`, `topology.ts`):
+
+| body part | dominant bones (base name, by prefix; `.L`/`.R` gives the side) |
+| --- | --- |
+| `hand.L`, `hand.R` | `finger`, `metacarpal`, `wrist` |
+| `arm.L`, `arm.R` | `shoulder01`, `upperarm`, `lowerarm` |
+| `leg.L`, `leg.R` | `upperleg`, `lowerleg` |
+| `foot.L`, `foot.R` | `foot`, `toe` |
+| `pelvis` | `spine05`, `pelvis`, `root` (exact names) |
+| `head` | `neck`, `head`, `jaw`, `eye`, `levator`, `oculi`, `oris`, `orbicularis`, `risorius`, `special`, `temporalis`, `tongue`, `nose`, `cheek`, `brow`, `ear`, `mouth`, `lip`, `teeth` |
+| `torso` | every other bone, for example `spine01` to `spine04` and `clavicle` |
+
+**The polygon fold guard uses the face's dominant bone rotation, as C10 does.** `prepareBody()` picks each polygon's
+dominant bone the way the C10 measure picks it: the most common vertex label, ties to the alphabetically first. A
+polygon whose dominant label is not a bone of the rig makes `prepareBody()` throw. `faceRotations()` gives that bone's rotation in the
+pose: the normalised 3×3 of pose · rest⁻¹, as `measureC10Pose()` computes it. `skin-contact` refuses a step that turns
+a polygon's normal more than 90° away from that rotation of its bind normal, unless the polygon was folded already.
+The per-triangle fold guard uses the mean skinning rotation of the triangle's vertices instead.
+
+**Order.** The joint correction runs first and the space constraint second. `skin-contact`'s guards take the output
+of `tension-relax` as their baseline. The stack as a whole therefore has no guarantee against plain skinning:
+`tension-relax` has no fold or intersection guard, and what it changes becomes the input `skin-contact` is held to.
+The next section spells this out.
+
+## What the stack guarantees and what it does not
+
+### What holds
+
+Each line holds for one corrective, measured against that corrective's own input.
+
+| corrective | what holds | condition |
+| --- | --- | --- |
+| `tension-relax` | only vertices with a mask above 0 move, and only those whose dominant bone is in `bones`; no mask region's smallest or largest edge ratio widens, so neither does the whole mesh's | the first part always; the edge-ratio part when `guardViolations` is 0 (reported per pose) |
+| `skin-contact` | the number of contact pairs never rises; no triangle or polygon ends folded that was not folded; no body part's edge-ratio range widens, so neither does the whole mesh's; a compressed or stretched edge gets at most `compressedShrink` / `stretchedGrow` worse | always. The polygon test needs face rotations, which the registry always gives |
+| `pose-space` | nothing beyond the interpolation itself: no guard | none |
+| every corrective | the same body, configuration, pose (and model) give the same positions in one build: no randomness, fixed iteration order | tested for `skin-contact` alone and for the default stack on the `sit` pose (`tests/deformation-c10.test.ts`, skipped without a rig export); not tested across machines |
+| `tension-relax`, `skin-contact` | no change in the bind pose: no strain and no new contact pair | test "a pose with no correctives is plain skinning, and the bind pose needs no correction" (synthetic rig) |
+
+### What does not hold
+
+- **The guards are relative to each corrective's own input.** They are not relative to plain skinning, to the bind
+  pose or to C10. In the default stack `tension-relax` is held to the skinned positions and `skin-contact` to what
+  `tension-relax` returned. A fold or an intersection that `tension-relax` creates becomes part of `skin-contact`'s
+  baseline; `skin-contact` will not make it worse, but nothing removes it for that reason. `tension-relax` holds
+  ranges per mask region, not per body part, so a body part's extreme ratio may already be wider when `skin-contact`
+  starts. Against plain skinning, the default stack therefore holds only the whole mesh's smallest and largest edge
+  ratio, and only when `guardViolations` is 0. It holds no fold count, no pair count and no per-part range against
+  plain skinning. A different order or another corrective changes which input each guard refers to.
+- **The C10 reference body is never read by a corrective.** C10 compares the generated body with an unproportioned
+  reference body. `CorrectiveContext` holds only the body being deformed, and every caller of `bodyFromExport()`
+  (`src/engines/deformation/run.ts`) passes the generated body. No corrective threshold comes from a reference value.
+  Whether a C10 check passes after the stack is a measured outcome ([C10_DIAGNOSIS.md](C10_DIAGNOSIS.md)), not a
+  property of any corrective.
+- **It is not physics.** No material, mass, volume preservation, force, dynamics or time (section "Practical soft
+  tissue vs physical simulation"; [ADR-022](adr/ADR-022-anatomy-and-soft-tissue.md)). Every pose is computed on its own
+  from its own skinned positions; no state passes from one pose to the next.
+- **It is not continuous in the pose.** `skin-contact` accepts or rejects steps, tries λ in steps of one half, holds
+  vertices and splits clusters; `tension-relax`'s guard halves the mask by yes-or-no decisions. Two nearby poses can
+  therefore get corrections that differ by a jump, however close the poses are. `pose-space` is smooth in its features (apart from
+  a 180° driver rotation) but has no guard. Measured continuity: [TEMPORAL.md](TEMPORAL.md).
+- **It does not finish the job.** `skin-contact` may stop with pairs left (`stop` other than `'resolved'`,
+  `pairsAfter` above 0); ADR-022 records finger-on-finger pairs left in every pose. `tension-relax` acts only at the
+  bones in `bones`. `pose-space` acts only on its regions' vertices.
+- **Option values are checked for kind, not range.** `resolvedOptions()` refuses an unknown option name and a value
+  of another kind than the option's default (number, string or array; numbers must be finite). A value of the right
+  kind but out of a sensible range reaches the corrective as it is.
+- **A fingerprint does not pin the defaults.** The defaults of a corrective are not hashed; only its version and the
+  options a config sets are ([CACHE.md](CACHE.md), [OUTPUT_CONTRACT.md](OUTPUT_CONTRACT.md)). A change of a default
+  without a version bump is reused from the store under the old fingerprint. The content of a pose-space model is
+  hashed (above).
+
+## Source comments that differed from the code (fixed)
+
+Found while writing this document by reading the code. Each was corrected in the same Part III change; the right
+column says how.
+
+| old comment | what the code does, and the fix |
+| --- | --- |
+| header of `tension-relax.ts`: "the corrective never makes a region's worst compression or worst stretch worse than plain skinning" | after `guardRounds` rounds it returns the result with any remaining violations and reports them as `guardViolations`, and it compares with its input, not with plain skinning. The header now says so; `guardViolations` was 0 in all 96 C10 poses of the 16 bodies of the mirror regression (`docs/deformation/benchmarks/c10.json`) (the stored default-stack runs in [benchmarks/c10.json](benchmarks/c10.json), section `blender`) |
+| header of `tension-relax.ts`: "Strain, mask and solve are continuous in the pose" | true of those steps; the guard rounds and the region split are not continuous. The header now says so |
+| header of `deform.ts`: "Every corrective is a pure function of the body, the pose and its options" | `pose-space` also depends on the loaded model. The header now names it, and the model's content is in the run fingerprint |
+| header of `deform.ts`: refusing unknown versions and options means "a fingerprint always means the same computation" | option values were not checked and model contents were not hashed. Option kinds are now checked, model contents hashed; the header says that defaults belong to the version |
+| `CorrectiveDiagnostics.detail` in `contracts.ts`: "mask size, pairs before/after, RBF weights, …" | no corrective reports RBF weights. The comment now lists what is reported |
+
+## Authoring workflow
+
+How to add a corrective or change one:
+
+1. **Write it as a pure function** of the body, the pose and its options, in a new file next to the three in the
+   engine's `correctives/` directory: no file access, no randomness, no import of another engine (test "no production
+   code reaches the deformation engine, and it reaches no other engine" checks the engine's imports). Export its id, version, defaults and function, and re-export them from
+   `src/engines/deformation/index.ts` as `tension-relax` and `skin-contact` do (`pose-space` keeps its one default,
+   `model: ''`, in the registry).
+2. **Register it in `CORRECTIVES`** (`deform.ts`) with
+   - `version`;
+   - `defaults`: every option it accepts. Their keys are the only option names `resolvedOptions()` lets through;
+   - `run(ctx, input, options)`, returning `positions`, `detail` and, if it has one, `outOfRange`.
+
+   `run` must return a new array and must not write into `input`. `deformPose()` measures a corrective's movement by
+   comparing `input` with the returned positions, and the first corrective's `input` is the `skinned` array itself,
+   which `maxCorrection` is measured against. `detail` is written into `deformation.json` and read back from a stored
+   run, so it must be small JSON. Use only what `CorrectiveContext` gives; it holds no reference body, and it must
+   stay that way.
+3. **Validate option ranges inside the corrective** if they need it. `resolvedOptions()` checks names and the kind of
+   each value (that of its default), not ranges.
+4. **The default stack.** Adding a corrective to `DEFAULT_CORRECTIVES` changes the fingerprint of every default run,
+   and it is a decision for an ADR. `--correctives <id,id>` picks only from the default stack; a corrective outside
+   it needs its own flag in `src/cli/deformation.ts`, as `pose-space` has `--psd`.
+5. **Bump the version on any change** of the algorithm or of a default value. The fingerprint holds the id, the
+   version and only the options a spec sets, so a change under the old version keeps the old fingerprint, and `run`
+   reuses results computed before the change ([CACHE.md](CACHE.md)). After a bump `resolvedOptions()` refuses the old
+   version ("is not available"). The command line builds its stack from `DEFAULT_CORRECTIVES` (through
+   `deformationConfig()`) and gives `--psd` the version `POSE_SPACE_VERSION`. These places spell a version out and
+   must follow: the `perf` stacks in `perfScaling()` (`experiments.ts`), the test "a run stores its result by
+   fingerprint, reads it back with its diagnostics, and ignores a stale or broken file" (for `tension-relax`), the
+   test "a pose with no correctives is plain skinning, and the bind pose needs no correction" (for `pose-space`), the
+   test "a trained model reproduces its training correction, survives a file round trip, and a model that cannot be
+   evaluated is refused" (for `pose-space`), and the tables of this document.
+6. **Add tests** in `tests/deformation-engine.test.ts`, describe "deformation engine: geometry and correctives". They
+   run on small synthetic meshes (the `sheet()` helper builds a flat grid of quads) and need no Blender and no
+   `output/`. Cover at least: no change in the bind pose; no change where there is nothing to correct; every guard,
+   on a case built to break it; two runs give the same positions; the configuration refuses an unknown option. Every
+   bug fix in pure code gets a test (CLAUDE.md). Tests on real rig exports go in `tests/deformation-c10.test.ts`,
+   which is skipped where no rig export exists.
+7. **Measure.** The run mode defaults to `disabled`: without `--mode` and with `FAE_DEFORMATION` unset, `run` prints
+   that nothing runs and writes nothing.
+
+   | what | command | needs |
+   | --- | --- | --- |
+   | a rig export of a body, once per body | `npm run deformation -- export <character dir>` | Blender |
+   | C10 mirror checks before and after, per corrective: vertices moved, largest displacement, time | `npm run deformation -- run <id>… --mode validation [--correctives …] [--no-cache]` | a rig export |
+   | the authoritative C10: Blender's `body_gen.deformation` on the positions of the latest `run` | `npm run deformation -- measure <id>…` | Blender, a `run` |
+   | skinning variants with and without the correctives: C10 checks, volume and joint-patch volume, timings | `npm run deformation -- bench <id>…` | a rig export |
+   | frame-to-frame continuity of the corrections, repeatability | `npm run deformation -- temporal <id>…` | a rig export |
+   | time per stack | `npm run deformation -- perf <id>…` | a rig export |
+   | pose-space training and evaluation on held-out poses | `npm run deformation -- psd <id>` | a rig export |
+   | the Part II regression gate | `npm run deformation -- part2 <dressed.json>…`, then again with `--correctives none` | the dressed exports in `output/_physics/dressed/`, a matching rig export |
+
+   `--write <file>` on `bench`, `temporal`, `perf`, `psd` and `part2` writes the record to that file; the header of
+   `src/cli/deformation.ts` gives files under `docs/deformation/benchmarks/` as examples. Leave it off while
+   iterating.
+8. **Check before keeping a change.**
+   - C10: iterate with the mirror; every C10 claim that is reported cites `measure` in Blender, and mirror numbers
+     are labelled as such ([adr/ADR-019-c10-methodology.md](adr/ADR-019-c10-methodology.md)). No check that passed
+     before the change may fail after it. Results so far: [C10_DIAGNOSIS.md](C10_DIAGNOSIS.md).
+   - The 16-body regression in [MORPHOLOGY.md](MORPHOLOGY.md), under the same rule. `run` and `bench` take several
+     rig exports at once.
+   - The Part II gate ([adr/ADR-021-part2-gating.md](adr/ADR-021-part2-gating.md),
+     [PART2_INTEGRATION.md](PART2_INTEGRATION.md)). `part2` prints how many C5 checks pass and fail (with one line
+     per failing or changed check), how many broke or got fixed against
+     `docs/physics/benchmarks/garment-regressions.json`, in how many poses G07 and G13 fail (the poses are in the
+     `--write` record), which garment QC checks that passed in the registry no longer pass, and in how many poses the
+     fingerprint and state hash equal the registry's. With
+     `--correctives none` they must be equal in every pose; with the correctives no passing check may fail and G07
+     must pass in every pose.
+   - Continuity: `temporal` ([TEMPORAL.md](TEMPORAL.md)).
+9. **Never tune on the reference body.** The reference body is the yardstick C10 compares against. A corrective must
+   not read it, its positions or its measures, and no option may be set from a reference value: C10 would then measure
+   the tuning, not the deformation. A pose-space model is never trained on the C10 poses.
+10. **Update this document and the corrective's ADR** in the same change.
+
+## Not verified
+
+- Repeatability across machines: not tested for any corrective ([CACHE.md](CACHE.md)).
+- `run --psd` on a real rig export with a model written by `psd`: the file round trip is tested on a synthetic rig
+  only, and no `run --psd` was run for this document.
+- The statements on what each guard implies (sections "Guards" and "What the stack guarantees and what it does not")
+  follow from reading the code. The tests check them on small synthetic meshes only, and no test drives
+  `tension-relax` to `guardViolations` above 0, `skin-contact` into its `minEdgeRatio` or compression guards, or any
+  `stop` reason.
+- This document reports no test or benchmark outcome of its own, apart from the ADR-017 figure quoted under
+  `skin-contact` and the `guardViolations` figure from `benchmarks/c10.json`. Measured results are in the documents
+  linked at the top.

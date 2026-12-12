@@ -1,0 +1,151 @@
+# Stage III Part III — acceptance checklist
+
+Every acceptance criterion of the Part III brief (§18 A–L), one row each.
+
+**Status values.**
+
+- **PASS** — tested or measured, with the evidence named in the row.
+- **PARTIAL** — part of the criterion is met with evidence and part is not; the row says which.
+- **FAIL** — measured, and the criterion is not met.
+- **NOT VERIFIED** — not tested. Never counted as a pass.
+- **DEFERRED** — outside Part III; the row names what it waits for.
+
+A PASS here is an engineering result for the opt-in deformation engine. It is not the owner's acceptance of Part III,
+of Stage 2, of C10 or of any gate, and it changes no production default.
+
+**Evidence keys.**
+
+- C10 — [C10_DIAGNOSIS.md](C10_DIAGNOSIS.md), data `docs/deformation/benchmarks/c10.json` and `c10-diagnosis.json`;
+- SB — [SKINNING_BENCHMARK.md](SKINNING_BENCHMARK.md), data `skinning.json`;
+- CO — [CORRECTIVES.md](CORRECTIVES.md); PS — [POSE_SPACE.md](POSE_SPACE.md), data `pose-space.json`,
+  `pose-space-e2e-01.json`;
+- MO — [MORPHOLOGY.md](MORPHOLOGY.md); TE — [TEMPORAL.md](TEMPORAL.md), data `temporal.json`,
+  `temporal-jumps.json`, `temporal-pose-space.json`;
+- P2 — [PART2_INTEGRATION.md](PART2_INTEGRATION.md), data `part2-gate.json` and `part2-identity.json`;
+- PE — [PERFORMANCE.md](PERFORMANCE.md), data `performance.json`; CA — [CACHE.md](CACHE.md); OC —
+  [OUTPUT_CONTRACT.md](OUTPUT_CONTRACT.md); FF — [FEATURE_FLAGS.md](FEATURE_FLAGS.md); AU — [AUDIT.md](AUDIT.md).
+
+Data files are in `docs/deformation/benchmarks/`. `engine` = `tests/deformation-engine.test.ts` (synthetic, runs in
+CI); `c10` = `tests/deformation-c10.test.ts` (real rig exports; SKIPPED where none exist, as in CI).
+
+**Verdict.** Part III is **not complete** by §18. Counts over the 52 criteria:
+
+- 45 PASS (some with a limitation named in the row);
+- 6 PARTIAL (D4, E1, G3, H2, I5, L3);
+- 1 FAIL (H1).
+
+The two remaining C5 failures are **not resolved** by Part III (I1 passes because their number did not rise, not
+because they were fixed): e2e-03 `reach` collar 2.25 % unchanged, e2e-02 `sit` layer 2.07 % → 2.90 %, worse in
+degree.
+
+## A. Diagnosis
+
+| # | criterion | status | evidence |
+| --- | --- | --- | --- |
+| A1 | Original C10 baseline reproduced | PASS | The stored 1.5.0 results of the three e2e bodies (18, 20, 18 of 24) are reproduced by Blender from the rig exports and by the mirror (C10 §1, AU §3). `c10` › 'the TypeScript C10 mirror reproduces Blender: folded faces and edge extremes exactly, intersections within one pair' |
+| A2 | Failures individually investigated | PASS | All 16 failing checks of the three e2e bodies, one by one (C10 §2), with the contacts behind each by bone pair and kind (`diagnose`, `c10-diagnosis.json`) |
+| A3 | Root causes documented | PASS | C10 §2 "The causes": excess skin–skin contact at arm/torso, hand/leg and thigh/pelvis, folds at the hip crease, crushed and over-stretched edges at the hip in `sit` and the shoulder; DQS reproduces Blender, so the causes are in the skinned geometry, not in the measure |
+| A4 | Anatomical space constraints evaluated | PASS | New pairs by kind of contact before and after, per body and pose (C10 "Which contacts were removed"); `engine` › 'C10 diagnosis attributes new pairs to bones and kinds of contact and finds the extreme edges' |
+
+## B. Architecture
+
+| # | criterion | status | evidence |
+| --- | --- | --- | --- |
+| B1 | Modular Character Deformation Engine exists | PASS | `src/engines/deformation/` with manifest (0.1.0, contract 1.0.0), registered with `required: false` in `src/pipeline/engines.ts`. `engine` › 'is registered, opt-in and depends on no other engine', 'no production code reaches the deformation engine, and it reaches no other engine' |
+| B2 | Contracts are documented | PASS | OC (output `fae.deformation.output/1`, rig export `fae.deformation.rig-export/1`, frame, vertex identity), `contracts.ts`, ADR-020, ADR-023 |
+| B3 | Intermediate stages can be inspected | PASS | Skinning alone (`--correctives none`), any subset of correctives (`--correctives <id,…>`), per-corrective diagnostics in every result (moved vertices, displacement, guard rounds, pairs, stop reason), `diagnose` per pose, `jumps` per corrective alone. Positions between two correctives of one stack are not stored; they are obtained by running the shorter stack |
+| B4 | Original source geometry is preserved | PASS | The engine reads rig exports and writes only under `output/_deformation/`; `rig_tool.py` never saves a `.blend` and never writes a character's files (FF); stored `result.json` and the generator's C10 verdict are unchanged (C10 §4). With `--correctives none` the Part II gate reproduces every garment fingerprint and state hash (35 of 35, `part2-identity.json`) |
+| B5 | Algorithm replacement does not require a complete pipeline rewrite | PASS | Correctives are entries of a registry (`CORRECTIVES` in `deform.ts`) with id, version and options; the stack is configuration. `pose-space` was added as a third corrective without changing the other two; skinning is a config field (`linear`, `dual-quaternion`, `hybrid`). `engine` › 'configs refuse unknown correctives, versions, options and option values of the wrong kind, and fingerprint what matters' |
+
+## C. Skinning
+
+| # | criterion | status | evidence |
+| --- | --- | --- | --- |
+| C1 | Existing production mode is measured | PASS | Blender's preserve-volume DQS (the generator's mode) reproduced to float32 rounding (≤ 0.001 mm) and measured on C10, joint volume and time (SB). `c10` › 'dual quaternion skinning reproduces Blender within 0.01 mm in every pose'. Three.js's 4-influence LBS was measured in Stage 2 (SKINNING_STRATEGY_O5), not again here |
+| C2 | DQS is evaluated objectively | PASS | SB: C10 checks, distance from Blender, joint volume per joint type, time; with and without correctives, three bodies |
+| C3 | Hybrid alternatives are considered | PASS | `hybrid-0.5` and `hybrid-by-part` measured, with and without correctives (SB) |
+| C4 | Recommendation is documented | PASS | ADR-016, SB "Recommendation and approval status": DQS as the engine's corrective base; LBS and hybrids not selected |
+| C5 | No unapproved production-mode change occurs | PASS | No file of the character engine, renderers or productions changed (the diff touches only the new engine, its CLI, tests, docs, `package.json` script and the engine registry). DQS not enabled globally; Three.js keeps LBS by default; no approval was requested or given |
+
+## D. Corrective deformation
+
+| # | criterion | status | evidence |
+| --- | --- | --- | --- |
+| D1 | PSD or an evidence-based equivalent is implemented | PASS | PSD: `pose-space` 1.0.0 (Gaussian RBF per region, versioned, out-of-range detection, activation diagnostics; experimental, opt-in) (PS). The default stack is the evidence-based equivalent: solver correctives chosen from the C10 diagnosis (CO, ADR-017) |
+| D2 | Corrective shapes are independently testable | PASS | Each corrective has its own tests in `engine` ('tension relaxation leaves the rest pose and unstrained surfaces untouched', 'skin contact resolves a local penetration, never adds pairs and is deterministic', 'a trained model reproduces its training correction, …'); `--correctives <id>` and `jumps` run each alone on real bodies |
+| D3 | Interpolation is stable | PASS (for the RBF) | The RBF interpolant is deterministic, reproduces its centres and fades far away (`engine` › 'RBF interpolates its centres, fades to zero far away and is deterministic'); on interpolated sequences the pose-space corrective changes by at most 3.34 mm per frame (TE). The default stack does not interpolate; its continuity is H1 |
+| D4 | Anatomical regions are supported | PARTIAL | Body parts from bone names (`partOfBone`), per-part contact guards, pose-space regions (hips, each shoulder), C10 regions measured. Joint correction acts only at the hip and lower spine; no corrective region at shoulder, elbow, knee, wrist or fingers (CO "Anatomical joint correction") |
+| D5 | Original difficult poses are covered | PASS | The six C10 poses (P0, stand, walk, sit, reach, overhead): Blender 24 of 24 on the three e2e bodies; mirror 382 of 384 on 16 bodies (C10 §3). `c10` › 'with the default correctives the sit pose passes C10 (mirror, production rule), deterministically' |
+
+## E. Anatomical deformation
+
+| # | criterion | status | evidence |
+| --- | --- | --- | --- |
+| E1 | Major joint regions are tested | PARTIAL | Measured at seven joint types (shoulder, elbow, wrist, spine, hip, knee, ankle) on three bodies (SB "Joint volume"); corrected only at the hip and lower spine. No C10 pose bends the ankle |
+| E2 | Volume loss is measured | PASS | SB: per-joint patch volume, LBS vs DQS vs DQS + correctives. The raised shoulder still loses 35–43 % under DQS and is not corrected; the heavy body's hip in `sit` goes −8.2 % → −11.2 % with the correctives. `engine` › 'joint patch volume is unchanged by a rigid motion of patch and joint, and drops when the patch collapses' |
+| E3 | Anatomical space constraints are addressed where they cause C10 failures | PASS | `skin-contact`: arm/torso and hand/leg contacts to zero on the e2e bodies, thigh/pelvis below the reference; every C10 failure caused by contact fixed (C10 "Which contacts were removed") |
+| E4 | Limitations are documented | PASS | ADR-022, CO "What the stack guarantees and what it does not", MO §6 |
+
+## F. Muscle and soft tissue
+
+| # | criterion | status | evidence |
+| --- | --- | --- | --- |
+| F1 | A justified deformation approach is implemented | PASS | Practical soft tissue: `skin-contact` flattens skin where body surfaces press together, a geometric approximation; no muscle or tissue simulation (ADR-022 gives the reasons and the alternatives) |
+| F2 | Its quality and performance are measured | PASS | Quality: C10 and region measures (C10), Part II gate (P2), joint volume (SB), renders (SB "Renders", an illustration). Performance: PE. Temporal quality: TE (H1 fails) |
+| F3 | Physical simulation and visual approximation are clearly distinguished | PASS | CO "Practical soft tissue vs physical simulation": no material, mass, volume preservation, force or time; the physics engine is not called by any corrective |
+
+## G. Morphology
+
+| # | criterion | status | evidence |
+| --- | --- | --- | --- |
+| G1 | More than one character configuration is validated | PASS | 16 bodies (MO §2–3): three in Blender's authoritative C10, all 16 in the mirror |
+| G2 | Deformation remains stable across supported proportions | PASS (per pose) | One configuration for all 16 bodies: 326 → 382 of 384 checks, none that passed before fails, `guardViolations` 0 in all 96 poses (MO §3). Temporal behaviour on three bodies: see H |
+| G3 | Unsupported configurations are detected | PARTIAL | Detected and reported: a pose-space model of another mesh or body shape, an unreadable model, poses outside the model's range, labels that are not bones, option kinds (MO §5). Not detected: a rig with other bone names; a body outside the measured ranges is not flagged (MO §4–5) |
+
+## H. Temporal stability
+
+| # | criterion | status | evidence |
+| --- | --- | --- | --- |
+| H1 | Corrective transitions are stable | **FAIL** | The default stack is not continuous in the pose. Measured on interpolated sequences (three bodies, 12 sequences of 24 frames), the correction changes by up to 21.98 mm per frame; split into eighths of a frame, a single sub-step still changes a vertex's correction by 22.18 mm (`tension-relax`, e2e-02 `sit`, skin motion 0.57 mm), 18.13 mm (`tension-relax`, e2e-01 `sit`, 0.51 mm), 15.93 mm (`skin-contact`, e2e-01 `P0` hand, 2.36 mm) and 14.40 mm (`skin-contact`, e2e-03 `sit` calf, 2.55 mm) (TE §2–3, `temporal-jumps.json`). The engine therefore adds jumps of the size Part II reported (about 16 mm). DEFERRED fix: Part IV (TE §6) |
+| H2 | No unexplained deformation jumps are introduced | PARTIAL | Jumps are introduced (H1). The worst frame step of 5 of the 12 sequences was probed, and each jump there is traced to the vertex, the corrective and the decision that changed: the relaxation's guard rounds (6 → 0 on e2e-02 `sit`, 0 → 6 on e2e-01 `sit`) and the contact solver's pairs, accepted steps and iterations (e2e-01 `P0`, e2e-03 `sit`, e2e-03 `walk`, e2e-02 `sit` fingers) (TE §3). The worst steps of the other 7 sequences were not probed |
+| H3 | Repeated evaluations are deterministic within established tolerances | PASS (one machine) | Every sixth frame of all 12 default-stack and 4 pose-space sequences deformed twice: bit-identical, 80 pairs (`repeatable` true, TE §5); the engine holds no temporal state, so there is nothing to reset; `engine` and `c10` determinism tests; jump probe deterministic (`engine` › 'the jump probe splits a frame step into sub-steps, …'). Across machines: NOT VERIFIED |
+
+## I. Part II compatibility
+
+| # | criterion | status | evidence |
+| --- | --- | --- | --- |
+| I1 | C5 remains at or below two failed checks | PASS | 89 of 91 with the corrected body; the same two checks fail (P2). Not resolved: e2e-03 `reach` collar 2.25 % unchanged; e2e-02 `sit` layer 2.07 % → 2.90 % (35 → 49 of 1,691 vertices), worse in degree, cause not traced (P2 "Failure 1") |
+| I2 | G07 passes in every required pose | PASS | G07 fails in 0 of 35 poses (`part2-gate.json` summary `g07FailingPoses`) |
+| I3 | Previously passing C5 cases remain passing | PASS | 0 checks broke (`summary.broke`) |
+| I4 | Equipment attachment behavior is preserved | PASS | G10/G11 unchanged per id (pass 14, not applicable 21); `qcNoLongerPassing` empty (P2) |
+| I5 | Foot anchoring behavior is preserved | PARTIAL | Its input is unchanged: the correction is 0.00 mm on both feet in every pose (`correctionByPartMm`, P2). The foot anchoring itself (`docs/physics/benchmarks/feet.json`) was not re-run |
+| I6 | Part II determinism and cache semantics remain intact | PASS | `--correctives none`: 35 of 35 garment fingerprints and state hashes equal the registry; G13 (repeatable) fails in 0 poses; physics engine 0.2.0 and `garment-regressions.json` unchanged; the gate writes only under `output/_deformation/part2/` (ADR-021) |
+
+## J. C10
+
+| # | criterion | status | evidence |
+| --- | --- | --- | --- |
+| J1 | Original cases are reproduced | PASS | as A1 |
+| J2 | Historical failures are traced | PASS | as A2, A3 |
+| J3 | Measurable improvement is demonstrated | PASS | Blender's own measure on the engine's positions: e2e-01 18 → 24, e2e-02 20 → 24, e2e-03 18 → 24; mirror 326 → 382 of 384 on 16 bodies, 0 broke (C10 §3). The generator's own C10 verdict is unchanged (no production path uses the positions) |
+| J4 | Original thresholds are preserved | PASS | `c10Checks()` and `body_gen.deformation` unchanged (no diff in `src/engines/character/`); the references are uncorrected |
+| J5 | All acceptance decisions are supported by evidence | PASS | Every C10 number comes from the `measure` command's output in `c10.json`; no C10 acceptance is claimed (Stage 2 and C10 are the owner's) |
+
+## K. Performance
+
+| # | criterion | status | evidence |
+| --- | --- | --- | --- |
+| K1 | Benchmarks exist | PASS | `performance.json`, `skinning.json` (PE, SB) |
+| K2 | Scaling behavior is documented | PASS | Mesh density (13,380 → about 53,500 vertices) and stack size, per pose (PE) |
+| K3 | Performance trade-offs are measurable | PASS | Skinning in milliseconds, the solver stack in seconds per pose, pose-space evaluation in 4–21 ms (PE, PS) |
+| K4 | The reference implementation remains testable in CI | PASS | `engine` runs on synthetic geometry in CI; `c10` is SKIPPED there for want of rig exports, as designed |
+
+## L. Repository quality
+
+| # | criterion | status | evidence |
+| --- | --- | --- | --- |
+| L1 | Relevant tests pass | PASS | `npm run check` before the commit: `tsc` clean, prettier clean, vitest 93 files and 867 tests passed, none skipped (the `c10` tests ran on the local rig exports). The first run failed two architecture tests (the CLI imported engine internals, and the Part II test allowed only the physics CLI to call the garment engine); fixed by importing through the public entries and by naming the deformation CLI's single validation-mode call in that test (ADR-021) |
+| L2 | Documentation is complete | PASS | [README.md](README.md) and the documents it lists; ADR-015 to ADR-025; engine page; roadmaps, known limitations and changelog updated |
+| L3 | CI is verified | PARTIAL until checked | GitHub Actions on the pushed commit; the job results are recorded in the final report, skipped and cancelled jobs named as such |
+| L4 | No unauthorized changes occur | PASS | Checked on the final diff: no file under `src/engines/character/`, `src/engines/render/`, `src/engines/physics/`, `projects/`, `assets/` or `docs/physics/benchmarks/` changed; no production default, threshold or historical report changed. Tracked files changed outside the new engine: `package.json` (script), `src/pipeline/engines.ts` (registration), `tests/physics-garment-pipeline.test.ts` (L1), and living documents (changelog, architecture, roadmaps, known limitations, physics feature flags) |
+| L5 | Work is committed and pushed to the authorized development branch | PASS | committed on `claude/modest-carson-vnzd41` and pushed to the same branch on origin; no merge, no force-push; the commit id is in the final report |

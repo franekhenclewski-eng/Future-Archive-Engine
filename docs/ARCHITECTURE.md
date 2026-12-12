@@ -26,7 +26,8 @@ testbeds/<id>/     technical test scenes in the same spec format (not films of t
 src/core/          schema, timeline, style tokens, math, clock, logger, paths, config, engine contracts (no engine imports)
 src/lib/media/     ffmpeg wrapper, x264/AAC argument sets
 src/integrations/  models/ — local model download/cache + Whisper ASR (Kokoro, Whisper; Apache-2.0)
-src/engines/       story/ render/ character/ audio/ editing/ qc/ cycles/ physics/ — each: manifest.ts, index.ts, docs/engines/<id>.md
+src/engines/       story/ render/ character/ audio/ editing/ qc/ cycles/ physics/ deformation/ — each: manifest.ts, index.ts,
+                   docs/engines/<id>.md
 src/pipeline/      runner (stages), backend choice per shot (backends.ts), cache keys, production record, queue,
                    engine registry
 src/cli/           `fae` commands and look-dev tools (the only area allowed to import anything)
@@ -183,10 +184,31 @@ and production use is refused ([physics/FEATURE_FLAGS.md](physics/FEATURE_FLAGS.
 
 Data flow: dressed export (`fae.physics.dressed-poses/1`) → `runDressed()` → one result per pose
 (`fae.physics.garment-result/1`, rig space) → `toRenderer()`. No renderer consumes the result yet (Part VI). The
-garment engine is run only by its CLI (`src/cli/physics.ts`). In the production folders only the engine registry
+garment engine is run only by command-line tools: its own CLI (`src/cli/physics.ts`) and, for the Stage III Part III
+regression gate only, the deformation CLI (`src/cli/deformation.ts`, one call, validation mode). In the production
+folders only the engine registry
 (`src/pipeline/engines.ts`) imports anything of the physics engine, and only its manifest
 (`tests/physics-garment-pipeline.test.ts`, "no production code reaches the garment engine").
 See [physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md).
+
+### `src/engines/deformation`
+Stage III Part III, opt-in: no production stage calls it, its run modes default to `disabled`, and production use is
+refused ([deformation/FEATURE_FLAGS.md](deformation/FEATURE_FLAGS.md)). Production skinning is unchanged.
+
+- `skinning.ts` (LBS, Blender's preserve-volume DQS with its scale path, hybrid), `math.ts`, `fk.ts` (forward
+  kinematics in Blender's convention), `topology.ts`, `tri-intersect.ts` (exact triangle–triangle test).
+- `rig-export.ts` reads rig exports written by `blender/rig_tool.py export` (Blender, read-only on the character);
+  `rig_tool.py measure` measures engine positions with the generator's unchanged C10 function.
+- `c10-mirror.ts` — the C10 measures in TypeScript, for iteration; Blender stays the authority.
+- `correctives/` — `tension-relax.ts`, `contact.ts`, `pose-space.ts` (with `rbf.ts`), versioned, with diagnostics.
+- `deform.ts` (one pose through skinning and the corrective stack), `run.ts` (runs and the result store under
+  `output/_deformation/`), `fingerprint.ts`, `contracts.ts`, `modes.ts`, `experiments.ts` (benchmarks for the CLI).
+
+Data flow: rig export (`fae.deformation.rig-export/1`) → `deformPose()` per pose → `fae.deformation.output/1`
+(rig space, the export's vertex order). No renderer consumes it yet (Part VI). The engine depends on no other engine;
+only `src/cli/deformation.ts` runs it. That CLI also imports the physics engine's `readDressed` and `runDressed`,
+for the Part II regression gate only (`tests/deformation-engine.test.ts`, "no production code reaches the deformation
+engine, and it reaches no other engine"). See [deformation/README.md](deformation/README.md).
 
 ### `src/engines/audio`
 DSP primitives → procedural SFX library (`sfx.ts`) → music cue generator (`music.ts`) → narration (`narration.ts`,
@@ -259,6 +281,8 @@ Approval is always a separate, human step.
 
 - **New engine**: a directory under `src/engines/` with `manifest.ts`, `index.ts` and `docs/engines/<id>.md`,
   registered in `src/pipeline/engines.ts`. The architecture test lists whatever is missing.
+- **New deformation corrective**: an entry in `CORRECTIVES` (`src/engines/deformation/deform.ts`) with id, version,
+  defaults and `run`; bump the version on any change ([deformation/CORRECTIVES.md](deformation/CORRECTIVES.md)).
 - **New set**: add an environment to `catalog.ts` (anchors, controls, presets), a builder in
   `runtime/environments/`, register it in `runtime/main.ts`. Validator and docs pick it up automatically.
 - **New prop**: catalog entry + builder in `props.ts`.

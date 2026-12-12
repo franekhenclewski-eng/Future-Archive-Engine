@@ -94,9 +94,14 @@ describe('run modes', () => {
     // the engine registry reads every engine's manifest (src/pipeline/engines.ts); nothing else may name the engine
     expect(offenders.filter((f) => f !== path.join('src', 'pipeline', 'engines.ts'))).toEqual([]);
     expect(fs.readFileSync('src/pipeline/engines.ts', 'utf8')).not.toMatch(/runDressed|resolveGarmentMode|GarmentFit|withFootAnchors/);
-    // and the only command that runs it is the physics CLI
+    // and the commands that run it are the physics CLI and, for the Part II regression gate of Stage III Part III only
+    // (docs/deformation/adr/ADR-021-part2-gating.md), the deformation CLI, which makes one call, in validation mode
     const cli = fs.readdirSync('src/cli').filter((f) => /runDressed|garmentBench/.test(fs.readFileSync(path.join('src/cli', f), 'utf8')));
-    expect(cli).toEqual(['physics.ts']);
+    expect(cli).toEqual(['deformation.ts', 'physics.ts']);
+    const calls = fs.readFileSync(path.join('src/cli', 'deformation.ts'), 'utf8').match(/runDressed\([^;]*/g) ?? [];
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain("mode: { requested: 'validation' }");
+    expect(fs.readFileSync(path.join('src/cli', 'deformation.ts'), 'utf8')).not.toMatch(/garmentBench|resolveGarmentMode|withFootAnchors/);
   });
 
   it('the manifest says what Part II added and that it is opt-in', () => {

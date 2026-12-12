@@ -1,0 +1,174 @@
+# Deformation engine performance (Stage III Part III)
+
+How long the opt-in deformation engine takes per pose, per stage and per corrective, how much memory it uses, and how
+its cost grows with mesh density. The decision this supports is in [ADR-025](adr/ADR-025-performance.md). Nothing here
+is a real-time or production budget: the engine is a CPU reference implementation, used offline.
+
+- Command: `npm run deformation -- perf e2e-01-standard e2e-02-tall-heavy e2e-03-senior-petite --repeats 3 --write docs/deformation/benchmarks/performance.json`.
+- Code: `perfScaling()` and `subdivideBody()` in `src/engines/deformation/experiments.ts`.
+- Data: `docs/deformation/benchmarks/performance.json` (every number below).
+
+## Machine and conditions
+
+| item | value |
+| --- | --- |
+| CPU | cloud container, 4 vCPU, "Intel(R) Xeon(R) Processor @ 2.10GHz", one thread per core |
+| memory | 16 GB |
+| runtime | Node.js 22.23.5 through `tsx`; the engine is single-threaded |
+| repeats | 3 per measurement; the median is reported, except where marked "one run" |
+| other load | none of this session's measurement jobs ran at the same time; two short `tsc` runs and one image job overlapped part of the run |
+
+One machine, one run of the command. The spread between repeats is not stored; one inconsistency below (e2e-01
+`overhead`) shows that differences under about 15 % between two stacks are not meaningful. Different hardware will
+give different absolute numbers.
+
+## Bodies
+
+The three e2e bodies of the Part II gate, all on the generator's mesh: 13,380 vertices, 13,378 polygons, 163 bones,
+at most 9 influences per vertex (all are kept: `weightSet` `all`).
+
+| body | prepare (ms) | heap after prepare (MB) | process RSS after the poses (MB) |
+| --- | --- | --- | --- |
+| e2e-01-standard | 452 | 83.0 | 521.2 |
+| e2e-02-tall-heavy | 344 | 66.1 | 538.3 |
+| e2e-03-senior-petite | 301 | 87.3 | 586.2 |
+
+"Prepare" (`prepareBody()`) builds the adjacency, rest edge lengths, labels and influence tables once per body. The
+heap figure is the change in `heapUsed` across `prepareBody()`; the RSS is the whole process after all poses, and
+includes Node.js itself and the rig export with every pose's bone matrices. The change in `arrayBuffers` is also in
+the JSON but is negative on two bodies (garbage collection during the measurement), so memory figures are coarse.
+
+## Per pose: skinning and the stacks
+
+Three poses per body: `P0` (the reference pose), `sit` (the largest correction on every body) and `overhead`.
+"Skinning only" is the engine's default skinning (DQS) with an empty stack; the other stacks include skinning.
+
+Skinning, milliseconds for the whole body:
+
+| body | pose | linear | dual quaternion |
+| --- | --- | --- | --- |
+| e2e-01 | P0 | 9.30 | 4.33 |
+| e2e-01 | sit | 9.50 | 5.03 |
+| e2e-01 | overhead | 5.00 | 3.19 |
+| e2e-02 | P0 | 5.93 | 7.64 |
+| e2e-02 | sit | 3.75 | 4.33 |
+| e2e-02 | overhead | 5.00 | 5.24 |
+| e2e-03 | P0 | 3.67 | 3.08 |
+| e2e-03 | sit | 3.22 | 3.02 |
+| e2e-03 | overhead | 3.44 | 4.20 |
+
+Stacks, milliseconds per pose:
+
+| body | pose | skinning only | `tension-relax` | `skin-contact` | default (`tension-relax` + `skin-contact`) |
+| --- | --- | --- | --- | --- | --- |
+| e2e-01 | P0 | 13.05 | 77.64 | 2,592.50 | 2,457.97 |
+| e2e-01 | sit | 3.49 | 48.36 | 7,295.56 | 7,116.76 |
+| e2e-01 | overhead | 3.48 | 18.49 | 4,924.61 | 5,560.97 |
+| e2e-02 | P0 | 5.39 | 96.04 | 2,547.69 | 2,560.44 |
+| e2e-02 | sit | 4.19 | 21.14 | 6,691.65 | 6,990.24 |
+| e2e-02 | overhead | 6.56 | 27.11 | 2,367.23 | 2,209.74 |
+| e2e-03 | P0 | 3.46 | 49.38 | 2,100.81 | 2,113.88 |
+| e2e-03 | sit | 3.54 | 45.53 | 3,829.65 | 3,904.44 |
+| e2e-03 | overhead | 4.36 | 17.74 | 2,817.31 | 2,837.20 |
+
+Per corrective in one run of the default stack (its own diagnostics: time inside the corrective, vertices moved):
+
+| body | pose | `tension-relax` ms / moved | `skin-contact` ms / moved |
+| --- | --- | --- | --- |
+| e2e-01 | P0 | 79.0 / 86 | 2,533.3 / 336 |
+| e2e-01 | sit | 62.7 / 418 | 6,345.3 / 722 |
+| e2e-01 | overhead | 18.8 / 0 | 5,932.5 / 355 |
+| e2e-02 | P0 | 46.3 / 128 | 2,441.8 / 372 |
+| e2e-02 | sit | 20.8 / 424 | 7,068.5 / 626 |
+| e2e-02 | overhead | 19.2 / 0 | 2,000.3 / 243 |
+| e2e-03 | P0 | 50.6 / 87 | 2,135.5 / 460 |
+| e2e-03 | sit | 49.5 / 408 | 3,905.6 / 822 |
+| e2e-03 | overhead | 17.6 / 0 | 2,933.5 / 380 |
+
+What the numbers show:
+
+- **Skinning is 3–10 ms per pose** for the whole body, linear or dual quaternion. On this mesh neither is
+  consistently faster: the differences are within the noise of a 3-repeat median.
+- **`tension-relax` costs 18–96 ms per pose including skinning.** In `overhead` it moves nothing (none of its bones
+  bends there) and costs about as much as skinning.
+- **`skin-contact` is almost all of the cost: 2.0–7.3 s per pose**, and 96–99 % of the default stack. Its time is the
+  triangle–triangle intersection tests of its candidate pairs, repeated at each accepted step. It is largest in `sit`,
+  where the thigh, belly and pelvis press into each other.
+- **The default stack takes 2.1–7.1 s per pose** on these bodies. The default stack on e2e-01 `overhead` (5,561 ms)
+  is slower than `skin-contact` alone (4,925 ms) although `tension-relax` moves nothing there: that gap is run-to-run
+  variation, and sets the precision of this table.
+- These match the earlier, shared-machine figures (SKINNING_BENCHMARK "Time", MORPHOLOGY §3: means of 2.8–7.8 s per
+  pose over the six C10 poses of sixteen bodies) in order of magnitude; those were taken with other jobs running and
+  are indicative only.
+
+## Pose-space evaluation
+
+From the PSD experiment ([POSE_SPACE.md](POSE_SPACE.md), `pose-space.json`, `pose-space-e2e-01.json`): evaluating
+the trained model takes 4–21 ms per C10 pose for its three regions, on the same machine. Training takes one run of the
+teacher (the default stack) per training pose: 1,072 ms per pose on e2e-02 and 1,360 ms on e2e-01, for 58 poses, so
+about 62–79 s per body, plus the solve (below a second). The model file is about 2 MB per body.
+
+## Mesh density
+
+`subdivideBody()` splits every polygon once (a new vertex on every edge and at every face centre; weights and labels
+interpolated from the corners; positions not smoothed), giving about 4 times the vertices. The default stack then runs
+on `sit` with unchanged options. Level 0 is the `sit` row above.
+
+| body | level | vertices | prepare (ms) | skinning (ms) | default stack (ms) | `tension-relax` ms / moved | `skin-contact` ms / moved | contact pairs before → after |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| e2e-01 | 0 | 13,380 | 452 | 5.03 | 7,116.8 | 62.7 / 418 | 6,345.3 / 722 | — |
+| e2e-01 | 1 | 53,514 | 3,047 | 13.23 | 48,836.5 (one run) | 282.7 / 1,323 | 48,539.3 / 955 | 635 → 462 |
+| e2e-02 | 0 | 13,380 | 344 | 4.33 | 6,990.2 | 20.8 / 424 | 7,068.5 / 626 | — |
+| e2e-02 | 1 | 53,514 | 3,277 | 16.28 | 38,476.0 (one run) | 143.8 / 1,399 | 38,313.9 / 978 | 713 → 620 |
+| e2e-03 | 0 | 13,380 | 301 | 3.02 | 3,904.4 | 49.5 / 408 | 3,905.6 / 822 | — |
+| e2e-03 | 1 | 53,514 | 2,480 | 13.34 | 33,903.3 (one run) | 185.1 / 1,271 | 33,700.1 / 1,123 | 797 → 545 |
+
+- **4.0 times the vertices costs 2.6–3.8 times the skinning time and 5.5–8.7 times the stack time.** Skinning grows
+  about linearly (the fixed per-pose cost of the bone transforms is a larger share at level 0). The stack grows faster
+  than linearly because `skin-contact`'s candidate pairs and its intersection tests grow with the triangle count, and
+  it takes several steps.
+- `tension-relax` still holds its guard at level 1 (`guardViolations` 0, 3–6 guard rounds used).
+- `skin-contact` stops on `no-improving-step` at level 1 too, with most remaining pairs between fingers of the same
+  hand (416–418 of the pairs on the left hand), as at level 0.
+- Whether the correction at level 1 passes C10 was **not measured**: C10 is Blender's measure on the generator's mesh,
+  and the subdivided body has no Blender counterpart. Level 1 is a cost measurement only.
+
+## Against a frame budget
+
+At 24 frames per second a frame has 41.7 ms.
+
+| part | measured | fits 41.7 ms per frame on this machine |
+| --- | --- | --- |
+| skinning (either kind) | 3–16 ms (level 0 and 1) | yes |
+| `tension-relax` | 18–96 ms with skinning | only in 4 of 9 poses (`overhead` on all three bodies, where it moves nothing, and e2e-02 `sit`); not in `P0`, nor in `sit` on e2e-01 and e2e-03 |
+| pose-space evaluation | 4–21 ms | yes |
+| `skin-contact` | 2.0–7.3 s | no: 48–175 times over |
+| default stack | 2.1–7.1 s | no |
+
+The solver stack is an offline step: about 7 s per frame at most on this machine, 3 minutes for a 24-frame second.
+No real-time claim is made, and none should be made from these numbers.
+
+## Brief §14 coverage
+
+| item | status | where |
+| --- | --- | --- |
+| per-character evaluation time | measured, 3 bodies × 3 poses | tables above |
+| per-vertex cost | derived: skinning 0.2–0.7 µs per vertex per pose; the default stack 0.16–0.53 ms per vertex per pose, but the stack is not linear in vertices (contact pairs dominate) | tables above |
+| memory overhead | measured coarsely (heap change across preparation, process RSS) | "Bodies" |
+| scaling with mesh density | measured, one subdivision level (4.0× vertices) | "Mesh density" |
+| scaling with corrective count | measured: stacks of 0, 1 and 2 correctives per pose | "Per pose" |
+| scaling with character count | not measured as an experiment: bodies are independent and run one after another, so N bodies cost the sum of their per-body times; nothing is shared between them except the process | — |
+| impact on downstream garment fitting | not timed: the Part II gate runs the garment engine on corrected bodies ([PART2_INTEGRATION.md](PART2_INTEGRATION.md)) and records results, not times; the correction changes only the body positions the garment engine reads, not its work per particle | — |
+| CPU evaluation | the reference implementation | — |
+| GPU acceleration, parallel processing | investigated only: not built ([ADR-025](adr/ADR-025-performance.md)) | — |
+| reuse of intermediate computations | `prepareBody()` once per body; results cached by fingerprint ([CACHE.md](CACHE.md)) | — |
+| preview versus final-quality profiles | not built: one quality only. A preview profile could be skinning plus `tension-relax` (under 0.1 s per pose), or a pose-space model | — |
+| no GPU-only dependency | holds: plain TypeScript, runs in CI | — |
+
+## Not measured
+
+- Multi-threaded or GPU execution: the engine is single-threaded TypeScript; nothing was parallelised.
+- Run-to-run variance beyond the 3-repeat median, and any other machine.
+- Peak memory during `skin-contact` (only the figures above were recorded).
+- The Blender round trip time is in [ADR-019](adr/ADR-019-c10-methodology.md) (15–20 s per body); the Part II gate
+  timing is dominated by the garment engine, measured in the physics documentation.

@@ -1,0 +1,96 @@
+# Deformation engine (Stage III Part III, opt-in)
+
+**Purpose.** FAE's own character deformation layer for generated bodies: Blender-compatible linear and dual
+quaternion skinning on CPU, a hybrid of the two, a TypeScript mirror of the C10 deformation measures, a versioned
+corrective stack (tension relaxation, skin contact, and experimental pose-space correctives interpolated by RBF) with
+per-corrective diagnostics, out-of-range detection, deformation fingerprints, a result store and the deformation
+output contract. Full documentation: [docs/deformation/README.md](../deformation/README.md).
+
+**Status.** Opt-in. No production stage calls it; it is registered in `src/pipeline/engines.ts` with
+`required: false`. Its run modes default to `disabled`; `production-opt-in` is refused on every path while
+`PRODUCTION_STAGES_USE_DEFORMATION` is false (renderer integration is Part VI). No production render, approved
+project, ARCHIVE 001–003 or character-generation workflow uses it, and production skinning is unchanged (Blender
+generator: preserve-volume DQS; Three.js: LBS by default). C10 remains a Stage 2 technical failure: the generator's
+own output is unchanged and still fails it; the engine's corrected positions are new data measured against it
+([C10_DIAGNOSIS.md](../deformation/C10_DIAGNOSIS.md)).
+
+## Public interface (`src/engines/deformation/index.ts`)
+
+| Export | Meaning |
+|---|---|
+| `manifest` | id `deformation`, version, contract |
+| `resolveDeformationMode`, `DEFORMATION_MODES`, `PRODUCTION_STAGES_USE_DEFORMATION` | run modes (`modes.ts`) |
+| `DeformationConfigSchema`, `CorrectiveSpecSchema`, `DeformationOutputSchema`, `DEFORMATION_FRAME` and types | the contract (`contracts.ts`) |
+| `skin`, `skinLinear`, `skinDualQuaternion`, `skinHybrid`, `boneDualQuaternions`, `deformMatrices`, `vertexRotations` | skinning (`skinning.ts`) |
+| `readRigExport`, `RIG_EXPORT_SCHEMA` | rig exports written by `blender/rig_tool.py export` |
+| `c10Topology`, `measureC10Pose`, `regionOf`, `C10_REGIONS` | the C10 mirror (`c10-mirror.ts`) |
+| `diagnoseC10Pose`, `contactKind`, `CONTACT_KINDS` | where a pose's C10 measures come from: new pairs by bone pair and kind of contact, folds by bone, extreme edges |
+| `meshTopology`, `partOfBone`, `selfIntersectingPairs`, `trianglesIntersect` | mesh topology, body parts, exact triangle intersection |
+| `localBases`, `poseFromBases`, `restBases`, `basisRotation`, `quatLog`, `quatExp`, `setBasisRotation` | forward kinematics in Blender's convention (`fk.ts`) |
+| `fitRbf`, `evalRbf`, `rbfActivations`, `nearestCenterDistance`, `cholesky` | Gaussian RBF (`rbf.ts`) |
+| `tensionRelax`, `DEFAULT_TENSION_RELAX` | corrective `tension-relax` 1.0.0 |
+| `resolveContacts`, `DEFAULT_CONTACT` | corrective `skin-contact` 1.0.0 |
+| `trainPoseSpace`, `evaluatePoseSpace`, `poseFeatures` | corrective `pose-space` 1.0.0 (experimental) |
+| `poseSpaceModelToJson`, `poseSpaceModelFromJson` | the model file: plain arrays out, a checked model back (wrong schema, version, shape or a plain `JSON.stringify` file is refused) |
+| `prepareBody`, `deformationConfig`, `deformPose`, `skinPose`, `faceRotations`, `CORRECTIVES`, `DEFAULT_CORRECTIVES` | a deformation of one pose with its diagnostics (`deform.ts`) |
+| `bodyFromExport`, `runDeformation`, `runFingerprint`, `modelFingerprints` | a run over poses with its result store (`run.ts`); the run fingerprint includes the content hash of each pose-space model in use |
+| `bodyIdentity`, `configFingerprint`, `poseFingerprint`, `SKINNING_VERSION` | fingerprints (`fingerprint.ts`) |
+
+Experiments (`experiments.ts`, exported from `index.ts` so that the CLI reaches them through the public entry; used by
+the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRandom`, `psdExperiment`,
+`trainingGrid`, `perfScaling`, `subdivideBody`, `jumpProbe`.
+
+## Dependencies
+
+`core` only; no other engine. No npm dependency. Blender (5.0.1) is used only by the CLI commands `export` and
+`measure` (`src/engines/deformation/blender/rig_tool.py`), which read a generated character's `request.json` and
+`result.json` and never write a character's files. The CLI command `part2` imports the physics engine's
+`readDressed` and `runDressed` to run the Part II regression gate; the engine itself does not.
+
+## Configuration
+
+- `FAE_DEFORMATION`: `disabled` (default), `preview` or `validation`. A `--mode` flag wins. Production use cannot be
+  set from the environment ([FEATURE_FLAGS.md](../deformation/FEATURE_FLAGS.md)).
+- Config (`DeformationConfigSchema`): `skinning` (`dual-quaternion` default, `linear`, `hybrid`), `hybridDefault` and
+  `hybridByPart`, `correctives` (id, version, enabled, options; default `tension-relax` then `skin-contact`),
+  `quality`. Unknown correctives, versions and options are refused, and so is an option value of another kind than
+  the corrective's default (a string for a number, a non-finite number); ranges are not checked.
+- Results: `output/_deformation/<character>/runs/<mode>-<fingerprint>/` (`deformation.json`, `positions.bin`,
+  `positions.json`), `latest-run.txt`; rig exports in `output/_deformation/<character>/rig/`
+  ([CACHE.md](../deformation/CACHE.md)).
+- Commands: `npm run deformation -- export | run | measure | bench | temporal | jumps | perf | psd | part2 | diagnose`
+  (`src/cli/deformation.ts`).
+
+## Tests
+
+- `tests/deformation-engine.test.ts` (23): modes and isolation (no production code reaches the engine), LBS/DQS on
+  a two-bone rig, weight normalisation, vertex rotations, quaternion conversions, joint-patch volume, subdivision for
+  the density benchmark, reproducible random temporal sequences, the jump probe (sub-steps, each corrective alone,
+  refusals), forward kinematics, RBF, triangle intersection, the
+  C10 diagnosis (pairs by bone and kind of contact, extreme edges), tension relaxation at rest and on a strained
+  sheet, skin contact on a local press (pairs decrease, deterministic, ignored parts), the stretch, edge-range and
+  polygon-fold guards, config refusals (unknown ids, versions, options, option values of the wrong kind) and
+  fingerprints, body identity, the result store (read back with its diagnostics, stale or broken files ignored),
+  plain skinning without correctives and zero correction in the bind pose, and the pose-space model (reproduces its
+  training correction, survives a file round trip bit-equal, bad files refused, model content in the fingerprint);
+  synthetic geometry, no output needed.
+- `tests/deformation-c10.test.ts` (3): on a real rig export, DQS within 0.01 mm of Blender, the C10 mirror against
+  Blender's measures, and the corrected `sit` pose passing C10 with the production rule. SKIPPED where no rig export
+  exists in `output/_deformation/` (CI).
+
+## Changelog
+
+- 0.1.0 — first version (Stage III Part III, contract 1.0.0): skinning (LBS, DQS with Blender's scale path,
+  hybrid), rig export and Blender measure tool, C10 mirror, correctives `tension-relax` 1.0.0, `skin-contact` 1.0.0
+  and `pose-space` 1.0.0 (experimental), run modes (default disabled), fingerprints and result store, output
+  contract `fae.deformation.output/1`, CLI `npm run deformation`, benchmarks in `docs/deformation/benchmarks/`.
+  Fixed before the first commit: the pose-space model file lost its Float64Arrays in `JSON.stringify` (a loaded
+  model corrected nothing); the run fingerprint did not include the model content (a retrained model under the same
+  file name could hit a stale run); option values were not checked for kind.
+
+## Versioning and rollback
+
+- Engine version and contract live in `src/engines/deformation/manifest.ts`; each corrective has its own version, and
+  `SKINNING_VERSION` versions the skinning. All are in every fingerprint, so a change invalidates stored runs.
+- Roll back this engine alone: `git checkout <commit> -- src/engines/deformation src/cli/deformation.ts` and remove
+  the manifest from `src/pipeline/engines.ts`, then `npm run check`.

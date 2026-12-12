@@ -1,0 +1,5919 @@
+[
+ {
+  "id": "e2e-01-standard",
+  "run": "validation-ebaebc4a5a614c3d",
+  "poses": [
+   {
+    "pose": "P0",
+    "reference": {
+     "pairsByBone": {
+      "spine01 / upperarm02.R": 5,
+      "finger1-3.R / finger2-1.R": 67,
+      "finger1-3.R / finger2-2.R": 25,
+      "finger5-1.R / finger5-1.R": 3,
+      "finger4-1.R / finger5-1.R": 8,
+      "finger1-2.R / finger2-1.R": 16,
+      "finger1-2.R / metacarpal1.R": 68,
+      "metacarpal1.R / metacarpal1.R": 1,
+      "spine01 / upperarm02.L": 5,
+      "finger1-3.L / finger2-1.L": 67,
+      "finger1-3.L / finger2-2.L": 25,
+      "finger5-1.L / finger5-1.L": 3,
+      "finger4-1.L / finger5-1.L": 8,
+      "finger1-2.L / finger2-1.L": 16,
+      "finger1-2.L / metacarpal1.L": 68,
+      "metacarpal1.L / metacarpal1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 376,
+      "arm/torso": 10,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 6,
+      "finger1-1.R": 2,
+      "metacarpal1.R": 3,
+      "finger1-2.L": 6,
+      "finger1-1.L": 2,
+      "metacarpal1.L": 3
+     },
+     "minEdges": [
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 0.14631801112664852,
+       "bindLength": 0.00572459529312919
+      },
+      {
+       "edge": 17097,
+       "vertices": [
+        8315,
+        8336
+       ],
+       "bones": [
+        "upperarm02.L",
+        "upperarm02.L"
+       ],
+       "ratio": 0.14632828384248006,
+       "bindLength": 0.005724595157063542
+      },
+      {
+       "edge": 5795,
+       "vertices": [
+        2497,
+        3308
+       ],
+       "bones": [
+        "finger5-1.R",
+        "finger5-1.R"
+       ],
+       "ratio": 0.2731833980018037,
+       "bindLength": 0.0009297875304096659
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 6950,
+       "vertices": [
+        3179,
+        3637
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 3.0346611888966013,
+       "bindLength": 0.005903878204931625
+      },
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 3.0346547368543764,
+       "bindLength": 0.00590393303675973
+      },
+      {
+       "edge": 7866,
+       "vertices": [
+        3632,
+        3642
+       ],
+       "bones": [
+        "finger1-2.R",
+        "metacarpal1.R"
+       ],
+       "ratio": 2.8146889607064036,
+       "bindLength": 0.004464778134451521
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "spine01 / upperarm02.R": 4,
+      "upperarm02.R / upperarm02.R": 1,
+      "finger1-3.R / finger2-1.R": 67,
+      "finger1-3.R / finger2-2.R": 25,
+      "finger5-1.R / finger5-1.R": 3,
+      "finger4-1.R / finger5-1.R": 8,
+      "finger1-2.R / finger2-1.R": 16,
+      "finger1-2.R / metacarpal1.R": 68,
+      "metacarpal1.R / metacarpal1.R": 1,
+      "upperarm02.L / upperarm02.L": 1,
+      "spine01 / upperarm02.L": 4,
+      "finger1-3.L / finger2-1.L": 67,
+      "finger1-3.L / finger2-2.L": 25,
+      "finger5-1.L / finger5-1.L": 3,
+      "finger4-1.L / finger5-1.L": 8,
+      "finger1-2.L / finger2-1.L": 16,
+      "finger1-2.L / metacarpal1.L": 68,
+      "metacarpal1.L / metacarpal1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 376,
+      "arm/torso": 8,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 2
+     },
+     "foldedByBone": {
+      "finger1-2.R": 6,
+      "finger1-1.R": 2,
+      "metacarpal1.R": 3,
+      "finger1-2.L": 6,
+      "finger1-1.L": 2,
+      "metacarpal1.L": 3
+     },
+     "minEdges": [
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 0.17664637962343122,
+       "bindLength": 0.005602173375770786
+      },
+      {
+       "edge": 17097,
+       "vertices": [
+        8315,
+        8336
+       ],
+       "bones": [
+        "upperarm02.L",
+        "upperarm02.L"
+       ],
+       "ratio": 0.17666826395635177,
+       "bindLength": 0.005602220796044293
+      },
+      {
+       "edge": 5795,
+       "vertices": [
+        2497,
+        3308
+       ],
+       "bones": [
+        "finger5-1.R",
+        "finger5-1.R"
+       ],
+       "ratio": 0.27301845150076465,
+       "bindLength": 0.0009328318497180176
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 6950,
+       "vertices": [
+        3179,
+        3637
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 3.0346228432689646,
+       "bindLength": 0.005922999815934313
+      },
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 3.034576419139134,
+       "bindLength": 0.005922970429870923
+      },
+      {
+       "edge": 7866,
+       "vertices": [
+        3632,
+        3642
+       ],
+       "bones": [
+        "finger1-2.R",
+        "metacarpal1.R"
+       ],
+       "ratio": 2.8146547664115698,
+       "bindLength": 0.0044792145944480026
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "spine01 / upperarm02.R": 4,
+      "upperarm02.R / upperarm02.R": 1,
+      "finger1-3.R / finger2-1.R": 67,
+      "finger1-3.R / finger2-2.R": 25,
+      "finger1-2.R / finger2-1.R": 19,
+      "finger1-2.R / metacarpal1.R": 57,
+      "metacarpal1.R / metacarpal1.R": 1,
+      "upperarm02.L / upperarm02.L": 1,
+      "spine01 / upperarm02.L": 4,
+      "finger1-3.L / finger2-1.L": 67,
+      "finger1-3.L / finger2-2.L": 25,
+      "finger1-2.L / finger2-1.L": 19,
+      "finger1-2.L / metacarpal1.L": 57,
+      "metacarpal1.L / metacarpal1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 338,
+      "arm/torso": 8,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 2
+     },
+     "foldedByBone": {
+      "finger1-2.R": 6,
+      "finger1-1.R": 2,
+      "metacarpal1.R": 3,
+      "finger1-2.L": 6,
+      "finger1-1.L": 2,
+      "metacarpal1.L": 3
+     },
+     "minEdges": [
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 0.1766557718708509,
+       "bindLength": 0.005602173375770786
+      },
+      {
+       "edge": 17097,
+       "vertices": [
+        8315,
+        8336
+       ],
+       "bones": [
+        "upperarm02.L",
+        "upperarm02.L"
+       ],
+       "ratio": 0.17667064057179943,
+       "bindLength": 0.005602220796044293
+      },
+      {
+       "edge": 19090,
+       "vertices": [
+        9165,
+        9976
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.29408348869953654,
+       "bindLength": 0.0009328318497180176
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 6950,
+       "vertices": [
+        3179,
+        3637
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 2.947067826968532,
+       "bindLength": 0.005922999815934313
+      },
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 2.9470631309794904,
+       "bindLength": 0.005922970429870923
+      },
+      {
+       "edge": 7866,
+       "vertices": [
+        3632,
+        3642
+       ],
+       "bones": [
+        "finger1-2.R",
+        "metacarpal1.R"
+       ],
+       "ratio": 2.752227320854668,
+       "bindLength": 0.0044792145944480026
+      }
+     ]
+    }
+   },
+   {
+    "pose": "stand",
+    "reference": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 46,
+      "finger1-2.R / finger1-2.R": 1,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 265,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 0.19877048174792225,
+       "bindLength": 0.00572459529312919
+      },
+      {
+       "edge": 17097,
+       "vertices": [
+        8315,
+        8336
+       ],
+       "bones": [
+        "upperarm02.L",
+        "upperarm02.L"
+       ],
+       "ratio": 0.1987883211019501,
+       "bindLength": 0.005724595157063542
+      },
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20994878506544992,
+       "bindLength": 0.00590393303675973
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 7295,
+       "vertices": [
+        3364,
+        3381
+       ],
+       "bones": [
+        "lowerarm01.R",
+        "lowerarm01.R"
+       ],
+       "ratio": 2.082710674463397,
+       "bindLength": 0.007602523427279637
+      },
+      {
+       "edge": 20590,
+       "vertices": [
+        10032,
+        10049
+       ],
+       "bones": [
+        "lowerarm01.L",
+        "lowerarm01.L"
+       ],
+       "ratio": 2.0826918336331697,
+       "bindLength": 0.00760256350695597
+      },
+      {
+       "edge": 7294,
+       "vertices": [
+        3363,
+        3380
+       ],
+       "bones": [
+        "lowerarm01.R",
+        "lowerarm01.R"
+       ],
+       "ratio": 2.0190432487933103,
+       "bindLength": 0.00863105231188039
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "spine01 / upperarm02.R": 3,
+      "finger1-2.R / metacarpal1.R": 46,
+      "finger1-2.R / finger1-2.R": 1,
+      "spine01 / upperarm02.L": 3,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 265,
+      "arm/torso": 6,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20994709616119386,
+       "bindLength": 0.005922970429870923
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.21298076635065444,
+       "bindLength": 0.009942350186645526
+      },
+      {
+       "edge": 17097,
+       "vertices": [
+        8315,
+        8336
+       ],
+       "bones": [
+        "upperarm02.L",
+        "upperarm02.L"
+       ],
+       "ratio": 0.2201663430248057,
+       "bindLength": 0.005602220796044293
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 20590,
+       "vertices": [
+        10032,
+        10049
+       ],
+       "bones": [
+        "lowerarm01.L",
+        "lowerarm01.L"
+       ],
+       "ratio": 2.076438588118616,
+       "bindLength": 0.007652401823160106
+      },
+      {
+       "edge": 7295,
+       "vertices": [
+        3364,
+        3381
+       ],
+       "bones": [
+        "lowerarm01.R",
+        "lowerarm01.R"
+       ],
+       "ratio": 2.0763977935609366,
+       "bindLength": 0.007652453346987333
+      },
+      {
+       "edge": 7294,
+       "vertices": [
+        3363,
+        3380
+       ],
+       "bones": [
+        "lowerarm01.R",
+        "lowerarm01.R"
+       ],
+       "ratio": 2.012774622610134,
+       "bindLength": 0.008689791578203904
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 6,
+      "finger3-2.L / finger4-3.L": 67,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 56,
+      "finger4-1.L / finger5-2.L": 2,
+      "finger4-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 168,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 1,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20993617510045787,
+       "bindLength": 0.005922970429870923
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.21296677116816415,
+       "bindLength": 0.009942350186645526
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.23970776825952392,
+       "bindLength": 0.0022529843850296496
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 20590,
+       "vertices": [
+        10032,
+        10049
+       ],
+       "bones": [
+        "lowerarm01.L",
+        "lowerarm01.L"
+       ],
+       "ratio": 2.0764313604975566,
+       "bindLength": 0.007652401823160106
+      },
+      {
+       "edge": 7295,
+       "vertices": [
+        3364,
+        3381
+       ],
+       "bones": [
+        "lowerarm01.R",
+        "lowerarm01.R"
+       ],
+       "ratio": 2.0764291543174265,
+       "bindLength": 0.007652453346987333
+      },
+      {
+       "edge": 7294,
+       "vertices": [
+        3363,
+        3380
+       ],
+       "bones": [
+        "lowerarm01.R",
+        "lowerarm01.R"
+       ],
+       "ratio": 2.0127475242304875,
+       "bindLength": 0.008689791578203904
+      }
+     ]
+    }
+   },
+   {
+    "pose": "walk",
+    "reference": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 46,
+      "finger1-2.R / finger1-2.R": 1,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 265,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20994225693103175,
+       "bindLength": 0.00590393303675973
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.21295214027926723,
+       "bindLength": 0.009910368156820424
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.23924710060993695,
+       "bindLength": 0.002245790064223323
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 9195,
+       "vertices": [
+        4375,
+        4380
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 2.6800341839683632,
+       "bindLength": 0.004738453923812132
+      },
+      {
+       "edge": 13022,
+       "vertices": [
+        6335,
+        6390
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 2.419512010727406,
+       "bindLength": 0.004790709674263249
+      },
+      {
+       "edge": 20590,
+       "vertices": [
+        10032,
+        10049
+       ],
+       "bones": [
+        "lowerarm01.L",
+        "lowerarm01.L"
+       ],
+       "ratio": 2.1316414853204972,
+       "bindLength": 0.00760256350695597
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 46,
+      "finger1-2.R / finger1-2.R": 1,
+      "spine01 / upperarm02.L": 2,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 265,
+      "arm/torso": 2,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20989121685563278,
+       "bindLength": 0.005922970429870923
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.21296497221140204,
+       "bindLength": 0.009942350186645526
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.23924185017710972,
+       "bindLength": 0.0022529843850296496
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 9195,
+       "vertices": [
+        4375,
+        4380
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 2.738315494618487,
+       "bindLength": 0.004596088769667418
+      },
+      {
+       "edge": 13022,
+       "vertices": [
+        6335,
+        6390
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 2.480942975102467,
+       "bindLength": 0.004620789040769711
+      },
+      {
+       "edge": 9193,
+       "vertices": [
+        4374,
+        10995
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 2.201817267911192,
+       "bindLength": 0.0022951727808870224
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 6,
+      "finger3-2.L / finger4-3.L": 67,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 56,
+      "finger4-1.L / finger5-2.L": 2,
+      "finger4-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 168,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 1,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20993237282777935,
+       "bindLength": 0.005922970429870923
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.21296612745717672,
+       "bindLength": 0.009942350186645526
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2397046110728517,
+       "bindLength": 0.0022529843850296496
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 9190,
+       "vertices": [
+        4374,
+        4375
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 2.506728175635845,
+       "bindLength": 0.00229517269976452
+      },
+      {
+       "edge": 9193,
+       "vertices": [
+        4374,
+        10995
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 2.222187021538085,
+       "bindLength": 0.0022951727808870224
+      },
+      {
+       "edge": 20590,
+       "vertices": [
+        10032,
+        10049
+       ],
+       "bones": [
+        "lowerarm01.L",
+        "lowerarm01.L"
+       ],
+       "ratio": 2.1250947054129226,
+       "bindLength": 0.007652401823160106
+      }
+     ]
+    }
+   },
+   {
+    "pose": "sit",
+    "reference": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 46,
+      "finger1-2.R / finger1-2.R": 1,
+      "spine05 / upperleg01.R": 19,
+      "spine05 / spine05": 6,
+      "lowerleg01.R / upperleg02.R": 8,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1,
+      "spine05 / upperleg01.L": 19,
+      "lowerleg01.L / upperleg02.L": 8
+     },
+     "pairsByKind": {
+      "hand/hand": 265,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 60,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1,
+      "spine05": 4,
+      "lowerleg01.R": 1,
+      "lowerleg01.L": 1
+     },
+     "minEdges": [
+      {
+       "edge": 9130,
+       "vertices": [
+        4340,
+        4346
+       ],
+       "bones": [
+        "upperleg01.R",
+        "upperleg01.R"
+       ],
+       "ratio": 0.17864048808334484,
+       "bindLength": 0.02293367356850306
+      },
+      {
+       "edge": 22298,
+       "vertices": [
+        10966,
+        10971
+       ],
+       "bones": [
+        "upperleg01.L",
+        "upperleg01.L"
+       ],
+       "ratio": 0.1786456385420776,
+       "bindLength": 0.02293355448878152
+      },
+      {
+       "edge": 22290,
+       "vertices": [
+        10962,
+        10967
+       ],
+       "bones": [
+        "upperleg01.L",
+        "upperleg01.L"
+       ],
+       "ratio": 0.18831029469916874,
+       "bindLength": 0.021491973620411272
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 22345,
+       "vertices": [
+        10995,
+        10999
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 5.760480576804802,
+       "bindLength": 0.004738418686235473
+      },
+      {
+       "edge": 9195,
+       "vertices": [
+        4375,
+        4380
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 5.760445655621304,
+       "bindLength": 0.004738453923812132
+      },
+      {
+       "edge": 13022,
+       "vertices": [
+        6335,
+        6390
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 5.699626049585872,
+       "bindLength": 0.004790709674263249
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "spine01 / upperarm02.R": 3,
+      "finger1-2.R / metacarpal1.R": 46,
+      "finger1-2.R / finger1-2.R": 1,
+      "spine05 / upperleg01.R": 19,
+      "spine05 / spine05": 10,
+      "lowerleg01.R / upperleg02.R": 8,
+      "spine01 / upperarm02.L": 3,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1,
+      "spine05 / upperleg01.L": 19,
+      "lowerleg01.L / upperleg02.L": 8
+     },
+     "pairsByKind": {
+      "hand/hand": 265,
+      "arm/torso": 6,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 64,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1,
+      "spine05": 6,
+      "lowerleg01.R": 1,
+      "lowerleg01.L": 1
+     },
+     "minEdges": [
+      {
+       "edge": 9130,
+       "vertices": [
+        4340,
+        4346
+       ],
+       "bones": [
+        "upperleg01.R",
+        "upperleg01.R"
+       ],
+       "ratio": 0.17646485818903881,
+       "bindLength": 0.022905584601159285
+      },
+      {
+       "edge": 22298,
+       "vertices": [
+        10966,
+        10971
+       ],
+       "bones": [
+        "upperleg01.L",
+        "upperleg01.L"
+       ],
+       "ratio": 0.1764661103817321,
+       "bindLength": 0.02290558489264173
+      },
+      {
+       "edge": 9122,
+       "vertices": [
+        4336,
+        4342
+       ],
+       "bones": [
+        "upperleg01.R",
+        "upperleg01.R"
+       ],
+       "ratio": 0.17909867859991793,
+       "bindLength": 0.02145615167099748
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 9195,
+       "vertices": [
+        4375,
+        4380
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 5.921910760821457,
+       "bindLength": 0.004596088769667418
+      },
+      {
+       "edge": 22345,
+       "vertices": [
+        10995,
+        10999
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 5.921860536871156,
+       "bindLength": 0.004596129679277647
+      },
+      {
+       "edge": 13022,
+       "vertices": [
+        6335,
+        6390
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 5.886499888818811,
+       "bindLength": 0.004620789040769711
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 6,
+      "spine05 / upperleg01.R": 3,
+      "finger3-2.L / finger4-3.L": 67,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 56,
+      "finger4-1.L / finger5-2.L": 2,
+      "finger4-1.L / finger5-1.L": 1,
+      "spine05 / upperleg01.L": 3
+     },
+     "pairsByKind": {
+      "hand/hand": 168,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 6,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 1,
+      "metacarpal1.R": 1,
+      "spine05": 4
+     },
+     "minEdges": [
+      {
+       "edge": 9130,
+       "vertices": [
+        4340,
+        4346
+       ],
+       "bones": [
+        "upperleg01.R",
+        "upperleg01.R"
+       ],
+       "ratio": 0.17736795344068818,
+       "bindLength": 0.022905584601159285
+      },
+      {
+       "edge": 22298,
+       "vertices": [
+        10966,
+        10971
+       ],
+       "bones": [
+        "upperleg01.L",
+        "upperleg01.L"
+       ],
+       "ratio": 0.1773694963621691,
+       "bindLength": 0.02290558489264173
+      },
+      {
+       "edge": 9117,
+       "vertices": [
+        4334,
+        4340
+       ],
+       "bones": [
+        "upperleg01.R",
+        "upperleg01.R"
+       ],
+       "ratio": 0.18217534056067525,
+       "bindLength": 0.023945177331839415
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 9193,
+       "vertices": [
+        4374,
+        10995
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 3.3732868661802566,
+       "bindLength": 0.0022951727808870224
+      },
+      {
+       "edge": 9190,
+       "vertices": [
+        4374,
+        4375
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 3.37327750518233,
+       "bindLength": 0.00229517269976452
+      },
+      {
+       "edge": 22342,
+       "vertices": [
+        10994,
+        10998
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 2.7637010246994556,
+       "bindLength": 0.005705699180735569
+      }
+     ]
+    }
+   },
+   {
+    "pose": "reach",
+    "reference": {
+     "pairsByBone": {
+      "neck01 / neck01": 1,
+      "neck01 / spine01": 1,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 218,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 2,
+      "other": 0
+     },
+     "foldedByBone": {},
+     "minEdges": [
+      {
+       "edge": 17097,
+       "vertices": [
+        8315,
+        8336
+       ],
+       "bones": [
+        "upperarm02.L",
+        "upperarm02.L"
+       ],
+       "ratio": 0.19878982229837242,
+       "bindLength": 0.005724595157063542
+      },
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20992869217135904,
+       "bindLength": 0.00590393303675973
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2392128590666021,
+       "bindLength": 0.002245790064223323
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3845,
+       "vertices": [
+        1677,
+        1684
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.8426624116217396,
+       "bindLength": 0.01110712753966574
+      },
+      {
+       "edge": 3366,
+       "vertices": [
+        1436,
+        1437
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.7655229478718977,
+       "bindLength": 0.011577401988839544
+      },
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 2.3443328499694975,
+       "bindLength": 0.00572459529312919
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "neck01 / neck01": 1,
+      "neck01 / spine01": 1,
+      "spine01 / upperarm02.L": 3,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 218,
+      "arm/torso": 3,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 2,
+      "other": 0
+     },
+     "foldedByBone": {},
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20995260204650565,
+       "bindLength": 0.005922970429870923
+      },
+      {
+       "edge": 17097,
+       "vertices": [
+        8315,
+        8336
+       ],
+       "bones": [
+        "upperarm02.L",
+        "upperarm02.L"
+       ],
+       "ratio": 0.22017439890042806,
+       "bindLength": 0.005602220796044293
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2393127833816549,
+       "bindLength": 0.0022529843850296496
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3845,
+       "vertices": [
+        1677,
+        1684
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.890697835446732,
+       "bindLength": 0.010892254285573201
+      },
+      {
+       "edge": 3366,
+       "vertices": [
+        1436,
+        1437
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.809460773463709,
+       "bindLength": 0.011372847730730298
+      },
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 2.3776813565960815,
+       "bindLength": 0.005602173375770786
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "neck01 / neck01": 1,
+      "neck01 / spine01": 1,
+      "finger3-2.L / finger4-3.L": 67,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 56,
+      "finger4-1.L / finger5-2.L": 2,
+      "finger4-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 162,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 2,
+      "other": 0
+     },
+     "foldedByBone": {},
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.209936681662762,
+       "bindLength": 0.005922970429870923
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.23970726214217822,
+       "bindLength": 0.0022529843850296496
+      },
+      {
+       "edge": 17097,
+       "vertices": [
+        8315,
+        8336
+       ],
+       "bones": [
+        "upperarm02.L",
+        "upperarm02.L"
+       ],
+       "ratio": 0.2708576766127237,
+       "bindLength": 0.005602220796044293
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3845,
+       "vertices": [
+        1677,
+        1684
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.890697390743512,
+       "bindLength": 0.010892254285573201
+      },
+      {
+       "edge": 3366,
+       "vertices": [
+        1436,
+        1437
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.8094555195038318,
+       "bindLength": 0.011372847730730298
+      },
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 2.3776744056417396,
+       "bindLength": 0.005602173375770786
+      }
+     ]
+    }
+   },
+   {
+    "pose": "overhead",
+    "reference": {
+     "pairsByBone": {
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 218,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "upperarm01.R": 8
+     },
+     "minEdges": [
+      {
+       "edge": 17097,
+       "vertices": [
+        8315,
+        8336
+       ],
+       "bones": [
+        "upperarm02.L",
+        "upperarm02.L"
+       ],
+       "ratio": 0.19878982229837242,
+       "bindLength": 0.005724595157063542
+      },
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20992869217135904,
+       "bindLength": 0.00590393303675973
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2392128590666021,
+       "bindLength": 0.002245790064223323
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3330,
+       "vertices": [
+        1422,
+        1423
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 4.872886353776797,
+       "bindLength": 0.010834633872189007
+      },
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 4.675107141214126,
+       "bindLength": 0.00572459529312919
+      },
+      {
+       "edge": 3845,
+       "vertices": [
+        1677,
+        1684
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 4.122578285936897,
+       "bindLength": 0.01110712753966574
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "spine01 / upperarm02.L": 3,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 218,
+      "arm/torso": 3,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "upperarm01.R": 8
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20995260204650565,
+       "bindLength": 0.005922970429870923
+      },
+      {
+       "edge": 17097,
+       "vertices": [
+        8315,
+        8336
+       ],
+       "bones": [
+        "upperarm02.L",
+        "upperarm02.L"
+       ],
+       "ratio": 0.22017439890042806,
+       "bindLength": 0.005602220796044293
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2393127833816549,
+       "bindLength": 0.0022529843850296496
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3330,
+       "vertices": [
+        1422,
+        1423
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 4.919687931222907,
+       "bindLength": 0.010619169222553959
+      },
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 4.742958961790293,
+       "bindLength": 0.005602173375770786
+      },
+      {
+       "edge": 3845,
+       "vertices": [
+        1677,
+        1684
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 4.160873232607522,
+       "bindLength": 0.010892254285573201
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger3-2.L / finger4-3.L": 67,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 56,
+      "finger4-1.L / finger5-2.L": 2,
+      "finger4-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 162,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "upperarm01.R": 8
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.209936681662762,
+       "bindLength": 0.005922970429870923
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.23970726214217822,
+       "bindLength": 0.0022529843850296496
+      },
+      {
+       "edge": 3695,
+       "vertices": [
+        1603,
+        1607
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 0.24566236965473498,
+       "bindLength": 0.022211012135343152
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3330,
+       "vertices": [
+        1422,
+        1423
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 4.91967660673867,
+       "bindLength": 0.010619169222553959
+      },
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 4.7429489516431875,
+       "bindLength": 0.005602173375770786
+      },
+      {
+       "edge": 3845,
+       "vertices": [
+        1677,
+        1684
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 4.160867436925066,
+       "bindLength": 0.010892254285573201
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-02-tall-heavy",
+  "run": "validation-56de2d01570170a5",
+  "poses": [
+   {
+    "pose": "P0",
+    "reference": {
+     "pairsByBone": {
+      "spine02 / upperarm02.R": 49,
+      "upperarm02.R / upperarm02.R": 1,
+      "spine01 / upperarm02.R": 13,
+      "finger1-3.R / finger2-1.R": 70,
+      "finger1-3.R / finger2-2.R": 32,
+      "finger5-1.R / finger5-1.R": 3,
+      "finger4-1.R / finger5-1.R": 8,
+      "finger1-2.R / finger2-1.R": 15,
+      "finger1-2.R / metacarpal1.R": 71,
+      "metacarpal1.R / metacarpal1.R": 1,
+      "upperarm02.L / upperarm02.L": 1,
+      "spine02 / upperarm02.L": 49,
+      "spine01 / upperarm02.L": 13,
+      "finger1-3.L / finger2-1.L": 70,
+      "finger1-3.L / finger2-2.L": 32,
+      "finger5-1.L / finger5-1.L": 3,
+      "finger4-1.L / finger5-1.L": 8,
+      "finger1-2.L / finger2-1.L": 15,
+      "finger1-2.L / metacarpal1.L": 71,
+      "metacarpal1.L / metacarpal1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 400,
+      "arm/torso": 124,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 2
+     },
+     "foldedByBone": {
+      "finger1-2.R": 6,
+      "finger1-1.R": 2,
+      "metacarpal1.R": 3,
+      "finger1-2.L": 6,
+      "finger1-1.L": 2,
+      "metacarpal1.L": 3
+     },
+     "minEdges": [
+      {
+       "edge": 5795,
+       "vertices": [
+        2497,
+        3308
+       ],
+       "bones": [
+        "finger5-1.R",
+        "finger5-1.R"
+       ],
+       "ratio": 0.2759371426241835,
+       "bindLength": 0.0010276945239850901
+      },
+      {
+       "edge": 19090,
+       "vertices": [
+        9165,
+        9976
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2759563023968633,
+       "bindLength": 0.0010276945239850901
+      },
+      {
+       "edge": 7049,
+       "vertices": [
+        3217,
+        3823
+       ],
+       "bones": [
+        "finger1-1.R",
+        "metacarpal1.R"
+       ],
+       "ratio": 0.3569882920592287,
+       "bindLength": 0.011140449744891512
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 9195,
+       "vertices": [
+        4375,
+        4380
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 3.067084982251602,
+       "bindLength": 0.003761777985451083
+      },
+      {
+       "edge": 22345,
+       "vertices": [
+        10995,
+        10999
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 3.0670836513768585,
+       "bindLength": 0.0037617256624377544
+      },
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 3.0150824328315995,
+       "bindLength": 0.006566940529873289
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "spine02 / upperarm02.R": 4,
+      "finger1-3.R / finger2-1.R": 70,
+      "finger1-3.R / finger2-2.R": 32,
+      "finger5-1.R / finger5-1.R": 3,
+      "finger4-1.R / finger5-1.R": 8,
+      "finger1-2.R / finger2-1.R": 15,
+      "finger1-2.R / metacarpal1.R": 71,
+      "metacarpal1.R / metacarpal1.R": 1,
+      "spine02 / upperarm02.L": 4,
+      "finger1-3.L / finger2-1.L": 70,
+      "finger1-3.L / finger2-2.L": 32,
+      "finger5-1.L / finger5-1.L": 3,
+      "finger4-1.L / finger5-1.L": 8,
+      "finger1-2.L / finger2-1.L": 15,
+      "finger1-2.L / metacarpal1.L": 71,
+      "metacarpal1.L / metacarpal1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 400,
+      "arm/torso": 8,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 6,
+      "finger1-1.R": 2,
+      "metacarpal1.R": 3,
+      "finger1-2.L": 6,
+      "finger1-1.L": 2,
+      "metacarpal1.L": 3
+     },
+     "minEdges": [
+      {
+       "edge": 19090,
+       "vertices": [
+        9165,
+        9976
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2759268335868981,
+       "bindLength": 0.0011081811165869573
+      },
+      {
+       "edge": 5795,
+       "vertices": [
+        2497,
+        3308
+       ],
+       "bones": [
+        "finger5-1.R",
+        "finger5-1.R"
+       ],
+       "ratio": 0.27593381246187854,
+       "bindLength": 0.001108179489192682
+      },
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 0.3118826875600676,
+       "bindLength": 0.008628373395796932
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 9195,
+       "vertices": [
+        4375,
+        4380
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 3.706873699189272,
+       "bindLength": 0.003021908971661644
+      },
+      {
+       "edge": 22345,
+       "vertices": [
+        10995,
+        10999
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 3.7068012397111465,
+       "bindLength": 0.0030219141247204416
+      },
+      {
+       "edge": 13022,
+       "vertices": [
+        6335,
+        6390
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 3.401866367259223,
+       "bindLength": 0.002785839306167056
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger1-3.R / finger2-1.R": 70,
+      "finger1-3.R / finger2-2.R": 32,
+      "finger1-2.R / finger2-1.R": 16,
+      "finger1-2.R / metacarpal1.R": 55,
+      "finger1-2.R / finger1-2.R": 6,
+      "finger1-3.L / finger2-1.L": 70,
+      "finger1-3.L / finger2-2.L": 32,
+      "finger1-2.L / finger2-1.L": 16,
+      "finger1-2.L / metacarpal1.L": 55,
+      "finger1-2.L / finger1-2.L": 6
+     },
+     "pairsByKind": {
+      "hand/hand": 358,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 6,
+      "finger1-1.R": 2,
+      "metacarpal1.R": 3,
+      "finger1-2.L": 6,
+      "finger1-1.L": 2,
+      "metacarpal1.L": 3
+     },
+     "minEdges": [
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 0.31189104629434355,
+       "bindLength": 0.008628373395796932
+      },
+      {
+       "edge": 17097,
+       "vertices": [
+        8315,
+        8336
+       ],
+       "bones": [
+        "upperarm02.L",
+        "upperarm02.L"
+       ],
+       "ratio": 0.31189452753673796,
+       "bindLength": 0.008628387723797506
+      },
+      {
+       "edge": 19090,
+       "vertices": [
+        9165,
+        9976
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.31206472692560916,
+       "bindLength": 0.0011081811165869573
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 6950,
+       "vertices": [
+        3179,
+        3637
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 3.01508493446452,
+       "bindLength": 0.007081966509040433
+      },
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 3.01506646137389,
+       "bindLength": 0.007082004473102045
+      },
+      {
+       "edge": 21161,
+       "vertices": [
+        10300,
+        10310
+       ],
+       "bones": [
+        "finger1-2.L",
+        "metacarpal1.L"
+       ],
+       "ratio": 2.8044279625070145,
+       "bindLength": 0.005349736357943852
+      }
+     ]
+    }
+   },
+   {
+    "pose": "stand",
+    "reference": {
+     "pairsByBone": {
+      "upperarm02.R / upperarm02.R": 2,
+      "spine01 / upperarm02.R": 20,
+      "spine02 / upperarm02.R": 34,
+      "finger1-2.R / metacarpal1.R": 46,
+      "finger1-2.R / finger1-2.R": 1,
+      "upperarm02.L / upperarm02.L": 2,
+      "spine01 / upperarm02.L": 20,
+      "spine02 / upperarm02.L": 34,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 265,
+      "arm/torso": 108,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 4
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.19140754715456443,
+       "bindLength": 0.006566940529873289
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.21473281382156528,
+       "bindLength": 0.010980575447330361
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.24203326651150023,
+       "bindLength": 0.00250890799689374
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 7295,
+       "vertices": [
+        3364,
+        3381
+       ],
+       "bones": [
+        "lowerarm01.R",
+        "lowerarm01.R"
+       ],
+       "ratio": 2.1811941200460803,
+       "bindLength": 0.008622961966339646
+      },
+      {
+       "edge": 20590,
+       "vertices": [
+        10032,
+        10049
+       ],
+       "bones": [
+        "lowerarm01.L",
+        "lowerarm01.L"
+       ],
+       "ratio": 2.1811480246285324,
+       "bindLength": 0.008622871147414876
+      },
+      {
+       "edge": 7294,
+       "vertices": [
+        3363,
+        3380
+       ],
+       "bones": [
+        "lowerarm01.R",
+        "lowerarm01.R"
+       ],
+       "ratio": 2.1717151327568214,
+       "bindLength": 0.009422473473330632
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 46,
+      "finger1-2.R / finger1-2.R": 1,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 265,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.1914853659636031,
+       "bindLength": 0.007082004473102045
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.21476020112570732,
+       "bindLength": 0.01184158986856734
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.24195369066671465,
+       "bindLength": 0.002705808254118865
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 7295,
+       "vertices": [
+        3364,
+        3381
+       ],
+       "bones": [
+        "lowerarm01.R",
+        "lowerarm01.R"
+       ],
+       "ratio": 2.0235473969539437,
+       "bindLength": 0.010065740214550159
+      },
+      {
+       "edge": 20590,
+       "vertices": [
+        10032,
+        10049
+       ],
+       "bones": [
+        "lowerarm01.L",
+        "lowerarm01.L"
+       ],
+       "ratio": 2.0234684502463707,
+       "bindLength": 0.010065920176689518
+      },
+      {
+       "edge": 20589,
+       "vertices": [
+        10031,
+        10048
+       ],
+       "bones": [
+        "lowerarm01.L",
+        "lowerarm01.L"
+       ],
+       "ratio": 2.0160519565466903,
+       "bindLength": 0.010991357076509044
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 6,
+      "finger3-2.L / finger4-2.L": 15,
+      "finger3-2.L / finger4-3.L": 60,
+      "finger3-1.L / finger4-2.L": 16,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 56,
+      "finger4-1.L / finger5-2.L": 2,
+      "finger4-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 192,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 1,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.1914629036047351,
+       "bindLength": 0.007082004473102045
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.22102188319430718,
+       "bindLength": 0.01184158986856734
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.24240543013863522,
+       "bindLength": 0.002705808254118865
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 7295,
+       "vertices": [
+        3364,
+        3381
+       ],
+       "bones": [
+        "lowerarm01.R",
+        "lowerarm01.R"
+       ],
+       "ratio": 2.0235282852792467,
+       "bindLength": 0.010065740214550159
+      },
+      {
+       "edge": 20590,
+       "vertices": [
+        10032,
+        10049
+       ],
+       "bones": [
+        "lowerarm01.L",
+        "lowerarm01.L"
+       ],
+       "ratio": 2.0234767295016916,
+       "bindLength": 0.010065920176689518
+      },
+      {
+       "edge": 7294,
+       "vertices": [
+        3363,
+        3380
+       ],
+       "bones": [
+        "lowerarm01.R",
+        "lowerarm01.R"
+       ],
+       "ratio": 2.016065458708555,
+       "bindLength": 0.010991288676449036
+      }
+     ]
+    }
+   },
+   {
+    "pose": "walk",
+    "reference": {
+     "pairsByBone": {
+      "spine02 / upperarm02.R": 50,
+      "upperarm02.R / upperarm02.R": 4,
+      "spine01 / upperarm02.R": 10,
+      "finger1-2.R / metacarpal1.R": 46,
+      "finger1-2.R / finger1-2.R": 1,
+      "upperarm02.L / upperarm02.L": 1,
+      "spine01 / upperarm02.L": 14,
+      "spine02 / upperarm02.L": 15,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 265,
+      "arm/torso": 89,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 5
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.1914357167135958,
+       "bindLength": 0.006566940529873289
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.2147396908112033,
+       "bindLength": 0.010980575447330361
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2419675609785055,
+       "bindLength": 0.00250890799689374
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 9195,
+       "vertices": [
+        4375,
+        4380
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 4.254002931370344,
+       "bindLength": 0.003761777985451083
+      },
+      {
+       "edge": 13022,
+       "vertices": [
+        6335,
+        6390
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 4.024539829766929,
+       "bindLength": 0.0035325153487038513
+      },
+      {
+       "edge": 9193,
+       "vertices": [
+        4374,
+        10995
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 3.376238523938814,
+       "bindLength": 0.001771343649291056
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 46,
+      "finger1-2.R / finger1-2.R": 1,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 265,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.19147612111449444,
+       "bindLength": 0.007082004473102045
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.2147460582147842,
+       "bindLength": 0.01184158986856734
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.24196429980409534,
+       "bindLength": 0.002705808254118865
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 9195,
+       "vertices": [
+        4375,
+        4380
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 5.256597912969329,
+       "bindLength": 0.003021908971661644
+      },
+      {
+       "edge": 13022,
+       "vertices": [
+        6335,
+        6390
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 5.035270416570619,
+       "bindLength": 0.002785839306167056
+      },
+      {
+       "edge": 9193,
+       "vertices": [
+        4374,
+        10995
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 4.36533241672984,
+       "bindLength": 0.0013412990336834315
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 6,
+      "finger3-2.L / finger4-2.L": 15,
+      "finger3-2.L / finger4-3.L": 60,
+      "finger3-1.L / finger4-2.L": 16,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 56,
+      "finger4-1.L / finger5-2.L": 2,
+      "finger4-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 192,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 1,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.1914635008041431,
+       "bindLength": 0.007082004473102045
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.2147352405069157,
+       "bindLength": 0.01184158986856734
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.24240031176753535,
+       "bindLength": 0.002705808254118865
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 9193,
+       "vertices": [
+        4374,
+        10995
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 4.249378162570771,
+       "bindLength": 0.0013412990336834315
+      },
+      {
+       "edge": 9190,
+       "vertices": [
+        4374,
+        4375
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 4.031812978785072,
+       "bindLength": 0.001341302091016402
+      },
+      {
+       "edge": 9195,
+       "vertices": [
+        4375,
+        4380
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 2.8745122579582048,
+       "bindLength": 0.003021908971661644
+      }
+     ]
+    }
+   },
+   {
+    "pose": "sit",
+    "reference": {
+     "pairsByBone": {
+      "upperarm02.R / upperarm02.R": 2,
+      "spine01 / upperarm02.R": 20,
+      "spine02 / upperarm02.R": 34,
+      "finger1-2.R / metacarpal1.R": 46,
+      "finger1-2.R / finger1-2.R": 1,
+      "spine05 / upperleg01.R": 18,
+      "spine05 / spine05": 6,
+      "lowerleg01.R / upperleg02.R": 9,
+      "upperarm02.L / upperarm02.L": 2,
+      "spine01 / upperarm02.L": 20,
+      "spine02 / upperarm02.L": 34,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1,
+      "spine05 / upperleg01.L": 18,
+      "lowerleg01.L / upperleg02.L": 9
+     },
+     "pairsByKind": {
+      "hand/hand": 265,
+      "arm/torso": 108,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 60,
+      "other": 4
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1,
+      "upperleg01.R": 4,
+      "spine05": 8,
+      "upperleg01.L": 4
+     },
+     "minEdges": [
+      {
+       "edge": 9130,
+       "vertices": [
+        4340,
+        4346
+       ],
+       "bones": [
+        "upperleg01.R",
+        "upperleg01.R"
+       ],
+       "ratio": 0.16964320852659412,
+       "bindLength": 0.02524784737879953
+      },
+      {
+       "edge": 22298,
+       "vertices": [
+        10966,
+        10971
+       ],
+       "bones": [
+        "upperleg01.L",
+        "upperleg01.L"
+       ],
+       "ratio": 0.16966051961114192,
+       "bindLength": 0.02524784737879953
+      },
+      {
+       "edge": 9122,
+       "vertices": [
+        4336,
+        4342
+       ],
+       "bones": [
+        "upperleg01.R",
+        "upperleg01.R"
+       ],
+       "ratio": 0.17267579170871705,
+       "bindLength": 0.02341283367837589
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 26120,
+       "vertices": [
+        12932,
+        12987
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 8.349970352846984,
+       "bindLength": 0.003532503348859112
+      },
+      {
+       "edge": 13022,
+       "vertices": [
+        6335,
+        6390
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 8.349879853060441,
+       "bindLength": 0.0035325153487038513
+      },
+      {
+       "edge": 22345,
+       "vertices": [
+        10995,
+        10999
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 7.408103384255866,
+       "bindLength": 0.0037617256624377544
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 46,
+      "finger1-2.R / finger1-2.R": 1,
+      "spine05 / upperleg01.R": 27,
+      "spine05 / spine05": 6,
+      "lowerleg01.R / upperleg02.R": 9,
+      "lowerleg01.R / lowerleg01.R": 1,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1,
+      "spine05 / upperleg01.L": 27,
+      "lowerleg01.L / upperleg02.L": 9,
+      "lowerleg01.L / lowerleg01.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 265,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 80,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1,
+      "upperleg01.R": 4,
+      "spine05": 8,
+      "upperleg01.L": 4
+     },
+     "minEdges": [
+      {
+       "edge": 9122,
+       "vertices": [
+        4336,
+        4342
+       ],
+       "bones": [
+        "upperleg01.R",
+        "upperleg01.R"
+       ],
+       "ratio": 0.12765575564639758,
+       "bindLength": 0.02338006430523828
+      },
+      {
+       "edge": 22290,
+       "vertices": [
+        10962,
+        10967
+       ],
+       "bones": [
+        "upperleg01.L",
+        "upperleg01.L"
+       ],
+       "ratio": 0.12765946711282078,
+       "bindLength": 0.023380064577003562
+      },
+      {
+       "edge": 9130,
+       "vertices": [
+        4340,
+        4346
+       ],
+       "bones": [
+        "upperleg01.R",
+        "upperleg01.R"
+       ],
+       "ratio": 0.13930062376357272,
+       "bindLength": 0.025286826028138358
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 26120,
+       "vertices": [
+        12932,
+        12987
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 10.709998585902909,
+       "bindLength": 0.00278583735942796
+      },
+      {
+       "edge": 13022,
+       "vertices": [
+        6335,
+        6390
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 10.70989926497772,
+       "bindLength": 0.002785839306167056
+      },
+      {
+       "edge": 22345,
+       "vertices": [
+        10995,
+        10999
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 9.345677240146983,
+       "bindLength": 0.0030219141247204416
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 6,
+      "spine05 / upperleg01.R": 8,
+      "finger3-2.L / finger4-2.L": 15,
+      "finger3-2.L / finger4-3.L": 60,
+      "finger3-1.L / finger4-2.L": 16,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 56,
+      "finger4-1.L / finger5-2.L": 2,
+      "finger4-1.L / finger5-1.L": 1,
+      "spine05 / upperleg01.L": 8
+     },
+     "pairsByKind": {
+      "hand/hand": 192,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 16,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 1,
+      "metacarpal1.R": 1,
+      "upperleg01.R": 4,
+      "spine05": 2,
+      "upperleg01.L": 4
+     },
+     "minEdges": [
+      {
+       "edge": 22290,
+       "vertices": [
+        10962,
+        10967
+       ],
+       "bones": [
+        "upperleg01.L",
+        "upperleg01.L"
+       ],
+       "ratio": 0.1660903928675589,
+       "bindLength": 0.023380064577003562
+      },
+      {
+       "edge": 9122,
+       "vertices": [
+        4336,
+        4342
+       ],
+       "bones": [
+        "upperleg01.R",
+        "upperleg01.R"
+       ],
+       "ratio": 0.16609294289786075,
+       "bindLength": 0.02338006430523828
+      },
+      {
+       "edge": 22297,
+       "vertices": [
+        10965,
+        10970
+       ],
+       "bones": [
+        "upperleg01.L",
+        "upperleg01.L"
+       ],
+       "ratio": 0.16635258314820106,
+       "bindLength": 0.024909064704268794
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 9193,
+       "vertices": [
+        4374,
+        10995
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 6.31467109267375,
+       "bindLength": 0.0013412990336834315
+      },
+      {
+       "edge": 9190,
+       "vertices": [
+        4374,
+        4375
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 6.314592320674169,
+       "bindLength": 0.001341302091016402
+      },
+      {
+       "edge": 26120,
+       "vertices": [
+        12932,
+        12987
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 4.503073384611109,
+       "bindLength": 0.00278583735942796
+      }
+     ]
+    }
+   },
+   {
+    "pose": "reach",
+    "reference": {
+     "pairsByBone": {
+      "upperarm02.L / upperarm02.L": 2,
+      "spine01 / upperarm02.L": 20,
+      "spine02 / upperarm02.L": 34,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 218,
+      "arm/torso": 54,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 2
+     },
+     "foldedByBone": {},
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.1914245957221258,
+       "bindLength": 0.006566940529873289
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.24204836565736818,
+       "bindLength": 0.00250890799689374
+      },
+      {
+       "edge": 3148,
+       "vertices": [
+        1357,
+        1365
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 0.28524944153371556,
+       "bindLength": 0.02715331210775235
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3845,
+       "vertices": [
+        1677,
+        1684
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.8405415336060305,
+       "bindLength": 0.013330023761686407
+      },
+      {
+       "edge": 3366,
+       "vertices": [
+        1436,
+        1437
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.820859183102738,
+       "bindLength": 0.013451385053965516
+      },
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 2.7637500331917018,
+       "bindLength": 0.005971662154103559
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 218,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {},
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.19145565045678253,
+       "bindLength": 0.007082004473102045
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.24205200741751154,
+       "bindLength": 0.002705808254118865
+      },
+      {
+       "edge": 3148,
+       "vertices": [
+        1357,
+        1365
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 0.3125150429886281,
+       "bindLength": 0.028261371396816993
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3366,
+       "vertices": [
+        1436,
+        1437
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.4410489219599,
+       "bindLength": 0.015293836392540318
+      },
+      {
+       "edge": 3845,
+       "vertices": [
+        1677,
+        1684
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.4276298575999817,
+       "bindLength": 0.015317795726645312
+      },
+      {
+       "edge": 3330,
+       "vertices": [
+        1422,
+        1423
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 2.3109530442692625,
+       "bindLength": 0.013578289712779957
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger3-2.L / finger4-2.L": 15,
+      "finger3-2.L / finger4-3.L": 60,
+      "finger3-1.L / finger4-2.L": 16,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 56,
+      "finger4-1.L / finger5-2.L": 2,
+      "finger4-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 186,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {},
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.19146218086066555,
+       "bindLength": 0.007082004473102045
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2424070176410586,
+       "bindLength": 0.002705808254118865
+      },
+      {
+       "edge": 3148,
+       "vertices": [
+        1357,
+        1365
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 0.3125155119486252,
+       "bindLength": 0.028261371396816993
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3366,
+       "vertices": [
+        1436,
+        1437
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.4410613108701362,
+       "bindLength": 0.015293836392540318
+      },
+      {
+       "edge": 3845,
+       "vertices": [
+        1677,
+        1684
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.4276275536100997,
+       "bindLength": 0.015317795726645312
+      },
+      {
+       "edge": 3330,
+       "vertices": [
+        1422,
+        1423
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 2.310946172674605,
+       "bindLength": 0.013578289712779957
+      }
+     ]
+    }
+   },
+   {
+    "pose": "overhead",
+    "reference": {
+     "pairsByBone": {
+      "upperarm02.L / upperarm02.L": 2,
+      "spine01 / upperarm02.L": 20,
+      "spine02 / upperarm02.L": 34,
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 218,
+      "arm/torso": 54,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 2
+     },
+     "foldedByBone": {
+      "upperarm01.R": 8
+     },
+     "minEdges": [
+      {
+       "edge": 3695,
+       "vertices": [
+        1603,
+        1607
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 0.1253226928348851,
+       "bindLength": 0.02741124985976437
+      },
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.1914245957221258,
+       "bindLength": 0.006566940529873289
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.24204836565736818,
+       "bindLength": 0.00250890799689374
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3330,
+       "vertices": [
+        1422,
+        1423
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 5.41561282006216,
+       "bindLength": 0.011999368951298526
+      },
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 5.316344229525996,
+       "bindLength": 0.005971662154103559
+      },
+      {
+       "edge": 3770,
+       "vertices": [
+        1634,
+        1690
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 4.690176960264043,
+       "bindLength": 0.013682004055186948
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "finger3-2.L / finger4-2.L": 14,
+      "finger3-2.L / finger4-3.L": 57,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 43,
+      "finger4-1.L / finger5-2.L": 38,
+      "finger4-1.L / finger5-1.L": 4,
+      "finger5-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 218,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "upperarm01.R": 7
+     },
+     "minEdges": [
+      {
+       "edge": 3695,
+       "vertices": [
+        1603,
+        1607
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 0.1319411095489493,
+       "bindLength": 0.028559572771741145
+      },
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.19145565045678253,
+       "bindLength": 0.007082004473102045
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.24205200741751154,
+       "bindLength": 0.002705808254118865
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3330,
+       "vertices": [
+        1422,
+        1423
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 5.116756261350281,
+       "bindLength": 0.013578289712779957
+      },
+      {
+       "edge": 3770,
+       "vertices": [
+        1634,
+        1690
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 4.511024586065318,
+       "bindLength": 0.01511934698318364
+      },
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 4.117709391620741,
+       "bindLength": 0.008628373395796932
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger3-2.L / finger4-2.L": 15,
+      "finger3-2.L / finger4-3.L": 60,
+      "finger3-1.L / finger4-2.L": 16,
+      "finger4-2.L / finger5-3.L": 36,
+      "finger4-1.L / finger5-3.L": 56,
+      "finger4-1.L / finger5-2.L": 2,
+      "finger4-1.L / finger5-1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 186,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "upperarm01.R": 7
+     },
+     "minEdges": [
+      {
+       "edge": 3695,
+       "vertices": [
+        1603,
+        1607
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 0.13193590793606524,
+       "bindLength": 0.028559572771741145
+      },
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.19146218086066555,
+       "bindLength": 0.007082004473102045
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2424070176410586,
+       "bindLength": 0.002705808254118865
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3330,
+       "vertices": [
+        1422,
+        1423
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 5.1167695273254115,
+       "bindLength": 0.013578289712779957
+      },
+      {
+       "edge": 3770,
+       "vertices": [
+        1634,
+        1690
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 4.511025506707554,
+       "bindLength": 0.01511934698318364
+      },
+      {
+       "edge": 3790,
+       "vertices": [
+        1643,
+        1664
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 4.117688789771098,
+       "bindLength": 0.008628373395796932
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-03-senior-petite",
+  "run": "validation-46aff156b7fcc131",
+  "poses": [
+   {
+    "pose": "P0",
+    "reference": {
+     "pairsByBone": {
+      "finger1-3.R / finger2-1.R": 149,
+      "finger1-3.R / finger2-2.R": 27,
+      "finger1-2.R / finger2-1.R": 38,
+      "finger1-2.R / metacarpal1.R": 65,
+      "metacarpal1.R / metacarpal1.R": 1,
+      "finger1-3.L / finger2-1.L": 149,
+      "finger1-3.L / finger2-2.L": 27,
+      "finger1-2.L / finger2-1.L": 38,
+      "finger1-2.L / metacarpal1.L": 65,
+      "metacarpal1.L / metacarpal1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 560,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 6,
+      "finger1-1.R": 2,
+      "metacarpal1.R": 3,
+      "finger1-2.L": 6,
+      "finger1-1.L": 2,
+      "metacarpal1.L": 3
+     },
+     "minEdges": [
+      {
+       "edge": 19090,
+       "vertices": [
+        9165,
+        9976
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.28057615590789126,
+       "bindLength": 0.0007697730619057966
+      },
+      {
+       "edge": 5795,
+       "vertices": [
+        2497,
+        3308
+       ],
+       "bones": [
+        "finger5-1.R",
+        "finger5-1.R"
+       ],
+       "ratio": 0.2806197118663052,
+       "bindLength": 0.0007697728751314001
+      },
+      {
+       "edge": 7049,
+       "vertices": [
+        3217,
+        3823
+       ],
+       "bones": [
+        "finger1-1.R",
+        "metacarpal1.R"
+       ],
+       "ratio": 0.36584905346781926,
+       "bindLength": 0.008177961280451953
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 6950,
+       "vertices": [
+        3179,
+        3637
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 2.776788328583683,
+       "bindLength": 0.00499790936512613
+      },
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 2.7767416254350716,
+       "bindLength": 0.004997941987775524
+      },
+      {
+       "edge": 7866,
+       "vertices": [
+        3632,
+        3642
+       ],
+       "bones": [
+        "finger1-2.R",
+        "metacarpal1.R"
+       ],
+       "ratio": 2.6185263252938777,
+       "bindLength": 0.003776216410943333
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "spine02 / upperarm02.R": 53,
+      "finger1-3.R / finger2-1.R": 149,
+      "finger1-3.R / finger2-2.R": 27,
+      "finger1-2.R / finger2-1.R": 38,
+      "finger1-2.R / metacarpal1.R": 65,
+      "metacarpal1.R / metacarpal1.R": 1,
+      "spine02 / upperarm02.L": 53,
+      "finger1-3.L / finger2-1.L": 149,
+      "finger1-3.L / finger2-2.L": 27,
+      "finger1-2.L / finger2-1.L": 38,
+      "finger1-2.L / metacarpal1.L": 65,
+      "metacarpal1.L / metacarpal1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 560,
+      "arm/torso": 106,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 6,
+      "finger1-1.R": 2,
+      "metacarpal1.R": 3,
+      "finger1-2.L": 6,
+      "finger1-1.L": 2,
+      "metacarpal1.L": 3
+     },
+     "minEdges": [
+      {
+       "edge": 5795,
+       "vertices": [
+        2497,
+        3308
+       ],
+       "bones": [
+        "finger5-1.R",
+        "finger5-1.R"
+       ],
+       "ratio": 0.2803670577733411,
+       "bindLength": 0.0007157935106751348
+      },
+      {
+       "edge": 19090,
+       "vertices": [
+        9165,
+        9976
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.28053048651251494,
+       "bindLength": 0.0007157912678704925
+      },
+      {
+       "edge": 7049,
+       "vertices": [
+        3217,
+        3823
+       ],
+       "bones": [
+        "finger1-1.R",
+        "metacarpal1.R"
+       ],
+       "ratio": 0.3658761026202028,
+       "bindLength": 0.007603974701241932
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 6950,
+       "vertices": [
+        3179,
+        3637
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 2.7768365802738297,
+       "bindLength": 0.004647122926663103
+      },
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 2.7768352657653215,
+       "bindLength": 0.004647103597069096
+      },
+      {
+       "edge": 21161,
+       "vertices": [
+        10300,
+        10310
+       ],
+       "bones": [
+        "finger1-2.L",
+        "metacarpal1.L"
+       ],
+       "ratio": 2.6185720090362987,
+       "bindLength": 0.00351114787915704
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger1-3.R / finger2-1.R": 149,
+      "finger1-3.R / finger2-2.R": 27,
+      "finger1-2.R / finger2-1.R": 27,
+      "finger1-2.R / metacarpal1.R": 58,
+      "metacarpal1.R / metacarpal1.R": 1,
+      "finger1-3.L / finger2-1.L": 149,
+      "finger1-3.L / finger2-2.L": 27,
+      "finger1-2.L / finger2-1.L": 27,
+      "finger1-2.L / metacarpal1.L": 58,
+      "metacarpal1.L / metacarpal1.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 524,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 6,
+      "finger1-1.R": 2,
+      "metacarpal1.R": 3,
+      "finger1-2.L": 6,
+      "finger1-1.L": 2,
+      "metacarpal1.L": 3
+     },
+     "minEdges": [
+      {
+       "edge": 5795,
+       "vertices": [
+        2497,
+        3308
+       ],
+       "bones": [
+        "finger5-1.R",
+        "finger5-1.R"
+       ],
+       "ratio": 0.2806135570600456,
+       "bindLength": 0.0007157935106751348
+      },
+      {
+       "edge": 19090,
+       "vertices": [
+        9165,
+        9976
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.28061632343902154,
+       "bindLength": 0.0007157912678704925
+      },
+      {
+       "edge": 7867,
+       "vertices": [
+        3633,
+        3641
+       ],
+       "bones": [
+        "finger1-2.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.37407805497497654,
+       "bindLength": 0.006366158490012412
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 2.771162872084788,
+       "bindLength": 0.004647103597069096
+      },
+      {
+       "edge": 6950,
+       "vertices": [
+        3179,
+        3637
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 2.771155181514908,
+       "bindLength": 0.004647122926663103
+      },
+      {
+       "edge": 21161,
+       "vertices": [
+        10300,
+        10310
+       ],
+       "bones": [
+        "finger1-2.L",
+        "metacarpal1.L"
+       ],
+       "ratio": 2.618546602855736,
+       "bindLength": 0.00351114787915704
+      }
+     ]
+    }
+   },
+   {
+    "pose": "stand",
+    "reference": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 44,
+      "finger1-2.R / finger1-2.R": 1,
+      "finger3-2.L / finger4-2.L": 13,
+      "finger3-2.L / finger4-3.L": 61,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 46,
+      "finger4-1.L / finger5-2.L": 32
+     },
+     "pairsByKind": {
+      "hand/hand": 260,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20790916710290722,
+       "bindLength": 0.004997941987775524
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.21175687165350954,
+       "bindLength": 0.008151633635502734
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2765602978878507,
+       "bindLength": 0.0018560758148407604
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 16601,
+       "vertices": [
+        8082,
+        8083
+       ],
+       "bones": [
+        "spine01",
+        "spine02"
+       ],
+       "ratio": 1.8392298617405916,
+       "bindLength": 0.010638506794273599
+      },
+      {
+       "edge": 3233,
+       "vertices": [
+        1390,
+        1391
+       ],
+       "bones": [
+        "spine01",
+        "spine02"
+       ],
+       "ratio": 1.8392077888889014,
+       "bindLength": 0.010638609510148484
+      },
+      {
+       "edge": 5773,
+       "vertices": [
+        2490,
+        2574
+       ],
+       "bones": [
+        "finger5-1.R",
+        "finger5-1.R"
+       ],
+       "ratio": 1.7832489721482991,
+       "bindLength": 0.001856070542685626
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "spine02 / upperarm02.R": 42,
+      "finger5-2.R / upperleg01.R": 28,
+      "finger5-3.R / upperleg01.R": 14,
+      "finger1-2.R / metacarpal1.R": 44,
+      "finger1-2.R / finger1-2.R": 1,
+      "spine02 / upperarm02.L": 42,
+      "finger3-2.L / finger4-2.L": 13,
+      "finger3-2.L / finger4-3.L": 61,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 46,
+      "finger4-1.L / finger5-2.L": 32
+     },
+     "pairsByKind": {
+      "hand/hand": 260,
+      "arm/torso": 84,
+      "hand/leg": 42,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20792919588908704,
+       "bindLength": 0.004647103597069096
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.2117498141170416,
+       "bindLength": 0.007579568147059641
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2766075311780796,
+       "bindLength": 0.0017258403003763154
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 16601,
+       "vertices": [
+        8082,
+        8083
+       ],
+       "bones": [
+        "spine01",
+        "spine02"
+       ],
+       "ratio": 1.788792637365419,
+       "bindLength": 0.01050398364002403
+      },
+      {
+       "edge": 3233,
+       "vertices": [
+        1390,
+        1391
+       ],
+       "bones": [
+        "spine01",
+        "spine02"
+       ],
+       "ratio": 1.7887856823415935,
+       "bindLength": 0.010503977868304393
+      },
+      {
+       "edge": 5773,
+       "vertices": [
+        2490,
+        2574
+       ],
+       "bones": [
+        "finger5-1.R",
+        "finger5-1.R"
+       ],
+       "ratio": 1.7832884515789724,
+       "bindLength": 0.0017258446895026098
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 26,
+      "finger1-2.R / finger1-2.R": 2,
+      "finger3-2.L / finger4-3.L": 69,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 54,
+      "finger4-1.L / finger5-2.L": 10
+     },
+     "pairsByKind": {
+      "hand/hand": 199,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 1,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20791969602620464,
+       "bindLength": 0.004647103597069096
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.2117461706459041,
+       "bindLength": 0.007579568147059641
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.27658204318965507,
+       "bindLength": 0.0017258403003763154
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 16601,
+       "vertices": [
+        8082,
+        8083
+       ],
+       "bones": [
+        "spine01",
+        "spine02"
+       ],
+       "ratio": 1.7887937118054222,
+       "bindLength": 0.01050398364002403
+      },
+      {
+       "edge": 3233,
+       "vertices": [
+        1390,
+        1391
+       ],
+       "bones": [
+        "spine01",
+        "spine02"
+       ],
+       "ratio": 1.7887933433562853,
+       "bindLength": 0.010503977868304393
+      },
+      {
+       "edge": 5773,
+       "vertices": [
+        2490,
+        2574
+       ],
+       "bones": [
+        "finger5-1.R",
+        "finger5-1.R"
+       ],
+       "ratio": 1.7832990838657778,
+       "bindLength": 0.0017258446895026098
+      }
+     ]
+    }
+   },
+   {
+    "pose": "walk",
+    "reference": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 44,
+      "finger1-2.R / finger1-2.R": 1,
+      "finger3-2.L / finger4-2.L": 13,
+      "finger3-2.L / finger4-3.L": 61,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 46,
+      "finger4-1.L / finger5-2.L": 32
+     },
+     "pairsByKind": {
+      "hand/hand": 260,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.2078953556051973,
+       "bindLength": 0.004997941987775524
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.21173736802075707,
+       "bindLength": 0.008151633635502734
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.27654036243542096,
+       "bindLength": 0.0018560758148407604
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3233,
+       "vertices": [
+        1390,
+        1391
+       ],
+       "bones": [
+        "spine01",
+        "spine02"
+       ],
+       "ratio": 2.1548116846556025,
+       "bindLength": 0.010638609510148484
+      },
+      {
+       "edge": 3434,
+       "vertices": [
+        1471,
+        1536
+       ],
+       "bones": [
+        "spine01",
+        "spine01"
+       ],
+       "ratio": 1.8587067252170644,
+       "bindLength": 0.011031944390356284
+      },
+      {
+       "edge": 5773,
+       "vertices": [
+        2490,
+        2574
+       ],
+       "bones": [
+        "finger5-1.R",
+        "finger5-1.R"
+       ],
+       "ratio": 1.7832706342993172,
+       "bindLength": 0.001856070542685626
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "spine02 / upperarm02.R": 40,
+      "finger1-2.R / metacarpal1.R": 44,
+      "finger1-2.R / finger1-2.R": 1,
+      "spine02 / upperarm02.L": 31,
+      "spine01 / upperarm02.L": 5,
+      "finger3-2.L / finger4-2.L": 13,
+      "finger3-2.L / finger4-3.L": 61,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 46,
+      "finger4-1.L / finger5-2.L": 32
+     },
+     "pairsByKind": {
+      "hand/hand": 260,
+      "arm/torso": 76,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20791197010946585,
+       "bindLength": 0.004647103597069096
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.21174015264397414,
+       "bindLength": 0.007579568147059641
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.27654641288044024,
+       "bindLength": 0.0017258403003763154
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3233,
+       "vertices": [
+        1390,
+        1391
+       ],
+       "bones": [
+        "spine01",
+        "spine02"
+       ],
+       "ratio": 2.1076075567174812,
+       "bindLength": 0.010503977868304393
+      },
+      {
+       "edge": 3434,
+       "vertices": [
+        1471,
+        1536
+       ],
+       "bones": [
+        "spine01",
+        "spine01"
+       ],
+       "ratio": 1.7910899695772005,
+       "bindLength": 0.0113154019442423
+      },
+      {
+       "edge": 5773,
+       "vertices": [
+        2490,
+        2574
+       ],
+       "bones": [
+        "finger5-1.R",
+        "finger5-1.R"
+       ],
+       "ratio": 1.7833110809739698,
+       "bindLength": 0.0017258446895026098
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 26,
+      "finger1-2.R / finger1-2.R": 2,
+      "finger3-2.L / finger4-3.L": 69,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 54,
+      "finger4-1.L / finger5-2.L": 10
+     },
+     "pairsByKind": {
+      "hand/hand": 199,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 1,
+      "metacarpal1.R": 1
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20791539981349413,
+       "bindLength": 0.004647103597069096
+      },
+      {
+       "edge": 7016,
+       "vertices": [
+        3204,
+        3210
+       ],
+       "bones": [
+        "metacarpal1.R",
+        "finger1-2.R"
+       ],
+       "ratio": 0.21174327738659598,
+       "bindLength": 0.007579568147059641
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.27658130480252086,
+       "bindLength": 0.0017258403003763154
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3233,
+       "vertices": [
+        1390,
+        1391
+       ],
+       "bones": [
+        "spine01",
+        "spine02"
+       ],
+       "ratio": 2.1076144615222128,
+       "bindLength": 0.010503977868304393
+      },
+      {
+       "edge": 3434,
+       "vertices": [
+        1471,
+        1536
+       ],
+       "bones": [
+        "spine01",
+        "spine01"
+       ],
+       "ratio": 1.7910914655413372,
+       "bindLength": 0.0113154019442423
+      },
+      {
+       "edge": 5773,
+       "vertices": [
+        2490,
+        2574
+       ],
+       "bones": [
+        "finger5-1.R",
+        "finger5-1.R"
+       ],
+       "ratio": 1.7833022537830974,
+       "bindLength": 0.0017258446895026098
+      }
+     ]
+    }
+   },
+   {
+    "pose": "sit",
+    "reference": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 44,
+      "finger1-2.R / finger1-2.R": 1,
+      "spine05 / spine05": 2,
+      "lowerleg01.R / upperleg02.R": 19,
+      "lowerleg01.R / lowerleg01.R": 1,
+      "finger3-2.L / finger4-2.L": 13,
+      "finger3-2.L / finger4-3.L": 61,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 46,
+      "finger4-1.L / finger5-2.L": 32,
+      "lowerleg01.L / upperleg02.L": 19,
+      "lowerleg01.L / lowerleg01.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 260,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 42,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1,
+      "upperleg01.R": 1,
+      "lowerleg01.R": 1,
+      "upperleg02.R": 1,
+      "upperleg01.L": 1,
+      "lowerleg01.L": 1,
+      "upperleg02.L": 1
+     },
+     "minEdges": [
+      {
+       "edge": 9671,
+       "vertices": [
+        4607,
+        4626
+       ],
+       "bones": [
+        "upperleg02.R",
+        "upperleg02.R"
+       ],
+       "ratio": 0.0820409082032161,
+       "bindLength": 0.0151355409164092
+      },
+      {
+       "edge": 22817,
+       "vertices": [
+        11225,
+        11244
+       ],
+       "bones": [
+        "upperleg02.L",
+        "upperleg02.L"
+       ],
+       "ratio": 0.08204204868624605,
+       "bindLength": 0.01513551141086694
+      },
+      {
+       "edge": 9130,
+       "vertices": [
+        4340,
+        4346
+       ],
+       "bones": [
+        "upperleg01.R",
+        "upperleg01.R"
+       ],
+       "ratio": 0.15162287597529403,
+       "bindLength": 0.021264733541349203
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 9195,
+       "vertices": [
+        4375,
+        4380
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 3.7199349123571763,
+       "bindLength": 0.006532643116879599
+      },
+      {
+       "edge": 22345,
+       "vertices": [
+        10995,
+        10999
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 3.7199209328462253,
+       "bindLength": 0.006532642816952025
+      },
+      {
+       "edge": 26120,
+       "vertices": [
+        12932,
+        12987
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 3.2396191870463555,
+       "bindLength": 0.006944134517526876
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "spine02 / upperarm02.R": 42,
+      "finger1-2.R / metacarpal1.R": 44,
+      "finger1-2.R / finger1-2.R": 1,
+      "spine05 / upperleg01.R": 6,
+      "spine05 / spine05": 8,
+      "lowerleg01.R / upperleg02.R": 19,
+      "lowerleg01.R / lowerleg01.R": 1,
+      "spine02 / upperarm02.L": 42,
+      "finger3-2.L / finger4-2.L": 13,
+      "finger3-2.L / finger4-3.L": 61,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 46,
+      "finger4-1.L / finger5-2.L": 32,
+      "spine05 / upperleg01.L": 6,
+      "lowerleg01.L / upperleg02.L": 19,
+      "lowerleg01.L / lowerleg01.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 260,
+      "arm/torso": 84,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 60,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 2,
+      "metacarpal1.R": 1,
+      "upperleg01.R": 1,
+      "lowerleg01.R": 1,
+      "upperleg02.R": 1,
+      "upperleg01.L": 1,
+      "lowerleg01.L": 1,
+      "upperleg02.L": 1
+     },
+     "minEdges": [
+      {
+       "edge": 9671,
+       "vertices": [
+        4607,
+        4626
+       ],
+       "bones": [
+        "upperleg02.R",
+        "upperleg02.R"
+       ],
+       "ratio": 0.0827981140081512,
+       "bindLength": 0.015086802504059974
+      },
+      {
+       "edge": 22817,
+       "vertices": [
+        11225,
+        11244
+       ],
+       "bones": [
+        "upperleg02.L",
+        "upperleg02.L"
+       ],
+       "ratio": 0.08280611821582926,
+       "bindLength": 0.015086802345448843
+      },
+      {
+       "edge": 9130,
+       "vertices": [
+        4340,
+        4346
+       ],
+       "bones": [
+        "upperleg01.R",
+        "upperleg01.R"
+       ],
+       "ratio": 0.16976019559394379,
+       "bindLength": 0.021267277159999976
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 22345,
+       "vertices": [
+        10995,
+        10999
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 4.013709513448861,
+       "bindLength": 0.006161706501918976
+      },
+      {
+       "edge": 9195,
+       "vertices": [
+        4375,
+        4380
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 4.0137017444712635,
+       "bindLength": 0.006161704666622838
+      },
+      {
+       "edge": 13022,
+       "vertices": [
+        6335,
+        6390
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 3.5224183149378416,
+       "bindLength": 0.006497407658965902
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger1-2.R / metacarpal1.R": 26,
+      "finger1-2.R / finger1-2.R": 2,
+      "lowerleg01.R / upperleg02.R": 6,
+      "lowerleg01.R / lowerleg01.R": 1,
+      "finger3-2.L / finger4-3.L": 69,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 54,
+      "finger4-1.L / finger5-2.L": 10,
+      "lowerleg01.L / upperleg02.L": 6,
+      "lowerleg01.L / lowerleg01.L": 1
+     },
+     "pairsByKind": {
+      "hand/hand": 199,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 14,
+      "other": 0
+     },
+     "foldedByBone": {
+      "finger1-2.R": 1,
+      "metacarpal1.R": 1,
+      "upperleg01.R": 1,
+      "lowerleg01.R": 1,
+      "upperleg02.R": 1,
+      "upperleg01.L": 1,
+      "lowerleg01.L": 1,
+      "upperleg02.L": 1
+     },
+     "minEdges": [
+      {
+       "edge": 9671,
+       "vertices": [
+        4607,
+        4626
+       ],
+       "bones": [
+        "upperleg02.R",
+        "upperleg02.R"
+       ],
+       "ratio": 0.08280318142579472,
+       "bindLength": 0.015086802504059974
+      },
+      {
+       "edge": 22817,
+       "vertices": [
+        11225,
+        11244
+       ],
+       "bones": [
+        "upperleg02.L",
+        "upperleg02.L"
+       ],
+       "ratio": 0.0828049495918571,
+       "bindLength": 0.015086802345448843
+      },
+      {
+       "edge": 9129,
+       "vertices": [
+        4339,
+        4345
+       ],
+       "bones": [
+        "upperleg01.R",
+        "upperleg01.R"
+       ],
+       "ratio": 0.17664539338667207,
+       "bindLength": 0.021883810382433023
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 9811,
+       "vertices": [
+        4675,
+        6408
+       ],
+       "bones": [
+        "lowerleg01.R",
+        "lowerleg01.R"
+       ],
+       "ratio": 2.497600364553249,
+       "bindLength": 0.011043993835468315
+      },
+      {
+       "edge": 22957,
+       "vertices": [
+        11293,
+        13005
+       ],
+       "bones": [
+        "lowerleg01.L",
+        "lowerleg01.L"
+       ],
+       "ratio": 2.497598796529625,
+       "bindLength": 0.011043993835468315
+      },
+      {
+       "edge": 22341,
+       "vertices": [
+        10993,
+        10997
+       ],
+       "bones": [
+        "spine05",
+        "spine05"
+       ],
+       "ratio": 2.1095123162184657,
+       "bindLength": 0.010629705258512383
+      }
+     ]
+    }
+   },
+   {
+    "pose": "reach",
+    "reference": {
+     "pairsByBone": {
+      "neck01 / neck01": 1,
+      "neck01 / spine01": 1,
+      "finger3-2.L / finger4-2.L": 13,
+      "finger3-2.L / finger4-3.L": 61,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 46,
+      "finger4-1.L / finger5-2.L": 32
+     },
+     "pairsByKind": {
+      "hand/hand": 215,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 2,
+      "other": 0
+     },
+     "foldedByBone": {},
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20788234321423327,
+       "bindLength": 0.004997941987775524
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2765279254289276,
+       "bindLength": 0.0018560758148407604
+      },
+      {
+       "edge": 3163,
+       "vertices": [
+        1361,
+        1436
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 0.27948252609571106,
+       "bindLength": 0.012658040117995392
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3233,
+       "vertices": [
+        1390,
+        1391
+       ],
+       "bones": [
+        "spine01",
+        "spine02"
+       ],
+       "ratio": 2.580365921225793,
+       "bindLength": 0.010638609510148484
+      },
+      {
+       "edge": 3431,
+       "vertices": [
+        1470,
+        1542
+       ],
+       "bones": [
+        "spine01",
+        "spine01"
+       ],
+       "ratio": 2.2503574949763285,
+       "bindLength": 0.015003537138253083
+      },
+      {
+       "edge": 3158,
+       "vertices": [
+        1360,
+        1361
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 2.2467486107232273,
+       "bindLength": 0.009260618277504523
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "neck01 / neck01": 1,
+      "neck01 / spine01": 1,
+      "spine02 / upperarm02.L": 42,
+      "finger3-2.L / finger4-2.L": 13,
+      "finger3-2.L / finger4-3.L": 61,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 46,
+      "finger4-1.L / finger5-2.L": 32
+     },
+     "pairsByKind": {
+      "hand/hand": 215,
+      "arm/torso": 42,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 2,
+      "other": 0
+     },
+     "foldedByBone": {},
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20791872990639967,
+       "bindLength": 0.004647103597069096
+      },
+      {
+       "edge": 3163,
+       "vertices": [
+        1361,
+        1436
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 0.22992867135818743,
+       "bindLength": 0.012813284614997653
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.27652799324721566,
+       "bindLength": 0.0017258403003763154
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3233,
+       "vertices": [
+        1390,
+        1391
+       ],
+       "bones": [
+        "spine01",
+        "spine02"
+       ],
+       "ratio": 2.562803104307206,
+       "bindLength": 0.010503977868304393
+      },
+      {
+       "edge": 3158,
+       "vertices": [
+        1360,
+        1361
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 2.4443260103231554,
+       "bindLength": 0.008730498687869372
+      },
+      {
+       "edge": 3366,
+       "vertices": [
+        1436,
+        1437
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.2690410530825194,
+       "bindLength": 0.009686552704731457
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "neck01 / neck01": 1,
+      "neck01 / spine01": 1,
+      "finger3-2.L / finger4-3.L": 69,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 54,
+      "finger4-1.L / finger5-2.L": 10
+     },
+     "pairsByKind": {
+      "hand/hand": 171,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 2,
+      "other": 0
+     },
+     "foldedByBone": {},
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20791787442472137,
+       "bindLength": 0.004647103597069096
+      },
+      {
+       "edge": 3163,
+       "vertices": [
+        1361,
+        1436
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 0.22993578894402605,
+       "bindLength": 0.012813284614997653
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2765744353873432,
+       "bindLength": 0.0017258403003763154
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3233,
+       "vertices": [
+        1390,
+        1391
+       ],
+       "bones": [
+        "spine01",
+        "spine02"
+       ],
+       "ratio": 2.5627996523406424,
+       "bindLength": 0.010503977868304393
+      },
+      {
+       "edge": 3158,
+       "vertices": [
+        1360,
+        1361
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 2.4443114807528294,
+       "bindLength": 0.008730498687869372
+      },
+      {
+       "edge": 3366,
+       "vertices": [
+        1436,
+        1437
+       ],
+       "bones": [
+        "upperarm01.R",
+        "spine02"
+       ],
+       "ratio": 2.2690532853299117,
+       "bindLength": 0.009686552704731457
+      }
+     ]
+    }
+   },
+   {
+    "pose": "overhead",
+    "reference": {
+     "pairsByBone": {
+      "finger3-2.L / finger4-2.L": 13,
+      "finger3-2.L / finger4-3.L": 61,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 46,
+      "finger4-1.L / finger5-2.L": 32
+     },
+     "pairsByKind": {
+      "hand/hand": 215,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "upperarm01.R": 11,
+      "spine01": 3
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20788234321423327,
+       "bindLength": 0.004997941987775524
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2765279254289276,
+       "bindLength": 0.0018560758148407604
+      },
+      {
+       "edge": 3591,
+       "vertices": [
+        1558,
+        1604
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 0.3257978383929386,
+       "bindLength": 0.018241025865198823
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3330,
+       "vertices": [
+        1422,
+        1423
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 3.579170386837117,
+       "bindLength": 0.008377113359572289
+      },
+      {
+       "edge": 3387,
+       "vertices": [
+        1448,
+        1449
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 3.207840317185356,
+       "bindLength": 0.00943629248443608
+      },
+      {
+       "edge": 3770,
+       "vertices": [
+        1634,
+        1690
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 3.17805486285535,
+       "bindLength": 0.009049463539430322
+      }
+     ]
+    },
+    "before": {
+     "pairsByBone": {
+      "spine02 / upperarm02.L": 42,
+      "finger3-2.L / finger4-2.L": 13,
+      "finger3-2.L / finger4-3.L": 61,
+      "finger3-1.L / finger4-2.L": 25,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 46,
+      "finger4-1.L / finger5-2.L": 32
+     },
+     "pairsByKind": {
+      "hand/hand": 215,
+      "arm/torso": 42,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "upperarm01.R": 11,
+      "spine01": 3
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20791872990639967,
+       "bindLength": 0.004647103597069096
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.27652799324721566,
+       "bindLength": 0.0017258403003763154
+      },
+      {
+       "edge": 3591,
+       "vertices": [
+        1558,
+        1604
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 0.3493684559927561,
+       "bindLength": 0.018660009950118066
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3330,
+       "vertices": [
+        1422,
+        1423
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 3.599043590624477,
+       "bindLength": 0.008145059876461466
+      },
+      {
+       "edge": 3829,
+       "vertices": [
+        1664,
+        1665
+       ],
+       "bones": [
+        "upperarm02.R",
+        "spine01"
+       ],
+       "ratio": 3.299617332288251,
+       "bindLength": 0.0065797182304669225
+      },
+      {
+       "edge": 3325,
+       "vertices": [
+        1420,
+        1653
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 3.2454194815975943,
+       "bindLength": 0.006546720709898138
+      }
+     ]
+    },
+    "after": {
+     "pairsByBone": {
+      "finger3-2.L / finger4-3.L": 69,
+      "finger4-2.L / finger5-3.L": 38,
+      "finger4-1.L / finger5-3.L": 54,
+      "finger4-1.L / finger5-2.L": 10
+     },
+     "pairsByKind": {
+      "hand/hand": 171,
+      "arm/torso": 0,
+      "hand/leg": 0,
+      "leg/pelvis/torso": 0,
+      "other": 0
+     },
+     "foldedByBone": {
+      "upperarm01.R": 11,
+      "spine01": 3
+     },
+     "minEdges": [
+      {
+       "edge": 20245,
+       "vertices": [
+        9847,
+        10305
+       ],
+       "bones": [
+        "metacarpal1.L",
+        "finger1-2.L"
+       ],
+       "ratio": 0.20791787442472137,
+       "bindLength": 0.004647103597069096
+      },
+      {
+       "edge": 19068,
+       "vertices": [
+        9158,
+        9242
+       ],
+       "bones": [
+        "finger5-1.L",
+        "finger5-1.L"
+       ],
+       "ratio": 0.2765744353873432,
+       "bindLength": 0.0017258403003763154
+      },
+      {
+       "edge": 3591,
+       "vertices": [
+        1558,
+        1604
+       ],
+       "bones": [
+        "upperarm01.R",
+        "upperarm01.R"
+       ],
+       "ratio": 0.34938345141305954,
+       "bindLength": 0.018660009950118066
+      }
+     ],
+     "maxEdges": [
+      {
+       "edge": 3330,
+       "vertices": [
+        1422,
+        1423
+       ],
+       "bones": [
+        "spine02",
+        "spine02"
+       ],
+       "ratio": 3.59904033536224,
+       "bindLength": 0.008145059876461466
+      },
+      {
+       "edge": 3829,
+       "vertices": [
+        1664,
+        1665
+       ],
+       "bones": [
+        "upperarm02.R",
+        "spine01"
+       ],
+       "ratio": 3.299613758187874,
+       "bindLength": 0.0065797182304669225
+      },
+      {
+       "edge": 3325,
+       "vertices": [
+        1420,
+        1653
+       ],
+       "bones": [
+        "upperarm02.R",
+        "upperarm02.R"
+       ],
+       "ratio": 3.245398192932426,
+       "bindLength": 0.006546720709898138
+      }
+     ]
+    }
+   }
+  ]
+ }
+]

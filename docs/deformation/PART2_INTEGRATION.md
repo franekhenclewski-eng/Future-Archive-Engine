@@ -1,0 +1,165 @@
+# Part II integration: the regression gate on corrected skin
+
+Stage III Part III. This document records what the corrected skin of the deformation engine does to the Part II
+garment results. It is a measurement, not an integration: the garment engine's defaults, its result store and the
+registry `docs/physics/benchmarks/garment-regressions.json` are unchanged, and no production path reads corrected skin.
+Method: [ADR-021](adr/ADR-021-part2-gating.md). Records: `docs/deformation/benchmarks/part2-gate.json` (corrected) and
+`docs/deformation/benchmarks/part2-identity.json` (control).
+
+## Gate (brief §0 and §9)
+
+| condition | required | result |
+| --- | --- | --- |
+| C5 checks failing | at most 2, only the two known failures | 2 of 91: the two known ones (e2e-02 `sit` layer, e2e-03 `reach` collar) |
+| a C5 check that passed in the registry fails | none | none (0 broke) |
+| G07 (no C5 check made worse by the fit) | passes in every pose | passes in 35 of 35 poses |
+| G13 (two solves give the same state) | passes in every pose | passes in 35 of 35 poses |
+| any garment QC check G01–G13 that passed in the registry no longer passes | none | none |
+| equipment (G10, G11) | unchanged | pass in all 14 poses with equipment (e2e-01 `field` and `helmet`), as in the registry |
+| feet | unchanged | the correction is 0.00 mm on both feet in every pose (largest correction per body part, below) |
+| the injection itself changes nothing | control run equal to the registry | fingerprint and state hash equal to the registry in 35 of 35 poses with `--correctives none` |
+
+**The gate holds. C5 is not resolved.** The number of failures is unchanged (2), and that alone is not a resolution:
+of the two known failures, one got worse in degree and one is unchanged. Both are explained below.
+
+Commands (one dressed export per character; the bodies are matched to rig exports by their bind positions):
+
+```
+npm run deformation -- part2 output/_physics/dressed/e2e-01.json output/_physics/dressed/e2e-01-field.json output/_physics/dressed/e2e-01-helmet.json output/_physics/dressed/e2e-02.json output/_physics/dressed/e2e-03.json --write docs/deformation/benchmarks/part2-gate.json
+npm run deformation -- part2 <the same five files> --correctives none --write docs/deformation/benchmarks/part2-identity.json
+```
+
+The garment results go to `output/_deformation/part2/corrected/` and `output/_deformation/part2/identity/`, never to
+`output/_physics/garment/`, and the registry is read, never written.
+
+## The control run (`--correctives none`)
+
+With no corrective the injected correction is zero, so every body coordinate of the dressed exports is kept as
+exported. All 35 poses then have the fingerprint and the state hash of the registry, C5 is 89/91 with the two known
+values (0.0207 and 0.0225), and G07 and G13 pass everywhere. This proves that the injection and the matching of bodies
+to rig exports change nothing by themselves; every difference in the corrected run comes from the correction.
+
+## The corrected run (default stack: `tension-relax@1.0.0`, `skin-contact@1.0.0`)
+
+The bind pose of every character has no correction and keeps the registry's fingerprint (5 of 35 poses). The other 30
+poses change fingerprint, as they must: the body moved.
+
+### C5 checks whose value changed
+
+All other C5 checks have the registry's value.
+
+| character | pose | check | registry | corrected | status |
+| --- | --- | --- | --- | --- | --- |
+| e2e-02 | `sit` | `female_sportsuit01.under.male_worksuit01.sit` (inner layer through outer) | 0.0207 | 0.0290 | FAIL before and after; **worse** |
+| e2e-02 | `present` | `female_sportsuit01.under.male_worksuit01.present` | 0.0077 | 0.0071 | pass |
+| e2e-03 | `walk` | `female_casualsuit01.walk.pokeThrough` | 0.0112 | 0.0056 | pass |
+| e2e-03 | `reach` | `female_casualsuit01.reach.pokeThrough` (collar) | 0.0225 | 0.0225 | FAIL before and after; unchanged |
+| e2e-03 | `overhead` | `female_casualsuit01.overhead.pokeThrough` | 0.0056 | 0.0112 | pass; worse (limit 0.02) |
+| e2e-03 | `present` | `female_casualsuit01.present.pokeThrough` | 0.0112 | 0.0056 | pass |
+
+### Garment QC statuses that changed
+
+| character | pose | check | registry | corrected |
+| --- | --- | --- | --- | --- |
+| e2e-01 | `sit` | G04 (cloth between body parts with no room) | experimental | pass |
+| e2e-01 `field` | `sit` | G04 | experimental | pass |
+
+Every other G01–G13 status of every pose equals the registry's. Totals over the 35 poses: G01, G02, G03, G07, G13 pass
+35; G04 pass 24, experimental 11; G05 and G06 pass 34, fail 1 each (the two known failures); G08 pass 12, experimental
+23; G09 and G12 experimental 35; G10 and G11 pass 14, not applicable 21.
+
+### Failure 1: e2e-02 `sit`, inner layer through outer layer (worse: 0.0207 → 0.0290)
+
+The check counts the vertices of the inner garment (`female_sportsuit01`) that the outer garment (`male_worksuit01`)
+covers and that pass through it, as a fraction of the covered vertices (1,691). It was 35 vertices in the registry
+and 49 after the correction. The deepest crossing is unchanged at 35.04 mm, so the failure's worst point is the same.
+
+**Attribution by corrective** (each alone, same gate): `tension-relax` alone gives 0.0225; `skin-contact` alone gives
+0.0225; both give 0.0290. Each moves the seated body's hip and thigh surface, and the effects add.
+
+**Where the added crossings are.** Comparing the vertex lists of the control run and the corrected run (the
+`contact.after.items.male_worksuit01.layerPoke.female_sportsuit01.which` field of the two garment results of e2e-02
+`sit`), and taking for each inner-garment vertex the dominant bone of the nearest body vertex in the dressed export's
+`sit` pose:
+
+| vertices | count | nearest body bones |
+| --- | --- | --- |
+| crossing only after the correction | 22 | `upperleg01.L` 6, `upperleg01.R` 5, `spine04` 4, `spine05` 3, `pelvis.R` 2, `upperleg02.L` 2 |
+| crossing only before the correction | 8 | `upperleg01.L` 4, `spine05` 2, `upperleg01.R` 1, `lowerleg01.R` 1 |
+| crossing in both | 27 | `upperleg01.L` 6, `upperleg02.L` 4, `upperarm02.R` 3, `lowerleg01.R` 3, `upperleg02.R` 3, `spine02` 2, `lowerleg01.L` 2, `upperleg01.R` 2, `upperarm02.L` 1, `pelvis.R` 1 |
+
+The added crossings are at the top of the thighs, the hips and the lower back of the seated body: the region where the
+correction is largest in this pose (pelvis up to 24.2 mm, legs up to 24.7 mm). The correction separates thigh and
+belly skin that skinning had pushed into each other. The garment engine fits both layers to the moved body: the outer
+layer moved by up to 54.8 mm (mean 0.35 mm over its vertices) and the inner layer by up to 25.0 mm (mean 0.34 mm).
+
+**Root cause, as far as it was traced.** Part II gave the cause of this failure as the thigh folded against the trunk
+leaving less room than the two layers' thicknesses, with 17 cloth particles confined where the body leaves no room
+(G04; [../physics/MULTI_LAYER_CLOTHING.md](../physics/MULTI_LAYER_CLOTHING.md)). With the corrected body, G04 in the
+same pose reports **2** confined particles instead of 17 (1 where two body parts overlap, as before), and the skin
+inside the outer suit (G08, G12) falls from 12 to 11 vertices. So the correction gives the cloth the room Part II
+asked for, and the layer check still gets worse: the added crossings are not explained by lack of room. They are
+where the outer layer, fitted along its own skin's normals, does not stay above the inner layer at the hip, thigh and
+lower back, which the correction reshapes. Which step of the layer fit lets them through (the lower bounds from the
+inner layer, which count only inner faces near in the bind pose and facing the same way in the pose, or the inner
+layer's ceilings) was NOT traced. The failure was already there with skinned bodies (0.0207 after the Part II fit,
+0.0692 before it; [../physics/MULTI_LAYER_CLOTHING.md](../physics/MULTI_LAYER_CLOTHING.md)); the correction makes it
+worse in degree. It was not changed in Part III: the garment engine is Part II's, and S3-2 and S3-3 are to be
+monitored here, not implemented. NOT VERIFIED: that a change of the layer fit would fix it without breaking another
+check.
+
+### Failure 2: e2e-03 `reach`, collar poke-through (unchanged: 0.0225)
+
+Four of the 178 covered body vertices pass through the casual suit: three at `neck01` and one at `upperarm02.R`
+(deepest 2.89 mm). The same four vertices fail, equally deep, in the control run and in the corrected run. In this pose
+the correction moves the torso (up to 4.3 mm), the left arm (3.3 mm) and the left hand (5.4 mm) and nothing else: the
+`neck01` vertices belong to the head part and `upperarm02.R` to the right arm, and both parts have a largest correction
+of 0.00 mm in this pose. `tension-relax` acts only at `spine05`, `pelvis`, `upperleg01` and `root`, and `skin-contact`
+moved nothing there. The failure is the garment's fit at the collar, which the deformation engine
+does not change.
+
+The neighbouring `overhead` check (pass) rose from 1 to 2 of 178 vertices (0.0056 → 0.0112, limit 0.02): body vertex
+1723 at `upperarm02.R`, 2.90 mm deep, now crosses in `overhead` as well. It already crosses in the control run's
+`walk`, `reach` and `present` poses.
+
+## Largest correction per body part (mm)
+
+From `correctionByPartMm` in `part2-gate.json`. The bind pose is 0 everywhere. Head and both feet are 0.00 in every pose:
+no facial geometry and no foot contact changes.
+
+| body | pose | torso | pelvis | arm L/R | hand L/R | leg L/R | head | feet |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| e2e-01 | `stand` | 0.27 | 0 | 0.80 / 0.80 | 10.35 / 9.00 | 0 / 0 | 0 | 0 |
+| e2e-01 | `walk` | 1.07 | 3.48 | 3.38 / 0 | 10.35 / 9.00 | 0.14 / 1.32 | 0 | 0 |
+| e2e-01 | `sit` | 0.27 | 22.17 | 0.80 / 0.80 | 10.35 / 9.00 | 11.32 / 11.32 | 0 | 0 |
+| e2e-01 | `reach` | 0.27 | 0 | 0.80 / 0 | 10.35 / 0 | 0 / 0 | 0 | 0 |
+| e2e-01 | `overhead` | 0.27 | 0 | 0.80 / 0 | 10.35 / 0 | 0 / 0 | 0 | 0 |
+| e2e-01 | `present` | 0 | 0.36 | 0 / 0 | 10.48 / 10.48 | 0.14 / 0.14 | 0 | 0 |
+| e2e-02 | `stand` | 0 | 0 | 0 / 0 | 7.05 / 10.30 | 0 / 0 | 0 | 0 |
+| e2e-02 | `walk` | 0 | 4.51 | 0 / 0 | 7.05 / 10.43 | 0.60 / 2.13 | 0 | 0 |
+| e2e-02 | `sit` | 0.23 | 24.21 | 0 / 0 | 7.05 / 10.30 | 24.74 / 24.74 | 0 | 0 |
+| e2e-02 | `reach` | 0 | 0 | 0 / 0 | 7.05 / 0 | 0 / 0 | 0 | 0 |
+| e2e-02 | `overhead` | 0 | 0 | 0 / 0 | 7.05 / 0 | 0 / 0 | 0 | 0 |
+| e2e-02 | `present` | 2.09 | 4.18 | 0.01 / 0.01 | 16.58 / 16.58 | 1.10 / 1.10 | 0 | 0 |
+| e2e-03 | `stand` | 4.33 | 0 | 3.28 / 3.28 | 5.35 / 4.96 | 0 / 4.46 | 0 | 0 |
+| e2e-03 | `walk` | 6.84 | 0 | 2.30 / 3.70 | 5.35 / 4.96 | 0 / 0 | 0 | 0 |
+| e2e-03 | `sit` | 4.33 | 14.63 | 3.28 / 3.28 | 5.35 / 4.96 | 13.19 / 13.19 | 0 | 0 |
+| e2e-03 | `reach` | 4.33 | 0 | 3.28 / 0 | 5.35 / 0 | 0 / 0 | 0 | 0 |
+| e2e-03 | `overhead` | 4.33 | 0 | 3.28 / 0 | 5.35 / 0 | 0 / 0 | 0 | 0 |
+| e2e-03 | `present` | 5.20 | 0.92 | 4.77 / 4.77 | 8.06 / 8.06 | 0.35 / 0.35 | 0 | 0 |
+
+The three e2e-01 characters share one body, so their rows are equal. The poses are those of the Part II dressed exports; `present` is not a C10 pose, and whether the others equal the C10 poses of the same names was not checked. Hand corrections of 5–17
+mm come from `skin-contact` separating fingers (`tension-relax` does not act on the hands). The precision is 0.01 mm: "0" means below 0.005 mm.
+
+## What this is and is not
+
+- It is the Part II gate on corrected skin for the five dressed exports of Part II, computed with the garment engine in
+  validation mode. It is not a Blender re-export of dressed characters with corrected bodies (ADR-021 explains why).
+- The corrected body was not wired into the garment engine's defaults, and no registry entry was rewritten: the
+  registry is still the baseline of Part II.
+- Equipment is checked by G10/G11 on the two e2e-01 characters that carry equipment; foot anchoring is not re-run,
+  because the feet do not move.
+- Determinism here means G13 (two solves in one process) and the control run's equal fingerprints. Repeatability across
+  machines is NOT VERIFIED ([CACHE.md](CACHE.md)).
+- The vertex localisation of failure 1 was done once, by reading the two garment result files named above with a short
+  script in this session; it is not a command of the engine.

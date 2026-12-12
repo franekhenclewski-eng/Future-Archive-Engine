@@ -15,7 +15,7 @@ pass without a limit change ([STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER
 | --- | --- | --- | --- | --- |
 | I | physical foundation: solver adapter, cloth adapter, character proxies, physical QC | — (foundations) | done; resolves no S3 item | `0e46a1e` |
 | II | garment–body contact, garment layers, equipment attachment, foot anchoring | S3-2, S3-3, S3-4 | implemented as an opt-in engine, disabled by default; **not complete** by the §22 criteria of the Part II brief ([checklist](PART2_ACCEPTANCE_CHECKLIST.md)); **two C5 checks still fail** | `f9dfa6f` |
-| III | body deformation corrections and skinning | S3-1 | **next; NOT started; needs the owner's approval** | — |
+| III | body deformation corrections and skinning | S3-1 | implemented as an opt-in deformation engine, disabled by default; **partial** against the Part III criteria ([checklist](../deformation/PART3_ACCEPTANCE_CHECKLIST.md)); C10 passes with the engine's positions on the three e2e bodies, the generator's own verdict is unchanged; **the two C5 checks still fail** | this branch, after `eb566ea` |
 | IV | animation integration and dynamic grasp | S3-5, S3-6 | not started | — |
 | V | facial interaction and hair dynamics | S3-7, S3-8 | not started | — |
 | VI | production integration and a second solver | S3-9 | not started | — |
@@ -72,10 +72,22 @@ pose). The case-by-case table is in the
 | General cloth self-collision; a dynamic garment solve | DEFERRED | not scheduled in any Part yet |
 | Determinism across machines | NOT VERIFIED | a second machine |
 
-## Part III — Deformation correctives (S3-1) — next, not started
+## Part III — Deformation correctives (S3-1) — implemented as opt-in; partial
 
-**Not started. It needs the owner's approval.** The recommendation for the owner's decision is in section 24 of the
-[implementation report](PART2_IMPLEMENTATION_REPORT.md#24-recommended-next-step-for-part-iii).
+The plan as Part I and Part II wrote it is kept below. What was built is a separate deformation engine
+([deformation/README.md](../deformation/README.md)), disabled by default; production skinning is unchanged.
+
+| planned | built | measured result (source) |
+| --- | --- | --- |
+| Pose-space corrective shapes or helper bones per joint region, judged by C10 unchanged | solver correctives `tension-relax` and `skin-contact` (default stack) and an experimental pose-space RBF corrective trained on them ([CORRECTIVES.md](../deformation/CORRECTIVES.md), [POSE_SPACE.md](../deformation/POSE_SPACE.md)) | C10 in Blender 18, 20, 18 → 24 of 24 on the three e2e bodies; mirror 326 → 382 of 384 on 16 bodies, none broken ([C10_DIAGNOSIS.md](../deformation/C10_DIAGNOSIS.md)) |
+| Skinning mode chosen by the owner | DQS (Blender's preserve-volume) as the engine's corrective base; LBS and hybrids benchmarked, not selected; production unchanged, no owner decision taken ([ADR-016](../deformation/adr/ADR-016-skinning.md)) | [SKINNING_BENCHMARK.md](../deformation/SKINNING_BENCHMARK.md) |
+| Addendum T case 3 (skin–skin contact in `sit` and `reach`) inside C10 | `skin-contact` | arm/torso and hand/leg contacts to zero on the e2e bodies, thigh/pelvis below the reference |
+| Regression gate from Part II: failing C5 checks not above 2 | correction injected into the dressed exports, garment engine in validation mode ([PART2_INTEGRATION.md](../deformation/PART2_INTEGRATION.md)) | C5 89 of 91, the same two failures, none broken; e2e-02 `sit` layer 2.07 % → 2.90 % (worse in degree, cause not traced); e2e-03 `reach` collar 2.25 % unchanged |
+
+Whether correctives change the e2e-02 `sit` layer failure: measured, they do not fix it (G04 confined particles
+17 → 2, yet the layer check got worse).
+
+**The plan as written before Part III started:**
 
 - **Correctives.** Pose-space corrective shapes or helper bones per joint region, judged by C10 unchanged.
 - **Skinning mode.** DQS stays opt-in (decision D3). Correctives are made for one skinning mode, chosen by the owner.

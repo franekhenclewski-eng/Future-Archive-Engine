@@ -1,4 +1,4 @@
-# Known limitations (rendering, look library, animation, physics)
+# Known limitations (rendering, look library, animation, physics, deformation)
 
 Open items after Part 2, with where they are measured. Items marked **approval** need a decision by the owner
 because they change delivered films.
@@ -120,8 +120,10 @@ C10 remain technical failures; C7, C11 and C15 are not accepted. Measurements:
     move sideways away from the neck.
   - e2e-02 `sit`, inner layer through outer: `female_sportsuit01.under.male_worksuit01.sit` 6.92 % → 2.07 %: FAIL
     (G06). The thigh folded against the trunk leaves less room than the two layers' thicknesses; the zone is
-    reported (G04, experimental). The room belongs to the body: Part III correctives; whether they clear this case
-    is NOT VERIFIED.
+    reported (G04, experimental). The room belongs to the body. Part III's opt-in correctives do not clear it:
+    with the corrected body G04 falls from 17 to 2 confined particles, yet the layer check rises to 2.90 %; which
+    layer-fit step lets the vertices through was not traced
+    ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md)).
   ([physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md))
 - **Quasi-static fit.** Each pose is solved on its own, with no time integration. In the g6 sequence (9 blended
   frames) a garment particle moves up to 16.11 mm more between frames than its input (`cases[g6-sequence].popM`;
@@ -154,3 +156,35 @@ C10 remain technical failures; C7, C11 and C15 are not accepted. Measurements:
 - **Determinism** is tested on one machine. Equality of results across machines: NOT VERIFIED.
 - **Results do not survive the container.** Garment results and dressed exports live under `output/`; a new container
   solves again, and the re-run tests on real exports are SKIPPED without them (as in CI).
+
+## Deformation engine (Stage III Part III, opt-in)
+
+The deformation engine is opt-in and disabled by default. No production render, approved project, ARCHIVE 001–003 or
+character-generation workflow calls it, so none of the items below affects a delivered film. Production skinning is
+unchanged; DQS is not enabled globally. Stage 2 is not accepted; C10 is not accepted (its gate, rule and thresholds are
+unchanged). Documentation: [deformation/README.md](deformation/README.md).
+
+- **The correction is not continuous in the pose.** On interpolated sequences the default stack's correction changes
+  by up to 21.98 mm per frame, and by 22.18 mm between two poses an eighth of a frame apart at a vertex whose skin moves
+  0.57 mm. Causes: the yes-or-no guard rounds of `tension-relax` and the per-pose pair search of `skin-contact`.
+  Acceptance criterion H1: FAIL. Fix DEFERRED to Part IV ([deformation/TEMPORAL.md](deformation/TEMPORAL.md)).
+- **C5 is not resolved.** With the corrected body the Part II gate keeps 89 of 91 checks; e2e-03 `reach` collar is
+  unchanged (2.25 %) and e2e-02 `sit` layer is worse (2.07 % → 2.90 %)
+  ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md)).
+- **The generator's own C10 verdict is unchanged.** C10 passes 24 of 24 on the three e2e bodies only when Blender
+  measures the engine's positions; no production path uses those positions until renderer integration (Part VI).
+- **Joints not corrected.** The raised shoulder still loses 35–43 % of its patch volume under DQS; joint correction
+  acts only at the hip and lower spine ([deformation/SKINNING_BENCHMARK.md](deformation/SKINNING_BENCHMARK.md)).
+  Two mirror C10 checks still fail on bench bodies (bench-02 `walk` edgeMin, bench-06 `reach` folded), both failing
+  before ([deformation/MORPHOLOGY.md](deformation/MORPHOLOGY.md)).
+- **Finger contacts remain.** `skin-contact` never reports `resolved`: finger-on-finger pairs remain in every pose.
+- **Cost.** `skin-contact` takes 2.0–7.3 s per pose on 13,380 vertices on 4 vCPU (single thread); not real-time
+  ([deformation/PERFORMANCE.md](deformation/PERFORMANCE.md)).
+- **Pose-space model** (`--psd`, experimental): one model per body, no hand region, 22 of 24 C10 checks on e2e-02
+  against the solvers' 24 ([deformation/POSE_SPACE.md](deformation/POSE_SPACE.md)).
+- **Not detected:** a rig with other bone names (`tension-relax` then silently does nothing); a body outside the
+  measured ranges ([deformation/MORPHOLOGY.md](deformation/MORPHOLOGY.md)).
+- **Determinism** is tested on one machine; across machines NOT VERIFIED. Foot anchoring was not re-run on the
+  corrected body (the correction is 0.00 mm on both feet in every pose).
+- **Results do not survive the container.** Rig exports and results live under `output/`; the tests on real rig
+  exports are SKIPPED without them (as in CI).

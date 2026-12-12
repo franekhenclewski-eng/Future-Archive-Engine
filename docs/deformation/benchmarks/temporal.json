@@ -1,0 +1,1919 @@
+[
+ {
+  "id": "e2e-01-standard",
+  "correctives": [
+   "tension-relax",
+   "skin-contact"
+  ],
+  "sequences": [
+   {
+    "sequence": "bind→sit",
+    "frames": 24,
+    "worstCorrectionChangeMm": 18.045,
+    "worstChangeToMotion": 0.685,
+    "repeatable": true,
+    "steps": [
+     {
+      "frame": 1,
+      "motionMm": 25.81,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 2,
+      "motionMm": 25.83,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 3,
+      "motionMm": 25.84,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 4,
+      "motionMm": 25.86,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 5,
+      "motionMm": 25.87,
+      "correctionChangeMm": 0.04,
+      "maxCorrectionMm": 0.04
+     },
+     {
+      "frame": 6,
+      "motionMm": 25.88,
+      "correctionChangeMm": 0.27,
+      "maxCorrectionMm": 0.31
+     },
+     {
+      "frame": 7,
+      "motionMm": 25.89,
+      "correctionChangeMm": 0.54,
+      "maxCorrectionMm": 0.86
+     },
+     {
+      "frame": 8,
+      "motionMm": 25.9,
+      "correctionChangeMm": 0.88,
+      "maxCorrectionMm": 1.73
+     },
+     {
+      "frame": 9,
+      "motionMm": 25.94,
+      "correctionChangeMm": 1.29,
+      "maxCorrectionMm": 3.02
+     },
+     {
+      "frame": 10,
+      "motionMm": 25.98,
+      "correctionChangeMm": 1.68,
+      "maxCorrectionMm": 4.69
+     },
+     {
+      "frame": 11,
+      "motionMm": 26.02,
+      "correctionChangeMm": 1.5,
+      "maxCorrectionMm": 6.19
+     },
+     {
+      "frame": 12,
+      "motionMm": 26.05,
+      "correctionChangeMm": 1.85,
+      "maxCorrectionMm": 7
+     },
+     {
+      "frame": 13,
+      "motionMm": 26.08,
+      "correctionChangeMm": 3.42,
+      "maxCorrectionMm": 8.35
+     },
+     {
+      "frame": 14,
+      "motionMm": 26.11,
+      "correctionChangeMm": 2.38,
+      "maxCorrectionMm": 9.99
+     },
+     {
+      "frame": 15,
+      "motionMm": 26.14,
+      "correctionChangeMm": 4.13,
+      "maxCorrectionMm": 11.6
+     },
+     {
+      "frame": 16,
+      "motionMm": 26.17,
+      "correctionChangeMm": 4.23,
+      "maxCorrectionMm": 12.43
+     },
+     {
+      "frame": 17,
+      "motionMm": 26.19,
+      "correctionChangeMm": 9.16,
+      "maxCorrectionMm": 13.19
+     },
+     {
+      "frame": 18,
+      "motionMm": 26.22,
+      "correctionChangeMm": 7.89,
+      "maxCorrectionMm": 14.38
+     },
+     {
+      "frame": 19,
+      "motionMm": 26.24,
+      "correctionChangeMm": 4.45,
+      "maxCorrectionMm": 15.91
+     },
+     {
+      "frame": 20,
+      "motionMm": 26.26,
+      "correctionChangeMm": 6.11,
+      "maxCorrectionMm": 17.5
+     },
+     {
+      "frame": 21,
+      "motionMm": 26.28,
+      "correctionChangeMm": 7.81,
+      "maxCorrectionMm": 18.95
+     },
+     {
+      "frame": 22,
+      "motionMm": 26.31,
+      "correctionChangeMm": 5.33,
+      "maxCorrectionMm": 20.27
+     },
+     {
+      "frame": 23,
+      "motionMm": 26.33,
+      "correctionChangeMm": 18,
+      "maxCorrectionMm": 21.14
+     },
+     {
+      "frame": 24,
+      "motionMm": 26.35,
+      "correctionChangeMm": 18.04,
+      "maxCorrectionMm": 22.17
+     }
+    ]
+   },
+   {
+    "sequence": "bind→P0",
+    "frames": 24,
+    "worstCorrectionChangeMm": 14.104,
+    "worstChangeToMotion": 0.604,
+    "repeatable": true,
+    "steps": [
+     {
+      "frame": 1,
+      "motionMm": 19.89,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 2,
+      "motionMm": 20.15,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 3,
+      "motionMm": 20.4,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 4,
+      "motionMm": 20.65,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 5,
+      "motionMm": 20.88,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 6,
+      "motionMm": 21.1,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 7,
+      "motionMm": 21.32,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 8,
+      "motionMm": 21.52,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 9,
+      "motionMm": 21.71,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 10,
+      "motionMm": 21.89,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 11,
+      "motionMm": 22.06,
+      "correctionChangeMm": 2.18,
+      "maxCorrectionMm": 2.18
+     },
+     {
+      "frame": 12,
+      "motionMm": 22.22,
+      "correctionChangeMm": 2.76,
+      "maxCorrectionMm": 2.78
+     },
+     {
+      "frame": 13,
+      "motionMm": 22.36,
+      "correctionChangeMm": 4.85,
+      "maxCorrectionMm": 5.34
+     },
+     {
+      "frame": 14,
+      "motionMm": 22.52,
+      "correctionChangeMm": 4.88,
+      "maxCorrectionMm": 7.87
+     },
+     {
+      "frame": 15,
+      "motionMm": 22.67,
+      "correctionChangeMm": 4.37,
+      "maxCorrectionMm": 7.37
+     },
+     {
+      "frame": 16,
+      "motionMm": 22.81,
+      "correctionChangeMm": 7.68,
+      "maxCorrectionMm": 9.99
+     },
+     {
+      "frame": 17,
+      "motionMm": 22.93,
+      "correctionChangeMm": 13.67,
+      "maxCorrectionMm": 14.25
+     },
+     {
+      "frame": 18,
+      "motionMm": 23.04,
+      "correctionChangeMm": 13.92,
+      "maxCorrectionMm": 7.22
+     },
+     {
+      "frame": 19,
+      "motionMm": 23.14,
+      "correctionChangeMm": 8.06,
+      "maxCorrectionMm": 9.36
+     },
+     {
+      "frame": 20,
+      "motionMm": 23.22,
+      "correctionChangeMm": 5.44,
+      "maxCorrectionMm": 7.96
+     },
+     {
+      "frame": 21,
+      "motionMm": 23.28,
+      "correctionChangeMm": 3.76,
+      "maxCorrectionMm": 8.03
+     },
+     {
+      "frame": 22,
+      "motionMm": 23.33,
+      "correctionChangeMm": 14.1,
+      "maxCorrectionMm": 14.25
+     },
+     {
+      "frame": 23,
+      "motionMm": 23.37,
+      "correctionChangeMm": 6.66,
+      "maxCorrectionMm": 9.57
+     },
+     {
+      "frame": 24,
+      "motionMm": 23.39,
+      "correctionChangeMm": 5.7,
+      "maxCorrectionMm": 10.48
+     }
+    ]
+   },
+   {
+    "sequence": "stand→walk",
+    "frames": 24,
+    "worstCorrectionChangeMm": 3.799,
+    "worstChangeToMotion": 0.187,
+    "repeatable": true,
+    "steps": [
+     {
+      "frame": 1,
+      "motionMm": 20.15,
+      "correctionChangeMm": 0.25,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 2,
+      "motionMm": 20.18,
+      "correctionChangeMm": 0.83,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 3,
+      "motionMm": 20.2,
+      "correctionChangeMm": 0.14,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 4,
+      "motionMm": 20.22,
+      "correctionChangeMm": 0.14,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 5,
+      "motionMm": 20.24,
+      "correctionChangeMm": 0.14,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 6,
+      "motionMm": 20.26,
+      "correctionChangeMm": 3.8,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 7,
+      "motionMm": 20.28,
+      "correctionChangeMm": 0.14,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 8,
+      "motionMm": 20.29,
+      "correctionChangeMm": 0.14,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 9,
+      "motionMm": 20.31,
+      "correctionChangeMm": 1.16,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 10,
+      "motionMm": 20.32,
+      "correctionChangeMm": 0.14,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 11,
+      "motionMm": 20.33,
+      "correctionChangeMm": 0.14,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 12,
+      "motionMm": 20.34,
+      "correctionChangeMm": 0.14,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 13,
+      "motionMm": 20.35,
+      "correctionChangeMm": 0.14,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 14,
+      "motionMm": 20.36,
+      "correctionChangeMm": 0.14,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 15,
+      "motionMm": 20.37,
+      "correctionChangeMm": 0.18,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 16,
+      "motionMm": 20.37,
+      "correctionChangeMm": 0.25,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 17,
+      "motionMm": 20.38,
+      "correctionChangeMm": 0.31,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 18,
+      "motionMm": 20.38,
+      "correctionChangeMm": 0.35,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 19,
+      "motionMm": 20.38,
+      "correctionChangeMm": 0.38,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 20,
+      "motionMm": 20.38,
+      "correctionChangeMm": 0.4,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 21,
+      "motionMm": 20.38,
+      "correctionChangeMm": 0.4,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 22,
+      "motionMm": 20.38,
+      "correctionChangeMm": 0.39,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 23,
+      "motionMm": 20.37,
+      "correctionChangeMm": 0.37,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 24,
+      "motionMm": 20.37,
+      "correctionChangeMm": 0.34,
+      "maxCorrectionMm": 10.35
+     }
+    ]
+   },
+   {
+    "sequence": "random(seed 1)",
+    "frames": 24,
+    "seed": 1,
+    "keyframes": [
+     {
+      "a": "sit",
+      "b": "P0",
+      "t": 0.527
+     },
+     {
+      "a": "walk",
+      "b": "walk",
+      "t": 0.281
+     },
+     {
+      "a": "sit",
+      "b": "stand",
+      "t": 0.426
+     }
+    ],
+    "worstCorrectionChangeMm": 12.367,
+    "worstChangeToMotion": 0.201,
+    "repeatable": true,
+    "steps": [
+     {
+      "frame": 1,
+      "motionMm": 61.33,
+      "correctionChangeMm": 11.57,
+      "maxCorrectionMm": 11.28
+     },
+     {
+      "frame": 2,
+      "motionMm": 61.43,
+      "correctionChangeMm": 11.28,
+      "maxCorrectionMm": 5.59
+     },
+     {
+      "frame": 3,
+      "motionMm": 61.53,
+      "correctionChangeMm": 12.37,
+      "maxCorrectionMm": 14.35
+     },
+     {
+      "frame": 4,
+      "motionMm": 61.62,
+      "correctionChangeMm": 7.75,
+      "maxCorrectionMm": 12.31
+     },
+     {
+      "frame": 5,
+      "motionMm": 61.7,
+      "correctionChangeMm": 7.86,
+      "maxCorrectionMm": 9.22
+     },
+     {
+      "frame": 6,
+      "motionMm": 61.77,
+      "correctionChangeMm": 5.38,
+      "maxCorrectionMm": 11.43
+     },
+     {
+      "frame": 7,
+      "motionMm": 61.84,
+      "correctionChangeMm": 7.6,
+      "maxCorrectionMm": 8.88
+     },
+     {
+      "frame": 8,
+      "motionMm": 61.91,
+      "correctionChangeMm": 8.88,
+      "maxCorrectionMm": 11.75
+     },
+     {
+      "frame": 9,
+      "motionMm": 61.96,
+      "correctionChangeMm": 11.75,
+      "maxCorrectionMm": 12.97
+     },
+     {
+      "frame": 10,
+      "motionMm": 62.01,
+      "correctionChangeMm": 9.46,
+      "maxCorrectionMm": 9.46
+     },
+     {
+      "frame": 11,
+      "motionMm": 62.06,
+      "correctionChangeMm": 5.23,
+      "maxCorrectionMm": 13.04
+     },
+     {
+      "frame": 12,
+      "motionMm": 62.1,
+      "correctionChangeMm": 9.7,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 13,
+      "motionMm": 67.72,
+      "correctionChangeMm": 1.62,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 14,
+      "motionMm": 67.62,
+      "correctionChangeMm": 1.46,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 15,
+      "motionMm": 67.5,
+      "correctionChangeMm": 0.33,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 16,
+      "motionMm": 67.36,
+      "correctionChangeMm": 0.34,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 17,
+      "motionMm": 67.18,
+      "correctionChangeMm": 0.42,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 18,
+      "motionMm": 66.98,
+      "correctionChangeMm": 0.58,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 19,
+      "motionMm": 66.76,
+      "correctionChangeMm": 0.87,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 20,
+      "motionMm": 66.51,
+      "correctionChangeMm": 1.18,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 21,
+      "motionMm": 66.24,
+      "correctionChangeMm": 1.34,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 22,
+      "motionMm": 65.94,
+      "correctionChangeMm": 3.8,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 23,
+      "motionMm": 65.62,
+      "correctionChangeMm": 2.31,
+      "maxCorrectionMm": 10.35
+     },
+     {
+      "frame": 24,
+      "motionMm": 65.27,
+      "correctionChangeMm": 3.59,
+      "maxCorrectionMm": 10.35
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "e2e-02-tall-heavy",
+  "correctives": [
+   "tension-relax",
+   "skin-contact"
+  ],
+  "sequences": [
+   {
+    "sequence": "bind→sit",
+    "frames": 24,
+    "worstCorrectionChangeMm": 21.984,
+    "worstChangeToMotion": 0.75,
+    "repeatable": true,
+    "steps": [
+     {
+      "frame": 1,
+      "motionMm": 28.54,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 2,
+      "motionMm": 28.56,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 3,
+      "motionMm": 28.58,
+      "correctionChangeMm": 0.19,
+      "maxCorrectionMm": 0.19
+     },
+     {
+      "frame": 4,
+      "motionMm": 28.6,
+      "correctionChangeMm": 0.74,
+      "maxCorrectionMm": 0.93
+     },
+     {
+      "frame": 5,
+      "motionMm": 28.62,
+      "correctionChangeMm": 1.36,
+      "maxCorrectionMm": 2.28
+     },
+     {
+      "frame": 6,
+      "motionMm": 28.65,
+      "correctionChangeMm": 1,
+      "maxCorrectionMm": 3.28
+     },
+     {
+      "frame": 7,
+      "motionMm": 28.68,
+      "correctionChangeMm": 1.08,
+      "maxCorrectionMm": 4.11
+     },
+     {
+      "frame": 8,
+      "motionMm": 28.71,
+      "correctionChangeMm": 1.35,
+      "maxCorrectionMm": 5.34
+     },
+     {
+      "frame": 9,
+      "motionMm": 28.73,
+      "correctionChangeMm": 2.33,
+      "maxCorrectionMm": 7.08
+     },
+     {
+      "frame": 10,
+      "motionMm": 28.77,
+      "correctionChangeMm": 1.71,
+      "maxCorrectionMm": 8.77
+     },
+     {
+      "frame": 11,
+      "motionMm": 28.83,
+      "correctionChangeMm": 0.92,
+      "maxCorrectionMm": 9.68
+     },
+     {
+      "frame": 12,
+      "motionMm": 28.88,
+      "correctionChangeMm": 2.17,
+      "maxCorrectionMm": 10.58
+     },
+     {
+      "frame": 13,
+      "motionMm": 28.94,
+      "correctionChangeMm": 3.39,
+      "maxCorrectionMm": 11.48
+     },
+     {
+      "frame": 14,
+      "motionMm": 28.99,
+      "correctionChangeMm": 3.28,
+      "maxCorrectionMm": 12.63
+     },
+     {
+      "frame": 15,
+      "motionMm": 29.04,
+      "correctionChangeMm": 6.45,
+      "maxCorrectionMm": 14.26
+     },
+     {
+      "frame": 16,
+      "motionMm": 29.09,
+      "correctionChangeMm": 7.51,
+      "maxCorrectionMm": 16.06
+     },
+     {
+      "frame": 17,
+      "motionMm": 29.13,
+      "correctionChangeMm": 8.72,
+      "maxCorrectionMm": 17.17
+     },
+     {
+      "frame": 18,
+      "motionMm": 29.17,
+      "correctionChangeMm": 5.88,
+      "maxCorrectionMm": 18.24
+     },
+     {
+      "frame": 19,
+      "motionMm": 29.21,
+      "correctionChangeMm": 7.21,
+      "maxCorrectionMm": 19.25
+     },
+     {
+      "frame": 20,
+      "motionMm": 29.24,
+      "correctionChangeMm": 11.1,
+      "maxCorrectionMm": 20.54
+     },
+     {
+      "frame": 21,
+      "motionMm": 29.27,
+      "correctionChangeMm": 9.27,
+      "maxCorrectionMm": 21.75
+     },
+     {
+      "frame": 22,
+      "motionMm": 29.3,
+      "correctionChangeMm": 21.98,
+      "maxCorrectionMm": 22.22
+     },
+     {
+      "frame": 23,
+      "motionMm": 29.32,
+      "correctionChangeMm": 10.21,
+      "maxCorrectionMm": 23.31
+     },
+     {
+      "frame": 24,
+      "motionMm": 29.34,
+      "correctionChangeMm": 13.91,
+      "maxCorrectionMm": 24.74
+     }
+    ]
+   },
+   {
+    "sequence": "bind→P0",
+    "frames": 24,
+    "worstCorrectionChangeMm": 17.88,
+    "worstChangeToMotion": 0.634,
+    "repeatable": true,
+    "steps": [
+     {
+      "frame": 1,
+      "motionMm": 24.13,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 2,
+      "motionMm": 24.44,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 3,
+      "motionMm": 24.73,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 4,
+      "motionMm": 25.02,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 5,
+      "motionMm": 25.29,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 6,
+      "motionMm": 25.56,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 7,
+      "motionMm": 25.81,
+      "correctionChangeMm": 0.02,
+      "maxCorrectionMm": 0.02
+     },
+     {
+      "frame": 8,
+      "motionMm": 26.05,
+      "correctionChangeMm": 0.08,
+      "maxCorrectionMm": 0.1
+     },
+     {
+      "frame": 9,
+      "motionMm": 26.28,
+      "correctionChangeMm": 0.13,
+      "maxCorrectionMm": 0.23
+     },
+     {
+      "frame": 10,
+      "motionMm": 26.49,
+      "correctionChangeMm": 0.17,
+      "maxCorrectionMm": 0.4
+     },
+     {
+      "frame": 11,
+      "motionMm": 26.69,
+      "correctionChangeMm": 2.57,
+      "maxCorrectionMm": 2.57
+     },
+     {
+      "frame": 12,
+      "motionMm": 26.88,
+      "correctionChangeMm": 2.92,
+      "maxCorrectionMm": 2.85
+     },
+     {
+      "frame": 13,
+      "motionMm": 27.07,
+      "correctionChangeMm": 5.68,
+      "maxCorrectionMm": 5.68
+     },
+     {
+      "frame": 14,
+      "motionMm": 27.26,
+      "correctionChangeMm": 5.74,
+      "maxCorrectionMm": 9.25
+     },
+     {
+      "frame": 15,
+      "motionMm": 27.43,
+      "correctionChangeMm": 5.2,
+      "maxCorrectionMm": 8.69
+     },
+     {
+      "frame": 16,
+      "motionMm": 27.59,
+      "correctionChangeMm": 8.91,
+      "maxCorrectionMm": 12.34
+     },
+     {
+      "frame": 17,
+      "motionMm": 27.74,
+      "correctionChangeMm": 12.82,
+      "maxCorrectionMm": 9.66
+     },
+     {
+      "frame": 18,
+      "motionMm": 27.87,
+      "correctionChangeMm": 9.25,
+      "maxCorrectionMm": 13.46
+     },
+     {
+      "frame": 19,
+      "motionMm": 27.98,
+      "correctionChangeMm": 13.46,
+      "maxCorrectionMm": 10.85
+     },
+     {
+      "frame": 20,
+      "motionMm": 28.08,
+      "correctionChangeMm": 6.89,
+      "maxCorrectionMm": 9.31
+     },
+     {
+      "frame": 21,
+      "motionMm": 28.15,
+      "correctionChangeMm": 6.01,
+      "maxCorrectionMm": 7.23
+     },
+     {
+      "frame": 22,
+      "motionMm": 28.21,
+      "correctionChangeMm": 17.88,
+      "maxCorrectionMm": 18.05
+     },
+     {
+      "frame": 23,
+      "motionMm": 28.25,
+      "correctionChangeMm": 9.69,
+      "maxCorrectionMm": 11.68
+     },
+     {
+      "frame": 24,
+      "motionMm": 28.27,
+      "correctionChangeMm": 6.66,
+      "maxCorrectionMm": 16.58
+     }
+    ]
+   },
+   {
+    "sequence": "stand→walk",
+    "frames": 24,
+    "worstCorrectionChangeMm": 1.652,
+    "worstChangeToMotion": 0.074,
+    "repeatable": true,
+    "steps": [
+     {
+      "frame": 1,
+      "motionMm": 21.97,
+      "correctionChangeMm": 0.16,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 2,
+      "motionMm": 22.01,
+      "correctionChangeMm": 0.16,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 3,
+      "motionMm": 22.04,
+      "correctionChangeMm": 0.16,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 4,
+      "motionMm": 22.08,
+      "correctionChangeMm": 0.16,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 5,
+      "motionMm": 22.11,
+      "correctionChangeMm": 0.16,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 6,
+      "motionMm": 22.14,
+      "correctionChangeMm": 0.16,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 7,
+      "motionMm": 22.16,
+      "correctionChangeMm": 0.22,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 8,
+      "motionMm": 22.19,
+      "correctionChangeMm": 0.32,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 9,
+      "motionMm": 22.21,
+      "correctionChangeMm": 0.54,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 10,
+      "motionMm": 22.23,
+      "correctionChangeMm": 0.44,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 11,
+      "motionMm": 22.25,
+      "correctionChangeMm": 0.41,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 12,
+      "motionMm": 22.27,
+      "correctionChangeMm": 0.33,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 13,
+      "motionMm": 22.29,
+      "correctionChangeMm": 0.43,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 14,
+      "motionMm": 22.3,
+      "correctionChangeMm": 0.37,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 15,
+      "motionMm": 22.31,
+      "correctionChangeMm": 0.26,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 16,
+      "motionMm": 22.32,
+      "correctionChangeMm": 0.2,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 17,
+      "motionMm": 22.33,
+      "correctionChangeMm": 0.21,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 18,
+      "motionMm": 22.33,
+      "correctionChangeMm": 0.21,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 19,
+      "motionMm": 22.33,
+      "correctionChangeMm": 1.65,
+      "maxCorrectionMm": 10.43
+     },
+     {
+      "frame": 20,
+      "motionMm": 22.34,
+      "correctionChangeMm": 0.22,
+      "maxCorrectionMm": 10.43
+     },
+     {
+      "frame": 21,
+      "motionMm": 22.33,
+      "correctionChangeMm": 0.31,
+      "maxCorrectionMm": 10.43
+     },
+     {
+      "frame": 22,
+      "motionMm": 22.33,
+      "correctionChangeMm": 0.33,
+      "maxCorrectionMm": 10.43
+     },
+     {
+      "frame": 23,
+      "motionMm": 22.32,
+      "correctionChangeMm": 0.32,
+      "maxCorrectionMm": 10.43
+     },
+     {
+      "frame": 24,
+      "motionMm": 22.32,
+      "correctionChangeMm": 0.61,
+      "maxCorrectionMm": 10.43
+     }
+    ]
+   },
+   {
+    "sequence": "random(seed 1)",
+    "frames": 24,
+    "seed": 1,
+    "keyframes": [
+     {
+      "a": "sit",
+      "b": "P0",
+      "t": 0.527
+     },
+     {
+      "a": "walk",
+      "b": "walk",
+      "t": 0.281
+     },
+     {
+      "a": "sit",
+      "b": "stand",
+      "t": 0.426
+     }
+    ],
+    "worstCorrectionChangeMm": 13.546,
+    "worstChangeToMotion": 0.2,
+    "repeatable": true,
+    "steps": [
+     {
+      "frame": 1,
+      "motionMm": 67.47,
+      "correctionChangeMm": 13.31,
+      "maxCorrectionMm": 12.96
+     },
+     {
+      "frame": 2,
+      "motionMm": 67.58,
+      "correctionChangeMm": 13.55,
+      "maxCorrectionMm": 16.09
+     },
+     {
+      "frame": 3,
+      "motionMm": 67.69,
+      "correctionChangeMm": 9.01,
+      "maxCorrectionMm": 16.4
+     },
+     {
+      "frame": 4,
+      "motionMm": 67.79,
+      "correctionChangeMm": 9.31,
+      "maxCorrectionMm": 12.87
+     },
+     {
+      "frame": 5,
+      "motionMm": 67.88,
+      "correctionChangeMm": 11.56,
+      "maxCorrectionMm": 12.02
+     },
+     {
+      "frame": 6,
+      "motionMm": 67.97,
+      "correctionChangeMm": 9.59,
+      "maxCorrectionMm": 12.54
+     },
+     {
+      "frame": 7,
+      "motionMm": 68.04,
+      "correctionChangeMm": 9.81,
+      "maxCorrectionMm": 12.37
+     },
+     {
+      "frame": 8,
+      "motionMm": 68.11,
+      "correctionChangeMm": 10.63,
+      "maxCorrectionMm": 12.69
+     },
+     {
+      "frame": 9,
+      "motionMm": 68.18,
+      "correctionChangeMm": 12.25,
+      "maxCorrectionMm": 13.25
+     },
+     {
+      "frame": 10,
+      "motionMm": 68.23,
+      "correctionChangeMm": 6.66,
+      "maxCorrectionMm": 12.81
+     },
+     {
+      "frame": 11,
+      "motionMm": 68.28,
+      "correctionChangeMm": 5.8,
+      "maxCorrectionMm": 15.19
+     },
+     {
+      "frame": 12,
+      "motionMm": 68.32,
+      "correctionChangeMm": 10.95,
+      "maxCorrectionMm": 10.43
+     },
+     {
+      "frame": 13,
+      "motionMm": 74.51,
+      "correctionChangeMm": 1.52,
+      "maxCorrectionMm": 10.43
+     },
+     {
+      "frame": 14,
+      "motionMm": 74.39,
+      "correctionChangeMm": 1.84,
+      "maxCorrectionMm": 10.43
+     },
+     {
+      "frame": 15,
+      "motionMm": 74.25,
+      "correctionChangeMm": 1.65,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 16,
+      "motionMm": 74.08,
+      "correctionChangeMm": 1.87,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 17,
+      "motionMm": 73.87,
+      "correctionChangeMm": 2.19,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 18,
+      "motionMm": 73.62,
+      "correctionChangeMm": 0.86,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 19,
+      "motionMm": 73.34,
+      "correctionChangeMm": 1.69,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 20,
+      "motionMm": 73.03,
+      "correctionChangeMm": 2.87,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 21,
+      "motionMm": 72.69,
+      "correctionChangeMm": 2.26,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 22,
+      "motionMm": 72.31,
+      "correctionChangeMm": 4,
+      "maxCorrectionMm": 10.3
+     },
+     {
+      "frame": 23,
+      "motionMm": 71.9,
+      "correctionChangeMm": 1.82,
+      "maxCorrectionMm": 10.57
+     },
+     {
+      "frame": 24,
+      "motionMm": 71.46,
+      "correctionChangeMm": 2.16,
+      "maxCorrectionMm": 11.96
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "e2e-03-senior-petite",
+  "correctives": [
+   "tension-relax",
+   "skin-contact"
+  ],
+  "sequences": [
+   {
+    "sequence": "bind→sit",
+    "frames": 24,
+    "worstCorrectionChangeMm": 13.555,
+    "worstChangeToMotion": 0.602,
+    "repeatable": true,
+    "steps": [
+     {
+      "frame": 1,
+      "motionMm": 22.09,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 2,
+      "motionMm": 22.12,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 3,
+      "motionMm": 22.15,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 4,
+      "motionMm": 22.18,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 5,
+      "motionMm": 22.2,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 6,
+      "motionMm": 22.23,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 7,
+      "motionMm": 22.25,
+      "correctionChangeMm": 0.08,
+      "maxCorrectionMm": 0.08
+     },
+     {
+      "frame": 8,
+      "motionMm": 22.28,
+      "correctionChangeMm": 0.22,
+      "maxCorrectionMm": 0.3
+     },
+     {
+      "frame": 9,
+      "motionMm": 22.3,
+      "correctionChangeMm": 0.34,
+      "maxCorrectionMm": 0.63
+     },
+     {
+      "frame": 10,
+      "motionMm": 22.32,
+      "correctionChangeMm": 0.42,
+      "maxCorrectionMm": 1.05
+     },
+     {
+      "frame": 11,
+      "motionMm": 22.34,
+      "correctionChangeMm": 0.49,
+      "maxCorrectionMm": 1.51
+     },
+     {
+      "frame": 12,
+      "motionMm": 22.36,
+      "correctionChangeMm": 0.61,
+      "maxCorrectionMm": 1.96
+     },
+     {
+      "frame": 13,
+      "motionMm": 22.38,
+      "correctionChangeMm": 1.61,
+      "maxCorrectionMm": 2.7
+     },
+     {
+      "frame": 14,
+      "motionMm": 22.4,
+      "correctionChangeMm": 2.32,
+      "maxCorrectionMm": 3.92
+     },
+     {
+      "frame": 15,
+      "motionMm": 22.41,
+      "correctionChangeMm": 1.63,
+      "maxCorrectionMm": 4.45
+     },
+     {
+      "frame": 16,
+      "motionMm": 22.43,
+      "correctionChangeMm": 2.68,
+      "maxCorrectionMm": 5.45
+     },
+     {
+      "frame": 17,
+      "motionMm": 22.44,
+      "correctionChangeMm": 2.53,
+      "maxCorrectionMm": 6.39
+     },
+     {
+      "frame": 18,
+      "motionMm": 22.46,
+      "correctionChangeMm": 4.6,
+      "maxCorrectionMm": 7.7
+     },
+     {
+      "frame": 19,
+      "motionMm": 22.47,
+      "correctionChangeMm": 6.45,
+      "maxCorrectionMm": 8.79
+     },
+     {
+      "frame": 20,
+      "motionMm": 22.48,
+      "correctionChangeMm": 11.35,
+      "maxCorrectionMm": 11.41
+     },
+     {
+      "frame": 21,
+      "motionMm": 22.49,
+      "correctionChangeMm": 5.18,
+      "maxCorrectionMm": 10.87
+     },
+     {
+      "frame": 22,
+      "motionMm": 22.5,
+      "correctionChangeMm": 8.51,
+      "maxCorrectionMm": 11.7
+     },
+     {
+      "frame": 23,
+      "motionMm": 22.51,
+      "correctionChangeMm": 13.55,
+      "maxCorrectionMm": 14.43
+     },
+     {
+      "frame": 24,
+      "motionMm": 22.52,
+      "correctionChangeMm": 9.45,
+      "maxCorrectionMm": 14.63
+     }
+    ]
+   },
+   {
+    "sequence": "bind→P0",
+    "frames": 24,
+    "worstCorrectionChangeMm": 8.49,
+    "worstChangeToMotion": 0.446,
+    "repeatable": true,
+    "steps": [
+     {
+      "frame": 1,
+      "motionMm": 16.35,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 2,
+      "motionMm": 16.56,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 3,
+      "motionMm": 16.76,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 4,
+      "motionMm": 16.95,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 5,
+      "motionMm": 17.14,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 6,
+      "motionMm": 17.31,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 7,
+      "motionMm": 17.48,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 8,
+      "motionMm": 17.64,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 9,
+      "motionMm": 17.79,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 10,
+      "motionMm": 17.93,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 11,
+      "motionMm": 18.06,
+      "correctionChangeMm": 0,
+      "maxCorrectionMm": 0
+     },
+     {
+      "frame": 12,
+      "motionMm": 18.19,
+      "correctionChangeMm": 3.95,
+      "maxCorrectionMm": 3.95
+     },
+     {
+      "frame": 13,
+      "motionMm": 18.3,
+      "correctionChangeMm": 3.48,
+      "maxCorrectionMm": 6.5
+     },
+     {
+      "frame": 14,
+      "motionMm": 18.4,
+      "correctionChangeMm": 5.08,
+      "maxCorrectionMm": 5.22
+     },
+     {
+      "frame": 15,
+      "motionMm": 18.52,
+      "correctionChangeMm": 2.86,
+      "maxCorrectionMm": 6.24
+     },
+     {
+      "frame": 16,
+      "motionMm": 18.62,
+      "correctionChangeMm": 3.49,
+      "maxCorrectionMm": 5.55
+     },
+     {
+      "frame": 17,
+      "motionMm": 18.71,
+      "correctionChangeMm": 5.56,
+      "maxCorrectionMm": 4.52
+     },
+     {
+      "frame": 18,
+      "motionMm": 18.8,
+      "correctionChangeMm": 4.52,
+      "maxCorrectionMm": 6.62
+     },
+     {
+      "frame": 19,
+      "motionMm": 18.87,
+      "correctionChangeMm": 6.01,
+      "maxCorrectionMm": 5.65
+     },
+     {
+      "frame": 20,
+      "motionMm": 18.93,
+      "correctionChangeMm": 5.89,
+      "maxCorrectionMm": 7.14
+     },
+     {
+      "frame": 21,
+      "motionMm": 18.98,
+      "correctionChangeMm": 7.14,
+      "maxCorrectionMm": 5.41
+     },
+     {
+      "frame": 22,
+      "motionMm": 19.02,
+      "correctionChangeMm": 8.49,
+      "maxCorrectionMm": 8.49
+     },
+     {
+      "frame": 23,
+      "motionMm": 19.04,
+      "correctionChangeMm": 8.28,
+      "maxCorrectionMm": 7.35
+     },
+     {
+      "frame": 24,
+      "motionMm": 19.05,
+      "correctionChangeMm": 3.53,
+      "maxCorrectionMm": 8.06
+     }
+    ]
+   },
+   {
+    "sequence": "stand→walk",
+    "frames": 24,
+    "worstCorrectionChangeMm": 11.306,
+    "worstChangeToMotion": 0.674,
+    "repeatable": true,
+    "steps": [
+     {
+      "frame": 1,
+      "motionMm": 16.68,
+      "correctionChangeMm": 2.44,
+      "maxCorrectionMm": 5.35
+     },
+     {
+      "frame": 2,
+      "motionMm": 16.69,
+      "correctionChangeMm": 5.02,
+      "maxCorrectionMm": 5.35
+     },
+     {
+      "frame": 3,
+      "motionMm": 16.7,
+      "correctionChangeMm": 2.96,
+      "maxCorrectionMm": 5.75
+     },
+     {
+      "frame": 4,
+      "motionMm": 16.71,
+      "correctionChangeMm": 1.58,
+      "maxCorrectionMm": 5.53
+     },
+     {
+      "frame": 5,
+      "motionMm": 16.71,
+      "correctionChangeMm": 1.73,
+      "maxCorrectionMm": 5.35
+     },
+     {
+      "frame": 6,
+      "motionMm": 16.72,
+      "correctionChangeMm": 2.32,
+      "maxCorrectionMm": 5.35
+     },
+     {
+      "frame": 7,
+      "motionMm": 16.73,
+      "correctionChangeMm": 1.12,
+      "maxCorrectionMm": 5.45
+     },
+     {
+      "frame": 8,
+      "motionMm": 16.74,
+      "correctionChangeMm": 3.66,
+      "maxCorrectionMm": 5.88
+     },
+     {
+      "frame": 9,
+      "motionMm": 16.74,
+      "correctionChangeMm": 1.92,
+      "maxCorrectionMm": 5.75
+     },
+     {
+      "frame": 10,
+      "motionMm": 16.75,
+      "correctionChangeMm": 1.78,
+      "maxCorrectionMm": 5.9
+     },
+     {
+      "frame": 11,
+      "motionMm": 16.75,
+      "correctionChangeMm": 1.22,
+      "maxCorrectionMm": 6.05
+     },
+     {
+      "frame": 12,
+      "motionMm": 16.75,
+      "correctionChangeMm": 4.59,
+      "maxCorrectionMm": 5.51
+     },
+     {
+      "frame": 13,
+      "motionMm": 16.76,
+      "correctionChangeMm": 0.73,
+      "maxCorrectionMm": 5.7
+     },
+     {
+      "frame": 14,
+      "motionMm": 16.76,
+      "correctionChangeMm": 3.32,
+      "maxCorrectionMm": 5.89
+     },
+     {
+      "frame": 15,
+      "motionMm": 16.76,
+      "correctionChangeMm": 2.76,
+      "maxCorrectionMm": 6.07
+     },
+     {
+      "frame": 16,
+      "motionMm": 16.76,
+      "correctionChangeMm": 8.49,
+      "maxCorrectionMm": 8.49
+     },
+     {
+      "frame": 17,
+      "motionMm": 16.76,
+      "correctionChangeMm": 11.07,
+      "maxCorrectionMm": 15.81
+     },
+     {
+      "frame": 18,
+      "motionMm": 16.76,
+      "correctionChangeMm": 4.5,
+      "maxCorrectionMm": 11.31
+     },
+     {
+      "frame": 19,
+      "motionMm": 16.76,
+      "correctionChangeMm": 11.31,
+      "maxCorrectionMm": 5.35
+     },
+     {
+      "frame": 20,
+      "motionMm": 16.76,
+      "correctionChangeMm": 3.22,
+      "maxCorrectionMm": 5.35
+     },
+     {
+      "frame": 21,
+      "motionMm": 16.76,
+      "correctionChangeMm": 1.11,
+      "maxCorrectionMm": 5.35
+     },
+     {
+      "frame": 22,
+      "motionMm": 16.76,
+      "correctionChangeMm": 2.12,
+      "maxCorrectionMm": 5.35
+     },
+     {
+      "frame": 23,
+      "motionMm": 16.75,
+      "correctionChangeMm": 4.27,
+      "maxCorrectionMm": 7.23
+     },
+     {
+      "frame": 24,
+      "motionMm": 16.75,
+      "correctionChangeMm": 2.35,
+      "maxCorrectionMm": 6.84
+     }
+    ]
+   },
+   {
+    "sequence": "random(seed 1)",
+    "frames": 24,
+    "seed": 1,
+    "keyframes": [
+     {
+      "a": "sit",
+      "b": "P0",
+      "t": 0.527
+     },
+     {
+      "a": "walk",
+      "b": "walk",
+      "t": 0.281
+     },
+     {
+      "a": "sit",
+      "b": "stand",
+      "t": 0.426
+     }
+    ],
+    "worstCorrectionChangeMm": 19.675,
+    "worstChangeToMotion": 0.358,
+    "repeatable": true,
+    "steps": [
+     {
+      "frame": 1,
+      "motionMm": 51.85,
+      "correctionChangeMm": 9.34,
+      "maxCorrectionMm": 10.36
+     },
+     {
+      "frame": 2,
+      "motionMm": 51.94,
+      "correctionChangeMm": 4.81,
+      "maxCorrectionMm": 9.51
+     },
+     {
+      "frame": 3,
+      "motionMm": 52.03,
+      "correctionChangeMm": 7.17,
+      "maxCorrectionMm": 7.98
+     },
+     {
+      "frame": 4,
+      "motionMm": 52.11,
+      "correctionChangeMm": 3.74,
+      "maxCorrectionMm": 7.27
+     },
+     {
+      "frame": 5,
+      "motionMm": 52.19,
+      "correctionChangeMm": 6.15,
+      "maxCorrectionMm": 6.15
+     },
+     {
+      "frame": 6,
+      "motionMm": 52.26,
+      "correctionChangeMm": 6.73,
+      "maxCorrectionMm": 8.65
+     },
+     {
+      "frame": 7,
+      "motionMm": 52.32,
+      "correctionChangeMm": 7.75,
+      "maxCorrectionMm": 7.38
+     },
+     {
+      "frame": 8,
+      "motionMm": 52.38,
+      "correctionChangeMm": 5.56,
+      "maxCorrectionMm": 8.06
+     },
+     {
+      "frame": 9,
+      "motionMm": 52.44,
+      "correctionChangeMm": 5.34,
+      "maxCorrectionMm": 7.94
+     },
+     {
+      "frame": 10,
+      "motionMm": 52.48,
+      "correctionChangeMm": 4.25,
+      "maxCorrectionMm": 7.49
+     },
+     {
+      "frame": 11,
+      "motionMm": 52.53,
+      "correctionChangeMm": 5.99,
+      "maxCorrectionMm": 8.05
+     },
+     {
+      "frame": 12,
+      "motionMm": 52.57,
+      "correctionChangeMm": 6.85,
+      "maxCorrectionMm": 6.84
+     },
+     {
+      "frame": 13,
+      "motionMm": 56.84,
+      "correctionChangeMm": 3.88,
+      "maxCorrectionMm": 5.35
+     },
+     {
+      "frame": 14,
+      "motionMm": 56.77,
+      "correctionChangeMm": 2.15,
+      "maxCorrectionMm": 5.35
+     },
+     {
+      "frame": 15,
+      "motionMm": 56.67,
+      "correctionChangeMm": 3.04,
+      "maxCorrectionMm": 5.35
+     },
+     {
+      "frame": 16,
+      "motionMm": 56.56,
+      "correctionChangeMm": 5.66,
+      "maxCorrectionMm": 5.66
+     },
+     {
+      "frame": 17,
+      "motionMm": 56.42,
+      "correctionChangeMm": 10.54,
+      "maxCorrectionMm": 13.23
+     },
+     {
+      "frame": 18,
+      "motionMm": 56.26,
+      "correctionChangeMm": 12.1,
+      "maxCorrectionMm": 20.6
+     },
+     {
+      "frame": 19,
+      "motionMm": 56.09,
+      "correctionChangeMm": 19.29,
+      "maxCorrectionMm": 10.52
+     },
+     {
+      "frame": 20,
+      "motionMm": 55.89,
+      "correctionChangeMm": 10.52,
+      "maxCorrectionMm": 5.88
+     },
+     {
+      "frame": 21,
+      "motionMm": 55.67,
+      "correctionChangeMm": 3.78,
+      "maxCorrectionMm": 5.35
+     },
+     {
+      "frame": 22,
+      "motionMm": 55.43,
+      "correctionChangeMm": 2.32,
+      "maxCorrectionMm": 5.52
+     },
+     {
+      "frame": 23,
+      "motionMm": 55.17,
+      "correctionChangeMm": 18.14,
+      "maxCorrectionMm": 18.14
+     },
+     {
+      "frame": 24,
+      "motionMm": 54.9,
+      "correctionChangeMm": 19.68,
+      "maxCorrectionMm": 25.59
+     }
+    ]
+   }
+  ]
+ }
+]
