@@ -30,8 +30,8 @@ CI); `c10` = `tests/deformation-c10.test.ts` (real rig exports; SKIPPED where no
 
 **Verdict.** Part III is **not complete** by §18. Counts over the 52 criteria:
 
-- 45 PASS (some with a limitation named in the row);
-- 6 PARTIAL (D4, E1, G3, H2, I5, L3);
+- 46 PASS (some with a limitation named in the row);
+- 5 PARTIAL (D4, E1, G3, H2, I5);
 - 1 FAIL (H1).
 
 The two remaining C5 failures are **not resolved** by Part III (I1 passes because their number did not rise, not
@@ -54,7 +54,7 @@ degree.
 | B1 | Modular Character Deformation Engine exists | PASS | `src/engines/deformation/` with manifest (0.1.0, contract 1.0.0), registered with `required: false` in `src/pipeline/engines.ts`. `engine` › 'is registered, opt-in and depends on no other engine', 'no production code reaches the deformation engine, and it reaches no other engine' |
 | B2 | Contracts are documented | PASS | OC (output `fae.deformation.output/1`, rig export `fae.deformation.rig-export/1`, frame, vertex identity), `contracts.ts`, ADR-020, ADR-023 |
 | B3 | Intermediate stages can be inspected | PASS | Skinning alone (`--correctives none`), any subset of correctives (`--correctives <id,…>`), per-corrective diagnostics in every result (moved vertices, displacement, guard rounds, pairs, stop reason), `diagnose` per pose, `jumps` per corrective alone. Positions between two correctives of one stack are not stored; they are obtained by running the shorter stack |
-| B4 | Original source geometry is preserved | PASS | The engine reads rig exports and writes only under `output/_deformation/`; `rig_tool.py` never saves a `.blend` and never writes a character's files (FF); stored `result.json` and the generator's C10 verdict are unchanged (C10 §4). With `--correctives none` the Part II gate reproduces every garment fingerprint and state hash (35 of 35, `part2-identity.json`) |
+| B4 | Original source geometry is preserved | PASS | The engine reads rig exports and writes only under `output/_deformation/` (the CLI's `--write` puts a report in the file it names); `rig_tool.py` never saves a `.blend` and never writes a character's files (FF); stored `result.json` and the generator's C10 verdict are unchanged (C10 §4). With `--correctives none` the Part II gate reproduces every garment fingerprint and state hash (35 of 35, `part2-identity.json`) |
 | B5 | Algorithm replacement does not require a complete pipeline rewrite | PASS | Correctives are entries of a registry (`CORRECTIVES` in `deform.ts`) with id, version and options; the stack is configuration. `pose-space` was added as a third corrective without changing the other two; skinning is a config field (`linear`, `dual-quaternion`, `hybrid`). `engine` › 'configs refuse unknown correctives, versions, options and option values of the wrong kind, and fingerprint what matters' |
 
 ## C. Skinning
@@ -119,7 +119,7 @@ degree.
 | I3 | Previously passing C5 cases remain passing | PASS | 0 checks broke (`summary.broke`) |
 | I4 | Equipment attachment behavior is preserved | PASS | G10/G11 unchanged per id (pass 14, not applicable 21); `qcNoLongerPassing` empty (P2) |
 | I5 | Foot anchoring behavior is preserved | PARTIAL | Its input is unchanged: the correction is 0.00 mm on both feet in every pose (`correctionByPartMm`, P2). The foot anchoring itself (`docs/physics/benchmarks/feet.json`) was not re-run |
-| I6 | Part II determinism and cache semantics remain intact | PASS | `--correctives none`: 35 of 35 garment fingerprints and state hashes equal the registry; G13 (repeatable) fails in 0 poses; physics engine 0.2.0 and `garment-regressions.json` unchanged; the gate writes only under `output/_deformation/part2/` (ADR-021) |
+| I6 | Part II determinism and cache semantics remain intact | PASS | `--correctives none`: 35 of 35 garment fingerprints and state hashes equal the registry; G13 (repeatable) fails in 0 poses; physics engine 0.2.0 and `garment-regressions.json` unchanged; the gate's garment results go only under `output/_deformation/part2/<corrected|identity>/` (never `output/_physics/garment/`) and its report to the `--write` file (ADR-021) |
 
 ## J. C10
 
@@ -146,6 +146,6 @@ degree.
 | --- | --- | --- | --- |
 | L1 | Relevant tests pass | PASS | `npm run check` before the commit: `tsc` clean, prettier clean, vitest 93 files and 867 tests passed, none skipped (the `c10` tests ran on the local rig exports). The first run failed two architecture tests (the CLI imported engine internals, and the Part II test allowed only the physics CLI to call the garment engine); fixed by importing through the public entries and by naming the deformation CLI's single validation-mode call in that test (ADR-021) |
 | L2 | Documentation is complete | PASS | [README.md](README.md) and the documents it lists; ADR-015 to ADR-025; engine page; roadmaps, known limitations and changelog updated |
-| L3 | CI is verified | PARTIAL until checked | GitHub Actions on the pushed commit; the job results are recorded in the final report, skipped and cancelled jobs named as such |
+| L3 | CI is verified | PASS | GitHub Actions run 48954452734 on `bb31add`: `static-and-unit` success (tsc, format check, vitest: 92 test files passed and 1 skipped, 858 tests passed and 9 skipped of 867; the skipped file is `c10`, its 3 tests SKIPPED for lack of rig exports; the other 6 skipped tests are existing ones in `physics-garment-regressions` (3), `voice`, `interaction` and `gltf-import` (1 each), which need local outputs or models), `integration-render` success, `draft-film` SKIPPED (it runs only on manual `workflow_dispatch`). The `c10` tests ran and passed on the local rig exports (L1) |
 | L4 | No unauthorized changes occur | PASS | Checked on the final diff: no file under `src/engines/character/`, `src/engines/render/`, `src/engines/physics/`, `projects/`, `assets/` or `docs/physics/benchmarks/` changed; no production default, threshold or historical report changed. Tracked files changed outside the new engine: `package.json` (script), `src/pipeline/engines.ts` (registration), `tests/physics-garment-pipeline.test.ts` (L1), and living documents (changelog, architecture, roadmaps, known limitations, physics feature flags) |
 | L5 | Work is committed and pushed to the authorized development branch | PASS | committed on `claude/modest-carson-vnzd41` and pushed to the same branch on origin; no merge, no force-push; the commit id is in the final report |

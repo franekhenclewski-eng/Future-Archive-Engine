@@ -37,9 +37,10 @@ acceptance criteria. Stage 2, C5, C7, C10, C11 and C15 are not accepted.
 
 Measured data are in `docs/deformation/benchmarks/` (`c10.json`, `c10-diagnosis.json`, `skinning.json`,
 `part2-gate.json`, `part2-identity.json`, `temporal.json`, `temporal-jumps.json`, `temporal-pose-space.json`,
-`pose-space.json`, `pose-space-e2e-01.json`, `performance.json`). Each was written by the command named in the
-document that quotes it, in one container (4 vCPU); none was edited by hand (`pose-space-e2e-01.json` was written to a
-scratch path and copied unchanged). The contact sheet `corrected-bodies.jpg` illustrates the correction on five
+`pose-space.json`, `pose-space-e2e-01.json`, `performance.json`). Each, except `c10.json`, was written by the command
+named in the document that quotes it, in one container (4 vCPU); none was edited by hand (`pose-space-e2e-01.json` was written to a
+scratch path and copied unchanged); `c10.json` was put together from the results of `measure` and `run` outside the
+CLI. The contact sheet `corrected-bodies.jpg` illustrates the correction on five
 poses ([SKINNING_BENCHMARK.md](SKINNING_BENCHMARK.md) "Renders").
 
 ## Commands
@@ -64,9 +65,10 @@ export their rigs again before any of these commands has input.
 
 ## Where Part III stopped
 
-Six classes, as the brief asks; details and evidence in [PART3_ACCEPTANCE_CHECKLIST.md](PART3_ACCEPTANCE_CHECKLIST.md).
+The brief's six classes, plus "Measured and failing"; details and evidence in [PART3_ACCEPTANCE_CHECKLIST.md](PART3_ACCEPTANCE_CHECKLIST.md).
 
-- **Implemented and tested:** CPU skinning (LBS, DQS, hybrid) matching Blender; the C10 mirror; `tension-relax` and
+- **Implemented and tested:** CPU skinning (LBS, DQS, hybrid), with DQS matching Blender's to
+  float32 rounding (≤ 0.001 mm; LBS and the hybrids are not compared with a Blender counterpart); the C10 mirror; `tension-relax` and
   `skin-contact` 1.0.0 with guards and diagnostics; run modes; fingerprints and result store; the output contract;
   the C10 diagnosis command; the Part II injection gate.
 - **Implemented but experimental:** the default corrective stack itself (opt-in, not used by production); the

@@ -44,7 +44,7 @@ The ratio `worstChangeToMotion` is the largest `correctionChangeMm / motionMm` o
 
 **Why the frame-level ratio understates jumps.** Both maxima are taken over the whole body, usually at different
 vertices: the largest motion is wherever the skin moves most (16.8–67.6 mm in the worst steps), the largest
-correction change at a hip, a thigh or a finger (§3). A ratio below 1 therefore does not mean that any vertex's correction changes less than its own skin moves.
+correction change at a hip, a thigh, a calf or a hand (§3). A ratio below 1 therefore does not mean that any vertex's correction changes less than its own skin moves.
 The jump probe measures that directly.
 
 **Jump probe** (`jumpProbe()`): one frame step of a sequence (frame − 1 to frame, of 24) is split into 8 sub-steps.
@@ -101,7 +101,7 @@ sides (from the corrective diagnostics in `temporal-jumps.json`):
 | probe | corrective | vertex (dominant bone) | own skin motion | correction before → after | what changed |
 | --- | --- | --- | --- | --- | --- |
 | e2e-02 `bind→sit` | `tension-relax` | 10970 (`upperleg01.L`) | 0.57 mm | 0.00 → 22.18 mm | guard rounds 6 → 0: in the earlier pose the guard released the vertex, in the later one no edge broke the region's limits and the full mask applied |
-| e2e-01 `bind→sit` | `tension-relax` | 4345 (`upperleg01.R`) | 0.51 mm | 18.15 → 0.02 mm | guard rounds 0 → 6: the reverse switch, the vertex released |
+| e2e-01 `bind→sit` | `tension-relax` | 4345 (`upperleg01.R`) | 0.51 mm | 18.15 → 0.02 mm | guard rounds 0 → 6: the reverse switch; the vertex's mask was halved almost to nothing (0.02 mm left), not released (a released vertex keeps exactly 0) |
 | e2e-01 `bind→P0` | `skin-contact` | 9863 (`metacarpal1.L`) | 2.36 mm | 0.00 → 15.93 mm | finger pairs on both hands: pairs 342 → 274 before, 360 → 254 after; accepted steps 10 → 24, iterations 2 → 4 (a scratch probe of the same sub-step, not in the repository, counted 146 vertices changing by more than 1 mm) |
 | e2e-03 `bind→sit` | `skin-contact` | 4659 (`lowerleg01.R`) | 2.55 mm | 0.00 → 14.40 mm | calf against thigh: pairs 313 → 184 before, 333 → 162 after; accepted steps 18 → 28, iterations 4 → 6 |
 | e2e-03 `stand→walk` | `skin-contact` | 10941 (`upperleg01.L`) | 0.12 mm | 10.73 → 4.13 mm | the same accepted steps (14) and nearly the same pairs (348 / 344 before); the left hand–left thigh pairs 14 → 10: a different subset of clusters accepted |
@@ -113,11 +113,14 @@ What this shows:
   (0.01–0.27 mm). The large ones are where the guard's round count switches between 0 and 6: one sub-step then carries
   the whole correction of a region (22.18 mm and 18.13 mm). Medium ones (0.7–4.0 mm) appear where the count is
   unchanged (e2e-03 `sit`: 6 rounds on both sides) or was not recorded (only the worst sub-step's diagnostics are
-  stored), and are consistent with a change in which vertices the guard halves. The guard is a yes-or-no decision per
-  region (edges beyond the region's floor or ceiling, then the mask halved around them, up to 6 rounds, then
-  released), as the corrective's own comment says.
+  stored), and are consistent with a change in which vertices the guard halves. The guard makes yes-or-no decisions per
+  vertex against per-region limits (edges beyond their region's floor or ceiling, then the mask halved at and around
+  their vertices); there is one round count for the whole mask, up to 6, and in the 6th round those vertices are
+  released, as the corrective's own comment says.
 - **`skin-contact` is not continuous anywhere it is active.** Its sub-step changes do not shrink with the sub-step:
-  each eighth of a frame changes the correction by 4–16 mm, as much as a whole frame. Its candidate pairs, the
+  most eighths of a frame (29 of the 40 sub-steps probed) change the correction by 4–16 mm, and one alone can be as
+  much as a whole frame (15.93 mm in e2e-01 `bind→P0`, against 14.10 mm for the whole frame step); the other 11 are
+  0.07–3.96 mm, six of them in e2e-03 `stand→walk`. Its candidate pairs, the
   clusters it accepts and the number of iterations before `no-improving-step` all change between nearby poses. It
   dominates every probe where `tension-relax`'s guard does not switch.
 - **No guard was violated** (`guardViolations` 0 on both sides of every worst sub-step). The jumps are not failures of

@@ -58,7 +58,7 @@ request wins" (`on` and `yes` are refused as unknown).
 | `npm run physics -- garment … --mode always` | refused: "unknown mode", exit code 2 |
 | `npm run physics -- garment-bench <dir>` | always `validation` (the harness asks for it: `src/engines/physics/garment/bench.ts`) |
 | `npm run physics -- feet <body dir>…` | no garment mode: foot anchoring is not part of the garment engine (below) |
-| `npm run deformation -- part2 …` | always `validation`: the Stage III Part III regression gate runs the garment engine on dressed exports with the deformation engine's correction injected, writing only under `output/_deformation/part2/` ([../deformation/PART2_INTEGRATION.md](../deformation/PART2_INTEGRATION.md)) |
+| `npm run deformation -- part2 …` | always `validation`: the Stage III Part III regression gate runs the garment engine on dressed exports with the deformation engine's correction injected; the garment results go only under `output/_deformation/part2/<corrected|identity>/` (never `output/_physics/garment/`), and the gate's report goes to the file named by `--write` ([../deformation/PART2_INTEGRATION.md](../deformation/PART2_INTEGRATION.md)) |
 
 Test "does nothing by default and says so; refuses an unknown mode" runs the CLI with `FAE_GARMENT_PHYSICS` empty.
 

@@ -165,8 +165,8 @@ unchanged; DQS is not enabled globally. Stage 2 is not accepted; C10 is not acce
 unchanged). Documentation: [deformation/README.md](deformation/README.md).
 
 - **The correction is not continuous in the pose.** On interpolated sequences the default stack's correction changes
-  by up to 21.98 mm per frame, and by 22.18 mm between two poses an eighth of a frame apart at a vertex whose skin moves
-  0.57 mm. Causes: the yes-or-no guard rounds of `tension-relax` and the per-pose pair search of `skin-contact`.
+  by up to 21.98 mm per frame, and by 22.05 mm between two poses an eighth of a frame apart at a vertex whose skin moves
+  0.57 mm (22.18 mm with `tension-relax` alone). Causes: the yes-or-no guard rounds of `tension-relax` and the per-pose pair search of `skin-contact`.
   Acceptance criterion H1: FAIL. Fix DEFERRED to Part IV ([deformation/TEMPORAL.md](deformation/TEMPORAL.md)).
 - **C5 is not resolved.** With the corrected body the Part II gate keeps 89 of 91 checks; e2e-03 `reach` collar is
   unchanged (2.25 %) and e2e-02 `sit` layer is worse (2.07 % → 2.90 %)
@@ -178,7 +178,7 @@ unchanged). Documentation: [deformation/README.md](deformation/README.md).
   Two mirror C10 checks still fail on bench bodies (bench-02 `walk` edgeMin, bench-06 `reach` folded), both failing
   before ([deformation/MORPHOLOGY.md](deformation/MORPHOLOGY.md)).
 - **Finger contacts remain.** `skin-contact` never reports `resolved`: finger-on-finger pairs remain in every pose.
-- **Cost.** `skin-contact` takes 2.0–7.3 s per pose on 13,380 vertices on 4 vCPU (single thread); not real-time
+- **Cost.** `skin-contact` takes 2.1–7.3 s per pose on 13,380 vertices on 4 vCPU (single thread); not real-time
   ([deformation/PERFORMANCE.md](deformation/PERFORMANCE.md)).
 - **Pose-space model** (`--psd`, experimental): one model per body, no hand region, 22 of 24 C10 checks on e2e-02
   against the solvers' 24 ([deformation/POSE_SPACE.md](deformation/POSE_SPACE.md)).

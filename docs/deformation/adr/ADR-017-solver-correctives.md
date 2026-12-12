@@ -64,7 +64,7 @@ and on all 16 rig exports by the TypeScript mirror, with no check that passed be
   and checked on 13 further bodies; they are not derived from anatomy.
 - Contact resolution is a per-pose solve: it is not continuous in the pose by construction
   ([TEMPORAL.md](../TEMPORAL.md)).
-- Contact is slow: `skin-contact` takes 2.0–7.3 s per pose and `tension-relax` 18–96 ms (with skinning) on the three
+- Contact is slow: `skin-contact` takes 2.1–7.3 s per pose and `tension-relax` 18–96 ms (with skinning) on the three
   e2e bodies, median of three on a 4-vCPU container with little other load; the means over the six C10 poses of all sixteen
   bodies (2.8–7.8 s per pose) were taken with other jobs running. Not real-time ([PERFORMANCE.md](../PERFORMANCE.md),
   [ADR-025](ADR-025-performance.md)).

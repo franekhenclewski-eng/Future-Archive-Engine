@@ -46,9 +46,10 @@ median of three, on a 4-vCPU container:
 
 - Skinning: 3–10 ms per pose for 13,380 vertices, linear or dual quaternion.
 - `tension-relax`: 18–96 ms per pose including skinning.
-- `skin-contact`: 2.0–7.3 s per pose, 96–99 % of the default stack's time.
+- `skin-contact`: 2.1–7.3 s per pose on its own (2.0–7.1 s inside the default stack), 96–99 % of the default stack's
+  time.
 - Default stack: 2.1–7.1 s per pose.
-- Four times the vertices (53,514): skinning 2.6–3.8 times, the default stack 5.5–8.7 times slower.
+- Four times the vertices (53,514): skinning 2.6–4.4 times, the default stack 5.5–8.7 times slower.
 - Pose-space evaluation: 4–21 ms per pose ([POSE_SPACE.md](../POSE_SPACE.md)).
 
 ## Limitations

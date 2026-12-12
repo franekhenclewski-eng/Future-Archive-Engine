@@ -62,5 +62,5 @@ continuity in [TEMPORAL.md](../TEMPORAL.md) §4 and `temporal-pose-space.json`:
 
 The default stack stays the solver correctives. Because the solvers fail temporal continuity
 ([TEMPORAL.md](../TEMPORAL.md)), a pose-space model is one of the measured options for Part IV, at a cost of 2 C10
-checks per body on the bodies measured. A future renderer integration (Part VI) can revisit it with denser training,
+checks on e2e-02 and 4 on e2e-01 against the default stack (it gains 2 over plain DQS on each). A future renderer integration (Part VI) can revisit it with denser training,
 a hand region or per-region feature selection.

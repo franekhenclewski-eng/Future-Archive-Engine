@@ -15,7 +15,7 @@ is a real-time or production budget: the engine is a CPU reference implementatio
 | CPU | cloud container, 4 vCPU, "Intel(R) Xeon(R) Processor @ 2.10GHz", one thread per core |
 | memory | 16 GB |
 | runtime | Node.js 22.23.5 through `tsx`; the engine is single-threaded |
-| repeats | 3 per measurement; the median is reported, except where marked "one run" |
+| repeats | 3 for skinning and the stacks; the median is reported. Preparation times, memory figures, the per-corrective diagnostics and the level-1 stack are from one run |
 | other load | none of this session's measurement jobs ran at the same time; two short `tsc` runs and one image job overlapped part of the run |
 
 One machine, one run of the command. The spread between repeats is not stored; one inconsistency below (e2e-01
@@ -90,8 +90,9 @@ What the numbers show:
 - **Skinning is 3–10 ms per pose** for the whole body, linear or dual quaternion. On this mesh neither is
   consistently faster: the differences are within the noise of a 3-repeat median.
 - **`tension-relax` costs 18–96 ms per pose including skinning.** In `overhead` it moves nothing (none of its bones
-  bends there) and costs about as much as skinning.
-- **`skin-contact` is almost all of the cost: 2.0–7.3 s per pose**, and 96–99 % of the default stack. Its time is the
+  bends there) and still costs 18–27 ms, about 4–5 times skinning alone.
+- **`skin-contact` is almost all of the cost: 2.1–7.3 s per pose on its own** (2.0–7.1 s inside one run of the
+  default stack), and 96–99 % of the default stack. Its time is the
   triangle–triangle intersection tests of its candidate pairs, repeated at each accepted step. It is largest in `sit`,
   where the thigh, belly and pelvis press into each other.
 - **The default stack takes 2.1–7.1 s per pose** on these bodies. The default stack on e2e-01 `overhead` (5,561 ms)
@@ -106,13 +107,14 @@ What the numbers show:
 From the PSD experiment ([POSE_SPACE.md](POSE_SPACE.md), `pose-space.json`, `pose-space-e2e-01.json`): evaluating
 the trained model takes 4–21 ms per C10 pose for its three regions, on the same machine. Training takes one run of the
 teacher (the default stack) per training pose: 1,072 ms per pose on e2e-02 and 1,360 ms on e2e-01, for 58 poses, so
-about 62–79 s per body, plus the solve (below a second). The model file is about 2 MB per body.
+about 62–79 s per body, plus the RBF solve (not timed; one 20–21-sample system per region, so expected to be small). The model file is about 2 MB per body.
 
 ## Mesh density
 
 `subdivideBody()` splits every polygon once (a new vertex on every edge and at every face centre; weights and labels
 interpolated from the corners; positions not smoothed), giving about 4 times the vertices. The default stack then runs
-on `sit` with unchanged options. Level 0 is the `sit` row above.
+on `sit` with unchanged options. Level 0 is the `sit` row above. The level-1 "prepare" column times `subdivideBody()`
+and `prepareBody()` together, in one run, so it is not comparable with level 0's preparation alone.
 
 | body | level | vertices | prepare (ms) | skinning (ms) | default stack (ms) | `tension-relax` ms / moved | `skin-contact` ms / moved | contact pairs before → after |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -123,13 +125,15 @@ on `sit` with unchanged options. Level 0 is the `sit` row above.
 | e2e-03 | 0 | 13,380 | 301 | 3.02 | 3,904.4 | 49.5 / 408 | 3,905.6 / 822 | — |
 | e2e-03 | 1 | 53,514 | 2,480 | 13.34 | 33,903.3 (one run) | 185.1 / 1,271 | 33,700.1 / 1,123 | 797 → 545 |
 
-- **4.0 times the vertices costs 2.6–3.8 times the skinning time and 5.5–8.7 times the stack time.** Skinning grows
-  about linearly (the fixed per-pose cost of the bone transforms is a larger share at level 0). The stack grows faster
+- **4.0 times the vertices costs 2.6–4.4 times the skinning time and 5.5–8.7 times the stack time.** Skinning grows
+  roughly linearly; the level-0 times (3–5 ms) are small enough that the fixed per-pose cost of the bone transforms
+  and timer noise make the ratio imprecise. The stack grows faster
   than linearly because `skin-contact`'s candidate pairs and its intersection tests grow with the triangle count, and
   it takes several steps.
 - `tension-relax` still holds its guard at level 1 (`guardViolations` 0, 3–6 guard rounds used).
-- `skin-contact` stops on `no-improving-step` at level 1 too, with most remaining pairs between fingers of the same
-  hand (416–418 of the pairs on the left hand), as at level 0.
+- `skin-contact` stops on `no-improving-step` at level 1 too. Before correction most of its pairs are between fingers
+  of the same hand (416–418 of 635–797 pairs on the left hand, 81–85 on the right), as at level 0; the remaining pairs
+  after correction (462–620) are not broken down by body part.
 - Whether the correction at level 1 passes C10 was **not measured**: C10 is Blender's measure on the generator's mesh,
   and the subdivided body has no Blender counterpart. Level 1 is a cost measurement only.
 
@@ -142,7 +146,7 @@ At 24 frames per second a frame has 41.7 ms.
 | skinning (either kind) | 3–16 ms (level 0 and 1) | yes |
 | `tension-relax` | 18–96 ms with skinning | only in 4 of 9 poses (`overhead` on all three bodies, where it moves nothing, and e2e-02 `sit`); not in `P0`, nor in `sit` on e2e-01 and e2e-03 |
 | pose-space evaluation | 4–21 ms | yes |
-| `skin-contact` | 2.0–7.3 s | no: 48–175 times over |
+| `skin-contact` | 2.1–7.3 s | no: 50–175 times over |
 | default stack | 2.1–7.1 s | no |
 
 The solver stack is an offline step: about 7 s per frame at most on this machine, 3 minutes for a 24-frame second.

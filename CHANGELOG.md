@@ -37,7 +37,7 @@ not accepted. No new dependency.
   guard rounds switching, e2e-02 `sit`) and 15.93 mm (`skin-contact` pair search, e2e-01 `P0` hands). Acceptance
   criterion H1 fails; the fix is handed to Part IV. The pose-space model alone changes by at most 3.34 mm per frame
   and passes 22 of 24 C10 checks on e2e-02.
-- Performance (docs/deformation/PERFORMANCE.md): skinning 3–10 ms per pose; `skin-contact` 2.0–7.3 s per pose,
+- Performance (docs/deformation/PERFORMANCE.md): skinning 3–10 ms per pose; `skin-contact` 2.1–7.3 s per pose,
   96–99 % of the stack; 4× the vertices costs 5.5–8.7× the stack time. Single-threaded CPU reference; no real-time
   claim (ADR-025).
 - Fixed before the first commit (each with a test): the pose-space model file lost its Float64Arrays in
