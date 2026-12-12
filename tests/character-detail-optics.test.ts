@@ -34,6 +34,18 @@ describe('effective transmission of a cover (Part V §3, §5)', () => {
     expect(combinedTransmission([])).toBe(1);
   });
 
+  it('evaluates both surfaces of a solid shell in full: double = single² (1.0.0 applied metalness and transmission once)', () => {
+    for (const id of ['glass-clear', 'glass-tinted', 'glass-visor', 'glass-reflective', 'glass-frosted', 'glass-layered']) {
+      const c = presetOptics(id);
+      // both values are rounded to 4 significant digits
+      expect(Math.abs(c.double - c.single * c.single) / (c.single * c.single)).toBeLessThan(2e-3);
+    }
+    // a half-metallic, half-transmissive white sheet: 0.5 × 0.5 × (1 − 0.04) per surface
+    const h = coverOptics({ metalness: 0.5, transmission: 0.5, ior: 1.5, base: '#ffffff' });
+    expect(h.single).toBeCloseTo(0.24, 6);
+    expect(h.double).toBeCloseTo(0.0576, 6);
+  });
+
   it('clamps out-of-range inputs', () => {
     const c = coverOptics({ metalness: -1, transmission: 2, base: '#ffffff' });
     expect(c.metalness).toBe(0);

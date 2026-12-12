@@ -10,8 +10,10 @@
  *  - `transmission` is the share of that dielectric part that transmits;
  *  - the transmitted light is tinted by the base colour (Principled has no separate transmission colour);
  *  - each interface reflects the Fresnel fraction R0 = ((n − 1) / (n + 1))² at normal incidence.
- * glass-visor: (1 − 0.65) × 0.25 × luminance(#3a2c12 linear) 0.027 × (1 − 0.051) ≈ 0.0023 for one crossing, and the
- * square of the tint for a solid shell crossed twice (6e-5): effectively opaque.
+ * glass-visor: (1 − 0.65) × 0.25 × luminance(#3a2c12 linear) 0.027 × (1 − 0.051) ≈ 0.0023 for one surface, and the
+ * square of that for a solidified shell, whose two surfaces a line of sight crosses (5e-6): effectively opaque. The
+ * renderer evaluates the BSDF at each surface it hits, so the metallic share, the transmission weight, the tint and
+ * the Fresnel loss all apply at both (1.0.0 applied the first two once: fixed in 1.1.0).
  *
  * Simplifications, said plainly: normal incidence only (grazing angles reflect more), luminance only (the tint's hue is
  * dropped), no multiple reflections inside the shell, no roughness blur, no attenuation colour/distance (the tinted
@@ -20,7 +22,7 @@
  */
 import { hexToLinear, luminance, materials as lookMaterials, type PbrPreset } from '../../core/look/index.js';
 
-export const OPTICS_VERSION = '1.0.0';
+export const OPTICS_VERSION = '1.1.0';
 
 export interface CoverOptics {
   /** the look preset, when there is one */
@@ -32,9 +34,9 @@ export interface CoverOptics {
   tint: number;
   /** Fresnel reflectance at normal incidence for one interface */
   fresnel0: number;
-  /** luminance transmission for one crossing of the surface (a thin sheet drawn as a single surface) */
+  /** luminance transmission through one surface (a thin sheet drawn as a single surface) */
   single: number;
-  /** for a solid shell crossed twice (two interfaces, the tint applied at each) */
+  /** through a solidified shell: a line of sight crosses two surfaces, each evaluated in full (single²) */
   double: number;
 }
 
@@ -51,7 +53,7 @@ export function coverOptics(m: { metalness: number; transmission?: number; ior?:
   const ior = m.ior ?? 1.5;
   const tint = luminance(hexToLinear(m.base));
   const r0 = fresnel0(ior);
-  const dielectric = (1 - metalness) * transmission;
+  const one = (1 - metalness) * transmission * tint * (1 - r0);
   return {
     ...(preset ? { preset } : {}),
     metalness,
@@ -59,8 +61,8 @@ export function coverOptics(m: { metalness: number; transmission?: number; ior?:
     ior,
     tint: round(tint),
     fresnel0: round(r0),
-    single: round(dielectric * tint * (1 - r0)),
-    double: round(dielectric * tint * tint * (1 - r0) ** 2),
+    single: round(one),
+    double: round(one * one),
   };
 }
 
@@ -71,7 +73,7 @@ export function presetOptics(ref: string): CoverOptics {
   return coverOptics(p, `${p.id}@${p.version}`);
 }
 
-/** Light through covers in series (a visor, then glasses, …): the product of their single-crossing transmissions. */
+/** Light through thin covers in series (a visor, then glasses, …): the product of their one-surface transmissions. */
 export function combinedTransmission(covers: readonly CoverOptics[]): number {
   return round(covers.reduce((t, c) => t * c.single, 1));
 }
