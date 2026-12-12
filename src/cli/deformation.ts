@@ -7,7 +7,7 @@
  *   npm run deformation -- measure <id>… [--run <run dir>]            (needs Blender)
  *   npm run deformation -- bench <id>… [--write docs/deformation/benchmarks/skinning.json]
  *   npm run deformation -- temporal <id>… [--frames 24] [--seed 1] [--correctives …] [--psd <model.json>] [--write docs/deformation/benchmarks/temporal.json]
- *   npm run deformation -- jumps <id>:<from|bind>:<to>:<frame>… [--frames 24] [--sub 8] [--write docs/deformation/benchmarks/temporal-jumps.json]
+ *   npm run deformation -- jumps <id>:<from|bind>:<to>:<frame>|<id>:random:<seed>:<frame>… [--frames 24] [--sub 8] [--write docs/deformation/benchmarks/temporal-jumps.json]
  *   npm run deformation -- perf <id>… [--repeats 3] [--write docs/deformation/benchmarks/performance.json]
  *   npm run deformation -- psd <id> [--write docs/deformation/benchmarks/pose-space.json]
  *   npm run deformation -- part2 <dressed.json>… [--correctives default|none] [--write docs/deformation/benchmarks/part2-gate.json]
@@ -433,7 +433,9 @@ async function main(): Promise<void> {
       positional.map((spec) => {
         const [id, from, to, frame] = spec.split(':');
         if (!id || !from || !to || !frame) throw new Error(`jumps: expected <id>:<from|bind>:<to>:<frame>, got ${spec}`);
-        return jumpProbe(id, loadExport(id), { from, to, frame: Number(frame) }, (line) => console.log(line), Number(flag('--frames') ?? 24), Number(flag('--sub') ?? 8), configFromArgs());
+        // <id>:random:<seed>:<frame> probes the seeded random sequence of `temporal` (frame counts over its whole length).
+        const probe = from === 'random' ? { from: `random:${to}`, to: '', frame: Number(frame) } : { from, to, frame: Number(frame) };
+        return jumpProbe(id, loadExport(id), probe, (line) => console.log(line), Number(flag('--frames') ?? 24), Number(flag('--sub') ?? 8), configFromArgs());
       }),
     );
   if (cmd === 'psd') {

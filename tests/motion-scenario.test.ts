@@ -1,0 +1,148 @@
+// The Part IV reference interaction (src/engines/motion/scenario.ts) end to end on the CC0 fixture rig: walk to a
+// table, stop, plant, reach a cup, adapt the hand, grip, lift, carry, place on another surface, release, return to
+// neutral — with every position derived from the spec. The same code must pass with the surfaces moved and turned
+// and with the other hand, the four kinds of contact must stay distinct, and the run must be deterministic.
+import { describe, expect, it } from 'vitest';
+import { fixtureSkeleton } from './motion-fixture.js';
+import { skeletonFingerprint } from '../src/engines/motion/skeleton.js';
+import { CUP_SCENARIO_GENERATOR, cupScenario, referenceCupSpec, type CupScenarioResult, type CupScenarioSpec } from '../src/engines/motion/scenario.js';
+import { surfacePoint, surfaceSdf, type Surface } from '../src/engines/motion/objects.js';
+import { MOTION_TRACK_SCHEMA } from '../src/engines/motion/track.js';
+import { cupScenarioKey, trackHash } from '../src/engines/motion/fingerprint.js';
+
+const { skel, ground } = fixtureSkeleton();
+
+const STAGES = [
+  'walk-to-table',
+  'stop-and-plant',
+  'grasp-choice',
+  'approach',
+  'pre-grasp',
+  'contact',
+  'closure',
+  'hold',
+  'lift',
+  'carry-walk',
+  'stop-at-surface',
+  'place-transfer',
+  'place-lower',
+  'release',
+  'recover',
+  'neutral',
+];
+
+function moved(): CupScenarioSpec {
+  const a: Surface = { id: 'desk', kind: 'table', centre: [-0.8, -1.2], size: [1.0, 0.6], height: 0.76, yaw: 0.4 };
+  const b: Surface = { id: 'shelf', kind: 'counter', centre: [0.9, 0.6], size: [0.5, 0.9], height: 0.95, yaw: -0.2 };
+  return { id: 'moved', start: { x: 0.2, y: 0.2, heading: 2.0 }, pickFrom: a, cupAt: surfacePoint(a, [-0.15, 0.18]), cupYaw: -0.6, placeOn: b };
+}
+
+const runs: Record<string, { spec: CupScenarioSpec; r: CupScenarioResult }> = {};
+const run = (name: string, spec: CupScenarioSpec) => (runs[name] ??= { spec, r: cupScenario(skel, ground, spec) });
+
+function checkRun(name: string, spec: CupScenarioSpec) {
+  const { r } = run(name, spec);
+  expect(r.track.stages.map((s) => s.name)).toEqual(STAGES);
+  const failed = r.track.stages.filter((s) => s.status !== 'done').map((s) => `${s.name}: ${s.reason}`);
+  expect(failed).toEqual([]);
+  expect(r.verdict.ok).toBe(true);
+  // no QC errors; warnings (pose pops) are allowed but recovery must leave none
+  expect(r.qc.findings.filter((f) => f.severity === 'error')).toEqual([]);
+  expect(r.recovery?.qc.findings ?? []).toEqual([]);
+  return r;
+}
+
+describe('cup scenario: reference', () => {
+  it('passes every stage with no QC finding at all', { timeout: 120_000 }, () => {
+    const r = checkRun('reference', referenceCupSpec());
+    expect(r.qc.findings).toEqual([]);
+    expect(r.track.schema).toBe(MOTION_TRACK_SCHEMA);
+    expect(r.track.generator).toEqual(CUP_SCENARIO_GENERATOR);
+  });
+
+  it('keeps the four kinds of contact distinct: attachment ≠ geometric contact, and nothing is called simulated', { timeout: 120_000 }, () => {
+    const { r } = run('reference', referenceCupSpec());
+    const hold = r.track.contacts.find((c) => c.id === 'hold')!;
+    expect(hold.kind).toBe('constrained-attachment');
+    const grips = r.track.contacts.filter((c) => c.id.startsWith('grip-'));
+    expect(grips.length).toBeGreaterThanOrEqual(3);
+    for (const g of grips) expect(g.kind).toBe('geometric-contact');
+    expect(r.track.contacts.some((c) => (c.kind as string) === 'physically-simulated')).toBe(false);
+    // the cup is attached only between closure and release, and rests on a surface before and after
+    expect(r.track.attachments.length).toBe(1);
+    const [a0, a1] = r.track.attachments[0].frames;
+    const closure = r.track.stages.find((s) => s.name === 'closure')!.frames!;
+    const release = r.track.stages.find((s) => s.name === 'release')!.frames!;
+    expect(a0).toBeGreaterThanOrEqual(closure[0]);
+    expect(a1).toBeLessThan(release[1]);
+  });
+
+  it('sets the cup down on the counter: base on the top, upright, inside the edges', { timeout: 120_000 }, () => {
+    const { r } = run('reference', referenceCupSpec());
+    const m = r.track.stages.find((s) => s.name === 'place-lower')!.measures!;
+    expect(m.gapMm).toBeLessThanOrEqual(1);
+    expect(m.tiltDeg).toBeLessThanOrEqual(1);
+    expect(m.edgeMarginMm).toBeGreaterThan(20);
+  });
+
+  it('derives the stand points from the surfaces (feet clear of the table, the body facing it)', { timeout: 120_000 }, () => {
+    const spec = referenceCupSpec();
+    const { r } = run('reference', spec);
+    for (const [st, surf] of [
+      [r.derived.standPick, spec.pickFrom],
+      [r.derived.standPlace, spec.placeOn],
+    ] as const) {
+      expect(surfaceSdf(surf, [st.x, st.y, surf.height / 2], 0)).toBeGreaterThan(0.2);
+    }
+  });
+});
+
+describe('cup scenario: no hard-coded positions', () => {
+  it('passes with both surfaces moved, turned and at other heights, starting elsewhere', { timeout: 120_000 }, () => {
+    checkRun('moved', moved());
+  });
+
+  it('passes with the left hand', { timeout: 120_000 }, () => {
+    checkRun('left', { ...referenceCupSpec('left'), hand: 'L' });
+  });
+});
+
+describe('cup scenario: determinism', () => {
+  it('two runs of the same spec give bit-identical tracks', { timeout: 120_000 }, () => {
+    const { r } = run('reference', referenceCupSpec());
+    const again = cupScenario(skel, ground, referenceCupSpec());
+    expect(JSON.stringify(again.track)).toBe(JSON.stringify(r.track));
+    // the content hash covers every number as float64 bits: equal hashes = bit-identical tracks
+    expect(trackHash(again.track)).toBe(trackHash(r.track));
+    const nudged = structuredClone(r.track);
+    nudged.frames[200].local[5][1] += 1e-12;
+    expect(trackHash(nudged)).not.toBe(trackHash(r.track));
+  });
+});
+
+describe('cup scenario: cache key', () => {
+  it('changes with the skeleton, the floor and every part of the spec, and not with a key order', () => {
+    const fp = r0Fingerprint();
+    const base = cupScenarioKey(fp, ground, referenceCupSpec());
+    expect(base).toMatch(/^[0-9a-f]{24}$/);
+    expect(cupScenarioKey(fp, ground, referenceCupSpec())).toBe(base);
+    const reordered = Object.fromEntries(Object.entries(referenceCupSpec()).reverse()) as unknown as CupScenarioSpec;
+    expect(cupScenarioKey(fp, ground, reordered)).toBe(base);
+    expect(
+      cupScenarioKey(
+        fp.replace(/^./, (c) => (c === '0' ? '1' : '0')),
+        ground,
+        referenceCupSpec(),
+      ),
+    ).not.toBe(base);
+    expect(cupScenarioKey(fp, ground + 0.001, referenceCupSpec())).not.toBe(base);
+    expect(cupScenarioKey(fp, ground, { ...referenceCupSpec(), hand: 'L' })).not.toBe(base);
+    expect(cupScenarioKey(fp, ground, { ...referenceCupSpec(), cupYaw: 0.1 })).not.toBe(base);
+    expect(cupScenarioKey(fp, ground, { ...referenceCupSpec(), timing: { lift: 1.0 } })).not.toBe(base);
+    expect(cupScenarioKey(fp, ground, { ...referenceCupSpec(), recover: false })).not.toBe(base);
+  });
+});
+
+function r0Fingerprint(): string {
+  return skeletonFingerprint(skel);
+}

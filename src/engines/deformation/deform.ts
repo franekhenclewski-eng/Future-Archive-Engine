@@ -19,6 +19,8 @@ import { selfIntersectingPairs } from './tri-intersect.js';
 import { invert4, mul4, rotation3Normalized } from './math.js';
 import { DEFAULT_TENSION_RELAX, TENSION_RELAX_ID, TENSION_RELAX_VERSION, tensionRelax, type TensionRelaxOptions } from './correctives/tension-relax.js';
 import { CONTACT_ID, CONTACT_VERSION, DEFAULT_CONTACT, resolveContacts, type ContactOptions } from './correctives/contact.js';
+import { DEFAULT_TENSION_RELAX2, TENSION_RELAX2_VERSION, tensionRelax2, type TensionRelax2Options } from './correctives/tension-relax2.js';
+import { CONTACT2_VERSION, DEFAULT_CONTACT2, resolveContacts2, type Contact2Options } from './correctives/contact2.js';
 import { POSE_SPACE_ID, POSE_SPACE_VERSION, evaluatePoseSpace, type PoseSpaceModel } from './correctives/pose-space.js';
 
 /** A body as the engine needs it: rig, weights, bind positions, faces and each vertex's dominant bone. */
@@ -112,68 +114,108 @@ interface CorrectiveImpl {
   run(ctx: CorrectiveContext, input: Float64Array, options: Record<string, unknown>): CorrectiveRun;
 }
 
-/** The correctives this build implements. */
-export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
-  [TENSION_RELAX_ID]: {
-    version: TENSION_RELAX_VERSION,
-    defaults: { ...DEFAULT_TENSION_RELAX },
-    run(ctx, input, options) {
-      const r = tensionRelax(ctx.prepared.topo, ctx.prepared.body.bind, input, ctx.rotations, ctx.prepared.body.labels, options as unknown as TensionRelaxOptions);
-      return { positions: r.positions, detail: { activeVertices: r.activeVertices, guardRoundsUsed: r.guardRoundsUsed, guardViolations: r.guardViolations } };
-    },
-  },
-  [CONTACT_ID]: {
-    version: CONTACT_VERSION,
-    defaults: { ...DEFAULT_CONTACT },
-    run(ctx, input, options) {
-      const c = resolveContacts(
-        ctx.prepared.topo,
-        ctx.prepared.body.bind,
-        input,
-        ctx.rotations,
-        ctx.prepared.parts,
-        ctx.prepared.bindPairs,
-        options as unknown as ContactOptions,
-        faceRotations(ctx.prepared, ctx.boneMatrices),
-      );
-      return {
-        positions: c.positions,
-        detail: {
-          pairsBefore: c.pairsBefore,
-          pairsAfter: c.pairsAfter,
-          iterations: c.iterations,
-          stop: c.stop,
-          byParts: c.byParts,
-          clusterSteps: c.steps.length,
-          acceptedSteps: c.steps.filter((s) => s.accepted).length,
-        },
-      };
-    },
-  },
-  [POSE_SPACE_ID]: {
-    version: POSE_SPACE_VERSION,
-    defaults: { model: '' },
-    run(ctx, input, options) {
-      const name = String(options.model ?? '');
-      const model = ctx.models[name];
-      if (!model) throw new Error(`deformation: pose-space model "${name}" is not loaded`);
-      // a pose-space model stores per-vertex corrections of one body: another mesh or another body shape is unsupported
-      const id = ctx.prepared.identity;
-      if (model.body.topology !== id.topology) throw new Error(`deformation: pose-space model "${name}" was trained on another mesh (topology ${model.body.topology}, this body ${id.topology})`);
-      if (model.body.bind !== id.bind)
-        throw new Error(
-          `deformation: pose-space model "${name}" was trained on another body shape (bind ${model.body.bind}, this body ${id.bind}); a pose-space model is valid only for the body it was trained on`,
-        );
-      const r = evaluatePoseSpace(model, ctx.prepared.body.rig, ctx.boneMatrices, ctx.rotations, input);
-      return { positions: r.positions, detail: { model: name, regions: r.regions }, outOfRange: r.outOfRange };
-    },
+const TENSION_RELAX_1: CorrectiveImpl = {
+  version: TENSION_RELAX_VERSION,
+  defaults: { ...DEFAULT_TENSION_RELAX },
+  run(ctx, input, options) {
+    const r = tensionRelax(ctx.prepared.topo, ctx.prepared.body.bind, input, ctx.rotations, ctx.prepared.body.labels, options as unknown as TensionRelaxOptions);
+    return { positions: r.positions, detail: { activeVertices: r.activeVertices, guardRoundsUsed: r.guardRoundsUsed, guardViolations: r.guardViolations } };
   },
 };
 
-/** The default corrective stack: tension relaxation, then skin contact. */
+const TENSION_RELAX_2: CorrectiveImpl = {
+  version: TENSION_RELAX2_VERSION,
+  defaults: { ...DEFAULT_TENSION_RELAX2 },
+  run(ctx, input, options) {
+    const r = tensionRelax2(ctx.prepared.topo, ctx.prepared.body.bind, input, ctx.rotations, ctx.prepared.body.labels, options as unknown as TensionRelax2Options);
+    return { positions: r.positions, detail: { activeVertices: r.activeVertices, violations: r.violations, worstLogExcess: r.worstLogExcess } };
+  },
+};
+
+const CONTACT_1: CorrectiveImpl = {
+  version: CONTACT_VERSION,
+  defaults: { ...DEFAULT_CONTACT },
+  run(ctx, input, options) {
+    const c = resolveContacts(
+      ctx.prepared.topo,
+      ctx.prepared.body.bind,
+      input,
+      ctx.rotations,
+      ctx.prepared.parts,
+      ctx.prepared.bindPairs,
+      options as unknown as ContactOptions,
+      faceRotations(ctx.prepared, ctx.boneMatrices),
+    );
+    return {
+      positions: c.positions,
+      detail: {
+        pairsBefore: c.pairsBefore,
+        pairsAfter: c.pairsAfter,
+        iterations: c.iterations,
+        stop: c.stop,
+        byParts: c.byParts,
+        clusterSteps: c.steps.length,
+        acceptedSteps: c.steps.filter((s) => s.accepted).length,
+      },
+    };
+  },
+};
+
+const CONTACT_2: CorrectiveImpl = {
+  version: CONTACT2_VERSION,
+  defaults: { ...DEFAULT_CONTACT2 },
+  run(ctx, input, options) {
+    const c = resolveContacts2(ctx.prepared.topo, ctx.prepared.body.bind, input, ctx.rotations, ctx.prepared.parts, ctx.prepared.bindPairs, options as unknown as Contact2Options);
+    return {
+      positions: c.positions,
+      detail: { pairsBefore: c.pairsBefore, pairsAfter: c.pairsAfter, pairsByIteration: c.pairsByIteration, guarded: c.guarded, held: c.held, newFolds: c.newFolds },
+    };
+  },
+};
+
+const POSE_SPACE_1: CorrectiveImpl = {
+  version: POSE_SPACE_VERSION,
+  defaults: { model: '' },
+  run(ctx, input, options) {
+    const name = String(options.model ?? '');
+    const model = ctx.models[name];
+    if (!model) throw new Error(`deformation: pose-space model "${name}" is not loaded`);
+    // a pose-space model stores per-vertex corrections of one body: another mesh or another body shape is unsupported
+    const id = ctx.prepared.identity;
+    if (model.body.topology !== id.topology) throw new Error(`deformation: pose-space model "${name}" was trained on another mesh (topology ${model.body.topology}, this body ${id.topology})`);
+    if (model.body.bind !== id.bind)
+      throw new Error(
+        `deformation: pose-space model "${name}" was trained on another body shape (bind ${model.body.bind}, this body ${id.bind}); a pose-space model is valid only for the body it was trained on`,
+      );
+    const r = evaluatePoseSpace(model, ctx.prepared.body.rig, ctx.boneMatrices, ctx.rotations, input);
+    return { positions: r.positions, detail: { model: name, regions: r.regions }, outOfRange: r.outOfRange };
+  },
+};
+
+/**
+ * Every corrective version this build implements, by id and version. Older versions stay selectable so a run recorded
+ * with them can be reproduced (Part III's results used tension-relax 1.0.0 and skin-contact 1.0.0).
+ */
+export const CORRECTIVE_VERSIONS: Readonly<Record<string, Readonly<Record<string, CorrectiveImpl>>>> = {
+  [TENSION_RELAX_ID]: { [TENSION_RELAX_VERSION]: TENSION_RELAX_1, [TENSION_RELAX2_VERSION]: TENSION_RELAX_2 },
+  [CONTACT_ID]: { [CONTACT_VERSION]: CONTACT_1, [CONTACT2_VERSION]: CONTACT_2 },
+  [POSE_SPACE_ID]: { [POSE_SPACE_VERSION]: POSE_SPACE_1 },
+};
+
+/** The newest version of each corrective. */
+export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
+  [TENSION_RELAX_ID]: TENSION_RELAX_2,
+  [CONTACT_ID]: CONTACT_2,
+  [POSE_SPACE_ID]: POSE_SPACE_1,
+};
+
+/**
+ * The default corrective stack: tension relaxation, then skin contact, in the versions that are continuous in the pose
+ * (Stage III Part IV, H1). Part III's default was tension-relax 1.0.0 then skin-contact 1.0.0.
+ */
 export const DEFAULT_CORRECTIVES: CorrectiveSpec[] = [
-  { id: TENSION_RELAX_ID, version: TENSION_RELAX_VERSION, enabled: true, options: {} },
-  { id: CONTACT_ID, version: CONTACT_VERSION, enabled: true, options: {} },
+  { id: TENSION_RELAX_ID, version: TENSION_RELAX2_VERSION, enabled: true, options: {} },
+  { id: CONTACT_ID, version: CONTACT2_VERSION, enabled: true, options: {} },
 ];
 
 /** Parse a config; without `correctives` the default stack is used (an explicit empty list means none). */
@@ -192,9 +234,10 @@ const optionKind = (x: unknown): string => (Array.isArray(x) ? 'array' : x === n
  * an array; numbers must be finite), so a config that would be silently misread is refused.
  */
 export function resolvedOptions(spec: CorrectiveSpec): Record<string, unknown> {
-  const impl = CORRECTIVES[spec.id];
-  if (!impl) throw new Error(`deformation: unknown corrective "${spec.id}" (${Object.keys(CORRECTIVES).join(', ')})`);
-  if (spec.version !== impl.version) throw new Error(`deformation: corrective ${spec.id}@${spec.version} is not available (this build has ${impl.version})`);
+  const versions = CORRECTIVE_VERSIONS[spec.id];
+  if (!versions) throw new Error(`deformation: unknown corrective "${spec.id}" (${Object.keys(CORRECTIVE_VERSIONS).join(', ')})`);
+  const impl = versions[spec.version];
+  if (!impl) throw new Error(`deformation: corrective ${spec.id}@${spec.version} is not available (this build has ${Object.keys(versions).join(', ')})`);
   for (const [k, v] of Object.entries(spec.options)) {
     if (!(k in impl.defaults)) throw new Error(`deformation: corrective ${spec.id} has no option "${k}"`);
     const want = optionKind(impl.defaults[k]);
@@ -252,7 +295,7 @@ export function deformPose(
     if (!spec.enabled) continue;
     const options = resolvedOptions(spec);
     const t0 = performance.now();
-    const r = CORRECTIVES[spec.id].run(ctx, X, options);
+    const r = CORRECTIVE_VERSIONS[spec.id][spec.version].run(ctx, X, options);
     const ms = performance.now() - t0;
     const d = displacement(X, r.positions);
     diagnostics.push({ id: spec.id, version: spec.version, movedVertices: d.moved, maxDisplacement: d.max, meanDisplacement: d.mean, detail: r.detail, ms });

@@ -5,7 +5,7 @@
  * as Blender deformed it (DQS, the production C10 reference), so every number is comparable with the C10 gate.
  */
 import { measureC10Pose, c10Topology, type C10PoseMeasure, type C10Topology } from './c10-mirror.js';
-import { deformationConfig, deformPose, prepareBody, skinPose, type DeformationBody, type PreparedBody } from './deform.js';
+import { DEFAULT_CORRECTIVES, deformationConfig, deformPose, prepareBody, skinPose, type DeformationBody, type PreparedBody } from './deform.js';
 import { basisRotation, localBases, poseFromBases, quatExp, quatLog, restBases } from './fk.js';
 import { hashNumbers } from './fingerprint.js';
 import { mat4FromQuat, mul4, type Quat } from './math.js';
@@ -247,6 +247,24 @@ export function seededRandom(seed: number): () => number {
 }
 
 /**
+ * The three keyframes of the seeded random sequence of {@link temporalSequence}: each a blend of two C10 poses picked,
+ * with its blend weight, by {@link seededRandom}.
+ */
+export function randomKeys(ex: RigExport, seed: number): Array<{ a: string; b: string; t: number; pose: Float64Array }> {
+  const rig = ex.generated.rig;
+  const poseNames = Object.keys(ex.generated.poses).sort();
+  const random = seededRandom(seed);
+  const keys: Array<{ a: string; b: string; t: number; pose: Float64Array }> = [];
+  for (let k = 0; k < 3; k++) {
+    const a = poseNames[Math.floor(random() * poseNames.length)];
+    const b = poseNames[Math.floor(random() * poseNames.length)];
+    const t = +random().toFixed(3);
+    keys.push({ a, b, t, pose: interpolatePose(rig, ex.generated.poses[a].boneMatrices, ex.generated.poses[b].boneMatrices, t) });
+  }
+  return keys;
+}
+
+/**
  * Temporal continuity: deform `frames` + 1 frames from the bind pose to each target pose (and from one pose to
  * another) and report, per frame step, the largest change of the correction field (corrected − skinned) against the
  * largest skinned motion. A corrective that jumps (switches on or off between two nearly equal poses) shows as a
@@ -266,15 +284,7 @@ export function temporalSequence(
   const prepared = prepareBody(bodyFromExport(ex));
   const config = deformationConfig(configInput);
   const rig = ex.generated.rig;
-  const poseNames = Object.keys(ex.generated.poses).sort();
-  const random = seededRandom(seed);
-  const keys: Array<{ a: string; b: string; t: number; pose: Float64Array }> = [];
-  for (let k = 0; k < 3; k++) {
-    const a = poseNames[Math.floor(random() * poseNames.length)];
-    const b = poseNames[Math.floor(random() * poseNames.length)];
-    const t = +random().toFixed(3);
-    keys.push({ a, b, t, pose: interpolatePose(rig, ex.generated.poses[a].boneMatrices, ex.generated.poses[b].boneMatrices, t) });
-  }
+  const keys = randomKeys(ex, seed);
   const sequences: Array<{ name: string; keys: ArrayLike<number>[]; perSegment: number; keyframes?: Array<{ a: string; b: string; t: number }> }> = [
     { name: 'bind→sit', keys: [rig.rest, ex.generated.poses.sit.boneMatrices], perSegment: frames },
     { name: 'bind→P0', keys: [rig.rest, ex.generated.poses.P0.boneMatrices], perSegment: frames },
@@ -350,9 +360,18 @@ export function jumpProbe(
     if (!p) throw new Error(`jump probe: ${id} has no pose ${name}`);
     return p.boneMatrices;
   };
-  if (!Number.isInteger(probe.frame) || probe.frame < 1 || probe.frame > frames) throw new Error(`jump probe: frame must be 1–${frames}`);
-  const a = poseOf(probe.from),
-    b = poseOf(probe.to);
+  // `random:<seed>` probes the seeded random sequence of temporalSequence (two segments of frames / 2 each); `to` is ignored.
+  const randomSeed = probe.from.startsWith('random') ? Number(probe.from.split(':')[1] ?? 1) : null;
+  if (randomSeed !== null && !Number.isInteger(randomSeed)) throw new Error(`jump probe: random seed must be an integer (${probe.from})`);
+  const perSegment = Math.max(1, Math.round(frames / 2));
+  const total = randomSeed === null ? frames : perSegment * 2;
+  if (!Number.isInteger(probe.frame) || probe.frame < 1 || probe.frame > total) throw new Error(`jump probe: frame must be 1–${total}`);
+  const keys = randomSeed === null ? [poseOf(probe.from), poseOf(probe.to)] : randomKeys(ex, randomSeed).map((k) => k.pose);
+  const poseAt = (f: number): Float64Array => {
+    if (randomSeed === null) return interpolatePose(rig, keys[0], keys[1], f / frames);
+    const seg = Math.min(Math.floor(f / perSegment), keys.length - 2);
+    return interpolatePose(rig, keys[seg], keys[seg + 1], (f - seg * perSegment) / perSegment);
+  };
   const stack = deformationConfig(configInput);
   const variants = [
     { name: stack.correctives.map((c) => c.id).join(' + ') || 'none', config: stack },
@@ -364,8 +383,8 @@ export function jumpProbe(
     const subSteps: Array<Record<string, unknown>> = [];
     let worst: Record<string, unknown> & { changeMm: number } = { changeMm: -1 };
     for (let s = 0; s <= sub; s++) {
-      const t = (probe.frame - 1 + s / sub) / frames;
-      const pose = interpolatePose(rig, a, b, t);
+      const t = (probe.frame - 1 + s / sub) / total;
+      const pose = poseAt(probe.frame - 1 + s / sub);
       const d = deformPose(prepared, config, { name: `${probe.from}→${probe.to}@${t}`, boneMatrices: pose });
       const { skinned } = skinPose(prepared, config, pose);
       const corr = new Float64Array(skinned.length);
@@ -384,7 +403,7 @@ export function jumpProbe(
         const len = (x: Float64Array, v: number): number => Math.hypot(x[v * 3], x[v * 3 + 1], x[v * 3 + 2]);
         const motion = Math.hypot(skinned[bv * 3] - prev.skinned[bv * 3], skinned[bv * 3 + 1] - prev.skinned[bv * 3 + 1], skinned[bv * 3 + 2] - prev.skinned[bv * 3 + 2]);
         const row = {
-          t0: +((probe.frame - 1 + (s - 1) / sub) / frames).toFixed(6),
+          t0: +((probe.frame - 1 + (s - 1) / sub) / total).toFixed(6),
           t1: +t.toFixed(6),
           changeMm: mm(best),
           vertex: bv,
@@ -398,14 +417,14 @@ export function jumpProbe(
       }
       prev = { corr, skinned, correctives };
     }
-    const total = subSteps.reduce((sum, r) => sum + (r.changeMm as number), 0);
-    const largestShare = total > 0 ? +(worst.changeMm / total).toFixed(3) : 0;
+    const changeSum = subSteps.reduce((sum, r) => sum + (r.changeMm as number), 0);
+    const largestShare = changeSum > 0 ? +(worst.changeMm / changeSum).toFixed(3) : 0;
     log(
-      `${id} ${probe.from}→${probe.to} frame ${probe.frame}/${frames} ${name}: sub-step changes ${subSteps.map((r) => (r.changeMm as number).toFixed(2)).join(' ')} mm; largest ${worst.changeMm.toFixed(2)} mm at ${String(worst.bone)} (vertex motion ${Number(worst.vertexMotionMm).toFixed(2)} mm, correction ${Number(worst.correctionBeforeMm).toFixed(2)} → ${Number(worst.correctionAfterMm).toFixed(2)} mm)`,
+      `${id} ${randomSeed === null ? `${probe.from}→${probe.to}` : `random(seed ${randomSeed})`} frame ${probe.frame}/${total} ${name}: sub-step changes ${subSteps.map((r) => (r.changeMm as number).toFixed(2)).join(' ')} mm; largest ${worst.changeMm.toFixed(2)} mm at ${String(worst.bone)} (vertex motion ${Number(worst.vertexMotionMm).toFixed(2)} mm, correction ${Number(worst.correctionBeforeMm).toFixed(2)} → ${Number(worst.correctionAfterMm).toFixed(2)} mm)`,
     );
     return { correctives: name, subSteps, largestShare, worst };
   });
-  return { id, from: probe.from, to: probe.to, frame: probe.frame, frames, sub, configs };
+  return { id, from: probe.from, to: randomSeed === null ? probe.to : null, frame: probe.frame, frames: total, sub, configs };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -699,8 +718,8 @@ export function perfScaling(id: string, ex: RigExport, log: Log, repeats = 3, po
   };
   const stacks: Array<{ name: string; config: DeformationConfigInput }> = [
     { name: 'skinning only', config: { correctives: [] } },
-    { name: 'tension-relax', config: { correctives: [{ id: 'tension-relax', version: '1.0.0' }] } },
-    { name: 'skin-contact', config: { correctives: [{ id: 'skin-contact', version: '1.0.0' }] } },
+    { name: 'tension-relax', config: { correctives: [{ id: 'tension-relax', version: DEFAULT_CORRECTIVES[0].version }] } },
+    { name: 'skin-contact', config: { correctives: [{ id: 'skin-contact', version: DEFAULT_CORRECTIVES[1].version }] } },
     { name: 'tension-relax + skin-contact (default)', config: {} },
   ];
   const perPose = poses.map((p) => {

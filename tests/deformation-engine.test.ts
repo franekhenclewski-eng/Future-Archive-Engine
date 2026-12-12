@@ -10,9 +10,11 @@ import { describe, expect, it } from 'vitest';
 import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
 import {
   CONTACT_ID,
+  CONTACT2_VERSION,
   CONTACT_VERSION,
   DEFAULT_CONTACT,
   DEFAULT_TENSION_RELAX,
+  TENSION_RELAX2_VERSION,
   TENSION_RELAX_ID,
   boneDualQuaternions,
   bodyIdentity,
@@ -552,7 +554,8 @@ describe('deformation engine: geometry and correctives', () => {
       const first = runDeformation(body, config, poses, { dir, cache: true });
       expect(first.cached).toBe(false);
       const stored = JSON.parse(fs.readFileSync(path.join(dir, 'deformation.json'), 'utf8'));
-      expect(stored.poses[0].correctives.map((c: { id: string; version: string }) => `${c.id}@${c.version}`)).toEqual([`${TENSION_RELAX_ID}@1.0.0`, `${CONTACT_ID}@${CONTACT_VERSION}`]);
+      expect(stored.poses[0].correctives.map((c: { id: string; version: string }) => `${c.id}@${c.version}`)).toEqual([`${TENSION_RELAX_ID}@${TENSION_RELAX2_VERSION}`, `${CONTACT_ID}@${CONTACT2_VERSION}`]);
+      expect(TENSION_RELAX2_VERSION).toBe('2.0.0');
       expect(stored.poses[0].correctives[1].detail).toHaveProperty('pairsBefore');
       const again = runDeformation(body, config, poses, { dir, cache: true });
       expect(again.cached).toBe(true);

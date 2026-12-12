@@ -54,6 +54,8 @@ export { fitRbf, evalRbf, rbfActivations, nearestCenterDistance, cholesky, type 
 export { SKINNING_VERSION, bodyIdentity, configFingerprint, poseFingerprint, topologyHash, hashNumbers, hashInts, type BodyIdentity } from './fingerprint.js';
 export { TENSION_RELAX_ID, TENSION_RELAX_VERSION, DEFAULT_TENSION_RELAX, tensionRelax, vertexStrain, type TensionRelaxOptions, type TensionRelaxResult } from './correctives/tension-relax.js';
 export { CONTACT_ID, CONTACT_VERSION, DEFAULT_CONTACT, resolveContacts, type ContactOptions, type ContactResult, type ContactStep } from './correctives/contact.js';
+export { TENSION_RELAX2_VERSION, DEFAULT_TENSION_RELAX2, tensionRelax2, neighbourhoodLimits, type TensionRelax2Options, type TensionRelax2Result } from './correctives/tension-relax2.js';
+export { CONTACT2_VERSION, DEFAULT_CONTACT2, resolveContacts2, trianglePenetrationDepth, type Contact2Options, type Contact2Result } from './correctives/contact2.js';
 export {
   POSE_SPACE_ID,
   POSE_SPACE_VERSION,
@@ -72,6 +74,7 @@ export {
 } from './correctives/pose-space.js';
 export {
   CORRECTIVES,
+  CORRECTIVE_VERSIONS,
   DEFAULT_CORRECTIVES,
   deformPose,
   deformationConfig,
