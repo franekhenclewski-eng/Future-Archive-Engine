@@ -5,3 +5,5 @@
 export { manifest } from './manifest.js';
 export * from './modes.js';
 export * from './contracts.js';
+export * from './iris.js';
+export * from './optics.js';

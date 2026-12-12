@@ -20,7 +20,8 @@
     "deps:report": "node scripts/deps-report.mjs",
     "physics": "NODE_NO_WARNINGS=1 tsx src/cli/physics.ts",
     "deformation": "NODE_NO_WARNINGS=1 tsx src/cli/deformation.ts",
-    "motion": "NODE_NO_WARNINGS=1 tsx src/cli/motion.ts"
+    "motion": "NODE_NO_WARNINGS=1 tsx src/cli/motion.ts",
+    "detail": "NODE_NO_WARNINGS=1 tsx src/cli/detail.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "0.21.0",
