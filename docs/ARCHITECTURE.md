@@ -26,7 +26,7 @@ testbeds/<id>/     technical test scenes in the same spec format (not films of t
 src/core/          schema, timeline, style tokens, math, clock, logger, paths, config, engine contracts (no engine imports)
 src/lib/media/     ffmpeg wrapper, x264/AAC argument sets
 src/integrations/  models/ — local model download/cache + Whisper ASR (Kokoro, Whisper; Apache-2.0)
-src/engines/       story/ render/ character/ audio/ editing/ qc/ cycles/ physics/ deformation/ motion/ — each: manifest.ts, index.ts,
+src/engines/       story/ render/ character/ audio/ editing/ qc/ cycles/ physics/ deformation/ motion/ character-detail/ — each: manifest.ts, index.ts,
                    docs/engines/<id>.md
 src/pipeline/      runner (stages), backend choice per shot (backends.ts), cache keys, production record, queue,
                    engine registry
@@ -228,6 +228,16 @@ for ARCHIVE 001–003. It never writes a character's files.
 
 It imports the character and physics engines through their `index.ts`; only `src/cli/motion.ts` runs it
 (`npm run motion`). See [motion/README.md](motion/README.md) and [engines/motion.md](engines/motion.md).
+
+### `src/engines/character-detail`
+Stage III Part V, validation only: appearance detail decided per component from coverage and visibility (helmet and
+visor states, hood, gloves, boots, garments), a render/simulation dependency graph, a per-shot LOD schedule and
+content-keyed caches, facial regions and landmarks, face/jaw/eye/scalp/hair rig contracts, eye and oral checks, a hair
+system with approximate dynamics, and identity checks. Run modes default to `disabled`; `production-opt-in` is refused
+while `PRODUCTION_STAGES_USE_CHARACTER_DETAIL` is false and every mode but `disabled` is refused for ARCHIVE 001–003.
+It reads head geometry exported by `blender/head_export.py` and bone frames from motion tracks; it never consumes
+corrected body positions from the deformation engine and imports no renderer (`tests/character-detail-boundary.test.ts`).
+See [character-detail/README.md](character-detail/README.md) and [engines/character-detail.md](engines/character-detail.md).
 
 ### `src/engines/audio`
 DSP primitives → procedural SFX library (`sfx.ts`) → music cue generator (`music.ts`) → narration (`narration.ts`,

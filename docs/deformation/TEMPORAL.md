@@ -565,3 +565,141 @@ changes by 5 mm or more, in patches with angular boundaries that differ from fra
 itself shows no spikes or holes at this size. This is what the failure looks like; it is not a render of an
 acceptable result. The tiles and their labels were put together with ffmpeg; the export and render scripts are
 session scratch.
+
+## 9. Part V: the cause on animation, `skin-contact` 3.0.0 and the safe boundary
+
+Stage III Part V needed H1 settled before the appearance work (`character-detail`) could rely on anything that moves
+with the body. It measured the cause Part IV left open (§8.9), built an experimental contact corrective without the
+cause, and fixed a boundary that keeps every corrective out of Part V's inputs. Nothing in the default stack changed:
+**H1 for the default stack remains FAIL on animation.** Decision record: [ADR-028](adr/ADR-028-volumetric-contact-and-safe-boundary.md).
+
+- Code: `src/engines/deformation/temporal-probe.ts` (pure functions, `TEMPORAL_PROBE_VERSION` 1.0.0: `deformTrack`,
+  `bisectStep`, `subStepPath`, `correctionGain`), `src/engines/deformation/correctives/contact3.ts`; CLI commands
+  `track`, `bisect`, `substep`, `gain` in `src/cli/deformation.ts` with `--correctives id@version` and
+  `--options <json>`. Tests: `tests/deformation-contact3.test.ts`, `tests/character-detail-boundary.test.ts`.
+- Data: `benchmarks/motion-track-part5.json` (tracks of both stacks on the three e2e bodies, bisections, sub-step
+  paths, gains, the iteration sweep, C10 tallies; the commands are in its `note`).
+- Track: the motion engine's reference cup track on each e2e body's rig export, root at the identity, as §8.9 (track
+  hashes in the benchmark). One container, 4 vCPU, Node v22, other processes running (the ms per frame are indicative).
+
+### 9.1 Cause of the 2.0.0 failure
+
+§8.9 listed three candidates. Measured at the two steepest points found by bisecting the worst frame steps (e2e-02
+frame 27, t = 0.8045 of the step; e2e-01 frame 409 `recover`, t = 0.0303):
+
+| question | e2e-02 frame 27 | e2e-01 frame 409 | reading |
+| --- | --- | --- | --- |
+| is the correction continuous? (bisection, 24 halvings) | the change halves with the interval: 13.90 mm at 1/16 of a frame, 0.0102 mm at 1.5e-5, ≤ 0.0015 mm below 2e-6 | halves to 0.0001 mm at 6e-8 of a frame | continuous: no jump at the probed resolution |
+| do pairs enter or leave at depth? (δ = 0.001 frame at the steepest point) | 207 pairs, 0 entered, 0 left; the intersection front moves ≤ 0.026 mm | 185 pairs, 0 entered, 0 left; front ≤ 0.023 mm | (a) refuted at these points |
+| how large is the gain? (largest change of a vertex's correction over its own skin motion) | 35.6 (default stack) | 34.9 | the correction moves up to 35× faster than the skin |
+| `skin-contact` 2.0.0 alone, gain after 1, 2, 3, 4, 6, 8 iterations | 6.0, 14.8, 20.8, 16.0, 31.1, 35.3 | 0, 1.3, 3.9, 9.4, 28.0, 34.9 | (b): the gain is built by the iterations |
+| `tension-relax` 2.0.0 alone | change 0.0016 mm, gain < 1 | 0 | not the cause |
+
+**Cause.** 2.0.0 measures contact by intersecting triangle pairs, which exist only along the line where two skin
+surfaces cross. A vertex deep inside the other thigh is in no pair, so over its 8 iterations the solver marches the
+crossing line inward, and each iteration's push depends on where the previous one left the partner surface: the
+derivative of the output with respect to the pose is multiplied at each iteration. The result is continuous but steep
+and, sampled at 1/16 of a frame, oscillating: on e2e-02 frame 27 the sub-step maxima add up to 3.75 × the net change
+(78.9 mm for 21.0 mm). At frame rate that reads as jumps. The input makes it matter (candidate c): the gait passes the
+thighs through each other by up to 38 mm, so the deep contact exists on every step. Fewer iterations lower the gain
+only by lowering the correction (one iteration: 15.1 mm instead of 43.6 mm on e2e-02 frame 27, contact alone), which
+the brief rules out.
+
+**A second, micrometre effect.** `tension-relax` 2.0.0 divides a vertex's accumulated edge corrections by the number
+of its edges currently outside their limits (`cnt` in `correctives/tension-relax2.ts`). When an edge reaches its limit
+its own correction is 0, but the divisor of its end vertices changes by one. Bisection isolates this as a jump that
+does not shrink: 1.49 µm at e2e-02 frame 28 (vertex 11064) and 7.66 µm at e2e-03 frame 25 (vertex 11040); with
+`tension-relax` alone the same 7.7 µm jump at the same vertex, with `skin-contact` 3.0.0 alone none (the change halves to
+0 at 4e-10 of a frame). It is three orders of magnitude below anything visible and is recorded, not fixed: a fix changes
+the default stack's output and its pinned hashes (§8.4).
+
+### 9.2 `skin-contact` 3.0.0 (experimental)
+
+Contact measured as a volume: each limb segment (thigh, shin, upper arm, forearm, each side) and the torso gets a radial
+profile R(t, θ) in its own frame, a smooth kernel mean of its skinned vertices' radii; a vertex of another segment inside
+a profile is pushed out by a smooth, saturated function of its depth, in a fixed two passes, then smoothed and guarded
+against folds. There is no find–push loop. The method is in the module's header (`correctives/contact3.ts`). Head,
+hand and foot vertices are not segments; the head does not test.
+
+Two discontinuities of the first draft were found by bisection on e2e-02 frame 28 (0.110 mm kept down to 2e-6 of a
+frame at vertex 13003, `upperleg02.L`) and fixed before any measurement below: a profile node with no kernel weight
+jumped from 0 to its first member's radius (now blended toward the segment's mean radius, `fillWeight`), and the
+profile's slope along the axis was cut off at the grid ends by a yes-or-no test (now tapered by a smoothstep).
+
+**Tracks** (every frame; change of the correction between consecutive frames; "pairs" = intersecting triangle pairs
+outside the bind pairs, mean over the frames, before → after the stack):
+
+| body | stack | largest change per frame | 90th pct. | steps above 5 / 1 mm | largest correction | pairs | ms per frame |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| e2e-02 (91 frames) | 2.0.0 | 25.85 mm | 13.88 | 33 / 51 | 38.12 mm | 69.0 → 20.2 | 646 |
+| e2e-02 | 3.0.0 | 17.36 mm | 7.81 | 15 / 48 | 23.33 mm | 69.0 → 63.3 | 173 |
+| e2e-03 (84 frames) | 2.0.0 | 17.48 mm | 6.27 | 13 / 27 | 17.48 mm | 84.5 → 1.9 | 635 |
+| e2e-03 | 3.0.0 | 10.37 mm | 2.65 | 5 / 25 | 10.37 mm | 84.5 → 64.9 | 163 |
+| e2e-01 (446 frames) | 2.0.0 | 12.95 mm | 2.53 | 18 / 110 | 17.25 mm | 21.1 → 3.3 | 638 |
+| e2e-01 | 3.0.0 | 9.31 mm | 1.38 | 4 / 75 | 12.58 mm | 147.8 → 145.9 | 168 |
+
+(2.0.0's pair count leaves out pairs inside one hand, which it ignores by design (§8.5); 3.0.0's counts them. On e2e-01
+the difference, 21.1 against 147.8 pairs, is the fingers around the cup, which neither version corrects. The 2.0.0
+numbers equal §8.9's: the default stack did not change.)
+
+**At the worst steps:**
+
+| probe | 2.0.0 | 3.0.0 |
+| --- | --- | --- |
+| gain at e2e-02 frame 27 (relative / largest local) | 6.36 / 35.6 | 0.83 / 5.8 |
+| gain at e2e-01 frame 409 | 20.1 / 34.9 | 0.11 / 0 |
+| e2e-02 frame 27, 16 sub-steps: largest sub-step (skin 5.6 mm per sub-step); path / net | 13.90 mm; 3.75 | 4.55 mm; 1.99 |
+| e2e-02 frame 28: largest sub-step (skin 7.3 mm); path / net | 10.38 mm; 1.91 | 4.14 mm; 1.65 |
+| e2e-01 frame 409: largest sub-step (skin 1.4 mm); path / net | 8.69 mm (in the first 1/16); 1.005 | 0.16 mm; 1.51 |
+| e2e-03 frames 25 and 26: largest sub-step (skin 6.8 and 9.1 mm); path / net | §8.9: 5.33 and 6.41 mm | 2.88 and 3.09 mm; 1.53 and 2.14 |
+| bisection of the stack's worst steps (22 halvings) | continuous (e2e-02 f27, e2e-01 f409) | continuous at e2e-02 f27 (Part IV's worst), e2e-03 f26, e2e-01 f27; at e2e-02 f28 and e2e-03 f25 only `tension-relax`'s µm jump (§9.1) |
+
+Reading:
+
+- 3.0.0 is continuous wherever it was bisected, and its gain is bounded (≤ 5.8 at the 2.0.0 worst points, against
+  35): the measured cause is gone, not filtered. Its frame steps are 1.4–1.9 × smaller and it is 3.8 × faster.
+- It is still steep where the legs pass each other at speed: on e2e-03 frames 25–26 a 10.4 mm correction appears and
+  disappears in two frames while the inner thigh moves 80 mm per frame. That is a fast deep contact in the input
+  sampled at 30 fps, not a discontinuity (bisected continuous, path over net change 1.5–2.1).
+- **It corrects much less.** On the tracks 2.0.0 leaves 20.2 and 1.9 of 69.0 and 84.5 mean intersecting pairs (e2e-02,
+  e2e-03); 3.0.0 leaves 63.3 and 64.9. Its pushes are smaller and smoother, and the measure it pushes against (a
+  kernel-mean radius) is not the other surface. In the C10 mirror (16 bodies × 6 poses × 4 checks) the stack with 3.0.0 passes **337 of 384**
+  (DQS alone 326, default 2.0.0 379, §8.5): it leaves many new intersections that 2.0.0 removes (surfaces that are not star-shaped about the segment axis, as a belly fold in
+  a deep sit or the armpit, keep pairs), and it adds two folded-face failures in `sit` against DQS (ctrl-face-broad-strong
+  9 → 11, testbed-security-heavy 17 → 23; references 9 and 17). It is therefore **not** made the default.
+
+### 9.3 Determinism and state
+
+`deformPose()` holds no state in either version: a frame's result is a function of its pose. Tested for 3.0.0
+(`tests/deformation-contact3.test.ts`): forward and reverse evaluation of a sweep are bit-identical, a fresh
+`prepareBody` gives identical output, and the profile cache (`contact3For`, keyed by the options that shape it, a
+`WeakMap` on the prepared body) cannot change a result, only skip rebuilding the segment table. No warm start, filter or
+per-sequence state was added, so lag, drift, order dependence, seeking and reset (the brief's §0.3 list) cannot arise
+in the deformation engine; the Part V engine's own temporal state (hair and secondary motion) is checkpointed and
+tested separately ([character-detail](../character-detail/README.md)).
+
+### 9.4 Safe boundary for Part V
+
+Part V's appearance work never consumes corrected or engine-skinned positions:
+
+1. **What it reads.** Bone frames of the motion engine's tracks (forward kinematics: head, neck, jaw, eye frames) and
+   head geometry exported from Blender with the production skinning (`src/engines/character-detail/blender/head_export.py`).
+2. **No corrective moves the head region.** `partOfBone` maps the neck, head, jaw, eye and face bones to the part
+   `head`; `tension-relax` and `skin-contact` act only on the other parts, and 3.0.0's head vertices do not test.
+   Measured on every frame of the three tracks for both stacks: largest correction and largest change in the `head`
+   region exactly 0 mm. Unit test: 'never moves the head (the Part V safe boundary), with either version' in
+   `tests/deformation-contact3.test.ts`.
+3. **Enforced.** `tests/character-detail-boundary.test.ts` parses every import of `src/engines/character-detail/` and
+   fails if it uses anything from the deformation engine other than pure geometry utilities (triangle intersection,
+   topology, the bone-to-part map), or anything from the render runtime or Cycles.
+
+So H1 cannot contaminate Part V results, whichever corrective stack is selected. It stays open for any later work that
+consumes corrected body positions (renderer integration, Part VI).
+
+### 9.5 Status after Part V
+
+| criterion | after Part IV | after Part V |
+| --- | --- | --- |
+| H1 | FAIL for animation | **FAIL for animation (default stack, unchanged).** Cause measured (§9.1). Experimental 3.0.0: continuous, bounded gain, smaller steps, but C10 337 of 384, not default. Part V protected by the boundary (§9.4) |
+| H2 | PARTIAL (located, not explained) | PASS for the measured worst steps of the three tracks: each explained by vertex, corrective and mechanism (§9.1–9.2), including the µm `tension-relax` jump; frames not probed individually are not claimed |
+| H3 | PASS (one machine; two fixtures and the motion track on CI) | unchanged; 3.0.0 bit-repeatable on one machine (test), no cross-machine hash pinned for it |

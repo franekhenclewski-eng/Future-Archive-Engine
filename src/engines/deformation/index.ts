@@ -57,6 +57,19 @@ export { CONTACT_ID, CONTACT_VERSION, DEFAULT_CONTACT, resolveContacts, type Con
 export { TENSION_RELAX2_VERSION, DEFAULT_TENSION_RELAX2, tensionRelax2, neighbourhoodLimits, type TensionRelax2Options, type TensionRelax2Result } from './correctives/tension-relax2.js';
 export { CONTACT2_VERSION, DEFAULT_CONTACT2, resolveContacts2, trianglePenetrationDepth, type Contact2Options, type Contact2Result } from './correctives/contact2.js';
 export {
+  CONTACT3_SEGMENTS,
+  CONTACT3_VERSION,
+  DEFAULT_CONTACT3,
+  prepareContact3,
+  resolveContacts3,
+  type Contact3Body,
+  type Contact3Options,
+  type Contact3Prepared,
+  type Contact3Result,
+  type Contact3Segment,
+  type Contact3TraceEvent,
+} from './correctives/contact3.js';
+export {
   POSE_SPACE_ID,
   POSE_SPACE_VERSION,
   POSE_SPACE_SCHEMA,
@@ -83,6 +96,7 @@ export {
   prepareBody,
   assertSupported,
   resolvedOptions,
+  correctiveSpecFromArg,
   skinPose,
   type CorrectiveContext,
   type DeformationBody,
@@ -91,6 +105,31 @@ export {
 export { bodyFromExport, modelFingerprints, runDeformation, runFingerprint, type DeformationRun } from './run.js';
 /** Benchmarks and measurements run by the CLI (src/cli/deformation.ts); not used by any production path. */
 export { benchSkinning, interpolatePose, jointBench, jointBenchStacks, jumpProbe, perfScaling, psdExperiment, seededRandom, subdivideBody, temporalSequence, trainingGrid } from './experiments.js';
+/** Temporal probes (Part V, H1): track continuity, bisection, sub-step path and gain; read-only measurements. */
+export {
+  TEMPORAL_PROBE_VERSION,
+  bisectStep,
+  correctionAt,
+  correctionGain,
+  deformTrack,
+  maxVertexDelta,
+  partMask,
+  regionCorrection,
+  subStepPath,
+  summariseSteps,
+  vertexDistance,
+  type BisectReport,
+  type BisectRow,
+  type CorrectionSample,
+  type GainReport,
+  type PairFrame,
+  type ProbeFrame,
+  type SubStepReport,
+  type TrackOptions,
+  type TrackReport,
+  type TrackStep,
+  type TrackSummary,
+} from './temporal-probe.js';
 export {
   MAKEHUMAN_BONE_PATTERN,
   MEASURED_BODY_RANGE,

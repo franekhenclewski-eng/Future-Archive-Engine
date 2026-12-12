@@ -174,3 +174,14 @@ engineering record for the validation-only engine, not an acceptance of Part III
 | — (Part IV, animation) | — | Default stack run on every frame of the motion engine's reference track on three bodies (TE §8.9) | FAIL: not continuous on walking and `recover` |
 | — (Part IV, scenario) | — | Reference cup scenario on the e2e-02 and e2e-03 rig exports: stops at `grasp-choice`, reported as failed (the hand 23.5–32.8 mm into the table in every variant the arm realises on e2e-02; cup 0.47 hand lengths across, outside 0.1–0.4) ([motion/README.md](../motion/README.md) "Limits") | FAIL on 2 of 3 bodies; PASS on e2e-01 |
 
+
+## Part V follow-up
+
+Stage III Part V (engine 0.3.0, contract 1.2.0) worked on H1 and H2 only, because the Part V brief made H1 a blocker for
+the appearance work. The default stack is unchanged. Engineering record, not an acceptance.
+
+| # | after Part IV | Part V evidence | status after Part V |
+| --- | --- | --- | --- |
+| H1 | FAIL for animation | Cause measured on the motion tracks: the default correction is continuous (bisected to 1e-8 of a frame), no pair switches at depth at the steepest points, and the gain of `skin-contact` 2.0.0 grows with its find–push iterations to 35 × the skin's motion. Experimental `skin-contact` 3.0.0 (volumetric, no iteration): continuous where bisected, gain ≤ 5.8, largest change per frame 17.36 / 10.37 / 9.31 mm against 25.85 / 17.48 / 12.95 mm, but it removes few intersections (track mean pairs 63.3 and 64.9 left against 2.0.0's 20.2 and 1.9) and passes C10 in the mirror 337 of 384 (2.0.0: 379), so it is not the default ([TEMPORAL.md](TEMPORAL.md) §9, [ADR-028](adr/ADR-028-volumetric-contact-and-safe-boundary.md)). Safe boundary for Part V: no corrective moves the head region (0 mm on every frame of the three tracks, unit test), and the `character-detail` engine reads no corrected positions (import test) | **FAIL for animation** (default stack unchanged); not blocking Part V |
+| H2 | PARTIAL | The worst steps of the three tracks explained by vertex, corrective and mechanism (iteration gain; a 1.5–7.7 µm jump of `tension-relax` 2.0.0's edge-average divisor), with each corrective alone where it mattered (TE §9.1–9.2) | PASS for the measured worst steps; other frames not probed individually |
+| H3 | PASS (one machine; fixtures and motion track on CI) | 3.0.0: no hidden state (forward and reverse evaluation bit-identical, fresh preparation identical; test) | unchanged |

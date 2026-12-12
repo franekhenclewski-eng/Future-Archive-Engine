@@ -1,0 +1,93 @@
+/**
+ * The boundaries of the character-detail engine (Stage III Part V), checked on the source, not assumed:
+ *
+ * 1. H1 safe boundary (docs/deformation/TEMPORAL.md §9.4): the engine never consumes corrected or skinned body
+ *    positions from the deformation engine. It may use the deformation engine's pure geometry utilities (triangle
+ *    intersection, topology, the bone → body part map), nothing that deforms.
+ * 2. No renderer integration (Part VI): it imports neither the render runtime nor the Cycles engine.
+ * 3. Opt-in: disabled by default, never in a protected production, never in production while no stage is wired.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
+import { manifest } from '../src/engines/character-detail/manifest.js';
+import { PRODUCTION_STAGES_USE_CHARACTER_DETAIL, resolveDetailMode } from '../src/engines/character-detail/modes.js';
+
+const ROOT = 'src/engines/character-detail';
+
+function sources(dir = ROOT): string[] {
+  const out: string[] = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...sources(p));
+    else if (p.endsWith('.ts')) out.push(p);
+  }
+  return out;
+}
+
+interface Import {
+  file: string;
+  from: string;
+  names: string[];
+  typeOnly: boolean;
+}
+
+/** Every static and dynamic import of a source file, with the names it binds (`a as b` → `a`). */
+export function importsOf(file: string, text: string): Import[] {
+  const out: Import[] = [];
+  for (const m of text.matchAll(/(import|export)\s+(type\s+)?(\{[^}]*\}|\*(?:\s+as\s+\w+)?|\w+)?\s*(?:,\s*(\{[^}]*\}))?\s*from\s+['"]([^'"]+)['"]/g)) {
+    const names = [m[3] ?? '', m[4] ?? '']
+      .join(',')
+      .replace(/[{}]/g, '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => s.replace(/^type\s+/, '').split(/\s+as\s+/)[0]);
+    out.push({ file, from: m[5], names, typeOnly: Boolean(m[2]) });
+  }
+  for (const m of text.matchAll(/import\(\s*['"]([^'"]+)['"]\s*\)/g)) out.push({ file, from: m[1], names: ['*'], typeOnly: false });
+  return out;
+}
+
+/** The deformation engine's exports the detail engine may use: geometry utilities that move nothing. */
+const DEFORMATION_ALLOWED = new Set(['selfIntersectingPairs', 'trianglesIntersect', 'meshTopology', 'partOfBone', 'BODY_PARTS', 'BodyPart', 'MeshTopology']);
+
+describe('character-detail boundaries', () => {
+  const all = sources().flatMap((f) => importsOf(f, fs.readFileSync(f, 'utf8')));
+
+  it('the import parser sees named, renamed, type-only, namespace and dynamic imports', () => {
+    const got = importsOf(
+      'x.ts',
+      "import { a, b as c, type D } from '../x.js';\nimport type { E } from './e.js';\nimport * as ns from './n.js';\nexport * from './r.js';\nconst m = await import('./d.js');",
+    );
+    expect(got.map((i) => [i.from, i.names, i.typeOnly])).toEqual([
+      ['../x.js', ['a', 'b', 'D'], false],
+      ['./e.js', ['E'], true],
+      ['./n.js', ['*'], false],
+      ['./r.js', ['*'], false],
+      ['./d.js', ['*'], false],
+    ]);
+  });
+
+  it('uses no deforming function of the deformation engine (H1 safe boundary)', () => {
+    const bad = all.filter((i) => /deformation/.test(i.from) && !i.typeOnly).flatMap((i) => i.names.filter((n) => !DEFORMATION_ALLOWED.has(n)).map((n) => `${i.file}: ${n} from ${i.from}`));
+    expect(bad).toEqual([]);
+  });
+
+  it('does not reach into the render runtime or the Cycles engine (renderer integration is Part VI)', () => {
+    const bad = all.filter((i) => /(^|\/)(render|cycles)(\/|$)/.test(i.from)).map((i) => `${i.file}: ${i.from}`);
+    expect(bad).toEqual([]);
+  });
+
+  it('is opt-in: optional, disabled by default, refused in protected productions and in production', () => {
+    expect(manifest.required).toBe(false);
+    expect(PRODUCTION_STAGES_USE_CHARACTER_DETAIL).toBe(false);
+    expect(resolveDetailMode({ env: {} })).toMatchObject({ mode: 'disabled', runs: false, feedsRenderer: false });
+    expect(resolveDetailMode({ env: {}, requested: 'validation' })).toMatchObject({ runs: true, feedsRenderer: false });
+    for (const id of PROTECTED_PRODUCTIONS) expect(() => resolveDetailMode({ env: {}, requested: 'preview', projectId: id })).toThrow(/protected production/);
+    expect(() => resolveDetailMode({ env: { FAE_CHARACTER_DETAIL: 'production-opt-in' } })).toThrow(/environment/);
+    expect(() => resolveDetailMode({ env: {}, requested: 'production-opt-in', projectId: 'some-film', projectOptIn: true })).toThrow(/Part VI/);
+    expect(() => resolveDetailMode({ env: {}, requested: 'everything' })).toThrow(/unknown mode/);
+  });
+});

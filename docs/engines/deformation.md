@@ -1,4 +1,4 @@
-# Deformation engine (Stage III Parts III–IV, opt-in)
+# Deformation engine (Stage III Parts III–V, opt-in)
 
 **Purpose.** FAE's own character deformation layer for generated bodies: Blender-compatible linear and dual
 quaternion skinning on CPU, a hybrid of the two, a TypeScript mirror of the C10 deformation measures, a versioned
@@ -6,7 +6,11 @@ corrective stack (tension relaxation, skin contact, and experimental pose-space 
 per-corrective diagnostics, out-of-range detection, deformation fingerprints, a result store and the deformation
 output contract. Part IV removed the yes-or-no decisions from the default correctives (`tension-relax` 2.0.0,
 `skin-contact` 2.0.0; on the motion engine's tracks the correction is still not continuous, H1 FAIL for animation,
-[TEMPORAL.md §8.9](../deformation/TEMPORAL.md)), added an opt-in joint-volume corrective and checks that refuse a body the engine was not measured on. Full
+[TEMPORAL.md §8.9](../deformation/TEMPORAL.md)), added an opt-in joint-volume corrective and checks that refuse a body the engine was not measured on. Part V measured
+the cause (the default `skin-contact` is continuous, but its iterated pair search amplifies the skin's motion up to 35×),
+added an experimental volumetric `skin-contact` 3.0.0 without iteration (not the default: C10 337 of 384) and pure
+temporal probes, and set the boundary that keeps every corrective out of the head region the `character-detail`
+engine works on ([TEMPORAL.md §9](../deformation/TEMPORAL.md), [ADR-028](../deformation/adr/ADR-028-volumetric-contact-and-safe-boundary.md)). Full
 documentation: [docs/deformation/README.md](../deformation/README.md).
 
 **Status.** Opt-in. No production stage calls it; it is registered in `src/pipeline/engines.ts` with
@@ -33,6 +37,9 @@ own output is unchanged and still fails it; the engine's corrected positions are
 | `fitRbf`, `evalRbf`, `rbfActivations`, `nearestCenterDistance`, `cholesky` | Gaussian RBF (`rbf.ts`) |
 | `tensionRelax2`, `DEFAULT_TENSION_RELAX2`, `neighbourhoodLimits` | corrective `tension-relax` 2.0.0 (default): fixed neighbourhood limits and a mask-weighted projection, no guard rounds |
 | `resolveContacts2`, `DEFAULT_CONTACT2`, `trianglePenetrationDepth` | corrective `skin-contact` 2.0.0 (default): one guard, Gauss-Seidel projection, post-guard; hands ignored |
+| `resolveContacts3`, `prepareContact3`, `DEFAULT_CONTACT3`, `CONTACT3_SEGMENTS`, `CONTACT3_VERSION` and types | corrective `skin-contact` 3.0.0, experimental, selected by version only: volumetric segment profiles, a fixed two passes, no find–push iteration |
+| `correctiveSpecFromArg` | `id` or `id@version` from a command line to a corrective spec; unknown ids and versions refused |
+| `correctionAt`, `deformTrack`, `bisectStep`, `subStepPath`, `correctionGain`, `vertexDistance`, `maxVertexDelta`, `regionCorrection`, `partMask`, `summariseSteps`, `TEMPORAL_PROBE_VERSION` | temporal probes (`temporal-probe.ts`): pure functions of the poses they are given, no state |
 | `tensionRelax`, `DEFAULT_TENSION_RELAX`, `resolveContacts`, `DEFAULT_CONTACT` | the 1.0.0 correctives, kept selectable by version for comparison ([TEMPORAL.md](../deformation/TEMPORAL.md)) |
 | `jointVolume`, `DEFAULT_JOINT_VOLUME`, `JOINT_REGIONS`, `volumeAbout`, `jointPatchData`, `vertexNormals` | corrective `joint-volume` 1.0.0, opt-in: restores the volume lost about a joint centre (shoulder, elbow, wrist, fingers, knee) |
 | `bodySupport`, `unsupportedReason`, `bodyMeasures`, `hierarchyProblems`, `MEASURED_BODY_RANGE`, `assertSupported` | support checks (`support.ts`): rig identity, hierarchy and the measured body range; an unsupported body is refused, never silently corrected |
@@ -97,6 +104,11 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
 
 ## Changelog
 
+- 0.3.0 — Stage III Part V (contract 1.2.0, additive): corrective `skin-contact` 3.0.0 (experimental, by version only;
+  `DEFAULT_CORRECTIVES` unchanged), the temporal probes (`temporal-probe.ts`) and the CLI commands `track`, `bisect`,
+  `substep`, `gain` with `--correctives id@version` and `--options <json>`; `correctiveSpecFromArg`. Root cause of H1 on
+  animation measured; the default stack is still FAIL there ([TEMPORAL.md §9](../deformation/TEMPORAL.md),
+  [ADR-028](../deformation/adr/ADR-028-volumetric-contact-and-safe-boundary.md)).
 - 0.2.0 — Stage III Part IV (contract 1.1.0): `tension-relax` 2.0.0 and `skin-contact` 2.0.0 become the default
   stack, with no discrete decision left that can switch between neighbouring poses (H1;
   [TEMPORAL.md §8](../deformation/TEMPORAL.md)); the 1.0.0 versions remain selectable. Opt-in corrective

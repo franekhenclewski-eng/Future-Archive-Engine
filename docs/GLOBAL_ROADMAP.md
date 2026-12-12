@@ -287,7 +287,13 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     1/64-frame sampling), but on motion-engine walking tracks it is still up to 25.9 mm and not continuous, so H1
     remains a blocking failure for animation ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8, §8.9). C10 in the mirror: 379 of 384 checks (1.0.0
     correctives: 382); in Blender 71 of 72 on the three e2e bodies (1.0.0: 72; e2e-03 `P0` fails by one finger pair). Part II gate: C5 e2e-02 `sit` layer 2.42 % (still failing, limit 2 %), e2e-03 `reach` now
-    passes. Parts V–VI: planned.
+    passes.
+  - Part V: the cause of H1 on animation measured (the default contact corrective is continuous but its iterated pair
+    search amplifies the skin's motion up to 35×); an experimental volumetric `skin-contact` 3.0.0 is continuous but
+    corrects far less (C10 mirror 337 of 384) and is not the default; H1 stays FAIL for the default stack. A tested
+    boundary keeps every corrective out of the head region the new opt-in `character-detail` engine works on
+    ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §9, [character-detail/README.md](character-detail/README.md)).
+    Part VI: planned.
   - **Physics is disabled by default.** The garment mode defaults to `disabled`, and production use is refused while
     `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false (`src/engines/physics/garment/modes.ts`). No production stage
     calls the engine.

@@ -22,6 +22,7 @@ import { DEFAULT_TENSION_RELAX, TENSION_RELAX_ID, TENSION_RELAX_VERSION, tension
 import { CONTACT_ID, CONTACT_VERSION, DEFAULT_CONTACT, resolveContacts, type ContactOptions } from './correctives/contact.js';
 import { DEFAULT_TENSION_RELAX2, TENSION_RELAX2_VERSION, tensionRelax2, type TensionRelax2Options } from './correctives/tension-relax2.js';
 import { CONTACT2_VERSION, DEFAULT_CONTACT2, resolveContacts2, type Contact2Options } from './correctives/contact2.js';
+import { CONTACT3_VERSION, DEFAULT_CONTACT3, prepareContact3, resolveContacts3, type Contact3Options, type Contact3Prepared } from './correctives/contact3.js';
 import { POSE_SPACE_ID, POSE_SPACE_VERSION, evaluatePoseSpace, type PoseSpaceModel } from './correctives/pose-space.js';
 import { DEFAULT_JOINT_VOLUME, JOINT_VOLUME_ID, JOINT_VOLUME_VERSION, jointPatchData, jointVolume, type JointPatchData, type JointVolumeOptions } from './correctives/joint-volume.js';
 
@@ -191,6 +192,43 @@ const CONTACT_2: CorrectiveImpl = {
   },
 };
 
+/** skin-contact 3.0.0 preparation per prepared body and preparation options (pose-independent, computed once). */
+const contact3Cache = new WeakMap<PreparedBody, Map<string, Contact3Prepared>>();
+function contact3For(prepared: PreparedBody, o: Contact3Options): Contact3Prepared {
+  let byKey = contact3Cache.get(prepared);
+  if (!byKey) contact3Cache.set(prepared, (byKey = new Map()));
+  const key = JSON.stringify([o.segments, o.gridT, o.gridTheta, o.kernelCells, o.endFade, o.fillWeight]);
+  let r = byKey.get(key);
+  if (!r) {
+    const b = prepared.body;
+    r = prepareContact3({ topo: prepared.topo, rig: b.rig, weights: b.weights, labels: b.labels, bind: b.bind }, o);
+    byKey.set(key, r);
+  }
+  return r;
+}
+
+const CONTACT_3: CorrectiveImpl = {
+  version: CONTACT3_VERSION,
+  defaults: { ...DEFAULT_CONTACT3 },
+  run(ctx, input, options) {
+    const o = options as unknown as Contact3Options;
+    const b = ctx.prepared.body;
+    const c = resolveContacts3(
+      { topo: ctx.prepared.topo, rig: b.rig, weights: b.weights, labels: b.labels, bind: b.bind },
+      contact3For(ctx.prepared, o),
+      input,
+      ctx.boneMatrices,
+      ctx.rotations,
+      ctx.prepared.bindPairs,
+      o,
+    );
+    return {
+      positions: c.positions,
+      detail: { pairsBefore: c.pairsBefore, pairsAfter: c.pairsAfter, byPass: c.byPass, guarded: c.guarded, newFolds: c.newFolds, segments: c.segments, skipped: c.skipped },
+    };
+  },
+};
+
 /** Joint patches per prepared body and joint list (pose-independent, computed once). */
 const jointPatchCache = new WeakMap<PreparedBody, Map<string, { patches: JointPatchData[]; skipped: string[] }>>();
 function patchesFor(prepared: PreparedBody, joints: readonly string[]): { patches: JointPatchData[]; skipped: string[] } {
@@ -242,12 +280,16 @@ const POSE_SPACE_1: CorrectiveImpl = {
  */
 export const CORRECTIVE_VERSIONS: Readonly<Record<string, Readonly<Record<string, CorrectiveImpl>>>> = {
   [TENSION_RELAX_ID]: { [TENSION_RELAX_VERSION]: TENSION_RELAX_1, [TENSION_RELAX2_VERSION]: TENSION_RELAX_2 },
-  [CONTACT_ID]: { [CONTACT_VERSION]: CONTACT_1, [CONTACT2_VERSION]: CONTACT_2 },
+  [CONTACT_ID]: { [CONTACT_VERSION]: CONTACT_1, [CONTACT2_VERSION]: CONTACT_2, [CONTACT3_VERSION]: CONTACT_3 },
   [POSE_SPACE_ID]: { [POSE_SPACE_VERSION]: POSE_SPACE_1 },
   [JOINT_VOLUME_ID]: { [JOINT_VOLUME_VERSION]: JOINT_VOLUME_1 },
 };
 
-/** The newest version of each corrective. */
+/**
+ * The version of each corrective that a corrective named without a version gets when the default stack does not name
+ * it (src/cli/deformation.ts). skin-contact stays at 2.0.0 here, as in the default stack: 3.0.0 (Part V) is selected only
+ * by naming it (`skin-contact@3.0.0`).
+ */
 export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
   [TENSION_RELAX_ID]: TENSION_RELAX_2,
   [CONTACT_ID]: CONTACT_2,
@@ -274,6 +316,24 @@ export function deformationConfig(input: DeformationConfigInput = {}): Deformati
 }
 
 const optionKind = (x: unknown): string => (Array.isArray(x) ? 'array' : x === null ? 'null' : typeof x);
+
+/**
+ * The corrective spec a command line names: `id` (the version in the default stack, else the registered
+ * current one) or `id@version` (any registered version).
+ */
+export function correctiveSpecFromArg(arg: string): CorrectiveSpec {
+  const [id, version] = arg.split('@');
+  if (version !== undefined) {
+    if (!CORRECTIVE_VERSIONS[id]) throw new Error(`deformation: unknown corrective "${id}"`);
+    if (!CORRECTIVE_VERSIONS[id][version]) throw new Error(`deformation: corrective ${id} has no version ${version} (registered: ${Object.keys(CORRECTIVE_VERSIONS[id]).join(', ')})`);
+    return { id, version, enabled: true, options: {} };
+  }
+  const spec = deformationConfig({}).correctives.find((s) => s.id === id);
+  if (spec) return { id: spec.id, version: spec.version, enabled: true, options: { ...spec.options } };
+  const impl = CORRECTIVES[id];
+  if (!impl) throw new Error(`deformation: unknown corrective "${id}"`);
+  return { id, version: impl.version, enabled: true, options: {} };
+}
 
 /**
  * The options a corrective runs with: its defaults overridden by the spec. Unknown ids, versions and options throw, and
