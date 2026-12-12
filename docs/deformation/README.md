@@ -61,7 +61,8 @@ was written by `npm run physics -- feet` ([PART2_INTEGRATION.md](PART2_INTEGRATI
 together by a session script from per-body runs of the motion engine's reference track (its `note` says how;
 [TEMPORAL.md](TEMPORAL.md) §8.9). The contact sheet `corrected-bodies.jpg` illustrates the correction on five
 poses ([SKINNING_BENCHMARK.md](SKINNING_BENCHMARK.md) "Renders"); `corrected-bodies-part4.jpg` compares before, 1.0.0 and
-2.0.0 on six poses (TEMPORAL §8.9, "Visual check").
+2.0.0 on six poses, and `motion-track-part4.jpg` shows the correction and its change per frame on six walking
+frames of e2e-02 (TEMPORAL §8.9, "Visual check").
 
 ## Commands
 

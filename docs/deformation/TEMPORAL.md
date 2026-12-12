@@ -543,3 +543,18 @@ slightly deeper red (e2e-02: up to 25.3 mm); no spikes, folds or holes are visib
 unchanged. e2e-01 `P0` shows no correction (the 1.0.0 finger correction, 10.5 mm, is gone because finger pairs are
 not corrected). These are still frames at 260 px: they say nothing about motion, which is what fails above. The
 render scripts are session scratch, as in Part III.
+
+**Visual check (animation frames).** Six consecutive frames of the walk on e2e-02 (frames 24–29 of the track, the
+worst steps of the table above), deformed with 2.0.0, root at the identity, one fixed camera in front of the thighs
+(Cycles, 24 samples). Top row: the corrected body coloured by the size of the correction (red at 10 mm and more).
+Bottom row: the same body coloured by the change of the correction since the previous frame (red at 5 mm and more).
+
+![e2e-02 walking, frames 24–29: correction and its change per frame](motion-track-part4.jpg)
+
+Looked at frame by frame: the correction sits on the inner thighs as the legs pass each other and grows to 38.1 mm
+at frame 27; the largest values the export recorded (change 11.5, 20.1, 21.1, 25.9, 22.4 mm at frames 25–29) equal
+the track run's. In the bottom row the change is not a thin moving band: at frames 26–29 most of the inner thigh
+changes by 5 mm or more, in patches with angular boundaries that differ from frame to frame. The corrected surface
+itself shows no spikes or holes at this size. This is what the failure looks like; it is not a render of an
+acceptable result. The tiles and their labels were put together with ffmpeg; the export and render scripts are
+session scratch.
