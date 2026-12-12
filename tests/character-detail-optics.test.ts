@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { combinedTransmission, coverOptics, fresnel0, presetOptics } from '../src/engines/character-detail/optics.js';
+
+describe('effective transmission of a cover (Part V §3, §5)', () => {
+  it('uses the Fresnel reflectance at normal incidence', () => {
+    expect(fresnel0(1.5)).toBeCloseTo(0.04, 6);
+    expect(fresnel0(1)).toBe(0);
+  });
+
+  it('lets clear glass through almost entirely', () => {
+    const c = presetOptics('glass-clear@1.0.0');
+    expect(c.single).toBeCloseTo(0.96, 3);
+    expect(c.double).toBeCloseTo(0.9216, 3);
+  });
+
+  it('reads the glass-visor preset as effectively opaque: metallic lobe, small transmission, dark tint', () => {
+    const v = presetOptics('glass-visor@1.0.0');
+    // (1 − 0.65) × 0.25 × luminance(#3a2c12) × (1 − R0(1.58)); the declared "transmission 0.25" is not what passes
+    expect(v.transmission).toBe(0.25);
+    expect(v.single).toBeLessThan(0.003);
+    expect(v.single).toBeGreaterThan(0.002);
+    expect(v.double).toBeLessThan(v.single);
+  });
+
+  it('accepts a bare preset id (latest version) and refuses an unknown one', () => {
+    expect(presetOptics('glass-visor').preset).toBe('glass-visor@1.0.0');
+    expect(() => presetOptics('glass-imaginary@1.0.0')).toThrow(/unknown material preset/);
+  });
+
+  it('is zero for an opaque metal and multiplies covers in series', () => {
+    expect(coverOptics({ metalness: 1, transmission: 1, base: '#ffffff' }).single).toBe(0);
+    const clear = presetOptics('glass-clear');
+    expect(combinedTransmission([clear, clear])).toBeCloseTo(0.96 * 0.96, 3);
+    expect(combinedTransmission([])).toBe(1);
+  });
+
+  it('clamps out-of-range inputs', () => {
+    const c = coverOptics({ metalness: -1, transmission: 2, base: '#ffffff' });
+    expect(c.metalness).toBe(0);
+    expect(c.transmission).toBe(1);
+  });
+});

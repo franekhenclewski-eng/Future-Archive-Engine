@@ -1,0 +1,77 @@
+/**
+ * How much light a covering material lets through, as the renderer draws it (Stage III Part V, §3 and §5;
+ * docs/character-detail/VISUAL_VALIDATION.md, "Helmet").
+ *
+ * Why this exists: the look preset `glass-visor` declares `transmission: 0.25`, and reading that number as "a quarter
+ * of the light passes" makes the face behind a closed visor look visible (through-transparent). The e2e-01-helmet
+ * renders show nothing of the face, at any light, even in an eye close-up. In a Principled BSDF (Cycles; Three.js
+ * MeshPhysicalMaterial behaves the same way here):
+ *  - the metallic fraction is an opaque metal lobe: only `1 − metalness` of the surface is dielectric;
+ *  - `transmission` is the share of that dielectric part that transmits;
+ *  - the transmitted light is tinted by the base colour (Principled has no separate transmission colour);
+ *  - each interface reflects the Fresnel fraction R0 = ((n − 1) / (n + 1))² at normal incidence.
+ * glass-visor: (1 − 0.65) × 0.25 × luminance(#3a2c12 linear) 0.027 × (1 − 0.051) ≈ 0.0023 for one crossing, and the
+ * square of the tint for a solid shell crossed twice (6e-5): effectively opaque.
+ *
+ * Simplifications, said plainly: normal incidence only (grazing angles reflect more), luminance only (the tint's hue is
+ * dropped), no multiple reflections inside the shell, no roughness blur, no attenuation colour/distance (the tinted
+ * glass presets use them; they only lower the value further). The value is for deciding whether detail behind a
+ * cover can be seen, not for shading.
+ */
+import { hexToLinear, luminance, materials as lookMaterials, type PbrPreset } from '../../core/look/index.js';
+
+export const OPTICS_VERSION = '1.0.0';
+
+export interface CoverOptics {
+  /** the look preset, when there is one */
+  preset?: string;
+  metalness: number;
+  transmission: number;
+  ior: number;
+  /** linear luminance of the base colour (the transmission tint) */
+  tint: number;
+  /** Fresnel reflectance at normal incidence for one interface */
+  fresnel0: number;
+  /** luminance transmission for one crossing of the surface (a thin sheet drawn as a single surface) */
+  single: number;
+  /** for a solid shell crossed twice (two interfaces, the tint applied at each) */
+  double: number;
+}
+
+export function fresnel0(ior: number): number {
+  return ((ior - 1) / (ior + 1)) ** 2;
+}
+
+const round = (x: number): number => Number(x.toPrecision(4));
+
+/** Effective transmission of a Principled-style material: see the module comment for what is and is not modelled. */
+export function coverOptics(m: { metalness: number; transmission?: number; ior?: number; base: string }, preset?: string): CoverOptics {
+  const metalness = Math.min(1, Math.max(0, m.metalness));
+  const transmission = Math.min(1, Math.max(0, m.transmission ?? 0));
+  const ior = m.ior ?? 1.5;
+  const tint = luminance(hexToLinear(m.base));
+  const r0 = fresnel0(ior);
+  const dielectric = (1 - metalness) * transmission;
+  return {
+    ...(preset ? { preset } : {}),
+    metalness,
+    transmission,
+    ior,
+    tint: round(tint),
+    fresnel0: round(r0),
+    single: round(dielectric * tint * (1 - r0)),
+    double: round(dielectric * tint * tint * (1 - r0) ** 2),
+  };
+}
+
+/** The optics of a look material preset: `glass-visor@1.0.0`, or a bare id for its latest version. */
+export function presetOptics(ref: string): CoverOptics {
+  const p = (ref.includes('@') ? lookMaterials.get(ref) : lookMaterials.latest(ref)) as PbrPreset | undefined;
+  if (!p) throw new Error(`optics: unknown material preset ${ref}`);
+  return coverOptics(p, `${p.id}@${p.version}`);
+}
+
+/** Light through covers in series (a visor, then glasses, …): the product of their single-crossing transmissions. */
+export function combinedTransmission(covers: readonly CoverOptics[]): number {
+  return round(covers.reduce((t, c) => t * c.single, 1));
+}

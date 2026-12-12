@@ -16,7 +16,9 @@ plan.json:
       "target": "head" | "eyes" | "mouth" | "eye.L" | "eye.R" | [x, y, z],
       "azimuth": deg (0 = in front), "elevation": deg, "distance": m, "lens": mm,
       "light": "key" | "rim" | "top" | "flat",
-      "visor": "as-is" | "opaque" | "open" | "none",       (open: visor hidden; none: helmet and visor hidden)
+      "visor": "as-is" | "opaque" | "clear" | "open" | "none",
+               (clear: clear glass, transmission 1, metallic 0, as look preset glass-clear; open: visor hidden;
+                none: helmet and visor hidden)
       "hide": [object name prefixes],                       (optional)
       "hood": {"auto": true, "margin": m, "thickness": m, "faceOpening": deg} (world-aligned around the head), or
               {"radius": [rx, ry, rz], "centre": [x, y, z], "faceDir", "downDir" (head frame), ...} (optional),
@@ -40,7 +42,7 @@ import traceback
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-DETAIL_VIEWS_VERSION = '1.0.0'
+DETAIL_VIEWS_VERSION = '1.1.0'
 
 
 def log(*a):
@@ -150,7 +152,7 @@ def target_of(rig, spec):
     return e + Vector((0, 0, -0.03))
 
 
-def material(name, colour, rough=0.5, alpha=1.0):
+def material(name, colour, rough=0.5, alpha=1.0, transmission=0.0, ior=1.5):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = m.node_tree.nodes.get('Principled BSDF')
@@ -158,6 +160,9 @@ def material(name, colour, rough=0.5, alpha=1.0):
     b.inputs['Roughness'].default_value = rough
     if alpha < 1:
         b.inputs['Alpha'].default_value = alpha
+    if transmission > 0:
+        b.inputs['Transmission Weight'].default_value = transmission
+        b.inputs['IOR'].default_value = ior
     return m
 
 
@@ -323,6 +328,8 @@ def main():
     visor = bpy.data.objects.get('Eq_helmet_visor')
     visor_mats = list(visor.data.materials) if visor else []
     opaque = material('DV_visor_opaque', (0.05, 0.055, 0.06), rough=0.25)
+    # as look preset glass-clear (src/core/look/materials.ts): white, roughness 0.02, transmission 1, IOR 1.5
+    clear = material('DV_visor_clear', (1.0, 1.0, 1.0), rough=0.02, transmission=1.0, ior=1.5)
     records = []
     for shot in plan['shots']:
         t0 = time.time()
@@ -331,9 +338,9 @@ def main():
         mode = shot.get('visor', 'as-is')
         if visor:
             visor.hide_render = mode in ('open', 'none')
-            if mode == 'opaque':
+            if mode in ('opaque', 'clear'):
                 visor.data.materials.clear()
-                visor.data.materials.append(opaque)
+                visor.data.materials.append(opaque if mode == 'opaque' else clear)
             else:
                 visor.data.materials.clear()
                 for m in visor_mats:
