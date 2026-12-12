@@ -156,8 +156,12 @@ They are skeleton diagnostics, not renders of the body. Skinned bodies are the r
 
 - **Same machine.** Every generator and check is pure. No clock and no unseeded randomness reach a result. Two
   builds give bit-identical tracks: equal `trackHash`, which hashes every number as float64 bits, and equal JSON.
-- **Cross-machine.** Bit-identity across machines has **not been tested** and is not claimed. Node's `Math` functions
-  may differ in the last bit between platforms.
+- **Cross-machine.** `tests/motion-scenario.test.ts` pins the `trackHash` of the reference cup track as recorded on
+  the development container (x86-64, Node 22). CI runs the same test on a GitHub Actions runner (`ubuntu-24.04`,
+  Node 22): a pass there is evidence of bit-identical tracks on a second machine with the same Node major version and
+  the CC0 fixture rig. Other CPU architectures and Node versions are not tested, and Node's `Math` functions may differ
+  in the last bit between them. The CI result is recorded in
+  [deformation/TEMPORAL.md §8.4](../deformation/TEMPORAL.md).
 - **Cache key.** `cupScenarioKey` covers:
   - the engine version and contract, the track schema and the generator version;
   - the skeleton fingerprint, the floor and the spec;

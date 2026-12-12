@@ -26,7 +26,7 @@ testbeds/<id>/     technical test scenes in the same spec format (not films of t
 src/core/          schema, timeline, style tokens, math, clock, logger, paths, config, engine contracts (no engine imports)
 src/lib/media/     ffmpeg wrapper, x264/AAC argument sets
 src/integrations/  models/ — local model download/cache + Whisper ASR (Kokoro, Whisper; Apache-2.0)
-src/engines/       story/ render/ character/ audio/ editing/ qc/ cycles/ physics/ deformation/ — each: manifest.ts, index.ts,
+src/engines/       story/ render/ character/ audio/ editing/ qc/ cycles/ physics/ deformation/ motion/ — each: manifest.ts, index.ts,
                    docs/engines/<id>.md
 src/pipeline/      runner (stages), backend choice per shot (backends.ts), cache keys, production record, queue,
                    engine registry
@@ -192,7 +192,7 @@ folders only the engine registry
 See [physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md).
 
 ### `src/engines/deformation`
-Stage III Part III, opt-in: no production stage calls it, its run modes default to `disabled`, and production use is
+Stage III Parts III–IV, opt-in: no production stage calls it, its run modes default to `disabled`, and production use is
 refused ([deformation/FEATURE_FLAGS.md](deformation/FEATURE_FLAGS.md)). Production skinning is unchanged.
 
 - `skinning.ts` (LBS, Blender's preserve-volume DQS with its scale path, hybrid), `math.ts`, `fk.ts` (forward
@@ -200,7 +200,11 @@ refused ([deformation/FEATURE_FLAGS.md](deformation/FEATURE_FLAGS.md)). Producti
 - `rig-export.ts` reads rig exports written by `blender/rig_tool.py export` (Blender, read-only on the character);
   `rig_tool.py measure` measures engine positions with the generator's unchanged C10 function.
 - `c10-mirror.ts` — the C10 measures in TypeScript, for iteration; Blender stays the authority.
-- `correctives/` — `tension-relax.ts`, `contact.ts`, `pose-space.ts` (with `rbf.ts`), versioned, with diagnostics.
+- `correctives/` — `tension-relax2.ts` and `contact2.ts` (2.0.0, the default stack since Part IV), `tension-relax.ts`
+  and `contact.ts` (1.0.0, selectable), `joint-volume.ts` (opt-in), `pose-space.ts` (with `rbf.ts`); versioned, with
+  diagnostics.
+- `support.ts` — rig hierarchy, MakeHuman bone names and the measured body range; a corrective that cannot run on a
+  body is refused (`assertSupported` in `deform.ts`).
 - `deform.ts` (one pose through skinning and the corrective stack), `run.ts` (runs and the result store under
   `output/_deformation/`), `fingerprint.ts`, `contracts.ts`, `modes.ts`, `experiments.ts` (benchmarks for the CLI).
 
@@ -209,6 +213,21 @@ Data flow: rig export (`fae.deformation.rig-export/1`) → `deformPose()` per po
 only `src/cli/deformation.ts` runs it. That CLI also imports the physics engine's `readDressed` and `runDressed`,
 for the Part II regression gate only (`tests/deformation-engine.test.ts`, "no production code reaches the deformation
 engine, and it reaches no other engine"). See [deformation/README.md](deformation/README.md).
+
+### `src/engines/motion`
+Stage III Part IV, validation only: no production stage calls it, its run modes default to `disabled`,
+`production-opt-in` is refused while `PRODUCTION_STAGES_USE_MOTION` is false, and every mode but `disabled` is refused
+for ARCHIVE 001–003. It never writes a character's files.
+
+- `skeleton.ts` (rig identity through an explicit joint mapping, hierarchy and proportion checks), `anatomy.ts` (joint
+  frames and limits), `ik.ts`, `stance.ts`, `balance.ts`, `blend.ts`, `retarget.ts`, `locomotion.ts` (planted feet).
+- `objects.ts`, `grasp.ts` (the grasp lifecycle over the character engine's grasp solver), `interaction.ts`
+  (primitives), `track.ts` (`fae.motion.track/1`, four contact kinds kept distinct), `qc.ts` and `recovery.ts`.
+- `scenario.ts` (the reference cup interaction), `fingerprint.ts` (`cupScenarioKey`, `trackHash`),
+  `blender/track_frames.py` (Workbench contact sheets for visual diagnostics).
+
+It imports the character and physics engines through their `index.ts`; only `src/cli/motion.ts` runs it
+(`npm run motion`). See [motion/README.md](motion/README.md) and [engines/motion.md](engines/motion.md).
 
 ### `src/engines/audio`
 DSP primitives → procedural SFX library (`sfx.ts`) → music cue generator (`music.ts`) → narration (`narration.ts`,

@@ -1,4 +1,4 @@
-# Temporal stability of the corrections (Stage III Part III)
+# Temporal stability of the corrections (Stage III Part III; Part IV fix in §8)
 
 Does the deformation engine's correction change smoothly when the pose changes smoothly, and is it repeatable? The
 brief (§8) asks for foundations only: no unexpected corrective activation jumps, no discontinuous interpolation, no
@@ -10,6 +10,13 @@ frame-to-frame limitation.
 22 mm between two poses an eighth of a frame apart, at a vertex whose own skin moves 0.57 mm. The jumps are traced to
 yes-or-no decisions inside both solvers. Acceptance criterion H1 is **FAIL**, H2 **PARTIAL**, H3 **PASS (one
 machine)** ([PART3_ACCEPTANCE_CHECKLIST.md](PART3_ACCEPTANCE_CHECKLIST.md)). The fix is handed to Part IV (§6).
+
+**Part IV (§8).** Both correctives were rewritten without yes-or-no decisions (`tension-relax` 2.0.0, `skin-contact`
+2.0.0) and are the validation default stack. On the same 12 sequences the largest change per frame falls from
+21.98 mm to 9.95 mm, the 99th percentile from 18.14 mm to 3.68 mm, and no probed sub-step carries a frame's change: at
+1/64 of a frame the worst sub-step is 0.80 mm. The cost is 3 of 384 C10 checks against 1.0.0 in the mirror and 1 of 72
+in Blender's authoritative measure (e2e-03 `P0`, by one finger pair, §8.5). Sections 1–7
+below describe the Part III state and are kept as the record.
 
 - Commands:
   - `npm run deformation -- temporal e2e-01-standard e2e-02-tall-heavy e2e-03-senior-petite --write docs/deformation/benchmarks/temporal.json`;
@@ -165,6 +172,9 @@ solvers, run alone on the same four e2e-02 sequences:
 
 ## 6. Hand-over to Part IV
 
+(Part IV took the first option for `tension-relax` and replaced `skin-contact`'s decisions by continuous terms; no
+temporal filter, warm start or per-sequence solve was needed. See §8.)
+
 What Part IV receives:
 
 - The measurement: `temporal` (sequences, repeatability) and `jumps` (sub-step localisation with per-corrective
@@ -191,3 +201,260 @@ Options for the fix, none built or measured here:
 - Correction change is measured on the body only; garments, equipment and props were not run through sequences.
 - The engine is opt-in and used by no production render, so these jumps affect no film today. They would affect any
   animation that uses the default stack per frame.
+
+## 8. Part IV: continuous correctives (H1, H2, H3)
+
+Stage III Part IV replaced the decisions behind the jumps of §3 with continuous terms. No temporal filter, warm start or
+per-sequence solve was added: `deformPose()` is still a function of one pose, so a frame's correction cannot lag behind
+the pose, drift over a sequence or depend on the frames before it (there is nothing to reset, and the order of
+evaluation cannot change a result). The 1.0.0 correctives stay selectable by version for comparison.
+
+- Commands (same bodies, sequences and frame count as §1):
+  - `npm run deformation -- temporal e2e-01-standard e2e-02-tall-heavy e2e-03-senior-petite --write docs/deformation/benchmarks/temporal-part4.json`;
+  - `npm run deformation -- jumps <the worst frame step of each of the 12 sequences> --write docs/deformation/benchmarks/temporal-jumps-part4.json`
+    (specs `e2e-01-standard:bind:sit:16`, `e2e-01-standard:bind:P0:24`, `e2e-01-standard:stand:walk:20`,
+    `e2e-01-standard:random:1:24`, `e2e-02-tall-heavy:bind:sit:22`, `e2e-02-tall-heavy:bind:P0:18`,
+    `e2e-02-tall-heavy:stand:walk:24`, `e2e-02-tall-heavy:random:1:22`, `e2e-03-senior-petite:bind:sit:23`,
+    `e2e-03-senior-petite:bind:P0:24`, `e2e-03-senior-petite:stand:walk:18`, `e2e-03-senior-petite:random:1:24`);
+  - `npm run deformation -- jumps e2e-03-senior-petite:bind:sit:23 e2e-02-tall-heavy:bind:sit:22 --sub 64` (the two
+    worst steps at 64 sub-steps; two runs merged into `temporal-jumps-sub64-part4.json`).
+- Code: `src/engines/deformation/correctives/tension-relax2.ts`, `src/engines/deformation/correctives/contact2.ts`;
+  the stack in `deform.ts` (`DEFAULT_CORRECTIVES`).
+
+### 8.1 What changed
+
+| corrective | decision in 1.0.0 (§3) | 2.0.0 |
+| --- | --- | --- |
+| `tension-relax` | the mask split into connected regions (a set that changes with the pose), each region's worst edge ratios as limits, the mask halved in up to 6 yes-or-no rounds and released in the last | fixed limits per vertex: the smallest and largest edge ratio of the input within a fixed neighbourhood; after the solve a mask-weighted projection of the edges back inside those limits, a fixed number of sweeps. An edge's correction is shared by the mask weights of its ends, so a vertex whose mask fades stops moving continuously |
+| `skin-contact` | a push by the depth behind the partner triangle's plane (already large when two triangles first touch); cluster steps accepted or rejected by whether a pair count falls; iterations until no step improves | the push is capped by the pair's penetration depth (0 at first touch, at most twice as fast as the vertices move) and weighted by smooth facing and depth windows; one guard evaluation of smooth hold factors (no accept/reject); a fixed number of iterations; normals of the current surface; a Gauss-Seidel edge projection with a smooth mobility; a fold check after the projection |
+| `skin-contact`, scope | finger against finger in the same hand corrected | pairs inside one hand ignored (`ignoreWithin: ['hand.L', 'hand.R']`); hand against another part is still corrected. Reason and cost: §8.5 |
+
+What 2.0.0 gives up: 1.0.0 never returned more intersecting pairs than its input or a newly folded face, because it
+refused any step that did. 2.0.0 limits both smoothly instead of refusing, and reports them (`pairsBefore`,
+`pairsAfter`, `newFolds`, `violations`).
+
+### 8.2 Sequences
+
+The same 12 sequences, default stack 2.0.0, against §2:
+
+| body | sequence | Part III largest change (mm per frame) | Part IV largest change | at frame | largest skin motion that step (mm) | Part IV worst change / motion | Part III largest correction (mm) | Part IV largest correction | repeatable |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| e2e-01 | `bind→sit` | 18.05 | 2.87 | 16 | 26.17 | 0.110 | 22.17 | 22.46 | yes |
+| e2e-01 | `bind→P0` | 14.10 | 0.21 | 24 | 23.39 | 0.009 | 14.25 | 0.36 | yes |
+| e2e-01 | `stand→walk` | 3.80 | 0.40 | 20 | 20.38 | 0.020 | 10.35 | 3.46 | yes |
+| e2e-01 | `random(seed 1)` | 12.37 | 3.59 | 24 | 65.27 | 0.055 | 14.35 | 9.01 | yes |
+| e2e-02 | `bind→sit` | 21.98 | 3.62 | 22 | 29.30 | 0.124 | 24.74 | 25.29 | yes |
+| e2e-02 | `bind→P0` | 17.88 | 0.53 | 18 | 27.87 | 0.019 | 18.05 | 4.19 | yes |
+| e2e-02 | `stand→walk` | 1.65 | 0.61 | 24 | 22.32 | 0.027 | 10.43 | 4.51 | yes |
+| e2e-02 | `random(seed 1)` | 13.55 | 4.00 | 22 | 72.31 | 0.055 | 16.40 | 11.97 | yes |
+| e2e-03 | `bind→sit` | 13.55 | 9.95 | 23 | 22.51 | 0.442 | 14.63 | 16.88 | yes |
+| e2e-03 | `bind→P0` | 8.49 | 2.09 | 24 | 19.05 | 0.110 | 8.49 | 3.76 | yes |
+| e2e-03 | `stand→walk` | 11.31 | 0.76 | 18 | 16.76 | 0.045 | 15.81 | 3.39 | yes |
+| e2e-03 | `random(seed 1)` | 19.68 | 3.30 | 24 | 54.90 | 0.060 | 25.59 | 4.53 | yes |
+
+(e2e-03 `bind→sit` reads 13.56 in §2 and 13.55 here: §2 rounds the stored 13.555.)
+
+**Distribution over all 288 frame steps** (12 sequences × 24):
+
+| measure | Part III (1.0.0) | Part IV (2.0.0) |
+| --- | --- | --- |
+| median change per frame | 2.26 mm | 0.39 mm |
+| 90th percentile | 10.54 mm | 2.09 mm |
+| 99th percentile | 18.14 mm | 3.68 mm |
+| largest | 21.98 mm | 9.95 mm |
+| change / largest skin motion: median, 99th percentile, largest | 0.072, 0.675, 0.750 | 0.013, 0.124, 0.442 |
+| steps above 5 mm / 2 mm / 1 mm | 94 / 150 / 179 | 1 / 34 / 70 |
+| largest correction in any frame | 25.59 mm | 25.29 mm |
+
+- **Not by reducing strength.** Where the correction is a deep contact (`bind→sit`: thigh on belly, calf on thigh) the
+  largest correction is the same or larger (22.17 → 22.46, 24.74 → 25.29, 14.63 → 16.88 mm), and over all frames it is
+  25.29 against 25.59 mm. The correction now grows over the transition instead of appearing in one frame.
+- **Where it is smaller.** In `bind→P0` and the random sequences the Part III maximum was at the fingers, which 2.0.0
+  no longer corrects (e2e-01 `bind→P0`: 14.25 → 0.36 mm). In `stand→walk` it was a pop (e2e-03: 8.5 → 15.8 → 11.3 →
+  5.3 mm over frames 16–19, §2) that 2.0.0 does not have. Outside the hands 2.0.0 removes about as many new pairs as 1.0.0
+  (§8.5, table below): the smaller corrections come from leaving finger pairs alone, not from correcting less elsewhere.
+- The one step above 5 mm, e2e-03 `bind→sit` frame 23 (9.95 mm while the skin moves up to 22.51 mm), is where the calf
+  closes onto the thigh: the largest correction in the frame goes 11.70 → 15.74 mm. §8.3 shows it is a steep ramp, not
+  a jump.
+
+### 8.3 Jump probes: all 12 worst steps (H2)
+
+Part III probed 5 of the 12 sequences. Part IV probes the worst frame step of every sequence at 8 sub-steps, with each
+corrective alone, and the two worst again at 64 sub-steps. "Share" is the largest sub-step over the sum of the frame
+step's sub-steps (1/8 = 0.125 for an even change, about 1 for a jump).
+
+| body | sequence (frame) | stack: 8 sub-steps (mm) | largest: vertex, bone, its own motion | share | from |
+| --- | --- | --- | --- | --- | --- |
+| e2e-01 | `bind→sit` (16) | 0.31 0.33 0.34 0.36 0.40 0.41 0.39 0.40 | 0.41: 4345 `upperleg01.R`, 0.51 mm | 0.14 | `tension-relax` |
+| e2e-01 | `bind→P0` (24) | 0.02 0.05 0.05 0.03 0.03 0.03 0.03 0.03 | 0.05: 8336 `upperarm02.L`, 0.17 mm | 0.18 | `skin-contact` |
+| e2e-01 | `stand→walk` (20) | 0.05 in every sub-step | 0.05: 4380 `spine05`, 0.10 mm | 0.13 | `tension-relax` |
+| e2e-01 | `random` (24) | 0.25 0.47 0.49 0.50 0.50 0.50 0.52 0.51 | 0.52: 4373 `spine05`, 0.20 mm | 0.14 | `tension-relax` |
+| e2e-02 | `bind→sit` (22) | 0.43 0.37 0.51 0.45 0.57 0.48 0.70 1.19 | 1.19: 4338 `spine05`, 0.27 mm | 0.25 | both |
+| e2e-02 | `bind→P0` (18) | 0.07 in every sub-step | 0.07: 12987 `spine05`, 0.03 mm | 0.13 | `tension-relax` |
+| e2e-02 | `stand→walk` (24) | 0.08 0.08 0.08 0.08 0.08 0.08 0.08 0.07 | 0.08: 4373 `spine05`, 0.06 mm | 0.13 | `tension-relax` |
+| e2e-02 | `random` (22) | 0.17 0.54 0.60 0.60 0.59 0.56 0.52 0.46 | 0.60: 4373 `spine05`, 0.24 mm | 0.15 | `tension-relax` |
+| e2e-03 | `bind→sit` (23) | 0.58 0.60 0.46 2.60 1.32 1.52 1.87 1.05 | 2.60: 4659 `lowerleg01.R`, 2.55 mm | 0.26 | `skin-contact` |
+| e2e-03 | `bind→P0` (24) | 0.49 0.42 0.41 0.42 0.41 0.37 0.51 0.33 | 0.51: 1707 `upperarm02.R`, 0.35 mm | 0.15 | `skin-contact` |
+| e2e-03 | `stand→walk` (18) | 0.10 0.12 0.13 0.12 0.25 0.09 0.08 0.10 | 0.25: 11024 `upperleg01.L`, 0.14 mm | 0.25 | `skin-contact` |
+| e2e-03 | `random` (24) | 0.68 0.66 1.36 1.46 1.08 1.06 0.82 0.96 | 1.46: 4459 `upperleg02.R`, 1.54 mm | 0.18 | `skin-contact` |
+
+Each corrective alone (largest sub-step): `skin-contact` alone reaches 2.15 mm on e2e-02 `bind→sit` (vertex 4411
+`upperleg01.R`, own motion 0.62 mm, share 0.33), more than in the stack, where `tension-relax` has already moved the
+region; every other case equals the stack's value or is below it. Part III's largest sub-steps were 22.18, 18.13,
+15.93 and 14.40 mm (§3).
+
+**64 sub-steps** on the two largest:
+
+| probe | stack: largest sub-step | its vertex, own motion | the sub-steps around it | `skin-contact` alone | `tension-relax` alone |
+| --- | --- | --- | --- | --- | --- |
+| e2e-03 `bind→sit` 22→23 | 0.80 mm | 11201 `upperleg02.L`, 0.30 mm | 0.03 0.23 **0.80** 0.60 0.64 | the same (0.80 mm) | 0.03 mm, even |
+| e2e-02 `bind→sit` 21→22 | 0.26 mm | 4343 `spine05`, 0.03 mm | 0.17 0.18 **0.26** 0.18 0.14 | 0.89 mm at 11029 `upperleg01.L` (own motion 0.08 mm; neighbours 0.22 0.44 **0.89** 0.39 0.04) | 0.05 mm, even |
+
+What this shows:
+
+- **No sub-step carries a frame's change.** The largest share is 0.33 (Part III: one sub-step of 8 carried 22.18 mm of a
+  21.98 mm frame step). As the sampling gets 8 times finer the largest change gets smaller: e2e-03 `sit` 9.95 mm per
+  frame → 2.60 mm per 1/8 → 0.80 mm per 1/64; `skin-contact` alone on e2e-02 `sit` 2.15 → 0.89 mm. This is what a
+  continuous correction does and a switch does not (§3, and the fixtures of §8.7).
+- **Steep ramps remain.** The decrease is slower than the sampling (8× finer, 3.2× and 2.4× smaller), so locally the
+  correction changes faster than the skin under it: 0.80 mm against 0.30 mm of own motion (2.7×), and 0.89 against
+  0.08 mm (11×) for `skin-contact` alone. These are where a contact deepens quickly (calf closing on thigh, thigh
+  pressing the belly). A steep ramp is continuous, but it can still read as a quick change on screen.
+- **Each worst step is explained**: vertex, bone, corrective. `tension-relax` dominates where the change is small and
+  even (`spine05` and hip vertices, 0.05–0.60 mm); `skin-contact` where contacts form (thigh, calf, upper arm).
+- **Not excluded:** a jump smaller than about 0.9 mm inside one 1/64 of a frame, and anything on sequences, bodies or
+  motions not measured. The code argument is that 2.0.0 has no decision: the pair set changes only where a pair's
+  depth is 0 (its push is then 0), and the rest are smooth functions and minima or maxima of them, with a fixed number
+  of iterations.
+
+### 8.4 Repeatability and determinism (H3)
+
+- **Same machine, bit-identical.** All 12 sequences: every sixth frame deformed twice gave identical positions
+  (`repeatable`, 60 pairs). A re-run of the e2e-03 sequences after the broad-phase change (§8.6) wrote a byte-identical
+  JSON. Test: "both 2.0.0 correctives are bit-for-bit repeatable".
+- **Across machines.** `tests/deformation-temporal.test.ts` pins the SHA-256 of the float64 bit patterns of both 2.0.0
+  correctives' output on the two synthetic fixtures, and `tests/motion-scenario.test.ts` pins the motion engine's
+  reference cup track, as recorded on the development container (x86-64, Node 22.23.5). CI runs both on a GitHub
+  Actions runner (`ubuntu-24.04`, Node 22). Until a passing CI run of these tests is recorded
+  here, determinism across machines is NOT VERIFIED.
+- Bit-identical (the same bits) is what is tested; numerically equivalent within a tolerance is not claimed or
+  needed where the bits match. Real bodies were run on one machine only; other CPU architectures (ARM) and other
+  Node.js major versions were not tested.
+
+### 8.5 Cost in C10
+
+C10 mirror on all 16 rig exports, 6 poses, 4 checks (`c10-part4.json`, production rule unchanged; the historical
+records `c10.json` and the generator verdict are unchanged):
+
+| stack | checks passed (of 384) |
+| --- | --- |
+| DQS, no corrective | 326 |
+| 1.0.0 (Part III) | 382 |
+| 2.0.0 (Part IV default) | 379 |
+
+The three checks 2.0.0 loses against 1.0.0:
+
+| body, pose, check | reference | DQS | 1.0.0 | 2.0.0 | cause |
+| --- | --- | --- | --- | --- | --- |
+| bench-02 `P0` new intersections | 366 | 368 | 354 | 368 | finger pairs (thumb and metacarpal), inside one hand: 2.0.0 ignores them, so it equals DQS |
+| bench-06 `P0` new intersections | 388 | 390 | 362 | 390 | the same |
+| bench-05 `reach` folded faces | 0 | 0 | 0 | 1 | one face at `neck01` folds; `skin-contact` moves it (`neck01`–`spine01` pairs 4 → 7). The only check 2.0.0 breaks against DQS alone. Likely cause, not verified: 2.0.0's fold guard orients a face by the mean skinning rotation of its corners, C10 by its dominant bone's |
+
+**Why hand pairs are ignored.** With hand pairs enabled, 2.0.0 made the two `P0` checks worse than DQS (448 and 456
+new pairs against references 366 and 388, measured during development with `ignoreWithin: []`; not committed), and
+finger against finger was the largest remaining source of jumps (Part III's 15.93 mm sub-step was a metacarpal).
+Correcting fingers continuously needs a hand-specific contact model (finger pads, joint creases), which is not built.
+Until it is, finger-to-finger interpenetration of the generator's mesh is left as skinning gives it: the same as DQS
+and the same as production today.
+
+**What 2.0.0 corrects, by region.** New intersecting face pairs summed over the 96 mirror poses (16 rig exports × 6
+poses), by C10 region. A pair whose faces lie in two regions counts in both, so the region sums are larger than the
+totals in the last column (`newIntersections` summed over the poses).
+
+| stack | shoulders | hips | other | all but hands | hands | total |
+| --- | --- | --- | --- | --- | --- | --- |
+| reference (uncorrected generator output) | 2,346 | 940 | 2,651 | 5,937 | 27,811 | 31,133 |
+| DQS only | 2,332 | 1,127 | 2,693 | 6,152 | 27,895 | 31,321 |
+| DQS + 1.0.0 correctives | 30 | 190 | 143 | 363 | 19,875 | 20,122 |
+| DQS + 2.0.0 correctives | 42 | 168 | 161 | 371 | 27,815 | 28,068 |
+
+Outside the hands the two versions are within 2 % of each other (371 against 363 pairs, 94 % below DQS): 2.0.0 leaves
+12 more pairs at the shoulders and 18 more in "other", and 22 fewer at the hips. In 11 of the 96 poses it leaves more
+non-hand pairs than 1.0.0 (largest: testbed-security-heavy `stand`, 16 against 0; bench-05 `sit`, 88 against 78); in
+none does it leave more than the uncorrected reference. The whole difference in the totals (28,068 against 20,122) is
+the hands, where 2.0.0 is at the DQS level by design. Measured by session scripts over the stored rig exports with
+the mirror's `measureC10Pose` (the 2.0.0 rows are the runs behind `c10-part4.json`, the 1.0.0 rows a re-run with the
+1.0.0 stack); the region counts are not committed as a benchmark file.
+
+**Authoritative measure (Blender).** `npm run deformation -- run <id>` then `measure <id>` on the three e2e bodies,
+Blender 5.0.1 `body_gen.deformation` on the positions of the 2.0.0 run (runs `validation-2821fcdcb76702d9`,
+`validation-ac04d2effe0f19e7`, `validation-a242331cb938ffb1`; output under `output/`, not committed). Blender re-measured
+the stored generated and reference bodies equal to `result.json` in all three.
+
+| body | before | Part III, 1.0.0 | Part IV, 2.0.0 | checks fixed by 2.0.0 (before → after, reference) |
+| --- | --- | --- | --- | --- |
+| e2e-01 | 18/24 | 24/24 | 24/24 | `newIntersections` stand 271 → 265 (265), walk 267 → 265 (265), sit 335 → 267 (325), reach 223 → 220 (220), overhead 221 → 218 (218); `sit.foldedFaces` 11 → 5 (9) |
+| e2e-02 | 20/24 | 24/24 | 24/24 | `edgeMax` P0 3.7069 → 3.0151, walk 5.2566 → 4.2494, sit 10.71 → 6.3299; `sit.edgeMin` 0.1277 → 0.1744 |
+| e2e-03 | 18/24 | 24/24 | **23/24** | `newIntersections` stand 386 → 260 (260), walk 336 → 260 (260), reach 259 → 217 (217), overhead 257 → 215 (215), sit 404 → 274 (302); **`P0` 666 → 560 against 559: FAIL** |
+
+**One authoritative check lost against Part III (72 → 71 of 72).** e2e-03 `P0` keeps one intersecting pair more than
+the reference. All 560 are inside the hands (`finger1-2.R / metacarpal1.R` 65 against the reference's 64); Blender's
+own skinning of the generated body has the same 560, so the pair comes from skinning and stays because 2.0.0 leaves
+pairs inside one hand alone. Part III predicted exactly this ([C10_DIAGNOSIS.md](C10_DIAGNOSIS.md) §3: with fingers
+left alone the e2e-03 `P0` margin "would be zero in the mirror, 560 against 560, and could go either way by a pair in
+Blender"): the mirror counts the reference as 560 (a touching pair where float32 and float64 disagree), so it reports
+24/24 and misses the failure. 1.0.0 passed with margin because it removed 6–37 % of the finger pairs.
+
+**Margins.** With 2.0.0, 8 of the 10 `newIntersections` checks it fixes on these bodies pass at exactly the
+reference (for example e2e-03 stand 260 against 260): what remains are the reference's own finger pairs. A one-pair
+disagreement between measures can flip any of them. Not fixed in Part IV: correcting fingers needs the hand contact
+model above, and turning hand pairs back on made the mirror's `P0` checks worse (see "Why hand pairs are ignored").
+
+### 8.6 Cost in time
+
+Profile (V8 CPU profile, e2e-02 `sit`, stack 2.0.0): 80.3 % of self time in `selfIntersectingPairs` (the triangle pair
+search), about 4.1 s per call of the stack. Its broad phase was rewritten (numeric grid keys, a home-cell rule instead
+of a set of pairs): the output is identical on 18 real poses (3 bodies × 6, with and without a vertex filter), and a
+call takes about 55 ms instead of 300 ms. `tests/deformation-broadphase.test.ts` checks it against brute force.
+
+| per pose, 3 bodies × `P0`, `sit`, `overhead` | Part III (1.0.0) | Part IV (2.0.0, new broad phase) |
+| --- | --- | --- |
+| default stack | 2.1–7.1 s | 0.58–0.72 s |
+| `skin-contact` | 2.1–7.3 s | 0.55–0.72 s |
+| `tension-relax` | 18–96 ms | 27–110 ms |
+| skinning (DQS) | 3–13 ms | 3–5 ms |
+| one density level up (53,514 vertices, `sit`) | 34–49 s | 2.3–2.4 s |
+
+2.0.0 with the old broad phase took 3.0–4.0 s per pose, about as much as 1.0.0: the speed-up is the broad phase, which
+1.0.0 also uses. Timings are on one container with other jobs running; they are indicative. Data:
+`performance-part4.json` (`npm run deformation -- perf e2e-01-standard e2e-02-tall-heavy e2e-03-senior-petite`). No
+real-time or GPU claim ([PERFORMANCE.md](PERFORMANCE.md)).
+
+### 8.7 Regression tests
+
+`tests/deformation-temporal.test.ts`, synthetic, runs in CI:
+
+- the validation default stack is `tension-relax` 2.0.0 then `skin-contact` 2.0.0 with the options that remove the
+  switches;
+- `skin-contact`: two sheets, one pressed through the other by 1–8 mm, swept at 32 and 64 steps. 2.0.0's largest
+  change falls with the step (0.204 → 0.131 mm, at most 1.2 × the input motion); 1.0.0 keeps a jump (1.21 → 1.55 mm,
+  14 × the input motion), so the fixture detects the defect it guards against;
+- `tension-relax`: a sheet folding about a hinge by up to 1.6 rad, at 64 and 128 steps: 2.0.0 3.98 → 2.01 mm, 1.0.0
+  15.0 → 15.5 mm;
+- both 2.0.0 correctives are bit-for-bit repeatable, and their output matches the recorded hashes (§8.4).
+
+The real-body measurements (§8.2–8.3) need rig exports, which CI does not have; they are re-run with the commands
+above.
+
+### 8.8 Verdict
+
+- **H1 (corrective transitions are stable): PASS at the tested sampling, with the limits below.** Largest change per
+  frame 21.98 → 9.95 mm, 99th percentile 18.14 → 3.68 mm; on every sequence the largest change is below half the
+  skin motion (0.442 at worst); no sub-step of the 12 worst steps carries a frame's change, and the two worst are
+  0.80 and 0.26 mm at 1/64 of a frame. Limits: steep local ramps (up to 11 × the skin's own motion); no measurement
+  below 1/64 of a frame or on authored or captured motion; finger-to-finger contacts are not corrected (§8.5); one
+  C10 fold on bench-05 `reach`; 3 of 384 C10 checks against 1.0.0 in the mirror, and in Blender e2e-03 `P0` fails by
+  one finger pair (71 of 72 against Part III's 72).
+- **H2 (no unexplained jumps): PASS.** All 12 worst steps probed and each explained by vertex, bone and corrective;
+  the regression fixtures detect the 1.0.0 jumps.
+- **H3 (deterministic): PASS on one machine, bit-identical.** Across machines: NOT VERIFIED until a CI run is recorded in §8.4.

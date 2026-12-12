@@ -1,4 +1,4 @@
-# Deformation engine performance (Stage III Part III)
+# Deformation engine performance (Stage III Part III; Part IV in the last section)
 
 How long the opt-in deformation engine takes per pose, per stage and per corrective, how much memory it uses, and how
 its cost grows with mesh density. The decision this supports is in [ADR-025](adr/ADR-025-performance.md). Nothing here
@@ -168,6 +168,37 @@ No real-time claim is made, and none should be made from these numbers.
 | reuse of intermediate computations | `prepareBody()` once per body; results cached by fingerprint ([CACHE.md](CACHE.md)) | — |
 | preview versus final-quality profiles | not built: one quality only. A preview profile could be skinning plus `tension-relax` (under 0.1 s per pose), or a pose-space model | — |
 | no GPU-only dependency | holds: plain TypeScript, runs in CI | — |
+
+## Part IV
+
+The Part IV default stack (`tension-relax` 2.0.0, `skin-contact` 2.0.0) and a faster broad phase in the triangle pair
+search. Command as above with `--write docs/deformation/benchmarks/performance-part4.json`; the same three bodies and
+three poses, 3 repeats, on the same kind of container, with other benchmark jobs running at the same time (indicative).
+
+**Profile.** A V8 CPU profile of the 2.0.0 stack on e2e-02 `sit` put 80.3 % of the self time in
+`selfIntersectingPairs()` (`src/engines/deformation/tri-intersect.ts`): `skin-contact` calls it every iteration, and its
+broad phase built string keys per grid cell and a set of candidate pairs. It now uses numeric cell keys and keeps a
+pair only in its "home" cell (the cell where both triangles' grid ranges start), so no set is needed. The output is the
+same, pair for pair: brute force agrees on random meshes (`tests/deformation-broadphase.test.ts`), and on 18 real poses
+(3 bodies × 6, with and without a vertex filter) old and new returned identical lists. A call takes about 55 ms
+instead of 300 ms.
+
+| per pose (median of 3) | Part III, 1.0.0 | Part IV, 2.0.0 |
+| --- | --- | --- |
+| skinning, DQS | 3–13 ms | 3–5 ms |
+| `tension-relax` | 18–96 ms | 27–110 ms |
+| `skin-contact` | 2.1–7.3 s | 0.55–0.72 s |
+| default stack | 2.1–7.1 s | 0.58–0.72 s |
+| default stack, one subdivision level (53,514 vertices, `sit`) | 34–49 s | 2.3–2.4 s |
+
+- 2.0.0 with the old broad phase took 3.0–4.0 s per pose, about the same as 1.0.0. The speed-up is the broad phase,
+  which 1.0.0 uses too; 2.0.0 itself costs about what 1.0.0 cost.
+- 2.0.0's `skin-contact` time hardly varies with the pose (0.55–0.72 s) because it runs a fixed 8 iterations; 1.0.0
+  stopped when no step improved, so its time followed the pose (2.1–7.3 s).
+- Against 41.7 ms per frame the stack is still 14–17 times over: an offline step, about 0.7 s per frame and 17 s per
+  second of 24 frames on this machine. No real-time or GPU claim.
+- `joint-volume` (opt-in) takes 26–41 ms per pose (median of 3, e2e-01/-02/-03 × `P0`, `sit`, `overhead`, timed
+  inside the stack with a session script; not stored in a benchmark file).
 
 ## Not measured
 

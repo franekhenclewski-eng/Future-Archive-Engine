@@ -32,7 +32,7 @@ described here.
 | `DEFORMATION_OUTPUT_SCHEMA` | `fae.deformation.output/1` | `contracts.ts` | the `schema` field of `deformation.json`; a stored file with another value is not reused |
 | `RIG_EXPORT_SCHEMA` | `fae.deformation.rig-export/1` | `rig-export.ts`, `rig_tool.py` | the `schema` field of `rig.json` |
 | measure schema | `fae.deformation.c10-measure/1` | `rig_tool.py` (`measure`) | the `schema` field of `c10-blender.json` |
-| engine manifest | version 0.1.0, contract 1.0.0 | `src/engines/deformation/manifest.ts` | `engine` field of the output: `deformation@0.1.0` |
+| engine manifest | version 0.2.0, contract 1.1.0 (Part III: 0.1.0, 1.0.0) | `src/engines/deformation/manifest.ts` | `engine` field of the output: `deformation@0.2.0` |
 
 `readRigExport()` sets `schema` to `RIG_EXPORT_SCHEMA` on what it returns. It does not compare the file's own
 `schema` field with it.
@@ -88,11 +88,12 @@ One file per run. `runDeformation()` builds it with `outputOf()` and validates i
 | field | value |
 | --- | --- |
 | `schema` | `fae.deformation.output/1` |
-| `engine` | `<manifest id>@<manifest version>`, today `deformation@0.1.0` |
+| `engine` | `<manifest id>@<manifest version>`, today `deformation@0.2.0` |
 | `frame` | `DEFORMATION_FRAME` (above) |
 | `vertexIdentity` | `vertexCount`, `topologyHash`, `bindHash`, `order: 'blender-generator'` |
 | `skinning` | `mode` (`linear`, `dual-quaternion` or `hybrid`), `weightSet` (the literal `all`), `maxInfluences` (the weight stride: the most influences any vertex has) |
 | `correctives` | the enabled correctives in stack order: `id`, `version` |
+| `body` | optional, since contract 1.1.0: `measures` (height, shoulder and hip half-widths, upper arm, thigh, asymmetry, in m; `null` where the bones are missing), `outsideMeasuredRange` (the measures outside the range of the sixteen bodies the engine was measured on: the result there is NOT VERIFIED), `unknownBones` (rig bones that are not MakeHuman bones). A body whose correctives cannot run is refused before any file is written (`assertSupported`, [MORPHOLOGY.md](MORPHOLOGY.md) §5) |
 | `fingerprint` | the run fingerprint: SHA-256 of the body identity, the configuration fingerprint and every pose's name and pose fingerprint, cut to 16 hex characters (`runFingerprint`) |
 | `poses` | one entry per pose, in the order of the run (below) |
 | `config` | the parsed configuration the run used. It is written into the file next to the schema fields; it is not part of `DeformationOutputSchema` |

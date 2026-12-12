@@ -1,6 +1,6 @@
 # Part II integration: the regression gate on corrected skin
 
-Stage III Part III. This document records what the corrected skin of the deformation engine does to the Part II
+Stage III Part III; the Part IV re-run is in "Part IV: the gate with the 2.0.0 correctives". This document records what the corrected skin of the deformation engine does to the Part II
 garment results. It is a measurement, not an integration: the garment engine's defaults, its result store and the
 registry `docs/physics/benchmarks/garment-regressions.json` are unchanged, and no production path reads corrected skin.
 Method: [ADR-021](adr/ADR-021-part2-gating.md). Records: `docs/deformation/benchmarks/part2-gate.json` (corrected) and
@@ -151,14 +151,78 @@ no facial geometry and no foot contact changes.
 The three e2e-01 characters share one body, so their rows are equal. The poses are those of the Part II dressed exports; `present` is not a C10 pose, and whether the others equal the C10 poses of the same names was not checked. Hand corrections of 5–17
 mm come from `skin-contact` separating fingers (`tension-relax` does not act on the hands). The precision is 0.01 mm: "0" means below 0.005 mm.
 
+## Part IV: the gate with the 2.0.0 correctives
+
+Stage III Part IV re-ran the gate with the new default stack (`tension-relax@2.0.0`, `skin-contact@2.0.0`,
+[TEMPORAL.md §8](TEMPORAL.md)) and the control run, with the same five dressed exports and the same rules. Records:
+`docs/deformation/benchmarks/part2-gate-part4.json`; the control run matched `part2-identity.json` row for row (35 of
+35 poses, fingerprints and state hashes equal to the registry, C5 89/91 with the two known values), so it was not
+stored again. Garment results: `output/_deformation/part2/corrected/` and `identity/`, as before.
+
+```
+npm run deformation -- part2 <the same five files> --write docs/deformation/benchmarks/part2-gate-part4.json
+```
+
+| condition | Part III (1.0.0) | Part IV (2.0.0) |
+| --- | --- | --- |
+| C5 checks failing (of 91) | 2 | 1: e2e-02 `sit` layer |
+| a C5 check that passed in the registry fails | none | none |
+| a C5 check that failed in the registry passes | none | 1: e2e-03 `reach` collar, 0.0225 → 0.0169 |
+| G07 / G13 | pass in 35 of 35 | pass in 35 of 35 |
+| a garment QC check that passed in the registry no longer passes | none | none |
+| poses with the registry's fingerprint | 5 (the bind poses) | 8: the 5 bind poses and e2e-02 `stand`, `reach`, `overhead`, where 2.0.0 changes nothing (their 1.0.0 correction was at the fingers) |
+| largest correction on the feet / on the hands | 0.00 mm / 5–17 mm | 0.00 mm / 0.00 mm in every pose |
+
+C5 values that differ from the registry or from Part III (limit 2 % for every check):
+
+| check | registry | 1.0.0 | 2.0.0 |
+| --- | --- | --- | --- |
+| e2e-02 `sit`, inner layer through outer layer | 0.0207 | 0.0290 | **0.0242** (fails) |
+| e2e-02 `present`, inner layer through outer layer | 0.0077 | 0.0071 | 0.0053 |
+| e2e-03 `reach`, collar poke-through | 0.0225 | 0.0225 | **0.0169** (passes) |
+| e2e-03 `stand`, `sit` poke-through | 0.0112 | 0.0112 | 0.0056 |
+| e2e-03 `walk`, `present` poke-through | 0.0112 | 0.0056 | 0.0056 |
+| e2e-03 `overhead` poke-through | 0.0056 | 0.0112 | 0.0112 |
+
+**e2e-02 `sit`, localised again** (the method of "Failure 1"): 41 inner-layer vertices cross the outer layer with
+2.0.0, against 35 in the control run and 49 with 1.0.0; the deepest is 34.76 mm (control 35.04 mm). 27 crossings are
+common to the control run and 2.0.0. 2.0.0 adds 14, by the body's dominant bone under them: `upperleg01.L` 4,
+`upperleg01.R` 3, `spine04` 3, `pelvis.R` 2, `upperleg02.R` 1, `spine05` 1; 11 of the 14 were also added by 1.0.0. It
+removes 8 of the control run's: `upperleg01.L` 5, `lowerleg01.R` 2, `upperleg02.R` 1. The cause is the one found in
+Part III: `skin-contact` flattens the thigh and the belly where they meet (correction there up to 24.78 mm at the
+pelvis and 25.29 mm at the legs), and the two-layer suit's fit, computed per pose by Part II, leaves the inner layer
+crossing the outer one over the moved skin. G04 (particles confined by the body) reports 17 in the control run, 2 with
+1.0.0, none with 2.0.0.
+
+**Not fixed, and why.** The failure was 2.07 % before any correction (Part II's own result) and is a layer-fit limit of
+the garment engine. Reducing the correction at the hip would lower it, and rebuilding Part II's fitting would address
+it; the Part IV brief forbids both ("Do not optimize H1 by simply reducing the corrective strength"; "Do not rebuild
+Part II's garment engine"). The threshold stays 2 %. Status: a pre-existing Part II failure, made worse by the
+correction (2.07 → 2.42 %), less than in Part III (2.90 %).
+
+### Foot anchoring re-run (I5)
+
+Part III did not re-run the foot anchoring, arguing only that the correction on the feet is 0.00 mm. Part IV re-ran it
+on the four bodies of the Part II record and compared run by run:
+
+```
+npm run physics -- feet output/_characters/e2e-01-standard/221b1c90684ef97d output/_characters/e2e-01-standard-field/0c76373d10c17bf7 output/_characters/e2e-02-tall-heavy/5447aa750a8690c1 output/_characters/e2e-03-senior-petite/6e3157821739d8bd --write docs/deformation/benchmarks/feet-part4.json
+```
+
+All 16 runs have the state hash and fingerprint of `docs/physics/benchmarks/feet.json`; only the wall-clock times
+differ. This is expected: the foot anchoring builds its proxies from the skeleton and the body's girths, not from skin
+positions, so no skin corrective can reach it, and the correction on the feet is 0.00 mm in every gate pose anyway. The
+motion engine's planted-foot checks (foot slide, drift, penetration) are separate and documented in
+[../motion/README.md](../motion/README.md).
+
 ## What this is and is not
 
 - It is the Part II gate on corrected skin for the five dressed exports of Part II, computed with the garment engine in
   validation mode. It is not a Blender re-export of dressed characters with corrected bodies (ADR-021 explains why).
 - The corrected body was not wired into the garment engine's defaults, and no registry entry was rewritten: the
   registry is still the baseline of Part II.
-- Equipment is checked by G10/G11 on the two e2e-01 characters that carry equipment; foot anchoring is not re-run,
-  because the feet do not move.
+- Equipment is checked by G10/G11 on the two e2e-01 characters that carry equipment; foot anchoring was not re-run in
+  Part III, because the feet do not move, and was re-run in Part IV with bit-identical results (above).
 - Determinism here means G13 (two solves in one process) and the control run's equal fingerprints. Repeatability across
   machines is NOT VERIFIED ([CACHE.md](CACHE.md)).
 - The vertex localisation of failure 1 was done once, by reading the two garment result files named above with a short

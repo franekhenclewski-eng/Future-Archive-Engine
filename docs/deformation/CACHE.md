@@ -47,7 +47,7 @@ positions and faces of the export's generated body and the export's labels, and 
 | input | value today | from |
 | --- | --- | --- |
 | `contract` | `fae.deformation/1` | `DEFORMATION_CONTRACT` (`contracts.ts`) |
-| `engine` | `0.1.0` | `manifest.version` (`manifest.ts`) |
+| `engine` | `0.2.0` | `manifest.version` (`manifest.ts`) |
 | `skinning.mode` | `linear`, `dual-quaternion` or `hybrid` | the configuration |
 | `skinning.version` | `1.0.0` | `SKINNING_VERSION` (`fingerprint.ts`) |
 | `skinning.hybridByPart`, `skinning.hybridDefault` | the hybrid weights | the configuration |
@@ -91,7 +91,7 @@ a file round trip, and a model that cannot be evaluated is refused".
 | --- | --- |
 | the rest of the rig export: the reference body, Blender's DQS and LBS positions, the C10 numbers, `rigWorld`, the geometry hashes | none for the store: the deformation does not read them |
 | the corrective's default option values | covered only by the corrective's version (above) |
-| the manifest's `contract` field (`1.0.0`) | changing it alone changes no fingerprint; the data contract `fae.deformation/1` is hashed instead |
+| the manifest's `contract` field (`1.1.0`) | changing it alone changes no fingerprint; the data contract `fae.deformation/1` is hashed instead |
 | the source code | a code change that bumps none of the versions in the configuration fingerprint changes no fingerprint |
 | per-corrective timings (`ms`) and diagnostics | none: they are outputs |
 
@@ -170,8 +170,8 @@ More rules:
 Test "a run stores its result by fingerprint, reads it back with its diagnostics, and ignores a stale or broken file"
 (`tests/deformation-engine.test.ts`):
 
-- the first run (one pose, the default stack) is computed; the stored `deformation.json` lists `tension-relax@1.0.0`
-  and `skin-contact@1.0.0` for that pose, and the skin-contact diagnostics include `pairsBefore`;
+- the first run (one pose, the default stack) is computed; the stored `deformation.json` lists `tension-relax@2.0.0`
+  and `skin-contact@2.0.0` for that pose (1.0.0 before Part IV), and the skin-contact diagnostics include `pairsBefore`;
 - a second run with the same inputs is reused, with the same positions and the same skin-contact diagnostics;
 - another configuration in the same directory is computed (another fingerprint);
 - a `deformation.json` with `schema: "old"` is ignored and the run is computed again.
@@ -182,13 +182,16 @@ The test does not cover broken JSON, a missing `positions.bin` or a `positions.b
 
 | constant | value | file | role |
 | --- | --- | --- | --- |
-| manifest `version` | 0.1.0 | `src/engines/deformation/manifest.ts` | in every configuration fingerprint; also the `engine` field of `deformation.json` (`deformation@0.1.0`) |
-| manifest `contract` | 1.0.0 | `src/engines/deformation/manifest.ts` | in no fingerprint |
+| manifest `version` | 0.2.0 (0.1.0 in Part III) | `src/engines/deformation/manifest.ts` | in every configuration fingerprint; also the `engine` field of `deformation.json` (`deformation@0.2.0`) |
+| manifest `contract` | 1.1.0 (adds the optional `body` field) | `src/engines/deformation/manifest.ts` | in no fingerprint |
 | `DEFORMATION_CONTRACT` | `fae.deformation/1` | `contracts.ts` | in every configuration fingerprint |
 | `DEFORMATION_OUTPUT_SCHEMA` | `fae.deformation.output/1` | `contracts.ts` | checked on reuse |
 | `SKINNING_VERSION` | 1.0.0 | `fingerprint.ts` | in every configuration fingerprint |
-| `TENSION_RELAX_VERSION` | 1.0.0 | `correctives/tension-relax.ts` | in the configuration fingerprint when the corrective is enabled |
-| `CONTACT_VERSION` | 1.0.0 | `correctives/contact.ts` | the same |
+| `TENSION_RELAX2_VERSION` | 2.0.0 (default) | `correctives/tension-relax2.ts` | in the configuration fingerprint when the corrective is enabled |
+| `CONTACT2_VERSION` | 2.0.0 (default) | `correctives/contact2.ts` | the same |
+| `TENSION_RELAX_VERSION` | 1.0.0 (selectable) | `correctives/tension-relax.ts` | the same |
+| `CONTACT_VERSION` | 1.0.0 (selectable) | `correctives/contact.ts` | the same |
+| `JOINT_VOLUME_VERSION` | 1.0.0 (opt-in) | `correctives/joint-volume.ts` | the same |
 | `POSE_SPACE_VERSION` | 1.0.0 | `correctives/pose-space.ts` | the same |
 | `RIG_EXPORT_SCHEMA` | `fae.deformation.rig-export/1` | `rig-export.ts` | in no fingerprint |
 | `POSE_SPACE_SCHEMA` | `fae.deformation.pose-space/1` | `correctives/pose-space.ts` | in no fingerprint |

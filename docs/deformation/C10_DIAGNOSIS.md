@@ -171,3 +171,21 @@ part (the right leg) has a much smaller ratio at the hip crease (about 0.17), so
   failures above.
 - C10 counts pairs and extreme ratios. It does not see area, depth or how a corrected surface looks; renders of the
   corrected bodies are in [SKINNING_BENCHMARK.md](SKINNING_BENCHMARK.md).
+
+## 5. Part IV: the 2.0.0 correctives
+
+Sections 1–4 are the Part III record and are unchanged. Part IV made `tension-relax` and `skin-contact` 2.0.0 the
+validation default ([ADR-026](adr/ADR-026-continuous-correctives.md)) and re-ran both measures; the rule, thresholds,
+poses, reference bodies and stored results are still unchanged.
+
+| measure | DQS only | 1.0.0 (Part III) | 2.0.0 (Part IV) |
+| --- | --- | --- | --- |
+| Blender, three e2e bodies (of 72) | 56 | 72 | **71** |
+| mirror, 16 rig exports (of 384) | 326 | 382 | 379 |
+
+The authoritative failure is e2e-03 `P0`: 560 new pairs against the reference's 559, all inside the hands. 2.0.0
+leaves pairs inside one hand to skinning (for temporal continuity, [TEMPORAL.md](TEMPORAL.md) §8.5), so the margin
+became the one §3 above warned about ("could go either way by a pair in Blender"), and it went the wrong way. The
+mirror, which counts that reference as 560, reports a pass: for this check the mirror is not a substitute for Blender.
+Per-body numbers, the three mirror losses and the zero margins are in [TEMPORAL.md](TEMPORAL.md) §8.5; data:
+`benchmarks/c10-part4.json`.

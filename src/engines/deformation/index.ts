@@ -81,6 +81,7 @@ export {
   faceRotations,
   hybridAlpha,
   prepareBody,
+  assertSupported,
   resolvedOptions,
   skinPose,
   type CorrectiveContext,
@@ -89,4 +90,30 @@ export {
 } from './deform.js';
 export { bodyFromExport, modelFingerprints, runDeformation, runFingerprint, type DeformationRun } from './run.js';
 /** Benchmarks and measurements run by the CLI (src/cli/deformation.ts); not used by any production path. */
-export { benchSkinning, interpolatePose, jumpProbe, perfScaling, psdExperiment, seededRandom, subdivideBody, temporalSequence, trainingGrid } from './experiments.js';
+export { benchSkinning, interpolatePose, jointBench, jointBenchStacks, jumpProbe, perfScaling, psdExperiment, seededRandom, subdivideBody, temporalSequence, trainingGrid } from './experiments.js';
+export {
+  MAKEHUMAN_BONE_PATTERN,
+  MEASURED_BODY_RANGE,
+  MEASURED_RANGE_SLACK,
+  bodyMeasures,
+  bodySupport,
+  hierarchyProblems,
+  isMakeHumanBone,
+  unsupportedReason,
+  type BodyMeasures,
+  type BodySupport,
+} from './support.js';
+export {
+  DEFAULT_JOINT_VOLUME,
+  JOINT_REGIONS,
+  JOINT_VOLUME_ID,
+  JOINT_VOLUME_VERSION,
+  jointPatchData,
+  jointVolume,
+  vertexNormals,
+  volumeAbout,
+  type JointPatchData,
+  type JointRegion,
+  type JointVolumeOptions,
+  type JointVolumeResult,
+} from './correctives/joint-volume.js';

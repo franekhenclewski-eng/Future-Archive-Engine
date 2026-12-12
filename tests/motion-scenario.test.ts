@@ -118,6 +118,14 @@ describe('cup scenario: determinism', () => {
     nudged.frames[200].local[5][1] += 1e-12;
     expect(trackHash(nudged)).not.toBe(trackHash(r.track));
   });
+
+  it('the reference track is bit-identical to the one recorded on the development machine (cross-machine evidence)', { timeout: 120_000 }, () => {
+    // recorded on the development container (x86-64, Node 22); CI runs this on a GitHub Actions runner, so a pass there
+    // shows the same bits on a second machine with the same Node major version. If it fails, the track is
+    // machine-dependent: record that (docs/motion/README.md) instead of updating the hash.
+    const { r } = run('reference', referenceCupSpec());
+    expect(trackHash(r.track)).toBe('c55e1ecc199944e7534d35c6');
+  });
 });
 
 describe('cup scenario: cache key', () => {

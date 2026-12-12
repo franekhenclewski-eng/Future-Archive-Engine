@@ -3,6 +3,38 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
+
+Validation only: the new motion engine and the deformation engine both default to `disabled`; no production stage,
+approved project or ARCHIVE 001–003 uses them (`PRODUCTION_STAGES_USE_MOTION` and
+`PRODUCTION_STAGES_USE_DEFORMATION` are false). Production skinning is unchanged (LBS in Three.js; DQS not enabled
+globally); no production-wide corrective. The character engine, its C10 rule and thresholds, the historical records
+and the generator's C10 verdict, the physics engine and `docs/physics/benchmarks/garment-regressions.json` are
+unchanged. Part III is not accepted. No new dependency.
+
+- New engine `motion` 0.1.0 (contract 1.0.0), `src/engines/motion/`: skeleton identity and joint-mapping checks,
+  anatomical joint frames and limits, blending and layers, retargeting, root motion, locomotion with planted feet,
+  two-bone IK, centre of mass and support, a grasp lifecycle over the character engine's grasp solver, interaction
+  primitives, 15 deterministic motion QC checks (most thresholds provisional), conservative recovery, the
+  `fae.motion.track/1` contract and a reference scenario (walk, pick up a cup, carry, set down, return): 3 runs, 16 of
+  16 stages each, 0 QC findings after recovery. CLI `npm run motion`. Documentation: docs/motion/README.md,
+  docs/motion/INTERACTION.md, docs/engines/motion.md.
+- Deformation engine 0.2.0 (contract 1.1.0): `tension-relax` 2.0.0 and `skin-contact` 2.0.0 without yes-or-no
+  decisions are the validation default (1.0.0 stays selectable; ADR-026). Same 12 sequences: largest change per frame
+  21.98 → 9.95 mm, 99th percentile 18.14 → 3.68 mm, largest correction 25.59 → 25.29 mm (strength not reduced);
+  0.80 mm worst sub-step at 1/64 of a frame (docs/deformation/TEMPORAL.md §8). Pairs inside one hand are no longer
+  corrected.
+- C10 with 2.0.0: mirror 379 of 384 (1.0.0: 382); Blender's authoritative measure 71 of 72 on the three e2e bodies
+  (1.0.0: 72): e2e-03 `P0` fails by one finger pair, which the mirror does not see (docs/deformation/C10_DIAGNOSIS.md §5).
+- Part II gate with 2.0.0: C5 90 of 91; e2e-03 `reach` now passes, e2e-02 `sit` layer 2.42 % still fails (registry
+  2.07 %, 1.0.0 2.90 %); foot anchoring re-run 16 of 16 identical to Part II (docs/deformation/PART2_INTEGRATION.md).
+- `joint-volume` 1.0.0 (opt-in, not default: breaks three C10 `overhead` checks), rig and body support checks that
+  refuse a corrective which cannot run (contract 1.1.0 `body` field), a faster triangle broad phase (about 300 → 55 ms
+  per call, identical output). ADR-027.
+- Determinism: bit-identical on one machine; hashes of 2.0.0 fixtures and of the motion reference track are pinned in
+  tests (`tests/deformation-temporal.test.ts`, `tests/motion-scenario.test.ts`) so CI checks them on a second machine.
+- Part IV follow-up statuses are in docs/deformation/PART3_ACCEPTANCE_CHECKLIST.md ("Part IV follow-up").
+
 ## 0.14.0 — Stage III Part III: character deformation engine (unreleased)
 
 Opt-in: the new deformation engine's run modes default to `disabled`; no production stage, approved project,

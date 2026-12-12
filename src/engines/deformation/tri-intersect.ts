@@ -84,6 +84,7 @@ export function selfIntersectingPairs(X: ArrayLike<number>, tris: ArrayLike<numb
   const hi = new Float64Array(nt * 3);
   let sizeSum = 0;
   const gmin = [Infinity, Infinity, Infinity];
+  const gmax = [-Infinity, -Infinity, -Infinity];
   for (let t = 0; t < nt; t++) {
     for (let k = 0; k < 3; k++) {
       let mn = Infinity,
@@ -97,36 +98,47 @@ export function selfIntersectingPairs(X: ArrayLike<number>, tris: ArrayLike<numb
       hi[t * 3 + k] = mx;
       sizeSum += mx - mn;
       if (mn < gmin[k]) gmin[k] = mn;
+      if (mx > gmax[k]) gmax[k] = mx;
     }
   }
   const cell = Math.max((sizeSum / Math.max(nt * 3, 1)) * 2, 1e-9);
-  const grid = new Map<string, number[]>();
-  const key = (i: number, j: number, k: number): string => `${i},${j},${k}`;
-  const lowCell = (t: number, k: number): number => Math.floor((lo[t * 3 + k] - gmin[k]) / cell);
-  const highCell = (t: number, k: number): number => Math.floor((hi[t * 3 + k] - gmin[k]) / cell);
+  // integer cell ranges per triangle; a cell's key is a number (i + nx·(j + ny·k)), not a string (Part IV: the string
+  // keys and a set of seen pairs took most of skin-contact's time, docs/deformation/PERFORMANCE.md "Part IV")
+  const cLo = new Int32Array(nt * 3),
+    cHi = new Int32Array(nt * 3);
+  for (let t = 0; t < nt; t++)
+    for (let k = 0; k < 3; k++) {
+      cLo[t * 3 + k] = Math.floor((lo[t * 3 + k] - gmin[k]) / cell);
+      cHi[t * 3 + k] = Math.floor((hi[t * 3 + k] - gmin[k]) / cell);
+    }
+  const nx = nt ? Math.floor((gmax[0] - gmin[0]) / cell) + 1 : 1,
+    ny = nt ? Math.floor((gmax[1] - gmin[1]) / cell) + 1 : 1;
+  const grid = new Map<number, number[]>();
   for (let t = 0; t < nt; t++) {
-    for (let i = lowCell(t, 0); i <= highCell(t, 0); i++)
-      for (let j = lowCell(t, 1); j <= highCell(t, 1); j++)
-        for (let k = lowCell(t, 2); k <= highCell(t, 2); k++) {
-          const kk = key(i, j, k);
+    for (let i = cLo[t * 3]; i <= cHi[t * 3]; i++)
+      for (let j = cLo[t * 3 + 1]; j <= cHi[t * 3 + 1]; j++)
+        for (let k = cLo[t * 3 + 2]; k <= cHi[t * 3 + 2]; k++) {
+          const kk = i + nx * (j + ny * k);
           const list = grid.get(kk);
           if (list) list.push(t);
           else grid.set(kk, [t]);
         }
   }
-  const seen = new Set<number>();
   const out: Array<[number, number]> = [];
-  for (const list of grid.values()) {
+  for (const [kk, list] of grid) {
+    const ci = kk % nx,
+      cj = Math.floor(kk / nx) % ny,
+      ck = Math.floor(kk / (nx * ny));
     for (let p = 0; p < list.length; p++) {
       const a = list[p];
       for (let q = p + 1; q < list.length; q++) {
         const b = list[q];
         if (only && !only[a] && !only[b]) continue;
+        // test a pair once: in the cell holding the low corner of the overlap of its two cell ranges (both triangles
+        // cover that cell), instead of keeping a set of pairs seen
+        if (Math.max(cLo[a * 3], cLo[b * 3]) !== ci || Math.max(cLo[a * 3 + 1], cLo[b * 3 + 1]) !== cj || Math.max(cLo[a * 3 + 2], cLo[b * 3 + 2]) !== ck) continue;
         const i = a < b ? a : b,
           j = a < b ? b : a;
-        const pairKey = i * nt + j;
-        if (seen.has(pairKey)) continue;
-        seen.add(pairKey);
         let overlap = true;
         for (let k = 0; k < 3 && overlap; k++) if (lo[i * 3 + k] > hi[j * 3 + k] || lo[j * 3 + k] > hi[i * 3 + k]) overlap = false;
         if (!overlap) continue;

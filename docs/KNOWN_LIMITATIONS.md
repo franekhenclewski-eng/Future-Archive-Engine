@@ -157,7 +157,21 @@ C10 remain technical failures; C7, C11 and C15 are not accepted. Measurements:
 - **Results do not survive the container.** Garment results and dressed exports live under `output/`; a new container
   solves again, and the re-run tests on real exports are SKIPPED without them (as in CI).
 
-## Deformation engine (Stage III Part III, opt-in)
+## Deformation engine (Stage III Parts III–IV, opt-in)
+
+**Part IV update.** Several items below are the Part III record. Since Part IV (engine 0.2.0): the default correctives
+are continuous in the pose (largest change per frame 21.98 → 9.95 mm, 0.80 mm at 1/64 of a frame on the worst step;
+steep local ramps remain; [deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8); finger-to-finger contacts are no
+longer corrected at all; C10 in the mirror 379 of 384 (one new fold on bench-05 `reach` at `neck01`) and in Blender 71 of 72 (e2e-03 `P0`
+fails by one finger pair; Part III passed all 72); C5 e2e-02 `sit`
+layer 2.42 % (still failing), e2e-03 `reach` now passes ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md));
+`skin-contact` takes 0.55–0.72 s per pose; rigs with other bone names and invalid hierarchies are refused, and bodies
+outside the measured range are reported NOT VERIFIED ([deformation/MORPHOLOGY.md](deformation/MORPHOLOGY.md) §5); foot
+anchoring re-run, bit-identical. Still open: joint correction in the default stack (`joint-volume` is opt-in because it
+breaks three C10 checks in `overhead`), the hip volume lost to contact flattening, cross-machine determinism beyond
+the CI evidence in TEMPORAL.md §8.4.
+
+**Part III record:**
 
 The deformation engine is opt-in and disabled by default. No production render, approved project, ARCHIVE 001–003 or
 character-generation workflow calls it, so none of the items below affects a delivered film. Production skinning is
@@ -188,3 +202,20 @@ unchanged). Documentation: [deformation/README.md](deformation/README.md).
   corrected body (the correction is 0.00 mm on both feet in every pose).
 - **Results do not survive the container.** Rig exports and results live under `output/`; the tests on real rig
   exports are SKIPPED without them (as in CI).
+
+## Motion engine (Stage III Part IV, validation only)
+
+The motion engine is validation only and disabled by default; no production stage, approved project or ARCHIVE
+001–003 uses it ([motion/README.md](motion/README.md)).
+
+- **Procedural motion only.** No motion capture or reference data; gaits and timings are procedural, and most motion QC
+  thresholds are provisional engineering values (`MOTION_QC_PROVISIONAL`), not calibrated against measured human
+  motion.
+- **No dynamics.** Balance is a static support-polygon check; grip forces are a friction estimate. Nothing in the
+  reference scenario is physically simulated.
+- **Primitives.** Pick, place and carry run end to end in the reference scenario; pass, push, pull, support, door,
+  drawer, button and lean are foundations without a scenario.
+- **Skeleton only.** The tracks and contact sheets are skeletons; skinned, deformed and dressed bodies driven by a
+  track are renderer integration (Part VI). The deformation engine has not been run on motion-engine tracks.
+- **Determinism.** Bit-identical on one machine; across machines see
+  [deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.4 (CI evidence for the reference track only).

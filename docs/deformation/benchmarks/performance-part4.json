@@ -1,0 +1,452 @@
+[
+ {
+  "id": "e2e-01-standard",
+  "vertices": 13380,
+  "polygons": 13378,
+  "bones": 163,
+  "maxInfluences": 9,
+  "repeats": 3,
+  "prepareMs": 153.4,
+  "memoryMb": {
+   "prepareHeap": 11.6,
+   "prepareArrayBuffers": -8.9,
+   "afterPosesRss": 425.8
+  },
+  "perPose": [
+   {
+    "pose": "P0",
+    "skinningMs": {
+     "linear": 6.07,
+     "dual-quaternion": 4.5
+    },
+    "stackMs": {
+     "skinning only": 4.62,
+     "tension-relax": 109.63,
+     "skin-contact": 703.15,
+     "tension-relax + skin-contact (default)": 647.22
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 37.2,
+      "moved": 88
+     },
+     {
+      "id": "skin-contact",
+      "ms": 592.1,
+      "moved": 92
+     }
+    ]
+   },
+   {
+    "pose": "sit",
+    "skinningMs": {
+     "linear": 5.45,
+     "dual-quaternion": 3.83
+    },
+    "stackMs": {
+     "skinning only": 3.35,
+     "tension-relax": 57.29,
+     "skin-contact": 625.65,
+     "tension-relax + skin-contact (default)": 722.32
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 64.9,
+      "moved": 422
+     },
+     {
+      "id": "skin-contact",
+      "ms": 753,
+      "moved": 314
+     }
+    ]
+   },
+   {
+    "pose": "overhead",
+    "skinningMs": {
+     "linear": 4.95,
+     "dual-quaternion": 4.23
+    },
+    "stackMs": {
+     "skinning only": 4.21,
+     "tension-relax": 35.22,
+     "skin-contact": 716.99,
+     "tension-relax + skin-contact (default)": 692.24
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 47.2,
+      "moved": 0
+     },
+     {
+      "id": "skin-contact",
+      "ms": 642,
+      "moved": 41
+     }
+    ]
+   }
+  ],
+  "density": [
+   {
+    "level": 0,
+    "vertices": 13380,
+    "polygons": 13378,
+    "skinningMs": 3.83,
+    "stackMs": 722.32,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 64.9,
+      "moved": 422
+     },
+     {
+      "id": "skin-contact",
+      "ms": 753,
+      "moved": 314
+     }
+    ]
+   },
+   {
+    "level": 1,
+    "vertices": 53514,
+    "polygons": 53512,
+    "prepareMs": 480.1,
+    "skinningMs": 15.82,
+    "stackMs": 2305,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 321,
+      "moved": 1323,
+      "activeVertices": 1323,
+      "violations": 24,
+      "worstLogExcess": 0.0007257383588653923
+     },
+     {
+      "id": "skin-contact",
+      "ms": 1969.2,
+      "moved": 406,
+      "pairsBefore": 132,
+      "pairsAfter": 38,
+      "pairsByIteration": [
+       132,
+       84,
+       78,
+       72,
+       32,
+       34,
+       42,
+       46
+      ],
+      "guarded": 72,
+      "held": 0,
+      "newFolds": 4
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "e2e-02-tall-heavy",
+  "vertices": 13380,
+  "polygons": 13378,
+  "bones": 163,
+  "maxInfluences": 9,
+  "repeats": 3,
+  "prepareMs": 129,
+  "memoryMb": {
+   "prepareHeap": 10.3,
+   "prepareArrayBuffers": -10.4,
+   "afterPosesRss": 444.3
+  },
+  "perPose": [
+   {
+    "pose": "P0",
+    "skinningMs": {
+     "linear": 4.35,
+     "dual-quaternion": 7.66
+    },
+    "stackMs": {
+     "skinning only": 4.3,
+     "tension-relax": 49.68,
+     "skin-contact": 597.03,
+     "tension-relax + skin-contact (default)": 597.24
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 53.9,
+      "moved": 130
+     },
+     {
+      "id": "skin-contact",
+      "ms": 536.4,
+      "moved": 136
+     }
+    ]
+   },
+   {
+    "pose": "sit",
+    "skinningMs": {
+     "linear": 3.74,
+     "dual-quaternion": 3.52
+    },
+    "stackMs": {
+     "skinning only": 3.72,
+     "tension-relax": 36.54,
+     "skin-contact": 556.57,
+     "tension-relax + skin-contact (default)": 621.51
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 54.1,
+      "moved": 424
+     },
+     {
+      "id": "skin-contact",
+      "ms": 523.4,
+      "moved": 274
+     }
+    ]
+   },
+   {
+    "pose": "overhead",
+    "skinningMs": {
+     "linear": 3.94,
+     "dual-quaternion": 3.72
+    },
+    "stackMs": {
+     "skinning only": 4.2,
+     "tension-relax": 28.05,
+     "skin-contact": 577.78,
+     "tension-relax + skin-contact (default)": 592.45
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 31.6,
+      "moved": 0
+     },
+     {
+      "id": "skin-contact",
+      "ms": 546.1,
+      "moved": 0
+     }
+    ]
+   }
+  ],
+  "density": [
+   {
+    "level": 0,
+    "vertices": 13380,
+    "polygons": 13378,
+    "skinningMs": 3.52,
+    "stackMs": 621.51,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 54.1,
+      "moved": 424
+     },
+     {
+      "id": "skin-contact",
+      "ms": 523.4,
+      "moved": 274
+     }
+    ]
+   },
+   {
+    "level": 1,
+    "vertices": 53514,
+    "polygons": 53512,
+    "prepareMs": 477.1,
+    "skinningMs": 19.42,
+    "stackMs": 2406.7,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 134.4,
+      "moved": 1399,
+      "activeVertices": 1399,
+      "violations": 33,
+      "worstLogExcess": 0.0007038504601529836
+     },
+     {
+      "id": "skin-contact",
+      "ms": 2251.3,
+      "moved": 613,
+      "pairsBefore": 204,
+      "pairsAfter": 98,
+      "pairsByIteration": [
+       204,
+       150,
+       130,
+       108,
+       118,
+       120,
+       128,
+       102
+      ],
+      "guarded": 148,
+      "held": 0,
+      "newFolds": 8
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "e2e-03-senior-petite",
+  "vertices": 13380,
+  "polygons": 13378,
+  "bones": 163,
+  "maxInfluences": 9,
+  "repeats": 3,
+  "prepareMs": 110.4,
+  "memoryMb": {
+   "prepareHeap": 8.5,
+   "prepareArrayBuffers": -10.4,
+   "afterPosesRss": 462.7
+  },
+  "perPose": [
+   {
+    "pose": "P0",
+    "skinningMs": {
+     "linear": 3.46,
+     "dual-quaternion": 3.59
+    },
+    "stackMs": {
+     "skinning only": 4.93,
+     "tension-relax": 30.42,
+     "skin-contact": 670.3,
+     "tension-relax + skin-contact (default)": 687
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 31.8,
+      "moved": 88
+     },
+     {
+      "id": "skin-contact",
+      "ms": 647.4,
+      "moved": 264
+     }
+    ]
+   },
+   {
+    "pose": "sit",
+    "skinningMs": {
+     "linear": 3.5,
+     "dual-quaternion": 8.12
+    },
+    "stackMs": {
+     "skinning only": 3.44,
+     "tension-relax": 38.19,
+     "skin-contact": 596.21,
+     "tension-relax + skin-contact (default)": 604.4
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 73.6,
+      "moved": 412
+     },
+     {
+      "id": "skin-contact",
+      "ms": 527.8,
+      "moved": 376
+     }
+    ]
+   },
+   {
+    "pose": "overhead",
+    "skinningMs": {
+     "linear": 3.29,
+     "dual-quaternion": 3.28
+    },
+    "stackMs": {
+     "skinning only": 3.37,
+     "tension-relax": 27.42,
+     "skin-contact": 544.59,
+     "tension-relax + skin-contact (default)": 576.72
+    },
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 40.8,
+      "moved": 0
+     },
+     {
+      "id": "skin-contact",
+      "ms": 517.5,
+      "moved": 120
+     }
+    ]
+   }
+  ],
+  "density": [
+   {
+    "level": 0,
+    "vertices": 13380,
+    "polygons": 13378,
+    "skinningMs": 8.12,
+    "stackMs": 604.4,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 73.6,
+      "moved": 412
+     },
+     {
+      "id": "skin-contact",
+      "ms": 527.8,
+      "moved": 376
+     }
+    ]
+   },
+   {
+    "level": 1,
+    "vertices": 53514,
+    "polygons": 53512,
+    "prepareMs": 422.8,
+    "skinningMs": 15.61,
+    "stackMs": 2292.4,
+    "correctives": [
+     {
+      "id": "tension-relax",
+      "ms": 174.7,
+      "moved": 1275,
+      "activeVertices": 1275,
+      "violations": 14,
+      "worstLogExcess": 0.000025308158981711404
+     },
+     {
+      "id": "skin-contact",
+      "ms": 2100.7,
+      "moved": 842,
+      "pairsBefore": 298,
+      "pairsAfter": 54,
+      "pairsByIteration": [
+       298,
+       256,
+       206,
+       148,
+       114,
+       94,
+       54,
+       54
+      ],
+      "guarded": 80,
+      "held": 0,
+      "newFolds": 8
+     }
+    ]
+   }
+  ]
+ }
+]

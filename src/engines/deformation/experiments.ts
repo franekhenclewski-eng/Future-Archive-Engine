@@ -13,7 +13,8 @@ import { bodyFromExport } from './run.js';
 import type { RigExport } from './rig-export.js';
 import { SKINNING_MODES, type SkinRig } from './skinning.js';
 import { evaluatePoseSpace, trainPoseSpace, DEFAULT_POSE_SPACE_TRAINING, type PoseSpaceModel, type PoseSpaceRegionSpec, type TrainingSample } from './correctives/pose-space.js';
-import type { DeformationConfigInput } from './contracts.js';
+import type { CorrectiveSpec, DeformationConfigInput } from './contracts.js';
+import { JOINT_REGIONS, JOINT_VOLUME_ID, JOINT_VOLUME_VERSION, jointPatchData, volumeAbout } from './correctives/joint-volume.js';
 
 const POSES = ['P0', 'stand', 'walk', 'sit', 'reach', 'overhead'];
 
@@ -775,4 +776,75 @@ export function perfScaling(id: string, ex: RigExport, log: Log, repeats = 3, po
     perPose,
     density,
   };
+}
+
+/** The two stacks the joint benchmark compares: the default, and the default with joint-volume before skin-contact. */
+export function jointBenchStacks(): Array<{ name: string; correctives: CorrectiveSpec[] }> {
+  const d = DEFAULT_CORRECTIVES.map((c) => ({ ...c, options: { ...c.options } }));
+  const jv: CorrectiveSpec = { id: JOINT_VOLUME_ID, version: JOINT_VOLUME_VERSION, enabled: true, options: {} };
+  return [
+    { name: 'dqs', correctives: [] },
+    { name: 'dqs+default', correctives: d },
+    { name: 'dqs+joint-volume', correctives: [d[0], jv, ...d.slice(1)] },
+    { name: 'dqs+joint-volume-0.9', correctives: [d[0], { ...jv, options: { gain: 0.9 } }, ...d.slice(1)] },
+  ];
+}
+
+/**
+ * Joint benchmark (Stage III Part IV, D4/E1): per stack, the C10 checks of the six poses (mirror, production rule) and
+ * the volume change of every joint patch (JOINT_REGIONS, both sides), worst per joint over the poses.
+ */
+export function jointBench(id: string, ex: RigExport, log: Log, stacks = jointBenchStacks()): Record<string, unknown> {
+  const body = bodyFromExport(ex);
+  const prepared = prepareBody(body);
+  const G = ex.generated;
+  const ref = referenceMeasures(ex);
+  const topo = c10Topology(G.faces, ex.labels, G.bind);
+  const index = new Map(G.rig.bones.map((n, i) => [n, i] as [string, number]));
+  const { patches } = jointPatchData(
+    { faces: G.faces, faceBone: prepared.faceBone, bones: G.rig.bones, rest: G.rig.rest, bind: G.bind, weights: G.weights },
+    JOINT_REGIONS.map((r) => r.joint),
+  );
+  const rows = stacks.map(({ name, correctives }) => {
+    const config = deformationConfig({ correctives });
+    let pass = 0;
+    let ms = 0;
+    const fails: string[] = [];
+    const worst: Record<string, { pose: string; change: number }> = {};
+    const poses: Record<string, unknown> = {};
+    for (const p of POSES) {
+      const B = G.poses[p].boneMatrices;
+      const d = deformPose(prepared, config, { name: p, boneMatrices: B });
+      ms += d.correctives.reduce((s, c) => s + c.ms, 0);
+      const m = measureC10Pose(topo, d.positions, G.rig.rest, B, index);
+      const c = c10Pass(m, ref[p]);
+      pass += count(c);
+      for (const [k, v] of Object.entries(c)) if (!v) fails.push(`${p}.${k}`);
+      const joints: Record<string, number> = {};
+      for (const j of patches) {
+        const change = volumeAbout(d.positions, j.tris, B[j.centre * 16 + 3], B[j.centre * 16 + 7], B[j.centre * 16 + 11]) / j.bindVolume - 1;
+        joints[j.name] = +change.toFixed(4);
+        const key = j.name.replace(/\.[LR]$/, '');
+        if (!worst[key] || Math.abs(change) > Math.abs(worst[key].change)) worst[key] = { pose: p, change: +change.toFixed(4) };
+      }
+      poses[p] = { foldedFaces: m.foldedFaces, newIntersections: m.newIntersections, edgeMin: m.edgeStretch.min, edgeMax: m.edgeStretch.max, joints };
+    }
+    log(
+      `${id} ${name.padEnd(18)} C10 ${pass}/24${fails.length ? ` (fails ${fails.join(' ')})` : ''}  correctives ${(ms / POSES.length).toFixed(0)} ms/pose  ` +
+        Object.entries(worst)
+          .filter(([k]) => !/^finger[2-5]$/.test(k))
+          .map(([k, w]) => `${k} ${(w.change * 100).toFixed(1)}%`)
+          .join(' '),
+    );
+    return {
+      stack: name,
+      correctives: correctives.map((c) => `${c.id}@${c.version}`),
+      c10Pass: pass,
+      c10Fails: fails,
+      correctivesMsPerPose: +(ms / POSES.length).toFixed(1),
+      worstJointChange: worst,
+      poses,
+    };
+  });
+  return { id, rows };
 }

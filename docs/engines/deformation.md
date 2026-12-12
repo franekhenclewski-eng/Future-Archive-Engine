@@ -1,10 +1,12 @@
-# Deformation engine (Stage III Part III, opt-in)
+# Deformation engine (Stage III Parts III–IV, opt-in)
 
 **Purpose.** FAE's own character deformation layer for generated bodies: Blender-compatible linear and dual
 quaternion skinning on CPU, a hybrid of the two, a TypeScript mirror of the C10 deformation measures, a versioned
 corrective stack (tension relaxation, skin contact, and experimental pose-space correctives interpolated by RBF) with
 per-corrective diagnostics, out-of-range detection, deformation fingerprints, a result store and the deformation
-output contract. Full documentation: [docs/deformation/README.md](../deformation/README.md).
+output contract. Part IV made the default correctives continuous in pose (`tension-relax` 2.0.0, `skin-contact`
+2.0.0), added an opt-in joint-volume corrective and checks that refuse a body the engine was not measured on. Full
+documentation: [docs/deformation/README.md](../deformation/README.md).
 
 **Status.** Opt-in. No production stage calls it; it is registered in `src/pipeline/engines.ts` with
 `required: false`. Its run modes default to `disabled`; `production-opt-in` is refused on every path while
@@ -28,8 +30,11 @@ own output is unchanged and still fails it; the engine's corrected positions are
 | `meshTopology`, `partOfBone`, `selfIntersectingPairs`, `trianglesIntersect` | mesh topology, body parts, exact triangle intersection |
 | `localBases`, `poseFromBases`, `restBases`, `basisRotation`, `quatLog`, `quatExp`, `setBasisRotation` | forward kinematics in Blender's convention (`fk.ts`) |
 | `fitRbf`, `evalRbf`, `rbfActivations`, `nearestCenterDistance`, `cholesky` | Gaussian RBF (`rbf.ts`) |
-| `tensionRelax`, `DEFAULT_TENSION_RELAX` | corrective `tension-relax` 1.0.0 |
-| `resolveContacts`, `DEFAULT_CONTACT` | corrective `skin-contact` 1.0.0 |
+| `tensionRelax2`, `DEFAULT_TENSION_RELAX2`, `neighbourhoodLimits` | corrective `tension-relax` 2.0.0 (default): fixed neighbourhood limits and a mask-weighted projection, no guard rounds |
+| `resolveContacts2`, `DEFAULT_CONTACT2`, `trianglePenetrationDepth` | corrective `skin-contact` 2.0.0 (default): one guard, Gauss-Seidel projection, post-guard; hands ignored |
+| `tensionRelax`, `DEFAULT_TENSION_RELAX`, `resolveContacts`, `DEFAULT_CONTACT` | the 1.0.0 correctives, kept selectable by version for comparison ([TEMPORAL.md](../deformation/TEMPORAL.md)) |
+| `jointVolume`, `DEFAULT_JOINT_VOLUME`, `JOINT_REGIONS`, `volumeAbout`, `jointPatchData`, `vertexNormals` | corrective `joint-volume` 1.0.0, opt-in: restores the volume lost about a joint centre (shoulder, elbow, wrist, fingers, knee) |
+| `bodySupport`, `unsupportedReason`, `bodyMeasures`, `hierarchyProblems`, `MEASURED_BODY_RANGE`, `assertSupported` | support checks (`support.ts`): rig identity, hierarchy and the measured body range; an unsupported body is refused, never silently corrected |
 | `trainPoseSpace`, `evaluatePoseSpace`, `poseFeatures` | corrective `pose-space` 1.0.0 (experimental) |
 | `poseSpaceModelToJson`, `poseSpaceModelFromJson` | the model file: plain arrays out, a checked model back (wrong schema, version, shape or a plain `JSON.stringify` file is refused) |
 | `prepareBody`, `deformationConfig`, `deformPose`, `skinPose`, `faceRotations`, `CORRECTIVES`, `DEFAULT_CORRECTIVES` | a deformation of one pose with its diagnostics (`deform.ts`) |
@@ -38,7 +43,7 @@ own output is unchanged and still fails it; the engine's corrected positions are
 
 Experiments (`experiments.ts`, exported from `index.ts` so that the CLI reaches them through the public entry; used by
 the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRandom`, `psdExperiment`,
-`trainingGrid`, `perfScaling`, `subdivideBody`, `jumpProbe`.
+`trainingGrid`, `perfScaling`, `subdivideBody`, `jumpProbe`, `jointBench`, `jointBenchStacks`.
 
 ## Dependencies
 
@@ -58,8 +63,9 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
 - Results: `output/_deformation/<character>/runs/<mode>-<fingerprint>/` (`deformation.json`, `positions.bin`,
   `positions.json`), `latest-run.txt`; rig exports in `output/_deformation/<character>/rig/`
   ([CACHE.md](../deformation/CACHE.md)).
-- Commands: `npm run deformation -- export | run | measure | bench | temporal | jumps | perf | psd | part2 | diagnose`
-  (`src/cli/deformation.ts`).
+- Commands: `npm run deformation -- export | run | measure | bench | temporal | jumps | perf | psd | part2 | diagnose |
+  joints` (`src/cli/deformation.ts`). `--correctives` accepts any registered corrective id, so `joint-volume` can be
+  added to a run.
 
 ## Tests
 
@@ -74,12 +80,29 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   plain skinning without correctives and zero correction in the bind pose, and the pose-space model (reproduces its
   training correction, survives a file round trip bit-equal, bad files refused, model content in the fingerprint);
   synthetic geometry, no output needed.
+- `tests/deformation-temporal.test.ts` (4): the default stack ids, versions and options; on a pressed-sheet fixture
+  the largest per-step change of `skin-contact` 2.0.0 falls as the sampling gets finer while 1.0.0 keeps a jump, and
+  the same for `tension-relax` on a hinge fixture; v2 correctives are bit-for-bit repeatable.
+- `tests/deformation-joint-volume.test.ts` (7): registration (not in the default stack), patches and refusals, no
+  change at bind pose or under rigid motion, collapse restored toward the target, `loss` leaves gains alone, no
+  jump at the deadband, the per-vertex offset bound.
+- `tests/deformation-support.test.ts` (7): renamed, missing and extra bones, an invalid hierarchy, proportions
+  outside the measured range, and a run refused rather than reported as corrected.
+- `tests/deformation-broadphase.test.ts`: the grid broad phase of `selfIntersectingPairs` returns exactly the
+  brute-force pairs, with and without a vertex filter.
 - `tests/deformation-c10.test.ts` (3): on a real rig export, DQS within 0.01 mm of Blender, the C10 mirror against
   Blender's measures, and the corrected `sit` pose passing C10 with the production rule. SKIPPED where no rig export
   exists in `output/_deformation/` (CI).
 
 ## Changelog
 
+- 0.2.0 — Stage III Part IV (contract 1.1.0): `tension-relax` 2.0.0 and `skin-contact` 2.0.0 become the default
+  stack, with no discrete decision left that can switch between neighbouring poses (H1;
+  [TEMPORAL.md §8](../deformation/TEMPORAL.md)); the 1.0.0 versions remain selectable. Opt-in corrective
+  `joint-volume` 1.0.0 and the `joints` benchmark command. Support checks (rig identity, hierarchy, measured body
+  range): an unsupported body is refused with its reason, and a run output gains the optional `body` field (contract
+  1.1.0, additive). The broad phase of `selfIntersectingPairs` uses numeric grid keys and a home-cell rule instead of
+  a pair set: about 5.5× faster with identical output (`skin-contact` 0.5–0.7 s per pose instead of 3–4 s).
 - 0.1.0 — first version (Stage III Part III, contract 1.0.0): skinning (LBS, DQS with Blender's scale path,
   hybrid), rig export and Blender measure tool, C10 mirror, correctives `tension-relax` 1.0.0, `skin-contact` 1.0.0
   and `pose-space` 1.0.0 (experimental), run modes (default disabled), fingerprints and result store, output

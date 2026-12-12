@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { stableJson } from '../../core/generation/artifact.js';
 import { DEFORMATION_FRAME, DEFORMATION_OUTPUT_SCHEMA, DeformationOutputSchema, type DeformationConfig, type DeformationOutput, type PoseDeformation } from './contracts.js';
-import { deformPose, prepareBody, type DeformationBody, type PreparedBody } from './deform.js';
+import { assertSupported, deformPose, prepareBody, type DeformationBody, type PreparedBody } from './deform.js';
 import { configFingerprint, hashNumbers, poseFingerprint, sha256 } from './fingerprint.js';
 import { manifest } from './manifest.js';
 import type { RigExport } from './rig-export.js';
@@ -75,6 +75,7 @@ function outputOf(prepared: PreparedBody, config: DeformationConfig, fingerprint
     vertexIdentity: { vertexCount: prepared.body.bind.length / 3, topologyHash: prepared.identity.topology, bindHash: prepared.identity.bind, order: 'blender-generator' },
     skinning: { mode: config.skinning, weightSet: 'all', maxInfluences: prepared.body.weights.stride },
     correctives: config.correctives.filter((c) => c.enabled).map((c) => ({ id: c.id, version: c.version })),
+    body: { measures: prepared.support.measures, outsideMeasuredRange: prepared.support.outsideMeasuredRange, unknownBones: prepared.support.unknownBones },
     fingerprint,
     poses: poses.map((p) => ({
       pose: p.pose,
@@ -106,6 +107,7 @@ export function runDeformation(
   opts: { dir?: string | ((fingerprint: string) => string); cache?: boolean; models?: Record<string, PoseSpaceModel>; source?: string } = {},
 ): DeformationRun {
   const prepared = prepareBody(body);
+  assertSupported(prepared, config);
   const fingerprint = runFingerprint(prepared, config, poses, opts.models ?? {});
   const dir = typeof opts.dir === 'function' ? opts.dir(fingerprint) : opts.dir;
   const nv = body.bind.length / 3;

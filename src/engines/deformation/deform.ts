@@ -15,6 +15,7 @@ import { DeformationConfigSchema, type CorrectiveDiagnostics, type CorrectiveSpe
 import { bodyIdentity, type BodyIdentity } from './fingerprint.js';
 import { boneDualQuaternions, deformMatrices, skinDualQuaternion, skinHybrid, skinLinear, vertexRotations, type SkinRig, type SkinWeights } from './skinning.js';
 import { meshTopology, partOfBone, type BodyPart, type MeshTopology } from './topology.js';
+import { bodySupport, unsupportedReason, type BodySupport } from './support.js';
 import { selfIntersectingPairs } from './tri-intersect.js';
 import { invert4, mul4, rotation3Normalized } from './math.js';
 import { DEFAULT_TENSION_RELAX, TENSION_RELAX_ID, TENSION_RELAX_VERSION, tensionRelax, type TensionRelaxOptions } from './correctives/tension-relax.js';
@@ -22,6 +23,7 @@ import { CONTACT_ID, CONTACT_VERSION, DEFAULT_CONTACT, resolveContacts, type Con
 import { DEFAULT_TENSION_RELAX2, TENSION_RELAX2_VERSION, tensionRelax2, type TensionRelax2Options } from './correctives/tension-relax2.js';
 import { CONTACT2_VERSION, DEFAULT_CONTACT2, resolveContacts2, type Contact2Options } from './correctives/contact2.js';
 import { POSE_SPACE_ID, POSE_SPACE_VERSION, evaluatePoseSpace, type PoseSpaceModel } from './correctives/pose-space.js';
+import { DEFAULT_JOINT_VOLUME, JOINT_VOLUME_ID, JOINT_VOLUME_VERSION, jointPatchData, jointVolume, type JointPatchData, type JointVolumeOptions } from './correctives/joint-volume.js';
 
 /** A body as the engine needs it: rig, weights, bind positions, faces and each vertex's dominant bone. */
 export interface DeformationBody {
@@ -41,6 +43,8 @@ export interface PreparedBody {
   /** rig bone index of each polygon face's dominant bone (most common vertex label, ties to the alphabetically first, as C10) */
   faceBone: Int32Array;
   identity: BodyIdentity;
+  /** rig identity and measured-range check (support.ts) */
+  support: BodySupport;
 }
 
 /** Dominant bone of each face, as the C10 measure picks it. */
@@ -80,6 +84,7 @@ export function faceRotations(prepared: PreparedBody, boneMatrices: ArrayLike<nu
 export function prepareBody(body: DeformationBody): PreparedBody {
   const nv = body.bind.length / 3;
   if (body.labels.length !== nv) throw new Error(`deformation: ${body.labels.length} labels for ${nv} vertices`);
+  const support = bodySupport(body); // refuses an invalid hierarchy before anything reads the rig
   const topo = meshTopology(nv, body.faces);
   return {
     body,
@@ -88,7 +93,20 @@ export function prepareBody(body: DeformationBody): PreparedBody {
     bindPairs: new Set(selfIntersectingPairs(body.bind, topo.tris).map(([a, b]) => `${a},${b}`)),
     faceBone: faceBones(body.faces, body.labels, body.rig.bones),
     identity: bodyIdentity(body.bind, body.faces, body.weights, body.rig, body.labels),
+    support,
   };
+}
+
+/**
+ * Refuses a configuration whose enabled correctives cannot run as designed on the prepared body (support.ts). A
+ * required correction never silently does nothing: the run stops with the reason.
+ */
+export function assertSupported(prepared: PreparedBody, config: DeformationConfig): void {
+  for (const spec of config.correctives) {
+    if (!spec.enabled) continue;
+    const why = unsupportedReason(prepared.support, spec.id, resolvedOptions(spec));
+    if (why) throw new Error(`deformation: corrective "${spec.id}@${spec.version}" cannot run on this body: ${why}`);
+  }
 }
 
 /** Context a corrective runs in. */
@@ -173,6 +191,32 @@ const CONTACT_2: CorrectiveImpl = {
   },
 };
 
+/** Joint patches per prepared body and joint list (pose-independent, computed once). */
+const jointPatchCache = new WeakMap<PreparedBody, Map<string, { patches: JointPatchData[]; skipped: string[] }>>();
+function patchesFor(prepared: PreparedBody, joints: readonly string[]): { patches: JointPatchData[]; skipped: string[] } {
+  let byKey = jointPatchCache.get(prepared);
+  if (!byKey) jointPatchCache.set(prepared, (byKey = new Map()));
+  const key = joints.join(',');
+  let r = byKey.get(key);
+  if (!r) {
+    const b = prepared.body;
+    r = jointPatchData({ faces: b.faces, faceBone: prepared.faceBone, bones: b.rig.bones, rest: b.rig.rest, bind: b.bind, weights: b.weights }, joints);
+    byKey.set(key, r);
+  }
+  return r;
+}
+
+const JOINT_VOLUME_1: CorrectiveImpl = {
+  version: JOINT_VOLUME_VERSION,
+  defaults: { ...DEFAULT_JOINT_VOLUME },
+  run(ctx, input, options) {
+    const o = options as unknown as JointVolumeOptions;
+    const { patches, skipped } = patchesFor(ctx.prepared, o.joints);
+    const r = jointVolume(ctx.prepared.topo, patches, skipped, input, ctx.boneMatrices, o);
+    return { positions: r.positions, detail: { joints: r.joints.map((j) => ({ joint: j.joint, before: j.before, after: j.after, offsetM: j.offset })), skipped: r.skipped } };
+  },
+};
+
 const POSE_SPACE_1: CorrectiveImpl = {
   version: POSE_SPACE_VERSION,
   defaults: { model: '' },
@@ -200,6 +244,7 @@ export const CORRECTIVE_VERSIONS: Readonly<Record<string, Readonly<Record<string
   [TENSION_RELAX_ID]: { [TENSION_RELAX_VERSION]: TENSION_RELAX_1, [TENSION_RELAX2_VERSION]: TENSION_RELAX_2 },
   [CONTACT_ID]: { [CONTACT_VERSION]: CONTACT_1, [CONTACT2_VERSION]: CONTACT_2 },
   [POSE_SPACE_ID]: { [POSE_SPACE_VERSION]: POSE_SPACE_1 },
+  [JOINT_VOLUME_ID]: { [JOINT_VOLUME_VERSION]: JOINT_VOLUME_1 },
 };
 
 /** The newest version of each corrective. */
@@ -207,6 +252,7 @@ export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
   [TENSION_RELAX_ID]: TENSION_RELAX_2,
   [CONTACT_ID]: CONTACT_2,
   [POSE_SPACE_ID]: POSE_SPACE_1,
+  [JOINT_VOLUME_ID]: JOINT_VOLUME_1,
 };
 
 /**
@@ -286,6 +332,7 @@ export function deformPose(
   pose: { name: string; boneMatrices: ArrayLike<number> },
   models: Readonly<Record<string, PoseSpaceModel>> = {},
 ): PoseDeformation {
+  assertSupported(prepared, config);
   const { skinned, rotations } = skinPose(prepared, config, pose.boneMatrices);
   const ctx: CorrectiveContext = { prepared, boneMatrices: pose.boneMatrices, skinned, rotations, models };
   let X = skinned;

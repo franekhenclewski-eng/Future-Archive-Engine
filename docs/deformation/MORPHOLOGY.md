@@ -124,6 +124,24 @@ What lies outside: children and very small or very large adults (the correctives
 contact margin of 0.2 mm and the largest contact depth of 0.06 m, are not scaled with body size); `proportions` other
 than 0.5; strong asymmetry; another mesh or another rig.
 
+**Checked on every run since Part IV** (`src/engines/deformation/support.ts`). The table above gives the generator's
+inputs. The engine cannot see those, so it measures the body itself: height from the bind mesh, half-widths and limb
+lengths between rest bone heads, and asymmetry as the largest relative left–right difference of four limb segments.
+`MEASURED_BODY_RANGE` holds the extremes of these measures over the sixteen bodies:
+
+| measure (geometric) | measured range |
+| --- | --- |
+| `heightM` | 1.5223 – 1.9352 |
+| `shoulderHalfWidthM` | 0.1434 – 0.2378 |
+| `hipHalfWidthM` | 0.0898 – 0.1229 |
+| `upperArmM` | 0.2224 – 0.2932 |
+| `thighM` | 0.3505 – 0.4850 |
+| `asymmetry` | 0 – 0.0028 |
+
+The generator's asymmetry parameter of 0.7 on one body shows up as 0.0028 in the limbs: it shapes the surface more than
+the skeleton. A body outside a bound by more than 0.5 % (rounding of the export) runs, and its run output lists the
+measure under `body.outsideMeasuredRange`: NOT VERIFIED, not refused ([OUTPUT_CONTRACT.md](OUTPUT_CONTRACT.md)).
+
 ## 5. What the engine detects and reports (§7.2)
 
 | case | detection | report |
@@ -133,13 +151,19 @@ than 0.5; strong asymmetry; another mesh or another rig.
 | a pose-space model file that cannot be evaluated (wrong schema or version, missing hashes, wrong shapes) | `poseSpaceModelFromJson()` | the run stops with the reason |
 | a pose outside a pose-space model's training range | distance to the nearest training pose above the region's range | per pose `outOfRange` in `deformation.json`; the correction fades to zero there |
 | a body whose vertex labels are not bones of its rig | `prepareBody()` | the run stops: `not a bone of the rig` |
+| a rig hierarchy that is not a tree (parent out of range or itself, a cycle, duplicate names, wrong array lengths) | `hierarchyProblems()` in `bodySupport()` | the run stops: `deformation: invalid rig hierarchy: …` (Part IV) |
+| vertex labels that are not MakeHuman bones (a renamed rig) | `bodySupport()`, `unsupportedReason()` | `skin-contact` and `joint-volume` are refused before any pose is computed: `corrective "skin-contact@2.0.0" cannot run on this body: it groups body parts by MakeHuman bone names, …` (Part IV) |
+| none of a corrective's bones dominates a vertex (missing bones) | `unsupportedReason()` | the corrective is refused: `none of its bones (…) dominates any vertex of this body: it would do nothing` (Part IV) |
+| extra rig bones that weight no vertex | `bodySupport()` | listed in `body.unknownBones`; the run goes ahead (Part IV) |
+| proportions outside the sixteen measured bodies | `bodySupport()` | listed in `body.outsideMeasuredRange` (NOT VERIFIED); the run goes ahead (Part IV) |
 | a corrective option of the wrong kind | `resolvedOptions()` | the configuration is refused |
 | a guard that could not be held | `tension-relax` | `guardViolations` per pose (0 everywhere measured) |
 | contacts left unresolved | `skin-contact` | `pairsAfter` and `stop` per pose |
 
 Tests: "a pose with no correctives is plain skinning, and the bind pose needs no correction" (the two model refusals
 and the label refusal) and "a trained model reproduces its training correction, survives a file round trip, and a
-model that cannot be evaluated is refused" (`tests/deformation-engine.test.ts`).
+model that cannot be evaluated is refused" (`tests/deformation-engine.test.ts`); renamed, missing and extra bones,
+invalid hierarchies and unusual proportions (`tests/deformation-support.test.ts`, Part IV).
 
 Observed on real bodies as well: `temporal e2e-02-tall-heavy e2e-01-standard --psd <the e2e-02 model>` (run by
 mistake during the temporal measurement, output to a scratch path) completed on e2e-02 and stopped on e2e-01 with
@@ -152,9 +176,12 @@ trained on a body: they compute from each body's own bind shape, so a new body n
 model stores corrections per vertex of the one body it was trained on and is refused for any other body, including
 another body of the same mesh. This is why it is a per-body artefact, not a library ([POSE_SPACE.md](POSE_SPACE.md)).
 
-**Not detected.** A rig whose bone names differ from the generator's: `tension-relax` then finds none of its `bones`
-and does nothing, without an error (its `activeVertices` is 0), and `skin-contact` groups body parts by bone-name
-patterns, putting every name it does not know into the torso. Every body measured uses the generator's rig, so this is a limit of the scope, not an observed failure.
+**Not detected in Part III, detected since Part IV.** A rig whose bone names differ from the generator's: in Part III
+`tension-relax` then found none of its `bones` and did nothing, without an error (its `activeVertices` was 0), and
+`skin-contact` grouped body parts by bone-name patterns, putting every name it did not know into the torso. Both are
+now refused with the reason (table above): a required correction never silently does nothing. Supporting another rig
+would need a joint mapping into the MakeHuman names; the motion engine validates such a mapping
+([motion/README.md](../motion/README.md)) but the deformation engine does not apply one.
 
 ## 6. Limitations
 

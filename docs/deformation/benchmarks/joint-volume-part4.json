@@ -1,0 +1,1134 @@
+{
+ "schema": "fae.deformation.joint-bench/1",
+ "note": "Stage III Part IV (D4/E1): npm run deformation -- joints <16 ids> --write <file>, compacted (per-pose finger2\u20135 patches dropped). C10 by the mirror with the production rule; joint change = volume about the joint centre bone head over the bind volume, minus 1 (negative = loss). correctivesMsPerPose measured with the old broad phase of selfIntersectingPairs, while other benchmarks ran.",
+ "engine": {
+  "id": "deformation",
+  "version": "0.2.0",
+  "contract": "1.1.0"
+ },
+ "jointVolume": {
+  "version": "1.0.0",
+  "defaults": {
+   "joints": ["shoulder", "elbow", "wrist", "fingers", "knee"],
+   "gain": 0.6,
+   "deadband": 0.03,
+   "direction": "loss",
+   "maxOffset": 0.012,
+   "refine": 2,
+   "eps": 1e-06
+  }
+ },
+ "totals": {
+  "checksPerStack": 384,
+  "dqs": 326,
+  "dqs+default": 379,
+  "dqs+joint-volume": 377,
+  "dqs+joint-volume-0.9": 367
+ },
+ "bodies": [
+  {
+   "id": "bench-01-athletic-tall",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 22,
+     "c10Fails": ["sit.folded", "sit.inter"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3978},"elbow":{"pose":"overhead","change":0.1482},"wrist":{"pose":"P0","change":0.05},"finger1":{"pose":"P0","change":0.0195},"finger2":{"pose":"P0","change":0.2807},"finger3":{"pose":"P0","change":0.0365},"finger4":{"pose":"stand","change":0.056},"finger5":{"pose":"P0","change":0.6197},"knee":{"pose":"P0","change":0.0216},"spine":{"pose":"P0","change":0.05},"hip":{"pose":"sit","change":-0.0845},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":400,"edgeMin":0.2572,"edgeMax":3.0944,"joints":{"shoulder.L":0.0943,"shoulder.R":0.0943,"elbow.L":0.0741,"elbow.R":0.0741,"wrist.L":0.05,"wrist.R":0.05,"finger1.L":0.0195,"finger1.R":0.0195,"knee.L":0.0216,"knee.R":0.0216,"spine":0.05,"hip.L":0.004,"hip.R":0.004,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":1.9496,"joints":{"shoulder.L":0.0957,"shoulder.R":0.0942,"elbow.L":0.0574,"elbow.R":0.0574,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0012,"knee.R":0,"spine":0.0431,"hip.L":-0.0067,"hip.R":0.0053,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":4.2896,"joints":{"shoulder.L":0.1221,"shoulder.R":0.0499,"elbow.L":0.0559,"elbow.R":0.0631,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0188,"knee.R":0.0165,"spine":0.0435,"hip.L":-0.0158,"hip.R":0.0118,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":13,"newIntersections":314,"edgeMin":0.2103,"edgeMax":8.1552,"joints":{"shoulder.L":0.095,"shoulder.R":0.095,"elbow.L":0.0574,"elbow.R":0.0574,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0027,"knee.R":0.0027,"spine":0.021,"hip.L":-0.0845,"hip.R":-0.0841,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2103,"edgeMax":2.4501,"joints":{"shoulder.L":0.095,"shoulder.R":-0.1972,"elbow.L":0.0574,"elbow.R":0.0849,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0084,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":220,"edgeMin":0.1886,"edgeMax":5.1519,"joints":{"shoulder.L":0.095,"shoulder.R":-0.3978,"elbow.L":0.0574,"elbow.R":0.1482,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0268,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3442.2,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3978},"elbow":{"pose":"overhead","change":0.1482},"wrist":{"pose":"P0","change":0.05},"finger1":{"pose":"P0","change":0.0195},"finger2":{"pose":"P0","change":0.2807},"finger3":{"pose":"P0","change":0.0365},"finger4":{"pose":"stand","change":0.056},"finger5":{"pose":"P0","change":0.6197},"knee":{"pose":"P0","change":0.0216},"spine":{"pose":"P0","change":0.05},"hip":{"pose":"sit","change":-0.1078},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":400,"edgeMin":0.2572,"edgeMax":3.0254,"joints":{"shoulder.L":0.0943,"shoulder.R":0.0943,"elbow.L":0.0741,"elbow.R":0.0741,"wrist.L":0.05,"wrist.R":0.05,"finger1.L":0.0195,"finger1.R":0.0195,"knee.L":0.0216,"knee.R":0.0216,"spine":0.05,"hip.L":0.0044,"hip.R":0.0044,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":1.9496,"joints":{"shoulder.L":0.0957,"shoulder.R":0.0942,"elbow.L":0.0574,"elbow.R":0.0574,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0012,"knee.R":0,"spine":0.0431,"hip.L":-0.0067,"hip.R":0.0053,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":2.8523,"joints":{"shoulder.L":0.1221,"shoulder.R":0.0499,"elbow.L":0.0559,"elbow.R":0.0631,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0188,"knee.R":0.0165,"spine":0.0435,"hip.L":-0.0156,"hip.R":0.013,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":275,"edgeMin":0.2103,"edgeMax":4.1872,"joints":{"shoulder.L":0.095,"shoulder.R":0.095,"elbow.L":0.0574,"elbow.R":0.0574,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0027,"knee.R":0.0027,"spine":0.0205,"hip.L":-0.1078,"hip.R":-0.1075,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2103,"edgeMax":2.4501,"joints":{"shoulder.L":0.095,"shoulder.R":-0.1972,"elbow.L":0.0574,"elbow.R":0.0849,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0084,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":220,"edgeMin":0.1886,"edgeMax":5.1519,"joints":{"shoulder.L":0.095,"shoulder.R":-0.3978,"elbow.L":0.0574,"elbow.R":0.1482,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0268,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3320.8,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.222},"elbow":{"pose":"overhead","change":0.1508},"wrist":{"pose":"P0","change":0.05},"finger1":{"pose":"P0","change":0.0195},"finger2":{"pose":"P0","change":0.2807},"finger3":{"pose":"P0","change":0.0365},"finger4":{"pose":"stand","change":0.056},"finger5":{"pose":"P0","change":0.6197},"knee":{"pose":"P0","change":0.0216},"spine":{"pose":"P0","change":0.05},"hip":{"pose":"sit","change":-0.1078},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":400,"edgeMin":0.2572,"edgeMax":3.0254,"joints":{"shoulder.L":0.0943,"shoulder.R":0.0943,"elbow.L":0.0741,"elbow.R":0.0741,"wrist.L":0.05,"wrist.R":0.05,"finger1.L":0.0195,"finger1.R":0.0195,"knee.L":0.0216,"knee.R":0.0216,"spine":0.05,"hip.L":0.0044,"hip.R":0.0044,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":1.9496,"joints":{"shoulder.L":0.0957,"shoulder.R":0.0942,"elbow.L":0.0574,"elbow.R":0.0574,"wrist.L":0.0091,"wrist.R":0.0155,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0012,"knee.R":0,"spine":0.0431,"hip.L":-0.0067,"hip.R":0.0053,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":2.8523,"joints":{"shoulder.L":0.1221,"shoulder.R":0.0499,"elbow.L":0.0559,"elbow.R":0.0631,"wrist.L":0.0091,"wrist.R":0.0155,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0188,"knee.R":0.0165,"spine":0.0435,"hip.L":-0.0156,"hip.R":0.013,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":275,"edgeMin":0.2103,"edgeMax":4.1872,"joints":{"shoulder.L":0.095,"shoulder.R":0.095,"elbow.L":0.0574,"elbow.R":0.0574,"wrist.L":0.0091,"wrist.R":0.0155,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0027,"knee.R":0.0027,"spine":0.0205,"hip.L":-0.1078,"hip.R":-0.1075,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2103,"edgeMax":2.469,"joints":{"shoulder.L":0.095,"shoulder.R":-0.1018,"elbow.L":0.0574,"elbow.R":0.0854,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0071,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":220,"edgeMin":0.194,"edgeMax":5.176,"joints":{"shoulder.L":0.095,"shoulder.R":-0.222,"elbow.L":0.0574,"elbow.R":0.1508,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0278,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3493.7,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1831},"elbow":{"pose":"overhead","change":0.1513},"wrist":{"pose":"P0","change":0.05},"finger1":{"pose":"P0","change":0.0195},"finger2":{"pose":"P0","change":0.2807},"finger3":{"pose":"P0","change":0.0365},"finger4":{"pose":"stand","change":0.056},"finger5":{"pose":"P0","change":0.6197},"knee":{"pose":"P0","change":0.0216},"spine":{"pose":"P0","change":0.05},"hip":{"pose":"sit","change":-0.1078},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":400,"edgeMin":0.2572,"edgeMax":3.0254,"joints":{"shoulder.L":0.0943,"shoulder.R":0.0943,"elbow.L":0.0741,"elbow.R":0.0741,"wrist.L":0.05,"wrist.R":0.05,"finger1.L":0.0195,"finger1.R":0.0195,"knee.L":0.0216,"knee.R":0.0216,"spine":0.05,"hip.L":0.0044,"hip.R":0.0044,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":2.2718,"joints":{"shoulder.L":0.0957,"shoulder.R":0.0942,"elbow.L":0.0574,"elbow.R":0.0574,"wrist.L":0.0091,"wrist.R":0.0159,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0012,"knee.R":0,"spine":0.0431,"hip.L":-0.0067,"hip.R":0.0053,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":2.8523,"joints":{"shoulder.L":0.1221,"shoulder.R":0.0499,"elbow.L":0.0559,"elbow.R":0.0631,"wrist.L":0.0091,"wrist.R":0.0159,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0188,"knee.R":0.0165,"spine":0.0435,"hip.L":-0.0156,"hip.R":0.013,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":275,"edgeMin":0.2103,"edgeMax":4.1872,"joints":{"shoulder.L":0.095,"shoulder.R":0.095,"elbow.L":0.0574,"elbow.R":0.0574,"wrist.L":0.0091,"wrist.R":0.0159,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0027,"knee.R":0.0027,"spine":0.0205,"hip.L":-0.1078,"hip.R":-0.1075,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2103,"edgeMax":2.4769,"joints":{"shoulder.L":0.095,"shoulder.R":-0.062,"elbow.L":0.0574,"elbow.R":0.0855,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0065,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":220,"edgeMin":0.2005,"edgeMax":5.1815,"joints":{"shoulder.L":0.095,"shoulder.R":-0.1831,"elbow.L":0.0574,"elbow.R":0.1513,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0279,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "bench-02-petite-slim",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 20,
+     "c10Fails": ["P0.inter", "stand.inter", "walk.eMin", "sit.inter"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.2988},"elbow":{"pose":"overhead","change":0.0468},"wrist":{"pose":"P0","change":0.0439},"finger1":{"pose":"sit","change":-0.0186},"finger2":{"pose":"P0","change":0.375},"finger3":{"pose":"stand","change":0.0408},"finger4":{"pose":"stand","change":0.0678},"finger5":{"pose":"P0","change":0.7402},"knee":{"pose":"sit","change":0.0165},"spine":{"pose":"P0","change":0.0522},"hip":{"pose":"sit","change":0.0661},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":368,"edgeMin":0.3369,"edgeMax":2.947,"joints":{"shoulder.L":0.0784,"shoulder.R":0.0784,"elbow.L":0.0392,"elbow.R":0.0392,"wrist.L":0.0439,"wrist.R":0.0439,"finger1.L":0.008,"finger1.R":0.008,"knee.L":0.0085,"knee.R":0.0085,"spine":0.0522,"hip.L":-0.0243,"hip.R":-0.0243,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":333,"edgeMin":0.2194,"edgeMax":1.8423,"joints":{"shoulder.L":0.0788,"shoulder.R":0.08,"elbow.L":0.0327,"elbow.R":0.0327,"wrist.L":0.0084,"wrist.R":0.0131,"finger1.L":-0.0011,"finger1.R":-0.0186,"knee.L":-0.0019,"knee.R":0,"spine":0.0454,"hip.L":-0.0151,"hip.R":0.0072,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":295,"edgeMin":0.1836,"edgeMax":1.9498,"joints":{"shoulder.L":0.0993,"shoulder.R":0.0447,"elbow.L":0.0339,"elbow.R":0.0313,"wrist.L":0.0084,"wrist.R":0.0131,"finger1.L":-0.0011,"finger1.R":-0.0186,"knee.L":0.0117,"knee.R":0.0115,"spine":0.0467,"hip.L":0.0029,"hip.R":-0.0375,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":11,"newIntersections":351,"edgeMin":0.144,"edgeMax":3.5942,"joints":{"shoulder.L":0.0794,"shoulder.R":0.0794,"elbow.L":0.0327,"elbow.R":0.0327,"wrist.L":0.0084,"wrist.R":0.0131,"finger1.L":-0.0011,"finger1.R":-0.0186,"knee.L":0.0165,"knee.R":0.0165,"spine":0.037,"hip.L":0.0661,"hip.R":0.0661,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":248,"edgeMin":0.2296,"edgeMax":2.5686,"joints":{"shoulder.L":0.0794,"shoulder.R":-0.1495,"elbow.L":0.0327,"elbow.R":0.0241,"wrist.L":0.0084,"wrist.R":0,"finger1.L":-0.0011,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0163,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":7,"newIntersections":248,"edgeMin":0.237,"edgeMax":3.7526,"joints":{"shoulder.L":0.0794,"shoulder.R":-0.2988,"elbow.L":0.0327,"elbow.R":0.0468,"wrist.L":0.0084,"wrist.R":0,"finger1.L":-0.0011,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.001,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 22,
+     "c10Fails": ["P0.inter", "walk.eMin"],
+     "correctivesMsPerPose": 3978.7,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.2988},"elbow":{"pose":"overhead","change":0.0468},"wrist":{"pose":"P0","change":0.0439},"finger1":{"pose":"stand","change":-0.0363},"finger2":{"pose":"P0","change":0.375},"finger3":{"pose":"stand","change":0.0408},"finger4":{"pose":"stand","change":0.0678},"finger5":{"pose":"P0","change":0.7402},"knee":{"pose":"sit","change":-0.0199},"spine":{"pose":"P0","change":0.0522},"hip":{"pose":"sit","change":0.0634},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":368,"edgeMin":0.3369,"edgeMax":2.947,"joints":{"shoulder.L":0.0784,"shoulder.R":0.0784,"elbow.L":0.0392,"elbow.R":0.0392,"wrist.L":0.0439,"wrist.R":0.0439,"finger1.L":0.008,"finger1.R":0.008,"knee.L":0.0085,"knee.R":0.0085,"spine":0.0522,"hip.L":-0.0241,"hip.R":-0.0242,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":295,"edgeMin":0.2194,"edgeMax":1.8423,"joints":{"shoulder.L":0.0788,"shoulder.R":0.08,"elbow.L":0.0327,"elbow.R":0.0327,"wrist.L":0.0084,"wrist.R":0.0131,"finger1.L":-0.0011,"finger1.R":-0.0363,"knee.L":-0.0019,"knee.R":0.0023,"spine":0.0454,"hip.L":-0.0151,"hip.R":0.0062,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":295,"edgeMin":0.1836,"edgeMax":1.9498,"joints":{"shoulder.L":0.0993,"shoulder.R":0.0447,"elbow.L":0.0339,"elbow.R":0.0313,"wrist.L":0.0084,"wrist.R":0.0131,"finger1.L":-0.0011,"finger1.R":-0.0186,"knee.L":0.0117,"knee.R":0.0115,"spine":0.0467,"hip.L":0.0029,"hip.R":-0.0375,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":7,"newIntersections":335,"edgeMin":0.2194,"edgeMax":2.5872,"joints":{"shoulder.L":0.0794,"shoulder.R":0.0794,"elbow.L":0.0327,"elbow.R":0.0327,"wrist.L":0.0084,"wrist.R":0.0131,"finger1.L":-0.0011,"finger1.R":-0.0186,"knee.L":-0.0199,"knee.R":-0.0199,"spine":0.0345,"hip.L":0.0634,"hip.R":0.0634,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":248,"edgeMin":0.2296,"edgeMax":2.5686,"joints":{"shoulder.L":0.0794,"shoulder.R":-0.1495,"elbow.L":0.0327,"elbow.R":0.0241,"wrist.L":0.0084,"wrist.R":0,"finger1.L":-0.0011,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0163,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":7,"newIntersections":248,"edgeMin":0.237,"edgeMax":3.7526,"joints":{"shoulder.L":0.0794,"shoulder.R":-0.2988,"elbow.L":0.0327,"elbow.R":0.0468,"wrist.L":0.0084,"wrist.R":0,"finger1.L":-0.0011,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.001,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 21,
+     "c10Fails": ["P0.inter", "walk.eMin", "overhead.eMin"],
+     "correctivesMsPerPose": 3428.3,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1489},"elbow":{"pose":"overhead","change":0.049},"wrist":{"pose":"P0","change":0.0439},"finger1":{"pose":"stand","change":-0.0363},"finger2":{"pose":"P0","change":0.375},"finger3":{"pose":"overhead","change":0.0408},"finger4":{"pose":"stand","change":0.0678},"finger5":{"pose":"P0","change":0.7402},"knee":{"pose":"sit","change":-0.0199},"spine":{"pose":"P0","change":0.0522},"hip":{"pose":"sit","change":0.0634},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":368,"edgeMin":0.3369,"edgeMax":2.947,"joints":{"shoulder.L":0.0784,"shoulder.R":0.0784,"elbow.L":0.0392,"elbow.R":0.0392,"wrist.L":0.0439,"wrist.R":0.0439,"finger1.L":0.008,"finger1.R":0.008,"knee.L":0.0085,"knee.R":0.0085,"spine":0.0522,"hip.L":-0.0241,"hip.R":-0.0242,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":295,"edgeMin":0.2194,"edgeMax":1.9713,"joints":{"shoulder.L":0.0788,"shoulder.R":0.08,"elbow.L":0.0327,"elbow.R":0.0327,"wrist.L":0.0084,"wrist.R":0.0142,"finger1.L":-0.001,"finger1.R":-0.0363,"knee.L":-0.0019,"knee.R":0.0023,"spine":0.0454,"hip.L":-0.0151,"hip.R":0.0062,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":295,"edgeMin":0.1836,"edgeMax":1.9713,"joints":{"shoulder.L":0.0993,"shoulder.R":0.0447,"elbow.L":0.0339,"elbow.R":0.0313,"wrist.L":0.0084,"wrist.R":0.0142,"finger1.L":-0.001,"finger1.R":-0.0186,"knee.L":0.0117,"knee.R":0.0115,"spine":0.0467,"hip.L":0.0029,"hip.R":-0.0375,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":7,"newIntersections":335,"edgeMin":0.2194,"edgeMax":2.5872,"joints":{"shoulder.L":0.0794,"shoulder.R":0.0794,"elbow.L":0.0327,"elbow.R":0.0327,"wrist.L":0.0084,"wrist.R":0.0142,"finger1.L":-0.001,"finger1.R":-0.0186,"knee.L":-0.0199,"knee.R":-0.0199,"spine":0.0345,"hip.L":0.0634,"hip.R":0.0634,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":248,"edgeMin":0.2308,"edgeMax":2.5743,"joints":{"shoulder.L":0.0794,"shoulder.R":-0.0786,"elbow.L":0.0327,"elbow.R":0.0252,"wrist.L":0.0084,"wrist.R":0,"finger1.L":-0.001,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0157,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":7,"newIntersections":248,"edgeMin":0.1303,"edgeMax":3.7874,"joints":{"shoulder.L":0.0794,"shoulder.R":-0.1489,"elbow.L":0.0327,"elbow.R":0.049,"wrist.L":0.0084,"wrist.R":0,"finger1.L":-0.001,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0004,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 19,
+     "c10Fails": ["P0.inter", "stand.eMax", "walk.eMin", "walk.eMax", "overhead.eMin"],
+     "correctivesMsPerPose": 3153.6,
+     "worstJointChange": {"shoulder":{"pose":"walk","change":0.0993},"elbow":{"pose":"overhead","change":0.0496},"wrist":{"pose":"P0","change":0.0439},"finger1":{"pose":"stand","change":-0.0363},"finger2":{"pose":"P0","change":0.375},"finger3":{"pose":"overhead","change":0.0408},"finger4":{"pose":"stand","change":0.0678},"finger5":{"pose":"P0","change":0.7402},"knee":{"pose":"sit","change":-0.0199},"spine":{"pose":"P0","change":0.0522},"hip":{"pose":"sit","change":0.0634},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":368,"edgeMin":0.3369,"edgeMax":2.947,"joints":{"shoulder.L":0.0784,"shoulder.R":0.0784,"elbow.L":0.0392,"elbow.R":0.0392,"wrist.L":0.0439,"wrist.R":0.0439,"finger1.L":0.008,"finger1.R":0.008,"knee.L":0.0085,"knee.R":0.0085,"spine":0.0522,"hip.L":-0.0241,"hip.R":-0.0242,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":295,"edgeMin":0.2194,"edgeMax":2.4315,"joints":{"shoulder.L":0.0788,"shoulder.R":0.08,"elbow.L":0.0327,"elbow.R":0.0327,"wrist.L":0.0084,"wrist.R":0.0147,"finger1.L":-0.001,"finger1.R":-0.0363,"knee.L":-0.0019,"knee.R":0.0023,"spine":0.0454,"hip.L":-0.0151,"hip.R":0.0062,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":295,"edgeMin":0.1836,"edgeMax":2.4315,"joints":{"shoulder.L":0.0993,"shoulder.R":0.0447,"elbow.L":0.0339,"elbow.R":0.0313,"wrist.L":0.0084,"wrist.R":0.0147,"finger1.L":-0.001,"finger1.R":-0.0187,"knee.L":0.0117,"knee.R":0.0115,"spine":0.0467,"hip.L":0.0029,"hip.R":-0.0375,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":7,"newIntersections":335,"edgeMin":0.2194,"edgeMax":2.5872,"joints":{"shoulder.L":0.0794,"shoulder.R":0.0794,"elbow.L":0.0327,"elbow.R":0.0327,"wrist.L":0.0084,"wrist.R":0.0147,"finger1.L":-0.001,"finger1.R":-0.0187,"knee.L":-0.0199,"knee.R":-0.0199,"spine":0.0345,"hip.L":0.0634,"hip.R":0.0634,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":248,"edgeMin":0.2316,"edgeMax":2.5771,"joints":{"shoulder.L":0.0794,"shoulder.R":-0.0448,"elbow.L":0.0327,"elbow.R":0.0256,"wrist.L":0.0084,"wrist.R":0,"finger1.L":-0.001,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0154,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":7,"newIntersections":248,"edgeMin":0.0919,"edgeMax":3.8009,"joints":{"shoulder.L":0.0794,"shoulder.R":-0.0916,"elbow.L":0.0327,"elbow.R":0.0496,"wrist.L":0.0084,"wrist.R":0,"finger1.L":-0.001,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0002,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "bench-03-average-intermediate",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 19,
+     "c10Fails": ["P0.inter", "stand.inter", "sit.inter", "reach.inter", "overhead.inter"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3378},"elbow":{"pose":"overhead","change":0.083},"wrist":{"pose":"P0","change":0.0479},"finger1":{"pose":"P0","change":0.0182},"finger2":{"pose":"P0","change":0.296},"finger3":{"pose":"P0","change":0.0378},"finger4":{"pose":"overhead","change":0.0568},"finger5":{"pose":"P0","change":0.6472},"knee":{"pose":"P0","change":0.0055},"spine":{"pose":"P0","change":0.052},"hip":{"pose":"walk","change":-0.0274},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":426,"edgeMin":0.287,"edgeMax":3.0309,"joints":{"shoulder.L":0.0865,"shoulder.R":0.0865,"elbow.L":0.0529,"elbow.R":0.0529,"wrist.L":0.0479,"wrist.R":0.0479,"finger1.L":0.0182,"finger1.R":0.0182,"knee.L":0.0055,"knee.R":0.0055,"spine":0.052,"hip.L":-0.022,"hip.R":-0.022,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":287,"edgeMin":0.2083,"edgeMax":1.9473,"joints":{"shoulder.L":0.0882,"shoulder.R":0.0878,"elbow.L":0.0424,"elbow.R":0.0424,"wrist.L":0.0092,"wrist.R":0.0145,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":0.0005,"knee.R":0,"spine":0.0449,"hip.L":-0.0123,"hip.R":0.0065,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2083,"edgeMax":2.0688,"joints":{"shoulder.L":0.1132,"shoulder.R":0.0457,"elbow.L":0.0411,"elbow.R":0.0453,"wrist.L":0.0092,"wrist.R":0.0145,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":0.0043,"knee.R":0.0025,"spine":0.0456,"hip.L":-0.0117,"hip.R":-0.0274,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":9,"newIntersections":363,"edgeMin":0.1287,"edgeMax":4.9516,"joints":{"shoulder.L":0.088,"shoulder.R":0.088,"elbow.L":0.0424,"elbow.R":0.0424,"wrist.L":0.0092,"wrist.R":0.0145,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":-0.0042,"knee.R":-0.0042,"spine":0.0261,"hip.L":0.0072,"hip.R":0.0073,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":233,"edgeMin":0.2083,"edgeMax":2.7552,"joints":{"shoulder.L":0.088,"shoulder.R":-0.1793,"elbow.L":0.0424,"elbow.R":0.0494,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0137,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":233,"edgeMin":0.2083,"edgeMax":4.4293,"joints":{"shoulder.L":0.088,"shoulder.R":-0.3378,"elbow.L":0.0424,"elbow.R":0.083,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.01,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3016.4,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3378},"elbow":{"pose":"overhead","change":0.083},"wrist":{"pose":"P0","change":0.0479},"finger1":{"pose":"P0","change":0.0182},"finger2":{"pose":"P0","change":0.296},"finger3":{"pose":"P0","change":0.0378},"finger4":{"pose":"overhead","change":0.0568},"finger5":{"pose":"P0","change":0.6472},"knee":{"pose":"sit","change":-0.0069},"spine":{"pose":"P0","change":0.051},"hip":{"pose":"walk","change":-0.0274},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":380,"edgeMin":0.287,"edgeMax":3.0309,"joints":{"shoulder.L":0.0866,"shoulder.R":0.0866,"elbow.L":0.0481,"elbow.R":0.0481,"wrist.L":0.0479,"wrist.R":0.0479,"finger1.L":0.0182,"finger1.R":0.0182,"knee.L":0.0055,"knee.R":0.0055,"spine":0.051,"hip.L":-0.022,"hip.R":-0.022,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2083,"edgeMax":1.9473,"joints":{"shoulder.L":0.0882,"shoulder.R":0.0878,"elbow.L":0.0406,"elbow.R":0.0406,"wrist.L":0.0092,"wrist.R":0.0145,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":0.0005,"knee.R":0,"spine":0.0447,"hip.L":-0.0123,"hip.R":0.0065,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2083,"edgeMax":1.9931,"joints":{"shoulder.L":0.1132,"shoulder.R":0.0457,"elbow.L":0.0411,"elbow.R":0.0453,"wrist.L":0.0092,"wrist.R":0.0145,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":0.0043,"knee.R":0.0025,"spine":0.0456,"hip.L":-0.0117,"hip.R":-0.0274,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":269,"edgeMin":0.1586,"edgeMax":2.7681,"joints":{"shoulder.L":0.0881,"shoulder.R":0.0881,"elbow.L":0.0406,"elbow.R":0.0406,"wrist.L":0.0092,"wrist.R":0.0145,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":-0.0069,"knee.R":-0.0069,"spine":0.0244,"hip.L":-0.0097,"hip.R":-0.0095,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":224,"edgeMin":0.2083,"edgeMax":2.7552,"joints":{"shoulder.L":0.0881,"shoulder.R":-0.1793,"elbow.L":0.0406,"elbow.R":0.0494,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0136,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":224,"edgeMin":0.2083,"edgeMax":4.4293,"joints":{"shoulder.L":0.0881,"shoulder.R":-0.3378,"elbow.L":0.0406,"elbow.R":0.083,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0099,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2921.6,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1789},"elbow":{"pose":"overhead","change":0.0856},"wrist":{"pose":"P0","change":0.0479},"finger1":{"pose":"P0","change":0.0182},"finger2":{"pose":"P0","change":0.296},"finger3":{"pose":"P0","change":0.0378},"finger4":{"pose":"overhead","change":0.0568},"finger5":{"pose":"P0","change":0.6472},"knee":{"pose":"sit","change":-0.0069},"spine":{"pose":"P0","change":0.051},"hip":{"pose":"walk","change":-0.0274},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":380,"edgeMin":0.287,"edgeMax":3.0309,"joints":{"shoulder.L":0.0866,"shoulder.R":0.0866,"elbow.L":0.0481,"elbow.R":0.0481,"wrist.L":0.0479,"wrist.R":0.0479,"finger1.L":0.0182,"finger1.R":0.0182,"knee.L":0.0055,"knee.R":0.0055,"spine":0.051,"hip.L":-0.022,"hip.R":-0.022,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.208,"edgeMax":1.9473,"joints":{"shoulder.L":0.0882,"shoulder.R":0.0878,"elbow.L":0.0406,"elbow.R":0.0406,"wrist.L":0.0092,"wrist.R":0.0156,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":0.0005,"knee.R":0,"spine":0.0447,"hip.L":-0.0123,"hip.R":0.0065,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.208,"edgeMax":1.9931,"joints":{"shoulder.L":0.1132,"shoulder.R":0.0457,"elbow.L":0.0411,"elbow.R":0.0453,"wrist.L":0.0092,"wrist.R":0.0156,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":0.0043,"knee.R":0.0025,"spine":0.0456,"hip.L":-0.0117,"hip.R":-0.0274,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":269,"edgeMin":0.1586,"edgeMax":2.7681,"joints":{"shoulder.L":0.0881,"shoulder.R":0.0881,"elbow.L":0.0406,"elbow.R":0.0406,"wrist.L":0.0092,"wrist.R":0.0156,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":-0.0069,"knee.R":-0.0069,"spine":0.0244,"hip.L":-0.0097,"hip.R":-0.0095,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":224,"edgeMin":0.208,"edgeMax":2.7712,"joints":{"shoulder.L":0.0881,"shoulder.R":-0.0925,"elbow.L":0.0406,"elbow.R":0.0509,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0132,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":224,"edgeMin":0.208,"edgeMax":4.4559,"joints":{"shoulder.L":0.0881,"shoulder.R":-0.1789,"elbow.L":0.0406,"elbow.R":0.0856,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.01,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3075.1,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1329},"elbow":{"pose":"overhead","change":0.0861},"wrist":{"pose":"P0","change":0.0479},"finger1":{"pose":"P0","change":0.0182},"finger2":{"pose":"P0","change":0.296},"finger3":{"pose":"P0","change":0.0378},"finger4":{"pose":"overhead","change":0.0568},"finger5":{"pose":"P0","change":0.6472},"knee":{"pose":"sit","change":-0.0069},"spine":{"pose":"P0","change":0.051},"hip":{"pose":"walk","change":-0.0274},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":380,"edgeMin":0.287,"edgeMax":3.0309,"joints":{"shoulder.L":0.0866,"shoulder.R":0.0866,"elbow.L":0.0481,"elbow.R":0.0481,"wrist.L":0.0479,"wrist.R":0.0479,"finger1.L":0.0182,"finger1.R":0.0182,"knee.L":0.0055,"knee.R":0.0055,"spine":0.051,"hip.L":-0.022,"hip.R":-0.022,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2078,"edgeMax":2.2237,"joints":{"shoulder.L":0.0882,"shoulder.R":0.0878,"elbow.L":0.0406,"elbow.R":0.0406,"wrist.L":0.0092,"wrist.R":0.0161,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":0.0005,"knee.R":0,"spine":0.0447,"hip.L":-0.0123,"hip.R":0.0065,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2078,"edgeMax":2.2238,"joints":{"shoulder.L":0.1132,"shoulder.R":0.0457,"elbow.L":0.0411,"elbow.R":0.0453,"wrist.L":0.0092,"wrist.R":0.0161,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":0.0043,"knee.R":0.0025,"spine":0.0456,"hip.L":-0.0117,"hip.R":-0.0274,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":269,"edgeMin":0.1586,"edgeMax":2.7681,"joints":{"shoulder.L":0.0881,"shoulder.R":0.0881,"elbow.L":0.0406,"elbow.R":0.0406,"wrist.L":0.0092,"wrist.R":0.0161,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":-0.0069,"knee.R":-0.0069,"spine":0.0244,"hip.L":-0.0097,"hip.R":-0.0095,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":224,"edgeMin":0.2078,"edgeMax":2.7784,"joints":{"shoulder.L":0.0881,"shoulder.R":-0.0539,"elbow.L":0.0406,"elbow.R":0.0514,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.013,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":224,"edgeMin":0.2074,"edgeMax":4.464,"joints":{"shoulder.L":0.0881,"shoulder.R":-0.1329,"elbow.L":0.0406,"elbow.R":0.0861,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0101,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "bench-04-heavy",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 20,
+     "c10Fails": ["P0.inter", "walk.eMax", "sit.eMin", "sit.eMax"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3237},"elbow":{"pose":"overhead","change":0.1239},"wrist":{"pose":"P0","change":0.0489},"finger1":{"pose":"P0","change":0.0395},"finger2":{"pose":"P0","change":0.3039},"finger3":{"pose":"P0","change":0.0338},"finger4":{"pose":"stand","change":0.0613},"finger5":{"pose":"P0","change":0.652},"knee":{"pose":"P0","change":0.0122},"spine":{"pose":"P0","change":0.0395},"hip":{"pose":"sit","change":-0.055},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":28,"newIntersections":544,"edgeMin":0.3089,"edgeMax":3.2332,"joints":{"shoulder.L":0.0785,"shoulder.R":0.0785,"elbow.L":0.0672,"elbow.R":0.0672,"wrist.L":0.0489,"wrist.R":0.0489,"finger1.L":0.0395,"finger1.R":0.0395,"knee.L":0.0122,"knee.R":0.0122,"spine":0.0395,"hip.L":-0.0037,"hip.R":-0.0038,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":5,"newIntersections":403,"edgeMin":0.2081,"edgeMax":2.0552,"joints":{"shoulder.L":0.0821,"shoulder.R":0.0817,"elbow.L":0.054,"elbow.R":0.054,"wrist.L":0.0095,"wrist.R":0.0154,"finger1.L":0.0064,"finger1.R":-0.0066,"knee.L":0.0005,"knee.R":0,"spine":0.0328,"hip.L":-0.0078,"hip.R":0.0084,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":5,"newIntersections":370,"edgeMin":0.2081,"edgeMax":4.6278,"joints":{"shoulder.L":0.1136,"shoulder.R":0.0318,"elbow.L":0.0512,"elbow.R":0.0598,"wrist.L":0.0095,"wrist.R":0.0154,"finger1.L":0.0064,"finger1.R":-0.0066,"knee.L":0.0111,"knee.R":0.0095,"spine":0.0342,"hip.L":-0.0158,"hip.R":0.0012,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":29,"newIntersections":527,"edgeMin":0.0621,"edgeMax":7.9868,"joints":{"shoulder.L":0.082,"shoulder.R":0.082,"elbow.L":0.054,"elbow.R":0.054,"wrist.L":0.0095,"wrist.R":0.0154,"finger1.L":0.0064,"finger1.R":-0.0066,"knee.L":0.0025,"knee.R":0.0025,"spine":0.0163,"hip.L":-0.055,"hip.R":-0.0548,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":2,"newIntersections":296,"edgeMin":0.2081,"edgeMax":3.0872,"joints":{"shoulder.L":0.082,"shoulder.R":-0.2054,"elbow.L":0.054,"elbow.R":0.0759,"wrist.L":0.0095,"wrist.R":0,"finger1.L":0.0064,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.013,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":9,"newIntersections":291,"edgeMin":0.2055,"edgeMax":6.0452,"joints":{"shoulder.L":0.082,"shoulder.R":-0.3237,"elbow.L":0.054,"elbow.R":0.1239,"wrist.L":0.0095,"wrist.R":0,"finger1.L":0.0064,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0224,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3582.6,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3237},"elbow":{"pose":"overhead","change":0.1239},"wrist":{"pose":"P0","change":0.0489},"finger1":{"pose":"P0","change":0.0395},"finger2":{"pose":"P0","change":0.3039},"finger3":{"pose":"P0","change":0.0338},"finger4":{"pose":"stand","change":0.0613},"finger5":{"pose":"P0","change":0.652},"knee":{"pose":"P0","change":0.0122},"spine":{"pose":"P0","change":0.0356},"hip":{"pose":"sit","change":-0.082},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":24,"newIntersections":388,"edgeMin":0.3089,"edgeMax":3.2332,"joints":{"shoulder.L":0.0826,"shoulder.R":0.0826,"elbow.L":0.0247,"elbow.R":0.0247,"wrist.L":0.0489,"wrist.R":0.0489,"finger1.L":0.0395,"finger1.R":0.0395,"knee.L":0.0122,"knee.R":0.0122,"spine":0.0356,"hip.L":-0.0033,"hip.R":-0.0033,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":279,"edgeMin":0.2081,"edgeMax":2.0552,"joints":{"shoulder.L":0.0838,"shoulder.R":0.0834,"elbow.L":0.0267,"elbow.R":0.0266,"wrist.L":0.0095,"wrist.R":0.0154,"finger1.L":0.0064,"finger1.R":-0.0066,"knee.L":0.0005,"knee.R":0,"spine":0.03,"hip.L":-0.0078,"hip.R":0.0084,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":279,"edgeMin":0.2081,"edgeMax":4.3964,"joints":{"shoulder.L":0.1141,"shoulder.R":0.0333,"elbow.L":0.0449,"elbow.R":0.0296,"wrist.L":0.0095,"wrist.R":0.0154,"finger1.L":0.0064,"finger1.R":-0.0066,"knee.L":0.0111,"knee.R":0.0095,"spine":0.0321,"hip.L":-0.0156,"hip.R":0.0025,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":15,"newIntersections":291,"edgeMin":0.1127,"edgeMax":6.2657,"joints":{"shoulder.L":0.0836,"shoulder.R":0.0836,"elbow.L":0.0267,"elbow.R":0.0267,"wrist.L":0.0095,"wrist.R":0.0154,"finger1.L":0.0064,"finger1.R":-0.0066,"knee.L":0.001,"knee.R":0.001,"spine":0.0131,"hip.L":-0.082,"hip.R":-0.0818,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":1,"newIntersections":234,"edgeMin":0.2081,"edgeMax":3.0872,"joints":{"shoulder.L":0.0836,"shoulder.R":-0.2054,"elbow.L":0.0267,"elbow.R":0.0759,"wrist.L":0.0095,"wrist.R":0,"finger1.L":0.0064,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0116,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":229,"edgeMin":0.2055,"edgeMax":6.0452,"joints":{"shoulder.L":0.0836,"shoulder.R":-0.3237,"elbow.L":0.0267,"elbow.R":0.1239,"wrist.L":0.0095,"wrist.R":0,"finger1.L":0.0064,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.021,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3938.9,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1821},"elbow":{"pose":"overhead","change":0.1292},"wrist":{"pose":"P0","change":0.0489},"finger1":{"pose":"P0","change":0.0395},"finger2":{"pose":"P0","change":0.3039},"finger3":{"pose":"P0","change":0.0338},"finger4":{"pose":"stand","change":0.0613},"finger5":{"pose":"P0","change":0.652},"knee":{"pose":"P0","change":0.0122},"spine":{"pose":"P0","change":0.0356},"hip":{"pose":"sit","change":-0.082},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":24,"newIntersections":388,"edgeMin":0.3089,"edgeMax":3.2332,"joints":{"shoulder.L":0.0826,"shoulder.R":0.0826,"elbow.L":0.0247,"elbow.R":0.0247,"wrist.L":0.0489,"wrist.R":0.0489,"finger1.L":0.0395,"finger1.R":0.0395,"knee.L":0.0122,"knee.R":0.0122,"spine":0.0356,"hip.L":-0.0033,"hip.R":-0.0033,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":279,"edgeMin":0.2079,"edgeMax":2.0552,"joints":{"shoulder.L":0.0838,"shoulder.R":0.0834,"elbow.L":0.0267,"elbow.R":0.0266,"wrist.L":0.0095,"wrist.R":0.0164,"finger1.L":0.0064,"finger1.R":-0.0066,"knee.L":0.0005,"knee.R":0,"spine":0.03,"hip.L":-0.0078,"hip.R":0.0084,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":279,"edgeMin":0.2079,"edgeMax":4.3964,"joints":{"shoulder.L":0.1141,"shoulder.R":0.0333,"elbow.L":0.0449,"elbow.R":0.0296,"wrist.L":0.0095,"wrist.R":0.0164,"finger1.L":0.0064,"finger1.R":-0.0066,"knee.L":0.0111,"knee.R":0.0095,"spine":0.0321,"hip.L":-0.0156,"hip.R":0.0025,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":15,"newIntersections":291,"edgeMin":0.1127,"edgeMax":6.2657,"joints":{"shoulder.L":0.0836,"shoulder.R":0.0836,"elbow.L":0.0267,"elbow.R":0.0267,"wrist.L":0.0095,"wrist.R":0.0164,"finger1.L":0.0064,"finger1.R":-0.0066,"knee.L":0.001,"knee.R":0.001,"spine":0.0131,"hip.L":-0.082,"hip.R":-0.0818,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":232,"edgeMin":0.2079,"edgeMax":3.0552,"joints":{"shoulder.L":0.0836,"shoulder.R":-0.1076,"elbow.L":0.0267,"elbow.R":0.0786,"wrist.L":0.0095,"wrist.R":0,"finger1.L":0.0064,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0112,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":9,"newIntersections":229,"edgeMin":0.2079,"edgeMax":6.0536,"joints":{"shoulder.L":0.0836,"shoulder.R":-0.1821,"elbow.L":0.0267,"elbow.R":0.1292,"wrist.L":0.0095,"wrist.R":0,"finger1.L":0.0064,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0216,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 4979.3,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1501},"elbow":{"pose":"overhead","change":0.1303},"wrist":{"pose":"P0","change":0.0489},"finger1":{"pose":"P0","change":0.0395},"finger2":{"pose":"P0","change":0.3039},"finger3":{"pose":"P0","change":0.0338},"finger4":{"pose":"stand","change":0.0613},"finger5":{"pose":"P0","change":0.652},"knee":{"pose":"P0","change":0.0122},"spine":{"pose":"P0","change":0.0356},"hip":{"pose":"sit","change":-0.082},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":24,"newIntersections":388,"edgeMin":0.3089,"edgeMax":3.2332,"joints":{"shoulder.L":0.0826,"shoulder.R":0.0826,"elbow.L":0.0247,"elbow.R":0.0247,"wrist.L":0.0489,"wrist.R":0.0489,"finger1.L":0.0395,"finger1.R":0.0395,"knee.L":0.0122,"knee.R":0.0122,"spine":0.0356,"hip.L":-0.0033,"hip.R":-0.0033,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":279,"edgeMin":0.1773,"edgeMax":2.2436,"joints":{"shoulder.L":0.0838,"shoulder.R":0.0834,"elbow.L":0.0267,"elbow.R":0.0266,"wrist.L":0.0095,"wrist.R":0.0169,"finger1.L":0.0064,"finger1.R":-0.0066,"knee.L":0.0005,"knee.R":0,"spine":0.03,"hip.L":-0.0078,"hip.R":0.0084,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":279,"edgeMin":0.1773,"edgeMax":4.3964,"joints":{"shoulder.L":0.1141,"shoulder.R":0.0333,"elbow.L":0.0449,"elbow.R":0.0296,"wrist.L":0.0095,"wrist.R":0.0169,"finger1.L":0.0064,"finger1.R":-0.0066,"knee.L":0.0111,"knee.R":0.0095,"spine":0.0321,"hip.L":-0.0156,"hip.R":0.0025,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":15,"newIntersections":291,"edgeMin":0.1127,"edgeMax":6.2657,"joints":{"shoulder.L":0.0836,"shoulder.R":0.0836,"elbow.L":0.0267,"elbow.R":0.0267,"wrist.L":0.0095,"wrist.R":0.0169,"finger1.L":0.0064,"finger1.R":-0.0066,"knee.L":0.001,"knee.R":0.001,"spine":0.0131,"hip.L":-0.082,"hip.R":-0.0818,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":232,"edgeMin":0.2078,"edgeMax":3.0509,"joints":{"shoulder.L":0.0836,"shoulder.R":-0.07,"elbow.L":0.0267,"elbow.R":0.0795,"wrist.L":0.0095,"wrist.R":0,"finger1.L":0.0064,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0111,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":229,"edgeMin":0.2078,"edgeMax":6.0558,"joints":{"shoulder.L":0.0836,"shoulder.R":-0.1501,"elbow.L":0.0267,"elbow.R":0.1303,"wrist.L":0.0095,"wrist.R":0,"finger1.L":0.0064,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0217,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "bench-05-muscular-female",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 23,
+     "c10Fails": ["sit.folded"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.2793},"elbow":{"pose":"overhead","change":0.0336},"wrist":{"pose":"P0","change":0.0485},"finger1":{"pose":"stand","change":-0.0189},"finger2":{"pose":"P0","change":0.3087},"finger3":{"pose":"P0","change":0.0375},"finger4":{"pose":"overhead","change":0.0562},"finger5":{"pose":"P0","change":0.6575},"knee":{"pose":"sit","change":0.0118},"spine":{"pose":"P0","change":0.0573},"hip":{"pose":"sit","change":0.0925},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":432,"edgeMin":0.2132,"edgeMax":3.0852,"joints":{"shoulder.L":0.0747,"shoulder.R":0.0747,"elbow.L":0.033,"elbow.R":0.033,"wrist.L":0.0485,"wrist.R":0.0485,"finger1.L":0.0118,"finger1.R":0.0118,"knee.L":0.0035,"knee.R":0.0035,"spine":0.0573,"hip.L":-0.0274,"hip.R":-0.0274,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":306,"edgeMin":0.1751,"edgeMax":1.8387,"joints":{"shoulder.L":0.0751,"shoulder.R":0.077,"elbow.L":0.0282,"elbow.R":0.0282,"wrist.L":0.0092,"wrist.R":0.0143,"finger1.L":0.0005,"finger1.R":-0.0189,"knee.L":-0.002,"knee.R":0,"spine":0.0511,"hip.L":-0.0167,"hip.R":0.0059,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":318,"edgeMin":0.205,"edgeMax":1.9938,"joints":{"shoulder.L":0.0982,"shoulder.R":0.039,"elbow.L":0.0296,"elbow.R":0.0259,"wrist.L":0.0092,"wrist.R":0.0143,"finger1.L":0.0005,"finger1.R":-0.0189,"knee.L":0.0069,"knee.R":0.0068,"spine":0.0513,"hip.L":0.0083,"hip.R":-0.0447,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":13,"newIntersections":370,"edgeMin":0.1751,"edgeMax":4.0912,"joints":{"shoulder.L":0.076,"shoulder.R":0.076,"elbow.L":0.0282,"elbow.R":0.0282,"wrist.L":0.0092,"wrist.R":0.0143,"finger1.L":0.0005,"finger1.R":-0.0189,"knee.L":0.0118,"knee.R":0.0118,"spine":0.0425,"hip.L":0.0925,"hip.R":0.0925,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":249,"edgeMin":0.1635,"edgeMax":2.7526,"joints":{"shoulder.L":0.076,"shoulder.R":-0.1559,"elbow.L":0.0282,"elbow.R":0.014,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0005,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0189,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":9,"newIntersections":244,"edgeMin":0.0829,"edgeMax":4.3828,"joints":{"shoulder.L":0.076,"shoulder.R":-0.2793,"elbow.L":0.0282,"elbow.R":0.0336,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0005,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0097,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 23,
+     "c10Fails": ["reach.folded"],
+     "correctivesMsPerPose": 3629.6,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.2793},"elbow":{"pose":"overhead","change":0.0336},"wrist":{"pose":"P0","change":0.0485},"finger1":{"pose":"stand","change":-0.0189},"finger2":{"pose":"P0","change":0.3087},"finger3":{"pose":"P0","change":0.0375},"finger4":{"pose":"overhead","change":0.0562},"finger5":{"pose":"P0","change":0.6575},"knee":{"pose":"sit","change":-0.032},"spine":{"pose":"P0","change":0.0564},"hip":{"pose":"sit","change":0.0898},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":380,"edgeMin":0.2693,"edgeMax":3.0852,"joints":{"shoulder.L":0.0748,"shoulder.R":0.0748,"elbow.L":0.0297,"elbow.R":0.0297,"wrist.L":0.0485,"wrist.R":0.0485,"finger1.L":0.0118,"finger1.R":0.0118,"knee.L":0.0035,"knee.R":0.0035,"spine":0.0564,"hip.L":-0.0272,"hip.R":-0.0272,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":276,"edgeMin":0.205,"edgeMax":1.8387,"joints":{"shoulder.L":0.0754,"shoulder.R":0.0773,"elbow.L":0.0256,"elbow.R":0.0256,"wrist.L":0.0092,"wrist.R":0.0143,"finger1.L":0.0005,"finger1.R":-0.0189,"knee.L":-0.002,"knee.R":0,"spine":0.0503,"hip.L":-0.0167,"hip.R":0.0059,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":276,"edgeMin":0.205,"edgeMax":1.9938,"joints":{"shoulder.L":0.0988,"shoulder.R":0.039,"elbow.L":0.0205,"elbow.R":0.0259,"wrist.L":0.0092,"wrist.R":0.0143,"finger1.L":0.0005,"finger1.R":-0.0189,"knee.L":0.0069,"knee.R":0.0068,"spine":0.0504,"hip.L":0.0083,"hip.R":-0.0447,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":11,"newIntersections":328,"edgeMin":0.205,"edgeMax":2.7249,"joints":{"shoulder.L":0.0763,"shoulder.R":0.0763,"elbow.L":0.0256,"elbow.R":0.0256,"wrist.L":0.0092,"wrist.R":0.0143,"finger1.L":0.0005,"finger1.R":-0.0189,"knee.L":-0.032,"knee.R":-0.032,"spine":0.0394,"hip.L":0.0898,"hip.R":0.0898,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":1,"newIntersections":238,"edgeMin":0.1635,"edgeMax":2.7526,"joints":{"shoulder.L":0.0763,"shoulder.R":-0.1556,"elbow.L":0.0256,"elbow.R":0.014,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0005,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0185,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":9,"newIntersections":229,"edgeMin":0.0829,"edgeMax":4.3828,"joints":{"shoulder.L":0.0763,"shoulder.R":-0.2793,"elbow.L":0.0256,"elbow.R":0.0336,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0005,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0094,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3664.1,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1442},"elbow":{"pose":"overhead","change":0.0359},"wrist":{"pose":"P0","change":0.0485},"finger1":{"pose":"stand","change":-0.0189},"finger2":{"pose":"P0","change":0.3087},"finger3":{"pose":"P0","change":0.0375},"finger4":{"pose":"overhead","change":0.0562},"finger5":{"pose":"P0","change":0.6575},"knee":{"pose":"sit","change":-0.032},"spine":{"pose":"P0","change":0.0564},"hip":{"pose":"sit","change":0.0898},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":380,"edgeMin":0.2693,"edgeMax":3.0852,"joints":{"shoulder.L":0.0748,"shoulder.R":0.0748,"elbow.L":0.0297,"elbow.R":0.0297,"wrist.L":0.0485,"wrist.R":0.0485,"finger1.L":0.0118,"finger1.R":0.0118,"knee.L":0.0035,"knee.R":0.0035,"spine":0.0564,"hip.L":-0.0272,"hip.R":-0.0272,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":276,"edgeMin":0.205,"edgeMax":1.8382,"joints":{"shoulder.L":0.0754,"shoulder.R":0.0773,"elbow.L":0.0256,"elbow.R":0.0256,"wrist.L":0.0092,"wrist.R":0.0154,"finger1.L":0.0005,"finger1.R":-0.0189,"knee.L":-0.002,"knee.R":0,"spine":0.0503,"hip.L":-0.0167,"hip.R":0.0059,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":276,"edgeMin":0.205,"edgeMax":1.9938,"joints":{"shoulder.L":0.0988,"shoulder.R":0.039,"elbow.L":0.0205,"elbow.R":0.0259,"wrist.L":0.0092,"wrist.R":0.0154,"finger1.L":0.0005,"finger1.R":-0.0189,"knee.L":0.0069,"knee.R":0.0068,"spine":0.0504,"hip.L":0.0083,"hip.R":-0.0447,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":11,"newIntersections":328,"edgeMin":0.205,"edgeMax":2.7249,"joints":{"shoulder.L":0.0763,"shoulder.R":0.0763,"elbow.L":0.0256,"elbow.R":0.0256,"wrist.L":0.0092,"wrist.R":0.0154,"finger1.L":0.0005,"finger1.R":-0.0189,"knee.L":-0.032,"knee.R":-0.032,"spine":0.0394,"hip.L":0.0898,"hip.R":0.0898,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":232,"edgeMin":0.179,"edgeMax":2.7556,"joints":{"shoulder.L":0.0763,"shoulder.R":-0.082,"elbow.L":0.0256,"elbow.R":0.0152,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0005,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0177,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":9,"newIntersections":229,"edgeMin":0.0729,"edgeMax":4.4109,"joints":{"shoulder.L":0.0763,"shoulder.R":-0.1442,"elbow.L":0.0256,"elbow.R":0.0359,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0005,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0087,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3214.2,
+     "worstJointChange": {"shoulder":{"pose":"walk","change":0.0988},"elbow":{"pose":"overhead","change":0.0365},"wrist":{"pose":"P0","change":0.0485},"finger1":{"pose":"stand","change":-0.0189},"finger2":{"pose":"P0","change":0.3087},"finger3":{"pose":"P0","change":0.0375},"finger4":{"pose":"overhead","change":0.0562},"finger5":{"pose":"P0","change":0.6575},"knee":{"pose":"sit","change":-0.032},"spine":{"pose":"P0","change":0.0564},"hip":{"pose":"sit","change":0.0898},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":380,"edgeMin":0.2693,"edgeMax":3.0852,"joints":{"shoulder.L":0.0748,"shoulder.R":0.0748,"elbow.L":0.0297,"elbow.R":0.0297,"wrist.L":0.0485,"wrist.R":0.0485,"finger1.L":0.0118,"finger1.R":0.0118,"knee.L":0.0035,"knee.R":0.0035,"spine":0.0564,"hip.L":-0.0272,"hip.R":-0.0272,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":276,"edgeMin":0.205,"edgeMax":2.1254,"joints":{"shoulder.L":0.0754,"shoulder.R":0.0773,"elbow.L":0.0256,"elbow.R":0.0256,"wrist.L":0.0092,"wrist.R":0.0159,"finger1.L":0.0005,"finger1.R":-0.0189,"knee.L":-0.002,"knee.R":0,"spine":0.0503,"hip.L":-0.0167,"hip.R":0.0059,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":276,"edgeMin":0.205,"edgeMax":2.1254,"joints":{"shoulder.L":0.0988,"shoulder.R":0.039,"elbow.L":0.0205,"elbow.R":0.0259,"wrist.L":0.0092,"wrist.R":0.0159,"finger1.L":0.0005,"finger1.R":-0.0189,"knee.L":0.0069,"knee.R":0.0068,"spine":0.0504,"hip.L":0.0083,"hip.R":-0.0447,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":11,"newIntersections":328,"edgeMin":0.205,"edgeMax":2.7249,"joints":{"shoulder.L":0.0763,"shoulder.R":0.0763,"elbow.L":0.0256,"elbow.R":0.0256,"wrist.L":0.0092,"wrist.R":0.0159,"finger1.L":0.0005,"finger1.R":-0.0189,"knee.L":-0.032,"knee.R":-0.032,"spine":0.0394,"hip.L":0.0898,"hip.R":0.0898,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":231,"edgeMin":0.1841,"edgeMax":2.7571,"joints":{"shoulder.L":0.0763,"shoulder.R":-0.0478,"elbow.L":0.0256,"elbow.R":0.0156,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0005,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0173,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":229,"edgeMin":0.0886,"edgeMax":4.4206,"joints":{"shoulder.L":0.0763,"shoulder.R":-0.0975,"elbow.L":0.0256,"elbow.R":0.0365,"wrist.L":0.0092,"wrist.R":0,"finger1.L":0.0005,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0085,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "bench-06-tall-lean-asymmetric",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 21,
+     "c10Fails": ["P0.inter", "sit.inter", "reach.folded"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3779},"elbow":{"pose":"overhead","change":0.1704},"wrist":{"pose":"P0","change":0.0447},"finger1":{"pose":"sit","change":-0.0164},"finger2":{"pose":"sit","change":0.3393},"finger3":{"pose":"stand","change":0.0442},"finger4":{"pose":"overhead","change":0.0747},"finger5":{"pose":"P0","change":0.7488},"knee":{"pose":"sit","change":0.039},"spine":{"pose":"P0","change":0.0577},"hip":{"pose":"sit","change":-0.0628},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":390,"edgeMin":0.3536,"edgeMax":2.9937,"joints":{"shoulder.L":0.096,"shoulder.R":0.096,"elbow.L":0.0818,"elbow.R":0.0823,"wrist.L":0.0446,"wrist.R":0.0447,"finger1.L":0.0011,"finger1.R":0.0011,"knee.L":0.0296,"knee.R":0.0298,"spine":0.0577,"hip.L":0.0082,"hip.R":0.0081,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":2,"newIntersections":345,"edgeMin":0.223,"edgeMax":1.9802,"joints":{"shoulder.L":0.1029,"shoulder.R":0.1024,"elbow.L":0.0645,"elbow.R":0.065,"wrist.L":0.0094,"wrist.R":0.0151,"finger1.L":-0.0033,"finger1.R":-0.0164,"knee.L":-0.002,"knee.R":0,"spine":0.0484,"hip.L":-0.0065,"hip.R":0.0059,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":2,"newIntersections":345,"edgeMin":0.223,"edgeMax":3.5566,"joints":{"shoulder.L":0.1472,"shoulder.R":0.0351,"elbow.L":0.0631,"elbow.R":0.0709,"wrist.L":0.0094,"wrist.R":0.0151,"finger1.L":-0.0033,"finger1.R":-0.0164,"knee.L":0.0333,"knee.R":0.0333,"spine":0.051,"hip.L":-0.0057,"hip.R":0.0128,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":8,"newIntersections":363,"edgeMin":0.2154,"edgeMax":5.5702,"joints":{"shoulder.L":0.1027,"shoulder.R":0.1027,"elbow.L":0.0645,"elbow.R":0.065,"wrist.L":0.0094,"wrist.R":0.0151,"finger1.L":-0.0033,"finger1.R":-0.0164,"knee.L":0.0387,"knee.R":0.039,"spine":0.0281,"hip.L":-0.0628,"hip.R":-0.0622,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":2,"newIntersections":293,"edgeMin":0.2335,"edgeMax":2.4268,"joints":{"shoulder.L":0.1027,"shoulder.R":-0.2574,"elbow.L":0.0645,"elbow.R":0.0953,"wrist.L":0.0094,"wrist.R":0,"finger1.L":-0.0033,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0177,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":7,"newIntersections":293,"edgeMin":0.2335,"edgeMax":4.515,"joints":{"shoulder.L":0.1027,"shoulder.R":-0.3779,"elbow.L":0.0645,"elbow.R":0.1704,"wrist.L":0.0094,"wrist.R":0,"finger1.L":-0.0033,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0091,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 22,
+     "c10Fails": ["P0.inter", "reach.folded"],
+     "correctivesMsPerPose": 3152.3,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3779},"elbow":{"pose":"overhead","change":0.1704},"wrist":{"pose":"P0","change":0.0447},"finger1":{"pose":"sit","change":-0.0164},"finger2":{"pose":"sit","change":0.3393},"finger3":{"pose":"stand","change":0.0442},"finger4":{"pose":"overhead","change":0.0747},"finger5":{"pose":"P0","change":0.7488},"knee":{"pose":"sit","change":0.039},"spine":{"pose":"P0","change":0.0577},"hip":{"pose":"sit","change":-0.0674},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":390,"edgeMin":0.3536,"edgeMax":2.9937,"joints":{"shoulder.L":0.096,"shoulder.R":0.096,"elbow.L":0.0818,"elbow.R":0.0823,"wrist.L":0.0446,"wrist.R":0.0447,"finger1.L":0.0011,"finger1.R":0.0011,"knee.L":0.0296,"knee.R":0.0298,"spine":0.0577,"hip.L":0.0087,"hip.R":0.0085,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":2,"newIntersections":345,"edgeMin":0.223,"edgeMax":1.9802,"joints":{"shoulder.L":0.1029,"shoulder.R":0.1024,"elbow.L":0.0645,"elbow.R":0.065,"wrist.L":0.0094,"wrist.R":0.0151,"finger1.L":-0.0033,"finger1.R":-0.0164,"knee.L":-0.002,"knee.R":0,"spine":0.0484,"hip.L":-0.0065,"hip.R":0.0059,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":2,"newIntersections":345,"edgeMin":0.223,"edgeMax":2.7423,"joints":{"shoulder.L":0.1472,"shoulder.R":0.0351,"elbow.L":0.0631,"elbow.R":0.0709,"wrist.L":0.0094,"wrist.R":0.0151,"finger1.L":-0.0033,"finger1.R":-0.0164,"knee.L":0.0333,"knee.R":0.0333,"spine":0.051,"hip.L":-0.0056,"hip.R":0.0136,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":6,"newIntersections":351,"edgeMin":0.2165,"edgeMax":2.8495,"joints":{"shoulder.L":0.1027,"shoulder.R":0.1027,"elbow.L":0.0645,"elbow.R":0.065,"wrist.L":0.0094,"wrist.R":0.0151,"finger1.L":-0.0033,"finger1.R":-0.0164,"knee.L":0.0387,"knee.R":0.039,"spine":0.0275,"hip.L":-0.0674,"hip.R":-0.0668,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":2,"newIntersections":293,"edgeMin":0.2335,"edgeMax":2.4268,"joints":{"shoulder.L":0.1027,"shoulder.R":-0.2574,"elbow.L":0.0645,"elbow.R":0.0953,"wrist.L":0.0094,"wrist.R":0,"finger1.L":-0.0033,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0177,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":7,"newIntersections":293,"edgeMin":0.2335,"edgeMax":4.515,"joints":{"shoulder.L":0.1027,"shoulder.R":-0.3779,"elbow.L":0.0645,"elbow.R":0.1704,"wrist.L":0.0094,"wrist.R":0,"finger1.L":-0.0033,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0091,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 21,
+     "c10Fails": ["P0.inter", "reach.folded", "overhead.eMax"],
+     "correctivesMsPerPose": 3571.5,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.2086},"elbow":{"pose":"overhead","change":0.1801},"wrist":{"pose":"P0","change":0.0447},"finger1":{"pose":"stand","change":-0.0165},"finger2":{"pose":"stand","change":0.3387},"finger3":{"pose":"stand","change":0.0442},"finger4":{"pose":"overhead","change":0.0747},"finger5":{"pose":"P0","change":0.7488},"knee":{"pose":"sit","change":0.039},"spine":{"pose":"P0","change":0.0577},"hip":{"pose":"sit","change":-0.0674},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":390,"edgeMin":0.3536,"edgeMax":2.9937,"joints":{"shoulder.L":0.096,"shoulder.R":0.096,"elbow.L":0.0818,"elbow.R":0.0823,"wrist.L":0.0446,"wrist.R":0.0447,"finger1.L":0.0011,"finger1.R":0.0011,"knee.L":0.0296,"knee.R":0.0298,"spine":0.0577,"hip.L":0.0087,"hip.R":0.0085,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":2,"newIntersections":345,"edgeMin":0.223,"edgeMax":1.9961,"joints":{"shoulder.L":0.1029,"shoulder.R":0.1024,"elbow.L":0.0645,"elbow.R":0.065,"wrist.L":0.0094,"wrist.R":0.0163,"finger1.L":-0.0033,"finger1.R":-0.0165,"knee.L":-0.002,"knee.R":0,"spine":0.0484,"hip.L":-0.0065,"hip.R":0.0059,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":2,"newIntersections":345,"edgeMin":0.223,"edgeMax":2.7423,"joints":{"shoulder.L":0.1472,"shoulder.R":0.0351,"elbow.L":0.0631,"elbow.R":0.0709,"wrist.L":0.0094,"wrist.R":0.0163,"finger1.L":-0.0033,"finger1.R":-0.0165,"knee.L":0.0333,"knee.R":0.0333,"spine":0.051,"hip.L":-0.0056,"hip.R":0.0136,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":6,"newIntersections":351,"edgeMin":0.2165,"edgeMax":2.8495,"joints":{"shoulder.L":0.1027,"shoulder.R":0.1027,"elbow.L":0.0645,"elbow.R":0.065,"wrist.L":0.0094,"wrist.R":0.0163,"finger1.L":-0.0033,"finger1.R":-0.0165,"knee.L":0.0387,"knee.R":0.039,"spine":0.0275,"hip.L":-0.0674,"hip.R":-0.0668,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":2,"newIntersections":293,"edgeMin":0.2335,"edgeMax":2.4327,"joints":{"shoulder.L":0.1027,"shoulder.R":-0.1329,"elbow.L":0.0645,"elbow.R":0.1004,"wrist.L":0.0094,"wrist.R":0,"finger1.L":-0.0033,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0174,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":7,"newIntersections":293,"edgeMin":0.2335,"edgeMax":4.5452,"joints":{"shoulder.L":0.1027,"shoulder.R":-0.2086,"elbow.L":0.0645,"elbow.R":0.1801,"wrist.L":0.0094,"wrist.R":0,"finger1.L":-0.0033,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0092,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 18,
+     "c10Fails": ["P0.inter", "stand.eMin", "walk.eMin", "sit.eMin", "reach.folded", "overhead.eMax"],
+     "correctivesMsPerPose": 3690.7,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1686},"elbow":{"pose":"overhead","change":0.1822},"wrist":{"pose":"P0","change":0.0447},"finger1":{"pose":"stand","change":-0.0165},"finger2":{"pose":"stand","change":0.3384},"finger3":{"pose":"stand","change":0.0442},"finger4":{"pose":"overhead","change":0.0747},"finger5":{"pose":"P0","change":0.7488},"knee":{"pose":"sit","change":0.039},"spine":{"pose":"P0","change":0.0577},"hip":{"pose":"sit","change":-0.0674},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":390,"edgeMin":0.3536,"edgeMax":2.9937,"joints":{"shoulder.L":0.096,"shoulder.R":0.096,"elbow.L":0.0818,"elbow.R":0.0823,"wrist.L":0.0446,"wrist.R":0.0447,"finger1.L":0.0011,"finger1.R":0.0011,"knee.L":0.0296,"knee.R":0.0298,"spine":0.0577,"hip.L":0.0087,"hip.R":0.0085,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":2,"newIntersections":345,"edgeMin":0.1458,"edgeMax":2.4788,"joints":{"shoulder.L":0.1029,"shoulder.R":0.1024,"elbow.L":0.0645,"elbow.R":0.065,"wrist.L":0.0094,"wrist.R":0.0169,"finger1.L":-0.0033,"finger1.R":-0.0165,"knee.L":-0.002,"knee.R":0,"spine":0.0484,"hip.L":-0.0065,"hip.R":0.0059,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":2,"newIntersections":345,"edgeMin":0.1458,"edgeMax":2.7423,"joints":{"shoulder.L":0.1472,"shoulder.R":0.0351,"elbow.L":0.0631,"elbow.R":0.0709,"wrist.L":0.0094,"wrist.R":0.0169,"finger1.L":-0.0033,"finger1.R":-0.0165,"knee.L":0.0333,"knee.R":0.0333,"spine":0.051,"hip.L":-0.0056,"hip.R":0.0136,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":6,"newIntersections":351,"edgeMin":0.1458,"edgeMax":2.8495,"joints":{"shoulder.L":0.1027,"shoulder.R":0.1027,"elbow.L":0.0645,"elbow.R":0.065,"wrist.L":0.0094,"wrist.R":0.0169,"finger1.L":-0.0033,"finger1.R":-0.0165,"knee.L":0.0387,"knee.R":0.039,"spine":0.0275,"hip.L":-0.0674,"hip.R":-0.0668,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":2,"newIntersections":293,"edgeMin":0.2335,"edgeMax":2.4352,"joints":{"shoulder.L":0.1027,"shoulder.R":-0.0879,"elbow.L":0.0645,"elbow.R":0.1021,"wrist.L":0.0094,"wrist.R":0,"finger1.L":-0.0033,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0172,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":7,"newIntersections":293,"edgeMin":0.2335,"edgeMax":4.5526,"joints":{"shoulder.L":0.1027,"shoulder.R":-0.1686,"elbow.L":0.0645,"elbow.R":0.1822,"wrist.L":0.0094,"wrist.R":0,"finger1.L":-0.0033,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0092,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "bench-07-senior-small-head",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 18,
+     "c10Fails": ["P0.inter", "stand.inter", "walk.inter", "sit.inter", "reach.inter", "overhead.inter"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3953},"elbow":{"pose":"overhead","change":0.065},"wrist":{"pose":"P0","change":0.0466},"finger1":{"pose":"P0","change":0.016},"finger2":{"pose":"P0","change":0.3207},"finger3":{"pose":"P0","change":0.0402},"finger4":{"pose":"walk","change":0.0612},"finger5":{"pose":"P0","change":0.6624},"knee":{"pose":"sit","change":0.0082},"spine":{"pose":"P0","change":0.0516},"hip":{"pose":"sit","change":0.0667},"ankle":{"pose":"sit","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":660,"edgeMin":0.2953,"edgeMax":2.8691,"joints":{"shoulder.L":0.1077,"shoulder.R":0.1077,"elbow.L":0.0389,"elbow.R":0.0389,"wrist.L":0.0466,"wrist.R":0.0466,"finger1.L":0.016,"finger1.R":0.016,"knee.L":-0.0013,"knee.R":-0.0013,"spine":0.0516,"hip.L":-0.0236,"hip.R":-0.0237,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":342,"edgeMin":0.2009,"edgeMax":1.7997,"joints":{"shoulder.L":0.1098,"shoulder.R":0.1095,"elbow.L":0.0314,"elbow.R":0.0314,"wrist.L":0.0087,"wrist.R":0.014,"finger1.L":0.0022,"finger1.R":-0.0141,"knee.L":-0.0018,"knee.R":0,"spine":0.0457,"hip.L":-0.0167,"hip.R":0.0082,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":319,"edgeMin":0.2008,"edgeMax":2.0494,"joints":{"shoulder.L":0.1392,"shoulder.R":0.0597,"elbow.L":0.0303,"elbow.R":0.0336,"wrist.L":0.0087,"wrist.R":0.014,"finger1.L":0.0022,"finger1.R":-0.0141,"knee.L":0.002,"knee.R":0.0019,"spine":0.0457,"hip.L":0.0043,"hip.R":-0.0374,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":7,"newIntersections":394,"edgeMin":0.1038,"edgeMax":4.3127,"joints":{"shoulder.L":0.1097,"shoulder.R":0.1097,"elbow.L":0.0314,"elbow.R":0.0314,"wrist.L":0.0087,"wrist.R":0.014,"finger1.L":0.0022,"finger1.R":-0.0141,"knee.L":0.0082,"knee.R":0.0082,"spine":0.0307,"hip.L":0.0666,"hip.R":0.0667,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":259,"edgeMin":0.2009,"edgeMax":2.4365,"joints":{"shoulder.L":0.1097,"shoulder.R":-0.2067,"elbow.L":0.0314,"elbow.R":0.0351,"wrist.L":0.0087,"wrist.R":0,"finger1.L":0.0022,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.013,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":9,"newIntersections":257,"edgeMin":0.2009,"edgeMax":3.7126,"joints":{"shoulder.L":0.1097,"shoulder.R":-0.3953,"elbow.L":0.0314,"elbow.R":0.065,"wrist.L":0.0087,"wrist.R":0,"finger1.L":0.0022,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.001,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3106.1,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3953},"elbow":{"pose":"overhead","change":0.065},"wrist":{"pose":"P0","change":0.0466},"finger1":{"pose":"P0","change":0.016},"finger2":{"pose":"P0","change":0.3207},"finger3":{"pose":"P0","change":0.0402},"finger4":{"pose":"walk","change":0.0612},"finger5":{"pose":"P0","change":0.6624},"knee":{"pose":"sit","change":-0.0041},"spine":{"pose":"P0","change":0.0475},"hip":{"pose":"sit","change":0.0583},"ankle":{"pose":"sit","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":564,"edgeMin":0.2953,"edgeMax":2.8691,"joints":{"shoulder.L":0.1082,"shoulder.R":0.1082,"elbow.L":0.0279,"elbow.R":0.0279,"wrist.L":0.0466,"wrist.R":0.0466,"finger1.L":0.016,"finger1.R":0.016,"knee.L":-0.0013,"knee.R":-0.0013,"spine":0.0475,"hip.L":-0.0236,"hip.R":-0.0237,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":262,"edgeMin":0.2009,"edgeMax":1.7997,"joints":{"shoulder.L":0.11,"shoulder.R":0.1097,"elbow.L":0.0273,"elbow.R":0.0274,"wrist.L":0.0087,"wrist.R":0.014,"finger1.L":0.0022,"finger1.R":-0.0141,"knee.L":-0.0018,"knee.R":0,"spine":0.0435,"hip.L":-0.0167,"hip.R":0.0082,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":262,"edgeMin":0.2008,"edgeMax":2.0494,"joints":{"shoulder.L":0.1393,"shoulder.R":0.06,"elbow.L":0.028,"elbow.R":0.0262,"wrist.L":0.0087,"wrist.R":0.014,"finger1.L":0.0022,"finger1.R":-0.0141,"knee.L":0.002,"knee.R":0.0019,"spine":0.0444,"hip.L":0.0043,"hip.R":-0.0374,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":3,"newIntersections":270,"edgeMin":0.11,"edgeMax":2.4055,"joints":{"shoulder.L":0.1099,"shoulder.R":0.1099,"elbow.L":0.0274,"elbow.R":0.0274,"wrist.L":0.0087,"wrist.R":0.014,"finger1.L":0.0022,"finger1.R":-0.0141,"knee.L":-0.0041,"knee.R":-0.0041,"spine":0.0271,"hip.L":0.0581,"hip.R":0.0583,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":219,"edgeMin":0.2009,"edgeMax":2.4365,"joints":{"shoulder.L":0.1099,"shoulder.R":-0.2067,"elbow.L":0.0274,"elbow.R":0.0351,"wrist.L":0.0087,"wrist.R":0,"finger1.L":0.0022,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0119,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":9,"newIntersections":217,"edgeMin":0.2009,"edgeMax":3.7126,"joints":{"shoulder.L":0.1099,"shoulder.R":-0.3953,"elbow.L":0.0274,"elbow.R":0.065,"wrist.L":0.0087,"wrist.R":0,"finger1.L":0.0022,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":-0.0001,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 23,
+     "c10Fails": ["overhead.folded"],
+     "correctivesMsPerPose": 2925.8,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.204},"elbow":{"pose":"overhead","change":0.0708},"wrist":{"pose":"P0","change":0.0466},"finger1":{"pose":"P0","change":0.016},"finger2":{"pose":"P0","change":0.3207},"finger3":{"pose":"P0","change":0.0402},"finger4":{"pose":"walk","change":0.0612},"finger5":{"pose":"P0","change":0.6624},"knee":{"pose":"sit","change":-0.0041},"spine":{"pose":"P0","change":0.0475},"hip":{"pose":"sit","change":0.0583},"ankle":{"pose":"sit","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":564,"edgeMin":0.2953,"edgeMax":2.8691,"joints":{"shoulder.L":0.1082,"shoulder.R":0.1082,"elbow.L":0.0279,"elbow.R":0.0279,"wrist.L":0.0466,"wrist.R":0.0466,"finger1.L":0.016,"finger1.R":0.016,"knee.L":-0.0013,"knee.R":-0.0013,"spine":0.0475,"hip.L":-0.0236,"hip.R":-0.0237,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":262,"edgeMin":0.2003,"edgeMax":1.8669,"joints":{"shoulder.L":0.11,"shoulder.R":0.1097,"elbow.L":0.0273,"elbow.R":0.0274,"wrist.L":0.0087,"wrist.R":0.0151,"finger1.L":0.0023,"finger1.R":-0.0141,"knee.L":-0.0018,"knee.R":0,"spine":0.0435,"hip.L":-0.0167,"hip.R":0.0082,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":262,"edgeMin":0.2003,"edgeMax":2.0494,"joints":{"shoulder.L":0.1393,"shoulder.R":0.06,"elbow.L":0.028,"elbow.R":0.0262,"wrist.L":0.0087,"wrist.R":0.0151,"finger1.L":0.0022,"finger1.R":-0.0141,"knee.L":0.002,"knee.R":0.0019,"spine":0.0444,"hip.L":0.0043,"hip.R":-0.0374,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":3,"newIntersections":270,"edgeMin":0.11,"edgeMax":2.4055,"joints":{"shoulder.L":0.1099,"shoulder.R":0.1099,"elbow.L":0.0274,"elbow.R":0.0274,"wrist.L":0.0087,"wrist.R":0.0151,"finger1.L":0.0023,"finger1.R":-0.0141,"knee.L":-0.0041,"knee.R":-0.0041,"spine":0.0271,"hip.L":0.0581,"hip.R":0.0583,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":219,"edgeMin":0.2003,"edgeMax":2.4377,"joints":{"shoulder.L":0.1099,"shoulder.R":-0.1033,"elbow.L":0.0274,"elbow.R":0.0381,"wrist.L":0.0087,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0115,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":10,"newIntersections":217,"edgeMin":0.2003,"edgeMax":3.7431,"joints":{"shoulder.L":0.1099,"shoulder.R":-0.204,"elbow.L":0.0274,"elbow.R":0.0708,"wrist.L":0.0087,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":-0.0005,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 22,
+     "c10Fails": ["stand.eMax", "overhead.folded"],
+     "correctivesMsPerPose": 3203.1,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.146},"elbow":{"pose":"overhead","change":0.0724},"wrist":{"pose":"P0","change":0.0466},"finger1":{"pose":"P0","change":0.016},"finger2":{"pose":"P0","change":0.3207},"finger3":{"pose":"P0","change":0.0402},"finger4":{"pose":"walk","change":0.0612},"finger5":{"pose":"P0","change":0.6624},"knee":{"pose":"sit","change":-0.0041},"spine":{"pose":"P0","change":0.0475},"hip":{"pose":"sit","change":0.0583},"ankle":{"pose":"sit","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":564,"edgeMin":0.2953,"edgeMax":2.8691,"joints":{"shoulder.L":0.1082,"shoulder.R":0.1082,"elbow.L":0.0279,"elbow.R":0.0279,"wrist.L":0.0466,"wrist.R":0.0466,"finger1.L":0.016,"finger1.R":0.016,"knee.L":-0.0013,"knee.R":-0.0013,"spine":0.0475,"hip.L":-0.0236,"hip.R":-0.0237,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":262,"edgeMin":0.2,"edgeMax":2.2892,"joints":{"shoulder.L":0.11,"shoulder.R":0.1097,"elbow.L":0.0273,"elbow.R":0.0274,"wrist.L":0.0087,"wrist.R":0.0156,"finger1.L":0.0023,"finger1.R":-0.0141,"knee.L":-0.0018,"knee.R":0,"spine":0.0435,"hip.L":-0.0167,"hip.R":0.0082,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":262,"edgeMin":0.2,"edgeMax":2.2893,"joints":{"shoulder.L":0.1393,"shoulder.R":0.06,"elbow.L":0.028,"elbow.R":0.0262,"wrist.L":0.0087,"wrist.R":0.0156,"finger1.L":0.0023,"finger1.R":-0.0141,"knee.L":0.002,"knee.R":0.0019,"spine":0.0444,"hip.L":0.0043,"hip.R":-0.0374,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":3,"newIntersections":270,"edgeMin":0.11,"edgeMax":2.4055,"joints":{"shoulder.L":0.1099,"shoulder.R":0.1099,"elbow.L":0.0274,"elbow.R":0.0274,"wrist.L":0.0087,"wrist.R":0.0156,"finger1.L":0.0023,"finger1.R":-0.0141,"knee.L":-0.0041,"knee.R":-0.0041,"spine":0.0271,"hip.L":0.0581,"hip.R":0.0583,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":217,"edgeMin":0.2,"edgeMax":2.4386,"joints":{"shoulder.L":0.1099,"shoulder.R":-0.0562,"elbow.L":0.0274,"elbow.R":0.0394,"wrist.L":0.0087,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0114,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":10,"newIntersections":217,"edgeMin":0.2,"edgeMax":3.753,"joints":{"shoulder.L":0.1099,"shoulder.R":-0.146,"elbow.L":0.0274,"elbow.R":0.0724,"wrist.L":0.0087,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":-0.0007,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-broad-strong",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 19,
+     "c10Fails": ["P0.inter", "stand.inter", "sit.inter", "reach.inter", "overhead.inter"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3396},"elbow":{"pose":"overhead","change":0.0819},"wrist":{"pose":"P0","change":0.0477},"finger1":{"pose":"P0","change":0.0182},"finger2":{"pose":"P0","change":0.296},"finger3":{"pose":"P0","change":0.0378},"finger4":{"pose":"stand","change":0.0569},"finger5":{"pose":"P0","change":0.6476},"knee":{"pose":"P0","change":0.0054},"spine":{"pose":"P0","change":0.052},"hip":{"pose":"walk","change":-0.0273},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":436,"edgeMin":0.287,"edgeMax":3.0309,"joints":{"shoulder.L":0.0871,"shoulder.R":0.0871,"elbow.L":0.0528,"elbow.R":0.0528,"wrist.L":0.0477,"wrist.R":0.0477,"finger1.L":0.0182,"finger1.R":0.0181,"knee.L":0.0054,"knee.R":0.0054,"spine":0.052,"hip.L":-0.0219,"hip.R":-0.0219,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":295,"edgeMin":0.2083,"edgeMax":1.9569,"joints":{"shoulder.L":0.0887,"shoulder.R":0.0883,"elbow.L":0.0423,"elbow.R":0.0423,"wrist.L":0.0091,"wrist.R":0.0144,"finger1.L":0.0022,"finger1.R":-0.0145,"knee.L":0.0005,"knee.R":0,"spine":0.0449,"hip.L":-0.0123,"hip.R":0.0065,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2083,"edgeMax":2.0782,"joints":{"shoulder.L":0.1136,"shoulder.R":0.0464,"elbow.L":0.0411,"elbow.R":0.0452,"wrist.L":0.0091,"wrist.R":0.0144,"finger1.L":0.0022,"finger1.R":-0.0145,"knee.L":0.0042,"knee.R":0.0023,"spine":0.0456,"hip.L":-0.0116,"hip.R":-0.0273,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":9,"newIntersections":371,"edgeMin":0.1269,"edgeMax":4.9857,"joints":{"shoulder.L":0.0885,"shoulder.R":0.0885,"elbow.L":0.0423,"elbow.R":0.0423,"wrist.L":0.0091,"wrist.R":0.0144,"finger1.L":0.0022,"finger1.R":-0.0145,"knee.L":-0.0045,"knee.R":-0.0045,"spine":0.0259,"hip.L":0.0071,"hip.R":0.0073,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":237,"edgeMin":0.2083,"edgeMax":2.7976,"joints":{"shoulder.L":0.0885,"shoulder.R":-0.1788,"elbow.L":0.0423,"elbow.R":0.0491,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0022,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0138,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":237,"edgeMin":0.2083,"edgeMax":4.4493,"joints":{"shoulder.L":0.0885,"shoulder.R":-0.3396,"elbow.L":0.0423,"elbow.R":0.0819,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0022,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0101,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3413.5,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3396},"elbow":{"pose":"overhead","change":0.0819},"wrist":{"pose":"P0","change":0.0477},"finger1":{"pose":"P0","change":0.0182},"finger2":{"pose":"P0","change":0.296},"finger3":{"pose":"P0","change":0.0378},"finger4":{"pose":"stand","change":0.0569},"finger5":{"pose":"P0","change":0.6476},"knee":{"pose":"sit","change":-0.0075},"spine":{"pose":"P0","change":0.0508},"hip":{"pose":"walk","change":-0.0272},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":380,"edgeMin":0.287,"edgeMax":3.0309,"joints":{"shoulder.L":0.0873,"shoulder.R":0.0873,"elbow.L":0.0448,"elbow.R":0.0448,"wrist.L":0.0477,"wrist.R":0.0477,"finger1.L":0.0182,"finger1.R":0.0181,"knee.L":0.0054,"knee.R":0.0054,"spine":0.0508,"hip.L":-0.0219,"hip.R":-0.0219,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2083,"edgeMax":1.9569,"joints":{"shoulder.L":0.0888,"shoulder.R":0.0884,"elbow.L":0.0395,"elbow.R":0.0395,"wrist.L":0.0091,"wrist.R":0.0144,"finger1.L":0.0022,"finger1.R":-0.0145,"knee.L":0.0005,"knee.R":0,"spine":0.0444,"hip.L":-0.0123,"hip.R":0.0065,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2083,"edgeMax":2.0031,"joints":{"shoulder.L":0.1136,"shoulder.R":0.0464,"elbow.L":0.0411,"elbow.R":0.0452,"wrist.L":0.0091,"wrist.R":0.0144,"finger1.L":0.0022,"finger1.R":-0.0145,"knee.L":0.0042,"knee.R":0.0023,"spine":0.0456,"hip.L":-0.0116,"hip.R":-0.0272,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":269,"edgeMin":0.1561,"edgeMax":2.7949,"joints":{"shoulder.L":0.0886,"shoulder.R":0.0886,"elbow.L":0.0395,"elbow.R":0.0395,"wrist.L":0.0091,"wrist.R":0.0144,"finger1.L":0.0022,"finger1.R":-0.0145,"knee.L":-0.0075,"knee.R":-0.0075,"spine":0.0239,"hip.L":-0.0099,"hip.R":-0.0097,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":224,"edgeMin":0.2083,"edgeMax":2.7976,"joints":{"shoulder.L":0.0886,"shoulder.R":-0.1788,"elbow.L":0.0395,"elbow.R":0.0491,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0022,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0136,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":224,"edgeMin":0.2083,"edgeMax":4.4493,"joints":{"shoulder.L":0.0886,"shoulder.R":-0.3396,"elbow.L":0.0395,"elbow.R":0.0819,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0022,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0098,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2988.5,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1802},"elbow":{"pose":"overhead","change":0.0844},"wrist":{"pose":"P0","change":0.0477},"finger1":{"pose":"P0","change":0.0182},"finger2":{"pose":"P0","change":0.296},"finger3":{"pose":"P0","change":0.0378},"finger4":{"pose":"stand","change":0.0569},"finger5":{"pose":"P0","change":0.6476},"knee":{"pose":"sit","change":-0.0075},"spine":{"pose":"P0","change":0.0508},"hip":{"pose":"walk","change":-0.0272},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":380,"edgeMin":0.287,"edgeMax":3.0309,"joints":{"shoulder.L":0.0873,"shoulder.R":0.0873,"elbow.L":0.0448,"elbow.R":0.0448,"wrist.L":0.0477,"wrist.R":0.0477,"finger1.L":0.0182,"finger1.R":0.0181,"knee.L":0.0054,"knee.R":0.0054,"spine":0.0508,"hip.L":-0.0219,"hip.R":-0.0219,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.208,"edgeMax":1.9569,"joints":{"shoulder.L":0.0888,"shoulder.R":0.0884,"elbow.L":0.0395,"elbow.R":0.0395,"wrist.L":0.0091,"wrist.R":0.0155,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":0.0005,"knee.R":0,"spine":0.0444,"hip.L":-0.0123,"hip.R":0.0065,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.208,"edgeMax":2.0031,"joints":{"shoulder.L":0.1136,"shoulder.R":0.0464,"elbow.L":0.0411,"elbow.R":0.0452,"wrist.L":0.0091,"wrist.R":0.0155,"finger1.L":0.0022,"finger1.R":-0.0145,"knee.L":0.0042,"knee.R":0.0023,"spine":0.0456,"hip.L":-0.0116,"hip.R":-0.0272,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":269,"edgeMin":0.1561,"edgeMax":2.7949,"joints":{"shoulder.L":0.0886,"shoulder.R":0.0886,"elbow.L":0.0395,"elbow.R":0.0395,"wrist.L":0.0091,"wrist.R":0.0155,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":-0.0075,"knee.R":-0.0075,"spine":0.0239,"hip.L":-0.0099,"hip.R":-0.0097,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":224,"edgeMin":0.208,"edgeMax":2.8136,"joints":{"shoulder.L":0.0886,"shoulder.R":-0.0923,"elbow.L":0.0395,"elbow.R":0.0507,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0132,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":224,"edgeMin":0.208,"edgeMax":4.4763,"joints":{"shoulder.L":0.0886,"shoulder.R":-0.1802,"elbow.L":0.0395,"elbow.R":0.0844,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.01,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2956.8,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1346},"elbow":{"pose":"overhead","change":0.085},"wrist":{"pose":"P0","change":0.0477},"finger1":{"pose":"P0","change":0.0182},"finger2":{"pose":"P0","change":0.296},"finger3":{"pose":"P0","change":0.0378},"finger4":{"pose":"stand","change":0.0569},"finger5":{"pose":"P0","change":0.6476},"knee":{"pose":"sit","change":-0.0075},"spine":{"pose":"P0","change":0.0508},"hip":{"pose":"walk","change":-0.0272},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":380,"edgeMin":0.287,"edgeMax":3.0309,"joints":{"shoulder.L":0.0873,"shoulder.R":0.0873,"elbow.L":0.0448,"elbow.R":0.0448,"wrist.L":0.0477,"wrist.R":0.0477,"finger1.L":0.0182,"finger1.R":0.0181,"knee.L":0.0054,"knee.R":0.0054,"spine":0.0508,"hip.L":-0.0219,"hip.R":-0.0219,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2079,"edgeMax":2.2235,"joints":{"shoulder.L":0.0888,"shoulder.R":0.0884,"elbow.L":0.0395,"elbow.R":0.0395,"wrist.L":0.0091,"wrist.R":0.016,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":0.0005,"knee.R":0,"spine":0.0444,"hip.L":-0.0123,"hip.R":0.0065,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2078,"edgeMax":2.2236,"joints":{"shoulder.L":0.1136,"shoulder.R":0.0464,"elbow.L":0.0411,"elbow.R":0.0452,"wrist.L":0.0091,"wrist.R":0.016,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":0.0042,"knee.R":0.0023,"spine":0.0456,"hip.L":-0.0116,"hip.R":-0.0272,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":269,"edgeMin":0.1561,"edgeMax":2.7949,"joints":{"shoulder.L":0.0886,"shoulder.R":0.0886,"elbow.L":0.0395,"elbow.R":0.0395,"wrist.L":0.0091,"wrist.R":0.016,"finger1.L":0.0023,"finger1.R":-0.0145,"knee.L":-0.0075,"knee.R":-0.0075,"spine":0.0239,"hip.L":-0.0099,"hip.R":-0.0097,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":224,"edgeMin":0.2078,"edgeMax":2.8208,"joints":{"shoulder.L":0.0886,"shoulder.R":-0.0538,"elbow.L":0.0395,"elbow.R":0.0512,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.013,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":224,"edgeMin":0.2063,"edgeMax":4.4844,"joints":{"shoulder.L":0.0886,"shoulder.R":-0.1346,"elbow.L":0.0395,"elbow.R":0.085,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.01,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-long-narrow",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3341},"elbow":{"pose":"overhead","change":0.0853},"wrist":{"pose":"P0","change":0.0483},"finger1":{"pose":"P0","change":0.0184},"finger2":{"pose":"P0","change":0.2959},"finger3":{"pose":"P0","change":0.0378},"finger4":{"pose":"overhead","change":0.0568},"finger5":{"pose":"P0","change":0.6466},"knee":{"pose":"P0","change":0.0057},"spine":{"pose":"P0","change":0.052},"hip":{"pose":"walk","change":-0.0276},"ankle":{"pose":"sit","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":406,"edgeMin":0.287,"edgeMax":3.0309,"joints":{"shoulder.L":0.0854,"shoulder.R":0.0854,"elbow.L":0.053,"elbow.R":0.053,"wrist.L":0.0483,"wrist.R":0.0483,"finger1.L":0.0184,"finger1.R":0.0183,"knee.L":0.0057,"knee.R":0.0057,"spine":0.052,"hip.L":-0.0221,"hip.R":-0.0222,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2083,"edgeMax":1.9287,"joints":{"shoulder.L":0.0871,"shoulder.R":0.0868,"elbow.L":0.0425,"elbow.R":0.0425,"wrist.L":0.0093,"wrist.R":0.0146,"finger1.L":0.0023,"finger1.R":-0.0144,"knee.L":0.0004,"knee.R":0,"spine":0.045,"hip.L":-0.0123,"hip.R":0.0064,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2083,"edgeMax":2.0506,"joints":{"shoulder.L":0.1125,"shoulder.R":0.0444,"elbow.L":0.0413,"elbow.R":0.0453,"wrist.L":0.0093,"wrist.R":0.0146,"finger1.L":0.0023,"finger1.R":-0.0144,"knee.L":0.0046,"knee.R":0.0028,"spine":0.0456,"hip.L":-0.0118,"hip.R":-0.0276,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":9,"newIntersections":337,"edgeMin":0.1331,"edgeMax":4.885,"joints":{"shoulder.L":0.087,"shoulder.R":0.087,"elbow.L":0.0425,"elbow.R":0.0425,"wrist.L":0.0093,"wrist.R":0.0146,"finger1.L":0.0023,"finger1.R":-0.0144,"knee.L":-0.0034,"knee.R":-0.0034,"spine":0.0265,"hip.L":0.0073,"hip.R":0.0074,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":224,"edgeMin":0.2083,"edgeMax":2.674,"joints":{"shoulder.L":0.087,"shoulder.R":-0.1803,"elbow.L":0.0425,"elbow.R":0.0498,"wrist.L":0.0093,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0134,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":224,"edgeMin":0.2083,"edgeMax":4.3908,"joints":{"shoulder.L":0.087,"shoulder.R":-0.3341,"elbow.L":0.0425,"elbow.R":0.0853,"wrist.L":0.0093,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0099,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3622.1,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3341},"elbow":{"pose":"overhead","change":0.0853},"wrist":{"pose":"P0","change":0.0483},"finger1":{"pose":"P0","change":0.0184},"finger2":{"pose":"P0","change":0.2959},"finger3":{"pose":"P0","change":0.0378},"finger4":{"pose":"overhead","change":0.0568},"finger5":{"pose":"P0","change":0.6466},"knee":{"pose":"sit","change":-0.0058},"spine":{"pose":"P0","change":0.0517},"hip":{"pose":"walk","change":-0.0276},"ankle":{"pose":"sit","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":380,"edgeMin":0.287,"edgeMax":3.0309,"joints":{"shoulder.L":0.0854,"shoulder.R":0.0854,"elbow.L":0.0501,"elbow.R":0.0501,"wrist.L":0.0483,"wrist.R":0.0483,"finger1.L":0.0184,"finger1.R":0.0183,"knee.L":0.0057,"knee.R":0.0057,"spine":0.0517,"hip.L":-0.0221,"hip.R":-0.0222,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2083,"edgeMax":1.9287,"joints":{"shoulder.L":0.0871,"shoulder.R":0.0868,"elbow.L":0.0425,"elbow.R":0.0425,"wrist.L":0.0093,"wrist.R":0.0146,"finger1.L":0.0023,"finger1.R":-0.0144,"knee.L":0.0004,"knee.R":0,"spine":0.045,"hip.L":-0.0123,"hip.R":0.0064,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2083,"edgeMax":1.9736,"joints":{"shoulder.L":0.1125,"shoulder.R":0.0444,"elbow.L":0.0413,"elbow.R":0.0453,"wrist.L":0.0093,"wrist.R":0.0146,"finger1.L":0.0023,"finger1.R":-0.0144,"knee.L":0.0046,"knee.R":0.0028,"spine":0.0456,"hip.L":-0.0118,"hip.R":-0.0276,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":269,"edgeMin":0.162,"edgeMax":2.7182,"joints":{"shoulder.L":0.087,"shoulder.R":0.087,"elbow.L":0.0425,"elbow.R":0.0425,"wrist.L":0.0093,"wrist.R":0.0146,"finger1.L":0.0023,"finger1.R":-0.0144,"knee.L":-0.0058,"knee.R":-0.0058,"spine":0.0249,"hip.L":-0.0096,"hip.R":-0.0094,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":224,"edgeMin":0.2083,"edgeMax":2.674,"joints":{"shoulder.L":0.087,"shoulder.R":-0.1803,"elbow.L":0.0425,"elbow.R":0.0498,"wrist.L":0.0093,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0134,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":224,"edgeMin":0.2083,"edgeMax":4.3908,"joints":{"shoulder.L":0.087,"shoulder.R":-0.3341,"elbow.L":0.0425,"elbow.R":0.0853,"wrist.L":0.0093,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0099,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3242.1,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1762},"elbow":{"pose":"overhead","change":0.0879},"wrist":{"pose":"P0","change":0.0483},"finger1":{"pose":"P0","change":0.0184},"finger2":{"pose":"P0","change":0.2959},"finger3":{"pose":"P0","change":0.0378},"finger4":{"pose":"overhead","change":0.0568},"finger5":{"pose":"P0","change":0.6466},"knee":{"pose":"sit","change":-0.0058},"spine":{"pose":"P0","change":0.0517},"hip":{"pose":"walk","change":-0.0276},"ankle":{"pose":"sit","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":380,"edgeMin":0.287,"edgeMax":3.0309,"joints":{"shoulder.L":0.0854,"shoulder.R":0.0854,"elbow.L":0.0501,"elbow.R":0.0501,"wrist.L":0.0483,"wrist.R":0.0483,"finger1.L":0.0184,"finger1.R":0.0183,"knee.L":0.0057,"knee.R":0.0057,"spine":0.0517,"hip.L":-0.0221,"hip.R":-0.0222,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.208,"edgeMax":1.9287,"joints":{"shoulder.L":0.0871,"shoulder.R":0.0868,"elbow.L":0.0425,"elbow.R":0.0425,"wrist.L":0.0093,"wrist.R":0.0157,"finger1.L":0.0023,"finger1.R":-0.0144,"knee.L":0.0004,"knee.R":0,"spine":0.045,"hip.L":-0.0123,"hip.R":0.0064,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.208,"edgeMax":1.9736,"joints":{"shoulder.L":0.1125,"shoulder.R":0.0444,"elbow.L":0.0413,"elbow.R":0.0453,"wrist.L":0.0093,"wrist.R":0.0157,"finger1.L":0.0023,"finger1.R":-0.0144,"knee.L":0.0046,"knee.R":0.0028,"spine":0.0456,"hip.L":-0.0118,"hip.R":-0.0276,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":269,"edgeMin":0.162,"edgeMax":2.7182,"joints":{"shoulder.L":0.087,"shoulder.R":0.087,"elbow.L":0.0425,"elbow.R":0.0425,"wrist.L":0.0093,"wrist.R":0.0157,"finger1.L":0.0023,"finger1.R":-0.0144,"knee.L":-0.0058,"knee.R":-0.0058,"spine":0.0249,"hip.L":-0.0096,"hip.R":-0.0094,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":224,"edgeMin":0.208,"edgeMax":2.69,"joints":{"shoulder.L":0.087,"shoulder.R":-0.0929,"elbow.L":0.0425,"elbow.R":0.0513,"wrist.L":0.0093,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0129,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":224,"edgeMin":0.208,"edgeMax":4.4166,"joints":{"shoulder.L":0.087,"shoulder.R":-0.1762,"elbow.L":0.0425,"elbow.R":0.0879,"wrist.L":0.0093,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.01,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3212.6,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1295},"elbow":{"pose":"overhead","change":0.0884},"wrist":{"pose":"P0","change":0.0483},"finger1":{"pose":"P0","change":0.0184},"finger2":{"pose":"P0","change":0.2959},"finger3":{"pose":"P0","change":0.0378},"finger4":{"pose":"overhead","change":0.0568},"finger5":{"pose":"P0","change":0.6466},"knee":{"pose":"sit","change":-0.0058},"spine":{"pose":"P0","change":0.0517},"hip":{"pose":"walk","change":-0.0276},"ankle":{"pose":"sit","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":380,"edgeMin":0.287,"edgeMax":3.0309,"joints":{"shoulder.L":0.0854,"shoulder.R":0.0854,"elbow.L":0.0501,"elbow.R":0.0501,"wrist.L":0.0483,"wrist.R":0.0483,"finger1.L":0.0184,"finger1.R":0.0183,"knee.L":0.0057,"knee.R":0.0057,"spine":0.0517,"hip.L":-0.0221,"hip.R":-0.0222,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2078,"edgeMax":2.2237,"joints":{"shoulder.L":0.0871,"shoulder.R":0.0868,"elbow.L":0.0425,"elbow.R":0.0425,"wrist.L":0.0093,"wrist.R":0.0163,"finger1.L":0.0023,"finger1.R":-0.0144,"knee.L":0.0004,"knee.R":0,"spine":0.045,"hip.L":-0.0123,"hip.R":0.0064,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":269,"edgeMin":0.2078,"edgeMax":2.2237,"joints":{"shoulder.L":0.1125,"shoulder.R":0.0444,"elbow.L":0.0413,"elbow.R":0.0453,"wrist.L":0.0093,"wrist.R":0.0163,"finger1.L":0.0023,"finger1.R":-0.0144,"knee.L":0.0046,"knee.R":0.0028,"spine":0.0456,"hip.L":-0.0118,"hip.R":-0.0276,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":269,"edgeMin":0.162,"edgeMax":2.7182,"joints":{"shoulder.L":0.087,"shoulder.R":0.087,"elbow.L":0.0425,"elbow.R":0.0425,"wrist.L":0.0093,"wrist.R":0.0163,"finger1.L":0.0023,"finger1.R":-0.0144,"knee.L":-0.0058,"knee.R":-0.0058,"spine":0.0249,"hip.L":-0.0096,"hip.R":-0.0094,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":224,"edgeMin":0.2079,"edgeMax":2.6971,"joints":{"shoulder.L":0.087,"shoulder.R":-0.0541,"elbow.L":0.0425,"elbow.R":0.0519,"wrist.L":0.0093,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0127,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":224,"edgeMin":0.2079,"edgeMax":4.4246,"joints":{"shoulder.L":0.087,"shoulder.R":-0.1295,"elbow.L":0.0425,"elbow.R":0.0884,"wrist.L":0.0093,"wrist.R":0,"finger1.L":0.0023,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.01,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "ctrl-hands-feet-large",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 19,
+     "c10Fails": ["P0.inter", "stand.inter", "sit.inter", "reach.inter", "overhead.inter"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3378},"elbow":{"pose":"overhead","change":0.083},"wrist":{"pose":"P0","change":0.044},"finger1":{"pose":"stand","change":-0.0249},"finger2":{"pose":"sit","change":0.2691},"finger3":{"pose":"stand","change":0.0353},"finger4":{"pose":"overhead","change":0.055},"finger5":{"pose":"P0","change":0.6191},"knee":{"pose":"P0","change":0.0055},"spine":{"pose":"P0","change":0.052},"hip":{"pose":"walk","change":-0.0274},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":26,"newIntersections":622,"edgeMin":0.3371,"edgeMax":3.1433,"joints":{"shoulder.L":0.0865,"shoulder.R":0.0865,"elbow.L":0.0528,"elbow.R":0.0528,"wrist.L":0.044,"wrist.R":0.044,"finger1.L":-0.0202,"finger1.R":-0.0202,"knee.L":0.0055,"knee.R":0.0055,"spine":0.052,"hip.L":-0.022,"hip.R":-0.022,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":419,"edgeMin":0.1641,"edgeMax":1.9732,"joints":{"shoulder.L":0.0882,"shoulder.R":0.0878,"elbow.L":0.0424,"elbow.R":0.0424,"wrist.L":0.0086,"wrist.R":0.0136,"finger1.L":-0.0084,"finger1.R":-0.0249,"knee.L":0.0005,"knee.R":0,"spine":0.0449,"hip.L":-0.0123,"hip.R":0.0065,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":401,"edgeMin":0.1641,"edgeMax":2.0688,"joints":{"shoulder.L":0.1132,"shoulder.R":0.0457,"elbow.L":0.0411,"elbow.R":0.0452,"wrist.L":0.0086,"wrist.R":0.0136,"finger1.L":-0.0084,"finger1.R":-0.0249,"knee.L":0.0043,"knee.R":0.0025,"spine":0.0456,"hip.L":-0.0117,"hip.R":-0.0274,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":9,"newIntersections":495,"edgeMin":0.1287,"edgeMax":4.9516,"joints":{"shoulder.L":0.088,"shoulder.R":0.088,"elbow.L":0.0424,"elbow.R":0.0424,"wrist.L":0.0086,"wrist.R":0.0136,"finger1.L":-0.0084,"finger1.R":-0.0249,"knee.L":-0.0042,"knee.R":-0.0042,"spine":0.0261,"hip.L":0.0072,"hip.R":0.0073,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":360,"edgeMin":0.1641,"edgeMax":2.7552,"joints":{"shoulder.L":0.088,"shoulder.R":-0.1793,"elbow.L":0.0424,"elbow.R":0.0493,"wrist.L":0.0086,"wrist.R":0,"finger1.L":-0.0084,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0137,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":360,"edgeMin":0.1641,"edgeMax":4.4293,"joints":{"shoulder.L":0.088,"shoulder.R":-0.3378,"elbow.L":0.0424,"elbow.R":0.083,"wrist.L":0.0086,"wrist.R":0,"finger1.L":-0.0084,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.01,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3368.8,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3378},"elbow":{"pose":"overhead","change":0.083},"wrist":{"pose":"P0","change":0.044},"finger1":{"pose":"stand","change":-0.0249},"finger2":{"pose":"sit","change":0.2691},"finger3":{"pose":"stand","change":0.0353},"finger4":{"pose":"overhead","change":0.055},"finger5":{"pose":"P0","change":0.6191},"knee":{"pose":"sit","change":-0.0069},"spine":{"pose":"P0","change":0.051},"hip":{"pose":"walk","change":-0.0274},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":26,"newIntersections":576,"edgeMin":0.3551,"edgeMax":3.1433,"joints":{"shoulder.L":0.0866,"shoulder.R":0.0866,"elbow.L":0.0481,"elbow.R":0.0481,"wrist.L":0.044,"wrist.R":0.044,"finger1.L":-0.0202,"finger1.R":-0.0202,"knee.L":0.0055,"knee.R":0.0055,"spine":0.051,"hip.L":-0.022,"hip.R":-0.022,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":401,"edgeMin":0.1641,"edgeMax":1.9732,"joints":{"shoulder.L":0.0882,"shoulder.R":0.0878,"elbow.L":0.0405,"elbow.R":0.0405,"wrist.L":0.0086,"wrist.R":0.0136,"finger1.L":-0.0084,"finger1.R":-0.0249,"knee.L":0.0005,"knee.R":0,"spine":0.0447,"hip.L":-0.0123,"hip.R":0.0065,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":401,"edgeMin":0.1641,"edgeMax":1.9931,"joints":{"shoulder.L":0.1132,"shoulder.R":0.0457,"elbow.L":0.0411,"elbow.R":0.0452,"wrist.L":0.0086,"wrist.R":0.0136,"finger1.L":-0.0084,"finger1.R":-0.0249,"knee.L":0.0043,"knee.R":0.0025,"spine":0.0456,"hip.L":-0.0117,"hip.R":-0.0274,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":401,"edgeMin":0.1586,"edgeMax":2.7681,"joints":{"shoulder.L":0.0881,"shoulder.R":0.0881,"elbow.L":0.0405,"elbow.R":0.0405,"wrist.L":0.0086,"wrist.R":0.0136,"finger1.L":-0.0084,"finger1.R":-0.0249,"knee.L":-0.0069,"knee.R":-0.0069,"spine":0.0244,"hip.L":-0.0097,"hip.R":-0.0095,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":351,"edgeMin":0.1641,"edgeMax":2.7552,"joints":{"shoulder.L":0.0881,"shoulder.R":-0.1793,"elbow.L":0.0405,"elbow.R":0.0493,"wrist.L":0.0086,"wrist.R":0,"finger1.L":-0.0084,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0136,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":351,"edgeMin":0.1641,"edgeMax":4.4293,"joints":{"shoulder.L":0.0881,"shoulder.R":-0.3378,"elbow.L":0.0405,"elbow.R":0.083,"wrist.L":0.0086,"wrist.R":0,"finger1.L":-0.0084,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0099,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3383.3,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1789},"elbow":{"pose":"overhead","change":0.0855},"wrist":{"pose":"P0","change":0.044},"finger1":{"pose":"stand","change":-0.0249},"finger2":{"pose":"stand","change":0.2687},"finger3":{"pose":"stand","change":0.0353},"finger4":{"pose":"overhead","change":0.055},"finger5":{"pose":"P0","change":0.6191},"knee":{"pose":"sit","change":-0.0069},"spine":{"pose":"P0","change":0.051},"hip":{"pose":"walk","change":-0.0274},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":26,"newIntersections":576,"edgeMin":0.3551,"edgeMax":3.1433,"joints":{"shoulder.L":0.0866,"shoulder.R":0.0866,"elbow.L":0.0481,"elbow.R":0.0481,"wrist.L":0.044,"wrist.R":0.044,"finger1.L":-0.0202,"finger1.R":-0.0202,"knee.L":0.0055,"knee.R":0.0055,"spine":0.051,"hip.L":-0.022,"hip.R":-0.022,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":401,"edgeMin":0.1641,"edgeMax":1.9648,"joints":{"shoulder.L":0.0882,"shoulder.R":0.0878,"elbow.L":0.0405,"elbow.R":0.0405,"wrist.L":0.0086,"wrist.R":0.0147,"finger1.L":-0.0084,"finger1.R":-0.0249,"knee.L":0.0005,"knee.R":0,"spine":0.0447,"hip.L":-0.0123,"hip.R":0.0065,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":401,"edgeMin":0.1641,"edgeMax":1.9931,"joints":{"shoulder.L":0.1132,"shoulder.R":0.0457,"elbow.L":0.0411,"elbow.R":0.0452,"wrist.L":0.0086,"wrist.R":0.0147,"finger1.L":-0.0084,"finger1.R":-0.0249,"knee.L":0.0043,"knee.R":0.0025,"spine":0.0456,"hip.L":-0.0117,"hip.R":-0.0274,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":401,"edgeMin":0.1586,"edgeMax":2.7681,"joints":{"shoulder.L":0.0881,"shoulder.R":0.0881,"elbow.L":0.0405,"elbow.R":0.0405,"wrist.L":0.0086,"wrist.R":0.0147,"finger1.L":-0.0084,"finger1.R":-0.0249,"knee.L":-0.0069,"knee.R":-0.0069,"spine":0.0244,"hip.L":-0.0097,"hip.R":-0.0095,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":351,"edgeMin":0.1641,"edgeMax":2.7712,"joints":{"shoulder.L":0.0881,"shoulder.R":-0.0925,"elbow.L":0.0405,"elbow.R":0.0508,"wrist.L":0.0086,"wrist.R":0,"finger1.L":-0.0084,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0132,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":351,"edgeMin":0.1641,"edgeMax":4.4559,"joints":{"shoulder.L":0.0881,"shoulder.R":-0.1789,"elbow.L":0.0405,"elbow.R":0.0855,"wrist.L":0.0086,"wrist.R":0,"finger1.L":-0.0084,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.01,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 22,
+     "c10Fails": ["stand.eMin", "walk.eMin"],
+     "correctivesMsPerPose": 3059.7,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1329},"elbow":{"pose":"overhead","change":0.086},"wrist":{"pose":"P0","change":0.044},"finger1":{"pose":"sit","change":-0.0249},"finger2":{"pose":"stand","change":0.2685},"finger3":{"pose":"stand","change":0.0353},"finger4":{"pose":"overhead","change":0.055},"finger5":{"pose":"P0","change":0.6191},"knee":{"pose":"sit","change":-0.0069},"spine":{"pose":"P0","change":0.051},"hip":{"pose":"walk","change":-0.0274},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":26,"newIntersections":576,"edgeMin":0.3551,"edgeMax":3.1433,"joints":{"shoulder.L":0.0866,"shoulder.R":0.0866,"elbow.L":0.0481,"elbow.R":0.0481,"wrist.L":0.044,"wrist.R":0.044,"finger1.L":-0.0202,"finger1.R":-0.0202,"knee.L":0.0055,"knee.R":0.0055,"spine":0.051,"hip.L":-0.022,"hip.R":-0.022,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":401,"edgeMin":0.1249,"edgeMax":2.0386,"joints":{"shoulder.L":0.0882,"shoulder.R":0.0878,"elbow.L":0.0405,"elbow.R":0.0405,"wrist.L":0.0086,"wrist.R":0.0152,"finger1.L":-0.0084,"finger1.R":-0.0249,"knee.L":0.0005,"knee.R":0,"spine":0.0447,"hip.L":-0.0123,"hip.R":0.0065,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":401,"edgeMin":0.1249,"edgeMax":2.0386,"joints":{"shoulder.L":0.1132,"shoulder.R":0.0457,"elbow.L":0.0411,"elbow.R":0.0452,"wrist.L":0.0086,"wrist.R":0.0152,"finger1.L":-0.0084,"finger1.R":-0.0249,"knee.L":0.0043,"knee.R":0.0025,"spine":0.0456,"hip.L":-0.0117,"hip.R":-0.0274,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":401,"edgeMin":0.1249,"edgeMax":2.7681,"joints":{"shoulder.L":0.0881,"shoulder.R":0.0881,"elbow.L":0.0405,"elbow.R":0.0405,"wrist.L":0.0086,"wrist.R":0.0152,"finger1.L":-0.0084,"finger1.R":-0.0249,"knee.L":-0.0069,"knee.R":-0.0069,"spine":0.0244,"hip.L":-0.0097,"hip.R":-0.0095,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":351,"edgeMin":0.1641,"edgeMax":2.7784,"joints":{"shoulder.L":0.0881,"shoulder.R":-0.0539,"elbow.L":0.0405,"elbow.R":0.0514,"wrist.L":0.0086,"wrist.R":0,"finger1.L":-0.0084,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.013,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":351,"edgeMin":0.1641,"edgeMax":4.464,"joints":{"shoulder.L":0.0881,"shoulder.R":-0.1329,"elbow.L":0.0405,"elbow.R":0.086,"wrist.L":0.0086,"wrist.R":0,"finger1.L":-0.0084,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0101,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 18,
+     "c10Fails": ["stand.inter", "walk.inter", "sit.folded", "sit.inter", "reach.inter", "overhead.inter"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3467},"elbow":{"pose":"overhead","change":0.0973},"wrist":{"pose":"P0","change":0.0476},"finger1":{"pose":"P0","change":0.0202},"finger2":{"pose":"P0","change":0.2898},"finger3":{"pose":"P0","change":0.0371},"finger4":{"pose":"stand","change":0.0565},"finger5":{"pose":"P0","change":0.6455},"knee":{"pose":"P0","change":0.011},"spine":{"pose":"P0","change":0.0477},"hip":{"pose":"sit","change":-0.0252},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":386,"edgeMin":0.1767,"edgeMax":3.0346,"joints":{"shoulder.L":0.0861,"shoulder.R":0.0861,"elbow.L":0.0635,"elbow.R":0.0635,"wrist.L":0.0476,"wrist.R":0.0476,"finger1.L":0.0202,"finger1.R":0.0202,"knee.L":0.011,"knee.R":0.011,"spine":0.0477,"hip.L":-0.015,"hip.R":-0.015,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":271,"edgeMin":0.2099,"edgeMax":2.0764,"joints":{"shoulder.L":0.088,"shoulder.R":0.0872,"elbow.L":0.0503,"elbow.R":0.0503,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0012,"knee.R":0,"spine":0.0412,"hip.L":-0.0106,"hip.R":0.0058,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2099,"edgeMax":2.7383,"joints":{"shoulder.L":0.1148,"shoulder.R":0.0432,"elbow.L":0.0491,"elbow.R":0.0538,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0083,"knee.R":0.006,"spine":0.0416,"hip.L":-0.015,"hip.R":-0.0159,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":11,"newIntersections":335,"edgeMin":0.1765,"edgeMax":5.9219,"joints":{"shoulder.L":0.0877,"shoulder.R":0.0877,"elbow.L":0.0503,"elbow.R":0.0503,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":-0.0056,"knee.R":-0.0056,"spine":0.0217,"hip.L":-0.0252,"hip.R":-0.0249,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":223,"edgeMin":0.2099,"edgeMax":2.8907,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.1883,"elbow.L":0.0503,"elbow.R":0.0613,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0106,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":221,"edgeMin":0.2099,"edgeMax":4.9197,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.3467,"elbow.L":0.0503,"elbow.R":0.0973,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0139,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2754.2,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3467},"elbow":{"pose":"overhead","change":0.0973},"wrist":{"pose":"P0","change":0.0476},"finger1":{"pose":"P0","change":0.0202},"finger2":{"pose":"P0","change":0.2898},"finger3":{"pose":"P0","change":0.0371},"finger4":{"pose":"stand","change":0.0565},"finger5":{"pose":"P0","change":0.6455},"knee":{"pose":"P0","change":0.011},"spine":{"pose":"P0","change":0.0477},"hip":{"pose":"sit","change":-0.0455},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":376,"edgeMin":0.1755,"edgeMax":3.0346,"joints":{"shoulder.L":0.0861,"shoulder.R":0.0861,"elbow.L":0.0632,"elbow.R":0.0632,"wrist.L":0.0476,"wrist.R":0.0476,"finger1.L":0.0202,"finger1.R":0.0202,"knee.L":0.011,"knee.R":0.011,"spine":0.0477,"hip.L":-0.015,"hip.R":-0.015,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.2099,"edgeMax":2.0764,"joints":{"shoulder.L":0.088,"shoulder.R":0.0873,"elbow.L":0.0502,"elbow.R":0.0502,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0012,"knee.R":0,"spine":0.0412,"hip.L":-0.0106,"hip.R":0.0058,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.2099,"edgeMax":2.5093,"joints":{"shoulder.L":0.1148,"shoulder.R":0.0432,"elbow.L":0.049,"elbow.R":0.0538,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0083,"knee.R":0.006,"spine":0.0416,"hip.L":-0.0149,"hip.R":-0.0156,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":267,"edgeMin":0.2071,"edgeMax":3.3716,"joints":{"shoulder.L":0.0877,"shoulder.R":0.0877,"elbow.L":0.0502,"elbow.R":0.0502,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":-0.0069,"knee.R":-0.0069,"spine":0.0205,"hip.L":-0.0455,"hip.R":-0.0453,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2099,"edgeMax":2.8907,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.1883,"elbow.L":0.0502,"elbow.R":0.0613,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0106,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":218,"edgeMin":0.2099,"edgeMax":4.9197,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.3467,"elbow.L":0.0502,"elbow.R":0.0973,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0139,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2711.7,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1862},"elbow":{"pose":"overhead","change":0.0991},"wrist":{"pose":"P0","change":0.0476},"finger1":{"pose":"P0","change":0.0202},"finger2":{"pose":"P0","change":0.2898},"finger3":{"pose":"P0","change":0.0371},"finger4":{"pose":"stand","change":0.0565},"finger5":{"pose":"P0","change":0.6455},"knee":{"pose":"P0","change":0.011},"spine":{"pose":"P0","change":0.0477},"hip":{"pose":"sit","change":-0.0455},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":376,"edgeMin":0.1755,"edgeMax":3.0346,"joints":{"shoulder.L":0.0861,"shoulder.R":0.0861,"elbow.L":0.0632,"elbow.R":0.0632,"wrist.L":0.0476,"wrist.R":0.0476,"finger1.L":0.0202,"finger1.R":0.0202,"knee.L":0.011,"knee.R":0.011,"spine":0.0477,"hip.L":-0.015,"hip.R":-0.015,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.2098,"edgeMax":2.0764,"joints":{"shoulder.L":0.088,"shoulder.R":0.0873,"elbow.L":0.0502,"elbow.R":0.0502,"wrist.L":0.0091,"wrist.R":0.0156,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0012,"knee.R":0,"spine":0.0412,"hip.L":-0.0106,"hip.R":0.0058,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.2098,"edgeMax":2.5093,"joints":{"shoulder.L":0.1148,"shoulder.R":0.0432,"elbow.L":0.049,"elbow.R":0.0538,"wrist.L":0.0091,"wrist.R":0.0156,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0083,"knee.R":0.006,"spine":0.0416,"hip.L":-0.0149,"hip.R":-0.0156,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":267,"edgeMin":0.2071,"edgeMax":3.3716,"joints":{"shoulder.L":0.0877,"shoulder.R":0.0877,"elbow.L":0.0502,"elbow.R":0.0502,"wrist.L":0.0091,"wrist.R":0.0156,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":-0.0069,"knee.R":-0.0069,"spine":0.0205,"hip.L":-0.0455,"hip.R":-0.0453,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2098,"edgeMax":2.91,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.0971,"elbow.L":0.0502,"elbow.R":0.0624,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.01,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":218,"edgeMin":0.2098,"edgeMax":4.9475,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.1862,"elbow.L":0.0502,"elbow.R":0.0991,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0143,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2688.1,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1428},"elbow":{"pose":"overhead","change":0.0994},"wrist":{"pose":"P0","change":0.0476},"finger1":{"pose":"P0","change":0.0202},"finger2":{"pose":"P0","change":0.2898},"finger3":{"pose":"P0","change":0.0371},"finger4":{"pose":"stand","change":0.0565},"finger5":{"pose":"P0","change":0.6455},"knee":{"pose":"P0","change":0.011},"spine":{"pose":"P0","change":0.0477},"hip":{"pose":"sit","change":-0.0455},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":376,"edgeMin":0.1755,"edgeMax":3.0346,"joints":{"shoulder.L":0.0861,"shoulder.R":0.0861,"elbow.L":0.0632,"elbow.R":0.0632,"wrist.L":0.0476,"wrist.R":0.0476,"finger1.L":0.0202,"finger1.R":0.0202,"knee.L":0.011,"knee.R":0.011,"spine":0.0477,"hip.L":-0.015,"hip.R":-0.015,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.2097,"edgeMax":2.2505,"joints":{"shoulder.L":0.088,"shoulder.R":0.0873,"elbow.L":0.0502,"elbow.R":0.0502,"wrist.L":0.0091,"wrist.R":0.0161,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0012,"knee.R":0,"spine":0.0412,"hip.L":-0.0106,"hip.R":0.0058,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.2097,"edgeMax":2.5093,"joints":{"shoulder.L":0.1148,"shoulder.R":0.0432,"elbow.L":0.049,"elbow.R":0.0538,"wrist.L":0.0091,"wrist.R":0.0161,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0083,"knee.R":0.006,"spine":0.0416,"hip.L":-0.0149,"hip.R":-0.0156,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":267,"edgeMin":0.2071,"edgeMax":3.3716,"joints":{"shoulder.L":0.0877,"shoulder.R":0.0877,"elbow.L":0.0502,"elbow.R":0.0502,"wrist.L":0.0091,"wrist.R":0.0161,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":-0.0069,"knee.R":-0.0069,"spine":0.0205,"hip.L":-0.0455,"hip.R":-0.0453,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2097,"edgeMax":2.9184,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.0578,"elbow.L":0.0502,"elbow.R":0.0627,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0097,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":218,"edgeMin":0.2097,"edgeMax":4.9554,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.1428,"elbow.L":0.0502,"elbow.R":0.0994,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0144,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard-field",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 18,
+     "c10Fails": ["stand.inter", "walk.inter", "sit.folded", "sit.inter", "reach.inter", "overhead.inter"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3467},"elbow":{"pose":"overhead","change":0.0973},"wrist":{"pose":"P0","change":0.0476},"finger1":{"pose":"P0","change":0.0202},"finger2":{"pose":"P0","change":0.2898},"finger3":{"pose":"P0","change":0.0371},"finger4":{"pose":"stand","change":0.0565},"finger5":{"pose":"P0","change":0.6455},"knee":{"pose":"P0","change":0.011},"spine":{"pose":"P0","change":0.0477},"hip":{"pose":"sit","change":-0.0252},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":386,"edgeMin":0.1767,"edgeMax":3.0346,"joints":{"shoulder.L":0.0861,"shoulder.R":0.0861,"elbow.L":0.0635,"elbow.R":0.0635,"wrist.L":0.0476,"wrist.R":0.0476,"finger1.L":0.0202,"finger1.R":0.0202,"knee.L":0.011,"knee.R":0.011,"spine":0.0477,"hip.L":-0.015,"hip.R":-0.015,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":271,"edgeMin":0.2099,"edgeMax":2.0764,"joints":{"shoulder.L":0.088,"shoulder.R":0.0872,"elbow.L":0.0503,"elbow.R":0.0503,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0012,"knee.R":0,"spine":0.0412,"hip.L":-0.0106,"hip.R":0.0058,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2099,"edgeMax":2.7383,"joints":{"shoulder.L":0.1148,"shoulder.R":0.0432,"elbow.L":0.0491,"elbow.R":0.0538,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0083,"knee.R":0.006,"spine":0.0416,"hip.L":-0.015,"hip.R":-0.0159,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":11,"newIntersections":335,"edgeMin":0.1765,"edgeMax":5.9219,"joints":{"shoulder.L":0.0877,"shoulder.R":0.0877,"elbow.L":0.0503,"elbow.R":0.0503,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":-0.0056,"knee.R":-0.0056,"spine":0.0217,"hip.L":-0.0252,"hip.R":-0.0249,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":223,"edgeMin":0.2099,"edgeMax":2.8907,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.1883,"elbow.L":0.0503,"elbow.R":0.0613,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0106,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":221,"edgeMin":0.2099,"edgeMax":4.9197,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.3467,"elbow.L":0.0503,"elbow.R":0.0973,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0139,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2656.1,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3467},"elbow":{"pose":"overhead","change":0.0973},"wrist":{"pose":"P0","change":0.0476},"finger1":{"pose":"P0","change":0.0202},"finger2":{"pose":"P0","change":0.2898},"finger3":{"pose":"P0","change":0.0371},"finger4":{"pose":"stand","change":0.0565},"finger5":{"pose":"P0","change":0.6455},"knee":{"pose":"P0","change":0.011},"spine":{"pose":"P0","change":0.0477},"hip":{"pose":"sit","change":-0.0455},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":376,"edgeMin":0.1755,"edgeMax":3.0346,"joints":{"shoulder.L":0.0861,"shoulder.R":0.0861,"elbow.L":0.0632,"elbow.R":0.0632,"wrist.L":0.0476,"wrist.R":0.0476,"finger1.L":0.0202,"finger1.R":0.0202,"knee.L":0.011,"knee.R":0.011,"spine":0.0477,"hip.L":-0.015,"hip.R":-0.015,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.2099,"edgeMax":2.0764,"joints":{"shoulder.L":0.088,"shoulder.R":0.0873,"elbow.L":0.0502,"elbow.R":0.0502,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0012,"knee.R":0,"spine":0.0412,"hip.L":-0.0106,"hip.R":0.0058,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.2099,"edgeMax":2.5093,"joints":{"shoulder.L":0.1148,"shoulder.R":0.0432,"elbow.L":0.049,"elbow.R":0.0538,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0083,"knee.R":0.006,"spine":0.0416,"hip.L":-0.0149,"hip.R":-0.0156,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":267,"edgeMin":0.2071,"edgeMax":3.3716,"joints":{"shoulder.L":0.0877,"shoulder.R":0.0877,"elbow.L":0.0502,"elbow.R":0.0502,"wrist.L":0.0091,"wrist.R":0.0145,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":-0.0069,"knee.R":-0.0069,"spine":0.0205,"hip.L":-0.0455,"hip.R":-0.0453,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2099,"edgeMax":2.8907,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.1883,"elbow.L":0.0502,"elbow.R":0.0613,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0106,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":218,"edgeMin":0.2099,"edgeMax":4.9197,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.3467,"elbow.L":0.0502,"elbow.R":0.0973,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0139,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2692.8,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1862},"elbow":{"pose":"overhead","change":0.0991},"wrist":{"pose":"P0","change":0.0476},"finger1":{"pose":"P0","change":0.0202},"finger2":{"pose":"P0","change":0.2898},"finger3":{"pose":"P0","change":0.0371},"finger4":{"pose":"stand","change":0.0565},"finger5":{"pose":"P0","change":0.6455},"knee":{"pose":"P0","change":0.011},"spine":{"pose":"P0","change":0.0477},"hip":{"pose":"sit","change":-0.0455},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":376,"edgeMin":0.1755,"edgeMax":3.0346,"joints":{"shoulder.L":0.0861,"shoulder.R":0.0861,"elbow.L":0.0632,"elbow.R":0.0632,"wrist.L":0.0476,"wrist.R":0.0476,"finger1.L":0.0202,"finger1.R":0.0202,"knee.L":0.011,"knee.R":0.011,"spine":0.0477,"hip.L":-0.015,"hip.R":-0.015,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.2098,"edgeMax":2.0764,"joints":{"shoulder.L":0.088,"shoulder.R":0.0873,"elbow.L":0.0502,"elbow.R":0.0502,"wrist.L":0.0091,"wrist.R":0.0156,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0012,"knee.R":0,"spine":0.0412,"hip.L":-0.0106,"hip.R":0.0058,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.2098,"edgeMax":2.5093,"joints":{"shoulder.L":0.1148,"shoulder.R":0.0432,"elbow.L":0.049,"elbow.R":0.0538,"wrist.L":0.0091,"wrist.R":0.0156,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0083,"knee.R":0.006,"spine":0.0416,"hip.L":-0.0149,"hip.R":-0.0156,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":267,"edgeMin":0.2071,"edgeMax":3.3716,"joints":{"shoulder.L":0.0877,"shoulder.R":0.0877,"elbow.L":0.0502,"elbow.R":0.0502,"wrist.L":0.0091,"wrist.R":0.0156,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":-0.0069,"knee.R":-0.0069,"spine":0.0205,"hip.L":-0.0455,"hip.R":-0.0453,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2098,"edgeMax":2.91,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.0971,"elbow.L":0.0502,"elbow.R":0.0624,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.01,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":218,"edgeMin":0.2098,"edgeMax":4.9475,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.1862,"elbow.L":0.0502,"elbow.R":0.0991,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0143,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2660.3,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1428},"elbow":{"pose":"overhead","change":0.0994},"wrist":{"pose":"P0","change":0.0476},"finger1":{"pose":"P0","change":0.0202},"finger2":{"pose":"P0","change":0.2898},"finger3":{"pose":"P0","change":0.0371},"finger4":{"pose":"stand","change":0.0565},"finger5":{"pose":"P0","change":0.6455},"knee":{"pose":"P0","change":0.011},"spine":{"pose":"P0","change":0.0477},"hip":{"pose":"sit","change":-0.0455},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":376,"edgeMin":0.1755,"edgeMax":3.0346,"joints":{"shoulder.L":0.0861,"shoulder.R":0.0861,"elbow.L":0.0632,"elbow.R":0.0632,"wrist.L":0.0476,"wrist.R":0.0476,"finger1.L":0.0202,"finger1.R":0.0202,"knee.L":0.011,"knee.R":0.011,"spine":0.0477,"hip.L":-0.015,"hip.R":-0.015,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.2097,"edgeMax":2.2505,"joints":{"shoulder.L":0.088,"shoulder.R":0.0873,"elbow.L":0.0502,"elbow.R":0.0502,"wrist.L":0.0091,"wrist.R":0.0161,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0012,"knee.R":0,"spine":0.0412,"hip.L":-0.0106,"hip.R":0.0058,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.2097,"edgeMax":2.5093,"joints":{"shoulder.L":0.1148,"shoulder.R":0.0432,"elbow.L":0.049,"elbow.R":0.0538,"wrist.L":0.0091,"wrist.R":0.0161,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":0.0083,"knee.R":0.006,"spine":0.0416,"hip.L":-0.0149,"hip.R":-0.0156,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":267,"edgeMin":0.2071,"edgeMax":3.3716,"joints":{"shoulder.L":0.0877,"shoulder.R":0.0877,"elbow.L":0.0502,"elbow.R":0.0502,"wrist.L":0.0091,"wrist.R":0.0161,"finger1.L":0.0027,"finger1.R":-0.0134,"knee.L":-0.0069,"knee.R":-0.0069,"spine":0.0205,"hip.L":-0.0455,"hip.R":-0.0453,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2097,"edgeMax":2.9184,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.0578,"elbow.L":0.0502,"elbow.R":0.0627,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0097,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":218,"edgeMin":0.2097,"edgeMax":4.9554,"joints":{"shoulder.L":0.0877,"shoulder.R":-0.1428,"elbow.L":0.0502,"elbow.R":0.0994,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0027,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0144,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "e2e-02-tall-heavy",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 20,
+     "c10Fails": ["P0.eMax", "walk.eMax", "sit.eMin", "sit.eMax"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3459},"elbow":{"pose":"overhead","change":0.1338},"wrist":{"pose":"P0","change":0.0465},"finger1":{"pose":"P0","change":0.0464},"finger2":{"pose":"P0","change":0.3343},"finger3":{"pose":"P0","change":0.0367},"finger4":{"pose":"overhead","change":0.0621},"finger5":{"pose":"P0","change":0.7064},"knee":{"pose":"P0","change":0.0169},"spine":{"pose":"P0","change":0.0443},"hip":{"pose":"sit","change":-0.0824},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":408,"edgeMin":0.2759,"edgeMax":3.7069,"joints":{"shoulder.L":0.0845,"shoulder.R":0.0845,"elbow.L":0.0608,"elbow.R":0.0608,"wrist.L":0.0465,"wrist.R":0.0465,"finger1.L":0.0464,"finger1.R":0.0464,"knee.L":0.0169,"knee.R":0.0169,"spine":0.0443,"hip.L":-0.0003,"hip.R":-0.0003,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.1915,"edgeMax":2.0235,"joints":{"shoulder.L":0.0863,"shoulder.R":0.0856,"elbow.L":0.048,"elbow.R":0.048,"wrist.L":0.0094,"wrist.R":0.0154,"finger1.L":0.0078,"finger1.R":-0.0002,"knee.L":0.0014,"knee.R":0,"spine":0.038,"hip.L":-0.0068,"hip.R":0.0073,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.1915,"edgeMax":5.2566,"joints":{"shoulder.L":0.1123,"shoulder.R":0.0421,"elbow.L":0.0458,"elbow.R":0.0537,"wrist.L":0.0094,"wrist.R":0.0154,"finger1.L":0.0078,"finger1.R":-0.0002,"knee.L":0.0139,"knee.R":0.0117,"spine":0.0385,"hip.L":-0.0198,"hip.R":0.0077,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":19,"newIntersections":345,"edgeMin":0.1277,"edgeMax":10.71,"joints":{"shoulder.L":0.086,"shoulder.R":0.086,"elbow.L":0.048,"elbow.R":0.048,"wrist.L":0.0094,"wrist.R":0.0154,"finger1.L":0.0078,"finger1.R":-0.0002,"knee.L":-0.002,"knee.R":-0.002,"spine":0.0194,"hip.L":-0.0824,"hip.R":-0.082,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":218,"edgeMin":0.1915,"edgeMax":2.4411,"joints":{"shoulder.L":0.086,"shoulder.R":-0.1902,"elbow.L":0.048,"elbow.R":0.0778,"wrist.L":0.0094,"wrist.R":0,"finger1.L":0.0078,"finger1.R":-0.0003,"knee.L":0,"knee.R":0,"spine":0.0088,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":7,"newIntersections":218,"edgeMin":0.1319,"edgeMax":5.1168,"joints":{"shoulder.L":0.086,"shoulder.R":-0.3459,"elbow.L":0.048,"elbow.R":0.1338,"wrist.L":0.0094,"wrist.R":0,"finger1.L":0.0078,"finger1.R":-0.0003,"knee.L":0,"knee.R":0,"spine":0.0218,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2857,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3459},"elbow":{"pose":"overhead","change":0.1338},"wrist":{"pose":"P0","change":0.0465},"finger1":{"pose":"P0","change":0.0464},"finger2":{"pose":"P0","change":0.3343},"finger3":{"pose":"P0","change":0.0367},"finger4":{"pose":"overhead","change":0.0621},"finger5":{"pose":"P0","change":0.7064},"knee":{"pose":"P0","change":0.0169},"spine":{"pose":"P0","change":0.0442},"hip":{"pose":"sit","change":-0.112},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":400,"edgeMin":0.2759,"edgeMax":3.0151,"joints":{"shoulder.L":0.0845,"shoulder.R":0.0845,"elbow.L":0.0599,"elbow.R":0.0599,"wrist.L":0.0465,"wrist.R":0.0465,"finger1.L":0.0464,"finger1.R":0.0464,"knee.L":0.0169,"knee.R":0.0169,"spine":0.0442,"hip.L":0.0002,"hip.R":0.0001,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.1915,"edgeMax":2.0235,"joints":{"shoulder.L":0.0863,"shoulder.R":0.0856,"elbow.L":0.048,"elbow.R":0.048,"wrist.L":0.0094,"wrist.R":0.0154,"finger1.L":0.0078,"finger1.R":-0.0002,"knee.L":0.0014,"knee.R":0,"spine":0.038,"hip.L":-0.0068,"hip.R":0.0073,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.1915,"edgeMax":4.2494,"joints":{"shoulder.L":0.1123,"shoulder.R":0.0421,"elbow.L":0.0458,"elbow.R":0.0537,"wrist.L":0.0094,"wrist.R":0.0154,"finger1.L":0.0078,"finger1.R":-0.0002,"knee.L":0.0139,"knee.R":0.0117,"spine":0.0385,"hip.L":-0.0196,"hip.R":0.0093,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":11,"newIntersections":281,"edgeMin":0.1744,"edgeMax":6.3299,"joints":{"shoulder.L":0.086,"shoulder.R":0.086,"elbow.L":0.048,"elbow.R":0.048,"wrist.L":0.0094,"wrist.R":0.0154,"finger1.L":0.0078,"finger1.R":-0.0002,"knee.L":-0.0035,"knee.R":-0.0034,"spine":0.019,"hip.L":-0.112,"hip.R":-0.1117,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":218,"edgeMin":0.1915,"edgeMax":2.4411,"joints":{"shoulder.L":0.086,"shoulder.R":-0.1902,"elbow.L":0.048,"elbow.R":0.0778,"wrist.L":0.0094,"wrist.R":0,"finger1.L":0.0078,"finger1.R":-0.0003,"knee.L":0,"knee.R":0,"spine":0.0088,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":7,"newIntersections":218,"edgeMin":0.1319,"edgeMax":5.1168,"joints":{"shoulder.L":0.086,"shoulder.R":-0.3459,"elbow.L":0.048,"elbow.R":0.1338,"wrist.L":0.0094,"wrist.R":0,"finger1.L":0.0078,"finger1.R":-0.0003,"knee.L":0,"knee.R":0,"spine":0.0218,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2827.4,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.2019},"elbow":{"pose":"overhead","change":0.1386},"wrist":{"pose":"P0","change":0.0465},"finger1":{"pose":"P0","change":0.0464},"finger2":{"pose":"P0","change":0.3343},"finger3":{"pose":"P0","change":0.0367},"finger4":{"pose":"overhead","change":0.0621},"finger5":{"pose":"P0","change":0.7064},"knee":{"pose":"P0","change":0.0169},"spine":{"pose":"P0","change":0.0442},"hip":{"pose":"sit","change":-0.112},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":400,"edgeMin":0.2759,"edgeMax":3.0151,"joints":{"shoulder.L":0.0845,"shoulder.R":0.0845,"elbow.L":0.0599,"elbow.R":0.0599,"wrist.L":0.0465,"wrist.R":0.0465,"finger1.L":0.0464,"finger1.R":0.0464,"knee.L":0.0169,"knee.R":0.0169,"spine":0.0442,"hip.L":0.0002,"hip.R":0.0001,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.1915,"edgeMax":2.0235,"joints":{"shoulder.L":0.0863,"shoulder.R":0.0856,"elbow.L":0.048,"elbow.R":0.048,"wrist.L":0.0094,"wrist.R":0.0165,"finger1.L":0.0078,"finger1.R":-0.0002,"knee.L":0.0014,"knee.R":0,"spine":0.038,"hip.L":-0.0068,"hip.R":0.0073,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.1915,"edgeMax":4.2494,"joints":{"shoulder.L":0.1123,"shoulder.R":0.0421,"elbow.L":0.0458,"elbow.R":0.0537,"wrist.L":0.0094,"wrist.R":0.0165,"finger1.L":0.0078,"finger1.R":-0.0002,"knee.L":0.0139,"knee.R":0.0117,"spine":0.0385,"hip.L":-0.0196,"hip.R":0.0093,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":11,"newIntersections":281,"edgeMin":0.1744,"edgeMax":6.3299,"joints":{"shoulder.L":0.086,"shoulder.R":0.086,"elbow.L":0.048,"elbow.R":0.048,"wrist.L":0.0094,"wrist.R":0.0165,"finger1.L":0.0078,"finger1.R":-0.0002,"knee.L":-0.0035,"knee.R":-0.0034,"spine":0.019,"hip.L":-0.112,"hip.R":-0.1117,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":218,"edgeMin":0.1915,"edgeMax":2.4648,"joints":{"shoulder.L":0.086,"shoulder.R":-0.1001,"elbow.L":0.048,"elbow.R":0.0795,"wrist.L":0.0094,"wrist.R":0,"finger1.L":0.0078,"finger1.R":-0.0003,"knee.L":0,"knee.R":0,"spine":0.0081,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":218,"edgeMin":0.1569,"edgeMax":5.1405,"joints":{"shoulder.L":0.086,"shoulder.R":-0.2019,"elbow.L":0.048,"elbow.R":0.1386,"wrist.L":0.0094,"wrist.R":0,"finger1.L":0.0078,"finger1.R":-0.0003,"knee.L":0,"knee.R":0,"spine":0.022,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2904.4,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1751},"elbow":{"pose":"overhead","change":0.1394},"wrist":{"pose":"P0","change":0.0465},"finger1":{"pose":"P0","change":0.0464},"finger2":{"pose":"P0","change":0.3343},"finger3":{"pose":"P0","change":0.0367},"finger4":{"pose":"overhead","change":0.0621},"finger5":{"pose":"P0","change":0.7064},"knee":{"pose":"P0","change":0.0169},"spine":{"pose":"P0","change":0.0442},"hip":{"pose":"sit","change":-0.112},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":400,"edgeMin":0.2759,"edgeMax":3.0151,"joints":{"shoulder.L":0.0845,"shoulder.R":0.0845,"elbow.L":0.0599,"elbow.R":0.0599,"wrist.L":0.0465,"wrist.R":0.0465,"finger1.L":0.0464,"finger1.R":0.0464,"knee.L":0.0169,"knee.R":0.0169,"spine":0.0442,"hip.L":0.0002,"hip.R":0.0001,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.1915,"edgeMax":2.309,"joints":{"shoulder.L":0.0863,"shoulder.R":0.0856,"elbow.L":0.048,"elbow.R":0.048,"wrist.L":0.0094,"wrist.R":0.017,"finger1.L":0.0078,"finger1.R":-0.0002,"knee.L":0.0014,"knee.R":0,"spine":0.038,"hip.L":-0.0068,"hip.R":0.0073,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":265,"edgeMin":0.1915,"edgeMax":4.2494,"joints":{"shoulder.L":0.1123,"shoulder.R":0.0421,"elbow.L":0.0458,"elbow.R":0.0537,"wrist.L":0.0094,"wrist.R":0.017,"finger1.L":0.0078,"finger1.R":-0.0002,"knee.L":0.0139,"knee.R":0.0117,"spine":0.0385,"hip.L":-0.0196,"hip.R":0.0093,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":11,"newIntersections":281,"edgeMin":0.1744,"edgeMax":6.3299,"joints":{"shoulder.L":0.086,"shoulder.R":0.086,"elbow.L":0.048,"elbow.R":0.048,"wrist.L":0.0094,"wrist.R":0.017,"finger1.L":0.0078,"finger1.R":-0.0002,"knee.L":-0.0035,"knee.R":-0.0034,"spine":0.019,"hip.L":-0.112,"hip.R":-0.1117,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":218,"edgeMin":0.1915,"edgeMax":2.4742,"joints":{"shoulder.L":0.086,"shoulder.R":-0.0644,"elbow.L":0.048,"elbow.R":0.08,"wrist.L":0.0094,"wrist.R":0,"finger1.L":0.0078,"finger1.R":-0.0003,"knee.L":0,"knee.R":0,"spine":0.0078,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":218,"edgeMin":0.166,"edgeMax":5.1451,"joints":{"shoulder.L":0.086,"shoulder.R":-0.1751,"elbow.L":0.048,"elbow.R":0.1394,"wrist.L":0.0094,"wrist.R":0,"finger1.L":0.0078,"finger1.R":-0.0003,"knee.L":0,"knee.R":0,"spine":0.022,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "e2e-03-senior-petite",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 18,
+     "c10Fails": ["P0.inter", "stand.inter", "walk.inter", "sit.inter", "reach.inter", "overhead.inter"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.4261},"elbow":{"pose":"overhead","change":0.0505},"wrist":{"pose":"P0","change":0.045},"finger1":{"pose":"P0","change":0.0158},"finger2":{"pose":"P0","change":0.3395},"finger3":{"pose":"P0","change":0.0403},"finger4":{"pose":"stand","change":0.0637},"finger5":{"pose":"P0","change":0.6877},"knee":{"pose":"sit","change":0.0092},"spine":{"pose":"P0","change":0.0517},"hip":{"pose":"sit","change":0.1018},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":666,"edgeMin":0.2806,"edgeMax":2.7768,"joints":{"shoulder.L":0.1179,"shoulder.R":0.1179,"elbow.L":0.0312,"elbow.R":0.0312,"wrist.L":0.045,"wrist.R":0.045,"finger1.L":0.0158,"finger1.R":0.0158,"knee.L":-0.0025,"knee.R":-0.0025,"spine":0.0517,"hip.L":-0.0258,"hip.R":-0.0259,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":386,"edgeMin":0.2079,"edgeMax":1.7888,"joints":{"shoulder.L":0.1188,"shoulder.R":0.1188,"elbow.L":0.0256,"elbow.R":0.0256,"wrist.L":0.0083,"wrist.R":0.0133,"finger1.L":0.0021,"finger1.R":-0.014,"knee.L":-0.0021,"knee.R":0,"spine":0.0459,"hip.L":-0.0191,"hip.R":0.0085,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":336,"edgeMin":0.2079,"edgeMax":2.1076,"joints":{"shoulder.L":0.145,"shoulder.R":0.0723,"elbow.L":0.0246,"elbow.R":0.0272,"wrist.L":0.0083,"wrist.R":0.0133,"finger1.L":0.0021,"finger1.R":-0.014,"knee.L":0.0013,"knee.R":0.0013,"spine":0.0462,"hip.L":0.0127,"hip.R":-0.0446,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":9,"newIntersections":404,"edgeMin":0.0828,"edgeMax":4.0137,"joints":{"shoulder.L":0.1188,"shoulder.R":0.1188,"elbow.L":0.0256,"elbow.R":0.0256,"wrist.L":0.0083,"wrist.R":0.0133,"finger1.L":0.0021,"finger1.R":-0.014,"knee.L":0.0092,"knee.R":0.0092,"spine":0.0351,"hip.L":0.1018,"hip.R":0.1018,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":259,"edgeMin":0.2079,"edgeMax":2.5628,"joints":{"shoulder.L":0.1188,"shoulder.R":-0.1974,"elbow.L":0.0256,"elbow.R":0.0267,"wrist.L":0.0083,"wrist.R":0,"finger1.L":0.0021,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0113,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":14,"newIntersections":257,"edgeMin":0.2079,"edgeMax":3.599,"joints":{"shoulder.L":0.1188,"shoulder.R":-0.4261,"elbow.L":0.0256,"elbow.R":0.0505,"wrist.L":0.0083,"wrist.R":0,"finger1.L":0.0021,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":-0.003,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3140.2,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.4261},"elbow":{"pose":"overhead","change":0.0505},"wrist":{"pose":"P0","change":0.045},"finger1":{"pose":"P0","change":0.0158},"finger2":{"pose":"P0","change":0.3395},"finger3":{"pose":"P0","change":0.0403},"finger4":{"pose":"stand","change":0.0637},"finger5":{"pose":"P0","change":0.6877},"knee":{"pose":"sit","change":-0.0112},"spine":{"pose":"P0","change":0.0473},"hip":{"pose":"sit","change":0.096},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":560,"edgeMin":0.2806,"edgeMax":2.7768,"joints":{"shoulder.L":0.1182,"shoulder.R":0.1182,"elbow.L":0.0208,"elbow.R":0.0208,"wrist.L":0.045,"wrist.R":0.045,"finger1.L":0.0158,"finger1.R":0.0158,"knee.L":-0.0025,"knee.R":-0.0025,"spine":0.0473,"hip.L":-0.0257,"hip.R":-0.0258,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":260,"edgeMin":0.2079,"edgeMax":1.7888,"joints":{"shoulder.L":0.1189,"shoulder.R":0.1188,"elbow.L":0.0205,"elbow.R":0.0207,"wrist.L":0.0083,"wrist.R":0.0133,"finger1.L":0.0021,"finger1.R":-0.014,"knee.L":-0.0021,"knee.R":0.0007,"spine":0.0431,"hip.L":-0.0191,"hip.R":0.007,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":260,"edgeMin":0.2079,"edgeMax":2.1076,"joints":{"shoulder.L":0.1451,"shoulder.R":0.0726,"elbow.L":0.0224,"elbow.R":0.0197,"wrist.L":0.0083,"wrist.R":0.0133,"finger1.L":0.0021,"finger1.R":-0.014,"knee.L":0.0013,"knee.R":0.0013,"spine":0.0441,"hip.L":0.0127,"hip.R":-0.0446,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":7,"newIntersections":274,"edgeMin":0.1698,"edgeMax":2.5028,"joints":{"shoulder.L":0.1189,"shoulder.R":0.1189,"elbow.L":0.0206,"elbow.R":0.0206,"wrist.L":0.0083,"wrist.R":0.0133,"finger1.L":0.0021,"finger1.R":-0.014,"knee.L":-0.0112,"knee.R":-0.0112,"spine":0.0306,"hip.L":0.0959,"hip.R":0.096,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":217,"edgeMin":0.2079,"edgeMax":2.5628,"joints":{"shoulder.L":0.1189,"shoulder.R":-0.1974,"elbow.L":0.0206,"elbow.R":0.0267,"wrist.L":0.0083,"wrist.R":0,"finger1.L":0.0021,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0099,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":14,"newIntersections":215,"edgeMin":0.2079,"edgeMax":3.599,"joints":{"shoulder.L":0.1189,"shoulder.R":-0.4261,"elbow.L":0.0206,"elbow.R":0.0505,"wrist.L":0.0083,"wrist.R":0,"finger1.L":0.0021,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":-0.0044,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3296.1,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.2174},"elbow":{"pose":"overhead","change":0.0568},"wrist":{"pose":"P0","change":0.045},"finger1":{"pose":"P0","change":0.0158},"finger2":{"pose":"P0","change":0.3395},"finger3":{"pose":"P0","change":0.0403},"finger4":{"pose":"stand","change":0.0637},"finger5":{"pose":"P0","change":0.6877},"knee":{"pose":"sit","change":-0.0112},"spine":{"pose":"P0","change":0.0473},"hip":{"pose":"sit","change":0.096},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":560,"edgeMin":0.2806,"edgeMax":2.7768,"joints":{"shoulder.L":0.1182,"shoulder.R":0.1182,"elbow.L":0.0208,"elbow.R":0.0208,"wrist.L":0.045,"wrist.R":0.045,"finger1.L":0.0158,"finger1.R":0.0158,"knee.L":-0.0025,"knee.R":-0.0025,"spine":0.0473,"hip.L":-0.0257,"hip.R":-0.0258,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":260,"edgeMin":0.2073,"edgeMax":1.9228,"joints":{"shoulder.L":0.1189,"shoulder.R":0.1188,"elbow.L":0.0205,"elbow.R":0.0207,"wrist.L":0.0083,"wrist.R":0.0144,"finger1.L":0.0021,"finger1.R":-0.014,"knee.L":-0.0021,"knee.R":0.0012,"spine":0.0431,"hip.L":-0.0191,"hip.R":0.0063,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":260,"edgeMin":0.2073,"edgeMax":2.1076,"joints":{"shoulder.L":0.1451,"shoulder.R":0.0726,"elbow.L":0.0224,"elbow.R":0.0197,"wrist.L":0.0083,"wrist.R":0.0144,"finger1.L":0.0021,"finger1.R":-0.014,"knee.L":0.0013,"knee.R":0.0013,"spine":0.0441,"hip.L":0.0127,"hip.R":-0.0446,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":7,"newIntersections":274,"edgeMin":0.1698,"edgeMax":2.5028,"joints":{"shoulder.L":0.1189,"shoulder.R":0.1189,"elbow.L":0.0206,"elbow.R":0.0206,"wrist.L":0.0083,"wrist.R":0.0144,"finger1.L":0.0021,"finger1.R":-0.014,"knee.L":-0.0112,"knee.R":-0.0112,"spine":0.0306,"hip.L":0.0959,"hip.R":0.096,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":215,"edgeMin":0.2073,"edgeMax":2.564,"joints":{"shoulder.L":0.1189,"shoulder.R":-0.0987,"elbow.L":0.0206,"elbow.R":0.0294,"wrist.L":0.0083,"wrist.R":0,"finger1.L":0.0021,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0095,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":14,"newIntersections":215,"edgeMin":0.2073,"edgeMax":3.6339,"joints":{"shoulder.L":0.1189,"shoulder.R":-0.2174,"elbow.L":0.0206,"elbow.R":0.0568,"wrist.L":0.0083,"wrist.R":0,"finger1.L":0.0021,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":-0.005,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 22,
+     "c10Fails": ["stand.eMax", "overhead.folded"],
+     "correctivesMsPerPose": 3326.9,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1526},"elbow":{"pose":"overhead","change":0.0585},"wrist":{"pose":"P0","change":0.045},"finger1":{"pose":"P0","change":0.0158},"finger2":{"pose":"P0","change":0.3395},"finger3":{"pose":"P0","change":0.0403},"finger4":{"pose":"stand","change":0.0637},"finger5":{"pose":"P0","change":0.6877},"knee":{"pose":"sit","change":-0.0112},"spine":{"pose":"P0","change":0.0473},"hip":{"pose":"sit","change":0.096},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":560,"edgeMin":0.2806,"edgeMax":2.7768,"joints":{"shoulder.L":0.1182,"shoulder.R":0.1182,"elbow.L":0.0208,"elbow.R":0.0208,"wrist.L":0.045,"wrist.R":0.045,"finger1.L":0.0158,"finger1.R":0.0158,"knee.L":-0.0025,"knee.R":-0.0025,"spine":0.0473,"hip.L":-0.0257,"hip.R":-0.0258,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":260,"edgeMin":0.2069,"edgeMax":2.369,"joints":{"shoulder.L":0.1189,"shoulder.R":0.1188,"elbow.L":0.0205,"elbow.R":0.0207,"wrist.L":0.0083,"wrist.R":0.0149,"finger1.L":0.0022,"finger1.R":-0.0141,"knee.L":-0.0021,"knee.R":0.0016,"spine":0.0431,"hip.L":-0.0191,"hip.R":0.0061,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":260,"edgeMin":0.2069,"edgeMax":2.3691,"joints":{"shoulder.L":0.1451,"shoulder.R":0.0726,"elbow.L":0.0224,"elbow.R":0.0197,"wrist.L":0.0083,"wrist.R":0.0149,"finger1.L":0.0021,"finger1.R":-0.014,"knee.L":0.0013,"knee.R":0.0013,"spine":0.0441,"hip.L":0.0127,"hip.R":-0.0446,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":7,"newIntersections":274,"edgeMin":0.1698,"edgeMax":2.5028,"joints":{"shoulder.L":0.1189,"shoulder.R":0.1189,"elbow.L":0.0206,"elbow.R":0.0206,"wrist.L":0.0083,"wrist.R":0.0149,"finger1.L":0.0021,"finger1.R":-0.0141,"knee.L":-0.0112,"knee.R":-0.0112,"spine":0.0306,"hip.L":0.0959,"hip.R":0.096,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":215,"edgeMin":0.2069,"edgeMax":2.5649,"joints":{"shoulder.L":0.1189,"shoulder.R":-0.0523,"elbow.L":0.0206,"elbow.R":0.0306,"wrist.L":0.0083,"wrist.R":0,"finger1.L":0.0021,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0093,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":15,"newIntersections":215,"edgeMin":0.2003,"edgeMax":3.6455,"joints":{"shoulder.L":0.1189,"shoulder.R":-0.1526,"elbow.L":0.0206,"elbow.R":0.0585,"wrist.L":0.0083,"wrist.R":0,"finger1.L":0.0021,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":-0.0051,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "testbed-operator-athletic",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 23,
+     "c10Fails": ["sit.inter"],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.387},"elbow":{"pose":"overhead","change":0.1444},"wrist":{"pose":"P0","change":0.0498},"finger1":{"pose":"P0","change":0.0198},"finger2":{"pose":"P0","change":0.2809},"finger3":{"pose":"P0","change":0.0365},"finger4":{"pose":"overhead","change":0.0559},"finger5":{"pose":"P0","change":0.6205},"knee":{"pose":"P0","change":0.021},"spine":{"pose":"P0","change":0.0474},"hip":{"pose":"sit","change":-0.0838},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":400,"edgeMin":0.2573,"edgeMax":3.0967,"joints":{"shoulder.L":0.0918,"shoulder.R":0.0918,"elbow.L":0.0766,"elbow.R":0.0766,"wrist.L":0.0498,"wrist.R":0.0498,"finger1.L":0.0198,"finger1.R":0.0198,"knee.L":0.021,"knee.R":0.021,"spine":0.0474,"hip.L":0.0044,"hip.R":0.0044,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":1.9582,"joints":{"shoulder.L":0.0933,"shoulder.R":0.0918,"elbow.L":0.0597,"elbow.R":0.0597,"wrist.L":0.0091,"wrist.R":0.0144,"finger1.L":0.0026,"finger1.R":-0.0129,"knee.L":0.0014,"knee.R":0,"spine":0.041,"hip.L":-0.007,"hip.R":0.0056,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":4.3033,"joints":{"shoulder.L":0.1204,"shoulder.R":0.0469,"elbow.L":0.0582,"elbow.R":0.0654,"wrist.L":0.0091,"wrist.R":0.0144,"finger1.L":0.0026,"finger1.R":-0.0129,"knee.L":0.0178,"knee.R":0.0155,"spine":0.0412,"hip.L":-0.0153,"hip.R":0.0122,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":11,"newIntersections":314,"edgeMin":0.2104,"edgeMax":8.2193,"joints":{"shoulder.L":0.0926,"shoulder.R":0.0926,"elbow.L":0.0597,"elbow.R":0.0597,"wrist.L":0.0091,"wrist.R":0.0144,"finger1.L":0.0026,"finger1.R":-0.0129,"knee.L":0.0009,"knee.R":0.0009,"spine":0.0203,"hip.L":-0.0838,"hip.R":-0.0835,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2104,"edgeMax":2.4856,"joints":{"shoulder.L":0.0926,"shoulder.R":-0.199,"elbow.L":0.0597,"elbow.R":0.0856,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0066,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":220,"edgeMin":0.1919,"edgeMax":5.081,"joints":{"shoulder.L":0.0926,"shoulder.R":-0.387,"elbow.L":0.0597,"elbow.R":0.1444,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0264,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3202.9,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.387},"elbow":{"pose":"overhead","change":0.1444},"wrist":{"pose":"P0","change":0.0498},"finger1":{"pose":"P0","change":0.0198},"finger2":{"pose":"P0","change":0.2809},"finger3":{"pose":"P0","change":0.0365},"finger4":{"pose":"overhead","change":0.0559},"finger5":{"pose":"P0","change":0.6205},"knee":{"pose":"P0","change":0.021},"spine":{"pose":"P0","change":0.0474},"hip":{"pose":"sit","change":-0.1085},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":400,"edgeMin":0.2573,"edgeMax":3.0251,"joints":{"shoulder.L":0.0918,"shoulder.R":0.0918,"elbow.L":0.0766,"elbow.R":0.0766,"wrist.L":0.0498,"wrist.R":0.0498,"finger1.L":0.0198,"finger1.R":0.0198,"knee.L":0.021,"knee.R":0.021,"spine":0.0474,"hip.L":0.0048,"hip.R":0.0048,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":1.9582,"joints":{"shoulder.L":0.0933,"shoulder.R":0.0918,"elbow.L":0.0597,"elbow.R":0.0597,"wrist.L":0.0091,"wrist.R":0.0144,"finger1.L":0.0026,"finger1.R":-0.0129,"knee.L":0.0014,"knee.R":0,"spine":0.041,"hip.L":-0.007,"hip.R":0.0056,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":2.7978,"joints":{"shoulder.L":0.1204,"shoulder.R":0.0469,"elbow.L":0.0582,"elbow.R":0.0654,"wrist.L":0.0091,"wrist.R":0.0144,"finger1.L":0.0026,"finger1.R":-0.0129,"knee.L":0.0178,"knee.R":0.0155,"spine":0.0412,"hip.L":-0.0151,"hip.R":0.0135,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":275,"edgeMin":0.2104,"edgeMax":4.0901,"joints":{"shoulder.L":0.0926,"shoulder.R":0.0926,"elbow.L":0.0597,"elbow.R":0.0597,"wrist.L":0.0091,"wrist.R":0.0144,"finger1.L":0.0026,"finger1.R":-0.0129,"knee.L":0.0009,"knee.R":0.0009,"spine":0.0197,"hip.L":-0.1085,"hip.R":-0.1082,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2104,"edgeMax":2.4856,"joints":{"shoulder.L":0.0926,"shoulder.R":-0.199,"elbow.L":0.0597,"elbow.R":0.0856,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0066,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":220,"edgeMin":0.1919,"edgeMax":5.081,"joints":{"shoulder.L":0.0926,"shoulder.R":-0.387,"elbow.L":0.0597,"elbow.R":0.1444,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0264,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3600.8,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.2127},"elbow":{"pose":"overhead","change":0.1466},"wrist":{"pose":"P0","change":0.0498},"finger1":{"pose":"P0","change":0.0198},"finger2":{"pose":"P0","change":0.2809},"finger3":{"pose":"P0","change":0.0365},"finger4":{"pose":"overhead","change":0.0559},"finger5":{"pose":"P0","change":0.6205},"knee":{"pose":"P0","change":0.021},"spine":{"pose":"P0","change":0.0474},"hip":{"pose":"sit","change":-0.1085},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":400,"edgeMin":0.2573,"edgeMax":3.0251,"joints":{"shoulder.L":0.0918,"shoulder.R":0.0918,"elbow.L":0.0766,"elbow.R":0.0766,"wrist.L":0.0498,"wrist.R":0.0498,"finger1.L":0.0198,"finger1.R":0.0198,"knee.L":0.021,"knee.R":0.021,"spine":0.0474,"hip.L":0.0048,"hip.R":0.0048,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":1.9582,"joints":{"shoulder.L":0.0933,"shoulder.R":0.0918,"elbow.L":0.0597,"elbow.R":0.0597,"wrist.L":0.0091,"wrist.R":0.0154,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0014,"knee.R":0,"spine":0.041,"hip.L":-0.007,"hip.R":0.0056,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":2.7978,"joints":{"shoulder.L":0.1204,"shoulder.R":0.0469,"elbow.L":0.0582,"elbow.R":0.0654,"wrist.L":0.0091,"wrist.R":0.0154,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0178,"knee.R":0.0155,"spine":0.0412,"hip.L":-0.0151,"hip.R":0.0135,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":275,"edgeMin":0.2104,"edgeMax":4.0901,"joints":{"shoulder.L":0.0926,"shoulder.R":0.0926,"elbow.L":0.0597,"elbow.R":0.0597,"wrist.L":0.0091,"wrist.R":0.0154,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0009,"knee.R":0.0009,"spine":0.0197,"hip.L":-0.1085,"hip.R":-0.1082,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2104,"edgeMax":2.5068,"joints":{"shoulder.L":0.0926,"shoulder.R":-0.1024,"elbow.L":0.0597,"elbow.R":0.086,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0053,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":220,"edgeMin":0.2,"edgeMax":5.1042,"joints":{"shoulder.L":0.0926,"shoulder.R":-0.2127,"elbow.L":0.0597,"elbow.R":0.1466,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0273,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2880,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.171},"elbow":{"pose":"overhead","change":0.1469},"wrist":{"pose":"P0","change":0.0498},"finger1":{"pose":"P0","change":0.0198},"finger2":{"pose":"P0","change":0.2809},"finger3":{"pose":"P0","change":0.0365},"finger4":{"pose":"overhead","change":0.0559},"finger5":{"pose":"P0","change":0.6205},"knee":{"pose":"P0","change":0.021},"spine":{"pose":"P0","change":0.0474},"hip":{"pose":"sit","change":-0.1085},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":400,"edgeMin":0.2573,"edgeMax":3.0251,"joints":{"shoulder.L":0.0918,"shoulder.R":0.0918,"elbow.L":0.0766,"elbow.R":0.0766,"wrist.L":0.0498,"wrist.R":0.0498,"finger1.L":0.0198,"finger1.R":0.0198,"knee.L":0.021,"knee.R":0.021,"spine":0.0474,"hip.L":0.0048,"hip.R":0.0048,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":2.2729,"joints":{"shoulder.L":0.0933,"shoulder.R":0.0918,"elbow.L":0.0597,"elbow.R":0.0597,"wrist.L":0.0091,"wrist.R":0.0159,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0014,"knee.R":0,"spine":0.041,"hip.L":-0.007,"hip.R":0.0056,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.2104,"edgeMax":2.7978,"joints":{"shoulder.L":0.1204,"shoulder.R":0.0469,"elbow.L":0.0582,"elbow.R":0.0654,"wrist.L":0.0091,"wrist.R":0.0159,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0178,"knee.R":0.0155,"spine":0.0412,"hip.L":-0.0151,"hip.R":0.0135,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":5,"newIntersections":275,"edgeMin":0.2104,"edgeMax":4.0901,"joints":{"shoulder.L":0.0926,"shoulder.R":0.0926,"elbow.L":0.0597,"elbow.R":0.0597,"wrist.L":0.0091,"wrist.R":0.0159,"finger1.L":0.0026,"finger1.R":-0.013,"knee.L":0.0009,"knee.R":0.0009,"spine":0.0197,"hip.L":-0.1085,"hip.R":-0.1082,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":220,"edgeMin":0.2104,"edgeMax":2.5158,"joints":{"shoulder.L":0.0926,"shoulder.R":-0.0619,"elbow.L":0.0597,"elbow.R":0.086,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0048,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":220,"edgeMin":0.2075,"edgeMax":5.1099,"joints":{"shoulder.L":0.0926,"shoulder.R":-0.171,"elbow.L":0.0597,"elbow.R":0.1469,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0026,"finger1.R":0,"knee.L":0,"knee.R":0,"spine":0.0274,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "testbed-security-heavy",
+   "rows": [
+    {
+     "stack": "dqs",
+     "correctives": [],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 0,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3626},"elbow":{"pose":"overhead","change":0.1202},"wrist":{"pose":"P0","change":0.0447},"finger1":{"pose":"P0","change":0.0471},"finger2":{"pose":"P0","change":0.325},"finger3":{"pose":"stand","change":0.0348},"finger4":{"pose":"overhead","change":0.0608},"finger5":{"pose":"P0","change":0.7104},"knee":{"pose":"sit","change":-0.0156},"spine":{"pose":"P0","change":0.0384},"hip":{"pose":"sit","change":-0.0769},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":24,"newIntersections":486,"edgeMin":0.2594,"edgeMax":3.0315,"joints":{"shoulder.L":0.0881,"shoulder.R":0.0881,"elbow.L":0.0688,"elbow.R":0.0688,"wrist.L":0.0447,"wrist.R":0.0447,"finger1.L":0.0471,"finger1.R":0.0471,"knee.L":0.0135,"knee.R":0.0135,"spine":0.0384,"hip.L":-0.0042,"hip.R":-0.0043,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":5,"newIntersections":315,"edgeMin":0.1901,"edgeMax":2.1969,"joints":{"shoulder.L":0.0888,"shoulder.R":0.0877,"elbow.L":0.0545,"elbow.R":0.0545,"wrist.L":0.0091,"wrist.R":0.0149,"finger1.L":0.0079,"finger1.R":-0.0002,"knee.L":0.0026,"knee.R":0,"spine":0.0327,"hip.L":-0.0078,"hip.R":0.0071,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":4,"newIntersections":309,"edgeMin":0.1901,"edgeMax":4.426,"joints":{"shoulder.L":0.111,"shoulder.R":0.0496,"elbow.L":0.0522,"elbow.R":0.0602,"wrist.L":0.0091,"wrist.R":0.0149,"finger1.L":0.0079,"finger1.R":-0.0001,"knee.L":0.008,"knee.R":0.0049,"spine":0.0331,"hip.L":-0.0217,"hip.R":0.0031,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":17,"newIntersections":418,"edgeMin":0.1348,"edgeMax":9.808,"joints":{"shoulder.L":0.0883,"shoulder.R":0.0883,"elbow.L":0.0545,"elbow.R":0.0545,"wrist.L":0.0091,"wrist.R":0.0149,"finger1.L":0.0079,"finger1.R":-0.0002,"knee.L":-0.0156,"knee.R":-0.0156,"spine":0.0146,"hip.L":-0.0769,"hip.R":-0.0766,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":1,"newIntersections":245,"edgeMin":0.1901,"edgeMax":3.2553,"joints":{"shoulder.L":0.0883,"shoulder.R":-0.1725,"elbow.L":0.0545,"elbow.R":0.0783,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0079,"finger1.R":-0.0001,"knee.L":0,"knee.R":0,"spine":0.006,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":9,"newIntersections":244,"edgeMin":0.1326,"edgeMax":6.0552,"joints":{"shoulder.L":0.0883,"shoulder.R":-0.3626,"elbow.L":0.0545,"elbow.R":0.1202,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0079,"finger1.R":-0.0002,"knee.L":0,"knee.R":0,"spine":0.024,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+default",
+     "correctives": ["tension-relax@2.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2950,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.3626},"elbow":{"pose":"overhead","change":0.1202},"wrist":{"pose":"P0","change":0.0447},"finger1":{"pose":"P0","change":0.0471},"finger2":{"pose":"P0","change":0.325},"finger3":{"pose":"stand","change":0.0348},"finger4":{"pose":"overhead","change":0.0608},"finger5":{"pose":"P0","change":0.7104},"knee":{"pose":"sit","change":-0.0166},"spine":{"pose":"P0","change":0.039},"hip":{"pose":"sit","change":-0.1113},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":410,"edgeMin":0.2594,"edgeMax":3.0183,"joints":{"shoulder.L":0.0911,"shoulder.R":0.0911,"elbow.L":0.0514,"elbow.R":0.0514,"wrist.L":0.0447,"wrist.R":0.0447,"finger1.L":0.0471,"finger1.R":0.0471,"knee.L":0.0135,"knee.R":0.0135,"spine":0.039,"hip.L":-0.0038,"hip.R":-0.0039,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":277,"edgeMin":0.1901,"edgeMax":2.1969,"joints":{"shoulder.L":0.0913,"shoulder.R":0.0902,"elbow.L":0.0428,"elbow.R":0.0428,"wrist.L":0.0091,"wrist.R":0.0149,"finger1.L":0.0079,"finger1.R":-0.0002,"knee.L":0.0026,"knee.R":0,"spine":0.0341,"hip.L":-0.0078,"hip.R":0.0071,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.1901,"edgeMax":4.2047,"joints":{"shoulder.L":0.1112,"shoulder.R":0.0504,"elbow.L":0.0509,"elbow.R":0.0562,"wrist.L":0.0091,"wrist.R":0.0149,"finger1.L":0.0079,"finger1.R":-0.0001,"knee.L":0.008,"knee.R":0.0049,"spine":0.0333,"hip.L":-0.0216,"hip.R":0.0039,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":15,"newIntersections":297,"edgeMin":0.1634,"edgeMax":6.0597,"joints":{"shoulder.L":0.0908,"shoulder.R":0.0908,"elbow.L":0.0428,"elbow.R":0.0428,"wrist.L":0.0091,"wrist.R":0.0149,"finger1.L":0.0079,"finger1.R":-0.0002,"knee.L":-0.0166,"knee.R":-0.0166,"spine":0.0155,"hip.L":-0.1113,"hip.R":-0.111,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":226,"edgeMin":0.1901,"edgeMax":3.2553,"joints":{"shoulder.L":0.0908,"shoulder.R":-0.1725,"elbow.L":0.0428,"elbow.R":0.0783,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0079,"finger1.R":-0.0001,"knee.L":0,"knee.R":0,"spine":0.0067,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":8,"newIntersections":225,"edgeMin":0.1326,"edgeMax":6.0552,"joints":{"shoulder.L":0.0908,"shoulder.R":-0.3626,"elbow.L":0.0428,"elbow.R":0.1202,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0079,"finger1.R":-0.0002,"knee.L":0,"knee.R":0,"spine":0.0247,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 2987.7,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.2108},"elbow":{"pose":"overhead","change":0.1233},"wrist":{"pose":"P0","change":0.0447},"finger1":{"pose":"P0","change":0.0471},"finger2":{"pose":"P0","change":0.325},"finger3":{"pose":"stand","change":0.0348},"finger4":{"pose":"overhead","change":0.0608},"finger5":{"pose":"P0","change":0.7104},"knee":{"pose":"sit","change":-0.0166},"spine":{"pose":"P0","change":0.039},"hip":{"pose":"sit","change":-0.1113},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":410,"edgeMin":0.2594,"edgeMax":3.0183,"joints":{"shoulder.L":0.0911,"shoulder.R":0.0911,"elbow.L":0.0514,"elbow.R":0.0514,"wrist.L":0.0447,"wrist.R":0.0447,"finger1.L":0.0471,"finger1.R":0.0471,"knee.L":0.0135,"knee.R":0.0135,"spine":0.039,"hip.L":-0.0038,"hip.R":-0.0039,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":277,"edgeMin":0.1901,"edgeMax":2.1969,"joints":{"shoulder.L":0.0913,"shoulder.R":0.0902,"elbow.L":0.0428,"elbow.R":0.0428,"wrist.L":0.0091,"wrist.R":0.016,"finger1.L":0.0079,"finger1.R":-0.0002,"knee.L":0.0026,"knee.R":0,"spine":0.0341,"hip.L":-0.0078,"hip.R":0.0071,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.1901,"edgeMax":4.2047,"joints":{"shoulder.L":0.1112,"shoulder.R":0.0504,"elbow.L":0.0509,"elbow.R":0.0562,"wrist.L":0.0091,"wrist.R":0.016,"finger1.L":0.0079,"finger1.R":-0.0001,"knee.L":0.008,"knee.R":0.0049,"spine":0.0333,"hip.L":-0.0216,"hip.R":0.0039,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":15,"newIntersections":297,"edgeMin":0.1634,"edgeMax":6.0597,"joints":{"shoulder.L":0.0908,"shoulder.R":0.0908,"elbow.L":0.0428,"elbow.R":0.0428,"wrist.L":0.0091,"wrist.R":0.016,"finger1.L":0.0079,"finger1.R":-0.0002,"knee.L":-0.0166,"knee.R":-0.0166,"spine":0.0155,"hip.L":-0.1113,"hip.R":-0.111,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":226,"edgeMin":0.1901,"edgeMax":3.2253,"joints":{"shoulder.L":0.0908,"shoulder.R":-0.0909,"elbow.L":0.0428,"elbow.R":0.0792,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0079,"finger1.R":-0.0001,"knee.L":0,"knee.R":0,"spine":0.0061,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":9,"newIntersections":225,"edgeMin":0.1548,"edgeMax":6.0661,"joints":{"shoulder.L":0.0908,"shoulder.R":-0.2108,"elbow.L":0.0428,"elbow.R":0.1233,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0079,"finger1.R":-0.0002,"knee.L":0,"knee.R":0,"spine":0.0254,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    },
+    {
+     "stack": "dqs+joint-volume-0.9",
+     "correctives": ["tension-relax@2.0.0", "joint-volume@1.0.0", "skin-contact@2.0.0"],
+     "c10Pass": 24,
+     "c10Fails": [],
+     "correctivesMsPerPose": 3307.9,
+     "worstJointChange": {"shoulder":{"pose":"overhead","change":-0.1825},"elbow":{"pose":"overhead","change":0.1237},"wrist":{"pose":"P0","change":0.0447},"finger1":{"pose":"P0","change":0.0471},"finger2":{"pose":"P0","change":0.325},"finger3":{"pose":"stand","change":0.0348},"finger4":{"pose":"overhead","change":0.0608},"finger5":{"pose":"P0","change":0.7104},"knee":{"pose":"sit","change":-0.0166},"spine":{"pose":"P0","change":0.039},"hip":{"pose":"sit","change":-0.1113},"ankle":{"pose":"overhead","change":0}},
+     "poses": {
+      "P0": {"foldedFaces":22,"newIntersections":410,"edgeMin":0.2594,"edgeMax":3.0183,"joints":{"shoulder.L":0.0911,"shoulder.R":0.0911,"elbow.L":0.0514,"elbow.R":0.0514,"wrist.L":0.0447,"wrist.R":0.0447,"finger1.L":0.0471,"finger1.R":0.0471,"knee.L":0.0135,"knee.R":0.0135,"spine":0.039,"hip.L":-0.0038,"hip.R":-0.0039,"ankle.L":0,"ankle.R":0}},
+      "stand": {"foldedFaces":3,"newIntersections":277,"edgeMin":0.1901,"edgeMax":2.3107,"joints":{"shoulder.L":0.0913,"shoulder.R":0.0902,"elbow.L":0.0428,"elbow.R":0.0428,"wrist.L":0.0091,"wrist.R":0.0165,"finger1.L":0.0079,"finger1.R":-0.0002,"knee.L":0.0026,"knee.R":0,"spine":0.0341,"hip.L":-0.0078,"hip.R":0.0071,"ankle.L":0,"ankle.R":0}},
+      "walk": {"foldedFaces":3,"newIntersections":267,"edgeMin":0.1901,"edgeMax":4.2047,"joints":{"shoulder.L":0.1112,"shoulder.R":0.0504,"elbow.L":0.0509,"elbow.R":0.0562,"wrist.L":0.0091,"wrist.R":0.0165,"finger1.L":0.0079,"finger1.R":-0.0001,"knee.L":0.008,"knee.R":0.0049,"spine":0.0333,"hip.L":-0.0216,"hip.R":0.0039,"ankle.L":0,"ankle.R":0}},
+      "sit": {"foldedFaces":15,"newIntersections":297,"edgeMin":0.1634,"edgeMax":6.0597,"joints":{"shoulder.L":0.0908,"shoulder.R":0.0908,"elbow.L":0.0428,"elbow.R":0.0428,"wrist.L":0.0091,"wrist.R":0.0165,"finger1.L":0.0079,"finger1.R":-0.0002,"knee.L":-0.0166,"knee.R":-0.0166,"spine":0.0155,"hip.L":-0.1113,"hip.R":-0.111,"ankle.L":0,"ankle.R":0}},
+      "reach": {"foldedFaces":0,"newIntersections":226,"edgeMin":0.1901,"edgeMax":3.217,"joints":{"shoulder.L":0.0908,"shoulder.R":-0.0566,"elbow.L":0.0428,"elbow.R":0.0795,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0079,"finger1.R":-0.0001,"knee.L":0,"knee.R":0,"spine":0.0058,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}},
+      "overhead": {"foldedFaces":10,"newIntersections":225,"edgeMin":0.1372,"edgeMax":6.0683,"joints":{"shoulder.L":0.0908,"shoulder.R":-0.1825,"elbow.L":0.0428,"elbow.R":0.1237,"wrist.L":0.0091,"wrist.R":0,"finger1.L":0.0079,"finger1.R":-0.0002,"knee.L":0,"knee.R":0,"spine":0.0255,"hip.L":0,"hip.R":0,"ankle.L":0,"ankle.R":0}}
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,4 +1,4 @@
-# Corrective stack (Stage III Part III)
+# Corrective stack (Stage III Parts III–IV)
 
 The deformation engine deforms a body in two steps: skinning, then a stack of correctives applied in order. This
 document describes the three correctives the code implements, as the code implements them: what each one corrects,
@@ -9,6 +9,12 @@ stored C10 runs, from [benchmarks/c10.json](benchmarks/c10.json). Results are in
 [C10_DIAGNOSIS.md](C10_DIAGNOSIS.md),
 [MORPHOLOGY.md](MORPHOLOGY.md), [POSE_SPACE.md](POSE_SPACE.md), [TEMPORAL.md](TEMPORAL.md) and
 [PART2_INTEGRATION.md](PART2_INTEGRATION.md).
+
+**Part IV.** The validation default stack is now `tension-relax` 2.0.0 then `skin-contact` 2.0.0: the same purposes
+without the yes-or-no decisions that made 1.0.0 jump between neighbouring poses
+([TEMPORAL.md §8](TEMPORAL.md)). A fourth corrective, `joint-volume` 1.0.0, is opt-in. The sections on the 1.0.0
+correctives below describe 1.0.0, which stays selectable by version; the 2.0.0 versions and `joint-volume` are
+described in "Part IV correctives" near the end, and in full in their source headers.
 
 The engine is opt-in and disabled by default ([FEATURE_FLAGS.md](FEATURE_FLAGS.md)). No production stage calls it,
 and production skinning is unchanged. C10, C5 and Stage 2 are not accepted or resolved by anything described here.
@@ -39,11 +45,15 @@ bind ──skinning──▶ skinned ──tension-relax──▶ ──skin-con
 
 | id | version | in `DEFAULT_CORRECTIVES` | file | what it corrects |
 | --- | --- | --- | --- | --- |
-| `tension-relax` | 1.0.0 | yes, first | `correctives/tension-relax.ts` | over-stretched and crushed skin at the hip and lower spine |
-| `skin-contact` | 1.0.0 | yes, second | `correctives/contact.ts` | skin pushed through skin, between body parts and inside one part (finger against finger) |
-| `pose-space` | 1.0.0 | no | `correctives/pose-space.ts` | a smooth approximation of the two above, interpolated from training poses |
+| `tension-relax` | 2.0.0 | yes, first | `correctives/tension-relax2.ts` | over-stretched and crushed skin at the hip and lower spine; continuous in the pose |
+| `skin-contact` | 2.0.0 | yes, second | `correctives/contact2.ts` | skin pushed through skin between body parts; pairs inside one hand ignored; continuous in the pose |
+| `tension-relax` | 1.0.0 | no (selectable) | `correctives/tension-relax.ts` | as 2.0.0, with a guard that switches (Part III default) |
+| `skin-contact` | 1.0.0 | no (selectable) | `correctives/contact.ts` | as 2.0.0, also inside one part (finger against finger), with accept/reject steps (Part III default) |
+| `joint-volume` | 1.0.0 | no (opt-in) | `correctives/joint-volume.ts` | volume lost about a bent joint: shoulder, elbow, wrist, fingers, knee |
+| `pose-space` | 1.0.0 | no | `correctives/pose-space.ts` | a smooth approximation of the two solvers (1.0.0), interpolated from training poses |
 
-All three are at version 1.0.0.
+A configuration names a corrective by id and version; `CORRECTIVE_VERSIONS` in `deform.ts` registers every version
+above. A body the stack cannot run on is refused before any pose ([MORPHOLOGY.md](MORPHOLOGY.md) §5).
 
 ### What a corrective is
 
@@ -585,11 +595,13 @@ Laplacian coordinate (its offset from that mean in the bind pose), turned with t
 `bones` may move: by default `spine05`, `pelvis`, `upperleg01` and `root`, both sides, that is the hip and the lower
 spine. No other joint (shoulder, elbow, wrist, fingers, knee, ankle, neck) gets a joint correction; there the skin is
 as skinning leaves it, apart from what `skin-contact` changes. The skinning benchmark measures a skin-patch volume
-around seven joint types (`jointPatches()`, `experiments.ts`); that is a measure, not a correction.
+around seven joint types (`jointPatches()`, `experiments.ts`); that is a measure, not a correction. Since Part IV the
+opt-in `joint-volume` corrective restores lost volume at the shoulder, elbow, wrist, fingers and knee; it is not in the
+default stack ("Part IV correctives").
 
 **Space constraint: `skin-contact`.** It keeps skin out of skin: between body parts (an upper arm against the ribcage,
-a thigh against the belly, a hand against a thigh) and, because `ignoreWithin` is empty by default, inside one part
-(a finger against the next finger of the same hand). Pairs that already intersect in the bind pose are left alone.
+a thigh against the belly, a hand against a thigh) and, in 1.0.0, because `ignoreWithin` is empty by default, inside
+one part (a finger against the next finger of the same hand). 2.0.0 ignores pairs inside one hand by default. Pairs that already intersect in the bind pose are left alone.
 The body part of a vertex comes from its dominant bone (`partOfBone()`, `topology.ts`):
 
 | body part | dominant bones (base name, by prefix; `.L`/`.R` gives the side) |
@@ -613,6 +625,60 @@ The per-triangle fold guard uses the mean skinning rotation of the triangle's ve
 of `tension-relax` as their baseline. The stack as a whole therefore has no guarantee against plain skinning:
 `tension-relax` has no fold or intersection guard, and what it changes becomes the input `skin-contact` is held to.
 The next section spells this out.
+
+## Part IV correctives
+
+### `tension-relax` 2.0.0 and `skin-contact` 2.0.0 (default)
+
+Same purposes, masks and pair definition as 1.0.0. What changed, and why, is in [TEMPORAL.md §8.1](TEMPORAL.md); the
+algorithms step by step are in the source headers of `src/engines/deformation/correctives/tension-relax2.ts` and
+`src/engines/deformation/correctives/contact2.ts`. Defaults (`DEFAULT_TENSION_RELAX2`, `DEFAULT_CONTACT2`):
+
+| corrective | options that differ from 1.0.0 | meaning |
+| --- | --- | --- |
+| `tension-relax` 2.0.0 | `limitRings` 4, `projectRounds` 4, `projectIterations` 10, `eps` 0.001, `ceilingFraction` 0.95 | per-vertex limits from a fixed 4-ring neighbourhood; mask-weighted projection sweeps instead of guard rounds |
+| `skin-contact` 2.0.0 | `iterations` 8 (fixed), `satCap` 1.5, `depth0`/`depth1` 0.02/0.03 m, `facing0`/`facing1` 0.2/0.4, `alongFloor` 0.5, `spreadRings` 3, `spreadFalloff` 0.6, `guardMode` `single`, `guardSoftness` 0.3, `postGuard` on, `projection` `gauss-seidel` with `projectIterations` 10 and `mobilityRef` 0.001 m, `normals` `current`, `benefitRings` 0, `ignoreWithin` `hand.L`, `hand.R` | push capped by the pair's penetration depth; smooth hold factors in one guard evaluation; no benefit test; pairs inside one hand ignored |
+
+**Guarantees that changed.** 1.0.0 never returned more intersecting pairs or a newly folded face than its input,
+because it refused any step that did. 2.0.0 cannot refuse a step without a switch, so it limits both smoothly and
+reports them (`pairsBefore`, `pairsAfter`, `newFolds`, `violations`, `worstLogExcess`). Measured cost: one newly folded
+face in 96 poses on 16 bodies (bench-05 `reach`, at `neck01`), and C10 3 of 384 checks below 1.0.0
+([TEMPORAL.md §8.5](TEMPORAL.md)). The polygon fold guard of 2.0.0 orients a face by the mean skinning rotation of its
+corners, not by its dominant bone as 1.0.0 and C10 do; that difference is the likely cause of the bench-05 fold
+(not verified).
+
+**Hands.** Pairs inside one hand are not corrected by 2.0.0; a hand against another part is. Finger-to-finger
+interpenetration of the generator's mesh therefore stays as skinning gives it. Reason and evidence:
+[TEMPORAL.md §8.5](TEMPORAL.md).
+
+### `joint-volume` 1.0.0 (opt-in, not in the default stack)
+
+Restores the patch volume a bent joint loses under skinning, joint by joint in the order shoulder, elbow, wrist,
+fingers, knee (`JOINT_REGIONS`, `DEFAULT_JOINT_VOLUME`). Per joint and side: the volume of the joint's faces about the
+head of its centre bone (the skinning benchmark's measure); a soft threshold on the relative change (`deadband` 0.03,
+`gain` 0.6, `direction` `loss`); a displacement along the vertex normals weighted by the vertex's summed skin weight on
+the joint's bones, solved from the linearised volume with 2 secant steps and a smooth clamp (`maxOffset` 0.012 m).
+Continuous in the pose, exact no-op at bind pose and under rigid motion (`tests/deformation-joint-volume.test.ts`).
+
+Run it with `--correctives tension-relax,joint-volume,skin-contact` or `npm run deformation -- joints <id>…`, which
+compares DQS, the default stack, and the default stack with `joint-volume` at gain 0.6 and 0.9 on C10 and on the volume
+of every joint (`docs/deformation/benchmarks/joint-volume-part4.json`, 16 bodies):
+
+| stack | C10 checks (of 384) | worst shoulder change (range over bodies) | worst elbow | worst hip |
+| --- | --- | --- | --- | --- |
+| DQS + default | 379 | −27.9 to −42.6 % | +3.4 to +17.0 % | −11.2 to +9.6 % |
+| + `joint-volume`, gain 0.6 | 377 | −14.4 to −22.2 % | +3.6 to +18.0 % | unchanged |
+| + `joint-volume`, gain 0.9 | 367 | −18.3 to +9.9 % | +3.6 to +18.2 % | unchanged |
+
+- Gain 0.6 halves the shoulder loss on every body and fixes one check (bench-05 `reach` folded faces), but breaks three
+  in the `overhead` pose (bench-02 `edgeMin`, bench-06 `edgeMax`, bench-07 folded faces): net −2. Gain 0.9 breaks ten
+  more. **So it is not in the default stack**, and enabling it by default is an owner decision.
+- In `loss` mode elbow gains (bent elbows bulge under DQS) are left alone: `both` mode removed them but compressed
+  skin that C10 then failed (edge compression), measured during development.
+- Wrist (+4.4 to +5.0 %) and knee (−3.2 to +3.9 %) changes are within or near the deadband and barely touched.
+- The hip is not in its joint list. The default stack's `skin-contact` flattens the thigh against the belly in `sit`,
+  which is where the hip patch loses volume (e2e-02: −8.2 % under DQS, −11.2 % with the default stack). Restoring that
+  volume would push the skin back into contact; the two goals conflict there and are not reconciled.
 
 ## What the stack guarantees and what it does not
 

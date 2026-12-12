@@ -85,6 +85,14 @@ export const DeformationOutputSchema = z.object({
   vertexIdentity: z.object({ vertexCount: z.number().int().positive(), topologyHash: z.string(), bindHash: z.string(), order: z.literal('blender-generator') }),
   skinning: z.object({ mode: z.enum(SKINNING_MODES), weightSet: z.literal('all'), maxInfluences: z.number().int().positive() }),
   correctives: z.array(z.object({ id: z.string(), version: z.string() })),
+  /** the body's measured proportions, the measures outside the range the engine was measured on (NOT VERIFIED there) and rig bones that are not MakeHuman bones (support.ts) */
+  body: z
+    .object({
+      measures: z.record(z.string(), z.number().nullable()),
+      outsideMeasuredRange: z.array(z.string()),
+      unknownBones: z.array(z.string()),
+    })
+    .optional(),
   fingerprint: z.string(),
   poses: z.array(
     z.object({

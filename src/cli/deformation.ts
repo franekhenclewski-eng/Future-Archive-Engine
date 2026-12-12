@@ -9,6 +9,7 @@
  *   npm run deformation -- temporal <id>… [--frames 24] [--seed 1] [--correctives …] [--psd <model.json>] [--write docs/deformation/benchmarks/temporal.json]
  *   npm run deformation -- jumps <id>:<from|bind>:<to>:<frame>|<id>:random:<seed>:<frame>… [--frames 24] [--sub 8] [--write docs/deformation/benchmarks/temporal-jumps.json]
  *   npm run deformation -- perf <id>… [--repeats 3] [--write docs/deformation/benchmarks/performance.json]
+ *   npm run deformation -- joints <id>… [--write docs/deformation/benchmarks/joint-volume-part4.json]
  *   npm run deformation -- psd <id> [--write docs/deformation/benchmarks/pose-space.json]
  *   npm run deformation -- part2 <dressed.json>… [--correctives default|none] [--write docs/deformation/benchmarks/part2-gate.json]
  *   npm run deformation -- diagnose <id>… [--run <run dir>] [--write <file>]
@@ -52,9 +53,11 @@ import { loadRenderConfig } from '../core/config.js';
 import { findBlender, runBlender } from '../engines/cycles/index.js';
 import { characterSystem } from '../engines/character/index.js';
 import {
+  CORRECTIVES,
   POSE_SPACE_VERSION,
   SKINNING_MODES,
   benchSkinning,
+  jointBench,
   bodyFromExport,
   c10Topology,
   deformPose,
@@ -137,8 +140,10 @@ function configFromArgs(): DeformationConfigInput {
     const all = deformationConfig({}).correctives;
     input.correctives = c.split(',').map((id) => {
       const spec = all.find((s) => s.id === id);
-      if (!spec) throw new Error(`--correctives: unknown corrective ${id}`);
-      return spec;
+      if (spec) return spec;
+      const impl = CORRECTIVES[id];
+      if (!impl) throw new Error(`--correctives: unknown corrective ${id}`);
+      return { id, version: impl.version, enabled: true, options: {} };
     });
   }
   const psd = flag('--psd');
@@ -417,6 +422,11 @@ async function main(): Promise<void> {
       flag('--write'),
       positional.map((id) => benchSkinning(id, loadExport(id), (line) => console.log(line))),
     );
+  if (cmd === 'joints')
+    return writeJson(
+      flag('--write'),
+      positional.map((id) => jointBench(id, loadExport(id), (line) => console.log(line))),
+    );
   if (cmd === 'perf')
     return writeJson(
       flag('--write'),
@@ -446,7 +456,7 @@ async function main(): Promise<void> {
     console.log(`model → ${path.relative(paths.root, path.join(root(id), 'pose-space.json'))}`);
     return writeJson(flag('--write'), r.report);
   }
-  console.log('usage: npm run deformation -- export|run|measure|bench|temporal|jumps|psd|perf|part2|diagnose … (see src/cli/deformation.ts)');
+  console.log('usage: npm run deformation -- export|run|measure|bench|joints|temporal|jumps|psd|perf|part2|diagnose … (see src/cli/deformation.ts)');
   process.exitCode = 1;
 }
 

@@ -18,12 +18,25 @@
  *    smooth depth window (`depth0`–`depth1`, beyond which a pair is not skin pressed on skin), × `share`, divided by
  *    max(facing, `alongFloor`) because it moves along its own normal. A vertex takes the largest need over its pairs.
  * 4. Spread: the need grows by `spreadRings` rings, each keeping `spreadFalloff` (max with falloff).
- * 5. Guard: a per-vertex scale λ starts at 1 and, over `guardIterations` sweeps, is multiplied by
- *    1 − smoothstep(violation / `guardSoftness`) for every face the step would fold (cosine to the orientation skinning
- *    gives it below min(its input cosine, `foldCos`)) and every edge it would take outside the limits of 1.0.0
- *    (`minEdgeRatio` of its input length, its body parts' input ratio range, the compression floor and stretch ceiling
- *    rules). Smooth instead of yes-or-no.
- * 6. Step: each vertex moves along its inward normal by λ × need; steps 1–6 repeat `iterations` times (fixed).
+ * 5. Guard (`guardMode: 'single'`, the default): one evaluation at the full step. A vertex's scale λ is the smallest
+ *    hold factor 1 − smoothstep(violation / `guardSoftness`) over the faces the step would fold (cosine to the
+ *    orientation skinning gives the face, its bind normal turned by the mean skinning rotation of its corners, below
+ *    min(its cosine before the step, `foldCos`)) and over the edges it would take outside the limits of 1.0.0
+ *    (`minEdgeRatio` of the length before the step, its body parts' input ratio range, the compression floor and stretch
+ *    ceiling rules). A minimum of smooth functions: continuous. (`'compound'`, as first written, multiplied λ by the hold
+ *    factor over `guardIterations` sweeps re-evaluated at the scaled step; the product behaved like a switch.)
+ * 6. Step: each vertex moves along its inward vertex normal by λ × need. With `normals: 'current'` (the default) the
+ *    normals are recomputed from the partly corrected surface at each iteration.
+ * 7. Projection (`projection: 'gauss-seidel'`, the default): `projectIterations` sweeps over the edges of the moved
+ *    vertices, each edge put back between fixed limits (functions of the rest and input lengths only) in a fixed order;
+ *    each end moves by its mobility smoothstep(need / `mobilityRef`), so a vertex whose need fades to 0 stops moving
+ *    continuously.
+ * 8. Post-guard (`postGuard`, on by default): each moved vertex's displacement of the iteration is scaled by the
+ *    smallest fold hold factor of its faces at the projected positions (one evaluation: continuous), which catches
+ *    folds made by the projection.
+ * Steps 1–8 repeat `iterations` times (fixed). Pairs inside one hand are ignored by default (`ignoreWithin`): finger
+ * against finger was the largest remaining source of jumps and of C10 hand pairs that the solver made worse, and it is
+ * reported as such in docs/deformation/TEMPORAL.md §8. The benefit test of the first drafts (`benefitRings` > 0) is off.
  *
  * No step depends on a decision: the pair set changes only where a pair's depth is 0, and everything else is a smooth
  * or min/max function of the positions with a fixed number of iterations, so the corrective is continuous in the pose.

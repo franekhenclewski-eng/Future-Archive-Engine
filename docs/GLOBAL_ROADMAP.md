@@ -281,7 +281,12 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     The correction is repeatable but not continuous in the pose (jumps up to 22 mm between nearby poses; criterion H1
     fails, fix handed to Part IV, [deformation/TEMPORAL.md](deformation/TEMPORAL.md)).
     Partial against its acceptance criteria ([deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md)).
-    Parts IV–VI: planned.
+  - Part IV: a validation-only motion engine (`src/engines/motion/`, [motion/README.md](motion/README.md)) and
+    deformation engine 0.2.0, still disabled by default. The default correctives are now continuous in the pose:
+    largest change between neighbouring frames 21.98 → 9.95 mm, and 0.80 mm at 1/64-frame sampling
+    ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8). C10 in the mirror: 379 of 384 checks (1.0.0
+    correctives: 382); in Blender 71 of 72 on the three e2e bodies (1.0.0: 72; e2e-03 `P0` fails by one finger pair). Part II gate: C5 e2e-02 `sit` layer 2.42 % (still failing, limit 2 %), e2e-03 `reach` now
+    passes. Parts V–VI: planned.
   - **Physics is disabled by default.** The garment mode defaults to `disabled`, and production use is refused while
     `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false (`src/engines/physics/garment/modes.ts`). No production stage
     calls the engine.

@@ -1,4 +1,4 @@
-# Deformation engine documentation (Stage III Part III)
+# Deformation engine documentation (Stage III Parts III–IV)
 
 Stage III Part III added an opt-in character deformation engine (`src/engines/deformation/`): Blender-compatible
 skinning on CPU, a versioned corrective stack with diagnostics, a TypeScript mirror of the C10 measures, fingerprints,
@@ -15,6 +15,17 @@ one of them (e2e-02 `sit` layer) got worse in degree. The correction is repeatab
 can jump by up to 22 mm between nearby poses ([TEMPORAL.md](TEMPORAL.md)). Part III is not complete by its own
 acceptance criteria. Stage 2, C5, C7, C10, C11 and C15 are not accepted.
 
+**Part IV in one paragraph.** Engine 0.2.0, still disabled by default. The default correctives were rewritten without
+yes-or-no decisions (`tension-relax` and `skin-contact` 2.0.0, [ADR-026](adr/ADR-026-continuous-correctives.md)): the
+largest change per frame falls from 21.98 to 9.95 mm on the same 12 sequences and no sub-step carries a frame's change
+([TEMPORAL.md §8](TEMPORAL.md)), at a cost of 3 C10 checks (379 of 384 in the mirror; 1.0.0 382) and, in Blender's
+authoritative measure, one: e2e-03 `P0` by one finger pair (71 of 72; Part III 72). Pairs inside one hand are no
+longer corrected. Part II gate: C5 90 of 91, e2e-02 `sit` layer 2.42 % still failing, e2e-03 `reach` now
+passing ([PART2_INTEGRATION.md](PART2_INTEGRATION.md)). A joint-volume corrective is opt-in, not default, because it
+breaks C10 checks in `overhead` ([ADR-027](adr/ADR-027-joint-volume-and-support.md)). Rigs and bodies the correctives
+cannot run on are refused with the reason ([MORPHOLOGY.md](MORPHOLOGY.md) §5). The motion engine of Part IV is
+documented in [../motion/README.md](../motion/README.md).
+
 ## Documents
 
 | document | what it holds |
@@ -22,25 +33,29 @@ acceptance criteria. Stage 2, C5, C7, C10, C11 and C15 are not accepted.
 | [AUDIT.md](AUDIT.md) | audit before code: rig, weights, how each renderer skins, how C10 is measured, what Part II reads, conventions, findings left unchanged |
 | [C10_DIAGNOSIS.md](C10_DIAGNOSIS.md) | every C10 failure traced to a cause, the result in Blender and in the mirror, what the result is and is not |
 | [SKINNING_BENCHMARK.md](SKINNING_BENCHMARK.md) | LBS, DQS, hybrid and per-part hybrid against Blender, with and without correctives; renders of corrected bodies |
-| [CORRECTIVES.md](CORRECTIVES.md) | the corrective stack: `tension-relax`, `skin-contact`, `pose-space`; guards, diagnostics, determinism, limitations, authoring |
+| [CORRECTIVES.md](CORRECTIVES.md) | the corrective stack: `tension-relax`, `skin-contact` (1.0.0 and 2.0.0), `joint-volume`, `pose-space`; guards, diagnostics, determinism, limitations, authoring |
 | [POSE_SPACE.md](POSE_SPACE.md) | the pose-space (RBF) experiment: training grid, results on poses it did not see, why it is not selected |
 | [MORPHOLOGY.md](MORPHOLOGY.md) | skin surface (geometry vs shader), the sixteen bodies, per-body results, supported range, what is detected, limitations |
-| [TEMPORAL.md](TEMPORAL.md) | frame-to-frame continuity of the corrections on interpolated and random sequences, sub-step jump probes, repeatability, hand-over to Part IV (criterion H1 fails) |
+| [TEMPORAL.md](TEMPORAL.md) | frame-to-frame continuity of the corrections on interpolated and random sequences, sub-step jump probes, repeatability; Part III (H1 fails) and the Part IV fix (§8) |
 | [PART2_INTEGRATION.md](PART2_INTEGRATION.md) | the Part II regression gate with the corrected body: C5, G04–G13, the two remaining C5 failures one by one |
 | [PERFORMANCE.md](PERFORMANCE.md) | timing and memory per stage, per corrective and per mesh density |
 | [CACHE.md](CACHE.md) | fingerprints, the result store, when a stored run is reused, determinism and its limits |
 | [OUTPUT_CONTRACT.md](OUTPUT_CONTRACT.md) | `fae.deformation.output/1`, the rig export, and the renderer interoperability investigation |
 | [FEATURE_FLAGS.md](FEATURE_FLAGS.md) | run modes (`disabled` default, `preview`, `validation`, refused `production-opt-in`), flags, refusals, isolation |
 | [PART3_ACCEPTANCE_CHECKLIST.md](PART3_ACCEPTANCE_CHECKLIST.md) | the brief's acceptance groups A–L, each PASS, PARTIAL, FAIL, NOT VERIFIED or DEFERRED with evidence |
-| [adr/README.md](adr/README.md) | decision records ADR-015 to ADR-025 |
+| [adr/README.md](adr/README.md) | decision records ADR-015 to ADR-027 |
 | [../engines/deformation.md](../engines/deformation.md) | engine page: public interface, dependencies, configuration, tests, versioning and rollback |
 
 Measured data are in `docs/deformation/benchmarks/` (`c10.json`, `c10-diagnosis.json`, `skinning.json`,
 `part2-gate.json`, `part2-identity.json`, `temporal.json`, `temporal-jumps.json`, `temporal-pose-space.json`,
-`pose-space.json`, `pose-space-e2e-01.json`, `performance.json`). Each, except `c10.json`, was written by the command
+`pose-space.json`, `pose-space-e2e-01.json`, `performance.json`; Part IV: `temporal-part4.json`,
+`temporal-jumps-part4.json`, `temporal-jumps-sub64-part4.json`, `c10-part4.json`, `part2-gate-part4.json`,
+`performance-part4.json`, `joint-volume-part4.json`, `feet-part4.json`). Each, except `c10.json`, was written by the command
 named in the document that quotes it, in one container (4 vCPU); none was edited by hand (`pose-space-e2e-01.json` was written to a
 scratch path and copied unchanged); `c10.json` was put together from the results of `measure` and `run` outside the
-CLI. The contact sheet `corrected-bodies.jpg` illustrates the correction on five
+CLI. Of the Part IV files, `c10-part4.json` was put together by a session script from the mirror (its `note` says how),
+`joint-volume-part4.json` is the `joints` output with per-pose finger patches dropped for size, and `feet-part4.json`
+was written by `npm run physics -- feet` ([PART2_INTEGRATION.md](PART2_INTEGRATION.md)). The contact sheet `corrected-bodies.jpg` illustrates the correction on five
 poses ([SKINNING_BENCHMARK.md](SKINNING_BENCHMARK.md) "Renders").
 
 ## Commands

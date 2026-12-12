@@ -1,0 +1,5258 @@
+[
+ {
+  "id": "e2e-01-standard",
+  "from": "bind",
+  "to": "sit",
+  "frame": 16,
+  "frames": 24,
+  "sub": 8,
+  "configs": [
+   {
+    "correctives": "tension-relax + skin-contact",
+    "subSteps": [
+     {
+      "t0": 0.625,
+      "t1": 0.630208,
+      "changeMm": 0.314,
+      "vertex": 4345,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.513,
+      "correctionBeforeMm": 4.231,
+      "correctionAfterMm": 4.545
+     },
+     {
+      "t0": 0.630208,
+      "t1": 0.635417,
+      "changeMm": 0.33,
+      "vertex": 4345,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.513,
+      "correctionBeforeMm": 4.545,
+      "correctionAfterMm": 4.874
+     },
+     {
+      "t0": 0.635417,
+      "t1": 0.640625,
+      "changeMm": 0.344,
+      "vertex": 4345,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.513,
+      "correctionBeforeMm": 4.874,
+      "correctionAfterMm": 5.218
+     },
+     {
+      "t0": 0.640625,
+      "t1": 0.645833,
+      "changeMm": 0.358,
+      "vertex": 4345,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.513,
+      "correctionBeforeMm": 5.218,
+      "correctionAfterMm": 5.576
+     },
+     {
+      "t0": 0.645833,
+      "t1": 0.651042,
+      "changeMm": 0.396,
+      "vertex": 4345,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.513,
+      "correctionBeforeMm": 5.576,
+      "correctionAfterMm": 5.972
+     },
+     {
+      "t0": 0.651042,
+      "t1": 0.65625,
+      "changeMm": 0.411,
+      "vertex": 4345,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.513,
+      "correctionBeforeMm": 5.972,
+      "correctionAfterMm": 6.382
+     },
+     {
+      "t0": 0.65625,
+      "t1": 0.661458,
+      "changeMm": 0.387,
+      "vertex": 4339,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.384,
+      "correctionBeforeMm": 5.224,
+      "correctionAfterMm": 5.611
+     },
+     {
+      "t0": 0.661458,
+      "t1": 0.666667,
+      "changeMm": 0.395,
+      "vertex": 4339,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.384,
+      "correctionBeforeMm": 5.611,
+      "correctionAfterMm": 6.005
+     }
+    ],
+    "largestShare": 0.14,
+    "worst": {
+     "t0": 0.651042,
+     "t1": 0.65625,
+     "changeMm": 0.411,
+     "vertex": 4345,
+     "bone": "upperleg01.R",
+     "vertexMotionMm": 0.513,
+     "correctionBeforeMm": 5.972,
+     "correctionAfterMm": 6.382,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 339,
+       "maxMm": 12.134,
+       "detail": {
+        "activeVertices": 339,
+        "violations": 0,
+        "worstLogExcess": 1.6653345369377348e-15
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 339,
+       "maxMm": 12.229,
+       "detail": {
+        "activeVertices": 339,
+        "violations": 0,
+        "worstLogExcess": 8.881784197001252e-16
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "tension-relax alone",
+    "subSteps": [
+     {
+      "t0": 0.625,
+      "t1": 0.630208,
+      "changeMm": 0.314,
+      "vertex": 4345,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.513,
+      "correctionBeforeMm": 4.231,
+      "correctionAfterMm": 4.545
+     },
+     {
+      "t0": 0.630208,
+      "t1": 0.635417,
+      "changeMm": 0.33,
+      "vertex": 4345,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.513,
+      "correctionBeforeMm": 4.545,
+      "correctionAfterMm": 4.874
+     },
+     {
+      "t0": 0.635417,
+      "t1": 0.640625,
+      "changeMm": 0.344,
+      "vertex": 4345,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.513,
+      "correctionBeforeMm": 4.874,
+      "correctionAfterMm": 5.218
+     },
+     {
+      "t0": 0.640625,
+      "t1": 0.645833,
+      "changeMm": 0.358,
+      "vertex": 4345,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.513,
+      "correctionBeforeMm": 5.218,
+      "correctionAfterMm": 5.576
+     },
+     {
+      "t0": 0.645833,
+      "t1": 0.651042,
+      "changeMm": 0.396,
+      "vertex": 4345,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.513,
+      "correctionBeforeMm": 5.576,
+      "correctionAfterMm": 5.972
+     },
+     {
+      "t0": 0.651042,
+      "t1": 0.65625,
+      "changeMm": 0.411,
+      "vertex": 4345,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.513,
+      "correctionBeforeMm": 5.972,
+      "correctionAfterMm": 6.382
+     },
+     {
+      "t0": 0.65625,
+      "t1": 0.661458,
+      "changeMm": 0.387,
+      "vertex": 4339,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.384,
+      "correctionBeforeMm": 5.224,
+      "correctionAfterMm": 5.611
+     },
+     {
+      "t0": 0.661458,
+      "t1": 0.666667,
+      "changeMm": 0.395,
+      "vertex": 4339,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.384,
+      "correctionBeforeMm": 5.611,
+      "correctionAfterMm": 6.005
+     }
+    ],
+    "largestShare": 0.14,
+    "worst": {
+     "t0": 0.651042,
+     "t1": 0.65625,
+     "changeMm": 0.411,
+     "vertex": 4345,
+     "bone": "upperleg01.R",
+     "vertexMotionMm": 0.513,
+     "correctionBeforeMm": 5.972,
+     "correctionAfterMm": 6.382,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 339,
+       "maxMm": 12.134,
+       "detail": {
+        "activeVertices": 339,
+        "violations": 0,
+        "worstLogExcess": 1.6653345369377348e-15
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 339,
+       "maxMm": 12.229,
+       "detail": {
+        "activeVertices": 339,
+        "violations": 0,
+        "worstLogExcess": 8.881784197001252e-16
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "skin-contact alone",
+    "subSteps": [
+     {
+      "t0": 0.625,
+      "t1": 0.630208,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.630208,
+      "t1": 0.635417,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.635417,
+      "t1": 0.640625,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.640625,
+      "t1": 0.645833,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.645833,
+      "t1": 0.651042,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.651042,
+      "t1": 0.65625,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.65625,
+      "t1": 0.661458,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.661458,
+      "t1": 0.666667,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     }
+    ],
+    "largestShare": 0,
+    "worst": {
+     "t0": 0.625,
+     "t1": 0.630208,
+     "changeMm": 0,
+     "vertex": 0,
+     "bone": "orbicularis03.R",
+     "vertexMotionMm": 0,
+     "correctionBeforeMm": 0,
+     "correctionAfterMm": 0,
+     "before": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-01-standard",
+  "from": "bind",
+  "to": "P0",
+  "frame": 24,
+  "frames": 24,
+  "sub": 8,
+  "configs": [
+   {
+    "correctives": "tension-relax + skin-contact",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.017,
+      "vertex": 1664,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.165,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0.017
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.047,
+      "vertex": 8336,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.165,
+      "correctionBeforeMm": 0.017,
+      "correctionAfterMm": 0.064
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 0.047,
+      "vertex": 8336,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.165,
+      "correctionBeforeMm": 0.064,
+      "correctionAfterMm": 0.111
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 0.029,
+      "vertex": 8314,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.198,
+      "correctionBeforeMm": 0.053,
+      "correctionAfterMm": 0.082
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 0.03,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.161,
+      "correctionBeforeMm": 0.088,
+      "correctionAfterMm": 0.118
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 0.03,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.161,
+      "correctionBeforeMm": 0.118,
+      "correctionAfterMm": 0.148
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.029,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.161,
+      "correctionBeforeMm": 0.148,
+      "correctionAfterMm": 0.177
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.029,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.161,
+      "correctionBeforeMm": 0.177,
+      "correctionAfterMm": 0.206
+     }
+    ],
+    "largestShare": 0.182,
+    "worst": {
+     "t0": 0.963542,
+     "t1": 0.96875,
+     "changeMm": 0.047,
+     "vertex": 8336,
+     "bone": "upperarm02.L",
+     "vertexMotionMm": 0.165,
+     "correctionBeforeMm": 0.017,
+     "correctionAfterMm": 0.064,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 88,
+       "maxMm": 0.257,
+       "detail": {
+        "activeVertices": 88,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 66,
+       "maxMm": 0.017,
+       "detail": {
+        "pairsBefore": 2,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         2,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 88,
+       "maxMm": 0.271,
+       "detail": {
+        "activeVertices": 88,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 92,
+       "maxMm": 0.064,
+       "detail": {
+        "pairsBefore": 10,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         10,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 4,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "tension-relax alone",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.014,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 0.244,
+      "correctionAfterMm": 0.257
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.014,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 0.257,
+      "correctionAfterMm": 0.271
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 0.014,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 0.271,
+      "correctionAfterMm": 0.286
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 0.015,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 0.286,
+      "correctionAfterMm": 0.3
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 0.015,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 0.3,
+      "correctionAfterMm": 0.315
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 0.015,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 0.315,
+      "correctionAfterMm": 0.33
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.016,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 0.33,
+      "correctionAfterMm": 0.346
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.016,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 0.346,
+      "correctionAfterMm": 0.362
+     }
+    ],
+    "largestShare": 0.134,
+    "worst": {
+     "t0": 0.989583,
+     "t1": 0.994792,
+     "changeMm": 0.016,
+     "vertex": 4380,
+     "bone": "spine05",
+     "vertexMotionMm": 0.058,
+     "correctionBeforeMm": 0.33,
+     "correctionAfterMm": 0.346,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 88,
+       "maxMm": 0.33,
+       "detail": {
+        "activeVertices": 88,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 88,
+       "maxMm": 0.346,
+       "detail": {
+        "activeVertices": 88,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "skin-contact alone",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.017,
+      "vertex": 1664,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.165,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0.017
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.047,
+      "vertex": 8336,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.165,
+      "correctionBeforeMm": 0.017,
+      "correctionAfterMm": 0.064
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 0.047,
+      "vertex": 8336,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.165,
+      "correctionBeforeMm": 0.064,
+      "correctionAfterMm": 0.111
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 0.029,
+      "vertex": 8314,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.198,
+      "correctionBeforeMm": 0.053,
+      "correctionAfterMm": 0.082
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 0.03,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.161,
+      "correctionBeforeMm": 0.088,
+      "correctionAfterMm": 0.118
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 0.03,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.161,
+      "correctionBeforeMm": 0.118,
+      "correctionAfterMm": 0.148
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.029,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.161,
+      "correctionBeforeMm": 0.148,
+      "correctionAfterMm": 0.177
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.029,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.161,
+      "correctionBeforeMm": 0.177,
+      "correctionAfterMm": 0.206
+     }
+    ],
+    "largestShare": 0.182,
+    "worst": {
+     "t0": 0.963542,
+     "t1": 0.96875,
+     "changeMm": 0.047,
+     "vertex": 8336,
+     "bone": "upperarm02.L",
+     "vertexMotionMm": 0.165,
+     "correctionBeforeMm": 0.017,
+     "correctionAfterMm": 0.064,
+     "before": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 66,
+       "maxMm": 0.017,
+       "detail": {
+        "pairsBefore": 2,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         2,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 92,
+       "maxMm": 0.064,
+       "detail": {
+        "pairsBefore": 10,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         10,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 4,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-01-standard",
+  "from": "stand",
+  "to": "walk",
+  "frame": 20,
+  "frames": 24,
+  "sub": 8,
+  "configs": [
+   {
+    "correctives": "tension-relax + skin-contact",
+    "subSteps": [
+     {
+      "t0": 0.791667,
+      "t1": 0.796875,
+      "changeMm": 0.049,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.583,
+      "correctionAfterMm": 1.632
+     },
+     {
+      "t0": 0.796875,
+      "t1": 0.802083,
+      "changeMm": 0.049,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.632,
+      "correctionAfterMm": 1.681
+     },
+     {
+      "t0": 0.802083,
+      "t1": 0.807292,
+      "changeMm": 0.049,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.681,
+      "correctionAfterMm": 1.73
+     },
+     {
+      "t0": 0.807292,
+      "t1": 0.8125,
+      "changeMm": 0.049,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.73,
+      "correctionAfterMm": 1.779
+     },
+     {
+      "t0": 0.8125,
+      "t1": 0.817708,
+      "changeMm": 0.05,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.779,
+      "correctionAfterMm": 1.829
+     },
+     {
+      "t0": 0.817708,
+      "t1": 0.822917,
+      "changeMm": 0.05,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.829,
+      "correctionAfterMm": 1.879
+     },
+     {
+      "t0": 0.822917,
+      "t1": 0.828125,
+      "changeMm": 0.05,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.879,
+      "correctionAfterMm": 1.928
+     },
+     {
+      "t0": 0.828125,
+      "t1": 0.833333,
+      "changeMm": 0.05,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.928,
+      "correctionAfterMm": 1.978
+     }
+    ],
+    "largestShare": 0.126,
+    "worst": {
+     "t0": 0.8125,
+     "t1": 0.817708,
+     "changeMm": 0.05,
+     "vertex": 4380,
+     "bone": "spine05",
+     "vertexMotionMm": 0.098,
+     "correctionBeforeMm": 1.779,
+     "correctionAfterMm": 1.829,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 80,
+       "maxMm": 1.779,
+       "detail": {
+        "activeVertices": 80,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 37,
+       "maxMm": 0.102,
+       "detail": {
+        "pairsBefore": 2,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         2,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 80,
+       "maxMm": 1.829,
+       "detail": {
+        "activeVertices": 80,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 37,
+       "maxMm": 0.102,
+       "detail": {
+        "pairsBefore": 2,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         2,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "tension-relax alone",
+    "subSteps": [
+     {
+      "t0": 0.791667,
+      "t1": 0.796875,
+      "changeMm": 0.049,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.583,
+      "correctionAfterMm": 1.632
+     },
+     {
+      "t0": 0.796875,
+      "t1": 0.802083,
+      "changeMm": 0.049,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.632,
+      "correctionAfterMm": 1.681
+     },
+     {
+      "t0": 0.802083,
+      "t1": 0.807292,
+      "changeMm": 0.049,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.681,
+      "correctionAfterMm": 1.73
+     },
+     {
+      "t0": 0.807292,
+      "t1": 0.8125,
+      "changeMm": 0.049,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.73,
+      "correctionAfterMm": 1.779
+     },
+     {
+      "t0": 0.8125,
+      "t1": 0.817708,
+      "changeMm": 0.05,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.779,
+      "correctionAfterMm": 1.829
+     },
+     {
+      "t0": 0.817708,
+      "t1": 0.822917,
+      "changeMm": 0.05,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.829,
+      "correctionAfterMm": 1.879
+     },
+     {
+      "t0": 0.822917,
+      "t1": 0.828125,
+      "changeMm": 0.05,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.879,
+      "correctionAfterMm": 1.928
+     },
+     {
+      "t0": 0.828125,
+      "t1": 0.833333,
+      "changeMm": 0.05,
+      "vertex": 4380,
+      "bone": "spine05",
+      "vertexMotionMm": 0.098,
+      "correctionBeforeMm": 1.928,
+      "correctionAfterMm": 1.978
+     }
+    ],
+    "largestShare": 0.126,
+    "worst": {
+     "t0": 0.8125,
+     "t1": 0.817708,
+     "changeMm": 0.05,
+     "vertex": 4380,
+     "bone": "spine05",
+     "vertexMotionMm": 0.098,
+     "correctionBeforeMm": 1.779,
+     "correctionAfterMm": 1.829,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 80,
+       "maxMm": 1.779,
+       "detail": {
+        "activeVertices": 80,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 80,
+       "maxMm": 1.829,
+       "detail": {
+        "activeVertices": 80,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "skin-contact alone",
+    "subSteps": [
+     {
+      "t0": 0.791667,
+      "t1": 0.796875,
+      "changeMm": 0,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.092,
+      "correctionBeforeMm": 0.1,
+      "correctionAfterMm": 0.101
+     },
+     {
+      "t0": 0.796875,
+      "t1": 0.802083,
+      "changeMm": 0,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.092,
+      "correctionBeforeMm": 0.101,
+      "correctionAfterMm": 0.101
+     },
+     {
+      "t0": 0.802083,
+      "t1": 0.807292,
+      "changeMm": 0,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.092,
+      "correctionBeforeMm": 0.101,
+      "correctionAfterMm": 0.101
+     },
+     {
+      "t0": 0.807292,
+      "t1": 0.8125,
+      "changeMm": 0,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.092,
+      "correctionBeforeMm": 0.101,
+      "correctionAfterMm": 0.102
+     },
+     {
+      "t0": 0.8125,
+      "t1": 0.817708,
+      "changeMm": 0,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.092,
+      "correctionBeforeMm": 0.102,
+      "correctionAfterMm": 0.102
+     },
+     {
+      "t0": 0.817708,
+      "t1": 0.822917,
+      "changeMm": 0,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.092,
+      "correctionBeforeMm": 0.102,
+      "correctionAfterMm": 0.102
+     },
+     {
+      "t0": 0.822917,
+      "t1": 0.828125,
+      "changeMm": 0,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.092,
+      "correctionBeforeMm": 0.102,
+      "correctionAfterMm": 0.102
+     },
+     {
+      "t0": 0.828125,
+      "t1": 0.833333,
+      "changeMm": 0,
+      "vertex": 8304,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.092,
+      "correctionBeforeMm": 0.102,
+      "correctionAfterMm": 0.103
+     }
+    ],
+    "largestShare": 0,
+    "worst": {
+     "t0": 0.791667,
+     "t1": 0.796875,
+     "changeMm": 0,
+     "vertex": 8304,
+     "bone": "upperarm02.L",
+     "vertexMotionMm": 0.092,
+     "correctionBeforeMm": 0.1,
+     "correctionAfterMm": 0.101,
+     "before": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 37,
+       "maxMm": 0.1,
+       "detail": {
+        "pairsBefore": 2,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         2,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 37,
+       "maxMm": 0.101,
+       "detail": {
+        "pairsBefore": 2,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         2,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-01-standard",
+  "from": "random:1",
+  "to": null,
+  "frame": 24,
+  "frames": 24,
+  "sub": 8,
+  "configs": [
+   {
+    "correctives": "tension-relax + skin-contact",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.249,
+      "vertex": 10994,
+      "bone": "spine05",
+      "vertexMotionMm": 0.087,
+      "correctionBeforeMm": 6.208,
+      "correctionAfterMm": 6.456
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.473,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.196,
+      "correctionBeforeMm": 5.475,
+      "correctionAfterMm": 5.945
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 0.488,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.196,
+      "correctionBeforeMm": 5.945,
+      "correctionAfterMm": 6.431
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 0.496,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.196,
+      "correctionBeforeMm": 6.431,
+      "correctionAfterMm": 6.924
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 0.5,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.196,
+      "correctionBeforeMm": 6.924,
+      "correctionAfterMm": 7.421
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 0.502,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.195,
+      "correctionBeforeMm": 7.421,
+      "correctionAfterMm": 7.92
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.518,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.195,
+      "correctionBeforeMm": 7.92,
+      "correctionAfterMm": 8.434
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.506,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.195,
+      "correctionBeforeMm": 8.434,
+      "correctionAfterMm": 8.936
+     }
+    ],
+    "largestShare": 0.139,
+    "worst": {
+     "t0": 0.989583,
+     "t1": 0.994792,
+     "changeMm": 0.518,
+     "vertex": 4373,
+     "bone": "spine05",
+     "vertexMotionMm": 0.195,
+     "correctionBeforeMm": 7.92,
+     "correctionAfterMm": 8.434,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 247,
+       "maxMm": 8.416,
+       "detail": {
+        "activeVertices": 247,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 74,
+       "maxMm": 0.034,
+       "detail": {
+        "pairsBefore": 4,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         4,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 247,
+       "maxMm": 8.714,
+       "detail": {
+        "activeVertices": 247,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 82,
+       "maxMm": 0.033,
+       "detail": {
+        "pairsBefore": 6,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         6,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "tension-relax alone",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.249,
+      "vertex": 10994,
+      "bone": "spine05",
+      "vertexMotionMm": 0.087,
+      "correctionBeforeMm": 6.208,
+      "correctionAfterMm": 6.456
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.473,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.196,
+      "correctionBeforeMm": 5.475,
+      "correctionAfterMm": 5.945
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 0.488,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.196,
+      "correctionBeforeMm": 5.945,
+      "correctionAfterMm": 6.431
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 0.496,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.196,
+      "correctionBeforeMm": 6.431,
+      "correctionAfterMm": 6.924
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 0.5,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.196,
+      "correctionBeforeMm": 6.924,
+      "correctionAfterMm": 7.421
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 0.502,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.195,
+      "correctionBeforeMm": 7.421,
+      "correctionAfterMm": 7.92
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.518,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.195,
+      "correctionBeforeMm": 7.92,
+      "correctionAfterMm": 8.434
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.506,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.195,
+      "correctionBeforeMm": 8.434,
+      "correctionAfterMm": 8.936
+     }
+    ],
+    "largestShare": 0.139,
+    "worst": {
+     "t0": 0.989583,
+     "t1": 0.994792,
+     "changeMm": 0.518,
+     "vertex": 4373,
+     "bone": "spine05",
+     "vertexMotionMm": 0.195,
+     "correctionBeforeMm": 7.92,
+     "correctionAfterMm": 8.434,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 247,
+       "maxMm": 8.416,
+       "detail": {
+        "activeVertices": 247,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 247,
+       "maxMm": 8.714,
+       "detail": {
+        "activeVertices": 247,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "skin-contact alone",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.001,
+      "vertex": 8336,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.135,
+      "correctionBeforeMm": 0.041,
+      "correctionAfterMm": 0.04
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.001,
+      "vertex": 8336,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.135,
+      "correctionBeforeMm": 0.04,
+      "correctionAfterMm": 0.039
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 0.001,
+      "vertex": 8336,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.135,
+      "correctionBeforeMm": 0.039,
+      "correctionAfterMm": 0.038
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 0.003,
+      "vertex": 1664,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.171,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0.003
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 0.007,
+      "vertex": 1664,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.171,
+      "correctionBeforeMm": 0.003,
+      "correctionAfterMm": 0.01
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 0.007,
+      "vertex": 1664,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.171,
+      "correctionBeforeMm": 0.01,
+      "correctionAfterMm": 0.018
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.007,
+      "vertex": 1664,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.171,
+      "correctionBeforeMm": 0.018,
+      "correctionAfterMm": 0.025
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.007,
+      "vertex": 1664,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.171,
+      "correctionBeforeMm": 0.025,
+      "correctionAfterMm": 0.032
+     }
+    ],
+    "largestShare": 0.206,
+    "worst": {
+     "t0": 0.979167,
+     "t1": 0.984375,
+     "changeMm": 0.007,
+     "vertex": 1664,
+     "bone": "upperarm02.R",
+     "vertexMotionMm": 0.171,
+     "correctionBeforeMm": 0.003,
+     "correctionAfterMm": 0.01,
+     "before": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 74,
+       "maxMm": 0.037,
+       "detail": {
+        "pairsBefore": 4,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         4,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 74,
+       "maxMm": 0.035,
+       "detail": {
+        "pairsBefore": 4,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         4,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-02-tall-heavy",
+  "from": "bind",
+  "to": "sit",
+  "frame": 22,
+  "frames": 24,
+  "sub": 8,
+  "configs": [
+   {
+    "correctives": "tension-relax + skin-contact",
+    "subSteps": [
+     {
+      "t0": 0.875,
+      "t1": 0.880208,
+      "changeMm": 0.434,
+      "vertex": 10973,
+      "bone": "spine05",
+      "vertexMotionMm": 0.281,
+      "correctionBeforeMm": 6.837,
+      "correctionAfterMm": 7.234
+     },
+     {
+      "t0": 0.880208,
+      "t1": 0.885417,
+      "changeMm": 0.371,
+      "vertex": 4351,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.676,
+      "correctionBeforeMm": 13.231,
+      "correctionAfterMm": 13.6
+     },
+     {
+      "t0": 0.885417,
+      "t1": 0.890625,
+      "changeMm": 0.512,
+      "vertex": 4419,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.755,
+      "correctionBeforeMm": 4.254,
+      "correctionAfterMm": 4.757
+     },
+     {
+      "t0": 0.890625,
+      "t1": 0.895833,
+      "changeMm": 0.447,
+      "vertex": 4351,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.676,
+      "correctionBeforeMm": 14.03,
+      "correctionAfterMm": 14.474
+     },
+     {
+      "t0": 0.895833,
+      "t1": 0.901042,
+      "changeMm": 0.57,
+      "vertex": 11030,
+      "bone": "upperleg01.L",
+      "vertexMotionMm": 0.549,
+      "correctionBeforeMm": 5.773,
+      "correctionAfterMm": 6.28
+     },
+     {
+      "t0": 0.901042,
+      "t1": 0.90625,
+      "changeMm": 0.477,
+      "vertex": 4351,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.676,
+      "correctionBeforeMm": 14.94,
+      "correctionAfterMm": 15.415
+     },
+     {
+      "t0": 0.90625,
+      "t1": 0.911458,
+      "changeMm": 0.697,
+      "vertex": 4412,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.548,
+      "correctionBeforeMm": 6.546,
+      "correctionAfterMm": 7.181
+     },
+     {
+      "t0": 0.911458,
+      "t1": 0.916667,
+      "changeMm": 1.189,
+      "vertex": 4338,
+      "bone": "spine05",
+      "vertexMotionMm": 0.271,
+      "correctionBeforeMm": 6.192,
+      "correctionAfterMm": 5.79
+     }
+    ],
+    "largestShare": 0.253,
+    "worst": {
+     "t0": 0.911458,
+     "t1": 0.916667,
+     "changeMm": 1.189,
+     "vertex": 4338,
+     "bone": "spine05",
+     "vertexMotionMm": 0.271,
+     "correctionBeforeMm": 6.192,
+     "correctionAfterMm": 5.79,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 424,
+       "maxMm": 22.004,
+       "detail": {
+        "activeVertices": 424,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 156,
+       "maxMm": 6.931,
+       "detail": {
+        "pairsBefore": 46,
+        "pairsAfter": 8,
+        "pairsByIteration": [
+         46,
+         40,
+         14,
+         12,
+         12,
+         12,
+         8,
+         8
+        ],
+        "guarded": 22,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 424,
+       "maxMm": 22.185,
+       "detail": {
+        "activeVertices": 424,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 169,
+       "maxMm": 6.924,
+       "detail": {
+        "pairsBefore": 46,
+        "pairsAfter": 6,
+        "pairsByIteration": [
+         46,
+         48,
+         14,
+         14,
+         10,
+         10,
+         8,
+         6
+        ],
+        "guarded": 26,
+        "held": 0,
+        "newFolds": 2
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "tension-relax alone",
+    "subSteps": [
+     {
+      "t0": 0.875,
+      "t1": 0.880208,
+      "changeMm": 0.34,
+      "vertex": 4351,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.676,
+      "correctionBeforeMm": 12.301,
+      "correctionAfterMm": 12.639
+     },
+     {
+      "t0": 0.880208,
+      "t1": 0.885417,
+      "changeMm": 0.333,
+      "vertex": 4351,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.676,
+      "correctionBeforeMm": 12.639,
+      "correctionAfterMm": 12.971
+     },
+     {
+      "t0": 0.885417,
+      "t1": 0.890625,
+      "changeMm": 0.396,
+      "vertex": 4351,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.676,
+      "correctionBeforeMm": 12.971,
+      "correctionAfterMm": 13.366
+     },
+     {
+      "t0": 0.890625,
+      "t1": 0.895833,
+      "changeMm": 0.408,
+      "vertex": 4351,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.676,
+      "correctionBeforeMm": 13.366,
+      "correctionAfterMm": 13.772
+     },
+     {
+      "t0": 0.895833,
+      "t1": 0.901042,
+      "changeMm": 0.396,
+      "vertex": 4351,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.676,
+      "correctionBeforeMm": 13.772,
+      "correctionAfterMm": 14.167
+     },
+     {
+      "t0": 0.901042,
+      "t1": 0.90625,
+      "changeMm": 0.382,
+      "vertex": 4351,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.676,
+      "correctionBeforeMm": 14.167,
+      "correctionAfterMm": 14.548
+     },
+     {
+      "t0": 0.90625,
+      "t1": 0.911458,
+      "changeMm": 0.365,
+      "vertex": 4351,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.676,
+      "correctionBeforeMm": 14.548,
+      "correctionAfterMm": 14.911
+     },
+     {
+      "t0": 0.911458,
+      "t1": 0.916667,
+      "changeMm": 0.344,
+      "vertex": 4351,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.676,
+      "correctionBeforeMm": 14.911,
+      "correctionAfterMm": 15.254
+     }
+    ],
+    "largestShare": 0.138,
+    "worst": {
+     "t0": 0.890625,
+     "t1": 0.895833,
+     "changeMm": 0.408,
+     "vertex": 4351,
+     "bone": "upperleg01.R",
+     "vertexMotionMm": 0.676,
+     "correctionBeforeMm": 13.366,
+     "correctionAfterMm": 13.772,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 422,
+       "maxMm": 21.487,
+       "detail": {
+        "activeVertices": 422,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 422,
+       "maxMm": 21.619,
+       "detail": {
+        "activeVertices": 422,
+        "violations": 0,
+        "worstLogExcess": 7.327471962526033e-15
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "skin-contact alone",
+    "subSteps": [
+     {
+      "t0": 0.875,
+      "t1": 0.880208,
+      "changeMm": 0.568,
+      "vertex": 11029,
+      "bone": "upperleg01.L",
+      "vertexMotionMm": 0.615,
+      "correctionBeforeMm": 8.026,
+      "correctionAfterMm": 8.576
+     },
+     {
+      "t0": 0.880208,
+      "t1": 0.885417,
+      "changeMm": 0.542,
+      "vertex": 4378,
+      "bone": "spine05",
+      "vertexMotionMm": 0.302,
+      "correctionBeforeMm": 4.834,
+      "correctionAfterMm": 5.375
+     },
+     {
+      "t0": 0.885417,
+      "t1": 0.890625,
+      "changeMm": 0.48,
+      "vertex": 10997,
+      "bone": "spine05",
+      "vertexMotionMm": 0.302,
+      "correctionBeforeMm": 5.368,
+      "correctionAfterMm": 5.848
+     },
+     {
+      "t0": 0.890625,
+      "t1": 0.895833,
+      "changeMm": 2.153,
+      "vertex": 4411,
+      "bone": "upperleg01.R",
+      "vertexMotionMm": 0.615,
+      "correctionBeforeMm": 8.728,
+      "correctionAfterMm": 10.83
+     },
+     {
+      "t0": 0.895833,
+      "t1": 0.901042,
+      "changeMm": 0.482,
+      "vertex": 11029,
+      "bone": "upperleg01.L",
+      "vertexMotionMm": 0.615,
+      "correctionBeforeMm": 10.826,
+      "correctionAfterMm": 11.307
+     },
+     {
+      "t0": 0.901042,
+      "t1": 0.90625,
+      "changeMm": 0.792,
+      "vertex": 12991,
+      "bone": "upperleg01.L",
+      "vertexMotionMm": 0.651,
+      "correctionBeforeMm": 7.267,
+      "correctionAfterMm": 6.476
+     },
+     {
+      "t0": 0.90625,
+      "t1": 0.911458,
+      "changeMm": 0.892,
+      "vertex": 4337,
+      "bone": "spine05",
+      "vertexMotionMm": 0.183,
+      "correctionBeforeMm": 5.258,
+      "correctionAfterMm": 6.15
+     },
+     {
+      "t0": 0.911458,
+      "t1": 0.916667,
+      "changeMm": 0.584,
+      "vertex": 11038,
+      "bone": "upperleg01.L",
+      "vertexMotionMm": 0.699,
+      "correctionBeforeMm": 9.202,
+      "correctionAfterMm": 9.785
+     }
+    ],
+    "largestShare": 0.332,
+    "worst": {
+     "t0": 0.890625,
+     "t1": 0.895833,
+     "changeMm": 2.153,
+     "vertex": 4411,
+     "bone": "upperleg01.R",
+     "vertexMotionMm": 0.615,
+     "correctionBeforeMm": 8.728,
+     "correctionAfterMm": 10.83,
+     "before": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 167,
+       "maxMm": 8.728,
+       "detail": {
+        "pairsBefore": 44,
+        "pairsAfter": 2,
+        "pairsByIteration": [
+         44,
+         46,
+         36,
+         12,
+         8,
+         2,
+         2,
+         2
+        ],
+        "guarded": 18,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 167,
+       "maxMm": 10.83,
+       "detail": {
+        "pairsBefore": 44,
+        "pairsAfter": 2,
+        "pairsByIteration": [
+         44,
+         46,
+         36,
+         12,
+         12,
+         8,
+         2,
+         2
+        ],
+        "guarded": 21,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-02-tall-heavy",
+  "from": "bind",
+  "to": "P0",
+  "frame": 18,
+  "frames": 24,
+  "sub": 8,
+  "configs": [
+   {
+    "correctives": "tension-relax + skin-contact",
+    "subSteps": [
+     {
+      "t0": 0.708333,
+      "t1": 0.713542,
+      "changeMm": 0.065,
+      "vertex": 6390,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 1.912,
+      "correctionAfterMm": 1.978
+     },
+     {
+      "t0": 0.713542,
+      "t1": 0.71875,
+      "changeMm": 0.066,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 1.977,
+      "correctionAfterMm": 2.043
+     },
+     {
+      "t0": 0.71875,
+      "t1": 0.723958,
+      "changeMm": 0.067,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 2.043,
+      "correctionAfterMm": 2.109
+     },
+     {
+      "t0": 0.723958,
+      "t1": 0.729167,
+      "changeMm": 0.067,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 2.109,
+      "correctionAfterMm": 2.176
+     },
+     {
+      "t0": 0.729167,
+      "t1": 0.734375,
+      "changeMm": 0.067,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 2.176,
+      "correctionAfterMm": 2.243
+     },
+     {
+      "t0": 0.734375,
+      "t1": 0.739583,
+      "changeMm": 0.067,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 2.243,
+      "correctionAfterMm": 2.31
+     },
+     {
+      "t0": 0.739583,
+      "t1": 0.744792,
+      "changeMm": 0.067,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 2.31,
+      "correctionAfterMm": 2.377
+     },
+     {
+      "t0": 0.744792,
+      "t1": 0.75,
+      "changeMm": 0.067,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 2.377,
+      "correctionAfterMm": 2.444
+     }
+    ],
+    "largestShare": 0.126,
+    "worst": {
+     "t0": 0.71875,
+     "t1": 0.723958,
+     "changeMm": 0.067,
+     "vertex": 12987,
+     "bone": "spine05",
+     "vertexMotionMm": 0.032,
+     "correctionBeforeMm": 2.043,
+     "correctionAfterMm": 2.109,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 101,
+       "maxMm": 2.151,
+       "detail": {
+        "activeVertices": 101,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 101,
+       "maxMm": 2.194,
+       "detail": {
+        "activeVertices": 101,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "tension-relax alone",
+    "subSteps": [
+     {
+      "t0": 0.708333,
+      "t1": 0.713542,
+      "changeMm": 0.065,
+      "vertex": 6390,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 1.912,
+      "correctionAfterMm": 1.978
+     },
+     {
+      "t0": 0.713542,
+      "t1": 0.71875,
+      "changeMm": 0.066,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 1.977,
+      "correctionAfterMm": 2.043
+     },
+     {
+      "t0": 0.71875,
+      "t1": 0.723958,
+      "changeMm": 0.067,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 2.043,
+      "correctionAfterMm": 2.109
+     },
+     {
+      "t0": 0.723958,
+      "t1": 0.729167,
+      "changeMm": 0.067,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 2.109,
+      "correctionAfterMm": 2.176
+     },
+     {
+      "t0": 0.729167,
+      "t1": 0.734375,
+      "changeMm": 0.067,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 2.176,
+      "correctionAfterMm": 2.243
+     },
+     {
+      "t0": 0.734375,
+      "t1": 0.739583,
+      "changeMm": 0.067,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 2.243,
+      "correctionAfterMm": 2.31
+     },
+     {
+      "t0": 0.739583,
+      "t1": 0.744792,
+      "changeMm": 0.067,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 2.31,
+      "correctionAfterMm": 2.377
+     },
+     {
+      "t0": 0.744792,
+      "t1": 0.75,
+      "changeMm": 0.067,
+      "vertex": 12987,
+      "bone": "spine05",
+      "vertexMotionMm": 0.032,
+      "correctionBeforeMm": 2.377,
+      "correctionAfterMm": 2.444
+     }
+    ],
+    "largestShare": 0.126,
+    "worst": {
+     "t0": 0.71875,
+     "t1": 0.723958,
+     "changeMm": 0.067,
+     "vertex": 12987,
+     "bone": "spine05",
+     "vertexMotionMm": 0.032,
+     "correctionBeforeMm": 2.043,
+     "correctionAfterMm": 2.109,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 101,
+       "maxMm": 2.151,
+       "detail": {
+        "activeVertices": 101,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 101,
+       "maxMm": 2.194,
+       "detail": {
+        "activeVertices": 101,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "skin-contact alone",
+    "subSteps": [
+     {
+      "t0": 0.708333,
+      "t1": 0.713542,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.713542,
+      "t1": 0.71875,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.71875,
+      "t1": 0.723958,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.723958,
+      "t1": 0.729167,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.729167,
+      "t1": 0.734375,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.734375,
+      "t1": 0.739583,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.739583,
+      "t1": 0.744792,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.744792,
+      "t1": 0.75,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     }
+    ],
+    "largestShare": 0,
+    "worst": {
+     "t0": 0.708333,
+     "t1": 0.713542,
+     "changeMm": 0,
+     "vertex": 0,
+     "bone": "orbicularis03.R",
+     "vertexMotionMm": 0,
+     "correctionBeforeMm": 0,
+     "correctionAfterMm": 0,
+     "before": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-02-tall-heavy",
+  "from": "stand",
+  "to": "walk",
+  "frame": 24,
+  "frames": 24,
+  "sub": 8,
+  "configs": [
+   {
+    "correctives": "tension-relax + skin-contact",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.077,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 2.968,
+      "correctionAfterMm": 3.044
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.077,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.044,
+      "correctionAfterMm": 3.121
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 0.077,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.121,
+      "correctionAfterMm": 3.197
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 0.077,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.197,
+      "correctionAfterMm": 3.273
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 0.077,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.273,
+      "correctionAfterMm": 3.348
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 0.076,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.348,
+      "correctionAfterMm": 3.423
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.076,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.423,
+      "correctionAfterMm": 3.498
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.075,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.498,
+      "correctionAfterMm": 3.572
+     }
+    ],
+    "largestShare": 0.126,
+    "worst": {
+     "t0": 0.958333,
+     "t1": 0.963542,
+     "changeMm": 0.077,
+     "vertex": 4373,
+     "bone": "spine05",
+     "vertexMotionMm": 0.058,
+     "correctionBeforeMm": 2.968,
+     "correctionAfterMm": 3.044,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 161,
+       "maxMm": 4.369,
+       "detail": {
+        "activeVertices": 161,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 161,
+       "maxMm": 4.387,
+       "detail": {
+        "activeVertices": 161,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "tension-relax alone",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.077,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 2.968,
+      "correctionAfterMm": 3.044
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.077,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.044,
+      "correctionAfterMm": 3.121
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 0.077,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.121,
+      "correctionAfterMm": 3.197
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 0.077,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.197,
+      "correctionAfterMm": 3.273
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 0.077,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.273,
+      "correctionAfterMm": 3.348
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 0.076,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.348,
+      "correctionAfterMm": 3.423
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.076,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.423,
+      "correctionAfterMm": 3.498
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.075,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.058,
+      "correctionBeforeMm": 3.498,
+      "correctionAfterMm": 3.572
+     }
+    ],
+    "largestShare": 0.126,
+    "worst": {
+     "t0": 0.958333,
+     "t1": 0.963542,
+     "changeMm": 0.077,
+     "vertex": 4373,
+     "bone": "spine05",
+     "vertexMotionMm": 0.058,
+     "correctionBeforeMm": 2.968,
+     "correctionAfterMm": 3.044,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 161,
+       "maxMm": 4.369,
+       "detail": {
+        "activeVertices": 161,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 161,
+       "maxMm": 4.387,
+       "detail": {
+        "activeVertices": 161,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "skin-contact alone",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.033,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.033,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.033,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.033,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.033,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.033,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.033,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.033,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     }
+    ],
+    "largestShare": 0,
+    "worst": {
+     "t0": 0.958333,
+     "t1": 0.963542,
+     "changeMm": 0,
+     "vertex": 0,
+     "bone": "orbicularis03.R",
+     "vertexMotionMm": 0.033,
+     "correctionBeforeMm": 0,
+     "correctionAfterMm": 0,
+     "before": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-02-tall-heavy",
+  "from": "random:1",
+  "to": null,
+  "frame": 22,
+  "frames": 24,
+  "sub": 8,
+  "configs": [
+   {
+    "correctives": "tension-relax + skin-contact",
+    "subSteps": [
+     {
+      "t0": 0.875,
+      "t1": 0.880208,
+      "changeMm": 0.168,
+      "vertex": 4375,
+      "bone": "spine05",
+      "vertexMotionMm": 0.183,
+      "correctionBeforeMm": 4.783,
+      "correctionAfterMm": 4.947
+     },
+     {
+      "t0": 0.880208,
+      "t1": 0.885417,
+      "changeMm": 0.543,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.239,
+      "correctionBeforeMm": 4.824,
+      "correctionAfterMm": 5.365
+     },
+     {
+      "t0": 0.885417,
+      "t1": 0.890625,
+      "changeMm": 0.599,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 5.365,
+      "correctionAfterMm": 5.961
+     },
+     {
+      "t0": 0.890625,
+      "t1": 0.895833,
+      "changeMm": 0.601,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 5.961,
+      "correctionAfterMm": 6.559
+     },
+     {
+      "t0": 0.895833,
+      "t1": 0.901042,
+      "changeMm": 0.591,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 6.559,
+      "correctionAfterMm": 7.146
+     },
+     {
+      "t0": 0.901042,
+      "t1": 0.90625,
+      "changeMm": 0.565,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 7.146,
+      "correctionAfterMm": 7.708
+     },
+     {
+      "t0": 0.90625,
+      "t1": 0.911458,
+      "changeMm": 0.523,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 7.708,
+      "correctionAfterMm": 8.227
+     },
+     {
+      "t0": 0.911458,
+      "t1": 0.916667,
+      "changeMm": 0.464,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 8.227,
+      "correctionAfterMm": 8.686
+     }
+    ],
+    "largestShare": 0.148,
+    "worst": {
+     "t0": 0.890625,
+     "t1": 0.895833,
+     "changeMm": 0.601,
+     "vertex": 4373,
+     "bone": "spine05",
+     "vertexMotionMm": 0.238,
+     "correctionBeforeMm": 5.961,
+     "correctionAfterMm": 6.559,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 199,
+       "maxMm": 8.28,
+       "detail": {
+        "activeVertices": 199,
+        "violations": 0,
+        "worstLogExcess": 6.661338147750939e-16
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 198,
+       "maxMm": 8.484,
+       "detail": {
+        "activeVertices": 198,
+        "violations": 0,
+        "worstLogExcess": 4.440892098500626e-16
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "tension-relax alone",
+    "subSteps": [
+     {
+      "t0": 0.875,
+      "t1": 0.880208,
+      "changeMm": 0.168,
+      "vertex": 4375,
+      "bone": "spine05",
+      "vertexMotionMm": 0.183,
+      "correctionBeforeMm": 4.783,
+      "correctionAfterMm": 4.947
+     },
+     {
+      "t0": 0.880208,
+      "t1": 0.885417,
+      "changeMm": 0.543,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.239,
+      "correctionBeforeMm": 4.824,
+      "correctionAfterMm": 5.365
+     },
+     {
+      "t0": 0.885417,
+      "t1": 0.890625,
+      "changeMm": 0.599,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 5.365,
+      "correctionAfterMm": 5.961
+     },
+     {
+      "t0": 0.890625,
+      "t1": 0.895833,
+      "changeMm": 0.601,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 5.961,
+      "correctionAfterMm": 6.559
+     },
+     {
+      "t0": 0.895833,
+      "t1": 0.901042,
+      "changeMm": 0.591,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 6.559,
+      "correctionAfterMm": 7.146
+     },
+     {
+      "t0": 0.901042,
+      "t1": 0.90625,
+      "changeMm": 0.565,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 7.146,
+      "correctionAfterMm": 7.708
+     },
+     {
+      "t0": 0.90625,
+      "t1": 0.911458,
+      "changeMm": 0.523,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 7.708,
+      "correctionAfterMm": 8.227
+     },
+     {
+      "t0": 0.911458,
+      "t1": 0.916667,
+      "changeMm": 0.464,
+      "vertex": 4373,
+      "bone": "spine05",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 8.227,
+      "correctionAfterMm": 8.686
+     }
+    ],
+    "largestShare": 0.148,
+    "worst": {
+     "t0": 0.890625,
+     "t1": 0.895833,
+     "changeMm": 0.601,
+     "vertex": 4373,
+     "bone": "spine05",
+     "vertexMotionMm": 0.238,
+     "correctionBeforeMm": 5.961,
+     "correctionAfterMm": 6.559,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 199,
+       "maxMm": 8.28,
+       "detail": {
+        "activeVertices": 199,
+        "violations": 0,
+        "worstLogExcess": 6.661338147750939e-16
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 198,
+       "maxMm": 8.484,
+       "detail": {
+        "activeVertices": 198,
+        "violations": 0,
+        "worstLogExcess": 4.440892098500626e-16
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "skin-contact alone",
+    "subSteps": [
+     {
+      "t0": 0.875,
+      "t1": 0.880208,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.029,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.880208,
+      "t1": 0.885417,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.029,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.885417,
+      "t1": 0.890625,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.029,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.890625,
+      "t1": 0.895833,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.029,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.895833,
+      "t1": 0.901042,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.029,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.901042,
+      "t1": 0.90625,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.029,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.90625,
+      "t1": 0.911458,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.029,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.911458,
+      "t1": 0.916667,
+      "changeMm": 0.071,
+      "vertex": 10997,
+      "bone": "spine05",
+      "vertexMotionMm": 0.3,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0.071
+     }
+    ],
+    "largestShare": 1,
+    "worst": {
+     "t0": 0.911458,
+     "t1": 0.916667,
+     "changeMm": 0.071,
+     "vertex": 10997,
+     "bone": "spine05",
+     "vertexMotionMm": 0.3,
+     "correctionBeforeMm": 0,
+     "correctionAfterMm": 0.071,
+     "before": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "pairsBefore": 0,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 43,
+       "maxMm": 0.071,
+       "detail": {
+        "pairsBefore": 4,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         4,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-03-senior-petite",
+  "from": "bind",
+  "to": "sit",
+  "frame": 23,
+  "frames": 24,
+  "sub": 8,
+  "configs": [
+   {
+    "correctives": "tension-relax + skin-contact",
+    "subSteps": [
+     {
+      "t0": 0.916667,
+      "t1": 0.921875,
+      "changeMm": 0.578,
+      "vertex": 11277,
+      "bone": "lowerleg01.L",
+      "vertexMotionMm": 2.554,
+      "correctionBeforeMm": 5.841,
+      "correctionAfterMm": 6.419
+     },
+     {
+      "t0": 0.921875,
+      "t1": 0.927083,
+      "changeMm": 0.604,
+      "vertex": 11277,
+      "bone": "lowerleg01.L",
+      "vertexMotionMm": 2.553,
+      "correctionBeforeMm": 6.419,
+      "correctionAfterMm": 7.022
+     },
+     {
+      "t0": 0.927083,
+      "t1": 0.932292,
+      "changeMm": 0.463,
+      "vertex": 11277,
+      "bone": "lowerleg01.L",
+      "vertexMotionMm": 2.553,
+      "correctionBeforeMm": 7.022,
+      "correctionAfterMm": 7.485
+     },
+     {
+      "t0": 0.932292,
+      "t1": 0.9375,
+      "changeMm": 2.6,
+      "vertex": 4659,
+      "bone": "lowerleg01.R",
+      "vertexMotionMm": 2.553,
+      "correctionBeforeMm": 7.484,
+      "correctionAfterMm": 10.076
+     },
+     {
+      "t0": 0.9375,
+      "t1": 0.942708,
+      "changeMm": 1.319,
+      "vertex": 4659,
+      "bone": "lowerleg01.R",
+      "vertexMotionMm": 2.553,
+      "correctionBeforeMm": 10.076,
+      "correctionAfterMm": 11.389
+     },
+     {
+      "t0": 0.942708,
+      "t1": 0.947917,
+      "changeMm": 1.516,
+      "vertex": 11277,
+      "bone": "lowerleg01.L",
+      "vertexMotionMm": 2.552,
+      "correctionBeforeMm": 11.389,
+      "correctionAfterMm": 12.886
+     },
+     {
+      "t0": 0.947917,
+      "t1": 0.953125,
+      "changeMm": 1.867,
+      "vertex": 4659,
+      "bone": "lowerleg01.R",
+      "vertexMotionMm": 2.552,
+      "correctionBeforeMm": 12.885,
+      "correctionAfterMm": 14.713
+     },
+     {
+      "t0": 0.953125,
+      "t1": 0.958333,
+      "changeMm": 1.051,
+      "vertex": 4659,
+      "bone": "lowerleg01.R",
+      "vertexMotionMm": 2.552,
+      "correctionBeforeMm": 14.713,
+      "correctionAfterMm": 15.737
+     }
+    ],
+    "largestShare": 0.26,
+    "worst": {
+     "t0": 0.932292,
+     "t1": 0.9375,
+     "changeMm": 2.6,
+     "vertex": 4659,
+     "bone": "lowerleg01.R",
+     "vertexMotionMm": 2.553,
+     "correctionBeforeMm": 7.484,
+     "correctionAfterMm": 10.076,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 414,
+       "maxMm": 12.231,
+       "detail": {
+        "activeVertices": 414,
+        "violations": 0,
+        "worstLogExcess": 2.6645352591003757e-15
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 304,
+       "maxMm": 7.485,
+       "detail": {
+        "pairsBefore": 66,
+        "pairsAfter": 10,
+        "pairsByIteration": [
+         66,
+         22,
+         16,
+         10,
+         10,
+         10,
+         10,
+         10
+        ],
+        "guarded": 16,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 414,
+       "maxMm": 12.411,
+       "detail": {
+        "activeVertices": 414,
+        "violations": 0,
+        "worstLogExcess": 1.5543122344752192e-15
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 312,
+       "maxMm": 10.076,
+       "detail": {
+        "pairsBefore": 78,
+        "pairsAfter": 14,
+        "pairsByIteration": [
+         78,
+         22,
+         18,
+         16,
+         14,
+         14,
+         14,
+         14
+        ],
+        "guarded": 18,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "tension-relax alone",
+    "subSteps": [
+     {
+      "t0": 0.916667,
+      "t1": 0.921875,
+      "changeMm": 0.246,
+      "vertex": 10994,
+      "bone": "spine05",
+      "vertexMotionMm": 0.071,
+      "correctionBeforeMm": 9.536,
+      "correctionAfterMm": 9.78
+     },
+     {
+      "t0": 0.921875,
+      "t1": 0.927083,
+      "changeMm": 0.25,
+      "vertex": 10994,
+      "bone": "spine05",
+      "vertexMotionMm": 0.071,
+      "correctionBeforeMm": 9.78,
+      "correctionAfterMm": 10.027
+     },
+     {
+      "t0": 0.927083,
+      "t1": 0.932292,
+      "changeMm": 0.253,
+      "vertex": 10994,
+      "bone": "spine05",
+      "vertexMotionMm": 0.071,
+      "correctionBeforeMm": 10.027,
+      "correctionAfterMm": 10.276
+     },
+     {
+      "t0": 0.932292,
+      "t1": 0.9375,
+      "changeMm": 0.256,
+      "vertex": 10994,
+      "bone": "spine05",
+      "vertexMotionMm": 0.071,
+      "correctionBeforeMm": 10.276,
+      "correctionAfterMm": 10.529
+     },
+     {
+      "t0": 0.9375,
+      "t1": 0.942708,
+      "changeMm": 0.259,
+      "vertex": 10994,
+      "bone": "spine05",
+      "vertexMotionMm": 0.071,
+      "correctionBeforeMm": 10.529,
+      "correctionAfterMm": 10.784
+     },
+     {
+      "t0": 0.942708,
+      "t1": 0.947917,
+      "changeMm": 0.261,
+      "vertex": 10994,
+      "bone": "spine05",
+      "vertexMotionMm": 0.07,
+      "correctionBeforeMm": 10.784,
+      "correctionAfterMm": 11.042
+     },
+     {
+      "t0": 0.947917,
+      "t1": 0.953125,
+      "changeMm": 0.264,
+      "vertex": 10994,
+      "bone": "spine05",
+      "vertexMotionMm": 0.07,
+      "correctionBeforeMm": 11.042,
+      "correctionAfterMm": 11.303
+     },
+     {
+      "t0": 0.953125,
+      "t1": 0.958333,
+      "changeMm": 0.266,
+      "vertex": 10994,
+      "bone": "spine05",
+      "vertexMotionMm": 0.07,
+      "correctionBeforeMm": 11.303,
+      "correctionAfterMm": 11.565
+     }
+    ],
+    "largestShare": 0.129,
+    "worst": {
+     "t0": 0.953125,
+     "t1": 0.958333,
+     "changeMm": 0.266,
+     "vertex": 10994,
+     "bone": "spine05",
+     "vertexMotionMm": 0.07,
+     "correctionBeforeMm": 11.303,
+     "correctionAfterMm": 11.565,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 414,
+       "maxMm": 12.958,
+       "detail": {
+        "activeVertices": 414,
+        "violations": 0,
+        "worstLogExcess": 2.6645352591003757e-15
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 414,
+       "maxMm": 13.142,
+       "detail": {
+        "activeVertices": 414,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "skin-contact alone",
+    "subSteps": [
+     {
+      "t0": 0.916667,
+      "t1": 0.921875,
+      "changeMm": 0.578,
+      "vertex": 11277,
+      "bone": "lowerleg01.L",
+      "vertexMotionMm": 2.554,
+      "correctionBeforeMm": 5.841,
+      "correctionAfterMm": 6.419
+     },
+     {
+      "t0": 0.921875,
+      "t1": 0.927083,
+      "changeMm": 0.604,
+      "vertex": 11277,
+      "bone": "lowerleg01.L",
+      "vertexMotionMm": 2.553,
+      "correctionBeforeMm": 6.419,
+      "correctionAfterMm": 7.022
+     },
+     {
+      "t0": 0.927083,
+      "t1": 0.932292,
+      "changeMm": 0.463,
+      "vertex": 11277,
+      "bone": "lowerleg01.L",
+      "vertexMotionMm": 2.553,
+      "correctionBeforeMm": 7.022,
+      "correctionAfterMm": 7.485
+     },
+     {
+      "t0": 0.932292,
+      "t1": 0.9375,
+      "changeMm": 2.6,
+      "vertex": 4659,
+      "bone": "lowerleg01.R",
+      "vertexMotionMm": 2.553,
+      "correctionBeforeMm": 7.484,
+      "correctionAfterMm": 10.076
+     },
+     {
+      "t0": 0.9375,
+      "t1": 0.942708,
+      "changeMm": 1.319,
+      "vertex": 4659,
+      "bone": "lowerleg01.R",
+      "vertexMotionMm": 2.553,
+      "correctionBeforeMm": 10.076,
+      "correctionAfterMm": 11.389
+     },
+     {
+      "t0": 0.942708,
+      "t1": 0.947917,
+      "changeMm": 1.516,
+      "vertex": 11277,
+      "bone": "lowerleg01.L",
+      "vertexMotionMm": 2.552,
+      "correctionBeforeMm": 11.389,
+      "correctionAfterMm": 12.886
+     },
+     {
+      "t0": 0.947917,
+      "t1": 0.953125,
+      "changeMm": 1.867,
+      "vertex": 4659,
+      "bone": "lowerleg01.R",
+      "vertexMotionMm": 2.552,
+      "correctionBeforeMm": 12.885,
+      "correctionAfterMm": 14.713
+     },
+     {
+      "t0": 0.953125,
+      "t1": 0.958333,
+      "changeMm": 1.051,
+      "vertex": 4659,
+      "bone": "lowerleg01.R",
+      "vertexMotionMm": 2.552,
+      "correctionBeforeMm": 14.713,
+      "correctionAfterMm": 15.737
+     }
+    ],
+    "largestShare": 0.26,
+    "worst": {
+     "t0": 0.932292,
+     "t1": 0.9375,
+     "changeMm": 2.6,
+     "vertex": 4659,
+     "bone": "lowerleg01.R",
+     "vertexMotionMm": 2.553,
+     "correctionBeforeMm": 7.484,
+     "correctionAfterMm": 10.076,
+     "before": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 364,
+       "maxMm": 7.485,
+       "detail": {
+        "pairsBefore": 68,
+        "pairsAfter": 12,
+        "pairsByIteration": [
+         68,
+         24,
+         18,
+         12,
+         12,
+         12,
+         12,
+         12
+        ],
+        "guarded": 16,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 372,
+       "maxMm": 10.076,
+       "detail": {
+        "pairsBefore": 80,
+        "pairsAfter": 16,
+        "pairsByIteration": [
+         80,
+         24,
+         20,
+         18,
+         16,
+         16,
+         16,
+         16
+        ],
+        "guarded": 18,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-03-senior-petite",
+  "from": "bind",
+  "to": "P0",
+  "frame": 24,
+  "frames": 24,
+  "sub": 8,
+  "configs": [
+   {
+    "correctives": "tension-relax + skin-contact",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.493,
+      "vertex": 10602,
+      "bone": "spine02",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 1.488,
+      "correctionAfterMm": 1.981
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.417,
+      "vertex": 3952,
+      "bone": "spine02",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 1.189,
+      "correctionAfterMm": 1.606
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 0.406,
+      "vertex": 10615,
+      "bone": "spine02",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 1.605,
+      "correctionAfterMm": 2.011
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 0.42,
+      "vertex": 8324,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 2.091,
+      "correctionAfterMm": 2.512
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 0.408,
+      "vertex": 10615,
+      "bone": "spine02",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 2.424,
+      "correctionAfterMm": 2.831
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 0.37,
+      "vertex": 3848,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.286,
+      "correctionBeforeMm": 1.417,
+      "correctionAfterMm": 1.788
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.513,
+      "vertex": 1707,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.352,
+      "correctionBeforeMm": 2.317,
+      "correctionAfterMm": 2.83
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.328,
+      "vertex": 10513,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.286,
+      "correctionBeforeMm": 2.207,
+      "correctionAfterMm": 2.534
+     }
+    ],
+    "largestShare": 0.153,
+    "worst": {
+     "t0": 0.989583,
+     "t1": 0.994792,
+     "changeMm": 0.513,
+     "vertex": 1707,
+     "bone": "upperarm02.R",
+     "vertexMotionMm": 0.352,
+     "correctionBeforeMm": 2.317,
+     "correctionAfterMm": 2.83,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 88,
+       "maxMm": 0.905,
+       "detail": {
+        "activeVertices": 88,
+        "violations": 0,
+        "worstLogExcess": 4.163336342344337e-16
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 262,
+       "maxMm": 3.617,
+       "detail": {
+        "pairsBefore": 100,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         100,
+         62,
+         24,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 88,
+       "maxMm": 0.915,
+       "detail": {
+        "activeVertices": 88,
+        "violations": 0,
+        "worstLogExcess": 8.326672684688674e-16
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 272,
+       "maxMm": 3.817,
+       "detail": {
+        "pairsBefore": 106,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         106,
+         66,
+         28,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "tension-relax alone",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.011,
+      "vertex": 10999,
+      "bone": "spine05",
+      "vertexMotionMm": 0.043,
+      "correctionBeforeMm": 0.842,
+      "correctionAfterMm": 0.853
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.011,
+      "vertex": 10999,
+      "bone": "spine05",
+      "vertexMotionMm": 0.043,
+      "correctionBeforeMm": 0.853,
+      "correctionAfterMm": 0.864
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 0.011,
+      "vertex": 10999,
+      "bone": "spine05",
+      "vertexMotionMm": 0.043,
+      "correctionBeforeMm": 0.864,
+      "correctionAfterMm": 0.875
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 0.011,
+      "vertex": 10999,
+      "bone": "spine05",
+      "vertexMotionMm": 0.043,
+      "correctionBeforeMm": 0.875,
+      "correctionAfterMm": 0.885
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 0.01,
+      "vertex": 10999,
+      "bone": "spine05",
+      "vertexMotionMm": 0.043,
+      "correctionBeforeMm": 0.885,
+      "correctionAfterMm": 0.895
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 0.01,
+      "vertex": 10999,
+      "bone": "spine05",
+      "vertexMotionMm": 0.043,
+      "correctionBeforeMm": 0.895,
+      "correctionAfterMm": 0.905
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.01,
+      "vertex": 10999,
+      "bone": "spine05",
+      "vertexMotionMm": 0.043,
+      "correctionBeforeMm": 0.905,
+      "correctionAfterMm": 0.915
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.009,
+      "vertex": 10999,
+      "bone": "spine05",
+      "vertexMotionMm": 0.043,
+      "correctionBeforeMm": 0.915,
+      "correctionAfterMm": 0.924
+     }
+    ],
+    "largestShare": 0.133,
+    "worst": {
+     "t0": 0.958333,
+     "t1": 0.963542,
+     "changeMm": 0.011,
+     "vertex": 10999,
+     "bone": "spine05",
+     "vertexMotionMm": 0.043,
+     "correctionBeforeMm": 0.842,
+     "correctionAfterMm": 0.853,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 88,
+       "maxMm": 0.842,
+       "detail": {
+        "activeVertices": 88,
+        "violations": 0,
+        "worstLogExcess": 4.163336342344337e-16
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 88,
+       "maxMm": 0.853,
+       "detail": {
+        "activeVertices": 88,
+        "violations": 0,
+        "worstLogExcess": 8.396061623727746e-16
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "skin-contact alone",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.493,
+      "vertex": 10602,
+      "bone": "spine02",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 1.488,
+      "correctionAfterMm": 1.981
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.417,
+      "vertex": 3952,
+      "bone": "spine02",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 1.189,
+      "correctionAfterMm": 1.606
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 0.406,
+      "vertex": 10615,
+      "bone": "spine02",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 1.605,
+      "correctionAfterMm": 2.011
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 0.42,
+      "vertex": 8324,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.238,
+      "correctionBeforeMm": 2.091,
+      "correctionAfterMm": 2.512
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 0.408,
+      "vertex": 10615,
+      "bone": "spine02",
+      "vertexMotionMm": 0,
+      "correctionBeforeMm": 2.424,
+      "correctionAfterMm": 2.831
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 0.37,
+      "vertex": 3848,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.286,
+      "correctionBeforeMm": 1.417,
+      "correctionAfterMm": 1.788
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.513,
+      "vertex": 1707,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.352,
+      "correctionBeforeMm": 2.317,
+      "correctionAfterMm": 2.83
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.328,
+      "vertex": 10513,
+      "bone": "upperarm02.L",
+      "vertexMotionMm": 0.286,
+      "correctionBeforeMm": 2.207,
+      "correctionAfterMm": 2.534
+     }
+    ],
+    "largestShare": 0.153,
+    "worst": {
+     "t0": 0.989583,
+     "t1": 0.994792,
+     "changeMm": 0.513,
+     "vertex": 1707,
+     "bone": "upperarm02.R",
+     "vertexMotionMm": 0.352,
+     "correctionBeforeMm": 2.317,
+     "correctionAfterMm": 2.83,
+     "before": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 262,
+       "maxMm": 3.617,
+       "detail": {
+        "pairsBefore": 100,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         100,
+         62,
+         24,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 272,
+       "maxMm": 3.817,
+       "detail": {
+        "pairsBefore": 106,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         106,
+         66,
+         28,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-03-senior-petite",
+  "from": "stand",
+  "to": "walk",
+  "frame": 18,
+  "frames": 24,
+  "sub": 8,
+  "configs": [
+   {
+    "correctives": "tension-relax + skin-contact",
+    "subSteps": [
+     {
+      "t0": 0.708333,
+      "t1": 0.713542,
+      "changeMm": 0.1,
+      "vertex": 1652,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.144,
+      "correctionBeforeMm": 2.117,
+      "correctionAfterMm": 2.017
+     },
+     {
+      "t0": 0.713542,
+      "t1": 0.71875,
+      "changeMm": 0.124,
+      "vertex": 11024,
+      "bone": "upperleg01.L",
+      "vertexMotionMm": 0.144,
+      "correctionBeforeMm": 1.076,
+      "correctionAfterMm": 0.952
+     },
+     {
+      "t0": 0.71875,
+      "t1": 0.723958,
+      "changeMm": 0.134,
+      "vertex": 11024,
+      "bone": "upperleg01.L",
+      "vertexMotionMm": 0.144,
+      "correctionBeforeMm": 0.952,
+      "correctionAfterMm": 0.818
+     },
+     {
+      "t0": 0.723958,
+      "t1": 0.729167,
+      "changeMm": 0.117,
+      "vertex": 11024,
+      "bone": "upperleg01.L",
+      "vertexMotionMm": 0.144,
+      "correctionBeforeMm": 0.818,
+      "correctionAfterMm": 0.701
+     },
+     {
+      "t0": 0.729167,
+      "t1": 0.734375,
+      "changeMm": 0.249,
+      "vertex": 11024,
+      "bone": "upperleg01.L",
+      "vertexMotionMm": 0.144,
+      "correctionBeforeMm": 0.701,
+      "correctionAfterMm": 0.451
+     },
+     {
+      "t0": 0.734375,
+      "t1": 0.739583,
+      "changeMm": 0.093,
+      "vertex": 1651,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.139,
+      "correctionBeforeMm": 2.563,
+      "correctionAfterMm": 2.656
+     },
+     {
+      "t0": 0.739583,
+      "t1": 0.744792,
+      "changeMm": 0.08,
+      "vertex": 1651,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.139,
+      "correctionBeforeMm": 2.656,
+      "correctionAfterMm": 2.736
+     },
+     {
+      "t0": 0.744792,
+      "t1": 0.75,
+      "changeMm": 0.097,
+      "vertex": 1652,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.143,
+      "correctionBeforeMm": 2.028,
+      "correctionAfterMm": 1.931
+     }
+    ],
+    "largestShare": 0.251,
+    "worst": {
+     "t0": 0.729167,
+     "t1": 0.734375,
+     "changeMm": 0.249,
+     "vertex": 11024,
+     "bone": "upperleg01.L",
+     "vertexMotionMm": 0.144,
+     "correctionBeforeMm": 0.701,
+     "correctionAfterMm": 0.451,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "activeVertices": 0,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 307,
+       "maxMm": 2.982,
+       "detail": {
+        "pairsBefore": 90,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         90,
+         40,
+         22,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "activeVertices": 0,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 307,
+       "maxMm": 2.978,
+       "detail": {
+        "pairsBefore": 90,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         90,
+         42,
+         22,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "tension-relax alone",
+    "subSteps": [
+     {
+      "t0": 0.708333,
+      "t1": 0.713542,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.031,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.713542,
+      "t1": 0.71875,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.031,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.71875,
+      "t1": 0.723958,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.031,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.723958,
+      "t1": 0.729167,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.031,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.729167,
+      "t1": 0.734375,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.031,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.734375,
+      "t1": 0.739583,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.031,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.739583,
+      "t1": 0.744792,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.031,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     },
+     {
+      "t0": 0.744792,
+      "t1": 0.75,
+      "changeMm": 0,
+      "vertex": 0,
+      "bone": "orbicularis03.R",
+      "vertexMotionMm": 0.031,
+      "correctionBeforeMm": 0,
+      "correctionAfterMm": 0
+     }
+    ],
+    "largestShare": 0,
+    "worst": {
+     "t0": 0.708333,
+     "t1": 0.713542,
+     "changeMm": 0,
+     "vertex": 0,
+     "bone": "orbicularis03.R",
+     "vertexMotionMm": 0.031,
+     "correctionBeforeMm": 0,
+     "correctionAfterMm": 0,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "activeVertices": 0,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 0,
+       "maxMm": 0,
+       "detail": {
+        "activeVertices": 0,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "skin-contact alone",
+    "subSteps": [
+     {
+      "t0": 0.708333,
+      "t1": 0.713542,
+      "changeMm": 0.1,
+      "vertex": 1652,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.144,
+      "correctionBeforeMm": 2.117,
+      "correctionAfterMm": 2.017
+     },
+     {
+      "t0": 0.713542,
+      "t1": 0.71875,
+      "changeMm": 0.124,
+      "vertex": 11024,
+      "bone": "upperleg01.L",
+      "vertexMotionMm": 0.144,
+      "correctionBeforeMm": 1.076,
+      "correctionAfterMm": 0.952
+     },
+     {
+      "t0": 0.71875,
+      "t1": 0.723958,
+      "changeMm": 0.134,
+      "vertex": 11024,
+      "bone": "upperleg01.L",
+      "vertexMotionMm": 0.144,
+      "correctionBeforeMm": 0.952,
+      "correctionAfterMm": 0.818
+     },
+     {
+      "t0": 0.723958,
+      "t1": 0.729167,
+      "changeMm": 0.117,
+      "vertex": 11024,
+      "bone": "upperleg01.L",
+      "vertexMotionMm": 0.144,
+      "correctionBeforeMm": 0.818,
+      "correctionAfterMm": 0.701
+     },
+     {
+      "t0": 0.729167,
+      "t1": 0.734375,
+      "changeMm": 0.249,
+      "vertex": 11024,
+      "bone": "upperleg01.L",
+      "vertexMotionMm": 0.144,
+      "correctionBeforeMm": 0.701,
+      "correctionAfterMm": 0.451
+     },
+     {
+      "t0": 0.734375,
+      "t1": 0.739583,
+      "changeMm": 0.093,
+      "vertex": 1651,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.139,
+      "correctionBeforeMm": 2.563,
+      "correctionAfterMm": 2.656
+     },
+     {
+      "t0": 0.739583,
+      "t1": 0.744792,
+      "changeMm": 0.08,
+      "vertex": 1651,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.139,
+      "correctionBeforeMm": 2.656,
+      "correctionAfterMm": 2.736
+     },
+     {
+      "t0": 0.744792,
+      "t1": 0.75,
+      "changeMm": 0.097,
+      "vertex": 1652,
+      "bone": "upperarm02.R",
+      "vertexMotionMm": 0.143,
+      "correctionBeforeMm": 2.028,
+      "correctionAfterMm": 1.931
+     }
+    ],
+    "largestShare": 0.251,
+    "worst": {
+     "t0": 0.729167,
+     "t1": 0.734375,
+     "changeMm": 0.249,
+     "vertex": 11024,
+     "bone": "upperleg01.L",
+     "vertexMotionMm": 0.144,
+     "correctionBeforeMm": 0.701,
+     "correctionAfterMm": 0.451,
+     "before": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 307,
+       "maxMm": 2.982,
+       "detail": {
+        "pairsBefore": 90,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         90,
+         40,
+         22,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 307,
+       "maxMm": 2.978,
+       "detail": {
+        "pairsBefore": 90,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         90,
+         42,
+         22,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 0,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-03-senior-petite",
+  "from": "random:1",
+  "to": null,
+  "frame": 24,
+  "frames": 24,
+  "sub": 8,
+  "configs": [
+   {
+    "correctives": "tension-relax + skin-contact",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.675,
+      "vertex": 4477,
+      "bone": "upperleg02.R",
+      "vertexMotionMm": 1.825,
+      "correctionBeforeMm": 1.88,
+      "correctionAfterMm": 2.555
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.657,
+      "vertex": 4477,
+      "bone": "upperleg02.R",
+      "vertexMotionMm": 1.825,
+      "correctionBeforeMm": 2.555,
+      "correctionAfterMm": 1.899
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 1.357,
+      "vertex": 4459,
+      "bone": "upperleg02.R",
+      "vertexMotionMm": 1.54,
+      "correctionBeforeMm": 1.759,
+      "correctionAfterMm": 3.115
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 1.462,
+      "vertex": 4459,
+      "bone": "upperleg02.R",
+      "vertexMotionMm": 1.541,
+      "correctionBeforeMm": 3.115,
+      "correctionAfterMm": 4.577
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 1.079,
+      "vertex": 2691,
+      "bone": "finger1-3.R",
+      "vertexMotionMm": 1.914,
+      "correctionBeforeMm": 2.743,
+      "correctionAfterMm": 1.677
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 1.057,
+      "vertex": 2704,
+      "bone": "finger1-3.R",
+      "vertexMotionMm": 1.899,
+      "correctionBeforeMm": 2.411,
+      "correctionAfterMm": 1.357
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.818,
+      "vertex": 2785,
+      "bone": "finger1-3.R",
+      "vertexMotionMm": 1.892,
+      "correctionBeforeMm": 1.764,
+      "correctionAfterMm": 0.946
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.963,
+      "vertex": 4475,
+      "bone": "upperleg02.R",
+      "vertexMotionMm": 1.864,
+      "correctionBeforeMm": 3.733,
+      "correctionAfterMm": 2.772
+     }
+    ],
+    "largestShare": 0.181,
+    "worst": {
+     "t0": 0.973958,
+     "t1": 0.979167,
+     "changeMm": 1.462,
+     "vertex": 4459,
+     "bone": "upperleg02.R",
+     "vertexMotionMm": 1.541,
+     "correctionBeforeMm": 3.115,
+     "correctionAfterMm": 4.577,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 222,
+       "maxMm": 2.273,
+       "detail": {
+        "activeVertices": 222,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 370,
+       "maxMm": 3.812,
+       "detail": {
+        "pairsBefore": 139,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         139,
+         62,
+         4,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 4,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 222,
+       "maxMm": 2.445,
+       "detail": {
+        "activeVertices": 222,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      },
+      {
+       "id": "skin-contact",
+       "movedVertices": 389,
+       "maxMm": 4.577,
+       "detail": {
+        "pairsBefore": 134,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         134,
+         66,
+         4,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 9,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "tension-relax alone",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.152,
+      "vertex": 4375,
+      "bone": "spine05",
+      "vertexMotionMm": 0.118,
+      "correctionBeforeMm": 1.798,
+      "correctionAfterMm": 1.949
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.159,
+      "vertex": 4375,
+      "bone": "spine05",
+      "vertexMotionMm": 0.118,
+      "correctionBeforeMm": 1.949,
+      "correctionAfterMm": 2.107
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 0.167,
+      "vertex": 4375,
+      "bone": "spine05",
+      "vertexMotionMm": 0.118,
+      "correctionBeforeMm": 2.107,
+      "correctionAfterMm": 2.273
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 0.173,
+      "vertex": 4375,
+      "bone": "spine05",
+      "vertexMotionMm": 0.118,
+      "correctionBeforeMm": 2.273,
+      "correctionAfterMm": 2.445
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 0.178,
+      "vertex": 4375,
+      "bone": "spine05",
+      "vertexMotionMm": 0.118,
+      "correctionBeforeMm": 2.445,
+      "correctionAfterMm": 2.621
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 0.182,
+      "vertex": 4375,
+      "bone": "spine05",
+      "vertexMotionMm": 0.117,
+      "correctionBeforeMm": 2.621,
+      "correctionAfterMm": 2.802
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.186,
+      "vertex": 4375,
+      "bone": "spine05",
+      "vertexMotionMm": 0.117,
+      "correctionBeforeMm": 2.802,
+      "correctionAfterMm": 2.987
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.189,
+      "vertex": 4375,
+      "bone": "spine05",
+      "vertexMotionMm": 0.117,
+      "correctionBeforeMm": 2.987,
+      "correctionAfterMm": 3.174
+     }
+    ],
+    "largestShare": 0.136,
+    "worst": {
+     "t0": 0.994792,
+     "t1": 1,
+     "changeMm": 0.189,
+     "vertex": 4375,
+     "bone": "spine05",
+     "vertexMotionMm": 0.117,
+     "correctionBeforeMm": 2.987,
+     "correctionAfterMm": 3.174,
+     "before": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 226,
+       "maxMm": 2.987,
+       "detail": {
+        "activeVertices": 226,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "tension-relax",
+       "movedVertices": 226,
+       "maxMm": 3.174,
+       "detail": {
+        "activeVertices": 226,
+        "violations": 0,
+        "worstLogExcess": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "correctives": "skin-contact alone",
+    "subSteps": [
+     {
+      "t0": 0.958333,
+      "t1": 0.963542,
+      "changeMm": 0.675,
+      "vertex": 4477,
+      "bone": "upperleg02.R",
+      "vertexMotionMm": 1.825,
+      "correctionBeforeMm": 1.88,
+      "correctionAfterMm": 2.555
+     },
+     {
+      "t0": 0.963542,
+      "t1": 0.96875,
+      "changeMm": 0.657,
+      "vertex": 4477,
+      "bone": "upperleg02.R",
+      "vertexMotionMm": 1.825,
+      "correctionBeforeMm": 2.555,
+      "correctionAfterMm": 1.899
+     },
+     {
+      "t0": 0.96875,
+      "t1": 0.973958,
+      "changeMm": 1.357,
+      "vertex": 4459,
+      "bone": "upperleg02.R",
+      "vertexMotionMm": 1.54,
+      "correctionBeforeMm": 1.759,
+      "correctionAfterMm": 3.115
+     },
+     {
+      "t0": 0.973958,
+      "t1": 0.979167,
+      "changeMm": 1.462,
+      "vertex": 4459,
+      "bone": "upperleg02.R",
+      "vertexMotionMm": 1.541,
+      "correctionBeforeMm": 3.115,
+      "correctionAfterMm": 4.577
+     },
+     {
+      "t0": 0.979167,
+      "t1": 0.984375,
+      "changeMm": 1.079,
+      "vertex": 2691,
+      "bone": "finger1-3.R",
+      "vertexMotionMm": 1.914,
+      "correctionBeforeMm": 2.743,
+      "correctionAfterMm": 1.677
+     },
+     {
+      "t0": 0.984375,
+      "t1": 0.989583,
+      "changeMm": 1.057,
+      "vertex": 2704,
+      "bone": "finger1-3.R",
+      "vertexMotionMm": 1.899,
+      "correctionBeforeMm": 2.411,
+      "correctionAfterMm": 1.357
+     },
+     {
+      "t0": 0.989583,
+      "t1": 0.994792,
+      "changeMm": 0.818,
+      "vertex": 2785,
+      "bone": "finger1-3.R",
+      "vertexMotionMm": 1.892,
+      "correctionBeforeMm": 1.764,
+      "correctionAfterMm": 0.946
+     },
+     {
+      "t0": 0.994792,
+      "t1": 1,
+      "changeMm": 0.963,
+      "vertex": 4475,
+      "bone": "upperleg02.R",
+      "vertexMotionMm": 1.864,
+      "correctionBeforeMm": 3.733,
+      "correctionAfterMm": 2.772
+     }
+    ],
+    "largestShare": 0.181,
+    "worst": {
+     "t0": 0.973958,
+     "t1": 0.979167,
+     "changeMm": 1.462,
+     "vertex": 4459,
+     "bone": "upperleg02.R",
+     "vertexMotionMm": 1.541,
+     "correctionBeforeMm": 3.115,
+     "correctionAfterMm": 4.577,
+     "before": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 370,
+       "maxMm": 3.812,
+       "detail": {
+        "pairsBefore": 139,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         139,
+         62,
+         4,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 4,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ],
+     "after": [
+      {
+       "id": "skin-contact",
+       "movedVertices": 389,
+       "maxMm": 4.577,
+       "detail": {
+        "pairsBefore": 134,
+        "pairsAfter": 0,
+        "pairsByIteration": [
+         134,
+         66,
+         4,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "guarded": 9,
+        "held": 0,
+        "newFolds": 0
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+]

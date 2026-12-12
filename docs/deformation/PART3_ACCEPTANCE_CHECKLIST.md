@@ -38,6 +38,10 @@ The two remaining C5 failures are **not resolved** by Part III (I1 passes becaus
 because they were fixed): e2e-03 `reach` collar 2.25 % unchanged, e2e-02 `sit` layer 2.07 % → 2.90 %, worse in
 degree.
 
+**Part IV follow-up.** The statuses in the tables below are the Part III record and are not rewritten. What Stage III
+Part IV did about the criteria Part III left partial or failing is in "Part IV follow-up" at the end. Part III is still
+not accepted: acceptance is the owner's.
+
 ## A. Diagnosis
 
 | # | criterion | status | evidence |
@@ -149,3 +153,22 @@ degree.
 | L3 | CI is verified | PASS | GitHub Actions run 48954452734 on `bb31add`: `static-and-unit` success (tsc, format check, vitest: 92 test files passed and 1 skipped, 858 tests passed and 9 skipped of 867; the skipped file is `c10`, its 3 tests SKIPPED for lack of rig exports; the other 6 skipped tests are existing ones in `physics-garment-regressions` (3), `voice`, `interaction` and `gltf-import` (1 each), which need local outputs or models), `integration-render` success, `draft-film` SKIPPED (it runs only on manual `workflow_dispatch`). The `c10` tests ran and passed on the local rig exports (L1) |
 | L4 | No unauthorized changes occur | PASS | Checked on the final diff: no file under `src/engines/character/`, `src/engines/render/`, `src/engines/physics/`, `projects/`, `assets/` or `docs/physics/benchmarks/` changed; no production default, threshold or historical report changed. Tracked files changed outside the new engine: `package.json` (script), `src/pipeline/engines.ts` (registration), `tests/physics-garment-pipeline.test.ts` (L1), and living documents (changelog, architecture, roadmaps, known limitations, physics feature flags) |
 | L5 | Work is committed and pushed to the authorized development branch | PASS | committed on `claude/modest-carson-vnzd41` and pushed to the same branch on origin; no merge, no force-push; the commit id is in the final report |
+
+## Part IV follow-up
+
+Stage III Part IV (engine 0.2.0). For each criterion Part III left PARTIAL or FAIL, and for H3's cross-machine part:
+the Part III status (unchanged above), what Part IV did, and the status the Part IV evidence supports. This is an
+engineering record for the validation-only engine, not an acceptance of Part III, C5, C10 or Stage 2.
+
+| # | Part III | Part IV evidence | status after Part IV |
+| --- | --- | --- | --- |
+| H1 | FAIL | Correctives rewritten without decisions (`tension-relax`, `skin-contact` 2.0.0, [ADR-026](adr/ADR-026-continuous-correctives.md)). Same 12 sequences: largest change per frame 21.98 → 9.95 mm, 99th percentile 18.14 → 3.68 mm, steps above 5 mm 94 → 1; largest correction 25.59 → 25.29 mm (strength not reduced); worst steps continuous at 1/8 and, for the two worst, 1/64 of a frame (0.80 and 0.26 mm). Costs: C10 379 of 384 against 382 (mirror), 71 of 72 against 72 (Blender); finger-to-finger contacts no longer corrected; one fold on bench-05 `reach`; steep local ramps (TE §8) | PASS at the tested sampling, with the limits in TE §8.8 |
+| H2 | PARTIAL | All 12 worst steps probed (8 sub-steps, each corrective alone) and the two worst at 64; each explained by vertex, bone and corrective (TE §8.3) | PASS |
+| H3 | PASS (one machine); across machines NOT VERIFIED | Same machine: bit-identical (60 frame pairs, byte-identical re-run). Across machines: hashes of 2.0.0 output on two fixtures and of the motion reference track pinned in tests and run in CI on a GitHub Actions runner (TE §8.4) | PASS on one machine (bit-identical); across machines NOT VERIFIED until a CI run is recorded |
+| D4 | PARTIAL | `joint-volume` 1.0.0 (shoulder, elbow, wrist, fingers, knee, in that order), opt-in: halves the shoulder loss on 16 bodies but breaks 3 C10 checks in `overhead` (377 of 384), so it is not in the default stack ([ADR-027](adr/ADR-027-joint-volume-and-support.md), CO "Part IV correctives") | PARTIAL: implemented and measured, not default; enabling it is an owner decision |
+| E1 | PARTIAL | Joint volume measured per joint, per pose, on all 16 bodies and four stacks (`joint-volume-part4.json`); the default stack still corrects only the hip and lower spine; the hip loses more with the default stack than with DQS (e2e-02 −8.2 → −11.2 %), because contact flattening and hip volume conflict | PARTIAL |
+| G3 | PARTIAL | Rig hierarchy, bone names and the measured body range checked on every body; a corrective that cannot run is refused with its reason; extra bones and proportions outside the range are reported as NOT VERIFIED in the run output (`body`, contract 1.1.0) (MO §4–5, `tests/deformation-support.test.ts`) | PASS (detection and refusal); support for other rigs is not built |
+| I5 | PARTIAL | Foot anchoring re-run on the four bodies: 16 of 16 runs with the state hash and fingerprint of `docs/physics/benchmarks/feet.json` (`feet-part4.json`, P2 "Foot anchoring re-run") | PASS |
+| I1 (C5) | PASS (number of failures not risen); the two failures unresolved | Gate with 2.0.0: C5 90 of 91. e2e-03 `reach` collar 0.0225 → 0.0169 (passes); e2e-02 `sit` layer 0.0207 (registry) → 0.0242 (fails; 1.0.0: 0.0290), localised to 14 added crossings over the thigh and belly; not fixable without lowering the correction or rebuilding Part II, both excluded (P2 "Part IV") | PASS as in Part III; e2e-02 `sit` still failing (pre-existing, worsened less than in Part III) |
+| J3 (C10) | PASS | Mirror with 2.0.0: 379 of 384 (1.0.0: 382; DQS: 326). Blender's authoritative measure with 2.0.0: e2e-01 18 → 24, e2e-02 20 → 24, e2e-03 18 → **23** of 24 (Part III: 24, 24, 24): e2e-03 `P0` keeps 560 new pairs against 559, one finger pair that skinning creates and 2.0.0 leaves inside the hand; the mirror counts the reference as 560 and misses it (TE §8.5). 8 of the 10 `newIntersections` checks 2.0.0 fixes pass at exactly the reference. Historical records and the generator verdict unchanged | PARTIAL: improvement still measured (56 → 71 of 72 in Blender), but one authoritative check lost against Part III and the margins are zero |
+

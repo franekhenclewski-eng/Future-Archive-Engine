@@ -1,6 +1,6 @@
 # Deformation decision records
 
-Stage III Part III (ADR-015 to ADR-025). Numbering continues the physics records
+Stage III Part III (ADR-015 to ADR-025) and Part IV (ADR-026, ADR-027). Numbering continues the physics records
 ([../../physics/adr/README.md](../../physics/adr/README.md)). Each record states the problem, the alternatives, the
 decision, the reasons, the evidence, the limitations and the consequences. "Accepted" is an engineering decision for
 the opt-in deformation engine; it is not the owner's acceptance of Stage 2, C10 or any gate, and no record changes
@@ -19,6 +19,8 @@ production skinning.
 | [ADR-023](ADR-023-geometry-interchange.md) | rig export in, absolute posed positions with a declared frame out; no renderer format yet | accepted (contract 1.0.0; renderer integration deferred to Part VI) |
 | [ADR-024](ADR-024-morphology.md) | one configuration for every body; the per-body pose-space model refused on another body | accepted (sixteen bodies measured) |
 | [ADR-025](ADR-025-performance.md) | CPU reference implementation, solver cost per pose measured; no real-time claim | accepted (reference only) |
+| [ADR-026](ADR-026-continuous-correctives.md) | continuous correctives (`tension-relax`, `skin-contact` 2.0.0) instead of a temporal filter, warm start or lower strength | accepted (validation default stack; engine disabled by default) |
+| [ADR-027](ADR-027-joint-volume-and-support.md) | `joint-volume` opt-in, not default (C10 regressions in `overhead`); bodies and rigs the correctives cannot run on are refused | accepted (opt-in) |
 
 The brief's list (§17) maps to these records: skinning and DQS evaluation (ADR-016), corrective architecture (ADR-015,
 ADR-017), PSD (ADR-018), anatomical deformation and muscle/soft tissue (ADR-022), morphology (ADR-024), geometry
