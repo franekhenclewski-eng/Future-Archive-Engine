@@ -66,5 +66,6 @@ gait from the side).
 
 `tests/motion-rig.test.ts` (rig identity, mapping, hierarchy, proportions, anatomy, IK), `tests/motion-blend.test.ts`
 (crossfades, masks, layers, retargeting), `tests/motion-locomotion.test.ts` (knee pops, foot schedule continuity,
-planted feet, determinism), `tests/motion-qc.test.ts` (every QC check and recovery), `tests/motion-scenario.test.ts`
+planted feet, determinism), `tests/motion-qc.test.ts` (every QC check and recovery), `tests/motion-primitives.test.ts` (the foundation
+primitives' paths and checks), `tests/motion-scenario.test.ts`
 (the reference interaction and its variants end to end, contact kinds, determinism).

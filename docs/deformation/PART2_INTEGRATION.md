@@ -209,7 +209,8 @@ on the four bodies of the Part II record and compared run by run:
 npm run physics -- feet output/_characters/e2e-01-standard/221b1c90684ef97d output/_characters/e2e-01-standard-field/0c76373d10c17bf7 output/_characters/e2e-02-tall-heavy/5447aa750a8690c1 output/_characters/e2e-03-senior-petite/6e3157821739d8bd --write docs/deformation/benchmarks/feet-part4.json
 ```
 
-All 16 runs have the state hash and fingerprint of `docs/physics/benchmarks/feet.json`; only the wall-clock times
+All 16 runs (8 cases of two runs each: the four bodies and the four synthetic cases the command adds, loaded feet
+and a step) have the state hash and fingerprint of `docs/physics/benchmarks/feet.json`; only the wall-clock times
 differ. This is expected: the foot anchoring builds its proxies from the skeleton and the body's girths, not from skin
 positions, so no skin corrective can reach it, and the correction on the feet is 0.00 mm in every gate pose anyway. The
 motion engine's planted-foot checks (foot slide, drift, penetration) are separate and documented in

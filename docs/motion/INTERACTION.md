@@ -76,8 +76,10 @@ returned, flagged as not acceptable, and the stage fails. Every variant tried is
 | button | geometric contact | foundation | Fingertip approach, press by the travel, hold, release |
 | lean | geometric contact | foundation | Palm facing check and weight share range (an estimate) |
 
-"Foundation" means the path builders and contact plans exist and are unit-checked. No scenario exercises them end to
-end, and no claim is made about how they look.
+"Foundation" means the path builders and contact plans exist and are unit-checked (`tests/motion-primitives.test.ts`:
+push and pull move hand and object together along the axis, the door handle stays on its arc, the drawer handle on its
+line, the button press is continuous through its four phases, the pass schedule and the lean check refuse what they
+should). No scenario exercises them end to end, and no claim is made about how they look.
 
 ## The reference interaction, stage by stage
 

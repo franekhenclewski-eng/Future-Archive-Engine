@@ -195,6 +195,11 @@ A change that alters the poses of the same spec must bump the generator version.
   the table; on e2e-03 all 72 variants are infeasible because the cup is 0.47 hand lengths across, outside the
   character engine's 0.1–0.4 range for cylindrical and wrap grasps. The walk to the table completes on both
   ([deformation/TEMPORAL.md §8.9](../deformation/TEMPORAL.md)).
+- **The run is not validated.** `GAITS.run` is planned and synthesised, but no test and no scenario uses it. A
+  session probe on the fixture rig (a straight 4 m path, `planFootsteps` and `synthesizeLocomotion`) gave a run
+  with 7 frames of flight, the knees turning up to 16.2° per frame and the pelvis moving up to 15.3 mm per frame:
+  over the bounds the walk is tested against (15° and 12 mm), and no bound for running exists. The same probe's
+  walk gave 14.3° and 13 mm: the walk's 12 mm bound is met on the two tested paths, not on every path.
 - **The gait ignores body volume.** Step width comes from the skeleton, not from thigh girth: on the generated
   bodies the inner thighs pass through each other while walking (the deformation engine corrects up to 17–38 mm
   there, and not smoothly, TEMPORAL §8.9).

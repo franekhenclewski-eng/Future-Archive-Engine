@@ -300,9 +300,10 @@ export function placePath(side: Side, from: Xform, restWrist: Xform, hover = 0.0
 }
 
 /**
- * Push or pull: the palm (push) or a grip (pull) moves `distance` along `direction` from a contact; the object follows
- * the hand along that axis only (a kinematic constraint: friction and mass are not simulated). Returns the hand path and
- * the object's pose over u.
+ * Push or pull: the palm (push) or a grip (pull) moves `distance` along the axis `direction` from a contact; the object
+ * follows the hand along that axis only (a kinematic constraint: friction and mass are not simulated). `direction` is the
+ * push direction (from the hand into the object): a push moves along it, a pull the opposite way. Returns the hand path
+ * and the object's pose over u.
  */
 export function pushPullPaths(side: Side, kind: 'push' | 'pull', wristAtContact: Xform, objectAtContact: Xform, direction: V3, distance: number): { hand: HandPath; object: (u: number) => Xform } {
   const d = normalize([direction[0], direction[1], direction[2]]);

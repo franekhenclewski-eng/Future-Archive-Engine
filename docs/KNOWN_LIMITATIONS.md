@@ -217,6 +217,8 @@ The motion engine is validation only and disabled by default; no production stag
   reference scenario is physically simulated.
 - **Primitives.** Pick, place and carry run end to end in the reference scenario; pass, push, pull, support, door,
   drawer, button and lean are foundations without a scenario.
+- **The run is not validated.** The planner and synthesis produce a run, but no test or scenario checks it; a probe
+  exceeded the walk's per-frame knee and pelvis bounds ([motion/README.md](motion/README.md) "Limits").
 - **One body end to end.** The reference scenario completes on e2e-01 only; on e2e-02 and e2e-03 it stops at the
   grasp choice (fingers into the table; cup too wide for the hand), reported as failed ([motion/README.md](motion/README.md)).
 - **Deformation on motion is not stable.** Deforming every frame of the reference track with the default correctives

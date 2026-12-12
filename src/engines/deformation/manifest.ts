@@ -8,7 +8,7 @@ export const manifest: EngineManifest = {
   version: '0.2.0',
   contract: '1.1.0',
   purpose:
-    'Advanced character deformation (opt-in, run modes default disabled): Blender-compatible linear and dual quaternion skinning on CPU, a hybrid of the two, a TypeScript mirror of the C10 deformation measures, a versioned corrective stack (tension relaxation and skin contact, 2.0.0 continuous in the pose by default; joint volume and pose-space correctives interpolated by RBF opt-in) with per-corrective diagnostics, body and rig support checks that refuse a corrective that cannot run, out-of-range detection, deformation fingerprints and the deformation output contract. Renderer-independent; no production stage calls it.',
+    'Advanced character deformation (opt-in, run modes default disabled): Blender-compatible linear and dual quaternion skinning on CPU, a hybrid of the two, a TypeScript mirror of the C10 deformation measures, a versioned corrective stack (tension relaxation and skin contact, 2.0.0 without yes-or-no decisions by default, still not continuous on deep sliding contact in animation; joint volume and pose-space correctives interpolated by RBF opt-in) with per-corrective diagnostics, body and rig support checks that refuse a corrective that cannot run, out-of-range detection, deformation fingerprints and the deformation output contract. Renderer-independent; no production stage calls it.',
   entry: 'src/engines/deformation/index.ts',
   inputs: ['fae.deformation.rig-export/1 (bones, rest matrices, skin weights, bind positions, faces and posed bone matrices exported from a generated body)'],
   outputs: ['fae.deformation.output/1 (corrected positions per pose, diagnostics, fingerprint)', 'output/_deformation/<character>/…'],

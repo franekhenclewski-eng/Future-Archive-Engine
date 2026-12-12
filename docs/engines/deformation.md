@@ -4,8 +4,9 @@
 quaternion skinning on CPU, a hybrid of the two, a TypeScript mirror of the C10 deformation measures, a versioned
 corrective stack (tension relaxation, skin contact, and experimental pose-space correctives interpolated by RBF) with
 per-corrective diagnostics, out-of-range detection, deformation fingerprints, a result store and the deformation
-output contract. Part IV made the default correctives continuous in pose (`tension-relax` 2.0.0, `skin-contact`
-2.0.0), added an opt-in joint-volume corrective and checks that refuse a body the engine was not measured on. Full
+output contract. Part IV removed the yes-or-no decisions from the default correctives (`tension-relax` 2.0.0,
+`skin-contact` 2.0.0; on the motion engine's tracks the correction is still not continuous, H1 FAIL for animation,
+[TEMPORAL.md §8.9](../deformation/TEMPORAL.md)), added an opt-in joint-volume corrective and checks that refuse a body the engine was not measured on. Full
 documentation: [docs/deformation/README.md](../deformation/README.md).
 
 **Status.** Opt-in. No production stage calls it; it is registered in `src/pipeline/engines.ts` with
