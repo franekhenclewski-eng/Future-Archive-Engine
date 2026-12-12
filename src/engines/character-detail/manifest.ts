@@ -16,7 +16,12 @@ export const manifest: EngineManifest = {
     'the character engine’s appearance catalog (garment, hair and equipment items)',
   ],
   outputs: ['visibility, detail and LOD plans per shot', 'hair guide strands and approximate dynamics', 'validation reports under output/_detail/…'],
-  dependsOn: {},
+  dependsOn: {
+    character: '^1.5.0',
+    deformation: '^1.2.0',
+    physics: '^1.0.0',
+    motion: '^1.0.0',
+  },
   required: false,
   config: ['FAE_CHARACTER_DETAIL (disabled | preview | validation; default disabled)'],
   docs: 'docs/engines/character-detail.md',
