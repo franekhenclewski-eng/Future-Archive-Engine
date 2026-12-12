@@ -7,6 +7,7 @@ import { EYES, SKINS } from '../src/engines/character/system/appearance.js';
 import {
   checkIdentityConsistency,
   deltaE76,
+  IDENTITY_TOLERANCE,
   identityFingerprint,
   IdentityParamsSchema,
   linearRgbToLab,
@@ -30,8 +31,8 @@ describe('identity parameters', () => {
 
   it('refuses every value outside its range (never clamps)', () => {
     const bad: Array<[string, unknown]> = [
-      ['irisScale', 0.85],
-      ['irisScale', 1.12],
+      ['irisScale', 0.9],
+      ['irisScale', 1.1],
       ['browDensity', 0.2],
       ['browDensity', 1.6],
       ['lashLength', 0.005],
@@ -50,8 +51,8 @@ describe('identity parameters', () => {
       expect(r.errors.join(' '), k).toContain(k);
     }
     for (const [k, v] of [
-      ['irisScale', 0.9],
-      ['irisScale', 1.1],
+      ['irisScale', 0.91],
+      ['irisScale', 1.09],
       ['browDensity', 0.25],
       ['lashLength', 0.012],
       ['skinToneIndex', SKIN_TONES.length - 1],
@@ -76,7 +77,7 @@ describe('identity parameters', () => {
     expect(new Set(Object.values(UNSUPPORTED_IDENTITY_FEATURES))).toEqual(new Set(['facial hair', 'expressions and visemes', 'tattoos', 'scars', 'prosthetics', 'makeup']));
   });
 
-  it('the fingerprint is stable (key order, float noise below 1e-6) and changes with every parameter', () => {
+  it('the fingerprint is stable under key order and float noise away from a 1e-6 rounding boundary, and changes with every parameter', () => {
     const fp = identityFingerprint(BASE);
     expect(fp).toMatch(/^[0-9a-f]{16}$/);
     const reordered = Object.fromEntries(Object.entries(BASE).reverse()) as IdentityParams;
@@ -129,6 +130,36 @@ describe('identity consistency across LOD, equipment and shots', () => {
     expect(byId['identity.colour.hair'].value!).toBeLessThanOrEqual(MAX_REPRESENTATION_DELTA_E);
     expect(byId['identity.colour.eyes'].status).toBe('NOT TESTED'); // no eye representation declared a colour
     expect(byId['identity.colour.rendered'].status).toBe('NOT TESTED');
+  });
+
+  it('values within the tolerance are one identity even across a rounding boundary (the fingerprint may differ: a cache miss)', () => {
+    const a = 0.9000005;
+    const b = a - 2e-16;
+    expect(Math.round(a * 1e6)).not.toBe(Math.round(b * 1e6)); // the boundary case of the review
+    const { checks, differences } = checkIdentityConsistency(
+      uses([{ params: { ...BASE, browDensity: a } }, { shot: 'S09', params: { ...BASE, browDensity: b } }]).filter((u) => u.params.browDensity !== 1),
+    );
+    expect(differences).toEqual([]);
+    const c = checks.find((x) => x.id === 'identity.params')!;
+    expect(c.status).toBe('PASS');
+    expect(c.detail).toMatch(/2 fingerprints/);
+    // a real difference just above the tolerance is still a FAIL
+    const far = checkIdentityConsistency([
+      { shot: 'A', params: { ...BASE, browDensity: 0.9 } },
+      { shot: 'B', params: { ...BASE, browDensity: 0.9 + 3 * IDENTITY_TOLERANCE } },
+    ]);
+    expect(far.differences.map((d) => d.field)).toEqual(['browDensity']);
+  });
+
+  it('a declared colour that is not linear RGB in 0..1 (NaN, negative, above 1, wrong length) is refused, never a PASS', () => {
+    for (const colour of [
+      [Number.NaN, 0.05, 0.03],
+      [Number.NaN, Number.NaN, Number.NaN],
+      [-3, 0.05, 0.03],
+      [40, 40, 40],
+      [0.1, 0.2],
+    ] as unknown as Array<[number, number, number]>)
+      expect(() => checkIdentityConsistency(uses([{ representations: [{ component: 'hair', level: 'L2', colour }] }])), JSON.stringify(colour)).toThrow(/colour .* refused/);
   });
 
   it('a parameter that differs between uses is a FAIL naming the field, the values and where each is used', () => {

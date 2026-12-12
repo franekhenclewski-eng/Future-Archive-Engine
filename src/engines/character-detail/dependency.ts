@@ -175,7 +175,9 @@ export function planDetail(visibilities: readonly ComponentVisibility[], graph: 
       const toActive = to.simulation ? has(ed.to, 'simulate') : has(ed.to, 'render');
       if (!toActive) continue;
       const fromDrawn = !from.simulation && visible(from.component);
-      const fromContained = !from.simulation && vis.get(from.component)?.state === 'contained';
+      // sealed parts (inside an opaque worn item, behind the closed lips) cast no shadow and occlude nothing of their
+      // own: the cover does it in their place
+      const fromSealed = !from.simulation && (vis.get(from.component)?.state === 'contained' || vis.get(from.component)?.enclosed === true);
       switch (ed.kind) {
         case 'render-input':
         case 'simulation-input':
@@ -186,10 +188,10 @@ export function planDetail(visibilities: readonly ComponentVisibility[], graph: 
           if (!from.simulation) changed = add(ed.from, 'collider', `collider of ${ed.to}`) || changed;
           break;
         case 'shadow':
-          if (!fromDrawn && !fromContained) changed = add(ed.from, 'proxy', `shadow onto ${ed.to}`) || changed;
+          if (!fromDrawn && !fromSealed) changed = add(ed.from, 'proxy', `shadow onto ${ed.to}`) || changed;
           break;
         case 'occludes':
-          if (!fromDrawn && !fromContained) changed = add(ed.from, 'proxy', `occludes ${ed.to}`) || changed;
+          if (!fromDrawn && !fromSealed) changed = add(ed.from, 'proxy', `occludes ${ed.to}`) || changed;
           break;
       }
     }

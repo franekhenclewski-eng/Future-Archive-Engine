@@ -5,6 +5,11 @@
  *
  * Inputs are plain data (JSON-serialisable): a camera per frame or keyframes, bone frames per frame (or one set), an
  * equipment timeline, occluders with frame ranges, the jaw opening per frame. The plan is a pure function of them.
+ *
+ * Anti-flicker hold: a component hidden for fewer than the LOD hold frames (between frames where it is drawn, or at
+ * the start or end of the shot) is planned as drawn for those frames, with everything drawing needs (its simulation,
+ * its render inputs, its source kept loaded), so the render level and the rest of the plan never disagree. Sealed
+ * (ComponentVisibility `enclosed`) and absent components are certain, not estimates: they are never held.
  */
 import {
   DETAIL_CLASSES,
@@ -28,7 +33,7 @@ import {
 import { DetailCache, detailKey, type DetailCacheStats } from './cache.js';
 import { validateWornItem } from './coverage.js';
 import { DEFAULT_DEPENDENCIES, planDetail, SIMULATED_COMPONENTS } from './dependency.js';
-import { levelForPx, lodSchedule, lodTransitions, type LodFrame, type LodFrameInput, type LodOptions } from './lod.js';
+import { fillShortRuns, levelForPx, lodSchedule, lodTransitions, resolveLodOptions, type LodFrame, type LodFrameInput, type LodOptions } from './lod.js';
 import { BODY_PROXIES, componentVisibility, HEAD_PROXIES, hairProxies, isVisibleState, itemProxies, type DetailProxy } from './visibility.js';
 
 export interface ShotOccluder extends Occluder {
@@ -193,7 +198,18 @@ export function occludersAt(shot: DetailShot, f: number): Occluder[] {
   return out;
 }
 
-export const jawAt = (shot: DetailShot, f: number): number => (Array.isArray(shot.jaw) ? (shot.jaw[f] ?? 0) : (shot.jaw ?? 0));
+/** The jaw opening of a frame (degrees). A per-frame array must have one finite value per frame. */
+export function jawAt(shot: DetailShot, f: number): number {
+  if (Array.isArray(shot.jaw)) {
+    if (shot.jaw.length !== shot.frames) throw new Error(`shot ${shot.id}: ${shot.jaw.length} jaw values for ${shot.frames} frames`);
+    const j = shot.jaw[f];
+    if (typeof j !== 'number' || !Number.isFinite(j)) throw new Error(`shot ${shot.id}: jaw at frame ${f} is ${j} (finite degrees)`);
+    return j;
+  }
+  const j = shot.jaw ?? 0;
+  if (typeof j !== 'number' || !Number.isFinite(j)) throw new Error(`shot ${shot.id}: jaw ${j} (finite degrees)`);
+  return j;
+}
 
 function proxiesFor(shot: DetailShot, items: readonly WornItem[]): DetailProxy[] {
   if (shot.proxies) return [...shot.proxies, ...itemProxies(items)];
@@ -234,10 +250,17 @@ export function planShot(shot: DetailShot, cache: DetailCache<ComponentVisibilit
     if (!Number.isInteger(ev.frame) || ev.frame < 0 || ev.frame >= shot.frames) throw new Error(`shot ${shot.id}: equipment event at frame ${ev.frame} outside 0..${shot.frames - 1}`);
   }
   const graph = shot.graph ?? DEFAULT_DEPENDENCIES;
-  const lodOpts = shot.options?.lod ?? {};
-  const W = shot.options?.prewarmFrames ?? lodOpts.prewarmFrames ?? 12;
+  const lodOpts = resolveLodOptions(shot.options?.lod ?? {});
+  const W = shot.options?.prewarmFrames ?? lodOpts.prewarmFrames;
   const warm = shot.options?.simWarmupFrames ?? 48;
   const retainForShot = shot.options?.retainForShot ?? true;
+  for (const [k, v] of [
+    ['prewarmFrames', W],
+    ['simWarmupFrames', warm],
+  ] as const)
+    if (!Number.isInteger(v) || v < 0) throw new Error(`shot ${shot.id}: options.${k} ${v} (integer ≥ 0)`);
+  if (typeof retainForShot !== 'boolean') throw new Error(`shot ${shot.id}: options.retainForShot must be a boolean`);
+  for (let f = 0; f < shot.frames; f++) jawAt(shot, f);
   const before = cache.stats();
 
   // 1. visibility per frame (cached; relevance.future is set afterwards, on copies)
@@ -276,8 +299,27 @@ export function planShot(shot: DetailShot, cache: DetailCache<ComponentVisibilit
     for (const c of components) if (!have.has(c)) notWorn.add(`${f}:${c}`);
     raw[f] = components.map((c) => have.get(c) ?? absent(c));
   }
-  const at = (f: number, c: DetailComponent) => raw[f].find((v) => v.component === c);
-  const visibleAt = new Map(components.map((c) => [c, raw.map((_, f) => !!at(f, c) && isVisibleState(at(f, c)!.state))]));
+  const at = (f: number, c: DetailComponent) => raw[f].find((v) => v.component === c)!;
+  // planning visibility: the anti-flicker hold (fillShortRuns with the LOD hold) applied to drawn / not drawn; a held
+  // frame takes the state of the drawn frame it is held from, keeps its own screen size and says why
+  const planVis: ComponentVisibility[][] = raw.map((fr) => [...fr]);
+  const heldWhy = new Map<string, string>();
+  for (const c of components) {
+    const seq = raw.map((_, f) => ({ f, drawn: isVisibleState(at(f, c).state) }));
+    const hard = raw.map((_, f) => notWorn.has(`${f}:${c}`) || at(f, c).enclosed === true);
+    const filled = fillShortRuns(seq, hard, lodOpts.holdFrames, (x) => (x.drawn ? 0 : 1));
+    for (let f = 0; f < shot.frames; f++) {
+      if (seq[f].drawn || !filled[f].drawn) continue;
+      const v = at(f, c);
+      const src = at(filled[f].f, c);
+      const i = planVis[f].findIndex((x) => x.component === c);
+      const why = `held as ${src.state} (frame ${filled[f].f}): measured ${v.state}, hidden for fewer than ${lodOpts.holdFrames} frames (no flicker)`;
+      heldWhy.set(`${f}:${c}`, why);
+      planVis[f][i] = { ...v, state: src.state, visibleFraction: src.visibleFraction, transmission: src.transmission, reasons: [...v.reasons, why] };
+    }
+  }
+  const pat = (f: number, c: DetailComponent) => planVis[f].find((v) => v.component === c)!;
+  const visibleAt = new Map(components.map((c) => [c, planVis.map((_, f) => isVisibleState(pat(f, c).state))]));
   // next frame (≥ f) at which each component is visible, from the end
   const nextVisible = new Map<DetailComponent, number[]>();
   for (const c of components) {
@@ -291,17 +333,21 @@ export function planShot(shot: DetailShot, cache: DetailCache<ComponentVisibilit
     nextVisible.set(c, nx);
   }
 
-  // 2. relevance from the whole shot, plan per frame
+  // 2. relevance from the whole shot, plan per frame (on the planning visibility; the reported visibility is the
+  //    measured one, with the same future relevance)
   const visibility: ComponentVisibility[][] = [];
+  const planning: ComponentVisibility[][] = [];
   const provisional: ComponentPlan[][] = [];
+  const withFuture = (f: number) => (v: ComponentVisibility, planned: ComponentVisibility) => {
+    const nx = nextVisible.get(v.component)!;
+    const later = f + 1 < shot.frames ? nx[f + 1] : Infinity;
+    const future = !isVisibleState(planned.state) && later - f <= W;
+    return { ...v, relevance: { ...v.relevance, future }, reasons: future ? [...v.reasons, `visible again at frame ${later}`] : [...v.reasons] };
+  };
   for (let f = 0; f < shot.frames; f++) {
-    const frameVis = raw[f].map((v) => {
-      const nx = nextVisible.get(v.component)!;
-      const later = f + 1 < shot.frames ? nx[f + 1] : Infinity;
-      const future = !isVisibleState(v.state) && later - f <= W;
-      return { ...v, relevance: { ...v.relevance, future }, reasons: future ? [...v.reasons, `visible again at frame ${later}`] : [...v.reasons] };
-    });
-    visibility.push(frameVis);
+    const frameVis = planVis[f].map((v) => withFuture(f)(v, v));
+    visibility.push(raw[f].map((v) => withFuture(f)(v, pat(f, v.component))));
+    planning.push(frameVis);
     const simulate: DetailComponent[] = [];
     const retain: DetailComponent[] = [];
     for (const v of frameVis) {
@@ -322,7 +368,8 @@ export function planShot(shot: DetailShot, cache: DetailCache<ComponentVisibilit
     provisional.push(
       frameVis.map((v) => {
         const p = planned.find((x) => x.component === v.component);
-        if (p) return p;
+        const held = heldWhy.get(`${f}:${v.component}`);
+        if (p) return held ? { ...p, reasons: [...p.reasons, held] } : p;
         const keep = retain.includes(v.component);
         return {
           component: v.component,
@@ -342,12 +389,17 @@ export function planShot(shot: DetailShot, cache: DetailCache<ComponentVisibilit
   // 3. LOD per component over the shot; final plans
   const lod: Partial<Record<DetailComponent, LodFrame[]>> = {};
   for (const c of components) {
-    const inputs: LodFrameInput[] = visibility.map((fr, f) => {
-      const v = fr.find((x) => x.component === c);
+    const inputs: LodFrameInput[] = planning.map((fr, f) => {
+      const v = fr.find((x) => x.component === c)!;
       const p = provisional[f].find((x) => x.component === c);
-      return v
-        ? { screenPx: v.screenPx, state: v.state, relevance: v.relevance, proxy: p?.class === 'low-detail-proxy' && p.render !== 'off', ...(notWorn.has(`${f}:${c}`) ? { absent: true } : {}) }
-        : { screenPx: 0, state: 'off-screen', relevance: { shadow: false, reflection: false, simulation: false, future: false }, absent: true };
+      return {
+        screenPx: v.screenPx,
+        state: v.state,
+        relevance: v.relevance,
+        proxy: p?.class === 'low-detail-proxy' && p.render !== 'off',
+        ...(notWorn.has(`${f}:${c}`) ? { absent: true } : {}),
+        ...(v.enclosed ? { sealed: true } : {}),
+      };
     });
     lod[c] = lodSchedule(c, inputs, lodOpts);
   }
@@ -355,9 +407,13 @@ export function planShot(shot: DetailShot, cache: DetailCache<ComponentVisibilit
     fr.map((p) => {
       const l = lod[p.component]![f];
       const reasons = [...p.reasons];
-      if (l.level !== 'off' && p.render === 'off') reasons.push(`drawn at ${l.level}: held ${lodOpts.holdFrames ?? 8} frames before dropping (no flicker)`);
+      // drawn frames were already held in the planning visibility; what the LOD hold adds here is a low-detail proxy
+      // kept through a gap shorter than the hold (shadow or reflection relevance that flickers)
+      const proxyHeld = l.level !== 'off' && p.render === 'off';
+      if (proxyHeld) reasons.push(`proxy kept at ${l.level}: not needed for fewer than ${lodOpts.holdFrames} frames (no flicker)`);
       if (p.class === 'render-visible' && l.level !== p.render) reasons.push(`level ${l.level} (screen size alone: ${p.render}; hysteresis, hold or crossfade)`);
-      return { ...p, render: l.level, blend: l.blend, prewarm: l.prewarm || p.prewarm, reasons };
+      const cls: DetailClass = proxyHeld && p.class === 'hidden-unnecessary' ? 'low-detail-proxy' : p.class;
+      return { ...p, class: cls, render: l.level, blend: l.blend, prewarm: l.prewarm || p.prewarm, reasons };
     }),
   );
 

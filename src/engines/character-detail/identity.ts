@@ -25,8 +25,8 @@ const unit = z.number().min(0).max(1);
 
 /**
  * Ranges and their basis:
- * - irisScale 0.9–1.1: adult visible iris diameter is 11.7 ± ~0.5 mm (≈ 10.7–12.7 mm across adults), i.e. ±9 % of
- *   the default iris;
+ * - irisScale 0.91–1.09: adult visible iris diameter is 11.7 mm with a standard deviation of ~0.5 mm, so ≈ 10.7–12.7
+ *   mm (± 2 SD, ±1 mm = ±8.5 %) across adults; 0.91–1.09 (10.65–12.75 mm) covers that range to the nearest 1 %;
  * - browDensity 0.25–1.5: hair cards per brow relative to the default groom (sparse to dense);
  * - lashLength 6–12 mm: typical upper-lash length range;
  * - hairColour: linear RGB 0..1 (the groom's colour space, contracts.ts GroomSpec.colour).
@@ -34,7 +34,7 @@ const unit = z.number().min(0).max(1);
 export const IdentityParamsSchema = z
   .object({
     eyeColour: z.enum(EYES),
-    irisScale: z.number().min(0.9).max(1.1).default(1),
+    irisScale: z.number().min(0.91).max(1.09).default(1),
     hairColour: z.tuple([unit, unit, unit]),
     hairStyle: z.enum(HAIR_STYLES),
     browDensity: z.number().min(0.25).max(1.5).default(1),
@@ -104,7 +104,11 @@ const canon = (p: IdentityParams): IdentityParams => {
   return { ...p, irisScale: r(p.irisScale), hairColour: p.hairColour.map(r) as [number, number, number], browDensity: r(p.browDensity), lashLength: r(p.lashLength) };
 };
 
-/** sha256 (16 hex) of the identity parameters (numbers to 1e-6). */
+/**
+ * sha256 (16 hex) of the identity parameters, numbers rounded to 1e-6: a cache key. Two values within 1e-6 of each
+ * other that fall on opposite sides of a rounding boundary get different fingerprints (a cache miss, never a wrong
+ * hit); checkIdentityConsistency therefore compares values with a tolerance, not fingerprints.
+ */
 export function identityFingerprint(p: IdentityParams): string {
   return crypto
     .createHash('sha256')
@@ -167,6 +171,22 @@ export interface IdentityDifference {
 
 const useLabel = (u: IdentityUse) => [u.shot, u.lod, u.equipment].filter(Boolean).join('/');
 
+/** Numbers closer than this are the same identity value (absolute, in the parameter's own unit). */
+export const IDENTITY_TOLERANCE = 1e-6;
+
+const sameValue = (a: unknown, b: unknown): boolean => {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= IDENTITY_TOLERANCE;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => sameValue(x, b[i]));
+  return stableJson(a) === stableJson(b);
+};
+
+/** A declared representation colour must be linear RGB: three finite values in 0..1. Anything else is refused. */
+function requireColour(c: unknown, where: string): LinearRgb {
+  if (!Array.isArray(c) || c.length !== 3 || !c.every((x) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 1))
+    throw new Error(`identity: ${where} colour ${JSON.stringify(c)} refused (linear RGB: three finite values in 0..1)`);
+  return c as LinearRgb;
+}
+
 /**
  * Checks that the identity parameters are identical in every use (LOD levels, equipment states, shots) and that the
  * declared colours of hair (with brows, which take the hair colour) and eye representations stay within
@@ -177,16 +197,17 @@ export function checkIdentityConsistency(uses: readonly IdentityUse[], opts: { m
   const checks: DetailCheck[] = [];
   const differences: IdentityDifference[] = [];
   if (!uses.length) return { checks: [{ id: 'identity.params', status: 'NOT TESTED', detail: 'no uses given' }], differences };
-  const parsed = uses.map((u) => ({ u, p: canon(IdentityParamsSchema.parse(u.params)) }));
+  const parsed = uses.map((u) => ({ u, p: IdentityParamsSchema.parse(u.params) }));
+  for (const u of uses) for (const r of u.representations ?? []) requireColour(r.colour, `${useLabel(u)}:${r.component}@${r.level}`);
   for (const field of Object.keys(parsed[0].p) as Array<keyof IdentityParams>) {
-    const groups = new Map<string, { value: unknown; uses: string[] }>();
+    // values within IDENTITY_TOLERANCE of a group's first value join it (no rounding boundary can split them)
+    const groups: Array<{ value: unknown; uses: string[] }> = [];
     for (const { u, p } of parsed) {
-      const k = stableJson(p[field]);
-      const g = groups.get(k) ?? { value: p[field], uses: [] };
-      g.uses.push(useLabel(u));
-      groups.set(k, g);
+      const g = groups.find((x) => sameValue(x.value, p[field]));
+      if (g) g.uses.push(useLabel(u));
+      else groups.push({ value: p[field], uses: [useLabel(u)] });
     }
-    if (groups.size > 1) differences.push({ field, values: [...groups.values()] });
+    if (groups.length > 1) differences.push({ field, values: groups });
   }
   const prints = new Set(parsed.map(({ p }) => identityFingerprint(p)));
   checks.push({
@@ -197,7 +218,7 @@ export function checkIdentityConsistency(uses: readonly IdentityUse[], opts: { m
     unit: 'differing fields',
     detail: differences.length
       ? `identity differs across ${uses.length} uses: ${differences.map((d) => `${d.field} (${d.values.map((v) => `${JSON.stringify(v.value)} in ${v.uses.join(', ')}`).join(' vs ')})`).join('; ')}`
-      : `one fingerprint (${[...prints][0]}) across ${uses.length} uses (${[...new Set(uses.map((u) => u.shot))].length} shots, levels ${[...new Set(uses.map((u) => u.lod ?? '-'))].join(', ')}, equipment ${[...new Set(uses.map((u) => u.equipment ?? '-'))].join(', ')})`,
+      : `${prints.size === 1 ? `one fingerprint (${[...prints][0]})` : `${prints.size} fingerprints (values within ${IDENTITY_TOLERANCE} that round apart)`} across ${uses.length} uses (${[...new Set(uses.map((u) => u.shot))].length} shots, levels ${[...new Set(uses.map((u) => u.lod ?? '-'))].join(', ')}, equipment ${[...new Set(uses.map((u) => u.equipment ?? '-'))].join(', ')})`,
   });
   const colourCheck = (id: string, comps: IdentityRepresentation['component'][], reference: LinearRgb | null, what: string) => {
     const reps = uses.flatMap((u) => (u.representations ?? []).filter((r) => comps.includes(r.component)).map((r) => ({ r, where: `${useLabel(u)}:${r.component}@${r.level}` })));
@@ -225,8 +246,8 @@ export function checkIdentityConsistency(uses: readonly IdentityUse[], opts: { m
       detail: `largest difference between ${all.length} declared ${what} colours${pair ? `: ${pair}` : ''} (declared colours only; rendered colour not measured)`,
     });
   };
-  const hairRefs = new Set(parsed.map(({ p }) => stableJson(p.hairColour)));
-  colourCheck('identity.colour.hair', ['hair', 'eyebrows'], hairRefs.size === 1 ? parsed[0].p.hairColour : null, 'hair and brow');
+  const oneHairColour = !differences.some((d) => d.field === 'hairColour');
+  colourCheck('identity.colour.hair', ['hair', 'eyebrows'], oneHairColour ? parsed[0].p.hairColour : null, 'hair and brow');
   colourCheck('identity.colour.eyes', ['eyes'], null, 'eye');
   checks.push({ id: 'identity.colour.rendered', status: 'NOT TESTED', detail: 'the colour a renderer produces for each LOD representation is not measured by this module' });
   return { checks, differences };

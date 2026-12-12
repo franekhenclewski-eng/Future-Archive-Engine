@@ -78,7 +78,11 @@ export interface RegionCoverage {
   state: CoverageState;
   /** fraction of the region's area covered, 0..1 (1 for covered-*, 0 for exposed) */
   fraction: number;
-  /** light transmitted through a transparent cover, 0..1 (1 = clear); 0 for opaque */
+  /**
+   * light transmitted through a transparent cover, 0..1 (1 = clear); 0 for opaque. For `partial`: the transmission of
+   * what lies over the uncovered share (1 when nothing does; below 1 when a transparent cover such as a clear visor is
+   * over it)
+   */
   transmission: number;
   /** the item encloses the region (hair under a helmet): its detail is contained, not just hidden */
   contains: boolean;
@@ -150,6 +154,12 @@ export interface ComponentVisibility {
   /** transmission of the cover it is seen through (1 when uncovered) */
   transmission: number;
   relevance: Relevance;
+  /**
+   * every part of the component is sealed: inside an opaque worn item, or behind the closed lips (mouth interior). A
+   * certain state, not an estimate: the component casts no shadow of its own (its cover does), takes no proxy and is
+   * not held by the LOD anti-flicker hold. Absent or false otherwise; never true for a drawn component.
+   */
+  enclosed?: boolean;
   /** human-readable reasons, for reports */
   reasons: string[];
 }
@@ -187,7 +197,10 @@ export interface Occluder {
   id: string;
   center: V3;
   radius: number;
-  /** 1 = opaque, otherwise the transmission of a transparent occluder */
+  /**
+   * share of light passing through it, 0..1: 0 = opaque, 1 = no occlusion at all; the same convention as every other
+   * transmission in this contract (contract 1.0.0 used 1 for opaque). Values outside 0..1 are refused.
+   */
   transmission: number;
 }
 

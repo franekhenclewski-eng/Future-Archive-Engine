@@ -4,8 +4,10 @@
  * not geometry: the numbers are the share of a region an item hides, chosen per kind and documented here; the measured
  * ones say where they were measured.
  *
- * Combination per region: opaque beats transparent beats partial beats exposed; transmissions of transparent covers
- * multiply; partial fractions combine as independent covers (1 − Π(1 − f)); `contains` if any item contains.
+ * Combination per region (monotone: adding a cover never makes a region more visible): any opaque cover makes it
+ * opaque; partial fractions combine as independent covers (1 − Π(1 − f)) and a transparent cover over a partly covered
+ * region keeps it partial, its uncovered share seen through the cover (`transmission`); transmissions of transparent
+ * covers multiply; `contains` if any item contains.
  */
 import { characterSystem, type HEADGEAR } from '../character/index.js';
 
@@ -13,18 +15,7 @@ const { catalogItem, VISOR_DEFAULT_PRESET } = characterSystem.appearance;
 type Headgear = keyof typeof HEADGEAR;
 import { materials as lookMaterials } from '../../core/look/index.js';
 import { presetOptics } from './optics.js';
-import {
-  COVERAGE_STATES,
-  DETAIL_REGIONS,
-  HAIR_STYLES,
-  WornItemSchema,
-  type CoverageState,
-  type DetailRegion,
-  type HairStyle,
-  type RegionCoverage,
-  type VisorState,
-  type WornItem,
-} from './contracts.js';
+import { DETAIL_REGIONS, HAIR_STYLES, WornItemSchema, type DetailRegion, type HairStyle, type RegionCoverage, type VisorState, type WornItem } from './contracts.js';
 import { FACE_COVER_REGIONS, requireDetailRegions, toDetailRegionSet } from './regions.js';
 
 export type CoverageMap = Record<DetailRegion, RegionCoverage>;
@@ -68,11 +59,9 @@ export const HAIR_EXTENT: Readonly<Record<HairStyle, { drop: number; crown: numb
   braid: { drop: 0.3, crown: 0.162, source: 'estimate' },
 };
 
-const RANK: Record<CoverageState, number> = { exposed: 0, partial: 1, 'covered-transparent': 2, 'covered-opaque': 3 };
-
 const opaque = (contains = false): RegionCoverage => ({ state: 'covered-opaque', fraction: 1, transmission: 0, contains });
 const clear = (transmission: number, contains = false): RegionCoverage => ({ state: 'covered-transparent', fraction: 1, transmission, contains });
-const partial = (fraction: number, contains = false): RegionCoverage => ({ state: 'partial', fraction, transmission: 0, contains });
+const partial = (fraction: number, contains = false): RegionCoverage => ({ state: 'partial', fraction, transmission: 1, contains });
 
 function put(out: PartialCoverage, regions: readonly DetailRegion[], c: RegionCoverage): void {
   for (const r of regions) out[r] = { ...c };
@@ -166,18 +155,19 @@ export function combineCoverage(items: readonly WornItem[]): CoverageMap {
 /** Combine the covers of one region (see the module comment). */
 export function combineRegion(cs: readonly RegionCoverage[]): RegionCoverage {
   if (!cs.length) return { ...EXPOSED };
-  const top = cs.reduce((m, c) => Math.max(m, RANK[c.state]), 0);
-  const state = COVERAGE_STATES.find((s) => RANK[s] === top)!;
   const contains = cs.some((c) => c.contains);
-  if (state === 'covered-opaque') return { state, fraction: 1, transmission: 0, contains };
-  if (state === 'covered-transparent') {
-    const transmission = cs.filter((c) => c.state === 'covered-transparent').reduce((p, c) => p * c.transmission, 1);
-    return { state, fraction: 1, transmission, contains };
+  if (cs.some((c) => c.state === 'covered-opaque')) return { state: 'covered-opaque', fraction: 1, transmission: 0, contains };
+  // transparent covers multiply; a partial cover's opaque share stays opaque under (or over) a transparent cover, and
+  // its uncovered share is seen through it: adding a cover never makes a region more visible
+  const glass = cs.filter((c) => c.state === 'covered-transparent').reduce((p, c) => p * c.transmission, 1);
+  const parts = cs.filter((c) => c.state === 'partial');
+  const hasGlass = cs.some((c) => c.state === 'covered-transparent');
+  if (parts.length) {
+    const fraction = 1 - parts.reduce((p, c) => p * (1 - c.fraction), 1);
+    const over = parts.reduce((p, c) => p * c.transmission, 1) * glass;
+    return { state: 'partial', fraction, transmission: over, contains };
   }
-  if (state === 'partial') {
-    const fraction = 1 - cs.filter((c) => c.state === 'partial').reduce((p, c) => p * (1 - c.fraction), 1);
-    return { state, fraction, transmission: 0, contains };
-  }
+  if (hasGlass) return { state: 'covered-transparent', fraction: 1, transmission: glass, contains };
   return { ...EXPOSED, contains };
 }
 
@@ -217,7 +207,7 @@ export function hairContainment(items: readonly WornItem[], style: HairStyle): H
   const emergent = below > COVERAGE_DEFAULTS.rimTuck ? Math.min(1, below / (ext.drop + ext.crown)) : 0;
   if (emergent > 0) reasons.push(`${style} hair hangs ${(ext.drop * 1000).toFixed(0)} mm below the joint (${ext.source}): ${(emergent * 100).toFixed(0)} % of it emerges below the rim`);
   else reasons.push(`${style} hair (${(ext.drop * 1000).toFixed(0)} mm below the joint, ${ext.source}) stays inside`);
-  const coverage: RegionCoverage = emergent > 0 ? { state: 'partial', fraction: 1 - emergent, transmission: 0, contains: true } : opaque(true);
+  const coverage: RegionCoverage = emergent > 0 ? { state: 'partial', fraction: 1 - emergent, transmission: 1, contains: true } : opaque(true);
   return { contained: true, emergentFraction: emergent, rimDrop, hairDrop: ext.drop, coverage, reasons };
 }
 

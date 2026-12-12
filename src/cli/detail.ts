@@ -6,6 +6,9 @@
  *   npm run detail -- views <dressed dir|dressed.blend> <plan.json> <out dir> [--threads 3] [--mode …]       (needs Blender)
  *   npm run detail -- iris [colour…] [--write <file>]
  *   npm run detail -- optics [preset[@version]…]
+ *   npm run detail -- check <name|export.json>… [--write <file>]
+ *   npm run detail -- expressions [appearance.json…] [--head <name|export.json>]
+ *   npm run detail -- fixture <full export.json> <out.json> mouth|face
  *
  * head-export runs blender/head_export.py on a dressed character (opened read-only, nothing saved) and writes
  *             fae.character-detail.head-export/1 to output/_detail/head/<name>.json: posed head, eye, teeth, tongue,
@@ -18,9 +21,15 @@
  *             of its declared colour (iris.ts). Reads assets/cache/makehuman (scripts/fetch-makehuman.sh --appearance).
  * optics      effective transmission of material presets used as covers (visors, glasses): one pass and two passes
  *             (optics.ts).
+ * check       eye, face, rig-contract and oral checks of head exports (eyes.ts, face.ts, rig-contracts.ts, oral.ts): one
+ *             line per check, a count per status; a name is read from output/_detail/head/<name>.json. Nothing renders.
+ * expressions judges the `expressions` block of appearance.json files (expression.ts); with no file, every
+ *             appearance.json under output/_characters. --head compares the axes with a head export's.
+ * fixture     reduces a full head export to a test fixture (fixture.ts; tests/fixtures/character-detail/README-face.md).
  *
  * head-export and views write files, so they need a run mode (--mode, or FAE_CHARACTER_DETAIL); with the default
- * `disabled` nothing runs. iris and optics only read and print.
+ * `disabled` nothing runs. iris, optics, check and expressions only read and print (check and iris write a report only
+ * with --write); fixture writes the file it is given (a test fixture, by hand) and is not a run of the engine.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,7 +39,28 @@ import { loadRenderConfig } from '../core/config.js';
 import { findBlender } from '../engines/cycles/index.js';
 import { characterSystem } from '../engines/character/index.js';
 import { readRgb } from '../lib/media/image.js';
-import { IRIS_VERSION, OPTICS_VERSION, checkIris, measureIris, presetOptics, resolveDetailMode, MAKEHUMAN_EYE_WINDOWS, MAKEHUMAN_IRIS_RINGS } from '../engines/character-detail/index.js';
+import {
+  FIXTURE_PRESETS,
+  IRIS_VERSION,
+  OPTICS_VERSION,
+  RIG_CONTRACT_VERSION,
+  checkIris,
+  eyeReport,
+  faceReport,
+  judgeExpressions,
+  measureIris,
+  oralReport,
+  presetOptics,
+  readExpressions,
+  readHeadExport,
+  resolveDetailMode,
+  rigChecks,
+  writeHeadFixture,
+  MAKEHUMAN_EYE_WINDOWS,
+  MAKEHUMAN_IRIS_RINGS,
+  type DetailCheck,
+  type FixturePreset,
+} from '../engines/character-detail/index.js';
 
 const SCRIPTS = path.join(paths.root, 'src', 'engines', 'character-detail', 'blender');
 const EYE_TEXTURES = path.join(paths.root, 'assets', 'cache', 'makehuman', 'proxies', 'eyes', 'materials');
@@ -151,6 +181,85 @@ function optics(c: Cli): void {
   }
 }
 
+/** A head export by name (output/_detail/head/<name>.json) or path. */
+function headFile(ref: string): string {
+  const f = ref.endsWith('.json') ? ref : path.join(paths.output, '_detail', 'head', `${ref}.json`);
+  if (!fs.existsSync(f)) throw new Error(`detail: no head export ${f} (run: npm run detail -- head-export <dressed dir> --mode validation)`);
+  return f;
+}
+
+function printChecks(checks: DetailCheck[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const k of checks) {
+    counts[k.status] = (counts[k.status] ?? 0) + 1;
+    console.log(`  ${k.status.padEnd(10)} ${k.id}: ${k.detail}`);
+  }
+  return counts;
+}
+
+function check(c: Cli): void {
+  if (!c.positional.length) throw new Error('usage: check <name|export.json>… [--write <file>]');
+  const rows = [];
+  for (const ref of c.positional) {
+    const file = headFile(ref);
+    const t0 = Date.now();
+    const ex = readHeadExport(file);
+    const checks = [...eyeReport(ex).checks, ...faceReport(ex).checks, ...rigChecks(ex), ...oralReport(ex).checks];
+    const seconds = (Date.now() - t0) / 1000;
+    console.log(`${path.relative(paths.root, file)} (exporter ${ex.doc.exporter}, rig contracts ${RIG_CONTRACT_VERSION}, ${seconds.toFixed(1)} s)`);
+    const counts = printChecks(checks);
+    console.log(
+      `  ${Object.entries(counts)
+        .map(([k, n]) => `${k} ${n}`)
+        .join(', ')}`,
+    );
+    rows.push({ export: path.relative(paths.root, file), exporter: ex.doc.exporter, seconds, counts, checks });
+  }
+  const write = c.options.get('write');
+  if (write) {
+    fs.mkdirSync(path.dirname(write), { recursive: true });
+    fs.writeFileSync(write, JSON.stringify({ rigContracts: RIG_CONTRACT_VERSION, rows }, null, 1) + '\n');
+  }
+}
+
+/** Every appearance.json under a directory. */
+function appearanceFiles(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((f) => path.basename(f) === 'appearance.json')
+    .map((f) => path.join(dir, f))
+    .sort();
+}
+
+function expressions(c: Cli): void {
+  const files = c.positional.length ? c.positional : appearanceFiles(path.join(paths.output, '_characters'));
+  if (!files.length) throw new Error('detail: no appearance.json given or found under output/_characters');
+  const head = c.options.get('head');
+  const exportAxes = head ? readHeadExport(headFile(head)).doc.axes : undefined;
+  const total: Record<string, number> = {};
+  for (const f of files) {
+    const checks = judgeExpressions(readExpressions(f), { exportAxes });
+    const bad = checks.filter((k) => k.status !== 'PASS');
+    for (const k of checks) total[k.status] = (total[k.status] ?? 0) + 1;
+    console.log(`${path.relative(paths.root, f)}: ${checks.length - bad.length}/${checks.length} PASS`);
+    for (const k of bad) console.log(`  ${k.status.padEnd(10)} ${k.id}: ${k.detail}`);
+  }
+  console.log(
+    `${files.length} files: ${Object.entries(total)
+      .map(([k, n]) => `${k} ${n}`)
+      .join(', ')}`,
+  );
+}
+
+function fixture(c: Cli): void {
+  const [from, to, preset] = c.positional;
+  if (!from || !to || !preset || !(preset in FIXTURE_PRESETS)) throw new Error(`usage: fixture <full export.json> <out.json> ${Object.keys(FIXTURE_PRESETS).join('|')}`);
+  const bytes = writeHeadFixture(from, to, preset as FixturePreset);
+  const kept = readHeadExport(to);
+  console.log(`${to}: ${(bytes / 1024).toFixed(0)} KB, ${kept.components.map((k) => `${k} ${kept.vertexCount[k]}`).join(', ')}; states ${kept.doc.states.map((s) => s.name).join(', ')}`);
+}
+
 async function main(): Promise<void> {
   const [cmd, ...rest] = process.argv.slice(2);
   const c = parse(rest);
@@ -158,7 +267,10 @@ async function main(): Promise<void> {
   if (cmd === 'views') return views(c);
   if (cmd === 'iris') return iris(c);
   if (cmd === 'optics') return optics(c);
-  console.log('usage: npm run detail -- head-export|views|iris|optics … (see src/cli/detail.ts)');
+  if (cmd === 'check') return check(c);
+  if (cmd === 'expressions') return expressions(c);
+  if (cmd === 'fixture') return fixture(c);
+  console.log('usage: npm run detail -- head-export|views|iris|optics|check|expressions|fixture … (see src/cli/detail.ts)');
   if (cmd) process.exitCode = 1;
 }
 

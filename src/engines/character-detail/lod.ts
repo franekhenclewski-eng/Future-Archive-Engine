@@ -3,8 +3,9 @@
  * schedule with hysteresis, a minimum hold, prewarm and single-step crossfades.
  *
  * The schedule is a pure function of the whole shot (every frame's screen size, visibility state and relevance): the
- * level of frame f may depend on later frames (prewarm looks ahead), so it is computed for the shot and read by frame
- * (lodAt). Reading frames in any order gives the same levels as reading them in sequence.
+ * level of frame f may depend on later frames (the hold and prewarm look ahead), so it is computed for the shot and
+ * read by frame (lodAt). Reading frames in any order gives the same levels as reading them in sequence; nothing is
+ * remembered between calls.
  */
 import { DETAIL_COMPONENTS, LOD_LEVELS, type DetailComponent, type LodLevel, type Relevance, type VisibilityState } from './contracts.js';
 
@@ -78,12 +79,21 @@ export interface LodFrameInput {
   proxy?: boolean;
   /** the component does not exist at this frame (an item taken off): nothing can be drawn, the hold does not apply */
   absent?: boolean;
+  /**
+   * the component is sealed at this frame (inside an opaque worn item or behind closed lips: ComponentVisibility
+   * `enclosed`). That is a discrete, certain state, not a noisy visibility estimate: nothing is drawn and the hold does
+   * not apply
+   */
+  sealed?: boolean;
 }
 
 export interface LodOptions {
   /** relative band around each threshold: enter a finer level above t·(1+h), leave it below t·(1−h) */
   hysteresis: number;
-  /** a coarser level (or off) is taken only after it was wanted this many consecutive frames */
+  /**
+   * a run of frames wanting a coarser level (or off) than the frames around it that is shorter than this keeps the
+   * finer level (also at the start and end of the shot); a longer run takes its level from its first frame
+   */
   holdFrames: number;
   /** a finer level needed within this many frames is prewarmed (prepared, not drawn) */
   prewarmFrames: number;
@@ -95,10 +105,71 @@ export interface LodOptions {
 
 /**
  * Defaults at 24–30 fps: ±15 % hysteresis (a slow dolly through a threshold does not toggle on sub-pixel noise),
- * 8 frames hold (~0.3 s: a one-frame visibility flip never changes the level), 12 frames prewarm (~0.5 s to load or
- * build a level), 6 frames crossfade (~0.2 s, below the time a level change reads as a pop).
+ * 8 frames hold (~0.3 s: a visibility flip of up to 7 frames never changes the level, wherever it falls in the shot),
+ * 12 frames prewarm (~0.5 s to load or build a level), 6 frames crossfade (~0.2 s, below the time a level change
+ * reads as a pop).
  */
-export const LOD_DEFAULTS: LodOptions = { hysteresis: 0.15, holdFrames: 8, prewarmFrames: 12, crossfadeFrames: 6 };
+export const LOD_DEFAULTS: LodOptions = Object.freeze({ hysteresis: 0.15, holdFrames: 8, prewarmFrames: 12, crossfadeFrames: 6 });
+
+const isInt = (x: unknown, min: number): x is number => typeof x === 'number' && Number.isInteger(x) && x >= min;
+
+/**
+ * Defaults merged with `options` and validated. An option given as undefined is the same as an option left out (it
+ * does not override the default). Invalid values throw; nothing is clamped.
+ */
+export function resolveLodOptions(options: Partial<LodOptions> = {}): LodOptions {
+  const given = Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)) as Partial<LodOptions>;
+  const o: LodOptions = { ...LOD_DEFAULTS, ...given };
+  const bad: string[] = [];
+  if (typeof o.hysteresis !== 'number' || !(o.hysteresis >= 0 && o.hysteresis < 1)) bad.push(`hysteresis ${o.hysteresis} (0 ≤ h < 1)`);
+  if (!isInt(o.holdFrames, 1)) bad.push(`holdFrames ${o.holdFrames} (integer ≥ 1)`);
+  if (!isInt(o.crossfadeFrames, 1)) bad.push(`crossfadeFrames ${o.crossfadeFrames} (integer ≥ 1)`);
+  if (!isInt(o.prewarmFrames, 0)) bad.push(`prewarmFrames ${o.prewarmFrames} (integer ≥ 0)`);
+  if (o.thresholds !== undefined) {
+    const t = o.thresholds;
+    if (!Array.isArray(t) || t.length !== 3 || !t.every((x) => Number.isFinite(x) && x > 0) || !(t[0] > t[1] && t[1] > t[2]))
+      bad.push(`thresholds ${JSON.stringify(t)} (three finite px values, L0 > L1 > L2 > 0)`);
+  }
+  for (const k of Object.keys(given)) if (!['hysteresis', 'holdFrames', 'prewarmFrames', 'crossfadeFrames', 'thresholds'].includes(k)) bad.push(`unknown option ${k}`);
+  if (bad.length) throw new Error(`lod: invalid options: ${bad.join('; ')}`);
+  return o;
+}
+
+/**
+ * Whole-shot debounce (pure). `rank` orders values from finest (low) to coarsest (high). A maximal run of frames whose
+ * value is coarser than the value on each side of it (a dip), shorter than `minRun`, takes the coarser of its two
+ * neighbours; a dip at the start or end of the shot, or next to a hard frame, takes its one neighbour. Hard frames
+ * keep their value and end runs (nothing is carried across them). Repeated until nothing changes; values only become
+ * finer, so it terminates. The result does not depend on the order frames are read in, and a dip of a given length is
+ * treated the same wherever it falls in the shot.
+ */
+export function fillShortRuns<T>(seq: readonly T[], hard: readonly boolean[], minRun: number, rank: (x: T) => number): T[] {
+  const n = seq.length;
+  if (hard.length !== n) throw new Error(`lod: ${hard.length} hard flags for ${n} frames`);
+  const out = [...seq];
+  for (;;) {
+    const fills: Array<[number, number, T]> = [];
+    let f = 0;
+    while (f < n) {
+      if (hard[f]) {
+        f++;
+        continue;
+      }
+      const k = rank(out[f]);
+      let e = f + 1;
+      while (e < n && !hard[e] && rank(out[e]) === k) e++;
+      const hasL = f > 0 && !hard[f - 1];
+      const hasR = e < n && !hard[e];
+      if (e - f < minRun && (hasL || hasR) && (!hasL || rank(out[f - 1]) < k) && (!hasR || rank(out[e]) < k)) {
+        const fill = !hasR ? out[f - 1] : !hasL ? out[e] : rank(out[f - 1]) >= rank(out[e]) ? out[f - 1] : out[e];
+        fills.push([f, e, fill]);
+      }
+      f = e;
+    }
+    if (!fills.length) return out;
+    for (const [s, e, v] of fills) for (let g = s; g < e; g++) out[g] = v;
+  }
+}
 
 export interface LodFrame {
   /** level drawn (the crossfade target while blend < 1) */
@@ -115,15 +186,26 @@ const DRAWN: readonly VisibilityState[] = ['visible', 'partial', 'through-transp
 
 /** Per-frame LOD of one component over a whole shot (pure). */
 export function lodSchedule(component: DetailComponent, perFrame: readonly LodFrameInput[], options: Partial<LodOptions> = {}): LodFrame[] {
-  const o: LodOptions = { ...LOD_DEFAULTS, ...options };
-  if (o.holdFrames < 1 || o.crossfadeFrames < 1 || o.prewarmFrames < 0 || o.hysteresis < 0 || o.hysteresis >= 1) throw new Error('lod: invalid options');
+  const o = resolveLodOptions(options);
   const T = o.thresholds ?? LOD_THRESHOLDS[component];
   const n = perFrame.length;
-  // 1. wanted level with hysteresis (sequential state: the band index)
+  for (let f = 0; f < n; f++) {
+    const px = perFrame[f].screenPx;
+    if (!Number.isFinite(px) || px < 0) throw new Error(`lod: ${component} frame ${f}: screen size ${px} (finite, ≥ 0)`);
+  }
+  // 1. wanted level with hysteresis (sequential state: the band index; it restarts after frames where the component
+  //    does not exist, whose screen size of 0 is not a measurement)
   const target: LodLevel[] = new Array(n);
+  const hard: boolean[] = new Array(n);
   let band: number | null = null;
   for (let f = 0; f < n; f++) {
     const x = perFrame[f];
+    hard[f] = !!(x.absent || x.sealed);
+    if (x.absent) {
+      band = null;
+      target[f] = 'off';
+      continue;
+    }
     const px = x.screenPx;
     const drawn = DRAWN.includes(x.state);
     const proxy = !drawn && (x.proxy ?? (x.relevance.shadow || x.relevance.reflection));
@@ -132,32 +214,11 @@ export function lodSchedule(component: DetailComponent, perFrame: readonly LodFr
       while (band > 0 && px > T[band - 1] * (1 + o.hysteresis)) band--;
       while (band < 3 && px < T[band] * (1 - o.hysteresis)) band++;
     }
-    target[f] = x.absent ? 'off' : drawn ? LEVELS[band] : proxy ? 'L3' : 'off';
+    target[f] = x.sealed ? 'off' : drawn ? LEVELS[band] : proxy ? 'L3' : 'off';
   }
-  // 2. hold: finer (or appearing) at once, coarser only after holdFrames consecutive frames wanting it
-  const held: LodLevel[] = new Array(n);
-  let cur: LodLevel = n ? target[0] : 'off';
-  let coarserRun = 0;
-  for (let f = 0; f < n; f++) {
-    const t = target[f];
-    if (perFrame[f].absent) {
-      cur = 'off';
-      coarserRun = 0;
-    } else if (isFiner(t, cur)) {
-      cur = t;
-      coarserRun = 0;
-    } else if (isFiner(cur, t)) {
-      coarserRun++;
-      if (coarserRun >= o.holdFrames) {
-        // the finest level wanted during the hold (still coarser than the current one)
-        let finest: LodLevel = t;
-        for (let g = f - o.holdFrames + 1; g <= f; g++) if (isFiner(target[g], finest)) finest = target[g];
-        cur = finest;
-        coarserRun = 0;
-      }
-    } else coarserRun = 0;
-    held[f] = cur;
-  }
+  // 2. hold: a coarser dip shorter than holdFrames keeps the finer level around it (fillShortRuns); absent and sealed
+  //    frames are certain, so they are never held and end runs
+  const held = fillShortRuns(target, hard, o.holdFrames, levelRank);
   // 3. crossfade: one level step per transition, each over crossfadeFrames; appearing and disappearing are immediate
   const level: LodLevel[] = new Array(n);
   const blend: number[] = new Array(n);
@@ -196,17 +257,14 @@ export function lodSchedule(component: DetailComponent, perFrame: readonly LodFr
   return out;
 }
 
-const memo = new WeakMap<readonly LodFrameInput[], Map<string, LodFrame[]>>();
-
-/** The LOD of one frame: the shot's schedule read at `frame` (memoised per input array and options). */
+/**
+ * The LOD of one frame: the shot's schedule read at `frame` (a fresh copy). Nothing is memoised: the schedule is
+ * recomputed from the input on every call (linear in the shot length), so a changed input is always seen and a caller
+ * cannot alter what later calls return. To read many frames, call lodSchedule once.
+ */
 export function lodAt(component: DetailComponent, perFrame: readonly LodFrameInput[], frame: number, options: Partial<LodOptions> = {}): LodFrame {
-  if (frame < 0 || frame >= perFrame.length || !Number.isInteger(frame)) throw new Error(`lod: frame ${frame} outside the shot (0..${perFrame.length - 1})`);
-  const key = `${component}|${JSON.stringify(options)}`;
-  let m = memo.get(perFrame);
-  if (!m) memo.set(perFrame, (m = new Map()));
-  let s = m.get(key);
-  if (!s) m.set(key, (s = lodSchedule(component, perFrame, options)));
-  return s[frame];
+  if (!Number.isInteger(frame) || frame < 0 || frame >= perFrame.length) throw new Error(`lod: frame ${frame} outside the shot (0..${perFrame.length - 1})`);
+  return { ...lodSchedule(component, perFrame, options)[frame] };
 }
 
 /** Transitions and the largest level step between adjacent frames of a schedule (for reports and tests). */

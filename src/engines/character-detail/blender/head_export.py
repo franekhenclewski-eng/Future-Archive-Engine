@@ -28,6 +28,8 @@ negative: the eyes already looking up), so the true pitch axis scored -1 (no dis
 (yaw) tied up to rounding: e2e-03 got 'X1', the others 'X-1', and every 'lookUp' state of 1.0.0 is a 15 degree yaw.
 The search scores of every candidate are now written ('axisSearch'), with the rest matrices of all bones
 ('bones.rest', world, row-major 4x4), and the default states add jaw30, lookRight and lookDown.
+1.2.0: every exported mesh carries 'drivers': per vertex, the normalized skin weight of the jaw chain (jaw and every
+bone under it: lower lip, tongue) and of the eye bones, so a check can tell which vertices a jaw or eye state may move.
 
 states.json (optional): {"states": [{"name", "jaw": deg, "eyeYaw": deg (+ = character's left), "eyePitch": deg (+ = up)}],
                          "views": [{"name", "azimuth": deg (0 = in front), "elevation": deg, "distance": m}],
@@ -45,7 +47,7 @@ import traceback
 import bpy
 from mathutils import Euler, Vector
 
-HEAD_EXPORT_VERSION = '1.1.0'
+HEAD_EXPORT_VERSION = '1.2.0'
 SCHEMA = 'fae.character-detail.head-export/1'
 HEAD_BONE = re.compile(r'^(neck|head|jaw|eye|levator|oculi|oris|orbicularis|risorius|special|temporalis|tongue)')
 HAIR_IDS = ('short01', 'short02', 'short03', 'short04', 'bob01', 'bob02', 'ponytail01', 'afro01', 'long01', 'braid01')
@@ -102,6 +104,23 @@ def group_weights(obj, names):
             n = idx.get(g.group)
             if n:
                 out[n][v.index] = round(g.weight, 5)
+    return out
+
+
+def driver_weights(obj, groups):
+    """Per vertex and driver: the summed weight of the driver's bones over the vertex's total bone weight (the
+    armature modifier normalizes the same way). `groups` maps a driver name to a set of bone names."""
+    rig = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+    bones = {b.name for b in rig.data.bones}
+    names = {g.index: g.name for g in obj.vertex_groups}
+    out = {k: [0.0] * len(obj.data.vertices) for k in groups}
+    for v in obj.data.vertices:
+        tot = sum(g.weight for g in v.groups if names.get(g.group) in bones)
+        if tot <= 0:
+            continue
+        for k, members in groups.items():
+            w = sum(g.weight for g in v.groups if names.get(g.group) in members)
+            out[k][v.index] = round(w / tot, 4)
     return out
 
 
@@ -223,9 +242,15 @@ def main():
         return {'head': [round(x, 6) for x in (rig.matrix_world @ pb.head)], 'tail': [round(x, 6) for x in (rig.matrix_world @ pb.tail)],
                 'matrix': [round(M[r][c], 7) for r in range(4) for c in range(4)]}
 
-    static = {'skin': {'indices': keep, 'faces': skin_faces, 'labels': [labels[i] for i in keep], 'jaw': [round(jaw_w[i], 5) for i in keep]}}
+    jaw_chain = {b.name for b in rig.data.bones if b.name == 'jaw' or any(p.name == 'jaw' for p in b.parent_recursive)}
+    drivers = {'jawChain': jaw_chain, 'eyes': {'eye.L', 'eye.R'}}
+    dw = driver_weights(body, drivers)
+    static = {'skin': {'indices': keep, 'faces': skin_faces, 'labels': [labels[i] for i in keep], 'jaw': [round(jaw_w[i], 5) for i in keep],
+                       'drivers': {k: [w[i] for i in keep] for k, w in dw.items()}}}
     for k, o in objs.items():
         entry = {'object': o.name}
+        if o.vertex_groups and k not in ('helmet', 'visor'):
+            entry['drivers'] = driver_weights(o, drivers)
         if k in ('helmet', 'visor'):
             entry['faces'] = None  # evaluated (solidify): taken per state
         else:

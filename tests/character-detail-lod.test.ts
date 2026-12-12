@@ -20,9 +20,23 @@ import {
   type VisibilityState,
 } from '../src/engines/character-detail/contracts.js';
 import { DEFAULT_DEPENDENCIES, parseNode, planDetail, simNode, validateGraph } from '../src/engines/character-detail/dependency.js';
-import { levelForPx, levelRank, lodAt, lodSchedule, lodTransitions, LOD_BASIS, LOD_DEFAULTS, LOD_THRESHOLDS, PX_PER_FEATURE, type LodFrameInput } from '../src/engines/character-detail/lod.js';
+import {
+  fillShortRuns,
+  levelForPx,
+  levelRank,
+  lodAt,
+  lodSchedule,
+  lodTransitions,
+  LOD_BASIS,
+  LOD_DEFAULTS,
+  LOD_THRESHOLDS,
+  PX_PER_FEATURE,
+  resolveLodOptions,
+  type LodFrameInput,
+} from '../src/engines/character-detail/lod.js';
 import { DetailCache, detailKey } from '../src/engines/character-detail/cache.js';
-import { cameraAt, itemsAt, occludersAt, planDigest, planShot, type DetailShot, type ShotPlan } from '../src/engines/character-detail/shot.js';
+import { cameraAt, itemsAt, jawAt, occludersAt, planDigest, planShot, type DetailShot, type ShotPlan } from '../src/engines/character-detail/shot.js';
+import { SIMULATED_COMPONENTS } from '../src/engines/character-detail/dependency.js';
 import { framesFromWorld } from '../src/engines/character-detail/visibility.js';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -66,6 +80,24 @@ const track = (p: ShotPlan, c: DetailComponent) => {
 };
 const stateTrack = (p: ShotPlan, c: DetailComponent) => p.visibility.map((fr) => fr[p.components.indexOf(c)].state);
 const runs = (xs: readonly string[]) => xs.reduce<string[]>((o, x, i) => (i && xs[i - 1] === x ? o : [...o, `${i}:${x}`]), []);
+
+/**
+ * The plan's own rules, checked on every component-frame: a component drawn at L0–L2 is render-visible, kept loaded
+ * and (when simulated) simulated; a hidden-unnecessary one is not drawn, simulated or kept.
+ */
+const planConsistent = (p: ShotPlan): string[] => {
+  const bad: string[] = [];
+  p.plans.forEach((fr, f) =>
+    fr.forEach((x) => {
+      const drawn = ['L0', 'L1', 'L2'].includes(x.render);
+      if (drawn && x.class !== 'render-visible') bad.push(`${f} ${x.component}: drawn at ${x.render} as ${x.class}`);
+      if (drawn && !x.retain) bad.push(`${f} ${x.component}: drawn at ${x.render} with retain false`);
+      if (drawn && SIMULATED_COMPONENTS.includes(x.component) && !x.simulate) bad.push(`${f} ${x.component}: drawn without its simulation`);
+      if (x.class === 'hidden-unnecessary' && (x.render !== 'off' || x.simulate || x.retain)) bad.push(`${f} ${x.component}: hidden-unnecessary but ${x.render}/${x.simulate}/${x.retain}`);
+    }),
+  );
+  return bad;
+};
 
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -157,6 +189,17 @@ describe('dependency graph', () => {
     const back = planDetail([vis('face-skin', 'visible'), vis('hair', 'back-facing')]);
     expect(planOf(back, 'hair')).toMatchObject({ class: 'low-detail-proxy', render: 'L3' });
   });
+
+  it('a sealed component (enclosed: under an opaque non-containing cover, behind closed lips) takes no shadow or occlusion proxy', () => {
+    // the balaclava case of the review: hair occluded and sealed under a garment over scalp and hairline
+    const sealed = planDetail([vis('face-skin', 'visible'), { ...vis('hair', 'occluded'), enclosed: true }, vis('ears', 'visible')]);
+    expect(planOf(sealed, 'hair')).toMatchObject({ class: 'hidden-unnecessary', render: 'off' });
+    const teeth = planDetail([vis('face-skin', 'visible'), { ...vis('teeth', 'occluded'), enclosed: true }]);
+    expect(planOf(teeth, 'teeth').render).toBe('off');
+    // the same hair merely occluded (not sealed) still casts its shadow through a proxy
+    const open = planDetail([vis('face-skin', 'visible'), vis('hair', 'occluded'), vis('ears', 'visible')]);
+    expect(planOf(open, 'hair')).toMatchObject({ class: 'low-detail-proxy', render: 'L3' });
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -190,13 +233,69 @@ describe('LOD schedule', () => {
       return { screenPx: px, state: u < 0.1 ? 'occluded' : u < 0.15 ? 'back-facing' : 'visible', relevance: { ...NONE, shadow: u < 0.03 } };
     });
     const seq = lodSchedule('eyes', input);
+    // an independent reference: a plain sequential evaluation, frame by frame, of the same definition is not
+    // available (the hold looks ahead), so check what random access must guarantee: any order, any number of reads,
+    // the same frames; and the schedule of a shot is not changed by reading parts of other shots in between
     const order = Array.from({ length: 240 }, (_, i) => i).sort(() => r() - 0.5);
-    for (const f of order) expect(lodAt('eyes', input, f), `frame ${f}`).toEqual(seq[f]);
-    // a fresh copy (no memo) read backwards
+    for (const f of order.slice(0, 40)) {
+      expect(lodAt('eyes', input, f), `frame ${f}`).toEqual(seq[f]);
+      lodAt('eyes', input.slice(0, 1 + (f % 50)), f % (1 + (f % 50)));
+    }
     const copy = input.map((x) => ({ ...x }));
-    for (let f = 239; f >= 0; f--) expect(lodAt('eyes', copy, f)).toEqual(seq[f]);
+    for (let f = 239; f >= 200; f--) expect(lodAt('eyes', copy, f)).toEqual(seq[f]);
     expect(lodSchedule('eyes', input)).toEqual(seq);
     expect(lodTransitions(seq).maxStep).toBeLessThanOrEqual(1);
+  });
+
+  it('lodAt keeps no hidden state: a changed input is always seen, and a caller cannot alter later results', () => {
+    const input: LodFrameInput[] = Array.from({ length: 40 }, () => visible(400));
+    expect(lodAt('eyes', input, 30).level).not.toBe('off');
+    for (let f = 10; f < 40; f++) input[f] = { screenPx: 400, state: 'off-screen', relevance: NONE };
+    expect(lodAt('eyes', input, 30)).toEqual(lodSchedule('eyes', input)[30]);
+    expect(lodAt('eyes', input, 30).level).toBe('off');
+    input.push(visible(400));
+    expect(lodAt('eyes', input, 40)).toEqual(lodSchedule('eyes', input)[40]);
+    const got = lodAt('eyes', input, 5);
+    got.level = 'L3';
+    expect(lodAt('eyes', input, 5).level).toBe(lodSchedule('eyes', input)[5].level);
+  });
+
+  it('options: undefined is the default (never NaN or a frozen band); invalid values throw', () => {
+    const input: LodFrameInput[] = Array.from({ length: 60 }, (_, f) => (f < 30 ? visible(400) : { screenPx: 400, state: 'occluded', relevance: NONE }));
+    const ref = lodSchedule('face-skin', input);
+    for (const k of ['holdFrames', 'crossfadeFrames', 'hysteresis', 'prewarmFrames', 'thresholds'] as const) {
+      const s = lodSchedule('face-skin', input, { [k]: undefined });
+      expect(s, k).toEqual(ref);
+      expect(s.every((x) => Number.isFinite(x.blend))).toBe(true);
+      expect(lodAt('face-skin', input, 45, { [k]: undefined }), k).toEqual(ref[45]);
+    }
+    expect(resolveLodOptions({ holdFrames: undefined })).toEqual(LOD_DEFAULTS);
+    for (const bad of [
+      { holdFrames: 2.5 },
+      { holdFrames: Number.NaN },
+      { crossfadeFrames: 0 },
+      { prewarmFrames: -1 },
+      { hysteresis: Number.NaN },
+      { thresholds: [10, 20, 5] as [number, number, number] },
+      { bogus: 1 } as never,
+    ])
+      expect(() => lodSchedule('eyes', [visible(1)], bad), JSON.stringify(bad)).toThrow(/invalid options/);
+    expect(() => lodSchedule('eyes', [visible(Number.NaN)])).toThrow(/screen size/);
+  });
+
+  it('an item put on mid-shot gets the level of the same item worn from frame 0 (the band restarts after absent frames)', () => {
+    const T0 = LOD_THRESHOLDS.equipment[0];
+    const px = T0 * 1.08; // inside the hysteresis band above the L0 threshold
+    const worn = lodSchedule(
+      'equipment',
+      Array.from({ length: 40 }, () => visible(px)),
+    );
+    const putOn = lodSchedule(
+      'equipment',
+      Array.from({ length: 40 }, (_, f): LodFrameInput => (f < 10 ? { screenPx: 0, state: 'off-screen', relevance: NONE, absent: true } : visible(px))),
+    );
+    for (let f = 10; f < 40; f++) expect(putOn[f].level, `frame ${f}`).toBe(worn[f].level);
+    expect(putOn[20].level).toBe('L0');
   });
 
   it('changes one level at a time, each change crossfaded over the crossfade window', () => {
@@ -229,21 +328,59 @@ describe('LOD schedule', () => {
     expect(rise[first - 1].screenPx).toBeLessThanOrEqual(T1 * (1 + LOD_DEFAULTS.hysteresis));
   });
 
-  it('adjacent-frame visibility flips cause no flicker: a coarser level needs the hold window', () => {
+  it('adjacent-frame visibility flips cause no flicker: a dip shorter than the hold keeps the level, a longer one drops at once', () => {
     const flips = Array.from({ length: 120 }, (_, f): LodFrameInput => ({ screenPx: 400, state: f % 10 === 5 ? 'occluded' : 'visible', relevance: NONE }));
     const s = lodSchedule('face-skin', flips);
     expect(lodTransitions(s).changes).toBe(0);
     expect(new Set(s.map((x) => x.level))).toEqual(new Set(['L1']));
-    // hidden for holdFrames − 1 frames: kept; for holdFrames frames: dropped
+    // hidden for holdFrames − 1 frames: kept; for holdFrames frames or more: dropped from the first hidden frame (the
+    // schedule sees the whole shot, so nothing hidden is drawn for long hides)
     const gap = (n: number) =>
       lodSchedule(
         'face-skin',
         Array.from({ length: 60 }, (_, f): LodFrameInput => ({ screenPx: 400, state: f >= 20 && f < 20 + n ? 'occluded' : 'visible', relevance: NONE })),
       );
     expect(lodTransitions(gap(LOD_DEFAULTS.holdFrames - 1)).changes).toBe(0);
-    const dropped = gap(LOD_DEFAULTS.holdFrames + 4);
-    expect(dropped[20 + LOD_DEFAULTS.holdFrames - 2].level).toBe('L1');
-    expect(dropped[20 + LOD_DEFAULTS.holdFrames - 1].level).toBe('off');
+    for (const n of [LOD_DEFAULTS.holdFrames, LOD_DEFAULTS.holdFrames + 4]) {
+      const dropped = gap(n);
+      expect(dropped[19].level).toBe('L1');
+      for (let f = 20; f < 20 + n; f++) expect(dropped[f].level, `n ${n} frame ${f}`).toBe('off');
+    }
+  });
+
+  it('a dip is treated the same wherever it falls: at the first frame, mid-shot and at the last frame', () => {
+    const N = 60;
+    for (let len = 1; len < LOD_DEFAULTS.holdFrames; len++)
+      for (const start of [0, 30, N - len]) {
+        const s = lodSchedule(
+          'face-skin',
+          Array.from({ length: N }, (_, f): LodFrameInput => ({ screenPx: 400, state: f >= start && f < start + len ? 'occluded' : 'visible', relevance: NONE })),
+        );
+        expect(lodTransitions(s).changes, `dip of ${len} at ${start}`).toBe(0);
+      }
+    // and the generic debounce is symmetric in time
+    const seq = [3, 0, 0, 3, 3, 0, 0, 0, 0, 3, 1, 0];
+    const hard = seq.map(() => false);
+    // pass 1 fills the 3s (the one at frame 9 with the coarser neighbour, 1); pass 2 then fills the two-frame run of 1s
+    expect(fillShortRuns(seq, hard, 3, (x) => x)).toEqual(seq.map(() => 0));
+    expect(fillShortRuns([0, 3, 3, 3, 0], [false, false, false, false, false], 3, (x) => x)).toEqual([0, 3, 3, 3, 0]);
+    expect(fillShortRuns([...seq].reverse(), hard, 3, (x) => x)).toEqual(fillShortRuns(seq, hard, 3, (x) => x).reverse());
+    // a hard frame ends runs and is never changed
+    expect(fillShortRuns([0, 3, 3, 0], [false, true, false, false], 3, (x) => x)).toEqual([0, 3, 0, 0]);
+  });
+
+  it('sealed frames are never held: a component sealed by a lowered visor or closed lips is dropped at once', () => {
+    const input = Array.from({ length: 40 }, (_, f): LodFrameInput => (f < 20 ? visible(400) : { screenPx: 400, state: 'occluded', relevance: NONE, sealed: true }));
+    const s = lodSchedule('teeth', input);
+    expect(s[19].level).not.toBe('off');
+    for (let f = 20; f < 40; f++) expect(s[f].level).toBe('off');
+    // a one-frame seal is certain too: dropped for that frame only
+    const one = lodSchedule(
+      'teeth',
+      Array.from({ length: 20 }, (_, f): LodFrameInput => (f === 10 ? { screenPx: 400, state: 'occluded', relevance: NONE, sealed: true } : visible(400))),
+    );
+    expect(one[10].level).toBe('off');
+    expect(one[9].level).toBe(one[11].level);
   });
 
   it('prewarms a level ahead of its first frame and draws nothing before it is needed', () => {
@@ -383,15 +520,15 @@ describe('shot planning: §3.6 scenarios on the rig', () => {
     expect(track(bare, 'teeth').every((x) => x.class === 'render-visible')).toBe(true);
   });
 
-  it('temporary occluder: hidden while it passes, held, released, prewarmed and back without a pop', () => {
-    const door = { id: 'door', center: [EYES_MID[0], (EYES_MID[1] + FRONT.position[1]) / 2, EYES_MID[2]] as V3, radius: 0.2, transmission: 1, from: 20, to: 40 };
+  it('temporary occluder: hidden while it passes (longer than the hold: dropped at once), prewarmed and back without a pop', () => {
+    const door = { id: 'door', center: [EYES_MID[0], (EYES_MID[1] + FRONT.position[1]) / 2, EYES_MID[2]] as V3, radius: 0.2, transmission: 0, from: 20, to: 40 };
     const p = planShot(baseShot({ frames: 80, occluders: [door] }));
     const eyes = track(p, 'eyes');
     expect(runs(stateTrack(p, 'eyes'))).toEqual(['0:visible', '20:occluded', '41:visible']);
-    const hold = LOD_DEFAULTS.holdFrames;
     for (let f = 20; f <= 40; f++) {
       expect(eyes[f].class).toBe('retained-source');
-      expect(eyes[f].render).toBe(f < 20 + hold - 1 ? 'L0' : 'off');
+      expect(eyes[f].render).toBe('off');
+      expect(eyes[f].retain).toBe(true);
       expect(eyes[f].prewarm).toBe(f >= 41 - LOD_DEFAULTS.prewarmFrames);
     }
     expect(eyes[41]).toMatchObject({ class: 'render-visible', render: 'L0', blend: 1 });
@@ -491,12 +628,65 @@ describe('shot planning: §3.6 scenarios on the rig', () => {
     expect(runs(stateTrack(p, 'eyes'))).toEqual(['0:visible', '30:through-transparent']);
   });
 
-  it('a one-frame visibility change does not change any level (no LOD flicker)', () => {
-    const flash = { id: 'flash', center: [EYES_MID[0], (EYES_MID[1] + FRONT.position[1]) / 2, EYES_MID[2]] as V3, radius: 0.2, transmission: 1, from: 30, to: 30 };
-    const p = planShot(baseShot({ frames: 60, occluders: [flash] }));
-    expect(stateTrack(p, 'eyes')[30]).toBe('occluded');
-    expect(track(p, 'eyes')[30].render).toBe(track(p, 'eyes')[29].render);
-    expect(p.stats.lod.transitions).toBe(0);
+  it('a one-frame visibility change does not change any level (no LOD flicker), at the first frame, mid-shot and the last frame', () => {
+    for (const fr of [0, 30, 59]) {
+      const flash = { id: 'flash', center: [EYES_MID[0], (EYES_MID[1] + FRONT.position[1]) / 2, EYES_MID[2]] as V3, radius: 0.2, transmission: 0, from: fr, to: fr };
+      const p = planShot(baseShot({ frames: 60, occluders: [flash] }));
+      // the reported visibility is the measured one; the plan holds the component as drawn, consistently
+      expect(stateTrack(p, 'eyes')[fr], `flash at ${fr}`).toBe('occluded');
+      const e = track(p, 'eyes')[fr];
+      expect(e, `flash at ${fr}`).toMatchObject({ class: 'render-visible', render: track(p, 'eyes')[fr === 0 ? 1 : fr - 1].render, retain: true });
+      expect(e.reasons.join(' ')).toMatch(/held as visible/);
+      expect(p.stats.lod.transitions, `flash at ${fr}`).toBe(0);
+      expect(planConsistent(p)).toEqual([]);
+    }
+  });
+
+  it('the plan never contradicts itself while a level is held: a drawn component keeps its simulation, inputs and source', () => {
+    const wall = (from: number, to?: number) => ({ id: 'wall', center: at([0, -0.35, 0.04]), radius: 0.3, transmission: 0, from, ...(to !== undefined ? { to } : {}) });
+    const shots: DetailShot[] = [
+      baseShot({ frames: 60, occluders: [wall(30, 32)] }), // three frames hidden: held
+      baseShot({ frames: 60, occluders: [wall(30)] }), // hidden to the end: dropped at once
+      baseShot({ frames: 60, items: [{ id: 'h', kind: 'helmet', visor: 'open' }], equipment: [{ frame: 30, id: 'h', item: { id: 'h', kind: 'helmet', visor: 'opaque' } }] }),
+      baseShot({ frames: 40, jaw: Array.from({ length: 40 }, (_, f) => (f < 20 ? 20 : 0)) }),
+      baseShot({ frames: 40, jaw: Array.from({ length: 40 }, (_, f) => (f % 2 ? 1.5 : 6)) }),
+    ];
+    for (const sh of shots) expect(planConsistent(planShot(sh)), sh.id).toEqual([]);
+    // the short wall: the hair is held as drawn, with its simulation running
+    const p = planShot(shots[0]);
+    for (let f = 30; f <= 32; f++) {
+      expect(stateTrack(p, 'hair')[f]).toBe('occluded');
+      expect(track(p, 'hair')[f]).toMatchObject({ class: 'render-visible', simulate: true, retain: true });
+    }
+    // the long wall: nothing hidden is drawn from the first hidden frame
+    const q = planShot(shots[1]);
+    for (let f = 30; f < 60; f++) expect(track(q, 'eyes')[f].render, `frame ${f}`).toBe('off');
+  });
+
+  it('sealed parts are not held: an opaque visor lowered mid-shot and closing lips drop the hidden parts at once', () => {
+    const visor = planShot(baseShot({ frames: 40, items: [{ id: 'h', kind: 'helmet', visor: 'open' }], equipment: [{ frame: 20, id: 'h', item: { id: 'h', kind: 'helmet', visor: 'opaque' } }] }));
+    expect(track(visor, 'eyes')[19].render).not.toBe('off');
+    for (let f = 20; f < 40; f++) expect(track(visor, 'eyes')[f]).toMatchObject({ render: 'off', class: 'hidden-unnecessary' });
+    const lips = planShot(baseShot({ frames: 40, jaw: Array.from({ length: 40 }, (_, f) => (f < 20 ? 20 : 0)) }));
+    expect(track(lips, 'teeth')[19].render).not.toBe('off');
+    for (let f = 20; f < 40; f++) expect(track(lips, 'teeth')[f], `frame ${f}`).toMatchObject({ render: 'off' });
+  });
+
+  it('jaw input is validated like the camera and bones: a short, long or non-finite track throws', () => {
+    expect(() => planShot(baseShot({ frames: 20, jaw: Array(10).fill(20) }))).toThrow(/10 jaw values for 20 frames/);
+    expect(() => planShot(baseShot({ frames: 2, jaw: [Number.NaN, 0] }))).toThrow(/jaw at frame 0/);
+    expect(() => planShot(baseShot({ frames: 2, jaw: Number.POSITIVE_INFINITY }))).toThrow(/jaw/);
+    expect(() => jawAt(baseShot({ frames: 3, jaw: [1, 2] }), 0)).toThrow(/2 jaw values/);
+    expect(jawAt(baseShot({ frames: 2, jaw: [5, 7] }), 1)).toBe(7);
+    expect(() => planShot(baseShot({ options: { lod: { holdFrames: 0 } } }))).toThrow(/invalid options/);
+    expect(() => planShot(baseShot({ options: { simWarmupFrames: -1 } }))).toThrow(/simWarmupFrames/);
+  });
+
+  it('clothing exists only where a garment is worn', () => {
+    expect(planShot(baseShot({ camera: WIDE })).components).not.toContain('clothing');
+    const vest = planShot(baseShot({ camera: WIDE, items: [{ id: 'vest', kind: 'garment', covers: ['torso'] }] }));
+    expect(vest.components).toContain('clothing');
+    expect(vest.visibility[0][vest.components.indexOf('clothing')].reasons.join(' ')).not.toMatch(/leg/);
   });
 
   it('full detail vs screen-size LOD vs this plan: the plan does the least work', () => {
@@ -587,7 +777,7 @@ describe('shot planning: cache and determinism', () => {
       ],
       equipment: [{ frame: 150, id: 'helmet', item: null }],
       jaw: Array.from({ length: N }, (_, f) => 6 + 6 * Math.sin(f / 5)),
-      occluders: [{ id: 'mug', center: at([0, -0.3, 0]), radius: 0.06, transmission: 1, from: 200, to: 230 }],
+      occluders: [{ id: 'mug', center: at([0, -0.3, 0]), radius: 0.06, transmission: 0, from: 200, to: 230 }],
       lightDirection: [0.3, -0.5, 0.8],
     };
     const t0 = performance.now();

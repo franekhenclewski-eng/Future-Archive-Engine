@@ -15,6 +15,7 @@ import {
   DETAIL_REGIONS,
   type ComponentVisibility,
   type DetailCamera,
+  type RegionCoverage,
   type DetailComponent,
   type RigidFrame,
   type V3,
@@ -48,8 +49,12 @@ import {
   visorPresetTransmission,
 } from '../src/engines/character-detail/coverage.js';
 import {
+  AGREEMENT_RULE,
+  BODY_PROXIES,
   compareGroundTruth,
   componentVisibility,
+  itemProxies,
+  mouthOpening,
   DEFAULT_PROXIES,
   framesFromWorld,
   frameFromMatrix,
@@ -66,6 +71,7 @@ import {
   segmentHitsSphere,
   STATE_PRECEDENCE,
   toWorld,
+  VISIBILITY_DEFAULTS,
   type GroundTruthFixture,
   type ProxyFixture,
 } from '../src/engines/character-detail/visibility.js';
@@ -140,7 +146,7 @@ describe('coverage: what each worn item covers', () => {
     expect(c.scalp).toEqual({ state: 'covered-opaque', fraction: 1, transmission: 0, contains: true });
     expect(c.ears?.contains).toBe(true);
     expect(c.hairline?.state).toBe('covered-opaque');
-    expect(c.forehead).toEqual({ state: 'partial', fraction: 0.35, transmission: 0, contains: false });
+    expect(c.forehead).toEqual({ state: 'partial', fraction: 0.35, transmission: 1, contains: false });
     expect(c['eye.L']).toBeUndefined();
     expect(coverageOf({ id: 'h', kind: 'helmet' })).toEqual(c); // visor defaults to none
   });
@@ -216,8 +222,8 @@ describe('coverage: what each worn item covers', () => {
     ]);
     expect(balaclavaAndHat.scalp).toEqual({ state: 'covered-opaque', fraction: 1, transmission: 0, contains: true });
     expect(combineCoverage([]).torso).toEqual(EXPOSED);
-    const one = combineRegion([{ state: 'partial', fraction: 0.2, transmission: 0, contains: true }]);
-    expect(one).toMatchObject({ state: 'partial', transmission: 0, contains: true });
+    const one = combineRegion([{ state: 'partial', fraction: 0.2, transmission: 1, contains: true }]);
+    expect(one).toMatchObject({ state: 'partial', transmission: 1, contains: true });
     expect(one.fraction).toBeCloseTo(0.2, 12);
   });
 
@@ -399,21 +405,30 @@ describe('visibility: per-component states on the rig', () => {
   it('sphere occluders: opaque hides, transparent is seen through with its transmission, beside the line of sight does nothing', () => {
     const eyeMid = toWorld(BONES.head, [0.0845, 0.0383, 0]);
     const between: V3 = [eyeMid[0], (eyeMid[1] + FRONT.position[1]) / 2, eyeMid[2]];
-    const opaque = see({ occluders: [{ id: 'board', center: between, radius: 0.15, transmission: 1 }] });
+    const opaque = see({ occluders: [{ id: 'board', center: between, radius: 0.15, transmission: 0 }] });
     expect(opaque.eyes.state).toBe('occluded');
     expect(opaque['face-skin'].state).toBe('occluded');
     const glass = see({ occluders: [{ id: 'pane', center: between, radius: 0.15, transmission: 0.6 }] });
     expect(glass.eyes.state).toBe('through-transparent');
     expect(glass.eyes.transmission).toBeCloseTo(0.6, 10);
-    const beside = see({ occluders: [{ id: 'cup', center: [between[0] + 0.5, between[1], between[2]], radius: 0.05, transmission: 1 }] });
+    const beside = see({ occluders: [{ id: 'cup', center: [between[0] + 0.5, between[1], between[2]], radius: 0.05, transmission: 0 }] });
     expect(beside.eyes.state).toBe('visible');
-    const small = see({ occluders: [{ id: 'pen', center: [between[0] + 0.035, between[1], between[2]], radius: 0.03, transmission: 1 }] });
+    const small = see({ occluders: [{ id: 'pen', center: [between[0] + 0.035, between[1], between[2]], radius: 0.03, transmission: 0 }] });
     // a pen in front of one eye hides part of the face and part of the eyes: partial, not hidden
     expect(small['face-skin'].state).toBe('partial');
     expect(small['face-skin'].visibleFraction).toBeGreaterThan(0.5);
     expect(small.eyes.visibleFraction).toBeLessThan(1);
-    expect(occluderPass({ id: 'o', center: [0, 0, 0], radius: 1, transmission: 1 })).toBe(0);
+    // transmission uses the contract's one convention: 0 = opaque … 1 = clear (contract 2.0.0)
+    expect(occluderPass({ id: 'o', center: [0, 0, 0], radius: 1, transmission: 0 })).toBe(0);
     expect(occluderPass({ id: 'o', center: [0, 0, 0], radius: 1, transmission: 0.3 })).toBe(0.3);
+    // continuous at the clear end: 0.999 and 1 both let the eyes be seen; a clear pane is no occluder
+    const nearly = see({ occluders: [{ id: 'pane', center: between, radius: 0.15, transmission: 0.999 }] });
+    const clearPane = see({ occluders: [{ id: 'pane', center: between, radius: 0.15, transmission: 1 }] });
+    expect(nearly.eyes.transmission).toBeCloseTo(0.999, 10);
+    expect(clearPane.eyes.state).toBe('visible');
+    // invalid occluders are refused, not read as opaque
+    for (const t of [1.5, -0.1, Number.NaN]) expect(() => see({ occluders: [{ id: 'bad', center: between, radius: 0.15, transmission: t }] }), String(t)).toThrow(/invalid occluder/);
+    expect(() => see({ occluders: [{ id: 'bad', center: between, radius: 0, transmission: 0 }] })).toThrow(/radius/);
     expect(segmentHitsSphere([0, 0, 0], [0, 0, 2], [0, 0, 1], 0.1)).toBe(true);
     expect(segmentHitsSphere([0, 0, 0], [0, 0, 0.5], [0, 0, 1], 0.1)).toBe(false);
     expect(occlusionSamples([0, 0, 0], [0, 2, 0], 0.1, [])).toEqual({ clear: 1, through: 0, blocked: 0, transmission: 1 });
@@ -555,8 +570,15 @@ describe('visibility against the Blender ray-cast ground truth (visibility-groun
     for (const g of GT_COMPONENTS) expect(r.perComponent[g].rate, g).toBeGreaterThanOrEqual(0.9);
   });
 
-  it('never predicts hidden what the ray cast sees (no false hidden: detail is never dropped from a visible component)', () => {
+  it('no false hidden above the agreement threshold: hidden is never predicted where the ray cast sees ≥ 2 % of the sampled vertices', () => {
     expect(r.disagreements.filter((d) => d.predicted === 'hidden')).toEqual([]);
+    // below the threshold the rule calls both sides hidden: 34 cases on these five exports where the ray cast reaches
+    // 1–4 sampled vertices (≤ 1.3 %): the teeth at jaw 0 from the front (lips not quite sealed in the mesh), eyes in
+    // profile, skin from the back under the helmet. Detail can be dropped there; that is the stated edge, not a claim
+    // that nothing visible is ever dropped. The jaw states are 0, 8, 15, 22 and 30°: the 2–8° ramp has no ground truth.
+    expect(r.reachedButHidden.length).toBeLessThanOrEqual(34);
+    for (const c of r.reachedButHidden) expect(c.visible + c.through, `${c.export} ${c.state} ${c.view} ${c.component}`).toBeLessThan(AGREEMENT_RULE.hiddenBelow);
+    expect(new Set(gt.exports.flatMap((e) => e.states.map((s) => s.jaw)))).toEqual(new Set([0, 8, 15, 22, 30]));
   });
 
   it('every disagreement is at the edge of visibility (measured below 5 % of the sampled vertices)', () => {
@@ -565,5 +587,96 @@ describe('visibility against the Blender ray-cast ground truth (visibility-groun
     // of e2e-02 at jaw 30° from three-quarter; a new disagreement elsewhere is a regression
     for (const d of r.disagreements) expect(`${d.component}/${d.view}`, `${d.export} ${d.state}`).toMatch(/^(eyes\/profile|tongue\/three-quarter)$/);
     expect(r.disagreements.length).toBeLessThanOrEqual(11);
+  });
+});
+
+describe('review regressions (closed mouth, screen size, cover monotonicity, clothing)', () => {
+  const teethOf = (vs: Record<DetailComponent, ComponentVisibility>) => (['teeth', 'tongue', 'oral-cavity'] as const).map((c) => vs[c]);
+
+  it('the closed or barely parted mouth interior is sealed: no shadow, no proxy, wherever the camera is', () => {
+    // chest framing: the head is outside the frame; key light from above
+    const chest = cam([0, -1.2, -0.45], [0, 0, -0.45]);
+    for (const jawDeg of [0, 1.9, 2.1, 2.5]) {
+      for (const camera of [chest, FRONT]) {
+        const v = byComponent(componentVisibility({ camera, bones: BONES, hair: { style: 'short' }, jawDeg, lightDirection: [0, 0, -1] }));
+        for (const t of teethOf(v)) {
+          expect(t.relevance.shadow, `${t.component} jaw ${jawDeg}`).toBe(false);
+          expect(t.enclosed, `${t.component} jaw ${jawDeg}`).toBe(true);
+        }
+      }
+    }
+    expect(mouthOpening(2)).toBe(0);
+    expect(mouthOpening(2.5)).toBeLessThan(VISIBILITY_DEFAULTS.hiddenBelow);
+    // open enough: the interior is no longer sealed (visible from the front)
+    const open = byComponent(componentVisibility({ camera: FRONT, bones: BONES, hair: { style: 'short' }, jawDeg: 20 }));
+    expect(open.teeth.enclosed).toBeUndefined();
+    expect(['visible', 'partial']).toContain(open.teeth.state);
+  });
+
+  it('a non-finite jaw opening is refused (never read as an open mouth)', () => {
+    for (const jawDeg of [Number.NaN, Number.POSITIVE_INFINITY]) expect(() => see({ jawDeg }), String(jawDeg)).toThrow(/jaw opening/);
+  });
+
+  it('the screen size of a component comes from its visible parts: a hidden hand does not set the level of the visible one', () => {
+    const handL = BODY_PROXIES.find((p) => p.part === 'hand.L')!;
+    const handR = BODY_PROXIES.find((p) => p.part === 'hand.R')!;
+    const l = toWorld(BONES[handL.bone], handL.center);
+    const r = toWorld(BONES[handR.bone], handR.center);
+    // the camera 0.25 m in front of the right hand, looking at the left one: the right hand is beside the camera,
+    // outside the frustum, and would project ~1600 px; the visible left hand ~340 px
+    const camera: DetailCamera = { position: [r[0], r[1] - 0.25, r[2]], target: l, fovYDeg: 60, width: 1080, height: 1920 };
+    const onlyR = byComponent(componentVisibility({ camera, bones: BONES, proxies: [handR] })).hands;
+    expect(onlyR.state).toBe('off-screen');
+    expect(onlyR.screenPx).toBeGreaterThan(1000);
+    const both = byComponent(componentVisibility({ camera, bones: BONES, proxies: [handL, handR] })).hands;
+    const onlyL = byComponent(componentVisibility({ camera, bones: BONES, proxies: [handL] })).hands;
+    expect(both.state).toBe('partial');
+    expect(both.reasons.join(' ')).toMatch(/hand\.R: outside the frustum/);
+    expect(both.screenPx).toBeCloseTo(onlyL.screenPx, 9);
+    expect(both.screenPx).toBeLessThan(500);
+  });
+
+  it('adding a cover never makes a region more visible (mask or hood under a clear visor)', () => {
+    const visor = { id: 'h', kind: 'helmet', visor: 'clear' } as const;
+    const mask = { id: 'm', kind: 'mask' } as const;
+    const both = combineCoverage([mask, visor]);
+    expect(both.cheeks).toMatchObject({ state: 'partial', fraction: 0.5 });
+    expect(both.cheeks!.transmission).toBeCloseTo(COVERAGE_DEFAULTS.clearVisorTransmission, 12);
+    const fr = (items: WornItem[]) => see({ items })['face-skin'].visibleFraction;
+    expect(fr([mask, visor])).toBeLessThanOrEqual(fr([mask]) + 1e-12);
+    // every pair of the catalogue of kinds: the visible share of every region never rises when an item is added
+    const share = (c: RegionCoverage | undefined) =>
+      !c ? 1 : c.state === 'covered-opaque' ? 0 : c.state === 'covered-transparent' ? c.transmission : c.state === 'partial' ? (1 - c.fraction) * c.transmission : 1;
+    const ITEMS: WornItem[] = [
+      { id: 'a', kind: 'helmet', visor: 'clear' },
+      { id: 'b', kind: 'helmet', visor: 'none' },
+      { id: 'c', kind: 'hood' },
+      { id: 'd', kind: 'mask' },
+      { id: 'e', kind: 'glasses' },
+      { id: 'f', kind: 'hat' },
+      { id: 'g', kind: 'garment', covers: ['torso', 'neck'] },
+    ];
+    for (const x of ITEMS)
+      for (const y of ITEMS) {
+        if (x === y) continue;
+        const one = combineCoverage([x]);
+        const two = combineCoverage([x, y]);
+        for (const reg of Object.keys(two) as Array<keyof typeof two>) expect(share(two[reg]), `${x.kind}+${y.kind} ${reg}`).toBeLessThanOrEqual(share(one[reg]) + 1e-12);
+      }
+  });
+
+  it('clothing proxies come from the garments worn, once per body part', () => {
+    expect(itemProxies([]).filter((p) => p.component === 'clothing')).toEqual([]);
+    expect(BODY_PROXIES.some((p) => p.component === 'clothing')).toBe(false);
+    const vest = itemProxies([{ id: 'v', kind: 'garment', covers: ['torso'] }]).map((p) => p.part);
+    expect(vest).toEqual(['trunk']);
+    const trousers = itemProxies([{ id: 't', kind: 'garment', covers: ['thighs', 'shins'] }]).map((p) => p.part);
+    expect(trousers).toEqual(['leg.L', 'leg.R']);
+    const layered = itemProxies([
+      { id: 'shirt', kind: 'garment', covers: ['torso', 'upper-arms'] },
+      { id: 'jacket', kind: 'garment', covers: ['torso', 'upper-arms', 'forearms'] },
+    ]).map((p) => p.part);
+    expect(layered).toEqual(['trunk', 'arm.L', 'arm.R']);
+    expect(see({ items: [] }).clothing).toBeUndefined();
   });
 });

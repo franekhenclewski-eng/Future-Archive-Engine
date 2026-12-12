@@ -44,3 +44,25 @@ Known risks are not expanded: eSpeak NG (GPL), Kokoro (synthetic training data),
 missing root LICENSE are untouched by Part V. Part V adds no dependency, model, texture, sound or downloaded asset; it
 uses the MakeHuman CC0 assets the character generator already uses and Blender 5.0.1 (GPL, run as an external tool, not
 linked or distributed). blender-human-base-meshes and libigl were not used, so their pending reviews still apply.
+
+## Found in Part V
+
+What Part V's checks and renders found outside its own code, with the class each finding gets. None is fixed by
+Part V unless the last column says so; every fix listed as class 4 changes the appearance of existing characters.
+
+| finding | where | evidence | class | state |
+| --- | --- | --- | --- | --- |
+| `brown` eye texture is red (hue 10.5°, saturation 0.95) | MakeHuman catalogue mapping, Stage II | `npm run detail -- iris`; renders (VISUAL_VALIDATION F1) | 4 | not changed: a new texture changes the fingerprint of every brown-eyed character |
+| eyeball 14.3–16.5 mm radius (adult 10.5–13.5) | MakeHuman eye proxy, Stage II fitting | `npm run detail -- check`: `eyes.eyeball-radius` FAIL on all three exports | 3 | not changed (eye proxy refit is generator work) |
+| eyelid skin 3.4–3.6 mm inside the eye surface; lids not driven on vertical gaze | MakeHuman eye seating; rig drives the eyes only | `eyes.lid-clearance` FAIL, `eyes.lookUp` FAIL; renders F4 | 3 | eye rig contract lists lid follow as missing |
+| visible eye width 21.1 mm on e2e-03 (provisional 22–38) | Stage II senior/petite targets | `eyes.aperture`, `face.distance.eyeWidth` FAIL | 3 | not changed |
+| upper incisors never visible (incisor display −1.3 mm; upper lip static) | facial rig, Stage II | renders F3, oral checks | 3 | jaw/facial rig contract lists the missing upper-lip control |
+| closed bite: 674 crown pairs interpenetrate; tongue inside the teeth in every state (736–914 pairs) | MakeHuman teeth/tongue proxies | `oral.neutral.occlusion`, `oral.*.tongue` FAIL | 3 | not changed; the visibility model hides teeth and tongue behind closed lips, so they never reach a picture closed |
+| teeth gums hit the mouth-pocket skin from jaw 15–22° (32–322 pairs, 35–90 mm behind the incisors) | oral cavity skin vs teeth proxy | `oral.jaw*.teeth-skin` FAIL | 3 | not changed; whether a camera sees it is not measured |
+| 84 hair vertices carry jaw-chain weight (hair moves up to 1.7 mm with the jaw) | Stage II hair weighting | `rig.scope.jaw15/22/30` FAIL | 3 | not changed |
+| appearance_gen `axis_for` reads stale reference tails: lookDown repeats lookUp in 17 of 68 appearance.json files | Stage II appearance generator diagnostics | `npm run detail -- expressions`; the same cause fixed in head_export 1.1.0 | 3 | not changed (generator outside Part V); the expressions judge flags it |
+| visor preset `glass-visor` is opaque although it declares transmission 0.25 | look library | optics 1.1.0; renders F6 | 4 | model fixed (`optics.ts`); whether the visor should be see-through is a look decision |
+| skin specular sheen under the chin on dark skin (e2e-02); female skin texture on a male body | skin material default; Stage II catalogue | renders F7 with A/B diagnostics | 4 | not changed |
+| lash colour does not follow hair colour (e2e-03) | Stage II appearance | renders F10 | 4 | not changed |
+| oral cavity reads flat and light; `short02` cap lumpy; ponytail crown seams | Stage II assets | renders F5, F8, F11 | 3 | not changed |
+| visor reflections, edge refraction and the darker face behind clear glass are not in the visibility model | renderer light transport | renders F12–F14 | 3 (Part VI) | recorded as limits; visibility classes unaffected |

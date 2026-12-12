@@ -20,6 +20,7 @@ import {
   type ComponentVisibility,
   type DetailCamera,
   type DetailComponent,
+  type DetailRegion,
   type HairStyle,
   type Occluder,
   type RegionCoverage,
@@ -288,7 +289,8 @@ export const HEAD_PROXIES: readonly DetailProxy[] = [
  * trunk = spine05 head to neck01 head (+0.17 m for the body's half width), pelvis = between the hips (+0.15 m), arm =
  * shoulder to wrist (+0.06 m), leg = hip to ankle (+0.09 m), hand = wrist to the middle finger tip (radius 0.11 m, a
  * hand is ~0.19 m long), foot = ankle to the ball of the foot (radius 0.14 m, a foot is ~0.26 m long). Clothing uses
- * the same spheres with no regions: it is a coverer, nothing the engine tracks covers it.
+ * the same spheres (GARMENT_PROXIES), only for the body parts a worn garment covers (itemProxies); it has no regions:
+ * it is a coverer, nothing the engine tracks covers it.
  */
 const TRUNK = { bone: 'spine03', center: r3(0.033, 0.127, 0), radius: 0.447 };
 const PELVIS = { bone: 'spine05', center: r3(-0.013, -0.006, 0), radius: 0.256 };
@@ -305,11 +307,18 @@ export const BODY_PROXIES: readonly DetailProxy[] = [
   { component: 'hands', part: 'hand.R', regions: ['hands'], bone: 'wrist.R', center: r3(-0.012, 0.084, 0.007), radius: 0.11 },
   { component: 'feet', part: 'foot.L', regions: ['feet'], bone: 'foot.L', center: r3(-0.011, 0.076, -0.006), radius: 0.14 },
   { component: 'feet', part: 'foot.R', regions: ['feet'], bone: 'foot.R', center: r3(-0.011, 0.076, 0.006), radius: 0.14 },
-  { component: 'clothing', part: 'trunk', regions: [], ...TRUNK, weight: 0.4 },
-  { component: 'clothing', part: 'arm.L', regions: [], ...ARM('L'), weight: 0.1 },
-  { component: 'clothing', part: 'arm.R', regions: [], ...ARM('R'), weight: 0.1 },
-  { component: 'clothing', part: 'leg.L', regions: [], ...LEG('L'), weight: 0.2 },
-  { component: 'clothing', part: 'leg.R', regions: [], ...LEG('R'), weight: 0.2 },
+];
+
+/**
+ * Clothing proxies of a garment, per body part, with the canonical regions that put a part under a garment: a garment
+ * whose `covers` include any of them is drawn on that part (a vest: trunk only; trousers: both legs).
+ */
+export const GARMENT_PROXIES: ReadonlyArray<{ proxy: DetailProxy; on: readonly DetailRegion[] }> = [
+  { proxy: { component: 'clothing', part: 'trunk', regions: [], ...TRUNK, weight: 0.4 }, on: ['neck', 'shoulders', 'torso', 'pelvis'] },
+  { proxy: { component: 'clothing', part: 'arm.L', regions: [], ...ARM('L'), weight: 0.1 }, on: ['upper-arms', 'forearms'] },
+  { proxy: { component: 'clothing', part: 'arm.R', regions: [], ...ARM('R'), weight: 0.1 }, on: ['upper-arms', 'forearms'] },
+  { proxy: { component: 'clothing', part: 'leg.L', regions: [], ...LEG('L'), weight: 0.2 }, on: ['thighs', 'shins'] },
+  { proxy: { component: 'clothing', part: 'leg.R', regions: [], ...LEG('R'), weight: 0.2 }, on: ['thighs', 'shins'] },
 ];
 
 /** Head and body proxies with short hair (the MakeHuman head and body of e2e-01). */
@@ -318,10 +327,12 @@ export const DEFAULT_PROXIES: readonly DetailProxy[] = [...HEAD_PROXIES, ...hair
 /**
  * Proxies of worn items (component equipment, accessories or clothing; no regions: they are the coverers). The helmet
  * sphere is measured (Eq_helmet_shell + Eq_helmet_visor of e2e-01-helmet: centre (15, 51, 0) mm, radius 169 mm); the
- * others are estimates around the same head.
+ * others are estimates around the same head. Garments add the GARMENT_PROXIES of the body parts they cover, each part
+ * once however many garments cover it; with no garment there is no clothing on the body.
  */
 export function itemProxies(items: readonly WornItem[]): DetailProxy[] {
   const out: DetailProxy[] = [];
+  const garmentCovers = new Set<string>();
   for (const it of items) {
     const head = (component: DetailComponent, center: V3, radius: number): DetailProxy => ({ component, part: it.id, regions: [], bone: 'head', center, radius });
     switch (it.kind) {
@@ -347,9 +358,11 @@ export function itemProxies(items: readonly WornItem[]): DetailProxy[] {
         for (const p of BODY_PROXIES.filter((x) => x.component === 'feet')) out.push({ ...p, component: 'clothing', part: `${it.id}.${p.part}`, regions: [] });
         break;
       case 'garment':
-        break; // the clothing proxies of BODY_PROXIES stand for garments
+        for (const r of it.covers ?? []) garmentCovers.add(r);
+        break;
     }
   }
+  for (const g of GARMENT_PROXIES) if (g.on.some((r) => garmentCovers.has(r))) out.push({ ...g.proxy });
   return out;
 }
 
@@ -428,8 +441,20 @@ export function projectSphere(cam: DetailCamera, center: V3, radius: number, bas
 // ---------------------------------------------------------------------------------------------------------------
 // Occluders
 
-/** Light passing an occluder: the contract's transmission 1 means opaque (nothing passes). */
-export const occluderPass = (o: Occluder): number => (o.transmission >= 1 ? 0 : Math.max(0, o.transmission));
+/** Light passing an occluder: its transmission (0 = opaque … 1 = no occlusion). The occluder must be valid. */
+export const occluderPass = (o: Occluder): number => o.transmission;
+
+const finite3 = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x));
+
+/** Refuse an occluder that cannot be evaluated (nothing is clamped or defaulted). */
+export function validateOccluder(o: Occluder): void {
+  const bad: string[] = [];
+  if (typeof o.id !== 'string' || !o.id) bad.push('id');
+  if (!finite3(o.center)) bad.push(`center ${JSON.stringify(o.center)}`);
+  if (typeof o.radius !== 'number' || !Number.isFinite(o.radius) || o.radius <= 0) bad.push(`radius ${o.radius}`);
+  if (typeof o.transmission !== 'number' || !(o.transmission >= 0 && o.transmission <= 1)) bad.push(`transmission ${o.transmission} (0 = opaque … 1 = clear)`);
+  if (bad.length) throw new Error(`visibility: invalid occluder ${o.id}: ${bad.join(', ')}`);
+}
 
 /** Does the segment a→b pass through the sphere (strictly between its ends)? */
 export function segmentHitsSphere(a: V3, b: V3, c: V3, r: number): boolean {
@@ -474,7 +499,7 @@ export function occlusionSamples(camPos: V3, center: V3, radius: number, occlude
         if (pass === 0) break;
       }
     }
-    if (!hit) clear++;
+    if (!hit || pass >= 1) clear++;
     else if (pass > 0) {
       through++;
       tsum += pass;
@@ -581,8 +606,15 @@ function coverShares(p: DetailProxy, cov: CoverageMap, hc: HairContainment | nul
     if (c.state === 'covered-transparent') {
       through += 1;
       tsum += c.transmission;
-    } else if (c.state === 'partial') clear += 1 - c.fraction;
-    else clear += 1;
+    } else if (c.state === 'partial') {
+      // the uncovered share, seen directly or through a transparent cover over it (RegionCoverage.transmission)
+      const open = 1 - c.fraction;
+      if (c.transmission >= 1) clear += open;
+      else {
+        through += open;
+        tsum += open * c.transmission;
+      }
+    } else clear += 1;
   }
   const n = p.regions.length;
   let s: CoverShares = { clear: clear / n, through: through / n, transmission: through ? tsum / through : 1, contained: containedAll, allOpaque: opaqueAll, reasons };
@@ -617,7 +649,11 @@ function proxyVisibility(p0: DetailProxy, ctx: Ctx): ProxyResult {
   const base = { part: p.part, screenPx: proj.screenPx, weight: p.weight ?? 1, center, radius: p.radius, enclosed: false };
   const hidden = (state: VisibilityState, why: string, enclosed = false): ProxyResult => ({ ...base, state, clear: 0, through: 0, transmission: 1, enclosed, reasons: [...reasons, why] });
   const cs = coverShares(p, ctx.coverage, p.component === 'hair' ? ctx.hairContainment : null, p.component === 'scalp' ? ctx.scalpCover : 0);
-  if (proj.inView <= 0) return hidden('off-screen', `${p.part}: outside the frustum`, cs.contained || cs.allOpaque);
+  // the mouth interior behind lips that are closed or barely parted is sealed (it casts no shadow of its own), wherever
+  // the camera is: decided before the frustum test
+  const mouthOpen = p.interior ? mouthOpening(ctx.jawDeg, o) : 1;
+  const lipsSealed = !!p.interior && mouthOpen < o.hiddenBelow;
+  if (proj.inView <= 0) return hidden('off-screen', `${p.part}: outside the frustum`, cs.contained || cs.allOpaque || lipsSealed);
   reasons.push(...cs.reasons);
   if (cs.contained) return hidden('contained', `${p.part}: enclosed by a worn item`, true);
   if (cs.allOpaque) return hidden('occluded', `${p.part}: covered by an opaque item`, true);
@@ -648,8 +684,7 @@ function proxyVisibility(p0: DetailProxy, ctx: Ctx): ProxyResult {
   if (p.interior) {
     const jaw = ctx.jawDeg;
     if (jaw <= o.mouthClosedDeg) return hidden('occluded', `${p.part}: lips closed (jaw ${jaw.toFixed(1)}° ≤ ${o.mouthClosedDeg}°)`, true);
-    mouth = clamp01((jaw - o.mouthClosedDeg) / (o.mouthOpenDeg - o.mouthClosedDeg));
-    mouth = mouth * mouth * (3 - 2 * mouth);
+    mouth = mouthOpen;
     if (facing <= 0) return hidden('occluded', `${p.part}: cheeks and lips hide the mouth interior ${angle.toFixed(0)}° off its opening (limit ${p.facingLimitDeg ?? 100}°)`, true);
     if (mouth < 1) reasons.push(`${p.part}: mouth opening ${(mouth * 100).toFixed(0)} % (jaw ${jaw.toFixed(1)}°)`);
   }
@@ -669,9 +704,16 @@ function proxyVisibility(p0: DetailProxy, ctx: Ctx): ProxyResult {
         (cs.through * (occ.clear + occ.through) + cs.clear * occ.through)
       : 1;
   const total = clear + through;
-  if (total < o.hiddenBelow) return hidden('occluded', `${p.part}: ${(total * 100).toFixed(1)} % visible`);
+  if (total < o.hiddenBelow) return hidden('occluded', `${p.part}: ${(total * 100).toFixed(1)} % visible${lipsSealed ? ' (lips barely parted)' : ''}`, lipsSealed);
   const state: VisibilityState = through >= clear ? 'through-transparent' : total < o.partialBelow ? 'partial' : 'visible';
   return { ...base, state, clear, through, transmission, reasons };
+}
+
+/** Opening of the lips for the mouth interior, 0..1: 0 at or below mouthClosedDeg, smoothstep up to mouthOpenDeg. */
+export function mouthOpening(jawDeg: number, o: Pick<VisibilityOptions, 'mouthClosedDeg' | 'mouthOpenDeg'> = VISIBILITY_DEFAULTS): number {
+  if (jawDeg <= o.mouthClosedDeg) return 0;
+  const x = clamp01((jawDeg - o.mouthClosedDeg) / (o.mouthOpenDeg - o.mouthClosedDeg));
+  return x * x * (3 - 2 * x);
 }
 
 interface Ctx {
@@ -689,6 +731,8 @@ interface Ctx {
 /** Visibility of every component (that has a proxy) in one frame. */
 export function componentVisibility(input: VisibilityInput): ComponentVisibility[] {
   const opts: VisibilityOptions = { ...VISIBILITY_DEFAULTS, ...(input.options ?? {}) };
+  if (input.jawDeg !== undefined && (typeof input.jawDeg !== 'number' || !Number.isFinite(input.jawDeg))) throw new Error(`visibility: jaw opening ${input.jawDeg} (finite degrees)`);
+  for (const o of input.occluders ?? []) validateOccluder(o);
   const items = input.items ?? [];
   const coverage = input.coverage ?? combineCoverage(items);
   const hair = input.hair ?? null;
@@ -729,9 +773,12 @@ function combineProxies(component: DetailComponent, rs: ProxyResult[], relevance
   const wsum = rs.reduce((s, r) => s + r.weight, 0) || 1;
   const clear = rs.reduce((s, r) => s + r.weight * r.clear, 0) / wsum;
   const through = rs.reduce((s, r) => s + r.weight * r.through, 0) / wsum;
-  const screenPx = Math.max(...rs.map((r) => r.screenPx));
   const reasons = rs.flatMap((r) => r.reasons);
   const shown = rs.filter((r) => isVisibleState(r.state));
+  // the screen size that decides the level is that of the parts actually seen (a hidden hand does not set the level of
+  // the visible one); a hidden component keeps the largest size of all its parts (proxy and prewarm decisions)
+  const screenPx = Math.max(...(shown.length ? shown : rs).map((r) => r.screenPx));
+  const enclosed = !shown.length && rs.every((r) => r.enclosed);
   let state: VisibilityState;
   if (!shown.length) state = STATE_PRECEDENCE.find((s) => rs.some((r) => r.state === s))!;
   else if (through >= clear) state = 'through-transparent';
@@ -745,6 +792,7 @@ function combineProxies(component: DetailComponent, rs: ProxyResult[], relevance
     screenPx,
     transmission,
     relevance: { ...relevance },
+    ...(enclosed ? { enclosed: true } : {}),
     reasons,
   };
 }
@@ -758,7 +806,7 @@ function combineProxies(component: DetailComponent, rs: ProxyResult[], relevance
 function shadowRelevance(out: ComponentVisibility[], results: Map<DetailComponent, ProxyResult[]>, light: V3): void {
   const visible = out.filter((v) => isVisibleState(v.state));
   for (const v of out) {
-    if (isVisibleState(v.state) || v.state === 'contained' || v.relevance.shadow) continue;
+    if (isVisibleState(v.state) || v.state === 'contained' || v.enclosed || v.relevance.shadow) continue;
     const casters = (results.get(v.component) ?? []).filter((c) => !c.enclosed);
     for (const rv of visible) {
       if (rv.component === v.component) continue;
@@ -911,12 +959,18 @@ export interface GroundTruthComparison {
     through: number;
     states: string;
   }>;
+  /**
+   * agreements where the model predicts hidden while the ray cast reached at least one sampled vertex (always below
+   * AGREEMENT_RULE.hiddenBelow, or they would be disagreements): the edge of visibility the agreement rule absorbs
+   */
+  reachedButHidden: Array<{ export: string; state: string; view: string; component: GtComponent; visible: number; through: number }>;
 }
 
 /** Predict every export/state/view of a ground-truth fixture and compare with the measured classes. */
 export function compareGroundTruth(fx: GroundTruthFixture | { exports: GroundTruthExport[]; camera: GroundTruthFixture['camera'] }): GroundTruthComparison {
   const perComponent = Object.fromEntries(GT_COMPONENTS.map((g) => [g, { agree: 0, total: 0, rate: 0 }])) as GroundTruthComparison['perComponent'];
   const disagreements: GroundTruthComparison['disagreements'] = [];
+  const reachedButHidden: GroundTruthComparison['reachedButHidden'] = [];
   for (const ex of fx.exports) {
     const style = ex.hair ? (/^(buzz|short|bob|ponytail|long|afro|braid)/.exec(ex.hair)?.[1] as HairStyle | undefined) : undefined;
     for (const st of ex.states) {
@@ -939,6 +993,7 @@ export function compareGroundTruth(fx: GroundTruthFixture | { exports: GroundTru
           const mc = measuredClass(m[0], m[1]);
           const pc = predictedClass(comps.map((c) => c.state));
           perComponent[g].total++;
+          if (pc === 'hidden' && m[0] + m[1] > 0 && mc === 'hidden') reachedButHidden.push({ export: ex.id, state: st.name, view: v.name, component: g, visible: m[0], through: m[1] });
           if (mc === pc) perComponent[g].agree++;
           else
             disagreements.push({
@@ -964,7 +1019,7 @@ export function compareGroundTruth(fx: GroundTruthFixture | { exports: GroundTru
     agree += p.agree;
     total += p.total;
   }
-  return { perComponent, overall: { agree, total, rate: total ? agree / total : 0 }, disagreements };
+  return { perComponent, overall: { agree, total, rate: total ? agree / total : 0 }, disagreements, reachedButHidden };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
