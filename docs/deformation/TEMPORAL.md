@@ -15,7 +15,9 @@ machine)** ([PART3_ACCEPTANCE_CHECKLIST.md](PART3_ACCEPTANCE_CHECKLIST.md)). The
 2.0.0) and are the validation default stack. On the same 12 sequences the largest change per frame falls from
 21.98 mm to 9.95 mm, the 99th percentile from 18.14 mm to 3.68 mm, and no probed sub-step carries a frame's change: at
 1/64 of a frame the worst sub-step is 0.80 mm. The cost is 3 of 384 C10 checks against 1.0.0 in the mirror and 1 of 72
-in Blender's authoritative measure (e2e-03 `P0`, by one finger pair, §8.5). Sections 1–7
+in Blender's authoritative measure (e2e-03 `P0`, by one finger pair, §8.5). **On real animation it is still not
+continuous** (§8.9): deforming the motion engine's walk gives up to 25.9 mm per frame at the inner thighs and changes
+far larger than the skin's motion at 1/256 of a frame, so H1 remains FAIL for animation. Sections 1–7
 below describe the Part III state and are kept as the record.
 
 - Commands:
@@ -335,8 +337,11 @@ What this shows:
 - **Across machines.** `tests/deformation-temporal.test.ts` pins the SHA-256 of the float64 bit patterns of both 2.0.0
   correctives' output on the two synthetic fixtures, and `tests/motion-scenario.test.ts` pins the motion engine's
   reference cup track, as recorded on the development container (x86-64, Node 22.23.5). CI runs both on a GitHub
-  Actions runner (`ubuntu-24.04`, Node 22). Until a passing CI run of these tests is recorded
-  here, determinism across machines is NOT VERIFIED.
+  Actions runner (`ubuntu-24.04`, Node 22). CI run 48991888874 on commit `58669a4` (job
+  `static-and-unit`, runner image `ubuntu-24.04` 20261129.29.1, Node v22.23.5, x86-64) passed both files: 5 and 9
+  tests, the pinned hashes included. So the 2.0.0 output on the two fixtures and the motion reference track are
+  **bit-identical on a second machine**. That machine had the same Node version as the development container; other
+  Node versions, other CPU architectures and real bodies (their rig exports are not in CI) were not tested.
 - Bit-identical (the same bits) is what is tested; numerically equivalent within a tolerance is not claimed or
   needed where the bits match. Real bodies were run on one machine only; other CPU architectures (ARM) and other
   Node.js major versions were not tested.
@@ -448,13 +453,93 @@ above.
 
 ### 8.8 Verdict
 
-- **H1 (corrective transitions are stable): PASS at the tested sampling, with the limits below.** Largest change per
-  frame 21.98 → 9.95 mm, 99th percentile 18.14 → 3.68 mm; on every sequence the largest change is below half the
-  skin motion (0.442 at worst); no sub-step of the 12 worst steps carries a frame's change, and the two worst are
-  0.80 and 0.26 mm at 1/64 of a frame. Limits: steep local ramps (up to 11 × the skin's own motion); no measurement
-  below 1/64 of a frame or on authored or captured motion; finger-to-finger contacts are not corrected (§8.5); one
-  C10 fold on bench-05 `reach`; 3 of 384 C10 checks against 1.0.0 in the mirror, and in Blender e2e-03 `P0` fails by
-  one finger pair (71 of 72 against Part III's 72).
-- **H2 (no unexplained jumps): PASS.** All 12 worst steps probed and each explained by vertex, bone and corrective;
-  the regression fixtures detect the 1.0.0 jumps.
-- **H3 (deterministic): PASS on one machine, bit-identical.** Across machines: NOT VERIFIED until a CI run is recorded in §8.4.
+- **H1 (corrective transitions are stable): FAIL on animation; improved on the 12 interpolated sequences.** On the
+  12 sequences: largest change per frame 21.98 → 9.95 mm, 99th percentile 18.14 → 3.68 mm; on every sequence the
+  largest change is below half the skin motion (0.442 at worst); no sub-step of the 12 worst steps carries a frame's
+  change, and the two worst are 0.80 and 0.26 mm at 1/64 of a frame. On the motion engine's reference track built on
+  the same bodies (§8.9) the correction is not continuous: up to 25.9 mm per frame, and at 1/16 and 1/256 of a frame
+  it still changes by many times the skin's own motion (inner thighs while walking; at the forearm in `recover`,
+  8.69 mm within the first 1/16 of a frame while the skin moves 0.83 mm). The original failure is reduced, not removed, and it remains blocking for
+  any animated use. Further limits: finger-to-finger contacts are not corrected (§8.5); one C10 fold on bench-05
+  `reach`; 3 of 384 C10 checks against 1.0.0 in the mirror, and in Blender e2e-03 `P0` fails by one finger pair
+  (71 of 72 against Part III's 72).
+- **H2 (no unexplained jumps): PASS on the 12 interpolated sequences, PARTIAL overall.** All 12 worst steps probed
+  and each explained by vertex, bone and corrective; the regression fixtures detect the 1.0.0 jumps. On the motion
+  track (§8.9) the worst steps are located (vertex, bone, stage, sub-step) but their cause is not established, so
+  they are not explained. They were not introduced by Part IV: 1.0.0 is 2.1–2.6 × larger on the same frames.
+- **H3 (deterministic): PASS on one machine, bit-identical.** Across machines: bit-identical on the CI runner for the
+  two fixtures and the motion reference track (same Node version, x86-64); not tested on other Node versions, other
+  architectures or real bodies.
+
+### 8.9 Motion-engine tracks: deformation on animation
+
+Sections 8.2–8.3 measure interpolated sequences between stored poses. Part IV also has real animation: the motion
+engine's reference track (walk to a table, pick up a cup, carry it, set it down, return to neutral; [motion/README.md](../motion/README.md)).
+It was built on each e2e body's own rig export (`cupScenario` on `buildSkeleton(rig, MAKEHUMAN_MAPPING)`, ground at
+the lowest bind vertex), every frame was deformed with the default stack and with 1.0.0, and the change of the
+correction between frames was measured as in §8.2. The root placement was set to the identity, so "skin motion" is
+the body's own motion, not the walk's translation (both correctives are geometric, so a rigid motion of the whole
+body does not change them). Data: `benchmarks/motion-track-part4.json` (summaries, worst steps, sub-step probes;
+session scripts, the commands are in its `note`).
+
+| body | frames deformed | stages | largest change per frame, 1.0.0 | 2.0.0 | 2.0.0 99th percentile | 2.0.0 steps above 5 mm | largest correction, 2.0.0 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| e2e-01 | 446 | 16 of 16 | 27.56 mm | 12.95 mm | 8.36 mm | 18 | 17.25 mm |
+| e2e-02 | 91 (walk only) | stops at `grasp-choice` | 66.68 mm | 25.85 mm | 25.85 mm | 33 | 38.12 mm |
+| e2e-03 | 84 (walk only) | stops at `grasp-choice` | 42.76 mm | 17.48 mm | 17.48 mm | 13 | 17.48 mm |
+
+The largest changes are in `walk-to-table` (all three bodies) and, on e2e-01, in `recover` (9.27 mm) and
+`carry-walk` (3.75 mm). Sub-step probes of the worst steps (pose matrices interpolated between the two frames, each
+sub-step deformed with 2.0.0):
+
+| body, frame, stage | largest change in one 1/16 of the frame (that vertex's motion) | in one 1/256 | where |
+| --- | --- | --- | --- |
+| e2e-02, 27, walk | 13.90 mm (0.63 mm); every 1/16 step 5.0–13.9 mm, together 136 mm for a net 21 mm | 2.18 mm (0.16 mm), every step 1.0–2.2 mm (in the worst 1/16, 0.75–0.8125 of the frame) | inner thigh, `upperleg02.R` / `.L` |
+| e2e-02, 28, walk | 10.38 mm (3.29 mm) | — | inner thigh, `upperleg02.L` |
+| e2e-03, 25, walk | 5.33 mm (0.66 mm) | — | inner thigh, `upperleg02.R` |
+| e2e-03, 26, walk | 6.41 mm (0.26 mm) | — | inner thigh, `upperleg02.R` |
+| e2e-01, 27, walk | 3.81 mm (2.95 mm); together 40.6 mm for a net 13 mm | — | inner thigh, `upperleg02.L` |
+| e2e-01, 409, `recover` | 8.69 mm (0.83 mm) in the first 1/16, then ≤ 0.33 mm | 2.25 mm (0.05 mm) in the first 1/16; steps 0.38–2.25 mm, together 8.84 mm, 7.41 mm of it in the first 1/32 | forearm, `lowerarm01.R` |
+
+**Reading.**
+
+- While walking, the inner thighs of the generated bodies pass through each other (the largest correction is
+  17–38 mm, at `upperleg02`). The gait places the feet from the skeleton and does not know the thighs' girth, so the
+  deformation engine is asked to resolve a deep contact that slides every step.
+- 2.0.0's correction of that contact is **not continuous in practice**. At 1/16 and at 1/256 of a frame it still
+  changes by many times the skin's own motion in every sub-step, and the sub-step changes add up to several times the
+  net change: the correction oscillates. Refining the sampling 16 × reduced the largest per-step change only 6.4 ×
+  (e2e-02 frame 27: 13.90 → 2.18 mm), and in that 1/16 window the 1/256 steps still add up to 24.7 mm for a 13.9 mm
+  step; a correction that follows the skin smoothly would shrink about 16 ×.
+- e2e-01 `recover` frame 409 is a fast change at the forearm: 8.69 mm in the first 1/16 of the frame (the skin there
+  moves 0.83 mm), then at most 0.33 mm per 1/16. At 1/256 it is not one jump: the steps are 0.38–2.25 mm, together
+  8.84 mm, 7.41 mm of it in the first 1/32; but the correction moves up to 45 × faster than the skin (2.25 against
+  0.05 mm).
+- 2.0.0 is 2.1–2.6 × smaller than 1.0.0 on the same frames (e2e-01 12.95 against 27.56 mm, e2e-02 25.85 against
+  66.68 mm, e2e-03 17.48 against 42.76 mm; steps above 5 mm on e2e-01: 18 against 89): an improvement, not
+  continuity. On e2e-01 1.0.0 also changes by 11–18 mm per frame in `approach`, `closure`, `lift`, `carry-walk`,
+  `place-transfer`, `release` and `recover` (the hand around the cup); 2.0.0 does not correct finger pairs, and its
+  largest change in those stages is 9.27 mm (`recover`), 0.31 mm in `approach`.
+- **Cause: not established.** Candidates, none verified: (a) in a deep, sliding contact pairs enter and leave at a
+  depth that is not small, so the argument of §8.3 ("the pair set changes only where a pair's depth is 0") fails,
+  for example where the separating-axis depth switches between nearly parallel edge axes; (b) the fixed 8 iterations
+  of the projection do not converge on a contact this deep, so the result depends on the order of the pairs; (c) the
+  input: a gait that ignores body volume produces interpenetration the corrective was not designed for.
+- The original 12-sequence measurement did not see this because its poses have no sliding deep contact. The H1 PASS
+  that §8.8 would have given on those sequences alone does not stand: **H1 is FAIL for animation.**
+
+The scenario's own failures on e2e-02 and e2e-03 (grasp choice: fingers 20.6–23.5 mm into the table; cup 0.47 hand
+lengths across, outside the grasp solver's 0.1–0.4 range) are motion-engine limits, recorded in
+[motion/README.md](../motion/README.md) "Limits".
+
+**Visual check (static poses).** The corrected bodies of the latest 2.0.0 runs were rendered as Part III's sheet was
+(Cycles, 24 samples, vertex colour red at 10 mm and more, same cameras), next to Part III's 1.0.0 renders:
+
+![Before, 1.0.0 and 2.0.0 on six poses](corrected-bodies-part4.jpg)
+
+Looked at image by image: 2.0.0 corrects the same places as 1.0.0 (the crease where thigh meets belly in `sit`, the
+side of the chest under the arm in e2e-03 `P0` and `stand`); in `sit` its band is somewhat wider and the crease
+slightly deeper red (e2e-02: up to 25.3 mm); no spikes, folds or holes are visible at this size; silhouettes are
+unchanged. e2e-01 `P0` shows no correction (the 1.0.0 finger correction, 10.5 mm, is gone because finger pairs are
+not corrected). These are still frames at 260 px: they say nothing about motion, which is what fails above. The
+render scripts are session scratch, as in Part III.

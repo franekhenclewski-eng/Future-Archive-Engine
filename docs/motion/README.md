@@ -189,4 +189,13 @@ A change that alters the poses of the same spec must bump the generator version.
   simulation. Nothing in the reference scenario is `physically-simulated`.
 - **Primitives.** Pick, place and carry are implemented end to end. Pass, push, pull, support, door, drawer, button
   and lean are foundations: paths and contact plans without a scenario that exercises them.
+- **One body end to end.** The reference scenario completes on e2e-01 (the CC0 fixture rig). Built on the rig
+  exports of e2e-02 (tall, heavy) and e2e-03 (senior, petite) it stops at `grasp-choice`, reported as failed with
+  the reason and every later stage `not-run`: on e2e-02 every realised variant puts the fingers 20.6–23.5 mm into
+  the table; on e2e-03 all 72 variants are infeasible because the cup is 0.47 hand lengths across, outside the
+  character engine's 0.1–0.4 range for cylindrical and wrap grasps. The walk to the table completes on both
+  ([deformation/TEMPORAL.md §8.9](../deformation/TEMPORAL.md)).
+- **The gait ignores body volume.** Step width comes from the skeleton, not from thigh girth: on the generated
+  bodies the inner thighs pass through each other while walking (the deformation engine corrects up to 17–38 mm
+  there, and not smoothly, TEMPORAL §8.9).
 - **No real-time and no GPU claim.** Every number above was measured on CPU in this container.

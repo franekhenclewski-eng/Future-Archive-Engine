@@ -160,8 +160,10 @@ C10 remain technical failures; C7, C11 and C15 are not accepted. Measurements:
 ## Deformation engine (Stage III Parts III–IV, opt-in)
 
 **Part IV update.** Several items below are the Part III record. Since Part IV (engine 0.2.0): the default correctives
-are continuous in the pose (largest change per frame 21.98 → 9.95 mm, 0.80 mm at 1/64 of a frame on the worst step;
-steep local ramps remain; [deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8); finger-to-finger contacts are no
+have no yes-or-no decisions and change much less on the 12 interpolated sequences (largest change per frame
+21.98 → 9.95 mm, 0.80 mm at 1/64 of a frame on the worst step), but on motion-engine tracks they are still not
+continuous: up to 25.9 mm per frame while walking, rough at 1/256 of a frame (H1 FAIL for animation;
+[deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9); finger-to-finger contacts are no
 longer corrected at all; C10 in the mirror 379 of 384 (one new fold on bench-05 `reach` at `neck01`) and in Blender 71 of 72 (e2e-03 `P0`
 fails by one finger pair; Part III passed all 72); C5 e2e-02 `sit`
 layer 2.42 % (still failing), e2e-03 `reach` now passes ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md));
@@ -215,7 +217,13 @@ The motion engine is validation only and disabled by default; no production stag
   reference scenario is physically simulated.
 - **Primitives.** Pick, place and carry run end to end in the reference scenario; pass, push, pull, support, door,
   drawer, button and lean are foundations without a scenario.
+- **One body end to end.** The reference scenario completes on e2e-01 only; on e2e-02 and e2e-03 it stops at the
+  grasp choice (fingers into the table; cup too wide for the hand), reported as failed ([motion/README.md](motion/README.md)).
+- **Deformation on motion is not stable.** Deforming every frame of the reference track with the default correctives
+  gives up to 25.9 mm of correction change per frame and changes far larger than the skin's motion at 1/16 and
+  1/256 of a frame (inner thighs while walking, a forearm in `recover`): H1 is not solved for animation
+  ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9).
 - **Skeleton only.** The tracks and contact sheets are skeletons; skinned, deformed and dressed bodies driven by a
-  track are renderer integration (Part VI). The deformation engine has not been run on motion-engine tracks.
+  track are renderer integration (Part VI).
 - **Determinism.** Bit-identical on one machine; across machines see
   [deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.4 (CI evidence for the reference track only).

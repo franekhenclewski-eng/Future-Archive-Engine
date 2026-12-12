@@ -16,14 +16,17 @@ unchanged. Part III is not accepted. No new dependency.
   anatomical joint frames and limits, blending and layers, retargeting, root motion, locomotion with planted feet,
   two-bone IK, centre of mass and support, a grasp lifecycle over the character engine's grasp solver, interaction
   primitives, 15 deterministic motion QC checks (most thresholds provisional), conservative recovery, the
-  `fae.motion.track/1` contract and a reference scenario (walk, pick up a cup, carry, set down, return): 3 runs, 16 of
-  16 stages each, 0 QC findings after recovery. CLI `npm run motion`. Documentation: docs/motion/README.md,
+  `fae.motion.track/1` contract and a reference scenario (walk, pick up a cup, carry, set down, return): 3 runs on the
+  fixture body, 16 of 16 stages each, 0 QC findings after recovery; on the e2e-02 and e2e-03 rigs it stops at the
+  grasp choice (reported as failed). CLI `npm run motion`. Documentation: docs/motion/README.md,
   docs/motion/INTERACTION.md, docs/engines/motion.md.
 - Deformation engine 0.2.0 (contract 1.1.0): `tension-relax` 2.0.0 and `skin-contact` 2.0.0 without yes-or-no
   decisions are the validation default (1.0.0 stays selectable; ADR-026). Same 12 sequences: largest change per frame
   21.98 → 9.95 mm, 99th percentile 18.14 → 3.68 mm, largest correction 25.59 → 25.29 mm (strength not reduced);
   0.80 mm worst sub-step at 1/64 of a frame (docs/deformation/TEMPORAL.md §8). Pairs inside one hand are no longer
-  corrected.
+  corrected. **Not solved for animation:** on the motion engine's reference track the correction still changes by up
+  to 25.9 mm per frame (inner thighs while walking) and is rough at 1/256 of a frame; 1.0.0 gives up to 66.7 mm on
+  the same frames (TEMPORAL §8.9). H1 remains a blocking failure.
 - C10 with 2.0.0: mirror 379 of 384 (1.0.0: 382); Blender's authoritative measure 71 of 72 on the three e2e bodies
   (1.0.0: 72): e2e-03 `P0` fails by one finger pair, which the mirror does not see (docs/deformation/C10_DIAGNOSIS.md §5).
 - Part II gate with 2.0.0: C5 90 of 91; e2e-03 `reach` now passes, e2e-02 `sit` layer 2.42 % still fails (registry

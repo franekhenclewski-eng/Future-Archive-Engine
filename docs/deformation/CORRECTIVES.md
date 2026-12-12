@@ -45,8 +45,8 @@ bind ──skinning──▶ skinned ──tension-relax──▶ ──skin-con
 
 | id | version | in `DEFAULT_CORRECTIVES` | file | what it corrects |
 | --- | --- | --- | --- | --- |
-| `tension-relax` | 2.0.0 | yes, first | `correctives/tension-relax2.ts` | over-stretched and crushed skin at the hip and lower spine; continuous in the pose |
-| `skin-contact` | 2.0.0 | yes, second | `correctives/contact2.ts` | skin pushed through skin between body parts; pairs inside one hand ignored; continuous in the pose |
+| `tension-relax` | 2.0.0 | yes, first | `correctives/tension-relax2.ts` | over-stretched and crushed skin at the hip and lower spine; no yes-or-no decision |
+| `skin-contact` | 2.0.0 | yes, second | `correctives/contact2.ts` | skin pushed through skin between body parts; pairs inside one hand ignored; no yes-or-no decision, but not continuous on deep sliding contact ([TEMPORAL.md](TEMPORAL.md) §8.9) |
 | `tension-relax` | 1.0.0 | no (selectable) | `correctives/tension-relax.ts` | as 2.0.0, with a guard that switches (Part III default) |
 | `skin-contact` | 1.0.0 | no (selectable) | `correctives/contact.ts` | as 2.0.0, also inside one part (finger against finger), with accept/reject steps (Part III default) |
 | `joint-volume` | 1.0.0 | no (opt-in) | `correctives/joint-volume.ts` | volume lost about a bent joint: shoulder, elbow, wrist, fingers, knee |

@@ -282,9 +282,10 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     fails, fix handed to Part IV, [deformation/TEMPORAL.md](deformation/TEMPORAL.md)).
     Partial against its acceptance criteria ([deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md)).
   - Part IV: a validation-only motion engine (`src/engines/motion/`, [motion/README.md](motion/README.md)) and
-    deformation engine 0.2.0, still disabled by default. The default correctives are now continuous in the pose:
-    largest change between neighbouring frames 21.98 → 9.95 mm, and 0.80 mm at 1/64-frame sampling
-    ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8). C10 in the mirror: 379 of 384 checks (1.0.0
+    deformation engine 0.2.0, still disabled by default. The default correctives have no yes-or-no decisions:
+    on 12 interpolated sequences the largest change between neighbouring frames falls 21.98 → 9.95 mm (0.80 mm at
+    1/64-frame sampling), but on motion-engine walking tracks it is still up to 25.9 mm and not continuous, so H1
+    remains a blocking failure for animation ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8, §8.9). C10 in the mirror: 379 of 384 checks (1.0.0
     correctives: 382); in Blender 71 of 72 on the three e2e bodies (1.0.0: 72; e2e-03 `P0` fails by one finger pair). Part II gate: C5 e2e-02 `sit` layer 2.42 % (still failing, limit 2 %), e2e-03 `reach` now
     passes. Parts V–VI: planned.
   - **Physics is disabled by default.** The garment mode defaults to `disabled`, and production use is refused while

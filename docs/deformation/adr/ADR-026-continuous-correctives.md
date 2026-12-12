@@ -70,3 +70,9 @@ Alternative 4, as new versions; the 1.0.0 versions stay selectable for compariso
 The validation default stack is `tension-relax@2.0.0`, `skin-contact@2.0.0`; every stored run computed with 1.0.0 has
 another fingerprint and is computed again. Enabling the engine in production rendering, and any production default,
 remain owner decisions. Engine version 0.2.0.
+
+**Measured after the decision.** Removing the decisions did not make `skin-contact` continuous everywhere. On the
+motion engine's reference track (walking, three e2e bodies) the correction of the inner thighs, which pass through
+each other, changes by up to 25.9 mm per frame and, at 1/16 and 1/256 of a frame, by many times the skin's own motion
+([TEMPORAL.md](../TEMPORAL.md) §8.9). The argument above ("the pair set changes only where a pair's depth is 0")
+does not hold in practice for deep, sliding contact; the cause is not established. H1 stays open.

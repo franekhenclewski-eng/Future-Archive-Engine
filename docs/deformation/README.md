@@ -18,7 +18,9 @@ acceptance criteria. Stage 2, C5, C7, C10, C11 and C15 are not accepted.
 **Part IV in one paragraph.** Engine 0.2.0, still disabled by default. The default correctives were rewritten without
 yes-or-no decisions (`tension-relax` and `skin-contact` 2.0.0, [ADR-026](adr/ADR-026-continuous-correctives.md)): the
 largest change per frame falls from 21.98 to 9.95 mm on the same 12 sequences and no sub-step carries a frame's change
-([TEMPORAL.md §8](TEMPORAL.md)), at a cost of 3 C10 checks (379 of 384 in the mirror; 1.0.0 382) and, in Blender's
+([TEMPORAL.md §8](TEMPORAL.md)); **but on the motion engine's tracks the correction is still not continuous** (up to
+25.9 mm per frame while walking, far above the skin's motion at 1/256 of a frame; H1 remains FAIL for animation,
+[TEMPORAL.md §8.9](TEMPORAL.md)), at a cost of 3 C10 checks (379 of 384 in the mirror; 1.0.0 382) and, in Blender's
 authoritative measure, one: e2e-03 `P0` by one finger pair (71 of 72; Part III 72). Pairs inside one hand are no
 longer corrected. Part II gate: C5 90 of 91, e2e-02 `sit` layer 2.42 % still failing, e2e-03 `reach` now
 passing ([PART2_INTEGRATION.md](PART2_INTEGRATION.md)). A joint-volume corrective is opt-in, not default, because it
@@ -50,13 +52,16 @@ Measured data are in `docs/deformation/benchmarks/` (`c10.json`, `c10-diagnosis.
 `part2-gate.json`, `part2-identity.json`, `temporal.json`, `temporal-jumps.json`, `temporal-pose-space.json`,
 `pose-space.json`, `pose-space-e2e-01.json`, `performance.json`; Part IV: `temporal-part4.json`,
 `temporal-jumps-part4.json`, `temporal-jumps-sub64-part4.json`, `c10-part4.json`, `part2-gate-part4.json`,
-`performance-part4.json`, `joint-volume-part4.json`, `feet-part4.json`). Each, except `c10.json`, was written by the command
+`performance-part4.json`, `joint-volume-part4.json`, `feet-part4.json`, `motion-track-part4.json`). Each, except `c10.json`, was written by the command
 named in the document that quotes it, in one container (4 vCPU); none was edited by hand (`pose-space-e2e-01.json` was written to a
 scratch path and copied unchanged); `c10.json` was put together from the results of `measure` and `run` outside the
 CLI. Of the Part IV files, `c10-part4.json` was put together by a session script from the mirror (its `note` says how),
 `joint-volume-part4.json` is the `joints` output with per-pose finger patches dropped for size, and `feet-part4.json`
-was written by `npm run physics -- feet` ([PART2_INTEGRATION.md](PART2_INTEGRATION.md)). The contact sheet `corrected-bodies.jpg` illustrates the correction on five
-poses ([SKINNING_BENCHMARK.md](SKINNING_BENCHMARK.md) "Renders").
+was written by `npm run physics -- feet` ([PART2_INTEGRATION.md](PART2_INTEGRATION.md)); `motion-track-part4.json` was put
+together by a session script from per-body runs of the motion engine's reference track (its `note` says how;
+[TEMPORAL.md](TEMPORAL.md) §8.9). The contact sheet `corrected-bodies.jpg` illustrates the correction on five
+poses ([SKINNING_BENCHMARK.md](SKINNING_BENCHMARK.md) "Renders"); `corrected-bodies-part4.jpg` compares before, 1.0.0 and
+2.0.0 on six poses (TEMPORAL §8.9, "Visual check").
 
 ## Commands
 
