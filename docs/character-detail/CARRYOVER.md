@@ -65,4 +65,5 @@ Part V unless the last column says so; every fix listed as class 4 changes the a
 | skin specular sheen under the chin on dark skin (e2e-02); female skin texture on a male body | skin material default; Stage II catalogue | renders F7 with A/B diagnostics | 4 | not changed |
 | lash colour does not follow hair colour (e2e-03) | Stage II appearance | renders F10 | 4 | not changed |
 | oral cavity reads flat and light; `short02` cap lumpy; ponytail crown seams | Stage II assets | renders F5, F8, F11 | 3 | not changed |
-| visor reflections, edge refraction and the darker face behind clear glass are not in the visibility model | renderer light transport | renders F12–F14 | 3 (Part VI) | recorded as limits; visibility classes unaffected |
+| visor reflections and edge refraction are not in the visibility model | renderer light transport | renders F12, F13 | 3 (Part VI) | recorded as limits; visibility classes unaffected |
+| a face behind a visor drawn as refractive glass renders at 0.72 of its open-visor brightness (direct light does not pass refractive glass in Cycles); drawn as a thin sheet, 0.97–0.98 | production visor material (look preset drawn as a refractive solid) | renders F14 with three visor variants, two light rigs | 4 | not changed: drawing visors as thin sheets changes production renders (Part VI) |

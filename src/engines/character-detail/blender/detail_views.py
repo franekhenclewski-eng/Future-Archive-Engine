@@ -16,9 +16,13 @@ plan.json:
       "target": "head" | "eyes" | "mouth" | "eye.L" | "eye.R" | [x, y, z],
       "azimuth": deg (0 = in front), "elevation": deg, "distance": m, "lens": mm,
       "light": "key" | "rim" | "top" | "flat",
-      "visor": "as-is" | "opaque" | "clear" | "open" | "none",
-               (clear: clear glass, transmission 1, metallic 0, as look preset glass-clear; open: visor hidden;
+      "visor": "as-is" | "opaque" | "clear" | "thin" | "open" | "none",
+               (clear: clear glass, transmission 1, metallic 0, as look preset glass-clear; thin: a thin sheet
+                without refraction, Fresnel-weighted mix of a white transparent and a glossy BSDF, so shadow rays
+                pass through it (a diagnostic for VISUAL_VALIDATION F14, not a look preset); open: visor hidden;
                 none: helmet and visor hidden)
+      "visorShadow": bool,   (optional, default true; false: the visor casts no shadow, so direct light reaches the
+                              face through it; a diagnostic for VISUAL_VALIDATION F14, not a look)
       "hide": [object name prefixes],                       (optional)
       "hood": {"auto": true, "margin": m, "thickness": m, "faceOpening": deg} (world-aligned around the head), or
               {"radius": [rx, ry, rz], "centre": [x, y, z], "faceDir", "downDir" (head frame), ...} (optional),
@@ -42,7 +46,7 @@ import traceback
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-DETAIL_VIEWS_VERSION = '1.1.0'
+DETAIL_VIEWS_VERSION = '1.3.0'
 
 
 def log(*a):
@@ -163,6 +167,40 @@ def material(name, colour, rough=0.5, alpha=1.0, transmission=0.0, ior=1.5):
     if transmission > 0:
         b.inputs['Transmission Weight'].default_value = transmission
         b.inputs['IOR'].default_value = ior
+    return m
+
+
+def thin_glass(name, ior=1.5, rough=0.02):
+    """A thin sheet: no refraction, reflection by Fresnel, the rest passes straight through (shadow rays too)."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    mix = nt.nodes.new('ShaderNodeMixShader')
+    fres = nt.nodes.new('ShaderNodeFresnel')
+    fres.inputs['IOR'].default_value = ior
+    tr = nt.nodes.new('ShaderNodeBsdfTransparent')
+    tr.inputs['Color'].default_value = (1, 1, 1, 1)
+    gl = nt.nodes.new('ShaderNodeBsdfGlossy')
+    gl.inputs['Color'].default_value = (1, 1, 1, 1)
+    gl.inputs['Roughness'].default_value = rough
+    # reflect on front faces only: on back faces the Fresnel node uses 1/IOR and reaches total internal reflection,
+    # which turns the curved sides of a solidified sheet into mirrors (seen as a black band in the first try)
+    geo = nt.nodes.new('ShaderNodeNewGeometry')
+    front = nt.nodes.new('ShaderNodeMath')
+    front.operation = 'SUBTRACT'
+    front.inputs[0].default_value = 1.0
+    nt.links.new(geo.outputs['Backfacing'], front.inputs[1])
+    fac = nt.nodes.new('ShaderNodeMath')
+    fac.operation = 'MULTIPLY'
+    nt.links.new(fres.outputs['Fac'], fac.inputs[0])
+    nt.links.new(front.outputs['Value'], fac.inputs[1])
+    nt.links.new(fac.outputs['Value'], mix.inputs['Fac'])
+    nt.links.new(tr.outputs['BSDF'], mix.inputs[1])
+    nt.links.new(gl.outputs['BSDF'], mix.inputs[2])
+    nt.links.new(mix.outputs['Shader'], out.inputs['Surface'])
     return m
 
 
@@ -330,6 +368,7 @@ def main():
     opaque = material('DV_visor_opaque', (0.05, 0.055, 0.06), rough=0.25)
     # as look preset glass-clear (src/core/look/materials.ts): white, roughness 0.02, transmission 1, IOR 1.5
     clear = material('DV_visor_clear', (1.0, 1.0, 1.0), rough=0.02, transmission=1.0, ior=1.5)
+    thin = thin_glass('DV_visor_thin')
     records = []
     for shot in plan['shots']:
         t0 = time.time()
@@ -338,9 +377,10 @@ def main():
         mode = shot.get('visor', 'as-is')
         if visor:
             visor.hide_render = mode in ('open', 'none')
-            if mode in ('opaque', 'clear'):
+            visor.visible_shadow = bool(shot.get('visorShadow', True))
+            if mode in ('opaque', 'clear', 'thin'):
                 visor.data.materials.clear()
-                visor.data.materials.append(opaque if mode == 'opaque' else clear)
+                visor.data.materials.append({'opaque': opaque, 'clear': clear, 'thin': thin}[mode])
             else:
                 visor.data.materials.clear()
                 for m in visor_mats:

@@ -9,3 +9,6 @@ record changes production rendering, skinning or appearance.
 | record | decision | status |
 | --- | --- | --- |
 | [ADR-029](ADR-029-engine-boundary-and-data-flow.md) | a separate opt-in engine with read-only inputs (motion-track bone frames, Blender head export); never corrected body positions | accepted (opt-in, disabled by default) |
+| [ADR-030](ADR-030-visibility-detail-classes-and-lod.md) | visibility from coverage and bone-attached proxies, six detail classes with a render/simulation dependency graph, a whole-shot LOD schedule with a symmetric hold (contract 2.0.0) | accepted (opt-in) |
+| [ADR-031](ADR-031-face-eye-oral-checks-and-rig-contracts.md) | face, eye and oral checks on head geometry exported per jaw/gaze state; rig contracts that report and never repair | accepted (opt-in) |
+| [ADR-033](ADR-033-cover-optics-and-iris-measurement.md) | effective transmission of covers from the material preset (two passes = one pass squared); iris colour measured on the texture | accepted (opt-in) |

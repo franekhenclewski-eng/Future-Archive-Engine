@@ -9,6 +9,7 @@
  *   npm run detail -- check <name|export.json>… [--write <file>]
  *   npm run detail -- expressions [appearance.json…] [--head <name|export.json>]
  *   npm run detail -- fixture <full export.json> <out.json> mouth|face
+ *   npm run detail -- bench [--repeat 5] [--write <file>]
  *
  * head-export runs blender/head_export.py on a dressed character (opened read-only, nothing saved) and writes
  *             fae.character-detail.head-export/1 to output/_detail/head/<name>.json: posed head, eye, teeth, tongue,
@@ -26,6 +27,8 @@
  * expressions judges the `expressions` block of appearance.json files (expression.ts); with no file, every
  *             appearance.json under output/_characters. --head compares the axes with a head export's.
  * fixture     reduces a full head export to a test fixture (fixture.ts; tests/fixtures/character-detail/README-face.md).
+ * bench       shot-planning time, cache and determinism benchmark (detail-bench.ts); exits 1 if a plan is not
+ *             repeatable.
  *
  * head-export and views write files, so they need a run mode (--mode, or FAE_CHARACTER_DETAIL); with the default
  * `disabled` nothing runs. iris, optics, check and expressions only read and print (check and iris write a report only
@@ -39,6 +42,7 @@ import { loadRenderConfig } from '../core/config.js';
 import { findBlender } from '../engines/cycles/index.js';
 import { characterSystem } from '../engines/character/index.js';
 import { readRgb } from '../lib/media/image.js';
+import { bench } from './detail-bench.js';
 import {
   FIXTURE_PRESETS,
   IRIS_VERSION,
@@ -270,7 +274,11 @@ async function main(): Promise<void> {
   if (cmd === 'check') return check(c);
   if (cmd === 'expressions') return expressions(c);
   if (cmd === 'fixture') return fixture(c);
-  console.log('usage: npm run detail -- head-export|views|iris|optics|check|expressions|fixture … (see src/cli/detail.ts)');
+  if (cmd === 'bench') {
+    if (!(await bench({ repeat: Number(c.options.get('repeat') ?? 5), write: c.options.get('write') }))) process.exitCode = 1;
+    return;
+  }
+  console.log('usage: npm run detail -- head-export|views|iris|optics|check|expressions|fixture|bench … (see src/cli/detail.ts)');
   if (cmd) process.exitCode = 1;
 }
 

@@ -18,6 +18,20 @@ workflow uses it. Renderer integration is Stage III Part VI.
 | `manifest` | id `character-detail`, version, contract |
 | `resolveDetailMode`, `DETAIL_MODES`, `DETAIL_MODE_ENV`, `PRODUCTION_STAGES_USE_CHARACTER_DETAIL` | run modes (`modes.ts`) |
 | contracts (`contracts.ts`) | regions, components, coverage, visibility states, detail classes, LOD levels, plans, dependency edges, groom spec, strands, colliders, check statuses, `APPROXIMATION_LABEL` |
+| `toDetailRegions`, `REGION_TABLES`, `coverageOf`, `combineRegion` (`regions.ts`, `coverage.ts`) | canonical regions from every region vocabulary; coverage of each region by worn items (monotone combination) |
+| `presetOptics`, `OPTICS_VERSION` (`optics.ts`) | effective transmission of a cover material preset, one and two passes |
+| `measureIris`, `checkIris` (`iris.ts`) | iris ring colour of an eye texture against the declared colour |
+| `componentVisibility`, `mouthOpening`, `compareGroundTruth`, proxies (`visibility.ts`) | per-component visibility state, fraction, transmission, screen size, relevance, `enclosed` |
+| `planDetail`, `DEFAULT_DEPENDENCIES`, `validateGraph` (`dependency.ts`) | the six detail classes from visibility and the render/simulation dependency graph |
+| `lodSchedule`, `lodAt`, `fillShortRuns`, `resolveLodOptions` (`lod.ts`) | whole-shot LOD schedule: thresholds, hysteresis, symmetric hold, prewarm, crossfade |
+| `DetailCache`, `detailKey` (`cache.ts`) | content-keyed bounded cache with invalidation |
+| `planShot`, `planDigest` (`shot.ts`) | per-shot plan: visibility, classes, LOD, statistics against full detail and screen-size LOD |
+| `parseIdentity`, `identityFingerprint`, `checkIdentityConsistency` (`identity.ts`) | identity parameters and their consistency across representations |
+| `readHeadExport` and geometry helpers (`head-export.ts`) | validated access to `fae.character-detail.head-export/1` |
+| `eyeReport`, `faceReport`, `oralReport` (`eyes.ts`, `face.ts`, `oral.ts`) | eye, facial landmark/region and oral checks per export |
+| `RIG_CONTRACTS`, `checkRigContract`, `rigChecks` (`rig-contracts.ts`) | facial, jaw, eye, scalp, hair and hair-strand rig contracts (1.0.0) and deformation scopes |
+| `judgeExpressions` (`expression.ts`) | the generator's `expressions` block as an independent check |
+| `writeHeadFixture` (`fixture.ts`) | reduced head exports for tests |
 
 ## Boundaries
 
@@ -28,6 +42,12 @@ workflow uses it. Renderer integration is Stage III Part VI.
 ## Changelog
 
 - 0.1.0 — Stage III Part V (contract 1.0.0): manifest, run modes, contracts, head export and detail-view scripts.
+- 0.1.0 — contract 2.0.0 (breaking; contract 1.0.0 had no consumer): occluder `transmission` is 0 = opaque … 1 = clear
+  (1.0.0 used 1 = opaque) and values outside 0..1 are refused; partial coverage carries the transmission of its
+  uncovered share (1 when nothing covers it); `ComponentVisibility.enclosed` (inside an opaque worn item or behind
+  closed lips: no shadow, no proxy, no hold); the LOD hold is a symmetric whole-shot debounce (`fillShortRuns`) also
+  applied to drawn/not drawn; `lodAt` keeps no memo; clothing proxies only for worn garments; screen size from the
+  shown proxies; `GroundTruthComparison.reachedButHidden`. Commands `check`, `expressions`, `fixture`, `bench`.
 
 ## Versioning and rollback
 

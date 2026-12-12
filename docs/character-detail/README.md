@@ -4,7 +4,12 @@ The opt-in `character-detail` engine (`src/engines/character-detail/`): appearan
 decided per component from coverage and visibility, with facial, eye, oral and hair validation. Validation only;
 renderer integration is Part VI. Engine page: [engines/character-detail.md](../engines/character-detail.md).
 
-- [CARRYOVER.md](CARRYOVER.md): what Parts I–IV left open, the class of each item, what Part V did with it.
+- [CARRYOVER.md](CARRYOVER.md): what Parts I–IV left open, the class of each item, what Part V did with it, and
+  what Part V found outside its own code.
+- [VISUAL_VALIDATION.md](VISUAL_VALIDATION.md): the renders that were looked at, what was seen, findings F1–F14.
+- [PERFORMANCE.md](PERFORMANCE.md): planning time, caching, determinism, head export and check times.
+- Decision records: [adr/README.md](adr/README.md) (ADR-029 boundary, ADR-030 visibility and LOD, ADR-031 face, eye,
+  oral and rig checks, ADR-033 cover optics and iris).
 - H1 and the safe boundary that keeps corrective deformation out of this engine's inputs:
   [deformation/TEMPORAL.md §9](../deformation/TEMPORAL.md), [ADR-028](../deformation/adr/ADR-028-volumetric-contact-and-safe-boundary.md).
 
@@ -20,3 +25,19 @@ production stage consumes the engine, and every mode but `disabled` is refused f
 writes `fae.character-detail.head-export/1`: the posed head skin, teeth, tongue, eyes, brows, lashes, hair and helmet
 geometry for a list of jaw and gaze states, the bone frames, and a ray-cast visibility measurement per view (the ground
 truth for the visibility model). Output under `output/_detail/head/` (not committed).
+
+## Commands
+
+```bash
+npm run detail -- head-export <dressed dir> --mode validation   # Blender: head geometry per jaw/gaze state
+npm run detail -- check e2e-01 e2e-03                           # eye, face, rig and oral checks of head exports
+npm run detail -- expressions                                   # the generator's expressions blocks
+npm run detail -- views <dressed dir> <plan.json> <out dir> --mode validation   # Blender close-up renders
+npm run detail -- iris                                          # iris colour of the catalogue eye textures
+npm run detail -- optics                                        # transmission of the cover presets
+npm run detail -- bench                                         # planning time, cache, determinism
+```
+
+Every command reads and prints; `head-export` and `views` write under `output/` and need a run mode, `fixture`,
+`check --write` and `bench --write` write the file they are given. None touches a production, a character's files or
+a renderer's production path.
