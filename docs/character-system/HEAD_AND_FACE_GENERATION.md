@@ -139,13 +139,112 @@ barycentric displacement of their reference vertices gave 8–116 new eye-to-lid
 The proxies are skinned to the rig, exported in `body.glb`, and in the proxy hash of the result. The eyes are
 textured (brown iris); brows and lashes use alpha textures. Teeth and tongue have plain materials.
 
+## Face, eye and oral corrections (opt-in, `face-eye-oral@1.0.0`)
+
+The character-detail checks (docs/engines/character-detail.md) found faults in the fitted MakeHuman proxies of every
+e2e character:
+
+- eyeballs of 14.3–16.5 mm radius (adult 10.5–13.5);
+- lid skin inside the eye;
+- upper and lower crowns through each other (674 triangle pairs) and the tongue through the teeth (736–914 pairs);
+- 84 hair vertices weighted to the jaw chain;
+- a red "brown" iris (hue 10.5°, saturation 0.95; the brown range is 15–45°, 0.3–0.85);
+- lashes that keep the texture's colour when the hair is recoloured.
+
+An appearance spec can name a correction profile:
+
+```json
+{ "id": "...", "items": [...], "corrections": "face-eye-oral@1.0.0" }
+```
+
+**Off by default.** Without `corrections` the request, its hash, the appearance fingerprint and its two layers, the
+look-approval key and the built files are those of the code before the profile. This was measured on e2e-01/02/03:
+the same hashes, a byte-identical `dressed.glb`, renders with 0 differing pixels, and the same 77 detail checks. A
+test pins the keys (`tests/appearance-corrections.test.ts`).
+
+**On.** The profile's parameters (`FACE_CORRECTIONS` in `src/engines/character/system/appearance.ts`) are copied into
+the request, so they move the request hash, both fingerprint layers and the approval key. Changing a value is a new
+request. `appearance_gen.py` applies them right after the proxies are fitted and reports what it did under
+`corrections` in `appearance.json`.
+
+| Fault | Correction | Parameters (1.0.0) |
+|---|---|---|
+| Eyeball radius | Sphere fit of each eye's inner shell, without the front 40° cap. Each eye is scaled about its eye bone head (the gaze pivot) into the range, then weighted 100 % to its eye bone. | `eyeballRadiusMm` [10.5, 13.5], `eyesRigid` |
+| Lids in gaze | TRANSFORM constraints make the lid bones (`orbicularis03` upper, `orbicularis04` lower) follow the eye bone's pitch, by fraction and direction. The brow weights on those bones move to `head`, so the brows stay rigid with the head. | upper up 1 / down 0.8, lower up 0.4 / down 0 |
+| Bite | The upper teeth (jaw-chain weight ≤ 0.5) are raised along the head bone in steps until no upper crown triangle crosses a lower one. | `bite` step 0.25 mm, at most 4 mm |
+| Tongue | The tongue is scaled about an anchor (a fraction of its bounding box) by `scale × step^k` until it crosses no tooth. | anchor [0.5, 0.5, 0.6], scale [0.85, 0.9, 0.7], step 0.97, at most 12 steps |
+| Hair on the jaw | The hair's jaw-chain weights are moved to `head`. | `hairJawWeights: zero` |
+| Brown iris | Brown eyes only: the hue of the saturated tenth of `brown_eye.png` is rotated to the target and every saturation scaled. The result is written to `textures/eyes_brown_corrected.png` and packed. | hue 28°, saturation × 0.72 |
+| Lash colour | With `colours.hair`, the lashes take the hair tint, as the brows already do. | `lashesFollowHair` |
+
+The lower lid does not follow down-gaze (down 0). With 0.8 there, lookDown pushed the lower lid lining 2.6 mm through
+the cornea, and it showed in the front view.
+
+**Measured** (e2e-01 / e2e-02 / e2e-03; `appearance.json` `corrections` and `npm run detail -- check`; head export
+1.3.0):
+
+| | e2e-01 | e2e-02 | e2e-03 |
+|---|---|---|---|
+| Eyeball radius (mm) | 15.37 → 13.5 (scale 0.878) | 16.53 → 13.5 (0.817) | 14.26 → 13.5 (0.947) |
+| Upper teeth raised (mm) | 1.5 | 1.75 | 1.5 |
+| Crown pairs, neutral (detail check) | 674 → 0 | 676 → 0 | 674 → 0 |
+| Incisal vertical (mm) | −1.76 → −0.27 | −2.04 → −0.29 | −1.55 → −0.06 |
+| Tongue × teeth, neutral (detail check) | 809 → 0 | 759 → 0 | 914 → 0 |
+| Tongue scale steps | 2 | 2 | 4 |
+| Hair vs head at jaw 30° (mm) | 1.69 → 0 | 2.01 → 0 | 1.43 → 0 |
+| Lid clearance (mm) | −3.39 → −1.49 | −3.77 → −0.80 | −3.55 → −2.76 |
+| Measured lid follow (upper up/down, lower up/down) | 1.0 / 0.8, 0.4 / 0 | same | same |
+| Detail checks FAIL / PARTIAL / PASS | 15/8/52 → 5/0/70 | 19/7/49 → 7/2/66 | 17/10/48 → 7/5/63 |
+
+Every e2e character moves from FAIL or PARTIAL to PASS on:
+
+- `eyes.eyeball-radius`;
+- `oral.neutral.occlusion`;
+- `oral.{neutral,jaw8,jaw15,jaw22,jaw30}.tongue`;
+- `rig.scope.jaw8/15/22/30` (the hair on the jaw);
+- `rig.scope.look*`.
+
+No check gets worse. The corrected brown iris measures hue 27.9°, saturation 0.68 (`checkIris` PASS).
+
+**What the profile does not fix:**
+
+- **Lid lining.** The lid lining still sits inside the eye (`eyes.lid-clearance` FAIL on all three). The deepest
+  vertices are upper-lid lining that is only 50–54 % driven by the eye. That comes from the body's skin weights,
+  which the profile does not change.
+- **Gaze through the lids.**
+  - lookUp still FAILs: the lining changes by −0.66 mm on e2e-01 (before −1.15 mm).
+  - On e2e-03, lookUp is now also seen through the lids: 56 px, 2.67 mm.
+  - On e2e-02 the smaller eye opens a corner tunnel in side gaze: 1–3 px, up to 14 mm deep.
+- **Teeth through the mouth pocket.** Teeth × skin at jaw 15–30° is unchanged (e2e-01 32/146/322 pairs). The skin
+  they hit is the mouth pocket, which only partly follows the jaw. That is a body weight, and the gums cannot be
+  reshaped out of it.
+- **Lid follow is Blender-only.** The constraints are in `dressed.blend`, not in the GLB. Three.js would need the same
+  rule. The `expressions` block of `appearance.json` is measured before the constraints are added, so it counts gaze
+  without lid follow.
+
+**Narrow eyes of e2e-03.** The visible eye width of e2e-03 is 21.1 mm (provisional 22–38). That is the petite body
+(1.53 m) scaling the whole MakeHuman head:
+
+- Head height: e2e-01 233.3 mm, e2e-02 258.5 mm, e2e-03 208.1 mm.
+- Eye radius and aperture shrink together. Relative to e2e-01, e2e-03's eye radius is 0.928 and its aperture 0.924.
+- Aperture / eyeball radius is 1.48, 1.46 and 1.48.
+- So neither the eye fit nor the senior target causes it. With the profile the width is 20.8 mm.
+
+**Two diagnostics fixes, applied to every build.** Neither changes geometry or fingerprints.
+
+- `appearance_gen.py` `axis_for` now reads its reference tails from the evaluated rest pose. Before, lookDown could be
+  scored against eyes already turned up and record lookUp's axis. That happened in 18 of the 68 `appearance.json`
+  files under `output/`.
+- `head_export.py` 1.3.0 counts bones constrained to an eye bone as eye-driven. A rig without constraints exports
+  the same drivers as 1.2.0.
+
 ## What is still missing
 
 - **Hair.** Not fitted (no CC0 hair proxy was pinned).
 - **No human verdict (C15).** The close-up sheets were sent to the owner for review. Until the owner answers, the
   face quality gate is open; it is not declared passed.
 - **Eye material.** The iris reads reddish-brown and the specular highlight is large in the clay views: it is a
-  reference material, not a look.
+  reference material, not a look. The opt-in profile above recolours the brown iris; the default keeps it.
 - **No expression or face rig.** The base rig's face bones are carried and not posed.
 - **No soft-tissue asymmetry** beyond the four paired targets.
 - **Range:** each control reaches at most its full target at ±2.5 SD. A face beyond the targets' range needs new

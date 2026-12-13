@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { APPROXIMATION_LABEL, type RigidFrame, type V3 } from '../src/engines/character-detail/contracts.js';
 import { digest } from '../src/engines/character-detail/timeline.js';
 import { frameBefore } from '../src/engines/character-detail/hair/dynamics.js';
-import { NECK_SECONDARY, SecondaryDynamics, accessory, secondaryMagnitude, springTransition, type SecondarySequence } from '../src/engines/character-detail/secondary.js';
+import { NECK_SECONDARY, SecondaryDynamics, accessory, secondaryMagnitude, springTransition, type BoneCapsule, type SecondarySequence } from '../src/engines/character-detail/secondary.js';
 
 const I: RigidFrame = { origin: [0, 0, 1.6], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 const at = (origin: V3): RigidFrame => ({ ...I, origin });
@@ -167,5 +167,147 @@ describe('secondary dynamics: accessory chains', () => {
     const z = frameBefore(a, b);
     const want = pitch(0, [0, 0, 1.6]);
     for (const k of ['origin', 'x', 'y', 'z'] as const) for (let i = 0; i < 3; i++) expect(z[k][i]).toBeCloseTo(want[k][i], 12);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// 1.2.0: accessory chains against the body (capsules), settled chain start. Synthetic torso: hips at 1.0 m, a chest
+// bone 0.35 m above them, leaning about the hips (pitch > 0 = forward, towards −y); capsules carried by the chest bone.
+
+describe('secondary dynamics: accessory chains and the body (1.2.0)', () => {
+  const smooth = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+  const chestAt = (lean: number, y = 0): RigidFrame => {
+    const r = pitch(lean, [0, 0, 0]);
+    const u = r.z;
+    return { origin: [0.35 * u[0], y + 0.35 * u[1], 1.0 + 0.35 * u[2]], x: r.x, y: r.y, z: r.z };
+  };
+  const body: BoneCapsule[] = [
+    { bone: 'chest', capsule: { kind: 'capsule', id: 'torso', a: [0, 0, -0.25], b: [0, 0, 0.15], radius: 0.12 } },
+    { bone: 'chest', capsule: { kind: 'capsule', id: 'neck', a: [0, 0, 0.2], b: [0, 0, 0.32], radius: 0.06 } },
+    { bone: 'chest', capsule: { kind: 'capsule', id: 'shoulder.L', a: [0.05, 0, 0.17], b: [0.2, 0, 0.17], radius: 0.06 } },
+    { bone: 'chest', capsule: { kind: 'capsule', id: 'shoulder.R', a: [-0.05, 0, 0.17], b: [-0.2, 0, 0.17], radius: 0.06 } },
+  ];
+  // a pendant hung 1 cm in front of the torso capsule, below the neck
+  const pendant = accessory('pendant', 'p', 'chest', [0, -0.13, 0.12], [0, 0, -1]);
+  const headOf = (chest: RigidFrame[]): RigidFrame[] => chest.map((c) => ({ ...c, origin: [c.origin[0], c.origin[1], c.origin[2] + 0.3] as V3 }));
+  const mk = (id: string, chest: RigidFrame[], extra: Partial<SecondarySequence> = {}): SecondaryDynamics =>
+    new SecondaryDynamics(seq(id, headOf(chest), { bones: { chest }, accessories: [pendant], tissue: false, ears: false, body: { attached: body }, ...extra }));
+  const worldCaps = (c: RigidFrame) =>
+    body.map((b) => {
+      const w = (p: V3): V3 => [0, 1, 2].map((i) => c.origin[i] + c.x[i] * p[0] + c.y[i] * p[1] + c.z[i] * p[2]) as V3;
+      return { kind: 'capsule' as const, id: b.capsule.id, a: w(b.capsule.a), b: w(b.capsule.b), radius: b.capsule.radius };
+    });
+  /** deepest point (or link midpoint) inside a capsule over the sequence (m; ≤ 0: none inside) */
+  const deepest = (d: SecondaryDynamics, chest: RigidFrame[]): number => {
+    let worst = -Infinity;
+    for (let f = 0; f < d.frames; f++) {
+      const P = d.frame(f).accessories.p;
+      const pts: V3[] = [];
+      for (let k = 0; k <= pendant.links; k++) pts.push([P[3 * k], P[3 * k + 1], P[3 * k + 2]]);
+      for (let k = 1; k <= pendant.links; k++) pts.push([0, 1, 2].map((c) => (pts[k - 1][c] + pts[k][c]) / 2) as V3);
+      for (const c of worldCaps(chest[f]))
+        for (const p of pts) {
+          const ab = [c.b[0] - c.a[0], c.b[1] - c.a[1], c.b[2] - c.a[2]];
+          const t = Math.min(1, Math.max(0, ((p[0] - c.a[0]) * ab[0] + (p[1] - c.a[1]) * ab[1] + (p[2] - c.a[2]) * ab[2]) / (ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2)));
+          worst = Math.max(worst, c.radius - Math.hypot(p[0] - c.a[0] - t * ab[0], p[1] - c.a[1] - t * ab[1], p[2] - c.a[2] - t * ab[2]));
+        }
+    }
+    return worst;
+  };
+  const worstLength = (d: SecondaryDynamics): number => {
+    const seg = pendant.length / pendant.links;
+    let worst = 0;
+    for (let f = 0; f < d.frames; f++) {
+      const P = d.frame(f).accessories.p;
+      for (let k = 1; k <= pendant.links; k++) worst = Math.max(worst, Math.abs(Math.hypot(P[3 * k] - P[3 * k - 3], P[3 * k + 1] - P[3 * k - 2], P[3 * k + 2] - P[3 * k - 1]) - seg) / seg);
+    }
+    return worst;
+  };
+  /** largest movement of a chain point relative to the chest bone between consecutive frames in [from, to) */
+  const relativeMotion = (d: SecondaryDynamics, chest: RigidFrame[], from: number, to: number): number => {
+    const local = (f: number): number[] => {
+      const P = d.frame(f).accessories.p,
+        c = chest[f];
+      const out: number[] = [];
+      for (let k = 0; k <= pendant.links; k++) {
+        const v = [P[3 * k] - c.origin[0], P[3 * k + 1] - c.origin[1], P[3 * k + 2] - c.origin[2]];
+        for (const ax of [c.x, c.y, c.z]) out.push(v[0] * ax[0] + v[1] * ax[1] + v[2] * ax[2]);
+      }
+      return out;
+    };
+    let worst = 0,
+      prev = local(from);
+    for (let f = from + 1; f < to; f++) {
+      const cur = local(f);
+      for (let k = 0; k < cur.length; k += 3) worst = Math.max(worst, Math.hypot(cur[k] - prev[k], cur[k + 1] - prev[k + 1], cur[k + 2] - prev[k + 2]));
+      prev = cur;
+    }
+    return worst;
+  };
+  // lean 0 → 30° forward over frames 0–20, held, then a jolt: 1.5 m/s forward from frame 40 to 50 and a sudden stop
+  const leanJolt = Array.from({ length: 90 }, (_, f) => chestAt(30 * smooth(f / 20), f < 40 ? 0 : (-1.5 * (Math.min(f, 50) - 40)) / 30));
+  const leanBack = Array.from({ length: 70 }, (_, f) => chestAt(-20 * smooth(f / 20), f < 40 ? 0 : (-1.5 * (Math.min(f, 50) - 40)) / 30));
+
+  it('a pendant on a torso leaning 30° forward and through a jolt never enters a body capsule; lengths hold; any order is bit-identical', () => {
+    for (const [name, chest] of [
+      ['lean-jolt', leanJolt],
+      ['lean-back', leanBack],
+    ] as const) {
+      const d = mk(`body-${name}`, chest);
+      const inside = deepest(d, chest);
+      // the 1.1.0 chain (no capsules) went 36.9 mm (lean-jolt) and 39.7 mm (lean-back) into the torso in this motion
+      const free = deepest(mk(`free-${name}`, chest, { body: undefined }), chest);
+      expect(free).toBeGreaterThan(0.01);
+      expect(inside).toBeLessThanOrEqual(0.0005);
+      expect(worstLength(d)).toBeLessThan(1e-9);
+      const ref: string[] = [];
+      for (let f = 0; f < d.frames; f++) ref.push(digest(d.frame(f).accessories.p));
+      const back = mk(`body-${name}`, chest);
+      for (let f = d.frames - 1; f >= 0; f--) expect(digest(back.frame(f).accessories.p)).toBe(ref[f]);
+      console.info(`SECONDARY-BODY ${JSON.stringify({ name, insideMm: inside * 1000, withoutCapsulesMm: free * 1000 })}`);
+    }
+  });
+
+  it('per-frame world capsules keep the pendant out as well; collide: false ignores them', () => {
+    const d = mk('body-world', leanJolt, { body: { capsules: leanJolt.map(worldCaps) } });
+    expect(deepest(d, leanJolt)).toBeLessThanOrEqual(0.0005);
+    const off = new SecondaryDynamics(
+      seq('body-off', headOf(leanJolt), { bones: { chest: leanJolt }, accessories: [{ ...pendant, collide: false }], tissue: false, ears: false, body: { attached: body } }),
+    );
+    expect(deepest(off, leanJolt)).toBeGreaterThan(0.01);
+  });
+
+  it('settled start: a torso held leaning from frame 0 does not swing the chain (1.1.0 swung 33 mm), resting on the chest or hanging free', () => {
+    for (const lean of [30, -20]) {
+      const chest = Array.from({ length: 40 }, () => chestAt(lean));
+      const d = mk(`held-${lean}`, chest);
+      const report = d.definition.settleChains();
+      expect(report[0].converged).toBe(true);
+      expect(relativeMotion(d, chest, 0, 40)).toBeLessThan(1e-6);
+      expect(deepest(d, chest)).toBeLessThanOrEqual(0.0005);
+      // the 1.1.0 start along the rest direction swings
+      const rest = mk(`held-rest-${lean}`, chest, { chainStart: 'rest', body: undefined });
+      expect(relativeMotion(rest, chest, 0, 40)).toBeGreaterThan(0.01);
+      console.info(`SECONDARY-SETTLE ${JSON.stringify({ lean, preRollFrames: report[0].frames, lastMovement: report[0].lastMovement })}`);
+    }
+  });
+
+  it('a torso moving at constant velocity carries a pendant resting on it without motion relative to the bone', () => {
+    const chest = Array.from({ length: 30 }, (_, f) => chestAt(-20, (-1.4 * f) / 30));
+    const d = mk('body-uniform', chest);
+    expect(relativeMotion(d, chest, 0, 30)).toBeLessThan(1e-6);
+    expect(deepest(d, chest)).toBeLessThanOrEqual(0.0005);
+  });
+
+  it('refuses body capsules it cannot run', () => {
+    const chest = Array.from({ length: 4 }, () => chestAt(0));
+    const cap = body[0].capsule;
+    expect(() => mk('b1', chest, { body: { capsules: [[cap], [cap], [cap]] } })).toThrow(/frames/);
+    expect(() => mk('b2', chest, { body: { capsules: [[cap], [cap], [cap, cap], [cap]] } })).toThrow(/capsules at frame 2/);
+    expect(() => mk('b3', chest, { body: { attached: [{ bone: 'pelvis', capsule: cap }] } })).toThrow(/pelvis/);
+    expect(() => mk('b4', chest, { body: { attached: [{ bone: 'chest', capsule: { ...cap, radius: 0 } }] } })).toThrow(/radius/);
+    expect(() => mk('b5', chest, { alternations: 0 })).toThrow(/alternations/);
+    expect(() => mk('b6', chest, { bodyMargin: -0.001 })).toThrow(/bodyMargin/);
+    expect(() => mk('b7', chest, { chainStart: 'groomed' as never })).toThrow(/chainStart/);
   });
 });

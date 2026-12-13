@@ -360,6 +360,59 @@ export function projectInPlace(P: { [k: number]: number; length: number }, i: nu
   }
 }
 
+/**
+ * Outward unit normal of a collider's surface at a point on (or near) it: the direction away from the closest point for
+ * spheres and capsules, the gradient of the implicit function for ellipsoids and containers (pointing out of the
+ * ellipsoid, also for a container), and for a radial surface the cross product of two central differences of the
+ * surface 1 mrad either side of the point's direction (the surface is bilinear on its grid). The projections are radial
+ * for ellipsoids and radial surfaces, so this is not the direction projectInPlace moved the point. Null where it is not
+ * defined (a point at the centre or on a capsule's axis, a radial direction without surface).
+ */
+export function surfaceNormal(c: HairCollider, p: ArrayLike<number>): V3 | null {
+  let v: V3;
+  switch (c.kind) {
+    case 'sphere':
+      v = sub(p, c.center);
+      break;
+    case 'capsule':
+      v = sub(p, closestOnSegment(c.a, c.b, p));
+      break;
+    case 'ellipsoid':
+    case 'container':
+      v = [(p[0] - c.center[0]) / c.radii[0] ** 2, (p[1] - c.center[1]) / c.radii[1] ** 2, (p[2] - c.center[2]) / c.radii[2] ** 2];
+      break;
+    case 'radial': {
+      const d = sub(p, c.center);
+      const r = len(d);
+      if (r < 1e-12) return null;
+      const u = mul(d, 1 / r);
+      const a: V3 = Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+      const t1raw: V3 = [a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]];
+      const t1 = mul(t1raw, 1 / len(t1raw));
+      const t2: V3 = [u[1] * t1[2] - u[2] * t1[1], u[2] * t1[0] - u[0] * t1[2], u[0] * t1[1] - u[1] * t1[0]];
+      const eps = 1e-3;
+      // the surface point in direction u + k t (radialRadius takes any length)
+      const at = (t: V3, k: number): V3 | null => {
+        const dd = add(u, mul(t, k));
+        const R = radialRadius(c, dd);
+        return R > 0 ? mul(dd, R / len(dd)) : null;
+      };
+      const a1 = at(t1, eps),
+        b1 = at(t1, -eps),
+        a2 = at(t2, eps),
+        b2 = at(t2, -eps);
+      if (!a1 || !b1 || !a2 || !b2) return null;
+      const e1 = sub(a1, b1),
+        e2 = sub(a2, b2);
+      v = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      if (dot(v, u) < 0) v = mul(v, -1);
+      break;
+    }
+  }
+  const l = len(v);
+  return l > 1e-12 ? mul(v, 1 / l) : null;
+}
+
 /** A sphere or capsule carried by a frame (local → world). Ellipsoids and containers stay local: test points in the frame. */
 export function colliderToWorld<C extends Extract<Collider, { kind: 'sphere' | 'capsule' }>>(c: C, f: RigidFrame): C {
   if (c.kind === 'sphere') return { ...c, center: frameToWorld(f, c.center) };
