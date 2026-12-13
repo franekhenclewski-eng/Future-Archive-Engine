@@ -223,9 +223,10 @@ Measured on renders (480 × 320, 32 samples, same plan as round H; pixels whose 
 - **e2e-02:** practically unchanged (largest change 22 of 765, no pixel above 24): its lining texture was already dark
   and the darkened skin median (sRGB 0.353 / 0.188 / 0.125 × 0.85 linear) is close to it. The band still reads as a
   dark recess nasal of the iris.
-- Detail check on e2e-01 and e2e-02: every line identical to 1.2.0 (77 PASS; lid clearance 0.81 / 0.82 mm, lid-visible
-  0 px, aperture 22.56 / 24.11 mm, lookDown lid clearance 0.9 mm on e2e-01); the 14 failed garment checks of e2e-02
-  are the same ids and values.
+- Detail check on e2e-01 and e2e-02: every line identical to 1.2.0 (76 PASS, 1 NOT TESTED, 1 SKIPPED, no FAIL or
+  PARTIAL; lid clearance 0.81 / 0.82 mm, lid-visible 0 px, aperture 22.56 / 24.11 mm, lookDown lid clearance 0.9 mm on
+  e2e-01). Separately, the appearance build gate of e2e-02 (`report.json`, 34 of 48) fails the same 14 garment
+  pokeThrough/layer checks with the same values as 1.2.0; they are not detail checks and not caused by the profile.
 - Not changed: the band's width. The lining stays 2.3–2.9 mm (e2e-01) / 3.3–3.9 mm (e2e-02) off the eyeball, so the
   side views still show a recess between iris and inner corner; it now reads as skin in shadow, not as red tissue.
   Pulling the socket in (bounded by the gaze sweep) and a strip that moves with the eye were not tried in round I. The
