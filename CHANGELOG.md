@@ -142,6 +142,20 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   is nearer), not the container/solid order: no solid within 9 mm of the flipping points. Two tried fixes were
   reverted (a 10 mm wall bias; the guide's side of the collar, which made the fixture's worn children flip 11–13 mm).
   Afro was not diagnosed.
+- Hair dynamics rounds K and K2 (validation only): dynamics 1.5.0 and 1.6.0. In the `head-turn` scenario (head turns
+  on the neck, shoulders still) long-hair tips kept whipping after the head stopped (e2e-01, 400 guides: up to 185 mm a
+  frame from f36, 31.7 mm at f49). Cause, isolated by experiment: the shoulder capsules (without them the hair moves at
+  most 1.2 mm a frame from f26); a rest target inside a capsule is turned into a slide over the shoulder, and
+  follow-the-leader drags every later point of the strand with it. 1.5.0: no rest pull towards a target inside a body
+  capsule (`bendingInBody: 'skip'`, default), friction takes its budget, carry and plane from one contact
+  (`frictionContact: 'first'`), `settle()` throws on a non-finite state instead of reporting it converged, and an
+  opt-in dynamic follow-the-leader (`ftlVelocity`). With the defaults the tips still do NOT settle (f36–49 at most
+  144 mm a frame, f49 24.5 mm); with `ftlVelocity` 0.8 they do (f40–49 16.4 mm, f49 1.9 mm). 1.6.0 makes the settled
+  start a fixed point when `ftlVelocity` > 0 (the pre-roll keeps the rest velocity); `ftlVelocity` stays 0 by default
+  because at 0.8 and 0.5 an afro under a hood keeps moving 2.4–5.0 mm a frame after it goes up, and at 1.0 some tilted
+  afro cases never come to rest. `HAIR_DYNAMICS_1_2_BEHAVIOUR` and `HAIR_DYNAMICS_1_3_BEHAVIOUR` stay bit-identical.
+  Not fixed: the one-frame hood jolt at 400 guides (63 % segment error; friction 0 still gives 47 %, so it is not
+  only friction), and the afro's late burst at the hood opening (2.25 → 1.20 mm, still non-monotonic).
 - Hair round M, hood collar (validation only): collision 1.3.0. Two different implementations were both called 1.2.0
   on the round G branches; the merged one is 1.3.0. The open exits of a container are continuous at the collar and at
   the brim of the face opening (OPEN_CORNER, openCornerExit): 1.2.0 sent a point outside the wall to the nearest of the
