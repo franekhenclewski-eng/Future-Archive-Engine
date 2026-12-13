@@ -1,0 +1,424 @@
+// Hair surfaces of the character detail engine, round B2 (src/engines/character-detail/hair): the L3 envelope's
+// edges, the hood from the head surface and the afro's front hairline, measured with hair/measures.ts on the committed
+// e2e-01 scalp fixture (tests/fixtures/character-detail/README-hair.md). Each test states the number the code before
+// round B2 gave on the same fixture. Synthetic data only where a test says so.
+import fs from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { HairStyle, V3 } from '../src/engines/character-detail/contracts.js';
+import { fixtureHeadSurface, fixtureNeckCapsule, headFrameFromBone, scalpFromFixture, type ScalpFixture } from '../src/engines/character-detail/hair/scalp.js';
+import {
+  bodyJointsFromRest,
+  bodyJointsToLocal,
+  containerClearance,
+  containerHolds,
+  containerMesh,
+  containerRadius,
+  hoodContainer,
+  hoodContainerFromSurface,
+  HOOD_CLEARANCE,
+  penetration,
+  projectOut,
+  radialSurfaceFromEllipsoid,
+  shoulderCapsules,
+  surfaceNormal,
+  touches,
+  type EquipmentContainer,
+  type HairCollider,
+  type RadialSurface,
+} from '../src/engines/character-detail/hair/collision.js';
+import { RADIAL_HAIRLINE, bindChildren, groomPreset, growGroom, scalpHairline, type GroomContext } from '../src/engines/character-detail/hair/groom.js';
+import {
+  HAIR_SURFACE,
+  blurEnvelopeField,
+  boundaryDistance,
+  buildEnvelope,
+  buildStrands,
+  envelopeEdgePoint,
+  envelopeOccupancy,
+  envelopeScalpCells,
+  envelopeScalpDistance,
+  envelopeSmoothPasses,
+  smoothInnerRadii,
+} from '../src/engines/character-detail/hair/representations.js';
+import { directionRaster, envelopeMeasures, scalpTriangleZones, strandZoneCoverage, viewDirection } from '../src/engines/character-detail/hair/measures.js';
+import { containedRest } from '../src/engines/character-detail/hair/dynamics.js';
+import { digest } from '../src/engines/character-detail/timeline.js';
+
+const FX = JSON.parse(fs.readFileSync('tests/fixtures/character-detail/scalp-e2e-01.json', 'utf8')) as ScalpFixture;
+const rig = JSON.parse(fs.readFileSync('tests/fixtures/motion/makehuman-rig.json', 'utf8')) as { bones: string[]; rest: number[] };
+const unit = (a: number[]): V3 => {
+  const l = Math.hypot(a[0], a[1], a[2]);
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+const rigHead = (() => {
+  const o = 16 * rig.bones.indexOf('head'),
+    m = rig.rest;
+  return headFrameFromBone({ origin: [m[o + 3], m[o + 7], m[o + 11]], x: unit([m[o], m[o + 4], m[o + 8]]), y: unit([m[o + 1], m[o + 5], m[o + 9]]), z: unit([m[o + 2], m[o + 6], m[o + 10]]) });
+})();
+const SCALP = scalpFromFixture(FX);
+const HEAD = fixtureHeadSurface(FX);
+const NECK = fixtureNeckCapsule(FX)!;
+const SHOULDERS = shoulderCapsules(bodyJointsToLocal(bodyJointsFromRest(rig.bones, rig.rest), rigHead));
+const CTX: GroomContext = { scalp: SCALP, head: HEAD, colliders: [NECK, ...SHOULDERS] };
+const COLLIDERS: HairCollider[] = [HEAD, NECK, ...SHOULDERS];
+
+/** L3 of a full style preset (the density the exports and renders use) and its measures. */
+function envelopeOf(style: HairStyle) {
+  const g = growGroom(groomPreset(style), CTX);
+  const inp = { groom: g, binding: bindChildren(g), guides: g.strands.positions, scalp: SCALP, colliders: COLLIDERS };
+  const env = buildEnvelope(inp, buildStrands(inp));
+  return { env, m: envelopeMeasures(env, SCALP) };
+}
+
+/**
+ * The edge band of an envelope (mesh edges whose two ends are partly transparent, alpha < 0.8): the mean radius step
+ * along them (m) and the share of all mesh edges whose alpha changes by more than 0.2.
+ */
+function edgeBand(env: ReturnType<typeof buildEnvelope>): { radiusStep: number; alphaJumps: number } {
+  const P = env.positions,
+    T = env.triangles,
+    a = env.alpha!,
+    c = SCALP.cranium.center;
+  const rad = (v: number): number => Math.hypot(P[3 * v] - c[0], P[3 * v + 1] - c[1], P[3 * v + 2] - c[2]);
+  let step = 0,
+    band = 0,
+    jumps = 0,
+    edges = 0;
+  for (let t = 0; t < T.length; t += 3)
+    for (const [x, y] of [
+      [T[t], T[t + 1]],
+      [T[t + 1], T[t + 2]],
+      [T[t + 2], T[t]],
+    ]) {
+      edges++;
+      if (Math.abs(a[x] - a[y]) > 0.2) jumps++;
+      if (a[x] < 0.8 && a[y] < 0.8) {
+        step += Math.abs(rad(x) - rad(y));
+        band++;
+      }
+    }
+  return { radiusStep: step / band, alphaJumps: jumps / edges };
+}
+
+/** Points on a radial surface at its grid nodes (the head skin as the hood sees it). */
+function surfacePoints(s: RadialSurface): number[] {
+  const P: number[] = [];
+  for (let j = 0; j < s.elevations; j++)
+    for (let i = 0; i < s.azimuths; i++) {
+      const r = s.radius[j * s.azimuths + i];
+      if (!(r > 0)) continue;
+      const el = s.elMin + (j / (s.elevations - 1)) * (s.elMax - s.elMin),
+        az = -Math.PI + (i / s.azimuths) * 2 * Math.PI;
+      P.push(s.center[0] + r * Math.sin(az) * Math.cos(el), s.center[1] - r * Math.cos(az) * Math.cos(el), s.center[2] + r * Math.sin(el));
+    }
+  return P;
+}
+
+describe('L3 envelope edges (round B2)', () => {
+  it('the scalp does not show through the parting or crown, and the front hairline has no cell steps', () => {
+    // before round B2 on this fixture: parting cells long 2376, bob 2358, short 1571; see-through 1.47 / 1.02 / 0.54 %
+    // of the scalp; hairline steps 5.0° / 4.5° / 6.0° (one 3.75° cell row and more); sides 5.5° / 5.5° / 6.5°
+    for (const style of ['long', 'bob', 'short'] as HairStyle[]) {
+      const { env, m } = envelopeOf(style);
+      expect(m.seeThrough.partingCells, style).toBe(0);
+      expect(m.seeThrough.share, style).toBeLessThan(0.002);
+      expect(m.hairline.azimuths, style).toBeGreaterThan(80);
+      expect(m.hairline.stepMaxDeg, style).toBeLessThanOrEqual(2.5);
+      expect(m.sides.stepMaxDeg, style).toBeLessThanOrEqual(4.5);
+      expect(m.lumpinessMm, style).toBeLessThan(0.5);
+      // the edge fades: some vertices are partly transparent
+      expect(env.alpha!.some((a) => a < 1)).toBe(true);
+    }
+  });
+
+  it('afro: one smooth cap (lumpiness ≤ 1 mm; 1.61 mm before), no parting hole', () => {
+    const { m } = envelopeOf('afro');
+    expect(m.lumpinessMm).toBeLessThan(1);
+    expect(m.seeThrough.partingCells).toBe(0);
+    expect(m.hairline.stepMaxDeg).toBeLessThanOrEqual(1.5);
+  });
+
+  it('the edge band is smooth: its alpha follows the occupancy field and its radius the smoothed inside of the hair', () => {
+    // with alpha and the closing radius at the edge cells only, from each cell's own inside quantile (seen in the
+    // renders as light teeth inside the long hairline and a row of spikes along the afro's face edge): mean radius step
+    // along the band long 15.3 / bob 4.4 / short 2.7 / afro 14.9 mm (now 6.2 / 2.0 / 1.8 / 2.8), alpha jumps 3.0 % of
+    // the mesh edges for long, bob and short (now 1.4 / 2.3 / 1.7 %)
+    const limits: Record<string, [number, number]> = { long: [0.0075, 0.025], bob: [0.003, 0.025], short: [0.0023, 0.025], afro: [0.005, 1] };
+    for (const [style, [step, jumps]] of Object.entries(limits)) {
+      const b = edgeBand(envelopeOf(style as HairStyle).env);
+      expect(b.radiusStep, style).toBeLessThan(step);
+      expect(b.alphaJumps, style).toBeLessThan(jumps);
+    }
+  });
+
+  it('inside radii: smoothed over the occupied neighbours, filled where the envelope has none, never above the outside (synthetic)', () => {
+    const A = 6,
+      E = 3;
+    // middle row: alternating inside radii under an outside of 0.2; one envelope cell without a value; the top row is not envelope
+    const outer = Float64Array.from({ length: A * E }, (_, k) => (k < 2 * A ? 0.2 : NaN));
+    const inner = Float64Array.from({ length: A * E }, (_, k) => (k >= 2 * A ? 0.15 : k === A + 3 ? NaN : k % 2 ? 0.16 : 0.1));
+    inner[0] = 0.5; // above the outside: clamped
+    const I = smoothInnerRadii(inner, outer, A, E, 2);
+    for (let k = 2 * A; k < 3 * A; k++) expect(Number.isNaN(I[k])).toBe(true);
+    expect(Number.isNaN(I[A + 3])).toBe(false);
+    for (let k = 0; k < 2 * A; k++) expect(I[k]).toBeLessThanOrEqual(0.2);
+    const row = Array.from(I.slice(A + 1, A + 6));
+    // the alternation (0.06 from cell to cell) is mostly gone
+    for (let i = 1; i < row.length; i++) expect(Math.abs(row[i] - row[i - 1])).toBeLessThan(0.02);
+  });
+
+  it('scalp distance: 8-connected steps to the nearest scalp cell, wrapping in azimuth; the edge closes near the scalp only', () => {
+    const A = 8,
+      E = 6;
+    const f = new Float64Array(A * E);
+    f[5 * A + 7] = 0.3; // one scalp cell in the top row, at the last azimuth
+    const d = envelopeScalpDistance(f, A, E);
+    expect(d[5 * A + 7]).toBe(0);
+    expect(d[5 * A + 0]).toBe(1); // across the azimuth seam
+    expect(d[4 * A + 6]).toBe(1); // diagonal
+    expect(d[0 * A + 3]).toBe(5);
+    expect(Array.from(envelopeScalpDistance(new Float64Array(A * E), A, E)).every((x) => x === A + E)).toBe(true);
+    // the lower edge of hanging hair is far from the scalp: the closing stops well above it
+    expect(HAIR_SURFACE.envelopeCloseNear + HAIR_SURFACE.envelopeCloseFade).toBeLessThanOrEqual(8);
+  });
+
+  it('a sparse groom still closes over the scalp: scalp cells are forced into the envelope (before: 25–49 % see-through)', () => {
+    for (const style of ['long', 'short', 'afro'] as HairStyle[]) {
+      const g = growGroom(groomPreset(style, { guides: 120, childrenPerGuide: 8 }), CTX);
+      const inp = { groom: g, binding: bindChildren(g), guides: g.strands.positions, scalp: SCALP, colliders: COLLIDERS };
+      const m = envelopeMeasures(buildEnvelope(inp, buildStrands(inp)), SCALP);
+      expect(m.seeThrough.share, style).toBeLessThan(0.01);
+    }
+  });
+
+  it('scalp cells: the fraction of each cell over the scalp, 1 over the crown, 0 in front of the face', () => {
+    const { fraction, radius } = envelopeScalpCells(SCALP);
+    const A = HAIR_SURFACE.envelopeAzimuths,
+      E = HAIR_SURFACE.envelopeElevations;
+    expect(fraction.length).toBe(A * E);
+    const cell = (azDeg: number, elDeg: number): number => Math.floor(((elDeg + 90) / 180) * E) * A + Math.floor(((azDeg + 180) / 360) * A);
+    expect(fraction[cell(0, 75)]).toBe(1);
+    expect(radius[cell(0, 75)]).toBeGreaterThan(0.05);
+    expect(fraction[cell(0, -30)]).toBe(0);
+    expect(fraction.every((f) => f >= 0 && f <= 1)).toBe(true);
+    expect(fraction.some((f) => f > 0 && f < 1)).toBe(true);
+  });
+
+  it('edge field: occupied cells ≥ 0.6, empty ≤ 0.45; the edge point lies on the field’s 0.5 level within one cell (synthetic)', () => {
+    const occ = [true, false, false, true];
+    const F = envelopeOccupancy(occ, [0, 0.9, 0.2, 0.3], [0, 0, 0.1, 0]);
+    expect(Array.from(F)).toEqual([0.6, 0.45, 0.2, 0.6]);
+    // a straight edge along the azimuth: rows 0–3 occupied, 4–7 empty (A = 8, E = 8), blurred
+    const A = 8,
+      E = 8;
+    const G = blurEnvelopeField(
+      Float64Array.from({ length: A * E }, (_, k) => (Math.floor(k / A) < 4 ? 1 : 0)),
+      A,
+      E,
+    );
+    // the blur keeps the 0.5 level between rows 3 and 4 and is symmetric about it
+    expect(G[3 * A + 2] + G[4 * A + 2]).toBeCloseTo(1, 9);
+    const [u, v] = envelopeEdgePoint(G, A, E, 2, 3);
+    expect(u).toBeCloseTo(2, 6);
+    expect(v).toBeGreaterThan(3);
+    expect(v).toBeLessThan(4);
+    expect(v - 3).toBeLessThanOrEqual(HAIR_SURFACE.envelopeEdgeShift + 1e-9);
+    // curled, voluminous hair gets more smoothing passes than straight hair
+    expect(envelopeSmoothPasses(groomPreset('afro'))).toBeGreaterThan(envelopeSmoothPasses(groomPreset('long')));
+  });
+});
+
+describe('direction raster (hair/measures.ts)', () => {
+  it('a closed sphere covers every direction, the poles included (synthetic)', () => {
+    // UV sphere, 24 × 12, radius 0.1 around (0.01, 0.02, 0.03)
+    const c: V3 = [0.01, 0.02, 0.03];
+    const P: number[] = [c[0], c[1], c[2] - 0.1];
+    const A = 24,
+      E = 12;
+    for (let j = 1; j < E; j++)
+      for (let i = 0; i < A; i++) {
+        const el = -Math.PI / 2 + (j / E) * Math.PI,
+          az = (i / A) * 2 * Math.PI;
+        P.push(c[0] + 0.1 * Math.cos(el) * Math.cos(az), c[1] + 0.1 * Math.cos(el) * Math.sin(az), c[2] + 0.1 * Math.sin(el));
+      }
+    P.push(c[0], c[1], c[2] + 0.1);
+    const top = P.length / 3 - 1;
+    const T: number[] = [];
+    const v = (j: number, i: number): number => 1 + (j - 1) * A + (i % A);
+    for (let i = 0; i < A; i++) T.push(0, v(1, i + 1), v(1, i));
+    for (let j = 1; j < E - 1; j++) for (let i = 0; i < A; i++) T.push(v(j, i), v(j, i + 1), v(j + 1, i + 1), v(j, i), v(j + 1, i + 1), v(j + 1, i));
+    for (let i = 0; i < A; i++) T.push(v(E - 1, i), v(E - 1, i + 1), top);
+    const r = directionRaster(P, T, c);
+    let covered = 0;
+    for (const x of r.covered) covered += x;
+    expect(covered).toBe(r.width * r.height);
+    // the radius is at most the sphere's and at least its inscribed polyhedron's
+    for (let k = 0; k < r.radius.length; k += 97) {
+      expect(r.radius[k]).toBeLessThanOrEqual(0.1 + 1e-6);
+      expect(r.radius[k]).toBeGreaterThan(0.09);
+    }
+  });
+});
+
+describe('hood from the head surface (round B2)', () => {
+  const surfaceHood = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY);
+  const ellipsoidHood = hoodContainer(SCALP.cranium, SCALP.landmarks.browFrontY);
+  const skin = surfacePoints(HEAD);
+
+  it('is never tighter than the head: every skin point at least the clearance inside (the ellipsoid hood: 40 points outside, up to 28 mm)', () => {
+    const s = containerClearance(surfaceHood, skin);
+    expect(s.points).toBeGreaterThan(1500);
+    expect(s.outside).toBe(0);
+    expect(s.min).toBeGreaterThanOrEqual(HOOD_CLEARANCE.value - 1e-9);
+    // the analytic hood of 1.0.0 on the same points
+    const e = containerClearance(ellipsoidHood, skin);
+    expect(e.points).toBe(s.points);
+    expect(e.outside).toBeGreaterThan(0);
+    expect(e.min).toBeLessThan(-0.02);
+    // the inscribed sphere of `radii` is inside the surface everywhere (the dynamics' fast path)
+    for (let k = 0; k < 200; k++) {
+      const d = unit([Math.sin(k * 1.7), Math.cos(k * 2.3), Math.sin(k * 0.37) - 0.3]);
+      const R = containerRadius(surfaceHood, d);
+      if (R > 0) expect(R).toBeGreaterThanOrEqual(surfaceHood.radii[0] - 1e-9);
+    }
+  });
+
+  it('holds points inside it, pulls outside points back in and leaves the face opening and below the collar free', () => {
+    const face: V3 = [0, SCALP.landmarks.browFrontY - 0.05, SCALP.landmarks.browZ];
+    expect(containerHolds(surfaceHood, face)).toBe(true);
+    const behind: V3 = [0, 0.3, 0.05];
+    expect(containerHolds(surfaceHood, behind)).toBe(false);
+    expect(containerHolds(surfaceHood, projectOut(behind, surfaceHood, 0.001))).toBe(true);
+    expect(containerHolds(surfaceHood, [0.3, 0.3, surfaceHood.openBelowZ - 0.01])).toBe(true);
+    for (let i = 0; i < SCALP.positions.length; i += 3) expect(containerHolds(surfaceHood, [SCALP.positions[i], SCALP.positions[i + 1], SCALP.positions[i + 2]])).toBe(true);
+  });
+
+  it('long hair keeps hanging below it (the ellipsoid hood lifted the lowest hair by 0.43 m: a bob)', () => {
+    const g = growGroom(groomPreset('long', { guides: 120 }), CTX);
+    const low = (Q: ArrayLike<number>): number => {
+      let z = Infinity;
+      for (let i = 2; i < Q.length; i += 3) z = Math.min(z, Q[i]);
+      return z;
+    };
+    const free = low(g.strands.positions);
+    const inSurface = containedRest(g, surfaceHood, HEAD, [NECK, ...SHOULDERS]);
+    const inEllipsoid = containedRest(g, ellipsoidHood, HEAD, [NECK, ...SHOULDERS]);
+    expect(low(inSurface) - free).toBeLessThan(0.01);
+    expect(low(inEllipsoid) - free).toBeGreaterThan(0.2);
+    // and nothing of it is in the head
+    for (let i = 0; i < inSurface.length; i += 3) {
+      if ((i / 3) % g.strands.points === 0) continue;
+      expect(penetration(HEAD, [inSurface[i], inSurface[i + 1], inSurface[i + 2]])).toBeLessThanOrEqual(0.0005);
+    }
+  });
+
+  it('drawn mesh: cut exactly at the face opening and the collar (no triangle crosses either plane; the cut edge lies on it)', () => {
+    const m = containerMesh(surfaceHood);
+    expect(m.triangles.length).toBeGreaterThan(3000);
+    const o = surfaceHood.opening!;
+    const side = (k: number): number => o.offset - (o.normal[0] * m.positions[3 * k] + o.normal[1] * m.positions[3 * k + 1] + o.normal[2] * m.positions[3 * k + 2]);
+    let onOpening = 0,
+      onCollar = 0;
+    for (let k = 0; k < m.positions.length / 3; k++) {
+      expect(side(k)).toBeGreaterThanOrEqual(-1e-9);
+      expect(m.positions[3 * k + 2]).toBeGreaterThanOrEqual(surfaceHood.openBelowZ - 1e-9);
+      if (Math.abs(side(k)) < 1e-9) onOpening++;
+      if (Math.abs(m.positions[3 * k + 2] - surfaceHood.openBelowZ) < 1e-9) onCollar++;
+    }
+    expect(onOpening).toBeGreaterThan(40);
+    expect(onCollar).toBeGreaterThan(40);
+    // every vertex is used
+    expect(new Set(Array.from(m.triangles)).size).toBe(m.positions.length / 3);
+  });
+});
+
+describe('afro front hairline (groom 1.2.0)', () => {
+  it('the front band is less bare seen from the front and three-quarter (0.660 / 0.720 before)', () => {
+    const g = growGroom(groomPreset('afro'), CTX);
+    const s = buildStrands({ groom: g, binding: bindChildren(g), guides: g.strands.positions, scalp: SCALP });
+    const zones = scalpTriangleZones(SCALP, boundaryDistance(SCALP.positions, SCALP.triangles));
+    const front = strandZoneCoverage(s, SCALP, zones, viewDirection(0, 5)).front;
+    const tq = strandZoneCoverage(s, SCALP, zones, viewDirection(35, 8)).front;
+    expect(front.pixels).toBeGreaterThan(5000);
+    expect(front.coverage).toBeGreaterThan(0.69);
+    expect(tq.coverage).toBeGreaterThan(0.745);
+    expect(front.bare).toBeLessThan(0.23);
+  });
+
+  it('hairline distance and direction: 0 on the hairline, the direction points away from it in the tangent plane', () => {
+    const at = scalpHairline(SCALP);
+    const d = boundaryDistance(SCALP.positions, SCALP.triangles);
+    let edge = -1,
+      inner = -1;
+    for (let v = 0; v < d.length; v++) {
+      if (d[v] === 0 && edge < 0) edge = v;
+      if (d[v] > 0.05 && inner < 0) inner = v;
+    }
+    const p = (v: number): V3 => [SCALP.positions[3 * v], SCALP.positions[3 * v + 1], SCALP.positions[3 * v + 2]];
+    const n = (v: number): V3 => unit([p(v)[0] - SCALP.cranium.center[0], p(v)[1] - SCALP.cranium.center[1], p(v)[2] - SCALP.cranium.center[2]]);
+    expect(at(p(edge), n(edge))[0]).toBe(0);
+    expect(at(p(edge), n(edge))[1]).toBeNull();
+    const [dist, away] = at(p(inner), n(inner));
+    expect(dist).toBeGreaterThan(0.04);
+    expect(away).not.toBeNull();
+    expect(Math.abs(away![0] * n(inner)[0] + away![1] * n(inner)[1] + away![2] * n(inner)[2])).toBeLessThan(1e-9);
+    expect(RADIAL_HAIRLINE.band).toBeGreaterThan(0);
+    expect(RADIAL_HAIRLINE.lift).toBeLessThan(1);
+  });
+});
+
+describe('body contact of the groom (groom 1.2.0)', () => {
+  it('a radial collider counts as touched only where it has a surface (synthetic)', () => {
+    // a body surface below the head with radii only for steep downward directions: no data around the head
+    const far: RadialSurface = {
+      kind: 'radial',
+      id: 'far',
+      center: [0, 0, -1],
+      azimuths: 8,
+      elevations: 3,
+      elMin: -Math.PI / 2,
+      elMax: Math.PI / 2,
+      radius: Float64Array.from([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      source: 'synthetic',
+    };
+    expect(penetration(far, [0, 0, 0.1])).toBe(0); // no data: penetration 0, which reads as "on the surface"
+    expect(touches(far, [0, 0, 0.1], 0.002)).toBe(false);
+    expect(touches(far, [0, 0, -1.05], 0.002)).toBe(true);
+    expect(touches(NECK, NECK.a, 0.002)).toBe(true);
+    // growing with it changes nothing (before: every point counted as resting on the body, and front strands of long
+    // hair fell straight down in front of the face where a torso surface had no data)
+    const plain = growGroom(groomPreset('long', { guides: 120 }), CTX);
+    const withFar = growGroom(groomPreset('long', { guides: 120 }), { ...CTX, colliders: [...CTX.colliders!, far] });
+    expect(digest(withFar.strands.positions)).toBe(digest(plain.strands.positions));
+  });
+});
+
+describe('radial container normal (collision 1.1.0 with hair dynamics 1.3.0)', () => {
+  it('a radial container takes the normal of its surface, not the ray of its inscribed sphere (synthetic)', () => {
+    // an ellipsoid as the container's radial surface: its true normal is the gradient (x / a², y / b², z / c²)
+    const e = { center: [0, 0, 0] as V3, radii: [0.1, 0.2, 0.15] as V3 };
+    const surface = radialSurfaceFromEllipsoid(e, { id: 'synthetic', azimuths: 144, elevations: 73, elMinDeg: -89 });
+    const c: EquipmentContainer = { kind: 'container', id: 'hood', item: 'hood', center: e.center, radii: [0.1, 0.1, 0.1], openBelowZ: -1, surface, source: 'test' };
+    const angle = (a: V3, b: V3): number => (Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI;
+    for (const d of [
+      [1, 1, 0],
+      [1, -1, 0.5],
+      [-0.3, 1, -0.4],
+    ] as V3[]) {
+      const k = 1 / Math.hypot(d[0] / e.radii[0], d[1] / e.radii[1], d[2] / e.radii[2]);
+      const p: V3 = [d[0] * k, d[1] * k, d[2] * k];
+      const g: V3 = [p[0] / e.radii[0] ** 2, p[1] / e.radii[1] ** 2, p[2] / e.radii[2] ** 2];
+      const gl = Math.hypot(...g);
+      const n = surfaceNormal(c, p)!;
+      expect(angle(n, [g[0] / gl, g[1] / gl, g[2] / gl]), `${d}`).toBeLessThan(2);
+      expect(n[0] * p[0] + n[1] * p[1] + n[2] * p[2], 'outward').toBeGreaterThan(0);
+      // the inscribed sphere's gradient (the ray) is far from it here
+      const r = Math.hypot(...p);
+      expect(angle(n, [p[0] / r, p[1] / r, p[2] / r])).toBeGreaterThan(8);
+    }
+    // without a surface the container stays an ellipsoid
+    const plain: EquipmentContainer = { ...c, radii: e.radii, surface: undefined };
+    const q: V3 = [0.1 / Math.SQRT2, 0.2 / Math.SQRT2, 0];
+    expect(angle(surfaceNormal(plain, q)!, surfaceNormal(c, q)!)).toBeLessThan(2);
+  });
+});

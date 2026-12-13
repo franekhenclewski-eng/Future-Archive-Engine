@@ -649,6 +649,12 @@ export interface ScalpFixture {
   helmet: { object: string; inner: number[]; openBelowZ: number } | null;
   /** the skin as a radial surface (headCollidersFromSkin): grid size, first elevation (degrees), radii (m, 0.1 mm) */
   head: { center: V3; azimuths: number; elevations: number; elMinDeg: number; radius: number[] };
+  /**
+   * the upper body (skin and clothing) as a radial surface around a point inside the upper chest (hair/torso.ts
+   * torsoSurfaceFromBody of a body export; the hair's shoulder collider), same layout as `head`; absent in fixtures built
+   * without a body export
+   */
+  torso?: { center: V3; azimuths: number; elevations: number; elMinDeg: number; radius: number[]; source: string };
   /** the numbers measured on the full export when the fixture was built (for reports; tests recompute them) */
   measured: Record<string, number>;
 }
@@ -659,8 +665,11 @@ function every<T>(a: readonly T[], max: number): T[] {
   return Array.from({ length: max }, (_, k) => a[Math.floor(k * step)]);
 }
 
-/** A committed fixture from a head export: scalp mesh, landmarks, cranium and neck samples, card roots, helmet wall. */
-export function buildScalpFixture(ex: HeadExport, id: string, state = 'neutral'): ScalpFixture {
+/**
+ * A committed fixture from a head export: scalp mesh, landmarks, cranium and neck samples, card roots, helmet wall, and
+ * the torso surface when one is given (head frame, e.g. torsoSurfaceFromBody of the same character's body export).
+ */
+export function buildScalpFixture(ex: HeadExport, id: string, state = 'neutral', torso?: RadialSurface): ScalpFixture {
   const skin = headSkinFromExport(ex, state);
   const scalp = scalpFromSkin(skin);
   const lm = scalpLandmarks(skin);
@@ -708,6 +717,18 @@ export function buildScalpFixture(ex: HeadExport, id: string, state = 'neutral')
       elMinDeg: Math.round(cols.surface.elMin * DEG),
       radius: Array.from(cols.surface.radius, r4),
     },
+    ...(torso
+      ? {
+          torso: {
+            center: torso.center.map(r4) as V3,
+            azimuths: torso.azimuths,
+            elevations: torso.elevations,
+            elMinDeg: Math.round(torso.elMin * DEG),
+            radius: Array.from(torso.radius, r4),
+            source: torso.source,
+          },
+        }
+      : {}),
     measured,
   };
 }
@@ -740,6 +761,23 @@ export function fixtureHeadSurface(fx: ScalpFixture): RadialSurface {
     elMax: Math.PI / 2,
     radius: Float64Array.from(h.radius),
     source: `${fx.source}: head skin ray-cast from the cranium centre (fixture, 0.1 mm)`,
+  };
+}
+
+/** The torso surface stored in a fixture (the hair's shoulder collider), null in fixtures built without a body export. */
+export function fixtureTorsoSurface(fx: ScalpFixture): RadialSurface | null {
+  const t = fx.torso;
+  if (!t) return null;
+  return {
+    kind: 'radial',
+    id: 'torso',
+    center: [...t.center] as V3,
+    azimuths: t.azimuths,
+    elevations: t.elevations,
+    elMin: t.elMinDeg / DEG,
+    elMax: Math.PI / 2,
+    radius: Float64Array.from(t.radius),
+    source: `${t.source} (fixture, 0.1 mm)`,
   };
 }
 

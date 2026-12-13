@@ -9,8 +9,9 @@
  *   npm run detail -- check <name|export.json>… [--write <file>]
  *   npm run detail -- expressions [appearance.json…] [--head <name|export.json>]
  *   npm run detail -- fixture <full export.json> <out.json> mouth|face
- *   npm run detail -- scalp-fixture <full export.json> <out.json> [id]
+ *   npm run detail -- scalp-fixture <full export.json> <out.json> [id] [--torso <torso.json>]
  *   npm run detail -- bench [--repeat 5] [--write <file>]
+ *   npm run detail -- hair-body|hair-export|hair-plan|hair-colour|hair-sequence …   (src/cli/detail-hair.ts)
  *
  * head-export runs blender/head_export.py on a dressed character (opened read-only, nothing saved) and writes
  *             fae.character-detail.head-export/1 to output/_detail/head/<name>.json: posed head, eye, teeth, tongue,
@@ -29,9 +30,11 @@
  *             appearance.json under output/_characters. --head compares the axes with a head export's.
  * fixture     reduces a full head export to a test fixture (fixture.ts; tests/fixtures/character-detail/README-face.md).
  * scalp-fixture  the hair tests' scalp fixture of a full head export (hair/scalp.ts buildScalpFixture;
- *             tests/fixtures/character-detail/README-hair.md).
+ *             tests/fixtures/character-detail/README-hair.md); --torso adds the torso surface written by hair-body.
  * bench       shot-planning time, cache and determinism benchmark (detail-bench.ts); exits 1 if a plan is not
  *             repeatable.
+ * hair-*      the hair validation pipeline: body/torso export, groom and level export with measures, render plans
+ *             (rendered with `views`), LOD colour of renders and dynamics sequences; documented in detail-hair.ts.
  *
  * head-export and views write files, so they need a run mode (--mode, or FAE_CHARACTER_DETAIL); with the default
  * `disabled` nothing runs. iris, optics, check and expressions only read and print (check and iris write a report only
@@ -47,6 +50,7 @@ import { findBlender } from '../engines/cycles/index.js';
 import { characterSystem } from '../engines/character/index.js';
 import { readRgb } from '../lib/media/image.js';
 import { bench } from './detail-bench.js';
+import { hairBody, hairColour, hairExport, hairPlan, hairSequence, type HairCliContext } from './detail-hair.js';
 import {
   FIXTURE_PRESETS,
   IRIS_VERSION,
@@ -67,8 +71,10 @@ import {
   writeHeadFixture,
   MAKEHUMAN_EYE_WINDOWS,
   MAKEHUMAN_IRIS_RINGS,
+  torsoSurfaceFromFile,
   type DetailCheck,
   type FixturePreset,
+  type TorsoSurfaceFile,
 } from '../engines/character-detail/index.js';
 
 const SCRIPTS = path.join(paths.root, 'src', 'engines', 'character-detail', 'blender');
@@ -271,10 +277,18 @@ function fixture(c: Cli): void {
 
 function scalpFixture(c: Cli): void {
   const [from, to, id] = c.positional;
-  if (!from || !to) throw new Error('usage: scalp-fixture <full export.json> <out.json> [id]');
-  const fx = buildScalpFixture(readHeadExport(from), id ?? path.basename(from, '.json'));
+  if (!from || !to) throw new Error('usage: scalp-fixture <full export.json> <out.json> [id] [--torso <torso.json of hair-body>]');
+  const torso = c.options.get('torso');
+  const fx = buildScalpFixture(
+    readHeadExport(from),
+    id ?? path.basename(from, '.json'),
+    'neutral',
+    torso ? torsoSurfaceFromFile(JSON.parse(fs.readFileSync(torso, 'utf8')) as TorsoSurfaceFile) : undefined,
+  );
   fs.writeFileSync(to, JSON.stringify(fx) + '\n');
-  console.log(`${to}: ${(fs.statSync(to).size / 1024).toFixed(0)} KB, scalp ${fx.scalp.positions.length / 3} vertices, cards ${fx.cards ? 'yes' : 'no'}, helmet ${fx.helmet ? 'yes' : 'no'}`);
+  console.log(
+    `${to}: ${(fs.statSync(to).size / 1024).toFixed(0)} KB, scalp ${fx.scalp.positions.length / 3} vertices, cards ${fx.cards ? 'yes' : 'no'}, helmet ${fx.helmet ? 'yes' : 'no'}, torso ${fx.torso ? 'yes' : 'no'}`,
+  );
 }
 
 async function main(): Promise<void> {
@@ -288,11 +302,21 @@ async function main(): Promise<void> {
   if (cmd === 'expressions') return expressions(c);
   if (cmd === 'fixture') return fixture(c);
   if (cmd === 'scalp-fixture') return scalpFixture(c);
+  if (cmd?.startsWith('hair-')) {
+    const h: HairCliContext = { ...c, requireWritingMode: () => requireWritingMode(c), blendOf, blenderBin, runOnBlend, headFile };
+    if (cmd === 'hair-body') return hairBody(h);
+    if (cmd === 'hair-export') return hairExport(h);
+    if (cmd === 'hair-plan') return hairPlan(h);
+    if (cmd === 'hair-colour') return hairColour(h);
+    if (cmd === 'hair-sequence') return hairSequence(h);
+  }
   if (cmd === 'bench') {
     if (!(await bench({ repeat: Number(c.options.get('repeat') ?? 5), write: c.options.get('write') }))) process.exitCode = 1;
     return;
   }
-  console.log('usage: npm run detail -- head-export|views|iris|optics|check|expressions|fixture|scalp-fixture|bench … (see src/cli/detail.ts)');
+  console.log(
+    'usage: npm run detail -- head-export|views|iris|optics|check|expressions|fixture|scalp-fixture|bench|hair-body|hair-export|hair-plan|hair-colour|hair-sequence … (see src/cli/detail.ts)',
+  );
   if (cmd) process.exitCode = 1;
 }
 
