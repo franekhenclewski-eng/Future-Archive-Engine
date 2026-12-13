@@ -232,7 +232,11 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   (collision 1.4.1 keeps containment there; not reached on e2e-01), the collar exit on the eased child wall is up to
   about twice as steep as 1.3.0's at a point (1.4.0: up to 3.7×), and the hood is a container from the head surface,
   not a garment's inner surface. `HOOD_CLEARANCE` is a radial clearance; the nearest wall distance is smaller (21.5 mm
-  on e2e-01).
+  on e2e-01 with collision 1.4.1, 26.6 mm with 1.5.0). Since collision 1.5.0 the hood's wall below the head is
+  continuous (one drape row for every azimuth instead of a staircase of columns; the sides are 20–22 mm wider 60–100 mm
+  below the head joint), and long hair held still in the body-aware fixture hood comes to rest at all 9 measured head
+  poses; a braid held pitched −20° / −30° or rolled 30° there still does not (up to 69 µm a frame, unchanged), and on
+  e2e-01 long hair worn in the hood from frame 0 still creeps about 6–11 µm a frame.
 - **Hood worn on a still head does not come to rest (CLI e2e-01).** With the hood worn from frame 0 and the head level
   and still (e2e-01 export, 400 guides, the CLI's surface hood with points and body, shoulders carried), the settled
   start's pre-roll never converges and the guides keep moving: long hair 0.68 mm a frame with dynamics 1.6.0, 0.27 mm
@@ -256,8 +260,11 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   without `body` over shoulders that stay while the head tilts, a braid pitched −20° (0.39 mm a frame; 1.6.0 1.03 mm,
   round R 0.13 mm), pitched −30° or rolled 30° (31 / 44 µm) and a ponytail pitched −20° (0.90 mm a frame, a tip point
   in a 3-frame cycle where that hood's wall passes through the still shoulder; 1.6.0 0.99 mm, round R a 0.99 mm step
-  into frame 0 and then at most 6 µm a frame). The ponytail and the −20° braid there are worse since round R2. A
-  smoother lower wall (collision) or a contact model would be needed; neither is attempted here. Round R2 brought to
+  into frame 0 and then at most 6 µm a frame). The ponytail and the −20° braid there are worse since round R2. Round S
+  made the lower wall continuous (collision 1.5.0; above): on e2e-01 long hair then moves at most 0.022 mm a frame
+  (still creeping about 6–11 µm a frame, pre-roll not converged), the afro is unchanged (3.66 / 3.55 mm a frame at the
+  same point, which is not on the lower wall; not traced), and the braid cases are unchanged; a contact model is not
+  attempted. Round R2 brought to
   rest long hair grown against the neck in the body-aware hood rolled ±30° (since 1.5.0 up to 14.7 mm a frame; a point
   whose rest pull was skipped got gravity relative to the rest) and long hair pitched −20° in the hood without `body`
   over still shoulders (0.26 mm a frame with round R, 0.52 mm with 1.6.0); the CLI's surface hood rests on the body,

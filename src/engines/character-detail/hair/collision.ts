@@ -16,8 +16,9 @@
  * - helmet container: ellipsoid through the inner surface of the exported Eq_helmet_shell (vertices whose normal
  *   points towards the head), open below the shell's lowest point (helmetContainerFromShell);
  * - hood container (hoodContainerFromSurface, 1.1.0): the radial head surface grown by HOOD_CLEARANCE (estimate) and
- *   closed over its hollows, continued straight down below the head to the collar (1.2.0: and over the torso it is
- *   given, the clearance outside it), open at the face and below the collar: never tighter than the head. hoodContainer (1.0.0, the analytic fallback) is the head ellipsoid grown by the
+ *   closed over its hollows, continued straight down below the head to the collar (1.5.0: from one drape row for every
+ *   azimuth, so the wall below the head has no steps; 1.2.0: and over the torso it is given, the clearance outside it),
+ *   open at the face and below the collar: never tighter than the head. hoodContainer (1.0.0, the analytic fallback) is the head ellipsoid grown by the
  *   clearance; it is tighter than the head where the skin stands out of the ellipsoid and closes under the chin, so
  *   it pulled hanging hair up into a bob. Measured on e2e-01 (head skin points against the container): ellipsoid hood
  *   min clearance −30.7 mm, 162 of 2028 points outside; surface hood +28.8 mm, none of 2014 outside.
@@ -55,8 +56,19 @@ import type { Collider, RigidFrame, V3 } from '../contracts.js';
  * straight way through that gap left results outside (a test sphere that does not reach its opening: 5 855 of 200 000
  * seeded points, up to 30.7 mm). Where a container does not reach its opening no result can be both continuous and
  * inside it. The fallback is not reached on the e2e-01 hoods (round Q2 samples).
+ * 1.5.0: the wall of hoodContainerFromSurface below the head is continuous. 1.1.0–1.4.1 dropped each azimuth column
+ * straight down from its own lowest head row; on e2e-01 that row is −45° at the back and −60° at the sides, so the
+ * wall stepped up to 7.5 mm between columns 5° apart and its normal turned up to 71.5° inside one grid cell. Now every
+ * column falls from one drape row (the lowest row the head reaches at every azimuth, −45° on the e2e heads) and keeps
+ * the largest horizontal distance of the head rows above it and below it, so the wall is never inside 1.4.1's and
+ * never below the head plus the clearance (e2e-01: the sides 20–22 mm wider 60–100 mm below the head joint; per 1° of
+ * azimuth at most 0.75 mm against 2.63, largest turn inside a cell below −40° 16.7° against 71.5°). The raises for
+ * `over` and `points` taper over the grid points around them (raiseSmoothly: the need spread by a 3 × 3 maximum, then
+ * a 3 × 3 mean, never less than a point's own need) instead of lifting single grid points. Every other container (the ellipsoid
+ * hoodContainer, the helmet, the head surface, the solids) and every projection onto a given container are
+ * bit-identical to 1.4.1.
  */
-export const COLLISION_VERSION = '1.4.1';
+export const COLLISION_VERSION = '1.5.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Small vector helpers (local, so the module has no renderer or engine dependency)
@@ -954,8 +966,9 @@ export const hoodOpening = (faceFrontY: number): { normal: V3; offset: number } 
 
 /**
  * Shape rules of the hood from the head surface (estimates): the grid continues below the head surface down to
- * `elMinDeg`; below the lowest head row of an azimuth the hood falls straight down (constant horizontal distance from the
- * centre, at most `maxRadius`); `closePasses` passes of a 3 × 3 maximum then mean close the hollows of the skin (behind
+ * `elMinDeg`; below the drape row (1.5.0: the lowest grid row at which every azimuth has head data; 1.4.1: each
+ * azimuth's own lowest head row) the hood falls straight down (constant horizontal distance from the centre, at most
+ * `maxRadius`); `closePasses` passes of a 3 × 3 maximum then mean close the hollows of the skin (behind
  * the ears, the nape) the way cloth bridges them. With the body given (1.2.0), the hood rests on it: its collar is
  * lifted to the highest point where its wall comes within `bodyGap` of a body solid (the wall falls straight down, and
  * with the fixed HOOD_COLLAR_DROP it went 55 mm into the e2e-01 shoulders: hair between the wall and the shoulders had
@@ -983,16 +996,18 @@ export function rayExit(origin: V3, d: V3, solids: readonly HairCollider[], minZ
 
 /**
  * Hood from the radial head surface: per direction the head radius + HOOD_CLEARANCE, its hollows closed
- * (HOOD_SURFACE), continued straight down below the head to the collar and, with `over` (the neck, the torso), never
- * closer than the clearance outside those solids above the collar (it lies on the shoulders and the upper back); open
- * below the collar and at the face. Never tighter than the head surface: at every grid point the hood radius is at
+ * (HOOD_SURFACE), draped straight down below the head to the collar (1.5.0: from the lowest row at which every azimuth
+ * has head data, never inside a head row below it; continuous across azimuth) and, with `over` (the neck, the torso),
+ * never closer than the clearance outside those solids above the collar (it lies on the shoulders and the upper back);
+ * open below the collar and at the face. Never tighter than the head surface: at every grid point the hood radius is at
  * least the head radius + the clearance, and both are interpolated with the same weights. The real skin is not the head
  * surface between its grid points: ears and other ridges stand out of the bilinear surface (e2e-01: skin up to 9.7 mm
  * out at the ears), so a hood built from the surface alone kept 28.8 mm, not 30 mm, from the head skin. `points` (head
  * frame, flat xyz: the head skin and the hair roots) closes that: wherever one of them is nearer the hood than the
  * clearance, the four grid points around its direction are raised by the shortfall (bilinear weights sum to 1, so the
- * hood radius there rises by at least as much), and every given point in the hood's constrained part keeps at least
- * the clearance. Order: `over`, then `points`, then `body` (the collar). `radii` is the inscribed sphere (see
+ * hood radius there rises by at least as much; 1.5.0: the raise tapers over the cells around them, raiseSmoothly), and
+ * every given point in the hood's constrained part keeps at least the clearance. Order: the drape, `over`, then
+ * `points`, then `body` (the collar). `radii` is the inscribed sphere (see
  * EquipmentContainer.surface).
  */
 export function hoodContainerFromSurface(
@@ -1039,7 +1054,16 @@ export function hoodContainerFromSurface(
     for (let k = 0; k < A * E; k++) if (R[k] > 0) R[k] = Math.max(R[k], closed[k]);
   }
   poleRowsUniform(R, A, E, elOf);
-  // below the lowest radius of each azimuth: straight down (horizontal distance kept), at most maxRadius
+  // below the head (1.5.0): the drape. Every azimuth with head data falls straight down from the drape row, the highest
+  // of the azimuths' lowest head rows (e2e-01: −45°), with the largest horizontal distance it has met on the
+  // way down (the drape row's, or a head row below it that stands out further), at most maxRadius. 1.4.1 fell from each
+  // azimuth's own lowest head row: those rows are 5–20° apart between neighbouring azimuths (the head ends at −45° at
+  // the back and tucks in under the jaw down to −60° at the sides), so the wall below the head stepped by up to 7.5 mm
+  // between grid columns 5° apart and its normal turned by up to 71.5° inside one cell (e2e-01; hair resting there went
+  // into a stick/slip cycle and a still hooded head never came to rest). Never inside 1.4.1's wall: each place is at
+  // least that column's own lowest head row's horizontal distance (which 1.4.1 kept) and at least the head + clearance
+  // at every head grid point.
+  const lowest: number[] = [];
   for (let i = 0; i < A; i++) {
     let j0 = -1;
     for (let j = 0; j < E; j++)
@@ -1047,15 +1071,25 @@ export function hoodContainerFromSurface(
         j0 = j;
         break;
       }
-    if (j0 < 0) continue;
-    const rho = R[j0 * A + i] * Math.cos(elOf(j0));
-    for (let j = 0; j < j0; j++) R[j * A + i] = Math.min(HOOD_SURFACE.maxRadius, rho / Math.max(1e-6, Math.cos(elOf(j))));
+    lowest.push(j0);
+  }
+  const drapeRow = Math.max(-1, ...lowest);
+  for (let i = 0; i < A; i++) {
+    if (lowest[i] < 0) continue;
+    let rho = R[drapeRow * A + i] * Math.cos(elOf(drapeRow));
+    for (let j = drapeRow - 1; j >= 0; j--) {
+      const k = j * A + i;
+      if (R[k] > 0) rho = Math.max(rho, R[k] * Math.cos(elOf(j)));
+      R[k] = Math.min(HOOD_SURFACE.maxRadius, rho / Math.max(1e-6, Math.cos(elOf(j))));
+    }
   }
   // over the body (1.2.0): where a ray from the centre leaves a solid of `over` above the collar, the hood is the
   // clearance beyond that point (straight down from the head it cut into the shoulders and the upper back, and the hair
-  // between them was pushed out through the hood by the body: dark patches on the drawn hood at the nape)
+  // between them was pushed out through the hood by the body: dark patches on the drawn hood at the nape). 1.5.0: the
+  // lifts are spread with the closing kernel (raiseSmoothly); 1.4.1 lifted single grid points.
   let lifted = 0;
-  if (opts.over?.length)
+  if (opts.over?.length) {
+    const need = new Float64Array(A * E);
     for (let j = 0; j < E; j++)
       for (let i = 0; i < A; i++) {
         const k = j * A + i;
@@ -1065,10 +1099,12 @@ export function hoodContainerFromSurface(
         const d: V3 = [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
         const exit = rayExit(head.center, d, opts.over, -HOOD_COLLAR_DROP.value, HOOD_SURFACE.maxRadius);
         if (exit > 0 && exit + g > R[k]) {
-          R[k] = Math.min(HOOD_SURFACE.maxRadius, exit + g);
+          need[k] = Math.min(HOOD_SURFACE.maxRadius, exit + g) - R[k];
           lifted++;
         }
       }
+    if (lifted) raiseSmoothly(R, need, A, E);
+  }
   const surface: RadialSurface = {
     kind: 'radial',
     id: `${opts.id ?? 'hood'}-surface`,
@@ -1079,7 +1115,8 @@ export function hoodContainerFromSurface(
     elMax: head.elMax,
     radius: R,
     source:
-      `${head.id} radial surface + ${g * 1000} mm, hollows closed, straight down below the head` + (opts.over?.length ? `, over ${opts.over.map((c) => c.id).join(', ')} (${lifted} directions)` : ''),
+      `${head.id} radial surface + ${g * 1000} mm, hollows closed, draped straight down below ${drapeRow >= 0 ? Math.round((elOf(drapeRow) * 180) / Math.PI) : 0}°` +
+      (opts.over?.length ? `, over ${opts.over.map((c) => c.id).join(', ')} (${lifted} directions)` : ''),
   };
   const hood: EquipmentContainer = {
     kind: 'container',
@@ -1096,9 +1133,11 @@ export function hoodContainerFromSurface(
   if (opts.points && opts.points.length) {
     // the clearance at the given skin and root points: per grid point the largest shortfall of a point whose
     // interpolation uses it, added once (one pass suffices: raising every grid point a direction uses by at least s
-    // raises its bilinear radius by at least s, and no radius falls)
+    // raises its bilinear radius by at least s, and no radius falls). 1.5.0: spread with the closing kernel
+    // (raiseSmoothly; every grid point still rises by at least its own shortfall); 1.4.1 raised the four grid points
+    // of a cell alone, a bump of one cell
     const P = opts.points;
-    const add = new Float64Array(A * E);
+    const need = new Float64Array(A * E);
     for (let i = 0; i + 2 < P.length; i += 3) {
       const p: V3 = [P[i], P[i + 1], P[i + 2]];
       if (!constrainedByContainer(hood, p)) continue;
@@ -1107,13 +1146,9 @@ export function hoodContainerFromSurface(
       if (!(Rh > 0)) continue;
       const short = g - (Rh - len(d));
       if (!(short > 0)) continue;
-      for (const [k, w] of radialCorners(surface, d)) if (w > 0 && R[k] > 0) add[k] = Math.max(add[k], short + 1e-7);
+      for (const [k, w] of radialCorners(surface, d)) if (w > 0 && R[k] > 0) need[k] = Math.max(need[k], short + 1e-7);
     }
-    for (let k = 0; k < A * E; k++)
-      if (add[k] > 0) {
-        R[k] += add[k];
-        raised++;
-      }
+    raised = raiseSmoothly(R, need, A, E);
     poleRowsUniform(R, A, E, elOf);
     if (raised) surface.source += `, raised at ${raised} grid points to keep the clearance at ${P.length / 3} skin and root points`;
   }
@@ -1163,6 +1198,45 @@ function poleRowsUniform(R: Float64Array, A: number, E: number, elOf: (j: number
     for (let i = 0; i < A; i++) top = Math.max(top, R[j * A + i]);
     if (top > 0) for (let i = 0; i < A; i++) if (R[j * A + i] > 0) R[j * A + i] = top;
   }
+}
+
+/**
+ * Raises a hood's grid radii R by `need` (m per grid point, 0: none) spread with the closing kernel of the hollows: a
+ * 3 × 3 maximum, then a 3 × 3 mean, over the grid points with a radius (azimuth wraps) (1.5.0). Every grid point rises
+ * by at least its own need (each value the mean takes at a grid point is the maximum over a 3 × 3 block that contains
+ * it), and a raise of one cell tapers over the two cells around it instead of stepping at its edges. The spread part
+ * keeps a radius at most HOOD_SURFACE.maxRadius; its own need is always added. Returns the number of grid points raised.
+ */
+function raiseSmoothly(R: Float64Array, need: Float64Array, A: number, E: number): number {
+  const near = (src: Float64Array, f: (vals: number[]) => number): Float64Array => {
+    const out = new Float64Array(A * E);
+    for (let j = 0; j < E; j++)
+      for (let i = 0; i < A; i++) {
+        if (!(R[j * A + i] > 0)) continue;
+        const vals: number[] = [];
+        for (let dj = -1; dj <= 1; dj++)
+          for (let di = -1; di <= 1; di++) {
+            const jj = j + dj;
+            if (jj < 0 || jj >= E) continue;
+            const k = jj * A + ((i + di + A) % A);
+            if (R[k] > 0) vals.push(src[k]);
+          }
+        out[j * A + i] = f(vals);
+      }
+    return out;
+  };
+  const spread = near(
+    near(need, (v) => Math.max(...v)),
+    (v) => v.reduce((a, b) => a + b, 0) / v.length,
+  );
+  let raised = 0;
+  for (let k = 0; k < A * E; k++) {
+    const a = Math.max(spread[k], need[k]);
+    if (!(a > 0 && R[k] > 0)) continue;
+    R[k] = Math.max(R[k] + need[k], Math.min(HOOD_SURFACE.maxRadius, R[k] + a));
+    raised++;
+  }
+  return raised;
 }
 
 /** The four grid points (index into `radius`) radialRadius interpolates in direction d, with their bilinear weights. */

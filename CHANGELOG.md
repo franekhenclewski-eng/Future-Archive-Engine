@@ -255,6 +255,32 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   30–69 µm a frame; 400 guides: also level, pitched −10° and rolled −30°, up to about 1 mm a frame), the braid and
   ponytail in the plain hood over still shoulders, the CLI's e2e-01 hood on a still head, the CLI head-turn with the
   defaults (f49 7.4 mm a frame), and the `ftlVelocity` 0.8 regression above.
+- Hair round S, the hood's wall below the head (validation only): collision 1.5.0. `hoodContainerFromSurface` dropped
+  each azimuth column straight down from its own lowest head row (e2e-01: −45° at the back, −60° at the sides), so the
+  wall below the head was a staircase: up to 7.45 mm between columns 5° apart (2.63 mm per degree), the normal turning
+  up to 71.5° inside one grid cell; long hair resting on a step cycled stick/slip with hair dynamics 1.6.0. Now every
+  column falls from one drape row (the lowest row the head reaches at every azimuth, −45° on the e2e heads) and keeps
+  the largest horizontal distance of the head rows above and below it: never inside 1.4.1's wall, never below the head
+  plus the clearance. The raises for `over` and `points` taper over the grid points around them (`raiseSmoothly`)
+  instead of lifting single grid points. e2e-01 CLI hood: 0.75 mm per degree of azimuth, largest turn inside a cell
+  below −40° 16.7° (whole hood 21.6°, beside the ear); radial clearance at the 2 014 skin points 30.0 mm (28.8 mm
+  without `points`), 0 outside; nearest wall 26.6 mm (21.5); collar on the shoulders and neck at −100.3 mm (−101.7); the
+  sides 20–22 mm wider 60–100 mm below the head joint. Smoothed column distances and a Laplace fill were tried and
+  dropped (64° and 61.5°). Every other container and every projection onto a given container are bit-identical to 1.4.1;
+  hair dynamics output without a hood, in a helmet or in the ellipsoid hood is bit-identical; the content key changes
+  with the version. Open exits keep 0 outside (24 000 seeded points; sweeps 1.467 mm per 0.1 mm step against 1.405,
+  widened 1.588 / 1.324 against 1.834 / 1.798). Still hood, fixture (100 guides, 7 styles × 9 head poses, body-aware
+  hood, shoulders carried) with dynamics 1.6.0: 6 → 3 cases not at rest (every long case now at rest; the three braid
+  cases unchanged, up to 69.3 µm a frame); with round R's dynamics 1.7.0 both collision versions bring the same 60 of 63
+  to rest. e2e-01 still hood (400 guides): long 0.682 → 0.022 mm a frame at most (still about 6–11 µm a frame, pre-roll
+  not converged), afro unchanged (3.66 mm at f24, the same point). Hood up on e2e-01 (dynamics 1.6.0): long guides at
+  most 4.07 mm a frame (14.38), children 11.25 mm (22.81), child points over 5 mm at most 119 (1 847), points outside
+  the hood f10 23 412 (51 793) and 0 from f22 (f23); f10 children 2.77 mm (0.52, worse); afro about the same (guides
+  after the transition up to 1.1 mm more in some frames). With dynamics 1.7.0 the 1.5.0 hood-up runs match the 1.6.0
+  ones to 0.12 mm (long guides; children identical) and 0.33 mm (afro). Tests: wall continuity and raise taper
+  (`character-detail-hair-surfaces`) and a long-hair static start in the body-aware hood
+  (`character-detail-hair-hood-rest`), all failing on 1.4.1; two dynamics tests take the wider hood (documented 1.4.1
+  values) (docs/character-detail/VISUAL_VALIDATION.md, round S).
 - Hair look, round M (validation renders only): the curled-hair envelope is capped at its free edge above the ear top
   only (`envelopeCapRegion`; representations 1.5.0), so the afro L3 comes down the sides where L0 hangs over the ears
   (afro IoU against L0 at 480 px 0.716 / 0.798 / 0.705 → 0.732 / 0.816 / 0.732 front / profile / three-quarter;

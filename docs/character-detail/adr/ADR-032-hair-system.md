@@ -207,6 +207,17 @@ contract 2.2.0). Evidence: [VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#hair) 
   is inside the wall); the face fallback keeps containment and jumps once across the gap, since there no result can
   be both continuous and inside. A polyline arc length was tried and dropped (8× slower, cannot keep 1.4.0's results
   where K0 is inside the wall). The transition regressions against 1.3.0 on e2e-01 long do not shrink.
+- **Round S, amendment (collision 1.5.0).** `hoodContainerFromSurface` dropped each azimuth column straight down from
+  its own lowest head row (on e2e-01 −45° at the back, −60° at the sides), so the wall below the head stepped up to
+  7.5 mm between columns 5° apart and its normal turned up to 71.5° inside one grid cell; long hair resting on such a
+  step with the head pitched −20° cycled stick/slip with hair dynamics 1.6.0 and never came to rest. Decision: every
+  column falls from one drape row (the lowest row the head reaches at every azimuth) and keeps the largest horizontal
+  distance of the head rows above and below, so the wall is never inside 1.4.1's and never below the head plus the
+  clearance; the raises for `over` and `points` taper over the grid points around them (`raiseSmoothly`). The sides
+  of the e2e-01 hood are 20–22 mm wider 60–100 mm below the head joint; the collar rests 1.4 mm higher (−100.3 mm).
+  Smoothing each column's distance and a Laplace fill were tried and dropped (largest cell turn 64° and 61.5°). Every other
+  container and every projection onto a given container are bit-identical to 1.4.1; the dynamics content key changes
+  with the version. A garment's own inner surface would still be better.
 - **Still open.** Long-hair tips in the neck turn with the defaults; the hood jolt segment error at 400 guides; child
   motion during the hood-up transition; strands below the open collar; afro L3 shape (IoU against L0 about 0.73–0.82,
   target 0.9) and shingle-like cards; production hair stays the catalogue cards.
