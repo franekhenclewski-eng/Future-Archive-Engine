@@ -527,7 +527,26 @@ describe('hood from the head surface (round B2)', () => {
     }
     // a 0.1 mm step of the point: the result moves continuously (1.2.0: 31.0 mm)
     expect(worst).toBeLessThan(0.002);
-    console.info(`HAIR-MEASURE ${JSON.stringify({ test: 'open-corner', collarWorstMm: worst * 1000 })}`);
+    // the same at the brim of the face opening (the afro's front: 2.5–9.5 mm flips a frame on e2e-01 with the collar
+    // fixed): points behind the opening's plane rising out through the wall above the forehead
+    const o = hood.opening!;
+    let brim = 0;
+    for (const x of [-0.03, 0, 0.03])
+      for (const behind of [0.004, 0.008, 0.015]) {
+        const y = -o.offset + behind;
+        let z = hood.center[2];
+        while (penetration(hood, [x, y, z]) <= 0 && z < hood.center[2] + 0.4) z += 0.0001;
+        let prev: number[] | null = null;
+        for (let k = 0; k <= 400; k++) {
+          const P = [x, y, z + k * step];
+          projectInPlace(P, 0, hood, COLLISION_MARGIN);
+          expect(containerHolds(hood, P, 1e-9)).toBe(true);
+          if (prev) brim = Math.max(brim, Math.hypot(P[0] - prev[0], P[1] - prev[1], P[2] - prev[2]));
+          prev = P;
+        }
+      }
+    console.info(`HAIR-MEASURE ${JSON.stringify({ test: 'open-corner', collarWorstMm: worst * 1000, brimWorstMm: brim * 1000 })}`);
+    expect(brim).toBeLessThan(0.002);
   });
 
   it('is one surface at the pole: the top row has one radius and the normal next to the pole is the ray (collision 1.2.0)', () => {

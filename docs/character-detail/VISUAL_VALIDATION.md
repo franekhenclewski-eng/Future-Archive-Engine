@@ -341,8 +341,8 @@ relative texture paths fail and skin and shirt render magenta (seen in a first r
 
 ### Round M: hood collar, collision 1.3.0
 
-Collision 1.3.0 makes a container's open exit continuous at the collar corner (OPEN_CORNER, openCornerExit; the face
-opening keeps 1.2.0's nearer-of-two). Same scenario as round G integration (e2e-01, hood up at f10, eased over 15
+Collision 1.3.0 makes a container's open exits continuous at the collar and at the brim of the face opening
+(OPEN_CORNER, openCornerExit). Same scenario as round G integration (e2e-01, hood up at f10, eased over 15
 frames, head still), L0 strands of `hair-sequence --frames 9..39` (output/_roundM-hood/before at 17766b9,
 output/_roundM-hood/after), per-frame motion of the L0 points (`flip.mjs`, round G):
 
@@ -361,13 +361,20 @@ a frame while their guides move 2–14 mm (f13–f16 worse than before). A per-c
 its own guides' distance outside instead of the farthest guide of the groom) was tried and dropped: no better on
 e2e-01 and worse on the test fixture (largest child step 21.7 against 21.4 mm).
 
-Afro, same scenario: after the transition (f25–f39) 1–3 child points still flip 2.5–9.5 mm a frame (before 0.3–12.8
-mm, 1–3 points); f23–f24 is the guides' own 26.5–27.4 mm step (hair dynamics, not the children). Diagnosed (scratch
-diag.mts, f29–f36): the flipping points are at the top front of the head, 0.6–4.4 mm outside the wall and 1.6–5.3 mm
-behind the face opening's plane, raw positions moving ≤ 0.4 mm: the same nearer-of-two choice at the brim of the face
-opening, which 1.3.0 leaves as it was (the path through the rim used at the collar leaves the hood there: going
-forward from the wall above the forehead is outside it; a ray marched from the point jumped 3 → 14.5 mm where the hood
-flares). Not fixed.
+Afro, same scenario. With only the collar made continuous (first pass) 1–3 child points still flipped 2.5–9.5 mm a
+frame after the transition; diagnosed (scratch diag.mts, f29–f36): they sat at the top front of the head, 0.6–4.4 mm
+outside the wall and 1.6–5.3 mm behind the face opening's plane, raw positions moving ≤ 0.4 mm: the same nearer-of-two
+at the brim of the face opening. With the brim path too (output/_roundM-hood/after2; long is byte-identical there):
+
+| frame | afro guide max | afro child max before → after (mm) | child pts > 5 mm before → after |
+| --- | --- | --- | --- |
+| f10–f16 | 0.7–6.1 | 1.1–9.1 → 1.1–7.1 | 0–29 → 0–35 |
+| f17–f22 | 1.5–7.2 | 4.0–7.8 → 3.2–6.5 | 0–154 → 0–154 |
+| f23–f24 | 26.5 / 27.4 | 25.8 / 26.7 → 25.8 / 27.0 (the guides' own step, hair dynamics) | — |
+| f25 | 2.94 | 10.8 → 3.6 | 24 → 0 |
+| f26–f39 | 0.21–1.95 | 0.3–12.8 → 0.21–1.91 (the guides' motion) | 0–7 → 0 |
+
+Clipping: 0 points outside the hood from f24, as before.
 
 `docs/character-detail/hair-roundM-hood-sequence.jpg`: the after run, long, L0 with the drawn hood container, back
 three-quarter (azimuth 130°), 320 px, 8 samples, frames 9, 11, 13, 16, 19, 22, 25, 33 (the round G plan with the new
