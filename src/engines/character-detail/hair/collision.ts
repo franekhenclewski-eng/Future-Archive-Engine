@@ -15,12 +15,20 @@
  *   head); the radius is an estimate (SHOULDER_RADIUS), the head export has no shoulder skin;
  * - helmet container: ellipsoid through the inner surface of the exported Eq_helmet_shell (vertices whose normal
  *   points towards the head), open below the shell's lowest point (helmetContainerFromShell);
- * - hood container: the head ellipsoid grown by HOOD_CLEARANCE (estimate), open at the face and below the collar.
+ * - hood container (hoodContainerFromSurface, 1.1.0): the radial head surface grown by HOOD_CLEARANCE (estimate) and
+ *   closed over its hollows, continued straight down below the head to the collar, open at the face and below the
+ *   collar: never tighter than the head. hoodContainer (1.0.0, the analytic fallback) is the head ellipsoid grown by the
+ *   clearance; it is tighter than the head where the skin stands out of the ellipsoid and closes under the chin, so
+ *   it pulled hanging hair up into a bob. Measured on e2e-01 (head skin points against the container): ellipsoid hood
+ *   min clearance −30.7 mm, 162 of 2028 points outside; surface hood +28.8 mm, none of 2014 outside.
  *
- * Projection is radial for ellipsoids (along the ray from the centre: not the closest surface point, but continuous and
- * deterministic) and to the closest point for spheres and capsules.
+ * Projection is radial for ellipsoids and radial containers (along the ray from the centre: not the closest surface
+ * point, but continuous and deterministic) and to the closest point for spheres and capsules.
  */
 import type { Collider, RigidFrame, V3 } from '../contracts.js';
+
+/** 1.1.0: radial containers (EquipmentContainer.surface), hoodContainerFromSurface, containerMesh, containerClearance, touches. */
+export const COLLISION_VERSION = '1.1.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Small vector helpers (local, so the module has no renderer or engine dependency)
@@ -148,6 +156,13 @@ export type ContainerCollider = Extract<Collider, { kind: 'container' }>;
 export interface EquipmentContainer extends ContainerCollider {
   item: 'helmet' | 'hood';
   opening?: { normal: V3; offset: number };
+  /**
+   * A radial container (1.1.0): its surface is this radial surface around `center` instead of the ellipsoid of `radii`;
+   * `radii` is then the inscribed sphere [r, r, r] (every point nearer `center` than r is inside, whatever its
+   * direction), which is all a caller that only knows ellipsoids may use it for. Directions where the surface has no
+   * radius constrain nothing.
+   */
+  surface?: RadialSurface;
   /** where the numbers come from */
   source: string;
 }
@@ -179,6 +194,12 @@ export type HairCollider = Collider | EquipmentContainer | RadialSurface;
 /** Inside a container (or in its open part, which constrains nothing), with a tolerance (m). */
 export function containerHolds(c: ContainerCollider | EquipmentContainer, p: ArrayLike<number>, tolerance = 0): boolean {
   if (!constrainedByContainer(c, p)) return true;
+  const surface = (c as EquipmentContainer).surface;
+  if (surface) {
+    const d = sub(p, c.center);
+    const R = radialRadius(surface, d);
+    return !(R > 0) || len(d) - R <= tolerance;
+  }
   const rho = ellipsoidRho(c, p);
   if (rho <= 1) return true;
   return len(sub(p, c.center)) * (1 - 1 / rho) <= tolerance;
@@ -214,10 +235,26 @@ export function penetration(c: HairCollider, p: ArrayLike<number>): number {
     }
     case 'container': {
       if (!constrainedByContainer(c, p)) return 0;
+      const surface = (c as EquipmentContainer).surface;
+      if (surface) {
+        const d = sub(p, c.center);
+        const R = radialRadius(surface, d);
+        return R > 0 ? Math.max(0, len(d) - R) : 0;
+      }
       const rho = ellipsoidRho(c, p);
       return rho > 1 ? len(sub(p, c.center)) * (1 - 1 / rho) : 0;
     }
   }
+}
+
+/**
+ * A point inside a solid collider or within `within` of its surface. False where a radial surface has no data (its
+ * penetration is 0 there, which a test `penetration > −within` read as touching: every point above a torso surface's
+ * band counted as resting on the body).
+ */
+export function touches(c: HairCollider, p: ArrayLike<number>, within: number): boolean {
+  if (c.kind === 'radial' && !(radialRadius(c, sub(p, c.center)) > 0)) return false;
+  return penetration(c, p) > -within;
 }
 
 /** Inside a solid collider by more than `tolerance` (containers: outside their constrained part by more than it). */
@@ -302,6 +339,17 @@ export function projectInPlace(P: { [k: number]: number; length: number }, i: nu
       const dx = x - c.center[0],
         dy = y - c.center[1],
         dz = z - c.center[2];
+      const surface = (c as EquipmentContainer).surface;
+      if (surface) {
+        const r = Math.hypot(dx, dy, dz);
+        const R = radialRadius(surface, [dx, dy, dz]);
+        if (!(R > 0) || r <= R - margin) return false;
+        const k = Math.max(0, R - margin) / r;
+        P[o] = c.center[0] + dx * k;
+        P[o + 1] = c.center[1] + dy * k;
+        P[o + 2] = c.center[2] + dz * k;
+        return true;
+      }
       const rho = Math.hypot(dx / (c.radii[0] - margin), dy / (c.radii[1] - margin), dz / (c.radii[2] - margin));
       if (rho <= 1) return false;
       P[o] = c.center[0] + dx / rho;
@@ -580,7 +628,11 @@ export function helmetContainerFromShell(P: ArrayLike<number>, tris: ArrayLike<n
   };
 }
 
-/** Hood: the head ellipsoid grown by the clearance, open below the collar and at the face (in front of the brows). */
+/**
+ * Hood (analytic fallback, 1.0.0): the head ellipsoid grown by the clearance, open below the collar and at the face (in
+ * front of the brows). Tighter than the head where the skin stands out of the ellipsoid, and closed under the chin;
+ * prefer hoodContainerFromSurface when the head surface is known.
+ */
 export function hoodContainer(head: Ellipsoid, faceFrontY: number, id = 'hood'): EquipmentContainer {
   const g = HOOD_CLEARANCE.value;
   return {
@@ -590,10 +642,227 @@ export function hoodContainer(head: Ellipsoid, faceFrontY: number, id = 'hood'):
     center: head.center,
     radii: [head.radii[0] + g, head.radii[1] + g, head.radii[2] + g],
     openBelowZ: -HOOD_COLLAR_DROP.value,
-    // the face opening: everything in front of the plane 25 mm behind the brows' front (the character faces −y)
-    opening: { normal: [0, -1, 0], offset: -(faceFrontY + 0.025) },
+    opening: hoodOpening(faceFrontY),
     source: `head ellipsoid + ${g * 1000} mm (${HOOD_CLEARANCE.source}), open below ${HOOD_COLLAR_DROP.value * 1000} mm (${HOOD_COLLAR_DROP.source}) and at the face`,
   };
+}
+
+/** The face opening of a hood: everything in front of the plane 25 mm behind the brows' front (the character faces −y). */
+export const hoodOpening = (faceFrontY: number): { normal: V3; offset: number } => ({ normal: [0, -1, 0], offset: -(faceFrontY + 0.025) });
+
+/**
+ * Shape rules of the hood from the head surface (estimates): the grid continues below the head surface down to
+ * `elMinDeg`; below the lowest head row of an azimuth the hood falls straight down (constant horizontal distance from the
+ * centre, at most `maxRadius`); `closePasses` passes of a 3 × 3 maximum then mean close the hollows of the skin (behind
+ * the ears, the nape) the way cloth bridges them.
+ */
+export const HOOD_SURFACE = { elMinDeg: -85, maxRadius: 0.4, closePasses: 1 } as const;
+
+/**
+ * Hood from the radial head surface: per direction the head radius + HOOD_CLEARANCE, its hollows closed
+ * (HOOD_SURFACE), continued straight down below the head to the collar; open below the collar and at the face. Never
+ * tighter than the head: at every grid point the hood radius is at least the head radius + the clearance, and both are
+ * interpolated with the same weights. `radii` is the inscribed sphere (see EquipmentContainer.surface).
+ */
+export function hoodContainerFromSurface(head: RadialSurface, faceFrontY: number, opts: { clearance?: number; id?: string } = {}): EquipmentContainer {
+  const g = opts.clearance ?? HOOD_CLEARANCE.value;
+  const A = head.azimuths;
+  const step = (head.elMax - head.elMin) / (head.elevations - 1);
+  const extra = Math.max(0, Math.floor((head.elMin - (HOOD_SURFACE.elMinDeg * Math.PI) / 180) / step + 1e-9));
+  const E = head.elevations + extra;
+  const elMin = head.elMin - extra * step;
+  const elOf = (j: number): number => elMin + j * step;
+  const R = new Float64Array(A * E);
+  for (let j = 0; j < head.elevations; j++)
+    for (let i = 0; i < A; i++) {
+      const r = head.radius[j * A + i];
+      if (r > 0) R[(j + extra) * A + i] = r + g;
+    }
+  // hollows closed: 3 × 3 maximum, then 3 × 3 mean, never below the head + clearance
+  for (let pass = 0; pass < HOOD_SURFACE.closePasses; pass++) {
+    const near = (src: Float64Array, f: (vals: number[]) => number): Float64Array => {
+      const out = new Float64Array(A * E);
+      for (let j = 0; j < E; j++)
+        for (let i = 0; i < A; i++) {
+          if (!(src[j * A + i] > 0)) continue;
+          const vals: number[] = [];
+          for (let dj = -1; dj <= 1; dj++)
+            for (let di = -1; di <= 1; di++) {
+              const jj = j + dj;
+              if (jj < 0 || jj >= E) continue;
+              const v = src[jj * A + ((i + di + A) % A)];
+              if (v > 0) vals.push(v);
+            }
+          out[j * A + i] = f(vals);
+        }
+      return out;
+    };
+    const closed = near(
+      near(R, (v) => Math.max(...v)),
+      (v) => v.reduce((a, b) => a + b, 0) / v.length,
+    );
+    for (let k = 0; k < A * E; k++) if (R[k] > 0) R[k] = Math.max(R[k], closed[k]);
+  }
+  // below the lowest radius of each azimuth: straight down (horizontal distance kept), at most maxRadius
+  for (let i = 0; i < A; i++) {
+    let j0 = -1;
+    for (let j = 0; j < E; j++)
+      if (R[j * A + i] > 0) {
+        j0 = j;
+        break;
+      }
+    if (j0 < 0) continue;
+    const rho = R[j0 * A + i] * Math.cos(elOf(j0));
+    for (let j = 0; j < j0; j++) R[j * A + i] = Math.min(HOOD_SURFACE.maxRadius, rho / Math.max(1e-6, Math.cos(elOf(j))));
+  }
+  let inner = Infinity;
+  for (const r of R) if (r > 0) inner = Math.min(inner, r);
+  const surface: RadialSurface = {
+    kind: 'radial',
+    id: `${opts.id ?? 'hood'}-surface`,
+    center: [...head.center] as V3,
+    azimuths: A,
+    elevations: E,
+    elMin,
+    elMax: head.elMax,
+    radius: R,
+    source: `${head.id} radial surface + ${g * 1000} mm, hollows closed, straight down below the head`,
+  };
+  return {
+    kind: 'container',
+    id: opts.id ?? 'hood',
+    item: 'hood',
+    center: [...head.center] as V3,
+    radii: [inner, inner, inner],
+    openBelowZ: -HOOD_COLLAR_DROP.value,
+    opening: hoodOpening(faceFrontY),
+    surface,
+    source: `head surface + ${g * 1000} mm (${HOOD_CLEARANCE.source}), open below ${HOOD_COLLAR_DROP.value * 1000} mm (${HOOD_COLLAR_DROP.source}) and at the face`,
+  };
+}
+
+/** Radius of a container's surface in a direction from its centre (radial surface or ellipsoid; 0 = no surface). */
+export function containerRadius(c: ContainerCollider | EquipmentContainer, d: ArrayLike<number>): number {
+  const s = (c as EquipmentContainer).surface;
+  if (s) return radialRadius(s, d);
+  const l = len(d);
+  if (l < 1e-15) return 0;
+  return 1 / Math.hypot(d[0] / l / c.radii[0], d[1] / l / c.radii[1], d[2] / l / c.radii[2]);
+}
+
+export interface ContainerClearance {
+  /** points in the constrained part of the container */
+  points: number;
+  /** smallest distance from a point to the container surface along the ray from the centre (m, < 0: the point is outside) */
+  min: number;
+  /** points outside the container (beyond the tolerance) and the farthest of them (m) */
+  outside: number;
+  worstOutside: number;
+}
+
+/** How far inside a container points are (e.g. the head skin under a hood: the clearance between them). */
+export function containerClearance(c: ContainerCollider | EquipmentContainer, P: ArrayLike<number>, tolerance = 0): ContainerClearance {
+  let points = 0,
+    min = Infinity,
+    outside = 0,
+    worst = 0;
+  for (let i = 0; i < P.length; i += 3) {
+    const p = [P[i], P[i + 1], P[i + 2]];
+    if (!constrainedByContainer(c, p)) continue;
+    const d = sub(p, c.center);
+    const R = containerRadius(c, d);
+    if (!(R > 0)) continue;
+    points++;
+    const gap = R - len(d);
+    min = Math.min(min, gap);
+    if (gap < -tolerance) {
+      outside++;
+      worst = Math.max(worst, -gap);
+    }
+  }
+  return { points, min: points ? min : NaN, outside, worstOutside: worst };
+}
+
+/**
+ * The container as a triangle mesh for drawing (same frame): its surface sampled `subdivide` times finer than its grid
+ * (radial) or on a 72 × 48 grid (ellipsoid), with the triangles cut exactly at the face opening and at the collar
+ * plane, so the edges of the opening follow the surface (1.0.0's drawn hood dropped whole grid triangles: a jagged
+ * opening).
+ */
+export function containerMesh(c: EquipmentContainer, opts: { subdivide?: number } = {}): { positions: Float64Array; triangles: Uint32Array } {
+  const s = c.surface;
+  const sub_ = Math.max(1, Math.round(opts.subdivide ?? 2));
+  const A = (s ? s.azimuths : 72) * sub_,
+    E = (s ? s.elevations - 1 : 48) * sub_ + 1;
+  const elMin = s ? s.elMin : -Math.PI / 2,
+    elMax = s ? s.elMax : Math.PI / 2;
+  const P: number[] = [];
+  for (let j = 0; j < E; j++) {
+    const el = elMin + (j / (E - 1)) * (elMax - elMin);
+    for (let i = 0; i < A; i++) {
+      const az = -Math.PI + (i / A) * 2 * Math.PI;
+      const d: V3 = [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
+      const r = containerRadius(c, d);
+      P.push(c.center[0] + r * d[0], c.center[1] + r * d[1], c.center[2] + r * d[2]);
+    }
+  }
+  // signed distances to the two cutting planes (> 0: kept)
+  const planes: Array<(p: ArrayLike<number>) => number> = [(p) => p[2] - c.openBelowZ];
+  if (c.opening) {
+    const o = c.opening;
+    planes.push((p) => o.offset - dot(o.normal, p));
+  }
+  const out: number[] = [...P];
+  const cut = new Map<string, number>();
+  const T: number[] = [];
+  const vertexAt = (a: number, b: number, plane: number, t: number): number => {
+    const key = a < b ? `${a},${b},${plane}` : `${b},${a},${plane}`;
+    const k = cut.get(key);
+    if (k !== undefined) return k;
+    const idx = out.length / 3;
+    out.push(out[3 * a] + t * (out[3 * b] - out[3 * a]), out[3 * a + 1] + t * (out[3 * b + 1] - out[3 * a + 1]), out[3 * a + 2] + t * (out[3 * b + 2] - out[3 * a + 2]));
+    cut.set(key, idx);
+    return idx;
+  };
+  const vtx = (i: number): V3 => [out[3 * i], out[3 * i + 1], out[3 * i + 2]];
+  const clip = (poly: number[], plane: number): number[] => {
+    const f = planes[plane];
+    const res: number[] = [];
+    for (let k = 0; k < poly.length; k++) {
+      const a = poly[k],
+        b = poly[(k + 1) % poly.length];
+      const fa = f(vtx(a)),
+        fb = f(vtx(b));
+      if (fa >= 0) res.push(a);
+      if (fa >= 0 !== fb >= 0) res.push(vertexAt(a, b, plane, fa / (fa - fb)));
+    }
+    return res;
+  };
+  for (let j = 0; j < E - 1; j++)
+    for (let i = 0; i < A; i++) {
+      const a = j * A + i,
+        b = j * A + ((i + 1) % A),
+        cc = (j + 1) * A + i,
+        dd = (j + 1) * A + ((i + 1) % A);
+      for (const tri of [
+        [a, b, dd],
+        [a, dd, cc],
+      ]) {
+        if (!(containerRadius(c, sub(vtx(tri[0]), c.center)) > 0 && containerRadius(c, sub(vtx(tri[1]), c.center)) > 0 && containerRadius(c, sub(vtx(tri[2]), c.center)) > 0)) continue;
+        let poly = tri;
+        for (let q = 0; q < planes.length && poly.length >= 3; q++) poly = clip(poly, q);
+        for (let k = 1; k + 1 < poly.length; k++) T.push(poly[0], poly[k], poly[k + 1]);
+      }
+    }
+  // drop vertices no triangle uses (the cut-away part of the grid)
+  const used = new Int32Array(out.length / 3).fill(-1);
+  const pos: number[] = [];
+  for (const v of T)
+    if (used[v] < 0) {
+      used[v] = pos.length / 3;
+      pos.push(out[3 * v], out[3 * v + 1], out[3 * v + 2]);
+    }
+  return { positions: Float64Array.from(pos), triangles: Uint32Array.from(T, (v) => used[v]) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

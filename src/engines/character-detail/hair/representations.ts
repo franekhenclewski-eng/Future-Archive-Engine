@@ -33,12 +33,13 @@ import { characterSystem } from '../../character/index.js';
 import { HAIR_STYLES, type DetailCheck, type GroomSpec, type HairRepresentation, type HairStyle, type LodLevel, type RigidFrame, type V3 } from '../contracts.js';
 import { COLLISION_MARGIN, frameToLocal, frameToWorld, projectInPlace, type HairCollider } from './collision.js';
 import { childStrands, HAIR_LAYER, resample, STYLE_PRESETS, stream, type ChildBinding, type Groom } from './groom.js';
+import { directionRaster } from './measures.js';
 import type { ScalpMesh } from './scalp.js';
 
 const { catalogItem } = characterSystem.appearance;
 type CatalogItem = ReturnType<typeof catalogItem>;
 
-export const REPRESENTATIONS_VERSION = '1.2.0';
+export const REPRESENTATIONS_VERSION = '1.3.0';
 
 /** Render level → representation (hybrid is an alternative to cards, chosen by the caller). */
 export const HAIR_LEVEL_REPRESENTATION: Readonly<Record<LodLevel, HairRepresentation | null>> = { L0: 'strands', L1: 'clumps', L2: 'cards', L3: 'shell', off: null };
@@ -190,10 +191,6 @@ export function hairBudget(spec: GroomSpec, scalpTriangles: number): BudgetRow[]
 const sub = (a: ArrayLike<number>, b: ArrayLike<number>): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: ArrayLike<number>, b: ArrayLike<number>): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const len = (a: ArrayLike<number>): number => Math.hypot(a[0], a[1], a[2]);
-const norm = (a: ArrayLike<number>): V3 => {
-  const l = len(a);
-  return [a[0] / l, a[1] / l, a[2] / l];
-};
 const at = (P: ArrayLike<number>, i: number): V3 => [P[3 * i], P[3 * i + 1], P[3 * i + 2]];
 const toWorld = (f: RigidFrame | undefined, p: V3): V3 =>
   f ? [f.origin[0] + f.x[0] * p[0] + f.y[0] * p[1] + f.z[0] * p[2], f.origin[1] + f.x[1] * p[0] + f.y[1] * p[1] + f.z[1] * p[2], f.origin[2] + f.x[2] * p[0] + f.y[2] * p[1] + f.z[2] * p[2]] : p;
@@ -444,7 +441,7 @@ export const HAIR_SURFACE = {
   envelopeQuantile: 0.95,
   /** cells with fewer L0 points are not part of the envelope */
   envelopeMinPoints: 3,
-  /** an edge cell's vertex goes from this quantile (inside of the hair) at alpha 0 to envelopeQuantile at alpha 1 */
+  /** the inside of the hair a vertex near the edge closes to: this quantile of the cell's radii, smoothed */
   envelopeEdgeQuantile: 0.1,
   /** closing: an empty cell with at least this many of its 8 neighbours occupied takes their mean radius … */
   envelopeCloseNeighbours: 5,
@@ -454,9 +451,85 @@ export const HAIR_SURFACE = {
   envelopeKeepFraction: 0.1,
   /** smoothing passes of the cell radii over the occupied 3 × 3 neighbours (centre weight 2; one pass left curls lumpy) */
   envelopeSmoothPasses: 2,
-  /** vertex alpha: 0 with this many occupied neighbours or fewer, 1 with all 8 (softens the stair-stepped edge) */
-  envelopeFadeNeighbours: 4,
+  /**
+   * vertices close towards the inside of the hair: fully at the occupancy field's 0.5 level, not at all this much
+   * above it; their alpha goes from envelopeEdgeAlpha to 1 over the same range (1.2.0: alpha 0 at the edge by occupied
+   * neighbours, which drew the visible edge along the cell rows again)
+   */
+  envelopeFadeField: 0.35,
+  envelopeEdgeAlpha: 0.6,
+  /**
+   * … closing fully within this many cells of the scalp (8-connected steps), not at all this many cells further (the
+   * lower edge of hanging hair keeps the hair's length)
+   */
+  envelopeCloseNear: 3,
+  envelopeCloseFade: 3,
+  /** blur passes of the occupancy field: its 0.5 level smooths the stair steps of the cells (one pass kept them) */
+  envelopeFieldBlurPasses: 3,
+  /** an edge vertex moves at most this far (cells) from its cell centre to the occupancy field's 0.5 level */
+  envelopeEdgeShift: 1,
+  /** extra smoothing passes per unit of spec.volume for curled hair (afro: 0.9 → 7 more; its cell radii are noisy) */
+  envelopeCurlSmoothPerVolume: 8,
+  /** … after which the radii move out by this quantile of the radius the smoothing removed (whole envelope) */
+  envelopeCurlRestore: 0.75,
 } as const;
+
+/** Steps (8-connected, wrapping in azimuth) from every envelope cell to the nearest cell over the scalp (fraction > 0). */
+export function envelopeScalpDistance(scalpFraction: ArrayLike<number>, A: number, E: number): Int32Array {
+  const d = new Int32Array(A * E).fill(-1);
+  const queue: number[] = [];
+  for (let k = 0; k < A * E; k++)
+    if (scalpFraction[k] > 0) {
+      d[k] = 0;
+      queue.push(k);
+    }
+  for (let q = 0; q < queue.length; q++) {
+    const k = queue[q],
+      i = k % A,
+      j = (k - i) / A;
+    for (let dj = -1; dj <= 1; dj++)
+      for (let di = -1; di <= 1; di++) {
+        const jj = j + dj;
+        if (jj < 0 || jj >= E) continue;
+        const kk = jj * A + ((i + di + A) % A);
+        if (d[kk] >= 0) continue;
+        d[kk] = d[k] + 1;
+        queue.push(kk);
+      }
+  }
+  // no scalp at all: nothing is near it
+  return d.map((x) => (x < 0 ? A + E : x));
+}
+
+/**
+ * The envelope's inside radii (a low quantile per cell) smoothed over the occupied 3 × 3 neighbours, `passes` times;
+ * a cell of the envelope without its own value takes its neighbours' mean, and none is above the outside radius.
+ */
+export function smoothInnerRadii(inner: Float64Array, outer: Float64Array, A: number, E: number, passes: number): Float64Array {
+  let I = Float64Array.from(inner, (r, k) => (Number.isNaN(outer[k]) ? NaN : Math.min(r, outer[k])));
+  for (let pass = 0; pass < passes; pass++) {
+    const next = new Float64Array(A * E).fill(NaN);
+    for (let j = 0; j < E; j++)
+      for (let i = 0; i < A; i++) {
+        if (Number.isNaN(outer[j * A + i])) continue;
+        let a = 0,
+          w = 0;
+        for (let dj = -1; dj <= 1; dj++)
+          for (let di = -1; di <= 1; di++) {
+            const jj = j + dj;
+            if (jj < 0 || jj >= E) continue;
+            const v = I[jj * A + ((i + di + A) % A)];
+            if (Number.isNaN(v)) continue;
+            const k = di === 0 && dj === 0 ? 2 : 1;
+            a += k * v;
+            w += k;
+          }
+        if (w > 0) next[j * A + i] = Math.min(a / w, outer[j * A + i]);
+      }
+    I = next;
+  }
+  return I;
+}
 
 /** Distance along the mesh edges from every vertex to the nearest boundary vertex (Dijkstra). */
 export function boundaryDistance(P: ArrayLike<number>, T: ArrayLike<number>): Float64Array {
@@ -522,16 +595,119 @@ export function envelopeCell(d: ArrayLike<number>): [number, number] {
   return [i, j];
 }
 
+/** Per envelope cell: how much of it the scalp covers (0..1) and the mean scalp radius there (m; 0 = none). */
+export function envelopeScalpCells(scalp: ScalpMesh): { fraction: Float64Array; radius: Float64Array } {
+  const A = HAIR_SURFACE.envelopeAzimuths,
+    E = HAIR_SURFACE.envelopeElevations;
+  const r = directionRaster(scalp.positions, scalp.triangles, scalp.cranium.center, { perDeg: 2 });
+  const fraction = new Float64Array(A * E),
+    radius = new Float64Array(A * E);
+  const SA = 5,
+    SE = 4;
+  for (let j = 0; j < E; j++)
+    for (let i = 0; i < A; i++) {
+      let hit = 0,
+        sum = 0;
+      for (let b = 0; b < SE; b++)
+        for (let a = 0; a < SA; a++) {
+          const azDeg = ((i + (a + 0.5) / SA) / A) * 360 - 180,
+            elDeg = ((j + (b + 0.5) / SE) / E) * 180 - 90;
+          const x = Math.floor((azDeg + 180) * r.perDeg),
+            y = Math.min(r.height - 1, Math.floor((elDeg + 90) * r.perDeg));
+          const k = y * r.width + (((x % r.width) + r.width) % r.width);
+          if (!r.covered[k]) continue;
+          hit++;
+          sum += r.radius[k];
+        }
+      fraction[j * A + i] = hit / (SA * SE);
+      radius[j * A + i] = hit ? sum / hit : 0;
+    }
+  return { fraction, radius };
+}
+
+/**
+ * The occupancy field of the envelope at the cell centres (before blurring): for occupied cells at least 0.6, for empty
+ * cells at most 0.45, and in between the larger of the scalp coverage and the share of the cell's 4 × 4 sub-cells with
+ * at least two strand points. Its blurred 0.5 level is the envelope's edge (sub-cell: it follows the hairline of the
+ * scalp, not the cell rows).
+ */
+export function envelopeOccupancy(occupied: ArrayLike<boolean>, scalpFraction: ArrayLike<number>, pointFraction: ArrayLike<number>): Float64Array {
+  return Float64Array.from({ length: occupied.length }, (_, k) => {
+    const f = Math.max(scalpFraction[k], pointFraction[k]);
+    return occupied[k] ? Math.max(0.6, f) : Math.min(0.45, f);
+  });
+}
+
+/** One [1 2 1] / 4 pass along azimuth (wrapping) and elevation (clamped) of a cell field. */
+export function blurEnvelopeField(F: Float64Array, A: number, E: number): Float64Array {
+  const a = new Float64Array(A * E),
+    b = new Float64Array(A * E);
+  for (let j = 0; j < E; j++) for (let i = 0; i < A; i++) a[j * A + i] = (F[j * A + ((i - 1 + A) % A)] + 2 * F[j * A + i] + F[j * A + ((i + 1) % A)]) / 4;
+  for (let j = 0; j < E; j++) for (let i = 0; i < A; i++) b[j * A + i] = (a[Math.max(0, j - 1) * A + i] + 2 * a[j * A + i] + a[Math.min(E - 1, j + 1) * A + i]) / 4;
+  return b;
+}
+
+/** Bilinear value and gradient (per cell) of a cell-centre field at fractional cell coordinates (u along azimuth, wraps). */
+function fieldAt(F: Float64Array, A: number, E: number, u: number, v: number): [number, number, number] {
+  const vv = Math.min(E - 1, Math.max(0, v));
+  const i0 = Math.floor(u),
+    j0 = Math.min(E - 2, Math.floor(vv));
+  const fu = u - i0,
+    fv = vv - j0;
+  const at = (i: number, j: number): number => F[j * A + (((i % A) + A) % A)];
+  const f00 = at(i0, j0),
+    f10 = at(i0 + 1, j0),
+    f01 = at(i0, j0 + 1),
+    f11 = at(i0 + 1, j0 + 1);
+  const val = f00 * (1 - fu) * (1 - fv) + f10 * fu * (1 - fv) + f01 * (1 - fu) * fv + f11 * fu * fv;
+  const du = (f10 - f00) * (1 - fv) + (f11 - f01) * fv;
+  const dv = (f01 - f00) * (1 - fu) + (f11 - f10) * fu;
+  return [val, du, dv];
+}
+
+/**
+ * Where an edge vertex goes: from its cell centre (cell units) along the field's gradient to the field's 0.5 level
+ * (three Newton steps, at most HAIR_SURFACE.envelopeEdgeShift cells from the centre).
+ */
+export function envelopeEdgePoint(F: Float64Array, A: number, E: number, i: number, j: number): [number, number] {
+  let u = i,
+    v = j;
+  for (let it = 0; it < 3; it++) {
+    const [f, du, dv] = fieldAt(F, A, E, u, v);
+    const g2 = du * du + dv * dv;
+    if (g2 < 1e-12) break;
+    u += ((0.5 - f) * du) / g2;
+    v += ((0.5 - f) * dv) / g2;
+    const d = Math.hypot(u - i, v - j),
+      m = HAIR_SURFACE.envelopeEdgeShift;
+    if (d > m) {
+      u = i + ((u - i) * m) / d;
+      v = j + ((v - j) * m) / d;
+    }
+  }
+  return [u, v];
+}
+
+/** Smoothing passes of the envelope radii for a groom: more for voluminous, curled hair (whose cell radii are noisy). */
+export const envelopeSmoothPasses = (spec: GroomSpec): number => HAIR_SURFACE.envelopeSmoothPasses + (spec.curlRadius > 0 ? Math.round(HAIR_SURFACE.envelopeCurlSmoothPerVolume * spec.volume) : 0);
+
 /**
  * L3: the envelope of the L0 strands. Per azimuth × elevation cell around the cranium centre, the radius is the
  * HAIR_SURFACE.envelopeQuantile of the radii of the strand points in the cell (cells with too few points are empty).
  * The occupied cells are then closed (empty cells mostly surrounded by occupied ones are filled: 1.1.0 left holes at
  * the crown, where the cells are small, and notches along the hairline), groups of cells cut off from the main one
- * are dropped (1.1.0 drew loose quads at the tips of long hair) and the radii are smoothed twice over the occupied
- * neighbours. A vertex per occupied cell (edge cells: at the mean direction of their points, which rounds off the
- * stair steps of the grid, and at a radius between the inside and the outside of the hair, so the edge closes towards
- * the head instead of ending in an open brim), two triangles per occupied 2 × 2 block, a fan over the top pole when
- * the cells around it are occupied (1.1.0 left a hole there), and a vertex alpha that fades over the edge cells.
+ * are dropped (1.1.0 drew loose quads at the tips of long hair); every cell the scalp covers at least half of is part
+ * of the envelope, at least HAIR_LAYER.base above the skin (1.2.0 left the parting of long hair open: the skin showed
+ * through), and the radii are smoothed over the occupied neighbours (more often for curled voluminous hair, whose cell
+ * radii are noisy: 1.2.0's afro envelope was lumpy). A vertex per occupied cell; edge cells' vertices sit on the 0.5
+ * level of a blurred occupancy field that follows the scalp's hairline and the strand points within each cell
+ * (envelopeOccupancy, envelopeEdgePoint; 1.2.0 put them at the mean direction of their points, which left the
+ * stair steps of the grid along the hairline). Near the scalp every vertex closes towards the smoothed inside of the
+ * hair (never inside the skin) as the occupancy field falls, and every vertex's alpha falls from 1 to
+ * HAIR_SURFACE.envelopeEdgeAlpha with it (smoothInnerRadii, envelopeScalpDistance; with both at the edge cells only and
+ * each cell's own inside radius, the band showed the cell steps and the afro's edge a row of spikes). Two triangles
+ * per occupied 2 × 2 block and one where three of the four are occupied (the steps of the cell grid filled
+ * diagonally), and a fan over the top pole when the cells around it are occupied.
  */
 export function buildEnvelope(inp: RepresentationInput, l0: StrandLevel = buildStrands(inp)): MeshLevel {
   const { scalp, frame } = inp;
@@ -539,15 +715,19 @@ export function buildEnvelope(inp: RepresentationInput, l0: StrandLevel = buildS
     E = HAIR_SURFACE.envelopeElevations;
   const c = scalp.cranium.center;
   const radii: number[][] = Array.from({ length: A * E }, () => []);
-  const dirSum = new Float64Array(3 * A * E);
+  const SUB = 4;
+  const subCount = new Int32Array(A * SUB * E * SUB);
   const n = l0.count * l0.points;
   for (let k = 0; k < n; k++) {
     const p = frame ? frameToLocal(frame, at(l0.positions, k)) : at(l0.positions, k);
     const d = sub(p, c);
     const [i, j] = envelopeCell(d);
-    const r = len(d);
-    radii[j * A + i].push(r);
-    if (r > 0) for (let q = 0; q < 3; q++) dirSum[3 * (j * A + i) + q] += d[q] / r;
+    radii[j * A + i].push(len(d));
+    const az = Math.atan2(d[0], -d[1]),
+      el = Math.asin(Math.max(-1, Math.min(1, d[2] / (len(d) || 1))));
+    const si = ((Math.floor(((az + Math.PI) / (2 * Math.PI)) * A * SUB) % (A * SUB)) + A * SUB) % (A * SUB);
+    const sj = Math.min(E * SUB - 1, Math.max(0, Math.floor(((el + Math.PI / 2) / Math.PI) * E * SUB)));
+    subCount[sj * A * SUB + si]++;
   }
   const R = new Float64Array(A * E).fill(NaN);
   const inner = new Float64Array(A * E).fill(NaN);
@@ -559,8 +739,17 @@ export function buildEnvelope(inp: RepresentationInput, l0: StrandLevel = buildS
   });
   closeEnvelopeCells(R, A, E);
   keepMainEnvelopeCells(R, A, E);
+  // the scalp: cells it covers at least half of are hair (the parting included), never below the hair layer's base
+  const scalpCells = envelopeScalpCells(scalp);
+  const floorAt = (cell: number): number => (scalpCells.radius[cell] > 0 ? scalpCells.radius[cell] + HAIR_LAYER.base : 0);
+  for (let cell = 0; cell < A * E; cell++) {
+    if (scalpCells.fraction[cell] < 0.5) continue;
+    if (Number.isNaN(R[cell])) R[cell] = floorAt(cell) + shellOffset(inp.groom.spec) - HAIR_LAYER.base;
+    R[cell] = Math.max(R[cell], floorAt(cell));
+  }
   let S = R;
-  for (let pass = 0; pass < HAIR_SURFACE.envelopeSmoothPasses; pass++) {
+  const passes = envelopeSmoothPasses(inp.groom.spec);
+  for (let pass = 0; pass < passes; pass++) {
     const next = new Float64Array(A * E).fill(NaN);
     for (let j = 0; j < E; j++)
       for (let i = 0; i < A; i++) {
@@ -577,10 +766,41 @@ export function buildEnvelope(inp: RepresentationInput, l0: StrandLevel = buildS
             a += k * v;
             w += k;
           }
-        next[j * A + i] = a / w;
+        next[j * A + i] = Math.max(a / w, floorAt(j * A + i));
       }
     S = next;
   }
+  // the extra passes of curled hair pull the curls' peaks in: the radii go back out by a quantile of what smoothing took
+  // away (one number for the whole envelope, so it stays smooth)
+  if (passes > HAIR_SURFACE.envelopeSmoothPasses) {
+    const lost: number[] = [];
+    for (let k = 0; k < A * E; k++) if (!Number.isNaN(R[k]) && !Number.isNaN(S[k]) && radii[k].length >= HAIR_SURFACE.envelopeMinPoints) lost.push(R[k] - S[k]);
+    lost.sort((x, y) => x - y);
+    const back = lost.length ? Math.max(0, lost[Math.floor(HAIR_SURFACE.envelopeCurlRestore * (lost.length - 1))]) : 0;
+    for (let k = 0; k < A * E; k++) if (!Number.isNaN(S[k])) S[k] += back;
+  }
+  // the inside radius the edge closes to, smoothed like the outside: the raw per-cell quantiles alternate from cell to
+  // cell, which made the afro's edge wall a row of spikes in the renders
+  const I = smoothInnerRadii(inner, S, A, E, passes);
+  // … near the scalp: the lower edge of hanging hair (its tips, far from the scalp) keeps its radius, or long hair lost
+  // 0.13 m of its length (a weight per cell from where along their strands its points are varied from cell to cell and
+  // brought the afro's spikes back)
+  const scalpDistance = envelopeScalpDistance(scalpCells.fraction, A, E);
+  const closeAt = Float64Array.from(scalpDistance, (d) => 1 - smooth01((d - HAIR_SURFACE.envelopeCloseNear) / HAIR_SURFACE.envelopeCloseFade));
+  // occupancy field: scalp coverage and strand points per sub-cell, blurred
+  const pointFraction = new Float64Array(A * E);
+  for (let j = 0; j < E; j++)
+    for (let i = 0; i < A; i++) {
+      let k = 0;
+      for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB; a++) if (subCount[(j * SUB + b) * A * SUB + i * SUB + a] >= 2) k++;
+      pointFraction[j * A + i] = k / (SUB * SUB);
+    }
+  let F = envelopeOccupancy(
+    Array.from(S, (r) => !Number.isNaN(r)),
+    scalpCells.fraction,
+    pointFraction,
+  );
+  for (let pass = 0; pass < HAIR_SURFACE.envelopeFieldBlurPasses; pass++) F = blurEnvelopeField(F, A, E);
   const occupiedAround = (i: number, j: number): number => {
     // rows beyond the poles count as occupied: they are not an edge of the hair
     let occupied = 0;
@@ -592,6 +812,11 @@ export function buildEnvelope(inp: RepresentationInput, l0: StrandLevel = buildS
       }
     return occupied;
   };
+  const dirOf = (u: number, v: number): V3 => {
+    const az = ((u + 0.5) / A) * 2 * Math.PI - Math.PI,
+      el = Math.min(Math.PI / 2, Math.max(-Math.PI / 2, ((v + 0.5) / E) * Math.PI - Math.PI / 2));
+    return [Math.cos(el) * Math.sin(az), -Math.cos(el) * Math.cos(az), Math.sin(el)];
+  };
   const index = new Int32Array(A * E).fill(-1);
   const pos: number[] = [];
   const alpha: number[] = [];
@@ -600,22 +825,21 @@ export function buildEnvelope(inp: RepresentationInput, l0: StrandLevel = buildS
       const cell = j * A + i;
       const r = S[cell];
       if (Number.isNaN(r)) continue;
-      const az = ((i + 0.5) / A) * 2 * Math.PI - Math.PI,
-        el = ((j + 0.5) / E) * Math.PI - Math.PI / 2;
-      let d: V3 = [Math.cos(el) * Math.sin(az), -Math.cos(el) * Math.cos(az), Math.sin(el)];
-      const occupied = occupiedAround(i, j);
-      // an edge cell's vertex sits at the mean direction of its points (inside the cell, towards the hair), which
-      // rounds off the stair steps of the grid; interior and filled cells keep the cell centre
-      const m: V3 = [dirSum[3 * cell], dirSum[3 * cell + 1], dirSum[3 * cell + 2]];
-      if (occupied < 8 && len(m) > 1e-9) d = norm(m);
-      const f = HAIR_SURFACE.envelopeFadeNeighbours;
-      const a = Math.min(1, Math.max(0, (occupied - f) / (8 - f)));
-      // the edge comes down to the inside of the hair (low quantile): a voluminous groom's envelope otherwise ended in
-      // an open brim whose inside showed (afro, seen in the renders)
-      const re = occupied < 8 && !Number.isNaN(inner[cell]) ? Math.min(r, inner[cell] + a * (r - inner[cell])) : r;
+      const edge = occupiedAround(i, j) < 8;
+      const [u, v] = edge ? envelopeEdgePoint(F, A, E, i, j) : [i, j];
+      const d = dirOf(u, v);
+      const a = smooth01((fieldAt(F, A, E, u, v)[0] - 0.5) / HAIR_SURFACE.envelopeFadeField);
+      // the edge comes down to the inside of the hair (low quantile), never into the skin: a voluminous groom's envelope
+      // otherwise ended in an open brim whose inside showed (afro, seen in the renders). Radius and alpha follow the
+      // field at every vertex (with them at the edge cells only, the band's inner border was the cell staircase: light
+      // teeth just inside the hairline in the renders)
+      let re = !Number.isNaN(I[cell]) ? Math.min(r, r - closeAt[cell] * (1 - a) * (r - I[cell])) : r;
+      const alphaAt = HAIR_SURFACE.envelopeEdgeAlpha + (1 - HAIR_SURFACE.envelopeEdgeAlpha) * a;
+      const [ei, ej] = envelopeCell(d);
+      re = Math.max(re, floorAt(ej * A + ei), edge ? 0 : floorAt(cell));
       index[cell] = pos.length / 3;
       pos.push(...toWorld(frame, [c[0] + re * d[0], c[1] + re * d[1], c[2] + re * d[2]]));
-      alpha.push(a);
+      alpha.push(alphaAt);
     }
   const tri: number[] = [];
   for (let j = 0; j < E - 1; j++)
@@ -624,8 +848,15 @@ export function buildEnvelope(inp: RepresentationInput, l0: StrandLevel = buildS
         b = index[j * A + ((i + 1) % A)],
         cc = index[(j + 1) * A + i],
         dd = index[(j + 1) * A + ((i + 1) % A)];
-      if (a < 0 || b < 0 || cc < 0 || dd < 0) continue;
-      tri.push(a, b, dd, a, dd, cc);
+      const k = (a >= 0 ? 1 : 0) + (b >= 0 ? 1 : 0) + (cc >= 0 ? 1 : 0) + (dd >= 0 ? 1 : 0);
+      if (k === 4) tri.push(a, b, dd, a, dd, cc);
+      else if (k === 3) {
+        // one corner missing: the triangle of the other three (same winding as the quad's)
+        if (a < 0) tri.push(b, dd, cc);
+        else if (b < 0) tri.push(a, dd, cc);
+        else if (cc < 0) tri.push(a, b, dd);
+        else tri.push(a, b, cc);
+      }
     }
   // top pole: a vertex at the mean radius of the top row, fanned to every occupied pair of that row
   const top = Array.from({ length: A }, (_, i) => S[(E - 1) * A + i]).filter((r) => !Number.isNaN(r));

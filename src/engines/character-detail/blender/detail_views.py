@@ -26,10 +26,15 @@ plan.json:
       "hide": [object name prefixes],                       (optional)
       "hood": {"auto": true, "margin": m, "thickness": m, "faceOpening": deg} (world-aligned around the head), or
               {"radius": [rx, ry, rz], "centre": [x, y, z], "faceDir", "downDir" (head frame), ...} (optional),
-      "strands": [{"file": path, "colour": [r, g, b] (linear), "radius": m, "taper": tip/root}],
-                 (optional; points in the head frame; radius: root radius when the file gives no widths)
-      "shells": [{"file": path, "colour": [r, g, b], "kind": "plain" | "underlayer" | "cards" | "envelope"}]
-                 (optional; a triangle mesh in the head frame)
+      "strands": [{"file": path, "colour": [r, g, b] (linear), "radius": m, "taper": tip/root, "gain": g | [r, g, b]}],
+                 (optional; points in the head frame; radius: root radius when the file gives no widths; gain: colour
+                  factor before the exponent, default 1)
+      "shells": [{"file": path, "colour": [r, g, b], "kind": "plain" | "underlayer" | "cards" | "envelope", "gain": g | [r, g, b],
+                  "specularTint": bool}]
+                 (optional; a triangle mesh in the head frame; gain: colour factor of underlayer, cards and envelope,
+                  default MESH_HAIR_GAIN; specularTint (cards, envelope; default false): the specular takes the hue of
+                  the colour (Principled 'Specular Tint' = colour ÷ its largest channel) instead of white; the hair
+                  commands write the gains and the tint of hair/render-calibration.ts)
     }] }
 
 strands file, either {"frame": "head", "strands": [[x, y, z, x, y, z, ...], ...]} (metres, head bone frame), or
@@ -40,7 +45,8 @@ strands file, either {"frame": "head", "strands": [[x, y, z, x, y, z, ...], ...]
 shells file: {"frame": "head", "positions": [x, y, z, ...], "triangles": [i, j, k, ...]} plus, optionally, "alpha"
   (per vertex: the underlayer's opacity), "uvs" (per vertex, u across, v along a card), "opacity" and "tint" (per
   triangle). kind underlayer: matte, opacity from "alpha"; cards: alpha from a procedural strand mask on the card UVs
-  × "opacity" (no texture asset is used); envelope and plain: opaque.
+  × "opacity" (no texture asset is used); envelope: opacity from "alpha" (its edge); plain: opaque. Every kind but
+  cards is shaded smooth.
 
 Bones are posed with the axis/sign search of head_export.py (the rig's local axes are not assumed). Exit 1 on
 failure (prefix FAE_DV_ERROR).
@@ -55,7 +61,7 @@ import traceback
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-DETAIL_VIEWS_VERSION = '1.4.0'
+DETAIL_VIEWS_VERSION = '1.5.0'
 
 
 def log(*a):
@@ -325,20 +331,33 @@ def strands_object(name, path, M, colour, radius, taper=0.25):
     return ob, n
 
 
-def underlayer_material(name, colour):
+def gained(colour, gain):
+    """colour × gain (a number or one factor per channel)."""
+    g = gain if isinstance(gain, (list, tuple)) else (gain, gain, gain)
+    return tuple(c * k for c, k in zip(colour, g))
+
+
+def underlayer_material(name, colour, gain=None):
     """The hair-coloured scalp under the strands: matte, opacity from the vertex attribute `alpha`."""
     m = bpy.data.materials.new(name)
     nt, out = _nodes(m)
     b = nt.nodes.new('ShaderNodeBsdfPrincipled')
-    b.inputs['Base Color'].default_value = (*[c * MESH_HAIR_GAIN for c in colour], 1)
+    b.inputs['Base Color'].default_value = (*gained(colour, MESH_HAIR_GAIN if gain is None else gain), 1)
     b.inputs['Roughness'].default_value = 0.8
     nt.links.new(_attribute(nt, 'alpha'), b.inputs['Alpha'])
     nt.links.new(b.outputs['BSDF'], out.inputs['Surface'])
     return m
 
 
-def card_material(name, colour):
-    """Cards: alpha from a procedural strand mask on the card UVs (u across, v along) × the card's opacity."""
+def hue(colour):
+    """The colour scaled so its largest channel is 1 (a specular tint of that hue)."""
+    m = max(colour) or 1.0
+    return tuple(c / m for c in colour)
+
+
+def card_material(name, colour, gain=None, spec_tint=False):
+    """Cards: alpha from a procedural strand mask on the card UVs (u across, v along) × the card's opacity; with
+    spec_tint the specular takes the hair's hue (hue())."""
     m = bpy.data.materials.new(name)
     nt, out = _nodes(m)
     uv = nt.nodes.new('ShaderNodeUVMap')
@@ -366,33 +385,39 @@ def card_material(name, colour):
     alpha = _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', strands.outputs['Result'], edge), tip.outputs['Result']), _attribute(nt, 'opacity'))
     b = nt.nodes.new('ShaderNodeBsdfPrincipled')
     shade = _math(nt, 'ADD', 0.85, _math(nt, 'MULTIPLY', noise.outputs['Fac'], 0.3))
-    nt.links.new(_tinted(nt, [c * MESH_HAIR_GAIN for c in colour], _math(nt, 'MULTIPLY', _attribute(nt, 'tint'), shade)), b.inputs['Base Color'])
+    nt.links.new(_tinted(nt, gained(colour, MESH_HAIR_GAIN if gain is None else gain), _math(nt, 'MULTIPLY', _attribute(nt, 'tint'), shade)), b.inputs['Base Color'])
     b.inputs['Roughness'].default_value = 0.5
     b.inputs['Specular IOR Level'].default_value = 0.3
+    if spec_tint:
+        b.inputs['Specular Tint'].default_value = (*hue(colour), 1)
     nt.links.new(alpha, b.inputs['Alpha'])
     nt.links.new(b.outputs['BSDF'], out.inputs['Surface'])
     return m
 
 
-# Cards and the envelope are meshes with a Principled BSDF of the spec colour × this gain: chosen so their mean hair
-# colour in a render matches the strands' (docs/character-detail/VISUAL_VALIDATION.md, Hair, LOD colour).
+# Cards, the envelope and the underlayer are meshes with a Principled BSDF of the spec colour × a gain: this one when
+# the plan gives none (1.4.0 used it for every style and level; long hair at L2/L3 rendered 16-35 % lighter than L0).
+# The hair commands write per-style, per-level gains from hair/render-calibration.ts (1.5.0).
 MESH_HAIR_GAIN = 0.65
 
 
-def envelope_material(name, colour):
-    """The L3 envelope: matte-ish hair colour, opacity from the vertex attribute `alpha` (fades over the edge cells)."""
+def envelope_material(name, colour, gain=None, spec_tint=False):
+    """The L3 envelope: matte-ish hair colour, opacity from the vertex attribute `alpha` (fades over the edge cells);
+    with spec_tint the specular takes the hair's hue (hue())."""
     m = bpy.data.materials.new(name)
     nt, out = _nodes(m)
     b = nt.nodes.new('ShaderNodeBsdfPrincipled')
-    b.inputs['Base Color'].default_value = (*[c * MESH_HAIR_GAIN for c in colour], 1)
+    b.inputs['Base Color'].default_value = (*gained(colour, MESH_HAIR_GAIN if gain is None else gain), 1)
     b.inputs['Roughness'].default_value = 0.55
     b.inputs['Specular IOR Level'].default_value = 0.3
+    if spec_tint:
+        b.inputs['Specular Tint'].default_value = (*hue(colour), 1)
     nt.links.new(_attribute(nt, 'alpha'), b.inputs['Alpha'])
     nt.links.new(b.outputs['BSDF'], out.inputs['Surface'])
     return m
 
 
-def shell_object(name, path, M, colour, kind='plain'):
+def shell_object(name, path, M, colour, kind='plain', gain=None, spec_tint=False):
     with open(path) as f:
         data = json.load(f)
     P = data['positions']
@@ -415,14 +440,19 @@ def shell_object(name, path, M, colour, kind='plain'):
             for li in poly.loop_indices:
                 v = me.loops[li].vertex_index
                 uvl.data[li].uv = (U[2 * v], U[2 * v + 1])
+    if kind != 'cards':
+        # smooth shading (1.5.0): the envelope and the drawn container are smooth surfaces; flat facets showed the cell
+        # grid of the envelope and a saw-tooth along its edge in the renders
+        for poly in me.polygons:
+            poly.use_smooth = True
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     if kind == 'underlayer':
-        ob.data.materials.append(underlayer_material(name + '_mat', colour))
+        ob.data.materials.append(underlayer_material(name + '_mat', colour, gain))
     elif kind == 'cards':
-        ob.data.materials.append(card_material(name + '_mat', colour))
+        ob.data.materials.append(card_material(name + '_mat', colour, gain, spec_tint))
     elif kind == 'envelope':
-        ob.data.materials.append(envelope_material(name + '_mat', colour))
+        ob.data.materials.append(envelope_material(name + '_mat', colour, gain, spec_tint))
     else:
         ob.data.materials.append(material(name + '_mat', colour, rough=0.6))
     return ob
@@ -586,11 +616,12 @@ def main():
         added = []
         counts = {}
         for k, s in enumerate(shot.get('strands', [])):
-            ob, n = strands_object(f"DV_strands_{k}", s['file'], M, tuple(s.get('colour', (0.05, 0.035, 0.02))), s.get('radius', 0.0004), s.get('taper', 0.25))
+            colour = gained(tuple(s.get('colour', (0.05, 0.035, 0.02))), s.get('gain', 1.0))
+            ob, n = strands_object(f"DV_strands_{k}", s['file'], M, colour, s.get('radius', 0.0004), s.get('taper', 0.25))
             added.append(ob)
             counts[ob.name] = n
         for k, s in enumerate(shot.get('shells', [])):
-            added.append(shell_object(f"DV_shell_{k}", s['file'], M, tuple(s.get('colour', (0.05, 0.035, 0.02))), s.get('kind', 'plain')))
+            added.append(shell_object(f"DV_shell_{k}", s['file'], M, tuple(s.get('colour', (0.05, 0.035, 0.02))), s.get('kind', 'plain'), s.get('gain'), bool(s.get('specularTint', False))))
         if shot.get('hood'):
             h = dict(shot['hood'])
             if h.get('auto'):
