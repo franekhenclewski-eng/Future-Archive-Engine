@@ -1,0 +1,290 @@
+/**
+ * skin-contact 4.0.0 and tension-relax 3.0.0 (Stage III, H1 follow-up), and the H1 criterion helpers.
+ *
+ * skin-contact 4.0.0 measures each vertex's depth behind the partner's skinned surface and pushes in a fixed number of
+ * passes; tension-relax 3.0.0 is 2.0.0 with a continuous projection count. Both must be continuous in the pose, keep a
+ * bounded gain, hold no state, never move the head, and (4.0.0) reduce the intersection it is there to reduce. The
+ * H1 criterion (docs/deformation/TEMPORAL.md §10.1) is checked on synthetic probe reports.
+ */
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import {
+  CONTACT4_VERSION,
+  CORRECTIVE_VERSIONS,
+  DEFAULT_CONTACT4,
+  DEFAULT_TENSION_RELAX2,
+  DEFAULT_TENSION_RELAX3,
+  H1_CRITERION,
+  TENSION_RELAX3_VERSION,
+  bisectStep,
+  closestPointOnTriangle,
+  correctionAt,
+  correctionGain,
+  correctiveSpecFromArg,
+  deformPose,
+  deformTrack,
+  deformationConfig,
+  h1Step,
+  h1StepVerdict,
+  maxVertexDelta,
+  partMask,
+  prepareBody,
+  regionCorrection,
+  subStepPath,
+  tensionRelax2,
+  tensionRelax3,
+  type BisectReport,
+  type CorrectionSample,
+  type GainReport,
+  type SubStepReport,
+} from '../src/engines/deformation/index.js';
+import { meshTopology } from '../src/engines/deformation/topology.js';
+import { legsIn, thighBody } from './deformation-thigh-fixture.js';
+
+const body = thighBody();
+const prepared = prepareBody(body);
+const v4 = deformationConfig({ correctives: [{ id: 'skin-contact', version: CONTACT4_VERSION }] });
+const at = (deg: number): CorrectionSample => correctionAt(prepared, v4, legsIn(deg));
+
+/** Largest per-step correction change of a sweep of n steps over [a, b] degrees. */
+function sweepWorst(a: number, b: number, n: number): number {
+  let prev = at(a),
+    worst = 0;
+  for (let i = 1; i <= n; i++) {
+    const s = at(a + ((b - a) * i) / n);
+    worst = Math.max(worst, maxVertexDelta(prev.correction, s.correction).max);
+    prev = s;
+  }
+  return worst;
+}
+
+/**
+ * The hinge of tests/deformation-temporal.test.ts: a sheet folding about y = −0.1 by up to 1.6 rad, the rows across
+ * the hinge stretched as at a bending joint. As the fold grows, edges reach their projection limits one by one.
+ */
+function hingeFixture() {
+  const n = 10;
+  const rest: number[] = [];
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) rest.push(i / n - 0.5, j / n - 0.5, 0);
+  const faces: number[][] = [];
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const a = j * (n + 1) + i;
+      faces.push([a, a + 1, a + n + 2, a + n + 1]);
+    }
+  const nv = rest.length / 3;
+  const topo = meshTopology(nv, faces);
+  const labels = Array(nv).fill('pelvis.L');
+  const frame = (t: number): { X: Float64Array; R: Float64Array } => {
+    const X = Float64Array.from(rest);
+    const R = new Float64Array(nv * 9);
+    for (let v = 0; v < nv; v++) {
+      const w = Math.min(1, Math.max(0, (rest[v * 3 + 1] + 0.1) / 0.2));
+      const angle = 1.6 * t * w;
+      const c = Math.cos(angle),
+        si = Math.sin(angle);
+      const yy = (rest[v * 3 + 1] + 0.1) * (1 + 3 * w * (1 - w) * 1.6 * t);
+      X[v * 3 + 1] = -0.1 + c * yy;
+      X[v * 3 + 2] = si * yy;
+      R.set([1, 0, 0, 0, c, -si, 0, si, c], v * 9);
+    }
+    return { X, R };
+  };
+  return { topo, labels, rest, frame };
+}
+
+describe('tension-relax 3.0.0: a continuous projection count', () => {
+  const h = hingeFixture();
+  const sampler =
+    (run: (X: Float64Array, R: Float64Array) => Float64Array) =>
+    (t: number): CorrectionSample => {
+      const f = h.frame(t);
+      const out = run(f.X, f.R);
+      return { skinned: f.X, correction: Float64Array.from(out, (x, i) => x - f.X[i]), maxCorrection: 0, correctives: [] };
+    };
+  const tr2 = sampler((X, R) => tensionRelax2(h.topo, h.rest, X, R, h.labels, DEFAULT_TENSION_RELAX2).positions);
+  const tr3 = sampler((X, R) => tensionRelax3(h.topo, h.rest, X, R, h.labels, DEFAULT_TENSION_RELAX3).positions);
+
+  it('removes the jump 2.0.0 has where an edge reaches its limit (regression)', () => {
+    // measured on this fixture: 2.0.0 keeps a 0.50 mm step down to 6e-11 of the fold (its divisor counts edges outside
+    // their limits, a count that steps by one); 3.0.0's change shrinks to 0 over the same 22 halvings
+    const old = bisectStep(tr2, 0.647, 0.64725, 22, 1e-4);
+    expect(old.verdict).toBe('jump');
+    expect(old.rows[old.rows.length - 1].totalMm).toBeGreaterThan(0.3);
+    const fixed = bisectStep(tr3, 0.647, 0.64725, 22, 1e-4);
+    expect(fixed.verdict).toBe('continuous');
+    expect(fixed.rows[fixed.rows.length - 1].totalMm).toBeLessThan(1e-3);
+  });
+
+  it('2.0.0, now run through tensionRelaxCore, gives the bits of the code before that refactor', () => {
+    // SHA-256 of 2.0.0's positions over the hinge at t = 0.05 … 1 (11 of the 20 frames have active vertices), recorded
+    // with a copy of tension-relax2.ts from 5db5f42, before tensionRelaxCore existed. Also compared on the real rig
+    // exports in Round C: 400 poses (16 bodies × 6 C10 poses × 2 skinning modes, and motion-track frames), all identical.
+    const hash = createHash('sha256');
+    for (let i = 1; i <= 20; i++) {
+      const f = h.frame(i / 20);
+      const out = tensionRelax2(h.topo, h.rest, f.X, f.R, h.labels, DEFAULT_TENSION_RELAX2).positions;
+      hash.update(Buffer.from(out.buffer, out.byteOffset, out.byteLength));
+    }
+    expect(hash.digest('hex').slice(0, 24)).toBe('6f717fe228a4e5fd068fcab6');
+  });
+
+  it('is registered as an explicit version; the default stack keeps 2.0.0; countSoftness must be positive', () => {
+    expect(Object.keys(CORRECTIVE_VERSIONS['tension-relax']).sort()).toEqual(['1.0.0', '2.0.0', TENSION_RELAX3_VERSION]);
+    expect(correctiveSpecFromArg('tension-relax@3.0.0').version).toBe('3.0.0');
+    expect(DEFAULT_TENSION_RELAX3.countSoftness).toBeGreaterThan(0);
+    const f = h.frame(0.5);
+    expect(() => tensionRelax3(h.topo, h.rest, f.X, f.R, h.labels, { ...DEFAULT_TENSION_RELAX3, countSoftness: 0 })).toThrow(/countSoftness must be > 0/);
+  });
+
+  it('changes the correction less as the fold is sampled more finely, and repeats bit for bit', () => {
+    const worst = (n: number): number => {
+      let prev = tr3(0),
+        w = 0;
+      for (let i = 1; i <= n; i++) {
+        const s = tr3(i / n);
+        w = Math.max(w, maxVertexDelta(prev.correction, s.correction).max);
+        prev = s;
+      }
+      return w;
+    };
+    expect(worst(128)).toBeLessThan(0.6 * worst(64));
+    const a = tr3(0.8).correction,
+      b = tr3(0.8).correction;
+    expect(Buffer.from(a.buffer).equals(Buffer.from(b.buffer))).toBe(true);
+  });
+});
+
+describe('skin-contact 4.0.0', () => {
+  it('is registered as an explicit version only; the default stack keeps 2.0.0', () => {
+    expect(Object.keys(CORRECTIVE_VERSIONS['skin-contact']).sort()).toEqual(['1.0.0', '2.0.0', '3.0.0', '4.0.0']);
+    expect(deformationConfig({}).correctives.map((c) => `${c.id}@${c.version}`)).toEqual(['tension-relax@2.0.0', 'skin-contact@2.0.0']);
+    expect(correctiveSpecFromArg('skin-contact@4.0.0')).toEqual({ id: 'skin-contact', version: '4.0.0', enabled: true, options: {} });
+    expect(DEFAULT_CONTACT4.fixedSegments).toEqual(['hand.L', 'hand.R']);
+    const bad = deformationConfig({ correctives: [{ id: 'skin-contact', version: '4.0.0', options: { direction: 'sideways' } }] });
+    expect(() => deformPose(prepared, bad, { name: 'x', boneMatrices: legsIn(8) })).toThrow(/direction must be/);
+  });
+
+  it('closest point on a triangle: face, edge and vertex regions', () => {
+    const X = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+    const out = new Float64Array(3);
+    const near = (p: number[], q: number[]) => p.forEach((x, i) => expect(x).toBeCloseTo(q[i], 12));
+    expect(closestPointOnTriangle([0.2, 0.2, 0.5], X, 0, 3, 6, out)).toBeCloseTo(0.25, 12);
+    near(Array.from(out), [0.2, 0.2, 0]);
+    expect(closestPointOnTriangle([0.5, -1, 0], X, 0, 3, 6, out)).toBeCloseTo(1, 12);
+    near(Array.from(out), [0.5, 0, 0]);
+    expect(closestPointOnTriangle([2, -1, 0], X, 0, 3, 6, out)).toBeCloseTo(2, 12);
+    near(Array.from(out), [1, 0, 0]);
+  });
+
+  it('presses the tubes apart and removes most of their intersection where they press in', () => {
+    expect(at(0).maxCorrection).toBe(0);
+    for (const [deg, most] of [
+      [7, 0.25],
+      [7.5, 0.25],
+    ]) {
+      const d = deformPose(prepared, v4, { name: 'in', boneMatrices: legsIn(deg) });
+      const detail = d.correctives[0].detail as { pairsBefore: number; pairsAfter: number; newFolds: number };
+      // measured: 42 → 5 at 7°, 67 → 7 at 7.5° (2.0.0: 5 and 28)
+      expect(detail.pairsBefore).toBeGreaterThan(30);
+      expect(detail.pairsAfter).toBeLessThan(most * detail.pairsBefore);
+      expect(detail.newFolds).toBe(0);
+      expect(d.maxCorrection).toBeGreaterThan(0.003);
+    }
+  });
+
+  it('is continuous in the pose: halving the step halves the largest change', () => {
+    const coarse = sweepWorst(4, 10, 12),
+      fine = sweepWorst(4, 10, 24);
+    expect(coarse).toBeGreaterThan(1e-3);
+    // measured: 6.00 → 3.48 mm
+    expect(fine / coarse).toBeLessThan(0.62);
+  });
+
+  it('keeps a bounded gain, a monotone path and no jump', () => {
+    // measured: relative gain 1.69 against the skin at 8° (2.0.0: 7.81 on the same fixture), path over net 1.0
+    const g = correctionGain(at, 8, 0.01);
+    expect(g.maxChangeMm).toBeGreaterThan(0);
+    expect(g.relativeGain).toBeLessThan(3);
+    expect(subStepPath(at, 7, 9, 8).pathOverNet).toBeLessThan(1.5);
+    expect(bisectStep(at, 7, 9, 12).verdict).toBe('continuous');
+  });
+
+  it('has no hidden state: a pose gives the same bits whatever was evaluated before', () => {
+    const fwd = [6, 7.5, 9].map((d) => at(d).correction);
+    const rev = [9, 7.5, 6].map((d) => at(d).correction).reverse();
+    for (let i = 0; i < 3; i++) expect(Buffer.from(fwd[i].buffer).equals(Buffer.from(rev[i].buffer))).toBe(true);
+    const again = correctionAt(prepareBody(thighBody()), v4, legsIn(7.5)).correction;
+    expect(Buffer.from(again.buffer).equals(Buffer.from(fwd[1].buffer))).toBe(true);
+  });
+
+  it('never moves the head, alone or after tension-relax 3.0.0', () => {
+    const head = partMask(prepared, ['head']);
+    const stack = deformationConfig({
+      correctives: [
+        { id: 'tension-relax', version: '3.0.0' },
+        { id: 'skin-contact', version: '4.0.0' },
+      ],
+    });
+    for (const deg of [0, 7.5, 10]) {
+      expect(regionCorrection(at(deg).correction, head).max).toBe(0);
+      expect(regionCorrection(correctionAt(prepared, stack, legsIn(deg)).correction, head).max).toBe(0);
+    }
+  });
+
+  it('deformTrack counts the pairs left on the corrected output', () => {
+    const frames = [0, 7, 7.5].map((deg, i) => ({ name: `f${i}`, stage: 'in', boneMatrices: legsIn(deg) }));
+    const r = deformTrack(prepared, v4, frames, { pairs: true, outputPairs: true });
+    expect(r.outputPairs?.map((p) => p.frame)).toEqual([0, 1, 2]);
+    expect(r.outputPairs?.every((p) => p.withinHand === 0)).toBe(true);
+    // the corrected output keeps far fewer pairs than the skinned input of the same frame
+    expect(r.outputPairs?.[2].count).toBeLessThan(0.25 * (r.pairs?.[2].count ?? 0));
+    expect(r.outputPairsMean?.all).toBeCloseTo(((r.outputPairs ?? []).reduce((a, p) => a + p.count, 0) / 3) as number, 2);
+  });
+});
+
+describe('the H1 criterion (TEMPORAL.md §10.1)', () => {
+  const bisect = (verdict: 'continuous' | 'jump'): BisectReport => ({ rows: [], final: { t0: 0.5, t1: 0.5 }, verdict });
+  const sub = (per: number[], skin: number[], pathOverNet: number): SubStepReport => ({
+    k: per.length,
+    perSubStepMm: per,
+    skinPerSubStepMm: skin,
+    netMm: 0,
+    pathMm: 0,
+    pathVertex: 0,
+    pathVertexNetMm: 0,
+    pathOverNet,
+  });
+  const gain = (relativeGain: number): GainReport => ({ t: 0.5, delta: 1e-3, maxChangeMm: 0, vertex: 0, skinMotionMm: 0, relativeGain, maxLocalGain: 2, localVertex: 0 });
+  const even = Array(16).fill(1);
+
+  it('passes a continuous, even, monotone step that moves slower than the skin', () => {
+    const v = h1StepVerdict(bisect('continuous'), sub(even, Array(16).fill(2), 1.1), gain(0.5));
+    expect(v).toMatchObject({ continuous: true, share: 0.0625, subStepRatio: 0.5, failed: [], pass: true, maxLocalGain: 2 });
+  });
+
+  it('names every part that fails', () => {
+    const spike = [...Array(15).fill(0.1), 10];
+    const v = h1StepVerdict(bisect('jump'), sub(spike, Array(16).fill(1), 3), gain(1.5));
+    expect(v.failed).toEqual(['continuity', 'share', 'pathOverNet', 'subStepRatio', 'relativeGain']);
+    expect(v.pass).toBe(false);
+    expect(v.share).toBeCloseTo(10 / 11.5, 4);
+    expect(v.subStepRatio).toBe(10);
+  });
+
+  it('h1Step runs the three probes: a smooth field passes, a jump fails continuity', () => {
+    const field =
+      (f: (t: number) => number) =>
+      (t: number): CorrectionSample => ({
+        skinned: Float64Array.from([t * 0.01, 0, 0]),
+        correction: Float64Array.from([f(t), 0, 0]),
+        maxCorrection: Math.abs(f(t)),
+        correctives: [],
+      });
+    const smooth = h1Step(field((t) => 0.004 * t));
+    expect(smooth.verdict.pass).toBe(true);
+    expect(smooth.substep.k).toBe(H1_CRITERION.subSteps);
+    const jump = h1Step(field((t) => (t < 0.3 ? 0 : 0.002)));
+    expect(jump.verdict.failed).toContain('continuity');
+  });
+});

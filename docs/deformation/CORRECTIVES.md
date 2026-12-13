@@ -49,6 +49,9 @@ bind ──skinning──▶ skinned ──tension-relax──▶ ──skin-con
 | `skin-contact` | 2.0.0 | yes, second | `correctives/contact2.ts` | skin pushed through skin between body parts; pairs inside one hand ignored; no yes-or-no decision, but not continuous on deep sliding contact ([TEMPORAL.md](TEMPORAL.md) §8.9) |
 | `tension-relax` | 1.0.0 | no (selectable) | `correctives/tension-relax.ts` | as 2.0.0, with a guard that switches (Part III default) |
 | `skin-contact` | 1.0.0 | no (selectable) | `correctives/contact.ts` | as 2.0.0, also inside one part (finger against finger), with accept/reject steps (Part III default) |
+| `skin-contact` | 3.0.0 | no (experimental) | `correctives/contact3.ts` | volumetric contact without iteration: continuous, but corrects far less ([TEMPORAL.md](TEMPORAL.md) §9.2) |
+| `skin-contact` | 4.0.0 | no (experimental) | `correctives/contact4.ts` | depth behind the partner segment's skinned surface, fixed three passes; no self-contact within a segment ([TEMPORAL.md](TEMPORAL.md) §10) |
+| `tension-relax` | 3.0.0 | no (experimental) | `correctives/tension-relax3.ts` | as 2.0.0, with a continuous projection count (no µm jump where an edge reaches its limit; [TEMPORAL.md](TEMPORAL.md) §10.2) |
 | `joint-volume` | 1.0.0 | no (opt-in) | `correctives/joint-volume.ts` | volume lost about a bent joint: shoulder, elbow, wrist, fingers, knee |
 | `pose-space` | 1.0.0 | no | `correctives/pose-space.ts` | a smooth approximation of the two solvers (1.0.0), interpolated from training poses |
 

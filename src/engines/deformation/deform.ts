@@ -21,8 +21,10 @@ import { invert4, mul4, rotation3Normalized } from './math.js';
 import { DEFAULT_TENSION_RELAX, TENSION_RELAX_ID, TENSION_RELAX_VERSION, tensionRelax, type TensionRelaxOptions } from './correctives/tension-relax.js';
 import { CONTACT_ID, CONTACT_VERSION, DEFAULT_CONTACT, resolveContacts, type ContactOptions } from './correctives/contact.js';
 import { DEFAULT_TENSION_RELAX2, TENSION_RELAX2_VERSION, tensionRelax2, type TensionRelax2Options } from './correctives/tension-relax2.js';
+import { DEFAULT_TENSION_RELAX3, TENSION_RELAX3_VERSION, tensionRelax3, type TensionRelax3Options } from './correctives/tension-relax3.js';
 import { CONTACT2_VERSION, DEFAULT_CONTACT2, resolveContacts2, type Contact2Options } from './correctives/contact2.js';
 import { CONTACT3_VERSION, DEFAULT_CONTACT3, prepareContact3, resolveContacts3, type Contact3Options, type Contact3Prepared } from './correctives/contact3.js';
+import { CONTACT4_VERSION, DEFAULT_CONTACT4, prepareContact4, resolveContacts4, type Contact4Body, type Contact4Options, type Contact4Prepared } from './correctives/contact4.js';
 import { POSE_SPACE_ID, POSE_SPACE_VERSION, evaluatePoseSpace, type PoseSpaceModel } from './correctives/pose-space.js';
 import { DEFAULT_JOINT_VOLUME, JOINT_VOLUME_ID, JOINT_VOLUME_VERSION, jointPatchData, jointVolume, type JointPatchData, type JointVolumeOptions } from './correctives/joint-volume.js';
 
@@ -151,6 +153,15 @@ const TENSION_RELAX_2: CorrectiveImpl = {
   },
 };
 
+const TENSION_RELAX_3: CorrectiveImpl = {
+  version: TENSION_RELAX3_VERSION,
+  defaults: { ...DEFAULT_TENSION_RELAX3 },
+  run(ctx, input, options) {
+    const r = tensionRelax3(ctx.prepared.topo, ctx.prepared.body.bind, input, ctx.rotations, ctx.prepared.body.labels, options as unknown as TensionRelax3Options);
+    return { positions: r.positions, detail: { activeVertices: r.activeVertices, violations: r.violations, worstLogExcess: r.worstLogExcess } };
+  },
+};
+
 const CONTACT_1: CorrectiveImpl = {
   version: CONTACT_VERSION,
   defaults: { ...DEFAULT_CONTACT },
@@ -229,6 +240,40 @@ const CONTACT_3: CorrectiveImpl = {
   },
 };
 
+const contact4Body = (prepared: PreparedBody): Contact4Body => {
+  const b = prepared.body;
+  return { topo: prepared.topo, weights: b.weights, labels: b.labels, bones: b.rig.bones, parts: prepared.parts, bind: b.bind };
+};
+
+/** skin-contact 4.0.0 preparation per prepared body and options (pose-independent: bind-pose depths, weight lists). */
+const contact4Cache = new WeakMap<PreparedBody, Map<string, Contact4Prepared>>();
+function contact4For(prepared: PreparedBody, o: Contact4Options): Contact4Prepared {
+  let byKey = contact4Cache.get(prepared);
+  if (!byKey) contact4Cache.set(prepared, (byKey = new Map()));
+  // every option but the diagnostics flag and the pass count can shape the bind-pose depths
+  const { countPairs: _c, passes: _p, ...shaping } = o;
+  const key = JSON.stringify(shaping);
+  let r = byKey.get(key);
+  if (!r) {
+    r = prepareContact4(contact4Body(prepared), o);
+    byKey.set(key, r);
+  }
+  return r;
+}
+
+const CONTACT_4: CorrectiveImpl = {
+  version: CONTACT4_VERSION,
+  defaults: { ...DEFAULT_CONTACT4 },
+  run(ctx, input, options) {
+    const o = options as unknown as Contact4Options;
+    const c = resolveContacts4(contact4Body(ctx.prepared), contact4For(ctx.prepared, o), input, ctx.rotations, ctx.prepared.bindPairs, o);
+    return {
+      positions: c.positions,
+      detail: { pairsBefore: c.pairsBefore, pairsAfter: c.pairsAfter, byPass: c.byPass, guarded: c.guarded, newFolds: c.newFolds },
+    };
+  },
+};
+
 /** Joint patches per prepared body and joint list (pose-independent, computed once). */
 const jointPatchCache = new WeakMap<PreparedBody, Map<string, { patches: JointPatchData[]; skipped: string[] }>>();
 function patchesFor(prepared: PreparedBody, joints: readonly string[]): { patches: JointPatchData[]; skipped: string[] } {
@@ -279,8 +324,8 @@ const POSE_SPACE_1: CorrectiveImpl = {
  * with them can be reproduced (Part III's results used tension-relax 1.0.0 and skin-contact 1.0.0).
  */
 export const CORRECTIVE_VERSIONS: Readonly<Record<string, Readonly<Record<string, CorrectiveImpl>>>> = {
-  [TENSION_RELAX_ID]: { [TENSION_RELAX_VERSION]: TENSION_RELAX_1, [TENSION_RELAX2_VERSION]: TENSION_RELAX_2 },
-  [CONTACT_ID]: { [CONTACT_VERSION]: CONTACT_1, [CONTACT2_VERSION]: CONTACT_2, [CONTACT3_VERSION]: CONTACT_3 },
+  [TENSION_RELAX_ID]: { [TENSION_RELAX_VERSION]: TENSION_RELAX_1, [TENSION_RELAX2_VERSION]: TENSION_RELAX_2, [TENSION_RELAX3_VERSION]: TENSION_RELAX_3 },
+  [CONTACT_ID]: { [CONTACT_VERSION]: CONTACT_1, [CONTACT2_VERSION]: CONTACT_2, [CONTACT3_VERSION]: CONTACT_3, [CONTACT4_VERSION]: CONTACT_4 },
   [POSE_SPACE_ID]: { [POSE_SPACE_VERSION]: POSE_SPACE_1 },
   [JOINT_VOLUME_ID]: { [JOINT_VOLUME_VERSION]: JOINT_VOLUME_1 },
 };

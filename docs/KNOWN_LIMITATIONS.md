@@ -224,7 +224,11 @@ The motion engine is validation only and disabled by default; no production stag
 - **Deformation on motion is not stable.** Deforming every frame of the reference track with the default correctives
   gives up to 25.9 mm of correction change per frame and changes far larger than the skin's motion at 1/16 and
   1/256 of a frame (inner thighs while walking, a forearm in `recover`): H1 is not solved for animation
-  ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9).
+  ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9). Round A wrote an H1 criterion and measured experimental
+  stacks (`skin-contact` 4.0.0, `tension-relax` 3.0.0): none passes it; the closest fails one step at the hip crease
+  but leaves more intersections than the default ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10). A
+  bounded Round C attempt (§10.11, not committed) passed the criterion with a smoothed partner normal but left more
+  intersections than the default and added C10 folds.
 - **Skeleton only.** The tracks and contact sheets are skeletons; skinned, deformed and dressed bodies driven by a
   track are renderer integration (Part VI).
 - **Determinism.** Bit-identical on one machine; across machines see
