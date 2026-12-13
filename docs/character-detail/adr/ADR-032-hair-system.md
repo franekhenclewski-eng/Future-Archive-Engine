@@ -111,8 +111,8 @@ below; they are kept as the record of that state.*
 
 ## Amendment (Part V rounds A–C2)
 
-What later rounds changed, described at the code of commit e5c6074. Hair modules are still being changed after that
-commit; their later versions are not described here.
+What later rounds changed, described at the code of commit e5c6074. Later hair module versions are in the next
+amendment (rounds G, K, K2, M).
 
 - **Dynamics 1.3.0.** Constraints run point by point from root to tip (`constraints: 'interleaved'`): the segment
   length, then the colliders, then up to `alternations` (12) rounds of the length restored in the contact's tangent
@@ -159,6 +159,43 @@ commit; their later versions are not described here.
 Evidence: `tests/character-detail-dynamics.test.ts`, `tests/character-detail-secondary.test.ts`,
 `tests/character-detail-hair-surfaces.test.ts`, `tests/character-detail-hair-pipeline.test.ts`; register rows in
 [CARRYOVER.md](../CARRYOVER.md).
+
+## Amendment (Part V rounds G, K, K2, M)
+
+Module versions at commit 75638b8: hair dynamics 1.6.0, collision 1.3.0, groom 1.4.0, representations 1.5.0, hair
+pipeline 1.2.0, torso 1.1.0, `HAIR_RENDER_CALIBRATION` 1.2.0, `detail_views.py` 1.7.0 (engine manifest still 0.3.0 /
+contract 2.2.0). Evidence: [VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#hair) (rounds G and M), the module comment of
+`hair/dynamics.ts`, register rows in [CARRYOVER.md](../CARRYOVER.md).
+
+- **Round G, correctness (dynamics 1.4.0, collision 1.2.0).** The dynamics content key covers every collider input
+  (`colliderKey`: container surface, open exits, solids, head surface, strands; the collision version is in the
+  params). Decision: hood-up is an eased, bounded transition by default (`donning: 'eased'`, `containFrames` 15,
+  `collarExit`); `HAIR_DYNAMICS_1_3_BEHAVIOUR` keeps 1.3.0 bit for bit. On e2e-01 at guide level long moves at most
+  14.4 mm a frame, afro 27.4 mm, short 1.0 mm (before 282–452 mm). The hood from the head surface keeps 30 mm of
+  radial clearance at the real skin and root points and rests its collar on the shoulders and neck. New `head-turn`
+  scenario (head on the neck, shoulders still).
+- **Round G, look and integration.** Card opacity from strand coverage, curled-hair envelope capped at its free edges,
+  garment collars as colliders (torso 1.1.0), a hood that can lie over the torso (`over`), colour gains 1.1.0; hair
+  pipeline 1.2.0 `sequenceStrands` builds the L0 strands of a dynamics frame with the children against
+  `childCollidersAt`.
+- **Rounds K and K2 (dynamics 1.5.0, 1.6.0).** The neck-turn whip of long-hair tips comes from the shoulder capsules.
+  Decisions: no rest pull towards a target inside a body capsule (`bendingInBody: 'skip'`) and friction from one
+  contact (`frictionContact: 'first'`) are defaults; `settle()` throws on a non-finite state; dynamic follow-the-leader
+  (`ftlVelocity`) stays opt-in (default 0) because at 0.8 and 0.5 an afro under a hood keeps moving 2.4–5.0 mm a frame
+  after it goes up and at 1.0 some tilted afro cases never come to rest. 1.6.0 makes the settled start a fixed point
+  when `ftlVelocity` > 0. With the defaults the tips still do not settle (f36–49 at most 144 mm a frame).
+- **Round M, hood collar (collision 1.3.0).** Two different implementations had both been called 1.2.0 on the round G
+  branches; the merged one is 1.3.0. Decision: a container's open exits are continuous at the collar and at the brim of
+  the face opening (`OPEN_CORNER`, `openCornerExit`) instead of the nearer of wall and open side; a point leaves 1 µm
+  past an open side. The L0 children no longer flip after the hood is up; during the transition they still move more
+  than their guides. `HOOD_CLEARANCE` is documented as radial.
+- **Round M, look (representations 1.5.0, groom 1.4.0, `detail_views.py` 1.7.0, calibration 1.2.0).** The envelope
+  cap applies only above the ear top (`envelopeCapRegion`), card widths are smoothed (`smoothCardWidths`) and cards
+  smooth-shaded, gathered braid and ponytail strands round the ear from above (`routeOverEar`). A hair-hued ponytail
+  specular was measured (ΔE 6.7) and not adopted.
+- **Still open.** Long-hair tips in the neck turn with the defaults; the hood jolt segment error at 400 guides; child
+  motion during the hood-up transition; strands below the open collar; afro L3 shape (IoU against L0 about 0.73–0.82,
+  target 0.9) and shingle-like cards; production hair stays the catalogue cards.
 
 ## Review
 

@@ -60,7 +60,9 @@ clear-visor shots at 32 samples in 360 s (16–45 s). See [VISUAL_VALIDATION.md]
 
 Node 22, one thread, e2e-01 (`output/_detail/head/e2e-01.json`), torso radial surface from the dressed body, style
 presets with 400 guides × 64 children (26 000 strands; buzz 39 000), times of one run (`msGroom` includes the guide
-collision pass; a level includes building its children and resolving their collisions).
+collision pass; a level includes building its children and resolving their collisions). *Measured with the modules of
+commit 5db5f42 (character-detail 0.2.0: groom 1.1.0, representations 1.2.0, before Part V round C1); not re-measured
+for groom 1.4.0, representations 1.5.0 or collision 1.3.0.*
 
 | style | groom ms | L0 ms | L1 ms | L2 ms | L3 ms | hybrid ms | child points moved out of colliders | L3 triangles |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -86,7 +88,8 @@ float64). 100 guides × 24 points with the measures of the test: 6.9–7.7 ms pe
 measurements.* For 1.3.0 (one interleaved pass, 12 alternations) the round C2 implementer measured 4.1–6.5 ms per frame
 for the same 400-guide walk (1.2.0 behaviour in the same run: 12.5–15.5 ms) on a shared 4-vCPU machine at load 4–13,
 and the settled-start pre-roll, once per sequence: 9–40 frames, 0.05–4.4 s per case at 400 guides (36 still-head
-cases with no item, a helmet or a hood: 32.5 s in total). Not re-measured for this document. Offline numbers, not a
+cases with no item, a helmet or a hood: 32.5 s in total). Not re-measured for this document, and not for hair dynamics
+1.4.0–1.6.0 (the current default is 1.6.0; with `ftlVelocity` 0 it runs the 1.5.0 code). Offline numbers, not a
 real-time claim.
 
 **Determinism.** The same spec gives bit-identical guides and children; frame evaluation on the checkpointed

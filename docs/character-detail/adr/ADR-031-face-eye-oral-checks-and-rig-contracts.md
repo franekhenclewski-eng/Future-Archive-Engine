@@ -73,7 +73,15 @@ it (upper incisors never visible, no lid follow; [VISUAL_VALIDATION.md](../VISUA
 ([HEAD_AND_FACE_GENERATION.md](../../character-system/HEAD_AND_FACE_GENERATION.md)), corrects the eyeball radius,
 lid clearance and lid follow, bite, tongue, mouth pocket and hair jaw weights on request; with it e2e-01 and e2e-02
 have no FAIL or PARTIAL check and e2e-03 keeps two FAILs (eye aperture, eye width). The defaults are unchanged, and
-the profile makes the 65° side close-ups read worse (CARRYOVER.md).
+the profile makes the 65° side close-ups read worse (CARRYOVER.md). *Update (rounds H, L, N):* later opt-in profiles,
+each the previous one plus one change, leave the earlier ones unchanged (request hashes pinned) and give the same detail
+check statuses as 1.1.0 on e2e-01 and e2e-02. `face-eye-oral@1.2.0` weights the lashes to the nearest skin vertex
+(the lash specks in side lookUp are gone) and sets down-gaze lid follow 0.5 upper / 0.4 lower (side lookDown still
+narrow); `@1.3.0` colours the eye-socket lining from the character's own skin (e2e-01's red band nasal of the iris is
+gone; e2e-02 practically unchanged); `@1.4.0` pulls the nasal lining toward the eye, gated by the lid-lining gaze sweep
+against both eye shells (nasal gap median e2e-01 2.34 → 1.3 mm, e2e-02 3.13 → 1.64 mm; the recess is shallower, not
+closed). A ray cast traced the dark line along the lifted lid in front lookUp to the lash proxy's roots; it is not
+fixed. e2e-03 was not rebuilt with 1.2.0–1.4.0. HEAD_AND_FACE_GENERATION.md calls rounds L and N rounds I and M.
 `expressions` over 68 appearance files found a generator defect: in 17 files lookDown repeats lookUp (`axis_for` in
 appearance_gen reads stale tails, the cause fixed in the exporter).
 
