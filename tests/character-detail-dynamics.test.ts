@@ -26,6 +26,7 @@ import {
 } from '../src/engines/character-detail/hair/collision.js';
 import { bindChildren, groomPreset, growGroom, type Groom, type GroomContext } from '../src/engines/character-detail/hair/groom.js';
 import { representationForLevel } from '../src/engines/character-detail/hair/representations.js';
+import { sequenceStrands } from '../src/engines/character-detail/hair/pipeline.js';
 import {
   HAIR_DYNAMICS_1_2_BEHAVIOUR,
   HAIR_DYNAMICS_1_3_BEHAVIOUR,
@@ -1036,6 +1037,28 @@ describe('hair dynamics 1.4.0: content key, hood going up', () => {
     }
     // worn: the children hold still with their guides (no flips at the collar)
     for (const x of follow.slice(CF + 1)) expect(x.max).toBeLessThan(0.002);
+  });
+
+  it('pipeline sequenceStrands resolves the children against childCollidersAt (1.4.0: only the CLI did)', () => {
+    const ON = 2;
+    const g = groomOf('long', { childrenPerGuide: 4 });
+    const binding = bindChildren(g);
+    const d = new HairDynamics(
+      sequence(
+        'hood-seq-strands',
+        g,
+        Array.from({ length: ON + 3 }, () => I),
+        { equipment: hoodUp(ON) },
+      ),
+    );
+    for (const f of [ON - 1, ON, ON + 1]) {
+      const s = sequenceStrands(d, f, { groom: g, binding, scalp: SCALP });
+      const ref = representationForLevel('L0', { groom: g, binding, guides: d.frame(f).local, scalp: SCALP, colliders: d.childCollidersAt(f) })!.strands!;
+      expect(digest(s.positions)).toBe(digest(ref.positions));
+    }
+    // in the frame the hood goes up the children are not put into it at once (collidersAt would)
+    const at = representationForLevel('L0', { groom: g, binding, guides: d.frame(ON).local, scalp: SCALP, colliders: d.collidersAt(ON) })!.strands!;
+    expect(digest(sequenceStrands(d, ON, { groom: g, binding, scalp: SCALP }).positions)).not.toBe(digest(at.positions));
   });
 
   it('a hood going up is a bounded, smooth transition: no pop, contained at its end, then still (long, afro, short)', () => {

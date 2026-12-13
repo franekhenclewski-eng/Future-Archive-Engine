@@ -553,8 +553,7 @@ export function hairSequence(c: HairCliContext): void {
     // the children follow the guides (childCollidersAt: an eased container, its open exits); clipping is measured
     // against the colliders themselves
     const cols = d.collidersAt(f);
-    const geo = H.buildRepresentation('strands', { groom, binding, guides: r.local, scalp: h.scalp, colliders: d.childCollidersAt(f) });
-    const s = geo.strands!;
+    const s = H.sequenceStrands(d, f, { groom, binding, scalp: h.scalp });
     const base = `${style}-${scenario}-f${String(f).padStart(3, '0')}`;
     const data = H.strandFileData(s, h.toBone(s.positions));
     fs.writeFileSync(path.join(out, `${base}-strands.f32`), Buffer.from(data.buffer, data.byteOffset, data.byteLength));

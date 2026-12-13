@@ -17,14 +17,18 @@
 import { deltaE, linearToLab, srgbToLinear, type Rgb } from '../../../core/look/color.js';
 import type { Collider, RigidFrame, V3 } from '../contracts.js';
 import { frameToLocal, frameToWorld, type HairCollider } from './collision.js';
-import type { MeshLevel, StrandLevel } from './representations.js';
+import type { HairDynamics } from './dynamics.js';
+import type { ChildBinding, Groom } from './groom.js';
+import { buildStrands, type MeshLevel, type StrandLevel } from './representations.js';
+import type { ScalpMesh } from './scalp.js';
 import { renderGains, type HairLevelName, type LodColourRow, type RenderCalibration } from './render-calibration.js';
 
 /**
+ * 1.2.0: sequenceStrands (the L0 strands of a dynamics frame, children against childCollidersAt).
  * 1.1.0 (round F): lodLightness (lightness distribution of the shared hair pixels: percentiles, quantile distance,
  * spread, local contrast) and silhouetteIoU beside lodColour; hair-colour reports them.
  */
-export const HAIR_PIPELINE_VERSION = '1.1.0';
+export const HAIR_PIPELINE_VERSION = '1.2.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Coordinates
@@ -428,4 +432,15 @@ export function lodColourRecord(base: string, level: string, view: string, r: Lo
  */
 export function sequenceGroomColliders(headSolids: readonly HairCollider[], body0: readonly Extract<Collider, { kind: 'capsule' }>[], head0: RigidFrame): HairCollider[] {
   return [...headSolids, ...body0.map((c) => ({ ...c, a: frameToLocal(head0, c.a), b: frameToLocal(head0, c.b) }))];
+}
+
+/**
+ * The L0 strands of frame f of a hair dynamics sequence (head frame): the simulated guides and their children,
+ * resolved against childCollidersAt(f), the colliders the children follow their guides with (while a hood goes up the
+ * eased, widened container and its open exits). Against collidersAt(f) the children were put into the hood at once in
+ * the frame it went up while their guides moved less than 1 mm (dynamics 1.4.0). Clipping is still measured against
+ * collidersAt(f).
+ */
+export function sequenceStrands(d: Pick<HairDynamics, 'frame' | 'childCollidersAt'>, f: number, inp: { groom: Groom; binding: ChildBinding; scalp: ScalpMesh }): StrandLevel {
+  return buildStrands({ groom: inp.groom, binding: inp.binding, scalp: inp.scalp, guides: d.frame(f).local, colliders: d.childCollidersAt(f) });
 }

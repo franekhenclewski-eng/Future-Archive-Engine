@@ -311,6 +311,30 @@ also enlarged):
 | long hair, back | the blue shirt no longer pokes between the hair ends (round C: blue bumps along the collar) |
 | hood: three-quarter, back, drawn | not fixed: a few strands still hang below the open collar at the front of the neck, more than in round B2, and hair spreads over the shoulders at the back; the drawn hood flares like a cape over the shoulders with a jagged lower edge, and a few strand tips poke through it on the right shoulder |
 
+### Round G integration: long hair, hood going up (animated)
+
+`docs/character-detail/hair-roundG-hood-sequence.jpg`: e2e-01 long hair, `hair-sequence --scenario hood` (hood up at
+f10, eased over 15 frames), L0 with the drawn hood container, back three-quarter (azimuth 130°), 320 px, 8 samples,
+frames 9, 11, 13, 16, 19, 22, 25, 33 (one Blender process, 43 s). Measured on the same run (children against
+childCollidersAt, clipping against collidersAt; per-frame motion of the L0 points, head still):
+
+| frames | guide max | child max | child points > 5 mm | outside the hood (worst) |
+| --- | --- | --- | --- | --- |
+| f10–f12 | 0.6–1.9 mm | 0.5–2.8 mm | 0 | 51 793 points (47 mm, f10) |
+| f13–f22 | 4.3–14.4 mm | 6.6–24.2 mm | 6–1 388 | 49 286 at f19 (12 mm); 763 at f22 (1.4 mm) |
+| f23–f24 | 2.3–4.3 mm | 25.2–26.8 mm | 184–225 | 0 |
+| f25–f39 | 0.01–1.1 mm | 0.02–18.9 mm | 0–11 (1–2 from f29) | 0 |
+
+Head, neck and shoulder clipping is 0 in every frame. Seen in the sheet: no pop of the hair as a whole; the hair
+hangs outside the drawn hood's lower part while the hood eases on (f11–f22, the measured outside points) and is inside
+it from f25; f25 and f33 look the same. Defects listed, not fixed here: the children move 20–27 mm a frame at
+f19–f24 while their guides move 2.3–7.2 mm (the eased container narrowing); dark hair patches show on the drawn hood at
+f25 and f33 although no point is outside the container (likely the tessellated hood mesh lying inside the radial
+surface between its vertices, not checked); the 1–2 child points that flip 7–19 mm a frame after the transition
+(open-exit choice, CHANGELOG) are too small to see at 320 px; a few strands hang below the collar onto the left
+shoulder from f19 on (the open collar). Open the dressed blend by its real path: through a worktree's `output` link its
+relative texture paths fail and skin and shirt render magenta (seen in a first render of this sheet).
+
 ### Known artefacts (not fixed)
 
 - L3 at close range: a stair-stepped hairline and a light notch at the parting of long hair. L3 is a far level; at far

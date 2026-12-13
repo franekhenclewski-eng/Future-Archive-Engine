@@ -42,6 +42,15 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   recalibrated (`HAIR_RENDER_CALIBRATION` 1.1.0: 20 of 28 levels within ΔE 3, eight listed with their measured
   floor). Not fixed: the afro envelope still reads as a mushroom (IoU about 0.7), strands across the braid's ear,
   strands below the hood's collar (docs/character-detail/VISUAL_VALIDATION.md, Hair, round G).
+- Hair integration, round G: the correctness and look branches merged. Collision 1.2.0 hoodContainerFromSurface takes
+  `over` (round G), `points` and `body` (correctness) together, in that order; the CLI hood passes all three. The hair
+  dynamics key carries the `over` hood through the hood surface (key property test). Hair pipeline 1.2.0
+  sequenceStrands: the L0 strands of a dynamics frame with the children against childCollidersAt (before, only the CLI
+  did that). Not fixed: L0 children still flip 7–19 mm a frame at the hood of e2e-01 long and afro after the
+  transition. For long the cause is the open-exit choice of the container itself (wall or below the collar, whichever
+  is nearer), not the container/solid order: no solid within 9 mm of the flipping points. Two tried fixes were
+  reverted (a 10 mm wall bias; the guide's side of the collar, which made the fixture's worn children flip 11–13 mm).
+  Afro was not diagnosed.
 - Found and recorded, not changed (owner decisions or other stages): the `brown` eye texture is red, oversized
   eyeballs and lid clearance, teeth/tongue interpenetration, the opaque `glass-visor` preset, visor light transport
   in Cycles (docs/character-detail/CARRYOVER.md).
