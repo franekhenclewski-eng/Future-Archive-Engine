@@ -223,8 +223,11 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   the collar exit also stays inside the container far outside the wall). Still open: children move 9–23 mm a frame
   during the transition while their guides move 2–14 mm, strands hang below the open collar, the afro settles
   non-monotonically, the exit jumps where the nearer open side switches between collar and face opening (not reached
-  on e2e-01), and the hood is a container from the head surface, not a garment's inner surface. `HOOD_CLEARANCE` is
-  a radial clearance; the nearest wall distance is smaller (21.5 mm on e2e-01).
+  on e2e-01), the face opening's fallback jumps once across the gap where a container does not reach its opening
+  (collision 1.4.1 keeps containment there; not reached on e2e-01), the collar exit on the eased child wall is up to
+  about twice as steep as 1.3.0's at a point (1.4.0: up to 3.7×), and the hood is a container from the head surface,
+  not a garment's inner surface. `HOOD_CLEARANCE` is a radial clearance; the nearest wall distance is smaller (21.5 mm
+  on e2e-01).
 - **Few animated hair renders.** The dynamics were measured, not watched, except for one hood-up sequence of eight
   frames at 320 px (rounds G and M, long hair: `docs/character-detail/hair-roundG-hood-sequence.jpg`,
   `docs/character-detail/hair-roundM-hood-sequence.jpg`); everything else is static renders.

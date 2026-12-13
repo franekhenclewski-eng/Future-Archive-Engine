@@ -62,7 +62,7 @@ Node 22, one thread, e2e-01 (`output/_detail/head/e2e-01.json`), torso radial su
 presets with 400 guides × 64 children (26 000 strands; buzz 39 000), times of one run (`msGroom` includes the guide
 collision pass; a level includes building its children and resolving their collisions). *Measured with the modules of
 commit 5db5f42 (character-detail 0.2.0: groom 1.1.0, representations 1.2.0, before Part V round C1); not re-measured
-for groom 1.4.0, representations 1.5.0 or collision 1.3.0 / 1.4.0.*
+for groom 1.4.0, representations 1.5.0 or collision 1.3.0–1.4.1.*
 
 | style | groom ms | L0 ms | L1 ms | L2 ms | L3 ms | hybrid ms | child points moved out of colliders | L3 triangles |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

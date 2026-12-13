@@ -200,6 +200,13 @@ contract 2.2.0). Evidence: [VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#hair) 
   0 results outside in 40 000 + 60 000 + 24 000 seeded points; e2e-01 afro unchanged, long mixed by at most a few mm
   during the transition. Still open: the jump where the nearer open side switches between the collar and the face
   opening (since 1.2.0, not reached on e2e-01).
+- **Round Q2, amendment (collision 1.4.1).** 1.4.0 walked the way down on the wall but gave it the straight segment's
+  share, so on the eased child wall the result moved up to 3.7× faster than 1.3.0; and its continuous face fallback
+  left results outside (5 855 of 200 000 points on a sphere that does not reach its opening). Decision: the way down
+  the wall and the way out along the collar plane each get their own share by length (bit-identical to 1.4.0 where K0
+  is inside the wall); the face fallback keeps containment and jumps once across the gap, since there no result can
+  be both continuous and inside. A polyline arc length was tried and dropped (8× slower, cannot keep 1.4.0's results
+  where K0 is inside the wall). The transition regressions against 1.3.0 on e2e-01 long do not shrink.
 - **Still open.** Long-hair tips in the neck turn with the defaults; the hood jolt segment error at 400 guides; child
   motion during the hood-up transition; strands below the open collar; afro L3 shape (IoU against L0 about 0.73–0.82,
   target 0.9) and shingle-like cards; production hair stays the catalogue cards.

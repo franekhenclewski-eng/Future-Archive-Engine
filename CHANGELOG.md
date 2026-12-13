@@ -184,6 +184,26 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   distance. Not fixed: the jump where the nearer open side switches between collar and face opening (up to 113.6 mm on
   the fixture, since 1.2.0; no e2e-01 child projection near it). Two runs byte-identical
   (docs/character-detail/VISUAL_VALIDATION.md, round Q).
+- Hair round Q2, two corrections to collision 1.4.0 (validation only): collision 1.4.1. (1) The collar path of
+  `openCornerExit` gives the way down the wall (K → K0w, by its chord) and the way out along the collar plane
+  (K0w → K0 → C) each its own share by length. 1.4.0 used the straight segment's share for both, so on a widened wall
+  (the eased child wall) the result moved up to 3.7× faster than 1.3.0 at the same point (0.05 mm step on the e2e-01
+  hood + 40 mm: 1.3.0 0.474, 1.4.0 1.750, 1.4.1 0.876 mm). Where K0 is inside the wall the results are 1.4.0's bit for
+  bit; elsewhere on the collar path they move up to 7.2 mm (e2e-01 hood) to 18.1 mm (+ 40 mm). Worst step ratio on
+  the + 20 / + 40 mm hoods, vertical: 1.3.0 16.4 / 14.0, 1.4.0 30.9 / 35.0, 1.4.1 19.3 / 18.3. A polyline arc length
+  was tried and dropped (8× slower, cannot keep 1.4.0's results where K0 is inside the wall). (2) The face opening's
+  fallback keeps every result inside again and jumps once, across the gap to the opening's plane. 1.4.0's continuous
+  way left 5 855 of 200 000 points outside on a sphere that does not reach its opening (up to 30.7 mm); 1.4.1 has 0,
+  with one 31.3 mm jump. Not reached on the e2e-01 hoods. Containment: 0 outside in 700 000 seeded points on each of
+  the fixture, e2e-01, + 10 mm and + 40 mm hoods (1.3.0: 1 917–2 866). Tests: the continuity test's wall finder no
+  longer starts the front sweeps 400–480 mm out (`penetration()` is 0 in the face opening). New sweeps on the hood
+  widened by 20 and 40 mm: 1.4.0 2.436 / 2.722 mm per 0.1 mm step, 1.4.1 1.834 / 1.798 mm, bound 2.1. The fallback
+  test runs on the sphere. e2e-01 hood up: afro byte-identical; long guides identical, children f12 7.17 → 6.89 mm,
+  f15 17.73 → 17.32, f11 1.78 → 2.09, f13 9.61 → 9.90, f14 16.49 → 16.81, f20 17.31 → 17.63. The transition
+  regressions against 1.3.0 do not shrink. Clipping f12–f21: +1 to +7 points against 1.4.0. Two runs byte-identical.
+  Corrected in the round Q text: the test sweeps put 1 052 results outside with 1.3.0 (not 1 994); the brim ratio
+  15.2 is not the band's largest (a continuous face-path spot near the collar / face switch has about 51, since
+  before round Q) (docs/character-detail/VISUAL_VALIDATION.md, round Q2).
 - Hair look, round M (validation renders only): the curled-hair envelope is capped at its free edge above the ear top
   only (`envelopeCapRegion`; representations 1.5.0), so the afro L3 comes down the sides where L0 hangs over the ears
   (afro IoU against L0 at 480 px 0.716 / 0.798 / 0.705 → 0.732 / 0.816 / 0.732 front / profile / three-quarter;

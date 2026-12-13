@@ -445,7 +445,7 @@ replica):
 | verifier sample, 40 000 seeded points | 117 results outside the container, worst 24.18 mm | 0 |
 | far sample, 60 000 points 0–80 mm outside, every azimuth and height, collar and brim | 327 outside, 35.6 mm | 0 |
 | test sample, 24 000 points (`character-detail-hair-surfaces`, seeded; 1 217 on the collar path, 2 771 on the face path) | 145 outside, 30.4 mm | 0 |
-| test sweeps, 196 756 steps of 0.1 mm (every 15° of azimuth, 2–60 mm above the collar, 5–80 mm outside) | 1 994 outside | 0 |
+| test sweeps, 196 756 steps of 0.1 mm (every 15° of azimuth, 2–60 mm above the collar, 5–80 mm outside) | 1 052 outside (corrected in round Q2; this table said 1 994) | 0 |
 | a second projection of a result moves it | up to 32.8 mm (40 000 sample) | < 5e-8 mm |
 | verifier sample in forward, reverse and shuffled order | — | bit-identical |
 
@@ -459,8 +459,14 @@ Continuity (result step per 0.1 mm step of the point). The round M collar and br
 1.403 mm (collar) and 0.813 mm (brim) in both versions. Far sweeps, steps that keep the nearer open side: largest
 ratio 13.8 horizontal and 14.2 vertical at the collar, 12.5 / 11.0 round the axis, 15.2 / 8.1 / 8.3 at the brim, the
 same in 1.3.0 and 1.4.0 (the band's own slope); steps on the new piece of the path at most 10.6 (horizontal), 13.3
-(vertical), 11.0 (azimuth), 11.3 (brim, downwards). The face fallback, on a synthetic sphere where it fires: 3.94 mm
-per 0.1 mm step and 0.46 mm per 0.01 mm (ratio about 46 as the step shrinks); 1.3.0 jumped 53.5 mm. Not continuous,
+(vertical), 11.0 (azimuth), 11.3 (brim, downwards). (Corrected in round Q2: 15.2 is not the largest ratio on the
+band. A horizontal sweep on the fixture at openBelowZ + 5 mm from [0.04765557850435467, -0.0776831556691711,
+-0.09672992864168112] crosses a continuous steep spot on the face path next to the collar / face switch: ratio about
+51, 2.536 mm per 0.05 mm step, 0.249 mm per 0.005 mm, 0.0248 mm per 0.0005 mm, the same in 1.3.0, 1.4.0 and 1.4.1;
+it was there before round Q.) The face fallback, on a synthetic sphere where it fires: 3.94 mm per 0.1 mm step and
+0.46 mm per 0.01 mm (ratio about 46 as the step shrinks); 1.3.0 jumped 53.5 mm. (Corrected in round Q2: that
+continuous fallback leaves results outside the container, 5 855 of 200 000 seeded points on that sphere, up to
+30.7 mm; collision 1.4.1 keeps them inside and jumps once, see round Q2.) Not continuous,
 and not changed: where the nearer open side switches between the collar and the face opening (b_collar = b_face) the
 result changes exit, up to 113.6 mm at the front of the neck on the fixture (1.2.0–1.4.0). No child projection of the
 e2e-01 hood-up runs lies near that switch with an open side nearer than 4 a (long 0 of 1 126 302 open-exit
@@ -493,6 +499,112 @@ which is outside the real hood during the transition, where 1.3.0's next round m
 unchanged; head, neck and shoulders 0 in every frame of both styles.
 
 Determinism: two runs of each style give byte-identical strand files (62 of 62 `.f32`). Not rendered in round Q.
+
+### Round Q2: collision 1.4.1
+
+Two corrections to collision 1.4.0. Scratch verifiers load the 1.3.0 and 1.4.0 copies of `collision.ts` beside 1.4.1 in
+one process. Hoods: the test fixture, the real e2e-01 hood as the CLI builds it, and that hood widened by 10, 20 or
+40 mm the way `childCollidersAt` widens the eased child wall (up to 47 mm wider on e2e-01).
+
+**Collar path on a widened wall.** 1.4.0 walked the way down from K on the wall (`levelWallPoint`) but gave it the
+share of the straight segment K → K0. Where the wall is wider than that segment the result moved faster than 1.3.0's.
+Example: the real hood + 40 mm, one point moved 0.05 mm up. The way down is 2.06 mm straight, but 3.35 mm to K0w on
+the wall and 2.64 mm back out along the collar plane to K0. The result moved 0.474 mm with 1.3.0, 1.750 mm with 1.4.0
+and 0.876 mm with 1.4.1. 1.4.1 gives the way down the wall (K → K0w, its chord) and the way out along the collar plane
+(K0w → K0 → C) each its own share by length. Where K0 is inside the wall these lengths are 1.4.0's and every result is
+bit-identical to 1.4.0. Where K0 is outside, the result moves along the path. A polyline arc length of the way down
+was tried and dropped. It was about 8 times slower (test sweeps + 20 / + 40 mm: 1.473 / 1.42 mm). It also cannot
+keep 1.4.0's results where K0 is inside the wall, because there the straight segment still leaves the wall at 4 536
+of 5 319 fixture collar points, and switching measures where K0 crosses the wall makes a jump. So the way down is
+measured by its chord, not its arc.
+
+Containment and changed results, 700 000 seeded points each (0–150 mm outside, every azimuth and height):
+
+| hood | outside 1.3.0 (worst) | outside 1.4.0 / 1.4.1 | 1.4.1 differs from 1.4.0 (max move) | 1.4.0 differs from 1.3.0 | face fallback reached |
+| --- | --- | --- | --- | --- | --- |
+| fixture | 1 917 (37.3 mm) | 0 / 0 | 18 282 (6.90 mm) | 2 575 | 0 |
+| real e2e-01 | 1 927 (37.9 mm) | 0 / 0 | 18 057 (7.16 mm) | 2 529 | 0 |
+| real + 10 mm | 2 692 (37.1 mm) | 0 / 0 | 23 519 (9.39 mm) | 3 437 | 0 |
+| real + 40 mm | 2 866 (40.7 mm) | 0 / 0 | 23 922 (18.1 mm) | 3 080 | 0 |
+
+Every point where 1.4.1 differs from 1.4.0 is on the collar path with K0 outside the wall; none other differs. A second
+projection of a 1.4.1 result moves it by at most 2.4e-12 mm. 1.4.1 changes more results than 1.4.0 did: 1.4.0
+changed only results whose straight segment left the wall, while 1.4.1 changes every result with K0 outside the wall.
+
+Steepness: largest result step per point step over about 11.7 million steps of 0.05 mm per hood. The families are
+horizontal, vertical, round the axis, elevation, and across and along the brim. Steps that switch between the
+collar and the face opening are left out. Values are 1.3.0 / 1.4.0 / 1.4.1; one value means all three versions agree.
+
+| hood | horizontal | vertical | azimuth | elevation | brim x | brim y | 1.3.0 outside |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fixture | 50.7 | 14.43 / 14.43 / 14.45 | 5.26 | 3.15 / 4.96 / 4.23 | 19.9 | 6.91 | 73 327 |
+| real e2e-01 | 50.5 | 14.38 / 14.38 / 14.40 | 5.28 | 3.15 / 4.95 / 4.22 | 17.0 | 6.90 | 73 290 |
+| real + 20 mm | 11.8 / 15.3 / 12.1 | 16.4 / 30.9 / 19.3 | 3.39 | 3.18 / 5.90 / 4.48 | 7.8 / 23.9 / 11.7 | 2.04 | 128 568 |
+| real + 40 mm | 10.3 / 21.7 / 11.5 | 14.0 / 35.0 / 18.3 | 2.96 / 2.96 / 3.27 | 3.45 / 8.08 / 4.36 | 7.5 / 15.7 / 9.4 | 5.10 | 135 283 |
+
+1.4.0 and 1.4.1 leave no result outside in any family. The horizontal 50.7 / 50.5 is the face-path spot from the round Q
+correction above. On the widened walls 1.4.1 cuts 1.4.0's excess over 1.3.0 by at least half. It stays up to about
+twice as steep as 1.3.0 at one point (vertical + 20 mm: 19.3 against 1.3.0's 9.7 there). That excess is the length of
+the way inside the wall. Refined to smaller steps the worst ratio stays the same (19.32 at + 20 mm, 18.38 at
++ 40 mm), so it is a slope, not a jump.
+
+Test sweeps (`character-detail-hair-surfaces`, 0.1 mm steps). The wall finder now bisects the container radius with
+the opening ignored. Round Q's `penetration()` finder reads 0 inside the face opening, so the sweeps at the front
+started 400–480 mm out (largest start 400.1 mm; now 137.9 mm). With round Q's finder 1.3.0 put 1 052 results outside;
+the round Q text said 1 994. Largest result step per 0.1 mm step:
+
+| hood | 1.3.0 | 1.4.0 | 1.4.1 | test bound |
+| --- | --- | --- | --- | --- |
+| fixture (196 754 steps) | 1.405 mm, 1 046 outside | 1.405 mm | 1.405 mm | < 2 mm |
+| fixture + 20 mm (196 760) | 1.473 mm, 3 061 outside | 2.436 mm | 1.834 mm | < 2.1 mm |
+| fixture + 40 mm (196 770) | 0.936 mm, 3 540 outside | 2.722 mm | 1.798 mm | < 2.1 mm |
+
+The new widened-hood test fails with 1.4.0 (2.436 mm) and passes with 1.4.1. It takes 0.86 s.
+
+**Face opening fallback.** The fallback applies where the walk along the wall never reaches the opening's plane.
+1.4.0 went straight from the wall to the opening through the gap, and that way left results outside. Test sphere:
+centre 0, radius 0.1 m, opening normal [0, −1, 0] at offset 0.13, collar at −∞. Of 200 000 seeded points:
+
+| | outside | worst | continuity |
+| --- | --- | --- | --- |
+| 1.3.0 | 0 | — | one jump, 53.5 mm |
+| 1.4.0 | 5 855 | 30.7 mm | continuous (3.94 mm per 0.1 mm step, 0.46 per 0.01) |
+| 1.4.1 | 0 | — | one jump, 31.3 mm (the gap); otherwise 3.37 mm per 0.1 mm step, 0.38 per 0.01 |
+
+Where a container does not reach its opening, the points it may hold form two separate pieces, so no result can be
+both continuous and inside. 1.4.1 keeps containment and jumps once. The test checks 20 000 seeded points (1.4.0: 581
+outside, up to 30.6 mm) and 8 sweep lines at 0.1 and 0.01 mm. None of the 2.8 million points above (fixture, real,
++ 10 and + 40 mm) reaches the fallback on the e2e-01 hoods.
+
+e2e-01, hood up at f10, `hair-sequence --frames 9..39 --mode validation`, L0 per-frame motion (`motion.mjs`). Runs:
+1.3.0 and 1.4.0 at c256f24 (1.3.0 with its `collision.ts` copied back), 1.4.1 in this worktree. Long: the guides are
+bit-identical in all three runs. 29 of 31 strand files differ from 1.4.0 (f9 and f10 do not).
+
+| frame | guide max | child max 1.3.0 / 1.4.0 / 1.4.1 (mm) | child pts > 5 mm |
+| --- | --- | --- | --- |
+| f11 | 1.45 | 1.78 / 1.78 / 2.09 | 0 / 0 / 0 |
+| f12 | 1.94 | 5.00 / 7.17 / 6.89 | 1 / 2 / 2 |
+| f13 | 4.26 | 8.93 / 9.61 / 9.90 | 35 / 40 / 41 |
+| f14 | 4.93 | 15.57 / 16.49 / 16.81 | 98 / 104 / 107 |
+| f15 | 5.39 | 17.29 / 17.73 / 17.32 | 426 / 426 / 423 |
+| f16 | 5.49 | 21.80 / 20.18 / 20.17 | 728 / 729 / 722 |
+| f17 | 14.38 | 17.49 / 17.51 / 17.52 | 1 836 / 1 848 / 1 847 |
+| f18 | 6.11 | 22.91 / 22.91 / 22.81 | 717 / 719 / 721 |
+| f19 | 7.01 | 17.23 / 17.99 / 18.06 | 756 / 744 / 748 |
+| f20 | 7.24 | 17.19 / 17.31 / 17.63 | 832 / 835 / 840 |
+| f21–f24 | 2.29–5.85 | 9.34–13.46 / same / 9.34–13.46 (f22 11.72 → 11.81) | 25–601 / 28–595 / 28–606 |
+| f25–f29 | 0.23–1.09 | 3.09 / 2.74 / 2.74 at f25; f29 0.72 / 0.77 / 0.76 | 0 |
+| f30–f39 | 0.01–0.17 | 0.08–0.42 / 0.07–0.37 / 0.07–0.37 | 0 |
+
+The transition regressions against 1.3.0 do not shrink. f12 and f15 are a little better than with 1.4.0, while f11,
+f13, f14, f19 and f20 are a little worse; the worst child points are the same strands in all three versions. Clipping
+(collidersAt) of long, 1.3.0 / 1.4.0 / 1.4.1: f12 51 659 / 51 664 / 51 665, f16 49 758 / 49 804 / 49 805,
+f20 46 972 / 47 043 / 47 046, f21 44 645 / 44 718 / 44 721. So f12–f21 has +1 to +7 points against 1.4.0 and +6 to +76
+against 1.3.0, with the same worst distance in every frame. f10, f11 and f22 (763 points, 1.36 mm) are unchanged, and
+from f23 it is 0. Afro: all 31 strand files are byte-identical in 1.3.0, 1.4.0 and 1.4.1. Head, neck and shoulders are
+0 in every frame.
+
+Determinism: two 1.4.1 runs of each style give byte-identical strand files (62 of 62 `.f32`). Not rendered in round Q2.
 
 ### Known artefacts (not fixed)
 
