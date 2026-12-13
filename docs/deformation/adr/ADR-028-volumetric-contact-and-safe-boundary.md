@@ -158,6 +158,15 @@ filter, a warm start and fewer iterations of 2.0.0 stay ruled out for the reason
   compared bit for bit against the 5db5f42 code on 400 real-body poses (all identical) and pinned by a hash test.
 - Tests: `tests/deformation-contact4.test.ts` (16), the head test over every `skin-contact` version in
   `tests/deformation-contact3.test.ts`.
+- Round C, one bounded attempt at the crease ([TEMPORAL.md](../TEMPORAL.md) §10.11; session scripts, not committed):
+  a 4.0.0 copy whose partner normal is the barycentric blend of corner vertex normals smoothed over one or two rings
+  passes the H1 criterion at every probed step and on every track (largest relative gain 0.37), with
+  `tension-relax` 3.0.0 in front. It fails effectiveness: mean pairs 27.35, 7.52 and 137.85 (two rings) and 27.33,
+  8.00 and 137.87 (one ring) against 2.0.0's 20.2, 1.88 and 130.01; C10 mirror 378 and 379 with two and one new
+  `sit` folded-face failures. With 2.0.0 after it, 5 of 8 steps fail again (relative gain up to 6.43). A torso
+  self-contact term weighted by skin-weight difference raised the residual pairs (e2e-03 frames 47 and 21: 39 and 42
+  against S4's 37 and 36). The thigh-against-thigh pairs a wider gait would separate are already removed by 4.x, so
+  the gait was not changed.
 
 ### Consequences
 
@@ -165,5 +174,7 @@ filter, a warm start and fewer iterations of 2.0.0 stay ruled out for the reason
   `--output-pairs`). Old versions stay selectable; the default's output and pinned hashes are unchanged.
 - H1 is still open for any stage that consumes corrected body positions. The work left is located: the hip crease,
   where a thigh presses into the torso and the torso folds on itself; neither 4.0.0 (no self-contact) nor a 2.0.0 pass
-  after it (its gain) handles it continuously.
+  after it (its gain) handles it continuously. After Round C the H1 part has a measured answer (a smoothed partner
+  normal) and the open problem is effectiveness: a continuous corrective for the torso folds at the groin and belly.
+  Nothing from Round C is in the code.
 - Making any stack the default, and any production use, remain owner decisions.

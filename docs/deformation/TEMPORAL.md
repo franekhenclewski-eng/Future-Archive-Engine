@@ -24,7 +24,10 @@ below describe the Part III state and are kept as the record.
 contact corrective (`skin-contact` 4.0.0) and a continuous `tension-relax` (3.0.0) were built and measured as opt-in
 stacks. **No measured stack passes H1**: the default fails 7 of 8 probed worst steps, the best new stack (S4) 1 of 7
 (a hip-crease vertex, relative gain 1.60) but leaves more intersections than the default, and the stack that is more
-effective than the default (S42) fails 4 of 8. The default is unchanged.
+effective than the default (S42) fails 4 of 8. The default is unchanged. **Round C (§10.11)** made one bounded
+attempt at the hip crease: smoothing the partner surface's normal (a scratch `skin-contact` 4.1.0) gives the first
+stacks that pass the H1 criterion at every probed step, but they leave more intersections than the default on every
+track and add one or two C10 folds, so nothing from it was committed.
 
 - Commands:
   - `npm run deformation -- temporal e2e-01-standard e2e-02-tall-heavy e2e-03-senior-petite --write docs/deformation/benchmarks/temporal.json`;
@@ -1087,6 +1090,7 @@ the default's, is not met, and nothing is recommended for animation or as a defa
 (fewer pairs than the default on all tracks; four failing steps). Neither is recommended: S4 would trade visible
 intersections for stability, S42 keeps instability at the crease. Both stay selectable for further work
 (`--correctives tension-relax@3.0.0,skin-contact@4.0.0[,skin-contact@2.0.0]`); `DEFAULT_CORRECTIVES` is unchanged.
+Round C's attempt at the crease, and why it was not committed, is in §10.11.
 
 ### 10.9 Limitations
 
@@ -1114,3 +1118,145 @@ intersections for stability, S42 keeps instability at the crease. Both stay sele
 | H2 | PASS for the measured worst steps | PASS for the steps probed in §10.6: each failure is named by vertex, partner and mechanism (2.0.0's iterations, the hip-crease depth, the 2.0.0 stage on a residual crease) |
 | H3 | PASS (one machine) | unchanged; 4.0.0 and `tension-relax` 3.0.0 bit-repeatable and order-independent on one machine (tests) |
 | Part V safe boundary | head never moved; tested | unchanged and extended: 0 mm for every stack on every track frame; unit test over all `skin-contact` versions |
+
+After Round C (§10.11): H1 **PASS** at every probed step and on every track for two scratch stacks (S4n2, S4n1), which
+fail effectiveness (more pairs than 2.0.0 on every track; C10 378 and 379 with new `sit` folds). Not committed;
+the default and every other row above are unchanged.
+
+### 10.11 Round C: one bounded attempt at the crease (not committed)
+
+§10.8 left one cause: at the hip crease a thigh is pressed into the torso and the torso folds on itself, and only
+2.0.0 run after 4.0.0 corrects that, at 2.0.0's gain. Round C made one bounded attempt at it (about 90 minutes of one
+session), measured with the same H1 criterion (§10.1), the same C10 mirror and the same track pairs, under a rule
+fixed before it started: a stack that passes all three (H1 at its probed steps and on the tracks; C10 mirror at least
+379 of 384 with no new folded-face failure; mean output pairs on each track no higher than 2.0.0's) becomes a new
+selectable version, otherwise the attempt is recorded here and stopped. **No stack passed all three. Nothing from the
+attempt is committed: the code below is a session script, `DEFAULT_CORRECTIVES` and the committed `skin-contact`
+4.0.0 are unchanged.**
+
+**Where the residue is.** A session script counted the intersecting pairs of the corrected output by contact segment
+(bind pairs and pairs inside one hand excluded, as in the track means) at the frames where S4 leaves the most:
+
+| frame | skinned | 2.0.0 | S4 | S4n2 (below) |
+| --- | --- | --- | --- | --- |
+| e2e-03 f47 | 213: thigh/thigh 81, torso/torso 54, torso/upper arm 54, thigh/torso 21, foot 3 | 7: torso/torso 4, foot 3 | 37: torso/torso 26, thigh/torso 8, foot 3 | 34: torso/torso 23, thigh/torso 8, foot 3 |
+| e2e-03 f21 | 194: thigh/thigh 65, torso/upper arm 54, torso/torso 38, thigh/torso 34, foot 3 | 7: torso/torso 4, foot 3 | 36: torso/torso 22, thigh/torso 11, foot 3 | 38: torso/torso 24, thigh/torso 11, foot 3 |
+| e2e-02 f22 | 193: thigh/thigh 105, torso/torso 41, thigh/torso 45, other 2 | 61: torso/torso 25, thigh/torso 24, thigh/thigh 12 | not counted | 106: thigh/torso 61, torso/torso 39, thigh/thigh 6 |
+| e2e-02 f54 | 194: thigh/thigh 105, torso/torso 47, thigh/torso 42 | 36: torso/torso 25, thigh/torso 11 | not counted | 73: thigh/torso 41, torso/torso 31, thigh/thigh 1 |
+
+S4 and S4n2 remove the thigh-against-thigh pairs: all of them on e2e-03, all but 6 and 1 on e2e-02 (S4n2), where 2.0.0
+leaves 12 and 0. What they leave is torso against torso (the crumpled skin at the groin and the belly fold,
+weighted to `spine05`, whose triangles lie 0.6–2 cm apart in the bind pose) and thigh against torso. The other option
+considered, a walk whose step width follows the body's volume, separates the thighs; that is the pair class 4.x
+already removes, and it leaves the torso folds where they are. It was therefore not attempted (it would also change
+the reference track that every measurement here is keyed to by hash).
+
+**What was built.** A copy of `contact4.ts` registered in-process as `skin-contact` 4.1.0 by a session script, with
+two options; both default to 4.0.0's behaviour:
+
+- `selfSegments`, `selfWeightDiff` (0.2): a listed segment's vertices also test against their own segment's triangles,
+  each weighted by smoothstep(Δw / `selfWeightDiff`), Δw being the L1 difference between the vertex's and the
+  triangle's (mean of its corners) per-segment skin weights. Skin that moves with the same bones is not a partner; skin
+  weighted differently (left and right of the groin) is.
+- `normalSweeps`: the partner normal at the closest point is the barycentric blend of the triangle's corner vertex
+  normals, each averaged with its neighbours `normalSweeps` times and renormalised (0 is 4.0.0's flat face normal). It
+  is used for the signed distance and the push direction, so a crumpled crease presents one smooth normal field
+  instead of one that turns with every small triangle.
+
+With both options at their defaults 4.1.0 gives S4's numbers at e2e-01 frame 26 (relative gain 1.5998, sub-step ratio
+1.0445, §10.6), so the copy itself changes nothing. The copy is not in the repository; the two options above are its
+whole difference from 4.0.0.
+
+**Self contact (the cause named in §10.8).** `selfSegments` ["torso"] made the residue larger: 39 and 42 pairs at
+e2e-03 frames 47 and 21 (S4 37 and 36), 47 and 45 with `normalSweeps` 2 as well. Dropped without an H1 probe; as with
+`selfNear` (§10.3), self contact inside the torso did not reduce its pairs.
+
+**Smoothed partner normals.** At S4's one failing step (e2e-01 frame 26) with `normalSweeps` 0, 1, 2, 4 and 8:
+
+| `normalSweeps` | verdict | sub-step ratio | relative gain | local gain |
+| --- | --- | --- | --- | --- |
+| 0 | FAIL: subStepRatio, relativeGain (= S4) | 1.0445 | 1.5998 | as S4 |
+| 1 | PASS | 0.1903 | 0.1662 | 1.082 (v6399) |
+| 2 | PASS | 0.2064 | 0.1666 | 1.079 (v6399) |
+| 4 | FAIL: relativeGain | 0.3145 | 3.2891 | 55.357 (v12932) |
+| 8 | FAIL: relativeGain | 0.2366 | 2.7821 | 228.592 (v6431) |
+
+One or two sweeps remove the failure; four and eight fail at other vertices (not investigated further). Three stacks
+were then measured: **S4n2** = `tension-relax@3.0.0,skin-contact@4.1.0` with `normalSweeps` 2, **S4n1** the same
+with 1, and **S42n2** = S4n2 then `skin-contact@2.0.0`.
+
+**H1** (same `h1Step` and criterion as §10.6; the steps are §10.6's: each stack's own two worst steps per track, which
+for S4n2 and S4n1 are e2e-01 f27 and f26, e2e-02 f28 and f27, e2e-03 f25 and f26, as for S4, plus the §9 points):
+
+| stack | step | bisection | share | path / net | sub-step ratio | relative gain | local gain | verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| S4n2 | e2e-01 f26 | continuous (0.01 µm) | 0.0845 | 1.07 | 0.2064 | 0.1666 | 1.079 (v6399) | PASS |
+| S4n2 | e2e-01 f27 | continuous (0.02 µm) | 0.0945 | 1.055 | 0.2034 | 0.2574 | 28.739 (v6431) | PASS |
+| S4n2 | e2e-01 f409 | continuous (0.00 µm) | 0.1372 | 1.239 | 0.0873 | 0.0664 | 0 (v-1) | PASS |
+| S4n2 | e2e-02 f27 | continuous (0.01 µm) | 0.0724 | 1.034 | 0.3186 | 0.3221 | 1.933 (v4526) | PASS |
+| S4n2 | e2e-02 f28 | continuous (0.02 µm) | 0.1016 | 1.041 | 0.4429 | 0.2822 | 4.065 (v4524) | PASS |
+| S4n2 | e2e-03 f25 | continuous (0.02 µm) | 0.088 | 1.122 | 0.4048 | 0.3745 | 3.554 (v4619) | PASS |
+| S4n2 | e2e-03 f26 | continuous (0.02 µm) | 0.0707 | 1.375 | 0.2274 | 0.2336 | 7.25 (v4600) | PASS |
+| S4n1 | e2e-01 f26 | continuous (0.01 µm) | 0.0778 | 1.068 | 0.1903 | 0.1662 | 1.082 (v6399) | PASS |
+| S4n1 | e2e-01 f27 | continuous (0.01 µm) | 0.114 | 1.051 | 0.2582 | 0.1422 | 2.855 (v4504) | PASS |
+| S4n1 | e2e-01 f409 | continuous (0.00 µm) | 0.1133 | 1.302 | 0.0679 | 0.0669 | 0 (v-1) | PASS |
+| S4n1 | e2e-02 f27 | continuous (0.01 µm) | 0.0717 | 1.034 | 0.3118 | 0.319 | 1.907 (v4526) | PASS |
+| S4n1 | e2e-02 f28 | continuous (0.02 µm) | 0.1607 | 1.04 | 0.7024 | 0.2792 | 4.013 (v4524) | PASS |
+| S4n1 | e2e-03 f25 | continuous (0.02 µm) | 0.0876 | 1.121 | 0.404 | 0.3724 | 3.534 (v4619) | PASS |
+| S4n1 | e2e-03 f26 | continuous (0.02 µm) | 0.0721 | 1.372 | 0.2285 | 0.231 | 7.169 (v4600) | PASS |
+| S42n2 | e2e-01 f26 | continuous (1.60 µm) | 0.1262 | 1.07 | 0.3542 | 3.3271 | 143.992 (v4375) | FAIL: relativeGain |
+| S42n2 | e2e-01 f27 | continuous (0.40 µm) | 0.1732 | 1.055 | 0.4181 | 1.2803 | 130.872 (v4373) | FAIL: relativeGain |
+| S42n2 | e2e-01 f409 | continuous (0.03 µm) | 0.1738 | 1.15 | 0.7352 | 2.0518 | 3.79 (v3347) | FAIL: relativeGain |
+| S42n2 | e2e-01 f419 | continuous (0.15 µm) | 0.1169 | 1.505 | 0.5258 | 4.2185 | 8.16 (v3877) | FAIL: relativeGain |
+| S42n2 | e2e-02 f27 | continuous (0.30 µm) | 0.1385 | 1.034 | 0.6678 | 6.4289 | 94.306 (v11003) | FAIL: relativeGain |
+| S42n2 | e2e-02 f28 | continuous (0.02 µm) | 0.173 | 1.041 | 0.863 | 0.2822 | 19.657 (v4371) | PASS |
+| S42n2 | e2e-03 f25 | continuous (0.02 µm) | 0.088 | 1.122 | 0.4048 | 0.3745 | 3.554 (v4619) | PASS |
+| S42n2 | e2e-03 f26 | continuous (0.02 µm) | 0.0707 | 1.375 | 0.2274 | 0.2336 | 7.25 (v4600) | PASS |
+
+S42n2 was probed at S42's eight steps; it fails five of them, so its own tracks were not measured.
+
+**Tracks** (same command and track hashes as §10.5, with the scratch registration; three or four runs in parallel, so
+the times are indicative):
+
+| body | stack | largest change | 90th pct. | steps > 5 / 1 mm | rel. (3b) | largest correction | pairs | ms per frame | worst steps |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| e2e-02 | S4n2 | 22.048 | 10.499 | 18 / 52 | 0.2767 | 28.23 | 27.35 (27.35) | 1009 | f28, f27 |
+| e2e-02 | S4n1 | 22.11 | 10.482 | 18 / 53 | 0.2758 | 28.16 | 27.33 (27.33) | 472 | f28, f27 |
+| e2e-03 | S4n2 | 14.401 | 4.393 | 8 / 40 | 0.2946 | 14.4 | 7.52 (7.52) | 1420 | f25, f26 |
+| e2e-03 | S4n1 | 14.351 | 4.366 | 8 / 40 | 0.2939 | 14.35 | 8 (8) | 720 | f25, f26 |
+| e2e-01 | S4n2 | 12.36 | 1.69 | 10 / 87 | 0.1837 | 14.97 | 137.85 (11.16) | 525 | f27, f26 |
+| e2e-01 | S4n1 | 12.323 | 1.691 | 10 / 87 | 0.1785 | 14.95 | 137.87 (11.19) | 516 | f27, f26 |
+
+Criterion 3b holds on every track; the head is never moved (0 mm on every frame). Against 2.0.0 (20.2, 1.88,
+130.01 / 3.33) both stacks leave more pairs on every track, and slightly more than S4 on e2e-02 and e2e-03 (25.89,
+7.17).
+
+**C10 mirror** (16 bodies × 6 poses × 4 checks, DQS, as §10.4): S4n2 378 of 384 (skinned 326), S4n1 379. Both keep
+S4's four failures; S4n2 adds two folded-face breaks in `sit` (ctrl-face-broad-strong 9 → 11 and
+testbed-security-heavy 17 → 19, references 9 and 17), S4n1 one (testbed-security-heavy 17 → 19). 1055 and 452 ms
+per pose (the load varied; not comparable with §10.4's times). Blender C10: not measured.
+
+**Effectiveness variants.** At e2e-02 frame 22 (S4n2 106 pairs, 2.0.0 61, S42n2 51), 4.1.0 with `normalSweeps` 2 and:
+`passes` 5: 87; `clearanceCut` 0: 90; `passes` 5, `clearanceCut` 0, `hipCut` 0.3: 83; `hipCut` 1: 127;
+`hipCut` 1, `passes` 5, `clearanceCut` 0: 75. None reaches 2.0.0's 61; none was carried further.
+
+| stack | H1 (§10.1) | C10 mirror | new folded-face failure | track pairs ≤ 2.0.0 | passes all? |
+| --- | --- | --- | --- | --- | --- |
+| S4n2 | **PASS** (7 of 7 steps; 3b on all tracks) | 378 | yes, 2 (`sit`) | no (27.35, 7.52, 137.85) | no |
+| S4n1 | **PASS** (7 of 7 steps; 3b on all tracks) | 379 | yes, 1 (`sit`) | no (27.33, 8, 137.87) | no |
+| S42n2 | **FAIL** (5 of 8) | not measured | not measured | not measured | no |
+
+What Round C established:
+
+1. Smoothing the partner normal over one or two rings is what removes S4's last failure: S4n2 and S4n1 are the
+   first measured stacks that pass the written H1 criterion at every probed step and on every track (largest relative
+   gain 0.37, against 1.60 for S4 and 1.4–20 for 2.0.0).
+2. It does not make 4.x more effective. Both leave more pairs than 2.0.0 on every track, and they cost one or two
+   new `sit` folds in C10. Effectiveness, not H1, is now the open problem.
+3. Running 2.0.0 after it (S42n2) brings 2.0.0's gain back at five of eight steps (relative gain up to 6.43), as it
+   did after 4.0.0 (S42).
+4. The residue is torso against torso and thigh against torso at the groin and belly. A self term from skin-weight
+   differences made it larger, and the passes and cuts of 4.x did not close the gap. A wider gait would not reach it.
+
+No stack is recommended and none was committed. The measurements are in `benchmarks/motion-track-h1.json` under
+`roundC`.

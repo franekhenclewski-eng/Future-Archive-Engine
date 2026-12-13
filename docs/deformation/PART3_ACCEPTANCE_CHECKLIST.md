@@ -198,3 +198,8 @@ Engine 0.4.0, contract 1.3.0. A written H1 criterion applied to every stack, `sk
 | H2 | PASS for the measured worst steps | Every failing step named by vertex, partner and mechanism (§10.6) | PASS for the probed steps |
 | H3 | PASS (one machine) | 4.0.0 and `tension-relax` 3.0.0: forward/reverse and fresh-preparation bit-identical (tests) | unchanged |
 | Part V boundary | head never moved | 0 mm in the `head` region on every frame of every track for every stack; unit test over all `skin-contact` versions | unchanged |
+
+Round C (one bounded attempt, [TEMPORAL.md](TEMPORAL.md) §10.11, session scripts, nothing committed): with a smoothed
+partner normal, two scratch stacks pass the H1 criterion at every probed step (7 of 7) and on every track, but fail
+effectiveness (track pairs above 2.0.0's on all three; C10 mirror 378 and 379 with new `sit` folded-face failures).
+The H1 row stays **FAIL for every committed stack**; default unchanged.
