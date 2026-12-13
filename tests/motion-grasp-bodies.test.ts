@@ -107,8 +107,7 @@ function digitsIntoSurfacesMm(id: 'e2e-02-tall-heavy' | 'e2e-03-senior-petite', 
         const head = w[b].t,
           along = qRotate(w[b].q, [0, skel.lengths[b], 0]);
         const tail: V3 = [head[0] + along[0], head[1] + along[1], head[2] + along[2]];
-        for (const surface of [spec.pickFrom, spec.placeOn])
-          deepest = Math.max(deepest, (hand.model.digits[d].radius - segmentBoxDistance(surface, head, tail, floor)) * 1000);
+        for (const surface of [spec.pickFrom, spec.placeOn]) deepest = Math.max(deepest, (hand.model.digits[d].radius - segmentBoxDistance(surface, head, tail, floor)) * 1000);
       }
   }
   return deepest;
@@ -122,7 +121,7 @@ describe('the independent capsule check', () => {
     expect(boxDistance(box, toWorld([0.08, 0, 0.5]), 0)).toBeCloseTo(-0.02, 12);
     expect(boxDistance(box, toWorld([0.13, 0, 0.8]), 0)).toBeCloseTo(Math.hypot(0.03, 0.04), 12);
   });
-  it('finds a segment\'s closest approach to a box corner between its samples', () => {
+  it("finds a segment's closest approach to a box corner between its samples", () => {
     // a 4 cm bone passing 2 mm off the top corner (0.1, 0.1, 0.76) at a tenth of its length, across the corner's
     // outward diagonal: 5 samples (0, ¼, …) see 4.1 mm at best, 64 samples 2.02 mm
     const corner: V3 = [0.1, 0.1, 0.76];

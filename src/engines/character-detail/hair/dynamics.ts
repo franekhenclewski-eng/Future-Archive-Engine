@@ -340,7 +340,9 @@ export const HAIR_DYNAMICS_1_3_BEHAVIOUR: Readonly<Pick<HairDynamicsParams, 'col
 
 /** The parameters that select the 1.2.0 behaviour (groomed start, lengths then collisions, three passes, no friction, and
  * HAIR_DYNAMICS_1_3_BEHAVIOUR). */
-export const HAIR_DYNAMICS_1_2_BEHAVIOUR: Readonly<Pick<HairDynamicsParams, 'start' | 'constraints' | 'iterations' | 'friction' | 'frictionContact' | 'bendingInBody' | 'ftlVelocity' | 'collarExit' | 'containProjection' | 'donning' | 'containFrames'>> = {
+export const HAIR_DYNAMICS_1_2_BEHAVIOUR: Readonly<
+  Pick<HairDynamicsParams, 'start' | 'constraints' | 'iterations' | 'friction' | 'frictionContact' | 'bendingInBody' | 'ftlVelocity' | 'collarExit' | 'containProjection' | 'donning' | 'containFrames'>
+> = {
   start: 'groomed',
   constraints: 'lengths-then-collisions',
   iterations: 3,
@@ -1473,8 +1475,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         const m = Math.max(Math.hypot(P[i] - prevP[i], P[i + 1] - prevP[i + 1], P[i + 2] - prevP[i + 2]), Math.hypot(P[i] - R[i], P[i + 1] - R[i + 1], P[i + 2] - R[i + 2]));
         // a non-finite state is not at rest: Math.max(NaN, x) is NaN and NaN > last is false, so before 1.5.0 a state
         // that became NaN reported converged
-        if (!Number.isFinite(m))
-          throw new Error(`hair dynamics: the settled-start pre-roll of ${seq.sequenceId} produced a non-finite position (pre-roll frame ${n}, guide point ${i / 3})`);
+        if (!Number.isFinite(m)) throw new Error(`hair dynamics: the settled-start pre-roll of ${seq.sequenceId} produced a non-finite position (pre-roll frame ${n}, guide point ${i / 3})`);
         if (m > last) last = m;
       }
       if (last <= p.settleTolerance) break;

@@ -1125,8 +1125,7 @@ describe('hair dynamics 1.5.0: friction at one contact, non-finite pre-roll', ()
   // neck and by a shoulder capsule in one substep (the wedge between them)
   const turnHead = Array.from({ length: 24 }, (_, f) => rotZ(70 * Math.min(1, Math.max(0, (f - 4) / 12))));
   const stillShoulders = rigidBody(turnHead.map(() => I));
-  const turn = (id: string, g: Groom, params: Partial<HairDynamicsParams>): HairDynamics =>
-    new HairDynamics(sequence(id, g, turnHead, { body: stillShoulders, params }));
+  const turn = (id: string, g: Groom, params: Partial<HairDynamicsParams>): HairDynamics => new HairDynamics(sequence(id, g, turnHead, { body: stillShoulders, params }));
 
   it("friction takes its budget, its carry and its plane from one contact (frictionContact 'first'; 1.3.0/1.4.0: 'last')", () => {
     const g = groomOf('long');
@@ -1196,7 +1195,13 @@ describe('hair dynamics 1.5.0: friction at one contact, non-finite pre-roll', ()
     const positions = Float64Array.from(g.strands.positions);
     positions[3 * (5 * np + 3) + 2] = Number.NaN;
     const bad: Groom = { ...g, strands: { ...g.strands, positions } };
-    const d = new HairDynamics(sequence('nan-start', bad, Array.from({ length: 3 }, () => rotAbout([1, 0, 0], 30))));
+    const d = new HairDynamics(
+      sequence(
+        'nan-start',
+        bad,
+        Array.from({ length: 3 }, () => rotAbout([1, 0, 0], 30)),
+      ),
+    );
     // before 1.5.0: { converged: true } after one pre-roll frame (Math.max(NaN, x) is NaN, and NaN > last is false)
     expect(() => d.definition.settle()).toThrow(/non-finite position/);
   });
@@ -1220,14 +1225,26 @@ describe('hair dynamics 1.6.0: a settled start with dynamic follow-the-leader', 
       let kept = 0;
       for (const v of report.velocity) kept = Math.max(kept, Math.abs(v));
       const m = frameMotion(d, g);
-      measure('dftl-settled-start', { style: c.style, pitch: c.deg, maxRestVelocityUmPerSubstep: Math.round(kept * 1e7) / 10, preRollFrames: report.frames, maxMoveFromFrame1Um: Math.round(m.move * 1e7) / 10 });
+      measure('dftl-settled-start', {
+        style: c.style,
+        pitch: c.deg,
+        maxRestVelocityUmPerSubstep: Math.round(kept * 1e7) / 10,
+        preRollFrames: report.frames,
+        maxMoveFromFrame1Um: Math.round(m.move * 1e7) / 10,
+      });
       expect(report.converged, c.style).toBe(true);
       expect(kept, c.style).toBeGreaterThan(1e-6);
       expect(m.move, c.style).toBeLessThan(0.00001);
     }
     // ftlVelocity 0 (the default) has no rest velocity
     const g = groomOf('long');
-    const plain = new HairDynamics(sequence('dftl-rest-off', g, Array.from({ length: 3 }, () => rotAbout([1, 0, 0], 30))));
+    const plain = new HairDynamics(
+      sequence(
+        'dftl-rest-off',
+        g,
+        Array.from({ length: 3 }, () => rotAbout([1, 0, 0], 30)),
+      ),
+    );
     expect(plain.definition.settle().velocity.every((v) => v === 0)).toBe(true);
   });
 
