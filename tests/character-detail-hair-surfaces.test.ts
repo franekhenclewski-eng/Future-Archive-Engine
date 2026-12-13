@@ -17,6 +17,7 @@ import {
   hoodContainerFromSurface,
   HOOD_CLEARANCE,
   COLLISION_MARGIN,
+  OPEN_CORNER,
   penetration,
   projectInPlace,
   projectOut,
@@ -327,7 +328,7 @@ describe('hood from the head surface (round B2)', () => {
   const ellipsoidHood = hoodContainer(SCALP.cranium, SCALP.landmarks.browFrontY);
   const skin = surfacePoints(HEAD);
 
-  it('keeps the clearance at the real head skin and hair roots given to it (collision 1.2.0: without them 29.3 mm, not 30)', () => {
+  it('keeps the radial clearance at the real head skin and hair roots given to it (collision 1.2.0: without them 29.3 mm, not 30)', () => {
     // real points of the e2e-01 export (fixture): every k-th cranium skin vertex and the scalp mesh (hair roots). The
     // bilinear head surface between its grid points is not the skin, so a hood built from it alone keeps less than the
     // clearance at the skin (here 29.49 mm at the cranium samples, 29.31 mm at the roots; the full export 28.8 mm)
@@ -356,7 +357,7 @@ describe('hood from the head surface (round B2)', () => {
     expect(most).toBeLessThan(0.005);
   });
 
-  it('is never tighter than the head surface: every surface grid point at least the clearance inside (the ellipsoid hood: 40 points outside, up to 28 mm)', () => {
+  it('is never tighter than the head surface: every surface grid point at least the radial clearance inside (the ellipsoid hood: 40 points outside, up to 28 mm)', () => {
     const s = containerClearance(surfaceHood, skin);
     expect(s.points).toBeGreaterThan(1500);
     expect(s.outside).toBe(0);
@@ -490,12 +491,43 @@ describe('hood from the head surface (round B2)', () => {
     const exits = moved({ ...hood, openExits: true }, p);
     // the radial projection: onto the wall, more than 5 mm away; with the exit: just below the collar
     expect(Math.hypot(plain[0] - p[0], plain[1] - p[1], plain[2] - p[2])).toBeGreaterThan(0.005);
-    expect(exits[2]).toBeCloseTo(hood.openBelowZ - COLLISION_MARGIN, 12);
+    // (1.3.0: just past the plane, OPEN_CORNER.past; 1.2.0 put it COLLISION_MARGIN below and a point on the plane
+    // jumped 1 mm between frames)
+    expect(exits[2]).toBeCloseTo(hood.openBelowZ - OPEN_CORNER.past, 12);
     expect(Math.hypot(exits[0] - p[0], exits[1] - p[1])).toBe(0);
     // a point just below the collar is free either way: with the exit the two sides of the collar plane are continuous
     const below: V3 = [p[0], p[1], hood.openBelowZ - 0.0005];
     expect(moved({ ...hood, openExits: true }, below)).toEqual([...below]);
     expect(Math.hypot(exits[0] - below[0], exits[1] - below[1], exits[2] - below[2])).toBeLessThan(0.001 + COLLISION_MARGIN);
+  });
+
+  it('openExits is continuous at the collar corner: a point sliding out through a = b moves the result by no more than a few times its own step (collision 1.3.0)', () => {
+    // 1.2.0 took the nearer of the wall and the collar: on this fixture hood the result jumped 31.0 mm between two
+    // points 0.1 mm apart (L0 children flipped 7–27 mm a frame at the e2e-01 hood collar)
+    const hood: EquipmentContainer = { ...hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { body: [...SHOULDERS, NECK] }), openExits: true };
+    const step = 0.0001;
+    let worst = 0;
+    for (const az of [90, 135, 180, -135, -90]) {
+      const a = (az * Math.PI) / 180;
+      const h: V3 = [Math.sin(a), -Math.cos(a), 0];
+      for (const above of [0.004, 0.008, 0.015]) {
+        const z = hood.openBelowZ + above;
+        let rho = 0;
+        while (penetration(hood, [hood.center[0] + h[0] * rho, hood.center[1] + h[1] * rho, z]) <= 0 && rho < 0.4) rho += 0.0001;
+        let prev: number[] | null = null;
+        for (let k = 0; k <= 400; k++) {
+          const r = rho + k * step;
+          const P = [hood.center[0] + h[0] * r, hood.center[1] + h[1] * r, z];
+          projectInPlace(P, 0, hood, COLLISION_MARGIN);
+          expect(containerHolds(hood, P, 1e-9)).toBe(true);
+          if (prev) worst = Math.max(worst, Math.hypot(P[0] - prev[0], P[1] - prev[1], P[2] - prev[2]));
+          prev = P;
+        }
+      }
+    }
+    // a 0.1 mm step of the point: the result moves continuously (1.2.0: 31.0 mm)
+    expect(worst).toBeLessThan(0.002);
+    console.info(`HAIR-MEASURE ${JSON.stringify({ test: 'open-corner', collarWorstMm: worst * 1000 })}`);
   });
 
   it('is one surface at the pole: the top row has one radius and the normal next to the pole is the ray (collision 1.2.0)', () => {

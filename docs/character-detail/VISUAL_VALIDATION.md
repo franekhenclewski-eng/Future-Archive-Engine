@@ -339,6 +339,43 @@ surface between its vertices, not checked); the 1–2 child points that flip 7�
 shoulder from f19 on (the open collar). Open the dressed blend by its real path: through a worktree's `output` link its
 relative texture paths fail and skin and shirt render magenta (seen in a first render of this sheet).
 
+### Round M: hood collar, collision 1.3.0
+
+Collision 1.3.0 makes a container's open exit continuous at the collar corner (OPEN_CORNER, openCornerExit; the face
+opening keeps 1.2.0's nearer-of-two). Same scenario as round G integration (e2e-01, hood up at f10, eased over 15
+frames, head still), L0 strands of `hair-sequence --frames 9..39` (output/_roundM-hood/before at 17766b9,
+output/_roundM-hood/after), per-frame motion of the L0 points (`flip.mjs`, round G):
+
+| frame | long guide max | long child max before → after (mm) | child pts > 5 mm before → after |
+| --- | --- | --- | --- |
+| f10–f12 | 0.57–1.94 | 0.5–2.8 → 0.5–5.0 | 0 → 0–1 |
+| f13–f16 | 4.3–5.5 | 6.6–13.9 → 8.9–21.8 (worse) | 6–274 → 35–728 |
+| f17–f22 | 5.3–14.4 | 20.1–24.2 → 11.7–22.9 | 242–1 388 → 497–1 837 |
+| f23–f24 | 4.27 / 2.28 | 26.8 / 25.2 → 9.6 / 9.3 | 225 / 184 → 179 / 26 |
+| f25–f29 | 0.23–1.1 | 8.8–18.9 → 0.7–3.1 | 1–11 → 0 |
+| f30–f39 | 0.01–0.17 | 0.02–17.3 → 0.08–0.42 | 0–2 → 0 |
+
+Clipping (collidersAt) is the same as before: hood 51 793 points outside at f10 (47 mm) down to 763 at f22 (1.4 mm),
+0 from f23; head, neck and shoulders 0 in every frame. Not fixed: during the transition the children still move 9–23 mm
+a frame while their guides move 2–14 mm (f13–f16 worse than before). A per-child slack (each child's wall widened by
+its own guides' distance outside instead of the farthest guide of the groom) was tried and dropped: no better on
+e2e-01 and worse on the test fixture (largest child step 21.7 against 21.4 mm).
+
+Afro, same scenario: after the transition (f25–f39) 1–3 child points still flip 2.5–9.5 mm a frame (before 0.3–12.8
+mm, 1–3 points); f23–f24 is the guides' own 26.5–27.4 mm step (hair dynamics, not the children). Diagnosed (scratch
+diag.mts, f29–f36): the flipping points are at the top front of the head, 0.6–4.4 mm outside the wall and 1.6–5.3 mm
+behind the face opening's plane, raw positions moving ≤ 0.4 mm: the same nearer-of-two choice at the brim of the face
+opening, which 1.3.0 leaves as it was (the path through the rim used at the collar leaves the hood there: going
+forward from the wall above the forehead is outside it; a ray marched from the point jumped 3 → 14.5 mm where the hood
+flares). Not fixed.
+
+`docs/character-detail/hair-roundM-hood-sequence.jpg`: the after run, long, L0 with the drawn hood container, back
+three-quarter (azimuth 130°), 320 px, 8 samples, frames 9, 11, 13, 16, 19, 22, 25, 33 (the round G plan with the new
+strand files; one Blender process at -t 2, 69.9 s, blend opened by its real path). Seen: at 320 px it looks the same as
+the round G sheet, also in a 2× crop of f25 and f33 side by side: the changed points are too few to see. Still there:
+dark hair patches on the hood's lower part at f25 and f33, a few strands hanging below the open collar on the left
+(task 4, not attempted), the hair outside the drawn hood f11–f22 while it eases on.
+
 ### Known artefacts (not fixed)
 
 *As of 5db5f42. Round C1 closed the parting notch and smoothed the L3 hairline, replaced the hood proxy by a container
