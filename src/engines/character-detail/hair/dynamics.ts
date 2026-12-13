@@ -81,10 +81,23 @@
  *    from frame 26. 1.5.0 `bendingInBody` 'skip' (default) stops (a): from frame 36 at most 144 mm a frame instead of
  *    185, frame 49 24.5 mm. `ftlVelocity` 1 (dynamic follow-the-leader, Müller, Kim and Chentanez 2012: a share of
  *    each correction given back to the point before as velocity) stops (b): from frame 36 at most 16.6 mm a frame,
- *    frame 40 7.7 mm, frame 49 1.6 mm. It is opt-in (default 0): it changes the static rest of every strand (the
- *    point before carries the child), so the settled start and the hood transition of 1.3.0/1.4.0 no longer hold
- *    with it (18 tests of the 1.3.0/1.4.0 suites fail with it as the default), and making the pre-roll and those
- *    bounds agree with it is open work.
+ *    frame 40 7.7 mm, frame 49 1.6 mm. It is opt-in (default 0). It changes the rest of a strand that a contact or a
+ *    tilted head bends (at rest each point keeps its share of its child's length correction as velocity, P ≠ Q), and
+ *    1.5.0's pre-roll neither carried that velocity into the initial state nor ran at the sequence's damping (which
+ *    scales it): 18 settled-start and hood tests failed with it as the default. 1.6.0: the pre-roll scales its share
+ *    so that (1 − damping) × share is the sequence's, measures the last substep from its start (P − Q is no longer a
+ *    movement), and carries the rest velocity into the initial state, so the settled start is a fixed point of the
+ *    sequence's step with it too (0.8 or 0.5: all 36 settled-start cases at rest, at most 1.2 µm a frame from frame 1).
+ *    It stays opt-in because a hood going up still does not hold with it: on the test fixture an afro keeps moving
+ *    2.4–5.0 mm a frame for the 20 frames after the hood is up (0.8; 0.5: 2.6–4.6 mm; 0: below 1 mm 18 frames after),
+ *    and long hair is not monotone while the velocity comes back (0.12–0.80 mm a frame). 1 is at the edge of stability:
+ *    an afro in a helmet or hood with the head pitched 15–30° or −20° from frame 0 never came to rest (2.5–3.9 mm a
+ *    frame after 600 pre-roll frames); gating the feedback by contact (only where the point before or its child touches
+ *    no container, no head-frame collider, or only a body capsule) left long hair with a pitched or rolled head unsettled
+ *    instead (24 µm–1.3 mm a frame); 0.9 left long hair in a helmet, head rolled 30°, at 3.7 µm a frame after 600 frames.
+ *    CLI head-turn (400 guides), frames 26–35 / 36–49 / 40–49 / 45–49 / 49 in mm a frame: 0 173.7 / 143.9 / 58.7 /
+ *    31.9 / 24.5; 0.5 169.9 / 129.2 / 21.8 / 9.0 / 4.5; 0.8 175.0 / 58.1 / 16.4 / 3.7 / 1.9; 1 178.7 / 16.6 / 7.7 / 3.1
+ *    / 1.6.
  *
  * Settled start (`start: 'settled'`, 1.3.0): initial() runs a pre-roll of the strands at the frame-0 pose held still
  * (head and body still, the frame-0 equipment hard, no wind), from the groomed (contained) rest, with the pre-roll
@@ -127,6 +140,11 @@
  * error at 400 guides (test fixture: 1.4.0 67.7 %, 1.5.0 63.4 %, friction 0 46.6 %; above 3 % for 30 frames; 100
  * guides 8.2 % → 6.4 %): bounding the friction step to 0.02–0.1 of the segment length gave 54–89 % and is not used.
  *
+ * 1.6.0 changes only `ftlVelocity` > 0 (opt-in): its settled start is a fixed point of the step (the pre-roll keeps the
+ * rest velocity, settle().velocity; comment 7), and settleDamping 1 is refused with it. With ftlVelocity 0 (the default,
+ * and HAIR_DYNAMICS_1_3_BEHAVIOUR / HAIR_DYNAMICS_1_2_BEHAVIOUR) the pre-roll, the initial state and the step run the
+ * 1.5.0 code paths unchanged.
+ *
  * Equipment (EquipmentEvent timeline): when a helmet or hood goes on, the container takes the hair in over
  * `containFrames` frames (HairDonning; 1.4.0 'eased': a shrinking wall and quasi-static hair, then the velocity let
  * back in over as many frames) and is hard from then on: every constrained point is inside the container at the end of
@@ -165,7 +183,7 @@ import {
 } from './collision.js';
 import { stream, type Groom } from './groom.js';
 
-export const HAIR_DYNAMICS_VERSION = '1.5.0';
+export const HAIR_DYNAMICS_VERSION = '1.6.0';
 export const HAIR_DYNAMICS_KIND = 'hair-guides';
 
 export type Capsule = Extract<Collider, { kind: 'capsule' }>;
@@ -241,8 +259,11 @@ export interface HairDynamicsParams {
   bendingInBody: 'skip' | 'pull';
   /** interleaved order: the share of each point's follow-the-leader correction given back to the point before it as
    * velocity (Q of point k − 1 moved by s × the correction of point k; "dynamic follow-the-leader", Müller, Kim and
-   * Chentanez 2012). 0 (≤ 1.4.0): the whole correction goes to the child, so a point pulled along drags every point
-   * after it at its own speed (module comment 7) */
+   * Chentanez 2012). 0 (default): the whole correction goes to the child, so a point pulled along drags every point
+   * after it at its own speed (module comment 7). Opt-in: with 1.6.0 the settled start holds with it (0.8 or 0.5: all
+   * 36 settled-start cases at rest; 1 is at the edge of stability, an afro in a helmet or hood with a pitched head never
+   * came to rest; 0.9 left long hair in a helmet, head rolled 30°, at 3.7 µm a frame), but an afro whose hood goes up
+   * keeps moving 2.4–5 mm a frame for 20 frames after it (module comment 7) */
   ftlVelocity: number;
   /** how a point outside a container is put back on its wall: along the wall's normal onto its tangent plane at the
    * radial projection, then radially for the rest (1.4.0), or radially from the container's centre (1.3.0) */
@@ -585,6 +606,10 @@ export interface SettleReport {
   lastMovement: number;
   /** whether the pre-roll stopped on the tolerance (false: it ran into settleFrames) */
   converged: boolean;
+  /** with `ftlVelocity` > 0 (1.6.0): the velocity of the settled state (P − Q, one substep, frame-0 head frame) that dynamic
+   * follow-the-leader keeps at rest (each point's share of its child's length correction), carried into the initial
+   * state; all zero with ftlVelocity 0 */
+  velocity: Float64Array;
 }
 
 /**
@@ -793,6 +818,9 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   if (!Number.isInteger(p.settleFrames) || p.settleFrames < 0 || p.settleFrames > 5000) throw new Error(`hair dynamics: settleFrames must be an integer 0 … 5000 (got ${p.settleFrames})`);
   if (!(p.settleTolerance > 0)) throw new Error(`hair dynamics: settleTolerance must be > 0 (got ${p.settleTolerance})`);
   if (!(p.settleDamping >= 0 && p.settleDamping <= 1)) throw new Error(`hair dynamics: settleDamping must be 0 … 1 (got ${p.settleDamping})`);
+  // the pre-roll carries the velocity dynamic follow-the-leader keeps at rest; a pre-roll damping of 1 removes it
+  if (p.ftlVelocity > 0 && p.constraints === 'interleaved' && p.start === 'settled' && p.settleDamping >= 1)
+    throw new Error(`hair dynamics: settleDamping must be < 1 with ftlVelocity > 0 (got ${p.settleDamping}; the pre-roll must keep the velocity of the rest)`);
   const { groom } = seq;
   const spec = groom.spec;
   const { count, points: np, segment } = groom.strands;
@@ -859,12 +887,19 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   const interleaved = p.constraints === 'interleaved';
   const skipInBody = p.bendingInBody === 'skip';
   const ftlBack = interleaved ? p.ftlVelocity : 0;
+  // the pre-roll's share (1.6.0): the velocity a point keeps from dynamic follow-the-leader is damped in the next substep
+  // like any velocity, so at rest it moves the point by share × (1 − damping) × its child's correction per substep. The
+  // pre-roll runs at settleDamping, the sequence at the groom's damping: the pre-roll's share is scaled so that both
+  // give the same (1 − damping) × share, and the settled start is then a fixed point of the sequence's step (with the
+  // groom's damping 1 no velocity is kept, so neither has the term)
+  const ftlSettle = ftlBack > 0 && dSub < 1 ? (ftlBack * (1 - dSub)) / (1 - dSettle) : 0;
 
   /**
    * The substeps of one frame on a copy of P and Q (pure). `settling`: a pre-roll frame (no wind, the pre-roll damping).
    */
-  const advance = (P: Float64Array, Q: Float64Array, frame: number, inp: HairFrameInputs, settling: boolean): HairState => {
+  const advance = (P: Float64Array, Q: Float64Array, frame: number, inp: HairFrameInputs, settling: boolean, lastStart?: Float64Array): HairState => {
     const damp = settling ? dSettle : dSub;
+    const ftl = settling ? ftlSettle : ftlBack;
     const windOn = wind !== null && !settling;
     const container = inp.equipment.activeKey ? containers.get(inp.equipment.activeKey)! : null;
     // points nearer the centre than this are inside the container whatever their direction
@@ -922,6 +957,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     let Fa = inp.prevHead;
     let capsBefore: Capsule[] = mu > 0 ? capsAt(0) : noBody;
     for (let sub = 1; sub <= S; sub++) {
+      if (lastStart && sub === S) lastStart.set(P);
       const alpha = sub / S;
       const Fb = interpolateFrame(inp.prevHead, inp.head, alpha);
       const t = (frame - 1 + alpha) / seq.fps;
@@ -1349,10 +1385,12 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
                   nz = P[j + 2] + dz * q;
                 // dynamic follow-the-leader (1.5.0, `ftlVelocity`): the point before (not the root) takes back a share of
                 // this correction as velocity, once per substep
-                if (fr && ftlBack > 0 && k > 1) {
-                  Q[j] += ftlBack * (nx - P[i]);
-                  Q[j + 1] += ftlBack * (ny - P[i + 1]);
-                  Q[j + 2] += ftlBack * (nz - P[i + 2]);
+                // dynamic follow-the-leader (1.5.0, `ftlVelocity`): the point before (not the root) takes back a share of
+                // this correction as velocity, once per substep
+                if (fr && ftl > 0 && k > 1) {
+                  Q[j] += ftl * (nx - P[i]);
+                  Q[j + 1] += ftl * (ny - P[i + 1]);
+                  Q[j + 2] += ftl * (nz - P[i + 2]);
                 }
                 P[i] = nx;
                 P[i + 1] = ny;
@@ -1403,10 +1441,14 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   };
 
   // settled start: the frame-0 pose held (head and body still, the frame-0 equipment worn and hard, no wind) from the
-  // groomed (contained) rest until no point moves more than settleTolerance in a frame, at most settleFrames frames
+  // groomed (contained) rest until no point moves more than settleTolerance in a frame, at most settleFrames frames.
+  // With ftlVelocity > 0 (1.6.0) a point at rest keeps a velocity (P ≠ Q: its share of its child's length correction,
+  // ftlSettle), so the move over the last substep is measured from the position at the start of that substep (with
+  // ftlVelocity 0 that is Q, as before), and that velocity, scaled to the sequence's damping, is carried into the
+  // initial state: the settled start is a fixed point of the sequence's own step
   const settle = (): SettleReport => {
     const start = startLocal();
-    if (p.start === 'groomed' || p.settleFrames === 0) return { local: start, frames: 0, lastMovement: 0, converged: true };
+    if (p.start === 'groomed' || p.settleFrames === 0) return { local: start, frames: 0, lastMovement: 0, converged: true, velocity: new Float64Array(start.length) };
     const i0 = inputs(0);
     const still: HairFrameInputs = {
       head: i0.head,
@@ -1417,16 +1459,18 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     };
     let P: Float64Array = localToWorld(start, i0.head);
     let Q: Float64Array = Float64Array.from(P);
+    const lastStart = ftlSettle > 0 ? new Float64Array(P.length) : undefined;
     let n = 0,
       last = Infinity;
     while (n < p.settleFrames) {
       const prevP = P;
-      ({ P, Q } = advance(Float64Array.from(P), Float64Array.from(Q), 0, still, true));
+      ({ P, Q } = advance(Float64Array.from(P), Float64Array.from(Q), 0, still, true, lastStart));
       n++;
+      const R = lastStart ?? Q;
       // the move over the frame and over its last substep (a cycle of two substeps does not move over a frame)
       last = 0;
       for (let i = 0; i < P.length; i += 3) {
-        const m = Math.max(Math.hypot(P[i] - prevP[i], P[i + 1] - prevP[i + 1], P[i + 2] - prevP[i + 2]), Math.hypot(P[i] - Q[i], P[i + 1] - Q[i + 1], P[i + 2] - Q[i + 2]));
+        const m = Math.max(Math.hypot(P[i] - prevP[i], P[i + 1] - prevP[i + 1], P[i + 2] - prevP[i + 2]), Math.hypot(P[i] - R[i], P[i + 1] - R[i + 1], P[i + 2] - R[i + 2]));
         // a non-finite state is not at rest: Math.max(NaN, x) is NaN and NaN > last is false, so before 1.5.0 a state
         // that became NaN reported converged
         if (!Number.isFinite(m))
@@ -1435,18 +1479,44 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
       }
       if (last <= p.settleTolerance) break;
     }
-    return { local: worldToLocal(P, i0.head), frames: n, lastMovement: last, converged: last <= p.settleTolerance };
+    // the velocity kept at rest (P − Q per substep), at the sequence's damping, in the frame-0 head frame (a direction)
+    const velocity = new Float64Array(P.length);
+    if (ftlSettle > 0) {
+      const F = i0.head;
+      const scale = (1 - dSettle) / (1 - dSub);
+      for (let i = 0; i < P.length; i += 3) {
+        const vx = (P[i] - Q[i]) * scale,
+          vy = (P[i + 1] - Q[i + 1]) * scale,
+          vz = (P[i + 2] - Q[i + 2]) * scale;
+        velocity[i] = vx * F.x[0] + vy * F.x[1] + vz * F.x[2];
+        velocity[i + 1] = vx * F.y[0] + vy * F.y[1] + vz * F.y[2];
+        velocity[i + 2] = vx * F.z[0] + vy * F.z[1] + vz * F.z[2];
+      }
+    }
+    return { local: worldToLocal(P, i0.head), frames: n, lastMovement: last, converged: last <= p.settleTolerance, velocity };
   };
   // the pre-roll runs once per definition (it is pure); callers get copies
   let settled: SettleReport | null = null;
   const settledOnce = (): SettleReport => (settled ??= settle());
   const settleReport = (): SettleReport => {
     const r = settledOnce();
-    return { ...r, local: Float64Array.from(r.local) };
+    return { ...r, local: Float64Array.from(r.local), velocity: Float64Array.from(r.velocity) };
   };
   // the state before frame 0: the settled (or groomed) start at the virtual frame −1, moving with the head towards
-  // frame 0 (no start-from-rest jolt)
-  const initial = (): HairState => moving(settledOnce().local, before, seq.head[0]);
+  // frame 0 (no start-from-rest jolt), with the velocity dynamic follow-the-leader keeps at rest (ftlVelocity > 0)
+  const initial = (): HairState => {
+    const r = settledOnce();
+    const s = moving(r.local, before, seq.head[0]);
+    if (ftlSettle > 0) {
+      const v = r.velocity;
+      for (let i = 0; i < v.length; i += 3) {
+        s.Q[i] -= before.x[0] * v[i] + before.y[0] * v[i + 1] + before.z[0] * v[i + 2];
+        s.Q[i + 1] -= before.x[1] * v[i] + before.y[1] * v[i + 1] + before.z[1] * v[i + 2];
+        s.Q[i + 2] -= before.x[2] * v[i] + before.y[2] * v[i + 1] + before.z[2] * v[i + 2];
+      }
+    }
+    return s;
+  };
 
   const step = (state: Readonly<HairState>, frame: number, inp: HairFrameInputs): HairState => {
     // restart from the released item's contained rest, carried by the previous head frame, moving with the head
