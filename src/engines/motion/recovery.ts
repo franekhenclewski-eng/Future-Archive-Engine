@@ -25,9 +25,10 @@
  * of the same plant that it leaves as it was. If the foot would slide there by more than the slide warning threshold
  * and by more than {@link RECOVERY_GUARD_MM} beyond its slide before, the whole run is put back and its frames are
  * reported as left, with the slide. A foot that creeps off its lock and cannot be re-locked on the later frames (they
- * would push it into the floor) otherwise takes the whole creep in one step: on the e2e-03 walk two 2–3 mm/frame
- * warnings became 6.7 and 8.5 mm/frame errors (docs/motion/README.md). A run whose edges stay within that bound, or
- * that has no such edge (it reaches both ends of its plant), is applied as in 1.0.0.
+ * would push it into the floor) otherwise takes the whole creep in one step: on the e2e-03 walk the slide into frame
+ * 16 went from 1.8 to 6.7 mm/frame and the one into frame 45 from 2.9 to 8.5 mm/frame, two errors the input did not
+ * have (docs/motion/README.md). A run whose edges stay within that bound, or that has no such edge (it reaches both
+ * ends of its plant), is applied as in 1.0.0.
  *
  * Order: pops, then limits, then feet (the re-lock comes last). Nothing outside the flagged frames is changed, and
  * nothing else is fixed: penetration, root speed, contacts, attachments, objects and stages are

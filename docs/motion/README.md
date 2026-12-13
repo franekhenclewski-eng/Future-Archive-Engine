@@ -97,8 +97,9 @@ no longer reports it. Whatever it skips, it reports with a reason.
 that it leaves as it was. If the foot would slide there more than the 2 mm warning threshold and more than 0.5 mm
 (`RECOVERY_GUARD_MM`) beyond its slide before, the whole run is put back and reported as skipped, with the slide.
 - **Why.** A foot that creeps off its lock, and whose later frames cannot be re-locked (they would push the foot into
-  the floor), took the whole creep in one step. On the e2e-03 walk, slide warnings of 2.1 and 4.5 mm per frame
-  became errors of 6.7 mm (frame 16) and 8.5 mm (frames 45–48).
+  the floor), took the whole creep in one step. On the e2e-03 walk the slide into frame 16 went from 1.8 to 6.7 mm
+  per frame and the slide into frame 45 from 2.9 to 8.5 mm per frame: two errors (frame 16, frames 45–48) where the
+  input QC had none.
 - **What it changes.** Only runs with such an edge. Every e2e-01 track (reference, moved, left; fixture and rig
   export) and the e2e-02 track recover bit for bit as before; `tests/motion-qc.test.ts` has the synthetic case
   (9.5 mm/frame error before, the 3 mm/frame warning left after).
