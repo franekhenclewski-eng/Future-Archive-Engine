@@ -157,6 +157,62 @@ export const APPEARANCE_TOLERANCE = {
   hairClippingFraction: 0.01,
 } as const;
 
+/**
+ * Opt-in corrections of the MakeHuman head proxies (eyes, lids, teeth, tongue) and of the hair's jaw weights, measured
+ * with the character-detail checks (docs/character-system/HEAD_AND_FACE_GENERATION.md, "Face, eye and oral corrections").
+ * Off by default: a spec without `corrections` builds the request, the hash, the fingerprints and the files it built
+ * before this profile existed. A profile is versioned: its parameters never change under the same name.
+ */
+export const FACE_CORRECTION_PROFILES = ['face-eye-oral@1.0.0'] as const;
+export type FaceCorrectionProfile = (typeof FACE_CORRECTION_PROFILES)[number];
+
+/** What appearance_gen.py applies for a profile (part of the request, so a change of a value is a new request). */
+export interface FaceCorrectionParams {
+  profile: FaceCorrectionProfile;
+  /** eyeball sphere radius kept inside this range (mm) by scaling each eye about its eye bone head (the gaze pivot) */
+  eyeballRadiusMm: [number, number];
+  /** each eye's vertices weighted 100 % to its eye bone (the MakeHuman blend left them 0.1–0.2 mm off the bone) */
+  eyesRigid: boolean;
+  /**
+   * the upper (orbicularis03) and lower (orbicularis04) lid bones follow these fractions of the eye's pitch, for up-
+   * and down-gaze separately (the brows, partly weighted to the upper lid bone, are then kept on the head)
+   */
+  lidFollow: { upper: { up: number; down: number }; lower: { up: number; down: number } };
+  /** upper teeth raised in steps (mm) until the upper and lower crowns stop intersecting in the bind pose, at most `maxMm` */
+  bite: { stepMm: number; maxMm: number };
+  /**
+   * tongue scaled about the point at `anchor` (fractions of its bounding box, x y z) by `scale`, then by `step` per step
+   * until it clears the teeth in the bind pose, at most `maxSteps` steps
+   */
+  tongue: { anchor: [number, number, number]; scale: [number, number, number]; step: number; maxSteps: number };
+  /** hair items lose the weights of the jaw and its child bones (given to the head): hair does not move with the jaw */
+  hairJawWeights: 'zero';
+  /** the `brown` eye texture recoloured (hue rotated to `hueDeg`, saturation scaled), written next to the result */
+  brownEye: { hueDeg: number; saturationScale: number };
+  /** the lashes take the hair colour, as the brows do */
+  lashesFollowHair: boolean;
+}
+
+/**
+ * The profiles. Sources: the eyeball range is EYE_LIMITS.eyeballRadius (character-detail/eyes.ts: adult axial length
+ * ≈ 23–25 mm, provisional); the lid follow fractions, the bite step and the tongue start scale are estimates chosen on
+ * the e2e heads (upper lid ≈ follows vertical gaze, lower lid less) and are reported with every result; the brown hue
+ * is the middle of the provisional brown range of iris.ts (15–45°).
+ */
+export const FACE_CORRECTIONS: Record<FaceCorrectionProfile, FaceCorrectionParams> = {
+  'face-eye-oral@1.0.0': {
+    profile: 'face-eye-oral@1.0.0',
+    eyeballRadiusMm: [10.5, 13.5],
+    eyesRigid: true,
+    lidFollow: { upper: { up: 1, down: 0.8 }, lower: { up: 0.4, down: 0 } },
+    bite: { stepMm: 0.25, maxMm: 4 },
+    tongue: { anchor: [0.5, 0.5, 0.6], scale: [0.85, 0.9, 0.7], step: 0.97, maxSteps: 12 },
+    hairJawWeights: 'zero',
+    brownEye: { hueDeg: 28, saturationScale: 0.72 },
+    lashesFollowHair: true,
+  },
+};
+
 export interface SocketSpec {
   id: string;
   bone: string;
@@ -247,6 +303,8 @@ export interface AppearanceSpec {
    */
   wear?: number;
   equipment?: EquipmentSpec[];
+  /** opt-in head-proxy corrections (FACE_CORRECTIONS); absent: none, the request and its hash as before */
+  corrections?: FaceCorrectionProfile;
 }
 
 export const WEIGHT_TRANSFER = ['surface', 'references'] as const;
@@ -305,6 +363,8 @@ export interface AppearanceRequest {
   wear: number;
   /** present only when the spec has equipment, so a request without it hashes as before */
   equipment?: AppearanceRequestEquipment[];
+  /** present only when the spec names a correction profile, so a request without it hashes as before */
+  corrections?: FaceCorrectionParams;
   requestHash?: string;
 }
 
@@ -351,6 +411,9 @@ export function appearanceIssues(spec: AppearanceSpec): string[] {
     else for (const c of cs) if (!hex.test(c)) out.push(`${id}: colour ${c} is not #rrggbb`);
   }
   if (spec.wear !== undefined && !(spec.wear >= 0 && spec.wear <= 1)) out.push(`wear ${spec.wear} is outside 0–1`);
+  if (spec.corrections !== undefined && !(FACE_CORRECTION_PROFILES as readonly string[]).includes(spec.corrections)) {
+    out.push(`unknown correction profile ${String(spec.corrections)} (known: ${FACE_CORRECTION_PROFILES.join(', ')})`);
+  }
   out.push(...equipmentIssues(spec.equipment ?? [], known));
   return out;
 }
@@ -453,9 +516,14 @@ export function appearanceRequest(spec: AppearanceSpec, body: BodyRef): Appearan
           })),
         }
       : {}),
+    ...(spec.corrections ? { corrections: structuredClone(FACE_CORRECTIONS[spec.corrections]) } : {}),
   };
   // the brows take the hair colour: the same person's hair
   if (spec.colours?.hair) req.surfaces.brows = { ...req.surfaces.brows!, tint: { method: 'luminance', colours: [spec.colours.hair.toLowerCase()] } };
+  // with a correction profile the lashes do too (without one they keep the texture's colour, as before)
+  if (spec.colours?.hair && req.corrections?.lashesFollowHair) {
+    req.surfaces.lashes = { ...req.surfaces.lashes!, tint: { method: 'luminance', colours: [spec.colours.hair.toLowerCase()] } };
+  }
   req.requestHash = appearanceRequestHash(req);
   return req;
 }
@@ -619,6 +687,8 @@ export function appearanceLayers(req: AppearanceRequest, r: Pick<AppearanceResul
     items: req.items.map((i) => ({ id: i.id, layer: i.layer, clearance: i.clearance, mhclo: i.mhclo })),
     weightTransfer: req.weightTransfer,
     fitted: Object.fromEntries(Object.entries(r.items).map(([k, v]) => [k, v.geometryHash])),
+    // the corrections move the head proxies and the hair's weights; present only with a profile (hash as before without)
+    ...(req.corrections ? { corrections: req.corrections } : {}),
   });
   const look = hash16({
     items: req.items.map((i) => ({ id: i.id, material: i.material, surface: i.surface.preset, tint: i.tint ?? null })),
@@ -627,6 +697,8 @@ export function appearanceLayers(req: AppearanceRequest, r: Pick<AppearanceResul
     eyes: req.eyes ?? null,
     wear: req.wear,
     equipment: (req.equipment ?? []).map((e) => ({ id: e.id, surface: e.surface.preset, visor: e.visor?.preset ?? null })),
+    // the recoloured brown eye texture is a look change too
+    ...(req.corrections ? { brownEye: req.corrections.brownEye } : {}),
   });
   return { geometry, look };
 }

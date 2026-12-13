@@ -30,6 +30,9 @@ The search scores of every candidate are now written ('axisSearch'), with the re
 ('bones.rest', world, row-major 4x4), and the default states add jaw30, lookRight and lookDown.
 1.2.0: every exported mesh carries 'drivers': per vertex, the normalized skin weight of the jaw chain (jaw and every
 bone under it: lower lip, tongue) and of the eye bones, so a check can tell which vertices a jaw or eye state may move.
+1.3.0: the 'eyes' driver also takes the bones a constraint makes follow an eye bone (the lid follow of the opt-in face
+correction profile, appearance_gen.py `lid_follow`): the lid skin they move in a look state is eye-driven. A rig
+without such constraints (every character built without the profile) exports the same drivers as 1.2.0.
 
 states.json (optional): {"states": [{"name", "jaw": deg, "eyeYaw": deg (+ = character's left), "eyePitch": deg (+ = up)}],
                          "views": [{"name", "azimuth": deg (0 = in front), "elevation": deg, "distance": m}],
@@ -47,7 +50,7 @@ import traceback
 import bpy
 from mathutils import Euler, Vector
 
-HEAD_EXPORT_VERSION = '1.2.0'
+HEAD_EXPORT_VERSION = '1.3.0'
 SCHEMA = 'fae.character-detail.head-export/1'
 HEAD_BONE = re.compile(r'^(neck|head|jaw|eye|levator|oculi|oris|orbicularis|risorius|special|temporalis|tongue)')
 HAIR_IDS = ('short01', 'short02', 'short03', 'short04', 'bob01', 'bob02', 'ponytail01', 'afro01', 'long01', 'braid01')
@@ -104,6 +107,19 @@ def group_weights(obj, names):
             n = idx.get(g.group)
             if n:
                 out[n][v.index] = round(g.weight, 5)
+    return out
+
+
+EYE_BONES = ('eye.L', 'eye.R')
+
+
+def eye_driven(rig):
+    """The eye bones and every bone with a constraint that targets one of them on this rig (1.3.0)."""
+    out = set(EYE_BONES)
+    for pb in rig.pose.bones:
+        for c in pb.constraints:
+            if getattr(c, 'target', None) == rig and getattr(c, 'subtarget', '') in EYE_BONES and not c.mute:
+                out.add(pb.name)
     return out
 
 
@@ -243,7 +259,7 @@ def main():
                 'matrix': [round(M[r][c], 7) for r in range(4) for c in range(4)]}
 
     jaw_chain = {b.name for b in rig.data.bones if b.name == 'jaw' or any(p.name == 'jaw' for p in b.parent_recursive)}
-    drivers = {'jawChain': jaw_chain, 'eyes': {'eye.L', 'eye.R'}}
+    drivers = {'jawChain': jaw_chain, 'eyes': eye_driven(rig)}
     dw = driver_weights(body, drivers)
     static = {'skin': {'indices': keep, 'faces': skin_faces, 'labels': [labels[i] for i in keep], 'jaw': [round(jaw_w[i], 5) for i in keep],
                        'drivers': {k: [w[i] for i in keep] for k, w in dw.items()}}}

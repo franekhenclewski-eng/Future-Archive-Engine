@@ -11,3 +11,6 @@ assets/cache/
 !.env.example
 # Python bytecode (Blender PoC scripts)
 __pycache__/
+
+# agent worktrees (Claude Code)
+.claude/worktrees/
