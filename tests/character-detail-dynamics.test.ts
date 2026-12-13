@@ -11,19 +11,25 @@ import {
   bodyJointsFromRest,
   bodyJointsToLocal,
   colliderToWorld,
+  COLLISION_VERSION,
   containerHolds,
   hoodContainer,
+  hoodContainerFromSurface,
   measureClipping,
   penetration,
   radialSurfaceFromEllipsoid,
   shoulderCapsules,
   surfaceNormal,
   type BodyJoints,
+  type EquipmentContainer,
+  type HairCollider,
 } from '../src/engines/character-detail/hair/collision.js';
 import { bindChildren, groomPreset, growGroom, type Groom, type GroomContext } from '../src/engines/character-detail/hair/groom.js';
 import { representationForLevel } from '../src/engines/character-detail/hair/representations.js';
+import { sequenceStrands } from '../src/engines/character-detail/hair/pipeline.js';
 import {
   HAIR_DYNAMICS_1_2_BEHAVIOUR,
+  HAIR_DYNAMICS_1_3_BEHAVIOUR,
   HAIR_DYNAMICS_DEFAULTS,
   HairDynamics,
   capsulePointBefore,
@@ -35,6 +41,7 @@ import {
   settleFrame,
   strandDeviation,
   type Capsule,
+  type HairDynamicsParams,
   type HairSequence,
 } from '../src/engines/character-detail/hair/dynamics.js';
 import { fixtureSkeleton } from './motion-fixture.js';
@@ -499,7 +506,7 @@ describe('hair dynamics (§7 named tests)', () => {
       }
       expect(contained).toBeGreaterThanOrEqual(ON);
       const framesToContain = contained - ON + 1;
-      expect(framesToContain).toBeLessThanOrEqual(d.definition.sequence.params?.containFrames ?? 4);
+      expect(framesToContain).toBeLessThanOrEqual(d.definition.params.dynamics.containFrames);
       // released: converges to the run that never wore the helmet
       const diff: number[] = [];
       for (let f = 0; f < N; f++) diff.push(strandDeviation(d.frame(f).local, ref.frame(f).local, g.strands.points).max);
@@ -527,11 +534,12 @@ describe('hair dynamics (§7 named tests)', () => {
       sequence(
         'hood',
         g,
-        Array.from({ length: 12 }, () => I),
+        Array.from({ length: 2 + HAIR_DYNAMICS_DEFAULTS.containFrames }, () => I),
         { equipment: { events: [{ frame: 2, item: { id: 'hood', kind: 'hood', up: true }, id: 'hood' }], containers: { hood } } },
       ),
     );
-    expect(dh.contained(11, 1e-9)).toBe(true);
+    // contained at the end of frame on + containFrames − 1
+    expect(dh.contained(1 + HAIR_DYNAMICS_DEFAULTS.containFrames, 1e-9)).toBe(true);
     expect(() => new HairDynamics(sequence('no-geometry', g, head, { equipment: { initial: [{ id: 'h', kind: 'helmet' }] } }))).toThrow(/container geometry/);
   });
 
@@ -894,3 +902,220 @@ function countHeld(local: Float64Array): number {
   for (let i = 0; i < local.length; i += 3) if (containerHolds(HELMET, [local[i], local[i + 1], local[i + 2]], 1e-9)) n++;
   return n;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// 1.4.0: the content key covers everything the simulation reads; a hood going up is a bounded, smooth transition
+
+describe('hair dynamics 1.4.0: content key, hood going up', () => {
+  // the hood the CLI builds: from the head surface, the clearance kept at the real skin and roots, resting on the body
+  const HOOD = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { points: Float64Array.from([...FX.cranium, ...SCALP.positions]), body: [...SHOULDERS_LOCAL, NECK] });
+  /** the hood with its surface 40 mm wider over the back of the head, everything else the same */
+  const widerBack = (h: EquipmentContainer): EquipmentContainer => {
+    const s = h.surface!;
+    const R = Float64Array.from(s.radius);
+    for (let k = 0; k < R.length; k++) if (R[k] > 0 && Math.abs(-Math.PI + ((k % s.azimuths) / s.azimuths) * 2 * Math.PI) > 2.5) R[k] += 0.04;
+    return { ...h, surface: { ...s, radius: R } };
+  };
+  const hoodUp = (frame: number, hood: EquipmentContainer = HOOD): HairSequence['equipment'] => ({
+    events: [{ frame, item: { id: 'hood', kind: 'hood', up: true }, id: 'hood' }],
+    containers: { hood },
+  });
+
+  it('two hoods that differ only in their radial surface have different keys (1.3.0: one key, different results)', () => {
+    const g = groomOf('afro', { guides: 60 });
+    const head = Array.from({ length: 3 }, () => I);
+    const worn = (hood: EquipmentContainer): HairDynamics =>
+      new HairDynamics(sequence('key-hood', g, head, { equipment: { initial: [{ id: 'hood', kind: 'hood', up: true }], containers: { hood } }, params: { start: 'groomed' } }));
+    const a = worn(HOOD),
+      b = worn(widerBack(HOOD));
+    expect(digest(a.frame(2).positions)).not.toBe(digest(b.frame(2).positions));
+    expect(a.simulation.key).not.toBe(b.simulation.key);
+    // the collision code's version is part of the key (1.2.0 changed surfaceNormal of radial containers)
+    expect(a.definition.params.collision).toBe(COLLISION_VERSION);
+  });
+
+  it('every single-field change of the inputs that changes the simulated output changes the key', () => {
+    const g = groomOf('long', { guides: 40 });
+    // the head pitching forward (gravity acts relative to the head), the hood up at frame 2 and contained at the end of
+    // frame 5 (containFrames 4 for a short test), then worn
+    const N = 9;
+    const head = Array.from({ length: N }, (_, f) => rotAbout([1, 0, 0], 3 * f));
+    const params: Partial<HairDynamicsParams> = { start: 'groomed', containFrames: 4 };
+    const base = (): HairSequence => sequence('prop', g, head, { equipment: hoodUp(2), params });
+    const withHood = (h: Partial<EquipmentContainer>): Partial<HairSequence> => ({ equipment: hoodUp(2, { ...HOOD, ...h }) });
+    const shifted = (a: Float64Array, d: number, every = 1): Float64Array => a.map((v, i) => (i % every === 0 ? v + d : v));
+    const changes: Array<[string, Partial<HairSequence>]> = [
+      ['head frame 3', { head: head.map((f, i) => (i === 3 ? rotAbout([1, 0, 0], 12) : f)) }],
+      ['body capsule radius at frame 3', { body: rigidBody(head).map((caps, i) => (i === 3 ? caps.map((c) => ({ ...c, radius: c.radius + 0.02 })) : caps)) }],
+      ['head surface radius', { headSurface: { ...HEAD, radius: HEAD.radius.map((r) => r * 1.1) } }],
+      ['head surface elMax', { headSurface: { ...HEAD, elMax: HEAD.elMax - 0.6 } }],
+      ['neck radius', { headSolids: [{ ...NECK, radius: NECK.radius + 0.01 }] }],
+      ['hood surface', { equipment: hoodUp(2, widerBack(HOOD)) }],
+      // the merged collision 1.2.0 `over` option (round G): the hood lies over the body solids it is given (the CLI: the
+      // neck and the --body torso); it acts through the surface, which the key carries
+      [
+        'hood over the shoulders and neck (over)',
+        {
+          equipment: hoodUp(
+            2,
+            hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, {
+              points: Float64Array.from([...FX.cranium, ...SCALP.positions]),
+              body: [...SHOULDERS_LOCAL, NECK],
+              over: [...SHOULDERS_LOCAL, NECK],
+            }),
+          ),
+        },
+      ],
+      ['hood centre', withHood({ center: [HOOD.center[0], HOOD.center[1] + 0.005, HOOD.center[2]] })],
+      ['hood collar', withHood({ openBelowZ: HOOD.openBelowZ + 0.03 })],
+      ['hood face opening', withHood({ opening: { ...HOOD.opening!, offset: HOOD.opening!.offset - 0.06 } })],
+      ['hood inscribed radii', withHood({ radii: [HOOD.radii[0] * 0.9, HOOD.radii[1] * 0.9, HOOD.radii[2] * 0.9] })],
+      ['hood event frame', { equipment: hoodUp(3) }],
+      // the strands with the same groom.key (1.3.0 keyed the groom by groom.key only)
+      ['strand positions', { groom: { ...g, strands: { ...g.strands, positions: shifted(g.strands.positions, 0.002, 3) } } }],
+      ['strand segment lengths', { groom: { ...g, strands: { ...g.strands, segment: g.strands.segment.map((l) => l * 1.02) } } }],
+      ['spec stiffness', { groom: { ...g, spec: { ...g.spec, stiffness: g.spec.stiffness * 1.5 } } }],
+      ['fps', { fps: 24 }],
+      ['gravity', { params: { ...params, gravity: 5 } }],
+      ['friction', { params: { ...params, friction: 0 } }],
+      ['containFrames', { params: { ...params, containFrames: 6 } }],
+      ['donning', { params: { ...params, donning: 'ramp' } }],
+      ['collarExit', { params: { ...params, collarExit: false } }],
+      ['containProjection', { params: { ...params, containProjection: 'radial' } }],
+    ];
+    const ref = new HairDynamics(base());
+    const refFrames = Array.from({ length: N }, (_, f) => digest(ref.frame(f).positions));
+    let changedOutput = 0;
+    const unchanged: string[] = [];
+    for (const [name, change] of changes) {
+      const d = new HairDynamics({ ...base(), ...change });
+      const outputChanged = refFrames.some((h, f) => digest(d.frame(f).positions) !== h);
+      if (outputChanged) changedOutput++;
+      else unchanged.push(name);
+      expect({ name, outputChanged, keyChanged: d.simulation.key !== ref.simulation.key }).toEqual({ name, outputChanged, keyChanged: outputChanged ? true : d.simulation.key !== ref.simulation.key });
+    }
+    measure('key-property', { changes: changes.length, changedOutput, unchanged });
+    // the property is not vacuous: every change above changes the output but the face opening (no long hair reaches it
+    // here) and the inscribed radii (a bound for speed); both are in the key all the same
+    expect(unchanged.sort()).toEqual(['hood face opening', 'hood inscribed radii']);
+  });
+
+  it('the children follow their guides into the hood (childCollidersAt); collidersAt put them into it at once', () => {
+    const ON = 2;
+    const CF = HAIR_DYNAMICS_DEFAULTS.containFrames;
+    const N = ON + CF + 6;
+    const g = groomOf('long', { childrenPerGuide: 8 });
+    const binding = bindChildren(g);
+    const d = new HairDynamics(
+      sequence(
+        'hood-children',
+        g,
+        Array.from({ length: N }, () => I),
+        { equipment: hoodUp(ON) },
+      ),
+    );
+    const strands = (f: number, colliders: HairCollider[]): Float64Array => representationForLevel('L0', { groom: g, binding, guides: d.frame(f).local, scalp: SCALP, colliders })!.strands!.positions;
+    const step = (a: Float64Array, b: Float64Array): { max: number; p99: number } => {
+      const m: number[] = [];
+      for (let i = 0; i < a.length; i += 3) m.push(Math.hypot(b[i] - a[i], b[i + 1] - a[i + 1], b[i + 2] - a[i + 2]));
+      m.sort((x, y) => x - y);
+      return { max: m[m.length - 1], p99: m[Math.floor(0.99 * (m.length - 1))] };
+    };
+    const follow: Array<{ max: number; p99: number }> = [];
+    let prev = strands(ON - 1, d.childCollidersAt(ON - 1));
+    for (let f = ON; f < N; f++) {
+      const cur = strands(f, d.childCollidersAt(f));
+      follow.push(step(prev, cur));
+      prev = cur;
+    }
+    const atOnce = step(strands(ON - 1, d.collidersAt(ON - 1)), strands(ON, d.collidersAt(ON)));
+    measure('hood-children', { childrenMaxMm: follow.map((x) => mm(x.max)), childrenP99Mm: follow.map((x) => mm(x.p99)), atOnceMaxMm: mm(atOnce.max), atOnceP99Mm: mm(atOnce.p99) });
+    expect(atOnce.max).toBeGreaterThan(0.04);
+    for (const x of follow) {
+      expect(x.max).toBeLessThanOrEqual(0.04);
+      expect(x.p99).toBeLessThanOrEqual(0.02);
+    }
+    // worn: the children hold still with their guides (no flips at the collar)
+    for (const x of follow.slice(CF + 1)) expect(x.max).toBeLessThan(0.002);
+  });
+
+  it('pipeline sequenceStrands resolves the children against childCollidersAt (1.4.0: only the CLI did)', () => {
+    const ON = 2;
+    const g = groomOf('long', { childrenPerGuide: 4 });
+    const binding = bindChildren(g);
+    const d = new HairDynamics(
+      sequence(
+        'hood-seq-strands',
+        g,
+        Array.from({ length: ON + 3 }, () => I),
+        { equipment: hoodUp(ON) },
+      ),
+    );
+    for (const f of [ON - 1, ON, ON + 1]) {
+      const s = sequenceStrands(d, f, { groom: g, binding, scalp: SCALP });
+      const ref = representationForLevel('L0', { groom: g, binding, guides: d.frame(f).local, scalp: SCALP, colliders: d.childCollidersAt(f) })!.strands!;
+      expect(digest(s.positions)).toBe(digest(ref.positions));
+    }
+    // in the frame the hood goes up the children are not put into it at once (collidersAt would)
+    const at = representationForLevel('L0', { groom: g, binding, guides: d.frame(ON).local, scalp: SCALP, colliders: d.collidersAt(ON) })!.strands!;
+    expect(digest(sequenceStrands(d, ON, { groom: g, binding, scalp: SCALP }).positions)).not.toBe(digest(at.positions));
+  });
+
+  it('a hood going up is a bounded, smooth transition: no pop, contained at its end, then still (long, afro, short)', () => {
+    const ON = 2;
+    const CF = HAIR_DYNAMICS_DEFAULTS.containFrames;
+    const AFTER = 20;
+    const N = ON + CF + AFTER;
+    const head = Array.from({ length: N }, () => I);
+    const motion = (d: HairDynamics): Array<{ max: number; p99: number }> => {
+      const out: Array<{ max: number; p99: number }> = [];
+      let prev = Float64Array.from(d.frame(ON - 1).local);
+      for (let f = ON; f < N; f++) {
+        const L = d.frame(f).local;
+        const m: number[] = [];
+        for (let i = 0; i < L.length; i += 3) m.push(Math.hypot(L[i] - prev[i], L[i + 1] - prev[i + 1], L[i + 2] - prev[i + 2]));
+        m.sort((a, b) => a - b);
+        out.push({ max: m[m.length - 1], p99: m[Math.floor(0.99 * (m.length - 1))] });
+        prev = Float64Array.from(L);
+      }
+      return out;
+    };
+    for (const style of ['long', 'afro', 'short'] as const) {
+      const g = groomOf(style);
+      const d = new HairDynamics(sequence(`hood-up-${style}`, g, head, { equipment: hoodUp(ON) }));
+      const m = motion(d);
+      const during = m.slice(0, CF);
+      const after = m.slice(CF).map((x) => x.max);
+      const old = motion(new HairDynamics(sequence(`hood-up-1.3-${style}`, g, head, { equipment: hoodUp(ON), params: { ...HAIR_DYNAMICS_1_3_BEHAVIOUR } })));
+      const firstStill = after.findIndex((_, i) => after.slice(i).every((x) => x < 0.001));
+      measure('hood-up', {
+        style,
+        transitionMaxMm: mm(Math.max(...during.map((x) => x.max))),
+        duringMm: during.map((x) => mm(x.max)),
+        transitionP99Mm: mm(Math.max(...during.map((x) => x.p99))),
+        afterMm: after.map(mm),
+        stillFromFrameAfter: firstStill + 1,
+        containedAtEnd: d.contained(ON + CF - 1, 1e-9),
+        old13MaxMm: mm(Math.max(...old.slice(0, 4).map((x) => x.max))),
+        old13AfterMaxMm: mm(Math.max(...old.slice(4).map((x) => x.max))),
+      });
+      const transitionMax = Math.max(...during.map((x) => x.max));
+      // bounded: at most 40 mm a frame (p99 20 mm) while the hood goes up (1.3.0 here: long hair 85.6 mm in the first
+      // four frames and 161.8 mm a frame after them), and every constrained point inside it at the end
+      expect(transitionMax).toBeLessThanOrEqual(0.04);
+      expect(Math.max(...during.map((x) => x.p99))).toBeLessThanOrEqual(0.02);
+      expect(d.contained(ON + CF - 1, 1e-9)).toBe(true);
+      for (let f = ON + CF; f < N; f++) expect(d.contained(f, 1e-9)).toBe(true);
+      // no pop after it: nothing moves more than in the transition, still (< 1 mm a frame) within 20 frames
+      expect(Math.max(...after)).toBeLessThanOrEqual(transitionMax);
+      expect(firstStill).toBeGreaterThanOrEqual(0);
+      if (style !== 'afro') {
+        // long and short: the motion decays monotonically and is below 1 mm from the first frame after (long 0.44 mm)
+        for (let i = 1; i < after.length; i++) expect(after[i]).toBeLessThanOrEqual(Math.max(after[i - 1], 1e-5));
+        expect(firstStill).toBe(0);
+      }
+      // the afro is not monotone (6.5 mm the first frame after, 2.7 / 1.8 / 2.7 mm …, below 1 mm 18 frames after): the
+      // compressed afro keeps sliding into the hood quasi-statically, a settling the transition does not finish
+    }
+  });
+});

@@ -101,6 +101,33 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   teeth; `rig.axes` with nothing compared is NOT TESTED; shot-plan baselines simulate only items worn. Code findings
   got a regression test (those for the earlier-committed code were run against it and fail there); documentation
   findings were corrected in place.
+- Hair correctness, round G: hair dynamics 1.4.0 and collision 1.2.0. The dynamics content key covers every
+  collider input (`colliderKey`: container surface, open exits, solids, head surface, strands; collision version in the
+  params; a property test over 21 single-field changes). Hood-up is an eased, bounded transition by default
+  (`donning: 'eased'`, `containFrames` 15, `collarExit`): on e2e-01 at guide level long moves at most 14.4 mm a frame
+  (p99 4.0), afro 27.4 (p99 7.9; most of it in the last two frames of the transition), short 1.0, with 0 points outside
+  at the end; before, 282–452 mm a frame. `HAIR_DYNAMICS_1_2_BEHAVIOUR` and the new `HAIR_DYNAMICS_1_3_BEHAVIOUR` are
+  bit-identical to the old code. The hood from the head surface keeps 30.000 mm of radial clearance at the real skin
+  and root points (the nearest distance to the wall is smaller in places, down to 21.5 mm) and rests its collar on the
+  shoulders and neck (-101.7 mm). New `head-turn` scenario (head on the neck, shoulders still). Not fixed: long-hair
+  tips keep whipping after the head stops in `head-turn`; the afro settles non-monotonically after hood-up.
+- Hair look, round G (validation renders only): strands render 0.24 mm wide (groom 1.3.0), card opacity is the
+  strands' coverage and the cards are drawn as strand stripes (representations 1.4.0, `detail_views.py` 1.6.0), the
+  curled-hair envelope is capped at its free edges (the afro's brim), braid strands lie on the head below the ear,
+  garment collars stay colliders (torso 1.1.0), the hood can lie over the torso (collision 1.2.0, `over`), the LOD
+  colour report adds a lightness distribution and a silhouette IoU (pipeline 1.1.0), and the colour gains are
+  recalibrated (`HAIR_RENDER_CALIBRATION` 1.1.0: 20 of 28 levels within ΔE 3, eight listed with their measured
+  floor). Not fixed: the afro envelope still reads as a mushroom (IoU about 0.7), strands across the braid's ear,
+  strands below the hood's collar (docs/character-detail/VISUAL_VALIDATION.md, Hair, round G).
+- Hair integration, round G: the correctness and look branches merged. Collision 1.2.0 hoodContainerFromSurface takes
+  `over` (round G), `points` and `body` (correctness) together, in that order; the CLI hood passes all three. The hair
+  dynamics key carries the `over` hood through the hood surface (key property test). Hair pipeline 1.2.0
+  sequenceStrands: the L0 strands of a dynamics frame with the children against childCollidersAt (before, only the CLI
+  did that). Not fixed: L0 children still flip 7–19 mm a frame at the hood of e2e-01 long and afro after the
+  transition. For long the cause is the open-exit choice of the container itself (wall or below the collar, whichever
+  is nearer), not the container/solid order: no solid within 9 mm of the flipping points. Two tried fixes were
+  reverted (a 10 mm wall bias; the guide's side of the collar, which made the fixture's worn children flip 11–13 mm).
+  Afro was not diagnosed.
 - Found and recorded; production defaults not changed (owner decisions or other stages): the `brown` eye texture
   is red, oversized eyeballs and lid clearance, teeth/tongue interpenetration (the opt-in `face-eye-oral@1.1.0`
   profile corrects these on request; without it nothing changes), the opaque `glass-visor` preset, visor light

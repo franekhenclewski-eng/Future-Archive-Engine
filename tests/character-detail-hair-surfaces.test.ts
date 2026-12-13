@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { HairStyle, V3 } from '../src/engines/character-detail/contracts.js';
-import { fixtureHeadSurface, fixtureNeckCapsule, headFrameFromBone, scalpFromFixture, type ScalpFixture } from '../src/engines/character-detail/hair/scalp.js';
+import { fixtureHeadSurface, fixtureNeckCapsule, fixtureTorsoSurface, headFrameFromBone, scalpFromFixture, type ScalpFixture } from '../src/engines/character-detail/hair/scalp.js';
 import {
   bodyJointsFromRest,
   bodyJointsToLocal,
@@ -16,8 +16,11 @@ import {
   hoodContainer,
   hoodContainerFromSurface,
   HOOD_CLEARANCE,
+  COLLISION_MARGIN,
   penetration,
+  projectInPlace,
   projectOut,
+  radialRadius,
   radialSurfaceFromEllipsoid,
   shoulderCapsules,
   surfaceNormal,
@@ -26,18 +29,21 @@ import {
   type HairCollider,
   type RadialSurface,
 } from '../src/engines/character-detail/hair/collision.js';
-import { RADIAL_HAIRLINE, bindChildren, groomPreset, growGroom, scalpHairline, type GroomContext } from '../src/engines/character-detail/hair/groom.js';
+import { HAIR_LAYER, RADIAL_HAIRLINE, bindChildren, groomPreset, growGroom, scalpHairline, type GroomContext } from '../src/engines/character-detail/hair/groom.js';
 import {
   HAIR_SURFACE,
   blurEnvelopeField,
   boundaryDistance,
   buildEnvelope,
   buildStrands,
+  capEnvelopeAtEdges,
+  envelopeCell,
   envelopeEdgePoint,
   envelopeOccupancy,
   envelopeScalpCells,
   envelopeScalpDistance,
   envelopeSmoothPasses,
+  nearScalpRadius,
   smoothInnerRadii,
 } from '../src/engines/character-detail/hair/representations.js';
 import { directionRaster, envelopeMeasures, scalpTriangleZones, strandZoneCoverage, viewDirection } from '../src/engines/character-detail/hair/measures.js';
@@ -129,6 +135,62 @@ describe('L3 envelope edges (round B2)', () => {
       // the edge fades: some vertices are partly transparent
       expect(env.alpha!.some((a) => a < 1)).toBe(true);
     }
+  });
+
+  it('a free edge of the hair rises from the skin instead of standing off it (edge cap, representations 1.4.0)', () => {
+    // synthetic 8 × 6 grid: rows 2–5 hair at radius 0.2 over a skin of radius 0.1, rows 0–1 empty
+    const A = 8,
+      E = 6;
+    const S = Float64Array.from({ length: A * E }, (_, k) => (k < 2 * A ? NaN : 0.2));
+    const skin = nearScalpRadius(
+      Float64Array.from({ length: A * E }, (_, k) => (k < 2 * A ? 0 : 0.1)),
+      A,
+      E,
+      1,
+    );
+    // the skin reaches one step below the scalp rows, not two
+    expect(skin[A + 3]).toBe(0.1);
+    expect(skin[3]).toBe(0);
+    const capped = capEnvelopeAtEdges(S, skin, A, E, 1);
+    // row 2: half a row (π/E / 2 of arc) from the empty row 1, row 3 one row further
+    const cap2 = 0.1 * (1 + (0.5 * Math.PI) / E) + HAIR_LAYER.base;
+    for (let i = 0; i < A; i++) {
+      expect(S[2 * A + i]).toBeCloseTo(cap2, 12);
+      expect(S[3 * A + i]).toBeCloseTo(0.1 * (1 + (1.5 * Math.PI) / E) + HAIR_LAYER.base, 12);
+      // far from the edge: unchanged
+      expect(S[5 * A + i]).toBe(0.2);
+      expect(Number.isNaN(S[i])).toBe(true);
+    }
+    expect(capped).toBe(2 * A);
+    // no skin near (hanging hair's tips): not capped
+    const T = Float64Array.from({ length: A * E }, (_, k) => (k < 2 * A ? NaN : 0.2));
+    expect(capEnvelopeAtEdges(T, new Float64Array(A * E), A, E, 1)).toBe(0);
+  });
+
+  it('afro: the envelope over the front hairline comes down to the head (median 59 mm above it before: a brim)', () => {
+    const { env } = envelopeOf('afro');
+    const c = SCALP.cranium.center,
+      A = HAIR_SURFACE.envelopeAzimuths,
+      E = HAIR_SURFACE.envelopeElevations;
+    // the lowest scalp row of every front column (azimuth within ±45° of the face)
+    const cells = envelopeScalpCells(SCALP);
+    const low = Int32Array.from({ length: A }, (_, i) => {
+      for (let j = 0; j < E; j++) if (cells.fraction[j * A + i] >= 0.5) return j;
+      return -1;
+    });
+    const h: number[] = [];
+    for (let v = 0; v < env.positions.length / 3; v++) {
+      const d: V3 = [env.positions[3 * v] - c[0], env.positions[3 * v + 1] - c[1], env.positions[3 * v + 2] - c[2]];
+      if (Math.abs(Math.atan2(d[0], -d[1])) > Math.PI / 4) continue;
+      const [i, j] = envelopeCell(d);
+      if (low[i] < 0 || j < low[i] || j > low[i] + 1) continue;
+      const rel: V3 = [env.positions[3 * v] - HEAD.center[0], env.positions[3 * v + 1] - HEAD.center[1], env.positions[3 * v + 2] - HEAD.center[2]];
+      const r = radialRadius(HEAD, rel);
+      if (r > 0) h.push(Math.hypot(...rel) - r);
+    }
+    h.sort((a, b) => a - b);
+    expect(h.length).toBeGreaterThan(20);
+    expect(h[Math.floor(h.length / 2)]).toBeLessThan(0.045);
   });
 
   it('afro: one smooth cap (lumpiness ≤ 1 mm; 1.61 mm before), no parting hole', () => {
@@ -265,7 +327,36 @@ describe('hood from the head surface (round B2)', () => {
   const ellipsoidHood = hoodContainer(SCALP.cranium, SCALP.landmarks.browFrontY);
   const skin = surfacePoints(HEAD);
 
-  it('is never tighter than the head: every skin point at least the clearance inside (the ellipsoid hood: 40 points outside, up to 28 mm)', () => {
+  it('keeps the clearance at the real head skin and hair roots given to it (collision 1.2.0: without them 29.3 mm, not 30)', () => {
+    // real points of the e2e-01 export (fixture): every k-th cranium skin vertex and the scalp mesh (hair roots). The
+    // bilinear head surface between its grid points is not the skin, so a hood built from it alone keeps less than the
+    // clearance at the skin (here 29.49 mm at the cranium samples, 29.31 mm at the roots; the full export 28.8 mm)
+    const real = Float64Array.from([...FX.cranium, ...SCALP.positions]);
+    expect(real.length / 3).toBeGreaterThan(600);
+    const plain = containerClearance(surfaceHood, real);
+    expect(plain.min).toBeLessThan(HOOD_CLEARANCE.value - 0.0005);
+    const hood = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { points: real });
+    const s = containerClearance(hood, real);
+    // the points the hood constrains (not those in front of the face opening or below the collar): 661 of 721
+    expect(s.points).toBe(plain.points);
+    expect(s.points).toBeGreaterThan(600);
+    expect(s.outside).toBe(0);
+    expect(s.min).toBeGreaterThanOrEqual(HOOD_CLEARANCE.value - 1e-6);
+    // only raised where a point needed it, by at most a few millimetres; never lowered
+    let raised = 0,
+      most = 0;
+    hood.surface!.radius.forEach((r, k) => {
+      const d = r - surfaceHood.surface!.radius[k];
+      expect(d).toBeGreaterThanOrEqual(0);
+      if (d > 0) raised++;
+      most = Math.max(most, d);
+    });
+    expect(raised).toBeGreaterThan(0);
+    expect(raised).toBeLessThan(hood.surface!.radius.length / 10);
+    expect(most).toBeLessThan(0.005);
+  });
+
+  it('is never tighter than the head surface: every surface grid point at least the clearance inside (the ellipsoid hood: 40 points outside, up to 28 mm)', () => {
     const s = containerClearance(surfaceHood, skin);
     expect(s.points).toBeGreaterThan(1500);
     expect(s.outside).toBe(0);
@@ -291,6 +382,36 @@ describe('hood from the head surface (round B2)', () => {
     expect(containerHolds(surfaceHood, projectOut(behind, surfaceHood, 0.001))).toBe(true);
     expect(containerHolds(surfaceHood, [0.3, 0.3, surfaceHood.openBelowZ - 0.01])).toBe(true);
     for (let i = 0; i < SCALP.positions.length; i += 3) expect(containerHolds(surfaceHood, [SCALP.positions[i], SCALP.positions[i + 1], SCALP.positions[i + 2]])).toBe(true);
+  });
+
+  it('over the torso it lies on the shoulders instead of cutting into them (collision 1.2.0)', () => {
+    const torso = fixtureTorsoSurface(FX)!;
+    /** points of the hood surface above its open bottom that are inside the neck or the torso */
+    const inside = (h: EquipmentContainer): number => {
+      const s = h.surface!;
+      let n = 0;
+      for (let j = 0; j < s.elevations; j++)
+        for (let i = 0; i < s.azimuths; i++) {
+          const r = s.radius[j * s.azimuths + i];
+          if (!(r > 0)) continue;
+          const el = s.elMin + (j / (s.elevations - 1)) * (s.elMax - s.elMin),
+            az = -Math.PI + (i / s.azimuths) * 2 * Math.PI;
+          const p: V3 = [s.center[0] + r * Math.sin(az) * Math.cos(el), s.center[1] - r * Math.cos(az) * Math.cos(el), s.center[2] + r * Math.sin(el)];
+          if (p[2] < h.openBelowZ) continue;
+          if (penetration(torso, p) > 0 || penetration(NECK, p) > 0) n++;
+        }
+      return n;
+    };
+    // straight down from the head (1.1.0) the hood cut into the shoulders and the upper back
+    expect(inside(surfaceHood)).toBeGreaterThan(0);
+    const over = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { over: [NECK, torso] });
+    expect(inside(over)).toBe(0);
+    expect(over.source).toContain('over');
+    // still never tighter than the head, and the inscribed sphere of `radii` still inside it
+    const s = containerClearance(over, skin);
+    expect(s.outside).toBe(0);
+    expect(s.min).toBeGreaterThanOrEqual(HOOD_CLEARANCE.value - 1e-9);
+    for (const r of over.surface!.radius) if (r > 0) expect(r).toBeGreaterThanOrEqual(over.radii[0] - 1e-12);
   });
 
   it('long hair keeps hanging below it (the ellipsoid hood lifted the lowest hair by 0.43 m: a bob)', () => {
@@ -329,6 +450,70 @@ describe('hood from the head surface (round B2)', () => {
     expect(onCollar).toBeGreaterThan(40);
     // every vertex is used
     expect(new Set(Array.from(m.triangles)).size).toBe(m.positions.length / 3);
+  });
+
+  it('rests on the body when given it: no wall point above the collar within the body gap of a shoulder or the neck (collision 1.2.0)', () => {
+    const body: HairCollider[] = [...SHOULDERS, NECK];
+    // the wall falls straight down, and with the fixed collar drop it went into the shoulders
+    const wallInBody = (h: EquipmentContainer): number => {
+      const m = containerMesh(h);
+      let worst = -Infinity;
+      for (let k = 0; k < m.positions.length; k += 3) {
+        const p: V3 = [m.positions[k], m.positions[k + 1], m.positions[k + 2]];
+        if (p[2] <= h.openBelowZ + 1e-9) continue;
+        for (const b of body) worst = Math.max(worst, penetration(b, p));
+      }
+      return worst;
+    };
+    expect(wallInBody(surfaceHood)).toBeGreaterThan(0.01);
+    const rests = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { body });
+    expect(rests.openBelowZ).toBeGreaterThan(surfaceHood.openBelowZ);
+    expect(wallInBody(rests)).toBeLessThanOrEqual(0);
+    // the same surface; only the collar moved
+    expect(digest(rests.surface!.radius)).toBe(digest(surfaceHood.surface!.radius));
+  });
+
+  it('openExits: a point outside the wall just above the collar goes just below it, not up the wall (collision 1.2.0)', () => {
+    const hood = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { body: [...SHOULDERS, NECK] });
+    const z0 = hood.openBelowZ + 0.0005;
+    // the wall at that height on the character's left (+x), and a point 5 mm outside it
+    let rho = 0;
+    while (penetration(hood, [rho, hood.center[1], z0]) <= 0 && rho < 0.4) rho += 0.0001;
+    expect(rho).toBeLessThan(0.4);
+    const p: V3 = [rho + 0.005, hood.center[1], z0];
+    const moved = (c: EquipmentContainer, q: V3): number[] => {
+      const P = [...q];
+      projectInPlace(P, 0, c, COLLISION_MARGIN);
+      return P;
+    };
+    const plain = moved(hood, p);
+    const exits = moved({ ...hood, openExits: true }, p);
+    // the radial projection: onto the wall, more than 5 mm away; with the exit: just below the collar
+    expect(Math.hypot(plain[0] - p[0], plain[1] - p[1], plain[2] - p[2])).toBeGreaterThan(0.005);
+    expect(exits[2]).toBeCloseTo(hood.openBelowZ - COLLISION_MARGIN, 12);
+    expect(Math.hypot(exits[0] - p[0], exits[1] - p[1])).toBe(0);
+    // a point just below the collar is free either way: with the exit the two sides of the collar plane are continuous
+    const below: V3 = [p[0], p[1], hood.openBelowZ - 0.0005];
+    expect(moved({ ...hood, openExits: true }, below)).toEqual([...below]);
+    expect(Math.hypot(exits[0] - below[0], exits[1] - below[1], exits[2] - below[2])).toBeLessThan(0.001 + COLLISION_MARGIN);
+  });
+
+  it('is one surface at the pole: the top row has one radius and the normal next to the pole is the ray (collision 1.2.0)', () => {
+    const s = surfaceHood.surface!;
+    expect(s.elMax).toBeCloseTo(Math.PI / 2, 9);
+    const top = Array.from(s.radius.slice((s.elevations - 1) * s.azimuths));
+    expect(Math.max(...top) - Math.min(...top)).toBe(0);
+    // 1° from the pole the surface normal is within the head's own slope of the ray from the centre (7.3° here; collision
+    // 1.1.0: up to 28.4°, and an afro tip at the top of the hood was put back across the pole every frame)
+    const c = surfaceHood.center;
+    const el = (89 * Math.PI) / 180;
+    for (let az = -180; az < 180; az += 5) {
+      const a = (az * Math.PI) / 180;
+      const d: V3 = [Math.sin(a) * Math.cos(el), -Math.cos(a) * Math.cos(el), Math.sin(el)];
+      const R = containerRadius(surfaceHood, d);
+      const n = surfaceNormal(surfaceHood, [c[0] + d[0] * R, c[1] + d[1] * R, c[2] + d[2] * R])!;
+      expect((Math.acos(Math.min(1, n[0] * d[0] + n[1] * d[1] + n[2] * d[2])) * 180) / Math.PI).toBeLessThan(10);
+    }
   });
 });
 

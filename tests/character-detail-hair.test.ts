@@ -34,6 +34,7 @@ import {
   penetration,
   projectAll,
   projectOut,
+  radialRadius,
   radialSurfaceFromEllipsoid,
   shoulderCapsules,
   SHOULDER_RADIUS,
@@ -41,6 +42,7 @@ import {
 } from '../src/engines/character-detail/hair/collision.js';
 import {
   GroomSpecError,
+  RENDER_THICKNESS,
   STYLE_PRESETS,
   bindChildren,
   childStrands,
@@ -527,8 +529,9 @@ describe('representations', () => {
       }
       for (let v = 2; v < env.positions.length; v += 3) lowEnv = Math.min(lowEnv, env.positions[v]);
       // the envelope radius is the 95th percentile per cell, smoothed twice: measured 0.81 (afro) to 0.94 (short) of
-      // the points of interior cells within 2 mm
-      expect(inside / n).toBeGreaterThan(0.78);
+      // the points of interior cells within 2 mm; with groom 1.3.0 and the afro's edge cap (representations 1.4.0)
+      // afro 0.864, long 0.960, short 0.962
+      expect(inside / n, style).toBeGreaterThan(0.78);
       // no loose pieces: every piece of mesh has at least envelopeKeepFraction of the largest one's triangles (1.1.0
       // drew loose quads at the tips of long hair); every vertex is used
       const parent = Array.from({ length: env.positions.length / 3 }, (_, i) => i);
@@ -628,14 +631,36 @@ describe('representations', () => {
     expect(outside / (s.positions.length / 3)).toBeLessThan(0.01);
   });
 
-  it('style presets render enough strands to cover the scalp (coverage ≥ 2 except the buzz cut, which needs the underlayer)', () => {
+  it('style presets render enough strands to cover the scalp (groom 1.3.0 RENDER_THICKNESS: buzz 1.02, was 0.34; short 6.6, was 2.2)', () => {
     for (const style of ['short', 'long', 'afro', 'buzz'] as HairStyle[]) {
       const g = growGroom(groomPreset(style), CTX);
+      expect(g.spec.thickness).toBe(RENDER_THICKNESS);
       const s = buildStrands({ groom: g, binding: bindChildren(g), guides: g.strands.positions, scalp: SCALP });
       const cov = strandCoverage(s, SCALP);
-      if (style === 'buzz') expect(cov).toBeLessThan(1);
-      else expect(cov).toBeGreaterThanOrEqual(2);
+      if (style === 'buzz') expect(cov).toBeGreaterThan(1);
+      else expect(cov).toBeGreaterThanOrEqual(6);
     }
+  });
+
+  it('braid: the strands on their way to the nape tie lie on the head below the ear top (median 6.9 mm above it; 10.4 mm before groom 1.3.0)', () => {
+    // groom 1.2.0 pulled hair back to its layer above the ear top only: below it the gathered strands crossed the nape as
+    // a sheet standing off the head, lit through from behind (an orange band at the left nape in the round C renders)
+    const g = growGroom(groomPreset('braid'), CTX);
+    const P = g.strands.positions,
+      lm = SCALP.landmarks;
+    const h: number[] = [];
+    for (let s = 0; s < g.strands.count; s++)
+      for (let k = 1; k < g.strands.points; k++) {
+        const i = s * g.strands.points + k;
+        const rel: V3 = [P[3 * i] - HEAD.center[0], P[3 * i + 1] - HEAD.center[1], P[3 * i + 2] - HEAD.center[2]];
+        // below the ear top, behind the head centre, where the head surface has a radius
+        if (P[3 * i + 2] > lm.ear.topZ || P[3 * i + 1] < 0) continue;
+        const r = radialRadius(HEAD, rel);
+        if (r > 0) h.push(Math.hypot(...rel) - r);
+      }
+    h.sort((a, b) => a - b);
+    expect(h.length).toBeGreaterThan(1000);
+    expect(h[Math.floor(h.length / 2)]).toBeLessThan(0.008);
   });
 
   it('building a representation does not change the guides it reads', () => {

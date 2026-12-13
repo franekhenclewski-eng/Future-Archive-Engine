@@ -8,7 +8,7 @@
  * band around the neck (world coordinates); torsoSurfaceFromBody turns it into the hair head frame of the same rest
  * pose and ray-casts it from a point inside the upper chest (TORSO_RULES): per direction the farthest hit, i.e. the
  * outermost layer (the clothing where there is clothing). Strands are pushed out along the ray, like the radial head
- * surface. The neck is left out (triangles above the neck base, TORSO_RULES.neckCut): seen from the chest, the neck is
+ * surface. The neck is left out (skin triangles above the neck base, TORSO_RULES.neckCut): seen from the chest, the neck is
  * a tube whose top edge was the farthest hit of every steep ray, so hair at the nape counted as inside the torso and
  * was pushed up along the ray. Directions above the shoulders that miss the band, and the neck, are handled by the head
  * surface and the neck capsule.
@@ -24,7 +24,12 @@ import { headFrameFromBone, toFrame } from './scalp.js';
 
 export const BODY_EXPORT_SCHEMA = 'fae.character-detail.body-export/1';
 export const TORSO_SURFACE_SCHEMA = 'fae.character-detail.torso-surface/1';
-export const TORSO_VERSION = '1.0.0';
+/**
+ * 1.1.0 (round F): the neck cut (TORSO_RULES.neckCut) applies to the skin only. 1.0.0 cut every mesh, so the back of
+ * the shirt collar (36 triangles up to 15.6 mm above the neck base on e2e-01) was no collider: long hair hung through it
+ * and the collar showed as blue bumps between the hair ends (round C renders).
+ */
+export const TORSO_VERSION = '1.1.0';
 
 const V3Schema = z.tuple([z.number(), z.number(), z.number()]);
 const BoneFrameSchema = z.object({ head: V3Schema, tail: V3Schema, matrix: z.array(z.number()).length(16) });
@@ -73,8 +78,9 @@ export function bodyBoneFrame(b: BodyExport, bone: string): RigidFrame {
  * Where the torso surface is cast from and its grid (rules, not measurements): the centre is ¼ of each clavicle head plus
  * ½ of the spine01 head (between the collar bones and the top of the spine: MakeHuman's spine01 is the highest spine
  * bone, spine05 the lowest, at the pelvis), lowered by `drop`; rays from elMinDeg up to the
- * vertical on a grid of `azimuths` × `elevations` (the grid of the renders of VISUAL_VALIDATION.md, Hair); triangles whose
- * centroid is more than `neckCut` above the band's neck base (neck01's head) are the neck and are not cast.
+ * vertical on a grid of `azimuths` × `elevations` (the grid of the renders of VISUAL_VALIDATION.md, Hair); skin
+ * triangles whose centroid is more than `neckCut` above the band's neck base (neck01's head) are the neck and are not
+ * cast (garments and equipment are: a collar above the neck base holds the hair, 1.1.0).
  */
 export const TORSO_RULES = { drop: 0.06, elMinDeg: -40, azimuths: 72, elevations: 41, neckCut: 0 } as const;
 
@@ -94,7 +100,8 @@ export function torsoSurfaceFromBody(body: BodyExport, frame: RigidFrame = headF
     if (!kinds.includes(o.kind)) continue;
     const off = P.length / 3;
     for (const v of o.positions) P.push(v);
-    const cut = body.band.neckZ + TORSO_RULES.neckCut;
+    // the neck is skin: a garment's collar (and worn equipment) above the neck base stays, or hair hangs through it
+    const cut = o.kind === 'skin' ? body.band.neckZ + TORSO_RULES.neckCut : Infinity;
     let kept = 0;
     for (let t = 0; t < o.triangles.length; t += 3) {
       const tri = [o.triangles[t], o.triangles[t + 1], o.triangles[t + 2]];

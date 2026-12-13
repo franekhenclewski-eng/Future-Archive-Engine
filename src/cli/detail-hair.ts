@@ -10,7 +10,7 @@
  *   npm run detail -- views <dressed dir|dressed.blend> <plan.json> <out dir> [--mode …]                (needs Blender)
  *   npm run detail -- hair-colour <render dir> [--write <file>] [--next <table.json> --version <x.y.z> [--base <table.json>]
  *                     [--previous <colour.json> [--base-previous <table.json>]] [--tolerance <ΔE>]] [--mode …]
- *   npm run detail -- hair-sequence <head> --style <style> --scenario head-turn|jolt|walk|helmet-off|hood
+ *   npm run detail -- hair-sequence <head> --style <style> --scenario head-turn|head-turn-rigid|jolt|walk|helmet-off|hood
  *                     [--frames 0,10,20] [--body <body.json>] [--out <dir>] [--mode …]
  *
  * <head> is a head export by name (output/_detail/head/<name>.json) or path (npm run detail -- head-export).
@@ -39,8 +39,9 @@
  *               default HAIR_RENDER_CALIBRATION), to plan the next calibration render with --gains; with --previous
  *               (the --write rows of the render before, made with --base-previous) meshes take the affine step;
  *               levels within --tolerance (ΔE, default 1.5) of L0 at both views keep their gains.
- * hair-sequence runs HairDynamics (public API) over a scripted motion of the head export's head — head-turn (70° yaw),
- *               jolt (30° and 50 mm in two frames), walk (the motion engine's walk on the export's rig), helmet-off
+ * hair-sequence runs HairDynamics (public API) over a scripted motion of the head export's head — head-turn (70° yaw
+ *               on the neck, the shoulders still), head-turn-rigid (the same yaw with the shoulders carried: a whole-body
+ *               turn), jolt (30° and 50 mm in two frames), walk (the motion engine's walk on the export's rig), helmet-off
  *               (helmet worn, removed at frame 10), hood (hood up at frame 10, down at frame 40) — and writes the L0
  *               strands of the selected frames in the head bone's local frame (to draw on the rest head: the hair's
  *               motion relative to the head) and <style>-<scenario>.json (frames, head frames in the world, equipment,
@@ -143,11 +144,24 @@ export function hairBody(c: HairCliContext): void {
 // ---------------------------------------------------------------------------------------------------------------
 // hair-export
 
+/** The export's shoulder capsules at the rest pose, in the hair head frame. */
+function restShoulders(h: HeadContext): H.Capsule[] {
+  const rig = h.ex.doc.bones as { present: string[]; rest: number[] };
+  return H.shoulderCapsules(H.bodyJointsToLocal(H.bodyJointsFromRest(rig.present, rig.rest), h.hairFrame));
+}
+
+/**
+ * The hood: from the head surface (collision 1.2.0: over the neck and the --body torso, the clearance kept at the real
+ * head skin and hair roots, the collar resting on the rest shoulders and the neck), or the 1.0.0 analytic ellipsoid hood.
+ */
 function hoodOf(h: HeadContext, kind: string): H.EquipmentContainer {
   const front = h.scalp.landmarks.browFrontY;
   if (kind === 'ellipsoid') return H.hoodContainer(h.cols.ellipsoid, front);
   if (kind !== 'surface') throw new Error(`detail: --hood ${kind}: surface or ellipsoid`);
-  return H.hoodContainerFromSurface(h.cols.surface, front);
+  const points = Float64Array.from([...headSkinPoints(h), ...h.scalp.positions]);
+  // over the neck and, with --body, the torso (the hood lies on them instead of cutting into them); the clearance at
+  // the real skin and roots; the collar resting on the rest shoulders and the neck
+  return H.hoodContainerFromSurface(h.cols.surface, front, { points, body: [...restShoulders(h), ...(h.cols.neck ? [h.cols.neck] : [])], over: h.solids });
 }
 
 /** Head skin points (not the neck) for the clearance of a container to the head. */
@@ -204,6 +218,7 @@ export function hairExport(c: HairCliContext): void {
     const over: Record<string, number> = {};
     if (c.options.get('guides')) over.guides = Number(c.options.get('guides'));
     if (c.options.get('children')) over.childrenPerGuide = Number(c.options.get('children'));
+    if (c.options.get('thickness')) over.thickness = Number(c.options.get('thickness'));
     const groom = H.growGroom(H.groomPreset(style, over), { scalp: h.scalp, head: h.cols.surface, colliders: h.solids });
     const binding = H.bindChildren(groom);
     let guides = groom.strands.positions;
@@ -377,10 +392,15 @@ export async function hairColour(c: HairCliContext): Promise<void> {
     const l0 = path.join(dir, `${base}-L0-${view}.png`),
       bald = path.join(dir, `none-${view}.png`);
     if (!fs.existsSync(l0) || !fs.existsSync(bald)) continue;
-    const r = H.lodColour(await readRgb(bald, { alpha: 'drop' }), await readRgb(l0, { alpha: 'drop' }), await readRgb(path.join(dir, f), { alpha: 'drop' }));
-    rows.push(round(H.lodColourRecord(base, level, view, r)) as H.LodColourRecord);
+    const [ib, i0, il] = [await readRgb(bald, { alpha: 'drop' }), await readRgb(l0, { alpha: 'drop' }), await readRgb(path.join(dir, f), { alpha: 'drop' })];
+    const r = H.lodColour(ib, i0, il);
+    // 1.1.0: the lightness distribution (lodColour compares means only) and the silhouette against L0
+    const dist = H.lodLightness(ib, i0, il);
+    const sil = H.silhouetteIoU(ib, i0, il);
+    rows.push(round({ ...H.lodColourRecord(base, level, view, r), distribution: dist, silhouette: sil }) as H.LodColourRecord);
     console.log(
-      `${base.padEnd(14)} ${level.padEnd(6)} ${view.padEnd(5)} ΔE ${r.deltaE.toFixed(2).padStart(5)}  L* ${r.lightness[0].toFixed(1)} → ${r.lightness[1].toFixed(1)}  ratio ${r.ratio.map((x) => x.toFixed(3)).join(' ')}  (${r.pixels} px)`,
+      `${base.padEnd(14)} ${level.padEnd(6)} ${view.padEnd(5)} ΔE ${r.deltaE.toFixed(2).padStart(5)}  L* ${r.lightness[0].toFixed(1)} → ${r.lightness[1].toFixed(1)}  ratio ${r.ratio.map((x) => x.toFixed(3)).join(' ')}  (${r.pixels} px)` +
+        `  W1 ${dist.quantileDistance.toFixed(2)}  spread ${dist.spread.map((x) => x.toFixed(1)).join(' → ')}  local ${dist.localContrast.map((x) => x.toFixed(2)).join(' → ')}  IoU ${sil.iou.toFixed(3)}`,
     );
   }
   const write = c.options.get('write');
@@ -417,7 +437,7 @@ export async function hairColour(c: HairCliContext): Promise<void> {
 // ---------------------------------------------------------------------------------------------------------------
 // hair-sequence
 
-const SCENARIOS = ['head-turn', 'jolt', 'walk', 'helmet-off', 'hood'] as const;
+const SCENARIOS = ['head-turn', 'head-turn-rigid', 'jolt', 'walk', 'helmet-off', 'hood'] as const;
 type Scenario = (typeof SCENARIOS)[number];
 
 function rotateAbout(f: RigidFrame, axis: V3, deg: number, shift: V3 = [0, 0, 0]): RigidFrame {
@@ -449,7 +469,7 @@ export function hairSequence(c: HairCliContext): void {
   let head: RigidFrame[] = [];
   let body: H.Capsule[][] | undefined;
   const rig = h.ex.doc.bones as { present: string[]; parents: Array<string | null>; rest: number[] };
-  const restBody = H.shoulderCapsules(H.bodyJointsToLocal(H.bodyJointsFromRest(rig.present, rig.rest), rest));
+  const restBody = restShoulders(h);
   const carried = (frames: readonly RigidFrame[]): H.Capsule[][] => frames.map((f) => restBody.map((cap) => H.colliderToWorld(cap, f)));
   if (scenario === 'walk') {
     const groundFile = c.options.get('body');
@@ -479,15 +499,18 @@ export function hairSequence(c: HairCliContext): void {
       );
     }
   } else {
-    const n = scenario === 'head-turn' ? 50 : scenario === 'hood' ? 60 : 40;
+    const turn = scenario === 'head-turn' || scenario === 'head-turn-rigid';
+    const n = turn ? 50 : scenario === 'hood' ? 60 : 40;
     for (let f = 0; f < n; f++) {
-      if (scenario === 'head-turn') head.push(rotateAbout(rest, rest.z, 70 * smooth((f - 10) / 15)));
+      // the turn: 70° about the head bone's axis through its joint (the hair frame's origin and z)
+      if (turn) head.push(rotateAbout(rest, rest.z, 70 * smooth((f - 10) / 15)));
       else if (scenario === 'jolt') head.push(f < 10 ? rest : rotateAbout(rest, rest.x, f === 10 ? -15 : -30, f === 10 ? [0, -0.025, 0] : [0, -0.05, 0]));
       else head.push(rest);
     }
-    body = carried(head);
+    // head-turn: the head turns on the neck and the shoulders stay where they are (the hair slides over them);
+    // head-turn-rigid and the others: the shoulders carried rigidly with the head (a whole-body turn)
+    body = scenario === 'head-turn' ? carried(head.map(() => rest)) : carried(head);
   }
-  const front = h.scalp.landmarks.browFrontY;
   let equipment: H.HairSequence['equipment'];
   if (scenario === 'helmet-off') {
     if (!h.ex.components.includes('helmet')) throw new Error(`detail: ${h.name} has no helmet (helmet-off needs an export of a character wearing one)`);
@@ -499,7 +522,7 @@ export function hairSequence(c: HairCliContext): void {
         { frame: 10, item: { id: 'hood', kind: 'hood', up: true }, id: 'hood' },
         { frame: 40, item: { id: 'hood', kind: 'hood', up: false }, id: 'hood' },
       ],
-      containers: { hood: H.hoodContainerFromSurface(h.cols.surface, front) },
+      containers: { hood: hoodOf(h, 'surface') },
     };
   }
   const over: Record<string, number> = {};
@@ -527,9 +550,10 @@ export function hairSequence(c: HairCliContext): void {
   const rows: Array<Record<string, unknown>> = [];
   for (const f of frames) {
     const r = d.frame(f);
+    // the children follow the guides (childCollidersAt: an eased container, its open exits); clipping is measured
+    // against the colliders themselves
     const cols = d.collidersAt(f);
-    const geo = H.buildRepresentation('strands', { groom, binding, guides: r.local, scalp: h.scalp, colliders: cols });
-    const s = geo.strands!;
+    const s = H.sequenceStrands(d, f, { groom, binding, scalp: h.scalp });
     const base = `${style}-${scenario}-f${String(f).padStart(3, '0')}`;
     const data = H.strandFileData(s, h.toBone(s.positions));
     fs.writeFileSync(path.join(out, `${base}-strands.f32`), Buffer.from(data.buffer, data.byteOffset, data.byteLength));
@@ -544,6 +568,15 @@ export function hairSequence(c: HairCliContext): void {
       clipping: H.measureClipping(s.positions, cols, 0.0005, (i) => i % s.points === 0),
     });
   }
+  // guide points an item holds: moved more than 0.5 mm from the groom by its contained rest (0: the item does not touch
+  // this groom, and its removal shows nothing)
+  const held: Record<string, number> = {};
+  for (const [key, cr] of d.definition.containedRest) {
+    let n = 0;
+    const rl = d.definition.restLocal;
+    for (let i = 0; i < cr.length; i += 3) if (Math.hypot(cr[i] - rl[i], cr[i + 1] - rl[i + 1], cr[i + 2] - rl[i + 2]) > 0.0005) n++;
+    held[key] = n;
+  }
   const manifest = {
     label: APPROXIMATION_LABEL,
     head: h.name,
@@ -552,6 +585,8 @@ export function hairSequence(c: HairCliContext): void {
     fps: 30,
     frames: head.length,
     groom: groom.key,
+    guidePoints: groom.strands.count * np,
+    heldPoints: held,
     msDynamics: ms(t0),
     rows,
     note: 'strands in the head bone frame of the rest pose: the hair relative to the head (draw on the rest head)',
@@ -559,5 +594,6 @@ export function hairSequence(c: HairCliContext): void {
   const file = path.join(out, `${style}-${scenario}.json`);
   fs.writeFileSync(file, JSON.stringify(round(manifest), null, 1) + '\n');
   console.log(`${style} ${scenario}: ${head.length} frames, wrote ${frames.length} (${ms(t0).toFixed(0)} ms) → ${path.relative(paths.root, file)}`);
+  for (const [key, n] of Object.entries(held)) console.log(`  ${key} holds ${n} of ${groom.strands.count * np} guide points`);
   for (const r of rows) console.log(`  f${r.frame}: deviation ${JSON.stringify(round(r.deviationMm, 2))} mm, equipment ${(r.equipment as H.EquipmentFrame).active ?? 'none'}`);
 }

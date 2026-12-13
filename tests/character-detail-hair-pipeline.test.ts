@@ -10,12 +10,15 @@ import { fixtureHeadSurface, fixtureNeckCapsule, fixtureTorsoSurface, headFrameF
 import { bodyJointsFromRest, measureClipping, penetration, radialRadius, shoulderCapsules } from '../src/engines/character-detail/hair/collision.js';
 import { HairDynamics, strandDeviation } from '../src/engines/character-detail/hair/dynamics.js';
 import { groomPreset, growGroom } from '../src/engines/character-detail/hair/groom.js';
-import type { MeshLevel } from '../src/engines/character-detail/hair/representations.js';
+import { cardOpacity, type MeshLevel } from '../src/engines/character-detail/hair/representations.js';
 import {
   HAIR_VIEWS,
   boneLocalTransform,
   exportBase,
   hairMask,
+  lodLightness,
+  quantileOf,
+  silhouetteIoU,
   hairRenderPlan,
   invertAffine,
   lodColour,
@@ -331,6 +334,63 @@ describe('pipeline: LOD colour', () => {
   });
 });
 
+describe('pipeline: lightness distribution and silhouette (1.1.0)', () => {
+  /** 16 × 16 image: grey background, a square of side `size` at (x0, x0) whose pixels alternate between two greys */
+  const img = (x0: number, size: number, a: number, b: number): Pixels => {
+    const w = 16,
+      data = new Uint8Array(w * w * 3).fill(128);
+    for (let y = x0; y < x0 + size; y++) for (let x = x0; x < x0 + size; x++) data.fill((x + y) % 2 ? a : b, 3 * (y * w + x), 3 * (y * w + x) + 3);
+    return { width: w, height: w, data };
+  };
+  const bald = img(0, 0, 0, 0);
+
+  it('quantileOf interpolates between ranks', () => {
+    expect(quantileOf([1, 2, 3, 5], 0.5)).toBeCloseTo(2.5, 12);
+    expect(quantileOf([1, 2, 3, 5], 1)).toBe(5);
+    expect(Number.isNaN(quantileOf([], 0.5))).toBe(true);
+  });
+
+  it('a flat level with the mean lightness of a textured L0 has ΔE ≈ 0 but a quantile distance, a smaller spread and no local contrast', () => {
+    // L0: strands of two greys (20 and 60) in a checker; the level: one flat grey of the same mean linear colour
+    const l0 = img(2, 12, 20, 60);
+    const lin = (v: number) => srgbToLinear(v / 255);
+    const mean = (lin(20) + lin(60)) / 2;
+    const flatGrey = Math.round(255 * (mean <= 0.0031308 ? 12.92 * mean : 1.055 * mean ** (1 / 2.4) - 0.055));
+    const flat = img(2, 12, flatGrey, flatGrey);
+    expect(lodColour(bald, l0, flat).deltaE).toBeLessThan(0.5);
+    const d = lodLightness(bald, l0, flat, undefined, 4);
+    expect(d.pixels).toBe(144);
+    expect(d.quantileDistance).toBeGreaterThan(5);
+    expect(d.spread[0]).toBeGreaterThan(10);
+    expect(d.spread[1]).toBeCloseTo(0, 9);
+    expect(d.localContrast[0]).toBeGreaterThan(5);
+    expect(d.localContrast[1]).toBeCloseTo(0, 9);
+    // the same image: no distance
+    const same = lodLightness(bald, l0, l0, undefined, 4);
+    expect(same.quantileDistance).toBeCloseTo(0, 12);
+    expect(same.localContrast[0]).toBeCloseTo(same.localContrast[1], 12);
+  });
+
+  it('silhouetteIoU: intersection over union of the hair masks', () => {
+    const a = img(2, 8, 20, 20),
+      b = img(6, 8, 20, 20);
+    // 8 × 8 squares overlapping in 4 × 4: 16 / (64 + 64 − 16)
+    expect(silhouetteIoU(bald, a, b)).toEqual({ iou: 16 / 112, l0: 64, level: 64 });
+    expect(silhouetteIoU(bald, a, a).iou).toBe(1);
+  });
+});
+
+describe('cards: opacity', () => {
+  it('cardOpacity is the covered share of strands lying at random over the card (Poisson), not their summed area', () => {
+    // strands of exactly the card's area cover 1 − 1/e of it (1.3.0: min(1, ratio) = 1, an opaque card)
+    expect(cardOpacity(1, 1)).toBeCloseTo(1 - Math.exp(-1), 12);
+    expect(cardOpacity(0.5, 1)).toBeCloseTo(1 - Math.exp(-0.5), 12);
+    expect(cardOpacity(3, 1)).toBeLessThan(1);
+    expect(cardOpacity(0, 1)).toBe(0);
+    expect(cardOpacity(1, 0)).toBe(1);
+  });
+});
+
 describe('torso collider from a body export', () => {
   /** A synthetic body export: an open cylinder of radius 0.15 m around the vertical axis (z 1.1…1.5 m) as the skin. */
   const cylinderBody = (): unknown => {
@@ -385,6 +445,34 @@ describe('torso collider from a body export', () => {
     for (let k = 0; k < s.radius.length; k++) expect(Math.abs(back.radius[k] - s.radius[k])).toBeLessThanOrEqual(0.00005 + 1e-12);
     expect(() => torsoSurfaceFromFile({ ...torsoSurfaceFile(s), radius: [1] })).toThrow(/grid/);
     expect(() => torsoSurfaceFromFile({ ...torsoSurfaceFile(s), schema: 'x' as never })).toThrow(/torso/);
+  });
+
+  it('a garment collar above the neck base is a collider; the neck skin above it is not (torso 1.0.0 cut both)', () => {
+    /** a ring of radius r from z0 to z1 (world, around the vertical axis) */
+    const ring = (r: number, z0: number, z1: number) => {
+      const positions: number[] = [],
+        triangles: number[] = [];
+      const S = 64;
+      for (const z of [z0, z1]) for (let s = 0; s < S; s++) positions.push(r * Math.cos((2 * Math.PI * s) / S), r * Math.sin((2 * Math.PI * s) / S), z);
+      for (let s = 0; s < S; s++) triangles.push(s, (s + 1) % S, S + ((s + 1) % S), s, S + ((s + 1) % S), S + s);
+      return { positions, triangles };
+    };
+    const b = cylinderBody() as { objects: Record<string, unknown> };
+    // the shirt's collar: 0.16 m round, from 10 mm below to 35 mm above the neck base (1.5 m); the neck: skin above it
+    b.objects.Shirt = { kind: 'garment', ...ring(0.16, 1.49, 1.535) };
+    b.objects.Neck = { kind: 'skin', ...ring(0.06, 1.5, 1.6) };
+    const s = torsoSurfaceFromBody(parseBodyExport(b));
+    // cast centre at z 1.365 (world): the collar's top edge is 0.17 m above it, 0.16 m out (46.7°); the skin cylinder
+    // ends at 42.0°, so a ray along the grid row at 44.5° meets the collar only
+    const el = (44.5 * Math.PI) / 180;
+    for (const az of [0, 1.2, Math.PI, -2]) {
+      const r = radialRadius(s, [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)]);
+      expect(r).toBeGreaterThan(0.16 / Math.cos(el) - 0.01);
+    }
+    // the neck skin is still left out: a steep ray (75°) towards it meets nothing
+    const steep = (75 * Math.PI) / 180;
+    expect(radialRadius(s, [0, -Math.cos(steep), Math.sin(steep)])).toBe(0);
+    expect(s.source).toContain('Shirt');
   });
 
   it('refuses a body export with a bad triangle index, a missing bone or another schema', () => {

@@ -17,10 +17,18 @@
 import { deltaE, linearToLab, srgbToLinear, type Rgb } from '../../../core/look/color.js';
 import type { Collider, RigidFrame, V3 } from '../contracts.js';
 import { frameToLocal, frameToWorld, type HairCollider } from './collision.js';
-import type { MeshLevel, StrandLevel } from './representations.js';
+import type { HairDynamics } from './dynamics.js';
+import type { ChildBinding, Groom } from './groom.js';
+import { buildStrands, type MeshLevel, type StrandLevel } from './representations.js';
+import type { ScalpMesh } from './scalp.js';
 import { renderGains, type HairLevelName, type LodColourRow, type RenderCalibration } from './render-calibration.js';
 
-export const HAIR_PIPELINE_VERSION = '1.0.0';
+/**
+ * 1.2.0: sequenceStrands (the L0 strands of a dynamics frame, children against childCollidersAt).
+ * 1.1.0 (round F): lodLightness (lightness distribution of the shared hair pixels: percentiles, quantile distance,
+ * spread, local contrast) and silhouetteIoU beside lodColour; hair-colour reports them.
+ */
+export const HAIR_PIPELINE_VERSION = '1.2.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Coordinates
@@ -282,12 +290,130 @@ export function lodColour(bald: Pixels, l0: Pixels, level: Pixels, threshold = H
   return { pixels: n, l0: m0, level: m1, ratio: m0.map((v, k) => v / m1[k]) as Rgb, deltaE: deltaE(m0, m1), lightness: [linearToLab(m0)[0], linearToLab(m1)[0]] };
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// LOD lightness distribution and silhouette (1.1.0)
+
+/** L* percentiles reported by lodLightness. */
+export const LIGHTNESS_PERCENTILES = [5, 10, 25, 50, 75, 90, 95] as const;
+/** Side of the square tiles of the local contrast (px). */
+export const LIGHTNESS_TILE = 8;
+
+export interface LodLightness {
+  /** pixels that are hair in both renders */
+  pixels: number;
+  /** L* at LIGHTNESS_PERCENTILES of the shared hair pixels: L0, then the level */
+  l0: number[];
+  level: number[];
+  /**
+   * mean |L*(L0) − L*(level)| over the 1st … 99th percentiles of the two L* distributions: their 1-Wasserstein
+   * distance (L* units). 0 when the level has L0's distribution of lightness; a level with the same mean but a flatter,
+   * more even look (L3 against dark strands with highlights) is far from 0 although its mean colour matches
+   */
+  quantileDistance: number;
+  /** p90 − p10 of L* (the spread of the lightness): L0, level */
+  spread: [number, number];
+  /**
+   * local contrast: the mean over LIGHTNESS_TILE-square tiles at least half shared hair pixels of the L* standard
+   * deviation of those pixels (strand texture: grooves and highlights). L0, level
+   */
+  localContrast: [number, number];
+  /** tiles that entered localContrast */
+  tiles: number;
+}
+
+const lightnessOf = (img: Pixels, i: number): number => linearToLab([srgbToLinear(img.data[3 * i] / 255), srgbToLinear(img.data[3 * i + 1] / 255), srgbToLinear(img.data[3 * i + 2] / 255)])[0];
+
+/** The q-quantile (0..1) of sorted values, linear between ranks. */
+export function quantileOf(sorted: ArrayLike<number>, q: number): number {
+  if (!sorted.length) return NaN;
+  const x = Math.min(1, Math.max(0, q)) * (sorted.length - 1);
+  const i = Math.floor(x),
+    f = x - i;
+  return i + 1 < sorted.length ? sorted[i] * (1 - f) + sorted[i + 1] * f : sorted[i];
+}
+
+/**
+ * The lightness distribution of the shared hair pixels of a level render against L0 of the same view (bald reference
+ * as lodColour): percentiles, quantile distance, spread and local contrast of CIE L*. lodColour compares means only,
+ * which a flat envelope can match while it reads flatter and more even than L0 (round C renders).
+ */
+export function lodLightness(bald: Pixels, l0: Pixels, level: Pixels, threshold = HAIR_COLOUR_THRESHOLD, tile = LIGHTNESS_TILE): LodLightness {
+  const a = hairMask(bald, l0, threshold),
+    b = hairMask(bald, level, threshold);
+  const L0: number[] = [],
+    L1: number[] = [];
+  for (let i = 0; i < a.length; i++) {
+    if (!a[i] || !b[i]) continue;
+    L0.push(lightnessOf(l0, i));
+    L1.push(lightnessOf(level, i));
+  }
+  if (!L0.length) throw new Error('pipeline: no pixel is hair in both renders');
+  const s0 = Float64Array.from(L0).sort(),
+    s1 = Float64Array.from(L1).sort();
+  let qd = 0;
+  for (let q = 1; q <= 99; q++) qd += Math.abs(quantileOf(s0, q / 100) - quantileOf(s1, q / 100));
+  const contrast = (img: Pixels): [number, number] => {
+    let sum = 0,
+      n = 0;
+    for (let ty = 0; ty + tile <= img.height; ty += tile)
+      for (let tx = 0; tx + tile <= img.width; tx += tile) {
+        const v: number[] = [];
+        for (let y = ty; y < ty + tile; y++)
+          for (let x = tx; x < tx + tile; x++) {
+            const i = y * img.width + x;
+            if (a[i] && b[i]) v.push(lightnessOf(img, i));
+          }
+        if (v.length < (tile * tile) / 2) continue;
+        const m = v.reduce((p, c) => p + c, 0) / v.length;
+        sum += Math.sqrt(v.reduce((p, c) => p + (c - m) ** 2, 0) / v.length);
+        n++;
+      }
+    return [n ? sum / n : NaN, n];
+  };
+  const [c0, tiles] = contrast(l0),
+    [c1] = contrast(level);
+  const pct = (s: Float64Array): number[] => LIGHTNESS_PERCENTILES.map((p) => quantileOf(s, p / 100));
+  return {
+    pixels: L0.length,
+    l0: pct(s0),
+    level: pct(s1),
+    quantileDistance: qd / 99,
+    spread: [quantileOf(s0, 0.9) - quantileOf(s0, 0.1), quantileOf(s1, 0.9) - quantileOf(s1, 0.1)],
+    localContrast: [c0, c1],
+    tiles,
+  };
+}
+
+/**
+ * Silhouette agreement of a level with L0 in the same view: intersection over union of their hair masks (pixels that
+ * differ from the bald reference, hairMask). 1 = the same pixels are hair.
+ */
+export function silhouetteIoU(bald: Pixels, l0: Pixels, level: Pixels, threshold = HAIR_COLOUR_THRESHOLD): { iou: number; l0: number; level: number } {
+  const a = hairMask(bald, l0, threshold),
+    b = hairMask(bald, level, threshold);
+  let i = 0,
+    u = 0,
+    na = 0,
+    nb = 0;
+  for (let k = 0; k < a.length; k++) {
+    if (a[k] && b[k]) i++;
+    if (a[k] || b[k]) u++;
+    na += a[k];
+    nb += b[k];
+  }
+  return { iou: u ? i / u : 1, l0: na, level: nb };
+}
+
 /** A row of `hair-colour`: the shot's style (or style-variant), level and view with what lodColour measured. */
 export interface LodColourRecord extends LodColourRow {
   pixels: number;
   l0Colour: Rgb;
   levelColour: Rgb;
   lightness: [number, number];
+  /** 1.1.0: lodLightness of the same pair */
+  distribution?: LodLightness;
+  /** 1.1.0: silhouetteIoU of the same pair */
+  silhouette?: { iou: number; l0: number; level: number };
 }
 
 /**
@@ -306,4 +432,15 @@ export function lodColourRecord(base: string, level: string, view: string, r: Lo
  */
 export function sequenceGroomColliders(headSolids: readonly HairCollider[], body0: readonly Extract<Collider, { kind: 'capsule' }>[], head0: RigidFrame): HairCollider[] {
   return [...headSolids, ...body0.map((c) => ({ ...c, a: frameToLocal(head0, c.a), b: frameToLocal(head0, c.b) }))];
+}
+
+/**
+ * The L0 strands of frame f of a hair dynamics sequence (head frame): the simulated guides and their children,
+ * resolved against childCollidersAt(f), the colliders the children follow their guides with (while a hood goes up the
+ * eased, widened container and its open exits). Against collidersAt(f) the children were put into the hood at once in
+ * the frame it went up while their guides moved less than 1 mm (dynamics 1.4.0). Clipping is still measured against
+ * collidersAt(f).
+ */
+export function sequenceStrands(d: Pick<HairDynamics, 'frame' | 'childCollidersAt'>, f: number, inp: { groom: Groom; binding: ChildBinding; scalp: ScalpMesh }): StrandLevel {
+  return buildStrands({ groom: inp.groom, binding: inp.binding, scalp: inp.scalp, guides: d.frame(f).local, colliders: d.childCollidersAt(f) });
 }
