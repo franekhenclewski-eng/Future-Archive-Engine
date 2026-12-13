@@ -697,6 +697,82 @@ describe('hair dynamics 1.3.0: settled start, segment lengths, contact friction'
     }
   });
 
+  // Equipment × tilted head from frame 0 (a still head): every case comes to rest. An earlier 1.3.0 draft with
+  // frictionless container walls left long hair in a hood, head pitched 30° or −20°, in a cycle of up to 0.16 / 0.44 mm
+  // per frame (pre-roll not converged after 600 frames).
+  const restTilts: [string, V3, number][] = [
+    ['pitch15', [1, 0, 0], 15],
+    ['pitch30', [1, 0, 0], 30],
+    ['roll30', [0, 1, 0], 30],
+    ['pitch-20', [1, 0, 0], -20],
+  ];
+  const wornFromFrame0 = (item: 'none' | 'helmet' | 'hood') =>
+    item === 'helmet'
+      ? { initial: [{ id: 'h', kind: 'helmet' as const }], containers: { helmet: HELMET } }
+      : item === 'hood'
+        ? { initial: [{ id: 'hood', kind: 'hood' as const, up: true }], containers: { hood: hoodContainer(SCALP.cranium, SCALP.landmarks.browFrontY) } }
+        : undefined;
+  // one test per item and tilt (each well under the test timeout on a loaded machine)
+  for (const item of ['none', 'helmet', 'hood'] as const)
+    for (const [name, axis, deg] of restTilts)
+      it(`settled start, ${item}, head ${name} from frame 0: no point moves 0.01 mm a frame from frame 1 (short, long, afro)`, () => {
+        const equipment = wornFromFrame0(item);
+        for (const style of ['short', 'long', 'afro'] as const) {
+          const g = groomOf(style);
+          const head = Array.from({ length: 60 }, () => rotAbout(axis, deg));
+          const d = new HairDynamics(sequence(`rest-${item}-${name}-${style}`, g, head, equipment ? { equipment } : {}));
+          const t0 = performance.now();
+          d.frame(0);
+          const preRollMs = performance.now() - t0;
+          const m = frameMotion(d, g);
+          const report = d.definition.settle();
+          measure('settled-start-matrix', {
+            item,
+            tilt: name,
+            style,
+            maxMoveFromFrame1Um: Math.round(m.move * 1e7) / 10,
+            preRollFrames: report.frames,
+            preRollMs: Math.round(preRollMs),
+            maxLengthError: m.lengthError,
+          });
+          expect(m.move, `${item}/${name}/${style}`).toBeLessThan(0.00001);
+          expect(report.converged, `${item}/${name}/${style}`).toBe(true);
+          expect(m.lengthError, `${item}/${name}/${style}`).toBeLessThanOrEqual(0.03);
+        }
+      });
+
+  it('settled start at the production guide count (400): an afro in a hood with a tilted head holds still from frame 0', () => {
+    // without the face-opening rule, strands at the rim of the opening flipped between the hood wall and the opening every
+    // substep (1.9 mm, unseen at the frame rate), the pre-roll stopped on it, and frames 1–3 moved up to 0.19–0.35 mm
+    const g = groomOf('afro', { guides: 400 });
+    const equipment = wornFromFrame0('hood')!;
+    for (const [name, axis, deg] of restTilts.slice(0, 3)) {
+      const head = Array.from({ length: 12 }, () => rotAbout(axis, deg));
+      const d = new HairDynamics(sequence(`rest400-${name}`, g, head, { equipment }));
+      const report = d.definition.settle();
+      const settled = report.local;
+      const L0 = d.frame(0).local;
+      let fromSettled = 0;
+      for (let i = 0; i < L0.length; i += 3) fromSettled = Math.max(fromSettled, Math.hypot(L0[i] - settled[i], L0[i + 1] - settled[i + 1], L0[i + 2] - settled[i + 2]));
+      const m = frameMotion(d, g);
+      measure('settled-start-400', { tilt: name, preRollFrames: report.frames, frame0FromSettledUm: Math.round(fromSettled * 1e7) / 10, maxMoveFromFrame1Um: Math.round(m.move * 1e7) / 10 });
+      expect(report.converged, name).toBe(true);
+      expect(fromSettled, name).toBeLessThan(0.00001);
+      expect(m.move, name).toBeLessThan(0.00001);
+    }
+  });
+
+  it('a hard single-frame jolt (60° pitch and 10 cm in one frame) keeps the segment error within 3 %', () => {
+    // an earlier 1.3.0 draft: 39 % at frame 18 (alternations 4); 1.2.0: 177 %
+    const g = groomOf('long');
+    const head = Array.from({ length: 40 }, (_, f) => (f >= 10 ? rotAbout([1, 0, 0], 60, { ...I, origin: [0, 0.1, 1.6] }) : I));
+    const d = new HairDynamics(sequence('hard-jolt', g, head));
+    const r = run(d, g);
+    measure('hard-jolt', { maxLengthError: r.lengthError, clip: r.clipInside });
+    expect(r.lengthError).toBeLessThanOrEqual(0.03);
+    expect(r.clipInside).toBe(0);
+  });
+
   it('contact friction: hair lying on the shoulders slides less under a slow body sway, nothing clips, lengths hold', () => {
     // head and shoulders rigid, leaning 40° forward about a pivot 0.6 m below the head, rolling ±5° at 0.2 Hz
     const pivot: V3 = [0, 0, 1.0];
@@ -773,6 +849,8 @@ describe('hair dynamics 1.3.0: settled start, segment lengths, contact friction'
       [{ settleFrames: -1 }, /settleFrames/],
       [{ settleTolerance: 0 }, /settleTolerance/],
       [{ settleDamping: 1.5 }, /settleDamping/],
+      // the 1.2.0 order has no contact friction: refused rather than ignored (HAIR_DYNAMICS_1_2_BEHAVIOUR sets friction 0)
+      [{ constraints: 'lengths-then-collisions' }, /friction needs constraints 'interleaved'/],
     ];
     for (const [params, re] of bad) expect(() => new HairDynamics(sequence('bad', g, head, { params }))).toThrow(re);
   });
