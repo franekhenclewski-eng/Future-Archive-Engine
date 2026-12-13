@@ -16,7 +16,9 @@ import {
   hoodContainer,
   hoodContainerFromSurface,
   HOOD_CLEARANCE,
+  COLLISION_MARGIN,
   penetration,
+  projectInPlace,
   projectOut,
   radialSurfaceFromEllipsoid,
   shoulderCapsules,
@@ -265,7 +267,36 @@ describe('hood from the head surface (round B2)', () => {
   const ellipsoidHood = hoodContainer(SCALP.cranium, SCALP.landmarks.browFrontY);
   const skin = surfacePoints(HEAD);
 
-  it('is never tighter than the head: every skin point at least the clearance inside (the ellipsoid hood: 40 points outside, up to 28 mm)', () => {
+  it('keeps the clearance at the real head skin and hair roots given to it (collision 1.2.0: without them 29.3 mm, not 30)', () => {
+    // real points of the e2e-01 export (fixture): every k-th cranium skin vertex and the scalp mesh (hair roots). The
+    // bilinear head surface between its grid points is not the skin, so a hood built from it alone keeps less than the
+    // clearance at the skin (here 29.49 mm at the cranium samples, 29.31 mm at the roots; the full export 28.8 mm)
+    const real = Float64Array.from([...FX.cranium, ...SCALP.positions]);
+    expect(real.length / 3).toBeGreaterThan(600);
+    const plain = containerClearance(surfaceHood, real);
+    expect(plain.min).toBeLessThan(HOOD_CLEARANCE.value - 0.0005);
+    const hood = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { points: real });
+    const s = containerClearance(hood, real);
+    // the points the hood constrains (not those in front of the face opening or below the collar): 661 of 721
+    expect(s.points).toBe(plain.points);
+    expect(s.points).toBeGreaterThan(600);
+    expect(s.outside).toBe(0);
+    expect(s.min).toBeGreaterThanOrEqual(HOOD_CLEARANCE.value - 1e-6);
+    // only raised where a point needed it, by at most a few millimetres; never lowered
+    let raised = 0,
+      most = 0;
+    hood.surface!.radius.forEach((r, k) => {
+      const d = r - surfaceHood.surface!.radius[k];
+      expect(d).toBeGreaterThanOrEqual(0);
+      if (d > 0) raised++;
+      most = Math.max(most, d);
+    });
+    expect(raised).toBeGreaterThan(0);
+    expect(raised).toBeLessThan(hood.surface!.radius.length / 10);
+    expect(most).toBeLessThan(0.005);
+  });
+
+  it('is never tighter than the head surface: every surface grid point at least the clearance inside (the ellipsoid hood: 40 points outside, up to 28 mm)', () => {
     const s = containerClearance(surfaceHood, skin);
     expect(s.points).toBeGreaterThan(1500);
     expect(s.outside).toBe(0);
@@ -329,6 +360,70 @@ describe('hood from the head surface (round B2)', () => {
     expect(onCollar).toBeGreaterThan(40);
     // every vertex is used
     expect(new Set(Array.from(m.triangles)).size).toBe(m.positions.length / 3);
+  });
+
+  it('rests on the body when given it: no wall point above the collar within the body gap of a shoulder or the neck (collision 1.2.0)', () => {
+    const body: HairCollider[] = [...SHOULDERS, NECK];
+    // the wall falls straight down, and with the fixed collar drop it went into the shoulders
+    const wallInBody = (h: EquipmentContainer): number => {
+      const m = containerMesh(h);
+      let worst = -Infinity;
+      for (let k = 0; k < m.positions.length; k += 3) {
+        const p: V3 = [m.positions[k], m.positions[k + 1], m.positions[k + 2]];
+        if (p[2] <= h.openBelowZ + 1e-9) continue;
+        for (const b of body) worst = Math.max(worst, penetration(b, p));
+      }
+      return worst;
+    };
+    expect(wallInBody(surfaceHood)).toBeGreaterThan(0.01);
+    const rests = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { body });
+    expect(rests.openBelowZ).toBeGreaterThan(surfaceHood.openBelowZ);
+    expect(wallInBody(rests)).toBeLessThanOrEqual(0);
+    // the same surface; only the collar moved
+    expect(digest(rests.surface!.radius)).toBe(digest(surfaceHood.surface!.radius));
+  });
+
+  it('openExits: a point outside the wall just above the collar goes just below it, not up the wall (collision 1.2.0)', () => {
+    const hood = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { body: [...SHOULDERS, NECK] });
+    const z0 = hood.openBelowZ + 0.0005;
+    // the wall at that height on the character's left (+x), and a point 5 mm outside it
+    let rho = 0;
+    while (penetration(hood, [rho, hood.center[1], z0]) <= 0 && rho < 0.4) rho += 0.0001;
+    expect(rho).toBeLessThan(0.4);
+    const p: V3 = [rho + 0.005, hood.center[1], z0];
+    const moved = (c: EquipmentContainer, q: V3): number[] => {
+      const P = [...q];
+      projectInPlace(P, 0, c, COLLISION_MARGIN);
+      return P;
+    };
+    const plain = moved(hood, p);
+    const exits = moved({ ...hood, openExits: true }, p);
+    // the radial projection: onto the wall, more than 5 mm away; with the exit: just below the collar
+    expect(Math.hypot(plain[0] - p[0], plain[1] - p[1], plain[2] - p[2])).toBeGreaterThan(0.005);
+    expect(exits[2]).toBeCloseTo(hood.openBelowZ - COLLISION_MARGIN, 12);
+    expect(Math.hypot(exits[0] - p[0], exits[1] - p[1])).toBe(0);
+    // a point just below the collar is free either way: with the exit the two sides of the collar plane are continuous
+    const below: V3 = [p[0], p[1], hood.openBelowZ - 0.0005];
+    expect(moved({ ...hood, openExits: true }, below)).toEqual([...below]);
+    expect(Math.hypot(exits[0] - below[0], exits[1] - below[1], exits[2] - below[2])).toBeLessThan(0.001 + COLLISION_MARGIN);
+  });
+
+  it('is one surface at the pole: the top row has one radius and the normal next to the pole is the ray (collision 1.2.0)', () => {
+    const s = surfaceHood.surface!;
+    expect(s.elMax).toBeCloseTo(Math.PI / 2, 9);
+    const top = Array.from(s.radius.slice((s.elevations - 1) * s.azimuths));
+    expect(Math.max(...top) - Math.min(...top)).toBe(0);
+    // 1° from the pole the surface normal is within the head's own slope of the ray from the centre (7.3° here; collision
+    // 1.1.0: up to 28.4°, and an afro tip at the top of the hood was put back across the pole every frame)
+    const c = surfaceHood.center;
+    const el = (89 * Math.PI) / 180;
+    for (let az = -180; az < 180; az += 5) {
+      const a = (az * Math.PI) / 180;
+      const d: V3 = [Math.sin(a) * Math.cos(el), -Math.cos(a) * Math.cos(el), Math.sin(el)];
+      const R = containerRadius(surfaceHood, d);
+      const n = surfaceNormal(surfaceHood, [c[0] + d[0] * R, c[1] + d[1] * R, c[2] + d[2] * R])!;
+      expect((Math.acos(Math.min(1, n[0] * d[0] + n[1] * d[1] + n[2] * d[2])) * 180) / Math.PI).toBeLessThan(10);
+    }
   });
 });
 

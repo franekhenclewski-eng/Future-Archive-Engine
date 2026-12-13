@@ -27,8 +27,14 @@
  */
 import type { Collider, RigidFrame, V3 } from '../contracts.js';
 
-/** 1.1.0: radial containers (EquipmentContainer.surface), hoodContainerFromSurface, containerMesh, containerClearance, touches. */
-export const COLLISION_VERSION = '1.1.0';
+/**
+ * 1.1.0: radial containers (EquipmentContainer.surface), hoodContainerFromSurface, containerMesh, containerClearance,
+ * touches. 1.2.0: surfaceNormal of a radial container is its surface's normal (1.1.0: the inscribed sphere's, about 31°
+ * off on a sloped test surface); colliderKey; hoodContainerFromSurface honours the clearance at given skin and root
+ * points (`points`), rests its collar on a given body (`body`) and has one radius at the pole;
+ * EquipmentContainer.openExits.
+ */
+export const COLLISION_VERSION = '1.2.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Small vector helpers (local, so the module has no renderer or engine dependency)
@@ -163,6 +169,14 @@ export interface EquipmentContainer extends ContainerCollider {
    * radius constrain nothing.
    */
   surface?: RadialSurface;
+  /**
+   * projectInPlace puts a point outside the wall at the nearest place it may be (1.2.0): on the wall, or just past the
+   * open bottom (below openBelowZ) or the face opening where that is nearer. For points that no strand holds (the
+   * children of a representation): the radial projection alone took a point just above the collar 20–30 mm up the wall
+   * and one just below it nowhere, so children at the collar of the e2e-01 hood flipped between the two while their
+   * guides moved less than a millimetre. The hair dynamics does this per strand itself (rimExit, `collarExit`).
+   */
+  openExits?: boolean;
   /** where the numbers come from */
   source: string;
 }
@@ -339,22 +353,41 @@ export function projectInPlace(P: { [k: number]: number; length: number }, i: nu
       const dx = x - c.center[0],
         dy = y - c.center[1],
         dz = z - c.center[2];
-      const surface = (c as EquipmentContainer).surface;
-      if (surface) {
+      const e = c as EquipmentContainer;
+      if (e.surface) {
         const r = Math.hypot(dx, dy, dz);
-        const R = radialRadius(surface, [dx, dy, dz]);
+        const R = radialRadius(e.surface, [dx, dy, dz]);
         if (!(R > 0) || r <= R - margin) return false;
         const k = Math.max(0, R - margin) / r;
         P[o] = c.center[0] + dx * k;
         P[o + 1] = c.center[1] + dy * k;
         P[o + 2] = c.center[2] + dz * k;
-        return true;
+      } else {
+        const rho = Math.hypot(dx / (c.radii[0] - margin), dy / (c.radii[1] - margin), dz / (c.radii[2] - margin));
+        if (rho <= 1) return false;
+        P[o] = c.center[0] + dx / rho;
+        P[o + 1] = c.center[1] + dy / rho;
+        P[o + 2] = c.center[2] + dz / rho;
       }
-      const rho = Math.hypot(dx / (c.radii[0] - margin), dy / (c.radii[1] - margin), dz / (c.radii[2] - margin));
-      if (rho <= 1) return false;
-      P[o] = c.center[0] + dx / rho;
-      P[o + 1] = c.center[1] + dy / rho;
-      P[o + 2] = c.center[2] + dz / rho;
+      if (e.openExits) {
+        // the nearest of the wall, just below the open bottom and just in front of the face opening
+        let best = Math.hypot(P[o] - x, P[o + 1] - y, P[o + 2] - z);
+        if (Number.isFinite(c.openBelowZ) && z - c.openBelowZ + margin < best) {
+          best = z - c.openBelowZ + margin;
+          P[o] = x;
+          P[o + 1] = y;
+          P[o + 2] = c.openBelowZ - margin;
+        }
+        if (e.opening) {
+          const nl = len(e.opening.normal);
+          const t = (e.opening.offset - dot(e.opening.normal, [x, y, z])) / nl + margin;
+          if (t < best) {
+            P[o] = x + (e.opening.normal[0] / nl) * t;
+            P[o + 1] = y + (e.opening.normal[1] / nl) * t;
+            P[o + 2] = z + (e.opening.normal[2] / nl) * t;
+          }
+        }
+      }
       return true;
     }
   }
@@ -430,6 +463,29 @@ export function colliderToWorld<C extends Extract<Collider, { kind: 'sphere' | '
 /** Every field of a radial surface that radialRadius reads, for content keys (id, centre, grid, elevation range, radii). */
 export function radialSurfaceKey(s: RadialSurface): Record<string, unknown> {
   return { kind: 'radial', id: s.id, center: s.center, azimuths: s.azimuths, elevations: s.elevations, elMin: s.elMin, elMax: s.elMax, radius: s.radius };
+}
+
+/**
+ * Every field of a collider that projectInPlace, penetration and surfaceNormal read, for content keys. A container
+ * includes its radial surface (1.2.0: the hair dynamics key of 1.3.0 listed a container's centre, radii, collar and
+ * opening but not its surface, so two hoods that differ only in their surface shared a key and simulated differently).
+ */
+export function colliderKey(c: HairCollider): Record<string, unknown> {
+  if (c.kind === 'radial') return radialSurfaceKey(c);
+  if (c.kind === 'container') {
+    const e = c as EquipmentContainer;
+    return {
+      kind: 'container',
+      id: e.id,
+      center: e.center,
+      radii: e.radii,
+      openBelowZ: e.openBelowZ,
+      opening: e.opening ?? null,
+      surface: e.surface ? radialSurfaceKey(e.surface) : null,
+      openExits: e.openExits ?? false,
+    };
+  }
+  return c as unknown as Record<string, unknown>;
 }
 
 /** Radius of a radial surface in a direction (any length; 0 where the surface has no data). */
@@ -712,17 +768,30 @@ export const hoodOpening = (faceFrontY: number): { normal: V3; offset: number } 
  * Shape rules of the hood from the head surface (estimates): the grid continues below the head surface down to
  * `elMinDeg`; below the lowest head row of an azimuth the hood falls straight down (constant horizontal distance from the
  * centre, at most `maxRadius`); `closePasses` passes of a 3 × 3 maximum then mean close the hollows of the skin (behind
- * the ears, the nape) the way cloth bridges them.
+ * the ears, the nape) the way cloth bridges them. With the body given (1.2.0), the hood rests on it: its collar is
+ * lifted to the highest point where its wall comes within `bodyGap` of a body solid (the wall falls straight down, and
+ * with the fixed HOOD_COLLAR_DROP it went 55 mm into the e2e-01 shoulders: hair between the wall and the shoulders had
+ * no place that satisfied both and never came to rest).
  */
-export const HOOD_SURFACE = { elMinDeg: -85, maxRadius: 0.4, closePasses: 1 } as const;
+export const HOOD_SURFACE = { elMinDeg: -85, maxRadius: 0.4, closePasses: 1, bodyGap: 0.01 } as const;
 
 /**
  * Hood from the radial head surface: per direction the head radius + HOOD_CLEARANCE, its hollows closed
  * (HOOD_SURFACE), continued straight down below the head to the collar; open below the collar and at the face. Never
- * tighter than the head: at every grid point the hood radius is at least the head radius + the clearance, and both are
- * interpolated with the same weights. `radii` is the inscribed sphere (see EquipmentContainer.surface).
+ * tighter than the head surface: at every grid point the hood radius is at least the head radius + the clearance, and
+ * both are interpolated with the same weights. The real skin is not the head surface between its grid points: ears
+ * and other ridges stand out of the bilinear surface (e2e-01: skin up to 9.7 mm out at the ears), so a hood built from
+ * the surface alone kept 28.8 mm, not 30 mm, from the head skin. `points` (head frame, flat xyz: the head skin and the
+ * hair roots) closes that: wherever one of them is nearer the hood than the clearance, the four grid points around its
+ * direction are raised by the shortfall (bilinear weights sum to 1, so the hood radius there rises by at least as much),
+ * and every given point in the hood's constrained part keeps at least the clearance. `radii` is the inscribed sphere
+ * (see EquipmentContainer.surface).
  */
-export function hoodContainerFromSurface(head: RadialSurface, faceFrontY: number, opts: { clearance?: number; id?: string } = {}): EquipmentContainer {
+export function hoodContainerFromSurface(
+  head: RadialSurface,
+  faceFrontY: number,
+  opts: { clearance?: number; id?: string; points?: ArrayLike<number>; body?: readonly HairCollider[] } = {},
+): EquipmentContainer {
   const g = opts.clearance ?? HOOD_CLEARANCE.value;
   const A = head.azimuths;
   const step = (head.elMax - head.elMin) / (head.elevations - 1);
@@ -761,6 +830,7 @@ export function hoodContainerFromSurface(head: RadialSurface, faceFrontY: number
     );
     for (let k = 0; k < A * E; k++) if (R[k] > 0) R[k] = Math.max(R[k], closed[k]);
   }
+  poleRowsUniform(R, A, E, elOf);
   // below the lowest radius of each azimuth: straight down (horizontal distance kept), at most maxRadius
   for (let i = 0; i < A; i++) {
     let j0 = -1;
@@ -773,8 +843,6 @@ export function hoodContainerFromSurface(head: RadialSurface, faceFrontY: number
     const rho = R[j0 * A + i] * Math.cos(elOf(j0));
     for (let j = 0; j < j0; j++) R[j * A + i] = Math.min(HOOD_SURFACE.maxRadius, rho / Math.max(1e-6, Math.cos(elOf(j))));
   }
-  let inner = Infinity;
-  for (const r of R) if (r > 0) inner = Math.min(inner, r);
   const surface: RadialSurface = {
     kind: 'radial',
     id: `${opts.id ?? 'hood'}-surface`,
@@ -786,17 +854,110 @@ export function hoodContainerFromSurface(head: RadialSurface, faceFrontY: number
     radius: R,
     source: `${head.id} radial surface + ${g * 1000} mm, hollows closed, straight down below the head`,
   };
-  return {
+  const hood: EquipmentContainer = {
     kind: 'container',
     id: opts.id ?? 'hood',
     item: 'hood',
     center: [...head.center] as V3,
-    radii: [inner, inner, inner],
+    radii: [0, 0, 0],
     openBelowZ: -HOOD_COLLAR_DROP.value,
     opening: hoodOpening(faceFrontY),
     surface,
     source: `head surface + ${g * 1000} mm (${HOOD_CLEARANCE.source}), open below ${HOOD_COLLAR_DROP.value * 1000} mm (${HOOD_COLLAR_DROP.source}) and at the face`,
   };
+  let raised = 0;
+  if (opts.points && opts.points.length) {
+    // the clearance at the given skin and root points: per grid point the largest shortfall of a point whose
+    // interpolation uses it, added once (one pass suffices: raising every grid point a direction uses by at least s
+    // raises its bilinear radius by at least s, and no radius falls)
+    const P = opts.points;
+    const add = new Float64Array(A * E);
+    for (let i = 0; i + 2 < P.length; i += 3) {
+      const p: V3 = [P[i], P[i + 1], P[i + 2]];
+      if (!constrainedByContainer(hood, p)) continue;
+      const d = sub(p, hood.center);
+      const Rh = radialRadius(surface, d);
+      if (!(Rh > 0)) continue;
+      const short = g - (Rh - len(d));
+      if (!(short > 0)) continue;
+      for (const [k, w] of radialCorners(surface, d)) if (w > 0 && R[k] > 0) add[k] = Math.max(add[k], short + 1e-7);
+    }
+    for (let k = 0; k < A * E; k++)
+      if (add[k] > 0) {
+        R[k] += add[k];
+        raised++;
+      }
+    poleRowsUniform(R, A, E, elOf);
+    if (raised) surface.source += `, raised at ${raised} grid points to keep the clearance at ${P.length / 3} skin and root points`;
+  }
+  if (opts.body && opts.body.length) {
+    // the hood rests on the body: no wall point above the collar comes within bodyGap of a body solid (the wall sampled
+    // at 4 × the grid's azimuths and every 0.25° of elevation)
+    let top = -Infinity;
+    const steps = Math.ceil((head.elMax - elMin) / ((0.25 * Math.PI) / 180));
+    for (let i = 0; i < 4 * A; i++) {
+      const az = -Math.PI + (i / (4 * A)) * 2 * Math.PI;
+      for (let j = 0; j <= steps; j++) {
+        const el = elMin + (j / steps) * (head.elMax - elMin);
+        const d: V3 = [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
+        const r = radialRadius(surface, d);
+        if (!(r > 0)) continue;
+        const p = add(hood.center, mul(d, r));
+        if (p[2] <= top || p[2] < hood.openBelowZ || !constrainedByContainer(hood, p)) continue;
+        for (const b of opts.body)
+          if (penetration(b, p) > -HOOD_SURFACE.bodyGap) {
+            top = p[2];
+            break;
+          }
+      }
+    }
+    if (top > hood.openBelowZ) {
+      hood.openBelowZ = top;
+      hood.source += `; collar lifted to ${Math.round(top * 1000)} mm (its wall reaches the body, ${opts.body.map((b) => b.id).join(', ')}, within ${HOOD_SURFACE.bodyGap * 1000} mm below that)`;
+    }
+  }
+  let inner = Infinity;
+  for (const r of R) if (r > 0) inner = Math.min(inner, r);
+  hood.radii = [inner, inner, inner];
+  return hood;
+}
+
+/**
+ * A grid row at an elevation of ±90° is one direction, the pole: every radius of it is set to the row's largest (1.2.0).
+ * The 3 × 3 closing pass took each pole radius from the row below at its own azimuth, so the hood's top differed by
+ * azimuth (e2e-01: 120.0–120.7 mm), the surface was not continuous at the pole and its normal 1–2° from the pole was
+ * up to 15° off the ray: an afro tip at the top of the hood was put back across the pole every frame (3.8 mm a frame,
+ * without end).
+ */
+function poleRowsUniform(R: Float64Array, A: number, E: number, elOf: (j: number) => number): void {
+  for (let j = 0; j < E; j++) {
+    if (Math.abs(Math.abs(elOf(j)) - Math.PI / 2) > 1e-9) continue;
+    let top = 0;
+    for (let i = 0; i < A; i++) top = Math.max(top, R[j * A + i]);
+    if (top > 0) for (let i = 0; i < A; i++) if (R[j * A + i] > 0) R[j * A + i] = top;
+  }
+}
+
+/** The four grid points (index into `radius`) radialRadius interpolates in direction d, with their bilinear weights. */
+function radialCorners(s: RadialSurface, d: ArrayLike<number>): Array<[number, number]> {
+  const r = Math.hypot(d[0], d[1], d[2]);
+  if (r < 1e-15) return [];
+  const el = Math.asin(Math.max(-1, Math.min(1, d[2] / r)));
+  if (el < s.elMin) return [];
+  const az = Math.atan2(d[0], -d[1]);
+  const fu = ((az + Math.PI) / (2 * Math.PI)) * s.azimuths;
+  const fv = Math.min(s.elevations - 1, ((el - s.elMin) / (s.elMax - s.elMin)) * (s.elevations - 1));
+  const u0 = Math.floor(fu),
+    v0 = Math.min(s.elevations - 2, Math.floor(fv));
+  const tu = fu - u0,
+    tv = fv - v0;
+  const at = (du: number, dv: number): number => (v0 + dv) * s.azimuths + ((u0 + du) % s.azimuths);
+  return [
+    [at(0, 0), (1 - tu) * (1 - tv)],
+    [at(1, 0), tu * (1 - tv)],
+    [at(0, 1), (1 - tu) * tv],
+    [at(1, 1), tu * tv],
+  ];
 }
 
 /** Radius of a container's surface in a direction from its centre (radial surface or ellipsoid; 0 = no surface). */
