@@ -37,6 +37,7 @@ import {
   buildEnvelope,
   buildStrands,
   capEnvelopeAtEdges,
+  envelopeCapRegion,
   envelopeCell,
   envelopeEdgePoint,
   envelopeOccupancy,
@@ -191,6 +192,54 @@ describe('L3 envelope edges (round B2)', () => {
     h.sort((a, b) => a - b);
     expect(h.length).toBeGreaterThan(20);
     expect(h[Math.floor(h.length / 2)]).toBeLessThan(0.045);
+  });
+
+  it('the edge cap applies above a height only: the forehead and temples, not where hair hangs beside the ears (synthetic)', () => {
+    const A = 4,
+      E = 4;
+    // skin radius 0.1 everywhere; row centres at elevation −67.5°, −22.5°, 22.5°, 67.5° → z −0.092, −0.038, 0.038, 0.092
+    const r = envelopeCapRegion(new Float64Array(A * E).fill(0.1), 0, 0, A, E);
+    for (let i = 0; i < A; i++) {
+      expect(r[i]).toBe(0);
+      expect(r[A + i]).toBe(0);
+      expect(r[2 * A + i]).toBe(0.1);
+      expect(r[3 * A + i]).toBe(0.1);
+    }
+    // no skin near: stays uncapped
+    expect(envelopeCapRegion(new Float64Array(A * E), 0, -1, A, E).every((x) => x === 0)).toBe(true);
+  });
+
+  it('afro: the envelope comes down the sides where L0 hangs over the ears (round G capped it onto the skin: a mushroom)', () => {
+    // representations 1.4.0 capped every free edge of curled hair near the skin, the lower edge beside the ears
+    // included: 0.211 of the L0 points below the ear top beside the head (60–120° azimuth) within 2 mm of the
+    // envelope, its opaque sides ending 76 mm below the cranium centre (L0: 126 mm). 1.5.0: 0.405, 105 mm
+    const g = growGroom(groomPreset('afro'), CTX);
+    const inp = { groom: g, binding: bindChildren(g), guides: g.strands.positions, scalp: SCALP, colliders: COLLIDERS };
+    const l0 = buildStrands(inp);
+    const env = buildEnvelope(inp, l0);
+    const c = SCALP.cranium.center,
+      lm = SCALP.landmarks;
+    const cellR = new Map<string, number>();
+    for (let v = 0; v < env.positions.length; v += 3) {
+      const d: V3 = [env.positions[v] - c[0], env.positions[v + 1] - c[1], env.positions[v + 2] - c[2]];
+      const k = envelopeCell(d).join(',');
+      cellR.set(k, Math.max(cellR.get(k) ?? 0, Math.hypot(...d)));
+    }
+    let n = 0,
+      inside = 0;
+    for (let i = 0; i < l0.positions.length; i += 3) {
+      const d: V3 = [l0.positions[i] - c[0], l0.positions[i + 1] - c[1], l0.positions[i + 2] - c[2]];
+      const az = (Math.atan2(Math.abs(d[0]), -d[1]) * 180) / Math.PI;
+      if (l0.positions[i + 2] > lm.ear.topZ || az < 60 || az > 120) continue;
+      n++;
+      const R = cellR.get(envelopeCell(d).join(','));
+      if (R !== undefined && Math.hypot(...d) <= R + 0.002) inside++;
+    }
+    let low = Infinity;
+    for (let v = 0; v < env.positions.length; v += 3) if (Math.abs(env.positions[v] - c[0]) > 0.07 && env.alpha![v / 3] >= 0.5) low = Math.min(low, env.positions[v + 2] - c[2]);
+    expect(n).toBeGreaterThan(10000);
+    expect(inside / n).toBeGreaterThan(0.35);
+    expect(low).toBeLessThan(-0.095);
   });
 
   it('afro: one smooth cap (lumpiness ≤ 1 mm; 1.61 mm before), no parting hole', () => {

@@ -128,6 +128,16 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   is nearer), not the container/solid order: no solid within 9 mm of the flipping points. Two tried fixes were
   reverted (a 10 mm wall bias; the guide's side of the collar, which made the fixture's worn children flip 11–13 mm).
   Afro was not diagnosed.
+- Hair look, round M (validation renders only): the curled-hair envelope is capped at its free edge above the ear top
+  only (`envelopeCapRegion`; representations 1.5.0), so the afro L3 comes down the sides where L0 hangs over the ears
+  (afro IoU against L0 at 480 px 0.716 / 0.798 / 0.705 → 0.732 / 0.816 / 0.732 front / profile / three-quarter;
+  profile ΔE 5.44 → 3.79); card widths are smoothed along the card (`smoothCardWidths`) and cards are smooth-shaded
+  (`detail_views.py` 1.7.0); gathered braid and ponytail strands round the ear from above (`routeOverEar`, groom 1.4.0:
+  the braid's orange nape glow and its cards over the ear are gone in the renders); `HAIR_RENDER_CALIBRATION` 1.2.0
+  (mesh gains of L2 / hybrid of bob, braid, buzz, short and buzz L3). Not fixed: the afro L3 still reads as a dome
+  with a hard forehead edge, its new sides end in a crumpled lower edge, the cards still read as shingles, ponytail's
+  cards stay grey-blue (a hair-hued candidate measured ΔE 6.7), front ΔE 9.7 (docs/character-detail/VISUAL_VALIDATION.md,
+  Hair, round M).
 - Found and recorded; production defaults not changed (owner decisions or other stages): the `brown` eye texture
   is red, oversized eyeballs and lid clearance, teeth/tongue interpenetration (the opt-in `face-eye-oral@1.1.0`
   profile corrects these on request; without it nothing changes), the opaque `glass-visor` preset, visor light

@@ -29,7 +29,7 @@ import { digest } from '../timeline.js';
 import { projectInPlace, radialRadius, radialSurfaceKey, touches, type HairCollider, type RadialSurface } from './collision.js';
 import type { ScalpMesh } from './scalp.js';
 
-export const GROOM_VERSION = '1.3.0';
+export const GROOM_VERSION = '1.4.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Spec
@@ -375,6 +375,23 @@ export function whorlPoint(ctx: GroomContext, parting: number): V3 {
   return add(ctx.head.center, mul(d, R));
 }
 
+/** Where gathered strands round the ear (groom 1.4.0; m and degrees of azimuth from the face). */
+export const EAR_ROUTE = { above: 0.008, front: 12, behind: 10, climb: 0.01 } as const;
+
+/**
+ * Direction of a gathered strand on its way to the tie near the ear: beside the ear (azimuth from EAR_ROUTE.front
+ * degrees in front of it to EAR_ROUTE.behind behind it) and below EAR_ROUTE.above over its top it does not descend
+ * and climbs towards that line (fully EAR_ROUTE.climb below it); elsewhere `dir` as given. Azimuth from the cranium
+ * centre, 0 at the face, as the scalp landmarks'.
+ */
+export function routeOverEar(dir: V3, p: V3, centre: V3, ear: { topZ: number; frontAzimuth: number; backAzimuth: number }): V3 {
+  const az = (Math.atan2(Math.abs(p[0] - centre[0]), -(p[1] - centre[1])) * 180) / Math.PI;
+  const line = ear.topZ + EAR_ROUTE.above;
+  if (az < ear.frontAzimuth - EAR_ROUTE.front || az > ear.backAzimuth + EAR_ROUTE.behind || p[2] >= line) return dir;
+  const climb = smooth((line - p[2]) / EAR_ROUTE.climb);
+  return norm([dir[0], dir[1], Math.max(dir[2], 0) + climb]);
+}
+
 /** Tie point of a gathered style (head frame), 15 mm off the head surface. */
 export function tiePoint(ctx: GroomContext, kind: 'crown-back' | 'nape'): V3 {
   const l = ctx.scalp.landmarks;
@@ -572,6 +589,9 @@ export function growGroom(specInput: GroomSpec | GroomSpecInput, ctx: GroomConte
         dir = norm(add(dir, mul(sub(norm(add(mul(f, 1 - w), mul(norm(toTie), w))), dir), Math.min(1, preset.follow * ds))));
         // the last 2 cm go straight to the tie (a turning strand could otherwise circle it without arriving)
         if (len(toTie) < 0.02) dir = norm(toTie);
+        // round the ear from above: no descent beside the ear before the strand is behind it (1.3.0 went straight
+        // across it to the nape tie: an orange lit-through glow at the braid's nape, cards over the ear, round G)
+        else dir = routeOverEar(dir, p, ctx.scalp.cranium.center, lm.ear);
       } else if (tieOwn) {
         // hanging tail: gravity droop
         dir = norm(add(dir, mul(sub(DOWN, mul(dir, dot(DOWN, dir))), preset.droop * ds)));

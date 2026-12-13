@@ -41,6 +41,7 @@ import {
   type HairCollider,
 } from '../src/engines/character-detail/hair/collision.js';
 import {
+  EAR_ROUTE,
   GroomSpecError,
   RENDER_THICKNESS,
   STYLE_PRESETS,
@@ -50,6 +51,7 @@ import {
   groomStats,
   growGroom,
   parseGroomSpec,
+  routeOverEar,
   type Groom,
   type GroomContext,
 } from '../src/engines/character-detail/hair/groom.js';
@@ -60,6 +62,7 @@ import {
   HAIR_SURFACE,
   MAKEHUMAN_CARD_ASSETS,
   boundaryDistance,
+  buildCards,
   buildClumps,
   buildEnvelope,
   buildRepresentation,
@@ -74,6 +77,7 @@ import {
   measuredBudget,
   representationChecks,
   shellOffset,
+  smoothCardWidths,
   strandArea,
 } from '../src/engines/character-detail/hair/representations.js';
 import { containedRest } from '../src/engines/character-detail/hair/dynamics.js';
@@ -661,6 +665,57 @@ describe('representations', () => {
     h.sort((a, b) => a - b);
     expect(h.length).toBeGreaterThan(1000);
     expect(h[Math.floor(h.length / 2)]).toBeLessThan(0.008);
+  });
+
+  it('braid and ponytail: strands on their way to the tie round the ear from above (groom 1.4.0; 20 / 11 guide points beside it before)', () => {
+    // groom 1.3.0 sent gathered strands straight across the ear to the tie: guide points beside the ear (azimuth within
+    // 5° of it) below its top braid 20, ponytail 11 of 9600 (L0 1345 / 705; the braid's orange nape glow, cards over
+    // the ear, round G). 1.4.0: 5 / 5 (L0 583 / 435), the roots of the sideburns among them
+    const e = SCALP.landmarks.ear,
+      c = SCALP.cranium.center;
+    for (const style of ['braid', 'ponytail'] as HairStyle[]) {
+      const g = growGroom(groomPreset(style), CTX);
+      const P = g.strands.positions;
+      let n = 0;
+      for (let k = 0; k < P.length / 3; k++) {
+        const az = (Math.atan2(Math.abs(P[3 * k] - c[0]), -(P[3 * k + 1] - c[1])) * 180) / Math.PI;
+        if (P[3 * k + 2] < e.topZ + 0.005 && P[3 * k + 2] > e.bottomZ && az > e.frontAzimuth - 5 && az < e.backAzimuth + 5) n++;
+      }
+      expect(n, style).toBeLessThanOrEqual(6);
+    }
+    // the rule itself: beside the ear and below the line over it a descending direction climbs; behind it, unchanged
+    const down: V3 = [0, 1, -1];
+    const beside = routeOverEar(down, [0.08 + c[0], c[1], e.topZ - 0.02], c, e);
+    expect(beside[2]).toBeGreaterThan(0);
+    expect(routeOverEar(down, [c[0] + 0.01, c[1] + 0.09, e.topZ - 0.02], c, e)).toEqual(down);
+    expect(routeOverEar(down, [0.08 + c[0], c[1], e.topZ + EAR_ROUTE.above + 0.001], c, e)).toEqual(down);
+  });
+
+  it('card outlines follow the clump smoothly (representations 1.5.0; stepped edges before)', () => {
+    // 1.4.0 took the clump's largest spread at each point as the card's half width: it jumped where a strand left the
+    // clump (dark shingles with stepped edges in the round G renders). p95 of |second difference| of the half width
+    // along the cards before: short 0.76, bob 0.61, ponytail 1.79, braid 5.11, long 0.87 mm; 1.5.0: 0.24 to 0.54 mm
+    for (const style of ['short', 'bob', 'ponytail', 'braid', 'long'] as HairStyle[]) {
+      const g = growGroom(groomPreset(style), CTX);
+      const inp = { groom: g, binding: bindChildren(g), guides: g.strands.positions, scalp: SCALP, colliders: COLLIDERS };
+      const cards = buildCards(inp);
+      const P = cards.positions,
+        np = g.strands.points;
+      const jumps: number[] = [];
+      for (let k = 0; k < g.strands.count; k++) {
+        const h: number[] = [];
+        for (let t = 0; t < np; t++) {
+          const o = 2 * (k * np + t);
+          h.push(Math.hypot(P[3 * o] - P[3 * o + 3], P[3 * o + 1] - P[3 * o + 4], P[3 * o + 2] - P[3 * o + 5]) / 2);
+        }
+        for (let t = 1; t < np - 1; t++) jumps.push(Math.abs(h[t + 1] - 2 * h[t] + h[t - 1]));
+      }
+      jumps.sort((a, b) => a - b);
+      expect(jumps[Math.floor(0.95 * jumps.length)], style).toBeLessThan(0.0006);
+    }
+    // the smoothing keeps the floor and a constant width
+    expect(smoothCardWidths([0.001, 0.001, 0.001], 0.0005)).toEqual([0.001, 0.001, 0.001]);
+    expect(Math.min(...smoothCardWidths([0.0005, 0.004, 0.0005, 0.0005], 0.0005))).toBeGreaterThanOrEqual(0.0005);
   });
 
   it('building a representation does not change the guides it reads', () => {
