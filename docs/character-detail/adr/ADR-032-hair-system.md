@@ -160,7 +160,7 @@ Evidence: `tests/character-detail-dynamics.test.ts`, `tests/character-detail-sec
 `tests/character-detail-hair-surfaces.test.ts`, `tests/character-detail-hair-pipeline.test.ts`; register rows in
 [CARRYOVER.md](../CARRYOVER.md).
 
-## Amendment (Part V rounds G, K, K2, M)
+## Amendment (Part V rounds G, K, K2, M, R)
 
 Module versions at commit 75638b8: hair dynamics 1.6.0, collision 1.3.0, groom 1.4.0, representations 1.5.0, hair
 pipeline 1.2.0, torso 1.1.0, `HAIR_RENDER_CALIBRATION` 1.2.0, `detail_views.py` 1.7.0 (engine manifest still 0.3.0 /
@@ -210,6 +210,16 @@ contract 2.2.0). Evidence: [VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#hair) 
 - **Still open.** Long-hair tips in the neck turn with the defaults; the hood jolt segment error at 400 guides; child
   motion during the hood-up transition; strands below the open collar; afro L3 shape (IoU against L0 about 0.73–0.82,
   target 0.9) and shingle-like cards; production hair stays the catalogue cards.
+- **Round R fixes (dynamics 1.7.0, validation only).** Decision: the friction budget's depth is the length of the
+  first projection's push (`frictionDepth: 'push'`), not that push along the normal at the solved position ('normal',
+  kept for `HAIR_DYNAMICS_1_3_BEHAVIOUR` / `HAIR_DYNAMICS_1_2_BEHAVIOUR`, bit for bit). At a step of the hood's lower
+  wall the solved normal is not the direction of the push, the old depth was about half of it, and long hair pitched
+  −20° in the body-aware hood cycled stick/slip without settling (0.52 mm a frame); it now settles in 86–91 frames.
+  The 60° hood jolt at 400 guides drops from 63 % for 30 frames to 11 % on two frames (100 guides: 6.4 % → 13.4 % on
+  one frame). The pre-roll's follow-the-leader share is capped at 1 (the damping lowered instead). Still open: the
+  CLI's still head in the e2e-01 hood does not come to rest (long 0.27 mm, afro 3.5 mm a frame), a braid in the
+  body-aware hood rolled 30° or pitched −20° (two-substep cycle beside the face opening); the likely shared cause, traced
+  only on the fixture's hood, is the stepped lower wall of `hoodContainerFromSurface` (collision), not changed here.
 
 ## Review
 

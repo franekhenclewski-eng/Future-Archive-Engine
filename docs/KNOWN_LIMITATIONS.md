@@ -211,10 +211,12 @@ The `character-detail` engine is opt-in, validation only and disabled by default
 project or ARCHIVE 001–003 uses it ([character-detail/README.md](character-detail/README.md); open items with evidence
 in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
 
-- **Approximate hair and secondary dynamics.** Position-based (hair dynamics 1.6.0), labelled `APPROXIMATION_LABEL`:
+- **Approximate hair and secondary dynamics.** Position-based (hair dynamics 1.7.0), labelled `APPROXIMATION_LABEL`:
   no hair–hair contact, no aerodynamics, friction as a position-level rule with one estimated coefficient; only
-  still-head starts were measured for the settled start. A one-frame 60° jolt in a hood at 400 guides gives a 63 %
-  segment length error with 1.5.0/1.6.0 (1.4.0: 68 %, and 47 % with friction 0, so not only friction). With the
+  still-head starts were measured for the settled start. A one-frame 60° jolt in a hood (from the cranium, worn from
+  frame 0) at 400 guides gave a 63 % segment length error for 30 frames with 1.5.0/1.6.0 (1.4.0: 68 %, and 47 % with
+  friction 0); 1.7.0 (friction depth from the push) gives 11.4 % on two frames, but 13.4 % instead of 6.4 % at 100
+  guides and 7.6 % instead of 3.9 % on one frame in the surface hood at 400 guides. With the
   default parameters long-hair tips keep whipping after the head stops in a neck turn with the shoulders still (up to
   144 mm a frame, 24.5 mm at the last frame); the opt-in `ftlVelocity` settles them but keeps an afro under a hood moving 2.4–5.0 mm a frame. Secondary
   spring constants are estimates.
@@ -228,6 +230,27 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   about twice as steep as 1.3.0's at a point (1.4.0: up to 3.7×), and the hood is a container from the head surface,
   not a garment's inner surface. `HOOD_CLEARANCE` is a radial clearance; the nearest wall distance is smaller (21.5 mm
   on e2e-01).
+- **Hood worn on a still head does not come to rest (CLI e2e-01).** With the hood worn from frame 0 and the head level
+  and still (e2e-01 export, 400 guides, the CLI's surface hood with points and body, shoulders carried), the settled
+  start's pre-roll never converges and the guides keep moving: long hair 0.68 mm a frame with dynamics 1.6.0, 0.27 mm
+  with 1.7.0; an afro 3.66 mm and 3.55 mm a frame. In a still hooded shot the hair can drift by up to about 3.7 mm a
+  frame (afro). The moving points sit on the hood wall (afro, 1.6.0: head-local about (−85, 73, 45) mm; long hair,
+  1.7.0: about (−72, 30, −78) mm) and, for long hair, at the collar plane; none at the face opening. Likely cause, traced
+  substep by substep only on the test fixture's hood: friction stick/slip at a non-smooth wall. The hood's lower wall
+  is extended straight down below each 5° azimuth column from that column's lowest row of the head surface
+  (collision.ts `hoodContainerFromSurface`), so its horizontal radius steps between neighbouring columns (test fixture:
+  73 → 80.5 mm, 79.4 → 85.2 mm) and the bilinear wall's normal turns by up to 34° within a cell; a point pulled into
+  such a step is projected onto different faces from substep to substep and alternates between stick and slip. 1.7.0
+  fixed the fixture case where the friction budget underestimated the push (long hair pitched −20°: 0.52 mm a frame →
+  at rest) but not the e2e-01 ones. Also open on the test fixtures: a braid
+  in the body-aware hood with the head rolled 30° or pitched −20° keeps a two-substep cycle at the wall beside the face
+  opening (pre-roll not converged; frame 1 44 / 69 µm, below 1 µm a frame from frame 15–17; every version since
+  1.4.0), and a ponytail in the plain surface hood pitched −20° with still shoulders (pre-roll not converged; 0.99 mm
+  a frame with 1.6.0, with 1.7.0 a 0.99 mm step into frame 0 and then at most 6 µm a frame). A smoother lower wall
+  (collision) or a contact model would be needed; neither is attempted here. With a hood that does not rest on the body
+  (built without `body`) over shoulders that stay while the head pitches −20°, long hair flips 0.26 mm every frame with
+  1.7.0 (1.6.0: 0.52 mm; `frictionContact: 'last'` settles it); the CLI's surface hood rests on the body, its `--hood
+  ellipsoid` proxy does not.
 - **Few animated hair renders.** The dynamics were measured, not watched, except for one hood-up sequence of eight
   frames at 320 px (rounds G and M, long hair: `docs/character-detail/hair-roundG-hood-sequence.jpg`,
   `docs/character-detail/hair-roundM-hood-sequence.jpg`); everything else is static renders.

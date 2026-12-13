@@ -1207,7 +1207,7 @@ describe('hair dynamics 1.5.0: friction at one contact, non-finite pre-roll', ()
   });
 });
 
-// 1.6.0: dynamic follow-the-leader by default, with a settled start that is a fixed point of the step
+// 1.6.0: with dynamic follow-the-leader (ftlVelocity > 0, opt-in; default 0) the settled start is a fixed point of the step
 describe('hair dynamics 1.6.0: a settled start with dynamic follow-the-leader', () => {
   it('with dynamic follow-the-leader a tilted head (hair on the shoulders; an afro in a helmet) starts at rest: the pre-roll keeps the rest velocity (settle().velocity)', () => {
     // at rest each point keeps its share of its child's length correction as velocity (P ≠ Q). 1.5.0 (ftlVelocity opt-in)
@@ -1253,5 +1253,110 @@ describe('hair dynamics 1.6.0: a settled start with dynamic follow-the-leader', 
     const head = Array.from({ length: 3 }, () => I);
     expect(() => new HairDynamics(sequence('dftl-damp1', g, head, { params: { settleDamping: 1, ftlVelocity: 0.8 } }))).toThrow(/settleDamping must be < 1/);
     expect(() => new HairDynamics(sequence('dftl-damp1-off', g, head, { params: { settleDamping: 1 } }))).not.toThrow();
+  });
+});
+
+// 1.7.0: the friction budget from the length of the projection's push (frictionDepth 'push'); the pre-roll's
+// follow-the-leader share at most 1
+describe('hair dynamics 1.7.0: friction depth from the push, follow-the-leader share at most 1', () => {
+  // the hood the CLI builds (from the head surface, resting on the body), the shoulders carried with the head
+  const HOOD = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { points: Float64Array.from([...FX.cranium, ...SCALP.positions]), body: [...SHOULDERS_LOCAL, NECK] });
+  // grown against the head and neck only: the long hair hangs straight down and the hood's lower wall takes it at the start
+  // (the round O verifier's fixture, whose shoulder capsules did not reach the groom, gives the same numbers)
+  const neckGroom = new Map<HairStyle, Groom>();
+  const groomOnNeck = (style: HairStyle): Groom => {
+    if (!neckGroom.has(style)) neckGroom.set(style, growGroom(groomPreset(style, { guides: 100 }), { scalp: SCALP, head: HEAD, colliders: [NECK] }));
+    return neckGroom.get(style)!;
+  };
+  const stillInHood = (id: string, style: HairStyle, axis: V3, deg: number, params: Partial<HairDynamicsParams> = {}): HairDynamics =>
+    new HairDynamics(
+      sequence(
+        id,
+        groomOnNeck(style),
+        Array.from({ length: 12 }, () => rotAbout(axis, deg)),
+        { equipment: { initial: [{ id: 'hood', kind: 'hood', up: true }], containers: { hood: HOOD } }, params },
+      ),
+    );
+
+  it('a static start in the body-aware hood with the shoulders carried comes to rest (long hair, head pitched −20°; braid)', () => {
+    // 1.6.0 (frictionDepth 'normal'): long hair at the hood's lower wall (head-local about (±72, 30, −75 … −130) mm, where
+    // the wall steps between neighbouring azimuth columns) cycled stick/slip with a period of 4 frames: pre-roll not
+    // converged after 600 frames, frame 0 0.20 mm from the settled state, 0.52 mm a frame. The budget was the push along
+    // the solved normal, a fraction of the push where the projection turned the corner of the wall
+    const cases: [HairStyle, V3, number][] = [
+      ['long', [1, 0, 0], -20],
+      ['braid', [1, 0, 0], 20],
+      ['braid', [1, 0, 0], 0],
+    ];
+    for (const [style, axis, deg] of cases) {
+      const d = stillInHood(`fd-${style}-${deg}`, style, axis, deg);
+      const report = d.definition.settle();
+      const L0 = d.frame(0).local;
+      let fromSettled = 0;
+      for (let i = 0; i < L0.length; i += 3) fromSettled = Math.max(fromSettled, Math.hypot(L0[i] - report.local[i], L0[i + 1] - report.local[i + 1], L0[i + 2] - report.local[i + 2]));
+      const m = frameMotion(d, groomOnNeck(style));
+      measure('static-start-body-hood', {
+        style,
+        pitch: deg,
+        preRollFrames: report.frames,
+        frame0FromSettledUm: Math.round(fromSettled * 1e7) / 10,
+        maxMoveFromFrame1Um: Math.round(m.move * 1e7) / 10,
+      });
+      expect(report.converged, `${style}/${deg}`).toBe(true);
+      expect(fromSettled, `${style}/${deg}`).toBeLessThan(0.00001);
+      expect(m.move, `${style}/${deg}`).toBeLessThan(0.00001);
+      expect(m.lengthError, `${style}/${deg}`).toBeLessThanOrEqual(0.03);
+    }
+    // not fixed (docs/KNOWN_LIMITATIONS.md): a braid with the head rolled 30° keeps a two-substep cycle of a few points at
+    // the hood wall beside the face opening (pre-roll not converged; frame 1 0.044 mm, below 0.001 mm a frame from about
+    // frame 15; every version since 1.4.0). Bounded here so that it cannot grow unseen
+    const rolled = stillInHood('fd-braid-roll30', 'braid', [0, 1, 0], 30);
+    const mr = frameMotion(rolled, groomOnNeck('braid'));
+    measure('static-start-body-hood', { style: 'braid', roll: 30, preRollFrames: rolled.definition.settle().frames, maxMoveFromFrame1Um: Math.round(mr.move * 1e7) / 10 });
+    expect(mr.move).toBeLessThan(0.0001);
+  });
+
+  it("frictionDepth: 'push' by default, 'normal' (≤ 1.6.0) in the 1.3/1.2 presets, in the content key, refused otherwise", () => {
+    expect(HAIR_DYNAMICS_DEFAULTS.frictionDepth).toBe('push');
+    expect(HAIR_DYNAMICS_1_3_BEHAVIOUR.frictionDepth).toBe('normal');
+    expect(HAIR_DYNAMICS_1_2_BEHAVIOUR.frictionDepth).toBe('normal');
+    const push = stillInHood('fd-key-push', 'long', [1, 0, 0], -20);
+    const normal = stillInHood('fd-key-normal', 'long', [1, 0, 0], -20, { frictionDepth: 'normal' });
+    expect(push.definition.params.dynamics.frictionDepth).toBe('push');
+    expect(sequenceKey(push.definition)).not.toBe(sequenceKey(normal.definition));
+    // without friction the depth is not read
+    const a = stillInHood('fd0-push', 'short', [1, 0, 0], 30, { friction: 0 }),
+      b = stillInHood('fd0-normal', 'short', [1, 0, 0], 30, { friction: 0, frictionDepth: 'normal' });
+    for (let f = 0; f < 12; f += 5) expect(digest(a.frame(f).positions)).toBe(digest(b.frame(f).positions));
+    expect(() => stillInHood('fd-bad', 'short', [1, 0, 0], 0, { frictionDepth: 'along' as 'push' })).toThrow(/frictionDepth/);
+  });
+
+  it('the pre-roll keeps the follow-the-leader share within 0 … 1 and lowers its damping instead (long hair, ftlVelocity 1)', () => {
+    // the share that makes the settled start a fixed point is ftlVelocity × (1 − d) / (1 − settle d) per substep: long hair
+    // (damping 0.12 a frame, settleDamping 0.3) at ftlVelocity 1 got 1.12 in 1.6.0
+    const g = groomOf('long');
+    const head = Array.from({ length: 30 }, () => rotAbout([1, 0, 0], 30));
+    const at = (ftlVelocity: number): { share: number; damping: number; converged: boolean; move: number } => {
+      const d = new HairDynamics(sequence(`ftl-share-${ftlVelocity}`, g, head, { params: { ftlVelocity } }));
+      const r = d.definition.settle();
+      return { share: r.ftlShare, damping: r.damping, converged: r.converged, move: frameMotion(d, g).move };
+    };
+    const one = at(1);
+    const below = at(0.8);
+    const off = at(0);
+    measure('ftl-share', { one, below, off });
+    // share 1 at the sequence's own damping: (1 − 0.12) × 1 per frame, the product 1.6.0 had
+    expect(one.share).toBe(1);
+    expect(one.damping).toBeCloseTo(0.12, 12);
+    expect(one.converged).toBe(true);
+    expect(one.move).toBeLessThan(0.00001);
+    // 0.8 × 1.12 < 1: unchanged from 1.6.0, at settleDamping
+    expect(below.share).toBeGreaterThan(0.8);
+    expect(below.share).toBeLessThan(1);
+    expect(below.damping).toBe(HAIR_DYNAMICS_DEFAULTS.settleDamping);
+    expect(below.converged).toBe(true);
+    expect(below.move).toBeLessThan(0.00001);
+    expect(off.share).toBe(0);
+    expect(off.damping).toBe(HAIR_DYNAMICS_DEFAULTS.settleDamping);
   });
 });

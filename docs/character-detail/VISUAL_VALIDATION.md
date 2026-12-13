@@ -620,6 +620,34 @@ versions): every number above reproduced; mergeable. Its minor findings, recorde
   there, up to 0.50 mm). At most about margin-sized; not reached on the e2e-01 hoods.
 - The collar / face exit switch measures 113.66 mm with 1.4.1 and the new wall finder (1.3.0 and 1.4.0: 113.57).
 
+### Round R: hair dynamics 1.7.0, hood sequence and still hood re-measured
+
+Hair dynamics 1.7.0 takes the friction budget's depth from the length of the projection's push (`frictionDepth:
+'push'`; module comment of `hair/dynamics.ts`). Not a re-render: the L0 strand files of `hair-sequence e2e-01
+--scenario hood --frames 9..39 --mode validation` were written for 1.6.0 (the session branch at abc8714) and 1.7.0 and
+compared per frame with the round O `motion.mjs` (largest displacement of any guide or L0 child point; scratch, not
+committed). Same scenario as round M (hood up at f10, eased over 15 frames, head still), mm a frame:
+
+| window | long guides 1.6.0 → 1.7.0 | long children 1.6.0 → 1.7.0 | afro guides 1.6.0 → 1.7.0 | afro children 1.6.0 → 1.7.0 |
+| --- | --- | --- | --- | --- |
+| f10–f24 (transition) | ≤ 14.38 → ≤ 14.38 | ≤ 22.91 → ≤ 22.91 (f24 9.34 → 6.66) | ≤ 29.05 → ≤ 29.01 | ≤ 28.72 → ≤ 28.66 |
+| f25–f29 | ≤ 1.09 → ≤ 1.15 | 0.72–3.09 → 0.85–3.15 | ≤ 2.37 → ≤ 2.26 | 0.91–6.05 → 0.83–5.72 |
+| f30–f39 | ≤ 0.17 → ≤ 0.17 | 0.08–0.42 → 0.07–0.45 | ≤ 1.51 → ≤ 1.63 | 0.49–1.51 → 0.52–1.60 |
+
+Long, 1.6.0 reproduces round M's after column. Per frame, 1.7.0 is lower at f24, f26 and f31–f39 (≤ 0.10 instead of
+up to 0.42) and higher at f25 and f27–f30 (by up to 0.8 mm, f27 2.35 against 1.56). Afro: lower at every frame of
+f25–f29, higher at f31–f32 and f35–f38 (guides up to 1.12 against 0.52 at f37). So after the transition the window
+maxima rise by 0.06 mm (long f25–f29), 0.03 mm (long f30–f39) and 0.12 mm (afro guides f30–f39) and fall elsewhere: not
+strictly "no worse". For scale, the same sequence with 13 constraint alternations instead of 12 changes these frames by
+at most 0.05 mm (long) and 0.4 mm (afro guides), so the 1.7.0 change is systematic, not noise. The afro of 1.6.0 itself
+no longer matches round M's table (f25 children 6.05 against 3.6 mm, f26 5.07 mm against ≤ 1.91): round M was measured
+before dynamics 1.5.0 / 1.6.0. Clipping and containment were not re-measured. The CLI `head-turn` (long, frames
+24–49) is unchanged to within 0.5 mm a frame (f36–f49 at most 143.9 mm, f49 24.5 mm; both versions).
+
+Still hood (worn from f0, head level and still, 400 guides; the static scenario of round O): neither version comes to
+rest. Guides keep moving 0.68 mm a frame (long, 1.6.0) / 0.27 mm (1.7.0) and 3.66 / 3.55 mm a frame (afro); the moving
+points lie on the hood wall and, for long hair, at the collar plane ([KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md)).
+
 ### Known artefacts (not fixed)
 
 *As of 5db5f42. Round C1 closed the parting notch and smoothed the L3 hairline, replaced the hood proxy by a container

@@ -104,10 +104,15 @@
  * damping `settleDamping`, until no point moves more than `settleTolerance` over a frame and over its last substep (a
  * cycle of two substeps does not move over a frame) or `settleFrames` frames have run (settle() reports which). It is
  * pure and inside the content key. The settled state is then carried by the head to the virtual frame −1 below. A head
- * pitched or rolled at frame 0, or hair pressed into a container from frame 0, starts at rest: every case of {no item,
- * helmet, hood} × {pitch 15°, 30°, −20°, roll 30°} × {short, long, afro} moves no point more than 0.001 mm a frame from
- * frame 1 (100 and 400 guides; 1.2.0 started from the groom: long hair moved up to 7.8 mm a frame with a head pitched
- * 30°). A still upright head settles in one frame (the groom is the rest). Pre-roll: 9–36 frames for those cases at 100
+ * pitched or rolled at frame 0, or hair pressed into a container from frame 0, starts at rest. What the tests hold, on
+ * the test fixture (the rig's shoulders carried with the head, the hood from the cranium): every case of {no item,
+ * helmet, hood} × {pitch 15°, 30°, −20°, roll 30°} × {short, long, afro} at 100 guides moves no point more than 0.01 mm
+ * a frame from frame 1, and so does an afro in the hood pitched 15° or 30° or rolled 30° at 400 guides; 1.7.0 adds the
+ * body-aware hood from the head surface with long hair pitched −20° and a braid (1.2.0 started from the groom: long hair
+ * moved up to 7.8 mm a frame with a head pitched 30°). Not every style, container and groom comes to rest: a braid in
+ * the body-aware hood rolled 30° or pitched −20°, and long hair and an afro in the hood of the CLI's e2e-01 export,
+ * keep moving (1.7.0 below; docs/KNOWN_LIMITATIONS.md). A still upright head settles in one frame (the groom is the
+ * rest). Pre-roll: 9–36 frames for those cases at 100
  * guides and 9–40 at 400 (the earlier 1.3.0 draft: 600 frames, not converged, for long hair in a hood at every tilt,
  * 400 guides); it runs once per sequence definition (memoised), each frame one simulated frame at the frame-0 pose.
  * Wall time on a shared 4-vCPU machine (load average 8–13, so an upper bound): 0.01–1.0 s per case at 100 guides,
@@ -144,6 +149,43 @@
  * rest velocity, settle().velocity; comment 7), and settleDamping 1 is refused with it. With ftlVelocity 0 (the default,
  * and HAIR_DYNAMICS_1_3_BEHAVIOUR / HAIR_DYNAMICS_1_2_BEHAVIOUR) the pre-roll, the initial state and the step run the
  * 1.5.0 code paths unchanged.
+ *
+ * 1.7.0 measures the friction budget's contact depth as the length of the first projection's push (`frictionDepth`
+ * 'push', default; ≤ 1.6.0 'normal': that push along the wall normal at the solved position), and keeps the pre-roll's
+ * follow-the-leader share at most 1. Defect (round R): long hair in the body-aware hood from the head surface, head
+ * pitched −20°, groom grown against the neck only, did not come to rest with 1.6.0 (pre-roll 600 frames, frame 0 0.20 mm
+ * from the settled state, 0.52 mm a frame; 1.4.0 converged). 'first' and 'last' (1.5.0) differ from pre-roll frame 1, and
+ * 'first' ended with points of one strand (head-local about (72, 30, −75 … −130) mm) on the hood's lower wall, where the
+ * straight-down extension below each 5° azimuth column of the hood surface steps (collision.ts hoodContainerFromSurface:
+ * horizontal radius 73 → 80.5 mm between two neighbouring columns; the wall normal there turns by up to 34° within a
+ * cell). The bending pulled such a point about 2.4 mm a substep into the wall, the projection along the normal at the
+ * radial projection landed on another face, and the push along the solved normal was 1.52 mm of a 2.64 mm push: a budget
+ * of 0.46–0.73 mm against a slip of 0.77–1.24 mm, so the point slid, was pulled back in, and the strand cycled stick/slip
+ * with a period of 4 frames (0.22 / 0.31 / 0.53 mm a frame). Switched to 'last' at pre-roll frame 30 or 300 the cycle
+ * went on bit for bit; the shoulders took no part (the same numbers without body capsules or with the plain hood). The
+ * length of the push is what the projection had to correct, the stand-in for the normal force; the two depths agree
+ * where the push is along the solved normal. Tried and not used: 'last' (converges this case; a 60° one-frame jolt in
+ * the cranium hood at 100 guides 14.2 % instead of 6.4 %), the tangential slip of Macklin et al. 2014 (long hair still
+ * moving 0.52 mm a frame; a braid worse, 0.10 / 1.37 mm). Measured (round O verifier fixture: 7 styles × {no item,
+ * helmet, hood} × {level, pitch 20°, roll 30°, pitch −20°}, 100 guides, shoulders carried, body-aware hood): 1.6.0 left
+ * 3 of 84 cases moving (long/hood/pitch −20° 520 µm a frame; braid/hood roll 30° 44 µm, pitch −20° 69 µm), 1.7.0 the two
+ * braid cases (unchanged: a two-substep cycle at the wall beside the face opening), the others at most 1.9 µm a frame
+ * from frame 1 (1.6.0: 1.3 µm). Jolt of 60° and 10 cm in one frame, long hair in the cranium hood worn from frame 0
+ * (worst segment error, frames above 3 %): 400 guides 63.4 % (30) → 11.4 % (2); 100 guides 6.4 % (2) → 13.4 % (2);
+ * surface hood 400 guides 3.9 % → 7.6 % (1 frame each), 100 guides 0.3 %; helmet ≤ 2.8 % both. CLI head-turn (e2e-01
+ * long, 400 guides) unchanged: frames 26–35 / 36–49 / 40–49 / 45–49 / 49 173.6 / 143.9 / 58.7 / 31.9 / 24.5 mm a
+ * frame. Not fixed: the CLI's own static hood (e2e-01 export, 400 guides, head level and still, hood worn from frame 0)
+ * still does not come to rest: long hair 0.68 → 0.27 mm a frame, an afro 3.66 → 3.55 mm a frame (points on the hood
+ * wall and at the collar plane; docs/KNOWN_LIMITATIONS.md); with a hood that does not rest on the body (no `body`)
+ * over shoulders that stay while the head pitches −20°, long hair flips 0.26 mm every frame (1.6.0: the 0.52 mm cycle;
+ * 'last' settles it, so points there touch a shoulder and the wall in one substep; without the shoulders, with them
+ * carried, or with the body-aware hood it settles too); after the e2e-01 hood goes up some frames
+ * move up to 0.8 mm more and others less (docs/character-detail/VISUAL_VALIDATION.md, round R). The share (1.6.0:
+ * ftlVelocity × (1 − d) / (1 − settle d)
+ * per substep, 1.12 for long hair at ftlVelocity 1) is capped at 1, and where it would exceed 1 the pre-roll runs at
+ * the lower damping that gives the same product (settle().ftlShare, settle().damping); below 1 nothing changes.
+ * HAIR_DYNAMICS_1_3_BEHAVIOUR and HAIR_DYNAMICS_1_2_BEHAVIOUR select 'normal': bit for bit as before, and so is
+ * `frictionDepth: 'normal'` with the other defaults against 1.6.0.
  *
  * Equipment (EquipmentEvent timeline): when a helmet or hood goes on, the container takes the hair in over
  * `containFrames` frames (HairDonning; 1.4.0 'eased': a shrinking wall and quasi-static hair, then the velocity let
@@ -183,7 +225,7 @@ import {
 } from './collision.js';
 import { stream, type Groom } from './groom.js';
 
-export const HAIR_DYNAMICS_VERSION = '1.6.0';
+export const HAIR_DYNAMICS_VERSION = '1.7.0';
 export const HAIR_DYNAMICS_KIND = 'hair-guides';
 
 export type Capsule = Extract<Collider, { kind: 'capsule' }>;
@@ -252,6 +294,14 @@ export interface HairDynamicsParams {
    * from the first projection, the carry and the plane from the collider that moved the point last in the alternations
    * (a body capsule and a head-frame collider touching one point could give one and the other) */
   frictionContact: 'first' | 'last';
+  /** the contact depth the friction budget (friction × depth) is measured with: 'push' (1.7.0, default) the length of
+   * the correction the first projection made, or 'normal' (≤ 1.6.0) its component along the wall normal at the solved
+   * position. They agree on a smooth wall; where the projection turns a corner of the container wall (the hood's
+   * per-azimuth lower wall, a cell edge of the radial surface) the solved normal is not the direction the point was
+   * pushed and 'normal' took a fraction of the push as the depth: the budget fell short of the slip, the point slid,
+   * was pulled back in by the bending and could cycle stick/slip without settling (long hair in a body-aware hood,
+   * head pitched −20°: 0.52 mm a frame, 1.6.0) */
+  frictionDepth: 'push' | 'normal';
   /** a point whose rest target (carried by the head frame) lies inside a body capsule (its radius + margin) is not pulled
    * towards it ('skip', 1.5.0), or is ('pull', ≤ 1.4.0: the capsule pushes the pulled point back out radially, which turns
    * the pull into a slide over the capsule: after a head turn on the neck with the shoulders still, long hair was drawn
@@ -304,6 +354,7 @@ export const HAIR_DYNAMICS_DEFAULTS: HairDynamicsParams = {
   alternations: 12,
   friction: CONTACT_FRICTION.value,
   frictionContact: 'first',
+  frictionDepth: 'push',
   bendingInBody: 'skip',
   ftlVelocity: 0,
   collarExit: true,
@@ -327,9 +378,12 @@ function unitOpening(o: { normal: V3; offset: number }): { n: V3; offset: number
 const smoothstep = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 /** The parameters that select the 1.3.0 behaviour (no collar exit, the radial container projection, the linear
- * containment ramp over 4 frames, the friction step at the last contact). */
-export const HAIR_DYNAMICS_1_3_BEHAVIOUR: Readonly<Pick<HairDynamicsParams, 'collarExit' | 'containProjection' | 'donning' | 'containFrames' | 'frictionContact' | 'bendingInBody' | 'ftlVelocity'>> = {
+ * containment ramp over 4 frames, the friction step at the last contact with the depth along the normal). */
+export const HAIR_DYNAMICS_1_3_BEHAVIOUR: Readonly<
+  Pick<HairDynamicsParams, 'collarExit' | 'containProjection' | 'donning' | 'containFrames' | 'frictionContact' | 'frictionDepth' | 'bendingInBody' | 'ftlVelocity'>
+> = {
   frictionContact: 'last',
+  frictionDepth: 'normal',
   bendingInBody: 'pull',
   ftlVelocity: 0,
   collarExit: false,
@@ -341,7 +395,10 @@ export const HAIR_DYNAMICS_1_3_BEHAVIOUR: Readonly<Pick<HairDynamicsParams, 'col
 /** The parameters that select the 1.2.0 behaviour (groomed start, lengths then collisions, three passes, no friction, and
  * HAIR_DYNAMICS_1_3_BEHAVIOUR). */
 export const HAIR_DYNAMICS_1_2_BEHAVIOUR: Readonly<
-  Pick<HairDynamicsParams, 'start' | 'constraints' | 'iterations' | 'friction' | 'frictionContact' | 'bendingInBody' | 'ftlVelocity' | 'collarExit' | 'containProjection' | 'donning' | 'containFrames'>
+  Pick<
+    HairDynamicsParams,
+    'start' | 'constraints' | 'iterations' | 'friction' | 'frictionContact' | 'frictionDepth' | 'bendingInBody' | 'ftlVelocity' | 'collarExit' | 'containProjection' | 'donning' | 'containFrames'
+  >
 > = {
   start: 'groomed',
   constraints: 'lengths-then-collisions',
@@ -612,6 +669,12 @@ export interface SettleReport {
    * follow-the-leader keeps at rest (each point's share of its child's length correction), carried into the initial
    * state; all zero with ftlVelocity 0 */
   velocity: Float64Array;
+  /** the pre-roll's dynamic follow-the-leader share per substep (0 with ftlVelocity 0 or without a pre-roll; at most 1
+   * from 1.7.0) */
+  ftlShare: number;
+  /** the pre-roll's damping (fraction per 1/30 s): settleDamping, or lower with `ftlVelocity` > 0 where the share would
+   * otherwise exceed 1 (1.7.0); 0 without a pre-roll (start 'groomed' or settleFrames 0) */
+  damping: number;
 }
 
 /**
@@ -811,6 +874,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   if (p.friction > 0 && p.constraints !== 'interleaved')
     throw new Error(`hair dynamics: friction needs constraints 'interleaved' (got friction ${p.friction} with ${p.constraints}; set friction 0, as HAIR_DYNAMICS_1_2_BEHAVIOUR does)`);
   if (p.frictionContact !== 'first' && p.frictionContact !== 'last') throw new Error(`hair dynamics: frictionContact must be first or last (got ${String(p.frictionContact)})`);
+  if (p.frictionDepth !== 'push' && p.frictionDepth !== 'normal') throw new Error(`hair dynamics: frictionDepth must be push or normal (got ${String(p.frictionDepth)})`);
   if (p.bendingInBody !== 'skip' && p.bendingInBody !== 'pull') throw new Error(`hair dynamics: bendingInBody must be skip or pull (got ${String(p.bendingInBody)})`);
   if (!(p.ftlVelocity >= 0 && p.ftlVelocity <= 1)) throw new Error(`hair dynamics: ftlVelocity must be 0 … 1 (got ${p.ftlVelocity})`);
   if (p.donning !== 'eased' && p.donning !== 'ramp') throw new Error(`hair dynamics: donning must be eased or ramp (got ${String(p.donning)})`);
@@ -888,19 +952,28 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   const mu = p.friction;
   const interleaved = p.constraints === 'interleaved';
   const skipInBody = p.bendingInBody === 'skip';
+  const pushDepth = p.frictionDepth === 'push';
   const ftlBack = interleaved ? p.ftlVelocity : 0;
   // the pre-roll's share (1.6.0): the velocity a point keeps from dynamic follow-the-leader is damped in the next substep
   // like any velocity, so at rest it moves the point by share × (1 − damping) × its child's correction per substep. The
   // pre-roll runs at settleDamping, the sequence at the groom's damping: the pre-roll's share is scaled so that both
   // give the same (1 − damping) × share, and the settled start is then a fixed point of the sequence's step (with the
-  // groom's damping 1 no velocity is kept, so neither has the term)
-  const ftlSettle = ftlBack > 0 && dSub < 1 ? (ftlBack * (1 - dSub)) / (1 - dSettle) : 0;
+  // groom's damping 1 no velocity is kept, so neither has the term). 1.7.0: the share is at most 1, as `ftlVelocity` is
+  // (1.6.0 scaled it past 1 where the groom's damping is below settleDamping: long hair, damping 0.12, at ftlVelocity 1
+  // got 1.12). Where the scaled share would exceed 1, the pre-roll keeps share 1 and runs at the lower damping
+  // 1 − (1 − d) × ftlVelocity per substep (d: the sequence's), which gives the same product, so the settled start stays
+  // a fixed point of the sequence's step
+  const ftlNeed = ftlBack > 0 && dSub < 1 ? (ftlBack * (1 - dSub)) / (1 - dSettle) : 0;
+  const ftlSettle = Math.min(1, ftlNeed);
+  const dPre = ftlNeed > 1 ? 1 - (1 - dSub) * ftlBack : dSettle;
+  // the same per 1/30 s (settleDamping itself unless lowered)
+  const preRollDamping = dPre === dSettle ? p.settleDamping : 1 - Math.pow(1 - dPre, 1 / expo);
 
   /**
    * The substeps of one frame on a copy of P and Q (pure). `settling`: a pre-roll frame (no wind, the pre-roll damping).
    */
   const advance = (P: Float64Array, Q: Float64Array, frame: number, inp: HairFrameInputs, settling: boolean, lastStart?: Float64Array): HairState => {
-    const damp = settling ? dSettle : dSub;
+    const damp = settling ? dPre : dSub;
     const ftl = settling ? ftlSettle : ftlBack;
     const windOn = wind !== null && !settling;
     const container = inp.equipment.activeKey ? containers.get(inp.equipment.activeKey)! : null;
@@ -1387,8 +1460,6 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
                   nz = P[j + 2] + dz * q;
                 // dynamic follow-the-leader (1.5.0, `ftlVelocity`): the point before (not the root) takes back a share of
                 // this correction as velocity, once per substep
-                // dynamic follow-the-leader (1.5.0, `ftlVelocity`): the point before (not the root) takes back a share of
-                // this correction as velocity, once per substep
                 if (fr && ftl > 0 && k > 1) {
                   Q[j] += ftl * (nx - P[i]);
                   Q[j + 1] += ftl * (ny - P[i + 1]);
@@ -1403,8 +1474,12 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
               y0 = P[i + 1],
               z0 = P[i + 2];
             let hit = collide(base + k);
-            // depth of the contact: how far the first projection pushed the point along its normal
-            const depth = hit && normal[3] ? Math.abs((P[i] - x0) * normal[0] + (P[i + 1] - y0) * normal[1] + (P[i + 2] - z0) * normal[2]) : 0;
+            // depth of the contact: how far the first projection pushed the point ('push', 1.7.0), or that push along the
+            // normal at the solved position ('normal', ≤ 1.6.0; a fraction of the push where the projection turned a corner)
+            const ox = P[i] - x0,
+              oy = P[i + 1] - y0,
+              oz = P[i + 2] - z0;
+            const depth = hit && normal[3] ? (pushDepth ? Math.hypot(ox, oy, oz) : Math.abs(ox * normal[0] + oy * normal[1] + oz * normal[2])) : 0;
             if (hit) {
               firstContact = contact;
               firstNormal[0] = normal[0];
@@ -1450,7 +1525,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   // initial state: the settled start is a fixed point of the sequence's own step
   const settle = (): SettleReport => {
     const start = startLocal();
-    if (p.start === 'groomed' || p.settleFrames === 0) return { local: start, frames: 0, lastMovement: 0, converged: true, velocity: new Float64Array(start.length) };
+    if (p.start === 'groomed' || p.settleFrames === 0) return { local: start, frames: 0, lastMovement: 0, converged: true, velocity: new Float64Array(start.length), ftlShare: 0, damping: 0 };
     const i0 = inputs(0);
     const still: HairFrameInputs = {
       head: i0.head,
@@ -1484,7 +1559,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     const velocity = new Float64Array(P.length);
     if (ftlSettle > 0) {
       const F = i0.head;
-      const scale = (1 - dSettle) / (1 - dSub);
+      const scale = (1 - dPre) / (1 - dSub);
       for (let i = 0; i < P.length; i += 3) {
         const vx = (P[i] - Q[i]) * scale,
           vy = (P[i + 1] - Q[i + 1]) * scale,
@@ -1494,7 +1569,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         velocity[i + 2] = vx * F.z[0] + vy * F.z[1] + vz * F.z[2];
       }
     }
-    return { local: worldToLocal(P, i0.head), frames: n, lastMovement: last, converged: last <= p.settleTolerance, velocity };
+    return { local: worldToLocal(P, i0.head), frames: n, lastMovement: last, converged: last <= p.settleTolerance, velocity, ftlShare: ftlSettle, damping: preRollDamping };
   };
   // the pre-roll runs once per definition (it is pure); callers get copies
   let settled: SettleReport | null = null;
