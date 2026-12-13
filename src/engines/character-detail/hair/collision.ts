@@ -33,8 +33,14 @@ import type { Collider, RigidFrame, V3 } from '../contracts.js';
  * off on a sloped test surface); colliderKey; hoodContainerFromSurface honours the clearance at given skin and root
  * points (`points`), rests its collar on a given body (`body`), lies over the solids it is given (`over`: the neck and
  * the torso) instead of cutting into them, and has one radius at the pole; rayExit; EquipmentContainer.openExits.
+ * 1.3.0: two different implementations were both called 1.2.0 on the round G branches (one with `over`, one with
+ * colliderKey, `points`, `body` and openExits); their merge is 1.3.0. The open exits are continuous at the collar and at the
+ * brim of the face opening (OPEN_CORNER, openCornerExit: 1.2.0 took the nearest of the wall, the collar and the face
+ * opening, and children flipped between them). HOOD_CLEARANCE is a radial clearance (along the ray from the centre, not the nearest distance to the wall:
+ * on e2e-01 the nearest wall point of a constrained skin or root point is 21.5 mm away where the radial clearance is
+ * 30 mm, round G verifier).
  */
-export const COLLISION_VERSION = '1.2.0';
+export const COLLISION_VERSION = '1.3.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Small vector helpers (local, so the module has no renderer or engine dependency)
@@ -370,27 +376,131 @@ export function projectInPlace(P: { [k: number]: number; length: number }, i: nu
         P[o + 2] = c.center[2] + dz / rho;
       }
       if (e.openExits) {
-        // the nearest of the wall, just below the open bottom and just in front of the face opening
-        let best = Math.hypot(P[o] - x, P[o + 1] - y, P[o + 2] - z);
-        if (Number.isFinite(c.openBelowZ) && z - c.openBelowZ + margin < best) {
-          best = z - c.openBelowZ + margin;
-          P[o] = x;
-          P[o + 1] = y;
-          P[o + 2] = c.openBelowZ - margin;
-        }
+        // the wall, or out through the nearer open side (just below the collar, just in front of the face opening),
+        // continuous where the two are about as near (openCornerExit)
+        const a = Math.hypot(P[o] - x, P[o + 1] - y, P[o + 2] - z);
+        let b = Infinity;
+        const down: V3 = [0, 0, -1];
+        let ex = down;
+        // just past an open side: OPEN_CORNER.past, not the margin (open space needs no clearance, and with the margin
+        // a point on the collar plane jumped 1 mm between left alone just below it and put 1 mm below it just above)
+        const m0 = OPEN_CORNER.past;
+        if (Number.isFinite(c.openBelowZ)) b = z - c.openBelowZ + m0;
         if (e.opening) {
           const nl = len(e.opening.normal);
-          const t = (e.opening.offset - dot(e.opening.normal, [x, y, z])) / nl + margin;
-          if (t < best) {
-            P[o] = x + (e.opening.normal[0] / nl) * t;
-            P[o + 1] = y + (e.opening.normal[1] / nl) * t;
-            P[o + 2] = z + (e.opening.normal[2] / nl) * t;
+          const t = (e.opening.offset - dot(e.opening.normal, [x, y, z])) / nl + m0;
+          if (t < b) {
+            b = t;
+            ex = mul(e.opening.normal, 1 / nl);
           }
+        }
+        if (Number.isFinite(b) && b < a * (1 + OPEN_CORNER.ratio)) {
+          const q: V3 =
+            ex !== down
+              ? b <= a
+                ? [x + ex[0] * b, y + ex[1] * b, z + ex[2] * b]
+                : openCornerExit(e, [x, y, z], [P[o], P[o + 1], P[o + 2]], a, ex, b, margin)
+              : b > a
+                ? openCornerExit(e, [x, y, z], [P[o], P[o + 1], P[o + 2]], a, ex, b, margin)
+                : [x, y, c.openBelowZ - m0];
+          P[o] = q[0];
+          P[o + 1] = q[1];
+          P[o + 2] = q[2];
         }
       }
       return true;
     }
   }
+}
+
+/**
+ * The open corners of a container with open exits (1.3.0). A point outside the wall has two ways out: to the wall
+ * (radial projection W, distance `a`) or straight through the nearer open side, just below the collar or just in front
+ * of the face opening (C, distance `b`). 1.2.0 took the nearer one, so where a ≈ b the result jumped between two places
+ * up to 31 mm apart (the radial projection of a point just above the collar goes up the wall towards the centre): on
+ * the e2e-01 hood, L0 children flipped 7–27 mm a frame at the collar (long) and at the brim of the face opening (afro)
+ * while their raw positions moved 0.00–2.5 mm. Now, for a < b < a × (1 + ratio), the result slides along a path of
+ * places that satisfy the container, from C (b = a) to W (b = a × (1 + ratio)), by a smoothstep of (b / a − 1) / ratio.
+ * The path: up the wall from W to K, the wall point of the point's foot just inside the open side (radial projections
+ * of the segment from the point to its foot); at the collar straight through it from K and along it to C; at the face
+ * opening first along the wall forward to the opening's plane (going straight forward from K leaves the hood above the
+ * forehead), then through it and along it to C. Every place on the path depends continuously on the point, so the
+ * result does; outside that band it is the same as 1.2.0. (A ray marched from the point to the first allowed place was
+ * tried first: where the hood flares over the shoulders the ray passes the wall tangentially and the hit jumped 3 →
+ * 14.5 mm.) The band scales with `a` (a point barely outside the wall is barely moved towards the opening). `past`: how
+ * far past an open side a point is put (m; 1.2.0: the margin, 1 mm, so a point on the collar plane jumped 1 mm between
+ * frames).
+ */
+export const OPEN_CORNER = { ratio: 3, past: 1e-6 } as const;
+
+/** Radial projection of q onto a radial container's wall with the margin (q itself when inside). */
+function wallPoint(c: EquipmentContainer, q: V3, margin: number): V3 {
+  const d = sub(q, c.center);
+  const r = len(d);
+  const R = containerRadius(c, d);
+  if (!(R > 0) || r <= R - margin || r < 1e-12) return q;
+  return add(c.center, mul(d, Math.max(0, R - margin) / r));
+}
+
+/**
+ * Where an open corner sends point p (container frame) of a container with open exits: `wall` is its radial projection
+ * (with the margin), `a` = |wall − p|; `exit` the unit direction out through the open side and `b` the distance to just
+ * past it (OPEN_CORNER.past), a < b < a × (1 + OPEN_CORNER.ratio). See OPEN_CORNER.
+ */
+export function openCornerExit(c: EquipmentContainer, p: V3, wall: V3, a: number, exit: V3, b: number, margin: number): V3 {
+  const x = Math.min(1, Math.max(0, (b / a - 1) / OPEN_CORNER.ratio));
+  const u = x * x * (3 - 2 * x);
+  const past = OPEN_CORNER.past;
+  const C = add(p, mul(exit, b));
+  // the point's foot just inside the open side, its place on the wall (K), and K moved just past the open side
+  const foot = add(p, mul(exit, Math.max(0, b - 2 * past)));
+  const K = wallPoint(c, foot, margin);
+  if (exit[2] > -1 + 1e-12) {
+    // the face opening: from K along the wall forward to the opening's plane (R1, just behind it), through it (R0, just
+    // past it) and along it to C; the straight way forward from K leaves the hood above the forehead
+    const behind = (q: V3): number => dot(exit, sub(C, q)) - past;
+    const along = (t: number): V3 => wallPoint(c, add(K, mul(exit, t)), margin);
+    let lo = 0,
+      hi = 0.002;
+    while (behind(along(hi)) > 0 && hi < 0.4) {
+      lo = hi;
+      hi *= 2;
+    }
+    if (behind(along(hi)) > 0) return b < a * (1 + OPEN_CORNER.ratio / 2) ? C : wall;
+    for (let k = 0; k < 40; k++) {
+      const m = (lo + hi) / 2;
+      if (behind(along(m)) > 0) lo = m;
+      else hi = m;
+    }
+    const R1 = along(lo);
+    const R0 = add(R1, mul(exit, Math.max(0, behind(R1)) + past));
+    const la = len(sub(K, wall)),
+      lb = len(sub(R1, K)),
+      lc = len(sub(R0, R1)),
+      ld = len(sub(C, R0));
+    const all = la + lb + lc + ld;
+    if (!(all > 0)) return wall;
+    let r = (1 - u) * all;
+    if (r <= la) return la > 0 ? wallPoint(c, add(p, mul(sub(foot, p), r / la)), margin) : K;
+    r -= la;
+    if (r <= lb) return lb > 0 ? along((lo * r) / lb) : R1;
+    r -= lb;
+    if (r <= lc) return lc > 0 ? add(R1, mul(sub(R0, R1), r / lc)) : R0;
+    r -= lc;
+    return ld > 0 ? add(R0, mul(sub(C, R0), Math.min(1, r / ld))) : C;
+  }
+  const K0 = add(K, mul(exit, Math.max(0, dot(sub(C, K), exit))));
+  const l3 = len(sub(K, wall)),
+    l2 = len(sub(K0, K)),
+    l1 = len(sub(C, K0));
+  const total = l1 + l2 + l3;
+  if (!(total > 0)) return wall;
+  let s = (1 - u) * total;
+  if (s <= l3) return l3 > 0 ? wallPoint(c, add(p, mul(sub(foot, p), s / l3)), margin) : K;
+  s -= l3;
+  if (s <= l2) return l2 > 0 ? add(K, mul(sub(K0, K), s / l2)) : K0;
+  s -= l2;
+  return l1 > 0 ? add(K0, mul(sub(C, K0), Math.min(1, s / l1))) : C;
 }
 
 /**
@@ -611,7 +721,11 @@ export function radialSurfaceFromEllipsoid(e: Ellipsoid, opts: { id?: string; az
 /** Radius of the shoulder capsules (m). Estimate: half the front-to-back depth of an adult shoulder (~110 mm); the
  * head export holds no shoulder skin to measure it from. */
 export const SHOULDER_RADIUS = { value: 0.055, source: 'estimate (half an adult shoulder depth, ~110 mm)' } as const;
-/** Hood: clearance over the head ellipsoid (m) and the collar height below the head joint (m). Estimates. */
+/**
+ * Hood: radial clearance over the head (m: along the ray from the centre, which hoodContainerFromSurface and
+ * containerClearance keep and measure; the nearest distance to the wall is smaller where the wall slopes) and the collar
+ * height below the head joint (m). Estimates.
+ */
 export const HOOD_CLEARANCE = { value: 0.03, source: 'estimate (fabric over ~2 cm of hair)' } as const;
 export const HOOD_COLLAR_DROP = { value: 0.16, source: 'estimate (a hood opening ends at the collar)' } as const;
 /** Clearance kept between strands and solid colliders, and inside containers (m). */

@@ -142,6 +142,21 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   is nearer), not the container/solid order: no solid within 9 mm of the flipping points. Two tried fixes were
   reverted (a 10 mm wall bias; the guide's side of the collar, which made the fixture's worn children flip 11–13 mm).
   Afro was not diagnosed.
+- Hair round M, hood collar (validation only): collision 1.3.0. Two different implementations were both called 1.2.0
+  on the round G branches; the merged one is 1.3.0. The open exits of a container are continuous at the collar and at
+  the brim of the face opening (OPEN_CORNER, openCornerExit): 1.2.0 sent a point outside the wall to the nearest of the
+  wall and just past an open side, and where they were about as near the result jumped (fixture sweep: 31.0 mm between
+  points 0.1 mm apart; regression test). Now, for a < b < 4a, the result slides along a path of allowed places from the
+  open side to the wall (at the face, along the wall to the opening's plane first). A point is put OPEN_CORNER.past
+  (1 µm) past an open side, not the 1 mm margin (a point on the collar plane jumped 1 mm a frame). HOOD_CLEARANCE is
+  documented as a radial clearance (the nearest wall distance is smaller, 21.5 mm on e2e-01, round G verifier).
+  Measured on e2e-01, hood up at f10, L0 children: long after the transition (f25–f39) at most 3.1 mm a frame,
+  ≤ 0.42 mm from f30 (before 7.4–18.9 mm from 1–11 points), f23–f24 9.6 / 9.3 mm (before 26.8 / 25.2); afro f25 3.6 mm,
+  then the children move with their guides (≤ 1.9 mm, before 7.0–12.8 mm from 1–24 points; the afro flips were at the
+  brim of the face opening). Not fixed: during the transition long children still move 9–23 mm a frame while their
+  guides move 2–14 mm (f13–f16 worse than before); a per-child slack from each child's own guides was tried and dropped
+  (no better on e2e-01, worse on the fixture). Strands below the open collar on the left shoulder: not attempted
+  (docs/character-detail/VISUAL_VALIDATION.md, round M).
 - Found and recorded; production defaults not changed (owner decisions or other stages): the `brown` eye texture
   is red, oversized eyeballs and lid clearance, teeth/tongue interpenetration (the opt-in `face-eye-oral@1.1.0`
   profile corrects these on request; without it nothing changes), the opaque `glass-visor` preset, visor light
