@@ -20,7 +20,7 @@ Blender scenes built by the Stage II generator; the H1 safe boundary forbids rea
 
 ## Decision
 
-- **Head export** (`blender/head_export.py` 1.2.0, schema `fae.character-detail.head-export/1`): the dressed scene is
+- **Head export** (`blender/head_export.py` 1.3.0 — 1.3.0 counts lid bones driven by an eye bone as eye-driven — schema `fae.character-detail.head-export/1`): the dressed scene is
   opened read-only; for neutral, four jaw states (8°, 15°, 22°, 30°) and four gaze states (±20° yaw, ±15° pitch) the
   posed skin around the head, eyes, brows, lashes, teeth, tongue, hair and helmet are written with bone frames, rest
   matrices, the per-vertex weights of the jaw and eye drivers, and a ray-cast visibility per view. Rotation axes are
@@ -69,6 +69,11 @@ pairs, tongue inside the teeth in every state, gums hitting the mouth-pocket ski
 weighted to the jaw, e2e-03 eye width 21.1 mm. Mouth closed: no teeth or tongue visible (PASS). Rig contracts PASS
 on the MakeHuman rig; hair-strands NOT TESTED (no strand bones, not expected). The renders agree where they can show
 it (upper incisors never visible, no lid follow; [VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md) F3, F4).
+*Update (round C2):* an opt-in appearance profile, `face-eye-oral@1.1.0`
+([HEAD_AND_FACE_GENERATION.md](../../character-system/HEAD_AND_FACE_GENERATION.md)), corrects the eyeball radius,
+lid clearance and lid follow, bite, tongue, mouth pocket and hair jaw weights on request; with it e2e-01 and e2e-02
+have no FAIL or PARTIAL check and e2e-03 keeps two FAILs (eye aperture, eye width). The defaults are unchanged, and
+the profile makes the 65° side close-ups read worse (CARRYOVER.md).
 `expressions` over 68 appearance files found a generator defect: in 17 files lookDown repeats lookUp (`axis_for` in
 appearance_gen reads stale tails, the cause fixed in the exporter).
 

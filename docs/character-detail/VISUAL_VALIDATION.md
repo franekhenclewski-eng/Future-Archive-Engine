@@ -154,7 +154,10 @@ e2e-01-helmet: 10 shots, 32 samples, 360 s in total (16–45 s a shot). All ten 
 
 ## Hair
 
-What the hair system ([ADR-032](adr/ADR-032-hair-system.md)) looks like when rendered, with the final code of Part V.
+What the hair system ([ADR-032](adr/ADR-032-hair-system.md)) looks like when rendered, with the code of the first Part V
+commit (5db5f42: representations 1.2.0, `detail_views.py` 1.4.0, one `MESH_HAIR_GAIN`, the hood proxy, a scratch torso
+dump). Later rounds changed the envelope, the hood, the colour gains and the torso; see "Rounds B–C update" at the end
+of this section. `hair-validation-sheet.jpg` shows the 5db5f42 state.
 Static renders only: hair motion is tested on data (`tests/character-detail-dynamics.test.ts`), no animated render was
 made.
 
@@ -209,7 +212,8 @@ The L1 fix came after the final renders (they show the L1 of before it; 3.9 mm u
 
 ### LOD colour (long hair)
 
-Mean colour of the pixels that are hair in both pictures, against L0, CIE76 ΔE (`lodpair.py`, scratch script: bald
+*Superseded by the per-style gains of round C1 (update below); kept as the 5db5f42 record.* Mean colour of the pixels
+that are hair in both pictures, against L0, CIE76 ΔE (`lodpair.py`, scratch script: bald
 reference to find the hair pixels, linear sRGB → Lab).
 
 | level | ΔE far (3.2 m) | ΔE three-quarter (0.9 m) | L0 ÷ level, linear R, G, B |
@@ -237,6 +241,10 @@ filter gave for short hair L2 8.7–9.1 and L3 3.2–3.4, and for the afro L2 3.
 
 ### Known artefacts (not fixed)
 
+*As of 5db5f42. Round C1 closed the parting notch and smoothed the L3 hairline, replaced the hood proxy by a container
+from the head surface and calibrated the colour per style (update below); the afro L3 still reads as a cap with a
+brim.*
+
 - L3 at close range: a stair-stepped hairline and a light notch at the parting of long hair. L3 is a far level; at far
   distance only the notch shows, as a few pixels.
 - L3 of the afro is a lumpy cap with a closed edge (seen in the earlier envelope renders; not re-rendered after the
@@ -245,12 +253,32 @@ filter gave for short hair L2 8.7–9.1 and L3 3.2–3.4, and for the afro L2 3.
 - The hood is a proxy; its opening is jagged.
 - Afro at L0 is thinner at the front hairline than at the back and the crown.
 
-Regenerate (scratch scripts are not committed; they call the engine's exported functions): grow and export the
+Regenerate (as of 5db5f42 the scratch scripts were not committed; since round C1 use `npm run detail -- hair-body |
+hair-export | hair-plan | hair-colour | hair-sequence`, see the update below): grow and export the
 representations, write a plan, then
 
 ```bash
 blender -b --factory-startup <dressed.blend> -t 4 --python src/engines/character-detail/blender/detail_views.py -- x <plan.json> <out dir>
 ```
+
+### Rounds B–C update (not a re-render by this document)
+
+Round C1 (dbc7779, 77d7142) committed the hair validation pipeline and changed the geometry; its implementer and an
+independent verifier rendered the set again (480 × 480, 24 samples) and inspected a contact sheet that is not
+committed. Measured there:
+
+- L3 envelope (representations 1.3.0): largest hairline step 4.5–5° → 1.5° (long, bob, short) and 1° → 0.5° (buzz,
+  ponytail, afro, braid); parting see-through cells 1994 / 1985 / 881 → 0 (long / bob / short); afro lumpiness
+  1.57 → 0.69 mm, but it still reads as a mushroom with a brim; the side step grew (up to 17.5° on afro).
+- Afro front band coverage seen from the front 0.660 → 0.711 (groom 1.2.0).
+- Hood (collision 1.1.0, `hoodContainerFromSurface`): minimum clearance to the head skin −30.7 → +28.8 mm, skin
+  points outside 162 of 2028 → 0 of 2014.
+- Colour: per-style, per-level gains (`HAIR_RENDER_CALIBRATION` 1.0.0, `detail_views.py` 1.5.0) put 20 of 28
+  style/level pairs within ΔE 3 of L0 at three-quarter and far distance; bob, braid, buzz and short L2 and hybrid stay
+  lighter than L0 at any gain (skin shows through the cards). `npm run detail -- hair-colour` measures it.
+- Seen on those L0 renders and not fixed: shirt bumps between the hair ends on the long back, skin near the ear on the
+  long side, a light parting streak on bob and long, an orange glow at the braid's left nape, a few strands below the
+  open hood collar.
 
 ## Model against render
 

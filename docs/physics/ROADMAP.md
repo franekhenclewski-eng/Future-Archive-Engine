@@ -113,6 +113,11 @@ Whether correctives change the e2e-02 `sit` layer failure: measured, they do not
 
 ## Part V — Face and hair (S3-7, S3-8)
 
+*Status:* delivered as the opt-in, validation-only `character-detail` engine (face, eye and oral checks on exported
+heads, a hair system with approximate dynamics, approximate secondary dynamics), not used by production; open items
+in [character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md). See
+[character-detail/README.md](../character-detail/README.md). The plan below is kept as written.
+
 - **Jaw and lip** weights or lip correctives.
 - **Hair dynamics:** hair bones or a strand/cards simulation with head–neck–shoulder collision. Tablet F09/F10 and
   ponytail cases go here.

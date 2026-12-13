@@ -32,6 +32,16 @@ clip id (logged as a browser error for that shot).
 
 ## Changelog
 
+- 2.8.0 (unchanged version), Stage III Part V round C2 — opt-in appearance correction profile
+  `face-eye-oral@1.1.0`: optional `AppearanceSpec.corrections`, `FACE_CORRECTIONS` in
+  `src/engines/character/system/appearance.ts`, corrections in `appearance_gen.py`, and `axis_for` reading the rest
+  pose (diagnostics only); grasp strategy `large-diameter` 1.0.0 (grasp engine 1.0.0 unchanged; rounds B1/C2). Without
+  `corrections` the request hash, fingerprints, look-approval key and built files are unchanged
+  (`tests/appearance-corrections.test.ts`). The engine version is **not** bumped to 2.9.0 / contract 1.6.0: the motion
+  engine's cup-scenario cache key hashes this manifest's version (`cupScenarioConstants().character` in
+  `src/engines/motion/fingerprint.ts`), so a bump would change every `cupScenarioKey`. Probe on 2026-12-13: the same
+  inputs give `7c8bef0a4534e24daa1d16a1` at 2.8.0 and `da064d17d93e0c337dbc3e5e` at 2.9.0. Details:
+  docs/character-system/HEAD_AND_FACE_GENERATION.md.
 - 2.8.0 — generated bodies in productions and generator 1.2.0 (Stage 2 Part II follow-up): `cast.ts`
   (`castCharacter`, `generatedBodyRef`, `castBodyIssues`, `GENERATED_HEIGHT_TOLERANCE`) for the optional spec field
   `cast[].body`; `mh-skeletal@1.2.0` (eyes, brows, lashes, teeth and tongue fitted to the head, shoulder skin

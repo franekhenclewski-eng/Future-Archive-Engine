@@ -17,7 +17,7 @@ integration to Part VI.
 1. **Extend the character engine** (`src/engines/character`). It owns generation and the appearance catalogue;
    adding per-shot visibility, LOD and hair dynamics there would put validation-only code on the production path of
    every generated character, and change its fingerprints.
-2. **Extend the deformation or motion engine.** Both have contracts from Part III/IV (deformation 1.2.0, motion
+2. **Extend the deformation or motion engine.** Both have contracts from Part III/IV (deformation 1.1.0, motion
    1.0.0) and the brief forbids recreating or duplicating them; neither is about appearance.
 3. **A new engine that reads the other engines' outputs and writes only its own results.**
 
@@ -32,7 +32,12 @@ Option 3: `src/engines/character-detail/`, registered in `src/pipeline/engines.t
 - **Never** corrected body positions from the deformation engine (the H1 safe boundary,
   [ADR-028](../../deformation/adr/ADR-028-volumetric-contact-and-safe-boundary.md)): the engine imports only the
   deformation engine's topology and intersection helpers, never a function that deforms
-  (`tests/character-detail-boundary.test.ts`), and no corrective in the registry moves a vertex of the head part.
+  (`tests/character-detail-boundary.test.ts`). That import rule is the boundary. *Corrected in the Part V docs
+  consolidation:* this line first also said that no corrective in the registry moves a vertex of the head part. That
+  is not guaranteed: `skin-contact` 1.0.0 and 2.0.0 (the default) have no head rule and move head vertices where a
+  limb or the torso intersects them (one of 96 C10 poses, 1.85 mm; 0 mm on the three measured tracks); 2.1.0, 3.0.0
+  and 4.x pin the head ([TEMPORAL.md §10.13](../../deformation/TEMPORAL.md)). Part V output is unaffected because it
+  reads no corrected positions.
 - **Outputs.** Plans, reports and diagnostics as data; files only under `output/_detail/` and only in `preview` or
   `validation` mode. Nothing is handed to a renderer: `production-opt-in` is refused while
   `PRODUCTION_STAGES_USE_CHARACTER_DETAIL` is false, it can never be switched on from the environment, and every mode
@@ -51,9 +56,13 @@ Option 3: `src/engines/character-detail/`, registered in `src/pipeline/engines.t
 
 ## Evidence
 
-`tests/character-detail-boundary.test.ts` (imports, no renderer, head region 0 mm for every corrective version),
+`tests/character-detail-boundary.test.ts` (imports: no deforming function, no renderer; run modes),
 `tests/architecture.test.ts` (registered engine, imports only through engine entries and declared dependencies),
-`tests/deformation-contact3.test.ts` (head part exactly 0 mm on three tracks).
+`tests/deformation-head-boundary.test.ts` (head vertices never moved by `skin-contact` 2.1.0, 3.0.0, 4.0.0 and
+4.1.0 on a forearm-into-head fixture; the same assertion fails for 2.0.0). Track measurements of the head region:
+docs/deformation/benchmarks/motion-track-part5.json and motion-track-h1.json (CLI data, not unit tests).
+*Corrected in the Part V docs consolidation:* this list first named a head test in the boundary test file and a
+"three tracks" head test in `tests/deformation-contact3.test.ts`; neither exists in that form.
 
 ## Limitations
 
