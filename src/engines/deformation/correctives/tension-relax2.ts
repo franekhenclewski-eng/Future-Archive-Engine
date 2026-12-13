@@ -124,6 +124,23 @@ export function tensionRelax2(
   labels: readonly string[],
   o: TensionRelax2Options,
 ): TensionRelax2Result {
+  return tensionRelaxCore(topo, rest, posed, rotations, labels, o, 0);
+}
+
+/**
+ * The 2.0.0 solve and projection. `countSoftness` 0 is 2.0.0: each projection sweep divides a vertex's accumulated
+ * edge corrections by the number of its edges outside their limits, a count that steps by one when an edge reaches its
+ * limit (tension-relax 3.0.0 counts each edge by smoothstep(excess / (countSoftness × rest length)) instead).
+ */
+export function tensionRelaxCore(
+  topo: MeshTopology,
+  rest: ArrayLike<number>,
+  posed: ArrayLike<number>,
+  rotations: ArrayLike<number>,
+  labels: readonly string[],
+  o: TensionRelax2Options,
+  countSoftness: number,
+): TensionRelax2Result {
   const nv = topo.vertexCount;
   const allowed = new Set(o.bones);
   const strain = vertexStrain(topo, rest, posed, o.strain === 'stretch');
@@ -204,14 +221,16 @@ export function tensionRelax2(
             acc[v * 3 + c3] -= g * e * wv;
             acc[u * 3 + c3] += g * e * wu;
           }
-          cnt[v] += 1;
-          cnt[u] += 1;
+          const w = countSoftness > 0 ? smoothstep(Math.abs(l - want) / (countSoftness * l0)) : 1;
+          cnt[v] += w;
+          cnt[u] += w;
         }
       for (let v = 0; v < nv; v++) {
         if (!cnt[v]) continue;
-        X[v * 3] += acc[v * 3] / cnt[v];
-        X[v * 3 + 1] += acc[v * 3 + 1] / cnt[v];
-        X[v * 3 + 2] += acc[v * 3 + 2] / cnt[v];
+        const den = countSoftness > 0 ? Math.max(1, cnt[v]) : cnt[v];
+        X[v * 3] += acc[v * 3] / den;
+        X[v * 3 + 1] += acc[v * 3 + 1] / den;
+        X[v * 3 + 2] += acc[v * 3 + 2] / den;
       }
     }
   let violations = 0,

@@ -91,6 +91,11 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
 - `tests/deformation-temporal.test.ts` (4): the default stack ids, versions and options; on a pressed-sheet fixture
   the largest per-step change of `skin-contact` 2.0.0 falls as the sampling gets finer while 1.0.0 keeps a jump, and
   the same for `tension-relax` on a hinge fixture; v2 correctives are bit-for-bit repeatable.
+- `tests/deformation-contact3.test.ts` and `tests/deformation-contact4.test.ts` (shared thigh fixture
+  `tests/deformation-thigh-fixture.ts`): the experimental `skin-contact` 3.0.0 and 4.0.0 and `tension-relax` 3.0.0 —
+  registration (not in the default stack), continuity under halving steps, bounded gain, no hidden state, the head
+  never moved; `tension-relax` 2.0.0's output pinned to the bits before the `tensionRelaxCore` refactor; the H1
+  criterion helpers.
 - `tests/deformation-joint-volume.test.ts` (7): registration (not in the default stack), patches and refusals, no
   change at bind pose or under rigid motion, collapse restored toward the target, `loss` leaves gains alone, no
   jump at the deadband, the per-vertex offset bound.
@@ -104,6 +109,13 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
 
 ## Changelog
 
+- 0.4.0 — Stage III Round A (contract 1.3.0, additive): experimental correctives `skin-contact` 4.0.0 (depth behind
+  the partner segment's skinned surface, three fixed passes) and `tension-relax` 3.0.0 (continuous projection count),
+  by version only; `DEFAULT_CORRECTIVES` unchanged and its output bit-identical (`tension-relax2.ts` now shares
+  `tensionRelaxCore`). Temporal probes 1.1.0: the written H1 criterion (`H1_CRITERION`, `h1StepVerdict`, `h1Step`),
+  pairs counted on the corrected output (`track --output-pairs`), CLI `h1`. No measured stack passes H1
+  ([TEMPORAL.md §10](../deformation/TEMPORAL.md), [ADR-028](../deformation/adr/ADR-028-volumetric-contact-and-safe-boundary.md)
+  amendment).
 - 0.3.0 — Stage III Part V (contract 1.2.0, additive): corrective `skin-contact` 3.0.0 (experimental, by version only;
   `DEFAULT_CORRECTIVES` unchanged), the temporal probes (`temporal-probe.ts`) and the CLI commands `track`, `bisect`,
   `substep`, `gain` with `--correctives id@version` and `--options <json>`; `correctiveSpecFromArg`. Root cause of H1 on

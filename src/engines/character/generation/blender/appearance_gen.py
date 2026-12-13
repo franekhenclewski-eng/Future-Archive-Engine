@@ -822,6 +822,333 @@ def proxy_hits(proxies, name, PB, bfaces):
     return len(bg.proxy_skin_hits(P, proxies[name]['faces'], PB, bfaces))
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Opt-in face/eye/oral corrections (request `corrections`, appearance.ts FACE_CORRECTIONS). Nothing below runs without
+# it, so a request without a profile builds what it built before.
+
+def group_weights(obj, names):
+    """Per vertex: the summed weight of the vertex groups named (0 where a vertex is in none)."""
+    idx = {vg.index for vg in obj.vertex_groups if vg.name in names}
+    w = np.zeros(len(obj.data.vertices))
+    for v in obj.data.vertices:
+        for g in v.groups:
+            if g.group in idx:
+                w[v.index] += g.weight
+    return w
+
+
+def rest_coords(obj):
+    X = np.empty(len(obj.data.vertices) * 3)
+    obj.data.vertices.foreach_get('co', X)
+    return X.reshape(-1, 3)
+
+
+def set_rest_coords(obj, X):
+    obj.data.vertices.foreach_set('co', np.asarray(X, dtype=np.float64).ravel())
+    obj.data.update()
+
+
+def jaw_chain(rig):
+    return {b.name for b in rig.data.bones if b.name == 'jaw' or any(p.name == 'jaw' for p in b.parent_recursive)}
+
+
+def sphere_fit(P):
+    """Least-squares sphere (algebraic): centre, radius."""
+    A = np.c_[2 * P, np.ones(len(P))]
+    f = (P ** 2).sum(axis=1)
+    c, *_ = np.linalg.lstsq(A, f, rcond=None)
+    centre = c[:3]
+    return centre, float(np.sqrt(max(0.0, c[3] + centre @ centre)))
+
+
+def tri_pairs(XA, trisA, XB, trisB):
+    """Intersecting triangle pairs between two triangle sets."""
+    if not trisA or not trisB:
+        return 0
+    ta = BVHTree.FromPolygons([tuple(x) for x in XA], trisA, all_triangles=True, epsilon=0.0)
+    tb = BVHTree.FromPolygons([tuple(x) for x in XB], trisB, all_triangles=True, epsilon=0.0)
+    return len(ta.overlap(tb))
+
+
+def correct_eyes(proxies, rig, c):
+    """Each eye scaled about its eye bone head (the gaze pivot) so that its eyeball sphere lies in c['eyeballRadiusMm']
+    and, with c['eyesRigid'], weighted 100 % to its eye bone. The eyeball is the inner shell of each side (the outer
+    one is the cornea cover), as character-detail/eyes.ts reads it; its radius is a sphere fit without the front cap
+    (the recessed iris), so the check's radius and this one agree to a few hundredths of a millimetre."""
+    obj = proxies['eyes']['obj']
+    X = rest_coords(obj)
+    lab = components(len(X), proxies['eyes']['faces'])
+    gl, gr = group_weights(obj, {'eye.L'}), group_weights(obj, {'eye.R'})
+    side = np.where(gl >= gr, 'L', 'R')
+    lo, hi = (x / 1000 for x in c['eyeballRadiusMm'])
+    out = {}
+    for s in bg.SIDES:
+        b = rig.data.bones[f'eye.{s}']
+        h = np.array(b.head_local)
+        gaze = np.array(b.tail_local) - h
+        gaze /= np.linalg.norm(gaze)
+        mine = np.nonzero(side == s)[0]
+        shells = {}
+        for i in mine:
+            shells.setdefault(int(lab[i]), []).append(int(i))
+        ranked = sorted(shells.values(), key=lambda v: float(np.median(np.linalg.norm(X[v] - h, axis=1))))
+        inner = np.array(ranked[0])
+        d = X[inner] - h
+        cosg = (d @ gaze) / np.maximum(np.linalg.norm(d, axis=1), 1e-12)
+        centre, r0 = sphere_fit(X[inner][cosg < math.cos(math.radians(40))])
+        target = min(max(r0, lo), hi)
+        k = target / r0
+        X[mine] = h + k * (X[mine] - h)
+        out[s] = {'radiusBeforeMm': round(r0 * 1000, 2), 'radiusAfterMm': round(target * 1000, 2), 'scale': round(k, 4),
+                  'pivotToCentreMm': round(float(np.linalg.norm(centre - h)) * 1000, 2), 'vertices': int(len(mine))}
+    set_rest_coords(obj, X)
+    if c.get('eyesRigid'):
+        obj.vertex_groups.clear()
+        for s in bg.SIDES:
+            obj.vertex_groups.new(name=f'eye.{s}').add([int(i) for i in np.nonzero(side == s)[0]], 1.0, 'REPLACE')
+        out['rigid'] = 'every eye vertex 100 % on its eye bone'
+    return out
+
+
+def lid_follow(rig, c, proxies=None):
+    """The lid bones (orbicularis03 upper, orbicularis04 lower; their heads are the eye's centre) follow a fraction of
+    the eye's pitch, separately for up- and down-gaze: Transformation constraints map the eye bone's local rotation
+    about its lateral axis to the lid bone's rotation about the same physical axis (one constraint per direction, the
+    other half clamped to 0). Yaw does not move the lids. The brows, which MakeHuman weights partly to the upper lid
+    bone, give that weight to the head (they stay with the head when the lids follow). A Blender constraint: the
+    dressed.blend and anything evaluated in Blender carry it; the GLB carries no constraints (a renderer that turns the
+    eye bones has to apply the same rule)."""
+    out = {}
+    lateral = Vector((1, 0, 0))
+    lids = []
+    for s in bg.SIDES:
+        eb = rig.data.bones.get(f'eye.{s}')
+        if eb is None:
+            continue
+        em = eb.matrix_local.to_3x3()
+        cols = {a: em.col[i].normalized() for i, a in enumerate('XYZ')}
+        eax = max('XZ', key=lambda a: abs(cols[a].dot(lateral)))
+        # the sign of a rotation about eax that turns the gaze (the bone's Y) up
+        up_sign = 1.0 if cols[eax].cross(cols['Y']).z > 0 else -1.0
+        for lid, part in ((f'orbicularis03.{s}', 'upper'), (f'orbicularis04.{s}', 'lower')):
+            lb = rig.data.bones.get(lid)
+            if lb is None:
+                continue
+            lm = lb.matrix_local.to_3x3()
+            dots = {a: lm.col[i].normalized().dot(cols[eax]) for i, a in enumerate('XYZ')}
+            lax = max('XYZ', key=lambda a: abs(dots[a]))
+            sg = 1.0 if dots[lax] > 0 else -1.0
+            row = {'follows': f'eye.{s}', 'eyeAxis': eax, 'lidAxis': f'{"+" if sg > 0 else "-"}{lax}', 'eyeUpSign': up_sign}
+            for direction in ('up', 'down'):
+                f = c['lidFollow'][part][direction]
+                row[direction] = f
+                if f == 0:
+                    continue
+                d = up_sign if direction == 'up' else -up_sign  # the sign of the eye rotation in this direction
+                con = rig.pose.bones[lid].constraints.new('TRANSFORM')
+                con.name = f'FAE lid follow {direction}'
+                con.target = rig
+                con.subtarget = f'eye.{s}'
+                con.owner_space = 'LOCAL'
+                con.target_space = 'LOCAL'
+                con.map_from = 'ROTATION'
+                con.map_to = 'ROTATION'
+                con.mix_mode_rot = 'ADD'
+                con.use_motion_extrapolate = False  # outside [0, d * 90 deg] the input clamps: the other direction gives 0
+                half = math.pi / 2
+                lo_in, hi_in = sorted((0.0, d * half))
+                setattr(con, f'from_min_{eax.lower()}_rot', lo_in)
+                setattr(con, f'from_max_{eax.lower()}_rot', hi_in)
+                for a in 'xyz':
+                    setattr(con, f'map_to_{a}_from', eax)
+                    on = a == lax.lower()
+                    setattr(con, f'to_min_{a}_rot', lo_in * f * sg if on else 0.0)
+                    setattr(con, f'to_max_{a}_rot', hi_in * f * sg if on else 0.0)
+                lids.append(lid)
+            out[lid] = row
+    if lids and proxies and 'eyebrows' in proxies:
+        brows = proxies['eyebrows']['obj']
+        names = {n for n in lids}
+        w = group_weights(brows, names)
+        head = brows.vertex_groups.get('head') or brows.vertex_groups.new(name='head')
+        hw = group_weights(brows, {'head'})
+        moved = np.nonzero(w > 0)[0]
+        for i in moved:
+            head.add([int(i)], float(hw[i] + w[i]), 'REPLACE')
+        for n in names:
+            vg = brows.vertex_groups.get(n)
+            if vg is not None:
+                vg.remove([int(i) for i in moved])
+        out['brows'] = {'verticesToHead': int(len(moved)), 'maxWeight': round(float(w.max()) if len(w) else 0.0, 4)}
+    bpy.context.view_layer.update()
+    return out
+
+
+def measure_lid_follow(rig, deg=10):
+    """Lid rotation / eye rotation for an eye pitch of `deg` up and down, per lid bone that follows, measured on the
+    evaluated pose. Only the eye bone is turned and put back (identity_asset's pose.reset would remove the
+    constraints)."""
+    out = {}
+    for pb in rig.pose.bones:
+        cons = [c for c in pb.constraints if c.name.startswith('FAE lid follow')]
+        if not cons:
+            continue
+        eye = rig.pose.bones[cons[0].subtarget]
+        ax = cons[0].map_to_x_from  # every output reads the eye's lateral axis
+        up = 1.0 if (eye.bone.matrix_local.to_3x3().col['XYZ'.index(ax)].cross(eye.bone.matrix_local.to_3x3().col[1])).z > 0 else -1.0
+        mode, quat, euler = eye.rotation_mode, eye.rotation_quaternion.copy(), eye.rotation_euler.copy()
+        row = {}
+        for direction, sgn in (('up', up), ('down', -up)):
+            eye.rotation_mode = 'XYZ'
+            e = [0.0, 0.0, 0.0]
+            e['XYZ'.index(ax)] = math.radians(deg) * sgn
+            eye.rotation_euler = e
+            bpy.context.view_layer.update()
+            q_eye = (eye.bone.matrix_local.inverted() @ eye.matrix).to_quaternion()
+            q_lid = (pb.bone.matrix_local.inverted() @ pb.matrix).to_quaternion()
+            row[direction] = round(math.degrees(q_lid.angle) / max(math.degrees(q_eye.angle), 1e-9), 3)
+        out[pb.name] = row
+        eye.rotation_euler = euler
+        eye.rotation_mode = mode
+        eye.rotation_quaternion = quat
+        bpy.context.view_layer.update()
+    return out
+
+
+def correct_bite(proxies, rig, c):
+    """The upper teeth (jaw-chain weight <= 0.5) raised along the head's axis in steps until the upper and lower crowns
+    (the shells other than the gums, the largest one) stop intersecting in the bind pose. Raising the upper arch keeps
+    the lower teeth where the mouth floor's skin is (lowering them was measured to add gum-to-skin pairs when the jaw
+    opens)."""
+    obj = proxies['teeth']['obj']
+    X = rest_coords(obj)
+    faces = proxies['teeth']['faces']
+    jw = group_weights(obj, jaw_chain(rig))
+    lab = components(len(X), faces)
+    labels, counts = np.unique(lab, return_counts=True)
+    gum = labels[np.argmax(counts)]
+    crown = lab != gum
+    lower = jw > 0.5
+    T = tris(faces)
+    up_t = [t for t in T if all(crown[v] and not lower[v] for v in t)]
+    lo_t = [t for t in T if all(crown[v] and lower[v] for v in t)]
+    hb = rig.data.bones['head']
+    axis = np.array(hb.tail_local) - np.array(hb.head_local)
+    axis /= np.linalg.norm(axis)
+    step, top = c['bite']['stepMm'] / 1000, c['bite']['maxMm'] / 1000
+    before = tri_pairs(X, up_t, X, lo_t)
+    d, pairs = 0.0, before
+    Y = X
+    while pairs > 0 and d + step <= top + 1e-12:
+        d += step
+        Y = X.copy()
+        Y[~lower] += axis * d
+        pairs = tri_pairs(Y, up_t, Y, lo_t)
+    set_rest_coords(obj, Y)
+    return {'crownPairsBefore': int(before), 'crownPairsAfter': int(pairs), 'upperRaisedMm': round(d * 1000, 2),
+            'upperVertices': int((~lower).sum()), 'lowerVertices': int(lower.sum())}
+
+
+def correct_tongue(proxies, c):
+    """The tongue scaled about an anchor in its bounding box, then further by a constant factor per step until it clears
+    the teeth (as corrected by correct_bite) in the bind pose."""
+    obj = proxies['tongue']['obj']
+    X = rest_coords(obj)
+    T = tris(proxies['tongue']['faces'])
+    TX = rest_coords(proxies['teeth']['obj'])
+    TT = tris(proxies['teeth']['faces'])
+    lo, hi = X.min(axis=0), X.max(axis=0)
+    a = lo + np.array(c['tongue']['anchor']) * (hi - lo)
+    base = np.array(c['tongue']['scale'], dtype=np.float64)
+    before = tri_pairs(X, T, TX, TT)
+    k, Y, pairs = 0, X, before
+    for k in range(c['tongue']['maxSteps'] + 1):
+        s = base * c['tongue']['step'] ** k
+        Y = a + s * (X - a)
+        pairs = tri_pairs(Y, T, TX, TT)
+        if pairs == 0:
+            break
+    set_rest_coords(obj, Y)
+    return {'teethPairsBefore': int(before), 'teethPairsAfter': int(pairs), 'steps': int(k),
+            'scale': [round(float(x), 4) for x in base * c['tongue']['step'] ** k], 'anchorM': [round(float(x), 5) for x in a]}
+
+
+def rgb_to_hsv(rgb):
+    mx, mn = rgb.max(axis=1), rgb.min(axis=1)
+    d = mx - mn
+    h = np.zeros(len(rgb))
+    nz = d > 1e-12
+    r, g, b = rgb[:, 0], rgb[:, 1], rgb[:, 2]
+    m = nz & (mx == r)
+    h[m] = ((g[m] - b[m]) / d[m]) % 6
+    m = nz & (mx == g) & (mx != r)
+    h[m] = (b[m] - r[m]) / d[m] + 2
+    m = nz & (mx == b) & (mx != r) & (mx != g)
+    h[m] = (r[m] - g[m]) / d[m] + 4
+    return np.c_[h * 60.0, np.where(mx > 0, d / np.maximum(mx, 1e-12), 0), mx]
+
+
+def hsv_to_rgb(hsv):
+    h, s, v = (hsv[:, 0] % 360) / 60.0, hsv[:, 1], hsv[:, 2]
+    i = np.floor(h).astype(int) % 6
+    f = h - np.floor(h)
+    p, q, t = v * (1 - s), v * (1 - s * f), v * (1 - s * (1 - f))
+    table = [(v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q)]
+    out = np.zeros((len(h), 3))
+    for k, (r, g, b) in enumerate(table):
+        m = i == k
+        out[m] = np.c_[r[m], g[m], b[m]]
+    return out
+
+
+def brown_eye_image(c, out_dir):
+    """The CC0 brown eye texture with its hue rotated so that the iris (the texture's most saturated tenth, as
+    texture_colour reads it) sits at c['brownEye']['hueDeg'], and every pixel's saturation scaled: the same pixels'
+    light and dark, a brown instead of a red. Written to <out>/textures/eyes_brown_corrected.png and packed."""
+    rel = 'eyes/materials/brown_eye.png'
+    src = bpy.data.images.load(asset_path(rel), check_existing=True)
+    src.colorspace_settings.name = 'sRGB'
+    w, h = src.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    src.pixels.foreach_get(px)
+    px = px.reshape(-1, 4).astype(np.float64)
+    hsv = rgb_to_hsv(px[:, :3])
+    opaque = px[:, 3] > 0.5
+    sat = hsv[opaque, 1]
+    top = opaque & (hsv[:, 1] >= np.quantile(sat, 0.9))
+    iris = px[top, :3].mean(axis=0)
+    h0 = float(rgb_to_hsv(iris[None, :])[0, 0])
+    delta = c['brownEye']['hueDeg'] - h0
+    hsv[:, 0] = hsv[:, 0] + delta
+    hsv[:, 1] = np.clip(hsv[:, 1] * c['brownEye']['saturationScale'], 0, 1)
+    res = px.copy()
+    res[:, :3] = hsv_to_rgb(hsv)
+    os.makedirs(os.path.join(out_dir, 'textures'), exist_ok=True)
+    path = os.path.join(out_dir, 'textures', 'eyes_brown_corrected.png')
+    img = bpy.data.images.new('eyes_brown_corrected', w, h, alpha=True)
+    img.pixels.foreach_set(res.astype(np.float32).ravel())
+    img.filepath_raw = path
+    img.file_format = 'PNG'
+    img.save()
+    img.pack()
+    after = res[top, :3].mean(axis=0)
+    return img, path, {'source': rel, 'file': os.path.relpath(path, out_dir), 'irisHueBeforeDeg': round(h0, 1), 'hueShiftDeg': round(delta, 1),
+                       'saturationScale': c['brownEye']['saturationScale'],
+                       'irisHsvAfter': [round(float(x), 3) for x in rgb_to_hsv(after[None, :])[0]]}
+
+
+def zero_hair_jaw(Wp, sk, rig):
+    """Hair weights without the jaw chain: what the jaw, the tongue and the lower lip held goes to the head."""
+    chain = jaw_chain(rig)
+    cols = [i for i, n in enumerate(sk.names) if n in chain]
+    head = sk.names.index('head')
+    moved = Wp[:, cols].sum(axis=1)
+    out = Wp.copy()
+    out[:, cols] = 0.0
+    out[:, head] += moved
+    return out, {'vertices': int((moved > 0).sum()), 'maxWeight': round(float(moved.max()) if len(moved) else 0.0, 4)}
+
+
 def expression_checks(rig, body, bfaces, proxies):
     """Jaw open and eye look on the rig's face bones; proxy-to-skin triangle pairs against the neutral face."""
     from mathutils import Euler
@@ -835,7 +1162,14 @@ def expression_checks(rig, body, bfaces, proxies):
         """The local axis and sign whose rotation moves the bones' tails most along `want` (world) and least across
         it: the rig's local axes are not assumed."""
         w = Vector(want).normalized()
-        t0 = [rig.matrix_world @ rig.pose.bones[b].tail for b in bones]
+        # the reference tails of the rest pose: reset and evaluated first. Before this the reference was read from
+        # whatever the previous search or state had left posed (the last candidate of the lookUp search, an eye
+        # rotated about local Z, negative): lookDown then scored its true axis against eyes already looking up and
+        # wrote lookUp's axis (18 of the 68 appearance.json files under output/ on 2026-12-13). Diagnostics
+        # only: the expression checks run after the items are built and nothing of the geometry depends on them.
+        ia.pose.reset(rig)
+        bpy.context.view_layer.update()
+        t0 = [(rig.matrix_world @ rig.pose.bones[b].tail).copy() for b in bones]
         best = None
         # Y is a bone's own axis (roll): it does not move the tail. The score is the cosine between the tail's
         # displacement and the wanted direction.
@@ -852,6 +1186,7 @@ def expression_checks(rig, body, bfaces, proxies):
                 if best is None or score > best[2]:
                     best = (ax, sgn, score)
         ia.pose.reset(rig)
+        bpy.context.view_layer.update()
         return best[0], best[1]
 
     def rotate(bone, axis, deg):
@@ -983,9 +1318,28 @@ def main():
     bpy.context.view_layer.update()
     proxies = bg.build_proxies(B0, sk, rig, req.get('headProxies', [p[0] for p in bg.PROXIES]), factors)
     bpy.context.view_layer.update()
+    # opt-in face/eye/oral corrections (appearance.ts FACE_CORRECTIONS): only with `corrections` in the request
+    corr = req.get('corrections')
+    corrections = {}
+    if corr:
+        corrections['profile'] = corr['profile']
+        if 'eyes' in proxies:
+            corrections['eyes'] = correct_eyes(proxies, rig, corr)
+        if 'teeth' in proxies:
+            corrections['bite'] = correct_bite(proxies, rig, corr)
+        if 'tongue' in proxies and 'teeth' in proxies:
+            corrections['tongue'] = correct_tongue(proxies, corr)
+        bpy.context.view_layer.update()
+    brown_fix = bool(corr) and 'eyes' in proxies and req.get('eyes', 'brown') == 'brown'
+    brown_path = None
     P_body = local_verts(body)
     body_tree = surface(P_body, body_faces_local)
-    if req.get('eyes') and 'eyes' in proxies:
+    if brown_fix:
+        img, brown_path, corrections['brownEye'] = brown_eye_image(corr, out_dir)
+        for n in proxies['eyes']['obj'].active_material.node_tree.nodes:
+            if n.type == 'TEX_IMAGE':
+                n.image = img
+    if req.get('eyes') and 'eyes' in proxies and not brown_fix:
         img = bpy.data.images.load(asset_path(f"eyes/materials/{req['eyes']}_eye.png"), check_existing=True)
         for n in proxies['eyes']['obj'].active_material.node_tree.nodes:
             if n.type == 'TEX_IMAGE':
@@ -1095,6 +1449,8 @@ def main():
             # and for the comparison run (`weightTransfer: references`)
             if it['kind'] != 'hair':
                 b['Wp'] = surface_weights(b['X'], P_body, body_faces_local, Ws[used])
+        if corr and it['kind'] == 'hair' and corr.get('hairJawWeights') == 'zero':
+            b['Wp'], corrections.setdefault('hairJawWeights', {})[it['id']] = zero_hair_jaw(b['Wp'], sk, rig)
         b['obj'] = build_item(it['id'], b['X'], b['faces'], b['ft'], b['puvs'], b['Wp'], rig, sk, item_material(it['id'], it['material'], mh.ROOT, it['kind'], it.get('surface'), it.get('tint'), out_dir))
         report[it['id']]['geometryHash'] = hashlib.sha256(np.round(b['X'], 5).astype(np.float64).tobytes()).hexdigest()[:16]
     # the render mask on the body: a vertex group of hidden skin and a Mask modifier (after the armature)
@@ -1331,7 +1687,7 @@ def main():
         # Standard view transforms, and the source texture's iris colour, so a colour cast can be traced to the
         # texture, the light or the view transform
         if req.get('irisStudy'):
-            tex = asset_path(f"eyes/materials/{req.get('eyes', 'brown')}_eye.png")
+            tex = brown_path or asset_path(f"eyes/materials/{req.get('eyes', 'brown')}_eye.png")
             iris['texture'] = texture_colour(tex)
             for lo in lights:
                 lo.hide_render = True
@@ -1356,6 +1712,10 @@ def main():
         ia.pose.reset(rig)
         bpy.context.view_layer.update()
 
+    # the lid follow last: identity_asset's pose.reset (used by every pose and check above) removes all constraints
+    if corr:
+        corrections['lidFollow'] = lid_follow(rig, corr, proxies)
+        corrections['lidFollowMeasured'] = measure_lid_follow(rig)
     glb = os.path.join(out_dir, 'dressed.glb')
     if req.get('exportGlb', True):
         for o in list(scene.objects):
@@ -1376,6 +1736,7 @@ def main():
         'id': req.get('id'), 'body': {'geometryHash': ghash, 'generatorVersion': bg.GENERATOR_VERSION, 'unchanged': True},
         'items': report, 'poses': poses, 'equipment': equipment, 'hairGarment': hair_garment, 'wear': wear, 'expressions': expressions, 'sockets': sockets, 'iris': iris, 'skin': req.get('skin'), 'files': files, 'viewPose': 'present: P0 of generator ' + bg.GENERATOR_VERSION + ' (upper arms out ' + format(bg.P0_ARM_ABDUCTION_DEG, 'g') + ' deg; decision D2: every sheet names its pose)', 'tints': [v[1] for v in TINTS.values()], 'surfaces': {k: v['preset'] for k, v in req.get('surfaces', {}).items()},
         'glbBytes': os.path.getsize(glb) if os.path.exists(glb) else None,
+        **({'corrections': corrections} if corr else {}),
         'timing': {'total': round(time.time() - t0, 2)}, 'peakRssMb': round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1),
     }
     with open(os.path.join(out_dir, 'appearance.json'), 'w') as f:

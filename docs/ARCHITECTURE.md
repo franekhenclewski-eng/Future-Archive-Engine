@@ -201,8 +201,8 @@ refused ([deformation/FEATURE_FLAGS.md](deformation/FEATURE_FLAGS.md)). Producti
   `rig_tool.py measure` measures engine positions with the generator's unchanged C10 function.
 - `c10-mirror.ts` — the C10 measures in TypeScript, for iteration; Blender stays the authority.
 - `correctives/` — `tension-relax2.ts` and `contact2.ts` (2.0.0, the default stack since Part IV), `tension-relax.ts`
-  and `contact.ts` (1.0.0, selectable), `joint-volume.ts` (opt-in), `pose-space.ts` (with `rbf.ts`); versioned, with
-  diagnostics.
+  and `contact.ts` (1.0.0, selectable), `contact3.ts`, `contact4.ts` and `tension-relax3.ts` (experimental, by version
+  only), `joint-volume.ts` (opt-in), `pose-space.ts` (with `rbf.ts`); versioned, with diagnostics.
 - `support.ts` — rig hierarchy, MakeHuman bone names and the measured body range; a corrective that cannot run on a
   body is refused (`assertSupported` in `deform.ts`).
 - `deform.ts` (one pose through skinning and the corrective stack), `run.ts` (runs and the result store under
