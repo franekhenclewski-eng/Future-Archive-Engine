@@ -46,11 +46,13 @@ bind ──skinning──▶ skinned ──tension-relax──▶ ──skin-con
 | id | version | in `DEFAULT_CORRECTIVES` | file | what it corrects |
 | --- | --- | --- | --- | --- |
 | `tension-relax` | 2.0.0 | yes, first | `correctives/tension-relax2.ts` | over-stretched and crushed skin at the hip and lower spine; no yes-or-no decision |
-| `skin-contact` | 2.0.0 | yes, second | `correctives/contact2.ts` | skin pushed through skin between body parts; pairs inside one hand ignored; no yes-or-no decision, but not continuous on deep sliding contact ([TEMPORAL.md](TEMPORAL.md) §8.9) |
+| `skin-contact` | 2.0.0 | yes, second | `correctives/contact2.ts` | skin pushed through skin between body parts; pairs inside one hand ignored; no yes-or-no decision, but not continuous on deep sliding contact ([TEMPORAL.md](TEMPORAL.md) §8.9). No head rule: it can move head vertices (below, "What does not hold") |
+| `skin-contact` | 2.1.0 | no (EXPERIMENTAL, opt-in by version only) | `correctives/contact2.ts` | 2.0.0 with head vertices pinned (they never test and never move; head triangles stay partners); same options; 2.0.0's bits wherever 2.0.0 moves no head vertex ([TEMPORAL.md](TEMPORAL.md) §10.13) |
 | `tension-relax` | 1.0.0 | no (selectable) | `correctives/tension-relax.ts` | as 2.0.0, with a guard that switches (Part III default) |
 | `skin-contact` | 1.0.0 | no (selectable) | `correctives/contact.ts` | as 2.0.0, also inside one part (finger against finger), with accept/reject steps (Part III default) |
 | `skin-contact` | 3.0.0 | no (experimental) | `correctives/contact3.ts` | volumetric contact without iteration: continuous, but corrects far less ([TEMPORAL.md](TEMPORAL.md) §9.2) |
 | `skin-contact` | 4.0.0 | no (experimental) | `correctives/contact4.ts` | depth behind the partner segment's skinned surface, fixed three passes; no self-contact within a segment ([TEMPORAL.md](TEMPORAL.md) §10) |
+| `skin-contact` | 4.1.0 | no (EXPERIMENTAL, never default) | `correctives/contact4.ts` | 4.0.0 with the partner normal smoothed over `normalSweeps` rings (default 1; 0 is 4.0.0 bit for bit). With `tension-relax` 3.0.0 it passes the H1 criterion at every probed step, but leaves more pairs than 2.0.0 on every track and adds `sit` folds in C10 ([TEMPORAL.md](TEMPORAL.md) §10.11–10.12) |
 | `tension-relax` | 3.0.0 | no (experimental) | `correctives/tension-relax3.ts` | as 2.0.0, with a continuous projection count (no µm jump where an edge reaches its limit; [TEMPORAL.md](TEMPORAL.md) §10.2) |
 | `joint-volume` | 1.0.0 | no (opt-in) | `correctives/joint-volume.ts` | volume lost about a bent joint: shoulder, elbow, wrist, fingers, knee |
 | `pose-space` | 1.0.0 | no | `correctives/pose-space.ts` | a smooth approximation of the two solvers (1.0.0), interpolated from training poses |
@@ -654,6 +656,14 @@ corners, not by its dominant bone as 1.0.0 and C10 do; that difference is the li
 interpenetration of the generator's mesh therefore stays as skinning gives it. Reason and evidence:
 [TEMPORAL.md §8.5](TEMPORAL.md).
 
+**Head (Round G).** 2.0.0 has no head rule (see "What does not hold"). `skin-contact` 2.1.0, EXPERIMENTAL and selected
+by version only, is the same code with head vertices pinned: they never test (no need) and their spread is set to 0
+after the ring spread, so they do not move and have mobility 0 in the projection; head triangles still act as
+partners. Same options and defaults. Where 2.0.0 gives no head vertex a need or a spread, 2.1.0 performs the same
+operations in the same order and returns the same bits ([TEMPORAL.md §10.13](TEMPORAL.md)). The bench-05 `reach` pose
+with the new fold at `neck01` above is also the one C10 pose where 2.0.0 moves head vertices; whether 2.1.0 removes
+that fold was not measured.
+
 ### `joint-volume` 1.0.0 (opt-in, not in the default stack)
 
 Restores the patch volume a bent joint loses under skinning, joint by joint in the order shoulder, elbow, wrist,
@@ -696,6 +706,7 @@ Each line holds for one corrective, measured against that corrective's own input
 | `pose-space` | nothing beyond the interpolation itself: no guard | none |
 | every corrective | the same body, configuration, pose (and model) give the same positions in one build: no randomness, fixed iteration order | tested for `skin-contact` alone and for the default stack on the `sit` pose (`tests/deformation-c10.test.ts`, skipped without a rig export); not tested across machines |
 | `tension-relax`, `skin-contact` | no change in the bind pose: no strain and no new contact pair | test "a pose with no correctives is plain skinning, and the bind pose needs no correction" (synthetic rig) |
+| `tension-relax` (any version), `skin-contact` 2.1.0, 3.0.0, 4.0.0, 4.1.0 | no head vertex moves (`tension-relax`: only its own bones; 2.1.0: head vertices get no need and their spread is set to 0, so they are not moved and have mobility 0 in the projection; 3.0.0: head vertices do not test; 4.x: head vertices are not mobile, the head is a fixed partner) | always; tested with a forearm pressed into the head (`tests/deformation-head-boundary.test.ts`: `skin-contact` 2.1.0 alone and after `tension-relax` 2.0.0, 3.0.0, 4.0.0 and 4.1.0 alone, and 4.x after `tension-relax` 3.0.0), a test that fails when the 2.1.0, 3.0.0 or 4.x rule is removed. Not the default stack: see "What does not hold" |
 
 ### What does not hold
 
@@ -719,6 +730,20 @@ Each line holds for one corrective, measured against that corrective's own input
   vertices and splits clusters; `tension-relax`'s guard halves the mask by yes-or-no decisions. Two nearby poses can
   therefore get corrections that differ by a jump, however close the poses are. `pose-space` is smooth in its features (apart from
   a 180° driver rotation) but has no guard. Measured continuity: [TEMPORAL.md](TEMPORAL.md).
+- **`skin-contact` 2.0.0 (the default) and 1.0.0 have no head rule, so the default stack can move the head.** In each
+  iteration 2.0.0 gives a need to every vertex of both triangles of every new intersecting pair (not intersecting in
+  the bind pose, not inside one hand), whatever their body part, spreads it 3 rings and moves those vertices; the
+  projection then moves their neighbours. A vertex of the `head` part (neck, head, jaw, eyes, face bones) therefore
+  moves whenever a head triangle is in a new pair or a need spreads to it. Measured: a forearm pressed into the head
+  of the test fixture moves head vertices by 7.7, 12.6 and 21.3 mm at 5, 10 and 20 mm of overlap
+  (`tests/deformation-head-boundary.test.ts` pins this); on the C10 poses, one of 96 (bench-05-muscular-female
+  `reach`: 12 `neck01` vertices, 1.85 mm, the base of the neck against the upper torso); on the motion tracks, 0 mm on
+  every frame ([TEMPORAL.md](TEMPORAL.md) §10.13). 1.0.0 rejected every step on that fixture, so it moved nothing
+  there; it has no rule either. **Part V is unaffected**: the `character-detail` engine never consumes corrected
+  positions (it reads bone frames and Blender-exported head geometry; an architecture test enforces its imports), so
+  this affects only the deformation engine's own validation output. The opt-in `skin-contact` 2.1.0 is 2.0.0 with the
+  head pinned (bit-identical to 2.0.0 on 95 of the 96 C10 poses; the one that differs is the pose above). Making
+  2.1.0 the default is an owner decision, not made: it would change the default's output wherever 2.0.0 moves the head.
 - **It does not finish the job.** `skin-contact` may stop with pairs left (`stop` other than `'resolved'`,
   `pairsAfter` above 0); ADR-022 records finger-on-finger pairs left in every pose. `tension-relax` acts only at the
   bones in `bones`. `pose-space` acts only on its regions' vertices.

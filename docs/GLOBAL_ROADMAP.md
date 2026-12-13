@@ -291,8 +291,9 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   - Part V: the cause of H1 on animation measured (the default contact corrective is continuous but its iterated pair
     search amplifies the skin's motion up to 35×); an experimental volumetric `skin-contact` 3.0.0 is continuous but
     corrects far less (C10 mirror 337 of 384) and is not the default; H1 stays FAIL for the default stack. A tested
-    boundary keeps every corrective out of the head region the new opt-in `character-detail` engine works on
-    ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §9, [character-detail/README.md](character-detail/README.md)).
+    boundary keeps corrected positions out of the new opt-in `character-detail` engine's input (it reads none; the
+    default `skin-contact` 2.0.0 can move head vertices, the opt-in 2.1.0 pins them; [deformation/TEMPORAL.md](deformation/TEMPORAL.md)
+    §9 and §10.13, [character-detail/README.md](character-detail/README.md)).
     Part VI: planned.
   - **Physics is disabled by default.** The garment mode defaults to `disabled`, and production use is refused while
     `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false (`src/engines/physics/garment/modes.ts`). No production stage

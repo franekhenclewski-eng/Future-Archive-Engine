@@ -9,8 +9,9 @@ output contract. Part IV removed the yes-or-no decisions from the default correc
 [TEMPORAL.md §8.9](../deformation/TEMPORAL.md)), added an opt-in joint-volume corrective and checks that refuse a body the engine was not measured on. Part V measured
 the cause (the default `skin-contact` is continuous, but its iterated pair search amplifies the skin's motion up to 35×),
 added an experimental volumetric `skin-contact` 3.0.0 without iteration (not the default: C10 337 of 384) and pure
-temporal probes, and set the boundary that keeps every corrective out of the head region the `character-detail`
-engine works on ([TEMPORAL.md §9](../deformation/TEMPORAL.md), [ADR-028](../deformation/adr/ADR-028-volumetric-contact-and-safe-boundary.md)). Full
+temporal probes, and set the boundary that keeps corrected positions out of the `character-detail` engine's input
+(it reads none; the default `skin-contact` 2.0.0 can move head vertices, the opt-in 2.1.0 pins them,
+[TEMPORAL.md §10.13](../deformation/TEMPORAL.md)) ([TEMPORAL.md §9](../deformation/TEMPORAL.md), [ADR-028](../deformation/adr/ADR-028-volumetric-contact-and-safe-boundary.md)). Full
 documentation: [docs/deformation/README.md](../deformation/README.md).
 
 **Status.** Opt-in. No production stage calls it; it is registered in `src/pipeline/engines.ts` with
@@ -38,6 +39,8 @@ own output is unchanged and still fails it; the engine's corrected positions are
 | `tensionRelax2`, `DEFAULT_TENSION_RELAX2`, `neighbourhoodLimits` | corrective `tension-relax` 2.0.0 (default): fixed neighbourhood limits and a mask-weighted projection, no guard rounds |
 | `resolveContacts2`, `DEFAULT_CONTACT2`, `trianglePenetrationDepth` | corrective `skin-contact` 2.0.0 (default): one guard, Gauss-Seidel projection, post-guard; hands ignored |
 | `resolveContacts3`, `prepareContact3`, `DEFAULT_CONTACT3`, `CONTACT3_SEGMENTS`, `CONTACT3_VERSION` and types | corrective `skin-contact` 3.0.0, experimental, selected by version only: volumetric segment profiles, a fixed two passes, no find–push iteration |
+| `resolveContacts4`, `prepareContact4`, `surfaceField`, `closestPointOnTriangle`, `contact4Segment`, `DEFAULT_CONTACT4`, `CONTACT4_VERSION`, `DEFAULT_CONTACT41`, `CONTACT41_VERSION`, `CONTACT41_MAX_NORMAL_SWEEPS`, `contact4NormalSweeps` and types | correctives `skin-contact` 4.0.0 and 4.1.0, experimental, selected by version only: depth behind the partner segment's skinned surface, a fixed three passes; 4.1.0 adds `normalSweeps` (smoothed partner normals; 0 gives 4.0.0's bits) ([TEMPORAL.md](../deformation/TEMPORAL.md) §10) |
+| `tensionRelax3`, `DEFAULT_TENSION_RELAX3`, `TENSION_RELAX3_VERSION`, `tensionRelaxCore` | corrective `tension-relax` 3.0.0, experimental: 2.0.0 with a continuous projection count; the shared core 2.0.0 also runs through |
 | `correctiveSpecFromArg` | `id` or `id@version` from a command line to a corrective spec; unknown ids and versions refused |
 | `correctionAt`, `deformTrack`, `bisectStep`, `subStepPath`, `correctionGain`, `vertexDistance`, `maxVertexDelta`, `regionCorrection`, `partMask`, `summariseSteps`, `TEMPORAL_PROBE_VERSION` | temporal probes (`temporal-probe.ts`): pure functions of the poses they are given, no state |
 | `tensionRelax`, `DEFAULT_TENSION_RELAX`, `resolveContacts`, `DEFAULT_CONTACT` | the 1.0.0 correctives, kept selectable by version for comparison ([TEMPORAL.md](../deformation/TEMPORAL.md)) |
@@ -88,14 +91,20 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   plain skinning without correctives and zero correction in the bind pose, and the pose-space model (reproduces its
   training correction, survives a file round trip bit-equal, bad files refused, model content in the fingerprint);
   synthetic geometry, no output needed.
-- `tests/deformation-temporal.test.ts` (4): the default stack ids, versions and options; on a pressed-sheet fixture
+- `tests/deformation-temporal.test.ts` (6): the default stack ids, versions and options; on a pressed-sheet fixture
   the largest per-step change of `skin-contact` 2.0.0 falls as the sampling gets finer while 1.0.0 keeps a jump, and
-  the same for `tension-relax` on a hinge fixture; v2 correctives are bit-for-bit repeatable.
-- `tests/deformation-contact3.test.ts` and `tests/deformation-contact4.test.ts` (shared thigh fixture
-  `tests/deformation-thigh-fixture.ts`): the experimental `skin-contact` 3.0.0 and 4.0.0 and `tension-relax` 3.0.0 —
-  registration (not in the default stack), continuity under halving steps, bounded gain, no hidden state, the head
-  never moved; `tension-relax` 2.0.0's output pinned to the bits before the `tensionRelaxCore` refactor; the H1
-  criterion helpers.
+  the same for `tension-relax` on a hinge fixture; v2 correctives are bit-for-bit repeatable and pinned to recorded
+  hashes; `skin-contact` 2.1.0's pinned code path gives 2.0.0's recorded hash and sweep on the pressed sheets.
+- `tests/deformation-contact3.test.ts` (9) and `tests/deformation-contact4.test.ts` (20) (shared thigh fixture
+  `tests/deformation-thigh-fixture.ts`): the experimental `skin-contact` 3.0.0, 4.0.0 and 4.1.0 and `tension-relax`
+  3.0.0 — registration (not in the default stack), continuity under halving steps, bounded gain, no hidden state;
+  4.1.0's defaults, its refusals of bad `normalSweeps` values, its output with `normalSweeps` 0 pinned to 4.0.0's bits;
+  `tension-relax` 2.0.0's output pinned to the bits before the `tensionRelaxCore` refactor; the H1 criterion helpers.
+- `tests/deformation-head-boundary.test.ts` (8; fixture `tests/deformation-head-fixture.ts`, a forearm tube pressed
+  into a head tube): `skin-contact` 2.1.0, 3.0.0, 4.0.0 and 4.1.0, alone and after `tension-relax` (2.0.0 for 2.1.0,
+  3.0.0 for 4.x), move no head vertex while the forearm is within reach; the default `skin-contact` 2.0.0 does move
+  head vertices there (pinned as a known limitation, and shown to fail the 2.1.0 assertion); 2.1.0 is registered by
+  version only, still pushes the forearm, and gives 2.0.0's bits on the thigh fixture alone and in the default stack.
 - `tests/deformation-joint-volume.test.ts` (7): registration (not in the default stack), patches and refusals, no
   change at bind pose or under rigid motion, collapse restored toward the target, `loss` leaves gains alone, no
   jump at the deadband, the per-vertex offset bound.
@@ -109,6 +118,22 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
 
 ## Changelog
 
+- 0.4.0, contract 1.4.0 — Stage III Rounds F and G (additive; the engine version stays 0.4.0 because it is hashed into
+  every configuration fingerprint, and no existing configuration changes: a test pins the default's fingerprint). Round G:
+  experimental corrective `skin-contact` 2.1.0, by version only and never the default: 2.0.0 with head vertices
+  pinned (never test, never move), 2.0.0's bits wherever 2.0.0 moves no head vertex (95 of 96 C10 poses). It answers
+  the measured finding that the default 2.0.0 moves head vertices when a limb or the torso reaches the head (1.85 mm
+  on one of 96 C10 poses, 7.7–21.3 mm on the head fixture); Part V is unaffected (it reads no corrected positions);
+  making 2.1.0 the default is an owner decision ([TEMPORAL.md §10.13](../deformation/TEMPORAL.md)). Round F:
+  experimental corrective `skin-contact` 4.1.0, by version only
+  and never the default: 4.0.0 plus `normalSweeps` (smoothed partner normals; 0 gives 4.0.0's bits), Round C's
+  measurement committed as code. With `tension-relax` 3.0.0 in front it passes the H1 criterion at every probed step
+  and is less effective than the default; one bounded attempt found no stack that passes H1 and is as effective as the
+  default. `DEFAULT_CORRECTIVES`, its output and 4.0.0's and `tension-relax` 3.0.0's outputs unchanged. The head rule
+  is now tested on a fixture that can fail (`skin-contact` 2.0.0 has none). Corrections to §10 of TEMPORAL.md (test
+  counts, what the bit-identity comparison covered, cost ratios)
+  ([TEMPORAL.md §10.12](../deformation/TEMPORAL.md), [ADR-028](../deformation/adr/ADR-028-volumetric-contact-and-safe-boundary.md)
+  Round F amendment).
 - 0.4.0 — Stage III Round A (contract 1.3.0, additive): experimental correctives `skin-contact` 4.0.0 (depth behind
   the partner segment's skinned surface, three fixed passes) and `tension-relax` 3.0.0 (continuous projection count),
   by version only; `DEFAULT_CORRECTIVES` unchanged and its output bit-identical (`tension-relax2.ts` now shares

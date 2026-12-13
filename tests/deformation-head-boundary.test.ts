@@ -1,0 +1,133 @@
+/**
+ * The head and the skin-contact correctives (the Part V safe boundary, docs/deformation/TEMPORAL.md §9.4 and §10.7).
+ *
+ * The fixture (tests/deformation-head-fixture.ts) presses a forearm into the head, so the head triangles are within
+ * contact reach of a moving partner. 3.0.0 and 4.x exclude head vertices by rule (3.0.0: head vertices never test;
+ * 4.x: head vertices are not mobile, the head is only a fixed partner); with either rule removed the head moves on
+ * this fixture at 0–20 mm of overlap (checked by mutation: 1.5–5.9 mm without 4.x's rule, 20.4–37.3 mm without
+ * 3.0.0's), so these tests can fail. 2.0.0 has no such rule: it pushes both triangles of every new intersecting pair,
+ * head or not, and moves head vertices here. That is pinned as a known limitation of the default stack. Its head
+ * region measures 0 mm on the motion tracks and the C10 poses measured so far only because no new intersecting pair
+ * reaches a head triangle there (docs/deformation/TEMPORAL.md §10.7). skin-contact 2.1.0 (opt-in, never the default) is
+ * 2.0.0 with the head pinned as in 4.x; it is tested here to keep the head at 0 mm where 2.0.0 moves it, and to give
+ * 2.0.0's bits wherever 2.0.0 moves no head vertex (the thigh fixture of the 2.0.0/3.0.0/4.x tests).
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  CORRECTIVE_VERSIONS,
+  configFingerprint,
+  correctionAt,
+  correctiveSpecFromArg,
+  deformPose,
+  deformationConfig,
+  partMask,
+  prepareBody,
+  regionCorrection,
+} from '../src/engines/deformation/index.js';
+import { forearmIn, headForearmBody } from './deformation-head-fixture.js';
+import { legsIn, thighBody } from './deformation-thigh-fixture.js';
+
+const prepared = prepareBody(headForearmBody());
+const head = partMask(prepared, ['head']);
+const forearm = Uint8Array.from(prepared.body.labels, (l) => (l === 'lowerarm01.L' ? 1 : 0));
+const contact = (version: string, before: { id: string; version: string }[] = []) => deformationConfig({ correctives: [...before, { id: 'skin-contact', version }] });
+const headMax = (version: string, mm: number, before: { id: string; version: string }[] = []): number =>
+  regionCorrection(correctionAt(prepared, contact(version, before), forearmIn(mm)).correction, head).max;
+const TR2 = [{ id: 'tension-relax', version: '2.0.0' }];
+
+describe('the head under skin contact, with a forearm pressed into it', () => {
+  it('the forearm is within reach: 4.x corrects it, and the skinned tubes intersect', () => {
+    for (const version of ['4.0.0', '4.1.0']) {
+      for (const mm of [5, 10]) {
+        const s = correctionAt(prepared, contact(version), forearmIn(mm));
+        // measured: 4.1–4.7 mm on the forearm at 5 and 10 mm (2.5–4.7 mm over 0–20 mm; its edge guard holds the rest)
+        expect(regionCorrection(s.correction, forearm).max).toBeGreaterThan(0.002);
+        const detail = s.correctives[0].detail as { pairsBefore: number };
+        expect(detail.pairsBefore).toBeGreaterThan(30);
+      }
+    }
+  });
+
+  it('skin-contact 3.0.0, 4.0.0 and 4.1.0 never move a head vertex', () => {
+    for (const version of ['3.0.0', '4.0.0', '4.1.0']) for (const mm of [0, 5, 10, 20]) expect(regionCorrection(correctionAt(prepared, contact(version), forearmIn(mm)).correction, head).max).toBe(0);
+  });
+
+  it('nor after tension-relax 3.0.0 (the stacks S4 and S4n1), nor with two partner-normal sweeps', () => {
+    const tr3 = [{ id: 'tension-relax', version: '3.0.0' }];
+    for (const version of ['4.0.0', '4.1.0']) for (const mm of [5, 10]) expect(regionCorrection(correctionAt(prepared, contact(version, tr3), forearmIn(mm)).correction, head).max).toBe(0);
+    const n2 = deformationConfig({ correctives: [{ id: 'skin-contact', version: '4.1.0', options: { normalSweeps: 2 } }] });
+    expect(regionCorrection(correctionAt(prepared, n2, forearmIn(10)).correction, head).max).toBe(0);
+  });
+
+  it('skin-contact 2.0.0 (the default stack) has no head rule: it moves head vertices here (known limitation)', () => {
+    // measured: 7.7 mm at 5 mm of overlap, 12.6 mm at 10 mm
+    for (const mm of [5, 10]) expect(headMax('2.0.0', mm)).toBeGreaterThan(0.005);
+  });
+});
+
+describe('skin-contact 2.1.0: 2.0.0 with the head pinned (experimental, opt-in)', () => {
+  it('is registered as an explicit version only; the default stack keeps skin-contact 2.0.0', () => {
+    expect(Object.keys(CORRECTIVE_VERSIONS['skin-contact'])).toContain('2.1.0');
+    expect(deformationConfig({}).correctives.map((c) => `${c.id}@${c.version}`)).toEqual(['tension-relax@2.0.0', 'skin-contact@2.0.0']);
+    expect(correctiveSpecFromArg('skin-contact').version).toBe('2.0.0');
+  });
+
+  it('adding the experimental versions (2.1.0, 4.1.0) changes no existing configuration fingerprint', () => {
+    // values of f4f8f9c (engine 0.4.0, before Rounds F and G). The engine version is hashed into every configuration
+    // fingerprint, so it stays 0.4.0: the additions are new corrective versions with fingerprints of their own.
+    expect({
+      default: configFingerprint(deformationConfig({})),
+      s40: configFingerprint(deformationConfig({ correctives: [{ id: 'skin-contact', version: '4.0.0' }] })),
+      none: configFingerprint(deformationConfig({ correctives: [] })),
+    }).toEqual({ default: 'bf2700e3b33ebc3ed21bc8a5', s40: '483fd8143b8fa167b3dcf5b9', none: '1f7de092776f8d076b894192' });
+    expect(configFingerprint(contact('2.1.0'))).not.toBe(configFingerprint(contact('2.0.0')));
+  });
+
+  it('never moves a head vertex, alone or after tension-relax 2.0.0 (the default stack with 2.1.0); 2.0.0 fails the same assertion', () => {
+    for (const mm of [0, 5, 10, 20]) {
+      expect(headMax('2.1.0', mm)).toBe(0);
+      expect(headMax('2.1.0', mm, TR2)).toBe(0);
+    }
+    // the same assertion on 2.0.0 (no pin) fails: its head moves at 5, 10 and 20 mm, alone and in the default stack
+    for (const mm of [5, 10, 20]) {
+      expect(headMax('2.0.0', mm)).toBeGreaterThan(0.005);
+      expect(headMax('2.0.0', mm, TR2)).toBeGreaterThan(0.005);
+    }
+  });
+
+  it('still pushes the forearm (only the forearm side of a head pair moves)', () => {
+    // measured (forearm, pairs before → after): 5.22 mm, 37 → 28 at 5 mm; 7.64 mm, 54 → 60 at 10 mm; 15.31 mm, 80 → 80
+    // at 20 mm. 2.0.0, which also moves the head: 5.26 mm, 37 → 12; 9.84 mm, 54 → 12; 14.14 mm, 80 → 20. Pinning the
+    // head leaves more pairs here (as 4.0.0 does: 37 → 45, 54 → 52, 80 → 80); see TEMPORAL.md §10.13.
+    for (const mm of [5, 10, 20]) expect(regionCorrection(correctionAt(prepared, contact('2.1.0'), forearmIn(mm)).correction, forearm).max).toBeGreaterThan(0.004);
+  });
+
+  it("gives 2.0.0's bits where 2.0.0 moves no head vertex: the thigh fixture (with its head triangle), alone and in the default stack", () => {
+    const thighs = prepareBody(thighBody());
+    const thighHead = partMask(thighs, ['head']);
+    expect(thighHead.some((x) => x === 1)).toBe(true);
+    const stack = (version: string) => deformationConfig({ correctives: [...TR2, { id: 'skin-contact', version }] });
+    let corrected = 0;
+    for (const deg of [0, 3, 6, 7, 7.5, 8, 9]) {
+      for (const [a, b] of [
+        [contact('2.0.0'), contact('2.1.0')],
+        [stack('2.0.0'), stack('2.1.0')],
+      ]) {
+        const pa = deformPose(thighs, a, { name: 'x', boneMatrices: legsIn(deg) }).positions;
+        const pb = deformPose(thighs, b, { name: 'x', boneMatrices: legsIn(deg) }).positions;
+        expect(Buffer.from(pb.buffer, pb.byteOffset, pb.byteLength).equals(Buffer.from(pa.buffer, pa.byteOffset, pa.byteLength))).toBe(true);
+      }
+      const c = correctionAt(thighs, contact('2.0.0'), legsIn(deg));
+      expect(regionCorrection(c.correction, thighHead).max).toBe(0);
+      if (
+        regionCorrection(
+          c.correction,
+          Uint8Array.from(thighHead, (x) => 1 - x),
+        ).max > 0.001
+      )
+        corrected++;
+    }
+    // the comparison is not vacuous: 2.0.0 moves the thighs by more than 1 mm at several of these angles
+    expect(corrected).toBeGreaterThanOrEqual(3);
+  });
+});

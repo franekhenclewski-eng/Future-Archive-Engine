@@ -21,7 +21,11 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
 - Deformation engine 0.3.0 (contract 1.2.0, additive): experimental `skin-contact` 3.0.0 (continuous, bounded gain;
   not default: C10 337 of 384 in the mirror) and probe functions. **H1 is not solved for the default stack**; Part V
   establishes and tests a safe boundary instead (the detail engine never consumes corrected positions; no corrective
-  moves the head region). docs/deformation/TEMPORAL.md §9, ADR-028.
+  moves the head region). docs/deformation/TEMPORAL.md §9, ADR-028. *Rounds F and G (engine version still 0.4.0,
+  contract 1.4.0, additive):* experimental `skin-contact` 4.1.0 and 2.1.0, by version only. The head sentence above
+  was too broad: the default `skin-contact` 2.0.0 has no head rule and moves head vertices on one of 96 C10 poses
+  (1.85 mm); 2.1.0 is 2.0.0 with the head pinned. Part V is unaffected (it reads no corrected positions); the default
+  is unchanged and making 2.1.0 the default is an owner decision. TEMPORAL.md §10.12–10.13.
 - Adversarial review before the commit (three reviewers, three verifiers; 21 findings, 17 confirmed and fixed, 4
   already fixed; ADR-032, Review). Hair: L1 clumps resolved against the head after resampling (render data
   before: 86 of 74 800 points inside, worst 3.9 mm; after: 0 in the test, the renders were not redone); curl turns from the helix pitch; groom and dynamics content keys from every

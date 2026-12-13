@@ -55,7 +55,7 @@ export { SKINNING_VERSION, bodyIdentity, configFingerprint, poseFingerprint, top
 export { TENSION_RELAX_ID, TENSION_RELAX_VERSION, DEFAULT_TENSION_RELAX, tensionRelax, vertexStrain, type TensionRelaxOptions, type TensionRelaxResult } from './correctives/tension-relax.js';
 export { CONTACT_ID, CONTACT_VERSION, DEFAULT_CONTACT, resolveContacts, type ContactOptions, type ContactResult, type ContactStep } from './correctives/contact.js';
 export { TENSION_RELAX2_VERSION, DEFAULT_TENSION_RELAX2, tensionRelax2, neighbourhoodLimits, type TensionRelax2Options, type TensionRelax2Result } from './correctives/tension-relax2.js';
-export { CONTACT2_VERSION, DEFAULT_CONTACT2, resolveContacts2, trianglePenetrationDepth, type Contact2Options, type Contact2Result } from './correctives/contact2.js';
+export { CONTACT2_VERSION, CONTACT21_VERSION, DEFAULT_CONTACT2, resolveContacts2, trianglePenetrationDepth, type Contact2Options, type Contact2Result } from './correctives/contact2.js';
 export {
   CONTACT3_SEGMENTS,
   CONTACT3_VERSION,
@@ -73,14 +73,19 @@ export { TENSION_RELAX3_VERSION, DEFAULT_TENSION_RELAX3, tensionRelax3, type Ten
 export { tensionRelaxCore } from './correctives/tension-relax2.js';
 export {
   CONTACT4_VERSION,
+  CONTACT41_VERSION,
+  CONTACT41_MAX_NORMAL_SWEEPS,
   DEFAULT_CONTACT4,
+  DEFAULT_CONTACT41,
   closestPointOnTriangle,
+  contact4NormalSweeps,
   contact4Segment,
   prepareContact4,
   resolveContacts4,
   surfaceField,
   type Contact4Body,
   type Contact4Options,
+  type Contact41Options,
   type Contact4Prepared,
   type Contact4Result,
   type SurfaceField,

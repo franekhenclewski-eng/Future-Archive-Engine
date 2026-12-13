@@ -2,7 +2,9 @@
 
 **Status.** Accepted for the deformation engine (experimental, opt-in by version; the validation default stack is
 unchanged; the engine stays disabled by default and no production stage uses it). Stage III Part V. Amended in Round A
-(H1 criterion, `skin-contact` 4.0.0, `tension-relax` 3.0.0; [amendment](#amendment-round-a-an-h1-criterion-surface-contact-400-and-tension-relax-300)).
+(H1 criterion, `skin-contact` 4.0.0, `tension-relax` 3.0.0; [amendment](#amendment-round-a-an-h1-criterion-surface-contact-400-and-tension-relax-300)),
+in Round F (`skin-contact` 4.1.0, corrections) and in Round G (the head under the default stack, `skin-contact` 2.1.0;
+[amendment](#amendment-round-g-the-head-under-the-default-stack-and-skin-contact-210)).
 
 ## Problem
 
@@ -62,6 +64,14 @@ Both 4 and 5, with 4 as an experiment, not a default.
   boundary holds for every stack in the registry: no corrective moves a vertex of the `head` part (neck, head, jaw,
   eyes, face bones), measured as exactly 0 mm on every frame of the three tracks for 2.0.0 and 3.0.0 and pinned by a
   unit test; and an architecture test checks that `src/engines/character-detail/` imports nothing that deforms.
+  *Corrected in Round F (amendment below):* the unit test could not fail (nothing reached its head triangle), and
+  `skin-contact` 2.0.0 has no head rule: a forearm pressed 5 mm into a head moves head vertices by 7.7 mm. The
+  "never moves the head" property holds for `tension-relax`, `skin-contact` 3.0.0 and 4.x (tested on a fixture that
+  fails without the rule), and for 2.0.0 only on frames where nothing presses into the head, which includes every
+  track frame measured. The boundary itself, that `character-detail` reads no corrected positions, is unaffected.
+  *Round G (amendment below):* the default also moves head vertices on one of 96 C10 poses (1.85 mm); the opt-in
+  `skin-contact` 2.1.0 is 2.0.0 with the head pinned. The precise sentence is now "no corrective reaches Part V's
+  input", not "no corrective moves the head".
 
 ## Reasons
 
@@ -83,7 +93,8 @@ Both 4 and 5, with 4 as an experiment, not a default.
 
 `docs/deformation/benchmarks/motion-track-part5.json` (tracks of both stacks on three bodies, bisection, sub-step paths,
 gains, C10 mirror tallies); `tests/deformation-contact3.test.ts` (registration, refusals, continuity over a sweep,
-bounded gain, bisection continuous, no hidden state, head region exactly 0 for 2.0.0 and 3.0.0) and the probe tests in
+bounded gain, bisection continuous, no hidden state, head region exactly 0 for 2.0.0 and 3.0.0, on a fixture where
+nothing reached the head; replaced in Round F by `tests/deformation-head-boundary.test.ts`) and the probe tests in
 the same file; [TEMPORAL.md](../TEMPORAL.md) §9.
 
 ## Limitations
@@ -156,8 +167,12 @@ filter, a warm start and fewer iterations of 2.0.0 stay ruled out for the reason
   C10 mirror 380; mean pairs 24.34, 1.73 and 128.79, above 2.0.0's on e2e-02.
 - The default stack's output is unchanged: `tension-relax` 2.0.0 now runs through a shared core with the hard count,
   compared bit for bit against the 5db5f42 code on 400 real-body poses (all identical) and pinned by a hash test.
-- Tests: `tests/deformation-contact4.test.ts` (16), the head test over every `skin-contact` version in
-  `tests/deformation-contact3.test.ts`.
+  *Corrected in Round F:* those 400 poses were all DQS (the schema default), not two skinning modes. Round F compared
+  the whole default stack with the 5db5f42 code over 303 real-body poses in each of linear, dual-quaternion and hybrid
+  (`hybridDefault` 0.5) skinning: all identical ([TEMPORAL.md](../TEMPORAL.md) §10.7).
+- Tests: `tests/deformation-contact4.test.ts` (15 at Round A; this line said 16 until Round F) and a head test over
+  `skin-contact` 2.0.0, 3.0.0 and 4.0.0 in `tests/deformation-contact3.test.ts`, on a fixture where nothing reached the
+  head, so it could not fail; Round F replaced it (below).
 - Round C, one bounded attempt at the crease ([TEMPORAL.md](../TEMPORAL.md) §10.11; session scripts, not committed):
   a 4.0.0 copy whose partner normal is the barycentric blend of corner vertex normals smoothed over one or two rings
   passes the H1 criterion at every probed step and on every track (largest relative gain 0.37), with
@@ -176,5 +191,108 @@ filter, a warm start and fewer iterations of 2.0.0 stay ruled out for the reason
   where a thigh presses into the torso and the torso folds on itself; neither 4.0.0 (no self-contact) nor a 2.0.0 pass
   after it (its gain) handles it continuously. After Round C the H1 part has a measured answer (a smoothed partner
   normal) and the open problem is effectiveness: a continuous corrective for the torso folds at the groin and belly.
-  Nothing from Round C is in the code.
+  Nothing from Round C is in the code. (Round F: its `normalSweeps` part now is, as `skin-contact` 4.1.0; below.)
 - Making any stack the default, and any production use, remain owner decisions.
+
+## Amendment (Round F): `skin-contact` 4.1.0 committed as an experiment; one effectiveness attempt; corrections
+
+**Status.** Accepted for the deformation engine as an experiment, opt-in by version, never the default. The validation
+default stack, its output, the engine's disabled-by-default state and every production default are unchanged. H1
+stays **FAIL** for every default stack.
+
+### Decision
+
+1. **`skin-contact` 4.1.0** (`correctives/contact4.ts`, `CONTACT41_VERSION`): 4.0.0 plus one option, `normalSweeps`
+   (default 1, whole numbers 0–16, others refused): the partner normal at the closest point is the barycentric blend of
+   the triangle's corner vertex normals, each smoothed over `normalSweeps` rings of neighbours. With 0 it is 4.0.0 bit
+   for bit. Round C's `selfSegments` option is not included (it made the residue larger). With
+   `tension-relax@3.0.0` in front it is the only committed stack that passes the H1 criterion at every probed step and
+   on every track (Round C's numbers, reproduced with the committed code and the real CLI: [TEMPORAL.md](../TEMPORAL.md)
+   §10.12); it is less effective than 2.0.0 and is therefore not recommended, only kept selectable as evidence.
+2. **The head rule is stated per version.** `tension-relax` (any version), `skin-contact` 3.0.0 and 4.x never move a
+   head vertex, tested on a fixture where a forearm is pressed into a head (`tests/deformation-head-boundary.test.ts`;
+   the test fails when either rule is removed). `skin-contact` 2.0.0, the default, has no head rule and moves head
+   vertices on that fixture (7.7 mm at 5 mm overlap), pinned as a known limitation; on the motion tracks measured so
+   far nothing presses into the head and the head region stays at 0 mm. Part V's boundary does not depend on this: the
+   `character-detail` engine reads no corrected positions.
+
+### Alternatives considered (the bounded effectiveness attempt)
+
+Under the rule of Round C (H1 at the probed steps and 3b on every track; mean track pairs no higher than 2.0.0's; C10
+mirror at least 379 with no new folded-face failure), 4.1.0 with more passes, a second `tension-relax` pass, a 2.0.0
+pass with one or two iterations, the edge guard off, a larger `mobileClearance` (0.006–0.015), with more passes, a
+smaller `clearanceCut`, a wider `sigma`, two normal sweeps and a wider `junctionCut` were screened or measured
+([TEMPORAL.md](../TEMPORAL.md) §10.12). None passed all criteria. The closest, `mobileClearance` 0.01, passes six of
+seven H1 steps, leaves fewer pairs than 2.0.0 on e2e-02 and e2e-03 (10.14 and 1.29 against 20.2 and 1.88) with C10 380
+and no new fold, and fails on e2e-01: relative gain 21.9 at frame 27 (groin torso skin) and 133.36 pairs against
+130.01 (forearm against upper arm at the elbow crease). Nothing from the attempt is committed.
+
+### Evidence
+
+`docs/deformation/benchmarks/motion-track-h1.json` (`roundF`); [TEMPORAL.md](../TEMPORAL.md) §10.7, §10.9, §10.12;
+`tests/deformation-contact4.test.ts` (20 tests), `tests/deformation-contact3.test.ts` (9),
+`tests/deformation-head-boundary.test.ts` (4; 9 after Round G). Cost, re-measured back to back in one process (indicative: 3 bodies ×
+6 C10 poses, DQS, median of 5 rounds whose spread is up to 1.5 ×): S4 0.92, S42 1.98, S4n1 0.97 and S4n2 0.96 × the
+default's time per pose; Round A's 4.3 and 6.6 × came from separate runs and are withdrawn (§10.9).
+
+### Consequences
+
+- Deformation engine version unchanged at 0.4.0 (it is hashed into every configuration fingerprint), contract 1.4.0
+  (additive: new corrective versions). The default's output, configuration fingerprint and pinned hashes are unchanged; 4.0.0's and `tension-relax` 3.0.0's outputs are unchanged.
+- The work left for H1 with effectiveness is now two located problems on e2e-01 (a continuous correction of the groin
+  torso skin under a deeper push, and contact across the elbow crease) on top of Round C's torso folds.
+- Making any stack the default, and any production use, remain owner decisions.
+
+## Amendment (Round G): the head under the default stack, and `skin-contact` 2.1.0
+
+**Status.** Accepted for the deformation engine as an experiment, opt-in by version, never the default. The validation
+default stack (`tension-relax@2.0.0` + `skin-contact@2.0.0`), its output and configuration fingerprint, the engine's
+disabled-by-default state and every production default are unchanged.
+
+### Problem
+
+The Part V safe boundary was written as "no corrective moves the head". Round F showed it is a rule only for
+`tension-relax`, `skin-contact` 3.0.0 and 4.x. `skin-contact` 2.0.0, the default, has no head rule: in each of its 8
+iterations it gives a need to every vertex of both triangles of every new intersecting pair (not intersecting in the
+bind pose, not inside one hand) whatever their body part, spreads it 3 rings, moves those vertices along their normals,
+and the projection moves their neighbours. A `head` vertex (neck, head, jaw, eyes, face bones) therefore moves whenever
+a head triangle is in a new pair or a need spreads to it. Measured ([TEMPORAL.md](../TEMPORAL.md) §10.13): 7.73, 12.59
+and 21.26 mm on the head fixture at 5, 10 and 20 mm of overlap; on the C10 poses (16 rig exports × 6, DQS) one of 96,
+bench-05-muscular-female `reach`, 12 `neck01` vertices, up to 1.85 mm (the base of the neck against the upper torso);
+0 mm on every frame of the three motion tracks.
+
+### Decision
+
+1. **The boundary is stated precisely.** Part V's `character-detail` engine never consumes corrected positions (it
+   reads bone frames from motion tracks and head geometry exported from Blender with the production skinning; an
+   architecture test enforces its imports). Part V's output is therefore unaffected by any corrective, the default
+   included. What 2.0.0's head movement affects is only the deformation engine's own validation output.
+2. **`skin-contact` 2.1.0** (`correctives/contact2.ts`, `CONTACT21_VERSION`; registered in `deform.ts`): 2.0.0's code
+   with the `head` part pinned as in 4.x: head vertices never test and their spread is set to 0 after the ring spread,
+   so they do not move and have mobility 0 in the projection; head triangles still act as partners. Same options and
+   defaults. Where 2.0.0 gives no head vertex a need or a spread, 2.1.0 performs the same operations in the same order
+   and returns the same bits: on the thigh fixture (0–9°, alone and after `tension-relax` 2.0.0), on the pressed-sheet
+   fixture of `tests/deformation-temporal.test.ts` (2.0.0's recorded hash) and on 95 of the 96 C10 poses; the one that
+   differs is bench-05 `reach` (largest difference 1.92 mm), where it keeps the head at 0 mm. On the head fixture it
+   keeps the head at 0 mm but leaves more pairs than 2.0.0 (only one side of a head pair moves), as 4.0.0 does there.
+3. **The default is not changed.** Making 2.1.0 the default would change the default's output wherever 2.0.0 moves the
+   head (one C10 pose measured), its configuration fingerprint and the recorded numbers of the default stack. That is
+   an owner decision; Round G did not make it.
+
+### Evidence
+
+`tests/deformation-head-boundary.test.ts` (9 tests): 2.1.0 registered by version only; the configuration fingerprints
+of the default stack, of 4.0.0 alone and of no correctives equal f4f8f9c's; head 0 mm for 2.1.0 alone and after
+`tension-relax` 2.0.0 at 0–20 mm, with the same assertion failing for 2.0.0; the forearm still pushed; 2.0.0's bits on
+the thigh fixture. Mutation: with the pin removed from the 2.1.0 registration the head test fails.
+`tests/deformation-temporal.test.ts` (6): 2.1.0's code path gives 2.0.0's recorded hash on the pressed sheets.
+`benchmarks/motion-track-h1.json` (`roundG`).
+
+### Consequences
+
+- Deformation engine version unchanged at 0.4.0, contract 1.4.0 (additive). No existing configuration fingerprint
+  changes (pinned by a test).
+- Until an owner decision: `tension-relax` (any version) and `skin-contact` 2.1.0, 3.0.0, 4.0.0 and 4.1.0 never move a
+  head vertex (by rule; for these `skin-contact` versions tested on a fixture that fails without the rule;
+  `tension-relax` moves only vertices whose dominant bone is in its `bones` option, hip and lower spine by default); `skin-contact` 2.0.0 (the default) and 1.0.0
+  have no head rule; Part V is unaffected either way.

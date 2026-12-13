@@ -47,11 +47,21 @@
  * guarantee that the result never has more intersecting pairs than the input and never a newly folded face: the guard
  * limits those smoothly instead of refusing a step, and both are measured and reported
  * (`pairsBefore`, `pairsAfter`, `newFolds`). It is a visual approximation of soft-tissue contact, not a simulation.
+ *
+ * 2.0.0 has no head rule: it pushes both triangles of every new intersecting pair, so a limb pressed into the head
+ * moves head vertices (docs/deformation/TEMPORAL.md §10.13). Version 2.1.0 (opt-in, selected by version only; the
+ * default stack keeps 2.0.0) is this code with the head pinned as in 3.0.0 and 4.x: a vertex whose dominant bone's body
+ * part is `head` (neck, head, jaw, eyes, face bones; `partOfBone`) never tests, so it gets no need, and never moves
+ * (its spread is 0 after the ring spread, so it is not a moving vertex and has mobility 0 in the projection); head
+ * triangles still act as partners, so the other side of a head pair is pushed out. Wherever 2.0.0 gives no head vertex
+ * a need or a spread, 2.1.0 runs the same operations in the same order and returns the same bits.
  */
 import { selfIntersectingPairs } from '../tri-intersect.js';
 import type { BodyPart, MeshTopology } from '../topology.js';
 
 export const CONTACT2_VERSION = '2.0.0';
+/** 2.0.0 with head vertices pinned (header); experimental, opt-in by version only */
+export const CONTACT21_VERSION = '2.1.0';
 
 export interface Contact2Options {
   /** clearance a pushed vertex ends at, m */
@@ -285,6 +295,8 @@ export function resolveContacts2(
   parts: readonly BodyPart[],
   bindPairs: ReadonlySet<string>,
   o: Contact2Options,
+  /** per vertex, 1 where it never tests and never moves (2.1.0: the `head` part); omitted: none (2.0.0) */
+  pinned?: ArrayLike<number>,
 ): Contact2Result {
   const nv = topo.vertexCount;
   const tris = topo.tris;
@@ -415,6 +427,7 @@ export function resolveContacts2(
         const o0 = tris[other * 3] * 3;
         for (let c = 0; c < 3; c++) {
           const v = tris[t * 3 + c];
+          if (pinned && pinned[v]) continue;
           const s = (X[v * 3] - X[o0]) * mx + (X[v * 3 + 1] - X[o0 + 1]) * my + (X[v * 3 + 2] - X[o0 + 2]) * mz;
           const pen = o.margin - s;
           if (!(pen > 0)) continue;
@@ -436,6 +449,7 @@ export function resolveContacts2(
       }
       spread = next;
     }
+    if (pinned) for (let v = 0; v < nv; v++) if (pinned[v]) spread[v] = 0;
     const moving: number[] = [];
     for (let v = 0; v < nv; v++) if (spread[v] > 0) moving.push(v);
     const lambda = new Float64Array(nv).fill(1);
