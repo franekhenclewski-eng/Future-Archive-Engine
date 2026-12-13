@@ -151,15 +151,17 @@ function restShoulders(h: HeadContext): H.Capsule[] {
 }
 
 /**
- * The hood: from the head surface (collision 1.2.0: the clearance kept at the real head skin and hair roots, the collar
- * resting on the rest shoulders and the neck), or the 1.0.0 analytic ellipsoid hood.
+ * The hood: from the head surface (collision 1.2.0: over the neck and the --body torso, the clearance kept at the real
+ * head skin and hair roots, the collar resting on the rest shoulders and the neck), or the 1.0.0 analytic ellipsoid hood.
  */
 function hoodOf(h: HeadContext, kind: string): H.EquipmentContainer {
   const front = h.scalp.landmarks.browFrontY;
   if (kind === 'ellipsoid') return H.hoodContainer(h.cols.ellipsoid, front);
   if (kind !== 'surface') throw new Error(`detail: --hood ${kind}: surface or ellipsoid`);
   const points = Float64Array.from([...headSkinPoints(h), ...h.scalp.positions]);
-  return H.hoodContainerFromSurface(h.cols.surface, front, { points, body: [...restShoulders(h), ...(h.cols.neck ? [h.cols.neck] : [])] });
+  // over the neck and, with --body, the torso (the hood lies on them instead of cutting into them); the clearance at
+  // the real skin and roots; the collar resting on the rest shoulders and the neck
+  return H.hoodContainerFromSurface(h.cols.surface, front, { points, body: [...restShoulders(h), ...(h.cols.neck ? [h.cols.neck] : [])], over: h.solids });
 }
 
 /** Head skin points (not the neck) for the clearance of a container to the head. */
@@ -216,6 +218,7 @@ export function hairExport(c: HairCliContext): void {
     const over: Record<string, number> = {};
     if (c.options.get('guides')) over.guides = Number(c.options.get('guides'));
     if (c.options.get('children')) over.childrenPerGuide = Number(c.options.get('children'));
+    if (c.options.get('thickness')) over.thickness = Number(c.options.get('thickness'));
     const groom = H.growGroom(H.groomPreset(style, over), { scalp: h.scalp, head: h.cols.surface, colliders: h.solids });
     const binding = H.bindChildren(groom);
     let guides = groom.strands.positions;
@@ -389,10 +392,15 @@ export async function hairColour(c: HairCliContext): Promise<void> {
     const l0 = path.join(dir, `${base}-L0-${view}.png`),
       bald = path.join(dir, `none-${view}.png`);
     if (!fs.existsSync(l0) || !fs.existsSync(bald)) continue;
-    const r = H.lodColour(await readRgb(bald, { alpha: 'drop' }), await readRgb(l0, { alpha: 'drop' }), await readRgb(path.join(dir, f), { alpha: 'drop' }));
-    rows.push(round(H.lodColourRecord(base, level, view, r)) as H.LodColourRecord);
+    const [ib, i0, il] = [await readRgb(bald, { alpha: 'drop' }), await readRgb(l0, { alpha: 'drop' }), await readRgb(path.join(dir, f), { alpha: 'drop' })];
+    const r = H.lodColour(ib, i0, il);
+    // 1.1.0: the lightness distribution (lodColour compares means only) and the silhouette against L0
+    const dist = H.lodLightness(ib, i0, il);
+    const sil = H.silhouetteIoU(ib, i0, il);
+    rows.push(round({ ...H.lodColourRecord(base, level, view, r), distribution: dist, silhouette: sil }) as H.LodColourRecord);
     console.log(
-      `${base.padEnd(14)} ${level.padEnd(6)} ${view.padEnd(5)} ΔE ${r.deltaE.toFixed(2).padStart(5)}  L* ${r.lightness[0].toFixed(1)} → ${r.lightness[1].toFixed(1)}  ratio ${r.ratio.map((x) => x.toFixed(3)).join(' ')}  (${r.pixels} px)`,
+      `${base.padEnd(14)} ${level.padEnd(6)} ${view.padEnd(5)} ΔE ${r.deltaE.toFixed(2).padStart(5)}  L* ${r.lightness[0].toFixed(1)} → ${r.lightness[1].toFixed(1)}  ratio ${r.ratio.map((x) => x.toFixed(3)).join(' ')}  (${r.pixels} px)` +
+        `  W1 ${dist.quantileDistance.toFixed(2)}  spread ${dist.spread.map((x) => x.toFixed(1)).join(' → ')}  local ${dist.localContrast.map((x) => x.toFixed(2)).join(' → ')}  IoU ${sil.iou.toFixed(3)}`,
     );
   }
   const write = c.options.get('write');

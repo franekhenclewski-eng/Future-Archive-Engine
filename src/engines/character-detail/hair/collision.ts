@@ -16,8 +16,8 @@
  * - helmet container: ellipsoid through the inner surface of the exported Eq_helmet_shell (vertices whose normal
  *   points towards the head), open below the shell's lowest point (helmetContainerFromShell);
  * - hood container (hoodContainerFromSurface, 1.1.0): the radial head surface grown by HOOD_CLEARANCE (estimate) and
- *   closed over its hollows, continued straight down below the head to the collar, open at the face and below the
- *   collar: never tighter than the head. hoodContainer (1.0.0, the analytic fallback) is the head ellipsoid grown by the
+ *   closed over its hollows, continued straight down below the head to the collar (1.2.0: and over the torso it is
+ *   given, the clearance outside it), open at the face and below the collar: never tighter than the head. hoodContainer (1.0.0, the analytic fallback) is the head ellipsoid grown by the
  *   clearance; it is tighter than the head where the skin stands out of the ellipsoid and closes under the chin, so
  *   it pulled hanging hair up into a bob. Measured on e2e-01 (head skin points against the container): ellipsoid hood
  *   min clearance −30.7 mm, 162 of 2028 points outside; surface hood +28.8 mm, none of 2014 outside.
@@ -31,8 +31,8 @@ import type { Collider, RigidFrame, V3 } from '../contracts.js';
  * 1.1.0: radial containers (EquipmentContainer.surface), hoodContainerFromSurface, containerMesh, containerClearance,
  * touches. 1.2.0: surfaceNormal of a radial container is its surface's normal (1.1.0: the inscribed sphere's, about 31°
  * off on a sloped test surface); colliderKey; hoodContainerFromSurface honours the clearance at given skin and root
- * points (`points`), rests its collar on a given body (`body`) and has one radius at the pole;
- * EquipmentContainer.openExits.
+ * points (`points`), rests its collar on a given body (`body`), lies over the solids it is given (`over`: the neck and
+ * the torso) instead of cutting into them, and has one radius at the pole; rayExit; EquipmentContainer.openExits.
  */
 export const COLLISION_VERSION = '1.2.0';
 
@@ -776,21 +776,41 @@ export const hoodOpening = (faceFrontY: number): { normal: V3; offset: number } 
 export const HOOD_SURFACE = { elMinDeg: -85, maxRadius: 0.4, closePasses: 1, bodyGap: 0.01 } as const;
 
 /**
+ * How far along the ray from `origin` in direction `d` (unit) the last point inside any of the solids is (m; 0: none),
+ * sampled every millimetre up to `maxT`, above `minZ` only.
+ */
+export function rayExit(origin: V3, d: V3, solids: readonly HairCollider[], minZ: number, maxT: number, step = 0.001): number {
+  let last = 0;
+  for (let t = step; t <= maxT; t += step) {
+    const p: V3 = [origin[0] + t * d[0], origin[1] + t * d[1], origin[2] + t * d[2]];
+    if (p[2] < minZ) break;
+    for (const c of solids)
+      if (penetration(c, p) > 0) {
+        last = t;
+        break;
+      }
+  }
+  return last;
+}
+
+/**
  * Hood from the radial head surface: per direction the head radius + HOOD_CLEARANCE, its hollows closed
- * (HOOD_SURFACE), continued straight down below the head to the collar; open below the collar and at the face. Never
- * tighter than the head surface: at every grid point the hood radius is at least the head radius + the clearance, and
- * both are interpolated with the same weights. The real skin is not the head surface between its grid points: ears
- * and other ridges stand out of the bilinear surface (e2e-01: skin up to 9.7 mm out at the ears), so a hood built from
- * the surface alone kept 28.8 mm, not 30 mm, from the head skin. `points` (head frame, flat xyz: the head skin and the
- * hair roots) closes that: wherever one of them is nearer the hood than the clearance, the four grid points around its
- * direction are raised by the shortfall (bilinear weights sum to 1, so the hood radius there rises by at least as much),
- * and every given point in the hood's constrained part keeps at least the clearance. `radii` is the inscribed sphere
- * (see EquipmentContainer.surface).
+ * (HOOD_SURFACE), continued straight down below the head to the collar and, with `over` (the neck, the torso), never
+ * closer than the clearance outside those solids above the collar (it lies on the shoulders and the upper back); open
+ * below the collar and at the face. Never tighter than the head surface: at every grid point the hood radius is at
+ * least the head radius + the clearance, and both are interpolated with the same weights. The real skin is not the head
+ * surface between its grid points: ears and other ridges stand out of the bilinear surface (e2e-01: skin up to 9.7 mm
+ * out at the ears), so a hood built from the surface alone kept 28.8 mm, not 30 mm, from the head skin. `points` (head
+ * frame, flat xyz: the head skin and the hair roots) closes that: wherever one of them is nearer the hood than the
+ * clearance, the four grid points around its direction are raised by the shortfall (bilinear weights sum to 1, so the
+ * hood radius there rises by at least as much), and every given point in the hood's constrained part keeps at least
+ * the clearance. Order: `over`, then `points`, then `body` (the collar). `radii` is the inscribed sphere (see
+ * EquipmentContainer.surface).
  */
 export function hoodContainerFromSurface(
   head: RadialSurface,
   faceFrontY: number,
-  opts: { clearance?: number; id?: string; points?: ArrayLike<number>; body?: readonly HairCollider[] } = {},
+  opts: { clearance?: number; id?: string; points?: ArrayLike<number>; body?: readonly HairCollider[]; over?: readonly HairCollider[] } = {},
 ): EquipmentContainer {
   const g = opts.clearance ?? HOOD_CLEARANCE.value;
   const A = head.azimuths;
@@ -843,6 +863,24 @@ export function hoodContainerFromSurface(
     const rho = R[j0 * A + i] * Math.cos(elOf(j0));
     for (let j = 0; j < j0; j++) R[j * A + i] = Math.min(HOOD_SURFACE.maxRadius, rho / Math.max(1e-6, Math.cos(elOf(j))));
   }
+  // over the body (1.2.0): where a ray from the centre leaves a solid of `over` above the collar, the hood is the
+  // clearance beyond that point (straight down from the head it cut into the shoulders and the upper back, and the hair
+  // between them was pushed out through the hood by the body: dark patches on the drawn hood at the nape)
+  let lifted = 0;
+  if (opts.over?.length)
+    for (let j = 0; j < E; j++)
+      for (let i = 0; i < A; i++) {
+        const k = j * A + i;
+        if (!(R[k] > 0)) continue;
+        const el = elOf(j),
+          az = -Math.PI + (i / A) * 2 * Math.PI;
+        const d: V3 = [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
+        const exit = rayExit(head.center, d, opts.over, -HOOD_COLLAR_DROP.value, HOOD_SURFACE.maxRadius);
+        if (exit > 0 && exit + g > R[k]) {
+          R[k] = Math.min(HOOD_SURFACE.maxRadius, exit + g);
+          lifted++;
+        }
+      }
   const surface: RadialSurface = {
     kind: 'radial',
     id: `${opts.id ?? 'hood'}-surface`,
@@ -852,7 +890,8 @@ export function hoodContainerFromSurface(
     elMin,
     elMax: head.elMax,
     radius: R,
-    source: `${head.id} radial surface + ${g * 1000} mm, hollows closed, straight down below the head`,
+    source:
+      `${head.id} radial surface + ${g * 1000} mm, hollows closed, straight down below the head` + (opts.over?.length ? `, over ${opts.over.map((c) => c.id).join(', ')} (${lifted} directions)` : ''),
   };
   const hood: EquipmentContainer = {
     kind: 'container',

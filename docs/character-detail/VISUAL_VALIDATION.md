@@ -235,13 +235,94 @@ filter gave for short hair L2 8.7–9.1 and L3 3.2–3.4, and for the afro L2 3.
 | long hair in the helmet | 0 before and after: long hair lies inside that large dome already, so it does not test the helmet |
 | L0 strand points outside the hood / helmet after containment | 0 of 598 000 / 0 of 806 000 |
 
+### Round G: cards, the afro envelope and single defects
+
+What changed (all validation-only: the hair engine stays off by default; no production default, fingerprint or look
+approval changes):
+
+- **Strand width** (groom 1.3.0): the presets render 0.24 mm strands (`RENDER_THICKNESS`, was the 0.08 mm default).
+  400 guides × 64 children at 0.08 mm left skin between the strands at the ears, the nape and the parting.
+- **Cards** (representations 1.4.0, `detail_views.py` 1.6.0): each card's opacity is the coverage of the strands it
+  stands for, `1 − e^(−strand area ÷ card area)` (`cardOpacity`), drawn as 60 strand stripes across the card whose
+  width follows the clump profile and the strand taper. The skin no longer shows through the cards of bob, braid, buzz
+  and short.
+- **Underlayer** gain 0.2 (was 0.65): the light line along the parting of bob and long was the underlayer between the
+  parted strands.
+- **Afro envelope** (curled hair only): the radius near a free edge is capped at the skin radius × (1 + 2 × arc
+  distance to the edge) + the layer offset (`capEnvelopeAtEdges`, `nearScalpRadius`), before the smoothing and twice
+  after it. The envelope over the front hairline now sits a median 31 mm above the head (59 mm before: the brim).
+- **Braid**: gathered strands below the ear top are pulled back to their layer on the head (median height above the
+  head 6.9 mm, 10.4 mm before, test fixture).
+- **Torso collider** (torso 1.1.0): the neck cut applies to skin only, so the shirt collar stays a collider (the long
+  hair's ends no longer push into the shirt at the back).
+- **Hood** (collision 1.2.0): `hoodContainerFromSurface(…, { over })` lifts the hood over the neck and torso where they
+  would cut into it, so the hair under it does not end up inside the body below the collar.
+- **Colour gains** `HAIR_RENDER_CALIBRATION` 1.1.0, recalibrated against the darker L0 at 320 px, 8 samples (four
+  calibration renders and a floor render at gain 0.02; the last render is of exactly the committed table).
+
+LOD colour against L0, ΔE (three-quarter / far), round C table 1.0.0 → round G table 1.1.0 (each against its own L0):
+
+| style | L1 | L2 | L3 | hybrid |
+| --- | --- | --- | --- | --- |
+| afro | 0.3 / 0.3 → 0.0 / 0.8 | 2.9 / 1.6 → 1.7 / 1.9 | 1.5 / 2.9 → 1.6 / 1.2 | 2.9 / 1.5 → 1.7 / 1.8 |
+| bob | 1.4 / 2.1 → **2.6 / 3.8** | **3.7 / 3.6** → 2.8 / 2.0 | 1.8 / 1.3 → 0.9 / 0.7 | **3.7 / 3.6** → 2.8 / 2.0 |
+| braid | 2.0 / 2.1 → **3.3 / 5.8** | **6.9 / 6.7** → 1.2 / 0.8 | 2.9 / 1.8 → 2.9 / 2.8 | **6.7 / 6.7** → 1.1 / 0.7 |
+| buzz | 0.3 / 0.6 → 1.3 / 2.0 | **5.8 / 5.3** → **4.4 / 3.6** | 2.4 / 1.6 → **5.5** / 2.9 | **5.8 / 5.3** → **4.4 / 3.6** |
+| long | 1.4 / 1.9 → 1.6 / 2.0 | 2.9 / 2.8 → 2.0 / 1.0 | 0.8 / 0.9 → 0.6 / 2.9 | 2.9 / 2.7 → 2.0 / 1.0 |
+| ponytail | 0.4 / 1.3 → 0.2 / 0.6 | 0.5 / 0.5 → 1.4 / 1.3 | 0.6 / 0.9 → 2.3 / 2.2 | 0.9 / 0.4 → 2.0 / 1.8 |
+| short | 1.2 / 1.2 → **3.1 / 4.7** | **9.5 / 9.4** → **4.2 / 3.9** | 2.0 / 2.1 → 2.97 / 2.8 | **9.5 / 9.4** → **4.2 / 4.0** |
+
+Bold: above ΔE 3. 20 of 28 levels are within 3 at both views (round C: 20, with the card levels of four styles at up
+to 9.5). The eight that are not are listed in the table's `exceptions` with the floor measured at gain 0.02: L1 of bob,
+braid and short (lighter at far distance whatever the strand colour: the specular of the thicker clump strands and the
+skin between the clumps), buzz L2 / hybrid (an even sheen against dark tufts; 3.6 / 2.9 at the floor) and L3 (a hue:
+L0's pixels include the scalp between the tufts; 5.5 / 3.0 at the floor), short L2 / hybrid (more orange than L0;
+4.3 / 3.8 at the floor). L3 of afro, bob and long and L2 / hybrid of braid take near-black meshes (gain 0.02–0.04):
+their tinted specular alone is about L0's colour.
+
+At 480 px and 24 samples (the sheet's renders, three-quarter) the same table gives L2 / L3: afro 1.4 / 1.8, bob
+**3.02** / 0.6, braid 1.3 / **3.6**, buzz **4.5 / 5.4**, long 2.2 / 0.8, ponytail 1.5 / 2.1, short **4.5** / 2.9: within
+0.7 of the 320 px values, but bob L2 and braid L3 cross 3 there (the table is calibrated at 320 px).
+
+Afro L3 silhouette against L0 (pipeline 1.1.0 `silhouetteIoU`, hair masks against the bald reference), three-quarter /
+far: 0.70 / 0.67 at 320 px (0.73 / 0.70 for the envelope without the edge cap, same L0). The target 0.9 is not reached:
+L0 with 0.24 mm strands is a wide, fuzzy curl mass down the sides to the jaw, and the envelope stays a closed cap above
+the temples (round C measured 0.77 / 0.76 against its thinner L0).
+
+![Hair round G sheet](hair-roundG-sheet.jpg)
+
+*Round G sheet (480 px, 24 samples, cropped): rows 1–6 L0, L2 and L3 at three-quarter, round C above round G for each;
+row 7 the afro envelope (round C and G at three-quarter and far, far enlarged three times, against L0, front and
+side); row 8 the parting of bob and long, the long-hair ear in profile and the braid's nape, round C (B2 for the
+profile and back) and G in pairs; row 9 the long-hair back and the hood (three-quarter, back, with the hood drawn).*
+
+What was looked at in the round G renders (480 px, 24 samples; every tile of the sheet opened, the defect regions
+also enlarged):
+
+| pictures | seen |
+| --- | --- |
+| seven styles at L0, three-quarter | darker, denser hair than round C; no skin between the strands on the crown, at the parting or in the short fringe (round C showed the skin through the short fringe and a lighter band along the bob / long parting). Left: a grey-white highlight along the crown of bob and long, and a small orange notch where the parting meets the hairline (bob, long, short). Braid and ponytail: strands from the temple cross the ear on their way back, darker than in round C |
+| L2, three-quarter | the skin no longer shows through the cards of bob, braid, buzz and short; the cards read as dark shingles (a stepped edge, small bright facets) rather than strands; ponytail's untinted cards have a grey-blue sheen; short has a light orange streak at the parting; braid's cards over the ear are dark blocks |
+| L3, three-quarter | bob, long and afro near-black with the hair-hued sheen, the others brown as before; shapes as in round C (stair-stepped hairline at close range) |
+| afro L3: three-quarter, far (×3), front, profile, against L0 | the brim of round C (an overhang standing off the forehead, light streaks round the rim, a dark underside) is gone at far distance; the envelope still reads as a mushroom: a dome above the temples with a hard edge across the forehead, a few short light streaks along that edge and thin dark gaps at the temples (front), and no hair at the sides, where L0 curls down to the ears and the jaw. IoU 0.705 / 0.689 at 480 px (three-quarter / far; front 0.716, profile 0.798) |
+| parting of bob and long (enlarged) | the light band of round C along the parting is gone; what is left is the grey highlight on the crown and the orange notch at the hairline |
+| long hair in profile at the ear (enlarged) | the ear no longer shows through the hair; a band of strands in front of the ear still glows orange (lit through) |
+| braid back at the left nape (enlarged) | the broad translucent band over the neck of round C is gone (the strands lie on the head); the orange glow over the ear remains: strands cross the ear |
+| long hair, back | the blue shirt no longer pokes between the hair ends (round C: blue bumps along the collar) |
+| hood: three-quarter, back, drawn | not fixed: a few strands still hang below the open collar at the front of the neck, more than in round B2, and hair spreads over the shoulders at the back; the drawn hood flares like a cape over the shoulders with a jagged lower edge, and a few strand tips poke through it on the right shoulder |
+
 ### Known artefacts (not fixed)
 
 - L3 at close range: a stair-stepped hairline and a light notch at the parting of long hair. L3 is a far level; at far
   distance only the notch shows, as a few pixels.
-- L3 of the afro is a lumpy cap with a closed edge (seen in the earlier envelope renders; not re-rendered after the
-  mesh-piece filter).
-- L2, the hybrid and L3 are 16–35 % lighter than L0 (above).
+- L3 of the afro reads as a mushroom: a dome above the temples, no hair at the sides, short light streaks along the
+  front edge and thin dark gaps at the temples (round G; silhouette IoU against L0 about 0.7, the target was 0.9).
+- 8 of 28 reduced levels stay above ΔE 3 of L0 (`HAIR_RENDER_CALIBRATION` 1.1.0 `exceptions`, with the floor measured
+  at gain 0.02); at 480 px bob L2 and braid L3 also cross 3.
+- L2 cards read as dark shingles at three-quarter, not as strands.
+- Braid and ponytail strands cross the ear on their way back (an orange glow at the braid's left nape); long hair
+  glows orange in front of the ear in profile.
+- In the hood a few strands hang below the open collar, and the hood laid over the torso flares like a cape.
 - The hood is a proxy; its opening is jagged.
 - Afro at L0 is thinner at the front hairline than at the back and the crown.
 

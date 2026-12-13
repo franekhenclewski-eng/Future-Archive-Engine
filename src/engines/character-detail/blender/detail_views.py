@@ -61,7 +61,7 @@ import traceback
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-DETAIL_VIEWS_VERSION = '1.5.0'
+DETAIL_VIEWS_VERSION = '1.6.0'
 
 
 def log(*a):
@@ -355,9 +355,38 @@ def hue(colour):
     return tuple(c / m for c in colour)
 
 
+def _strand_taper(nt, v):
+    """The width factor of the strands at arc fraction v (strands_object: 1 over the first 60 %, then down to
+    STRAND_TAPER at the tip, smoothstep)."""
+    ramp = nt.nodes.new('ShaderNodeMapRange')
+    ramp.interpolation_type = 'SMOOTHSTEP'
+    ramp.inputs['From Min'].default_value = 0.6
+    ramp.inputs['From Max'].default_value = 1.0
+    nt.links.new(v, ramp.inputs['Value'])
+    return _math(nt, 'SUBTRACT', 1.0, _math(nt, 'MULTIPLY', ramp.outputs['Result'], 1.0 - STRAND_TAPER))
+
+
+# Strands taper to this × the root radius at the tip (strands_object's default taper).
+STRAND_TAPER = 0.25
+# Stripes (strand bundles) across a card and their wander along it (periods of the stripe pattern).
+CARD_STRIPES = 60.0
+CARD_WANDER = 1.5
+# The card's coverage across it follows the clump: 1 − |2u − 1|³ (mean 0.75), normalised so the mean stays `opacity`.
+CARD_EDGE_MEAN = 0.75
+# Base colour factor of a stripe: CARD_SHADE[0] + CARD_SHADE[1] × a noise (≈ 0.3…0.7) of the stripe's index, mean ≈ 1
+# (1.5.0: 0.85 + 0.3 × the mask noise, ±6 %: the cards read flatter than the strands)
+CARD_SHADE = (0.4, 1.2)
+
+
 def card_material(name, colour, gain=None, spec_tint=False):
-    """Cards: alpha from a procedural strand mask on the card UVs (u across, v along) × the card's opacity; with
-    spec_tint the specular takes the hair's hue (hue())."""
+    """Cards (1.6.0): alpha is a stripe pattern on the card UVs (u across, v along) whose share of covered area is the
+    card's `opacity` (projected strand area of the clump ÷ card area): a sawtooth across the card (uniform in 0..1,
+    wandering along it with a noise) is compared with the duty `opacity` × the clump's profile across the card
+    (1 − |2u − 1|³ ÷ its mean) × the strands' taper along it. 1.5.0 multiplied the opacity by a thresholded noise
+    (mean ≈ 0.5), the edge fade (0.75) and a tip fade: the cards covered about a third of what their strands cover, and
+    the skin showed through them (bob, braid, buzz and short L2 lighter than L0 even with a black mesh, round C).
+    The base colour varies per stripe (darker and lighter strands, as L0's) by a second noise; with spec_tint the
+    specular takes the hair's hue (hue())."""
     m = bpy.data.materials.new(name)
     nt, out = _nodes(m)
     uv = nt.nodes.new('ShaderNodeUVMap')
@@ -365,26 +394,29 @@ def card_material(name, colour, gain=None, spec_tint=False):
     sep = nt.nodes.new('ShaderNodeSeparateXYZ')
     nt.links.new(uv.outputs['UV'], sep.inputs[0])
     mp = nt.nodes.new('ShaderNodeMapping')
-    mp.inputs['Scale'].default_value = (60.0, 1.5, 1.0)
+    mp.inputs['Scale'].default_value = (CARD_STRIPES, CARD_WANDER, 1.0)
     nt.links.new(uv.outputs['UV'], mp.inputs['Vector'])
     noise = nt.nodes.new('ShaderNodeTexNoise')
     noise.inputs['Scale'].default_value = 1.0
     noise.inputs['Detail'].default_value = 2.0
     nt.links.new(mp.outputs['Vector'], noise.inputs['Vector'])
-    strands = nt.nodes.new('ShaderNodeMapRange')
-    strands.inputs['From Min'].default_value = 0.42
-    strands.inputs['From Max'].default_value = 0.58
-    nt.links.new(noise.outputs['Fac'], strands.inputs['Value'])
-    # fade at the card's long edges (u = 0, 1) and towards the tip (v = 1)
-    edge = _math(nt, 'SUBTRACT', 1.0, _math(nt, 'POWER', _math(nt, 'ABSOLUTE', _math(nt, 'SUBTRACT', _math(nt, 'MULTIPLY', sep.outputs['X'], 2.0), 1.0), 0.0), 3.0))
-    tip = nt.nodes.new('ShaderNodeMapRange')
-    tip.interpolation_type = 'SMOOTHSTEP'
-    tip.inputs['From Min'].default_value = 1.0
-    tip.inputs['From Max'].default_value = 0.75
-    nt.links.new(sep.outputs['Y'], tip.inputs['Value'])
-    alpha = _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', strands.outputs['Result'], edge), tip.outputs['Result']), _attribute(nt, 'opacity'))
+    # sawtooth across the card: fract(u × stripes + wander), uniform in 0..1
+    saw = _math(nt, 'FRACT', _math(nt, 'ADD', _math(nt, 'MULTIPLY', sep.outputs['X'], CARD_STRIPES), _math(nt, 'MULTIPLY', noise.outputs['Fac'], 2.0)), 0.0)
+    profile = _math(nt, 'DIVIDE', _math(nt, 'SUBTRACT', 1.0, _math(nt, 'POWER', _math(nt, 'ABSOLUTE', _math(nt, 'SUBTRACT', _math(nt, 'MULTIPLY', sep.outputs['X'], 2.0), 1.0), 0.0), 3.0)), CARD_EDGE_MEAN)
+    duty = _math(nt, 'MINIMUM', _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', _attribute(nt, 'opacity'), profile), _strand_taper(nt, sep.outputs['Y'])), 1.0)
+    # covered where the sawtooth is below the duty (a soft step a 25th of a stripe wide)
+    alpha = _math(nt, 'MINIMUM', _math(nt, 'MAXIMUM', _math(nt, 'ADD', _math(nt, 'MULTIPLY', _math(nt, 'SUBTRACT', duty, saw), 25.0), 0.5), 0.0), 1.0)
+    # one shade per stripe: a noise of the stripe's index (floor of the sawtooth's argument) along the card
+    stripe = _math(nt, 'FLOOR', _math(nt, 'ADD', _math(nt, 'MULTIPLY', sep.outputs['X'], CARD_STRIPES), _math(nt, 'MULTIPLY', noise.outputs['Fac'], 2.0)), 0.0)
+    comb = nt.nodes.new('ShaderNodeCombineXYZ')
+    nt.links.new(stripe, comb.inputs['X'])
+    nt.links.new(_math(nt, 'MULTIPLY', sep.outputs['Y'], 2.0), comb.inputs['Y'])
+    n2 = nt.nodes.new('ShaderNodeTexNoise')
+    n2.inputs['Scale'].default_value = 0.5
+    n2.inputs['Detail'].default_value = 1.0
+    nt.links.new(comb.outputs['Vector'], n2.inputs['Vector'])
     b = nt.nodes.new('ShaderNodeBsdfPrincipled')
-    shade = _math(nt, 'ADD', 0.85, _math(nt, 'MULTIPLY', noise.outputs['Fac'], 0.3))
+    shade = _math(nt, 'ADD', CARD_SHADE[0], _math(nt, 'MULTIPLY', n2.outputs['Fac'], CARD_SHADE[1]))
     nt.links.new(_tinted(nt, gained(colour, MESH_HAIR_GAIN if gain is None else gain), _math(nt, 'MULTIPLY', _attribute(nt, 'tint'), shade)), b.inputs['Base Color'])
     b.inputs['Roughness'].default_value = 0.5
     b.inputs['Specular IOR Level'].default_value = 0.3

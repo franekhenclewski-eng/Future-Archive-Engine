@@ -950,6 +950,21 @@ describe('hair dynamics 1.4.0: content key, hood going up', () => {
       ['head surface elMax', { headSurface: { ...HEAD, elMax: HEAD.elMax - 0.6 } }],
       ['neck radius', { headSolids: [{ ...NECK, radius: NECK.radius + 0.01 }] }],
       ['hood surface', { equipment: hoodUp(2, widerBack(HOOD)) }],
+      // the merged collision 1.2.0 `over` option (round G): the hood lies over the body solids it is given (the CLI: the
+      // neck and the --body torso); it acts through the surface, which the key carries
+      [
+        'hood over the shoulders and neck (over)',
+        {
+          equipment: hoodUp(
+            2,
+            hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, {
+              points: Float64Array.from([...FX.cranium, ...SCALP.positions]),
+              body: [...SHOULDERS_LOCAL, NECK],
+              over: [...SHOULDERS_LOCAL, NECK],
+            }),
+          ),
+        },
+      ],
       ['hood centre', withHood({ center: [HOOD.center[0], HOOD.center[1] + 0.005, HOOD.center[2]] })],
       ['hood collar', withHood({ openBelowZ: HOOD.openBelowZ + 0.03 })],
       ['hood face opening', withHood({ opening: { ...HOOD.opening!, offset: HOOD.opening!.offset - 0.06 } })],
