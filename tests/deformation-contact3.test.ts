@@ -21,7 +21,6 @@ import {
   maxVertexDelta,
   partMask,
   prepareBody,
-  regionCorrection,
   subStepPath,
   type CorrectionSample,
 } from '../src/engines/deformation/index.js';
@@ -46,11 +45,11 @@ function sweepWorst(a: number, b: number, n: number): number {
 
 describe('skin-contact 3.0.0 (H1)', () => {
   it('is registered as an explicit version only; the default stack keeps 2.0.0', () => {
-    expect(Object.keys(CORRECTIVE_VERSIONS['skin-contact']).sort()).toEqual(['1.0.0', '2.0.0', '3.0.0', '4.0.0']);
+    expect(Object.keys(CORRECTIVE_VERSIONS['skin-contact']).sort()).toEqual(['1.0.0', '2.0.0', '2.1.0', '3.0.0', '4.0.0', '4.1.0']);
     expect(deformationConfig({}).correctives.map((c) => `${c.id}@${c.version}`)).toEqual(['tension-relax@2.0.0', 'skin-contact@2.0.0']);
     expect(correctiveSpecFromArg('skin-contact@3.0.0')).toEqual({ id: 'skin-contact', version: '3.0.0', enabled: true, options: {} });
     expect(correctiveSpecFromArg('skin-contact').version).toBe('2.0.0');
-    expect(() => correctiveSpecFromArg('skin-contact@9.9.9')).toThrow(/has no version 9\.9\.9 \(registered: 1\.0\.0, 2\.0\.0, 3\.0\.0, 4\.0\.0\)/);
+    expect(() => correctiveSpecFromArg('skin-contact@9.9.9')).toThrow(/has no version 9\.9\.9 \(registered: 1\.0\.0, 2\.0\.0, 2\.1\.0, 3\.0\.0, 4\.0\.0, 4\.1\.0\)/);
     expect(() => correctiveSpecFromArg('nope@1.0.0')).toThrow(/unknown corrective "nope"/);
     expect(() => deformationConfig({ correctives: [{ id: 'skin-contact', version: '3.0.0', options: { passes: 'two' } }] })).toThrow();
   });
@@ -92,14 +91,6 @@ describe('skin-contact 3.0.0 (H1)', () => {
     // a fresh preparation of the same body gives the same bits too
     const again = correctionAt(prepareBody(thighBody()), v3, legsIn(7)).correction;
     expect(Buffer.from(again.buffer).equals(Buffer.from(fwd[1].buffer))).toBe(true);
-  });
-
-  it('never moves the head (the Part V safe boundary), with any version', () => {
-    const head = partMask(prepared, ['head']);
-    for (const version of ['2.0.0', '3.0.0', '4.0.0']) {
-      const cfg = deformationConfig({ correctives: [{ id: 'skin-contact', version }] });
-      for (const deg of [0, 6, 10]) expect(regionCorrection(correctionAt(prepared, cfg, legsIn(deg)).correction, head).max).toBe(0);
-    }
   });
 });
 

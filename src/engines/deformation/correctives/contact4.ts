@@ -54,12 +54,25 @@
  * blend of flat triangles, so pairs remain where the onset, the guards or the window hold a vertex back. All of this is
  * measured (`pairsBefore`, `pairsAfter`, `newFolds`). It is a visual approximation of soft tissue flattening on
  * contact, not a simulation. Opt-in by version: the default stack keeps 2.0.0 (TEMPORAL.md §10, ADR-028 amendment).
+ *
+ * Version 4.1.0 (EXPERIMENTAL, opt-in, never a default; TEMPORAL.md §10.11–10.12) is 4.0.0 with one more option,
+ * `normalSweeps`: the partner's normal at the closest point c_t, used for the signed distance s_t and the push
+ * direction of step 2, is the barycentric blend at c_t of the triangle's corner vertex normals, each averaged with its
+ * neighbours `normalSweeps` times and renormalised, instead of the flat face normal n_t. A crumpled crease (the hip
+ * crease of a walking body) then presents one smooth normal field, so the blended depth does not turn with every small
+ * triangle. The facing ramp keeps the face normals. With `normalSweeps` 0, 4.1.0 is 4.0.0 bit for bit (tested). Measured
+ * (Round C): with `tension-relax` 3.0.0 it passes the H1 criterion at every probed step, but leaves more intersecting
+ * pairs than 2.0.0 on every track and adds `sit` folds in the C10 mirror, so it is not a candidate default.
  */
 import { selfIntersectingPairs } from '../tri-intersect.js';
 import { partOfBone, type BodyPart, type MeshTopology } from '../topology.js';
 import type { SkinWeights } from '../skinning.js';
 
 export const CONTACT4_VERSION = '4.0.0';
+/** skin-contact 4.1.0: 4.0.0 plus smoothed partner normals (`normalSweeps`); experimental, opt-in only */
+export const CONTACT41_VERSION = '4.1.0';
+/** the largest `normalSweeps` 4.1.0 accepts (each sweep is one pass over the mesh's edges) */
+export const CONTACT41_MAX_NORMAL_SWEEPS = 16;
 
 export interface Contact4Options {
   /** fixed number of measure–push passes */
@@ -192,6 +205,34 @@ export const DEFAULT_CONTACT4: Contact4Options = {
   guardSoftness: 0.1,
   countPairs: true,
 };
+
+/** Options of skin-contact 4.1.0: 4.0.0's plus the partner-normal smoothing. */
+export interface Contact41Options extends Contact4Options {
+  /**
+   * sweeps of the umbrella average (each vertex normal plus its neighbours', renormalised) applied to the partner's
+   * vertex normals; the partner normal at a closest point is the barycentric blend of its triangle's smoothed corner
+   * normals. 0 is 4.0.0's flat face normal. A whole number from 0 to CONTACT41_MAX_NORMAL_SWEEPS
+   */
+  normalSweeps: number;
+}
+
+/**
+ * 4.1.0's defaults: 4.0.0's with one sweep (Round C's S4n1: H1 PASS at all seven probed steps, C10 mirror 379 of 384,
+ * one new `sit` fold; two sweeps, S4n2, also pass H1, C10 378).
+ */
+export const DEFAULT_CONTACT41: Contact41Options = { ...DEFAULT_CONTACT4, normalSweeps: 1 };
+
+/**
+ * The partner-normal sweeps an option set asks for: 0 for 4.0.0's options (no `normalSweeps`), else 4.1.0's value,
+ * refused unless it is a whole number from 0 to CONTACT41_MAX_NORMAL_SWEEPS.
+ */
+export function contact4NormalSweeps(o: Contact4Options): number {
+  if (!('normalSweeps' in o)) return 0;
+  const n = (o as Contact41Options).normalSweeps;
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > CONTACT41_MAX_NORMAL_SWEEPS)
+    throw new Error(`skin-contact ${CONTACT41_VERSION}: normalSweeps must be a whole number from 0 to ${CONTACT41_MAX_NORMAL_SWEEPS} (got ${String(n)})`);
+  return n;
+}
 
 /**
  * Contact segments of the MakeHuman default skeleton, by bone name: each hand, forearm, upper arm (with the shoulder
@@ -455,6 +496,65 @@ export function surfaceField(topo: MeshTopology, p: Contact4Prepared, X: ArrayLi
   const ns = p.segments.length;
   const fn = faceNormals(X, tris, true);
   const vn = vertexNormals(nv, tris, X);
+  // 4.1.0: the partner's vertex normals averaged with their neighbours (umbrella sweeps, renormalised); null for 4.0.0
+  const sweeps = contact4NormalSweeps(o);
+  let sn: Float64Array | null = null;
+  if (sweeps > 0) {
+    sn = Float64Array.from(vn);
+    for (let k = 0; k < sweeps; k++) {
+      const next = new Float64Array(nv * 3);
+      for (let v = 0; v < nv; v++) {
+        let ax = sn[v * 3],
+          ay = sn[v * 3 + 1],
+          az = sn[v * 3 + 2];
+        for (let j = topo.adjStart[v]; j < topo.adjStart[v + 1]; j++) {
+          const u = topo.adj[j];
+          ax += sn[u * 3];
+          ay += sn[u * 3 + 1];
+          az += sn[u * 3 + 2];
+        }
+        const l = Math.hypot(ax, ay, az) || 1;
+        next[v * 3] = ax / l;
+        next[v * 3 + 1] = ay / l;
+        next[v * 3 + 2] = az / l;
+      }
+      sn = next;
+    }
+  }
+  // 4.1.0: the partner normal at the closest point c of triangle t, the barycentric blend of its smoothed corner normals
+  const nrm = new Float64Array(3);
+  const smoothNormalAt = (S: Float64Array, t: number, c: Float64Array): void => {
+    const ia = tris[t * 3] * 3,
+      ib = tris[t * 3 + 1] * 3,
+      ic = tris[t * 3 + 2] * 3;
+    const e0x = X[ib] - X[ia],
+      e0y = X[ib + 1] - X[ia + 1],
+      e0z = X[ib + 2] - X[ia + 2];
+    const e1x = X[ic] - X[ia],
+      e1y = X[ic + 1] - X[ia + 1],
+      e1z = X[ic + 2] - X[ia + 2];
+    const px = c[0] - X[ia],
+      py = c[1] - X[ia + 1],
+      pz = c[2] - X[ia + 2];
+    const d00 = e0x * e0x + e0y * e0y + e0z * e0z,
+      d01 = e0x * e1x + e0y * e1y + e0z * e1z,
+      d11 = e1x * e1x + e1y * e1y + e1z * e1z;
+    const d20 = px * e0x + py * e0y + pz * e0z,
+      d21 = px * e1x + py * e1y + pz * e1z;
+    const den = d00 * d11 - d01 * d01;
+    let bv = den > 0 ? (d11 * d20 - d01 * d21) / den : 1 / 3,
+      bw = den > 0 ? (d00 * d21 - d01 * d20) / den : 1 / 3;
+    bv = Math.min(1, Math.max(0, bv));
+    bw = Math.min(1 - bv, Math.max(0, bw));
+    const bu = 1 - bv - bw;
+    const x = bu * S[ia] + bv * S[ib] + bw * S[ic],
+      y = bu * S[ia + 1] + bv * S[ib + 1] + bw * S[ic + 1],
+      z = bu * S[ia + 2] + bv * S[ib + 2] + bw * S[ic + 2];
+    const l = Math.hypot(x, y, z) || 1;
+    nrm[0] = x / l;
+    nrm[1] = y / l;
+    nrm[2] = z / l;
+  };
   const H = o.reach,
     H2 = H * H,
     s2 = o.sigma * o.sigma;
@@ -603,12 +703,22 @@ export function surfaceField(topo: MeshTopology, p: Contact4Prepared, X: ArrayLi
               const w = support * Math.exp(-d2 / s2);
               C += support;
               if (!(w > 0)) continue;
-              const sd = (x[0] - cp[0]) * tx + (x[1] - cp[1]) * ty + (x[2] - cp[2]) * tz;
+              // the partner normal: the flat face normal (4.0.0) or the smoothed one at the closest point (4.1.0)
+              let ux = tx,
+                uy = ty,
+                uz = tz;
+              if (sn) {
+                smoothNormalAt(sn, t, cp);
+                ux = nrm[0];
+                uy = nrm[1];
+                uz = nrm[2];
+              }
+              const sd = (x[0] - cp[0]) * ux + (x[1] - cp[1]) * uy + (x[2] - cp[2]) * uz;
               W += w;
               S += w * sd;
-              Nx += w * tx;
-              Ny += w * ty;
-              Nz += w * tz;
+              Nx += w * ux;
+              Ny += w * uy;
+              Nz += w * uz;
               M += w * p.triMobility[t];
               J += w * p.segWeight[s * nv + v];
               if (w > best) {
@@ -720,7 +830,9 @@ export function resolveContacts4(
           if (r > pMax[q]) pMax[q] = r;
         }
       }
-  if (!['skinned', 'own', 'partner', 'mixed'].includes(o.direction)) throw new Error(`skin-contact 4.0.0: direction must be skinned, own, partner or mixed (got ${o.direction})`);
+  if (!['skinned', 'own', 'partner', 'mixed'].includes(o.direction))
+    throw new Error(`skin-contact ${'normalSweeps' in o ? CONTACT41_VERSION : CONTACT4_VERSION}: direction must be skinned, own, partner or mixed (got ${o.direction})`);
+  contact4NormalSweeps(o);
   // each vertex's bind normal turned by its skinning rotation
   const skinnedNormals = new Float64Array(nv * 3);
   for (let v = 0; v < nv; v++) {

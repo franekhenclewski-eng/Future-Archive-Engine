@@ -1,17 +1,22 @@
 /**
- * skin-contact 4.0.0 and tension-relax 3.0.0 (Stage III, H1 follow-up), and the H1 criterion helpers.
+ * skin-contact 4.0.0 and 4.1.0 and tension-relax 3.0.0 (Stage III, H1 follow-up), and the H1 criterion helpers.
  *
  * skin-contact 4.0.0 measures each vertex's depth behind the partner's skinned surface and pushes in a fixed number of
- * passes; tension-relax 3.0.0 is 2.0.0 with a continuous projection count. Both must be continuous in the pose, keep a
- * bounded gain, hold no state, never move the head, and (4.0.0) reduce the intersection it is there to reduce. The
- * H1 criterion (docs/deformation/TEMPORAL.md §10.1) is checked on synthetic probe reports.
+ * passes; 4.1.0 (experimental) is 4.0.0 with smoothed partner normals (`normalSweeps`); tension-relax 3.0.0 is 2.0.0
+ * with a continuous projection count. They must be continuous in the pose, keep a bounded gain, hold no state and
+ * (4.x) reduce the intersection they are there to reduce. That no version moves the head is tested where a partner can
+ * reach it, in tests/deformation-head-boundary.test.ts. The H1 criterion (docs/deformation/TEMPORAL.md §10.1) is
+ * checked on synthetic probe reports.
  */
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   CONTACT4_VERSION,
+  CONTACT41_MAX_NORMAL_SWEEPS,
+  CONTACT41_VERSION,
   CORRECTIVE_VERSIONS,
   DEFAULT_CONTACT4,
+  DEFAULT_CONTACT41,
   DEFAULT_TENSION_RELAX2,
   DEFAULT_TENSION_RELAX3,
   H1_CRITERION,
@@ -27,9 +32,8 @@ import {
   h1Step,
   h1StepVerdict,
   maxVertexDelta,
-  partMask,
   prepareBody,
-  regionCorrection,
+  resolvedOptions,
   subStepPath,
   tensionRelax2,
   tensionRelax3,
@@ -118,8 +122,9 @@ describe('tension-relax 3.0.0: a continuous projection count', () => {
 
   it('2.0.0, now run through tensionRelaxCore, gives the bits of the code before that refactor', () => {
     // SHA-256 of 2.0.0's positions over the hinge at t = 0.05 … 1 (11 of the 20 frames have active vertices), recorded
-    // with a copy of tension-relax2.ts from 5db5f42, before tensionRelaxCore existed. Also compared on the real rig
-    // exports in Round C: 400 poses (16 bodies × 6 C10 poses × 2 skinning modes, and motion-track frames), all identical.
+    // with a copy of tension-relax2.ts from 5db5f42, before tensionRelaxCore existed. The whole default stack was also
+    // compared with the 5db5f42 code on the real rig exports (Round F, TEMPORAL.md §10.7): 303 poses per skinning mode
+    // (16 bodies × 6 C10 poses, every third frame of the three e2e tracks), linear, dual-quaternion and hybrid, all identical.
     const hash = createHash('sha256');
     for (let i = 1; i <= 20; i++) {
       const f = h.frame(i / 20);
@@ -157,7 +162,7 @@ describe('tension-relax 3.0.0: a continuous projection count', () => {
 
 describe('skin-contact 4.0.0', () => {
   it('is registered as an explicit version only; the default stack keeps 2.0.0', () => {
-    expect(Object.keys(CORRECTIVE_VERSIONS['skin-contact']).sort()).toEqual(['1.0.0', '2.0.0', '3.0.0', '4.0.0']);
+    expect(Object.keys(CORRECTIVE_VERSIONS['skin-contact']).sort()).toEqual(['1.0.0', '2.0.0', '2.1.0', '3.0.0', '4.0.0', '4.1.0']);
     expect(deformationConfig({}).correctives.map((c) => `${c.id}@${c.version}`)).toEqual(['tension-relax@2.0.0', 'skin-contact@2.0.0']);
     expect(correctiveSpecFromArg('skin-contact@4.0.0')).toEqual({ id: 'skin-contact', version: '4.0.0', enabled: true, options: {} });
     expect(DEFAULT_CONTACT4.fixedSegments).toEqual(['hand.L', 'hand.R']);
@@ -218,20 +223,6 @@ describe('skin-contact 4.0.0', () => {
     expect(Buffer.from(again.buffer).equals(Buffer.from(fwd[1].buffer))).toBe(true);
   });
 
-  it('never moves the head, alone or after tension-relax 3.0.0', () => {
-    const head = partMask(prepared, ['head']);
-    const stack = deformationConfig({
-      correctives: [
-        { id: 'tension-relax', version: '3.0.0' },
-        { id: 'skin-contact', version: '4.0.0' },
-      ],
-    });
-    for (const deg of [0, 7.5, 10]) {
-      expect(regionCorrection(at(deg).correction, head).max).toBe(0);
-      expect(regionCorrection(correctionAt(prepared, stack, legsIn(deg)).correction, head).max).toBe(0);
-    }
-  });
-
   it('deformTrack counts the pairs left on the corrected output', () => {
     const frames = [0, 7, 7.5].map((deg, i) => ({ name: `f${i}`, stage: 'in', boneMatrices: legsIn(deg) }));
     const r = deformTrack(prepared, v4, frames, { pairs: true, outputPairs: true });
@@ -240,6 +231,90 @@ describe('skin-contact 4.0.0', () => {
     // the corrected output keeps far fewer pairs than the skinned input of the same frame
     expect(r.outputPairs?.[2].count).toBeLessThan(0.25 * (r.pairs?.[2].count ?? 0));
     expect(r.outputPairsMean?.all).toBeCloseTo(((r.outputPairs ?? []).reduce((a, p) => a + p.count, 0) / 3) as number, 2);
+  });
+});
+
+describe('skin-contact 4.1.0 (experimental: smoothed partner normals)', () => {
+  const v41 = (options: Record<string, unknown> = {}) => deformationConfig({ correctives: [{ id: 'skin-contact', version: CONTACT41_VERSION, options }] });
+  const at41 = (deg: number, options: Record<string, unknown> = {}): CorrectionSample => correctionAt(prepared, v41(options), legsIn(deg));
+  /** SHA-256 (24 hex) of a config's positions on the thigh fixture with the legs in by 6, 7, 7.5, 8 and 9 degrees */
+  const fixtureHash = (config: ReturnType<typeof deformationConfig>): string => {
+    const h = createHash('sha256');
+    for (const deg of [6, 7, 7.5, 8, 9]) {
+      const p = deformPose(prepared, config, { name: 'in', boneMatrices: legsIn(deg) }).positions;
+      h.update(Buffer.from(p.buffer, p.byteOffset, p.byteLength));
+    }
+    return h.digest('hex').slice(0, 24);
+  };
+
+  it('is registered as an explicit version only: 4.0.0 plus normalSweeps (default 1); the default stack keeps 2.0.0', () => {
+    expect(CONTACT41_VERSION).toBe('4.1.0');
+    expect(correctiveSpecFromArg('skin-contact@4.1.0')).toEqual({ id: 'skin-contact', version: '4.1.0', enabled: true, options: {} });
+    expect(deformationConfig({}).correctives.map((c) => `${c.id}@${c.version}`)).toEqual(['tension-relax@2.0.0', 'skin-contact@2.0.0']);
+    expect(DEFAULT_CONTACT41).toEqual({ ...DEFAULT_CONTACT4, normalSweeps: 1 });
+    expect('normalSweeps' in DEFAULT_CONTACT4).toBe(false);
+  });
+
+  it('with normalSweeps 0 gives 4.0.0 bit for bit (both pinned to the bits of the 4.0.0 code before 4.1.0 existed)', () => {
+    // recorded with skin-contact 4.0.0 at f4f8f9c, before 4.1.0 was added to contact4.ts
+    expect(fixtureHash(v4)).toBe('8bba9bfaaf64c8ab065ac5a2');
+    expect(fixtureHash(v41({ normalSweeps: 0 }))).toBe('8bba9bfaaf64c8ab065ac5a2');
+    // one sweep (the default) changes the output; pinned so a later change to 4.1.0 is seen
+    expect(fixtureHash(v41())).toBe('8532f28be1d17ff4e23fd13c');
+  });
+
+  it('refuses a normalSweeps that is not a whole number from 0 to 16, and 4.0.0 refuses the option', () => {
+    const run = (options: Record<string, unknown>, version = CONTACT41_VERSION) =>
+      deformPose(prepared, deformationConfig({ correctives: [{ id: 'skin-contact', version, options }] }), { name: 'x', boneMatrices: legsIn(7) });
+    for (const n of [-1, 1.5, CONTACT41_MAX_NORMAL_SWEEPS + 1]) expect(() => run({ normalSweeps: n })).toThrow(/normalSweeps must be a whole number from 0 to 16/);
+    expect(() => resolvedOptions({ id: 'skin-contact', version: '4.1.0', enabled: true, options: { normalSweeps: Number.NaN } })).toThrow(/must be a finite number/);
+    expect(() => resolvedOptions({ id: 'skin-contact', version: '4.1.0', enabled: true, options: { normalSweeps: '2' } })).toThrow(/must be a finite number/);
+    expect(() => run({ normalSweeps: 1 }, '4.0.0')).toThrow(/has no option "normalSweeps"/);
+    expect(() => run({ direction: 'sideways' })).toThrow(/skin-contact 4\.1\.0: direction must be/);
+    expect(run({ normalSweeps: CONTACT41_MAX_NORMAL_SWEEPS }).maxCorrection).toBeGreaterThan(0);
+  });
+
+  it('presses the tubes apart as 4.0.0 does', () => {
+    for (const [deg, most] of [
+      [7, 0.25],
+      [7.5, 0.25],
+    ]) {
+      const d = deformPose(prepared, v41(), { name: 'in', boneMatrices: legsIn(deg) });
+      const detail = d.correctives[0].detail as { pairsBefore: number; pairsAfter: number; newFolds: number };
+      // measured: 42 → 5 at 7°, 67 → 7 at 7.5° (as 4.0.0)
+      expect(detail.pairsBefore).toBeGreaterThan(30);
+      expect(detail.pairsAfter).toBeLessThan(most * detail.pairsBefore);
+      expect(detail.newFolds).toBe(0);
+    }
+  });
+
+  it('is continuous in the pose with a bounded gain', () => {
+    const sweep = (n: number): number => {
+      let prev = at41(4),
+        worst = 0;
+      for (let i = 1; i <= n; i++) {
+        const s = at41(4 + (6 * i) / n);
+        worst = Math.max(worst, maxVertexDelta(prev.correction, s.correction).max);
+        prev = s;
+      }
+      return worst;
+    };
+    // measured: 6.08 → 3.07 mm; relative gain 1.67 at 8°; path over net 1.0
+    const coarse = sweep(12);
+    expect(coarse).toBeGreaterThan(1e-3);
+    expect(sweep(24) / coarse).toBeLessThan(0.62);
+    expect(correctionGain((t) => at41(t), 8, 0.01).relativeGain).toBeLessThan(3);
+    expect(bisectStep((t) => at41(t), 7, 9, 12).verdict).toBe('continuous');
+  });
+
+  it('has no hidden state: order independence, repetition and a fresh preparation give the same bits', () => {
+    for (const options of [{}, { normalSweeps: 2 }]) {
+      const fwd = [6, 7.5, 9].map((d) => at41(d, options).correction);
+      const rev = [9, 7.5, 6].map((d) => at41(d, options).correction).reverse();
+      for (let i = 0; i < 3; i++) expect(Buffer.from(fwd[i].buffer).equals(Buffer.from(rev[i].buffer))).toBe(true);
+      const again = correctionAt(prepareBody(thighBody()), v41(options), legsIn(7.5)).correction;
+      expect(Buffer.from(again.buffer).equals(Buffer.from(fwd[1].buffer))).toBe(true);
+    }
   });
 });
 

@@ -227,8 +227,19 @@ The motion engine is validation only and disabled by default; no production stag
   ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9). Round A wrote an H1 criterion and measured experimental
   stacks (`skin-contact` 4.0.0, `tension-relax` 3.0.0): none passes it; the closest fails one step at the hip crease
   but leaves more intersections than the default ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10). A
-  bounded Round C attempt (§10.11, not committed) passed the criterion with a smoothed partner normal but left more
-  intersections than the default and added C10 folds.
+  bounded Round C attempt (§10.11) passed the criterion with a smoothed partner normal but left more
+  intersections than the default and added C10 folds; Round F committed it as the EXPERIMENTAL, opt-in
+  `skin-contact` 4.1.0 (never the default; `--correctives tension-relax@3.0.0,skin-contact@4.1.0`), which passes H1 and
+  stays less effective than the default. A bounded Round F attempt found no stack that passes H1 and is as effective as
+  the default: a larger mobile clearance beats the default on two tracks but fails H1 and effectiveness on e2e-01
+  (groin and elbow crease; §10.12). H1 stays FAIL for every default stack.
+- **The default contact corrective can move the head.** `skin-contact` 2.0.0 (the default) has no head rule: it
+  moves the vertices of every new intersecting pair whatever their body part. A forearm pressed 5 mm into the head
+  moves head vertices by 7.7 mm on a test fixture; on the C10 poses it happens on one of 96 (bench-05 `reach`, 1.85 mm
+  at the base of the neck); on the motion tracks 0 mm. `tension-relax`, `skin-contact` 3.0.0 and 4.x never move the
+  head (tested), nor does the opt-in `skin-contact` 2.1.0 (2.0.0 with the head pinned, bit-identical to 2.0.0 elsewhere;
+  not the default: making it the default is an owner decision). Part V's appearance work reads no corrected positions,
+  so it is not affected ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10.13).
 - **Skeleton only.** The tracks and contact sheets are skeletons; skinned, deformed and dressed bodies driven by a
   track are renderer integration (Part VI).
 - **Determinism.** Bit-identical on one machine; across machines see

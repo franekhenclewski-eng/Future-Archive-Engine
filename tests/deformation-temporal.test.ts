@@ -198,4 +198,25 @@ describe('H1: the default correctives are continuous in the pose', () => {
       tension: bits(tensionRelax2(h.topo, h.rest, g.X, g.R, h.labels, DEFAULT_TENSION_RELAX2).positions),
     }).toEqual({ contact: 'e877c82bc8e624660d6fbddf', tension: '8924c9bc0c8610f67e056523' });
   });
+
+  it("skin-contact 2.1.0's head pin leaves 2.0.0's bits where no head vertex is involved (this fixture has none)", () => {
+    // 2.1.0 is resolveContacts2 with the `head` part pinned (TEMPORAL.md §10.13). Here the pin is the head mask of the
+    // fixture's parts (all 0), so the pinned code path must return the recorded 2.0.0 hash and the same sweep.
+    const p = pressFixture();
+    const pins = Uint8Array.from(p.parts, (q) => ((q as string) === 'head' ? 1 : 0));
+    const f = p.frame(0.55);
+    const out = resolveContacts2(p.topo, p.bind, f.X, f.R, p.parts, new Set(), DEFAULT_CONTACT2, pins).positions;
+    expect(
+      createHash('sha256')
+        .update(Buffer.from(out.buffer, out.byteOffset, out.byteLength))
+        .digest('hex')
+        .slice(0, 24),
+    ).toBe('e877c82bc8e624660d6fbddf');
+    for (let i = 0; i <= 16; i++) {
+      const g = p.frame(i / 16);
+      const a = resolveContacts2(p.topo, p.bind, g.X, g.R, p.parts, new Set(), DEFAULT_CONTACT2).positions;
+      const b = resolveContacts2(p.topo, p.bind, g.X, g.R, p.parts, new Set(), DEFAULT_CONTACT2, pins).positions;
+      expect(Buffer.from(b.buffer, b.byteOffset, b.byteLength).equals(Buffer.from(a.buffer, a.byteOffset, a.byteLength))).toBe(true);
+    }
+  });
 });

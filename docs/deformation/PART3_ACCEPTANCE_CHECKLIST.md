@@ -194,12 +194,37 @@ Engine 0.4.0, contract 1.3.0. A written H1 criterion applied to every stack, `sk
 
 | # | after Part V | Round A evidence | status after Round A |
 | --- | --- | --- | --- |
-| H1 | FAIL for animation (default) | Criterion §10.1 (bisection continuous: shrinking, or below 1 µm; at 16 sub-steps share ≤ 0.25, path ≤ 2.5 × net, every sub-step's correction change ≤ its skin motion; relative gain ≤ 1; every frame step's change ≤ skin motion). Failing worst steps: default 7 of 8; `skin-contact` 3.0.0 3 of 7 (only `tension-relax` 2.0.0's µm jump); S4 (`tension-relax@3.0.0,skin-contact@4.0.0`) 1 of 7, e2e-01 frame 26, a hip-crease vertex, relative gain 1.60; S42 (S4 then `skin-contact@2.0.0`) 4 of 8, worst relative gain 40.5 at the groin; S42 with 4.0.0's clearance kept at crease skin (S42c0) 5 of 8 (the groin failure moves to other steps). Effectiveness: C10 mirror 379 / 337 / 380 / 380 / 380 (S42c0), Blender 71 / – / 71 / 71 of 72; track pairs below the default on all three tracks only for S42. The default stack's output is bit-identical to 5db5f42 (400 real-body poses compared; hash test) | **FAIL for every measured stack**; default unchanged |
+| H1 | FAIL for animation (default) | Criterion §10.1 (bisection continuous: shrinking, or below 1 µm; at 16 sub-steps share ≤ 0.25, path ≤ 2.5 × net, every sub-step's correction change ≤ its skin motion; relative gain ≤ 1; every frame step's change ≤ skin motion). Failing worst steps: default 7 of 8; `skin-contact` 3.0.0 3 of 7 (only `tension-relax` 2.0.0's µm jump); S4 (`tension-relax@3.0.0,skin-contact@4.0.0`) 1 of 7, e2e-01 frame 26, a hip-crease vertex, relative gain 1.60; S42 (S4 then `skin-contact@2.0.0`) 4 of 8, worst relative gain 40.5 at the groin; S42 with 4.0.0's clearance kept at crease skin (S42c0) 5 of 8 (the groin failure moves to other steps). Effectiveness: C10 mirror 379 / 337 / 380 / 380 / 380 (S42c0), Blender 71 / – / 71 / 71 of 72; track pairs below the default on all three tracks only for S42. The default stack's output is bit-identical to 5db5f42 (400 real-body poses compared, all DQS; Round F: 303 poses in each of linear, dual-quaternion and hybrid skinning, all identical; hash test) | **FAIL for every measured stack**; default unchanged |
 | H2 | PASS for the measured worst steps | Every failing step named by vertex, partner and mechanism (§10.6) | PASS for the probed steps |
 | H3 | PASS (one machine) | 4.0.0 and `tension-relax` 3.0.0: forward/reverse and fresh-preparation bit-identical (tests) | unchanged |
-| Part V boundary | head never moved | 0 mm in the `head` region on every frame of every track for every stack; unit test over all `skin-contact` versions | unchanged |
+| Part V boundary | head never moved | 0 mm in the `head` region on every frame of every track for every stack; unit test over all `skin-contact` versions (*corrected in Round F:* that test could not fail, and 2.0.0 has no head rule; see below) | unchanged |
 
 Round C (one bounded attempt, [TEMPORAL.md](TEMPORAL.md) §10.11, session scripts, nothing committed): with a smoothed
 partner normal, two scratch stacks pass the H1 criterion at every probed step (7 of 7) and on every track, but fail
 effectiveness (track pairs above 2.0.0's on all three; C10 mirror 378 and 379 with new `sit` folded-face failures).
 The H1 row stays **FAIL for every committed stack**; default unchanged.
+
+## Round F follow-up
+
+Engine 0.4.0 (unchanged: the version is in every configuration fingerprint), contract 1.4.0. Round C's smoothed partner normal committed as the EXPERIMENTAL `skin-contact` 4.1.0
+(opt-in by version, never the default), one bounded effectiveness attempt, and corrections from an independent
+verification ([TEMPORAL.md](TEMPORAL.md) §10.12, [ADR-028](adr/ADR-028-volumetric-contact-and-safe-boundary.md) Round F
+amendment). Engineering record, not an acceptance.
+
+| # | after Round A / C | Round F evidence | status after Round F |
+| --- | --- | --- | --- |
+| H1 | FAIL for every committed stack | Default stack unchanged and bit-identical (§10.7). Experimental stacks that pass the criterion of §10.1 at every probed step (7 of 7) and on every track: `tension-relax@3.0.0,skin-contact@4.1.0` with `normalSweeps` 1 (the version's default) and with `normalSweeps` 2 (Round C's measurements; Round F reproduced three of the seven steps per stack, one per track, and the C10 mirror with the committed code and the real CLI, all equal; the tracks were not re-run). They are less effective than the default (track pairs 27.33 / 8 / 137.87 and 27.35 / 7.52 / 137.85 against 20.2 / 1.88 / 130.01; C10 mirror 379 and 378 with new `sit` folds). The effectiveness attempt found no stack that passes H1 and is at least as effective as 2.0.0; closest: 4.1.0 with `mobileClearance` 0.01 (6 of 7 steps; fails e2e-01 frame 27 and e2e-01's pairs) | **FAIL for every default stack**. PASS (H1 only) for the two experimental 4.1.0 stacks above, which are not candidates because they are less effective |
+| H2 | PASS for the probed steps | The new failures are named by vertex and mechanism (groin torso vertex 12987 under a deeper push; forearm against upper arm at the elbow crease) | PASS for the probed steps |
+| H3 | PASS (one machine) | 4.1.0: forward/reverse and fresh-preparation bit-identical, `normalSweeps` 0 equal to 4.0.0 bit for bit (tests, pinned hashes) | unchanged |
+| Part V boundary | head never moved (test over all versions) | The Round A test could not fail (nothing reached its head triangle). New fixture: a forearm pressed into a head; `skin-contact` 3.0.0, 4.0.0 and 4.1.0, alone and (4.x) after `tension-relax` 3.0.0, move no head vertex, and the test fails when 3.0.0's or 4.x's head rule is removed. The default `skin-contact` 2.0.0 moves head vertices there (7.7 mm at 5 mm overlap) | head never moved by `tension-relax`, 3.0.0 and 4.x (tested); by 2.0.0 only where nothing presses into the head (every measured track frame). The boundary (`character-detail` reads no corrected positions) is unaffected |
+
+## Round G follow-up
+
+Engine 0.4.0 (unchanged), contract 1.4.0. The Part V safe-boundary sentence "no corrective moves the head" is replaced
+by a precise one, and an opt-in `skin-contact` 2.1.0 pins the head ([TEMPORAL.md](TEMPORAL.md) §10.13,
+[ADR-028](adr/ADR-028-volumetric-contact-and-safe-boundary.md) Round G amendment). Engineering record, not an
+acceptance.
+
+| # | after Round F | Round G evidence | status after Round G |
+| --- | --- | --- | --- |
+| Part V boundary | head never moved by `tension-relax`, 3.0.0 and 4.x; by 2.0.0 only where nothing presses into the head | What 2.0.0 does: no head rule; every vertex of both triangles of every new intersecting pair gets a need, spread 3 rings, and moves, whatever its body part. Measured: head fixture 7.73 / 12.59 / 21.26 mm at 5 / 10 / 20 mm overlap; C10 one of 96 poses (bench-05-muscular-female `reach`, 12 `neck01` vertices, 1.85 mm, base of the neck against the upper torso); tracks 0 mm. New: `skin-contact` 2.1.0 (EXPERIMENTAL, opt-in by version only) = 2.0.0 with head vertices pinned: head 0 mm on the fixture (0–20 mm, alone and after `tension-relax` 2.0.0) and on all 96 C10 poses; 2.0.0's bits on the thigh fixture, on the pressed-sheet fixture (recorded hash) and on 95 of 96 C10 poses (the one that differs is the pose above). The same head assertion fails for 2.0.0 and, by mutation, for 2.1.0 without its pin. Default configuration fingerprints unchanged (test) | The boundary holds for Part V: `character-detail` never consumes corrected positions (architecture test), so Part V output is unaffected by any stack. Head never moved by `tension-relax` and `skin-contact` 2.1.0, 3.0.0, 4.0.0, 4.1.0 (tested); the default 2.0.0 can move it (measured above). Making 2.1.0 the default is an **owner decision**, not made |

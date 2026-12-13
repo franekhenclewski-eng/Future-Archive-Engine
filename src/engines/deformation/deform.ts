@@ -22,9 +22,19 @@ import { DEFAULT_TENSION_RELAX, TENSION_RELAX_ID, TENSION_RELAX_VERSION, tension
 import { CONTACT_ID, CONTACT_VERSION, DEFAULT_CONTACT, resolveContacts, type ContactOptions } from './correctives/contact.js';
 import { DEFAULT_TENSION_RELAX2, TENSION_RELAX2_VERSION, tensionRelax2, type TensionRelax2Options } from './correctives/tension-relax2.js';
 import { DEFAULT_TENSION_RELAX3, TENSION_RELAX3_VERSION, tensionRelax3, type TensionRelax3Options } from './correctives/tension-relax3.js';
-import { CONTACT2_VERSION, DEFAULT_CONTACT2, resolveContacts2, type Contact2Options } from './correctives/contact2.js';
+import { CONTACT2_VERSION, CONTACT21_VERSION, DEFAULT_CONTACT2, resolveContacts2, type Contact2Options } from './correctives/contact2.js';
 import { CONTACT3_VERSION, DEFAULT_CONTACT3, prepareContact3, resolveContacts3, type Contact3Options, type Contact3Prepared } from './correctives/contact3.js';
-import { CONTACT4_VERSION, DEFAULT_CONTACT4, prepareContact4, resolveContacts4, type Contact4Body, type Contact4Options, type Contact4Prepared } from './correctives/contact4.js';
+import {
+  CONTACT4_VERSION,
+  CONTACT41_VERSION,
+  DEFAULT_CONTACT4,
+  DEFAULT_CONTACT41,
+  prepareContact4,
+  resolveContacts4,
+  type Contact4Body,
+  type Contact4Options,
+  type Contact4Prepared,
+} from './correctives/contact4.js';
 import { POSE_SPACE_ID, POSE_SPACE_VERSION, evaluatePoseSpace, type PoseSpaceModel } from './correctives/pose-space.js';
 import { DEFAULT_JOINT_VOLUME, JOINT_VOLUME_ID, JOINT_VOLUME_VERSION, jointPatchData, jointVolume, type JointPatchData, type JointVolumeOptions } from './correctives/joint-volume.js';
 
@@ -203,6 +213,39 @@ const CONTACT_2: CorrectiveImpl = {
   },
 };
 
+/** Head vertices of a prepared body (body part `head`, as 4.x's head segment), for skin-contact 2.1.0. */
+const headPinCache = new WeakMap<PreparedBody, Uint8Array>();
+function headPins(prepared: PreparedBody): Uint8Array {
+  let r = headPinCache.get(prepared);
+  if (!r) headPinCache.set(prepared, (r = Uint8Array.from(prepared.parts, (p) => (p === 'head' ? 1 : 0))));
+  return r;
+}
+
+/**
+ * skin-contact 2.1.0 (EXPERIMENTAL, opt-in by version only): 2.0.0 with the head pinned as in 3.0.0 and 4.x (head
+ * vertices never test and never move; contact2.ts header). Same options and defaults as 2.0.0.
+ */
+const CONTACT_21: CorrectiveImpl = {
+  version: CONTACT21_VERSION,
+  defaults: { ...DEFAULT_CONTACT2 },
+  run(ctx, input, options) {
+    const c = resolveContacts2(
+      ctx.prepared.topo,
+      ctx.prepared.body.bind,
+      input,
+      ctx.rotations,
+      ctx.prepared.parts,
+      ctx.prepared.bindPairs,
+      options as unknown as Contact2Options,
+      headPins(ctx.prepared),
+    );
+    return {
+      positions: c.positions,
+      detail: { pairsBefore: c.pairsBefore, pairsAfter: c.pairsAfter, pairsByIteration: c.pairsByIteration, guarded: c.guarded, held: c.held, newFolds: c.newFolds },
+    };
+  },
+};
+
 /** skin-contact 3.0.0 preparation per prepared body and preparation options (pose-independent, computed once). */
 const contact3Cache = new WeakMap<PreparedBody, Map<string, Contact3Prepared>>();
 function contact3For(prepared: PreparedBody, o: Contact3Options): Contact3Prepared {
@@ -274,6 +317,16 @@ const CONTACT_4: CorrectiveImpl = {
   },
 };
 
+/**
+ * skin-contact 4.1.0 (EXPERIMENTAL, opt-in only): 4.0.0's code with the partner-normal smoothing `normalSweeps`
+ * (contact4.ts header). Its options include `normalSweeps`, so its prepared data is cached under its own keys.
+ */
+const CONTACT_41: CorrectiveImpl = {
+  version: CONTACT41_VERSION,
+  defaults: { ...DEFAULT_CONTACT41 },
+  run: CONTACT_4.run,
+};
+
 /** Joint patches per prepared body and joint list (pose-independent, computed once). */
 const jointPatchCache = new WeakMap<PreparedBody, Map<string, { patches: JointPatchData[]; skipped: string[] }>>();
 function patchesFor(prepared: PreparedBody, joints: readonly string[]): { patches: JointPatchData[]; skipped: string[] } {
@@ -325,7 +378,14 @@ const POSE_SPACE_1: CorrectiveImpl = {
  */
 export const CORRECTIVE_VERSIONS: Readonly<Record<string, Readonly<Record<string, CorrectiveImpl>>>> = {
   [TENSION_RELAX_ID]: { [TENSION_RELAX_VERSION]: TENSION_RELAX_1, [TENSION_RELAX2_VERSION]: TENSION_RELAX_2, [TENSION_RELAX3_VERSION]: TENSION_RELAX_3 },
-  [CONTACT_ID]: { [CONTACT_VERSION]: CONTACT_1, [CONTACT2_VERSION]: CONTACT_2, [CONTACT3_VERSION]: CONTACT_3, [CONTACT4_VERSION]: CONTACT_4 },
+  [CONTACT_ID]: {
+    [CONTACT_VERSION]: CONTACT_1,
+    [CONTACT2_VERSION]: CONTACT_2,
+    [CONTACT21_VERSION]: CONTACT_21,
+    [CONTACT3_VERSION]: CONTACT_3,
+    [CONTACT4_VERSION]: CONTACT_4,
+    [CONTACT41_VERSION]: CONTACT_41,
+  },
   [POSE_SPACE_ID]: { [POSE_SPACE_VERSION]: POSE_SPACE_1 },
   [JOINT_VOLUME_ID]: { [JOINT_VOLUME_VERSION]: JOINT_VOLUME_1 },
 };
