@@ -84,6 +84,8 @@ export function lookApprovalKey(characterSpec: unknown, appearance: AppearanceSp
       colours: appearance.colours ?? null,
       weightTransfer: appearance.weightTransfer ?? null,
       equipment: appearance.equipment ?? null,
+      // opt-in face corrections: present only when set, so every approval recorded before them keeps its key
+      ...(appearance.corrections ? { corrections: appearance.corrections } : {}),
     },
   });
 }
