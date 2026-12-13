@@ -35,9 +35,9 @@
  * sides. The mesh gains of the L2 / hybrid of bob, braid, buzz and short and buzz L3 are one calibrationStep from a
  * render of a candidate table (output/_roundM-look/r1); strands and the other levels keep 1.1.0's gains. Ponytail keeps
  * its per-channel gains without the tint, and so its grey-blue cards: one gain with the hair-hued specular (candidate
- * 0.30, then the step's 0.3737) measured ΔE 6.75 / 6.70 at three-quarter (1.37 with these gains) and drew warm brown cards
- * where L0 is near-black under a broad white sheen (seen in the renders). `measured` is from one render of exactly this
- * table.
+ * 0.30, then the step's 0.3737) measured ΔE 6.75 / 6.70 at three-quarter (these gains: 1.55, `measured`; 1.37 in the
+ * round G render) and drew warm brown cards where L0 is near-black under a broad white sheen (seen in the renders).
+ * `measured` is from one render of exactly this table.
  */
 import { deltaE, type Rgb } from '../../../core/look/color.js';
 import type { HairStyle } from '../contracts.js';

@@ -11,7 +11,8 @@ groom 1.4.0, representations 1.5.0, `detail_views.py` 1.7.0, `HAIR_RENDER_CALIBR
 rounds: the hood-up jump and the hood collar flips; with the opt-in face profiles, e2e-01's red band nasal of the iris
 and the lash specks. Open: L0 child motion during the hood-up transition, long-hair tips after a head stop with the
 default parameters, the hood jolt, the afro L3 shape and card look, the side-view recess nasal of the iris (shallower,
-not closed), the lookUp lash-root line. Register: [CARRYOVER.md](CARRYOVER.md).
+not closed), the lookUp lash-root line. Since then, round Q: collision 1.4.0 (the hood's collar exit stays inside the
+container). Register: [CARRYOVER.md](CARRYOVER.md).
 
 - [CARRYOVER.md](CARRYOVER.md): what Parts I–IV left open, the class of each item, what Part V did with it, and
   what Part V found outside its own code.

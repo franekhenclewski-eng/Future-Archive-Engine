@@ -193,6 +193,13 @@ contract 2.2.0). Evidence: [VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#hair) 
   cap applies only above the ear top (`envelopeCapRegion`), card widths are smoothed (`smoothCardWidths`) and cards
   smooth-shaded, gathered braid and ponytail strands round the ear from above (`routeOverEar`). A hair-hued ponytail
   specular was measured (ΔE 6.7) and not adopted.
+- **Round Q, hood collar path (collision 1.4.0, after 75638b8).** The collar path of `openCornerExit` went from K
+  straight down to the collar plane, outside the wall where the hood narrows (117 of a 40 000-point verifier sample
+  ended outside, up to 24.2 mm). Decision: each place of that way down outside the wall is moved level onto it
+  (`levelWallPoint`), the rest of the path stays 1.3.0's bit for bit, and the face opening's fallback is continuous.
+  0 results outside in 40 000 + 60 000 + 24 000 seeded points; e2e-01 afro unchanged, long mixed by at most a few mm
+  during the transition. Still open: the jump where the nearer open side switches between the collar and the face
+  opening (since 1.2.0, not reached on e2e-01).
 - **Still open.** Long-hair tips in the neck turn with the defaults; the hood jolt segment error at 400 guides; child
   motion during the hood-up transition; strands below the open collar; afro L3 shape (IoU against L0 about 0.73–0.82,
   target 0.9) and shingle-like cards; production hair stays the catalogue cards.
