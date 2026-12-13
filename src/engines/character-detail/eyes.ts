@@ -596,6 +596,17 @@ const statusIn = (v: number, lo: number, hi: number): CheckStatus => (v >= lo &&
 const throughStatus = (d: number): CheckStatus => (d <= EYE_LIMITS.throughCorneaDepthPass ? 'PASS' : d <= EYE_LIMITS.throughCorneaDepthFail ? 'PARTIAL' : 'FAIL');
 
 /** Every eye measurement and check of an export: neutral anatomy and placement, then each look state. */
+/**
+ * How much deeper a look state puts the eye into the lid lining than neutral (mm, < 0 = deeper): the change of the
+ * penetration, min(0, clearance). A lid that stays outside the eye in both poses (clearance ≥ 0) is not in the lining,
+ * however much the clearance shrinks: before, the plain change of the clearance read a lining that kept 0.17 mm off the
+ * turned eye, after 0.47 mm at rest, as 0.3 mm deeper (PARTIAL). Where both clearances are negative (every head without
+ * the correction profile) the value is the plain change, as before.
+ */
+export function liningDeeperMm(neutralMm: number, stateMm: number): number {
+  return Math.min(0, stateMm) - Math.min(0, neutralMm);
+}
+
 export function eyeReport(ex: HeadExport, opts: { states?: string[]; neutral?: string } = {}): EyeReport {
   const neutral = opts.neutral ?? 'neutral';
   const shells = eyeShells(ex, neutral);
@@ -761,7 +772,7 @@ function eyeChecks(
     const pairs: CheckStatus = newPairs <= L.newSkinPairsPass ? 'PASS' : newPairs <= L.newSkinPairsPartial ? 'PARTIAL' : 'FAIL';
     const visible = worst([both((s) => st.aperture[s].blobs === 1).every(Boolean) ? 'PASS' : 'FAIL', throughStatus(Math.max(...both((s) => st.aperture[s].skinThroughCorneaDepthMm)))]);
     // the rotation must not push the eye deeper into the (hidden) lid lining than neutral by more than the PARTIAL limit
-    const deeper = Math.min(...both((s) => st.contact[s].minClearanceMm - contact[s].minClearanceMm));
+    const deeper = Math.min(...both((s) => liningDeeperMm(contact[s].minClearanceMm, st.contact[s].minClearanceMm)));
     const lining: CheckStatus = deeper >= -L.lidPenetrationPass ? 'PASS' : deeper >= -L.lidPenetrationFail ? 'PARTIAL' : 'FAIL';
     out.push({
       id: `eyes.${st.state}`,

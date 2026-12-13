@@ -30,9 +30,11 @@ The search scores of every candidate are now written ('axisSearch'), with the re
 ('bones.rest', world, row-major 4x4), and the default states add jaw30, lookRight and lookDown.
 1.2.0: every exported mesh carries 'drivers': per vertex, the normalized skin weight of the jaw chain (jaw and every
 bone under it: lower lip, tongue) and of the eye bones, so a check can tell which vertices a jaw or eye state may move.
-1.3.0: the 'eyes' driver also takes the bones a constraint makes follow an eye bone (the lid follow of the opt-in face
-correction profile, appearance_gen.py `lid_follow`): the lid skin they move in a look state is eye-driven. A rig
-without such constraints (every character built without the profile) exports the same drivers as 1.2.0.
+1.3.0: the 'eyes' driver also takes the bones that follow an eye bone, by a constraint or by a Blender driver that
+reads it (the lid follow of the opt-in face correction profile, appearance_gen.py `lid_follow`): the lid skin they
+move in a look state is eye-driven. A rig without either (every character built without the profile) exports the same
+drivers as 1.2.0. Importing this file runs nothing (main() only as the script Blender runs), so a test can call
+eye_driven on a rig of its own.
 
 states.json (optional): {"states": [{"name", "jaw": deg, "eyeYaw": deg (+ = character's left), "eyePitch": deg (+ = up)}],
                          "views": [{"name", "azimuth": deg (0 = in front), "elevation": deg, "distance": m}],
@@ -114,12 +116,22 @@ EYE_BONES = ('eye.L', 'eye.R')
 
 
 def eye_driven(rig):
-    """The eye bones and every bone with a constraint that targets one of them on this rig (1.3.0)."""
+    """The eye bones and every bone that follows one of them on this rig (1.3.0): a bone with a constraint that targets
+    an eye bone, or whose pose channels have a driver that reads one (the lid follow of the opt-in face correction
+    profile, appearance_gen.py `lid_follow`)."""
     out = set(EYE_BONES)
     for pb in rig.pose.bones:
         for c in pb.constraints:
             if getattr(c, 'target', None) == rig and getattr(c, 'subtarget', '') in EYE_BONES and not c.mute:
                 out.add(pb.name)
+    ad = rig.animation_data
+    for fc in (ad.drivers if ad else []):
+        if fc.mute or not fc.data_path.startswith('pose.bones["'):
+            continue
+        bone = fc.data_path.split('"')[1]
+        for v in fc.driver.variables:
+            if any(t.id == rig and t.bone_target in EYE_BONES for t in v.targets):
+                out.add(bone)
     return out
 
 
@@ -380,9 +392,10 @@ def main():
     log('wrote', out_path, round(time.time() - t0, 1), 's')
 
 
-try:
-    main()
-except Exception:
-    traceback.print_exc()
-    print('FAE_HX_ERROR', flush=True)
-    sys.exit(1)
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception:
+        traceback.print_exc()
+        print('FAE_HX_ERROR', flush=True)
+        sys.exit(1)

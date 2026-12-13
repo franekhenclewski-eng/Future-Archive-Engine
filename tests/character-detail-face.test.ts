@@ -1,7 +1,8 @@
+import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HEAD_EXPORT_SCHEMA, HeadExportError, connectedComponents, headExportKey, parseHeadExport, readHeadExport, triangulate, type HeadExport } from '../src/engines/character-detail/head-export.js';
-import { EYE_LIMITS, capEdge, eyeReport, eyeShells, fitSphere, gazeAngles } from '../src/engines/character-detail/eyes.js';
-import { FACE_LIMITS, faceReport } from '../src/engines/character-detail/face.js';
+import { EYE_LIMITS, capEdge, eyeReport, eyeShells, fitSphere, gazeAngles, liningDeeperMm } from '../src/engines/character-detail/eyes.js';
+import { FACE_LIMITS, browFollow, faceReport } from '../src/engines/character-detail/face.js';
 import { judgeExpressions, parseExpressions, ExpressionsError, exportToSignedAxis, signedToExportAxis } from '../src/engines/character-detail/expression.js';
 
 const FACE = 'tests/fixtures/character-detail/head-e2e-01.json';
@@ -172,6 +173,20 @@ describe('eyes on the e2e-01 fixture (face preset: 75° front cap of each eye)',
     expect(check('eyes.lookUp').status).toBe('FAIL');
   });
 
+  it('a look state is judged on how much deeper the lining goes into the eye, not on a clearance that stays outside it', () => {
+    // both inside (every head without the profile, this fixture included): the plain change, as before
+    const s = r.states.find((x) => x.state === 'lookUp')!;
+    expect(liningDeeperMm(r.contact.L.minClearanceMm, s.contact.L.minClearanceMm)).toBeCloseTo(s.contact.L.minClearanceMm - r.contact.L.minClearanceMm, 9);
+    expect(check('eyes.lookUp').detail).toContain('change vs neutral -1.14 mm (FAIL)');
+    expect(liningDeeperMm(-3.39, -3.45)).toBeCloseTo(-0.06, 9);
+    // outside the eye at rest and turned (face-eye-oral@1.1.0, e2e-03 lookLeft: 0.47 → 0.17 mm): not in the lining
+    expect(liningDeeperMm(0.47, 0.17)).toBe(0);
+    // outside at rest, inside turned: the depth reached counts in full
+    expect(liningDeeperMm(0.1, -0.57)).toBeCloseTo(-0.57, 9);
+    // inside at rest, outside turned: out of the lining
+    expect(liningDeeperMm(-0.5, 0.2)).toBeCloseTo(0.5, 9);
+  });
+
   it('is mirror-symmetric', () => {
     expect(r.symmetry.centreMm).toBe(0);
     expect(check('eyes.symmetry').status).toBe('PASS');
@@ -213,6 +228,46 @@ describe('face on the e2e-01 fixture', () => {
     expect(f.regionCounts.lips).toBeGreaterThan(250);
     // ears, forehead and neck are not in the subset: the region check says so
     expect(check('face.regions').status).toBe('PARTIAL');
+  });
+});
+
+describe('brows against the skin under them (face.brow-follow)', () => {
+  const raw = () => JSON.parse(fs.readFileSync(FACE, 'utf8')) as { states: Array<{ name: string; geometry: Record<string, number[]> }> };
+  const lookUp = (doc: ReturnType<typeof raw>) => doc.states.find((s) => s.name === 'lookUp')!.geometry;
+
+  it('a character without a lid follow: nothing moves the brows or the skin under them in any state (PASS, 0 mm)', () => {
+    const ex = readHeadExport(FACE);
+    const b = browFollow(ex)!;
+    expect(b.bound).toBe(110);
+    expect(b.states.map((s) => s.state)).toEqual(['jaw30', 'lookUp']);
+    expect(b.maxSlideMm).toBe(0);
+    const c = faceReport(ex).checks.find((x) => x.id === 'face.brow-follow')!;
+    expect(c.status).toBe('PASS');
+    expect(c.value).toBe(0);
+  });
+
+  it('skin that slides under brows kept on the head reads as a slide (the 1.0.0 lid follow: 1.17 mm on e2e-01 lookUp)', () => {
+    const doc = raw();
+    // the whole skin 1.2 mm up in lookUp, the brows where they were: the skin slid under them
+    const g = lookUp(doc);
+    for (let i = 2; i < g.skin!.length; i += 3) g.skin![i] += 0.0012;
+    const b = browFollow(parseHeadExport(doc))!;
+    expect(b.states.find((s) => s.state === 'lookUp')!.slideMm).toBeCloseTo(1.2, 2);
+    expect(b.states.find((s) => s.state === 'jaw30')!.slideMm).toBe(0);
+    expect(faceReport(parseHeadExport(doc)).checks.find((x) => x.id === 'face.brow-follow')!.status).toBe('PARTIAL');
+  });
+
+  it('brows and skin moving together read 0; a brow lifted off the skin reads as a gap change', () => {
+    const doc = raw();
+    const g = lookUp(doc);
+    for (const k of ['skin', 'brows']) for (let i = 2; i < g[k]!.length; i += 3) g[k]![i] += 0.002;
+    expect(browFollow(parseHeadExport(doc))!.maxSlideMm).toBe(0);
+    // 2 mm along +Y (the skin under the brows faces about −Y): the brows sink into the forehead by about that much
+    for (let i = 1; i < g.brows!.length; i += 3) g.brows![i] += 0.002;
+    const b = browFollow(parseHeadExport(doc))!.states.find((s) => s.state === 'lookUp')!;
+    expect(b.slideMm).toBeCloseTo(2, 2);
+    expect(b.gapChangeMm.min).toBeLessThan(-1);
+    expect(faceReport(parseHeadExport(doc)).checks.find((x) => x.id === 'face.brow-follow')!.status).toBe('FAIL');
   });
 });
 
