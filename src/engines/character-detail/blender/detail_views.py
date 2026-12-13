@@ -45,8 +45,8 @@ strands file, either {"frame": "head", "strands": [[x, y, z, x, y, z, ...], ...]
 shells file: {"frame": "head", "positions": [x, y, z, ...], "triangles": [i, j, k, ...]} plus, optionally, "alpha"
   (per vertex: the underlayer's opacity), "uvs" (per vertex, u across, v along a card), "opacity" and "tint" (per
   triangle). kind underlayer: matte, opacity from "alpha"; cards: alpha from a procedural strand mask on the card UVs
-  × "opacity" (no texture asset is used); envelope: opacity from "alpha" (its edge); plain: opaque. Every kind but
-  cards is shaded smooth.
+  × "opacity" (no texture asset is used); envelope: opacity from "alpha" (its edge); plain: opaque. Every kind
+  is shaded smooth (cards since 1.7.0).
 
 Bones are posed with the axis/sign search of head_export.py (the rig's local axes are not assumed). Exit 1 on
 failure (prefix FAE_DV_ERROR).
@@ -61,7 +61,7 @@ import traceback
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-DETAIL_VIEWS_VERSION = '1.6.0'
+DETAIL_VIEWS_VERSION = '1.7.0'
 
 
 def log(*a):
@@ -472,11 +472,11 @@ def shell_object(name, path, M, colour, kind='plain', gain=None, spec_tint=False
             for li in poly.loop_indices:
                 v = me.loops[li].vertex_index
                 uvl.data[li].uv = (U[2 * v], U[2 * v + 1])
-    if kind != 'cards':
-        # smooth shading (1.5.0): the envelope and the drawn container are smooth surfaces; flat facets showed the cell
-        # grid of the envelope and a saw-tooth along its edge in the renders
-        for poly in me.polygons:
-            poly.use_smooth = True
+    # smooth shading (1.5.0): the envelope and the drawn container are smooth surfaces; flat facets showed the cell
+    # grid of the envelope and a saw-tooth along its edge in the renders. Cards too (1.7.0): a card's segments are
+    # bent, and flat each caught the key light on its own (small bright facets on dark cards, round G)
+    for poly in me.polygons:
+        poly.use_smooth = True
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     if kind == 'underlayer':

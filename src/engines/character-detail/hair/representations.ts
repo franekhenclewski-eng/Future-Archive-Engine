@@ -39,7 +39,7 @@ import type { ScalpMesh } from './scalp.js';
 const { catalogItem } = characterSystem.appearance;
 type CatalogItem = ReturnType<typeof catalogItem>;
 
-export const REPRESENTATIONS_VERSION = '1.4.0';
+export const REPRESENTATIONS_VERSION = '1.5.0';
 
 /** Render level → representation (hybrid is an alternative to cards, chosen by the caller). */
 export const HAIR_LEVEL_REPRESENTATION: Readonly<Record<LodLevel, HairRepresentation | null>> = { L0: 'strands', L1: 'clumps', L2: 'cards', L3: 'shell', off: null };
@@ -352,6 +352,20 @@ export function cardOpacity(strandArea: number, cardArea: number): number {
   return cardArea > 0 ? 1 - Math.exp(-strandArea / cardArea) : 1;
 }
 
+/** Smoothing passes ([1 2 1] / 4) of a card's half widths along it (representations 1.5.0). */
+export const CARD_WIDTH_SMOOTH_PASSES = 3;
+
+/**
+ * A card's half widths smoothed along it (CARD_WIDTH_SMOOTH_PASSES of [1 2 1] / 4, ends clamped), never below
+ * `minHalf`. 1.4.0 used the largest spread of the clump's strands at each point as is: it jumps from point to point
+ * where one strand leaves the clump, and the card outlines were steps (dark shingles with stepped edges, round G).
+ */
+export function smoothCardWidths(halves: readonly number[], minHalf: number): number[] {
+  let h = [...halves];
+  for (let pass = 0; pass < CARD_WIDTH_SMOOTH_PASSES; pass++) h = h.map((x, t) => (h[Math.max(0, t - 1)] + 2 * x + h[Math.min(h.length - 1, t + 1)]) / 4);
+  return h.map((x) => Math.max(minHalf, x));
+}
+
 /** L2: one ribbon per clump along its guide, tangent to the head, as wide as the clump's strands at each point. */
 export function buildCards(inp: RepresentationInput, l0: StrandLevel = buildStrands(inp)): MeshLevel {
   const { groom, frame } = inp;
@@ -386,6 +400,8 @@ export function buildCards(inp: RepresentationInput, l0: StrandLevel = buildStra
     }
     let cardArea = 0,
       prevHalf = 0;
+    const sides: V3[] = [];
+    const halves: number[] = [];
     for (let t = 0; t < np; t++) {
       const p = at(l0.positions, c * np + t);
       const tan = sub(at(l0.positions, c * np + Math.min(t + 1, np - 1)), at(l0.positions, c * np + Math.max(t - 1, 0)));
@@ -400,6 +416,14 @@ export function buildCards(inp: RepresentationInput, l0: StrandLevel = buildStra
         const d = sub(at(l0.positions, s * np + t), p);
         half = Math.max(half, Math.abs(d[0] * side[0] + d[1] * side[1] + d[2] * side[2]));
       }
+      sides.push(side);
+      halves.push(half);
+    }
+    const smoothHalves = smoothCardWidths(halves, minHalf);
+    for (let t = 0; t < np; t++) {
+      const p = at(l0.positions, c * np + t);
+      const side = sides[t],
+        half = smoothHalves[t];
       const o = 2 * (c * np + t);
       positions.set([p[0] - side[0] * half, p[1] - side[1] * half, p[2] - side[2] * half], 3 * o);
       positions.set([p[0] + side[0] * half, p[1] + side[1] * half, p[2] + side[2] * half], 3 * (o + 1));
@@ -570,6 +594,20 @@ export function capEnvelopeAtEdges(S: Float64Array, skinRadius: ArrayLike<number
     }
   }
   return capped;
+}
+
+/**
+ * The skin radii of the cells the edge cap applies to (capEnvelopeAtEdges): those whose skin point lies above `capZ`
+ * (the ear top: the forehead and temples, where curled hair stands out of the scalp); 0 (not capped) below it, where the
+ * hair hangs over the ears and down to the jaw. `centreZ` is the envelope grid's centre (head frame).
+ */
+export function envelopeCapRegion(skinRadius: ArrayLike<number>, centreZ: number, capZ: number, A: number, E: number): Float64Array {
+  return Float64Array.from({ length: A * E }, (_, k) => {
+    const r = skinRadius[k];
+    if (!(r > 0)) return 0;
+    const el = ((Math.floor(k / A) + 0.5) / E) * Math.PI - Math.PI / 2;
+    return centreZ + r * Math.sin(el) > capZ ? r : 0;
+  });
 }
 
 /** Steps (8-connected, wrapping in azimuth) from every envelope cell to the nearest cell over the scalp (fraction > 0). */
@@ -852,7 +890,10 @@ export function buildEnvelope(inp: RepresentationInput, l0: StrandLevel = buildS
   // Curled hair only: it stands out of the scalp at the hairline; hanging hair lies on the head there, and capped it lost
   // the strands beside the face (long: 0.65 of the interior strand points inside the envelope, the test asks > 0.78)
   const curled = inp.groom.spec.curlRadius > 0;
-  const skinNear = nearScalpRadius(scalpCells.radius, A, E, HAIR_SURFACE.envelopeCloseNear + HAIR_SURFACE.envelopeCloseFade);
+  // … and only where the free edge stands out of the scalp: the forehead and the temples, above the ear top. Below it
+  // curled hair hangs over the ears and down to the jaw (L0), and capped there (1.4.0) the envelope's sides were pulled
+  // onto the skin: the dome stopped above the temples (the afro's mushroom, side IoU 0.69 at 480 px, round G)
+  const skinNear = envelopeCapRegion(nearScalpRadius(scalpCells.radius, A, E, HAIR_SURFACE.envelopeCloseNear + HAIR_SURFACE.envelopeCloseFade), c[2], scalp.landmarks.ear.topZ, A, E);
   if (curled) capEnvelopeAtEdges(R, skinNear, A, E);
   let S = R;
   const passes = envelopeSmoothPasses(inp.groom.spec);

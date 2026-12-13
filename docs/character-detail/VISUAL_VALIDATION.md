@@ -315,6 +315,49 @@ also enlarged):
 | long hair, back | the blue shirt no longer pokes between the hair ends (round C: blue bumps along the collar) |
 | hood: three-quarter, back, drawn | not fixed: a few strands still hang below the open collar at the front of the neck, more than in round B2, and hair spreads over the shoulders at the back; the drawn hood flares like a cape over the shoulders with a jagged lower edge, and a few strand tips poke through it on the right shoulder |
 
+### Round M: afro envelope sides, card outlines, strands round the ear
+
+Validation renders only (no production default, fingerprint, ARCHIVE project or look approval changes). Changes:
+groom 1.4.0 (`routeOverEar`: a gathered braid or ponytail strand beside the ear and below 8 mm over its top does not
+descend and climbs, so it rounds the ear from above), representations 1.5.0 (the curled-hair edge cap applies only above
+the ear top, `envelopeCapRegion`; card half widths smoothed along the card, `smoothCardWidths`), `detail_views.py` 1.7.0
+(cards smooth-shaded) and `HAIR_RENDER_CALIBRATION` 1.2.0. Export: `hair-export e2e-01 --body
+output/_roundB2/body-v3/e2e-01-body.json`; renders under output/_roundM-look/ (not in git).
+
+![Hair round M before/after](hair-roundM-sheet.jpg)
+
+*hair-roundM-sheet.jpg: per row L0 and the level, round G (before) then round M (after), 480 px, 24 samples, cropped.
+Rows: afro L3 three-quarter, front, profile; ponytail, short and bob L2 three-quarter; braid L2 at the ear; braid L0
+back at the nape.*
+
+| measure | round G | round M |
+| --- | --- | --- |
+| afro L3 silhouette IoU against L0, 480 px (front / profile / three-quarter) | 0.716 / 0.798 / 0.705 | 0.732 / 0.816 / 0.732 |
+| … the same with both masks closed (7 px) and their holes filled (scratch measure, not in the code) | 0.766 / 0.854 / 0.810 | 0.838 / 0.885 / 0.855 |
+| afro L3 ΔE against L0, 480 px (front / profile / three-quarter) | 9.45 / 5.44 / 1.82 | 9.70 / 3.79 / 2.01 |
+| afro: L0 points below the ear top beside the head (60–120°) within 2 mm of the envelope (fixture) | 0.211 | 0.405 |
+| afro: lowest opaque envelope vertex beside the head, below the cranium centre (fixture; L0 126 mm) | 76 mm | 105 mm |
+| card half width, p95 of the second difference along the cards (fixture; short, bob, ponytail, braid, long) | 0.76, 0.61, 1.79, 5.11, 0.87 mm | 0.24, 0.25, 0.34, 0.54, 0.29 mm |
+| guide points beside the ear below its top, braid / ponytail (fixture, of 9600; L0 of 624 000) | 20 / 11 (1345 / 705) | 5 / 5 (583 / 435) |
+| levels within ΔE 3 of L0 at both views (320 px calibration render of the committed table) | 20 of 28 | 20 of 28 |
+
+The eight levels above ΔE 3 are the same as in round G (`exceptions`): bob, braid and short L1 (unchanged; braid 3.33 /
+5.82 after the strands were rerouted), buzz L2 / hybrid 4.71 / 3.57 and 4.70 / 3.58 (4.40 / 3.58 before), buzz L3
+5.51 / 2.91, short L2 / hybrid 3.61 / 3.45 and 3.65 / 3.49 (4.18 / 3.91 and 4.21 / 4.02 before). Braid L2 went from
+1.15 to 2.23 at three-quarter (within 3). IoU against a target of 0.9 is not met. Most of what the plain IoU misses is
+inside the hair: L0 curl highlights within the 0.12 threshold of the grey background count as no hair (a hole-filled
+mask raises both rounds, see the table), so the plain IoU cannot reach 0.9 by geometry alone. A lower envelope
+quantile for curled hair (0.85 / 0.75) was tried and rejected: IoU fell to 0.653 / 0.590 at the front (320 px).
+
+What was looked at (480 px; every tile of the sheet opened):
+
+| pictures | seen |
+| --- | --- |
+| afro L3, three views | the envelope now comes down beside the ears to about the jaw where L0 hangs, front and three-quarter; it still reads as a dome with a hard edge across the forehead and the two short light streaks along it, and the new sides end in a crumpled, stepped lower edge with dark slivers between them and the cheeks (front). Profile: the back comes down further behind the ear. Colour: front ΔE 9.7 (the dome's top sheen), not fixed |
+| ponytail L2 | still grey-blue cards: a hair-hued specular with one gain (candidates 0.30 and 0.3737) drew warm brown cards against L0's near-black strands under a broad white sheen and measured ΔE 6.75 / 6.70 (1.37 with the 1.1.0 per-channel gains), so 1.2.0 keeps the per-channel gains |
+| short and bob L2 | barely changed: still dark shingles with stepped tips; the smoothed widths and smooth shading remove the small bright facets on a few cards but not the shingle look; short's light orange streak at the parting is still there |
+| braid L2 at the ear, braid L0 at the nape | the dark card blocks over the ear are gone, and so is the orange glow over the ear at the left nape (L0); a few strands now pass just above the ear |
+
 ### Round G integration: long hair, hood going up (animated)
 
 `docs/character-detail/hair-roundG-hood-sequence.jpg`: e2e-01 long hair, `hair-sequence --scenario hood` (hood up at
@@ -391,13 +434,15 @@ brim.*
 
 - L3 at close range: a stair-stepped hairline and a light notch at the parting of long hair. L3 is a far level; at far
   distance only the notch shows, as a few pixels.
-- L3 of the afro reads as a mushroom: a dome above the temples, no hair at the sides, short light streaks along the
-  front edge and thin dark gaps at the temples (round G; silhouette IoU against L0 about 0.7, the target was 0.9).
-- 8 of 28 reduced levels stay above ΔE 3 of L0 (`HAIR_RENDER_CALIBRATION` 1.1.0 `exceptions`, with the floor measured
-  at gain 0.02); at 480 px bob L2 and braid L3 also cross 3.
-- L2 cards read as dark shingles at three-quarter, not as strands.
-- Braid and ponytail strands cross the ear on their way back (an orange glow at the braid's left nape); long hair
-  glows orange in front of the ear in profile.
+- L3 of the afro reads as a dome with a hard forehead edge and short light streaks along it; since round M it comes
+  down beside the ears, but those sides end in a crumpled lower edge with dark slivers at the cheeks (silhouette IoU
+  against L0 0.73 / 0.82 / 0.73 at 480 px, the target was 0.9; front ΔE 9.7).
+- 8 of 28 reduced levels stay above ΔE 3 of L0 (`HAIR_RENDER_CALIBRATION` 1.2.0 `exceptions`, with the floor measured
+  at gain 0.02 in round G).
+- L2 cards read as dark shingles at three-quarter, not as strands; ponytail's cards are grey-blue; short has a light
+  orange streak at the parting (round M: unchanged).
+- Long hair glows orange in front of the ear in profile. (Braid and ponytail strands no longer cross the ear since
+  round M.)
 - In the hood a few strands hang below the open collar, and the hood laid over the torso flares like a cape.
 - The hood is a proxy; its opening is jagged.
 - Afro at L0 is thinner at the front hairline than at the back and the crown.
