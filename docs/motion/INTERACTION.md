@@ -101,10 +101,21 @@ serve. On e2e-01 the track is bit-identical to 1.0.0 and keeps the generator id 
     measures, a note in the track).
 - **Knee bend at the place.** The standing arm may not set the cup down within 5° of wrist error. Then the same
   levels are tried at the place stand point, and the bend must leave the centre of mass over the feet.
+- **Digits measured as capsules on every stage.** The stage measure `handIntoSurfaceMm` (and the stage's 1 mm limit)
+  now takes each digit bone as a capsule of the hand model's radius from head to tail, fingertips included, as the
+  grasp choice does (`handObstaclePenetration`). 1.0.0 sampled the bone heads only. On e2e-01 and e2e-02 every
+  stage reads the same as before (0 mm); on e2e-03 it found a fingertip 1.63 mm into the table's front edge on the
+  approach, which the heads had missed.
+- **Approach arc** (`CUP_SCENARIO_RATIOS.approachArcs`: 80, 100, 120 mm). When the fingers would enter the table on
+  the 60 mm arc of 1.0.0, the approach rises on the least higher arc that keeps them out. e2e-03 takes 80 mm; a hand
+  that stays out keeps the 60 mm arc bit for bit.
 
 `grasp-choice` measures `rules` (1.0.0 or 1.1.0), `kneeBendMm`, `pelvisBackMm`, `ankleDeg`, `comMarginMm`,
 `preGraspIntoSurfaceMm` and `strategyVersion` only on a track that needed a 1.1.0 rule. `contact` adds
-`digitsAdductedDeg` when a finger was brought in, and `place-transfer` adds the place bend.
+`digitsAdductedDeg` when a finger was brought in, `approach` adds `approachArcMm` and `lowArcIntoSurfaceMm` when the
+arc was raised, and `place-transfer` adds the place bend. When no grip is acceptable and the knee-bend levels were
+not tried, the scenario result says why (`derived.kneeBendsSkipped`); the track does not, so a record the 1.0.0 rules
+made stays as it was.
 
 ## Primitives (`PRIMITIVES` in `interaction.ts`)
 

@@ -17,8 +17,17 @@
  * Guard (do no harm): an edit that would worsen anything the track constrains at that frame (a planted foot's drift
  * from its lock, an attached object's deviation from its carrier, a geometric contact's gap) by more than
  * {@link RECOVERY_GUARD_MM}, or push a foot below its surface past the penetration warning, is not applied and is
- * reported as skipped with the reason; a re-lock is not judged on its own foot. Without the guard, smoothing a knee pop
- * on a planted leg trades a 20° pop for a 3 cm foot skate (seen on the locomotion generator's walk).
+ * reported as skipped with the reason; a re-lock is not judged on its own foot's drift at that frame. Without the
+ * guard, smoothing a knee pop on a planted leg trades a 20° pop for a 3 cm foot skate (seen on the locomotion
+ * generator's walk).
+ *
+ * Re-lock edges (recovery 1.1.0): a re-lock is judged on its own foot where a run of re-locked frames meets a frame
+ * of the same plant that it leaves as it was. If the foot would slide there by more than the slide warning threshold
+ * and by more than {@link RECOVERY_GUARD_MM} beyond its slide before, the whole run is put back and its frames are
+ * reported as left, with the slide. A foot that creeps off its lock and cannot be re-locked on the later frames (they
+ * would push it into the floor) otherwise takes the whole creep in one step: on the e2e-03 walk two 2–3 mm/frame
+ * warnings became 6.7 and 8.5 mm/frame errors (docs/motion/README.md). A run whose edges stay within that bound, or
+ * that has no such edge (it reaches both ends of its plant), is applied as in 1.0.0.
  *
  * Order: pops, then limits, then feet (the re-lock comes last). Nothing outside the flagged frames is changed, and
  * nothing else is fixed: penetration, root speed, contacts, attachments, objects and stages are
@@ -46,11 +55,15 @@ import {
   pivotRule,
   plantAt,
   plantDrift,
+  plantSlide,
   poseDeviation,
   type MotionQcOptions,
   type MotionQcResult,
   type QcFinding,
 } from './qc.js';
+
+/** Version of the recovery rules (1.1.0: the re-lock edge check; see the header). */
+export const MOTION_RECOVERY_VERSION = '1.1.0';
 
 /**
  * How much (mm) a recovery edit may worsen anything the track constrains at that frame: a planted foot's drift from
@@ -310,9 +323,8 @@ export function recoverTrack(skel: Skeleton, track: MotionTrack, qc: MotionQcRes
       const changed: number[] = [];
       /** frames left as they were, and why */
       const left = new Map<number, string>();
-      let magnitude = 0,
-        residual = 0,
-        shortfall = 0;
+      /** per re-locked frame: its pose before the re-lock (to put a rejected run back) and what the re-lock did (mm) */
+      const relocked = new Map<number, { before: MotionPose; moved: number; after: number; shortfall: number }>();
       for (const [a, e] of frames)
         for (let fr = a; fr <= e; fr++) {
           const plant = plantAt(out.plants, side, fr);
@@ -345,10 +357,48 @@ export function recoverTrack(skel: Skeleton, track: MotionTrack, qc: MotionQcRes
           const pivotMoved = Math.max(
             ...(rule === 'heel' ? [pv.heel] : rule === 'ball' ? [pv.ball] : [pv.heel, pv.ball]).map((p) => dist(xApply(cur, p), xApply(worldTransforms(skel, trial)[fb], p))),
           );
-          magnitude = Math.max(magnitude, pivotMoved * 1000);
-          residual = Math.max(residual, after * 1000);
-          shortfall = Math.max(shortfall, res.shortfall * 1000);
+          relocked.set(fr, { before: pose, moved: pivotMoved * 1000, after: after * 1000, shortfall: res.shortfall * 1000 });
         }
+      // 1.1.0: the slide where a re-locked run meets a frame it leaves as it was. A foot that creeps off its lock
+      // re-locked on its flagged frames only would take the whole creep in one step into the next frame (a skate the
+      // input did not have), so a run that makes that step slide more than the warning threshold and more than
+      // before (beyond the guard) is put back as it was, whole.
+      const slideAt = (f: number, poseAt: (g: number) => MotionPose): number | null => {
+        const plant = plantAt(out.plants, side, f);
+        // measured as the QC measures it: inside one plant, not into its first frame, not on unchecked heel frames
+        if (!plant || f <= plant.frames[0] || f >= n) return null;
+        const rule = pivotRule(plant, f);
+        if (rule === 'heel' && !pv.soles) return null;
+        return plantSlide(worldTransforms(skel, poseAt(f - 1))[fb], worldTransforms(skel, poseAt(f))[fb], rule, pv) * 1000;
+      };
+      const asBefore = (g: number): MotionPose => relocked.get(g)?.before ?? out.frames[g];
+      const asNow = (g: number): MotionPose => out.frames[g];
+      for (const [a, e] of frameRuns(changed)) {
+        let why: string | null = null;
+        for (const b of [a, e + 1]) {
+          const was = slideAt(b, asBefore),
+            now = slideAt(b, asNow);
+          if (was === null || now === null || now <= Math.max(was + RECOVERY_GUARD_MM, th.slideWarnMm)) continue;
+          why = `re-lock not applied: foot.${side} would slide ${now.toFixed(1)} mm/frame (${was.toFixed(1)} before) between frames ${b - 1} and ${b}, where the re-locked frames ${a === e ? a : `${a}–${e}`} meet a frame left as it was`;
+          break;
+        }
+        if (!why) continue;
+        for (let g = a; g <= e; g++) {
+          out.frames[g] = relocked.get(g)!.before;
+          relocked.delete(g);
+          left.set(g, why);
+        }
+      }
+      changed.splice(0, changed.length, ...changed.filter((g) => relocked.has(g)));
+      let magnitude = 0,
+        residual = 0,
+        shortfall = 0;
+      for (const fr of changed) {
+        const x = relocked.get(fr)!;
+        magnitude = Math.max(magnitude, x.moved);
+        residual = Math.max(residual, x.after);
+        shortfall = Math.max(shortfall, x.shortfall);
+      }
       /** why the frames of a range were left as they were, grouped by reason */
       const whyLeft = (a: number, e: number): string => {
         const by = new Map<string, number[]>();

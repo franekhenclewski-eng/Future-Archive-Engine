@@ -13,7 +13,8 @@ names, the hierarchy and plausible human proportions.
 
 `e2e-02-tall-heavy-rig.json` and `e2e-03-senior-petite-rig.json` (same schema) are the same skeleton rebuilt for the
 end-to-end bodies `e2e-02-tall-heavy` and `e2e-03-senior-petite`, with their own `ground`. They let the reference cup
-scenario run on three body types without a local rig export (`tests/motion-scenario.test.ts`). Same provenance,
+scenario run on three body types without a local rig export (`tests/motion-grasp-bodies.test.ts`, loaded
+through `RIG_FIXTURES` in `tests/motion-fixture.ts`; the other tests use the e2e-01 file). Same provenance,
 licence and content: bone names, parents and rest matrices only. All three files are written the same way: from the
 rig export written by `npm run deformation -- export <character dir>` (output/_deformation/<body>/rig/), rest matrices and `ground` rounded to 6 decimals, written as
 compact JSON; done this way, the e2e-01 file was reproduced byte for byte when the other two were added.

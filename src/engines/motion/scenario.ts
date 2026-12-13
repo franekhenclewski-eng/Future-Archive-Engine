@@ -25,6 +25,7 @@ import {
   chooseGrasp,
   applyBodyReach,
   attachmentOffset,
+  handObstaclePenetration,
   kneeBendFor,
   kneeBentPose,
   preGraspSlide,
@@ -66,8 +67,11 @@ export const CUP_SCENARIO_GENERATOR = 'motion.scenario.cup@1.0.0';
 /**
  * Generator id of a cup track that needed a 1.1.0 rule (interaction 1.1.0 grasp choice: a knee bend, the stricter
  * acceptance changing the grip; grasp 1.1.0: fingers of the open hand brought out of the table; a grip with a grasp
- * strategy the character engine added after its grasp engine 1.0.0, which motion-cup 1.1.0 lists; a knee bend at the
- * place).
+ * strategy the character engine added after its grasp engine 1.0.0, which motion-cup 1.1.0 lists; an approach arc
+ * raised because the fingers would enter the table on the 1.0.0 one; a knee bend at the place). Every stage of 1.1.0
+ * measures the digits as capsules (fingertips included) where 1.0.0 sampled their bone heads. On the e2e-01 tracks
+ * (reference, moved, left) and on e2e-02 both read 0 mm on every stage, so their records are unchanged; elsewhere a
+ * fingertip the heads missed now counts against the stage's 1 mm limit.
  */
 export const CUP_SCENARIO_GENERATOR_1_1 = `motion.scenario.cup@${MOTION_SCENARIO_VERSION}`;
 
@@ -118,6 +122,8 @@ export const CUP_SCENARIO_RATIOS = {
   /** pre-grasp back-off along the palm normal and the lift of the approach arc above the straight line, metres */
   backOff: 0.08,
   approachArc: 0.06,
+  /** 1.1.0: higher approach arcs tried, least first, when the fingers would enter the table on the `approachArc` one */
+  approachArcs: [0.08, 0.1, 0.12],
   /** the cup is lifted this far above the table before it is carried, metres */
   liftHeight: 0.12,
   /** the cup hovers this far above its rest pose before it is lowered, metres */
@@ -210,6 +216,9 @@ export interface CupScenarioResult {
     placeAt: [number, number];
     carryWristInRoot: Xform | null;
     grasp: GraspChoice['tried'];
+    /** why the knee-bend levels were not tried although no standing grip was acceptable (1.1.0; kept out of the
+     * track so a record the 1.0.0 rules made stays as it was) */
+    kneeBendsSkipped?: string;
   };
   /** frame ranges of every stage (also in the track's stage records), for diagnostics */
   timeline: Array<{ name: string; frames: [number, number] }>;
@@ -377,6 +386,8 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   // fingers of the open hand brought out of the table (1.1.0; set at the reach)
   let adducted: Record<Finger, { adducted: number; penetration: number }> | null = null;
   let adductedFingers: Finger[] = [];
+  // the approach arc raised to keep the fingers out of the table (1.1.0; set at the approach): mm of each arc
+  let approachRaised: { lowArcMm: number; lowIntoSurfaceMm: number; arcMm: number } | null = null;
   stage(
     'grasp-choice',
     true,
@@ -415,7 +426,22 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     const track = buildTrack();
     const qc = motionQc(skel, track, { restGround: ground, floor, fixedObjects: [spec.pickFrom.id, spec.placeOn.id], axes });
     const recovery = spec.recover === false ? null : recoverTrack(skel, track, qc, { restGround: ground, floor, fixedObjects: [spec.pickFrom.id, spec.placeOn.id], axes });
-    return { track, recovered: recovery?.track ?? track, verdict: stageVerdict(stages), qc, recovery, derived: { standPick, standPlace, placeAt, carryWristInRoot, grasp: choice.tried }, timeline };
+    return {
+      track,
+      recovered: recovery?.track ?? track,
+      verdict: stageVerdict(stages),
+      qc,
+      recovery,
+      derived: {
+        standPick,
+        standPlace,
+        placeAt,
+        carryWristInRoot,
+        grasp: choice.tried,
+        ...(choice.kneeBendsSkipped ? { kneeBendsSkipped: choice.kneeBendsSkipped } : {}),
+      },
+      timeline,
+    };
   };
   const notRun = (names: string[], why: string) => {
     for (const s of names) stage(s, true, frames.length, frames.length - 1, 'not-run', why);
@@ -465,6 +491,11 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
       : []),
     ...(adducted && adductedFingers.length
       ? [`open hand: ${adductedFingers.map((d) => `${d} ${adducted![d].adducted}°`).join(', ')} toward the middle finger, so the spread fingers stay out of the table`]
+      : []),
+    ...(approachRaised
+      ? [
+          `approach 1.1.0: on the ${approachRaised.lowArcMm.toFixed(0)} mm arc the fingers went ${approachRaised.lowIntoSurfaceMm.toFixed(1)} mm into the table, so the hand rises on a ${approachRaised.arcMm.toFixed(0)} mm arc`,
+        ]
       : []),
   ];
   if (!graspOk || !best) {
@@ -530,8 +561,9 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
       out = wArm >= 1 ? ik : crossfade(p, ik, wArm);
     }
     blendHand(out, fingers.a, fingers.b, fingers.w);
-    const wo = worldTransforms(skel, out);
-    for (const d of FINGERS) for (const b of hand.digits[d]) for (const o of obstacles) maxObstacleMm = Math.max(maxObstacleMm, (hand.model.digits[d].radius - o(wo[b].t)) * 1000);
+    // the digits as capsules of their model radius, head to tail (fingertips included), as the grasp choice measures
+    // them (1.1.0; 1.0.0 sampled the bone heads only and missed a fingertip at a table edge)
+    maxObstacleMm = Math.max(maxObstacleMm, handObstaclePenetration(skel, worldTransforms(skel, out), hand, obstacles) * 1000);
     return out;
   };
   const resetErr = () => {
@@ -542,27 +574,34 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   const errMeasures = () => ({ wristErrorDeg: +maxWristErrDeg.toFixed(2), wristErrorMm: +maxWristErrMm.toFixed(2), handIntoSurfaceMm: +Math.max(0, maxObstacleMm).toFixed(2) });
 
   // approach: from the standing arm along a raised arc to the pre-grasp; fingers relaxed → open
-  resetErr();
   f0 = frames.length;
   const nA = n(T.approach);
-  for (let i = 0; i < nA; i++) {
-    const u = (i + 1) / nA;
-    push(
-      armFrame(
-        stand1,
-        bodyPick,
-        ramp(u, 0, 1),
-        anchors1,
-        standPick.heading,
-        arcWrist(startWrist, preWrist, R.approachArc, u),
-        ramp(u, 0, 0.5),
-        { a: relaxed, b: openL, w: ramp(u, 0.2, 0.9) },
-        obstaclesPick,
-      ),
-      planted,
-      cupStart,
-    );
+  const approachOver = (arc: number) => {
+    resetErr();
+    const poses: MotionPose[] = [];
+    for (let i = 0; i < nA; i++) {
+      const u = (i + 1) / nA;
+      poses.push(
+        armFrame(stand1, bodyPick, ramp(u, 0, 1), anchors1, standPick.heading, arcWrist(startWrist, preWrist, arc, u), ramp(u, 0, 0.5), { a: relaxed, b: openL, w: ramp(u, 0.2, 0.9) }, obstaclesPick),
+      );
+    }
+    return { arc, poses, obstacleMm: maxObstacleMm, wristDeg: maxWristErrDeg, wristMm: maxWristErrMm };
+  };
+  let approach = approachOver(R.approachArc);
+  // 1.1.0: fingers that would enter the table on the way (a fingertip over its front edge) take a higher arc, the
+  // least that keeps them out; a hand that stays out keeps the 1.0.0 arc exactly
+  const lowArc = approach;
+  for (const arc of R.approachArcs) {
+    if (approach.obstacleMm <= 1) break;
+    const higher = approachOver(arc);
+    if (higher.obstacleMm < approach.obstacleMm) approach = higher;
   }
+  [maxObstacleMm, maxWristErrDeg, maxWristErrMm] = [approach.obstacleMm, approach.wristDeg, approach.wristMm];
+  if (approach !== lowArc) {
+    approachRaised = { lowArcMm: lowArc.arc * 1000, lowIntoSurfaceMm: lowArc.obstacleMm, arcMm: approach.arc * 1000 };
+    extended = true;
+  }
+  for (const p of approach.poses) push(p, planted, cupStart);
   const approachOk = maxObstacleMm <= 1;
   stage(
     'approach',
@@ -570,8 +609,10 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     f0,
     frames.length - 1,
     approachOk ? 'done' : 'failed',
-    approachOk ? 'hand along a raised arc to the pre-grasp, fingers opening' : `the hand enters the table by ${maxObstacleMm.toFixed(1)} mm on the way`,
-    errMeasures(),
+    approachOk
+      ? `hand along a raised arc to the pre-grasp, fingers opening${approachRaised ? ` (arc raised to ${approachRaised.arcMm.toFixed(0)} mm: on the ${approachRaised.lowArcMm.toFixed(0)} mm arc the fingers went ${approachRaised.lowIntoSurfaceMm.toFixed(1)} mm into the table)` : ''}`
+      : `the hand enters the table by ${maxObstacleMm.toFixed(1)} mm on the way`,
+    { ...errMeasures(), ...(approachRaised ? { approachArcMm: +approachRaised.arcMm.toFixed(0), lowArcIntoSurfaceMm: +approachRaised.lowIntoSurfaceMm.toFixed(2) } : {}) },
   );
   // pre-grasp: hold the open hand backed off along the palm normal
   resetErr();

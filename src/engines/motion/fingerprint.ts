@@ -24,7 +24,7 @@ import { MOTION_QC_THRESHOLDS } from './qc.js';
 import { MOTION_CUP } from './objects.js';
 import { GRASP_TOLERANCES, MOTION_GRASP_VERSION, OPEN_HAND, SUPPORT_ADDUCTION_MAX_DEG } from './grasp.js';
 import { GRASP_POLES, KNEE_BEND, MOTION_INTERACTION_VERSION, ORIENTATION_TOLERANCE_DEG, PRE_GRASP_SAMPLES } from './interaction.js';
-import { RECOVERY_GUARD_MM } from './recovery.js';
+import { MOTION_RECOVERY_VERSION, RECOVERY_GUARD_MM } from './recovery.js';
 import { JOINT_LIMITS, LIMIT_TOLERANCE_DEG } from './anatomy.js';
 import { manifest as characterManifest } from '../character/manifest.js';
 import { characterSystem } from '../character/index.js';
@@ -34,9 +34,9 @@ const sha = (s: string | Uint8Array): string => crypto.createHash('sha256').upda
 /**
  * The generator-side constants of the cup scenario, by value: timing, ratios, gaits, locomotion, QC thresholds, the
  * cup, the grasp and interaction tolerances (with the support adduction limit, the knee bend and the pre-grasp
- * sampling of 1.1.0), the recovery guard, the joint limits, the module versions of grasp and interaction, and the
- * character engine whose grasp solver `chooseGrasp` calls: its version, its grasp engine version and, by value, the
- * grasp strategies the cup's affordances list with the working limits of their grasp types.
+ * sampling of 1.1.0), the recovery rules' version and guard, the joint limits, the module versions of grasp and
+ * interaction, and the character engine whose grasp solver `chooseGrasp` calls: its version, its grasp engine version
+ * and, by value, the grasp strategies the cup's affordances list with the working limits of their grasp types.
  */
 export function cupScenarioConstants(): Record<string, unknown> {
   return {
@@ -48,7 +48,7 @@ export function cupScenarioConstants(): Record<string, unknown> {
     cup: MOTION_CUP,
     grasp: { version: MOTION_GRASP_VERSION, tolerances: GRASP_TOLERANCES, openHand: OPEN_HAND, supportAdductionMaxDeg: SUPPORT_ADDUCTION_MAX_DEG },
     interaction: { version: MOTION_INTERACTION_VERSION, poles: GRASP_POLES, orientationToleranceDeg: ORIENTATION_TOLERANCE_DEG, kneeBend: KNEE_BEND, preGraspSamples: PRE_GRASP_SAMPLES },
-    recovery: { guardMm: RECOVERY_GUARD_MM },
+    recovery: { version: MOTION_RECOVERY_VERSION, guardMm: RECOVERY_GUARD_MM },
     anatomy: { limits: JOINT_LIMITS, limitToleranceDeg: LIMIT_TOLERANCE_DEG },
     character: { id: characterManifest.id, version: characterManifest.version, grasp: cupGraspDefinitions() },
   };

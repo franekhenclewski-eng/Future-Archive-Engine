@@ -145,6 +145,8 @@ describe('cup scenario: failure record', () => {
     // four levels anyway took this test from 12 s to 118 s
     expect(r.derived.grasp.length).toBe(72);
     expect(r.derived.grasp.some((t) => t.kneeBendM !== undefined)).toBe(false);
+    // and the result says why (a run that never had knee bends cannot say this)
+    expect(r.derived.kneeBendsSkipped).toBe('the object is not below the working shoulder, and a knee bend lowers the shoulder away from it');
   });
 });
 
@@ -192,6 +194,8 @@ describe('cup scenario: cache key', () => {
     const c = cupScenarioConstants();
     expect(Object.keys(c).sort()).toEqual(['anatomy', 'character', 'cup', 'gaits', 'grasp', 'interaction', 'locomotion', 'qc', 'ratios', 'recovery', 'timing']);
     expect(c.character).toEqual({ id: 'character', version: expect.stringMatching(/^\d+\.\d+\.\d+$/), grasp: expect.any(Object) });
+    // the recovery rules the recovered track went through (1.1.0: the re-lock edge check)
+    expect(c.recovery).toEqual({ version: '1.1.0', guardMm: 0.5 });
   });
 
   it('hashes, by value, the character engine grasp strategies the cup lists and the limits of their grasp classes (1.1.0)', () => {

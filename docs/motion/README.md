@@ -93,6 +93,16 @@ joint-limit excess on the flagged frames only, and smooths a single-frame pop in
 that would move a planted foot off its lock. Every fix is re-checked; a fix is marked resolved only when the re-run
 no longer reports it. Whatever it skips, it reports with a reason.
 
+**Recovery 1.1.0: re-lock edges.** A run of re-locked frames is also judged where it meets a frame of the same plant
+that it leaves as it was. If the foot would slide there more than the 2 mm warning threshold and more than 0.5 mm
+(`RECOVERY_GUARD_MM`) beyond its slide before, the whole run is put back and reported as skipped, with the slide.
+- **Why.** A foot that creeps off its lock, and whose later frames cannot be re-locked (they would push the foot into
+  the floor), took the whole creep in one step. On the e2e-03 walk, slide warnings of 2.1 and 4.5 mm per frame
+  became errors of 6.7 mm (frame 16) and 8.5 mm (frames 45–48).
+- **What it changes.** Only runs with such an edge. Every e2e-01 track (reference, moved, left; fixture and rig
+  export) and the e2e-02 track recover bit for bit as before; `tests/motion-qc.test.ts` has the synthetic case
+  (9.5 mm/frame error before, the 3 mm/frame warning left after).
+
 ## Reference scenario
 
 `cupScenario(skeleton, ground, spec)` builds the whole interaction from a spec of surfaces, the cup, a start pose and
@@ -136,21 +146,26 @@ The moved variant carries with a 2.2° max tilt.
 |---|---|---|---|---|---|---|---|
 | e2e-01 standard | 446 | 16/16 | cylindrical, tilt 30°, standing | 0 | 0 | `@1.0.0` | `c55e1ecc199944e7534d35c6` (unchanged) |
 | e2e-02 tall, heavy | 466 | 16/16 | cylindrical, tilt 15°, knees bent | 0 | 0 | `@1.1.0` | `7834f544f1a5628a5aef08c1` |
-| e2e-03 senior, petite | 434 | 16/16 | large-diameter, tilt 15°, standing | 11 warnings, all in the walks | 6 (2 errors), all in the walk to the table | `@1.1.0` | `f819ce8d698af1bdfdd35ec1` |
+| e2e-03 senior, petite | 434 | 16/16 | large-diameter, tilt 15°, standing; approach arc 80 mm | 11 warnings, all in the walks | 6 warnings, all in the walk to the table | `@1.1.0` | `1b62d15fc387f8169d471f18` |
 
 Before 1.1.0 the same runs stopped at `grasp-choice` on e2e-02 and e2e-03 (91 and 84 frames on the rig exports).
 
 **e2e-02: knee bend.**
 - The bend: the pelvis 151.7 mm lower and 160 mm back, ankles at 17.9°, centre of mass 51.8 mm inside the support
   polygon. 288 variants were tried and 2 were acceptable.
-- The open hand: the ring finger moved 8° and the little finger 14° toward the middle finger. The hand went 0 mm into
-  the table on every stage.
+- The open hand: the ring finger moved 8° and the little finger 14° toward the middle finger. The digits (capsules,
+  fingertips included) went 0 mm into the table on every stage; the closest was 0.49 mm clear, on the approach and
+  the pre-grasp.
 - The grip: five digits touching; the cup 1.64 mm into the fingers' capsules (≤ 3 mm allowed).
 - The place: the knees also bend at the counter (50.6 mm, 10 mm back, centre of mass 115.1 mm inside).
 
 **e2e-03: large-diameter wrap.**
 - The cup is 0.47 hand lengths across for this hand. 72 variants were tried and 3 were acceptable.
-- The grip: five digits touching; the cup 0.16 mm into the capsules. The hand went 0 mm into the table.
+- The grip: five digits touching; the cup 0.16 mm into the capsules.
+- The approach: on the 60 mm arc of 1.0.0 the middle fingertip went 1.63 mm into the table's front edge (frame 94).
+  The 1.0.0 stage measure sampled the bone heads only and read 0 mm. The stage measure now uses the digit capsules,
+  and the approach rises on the least higher arc that keeps them out, 80 mm (scenario 1.1.0). The digits then stay
+  at least 6.2 mm clear of the table on the approach, and 0 mm in on every stage.
 - The centre of mass stayed 88.8 mm inside the support polygon at the grip.
 
 **e2e-03 QC.**
@@ -159,9 +174,10 @@ Before 1.1.0 the same runs stopped at `grasp-choice` on e2e-02 and e2e-03 (91 an
   walk.
 - The walk to the table is built before the grasp and is the same as before 1.1.0. The same 10 walk warnings were
   reported then.
-- Recovery resolves the carry-walk pop. Its foot re-lock leaves two foot-slide **errors** (6.7 mm at frame 16 and
-  8.5 mm in frames 45–48), which the input QC reported as warnings. The re-run reports them, and the HEAD code
-  produced the same six findings after recovery on this walk (Limits).
+- Recovery smooths the walk's pops (four resolved; the toe pop at frame 50 goes from 17.3° to 16.0° and stays) and
+  the carry-walk pop. It does not re-lock foot.L on frames 14–15 and 43–44 (recovery 1.1.0 above): the re-lock
+  would have moved the creep into one step of 6.7 and 8.5 mm per frame. Six warnings remain, no error: the three
+  foot-slide and two foot-drift warnings of the walk, as in the input, and the toe pop.
 
 Build time is 8–17 s per run on the 4-vCPU container. On the other bodies it was 9.5–29.6 s (e2e-03) and 33.7–76.9 s
 (e2e-02: four levels of 72 variants), measured while other jobs shared the CPU. `tests/motion-scenario.test.ts` checks:
@@ -211,7 +227,8 @@ They are skeleton diagnostics, not renders of the body. Skinned bodies are the r
   - the engine version and contract, the track schema and the generator version;
   - the skeleton fingerprint, the floor and the spec;
   - by value, the constants the generator reads: timing, ratios, gaits, locomotion constants, QC thresholds, the
-    cup model, the grasp and interaction tolerances and poles, the recovery guard and the joint limits;
+    cup model, the grasp and interaction tolerances and poles, the recovery rules' version and guard and the joint
+    limits;
   - the support adduction limit, the knee-bend constants and the pre-grasp sampling (1.1.0);
   - the module versions of grasp and interaction and the version of the character engine, whose grasp solver
     `chooseGrasp` calls;
@@ -259,13 +276,14 @@ They are skeleton diagnostics, not renders of the body. Skinned bodies are the r
 | engine (`manifest.ts`) | 0.2.0, contract 1.0.0 |
 | track schema | `fae.motion.track/1` |
 | cup scenario (`MOTION_SCENARIO_VERSION`) | 1.1.0 |
+| recovery (`MOTION_RECOVERY_VERSION`) | 1.1.0 (the re-lock edge check) |
 | cup generator ids | `motion.scenario.cup@1.0.0` (tracks the 1.0.0 rules make), `motion.scenario.cup@1.1.0` (tracks that needed a 1.1.0 rule) |
 | interaction, grasp, objects (`motion-cup`) | 1.1.0 |
 | character grasp strategy `large-diameter` | 1.0.0 (grasp engine 1.0.0 unchanged) |
 
 A change that alters the poses of the same spec must bump the generator version. 1.1.0 is additive. A track is
 stamped `@1.1.0` when it needed any 1.1.0 rule: a knee bend, a grip the stricter acceptance changed, a finger
-brought out of the table, a versioned grasp strategy, or a bend at the place. Otherwise the poses are the 1.0.0 ones
+brought out of the table, a versioned grasp strategy, a raised approach arc, or a bend at the place. Otherwise the poses are the 1.0.0 ones
 bit for bit, and the track keeps `@1.0.0`. The e2e-01 track is bit-identical (`c55e1ecc…` on the fixture,
 `a4e2f2baed7799ea0ebc4aac` on the rig export, both as before).
 
@@ -290,19 +308,20 @@ bit for bit, and the track keeps `@1.0.0`. The e2e-01 track is bit-identical (`c
   - Records written before the end-of-part review fix, among them
     `docs/deformation/benchmarks/motion-track-part4.json`, leave `stop-at-surface` out of the failure path (15 stages,
     13 failed required instead of 14); the deformation numbers in them are unaffected.
-- **The walk on e2e-03 warns, and recovery makes two of its warnings errors.** The walk to the table on the petite
-  body has foot-slide, foot-drift and pop warnings (frames 14–51), with or without 1.1.0.
-  - **Recovery.** The foot re-lock fixes the flagged frames only. The step into the next, unedited frame then becomes
-    a slide of 6.7 mm (frame 16) and 8.5 mm (frames 45–48) per frame, over the 5 mm error threshold. `recoverTrack`
-    reports them as remaining findings; it does not hide them.
-  - **Which track passes.** The un-recovered track passes QC (no error) and the recovered one does not. This is the
-    gait and the recovery, not the grasp, and it is not fixed here.
+- **The walk on e2e-03 warns.** The walk to the table on the petite body has foot-slide, foot-drift and pop warnings
+  (frames 14–51), with or without 1.1.0. Both the track and the recovered track pass QC with warnings only.
+  - **The creep is the gait's.** foot.L's ball creeps 17.8 and 20.1 mm off its lock during heel-off (frames 13–21 and
+    43–48). Recovery cannot remove it: re-locking the later frames would push the foot 5.5–9.0 mm into the floor,
+    and re-locking only the first frames would put the creep into one step (recovery 1.1.0 leaves them as they
+    were). This is the locomotion generator on this body, not the grasp, and it is not fixed here.
+  - **Before recovery 1.1.0** the re-lock was applied and the recovered track had two foot-slide errors (6.7 mm at
+    frame 16, 8.5 mm in frames 45–48).
 - **The large-diameter range is a solver measurement, not a human reference.** The upper bound of 0.5 hand lengths
   comes from the sweep below, made with the character engine's own adaptive closing. No grip measurement of real hands
   backs it.
 - **Fixtures, not rig exports, in the tests.** The rig fixtures round the rest matrices to 6 decimals, so their track
   hashes differ from runs on the full rig exports (e2e-02 `7b1f54e3ec46a43ba0190e73`, e2e-03
-  `3eb95ed69b080284de36e74c` on the exports). Stages, grasps and QC findings are the same.
+  `9db6da5595fc19798c06ad51` on the exports). Stages, grasps and QC findings are the same.
 - **The run is not validated.** `GAITS.run` is planned and synthesised, but no test and no scenario uses it. A
   session probe on the fixture rig (a straight 4 m path, `planFootsteps` and `synthesizeLocomotion`) gave a run
   with 7 frames of flight, the knees turning up to 16.2° per frame and the pelvis moving up to 15.3 mm per frame:
