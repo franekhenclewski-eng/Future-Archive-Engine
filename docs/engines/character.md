@@ -32,6 +32,16 @@ clip id (logged as a browser error for that shot).
 
 ## Changelog
 
+- 2.8.0 (unchanged version), Stage III Part V rounds H, L and N — opt-in profiles `face-eye-oral@1.2.0` (lashes take
+  the bone weights of the nearest skin vertex, `lashSkinWeights`; down-gaze lid follow 0.5 upper / 0.4 lower),
+  `face-eye-oral@1.3.0` (the eye-socket lining on a second skin material slot `fae_skin_socket` coloured from the
+  character's own skin, `socketSkin`) and `face-eye-oral@1.4.0` (the nasal lining pulled toward the eye, gated by the
+  lid-lining gaze sweep, `socketPull`). `FACE_CORRECTION_PROFILES` is `face-eye-oral@1.1.0` … `face-eye-oral@1.4.0`;
+  each profile is the previous one plus one change, and the request hashes of the earlier profiles are pinned in
+  `tests/appearance-corrections.test.ts`. Without `corrections` nothing changes. The Three.js appearance path loads
+  the body's second (socket) primitive with the skin preset (`tests/appearance-socket-primitive.test.ts`). The engine
+  version stays 2.8.0 for the reason given in the next entry. Details:
+  docs/character-system/HEAD_AND_FACE_GENERATION.md (which calls rounds L and N rounds I and M).
 - 2.8.0 (unchanged version), Stage III Part V round C2 — opt-in appearance correction profile
   `face-eye-oral@1.1.0`: optional `AppearanceSpec.corrections`, `FACE_CORRECTIONS` in
   `src/engines/character/system/appearance.ts`, corrections in `appearance_gen.py`, and `axis_for` reading the rest

@@ -211,19 +211,34 @@ The `character-detail` engine is opt-in, validation only and disabled by default
 project or ARCHIVE 001–003 uses it ([character-detail/README.md](character-detail/README.md); open items with evidence
 in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
 
-- **Approximate hair and secondary dynamics.** Position-based, labelled `APPROXIMATION_LABEL`: no hair–hair contact,
-  no aerodynamics, friction as a position-level rule with one estimated coefficient; only still-head starts were
-  measured for the settled start. A one-frame 60° jolt in a hood at 400 guides gives a 59 % segment length error on
-  one frame. Secondary spring constants are estimates.
-- **No animated hair render.** The dynamics were measured, not watched; only static renders exist. When a hood goes
-  up, long hair jumps about 270 mm in one frame.
+- **Approximate hair and secondary dynamics.** Position-based (hair dynamics 1.6.0), labelled `APPROXIMATION_LABEL`:
+  no hair–hair contact, no aerodynamics, friction as a position-level rule with one estimated coefficient; only
+  still-head starts were measured for the settled start. A one-frame 60° jolt in a hood at 400 guides gives a 63 %
+  segment length error with 1.5.0/1.6.0 (1.4.0: 68 %, and 47 % with friction 0, so not only friction). With the
+  default parameters long-hair tips keep whipping after the head stops in a neck turn with the shoulders still (up to
+  144 mm a frame, 24.5 mm at the last frame); the opt-in `ftlVelocity` settles them but keeps an afro under a hood moving 2.4–5.0 mm a frame. Secondary
+  spring constants are estimates.
+- **Hood.** Hood-up is an eased transition (long hair at most 14.4 mm a frame on e2e-01, afro 27.4 mm; before
+  282–452 mm), and L0 children no longer flip at the collar or the face opening after it (collision 1.3.0). Still
+  open: children move 9–23 mm a frame during the transition while their guides move 2–14 mm, strands hang below the
+  open collar, the afro settles non-monotonically, and the hood is a container from the head surface, not a garment's
+  inner surface. `HOOD_CLEARANCE` is a radial clearance; the nearest wall distance is smaller (21.5 mm on e2e-01).
+- **Few animated hair renders.** The dynamics were measured, not watched, except for one hood-up sequence of eight
+  frames at 320 px (rounds G and M, long hair: `docs/character-detail/hair-roundG-hood-sequence.jpg`,
+  `docs/character-detail/hair-roundM-hood-sequence.jpg`); everything else is static renders.
 - **Static head export.** Face, eye and oral checks run on a fixed set of jaw and gaze states exported from Blender,
   not on an animated face; combined (diagonal) gaze is not tested.
-- **Production hair is still the catalogue cards.** The hair system is not used by any production workflow; the
-  L2/hybrid levels of bob, braid, buzz and short stay lighter than L0 at any colour gain.
+- **Production hair is still the catalogue cards.** The hair system is not used by any production workflow. Its
+  reduced levels: 8 of 28 style/level pairs stay above ΔE 3 of L0, the afro L3 reads as a dome with a hard forehead
+  edge (silhouette IoU about 0.73–0.82 against L0, target 0.9), L2 cards read as shingles.
 - **Face corrections are opt-in only.** The eyeball, lid, bite, tongue, mouth-pocket, hair-jaw-weight, brown-iris and
-  lash faults stay in every character built without `face-eye-oral@1.1.0`; with it, the 65° side close-ups read worse
-  (a dark or reddish band nasal of the iris) and e2e-03 keeps a narrow eye aperture.
+  lash faults stay in every character built without a `face-eye-oral` profile (1.1.0–1.4.0). With a profile the 65°
+  side close-ups still show a recess nasal of the iris: 1.3.0 removes e2e-01's red colour and 1.4.0 makes the recess
+  shallower, but it is not closed; side lookDown is still narrow; the dark line along the lifted lid in front lookUp
+  (the lash proxy's roots) is not fixed; e2e-03 keeps a narrow eye aperture and was not rebuilt with 1.2.0–1.4.0. No
+  human verdict on the close-ups.
+- **H1.** The engine reads no corrected body positions, so its output does not depend on the corrective stack; H1
+  itself stays FAIL for the default deformation stack (Deformation engine section).
 
 ## Motion engine (Stage III Part IV, validation only)
 

@@ -68,5 +68,8 @@ For irises: (a) trust the catalogue label; (b) a renderer check; (c) measure the
 The `brown` eye texture is a catalogue problem: replacing it (or mapping `brown` to a hue-corrected texture) changes
 appearance fingerprints of existing characters and is an owner decision (carryover class 4). *Update (round C2):*
 the opt-in profile `face-eye-oral@1.1.0` ([HEAD_AND_FACE_GENERATION.md](../../character-system/HEAD_AND_FACE_GENERATION.md))
-recolours the brown iris on request (hue 28°, saturation × 0.72, written as a new texture); the default is unchanged. The visor finding is
+recolours the brown iris on request (hue 28°, saturation × 0.72, written as a new texture); the default is unchanged.
+*Update (rounds H, L, N):* profiles 1.2.0–1.4.0 keep the 1.1.0 iris recolour unchanged. With 1.3.0 the front lookDown
+pupil of e2e-01, which read dark red, reads dark brown: the camera sees the eye-socket lining through the cornea, and
+1.3.0 recolours that lining from the skin (HEAD_AND_FACE_GENERATION.md, "1.3.0"). The visor finding is
 resolved in the model; the preset itself is unchanged.

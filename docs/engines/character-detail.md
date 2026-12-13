@@ -19,8 +19,8 @@ workflow uses it. Renderer integration is Stage III Part VI.
 | `resolveDetailMode`, `DETAIL_MODES`, `DETAIL_MODE_ENV`, `PRODUCTION_STAGES_USE_CHARACTER_DETAIL` | run modes (`modes.ts`) |
 | contracts (`contracts.ts`) | regions, components, coverage, visibility states, detail classes, LOD levels, plans, dependency edges, groom spec, strands, colliders, check statuses, `APPROXIMATION_LABEL` |
 | `toDetailRegions`, `REGION_TABLES`, `coverageOf`, `combineRegion` (`regions.ts`, `coverage.ts`) | canonical regions from every region vocabulary; coverage of each region by worn items (monotone combination) |
-| `presetOptics`, `OPTICS_VERSION` (`optics.ts`) | effective transmission of a cover material preset, one and two passes |
-| `measureIris`, `checkIris` (`iris.ts`) | iris ring colour of an eye texture against the declared colour |
+| `presetOptics`, `OPTICS_VERSION` (`optics.ts`) | (1.1.0) effective transmission of a cover material preset, one and two passes |
+| `measureIris`, `checkIris` (`iris.ts`) | (1.0.0) iris ring colour of an eye texture against the declared colour |
 | `componentVisibility`, `mouthOpening`, `compareGroundTruth`, proxies (`visibility.ts`) | per-component visibility state, fraction, transmission, screen size, relevance, `enclosed` |
 | `planDetail`, `DEFAULT_DEPENDENCIES`, `validateGraph` (`dependency.ts`) | the six detail classes from visibility and the render/simulation dependency graph |
 | `lodSchedule`, `lodAt`, `fillShortRuns`, `resolveLodOptions` (`lod.ts`) | whole-shot LOD schedule: thresholds, hysteresis, symmetric hold, prewarm, crossfade |
@@ -33,15 +33,15 @@ workflow uses it. Renderer integration is Stage III Part VI.
 | `judgeExpressions` (`expression.ts`) | the generator's `expressions` block as an independent check |
 | `writeHeadFixture` (`fixture.ts`) | reduced head exports for tests |
 | scalp (`hair/scalp.ts`) | hair head frame (`headFrameFromBone`), scalp from an exported skin or an ellipsoid, landmarks, `scalpChecks`, card-root coverage, `buildScalpFixture` |
-| colliders (`hair/collision.ts`) | head radial surface, ellipsoid, neck and shoulder capsules, radial surfaces from any mesh (`radialSurfaceFromMesh`), helmet and hood containers (`hoodContainerFromSurface`: the head surface plus clearance, with `over` lying over the neck and torso; `rayExit`, `containerClearance`, `containerMesh`), `projectInPlace`, `touches`, `measureClipping` |
-| torso (`hair/torso.ts`) | the upper torso as a radial collider from a Blender body export (`blender/body_export.py`, `parseBodyExport`, `torsoSurfaceFromBody`, `torsoSurfaceFile`; the neck cut applies to skin only, garment collars stay colliders) |
-| groom (`hair/groom.ts`) | `GroomSpec` validation, `STYLE_PRESETS`, `growGroom` (gathered strands round the ear: `routeOverEar`, `EAR_ROUTE`), `bindChildren`, `childStrands`, `groomStats`, `RESTING` |
-| representations (`hair/representations.ts`) | L0 strands, L1 clumps, L2 cards (`cardOpacity`, widths smoothed along the card: `smoothCardWidths`), L3 envelope (curled hair capped at its edges above the ear top: `capEnvelopeAtEdges`, `nearScalpRadius`, `envelopeCapRegion`), hybrid, underlayer; `hairBudget`, `representationChecks`, `meanColour`, `strandCoverage` |
-| hair measures (`hair/measures.ts`) | direction raster, L3 envelope hairline / see-through / lumpiness, strand coverage by scalp zone and view |
-| hair render pipeline (`hair/pipeline.ts`, `hair/render-calibration.ts`) | bone-local strand and mesh files and render plans for `detail_views.py` (`boneLocalTransform`, `hairRenderPlan`), L0 strands of a dynamics frame with the children against `childCollidersAt` (`sequenceStrands`, pipeline 1.2.0), LOD colour (CIE76), lightness distribution and silhouette IoU against L0 (`lodLightness`, `silhouetteIoU`), the versioned colour-gain table `HAIR_RENDER_CALIBRATION` and `calibrationStep`; commands `hair-body`, `hair-export`, `hair-plan`, `hair-colour`, `hair-sequence` (`src/cli/detail-hair.ts`) |
-| hair dynamics (`hair/dynamics.ts`) | approximate position-based guide dynamics on the timeline (1.4.0): head frames, body colliders, wind, helmet/hood events, `containedRest`, settled start, contact friction (`CONTACT_FRICTION`), eased hood-up (`donning: 'eased'`, `containFrames` 15, `collarExit`), `childCollidersAt` for L0 children, a content key over every collider input; `HAIR_DYNAMICS_1_2_BEHAVIOUR`, `HAIR_DYNAMICS_1_3_BEHAVIOUR` |
-| timeline (`timeline.ts`) | `CheckpointedSimulation`, `CheckpointStore`, content keys (`sequenceKey`, `inputsDigest`) |
-| secondary (`secondary.ts`) | approximate facial soft tissue, ear and accessory dynamics (`SecondaryDynamics`) |
+| colliders (`hair/collision.ts`) | (1.3.0) head radial surface, ellipsoid, neck and shoulder capsules, radial surfaces from any mesh (`radialSurfaceFromMesh`), helmet and hood containers (`hoodContainerFromSurface`: the head surface plus clearance, with `over` lying over the neck and torso; `rayExit`, `containerClearance`, `containerMesh`; open exits continuous at the collar and the face opening's brim: `OPEN_CORNER`, `openCornerExit`; `colliderKey`; `HOOD_CLEARANCE` is radial), `projectInPlace`, `touches`, `measureClipping` |
+| torso (`hair/torso.ts`) | (1.1.0) the upper torso as a radial collider from a Blender body export (`blender/body_export.py`, `parseBodyExport`, `torsoSurfaceFromBody`, `torsoSurfaceFile`; the neck cut applies to skin only, garment collars stay colliders) |
+| groom (`hair/groom.ts`) | (1.4.0) `GroomSpec` validation, `STYLE_PRESETS`, `growGroom` (gathered strands round the ear: `routeOverEar`, `EAR_ROUTE`), `bindChildren`, `childStrands`, `groomStats`, `RESTING` |
+| representations (`hair/representations.ts`) | (1.5.0) L0 strands, L1 clumps, L2 cards (`cardOpacity`, widths smoothed along the card: `smoothCardWidths`), L3 envelope (curled hair capped at its edges above the ear top: `capEnvelopeAtEdges`, `nearScalpRadius`, `envelopeCapRegion`), hybrid, underlayer; `hairBudget`, `representationChecks`, `meanColour`, `strandCoverage` |
+| hair measures (`hair/measures.ts`) | (1.0.0) direction raster, L3 envelope hairline / see-through / lumpiness, strand coverage by scalp zone and view |
+| hair render pipeline (`hair/pipeline.ts`, `hair/render-calibration.ts`) | bone-local strand and mesh files and render plans for `detail_views.py` (`boneLocalTransform`, `hairRenderPlan`), L0 strands of a dynamics frame with the children against `childCollidersAt` (`sequenceStrands`, pipeline 1.2.0), LOD colour (CIE76), lightness distribution and silhouette IoU against L0 (`lodLightness`, `silhouetteIoU`), the versioned colour-gain table `HAIR_RENDER_CALIBRATION` (1.2.0) and `calibrationStep`; `blender/detail_views.py` 1.7.0; commands `hair-body`, `hair-export`, `hair-plan`, `hair-colour`, `hair-sequence` (`src/cli/detail-hair.ts`) |
+| hair dynamics (`hair/dynamics.ts`) | approximate position-based guide dynamics on the timeline (1.6.0): head frames, body colliders, wind, helmet/hood events, `containedRest`, settled start, contact friction (`CONTACT_FRICTION`), eased hood-up (`donning: 'eased'`, `containFrames` 15, `collarExit`), `childCollidersAt` for L0 children, a content key over every collider input, no rest pull into a body capsule (`bendingInBody: 'skip'`), friction from one contact (`frictionContact: 'first'`), opt-in dynamic follow-the-leader (`ftlVelocity`, default 0; settled start a fixed point with it); `HAIR_DYNAMICS_1_2_BEHAVIOUR`, `HAIR_DYNAMICS_1_3_BEHAVIOUR` |
+| timeline (`timeline.ts`) | (1.0.0) `CheckpointedSimulation`, `CheckpointStore`, content keys (`sequenceKey`, `inputsDigest`) |
+| secondary (`secondary.ts`) | (1.2.0) approximate facial soft tissue, ear and accessory dynamics (`SecondaryDynamics`) |
 
 ## Boundaries
 
@@ -74,7 +74,19 @@ workflow uses it. Renderer integration is Stage III Part VI.
   cache that `planShot` uses; no stored file, test pin or production fingerprint contains it. A probe run on
   2026-12-13 planned three shots (short hair; long hair under a clear visor; afro in a hood) with 0.2.0/2.1.0 and with
   0.3.0/2.2.0: `planDigest` byte-identical (442 394 bytes of stable JSON), `detailKey` different, as intended.
-  Known open at this version (CARRYOVER.md): the hair dynamics content key does not hash a container's `surface`.
+  Known open at this version (CARRYOVER.md): the hair dynamics content key does not hash a container's `surface`
+  (fixed in round G, below).
+- 0.3.0 (manifest not bumped) — module changes of Part V rounds G, K, K2 and M, at commit 75638b8: hair dynamics 1.4.0
+  (round G: eased hood-up, content key over every collider input, `childCollidersAt`), 1.5.0 (round K:
+  `bendingInBody`, `frictionContact`, `settle()` refuses a non-finite state, opt-in `ftlVelocity`) and 1.6.0 (round
+  K2: settled start a fixed point with `ftlVelocity`); collision 1.2.0 (round G: `colliderKey`, clearance at the real
+  points, `over`, `openExits`) and 1.3.0 (round M: `OPEN_CORNER`, `openCornerExit`); groom 1.3.0 / 1.4.0
+  (`routeOverEar`); representations 1.4.0 / 1.5.0 (`cardOpacity`, `envelopeCapRegion`, `smoothCardWidths`); torso
+  1.1.0; hair pipeline 1.1.0 / 1.2.0 (`lodLightness`, `silhouetteIoU`, `sequenceStrands`); `HAIR_RENDER_CALIBRATION`
+  1.1.0 / 1.2.0; `detail_views.py` 1.6.0 / 1.7.0. The manifest version and contract stay 0.3.0 / 2.2.0: no probe was
+  run to show that a bump leaves every stored key and fingerprint unchanged (the probe in the 0.3.0 entry covered only
+  0.2.0 → 0.3.0), and the module versions are hashed where their outputs are keyed (the dynamics content key carries the
+  collision version). Details: CHANGELOG.md 0.16.0, [ADR-032](../character-detail/adr/ADR-032-hair-system.md).
 
 ## Versioning and rollback
 

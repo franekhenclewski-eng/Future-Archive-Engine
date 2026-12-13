@@ -4,6 +4,15 @@ The opt-in `character-detail` engine (`src/engines/character-detail/`): appearan
 decided per component from coverage and visibility, with facial, eye, oral and hair validation. Validation only;
 renderer integration is Part VI. Engine page: [engines/character-detail.md](../engines/character-detail.md).
 
+**Status (commit 75638b8, every Part V round through N merged).** Validation-only, not used by production; partial
+against the Part V acceptance criteria; H1 FAIL for the default deformation stack (this engine reads no corrected
+positions, so its output does not depend on it). Engine 0.3.0 / contract 2.2.0; hair dynamics 1.6.0, collision 1.3.0,
+groom 1.4.0, representations 1.5.0, `detail_views.py` 1.7.0, `HAIR_RENDER_CALIBRATION` 1.2.0. Fixed in the later
+rounds: the hood-up jump and the hood collar flips; with the opt-in face profiles, e2e-01's red band nasal of the iris
+and the lash specks. Open: L0 child motion during the hood-up transition, long-hair tips after a head stop with the
+default parameters, the hood jolt, the afro L3 shape and card look, the side-view recess nasal of the iris (shallower,
+not closed), the lookUp lash-root line. Register: [CARRYOVER.md](CARRYOVER.md).
+
 - [CARRYOVER.md](CARRYOVER.md): what Parts I–IV left open, the class of each item, what Part V did with it, and
   what Part V found outside its own code.
 - [VISUAL_VALIDATION.md](VISUAL_VALIDATION.md): the renders that were looked at, what was seen, findings F1–F14, and
@@ -44,6 +53,7 @@ npm run detail -- optics                                        # transmission o
 npm run detail -- bench                                         # planning time, cache, determinism
 npm run detail -- scalp-fixture output/_detail/head/e2e-01.json <out.json> e2e-01   # hair tests' scalp fixture
 npm run detail -- hair-body|hair-export|hair-plan|hair-colour|hair-sequence …   # hair validation pipeline (src/cli/detail-hair.ts)
+npm run detail -- hair-sequence e2e-01 --style long --scenario hood --mode validation   # scenarios: head-turn, head-turn-rigid, jolt, walk (needs --body), helmet-off, hood
 ```
 
 Every command reads and prints; `head-export`, `views` and the writing `hair-*` commands write under `output/` and need
