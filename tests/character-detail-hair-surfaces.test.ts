@@ -9,6 +9,7 @@ import { fixtureHeadSurface, fixtureNeckCapsule, fixtureTorsoSurface, headFrameF
 import {
   bodyJointsFromRest,
   bodyJointsToLocal,
+  constrainedByContainer,
   containerClearance,
   containerHolds,
   containerMesh,
@@ -392,7 +393,9 @@ describe('hood from the head surface (round B2)', () => {
     expect(s.points).toBeGreaterThan(600);
     expect(s.outside).toBe(0);
     expect(s.min).toBeGreaterThanOrEqual(HOOD_CLEARANCE.value - 1e-6);
-    // only raised where a point needed it, by at most a few millimetres; never lowered
+    // only raised around where a point needed it, by at most a few millimetres; never lowered (collision 1.5.0 spreads
+    // each raise over the cells around it, see 'a raise at the given points tapers': 495 of 2 448 grid points here; 1.4.1
+    // raised the four grid points of each cell alone, 64)
     let raised = 0,
       most = 0;
     hood.surface!.radius.forEach((r, k) => {
@@ -402,7 +405,7 @@ describe('hood from the head surface (round B2)', () => {
       most = Math.max(most, d);
     });
     expect(raised).toBeGreaterThan(0);
-    expect(raised).toBeLessThan(hood.surface!.radius.length / 10);
+    expect(raised).toBeLessThan(hood.surface!.radius.length / 4);
     expect(most).toBeLessThan(0.005);
   });
 
@@ -886,6 +889,106 @@ describe('hood from the head surface (round B2)', () => {
       const n = surfaceNormal(surfaceHood, [c[0] + d[0] * R, c[1] + d[1] * R, c[2] + d[2] * R])!;
       expect((Math.acos(Math.min(1, n[0] * d[0] + n[1] * d[1] + n[2] * d[2])) * 180) / Math.PI).toBeLessThan(10);
     }
+  });
+
+  describe('a continuous wall below the head (collision 1.5.0)', () => {
+    const hood = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { body: [...SHOULDERS, NECK] });
+    const s = hood.surface!;
+    const A = s.azimuths,
+      step = (s.elMax - s.elMin) / (s.elevations - 1);
+    const dirOf = (az: number, el: number): V3 => [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
+    /** Horizontal distance from the centre's vertical axis to the wall at azimuth az and height z (bisection). */
+    const wallRho = (az: number, z: number): number => {
+      let lo = 0,
+        hi = 0.4;
+      for (let k = 0; k < 40; k++) {
+        const m = (lo + hi) / 2;
+        const d: V3 = [Math.sin(az) * m, -Math.cos(az) * m, z - hood.center[2]];
+        const R = containerRadius(hood, d);
+        if (!(R > 0) || Math.hypot(d[0], d[1], d[2]) <= R) lo = m;
+        else hi = m;
+      }
+      return lo;
+    };
+
+    it('no steps across azimuth and no folds inside a cell where the hood falls below the head (1.4.1: 2.61 mm per degree, 71.5°)', () => {
+      // 1.4.1 fell straight down from each azimuth's own lowest head row: −45° at the back, down to −60° at the sides,
+      // where the head tucks in under the jaw. Neighbouring grid columns fell from rows up to 15° apart, so on this
+      // fixture the wall below the head stepped by 7.4 mm between columns 5° apart (2.61 mm per degree of azimuth) and its
+      // normal turned by up to 71.5° inside one cell; hair resting there went into a stick/slip cycle (round R). 1.5.0
+      // drapes every azimuth straight down from the lowest row they all share (−45° here).
+      let perDeg = 0;
+      for (let z = hood.openBelowZ + 0.001; z <= -0.04; z += 0.002) {
+        const rho: number[] = [],
+          held: boolean[] = [];
+        for (let a = -180; a < 180; a++) {
+          const az = (a * Math.PI) / 180;
+          const r = wallRho(az, z);
+          rho.push(r);
+          held.push(constrainedByContainer(hood, [hood.center[0] + Math.sin(az) * r, hood.center[1] - Math.cos(az) * r, z]));
+        }
+        for (let i = 0; i < 360; i++) if (held[i] && held[(i + 1) % 360]) perDeg = Math.max(perDeg, Math.abs(rho[(i + 1) % 360] - rho[i]));
+      }
+      // the largest change of the wall's horizontal distance between azimuths 1° apart below the head, constrained part
+      // (1.5.0: 0.75 mm, the oval of the drape row towards the face opening)
+      // the normal's largest turn inside one grid cell below −40° of elevation (5 × 5 samples per cell, constrained part)
+      let fold = 0;
+      for (let j = 0; (s.elMin + j * step) * (180 / Math.PI) < -40 - 1e-9; j++)
+        for (let i = 0; i < A; i++) {
+          const ns: V3[] = [];
+          for (let a = 0; a < 5; a++)
+            for (let b = 0; b < 5; b++) {
+              const d = dirOf(-Math.PI + ((i + (a + 0.5) / 5) / A) * 2 * Math.PI, s.elMin + (j + (b + 0.5) / 5) * step);
+              const R = containerRadius(hood, d);
+              const p: V3 = [hood.center[0] + d[0] * R, hood.center[1] + d[1] * R, hood.center[2] + d[2] * R];
+              if (!(R > 0) || !constrainedByContainer(hood, p)) continue;
+              const n = surfaceNormal(hood, p);
+              if (n) ns.push(n);
+            }
+          for (let x = 0; x < ns.length; x++)
+            for (let y = x + 1; y < ns.length; y++) fold = Math.max(fold, (Math.acos(Math.min(1, ns[x][0] * ns[y][0] + ns[x][1] * ns[y][1] + ns[x][2] * ns[y][2])) * 180) / Math.PI);
+        }
+      console.info(`HAIR-MEASURE ${JSON.stringify({ test: 'hood-lower-wall-continuity', perDegMm: perDeg * 1000, cellFoldDeg: fold, collarMm: hood.openBelowZ * 1000 })}`);
+      expect(perDeg).toBeLessThan(0.001);
+      expect(fold).toBeLessThan(20);
+      // the drape: below the lowest row every azimuth has head data, no azimuth comes in again going down (a hood falls)
+      let drapeRow = -1;
+      for (let i = 0; i < A; i++) {
+        let j0 = 0;
+        while (j0 < HEAD.elevations && !(HEAD.radius[j0 * A + i] > 0)) j0++;
+        drapeRow = Math.max(drapeRow, j0 + (s.elevations - HEAD.elevations));
+      }
+      expect((s.elMin + drapeRow * step) * (180 / Math.PI)).toBeCloseTo(-45, 6);
+      for (let j = 0; j < drapeRow; j++)
+        for (let i = 0; i < A; i++) {
+          const h = (jj: number): number => s.radius[jj * A + i] * Math.cos(s.elMin + jj * step);
+          if (s.radius[j * A + i] < 0.4) expect(h(j)).toBeGreaterThanOrEqual(h(j + 1) - 1e-12);
+        }
+    });
+
+    it('a raise at the given points tapers over the cells around it (1.4.1: a bump of one cell)', () => {
+      // 1.4.1 raised the four grid points of the cell a point's direction falls in by its shortfall alone, so a raised
+      // grid point stood next to an unraised one by the whole raise. 1.5.0 spreads the raises with the closing kernel (3 × 3
+      // maximum, then 3 × 3 mean): neighbouring grid points differ by at most a third of the largest raise, and every grid
+      // point still rises by at least its own shortfall (the clearance test above)
+      const real = Float64Array.from([...FX.cranium, ...SCALP.positions]);
+      const plain = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY);
+      const raised = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { points: real });
+      const E = s.elevations;
+      const r = raised.surface!.radius.map((v, k) => v - plain.surface!.radius[k]);
+      let most = 0,
+        neighbour = 0;
+      for (let j = 0; j < E - 1; j++)
+        for (let i = 0; i < A; i++) {
+          const k = j * A + i;
+          most = Math.max(most, r[k]);
+          neighbour = Math.max(neighbour, Math.abs(r[k] - r[j * A + ((i + 1) % A)]));
+          if (j + 1 < E - 1) neighbour = Math.max(neighbour, Math.abs(r[k] - r[k + A]));
+        }
+      console.info(`HAIR-MEASURE ${JSON.stringify({ test: 'hood-raise-taper', mostMm: most * 1000, neighbourMm: neighbour * 1000 })}`);
+      expect(most).toBeGreaterThan(0.0005);
+      expect(neighbour).toBeLessThanOrEqual(most / 3 + 1e-9);
+    });
   });
 });
 

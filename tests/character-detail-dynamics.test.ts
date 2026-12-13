@@ -996,8 +996,15 @@ describe('hair dynamics 1.4.0: content key, hood going up', () => {
     }
     measure('key-property', { changes: changes.length, changedOutput, unchanged });
     // the property is not vacuous: every change above changes the output but the face opening (no long hair reaches it
-    // here) and the inscribed radii (a bound for speed); both are in the key all the same
-    expect(unchanged.sort()).toEqual(['hood face opening', 'hood inscribed radii']);
+    // here), the inscribed radii (a bound for speed) and, with the collision 1.5.0 hood, collarExit: the hood now drapes
+    // straight down from the head's lowest common row and is wider at the sides below the head than 1.4.1's, so no guide
+    // of this short sequence leaves it near the collar (with 1.4.1 one did, and collarExit changed the output). All three
+    // are in the key all the same
+    expect(unchanged.sort()).toEqual(['collarExit', 'hood face opening', 'hood inscribed radii']);
+    for (const name of unchanged) {
+      const change = changes.find(([n]) => n === name)![1];
+      expect(new HairDynamics({ ...base(), ...change }).simulation.key, name).not.toBe(ref.simulation.key);
+    }
   });
 
   it('the children follow their guides into the hood (childCollidersAt); collidersAt put them into it at once', () => {
@@ -1030,7 +1037,10 @@ describe('hair dynamics 1.4.0: content key, hood going up', () => {
     }
     const atOnce = step(strands(ON - 1, d.collidersAt(ON - 1)), strands(ON, d.collidersAt(ON)));
     measure('hood-children', { childrenMaxMm: follow.map((x) => mm(x.max)), childrenP99Mm: follow.map((x) => mm(x.p99)), atOnceMaxMm: mm(atOnce.max), atOnceP99Mm: mm(atOnce.p99) });
-    expect(atOnce.max).toBeGreaterThan(0.04);
+    // at once the children jump (collision 1.5.0: up to 24.5 mm; 1.4.1's hood, narrower at the sides below the head,
+    // 45.1 mm); following their guides they move less than that a frame (1.5.0: up to 8.9 mm; 1.4.1: 22.4 mm)
+    expect(atOnce.max).toBeGreaterThan(0.02);
+    expect(Math.max(...follow.map((x) => x.max))).toBeLessThan(atOnce.max);
     for (const x of follow) {
       expect(x.max).toBeLessThanOrEqual(0.04);
       expect(x.p99).toBeLessThanOrEqual(0.02);
