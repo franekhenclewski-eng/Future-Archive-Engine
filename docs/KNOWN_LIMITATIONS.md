@@ -227,7 +227,11 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   (collision 1.4.1 keeps containment there; not reached on e2e-01), the collar exit on the eased child wall is up to
   about twice as steep as 1.3.0's at a point (1.4.0: up to 3.7×), and the hood is a container from the head surface,
   not a garment's inner surface. `HOOD_CLEARANCE` is a radial clearance; the nearest wall distance is smaller (21.5 mm
-  on e2e-01).
+  on e2e-01 with collision 1.4.1, 26.6 mm with 1.5.0). Since collision 1.5.0 the hood's wall below the head is
+  continuous (one drape row for every azimuth instead of a staircase of columns; the sides are 20–22 mm wider 60–100 mm
+  below the head joint), and long hair held still in the body-aware fixture hood comes to rest at all 9 measured head
+  poses; a braid held pitched −20° / −30° or rolled 30° there still does not (up to 69 µm a frame, unchanged), and on
+  e2e-01 long hair worn in the hood from frame 0 still creeps about 6–11 µm a frame.
 - **Few animated hair renders.** The dynamics were measured, not watched, except for one hood-up sequence of eight
   frames at 320 px (rounds G and M, long hair: `docs/character-detail/hair-roundG-hood-sequence.jpg`,
   `docs/character-detail/hair-roundM-hood-sequence.jpg`); everything else is static renders.

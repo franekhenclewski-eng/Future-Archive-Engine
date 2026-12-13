@@ -620,6 +620,135 @@ versions): every number above reproduced; mergeable. Its minor findings, recorde
   there, up to 0.50 mm). At most about margin-sized; not reached on the e2e-01 hoods.
 - The collar / face exit switch measures 113.66 mm with 1.4.1 and the new wall finder (1.3.0 and 1.4.0: 113.57).
 
+### Round S: collision 1.5.0
+
+**Diagnosis.** `hoodContainerFromSurface` (1.1.0–1.4.1) dropped each azimuth column of the hood straight down from its
+own lowest head row. On e2e-01 that row is −45° at the back (horizontal distance from the axis 91–93 mm), −50° at
+azimuth ±125° to ±145° (84–85 mm), −55° at ±115° / ±120° (79–80 mm) and −60° at the sides, where the head tucks in under
+the jaw (71–73 mm). Below the head the wall was a staircase: neighbouring columns 5° apart stepped by up to 7.45 mm
+(2.63 mm per degree of azimuth at 1° spacing), and inside one grid cell the wall's normal turned up to 71.5° (cells at
+azimuth −112.5°, elevation −57.5° and the like; 8 cells over 20°). The long-hair point that never came to rest with hair
+dynamics 1.6.0 (fixture, body-aware hood, head pitched −20°; head-local about (−72, 30, −78) mm: azimuth −115.5°,
+elevation −60°) lies on that staircase. The raises that keep the clearance at the given skin and root points
+(`points`) and lift the wall over the neck (`over`) moved single grid points, a bump of one cell each.
+
+**Change.** Every column now falls from one drape row: the lowest row the head reaches at every azimuth (−45° on the
+e2e-01, e2e-02 and e2e-03 head exports). Below it each column keeps the largest horizontal distance of the drape
+row and of any head row below it, so the wall is never inside 1.4.1's and never below the head plus the clearance at
+a head grid point. The raises for `over` and `points` are spread by a 3 × 3 maximum, then a 3 × 3 mean (the closing
+pass's kernel), never less than a grid point's own need (`raiseSmoothly`). Tried in scratch and dropped: each
+column's distance smoothed across azimuth (σ 2 columns; largest turn inside a cell 64°) and a Laplace fill below the
+head (61.5°).
+
+Geometry, the e2e-01 hood as the CLI builds it (skin and roots as `points`, shoulders at rest and neck as `body`, neck
+as `over`) and the test fixture's hood (`points`, `body` the fixture's shoulders and neck):
+
+| measure | 1.4.1 | 1.5.0 |
+| --- | --- | --- |
+| collar (CLI hood / fixture) | −101.68 / −101.73 mm | −100.25 / −100.26 mm (shoulder-inner.L, azimuth 110°) |
+| radial clearance at the 2 014 head skin points, with / without `points` | 30.00 / 28.80 mm, 0 outside | 30.00 / 28.80 mm, 0 outside |
+| nearest wall from a constrained skin or root point (2 337, against `containerMesh` subdivided 4 times) | 21.52 mm | 26.6 mm |
+| lower wall (collar to −40 mm), largest change of horizontal distance per 1° of azimuth (CLI / fixture) | 2.627 / 2.614 mm | 0.753 / 0.751 mm |
+| per 5° of azimuth | 8.02 mm | 3.72 mm (the face side's oval near −47°) |
+| largest turn of the normal inside a cell below −40° (cells over 20° / over 10°) | 71.5° (8 / 74) | 16.7° (0 / 22) |
+| largest turn inside a cell, whole hood | 71.5° | 21.6° (beside the ear, ±97.5°, −32.5°; 1.4.1 24° there) |
+| grid points raised for `points` (CLI) | 82 | 488 |
+
+Shape: 60–100 mm below the head joint the sides are 91–95 mm from the axis (1.4.1: 71–73 mm), azimuth −45° to −60°
+101–109 mm (78–92 mm); the back is unchanged (91–94 mm). The wider sides move less of the rest shape: the CLI's long
+hood moves 830 of 9 600 guide points of the rest shape by more than 0.5 mm (1.4.1: 2 474), the afro 5 946 of 12 800
+(5 958).
+
+Open exits (the 1.4.1 tests, `character-detail-hair-surfaces`, fixture hood): containment of 24 000 seeded points 0
+outside (collar band 1 160, face band 2 738; 1.4.1: 1 217 / 2 771); far sweeps 1.467 mm per 0.1 mm step (1.4.1
+1.405, bound 2), 0 outside, collar / face switch at most 108.5 mm (113.66); widened by 20 / 40 mm 1.588 / 1.324 mm
+(1.834 / 1.798, bound 2.1); round M collar sweep 1.033 mm (1.403), brim 0.813 mm (same); the face fallback on the
+sphere unchanged (0 outside, one 31.3 mm jump).
+
+Bit-identity (scratch, 1.4.1 and 1.5.0 loaded side by side, 60 000 seeded points): the helmet container, the ellipsoid
+`hoodContainer`, the head surface and the neck capsule (fields, `projectInPlace`, `penetration`, `surfaceNormal`,
+`colliderKey`, with and without `openExits`), and the projection onto a 1.4.1-built surface hood, are bit-identical.
+Hair dynamics output without a hood, in a helmet and in an ellipsoid hood is bit-identical over 12 frames (long, afro,
+bob, ponytail); its content key changes with the collision version.
+
+**Still hood on e2e-01** (CLI context: 400 guides, hood worn from frame 0, head level and still, shoulders carried,
+`over` the neck; largest guide point move a frame from frame 1 over 29 frames, then the pre-roll's last movement; the
+pre-roll stops at 600 frames without converging in every row):
+
+| style | 1.4.1, dynamics 1.6.0 | 1.5.0, dynamics 1.6.0 | 1.4.1, dynamics 1.7.0 | 1.5.0, dynamics 1.7.0 |
+| --- | --- | --- | --- | --- |
+| long | 0.682 mm (f2), last 624 µm | 0.022 mm (f1), last 11.1 µm | 0.272 mm (f17), last 6.8 µm | 0.022 mm (f1), last 10.4 µm |
+| afro | 3.658 mm (f24), last 141 µm | 3.658 mm (f24), last 141 µm | 3.545 mm (f24), last 141 µm | 3.545 mm (f24), last 141 µm |
+| short | 0.001 mm | 0.001 mm | 0.001 mm | 0.001 mm |
+| braid | 0.031 mm (f1), last 1 208 µm | same | same | same |
+
+Long hair no longer cycles in the CLI's hood: from frame 1 it creeps by about 6 µm a frame (not converged by the
+pre-roll's test). The afro is not fixed: its largest step is the same strand point (s165k19) and the same size in
+all four runs; 1.5.0 only lowers a few early frames (f5–f7 0.60–0.75 → 0.35–0.44 mm with dynamics 1.6.0). Short and
+braid are unchanged to the micrometre (braid about 4 µm a frame from frame 2 in all four runs; not traced).
+
+**Fixture static matrix** (scratch `st.mts`: test fixture, 100 guides, the body-aware hood, shoulders carried; 7 styles
+× level, pitch 15° / 30° / −10° / −20° / −30°, roll ±30°, yaw 40°; largest guide point move a frame from frame 1):
+
+| | 1.4.1, dynamics 1.6.0 | 1.5.0, dynamics 1.6.0 | 1.4.1, dynamics 1.7.0 | 1.5.0, dynamics 1.7.0 |
+| --- | --- | --- | --- | --- |
+| cases at rest (of 63) | 57 | 60 | 60 | 60 |
+| long pitch −10° / −20° / roll −30° (µm a frame) | 8.28* / 519.57* / 37.18* | 0.96 / 0.45 / 0.75 | 1.14 / 0.32 / 1.21 | 0.96 / 0.45 / 0.75 |
+| braid pitch −20° / −30° / roll 30° (µm a frame) | 69.32* / 30.50* / 43.69* | the same | 69.32* / 30.50* / 43.72* | the same as 1.4.1 |
+| largest move of a case at rest (µm a frame) | 1.19 | 1.23 | 1.64 | 2.04 (long pitch 30°) |
+| pre-roll frames of a case at rest, at most | 97 | 122 | 148 | 136 |
+
+\* pre-roll not converged after 600 frames. With dynamics 1.6.0 every long case comes to rest with 1.5.0; the three
+braid cases are unchanged to 0.01 µm by the hood (with 1.7.0 too), so their cycle does not involve the part of the
+wall that 1.5.0 changed (inferred, not traced). With 1.7.0
+the two collision versions bring the same 60 cases to rest.
+
+The new test `character-detail-hair-hood-rest` holds the long pitch −20° case: with 1.4.1 and dynamics 1.6.0 it fails
+(pre-roll not converged after 600 frames, frame 0 0.203 mm from the settled state, 0.52 mm a frame); with 1.5.0 it
+comes to rest in 79 pre-roll frames and moves at most 0.5 µm a frame (dynamics 1.7.0 with 1.4.1: 91 frames, 0.9 µm;
+with 1.5.0: 79 frames, 0.5 µm).
+
+**Hood up on e2e-01** (`hair-sequence --frames 9..39 --mode validation`, L0 per-frame motion with `motion.mjs`,
+clipping with `collidersAt`; collision 1.4.1 against 1.5.0, both with hair dynamics 1.6.0; the 1.4.1 run reproduces the
+round Q2 1.4.1 column):
+
+| frame | long guide max 1.4.1 → 1.5.0 (mm) | long child max | child pts > 5 mm | long points outside the hood (worst mm) |
+| --- | --- | --- | --- | --- |
+| f10 | 0.57 → 0.19 | 0.52 → 2.77 (worse) | 0 → 0 | 51 793 (46.9) → 23 412 (21.3) |
+| f11–f12 | 1.45–1.94 → 0.54–0.84 | 2.09 / 6.89 → 0.81 / 1.25 | 0–2 → 0 | 51 776–51 665 → 23 408–23 407 |
+| f13–f16 | 4.26–5.49 → 1.08–4.07 | 9.90–20.17 → 1.61–10.08 | 41–722 → 0–13 | 51 455–49 805 → 23 406–23 146 |
+| f17–f20 | 6.11–14.38 → 1.96–3.83 | 17.52–22.81 → 7.62–11.25 | 721–1 847 → 20–119 | 49 287–47 046 → 22 711–19 471 |
+| f21–f22 | 5.32–5.85 → 1.85–2.89 | 13.46 / 11.81 → 7.72 / 6.62 | 606 / 501 → 45 / 39 | 44 721 (4.05) / 763 (1.36) → 335 (1.35) / 0 |
+| f23–f24 | 4.27 / 2.29 → 1.02 / 0.40 | 9.61 / 9.34 → 4.69 / 2.12 | 184 / 28 → 0 | 0 |
+| f25–f29 | 0.23–1.09 → 0.02–0.06 | 0.76–2.74 → 0.02–0.07 | 0 | 0 |
+| f30–f39 | 0.01–0.17 → 0.01 | 0.07–0.37 → 0.01–0.02 | 0 | 0 |
+
+At the end of the sequence the long hair is 13.1 mm from its groom at most (1.4.1: 28.0 mm). The transition is shorter
+and smaller in every frame but f10, where a few children move 2.77 mm (9 points over 2 mm) while their guides move 0.19
+mm. Afro, same run: the transition is about the same (guides within 0.7 mm a frame, e.g. f21 5.59 → 4.91 mm; children
+within 0.21 mm; f23 / f24 guides 23.39 / 29.10 mm, the guides' own step), 860–890 fewer points outside the hood f10–f23
+with the worst distance within 0.07 mm, 0 from f24; after it the guides move a little more in some frames (f25 2.37 →
+3.51 mm, f29 0.98 → 1.38, f35 0.21 → 0.42), the children 0.52–6.00 mm (1.4.1: 0.49–6.05). Head, neck and shoulders 0 in
+every frame of both styles.
+
+With hair dynamics 1.7.0 (round R's `dynamics.ts` at dcf1546, in scratch only): long with 1.4.1 has the same transition
+up to f17 and slightly smaller guide steps after it (f18–f23 5.54 / 6.57 / 6.60 / 5.43 / 4.70 / 3.84 mm against 6.11 /
+7.01 / 7.24 / 5.85 / 5.32 / 4.27), children up to 22.80 mm, 1 835 child points over 5 mm at f17, 764 points outside the
+hood at f22; with 1.5.0 the long run is the 1.6.0 run except three guide maxima (f16 4.07 → 4.02, f19 3.83 → 3.74, f22
+2.89 → 2.77 mm), with the same children and clipping. Afro with 1.7.0 shows the same picture as with 1.6.0: during the
+transition within 1 mm a frame (f21 guides 5.65 → 4.69 mm), 860–890 fewer points outside the hood f10–f23 and 0 from
+f24, after it f25 guides 2.26 → 3.83 mm (worse) and f37 1.12 → 0.53 mm (better), children 0.53–5.68 mm (1.4.1:
+0.52–5.72). Head, neck and shoulders 0 in every frame of all eight runs.
+
+Tests: `character-detail-hair-surfaces` 33 (two new: wall continuity, 0.751 mm per degree and 16.97° against bounds
+1 mm and 20°, 1.4.1 2.614 mm and 71.48°; raise taper, neighbour 0.231 of 0.693 mm, 1.4.1 0.693 of 0.693) and the new
+`character-detail-hair-hood-rest`; the three new tests fail on 1.4.1 with dynamics 1.6.0. Two dynamics tests take
+the wider hood: the collar exit no longer changes any output of the key test's hood (no guide leaves near the collar;
+with 1.4.1 one did), and the children follow their guides into the hood with smaller steps (largest step while the
+hood goes up 45.1 → 24.5 mm with `collidersAt`, 22.4 → 8.9 mm with `childCollidersAt`). Round R's dynamics test file
+(hair dynamics 1.7.0, another branch) run against 1.5.0 in scratch: 55 of 57 pass, the two that fail are these two
+tests. Not rendered in round S.
+
 ### Known artefacts (not fixed)
 
 *As of 5db5f42. Round C1 closed the parting notch and smoothed the L3 hairline, replaced the hood proxy by a container

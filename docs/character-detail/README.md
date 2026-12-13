@@ -13,7 +13,8 @@ and the lash specks. Open: L0 child motion during the hood-up transition, long-h
 default parameters, the hood jolt, the afro L3 shape and card look, the side-view recess nasal of the iris (shallower,
 not closed), the lookUp lash-root line. Since then, round Q: collision 1.4.0 (the hood's collar exit stays inside the
 container); round Q2: collision 1.4.1 (the collar exit's speed follows its path length, by chord, on the eased child wall, the face
-opening's fallback inside the container). Register: [CARRYOVER.md](CARRYOVER.md).
+opening's fallback inside the container); round S: collision 1.5.0 (the hood's wall below the head continuous, no steps
+between azimuth columns). Register: [CARRYOVER.md](CARRYOVER.md).
 
 - [CARRYOVER.md](CARRYOVER.md): what Parts I–IV left open, the class of each item, what Part V did with it, and
   what Part V found outside its own code.

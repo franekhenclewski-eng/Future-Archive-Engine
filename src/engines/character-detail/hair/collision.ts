@@ -1054,8 +1054,8 @@ export function hoodContainerFromSurface(
     for (let k = 0; k < A * E; k++) if (R[k] > 0) R[k] = Math.max(R[k], closed[k]);
   }
   poleRowsUniform(R, A, E, elOf);
-  // below the head (1.5.0): the drape. Every azimuth with head data falls straight down from the drape row, the lowest
-  // row at which all of them still have head data (e2e-01: −45°), with the largest horizontal distance it has met on the
+  // below the head (1.5.0): the drape. Every azimuth with head data falls straight down from the drape row, the highest
+  // of the azimuths' lowest head rows (e2e-01: −45°), with the largest horizontal distance it has met on the
   // way down (the drape row's, or a head row below it that stands out further), at most maxRadius. 1.4.1 fell from each
   // azimuth's own lowest head row: those rows are 5–20° apart between neighbouring azimuths (the head ends at −45° at
   // the back and tucks in under the jaw down to −60° at the sides), so the wall below the head stepped by up to 7.5 mm
