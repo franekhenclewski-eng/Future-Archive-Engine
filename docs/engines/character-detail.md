@@ -89,7 +89,8 @@ workflow uses it. Renderer integration is Stage III Part VI.
   collision version). Details: CHANGELOG.md 0.16.0, [ADR-032](../character-detail/adr/ADR-032-hair-system.md).
   Round Q (after that commit): collision 1.4.0, the collar path of `openCornerExit` stays inside the container
   (`levelWallPoint`) and the face opening's fallback is continuous; manifest still 0.3.0. Round Q2: collision 1.4.1,
-  the collar path is no steeper than its length on a widened wall, and the face opening's fallback keeps results
+  the collar path's speed follows its length on a widened wall (the way down the wall by its chord, within about 12 %
+  of the arc; locally up to about 1.9× steeper than 1.4.0 where 1.4.0 equalled 1.3.0), and the face opening's fallback keeps results
   inside the container again (one jump across the gap where a container does not reach its opening); manifest still
   0.3.0.
 

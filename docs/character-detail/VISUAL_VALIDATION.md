@@ -462,8 +462,10 @@ same in 1.3.0 and 1.4.0 (the band's own slope); steps on the new piece of the pa
 (vertical), 11.0 (azimuth), 11.3 (brim, downwards). (Corrected in round Q2: 15.2 is not the largest ratio on the
 band. A horizontal sweep on the fixture at openBelowZ + 5 mm from [0.04765557850435467, -0.0776831556691711,
 -0.09672992864168112] crosses a continuous steep spot on the face path next to the collar / face switch: ratio about
-51, 2.536 mm per 0.05 mm step, 0.249 mm per 0.005 mm, 0.0248 mm per 0.0005 mm, the same in 1.3.0, 1.4.0 and 1.4.1;
-it was there before round Q.) The face fallback, on a synthetic sphere where it fires: 3.94 mm per 0.1 mm step and
+51, 2.536 mm per 0.05 mm step, up to 0.2557 mm per 0.005 mm and 0.02558 mm per 0.0005 mm (the round Q2 verifier's
+maximum sub-steps; first measured 0.249 / 0.0248), the same in 1.3.0, 1.4.0 and 1.4.1; it was there before round Q.
+It is not the largest such spot either: random-direction lines found continuous face-path spots up to about 65.5 on
+the hood + 10 mm and 41.4 on the e2e-01 hood, all next to the collar / face switch and identical in 1.3.0–1.4.1.) The face fallback, on a synthetic sphere where it fires: 3.94 mm per 0.1 mm step and
 0.46 mm per 0.01 mm (ratio about 46 as the step shrinks); 1.3.0 jumped 53.5 mm. (Corrected in round Q2: that
 continuous fallback leaves results outside the container, 5 855 of 200 000 seeded points on that sphere, up to
 30.7 mm; collision 1.4.1 keeps them inside and jumps once, see round Q2.) Not continuous,
@@ -605,6 +607,18 @@ from f23 it is 0. Afro: all 31 strand files are byte-identical in 1.3.0, 1.4.0 a
 0 in every frame.
 
 Determinism: two 1.4.1 runs of each style give byte-identical strand files (62 of 62 `.f32`). Not rendered in round Q2.
+
+Independent verifier (own sampler, 700 000 points per hood on five hoods, re-run hood-up sequences for all three
+versions): every number above reproduced; mergeable. Its minor findings, recorded here rather than fixed:
+- 1.4.1 is locally steeper than 1.4.0 where 1.4.0 still equalled 1.3.0 (result on the W → K part): up to about 1.9×
+  both older versions, e.g. hood + 40 mm, az −72°, 1 mm outside, 2.15 mm above the collar: 9.57 / 9.57 / 18.32
+  (1.3.0 / 1.4.0 / 1.4.1), stable under 1000× refinement. Slopes, not jumps, inside the about 2× of 1.3.0 above.
+- The way down the wall is measured by its chord; arc / chord averages 1.02–1.03 with a maximum of 1.12 on collar-band
+  points with K0 outside, so "speed follows the path length" holds to about 12 %.
+- The face fallback also fires where the wall does reach the opening but comes within 1 mm of its plane, so the walk
+  at R − margin misses it: a 0.768 mm jump on a sphere with offset 0.0995 (1.4.0 left 99 of 200 000 points outside
+  there, up to 0.50 mm). At most about margin-sized; not reached on the e2e-01 hoods.
+- The collar / face exit switch measures 113.66 mm with 1.4.1 and the new wall finder (1.3.0 and 1.4.0: 113.57).
 
 ### Known artefacts (not fixed)
 

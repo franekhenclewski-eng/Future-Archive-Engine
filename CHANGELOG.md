@@ -202,8 +202,11 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   f15 17.73 → 17.32, f11 1.78 → 2.09, f13 9.61 → 9.90, f14 16.49 → 16.81, f20 17.31 → 17.63. The transition
   regressions against 1.3.0 do not shrink. Clipping f12–f21: +1 to +7 points against 1.4.0. Two runs byte-identical.
   Corrected in the round Q text: the test sweeps put 1 052 results outside with 1.3.0 (not 1 994); the brim ratio
-  15.2 is not the band's largest (a continuous face-path spot near the collar / face switch has about 51, since
-  before round Q) (docs/character-detail/VISUAL_VALIDATION.md, round Q2).
+  15.2 is not the band's largest (continuous face-path spots near the collar / face switch reach about 51 on the
+  fixture, 41 on the e2e-01 hood and 65 on the hood + 10 mm, since before round Q). Verifier notes: 1.4.1 is
+  locally up to about 1.9× steeper than 1.4.0 where 1.4.0 still equalled 1.3.0 (slopes, within the about 2× of
+  1.3.0 above); the chord under-measures the wall arc by up to about 12 %; the face fallback also jumps (0.77 mm)
+  where the wall comes within 1 mm of the opening's plane but the walk at R − margin does not reach it (docs/character-detail/VISUAL_VALIDATION.md, round Q2).
 - Hair look, round M (validation renders only): the curled-hair envelope is capped at its free edge above the ear top
   only (`envelopeCapRegion`; representations 1.5.0), so the afro L3 comes down the sides where L0 hangs over the ears
   (afro IoU against L0 at 480 px 0.716 / 0.798 / 0.705 → 0.732 / 0.816 / 0.732 front / profile / three-quarter;
