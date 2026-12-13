@@ -45,8 +45,18 @@ import type { Collider, RigidFrame, V3 } from '../contracts.js';
  * segment outside the wall is moved level onto it (levelWallPoint); results elsewhere on the path are those of 1.3.0.
  * The face opening's fallback (the walk along the wall not reaching the opening's plane) is continuous as well (1.3.0
  * returned C or the wall, a jump between them).
+ * 1.4.1: two corrections to 1.4.0. (1) The collar path gives the way down the wall (K → K0w, by its chord) and the
+ * way out along the collar plane (K0w → K0 → C) each its own share by length; 1.4.0 packed both into the share of the
+ * straight segment K → K0, so on a widened wall (the eased child wall of e2e-01, up to 47 mm wider) the result moved up
+ * to 3.7× faster than 1.3.0 at the same point (a 0.05 mm step: 1.750 mm against 0.474; 1.4.1 0.876, the rest is the
+ * length of a way inside the wall). Where K0 is inside the wall the results are 1.4.0's bit for bit; where it is
+ * outside they move along the path (up to 7.2 mm on the e2e-01 hood). (2) The face opening's fallback keeps every
+ * result inside the container again and jumps once, across the gap between the wall and the opening's plane; 1.4.0's
+ * straight way through that gap left results outside (a test sphere that does not reach its opening: 5 855 of 200 000
+ * seeded points, up to 30.7 mm). Where a container does not reach its opening no result can be both continuous and
+ * inside it. The fallback is not reached on the e2e-01 hoods (round Q2 samples).
  */
-export const COLLISION_VERSION = '1.4.0';
+export const COLLISION_VERSION = '1.4.1';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Small vector helpers (local, so the module has no renderer or engine dependency)
@@ -430,10 +440,12 @@ export function projectInPlace(P: { [k: number]: number; length: number }, i: nu
  * The path: up the wall from W to K, the wall point of the point's foot just inside the open side (radial projections
  * of the segment from the point to its foot); at the collar down from K through it and along it to C (1.4.0: each place
  * of the way down that is outside the wall moved level onto it, then out along the collar plane; 1.3.0 went straight
- * down, outside the wall where the hood narrows towards the collar); at the face
- * opening first along the wall forward to the opening's plane (going straight forward from K leaves the hood above the
- * forehead), then through it and along it to C. Every place on the path depends continuously on the point, so the
- * result does; outside that band it is the same as 1.2.0. (A ray marched from the point to the first allowed place was
+ * down, outside the wall where the hood narrows towards the collar; 1.4.1: each part's share of the band is its length);
+ * at the face opening first along the wall forward to the opening's plane (going straight forward from K leaves the hood
+ * above the forehead), then through it and along it to C. Every place on the path depends continuously on the point, so
+ * the result does, except where the walk along the wall never reaches the opening's plane (the face fallback: one jump,
+ * across the gap between the wall and the plane; see openCornerExit). Outside that band the result is the same as
+ * 1.2.0. (A ray marched from the point to the first allowed place was
  * tried first: where the hood flares over the shoulders the ray passes the wall tangentially and the hit jumped 3 →
  * 14.5 mm.) The band scales with `a` (a point barely outside the wall is barely moved towards the opening). `past`: how
  * far past an open side a point is put (m; 1.2.0: the margin, 1 mm, so a point on the collar plane jumped 1 mm between
@@ -474,12 +486,18 @@ export function openCornerExit(c: EquipmentContainer, p: V3, wall: V3, a: number
       lo = hi;
       hi *= 2;
     }
-    // 1.4.0: where the walk along the wall has not reached the opening's plane by the last bracket (0.512 m forward of
-    // K), the path continues from its last place straight forward through the plane: the limit of the path as the
-    // crossing moves out to that bracket, so the result stays continuous (1.3.0 returned C or the wall, a jump between
-    // the two at b = 2.5 a). That straight piece can leave the wall; where the container does not reach the opening at
-    // all, every continuous way from the wall to the opening does. Not reached on the e2e-01 fixture hood (OPEN_CORNER).
-    if (behind(along(hi)) > 0) lo = hi;
+    // The fallback: the walk along the wall has not reached the opening's plane by the last bracket (0.512 m forward of
+    // K). The path then ends its walk at the last place (R1, on the wall) and goes on from R0, the place straight in
+    // front of it just past the plane, along the plane to C; it skips the gap between them (R1 → R0, outside the wall
+    // and behind the plane), so every result satisfies the container and the result jumps once, by the gap. Where the
+    // container does not reach the opening at all its allowed places are two pieces (inside the wall, past the opening),
+    // so no continuous result stays inside it: 1.3.0 returned C or the wall (contained, a jump between them, 53.5 mm on
+    // a test sphere 30 mm short of the opening); 1.4.0 went straight through the gap (continuous, but 5 855 of 200 000
+    // points on that sphere ended outside, up to 30.7 mm); 1.4.1 jumps across the gap only (31.3 mm there). The gap closes
+    // where the walk reaches the plane at the bracket, so the result is continuous across that edge. Never reached on
+    // the e2e-01 hoods (fixture, real, widened like the eased child wall; 0 of 2.8 million seeded points, round Q2).
+    const fallback = behind(along(hi)) > 0;
+    if (fallback) lo = hi;
     else
       for (let k = 0; k < 40; k++) {
         const m = (lo + hi) / 2;
@@ -490,7 +508,7 @@ export function openCornerExit(c: EquipmentContainer, p: V3, wall: V3, a: number
     const R0 = add(R1, mul(exit, Math.max(0, behind(R1)) + past));
     const la = len(sub(K, wall)),
       lb = len(sub(R1, K)),
-      lc = len(sub(R0, R1)),
+      lc = fallback ? 0 : len(sub(R0, R1)),
       ld = len(sub(C, R0));
     const all = la + lb + lc + ld;
     if (!(all > 0)) return wall;
@@ -504,29 +522,26 @@ export function openCornerExit(c: EquipmentContainer, p: V3, wall: V3, a: number
     return ld > 0 ? add(R0, mul(sub(C, R0), Math.min(1, r / ld))) : C;
   }
   const K0 = add(K, mul(exit, Math.max(0, dot(sub(C, K), exit))));
+  // Down from K, each place of the straight segment K → K0 that is outside the wall moved level onto it (levelWallPoint;
+  // 1.3.0 went straight down, outside the wall where the hood narrows towards the collar), to K0's level place on the
+  // wall (K0w; K0 itself where that is inside), then along the collar plane to C (1.4.0). K0w, K0 and C lie on one level
+  // ray from the axis (the point's azimuth), so K0w → C is one segment through K0. 1.4.1: the shares of the path are the
+  // lengths of its parts (l2 = |K0w − K|, l1 = |C − K0w|); 1.4.0 packed K0w → K0 into the share of the straight segment
+  // (|K0 − K|), so where K0 is outside the wall the result moved up to 3.7× faster than 1.3.0 at the same point (the
+  // eased child wall of e2e-01). Where K0 is inside the wall K0w is K0 and the result is 1.4.0's bit for bit, which there
+  // is 1.3.0's unless a place of the segment was outside the wall.
+  const K0w = K0[0] !== K[0] || K0[1] !== K[1] || K0[2] !== K[2] ? levelWallPoint(c, K0, margin) : K0;
   const l3 = len(sub(K, wall)),
-    l2 = len(sub(K0, K)),
-    l1 = len(sub(C, K0));
+    l2 = len(sub(K0w, K)),
+    l1 = len(sub(C, K0w));
   const total = l1 + l2 + l3;
   if (!(total > 0)) return wall;
   let s = (1 - u) * total;
   if (s <= l3) return l3 > 0 ? wallPoint(c, add(p, mul(sub(foot, p), s / l3)), margin) : K;
   s -= l3;
-  if (s <= l2) {
-    if (!(l2 > 0)) return K0;
-    // 1.4.0: down from K, each place of the straight segment K → K0 that is outside the wall is moved level onto it
-    // (levelWallPoint: 1.3.0 went straight down, outside the wall where the hood narrows towards the collar), then out
-    // along the collar plane from K0's level place on the wall (K0w) to K0; both share the segment's part of the path
-    // (l2), so the other parts and their results are those of 1.3.0
-    const K0w = levelWallPoint(c, K0, margin);
-    const dl = len(sub(K0, K0w));
-    if (!(dl > 0)) return levelWallPoint(c, add(K, mul(sub(K0, K), s / l2)), margin);
-    const t = (s / l2) * (l2 + dl);
-    if (t <= l2) return levelWallPoint(c, add(K, mul(sub(K0, K), t / l2)), margin);
-    return add(K0w, mul(sub(K0, K0w), Math.min(1, (t - l2) / dl)));
-  }
+  if (s <= l2) return l2 > 0 ? levelWallPoint(c, add(K, mul(sub(K0, K), s / l2)), margin) : K0w;
   s -= l2;
-  return l1 > 0 ? add(K0, mul(sub(C, K0), Math.min(1, s / l1))) : C;
+  return l1 > 0 ? add(K0w, mul(sub(C, K0w), Math.min(1, s / l1))) : C;
 }
 
 /**
