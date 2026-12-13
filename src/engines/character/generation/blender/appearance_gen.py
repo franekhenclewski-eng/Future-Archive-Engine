@@ -1250,6 +1250,171 @@ def socket_material(body, faces, colour):
     return {'material': m.name, 'faces': len(faces)}
 
 
+def socket_lining_faces(B, faces_of, o, ro, reach, facing_cos):
+    """The faces (index, vertices) of the eye-socket lining around one eye: corners all within `reach` of the outer
+    shell's sphere (o, ro), rest normal facing its centre (cos > facing_cos); socket_skin's selection."""
+    out = []
+    for k, v in faces_of:
+        P = B[v]
+        if np.linalg.norm(P - o, axis=1).max() > ro + reach:
+            continue
+        n = np.cross(P, np.roll(P, -1, axis=0)).sum(axis=0)
+        nn = np.linalg.norm(n)
+        if nn < 1e-15:
+            continue
+        to = o - P.mean(axis=0)
+        if float(n @ to / (nn * np.linalg.norm(to))) > facing_cos:
+            out.append(k)
+    return out
+
+
+def nasal_socket_gaps(B, idx, ci, ri, gaze, deg):
+    """Gap (m) off the eyeball sphere (ci, ri) of the vertices `idx` within `deg` of the nasal direction (the azimuth
+    about the gaze measured from the one toward the midline); and their indices."""
+    nasal = np.array([-math.copysign(1.0, ci[0]), 0.0, 0.0])
+    nasal -= (nasal @ gaze) * gaze
+    nasal /= np.linalg.norm(nasal)
+    R = B[idx] - ci
+    T = R - np.outer(R @ gaze, gaze)
+    tn = np.maximum(np.linalg.norm(T, axis=1), 1e-12)
+    az = np.degrees(np.arccos(np.clip((T @ nasal) / tn, -1.0, 1.0)))
+    return np.linalg.norm(R, axis=1) - ri, az
+
+
+def socket_pull(body, proxies, rig, c):
+    """(1.4.0) The nasal eye-socket lining pulled toward the eyeball. The MakeHuman socket was made for a 15.4 mm eye;
+    around the 13 mm one its nasal lining stays 2-4 mm off the globe, and 65 deg side views see that gap past the iris
+    as a hollow inner corner. The lining (socket_skin's selection: faces within reachMm of the outer shell's sphere,
+    normal facing its centre, cos > facingCos) is weighted by its azimuth about the gaze (1 within nasalDeg[0] of the
+    direction toward the midline, smoothstep to 0 at nasalDeg[1]); each such vertex moves at rest toward the eyeball
+    sphere's centre by weight x (gap - targetMm), at most maxPullMm. The lid margin (lining vertices on a face that is
+    not lining) does not move and the lining blends in behind it (weight x smoothstep(0, falloffMm, distance to the
+    margin)); no other skin moves, so the aperture and the inner corner stay where they are. Gate: the rig is posed through the
+    lid-lining sweep (c['lidLining']['sweep']) and every skin triangle with a moved corner is sampled as the lining
+    sweep samples it; a triangle whose samples come nearer the posed outer shell or eyeball than clearanceMm (or nearer than they
+    were before the pull, where they already were) scales its moved corners' pull by `backoff`, round after round (at
+    most `rounds`); what still fails then keeps no pull. The pulled socket thus never enters the eye in any pose of the
+    sweep. Runs after correct_lid_lining (whose result it starts from). Geometry only: UVs, weights, faces unchanged."""
+    sp = c['socketPull']
+    reach, tgt, mx = sp['reachMm'] / 1000, sp['targetMm'] / 1000, sp['maxPullMm'] / 1000
+    fall, clr = sp['falloffMm'] / 1000, sp['clearanceMm'] / 1000
+    a0, a1 = sp['nasalDeg']
+    states = sweep_states(c['lidLining']['sweep'])
+    X, _, parts = eye_parts(proxies, rig)
+    T = tris(proxies['eyes']['faces'])
+    B0 = rest_coords(body)
+    me = body.data
+    polys = [list(p.vertices) for p in me.polygons]
+    move = np.zeros_like(B0)
+    eyes, report = {}, {}
+    for s in bg.SIDES:
+        p = parts[s]
+        ci, ri = band_sphere(X, p['inner'], p['pivot'], p['gaze'])
+        o, ro = band_sphere(X, p['outer'], p['pivot'], p['gaze'])
+        # the gate measures against both shells (the eye–skin pairs of the detail check count both): the eyeball can
+        # stand proud of the cover where the cover was not pulled onto it
+        shells = []
+        for part, cen in (('outer', o), ('inner', ci)):
+            keep = set(p[part].tolist())
+            shells.append((BVHTree.FromPolygons([tuple(x) for x in X], [t for t in T if all(v in keep for v in t)], all_triangles=True, epsilon=0.0), Vector(cen)))
+        bvh = shells
+        near = [(k, v) for k, v in enumerate(polys) if np.linalg.norm(B0[v] - o, axis=1).max() <= ro + reach]
+        lf = socket_lining_faces(B0, near, o, ro, reach, sp['facingCos'])
+        lfs = set(lf)
+        idx = np.array(sorted({i for k in lf for i in polys[k]}), dtype=int)
+        inL = set(idx.tolist())
+        # the lid margin (lining vertices on a face that is not lining: the edge the camera sees) stays where it is, so
+        # the aperture and the inner corner do not move; the lining blends in over falloffMm behind it
+        margin = sorted({i for k, v in enumerate(polys) if k not in lfs for i in v if i in inL})
+        gap, az = nasal_socket_gaps(B0, idx, ci, ri, p['gaze'], 180.0)
+        w = 1.0 - smoothstep(a0, a1, az)
+        if margin and fall > 0:
+            dm = np.linalg.norm(B0[idx][:, None, :] - B0[margin][None, :, :], axis=2).min(axis=1)
+            w = w * smoothstep(0.0, fall, dm)
+        want = np.minimum(mx, np.maximum(0.0, gap - tgt)) * w
+        r = B0[idx] - ci
+        move[idx] = -r / np.linalg.norm(r, axis=1)[:, None] * want[:, None]
+        eyes[s] = (bvh, o, Vector(o), ro, ci, ri, p['gaze'], idx)
+        report[s] = {'liningVertices': int(len(idx)), 'marginVertices': len(margin), 'pulledVertices': int((want > 1e-6).sum())}
+    moved = np.nonzero(np.linalg.norm(move, axis=1) > 1e-7)[0]
+    # the triangles the gate samples: every skin triangle with a moved corner (quads split both ways)
+    mv = set(moved.tolist())
+    F = []
+    for v in polys:
+        if not any(i in mv for i in v):
+            continue
+        if len(v) == 4:
+            F += [(v[0], v[1], v[2]), (v[0], v[2], v[3]), (v[0], v[1], v[3]), (v[1], v[2], v[3])]
+        else:
+            F += [(v[0], v[k], v[k + 1]) for k in range(1, len(v) - 1)]
+    F = np.array(F, dtype=int).reshape(-1, 3)
+    n_sub = 4
+    Wb = np.array([(i / n_sub, j / n_sub, (n_sub - i - j) / n_sub) for i in range(n_sub + 1) for j in range(n_sub + 1 - i)])
+    side_tris = {s: F[np.linalg.norm(B0[F] - e[1], axis=2).min(axis=1) < e[3] + 0.004] if len(F) else F for s, e in eyes.items()}
+
+    def tri_min(B):
+        """Per side: the smallest signed distance (m) of each sampled triangle to the posed outer shell over the sweep."""
+        set_rest_coords(body, B)
+        res = {s: np.full(len(t), np.inf) for s, t in side_tris.items()}
+        for yaw, pitch in states:
+            pose_eyes(rig, yaw, pitch)
+            P = unmasked_verts(body)
+            for s, (bvh, o, ov, ro, *_rest) in eyes.items():
+                tri = side_tris[s]
+                if not len(tri):
+                    continue
+                pb = rig.pose.bones[f'eye.{s}']
+                M = np.array((pb.matrix @ pb.bone.matrix_local.inverted()).inverted())
+                Q = P @ M[:3, :3].T + M[:3, 3]
+                S = np.einsum('sk,tkd->tsd', Wb, Q[tri])
+                for t, j in np.argwhere(np.linalg.norm(S - o, axis=2) < ro + 0.002 + clr):
+                    q = Vector(S[t, j])
+                    for tree, cv in bvh:
+                        hit, _, _, dist = tree.find_nearest(q)
+                        if hit is None:
+                            continue
+                        sd = -dist if (q - cv).length < (hit - cv).length else dist
+                        if sd < res[s][t]:
+                            res[s][t] = sd
+        ia.pose.reset(rig)
+        bpy.context.view_layer.update()
+        return res
+
+    base = tri_min(B0)
+    f = np.ones(len(B0))
+    rounds, refused = 0, 0
+    for rounds in range(1, sp['rounds'] + 1):
+        now = tri_min(B0 + f[:, None] * move)
+        bad = set()
+        for s in eyes:
+            lim = np.minimum(clr, base[s] - 1e-6)
+            for t in np.nonzero(now[s] < lim)[0]:
+                bad |= {int(i) for i in side_tris[s][t] if i in mv}
+        if not bad:
+            break
+        b = np.array(sorted(bad), dtype=int)
+        f[b] *= sp['backoff']
+        if rounds == sp['rounds']:
+            f[b] = 0.0
+            refused = len(b)
+    B = B0 + f[:, None] * move
+    set_rest_coords(body, B)
+    final = tri_min(B)
+    set_rest_coords(body, B)
+    for s, (bvh, o, ov, ro, ci, ri, gaze, idx) in eyes.items():
+        g0, az = nasal_socket_gaps(B0, idx, ci, ri, gaze, 180.0)
+        g1, _ = nasal_socket_gaps(B, idx, ci, ri, gaze, 180.0)
+        m = az <= a0
+        q = lambda g: [round(float(np.min(g)) * 1000, 2), round(float(np.median(g)) * 1000, 2), round(float(np.max(g)) * 1000, 2)] if len(g) else []
+        report[s].update({'nasalVertices': int(m.sum()), 'nasalGapBeforeMm': q(g0[m]), 'nasalGapAfterMm': q(g1[m]),
+                          'sweptMinMm': round(float(final[s].min()) * 1000, 2) if len(final[s]) else None,
+                          'sweptMinBeforeMm': round(float(base[s].min()) * 1000, 2) if len(base[s]) else None})
+    D = np.linalg.norm(B - B0, axis=1)
+    report.update({'bodyVerticesMoved': int((D > 1e-9).sum()), 'maxMoveMm': round(float(D.max()) * 1000, 2), 'rounds': rounds,
+                   'refusedVertices': refused, 'reducedVertices': int((f < 1.0).sum()), 'poses': len(states)})
+    return report
+
+
 def correct_bite(proxies, rig, c):
     """Occlusion: the lower teeth (jaw-chain weight > 0.5) moved back by c['bite']['lowerBackMm'] (+Y: the character
     faces -Y), then the upper arch pitched about its incisal edge (the centroid of the three lowest vertices of the two
@@ -1831,6 +1996,9 @@ def main():
             corrections['lashWeights'] = lash_skin_weights(body, proxies)
         if 'eyes' in proxies:
             corrections['lidLining'] = correct_lid_lining(body, proxies, rig, corr)
+        # (face-eye-oral@1.4.0) the nasal socket lining pulled toward the smaller eye, gated by the same gaze sweep
+        if corr.get('socketPull') and 'eyes' in proxies:
+            corrections['socketPull'] = socket_pull(body, proxies, rig, corr)
         corrections['lidFollowMeasured'] = measure_lid_follow(rig)
         bpy.context.view_layer.update()
     brown_fix = bool(corr) and 'eyes' in proxies and req.get('eyes', 'brown') == 'brown'

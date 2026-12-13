@@ -166,8 +166,9 @@ export const APPEARANCE_TOLERANCE = {
  * face-eye-oral@1.0.0 was never released (no project used it) and is replaced by 1.1.0 (review round C). 1.2.0 (round H)
  * puts the lashes on the skin's weights and changes the down-gaze lid follow, for side close-ups; 1.1.0 is kept as it
  * was. 1.3.0 (round I) is 1.2.0 with the eye-socket lining coloured from the character's own skin (`socketSkin`).
+ * 1.4.0 (round M) is 1.3.0 with the nasal socket lining pulled toward the eyeball (`socketPull`), gated by the gaze sweep.
  */
-export const FACE_CORRECTION_PROFILES = ['face-eye-oral@1.1.0', 'face-eye-oral@1.2.0', 'face-eye-oral@1.3.0'] as const;
+export const FACE_CORRECTION_PROFILES = ['face-eye-oral@1.1.0', 'face-eye-oral@1.2.0', 'face-eye-oral@1.3.0', 'face-eye-oral@1.4.0'] as const;
 export type FaceCorrectionProfile = (typeof FACE_CORRECTION_PROFILES)[number];
 
 /** What appearance_gen.py applies for a profile (part of the request, so a change of a value is a new request). */
@@ -228,6 +229,28 @@ export interface FaceCorrectionParams {
    * (`sampleMm` from the sphere, facing away from it) darkened by `darken` (linear): the recess reads as shaded skin
    */
   socketSkin?: { reachMm: number; sampleMm: [number, number]; facingCos: number; darken: number };
+  /**
+   * (1.4.0) the nasal socket lining (socketSkin's selection: within `reachMm` of the outer shell's sphere, normal facing
+   * its centre, cos > `facingCos`; weight 1 within `nasalDeg[0]` of the direction toward the midline about the gaze,
+   * smoothstep to 0 at `nasalDeg[1]`) moved at rest toward the eyeball's centre until `targetMm` off the eyeball sphere
+   * (at most `maxPullMm`). The lid margin (lining vertices on a face that is not lining) and all other skin stay put;
+   * the lining blends in over `falloffMm` behind the margin, so the aperture and the inner corner do not move. Gate:
+   * over the lid-lining sweep no sample of a moved skin triangle may come nearer either posed eye shell than
+   * `clearanceMm` (or than before the pull); failing corners have their pull scaled by `backoff`, at most `rounds`
+   * times, then dropped. Aimed at the recess that 65° side views see past the 13 mm eye in the socket made for a
+   * 15.4 mm one.
+   */
+  socketPull?: {
+    reachMm: number;
+    facingCos: number;
+    nasalDeg: [number, number];
+    targetMm: number;
+    maxPullMm: number;
+    falloffMm: number;
+    clearanceMm: number;
+    backoff: number;
+    rounds: number;
+  };
 }
 
 /** Freeze an object and everything in it (the profile table is shared: a caller must not change a profile in place). */
@@ -309,6 +332,29 @@ export const FACE_CORRECTIONS: Readonly<Record<FaceCorrectionProfile, Readonly<F
     lashesFollowHair: true,
     lashSkinWeights: true,
     socketSkin: { reachMm: 5, sampleMm: [5, 10], facingCos: 0.85, darken: 0.15 },
+  },
+  // 1.4.0 (round M): 1.3.0 with the nasal socket lining pulled toward the eyeball. The lining stays 2–4 mm off the 13 mm
+  // eye (its socket was made for a 15.4 mm one), so 65° side views showed a hollow between iris and inner corner.
+  // Target, falloff, clearance and nasal sector are estimates chosen on e2e-01/e2e-02 (the clearance is above the lid
+  // lining's 0.1 mm, so the pull never undoes it).
+  'face-eye-oral@1.4.0': {
+    profile: 'face-eye-oral@1.4.0',
+    eyeballRadiusMm: [10.5, 13.5],
+    eyeballTargetMm: 13,
+    outerShell: { gapMm: 0.1, bandDeg: 45, blendDeg: 10 },
+    eyesRigid: true,
+    lidLining: { clearanceMm: 0.1, falloffMm: 2, sweep: { yawDeg: 25, pitchDeg: 20, stepDeg: 5 } },
+    lidFollow: { upper: { up: 0.7, down: 0.5 }, lower: { up: 0.2, down: 0.4 } },
+    browSkin: { innerMm: 3, outerMm: 9 },
+    bite: { lowerBackMm: 2, pitchStepDeg: 0.5, maxPitchDeg: 8 },
+    mouthPocket: { innerMm: 15, outerMm: 35 },
+    tongue: { anchor: [0.5, 0.5, 0.6], scale: [0.85, 0.9, 0.7], step: 0.97, maxSteps: 12 },
+    hairJawWeights: 'zero',
+    brownEye: { hueDeg: 28, saturationScale: 0.72 },
+    lashesFollowHair: true,
+    lashSkinWeights: true,
+    socketSkin: { reachMm: 5, sampleMm: [5, 10], facingCos: 0.85, darken: 0.15 },
+    socketPull: { reachMm: 5, facingCos: 0.85, nasalDeg: [45, 90], targetMm: 0.6, maxPullMm: 3.5, falloffMm: 1.5, clearanceMm: 0.25, backoff: 0.6, rounds: 6 },
   },
 });
 

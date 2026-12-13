@@ -277,6 +277,61 @@ def lid_lining_clears_the_eye_over_the_sweep():
     return f'vertices {before:.2f} -> rest-only {after_rest:.2f} / swept {after:.2f} mm; triangle {tri_before:.2f} -> {tri_after:.2f} mm; {out["L"]}'
 
 
-ok = all(results) and len(results) == 8
+def socket_scene(pivot_back):
+    """make_rig plus eye_scene's eyes and a socket lining around the left eye: a 2 mm quad nasal of it (toward the
+    midline, -X) 80 deg off the gaze and 3 mm off the outer sphere, facing the eye centre, and the same quad temporal
+    (+X). Returns rig, body, proxies, eye centre."""
+    rig, body, proxies, centres = eye_scene(pivot_back)
+    c, ro = centres['L'], 0.0121
+    g = Vector((0, -1, 0))
+    quads = []
+    for lat in (Vector((-1, 0, 0)), Vector((1, 0, 0))):
+        a = math.radians(80)
+        d = (g * math.cos(a) + lat * math.sin(a)).normalized()
+        u = Vector((0, 0, 1))
+        w = d.cross(u).normalized()
+        q = [c + d * (ro + 0.003) + (u * su + w * sw) * 0.001 for su, sw in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        n = sum((q[i].cross(q[(i + 1) % 4]) for i in range(4)), Vector())
+        if n.dot(c - sum(q, Vector()) / 4) < 0:
+            q.reverse()
+        quads.append(q)
+    me = bpy.data.meshes.new('socket')
+    me.from_pydata(quads[0] + quads[1], [], [(0, 1, 2, 3), (4, 5, 6, 7)])
+    body.data = me
+    body.vertex_groups.clear()
+    body.vertex_groups.new(name='head').add(list(range(8)), 1.0, 'REPLACE')
+    return rig, body, proxies, c
+
+
+SOCKET_PULL = {'lidLining': {'clearanceMm': 0.1, 'falloffMm': 2, 'sweep': {'yawDeg': 25, 'pitchDeg': 20, 'stepDeg': 5}},
+               'socketPull': {'reachMm': 5, 'facingCos': 0.85, 'nasalDeg': [45, 90], 'targetMm': 0.6, 'maxPullMm': 3.5,
+                              'falloffMm': 1.5, 'clearanceMm': 0.25, 'backoff': 0.6, 'rounds': 6}}
+
+
+@test
+def socket_pull_closes_the_nasal_gap_within_the_sweep():
+    # eye centred on its pivot (a turn does not move the sphere): the nasal lining comes to the target gap, the
+    # temporal one stays where it was
+    rig, body, proxies, c = socket_scene(0.0)
+    X0 = [Vector(v.co) for v in body.data.vertices]
+    out = ag.socket_pull(body, proxies, rig, SOCKET_PULL)
+    X1 = [Vector(v.co) for v in body.data.vertices]
+    gaps = [((x - c).length - 0.012) * 1000 for x in X1]
+    assert all(abs(g - 0.6) < 0.02 for g in gaps[:4]), f'nasal gaps {gaps[:4]} ({out})'
+    assert all((a - b).length < 1e-9 for a, b in zip(X0[4:], X1[4:])), f'temporal lining moved ({out})'
+    # eye centre 2 mm in front of the pivot: a nasal turn moves the globe toward the lining, so the pull stops short
+    # and the lining stays clear of the eye over the whole sweep (1 deg steps)
+    rig, body, proxies, c = socket_scene(0.002)
+    out2 = ag.socket_pull(body, proxies, rig, SOCKET_PULL)
+    X2 = [Vector(v.co) for v in body.data.vertices]
+    g2 = [((x - c).length - 0.012) * 1000 for x in X2[:4]]
+    swept = swept_clearance(rig, body, c, 0.0121, range(-25, 26))
+    assert out2['reducedVertices'] > 0, out2
+    assert all(0.6 < g < 2.9 for g in g2), f'nasal gaps {g2} ({out2})'
+    assert swept >= 0.2, f'lining {swept:.3f} mm off the turned eye ({out2})'
+    return f'centred: nasal gap 3.1 -> {min(gaps[:4]):.2f} mm; offset pivot: -> {min(g2):.2f}-{max(g2):.2f} mm, swept clearance {swept:.2f} mm, reduced {out2["reducedVertices"]}'
+
+
+ok = all(results) and len(results) == 9
 print(f'FAE_FACE_CORRECTIONS {"OK" if ok else "FAILED"} {sum(results)}/{len(results)}', flush=True)
 sys.exit(0 if ok else 1)

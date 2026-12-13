@@ -3,7 +3,9 @@
  * the lid follow survives every pose reset (identity_asset pose.reset removes constraints), ignores yaw and is written
  * as data on the rig; measure_lid_follow is signed; axis_for scores against the rest pose even when a previous state
  * left the eyes posed; head_export counts the driven lid bones as eye-driven; the lid-lining correction keeps the skin
- * (vertices and the middle of its triangles) outside the eye over the gaze sweep, where a rest-only correction does not.
+ * (vertices and the middle of its triangles) outside the eye over the gaze sweep, where a rest-only correction does
+ * not; the socket pull (1.4.0) brings the nasal lining to its target gap and stops short where a turn of the eye would
+ * reach it.
  * Skipped without the generation Blender.
  */
 import { spawnSync } from 'node:child_process';
@@ -21,6 +23,7 @@ const TESTS = [
   'lid_follow_rule_is_data_on_the_rig',
   'sweep_poses_carry_the_lid_follow',
   'lid_lining_clears_the_eye_over_the_sweep',
+  'socket_pull_closes_the_nasal_gap_within_the_sweep',
 ];
 
 describe.skipIf(!blender)('face corrections in Blender', () => {
