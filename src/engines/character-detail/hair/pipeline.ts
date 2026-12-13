@@ -15,8 +15,8 @@
  *   1.0 of this module ports the scratch lodpair.py to the repository's readRgb images).
  */
 import { deltaE, linearToLab, srgbToLinear, type Rgb } from '../../../core/look/color.js';
-import type { RigidFrame, V3 } from '../contracts.js';
-import { frameToWorld } from './collision.js';
+import type { Collider, RigidFrame, V3 } from '../contracts.js';
+import { frameToLocal, frameToWorld, type HairCollider } from './collision.js';
 import type { MeshLevel, StrandLevel } from './representations.js';
 import { renderGains, type HairLevelName, type LodColourRow, type RenderCalibration } from './render-calibration.js';
 
@@ -296,4 +296,14 @@ export interface LodColourRecord extends LodColourRow {
  */
 export function lodColourRecord(base: string, level: string, view: string, r: LodColour): LodColourRecord {
   return { base, level, view, pixels: r.pixels, l0Colour: r.l0, levelColour: r.level, ratio: r.ratio, deltaE: r.deltaE, lightness: r.lightness };
+}
+
+/**
+ * The colliders to grow the groom of a dynamics sequence against: the head-frame solids the sequence gives the dynamics
+ * and its frame-0 body capsules (world) in the frame-0 hair head frame. The dynamics settles the groom against these
+ * before frame 0 (hair dynamics 1.3.0, settled start); a groom grown without the shoulders settled onto them (long hair,
+ * still head: 139 mm before frame 0 and never back after a hood came down), so the groom must already rest on them.
+ */
+export function sequenceGroomColliders(headSolids: readonly HairCollider[], body0: readonly Extract<Collider, { kind: 'capsule' }>[], head0: RigidFrame): HairCollider[] {
+  return [...headSolids, ...body0.map((c) => ({ ...c, a: frameToLocal(head0, c.a), b: frameToLocal(head0, c.b) }))];
 }

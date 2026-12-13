@@ -18,8 +18,11 @@ import {
   HOOD_CLEARANCE,
   penetration,
   projectOut,
+  radialSurfaceFromEllipsoid,
   shoulderCapsules,
+  surfaceNormal,
   touches,
+  type EquipmentContainer,
   type HairCollider,
   type RadialSurface,
 } from '../src/engines/character-detail/hair/collision.js';
@@ -387,5 +390,35 @@ describe('body contact of the groom (groom 1.2.0)', () => {
     const plain = growGroom(groomPreset('long', { guides: 120 }), CTX);
     const withFar = growGroom(groomPreset('long', { guides: 120 }), { ...CTX, colliders: [...CTX.colliders!, far] });
     expect(digest(withFar.strands.positions)).toBe(digest(plain.strands.positions));
+  });
+});
+
+describe('radial container normal (collision 1.1.0 with hair dynamics 1.3.0)', () => {
+  it('a radial container takes the normal of its surface, not the ray of its inscribed sphere (synthetic)', () => {
+    // an ellipsoid as the container's radial surface: its true normal is the gradient (x / a², y / b², z / c²)
+    const e = { center: [0, 0, 0] as V3, radii: [0.1, 0.2, 0.15] as V3 };
+    const surface = radialSurfaceFromEllipsoid(e, { id: 'synthetic', azimuths: 144, elevations: 73, elMinDeg: -89 });
+    const c: EquipmentContainer = { kind: 'container', id: 'hood', item: 'hood', center: e.center, radii: [0.1, 0.1, 0.1], openBelowZ: -1, surface, source: 'test' };
+    const angle = (a: V3, b: V3): number => (Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI;
+    for (const d of [
+      [1, 1, 0],
+      [1, -1, 0.5],
+      [-0.3, 1, -0.4],
+    ] as V3[]) {
+      const k = 1 / Math.hypot(d[0] / e.radii[0], d[1] / e.radii[1], d[2] / e.radii[2]);
+      const p: V3 = [d[0] * k, d[1] * k, d[2] * k];
+      const g: V3 = [p[0] / e.radii[0] ** 2, p[1] / e.radii[1] ** 2, p[2] / e.radii[2] ** 2];
+      const gl = Math.hypot(...g);
+      const n = surfaceNormal(c, p)!;
+      expect(angle(n, [g[0] / gl, g[1] / gl, g[2] / gl]), `${d}`).toBeLessThan(2);
+      expect(n[0] * p[0] + n[1] * p[1] + n[2] * p[2], 'outward').toBeGreaterThan(0);
+      // the inscribed sphere's gradient (the ray) is far from it here
+      const r = Math.hypot(...p);
+      expect(angle(n, [p[0] / r, p[1] / r, p[2] / r])).toBeGreaterThan(8);
+    }
+    // without a surface the container stays an ellipsoid
+    const plain: EquipmentContainer = { ...c, radii: e.radii, surface: undefined };
+    const q: V3 = [0.1 / Math.SQRT2, 0.2 / Math.SQRT2, 0];
+    expect(angle(surfaceNormal(plain, q)!, surfaceNormal(c, q)!)).toBeLessThan(2);
   });
 });

@@ -363,7 +363,7 @@ export function projectInPlace(P: { [k: number]: number; length: number }, i: nu
 /**
  * Outward unit normal of a collider's surface at a point on (or near) it: the direction away from the closest point for
  * spheres and capsules, the gradient of the implicit function for ellipsoids and containers (pointing out of the
- * ellipsoid, also for a container), and for a radial surface the cross product of two central differences of the
+ * ellipsoid, also for a container; a radial container takes the normal of its radial surface), and for a radial surface the cross product of two central differences of the
  * surface 1 mrad either side of the point's direction (the surface is bilinear on its grid). The projections are radial
  * for ellipsoids and radial surfaces, so this is not the direction projectInPlace moved the point. Null where it is not
  * defined (a point at the centre or on a capsule's axis, a radial direction without surface).
@@ -377,8 +377,13 @@ export function surfaceNormal(c: HairCollider, p: ArrayLike<number>): V3 | null 
     case 'capsule':
       v = sub(p, closestOnSegment(c.a, c.b, p));
       break;
-    case 'ellipsoid':
     case 'container':
+      // a radial container (1.1.0): the normal of its surface; its radii are only the inscribed sphere, whose gradient is
+      // the ray from the centre (off by up to tens of degrees where the hood's surface slopes)
+      if ((c as EquipmentContainer).surface) return surfaceNormal((c as EquipmentContainer).surface!, p);
+      v = [(p[0] - c.center[0]) / c.radii[0] ** 2, (p[1] - c.center[1]) / c.radii[1] ** 2, (p[2] - c.center[2]) / c.radii[2] ** 2];
+      break;
+    case 'ellipsoid':
       v = [(p[0] - c.center[0]) / c.radii[0] ** 2, (p[1] - c.center[1]) / c.radii[1] ** 2, (p[2] - c.center[2]) / c.radii[2] ** 2];
       break;
     case 'radial': {

@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { HAIR_STYLES, type RigidFrame, type V3 } from '../src/engines/character-detail/contracts.js';
 import { deltaE, srgbToLinear } from '../src/core/look/color.js';
 import { fixtureHeadSurface, fixtureNeckCapsule, fixtureTorsoSurface, headFrameFromBone, scalpFromFixture, type ScalpFixture } from '../src/engines/character-detail/hair/scalp.js';
-import { measureClipping, penetration, radialRadius } from '../src/engines/character-detail/hair/collision.js';
+import { bodyJointsFromRest, measureClipping, penetration, radialRadius, shoulderCapsules } from '../src/engines/character-detail/hair/collision.js';
+import { HairDynamics, strandDeviation } from '../src/engines/character-detail/hair/dynamics.js';
 import { groomPreset, growGroom } from '../src/engines/character-detail/hair/groom.js';
 import type { MeshLevel } from '../src/engines/character-detail/hair/representations.js';
 import {
@@ -22,6 +23,7 @@ import {
   meshFileJson,
   parseShotSpec,
   readStrandData,
+  sequenceGroomColliders,
   strandFileData,
   type Pixels,
 } from '../src/engines/character-detail/hair/pipeline.js';
@@ -411,5 +413,33 @@ describe('torso collider from a body export', () => {
       neck = fixtureNeckCapsule(FX)!;
     const g = growGroom(groomPreset('long', { guides: 120 }), { scalp, head, colliders: [neck, torso] });
     expect(measureClipping(g.strands.positions, [torso], 0.0005, (i) => i % g.strands.points === 0).inside).toBe(0);
+  });
+});
+
+describe('pipeline: dynamics sequences (hair-sequence)', () => {
+  it('the groom rests on the colliders of frame 0: a still head keeps it (long hair grown without the shoulders settled 139 mm onto them)', () => {
+    const unit = (a: number[]): V3 => {
+      const l = Math.hypot(a[0], a[1], a[2]);
+      return [a[0] / l, a[1] / l, a[2] / l];
+    };
+    const b = boneFrameOf(HEAD_MATRIX);
+    const head0 = headFrameFromBone({ origin: b.origin, x: unit([...b.x]), y: unit([...b.y]), z: unit([...b.z]) });
+    const scalp = scalpFromFixture(FX),
+      surface = fixtureHeadSurface(FX),
+      neck = fixtureNeckCapsule(FX)!;
+    // the body capsules of the dynamics are in the world; the groom is grown in the hair head frame
+    const bodyWorld = shoulderCapsules(bodyJointsFromRest(rig.bones, rig.rest));
+    const cols = sequenceGroomColliders([neck], bodyWorld, head0);
+    expect(cols[0]).toBe(neck);
+    expect(cols).toHaveLength(1 + bodyWorld.length);
+    const settled = (colliders: Parameters<typeof growGroom>[1]['colliders']): number => {
+      const groom = growGroom(groomPreset('long', { guides: 120 }), { scalp, head: surface, colliders });
+      const head = [head0, head0, head0];
+      const d = new HairDynamics({ sequenceId: 'still', fps: 30, groom, head, headSurface: surface, headSolids: [neck], body: head.map(() => bodyWorld) });
+      return strandDeviation(d.frame(2).local, d.definition.restLocal, groom.strands.points).max;
+    };
+    expect(settled(cols)).toBeLessThan(0.002);
+    // the sequence's groom before: the neck only
+    expect(settled([neck])).toBeGreaterThan(0.05);
   });
 });

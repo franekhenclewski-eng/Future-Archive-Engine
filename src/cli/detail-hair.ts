@@ -504,7 +504,11 @@ export function hairSequence(c: HairCliContext): void {
   }
   const over: Record<string, number> = {};
   if (c.options.get('guides')) over.guides = Number(c.options.get('guides'));
-  const groom = H.growGroom(H.groomPreset(style, over), { scalp: h.scalp, head: h.cols.surface, colliders: h.solids });
+  // the groom rests on what the dynamics collides with at frame 0 (head solids and the frame-0 shoulders; not the torso
+  // surface of --body, which the dynamics does not carry): otherwise its settled start moves the hair before frame 0
+  const headSolids: H.HairCollider[] = h.cols.neck ? [h.cols.neck] : [];
+  const colliders = H.sequenceGroomColliders(headSolids, body?.[0] ?? [], head[0]);
+  const groom = H.growGroom(H.groomPreset(style, over), { scalp: h.scalp, head: h.cols.surface, colliders });
   const binding = H.bindChildren(groom);
   const t0 = performance.now();
   const d = new H.HairDynamics({
@@ -513,7 +517,7 @@ export function hairSequence(c: HairCliContext): void {
     groom,
     head,
     headSurface: h.cols.surface,
-    headSolids: h.cols.neck ? [h.cols.neck] : [],
+    headSolids,
     body,
     ...(equipment ? { equipment } : {}),
   });
