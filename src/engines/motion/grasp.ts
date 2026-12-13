@@ -15,6 +15,8 @@
  *   starts inside opens first. The rig's palm and knuckles are not where the model's are, so the solution's angles
  *   are a start, not the answer.
  * - measureHand(): gap and penetration of each digit and the palm on the rig, and what contact that supports.
+ * - adductOutOfSupport() (1.1.0): an open hand whose spread fingers would enter the surface under the object brings
+ *   those fingers toward the middle finger, as a hand does over a table; a hand that stays clear is not changed.
  * - physicalEstimate(): a static estimate of whether the contacts can hold the object (support from below, or
  *   opposition with friction). Estimated coefficients; nothing is simulated.
  * - graspWindows(): the lifecycle (approach, pre-grasp, contact, closure, hold, manipulate, release, recover).
@@ -64,7 +66,7 @@ export type ObjectShape = InteractionObject['shape'];
 export type Finger = 'thumb' | 'index' | 'middle' | 'ring' | 'little';
 export type HandPart = Finger | 'palm';
 
-export const MOTION_GRASP_VERSION = '1.0.0';
+export const MOTION_GRASP_VERSION = '1.1.0';
 export const FINGERS: readonly Finger[] = ['thumb', 'index', 'middle', 'ring', 'little'];
 const CANONICAL: Record<Finger, string> = { thumb: 'thumb', index: 'index', middle: 'middle', ring: 'ring', little: 'pinky' };
 
@@ -469,6 +471,102 @@ export function clearOfObject(
     }
     out[d] = { opened: -ang, clearance: c };
   }
+  return out;
+}
+
+/** Most a finger is brought toward the middle finger at its knuckle (degrees): the knuckle's abduction range. */
+export const SUPPORT_ADDUCTION_MAX_DEG = 20;
+
+/** Deepest penetration of one digit's bones (capsules) into any obstacle, metres (0 when clear). */
+function digitObstaclePenetration(skel: Skeleton, world: readonly Xform[], hand: RigHand, d: Finger, obstacles: ReadonlyArray<(p: V3) => number>): number {
+  const r = hand.model.digits[d].radius;
+  let deepest = 0;
+  for (const s of digitSamples(skel, world, hand.digits[d])) for (const o of obstacles) deepest = Math.max(deepest, r - o(s.p));
+  return deepest;
+}
+
+/** Angle of a digit's first bone in the palm plane (degrees, about the palm normal from the finger axis). */
+function spreadAngle(hand: RigHand, world: readonly Xform[], d: Finger): number {
+  const F = handFrame(hand, world);
+  const v = qRotate(world[hand.digits[d][0]].q, [0, 1, 0]);
+  return Math.atan2(dot(v, F.t), dot(v, F.f)) / DEG;
+}
+
+/**
+ * Bring fingers that enter an obstacle (the surface under the object) toward the middle finger, as an open hand does
+ * over a table (MOTION_GRASP 1.1.0). `poses` are the same open hand at several wrist placements (the pre-grasp slide);
+ * a finger is checked over all of them. A finger whose bones (capsules of its radius) reach into an obstacle anywhere
+ * turns at its knuckle about the chain's abduction axis toward the middle finger, in 1° steps, until it is clear in
+ * every pose. Fingers do not cross: a finger stops at its neighbour on the middle finger's side, and when the little
+ * finger still needs room the ring finger moves with it (the fingers close up toward the middle finger, at most
+ * SUPPORT_ADDUCTION_MAX_DEG each). The thumb keeps the solution's shape and the middle finger is the reference;
+ * neither moves. Fingers that are clear are not touched, so a hand that stays out of the obstacles is unchanged bit
+ * for bit. The finger locals change in every pose alike. Returns, per digit, the degrees moved and the deepest
+ * penetration left over the poses (metres).
+ */
+export function adductOutOfSupport(
+  skel: Skeleton,
+  poses: readonly MotionPose[],
+  hand: RigHand,
+  obstacles: ReadonlyArray<(p: V3) => number>,
+  maxDeg = SUPPORT_ADDUCTION_MAX_DEG,
+): Record<Finger, { adducted: number; penetration: number }> {
+  const pen = (d: Finger): number => Math.max(0, ...poses.map((p) => digitObstaclePenetration(skel, worldTransforms(skel, p), hand, d, obstacles)));
+  const out = {} as Record<Finger, { adducted: number; penetration: number }>;
+  for (const d of FINGERS) out[d] = { adducted: 0, penetration: pen(d) };
+  if (!obstacles.length || !poses.length) return out;
+  // one finger's knuckle turn toward the middle finger, in every pose; the sign is found once, on the first pose
+  const w0 = worldTransforms(skel, poses[0]);
+  const mid = spreadAngle(hand, w0, 'middle');
+  const turn = (['index', 'ring', 'little'] as const).reduce(
+    (acc, d) => {
+      const b0 = hand.digits[d][0];
+      const ax = qRotate(qConj(skel.restWorld[b0].q), hand.axes[d].abd);
+      const base = poses.map((p) => [...p.local[b0]] as Q);
+      // at 0° the finger gets its own rotation back exactly (a renormalised copy would differ in the last bits)
+      const set = (deg: number) =>
+        poses.forEach((p, i) => {
+          const h = (deg * DEG) / 2;
+          p.local[b0] = deg === 0 ? ([...base[i]] as Q) : qNormalize(qMul(base[i], [Math.cos(h), ax[0] * Math.sin(h), ax[1] * Math.sin(h), ax[2] * Math.sin(h)]));
+        });
+      const a0 = spreadAngle(hand, w0, d);
+      set(1);
+      const sign = Math.abs(spreadAngle(hand, worldTransforms(skel, poses[0]), d) - mid) < Math.abs(a0 - mid) ? 1 : -1;
+      set(0);
+      acc[d] = { deg: 0, sign, set, side: Math.sign(a0 - mid) };
+      return acc;
+    },
+    {} as Record<'index' | 'ring' | 'little', { deg: number; sign: number; set: (deg: number) => void; side: number }>,
+  );
+  const angle = (d: Finger): number => spreadAngle(hand, worldTransforms(skel, poses[0]), d);
+  // one more degree for finger d, unless it would pass its inner neighbour (or the middle finger) or its range
+  const step = (d: 'index' | 'ring' | 'little', inner: Finger): boolean => {
+    const t = turn[d];
+    if (Math.abs(t.deg) + 1 > maxDeg) return false;
+    t.set(t.deg + t.sign);
+    if (Math.sign(angle(d) - angle(inner)) !== Math.sign(t.side) && Math.abs(angle(d) - angle(inner)) > 1e-9) {
+      t.set(t.deg);
+      return false;
+    }
+    t.deg += t.sign;
+    return true;
+  };
+  // ulnar side: the little finger closes up on the ring finger, which closes up on the middle finger
+  for (let guard = 0; guard < 4 * maxDeg; guard++) {
+    const pr = pen('ring'),
+      pl = pen('little');
+    if (pr <= 0 && pl <= 0) break;
+    if (pr > 0) {
+      if (!step('ring', 'middle')) {
+        if (pl <= 0 || !step('little', 'ring')) break;
+      }
+      continue;
+    }
+    if (!step('little', 'ring') && !(step('ring', 'middle') && step('little', 'ring'))) break;
+  }
+  // radial side: the index finger closes up on the middle finger
+  while (pen('index') > 0 && step('index', 'middle'));
+  for (const d of FINGERS) out[d] = { adducted: d === 'index' || d === 'ring' || d === 'little' ? Math.abs(turn[d].deg) : 0, penetration: pen(d) };
   return out;
 }
 

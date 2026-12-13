@@ -381,6 +381,33 @@ describe('recovery', () => {
     expect(track.frames[10].local).toEqual(frames((f, p) => moveRoot(p, [offset(f), 0, 0]))[10].local);
   });
 
+  it('does not re-lock flagged frames when the foot would then skate into the next frame it leaves alone (recovery 1.1.0)', () => {
+    // a planted foot creeps off its lock: 3 mm/frame on frames 5–7 (slide warnings), then 0.5 and 0.3 mm/frame on
+    // frames 8–9 (below the warning, drift under 10 mm: not flagged). Re-locking frames 5–7 alone would put the whole
+    // 9.5 mm creep into the step from frame 7 to frame 8, an error the input did not have (seen on the e2e-03 walk)
+    const offset = (f: number): number => (f <= 4 ? 0 : f <= 7 ? 0.003 * (f - 4) : f === 8 ? 0.0095 : 0.0098);
+    const track = makeTrack(
+      frames((f, p) => moveRoot(p, [offset(f), 0, 0])),
+      { plants: [plant('L', [0, 9])] },
+    );
+    const qc = motionQc(skel, track, opts);
+    expect(qc.findings.map((f) => [f.check, f.joint, f.frames, f.severity])).toEqual([['foot-slide', 'foot.L', [5, 7], 'warning']]);
+    const rec = recoverTrack(skel, track, qc, opts);
+    expect(rec.actions).toEqual([]);
+    expect(rec.skipped.map((x) => [x.finding.check, x.reason])).toEqual([
+      [
+        'foot-slide',
+        expect.stringMatching(
+          /^foot\.L not re-locked: 3 frames \(5–7\) re-lock not applied: foot\.L would slide 9\.5 mm\/frame \(0\.5 before\) between frames 7 and 8, where the re-locked frames 5–7 meet a frame left as it was$/,
+        ),
+      ],
+    ]);
+    expect(rec.track.frames).toEqual(track.frames);
+    expect(rec.introduced).toEqual([]);
+    expect(errors(rec.qc)).toEqual([]);
+    expect(rec.remaining).toEqual(qc.findings);
+  });
+
   it('clamps joint-limit violations on the flagged frames only', () => {
     const flexL = (f: number): number => (f <= 17 ? Math.min(12 + 9 * f, 165) : f <= 19 ? 165 : Math.max(12, 165 - 9 * (f - 19)));
     const track = makeTrack(frames((f, p) => setJoint(skel, p, axes.get('forearm.L')!, { flex: flexL(f), abd: 0, twist: 0 })));

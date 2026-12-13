@@ -60,6 +60,63 @@ A variant is acceptable when all three hold:
 Among acceptable variants the least turned and tilted wins. If none is acceptable, the best-realised one is
 returned, flagged as not acceptable, and the stage fails. Every variant tried is reported.
 
+### What 1.1.0 adds (interaction 1.1.0, grasp 1.1.0, scenario 1.1.0)
+
+Each rule is an option of `chooseGrasp` or a step of the scenario that changes nothing for a body the 1.0.0 rules
+serve. On e2e-01 the track is bit-identical to 1.0.0 and keeps the generator id `motion.scenario.cup@1.0.0`.
+
+- **The slide onto the grip is checked** (`preGrasp`). A variant the 1.0.0 rules accept must also let the open hand
+  slide along the palm normal from the pre-grasp onto the grip, as the scenario moves it (`preGraspSlide`, 9 wrist
+  placements). On that slide the hand must stay at most 1 mm into the table and at most 3 mm into the cup, and the
+  wrist must stay within 5° and 2 mm. Without this check a grip could be accepted whose open fingers pass through
+  the table on the way in.
+- **Balance** (`balance`). The centre of mass at the grip must stay over the support polygon of the feet
+  (`supportState`, static).
+- **Knee bend** (`kneeBends`, from `CUP_SCENARIO_RATIOS.kneeBends`: 5, 10, 15 and 20 % of the standing pelvis height).
+  - **When.** Only when no standing variant is acceptable. Each level drops the pelvis.
+  - **The pelvis also moves back.** `kneeBendFor` moves it back in 5 mm steps until both ankles are at most 18°
+    dorsiflexed: the ankle limit of 20° less a 2° margin (`KNEE_BEND`). A straight-down bend of 15 cm puts the ankles
+    at the IK clamp of 20°, and the feet tip 10.6–12.8° onto their heels (measured on the three fixtures). The feet
+    stay on their anchors.
+  - **Order.** The first level with an acceptable variant wins.
+  - **Skipped when it cannot help.** The levels are not tried when the solver places no variant (that is the hand
+    against the object, which a bend does not change). They are not tried either when the object is not below the
+    working shoulder: a bend lowers the shoulder away from it. `kneeBendsSkipped` says which.
+  - **In the scenario.** The bend is blended in with the reach and blended out during the lift.
+- **Spread fingers over the table** (`adductOutOfSupport`, grasp 1.1.0). On the slide, a ring or little finger of
+  the open hand may reach into the table. It then turns at its knuckle toward the middle finger, about the chain's
+  abduction axis, in 1° steps.
+  - **Limits.** At most 20° per finger (`SUPPORT_ADDUCTION_MAX_DEG`, the knuckle's abduction range). A finger stops
+    at its neighbour, so fingers never cross. The ring finger closes up with the little finger when the little finger
+    needs room.
+  - **What does not move.** The thumb and the middle finger never move. A finger that is clear keeps its rotation
+    bit for bit.
+- **Large-diameter wrap.** `motion-cup` 1.1.0 lists the character engine's `large-diameter` strategy after
+  `cylindrical` and `wrap`.
+  - **Who uses it.** A hand for which the cup is 0.4–0.5 hand lengths across: a small hand. The palm goes on the cup,
+    the fingers spread round it without closing, and the thumb is opposed.
+  - **Who does not.** The solver tries strategies in order, so a hand that could take the cup before takes it the
+    same way.
+  - **How it is recorded.** A grip with it records the strategy's version (`strategyVersion` in the grasp-choice
+    measures, a note in the track).
+- **Knee bend at the place.** The standing arm may not set the cup down within 5° of wrist error. Then the same
+  levels are tried at the place stand point, and the bend must leave the centre of mass over the feet.
+- **Digits measured as capsules on every stage.** The stage measure `handIntoSurfaceMm` (and the stage's 1 mm limit)
+  now takes each digit bone as a capsule of the hand model's radius from head to tail, fingertips included, as the
+  grasp choice does (`handObstaclePenetration`). 1.0.0 sampled the bone heads only. On e2e-01 and e2e-02 every
+  stage reads the same as before (0 mm); on e2e-03 it found a fingertip 1.63 mm into the table's front edge on the
+  approach, which the heads had missed.
+- **Approach arc** (`CUP_SCENARIO_RATIOS.approachArcs`: 80, 100, 120 mm). When the fingers would enter the table on
+  the 60 mm arc of 1.0.0, the approach rises on the least higher arc that keeps them out. e2e-03 takes 80 mm; a hand
+  that stays out keeps the 60 mm arc bit for bit.
+
+`grasp-choice` measures `rules` (1.0.0 or 1.1.0), `kneeBendMm`, `pelvisBackMm`, `ankleDeg`, `comMarginMm`,
+`preGraspIntoSurfaceMm` and `strategyVersion` only on a track that needed a 1.1.0 rule. `contact` adds
+`digitsAdductedDeg` when a finger was brought in, `approach` adds `approachArcMm` and `lowArcIntoSurfaceMm` when the
+arc was raised, and `place-transfer` adds the place bend. When no grip is acceptable and the knee-bend levels were
+not tried, the scenario result says why (`derived.kneeBendsSkipped`); the track does not, so a record the 1.0.0 rules
+made stays as it was.
+
 ## Primitives (`PRIMITIVES` in `interaction.ts`)
 
 | Primitive | Contact | Status | What exists |

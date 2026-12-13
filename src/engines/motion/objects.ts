@@ -10,7 +10,7 @@ import { add, clamp, DEG, dot, normalize, qAxisAngle, qMul, qRotate, scale, sub,
 import type { InteractionObject } from './grasp.js';
 import type { ObjectTrack } from './track.js';
 
-export const MOTION_OBJECTS_VERSION = '1.0.0';
+export const MOTION_OBJECTS_VERSION = '1.1.0';
 
 /** Rotation taking the object frame (+Y up) to the world frame (+Z up) at a yaw about the world vertical. */
 export function uprightRotation(yaw: number): Q {
@@ -28,17 +28,33 @@ const CUP_HEIGHT = 0.12;
  * body affordances put the palm on the cup's side with the fingers wrapping round it horizontally (+Z of the object
  * frame), one per hand; the cup is axially symmetric, so a scenario turns the affordance about the cup's axis toward
  * the hand (affordanceVariant) instead of turning the cup.
+ *
+ * 1.1.0 adds the character engine's large-diameter wrap after the two power grasps: a hand for which the cup is
+ * 0.4–0.5 hand lengths across (a small hand) takes it with the palm on it and the fingers spread round it. The solver
+ * tries the strategies in order, so a hand that could take the cup before takes it the same way.
  */
 export const MOTION_CUP: InteractionObject = {
   id: 'motion-cup',
-  version: '1.0.0',
+  version: '1.1.0',
   description: 'Plain cylindrical cup without a handle (motion engine validation object, Part IV reference scenario)',
   shape: { kind: 'cylinder', radius: CUP_RADIUS, length: CUP_HEIGHT, axis: 'y' },
   mass: 0.3,
   massSource: 'estimate',
   affordances: [
-    { id: 'body-R', strategies: ['cylindrical', 'wrap'], frame: { position: [-CUP_RADIUS, 0.03, 0], palmNormal: [1, 0, 0], fingerAxis: [0, 0, 1] }, aperture: 2 * CUP_RADIUS, hands: 'R' },
-    { id: 'body-L', strategies: ['cylindrical', 'wrap'], frame: { position: [CUP_RADIUS, 0.03, 0], palmNormal: [-1, 0, 0], fingerAxis: [0, 0, 1] }, aperture: 2 * CUP_RADIUS, hands: 'L' },
+    {
+      id: 'body-R',
+      strategies: ['cylindrical', 'wrap', 'large-diameter'],
+      frame: { position: [-CUP_RADIUS, 0.03, 0], palmNormal: [1, 0, 0], fingerAxis: [0, 0, 1] },
+      aperture: 2 * CUP_RADIUS,
+      hands: 'R',
+    },
+    {
+      id: 'body-L',
+      strategies: ['cylindrical', 'wrap', 'large-diameter'],
+      frame: { position: [CUP_RADIUS, 0.03, 0], palmNormal: [-1, 0, 0], fingerAxis: [0, 0, 1] },
+      aperture: 2 * CUP_RADIUS,
+      hands: 'L',
+    },
   ],
   forbidden: [],
   controls: [],

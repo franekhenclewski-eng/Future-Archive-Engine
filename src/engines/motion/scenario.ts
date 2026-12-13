@@ -17,10 +17,37 @@
  * constrained attachment, and nothing is physically simulated.
  */
 import { jointAxes } from './anatomy.js';
-import { footSoles, type FootSole } from './balance.js';
+import { footSoles, supportState, type FootSole } from './balance.js';
 import { crossfade } from './blend.js';
-import { backedOff, chooseGrasp, applyBodyReach, attachmentOffset, type BodyReachParams, type GraspChoice } from './interaction.js';
-import { clearOfObject, closeOnObject, FINGERS, measureHand, openHandLocals, placeHand, rigHand, solutionLocals, blendHand, physicalEstimate, type Finger, type RigHand } from './grasp.js';
+import {
+  ORIENTATION_TOLERANCE_DEG,
+  backedOff,
+  chooseGrasp,
+  applyBodyReach,
+  attachmentOffset,
+  handObstaclePenetration,
+  kneeBendFor,
+  kneeBentPose,
+  preGraspSlide,
+  type BodyReachParams,
+  type GraspChoice,
+  type KneeBend,
+} from './interaction.js';
+import {
+  adductOutOfSupport,
+  clearOfObject,
+  closeOnObject,
+  FINGERS,
+  measureHand,
+  openHandLocals,
+  placeHand,
+  rigHand,
+  solutionLocals,
+  blendHand,
+  physicalEstimate,
+  type Finger,
+  type RigHand,
+} from './grasp.js';
 import { synthesizeLocomotion, planFootsteps, GAITS, type FootstepPlan, type LocomotionFrame, type PlantPhase } from './locomotion.js';
 import { MOTION_CUP, AXIALLY_SYMMETRIC, nearestTopPoint, restingOn, surfaceLocal, surfacePoint, surfaceSdf, surfaceTrack, supportCheck, uprightPose, type Surface } from './objects.js';
 import { add, clamp, DEG, dist, headingOf, lerp3, qConj, qMul, qRotate, qSlerp, scale, smootherstep, xApply, xInverse, xMul, type Q, type V3, type Xform } from './math.js';
@@ -28,10 +55,25 @@ import { MOTION_QC_THRESHOLDS, contactGapMm, motionQc, type MotionQcResult } fro
 import { recoverTrack, type RecoveryResult } from './recovery.js';
 import { clonePose, jointBone, skeletonFingerprint, worldTransforms, type CanonicalJoint, type MotionPose, type Side, type Skeleton } from './skeleton.js';
 import { footOffsets, footTransform, leftOf, neutralStance, stanceParams, type StanceParams } from './stance.js';
+import { characterSystem } from '../character/index.js';
 import { MOTION_TRACK_SCHEMA, stageVerdict, type Attachment, type ContactSpan, type FootPlant, type MotionTrack, type ObjectTrack, type StageRecord } from './track.js';
 
-export const MOTION_SCENARIO_VERSION = '1.0.0';
-export const CUP_SCENARIO_GENERATOR = `motion.scenario.cup@${MOTION_SCENARIO_VERSION}`;
+export const MOTION_SCENARIO_VERSION = '1.1.0';
+/**
+ * Generator id of a cup track whose grasp the 1.0.0 rules choose and whose open hand needs no change: such a track is
+ * bit-identical to what generator 1.0.0 built, and keeps its id.
+ */
+export const CUP_SCENARIO_GENERATOR = 'motion.scenario.cup@1.0.0';
+/**
+ * Generator id of a cup track that needed a 1.1.0 rule (interaction 1.1.0 grasp choice: a knee bend, the stricter
+ * acceptance changing the grip; grasp 1.1.0: fingers of the open hand brought out of the table; a grip with a grasp
+ * strategy the character engine added after its grasp engine 1.0.0, which motion-cup 1.1.0 lists; an approach arc
+ * raised because the fingers would enter the table on the 1.0.0 one; a knee bend at the place). Every stage of 1.1.0
+ * measures the digits as capsules (fingertips included) where 1.0.0 sampled their bone heads. On the e2e-01 tracks
+ * (reference, moved, left) and on e2e-02 both read 0 mm on every stage, so their records are unchanged; elsewhere a
+ * fingertip the heads missed now counts against the stage's 1 mm limit.
+ */
+export const CUP_SCENARIO_GENERATOR_1_1 = `motion.scenario.cup@${MOTION_SCENARIO_VERSION}`;
 
 /** Durations of the scenario's stages, seconds (the walks take as long as their footstep plans). */
 export interface CupTiming {
@@ -80,6 +122,8 @@ export const CUP_SCENARIO_RATIOS = {
   /** pre-grasp back-off along the palm normal and the lift of the approach arc above the straight line, metres */
   backOff: 0.08,
   approachArc: 0.06,
+  /** 1.1.0: higher approach arcs tried, least first, when the fingers would enter the table on the `approachArc` one */
+  approachArcs: [0.08, 0.1, 0.12],
   /** the cup is lifted this far above the table before it is carried, metres */
   liftHeight: 0.12,
   /** the cup hovers this far above its rest pose before it is lowered, metres */
@@ -88,6 +132,9 @@ export const CUP_SCENARIO_RATIOS = {
   placeMargin: 0.1,
   /** turns of the round cup about its axis tried when setting it down, radians (the carried yaw first) */
   placeYawOffsets: [0, 0.26, -0.26, 0.52, -0.52],
+  /** 1.1.0: knee bends the grasp choice tries when no standing grip is acceptable, as pelvis drops × the standing
+   * pelvis height above the floor, least first (interaction.ts kneeBendFor sets how far the pelvis moves back) */
+  kneeBends: [0.05, 0.1, 0.15, 0.2],
 } as const;
 
 export interface CupScenarioSpec {
@@ -169,6 +216,9 @@ export interface CupScenarioResult {
     placeAt: [number, number];
     carryWristInRoot: Xform | null;
     grasp: GraspChoice['tried'];
+    /** why the knee-bend levels were not tried although no standing grip was acceptable (1.1.0; kept out of the
+     * track so a record the 1.0.0 rules made stays as it was) */
+    kneeBendsSkipped?: string;
   };
   /** frame ranges of every stage (also in the track's stage records), for diagnostics */
   timeline: Array<{ name: string; frames: [number, number] }>;
@@ -311,6 +361,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   }
 
   // ---- grasp choice (static: the hand on the cup with the arm, the table an obstacle) ----
+  const pelvisHeight = worldTransforms(skel, stand1)[jointBone(skel, 'pelvis')].t[2] - floor;
   const choice = chooseGrasp(skel, stand1, hand, cup, cupStart, `carry-${side}`, `body-${side}`, {
     heading: standPick.heading,
     anchors: anchors1,
@@ -318,9 +369,25 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     obstacles: obstaclesPick,
     lifts: [0, 0.015],
     yawsDeg: AXIALLY_SYMMETRIC.has(cup.id) ? [0, -20, 20] : [0],
+    // 1.1.0: the open hand's slide onto the grip and the balance at the grip are part of the choice, and a body that
+    // cannot take the cup standing bends its knees
+    preGrasp: { backOff: R.backOff },
+    balance: { soles, floor },
+    kneeBends: R.kneeBends.map((f) => +(f * pelvisHeight).toFixed(4)),
   });
   const best = choice.best;
   const graspOk = !!best && best.acceptable;
+  const bend = choice.kneeBend;
+  // a strategy the character engine added after its grasp engine 1.0.0 carries its own version (large-diameter)
+  const strategyVersion = graspOk ? characterSystem.grasp.GRASP_STRATEGIES[best!.hand.strategy]?.version : undefined;
+  let extended = choice.rules !== '1.0.0' || !!strategyVersion;
+  // the knee bend of the place (1.1.0; set at the place)
+  let placeBend: KneeBend | null = null;
+  // fingers of the open hand brought out of the table (1.1.0; set at the reach)
+  let adducted: Record<Finger, { adducted: number; penetration: number }> | null = null;
+  let adductedFingers: Finger[] = [];
+  // the approach arc raised to keep the fingers out of the table (1.1.0; set at the approach): mm of each arc
+  let approachRaised: { lowArcMm: number; lowIntoSurfaceMm: number; arcMm: number } | null = null;
   stage(
     'grasp-choice',
     true,
@@ -328,8 +395,8 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     frames.length - 1,
     graspOk ? 'done' : 'failed',
     graspOk
-      ? `${best!.hand.strategy}, tilt ${best!.tiltDeg}°, yaw ${best!.yawDeg}°, lift ${(best!.lift * 1000).toFixed(0)} mm (${choice.tried.length} variants tried)`
-      : `no acceptable grasp among ${choice.tried.length} variants${best ? `; best: ${best.placement.orientationErrorDeg.toFixed(1)}° wrist error, ${(best.obstaclePenetration * 1000).toFixed(1)} mm into the table` : ''}`,
+      ? `${best!.hand.strategy}, tilt ${best!.tiltDeg}°, yaw ${best!.yawDeg}°, lift ${(best!.lift * 1000).toFixed(0)} mm${bend ? `, knees bent: pelvis ${(bend.drop * 1000).toFixed(0)} mm lower and ${(bend.back * 1000).toFixed(0)} mm back` : ''} (${choice.tried.length} variants tried)`
+      : `no acceptable grasp among ${choice.tried.length} variants${best ? `; best: ${best.placement.orientationErrorDeg.toFixed(1)}° wrist error, ${(best.obstaclePenetration * 1000).toFixed(1)} mm into the table${best.checks && !best.checks.ok ? `; ${best.checks.reasons.join('; ')}` : ''}` : ''}`,
     best
       ? {
           strategy: best.hand.strategy,
@@ -341,6 +408,16 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
           obstacleMm: +(best.obstaclePenetration * 1000).toFixed(2),
           holds: best.physical.holds,
           requiredGripN: +best.physical.requiredGripN.toFixed(2),
+          // 1.1.0 measures only where the 1.0.0 rules would not have made this choice (a 1.0.0 record stays as it was)
+          ...(extended
+            ? {
+                rules: choice.rules,
+                ...(strategyVersion ? { strategyVersion } : {}),
+                ...(bend ? { kneeBendMm: +(bend.drop * 1000).toFixed(1), pelvisBackMm: +(bend.back * 1000).toFixed(1), ankleDeg: +bend.ankleDeg.toFixed(1) } : {}),
+                ...(best.checks?.comMarginMm !== undefined ? { comMarginMm: +best.checks.comMarginMm.toFixed(1) } : {}),
+                ...(best.checks?.preGrasp ? { preGraspIntoSurfaceMm: +best.checks.preGrasp.obstacleMm.toFixed(2) } : {}),
+              }
+            : {}),
         }
       : undefined,
   );
@@ -349,7 +426,22 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     const track = buildTrack();
     const qc = motionQc(skel, track, { restGround: ground, floor, fixedObjects: [spec.pickFrom.id, spec.placeOn.id], axes });
     const recovery = spec.recover === false ? null : recoverTrack(skel, track, qc, { restGround: ground, floor, fixedObjects: [spec.pickFrom.id, spec.placeOn.id], axes });
-    return { track, recovered: recovery?.track ?? track, verdict: stageVerdict(stages), qc, recovery, derived: { standPick, standPlace, placeAt, carryWristInRoot, grasp: choice.tried }, timeline };
+    return {
+      track,
+      recovered: recovery?.track ?? track,
+      verdict: stageVerdict(stages),
+      qc,
+      recovery,
+      derived: {
+        standPick,
+        standPlace,
+        placeAt,
+        carryWristInRoot,
+        grasp: choice.tried,
+        ...(choice.kneeBendsSkipped ? { kneeBendsSkipped: choice.kneeBendsSkipped } : {}),
+      },
+      timeline,
+    };
   };
   const notRun = (names: string[], why: string) => {
     for (const s of names) stage(s, true, frames.length, frames.length - 1, 'not-run', why);
@@ -376,7 +468,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
         contacts.push({ id: `grip-${d}`, kind: 'geometric-contact', joint: fingerJoint(d, side), target: cup.id, frames: digitSpan, tolerance: MOTION_QC_THRESHOLDS.contactToleranceMm / 1000 });
     return {
       schema: MOTION_TRACK_SCHEMA,
-      generator: CUP_SCENARIO_GENERATOR,
+      generator: extended ? CUP_SCENARIO_GENERATOR_1_1 : CUP_SCENARIO_GENERATOR,
       skeleton: { fingerprint: skeletonFingerprint(skel), bones: skel.parents.length },
       fps,
       frames,
@@ -385,9 +477,27 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
       contacts,
       objects,
       attachments,
-      notes,
+      notes: extended ? [...notes, ...extensionNotes()] : notes,
     };
   };
+  // what the 1.1.0 rules did, in the track's notes (absent from a track the 1.0.0 rules made)
+  const extensionNotes = (): string[] => [
+    `grasp choice ${choice.rules === '1.0.0' ? 'as in 1.0.0' : '1.1.0: the open hand must slide onto the grip clear of the table and the centre of mass must stay over the feet'}${bend && graspOk ? `; no standing grip was acceptable, so the knees bend (pelvis ${(bend.drop * 1000).toFixed(0)} mm lower, ${(bend.back * 1000).toFixed(0)} mm back, ankles at ${bend.ankleDeg.toFixed(1)}° within their limit) and straighten during the lift` : ''}`,
+    ...(strategyVersion ? [`grasp strategy ${best!.hand.strategy} ${strategyVersion} of the character engine (added after its grasp engine 1.0.0, listed by ${cup.id} ${cup.version})`] : []),
+    ...(placeBend
+      ? [
+          `place 1.1.0: the standing arm cannot reach the rest pose within ${ORIENTATION_TOLERANCE_DEG}°, so the knees bend (pelvis ${(placeBend.drop * 1000).toFixed(0)} mm lower, ${(placeBend.back * 1000).toFixed(0)} mm back, ankles at ${placeBend.ankleDeg.toFixed(1)}°) while the cup is set down and straighten during the recovery`,
+        ]
+      : []),
+    ...(adducted && adductedFingers.length
+      ? [`open hand: ${adductedFingers.map((d) => `${d} ${adducted![d].adducted}°`).join(', ')} toward the middle finger, so the spread fingers stay out of the table`]
+      : []),
+    ...(approachRaised
+      ? [
+          `approach 1.1.0: on the ${approachRaised.lowArcMm.toFixed(0)} mm arc the fingers went ${approachRaised.lowIntoSurfaceMm.toFixed(1)} mm into the table, so the hand rises on a ${approachRaised.arcMm.toFixed(0)} mm arc`,
+        ]
+      : []),
+  ];
   if (!graspOk || !best) {
     notRun(LATER, 'no acceptable grasp');
     return finish(null);
@@ -395,7 +505,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
 
   // ---- reach: approach, pre-grasp, contact (arm IK blended in from the standing arm, body reach blended in) ----
   const grip = best;
-  const bodyPick: BodyReachParams | null = grip.placement.body ? { side, hinge: grip.placement.body.hinge, spine: grip.placement.body.spine } : null;
+  const bodyPick: BodyReachParams | null = grip.body;
   const poleLocal = grip.poleLocal;
   const graspWrist = grip.wrist;
   const preWrist = backedOff(graspWrist, hand, R.backOff);
@@ -410,6 +520,17 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   // out of it, so the hand can slide on along the palm normal and off it again
   const opened = clearOfObject(skel, atGrasp, hand, grip.object.shape, cupStart, 0.005);
   const openL = localsOf(atGrasp, [...relaxed.keys()]);
+  // 1.1.0: fingers of that shape that would enter the table anywhere on the slide onto the grip are brought toward the
+  // middle finger (a hand that stays clear is left exactly as it was)
+  const slide = preGraspSlide(skel, stand1, hand, bodyPick, anchors1, graspWrist, { heading: standPick.heading, poleLocal, axesMap: axes, backOff: R.backOff });
+  for (const p of slide.poses) for (const [b, q] of openL) p.local[b] = [...q] as Q;
+  const moved = adductOutOfSupport(skel, slide.poses, hand, obstaclesPick);
+  adducted = moved;
+  adductedFingers = FINGERS.filter((d) => moved[d].adducted > 0);
+  if (adductedFingers.length) {
+    extended = true;
+    for (const b of openL.keys()) openL.set(b, [...slide.poses[0].local[b]] as Q);
+  }
   for (const [b, q] of preShape) atGrasp.local[b] = [...q] as Q;
   const closed = closeOnObject(skel, atGrasp, hand, grip.object.shape, cupStart);
   const closedL = localsOf(atGrasp, [...relaxed.keys()]);
@@ -440,8 +561,9 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
       out = wArm >= 1 ? ik : crossfade(p, ik, wArm);
     }
     blendHand(out, fingers.a, fingers.b, fingers.w);
-    const wo = worldTransforms(skel, out);
-    for (const d of FINGERS) for (const b of hand.digits[d]) for (const o of obstacles) maxObstacleMm = Math.max(maxObstacleMm, (hand.model.digits[d].radius - o(wo[b].t)) * 1000);
+    // the digits as capsules of their model radius, head to tail (fingertips included), as the grasp choice measures
+    // them (1.1.0; 1.0.0 sampled the bone heads only and missed a fingertip at a table edge)
+    maxObstacleMm = Math.max(maxObstacleMm, handObstaclePenetration(skel, worldTransforms(skel, out), hand, obstacles) * 1000);
     return out;
   };
   const resetErr = () => {
@@ -452,27 +574,34 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   const errMeasures = () => ({ wristErrorDeg: +maxWristErrDeg.toFixed(2), wristErrorMm: +maxWristErrMm.toFixed(2), handIntoSurfaceMm: +Math.max(0, maxObstacleMm).toFixed(2) });
 
   // approach: from the standing arm along a raised arc to the pre-grasp; fingers relaxed → open
-  resetErr();
   f0 = frames.length;
   const nA = n(T.approach);
-  for (let i = 0; i < nA; i++) {
-    const u = (i + 1) / nA;
-    push(
-      armFrame(
-        stand1,
-        bodyPick,
-        ramp(u, 0, 1),
-        anchors1,
-        standPick.heading,
-        arcWrist(startWrist, preWrist, R.approachArc, u),
-        ramp(u, 0, 0.5),
-        { a: relaxed, b: openL, w: ramp(u, 0.2, 0.9) },
-        obstaclesPick,
-      ),
-      planted,
-      cupStart,
-    );
+  const approachOver = (arc: number) => {
+    resetErr();
+    const poses: MotionPose[] = [];
+    for (let i = 0; i < nA; i++) {
+      const u = (i + 1) / nA;
+      poses.push(
+        armFrame(stand1, bodyPick, ramp(u, 0, 1), anchors1, standPick.heading, arcWrist(startWrist, preWrist, arc, u), ramp(u, 0, 0.5), { a: relaxed, b: openL, w: ramp(u, 0.2, 0.9) }, obstaclesPick),
+      );
+    }
+    return { arc, poses, obstacleMm: maxObstacleMm, wristDeg: maxWristErrDeg, wristMm: maxWristErrMm };
+  };
+  let approach = approachOver(R.approachArc);
+  // 1.1.0: fingers that would enter the table on the way (a fingertip over its front edge) take a higher arc, the
+  // least that keeps them out; a hand that stays out keeps the 1.0.0 arc exactly
+  const lowArc = approach;
+  for (const arc of R.approachArcs) {
+    if (approach.obstacleMm <= 1) break;
+    const higher = approachOver(arc);
+    if (higher.obstacleMm < approach.obstacleMm) approach = higher;
   }
+  [maxObstacleMm, maxWristErrDeg, maxWristErrMm] = [approach.obstacleMm, approach.wristDeg, approach.wristMm];
+  if (approach !== lowArc) {
+    approachRaised = { lowArcMm: lowArc.arc * 1000, lowIntoSurfaceMm: lowArc.obstacleMm, arcMm: approach.arc * 1000 };
+    extended = true;
+  }
+  for (const p of approach.poses) push(p, planted, cupStart);
   const approachOk = maxObstacleMm <= 1;
   stage(
     'approach',
@@ -480,8 +609,10 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     f0,
     frames.length - 1,
     approachOk ? 'done' : 'failed',
-    approachOk ? 'hand along a raised arc to the pre-grasp, fingers opening' : `the hand enters the table by ${maxObstacleMm.toFixed(1)} mm on the way`,
-    errMeasures(),
+    approachOk
+      ? `hand along a raised arc to the pre-grasp, fingers opening${approachRaised ? ` (arc raised to ${approachRaised.arcMm.toFixed(0)} mm: on the ${approachRaised.lowArcMm.toFixed(0)} mm arc the fingers went ${approachRaised.lowIntoSurfaceMm.toFixed(1)} mm into the table)` : ''}`
+      : `the hand enters the table by ${maxObstacleMm.toFixed(1)} mm on the way`,
+    { ...errMeasures(), ...(approachRaised ? { approachArcMm: +approachRaised.arcMm.toFixed(0), lowArcIntoSurfaceMm: +approachRaised.lowIntoSurfaceMm.toFixed(2) } : {}) },
   );
   // pre-grasp: hold the open hand backed off along the palm normal
   resetErr();
@@ -521,6 +652,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
         ...errMeasures(),
         cupPenetrationMm: +(pen * 1000).toFixed(2),
         digitsOpenedDeg: FINGERS.map((d) => `${d}:${opened[d].opened}`).join(','),
+        ...(adductedFingers.length ? { digitsAdductedDeg: adductedFingers.map((d) => `${d}:${moved[d].adducted}`).join(',') } : {}),
       },
     );
   }
@@ -663,21 +795,51 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   // the cup is round: it may be set down turned about its axis, so its rest yaw is the one (of the carried yaw and a
   // few turns either side) whose rest and hover wrists the arm reaches bestRest
   const carriedYaw = headingOf(qRotate(cupCarried.q, [0, 0, 1]));
-  let bestRest: { score: number; cupRest: Xform; restWrist: Xform; hoverWrist: Xform; body: BodyReachParams | null; yawOffset: number } | null = null;
-  for (const yawOffset of R.placeYawOffsets) {
-    const cr = restingOn(spec.placeOn, placeAt, halfH, carriedYaw + yawOffset);
-    const rw = xMul(cr, xInverse(offset));
-    const hw: Xform = { q: rw.q, t: add(rw.t, [0, 0, R.hover]) };
-    let score = 0;
-    let body: BodyReachParams | null = null;
-    for (const w of [rw, hw]) {
-      const trial = clonePose(stand2);
-      const r = placeHand(skel, trial, hand, w, { heading: standPlace.heading, anchors: anchors2, axesMap: axes, poleLocal });
-      if (w === rw && r.body) body = { side, hinge: r.body.hinge, spine: r.body.spine };
-      score = Math.max(score, r.orientationErrorDeg + r.positionError * 1000);
+  type RestChoice = { score: number; cupRest: Xform; restWrist: Xform; hoverWrist: Xform; body: BodyReachParams | null; yawOffset: number; oriDeg: number; posM: number; comMargin: number };
+  const restChoice = (bend: KneeBend | null): RestChoice => {
+    const start = bend ? kneeBentPose(skel, stand2, bend, anchors2, axes) : stand2;
+    let best: RestChoice | null = null;
+    for (const yawOffset of R.placeYawOffsets) {
+      const cr = restingOn(spec.placeOn, placeAt, halfH, carriedYaw + yawOffset);
+      const rw = xMul(cr, xInverse(offset));
+      const hw: Xform = { q: rw.q, t: add(rw.t, [0, 0, R.hover]) };
+      let score = 0,
+        oriDeg = 0,
+        posM = 0,
+        comMargin = Infinity;
+      let body: BodyReachParams | null = null;
+      for (const w of [rw, hw]) {
+        const trial = clonePose(start);
+        const r = placeHand(skel, trial, hand, w, { heading: standPlace.heading, anchors: anchors2, axesMap: axes, poleLocal });
+        if (w === rw && r.body) body = { side, hinge: r.body.hinge, spine: r.body.spine };
+        if (w === rw && bend) {
+          body = { side, hinge: r.body?.hinge ?? 0, spine: r.body ? r.body.spine : { flex: 0, twist: 0, abd: 0 }, kneeBend: bend };
+          comMargin = supportState(skel, worldTransforms(skel, trial), soles, floor).margin;
+        }
+        score = Math.max(score, r.orientationErrorDeg + r.positionError * 1000);
+        oriDeg = Math.max(oriDeg, r.orientationErrorDeg);
+        posM = Math.max(posM, r.positionError);
+      }
+      // the carried yaw wins unless a turn is better by more than a degree
+      if (!best || score < best.score - (best.yawOffset === 0 ? 1 : 1e-9)) best = { score, cupRest: cr, restWrist: rw, hoverWrist: hw, body, yawOffset, oriDeg, posM, comMargin };
     }
-    // the carried yaw wins unless a turn is better by more than a degree
-    if (!bestRest || score < bestRest.score - (bestRest.yawOffset === 0 ? 1 : 1e-9)) bestRest = { score, cupRest: cr, restWrist: rw, hoverWrist: hw, body, yawOffset };
+    return best!;
+  };
+  let bestRest: RestChoice | null = restChoice(null);
+  // 1.1.0: a rest pose the arm cannot reach standing (wrist beyond its tolerance) is reached with bent knees, at the
+  // same levels as the grasp choice, the least that reaches it with the centre of mass over the feet
+  if (!(bestRest.oriDeg <= ORIENTATION_TOLERANCE_DEG && bestRest.posM <= 0.002)) {
+    const pelvis2 = worldTransforms(skel, stand2)[jointBone(skel, 'pelvis')].t[2] - floor;
+    for (const f of R.kneeBends) {
+      const bend = kneeBendFor(skel, stand2, anchors2, standPlace.heading, +(f * pelvis2).toFixed(4), axes);
+      const c = restChoice(bend);
+      if (c.oriDeg <= ORIENTATION_TOLERANCE_DEG && c.posM <= 0.002 && c.comMargin >= 0) {
+        bestRest = c;
+        placeBend = bend;
+        extended = true;
+        break;
+      }
+    }
   }
   const { restWrist, hoverWrist } = bestRest!;
   const fromWrist = worldTransforms(skel, stand2)[hand.wrist];
@@ -700,7 +862,12 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     frames.length - 1,
     maxWristErrDeg <= 5 && maxWristErrMm <= 2 && minPlaceClear > 0 && maxObstacleMm <= 1 ? 'done' : 'failed',
     `cup brought ${(R.hover * 1000).toFixed(0)} mm above its rest pose; base clearance ≥ ${(minPlaceClear * 1000).toFixed(1)} mm`,
-    { ...errMeasures(), cupClearanceMm: +(minPlaceClear * 1000).toFixed(1), cupTurnDeg: +(bestRest!.yawOffset / DEG).toFixed(1) },
+    {
+      ...errMeasures(),
+      cupClearanceMm: +(minPlaceClear * 1000).toFixed(1),
+      cupTurnDeg: +(bestRest!.yawOffset / DEG).toFixed(1),
+      ...(placeBend ? { kneeBendMm: +(placeBend.drop * 1000).toFixed(1), pelvisBackMm: +(placeBend.back * 1000).toFixed(1), comMarginMm: +(bestRest!.comMargin * 1000).toFixed(1) } : {}),
+    },
   );
   resetErr();
   f0 = frames.length;
