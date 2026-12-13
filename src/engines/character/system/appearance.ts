@@ -164,8 +164,8 @@ export const APPEARANCE_TOLERANCE = {
  * Off by default: a spec without `corrections` builds the request, the hash, the fingerprints and the files it built
  * before this profile existed. A profile is versioned: its parameters never change under the same name once released.
  * face-eye-oral@1.0.0 was never released (no project used it) and is replaced by 1.1.0 (review round C). 1.2.0 (round H)
- * adds the caruncle fill and the lashes on the skin's weights and changes the down-gaze lid follow, for 3/4 and side
- * close-ups; 1.1.0 is kept as it was.
+ * puts the lashes on the skin's weights and changes the down-gaze lid follow, for side close-ups; 1.1.0 is kept as it
+ * was.
  */
 export const FACE_CORRECTION_PROFILES = ['face-eye-oral@1.1.0', 'face-eye-oral@1.2.0'] as const;
 export type FaceCorrectionProfile = (typeof FACE_CORRECTION_PROFILES)[number];
@@ -221,29 +221,6 @@ export interface FaceCorrectionParams {
    * skin at the inner end of the upper lid in up-gaze)
    */
   lashSkinWeights?: boolean;
-  /**
-   * (1.2.0) a procedural caruncle at each inner canthus (MakeHuman has none): per direction around the gaze within
-   * ±`phiDeg` of nasal (`stepDeg` steps), a wall `behindDeg` behind the lid margin (the first polar angle at which a
-   * radial ray from the eye meets the skin within `reachMm`; only margins at least `minMarginDeg` off the gaze: the
-   * canthus, not the upper and lower lid edges) from the eye
-   * (outer shell sphere + `liftMm` + what the cornea stands off there when the sweep turns it towards the wall) to `insetMm` under the skin, where the skin there is at least `minGapMm` off the eye;
-   * `rows` quads high; moist pink (`colour` sRGB, `roughness`, `subsurface`). It closes the gap the smaller eye leaves
-   * between the globe and the nasal socket lining, seen past the globe in 3/4 and side views as a red or dark band.
-   */
-  caruncle?: {
-    phiDeg: number;
-    stepDeg: number;
-    minMarginDeg: number;
-    behindDeg: number;
-    liftMm: number;
-    insetMm: number;
-    reachMm: number;
-    minGapMm: number;
-    rows: number;
-    colour: string;
-    roughness: number;
-    subsurface: number;
-  };
 }
 
 /** Freeze an object and everything in it (the profile table is shared: a caller must not change a profile in place). */
@@ -285,7 +262,7 @@ export const FACE_CORRECTIONS: Readonly<Record<FaceCorrectionProfile, Readonly<F
     brownEye: { hueDeg: 28, saturationScale: 0.72 },
     lashesFollowHair: true,
   },
-  // 1.2.0 (round H): 1.1.0 with the caruncle fill, the lashes on the skin's weights and a down-gaze lid follow that
+  // 1.2.0 (round H): 1.1.0 with the lashes on the skin's weights and a down-gaze lid follow that
   // keeps the aperture open in side views (upper lid 0.5, lower lid 0.4 of the eye's down-pitch: the lower lid follows
   // down-gaze more than up-gaze; estimates chosen on 65° side close-ups of e2e-01)
   'face-eye-oral@1.2.0': {
@@ -304,7 +281,6 @@ export const FACE_CORRECTIONS: Readonly<Record<FaceCorrectionProfile, Readonly<F
     brownEye: { hueDeg: 28, saturationScale: 0.72 },
     lashesFollowHair: true,
     lashSkinWeights: true,
-    caruncle: { phiDeg: 30, stepDeg: 2, minMarginDeg: 35, behindDeg: 1, liftMm: 0.15, insetMm: 0.1, reachMm: 6, minGapMm: 0.5, rows: 3, colour: '#B4675F', roughness: 0.35, subsurface: 0.3 },
   },
 });
 
