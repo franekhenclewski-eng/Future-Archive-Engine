@@ -104,6 +104,22 @@ that it leaves as it was. If the foot would slide there more than the 2 mm warni
   export) and the e2e-02 track recover bit for bit as before; `tests/motion-qc.test.ts` has the synthetic case
   (9.5 mm/frame error before, the 3 mm/frame warning left after).
 
+**Recovery 1.2.0: the edge weighed against the run.** 1.1.0 judged the edge alone, so it could keep a slide error
+that the re-lock would have turned into a warning. A run whose edge fails the bound above is now still applied when it
+removes more slide than it adds: over the slides it changes (into its first frame, between its frames, into the frame
+after it) the slide it takes away exceeds the slide it adds by more than 0.5 mm per frame, and the worst of those
+slides falls, so the largest slide there and its severity can only go down (a smaller finding the edge step makes is
+listed as introduced). Otherwise it is put back as in 1.1.0, and the skip reason gives both sums and the worst slide
+before and after.
+- **The case.** A foot that jumps 6 mm off its lock (an error), comes 3 mm back and stays 2.5 mm off: re-locking the
+  two flagged frames removes 9 mm per frame of slide and adds 2 (the step into the next frame goes from 0.5 to 2.5 mm
+  per frame, a warning). 1.1.0 left the error; 1.2.0 applies the re-lock and QC passes with that one warning
+  (`tests/motion-qc.test.ts`).
+- **What it changes.** Only runs that 1.1.0 put back. The two on the e2e-03 walk are still put back (they remove 3.3
+  and 5.6 mm per frame of slide and add 4.9 and 5.6; the worst slide would rise from 2.1 to 6.7 and from 3.2 to 8.5),
+  as is the creep case above (removes 9.0, adds 9.0). Every e2e-01 track, the e2e-02 track and the e2e-03 track and
+  recovered track are the same bit for bit as under 1.1.0.
+
 ## Reference scenario
 
 `cupScenario(skeleton, ground, spec)` builds the whole interaction from a spec of surfaces, the cup, a start pose and
@@ -176,8 +192,8 @@ Before 1.1.0 the same runs stopped at `grasp-choice` on e2e-02 and e2e-03 (91 an
 - The walk to the table is built before the grasp and is the same as before 1.1.0. The same 10 walk warnings were
   reported then.
 - Recovery smooths the walk's pops (four resolved; the toe pop at frame 50 goes from 17.3° to 16.0° and stays) and
-  the carry-walk pop. It does not re-lock foot.L on frames 14–15 and 43–44 (recovery 1.1.0 above): the re-lock
-  would have moved the creep into one step of 6.7 and 8.5 mm per frame. Six warnings remain, no error: the three
+  the carry-walk pop. It does not re-lock foot.L on frames 14–15 and 43–44 (recovery 1.1.0 and 1.2.0 above): the
+  re-lock would have moved the creep into one step of 6.7 and 8.5 mm per frame. Six warnings remain, no error: the three
   foot-slide and two foot-drift warnings of the walk, as in the input, and the toe pop.
 
 Build time is 8–17 s per run on the 4-vCPU container. On the other bodies it was 9.5–29.6 s (e2e-03) and 33.7–76.9 s
@@ -277,7 +293,7 @@ They are skeleton diagnostics, not renders of the body. Skinned bodies are the r
 | engine (`manifest.ts`) | 0.2.0, contract 1.0.0 |
 | track schema | `fae.motion.track/1` |
 | cup scenario (`MOTION_SCENARIO_VERSION`) | 1.1.0 |
-| recovery (`MOTION_RECOVERY_VERSION`) | 1.1.0 (the re-lock edge check) |
+| recovery (`MOTION_RECOVERY_VERSION`) | 1.2.0 (the re-lock edge check, weighed against the slide the run removes) |
 | cup generator ids | `motion.scenario.cup@1.0.0` (tracks the 1.0.0 rules make), `motion.scenario.cup@1.1.0` (tracks that needed a 1.1.0 rule) |
 | interaction, grasp, objects (`motion-cup`) | 1.1.0 |
 | character grasp strategy `large-diameter` | 1.0.0 (grasp engine 1.0.0 unchanged) |

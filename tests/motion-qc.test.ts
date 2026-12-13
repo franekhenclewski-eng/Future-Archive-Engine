@@ -398,7 +398,7 @@ describe('recovery', () => {
       [
         'foot-slide',
         expect.stringMatching(
-          /^foot\.L not re-locked: 3 frames \(5–7\) re-lock not applied: foot\.L would slide 9\.5 mm\/frame \(0\.5 before\) between frames 7 and 8, where the re-locked frames 5–7 meet a frame left as it was$/,
+          /^foot\.L not re-locked: 3 frames \(5–7\) re-lock not applied: foot\.L would slide 9\.5 mm\/frame \(0\.5 before\) between frames 7 and 8, where the re-locked frames 5–7 meet a frame left as it was \(the re-lock removes 9\.0 mm\/frame of slide over frames 5–8 and adds 9\.0, worst slide there 3\.0 → 9\.5 mm\/frame\)$/,
         ),
       ],
     ]);
@@ -406,6 +406,33 @@ describe('recovery', () => {
     expect(rec.introduced).toEqual([]);
     expect(errors(rec.qc)).toEqual([]);
     expect(rec.remaining).toEqual(qc.findings);
+  });
+
+  it('re-locks a run whose edge step is smaller than the slide it removes (recovery 1.2.0)', () => {
+    // the foot jumps 6 mm off its lock into frame 5 (a slide error), comes 3 mm back into frame 6 and stays 2.5 mm
+    // off (0.5 mm/frame into frame 7, under the warning). Re-locking the flagged frames 5–6 makes the step into frame 7
+    // 2.5 mm/frame, past the 1.1.0 edge bound, so 1.1.0 left the 6 mm error as it was; the re-lock removes 9 mm/frame
+    // of slide and adds 2 mm/frame, and its worst slide falls from 6 to 2.5 mm/frame (a warning)
+    const offset = (f: number): number => (f <= 4 ? 0 : f === 5 ? 0.006 : f === 6 ? 0.003 : 0.0025);
+    const track = makeTrack(
+      frames((f, p) => moveRoot(p, [offset(f), 0, 0])),
+      { plants: [plant('L', [0, 11])] },
+    );
+    const qc = motionQc(skel, track, opts);
+    expect(qc.findings.map((f) => [f.check, f.joint, f.frames, f.severity])).toEqual([['foot-slide', 'foot.L', [5, 6], 'error']]);
+    const rec = recoverTrack(skel, track, qc, opts);
+    // not resolved: the re-run still reports a slide over the changed frames plus the next one (the edge step into 7)
+    expect(rec.actions.map((a) => [a.kind, a.joint, a.frames, a.resolved])).toEqual([['foot-relock', 'foot.L', [5, 6], false]]);
+    expect(rec.actions[0].detail).toMatch(
+      /applied although foot\.L slides 2\.5 mm\/frame \(0\.5 before\) between frames 6 and 7: the re-lock removes 9\.0 mm\/frame of slide over frames 5–7 and adds 2\.0, worst slide there 6\.0 → 2\.5 mm\/frame/,
+    );
+    expect(rec.skipped).toEqual([]);
+    expect(errors(rec.qc)).toEqual([]);
+    expect(rec.qc.ok).toBe(true);
+    // the edge step is the one warning left, and it is new
+    expect(rec.qc.findings.map((f) => [f.check, f.joint, f.frames, f.severity])).toEqual([['foot-slide', 'foot.L', [7, 7], 'warning']]);
+    expect(rec.introduced.map((f) => [f.check, f.frames, f.severity])).toEqual([['foot-slide', [7, 7], 'warning']]);
+    for (let f = 0; f < N; f++) if (f < 5 || f > 6) expect(rec.track.frames[f]).toEqual(track.frames[f]);
   });
 
   it('clamps joint-limit violations on the flagged frames only', () => {

@@ -31,7 +31,7 @@ refused for the protected productions (ARCHIVE 001–003). It never writes a cha
 | `grasp.ts` | `rigHand`, `placeHand`, `closeOnObject`, `clearOfObject`, `measureHand`, `physicalEstimate`, `GRASP_PHASES`, `graspWindows` |
 | `interaction.ts` | `chooseGrasp`, `PRIMITIVES` (pick, place, carry implemented; pass, push, pull, support, door, drawer, button, lean as foundations) and their path builders |
 | `track.ts` | `MOTION_TRACK_SCHEMA`, `CONTACT_KINDS`, `stageVerdict`, `attachedPose` |
-| `qc.ts`, `recovery.ts` | `motionQc` (15 checks), `MOTION_QC_THRESHOLDS`, `MOTION_QC_PROVISIONAL`; `recoverTrack` (foot relock, limit clamp, pop smoothing), `MOTION_RECOVERY_VERSION` (1.1.0: a relock that would move a creep into one step is not applied) |
+| `qc.ts`, `recovery.ts` | `motionQc` (15 checks), `MOTION_QC_THRESHOLDS`, `MOTION_QC_PROVISIONAL`; `recoverTrack` (foot relock, limit clamp, pop smoothing), `MOTION_RECOVERY_VERSION` (1.2.0: a relock that would move a creep into one step is not applied unless it removes more slide than it adds) |
 | `scenario.ts` | `cupScenario`, `referenceCupSpec`, `standPointFor`, `derivePlants`, `CUP_TIMING`, `CUP_SCENARIO_RATIOS` |
 
 ## Dependencies
