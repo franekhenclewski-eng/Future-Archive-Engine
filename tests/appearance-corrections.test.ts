@@ -265,3 +265,62 @@ describe('face-eye-oral@1.2.0: side-view fixes, 1.1.0 kept', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 });
+
+/**
+ * face-eye-oral@1.3.0 (round I): the band nasal of the iris in 65° side close-ups is the eye-socket lining (its own UV
+ * island, painted red in the MakeHuman skins, dark brown on darker ones) seen past the edge of the 13 mm eyeball. 1.3.0
+ * is 1.2.0 with that lining on a skin-coloured material slot; 1.1.0 and 1.2.0 must stay as released.
+ */
+describe('face-eye-oral@1.3.0: the socket lining coloured from the skin, 1.1.0 and 1.2.0 kept', () => {
+  const V12 = FACE_CORRECTIONS['face-eye-oral@1.2.0'];
+  const V13 = FACE_CORRECTIONS['face-eye-oral@1.3.0' as keyof typeof FACE_CORRECTIONS];
+
+  it('1.3.0 is a known profile; 1.1.0 and 1.2.0 keep their released request hashes', () => {
+    expect(FACE_CORRECTION_PROFILES).toContain('face-eye-oral@1.3.0');
+    expect(V13).toBeDefined();
+    expect(appearanceIssues({ ...LOOK, corrections: 'face-eye-oral@1.3.0' as never })).toEqual([]);
+    // pinned from 1bd7050 (1.1.0 and 1.2.0 as merged): adding 1.3.0 must not move their characters' requests
+    expect(appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.1.0' }, BODY).requestHash).toBe('ecefa899653d9e49');
+    expect(appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.2.0' }, BODY).requestHash).toBe('c6d2b773bb0e5318');
+    expect(V12.socketSkin).toBeUndefined();
+    expect(FACE_CORRECTIONS['face-eye-oral@1.1.0'].socketSkin).toBeUndefined();
+    // no profile: the request is the one from before any profile existed
+    expect(appearanceRequest(LOOK, BODY).requestHash).toBe('36b6e56ea894b332');
+  });
+
+  it('1.3.0 differs from 1.2.0 only in socketSkin, whose values select the lining and darken the skin a little', () => {
+    const { profile: _a, socketSkin, ...rest13 } = V13;
+    const { profile: _b, ...rest12 } = V12;
+    expect(rest13).toEqual(rest12);
+    expect(socketSkin).toBeDefined();
+    const s = socketSkin!;
+    // the lining of the 15.4 mm socket around the 13 mm eye lies 2–4 mm off the eye; the colour sample is skin outside it
+    expect(s.reachMm).toBeGreaterThanOrEqual(4);
+    expect(s.reachMm).toBeLessThanOrEqual(s.sampleMm[0]);
+    expect(s.sampleMm[0]).toBeLessThan(s.sampleMm[1]);
+    expect(s.facingCos).toBeGreaterThan(0.5);
+    expect(s.facingCos).toBeLessThan(1);
+    expect(s.darken).toBeGreaterThan(0);
+    expect(s.darken).toBeLessThan(0.5);
+  });
+
+  it('appearance_gen.py colours the socket only with a profile that asks for it, from the skin material, after it exists', () => {
+    expect(GEN).toContain("corr.get('socketSkin')");
+    const main = pyFunction(GEN, 'main');
+    const lines = main.split('\n');
+    const at = lines.findIndex((l) => l.includes('socket_skin(') && !/^\s*def /.test(l));
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at - 1]!.trim()).toMatch(/^if corr and corr\.get\('socketSkin'\)/);
+    // after the skin material is made and its surface applied: the slot is a copy of it
+    const skin = lines.findIndex((l) => l.includes('apply_surface(body.data.materials[0]'));
+    expect(skin).toBeGreaterThan(0);
+    expect(skin).toBeLessThan(at);
+    const mat = lines.findIndex((l) => l.includes('socket_material(') && !/^\s*def /.test(l));
+    expect(mat).toBeGreaterThan(at);
+    // the colour comes from the skin texture, not a fixed value
+    const fn = pyFunction(GEN, 'socket_skin');
+    expect(fn).toMatch(/materials\[0\]\.node_tree\.nodes/);
+    expect(fn).toMatch(/np\.median/);
+    expect(pyFunction(GEN, 'socket_material')).toMatch(/materials\[0\]\.copy\(\)/);
+  });
+});

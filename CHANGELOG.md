@@ -85,7 +85,12 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   `face-eye-oral@1.2.0` (1.1.0 unchanged): lashes take the bone weights of the nearest skin vertex (lash specks above
   the lifted lid in side up-gaze gone) and down-gaze lid follow 0.5 upper / 0.4 lower (side down-gaze slightly wider,
   still narrow); detail statuses on e2e-01 and e2e-02 identical to 1.1.0; the nasal band is NOT fixed (a procedural
-  caruncle was tried and dropped). `head_export.py` 1.3.0;
+  caruncle was tried and dropped). Round I adds the opt-in `face-eye-oral@1.3.0` (1.1.0 and 1.2.0 unchanged, request
+  hashes pinned): the eye-socket lining, which the 65° camera sees past the edge of the 13 mm eye and which the
+  MakeHuman skins paint red, gets a second skin material slot whose base colour is the character's own median skin
+  texel darkened 15 % (`socketSkin`); geometry unchanged, detail checks on e2e-01 and e2e-02 identical to 1.2.0. On
+  e2e-01 the red band is gone and the front lookDown pupil no longer reads red; e2e-02 (dark lining already) is
+  practically unchanged, and the band's width (a recess) remains. `head_export.py` 1.3.0;
   `appearance_gen.py` `axis_for` reads the rest pose. The character engine version stays 2.8.0 because the motion
   engine's cup-scenario cache key hashes it (docs/engines/character.md).
   docs/character-system/HEAD_AND_FACE_GENERATION.md.

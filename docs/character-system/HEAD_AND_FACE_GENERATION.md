@@ -139,7 +139,7 @@ barycentric displacement of their reference vertices gave 8–116 new eye-to-lid
 The proxies are skinned to the rig, exported in `body.glb`, and in the proxy hash of the result. The eyes are
 textured (brown iris); brows and lashes use alpha textures. Teeth and tongue have plain materials.
 
-## Face, eye and oral corrections (opt-in, `face-eye-oral@1.1.0`, `face-eye-oral@1.2.0`)
+## Face, eye and oral corrections (opt-in, `face-eye-oral@1.1.0`, `face-eye-oral@1.2.0`, `face-eye-oral@1.3.0`)
 
 The character-detail checks (docs/engines/character-detail.md) found faults in the fitted MakeHuman proxies of every
 e2e character:
@@ -199,6 +199,40 @@ is pinned in `tests/appearance-corrections.test.ts`).
 | Side down-gaze reads as a slit | Down-gaze lid follow: upper lid 0.6 → 0.5, lower lid 0.25 → 0.4 (up-gaze unchanged). Estimates chosen on 65° close-ups of e2e-01. With the lashes on the skin's weights the side down-gaze shows more of the iris, but it is still narrow. | `lidFollow` upper down 0.5, lower down 0.4 |
 
 On e2e-01 and e2e-02 the detail check gives the same statuses as 1.1.0 (77 PASS, 0 FAIL or PARTIAL; lid clearance 0.81 / 0.82 mm, lid-visible 0 px); on e2e-01 only the lookDown lid clearance moves (0.91 → 0.9 mm). e2e-03 was not rebuilt with 1.2.0 in round H.
+
+**1.3.0: the socket lining coloured from the skin (round I).** What the 65° camera sees in the band is the eye-socket
+lining past the edge of the 13 mm eyeball (its socket was made for the 15.4 mm MakeHuman eye). Ray casts on e2e-01
+put the band on body faces 14.9–17.2 mm from the eye pivot whose normals face the eye (cos 0.94–1.0) and whose UVs lie
+in MakeHuman's socket-lining island (u ≈ 0.1, v ≈ 0.58), which the skin textures paint red (texel ≈ sRGB 0.84 / 0.38 /
+0.35 on e2e-01; dark brown on e2e-02). `face-eye-oral@1.3.0` is 1.2.0 plus `socketSkin`; 1.1.0 and 1.2.0 are unchanged
+(request hashes pinned in `tests/appearance-corrections.test.ts`). Geometry, UVs and weights are not changed.
+
+| Fault (1.2.0, side views) | Correction (1.3.0) | Parameters |
+|---|---|---|
+| Red (e2e-01) / dark brown (e2e-02) band nasal of the iris | The lining (body faces with every corner within 5 mm of the outer eye shell's sphere and a normal facing its centre, cos > 0.85: 293 faces per eye on e2e-01, 285 on e2e-02) gets a second material slot, `fae_skin_socket`: a copy of the skin material (subsurface, roughness, preset) whose base colour is the median skin texel under the skin faces 5–10 mm from the sphere that face away from it, darkened by 0.15 (linear: × 0.85). The band reads as shaded skin instead of red. | `socketSkin` reach 5 mm, sample 5–10 mm, facing cos 0.85, darken 0.15 |
+
+Measured on renders (480 × 320, 32 samples, same plan as round H; pixels whose RGB changed by more than 24 of 765):
+
+- **e2e-01:** the red band is gone in side neutral, lookUp and lookDown (209 / 214 / 266 px change; their mean goes
+  from sRGB 114 / 41 / 35 to 98 / 58 / 42, i.e. from red to a brown skin shade). The lining is also seen through the
+  cornea: in front lookDown the pupil read dark red in 1.2.0 and reads dark brown with 1.3.0 (55 px, mean 65 / 17 / 11
+  → 46 / 21 / 13). Front neutral and lookUp change by 35 and 57 px at the corners.
+- Ray cast through every pixel of the side camera (lashes and the transparent shell skipped), mean render colour on the
+  pixels that land on the lining faces: e2e-01 side 322 px, sRGB 119 / 60 / 53 → 107 / 72 / 57 (R − G 59 → 35); side
+  lookUp 464 px, 119 / 73 / 68 → 109 / 83 / 71 (R − G 46 → 27); e2e-02 side 518 px, 44 / 26 / 23 → 42 / 28 / 23.
+- **e2e-02:** practically unchanged (largest change 22 of 765, no pixel above 24): its lining texture was already dark
+  and the darkened skin median (sRGB 0.353 / 0.188 / 0.125 × 0.85 linear) is close to it. The band still reads as a
+  dark recess nasal of the iris.
+- Detail check on e2e-01 and e2e-02: every line identical to 1.2.0 (77 PASS; lid clearance 0.81 / 0.82 mm, lid-visible
+  0 px, aperture 22.56 / 24.11 mm, lookDown lid clearance 0.9 mm on e2e-01); the 14 failed garment checks of e2e-02
+  are the same ids and values.
+- Not changed: the band's width. The lining stays 2.3–2.9 mm (e2e-01) / 3.3–3.9 mm (e2e-02) off the eyeball, so the
+  side views still show a recess between iris and inner corner; it now reads as skin in shadow, not as red tissue.
+  Pulling the socket in (bounded by the gaze sweep) and a strip that moves with the eye were not tried in round I. The
+  thin dark jagged line along the inner part of the lifted upper lid in front lookUp is unchanged (not investigated
+  further).
+- The slot is a second material on the body (`fae_skin_socket`); the GLB carries it as a second primitive. Not checked
+  in Three.js. e2e-03 was not rebuilt with 1.3.0.
 
 **Sources and estimates.**
 

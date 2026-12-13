@@ -1174,6 +1174,82 @@ def lash_skin_weights(body, proxies):
     return {'vertices': len(L), 'changed': changed}
 
 
+def socket_skin(body, proxies, rig, c):
+    """(1.3.0) The eye-socket lining the camera sees past the eyeball's edge in side views, and its colour. The lining
+    (MakeHuman: its own UV island, painted red: the band nasal of the iris in 65° side close-ups, dark brown on darker
+    skins) is the body faces whose corners all lie within reachMm of the outer eye shell's sphere and whose normal faces
+    the sphere centre (cos > facingCos). Their colour is the character's own skin: the median texel of the skin texture
+    under the skin faces around the eye (sampleMm from the sphere, facing away from it), darkened by `darken` (linear),
+    so the recess reads as shaded skin instead of red. Selection only: main gives these faces a second material slot (a
+    copy of the skin material with that flat base colour, socket_material). Runs once the skin material exists. Geometry
+    and UVs unchanged."""
+    sc = c['socketSkin']
+    X, _, parts = eye_parts(proxies, rig)
+    B = rest_coords(body)
+    me = body.data
+    reach, (s0, s1) = sc['reachMm'] / 1000, (x / 1000 for x in sc['sampleMm'])
+    lining, ring = [], []
+    for s in bg.SIDES:
+        p = parts[s]
+        o, ro = band_sphere(X, p['outer'], p['pivot'], p['gaze'])
+        for poly in me.polygons:
+            v = list(poly.vertices)
+            P = B[v]
+            d = np.linalg.norm(P - o, axis=1)
+            if d.max() > ro + max(reach, s1):
+                continue
+            # Newell normal at rest (the winding's side: the lining's faces the eye)
+            n = np.cross(P, np.roll(P, -1, axis=0)).sum(axis=0)
+            nn = np.linalg.norm(n)
+            if nn < 1e-15:
+                continue
+            ctr = P.mean(axis=0)
+            to = o - ctr
+            facing = float(n @ to / (nn * np.linalg.norm(to)))
+            if d.max() <= ro + reach and facing > sc['facingCos']:
+                lining.append(poly.index)
+            elif d.min() >= ro + s0 and facing < 0:
+                ring.append(poly.index)
+    lining = sorted(set(lining))
+    out = {'faces': len(lining), 'sampleFaces': len(ring)}
+    if not lining:
+        return [], None, out
+    img = next((n.image for n in me.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE'), None) if me.materials and me.materials[0] else None
+    if img is None or not me.uv_layers.active:
+        out['colour'] = 'no skin texture: socket faces left on the skin material'
+        return [], None, out
+    w, h = img.size
+    px = np.empty(w * h * img.channels, np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(h, w, img.channels)[:, :, :3]
+    uv = me.uv_layers.active.data
+    tex = []
+    for i in ring:
+        for li in me.polygons[i].loop_indices:
+            u, v = uv[li].uv
+            tex.append(px[min(h - 1, max(0, int(v * h))), min(w - 1, max(0, int(u * w)))])
+    srgb = np.median(np.array(tex), axis=0) if tex else np.array([0.8, 0.6, 0.5])
+    lin = srgb_to_linear(srgb) * (1.0 - sc['darken'])
+    out.update({'skinMedianSrgb': [round(float(x), 3) for x in srgb], 'colourLinear': [round(float(x), 4) for x in lin]})
+    return lining, lin, out
+
+
+def socket_material(body, faces, colour):
+    """A copy of the body's skin material (subsurface, roughness, surface preset) with a flat base colour, on `faces`."""
+    me = body.data
+    m = me.materials[0].copy()
+    m.name = 'fae_skin_socket'
+    bsdf = m.node_tree.nodes.get('Principled BSDF')
+    for lk in list(bsdf.inputs['Base Color'].links):
+        m.node_tree.links.remove(lk)
+    bsdf.inputs['Base Color'].default_value = (*[float(x) for x in colour], 1.0)
+    me.materials.append(m)
+    k = len(me.materials) - 1
+    for i in faces:
+        me.polygons[i].material_index = k
+    return {'material': m.name, 'faces': len(faces)}
+
+
 def correct_bite(proxies, rig, c):
     """Occlusion: the lower teeth (jaw-chain weight > 0.5) moved back by c['bite']['lowerBackMm'] (+Y: the character
     faces -Y), then the upper arch pitched about its incisal edge (the centroid of the three lowest vertices of the two
@@ -2061,6 +2137,11 @@ def main():
         body.data.materials.append(bg.clay_material())
     surfaces = req.get('surfaces', {})
     apply_surface(body.data.materials[0], surfaces.get('skin'))
+    # (face-eye-oral@1.3.0) the eye-socket lining on its own skin-coloured slot, once the skin material exists
+    if corr and corr.get('socketSkin') and 'eyes' in proxies and req.get('skin'):
+        socket_faces, socket_colour, corrections['socketSkin'] = socket_skin(body, proxies, rig, corr)
+        if socket_faces:
+            corrections['socketSkin'].update(socket_material(body, socket_faces, socket_colour))
     for pname, cls in (('eyes', 'eye'), ('eyebrows', 'brows'), ('eyelashes', 'lashes'), ('teeth', 'teeth'), ('tongue', 'tongue')):
         if pname in proxies and surfaces.get(cls):
             pm = proxies[pname]['obj'].active_material
