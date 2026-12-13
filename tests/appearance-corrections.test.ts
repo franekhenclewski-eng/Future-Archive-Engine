@@ -1,13 +1,16 @@
 /**
- * The opt-in face, eye and oral correction profile (FACE_CORRECTIONS, appearance_gen.py) and the two diagnostics fixes
- * that came with it (appearance_gen.py `axis_for`, head_export.py 1.3.0 eye drivers).
- * docs/character-system/HEAD_AND_FACE_GENERATION.md, "Face, eye and oral corrections".
+ * The opt-in face, eye and oral correction profile (FACE_CORRECTIONS, appearance_gen.py): off by default, its values,
+ * the parameters appearance_gen.py reads and the gating of every correction on the profile. The rig behaviour (lid
+ * follow, its signed measurement, axis_for, head_export's eye drivers) is tested in Blender:
+ * tests/face-corrections-blender.test.ts. docs/character-system/HEAD_AND_FACE_GENERATION.md, "Face, eye and oral
+ * corrections".
  */
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   FACE_CORRECTION_PROFILES,
   FACE_CORRECTIONS,
+  appearanceChecks,
   appearanceFingerprint,
   appearanceIssues,
   appearanceLayers,
@@ -17,14 +20,15 @@ import {
 } from '../src/engines/character/system/appearance.js';
 import { lookApprovalKey } from '../src/engines/character/look-approval.js';
 import { IRIS_RANGES } from '../src/engines/character-detail/iris.js';
+import { EYE_CONTRACT } from '../src/engines/character-detail/rig-contracts.js';
 
 const BODY: BodyRef = { id: 'bench-03', generatorVersion: '1.3.0', geometryHash: 'abc', request: { id: 'bench-03' }, factors: {} };
 const LOOK: AppearanceSpec = { id: 'look', items: ['male_worksuit01', 'shoes02', 'short02'], skin: 'young_caucasian_male', eyes: 'brown', colours: { hair: '#3B2A20' } };
-const WITH: AppearanceSpec = { ...LOOK, corrections: 'face-eye-oral@1.0.0' };
+const PROFILE = 'face-eye-oral@1.1.0' as const;
+const WITH: AppearanceSpec = { ...LOOK, corrections: PROFILE };
 const ITEMS = { items: { male_worksuit01: { geometryHash: 'g1' }, shoes02: { geometryHash: 'g2' }, short02: { geometryHash: 'h1' } } } as never;
 const CHARACTER = JSON.parse(fs.readFileSync('config/characters/testbed/testbed-operator-athletic.json', 'utf8')) as unknown;
 const GEN = fs.readFileSync('src/engines/character/generation/blender/appearance_gen.py', 'utf8');
-const HEAD_EXPORT = fs.readFileSync('src/engines/character-detail/blender/head_export.py', 'utf8');
 
 /** The body of a top-level or nested Python `def name(...)`, up to the next line indented as far or less. */
 function pyFunction(src: string, name: string): string {
@@ -53,9 +57,9 @@ describe('face, eye and oral corrections: off by default', () => {
   it('a profile is carried in the request and moves the request hash, both fingerprint layers and the approval key', () => {
     const plain = appearanceRequest(LOOK, BODY);
     const req = appearanceRequest(WITH, BODY);
-    expect(req.corrections).toEqual(FACE_CORRECTIONS['face-eye-oral@1.0.0']);
+    expect(req.corrections).toEqual(FACE_CORRECTIONS[PROFILE]);
     // a copy: a caller editing the request cannot change the profile table
-    expect(req.corrections).not.toBe(FACE_CORRECTIONS['face-eye-oral@1.0.0']);
+    expect(req.corrections).not.toBe(FACE_CORRECTIONS[PROFILE]);
     expect(req.requestHash).not.toBe(plain.requestHash);
     expect(appearanceFingerprint(req, ITEMS)).not.toBe(appearanceFingerprint(plain, ITEMS));
     const [a, b] = [appearanceLayers(plain, ITEMS), appearanceLayers(req, ITEMS)];
@@ -81,15 +85,33 @@ describe('face, eye and oral corrections: off by default', () => {
     for (const id of FACE_CORRECTION_PROFILES) {
       const c = FACE_CORRECTIONS[id];
       expect(c.profile).toBe(id);
-      // adult eyeball radius 10.5–13.5 mm (the character-detail eyes check)
+      // adult eyeball radius 10.5–13.5 mm (the character-detail eyes check); the target well inside it: the check
+      // rounds to 0.01 mm, and 1.0.0's target was the end of the range itself
       expect(c.eyeballRadiusMm[0]).toBeGreaterThanOrEqual(10.5);
       expect(c.eyeballRadiusMm[1]).toBeLessThanOrEqual(13.5);
       expect(c.eyeballRadiusMm[0]).toBeLessThan(c.eyeballRadiusMm[1]);
+      expect(c.eyeballTargetMm).toBeGreaterThanOrEqual(c.eyeballRadiusMm[0] + 0.25);
+      expect(c.eyeballTargetMm).toBeLessThanOrEqual(c.eyeballRadiusMm[1] - 0.25);
+      expect(c.outerShell.gapMm).toBeGreaterThan(0);
+      expect(c.outerShell.bandDeg).toBeGreaterThanOrEqual(40); // outside the cornea cap the eyes check leaves out
+      expect(c.lidLining.clearanceMm).toBeGreaterThan(0);
+      // the lining sweep covers at least the look states the detail check validates (yaw ±20°, pitch ±15°) and stays
+      // inside the rig contract's comfortable gaze range
+      expect(c.lidLining.sweep.yawDeg).toBeGreaterThanOrEqual(20);
+      expect(c.lidLining.sweep.yawDeg).toBeLessThanOrEqual(EYE_CONTRACT.ranges.eyeYaw.max);
+      expect(c.lidLining.sweep.pitchDeg).toBeGreaterThanOrEqual(15);
+      expect(c.lidLining.sweep.pitchDeg).toBeLessThanOrEqual(EYE_CONTRACT.ranges.eyePitch.max);
+      for (const a of [20, 15]) expect(a % c.lidLining.sweep.stepDeg).toBe(0);
       for (const lid of [c.lidFollow.upper, c.lidFollow.lower])
         for (const f of [lid.up, lid.down]) {
           expect(f).toBeGreaterThanOrEqual(0);
           expect(f).toBeLessThanOrEqual(1);
         }
+      expect(c.browSkin.innerMm).toBeLessThan(c.browSkin.outerMm);
+      expect(c.mouthPocket.innerMm).toBeLessThan(c.mouthPocket.outerMm);
+      expect(c.bite.lowerBackMm).toBeGreaterThan(0);
+      expect(c.bite.pitchStepDeg).toBeGreaterThan(0);
+      expect(c.bite.maxPitchDeg).toBeGreaterThanOrEqual(c.bite.pitchStepDeg);
       const brown = IRIS_RANGES.brown!;
       expect(c.brownEye.hueDeg).toBeGreaterThanOrEqual(brown.hue[0]);
       expect(c.brownEye.hueDeg).toBeLessThanOrEqual(brown.hue[1]);
@@ -99,22 +121,75 @@ describe('face, eye and oral corrections: off by default', () => {
       expect(c.tongue.step).toBeLessThan(1);
     }
   });
+
+  it('the profile table is frozen all the way down: no caller can change a profile in place', () => {
+    const p = FACE_CORRECTIONS[PROFILE];
+    expect(Object.isFrozen(FACE_CORRECTIONS)).toBe(true);
+    expect(Object.isFrozen(p.lidFollow.upper)).toBe(true);
+    expect(Object.isFrozen(p.eyeballRadiusMm)).toBe(true);
+    expect(() => {
+      (p.lidFollow.upper as { up: number }).up = 2;
+    }).toThrow(TypeError);
+    expect(() => {
+      (p.tongue.scale as number[])[0] = 2;
+    }).toThrow(TypeError);
+    expect(p.lidFollow.upper.up).toBeLessThanOrEqual(1);
+    // the request gets a mutable copy
+    const req = appearanceRequest(WITH, BODY);
+    req.corrections!.lidFollow.upper.up = 0.5;
+    expect(FACE_CORRECTIONS[PROFILE].lidFollow.upper.up).not.toBe(0.5);
+  });
+
+  it('body.unchanged: a body vertex moved by the profile (lid lining) is accepted with the profile only', () => {
+    const base = { items: {}, body: { geometryHash: 'abc', generatorVersion: '1.3.0', unchanged: true } } as never;
+    const moved = { items: {}, body: { geometryHash: 'abc', generatorVersion: '1.3.0', unchanged: false } } as never;
+    const plain = appearanceRequest(LOOK, BODY);
+    const req = appearanceRequest(WITH, BODY);
+    const body = (r: ReturnType<typeof appearanceChecks>) => r.find((x) => x.id === 'body.unchanged')!;
+    // without a profile: as before (the hash decides; an unchanged body passes)
+    expect(body(appearanceChecks(plain, base))).toEqual({ id: 'body.unchanged', measured: 1, limit: 'geometry hash abc', pass: true });
+    expect(body(appearanceChecks(plain, moved)).pass).toBe(false);
+    expect(body(appearanceChecks(req, moved))).toMatchObject({ measured: 0, pass: true });
+    expect(body(appearanceChecks(req, { ...(moved as object), body: { geometryHash: 'xyz', generatorVersion: '1.3.0', unchanged: false } } as never)).pass).toBe(false);
+  });
 });
 
 describe('appearance_gen.py applies the profile (source contract)', () => {
   it('reads every parameter the request carries, under the names the request uses', () => {
-    const p = FACE_CORRECTIONS['face-eye-oral@1.0.0'];
+    const p = FACE_CORRECTIONS[PROFILE];
     // lashesFollowHair is applied in the request (the lash tint), not in Blender
     for (const k of Object.keys(p).filter((k) => k !== 'lashesFollowHair')) expect(GEN, k).toContain(`'${k}'`);
-    for (const k of Object.keys(p.bite)) expect(GEN, `bite.${k}`).toContain(`['bite']['${k}']`);
-    for (const k of Object.keys(p.tongue)) expect(GEN, `tongue.${k}`).toContain(`['tongue']['${k}']`);
-    for (const k of Object.keys(p.brownEye)) expect(GEN, `brownEye.${k}`).toContain(`['brownEye']['${k}']`);
+    const nested: Array<[string, object, string]> = [
+      ['bite', p.bite, "b['"],
+      ['tongue', p.tongue, "['tongue']['"],
+      ['brownEye', p.brownEye, "['brownEye']['"],
+      ['outerShell', p.outerShell, "sh['"],
+      ['lidLining', p.lidLining, "lc['"],
+      ['lidLining.sweep', p.lidLining.sweep, "sw['"],
+      ['browSkin', p.browSkin, "bc['"],
+      ['mouthPocket', p.mouthPocket, "mc['"],
+    ];
+    for (const [name, obj, prefix] of nested) for (const k of Object.keys(obj)) expect(GEN, `${name}.${k}`).toContain(`${prefix}${k}']`);
+    // lidFollow.{upper,lower}.{up,down}: read per lid part
+    expect(GEN).toContain("c['lidFollow'][part]['up'], c['lidFollow'][part]['down']");
+    expect(GEN).toContain("c['eyeballTargetMm']");
   });
 
   it('every correction runs only when the request names a profile', () => {
     const main = pyFunction(GEN, 'main');
     const lines = main.split('\n');
-    for (const call of ['correct_eyes(', 'correct_bite(', 'correct_tongue(', 'brown_eye_image(', 'zero_hair_jaw(', 'lid_follow(', 'measure_lid_follow(']) {
+    for (const call of [
+      'correct_eyes(',
+      'correct_bite(',
+      'correct_tongue(',
+      'correct_lid_lining(',
+      'correct_mouth_pocket(',
+      'lid_follow(',
+      'correct_brow_skin(',
+      'measure_lid_follow(',
+      'brown_eye_image(',
+      'zero_hair_jaw(',
+    ]) {
       const at = lines.findIndex((l) => l.includes(call) && !/^\s*def /.test(l));
       expect(at, call).toBeGreaterThan(0);
       // one of the blocks enclosing the call (each less indented than the one inside it) is gated on the profile
@@ -136,27 +211,5 @@ describe('appearance_gen.py applies the profile (source contract)', () => {
     }
     expect(main).toMatch(/brown_fix = bool\(corr\) and/);
     expect(main).toMatch(/\*\*\(\{'corrections': corrections\} if corr else \{\}\)/);
-  });
-});
-
-describe('diagnostics fixes', () => {
-  it('appearance_gen axis_for reads the reference tails from the evaluated rest pose', () => {
-    // before: the tails were read from whatever the previous search had left posed, so lookDown could be scored
-    // against eyes already turned up and report lookUp's axis
-    const body = pyFunction(GEN, 'axis_for');
-    const read = body.indexOf('t0 = ');
-    expect(read).toBeGreaterThan(0);
-    const before = body.slice(0, read);
-    expect(before).toMatch(/ia\.pose\.reset\(rig\)\s*\n\s*bpy\.context\.view_layer\.update\(\)\s*\n\s*$/);
-    // copies, not live references to the pose
-    expect(body.slice(read).split('\n')[0]).toMatch(/\.tail\)\.copy\(\)/);
-  });
-
-  it('head_export 1.3.0 counts the bones constrained to an eye bone as eye-driven', () => {
-    expect(/^HEAD_EXPORT_VERSION = '1\.3\.0'$/m.test(HEAD_EXPORT)).toBe(true);
-    const fn = pyFunction(HEAD_EXPORT, 'eye_driven');
-    expect(fn).toMatch(/c\.subtarget|'subtarget'/);
-    expect(fn).toMatch(/not c\.mute/);
-    expect(HEAD_EXPORT).toMatch(/drivers = \{'jawChain': jaw_chain, 'eyes': eye_driven\(rig\)\}/);
   });
 });

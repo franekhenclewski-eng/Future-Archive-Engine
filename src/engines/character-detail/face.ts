@@ -21,7 +21,7 @@
  */
 import type { CheckStatus, DetailCheck, DetailRegion, V3 } from './contracts.js';
 import { EYE_LIMITS, eyeAnatomy, eyeShells, lidAperture, SIDES, type EyeAnatomy, type LidAperture, type Side } from './eyes.js';
-import { ancestors, dist3, getState, hasComponent, mm, positions, round, triangles, vertex, vertexNormals, type HeadExport } from './head-export.js';
+import { ancestors, dist3, getState, hasComponent, mm, positions, round, stateNames, TriangleGrid, triangles, vertex, vertexNormals, type HeadExport } from './head-export.js';
 
 /** The facial regions this module assigns (a subset of the engine's canonical regions). */
 export const FACE_REGIONS = ['scalp', 'forehead', 'brows', 'eyelids.L', 'eyelids.R', 'nose', 'cheeks', 'ears', 'lips', 'jaw', 'neck'] as const satisfies readonly DetailRegion[];
@@ -76,6 +76,11 @@ export const MIDLINE_LANDMARKS: readonly Landmark[] = ['noseTip', 'noseBridge', 
  */
 export const FACE_LIMITS = {
   provisional: true,
+  /**
+   * brows against the skin under them, any state vs neutral (mm): the slide of each eyebrow vertex along the skin and
+   * the change of its height above it. PASS ≤ pass (about the brow hair's own thickness), PARTIAL ≤ partial. Estimates.
+   */
+  browFollow: { pass: 0.5, partial: 1.5 },
   /** mirror error of a landmark pair: PASS ≤ pass, PARTIAL ≤ partial */
   symmetryPass: 1,
   symmetryPartial: 3,
@@ -477,6 +482,91 @@ export function followsJaw(ex: HeadExport, label: string): boolean {
 // ---------------------------------------------------------------------------------------------------------------
 // Checks
 
+export interface BrowFollowState {
+  state: string;
+  /** largest move of an eyebrow vertex relative to the skin point it is bound to (mm) */
+  slideMm: number;
+  /** largest change of an eyebrow vertex's height above that skin point, along the skin normal (mm; + = farther out) */
+  gapChangeMm: { min: number; max: number };
+}
+
+export interface BrowFollow {
+  /** eyebrow vertices bound to a skin triangle within 10 mm in neutral */
+  bound: number;
+  states: BrowFollowState[];
+  maxSlideMm: number;
+}
+
+/**
+ * Do the brows move with the skin under them? Each eyebrow vertex is bound, in neutral, to the nearest point of the
+ * skin (barycentric in its triangle) with its offset; in every other state the bound point is rebuilt from the same
+ * triangle and the offset compared: `slide` is the length of the offset's change, `gapChange` its change along the
+ * triangle's normal. Without a lid follow nothing in a look or jaw state moves the brows or the skin under them (0);
+ * with one, skin weighted to the lid bones slides under brows kept on the head unless the skin there is kept too.
+ */
+export function browFollow(ex: HeadExport): BrowFollow | null {
+  if (!hasComponent(ex, 'brows')) return null;
+  const B0 = positions(ex, 'neutral', 'brows');
+  const S0 = positions(ex, 'neutral', 'skin');
+  const T = triangles(ex, 'skin');
+  const grid = new TriangleGrid({ P: S0, tris: T }, 0.004);
+  const binds: Array<{ i: number; t: number; w: [number, number, number]; off: V3 }> = [];
+  for (let i = 0; i < B0.length / 3; i++) {
+    const v = vertex(B0, i);
+    const n = grid.nearest(v, 0.01);
+    if (!n.point) continue;
+    const [a, b, c] = [T[3 * n.triangle], T[3 * n.triangle + 1], T[3 * n.triangle + 2]].map((k) => vertex(S0, k));
+    binds.push({ i, t: n.triangle, w: barycentric(n.point, a, b, c), off: sub(v, n.point) });
+  }
+  const states: BrowFollowState[] = [];
+  for (const st of stateNames(ex)) {
+    if (st === 'neutral') continue;
+    const B = positions(ex, st, 'brows');
+    const S = positions(ex, st, 'skin');
+    let slide = 0,
+      lo = 0,
+      hi = 0;
+    for (const { i, t, w, off } of binds) {
+      const [a, b, c] = [T[3 * t], T[3 * t + 1], T[3 * t + 2]].map((k) => vertex(S, k));
+      const p: V3 = [0, 1, 2].map((k) => w[0] * a[k] + w[1] * b[k] + w[2] * c[k]) as V3;
+      const d = sub(sub(vertex(B, i), p), off);
+      slide = Math.max(slide, Math.hypot(d[0], d[1], d[2]));
+      const nrm = unit(cross(sub(b, a), sub(c, a)));
+      const [a0, b0, c0] = [T[3 * t], T[3 * t + 1], T[3 * t + 2]].map((k) => vertex(S0, k));
+      const n0 = unit(cross(sub(b0, a0), sub(c0, a0)));
+      const g = dot(sub(vertex(B, i), p), nrm) - dot(off, n0);
+      lo = Math.min(lo, g);
+      hi = Math.max(hi, g);
+    }
+    states.push({ state: st, slideMm: mm(slide), gapChangeMm: { min: mm(lo), max: mm(hi) } });
+  }
+  return { bound: binds.length, states, maxSlideMm: Math.max(0, ...states.map((s) => s.slideMm)) };
+}
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: V3): V3 => {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+
+/** Barycentric coordinates of p (on the triangle's plane) in triangle (a, b, c). */
+function barycentric(p: V3, a: V3, b: V3, c: V3): [number, number, number] {
+  const v0 = sub(b, a),
+    v1 = sub(c, a),
+    v2 = sub(p, a);
+  const d00 = dot(v0, v0),
+    d01 = dot(v0, v1),
+    d11 = dot(v1, v1),
+    d20 = dot(v2, v0),
+    d21 = dot(v2, v1);
+  const den = d00 * d11 - d01 * d01 || 1;
+  const v = (d11 * d20 - d01 * d21) / den,
+    w = (d00 * d21 - d01 * d20) / den;
+  return [1 - v - w, v, w];
+}
+
 export interface FaceReport {
   state: string;
   landmarks: Landmarks;
@@ -486,6 +576,8 @@ export interface FaceReport {
   symmetry: Record<string, number | null>;
   midline: Record<string, number | null>;
   distances: Record<string, number | null>;
+  /** brows against the skin under them across the export's states (null: no eyebrow proxy) */
+  browFollow: BrowFollow | null;
   checks: DetailCheck[];
 }
 
@@ -582,6 +674,23 @@ export function faceReport(ex: HeadExport, state = 'neutral'): FaceReport {
       detail: `${lim.what}: ${v ?? 'n/a'} mm (provisional ${lim.range.join('–')} mm)`,
     });
   }
+  const bf = browFollow(ex);
+  const worstGap = bf ? Math.max(0, ...bf.states.map((x) => Math.max(-x.gapChangeMm.min, x.gapChangeMm.max))) : 0;
+  const bfv = bf ? Math.max(bf.maxSlideMm, worstGap) : NaN;
+  checks.push({
+    id: 'face.brow-follow',
+    status: !bf || !bf.states.length ? 'NOT TESTED' : bfv <= L.browFollow.pass ? 'PASS' : bfv <= L.browFollow.partial ? 'PARTIAL' : 'FAIL',
+    value: Number.isFinite(bfv) ? round(bfv, 2) : undefined,
+    limit: L.browFollow.pass,
+    unit: 'mm',
+    detail: !bf
+      ? 'no eyebrow proxy in the export'
+      : !bf.states.length
+        ? 'no state other than neutral in the export'
+        : `eyebrow vertices against the skin they lie on (${bf.bound} bound in neutral), per state: slide max mm, gap change min/max mm: ${bf.states
+            .map((x) => `${x.state} ${x.slideMm} (${x.gapChangeMm.min}/${x.gapChangeMm.max})`)
+            .join(', ')} (PASS ≤ ${L.browFollow.pass}, PARTIAL ≤ ${L.browFollow.partial}; estimates)`,
+  });
   const tooFew = FACE_REGIONS.filter((r) => regionCounts[r] === 0);
   checks.push({
     id: 'face.regions',
@@ -590,5 +699,5 @@ export function faceReport(ex: HeadExport, state = 'neutral'): FaceReport {
     unit: 'unassigned vertices',
     detail: `vertices per region: ${FACE_REGIONS.map((r) => `${r} ${regionCounts[r]}`).join(', ')}, unassigned ${regions.unassigned.length}${tooFew.length ? `; empty: ${tooFew.join(', ')}` : ''} (approximate: labels and geometric rules)`,
   });
-  return { state, landmarks: lm, notes, regionCounts, symmetry, midline: midlineErr, distances, checks };
+  return { state, landmarks: lm, notes, regionCounts, symmetry, midline: midlineErr, distances, browFollow: bf, checks };
 }

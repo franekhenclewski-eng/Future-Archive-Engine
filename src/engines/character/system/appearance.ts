@@ -158,28 +158,50 @@ export const APPEARANCE_TOLERANCE = {
 } as const;
 
 /**
- * Opt-in corrections of the MakeHuman head proxies (eyes, lids, teeth, tongue) and of the hair's jaw weights, measured
- * with the character-detail checks (docs/character-system/HEAD_AND_FACE_GENERATION.md, "Face, eye and oral corrections").
+ * Opt-in corrections of the MakeHuman head proxies (eyes, lids, teeth, tongue), of the face skin's weights (lid lining,
+ * brows, mouth pocket) and of the hair's jaw weights, measured with the character-detail checks
+ * (docs/character-system/HEAD_AND_FACE_GENERATION.md, "Face, eye and oral corrections").
  * Off by default: a spec without `corrections` builds the request, the hash, the fingerprints and the files it built
- * before this profile existed. A profile is versioned: its parameters never change under the same name.
+ * before this profile existed. A profile is versioned: its parameters never change under the same name once released.
+ * face-eye-oral@1.0.0 was never released (no project used it) and is replaced by 1.1.0 (review round C).
  */
-export const FACE_CORRECTION_PROFILES = ['face-eye-oral@1.0.0'] as const;
+export const FACE_CORRECTION_PROFILES = ['face-eye-oral@1.1.0'] as const;
 export type FaceCorrectionProfile = (typeof FACE_CORRECTION_PROFILES)[number];
 
 /** What appearance_gen.py applies for a profile (part of the request, so a change of a value is a new request). */
 export interface FaceCorrectionParams {
   profile: FaceCorrectionProfile;
-  /** eyeball sphere radius kept inside this range (mm) by scaling each eye about its eye bone head (the gaze pivot) */
+  /** the range the eyeball sphere radius must stay in (mm, EYE_LIMITS.eyeballRadius) */
   eyeballRadiusMm: [number, number];
+  /** eyeball sphere radius (mm, clamped to eyeballRadiusMm) reached by scaling each eye about its eye bone head (the gaze pivot) */
+  eyeballTargetMm: number;
+  /**
+   * the outer (transparent) eye shell's band more than `bandDeg` off the gaze (blended in over `blendDeg`) pulled onto
+   * the eyeball sphere + `gapMm` where it lies farther out: no gap at the lid corners around the smaller eye
+   */
+  outerShell: { gapMm: number; bandDeg: number; blendDeg: number };
   /** each eye's vertices weighted 100 % to its eye bone (the MakeHuman blend left them 0.1–0.2 mm off the bone) */
   eyesRigid: boolean;
   /**
+   * skin inside the outer eye shell pushed out to `clearanceMm` outside it in every eye pose of the sweep (neutral, then
+   * yaw alone to ±`yawDeg` and pitch alone to ±`pitchDeg` in `stepDeg` steps, the rig posed with the lid follow); the
+   * skin (and lashes) within `falloffMm` follow smoothly
+   */
+  lidLining: { clearanceMm: number; falloffMm: number; sweep: { yawDeg: number; pitchDeg: number; stepDeg: number } };
+  /**
    * the upper (orbicularis03) and lower (orbicularis04) lid bones follow these fractions of the eye's pitch, for up-
-   * and down-gaze separately (the brows, partly weighted to the upper lid bone, are then kept on the head)
+   * and down-gaze separately (Blender drivers; the brows, partly weighted to the upper lid bone, are then kept on the head)
    */
   lidFollow: { upper: { up: number; down: number }; lower: { up: number; down: number } };
-  /** upper teeth raised in steps (mm) until the upper and lower crowns stop intersecting in the bind pose, at most `maxMm` */
-  bite: { stepMm: number; maxMm: number };
+  /** the skin under the brows keeps its lid-bone weight only beyond `innerMm`–`outerMm` (smoothstep) from the brows: brows and skin move together */
+  browSkin: { innerMm: number; outerMm: number };
+  /**
+   * lower teeth moved back by `lowerBackMm`, then the upper arch pitched about its incisal edge (posterior up) in
+   * `pitchStepDeg` steps until the upper and lower crowns stop intersecting in the bind pose, at most `maxPitchDeg`
+   */
+  bite: { lowerBackMm: number; pitchStepDeg: number; maxPitchDeg: number };
+  /** mouth-pocket skin facing the lower teeth takes jaw weight 1 − smoothstep(`innerMm`, `outerMm`, distance) where it has less */
+  mouthPocket: { innerMm: number; outerMm: number };
   /**
    * tongue scaled about the point at `anchor` (fractions of its bounding box, x y z) by `scale`, then by `step` per step
    * until it clears the teeth in the bind pose, at most `maxSteps` steps
@@ -193,25 +215,46 @@ export interface FaceCorrectionParams {
   lashesFollowHair: boolean;
 }
 
+/** Freeze an object and everything in it (the profile table is shared: a caller must not change a profile in place). */
+export function deepFreeze<T>(o: T): T {
+  if (o && typeof o === 'object' && !Object.isFrozen(o)) {
+    for (const v of Object.values(o as Record<string, unknown>)) deepFreeze(v);
+    Object.freeze(o);
+  }
+  return o;
+}
+
 /**
  * The profiles. Sources: the eyeball range is EYE_LIMITS.eyeballRadius (character-detail/eyes.ts: adult axial length
- * ≈ 23–25 mm, provisional); the lid follow fractions, the bite step and the tongue start scale are estimates chosen on
- * the e2e heads (upper lid ≈ follows vertical gaze, lower lid less) and are reported with every result; the brown hue
- * is the middle of the provisional brown range of iris.ts (15–45°).
+ * ≈ 23–25 mm, provisional); the target 13.0 mm sits 0.5 mm inside its upper end (the 1.0.0 target, the end itself,
+ * passed only by rounding) and is the largest radius at which the lid corners stay closed with the outer shell hugging
+ * the eyeball on all three e2e heads. The lid follow: the upper lid follows vertical gaze about 1:1 (Becker & Fuchs
+ * 1988, lid–eye coordination during vertical gaze changes); the rig turns the whole upper-lid region rigidly about the
+ * eye centre (fold and lashes with it), so the fractions here are lower — estimates chosen on close-up renders of the
+ * e2e heads, as are the lower-lid fractions (it moves less, mostly in down-gaze). The bite: overbite and overjet of
+ * about 2 mm are the commonly quoted norms (2–3 mm); lowerBackMm is the move that gives them on the e2e heads with no
+ * crown intersecting. The brow and mouth-pocket distances, the lid lining clearance and the tongue start scale are
+ * estimates chosen on the e2e heads and are reported with every result; the brown hue is the middle of the
+ * provisional brown range of iris.ts (15–45°).
  */
-export const FACE_CORRECTIONS: Record<FaceCorrectionProfile, FaceCorrectionParams> = {
-  'face-eye-oral@1.0.0': {
-    profile: 'face-eye-oral@1.0.0',
+export const FACE_CORRECTIONS: Readonly<Record<FaceCorrectionProfile, Readonly<FaceCorrectionParams>>> = deepFreeze({
+  'face-eye-oral@1.1.0': {
+    profile: 'face-eye-oral@1.1.0',
     eyeballRadiusMm: [10.5, 13.5],
+    eyeballTargetMm: 13,
+    outerShell: { gapMm: 0.1, bandDeg: 45, blendDeg: 10 },
     eyesRigid: true,
-    lidFollow: { upper: { up: 1, down: 0.8 }, lower: { up: 0.4, down: 0 } },
-    bite: { stepMm: 0.25, maxMm: 4 },
+    lidLining: { clearanceMm: 0.1, falloffMm: 2, sweep: { yawDeg: 25, pitchDeg: 20, stepDeg: 5 } },
+    lidFollow: { upper: { up: 0.7, down: 0.6 }, lower: { up: 0.2, down: 0.25 } },
+    browSkin: { innerMm: 3, outerMm: 9 },
+    bite: { lowerBackMm: 2, pitchStepDeg: 0.5, maxPitchDeg: 8 },
+    mouthPocket: { innerMm: 15, outerMm: 35 },
     tongue: { anchor: [0.5, 0.5, 0.6], scale: [0.85, 0.9, 0.7], step: 0.97, maxSteps: 12 },
     hairJawWeights: 'zero',
     brownEye: { hueDeg: 28, saturationScale: 0.72 },
     lashesFollowHair: true,
   },
-};
+});
 
 export interface SocketSpec {
   id: string;
@@ -625,11 +668,15 @@ export interface AppearanceCheck {
 export function appearanceChecks(req: AppearanceRequest, r: AppearanceResult): AppearanceCheck[] {
   const t = APPEARANCE_TOLERANCE;
   const out: AppearanceCheck[] = [];
+  // the rebuilt body has the generated body's geometry hash; a correction profile may then move a few of its vertices
+  // (the lid lining: corrections.lidLining in the result), reported as `unchanged: false` and accepted only with a profile
+  const same = r.body.geometryHash === req.body.geometryHash;
+  const moved = r.body.unchanged === false;
   out.push({
     id: 'body.unchanged',
-    measured: r.body.geometryHash === req.body.geometryHash ? 1 : 0,
-    limit: `geometry hash ${req.body.geometryHash}`,
-    pass: r.body.geometryHash === req.body.geometryHash,
+    measured: same && !moved ? 1 : 0,
+    limit: `geometry hash ${req.body.geometryHash}${req.corrections ? `; vertices moved by ${req.corrections.profile} accepted` : ''}`,
+    pass: same && (!moved || !!req.corrections),
   });
   for (const it of req.items) {
     const m = r.items[it.id];

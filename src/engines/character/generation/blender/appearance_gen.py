@@ -870,18 +870,35 @@ def tri_pairs(XA, trisA, XB, trisB):
     return len(ta.overlap(tb))
 
 
-def correct_eyes(proxies, rig, c):
-    """Each eye scaled about its eye bone head (the gaze pivot) so that its eyeball sphere lies in c['eyeballRadiusMm']
-    and, with c['eyesRigid'], weighted 100 % to its eye bone. The eyeball is the inner shell of each side (the outer
-    one is the cornea cover), as character-detail/eyes.ts reads it; its radius is a sphere fit without the front cap
-    (the recessed iris), so the check's radius and this one agree to a few hundredths of a millimetre."""
+def smoothstep(a, b, x):
+    t = np.clip((np.asarray(x, dtype=np.float64) - a) / (b - a), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def dominant_labels(obj):
+    """Per vertex: the vertex group of largest weight, '' for none (head_export.py's skin labels)."""
+    names = {g.index: g.name for g in obj.vertex_groups}
+    out = []
+    for v in obj.data.vertices:
+        best, w = '', -1.0
+        for g in v.groups:
+            if g.weight > w and g.group in names:
+                best, w = names[g.group], g.weight
+        out.append(best)
+    return out
+
+
+def eye_parts(proxies, rig):
+    """The eye proxy's rest coordinates, side per vertex and, per side: the eye bone head (the gaze pivot), the gaze
+    (head → tail), the side's vertices, the inner shell (the eyeball) and the outer shell (the transparent cornea cover):
+    the shells of the side ranked by median distance from the pivot, first and last, as character-detail/eyes.ts
+    `eyeShells` reads them."""
     obj = proxies['eyes']['obj']
     X = rest_coords(obj)
     lab = components(len(X), proxies['eyes']['faces'])
     gl, gr = group_weights(obj, {'eye.L'}), group_weights(obj, {'eye.R'})
     side = np.where(gl >= gr, 'L', 'R')
-    lo, hi = (x / 1000 for x in c['eyeballRadiusMm'])
-    out = {}
+    parts = {}
     for s in bg.SIDES:
         b = rig.data.bones[f'eye.{s}']
         h = np.array(b.head_local)
@@ -892,15 +909,57 @@ def correct_eyes(proxies, rig, c):
         for i in mine:
             shells.setdefault(int(lab[i]), []).append(int(i))
         ranked = sorted(shells.values(), key=lambda v: float(np.median(np.linalg.norm(X[v] - h, axis=1))))
-        inner = np.array(ranked[0])
-        d = X[inner] - h
+        parts[s] = {'pivot': h, 'gaze': gaze, 'all': mine, 'inner': np.array(ranked[0], dtype=int), 'outer': np.array(ranked[-1], dtype=int)}
+    return X, side, parts
+
+
+def band_sphere(X, idx, pivot, gaze, band_deg=40):
+    """Sphere of a shell fitted on its band more than `band_deg` off the gaze (the front cap, cornea bulge or recessed
+    iris, left out); the band seen from the pivot, then from the first fit's centre (eyes.ts `scleraSphere`)."""
+    def fit(frm):
+        d = X[idx] - frm
         cosg = (d @ gaze) / np.maximum(np.linalg.norm(d, axis=1), 1e-12)
-        centre, r0 = sphere_fit(X[inner][cosg < math.cos(math.radians(40))])
-        target = min(max(r0, lo), hi)
-        k = target / r0
+        return sphere_fit(X[idx][cosg < math.cos(math.radians(band_deg))])
+    centre, _ = fit(pivot)
+    return fit(centre)
+
+
+def correct_eyes(proxies, rig, c):
+    """Each eye scaled about its eye bone head (the gaze pivot) so that its eyeball sphere has the radius
+    c['eyeballTargetMm'] (kept inside c['eyeballRadiusMm']); with c['outerShell'], the outer shell's sclera band (more
+    than bandDeg off the gaze, blended in over blendDeg) pulled radially onto the eyeball sphere + gapMm, where it lies
+    farther out: the cornea cover then hugs the eyeball, so that the smaller eye leaves no gap at the lid corners
+    through which the skin behind is seen (the eyes.lid-visible check). With c['eyesRigid'], every eye vertex is
+    weighted 100 % to its eye bone. The radius is a sphere fit without the front cap (the recessed iris), so the
+    check's radius and this one agree to a few hundredths of a millimetre."""
+    obj = proxies['eyes']['obj']
+    X, side, parts = eye_parts(proxies, rig)
+    lo, hi = (x / 1000 for x in c['eyeballRadiusMm'])
+    want = min(max(c['eyeballTargetMm'] / 1000, lo), hi)
+    sh = c.get('outerShell')
+    out = {}
+    for s in bg.SIDES:
+        p = parts[s]
+        h, gaze, mine = p['pivot'], p['gaze'], p['all']
+        centre, r0 = band_sphere(X, p['inner'], h, gaze)
+        k = want / r0
         X[mine] = h + k * (X[mine] - h)
-        out[s] = {'radiusBeforeMm': round(r0 * 1000, 2), 'radiusAfterMm': round(target * 1000, 2), 'scale': round(k, 4),
-                  'pivotToCentreMm': round(float(np.linalg.norm(centre - h)) * 1000, 2), 'vertices': int(len(mine))}
+        centre = h + k * (centre - h)
+        row = {'radiusBeforeMm': round(r0 * 1000, 2), 'radiusAfterMm': round(want * 1000, 2), 'scale': round(k, 4),
+               'pivotToCentreMm': round(float(np.linalg.norm(centre - h)) * 1000, 2), 'vertices': int(len(mine))}
+        if sh:
+            r = want + sh['gapMm'] / 1000
+            o = p['outer']
+            d = X[o] - centre
+            n = np.linalg.norm(d, axis=1)
+            ang = np.degrees(np.arccos(np.clip((d @ gaze) / np.maximum(n, 1e-12), -1.0, 1.0)))
+            w = np.clip((ang - sh['bandDeg']) / sh['blendDeg'], 0.0, 1.0)
+            m = (w > 0) & (n > r)
+            nr = n + w * (r - n)
+            moved = np.where(m, n - nr, 0.0)
+            X[o[m]] = centre + d[m] / n[m, None] * nr[m, None]
+            row['outerShell'] = {'vertices': int(m.sum()), 'of': int(len(o)), 'maxMoveMm': round(float(moved.max()) * 1000 if len(o) else 0.0, 2)}
+        out[s] = row
     set_rest_coords(obj, X)
     if c.get('eyesRigid'):
         obj.vertex_groups.clear()
@@ -910,116 +969,183 @@ def correct_eyes(proxies, rig, c):
     return out
 
 
-def lid_follow(rig, c, proxies=None):
-    """The lid bones (orbicularis03 upper, orbicularis04 lower; their heads are the eye's centre) follow a fraction of
-    the eye's pitch, separately for up- and down-gaze: Transformation constraints map the eye bone's local rotation
-    about its lateral axis to the lid bone's rotation about the same physical axis (one constraint per direction, the
-    other half clamped to 0). Yaw does not move the lids. The brows, which MakeHuman weights partly to the upper lid
-    bone, give that weight to the head (they stay with the head when the lids follow). A Blender constraint: the
-    dressed.blend and anything evaluated in Blender carry it; the GLB carries no constraints (a renderer that turns the
-    eye bones has to apply the same rule)."""
-    out = {}
-    lateral = Vector((1, 0, 0))
-    lids = []
-    for s in bg.SIDES:
-        eb = rig.data.bones.get(f'eye.{s}')
-        if eb is None:
-            continue
-        em = eb.matrix_local.to_3x3()
-        cols = {a: em.col[i].normalized() for i, a in enumerate('XYZ')}
-        eax = max('XZ', key=lambda a: abs(cols[a].dot(lateral)))
-        # the sign of a rotation about eax that turns the gaze (the bone's Y) up
-        up_sign = 1.0 if cols[eax].cross(cols['Y']).z > 0 else -1.0
-        for lid, part in ((f'orbicularis03.{s}', 'upper'), (f'orbicularis04.{s}', 'lower')):
-            lb = rig.data.bones.get(lid)
-            if lb is None:
-                continue
-            lm = lb.matrix_local.to_3x3()
-            dots = {a: lm.col[i].normalized().dot(cols[eax]) for i, a in enumerate('XYZ')}
-            lax = max('XYZ', key=lambda a: abs(dots[a]))
-            sg = 1.0 if dots[lax] > 0 else -1.0
-            row = {'follows': f'eye.{s}', 'eyeAxis': eax, 'lidAxis': f'{"+" if sg > 0 else "-"}{lax}', 'eyeUpSign': up_sign}
-            for direction in ('up', 'down'):
-                f = c['lidFollow'][part][direction]
-                row[direction] = f
-                if f == 0:
-                    continue
-                d = up_sign if direction == 'up' else -up_sign  # the sign of the eye rotation in this direction
-                con = rig.pose.bones[lid].constraints.new('TRANSFORM')
-                con.name = f'FAE lid follow {direction}'
-                con.target = rig
-                con.subtarget = f'eye.{s}'
-                con.owner_space = 'LOCAL'
-                con.target_space = 'LOCAL'
-                con.map_from = 'ROTATION'
-                con.map_to = 'ROTATION'
-                con.mix_mode_rot = 'ADD'
-                con.use_motion_extrapolate = False  # outside [0, d * 90 deg] the input clamps: the other direction gives 0
-                half = math.pi / 2
-                lo_in, hi_in = sorted((0.0, d * half))
-                setattr(con, f'from_min_{eax.lower()}_rot', lo_in)
-                setattr(con, f'from_max_{eax.lower()}_rot', hi_in)
-                for a in 'xyz':
-                    setattr(con, f'map_to_{a}_from', eax)
-                    on = a == lax.lower()
-                    setattr(con, f'to_min_{a}_rot', lo_in * f * sg if on else 0.0)
-                    setattr(con, f'to_max_{a}_rot', hi_in * f * sg if on else 0.0)
-                lids.append(lid)
-            out[lid] = row
-    if lids and proxies and 'eyebrows' in proxies:
-        brows = proxies['eyebrows']['obj']
-        names = {n for n in lids}
-        w = group_weights(brows, names)
-        head = brows.vertex_groups.get('head') or brows.vertex_groups.new(name='head')
-        hw = group_weights(brows, {'head'})
-        moved = np.nonzero(w > 0)[0]
-        for i in moved:
-            head.add([int(i)], float(hw[i] + w[i]), 'REPLACE')
-        for n in names:
-            vg = brows.vertex_groups.get(n)
-            if vg is not None:
-                vg.remove([int(i) for i in moved])
-        out['brows'] = {'verticesToHead': int(len(moved)), 'maxWeight': round(float(w.max()) if len(w) else 0.0, 4)}
-    bpy.context.view_layer.update()
+def sweep_states(sw):
+    """The eye poses of the lid-lining sweep, (yaw, pitch) in degrees: neutral, then yaw and pitch alone in stepDeg
+    steps out to yawDeg and pitchDeg, both signs."""
+    out, step = [(0.0, 0.0)], sw['stepDeg']
+    for limit, make in ((sw['yawDeg'], lambda a: (a, 0.0)), (sw['pitchDeg'], lambda a: (0.0, a))):
+        k = 1
+        while k * step <= limit + 1e-9:
+            out += [make(k * step), make(-k * step)]
+            k += 1
     return out
 
 
-def measure_lid_follow(rig, deg=10):
-    """Lid rotation / eye rotation for an eye pitch of `deg` up and down, per lid bone that follows, measured on the
-    evaluated pose. Only the eye bone is turned and put back (identity_asset's pose.reset would remove the
-    constraints)."""
-    out = {}
-    for pb in rig.pose.bones:
-        cons = [c for c in pb.constraints if c.name.startswith('FAE lid follow')]
-        if not cons:
+def pose_eyes(rig, yaw, pitch):
+    """Both eyes turned: `pitch` degrees up (> 0) about the lateral axis lid_axes finds, `yaw` degrees about the
+    other local axis (the sign does not matter to a symmetric sweep); every other bone at rest, the lid follow
+    (drivers) evaluated."""
+    ia.pose.reset(rig)
+    for s in bg.SIDES:
+        ax = lid_axes(rig, s)
+        if ax is None:
             continue
-        eye = rig.pose.bones[cons[0].subtarget]
-        ax = cons[0].map_to_x_from  # every output reads the eye's lateral axis
-        up = 1.0 if (eye.bone.matrix_local.to_3x3().col['XYZ'.index(ax)].cross(eye.bone.matrix_local.to_3x3().col[1])).z > 0 else -1.0
-        mode, quat, euler = eye.rotation_mode, eye.rotation_quaternion.copy(), eye.rotation_euler.copy()
-        row = {}
-        for direction, sgn in (('up', up), ('down', -up)):
-            eye.rotation_mode = 'XYZ'
-            e = [0.0, 0.0, 0.0]
-            e['XYZ'.index(ax)] = math.radians(deg) * sgn
-            eye.rotation_euler = e
-            bpy.context.view_layer.update()
-            q_eye = (eye.bone.matrix_local.inverted() @ eye.matrix).to_quaternion()
-            q_lid = (pb.bone.matrix_local.inverted() @ pb.matrix).to_quaternion()
-            row[direction] = round(math.degrees(q_lid.angle) / max(math.degrees(q_eye.angle), 1e-9), 3)
-        out[pb.name] = row
-        eye.rotation_euler = euler
-        eye.rotation_mode = mode
-        eye.rotation_quaternion = quat
+        eax, u, _ = ax
+        pb = rig.pose.bones[f'eye.{s}']
+        pb.rotation_mode = 'XYZ'
+        e = [0.0, 0.0, 0.0]
+        e['XYZ'.index(eax)] = math.radians(pitch) * u
+        e['XYZ'.index('Z' if eax == 'X' else 'X')] = math.radians(yaw)
+        pb.rotation_euler = e
+    bpy.context.view_layer.update()
+
+
+def correct_lid_lining(body, proxies, rig, c):
+    """The skin kept outside the (corrected) eye over the gaze range. The rig is posed through the sweep
+    (c['lidLining']['sweep']: neutral, then yaw and pitch alone in stepDeg steps) and evaluated, so the lid-follow
+    drivers and the skin weights move the lids as every consumer sees them. In each pose every skin triangle near an eye
+    is sampled at its corners and at barycentric points inside it (a flat triangle whose corners clear the round eye
+    still cuts into it by its sagitta), and each sample gets its signed distance to the posed outer eye shell (inside:
+    nearer the shell's sphere centre than the surface point nearest it, as the eyes.lid-clearance check measures).
+    Where a sample is less than clearanceMm outside in some pose, its triangle's corners are moved at rest away from
+    that centre, by the least move that lifts the sample by its shortfall; the vertices within falloffMm of a moved one
+    follow with a smooth falloff (the outer lid skin with the lining it covers), as do the eyelash vertices there. This
+    repeats until no pose has a shortfall (at most 8 rounds). In the MakeHuman head these are the upper lid lining just
+    above the cornea, which the eyeball sat in at every size that keeps the lid corners closed, and the lining at the
+    lid corners, which the cornea sweeps in side gaze. Runs after lid_follow and correct_brow_skin (the drivers and
+    weights the sweep poses). Body geometry: the base mesh as generated (its geometry hash is checked before) with
+    these vertices moved."""
+    lc = c['lidLining']
+    clr, fall = lc['clearanceMm'] / 1000, lc['falloffMm'] / 1000
+    states = sweep_states(lc['sweep'])
+    X, _, parts = eye_parts(proxies, rig)
+    T = tris(proxies['eyes']['faces'])
+    B = rest_coords(body)
+    B0 = B.copy()
+    lash = proxies['eyelashes']['obj'] if 'eyelashes' in proxies else None
+    L = rest_coords(lash) if lash is not None else None
+    # the skin as triangles (a quad split both ways: a renderer may take either diagonal), each sampled at barycentric
+    # points: a flat triangle whose corners clear the round eye still cuts into it by its sagitta (the lid lining's
+    # triangles are up to 7 mm across)
+    F = []
+    for poly in body.data.polygons:
+        v = tuple(poly.vertices)
+        if len(v) == 4:
+            F += [(v[0], v[1], v[2]), (v[0], v[2], v[3]), (v[0], v[1], v[3]), (v[1], v[2], v[3])]
+        else:
+            F += [(v[0], v[k], v[k + 1]) for k in range(1, len(v) - 1)]
+    F = np.array(F, dtype=int)
+    n_sub = 4
+    Wb = np.array([(i / n_sub, j / n_sub, (n_sub - i - j) / n_sub) for i in range(n_sub + 1) for j in range(n_sub + 1 - i)])
+    # the corner moves of least norm that lift a sample by its shortfall: w_i / sum(w^2) per unit
+    share = Wb / (Wb * Wb).sum(axis=1, keepdims=True)
+    eyes = {}
+    for s in bg.SIDES:
+        p = parts[s]
+        keep = set(p['outer'].tolist())
+        bvh = BVHTree.FromPolygons([tuple(x) for x in X], [t for t in T if all(v in keep for v in t)], all_triangles=True, epsilon=0.0)
+        o, ro = band_sphere(X, p['outer'], p['pivot'], p['gaze'])
+        near = np.linalg.norm(B - o, axis=1) < ro + 0.004
+        eyes[s] = (bvh, o, Vector(o), ro, F[near[F].any(axis=1)])
+    owner = np.array([min(eyes, key=lambda s: float(np.linalg.norm(x - eyes[s][1]))) for x in B])
+
+    def sweep():
+        """Per vertex: the largest outward move a skin sample next to it asks for over the sweep; per side: the smallest
+        signed distance of a skin sample in any pose (and that pose) and in the rest pose."""
+        need = np.zeros(len(B))
+        worst = {s: (np.inf, 0) for s in eyes}
+        rest = {s: np.inf for s in eyes}
+        for k, (yaw, pitch) in enumerate(states):
+            pose_eyes(rig, yaw, pitch)
+            P = unmasked_verts(body)
+            for s, (bvh, o, ov, ro, tri) in eyes.items():
+                pb = rig.pose.bones[f'eye.{s}']
+                M = np.array((pb.matrix @ pb.bone.matrix_local.inverted()).inverted())
+                Q = P @ M[:3, :3].T + M[:3, 3]  # into the rest frame of the eye
+                S = np.einsum('sk,tkd->tsd', Wb, Q[tri])
+                # only samples within reach of the shell (the cornea bulge is about 1 mm above the outer sphere)
+                for t, j in np.argwhere(np.linalg.norm(S - o, axis=2) < ro + 0.002 + clr):
+                    q = Vector(S[t, j])
+                    hit, _, _, dist = bvh.find_nearest(q)
+                    if hit is None:
+                        continue
+                    sd = -dist if (q - ov).length < (hit - ov).length else dist
+                    if k == 0:
+                        rest[s] = min(rest[s], sd)
+                    if sd < worst[s][0]:
+                        worst[s] = (sd, k)
+                    if sd < clr - 1e-6:
+                        for i, a in zip(tri[t], (clr - sd) * share[j]):
+                            if a > need[i]:
+                                need[i] = a
+        ia.pose.reset(rig)
         bpy.context.view_layer.update()
+        return need, worst, rest
+
+    def name(k):
+        yaw, pitch = states[k]
+        return 'neutral' if k == 0 else (f'yaw {yaw:g}' if yaw else f'pitch {pitch:g}')
+
+    out, ever, rounds = {}, set(), 0
+    lash_moved = set()
+    from mathutils.kdtree import KDTree
+    for rounds in range(1, 9):
+        need, worst, rest = sweep()
+        if rounds == 1:
+            for s in eyes:
+                out[s] = {'minBeforeMm': round(min(0.0, rest[s]) * 1000, 2), 'sweptMinBeforeMm': round(min(0.0, worst[s][0]) * 1000, 2),
+                          'worstPose': name(worst[s][1])}
+        src = np.nonzero(need > 1e-7)[0]
+        if not len(src):
+            break
+        push = np.zeros_like(B)
+        for i in src:
+            r = B[i] - eyes[owner[i]][1]
+            push[i] = r / np.linalg.norm(r) * need[i]
+            ever.add(int(i))
+        if fall > 0:
+            kd = KDTree(len(src))
+            for k, i in enumerate(src):
+                kd.insert(Vector(B[i]), k)
+            kd.balance()
+
+            def field(x):
+                best = np.zeros(3)
+                for _, k, d in kd.find_range(Vector(x), fall):
+                    v = (1.0 - float(smoothstep(0.0, fall, d))) * push[src[k]]
+                    if np.linalg.norm(v) > np.linalg.norm(best):
+                        best = v
+                return best
+
+            pushed = set(src.tolist())
+            for i in range(len(B)):
+                if i not in pushed:
+                    push[i] = field(B[i])
+            if lash is not None:
+                DL = np.array([field(x) for x in L])
+                lash_moved |= set(np.nonzero(np.linalg.norm(DL, axis=1) > 0)[0].tolist())
+                L = L + DL
+                set_rest_coords(lash, L)
+        B = B + push
+        set_rest_coords(body, B)
+    else:
+        _, worst, _ = sweep()
+    for s in eyes:
+        out[s].update({'verticesMoved': int(sum(1 for i in ever if owner[i] == s)), 'sweptMinAfterMm': round(worst[s][0] * 1000, 2)})
+    D = np.linalg.norm(B - B0, axis=1)
+    n = int((D > 0).sum())
+    out.update({'bodyVerticesMoved': n, 'maxMoveMm': round(float(D.max()) * 1000 if n else 0.0, 2), 'eyelashVerticesMoved': len(lash_moved),
+                'poses': len(states), 'rounds': rounds})
     return out
 
 
 def correct_bite(proxies, rig, c):
-    """The upper teeth (jaw-chain weight <= 0.5) raised along the head's axis in steps until the upper and lower crowns
-    (the shells other than the gums, the largest one) stop intersecting in the bind pose. Raising the upper arch keeps
-    the lower teeth where the mouth floor's skin is (lowering them was measured to add gum-to-skin pairs when the jaw
-    opens)."""
+    """Occlusion: the lower teeth (jaw-chain weight > 0.5) moved back by c['bite']['lowerBackMm'] (+Y: the character
+    faces -Y), then the upper arch pitched about its incisal edge (the centroid of the three lowest vertices of the two
+    most anterior upper crowns, as oral.ts measures the incisal vertical), posterior up, in pitchStepDeg steps until the
+    upper and lower crowns (the shells other than the gums, the largest one) stop intersecting in the bind pose, at most
+    maxPitchDeg. The incisors keep a vertical overlap (overbite) and the upper ones stay in front (overjet); both are
+    reported. Raising the whole upper arch (1.0.0) cleared the molars only when the incisors no longer overlapped."""
     obj = proxies['teeth']['obj']
     X = rest_coords(obj)
     faces = proxies['teeth']['faces']
@@ -1032,21 +1158,272 @@ def correct_bite(proxies, rig, c):
     T = tris(faces)
     up_t = [t for t in T if all(crown[v] and not lower[v] for v in t)]
     lo_t = [t for t in T if all(crown[v] and lower[v] for v in t)]
-    hb = rig.data.bones['head']
-    axis = np.array(hb.tail_local) - np.array(hb.head_local)
-    axis /= np.linalg.norm(axis)
-    step, top = c['bite']['stepMm'] / 1000, c['bite']['maxMm'] / 1000
+
+    comps = {}
+    for i in np.nonzero(crown)[0]:
+        comps.setdefault(int(lab[i]), []).append(int(i))
+
+    def front_crowns(Y, is_lower):
+        """The two most anterior crowns of an arch (a crown is lower when most of its vertices are; oral.ts teethParts)."""
+        arch = [v for v in comps.values() if (lower[v].sum() > len(v) / 2) == is_lower]
+        return sorted(arch, key=lambda v: float(Y[v][:, 1].mean()))[:2]
+
+    def incisal(Y):
+        up = [i for v in front_crowns(Y, False) for i in v]
+        lo = [i for v in front_crowns(Y, True) for i in v]
+        ue = Y[sorted(up, key=lambda i: Y[i, 2])[:3]].mean(axis=0)
+        le = Y[sorted(lo, key=lambda i: -Y[i, 2])[:3]].mean(axis=0)
+        # overjet: the upper edge in front of the lower incisors' labial surface at the upper edge's height (+ = in front)
+        band = [Y[i, 1] for i in lo if abs(Y[i, 2] - ue[2]) < 0.00075]
+        return ue, float(ue[2] - le[2]), (float(min(band) - ue[1]) if band else float('nan'))
+
+    b = c['bite']
     before = tri_pairs(X, up_t, X, lo_t)
-    d, pairs = 0.0, before
-    Y = X
-    while pairs > 0 and d + step <= top + 1e-12:
-        d += step
-        Y = X.copy()
-        Y[~lower] += axis * d
-        pairs = tri_pairs(Y, up_t, Y, lo_t)
-    set_rest_coords(obj, Y)
-    return {'crownPairsBefore': int(before), 'crownPairsAfter': int(pairs), 'upperRaisedMm': round(d * 1000, 2),
+    _, v0, j0 = incisal(X)
+    Y = X.copy()
+    Y[lower] += np.array([0.0, b['lowerBackMm'] / 1000, 0.0])
+    pv, _, _ = incisal(Y)
+    th, pairs, Z = 0.0, tri_pairs(Y, up_t, Y, lo_t), Y
+    while pairs > 0 and th + b['pitchStepDeg'] <= b['maxPitchDeg'] + 1e-9:
+        th += b['pitchStepDeg']
+        a = math.radians(th)
+        Z = Y.copy()
+        y, z = Y[~lower, 1] - pv[1], Y[~lower, 2] - pv[2]
+        Z[~lower, 1] = pv[1] + y * math.cos(a) - z * math.sin(a)
+        Z[~lower, 2] = pv[2] + y * math.sin(a) + z * math.cos(a)
+        pairs = tri_pairs(Z, up_t, Z, lo_t)
+    set_rest_coords(obj, Z)
+    _, v1, j1 = incisal(Z)
+    r2 = lambda x: round(x * 1000, 2) if x == x else None  # noqa: E731
+    return {'crownPairsBefore': int(before), 'crownPairsAfter': int(pairs), 'lowerBackMm': b['lowerBackMm'], 'upperPitchDeg': round(th, 2),
+            'incisalVerticalMm': {'before': r2(v0), 'after': r2(v1)}, 'overjetMm': {'before': r2(j0), 'after': r2(j1)},
             'upperVertices': int((~lower).sum()), 'lowerVertices': int(lower.sum())}
+
+
+def correct_mouth_pocket(body, proxies, rig, c):
+    """The skin of the mouth pocket follows the lower teeth: a body vertex below the upper incisal edge (as corrected),
+    not of the lips (labels oris*), whose normal faces its nearest lower-teeth vertex at a rest distance d, gets the
+    jaw-chain weight 1 - smoothstep(innerMm, outerMm, d) where that is more than it has (added to the jaw bone, the
+    other bones scaled down to keep the sum). In the MakeHuman head the pocket floor is weighted mostly to the head
+    (median jaw weight 0.03-0.33), so the lower teeth and gums passed through it as the jaw opened."""
+    mc = c['mouthPocket']
+    lo_mm, hi_mm = mc['innerMm'] / 1000, mc['outerMm'] / 1000
+    teeth = proxies['teeth']['obj']
+    TX = rest_coords(teeth)
+    chain = jaw_chain(rig)
+    lower = group_weights(teeth, chain) > 0.5
+    up = TX[~lower]
+    edge_z = float(np.sort(up[:, 2])[:3].mean()) if len(up) else -np.inf
+    from mathutils.kdtree import KDTree
+    L = TX[lower]
+    kd = KDTree(len(L))
+    for k, x in enumerate(L):
+        kd.insert(Vector(x), k)
+    kd.balance()
+    labels = dominant_labels(body)
+    B = rest_coords(body)
+    me = body.data
+    N = np.array([tuple(v.normal) for v in me.vertices])
+    jw = group_weights(body, chain)
+    gi = {vg.name: vg.index for vg in body.vertex_groups}
+    jaw_vg = body.vertex_groups['jaw']
+    names = {vg.index: vg.name for vg in body.vertex_groups}
+    touched, added = 0, 0.0
+    for i in np.nonzero(B[:, 2] < edge_z)[0]:
+        if labels[i].startswith('oris'):
+            continue
+        q, _, d = kd.find(Vector(B[i]))
+        if q is None or float(N[i] @ (np.array(q) - B[i])) <= 0:
+            continue
+        target = 1.0 - float(smoothstep(lo_mm, hi_mm, d))
+        if target <= jw[i] + 1e-9:
+            continue
+        v = me.vertices[int(i)]
+        others = [(g.group, g.weight) for g in v.groups if names.get(g.group) not in chain]
+        rest = sum(w for _, w in others)
+        add = target - jw[i]
+        f = max(0.0, (rest - add) / rest) if rest > 0 else 0.0
+        for g, w in others:
+            body.vertex_groups[names[g]].add([int(i)], w * f, 'REPLACE')
+        cur = next((g.weight for g in v.groups if g.group == gi['jaw']), 0.0)
+        jaw_vg.add([int(i)], cur + add, 'REPLACE')
+        touched += 1
+        added = max(added, add)
+    return {'bodyVertices': touched, 'maxJawWeightAdded': round(added, 4), 'belowZ': round(edge_z, 5)}
+
+
+# Name of the rig's custom property that carries the lid-follow rule as data (JSON): written with the profile only,
+# exported by the GLB as the armature node's extras (export_extras) for a renderer that turns the eye bones.
+LID_FOLLOW_PROPERTY = 'fae_lid_follow'
+
+
+def lid_axes(rig, s):
+    """For side s: the eye bone's lateral local axis ('X' or 'Z', the one most parallel to world X), the sign of a
+    rotation about it that turns the gaze (the bone's Y) up, and per lid bone (orbicularis03 upper, orbicularis04
+    lower; their heads are the eye's centre) its local axis most parallel to that lateral axis and the sign relating
+    them."""
+    eb = rig.data.bones.get(f'eye.{s}')
+    if eb is None:
+        return None
+    em = eb.matrix_local.to_3x3()
+    cols = {a: em.col[i].normalized() for i, a in enumerate('XYZ')}
+    eax = max('XZ', key=lambda a: abs(cols[a].dot(Vector((1, 0, 0)))))
+    up_sign = 1.0 if cols[eax].cross(cols['Y']).z > 0 else -1.0
+    lids = {}
+    for lid, part in ((f'orbicularis03.{s}', 'upper'), (f'orbicularis04.{s}', 'lower')):
+        lb = rig.data.bones.get(lid)
+        if lb is None:
+            continue
+        lm = lb.matrix_local.to_3x3()
+        dots = {a: lm.col[i].normalized().dot(cols[eax]) for i, a in enumerate('XYZ')}
+        lax = max('XYZ', key=lambda a: abs(dots[a]))
+        lids[lid] = (part, lax, 1.0 if dots[lax] > 0 else -1.0)
+    return eax, up_sign, lids
+
+
+def lid_follow(rig, c, proxies=None):
+    """The lid bones follow a fraction of the eye's pitch, separately for up- and down-gaze: a driver per lid bone
+    sets its rotation about the eye's lateral axis to sg * (C1 * |p| + C2 * p), where p is the eye bone's local rotation
+    about that axis (a transform-channel variable, as a Transformation constraint reads it), C2 = (up + down) / 2 and
+    C1 = u * (up - down) / 2 (u: the sign of up-gaze). Yaw does not move the lids. Drivers on both the Euler and the
+    quaternion channels, so the rule holds whatever rotation mode a consumer sets, and a pose reset (identity_asset
+    pose.reset, which removes constraints; head_export, detail_views) leaves it in place: every Blender consumer of the
+    dressed.blend carries it. Simple expressions: they run without Python auto-execution (--factory-startup). The GLB
+    carries no drivers: the rule is written as data on the rig (LID_FOLLOW_PROPERTY, the armature node's extras).
+    The brows, which MakeHuman weights partly to the upper lid bone, give that weight to the head."""
+    out, rule, lids = {}, [], []
+    for s in bg.SIDES:
+        ax = lid_axes(rig, s)
+        if ax is None:
+            continue
+        eax, u, per = ax
+        for lid, (part, lax, sg) in per.items():
+            fu, fd = c['lidFollow'][part]['up'], c['lidFollow'][part]['down']
+            row = {'follows': f'eye.{s}', 'eyeAxis': eax, 'lidAxis': f'{"+" if sg > 0 else "-"}{lax}', 'eyeUpSign': u, 'up': fu, 'down': fd}
+            out[lid] = row
+            if fu == 0 and fd == 0:
+                continue
+            c1, c2 = sg * u * (fu - fd) / 2, sg * (fu + fd) / 2
+            angle = f'({c1:.6f}*abs(p)+{c2:.6f}*p)'
+            k = 'XYZ'.index(lax)
+            pb = rig.pose.bones[lid]
+            for path, index, expr in (('rotation_euler', k, angle), ('rotation_quaternion', 0, f'cos({angle}/2)'), ('rotation_quaternion', k + 1, f'sin({angle}/2)')):
+                fc = pb.driver_add(path, index)
+                drv = fc.driver
+                drv.type = 'SCRIPTED'
+                var = drv.variables.new()
+                var.name = 'p'
+                var.type = 'TRANSFORMS'
+                t = var.targets[0]
+                t.id = rig
+                t.bone_target = f'eye.{s}'
+                t.transform_type = f'ROT_{eax}'
+                t.transform_space = 'LOCAL_SPACE'
+                t.rotation_mode = 'AUTO'
+                drv.expression = expr
+                for m in list(fc.modifiers):
+                    fc.modifiers.remove(m)
+                if not drv.is_simple_expression:
+                    raise RuntimeError(f'lid follow driver {expr} is not a simple expression')
+            rule.append({'lid': lid, 'eye': f'eye.{s}', 'eyeAxis': eax, 'lidAxis': lax, 'expression': f'{lax} = {angle} (p = eye local rotation about {eax}, Euler AUTO, radians)'})
+            lids.append(lid)
+    if rule:
+        rig[LID_FOLLOW_PROPERTY] = json.dumps(rule, sort_keys=True)
+    if lids and proxies and 'eyebrows' in proxies:
+        brows = proxies['eyebrows']['obj']
+        names = set(lids)
+        w = group_weights(brows, names)
+        head = brows.vertex_groups.get('head') or brows.vertex_groups.new(name='head')
+        hw = group_weights(brows, {'head'})
+        moved = np.nonzero(w > 0)[0]
+        for i in moved:
+            head.add([int(i)], float(hw[i] + w[i]), 'REPLACE')
+        for n in names:
+            vg = brows.vertex_groups.get(n)
+            if vg is not None:
+                vg.remove([int(i) for i in moved])
+        out['brows'] = {'verticesToHead': int(len(moved)), 'maxWeight': round(float(w.max()) if len(w) else 0.0, 4)}
+    bpy.context.view_layer.update()
+    return out, lids
+
+
+def correct_brow_skin(body, proxies, lids, c):
+    """The skin under the brows stays with them: of each body vertex, the weight of the lid bones that follow the eyes
+    goes to the head by 1 - smoothstep(innerMm, outerMm, d), d = its rest distance to the nearest eyebrow vertex. The
+    brows are on the head (lid_follow); MakeHuman weights the skin under them partly to the upper lid bone, so with the
+    lid follow it slid under the brows in vertical gaze."""
+    bc = c['browSkin']
+    lo_mm, hi_mm = bc['innerMm'] / 1000, bc['outerMm'] / 1000
+    from mathutils.kdtree import KDTree
+    BR = rest_coords(proxies['eyebrows']['obj'])
+    kd = KDTree(len(BR))
+    for k, x in enumerate(BR):
+        kd.insert(Vector(x), k)
+    kd.balance()
+    B = rest_coords(body)
+    groups = {n: body.vertex_groups[n] for n in lids if n in body.vertex_groups}
+    idx = {vg.index: n for n, vg in groups.items()}
+    head = body.vertex_groups.get('head') or body.vertex_groups.new(name='head')
+    touched, total = 0, 0.0
+    for v in body.data.vertices:
+        ws = [(idx[g.group], g.weight) for g in v.groups if g.group in idx and g.weight > 0]
+        if not ws:
+            continue
+        _, _, d = kd.find(Vector(B[v.index]))
+        f = 1.0 - float(smoothstep(lo_mm, hi_mm, d))
+        if f <= 0:
+            continue
+        moved = 0.0
+        for n, w in ws:
+            groups[n].add([v.index], w * (1.0 - f), 'REPLACE')
+            moved += w * f
+        cur = next((g.weight for g in v.groups if g.group == head.index), 0.0)
+        head.add([v.index], cur + moved, 'REPLACE')
+        touched += 1
+        total = max(total, moved)
+    return {'bodyVertices': touched, 'maxWeightToHead': round(total, 4)}
+
+
+def measure_lid_follow(rig, deg=10):
+    """Signed lid rotation / eye rotation about the eye's lateral axis (armature space) for an eye pitch of `deg` up and
+    down, per lid bone driven by an eye bone, measured on the evaluated pose: > 0 = the lid turns with the eye, < 0 =
+    against it. Only the eye bone is turned and put back."""
+    out = {}
+    drv = {}
+    if rig.animation_data:
+        for fc in rig.animation_data.drivers:
+            if not fc.data_path.endswith('rotation_euler'):
+                continue
+            for v in fc.driver.variables:
+                t = v.targets[0]
+                if v.type == 'TRANSFORMS' and t.bone_target.startswith('eye.'):
+                    drv[fc.data_path.split('"')[1]] = (t.bone_target, t.transform_type[-1])
+
+    def twist(pb, axis):
+        R = (pb.matrix.to_3x3() @ pb.bone.matrix_local.to_3x3().inverted()).to_quaternion()
+        return 2 * math.degrees(math.atan2(Vector(R[1:]).dot(axis), R[0]))
+
+    for lid, (eye_name, ax) in sorted(drv.items()):
+        eye, pb = rig.pose.bones[eye_name], rig.pose.bones[lid]
+        lateral = eye.bone.matrix_local.to_3x3().col['XYZ'.index(ax)].normalized()
+        up = 1.0 if lateral.cross(eye.bone.matrix_local.to_3x3().col[1]).z > 0 else -1.0
+        mode, quat, euler = eye.rotation_mode, eye.rotation_quaternion.copy(), eye.rotation_euler.copy()
+        row = {}
+        for direction, sgn in (('up', up), ('down', -up)):
+            eye.rotation_mode = 'XYZ'
+            e = [0.0, 0.0, 0.0]
+            e['XYZ'.index(ax)] = math.radians(deg) * sgn
+            eye.rotation_euler = e
+            bpy.context.view_layer.update()
+            a_eye, a_lid = twist(eye, lateral), twist(pb, lateral)
+            row[direction] = round(a_lid / a_eye, 3) if abs(a_eye) > 1e-9 else None
+            row[f'{direction}Deg'] = {'eye': round(a_eye, 2), 'lid': round(a_lid, 2)}
+        out[lid] = row
+        eye.rotation_euler = euler
+        eye.rotation_mode = mode
+        eye.rotation_quaternion = quat
+        bpy.context.view_layer.update()
+    return out
 
 
 def correct_tongue(proxies, c):
@@ -1149,52 +1526,55 @@ def zero_hair_jaw(Wp, sk, rig):
     return out, {'vertices': int((moved > 0).sum()), 'maxWeight': round(float(moved.max()) if len(moved) else 0.0, 4)}
 
 
-def expression_checks(rig, body, bfaces, proxies):
-    """Jaw open and eye look on the rig's face bones; proxy-to-skin triangle pairs against the neutral face."""
+def rotate_bone(rig, bone, axis, deg):
+    """Pose one bone: a rotation of `deg` about its local `axis` (Euler XYZ)."""
     from mathutils import Euler
+    pb = rig.pose.bones[bone]
+    pb.rotation_mode = 'XYZ'
+    e = Euler((0, 0, 0))
+    e['XYZ'.index(axis)] = math.radians(deg)
+    pb.rotation_euler = e
+
+
+def axis_for(rig, bones, want, deg=10):
+    """The local axis and sign whose rotation moves the bones' tails most along `want` (world) and least across it: the
+    rig's local axes are not assumed. The reference tails are those of the rest pose, reset and evaluated first:
+    before that fix the reference was whatever the previous search or state had left posed (the last candidate of the
+    lookUp search, an eye rotated about local Z, negative), so lookDown scored its true axis against eyes already
+    looking up and wrote lookUp's axis (17 of the 68 appearance.json files under output/ on 2026-12-13). Diagnostics
+    only: the expression checks run after the items are built and nothing of the geometry depends on them. Y is a
+    bone's own axis (roll): it does not move the tail. The score is the cosine between the tail's displacement and the
+    wanted direction, summed over the bones."""
+    w = Vector(want).normalized()
+    ia.pose.reset(rig)
+    bpy.context.view_layer.update()
+    t0 = [(rig.matrix_world @ rig.pose.bones[b].tail).copy() for b in bones]
+    best = None
+    for ax in 'XZ':
+        for sgn in (1, -1):
+            ia.pose.reset(rig)
+            for b in bones:
+                rotate_bone(rig, b, ax, deg * sgn)
+            bpy.context.view_layer.update()
+            score = 0.0
+            for b, t in zip(bones, t0):
+                dv = (rig.matrix_world @ rig.pose.bones[b].tail) - t
+                score += dv.dot(w) / dv.length if dv.length > 1e-7 else -1.0
+            if best is None or score > best[2]:
+                best = (ax, sgn, score)
+    ia.pose.reset(rig)
+    bpy.context.view_layer.update()
+    return best[0], best[1]
+
+
+def expression_checks(rig, body, bfaces, proxies):
+    """Jaw open and eye look on the rig's face bones; proxy-to-skin triangle pairs against the neutral face. With the
+    correction profile the lid follow (drivers) is on the rig already, so the look states carry it."""
     out = {}
 
     def measure():
         PB = unmasked_verts(body)
         return {n: proxy_hits(proxies, n, PB, bfaces) for n in ('teeth', 'tongue', 'eyes') if n in proxies}
-
-    def axis_for(bones, want, deg=10):
-        """The local axis and sign whose rotation moves the bones' tails most along `want` (world) and least across
-        it: the rig's local axes are not assumed."""
-        w = Vector(want).normalized()
-        # the reference tails of the rest pose: reset and evaluated first. Before this the reference was read from
-        # whatever the previous search or state had left posed (the last candidate of the lookUp search, an eye
-        # rotated about local Z, negative): lookDown then scored its true axis against eyes already looking up and
-        # wrote lookUp's axis (18 of the 68 appearance.json files under output/ on 2026-12-13). Diagnostics
-        # only: the expression checks run after the items are built and nothing of the geometry depends on them.
-        ia.pose.reset(rig)
-        bpy.context.view_layer.update()
-        t0 = [(rig.matrix_world @ rig.pose.bones[b].tail).copy() for b in bones]
-        best = None
-        # Y is a bone's own axis (roll): it does not move the tail. The score is the cosine between the tail's
-        # displacement and the wanted direction.
-        for ax in 'XZ':
-            for sgn in (1, -1):
-                ia.pose.reset(rig)
-                for b in bones:
-                    rotate(b, ax, deg * sgn)
-                bpy.context.view_layer.update()
-                score = 0.0
-                for b, t in zip(bones, t0):
-                    dv = (rig.matrix_world @ rig.pose.bones[b].tail) - t
-                    score += dv.dot(w) / dv.length if dv.length > 1e-7 else -1.0
-                if best is None or score > best[2]:
-                    best = (ax, sgn, score)
-        ia.pose.reset(rig)
-        bpy.context.view_layer.update()
-        return best[0], best[1]
-
-    def rotate(bone, axis, deg):
-        pb = rig.pose.bones[bone]
-        pb.rotation_mode = 'XYZ'
-        e = Euler((0, 0, 0))
-        e['XYZ'.index(axis)] = math.radians(deg)
-        pb.rotation_euler = e
 
     ia.pose.reset(rig)
     neutral = measure()
@@ -1202,11 +1582,11 @@ def expression_checks(rig, body, bfaces, proxies):
     if 'jaw' in rig.pose.bones:
         # opening: the chin swings down and back (the character faces -Y)
         tail0 = rig.matrix_world @ rig.pose.bones['jaw'].tail
-        jax, jsg = axis_for(['jaw'], (0, 0.5, -1))
+        jax, jsg = axis_for(rig, ['jaw'], (0, 0.5, -1))
         out['jawAxis'] = f'{"+" if jsg > 0 else "-"}{jax}'
         for deg in (8, 15, 22):
             ia.pose.reset(rig)
-            rotate('jaw', jax, deg * jsg)
+            rotate_bone(rig, 'jaw', jax, deg * jsg)
             bpy.context.view_layer.update()
             dv = (rig.matrix_world @ rig.pose.bones['jaw'].tail) - tail0
             out[f'jawOpen{deg}'] = {**measure(), 'chinMoveMm': [round(x * 1000, 1) for x in dv]}
@@ -1214,10 +1594,10 @@ def expression_checks(rig, body, bfaces, proxies):
     if eyes:
         # the character's left is +X; up is +Z
         for name, want, deg in (('lookLeft', (1, 0, 0), 20), ('lookRight', (-1, 0, 0), 20), ('lookUp', (0, 0, 1), 15), ('lookDown', (0, 0, -1), 15)):
-            ax, sg = axis_for(eyes, want)
+            ax, sg = axis_for(rig, eyes, want)
             ia.pose.reset(rig)
             for b in eyes:
-                rotate(b, ax, deg * sg)
+                rotate_bone(rig, b, ax, deg * sg)
             out[name] = {**measure(), 'axis': f'{"+" if sg > 0 else "-"}{ax}'}
     ia.pose.reset(rig)
     bpy.context.view_layer.update()
@@ -1329,6 +1709,16 @@ def main():
             corrections['bite'] = correct_bite(proxies, rig, corr)
         if 'tongue' in proxies and 'teeth' in proxies:
             corrections['tongue'] = correct_tongue(proxies, corr)
+        if 'teeth' in proxies:
+            corrections['mouthPocket'] = correct_mouth_pocket(body, proxies, rig, corr)
+        # the lid follow before anything is posed: drivers, which every pose reset leaves in place, so the lining sweep
+        # and the expression checks below and every later consumer of the dressed.blend carry it
+        corrections['lidFollow'], lids = lid_follow(rig, corr, proxies)
+        if lids and 'eyebrows' in proxies:
+            corrections['browSkin'] = correct_brow_skin(body, proxies, lids, corr)
+        if 'eyes' in proxies:
+            corrections['lidLining'] = correct_lid_lining(body, proxies, rig, corr)
+        corrections['lidFollowMeasured'] = measure_lid_follow(rig)
         bpy.context.view_layer.update()
     brown_fix = bool(corr) and 'eyes' in proxies and req.get('eyes', 'brown') == 'brown'
     brown_path = None
@@ -1712,10 +2102,6 @@ def main():
         ia.pose.reset(rig)
         bpy.context.view_layer.update()
 
-    # the lid follow last: identity_asset's pose.reset (used by every pose and check above) removes all constraints
-    if corr:
-        corrections['lidFollow'] = lid_follow(rig, corr, proxies)
-        corrections['lidFollowMeasured'] = measure_lid_follow(rig)
     glb = os.path.join(out_dir, 'dressed.glb')
     if req.get('exportGlb', True):
         for o in list(scene.objects):
@@ -1733,7 +2119,7 @@ def main():
 
     doc = {
         'stage': 'appearance', 'version': APPEARANCE_VERSION, 'blender': bpy.app.version_string, 'requestHash': req.get('requestHash'),
-        'id': req.get('id'), 'body': {'geometryHash': ghash, 'generatorVersion': bg.GENERATOR_VERSION, 'unchanged': True},
+        'id': req.get('id'), 'body': {'geometryHash': ghash, 'generatorVersion': bg.GENERATOR_VERSION, 'unchanged': not corrections.get('lidLining', {}).get('bodyVerticesMoved')},
         'items': report, 'poses': poses, 'equipment': equipment, 'hairGarment': hair_garment, 'wear': wear, 'expressions': expressions, 'sockets': sockets, 'iris': iris, 'skin': req.get('skin'), 'files': files, 'viewPose': 'present: P0 of generator ' + bg.GENERATOR_VERSION + ' (upper arms out ' + format(bg.P0_ARM_ABDUCTION_DEG, 'g') + ' deg; decision D2: every sheet names its pose)', 'tints': [v[1] for v in TINTS.values()], 'surfaces': {k: v['preset'] for k, v in req.get('surfaces', {}).items()},
         'glbBytes': os.path.getsize(glb) if os.path.exists(glb) else None,
         **({'corrections': corrections} if corr else {}),
