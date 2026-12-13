@@ -12,7 +12,8 @@ renderer integration is Part VI. Engine page: [engines/character-detail.md](../e
   dynamics times.
 - Decision records: [adr/README.md](adr/README.md) (ADR-029 boundary, ADR-030 visibility and LOD, ADR-031 face, eye,
   oral and rig checks, ADR-032 hair system, ADR-033 cover optics and iris).
-- Hair system: `src/engines/character-detail/hair/` (scalp, colliders, groom, representations, dynamics), the
+- Hair system: `src/engines/character-detail/hair/` (scalp, colliders, groom, representations, dynamics, torso,
+  measures, pipeline, render calibration), the
   checkpointed timeline (`timeline.ts`) and secondary dynamics (`secondary.ts`). Approximate dynamics, labelled
   `APPROXIMATION_LABEL` in every result; not a physical hair simulation.
 - H1 and the safe boundary that keeps corrective deformation out of this engine's inputs:
@@ -42,8 +43,10 @@ npm run detail -- iris                                          # iris colour of
 npm run detail -- optics                                        # transmission of the cover presets
 npm run detail -- bench                                         # planning time, cache, determinism
 npm run detail -- scalp-fixture output/_detail/head/e2e-01.json <out.json> e2e-01   # hair tests' scalp fixture
+npm run detail -- hair-body|hair-export|hair-plan|hair-colour|hair-sequence …   # hair validation pipeline (src/cli/detail-hair.ts)
 ```
 
-Every command reads and prints; `head-export` and `views` write under `output/` and need a run mode, `fixture`,
+Every command reads and prints; `head-export`, `views` and the writing `hair-*` commands write under `output/` and need
+a run mode, `fixture`,
 `scalp-fixture`, `check --write` and `bench --write` write the file they are given. None touches a production, a character's files or
 a renderer's production path.

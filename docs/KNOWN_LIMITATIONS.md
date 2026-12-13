@@ -205,6 +205,26 @@ unchanged). Documentation: [deformation/README.md](deformation/README.md).
 - **Results do not survive the container.** Rig exports and results live under `output/`; the tests on real rig
   exports are SKIPPED without them (as in CI).
 
+## Character detail (Stage III Part V, validation only)
+
+The `character-detail` engine is opt-in, validation only and disabled by default; no production stage, approved
+project or ARCHIVE 001–003 uses it ([character-detail/README.md](character-detail/README.md); open items with evidence
+in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
+
+- **Approximate hair and secondary dynamics.** Position-based, labelled `APPROXIMATION_LABEL`: no hair–hair contact,
+  no aerodynamics, friction as a position-level rule with one estimated coefficient; only still-head starts were
+  measured for the settled start. A one-frame 60° jolt in a hood at 400 guides gives a 59 % segment length error on
+  one frame. Secondary spring constants are estimates.
+- **No animated hair render.** The dynamics were measured, not watched; only static renders exist. When a hood goes
+  up, long hair jumps about 270 mm in one frame.
+- **Static head export.** Face, eye and oral checks run on a fixed set of jaw and gaze states exported from Blender,
+  not on an animated face; combined (diagonal) gaze is not tested.
+- **Production hair is still the catalogue cards.** The hair system is not used by any production workflow; the
+  L2/hybrid levels of bob, braid, buzz and short stay lighter than L0 at any colour gain.
+- **Face corrections are opt-in only.** The eyeball, lid, bite, tongue, mouth-pocket, hair-jaw-weight, brown-iris and
+  lash faults stay in every character built without `face-eye-oral@1.1.0`; with it, the 65° side close-ups read worse
+  (a dark or reddish band nasal of the iris) and e2e-03 keeps a narrow eye aperture.
+
 ## Motion engine (Stage III Part IV, validation only)
 
 The motion engine is validation only and disabled by default; no production stage, approved project or ARCHIVE
@@ -219,12 +239,17 @@ The motion engine is validation only and disabled by default; no production stag
   drawer, button and lean are foundations without a scenario.
 - **The run is not validated.** The planner and synthesis produce a run, but no test or scenario checks it; a probe
   exceeded the walk's per-frame knee and pelvis bounds ([motion/README.md](motion/README.md) "Limits").
-- **One body end to end.** The reference scenario completes on e2e-01 only; on e2e-02 and e2e-03 it stops at the
-  grasp choice (fingers into the table; cup too wide for the hand), reported as failed ([motion/README.md](motion/README.md)).
+- **Three bodies, one spec.** Since cup scenario 1.1.0 (Stage III Part V rounds B1 and C2) the reference scenario
+  completes 16 of 16 stages on e2e-01, e2e-02 (knee bend) and e2e-03 (`large-diameter` grasp, approach on an 80 mm
+  arc). Only the reference spec was run on e2e-02 and e2e-03. e2e-03 keeps 6 QC warnings after recovery, all in the
+  walk to the table (the gait's foot.L creep, drift 17.8 and 20.1 mm); e2e-02 builds take 23–33 s because of the
+  knee-bend search ([motion/README.md](motion/README.md)).
 - **Deformation on motion is not stable.** Deforming every frame of the reference track with the default correctives
   gives up to 25.9 mm of correction change per frame and changes far larger than the skin's motion at 1/16 and
   1/256 of a frame (inner thighs while walking, a forearm in `recover`): H1 is not solved for animation
-  ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9). Round A wrote an H1 criterion and measured experimental
+  ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9). Part V measured the cause (the default contact corrective
+  is continuous there but its iterated pair search amplifies the skin's motion) and added the experimental
+  `skin-contact` 3.0.0, continuous but far less effective (C10 mirror 337 of 384; §9). Round A wrote an H1 criterion and measured experimental
   stacks (`skin-contact` 4.0.0, `tension-relax` 3.0.0): none passes it; the closest fails one step at the hip crease
   but leaves more intersections than the default ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10). A
   bounded Round C attempt (§10.11) passed the criterion with a smoothed partner normal but left more
@@ -236,9 +261,12 @@ The motion engine is validation only and disabled by default; no production stag
 - **The default contact corrective can move the head.** `skin-contact` 2.0.0 (the default) has no head rule: it
   moves the vertices of every new intersecting pair whatever their body part. A forearm pressed 5 mm into the head
   moves head vertices by 7.7 mm on a test fixture; on the C10 poses it happens on one of 96 (bench-05 `reach`, 1.85 mm
-  at the base of the neck); on the motion tracks 0 mm. `tension-relax`, `skin-contact` 3.0.0 and 4.x never move the
-  head (tested), nor does the opt-in `skin-contact` 2.1.0 (2.0.0 with the head pinned, bit-identical to 2.0.0 elsewhere;
-  not the default: making it the default is an owner decision). Part V's appearance work reads no corrected positions,
+  at the base of the neck); on the motion tracks 0 mm. `skin-contact` 3.0.0 and 4.x never move the head (tested on a
+  forearm-into-head fixture), nor does the opt-in `skin-contact` 2.1.0 (2.0.0 with the head pinned; on the C10 poses
+  bit-identical to 2.0.0 on every pose where 2.0.0 leaves the head alone, 95 of 96; not the default: making it the
+  default is an owner decision). `tension-relax` moves only the vertices of its `bones` option (hip and lower spine by
+  default), so it moves no head vertex unless a caller adds head bones; the head fixture does not test that.
+  The test of 2.1.0 does not cover its spread-zeroing half (the half that matters on bench-05 `reach`). Part V's appearance work reads no corrected positions,
   so it is not affected ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10.13).
 - **Skeleton only.** The tracks and contact sheets are skeletons; skinned, deformed and dressed bodies driven by a
   track are renderer integration (Part VI).

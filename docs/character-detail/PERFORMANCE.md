@@ -75,13 +75,18 @@ collision pass; a level includes building its children and resolving their colli
 | long in the helmet | 743 | 1171 | — | — | — | — | 39 523 | — |
 | afro in the helmet | 761 | 1478 | — | — | — | — | 74 788 | — |
 
-L3 triangle counts are those of envelope 1.2.0 (budget `ENVELOPE_MAX_TRIANGLES` = 6840). Every level rebuilds L0
+L3 triangle counts are those of envelope 1.2.0 (budget `ENVELOPE_MAX_TRIANGLES` = 6840); representations 1.3.0 was not
+re-counted here. Every level rebuilds L0
 from the guides; a caller that draws several levels of one groom can pass the L0 it has (`buildEnvelope(inp, l0)`,
 `buildHybrid(inp, l0)`).
 
 **Dynamics** (`tests/character-detail-dynamics.test.ts`, rig fixture walk): 400 guides × 12 points, 2 substeps, 3
 iterations: 16 ms per frame; checkpoints every 12 frames, 230 400 bytes each (positions and previous positions,
-float64). 100 guides × 24 points with the measures of the test: 6.9–7.7 ms per frame. Offline numbers, not a
+float64). 100 guides × 24 points with the measures of the test: 6.9–7.7 ms per frame. *These are hair dynamics 1.2.0
+measurements.* For 1.3.0 (one interleaved pass, 12 alternations) the round C2 implementer measured 4.1–6.5 ms per frame
+for the same 400-guide walk (1.2.0 behaviour in the same run: 12.5–15.5 ms) on a shared 4-vCPU machine at load 4–13,
+and the settled-start pre-roll, once per sequence: 9–40 frames, 0.05–4.4 s per case at 400 guides (36 still-head
+cases with no item, a helmet or a hood: 32.5 s in total). Not re-measured for this document. Offline numbers, not a
 real-time claim.
 
 **Determinism.** The same spec gives bit-identical guides and children; frame evaluation on the checkpointed

@@ -10,22 +10,78 @@ Validation only: the new `character-detail` engine defaults to `disabled`, `prod
 production render, approved project, production hair or skinning default changes; LBS stays the default, DQS and
 joint volume are not enabled. No new dependency, model or downloaded asset.
 
-- New engine `character-detail` 0.2.0 (contract 2.1.0), `src/engines/character-detail/`: canonical regions and
+- New engine `character-detail` 0.3.0 (contract 2.2.0, additive; 0.2.0 / 2.1.0 at the first Part V commit),
+  `src/engines/character-detail/`: canonical regions and
   coverage by worn items, per-component visibility (helmet, visor, hood, mouth), a render/simulation dependency
   graph, a whole-shot LOD schedule, content-keyed caches and shot plans (ADR-029, ADR-030); face, eye and oral checks
   on head geometry exported from Blender per jaw/gaze state, rig contracts (ADR-031); cover optics and iris
   measurement (ADR-033); a hair system (scalp, groom, strands/clumps/cards/envelope/hybrid with an underlayer,
   solids-win colliders, helmet and hood containers, approximate guide dynamics on a checkpointed timeline) and
   approximate secondary dynamics (ADR-032). CLI `npm run detail`. Documentation: docs/character-detail/,
-  docs/engines/character-detail.md.
-- Deformation engine 0.3.0 (contract 1.2.0, additive): experimental `skin-contact` 3.0.0 (continuous, bounded gain;
-  not default: C10 337 of 384 in the mirror) and probe functions. **H1 is not solved for the default stack**; Part V
-  establishes and tests a safe boundary instead (the detail engine never consumes corrected positions; no corrective
-  moves the head region). docs/deformation/TEMPORAL.md §9, ADR-028. *Rounds F and G (engine version still 0.4.0,
-  contract 1.4.0, additive):* experimental `skin-contact` 4.1.0 and 2.1.0, by version only. The head sentence above
-  was too broad: the default `skin-contact` 2.0.0 has no head rule and moves head vertices on one of 96 C10 poses
-  (1.85 mm); 2.1.0 is 2.0.0 with the head pinned. Part V is unaffected (it reads no corrected positions); the default
-  is unchanged and making 2.1.0 the default is an owner decision. TEMPORAL.md §10.12–10.13.
+  docs/engines/character-detail.md. The 0.3.0 bump changes only the engine's in-memory evaluation cache key
+  (`detailKey`); shot plans are unchanged and no production fingerprint reads this version (engine changelog).
+- Hair dynamics 1.3.0 and secondary dynamics 1.2.0 (Part V rounds A and C2; approximate, labelled
+  `APPROXIMATION_LABEL`, no production consumer). Hair: settled start (a pre-roll at the frame-0 pose until still),
+  root-to-tip interleaved constraints with 12 alternations, approximate contact friction at every contact including the
+  inside of a helmet or hood (`CONTACT_FRICTION` 0.3, an estimate), a hood's face opening lets a point leave at its
+  segment length; `friction` > 0 with the 1.2.0 constraint order is refused; `HAIR_DYNAMICS_1_2_BEHAVIOUR` reproduces
+  1.2.0 bit for bit (34 of 34 scenario digests). Every case of {no item, helmet, hood} × {pitch 15°/30°/−20°, roll
+  30°} × {short, long, afro} with a still head moves no guide point more than 0.001 mm a frame from frame 1, at 100
+  and 400 guides; the pre-roll takes 9–40 frames per sequence. Worst segment length error after a one-frame jolt of
+  60° and 10 cm: 0.11 % at 100 guides with no item (1.2.0: 177 %), 2.95 % at 400 guides with no item, and 59 % on one
+  frame in a hood at 400 guides (the wall friction; friction 0 gives 9.6 %). Secondary: accessory chains stay out of
+  the body capsules (frictionless) and start settled. docs/character-detail/adr/ADR-032-hair-system.md (amendment).
+- Hair geometry and validation pipeline (Part V round C1): commands `npm run detail -- hair-body | hair-export |
+  hair-plan | hair-colour | hair-sequence` (`src/cli/detail-hair.ts`, each writing command needs a run mode),
+  `blender/body_export.py` 1.0.0 and `hair/torso.ts` (torso collider), `hair/measures.ts`, `hair/pipeline.ts`;
+  representations 1.3.0 (L3 hairline largest step 4.5–5° → 1.5° for long, bob and short; parting see-through cells
+  1994/1985/881 → 0), groom 1.2.0 (afro front band coverage 0.660 → 0.711), collision 1.1.0 (hood container from the
+  head surface plus clearance: minimum clearance −30.7 → +28.8 mm), per-style colour gains
+  (`HAIR_RENDER_CALIBRATION` 1.0.0, `detail_views.py` 1.5.0: 20 of 28 style/level pairs within ΔE 3 of L0; bob,
+  braid, buzz and short L2 and hybrid stay lighter than L0 at any gain). Afro L3 still reads as a mushroom with a brim.
+- Deformation engine 0.4.0 (contract 1.4.0, additive; 0.3.0 / 1.2.0 at the first Part V commit, 0.4.0 / 1.3.0 in
+  Round A, contract 1.4.0 in Rounds F and G; the version stays 0.4.0 because `configFingerprint` hashes it). Every new
+  corrective is experimental and selected by version only; `DEFAULT_CORRECTIVES` (`tension-relax` 2.0.0 +
+  `skin-contact` 2.0.0) and its output are unchanged, and the default configuration fingerprints are pinned in
+  `tests/deformation-head-boundary.test.ts`.
+  - Part V: H1's cause measured on the motion tracks (`skin-contact` 2.0.0 is continuous there but its iterated pair
+    search amplifies the skin's motion); experimental `skin-contact` 3.0.0 (continuous, bounded gain; C10 mirror 337
+    of 384) and probe functions (docs/deformation/TEMPORAL.md §9, ADR-028).
+  - Round A: a written H1 criterion (`H1_CRITERION`, `h1Step`, `h1StepVerdict`; temporal probes 1.1.0;
+    `npm run deformation -- h1`, `track --output-pairs`), `skin-contact` 4.0.0 (depth behind the partner's skinned
+    surface, three fixed passes) and `tension-relax` 3.0.0 (continuous projection count). **No stack measured in
+    Round A passes H1** (TEMPORAL §10.8): the closest, `tension-relax` 3.0.0 + `skin-contact` 4.0.0, fails one of
+    seven probed steps (hip crease) and leaves more intersecting pairs than 2.0.0 on the tracks.
+  - Round C (nothing committed): a smoothed partner normal passed H1 at every probed step but left more intersecting
+    pairs than 2.0.0 on every track (§10.11). Round F committed it as experimental `skin-contact` 4.1.0
+    (`normalSweeps`; 0 sweeps = 4.0.0 bit for bit); a second bounded effectiveness attempt found no stack that passes
+    H1 and is at least as effective as 2.0.0 (§10.12). **H1 stays FAIL for the default stack**; no committed stack
+    passes H1 and is as effective as the default.
+  - Round G (head): the default `skin-contact` 2.0.0 has no head rule and moves head vertices where a limb or the
+    torso intersects them (head fixture 7.73 / 12.59 / 21.26 mm at 5 / 10 / 20 mm overlap; one of 96 C10 poses,
+    1.85 mm; 0 mm on the three measured tracks). Opt-in `skin-contact` 2.1.0 is 2.0.0 with head vertices pinned
+    (head 0 mm on the fixture and on all 96 C10 poses). Part V output is unaffected because the detail engine never
+    reads corrected positions (architecture test, `tests/character-detail-boundary.test.ts`); making 2.1.0 the
+    default is an owner decision (§10.13). The first Part V wording, "no corrective moves the head region", was too
+    broad.
+- Motion (Part V rounds B1 and C2; engine 0.2.0, contract 1.0.0): the cup scenario completes 16 of 16 stages on
+  e2e-01, e2e-02 and e2e-03 (scenario 1.1.0: a knee bend on e2e-02; the character engine's new grasp strategy
+  `large-diameter` 1.0.0 and an approach raised to an 80 mm arc on e2e-03; digits measured as capsules on every
+  stage). Recovery 1.1.0 does not re-lock a foot run whose edge would then slide (on e2e-03 that removed two
+  foot-slide errors). e2e-02: no QC finding before or after recovery. e2e-03: 11 warnings raw, 6 warnings after
+  recovery (all in the walk to the table), no error; the gait's foot.L creep (drift warnings 17.8 and 20.1 mm) stays.
+  e2e-01 tracks are bit-identical; every cup-scenario cache key changes (the recovery version is hashed).
+  docs/motion/README.md.
+- Character engine: opt-in appearance correction profile `face-eye-oral@1.1.0` (`corrections` on an appearance
+  spec; 1.0.0 was never released and is refused): eyeball target 13.0 mm, lid follow by Blender drivers, lid lining
+  kept outside the eye over a gaze sweep, brow follow, bite, mouth pocket, tongue, hair jaw weights, brown iris
+  recolour, lash tint. Without `corrections` the request hash, fingerprints, look-approval key and `dressed.glb` are
+  unchanged (`tests/appearance-corrections.test.ts`; e2e-01 `dressed.glb` byte-identical). With it, e2e-01 and e2e-02
+  have no FAIL or PARTIAL detail check (76 PASS, 1 NOT TESTED, 1 SKIPPED) and e2e-03 keeps two FAILs (narrow eye aperture, as without the profile); the 65° side
+  close-ups read worse than without it (a dark or reddish band nasal of the iris). `head_export.py` 1.3.0;
+  `appearance_gen.py` `axis_for` reads the rest pose. The character engine version stays 2.8.0 because the motion
+  engine's cup-scenario cache key hashes it (docs/engines/character.md).
+  docs/character-system/HEAD_AND_FACE_GENERATION.md.
 - Adversarial review before the commit (three reviewers, three verifiers; 21 findings, 17 confirmed and fixed, 4
   already fixed; ADR-032, Review). Hair: L1 clumps resolved against the head after resampling (render data
   before: 86 of 74 800 points inside, worst 3.9 mm; after: 0 in the test, the renders were not redone); curl turns from the helix pitch; groom and dynamics content keys from every
@@ -38,9 +94,10 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   teeth; `rig.axes` with nothing compared is NOT TESTED; shot-plan baselines simulate only items worn. Code findings
   got a regression test (those for the earlier-committed code were run against it and fail there); documentation
   findings were corrected in place.
-- Found and recorded, not changed (owner decisions or other stages): the `brown` eye texture is red, oversized
-  eyeballs and lid clearance, teeth/tongue interpenetration, the opaque `glass-visor` preset, visor light transport
-  in Cycles (docs/character-detail/CARRYOVER.md).
+- Found and recorded; production defaults not changed (owner decisions or other stages): the `brown` eye texture
+  is red, oversized eyeballs and lid clearance, teeth/tongue interpenetration (the opt-in `face-eye-oral@1.1.0`
+  profile corrects these on request; without it nothing changes), the opaque `glass-visor` preset, visor light
+  transport in Cycles (docs/character-detail/CARRYOVER.md).
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 

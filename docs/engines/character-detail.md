@@ -39,7 +39,7 @@ workflow uses it. Renderer integration is Stage III Part VI.
 | representations (`hair/representations.ts`) | L0 strands, L1 clumps, L2 cards, L3 envelope, hybrid, underlayer; `hairBudget`, `representationChecks`, `meanColour`, `strandCoverage` |
 | hair measures (`hair/measures.ts`) | direction raster, L3 envelope hairline / see-through / lumpiness, strand coverage by scalp zone and view |
 | hair render pipeline (`hair/pipeline.ts`, `hair/render-calibration.ts`) | bone-local strand and mesh files and render plans for `detail_views.py` (`boneLocalTransform`, `hairRenderPlan`), LOD colour (CIE76), the versioned colour-gain table `HAIR_RENDER_CALIBRATION` and `calibrationStep`; commands `hair-body`, `hair-export`, `hair-plan`, `hair-colour`, `hair-sequence` (`src/cli/detail-hair.ts`) |
-| hair dynamics (`hair/dynamics.ts`) | approximate position-based guide dynamics on the timeline: head frames, body colliders, wind, helmet/hood events, `containedRest` |
+| hair dynamics (`hair/dynamics.ts`) | approximate position-based guide dynamics on the timeline (1.3.0): head frames, body colliders, wind, helmet/hood events, `containedRest`, settled start, contact friction (`CONTACT_FRICTION`), `HAIR_DYNAMICS_1_2_BEHAVIOUR` |
 | timeline (`timeline.ts`) | `CheckpointedSimulation`, `CheckpointStore`, content keys (`sequenceKey`, `inputsDigest`) |
 | secondary (`secondary.ts`) | approximate facial soft tissue, ear and accessory dynamics (`SecondaryDynamics`) |
 
@@ -62,6 +62,19 @@ workflow uses it. Renderer integration is Stage III Part VI.
   representations 1.2.0, hair dynamics 1.2.0), checkpointed timeline 1.0.0, secondary dynamics 1.1.0
   ([ADR-032](../character-detail/adr/ADR-032-hair-system.md)); command `scalp-fixture`; `detail_views.py` 1.4.0 draws
   strands as Cycles hair curves and the mesh levels with calibrated materials.
+- 0.3.0 — contract 2.2.0 (additive; Part V rounds A–C2): hair dynamics 1.3.0 (settled start, interleaved
+  constraints with 12 alternations, contact friction at every contact including helmet and hood walls, a hood's
+  face-opening exit, `HAIR_DYNAMICS_1_2_BEHAVIOUR`, `CONTACT_FRICTION`), secondary dynamics 1.2.0 (accessory chains
+  against body capsules, settled chain start), groom 1.2.0, representations 1.3.0, collision 1.1.0
+  (`hoodContainerFromSurface`, `containerClearance`, `containerMesh`), torso 1.0.0 with `blender/body_export.py` 1.0.0
+  (input `fae.character-detail.body-export/1`), hair measures 1.0.0, hair pipeline 1.0.0, render calibration 1.0.0,
+  `detail_views.py` 1.5.0, `head_export.py` 1.3.0 (lid bones driven by an eye bone count as eye-driven), detail check
+  `face.brow-follow`; commands `hair-body`, `hair-export`, `hair-plan`, `hair-colour`, `hair-sequence`. Why the bump
+  is safe: the manifest version and contract feed only `detailKey` (`cache.ts`), the key of the in-memory evaluation
+  cache that `planShot` uses; no stored file, test pin or production fingerprint contains it. A probe run on
+  2026-12-13 planned three shots (short hair; long hair under a clear visor; afro in a hood) with 0.2.0/2.1.0 and with
+  0.3.0/2.2.0: `planDigest` byte-identical (442 394 bytes of stable JSON), `detailKey` different, as intended.
+  Known open at this version (CARRYOVER.md): the hair dynamics content key does not hash a container's `surface`.
 
 ## Versioning and rollback
 

@@ -5,8 +5,8 @@ quaternion skinning on CPU, a hybrid of the two, a TypeScript mirror of the C10 
 corrective stack (tension relaxation, skin contact, and experimental pose-space correctives interpolated by RBF) with
 per-corrective diagnostics, out-of-range detection, deformation fingerprints, a result store and the deformation
 output contract. Part IV removed the yes-or-no decisions from the default correctives (`tension-relax` 2.0.0,
-`skin-contact` 2.0.0; on the motion engine's tracks the correction is still not continuous, H1 FAIL for animation,
-[TEMPORAL.md §8.9](../deformation/TEMPORAL.md)), added an opt-in joint-volume corrective and checks that refuse a body the engine was not measured on. Part V measured
+`skin-contact` 2.0.0; on the motion engine's tracks the correction changes far faster than the skin, H1 FAIL for
+animation, [TEMPORAL.md §8.9](../deformation/TEMPORAL.md); Part V measured the cause, §9.1), added an opt-in joint-volume corrective and checks that refuse a body the engine was not measured on. Part V measured
 the cause (the default `skin-contact` is continuous, but its iterated pair search amplifies the skin's motion up to 35×),
 added an experimental volumetric `skin-contact` 3.0.0 without iteration (not the default: C10 337 of 384) and pure
 temporal probes, and set the boundary that keeps corrected positions out of the `character-detail` engine's input
@@ -37,12 +37,12 @@ own output is unchanged and still fails it; the engine's corrected positions are
 | `localBases`, `poseFromBases`, `restBases`, `basisRotation`, `quatLog`, `quatExp`, `setBasisRotation` | forward kinematics in Blender's convention (`fk.ts`) |
 | `fitRbf`, `evalRbf`, `rbfActivations`, `nearestCenterDistance`, `cholesky` | Gaussian RBF (`rbf.ts`) |
 | `tensionRelax2`, `DEFAULT_TENSION_RELAX2`, `neighbourhoodLimits` | corrective `tension-relax` 2.0.0 (default): fixed neighbourhood limits and a mask-weighted projection, no guard rounds |
-| `resolveContacts2`, `DEFAULT_CONTACT2`, `trianglePenetrationDepth` | corrective `skin-contact` 2.0.0 (default): one guard, Gauss-Seidel projection, post-guard; hands ignored |
+| `resolveContacts2`, `DEFAULT_CONTACT2`, `trianglePenetrationDepth`, `CONTACT2_VERSION`, `CONTACT21_VERSION` | corrective `skin-contact` 2.0.0 (default): one guard, Gauss-Seidel projection, post-guard; hands ignored; no head rule. `skin-contact` 2.1.0 (experimental, by version only): the same code with head vertices pinned |
 | `resolveContacts3`, `prepareContact3`, `DEFAULT_CONTACT3`, `CONTACT3_SEGMENTS`, `CONTACT3_VERSION` and types | corrective `skin-contact` 3.0.0, experimental, selected by version only: volumetric segment profiles, a fixed two passes, no find–push iteration |
 | `resolveContacts4`, `prepareContact4`, `surfaceField`, `closestPointOnTriangle`, `contact4Segment`, `DEFAULT_CONTACT4`, `CONTACT4_VERSION`, `DEFAULT_CONTACT41`, `CONTACT41_VERSION`, `CONTACT41_MAX_NORMAL_SWEEPS`, `contact4NormalSweeps` and types | correctives `skin-contact` 4.0.0 and 4.1.0, experimental, selected by version only: depth behind the partner segment's skinned surface, a fixed three passes; 4.1.0 adds `normalSweeps` (smoothed partner normals; 0 gives 4.0.0's bits) ([TEMPORAL.md](../deformation/TEMPORAL.md) §10) |
 | `tensionRelax3`, `DEFAULT_TENSION_RELAX3`, `TENSION_RELAX3_VERSION`, `tensionRelaxCore` | corrective `tension-relax` 3.0.0, experimental: 2.0.0 with a continuous projection count; the shared core 2.0.0 also runs through |
 | `correctiveSpecFromArg` | `id` or `id@version` from a command line to a corrective spec; unknown ids and versions refused |
-| `correctionAt`, `deformTrack`, `bisectStep`, `subStepPath`, `correctionGain`, `vertexDistance`, `maxVertexDelta`, `regionCorrection`, `partMask`, `summariseSteps`, `TEMPORAL_PROBE_VERSION` | temporal probes (`temporal-probe.ts`): pure functions of the poses they are given, no state |
+| `correctionAt`, `deformTrack`, `bisectStep`, `subStepPath`, `correctionGain`, `vertexDistance`, `maxVertexDelta`, `regionCorrection`, `partMask`, `summariseSteps`, `TEMPORAL_PROBE_VERSION`, `H1_CRITERION`, `h1Step`, `h1StepVerdict` | temporal probes (`temporal-probe.ts`): pure functions of the poses they are given, no state |
 | `tensionRelax`, `DEFAULT_TENSION_RELAX`, `resolveContacts`, `DEFAULT_CONTACT` | the 1.0.0 correctives, kept selectable by version for comparison ([TEMPORAL.md](../deformation/TEMPORAL.md)) |
 | `jointVolume`, `DEFAULT_JOINT_VOLUME`, `JOINT_REGIONS`, `volumeAbout`, `jointPatchData`, `vertexNormals` | corrective `joint-volume` 1.0.0, opt-in: restores the volume lost about a joint centre (shoulder, elbow, wrist, fingers, knee) |
 | `bodySupport`, `unsupportedReason`, `bodyMeasures`, `hierarchyProblems`, `MEASURED_BODY_RANGE`, `assertSupported` | support checks (`support.ts`): rig identity, hierarchy and the measured body range; an unsupported body is refused, never silently corrected |

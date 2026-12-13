@@ -28,28 +28,28 @@ collision with equipment (a helmet clipped them) and no motion.
 - **Scalp** (`hair/scalp.ts`): the head-weighted skin of a head export above a hairline built from measured landmarks
   (brows, chin, ears) and stated rules (facial thirds, nape near the lobes), judged against anthropometric ranges and
   the MakeHuman card roots; an analytic ellipsoid fallback.
-- **Groom** (`hair/groom.ts` 1.1.0): Poisson-disk roots, a per-style direction field (whorl, parted, tie, radial),
+- **Groom** (`hair/groom.ts` 1.1.0 *(as decided at the first Part V commit; superseded in part, see the amendment)*): Poisson-disk roots, a per-style direction field (whorl, parted, tie, radial),
   droop, curl, length jitter, braids; children interpolated from three guides and clumped. `RENDER_CHILDREN = 64`
   per guide in every style preset (enough strands to cover the scalp: coverage ≥ 2 except the buzz cut, which relies
   on the underlayer). Two grooming rules found in the renders: the parting ends at the crown (the 1.0.0 flow parted
   the back of the head down to the nape) and strands that land on the body continue down its front or back
   (`RESTING`; without it long hair slid frictionlessly along the shoulder slope and spread like a sheet). RESTING is a
   grooming rule, not friction physics.
-- **Representations** (`hair/representations.ts` 1.2.0): L0 strands, L1 clumps (same projected strand area), L2 cards,
+- **Representations** (`hair/representations.ts` 1.2.0 *(as decided at the first Part V commit; superseded in part, see the amendment)*): L0 strands, L1 clumps (same projected strand area), L2 cards,
   L3 envelope, hybrid (cards + every 8th guide); an underlayer (the scalp just above the skin, transparent at the
   hairline) under L0–L2 and the hybrid, because strands at their real width cannot cover the scalp with the counts a
   renderer can afford. L3 is the envelope of the L0 points on an azimuth × elevation grid, closed, with stray groups
   dropped, a pole cap and an edge that fades and closes towards the head (the 1.0.0 shell lost every hanging length;
   the first envelope had holes at the crown, a stair-stepped hairline and an open brim on the afro). Tints are
   normalised so the mean colour is the same at every level.
-- **Colliders and containers** (`hair/collision.ts`): solids (radial head surface from the skin, neck capsule,
+- **Colliders and containers** (`hair/collision.ts` *(as decided at the first Part V commit; superseded in part, see the amendment)*): solids (radial head surface from the skin, neck capsule,
   shoulder capsules from the rig, or any radial surface such as a torso ray-cast from the dressed body) and containers
   (helmet fitted to the inner wall of the exported shell, hood = head ellipsoid grown by a clearance, open at the face
   and below the collar). **Solids win**: every projection pass ends with the solids, so where a container cannot be
   satisfied without entering the head (the hood proxy is tighter than the head in places) the point stays outside the
   container rather than inside the head. Children are projected after interpolation (interpolating contained guides
   left children up to 11 mm inside the head and 7 mm outside a hood).
-- **Dynamics** (`hair/dynamics.ts` 1.2.0): position-based dynamics on the guides in world space, roots pinned to the
+- **Dynamics** (`hair/dynamics.ts` 1.2.0 *(as decided at the first Part V commit; superseded in part, see the amendment)*): position-based dynamics on the guides in world space, roots pinned to the
   head frame, Verlet with damping relative to the head's rigid motion, shape matching towards the rest carried by the
   head, follow-the-leader lengths, collisions, seeded wind, equipment events (contain over `containFrames`, release
   from a deterministic contained rest). A sequence starts in motion: a virtual frame −1 continues the motion of its
@@ -61,13 +61,13 @@ collision with equipment (a helmet clipped them) and no motion.
 - **Timeline** (`timeline.ts`): the state of frame f is always frames 0 … f stepped in order from the initial state;
   checkpoints and a cursor only shorten the run. No hidden state: random access, repeats, resets and other instances
   give bit-identical results; checkpoints are keyed by a content digest of every input.
-- **Secondary dynamics** (`secondary.ts` 1.1.0): bounded damped springs for cheeks/jowls and ears, pendulum chains
+- **Secondary dynamics** (`secondary.ts` 1.1.0 *(as decided at the first Part V commit; superseded in part, see the amendment)*): bounded damped springs for cheeks/jowls and ears, pendulum chains
   for accessories; no neck spring (the neck is skinned and corrected already). Every constant is an estimate. The
   springs are advanced with the exact transition of a damped oscillator (`springTransition`: under-, critically and
   over-damped), stable for every frequency and damping the validator accepts (1.0.0 used explicit Euler, which
   the review showed to diverge); they start at their static equilibrium under the frame-0 gravity, and chains start moving with
   their bone (no first-frame jolt).
-- **Render evaluation** (`blender/detail_views.py` 1.4.0, validation only): strands as Cycles hair curves with the
+- **Render evaluation** (`blender/detail_views.py` 1.4.0, validation only *(as decided at the first Part V commit; superseded in part, see the amendment)*): strands as Cycles hair curves with the
   Principled Hair BSDF (Chiang, colour parametrisation; colour fed as `(colour × tint)^2.5`, because the BSDF maps a
   linear 0.08 to a light blond absorption), cards/envelope/underlayer as meshes at `MESH_HAIR_GAIN × colour`.
 
@@ -90,6 +90,9 @@ Highlights (e2e-01, 400 guides × 64 children):
 
 ## Limitations
 
+*As written at the first Part V commit. Bullets 1, 2, 3, 4, 6 and 7 are superseded in part or whole by the amendment
+below; they are kept as the record of that state.*
+
 - Approximate dynamics: the worst single segment of a long guide is stretched or compressed by up to 15 % in the walk
   (collisions run after the length pass); no hair–hair collision; accessories do not collide with the body.
 - The torso collider of the renders is ray-cast from a body dump made by a scratch script, not by the engine; the
@@ -105,6 +108,57 @@ Highlights (e2e-01, 400 guides × 64 children):
 - At three-quarter distance the L3 envelope shows a stair-stepped hairline (its 72 × 48 cells); at far distance only
   the parting notch of long hair remains visible.
 - Ponytail/braid ties are rules; no tie object or elastic is modelled.
+
+## Amendment (Part V rounds A–C2)
+
+What later rounds changed, described at the code of commit e5c6074. Hair modules are still being changed after that
+commit; their later versions are not described here.
+
+- **Dynamics 1.3.0.** Constraints run point by point from root to tip (`constraints: 'interleaved'`): the segment
+  length, then the colliders, then up to `alternations` (12) rounds of the length restored in the contact's tangent
+  plane and the colliders again, so the colliders act last. Contact friction (`friction`, `CONTACT_FRICTION` 0.3, an
+  estimate) acts at every contact, including the inside of a helmet or hood: once per substep the point's start
+  position, carried by the surface, is re-solved, and the point sticks there or keeps all but friction × push-out
+  depth of its move. A point behind a hood's face-opening plane leaves through the opening at its segment length where
+  that is nearer than the wall. Settled start (`start: 'settled'`, default): a pre-roll at the frame-0 pose held still
+  until no point moves more than `settleTolerance` over a frame and over its last substep (9–40 frames per sequence).
+  `HAIR_DYNAMICS_1_2_BEHAVIOUR` (groomed start, lengths then collisions, three passes, friction 0) reproduces 1.2.0 bit
+  for bit. Still approximate: no hair–hair contact, no aerodynamics, the friction is a position-level rule, not a
+  friction law; every result carries `APPROXIMATION_LABEL`.
+- **Measured (1.3.0 defaults).** Worst single guide segment error: ≤ 1e-9 in the walk, run, head turn, jolt and wind
+  tests (1.2.0: 15 % in the walk, long hair); after a one-frame jolt of 60° and 10 cm, 0.11 % at 100 guides with no
+  item (1.2.0: 177 %), 2.95 % at 400 guides with no item and 59 % on one frame in a hood at 400 guides (the wall
+  friction; friction 0 gives 9.6 %; round C3 verification); 0.04 % while a helmet goes onto an afro; 0.1 % for short
+  hair wedged between hood, head and neck at 400 guides. With a still head, every case of {no item, helmet, hood} ×
+  {pitch 15°, 30°, −20°, roll 30°} × {short, long, afro} moves no guide point more than 0.001 mm a frame from frame 1,
+  at 100 and at 400 guides (1.2.0: long hair up to 7.8 mm a frame at 30° pitch). The settled state is path-dependent:
+  `settleDamping` 0.1/0.6/1 instead of 0.3 moves it by up to 3.7 mm with no item, 3.9 mm in a helmet and 12.1 mm in
+  a hood; `friction` 0 instead of 0.3 by up to 2.3 / 7.0 / 12.4 mm, and with `friction` 0 long hair in a hood does not
+  come to rest. Only these still-head cases were measured. `RESTING` stays a grooming rule: friction does not move
+  groomed hair on an upright still body; it slows how motion slides hair away from there.
+- **Secondary dynamics 1.2.0.** Accessory chains stay out of the sequence's body capsules (chest, neck, shoulders),
+  frictionless, and start settled. Spring constants are estimates.
+- **Groom 1.2.0** (afro front hairline: front band coverage seen from the front 0.660 → 0.711). **Representations
+  1.3.0**: the L3 edge from a blurred occupancy field; hairline largest step 1.5° (long, bob, short) and 0.5° (others),
+  parting see-through cells 0 (1.2.0: 1994/1985/881 for long/bob/short); the side step grew (up to 17.5° on afro)
+  because the envelope follows the scalp outline; afro L3 still reads as a mushroom with a brim.
+- **Collision 1.1.0.** `hoodContainerFromSurface`: the hood container is the head's radial surface plus clearance
+  (minimum +28.8 mm on the long groom against the 30 mm target; the ellipsoid proxy, kept as `hoodContainer`, was at
+  −30.7 mm). A radial container's surface normal is its own surface's. The dynamics content key does not yet hash a
+  container's `surface` (latent; CARRYOVER.md).
+- **Torso.** `blender/body_export.py` 1.0.0 and `hair/torso.ts` give the torso collider (`npm run detail --
+  hair-body`), replacing the scratch dump; it is not part of the head export.
+- **Render evaluation.** `detail_views.py` 1.5.0 with per-style, per-level gains and specular tint
+  (`HAIR_RENDER_CALIBRATION` 1.0.0, `hair/render-calibration.ts`) instead of one `MESH_HAIR_GAIN`: 20 of 28
+  style/level pairs within ΔE 3 of L0; bob, braid, buzz and short L2 and hybrid stay lighter than L0 at any gain (skin
+  shows through the cards). The committed pipeline (`npm run detail -- hair-export | hair-plan | hair-colour |
+  hair-sequence`) replaces the scratch scripts.
+- **Still open.** No animated hair render (static renders only); production hair stays the catalogue cards; the hood
+  is still not a garment's own inner surface; when a hood goes up, long hair jumps about 270 mm in one frame.
+
+Evidence: `tests/character-detail-dynamics.test.ts`, `tests/character-detail-secondary.test.ts`,
+`tests/character-detail-hair-surfaces.test.ts`, `tests/character-detail-hair-pipeline.test.ts`; register rows in
+[CARRYOVER.md](../CARRYOVER.md).
 
 ## Review
 
