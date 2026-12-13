@@ -70,7 +70,10 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   stage). Recovery 1.1.0 does not re-lock a foot run whose edge would then slide (on e2e-03 that removed two
   foot-slide errors). e2e-02: no QC finding before or after recovery. e2e-03: 11 warnings raw, 6 warnings after
   recovery (all in the walk to the table), no error; the gait's foot.L creep (drift warnings 17.8 and 20.1 mm) stays.
-  e2e-01 tracks are bit-identical; every cup-scenario cache key changes (the recovery version is hashed).
+  e2e-01 tracks are bit-identical; every cup-scenario cache key changes (the recovery version is hashed). Round H:
+  recovery 1.2.0 keeps a re-locked run whose edge step slides only when, over the frames it changes, it removes more
+  slide than it adds (by more than the recovery guard) and the worst slide falls (new synthetic test; e2e-01/e2e-02
+  tracks and the e2e-03 recovered QC unchanged); the capsule test now uses its own box distance.
   docs/motion/README.md.
 - Character engine: opt-in appearance correction profile `face-eye-oral@1.1.0` (`corrections` on an appearance
   spec; 1.0.0 was never released and is refused): eyeball target 13.0 mm, lid follow by Blender drivers, lid lining
@@ -78,7 +81,11 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   recolour, lash tint. Without `corrections` the request hash, fingerprints, look-approval key and `dressed.glb` are
   unchanged (`tests/appearance-corrections.test.ts`; e2e-01 `dressed.glb` byte-identical). With it, e2e-01 and e2e-02
   have no FAIL or PARTIAL detail check (76 PASS, 1 NOT TESTED, 1 SKIPPED) and e2e-03 keeps two FAILs (narrow eye aperture, as without the profile); the 65° side
-  close-ups read worse than without it (a dark or reddish band nasal of the iris). `head_export.py` 1.3.0;
+  close-ups read worse than without it (a dark or reddish band nasal of the iris). Round H adds the opt-in
+  `face-eye-oral@1.2.0` (1.1.0 unchanged): lashes take the bone weights of the nearest skin vertex (lash specks above
+  the lifted lid in side up-gaze gone) and down-gaze lid follow 0.5 upper / 0.4 lower (side down-gaze slightly wider,
+  still narrow); detail statuses on e2e-01 and e2e-02 identical to 1.1.0; the nasal band is NOT fixed (a procedural
+  caruncle was tried and dropped). `head_export.py` 1.3.0;
   `appearance_gen.py` `axis_for` reads the rest pose. The character engine version stays 2.8.0 because the motion
   engine's cup-scenario cache key hashes it (docs/engines/character.md).
   docs/character-system/HEAD_AND_FACE_GENERATION.md.
