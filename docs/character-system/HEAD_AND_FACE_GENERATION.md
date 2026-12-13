@@ -139,7 +139,7 @@ barycentric displacement of their reference vertices gave 8–116 new eye-to-lid
 The proxies are skinned to the rig, exported in `body.glb`, and in the proxy hash of the result. The eyes are
 textured (brown iris); brows and lashes use alpha textures. Teeth and tongue have plain materials.
 
-## Face, eye and oral corrections (opt-in, `face-eye-oral@1.1.0`, `face-eye-oral@1.2.0`, `face-eye-oral@1.3.0`)
+## Face, eye and oral corrections (opt-in, `face-eye-oral@1.1.0` to `face-eye-oral@1.4.0`)
 
 The character-detail checks (docs/engines/character-detail.md) found faults in the fitted MakeHuman proxies of every
 e2e character:
@@ -234,6 +234,67 @@ Measured on renders (480 × 320, 32 samples, same plan as round H; pixels whose 
   further).
 - The slot is a second material on the body (`fae_skin_socket`); the GLB carries it as a second primitive. Not checked
   in Three.js. e2e-03 was not rebuilt with 1.3.0.
+
+**1.4.0: the nasal socket lining pulled toward the eye (round M).** 1.3.0 left the lining where MakeHuman put it, 2–4
+mm off the 13 mm eye, so the 65° side views still showed a recess between iris and inner corner.
+`face-eye-oral@1.4.0` is 1.3.0 plus `socketPull`; 1.1.0, 1.2.0 and 1.3.0 are unchanged (request hashes pinned in
+`tests/appearance-corrections.test.ts`, 1.3.0 `7cd56b04b4d202a6` as computed on fdbcf98).
+
+| Fault (1.3.0, side views) | Correction (1.4.0) | Parameters |
+|---|---|---|
+| Recess between iris and inner corner (the nasal lining 2–4 mm off the eye) | `socket_pull` in `appearance_gen.py`, after the lid lining. The lining is socketSkin's selection (faces within 5 mm of the outer shell's sphere, normal toward its centre). Each lining vertex is weighted by its azimuth about the gaze: 1 within 45° of the direction toward the midline, smoothstep to 0 at 90°, so the upper and lower lid lining is left alone. It moves at rest toward the eyeball's centre until 0.6 mm off the eyeball sphere (at most 3.5 mm). The lid margin (lining vertices on a face that is not lining) and all other skin stay put; the lining blends in over 1.5 mm behind the margin (smoothstep), so the aperture and the inner corner do not move. Gate: the rig is posed through the lid-lining sweep (19 poses), and every skin triangle with a moved corner is sampled as the lining sweep samples it, against both eye shells. A triangle that comes nearer than 0.25 mm (or nearer than before the pull, where it already was) scales its moved corners' pull by 0.6, at most 6 rounds; what still fails keeps no pull. | `socketPull` reach 5 mm, facing cos 0.85, nasal 45°/90°, target 0.6 mm, max 3.5 mm, margin blend 1.5 mm, clearance 0.25 mm, backoff 0.6, 6 rounds |
+
+Two drafts were dropped on the way.
+
+- The first gate measured only against the transparent cover. It passed its own sweep, but the detail check's
+  `eyes.lookLeft` / `eyes.lookRight` went PARTIAL on e2e-01: 3 new eye–skin triangle pairs, between the eyeball and
+  the pulled lining at yaw 20°. The gate now measures against both shells.
+- The second draft let the skin within 1.5 mm of the pulled lining follow, the lid margin included. On e2e-01 the inner
+  corner then read as a softer, lighter fold in front views (about 500 px changed, mean sRGB 103/77/66 → 140/103/87).
+  But the aperture got 0.3 mm shorter at its nasal end on both heads (e2e-01 22.56 → 22.26 mm, provisional minimum 22),
+  and on e2e-02 `face.distance.intercanthal` went from 44.41 to 46.41 mm, a FAIL (provisional 23–45). The margin now
+  stays put.
+
+Measured (e2e-01 and e2e-02, same render plan as rounds H and I; nasal gap = distance off the 13.0 mm eyeball sphere
+of the lining vertices within 45° of the nasal direction, at rest, min / median / max):
+
+- **Geometry.** e2e-01: 318 lining vertices per eye, 48 on the margin, 138 pulled, 150 reduced by the gate (3 rounds,
+  none refused), 276 body vertices moved, at most 2.42 mm; nasal gap (83 vertices per eye) 0.6 / 2.34 / 3.08 →
+  0.6 / 1.3 / 2.0 mm. e2e-02: 308 lining vertices, 42 on the margin, 133 pulled, 152 reduced (2 rounds), 266 moved, at
+  most 3.45 mm; nasal gap (82 vertices) 1.28 / 3.13 / 4.03 → 0.6 / 1.64 / 3.99 mm (the 3.99 is next to the margin,
+  where the blend leaves the lining where it was). The smallest swept distance of a gated skin triangle to the eye is
+  0.18 mm (e2e-01) and 0.19 mm (e2e-02) before and after: the pull adds nothing below it.
+- **Detail check** (head export, then `npm run detail -- check`): on both heads every status is the same as with 1.3.0
+  (e2e-01 77 PASS, e2e-02 76 PASS, each with 1 NOT TESTED and 1 SKIPPED; no FAIL or PARTIAL). eyes.lid-clearance
+  0.81 / 0.82 mm, eyes.lid-visible 0 px, aperture 22.56 / 24.11 mm, intercanthal 40.43 / 44.41 mm and the lookDown
+  lid clearance (0.9 / 1.02 mm) are unchanged. The only changed lines are approximate region label counts
+  (`face.regions`: 6 / 4 vertices move from scalp to unassigned) and the skin vertex counts of `rig.scope.look*`
+  (1–2 fewer vertices moving). e2e-02's appearance build gate fails the same 14 garment pokeThrough/layer checks as
+  with 1.3.0.
+- **Renders** (front and 65° side, neutral / lookUp / lookDown, against the 1.3.0 builds; changed pixels = more than
+  24/765 sRGB difference, mean sRGB of those pixels before → after). e2e-01: front 338 / 361 / 278 px, side 302 / 417 /
+  266 px; side neutral 105/63/47 → 124/79/60, side lookUp 80/46/33 → 104/63/45, side lookDown 107/64/47 → 129/82/62.
+  e2e-02: front 151 / 72 / 222 px, side 423 / 540 / 356 px; side neutral 35/19/14 → 56/31/24, side lookUp 30/16/12 →
+  52/29/21, side lookDown 48/30/23 → 68/43/35. Looked at at 2–3× crop: on e2e-02 the black crevice between iris and
+  recess wall in the side views is mostly filled with dark-brown skin (clearest in lookUp); on e2e-01 the recess reads
+  a little lighter and narrower next to the globe. At contact-sheet scale both heads look practically the same as
+  with 1.3.0. The recess is shallower, not closed; the inner corner and the front views are essentially unchanged.
+- **Front lookUp line.** The thin dark jagged line along the inner part of the lifted upper lid (round I, not
+  investigated then) was ray-cast on e2e-01's front lookUp render (a Blender scene ray cast from the camera through every
+  dark pixel in the lid box): the line's pixels that were listed (rows 111–112 of the crop, about 60 px) all hit
+  `Gen_eyelashes`, the roots of the lash proxy along the lifted margin, not skin and not a gap to the eye. The other dark pixels in the box are the lashes themselves, the iris and
+  pupil seen through the cover, and 53 px of the socket slot seen through the cornea. Not changed in 1.4.0.
+- **Three.js.** A body GLB whose mesh has a second primitive with the `fae_skin_socket` material loads as two
+  SkinnedMeshes on the same skeleton, and `convertAppearanceMaterials` gives both the skin preset (roughness,
+  metalness, specular, double-sided) while the socket primitive keeps its own base colour
+  (`tests/appearance-socket-primitive.test.ts`, an in-memory GLB; no code change was needed). e2e-03 was not rebuilt
+  with 1.4.0.
+
+**What the pull does not change.** The recess in the side views is the lining seen through the aperture past the
+eyeball's edge. Its width on screen is set by where the inner corner of the lids sits relative to the eye. The pull
+brings the lining nearer the eye, so the recess reads shallower and lighter, but the corner itself stays where it
+is. Vertices near the cornea's path in nasal gaze are held back by the gate; these are the ones that stay 1–2.6 mm
+off. Closing the recess further needs a remodelled inner corner (caruncle and plica) that moves with the gaze.
 
 **Sources and estimates.**
 

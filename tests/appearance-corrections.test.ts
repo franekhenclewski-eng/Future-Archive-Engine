@@ -186,6 +186,7 @@ describe('appearance_gen.py applies the profile (source contract)', () => {
       'correct_mouth_pocket(',
       'lid_follow(',
       'correct_brow_skin(',
+      'socket_pull(',
       'measure_lid_follow(',
       'brown_eye_image(',
       'zero_hair_jaw(',
@@ -322,5 +323,76 @@ describe('face-eye-oral@1.3.0: the socket lining coloured from the skin, 1.1.0 a
     expect(fn).toMatch(/materials\[0\]\.node_tree\.nodes/);
     expect(fn).toMatch(/np\.median/);
     expect(pyFunction(GEN, 'socket_material')).toMatch(/materials\[0\]\.copy\(\)/);
+  });
+});
+
+/**
+ * face-eye-oral@1.4.0 (round M): 1.3.0 coloured the socket lining but left it 2–4 mm off the 13 mm eye, so 65° side views
+ * still showed a hollow inner corner. 1.4.0 pulls the nasal lining toward the eye, gated by the lid-lining gaze sweep;
+ * 1.1.0, 1.2.0 and 1.3.0 must stay as released.
+ */
+describe('face-eye-oral@1.4.0: the nasal socket lining pulled toward the eye, older profiles kept', () => {
+  const V13 = FACE_CORRECTIONS['face-eye-oral@1.3.0'];
+  const V14 = FACE_CORRECTIONS['face-eye-oral@1.4.0' as keyof typeof FACE_CORRECTIONS];
+
+  it('1.4.0 is a known profile; 1.1.0, 1.2.0, 1.3.0 and no profile keep their released request hashes', () => {
+    expect(FACE_CORRECTION_PROFILES).toContain('face-eye-oral@1.4.0');
+    expect(V14).toBeDefined();
+    expect(appearanceIssues({ ...LOOK, corrections: 'face-eye-oral@1.4.0' as never })).toEqual([]);
+    // pinned from fdbcf98 (1.1.0–1.3.0 as merged): adding 1.4.0 must not move their characters' requests
+    expect(appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.1.0' }, BODY).requestHash).toBe('ecefa899653d9e49');
+    expect(appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.2.0' }, BODY).requestHash).toBe('c6d2b773bb0e5318');
+    expect(appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.3.0' }, BODY).requestHash).toBe('7cd56b04b4d202a6');
+    expect(appearanceRequest(LOOK, BODY).requestHash).toBe('36b6e56ea894b332');
+    for (const p of ['face-eye-oral@1.1.0', 'face-eye-oral@1.2.0', 'face-eye-oral@1.3.0'] as const) expect(FACE_CORRECTIONS[p].socketPull, p).toBeUndefined();
+    expect(appearanceRequest({ ...LOOK, corrections: 'face-eye-oral@1.4.0' as never }, BODY).requestHash).not.toBe('7cd56b04b4d202a6');
+  });
+
+  it('1.4.0 differs from 1.3.0 only in socketPull, bounded: at most 1 mm off the eye, clear of it beyond the lid lining', () => {
+    const { profile: _a, socketPull, ...rest14 } = V14;
+    const { profile: _b, ...rest13 } = V13;
+    expect(rest14).toEqual(rest13);
+    expect(socketPull).toBeDefined();
+    const p = socketPull!;
+    // the same lining selection as the socket colour
+    expect(p.reachMm).toBe(V13.socketSkin!.reachMm);
+    expect(p.facingCos).toBe(V13.socketSkin!.facingCos);
+    // nasal sector: full weight inside the first angle, none beyond the second (never the upper/lower lid lining at 90°+)
+    expect(p.nasalDeg[0]).toBeGreaterThan(0);
+    expect(p.nasalDeg[0]).toBeLessThan(p.nasalDeg[1]);
+    expect(p.nasalDeg[1]).toBeLessThanOrEqual(90);
+    // the target is at most 1 mm off the eyeball and outside the outer shell (eyeball + outerShell gap) with clearance
+    expect(p.targetMm).toBeLessThanOrEqual(1);
+    expect(p.targetMm).toBeGreaterThan(V13.outerShell.gapMm + p.clearanceMm);
+    // the gate keeps more clearance than the lid lining asks for, so the pull never undoes it
+    expect(p.clearanceMm).toBeGreaterThan(V13.lidLining.clearanceMm);
+    expect(p.maxPullMm).toBeGreaterThan(0);
+    expect(p.maxPullMm).toBeLessThanOrEqual(4);
+    expect(p.falloffMm).toBeGreaterThan(0);
+    expect(p.backoff).toBeGreaterThan(0);
+    expect(p.backoff).toBeLessThan(1);
+    expect(Number.isInteger(p.rounds) && p.rounds >= 1).toBe(true);
+  });
+
+  it('appearance_gen.py pulls the socket only with a profile that asks for it, after the lid lining, over its sweep', () => {
+    expect(GEN).toContain("corr.get('socketPull')");
+    const main = pyFunction(GEN, 'main');
+    const lines = main.split('\n');
+    const at = lines.findIndex((l) => l.includes('socket_pull(') && !/^\s*def /.test(l));
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at - 1]!.trim()).toMatch(/^if corr\.get\('socketPull'\) and 'eyes' in proxies:/);
+    const lining = lines.findIndex((l) => l.includes('correct_lid_lining(') && !/^\s*def /.test(l));
+    const measured = lines.findIndex((l) => l.includes('measure_lid_follow(') && !/^\s*def /.test(l));
+    const colour = lines.findIndex((l) => l.includes('socket_skin(') && !/^\s*def /.test(l));
+    expect(lining).toBeGreaterThan(0);
+    expect(lining).toBeLessThan(at);
+    expect(at).toBeLessThan(measured);
+    // the colour slot selects the lining where the pull left it
+    expect(at).toBeLessThan(colour);
+    const fn = pyFunction(GEN, 'socket_pull');
+    for (const k of Object.keys(V14.socketPull!)) expect(fn, k).toContain(`sp['${k}']`);
+    // the gate poses the rig through the lid lining's sweep
+    expect(fn).toContain("sweep_states(c['lidLining']['sweep'])");
+    expect(fn).toMatch(/pose_eyes\(rig, yaw, pitch\)/);
   });
 });

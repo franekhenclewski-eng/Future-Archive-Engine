@@ -90,7 +90,16 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   MakeHuman skins paint red, gets a second skin material slot whose base colour is the character's own median skin
   texel darkened 15 % (`socketSkin`); geometry unchanged, detail checks on e2e-01 and e2e-02 identical to 1.2.0. On
   e2e-01 the red band is gone and the front lookDown pupil no longer reads red; e2e-02 (dark lining already) is
-  practically unchanged, and the band's width (a recess) remains. `head_export.py` 1.3.0;
+  practically unchanged, and the band's width (a recess) remains. Round M adds the opt-in `face-eye-oral@1.4.0`
+  (1.1.0–1.3.0 unchanged, request hashes pinned): the nasal socket lining is pulled at rest toward the eyeball
+  (`socketPull`, target 0.6 mm off it), gated by the lid-lining gaze sweep against both eye shells, so no pulled
+  triangle comes within 0.25 mm of the eye (or nearer than it already was) in any sweep pose. Nasal gap median e2e-01 2.34 → 1.3 mm, e2e-02 3.13 → 1.64
+  mm; detail check statuses identical to 1.3.0 on both heads (aperture, intercanthal, lid clearance unchanged). In
+  the side views the recess reads shallower and lighter (e2e-02's black crevice is mostly filled) but is not closed;
+  the inner corner does not move. The front lookUp dark line along the lifted lid is the lash proxy's roots (ray
+  cast), not a skin gap; unchanged. The Three.js appearance path loads and
+  converts the body's second (socket) primitive with the skin preset (`tests/appearance-socket-primitive.test.ts`).
+  `head_export.py` 1.3.0;
   `appearance_gen.py` `axis_for` reads the rest pose. The character engine version stays 2.8.0 because the motion
   engine's cup-scenario cache key hashes it (docs/engines/character.md).
   docs/character-system/HEAD_AND_FACE_GENERATION.md.
