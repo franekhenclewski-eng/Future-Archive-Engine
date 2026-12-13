@@ -19,6 +19,16 @@
  * buzz and short are not (listed: the skin seen through the cards makes them lighter than L0 even with a black mesh).
  * The metric is the mean linear colour of the shared hair pixels: it weights highlights, so an envelope can match it
  * and still read as a flatter, more even brown than L0's dark strands with bright highlights (seen in the renders).
+ *
+ * 1.1.0 (round G): L0 strands render 0.24 mm thick (groom RENDER_THICKNESS, was 0.08 mm: the skin showed between
+ * them) and the cards cover like L0 (representations cardOpacity, detail_views.py 1.6.0 striped alpha), so L0 is darker
+ * and every level was recalibrated against it; the underlayer gain is 0.2 (was 0.65: a light parting line between the
+ * strands). The L2 / hybrid of bob and braid are now within ΔE 3 (were 3.6–6.9), short 4.2 (was 9.5), buzz 4.4 (5.8).
+ * L3 of afro, bob and long and L2 / hybrid of braid take near-black meshes (0.02–0.04): their tinted specular alone is
+ * close to L0's dark strands. Not within 3, with the floor measured at gain 0.02: L1 of bob, braid and short (the
+ * thicker L1 strands' specular, not their colour), buzz L2 / hybrid / L3 and short L2 / hybrid (`exceptions`). Calibrated
+ * at 320 px, 8 samples; the 480 px, 24-sample renders of VISUAL_VALIDATION.md (Hair, round G) differ by at most 0.7
+ * at three-quarter, where bob L2 (3.02) and braid L3 (3.56) cross 3.
  */
 import { deltaE, type Rgb } from '../../../core/look/color.js';
 import type { HairStyle } from '../contracts.js';
@@ -58,80 +68,81 @@ export interface RenderCalibration {
 }
 
 export const HAIR_RENDER_CALIBRATION: RenderCalibration = {
-  version: '1.0.0',
-  renderer: 'Blender 5.0.1 Cycles CPU, blender/detail_views.py 1.5.0, key light, AgX, 480 × 480, 24 samples',
-  base: { strands: 1, mesh: 0.65, underlayer: 0.65 },
+  version: '1.1.0',
+  renderer: 'Blender 5.0.1 Cycles CPU, blender/detail_views.py 1.6.0, key light, AgX, calibrated at 320 × 320, 8 samples',
+  base: { strands: 1, mesh: 0.65, underlayer: 0.2 },
   meshSpecularTint: true,
   styles: {
-    afro: { L2: { mesh: 0.1895 }, L3: { mesh: 0.3165 }, hybrid: { strands: [0.92, 0.7644, 0.7104], mesh: 0.2055 } },
-    bob: { L1: { strands: [0.9554, 0.9261, 0.9101] }, L2: { mesh: 0.14 }, L3: { mesh: 0.2335 }, hybrid: { strands: [0.7155, 0.7, 0.7324], mesh: 0.142 } },
-    braid: { L1: { strands: [0.9538, 0.9229, 0.9052] }, L2: { mesh: 0.3008 }, L3: { mesh: 0.1765 }, hybrid: { strands: [0.7604, 0.7258, 0.724], mesh: 0.3027 } },
-    buzz: { L2: { mesh: 0.3892 }, L3: { mesh: 0.558 }, hybrid: { strands: [0.8545, 0.8095, 0.7813], mesh: 0.3896 } },
-    long: { L1: { strands: [0.9537, 0.9324, 0.926] }, L2: { mesh: 0.0735 }, L3: { mesh: 0.25 }, hybrid: { strands: [0.751, 0.7323, 0.7564], mesh: 0.0595 } },
+    afro: { L1: { strands: [1.0111, 1.0133, 1.015] }, L2: { mesh: 0.3425 }, L3: { mesh: 0.0335 }, hybrid: { strands: [0.9828, 0.8032, 0.7565], mesh: 0.3355 } },
+    bob: { L1: { strands: [0.9176, 0.8679, 0.8361] }, L2: { mesh: 0.2345 }, L3: { mesh: 0.02 }, hybrid: { strands: [0.7433, 0.7352, 0.7906], mesh: 0.2355 } },
+    braid: { L1: { strands: [0.9538, 0.9229, 0.9052] }, L2: { mesh: 0.04 }, L3: { mesh: 0.1535 }, hybrid: { strands: [0.6998, 0.6744, 0.6929], mesh: 0.035 } },
+    buzz: { L1: { strands: [0.9806, 0.968, 0.9566] }, L2: { mesh: 0.3159 }, L3: { mesh: 0.051 }, hybrid: { strands: [0.7914, 0.741, 0.7172], mesh: 0.3161 } },
+    long: { L1: { strands: [0.9341, 0.9002, 0.8893] }, L2: { mesh: 0.258 }, L3: { mesh: 0.02 }, hybrid: { strands: [0.8021, 0.7788, 0.7991], mesh: 0.2525 } },
     ponytail: {
       L2: { mesh: [0.3215, 0.5027, 0.9489], meshSpecularTint: false },
-      L3: { mesh: [0.6176, 0.6336, 0.7643], meshSpecularTint: false },
+      L3: { mesh: [0.5749, 0.6479, 0.8362], meshSpecularTint: false },
       hybrid: { strands: [0.9373, 0.9766, 1.0442], mesh: [0.3274, 0.4601, 0.9509], meshSpecularTint: false },
     },
-    short: { L2: { mesh: 0.2645 }, L3: { mesh: 0.657 }, hybrid: { strands: [0.7045, 0.6813, 0.7052], mesh: 0.2636 } },
+    short: { L2: { mesh: 0.076 }, L3: { mesh: 0.279 }, hybrid: { strands: [0.6711, 0.6754, 0.7427], mesh: 0.096 } },
   },
   measured: {
-    afro: { L1: [0.28, 0.3], L2: [2.87, 1.56], L3: [1.5, 2.88], hybrid: [2.86, 1.5] },
-    bob: { L1: [1.41, 2.08], L2: [3.7, 3.6], L3: [1.76, 1.34], hybrid: [3.72, 3.62] },
-    braid: { L1: [2.02, 2.09], L2: [6.85, 6.74], L3: [2.87, 1.81], hybrid: [6.72, 6.67] },
-    buzz: { L1: [0.32, 0.64], L2: [5.84, 5.34], L3: [2.4, 1.61], hybrid: [5.83, 5.33] },
-    long: { L1: [1.42, 1.91], L2: [2.92, 2.81], L3: [0.81, 0.87], hybrid: [2.86, 2.72] },
-    ponytail: { L1: [0.44, 1.29], L2: [0.51, 0.47], L3: [0.63, 0.86], hybrid: [0.85, 0.37] },
-    short: { L1: [1.15, 1.24], L2: [9.53, 9.38], L3: [1.95, 2.09], hybrid: [9.51, 9.41] },
+    afro: { L1: [0.01, 0.79], L2: [1.73, 1.86], L3: [1.62, 1.18], hybrid: [1.71, 1.76] },
+    bob: { L1: [2.57, 3.76], L2: [2.8, 1.98], L3: [0.86, 0.73], hybrid: [2.82, 2.03] },
+    braid: { L1: [3.28, 5.75], L2: [1.15, 0.79], L3: [2.94, 2.76], hybrid: [1.05, 0.73] },
+    buzz: { L1: [1.29, 2.03], L2: [4.4, 3.58], L3: [5.51, 2.9], hybrid: [4.4, 3.59] },
+    long: { L1: [1.59, 2.01], L2: [2.02, 1.01], L3: [0.59, 2.91], hybrid: [2.01, 0.95] },
+    ponytail: { L1: [0.24, 0.61], L2: [1.37, 1.25], L3: [2.31, 2.17], hybrid: [2.04, 1.78] },
+    short: { L1: [3.11, 4.66], L2: [4.18, 3.91], L3: [2.97, 2.82], hybrid: [4.21, 4.02] },
   },
   exceptions: [
     {
       style: 'bob',
-      level: 'L2',
-      why: 'lighter than L0 even with a black mesh (1.13 / 1.15 / 1.12 × L0, R / G / B, at mesh gain 0 on the colour line of two renders): the skin shows through the cards (card opacity × the procedural strand mask), which no colour gain darkens; measured ΔE 3.70 / 3.60 at gain 0.14 (tq / far). Needs card coverage matched to L0, not a gain',
-    },
-    {
-      style: 'bob',
-      level: 'hybrid',
-      why: 'lighter than L0 even with a black mesh (1.13 / 1.15 / 1.12 × L0, R / G / B, at mesh gain 0 on the colour line of two renders): the skin shows through the cards (card opacity × the procedural strand mask), which no colour gain darkens; measured ΔE 3.72 / 3.62 at gain 0.142 (tq / far). Needs card coverage matched to L0, not a gain',
+      level: 'L1',
+      why: 'lighter than L0 at far distance whatever the strand gain: measured ΔE 2.57 / 3.76 (tq / far) at these gains and 3.21 / 3.84 with near-black strands (gain 0.02, the floor render). The strand colour (dark brown, fed to the hair BSDF as (colour × gain)^2.5) is a small part of of L1 rendered colour; the rest is the specular of the thicker clump strands and the skin between clumps, which no colour gain darkens',
     },
     {
       style: 'braid',
-      level: 'L2',
-      why: 'lighter than L0 even with a black mesh (1.26 / 1.23 / 1.12 × L0, R / G / B, at mesh gain 0 on the colour line of two renders): the skin shows through the cards (card opacity × the procedural strand mask), which no colour gain darkens; measured ΔE 6.85 / 6.74 (tq / far). Needs card coverage matched to L0, not a gain',
+      level: 'L1',
+      why: 'lighter than L0 at far distance whatever the strand gain: measured ΔE 3.28 / 5.75 (tq / far) at these gains and 3.45 / 6.02 with near-black strands (gain 0.02, the floor render). The strand colour (dark brown, fed to the hair BSDF as (colour × gain)^2.5) is a small part of of L1 rendered colour; the rest is the specular of the thicker clump strands and the skin between clumps, which no colour gain darkens',
     },
     {
-      style: 'braid',
-      level: 'hybrid',
-      why: 'lighter than L0 even with a black mesh (1.25 / 1.22 / 1.10 × L0, R / G / B, at mesh gain 0 on the colour line of two renders): the skin shows through the cards (card opacity × the procedural strand mask), which no colour gain darkens; measured ΔE 6.72 / 6.67 (tq / far). Needs card coverage matched to L0, not a gain',
+      style: 'short',
+      level: 'L1',
+      why: 'lighter than L0 at far distance whatever the strand gain: measured ΔE 3.11 / 4.66 (tq / far) at these gains and 3.69 / 5.02 with near-black strands (gain 0.02, the floor render). The strand colour (dark brown, fed to the hair BSDF as (colour × gain)^2.5) is a small part of of L1 rendered colour; the rest is the specular of the thicker clump strands and the skin between clumps, which no colour gain darkens',
     },
     {
       style: 'buzz',
       level: 'L2',
-      why: 'lighter than L0 even with a black mesh (1.20 / 1.27 / 1.31 × L0, R / G / B, at mesh gain 0 on the colour line of two renders): the skin shows through the cards (card opacity × the procedural strand mask), which no colour gain darkens; measured ΔE 5.84 / 5.34 (tq / far). Needs card coverage matched to L0, not a gain',
+      why: 'lighter than L0 in every channel even with a near-black mesh: measured ΔE 4.40 / 3.58 (tq / far) at gain 0.3159 and 3.59 / 2.94 at gain 0.02 (the floor render; L0 ÷ L2 0.86 / 0.82 / 0.82 at tq). With the round G cards the skin no longer shows through; what stays lighter is the even sheen of the cards against the dark tufts of L0 with small bright highlights (seen in the renders). The gains stay (a near-black mesh only hides why)',
     },
     {
       style: 'buzz',
       level: 'hybrid',
-      why: 'lighter than L0 even with a black mesh (1.20 / 1.27 / 1.31 × L0, R / G / B, at mesh gain 0 on the colour line of two renders): the skin shows through the cards (card opacity × the procedural strand mask), which no colour gain darkens; measured ΔE 5.83 / 5.33 (tq / far). Needs card coverage matched to L0, not a gain',
+      why: 'as buzz L2 (the hybrid is the same cards and every 8th guide): measured ΔE 4.40 / 3.59 (tq / far) at these gains and 3.60 / 2.93 with strands and mesh at 0.02 (the floor render). The gains stay',
+    },
+    {
+      style: 'buzz',
+      level: 'L3',
+      why: 'a hue the envelope cannot take: the pixels of L0 are dark tufts with the scalp between them (redder), the envelope a closed cap (L0 ÷ L3 0.98 / 0.83 / 0.73 at tq); measured ΔE 5.51 / 2.90 (tq / far) at gain 0.051 (the closest of the affine step, predicted 5.50) and 5.54 / 3.02 at 0.02 (the floor render). L3 is a far level; at far it is within 3',
     },
     {
       style: 'short',
       level: 'L2',
-      why: 'lighter than L0 even with a black mesh (1.44 / 1.43 / 1.28 × L0, R / G / B, at mesh gain 0 on the colour line of two renders): the skin shows through the cards (card opacity × the procedural strand mask), which no colour gain darkens; measured ΔE 9.53 / 9.38 (tq / far). Needs card coverage matched to L0, not a gain',
+      why: 'a hue one gain cannot take: the cards are more orange than L0 (L0 ÷ L2 1.03 / 1.11 / 1.27 at tq: L0 is a cooler near-black with white highlights); measured ΔE 4.18 / 3.91 (tq / far) at gain 0.076 and 4.28 / 3.79 at 0.02 (the floor render); 4.9–5.0 at 0.26',
     },
     {
       style: 'short',
       level: 'hybrid',
-      why: 'lighter than L0 even with a black mesh (1.44 / 1.42 / 1.27 × L0, R / G / B, at mesh gain 0 on the colour line of two renders): the skin shows through the cards (card opacity × the procedural strand mask), which no colour gain darkens; measured ΔE 9.51 / 9.41 (tq / far). Needs card coverage matched to L0, not a gain',
+      why: 'as short L2: measured ΔE 4.21 / 4.02 (tq / far) at these gains and 4.29 / 3.83 with strands and mesh at 0.02 (the floor render)',
     },
   ],
   source:
-    'round C calibration renders of the e2e-01 groom export (groom 1.2.0, representations 1.3.0): ' +
-    'L1 from gains 0.2.0 (untinted, round B2); L2, L3 and hybrid by affine steps over tinted renders (A 0.25 / 0.45, B, C); ' +
-    'ponytail L2, L3 and hybrid untinted with the per-channel gains of 0.2.0 (with the tinted specular its slicked-back L0, ' +
-    'whose white strand highlights make much of its mean colour, stayed ΔE 4.0–4.2 away: one gain does not change a hue); ' +
-    'measured: npm run detail -- hair-colour on the renders of exactly these gains',
+    'round G calibration renders of the e2e-01 groom export (groom 1.3.0: render thickness 0.24 mm; representations 1.4.0: ' +
+    'card opacity 1 − e^(−strand area ÷ card area); detail_views.py 1.6.0: striped card alpha), 320 × 320, 8 samples: ' +
+    'cal1 at gains 1.0.0, then the steps of calibrationStep (strand ratio, mesh affine over two renders) and, for the ' +
+    'levels still above ΔE 3, a floor render at gain 0.02 and the affine step between it and the last render; levels ' +
+    'within ΔE 3 keep the gains of the render that measured them (ponytail L1, L2 and hybrid the per-channel gains of 1.0.0); ' +
+    'measured: npm run detail -- hair-colour on one render of exactly this table (output/_roundG-hair-visual/cal6)',
 };
 
 /** The gains of a style and level (base where the table has none). */

@@ -39,7 +39,7 @@ import type { ScalpMesh } from './scalp.js';
 const { catalogItem } = characterSystem.appearance;
 type CatalogItem = ReturnType<typeof catalogItem>;
 
-export const REPRESENTATIONS_VERSION = '1.3.0';
+export const REPRESENTATIONS_VERSION = '1.4.0';
 
 /** Render level → representation (hybrid is an alternative to cards, chosen by the caller). */
 export const HAIR_LEVEL_REPRESENTATION: Readonly<Record<LodLevel, HairRepresentation | null>> = { L0: 'strands', L1: 'clumps', L2: 'cards', L3: 'shell', off: null };
@@ -74,7 +74,7 @@ export interface MeshLevel {
   triangles: Uint32Array;
   /** colour factor of each triangle */
   tint: Float64Array;
-  /** cards: opacity of each card (projected strand area of its clump / card area, at most 1) */
+  /** cards: opacity of each card (cardOpacity: the share of the card the projected strands of its clump cover) */
   opacity?: Float64Array;
   /** underlayer: opacity of each vertex (0 at the hairline, 1 from HAIR_SURFACE.hairlineFade inwards) */
   alpha?: Float64Array;
@@ -343,6 +343,15 @@ export function buildClumps(inp: RepresentationInput, l0: StrandLevel = buildStr
   return { representation: 'clumps', count: keep.length, points: p1, positions, width, tint, clump, resolvedPoints: l0.resolvedPoints };
 }
 
+/**
+ * Opacity of a card: the share of its area the clump's strands cover when they lie at random over it (Poisson:
+ * 1 − exp(−strand area / card area)). 1.3.0 took min(1, strand area / card area), which counts overlapping strands
+ * twice: with the 0.24 mm strands of groom 1.3.0 most cards were opaque where L0 shows a little skin between strands.
+ */
+export function cardOpacity(strandArea: number, cardArea: number): number {
+  return cardArea > 0 ? 1 - Math.exp(-strandArea / cardArea) : 1;
+}
+
 /** L2: one ribbon per clump along its guide, tangent to the head, as wide as the clump's strands at each point. */
 export function buildCards(inp: RepresentationInput, l0: StrandLevel = buildStrands(inp)): MeshLevel {
   const { groom, frame } = inp;
@@ -403,7 +412,7 @@ export function buildCards(inp: RepresentationInput, l0: StrandLevel = buildStra
         triangles.set([o, o + 1, o + 3, o, o + 3, o + 2], q);
       }
     }
-    opacity[c] = cardArea > 0 ? Math.min(1, strandArea / cardArea) : 1;
+    opacity[c] = cardOpacity(strandArea, cardArea);
   }
   const tint = new Float64Array(triangles.length / 3);
   for (let t = 0; t < tint.length; t++) tint[t] = tintCard[Math.floor(t / (2 * (np - 1)))];
@@ -439,6 +448,16 @@ export const HAIR_SURFACE = {
   envelopeElevations: 48,
   /** envelope radius of a cell: this quantile of the radii of the L0 points in it */
   envelopeQuantile: 0.95,
+  /**
+   * curled hair (spec.curlRadius > 0): at a free edge of the hair near the skin (an empty cell next to it: the forehead,
+   * the temples) the envelope rises from the hair layer's base at most this much per metre along the skin. Without it
+   * the radius of the cell rows at the hairline was the far end of strands that stand out of it, and the edge closed to
+   * the skin within one or two cells: a ledge over the forehead whose underside showed (the afro's brim with light
+   * streaks and dark voids at the temples, round C)
+   */
+  envelopeEdgeSlope: 2,
+  /** … capped again after the smoothing, each time followed by one smoothing pass (the cap's kink stays round) */
+  envelopeEdgeCapPasses: 2,
   /** cells with fewer L0 points are not part of the envelope */
   envelopeMinPoints: 3,
   /** the inside of the hair a vertex near the edge closes to: this quantile of the cell's radii, smoothed */
@@ -473,6 +492,85 @@ export const HAIR_SURFACE = {
   /** … after which the radii move out by this quantile of the radius the smoothing removed (whole envelope) */
   envelopeCurlRestore: 0.75,
 } as const;
+
+/**
+ * The scalp radius of every cell over the scalp (radius > 0) and, for cells up to `steps` 8-connected steps from one,
+ * that of the nearest (breadth-first, wrapping in azimuth): the skin under hair just below the hairline (the forehead,
+ * the temples) as far as the envelope is concerned. 0 elsewhere.
+ */
+export function nearScalpRadius(scalpRadius: ArrayLike<number>, A: number, E: number, steps: number): Float64Array {
+  const r = Float64Array.from({ length: A * E }, (_, k) => (scalpRadius[k] > 0 ? scalpRadius[k] : 0));
+  const d = Int32Array.from(r, (x) => (x > 0 ? 0 : -1));
+  const queue: number[] = [];
+  for (let k = 0; k < A * E; k++) if (d[k] === 0) queue.push(k);
+  for (let q = 0; q < queue.length; q++) {
+    const k = queue[q],
+      i = k % A,
+      j = (k - i) / A;
+    if (d[k] >= steps) continue;
+    for (let dj = -1; dj <= 1; dj++)
+      for (let di = -1; di <= 1; di++) {
+        const jj = j + dj;
+        if (jj < 0 || jj >= E) continue;
+        const kk = jj * A + ((i + di + A) % A);
+        if (d[kk] >= 0) continue;
+        d[kk] = d[k] + 1;
+        r[kk] = r[k];
+        queue.push(kk);
+      }
+  }
+  return r;
+}
+
+/**
+ * Caps (in place) the envelope radii near a free edge of the hair: a cell is at most the hair layer's base above the
+ * skin plus HAIR_SURFACE.envelopeEdgeSlope × its distance along the skin to the nearest empty cell (rows beyond the poles
+ * are not empty). The distance is a chamfer distance over the 8 neighbours with each step's arc length on the skin
+ * (azimuth steps shrink with cos(elevation)), from half a step outside the empty cell: integer 8-connected steps
+ * (a first draft of 1.4.0) left square contours whose corners were creases, light streaks in the renders. `skinRadius`
+ * is the skin's radius per cell (nearScalpRadius; 0: no skin near, the cell is not capped: the tips of hanging hair keep
+ * their length); an edge where hair hangs on below is no free edge. Returns the number of capped cells.
+ */
+export function capEnvelopeAtEdges(S: Float64Array, skinRadius: ArrayLike<number>, A: number, E: number, slope: number = HAIR_SURFACE.envelopeEdgeSlope): number {
+  const dEl = Math.PI / E,
+    dAz = (2 * Math.PI) / A;
+  const cosAt = (j: number): number => Math.max(0.05, Math.cos(((j + 0.5) / E) * Math.PI - Math.PI / 2));
+  // distance in radians of arc on a unit sphere (× the skin radius below): 0 in empty cells
+  const D = Float64Array.from(S, (r) => (Number.isNaN(r) ? 0 : Infinity));
+  for (let changed = true, pass = 0; changed && pass < 4 * (A + E); pass++) {
+    changed = false;
+    for (let k = 0; k < A * E; k++) {
+      if (D[k] === 0) continue;
+      const i = k % A,
+        j = (k - i) / A;
+      let best = D[k];
+      for (let dj = -1; dj <= 1; dj++)
+        for (let di = -1; di <= 1; di++) {
+          if (di === 0 && dj === 0) continue;
+          const jj = j + dj;
+          if (jj < 0 || jj >= E) continue;
+          const kk = jj * A + ((i + di + A) % A);
+          // from an empty cell: half a step (its edge); between hair cells: the whole step
+          const step = Math.hypot(di * dAz * cosAt(j), dj * dEl) * (D[kk] === 0 ? 0.5 : 1);
+          if (D[kk] + step < best) best = D[kk] + step;
+        }
+      if (best < D[k]) {
+        D[k] = best;
+        changed = true;
+      }
+    }
+  }
+  let capped = 0;
+  for (let k = 0; k < A * E; k++) {
+    if (Number.isNaN(S[k]) || !Number.isFinite(D[k]) || !(skinRadius[k] > 0)) continue;
+    const cap = skinRadius[k] * (1 + slope * D[k]) + HAIR_LAYER.base;
+    if (S[k] > cap) {
+      S[k] = cap;
+      capped++;
+    }
+  }
+  return capped;
+}
 
 /** Steps (8-connected, wrapping in azimuth) from every envelope cell to the nearest cell over the scalp (fraction > 0). */
 export function envelopeScalpDistance(scalpFraction: ArrayLike<number>, A: number, E: number): Int32Array {
@@ -747,9 +845,18 @@ export function buildEnvelope(inp: RepresentationInput, l0: StrandLevel = buildS
     if (Number.isNaN(R[cell])) R[cell] = floorAt(cell) + shellOffset(inp.groom.spec) - HAIR_LAYER.base;
     R[cell] = Math.max(R[cell], floorAt(cell));
   }
+  // a free edge of the hair near the skin rises from the hair layer's base (envelopeEdgeSlope), not as a ledge: capped
+  // before the smoothing, which rounds the cap's kink (capped after it only, the kink was a 1.5 mm lump on the afro), and
+  // again after it (cap, then one smoothing pass, envelopeEdgeCapPasses times): the smoothing and the curls' restore
+  // lifted the edge back off the skin (dark gaps between the afro's envelope and the temples)
+  // Curled hair only: it stands out of the scalp at the hairline; hanging hair lies on the head there, and capped it lost
+  // the strands beside the face (long: 0.65 of the interior strand points inside the envelope, the test asks > 0.78)
+  const curled = inp.groom.spec.curlRadius > 0;
+  const skinNear = nearScalpRadius(scalpCells.radius, A, E, HAIR_SURFACE.envelopeCloseNear + HAIR_SURFACE.envelopeCloseFade);
+  if (curled) capEnvelopeAtEdges(R, skinNear, A, E);
   let S = R;
   const passes = envelopeSmoothPasses(inp.groom.spec);
-  for (let pass = 0; pass < passes; pass++) {
+  const smoothPass = (S: Float64Array): Float64Array<ArrayBuffer> => {
     const next = new Float64Array(A * E).fill(NaN);
     for (let j = 0; j < E; j++)
       for (let i = 0; i < A; i++) {
@@ -768,8 +875,9 @@ export function buildEnvelope(inp: RepresentationInput, l0: StrandLevel = buildS
           }
         next[j * A + i] = Math.max(a / w, floorAt(j * A + i));
       }
-    S = next;
-  }
+    return next;
+  };
+  for (let pass = 0; pass < passes; pass++) S = smoothPass(S);
   // the extra passes of curled hair pull the curls' peaks in: the radii go back out by a quantile of what smoothing took
   // away (one number for the whole envelope, so it stays smooth)
   if (passes > HAIR_SURFACE.envelopeSmoothPasses) {
@@ -778,6 +886,10 @@ export function buildEnvelope(inp: RepresentationInput, l0: StrandLevel = buildS
     lost.sort((x, y) => x - y);
     const back = lost.length ? Math.max(0, lost[Math.floor(HAIR_SURFACE.envelopeCurlRestore * (lost.length - 1))]) : 0;
     for (let k = 0; k < A * E; k++) if (!Number.isNaN(S[k])) S[k] += back;
+  }
+  for (let pass = 0; curled && pass < HAIR_SURFACE.envelopeEdgeCapPasses; pass++) {
+    capEnvelopeAtEdges(S, skinNear, A, E);
+    S = smoothPass(S);
   }
   // the inside radius the edge closes to, smoothed like the outside: the raw per-cell quantiles alternate from cell to
   // cell, which made the afro's edge wall a row of spikes in the renders

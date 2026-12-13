@@ -29,7 +29,7 @@ import { digest } from '../timeline.js';
 import { projectInPlace, radialRadius, radialSurfaceKey, touches, type HairCollider, type RadialSurface } from './collision.js';
 import type { ScalpMesh } from './scalp.js';
 
-export const GROOM_VERSION = '1.2.0';
+export const GROOM_VERSION = '1.3.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Spec
@@ -82,10 +82,19 @@ export interface StylePreset {
  */
 export const RENDER_CHILDREN = 64;
 
+/**
+ * Strand width of the style presets (m, at the root; GroomSpecSchema allows 0.02–0.5 mm, its default is 0.08 mm).
+ * A head of real hair is ~10⁵ strands of ~0.07 mm: ~7 m of strand width side by side. The presets render 400 guides ×
+ * RENDER_CHILDREN ≈ 26 000 strands; at 0.08 mm that is ~2 m, and the renders showed skin between the strands at the
+ * ears, the nape and the parting (round C). 0.24 mm gives ~6 m, close to real hair's coverage with a quarter of the
+ * strands. A render-density choice like RENDER_CHILDREN, not a measured hair diameter (1.3.0).
+ */
+export const RENDER_THICKNESS = 0.00024;
+
 export const STYLE_PRESETS: Readonly<Record<HairStyle, StylePreset>> = {
   buzz: {
     style: 'buzz',
-    defaults: { length: 0.006, points: 4, volume: 0.05, guides: 600, childrenPerGuide: RENDER_CHILDREN, stiffness: 0.95, damping: 0.3 },
+    defaults: { length: 0.006, points: 4, volume: 0.05, guides: 600, childrenPerGuide: RENDER_CHILDREN, thickness: RENDER_THICKNESS, stiffness: 0.95, damping: 0.3 },
     flow: 'whorl',
     droop: 0,
     follow: 400,
@@ -94,7 +103,7 @@ export const STYLE_PRESETS: Readonly<Record<HairStyle, StylePreset>> = {
   },
   short: {
     style: 'short',
-    defaults: { childrenPerGuide: RENDER_CHILDREN, length: 0.06, points: 8, volume: 0.3, stiffness: 0.7, damping: 0.2 },
+    defaults: { childrenPerGuide: RENDER_CHILDREN, thickness: RENDER_THICKNESS, length: 0.06, points: 8, volume: 0.3, stiffness: 0.7, damping: 0.2 },
     flow: 'whorl',
     droop: 12,
     follow: 50,
@@ -103,7 +112,7 @@ export const STYLE_PRESETS: Readonly<Record<HairStyle, StylePreset>> = {
   },
   bob: {
     style: 'bob',
-    defaults: { childrenPerGuide: RENDER_CHILDREN, length: 0.24, points: 16, volume: 0.25, stiffness: 0.5, damping: 0.15 },
+    defaults: { childrenPerGuide: RENDER_CHILDREN, thickness: RENDER_THICKNESS, length: 0.24, points: 16, volume: 0.25, stiffness: 0.5, damping: 0.15 },
     flow: 'parted',
     droop: 30,
     follow: 40,
@@ -113,7 +122,7 @@ export const STYLE_PRESETS: Readonly<Record<HairStyle, StylePreset>> = {
   },
   ponytail: {
     style: 'ponytail',
-    defaults: { childrenPerGuide: RENDER_CHILDREN, length: 0.38, points: 24, volume: 0.15, stiffness: 0.45, damping: 0.15 },
+    defaults: { childrenPerGuide: RENDER_CHILDREN, thickness: RENDER_THICKNESS, length: 0.38, points: 24, volume: 0.15, stiffness: 0.45, damping: 0.15 },
     flow: 'tie',
     droop: 30,
     follow: 60,
@@ -123,7 +132,7 @@ export const STYLE_PRESETS: Readonly<Record<HairStyle, StylePreset>> = {
   },
   long: {
     style: 'long',
-    defaults: { childrenPerGuide: RENDER_CHILDREN, length: 0.45, points: 24, volume: 0.2, stiffness: 0.4, damping: 0.12 },
+    defaults: { childrenPerGuide: RENDER_CHILDREN, thickness: RENDER_THICKNESS, length: 0.45, points: 24, volume: 0.2, stiffness: 0.4, damping: 0.12 },
     flow: 'parted',
     droop: 35,
     follow: 40,
@@ -132,7 +141,18 @@ export const STYLE_PRESETS: Readonly<Record<HairStyle, StylePreset>> = {
   },
   afro: {
     style: 'afro',
-    defaults: { childrenPerGuide: RENDER_CHILDREN, length: 0.09, points: 32, volume: 0.9, curlRadius: 0.003, curlFrequency: 60, stiffness: 0.8, damping: 0.25, clumpTightness: 0.3 },
+    defaults: {
+      childrenPerGuide: RENDER_CHILDREN,
+      thickness: RENDER_THICKNESS,
+      length: 0.09,
+      points: 32,
+      volume: 0.9,
+      curlRadius: 0.003,
+      curlFrequency: 60,
+      stiffness: 0.8,
+      damping: 0.25,
+      clumpTightness: 0.3,
+    },
     flow: 'radial',
     droop: 2,
     follow: 5,
@@ -141,7 +161,7 @@ export const STYLE_PRESETS: Readonly<Record<HairStyle, StylePreset>> = {
   },
   braid: {
     style: 'braid',
-    defaults: { childrenPerGuide: RENDER_CHILDREN, length: 0.42, points: 24, volume: 0.1, stiffness: 0.55, damping: 0.15, clumpTightness: 0.8 },
+    defaults: { childrenPerGuide: RENDER_CHILDREN, thickness: RENDER_THICKNESS, length: 0.42, points: 24, volume: 0.1, stiffness: 0.55, damping: 0.15, clumpTightness: 0.8 },
     flow: 'tie',
     droop: 30,
     follow: 60,
@@ -562,8 +582,10 @@ export function growGroom(specInput: GroomSpec | GroomSpecInput, ctx: GroomConte
         dir = norm(add(dir, mul(sub(DOWN, mul(dir, dot(DOWN, dir))), preset.droop * ds)));
       }
       // hair that lies on the cranium is pulled back to its layer (volume sets the layer height, not a drift); not
-      // below the ear top, where it hangs (pulling it in there makes strands loop around the ears)
-      if (preset.flow !== 'radial' && (gatheredAt < 0 || !tieOwn) && p[2] > lm.ear.topZ + 0.01) {
+      // below the ear top, where it hangs (pulling it in there makes strands loop around the ears) — except a gathered
+      // strand on its way to the tie, which is pulled tight along the head (1.3.0: braid strands crossed the nape
+      // 5.4 mm (median) to 18.8 mm above the head, a sheet that light shone through: an orange band in the renders)
+      if (preset.flow !== 'radial' && (gatheredAt < 0 || !tieOwn) && (p[2] > lm.ear.topZ + 0.01 || (tieOwn && gatheredAt < 0))) {
         const rel = sub(p, ctx.head.center);
         const R = radialRadius(ctx.head, rel);
         const h = len(rel) - R - offsetAt(s);

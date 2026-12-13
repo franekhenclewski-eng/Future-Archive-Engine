@@ -34,6 +34,14 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   teeth; `rig.axes` with nothing compared is NOT TESTED; shot-plan baselines simulate only items worn. Code findings
   got a regression test (those for the earlier-committed code were run against it and fail there); documentation
   findings were corrected in place.
+- Hair look, round G (validation renders only): strands render 0.24 mm wide (groom 1.3.0), card opacity is the
+  strands' coverage and the cards are drawn as strand stripes (representations 1.4.0, `detail_views.py` 1.6.0), the
+  curled-hair envelope is capped at its free edges (the afro's brim), braid strands lie on the head below the ear,
+  garment collars stay colliders (torso 1.1.0), the hood can lie over the torso (collision 1.2.0, `over`), the LOD
+  colour report adds a lightness distribution and a silhouette IoU (pipeline 1.1.0), and the colour gains are
+  recalibrated (`HAIR_RENDER_CALIBRATION` 1.1.0: 20 of 28 levels within ΔE 3, eight listed with their measured
+  floor). Not fixed: the afro envelope still reads as a mushroom (IoU about 0.7), strands across the braid's ear,
+  strands below the hood's collar (docs/character-detail/VISUAL_VALIDATION.md, Hair, round G).
 - Found and recorded, not changed (owner decisions or other stages): the `brown` eye texture is red, oversized
   eyeballs and lid clearance, teeth/tongue interpenetration, the opaque `glass-visor` preset, visor light transport
   in Cycles (docs/character-detail/CARRYOVER.md).

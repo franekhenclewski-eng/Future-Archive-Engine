@@ -147,7 +147,8 @@ function hoodOf(h: HeadContext, kind: string): H.EquipmentContainer {
   const front = h.scalp.landmarks.browFrontY;
   if (kind === 'ellipsoid') return H.hoodContainer(h.cols.ellipsoid, front);
   if (kind !== 'surface') throw new Error(`detail: --hood ${kind}: surface or ellipsoid`);
-  return H.hoodContainerFromSurface(h.cols.surface, front);
+  // over the neck and, with --body, the torso: the hood lies on the shoulders instead of cutting into them
+  return H.hoodContainerFromSurface(h.cols.surface, front, { over: h.solids });
 }
 
 /** Head skin points (not the neck) for the clearance of a container to the head. */
@@ -204,6 +205,7 @@ export function hairExport(c: HairCliContext): void {
     const over: Record<string, number> = {};
     if (c.options.get('guides')) over.guides = Number(c.options.get('guides'));
     if (c.options.get('children')) over.childrenPerGuide = Number(c.options.get('children'));
+    if (c.options.get('thickness')) over.thickness = Number(c.options.get('thickness'));
     const groom = H.growGroom(H.groomPreset(style, over), { scalp: h.scalp, head: h.cols.surface, colliders: h.solids });
     const binding = H.bindChildren(groom);
     let guides = groom.strands.positions;
@@ -377,10 +379,15 @@ export async function hairColour(c: HairCliContext): Promise<void> {
     const l0 = path.join(dir, `${base}-L0-${view}.png`),
       bald = path.join(dir, `none-${view}.png`);
     if (!fs.existsSync(l0) || !fs.existsSync(bald)) continue;
-    const r = H.lodColour(await readRgb(bald, { alpha: 'drop' }), await readRgb(l0, { alpha: 'drop' }), await readRgb(path.join(dir, f), { alpha: 'drop' }));
-    rows.push(round(H.lodColourRecord(base, level, view, r)) as H.LodColourRecord);
+    const [ib, i0, il] = [await readRgb(bald, { alpha: 'drop' }), await readRgb(l0, { alpha: 'drop' }), await readRgb(path.join(dir, f), { alpha: 'drop' })];
+    const r = H.lodColour(ib, i0, il);
+    // 1.1.0: the lightness distribution (lodColour compares means only) and the silhouette against L0
+    const dist = H.lodLightness(ib, i0, il);
+    const sil = H.silhouetteIoU(ib, i0, il);
+    rows.push(round({ ...H.lodColourRecord(base, level, view, r), distribution: dist, silhouette: sil }) as H.LodColourRecord);
     console.log(
-      `${base.padEnd(14)} ${level.padEnd(6)} ${view.padEnd(5)} ΔE ${r.deltaE.toFixed(2).padStart(5)}  L* ${r.lightness[0].toFixed(1)} → ${r.lightness[1].toFixed(1)}  ratio ${r.ratio.map((x) => x.toFixed(3)).join(' ')}  (${r.pixels} px)`,
+      `${base.padEnd(14)} ${level.padEnd(6)} ${view.padEnd(5)} ΔE ${r.deltaE.toFixed(2).padStart(5)}  L* ${r.lightness[0].toFixed(1)} → ${r.lightness[1].toFixed(1)}  ratio ${r.ratio.map((x) => x.toFixed(3)).join(' ')}  (${r.pixels} px)` +
+        `  W1 ${dist.quantileDistance.toFixed(2)}  spread ${dist.spread.map((x) => x.toFixed(1)).join(' → ')}  local ${dist.localContrast.map((x) => x.toFixed(2)).join(' → ')}  IoU ${sil.iou.toFixed(3)}`,
     );
   }
   const write = c.options.get('write');
