@@ -24,6 +24,7 @@ const TESTS = [
   'sweep_poses_carry_the_lid_follow',
   'lid_lining_clears_the_eye_over_the_sweep',
   'socket_pull_closes_the_nasal_gap_within_the_sweep',
+  'socket_pull_holds_the_lid_margin',
 ];
 
 describe.skipIf(!blender)('face corrections in Blender', () => {

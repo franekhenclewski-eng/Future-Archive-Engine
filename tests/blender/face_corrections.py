@@ -332,6 +332,35 @@ def socket_pull_closes_the_nasal_gap_within_the_sweep():
     return f'centred: nasal gap 3.1 -> {min(gaps[:4]):.2f} mm; offset pivot: -> {min(g2):.2f}-{max(g2):.2f} mm, swept clearance {swept:.2f} mm, reduced {out2["reducedVertices"]}'
 
 
-ok = all(results) and len(results) == 9
+@test
+def socket_pull_holds_the_lid_margin():
+    # the nasal quad's upper edge is also the edge of a face that is not lining (a 2 mm strip standing radially out
+    # from the eye, its normal across the gaze): those two vertices are the lid margin and must not move; the quad's
+    # lower edge, 2 mm behind the margin (beyond falloffMm 1.5), is pulled to the target gap as without a margin
+    rig, body, proxies, c = socket_scene(0.0)
+    me = body.data
+    X0 = [Vector(v.co) for v in me.vertices]
+    top = sorted(range(4), key=lambda i: X0[i].z)[2:]
+    low = sorted(range(4), key=lambda i: X0[i].z)[:2]
+    out_dirs = [(X0[i] - c).normalized() for i in top]
+    verts = [tuple(v) for v in X0] + [tuple(X0[i] + d * 0.002) for i, d in zip(top, out_dirs)]
+    faces = [tuple(p.vertices) for p in me.polygons] + [(top[0], top[1], 9, 8)]
+    me2 = bpy.data.meshes.new('socket-margin')
+    me2.from_pydata(verts, [], faces)
+    body.data = me2
+    body.vertex_groups.clear()
+    body.vertex_groups.new(name='head').add(list(range(len(verts))), 1.0, 'REPLACE')
+    out = ag.socket_pull(body, proxies, rig, SOCKET_PULL)
+    X1 = [Vector(v.co) for v in body.data.vertices]
+    assert out['L']['marginVertices'] == 2, out
+    moved_margin = max((X1[i] - X0[i]).length for i in top) * 1000
+    assert moved_margin < 1e-6, f'margin moved {moved_margin:.4f} mm ({out})'
+    g_low = [((X1[i] - c).length - 0.012) * 1000 for i in low]
+    assert all(abs(g - 0.6) < 0.02 for g in g_low), f'lower edge gaps {g_low} ({out})'
+    assert all((X1[i] - X0[i]).length < 1e-9 for i in range(4, len(X0))), f'temporal lining moved ({out})'
+    return f'margin vertices {out["L"]["marginVertices"]}, moved {moved_margin:.4f} mm; lower edge gap -> {min(g_low):.2f}-{max(g_low):.2f} mm'
+
+
+ok = all(results) and len(results) == 10
 print(f'FAE_FACE_CORRECTIONS {"OK" if ok else "FAILED"} {sum(results)}/{len(results)}', flush=True)
 sys.exit(0 if ok else 1)

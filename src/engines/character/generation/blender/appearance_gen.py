@@ -1353,7 +1353,7 @@ def socket_pull(body, proxies, rig, c):
     side_tris = {s: F[np.linalg.norm(B0[F] - e[1], axis=2).min(axis=1) < e[3] + 0.004] if len(F) else F for s, e in eyes.items()}
 
     def tri_min(B):
-        """Per side: the smallest signed distance (m) of each sampled triangle to the posed outer shell over the sweep."""
+        """Per side: the smallest signed distance (m) of each sampled triangle to the posed outer shell or eyeball (both shells) over the sweep."""
         set_rest_coords(body, B)
         res = {s: np.full(len(t), np.inf) for s, t in side_tris.items()}
         for yaw, pitch in states:
