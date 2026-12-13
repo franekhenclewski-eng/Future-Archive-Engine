@@ -26,10 +26,10 @@
 import { z } from 'zod';
 import { GroomSpecSchema, HAIR_STYLES, type GroomSpec, type GroomSpecInput, type HairStyle, type RigidFrame, type StrandSet, type V3 } from '../contracts.js';
 import { digest } from '../timeline.js';
-import { penetration, projectInPlace, radialRadius, radialSurfaceKey, type HairCollider, type RadialSurface } from './collision.js';
+import { projectInPlace, radialRadius, radialSurfaceKey, touches, type HairCollider, type RadialSurface } from './collision.js';
 import type { ScalpMesh } from './scalp.js';
 
-export const GROOM_VERSION = '1.1.0';
+export const GROOM_VERSION = '1.2.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Spec
@@ -497,6 +497,7 @@ export function growGroom(specInput: GroomSpec | GroomSpecInput, ctx: GroomConte
   const xs: number[] = [];
   for (let i = 0; i < n; i++) xs.push(sampling.roots[3 * i]);
   const xSorted = [...xs].sort((a, b) => a - b);
+  const hairline = preset.flow === 'radial' ? scalpHairline(ctx.scalp) : null;
   const third = (k: number): number => xSorted[Math.floor((k * (n - 1)) / 3)];
   for (let i = 0; i < n; i++) {
     const root: V3 = [sampling.roots[3 * i], sampling.roots[3 * i + 1], sampling.roots[3 * i + 2]];
@@ -506,10 +507,23 @@ export function growGroom(specInput: GroomSpec | GroomSpecInput, ctx: GroomConte
     const L = (spec.length * (1 + spec.lengthJitter * (2 * rLen() - 1))) / stretch;
     const phase = 2 * Math.PI * rPhase();
     const ds = L / fine;
-    const lift = Math.min(1, spec.volume * preset.lift);
+    let lift = Math.min(1, spec.volume * preset.lift);
+    // radial grooms (afro): roots near the hairline lie flatter and lean out over the hairline (towards the nearest
+    // hairline point) instead of pointing straight out (1.2.0: the front hairline was seen end-on, the scalp between
+    // the strands; measured with hair/measures.ts strandZoneCoverage — leaning in over the scalp covered less)
+    let lean: V3 | null = null;
+    if (preset.flow === 'radial' && hairline) {
+      const [dist, inward] = hairline(root, nrm);
+      const near = 1 - smooth(dist / RADIAL_HAIRLINE.band);
+      if (near > 0 && inward) {
+        lift *= 1 - (1 - RADIAL_HAIRLINE.lift) * near;
+        lean = mul(inward, -near); // outward: towards the hairline
+      }
+    }
     const offsetAt = (s: number): number => HAIR_LAYER.base + spec.volume * HAIR_LAYER.perVolume * Math.min(1, s / HAIR_LAYER.ramp);
     let p: V3 = [...root];
-    let dir = norm(add(mul(nrm, lift), mul(flowAt(ctx, preset, spec, p, whorl, tie), 1 - lift)));
+    const flow0 = flowAt(ctx, preset, spec, p, whorl, tie);
+    let dir = norm(add(mul(nrm, lift), mul(lean ? norm(add(mul(flow0, 1 - len(lean)), lean)) : flow0, 1 - lift)));
     const line: V3[] = [[...p]];
     let s = 0;
     let gatheredAt = -1;
@@ -557,7 +571,8 @@ export function growGroom(specInput: GroomSpec | GroomSpecInput, ctx: GroomConte
       }
       const prev: V3 = [...p];
       p = add(p, mul(dir, ds));
-      const onBody = (ctx.colliders ?? []).some((c) => penetration(c, p) > -0.002);
+      // resting on the body: within 2 mm of a body collider (not where a radial collider has no surface: 1.2.0)
+      const onBody = (ctx.colliders ?? []).some((c) => touches(c, p, 0.002));
       const hit = keepOut(ctx, p, offsetAt(s + ds), faceGuard);
       if (hit) {
         // keep the step length (projection would add arc length), then make sure the point is out
@@ -629,6 +644,51 @@ export function growGroom(specInput: GroomSpec | GroomSpecInput, ctx: GroomConte
     sampling: { radius: sampling.radius, hexSpacing: sampling.hexSpacing },
     curl: { radius: spec.curlRadius, frequency: spec.curlFrequency, pointsPerTurn: ppt, resolved },
     notes,
+  };
+}
+
+/**
+ * Radial grooms at the hairline (estimates, chosen by measuring the coverage of the front band and looking at renders):
+ * within `band` of the hairline the root lift falls to `lift` × the style's and the strand leans out over the hairline
+ * (towards the nearest hairline point), the way the front of a rounded afro covers its hairline. Measured on e2e-01
+ * (front view, strand coverage of the scalp's front zone): 0.660 → 0.711; of the first 10 mm behind the hairline
+ * 0.466 → 0.543 (bare 52 % → 41 %). Leaning in over the scalp instead lowered the coverage.
+ */
+export const RADIAL_HAIRLINE = { band: 0.045, lift: 0.2, source: 'estimate (round B2: afro front band coverage, renders)' } as const;
+
+/**
+ * Distance from a point on the scalp to the scalp's hairline (its boundary vertices) and the unit direction in the
+ * scalp's tangent plane (normal n) away from the nearest hairline point; null direction when the point is on it.
+ */
+export function scalpHairline(scalp: ScalpMesh): (p: V3, n: V3) => [number, V3 | null] {
+  const T = scalp.triangles,
+    P = scalp.positions;
+  const edges = new Map<string, number>();
+  const key = (a: number, b: number): string => (a < b ? `${a},${b}` : `${b},${a}`);
+  for (let t = 0; t < T.length; t += 3)
+    for (const [a, b] of [
+      [T[t], T[t + 1]],
+      [T[t + 1], T[t + 2]],
+      [T[t + 2], T[t]],
+    ])
+      edges.set(key(a, b), (edges.get(key(a, b)) ?? 0) + 1);
+  const boundary = new Set<number>();
+  for (const [k, n] of edges) if (n === 1) for (const v of k.split(',')) boundary.add(Number(v));
+  const B = [...boundary].sort((a, b) => a - b).map((v) => [P[3 * v], P[3 * v + 1], P[3 * v + 2]] as V3);
+  return (p, n) => {
+    let best: V3 | null = null,
+      bd = Infinity;
+    for (const b of B) {
+      const d = len(sub(p, b));
+      if (d < bd) {
+        bd = d;
+        best = b;
+      }
+    }
+    if (!best) return [Infinity, null];
+    const away = sub(p, best);
+    const t = sub(away, mul(n, dot(away, n)));
+    return [bd, len(t) > 1e-9 ? norm(t) : null];
   };
 }
 

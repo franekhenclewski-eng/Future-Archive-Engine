@@ -185,3 +185,21 @@ the appearance work. The default stack is unchanged. Engineering record, not an 
 | H1 | FAIL for animation | Cause measured on the motion tracks: the default correction is continuous (bisected to 1e-8 of a frame), no pair switches at depth at the steepest points, and the gain of `skin-contact` 2.0.0 grows with its find–push iterations to 35 × the skin's motion. Experimental `skin-contact` 3.0.0 (volumetric, no iteration): continuous where bisected, gain ≤ 5.8, largest change per frame 17.36 / 10.37 / 9.31 mm against 25.85 / 17.48 / 12.95 mm, but it removes few intersections (track mean pairs 63.3 and 64.9 left against 2.0.0's 20.2 and 1.9) and passes C10 in the mirror 337 of 384 (2.0.0: 379), so it is not the default ([TEMPORAL.md](TEMPORAL.md) §9, [ADR-028](adr/ADR-028-volumetric-contact-and-safe-boundary.md)). Safe boundary for Part V: no corrective moves the head region (0 mm on every frame of the three tracks, unit test), and the `character-detail` engine reads no corrected positions (import test) | **FAIL for animation** (default stack unchanged); not blocking Part V |
 | H2 | PARTIAL | The worst steps of the three tracks explained by vertex, corrective and mechanism (iteration gain; a 1.5–7.7 µm jump of `tension-relax` 2.0.0's edge-average divisor), with each corrective alone where it mattered (TE §9.1–9.2) | PASS for the measured worst steps; other frames not probed individually |
 | H3 | PASS (one machine; fixtures and motion track on CI) | 3.0.0: no hidden state (forward and reverse evaluation bit-identical, fresh preparation identical; test) | unchanged |
+
+## Round A follow-up
+
+Engine 0.4.0, contract 1.3.0. A written H1 criterion applied to every stack, `skin-contact` 4.0.0 and `tension-relax`
+3.0.0 as opt-in versions; the default stack is unchanged. Engineering record, not an acceptance
+([TEMPORAL.md](TEMPORAL.md) §10, [ADR-028](adr/ADR-028-volumetric-contact-and-safe-boundary.md) amendment).
+
+| # | after Part V | Round A evidence | status after Round A |
+| --- | --- | --- | --- |
+| H1 | FAIL for animation (default) | Criterion §10.1 (bisection continuous: shrinking, or below 1 µm; at 16 sub-steps share ≤ 0.25, path ≤ 2.5 × net, every sub-step's correction change ≤ its skin motion; relative gain ≤ 1; every frame step's change ≤ skin motion). Failing worst steps: default 7 of 8; `skin-contact` 3.0.0 3 of 7 (only `tension-relax` 2.0.0's µm jump); S4 (`tension-relax@3.0.0,skin-contact@4.0.0`) 1 of 7, e2e-01 frame 26, a hip-crease vertex, relative gain 1.60; S42 (S4 then `skin-contact@2.0.0`) 4 of 8, worst relative gain 40.5 at the groin; S42 with 4.0.0's clearance kept at crease skin (S42c0) 5 of 8 (the groin failure moves to other steps). Effectiveness: C10 mirror 379 / 337 / 380 / 380 / 380 (S42c0), Blender 71 / – / 71 / 71 of 72; track pairs below the default on all three tracks only for S42. The default stack's output is bit-identical to 5db5f42 (400 real-body poses compared; hash test) | **FAIL for every measured stack**; default unchanged |
+| H2 | PASS for the measured worst steps | Every failing step named by vertex, partner and mechanism (§10.6) | PASS for the probed steps |
+| H3 | PASS (one machine) | 4.0.0 and `tension-relax` 3.0.0: forward/reverse and fresh-preparation bit-identical (tests) | unchanged |
+| Part V boundary | head never moved | 0 mm in the `head` region on every frame of every track for every stack; unit test over all `skin-contact` versions | unchanged |
+
+Round C (one bounded attempt, [TEMPORAL.md](TEMPORAL.md) §10.11, session scripts, nothing committed): with a smoothed
+partner normal, two scratch stacks pass the H1 criterion at every probed step (7 of 7) and on every track, but fail
+effectiveness (track pairs above 2.0.0's on all three; C10 mirror 378 and 379 with new `sit` folded-face failures).
+The H1 row stays **FAIL for every committed stack**; default unchanged.

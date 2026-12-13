@@ -69,6 +69,22 @@ export {
   type Contact3Segment,
   type Contact3TraceEvent,
 } from './correctives/contact3.js';
+export { TENSION_RELAX3_VERSION, DEFAULT_TENSION_RELAX3, tensionRelax3, type TensionRelax3Options } from './correctives/tension-relax3.js';
+export { tensionRelaxCore } from './correctives/tension-relax2.js';
+export {
+  CONTACT4_VERSION,
+  DEFAULT_CONTACT4,
+  closestPointOnTriangle,
+  contact4Segment,
+  prepareContact4,
+  resolveContacts4,
+  surfaceField,
+  type Contact4Body,
+  type Contact4Options,
+  type Contact4Prepared,
+  type Contact4Result,
+  type SurfaceField,
+} from './correctives/contact4.js';
 export {
   POSE_SPACE_ID,
   POSE_SPACE_VERSION,
@@ -108,10 +124,13 @@ export { benchSkinning, interpolatePose, jointBench, jointBenchStacks, jumpProbe
 /** Temporal probes (Part V, H1): track continuity, bisection, sub-step path and gain; read-only measurements. */
 export {
   TEMPORAL_PROBE_VERSION,
+  H1_CRITERION,
   bisectStep,
   correctionAt,
   correctionGain,
   deformTrack,
+  h1Step,
+  h1StepVerdict,
   maxVertexDelta,
   partMask,
   regionCorrection,
@@ -122,6 +141,7 @@ export {
   type BisectRow,
   type CorrectionSample,
   type GainReport,
+  type H1StepVerdict,
   type PairFrame,
   type ProbeFrame,
   type SubStepReport,

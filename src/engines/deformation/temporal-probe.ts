@@ -6,7 +6,8 @@
  * - `deformTrack`        every frame of a sequence of bone-matrix poses: per-step change of the correction against the
  *                        skin's own motion, per-vertex trajectories of watched vertices, per-region maxima, and the
  *                        history of intersecting triangle pairs on the skinned input (count, entered, left, depth of a
- *                        pair when it enters or leaves).
+ *                        pair when it enters or leaves); with `outputPairs` (1.1.0) also the pairs left on the corrected
+ *                        output, counted the same way whatever the corrective stack.
  * - `bisectStep`         halves a time interval, keeping the half where the correction changes most: a continuous
  *                        correction shrinks with the interval, a discontinuity keeps a finite jump.
  * - `subStepPath`        splits an interval into k sub-steps: per sub-step maximum, and per vertex the path length of
@@ -23,7 +24,7 @@ import { selfIntersectingPairs } from './tri-intersect.js';
 import { trianglePenetrationDepth } from './correctives/contact2.js';
 import type { BodyPart } from './topology.js';
 
-export const TEMPORAL_PROBE_VERSION = '1.0.0';
+export const TEMPORAL_PROBE_VERSION = '1.1.0';
 
 /** The correction field of one pose. */
 export interface CorrectionSample {
@@ -142,6 +143,13 @@ export interface TrackReport {
   /** per region: largest correction (mm) and largest per-step change (mm) over the whole sequence */
   regions: Record<string, { maxCorrectionMm: number; maxChangeMm: number; vertex: number }>;
   pairs?: PairFrame[];
+  /**
+   * with `outputPairs`: per frame, triangle pairs intersecting on the corrected output (bind-pose pairs excluded), all
+   * and those within one hand; and their means over the frames. The same count for every stack (a corrective's own
+   * pairsBefore/pairsAfter follow its own rules)
+   */
+  outputPairs?: Array<{ frame: number; count: number; withinHand: number }>;
+  outputPairsMean?: { all: number; excludingWithinHand: number };
   /** per frame, from the skin-contact corrective's own report (when it reports them): intersecting pairs it saw and left */
   contact: Array<{ frame: number; before: number; after: number }>;
   /** mean wall time per deformed frame (ms); not part of any hash */
@@ -155,6 +163,8 @@ export interface TrackOptions {
   regions?: Readonly<Record<string, ArrayLike<number>>>;
   /** record the history of intersecting pairs on the skinned input (one broad phase per frame, ~55 ms) */
   pairs?: boolean;
+  /** record the intersecting pairs on the corrected output (one broad phase per frame) */
+  outputPairs?: boolean;
   models?: Readonly<Record<string, PoseSpaceModel>>;
   onStep?: (step: TrackStep) => void;
 }
@@ -186,6 +196,17 @@ export function deformTrack(prepared: PreparedBody, config: DeformationConfig, f
   const steps: TrackStep[] = [];
   const pairs: PairFrame[] = [];
   const contact: TrackReport['contact'] = [];
+  const outputPairs: NonNullable<TrackReport['outputPairs']> = [];
+  // each triangle's body part (two corners decide, as the contact correctives), for the within-one-hand split
+  const parts = prepared.parts;
+  const triHand = new Int8Array(tris.length / 3);
+  for (let t = 0; t < triHand.length; t++) {
+    const pa = parts[tris[3 * t]],
+      pb = parts[tris[3 * t + 1]],
+      pc = parts[tris[3 * t + 2]];
+    const q = pb === pc && pb !== pa ? pb : pa;
+    triHand[t] = q === 'hand.L' ? 1 : q === 'hand.R' ? 2 : 0;
+  }
   let prev: CorrectionSample | null = null;
   let prevPairs: Map<string, [number, number]> | null = null;
   let ms = 0;
@@ -235,6 +256,18 @@ export function deformTrack(prepared: PreparedBody, config: DeformationConfig, f
       pairs.push({ frame: f, count: now.size, entered, left, maxEnterDepthMm: mm(enter), maxLeaveDepthMm: mm(leave) });
       prevPairs = now;
     }
+    if (opts.outputPairs) {
+      const out = new Float64Array(s.skinned.length);
+      for (let i = 0; i < out.length; i++) out[i] = s.skinned[i] + s.correction[i];
+      let count = 0,
+        withinHand = 0;
+      for (const [a, b] of selfIntersectingPairs(out, tris)) {
+        if (prepared.bindPairs.has(pairKey(a, b))) continue;
+        count++;
+        if (triHand[a] !== 0 && triHand[a] === triHand[b]) withinHand++;
+      }
+      outputPairs.push({ frame: f, count, withinHand });
+    }
     if (prev) {
       const motion = maxVertexDelta(s.skinned, prev.skinned);
       const change = maxVertexDelta(s.correction, prev.correction);
@@ -259,6 +292,15 @@ export function deformTrack(prepared: PreparedBody, config: DeformationConfig, f
     trajectories,
     regions,
     ...(opts.pairs ? { pairs } : {}),
+    ...(opts.outputPairs
+      ? {
+          outputPairs,
+          outputPairsMean: {
+            all: outputPairs.length ? +(outputPairs.reduce((x, r) => x + r.count, 0) / outputPairs.length).toFixed(2) : 0,
+            excludingWithinHand: outputPairs.length ? +(outputPairs.reduce((x, r) => x + r.count - r.withinHand, 0) / outputPairs.length).toFixed(2) : 0,
+          },
+        }
+      : {}),
     contact,
     msPerFrame: frames.length ? +(ms / frames.length).toFixed(1) : 0,
   };
@@ -412,4 +454,73 @@ export function correctionGain(evalAt: (t: number) => CorrectionSample, t: numbe
     maxLocalGain: +g.toFixed(3),
     localVertex: gv,
   };
+}
+
+/**
+ * The H1 criterion for one frame step of a motion track (docs/deformation/TEMPORAL.md §10.1, written before the
+ * skin-contact 4.0.0 measurements and applied the same way to every stack): bisection to 1 µm is continuous; at 16
+ * sub-steps no sub-step carries more than a quarter of the sum, the correction's path is at most 2.5 × its net change,
+ * and no sub-step's correction change exceeds that sub-step's skin motion; at the steepest bisected point the
+ * correction changes no faster than the skin (relative gain over 1/1000 of a frame). The track-level part (every frame
+ * step's change ≤ its skin motion) is `TrackSummary.maxRelativeChange ≤ maxRelativeChange`.
+ */
+export const H1_CRITERION = {
+  halvings: 22,
+  floorMm: 1e-3,
+  subSteps: 16,
+  maxShare: 0.25,
+  maxPathOverNet: 2.5,
+  maxSubStepRatio: 1,
+  gainDelta: 1e-3,
+  maxRelativeGain: 1,
+  maxRelativeChange: 1,
+} as const;
+
+export interface H1StepVerdict {
+  continuous: boolean;
+  /** largest sub-step / sum of sub-steps */
+  share: number;
+  pathOverNet: number;
+  /** largest (sub-step correction change / sub-step skin motion) */
+  subStepRatio: number;
+  relativeGain: number;
+  /** per-vertex local gain at the steepest point: reported, not thresholded */
+  maxLocalGain: number;
+  failed: string[];
+  pass: boolean;
+}
+
+/** Apply the H1 criterion to the three probes of one frame step. Pure. */
+export function h1StepVerdict(bisect: BisectReport, sub: SubStepReport, gain: GainReport, c: typeof H1_CRITERION = H1_CRITERION): H1StepVerdict {
+  const sum = sub.perSubStepMm.reduce((a, x) => a + x, 0);
+  const share = sum > 0 ? Math.max(...sub.perSubStepMm) / sum : 0;
+  let ratio = 0;
+  sub.perSubStepMm.forEach((x, j) => {
+    const r = x / Math.max(sub.skinPerSubStepMm[j], 1e-9);
+    if (r > ratio) ratio = r;
+  });
+  const failed: string[] = [];
+  if (bisect.verdict !== 'continuous') failed.push('continuity');
+  if (share > c.maxShare) failed.push('share');
+  if (sub.pathOverNet > c.maxPathOverNet) failed.push('pathOverNet');
+  if (ratio > c.maxSubStepRatio) failed.push('subStepRatio');
+  if (gain.relativeGain > c.maxRelativeGain) failed.push('relativeGain');
+  return {
+    continuous: bisect.verdict === 'continuous',
+    share: +share.toFixed(4),
+    pathOverNet: sub.pathOverNet,
+    subStepRatio: +ratio.toFixed(4),
+    relativeGain: gain.relativeGain,
+    maxLocalGain: gain.maxLocalGain,
+    failed,
+    pass: failed.length === 0,
+  };
+}
+
+/** Run the three probes of the H1 criterion on one step (t ∈ [0, 1]) and apply it. */
+export function h1Step(evalAt: (t: number) => CorrectionSample, c: typeof H1_CRITERION = H1_CRITERION): { bisect: BisectReport; substep: SubStepReport; gain: GainReport; verdict: H1StepVerdict } {
+  const bisect = bisectStep(evalAt, 0, 1, c.halvings, c.floorMm);
+  const substep = subStepPath(evalAt, 0, 1, c.subSteps);
+  const gain = correctionGain(evalAt, Math.min(bisect.final.t0, 1 - c.gainDelta), c.gainDelta);
+  return { bisect, substep, gain, verdict: h1StepVerdict(bisect, substep, gain, c) };
 }
