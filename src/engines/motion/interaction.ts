@@ -9,20 +9,26 @@
  * no full-body scenario exercises them in Part IV.
  */
 import { characterSystem } from '../character/index.js';
-import { jointAxes, measureJoint, setJoint, type JointAxes } from './anatomy.js';
+import { JOINT_LIMITS, jointAxes, measureJoint, setJoint, type JointAxes } from './anatomy.js';
 import { affordanceVariant } from './objects.js';
 import { hipAxis, plantFeet, reachWithBody, rotateRootAbout } from './ik.js';
+import { supportState, type FootSole } from './balance.js';
 import { add, clamp, DEG, dot, headingOf, lerp3, normalize, qAxisAngle, qRotate, qSlerp, scale, smootherstep, sub, xInverse, xMul, type V3, type Xform } from './math.js';
 import { clonePose, jointBone, worldTransforms, type CanonicalJoint, type MotionPose, type Side, type Skeleton } from './skeleton.js';
 import {
+  FINGERS,
+  adductOutOfSupport,
   blendHand,
+  clearOfObject,
   closeOnObject,
+  measureHand,
   openHandLocals,
   physicalEstimate,
   placeHand,
   solutionLocals,
   wristTargetFor,
   type CloseResult,
+  type Finger,
   type GraspSolution,
   type HandGrasp,
   type HandPlacementResult,
@@ -32,7 +38,7 @@ import {
 } from './grasp.js';
 import type { ContactKind } from './track.js';
 
-export const MOTION_INTERACTION_VERSION = '1.0.0';
+export const MOTION_INTERACTION_VERSION = '1.1.0';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // grasp choice by reachability
@@ -58,7 +64,57 @@ export interface GraspCandidate {
   acceptable: boolean;
   /** acceptable: |tilt| + |yaw| (the most natural grip wins); otherwise orientation error + mm of position error + 1000 */
   score: number;
+  /** the whole-body posture the placement needs (null: the arm alone), knee bend included; blend it with applyBodyReach */
+  body: BodyReachParams | null;
+  /** 1.1.0 checks, present when chooseGrasp was asked for them (`preGrasp`, `balance`) */
+  checks?: GraspChecks;
 }
+
+/** What the 1.1.0 acceptance measured on a variant the 1.0.0 rules accept (absent: not measured). */
+export interface GraspChecks {
+  /** the open hand along its pre-grasp slide (pre-grasp → grasp), with fingers brought out of the support */
+  preGrasp?: {
+    /** deepest penetration of the open hand into an obstacle over the slide, mm */
+    obstacleMm: number;
+    /** deepest penetration of the open hand into the object over the slide, mm */
+    objectMm: number;
+    /** largest wrist orientation and position error over the slide */
+    wristErrorDeg: number;
+    wristErrorMm: number;
+    /** degrees each finger was brought toward the middle finger (adductOutOfSupport) */
+    adductedDeg: Record<Finger, number>;
+  };
+  /** signed distance of the centre of mass's ground projection inside the support polygon at the grip, mm */
+  comMarginMm?: number;
+  ok: boolean;
+  reasons: string[];
+}
+
+/** Bending the knees to lower the shoulder (MOTION_INTERACTION 1.1.0): the pelvis drops and moves back. */
+export interface KneeBend {
+  /** pelvis drop, metres */
+  drop: number;
+  /** pelvis move backward (against the facing direction), metres: the least, in KNEE_BEND.backStep steps, that keeps
+   * both ankles within KNEE_BEND.ankleMaxDeg of dorsiflexion with the feet flat on their anchors */
+  back: number;
+  /** the pelvis translation, world, metres */
+  shift: V3;
+  /** the larger ankle dorsiflexion of the bent pose, degrees */
+  ankleDeg: number;
+}
+
+/**
+ * Knee-bend constants (1.1.0). A knee bend with the feet flat needs ankle dorsiflexion; past the ankle's limit
+ * (anatomy.ts JOINT_LIMITS, 20°) the foot would have to tip on its heel, so the pelvis moves back until both ankles
+ * stay `ankleMarginDeg` inside it, and the hip hinge of the reach brings the trunk forward over the feet.
+ */
+export const KNEE_BEND = { ankleMarginDeg: 2, backStep: 0.005, maxBack: 0.4 } as const;
+
+/** Samples of the pre-grasp slide the 1.1.0 acceptance checks (the scenario's contact stage checks every frame). */
+export const PRE_GRASP_SAMPLES = 8;
+
+/** The rule set a grasp choice's result comes from: '1.0.0' when the 1.0.0 rules choose the same grip. */
+export type GraspRules = '1.0.0' | '1.1.0';
 
 /**
  * Elbow directions a grasp choice tries (character frame, left arm: x out, y back, z up), most natural first: the
@@ -87,7 +143,15 @@ export interface GraspChoice {
     holds: boolean | null;
     acceptable: boolean;
     reasons: string[];
+    /** pelvis drop of the knee-bend level tried, metres (1.1.0; absent for the standing level) */
+    kneeBendM?: number;
   }>;
+  /** '1.0.0' when `best` is the grip the 1.0.0 rules choose (standing, 1.0.0 acceptance); '1.1.0' otherwise */
+  rules: GraspRules;
+  /** the knee bend of `best` (null: standing) */
+  kneeBend: KneeBend | null;
+  /** why the knee-bend levels were not tried although no standing variant was acceptable (1.1.0) */
+  kneeBendsSkipped?: string;
 }
 
 /**
@@ -99,6 +163,19 @@ export interface GraspChoice {
  * wrap under a cup on a table) and the static estimate says the contacts hold. Among acceptable variants the least
  * turned and tilted wins; if none is acceptable the best-realised one is returned with acceptable = false. Every
  * variant tried is reported.
+ *
+ * 1.1.0 (opt-in, each by its option; without them the choice is the 1.0.0 one):
+ * - `preGrasp`: a variant is acceptable only if the open hand can also slide along the palm normal from the
+ *   pre-grasp (`backOff` back) onto the grip as the scenario moves it: out of the obstacles (≤ 1 mm, fingers brought
+ *   out of the support by adductOutOfSupport), at most 3 mm into the object, the wrist within 5° and 2 mm.
+ * - `balance`: and only if the centre of mass stays over the support polygon at the grip.
+ * - `kneeBends`: pelvis drops (metres, least first) tried when no variant of the standing level is acceptable: the
+ *   pelvis drops and moves back (kneeBendFor), the feet stay on their anchors, the reach and arm are solved from there
+ *   and the first level with an acceptable variant wins. A tall body lowers its shoulder to reach a low object level.
+ *   The levels are not tried when they cannot help: when the solver places no standing variant (that is the hand and
+ *   the object, which a bend does not change) or when the object is not below the working shoulder (a bend lowers the
+ *   shoulder away from it); `kneeBendsSkipped` says which.
+ * `rules` says whether the result is the one the 1.0.0 rules give.
  */
 export function chooseGrasp(
   skel: Skeleton,
@@ -117,6 +194,12 @@ export function chooseGrasp(
     lifts?: readonly number[];
     axesMap?: Map<CanonicalJoint, JointAxes>;
     obstacles?: ReadonlyArray<(p: V3) => number>;
+    /** 1.1.0: also check the open hand's pre-grasp slide (`backOff` metres back along the palm normal) */
+    preGrasp?: { backOff: number };
+    /** 1.1.0: also require the centre of mass over the support polygon at the grip (soles, world floor height) */
+    balance?: { soles: Record<Side, FootSole>; floor: number };
+    /** 1.1.0: pelvis drops (metres, least first) tried when no standing variant is acceptable; needs `anchors` */
+    kneeBends?: readonly number[];
   },
 ): GraspChoice {
   const axesMap = opts.axesMap ?? jointAxes(skel);
@@ -128,64 +211,259 @@ export function chooseGrasp(
   const base = headingOf([d[0], d[1], 0]) - objectYaw;
   const tried: GraspChoice['tried'] = [];
   let best: GraspCandidate | null = null;
-  for (const poleLocal of opts.polesLocal ?? GRASP_POLES)
-    for (const lift of opts.lifts ?? [0])
-      for (const yawDeg of opts.yawsDeg ?? [0, -20, 20]) {
-        for (const tiltDeg of opts.tiltsDeg ?? [0, 15, 30, 45]) {
-          const variant = affordanceVariant(obj, affordance, base + yawDeg * DEG, tiltDeg * DEG, lift);
-          const solution = characterSystem.grasp.solveGrasp(variant, intent, { hands: { [hand.side]: hand.model } });
-          const g = solution.hands.find((h) => h.side === hand.side);
-          if (solution.verdict !== 'plausible' || !g) {
+  // the 1.0.0 choice (standing, 1.0.0 acceptance and score), kept to report whether the result differs from it
+  let legacy: GraspCandidate | null = null;
+  let legacyScore = Infinity;
+  let legacyAccepted = false;
+  const anchors = opts.anchors && opts.anchors.L && opts.anchors.R ? (opts.anchors as Record<Side, Xform>) : null;
+  const levels = [0, ...(anchors ? (opts.kneeBends ?? []) : [])];
+  let bendOfBest: KneeBend | null = null;
+  let kneeBendsSkipped: string | undefined;
+  for (const drop of levels) {
+    if (best?.acceptable) break;
+    if (drop > 0 && !tried.some((t) => t.verdict === 'plausible')) {
+      kneeBendsSkipped = 'the solver places no variant on this hand, which a knee bend does not change';
+      break;
+    }
+    if (drop > 0 && objectPose.t[2] >= sh[2]) {
+      kneeBendsSkipped = 'the object is not below the working shoulder, and a knee bend lowers the shoulder away from it';
+      break;
+    }
+    const bend = drop > 0 ? kneeBendFor(skel, pose, anchors!, opts.heading, drop, axesMap) : null;
+    const start = bend ? kneeBentPose(skel, pose, bend, anchors!, axesMap) : pose;
+    let bestHere: GraspCandidate | null = null;
+    for (const poleLocal of opts.polesLocal ?? GRASP_POLES)
+      for (const lift of opts.lifts ?? [0])
+        for (const yawDeg of opts.yawsDeg ?? [0, -20, 20]) {
+          for (const tiltDeg of opts.tiltsDeg ?? [0, 15, 30, 45]) {
+            const variant = affordanceVariant(obj, affordance, base + yawDeg * DEG, tiltDeg * DEG, lift);
+            const solution = characterSystem.grasp.solveGrasp(variant, intent, { hands: { [hand.side]: hand.model } });
+            const g = solution.hands.find((h) => h.side === hand.side);
+            if (solution.verdict !== 'plausible' || !g) {
+              tried.push({
+                yawDeg,
+                tiltDeg,
+                lift,
+                poleLocal,
+                verdict: solution.verdict,
+                orientationErrorDeg: null,
+                positionErrorMm: null,
+                obstacleMm: null,
+                holds: null,
+                acceptable: false,
+                reasons: [...solution.issues, ...solution.rejected.flatMap((r) => r.reasons)].slice(0, 4),
+                ...(bend ? { kneeBendM: bend.drop } : {}),
+              });
+              continue;
+            }
+            const wrist = wristTargetFor(hand, g.placement, objectPose);
+            const trial = clonePose(start);
+            const placement = placeHand(skel, trial, hand, wrist, { heading: opts.heading, anchors: opts.anchors, axesMap, poleLocal });
+            blendHand(trial, openHandLocals(skel, hand), solutionLocals(skel, trial, hand, g, 'open'), 1);
+            const closed = closeOnObject(skel, trial, hand, variant.shape, objectPose);
+            const obstaclePenetration = handObstaclePenetration(skel, worldTransforms(skel, trial), hand, opts.obstacles ?? []);
+            const physical = physicalEstimate(closed.contacts, obj.mass, [0, 0, 1]);
+            const realised = placement.orientationErrorDeg <= ORIENTATION_TOLERANCE_DEG && placement.positionError <= 0.002 && placement.arm.limitIssues.length === 0;
+            const accepted100 = realised && obstaclePenetration <= 0.001 && physical.holds;
+            const score100 = accepted100
+              ? Math.abs(tiltDeg) + Math.abs(yawDeg) + 10 * GRASP_POLES.findIndex((q) => q === poleLocal) + Math.abs(lift) * 200
+              : 1000 + placement.orientationErrorDeg + placement.positionError * 1000 + obstaclePenetration * 1000;
+            const reasons = [
+              ...placement.arm.limitIssues,
+              ...(obstaclePenetration > 0.001 ? [`hand ${(obstaclePenetration * 1000).toFixed(1)} mm into an obstacle`] : []),
+              ...(physical.holds ? [] : [physical.reason]),
+            ];
+            const body: BodyReachParams | null = bend
+              ? {
+                  side: hand.side,
+                  hinge: placement.body?.hinge ?? 0,
+                  spine: placement.body ? placement.body.spine : { flex: 0, twist: 0, abd: 0 },
+                  kneeBend: bend,
+                }
+              : placement.body
+                ? { side: hand.side, hinge: placement.body.hinge, spine: placement.body.spine }
+                : null;
+            const cand: GraspCandidate = {
+              object: variant,
+              yawDeg,
+              tiltDeg,
+              lift,
+              poleLocal,
+              solution,
+              hand: g,
+              wrist,
+              placement,
+              closed,
+              obstaclePenetration,
+              physical,
+              acceptable: accepted100,
+              score: score100,
+              body,
+            };
+            if (!bend && (!legacy || score100 < legacyScore - 1e-9)) [legacy, legacyScore, legacyAccepted] = [cand, score100, accepted100];
+            // the 1.1.0 checks, only on what the 1.0.0 rules accept (the rest is rejected already)
+            if (accepted100 && (opts.preGrasp || opts.balance)) {
+              const checks = graspChecks(skel, pose, hand, cand, objectPose, opts, axesMap, trial);
+              if (!checks.ok) reasons.push(...checks.reasons);
+              cand.checks = checks;
+              cand.acceptable = checks.ok;
+              if (!checks.ok) cand.score = 1000 + placement.orientationErrorDeg + placement.positionError * 1000 + obstaclePenetration * 1000;
+            }
             tried.push({
               yawDeg,
               tiltDeg,
               lift,
               poleLocal,
               verdict: solution.verdict,
-              orientationErrorDeg: null,
-              positionErrorMm: null,
-              obstacleMm: null,
-              holds: null,
-              acceptable: false,
-              reasons: [...solution.issues, ...solution.rejected.flatMap((r) => r.reasons)].slice(0, 4),
+              orientationErrorDeg: placement.orientationErrorDeg,
+              positionErrorMm: placement.positionError * 1000,
+              obstacleMm: obstaclePenetration * 1000,
+              holds: physical.holds,
+              acceptable: cand.acceptable,
+              reasons,
+              ...(bend ? { kneeBendM: bend.drop } : {}),
             });
-            continue;
+            if (!bestHere || cand.score < bestHere.score - 1e-9) bestHere = cand;
           }
-          const wrist = wristTargetFor(hand, g.placement, objectPose);
-          const trial = clonePose(pose);
-          const placement = placeHand(skel, trial, hand, wrist, { heading: opts.heading, anchors: opts.anchors, axesMap, poleLocal });
-          blendHand(trial, openHandLocals(skel, hand), solutionLocals(skel, trial, hand, g, 'open'), 1);
-          const closed = closeOnObject(skel, trial, hand, variant.shape, objectPose);
-          const obstaclePenetration = handObstaclePenetration(skel, worldTransforms(skel, trial), hand, opts.obstacles ?? []);
-          const physical = physicalEstimate(closed.contacts, obj.mass, [0, 0, 1]);
-          const realised = placement.orientationErrorDeg <= ORIENTATION_TOLERANCE_DEG && placement.positionError <= 0.002 && placement.arm.limitIssues.length === 0;
-          const acceptable = realised && obstaclePenetration <= 0.001 && physical.holds;
-          const score = acceptable
-            ? Math.abs(tiltDeg) + Math.abs(yawDeg) + 10 * GRASP_POLES.findIndex((q) => q === poleLocal) + Math.abs(lift) * 200
-            : 1000 + placement.orientationErrorDeg + placement.positionError * 1000 + obstaclePenetration * 1000;
-          const reasons = [
-            ...placement.arm.limitIssues,
-            ...(obstaclePenetration > 0.001 ? [`hand ${(obstaclePenetration * 1000).toFixed(1)} mm into an obstacle`] : []),
-            ...(physical.holds ? [] : [physical.reason]),
-          ];
-          tried.push({
-            yawDeg,
-            tiltDeg,
-            lift,
-            poleLocal,
-            verdict: solution.verdict,
-            orientationErrorDeg: placement.orientationErrorDeg,
-            positionErrorMm: placement.positionError * 1000,
-            obstacleMm: obstaclePenetration * 1000,
-            holds: physical.holds,
-            acceptable,
-            reasons,
-          });
-          if (!best || score < best.score - 1e-9)
-            best = { object: variant, yawDeg, tiltDeg, lift, poleLocal, solution, hand: g, wrist, placement, closed, obstaclePenetration, physical, acceptable, score };
         }
-      }
-  return { best, tried };
+    // a level with an acceptable variant wins outright; otherwise keep the best realised over all levels
+    if (bestHere && (!best || bestHere.acceptable || bestHere.score < best.score - 1e-9)) {
+      best = bestHere;
+      bendOfBest = bend;
+    }
+  }
+  // the 1.0.0 rules give `legacy` with acceptable = legacyAccepted; anything else is a 1.1.0 result
+  const rules: GraspRules = best === legacy && (best === null || best.acceptable === legacyAccepted) ? '1.0.0' : '1.1.0';
+  return { best, tried, rules, kneeBend: bendOfBest, ...(kneeBendsSkipped ? { kneeBendsSkipped } : {}) };
+}
+
+/** The 1.1.0 checks of a variant the 1.0.0 rules accept (see chooseGrasp). `atGrip` is its placed pose. */
+function graspChecks(
+  skel: Skeleton,
+  pose: MotionPose,
+  hand: RigHand,
+  cand: GraspCandidate,
+  objectPose: Xform,
+  opts: Parameters<typeof chooseGrasp>[7],
+  axesMap: Map<CanonicalJoint, JointAxes>,
+  atGrip: MotionPose,
+): GraspChecks {
+  const reasons: string[] = [];
+  const out: GraspChecks = { ok: true, reasons };
+  if (opts.preGrasp) {
+    const anchors = opts.anchors as Record<Side, Xform> | undefined;
+    const slide = preGraspSlide(skel, pose, hand, cand.body, anchors ?? null, cand.wrist, {
+      heading: opts.heading,
+      poleLocal: cand.poleLocal,
+      axesMap,
+      backOff: opts.preGrasp.backOff,
+      samples: PRE_GRASP_SAMPLES,
+    });
+    // the open shape as the scenario makes it: open fingers, the solution's thumb, digits opened out of the object
+    const last = slide.poses[slide.poses.length - 1];
+    blendHand(last, openHandLocals(skel, hand), solutionLocals(skel, last, hand, cand.hand, 'open'), 1);
+    clearOfObject(skel, last, hand, cand.object.shape, objectPose, 0.005);
+    const digitBones = FINGERS.flatMap((f) => hand.digits[f]);
+    for (const p of slide.poses) for (const b of digitBones) p.local[b] = [...last.local[b]] as (typeof p.local)[number];
+    const adducted = adductOutOfSupport(skel, slide.poses, hand, opts.obstacles ?? []);
+    let obstacle = 0,
+      object = 0;
+    for (const p of slide.poses) {
+      const w = worldTransforms(skel, p);
+      obstacle = Math.max(obstacle, handObstaclePenetration(skel, w, hand, opts.obstacles ?? []));
+      object = Math.max(object, ...Object.values(measureHand(skel, w, hand, cand.object.shape, objectPose)).map((c) => c.penetration));
+    }
+    out.preGrasp = {
+      obstacleMm: obstacle * 1000,
+      objectMm: object * 1000,
+      wristErrorDeg: slide.wristErrorDeg,
+      wristErrorMm: slide.wristErrorMm,
+      adductedDeg: Object.fromEntries(FINGERS.map((f) => [f, adducted[f].adducted])) as Record<Finger, number>,
+    };
+    if (obstacle > 0.001) reasons.push(`the open hand enters an obstacle by ${(obstacle * 1000).toFixed(1)} mm on its pre-grasp slide`);
+    if (object > 0.003) reasons.push(`the open hand enters the object by ${(object * 1000).toFixed(1)} mm on its pre-grasp slide`);
+    if (slide.wristErrorDeg > ORIENTATION_TOLERANCE_DEG || slide.wristErrorMm > 2)
+      reasons.push(`the wrist misses the pre-grasp slide by ${slide.wristErrorDeg.toFixed(1)}° / ${slide.wristErrorMm.toFixed(1)} mm`);
+  }
+  if (opts.balance) {
+    const st = supportState(skel, worldTransforms(skel, atGrip), opts.balance.soles, opts.balance.floor);
+    out.comMarginMm = st.margin * 1000;
+    if (!(st.margin >= 0)) reasons.push(`the centre of mass is ${(-st.margin * 1000).toFixed(0)} mm outside the feet at the grip`);
+  }
+  out.ok = reasons.length === 0;
+  return out;
+}
+
+/**
+ * The knee bend that drops the pelvis by `drop` (1.1.0): the pelvis also moves back, in KNEE_BEND.backStep steps up
+ * to KNEE_BEND.maxBack, until both ankles are within the ankle's dorsiflexion limit less KNEE_BEND.ankleMarginDeg
+ * with the feet flat on their anchors (the leg IK clamps an ankle at its limit, which would tip the foot onto its
+ * heel). The bend is measured on a copy of the pose.
+ */
+export function kneeBendFor(skel: Skeleton, pose: MotionPose, anchors: Record<Side, Xform>, heading: number, drop: number, axesMap = jointAxes(skel)): KneeBend {
+  const fwd: V3 = [Math.sin(heading), -Math.cos(heading), 0];
+  const ankleMax = JOINT_LIMITS.ankle.flex[1] - KNEE_BEND.ankleMarginDeg;
+  const ankles = (b: KneeBend): number => {
+    const w = worldTransforms(skel, kneeBentPose(skel, pose, b, anchors, axesMap));
+    return Math.max(...(['L', 'R'] as const).map((s) => measureJoint(skel, w, axesMap.get(`foot.${s}`)!).flex));
+  };
+  const make = (back: number): KneeBend => ({ drop, back, shift: [-fwd[0] * back, -fwd[1] * back, -drop], ankleDeg: 0 });
+  let k = 0;
+  let b = make(0);
+  let a = ankles(b);
+  while (a > ankleMax && (k + 1) * KNEE_BEND.backStep <= KNEE_BEND.maxBack + 1e-9) {
+    k++;
+    b = make(k * KNEE_BEND.backStep);
+    a = ankles(b);
+  }
+  return { ...b, ankleDeg: a };
+}
+
+/** A copy of a pose with a knee bend applied: the pelvis moved by its shift, the feet re-planted on their anchors. */
+export function kneeBentPose(skel: Skeleton, pose: MotionPose, b: KneeBend, anchors: Record<Side, Xform>, axesMap: Map<CanonicalJoint, JointAxes>): MotionPose {
+  const p = clonePose(pose);
+  p.root = { q: p.root.q, t: add(p.root.t, b.shift) };
+  plantFeet(skel, p, anchors, axesMap);
+  return p;
+}
+
+/** The arm poses of an open hand's pre-grasp slide: the wrist from `backOff` back along the palm normal to the grip. */
+export interface PreGraspSlide {
+  /** samples + 1 poses, pre-grasp first, the grip last (body posture applied, arm solved; digits as in `base`) */
+  poses: MotionPose[];
+  wristErrorDeg: number;
+  wristErrorMm: number;
+}
+
+/**
+ * The pre-grasp slide as the cup scenario moves the hand (1.1.0): the body posture blended in fully, then the arm
+ * solved to each wrist on the straight line from the backed-off wrist to the grip (no further body reach).
+ */
+export function preGraspSlide(
+  skel: Skeleton,
+  base: MotionPose,
+  hand: RigHand,
+  body: BodyReachParams | null,
+  anchors: Record<Side, Xform> | null,
+  graspWrist: Xform,
+  opts: { heading: number; poleLocal: V3; axesMap?: Map<CanonicalJoint, JointAxes>; backOff: number; samples?: number },
+): PreGraspSlide {
+  const axesMap = opts.axesMap ?? jointAxes(skel);
+  const pre = backedOff(graspWrist, hand, opts.backOff);
+  const n = opts.samples ?? PRE_GRASP_SAMPLES;
+  const poses: MotionPose[] = [];
+  let wristErrorDeg = 0,
+    wristErrorMm = 0;
+  for (let k = 0; k <= n; k++) {
+    const u = k / n;
+    const p = clonePose(base);
+    if (body && anchors) applyBodyReach(skel, p, body, 1, anchors, axesMap);
+    const r = placeHand(skel, p, hand, { q: qSlerp(pre.q, graspWrist.q, u), t: lerp3(pre.t, graspWrist.t, u) }, { heading: opts.heading, axesMap, poleLocal: opts.poleLocal, reachFraction: 99 });
+    wristErrorDeg = Math.max(wristErrorDeg, r.orientationErrorDeg);
+    wristErrorMm = Math.max(wristErrorMm, r.positionError * 1000);
+    poses.push(p);
+  }
+  return { poses, wristErrorDeg, wristErrorMm };
 }
 
 /** Deepest penetration of the hand's digit bones and wrist into any obstacle (signed distance functions, world), metres. */
@@ -211,6 +489,8 @@ export interface BodyReachParams {
   /** forward hip hinge, degrees, and spine flexion, twist and lateral bend added to the base posture */
   hinge: number;
   spine: { flex: number; twist: number; abd: number };
+  /** 1.1.0: a knee bend under the reach (the pelvis moved first; absent: standing) */
+  kneeBend?: KneeBend;
 }
 
 /** Solve the whole-body reach for a target once (on a copy) and return it as parameters to blend in over time. */
@@ -221,10 +501,13 @@ export function solveBodyReach(skel: Skeleton, pose: MotionPose, side: Side, tar
 }
 
 /**
- * Apply a fraction w of a body reach to a pose (hip hinge about the hip axis, spine angles added), then re-plant the
- * feet on their anchors. Linear in w, so a reach blended in by a smooth weight moves the trunk smoothly.
+ * Apply a fraction w of a body reach to a pose (a knee bend's pelvis shift, hip hinge about the hip axis, spine angles
+ * added), then re-plant the feet on their anchors. Linear in w, so a reach blended in by a smooth weight moves the
+ * trunk smoothly.
  */
 export function applyBodyReach(skel: Skeleton, pose: MotionPose, p: BodyReachParams, w: number, anchors: Record<Side, Xform>, axesMap = jointAxes(skel)): Record<Side, number> {
+  // 1.1.0: a knee bend moves the pelvis first (a fraction w of its shift); the hinge then turns about the lowered hips
+  if (p.kneeBend && w !== 0) pose.root = { q: pose.root.q, t: add(pose.root.t, scale(p.kneeBend.shift, w)) };
   const world = worldTransforms(skel, pose);
   const spine = axesMap.get('spine')!;
   const base = measureJoint(skel, world, spine);

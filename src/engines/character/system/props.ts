@@ -23,7 +23,7 @@ export type PropCategory = 'display-device' | 'document' | 'tool' | 'instrument'
 
 export type PropShape = { kind: 'box'; size: Vec3 } | { kind: 'cylinder'; radius: number; length: number; axis: 'x' | 'y' | 'z' } | { kind: 'sphere'; radius: number };
 
-export type GraspType = 'power-cylindrical' | 'palm-support' | 'edge-pinch' | 'precision-pinch' | 'lateral-pinch' | 'hook';
+export type GraspType = 'power-cylindrical' | 'power-large-diameter' | 'palm-support' | 'edge-pinch' | 'precision-pinch' | 'lateral-pinch' | 'hook';
 
 /** What a digit does at a grip site. */
 export type DigitRole = 'contact' | 'clear' | 'free';
@@ -68,6 +68,18 @@ export interface PropDefinition {
 /** Working limits per grasp, relative to the hand's length (wrist crease to middle fingertip). Engineering estimate. */
 export const GRASP_LIMITS: Record<GraspType, { aperture: [number, number]; maxOneHandMass: number; note: string }> = {
   'power-cylindrical': { aperture: [0.1, 0.4], maxOneHandMass: 4, note: 'fingers wrap a handle; above ~0.4 hand lengths they no longer close round it' },
+  // Added with the grasp strategy `large-diameter` (1.0.0); only affordances that list that strategy use it. The range
+  // starts where power-cylindrical ends. Its top is measured, not taken from a standard: with the solver's adaptive
+  // closing on a cylinder, the fingers alone (the thumb not counted) reach more than the solver's opposition angle
+  // (about 107°) round the axis from the palm contact on the reference hand and on the three end-to-end hands up to
+  // 0.52 hand lengths, and fall below it on two of them at 0.54 (docs/motion/README.md, "Grasp on a small hand",
+  // lists the sweep). The mass is half the power-cylindrical value: an engineering estimate for fingers that rest on
+  // the object without closing round it.
+  'power-large-diameter': {
+    aperture: [0.4, 0.5],
+    maxOneHandMass: 2,
+    note: 'large-diameter wrap: palm on the object, fingers spread round it without closing, thumb opposed; above 0.5 hand lengths the fingers alone no longer wrap past opposition',
+  },
   'palm-support': { aperture: [0, 0.3], maxOneHandMass: 2, note: 'the object rests on the palm; aperture is its thickness' },
   'edge-pinch': { aperture: [0, 0.2], maxOneHandMass: 1, note: 'an edge between the fingers and the thumb' },
   'precision-pinch': { aperture: [0, 0.6], maxOneHandMass: 0.5, note: 'fingertip pads; the span is limited by the thumb–index opening' },

@@ -5,7 +5,7 @@ export const manifest: EngineManifest = {
   id: 'motion',
   kind: 'engine',
   name: 'Character motion engine',
-  version: '0.1.0',
+  version: '0.2.0',
   contract: '1.0.0',
   purpose:
     'Character motion for validation (opt-in, run modes default disabled): skeleton identity and joint mapping checks, anatomical joint frames and limits, animation blending and layers, retargeting, root motion, locomotion with planted feet, inverse kinematics, centre of mass and support, a dynamic grasp lifecycle and interaction primitives over the character engine’s grasp solver, deterministic motion QC and recovery, and the fae.motion.track/1 contract. Renderer-independent; no production stage calls it.',

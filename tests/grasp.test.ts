@@ -8,6 +8,7 @@ import {
   handFromMeasurements,
   objectFingerprint,
   objectSdf,
+  planStrategyVersions,
   referenceHand,
   registerStrategy,
   solveGrasp,
@@ -16,6 +17,7 @@ import {
   type ObjectShape,
 } from '../src/engines/character/system/grasp.js';
 import { INTERACTION_OBJECTS, interactionObject } from '../src/engines/character/system/interaction-objects.js';
+import { GRASP_LIMITS } from '../src/engines/character/system/props.js';
 
 const handsOf = (len: number) => ({ L: referenceHand('L', len), R: referenceHand('R', len) });
 const BODY = { shoulderHalfWidth: 0.19, reach: 0.62 };
@@ -181,6 +183,71 @@ describe('grasp registry and strategies', () => {
     registerStrategy({ ...GRASP_STRATEGIES.wrap!, id: 'test-wrap-variant' });
     expect(GRASP_STRATEGIES['test-wrap-variant']).toBeDefined();
     delete GRASP_STRATEGIES['test-wrap-variant'];
+  });
+});
+
+describe('grasp engine: large-diameter wrap (strategy 1.0.0, only where an affordance lists it)', () => {
+  // a plain tumbler 70 mm across, taken on its side by the right hand; the hand length sets how wide it is for the hand
+  const D = 0.07;
+  const tumbler = (strategies: string[]): InteractionObject => ({
+    id: 'test-tumbler',
+    version: '1.0.0',
+    description: 'plain cylinder without a handle (test)',
+    shape: { kind: 'cylinder', radius: D / 2, length: 0.12, axis: 'y' },
+    mass: 0.3,
+    massSource: 'estimate',
+    affordances: [{ id: 'body-R', strategies, frame: { position: [-D / 2, 0.03, 0], palmNormal: [1, 0, 0], fingerAxis: [0, 0, 1] }, aperture: D, hands: 'R' }],
+    forbidden: [],
+    controls: [],
+    intents: [{ id: 'carry', hands: 1, affordances: ['body-R'], up: [0, 1, 0] }],
+  });
+  const POWER = ['cylindrical', 'wrap'];
+  const WITH_LARGE = [...POWER, 'large-diameter'];
+  const hand = (rel: number) => ({ R: referenceHand('R', D / rel) });
+
+  it('has its own grasp class, 0.4–0.5 hand lengths, starting where the power grasps stop', () => {
+    expect(GRASP_LIMITS['power-large-diameter'].aperture).toEqual([0.4, 0.5]);
+    expect(GRASP_LIMITS['power-large-diameter'].aperture[0]).toBe(GRASP_LIMITS['power-cylindrical'].aperture[1]);
+    expect(GRASP_STRATEGIES['large-diameter']).toMatchObject({ version: '1.0.0', grasp: 'power-large-diameter', palm: 'contact', thumb: 'oppose' });
+  });
+
+  it('takes a cylinder 0.41–0.49 hand lengths across, which the power grasps refuse, with the palm and five digits on it', () => {
+    for (const rel of [0.41, 0.45, 0.47, 0.49]) {
+      expect(solveGrasp(tumbler(POWER), 'carry', { hands: hand(rel) }).verdict, `${rel}`).toBe('infeasible');
+      const s = solveGrasp(tumbler(WITH_LARGE), 'carry', { hands: hand(rel) });
+      expect(s.verdict, `${rel}`).toBe('plausible');
+      expect(s.plan.hands).toEqual([{ side: 'R', affordance: 'body-R', strategy: 'large-diameter' }]);
+      expect(touching(s)).toEqual(['index', 'little', 'middle', 'palm', 'ring', 'thumb']);
+      expect(s.metrics.maxPenetrationMm).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('refuses a cylinder wider than 0.5 hand lengths, with the reason', () => {
+    const s = solveGrasp(tumbler(WITH_LARGE), 'carry', { hands: hand(0.52) });
+    expect(s.verdict).toBe('infeasible');
+    expect(s.rejected.flatMap((r) => r.reasons).join(' ')).toMatch(/large-diameter over 70 mm is 0\.52 hand lengths, outside 0\.4–0\.5/);
+  });
+
+  it('changes nothing where a power grasp fits: the same plan and hand, and no strategy versions in the record', () => {
+    for (const rel of [0.3, 0.35, 0.39]) {
+      const before = solveGrasp(tumbler(POWER), 'carry', { hands: hand(rel) });
+      const after = solveGrasp(tumbler(WITH_LARGE), 'carry', { hands: hand(rel) });
+      expect(before.verdict).toBe('plausible');
+      expect(after.plan).toEqual(before.plan);
+      expect(after.hands).toEqual(before.hands);
+      expect(planStrategyVersions(after.plan)).toEqual({});
+      expect('strategies' in gripRecord(after)).toBe(false);
+    }
+  });
+
+  it('a grip that used it records the strategy version and is stale when that version changes', () => {
+    const s = solveGrasp(tumbler(WITH_LARGE), 'carry', { hands: hand(0.45) });
+    const rec = gripRecord(s);
+    expect(rec.strategies).toEqual({ 'large-diameter': '1.0.0' });
+    const current = { objects: [tumbler(WITH_LARGE)], hands: rec.hands };
+    expect(staleGrips([rec], current)).toEqual([]);
+    expect(staleGrips([{ ...rec, strategies: { 'large-diameter': '0.9.0' } }], current)[0]!.reasons.join(' ')).toMatch(/strategy large-diameter 0\.9\.0 → 1\.0\.0/);
+    expect(staleGrips([{ ...rec, strategies: { 'gone-strategy': '1.0.0' } }], current)[0]!.reasons.join(' ')).toMatch(/strategy gone-strategy 1\.0\.0 no longer exists/);
   });
 });
 

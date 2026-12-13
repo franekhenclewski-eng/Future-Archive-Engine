@@ -9,6 +9,7 @@ import { CUP_SCENARIO_GENERATOR, cupScenario, referenceCupSpec, type CupScenario
 import { surfacePoint, surfaceSdf, type Surface } from '../src/engines/motion/objects.js';
 import { MOTION_TRACK_SCHEMA } from '../src/engines/motion/track.js';
 import { cupScenarioConstants, cupScenarioKey, trackHash } from '../src/engines/motion/fingerprint.js';
+import { GRASP_ENGINE_VERSION, GRASP_STRATEGIES } from '../src/engines/character/system/grasp.js';
 
 const { skel, ground } = fixtureSkeleton();
 
@@ -140,6 +141,10 @@ describe('cup scenario: failure record', () => {
     for (const name of STAGES.slice(STAGES.indexOf('grasp-choice') + 1)) expect(status[name], name).toBe('not-run');
     expect(r.verdict.ok).toBe(false);
     expect(r.verdict.failedRequired.join('\n')).toMatch(/stop-at-surface/);
+    // 1.1.0: no knee bend is tried for a cup above the shoulder (a bend lowers the shoulder away from it); trying the
+    // four levels anyway took this test from 12 s to 118 s
+    expect(r.derived.grasp.length).toBe(72);
+    expect(r.derived.grasp.some((t) => t.kneeBendM !== undefined)).toBe(false);
   });
 });
 
@@ -186,7 +191,26 @@ describe('cup scenario: cache key', () => {
   it('hashes the generator constants of every module the scenario reads, and the character engine version', () => {
     const c = cupScenarioConstants();
     expect(Object.keys(c).sort()).toEqual(['anatomy', 'character', 'cup', 'gaits', 'grasp', 'interaction', 'locomotion', 'qc', 'ratios', 'recovery', 'timing']);
-    expect(c.character).toEqual({ id: 'character', version: expect.stringMatching(/^\d+\.\d+\.\d+$/) });
+    expect(c.character).toEqual({ id: 'character', version: expect.stringMatching(/^\d+\.\d+\.\d+$/), grasp: expect.any(Object) });
+  });
+
+  it('hashes, by value, the character engine grasp strategies the cup lists and the limits of their grasp classes (1.1.0)', () => {
+    const g = (cupScenarioConstants().character as { grasp: { engine: string; strategies: Record<string, unknown>; limits: Record<string, unknown> } }).grasp;
+    expect(g.engine).toBe(GRASP_ENGINE_VERSION);
+    expect(Object.keys(g.strategies)).toEqual(['cylindrical', 'large-diameter', 'wrap']);
+    expect(Object.keys(g.limits)).toEqual(['power-cylindrical', 'power-large-diameter']);
+    // a strategy edited in place (no version bump) still changes the key
+    const fp = r0Fingerprint();
+    const base = cupScenarioKey(fp, ground, referenceCupSpec());
+    const st = GRASP_STRATEGIES['large-diameter']!;
+    const description = st.description;
+    try {
+      st.description = `${description} (edited)`;
+      expect(cupScenarioKey(fp, ground, referenceCupSpec())).not.toBe(base);
+    } finally {
+      st.description = description;
+    }
+    expect(cupScenarioKey(fp, ground, referenceCupSpec())).toBe(base);
   });
 });
 

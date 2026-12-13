@@ -103,6 +103,8 @@ a hand.
   with the target, and the toes clear the edge.
 - Footsteps are planned from start to stand point.
 - The grasp is chosen by the character engine's grasp solver (`chooseGrasp`, 72 candidates).
+  - A body that cannot take the cup standing tries up to four knee-bend levels of 72 candidates each (1.1.0,
+    [INTERACTION.md](INTERACTION.md#what-110-adds-interaction-110-grasp-110-scenario-110)).
 - The carry pose is derived from the arm proportions (`CUP_SCENARIO_RATIOS`) and held in the chest frame while
   walking.
 - The place spot is on the target surface. It stays `placeMargin` inside its edges and is turned among
@@ -126,7 +128,43 @@ a hand.
 
 The moved variant carries with a 2.2° max tilt.
 
-Build time is 8–17 s per run on the 4-vCPU container. `tests/motion-scenario.test.ts` checks:
+**On the three end-to-end bodies** (scenario 1.1.0). The reference spec was run on the rig fixtures of
+`tests/fixtures/motion` (`npm run motion -- scenario reference --mode validation --body <id>`, and
+`tests/motion-grasp-bodies.test.ts`).
+
+| Body | Frames | Stages done | Grasp | QC findings | After recovery | Generator | Track hash |
+|---|---|---|---|---|---|---|---|
+| e2e-01 standard | 446 | 16/16 | cylindrical, tilt 30°, standing | 0 | 0 | `@1.0.0` | `c55e1ecc199944e7534d35c6` (unchanged) |
+| e2e-02 tall, heavy | 466 | 16/16 | cylindrical, tilt 15°, knees bent | 0 | 0 | `@1.1.0` | `7834f544f1a5628a5aef08c1` |
+| e2e-03 senior, petite | 434 | 16/16 | large-diameter, tilt 15°, standing | 11 warnings, all in the walks | 6 (2 errors), all in the walk to the table | `@1.1.0` | `f819ce8d698af1bdfdd35ec1` |
+
+Before 1.1.0 the same runs stopped at `grasp-choice` on e2e-02 and e2e-03 (91 and 84 frames on the rig exports).
+
+**e2e-02: knee bend.**
+- The bend: the pelvis 151.7 mm lower and 160 mm back, ankles at 17.9°, centre of mass 51.8 mm inside the support
+  polygon. 288 variants were tried and 2 were acceptable.
+- The open hand: the ring finger moved 8° and the little finger 14° toward the middle finger. The hand went 0 mm into
+  the table on every stage.
+- The grip: five digits touching; the cup 1.64 mm into the fingers' capsules (≤ 3 mm allowed).
+- The place: the knees also bend at the counter (50.6 mm, 10 mm back, centre of mass 115.1 mm inside).
+
+**e2e-03: large-diameter wrap.**
+- The cup is 0.47 hand lengths across for this hand. 72 variants were tried and 3 were acceptable.
+- The grip: five digits touching; the cup 0.16 mm into the capsules. The hand went 0 mm into the table.
+- The centre of mass stayed 88.8 mm inside the support polygon at the grip.
+
+**e2e-03 QC.**
+- The 11 warnings come from the walks. They are foot slide and drift of foot.L (2.1–4.5 mm per frame, 17.8–20.1 mm)
+  and knee and toe pops, in frames 14–51 of the walk to the table, plus one 12.8° knee pop at frame 288 of the carry
+  walk.
+- The walk to the table is built before the grasp and is the same as before 1.1.0. The same 10 walk warnings were
+  reported then.
+- Recovery resolves the carry-walk pop. Its foot re-lock leaves two foot-slide **errors** (6.7 mm at frame 16 and
+  8.5 mm in frames 45–48), which the input QC reported as warnings. The re-run reports them, and the HEAD code
+  produced the same six findings after recovery on this walk (Limits).
+
+Build time is 8–17 s per run on the 4-vCPU container. On the other bodies it was 9.5–29.6 s (e2e-03) and 33.7–76.9 s
+(e2e-02: four levels of 72 variants), measured while other jobs shared the CPU. `tests/motion-scenario.test.ts` checks:
 - stages and verdict, contact kinds and place accuracy;
 - stand-point clearance;
 - both variants;
@@ -143,6 +181,13 @@ forward-leaning head. ffmpeg tiles the frames into three sheets per run:
 - **overview**: over the working shoulder, following the body;
 - **hand**: a close view of the hand from approach to release;
 - **gait**: the walk from the side.
+
+`--body <rig fixture>` runs the same on e2e-02 or e2e-03, and `--out <dir>` writes somewhere other than
+`output/_motion`. The 1.1.0 sheets of e2e-02 and e2e-03 (reference spec) were looked at. They show:
+- e2e-02 crouching with the hips back while the hand closes on the cup, upright again after the lift;
+- the open fingers spread above the table;
+- the petite hand's fingers round the cup from closure to release;
+- e2e-03 lifting the cup, carrying it upright to the second surface, setting it down and standing back to neutral.
 
 The sheets were looked at for the three runs. They show:
 - a readable stride with an upright trunk (measured lean ≈ 1°);
@@ -167,21 +212,62 @@ They are skeleton diagnostics, not renders of the body. Skinned bodies are the r
   - the skeleton fingerprint, the floor and the spec;
   - by value, the constants the generator reads: timing, ratios, gaits, locomotion constants, QC thresholds, the
     cup model, the grasp and interaction tolerances and poles, the recovery guard and the joint limits;
+  - the support adduction limit, the knee-bend constants and the pre-grasp sampling (1.1.0);
   - the module versions of grasp and interaction and the version of the character engine, whose grasp solver
-    `chooseGrasp` calls. Constants of the character engine itself are covered only through its version.
+    `chooseGrasp` calls;
+  - by value, the character engine's grasp engine version, the grasp strategies the cup's affordances list and the
+    working limits of their grasp classes (`cylindrical`, `wrap`, `large-diameter`; `power-cylindrical`,
+    `power-large-diameter`). Other constants of the character engine are covered only through its version.
 
   Names of outputs, the run mode and sheet settings are not inputs. The CLI records the key and the track hash in
   `report.json`. It always rebuilds, because a run takes seconds.
+
+## Grasp on a small hand
+
+`large-diameter` has its own grasp class, `power-large-diameter`, with a working range of 0.4–0.5 hand lengths
+(props.ts `GRASP_LIMITS`; one-hand mass 2 kg, an estimate).
+
+- **The lower bound** is where `power-cylindrical` ends.
+- **The upper bound** is measured. A session sweep ran the character engine's solver on a cylinder with the strategy
+  unbounded. It measured, for each aperture, the largest angle round the axis (from the palm contact) that a finger
+  reaches. The thumb was not counted.
+
+| Aperture (hand lengths) | 0.30 | 0.36 | 0.40 | 0.44 | 0.47 | 0.50 | 0.52 | 0.54 | 0.56 | 0.58 | 0.60 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| reference hand 0.19 m | 143° | 112° | 111° | 132° | 118° | 123° | 120° | 117° | 114° | 112° | 109° |
+| e2e-01 | 137° | 119° | 132° | 112° | 119° | 109° | 111° | 108° | 105° | 103° | 100° |
+| e2e-02 | 136° | 119° | 114° | 113° | 113° | 114° | 111° | 98° | 109° | 103° | 100° |
+| e2e-03 | 134° | 118° | 132° | 124° | 119° | 109° | 111° | 106° | 106° | 103° | 100° |
+
+- **Reading the sweep.** The fingers alone wrap past the solver's opposition angle (`OPPOSED` −0.3, about 107°) on
+  all four hands up to 0.52. At 0.54 two hands fall below it (98° and 106°), so the class ends at 0.5.
+- **Wider apertures.** The solver still calls grips plausible up to 0.74–0.84 hand lengths, but past about 0.6 only
+  because the thumb lands behind the palm, so those are not used.
+- **Unchanged results.** The character engine's results for its own objects are unchanged. A session comparison
+  covered 192 cases: 8 interaction objects × their intents × 16 hands (reference hands of 0.15–0.235 m and the rig
+  hands of the three bodies). The solution, the grip record and the grasp scene were identical before and after.
+- **The cup.** On `motion-cup`, 32 cases were compared (3 intents × the hands that fit them). The 16 cases that were
+  plausible before keep the same plan, hand, metrics and issues. The 12 that become plausible are hands for which
+  the cup is 0.41–0.47 hand lengths (reference hands of 0.15 and 0.17 m, and e2e-03). The 4 e2e-02 cases stay
+  infeasible for the affordance as defined. In the scenario the solver places turned and tilted variants of it for
+  e2e-02, which took tilt 15°.
 
 ## Contracts and versions
 
 | Item | Version |
 |---|---|
-| engine (`manifest.ts`) | 0.1.0, contract 1.0.0 |
+| engine (`manifest.ts`) | 0.2.0, contract 1.0.0 |
 | track schema | `fae.motion.track/1` |
-| cup generator | `motion.scenario.cup@1.0.0` |
+| cup scenario (`MOTION_SCENARIO_VERSION`) | 1.1.0 |
+| cup generator ids | `motion.scenario.cup@1.0.0` (tracks the 1.0.0 rules make), `motion.scenario.cup@1.1.0` (tracks that needed a 1.1.0 rule) |
+| interaction, grasp, objects (`motion-cup`) | 1.1.0 |
+| character grasp strategy `large-diameter` | 1.0.0 (grasp engine 1.0.0 unchanged) |
 
-A change that alters the poses of the same spec must bump the generator version.
+A change that alters the poses of the same spec must bump the generator version. 1.1.0 is additive. A track is
+stamped `@1.1.0` when it needed any 1.1.0 rule: a knee bend, a grip the stricter acceptance changed, a finger
+brought out of the table, a versioned grasp strategy, or a bend at the place. Otherwise the poses are the 1.0.0 ones
+bit for bit, and the track keeps `@1.0.0`. The e2e-01 track is bit-identical (`c55e1ecc…` on the fixture,
+`a4e2f2baed7799ea0ebc4aac` on the rig export, both as before).
 
 ## Limits (not claimed)
 
@@ -191,15 +277,32 @@ A change that alters the poses of the same spec must bump the generator version.
   simulation. Nothing in the reference scenario is `physically-simulated`.
 - **Primitives.** Pick, place and carry are implemented end to end. Pass, push, pull, support, door, drawer, button
   and lean are foundations: paths and contact plans without a scenario that exercises them.
-- **One body end to end.** The reference scenario completes on e2e-01 (the CC0 fixture rig). Built on the rig exports
-  of e2e-02 (tall, heavy) and e2e-03 (senior, petite) it stops at `grasp-choice`, reported as failed with the reason
-  and every later stage `not-run`: on e2e-02 the solver places 36 of 72 variants, the arm realises 13 of them, and
-  each of those puts the hand 23.5–32.8 mm into the table (20.6–41.0 mm over all 36); on e2e-03 all 72 variants are
-  infeasible because the cup is 0.47 hand lengths across, outside the character engine's 0.1–0.4 range for cylindrical
-  and wrap grasps. The walk to the table completes on both
-  ([deformation/TEMPORAL.md §8.9](../deformation/TEMPORAL.md)). Records written before the end-of-part review fix,
-  among them `docs/deformation/benchmarks/motion-track-part4.json`, leave `stop-at-surface` out of the failure path
-  (15 stages, 13 failed required instead of 14); the deformation numbers in them are unaffected.
+- **Three bodies end to end, one spec.** The reference scenario completes on e2e-01, e2e-02 and e2e-03 (table above).
+  Only the reference spec was run on e2e-02 and e2e-03; `moved` and `left` were run on e2e-01 only.
+  - **Before 1.1.0.** On e2e-02 every standing grip put the hand 20.6–41.0 mm into the table. On e2e-03 every variant
+    was infeasible: the cup is 0.47 hand lengths across, outside the 0.1–0.4 range of the cylindrical and wrap
+    grasps.
+  - **What fixes it.** The knee bend and the finger adduction fix e2e-02; the large-diameter wrap fixes e2e-03.
+  - **The knee bend is kinematic.** Balance is the static support-polygon check, and nothing limits how fast the
+    knees bend except the reach blend. The 18° ankle bound is the anatomy limit less a margin, not a measured human
+    strategy.
+  - **The adduction** is at most 20° per finger and acts only on the ring, little and index fingers.
+  - Records written before the end-of-part review fix, among them
+    `docs/deformation/benchmarks/motion-track-part4.json`, leave `stop-at-surface` out of the failure path (15 stages,
+    13 failed required instead of 14); the deformation numbers in them are unaffected.
+- **The walk on e2e-03 warns, and recovery makes two of its warnings errors.** The walk to the table on the petite
+  body has foot-slide, foot-drift and pop warnings (frames 14–51), with or without 1.1.0.
+  - **Recovery.** The foot re-lock fixes the flagged frames only. The step into the next, unedited frame then becomes
+    a slide of 6.7 mm (frame 16) and 8.5 mm (frames 45–48) per frame, over the 5 mm error threshold. `recoverTrack`
+    reports them as remaining findings; it does not hide them.
+  - **Which track passes.** The un-recovered track passes QC (no error) and the recovered one does not. This is the
+    gait and the recovery, not the grasp, and it is not fixed here.
+- **The large-diameter range is a solver measurement, not a human reference.** The upper bound of 0.5 hand lengths
+  comes from the sweep below, made with the character engine's own adaptive closing. No grip measurement of real hands
+  backs it.
+- **Fixtures, not rig exports, in the tests.** The rig fixtures round the rest matrices to 6 decimals, so their track
+  hashes differ from runs on the full rig exports (e2e-02 `7b1f54e3ec46a43ba0190e73`, e2e-03
+  `3eb95ed69b080284de36e74c` on the exports). Stages, grasps and QC findings are the same.
 - **The run is not validated.** `GAITS.run` is planned and synthesised, but no test and no scenario uses it. A
   session probe on the fixture rig (a straight 4 m path, `planFootsteps` and `synthesizeLocomotion`) gave a run
   with 7 frames of flight, the knees turning up to 16.2° per frame and the pelvis moving up to 15.3 mm per frame:

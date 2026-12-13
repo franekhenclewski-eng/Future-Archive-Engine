@@ -3,6 +3,7 @@
  *
  *   npm run motion -- scenario [reference|moved|left]… [--mode validation|preview]
  *   npm run motion -- sheet [reference|moved|left]… [--mode validation|preview] [--frames 24] [--hand 16] [--res 360]   (needs Blender)
+ *   both take [--body e2e-01-standard|e2e-02-tall-heavy|e2e-03-senior-petite] [--out <dir>]
  *
  * scenario runs the reference cup interaction (walk to a table, stop, plant, reach, adapt the hand, grip, lift, carry,
  *          place on another surface, release, return to neutral) on the CC0 fixture rig of tests/fixtures/motion and
@@ -13,6 +14,9 @@
  *          shapes for the cup and surfaces) and tiles them with ffmpeg: sheet-overview.jpg (evenly spaced frames of
  *          the whole track over the working shoulder), sheet-hand.jpg (approach to release, close on the hand) and
  *          sheet-gait.jpg (the walk to the table from the side). The cameras follow the body's heading.
+ *
+ * --body picks another rig fixture of tests/fixtures/motion (default e2e-01-standard, the rig above); a run on another
+ * body writes to <variant>-<body>/. --out replaces output/_motion as the folder the runs write to.
  *
  * Without --mode the mode comes from FAE_MOTION and is `disabled` by default: then nothing runs.
  */
@@ -45,7 +49,12 @@ import {
 } from '../engines/motion/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const FIXTURE = path.join(paths.root, 'tests', 'fixtures', 'motion', 'makehuman-rig.json');
+const FIXTURES: Record<string, string> = {
+  'e2e-01-standard': 'makehuman-rig.json',
+  'e2e-02-tall-heavy': 'e2e-02-tall-heavy-rig.json',
+  'e2e-03-senior-petite': 'e2e-03-senior-petite-rig.json',
+};
+const DEFAULT_BODY = 'e2e-01-standard';
 const SCRIPT = path.join(here, '..', 'engines', 'motion', 'blender', 'track_frames.py');
 
 const VARIANTS: Record<string, () => CupScenarioSpec> = {
@@ -63,8 +72,10 @@ function flag(args: string[], name: string): string | undefined {
   return i >= 0 ? args[i + 1] : undefined;
 }
 
-function fixture(): { skel: Skeleton; ground: number } {
-  const rig = JSON.parse(fs.readFileSync(FIXTURE, 'utf8')) as MotionRig & { ground: number };
+function fixture(body = DEFAULT_BODY): { skel: Skeleton; ground: number } {
+  const file = FIXTURES[body];
+  if (!file) throw new Error(`motion: unknown body "${body}" (${Object.keys(FIXTURES).join(', ')})`);
+  const rig = JSON.parse(fs.readFileSync(path.join(paths.root, 'tests', 'fixtures', 'motion', file), 'utf8')) as MotionRig & { ground: number };
   return { skel: buildSkeleton(rig, MAKEHUMAN_MAPPING), ground: rig.ground };
 }
 
@@ -77,7 +88,7 @@ function run(skel: Skeleton, ground: number, variant: string): { spec: CupScenar
   return { spec, r, ms: performance.now() - t0 };
 }
 
-function report(variant: string, ground: number, spec: CupScenarioSpec, r: CupScenarioResult, ms: number) {
+function report(variant: string, ground: number, spec: CupScenarioSpec, r: CupScenarioResult, ms: number, where: { root: string; body: string }) {
   const key = cupScenarioKey(r.track.skeleton.fingerprint, ground, spec);
   const hash = trackHash(r.track);
   console.log(`\n${variant}: ${r.track.frames.length} frames at ${r.track.fps} fps, built in ${(ms / 1000).toFixed(1)} s; generator ${r.track.generator}; rig ${r.track.skeleton.fingerprint}`);
@@ -87,7 +98,7 @@ function report(variant: string, ground: number, spec: CupScenarioSpec, r: CupSc
   console.log(`  motion QC: ${r.qc.findings.length} finding(s)`);
   for (const f of r.qc.findings) console.log(`    ${f.severity} ${f.check} ${f.joint ?? f.object ?? ''} ${JSON.stringify(f.frames)} ${f.reason}`);
   if (r.recovery) console.log(`  recovery: ${r.recovery.actions.length} action(s); ${r.recovery.qc.findings.length} finding(s) remain`);
-  const out = path.join(paths.output, '_motion', spec.id);
+  const out = path.join(where.root, where.body === DEFAULT_BODY ? spec.id : `${spec.id}-${where.body}`);
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'track.json'), JSON.stringify(r.track));
   fs.writeFileSync(
@@ -95,6 +106,7 @@ function report(variant: string, ground: number, spec: CupScenarioSpec, r: CupSc
     JSON.stringify(
       {
         variant,
+        body: where.body,
         key,
         trackHash: hash,
         generator: r.track.generator,
@@ -217,12 +229,14 @@ async function main() {
     return;
   }
   const variants = rest.filter((a, i) => !a.startsWith('--') && !(i > 0 && rest[i - 1].startsWith('--')));
-  const { skel, ground } = fixture();
+  const body = flag(rest, '--body') ?? DEFAULT_BODY;
+  const root = path.resolve(flag(rest, '--out') ?? path.join(paths.output, '_motion'));
+  const { skel, ground } = fixture(body);
   if (cmd === 'scenario' || cmd === 'sheet') {
     let failed = false;
     for (const v of variants.length ? variants : ['reference']) {
       const { spec, r, ms } = run(skel, ground, v);
-      const out = report(v, ground, spec, r, ms);
+      const out = report(v, ground, spec, r, ms, { root, body });
       failed ||= !r.verdict.ok;
       if (cmd === 'sheet')
         await sheet(skel, r, out, { frames: Number(flag(rest, '--frames') ?? 24), hand: Number(flag(rest, '--hand') ?? 16), res: Number(flag(rest, '--res') ?? 360), side: spec.hand ?? 'R' });
@@ -230,7 +244,7 @@ async function main() {
     process.exitCode = failed ? 1 : 0;
     return;
   }
-  console.log('usage: npm run motion -- scenario|sheet [reference|moved|left]… [--mode validation|preview]');
+  console.log('usage: npm run motion -- scenario|sheet [reference|moved|left]… [--mode validation|preview] [--body <rig fixture>] [--out <dir>]');
   process.exitCode = 2;
 }
 

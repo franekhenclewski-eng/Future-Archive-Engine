@@ -9,8 +9,9 @@
  *   InteractionObject    an object with a collision shape (primitives or a compound), affordances (where and how it
  *                        may be taken), forbidden zones (screens, lenses, blades) and controls (buttons, triggers)
  *   GraspStrategy        how a grasp closes: palm placement, which digits close, what the thumb does; an open set
- *                        (registerStrategy) — the eight built in cover wrap, cylindrical, handle, hook, flat support,
- *                        edge pinch, precision pinch and lateral pinch, and two-handed holds combine any two
+ *                        (registerStrategy) — the nine built in cover wrap, cylindrical, handle, hook, flat support,
+ *                        edge pinch, precision pinch, lateral pinch and the large-diameter wrap (versioned, used only
+ *                        where an affordance lists it), and two-handed holds combine any two
  *   solveGrasp           chooses a feasible strategy for the hand and the intent, places the hand on the
  *                        affordance and closes each digit until it touches the surface (adaptive closing: a joint
  *                        stops when its segment, or any segment beyond it, makes contact), then measures contact,
@@ -263,6 +264,12 @@ export interface GraspStrategy {
    * than OPPOSED apart), or the object slips out */
   oppose?: [Digit[], Digit[]];
   description: string;
+  /**
+   * Version of the strategy's definition. Strategies added after engine 1.0.0 carry one (the original eight do not,
+   * so their solutions keep their fingerprints); a plan that uses a versioned strategy hashes the version into its
+   * solution fingerprint and grip record, and a grip solved with another version of it is stale.
+   */
+  version?: string;
 }
 
 export const GRASP_STRATEGIES: Record<string, GraspStrategy> = {
@@ -363,7 +370,31 @@ export const GRASP_STRATEGIES: Record<string, GraspStrategy> = {
     required: ['thumb', 'index'],
     description: 'thumb pad against the side of the curled index (cards, keys)',
   },
+  'large-diameter': {
+    id: 'large-diameter',
+    version: '1.0.0',
+    oppose: [
+      ['palm', 'thumb'],
+      ['index', 'middle', 'ring', 'little'],
+    ],
+    grasp: 'power-large-diameter',
+    palm: 'contact',
+    close: ['index', 'middle', 'ring', 'little'],
+    thumb: 'oppose',
+    required: ['palm', 'thumb', 'index', 'middle', 'ring'],
+    description: 'large-diameter wrap: the palm on an object too wide for the fist (0.4–0.5 hand lengths), the fingers spread round it and the thumb opposed',
+  },
 };
+
+/** Versions of the versioned strategies a plan uses (empty for plans of unversioned strategies only). */
+export function planStrategyVersions(plan: GraspPlan): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const h of plan.hands) {
+    const v = GRASP_STRATEGIES[h.strategy]?.version;
+    if (v) out[h.strategy] = v;
+  }
+  return out;
+}
 
 /** Add a strategy (the set is open). Ids are unique; an existing id is refused. */
 export function registerStrategy(s: GraspStrategy) {
@@ -938,7 +969,16 @@ function finish(
     metrics: { contacts, required, maxPenetrationMm: Math.round(pen * 1e4) / 10, maxRequiredGapMm: Math.round(gap * 1e4) / 10 },
     fingerprints: { object: objectFingerprint(obj), hands: handFps, solution: '' },
   };
-  sol.fingerprints.solution = hash16({ engine: GRASP_ENGINE_VERSION, object: sol.fingerprints.object, hands: handFps, intent: intent.id, plan });
+  // versioned strategies (added after engine 1.0.0) hash their version in; plans of the original eight hash as before
+  const strategies = planStrategyVersions(plan);
+  sol.fingerprints.solution = hash16({
+    engine: GRASP_ENGINE_VERSION,
+    object: sol.fingerprints.object,
+    hands: handFps,
+    intent: intent.id,
+    plan,
+    ...(Object.keys(strategies).length ? { strategies } : {}),
+  });
   return sol;
 }
 
@@ -955,6 +995,8 @@ export interface GripRecord {
   solution: string;
   verdict: GraspSolution['verdict'];
   plan: GraspPlan;
+  /** versions of the versioned strategies the plan uses (absent when it uses none) */
+  strategies?: Record<string, string>;
 }
 
 export const gripKey = (object: string, intent: string, hands: string[]) => `${object}/${intent}/${[...hands].sort().join('+')}`;
@@ -970,13 +1012,14 @@ export function gripRecord(s: GraspSolution): GripRecord {
     solution: s.fingerprints.solution,
     verdict: s.verdict,
     plan: s.plan,
+    ...(Object.keys(planStrategyVersions(s.plan)).length ? { strategies: planStrategyVersions(s.plan) } : {}),
   };
 }
 
 /**
  * Which recorded grips are stale: the object changed (same id and version but other content, or a new version),
- * the hand changed (a body regenerated with other hands has other hand fingerprints), or the engine changed.
- * A stale grip must be solved again; nothing is reused silently.
+ * the hand changed (a body regenerated with other hands has other hand fingerprints), the engine changed, or a
+ * versioned strategy the grip used changed version. A stale grip must be solved again; nothing is reused silently.
  */
 export function staleGrips(records: GripRecord[], current: { objects: InteractionObject[]; hands: string[] }): Array<{ key: string; reasons: string[] }> {
   const out: Array<{ key: string; reasons: string[] }> = [];
@@ -989,6 +1032,10 @@ export function staleGrips(records: GripRecord[], current: { objects: Interactio
     else if (objectFingerprint(o) !== r.objectFingerprint) reasons.push(`object ${r.object} changed without a new version`);
     for (const h of r.hands) if (!current.hands.includes(h)) reasons.push(`hand ${h} is not a current hand`);
     if (r.engine !== GRASP_ENGINE_VERSION) reasons.push(`engine ${r.engine} → ${GRASP_ENGINE_VERSION}`);
+    for (const [id, v] of Object.entries(r.strategies ?? {})) {
+      const now = GRASP_STRATEGIES[id]?.version;
+      if (now !== v) reasons.push(now ? `strategy ${id} ${v} → ${now}` : `strategy ${id} ${v} no longer exists`);
+    }
     if (reasons.length) out.push({ key: r.key, reasons });
   }
   return out;
