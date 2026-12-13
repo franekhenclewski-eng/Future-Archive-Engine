@@ -1081,3 +1081,77 @@ describe('hair dynamics 1.4.0: content key, hood going up', () => {
     }
   });
 });
+
+describe('hair dynamics 1.5.0: friction at one contact, non-finite pre-roll', () => {
+  // a head turn of 70° on the neck with the shoulders still: hair on the shoulders is pushed by the head surface or the
+  // neck and by a shoulder capsule in one substep (the wedge between them)
+  const turnHead = Array.from({ length: 24 }, (_, f) => rotZ(70 * Math.min(1, Math.max(0, (f - 4) / 12))));
+  const stillShoulders = rigidBody(turnHead.map(() => I));
+  const turn = (id: string, g: Groom, params: Partial<HairDynamicsParams>): HairDynamics =>
+    new HairDynamics(sequence(id, g, turnHead, { body: stillShoulders, params }));
+
+  it("friction takes its budget, its carry and its plane from one contact (frictionContact 'first'; 1.3.0/1.4.0: 'last')", () => {
+    const g = groomOf('long');
+    expect(HAIR_DYNAMICS_DEFAULTS.frictionContact).toBe('first');
+    expect(HAIR_DYNAMICS_1_3_BEHAVIOUR.frictionContact).toBe('last');
+    const first = turn('fc-first', g, {});
+    const last = turn('fc-last', g, { frictionContact: 'last' });
+    // the two differ where a point touches two colliders in one substep (before 1.5.0 the parameter did not exist and the
+    // default was the 'last' behaviour: identical frames)
+    let differ = 0;
+    for (let f = 0; f < turnHead.length; f++) if (digest(first.frame(f).positions) !== digest(last.frame(f).positions)) differ++;
+    expect(differ).toBeGreaterThan(0);
+    // the content key covers it
+    expect(first.definition.params.dynamics.frictionContact).toBe('first');
+    expect(sequenceKey(first.definition)).not.toBe(sequenceKey(last.definition));
+    // without friction the choice does nothing
+    const a = turn('fc0-first', g, { friction: 0 }),
+      b = turn('fc0-last', g, { friction: 0, frictionContact: 'last' });
+    for (let f = 0; f < turnHead.length; f += 5) expect(digest(a.frame(f).positions)).toBe(digest(b.frame(f).positions));
+    expect(() => turn('fc-bad', g, { frictionContact: 'middle' as 'first' })).toThrow(/frictionContact/);
+  });
+
+  it('a head turn on the neck with the shoulders still: the hair on the shoulders settles with dynamic follow-the-leader (ftlVelocity, opt-in)', () => {
+    // 70° yaw over frames 4–16, then still until frame 47; the shoulders stay at the rest pose
+    const head = Array.from({ length: 48 }, (_, f) => rotZ(70 * Math.min(1, Math.max(0, (f - 4) / 12))));
+    const body = rigidBody(head.map(() => I));
+    const g = groomOf('long');
+    const late = (params: Partial<HairDynamicsParams>): { max: number; last: number } => {
+      const d = new HairDynamics(sequence(`neck-turn-${JSON.stringify(params)}`, g, head, { body, params }));
+      let prev = d.frame(27).positions,
+        max = 0,
+        last = 0;
+      for (let f = 28; f < head.length; f++) {
+        const P = d.frame(f).positions;
+        let m = 0;
+        for (let i = 0; i < P.length; i += 3) m = Math.max(m, Math.hypot(P[i] - prev[i], P[i + 1] - prev[i + 1], P[i + 2] - prev[i + 2]));
+        max = Math.max(max, m);
+        last = m;
+        prev = P;
+      }
+      return { max, last };
+    };
+    const skip = late({});
+    const pull = late({ bendingInBody: 'pull', frictionContact: 'last' });
+    const dftl = late({ ftlVelocity: 1 });
+    measure('neck-turn-late-motion', { maxMmFrom28: { skip: mm(skip.max), pull: mm(pull.max), skipDftl: mm(dftl.max) }, lastFrameMm: { skip: mm(skip.last), pull: mm(pull.last), skipDftl: mm(dftl.last) } });
+    // measured: from frame 28 at most 142.6 mm a frame with the defaults, 158.8 mm with the ≤ 1.4.0 pull, 14.4 mm with
+    // ftlVelocity 1 (last frame 12.5 / 15.0 / 0.5 mm). The default leaves most of the motion: dynamic follow-the-leader
+    // is what settles it, and it is opt-in (as the default it moves the settled rest: module comment 7)
+    expect(HAIR_DYNAMICS_DEFAULTS.bendingInBody).toBe('skip');
+    expect(skip.max).toBeLessThan(pull.max);
+    expect(dftl.max).toBeLessThan(0.2 * pull.max);
+    expect(dftl.last).toBeLessThan(0.001);
+  });
+
+  it('the settled-start pre-roll refuses a non-finite state instead of reporting it converged', () => {
+    const g = groomOf('short', { guides: 60 });
+    const np = g.strands.points;
+    const positions = Float64Array.from(g.strands.positions);
+    positions[3 * (5 * np + 3) + 2] = Number.NaN;
+    const bad: Groom = { ...g, strands: { ...g.strands, positions } };
+    const d = new HairDynamics(sequence('nan-start', bad, Array.from({ length: 3 }, () => rotAbout([1, 0, 0], 30))));
+    // before 1.5.0: { converged: true } after one pre-roll frame (Math.max(NaN, x) is NaN, and NaN > last is false)
+    expect(() => d.definition.settle()).toThrow(/non-finite position/);
+  });
+});
