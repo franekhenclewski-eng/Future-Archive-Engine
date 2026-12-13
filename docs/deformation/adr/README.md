@@ -21,7 +21,7 @@ production skinning.
 | [ADR-025](ADR-025-performance.md) | CPU reference implementation, solver cost per pose measured; no real-time claim | accepted (reference only) |
 | [ADR-026](ADR-026-continuous-correctives.md) | continuous correctives (`tension-relax`, `skin-contact` 2.0.0) instead of a temporal filter, warm start or lower strength | accepted (validation default stack; engine disabled by default) |
 | [ADR-027](ADR-027-joint-volume-and-support.md) | `joint-volume` opt-in, not default (C10 regressions in `overhead`); bodies and rigs the correctives cannot run on are refused | accepted (opt-in) |
-| [ADR-028](ADR-028-volumetric-contact-and-safe-boundary.md) | H1's cause measured; volumetric `skin-contact` 3.0.0 kept experimental (continuous, but corrects far less); Part V reads no corrected positions and no corrective moves the head | accepted (experimental corrective; boundary tested) |
+| [ADR-028](ADR-028-volumetric-contact-and-safe-boundary.md) | H1's cause measured; volumetric `skin-contact` 3.0.0 kept experimental (continuous, but corrects far less); Part V reads no corrected positions and no corrective moves the head. Amendment (Round A): a written H1 criterion, surface `skin-contact` 4.0.0 and `tension-relax` 3.0.0, opt-in; no measured stack passes H1 | accepted (experimental correctives; boundary tested; H1 FAIL) |
 
 The brief's list (§17) maps to these records: skinning and DQS evaluation (ADR-016), corrective architecture (ADR-015,
 ADR-017), PSD (ADR-018), anatomical deformation and muscle/soft tissue (ADR-022), morphology (ADR-024), geometry

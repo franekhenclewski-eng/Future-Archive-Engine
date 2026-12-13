@@ -1,7 +1,8 @@
 # ADR-028. Volumetric skin contact (3.0.0) as an experiment, and a safe boundary for Part V
 
 **Status.** Accepted for the deformation engine (experimental, opt-in by version; the validation default stack is
-unchanged; the engine stays disabled by default and no production stage uses it). Stage III Part V.
+unchanged; the engine stays disabled by default and no production stage uses it). Stage III Part V. Amended in Round A
+(H1 criterion, `skin-contact` 4.0.0, `tension-relax` 3.0.0; [amendment](#amendment-round-a-an-h1-criterion-surface-contact-400-and-tension-relax-300)).
 
 ## Problem
 
@@ -101,3 +102,68 @@ the same file; [TEMPORAL.md](../TEMPORAL.md) §9.
 Deformation engine 0.3.0, contract 1.2.0 (additive: a corrective version, probe functions and
 `correctiveSpecFromArg`). Making 3.0.0 or any other stack the default, and any production use, remain owner decisions.
 Part V results do not depend on H1; any later stage that consumes corrected body positions inherits H1 as open.
+
+## Amendment (Round A): an H1 criterion, surface contact 4.0.0 and `tension-relax` 3.0.0
+
+**Status.** Accepted for the deformation engine as experiments, opt-in by version. The validation default stack, the
+engine's disabled-by-default state and every production default are unchanged. H1 stays **FAIL**. This amendment is
+recorded here rather than as a new record because it continues this record's decision (an experimental contact
+corrective, measured, not made default) and because ADR-029 is already taken by
+[character-detail](../../character-detail/adr/ADR-029-engine-boundary-and-data-flow.md).
+
+### Problem
+
+This record left 3.0.0 continuous but far less effective than 2.0.0 (C10 mirror 337 against 379). The follow-up asked
+for a selectable stack that passes H1 on the three motion tracks while keeping C10 at least at the default's level and
+the intersecting pairs on each track no higher than 2.0.0's, with no warm start or per-sequence state, the head never
+moved, and a pass criterion written before measuring and applied the same way to 2.0.0, 3.0.0 and the new stack.
+
+### Decision
+
+1. **The H1 criterion** ([TEMPORAL.md](../TEMPORAL.md) §10.1; `H1_CRITERION`, `h1StepVerdict`, `h1Step` in
+   `temporal-probe.ts`, `TEMPORAL_PROBE_VERSION` 1.1.0; CLI `h1`): at each worst step, bisection continuous
+   (shrinking, or below 1 µm); at 16 sub-steps no sub-step above a quarter of the sum, path at most 2.5 × the net
+   change, and no sub-step's correction change above that sub-step's skin motion; relative gain at the steepest point
+   at most 1; on every frame step, correction change at most the skin motion. Local gain reported, not thresholded.
+2. **`skin-contact` 4.0.0** (`correctives/contact4.ts`): depth of each vertex behind the partner segments' skinned
+   surface, measured as a soft closest-point blend over their triangles, pushed out in a fixed three passes, with the
+   2.0.0 fold and edge guards as smooth hold factors; hands and head as fixed partners; no state.
+3. **`tension-relax` 3.0.0** (`correctives/tension-relax3.ts`): 2.0.0 with a continuous projection count, which removes
+   the micrometre jump of this record's "measured cause".
+4. Two stacks measured as candidates: S4 (`tension-relax@3.0.0,skin-contact@4.0.0`) and S42 (S4 followed by
+   `skin-contact@2.0.0`), plus S42c0 (S42 with 4.0.0's `clearanceCut` 0) to test the cause of S42's worst failure.
+   None is made default, and none is recommended.
+
+### Alternatives considered
+
+Every variant in [TEMPORAL.md](../TEMPORAL.md) §10.3 (push directions, partner cuts, self-contact, clearance rules,
+a fold guard in `tension-relax`) was measured and dropped or kept on the C10 mirror and the `h1` probes. A temporal
+filter, a warm start and fewer iterations of 2.0.0 stay ruled out for the reasons above.
+
+### Evidence
+
+`docs/deformation/benchmarks/motion-track-h1.json`; [TEMPORAL.md](../TEMPORAL.md) §10.4–10.8:
+
+- C10 mirror: 2.0.0 379, 3.0.0 337, S4 380, S42 380 of 384; Blender (three e2e bodies): 2.0.0, S4 and S42 each 71 of
+  72, the same e2e-03 `P0` finger-pair failure.
+- Tracks, mean intersecting pairs after the stack (e2e-02, e2e-03, e2e-01): 2.0.0 20.2, 1.88, 130.01; S4 25.89, 7.17,
+  137.86; S42 18.02, 1.68, 128.55. Largest change per frame: 2.0.0 25.9, 17.5, 13.0 mm; S4 and S42 21.8, 14.1, 12.2 mm.
+- H1: 2.0.0 fails 7 of 8 probed steps; 3.0.0 3 of 7, only by `tension-relax` 2.0.0's µm jump; S4 1 of 7 (e2e-01 frame
+  26, hip crease, relative gain 1.60); S42 4 of 8 (worst e2e-02 frame 27, relative gain 40.5 at the groin, from its
+  2.0.0 stage). S42 with 4.0.0's clearance kept at crease skin (`clearanceCut` 0) passes e2e-02 frame 27 (0.31): it
+  fails 5 of 8 steps instead (e2e-02 frame 28, 5.07, and e2e-01 frame 27, 4.74, at the same groin vertex 4371; e2e-01
+  frames 26, 409 and 419, the last two at the right elbow crease), so the 2.0.0 stage's gain moves rather than goes.
+  C10 mirror 380; mean pairs 24.34, 1.73 and 128.79, above 2.0.0's on e2e-02.
+- The default stack's output is unchanged: `tension-relax` 2.0.0 now runs through a shared core with the hard count,
+  compared bit for bit against the 5db5f42 code on 400 real-body poses (all identical) and pinned by a hash test.
+- Tests: `tests/deformation-contact4.test.ts` (16), the head test over every `skin-contact` version in
+  `tests/deformation-contact3.test.ts`.
+
+### Consequences
+
+- Deformation engine 0.4.0, contract 1.3.0 (additive: two corrective versions, a probe version, the `h1` command,
+  `--output-pairs`). Old versions stay selectable; the default's output and pinned hashes are unchanged.
+- H1 is still open for any stage that consumes corrected body positions. The work left is located: the hip crease,
+  where a thigh presses into the torso and the torso folds on itself; neither 4.0.0 (no self-contact) nor a 2.0.0 pass
+  after it (its gain) handles it continuously.
+- Making any stack the default, and any production use, remain owner decisions.

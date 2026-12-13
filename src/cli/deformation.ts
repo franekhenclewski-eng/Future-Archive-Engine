@@ -13,10 +13,11 @@
  *   npm run deformation -- psd <id> [--write docs/deformation/benchmarks/pose-space.json]
  *   npm run deformation -- part2 <dressed.json>… [--correctives default|none] [--write docs/deformation/benchmarks/part2-gate.json]
  *   npm run deformation -- diagnose <id>… [--run <run dir>] [--write <file>]
- *   npm run deformation -- track <id>… [--correctives …] [--options <json>] [--every 1] [--limit N] [--pairs] [--watch v,v…] [--write <file>]
+ *   npm run deformation -- track <id>… [--correctives …] [--options <json>] [--every 1] [--limit N] [--pairs] [--output-pairs] [--watch v,v…] [--write <file>]
  *   npm run deformation -- bisect <id>:<frame>… [--t0 0] [--t1 1] [--halvings 24] [--correctives …] [--options <json>] [--write <file>]
  *   npm run deformation -- substep <id>:<frame>… [--t0 0] [--t1 1] [--k 16] [--correctives …] [--options <json>] [--write <file>]
  *   npm run deformation -- gain <id>:<frame>:<t>… [--delta 1e-3] [--correctives …] [--options <json>] [--write <file>]
+ *   npm run deformation -- h1 <id>:<frame>… [--correctives …] [--options <json>] [--write <file>]
  *
  * export   rebuilds the generated body and its unproportioned reference in Blender from the character's request.json
  *          and result.json and writes the rig export to output/_deformation/<id>/rig/ (read-only on the character).
@@ -68,10 +69,12 @@ import { loadRenderConfig } from '../core/config.js';
 import { findBlender, runBlender } from '../engines/cycles/index.js';
 import { characterSystem } from '../engines/character/index.js';
 import {
+  H1_CRITERION,
   POSE_SPACE_VERSION,
   SKINNING_MODES,
   benchSkinning,
   bisectStep,
+  h1Step,
   correctionAt,
   correctionGain,
   correctiveSpecFromArg,
@@ -504,12 +507,13 @@ function trackCmd(): unknown[] {
       watch,
       regions,
       pairs: has('--pairs'),
+      outputPairs: has('--output-pairs'),
       models: modelsFromArgs(),
       onStep: (s) => {
         if (s.changeMm > 2) console.log(`  f${s.frame} ${s.stage}: change ${s.changeMm} mm at v${s.vertex} (own motion ${s.vertexMotionMm} mm, skin ${s.skinMotionMm} mm)`);
       },
     });
-    console.log(`  ${JSON.stringify(r.summary)}  regions ${JSON.stringify(r.regions)}  ${r.msPerFrame} ms/frame`);
+    console.log(`  ${JSON.stringify(r.summary)}  regions ${JSON.stringify(r.regions)}  ${r.msPerFrame} ms/frame${r.outputPairsMean ? `  output pairs ${JSON.stringify(r.outputPairsMean)}` : ''}`);
     return {
       schema: 'fae.deformation.motion-track/2',
       body: id,
@@ -608,6 +612,30 @@ async function main(): Promise<void> {
         return { body: id, frame: Number(f), trackHash: e.trackHash, correctives: deformationConfig(configFromArgs()).correctives.map((c) => `${c.id}@${c.version}`), ...r };
       }),
     );
+  if (cmd === 'h1')
+    return writeJson(
+      flag('--write'),
+      positional.map((spec) => {
+        const [id, f] = stepSpec(spec, 2);
+        const e = stepEvaluator(id, Number(f));
+        const t0 = performance.now();
+        const r = h1Step(e.at);
+        const v = r.verdict;
+        console.log(
+          `${spec}: ${v.pass ? 'PASS' : `FAIL (${v.failed.join(', ')})`}  bisect ${r.bisect.verdict} (last ${r.bisect.rows[r.bisect.rows.length - 1].totalMm} mm)  share ${v.share}  path/net ${v.pathOverNet}  sub-step ratio ${v.subStepRatio}  gain ${v.relativeGain} (local ${v.maxLocalGain})  ${((performance.now() - t0) / 1000).toFixed(0)} s`,
+        );
+        const options = JSON.parse(flag('--options') ?? '{}') as Record<string, Record<string, unknown>>;
+        return {
+          body: id,
+          frame: Number(f),
+          trackHash: e.trackHash,
+          correctives: deformationConfig(configFromArgs()).correctives.map((c) => `${c.id}@${c.version}`),
+          options,
+          criterion: H1_CRITERION,
+          ...r,
+        };
+      }),
+    );
   if (cmd === 'psd') {
     const id = positional[0];
     const r = psdExperiment(id, loadExport(id), (line) => console.log(line));
@@ -616,7 +644,7 @@ async function main(): Promise<void> {
     console.log(`model → ${path.relative(paths.root, path.join(root(id), 'pose-space.json'))}`);
     return writeJson(flag('--write'), r.report);
   }
-  console.log('usage: npm run deformation -- export|run|measure|bench|joints|temporal|jumps|psd|perf|part2|diagnose|track|bisect|substep|gain … (see src/cli/deformation.ts)');
+  console.log('usage: npm run deformation -- export|run|measure|bench|joints|temporal|jumps|psd|perf|part2|diagnose|track|bisect|substep|gain|h1 … (see src/cli/deformation.ts)');
   process.exitCode = 1;
 }
 
