@@ -10,8 +10,8 @@ import { fixtureSkeleton } from './motion-fixture.js';
 import { CUP_SCENARIO_GENERATOR_1_1, cupScenario, referenceCupSpec, type CupScenarioResult } from '../src/engines/motion/scenario.js';
 import { trackHash } from '../src/engines/motion/fingerprint.js';
 import { adductOutOfSupport, FINGERS, handFrame, openHandLocals, rigHand, type Finger } from '../src/engines/motion/grasp.js';
-import { KNEE_BEND, handObstaclePenetration, kneeBendFor, kneeBentPose } from '../src/engines/motion/interaction.js';
-import { surfaceSdf } from '../src/engines/motion/objects.js';
+import { KNEE_BEND, kneeBendFor, kneeBentPose } from '../src/engines/motion/interaction.js';
+import type { Surface } from '../src/engines/motion/objects.js';
 import { JOINT_LIMITS, jointAxes, measureJoint } from '../src/engines/motion/anatomy.js';
 import { neutralStance, stanceParams } from '../src/engines/motion/stance.js';
 import { clonePose, jointBone, worldTransforms, type MotionPose, type Skeleton } from '../src/engines/motion/skeleton.js';
@@ -48,19 +48,93 @@ const stageOf = (r: CupScenarioResult, name: string) => r.track.stages.find((s) 
 const num = (v: unknown): number => v as number;
 
 /**
+ * Signed distance (m) from a point to a surface's box (floor to top, negative inside), written here apart from the
+ * motion engine's `surfaceSdf`: the point is taken into the box frame and clamped onto the box for the distance
+ * outside; inside, it is the distance to the nearest face.
+ */
+function boxDistance(s: Surface, p: V3, floor: number): number {
+  const c = Math.cos(s.yaw),
+    sn = Math.sin(s.yaw);
+  const dx = p[0] - s.centre[0],
+    dy = p[1] - s.centre[1];
+  const local = [c * dx + sn * dy, -sn * dx + c * dy, p[2]];
+  const lo = [-s.size[0] / 2, -s.size[1] / 2, floor],
+    hi = [s.size[0] / 2, s.size[1] / 2, s.height];
+  const off = local.map((v, i) => v - Math.min(Math.max(v, lo[i]), hi[i]));
+  const outside = Math.hypot(off[0], off[1], off[2]);
+  return outside > 0 ? outside : -Math.min(...local.map((v, i) => Math.min(v - lo[i], hi[i] - v)));
+}
+
+/**
+ * Least signed distance (m) from a segment to a box: 64 samples, then a golden-section search between the
+ * neighbours of the least sample. A box's signed distance is convex along a line, so the search finds the minimum
+ * even when it falls between samples (a fingertip crossing a table edge).
+ */
+function segmentBoxDistance(s: Surface, a: V3, b: V3, floor: number): number {
+  const at = (u: number): number => boxDistance(s, [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u], floor);
+  const n = 64;
+  let k0 = 0;
+  for (let k = 1; k <= n; k++) if (at(k / n) < at(k0 / n)) k0 = k;
+  let lo = Math.max(0, (k0 - 1) / n),
+    hi = Math.min(1, (k0 + 1) / n);
+  const g = (Math.sqrt(5) - 1) / 2;
+  for (let i = 0; i < 60; i++) {
+    const u1 = hi - g * (hi - lo),
+      u2 = lo + g * (hi - lo);
+    if (at(u1) <= at(u2)) hi = u2;
+    else lo = u1;
+  }
+  return Math.min(at(k0 / n), at((lo + hi) / 2));
+}
+
+/**
  * The deepest any digit (capsules of its model radius, head to tail: fingertips included) goes into either surface
- * over a stage's frames, mm. Independent of the scenario's own stage measure, which before 1.1.0 sampled the bone
- * heads only and reported 0 mm for a fingertip 1.6 mm into the table edge on the e2e-03 approach.
+ * over a stage's frames, mm. Independent of the scenario's stage measure and of the function behind it
+ * (`handObstaclePenetration`, 5 samples per bone on the engine's `surfaceSdf`): its own box distance and segment
+ * minimum. Before 1.1.0 the stage measure sampled the bone heads only and reported 0 mm for a fingertip 1.6 mm into
+ * the table edge on the e2e-03 approach.
  */
 function digitsIntoSurfacesMm(id: 'e2e-02-tall-heavy' | 'e2e-03-senior-petite', r: CupScenarioResult, frames: [number, number]): number {
   const { skel } = fixtureSkeleton(id);
   const spec = referenceCupSpec();
+  const floor = spec.floor ?? 0;
   const hand = rigHand(skel, spec.hand ?? 'R', jointAxes(skel));
-  const surfaces = [(p: V3) => surfaceSdf(spec.pickFrom, p, 0), (p: V3) => surfaceSdf(spec.placeOn, p, 0)];
   let deepest = 0;
-  for (let f = frames[0]; f <= frames[1]; f++) deepest = Math.max(deepest, handObstaclePenetration(skel, worldTransforms(skel, r.track.frames[f]), hand, surfaces) * 1000);
+  for (let f = frames[0]; f <= frames[1]; f++) {
+    const w = worldTransforms(skel, r.track.frames[f]);
+    for (const d of FINGERS)
+      for (const b of hand.digits[d]) {
+        const head = w[b].t,
+          along = qRotate(w[b].q, [0, skel.lengths[b], 0]);
+        const tail: V3 = [head[0] + along[0], head[1] + along[1], head[2] + along[2]];
+        for (const surface of [spec.pickFrom, spec.placeOn])
+          deepest = Math.max(deepest, (hand.model.digits[d].radius - segmentBoxDistance(surface, head, tail, floor)) * 1000);
+      }
+  }
   return deepest;
 }
+
+describe('the independent capsule check', () => {
+  const box: Surface = { id: 't', kind: 'table', centre: [0.3, -0.5], size: [0.2, 0.2], height: 0.76, yaw: 0.4 };
+  const toWorld = (l: V3): V3 => [0.3 + Math.cos(0.4) * l[0] - Math.sin(0.4) * l[1], -0.5 + Math.sin(0.4) * l[0] + Math.cos(0.4) * l[1], l[2]];
+  it('measures a box: above the top, inside, past an edge', () => {
+    expect(boxDistance(box, toWorld([0.05, -0.02, 0.8]), 0)).toBeCloseTo(0.04, 12);
+    expect(boxDistance(box, toWorld([0.08, 0, 0.5]), 0)).toBeCloseTo(-0.02, 12);
+    expect(boxDistance(box, toWorld([0.13, 0, 0.8]), 0)).toBeCloseTo(Math.hypot(0.03, 0.04), 12);
+  });
+  it('finds a segment\'s closest approach to a box corner between its samples', () => {
+    // a 4 cm bone passing 2 mm off the top corner (0.1, 0.1, 0.76) at a tenth of its length, across the corner's
+    // outward diagonal: 5 samples (0, ¼, …) see 4.1 mm at best, 64 samples 2.02 mm
+    const corner: V3 = [0.1, 0.1, 0.76];
+    const nrm: V3 = [1 / Math.sqrt(3), 1 / Math.sqrt(3), 1 / Math.sqrt(3)],
+      u: V3 = [1 / Math.sqrt(2), -1 / Math.sqrt(2), 0];
+    const p = (s: number): V3 => toWorld([corner[0] + 0.002 * nrm[0] + s * u[0], corner[1] + 0.002 * nrm[1] + s * u[1], corner[2] + 0.002 * nrm[2]]);
+    const a = p(-0.004),
+      b = p(0.036);
+    expect(Math.min(...[0, 0.25, 0.5, 0.75, 1].map((k) => boxDistance(box, [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], 0)))).toBeGreaterThan(0.004);
+    expect(segmentBoxDistance(box, a, b, 0)).toBeCloseTo(0.002, 9);
+  });
+});
 
 /** Every stage done, the verdict ok, no hand in the table on any stage that measures it. */
 function checkComplete(id: 'e2e-02-tall-heavy' | 'e2e-03-senior-petite', r: CupScenarioResult) {
@@ -141,7 +215,8 @@ describe('cup scenario on e2e-03 (senior, petite): large-diameter wrap', () => {
     const inWalk = (f: { frames: [number, number] }) => f.frames[1] <= walk[1] + 3;
     expect(r.qc.findings.filter((f) => f.severity !== 'warning')).toEqual([]);
     // recovery 1.1.0: the foot re-lock of frames 14–15 and 43–44 is not applied, because the creep it removes would
-    // land in one 6.7 / 8.5 mm step into the next frame (two errors the input did not have); the pops are smoothed
+    // land in one 6.7 / 8.5 mm step into the next frame (two errors the input did not have); the pops are smoothed.
+    // 1.2.0 agrees: neither re-lock removes more slide than it adds (3.3 against 4.9, 5.6 against 5.6 mm/frame)
     const rec = r.recovery!;
     expect(rec.qc.ok).toBe(true);
     expect(rec.qc.findings.filter((f) => f.severity !== 'warning')).toEqual([]);

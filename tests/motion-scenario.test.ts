@@ -194,8 +194,8 @@ describe('cup scenario: cache key', () => {
     const c = cupScenarioConstants();
     expect(Object.keys(c).sort()).toEqual(['anatomy', 'character', 'cup', 'gaits', 'grasp', 'interaction', 'locomotion', 'qc', 'ratios', 'recovery', 'timing']);
     expect(c.character).toEqual({ id: 'character', version: expect.stringMatching(/^\d+\.\d+\.\d+$/), grasp: expect.any(Object) });
-    // the recovery rules the recovered track went through (1.1.0: the re-lock edge check)
-    expect(c.recovery).toEqual({ version: '1.1.0', guardMm: 0.5 });
+    // the recovery rules the recovered track went through (1.1.0: the re-lock edge check; 1.2.0: weighed against what the run removes)
+    expect(c.recovery).toEqual({ version: '1.2.0', guardMm: 0.5 });
   });
 
   it('hashes, by value, the character engine grasp strategies the cup lists and the limits of their grasp classes (1.1.0)', () => {

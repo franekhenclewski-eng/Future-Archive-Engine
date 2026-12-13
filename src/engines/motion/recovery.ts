@@ -30,6 +30,13 @@
  * have (docs/motion/README.md). A run whose edges stay within that bound, or that has no such edge (it reaches both
  * ends of its plant), is applied as in 1.0.0.
  *
+ * Re-lock net (recovery 1.2.0): a run whose edge fails that bound is still applied when it removes more slide than
+ * its edges add: over the slides it changes (into its first frame, between its frames, into the frame after it), the
+ * slide it takes away exceeds the slide it adds by more than {@link RECOVERY_GUARD_MM}, and the worst of those slides
+ * falls, so the largest slide there and its severity can only go down (a smaller slide finding the edge step makes is
+ * reported as introduced). 1.1.0 judged the edge alone and kept a 6 mm/frame slide error whose re-lock leaves a
+ * 2.5 mm/frame warning at its edge (the edge went from 0.5 to 2.5 mm/frame).
+ *
  * Order: pops, then limits, then feet (the re-lock comes last). Nothing outside the flagged frames is changed, and
  * nothing else is fixed: penetration, root speed, contacts, attachments, objects and stages are
  * reported as skipped with the reason. Motion QC is re-run on the result; an action is `resolved` only when the re-run
@@ -63,8 +70,8 @@ import {
   type QcFinding,
 } from './qc.js';
 
-/** Version of the recovery rules (1.1.0: the re-lock edge check; see the header). */
-export const MOTION_RECOVERY_VERSION = '1.1.0';
+/** Version of the recovery rules (1.1.0: the re-lock edge check; 1.2.0: a run that removes more slide than its edge adds is kept; see the header). */
+export const MOTION_RECOVERY_VERSION = '1.2.0';
 
 /**
  * How much (mm) a recovery edit may worsen anything the track constrains at that frame: a planted foot's drift from
@@ -363,7 +370,7 @@ export function recoverTrack(skel: Skeleton, track: MotionTrack, qc: MotionQcRes
       // 1.1.0: the slide where a re-locked run meets a frame it leaves as it was. A foot that creeps off its lock
       // re-locked on its flagged frames only would take the whole creep in one step into the next frame (a skate the
       // input did not have), so a run that makes that step slide more than the warning threshold and more than
-      // before (beyond the guard) is put back as it was, whole.
+      // before (beyond the guard) is put back as it was, whole, unless it removes more slide than it adds (1.2.0).
       const slideAt = (f: number, poseAt: (g: number) => MotionPose): number | null => {
         const plant = plantAt(out.plants, side, f);
         // measured as the QC measures it: inside one plant, not into its first frame, not on unchecked heel frames
@@ -374,16 +381,39 @@ export function recoverTrack(skel: Skeleton, track: MotionTrack, qc: MotionQcRes
       };
       const asBefore = (g: number): MotionPose => relocked.get(g)?.before ?? out.frames[g];
       const asNow = (g: number): MotionPose => out.frames[g];
+      /** per kept run (by its first frame): the edge it kept despite the 1.1.0 bound (1.2.0), for the action's detail */
+      const netKept = new Map<number, string>();
       for (const [a, e] of frameRuns(changed)) {
-        let why: string | null = null;
+        let edge: { b: number; was: number; now: number } | null = null;
         for (const b of [a, e + 1]) {
           const was = slideAt(b, asBefore),
             now = slideAt(b, asNow);
           if (was === null || now === null || now <= Math.max(was + RECOVERY_GUARD_MM, th.slideWarnMm)) continue;
-          why = `re-lock not applied: foot.${side} would slide ${now.toFixed(1)} mm/frame (${was.toFixed(1)} before) between frames ${b - 1} and ${b}, where the re-locked frames ${a === e ? a : `${a}–${e}`} meet a frame left as it was`;
+          edge = { b, was, now };
           break;
         }
-        if (!why) continue;
+        if (!edge) continue;
+        // 1.2.0: weigh the edge step against what the run removes. Every slide the run changes is in [a, e + 1]
+        // (into a from the untouched a − 1, between re-locked frames, into the untouched e + 1)
+        let removed = 0,
+          added = 0,
+          worstWas = 0,
+          worstNow = 0;
+        for (let g = a; g <= e + 1; g++) {
+          const was = slideAt(g, asBefore),
+            now = slideAt(g, asNow);
+          if (was === null || now === null) continue;
+          removed += Math.max(0, was - now);
+          added += Math.max(0, now - was);
+          worstWas = Math.max(worstWas, was);
+          worstNow = Math.max(worstNow, now);
+        }
+        const net = `removes ${removed.toFixed(1)} mm/frame of slide over frames ${a}–${e + 1} and adds ${added.toFixed(1)}, worst slide there ${worstWas.toFixed(1)} → ${worstNow.toFixed(1)} mm/frame`;
+        if (removed > added + RECOVERY_GUARD_MM && worstNow < worstWas) {
+          netKept.set(a, `applied although foot.${side} slides ${edge.now.toFixed(1)} mm/frame (${edge.was.toFixed(1)} before) between frames ${edge.b - 1} and ${edge.b}: the re-lock ${net}`);
+          continue;
+        }
+        const why = `re-lock not applied: foot.${side} would slide ${edge.now.toFixed(1)} mm/frame (${edge.was.toFixed(1)} before) between frames ${edge.b - 1} and ${edge.b}, where the re-locked frames ${a === e ? a : `${a}–${e}`} meet a frame left as it was (the re-lock ${net})`;
         for (let g = a; g <= e; g++) {
           out.frames[g] = relocked.get(g)!.before;
           relocked.delete(g);
@@ -420,7 +450,7 @@ export function recoverTrack(skel: Skeleton, track: MotionTrack, qc: MotionQcRes
           joint,
           magnitude: r4(magnitude),
           unit: 'mm',
-          detail: `foot.${side} re-locked with leg IK on ${e - a + 1} frame(s): pivot moved up to ${magnitude.toFixed(1)} mm, left up to ${residual.toFixed(2)} mm from its lock (IK shortfall ${shortfall.toFixed(2)} mm)${whyLeft(a, e) ? `; left as they were: ${whyLeft(a, e)}` : ''}`,
+          detail: `foot.${side} re-locked with leg IK on ${e - a + 1} frame(s): pivot moved up to ${magnitude.toFixed(1)} mm, left up to ${residual.toFixed(2)} mm from its lock (IK shortfall ${shortfall.toFixed(2)} mm)${netKept.has(a) ? `; ${netKept.get(a)}` : ''}${whyLeft(a, e) ? `; left as they were: ${whyLeft(a, e)}` : ''}`,
           addresses: flagged.filter((x) => x.frames[0] <= e && a <= x.frames[1]),
         });
       const covered = new Set(actions.filter((x) => x.kind === 'foot-relock' && x.joint === joint).flatMap((x) => x.addresses));
