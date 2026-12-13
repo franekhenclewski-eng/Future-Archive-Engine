@@ -139,7 +139,7 @@ barycentric displacement of their reference vertices gave 8–116 new eye-to-lid
 The proxies are skinned to the rig, exported in `body.glb`, and in the proxy hash of the result. The eyes are
 textured (brown iris); brows and lashes use alpha textures. Teeth and tongue have plain materials.
 
-## Face, eye and oral corrections (opt-in, `face-eye-oral@1.1.0`)
+## Face, eye and oral corrections (opt-in, `face-eye-oral@1.1.0`, `face-eye-oral@1.2.0`)
 
 The character-detail checks (docs/engines/character-detail.md) found faults in the fitted MakeHuman proxies of every
 e2e character:
@@ -186,6 +186,19 @@ it did under `corrections` in `appearance.json`.
 | Hair on the jaw | The hair's jaw-chain weights are moved to `head`. | `hairJawWeights: zero` |
 | Brown iris | Brown eyes only: the hue of the saturated tenth of `brown_eye.png` is rotated to the target and every saturation scaled. The result is written to `textures/eyes_brown_corrected.png` and packed. | hue 28°, saturation × 0.72 |
 | Lash colour | With `colours.hair`, the lashes take the hair tint, as the brows already do. | `lashesFollowHair` |
+
+**1.2.0: side views (round H).** 1.1.0 made 65° side close-ups worse than the default: a red or dark band nasal of
+the iris, 2–3 px dark specks at the inner end of the lifted upper lid in up-gaze, and side down-gaze read as a slit.
+`face-eye-oral@1.2.0` keeps every other 1.1.0 parameter and makes two changes; 1.1.0 itself is unchanged (its request hash
+is pinned in `tests/appearance-corrections.test.ts`).
+
+| Fault (1.1.0, side views) | Correction (1.2.0) | Parameters |
+|---|---|---|
+| Band nasal of the iris | **Not fixed.** The 13 mm eye leaves the nasal socket lining 2.3–2.9 mm (e2e-01) and 3.3–3.9 mm (e2e-02) off the globe; MakeHuman has no caruncle. A ray cast from the 65° camera found body skin in the band, seen past the globe's edge. A procedural caruncle was tried in round H: a wall behind the lid margin from the globe to just under the skin, weights from the nearest skin vertex. Its foot cannot reach the globe, because the lining sweep turns the cornea 25° under it and the cornea stands up to 1.06–1.17 mm off its sphere; it stayed 0.7–1.2 mm off, and the band showed through above it and under its foot. Across the whole nasal half it read as a jagged pink strip on the e2e-01 close-ups. At the canthus only, its fixed pink read as a bright chip on e2e-02's darker skin, front and side. It was dropped. A real fix needs tissue that moves with the gaze (or a skin-matched colour) and a remodelled inner corner. | – |
+| Specks above the lifted upper lid | MakeHuman weights the lashes to the lid bones alone, while the skin at the inner end of the upper lid is partly on the head (its own weights and the brow-skin correction). With the lid following an up-gaze, the lashes there turned further than the skin and their tips came out through it. Each lash vertex now takes the bone weights of its nearest body vertex. | `lashSkinWeights` |
+| Side down-gaze reads as a slit | Down-gaze lid follow: upper lid 0.6 → 0.5, lower lid 0.25 → 0.4 (up-gaze unchanged). Estimates chosen on 65° close-ups of e2e-01. With the lashes on the skin's weights the side down-gaze shows more of the iris, but it is still narrow. | `lidFollow` upper down 0.5, lower down 0.4 |
+
+On e2e-01 and e2e-02 the detail check gives the same statuses as 1.1.0 (77 PASS, 0 FAIL or PARTIAL; lid clearance 0.81 / 0.82 mm, lid-visible 0 px); on e2e-01 only the lookDown lid clearance moves (0.91 → 0.9 mm). e2e-03 was not rebuilt with 1.2.0 in round H.
 
 **Sources and estimates.**
 

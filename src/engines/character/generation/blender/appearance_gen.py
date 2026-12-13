@@ -1139,6 +1139,41 @@ def correct_lid_lining(body, proxies, rig, c):
     return out
 
 
+def lash_skin_weights(body, proxies):
+    """Each eyelash vertex takes the bone weights of the body vertex nearest it at rest (the skin it grows from), so the
+    lashes move exactly as that skin does. MakeHuman weights the lashes to the lid bones alone, while the skin at the
+    inner end of the upper lid is partly on the head (its own weights and correct_brow_skin): with the lid following an
+    up-gaze the lashes there turned further than the skin and their tips came out through the lid."""
+    lash = proxies['eyelashes']['obj']
+    from mathutils.kdtree import KDTree
+    B = rest_coords(body)
+    kd = KDTree(len(B))
+    for k, x in enumerate(B):
+        kd.insert(Vector(x), k)
+    kd.balance()
+    names = {g.index: g.name for g in body.vertex_groups}
+    L = rest_coords(lash)
+    rows = []
+    for x in L:
+        _, k, _ = kd.find(Vector(x))
+        rows.append([(names[g.group], g.weight) for g in body.data.vertices[k].groups if g.group in names and g.weight > 0])
+    before = {}
+    for v in lash.data.vertices:
+        before[v.index] = {lash.vertex_groups[g.group].name: g.weight for g in v.groups}
+    lash.vertex_groups.clear()
+    changed = 0
+    for i, row in enumerate(rows):
+        tot = sum(w for _, w in row) or 1.0
+        new = {n: w / tot for n, w in row}
+        for n, w in new.items():
+            vg = lash.vertex_groups.get(n) or lash.vertex_groups.new(name=n)
+            vg.add([i], w, 'REPLACE')
+        old = before.get(i, {})
+        if any(abs(new.get(n, 0.0) - old.get(n, 0.0)) > 1e-4 for n in set(new) | set(old)):
+            changed += 1
+    return {'vertices': len(L), 'changed': changed}
+
+
 def correct_bite(proxies, rig, c):
     """Occlusion: the lower teeth (jaw-chain weight > 0.5) moved back by c['bite']['lowerBackMm'] (+Y: the character
     faces -Y), then the upper arch pitched about its incisal edge (the centroid of the three lowest vertices of the two
@@ -1716,6 +1751,8 @@ def main():
         corrections['lidFollow'], lids = lid_follow(rig, corr, proxies)
         if lids and 'eyebrows' in proxies:
             corrections['browSkin'] = correct_brow_skin(body, proxies, lids, corr)
+        if corr.get('lashSkinWeights') and 'eyelashes' in proxies:
+            corrections['lashWeights'] = lash_skin_weights(body, proxies)
         if 'eyes' in proxies:
             corrections['lidLining'] = correct_lid_lining(body, proxies, rig, corr)
         corrections['lidFollowMeasured'] = measure_lid_follow(rig)

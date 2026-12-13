@@ -213,3 +213,55 @@ describe('appearance_gen.py applies the profile (source contract)', () => {
     expect(main).toMatch(/\*\*\(\{'corrections': corrections\} if corr else \{\}\)/);
   });
 });
+
+/**
+ * face-eye-oral@1.2.0 (round H): 1.1.0 made 65° side close-ups worse (a red or dark band nasal of the iris, lash tips
+ * through the lifted upper lid, a slit in side down-gaze). 1.2.0 puts the lashes on the skin's weights and opens the
+ * down-gaze lid follow; 1.1.0 must stay as released.
+ */
+describe('face-eye-oral@1.2.0: side-view fixes, 1.1.0 kept', () => {
+  const V11 = FACE_CORRECTIONS['face-eye-oral@1.1.0'];
+  const V12 = FACE_CORRECTIONS['face-eye-oral@1.2.0' as keyof typeof FACE_CORRECTIONS];
+
+  it('1.2.0 is a known profile and 1.1.0 is unchanged (same parameters, same request hash as released)', () => {
+    expect(FACE_CORRECTION_PROFILES).toContain('face-eye-oral@1.2.0');
+    expect(V12).toBeDefined();
+    expect(appearanceIssues({ ...LOOK, corrections: 'face-eye-oral@1.2.0' as never })).toEqual([]);
+    expect(V11.lidFollow).toEqual({ upper: { up: 0.7, down: 0.6 }, lower: { up: 0.2, down: 0.25 } });
+    expect(V11.lashSkinWeights).toBeUndefined();
+    // pinned from 2fd0d5c (1.1.0 as merged): adding 1.2.0 must not move a 1.1.0 character's request
+    expect(appearanceRequest(WITH, BODY).requestHash).toBe('ecefa899653d9e49');
+  });
+
+  it('1.2.0 differs from 1.1.0 only in the side-view fixes', () => {
+    const { profile: _a, lidFollow: lf12, lashSkinWeights, ...rest12 } = V12;
+    const { profile: _b, lidFollow: lf11, ...rest11 } = V11;
+    expect(rest12).toEqual(rest11);
+    expect(lashSkinWeights).toBe(true);
+    // up-gaze unchanged; in down-gaze the upper lid drops less and the lower lid follows more: the aperture stays open
+    expect(lf12.upper.up).toBe(lf11.upper.up);
+    expect(lf12.lower.up).toBe(lf11.lower.up);
+    expect(lf12.upper.down).toBeLessThan(lf11.upper.down);
+    expect(lf12.lower.down).toBeGreaterThan(lf11.lower.down);
+    expect(lf12.lower.down).toBeLessThan(lf12.upper.down);
+  });
+
+  it('appearance_gen.py runs the lash weights only with a profile that asks for them, before the lining sweep', () => {
+    expect(GEN).toContain("corr.get('lashSkinWeights')");
+    const main = pyFunction(GEN, 'main');
+    const lines = main.split('\n');
+    for (const [call, gate] of [['lash_skin_weights(', "if corr.get('lashSkinWeights')"]] as const) {
+      const at = lines.findIndex((l) => l.includes(call) && !/^\s*def /.test(l));
+      expect(at, call).toBeGreaterThan(0);
+      expect(lines[at - 1]!.trim().startsWith(gate), call).toBe(true);
+      // inside the `if corr:` block
+      const ind = /^\s*/.exec(lines[at - 1]!)![0].length;
+      let k = at - 2;
+      while (k >= 0 && (lines[k]!.trim() === '' || /^\s*/.exec(lines[k]!)![0].length >= ind)) k--;
+      expect(lines[k]!.trim(), call).toBe('if corr:');
+    }
+    // the lash weights before the lining sweep, which moves the lashes with the skin it pushes out
+    const order = ['lash_skin_weights(', 'correct_lid_lining('].map((c) => lines.findIndex((l) => l.includes(c) && !/^\s*def /.test(l)));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+});
