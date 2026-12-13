@@ -706,7 +706,7 @@ Each line holds for one corrective, measured against that corrective's own input
 | `pose-space` | nothing beyond the interpolation itself: no guard | none |
 | every corrective | the same body, configuration, pose (and model) give the same positions in one build: no randomness, fixed iteration order | tested for `skin-contact` alone and for the default stack on the `sit` pose (`tests/deformation-c10.test.ts`, skipped without a rig export); not tested across machines |
 | `tension-relax`, `skin-contact` | no change in the bind pose: no strain and no new contact pair | test "a pose with no correctives is plain skinning, and the bind pose needs no correction" (synthetic rig) |
-| `tension-relax` (any version), `skin-contact` 2.1.0, 3.0.0, 4.0.0, 4.1.0 | no head vertex moves (`tension-relax`: only its own bones; 2.1.0: head vertices get no need and their spread is set to 0, so they are not moved and have mobility 0 in the projection; 3.0.0: head vertices do not test; 4.x: head vertices are not mobile, the head is a fixed partner) | always; tested with a forearm pressed into the head (`tests/deformation-head-boundary.test.ts`: `skin-contact` 2.1.0 alone and after `tension-relax` 2.0.0, 3.0.0, 4.0.0 and 4.1.0 alone, and 4.x after `tension-relax` 3.0.0), a test that fails when the 2.1.0, 3.0.0 or 4.x rule is removed. Not the default stack: see "What does not hold" |
+| `tension-relax` (any version), `skin-contact` 2.1.0, 3.0.0, 4.0.0, 4.1.0 | no head vertex moves (`tension-relax`: only because of its `bones` option, hip and lower spine by default; 2.1.0: head vertices get no need and their spread is set to 0, so they are not moved and have mobility 0 in the projection; 3.0.0: head vertices do not test; 4.x: head vertices are not mobile, the head is a fixed partner) | always; tested with a forearm pressed into the head (`tests/deformation-head-boundary.test.ts`: `skin-contact` 2.1.0 alone and after `tension-relax` 2.0.0, 3.0.0, 4.0.0 and 4.1.0 alone, and 4.x after `tension-relax` 3.0.0), a test that fails when the 2.1.0, 3.0.0 or 4.x rule is removed; for 2.1.0 each half of the pin (spread set to 0, no test) is deleted in turn and each deletion fails one test on a connected neck fixture. `tension-relax` is not tested: a `bones` option with head bones would move the head. Not the default stack: see "What does not hold" |
 
 ### What does not hold
 
@@ -732,8 +732,9 @@ Each line holds for one corrective, measured against that corrective's own input
   a 180° driver rotation) but has no guard. Measured continuity: [TEMPORAL.md](TEMPORAL.md).
 - **`skin-contact` 2.0.0 (the default) and 1.0.0 have no head rule, so the default stack can move the head.** In each
   iteration 2.0.0 gives a need to every vertex of both triangles of every new intersecting pair (not intersecting in
-  the bind pose, not inside one hand), whatever their body part, spreads it 3 rings and moves those vertices; the
-  projection then moves their neighbours. A vertex of the `head` part (neck, head, jaw, eyes, face bones) therefore
+  the bind pose, not inside one hand), whatever their body part, spreads it 3 rings and moves every vertex whose spread
+  need is above 0; the projection then moves only those same vertices again (a vertex with spread 0 has mobility 0 and
+  stays put). A vertex of the `head` part (neck, head, jaw, eyes, face bones) therefore
   moves whenever a head triangle is in a new pair or a need spreads to it. Measured: a forearm pressed into the head
   of the test fixture moves head vertices by 7.7, 12.6 and 21.3 mm at 5, 10 and 20 mm of overlap
   (`tests/deformation-head-boundary.test.ts` pins this); on the C10 poses, one of 96 (bench-05-muscular-female
@@ -742,7 +743,8 @@ Each line holds for one corrective, measured against that corrective's own input
   there; it has no rule either. **Part V is unaffected**: the `character-detail` engine never consumes corrected
   positions (it reads bone frames and Blender-exported head geometry; an architecture test enforces its imports), so
   this affects only the deformation engine's own validation output. The opt-in `skin-contact` 2.1.0 is 2.0.0 with the
-  head pinned (bit-identical to 2.0.0 on 95 of the 96 C10 poses; the one that differs is the pose above). Making
+  head pinned (bit-identical to 2.0.0 on 95 of the 96 C10 poses; on the one that differs, the pose above, non-head
+  vertices differ too, by up to 1.9247 mm). Making
   2.1.0 the default is an owner decision, not made: it would change the default's output wherever 2.0.0 moves the head.
 - **It does not finish the job.** `skin-contact` may stop with pairs left (`stop` other than `'resolved'`,
   `pairsAfter` above 0); ADR-022 records finger-on-finger pairs left in every pose. `tension-relax` acts only at the

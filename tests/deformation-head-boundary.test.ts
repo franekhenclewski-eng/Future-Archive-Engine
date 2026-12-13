@@ -10,7 +10,10 @@
  * region measures 0 mm on the motion tracks and the C10 poses measured so far only because no new intersecting pair
  * reaches a head triangle there (docs/deformation/TEMPORAL.md §10.7). skin-contact 2.1.0 (opt-in, never the default) is
  * 2.0.0 with the head pinned as in 4.x; it is tested here to keep the head at 0 mm where 2.0.0 moves it, and to give
- * 2.0.0's bits wherever 2.0.0 moves no head vertex (the thigh fixture of the 2.0.0/3.0.0/4.x tests).
+ * 2.0.0's bits wherever 2.0.0 moves no head vertex (the thigh fixture of the 2.0.0/3.0.0/4.x tests). The pin has two
+ * halves, each covered by a test on the connected neck fixture (`neckForearmBody`) that fails without it (checked by
+ * mutation): a head vertex never tests, so it gets no need and no need spreads from the head into the torso; and its
+ * spread is set to 0 after the ring spread, so a need on the torso next to the head does not move it.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -23,8 +26,11 @@ import {
   partMask,
   prepareBody,
   regionCorrection,
+  selfIntersectingPairs,
+  trianglePenetrationDepth,
+  type PreparedBody,
 } from '../src/engines/deformation/index.js';
-import { forearmIn, headForearmBody } from './deformation-head-fixture.js';
+import { forearmIn, headForearmBody, neckForearmBody } from './deformation-head-fixture.js';
 import { legsIn, thighBody } from './deformation-thigh-fixture.js';
 
 const prepared = prepareBody(headForearmBody());
@@ -34,6 +40,16 @@ const contact = (version: string, before: { id: string; version: string }[] = []
 const headMax = (version: string, mm: number, before: { id: string; version: string }[] = []): number =>
   regionCorrection(correctionAt(prepared, contact(version, before), forearmIn(mm)).correction, head).max;
 const TR2 = [{ id: 'tension-relax', version: '2.0.0' }];
+
+/** true if a new intersecting pair of the skinned pose with a penetration depth > 0 has a triangle with a vertex in mask */
+function deepPairTouches(p: PreparedBody, mm: number, mask: ArrayLike<number>): boolean {
+  const X = correctionAt(p, deformationConfig({ correctives: [] }), forearmIn(mm)).skinned;
+  const t = p.topo.tris;
+  const offs = (k: number) => [t[k * 3] * 3, t[k * 3 + 1] * 3, t[k * 3 + 2] * 3];
+  return selfIntersectingPairs(X, t)
+    .filter(([a, b]) => !p.bindPairs.has(`${a},${b}`) && trianglePenetrationDepth(X, offs(a), offs(b)) > 0)
+    .some(([a, b]) => [a, b].some((k) => [0, 1, 2].some((c) => mask[t[k * 3 + c]] === 1)));
+}
 
 describe('the head under skin contact, with a forearm pressed into it', () => {
   it('the forearm is within reach: 4.x corrects it, and the skinned tubes intersect', () => {
@@ -129,5 +145,43 @@ describe('skin-contact 2.1.0: 2.0.0 with the head pinned (experimental, opt-in)'
     }
     // the comparison is not vacuous: 2.0.0 moves the thighs by more than 1 mm at several of these angles
     expect(corrected).toBeGreaterThanOrEqual(3);
+  });
+
+  it('keeps the head at exactly 0 where 2.0.0 moves it only through the spread: a forearm pressed into the torso of a connected neck', () => {
+    // the head rings share edges with the torso rings; the forearm intersects only triangles whose three vertices are
+    // torso, so no head vertex tests, and 2.0.0 moves the head because the torso's need spreads over 3 rings into it.
+    // Fails if the spread of pinned vertices is not set to 0 (contact2.ts), whatever the test of pinned vertices does.
+    const neck = prepareBody(neckForearmBody('torso'));
+    const neckHead = partMask(neck, ['head']);
+    const neckTorso = partMask(neck, ['torso']);
+    const at = (version: string, mm: number) => correctionAt(neck, contact(version), forearmIn(mm)).correction;
+    for (const mm of [5, 10]) {
+      expect(deepPairTouches(neck, mm, neckHead)).toBe(false);
+      expect(regionCorrection(at('2.1.0', mm), neckHead).max).toBe(0);
+      // measured: 2.0.0 moves the head 2.11 mm at 5 mm of overlap and 3.04 mm at 10 mm; both versions push the torso
+      // by 7.6–13.5 mm
+      expect(regionCorrection(at('2.0.0', mm), neckHead).max).toBeGreaterThan(0.001);
+      expect(regionCorrection(at('2.1.0', mm), neckTorso).max).toBeGreaterThan(0.005);
+    }
+  });
+
+  it('gives a head vertex no need, so none spreads from the head into the torso: a forearm pressed into the head of a connected neck', () => {
+    // the forearm intersects only triangles whose three vertices are head; 2.0.0 moves the head, and the head's need
+    // spreads over 3 rings into the torso. 2.1.0 moves only the forearm. Fails if pinned vertices test (contact2.ts):
+    // the head then stays at 0 (its spread is set to 0) but its need still spreads into the torso.
+    const neck = prepareBody(neckForearmBody('head'));
+    const neckHead = partMask(neck, ['head']);
+    const neckTorso = partMask(neck, ['torso']);
+    const neckArm = Uint8Array.from(neck.body.labels, (l) => (l === 'lowerarm01.L' ? 1 : 0));
+    const at = (version: string, mm: number) => correctionAt(neck, contact(version), forearmIn(mm)).correction;
+    for (const mm of [5, 10]) {
+      expect(deepPairTouches(neck, mm, neckTorso)).toBe(false);
+      expect(regionCorrection(at('2.1.0', mm), neckHead).max).toBe(0);
+      expect(regionCorrection(at('2.1.0', mm), neckTorso).max).toBe(0);
+      expect(regionCorrection(at('2.1.0', mm), neckArm).max).toBeGreaterThan(0.004);
+      // measured: 2.0.0 moves the torso 1.76 mm at 5 mm of overlap and 2.11 mm at 10 mm (the head 7.8 and 13.0 mm)
+      expect(regionCorrection(at('2.0.0', mm), neckTorso).max).toBeGreaterThan(0.001);
+      expect(regionCorrection(at('2.0.0', mm), neckHead).max).toBeGreaterThan(0.005);
+    }
   });
 });

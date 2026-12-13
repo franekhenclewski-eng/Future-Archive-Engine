@@ -33,8 +33,8 @@ CLI), made one bounded effectiveness attempt (no stack passed H1 and matched the
 corrected the head test, test counts, the bit-identity claim and the cost ratios of Round A. H1 stays FAIL for every
 default stack; the default is unchanged. **Round G (§10.13)** measured that the default `skin-contact` 2.0.0 moves head
 vertices on one of 96 C10 poses (1.85 mm, neck against upper torso) and added the opt-in `skin-contact` 2.1.0, 2.0.0
-with the head pinned (bit-identical to 2.0.0 wherever 2.0.0 leaves the head alone); making it the default is an owner
-decision.
+with the head pinned (bit-identical to 2.0.0 on 95 of 96 C10 poses; on the one pose where 2.0.0 moves the head,
+non-head vertices also differ, by up to 1.9247 mm); making it the default is an owner decision.
 
 - Commands:
   - `npm run deformation -- temporal e2e-01-standard e2e-02-tall-heavy e2e-03-senior-petite --write docs/deformation/benchmarks/temporal.json`;
@@ -757,7 +757,7 @@ Stacks (all selectable with `--correctives`; the names are this section's shorth
   F, §10.12), `tests/deformation-contact3.test.ts` (10 at Round A, 9 after Round F), the shared fixture
   `tests/deformation-thigh-fixture.ts` (the thigh tubes and `legsIn`, moved verbatim out of the 3.0.0 test so both
   files use one copy). The head tests of Round A could not fail (§10.7); Round F replaced them with
-  `tests/deformation-head-boundary.test.ts` (4; 9 after Round G, §10.13) and its fixture `tests/deformation-head-fixture.ts`.
+  `tests/deformation-head-boundary.test.ts` (4; 9 after Round G and 11 after its follow-up, §10.13) and its fixture `tests/deformation-head-fixture.ts`.
 - Data: `benchmarks/motion-track-h1.json` (tracks, H1 probes and C10 tallies of the four stacks; the commands are in
   its `note`).
 - Machine: one container, 4 vCPU shared with other agents (load average 15–20 during the runs), Node v22: the times
@@ -1451,9 +1451,9 @@ disabled by default, and no production default, fingerprint, ARCHIVE project or 
 
 **What `skin-contact` 2.0.0 does to the head.** It has no head rule. In each of its 8 iterations it gives a need to
 every vertex of both triangles of every new intersecting pair (a pair that does not intersect in the bind pose, and is
-not inside one hand) whatever their body part, spreads that need 3 rings, and moves every vertex with a need along its
-normal; the edge projection then moves the neighbours of moved vertices by their mobility. So a vertex of the `head`
-part (`partOfBone`: neck, head, jaw, eyes and face bones) moves whenever a head triangle is in a new intersecting pair,
+not inside one hand) whatever their body part, spreads that need 3 rings, and moves every vertex whose spread need is
+above 0 along its normal; the edge projection then moves only those same vertices, each by its mobility (a smoothstep
+of its spread need; a vertex with spread 0 has mobility 0 and stays put). So a vertex of the `head` part (`partOfBone`: neck, head, jaw, eyes and face bones) moves whenever a head triangle is in a new intersecting pair,
 or a need spreads to it from up to 3 rings away. Measured:
 
 - *Fixture* (`tests/deformation-head-boundary.test.ts`, a forearm pressed into a head): 7.73, 12.59 and 21.26 mm on head
@@ -1483,8 +1483,10 @@ operations in the same order, so it returns the same bits. Measured:
   with the head pinned, only one side of a head pair moves.
 - *C10* (the same 96 poses; stacks `tension-relax@2.0.0` + `skin-contact@2.0.0` against `tension-relax@2.0.0` +
   `skin-contact@2.1.0`): head 0 mm on all 96; positions bit-identical on **95 of 96**. The one pose that differs is
-  bench-05 `reach`, where 2.0.0 moves the head (largest difference between the stacks 1.92 mm).
-- *Tests* (`tests/deformation-head-boundary.test.ts`, 9 tests, 5 of them new): registration (explicit version only;
+  bench-05 `reach`, where 2.0.0 moves the head; there non-head vertices differ too (largest difference between the
+  stacks 1.9247 mm, on non-head vertices), so 2.1.0 is bit-identical to 2.0.0 per pose, not per vertex.
+- *Tests* (`tests/deformation-head-boundary.test.ts`, 9 tests after Round G, 5 of them new; 11 after its follow-up):
+  registration (explicit version only;
   the default stack and `skin-contact` without a version keep 2.0.0); the configuration fingerprints of the default
   stack, of `skin-contact` 4.0.0 alone and of no correctives equal f4f8f9c's (engine version kept at 0.4.0; the test
   fails with 0.5.0); head 0 mm for 2.1.0 alone and after
@@ -1492,7 +1494,19 @@ operations in the same order, so it returns the same bits. Measured:
   20 mm, alone and in the default stack); the forearm still moves; and 2.0.0's bits on the thigh fixture (with its
   head triangle) at 0–9°, alone and in the default stack, with 2.0.0 moving the thighs by more than 1 mm at three
   or more of those angles so the comparison is not vacuous. Mutation check: with the pin removed from the 2.1.0
-  registration the head test fails ("expected 5.551115123125783e-17 to be +0", at 0 mm of overlap). In
+  registration the head test fails ("expected 5.551115123125783e-17 to be +0", at 0 mm of overlap). That check could
+  not tell the two halves of the pin apart: on the forearm-and-head fixture the head is a separate mesh, so no need
+  spreads into it, and deleting either half alone left every test green (found by the Round G verifier). The
+  follow-up adds a connected neck fixture (`neckForearmBody` in `tests/deformation-head-fixture.ts`: one tube whose
+  lower 6 rings are `spine01`, torso, and upper 6 rings `neck01`, head, sharing edges) and two tests at 5 and 10 mm
+  of overlap. A forearm pressed into the torso one ring below the head boundary (no pair of positive depth has a head
+  vertex): 2.0.0 moves the head by spread alone (2.11 and 3.04 mm), 2.1.0 keeps it at exactly 0. A forearm pressed
+  into the head above the boundary (no pair of positive depth has a torso vertex): 2.0.0 moves the torso by the
+  head's spread need (1.76 and 2.11 mm), 2.1.0 moves neither head nor torso. Mutation check: deleting the line that
+  sets the spread of pinned vertices to 0 fails the first ("expected 0.002108701050253573 to be +0", head); deleting
+  the line that skips pinned vertices in the test fails the second ("expected 0.0015591355870983013 to be +0",
+  torso; the head stays at 0 because its spread is still set to 0); deleting both fails these two and the head test
+  above. In
   `tests/deformation-temporal.test.ts` (6 tests, 1 new), 2.1.0's code path (`resolveContacts2` with the head mask as
   pins; that fixture has no head) gives 2.0.0's recorded hash `e877c82bc8e624660d6fbddf` on the pressed sheets and
   2.0.0's bits at all 17 steps of a sweep.
@@ -1500,14 +1514,15 @@ operations in the same order, so it returns the same bits. Measured:
 **Owner decision, not made here.** Making 2.1.0 the default (or putting it in the default stack) would change the
 default's output on the one C10 pose above and wherever a limb or the torso reaches the head, and with it the
 deformation fingerprints and the recorded numbers of the default stack. That is an owner decision; Round G did not
-make it. Until then the precise statement is: `tension-relax` (any version) and `skin-contact` 2.1.0, 3.0.0, 4.0.0
-and 4.1.0 never move a head vertex (by rule; for these `skin-contact` versions tested on a fixture that fails without
-the rule; `tension-relax` moves only vertices whose dominant bone is in its `bones` option, by default `spine05`,
-`pelvis`, `upperleg01` and `root`); `skin-contact` 2.0.0
+make it. Until then the precise statement is: `skin-contact` 2.1.0, 3.0.0, 4.0.0 and 4.1.0 never move a head vertex
+(by rule; tested on fixtures that fail without the rule; for 2.1.0, each half of its pin fails one test on a connected neck fixture when deleted (the spread set to 0: "expected 0.002108701050253573 to be +0" on the head; the test of pinned vertices: "expected 0.0015591355870983013 to be +0" on the torso)); `tension-relax` (any version) moves
+no head vertex only because of its `bones` option: it moves only vertices whose dominant bone is in `bones`, by
+default `spine05`, `pelvis`, `upperleg01` and `root`, and a `bones` option with head bones would move the head (not
+tested: the head fixtures have no `tension-relax` bones near the head); `skin-contact` 2.0.0
 (the default) and 1.0.0 have no head rule, and the default moves head vertices where a new intersecting pair reaches a
 head triangle or its need spreads there, measured as 1.85 mm on one of 96 C10 poses and 0 mm on every track frame;
 Part V is unaffected because it reads no corrected positions.
 
 Data: `benchmarks/motion-track-h1.json` under `roundG`. Test counts after Round G: `tests/deformation-contact4.test.ts`
-20, `tests/deformation-contact3.test.ts` 9, `tests/deformation-head-boundary.test.ts` 9, `tests/deformation-temporal.test.ts` 6.
+20, `tests/deformation-contact3.test.ts` 9, `tests/deformation-head-boundary.test.ts` 9 (11 after the follow-up), `tests/deformation-temporal.test.ts` 6.
 Engine manifest version 0.4.0 (unchanged), contract 1.4.0.

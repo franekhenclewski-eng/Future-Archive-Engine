@@ -100,11 +100,13 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   3.0.0 — registration (not in the default stack), continuity under halving steps, bounded gain, no hidden state;
   4.1.0's defaults, its refusals of bad `normalSweeps` values, its output with `normalSweeps` 0 pinned to 4.0.0's bits;
   `tension-relax` 2.0.0's output pinned to the bits before the `tensionRelaxCore` refactor; the H1 criterion helpers.
-- `tests/deformation-head-boundary.test.ts` (8; fixture `tests/deformation-head-fixture.ts`, a forearm tube pressed
-  into a head tube): `skin-contact` 2.1.0, 3.0.0, 4.0.0 and 4.1.0, alone and after `tension-relax` (2.0.0 for 2.1.0,
+- `tests/deformation-head-boundary.test.ts` (11; fixtures in `tests/deformation-head-fixture.ts`: a forearm tube
+  pressed into a head tube, and a connected neck tube with torso and head rings): `skin-contact` 2.1.0, 3.0.0, 4.0.0 and 4.1.0, alone and after `tension-relax` (2.0.0 for 2.1.0,
   3.0.0 for 4.x), move no head vertex while the forearm is within reach; the default `skin-contact` 2.0.0 does move
   head vertices there (pinned as a known limitation, and shown to fail the 2.1.0 assertion); 2.1.0 is registered by
-  version only, still pushes the forearm, and gives 2.0.0's bits on the thigh fixture alone and in the default stack.
+  version only, still pushes the forearm, and gives 2.0.0's bits on the thigh fixture alone and in the default stack;
+  on the connected neck it keeps the head at 0 where 2.0.0 moves it by spread alone, and lets no need spread from the
+  head into the torso (one test per half of the pin, each failing when that half is deleted).
 - `tests/deformation-joint-volume.test.ts` (7): registration (not in the default stack), patches and refusals, no
   change at bind pose or under rigid motion, collapse restored toward the target, `loss` leaves gains alone, no
   jump at the deadband, the per-vertex offset bound.

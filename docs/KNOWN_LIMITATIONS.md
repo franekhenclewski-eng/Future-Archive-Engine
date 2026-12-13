@@ -236,9 +236,11 @@ The motion engine is validation only and disabled by default; no production stag
 - **The default contact corrective can move the head.** `skin-contact` 2.0.0 (the default) has no head rule: it
   moves the vertices of every new intersecting pair whatever their body part. A forearm pressed 5 mm into the head
   moves head vertices by 7.7 mm on a test fixture; on the C10 poses it happens on one of 96 (bench-05 `reach`, 1.85 mm
-  at the base of the neck); on the motion tracks 0 mm. `tension-relax`, `skin-contact` 3.0.0 and 4.x never move the
-  head (tested), nor does the opt-in `skin-contact` 2.1.0 (2.0.0 with the head pinned, bit-identical to 2.0.0 elsewhere;
-  not the default: making it the default is an owner decision). Part V's appearance work reads no corrected positions,
+  at the base of the neck); on the motion tracks 0 mm. `skin-contact` 3.0.0 and 4.x never move the head (tested), nor
+  does the opt-in `skin-contact` 2.1.0 (2.0.0 with the head pinned, tested with each half of the pin deleted in turn;
+  bit-identical to 2.0.0 on 95 of 96 C10 poses, and on the one pose where 2.0.0 moves the head non-head vertices also
+  differ, by up to 1.9247 mm; not the default: making it the default is an owner decision). `tension-relax` moves no
+  head vertex only because of its `bones` option (hip and lower spine by default; not tested). Part V's appearance work reads no corrected positions,
   so it is not affected ([deformation/TEMPORAL.md](deformation/TEMPORAL.md) §10.13).
 - **Skeleton only.** The tracks and contact sheets are skeletons; skinned, deformed and dressed bodies driven by a
   track are renderer integration (Part VI).

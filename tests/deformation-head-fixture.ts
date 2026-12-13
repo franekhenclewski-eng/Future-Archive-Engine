@@ -92,3 +92,57 @@ export function forearmIn(pressMm: number): Float64Array {
   M[bi('lowerarm01.L') * 16 + 3] -= GAP + pressMm / 1000;
   return M;
 }
+
+/** rings of the neck tube below and above its head boundary (2 cm apart), for `neckForearmBody` */
+export const NECK_TORSO_RINGS = 6;
+export const NECK_HEAD_RINGS = 6;
+const NECK_RING = 0.02;
+
+/**
+ * A connected neck: one vertical tube of HEAD_R whose lower NECK_TORSO_RINGS rings are weighted to `spine01` (body part
+ * `torso`) and whose upper NECK_HEAD_RINGS rings are weighted to `neck01` (body part `head`), so torso and head share
+ * the edges between the last torso ring and the first head ring. The forearm of `headForearmBody` lies beside it, GAP
+ * apart, moved by `forearmIn` as there. `at: 'torso'`: the forearm axis is 3.5 cm below the last torso ring, so at 5
+ * and 10 mm of overlap it intersects only triangles whose three vertices are torso (the nearest pair triangle is one
+ * ring below the head boundary), and a need on them reaches the first head ring only through the 3-ring spread of
+ * skin-contact 2.x. `at: 'head'`: the forearm axis is 4 cm above the first head ring, so it intersects only triangles
+ * whose three vertices are head, and a need on them would reach the torso only through the spread.
+ */
+export function neckForearmBody(at: 'torso' | 'head'): DeformationBody {
+  const bind: number[] = [];
+  const faces: number[][] = [];
+  const labels: string[] = [];
+  const index: number[] = [];
+  const h = bi('head');
+  const hx = rig.rest[h * 16 + 3],
+    hy = rig.rest[h * 16 + 7],
+    hz = rig.rest[h * 16 + 11];
+  const rings = NECK_TORSO_RINGS + NECK_HEAD_RINGS;
+  const z0 = hz - NECK_TORSO_RINGS * NECK_RING;
+  const around = 32;
+  tube(bind, faces, [hx, hy, z0], [0, 0, 1], (rings - 1) * NECK_RING, HEAD_R, rings, around);
+  const torso = bi('spine01'),
+    neck = bi('neck01');
+  for (let i = 0; i < rings; i++)
+    for (let j = 0; j < around; j++) {
+      const isHead = i >= NECK_TORSO_RINGS;
+      labels.push(isHead ? 'neck01' : 'spine01');
+      index.push(isHead ? neck : torso);
+    }
+  const zLastTorso = z0 + (NECK_TORSO_RINGS - 1) * NECK_RING,
+    zFirstHead = z0 + NECK_TORSO_RINGS * NECK_RING;
+  const zc = at === 'torso' ? zLastTorso - 0.035 : zFirstHead + 0.04;
+  const f = bi('lowerarm01.L');
+  const nf = tube(bind, faces, [hx + HEAD_R + FOREARM_R + GAP, hy - 0.12, zc], [0, 1, 0], 0.24, FOREARM_R, 13, 20);
+  for (let i = 0; i < nf; i++) {
+    labels.push('lowerarm01.L');
+    index.push(f);
+  }
+  return {
+    rig: { bones: rig.bones, parents: rig.parents, rest: Float64Array.from(rig.rest) },
+    weights: { stride: 1, index: Int32Array.from(index), value: new Float64Array(index.length).fill(1) },
+    bind: Float64Array.from(bind),
+    faces,
+    labels,
+  };
+}
