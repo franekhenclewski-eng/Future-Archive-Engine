@@ -33,7 +33,7 @@ workflow uses it. Renderer integration is Stage III Part VI.
 | `judgeExpressions` (`expression.ts`) | the generator's `expressions` block as an independent check |
 | `writeHeadFixture` (`fixture.ts`) | reduced head exports for tests |
 | scalp (`hair/scalp.ts`) | hair head frame (`headFrameFromBone`), scalp from an exported skin or an ellipsoid, landmarks, `scalpChecks`, card-root coverage, `buildScalpFixture` |
-| colliders (`hair/collision.ts`) | (1.3.0) head radial surface, ellipsoid, neck and shoulder capsules, radial surfaces from any mesh (`radialSurfaceFromMesh`), helmet and hood containers (`hoodContainerFromSurface`: the head surface plus clearance, with `over` lying over the neck and torso; `rayExit`, `containerClearance`, `containerMesh`; open exits continuous at the collar and the face opening's brim: `OPEN_CORNER`, `openCornerExit`; `colliderKey`; `HOOD_CLEARANCE` is radial), `projectInPlace`, `touches`, `measureClipping` |
+| colliders (`hair/collision.ts`) | (1.4.0) head radial surface, ellipsoid, neck and shoulder capsules, radial surfaces from any mesh (`radialSurfaceFromMesh`), helmet and hood containers (`hoodContainerFromSurface`: the head surface plus clearance, with `over` lying over the neck and torso; `rayExit`, `containerClearance`, `containerMesh`; open exits continuous at the collar and the face opening's brim: `OPEN_CORNER`, `openCornerExit`, whose collar path stays inside the container since 1.4.0; `colliderKey`; `HOOD_CLEARANCE` is radial), `projectInPlace`, `touches`, `measureClipping` |
 | torso (`hair/torso.ts`) | (1.1.0) the upper torso as a radial collider from a Blender body export (`blender/body_export.py`, `parseBodyExport`, `torsoSurfaceFromBody`, `torsoSurfaceFile`; the neck cut applies to skin only, garment collars stay colliders) |
 | groom (`hair/groom.ts`) | (1.4.0) `GroomSpec` validation, `STYLE_PRESETS`, `growGroom` (gathered strands round the ear: `routeOverEar`, `EAR_ROUTE`), `bindChildren`, `childStrands`, `groomStats`, `RESTING` |
 | representations (`hair/representations.ts`) | (1.5.0) L0 strands, L1 clumps, L2 cards (`cardOpacity`, widths smoothed along the card: `smoothCardWidths`), L3 envelope (curled hair capped at its edges above the ear top: `capEnvelopeAtEdges`, `nearScalpRadius`, `envelopeCapRegion`), hybrid, underlayer; `hairBudget`, `representationChecks`, `meanColour`, `strandCoverage` |
@@ -87,6 +87,8 @@ workflow uses it. Renderer integration is Stage III Part VI.
   run to show that a bump leaves every stored key and fingerprint unchanged (the probe in the 0.3.0 entry covered only
   0.2.0 → 0.3.0), and the module versions are hashed where their outputs are keyed (the dynamics content key carries the
   collision version). Details: CHANGELOG.md 0.16.0, [ADR-032](../character-detail/adr/ADR-032-hair-system.md).
+  Round Q (after that commit): collision 1.4.0, the collar path of `openCornerExit` stays inside the container
+  (`levelWallPoint`) and the face opening's fallback is continuous; manifest still 0.3.0.
 
 ## Versioning and rollback
 

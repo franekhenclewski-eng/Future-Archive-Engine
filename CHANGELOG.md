@@ -171,6 +171,19 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   guides move 2–14 mm (f13–f16 worse than before); a per-child slack from each child's own guides was tried and dropped
   (no better on e2e-01, worse on the fixture). Strands below the open collar on the left shoulder: not attempted
   (docs/character-detail/VISUAL_VALIDATION.md, round M).
+- Hair round Q, hood collar path (validation only): collision 1.4.0. The collar path of `openCornerExit` stays inside
+  the container: 1.3.0 went from K straight down to the collar plane, outside the wall where the hood narrows (round O
+  verifier: 117 of 40 000 seeded points ended outside, up to 24.2 mm). Each place of that way down outside the wall is
+  now moved level onto it (`levelWallPoint`); the face opening's fallback is continuous (1.3.0 returned C or the wall).
+  0 results outside in the verifier sample, a 60 000-point sample up to 80 mm outside (1.3.0: 327, 35.6 mm) and the new
+  24 000-point regression test (1.3.0: 145); results elsewhere are bit-identical to 1.3.0 (40 000 sample: 168 differ,
+  51 of them held before, moved ≤ 1.04 mm). Continuity: the round M collar / brim sweeps unchanged (1.403 / 0.813 mm per
+  0.1 mm step); far sweeps out to 80 mm at most 14.2 mm per mm on the band, as before. e2e-01 hood up: afro strand files
+  byte-identical; long guides identical, children after the transition 3.09 → 2.74 mm (f29 / f30 +0.05 / +0.03 mm),
+  transition frames mixed (f12 5.00 → 7.17 mm, f16 21.80 → 20.18), hood clipping f12–f21 +5 to +73 points, same worst
+  distance. Not fixed: the jump where the nearer open side switches between collar and face opening (up to 113.6 mm on
+  the fixture, since 1.2.0; no e2e-01 child projection near it). Two runs byte-identical
+  (docs/character-detail/VISUAL_VALIDATION.md, round Q).
 - Hair look, round M (validation renders only): the curled-hair envelope is capped at its free edge above the ear top
   only (`envelopeCapRegion`; representations 1.5.0), so the afro L3 comes down the sides where L0 hangs over the ears
   (afro IoU against L0 at 480 px 0.716 / 0.798 / 0.705 → 0.732 / 0.816 / 0.732 front / profile / three-quarter;

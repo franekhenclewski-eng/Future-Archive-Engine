@@ -354,7 +354,7 @@ What was looked at (480 px; every tile of the sheet opened):
 | pictures | seen |
 | --- | --- |
 | afro L3, three views | the envelope now comes down beside the ears to about the jaw where L0 hangs, front and three-quarter; it still reads as a dome with a hard edge across the forehead and the two short light streaks along it, and the new sides end in a crumpled, stepped lower edge with dark slivers between them and the cheeks (front). Profile: the back comes down further behind the ear. Colour: front ΔE 9.7 (the dome's top sheen), not fixed |
-| ponytail L2 | still grey-blue cards: a hair-hued specular with one gain (candidates 0.30 and 0.3737) drew warm brown cards against L0's near-black strands under a broad white sheen and measured ΔE 6.75 / 6.70 (1.37 with the 1.1.0 per-channel gains), so 1.2.0 keeps the per-channel gains |
+| ponytail L2 | still grey-blue cards: a hair-hued specular with one gain (candidates 0.30 and 0.3737) drew warm brown cards against L0's near-black strands under a broad white sheen and measured ΔE 6.75 / 6.70 (the kept 1.1.0 per-channel gains measure 1.55 / 1.26 at three-quarter / far in the calibration render of table 1.2.0, cal2, 320 px; 1.37 / 1.25 was round G's render. Corrected in round Q: this row said 1.37), so 1.2.0 keeps the per-channel gains |
 | short and bob L2 | barely changed: still dark shingles with stepped tips; the smoothed widths and smooth shading remove the small bright facets on a few cards but not the shingle look; short's light orange streak at the parting is still there |
 | braid L2 at the ear, braid L0 at the nape | the dark card blocks over the ear are gone, and so is the orange glow over the ear at the left nape (L0); a few strands now pass just above the ear |
 
@@ -398,8 +398,10 @@ output/_roundM-hood/after), per-frame motion of the L0 points (`flip.mjs`, round
 | f25–f29 | 0.23–1.1 | 8.8–18.9 → 0.7–3.1 | 1–11 → 0 |
 | f30–f39 | 0.01–0.17 | 0.02–17.3 → 0.08–0.42 | 0–2 → 0 |
 
-Clipping (collidersAt) is the same as before: hood 51 793 points outside at f10 (47 mm) down to 763 at f22 (1.4 mm),
-0 from f23; head, neck and shoulders 0 in every frame. Not fixed: during the transition the children still move 9–23 mm
+Clipping (collidersAt) is the same as before at f10 (51 793 points outside the hood, 47 mm), f22 (763, 1.4 mm) and
+from f23 (0); in between, f11–f21, fewer points are outside than before in every frame (f11 51 791 → 51 776, f16
+50 674 → 49 758, f21 46 481 → 44 646); head, neck and shoulders 0 in every frame. (Corrected in round Q: this
+sentence said the same in every frame.) Not fixed: during the transition the children still move 9–23 mm
 a frame while their guides move 2–14 mm (f13–f16 worse than before). A per-child slack (each child's wall widened by
 its own guides' distance outside instead of the farthest guide of the groom) was tried and dropped: no better on
 e2e-01 and worse on the test fixture (largest child step 21.7 against 21.4 mm).
@@ -417,7 +419,8 @@ at the brim of the face opening. With the brim path too (output/_roundM-hood/aft
 | f25 | 2.94 | 10.8 → 3.6 | 24 → 0 |
 | f26–f39 | 0.21–1.95 | 0.3–12.8 → 0.21–1.91 (the guides' motion) | 0–7 → 0 |
 
-Clipping: 0 points outside the hood from f24, as before.
+Clipping: 0 points outside the hood from f24, as before; f10–f11 the same, f12–f23 fewer than before in every frame
+(f12 368 131 → 368 113, f14 368 110 → 367 970, f23 369 465 → 369 431; corrected in round Q).
 
 `docs/character-detail/hair-roundM-hood-sequence.jpg`: the after run, long, L0 with the drawn hood container, back
 three-quarter (azimuth 130°), 320 px, 8 samples, frames 9, 11, 13, 16, 19, 22, 25, 33 (the round G plan with the new
@@ -425,6 +428,71 @@ strand files; one Blender process at -t 2, 69.9 s, blend opened by its real path
 the round G sheet, also in a 2× crop of f25 and f33 side by side: the changed points are too few to see. Still there:
 dark hair patches on the hood's lower part at f25 and f33, a few strands hanging below the open collar on the left
 (task 4, not attempted), the hair outside the drawn hood f11–f22 while it eases on.
+
+### Round Q: hood collar path, collision 1.4.0
+
+A round O verifier found that the collar path of `openCornerExit` (1.3.0) leaves the container: it went from K (the
+wall point) straight down to K0 on the collar plane, and where the hood narrows towards the collar that segment is
+outside the wall. Its point [-0.1488, 0.0599, 0.0210] ended at [-0.0830, 0.0315, -0.0944], 24.18 mm outside. Collision
+1.4.0 moves each place of that segment that is outside the wall level onto it (towards the hood's vertical axis at the
+same height, `levelWallPoint`), then goes out along the collar plane to C; the rest of the path is 1.3.0's. The face
+opening's fallback (1.3.0: C or the wall, a jump) is continuous too. Fixture hood of the tests
+(`hoodContainerFromSurface` + `openExits`), scratch scripts (round O verifier sample and order check, a 1.3.0
+replica):
+
+| check | 1.3.0 | 1.4.0 |
+| --- | --- | --- |
+| verifier sample, 40 000 seeded points | 117 results outside the container, worst 24.18 mm | 0 |
+| far sample, 60 000 points 0–80 mm outside, every azimuth and height, collar and brim | 327 outside, 35.6 mm | 0 |
+| test sample, 24 000 points (`character-detail-hair-surfaces`, seeded; 1 217 on the collar path, 2 771 on the face path) | 145 outside, 30.4 mm | 0 |
+| test sweeps, 196 756 steps of 0.1 mm (every 15° of azimuth, 2–60 mm above the collar, 5–80 mm outside) | 1 994 outside | 0 |
+| a second projection of a result moves it | up to 32.8 mm (40 000 sample) | < 5e-8 mm |
+| verifier sample in forward, reverse and shuffled order | — | bit-identical |
+
+Where results change: only on the collar path where the old straight segment was outside the wall or in its 1 mm
+margin band. In the 40 000 sample 168 results differ in any bit (117 that were outside; 51 that held: 47 in the margin
+band moved by at most 1.04 mm, 4 others by at most 0.16 mm because the path is longer there); in the 60 000 sample 436
+(109 that held, at most 0.585 mm). Every other result is bit-identical to 1.3.0. The face fallback never fired in
+either sample.
+
+Continuity (result step per 0.1 mm step of the point). The round M collar and brim sweeps are unchanged: largest step
+1.403 mm (collar) and 0.813 mm (brim) in both versions. Far sweeps, steps that keep the nearer open side: largest
+ratio 13.8 horizontal and 14.2 vertical at the collar, 12.5 / 11.0 round the axis, 15.2 / 8.1 / 8.3 at the brim, the
+same in 1.3.0 and 1.4.0 (the band's own slope); steps on the new piece of the path at most 10.6 (horizontal), 13.3
+(vertical), 11.0 (azimuth), 11.3 (brim, downwards). The face fallback, on a synthetic sphere where it fires: 3.94 mm
+per 0.1 mm step and 0.46 mm per 0.01 mm (ratio about 46 as the step shrinks); 1.3.0 jumped 53.5 mm. Not continuous,
+and not changed: where the nearer open side switches between the collar and the face opening (b_collar = b_face) the
+result changes exit, up to 113.6 mm at the front of the neck on the fixture (1.2.0–1.4.0). No child projection of the
+e2e-01 hood-up runs lies near that switch with an open side nearer than 4 a (long 0 of 1 126 302 open-exit
+projections, afro 0 of 3 283 757; instrumented scratch run).
+
+e2e-01, hood up at f10, `hair-sequence --frames 9..39 --mode validation`, L0 per-frame motion (`motion.mjs`, as
+round M), collision 1.3.0 at 1ee6b49 against 1.4.0 (scratch output). The 1.3.0 run is not round M's: hair dynamics
+1.6.0, groom 1.4.0 and representations 1.5.0 came after it, so long differs from round M's after run in the second
+decimal from f17 (child pts > 5 mm 1 836 / 493 at f17 / f22 against round M's 1 837 / 497) and afro from f19.
+
+| frames | long guide max | long child max 1.3.0 → 1.4.0 (mm) | child pts > 5 mm 1.3.0 → 1.4.0 |
+| --- | --- | --- | --- |
+| f10–f12 | 0.57–1.94 | 0.52–5.00 → 0.52–7.17 (f12 worse) | 0–1 → 0–2 |
+| f13–f16 | 4.26–5.49 | 8.93 / 15.57 / 17.29 / 21.80 → 9.61 / 16.49 / 17.73 / 20.18 | 35–728 → 40–729 |
+| f17–f22 | 5.32–14.38 | 11.72–22.91 → 11.72–22.91 (f19 17.23 → 17.99, f20 17.19 → 17.31) | 493–1 836 → 498–1 848 |
+| f23–f24 | 4.27 / 2.29 | 9.61 / 9.34 → 9.61 / 9.34 | 179 / 25 → 181 / 28 |
+| f25–f29 | 0.23–1.09 | 0.72–3.09 → 0.77–2.74 (f25 3.09 → 2.74, f29 0.72 → 0.77) | 0 → 0 |
+| f30–f39 | 0.01–0.17 | 0.08–0.42 → 0.07–0.37 (f30 0.33 → 0.36, f33 0.42 → 0.37) | 0 → 0 |
+
+Long: the guides are bit-identical; 28 of 31 strand files differ (f9–f11 do not). After the transition the largest
+child step goes down (f25–f39 3.09 → 2.74 mm) but two frames are a little worse (f29 +0.05, f30 +0.03 mm); during the
+transition f12–f15 and f19–f20 are worse (f12 5.00 → 7.17 mm), f16 better. Afro: all 31 strand files are byte-identical
+to 1.3.0 (no afro child result changes), so its motion and clipping are unchanged (child max
+f25 6.05 mm, f26–f39 0.49–5.07 mm; f23 / f24 23.0 / 28.7 mm, the guides' own step).
+
+Clipping (collidersAt): long the same at f10, f11, f22 (763 points, 1.36 mm) and from f23 (0); f12–f21 more points
+outside the hood than with 1.3.0 (f12 51 659 → 51 664, f16 49 758 → 49 804, f21 44 645 → 44 718; +5 to +73), with the
+same worst distance in every frame. Likely cause, not traced: 1.4.0 leaves those children on the eased child wall,
+which is outside the real hood during the transition, where 1.3.0's next round moved them out below the collar. Afro
+unchanged; head, neck and shoulders 0 in every frame of both styles.
+
+Determinism: two runs of each style give byte-identical strand files (62 of 62 `.f32`). Not rendered in round Q.
 
 ### Known artefacts (not fixed)
 

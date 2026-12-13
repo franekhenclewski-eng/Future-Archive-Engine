@@ -219,10 +219,12 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   144 mm a frame, 24.5 mm at the last frame); the opt-in `ftlVelocity` settles them but keeps an afro under a hood moving 2.4–5.0 mm a frame. Secondary
   spring constants are estimates.
 - **Hood.** Hood-up is an eased transition (long hair at most 14.4 mm a frame on e2e-01, afro 27.4 mm; before
-  282–452 mm), and L0 children no longer flip at the collar or the face opening after it (collision 1.3.0). Still
-  open: children move 9–23 mm a frame during the transition while their guides move 2–14 mm, strands hang below the
-  open collar, the afro settles non-monotonically, and the hood is a container from the head surface, not a garment's
-  inner surface. `HOOD_CLEARANCE` is a radial clearance; the nearest wall distance is smaller (21.5 mm on e2e-01).
+  282–452 mm), and L0 children no longer flip at the collar or the face opening after it (collision 1.3.0; since 1.4.0
+  the collar exit also stays inside the container far outside the wall). Still open: children move 9–23 mm a frame
+  during the transition while their guides move 2–14 mm, strands hang below the open collar, the afro settles
+  non-monotonically, the exit jumps where the nearer open side switches between collar and face opening (not reached
+  on e2e-01), and the hood is a container from the head surface, not a garment's inner surface. `HOOD_CLEARANCE` is
+  a radial clearance; the nearest wall distance is smaller (21.5 mm on e2e-01).
 - **Few animated hair renders.** The dynamics were measured, not watched, except for one hood-up sequence of eight
   frames at 320 px (rounds G and M, long hair: `docs/character-detail/hair-roundG-hood-sequence.jpg`,
   `docs/character-detail/hair-roundM-hood-sequence.jpg`); everything else is static renders.
