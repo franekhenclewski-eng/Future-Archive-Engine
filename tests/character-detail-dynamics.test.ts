@@ -1171,14 +1171,22 @@ describe('hair dynamics 1.5.0: friction at one contact, non-finite pre-roll', ()
     };
     const skip = late({});
     const pull = late({ bendingInBody: 'pull', frictionContact: 'last' });
-    const dftl = late({ ftlVelocity: 1 });
-    measure('neck-turn-late-motion', { maxMmFrom28: { skip: mm(skip.max), pull: mm(pull.max), skipDftl: mm(dftl.max) }, lastFrameMm: { skip: mm(skip.last), pull: mm(pull.last), skipDftl: mm(dftl.last) } });
+    const dftl = late({ ftlVelocity: 0.8 });
+    const dftl1 = late({ ftlVelocity: 1 });
+    measure('neck-turn-late-motion', {
+      maxMmFrom28: { skip: mm(skip.max), pull: mm(pull.max), dftl08: mm(dftl.max), dftl1: mm(dftl1.max) },
+      lastFrameMm: { skip: mm(skip.last), pull: mm(pull.last), dftl08: mm(dftl.last), dftl1: mm(dftl1.last) },
+    });
     // measured: from frame 28 at most 142.6 mm a frame with the defaults, 158.8 mm with the ≤ 1.4.0 pull, 14.4 mm with
-    // ftlVelocity 1 (last frame 12.5 / 15.0 / 0.5 mm). The default leaves most of the motion: dynamic follow-the-leader
-    // is what settles it, and it is opt-in (as the default it moves the settled rest: module comment 7)
+    // ftlVelocity 1 (last frame 12.5 / 15.0 / 0.5 mm), 0.8 in between (measure line). The default leaves most of the
+    // motion: dynamic follow-the-leader is what settles it, and it is opt-in (a hood going up does not hold with it:
+    // module comment 7)
     expect(HAIR_DYNAMICS_DEFAULTS.bendingInBody).toBe('skip');
+    expect(HAIR_DYNAMICS_DEFAULTS.ftlVelocity).toBe(0);
     expect(skip.max).toBeLessThan(pull.max);
-    expect(dftl.max).toBeLessThan(0.2 * pull.max);
+    expect(dftl1.max).toBeLessThan(0.2 * pull.max);
+    expect(dftl1.last).toBeLessThan(0.001);
+    expect(dftl.max).toBeLessThan(0.25 * pull.max);
     expect(dftl.last).toBeLessThan(0.001);
   });
 
@@ -1191,5 +1199,42 @@ describe('hair dynamics 1.5.0: friction at one contact, non-finite pre-roll', ()
     const d = new HairDynamics(sequence('nan-start', bad, Array.from({ length: 3 }, () => rotAbout([1, 0, 0], 30))));
     // before 1.5.0: { converged: true } after one pre-roll frame (Math.max(NaN, x) is NaN, and NaN > last is false)
     expect(() => d.definition.settle()).toThrow(/non-finite position/);
+  });
+});
+
+// 1.6.0: dynamic follow-the-leader by default, with a settled start that is a fixed point of the step
+describe('hair dynamics 1.6.0: a settled start with dynamic follow-the-leader', () => {
+  it('with dynamic follow-the-leader a tilted head (hair on the shoulders; an afro in a helmet) starts at rest: the pre-roll keeps the rest velocity (settle().velocity)', () => {
+    // at rest each point keeps its share of its child's length correction as velocity (P ≠ Q). 1.5.0 (ftlVelocity opt-in)
+    // dropped it at the start and pre-rolled at settleDamping, which scales it: with ftlVelocity 1 long hair under a 15°
+    // pitch then moved 0.12 mm in frame 1 (bound here 0.01 mm, the settled-start matrix's)
+    const cases = [
+      { style: 'long' as const, deg: 30, equipment: undefined },
+      { style: 'afro' as const, deg: 15, equipment: { initial: [{ id: 'h', kind: 'helmet' as const }], containers: { helmet: HELMET } } },
+    ];
+    for (const c of cases) {
+      const g = groomOf(c.style);
+      const head = Array.from({ length: 30 }, () => rotAbout([1, 0, 0], c.deg));
+      const d = new HairDynamics(sequence(`dftl-rest-${c.style}`, g, head, { params: { ftlVelocity: 0.8 }, ...(c.equipment ? { equipment: c.equipment } : {}) }));
+      const report = d.definition.settle();
+      let kept = 0;
+      for (const v of report.velocity) kept = Math.max(kept, Math.abs(v));
+      const m = frameMotion(d, g);
+      measure('dftl-settled-start', { style: c.style, pitch: c.deg, maxRestVelocityUmPerSubstep: Math.round(kept * 1e7) / 10, preRollFrames: report.frames, maxMoveFromFrame1Um: Math.round(m.move * 1e7) / 10 });
+      expect(report.converged, c.style).toBe(true);
+      expect(kept, c.style).toBeGreaterThan(1e-6);
+      expect(m.move, c.style).toBeLessThan(0.00001);
+    }
+    // ftlVelocity 0 (the default) has no rest velocity
+    const g = groomOf('long');
+    const plain = new HairDynamics(sequence('dftl-rest-off', g, Array.from({ length: 3 }, () => rotAbout([1, 0, 0], 30))));
+    expect(plain.definition.settle().velocity.every((v) => v === 0)).toBe(true);
+  });
+
+  it('refuses a pre-roll damping of 1 with dynamic follow-the-leader (it would drop the rest velocity)', () => {
+    const g = groomOf('short', { guides: 60 });
+    const head = Array.from({ length: 3 }, () => I);
+    expect(() => new HairDynamics(sequence('dftl-damp1', g, head, { params: { settleDamping: 1, ftlVelocity: 0.8 } }))).toThrow(/settleDamping must be < 1/);
+    expect(() => new HairDynamics(sequence('dftl-damp1-off', g, head, { params: { settleDamping: 1 } }))).not.toThrow();
   });
 });
