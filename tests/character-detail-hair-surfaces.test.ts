@@ -598,6 +598,191 @@ describe('hood from the head surface (round B2)', () => {
     expect(brim).toBeLessThan(0.002);
   });
 
+  describe('openExits far outside the wall (collision 1.4.0)', () => {
+    const hood: EquipmentContainer = { ...hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { body: [...SHOULDERS, NECK] }), openExits: true };
+    const c = hood.center;
+    const o = hood.opening!;
+    const project = (p: readonly number[]): number[] => {
+      const q = [...p];
+      projectInPlace(q, 0, hood, COLLISION_MARGIN);
+      return q;
+    };
+    /** The nearer open side of a point, as projectInPlace picks it (true: the collar). */
+    const collarNearer = (p: readonly number[]): boolean => p[2] - hood.openBelowZ <= (o.offset - (o.normal[0] * p[0] + o.normal[1] * p[1] + o.normal[2] * p[2])) / Math.hypot(...o.normal);
+    /** Horizontal distance from the centre's vertical axis to the wall at azimuth az and height z (0.1 mm steps). */
+    const wallRho = (az: number, z: number): number => {
+      let rho = 0;
+      while (penetration(hood, [c[0] + Math.sin(az) * rho, c[1] - Math.cos(az) * rho, z]) <= 0 && rho < 0.4) rho += 0.0001;
+      return rho;
+    };
+
+    it('every result satisfies the container: 24 000 seeded points up to 80 mm outside, every azimuth and height, the collar and the face opening', () => {
+      // 1.3.0 went from K straight down to the collar plane, outside the wall where the hood narrows towards the collar:
+      // this point (round O verifier) ended at [-0.08296, 0.03147, -0.09436], 24.18 mm outside; 117 of the verifier's
+      // 40 000-point sample and 145 of the 24 000 points below ended outside (up to 30.4 mm)
+      const repro = project([-0.1488177951660296, 0.05987412213556366, 0.02104576890675139]);
+      expect(containerHolds(hood, repro, 1e-9)).toBe(true);
+      expect(penetration(hood, repro)).toBe(0);
+      // mulberry32, seeded: a third radially 0–80 mm outside the wall (elevation −85° to 89°), a third around the collar
+      // (5 mm below to 80 mm above it, up to 0.3 m from the axis), a third around the face opening's plane (5 mm in front
+      // of it to 80 mm behind it)
+      let seed = 20261213;
+      const rnd = (): number => {
+        seed = (seed + 0x6d2b79f5) >>> 0;
+        let t = seed;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      const yPlane = -o.offset;
+      const plain: EquipmentContainer = { ...hood, openExits: false };
+      let failures = 0,
+        moved = 0,
+        collarBand = 0,
+        faceBand = 0,
+        secondPass = 0;
+      for (let i = 0; i < 24000; i++) {
+        let p: number[];
+        if (i % 3 === 0) {
+          const az = (rnd() * 2 - 1) * Math.PI,
+            el = ((-85 + rnd() * 174) * Math.PI) / 180;
+          const d: V3 = [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
+          const R = containerRadius(hood, d);
+          const r = (R > 0 ? R : 0.15) + rnd() * 0.08;
+          p = [c[0] + d[0] * r, c[1] + d[1] * r, c[2] + d[2] * r];
+        } else if (i % 3 === 1) {
+          const az = (rnd() * 2 - 1) * Math.PI,
+            rho = rnd() * 0.3,
+            z = hood.openBelowZ - 0.005 + rnd() * 0.085;
+          p = [c[0] + rho * Math.sin(az), c[1] - rho * Math.cos(az), z];
+        } else {
+          const x = (rnd() * 2 - 1) * 0.2,
+            y = yPlane - 0.005 + rnd() * 0.085,
+            z = hood.openBelowZ - 0.005 + rnd() * (c[2] + 0.25 - hood.openBelowZ);
+          p = [x, y, z];
+        }
+        const q = project(p);
+        if (!containerHolds(hood, q, 1e-9)) failures++;
+        if (q.some((v, k) => v !== p[k])) moved++;
+        // the open-corner path is taken where the nearer open side is between a and 4a away (a: to the wall)
+        const w = [...p];
+        if (projectInPlace(w, 0, plain, COLLISION_MARGIN)) {
+          const a = Math.hypot(w[0] - p[0], w[1] - p[1], w[2] - p[2]);
+          const bc = p[2] - hood.openBelowZ + OPEN_CORNER.past;
+          const bf = o.offset - (o.normal[0] * p[0] + o.normal[1] * p[1] + o.normal[2] * p[2]) + OPEN_CORNER.past;
+          const b = Math.min(bc, bf);
+          if (b > a && b < a * (1 + OPEN_CORNER.ratio)) {
+            if (bc <= bf) collarBand++;
+            else faceBand++;
+          }
+        }
+        // a result is where a second projection leaves it (1.3.0 moved its outside results again, up to 32.8 mm)
+        const q2 = project(q);
+        secondPass = Math.max(secondPass, Math.hypot(q2[0] - q[0], q2[1] - q[1], q2[2] - q[2]));
+      }
+      console.info(`HAIR-MEASURE ${JSON.stringify({ test: 'open-exits-far-containment', points: 24000, moved, collarBand, faceBand, failures, secondPassMaxM: secondPass })}`);
+      expect(failures).toBe(0);
+      // the sample exercises both open corners (here: 1 217 on the collar path, 2 771 on the face path)
+      expect(collarBand).toBeGreaterThan(1000);
+      expect(faceBand).toBeGreaterThan(2000);
+      expect(secondPass).toBeLessThan(1e-12);
+    });
+
+    it('stays continuous where the collar path is moved onto the wall: fine sweeps out to 80 mm beyond it', () => {
+      // 0.1 mm steps of the point: horizontally out from the wall to 80 mm beyond it, at every 15° of azimuth and 2–60 mm
+      // above the collar, and vertically through the collar plane 5–80 mm outside the wall. In these sweeps 1.3.0 put
+      // 1 994 results outside the container (the vertical way down from K); the largest step per step of the point is
+      // the band's own slope (13.8 / 14.2 in both versions, a 0.1 mm step moves the result at most 1.42 mm). Steps
+      // across b_collar = b_face, where the nearer open side changes, are counted apart: there the result changes exit
+      // (1.2.0–1.4.0, not this path; up to 113.6 mm at the front of the neck on this hood). No child projection of the
+      // e2e-01 hood-up sequences is near it with an open side nearer than 4 a (long 0 of 1 126 302, afro 0 of
+      // 3 283 757; round Q, CARRYOVER.md)
+      const step = 0.0001;
+      let worst = 0,
+        steps = 0,
+        failures = 0,
+        switches = 0,
+        switchMax = 0;
+      const sweep = (line: (k: number) => number[], n: number): void => {
+        let prevP = line(0),
+          prevQ = project(prevP);
+        for (let k = 1; k <= n; k++) {
+          const p = line(k),
+            q = project(p);
+          if (!containerHolds(hood, q, 1e-9)) failures++;
+          const dq = Math.hypot(q[0] - prevQ[0], q[1] - prevQ[1], q[2] - prevQ[2]);
+          if (collarNearer(p) !== collarNearer(prevP)) {
+            switches++;
+            switchMax = Math.max(switchMax, dq);
+          } else {
+            worst = Math.max(worst, dq);
+            steps++;
+          }
+          prevP = p;
+          prevQ = q;
+        }
+      };
+      for (let azd = -180; azd < 180; azd += 15) {
+        const az = (azd * Math.PI) / 180;
+        const h = [Math.sin(az), -Math.cos(az)];
+        for (const above of [0.002, 0.005, 0.01, 0.02, 0.04, 0.06]) {
+          const z = hood.openBelowZ + above;
+          const rho0 = wallRho(az, z);
+          sweep((k) => [c[0] + h[0] * (rho0 + k * step), c[1] + h[1] * (rho0 + k * step), z], 800);
+        }
+        const rhoW = wallRho(az, hood.openBelowZ + 0.001);
+        for (const out of [0.005, 0.02, 0.04, 0.08]) sweep((k) => [c[0] + h[0] * (rhoW + out), c[1] + h[1] * (rhoW + out), hood.openBelowZ - 0.005 + k * step], 850);
+      }
+      console.info(
+        `HAIR-MEASURE ${JSON.stringify({ test: 'open-exits-far-continuity', steps, worstStepMm: worst * 1000, worstRatio: worst / step, failures, exitSwitchSteps: switches, exitSwitchMaxMm: switchMax * 1000 })}`,
+      );
+      expect(failures).toBe(0);
+      expect(steps).toBeGreaterThan(100000);
+      expect(worst).toBeLessThan(0.002);
+    });
+
+    it('the face opening fallback is continuous: a wall that never reaches the opening (1.3.0: a 53 mm jump)', () => {
+      // a 100 mm sphere open in front of the plane 130 mm before its centre: the walk along the wall never reaches the
+      // plane, the fallback; 1.3.0 returned C or the wall there (b < 2.5 a), a jump between the two
+      const cap: EquipmentContainer = {
+        kind: 'container',
+        id: 'cap',
+        item: 'hood',
+        center: [0, 0, 0],
+        radii: [0.1, 0.1, 0.1],
+        openBelowZ: -Infinity,
+        opening: { normal: [0, -1, 0], offset: 0.13 },
+        openExits: true,
+        source: 'test',
+      };
+      const at = (p: number[]): number[] => {
+        const q = [...p];
+        projectInPlace(q, 0, cap, COLLISION_MARGIN);
+        return q;
+      };
+      // the largest step of the result for 0.1 mm and 0.01 mm steps of the point: a jump does not shrink with the step
+      const largest = (h: number): number => {
+        let m = 0;
+        for (const x of [0, 0.02, -0.03])
+          for (const y of [-0.105, -0.1, -0.09]) {
+            let prev = at([x, y, 0]);
+            for (let z = h; z <= 0.1; z += h) {
+              const q = at([x, y, z]);
+              m = Math.max(m, Math.hypot(q[0] - prev[0], q[1] - prev[1], q[2] - prev[2]));
+              prev = q;
+            }
+          }
+        return m;
+      };
+      const coarse = largest(0.0001),
+        fine = largest(0.00001);
+      console.info(`HAIR-MEASURE ${JSON.stringify({ test: 'open-exits-face-fallback', coarseStepMm: coarse * 1000, fineStepMm: fine * 1000 })}`);
+      // continuous (Lipschitz about 46 here: the walk is parametrised over its whole 0.512 m bracket)
+      expect(coarse).toBeLessThan(0.005);
+      expect(fine).toBeLessThan(coarse / 5);
+    });
+  });
+
   it('is one surface at the pole: the top row has one radius and the normal next to the pole is the ray (collision 1.2.0)', () => {
     const s = surfaceHood.surface!;
     expect(s.elMax).toBeCloseTo(Math.PI / 2, 9);

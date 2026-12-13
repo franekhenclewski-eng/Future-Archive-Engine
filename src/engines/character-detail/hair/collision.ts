@@ -39,8 +39,14 @@ import type { Collider, RigidFrame, V3 } from '../contracts.js';
  * opening, and children flipped between them). HOOD_CLEARANCE is a radial clearance (along the ray from the centre, not the nearest distance to the wall:
  * on e2e-01 the nearest wall point of a constrained skin or root point is 21.5 mm away where the radial clearance is
  * 30 mm, round G verifier).
+ * 1.4.0: the collar path of openCornerExit stays inside the container. 1.3.0 went from K straight down to the collar
+ * plane, and where the hood narrows towards the collar that segment ran outside the wall: on the e2e-01 fixture hood
+ * 117 of a 40 000-point sample (seeded, round O verifier) ended outside it, up to 24.2 mm. Now each place of that
+ * segment outside the wall is moved level onto it (levelWallPoint); results elsewhere on the path are those of 1.3.0.
+ * The face opening's fallback (the walk along the wall not reaching the opening's plane) is continuous as well (1.3.0
+ * returned C or the wall, a jump between them).
  */
-export const COLLISION_VERSION = '1.3.0';
+export const COLLISION_VERSION = '1.4.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Small vector helpers (local, so the module has no renderer or engine dependency)
@@ -422,7 +428,9 @@ export function projectInPlace(P: { [k: number]: number; length: number }, i: nu
  * while their raw positions moved 0.00–2.5 mm. Now, for a < b < a × (1 + ratio), the result slides along a path of
  * places that satisfy the container, from C (b = a) to W (b = a × (1 + ratio)), by a smoothstep of (b / a − 1) / ratio.
  * The path: up the wall from W to K, the wall point of the point's foot just inside the open side (radial projections
- * of the segment from the point to its foot); at the collar straight through it from K and along it to C; at the face
+ * of the segment from the point to its foot); at the collar down from K through it and along it to C (1.4.0: each place
+ * of the way down that is outside the wall moved level onto it, then out along the collar plane; 1.3.0 went straight
+ * down, outside the wall where the hood narrows towards the collar); at the face
  * opening first along the wall forward to the opening's plane (going straight forward from K leaves the hood above the
  * forehead), then through it and along it to C. Every place on the path depends continuously on the point, so the
  * result does; outside that band it is the same as 1.2.0. (A ray marched from the point to the first allowed place was
@@ -466,12 +474,18 @@ export function openCornerExit(c: EquipmentContainer, p: V3, wall: V3, a: number
       lo = hi;
       hi *= 2;
     }
-    if (behind(along(hi)) > 0) return b < a * (1 + OPEN_CORNER.ratio / 2) ? C : wall;
-    for (let k = 0; k < 40; k++) {
-      const m = (lo + hi) / 2;
-      if (behind(along(m)) > 0) lo = m;
-      else hi = m;
-    }
+    // 1.4.0: where the walk along the wall has not reached the opening's plane by the last bracket (0.512 m forward of
+    // K), the path continues from its last place straight forward through the plane: the limit of the path as the
+    // crossing moves out to that bracket, so the result stays continuous (1.3.0 returned C or the wall, a jump between
+    // the two at b = 2.5 a). That straight piece can leave the wall; where the container does not reach the opening at
+    // all, every continuous way from the wall to the opening does. Not reached on the e2e-01 fixture hood (OPEN_CORNER).
+    if (behind(along(hi)) > 0) lo = hi;
+    else
+      for (let k = 0; k < 40; k++) {
+        const m = (lo + hi) / 2;
+        if (behind(along(m)) > 0) lo = m;
+        else hi = m;
+      }
     const R1 = along(lo);
     const R0 = add(R1, mul(exit, Math.max(0, behind(R1)) + past));
     const la = len(sub(K, wall)),
@@ -498,9 +512,54 @@ export function openCornerExit(c: EquipmentContainer, p: V3, wall: V3, a: number
   let s = (1 - u) * total;
   if (s <= l3) return l3 > 0 ? wallPoint(c, add(p, mul(sub(foot, p), s / l3)), margin) : K;
   s -= l3;
-  if (s <= l2) return l2 > 0 ? add(K, mul(sub(K0, K), s / l2)) : K0;
+  if (s <= l2) {
+    if (!(l2 > 0)) return K0;
+    // 1.4.0: down from K, each place of the straight segment K → K0 that is outside the wall is moved level onto it
+    // (levelWallPoint: 1.3.0 went straight down, outside the wall where the hood narrows towards the collar), then out
+    // along the collar plane from K0's level place on the wall (K0w) to K0; both share the segment's part of the path
+    // (l2), so the other parts and their results are those of 1.3.0
+    const K0w = levelWallPoint(c, K0, margin);
+    const dl = len(sub(K0, K0w));
+    if (!(dl > 0)) return levelWallPoint(c, add(K, mul(sub(K0, K), s / l2)), margin);
+    const t = (s / l2) * (l2 + dl);
+    if (t <= l2) return levelWallPoint(c, add(K, mul(sub(K0, K), t / l2)), margin);
+    return add(K0w, mul(sub(K0, K0w), Math.min(1, (t - l2) / dl)));
+  }
   s -= l2;
   return l1 > 0 ? add(K0, mul(sub(C, K0), Math.min(1, s / l1))) : C;
+}
+
+/**
+ * Inside a container's wall with the margin (radially, as wallPoint), or in a direction without wall. For a radial
+ * container this is the same arithmetic as the test by which projectInPlace leaves a point where it is.
+ */
+function insideWall(c: EquipmentContainer, q: V3, margin: number): boolean {
+  const d = sub(q, c.center);
+  const R = containerRadius(c, d);
+  return !(R > 0) || len(d) <= R - margin;
+}
+
+/**
+ * q moved level (horizontally, its height kept) towards the container's vertical axis through the centre until it is
+ * inside the wall with the margin (1.4.0, openCornerExit at the collar); q itself when it already is. Bisection on the
+ * level segment from the axis to q (48 halvings: within 4e-15 of its length), so the place depends continuously on q
+ * wherever the level section of the container is star-shaped about the axis (a hood below the head falls straight
+ * down). The place found satisfies insideWall, so projectInPlace leaves it where it is (radial containers). Where the
+ * container has no inside point at that height the place is the axis point: no place at that height satisfies it.
+ */
+function levelWallPoint(c: EquipmentContainer, q: V3, margin: number): V3 {
+  if (insideWall(c, q, margin)) return q;
+  const ax = c.center[0],
+    ay = c.center[1];
+  const at = (t: number): V3 => [ax + (q[0] - ax) * t, ay + (q[1] - ay) * t, q[2]];
+  let lo = 0,
+    hi = 1;
+  for (let k = 0; k < 48; k++) {
+    const m = (lo + hi) / 2;
+    if (insideWall(c, at(m), margin)) lo = m;
+    else hi = m;
+  }
+  return at(lo);
 }
 
 /**
