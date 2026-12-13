@@ -39,7 +39,7 @@ workflow uses it. Renderer integration is Stage III Part VI.
 | representations (`hair/representations.ts`) | (1.5.0) L0 strands, L1 clumps, L2 cards (`cardOpacity`, widths smoothed along the card: `smoothCardWidths`), L3 envelope (curled hair capped at its edges above the ear top: `capEnvelopeAtEdges`, `nearScalpRadius`, `envelopeCapRegion`), hybrid, underlayer; `hairBudget`, `representationChecks`, `meanColour`, `strandCoverage` |
 | hair measures (`hair/measures.ts`) | (1.0.0) direction raster, L3 envelope hairline / see-through / lumpiness, strand coverage by scalp zone and view |
 | hair render pipeline (`hair/pipeline.ts`, `hair/render-calibration.ts`) | bone-local strand and mesh files and render plans for `detail_views.py` (`boneLocalTransform`, `hairRenderPlan`), L0 strands of a dynamics frame with the children against `childCollidersAt` (`sequenceStrands`, pipeline 1.2.0), LOD colour (CIE76), lightness distribution and silhouette IoU against L0 (`lodLightness`, `silhouetteIoU`), the versioned colour-gain table `HAIR_RENDER_CALIBRATION` (1.2.0) and `calibrationStep`; `blender/detail_views.py` 1.7.0; commands `hair-body`, `hair-export`, `hair-plan`, `hair-colour`, `hair-sequence` (`src/cli/detail-hair.ts`) |
-| hair dynamics (`hair/dynamics.ts`) | approximate position-based guide dynamics on the timeline (1.7.0): head frames, body colliders, wind, helmet/hood events, `containedRest`, settled start, contact friction (`CONTACT_FRICTION`), eased hood-up (`donning: 'eased'`, `containFrames` 15, `collarExit`), `childCollidersAt` for L0 children, a content key over every collider input, no rest pull into a body capsule (`bendingInBody: 'skip'`), friction from one contact (`frictionContact: 'first'`) with its depth from the length of the projection's push (`frictionDepth: 'push'`), opt-in dynamic follow-the-leader (`ftlVelocity`, default 0; settled start a fixed point with it, pre-roll share at most 1); `HAIR_DYNAMICS_1_2_BEHAVIOUR`, `HAIR_DYNAMICS_1_3_BEHAVIOUR` |
+| hair dynamics (`hair/dynamics.ts`) | approximate position-based guide dynamics on the timeline (1.7.0): head frames, body colliders, wind, helmet/hood events, `containedRest`, settled start, contact friction (`CONTACT_FRICTION`), eased hood-up (`donning: 'eased'`, `containFrames` 15, `collarExit`), `childCollidersAt` for L0 children, a content key over every collider input, no rest pull into a body capsule (`bendingInBody: 'skip'`), friction from one contact (`frictionContact: 'first'`) with its depth from the length of the projection's push (`frictionDepth: 'push'`), the whole of gravity on a point whose rest pull is skipped and whose rest target is inside the body in the frame's own pose (`gravityInBody: 'full'`), opt-in dynamic follow-the-leader (`ftlVelocity`, default 0; settled start a fixed point with it, pre-roll share at most 1); `HAIR_DYNAMICS_1_2_BEHAVIOUR`, `HAIR_DYNAMICS_1_3_BEHAVIOUR` |
 | timeline (`timeline.ts`) | (1.0.0) `CheckpointedSimulation`, `CheckpointStore`, content keys (`sequenceKey`, `inputsDigest`) |
 | secondary (`secondary.ts`) | (1.2.0) approximate facial soft tissue, ear and accessory dynamics (`SecondaryDynamics`) |
 
@@ -96,7 +96,11 @@ workflow uses it. Renderer integration is Stage III Part VI.
 - 0.3.0 (manifest not bumped) — hair dynamics 1.7.0 (round R fixes): the friction budget's depth is the length of
   the projection's push (`frictionDepth: 'push'`; 'normal' in `HAIR_DYNAMICS_1_3_BEHAVIOUR` and
   `HAIR_DYNAMICS_1_2_BEHAVIOUR`, which stay bit-identical), the pre-roll's follow-the-leader share is at most 1
-  (`settle().ftlShare`, `settle().damping`). The dynamics content key carries its version and every parameter.
+  (`settle().ftlShare`, `settle().damping`). The dynamics content key carries its version and every parameter. Round
+  R2, folded into 1.7.0: a point whose rest pull is skipped gets the whole of gravity where its rest target is inside
+  the body in the frame's own pose (`gravityInBody: 'full'`; 'relative' in both behaviour presets, which stay
+  bit-identical, and with `frictionDepth: 'normal'` it reproduces 1.6.0). With it the opt-in `ftlVelocity` 0.8 no
+  longer settles the CLI neck turn unless `gravityInBody: 'relative'` is set too (docs/KNOWN_LIMITATIONS.md).
 
 ## Versioning and rollback
 

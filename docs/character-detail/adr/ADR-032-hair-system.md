@@ -220,6 +220,23 @@ contract 2.2.0). Evidence: [VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#hair) 
   CLI's still head in the e2e-01 hood does not come to rest (long 0.27 mm, afro 3.5 mm a frame), a braid in the
   body-aware hood rolled 30° or pitched −20° (two-substep cycle beside the face opening); the likely shared cause, traced
   only on the fixture's hood, is the stepped lower wall of `hoodContainerFromSurface` (collision), not changed here.
+- **Round R2 (dynamics 1.7.0, validation only).** Decision: a point whose rest pull `bendingInBody: 'skip'` leaves
+  out gets the whole of gravity, not gravity relative to the rest (`gravityInBody: 'full'`; 'relative' in both
+  behaviour presets, which stay bit-identical). Gravity relative to the rest takes out the gravity the groom hangs
+  under because the rest pull holds it there; without that pull, long hair grown against the neck in the body-aware
+  hood had no gravity on a level head and a push partly upward on a head rolled 30°, drifted into the lower data edge
+  of the radial head surface and cycled at up to 14.7 mm a frame (0.075 m shoulders: 4.9–12.0 mm). It now settles in
+  60–92 frames. The rule needs the rest target inside the body in the frame's own pose, not only in a substep's
+  interpolated one: substeps turn the head frame and move the capsule endpoints linearly, and a first draft without
+  that test quadrupled the 60° cranium-hood jolt (13.4 → 55.9 % at 100 guides, 11.4 → 52.4 % at 400). Effects
+  measured on the test fixture: the 222-case variant search goes from 31 to 26 cases not at rest (all a braid), the
+  CLI neck turn's whipping tips drop from 143.9 to 100.7 mm a frame (f36–f49) and from 24.5 to 7.4 mm at f49, and in
+  a hood built without `body` over still shoulders a braid and a ponytail pitched −20° move more than in round R (0.39
+  and 0.90 mm a frame). Consequence for the opt-in `ftlVelocity` 0.8: with the default 'full' it no longer settles
+  the CLI neck turn (f49 6.9 instead of 1.9 mm a frame); it gives the old result only together with 'relative'.
+  Still open: the braid in the body-aware hood (a point between two wall contacts beside the face
+  opening creeps; at 400 guides up to about 1 mm a frame), the plain-hood braid and ponytail, the CLI's still head in
+  the e2e-01 hood, the CLI neck turn with the defaults (7.4 mm a frame at f49), that `ftlVelocity` 0.8 regression.
 
 ## Review
 

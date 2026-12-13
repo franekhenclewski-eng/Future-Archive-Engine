@@ -108,11 +108,14 @@
  * the test fixture (the rig's shoulders carried with the head, the hood from the cranium): every case of {no item,
  * helmet, hood} × {pitch 15°, 30°, −20°, roll 30°} × {short, long, afro} at 100 guides moves no point more than 0.01 mm
  * a frame from frame 1, and so does an afro in the hood pitched 15° or 30° or rolled 30° at 400 guides; 1.7.0 adds the
- * body-aware hood from the head surface with long hair pitched −20° and a braid (1.2.0 started from the groom: long hair
- * moved up to 7.8 mm a frame with a head pitched 30°). Not every style, container and groom comes to rest: a braid in
- * the body-aware hood rolled 30° or pitched −20°, and long hair and an afro in the hood of the CLI's e2e-01 export,
- * keep moving (1.7.0 below; docs/KNOWN_LIMITATIONS.md). A still upright head settles in one frame (the groom is the
- * rest). Pre-roll: 9–36 frames for those cases at 100
+ * body-aware hood from the head surface with long hair pitched −20°, long hair rolled ±30° over shoulders of radius
+ * 0.055 and 0.075, and a braid pitched 0° and 20° (1.2.0 started from the groom: long hair moved up to 7.8 mm a frame
+ * with a head pitched 30°). Not every style, container and groom comes to rest; the complete list of what was measured
+ * not to (1.7.0 below; docs/KNOWN_LIMITATIONS.md): a braid in the body-aware hood rolled 30° or pitched −20° or −30°
+ * (100 guides, 30–69 µm a frame, decaying; 400 guides pitched −10° or rolled 30°, 0.9–1 mm a frame without decay), a
+ * braid pitched −20° or −30° or rolled 30° and a ponytail pitched −20° in a hood built without `body` over shoulders
+ * that stay while the head tilts, and long hair and an afro in the hood of the CLI's e2e-01 export on a still head. A still upright head
+ * settles in one frame (the groom is the rest). Pre-roll: 9–36 frames for those cases at 100
  * guides and 9–40 at 400 (the earlier 1.3.0 draft: 600 frames, not converged, for long hair in a hood at every tilt,
  * 400 guides); it runs once per sequence definition (memoised), each frame one simulated frame at the frame-0 pose.
  * Wall time on a shared 4-vCPU machine (load average 8–13, so an upper bound): 0.01–1.0 s per case at 100 guides,
@@ -185,7 +188,51 @@
  * per substep, 1.12 for long hair at ftlVelocity 1) is capped at 1, and where it would exceed 1 the pre-roll runs at
  * the lower damping that gives the same product (settle().ftlShare, settle().damping); below 1 nothing changes.
  * HAIR_DYNAMICS_1_3_BEHAVIOUR and HAIR_DYNAMICS_1_2_BEHAVIOUR select 'normal': bit for bit as before, and so is
- * `frictionDepth: 'normal'` with the other defaults against 1.6.0.
+ * `frictionDepth: 'normal'` with `gravityInBody: 'relative'` and the other defaults against 1.6.0.
+ *
+ * 1.7.0 also gives a point whose rest pull `bendingInBody` 'skip' leaves out the whole of gravity (`gravityInBody`
+ * 'full', default; 'relative' ≤ 1.6.0). Defect (round R verifier, test fixture: rig shoulders carried, the body-aware
+ * hood, groom grown against the neck only, long hair, 100 guides): rolled +30°, shoulders of radius 0.055, the strand
+ * cycled with a period of 6 frames at up to 14.7 mm a frame since 1.5.0 (1.4.0 and 'pull' settled); radius 0.075 rolled
+ * +30° settled with 1.6.0 and moved up to 4.9 mm a frame with frictionDepth 'push'; radius 0.065 / 0.075 rolled ±30°
+ * 10.3–13.7 mm a frame. Cause, traced substep by substep: gravity relative to the rest (comment 2) is g (down − R lRest),
+ * the gravity the groom already hangs under taken out because the rest pull holds the groom in its rest shape. Points
+ * whose rest lies inside a shoulder capsule get no rest pull ('skip'), so nothing held them, and the relative gravity left
+ * them with none on a level head and with a push of 2 g sin(15°) = 5.1 m/s², partly upward in the head frame, on a head
+ * rolled 30°. At radius 0.055 such a point (s77 k18) drifted up by about 3.5 mm into the lower edge of the head surface's
+ * data (head-local about (30, 41, −10) mm, where radialRadius goes from 0 to 102 mm across one cell), was 13 mm inside it
+ * and thrown 14 mm out along the ray, and the Verlet step kept that as velocity: the 6-frame cycle. Friction 0 and 'last'
+ * did not change it; without the hood or without the shoulders it settled. At radius 0.075 two such points (s51 k15–k16)
+ * crept up the neck capsule under the same push while friction held them, faster each frame, and then slid (with
+ * frictionDepth 'normal' or frictionContact 'last' that case settled). With the whole of gravity they lie on the
+ * shoulder or hang from it. A point gets it where its rest pull is skipped in the substep and its rest target (carried
+ * by the frame's head frame) is inside the frame's own body capsules too: a substep turns the head frame by rotation
+ * and moves the capsule endpoints in straight lines, so in a fast turn a rest target can test inside the capsules of a
+ * substep only. In the 60° one-frame jolt with the shoulders carried 348 rest targets did so halfway through the turn
+ * (none in either frame's pose); a first draft that gave them the whole of gravity raised the jolt's worst segment error
+ * in the cranium hood from 13.4 % to 55.9 % at 100 guides and from 11.4 % (2 frames over 3 %) to 52.4 % (30 frames) at
+ * 400; with the pose test the jolt is bit for bit the same as with 'relative'. The rule reads the pose of the frame being
+ * stepped and the skip test the rest pull already makes, so it adds no state and nothing that depends on the order of
+ * frames; the key covers it through the parameters. Measured, 1.6.0 (session branch) / round R (1.7.0 without this) /
+ * 1.7.0, 100 guides: the round R verifier's matrix (7 styles × {no item, helmet, hood} × 9 tilts, body-aware hood,
+ * shoulders carried; 189 cases) 6 / 3 / 3 not at rest (the three braid cases below, unchanged), every other case at
+ * most 1.2 / 1.6 / 2.4 µm a frame from frame 1; the test-fixture variant search (222 cases: long, braid, ponytail, bob,
+ * afro × shoulder radius 0.04–0.075 × groom grown with or without the shoulders × pitch/roll −30° … 30°) 54 / 31 / 26
+ * not at rest, all 26 a braid rolled 30° or pitched −20° / −30° (43.7 / 69.3 / 30.5 µm a frame, as in 1.6.0); hood
+ * without `body`, shoulders still (42 cases) 8 / 5 / 4: long hair pitched −20° now at rest (0.26 mm a frame flip in
+ * round R), a braid pitched −20° 1.03 / 0.13 / 0.39 mm a frame and a ponytail pitched −20° 0.99 / 0.006 / 0.90 mm a
+ * frame (one tip point in a 3-frame cycle where that hood's wall passes through the still shoulder; round R stepped
+ * 0.99 mm into frame 0 instead) are worse than round R. CLI head-turn (e2e-01 long, 400 guides), frames 26–35 / 36–49 /
+ * 40–49 / 45–49 / 49: 164.5 / 100.7 / 29.5 / 13.9 / 7.4 mm a frame (round R 173.6 / 143.9 / 58.7 / 31.9 / 24.5, also
+ * with this collision version): the hair whose rest is inside a still shoulder after the turn falls onto it. Hood jolt
+ * (cranium and surface hood, helmet; 100 and 400 guides): the same as round R. Not fixed: the braid cases above (100
+ * guides: one point between two wall contacts beside the face opening creeps; 400 guides pitched −10° or rolled 30°:
+ * 0.9–1 mm a frame, not traced), the ponytail and braid in the hood without `body` (the braid's −30° and 30° cases as
+ * in the body-aware hood), the CLI hood on a still head, the CLI head-turn (still not at rest), and a regression of the
+ * opt-in ftlVelocity 0.8: with 'full' the CLI head-turn moves 145.7 / 26.9 / 6.9 mm a frame in frames 36–49 / 40–49 /
+ * 49 (58.1 / 16.4 / 1.9 with 'relative', as before) and the test fixture's neck turn 72.4 mm at most in frames 28–47
+ * instead of 18.1 (at rest by frame 89); ftlVelocity 0.8 together with gravityInBody 'relative' gives the old result
+ * (docs/KNOWN_LIMITATIONS.md).
  *
  * Equipment (EquipmentEvent timeline): when a helmet or hood goes on, the container takes the hair in over
  * `containFrames` frames (HairDonning; 1.4.0 'eased': a shrinking wall and quasi-static hair, then the velocity let
@@ -307,6 +354,15 @@ export interface HairDynamicsParams {
    * the pull into a slide over the capsule: after a head turn on the neck with the shoulders still, long hair was drawn
    * over the shoulder and released, module comment 7) */
   bendingInBody: 'skip' | 'pull';
+  /** the gravity on a point whose rest pull `bendingInBody` 'skip' leaves out: 'full' (1.7.0, default) the whole of
+   * gravity, or 'relative' (1.5.0, 1.6.0) gravity relative to the rest like every other point. Gravity relative to the rest
+   * (module comment 2) leaves out the gravity the groom already hangs under because the rest pull holds the groom in its
+   * rest shape; where that pull is skipped nothing holds the point there, and 'relative' left it with no gravity on a
+   * level head and with a push partly upward in the head frame on a tilted one (2 g sin(tilt / 2)): long hair grown
+   * against the neck, head rolled 30° in a body-aware hood, drifted up into the edge of the head surface's data, was
+   * thrown out and cycled with a period of 6 frames at up to 14.7 mm a frame (module comment, 1.7.0). 'full' applies
+   * where the rest target is inside the body in the frame's own pose too, not only in a substep's interpolated one */
+  gravityInBody: 'full' | 'relative';
   /** interleaved order: the share of each point's follow-the-leader correction given back to the point before it as
    * velocity (Q of point k − 1 moved by s × the correction of point k; "dynamic follow-the-leader", Müller, Kim and
    * Chentanez 2012). 0 (default): the whole correction goes to the child, so a point pulled along drags every point
@@ -356,6 +412,7 @@ export const HAIR_DYNAMICS_DEFAULTS: HairDynamicsParams = {
   frictionContact: 'first',
   frictionDepth: 'push',
   bendingInBody: 'skip',
+  gravityInBody: 'full',
   ftlVelocity: 0,
   collarExit: true,
   containProjection: 'normal',
@@ -380,11 +437,12 @@ const smoothstep = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 
 /** The parameters that select the 1.3.0 behaviour (no collar exit, the radial container projection, the linear
  * containment ramp over 4 frames, the friction step at the last contact with the depth along the normal). */
 export const HAIR_DYNAMICS_1_3_BEHAVIOUR: Readonly<
-  Pick<HairDynamicsParams, 'collarExit' | 'containProjection' | 'donning' | 'containFrames' | 'frictionContact' | 'frictionDepth' | 'bendingInBody' | 'ftlVelocity'>
+  Pick<HairDynamicsParams, 'collarExit' | 'containProjection' | 'donning' | 'containFrames' | 'frictionContact' | 'frictionDepth' | 'bendingInBody' | 'gravityInBody' | 'ftlVelocity'>
 > = {
   frictionContact: 'last',
   frictionDepth: 'normal',
   bendingInBody: 'pull',
+  gravityInBody: 'relative',
   ftlVelocity: 0,
   collarExit: false,
   containProjection: 'radial',
@@ -397,7 +455,19 @@ export const HAIR_DYNAMICS_1_3_BEHAVIOUR: Readonly<
 export const HAIR_DYNAMICS_1_2_BEHAVIOUR: Readonly<
   Pick<
     HairDynamicsParams,
-    'start' | 'constraints' | 'iterations' | 'friction' | 'frictionContact' | 'frictionDepth' | 'bendingInBody' | 'ftlVelocity' | 'collarExit' | 'containProjection' | 'donning' | 'containFrames'
+    | 'start'
+    | 'constraints'
+    | 'iterations'
+    | 'friction'
+    | 'frictionContact'
+    | 'frictionDepth'
+    | 'bendingInBody'
+    | 'gravityInBody'
+    | 'ftlVelocity'
+    | 'collarExit'
+    | 'containProjection'
+    | 'donning'
+    | 'containFrames'
   >
 > = {
   start: 'groomed',
@@ -876,6 +946,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   if (p.frictionContact !== 'first' && p.frictionContact !== 'last') throw new Error(`hair dynamics: frictionContact must be first or last (got ${String(p.frictionContact)})`);
   if (p.frictionDepth !== 'push' && p.frictionDepth !== 'normal') throw new Error(`hair dynamics: frictionDepth must be push or normal (got ${String(p.frictionDepth)})`);
   if (p.bendingInBody !== 'skip' && p.bendingInBody !== 'pull') throw new Error(`hair dynamics: bendingInBody must be skip or pull (got ${String(p.bendingInBody)})`);
+  if (p.gravityInBody !== 'full' && p.gravityInBody !== 'relative') throw new Error(`hair dynamics: gravityInBody must be full or relative (got ${String(p.gravityInBody)})`);
   if (!(p.ftlVelocity >= 0 && p.ftlVelocity <= 1)) throw new Error(`hair dynamics: ftlVelocity must be 0 … 1 (got ${p.ftlVelocity})`);
   if (p.donning !== 'eased' && p.donning !== 'ramp') throw new Error(`hair dynamics: donning must be eased or ramp (got ${String(p.donning)})`);
   if (p.containProjection !== 'normal' && p.containProjection !== 'radial') throw new Error(`hair dynamics: containProjection must be normal or radial (got ${String(p.containProjection)})`);
@@ -952,6 +1023,11 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   const mu = p.friction;
   const interleaved = p.constraints === 'interleaved';
   const skipInBody = p.bendingInBody === 'skip';
+  const fullGravityInBody = skipInBody && p.gravityInBody === 'full';
+  // per point of the strand in hand: 0 its rest pull applies; 1 it is skipped in this substep (bendingInBody 'skip');
+  // 2 skipped, the point has a rest pull to skip (stiffness above 0; always with the default tipFreedom 0.5), and the
+  // rest target is inside the body in the frame's own pose too (gravityInBody 'full': the whole of gravity)
+  const skipped = new Uint8Array(np);
   const pushDepth = p.frictionDepth === 'push';
   const ftlBack = interleaved ? p.ftlVelocity : 0;
   // the pre-roll's share (1.6.0): the velocity a point keeps from dynamic follow-the-leader is damped in the next substep
@@ -1029,6 +1105,11 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         const lerp = (a: V3, b: V3): V3 => [a[0] + alpha * (b[0] - a[0]), a[1] + alpha * (b[1] - a[1]), a[2] + alpha * (b[2] - a[2])];
         return { kind: 'capsule', id: c.id, a: lerp(c0.a, c.a), b: lerp(c0.b, c.b), radius: c.radius };
       });
+    // the frame's own pose (its head frame and body capsules), where gravityInBody 'full' confirms a skip: a substep
+    // interpolates the head frame by rotation and the capsule endpoints linearly, so in a fast turn a rest target can
+    // test inside the capsules of a substep only (the 60° one-frame jolt: 348 such points, none in either frame's pose)
+    const poseBounds = fullGravityInBody ? capsAt(1).map((c) => boundOf(c, p.margin)) : [];
+    const poseHead = inp.head;
     let Fa = inp.prevHead;
     let capsBefore: Capsule[] = mu > 0 ? capsAt(0) : noBody;
     for (let sub = 1; sub <= S; sub++) {
@@ -1384,6 +1465,27 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
             3;
           windK = p.wind!.acceleration * (1 + p.wind!.gust * n);
         }
+        // which points' rest targets (carried by the head frame) lie inside a body capsule: their rest pull is skipped
+        // (bendingInBody 'skip', 1.5.0) and, with gravityInBody 'full' (1.7.0), they get the whole of gravity when the
+        // rest target is inside the body in the frame's own pose too
+        if (skipInBody)
+          for (let k = 1; k < np; k++) {
+            const o = 3 * (base + k);
+            const ax = restLocal[o],
+              ay = restLocal[o + 1],
+              az = restLocal[o + 2];
+            const tx = Fb.origin[0] + Fb.x[0] * ax + Fb.y[0] * ay + Fb.z[0] * az,
+              ty = Fb.origin[1] + Fb.x[1] * ax + Fb.y[1] * ay + Fb.z[1] * az,
+              tz = Fb.origin[2] + Fb.x[2] * ax + Fb.y[2] * ay + Fb.z[2] * az;
+            skipped[k] = insideBody(capBounds, p.margin, tx, ty, tz) ? 1 : 0;
+            if (skipped[k] === 1 && fullGravityInBody && stiffAt[base + k] > 0) {
+              const H = poseHead;
+              const hx = H.origin[0] + H.x[0] * ax + H.y[0] * ay + H.z[0] * az,
+                hy = H.origin[1] + H.x[1] * ax + H.y[1] * ay + H.z[1] * az,
+                hz = H.origin[2] + H.x[2] * ax + H.y[2] * ay + H.z[2] * az;
+              if (insideBody(poseBounds, p.margin, hx, hy, hz)) skipped[k] = 2;
+            }
+          }
         // 2. Verlet with damping of the velocity relative to the head's rigid motion over this substep
         for (let k = 1; k < np; k++) {
           const o = 3 * (base + k);
@@ -1404,17 +1506,22 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
             vy = ry + (y - Q[o + 1] - ry) * (1 - damp),
             vz = rz + (z - Q[o + 2] - rz) * (1 - damp);
           const u = k / (np - 1);
+          // gravity relative to the rest, or the whole of it where the rest pull is skipped (gravityInBody 'full'): the
+          // rest pull stands in for what holds the groom up against the gravity it hangs under, and it is not there
+          const full = skipped[k] === 2;
           Q[o] = x;
           Q[o + 1] = y;
           Q[o + 2] = z;
-          P[o] = x + vx + (gx + (windOn ? wind.dir[0] * windK * u : 0)) * dt * dt;
-          P[o + 1] = y + vy + (gy + (windOn ? wind.dir[1] * windK * u : 0)) * dt * dt;
-          P[o + 2] = z + vz + (gz + (windOn ? wind.dir[2] * windK * u : 0)) * dt * dt;
+          P[o] = x + vx + ((full ? 0 : gx) + (windOn ? wind.dir[0] * windK * u : 0)) * dt * dt;
+          P[o + 1] = y + vy + ((full ? 0 : gy) + (windOn ? wind.dir[1] * windK * u : 0)) * dt * dt;
+          P[o + 2] = z + vz + ((full ? -g : gz) + (windOn ? wind.dir[2] * windK * u : 0)) * dt * dt;
         }
         // 3. bending towards the rest shape carried by the head frame
         for (let k = 1; k < np; k++) {
           const c = stiffAt[base + k];
           if (c <= 0) continue;
+          // 1.5.0: no pull towards a rest target inside a body capsule (unreachable while the body is there)
+          if (skipInBody && skipped[k] !== 0) continue;
           const o = 3 * (base + k);
           const ax = restLocal[o],
             ay = restLocal[o + 1],
@@ -1422,8 +1529,6 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           const tx = Fb.origin[0] + Fb.x[0] * ax + Fb.y[0] * ay + Fb.z[0] * az,
             ty = Fb.origin[1] + Fb.x[1] * ax + Fb.y[1] * ay + Fb.z[1] * az,
             tz = Fb.origin[2] + Fb.x[2] * ax + Fb.y[2] * ay + Fb.z[2] * az;
-          // 1.5.0: no pull towards a rest target inside a body capsule (unreachable while the body is there)
-          if (skipInBody && insideBody(capBounds, p.margin, tx, ty, tz)) continue;
           P[o] += c * (tx - P[o]);
           P[o + 1] += c * (ty - P[o + 1]);
           P[o + 2] += c * (tz - P[o + 2]);

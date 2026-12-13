@@ -226,6 +226,35 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   after the hood goes up some frames move a little more (long children f25–f29 at most 3.15 instead of 3.09 mm, afro
   guides f30–f39 1.63 instead of 1.51 mm) and others less (docs/character-detail/VISUAL_VALIDATION.md, round R;
   docs/KNOWN_LIMITATIONS.md).
+- Hair dynamics round R2 (validation only, folded into dynamics 1.7.0): long hair grown against the neck, in the
+  body-aware hood with the shoulders carried and the head rolled ±30°, did not come to rest since 1.5.0's
+  `bendingInBody: 'skip'` (test fixture, 100 guides: shoulder radius 0.055 rolled +30° a 6-frame cycle at up to
+  14.7 mm a frame; radius 0.075 rolled +30° settled with 1.6.0 but moved 4.9 mm a frame with round R, rolled −30°
+  12.0 mm with both). Cause, traced substep by substep: a point whose rest pull is skipped still got gravity relative
+  to the rest, which assumes that pull holds the groom up, so it had no gravity on a level head and a push partly
+  upward on a rolled one; one point drifted into the lower data edge of the radial head surface (radius 0 → 102 mm
+  across one cell), was thrown 14 mm out and the Verlet step kept it as velocity. Now such a point gets the whole of
+  gravity (`gravityInBody: 'full'`, default) where its rest target is inside the body in the frame's own pose too
+  (a first draft that also did so where only a substep's interpolated capsules held it raised the 60° cranium-hood
+  jolt from 13.4 % to 55.9 % at 100 guides and from 11.4 % to 52.4 % at 400). 'relative' is kept in
+  `HAIR_DYNAMICS_1_3_BEHAVIOUR` / `HAIR_DYNAMICS_1_2_BEHAVIOUR` (36 of 36 scenario digests unchanged against the
+  session branch), and `frictionDepth: 'normal'` with `gravityInBody: 'relative'` reproduces 1.6.0 bit for bit.
+  Measured 1.6.0 / round R / round R2: round R's static matrix (189 cases) 6 / 3 / 3 not at rest; the test-fixture
+  variant search (222 cases) 54 / 31 / 26 not at rest, worst 14.7 / 14.7 mm / 69 µm a frame (the 26 are all a braid);
+  the plain hood over still shoulders (42 cases) 8 / 5 / 4, long hair pitched −20° now at rest but a braid pitched
+  −20° 0.39 mm a frame (round R 0.13) and a ponytail pitched −20° 0.90 mm a frame (round R 6 µm after a 0.99 mm step
+  into frame 0) worse than round R; CLI head-turn (e2e-01 long, 400 guides) f36–f49 143.9 → 100.7 mm a frame, f49
+  24.5 → 7.4 mm; hood jolt (100 and 400 guides) and the CLI hood-up sequence and still hood as round R (on the
+  same collision version). Regression of the opt-in `ftlVelocity` 0.8 (default 0): with `gravityInBody: 'full'` it
+  no longer settles the CLI head-turn (f36–f49 145.7 mm, f49 6.9 mm a frame; with 'relative' 58.1 / 1.9 mm as
+  before), and the test fixture's neck turn moves 72.4 / 1.7 mm instead of 18.1 / 0.6 mm (at rest by frame 89); the
+  neck-turn test now checks 0.8 with 'relative' as before and bounds it with 'full'. New tests: long
+  hair rolled ±30° in the body-aware hood (fails on the session branch and on round R), the jolt unchanged by the rule,
+  the parameter; a braid pitched −20° bounded at 0.1 mm a frame. Not fixed (complete list in
+  docs/KNOWN_LIMITATIONS.md, Hood): the braid in the body-aware hood (100 guides: rolled 30°, pitched −20° and −30°,
+  30–69 µm a frame; 400 guides: also level, pitched −10° and rolled −30°, up to about 1 mm a frame), the braid and
+  ponytail in the plain hood over still shoulders, the CLI's e2e-01 hood on a still head, the CLI head-turn with the
+  defaults (f49 7.4 mm a frame), and the `ftlVelocity` 0.8 regression above.
 - Hair look, round M (validation renders only): the curled-hair envelope is capped at its free edge above the ear top
   only (`envelopeCapRegion`; representations 1.5.0), so the afro L3 comes down the sides where L0 hangs over the ears
   (afro IoU against L0 at 480 px 0.716 / 0.798 / 0.705 → 0.732 / 0.816 / 0.732 front / profile / three-quarter;

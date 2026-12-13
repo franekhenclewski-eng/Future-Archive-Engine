@@ -648,6 +648,68 @@ Still hood (worn from f0, head level and still, 400 guides; the static scenario 
 rest. Guides keep moving 0.68 mm a frame (long, 1.6.0) / 0.27 mm (1.7.0) and 3.66 / 3.55 mm a frame (afro); the moving
 points lie on the hood wall and, for long hair, at the collar plane ([KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md)).
 
+### Round R2: gravity on points without a rest pull (dynamics 1.7.0, `gravityInBody`)
+
+Folded into 1.7.0: a point whose rest pull `bendingInBody: 'skip'` leaves out gets the whole of gravity where its rest
+target is inside the body in the frame's own pose (`gravityInBody: 'full'`; module comment of `hair/dynamics.ts`). Not
+a render. Measured with the round R verifier's scratch scripts (static start per case, the CLI `head-turn` at guide
+level, the 60° jolt, the CLI still hood, the CLI hood-up sequence with `motion.mjs`; not committed). The 1.6.0 and
+round R columns of the static sets and the jolt are the round R verifier's runs (abc8714 and dcf1546, collision
+1.3.0); round R2 runs on this branch (collision 1.4.1). Round R rerun on collision 1.4.1 (the merge before this change)
+gives the verifier's round R head-turn and both static matrices (189 and 42 cases) to the digit, so the differences
+below are this change's.
+
+Static start, test fixture (rig shoulders, 100 guides; pre-roll up to 600 frames, then the largest move of any guide
+point from frame 1):
+
+| set | 1.6.0 | round R | round R2 |
+| --- | --- | --- | --- |
+| round R matrix: 7 styles × {none, helmet, body-aware hood} × 9 tilts, shoulders carried (189): not at rest | 6 | 3 | 3 |
+| … largest move of a case at rest, µm a frame | 1.2 | 1.6 | 2.4 |
+| variant search: long, braid, ponytail, bob, afro × shoulder radius 0.04–0.075 × groom with / without the shoulders × pitch or roll −30° … 30° (222): not at rest | 54 | 31 | 26 |
+| … largest move, mm a frame | 14.7 | 14.7 | 0.069 |
+| hood without `body`, shoulders still, 6 styles × 7 tilts (42): not at rest | 8 | 5 | 4 |
+
+| case (mm a frame from frame 1; * pre-roll not converged) | 1.6.0 | round R | round R2 |
+| --- | --- | --- | --- |
+| long, body-aware hood, shoulder radius 0.055, roll +30° | 14.70 * | 14.71 * | 0.0007 |
+| long, radius 0.065, roll −30° | 13.61 * | 13.74 * | 0.00001 |
+| long, radius 0.075, roll +30° | 0.0008 | 4.92 * | 0.0001 |
+| long, radius 0.075, roll −30° | 11.98 * | 11.98 * | 0 |
+| long, hood without `body`, still shoulders, pitch −20° | 0.52 * | 0.26 * | 0.0005 |
+| braid, same, pitch −20° | 1.03 * | 0.13 * | 0.39 * |
+| ponytail, same, pitch −20° | 0.99 * | 0.006 * (frame 0 0.99 from its last state) | 0.90 * |
+| braid, body-aware hood, pitch −20° / −30° / roll 30° | 0.069 / 0.031 / 0.044 * | the same | the same |
+
+The ponytail's moving point is its tip (s74 k23, head-local about (0, 90, −145) mm) in a 3-frame cycle where that
+hood's wall passes through the still shoulder; with gravity relative to the rest it was held up against the wall.
+
+Motion (e2e-01 long, 400 guides; CLI `head-turn`, head turns 70° on the neck, shoulders still), largest guide move,
+mm a frame:
+
+| window | 1.6.0 | round R | round R2 |
+| --- | --- | --- | --- |
+| f26–f35 | 173.70 | 173.63 | 164.48 |
+| f36–f49 | 143.90 | 143.90 | 100.66 |
+| f40–f49 | 58.73 | 58.73 | 29.50 |
+| f45–f49 | 31.89 | 31.90 | 13.90 |
+| f49 | 24.50 | 24.47 | 7.40 |
+
+Largest segment length error in that run 6 × 10⁻⁶ (round R 1 × 10⁻¹⁴). Regression of the opt-in `ftlVelocity` 0.8 (not
+a default): in the same run with 0.8, `gravityInBody: 'full'` (the default) gives f36–f49 / f40–f49 / f49 145.67 /
+26.90 / 6.86 mm a frame and `gravityInBody: 'relative'` 58.07 / 16.36 / 1.94 mm, the numbers round K reported for 0.8;
+on the test fixture's neck turn (100 guides, frames 28–47) 72.45 mm at most instead of 18.12, 1.71 instead of 0.63 at
+frame 47, and at rest by frame 89. `ftlVelocity` 1 and 0.5 there: 15.57 and 23.81 mm at most instead of 14.40 and
+22.75 (not run on e2e-01). Hood jolt (60° and 10 cm in one frame, long,
+worn from frame 0): cranium hood 6.36 / 13.42 / 13.42 % at 100 guides and 63.42 / 11.44 / 11.44 % at 400; surface
+hood 0.32 / 0.31 / 0.31 % and 3.85 / 7.58 / 7.58 %; helmet 2.83 / 2.41 / 2.41 % and 0.14 / 0.15 / 0.15 %. A first
+draft of the rule that tested only the substep's interpolated pose gave 55.9 % (100 guides) and 52.4 % (400 guides,
+30 frames over 3 %) in the cranium hood: substeps turn the head frame and move the capsule endpoints in straight lines,
+and 348 rest targets tested inside the substep's capsules halfway through the turn. CLI hood-up sequence (long and
+afro, f9–f39) and still hood (long 0.27, afro 3.55, braid 0.03 mm a frame, short 1 µm; none of them with the pre-roll
+converged): the same, frame by frame, as round R rerun on collision 1.4.1 (whose hood-up children differ from the
+verifier's round R run on collision 1.3.0 as round Q2 describes, for example f11 1.78 → 2.09 mm).
+
 ### Known artefacts (not fixed)
 
 *As of 5db5f42. Round C1 closed the parting notch and smoothed the L3 hairline, replaced the hood proxy by a container
