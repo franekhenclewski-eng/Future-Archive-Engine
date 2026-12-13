@@ -14,13 +14,19 @@ import {
   containerHolds,
   hoodContainer,
   measureClipping,
+  penetration,
+  radialSurfaceFromEllipsoid,
   shoulderCapsules,
+  surfaceNormal,
   type BodyJoints,
 } from '../src/engines/character-detail/hair/collision.js';
 import { bindChildren, groomPreset, growGroom, type Groom, type GroomContext } from '../src/engines/character-detail/hair/groom.js';
 import { representationForLevel } from '../src/engines/character-detail/hair/representations.js';
 import {
+  HAIR_DYNAMICS_1_2_BEHAVIOUR,
+  HAIR_DYNAMICS_DEFAULTS,
   HairDynamics,
+  capsulePointBefore,
   equipmentTimeline,
   interpolateFrame,
   lengthError,
@@ -183,6 +189,19 @@ function rotZ(deg: number, origin: V3 = I.origin): RigidFrame {
     s = Math.sin(a);
   const r = (v: V3): V3 => [c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]];
   return { origin, x: r(I.x), y: r(I.y), z: r(I.z) };
+}
+/** rotation by deg about a unit axis (Rodrigues) applied to a frame's axes and to its origin about `pivot` */
+function rotAbout(axis: V3, deg: number, f: RigidFrame = I, pivot: V3 = f.origin): RigidFrame {
+  const a = (deg * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a);
+  const r = (v: V3): V3 => {
+    const d = axis[0] * v[0] + axis[1] * v[1] + axis[2] * v[2];
+    const x: V3 = [axis[1] * v[2] - axis[2] * v[1], axis[2] * v[0] - axis[0] * v[2], axis[0] * v[1] - axis[1] * v[0]];
+    return [v[0] * c + x[0] * s + axis[0] * d * (1 - c), v[1] * c + x[1] * s + axis[1] * d * (1 - c), v[2] * c + x[2] * s + axis[2] * d * (1 - c)];
+  };
+  const o = r([f.origin[0] - pivot[0], f.origin[1] - pivot[1], f.origin[2] - pivot[2]]);
+  return { origin: [pivot[0] + o[0], pivot[1] + o[1], pivot[2] + o[2]], x: r(f.x), y: r(f.y), z: r(f.z) };
 }
 /** shoulders carried rigidly with the head (synthetic motions) */
 const rigidBody = (head: readonly RigidFrame[]): Capsule[][] => head.map((f) => SHOULDERS_LOCAL.map((c) => colliderToWorld(c, f)));
@@ -366,6 +385,8 @@ describe('hair dynamics (§7 named tests)', () => {
       expect(settled).not.toBeNull();
       expect(settled! - 10).toBeLessThanOrEqual(60);
       expect(r.clipInside).toBe(0);
+      // 1.3.0: interleaved constraints (1.2.0: long 0.084)
+      expect(r.lengthError).toBeLessThanOrEqual(0.03);
       measure('head-rotation', { style, lengthMm: mm(g.spec.length), maxLagMm: mm(lag), settleFramesAfterTurn: settled! - 10, maxLengthError: r.lengthError });
     }
   });
@@ -381,6 +402,8 @@ describe('hair dynamics (§7 named tests)', () => {
       const tip = Math.max(...r.tip);
       expect(tip).toBeLessThan(Math.min(0.05, 0.25 * g.spec.length));
       expect(r.clipInside).toBe(0);
+      // 1.3.0: interleaved constraints (1.2.0: long 0.153, ponytail 0.009)
+      expect(r.lengthError).toBeLessThanOrEqual(0.03);
       measure('walk', {
         style,
         frames: head.length,
@@ -420,6 +443,8 @@ describe('hair dynamics (§7 named tests)', () => {
       expect(Number.isFinite(tip)).toBe(true);
       expect(tip).toBeLessThan(0.25 * g.spec.length);
       expect(r.clipInside).toBe(0);
+      // 1.3.0: interleaved constraints (1.2.0: long 0.135)
+      expect(r.lengthError).toBeLessThanOrEqual(0.03);
       measure('run', {
         label: 'NOT VALIDATED: the motion engine run is not validated (docs/motion/README.md)',
         style,
@@ -445,7 +470,9 @@ describe('hair dynamics (§7 named tests)', () => {
       const N = settled! - (J + 2);
       expect(N).toBeLessThanOrEqual(60);
       expect(r.clipInside).toBe(0);
-      measure('sudden-movement', { style, peakDeviationMm: mm(Math.max(...r.dev)), settleFrames: N });
+      // 1.3.0: interleaved constraints (1.2.0: long 0.120)
+      expect(r.lengthError).toBeLessThanOrEqual(0.03);
+      measure('sudden-movement', { style, peakDeviationMm: mm(Math.max(...r.dev)), settleFrames: N, maxLengthError: r.lengthError });
     }
   });
 
@@ -585,7 +612,8 @@ describe('hair dynamics (§7 named tests)', () => {
       guides: 400,
       points: 12,
       substeps: 2,
-      iterations: 3,
+      iterations: HAIR_DYNAMICS_DEFAULTS.iterations,
+      constraints: HAIR_DYNAMICS_DEFAULTS.constraints,
       frames: head.length - 5,
       msPerFrame: Math.round(ms * 100) / 100,
       checkpoints: st.checkpoints,
@@ -593,6 +621,193 @@ describe('hair dynamics (§7 named tests)', () => {
       bytesPerCheckpoint: perCheckpoint,
       interval: 12,
     });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// 1.3.0: settled start, interleaved constraints, contact friction
+
+/** largest movement of any point between consecutive frames from `from` on (world; m), and the worst length error */
+function frameMotion(d: HairDynamics, groom: Groom, from = 1): { move: number; lengthError: number } {
+  let move = 0,
+    lengthErr = 0,
+    prev = Float64Array.from(d.frame(from - 1).positions);
+  for (let f = from; f < d.frames; f++) {
+    const P = d.frame(f).positions;
+    for (let i = 0; i < P.length; i += 3) move = Math.max(move, Math.hypot(P[i] - prev[i], P[i + 1] - prev[i + 1], P[i + 2] - prev[i + 2]));
+    lengthErr = Math.max(lengthErr, lengthError(P, groom.strands.segment, groom.strands.points));
+    prev = Float64Array.from(P);
+  }
+  return { move, lengthError: lengthErr };
+}
+
+describe('hair dynamics 1.3.0: settled start, segment lengths, contact friction', () => {
+  it('settled start: a head held pitched 15°/30° or rolled 30° from frame 0 moves no point more than 0.1 mm per frame', () => {
+    // 1.2.0 started from the groom: long hair under a 30° pitch moved up to 7.8 mm/frame for 29 frames
+    const tilts: [string, V3, number][] = [
+      ['pitch15', [1, 0, 0], 15],
+      ['pitch30', [1, 0, 0], 30],
+      ['roll30', [0, 1, 0], 30],
+    ];
+    for (const [name, axis, deg] of tilts)
+      for (const style of ['short', 'long', 'afro'] as const) {
+        const g = groomOf(style);
+        const head = Array.from({ length: 40 }, () => rotAbout(axis, deg));
+        const d = new HairDynamics(sequence(`tilt-${name}-${style}`, g, head));
+        const t0 = performance.now();
+        d.frame(0);
+        const preRollMs = performance.now() - t0;
+        const m = frameMotion(d, g);
+        expect(m.move).toBeLessThanOrEqual(0.0001);
+        expect(m.lengthError).toBeLessThanOrEqual(0.03);
+        const report = d.definition.settle();
+        expect(report.converged).toBe(true);
+        measure('settled-start', { tilt: name, style, maxMoveFromFrame1Mm: mm(m.move), preRollFrames: report.frames, preRollMs: Math.round(preRollMs), maxLengthError: m.lengthError });
+      }
+  });
+
+  it('settled start with equipment worn from frame 0: a helmet (afro) and a hood (long) hold still from frame 1', () => {
+    // 1.2.0: the afro in the helmet moved 6 mm/frame with a 0.91 length error, the long hair in the hood 21 mm/frame
+    const head = Array.from({ length: 30 }, () => I);
+    const hood = hoodContainer(SCALP.cranium, SCALP.landmarks.browFrontY);
+    const cases = [
+      { style: 'afro' as const, equipment: { initial: [{ id: 'h', kind: 'helmet' as const }], containers: { helmet: HELMET } } },
+      { style: 'long' as const, equipment: { initial: [{ id: 'hood', kind: 'hood' as const, up: true }], containers: { hood } } },
+    ];
+    for (const c of cases) {
+      const g = groomOf(c.style);
+      const d = new HairDynamics(sequence(`worn-${c.style}`, g, head, { equipment: c.equipment }));
+      const t0 = performance.now();
+      d.frame(0);
+      const preRollMs = performance.now() - t0;
+      const m = frameMotion(d, g);
+      expect(m.move).toBeLessThanOrEqual(0.0001);
+      expect(m.lengthError).toBeLessThanOrEqual(0.03);
+      for (let f = 0; f < 30; f += 7) expect(d.contained(f, 1e-9)).toBe(true);
+      const report = d.definition.settle();
+      expect(report.converged).toBe(true);
+      measure('settled-start-equipment', {
+        style: c.style,
+        item: c.equipment.initial[0].kind,
+        maxMoveFromFrame1Mm: mm(m.move),
+        preRollFrames: report.frames,
+        preRollMs: Math.round(preRollMs),
+        maxLengthError: m.lengthError,
+      });
+    }
+  });
+
+  it('contact friction: hair lying on the shoulders slides less under a slow body sway, nothing clips, lengths hold', () => {
+    // head and shoulders rigid, leaning 40° forward about a pivot 0.6 m below the head, rolling ±5° at 0.2 Hz
+    const pivot: V3 = [0, 0, 1.0];
+    const lean = rotAbout([1, 0, 0], 40, I, pivot);
+    const N = 120;
+    const head = Array.from({ length: N }, (_, f) => rotAbout([0, 1, 0], 5 * Math.sin((2 * Math.PI * 0.2 * f) / 30), lean, pivot));
+    const g = groomOf('long');
+    const np = g.strands.points;
+    // within 1.5 mm of a shoulder capsule (head frame = shoulder frame here)
+    const onShoulder = (L: Float64Array, i: number): boolean => SHOULDERS_LOCAL.some((c) => penetration(c, [L[3 * i], L[3 * i + 1], L[3 * i + 2]]) > -0.0015);
+    const slide = (friction: number): { perContactFrame: number; contacts: number; clip: number; lengthError: number } => {
+      const d = new HairDynamics(sequence(`sway-${friction}`, g, head, { params: { friction } }));
+      const L = Array.from({ length: N }, (_, f) => Float64Array.from(d.frame(f).local));
+      let path = 0,
+        pairs = 0;
+      for (let f = 1; f < N; f++)
+        for (let i = 0; i < L[f].length / 3; i++) {
+          if (i % np === 0 || !onShoulder(L[f], i) || !onShoulder(L[f - 1], i)) continue;
+          path += Math.hypot(L[f][3 * i] - L[f - 1][3 * i], L[f][3 * i + 1] - L[f - 1][3 * i + 1], L[f][3 * i + 2] - L[f - 1][3 * i + 2]);
+          pairs++;
+        }
+      const r = run(d, g);
+      return { perContactFrame: path / Math.max(1, pairs), contacts: pairs, clip: r.clipInside, lengthError: r.lengthError };
+    };
+    const without = slide(0),
+      withFriction = slide(HAIR_DYNAMICS_DEFAULTS.friction);
+    expect(without.contacts).toBeGreaterThan(100);
+    expect(withFriction.perContactFrame).toBeLessThan(0.5 * without.perContactFrame);
+    for (const r of [without, withFriction]) {
+      expect(r.clip).toBe(0);
+      expect(r.lengthError).toBeLessThanOrEqual(0.03);
+    }
+    measure('friction-sway', {
+      slidePerContactFrameMm: { friction0: mm(without.perContactFrame), [`friction${HAIR_DYNAMICS_DEFAULTS.friction}`]: mm(withFriction.perContactFrame) },
+      contactFrames: withFriction.contacts,
+    });
+  });
+
+  it('HAIR_DYNAMICS_1_2_BEHAVIOUR selects the 1.2.0 behaviour (groomed start, lengths then collisions, no friction)', () => {
+    const g = groomOf('long');
+    const tilted = new HairDynamics(
+      sequence(
+        'legacy-tilt',
+        g,
+        Array.from({ length: 12 }, () => rotAbout([1, 0, 0], 30)),
+        { params: { ...HAIR_DYNAMICS_1_2_BEHAVIOUR } },
+      ),
+    );
+    expect(frameMotion(tilted, g).move).toBeGreaterThan(0.001);
+    expect(tilted.definition.settle().frames).toBe(0);
+    const { head, body } = locomotion('walk');
+    const walk = new HairDynamics({
+      sequenceId: 'legacy-walk',
+      fps: 30,
+      groom: g,
+      head,
+      headSurface: HEAD,
+      headSolids: [NECK],
+      body,
+      params: { restOrientation: REST_HEAD, ...HAIR_DYNAMICS_1_2_BEHAVIOUR },
+    });
+    // 1.2.0 measured 0.153 here
+    expect(run(walk, g).lengthError).toBeGreaterThan(0.1);
+  });
+
+  it('refuses the new parameters out of range', () => {
+    const g = groomOf('short', { guides: 60 });
+    const head = Array.from({ length: 3 }, () => I);
+    const bad: [Record<string, unknown>, RegExp][] = [
+      [{ constraints: 'random' }, /constraints/],
+      [{ alternations: 0 }, /alternations/],
+      [{ friction: -0.1 }, /friction/],
+      [{ start: 'warm' }, /start/],
+      [{ settleFrames: -1 }, /settleFrames/],
+      [{ settleTolerance: 0 }, /settleTolerance/],
+      [{ settleDamping: 1.5 }, /settleDamping/],
+    ];
+    for (const [params, re] of bad) expect(() => new HairDynamics(sequence('bad', g, head, { params }))).toThrow(re);
+  });
+
+  it('surfaceNormal is the outward surface normal (sphere, capsule, ellipsoid gradient, radial surface)', () => {
+    const near = (a: V3 | null, b: V3, eps = 1e-9): void => {
+      expect(a).not.toBeNull();
+      for (let i = 0; i < 3; i++) expect(a![i]).toBeCloseTo(b[i], -Math.log10(eps));
+    };
+    near(surfaceNormal({ kind: 'sphere', id: 's', center: [1, 0, 0], radius: 0.5 }, [1, 0.3, 0.4]), [0, 0.6, 0.8]);
+    near(surfaceNormal({ kind: 'capsule', id: 'c', a: [0, 0, 0], b: [0, 0, 1], radius: 0.1 }, [0.05, 0, 0.5]), [1, 0, 0]);
+    // ellipsoid: the gradient (p − c)/r², not the ray from the centre
+    const n = surfaceNormal({ kind: 'ellipsoid', id: 'e', center: [0, 0, 0], radii: [2, 1, 1] }, [Math.SQRT2, Math.SQRT1_2, 0])!;
+    const g: V3 = [Math.SQRT2 / 4, Math.SQRT1_2, 0];
+    const gl = Math.hypot(...g);
+    near(n, [g[0] / gl, g[1] / gl, 0]);
+    // a radial surface of a sphere: radial
+    const radial = radialSurfaceFromEllipsoid({ center: [0, 0, 0], radii: [0.1, 0.1, 0.1] });
+    near(surfaceNormal(radial, [0, 0.06, 0.08]), [0, 0.6, 0.8], 1e-6);
+    near(surfaceNormal(radial, [0.05, -0.03, 0.07]), [0.05 / Math.hypot(0.05, 0.03, 0.07), -0.03 / Math.hypot(0.05, 0.03, 0.07), 0.07 / Math.hypot(0.05, 0.03, 0.07)], 1e-6);
+  });
+
+  it('capsulePointBefore carries a point with the capsule rigid motion (translation and rotation)', () => {
+    const c0: Capsule = { kind: 'capsule', id: 'c', a: [0, 0, 0], b: [0, 0, 0.3], radius: 0.05 };
+    // rotate 20° about x through a, then translate
+    const R = rotAbout([1, 0, 0], 20, { origin: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] });
+    const m = (v: V3, t: V3 = [0.01, -0.02, 0.03]): V3 => [
+      R.x[0] * v[0] + R.y[0] * v[1] + R.z[0] * v[2] + t[0],
+      R.x[1] * v[0] + R.y[1] * v[1] + R.z[1] * v[2] + t[1],
+      R.x[2] * v[0] + R.y[2] * v[1] + R.z[2] * v[2] + t[2],
+    ];
+    const c1: Capsule = { ...c0, a: m(c0.a), b: m(c0.b) };
+    const p0: V3 = [0.03, 0.04, 0.12];
+    const back = capsulePointBefore(c1, c0, ...m(p0));
+    for (let i = 0; i < 3; i++) expect(back[i]).toBeCloseTo(p0[i], 12);
   });
 });
 
