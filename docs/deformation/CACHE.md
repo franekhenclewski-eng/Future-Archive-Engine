@@ -47,7 +47,7 @@ positions and faces of the export's generated body and the export's labels, and 
 | input | value today | from |
 | --- | --- | --- |
 | `contract` | `fae.deformation/1` | `DEFORMATION_CONTRACT` (`contracts.ts`) |
-| `engine` | `0.2.0` | `manifest.version` (`manifest.ts`) |
+| `engine` | `0.4.0` | `manifest.version` (`manifest.ts`) |
 | `skinning.mode` | `linear`, `dual-quaternion` or `hybrid` | the configuration |
 | `skinning.version` | `1.0.0` | `SKINNING_VERSION` (`fingerprint.ts`) |
 | `skinning.hybridByPart`, `skinning.hybridDefault` | the hybrid weights | the configuration |
@@ -182,17 +182,22 @@ The test does not cover broken JSON, a missing `positions.bin` or a `positions.b
 
 | constant | value | file | role |
 | --- | --- | --- | --- |
-| manifest `version` | 0.2.0 (0.1.0 in Part III) | `src/engines/deformation/manifest.ts` | in every configuration fingerprint; also the `engine` field of `deformation.json` (`deformation@0.2.0`) |
-| manifest `contract` | 1.1.0 (adds the optional `body` field) | `src/engines/deformation/manifest.ts` | in no fingerprint |
+| manifest `version` | 0.4.0 (0.1.0 in Part III, 0.2.0 in Part IV, 0.3.0 at the first Part V commit, 0.4.0 from Part V round A) | `src/engines/deformation/manifest.ts` | in every configuration fingerprint; also the `engine` field of `deformation.json` (`deformation@0.4.0`) |
+| manifest `contract` | 1.4.0 (1.1.0 adds the optional `body` field; 1.2.0 skin-contact 3.0.0 and the temporal probes; 1.3.0 the H1 criterion, skin-contact 4.0.0 and tension-relax 3.0.0; 1.4.0 skin-contact 2.1.0 and 4.1.0) | `src/engines/deformation/manifest.ts` | in no fingerprint |
 | `DEFORMATION_CONTRACT` | `fae.deformation/1` | `contracts.ts` | in every configuration fingerprint |
 | `DEFORMATION_OUTPUT_SCHEMA` | `fae.deformation.output/1` | `contracts.ts` | checked on reuse |
 | `SKINNING_VERSION` | 1.0.0 | `fingerprint.ts` | in every configuration fingerprint |
 | `TENSION_RELAX2_VERSION` | 2.0.0 (default) | `correctives/tension-relax2.ts` | in the configuration fingerprint when the corrective is enabled |
 | `CONTACT2_VERSION` | 2.0.0 (default) | `correctives/contact2.ts` | the same |
+| `CONTACT21_VERSION` | 2.1.0 (experimental, opt-in: 2.0.0 with head vertices pinned) | `correctives/contact2.ts` | the same |
+| `CONTACT3_VERSION` | 3.0.0 (experimental, opt-in) | `correctives/contact3.ts` | the same |
+| `CONTACT4_VERSION`, `CONTACT41_VERSION` | 4.0.0, 4.1.0 (experimental, opt-in) | `correctives/contact4.ts` | the same |
+| `TENSION_RELAX3_VERSION` | 3.0.0 (experimental, opt-in) | `correctives/tension-relax3.ts` | the same |
 | `TENSION_RELAX_VERSION` | 1.0.0 (selectable) | `correctives/tension-relax.ts` | the same |
 | `CONTACT_VERSION` | 1.0.0 (selectable) | `correctives/contact.ts` | the same |
 | `JOINT_VOLUME_VERSION` | 1.0.0 (opt-in) | `correctives/joint-volume.ts` | the same |
 | `POSE_SPACE_VERSION` | 1.0.0 | `correctives/pose-space.ts` | the same |
+| `TEMPORAL_PROBE_VERSION` | 1.1.0 (1.1.0 adds the H1 criterion) | `temporal-probe.ts` | in no fingerprint (pure probes over computed tracks) |
 | `RIG_EXPORT_SCHEMA` | `fae.deformation.rig-export/1` | `rig-export.ts` | in no fingerprint |
 | `POSE_SPACE_SCHEMA` | `fae.deformation.pose-space/1` | `correctives/pose-space.ts` | in no fingerprint |
 

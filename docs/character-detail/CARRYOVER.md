@@ -77,8 +77,10 @@ Part V unless the last column says so; every fix listed as class 4 changes the a
 later profile is the earlier one plus one change, the earlier profiles are unchanged (request hashes pinned in
 `tests/appearance-corrections.test.ts`), and nothing below affects a character built without a profile. With each
 profile the detail check statuses on e2e-01 and e2e-02 are the same as with 1.1.0 (no FAIL or PARTIAL); e2e-03 was not
-rebuilt with 1.2.0–1.4.0. Evidence: [HEAD_AND_FACE_GENERATION.md](../character-system/HEAD_AND_FACE_GENERATION.md),
-which names the 1.3.0 and 1.4.0 rounds by their working names, round I and round M.
+rebuilt with 1.2.0–1.4.0. Detail check on e2e-01 and e2e-02 with each of 1.1.0–1.4.0, re-counted with the current
+checks on the rounds' head exports: 76 PASS, 1 NOT TESTED, 1 SKIPPED (without a profile 53 / 50 PASS, 15 / 19 FAIL,
+8 / 7 PARTIAL); e2e-03 with 1.1.0: 74 PASS, 2 FAIL (`eyes.aperture`, `face.distance.eyeWidth`, the row above). Evidence:
+[HEAD_AND_FACE_GENERATION.md](../character-system/HEAD_AND_FACE_GENERATION.md).
 
 | item | evidence | class | state |
 | --- | --- | --- | --- |

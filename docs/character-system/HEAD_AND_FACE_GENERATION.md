@@ -198,9 +198,9 @@ is pinned in `tests/appearance-corrections.test.ts`).
 | Specks above the lifted upper lid | MakeHuman weights the lashes to the lid bones alone, while the skin at the inner end of the upper lid is partly on the head (its own weights and the brow-skin correction). With the lid following an up-gaze, the lashes there turned further than the skin and their tips came out through it. Each lash vertex now takes the bone weights of its nearest body vertex. | `lashSkinWeights` |
 | Side down-gaze reads as a slit | Down-gaze lid follow: upper lid 0.6 → 0.5, lower lid 0.25 → 0.4 (up-gaze unchanged). Estimates chosen on 65° close-ups of e2e-01. With the lashes on the skin's weights the side down-gaze shows more of the iris, but it is still narrow. | `lidFollow` upper down 0.5, lower down 0.4 |
 
-On e2e-01 and e2e-02 the detail check gives the same statuses as 1.1.0 (77 PASS, 0 FAIL or PARTIAL; lid clearance 0.81 / 0.82 mm, lid-visible 0 px); on e2e-01 only the lookDown lid clearance moves (0.91 → 0.9 mm). e2e-03 was not rebuilt with 1.2.0 in round H.
+On e2e-01 and e2e-02 the detail check gives the same statuses as 1.1.0 (76 PASS, 1 NOT TESTED, 1 SKIPPED, no FAIL or PARTIAL; lid clearance 0.81 / 0.82 mm, lid-visible 0 px); on e2e-01 only the lookDown lid clearance moves (0.91 → 0.9 mm). e2e-03 was not rebuilt with 1.2.0 in round H.
 
-**1.3.0: the socket lining coloured from the skin (round I).** What the 65° camera sees in the band is the eye-socket
+**1.3.0: the socket lining coloured from the skin (round L).** What the 65° camera sees in the band is the eye-socket
 lining past the edge of the 13 mm eyeball (its socket was made for the 15.4 mm MakeHuman eye). Ray casts on e2e-01
 put the band on body faces 14.9–17.2 mm from the eye pivot whose normals face the eye (cos 0.94–1.0) and whose UVs lie
 in MakeHuman's socket-lining island (u ≈ 0.1, v ≈ 0.58), which the skin textures paint red (texel ≈ sRGB 0.84 / 0.38 /
@@ -229,13 +229,13 @@ Measured on renders (480 × 320, 32 samples, same plan as round H; pixels whose 
   pokeThrough/layer checks with the same values as 1.2.0; they are not detail checks and not caused by the profile.
 - Not changed: the band's width. The lining stays 2.3–2.9 mm (e2e-01) / 3.3–3.9 mm (e2e-02) off the eyeball, so the
   side views still show a recess between iris and inner corner; it now reads as skin in shadow, not as red tissue.
-  Pulling the socket in (bounded by the gaze sweep) and a strip that moves with the eye were not tried in round I. The
+  Pulling the socket in (bounded by the gaze sweep) and a strip that moves with the eye were not tried in round L. The
   thin dark jagged line along the inner part of the lifted upper lid in front lookUp is unchanged (not investigated
   further).
 - The slot is a second material on the body (`fae_skin_socket`); the GLB carries it as a second primitive. Not checked
   in Three.js. e2e-03 was not rebuilt with 1.3.0.
 
-**1.4.0: the nasal socket lining pulled toward the eye (round M).** 1.3.0 left the lining where MakeHuman put it, 2–4
+**1.4.0: the nasal socket lining pulled toward the eye (round N).** 1.3.0 left the lining where MakeHuman put it, 2–4
 mm off the 13 mm eye, so the 65° side views still showed a recess between iris and inner corner.
 `face-eye-oral@1.4.0` is 1.3.0 plus `socketPull`; 1.1.0, 1.2.0 and 1.3.0 are unchanged (request hashes pinned in
 `tests/appearance-corrections.test.ts`, 1.3.0 `7cd56b04b4d202a6` as computed on fdbcf98).
@@ -265,7 +265,7 @@ of the lining vertices within 45° of the nasal direction, at rest, min / median
   where the blend leaves the lining where it was). The smallest swept distance of a gated skin triangle to the eye is
   0.18 mm (e2e-01) and 0.19 mm (e2e-02) before and after: the pull adds nothing below it.
 - **Detail check** (head export, then `npm run detail -- check`): on both heads every status is the same as with 1.3.0
-  (e2e-01 77 PASS, e2e-02 76 PASS, each with 1 NOT TESTED and 1 SKIPPED; no FAIL or PARTIAL). eyes.lid-clearance
+  (76 PASS, 1 NOT TESTED and 1 SKIPPED on each head; no FAIL or PARTIAL). eyes.lid-clearance
   0.81 / 0.82 mm, eyes.lid-visible 0 px, aperture 22.56 / 24.11 mm, intercanthal 40.43 / 44.41 mm and the lookDown
   lid clearance (0.9 / 1.02 mm) are unchanged. The only changed lines are approximate region label counts
   (`face.regions`: 6 / 4 vertices move from scalp to unassigned) and the skin vertex counts of `rig.scope.look*`
@@ -279,7 +279,7 @@ of the lining vertices within 45° of the nasal direction, at rest, min / median
   recess wall in the side views is mostly filled with dark-brown skin (clearest in lookUp); on e2e-01 the recess reads
   a little lighter and narrower next to the globe. At contact-sheet scale both heads look practically the same as
   with 1.3.0. The recess is shallower, not closed; the inner corner and the front views are essentially unchanged.
-- **Front lookUp line.** The thin dark jagged line along the inner part of the lifted upper lid (round I, not
+- **Front lookUp line.** The thin dark jagged line along the inner part of the lifted upper lid (round L, not
   investigated then) was ray-cast on e2e-01's front lookUp render (a Blender scene ray cast from the camera through every
   dark pixel in the lid box): the line's pixels that were listed (rows 111–112 of the crop, about 60 px) all hit
   `Gen_eyelashes`, the roots of the lash proxy along the lifted margin, not skin and not a gap to the eye. The other dark pixels in the box are the lashes themselves, the iris and
@@ -370,7 +370,7 @@ auto-execution. They are on the lid bones' Euler and quaternion channels and rea
 | Mouth-pocket vertices given jaw weight | 121 | 115 | 134 |
 | Tongue × teeth (appearance), steps | 872 → 0, 3 | 855 → 0, 3 | 978 → 0, 4 |
 | Hair vs head at jaw 30° (mm) | 1.69 → 0 | 2.01 → 0 | 1.43 → 0 |
-| Detail checks FAIL / PARTIAL / PASS (of 77) | 15/8/53 → 0/0/76 | 19/7/50 → 0/0/76 | 17/10/49 → 2/0/74 |
+| Detail checks FAIL / PARTIAL / PASS (of 78; the other two are 1 NOT TESTED and 1 SKIPPED) | 15/8/53 → 0/0/76 | 19/7/50 → 0/0/76 | 17/10/49 → 2/0/74 |
 
 The bite keeps the default's overbite (1.6–2.0 mm, at the lower end of the 2–3 mm norm) and adds a 1.9–2.1 mm overjet,
 with no crown intersecting. 1.0.0 had raised the upper arch, which cleared the molars only by taking the incisors out

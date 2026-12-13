@@ -85,12 +85,12 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   `face-eye-oral@1.2.0` (1.1.0 unchanged): lashes take the bone weights of the nearest skin vertex (lash specks above
   the lifted lid in side up-gaze gone) and down-gaze lid follow 0.5 upper / 0.4 lower (side down-gaze slightly wider,
   still narrow); detail statuses on e2e-01 and e2e-02 identical to 1.1.0; the nasal band is NOT fixed (a procedural
-  caruncle was tried and dropped). Round I adds the opt-in `face-eye-oral@1.3.0` (1.1.0 and 1.2.0 unchanged, request
+  caruncle was tried and dropped). Round L adds the opt-in `face-eye-oral@1.3.0` (1.1.0 and 1.2.0 unchanged, request
   hashes pinned): the eye-socket lining, which the 65° camera sees past the edge of the 13 mm eye and which the
   MakeHuman skins paint red, gets a second skin material slot whose base colour is the character's own median skin
   texel darkened 15 % (`socketSkin`); geometry unchanged, detail checks on e2e-01 and e2e-02 identical to 1.2.0. On
   e2e-01 the red band is gone and the front lookDown pupil no longer reads red; e2e-02 (dark lining already) is
-  practically unchanged, and the band's width (a recess) remains. Round M adds the opt-in `face-eye-oral@1.4.0`
+  practically unchanged, and the band's width (a recess) remains. Round N adds the opt-in `face-eye-oral@1.4.0`
   (1.1.0–1.3.0 unchanged, request hashes pinned): the nasal socket lining is pulled at rest toward the eyeball
   (`socketPull`, target 0.6 mm off it), gated by the lid-lining gaze sweep against both eye shells, so no pulled
   triangle comes within 0.25 mm of the eye (or nearer than it already was) in any sweep pose. Nasal gap median e2e-01 2.34 → 1.3 mm, e2e-02 3.13 → 1.64
