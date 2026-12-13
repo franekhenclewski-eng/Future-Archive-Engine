@@ -171,6 +171,25 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   guides move 2–14 mm (f13–f16 worse than before); a per-child slack from each child's own guides was tried and dropped
   (no better on e2e-01, worse on the fixture). Strands below the open collar on the left shoulder: not attempted
   (docs/character-detail/VISUAL_VALIDATION.md, round M).
+- Hair dynamics round O (validation only): dynamics 1.7.0. Long hair in the body-aware hood (from the head surface,
+  resting on the body), head pitched −20°, did not come to rest with 1.6.0 (pre-roll 600 frames, 0.52 mm a frame;
+  1.4.0 converged). Cause: at a step of the hood's lower wall (the straight-down extension below each 5° azimuth
+  column, collision `hoodContainerFromSurface`) the friction budget was measured along the wall normal at the solved
+  position, about half of the projection's push (1.52 of 2.64 mm), so the point slid and was pulled back in a 4-frame
+  stick/slip cycle. Now the depth is the length of the push (`frictionDepth: 'push'`, default; 'normal' in
+  `HAIR_DYNAMICS_1_3_BEHAVIOUR` / `HAIR_DYNAMICS_1_2_BEHAVIOUR`, which stay bit-identical, and `frictionDepth:
+  'normal'` reproduces 1.6.0 bit for bit): the case settles in 86–91 frames. Round O static matrix (7 styles ×
+  {none, helmet, hood} × 4 tilts, 100 guides, body-aware hood): 3 → 2 of 84 cases moving (the braid in the hood rolled
+  30° or pitched −20°, unchanged). Hood jolt (60° in one frame, cranium hood): 400 guides 63.4 % for 30 frames → 11.4 %
+  on two; 100 guides 6.4 % → 13.4 % on one frame. CLI head-turn unchanged. The pre-roll's follow-the-leader share is
+  capped at 1 (1.6.0: 1.12 for long hair at `ftlVelocity` 1; the pre-roll damping is lowered instead,
+  `settle().ftlShare`, `settle().damping`). The module comment's settled-start claim now states what the tests hold
+  (0.01 mm a frame, the cranium hood). New test: a static start in the body-aware hood with the shoulders carried
+  (fails on 1.6.0). Not fixed: on a still head in the e2e-01 hood (CLI, 400 guides) the hair still never comes to rest
+  (long 0.68 → 0.27 mm a frame, afro 3.66 → 3.55 mm; stick/slip at the stepped hood wall, a collision cause);
+  after the hood goes up some frames move a little more (long children f25–f29 at most 3.15 instead of 3.09 mm, afro
+  guides f30–f39 1.63 instead of 1.51 mm) and others less (docs/character-detail/VISUAL_VALIDATION.md, round O;
+  docs/KNOWN_LIMITATIONS.md).
 - Hair look, round M (validation renders only): the curled-hair envelope is capped at its free edge above the ear top
   only (`envelopeCapRegion`; representations 1.5.0), so the afro L3 comes down the sides where L0 hangs over the ears
   (afro IoU against L0 at 480 px 0.716 / 0.798 / 0.705 → 0.732 / 0.816 / 0.732 front / profile / three-quarter;
