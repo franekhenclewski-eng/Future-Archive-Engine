@@ -70,11 +70,11 @@ Severity is the verified one. Status: **done** (in this repository, by the commi
 | 11 | CI | low | Draft films (scratch narration) and logs downloadable by anyone as artifacts; checked: no secrets in them | owner (O5) |
 | 12 | Supply chain | low | No Dependabot version updates (npm, actions) | done ([.github/dependabot.yml](../../.github/dependabot.yml)) |
 | 13 | Supply chain | medium | Speech models downloaded from Hugging Face's movable `main` revision with no hash check | done when the model-pinning change lands (commit pinned, SHA-256 per file) |
-| 14 | Supply chain | low | Licence checker misread parenthesised SPDX expressions; no gate on lockfile sources, integrity or new install scripts | done when the dependency-gate change lands |
+| 14 | Supply chain | low | Licence checker misread parenthesised SPDX expressions; no gate on lockfile sources, integrity or new install scripts | done: `npm run deps:report -- --check` evaluates SPDX expressions and refuses lock entries outside the npm registry, without sha512 integrity, links and install scripts off its allow-list (`scripts/lib/deps-checks.mjs`, [DEPENDENCIES.md](../DEPENDENCIES.md)); CI runs it before `npm ci` |
 | 15 | Supply chain | low | Dependency install scripts run on every install (CUDA download already disabled in `.npmrc`) | accepted: `ignore-scripts` needs a full fresh-container check first |
 | 16 | Secrets | low | No in-repository guard against committing credentials, key files, local settings, heavy media or personal paths | done: `tests/repo-hygiene.test.ts` in `npm run check` (negative controls run), `.gitignore` additions |
 | 17 | Privacy | medium | A personal e-mail address is the author of 7 commits made through GitHub's web merges; every further web merge adds one | owner (O6); history is not rewritten (accepted) |
-| 18 | Privacy | low | Approvals defaulted to the OS login name, written to committed run records | done when the dependency-gate change lands (neutral `operator`; `FAE_OPERATOR` overrides) |
+| 18 | Privacy | low | Approvals defaulted to the OS login name, written to committed run records | done: neutral `operator` (`operatorName` in `src/core/config.ts`); a non-blank `FAE_OPERATOR` overrides |
 | 19 | Privacy | low | Committed run records keep raw tool error text with absolute paths (a home path on a personal machine) | open: paths to be made repository-relative; the hygiene test is the backstop |
 | 20 | Privacy | low | A private session link is in the trailer of most commit messages | accepted: the link opens only for the signed-in owner |
 | 21 | Copyright | medium | JetBrains Mono's licence file said Apache-2.0 (a stale packaging record) while the fonts are OFL-1.1, and the OFL text was missing | done: both font licence files corrected, with provenance and hashes |
@@ -98,7 +98,8 @@ Severity is the verified one. Status: **done** (in this repository, by the commi
   never a bypass; no personal data in tracked files; CI pinning rules; no licence or legal-term change without
   approval.
 - **CI (`.github/workflows/ci.yml`):** actions pinned to commit SHAs; no persisted token; dispatch input validated;
-  runtime-dependency audit and registry-signature check; a `secret-scan` job over the whole history and the tree.
+  the licence and lockfile gate before `npm ci`; runtime-dependency audit and registry-signature check; a
+  `secret-scan` job over the whole history and the tree.
 - **[.github/dependabot.yml](../../.github/dependabot.yml):** monthly, grouped npm and actions updates (Dependabot
   opens them only while pull requests are enabled).
 - **`.gitleaks.toml`:** gitleaks' default rules plus one allowlist entry for the fixture cache keys.

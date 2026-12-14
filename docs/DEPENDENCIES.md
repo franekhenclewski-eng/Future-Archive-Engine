@@ -2,7 +2,7 @@
 
 Policy:
 - **free only;**
-- **licences checked in CI;**
+- **licences, lockfile sources, integrity and install scripts checked in CI;**
 - **exact lockfile;**
 - **no dependency without a reason** (each direct dependency has a purpose below and a line in
   [TECH_STACK.md](TECH_STACK.md));
@@ -36,14 +36,18 @@ Policy:
 
 1. Use a branch. Upgrade **one** package: `npm install <pkg>@<version>`. Use `--save-exact` for pinned ones.
 2. Run `npm run check`, then `npm run deps:report -- --write` (it fails CI if this file is stale).
-3. If the package touches pixels or sound, check that output is unchanged where it must be:
+3. With network, check the new tree: `npm audit --omit=dev --audit-level=high` (fails on a high or critical advisory
+   in a runtime dependency) and `npm audit signatures` (verifies the registry signatures of the installed packages,
+   and their provenance attestations where published). CI runs both too, in the `static-and-unit` job of
+   `.github/workflows/ci.yml`, after `npm ci`.
+4. If the package touches pixels or sound, check that output is unchanged where it must be:
    - three, vite → `npx tsx src/cli/lookdev.ts <id> preview S05:1.8`;
    - opentype.js, ffmpeg → `--quality draft` production plus QC;
    - kokoro-js, transformers → `tests/voice.test.ts` with models cached.
    Compare against the previous stills or report.
-4. Bump the `version` of the affected engine (`src/engines/*/manifest.ts`) if its output changes. Add a CHANGELOG
+5. Bump the `version` of the affected engine (`src/engines/*/manifest.ts`) if its output changes. Add a CHANGELOG
    line.
-5. Commit only `package.json`, `package-lock.json`, this file and code changes.
+6. Commit only `package.json`, `package-lock.json`, this file and code changes.
 
 ## Rollback
 
@@ -56,12 +60,53 @@ Policy:
 
 ## Licence allow-list
 
-`scripts/deps-report.mjs` holds the allow-list:
+`scripts/lib/deps-checks.mjs` holds the allow-list (`ALLOWED`, read by `scripts/deps-report.mjs`):
 - MIT, Apache-2.0, ISC, BSD-2/3-Clause, 0BSD, BlueOak-1.0.0, CC0-1.0, Unlicense, Python-2.0;
 - MPL-2.0 (dev tooling, unmodified);
 - LGPL-3.0-or-later (libvips binaries of `sharp`, dynamically linked, unmodified).
 
 `npm run deps:report -- --check` fails on anything else, including `UNKNOWN`.
+
+## What `npm run deps:report -- --check` verifies, and what it does not
+
+It reads only `package.json`, `package-lock.json` and this file, offline, and needs no `node_modules`: CI runs it
+before `npm ci`, so a lock that breaks a rule fails before any install script runs. The rules are in
+`scripts/lib/deps-checks.mjs` and tested in `tests/deps-report.test.ts`. It fails when:
+- a locked package's `license` does not satisfy the licence allow-list. The field is read as an SPDX expression:
+  parentheses group, `AND` binds tighter than `OR`, an `OR` needs one allowed branch and an `AND` every part (so
+  `GPL-3.0-only AND (MIT OR Apache-2.0)` fails); `<id> WITH <exception>` counts only if that whole term is on the
+  list; anything that does not parse fails (a missing licence, `SEE LICENSE IN …`, lower-case operators).
+  Identifiers match in any case (`mit` is MIT, as SPDX says); deprecated identifiers and the `+` suffix are not
+  mapped to current ones, so `LGPL-3.0+` fails unless listed as written;
+- the lock is not `lockfileVersion` 2 or 3 (for an older or missing version npm does not go by the
+  `hasInstallScript` flags: it reads every installed package's own scripts and runs them);
+- an entry is a link (`link`: a workspace or a local folder). Nothing here is installed from outside the registry;
+- an entry's key is not a `node_modules/…` path of package names, its `name` (an npm alias) is not a package name,
+  or its `version` is not an exact semver version. The registry URL below is built from them, so this keeps `.`
+  and `..` segments out of it;
+- an entry has no `integrity`, or one that is not a single complete `sha512-…` hash;
+- an entry has no `resolved`, or one that is not exactly the `https://registry.npmjs.org/` tarball of its own package
+  and version. Git, tarball-URL and `file:` packages therefore fail, and so do locks written with
+  `omit-lockfile-registry-resolved`. One exception, as npm writes them: a bundled dependency (`inBundle`) of a
+  package that declares `bundleDependencies` may have neither `integrity` nor `resolved`, since its code comes in
+  that package's tarball; whatever it does carry is checked;
+- an entry with `hasInstallScript` (bundled ones included) is not on the install-script allow-list
+  (`INSTALL_SCRIPTS`: `esbuild`, `fsevents`, `onnxruntime-node`, `protobufjs`), by the package's real name (an npm
+  alias's `name`). The generated table at the end lists the packages in the lock that have one;
+- the generated part of this file is out of date.
+
+It does not check:
+- known vulnerabilities: `npm audit` (CI, and upgrade procedure step 3);
+- registry signatures and provenance: `npm audit signatures` (CI, and step 3);
+- that a downloaded tarball matches its `integrity`: `npm ci` does that when it installs. A bundled dependency is
+  covered only by the integrity of the package that bundles it;
+- that a declared licence is true, that a package ships its licence or notice text, or that it bundles code under
+  another licence (the compiled eSpeak NG, GPL-3.0, inside `phonemizer`:
+  [CROSS_STAGE_DEPENDENCIES.md](resources/CROSS_STAGE_DEPENDENCIES.md));
+- what an install script does, or whether a package has one: it trusts the `hasInstallScript` flag npm writes into
+  the lock and does not open the packages. npm also builds a package that ships a `binding.gyp` with node-gyp
+  without that flag. Review lockfile diffs;
+- models, fonts and other files that are not npm packages (below).
 
 Models and fonts are not npm packages:
 - models: [engines/models.md](engines/models.md);
@@ -104,5 +149,14 @@ Models and fonts are not npm packages:
 | BlueOak-1.0.0 | 1 | permissive (tar/minipass family, used by the model downloader). |
 | 0BSD | 1 |  |
 | (MIT OR CC0-1.0) | 1 |  |
+
+### Packages with an install script (4, from package-lock.json)
+
+| Package | Locked | On the install-script allow-list |
+|---|---|---|
+| `esbuild` | 0.28.2 | yes |
+| `fsevents` | 2.3.3 | yes |
+| `onnxruntime-node` | 1.21.0 | yes |
+| `protobufjs` | 7.6.6 | yes |
 
 <!-- end generated -->

@@ -118,7 +118,8 @@ export const ENV_VARS = {
   FAE_LOG_LEVEL: 'debug | info | warn | error (default info).',
   FAE_OFFLINE: '1 = never download models; checks that need an uncached model are skipped with a warning.',
   FAE_MODEL_CACHE: 'Model cache directory (default assets/cache/hf, not committed).',
-  FAE_OPERATOR: 'Name recorded with approvals (default: $USER).',
+  FAE_OPERATOR:
+    'Name recorded with approvals and reviews (unset or blank: operator). It is written into the committed projects/<id>/production.json, so it is public: use a handle, not a personal name.',
   FAE_LLM_URL: 'Optional OpenAI-compatible server on loopback for narration refinement (http://127.0.0.1:<port>/v1).',
   FAE_LLM_MODEL: 'Model name for FAE_LLM_URL.',
   FAE_CYCLES: '1 = enable the Cycles render backend for this session (config/render.json backends.cycles.enabled).',
@@ -127,6 +128,15 @@ export const ENV_VARS = {
   FAE_CINEMATIC_IDENTITIES: '1 = Three.js draws cinematic identities with the shared identity asset (config/render.json threejs.cinematicIdentities); needs Blender to build it once.',
   FAE_TTS_APPROVED: 'Only for an external paid TTS provider after the user approved it. Never set it on your own.',
 } as const;
+
+/**
+ * Who approvals and creative reviews are recorded as: FAE_OPERATOR (trimmed), else, when it is unset or blank, the
+ * neutral 'operator'. Never the OS user name: the value is written into the committed projects/<id>/production.json,
+ * which is public.
+ */
+export function operatorName(env: NodeJS.ProcessEnv = process.env): string {
+  return env.FAE_OPERATOR?.trim() || 'operator';
+}
 
 /** True when no model may be downloaded: FAE_OFFLINE=1 or the `models` integration is disabled. */
 export function offline(env: NodeJS.ProcessEnv = process.env): boolean {

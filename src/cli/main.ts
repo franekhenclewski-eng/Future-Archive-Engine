@@ -7,7 +7,6 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import { Logger } from '../core/logger.js';
 import { outDir, paths, projectDir } from '../core/paths.js';
 import { buildTimeline } from '../core/timeline.js';
@@ -19,13 +18,14 @@ import { listDrafts } from '../pipeline/draft-history.js';
 import { runPipeline, STAGES, type StageName } from '../pipeline/runner.js';
 import { parseArgs } from './args.js';
 import { claimNext, completeJob, enqueue, readQueue } from '../pipeline/queue.js';
+import { operatorName } from '../core/config.js';
 
 const args = parseArgs(process.argv.slice(2));
 const cmd = args.cmd;
 const positional = args.positional;
 const flag = (name: string) => args.flags.has(name) || args.options.has(name);
 const opt = (name: string) => args.options.get(name);
-const operator = () => process.env.FAE_OPERATOR ?? os.userInfo().username ?? 'operator';
+const operator = () => operatorName();
 
 function qualityOpt(): QualityName {
   const q = (opt('quality') ?? 'final') as QualityName;
