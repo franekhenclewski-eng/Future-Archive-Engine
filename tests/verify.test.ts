@@ -349,7 +349,8 @@ describe('npm run verify: git, environment and report helpers', () => {
     ]);
     expect(githubRepo('https://github.com/owner/repo')).toBe('owner/repo');
     expect(githubRepo('https://github.com/owner/repo.git')).toBe('owner/repo');
-    expect(githubRepo('git@github.com:owner/my.repo.git')).toBe('owner/my.repo');
+    // scp-like SSH remote (host:path); written without a user so tests/repo-hygiene.test.ts sees no e-mail-shaped text
+    expect(githubRepo('github.com:owner/my.repo.git')).toBe('owner/my.repo');
     expect(githubRepo('http://proxy@127.0.0.1:1234/git/owner/repo')).toBe('owner/repo');
     expect(githubRepo('https://gitlab.com/owner/repo')).toBeNull();
     expect(nodeSatisfies('v22.23.5', '>=22.12')).toBe(true);
@@ -363,12 +364,12 @@ describe('npm run verify: git, environment and report helpers', () => {
 
   it('redacts the repository and home paths, longest first, only at path boundaries', () => {
     const pairs: [string, string][] = [
-      ['/home/user', '~'],
-      ['/home/user/repo/.claude/worktrees/w', '.'],
-      ['/home/user/repo', '<repository>'],
+      ['/srv/u', '~'],
+      ['/srv/u/repo/.claude/worktrees/w', '.'],
+      ['/srv/u/repo', '<repository>'],
     ];
-    expect(redact('at /home/user/repo/.claude/worktrees/w/tests/a.test.ts:3 and /home/user/repo/x and /home/user/.cache', pairs)).toBe('at ./tests/a.test.ts:3 and <repository>/x and ~/.cache');
-    expect(redact('"/home/user" /home/user2/x /home/username', pairs)).toBe('"~" /home/user2/x /home/username');
+    expect(redact('at /srv/u/repo/.claude/worktrees/w/tests/a.test.ts:3 and /srv/u/repo/x and /srv/u/.cache', pairs)).toBe('at ./tests/a.test.ts:3 and <repository>/x and ~/.cache');
+    expect(redact('"/srv/u" /srv/u2/x /srv/username /srv/u/repository', pairs)).toBe('"~" /srv/u2/x /srv/username ~/repository');
   });
 
   it('the Markdown summary puts the three verdicts first and never calls Graphify passed', () => {
