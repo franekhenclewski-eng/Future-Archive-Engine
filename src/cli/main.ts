@@ -46,6 +46,8 @@ Story
   validate <id>                                         validate the spec (story, refs, timing)
   script <id>                                           write projects/<id>/script.md
   deliver <id>                                          package the last film: MP4, QC, reports, spec, versions, manifest
+  deliver --verify <dir>                                re-hash a delivery package against its manifest.json (exit 1 on
+                                                        a changed, missing or extra file)
   retitle <id> --title "T" [--rename]                    change the title everywhere; --rename also renames the id/directory
   approve <id> script|film                              record a manual approval (bound to content hash)
 
@@ -345,7 +347,16 @@ async function main() {
     }
 
     case 'deliver': {
-      const { deliver } = await import('../pipeline/deliver.js');
+      const { deliver, verifyDelivery } = await import('../pipeline/deliver.js');
+      if (flag('verify')) {
+        const dir = opt('verify') || positional[0];
+        if (!dir) throw new Error('usage: deliver --verify <delivery dir>');
+        const v = verifyDelivery(path.resolve(dir));
+        for (const p of v.problems) console.log(`  ${p.issue.toUpperCase()} ${p.path}: ${p.detail}`);
+        console.log(v.problems.length ? `✗ ${v.problems.length} problem(s): the package does not match its manifest.json` : `✓ ${v.files} file(s) match manifest.json`);
+        process.exitCode = v.problems.length ? 1 : 0;
+        return;
+      }
       const r = deliver(positional[0]);
       console.log(`${path.relative(process.cwd(), r.dir)}/`);
       for (const f of r.files) console.log(`  ${f.path.padEnd(48)} ${String(f.bytes).padStart(10)}  ${f.sha256.slice(0, 12)}`);

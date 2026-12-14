@@ -1,10 +1,21 @@
-/** Delivery package: limitations are stated from the record, never invented; the audio report lists layers. */
+/**
+ * Delivery package: limitations are stated from the record, never invented; the audio report lists layers; a
+ * delivered package never changes after delivery, and `deliver --verify` re-hashes it against its manifest.
+ */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { audioReport, limitationsOf } from '../src/pipeline/deliver.js';
-import type { FilmStates, HistoryEntry } from '../src/pipeline/production.js';
+import { spawnSync } from 'node:child_process';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Logger } from '../src/core/logger.js';
+import { outDir, paths } from '../src/core/paths.js';
+import { buildTimeline, type Timeline } from '../src/core/timeline.js';
+import { composeFilm } from '../src/engines/editing/compose.js';
+import { makePreviews, summarize, writeReport } from '../src/engines/qc/report.js';
+import { ffmpeg } from '../src/lib/media/ffmpeg.js';
+import { audioReport, deliver, limitationsOf, verifyDelivery } from '../src/pipeline/deliver.js';
+import { fileSha256, loadSpec, type FilmStates, type HistoryEntry } from '../src/pipeline/production.js';
 
 const entry = (over: Partial<HistoryEntry> = {}): HistoryEntry => ({
   runId: 'r1',
@@ -78,5 +89,187 @@ describe('delivery', () => {
     expect(r).toMatch(/\| sfx \| 2 \| alarm \|/);
     expect(r).toMatch(/loudness \| PASS/);
     expect(r).not.toMatch(/exposure/);
+  });
+});
+
+const REPO = path.resolve(import.meta.dirname, '..');
+const ID = 'testbed-generated-body';
+const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+
+/** Files of a package whose bytes no longer match its manifest.json (hashed here, independently of verifyDelivery). */
+function mismatches(dir: string): string[] {
+  const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as { files: Array<{ path: string; sha256: string }> };
+  return m.files.filter((f) => !fs.existsSync(path.join(dir, f.path)) || sha(path.join(dir, f.path)) !== f.sha256).map((f) => f.path);
+}
+
+describe('delivery package integrity', () => {
+  const saved = { ...paths };
+  let root: string;
+  beforeEach(() => {
+    // a throwaway tree: a testbed's spec, its record and output/ all under a temporary root
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-deliver-pkg-'));
+    Object.assign(paths, { root, projects: path.join(root, 'projects'), testbeds: path.join(root, 'testbeds'), output: path.join(root, 'output') });
+    fs.mkdirSync(path.join(paths.projects, ID), { recursive: true });
+    fs.copyFileSync(path.join(REPO, 'testbeds', ID, 'project.json'), path.join(paths.projects, ID, 'project.json'));
+  });
+  afterEach(() => {
+    Object.assign(paths, saved);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  /** One draft run's outputs in final/ and qc/, written by the same calls and in the same way as the runner. */
+  async function run(label: string, color: string, volume: number): Promise<string> {
+    const spec = loadSpec(ID);
+    const tl = buildTimeline(spec);
+    const o = outDir(ID);
+    for (const d of [o.final, o.qc, o.edit]) fs.mkdirSync(d, { recursive: true });
+    const film = path.join(o.final, `${ID}.draft.mp4`);
+    // compose (compose.ts): a new .partial.mp4, renamed over the film
+    const tmp = film.replace(/\.mp4$/, '.partial.mp4');
+    const src = [`color=c=${color}:size=90x160:rate=${tl.fps}:duration=${tl.duration}`, `sine=frequency=440:duration=${tl.duration}`];
+    await ffmpeg([
+      '-f',
+      'lavfi',
+      '-i',
+      src[0],
+      '-f',
+      'lavfi',
+      '-i',
+      src[1],
+      '-af',
+      `volume=${volume}`,
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:a',
+      'aac',
+      '-shortest',
+      tmp,
+    ]);
+    fs.renameSync(tmp, film);
+    // compose stage (runner.ts): the captions are copied over final/<id>.<q>.srt
+    fs.writeFileSync(path.join(o.edit, 'captions.srt'), `1\n00:00:00,000 --> 00:00:01,000\n${label}\n`);
+    fs.copyFileSync(path.join(o.edit, 'captions.srt'), film.replace(/\.mp4$/, '.srt'));
+    // QC stage (runner.ts): previews and the report into qc/
+    const previews = await makePreviews(film, tl, o.qc);
+    const ctx = { quality: 'draft' as const, scriptApproved: false, narrationProvider: 'flite', narrationOverride: true };
+    writeReport(summarize(spec, film, [{ id: 'loudness', title: 'Loudness', status: 'pass', detail: label }], previews, ctx), o.qc);
+    return film;
+  }
+
+  function record(runId: string, film: string) {
+    const entry: HistoryEntry = {
+      runId,
+      startedAt: '',
+      status: 'succeeded',
+      quality: 'draft',
+      stages: {},
+      scriptApproved: false,
+      output: { file: film, sha256: fileSha256(film), bytes: fs.statSync(film).size, duration: 6 },
+    };
+    fs.writeFileSync(path.join(paths.projects, ID, 'production.json'), JSON.stringify({ project: ID, approvals: {}, history: [entry] }));
+  }
+
+  // files that come from output/<id>/{final,qc}/: the ones a later run replaces
+  const fromRun = (o: ReturnType<typeof outDir>): Record<string, string> => ({
+    'qc-report.json': path.join(o.qc, 'report.json'),
+    'qc-report.md': path.join(o.qc, 'report.md'),
+    'contact-sheet.jpg': path.join(o.qc, 'contact-sheet.jpg'),
+    'thumbnail.jpg': path.join(o.qc, 'thumbnail.jpg'),
+    'waveform.png': path.join(o.qc, 'waveform.png'),
+    [`${ID}.draft.srt`]: path.join(o.final, `${ID}.draft.srt`),
+    [`${ID}.draft.mp4`]: path.join(o.final, `${ID}.draft.mp4`),
+  });
+
+  it('a delivered package still matches its manifest after the next run rewrites final/ and qc/', async () => {
+    record('run-a', await run('run A', 'red', 1));
+    const { dir, files } = deliver(ID);
+    const from = fromRun(outDir(ID));
+    expect(files.map((f) => f.path)).toEqual(expect.arrayContaining(Object.keys(from)));
+    expect(mismatches(dir)).toEqual([]);
+
+    await run('run B', 'blue', 0.25);
+    // run B really replaced every one of those sources …
+    for (const [name, src] of Object.entries(from)) expect(sha(src), name).not.toBe(files.find((f) => f.path === name)!.sha256);
+    // … and the package still holds run A
+    expect(mismatches(dir)).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'qc-report.json'), 'utf8')).checks[0].detail).toBe('run A');
+    expect(fs.readFileSync(path.join(dir, `${ID}.draft.srt`), 'utf8')).toMatch(/run A/);
+    expect(verifyDelivery(dir).problems).toEqual([]);
+  });
+
+  it('re-delivering into a package an older version hard-linked replaces the links with copies', async () => {
+    record('run-a', await run('run A', 'red', 1));
+    const dir = path.join(outDir(ID).base, 'delivery', 'draft-run-a');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [name, src] of Object.entries(fromRun(outDir(ID)))) fs.linkSync(src, path.join(dir, name));
+    deliver(ID);
+    for (const name of Object.keys(fromRun(outDir(ID))).filter((n) => !n.endsWith('.mp4'))) expect(fs.statSync(path.join(dir, name)).nlink, name).toBe(1);
+    await run('run B', 'blue', 0.25);
+    expect(mismatches(dir)).toEqual([]);
+  });
+
+  it('deliver --verify passes an intact package and reports a changed, missing or extra file (exit 1)', async () => {
+    record('run-a', await run('run A', 'red', 1));
+    const { dir, files } = deliver(ID);
+    const cli = () =>
+      spawnSync(path.join(REPO, 'node_modules', '.bin', 'tsx'), [path.join(REPO, 'src/cli/main.ts'), 'deliver', '--verify', dir], {
+        encoding: 'utf8',
+        cwd: REPO,
+        env: { ...process.env, NODE_NO_WARNINGS: '1' },
+      });
+    expect(verifyDelivery(dir)).toEqual({ dir, files: files.length, problems: [] });
+    const ok = cli();
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toContain(`${files.length} file(s) match manifest.json`);
+
+    fs.appendFileSync(path.join(dir, 'qc-report.md'), '\ntampered\n');
+    fs.rmSync(path.join(dir, 'thumbnail.jpg'));
+    fs.writeFileSync(path.join(dir, 'notes.txt'), 'not delivered');
+    expect(verifyDelivery(dir).problems.map((p) => `${p.issue} ${p.path}`)).toEqual(['changed qc-report.md', 'missing thumbnail.jpg', 'extra notes.txt']);
+    const bad = cli();
+    expect(bad.status).toBe(1);
+    for (const line of ['CHANGED qc-report.md', 'MISSING thumbnail.jpg', 'EXTRA notes.txt', '3 problem(s)']) expect(bad.stdout).toContain(line);
+  });
+
+  it('verify refuses a folder without a manifest and a manifest path outside the package', () => {
+    const dir = path.join(root, 'pkg');
+    fs.mkdirSync(dir);
+    expect(() => verifyDelivery(dir)).toThrow(/not a delivery package/);
+    fs.writeFileSync(path.join(root, 'secret'), 'outside');
+    fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ files: [{ path: '../secret', sha256: sha(path.join(root, 'secret')), bytes: 7 }] }));
+    expect(verifyDelivery(dir).problems).toEqual([{ path: '../secret', issue: 'invalid-path', detail: 'not a file name inside the package' }]);
+  });
+});
+
+describe('the delivered film may stay a hard link', () => {
+  it('composeFilm replaces the film by renaming a new file over it, so a link to the old film keeps its bytes', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-compose-rename-'));
+    const tl: Timeline = {
+      fps: 30,
+      duration: 0.5,
+      totalFrames: 15,
+      shots: [{ id: 'S01', index: 0, start: 0, duration: 0.5, end: 0.5, handle: 0, frames: 15, renderFrames: 15, startFrame: 0, transitionOut: { type: 'cut', duration: 0 } }],
+    };
+    const audio = path.join(dir, 'mix.wav');
+    await ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=0.5', audio]);
+    const out = path.join(dir, 'final', 'p.draft.mp4');
+    const compose = async (color: string) => {
+      const shot = path.join(dir, `${color}.mp4`);
+      await ffmpeg(['-f', 'lavfi', '-i', `color=c=${color}:size=64x112:rate=30:duration=0.5`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', shot]);
+      await composeFilm({ timeline: tl, shotFiles: [shot], audioFile: audio, outFile: out, size: { width: 64, height: 112 }, encode: 'review', log: new Logger('test', { quiet: true }) });
+    };
+    await compose('red');
+    const delivered = path.join(dir, 'delivered.mp4');
+    fs.linkSync(out, delivered);
+    const before = sha(delivered);
+    await compose('blue');
+    expect(sha(out)).not.toBe(before);
+    expect(sha(delivered)).toBe(before);
+    expect(fs.statSync(delivered).nlink).toBe(1);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });
