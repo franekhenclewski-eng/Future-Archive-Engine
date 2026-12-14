@@ -65,20 +65,21 @@ describe('shared helpers', () => {
   });
 
   it('no private copy comes back: each merged helper is defined once', () => {
-    // a definition in any form: function, or a const/let/var holding one
+    // under src/ (the stand-alone audit scripts and test fixtures keep their own copies):
+    // a definition in any form, a function or a const/let/var holding one
     const DEF = String.raw`(?:function\s+|(?:const|let|var)\s+)`;
     const files = (dir: string, ext: string): string[] =>
       fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name), ext) : e.name.endsWith(ext) ? [path.join(dir, e.name)] : []));
     const ts = files(SRC, '.ts').map((f) => [path.relative(SRC, f), fs.readFileSync(f, 'utf8')] as const);
     const py = files(SRC, '.py').map((f) => [path.relative(SRC, f), fs.readFileSync(f, 'utf8')] as const);
     const where = (src: ReadonlyArray<readonly [string, string]>, re: RegExp) => src.filter(([, text]) => re.test(text)).map(([f]) => f.split(path.sep).join('/'));
-    expect(where(ts, /0x6d2b79f5/i)).toEqual(['core/math.ts']);
+    expect(where(ts, /0x6d2b_?79f5|\b1831565813\b/i)).toEqual(['core/math.ts']);
     expect(where(ts, new RegExp(`${DEF}(qMul|mulQ)\\b`))).toEqual(['core/math.ts']);
     expect(where(ts, new RegExp(`${DEF}stableJson\\b`))).toEqual(['core/generation/artifact.ts']);
     expect(where(ts, new RegExp(`${DEF}(shotStats|thumbStats)\\b`))).toEqual(['pipeline/visual-benchmark.ts']);
     expect(where(ts, new RegExp(`${DEF}lumaPlane\\b`))).toEqual(['engines/qc/temporal.ts']);
     expect(where(ts, new RegExp(`${DEF}frameToWorld\\b`))).toEqual(['engines/character-detail/hair/collision.ts']);
-    expect(where(ts, /function faceNormals\(X: ArrayLike<number>, tris: Int32Array, unit: boolean\)/)).toEqual(['engines/deformation/correctives/contact2.ts']);
+    expect(where(ts, new RegExp(`${DEF}faceNormals\\s*(?:=\\s*)?\\(X: ArrayLike<number>, tris: Int32Array, unit: boolean\\)`))).toEqual(['engines/deformation/correctives/contact2.ts']);
     for (const [f, re] of [
       ['engines/qc/shot-qc.ts', new RegExp(`${DEF}luma\\b`)],
       ['engines/character-detail/secondary.ts', new RegExp(`${DEF}toWorld\\b`)],

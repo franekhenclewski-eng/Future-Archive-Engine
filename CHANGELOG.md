@@ -428,7 +428,7 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   `identity_asset.py`, so sharing it means `head_export.py` loading the whole body generator or a new module both
   import: proposed, left to the owner), and the `cosOf` closures of contact 2 and 4 (they read their function's
   locals). `src/core` changes, so the browser runtime is rebuilt once (the bundle is byte-identical). Regression test:
-  `tests/shared-helpers.test.ts` (the outputs the copies gave, and no copy defined again).
+  `tests/shared-helpers.test.ts` (the outputs the copies gave, and no copy defined again under `src/`).
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 
