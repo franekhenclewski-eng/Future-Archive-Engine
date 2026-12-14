@@ -79,7 +79,7 @@ describe('directory lock', () => {
   });
 
   it('takes over a lock whose process has ended, or one naming this process that no run here holds', async () => {
-    for (const stale of [owner(deadHolder()), owner({ pid: process.pid })]) {
+    for (const stale of [owner(deadHolder()), owner({ pid: process.pid, thread: threadId })]) {
       const dir = tmp();
       lockWith(dir, stale);
       expect(staleDirLock(stale)).toBe(true);
@@ -100,9 +100,11 @@ describe('directory lock', () => {
   it("waits for a lock held by another thread of this process; judges only this thread's own", () => {
     expect(staleDirLock(owner({ pid: process.pid, thread: threadId + 1 }))).toBe(false);
     expect(staleDirLock(owner({ pid: process.pid, thread: threadId }))).toBe(true);
+    // an earlier process that had this pid (another start time) has ended, whatever thread held its lock
+    if (LINUX) expect(staleDirLock(owner({ pid: process.pid, thread: threadId + 1, started: '1' }))).toBe(true);
   });
 
-  it('does not take over a holder on another host or an unreadable lock: it fails after the longest wait, naming the lock', async () => {
+  it('does not take over a holder on another host or a fresh unreadable lock: it fails after the longest wait, naming the lock', async () => {
     for (const content of [JSON.stringify(owner({ ...deadHolder(), host: 'another-host' })), '{"pid":', JSON.stringify(owner({ ...deadHolder(), token: 'not-a-uuid' }))]) {
       const dir = tmp();
       fs.writeFileSync(lockFile(dir), content);
@@ -201,6 +203,91 @@ describe('directory lock', () => {
     expect(fs.readdirSync(dir)).toEqual([path.basename(recent!)]);
   });
 
+  it("waits for a lock it cannot read, however old (another user's, no file descriptors left)", async () => {
+    const dir = tmp();
+    lockWith(dir, owner());
+    aged(lockFile(dir));
+    const readFileSync = fs.readFileSync;
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, opts?: unknown) => {
+      if (file === lockFile(dir)) throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+      return readFileSync(file, opts as BufferEncoding);
+    }) as typeof fs.readFileSync);
+    await expect(withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 60 })).rejects.toThrow('an unreadable holder');
+    vi.restoreAllMocks();
+    expect(fs.readdirSync(dir)).toEqual([DIR_LOCK_FILE]);
+  });
+
+  it('leaves an unwritten lock alone if it is written while being taken over', async () => {
+    const dir = tmp();
+    fs.writeFileSync(lockFile(dir), '');
+    aged(lockFile(dir));
+    // its creator writes it just as a waiter has made the marker to take it over: the waiter reads it again and waits
+    const live = owner();
+    const linkSync = fs.linkSync;
+    vi.spyOn(fs, 'linkSync').mockImplementation((from: fs.PathLike, to: fs.PathLike) => {
+      if (path.basename(String(to)).startsWith(`${DIR_LOCK_FILE}.break-half-`) && !fs.readFileSync(lockFile(dir), 'utf8')) lockWith(dir, live);
+      return linkSync(from, to);
+    });
+    await expect(withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 60 })).rejects.toThrow(`locked by pid ${live.pid}`);
+    expect(tokenIn(lockFile(dir))).toBe(live.token);
+  });
+
+  it('takes over a chain of unwritten break markers, each named by the inode of the file it breaks', async () => {
+    const dir = tmp();
+    fs.writeFileSync(lockFile(dir), '');
+    aged(lockFile(dir));
+    let target = lockFile(dir);
+    for (let i = 0; i < 3; i++) {
+      const st = fs.statSync(target);
+      const marker = path.join(dir, `${DIR_LOCK_FILE}.break-half-${st.dev}-${st.ino}`);
+      fs.writeFileSync(marker, '');
+      aged(marker);
+      target = marker;
+    }
+    expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 1000 })).toBe('ran');
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it('takes over through a breaker that ended between creating its marker and writing it (no hard links)', async () => {
+    const dir = tmp();
+    fs.writeFileSync(lockFile(dir), '');
+    aged(lockFile(dir));
+    // a waiter on a file system without hard links ends right after it created its break marker exclusively
+    vi.spyOn(fs, 'linkSync').mockImplementation(() => {
+      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+    });
+    const writeFileSync = fs.writeFileSync;
+    vi.spyOn(fs, 'writeFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, data: string, opts?: fs.WriteFileOptions) => {
+      if (path.basename(String(file)).startsWith(`${DIR_LOCK_FILE}.break-`) && (opts as { flag?: string } | undefined)?.flag === 'wx') {
+        writeFileSync(file, '', opts);
+        throw new Error('ended');
+      }
+      return writeFileSync(file, data, opts);
+    }) as typeof fs.writeFileSync);
+    await expect(withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 1000 })).rejects.toThrow('ended');
+    vi.restoreAllMocks();
+    const markers = fs.readdirSync(dir).filter((f) => f.startsWith(`${DIR_LOCK_FILE}.break-`));
+    expect(markers).toHaveLength(1);
+    aged(path.join(dir, markers[0]!));
+    // the next waiter takes its unwritten marker away, then the unwritten lock
+    expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 1000 })).toBe('ran');
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it('removes the file it writes aside when writing it fails', async () => {
+    const dir = tmp();
+    const writeFileSync = fs.writeFileSync;
+    vi.spyOn(fs, 'writeFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, data: string, opts?: fs.WriteFileOptions) => {
+      if (/\.run\.lock\.[0-9a-f-]{36}$/.test(String(file))) {
+        writeFileSync(file, data.slice(0, 5));
+        throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+      }
+      return writeFileSync(file, data, opts);
+    }) as typeof fs.writeFileSync);
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('no space left on device');
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
   it('keeps runs in separate processes apart', async () => {
     const dir = tmp();
     const log = path.join(dir, 'log');
@@ -240,19 +327,22 @@ describe('directory lock', () => {
     const dir = tmp();
     const log = path.join(dir, 'log');
     const scripts = tmp();
-    // a run in a worker thread logs its start and end while it holds the lock; two workers start 50 ms apart
+    // worker a takes the lock and holds it until worker b, started only then, says it waits (or 3 s pass); b then runs
     fs.writeFileSync(
       path.join(scripts, 'worker.mts'),
       [
         `import fs from 'node:fs';`,
-        `import { workerData } from 'node:worker_threads';`,
+        `import { parentPort, workerData } from 'node:worker_threads';`,
         `import { withDirLock } from ${JSON.stringify(lockModule)};`,
         `const { dir, log, name } = workerData;`,
         `await withDirLock(dir, async () => {`,
         `  fs.appendFileSync(log, 'start ' + name + '\\n');`,
-        `  await new Promise((r) => setTimeout(r, 300));`,
+        `  if (name === 'a') {`,
+        `    parentPort!.postMessage('holding');`,
+        `    await Promise.race([new Promise((r) => parentPort!.once('message', r)), new Promise((r) => setTimeout(r, 3000))]);`,
+        `  }`,
         `  fs.appendFileSync(log, 'end ' + name + '\\n');`,
-        `}, { pollMs: 10 });`,
+        `}, { pollMs: 10, onWait: () => { fs.appendFileSync(log, 'wait ' + name + '\\n'); parentPort!.postMessage('waiting'); } });`,
         '',
       ].join('\n'),
     );
@@ -261,17 +351,23 @@ describe('directory lock', () => {
       [
         `import { Worker } from 'node:worker_threads';`,
         `const [dir, log] = process.argv.slice(2);`,
-        `const run = (name: string, delay: number) => new Promise((resolve, reject) => setTimeout(() => {`,
-        `  const w = new Worker(new URL('./worker.mts', import.meta.url), { workerData: { dir, log, name } });`,
+        `const start = (name: string) => new Worker(new URL('./worker.mts', import.meta.url), { workerData: { dir, log, name } });`,
+        `const done = (w: Worker) => new Promise((resolve, reject) => {`,
         `  w.on('error', reject);`,
         `  w.on('exit', (code) => (code === 0 ? resolve(code) : reject(new Error('worker exit ' + code))));`,
-        `}, delay));`,
-        `await Promise.all([run('a', 0), run('b', 50)]);`,
+        `});`,
+        `const a = start('a');`,
+        `const b = new Promise((resolve, reject) => a.once('message', () => {`,
+        `  const w = start('b');`,
+        `  w.on('message', () => a.postMessage('release'));`,
+        `  done(w).then(resolve, reject);`,
+        `}));`,
+        `await Promise.all([done(a), b]);`,
         '',
       ].join('\n'),
     );
     expect(await exited(spawn(tsx, [path.join(scripts, 'main.mts'), dir, log], { stdio: 'inherit' }))).toBe(0);
-    expect(fs.readFileSync(log, 'utf8').trim().split('\n')).toEqual(['start a', 'end a', 'start b', 'end b']);
+    expect(fs.readFileSync(log, 'utf8').trim().split('\n')).toEqual(['start a', 'wait b', 'end a', 'start b', 'end b']);
     expect(fs.readdirSync(dir)).toEqual(['log']);
   }, 30_000);
 
