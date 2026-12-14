@@ -225,13 +225,14 @@ function triggers(w: Workflow): string[] {
 /**
  * contexts that must never be substituted into a script (or, except inputs after validation, into an action input):
  * also as a whole or by index (`toJSON(github.event)`, `toJSON(github)`, `github['event']`, `toJSON(inputs)`);
- * `github.event_name` and the other `github.<property>` values are trusted
+ * `github.event_name` and the other `github.<property>` values are trusted. A context name starts after anything but a
+ * word character, `.` or `-` (expressions have no subtraction, so `steps.setup-env.outputs.dir` is a step output)
  */
-const UNTRUSTED_IN_RUN = /(^|[^\w.])(inputs\b|env\b|github\.event\b|github\.head_ref\b|github\b(?!\s*\.))/;
-const EVENT = /(^|[^\w.])(github\.event\b|github\.head_ref\b|github\b(?!\s*\.))/;
-const INPUT = /(^|[^\w.])inputs\.([A-Za-z0-9_-]+)/g;
+const UNTRUSTED_IN_RUN = /(^|[^\w.-])(inputs\b|env\b|github\.event\b|github\.head_ref\b|github\b(?!\s*\.))/;
+const EVENT = /(^|[^\w.-])(github\.event\b|github\.head_ref\b|github\b(?!\s*\.))/;
+const INPUT = /(^|[^\w.-])inputs\.([A-Za-z0-9_-]+)/g;
 /** `inputs` other than `inputs.<name>`: the whole context or an index, which no validation of one input covers */
-const INPUTS_WHOLE = /(^|[^\w.])inputs\b(?!\.[A-Za-z0-9_-])/;
+const INPUTS_WHOLE = /(^|[^\w.-])inputs\b(?!\.[A-Za-z0-9_-])/;
 const SAFE_PATTERN = /^\^(\[[a-z0-9-]+\](\{\d+(,\d+)?\}|[?*+])?)+\$$/;
 /** a step condition that runs the step after an earlier step failed (so after a failed validation too) */
 const RUNS_AFTER_FAILURE = /\b(always|failure|cancelled)\s*\(/;
@@ -507,6 +508,8 @@ describe('CI workflow rules: negative controls', () => {
     for (const e of ['github.head_ref', 'github.event.pull_request.title', "github.event['issue'].title", 'env.PROJECT', "format('{0}', github.event.comment.body)"])
       expect(failing(wf([...CHECKOUT, `      - run: echo "\${{ ${e} }}"`])), e).toEqual([expect.stringContaining('inside a run: script')]);
     expect(failing(wf([...CHECKOUT, '      - run: echo "${{ github.event_name }} ${{ github.ref }} ${{ github.event_path }}"']))).toEqual([]);
+    // step ids with a hyphen are not contexts
+    expect(failing(wf([...CHECKOUT, '      - run: echo "${{ steps.setup-env.outputs.dir }} ${{ steps.read-inputs.outputs.x }} ${{ needs.my-github.result }}"']))).toEqual([]);
   });
 
   it('a whole context or an index in a run: script is reported (toJSON(github.event), toJSON(github), github[…], toJSON(inputs), toJSON(env))', () => {
