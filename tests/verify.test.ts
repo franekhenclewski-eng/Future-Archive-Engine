@@ -396,6 +396,13 @@ describe('npm run verify: git, environment and report helpers', () => {
     ];
     expect(redact('at /srv/u/repo/.claude/worktrees/w/tests/a.test.ts:3 and /srv/u/repo/x and /srv/u/.cache', pairs)).toBe('at ./tests/a.test.ts:3 and <repository>/x and ~/.cache');
     expect(redact('"/srv/u" /srv/u2/x /srv/username /srv/u/repository', pairs)).toBe('"~" /srv/u2/x /srv/username ~/repository');
+    // a path that ends a sentence is still a path; a file extension is not a boundary
+    expect(
+      redact('run npm ci in /srv/u/repo. Home is /srv/u.\n/srv/u/repo.git', [
+        ['/srv/u', '~'],
+        ['/srv/u/repo', '<repository>'],
+      ]),
+    ).toBe('run npm ci in <repository>. Home is ~.\n~/repo.git');
   });
 
   it('the Markdown summary puts the three verdicts first and never calls Graphify passed', () => {
