@@ -764,10 +764,6 @@ def integrity(body, base_P, P, faces, labels=None):
 # bone's rotation of the bind normal: the surface has folded over), and self-intersection pairs that the bind pose does
 # not have (some are contact, e.g. a hanging arm against the torso; they are named by bone).
 
-def _down(d):
-    return Vector(d).normalized()
-
-
 def _arms_down(rig, s, back=0.05):
     ia.pose.arms_down(rig, s, back=back)
 

@@ -20,7 +20,7 @@
  */
 import crypto from 'node:crypto';
 
-/** JSON with object keys sorted at every level (the same rule as engines/character/identity.ts; core imports no engine). */
+/** JSON with object keys sorted at every level (engines/character/identity.ts re-exports it for identity hashes). */
 export function stableJson(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(stableJson).join(',')}]`;
   if (v && typeof v === 'object')

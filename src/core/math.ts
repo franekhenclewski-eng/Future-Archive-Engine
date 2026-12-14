@@ -59,6 +59,16 @@ export function prng(seed: number): () => number {
   };
 }
 
+/** Quaternion product a·b, quaternions as [w, x, y, z] (the deformation and motion engines' convention). */
+export function qMul(a: readonly [number, number, number, number], b: readonly [number, number, number, number]): [number, number, number, number] {
+  return [
+    a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+    a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+    a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+    a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+  ];
+}
+
 /** Stable 32-bit hash of a string (FNV-1a). */
 export function hashString(s: string): number {
   let h = 0x811c9dc5;

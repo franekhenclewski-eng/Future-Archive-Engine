@@ -25,6 +25,7 @@
  */
 import { z } from 'zod';
 import { GroomSpecSchema, HAIR_STYLES, type GroomSpec, type GroomSpecInput, type HairStyle, type RigidFrame, type StrandSet, type V3 } from '../contracts.js';
+import { prng as mulberry32 } from '../../../core/math.js';
 import { digest } from '../timeline.js';
 import { projectInPlace, radialRadius, radialSurfaceKey, touches, type HairCollider, type RadialSurface } from './collision.js';
 import type { ScalpMesh } from './scalp.js';
@@ -192,17 +193,8 @@ export function groomPreset(style: HairStyle, overrides: Partial<GroomSpecInput>
 // ---------------------------------------------------------------------------------------------------------------
 // Deterministic random numbers
 
-/** mulberry32: 32-bit integer state, uniform in [0, 1). */
-export function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** mulberry32: 32-bit integer state, uniform in [0, 1) (core/math.ts `prng`). */
+export { mulberry32 };
 
 /** An independent stream per purpose: the seed mixed with the stream name (FNV-1a), so streams do not shift each other. */
 export function stream(seed: number, name: string): () => number {

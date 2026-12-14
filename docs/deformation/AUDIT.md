@@ -108,9 +108,9 @@ Provider `mh-skeletal` 1.5.0 (`GENERATOR_VERSION`, body_gen.py:55; `BODY_PROVIDE
 
 | label | rule | used by | source |
 | --- | --- | --- | --- |
-| C10 vertex label | dominant bone of the **published** normalised weights `sk.W`; `-` for a vertex with no published weight | the folded-face rotation, region and bone attribution | body_gen.py:1322; exported unchanged by `src/engines/deformation/blender/rig_tool.py` (:50) |
-| C10 face bone | the most common label among the face's vertices; ties go to the alphabetically first bone | folded faces, `foldedAt`, `intersectionsAt`, regions | body_gen.py:865-870 |
-| C10 region | hands (finger, metacarpal, wrist), shoulders (clavicle, shoulder01, upperarm01/02), hips (upperleg01/02, pelvis, spine05, root), other | regions only | body_gen.py:829-837 |
+| C10 vertex label | dominant bone of the **published** normalised weights `sk.W`; `-` for a vertex with no published weight | the folded-face rotation, region and bone attribution | body_gen.py:1318; exported unchanged by `src/engines/deformation/blender/rig_tool.py` (:50) |
+| C10 face bone | the most common label among the face's vertices; ties go to the alphabetically first bone | folded faces, `foldedAt`, `intersectionsAt`, regions | body_gen.py:861-866 |
+| C10 region | hands (finger, metacarpal, wrist), shoulders (clavicle, shoulder01, upperarm01/02), hips (upperleg01/02, pelvis, spine05, root), other | regions only | body_gen.py:825-833 |
 | dressed export `dom` | dominant bone of the vertex groups of `dressed.blend` (the rig skin as stored), ignoring `fae_hidden_by_clothes` | Part II regions | export_dressed.py:87-90 |
 
 The C10 label and the rig skin disagree on 126 of 13,380 vertices (rig export; the review counted 136 of 13,378 faces
@@ -122,9 +122,9 @@ same on every body, because the weights are.
 
 | file | written at | content |
 | --- | --- | --- |
-| `body.blend` | body_gen.py:1376-1380 | objects `GenBodyRig` and `GenBody` only; no material, no proxies; bind pose (the rig is reset before writing) |
-| `body.glb` | body_gen.py:1372-1375 | one skin with 163 joints, the body and its head proxies (5 in the inspected files); 4 influences; vertices split at UV seams (14,517 glTF vertices for `GenBody`, [COMPATIBILITY_MATRIX.md](../character-system/COMPATIBILITY_MATRIX.md)); no morph targets |
-| `result.json` | body_gen.py:1388-1402 | factors, skin and rest-weight settings, measurements, C4 integrity, `deformation.{generated, reference}`, geometry hash, timing |
+| `body.blend` | body_gen.py:1372-1376 | objects `GenBodyRig` and `GenBody` only; no material, no proxies; bind pose (the rig is reset before writing) |
+| `body.glb` | body_gen.py:1368-1371 | one skin with 163 joints, the body and its head proxies (5 in the inspected files); 4 influences; vertices split at UV seams (14,517 glTF vertices for `GenBody`, [COMPATIBILITY_MATRIX.md](../character-system/COMPATIBILITY_MATRIX.md)); no morph targets |
+| `result.json` | body_gen.py:1384-1398 | factors, skin and rest-weight settings, measurements, C4 integrity, `deformation.{generated, reference}`, geometry hash, timing |
 
 - `body.glb` is in the bind pose. The export call leaves `export_rest_position_armature` at its Blender 5.0.1 default
   (`True`), so the joints are written in the rest pose. An inspected file had joint world matrix × inverse bind matrix
@@ -141,7 +141,7 @@ same on every body, because the weights are.
 | path | what is skinned | skinning | weights | source |
 | --- | --- | --- | --- | --- |
 | C10 measurement (generator) | `GenBody` and the reference `RefBody` | DQS | rig skin, all influences (≤ 9) | body_gen.py:483 |
-| generator head proxies | eyes, brows, lashes, teeth, tongue | DQS | barycentric blends of the body weights, clipped at 0 and renormalised | body_gen.py:1010-1022, 1070 |
+| generator head proxies | eyes, brows, lashes, teeth, tongue | DQS | barycentric blends of the body weights, clipped at 0 and renormalised | body_gen.py:1006-1018, 1066 |
 | Cycles, `cast[].body` | the Suit (a copy of the body, subdivided once) and the gloves; the body itself is hidden | DQS | the body's weights, copied (the Suit's interpolated by its subdivision) | builder.py:194-216; costume.py:111-123, 247-254, 1178-1179, 1267-1269 |
 | Cycles costume parts | shell pieces and parts skinned to the Suit | preserve volume not set | the Suit's weights (kept from the cut, or copied from the nearest Suit vertex) | `shell_piece()` and `skin_to_suit()`, costume.py:361-407, 877-901 |
 | appearance generator | garments (`App_*`) | DQS | per garment | appearance_gen.py:682 |
@@ -206,30 +206,30 @@ opt-in DQS 1.01–1.31 / 10.8–16.7. The maximum stays because 4 influences are
 
 | step | code |
 | --- | --- |
-| reference body: the shaped base (targets and stature) with no per-segment proportioning, `sk.deform(B0, {}, {})` | body_gen.py:1317 |
-| reference rig and body: the same rig skin, the same DQS modifier | body_gen.py:1318 |
-| C10 labels | body_gen.py:1322 |
-| measure the reference, then the generated body | `deformation()`, body_gen.py:843-917; called at :1323 and :1335 |
+| reference body: the shaped base (targets and stature) with no per-segment proportioning, `sk.deform(B0, {}, {})` | body_gen.py:1313 |
+| reference rig and body: the same rig skin, the same DQS modifier | body_gen.py:1314 |
+| C10 labels | body_gen.py:1318 |
+| measure the reference, then the generated body | `deformation()`, body_gen.py:839-913; called at :1319 and :1331 |
 | stored | `result.json` `deformation.{generated, reference}` |
 | judged | `c10Checks()`, generation.ts:442-476; tolerance `DEFORMATION_TOLERANCE = { edge: 0.15 }`, :378; called by `judge()`, body-generation.ts:57-60 |
 | enforced | `character generate` exits 1 on a C10 failure (`src/cli/character.ts`, :305); a production only warns ("reported, not refused", `src/pipeline/generated-bodies.ts`, :36) |
 
-Both rigs are built at the origin and measured before `ground_all()` (body_gen.py:1318-1335). `world_verts()` applies
+Both rigs are built at the origin and measured before `ground_all()` (body_gen.py:1314-1331). `world_verts()` applies
 `matrix_world` (:490-497), which is the identity there, so C10 positions are armature-space positions.
 
 ### Poses
 
-`C10_POSES` (body_gen.py:826; mirrored in generation.ts:375). Each pose starts from `pose.reset()`, the bind pose, not
-from P0 (body_gen.py:875-879). No grounding: the measures do not change under rigid motion.
+`C10_POSES` (body_gen.py:822; mirrored in generation.ts:375). Each pose starts from `pose.reset()`, the bind pose, not
+from P0 (body_gen.py:871-875). No grounding: the measures do not change under rigid motion.
 
 | pose | what the code does | source |
 | --- | --- | --- |
 | P0 | `reference_pose()`: `identity_asset.reference_pose` (arm, wrist and finger bones aimed straight down, forearm twisted palm to thigh, leg bones straight down), then each `upperarm01` turned out 6° about the front axis (since 1.5.0, decision D1) | body_gen.py:65-73; identity_asset.py:50-71 |
-| stand | `arms_down` both sides, `relax_hand`, `contrapposto('R')` | body_gen.py:775-779 |
-| walk | left thigh aimed 25° forward, left shin 5° forward; right thigh 12° back, right shin 40° back; left arm swung back, right arm forward (`back` ±0.35) | body_gen.py:782-797 |
-| sit | thighs aimed (0, −1, −0.08), shins (0, 0.05, −1), arms down; pelvis and spine unchanged | body_gen.py:800-807 |
-| reach | right upper arm aimed (−0.12, −1, 0.05), right forearm (−0.05, −1, 0.1); left arm down | body_gen.py:810-816 |
-| overhead | right upper arm and forearm aimed (−0.25, −0.1, 1); left arm down | body_gen.py:819-823 |
+| stand | `arms_down` both sides, `relax_hand`, `contrapposto('R')` | body_gen.py:771-775 |
+| walk | left thigh aimed 25° forward, left shin 5° forward; right thigh 12° back, right shin 40° back; left arm swung back, right arm forward (`back` ±0.35) | body_gen.py:778-793 |
+| sit | thighs aimed (0, −1, −0.08), shins (0, 0.05, −1), arms down; pelvis and spine unchanged | body_gen.py:796-803 |
+| reach | right upper arm aimed (−0.12, −1, 0.05), right forearm (−0.05, −1, 0.1); left arm down | body_gen.py:806-812 |
+| overhead | right upper arm and forearm aimed (−0.25, −0.1, 1); left arm down | body_gen.py:815-819 |
 
 ### The four checks per pose
 
@@ -243,8 +243,8 @@ Each body is compared with its **own** bind pose; then the generated body's numb
 | `edgeMin` | smallest ratio posed length ÷ bind length over every edge of the body | generated ≥ reference × 0.85 |
 | `edgeMax` | largest such ratio | generated ≤ reference × 1.15 |
 
-Sources: body_gen.py:847-848 (bind lengths), 850-856 (normals), 858-860 (pairs), 862-863 (bind normals and pairs),
-882-894 (per pose); generation.ts:452-473 (rules).
+Sources: body_gen.py:843-844 (bind lengths), 846-852 (normals), 854-856 (pairs), 858-859 (bind normals and pairs),
+878-890 (per pose); generation.ts:452-473 (rules).
 
 - **Only counts are compared,** not which pairs or faces. Pairs present in the bind pose and pairs removed by the pose
   are ignored; bind-pose pairs are C4's subject.
@@ -254,10 +254,10 @@ Sources: body_gen.py:847-848 (bind lengths), 850-856 (normals), 858-860 (pairs),
   coplanar overlapping triangles are not. A fold around a single shared vertex is removed by the shared-index filter.
   Coordinates are Blender float32.
 - **Regions are diagnostic.** `c10Checks` never reads `regions`. A region's `newIntersections` counts a pair in every
-  region either triangle belongs to (body_gen.py:905), so region counts add up to more than the total: e2e-03 stand has
+  region either triangle belongs to (body_gen.py:901), so region counts add up to more than the total: e2e-03 stand has
   302 + 42 + 84 + 84 = 512 against a total of 386.
 - **Other stored fields.** `worstEdges` (4 edges with their bone labels), `maxNormalDeviationDeg`, `foldedAt` (up to 8
-  bones) and `intersectionsAt` (the 6 most frequent bone pairs) (body_gen.py:906-914). None stores vertex indices or bone
+  bones) and `intersectionsAt` (the 6 most frequent bone pairs) (body_gen.py:902-910). None stores vertex indices or bone
   transforms. Nothing reads them (section 6).
 - **History.** `deformation()` and `c10Checks()` were introduced in commit `65c26f7` (generator 1.2.0). `git log -L`
   shows no later change to `c10Checks()`. `deformation()` changed once, in `d66529c` (generator 1.5.0, D1): P0 became
@@ -368,7 +368,7 @@ How Part III feeds corrected skin into this without changing Part II: [PART2_INT
 - **Axis mapping.** Y-up to Z-up is (x, y, z) → (x, −z, y) (`toZUp`, units.ts:40-43; matrix `C`, pose_source.py:34).
   `toRenderer()` converts a garment result for three.js only at that boundary (convert.ts).
 - **Bone frames.** Rest matrices are `bone.matrix_local` in armature space; the deform matrix of bone *b* is
-  pose matrix × rest⁻¹ (body_gen.py:886 for the C10 rotation). Bone roll comes from the MakeHuman rotation planes, so
+  pose matrix × rest⁻¹ (body_gen.py:882 for the C10 rotation). Bone roll comes from the MakeHuman rotation planes, so
   bone frames are not glTF's: a glTF bone's frame differs from its Blender frame by a constant rotation K_b per bone,
   measured in P0 (pose_source.py:15-19). three.js code treats glTF bones as pointing +Y (skinned.ts:273).
 - **Bone names.** The 163 MakeHuman names keep their dots in Blender and in the glTF JSON (`wrist.L`). `GLTFLoader`
@@ -383,7 +383,7 @@ How Part III feeds corrected skin into this without changing Part II: [PART2_INT
   | P0 v2 (+6°) | `body_gen.reference_pose` | C10 `P0`, dressed `present`, generator measurements since 1.5.0 |
 
 - **Precision.** Blender meshes and matrices are float32; the generator's numpy work is float64 and is checked against
-  the Blender mesh to 1e-6 m (body_gen.py:1353-1358). The geometry hash rounds positions to 1e-5 m (body_gen.py:922);
+  the Blender mesh to 1e-6 m (body_gen.py:1349-1354). The geometry hash rounds positions to 1e-5 m (body_gen.py:918);
   the dressed export rounds to 1e-5 m.
 - **Vertex identity.** glTF splits vertices at UV seams (13,380 → 14,517 for `GenBody`) and reorders them. Only the
   Blender vertex order is shared by C10, `body.blend`, the rig export and the dressed export.
@@ -396,16 +396,16 @@ review or by reading the file and line given, in the current file.
 
 | # | where | what it says or does | what is true | checked |
 | --- | --- | --- | --- | --- |
-| 1 | body_gen.py:1342-1345 (comment) | the P0 artefact comes from "linear blend skinning with the default weights" and "P0 aims the arms straight down" | P0 is posed through the DQS modifier (:483) with the smoothed rig skin (:1305, :1330); since 1.5.0 P0 turns the upper arms out 6° (:65-73) | review; reading |
-| 2 | body_gen.py:27 (docstring) | "body.glb (skinned, P0, proxies included)" | `body.glb` is in the bind pose: the export at :1374-1375 keeps the exporter's default `export_rest_position_armature = True`; an inspected file confirmed it | reading; Blender 5.0.1 exporter default; inspection |
-| 3 | [DEFORMATION.md](../character-system/DEFORMATION.md):21 | P0 is "arms straight down; `identity_asset.reference_pose`" | C10's P0 is `body_gen.reference_pose`, with the 6° turn, since 1.5.0 (body_gen.py:65-73, 876-877) | review; reading |
-| 4 | DEFORMATION.md:23 | walk: "the other extended 15°, the trailing knee bent 30°" | the code aims the right thigh 12° and the right shin 40° behind the vertical (body_gen.py:789-793) | reading |
-| 5 | DEFORMATION.md:26 | overhead: "both arms raised above the head" | only the right arm is raised; the left arm is down (body_gen.py:819-823) | reading |
-| 6 | DEFORMATION.md:30 | C10 records "the six worst edges" | C10 records four (`worstEdges`, body_gen.py:909); six is C4's `integrity()` (:733) | reading |
+| 1 | body_gen.py:1338-1341 (comment) | the P0 artefact comes from "linear blend skinning with the default weights" and "P0 aims the arms straight down" | P0 is posed through the DQS modifier (:483) with the smoothed rig skin (:1301, :1326); since 1.5.0 P0 turns the upper arms out 6° (:65-73) | review; reading |
+| 2 | body_gen.py:27 (docstring) | "body.glb (skinned, P0, proxies included)" | `body.glb` is in the bind pose: the export at :1370-1371 keeps the exporter's default `export_rest_position_armature = True`; an inspected file confirmed it | reading; Blender 5.0.1 exporter default; inspection |
+| 3 | [DEFORMATION.md](../character-system/DEFORMATION.md):21 | P0 is "arms straight down; `identity_asset.reference_pose`" | C10's P0 is `body_gen.reference_pose`, with the 6° turn, since 1.5.0 (body_gen.py:65-73, 872-873) | review; reading |
+| 4 | DEFORMATION.md:23 | walk: "the other extended 15°, the trailing knee bent 30°" | the code aims the right thigh 12° and the right shin 40° behind the vertical (body_gen.py:785-789) | reading |
+| 5 | DEFORMATION.md:26 | overhead: "both arms raised above the head" | only the right arm is raised; the left arm is down (body_gen.py:815-819) | reading |
+| 6 | DEFORMATION.md:30 | C10 records "the six worst edges" | C10 records four (`worstEdges`, body_gen.py:905); six is C4's `integrity()` (:733) | reading |
 | 7 | [C10_DEFORMATION_IMPROVEMENTS.md](../character-system/C10_DEFORMATION_IMPROVEMENTS.md):108-110 | the failures "come from linear blend skinning without volume correction" | C10 is measured with DQS (body_gen.py:483), as [STAGE3_DEPENDENCIES.md](../character-system/STAGE3_DEPENDENCIES.md):39-40 says | review; reading |
 | 8 | units.ts:8-9 | "+Y up … nothing inside FAE stores Z-up data" | the dressed export is Z up (export_dressed.py:146), the garment result is +Z up (run.ts:36, 193), and so is the deformation output | review; reading |
-| 9 | `result.json`, per pose (body_gen.py:909-913) | writes `worstEdges`, `foldedAt`, `intersectionsAt` | nothing in `src` or `tests` reads them; `PoseDeformation` (generation.ts:358-366) declares `foldedAt` and `intersectionsAt` but not `worstEdges`; the Part III mirror does not read them either | review; grep |
-| 10 | body_gen.py:1322 | C10 labels are the argmax of the published weights | the body is deformed with the smoothed rig skin; 126 vertices are labelled differently from the skin that moves them (section 1). Labels choose the folded-face rotation and the region and bone attribution; the intersection total and the edge extremes do not use them. Kept because C10 must not change | review; rig export |
+| 9 | `result.json`, per pose (body_gen.py:905-909) | writes `worstEdges`, `foldedAt`, `intersectionsAt` | nothing in `src` or `tests` reads them; `PoseDeformation` (generation.ts:358-366) declares `foldedAt` and `intersectionsAt` but not `worstEdges`; the Part III mirror does not read them either | review; grep |
+| 10 | body_gen.py:1318 | C10 labels are the argmax of the published weights | the body is deformed with the smoothed rig skin; 126 vertices are labelled differently from the skin that moves them (section 1). Labels choose the folded-face rotation and the region and bone attribution; the intersection total and the edge extremes do not use them. Kept because C10 must not change | review; rig export |
 | 11 | appearance_gen.py:522-542 | rigid parts `Eq_*` do not set preserve volume | not a defect: each part has one vertex group at weight 1.0, so the setting has no effect. Listed because an audit note flagged it | review; reading |
 | 12 | generation.ts:13 (header) | "One exists: `mh-skeletal@1.1.1`" | the provider version is 1.5.0 (generation.ts:40; body_gen.py:55) | reading |
 | 13 | [BLENDER_GENERATION_PIPELINE.md](../character-system/BLENDER_GENERATION_PIPELINE.md):23 | the cache skips "when `report.json` has the same request hash …" | the code reads `result.json` (body-generation.ts:87-93) | review; reading |

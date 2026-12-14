@@ -237,7 +237,7 @@ export function trianglePenetrationDepth(X: ArrayLike<number>, a: readonly numbe
   return best === Infinity ? 0 : best;
 }
 
-function faceNormals(X: ArrayLike<number>, tris: Int32Array, unit: boolean): Float64Array {
+export function faceNormals(X: ArrayLike<number>, tris: Int32Array, unit: boolean): Float64Array {
   const nt = tris.length / 3;
   const out = new Float64Array(nt * 3);
   for (let t = 0; t < nt; t++) {

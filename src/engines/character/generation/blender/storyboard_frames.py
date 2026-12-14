@@ -27,24 +27,11 @@ from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from staging import bounds as character_bounds  # noqa: E402
 
 
 def log(*a):
     print('FAE_STORYBOARD', *a, flush=True)
-
-
-def character_bounds(meshes):
-    dg = bpy.context.evaluated_depsgraph_get()
-    lo, hi = Vector((1e9,) * 3), Vector((-1e9,) * 3)
-    for o in meshes:
-        e = o.evaluated_get(dg)
-        m = e.to_mesh()
-        for v in m.vertices:
-            p = e.matrix_world @ v.co
-            lo = Vector(map(min, lo, p))
-            hi = Vector(map(max, hi, p))
-        e.to_mesh_clear()
-    return lo, hi
 
 
 def plain(name, inputs):

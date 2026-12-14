@@ -10,19 +10,11 @@
  *    drifts from the library). Python never keeps its own copy of an identity.
  */
 import crypto from 'node:crypto';
+import { stableJson } from '../../core/generation/artifact.js';
 import { characters, type CharacterDef } from './characters.js';
 
-/** JSON with object keys sorted at every level (stable across key order). */
-export function stableJson(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stableJson).join(',')}]`;
-  if (v && typeof v === 'object')
-    return `{${Object.keys(v as Record<string, unknown>)
-      .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${stableJson((v as Record<string, unknown>)[k])}`)
-      .join(',')}}`;
-  return JSON.stringify(v);
-}
+/** JSON with object keys sorted at every level (stable across key order; core/generation/artifact.ts). */
+export { stableJson };
 
 export function identityHash(def: CharacterDef): string {
   return crypto.createHash('sha256').update(stableJson(def)).digest('hex').slice(0, 16);

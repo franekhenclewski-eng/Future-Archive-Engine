@@ -21,7 +21,8 @@
  */
 import type { ImageLike } from './color-metrics.js';
 
-const lumaPlane = (img: ImageLike): Float32Array => {
+/** Rec. 709 luma of each pixel (0–255). */
+export const lumaPlane = (img: ImageLike): Float32Array => {
   const n = img.width * img.height;
   const out = new Float32Array(n);
   for (let i = 0, j = 0; i < n; i++, j += 3) out[i] = 0.2126 * img.data[j] + 0.7152 * img.data[j + 1] + 0.0722 * img.data[j + 2];

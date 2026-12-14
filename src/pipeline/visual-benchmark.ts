@@ -38,9 +38,10 @@ export interface VisualBenchmarkReport {
   reference?: { dir: string; comparisons: cs.visualBenchmark.ShotComparison[] };
 }
 
-async function shotStats(file: string, name: string): Promise<Stats> {
-  const img = await readRgb(file, { width: THUMB[0], height: THUMB[1] });
-  const n = THUMB[0] * THUMB[1];
+/** Mean colour and a luma thumbnail of a shot (`thumbSize`: the benchmark's 40×60 unless given). */
+export async function shotStats(file: string, name: string, thumbSize: [number, number] = THUMB): Promise<Stats> {
+  const img = await readRgb(file, { width: thumbSize[0], height: thumbSize[1] });
+  const n = thumbSize[0] * thumbSize[1];
   const mean: [number, number, number] = [0, 0, 0];
   const thumb: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -50,7 +51,7 @@ async function shotStats(file: string, name: string): Promise<Stats> {
     mean[2] += b / n;
     thumb.push(Math.round((0.2126 * r + 0.7152 * g + 0.0722 * b) * 1000) / 1000);
   }
-  return { name, mean: mean.map((v) => Math.round(v * 1000) / 1000) as [number, number, number], thumb, thumbSize: THUMB };
+  return { name, mean: mean.map((v) => Math.round(v * 1000) / 1000) as [number, number, number], thumb, thumbSize };
 }
 
 /** A labelled grid of every shot (9 per row unless `perRow` is given). */

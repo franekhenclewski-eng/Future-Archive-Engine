@@ -279,7 +279,7 @@ add-on shipped with Blender 5.0.1 (`io_scene_gltf2`), which is not part of this 
 - **In productions with a generated body (`cast[].body`), both renderers draw the Suit, never the generated skin.**
   The deformation output is keyed to the body's 13,380 vertices. The Suit's vertices are not the body's (one applied
   subdivision). How a body correction would reach the Suit is neither designed nor tested.
-- `body.glb`, written by `body_gen.py:1374-1375`, is not read by production rendering. In the source tree it is read
+- `body.glb`, written by `body_gen.py:1370-1371`, is not read by production rendering. In the source tree it is read
   by the Part I physics character slice (`src/engines/physics/character-run.ts`) and by the exchange test when no
   `body.blend` exists (`src/pipeline/exchange.ts`).
 - Three.js can skin with dual quaternions over the same 4 influences (decision D3), off by default:
@@ -356,7 +356,7 @@ add-on shipped with Blender 5.0.1 (`io_scene_gltf2`), which is not part of this 
   (COMPATIBILITY_MATRIX.md, lines 68 and 107).
 - The exporter writes shape keys and their normals by default (`export_morph`, `export_morph_normal`,
   `__init__.py:908-918`). Every glTF export call in the source tree sets `export_apply=True`, among them the identity
-  asset (`identity_asset.py:201`), the body generator (`body_gen.py:1374`) and the appearance generator
+  asset (`identity_asset.py:201`), the body generator (`body_gen.py:1370`) and the appearance generator
   (`appearance_gen.py:1363`). The one exception is the exchange test, which exports with `export_apply=False` and
   `export_morph=True` (`exchange_test.py:229`). The option's own description warns that applying modifiers "prevents
   exporting shape keys" (`__init__.py:648-652`). With skins on, the exporter switches the Armature modifiers off for
@@ -395,7 +395,7 @@ The repository uses several conventions, and some of its own statements disagree
 | file | joints exported in | evidence |
 | --- | --- | --- |
 | identity asset `model.glb` | P0 as `identity_asset.reference_pose` sets it (arms straight down), then grounded | `identity_asset.py:172-173`; `export_rest_position_armature=False` (`:202`). Investigation: left upper arm, forearm and wrist all at x = 0.227 m |
-| `body.glb` | the rest (bind) pose | `body_gen.py:1374-1375` leaves `export_rest_position_armature` at its default, `True` (`__init__.py:871-878`). Investigation: joint world matrix × inverse bind matrix is the identity within 0.07°; wrist x 0.471 m against shoulder 0.182 m on a generator-1.3.0 `body.glb` |
+| `body.glb` | the rest (bind) pose | `body_gen.py:1370-1371` leaves `export_rest_position_armature` at its default, `True` (`__init__.py:871-878`). Investigation: joint world matrix × inverse bind matrix is the identity within 0.07°; wrist x 0.471 m against shoulder 0.182 m on a generator-1.3.0 `body.glb` |
 
 - The docstring at `body_gen.py:27` says "body.glb (skinned, P0, …)". The export call and the measured file say rest
   pose.
@@ -407,11 +407,11 @@ The repository uses several conventions, and some of its own statements disagree
 ### Precision
 
 - The generator computes in numpy float64. The Blender mesh stores float32, and body_gen checks the bind-pose mesh
-  against the numpy skin with an absolute tolerance of 1e-6 (`body_gen.py:1353-1357`).
+  against the numpy skin with an absolute tolerance of 1e-6 (`body_gen.py:1349-1353`).
 - The engine computes in float64, writes float64 and hashes float64 bit patterns with no rounding.
 - glTF stores positions and weights as float32. The garment conversion layer emits `Float32Array`s
   (`convert.ts`).
-- Other rounding in use: body_gen's geometry hash rounds to 1e-5 m (`geometry_hash`, `body_gen.py:922`); the dressed export rounds
+- Other rounding in use: body_gen's geometry hash rounds to 1e-5 m (`geometry_hash`, `body_gen.py:918`); the dressed export rounds
   positions to 0.01 mm (`export_dressed.py:16-17` docstring, `:82-83` code); the exchange tolerance for positions is
   0.01 mm (`EXCHANGE_TOLERANCE`, `src/engines/character/system/exchange.ts`).
 - A hash of float64 bit patterns does not survive a float32 delivery. A renderer-side fingerprint rule has not been

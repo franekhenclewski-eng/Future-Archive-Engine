@@ -65,6 +65,7 @@
  * pairs than 2.0.0 on every track and adds `sit` folds in the C10 mirror, so it is not a candidate default.
  */
 import { selfIntersectingPairs } from '../tri-intersect.js';
+import { faceNormals } from './contact2.js';
 import { partOfBone, type BodyPart, type MeshTopology } from '../topology.js';
 import type { SkinWeights } from '../skinning.js';
 
@@ -300,35 +301,6 @@ function onsetRamp(x: number, w: number): number {
   if (x <= -h) return 0;
   if (x >= h) return x;
   return ((x + h) * (x + h)) / (2 * w);
-}
-
-function faceNormals(X: ArrayLike<number>, tris: Int32Array, unit: boolean): Float64Array {
-  const nt = tris.length / 3;
-  const out = new Float64Array(nt * 3);
-  for (let t = 0; t < nt; t++) {
-    const a = tris[t * 3] * 3,
-      b = tris[t * 3 + 1] * 3,
-      c = tris[t * 3 + 2] * 3;
-    const ux = X[b] - X[a],
-      uy = X[b + 1] - X[a + 1],
-      uz = X[b + 2] - X[a + 2];
-    const vx = X[c] - X[a],
-      vy = X[c + 1] - X[a + 1],
-      vz = X[c + 2] - X[a + 2];
-    let nx = uy * vz - uz * vy,
-      ny = uz * vx - ux * vz,
-      nz = ux * vy - uy * vx;
-    if (unit) {
-      const l = Math.hypot(nx, ny, nz) || 1;
-      nx /= l;
-      ny /= l;
-      nz /= l;
-    }
-    out[t * 3] = nx;
-    out[t * 3 + 1] = ny;
-    out[t * 3 + 2] = nz;
-  }
-  return out;
 }
 
 /** Area-weighted vertex normals (unit). */

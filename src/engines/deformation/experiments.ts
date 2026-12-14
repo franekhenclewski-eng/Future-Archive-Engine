@@ -4,6 +4,7 @@
  * recorded under docs/deformation/benchmarks/. Measures are the C10 mirror (c10-mirror.ts) against the reference body
  * as Blender deformed it (DQS, the production C10 reference), so every number is comparable with the C10 gate.
  */
+import { prng as seededRandom, qMul as mulQ } from '../../core/math.js';
 import { measureC10Pose, c10Topology, type C10PoseMeasure, type C10Topology } from './c10-mirror.js';
 import { DEFAULT_CORRECTIVES, deformationConfig, deformPose, prepareBody, skinPose, type DeformationBody, type PreparedBody } from './deform.js';
 import { basisRotation, localBases, poseFromBases, quatExp, quatLog, restBases } from './fk.js';
@@ -225,27 +226,10 @@ export function interpolatePose(rig: SkinRig, a: ArrayLike<number>, b: ArrayLike
   return poseFromBases(rig, out);
 }
 
-function mulQ(a: Quat, b: Quat): Quat {
-  return [
-    a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
-    a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
-    a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
-    a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
-  ];
-}
 const conjQ = (q: Quat): Quat => [q[0], -q[1], -q[2], -q[3]];
 
-/** Mulberry32: a small seeded generator, so a "random" pose sequence is the same on every run with the same seed. */
-export function seededRandom(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** Mulberry32 (core/math.ts `prng`): a small seeded generator, so a "random" pose sequence is the same on every run with the same seed. */
+export { seededRandom };
 
 /**
  * The three keyframes of the seeded random sequence of {@link temporalSequence}: each a blend of two C10 poses picked,
