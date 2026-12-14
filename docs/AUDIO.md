@@ -111,7 +111,9 @@ decide production readiness.
 | `external` | external | stub | Throws unless `FAE_TTS_APPROVED=1` **and** a key are set. Implement only after the user approves a provider and its cost. |
 
 Local models are downloaded once into `assets/cache/hf` (not committed) with `npm run fae -- models fetch`
-(~620 MB). `models status` shows what is cached.
+(~620 MB), from pinned Hugging Face commits with every file SHA-256 verified on download and again before each model
+load ([engines/models.md](engines/models.md)). `models status` shows what is cached (sizes only); `models verify`
+re-hashes it.
 
 | Model | Repository | Licence | Size | Purpose |
 |---|---|---|---|---|

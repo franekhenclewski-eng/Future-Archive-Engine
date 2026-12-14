@@ -70,7 +70,10 @@ Production
 
 Models (free, local, CPU)
   models status                                         which local models are cached (Kokoro TTS, Whisper ASR)
-  models fetch                                          download them once into assets/cache/hf (~620 MB)
+  models fetch                                          download them once into assets/cache/hf (~620 MB) from pinned
+                                                        commits, each file SHA-256 verified; re-hashes files present
+  models verify                                         re-hash the cached files against their pins (no download;
+                                                        exit 1 on a missing or different file)
   voices                                                list the curated neural narration voices
 
 Engines & configuration
@@ -556,22 +559,24 @@ async function main() {
     case 'models': {
       const { MODELS, modelCached, modelCacheDir } = await import('../integrations/models/index.js');
       if (positional[0] === 'fetch') {
-        const { configureTransformers } = await import('../integrations/models/index.js');
+        const { fetchModel } = await import('../integrations/models/index.js');
         for (const m of Object.values(MODELS)) {
-          if (modelCached(m)) {
-            console.log(`✓ ${m.id} cached`);
-            continue;
-          }
-          console.log(`· downloading ${m.repo} (~${m.approxMB} MB, ${m.licence})`);
-          await configureTransformers(m);
-          if (m.id === 'kokoro') await (await import('../engines/audio/index.js')).warmKokoro();
-          else await (await import('../integrations/models/index.js')).transcribe(new Float32Array(16000));
-          console.log(modelCached(m) ? `✓ ${m.id} cached` : `✗ ${m.id} download incomplete`);
+          if (!modelCached(m)) console.log(`· ${m.id}: ${m.repo} @ ${m.revision} (~${m.approxMB} MB, ${m.licence})`);
+          const r = await fetchModel(m, { log: (l) => console.log(l) });
+          console.log(`✓ ${m.id} cached, ${m.files.length} files match their SHA-256 pins @ ${m.revision.slice(0, 12)}${r.downloaded.length ? ` (${r.downloaded.length} downloaded)` : ''}`);
+        }
+      } else if (positional[0] === 'verify') {
+        const { verifyModel } = await import('../integrations/models/index.js');
+        for (const m of Object.values(MODELS)) {
+          const problems = await verifyModel(m);
+          console.log(problems.length ? `✗ ${m.id} ${m.repo} @ ${m.revision.slice(0, 12)}:` : `✓ ${m.id} ${m.files.length} files match their SHA-256 pins @ ${m.revision.slice(0, 12)}`);
+          for (const p of problems) console.log(`    ${p}`);
+          if (problems.length) process.exitCode = 1;
         }
       } else if (!positional[0] || positional[0] === 'status') {
         console.log(`cache: ${modelCacheDir()}`);
-        for (const m of Object.values(MODELS)) console.log(`${modelCached(m) ? '✓' : '✗'} ${m.id.padEnd(8)} ${m.repo} — ${m.purpose}; ${m.licence}`);
-      } else throw new Error('usage: models status|fetch');
+        for (const m of Object.values(MODELS)) console.log(`${modelCached(m) ? '✓' : '✗'} ${m.id.padEnd(8)} ${m.repo} @ ${m.revision.slice(0, 12)} — ${m.purpose}; ${m.licence}`);
+      } else throw new Error('usage: models status|fetch|verify');
       return;
     }
 
