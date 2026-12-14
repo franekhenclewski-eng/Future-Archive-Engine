@@ -112,6 +112,15 @@ describe('production run lifecycle', () => {
     expect(fs.existsSync(lockFile())).toBe(false);
   });
 
+  it('takes over the run lock of an ended run even beside the marker of a breaker that ended, never naming it in progress', async () => {
+    fs.mkdirSync(outDir(ID).base, { recursive: true });
+    const stale = owner(deadProcess());
+    fs.writeFileSync(lockFile(), JSON.stringify(stale));
+    fs.writeFileSync(`${lockFile()}.break-${stale.token}`, JSON.stringify(owner(deadProcess())));
+    expect((await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() })).status).toBe('stopped');
+    expect(fs.readdirSync(outDir(ID).base).filter((f) => f.startsWith(DIR_LOCK_FILE))).toEqual([]);
+  });
+
   it('records earlier runs whose process is gone as interrupted when a new run starts, never a live one', async () => {
     const dead = owner(deadProcess());
     const live = owner();
@@ -200,6 +209,49 @@ describe('production run lifecycle', () => {
         expect(r.out[0]).toBe(`interrupted by ${r.sig}`);
         expect(r.out[1]).toMatch(/^the process exited \(code 1(30|43)\) before the run finished$/); // a no-op for the runner: already interrupted
       }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('still runs the exit handlers that stop child processes when recording the interrupted run fails', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-run-signal-'));
+    try {
+      const script = path.join(dir, 'child.mts');
+      const runner = pathToFileURL(path.join(import.meta.dirname, '..', 'src', 'pipeline', 'runner.ts')).href;
+      fs.writeFileSync(
+        script,
+        [
+          `import fs from 'node:fs';`,
+          `import { onInterruption } from ${JSON.stringify(runner)};`,
+          `const [how, cleaned] = process.argv.slice(2);`,
+          // like Playwright's and a Blender run's exit handlers, which stop Chromium and Blender
+          `process.on('exit', () => fs.writeFileSync(cleaned, 'stopped'));`,
+          // production.json cannot be written (a full disk, say)
+          `onInterruption(() => { throw new Error('ENOSPC: no space left on device'); });`,
+          `console.log('ready');`,
+          // a signal, or another way out of the process while the run is in progress
+          `if (how === 'exit') setTimeout(() => process.exit(3), 10); else setInterval(() => undefined, 1000);`,
+        ].join('\n'),
+      );
+      const tsx = path.join(import.meta.dirname, '..', 'node_modules', '.bin', 'tsx');
+      const results = await Promise.all(
+        (['SIGTERM', 'exit'] as const).map(async (how) => {
+          const cleaned = path.join(dir, `${how}.cleaned`);
+          const child = spawn(tsx, [script, how, cleaned], { stdio: ['ignore', 'pipe', 'pipe'] });
+          let stderr = '';
+          child.stderr.on('data', (d: Buffer) => (stderr += d.toString()));
+          const code = new Promise<number | null>((resolve) => child.on('exit', resolve));
+          const ready = await Promise.race([new Promise<boolean>((resolve) => child.stdout.on('data', (d: Buffer) => d.toString().includes('ready') && resolve(true))), code.then(() => false)]);
+          if (ready && how === 'SIGTERM') child.kill(how);
+          return { how, code: await code, cleaned: fs.existsSync(cleaned), stderr };
+        }),
+      );
+      expect(results).toMatchObject([
+        { how: 'SIGTERM', code: 143, cleaned: true },
+        { how: 'exit', code: 3, cleaned: true },
+      ]);
+      for (const r of results) expect(r.stderr).toContain('could not record the interrupted run: ENOSPC');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

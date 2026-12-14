@@ -128,17 +128,26 @@ const RUN_LOCK_UNREADABLE_WAIT_MS = 60_000;
  * Until the returned function is called, SIGINT or SIGTERM first calls `interrupted` (which records the run, synchronously)
  * and then ends the process (exit code 130 or 143); any other exit of the process calls `interrupted` too. It runs before
  * any other handler of the signal (Playwright's, a Blender run's); process.exit still runs their exit handlers, which stop
- * Chromium and Blender.
+ * Chromium and Blender. A failure of `interrupted` is reported on stderr and never thrown: an exit handler that throws
+ * would skip the exit handlers after it, and leave Chromium or Blender running.
  */
 export function onInterruption(interrupted: (reason: string) => void): () => void {
-  const onSignal = (sig: NodeJS.Signals) => {
+  const record = (reason: string) => {
     try {
-      interrupted(`interrupted by ${sig}`);
-    } finally {
-      process.exit(sig === 'SIGINT' ? 130 : 143);
+      interrupted(reason);
+    } catch (e) {
+      try {
+        fs.writeSync(2, `could not record the interrupted run: ${(e as Error).message}\n`);
+      } catch {
+        // nowhere left to say it
+      }
     }
   };
-  const onExit = (code: number) => interrupted(`the process exited (code ${code}) before the run finished`);
+  const onSignal = (sig: NodeJS.Signals) => {
+    record(`interrupted by ${sig}`);
+    process.exit(sig === 'SIGINT' ? 130 : 143);
+  };
+  const onExit = (code: number) => record(`the process exited (code ${code}) before the run finished`);
   process.prependListener('SIGINT', onSignal);
   process.prependListener('SIGTERM', onSignal);
   process.prependListener('exit', onExit);

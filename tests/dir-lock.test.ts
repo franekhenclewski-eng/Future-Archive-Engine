@@ -88,6 +88,35 @@ describe('directory lock', () => {
     }
   });
 
+  it('tells onWait only of a holder that has not ended: a lock being taken over is retried, its new holder is told', async () => {
+    // a stale lock, and beside it the marker of a breaker that ended in the middle: the first try only takes the marker
+    // away, the next one takes the lock over; nothing is waited for
+    const dir = tmp();
+    const stale = owner(deadHolder());
+    lockWith(dir, stale);
+    lockWith(dir, owner(deadHolder()), `${DIR_LOCK_FILE}.break-${stale.token}`);
+    const waits: Array<string | undefined> = [];
+    expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 1000, onWait: (h) => waits.push(h?.token) })).toBe('ran');
+    expect(waits).toEqual([]);
+    // another breaker, still running, is taking the stale lock over: the run told is the one that then holds the lock
+    lockWith(dir, stale);
+    const marker = path.join(dir, `${DIR_LOCK_FILE}.break-${stale.token}`);
+    lockWith(dir, owner(), path.basename(marker));
+    let ran = false;
+    const run = withDirLock(dir, async () => (ran = true), { pollMs: 10, onWait: (h) => waits.push(h?.token) });
+    await sleep(60);
+    expect(waits).toEqual([]);
+    const taker = owner();
+    lockWith(dir, taker);
+    fs.rmSync(marker);
+    for (let i = 0; i < 300 && !waits.length; i++) await sleep(10);
+    expect(waits).toEqual([taker.token]);
+    expect(ran).toBe(false);
+    fs.rmSync(lockFile(dir));
+    await run;
+    expect(ran).toBe(true);
+  });
+
   it.runIf(LINUX)('tells a reused pid by its start time, and does not judge a pid of another PID namespace', () => {
     // the parent process runs: with its own start time it holds the lock, with another one its pid was reused
     expect(staleDirLock(owner())).toBe(false);

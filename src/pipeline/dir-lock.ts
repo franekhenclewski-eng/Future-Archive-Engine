@@ -303,9 +303,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Run `run` while this process holds the lock on `dir` (which must exist), waiting for another holder to finish: every
- * `pollMs`, for at most `maxWaitMs`, then failing with the lock's holder named. `onWait` hears once that the run waits
- * (an error it throws ends the wait, and withDirLock, with that error). `run` gets the lock's owner, as written in the
- * lock. The lock is removed afterwards only if it is still this run's.
+ * `pollMs`, for at most `maxWaitMs`, then failing with the lock's holder named. `onWait` hears once that the run waits,
+ * for a holder that has not ended (undefined: a lock it cannot read); an error it throws ends the wait, and withDirLock,
+ * with that error. `run` gets the lock's owner, as written in the lock. The lock is removed afterwards only if it is
+ * still this run's.
  */
 export async function withDirLock<T>(
   dir: string,
@@ -330,8 +331,12 @@ export async function withDirLock<T>(
       const who = holder ? `pid ${holder.pid} on ${holder.host} since ${holder.since}` : 'an unreadable holder';
       throw new Error(`${dir}: locked by ${who} for over ${maxWaitMs} ms; remove ${file} (and ${file}.break-*) if that run has ended`);
     }
-    if (!told) opts.onWait?.(holder);
-    told = true;
+    // a holder that has ended is not waited for, even when this try could not take its lock over (another breaker is
+    // at it, or one that ended left its marker, just taken away): the next try takes the lock or meets the run that did
+    if (!told && !ended) {
+      told = true;
+      opts.onWait?.(holder);
+    }
     await sleep(pollMs);
   }
   try {
