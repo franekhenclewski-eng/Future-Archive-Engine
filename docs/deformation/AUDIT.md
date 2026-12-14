@@ -209,7 +209,7 @@ opt-in DQS 1.01–1.31 / 10.8–16.7. The maximum stays because 4 influences are
 | reference body: the shaped base (targets and stature) with no per-segment proportioning, `sk.deform(B0, {}, {})` | body_gen.py:1313 |
 | reference rig and body: the same rig skin, the same DQS modifier | body_gen.py:1314 |
 | C10 labels | body_gen.py:1318 |
-| measure the reference, then the generated body | `deformation()`, body_gen.py:839-913; called at :1323 and :1335 |
+| measure the reference, then the generated body | `deformation()`, body_gen.py:839-913; called at :1319 and :1331 |
 | stored | `result.json` `deformation.{generated, reference}` |
 | judged | `c10Checks()`, generation.ts:442-476; tolerance `DEFORMATION_TOLERANCE = { edge: 0.15 }`, :378; called by `judge()`, body-generation.ts:57-60 |
 | enforced | `character generate` exits 1 on a C10 failure (`src/cli/character.ts`, :305); a production only warns ("reported, not refused", `src/pipeline/generated-bodies.ts`, :36) |
@@ -243,8 +243,8 @@ Each body is compared with its **own** bind pose; then the generated body's numb
 | `edgeMin` | smallest ratio posed length ÷ bind length over every edge of the body | generated ≥ reference × 0.85 |
 | `edgeMax` | largest such ratio | generated ≤ reference × 1.15 |
 
-Sources: body_gen.py:843-844 (bind lengths), 850-856 (normals), 858-860 (pairs), 862-863 (bind normals and pairs),
-882-894 (per pose); generation.ts:452-473 (rules).
+Sources: body_gen.py:843-844 (bind lengths), 846-852 (normals), 854-856 (pairs), 858-859 (bind normals and pairs),
+878-890 (per pose); generation.ts:452-473 (rules).
 
 - **Only counts are compared,** not which pairs or faces. Pairs present in the bind pose and pairs removed by the pose
   are ignored; bind-pose pairs are C4's subject.
@@ -396,8 +396,8 @@ review or by reading the file and line given, in the current file.
 
 | # | where | what it says or does | what is true | checked |
 | --- | --- | --- | --- | --- |
-| 1 | body_gen.py:1338-1341 (comment) | the P0 artefact comes from "linear blend skinning with the default weights" and "P0 aims the arms straight down" | P0 is posed through the DQS modifier (:483) with the smoothed rig skin (:1305, :1330); since 1.5.0 P0 turns the upper arms out 6° (:65-73) | review; reading |
-| 2 | body_gen.py:27 (docstring) | "body.glb (skinned, P0, proxies included)" | `body.glb` is in the bind pose: the export at :1374-1375 keeps the exporter's default `export_rest_position_armature = True`; an inspected file confirmed it | reading; Blender 5.0.1 exporter default; inspection |
+| 1 | body_gen.py:1338-1341 (comment) | the P0 artefact comes from "linear blend skinning with the default weights" and "P0 aims the arms straight down" | P0 is posed through the DQS modifier (:483) with the smoothed rig skin (:1301, :1326); since 1.5.0 P0 turns the upper arms out 6° (:65-73) | review; reading |
+| 2 | body_gen.py:27 (docstring) | "body.glb (skinned, P0, proxies included)" | `body.glb` is in the bind pose: the export at :1370-1371 keeps the exporter's default `export_rest_position_armature = True`; an inspected file confirmed it | reading; Blender 5.0.1 exporter default; inspection |
 | 3 | [DEFORMATION.md](../character-system/DEFORMATION.md):21 | P0 is "arms straight down; `identity_asset.reference_pose`" | C10's P0 is `body_gen.reference_pose`, with the 6° turn, since 1.5.0 (body_gen.py:65-73, 872-873) | review; reading |
 | 4 | DEFORMATION.md:23 | walk: "the other extended 15°, the trailing knee bent 30°" | the code aims the right thigh 12° and the right shin 40° behind the vertical (body_gen.py:785-789) | reading |
 | 5 | DEFORMATION.md:26 | overhead: "both arms raised above the head" | only the right arm is raised; the left arm is down (body_gen.py:815-819) | reading |
