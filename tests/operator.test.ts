@@ -25,3 +25,11 @@ describe('operator recorded with approvals', () => {
     expect(readers).toEqual([]);
   });
 });
+
+describe('operator name edge cases', () => {
+  it('an empty or blank FAE_OPERATOR records "operator", not an empty name; surrounding spaces are dropped', () => {
+    expect(operatorName({ FAE_OPERATOR: '' })).toBe('operator');
+    expect(operatorName({ FAE_OPERATOR: '  \t' })).toBe('operator');
+    expect(operatorName({ FAE_OPERATOR: ' archive-desk ' })).toBe('archive-desk');
+  });
+});

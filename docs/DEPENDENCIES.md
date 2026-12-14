@@ -69,30 +69,43 @@ Policy:
 
 ## What `npm run deps:report -- --check` verifies, and what it does not
 
-It reads only `package.json`, `package-lock.json` and this file, offline; the rules are in
+It reads only `package.json`, `package-lock.json` and this file, offline, and needs no `node_modules`: CI runs it
+before `npm ci`, so a lock that breaks a rule fails before any install script runs. The rules are in
 `scripts/lib/deps-checks.mjs` and tested in `tests/deps-report.test.ts`. It fails when:
 - a locked package's `license` does not satisfy the licence allow-list. The field is read as an SPDX expression:
   parentheses group, `AND` binds tighter than `OR`, an `OR` needs one allowed branch and an `AND` every part (so
   `GPL-3.0-only AND (MIT OR Apache-2.0)` fails); `<id> WITH <exception>` counts only if that whole term is on the
-  list; anything that does not parse fails (a missing licence, `SEE LICENSE IN …`, lower-case operators);
-- an entry other than the root and links has no `integrity`, or one that is not `sha512-…`;
-- a `resolved` is outside `https://registry.npmjs.org/` or is not the registry tarball of the entry's own package and
-  version, or an entry other than a link has none. Git, tarball-URL, `file:` and linked (workspace) packages
-  therefore fail;
-- an entry with `hasInstallScript` is not on the install-script allow-list (`INSTALL_SCRIPTS`: `esbuild`, `fsevents`,
-  `onnxruntime-node`, `protobufjs`), by the package's real name (an npm alias's `name`). The generated table at the
-  end lists the packages in the lock that have one;
+  list; anything that does not parse fails (a missing licence, `SEE LICENSE IN …`, lower-case operators).
+  Identifiers match in any case (`mit` is MIT, as SPDX says); deprecated identifiers and the `+` suffix are not
+  mapped to current ones, so `LGPL-3.0+` fails unless listed as written;
+- the lock is not `lockfileVersion` 2 or 3 (for an older or missing version npm does not go by the
+  `hasInstallScript` flags: it reads every installed package's own scripts and runs them);
+- an entry is a link (`link`: a workspace or a local folder). Nothing here is installed from outside the registry;
+- an entry's key is not a `node_modules/…` path of package names, its `name` (an npm alias) is not a package name,
+  or its `version` is not an exact semver version. The registry URL below is built from them, so this keeps `.`
+  and `..` segments out of it;
+- an entry has no `integrity`, or one that is not a single complete `sha512-…` hash;
+- an entry has no `resolved`, or one that is not exactly the `https://registry.npmjs.org/` tarball of its own package
+  and version. Git, tarball-URL and `file:` packages therefore fail, and so do locks written with
+  `omit-lockfile-registry-resolved`. One exception, as npm writes them: a bundled dependency (`inBundle`) of a
+  package that declares `bundleDependencies` may have neither `integrity` nor `resolved`, since its code comes in
+  that package's tarball; whatever it does carry is checked;
+- an entry with `hasInstallScript` (bundled ones included) is not on the install-script allow-list
+  (`INSTALL_SCRIPTS`: `esbuild`, `fsevents`, `onnxruntime-node`, `protobufjs`), by the package's real name (an npm
+  alias's `name`). The generated table at the end lists the packages in the lock that have one;
 - the generated part of this file is out of date.
 
 It does not check:
 - known vulnerabilities: `npm audit` (CI, and upgrade procedure step 3);
 - registry signatures and provenance: `npm audit signatures` (CI, and step 3);
-- that a downloaded tarball matches its `integrity`: `npm ci` does that when it installs;
+- that a downloaded tarball matches its `integrity`: `npm ci` does that when it installs. A bundled dependency is
+  covered only by the integrity of the package that bundles it;
 - that a declared licence is true, that a package ships its licence or notice text, or that it bundles code under
   another licence (the compiled eSpeak NG, GPL-3.0, inside `phonemizer`:
   [CROSS_STAGE_DEPENDENCIES.md](resources/CROSS_STAGE_DEPENDENCIES.md));
-- what an install script does: it trusts the `hasInstallScript` flag npm writes into the lock and does not open the
-  packages, so review lockfile diffs;
+- what an install script does, or whether a package has one: it trusts the `hasInstallScript` flag npm writes into
+  the lock and does not open the packages. npm also builds a package that ships a `binding.gyp` with node-gyp
+  without that flag. Review lockfile diffs;
 - models, fonts and other files that are not npm packages (below).
 
 Models and fonts are not npm packages:

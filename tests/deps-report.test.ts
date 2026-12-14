@@ -110,9 +110,9 @@ describe('package-lock.json rules', () => {
     expect(lockfileProblems(lock({ 'node_modules/zod': entry('zod', '4.6.7', { resolved: registryTarball('zod', '3.0.0') }) }))).toHaveLength(1);
   });
 
-  it('local packages fail: the link points outside the registry and its target has no integrity or resolved', () => {
+  it('local packages fail: the link is refused, and so is its target outside node_modules', () => {
     const p = lockfileProblems(lock({ 'node_modules/local': { resolved: 'packages/local', link: true }, 'packages/local': { version: '1.0.0', license: 'MIT' } }));
-    expect(p).toEqual([`node_modules/local: resolved outside ${NPM_REGISTRY} (packages/local)`, 'packages/local: integrity is not sha512 (missing)', 'packages/local: no resolved URL']);
+    expect(p).toEqual(['node_modules/local: a link (workspace or local folder), not a registry package', 'packages/local: not a node_modules path of package names']);
   });
 
   it('an install script needs its package on the allow-list, by the real package name', () => {
@@ -137,5 +137,107 @@ describe('package-lock.json rules', () => {
   it('the repository lockfile passes, and so does the whole check', () => {
     expect(lockfileProblems(JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')))).toEqual([]);
     expect(() => execFileSync('node', ['scripts/deps-report.mjs', '--check'], { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' })).not.toThrow();
+  });
+});
+
+// Review of the ported gate: inputs that got a wrong verdict before. Each case is what a hand-edited or
+// unusual-but-legitimate package-lock.json can contain.
+describe('dependency gate: adversarial review', () => {
+  it('licence identifiers match case-insensitively, operators only in upper case (SPDX 2.3 annex D)', () => {
+    expect(licenceAllowed('mit')).toBe(true);
+    expect(licenceAllowed('mit AND apache-2.0')).toBe(true);
+    expect(licenceAllowed('apache-2.0 WITH llvm-exception', new Set(['Apache-2.0 WITH LLVM-exception']))).toBe(true);
+    expect(licenceAllowed('MIT or ISC')).toBe(false);
+    expect(licenceAllowed('Apache-2.0 with LLVM-exception', new Set(['Apache-2.0 WITH LLVM-exception']))).toBe(false);
+    // deprecated ids and the "+" suffix are not mapped to current ids: refused unless listed
+    expect(licenceAllowed('LGPL-3.0+')).toBe(false);
+    expect(licenceAllowed('BSD-2-Clause-FreeBSD')).toBe(false);
+  });
+
+  it('a lock that npm would read as lockfileVersion 1 fails: npm then runs every package install script', () => {
+    for (const lockfileVersion of [1, undefined, '3', 4]) {
+      expect(lockfileProblems({ ...lock({ 'node_modules/zod': entry('zod', '4.6.7') }), lockfileVersion }), String(lockfileVersion)).toEqual([
+        `package-lock.json: lockfileVersion ${lockfileVersion} (2 or 3 expected)`,
+      ]);
+    }
+    expect(lockfileProblems({ ...lock({}), lockfileVersion: 2 })).toEqual([]);
+  });
+
+  it('a link entry fails whatever it carries (npm treats any truthy "link" as one)', () => {
+    for (const link of [
+      { link: true },
+      { link: true, version: '1.0.0', resolved: registryTarball('evil', '1.0.0') },
+      { link: 'yes', version: '1.0.0', resolved: registryTarball('evil', '1.0.0'), integrity: SHA512, license: 'MIT' },
+    ]) {
+      expect(lockfileProblems(lock({ 'node_modules/evil': link })), JSON.stringify(link)).toEqual(['node_modules/evil: a link (workspace or local folder), not a registry package']);
+    }
+  });
+
+  it('integrity is exactly one complete sha512 hash', () => {
+    for (const integrity of ['sha512-', 'sha512-x?y', `sha512-${'A'.repeat(86)}`, `${SHA512} sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA=`, ` ${SHA512}`]) {
+      expect(lockfileProblems(lock({ 'node_modules/zod': entry('zod', '4.6.7', { integrity }) })), integrity).toEqual([`node_modules/zod: integrity is not sha512 (${integrity})`]);
+    }
+  });
+
+  it('the tarball URL is built only from a valid package name and an exact version, so dot segments cannot redirect it', () => {
+    // the URL npm would fetch resolves to another package than the one the gate checked
+    const v = '0.28.2/../../../evil/-/evil-1.0.0';
+    expect(new URL(registryTarball('esbuild', v)).pathname).toBe('/evil/-/evil-1.0.0.tgz');
+    expect(lockfileProblems(lock({ 'node_modules/esbuild': entry('esbuild', v, { hasInstallScript: true }) }))).toEqual([`node_modules/esbuild: version ${v} is not an exact semver version`]);
+    expect(lockfileProblems(lock({ 'node_modules/zod/../esbuild': entry('zod/../esbuild', '0.28.2') }))).toEqual(['node_modules/zod/../esbuild: not a node_modules path of package names']);
+    expect(lockfileProblems(lock({ 'NODE_MODULES/zod': entry('zod', '4.6.7') }))).toEqual(['NODE_MODULES/zod: not a node_modules path of package names']);
+    expect(lockfileProblems(lock({ 'node_modules/zod': entry('esbuild/../evil', '1.0.0', { name: 'esbuild/../evil' }) }))).toEqual(['node_modules/zod: name esbuild/../evil is not a package name']);
+    expect(lockfileProblems(lock({ 'node_modules/zod': entry('zod', '4.6.7', { version: undefined }) }))).toEqual(['node_modules/zod: version undefined is not an exact semver version']);
+    // scoped, nested, aliased and legacy upper-case names, prerelease and build versions are fine
+    expect(
+      lockfileProblems(
+        lock({
+          'node_modules/@a/b/node_modules/@c/d': entry('@c/d', '1.0.0-rc.1+build.5'),
+          'node_modules/JSONStream': entry('JSONStream', '1.3.5'),
+          'node_modules/zod3': entry('zod', '3.25.76', { name: 'zod' }),
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  // The shape npm 10 writes for fsevents@1.2.4, which bundles node-pre-gyp and its dependencies: bundled entries
+  // carry neither resolved nor integrity, because their code is inside the bundler's tarball.
+  const bundling = (extra: Record<string, unknown> = {}) =>
+    lock({
+      'node_modules/fsevents': entry('fsevents', '1.2.4', { bundleDependencies: ['node-pre-gyp'], hasInstallScript: true }),
+      'node_modules/fsevents/node_modules/node-pre-gyp': { version: '0.10.0', inBundle: true, license: 'BSD-3-Clause' },
+      'node_modules/fsevents/node_modules/rc': { version: '1.2.7', inBundle: true, license: '(BSD-2-Clause OR MIT OR Apache-2.0)' },
+      'node_modules/fsevents/node_modules/rc/node_modules/minimist': { version: '1.2.0', inBundle: true, license: 'MIT' },
+      ...extra,
+    });
+
+  it('bundled dependencies that npm writes without resolved or integrity pass when a bundling entry holds them', () => {
+    expect(lockfileProblems(bundling())).toEqual([]);
+  });
+
+  it('a bundled entry is still checked: a bundler is needed, and whatever it carries must follow the rules', () => {
+    // bundled by the root project: npm installs those from the registry like any other dependency
+    expect(lockfileProblems(bundling({ 'node_modules/x': { version: '1.0.0', inBundle: true } }))).toEqual(['node_modules/x: integrity is not sha512 (missing)', 'node_modules/x: no resolved URL']);
+    // its parent bundles nothing, or is not in the lock
+    expect(lockfileProblems(bundling({ 'node_modules/zod': entry('zod', '4.6.7'), 'node_modules/zod/node_modules/x': { version: '1.0.0', inBundle: true } }))).toHaveLength(2);
+    expect(lockfileProblems(lock({ 'node_modules/ghost/node_modules/x': { version: '1.0.0', inBundle: true } }))).toHaveLength(2);
+    // a resolved it carries is used if the bundler turns out not to contain it
+    expect(lockfileProblems(bundling({ 'node_modules/fsevents/node_modules/x': { version: '1.0.0', inBundle: true, resolved: 'git+https://example.com/x.git' } }))).toEqual([
+      `node_modules/fsevents/node_modules/x: resolved outside ${NPM_REGISTRY} (git+https://example.com/x.git)`,
+    ]);
+    // npm runs the install scripts of bundled packages too
+    expect(lockfileProblems(bundling({ 'node_modules/fsevents/node_modules/x': { version: '1.0.0', inBundle: true, hasInstallScript: true } }))).toEqual([
+      'node_modules/fsevents/node_modules/x: x has an install script and is not on the install-script allow-list',
+    ]);
+  });
+
+  it('CI runs the check before npm ci, so a lock that breaks a rule fails before any install script runs', () => {
+    // the script needs nothing that npm installs
+    const imports = [...fs.readFileSync(path.join(ROOT, 'scripts', 'deps-report.mjs'), 'utf8').matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
+    expect(imports.every((m) => m.startsWith('node:') || m.startsWith('./lib/'))).toBe(true);
+    const ci = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+    const job = ci.slice(ci.indexOf('\n  static-and-unit:'), ci.indexOf('\n  integration-render:'));
+    expect(job.indexOf('deps:report -- --check')).toBeGreaterThan(0);
+    expect(job.indexOf('deps:report -- --check')).toBeLessThan(job.indexOf('run: npm ci'));
   });
 });

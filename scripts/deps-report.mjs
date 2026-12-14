@@ -60,6 +60,8 @@ for (const [k, v] of Object.entries(pk)) {
   if (!licenceAllowed(l)) bad.push(`${k.replace(/^.*node_modules\//, '')} (${l})`);
 }
 const lockProblems = lockfileProblems(lock);
+// bundled dependencies come inside another package's tarball and carry no source of their own (lockfileProblems)
+const bundled = Object.values(pk).filter((v) => v?.inBundle && v.resolved === undefined).length;
 const installScripts = Object.entries(pk)
   .filter(([k, v]) => k && v.hasInstallScript)
   .map(([k, v]) => [lockEntryName(k, v), v.version]);
@@ -124,7 +126,7 @@ if (mode === '--write') {
   }
   console.log(
     ok
-      ? `dependencies: ${total} packages, all licences allowed, all from ${NPM_REGISTRY} with sha512 integrity, install scripts only from the allow-list, ${DOC} up to date`
+      ? `dependencies: ${total} packages, all licences allowed, all from ${NPM_REGISTRY} with sha512 integrity${bundled ? ` (${bundled} bundled inside one of them)` : ''}, install scripts only from the allow-list, ${DOC} up to date`
       : 'dependency check FAILED',
   );
   process.exit(ok ? 0 : 1);
