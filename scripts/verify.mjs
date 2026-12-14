@@ -352,7 +352,7 @@ const STEP_IMPL = {
   },
 
   D1() {
-    const files = ['tests/docs.test.ts', 'tests/repo-hygiene.test.ts', 'tests/resources.test.ts'];
+    const files = [...V.DOCS_FAST_CHECK];
     return commandStep(process.execPath, [vitestBin, 'run', ...workersArgs, ...files], {
       timeoutMin: 5,
       tool: `vitest ${ctx.tools.vitest ?? pkgVersion('vitest')}`,

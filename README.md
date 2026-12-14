@@ -28,6 +28,7 @@ No GPU needed — WebGL runs in SwiftShader. See [docs/TECH_STACK.md](docs/TECH_
 scripts/setup.sh                 # apt ffmpeg (if missing) + npm ci + checks
 npm run check                    # typecheck + format check + all tests (vitest); before and after every change
 npm run test:quick               # faster inner loop: skips the heaviest test files; never a gate
+npm run -s verify -- --preflight # read-only: git and CI state of HEAD; Graphify is checked separately
 npm run verify                   # stage end: local verdict (exit 0 pass, 1 fail, 2 incomplete) and CI state of HEAD
 npm run fae -- engines           # engine versions + compatibility check
 npm run fae -- produce archive-001-the-last-signal --quality draft   # fast draft (no approval needed, labelled unapproved)

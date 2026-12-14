@@ -102,6 +102,10 @@ Severity is the verified one. Status: **done** (in this repository, by the commi
   `secret-scan` job over the whole history and the tree.
 - **[.github/dependabot.yml](../../.github/dependabot.yml):** monthly, grouped npm and actions updates (Dependabot
   opens them only while pull requests are enabled).
+- **`tests/ci-workflow.test.ts`** (runs in `npm run check`): guards the CI rules above in every workflow: SHA pins,
+  `persist-credentials: false`, `contents: read` and no write grant, trusted triggers only, no untrusted expression
+  (by property, index or whole context) in a `run:` script, dispatch inputs validated before use, steps in a layout
+  the checks can read, the gitleaks pin equal to `config/resources.json`, and grouped Dependabot entries.
 - **`.gitleaks.toml`:** gitleaks' default rules plus one allowlist entry for the fixture cache keys.
 - **`tests/repo-hygiene.test.ts`** (runs in `npm run check`, so it guards commits whether or not Actions runs):
   no `.env` files, local settings, keys or certificates, output folders, heavy media or files over 1 MiB tracked;

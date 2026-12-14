@@ -68,8 +68,8 @@ are reported. Times are measured on the 4-vCPU container unless marked CI.
 | Q3 format | `npm run -s format:check` | Q, F (yes) | both | — | — | ~13 s |
 | Q4 engines | `npm run -s fae -- engines` (must print `compatibility: OK`) | F (yes) | both | — | — | ~2 s |
 | Q5 validate | `npm run -s fae -- validate <id>` for every `projects/*/project.json` and `testbeds/*/project.json` | F (yes) | both (CI: projects only) | — | warnings allowed; any error fails | ~1.6 s per spec (11 specs) |
-| D1 docs fast check | `npx vitest run tests/docs.test.ts tests/repo-hygiene.test.ts tests/resources.test.ts` | F (yes) | local (part of F6 in CI) | — | — | ~2 s |
-| F6 tests | `npx vitest run --reporter=default --reporter=json --outputFile.json=…` (`--quick`: with `FAE_TEST_TIER=quick`) | Q, F (yes) | both (CI: `npm test`) | ffmpeg with those filters | blocked without ffmpeg; timeout-under-load is blocked (see the local verdict) | full: 245 s wall in CI with 3 workers (661.6 s summed per-file time, run 49382085660), ≈ 10 min locally under load; quick: 2.7–2.8 min with `--workers 1` |
+| D1 docs fast check | `npx vitest run tests/docs.test.ts tests/docs-images.test.ts tests/repo-hygiene.test.ts tests/resources.test.ts` | F (yes) | local (part of F6 in CI) | — | — | ~2 s |
+| F6 tests | `npx vitest run --reporter=default --reporter=json --outputFile.json=…` (`--quick`: with `FAE_TEST_TIER=quick`) | Q, F (yes) | both (CI: `npm test`) | ffmpeg with those filters | blocked without ffmpeg; timeout-under-load is blocked (see the local verdict) | full: 245 s wall in CI with 3 workers (661.6 s summed per-file time, run 49382085660), ≈ 10 min locally under load; quick: 2.7–2.8 min with `--workers 1` (measured before `tests/shot-qc.test.ts` built its fixtures once) |
 | F7 skip audit | from F6's JSON report | Q, F (yes) | local | — | blocked: Blender code changed and Blender-gated tests were skipped (enable with `scripts/setup-blender.sh`) | <1 s |
 | F8 runtime bundle | `npm run -s build:runtime` | F (yes) | both (CI `integration-render`) | — | — | ~2 s |
 | F9 draft still | `npm run -s fae -- stills archive-001-the-last-signal S04:1.5 --quality draft` | F (no) | CI `integration-render` | — | not run locally: no render runs on ARCHIVE 001–003 (a render writes the tracked `production.json`) until Part VI WP1's `FAE_PROJECTS_DIR`/`FAE_OUTPUT_DIR` scratch isolation exists; then on a scratch copy of a testbed | — |
@@ -99,15 +99,19 @@ speech models, so their tests are skipped there: compare a local run with CI by 
 ## Quick tier and focused runs
 
 - `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the heavy files listed in `tests/tiers.json`, each with
-  its reason (eight files that take 10 s or more each in CI, and the two Blender-gated ones). `tests/shot-qc.test.ts`,
-  `tests/encode.test.ts` and `tests/dir-lock.test.ts` also take 10 s or more in CI but stay in the quick tier: they
-  cover the QC, encode and lock code of the pipeline. A new test file is in the quick tier unless it is listed there.
+  its reason (eight files that take 10 s or more each in CI, and the two Blender-gated ones). `tests/encode.test.ts`
+  and `tests/dir-lock.test.ts` also take 10 s or more in CI but stay in the quick tier: they cover the encode and lock
+  code of the pipeline. `tests/shot-qc.test.ts` took 75.8 s in CI run 49382085660; it now builds each test image
+  once and takes about 1.2 s locally. A new test file is in the quick tier unless it is listed there.
   It never replaces the full run: `npm test`, `npm run check`, `npm run verify` and CI run every file (`npm test`
   sets `FAE_TEST_TIER=full` itself, so an exported value cannot shrink it; a bare `npx vitest run` follows the
   variable). An unknown `FAE_TEST_TIER` value is an error.
 - `npm run test:changed` (`vitest run --changed`) runs the tests that import changed files. It misses tests that
-  read files through fs or git (docs, repo hygiene, resources): run the docs fast check for those.
-- Docs-only change: `npx vitest run tests/docs.test.ts tests/repo-hygiene.test.ts tests/resources.test.ts`.
+  read files through fs or git (docs, docs images, repo hygiene, resources): run the docs fast check for those.
+- Docs-only change:
+  `npx vitest run tests/docs.test.ts tests/docs-images.test.ts tests/repo-hygiene.test.ts tests/resources.test.ts`
+  (the same files as step D1; `tests/verify.test.ts` keeps the two equal). A new document must be added with
+  `git add` before this passes: links and paths count only when their target is tracked.
 
 ## Tests by area
 
@@ -120,13 +124,13 @@ files: `npm test`.
 | Deformation (skinning, correctives, contact) | `npx vitest run deformation` | 9 |
 | Motion (rig, locomotion, blending, QC, reference scenario) | `npx vitest run motion` | 7 |
 | Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 16 |
-| Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry grasp grip interaction posture faces gltf-import exchange` | 27 |
+| Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry asset-manifest grasp grip interaction posture faces gltf-import exchange` | 28 |
 | Audio and narration | `npx vitest run audio voice narration-qc sound-picture` | 5 |
 | Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 14 |
 | Pipeline, delivery and encode | `npx vitest run pipeline run-lifecycle queue deliver draft-history encode dir-lock` | 11 |
 | Story, spec and editing | `npx vitest run validate story generator storyboard timeline editing catalog cli-args` | 10 |
 | QC | `npx vitest run qc readiness parity visual-quality framing` | 12 |
-| Repository rules (architecture, contracts, docs, hygiene, dependencies, verification) | `npx vitest run architecture engine-contracts docs repo-hygiene resources deps-report models-pinning local-paths verify version` | 10 |
+| Repository rules (architecture, contracts, docs, hygiene, dependencies, CI workflow, Python syntax, verification) | `npx vitest run architecture engine-contracts docs repo-hygiene resources deps-report models-pinning local-paths ci-workflow python-syntax verify version` | 13 |
 
 What some of these files check:
 
@@ -134,7 +138,11 @@ What some of these files check:
 |---|---|
 | `architecture.test.ts` | import boundaries from manifests, public entries, no cycles, every engine registered and documented |
 | `engine-contracts.test.ts` | SemVer ranges, compatibility check, config validation, bundle hash |
-| `docs.test.ts` | Markdown links resolve; every backticked `src/`, `tests/`, `scripts/`, `config/`, `poc/` path is tracked in git (a file, a folder holding tracked files, or a glob matching one; an untracked local file does not count, so the check gives the same answer locally and in CI). The old side of a move record (`` `old` → `new` ``, e.g. in CHANGELOG.md) must exist in git history instead, so history stays valid without exempting files. A fixture proves the check still fails on a missing path, a typo in an old path, a missing move target, an empty glob and an untracked file. CI checks out full history for it. |
+| `docs.test.ts` | Relative Markdown links resolve to tracked files or folders; every backticked `src/`, `tests/`, `scripts/`, `config/`, `poc/`, `docs/` path is tracked in git (a file, a folder holding tracked files, or a glob matching one; an untracked local file does not count, so the check gives the same answer locally and in CI). The old side of a move record (`` `old` → `new` ``, e.g. in CHANGELOG.md) must exist in git history instead, so history stays valid without exempting files. Docs paths named in tracked code and data must be tracked files; the allowlist needs a reason per entry and fails on a stale entry. Every `docs/*.md` file must be reachable from README.md through links (docs/production/ is exempt until Part VI writes its index). Fixtures prove each check still fails on a broken input. CI checks out full history for it. |
+| `docs-images.test.ts` | every tracked image under `docs/` is at most 300 KiB (307,200 bytes), except the legacy sheets allowlisted by name in docs/ASSET_STRATEGY.md; a stale allowlist entry fails |
+| `ci-workflow.test.ts` | the public-repository CI rules, line-based: SHA-pinned actions, `persist-credentials: false`, `contents: read` and no write grant, trusted triggers only, no untrusted expression (`inputs`, `github.event`, `github.head_ref`, `env`, by property, index or whole context) in a `run:` script, dispatch inputs validated before use, steps in a layout the rules can read, the `ci.yml` job ids, `deps:report -- --check` before `npm ci`, the gitleaks pin equal to `config/resources.json`, grouped Dependabot entries; each rule has an inline negative control |
+| `python-syntax.test.ts` | a syntax check only, not a compatibility guarantee: every tracked `.py` file parses and compiles with the Python of the Blender install pinned in `config/blender.json` when it is present, otherwise with the system `python3` and `feature_version=(3, 11)` (best effort); skipped without Python |
+| `asset-manifest-paths.test.ts` | every `fetch` script and non-URL `source` in `src/engines/cycles/assets.manifest.json` is a tracked file, and every asset with third-party files names its fetch script |
 | `repo-hygiene.test.ts` | no secrets, local settings, heavy media, personal data or session links in tracked files |
 | `verify.test.ts` | the quick tier (`tests/tiers.json`) and the step table, verdict rules and parsers of `npm run verify` |
 | `version.test.ts` | the `package.json` version equals the newest numbered CHANGELOG section; lockfile root and Node range agree |

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import {
+  DOCS_FAST_CHECK,
   GRAPHIFY_NOT_CHECKED,
   RENDER_NOT_RUN,
   STEPS,
@@ -117,6 +118,19 @@ describe('npm run verify: steps and tiers', () => {
     expect(STEPS.filter((s) => s.scope !== 'local').map((s) => s.id)).toEqual(['P2', 'P3', 'P4']);
     expect(RENDER_NOT_RUN).toMatch(/FAE_PROJECTS_DIR/);
     expect(RENDER_NOT_RUN).toMatch(/production\.json/);
+  });
+
+  it('the docs fast check runs every docs test, and docs/TESTING.md names the same files', () => {
+    const files = tracked();
+    const docsTests = files.filter((f) => /^tests\/docs[^/]*\.test\.ts$/.test(f));
+    expect(docsTests.length).toBeGreaterThan(1);
+    for (const f of docsTests) expect(DOCS_FAST_CHECK, `${f} is missing from DOCS_FAST_CHECK`).toContain(f);
+    for (const f of DOCS_FAST_CHECK) expect(files, `${f} is not tracked`).toContain(f);
+    // every docs fast check command written in TESTING.md (the D1 row and the docs-only line) lists the same files
+    const testing = fs.readFileSync(path.join(ROOT, 'docs/TESTING.md'), 'utf8');
+    const commands = [...testing.matchAll(/`npx vitest run (tests\/docs\.test\.ts[^`]*)`/g)].map((m) => m[1]);
+    expect(commands.length).toBeGreaterThanOrEqual(2);
+    for (const c of commands) expect(c).toBe(DOCS_FAST_CHECK.join(' '));
   });
 
   it('parses its options; a usage error never runs anything', () => {

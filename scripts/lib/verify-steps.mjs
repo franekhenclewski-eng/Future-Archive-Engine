@@ -70,7 +70,7 @@ export const STEPS = Object.freeze(
     { id: 'Q3', scope: 'local', readOnly: true, tiers: { quick: true, full: true }, title: 'format: npm run -s format:check' },
     { id: 'Q4', scope: 'local', readOnly: true, tiers: { full: true }, title: 'engine compatibility: npm run -s fae -- engines' },
     { id: 'Q5', scope: 'local', readOnly: true, tiers: { full: true }, title: 'validate every projects/*/project.json and testbeds/*/project.json' },
-    { id: 'D1', scope: 'local', readOnly: false, tiers: { full: true }, title: 'docs fast check: docs, repo-hygiene and resources tests' },
+    { id: 'D1', scope: 'local', readOnly: false, tiers: { full: true }, title: 'docs fast check: docs, docs-images, repo-hygiene and resources tests' },
     { id: 'F6', scope: 'local', readOnly: false, tiers: { quick: true, full: true }, title: 'vitest (quick tier with --quick, every file otherwise)' },
     { id: 'F7', scope: 'local', readOnly: true, tiers: { quick: true, full: true }, title: 'skipped-test audit of the vitest JSON report' },
     { id: 'F8', scope: 'local', readOnly: false, tiers: { full: true }, title: 'runtime bundle: npm run -s build:runtime' },
@@ -91,6 +91,12 @@ export function stepsForTier(tier) {
   if (!TIERS.includes(tier)) throw new Error(`unknown tier: ${tier}`);
   return STEPS.filter((s) => tier in s.tiers).map((s) => ({ id: s.id, title: s.title, scope: s.scope, readOnly: s.readOnly, required: s.tiers[tier] }));
 }
+
+/**
+ * The docs fast check (step D1, and the command docs/TESTING.md gives for a docs-only change): the tests that read
+ * documents, images and tracked files through fs or git, which `npm run test:changed` cannot select.
+ */
+export const DOCS_FAST_CHECK = Object.freeze(['tests/docs.test.ts', 'tests/docs-images.test.ts', 'tests/repo-hygiene.test.ts', 'tests/resources.test.ts']);
 
 /** Why the render steps do not run (critic amendment to plan R07; Part VI design §17.0/§18). */
 export const RENDER_NOT_RUN =
