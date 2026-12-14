@@ -1,0 +1,553 @@
+#!/usr/bin/env node
+/**
+ * One verification entry point (docs/TESTING.md):
+ *
+ *   npm run verify -- --preflight   read-only: git state, HEAD against the remote, worktrees, CI runs for HEAD, settings
+ *   npm run verify -- --quick       inner loop, never a gate: environment, typecheck, format check, npm run test:quick
+ *   npm run verify                  full run at the end of a stage (13–15 min on 4 vCPU: run it in the background)
+ *
+ * Every step records pass | fail | skipped | blocked | not-run with its reason, command, time and tool version, and a
+ * failure does not stop the run. Three verdicts are reported and never merged: local (exit 0 pass, 1 fail,
+ * 2 incomplete), CI for the HEAD commit, and Graphify (an agent step: never checked here, never reported as passed).
+ * The report goes to output/verify/<sha>-<UTC>.{json,md}; the Markdown summary is printed for the integration
+ * merge-commit or pull request body (output/ does not survive the container).
+ *
+ * Nothing is rendered on ARCHIVE 001–003 and no tracked file is written: the end guard compares
+ * `git status --porcelain` with the start. The report records no host name, user name or home path. The step table,
+ * the verdict rules and the parsers are pure functions in scripts/lib/verify-steps.mjs (tests/verify.test.ts).
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as V from './lib/verify-steps.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+let opts;
+try {
+  opts = V.parseArgs(process.argv.slice(2), process.env);
+} catch (e) {
+  console.error(`${e.message}\n${V.USAGE}`);
+  process.exit(64);
+}
+if (opts.help) {
+  console.log(V.USAGE);
+  process.exit(0);
+}
+
+/** Run a command in the repository; never throws. */
+function run(cmd, args, { env = {}, timeoutMin = 10 } = {}) {
+  const t0 = Date.now();
+  const r = spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...env }, timeout: timeoutMin * 60_000, maxBuffer: 1024 * 1024 * 1024 });
+  return {
+    code: r.status,
+    missing: r.error?.code === 'ENOENT',
+    timedOut: r.error?.code === 'ETIMEDOUT',
+    stdout: r.stdout ?? '',
+    out: `${r.stdout ?? ''}${r.stderr ?? ''}`,
+    ms: Date.now() - t0,
+  };
+}
+const git = (...args) => {
+  const r = run('git', args, { timeoutMin: 2 });
+  return r.code === 0 ? r.stdout.trim() : null;
+};
+const firstLine = (s) =>
+  String(s)
+    .split('\n')
+    .map((l) => l.trim())
+    .find(Boolean) ?? '';
+const tail = (s, n = 30) => String(s).trimEnd().split('\n').slice(-n).join('\n');
+const pkgVersion = (name) => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules', name, 'package.json'), 'utf8')).version;
+  } catch {
+    return null;
+  }
+};
+
+const commonDir = git('rev-parse', '--path-format=absolute', '--git-common-dir');
+const MAIN_ROOT = commonDir ? path.dirname(commonDir) : ROOT;
+const PATHS = [
+  [ROOT, '.'],
+  [MAIN_ROOT, '<repository>'],
+  [os.homedir(), '~'],
+];
+const redact = (text) => V.redact(text, PATHS);
+const shownPath = (p) => {
+  const rel = path.relative(MAIN_ROOT, p);
+  return rel === '' ? '<repository>' : rel.startsWith('..') || path.isAbsolute(rel) ? `<outside the repository>/${path.basename(p)}` : `<repository>/${rel}`;
+};
+
+const startedAt = new Date();
+const sha = git('rev-parse', 'HEAD');
+if (!sha) {
+  console.error('not a git checkout: npm run verify needs the repository');
+  process.exit(1);
+}
+const short = git('rev-parse', '--short', 'HEAD');
+const branch = git('symbolic-ref', '--quiet', '--short', 'HEAD');
+const porcelainStart = V.porcelainEntries(git('status', '--porcelain=v1', '--untracked-files=normal') ?? '');
+const stamp = startedAt
+  .toISOString()
+  .replace(/[-:]/g, '')
+  .replace(/\.\d+Z$/, 'Z');
+const outDir = path.join(ROOT, 'output', 'verify');
+const base = `${short}-${stamp}`;
+const load1Start = os.loadavg()[0];
+const cpus = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
+const workersArgs = opts.workers ? [`--maxWorkers=${opts.workers}`] : [];
+const vitestBin = path.join(ROOT, 'node_modules', 'vitest', 'vitest.mjs');
+
+const ctx = {
+  tools: { node: process.version, git: (git('--version') ?? '').replace(/^git version /, '') },
+  warnings: [],
+  ci: null,
+  ciRead: false,
+  repo: null,
+  ffmpegOk: false,
+  tests: null,
+  testsRan: false,
+};
+
+const pass = (reason, extra = {}) => ({ status: 'pass', reason, ...extra });
+const fail = (reason, extra = {}) => ({ status: 'fail', reason, ...extra });
+const skipped = (reason, extra = {}) => ({ status: 'skipped', reason, ...extra });
+const blocked = (reason, extra = {}) => ({ status: 'blocked', reason, ...extra });
+
+/** A command step: pass on exit 0 (and `ok(output)`), blocked on a timeout or a missing binary, fail otherwise. */
+function commandStep(cmd, args, { env, timeoutMin, ok = () => true, tool, display } = {}) {
+  const command = display ?? [cmd, ...args].join(' ');
+  const r = run(cmd, args, { env, timeoutMin });
+  if (r.missing) return blocked(`${cmd} not found`, { command, tool });
+  if (r.timedOut) return blocked(`timed out after ${timeoutMin} min`, { command, tool, output: tail(r.out) });
+  if (r.code === 0 && ok(r.out)) return pass(firstLine(tail(r.out, 1)) || 'exit 0', { command, tool });
+  return fail(`exit ${r.code}: ${firstLine(tail(r.out, 3))}`, { command, tool, output: tail(r.out) });
+}
+
+/** `gh api <path>` as JSON, or { error } (gh missing, not authorised, offline): the real query decides, not `gh auth status`. */
+function ghJson(apiPath) {
+  const r = run('gh', ['api', apiPath], { timeoutMin: 1 });
+  if (r.missing) return { error: 'gh not installed' };
+  if (r.code !== 0) return { error: `gh api failed: ${firstLine(r.out).slice(0, 200)}` };
+  try {
+    return { data: JSON.parse(r.stdout) };
+  } catch {
+    return { error: 'gh api returned no JSON' };
+  }
+}
+
+function readCi() {
+  const runs = ghJson(`repos/${ctx.repo}/actions/runs?head_sha=${sha}&per_page=100`);
+  if (runs.error) return { error: runs.error };
+  const ci = (runs.data.workflow_runs ?? []).filter((r) => (r.path ?? '').replace(/@.*$/, '') === '.github/workflows/ci.yml');
+  const newest = new Map();
+  for (const r of ci) if (!newest.has(r.event) || r.created_at > newest.get(r.event).created_at) newest.set(r.event, r);
+  const withJobs = [];
+  for (const r of newest.values()) {
+    const jobs = ghJson(`repos/${ctx.repo}/actions/runs/${r.id}/jobs?per_page=100`);
+    if (jobs.error) return { error: jobs.error };
+    withJobs.push({ id: r.id, path: r.path, name: r.name, event: r.event, status: r.status, created_at: r.created_at, jobs: jobs.data.jobs ?? [] });
+  }
+  return { verdict: V.ciVerdict(withJobs) };
+}
+
+function changedFiles() {
+  const mergeBase = git('merge-base', 'HEAD', 'origin/main');
+  if (!mergeBase) {
+    ctx.warnings.push('no origin/main to compare with: gated tests (GATES) are not required');
+    return [];
+  }
+  const committed = (git('diff', '--name-only', mergeBase, 'HEAD') ?? '').split('\n');
+  const local = porcelainStart.map((l) => l.slice(3).replace(/^.* -> /, ''));
+  return [...new Set([...committed, ...local].filter(Boolean))];
+}
+
+function runVitest(args, outFile, timeoutMin) {
+  const r = run(process.execPath, [vitestBin, 'run', '--reporter=default', '--reporter=json', `--outputFile.json=${outFile}`, ...workersArgs, ...args], {
+    env: { FAE_TEST_TIER: opts.tier === 'quick' ? 'quick' : 'full' },
+    timeoutMin,
+  });
+  let audit = null;
+  try {
+    audit = V.vitestAudit(JSON.parse(fs.readFileSync(outFile, 'utf8')), ROOT);
+  } catch {
+    audit = null;
+  }
+  return { ...r, audit };
+}
+
+const STEP_IMPL = {
+  P1() {
+    let fetchError = null;
+    if (opts.fetch) {
+      const f = run('git', ['fetch', '--prune', '--quiet', 'origin'], { timeoutMin: 2 });
+      if (f.code !== 0) fetchError = firstLine(f.out).slice(0, 200) || `exit ${f.code}`;
+    }
+    const upstream = branch ? git('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}') : null;
+    const track = branch ? (git('for-each-ref', '--format=%(upstream:track)', `refs/heads/${branch}`) ?? '') : '';
+    const counts = (range) => {
+      const c = git('rev-list', '--left-right', '--count', range);
+      return c ? /** @type {[number, number]} */ (c.split(/\s+/).map(Number)) : null;
+    };
+    const hasMain = git('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main') !== null;
+    const state = {
+      branch,
+      porcelain: porcelainStart,
+      upstream,
+      upstreamGone: track.includes('[gone]'),
+      aheadBehindUpstream: upstream ? counts('HEAD...@{u}') : null,
+      aheadBehindMain: hasMain ? counts('HEAD...origin/main') : null,
+      shallow: git('rev-parse', '--is-shallow-repository') === 'true',
+      fetchError,
+    };
+    const a = V.assessGit(state);
+    ctx.warnings.push(...a.warnings);
+    const worktrees = V.parseWorktrees(git('worktree', 'list', '--porcelain') ?? '');
+    const locked = worktrees.filter((w) => w.locked);
+    if (worktrees.length > 1)
+      ctx.warnings.push(`${worktrees.length} worktrees (${locked.length} locked: in use by a running workflow, never touch them); remove an integrated one with git worktree remove`);
+    const merged = (hasMain ? (git('branch', '--merged', 'origin/main', '--format=%(refname:short)') ?? '') : '').split('\n').filter((b) => b && b !== 'main' && b !== branch);
+    if (merged.length) ctx.warnings.push(`local branches already merged into origin/main (git branch -d once their worktree is gone): ${merged.join(', ')}`);
+    return {
+      status: a.status,
+      reason: a.reason,
+      command: `git fetch --prune origin; git status --porcelain; git rev-list --left-right --count HEAD...@{u} / HEAD...origin/main; git worktree list`,
+      tool: `git ${ctx.tools.git}`,
+      details: { worktrees: worktrees.map((w) => ({ path: shownPath(w.path), branch: w.branch, head: w.head.slice(0, 7), locked: w.locked })), mergedBranches: merged },
+    };
+  },
+
+  P2() {
+    const gh = run('gh', ['--version'], { timeoutMin: 1 });
+    const tool = gh.code === 0 ? firstLine(gh.out) : 'gh not installed';
+    ctx.repo = V.githubRepo(git('remote', 'get-url', 'origin'));
+    if (!ctx.repo) return skipped('cannot tell the GitHub repository from the origin remote', { tool });
+    const r = readCi();
+    if (r.error) {
+      ctx.ci = { verdict: 'not checked', line: `not checked — ${r.error}`, runs: [] };
+      return skipped(`gh unavailable: ${r.error}`, { command: `gh api repos/${ctx.repo}/actions/runs?head_sha=<HEAD>`, tool });
+    }
+    ctx.ci = r.verdict;
+    ctx.ciRead = true;
+    return pass(`read: CI for HEAD ${r.verdict.verdict} (see the CI verdict)`, { command: `gh api repos/${ctx.repo}/actions/runs?head_sha=<HEAD> and …/runs/<id>/jobs`, tool });
+  },
+
+  P3() {
+    return {
+      status: 'not-run',
+      reason: `agent step: read the Graphify review for ${short} with the review tool and report it as completed (findings triaged, actionable ones fixed with a regression test), pending or missing; reviews exist only for pull requests`,
+    };
+  },
+
+  P4() {
+    if (!ctx.repo) return skipped('no GitHub repository (P2)');
+    const repo = ghJson(`repos/${ctx.repo}`);
+    if (repo.error) return skipped(`not readable: ${repo.error}`);
+    const notes = [`${repo.data.visibility ?? 'unknown'} repository`, `pull requests ${repo.data.has_pull_requests === false ? 'disabled' : 'enabled'}`];
+    if (repo.data.has_pull_requests === false)
+      ctx.warnings.push('pull requests are disabled (owner action O1): nothing reaches main without a bypass, Dependabot cannot open updates, and no commit can get a Graphify review');
+    const sets = ghJson(`repos/${ctx.repo}/rulesets`);
+    if (sets.error) notes.push(`rulesets not readable (${sets.error})`);
+    else {
+      notes.push(`${sets.data.length} ruleset(s)`);
+      for (const s of sets.data) {
+        const d = ghJson(`repos/${ctx.repo}/rulesets/${s.id}`);
+        if (d.error) notes.push(`ruleset ${s.name}: not readable`);
+        else if (d.data.current_user_can_bypass && d.data.current_user_can_bypass !== 'never')
+          ctx.warnings.push(
+            `ruleset "${s.name}" lets this token bypass it (current_user_can_bypass=${d.data.current_user_can_bypass}): never push to main directly or use a bypass; owner action O2 adds a ruleset without bypass`,
+          );
+      }
+    }
+    return pass(`read: ${notes.join('; ')}`, { command: `gh api repos/${ctx.repo} and …/rulesets` });
+  },
+
+  Q0() {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    const range = pkg.engines?.node ?? '';
+    const ok = V.nodeSatisfies(process.version, range);
+    const npm = run('npm', ['--version'], { timeoutMin: 1 });
+    Object.assign(ctx.tools, {
+      npm: npm.code === 0 ? npm.out.trim() : 'missing',
+      typescript: pkgVersion('typescript'),
+      prettier: pkgVersion('prettier'),
+      vitest: pkgVersion('vitest'),
+      playwright: pkgVersion('playwright'),
+    });
+    const found = [];
+    const missing = [];
+    const ff = run('ffmpeg', ['-hide_banner', '-filters'], { timeoutMin: 1 });
+    if (ff.missing || ff.code !== 0) missing.push('ffmpeg (encode and analysis tests are blocked)');
+    else {
+      const lacks = ['subtitles', 'flite', 'rubberband', 'xfade', 'ebur128', 'blackdetect', 'signalstats', 'atempo'].filter((f) => !new RegExp(`^ [A-Z.|]+ ${f} `, 'm').test(ff.out));
+      if (!/libx264/.test(run('ffmpeg', ['-hide_banner', '-encoders'], { timeoutMin: 1 }).out)) lacks.push('libx264');
+      ctx.tools.ffmpeg = (firstLine(run('ffmpeg', ['-version'], { timeoutMin: 1 }).out).split(' ')[2] ?? '?') + (lacks.length ? ` (lacks ${lacks.join(', ')})` : '');
+      if (lacks.length) missing.push(`ffmpeg filters ${lacks.join(', ')}`);
+      else ctx.ffmpegOk = true;
+      found.push('ffmpeg');
+    }
+    const py = run('python3', ['--version'], { timeoutMin: 1 });
+    if (py.code === 0) {
+      found.push('python3');
+      ctx.tools.python3 = py.out.trim().replace(/^Python /, '');
+    } else missing.push('python3');
+    const blenders = [
+      process.env.FAE_BLENDER,
+      'blender',
+      ...(fs.existsSync('/opt')
+        ? fs
+            .readdirSync('/opt')
+            .filter((d) => /^blender-/.test(d))
+            .sort()
+            .reverse()
+            .map((d) => `/opt/${d}/blender`)
+        : []),
+    ].filter(Boolean);
+    const bl = blenders.map((b) => ({ b, r: run(b, ['--version'], { timeoutMin: 1 }) })).find((x) => x.r.code === 0);
+    if (bl) {
+      found.push('Blender');
+      ctx.tools.blender = firstLine(bl.r.out).replace(/^Blender /, '');
+    } else missing.push('Blender (Blender-gated tests skip: scripts/setup-blender.sh)');
+    const chrome = run(process.execPath, ['-e', "process.stdout.write(require('playwright').chromium.executablePath())"], { timeoutMin: 1 });
+    if (chrome.code === 0 && fs.existsSync(chrome.stdout)) found.push('Chromium');
+    else missing.push('Chromium (npx playwright install chromium)');
+    const leaks = gitleaksBinary();
+    if (leaks) {
+      found.push('gitleaks');
+      ctx.tools.gitleaks = leaks.version;
+    } else missing.push('gitleaks (not on PATH, $GITLEAKS unset: the secret scan is left to CI)');
+    const reason = `Node ${process.version} ${ok ? 'satisfies' : 'does not satisfy'} engines.node "${range}"; found: ${found.join(', ') || 'none'}; missing: ${missing.join('; ') || 'none'}`;
+    const res = ok ? pass(reason) : fail(ok === null ? `engines.node "${range}" is not a ">=" range` : reason);
+    return { ...res, command: 'node/npm/ffmpeg/python3/blender --version, playwright chromium path, gitleaks version', tool: `node ${process.version}` };
+  },
+
+  Q1: () => commandStep('npm', ['run', '-s', 'deps:report', '--', '--check'], { timeoutMin: 3, tool: `node ${process.version}` }),
+  Q2: () => commandStep('npm', ['run', '-s', 'typecheck'], { timeoutMin: 10, tool: `typescript ${ctx.tools.typescript ?? pkgVersion('typescript')}` }),
+  Q3: () => commandStep('npm', ['run', '-s', 'format:check'], { timeoutMin: 5, tool: `prettier ${ctx.tools.prettier ?? pkgVersion('prettier')}` }),
+  Q4: () => commandStep('npm', ['run', '-s', 'fae', '--', 'engines'], { timeoutMin: 3, ok: (out) => /compatibility: OK/.test(out) }),
+
+  Q5() {
+    const ids = ['projects', 'testbeds'].flatMap((dir) =>
+      fs.existsSync(path.join(ROOT, dir))
+        ? fs
+            .readdirSync(path.join(ROOT, dir))
+            .filter((id) => fs.existsSync(path.join(ROOT, dir, id, 'project.json')))
+            .sort()
+            .map((id) => ({ dir, id }))
+        : [],
+    );
+    const bad = [];
+    let warnings = 0;
+    for (const { dir, id } of ids) {
+      const r = run('npm', ['run', '-s', 'fae', '--', 'validate', id], { timeoutMin: 3 });
+      const w = /valid \((\d+) warning/.exec(r.out);
+      if (w) warnings += Number(w[1]);
+      if (r.code !== 0) bad.push(`${dir}/${id}: ${firstLine(tail(r.out, 1))}`);
+    }
+    const reason = `${ids.length} specs (${ids.filter((x) => x.dir === 'projects').length} projects, ${ids.filter((x) => x.dir === 'testbeds').length} testbeds), ${warnings} warning(s)`;
+    return { ...(bad.length ? fail(`${bad.join('; ')}; ${reason}`) : pass(reason)), command: 'npm run -s fae -- validate <id> for each projects/*/project.json and testbeds/*/project.json' };
+  },
+
+  D1() {
+    const files = ['tests/docs.test.ts', 'tests/repo-hygiene.test.ts', 'tests/resources.test.ts'];
+    return commandStep(process.execPath, [vitestBin, 'run', ...workersArgs, ...files], {
+      timeoutMin: 5,
+      tool: `vitest ${ctx.tools.vitest ?? pkgVersion('vitest')}`,
+      display: ['npx vitest run', ...workersArgs, ...files].join(' '),
+    });
+  },
+
+  F6() {
+    const quick = opts.tier === 'quick';
+    const command = `${quick ? 'FAE_TEST_TIER=quick ' : ''}npx vitest run --reporter=default --reporter=json --outputFile.json=output/verify/${base}.vitest.json${workersArgs.length ? ' ' + workersArgs.join(' ') : ''}`;
+    const tool = `vitest ${ctx.tools.vitest ?? pkgVersion('vitest')}`;
+    if (!ctx.ffmpegOk) return blocked('ffmpeg with the filters scripts/setup.sh checks is missing: the encode and analysis tests cannot run', { command, tool });
+    const out = path.join(outDir, `${base}.vitest.json`);
+    const first = runVitest([], out, quick ? 30 : 60);
+    ctx.testsRan = true;
+    if (first.timedOut) return blocked(`timed out after ${quick ? 30 : 60} min`, { command, tool, output: tail(first.out) });
+    let rerun = null;
+    if (first.audit?.timeoutOnly) {
+      const files = [...new Set(first.audit.failed.map((t) => t.file))];
+      const r = run(process.execPath, [vitestBin, 'run', '--reporter=json', `--outputFile.json=${out.replace(/\.json$/, '.rerun.json')}`, '--maxWorkers=1', ...files], {
+        env: { FAE_TEST_TIER: quick ? 'quick' : 'full' },
+        timeoutMin: 20,
+      });
+      let audit = null;
+      try {
+        audit = V.vitestAudit(JSON.parse(fs.readFileSync(out.replace(/\.json$/, '.rerun.json'), 'utf8')), ROOT);
+      } catch {
+        audit = null;
+      }
+      rerun = { exitCode: r.code, audit };
+    }
+    ctx.tests = first.audit;
+    const s = V.testStepStatus(first.code, first.audit, rerun);
+    return { ...s, command, tool, ...(s.status === 'pass' ? {} : { output: tail(first.out, 40) }) };
+  },
+
+  F7() {
+    if (!ctx.tests) return blocked(ctx.testsRan ? 'the vitest run wrote no readable JSON report' : 'no vitest run (F6 did not run)');
+    const gated = V.gatedSkips(ctx.tests.skipped, changedFiles());
+    if (gated.length)
+      return blocked(
+        gated
+          .map(
+            (g) =>
+              `${g.gate} code changed since origin/main (${g.touched.slice(0, 3).join(', ')}${g.touched.length > 3 ? ', …' : ''}) and ${g.tests.length} of its gated tests were skipped: enable with ${g.enable}`,
+          )
+          .join('; '),
+      );
+    const n = ctx.tests.skipped.length;
+    // the quick tier never runs the heavy files of tests/tiers.json, the Blender-gated ones among them: say so
+    const notRun = opts.tier === 'quick' ? '; the quick tier leaves out the heavy files of tests/tiers.json, so the Blender-gated tests did not run at all' : '';
+    return pass(`${n ? `${n} skipped test(s) listed below with how to enable them; none is gated by a change in this branch` : 'no test skipped'}${notRun}`);
+  },
+
+  F8: () => commandStep('npm', ['run', '-s', 'build:runtime'], { timeoutMin: 10, tool: `vite ${pkgVersion('vite')}` }),
+  F9: () => ({ status: 'not-run', reason: V.RENDER_NOT_RUN, command: 'npm run -s fae -- stills archive-001-the-last-signal S04:1.5 --quality draft' }),
+
+  F10() {
+    const r = run('npm', ['audit', '--omit=dev', '--audit-level=high'], { timeoutMin: 3 });
+    return { ...V.npmAuditStatus(r.code, r.out), command: 'npm audit --omit=dev --audit-level=high', tool: `npm ${ctx.tools.npm}` };
+  },
+  F11() {
+    const r = run('npm', ['audit', 'signatures'], { timeoutMin: 3 });
+    return { ...V.npmAuditStatus(r.code, r.out), command: 'npm audit signatures', tool: `npm ${ctx.tools.npm}` };
+  },
+
+  F12() {
+    const bin = gitleaksBinary();
+    const ciScan = ctx.ci?.runs?.map((r) => r.jobs['secret-scan']).filter(Boolean) ?? [];
+    const command = 'gitleaks git --config .gitleaks.toml --redact --no-banner . ; gitleaks dir … <copy of tracked and untracked, not ignored files>';
+    if (!bin) return skipped(`gitleaks not on PATH and $GITLEAKS unset; CI secret-scan for HEAD: ${ciScan.join(', ') || (ctx.ciRead ? 'no run' : 'not read')}`, { command });
+    const hist = run(bin.path, ['git', '--config', '.gitleaks.toml', '--redact', '--no-banner', '.'], { timeoutMin: 10 });
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-tree-'));
+    let tree;
+    try {
+      const files = (git('ls-files', '-co', '--exclude-standard') ?? '').split('\n').filter(Boolean);
+      for (const f of files) {
+        const src = path.join(ROOT, f);
+        const st = fs.lstatSync(src, { throwIfNoEntry: false });
+        if (!st?.isFile()) continue;
+        fs.mkdirSync(path.dirname(path.join(tmp, f)), { recursive: true });
+        fs.copyFileSync(src, path.join(tmp, f));
+      }
+      fs.copyFileSync(path.join(ROOT, '.gitleaks.toml'), path.join(tmp, '.gitleaks.toml'));
+      tree = run(bin.path, ['dir', '--config', path.join(tmp, '.gitleaks.toml'), '--redact', '--no-banner', tmp], { timeoutMin: 10 });
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    const ok = hist.code === 0 && tree.code === 0;
+    const out = V.redact(`${hist.out}\n${tree.out}`, [[tmp, '<tree>']]);
+    return {
+      ...(ok ? pass('history and tree: no leaks found') : fail(`gitleaks exit ${hist.code} (history) / ${tree.code} (tree): ${firstLine(tail(out, 3))}`)),
+      command,
+      tool: `gitleaks ${bin.version}`,
+      ...(ok ? {} : { output: tail(out) }),
+    };
+  },
+
+  F13() {
+    return {
+      status: 'not-run',
+      reason: `${opts.withRender ? 'requested with --with-render, refused' : 'opt-in (--with-render)'}: ${V.RENDER_NOT_RUN}`,
+      command: 'npm run -s fae -- render <scratch testbed> --shot S01 --quality draft --workers 1',
+    };
+  },
+
+  E1() {
+    const end = V.porcelainEntries(git('status', '--porcelain=v1', '--untracked-files=normal') ?? '');
+    const g = V.endGuard(porcelainStart, end);
+    return { status: g.status, reason: g.reason, command: 'git status --porcelain (start and end)' };
+  },
+};
+
+let gitleaksCache;
+/** gitleaks from $GITLEAKS or PATH only (config/resources.json keeps the downloaded copy out of package scripts). */
+function gitleaksBinary() {
+  if (gitleaksCache !== undefined) return gitleaksCache;
+  gitleaksCache = null;
+  for (const p of [process.env.GITLEAKS, 'gitleaks'].filter(Boolean)) {
+    const r = run(p, ['version'], { timeoutMin: 1 });
+    if (r.code === 0) {
+      gitleaksCache = { path: p, version: r.out.trim() };
+      break;
+    }
+  }
+  return gitleaksCache;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+fs.mkdirSync(outDir, { recursive: true });
+const plan = V.stepsForTier(opts.tier);
+const results = [];
+console.error(`[verify] ${opts.tier} tier on ${short} (${branch ?? 'detached HEAD'}): ${plan.length} steps${opts.tier === 'full' ? ' — about 13–15 min on 4 vCPU' : ''}`);
+for (const step of plan) {
+  const t0 = Date.now();
+  let r;
+  try {
+    r = STEP_IMPL[step.id]();
+  } catch (e) {
+    r = blocked(`verify.mjs error: ${e?.message ?? e}`);
+  }
+  const res = {
+    ...step,
+    status: r.status,
+    reason: redact(r.reason ?? ''),
+    command: r.command ?? null,
+    tool: r.tool ?? null,
+    durationMs: Date.now() - t0,
+    ...(r.details ? { details: r.details } : {}),
+    ...(r.output ? { output: redact(r.output) } : {}),
+  };
+  results.push(res);
+  console.error(`[verify] ${step.id} ${res.status.padEnd(7)} ${(res.durationMs / 1000).toFixed(1).padStart(6)} s  ${step.title}`);
+}
+
+// a full run takes long enough for CI to finish: read it again once if it was not final
+if (opts.tier === 'full' && ctx.ciRead && ['in progress', 'none'].includes(ctx.ci.verdict)) {
+  const again = readCi();
+  if (!again.error) {
+    ctx.ci = again.verdict;
+    ctx.warnings.push('CI for HEAD read again at the end of the run');
+  }
+}
+
+const skippedTests = ctx.tests ? ctx.tests.skipped : opts.tier === 'preflight' ? null : [];
+const local = V.localVerdict(results, skippedTests);
+const ciLine = plan.some((s) => s.id === 'P2') ? (ctx.ci?.line ?? 'not checked') : 'not checked in the quick tier (npm run verify -- --preflight reads it)';
+const report = {
+  schema: 1,
+  tool: 'scripts/verify.mjs',
+  tier: opts.tier,
+  head: { sha, short, branch },
+  startedAt: startedAt.toISOString(),
+  durationMs: Date.now() - startedAt.getTime(),
+  machine: { platform: `${os.platform()}-${os.arch()}`, cpus, load1Start, load1End: os.loadavg()[0] },
+  options: { workers: opts.workers ?? null, fetch: opts.fetch, withRender: opts.withRender },
+  tools: Object.fromEntries(Object.entries(ctx.tools).filter(([, v]) => v)),
+  steps: results,
+  tests: ctx.tests,
+  verdicts: {
+    local: { verdict: local.verdict, exitCode: local.exitCode, line: local.line },
+    ci: { verdict: ctx.ci?.verdict ?? 'not checked', line: ciLine, runs: ctx.ci?.runs ?? [] },
+    graphify: {
+      verdict: V.GRAPHIFY_NOT_CHECKED,
+      line: `${V.GRAPHIFY_NOT_CHECKED} — read the review for ${short} with the review tool; report completed (+ findings), pending or missing, never passed while pending or missing`,
+    },
+  },
+  warnings: ctx.warnings.map(redact),
+  reportPath: `output/verify/${base}.json`,
+};
+const json = redact(JSON.stringify(report, null, 2));
+const md = redact(V.markdownSummary({ ...report, startedAt: report.startedAt.replace('T', ' ').replace(/\.\d+Z$/, '') }));
+fs.writeFileSync(path.join(outDir, `${base}.json`), json + '\n');
+fs.writeFileSync(path.join(outDir, `${base}.md`), md);
+process.stdout.write(md);
+console.error(`[verify] report: output/verify/${base}.md and .json — local ${local.verdict} (exit ${local.exitCode})`);
+process.exit(local.exitCode);

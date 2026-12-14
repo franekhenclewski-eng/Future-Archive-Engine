@@ -1,23 +1,26 @@
 {
   "name": "future-archive-engine",
-  "version": "0.3.0",
+  "version": "0.16.0",
   "private": true,
   "description": "Automated production engine for original short-form 3D documentary films (Future Archive).",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "scripts": {
     "fae": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx src/cli/main.ts",
     "build:runtime": "vite build --config vite.runtime.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run",
+    "test": "FAE_TEST_TIER=full vitest run",
     "test:watch": "vitest",
+    "test:quick": "FAE_TEST_TIER=quick vitest run",
+    "test:changed": "vitest run --changed",
     "check": "npm run typecheck && npm run format:check && npm run test",
-    "engines": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx src/cli/main.ts engines",
-    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" \"*.config.ts\" \"config/*.json\"",
-    "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\" \"*.config.ts\" \"config/*.json\"",
+    "engines": "npm run -s fae -- engines",
+    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" \"*.config.ts\" \"config/*.json\" \"scripts/*.mjs\" \"scripts/lib/*.{mjs,mts}\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\" \"*.config.ts\" \"config/*.json\" \"scripts/*.mjs\" \"scripts/lib/*.{mjs,mts}\"",
     "deps:report": "node scripts/deps-report.mjs",
+    "verify": "node scripts/verify.mjs",
     "physics": "NODE_NO_WARNINGS=1 tsx src/cli/physics.ts",
     "deformation": "NODE_NO_WARNINGS=1 tsx src/cli/deformation.ts",
     "motion": "NODE_NO_WARNINGS=1 tsx src/cli/motion.ts",

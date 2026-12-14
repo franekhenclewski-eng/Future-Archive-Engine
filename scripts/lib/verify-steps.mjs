@@ -1,0 +1,528 @@
+/**
+ * The verification procedure behind `npm run verify` (scripts/verify.mjs) as pure functions with no I/O, so tests can
+ * import them: the step table and its tiers, the three separate verdicts (local, CI for HEAD, Graphify), the
+ * classification of GitHub Actions jobs, the audit of a vitest JSON report (failures, timeouts, skipped tests), the
+ * quick test tier (tests/tiers.json, read by vitest.config.ts) and the path redaction applied to everything a report
+ * records. docs/TESTING.md is the inventory these steps implement.
+ */
+
+/** Test tiers: `full` (every file; npm test, npm run check, CI) and `quick` (leaves out the heavy files of tests/tiers.json). */
+export const TEST_TIERS = Object.freeze(['full', 'quick']);
+
+/**
+ * The vitest `exclude` additions for a test tier (FAE_TEST_TIER): nothing for `full` (also when unset or empty), the
+ * `heavy` files of tests/tiers.json for `quick`. Any other value throws, so a typo cannot quietly run a different set.
+ * @param {string | undefined} tier
+ * @param {{ heavy: Record<string, string> }} tiers
+ * @returns {string[]}
+ */
+export function testTierExclude(tier, tiers) {
+  const t = tier || 'full';
+  if (!TEST_TIERS.includes(t)) throw new Error(`FAE_TEST_TIER must be one of ${TEST_TIERS.join(', ')} (or unset), not "${tier}"`);
+  return t === 'quick' ? Object.keys(tiers.heavy) : [];
+}
+
+/**
+ * What is wrong with tests/tiers.json: every `heavy` key must be a tracked `tests/*.test.ts` file with a reason, so a
+ * rename cannot silently move a heavy file into the quick tier (its old name would no longer exclude anything).
+ * @param {unknown} tiers
+ * @param {string[]} tracked repository-relative paths of tracked files (git ls-files)
+ * @returns {string[]}
+ */
+export function tierProblems(tiers, tracked) {
+  const heavy = /** @type {{ heavy?: unknown }} */ (tiers)?.heavy;
+  if (!heavy || typeof heavy !== 'object' || Array.isArray(heavy)) return ['tests/tiers.json needs a "heavy" object (file → reason)'];
+  const files = new Set(tracked);
+  const out = [];
+  for (const [file, reason] of Object.entries(heavy)) {
+    if (!/^tests\/[^/]+\.test\.ts$/.test(file)) out.push(`${file}: not a tests/*.test.ts path`);
+    else if (!files.has(file)) out.push(`${file}: not a tracked file (renamed or deleted? update tests/tiers.json)`);
+    if (typeof reason !== 'string' || reason.trim() === '') out.push(`${file}: needs a reason`);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Steps
+
+/** Step statuses. Only `pass` is a pass: skipped, blocked and not-run are reported with their reason, never as passed. */
+export const STATUSES = Object.freeze(['pass', 'fail', 'skipped', 'blocked', 'not-run']);
+
+/** Verification tiers of `npm run verify`: `--preflight`, `--quick` and the default full run. */
+export const TIERS = Object.freeze(['preflight', 'quick', 'full']);
+
+/**
+ * The steps in their fixed order. `tiers` maps each tier that runs the step to whether the step is required there
+ * (true) or only reported (false). `scope` says which verdict a step feeds: `local` steps make the local verdict;
+ * `ci` and `graphify` steps feed their own verdicts; `info` steps only report. `readOnly`: the step writes nothing in
+ * the working tree (`git fetch` only updates remote-tracking refs; the vitest steps and the runtime build write caches
+ * and git-ignored output, so they are not read-only). Part VI packages add their steps here (docs/TESTING.md).
+ */
+export const STEPS = Object.freeze(
+  [
+    { id: 'P1', scope: 'local', readOnly: true, tiers: { preflight: true, quick: false, full: true }, title: 'git: clean tree, HEAD against its upstream and origin/main, worktrees' },
+    { id: 'P2', scope: 'ci', readOnly: true, tiers: { preflight: false, full: false }, title: 'CI runs for the HEAD commit (gh api)' },
+    { id: 'P3', scope: 'graphify', readOnly: true, tiers: { preflight: false, quick: false, full: false }, title: 'Graphify review for the HEAD commit (agent step)' },
+    { id: 'P4', scope: 'info', readOnly: true, tiers: { preflight: false, full: false }, title: 'GitHub settings that guard main (pull requests, rulesets)' },
+    { id: 'Q0', scope: 'local', readOnly: true, tiers: { quick: true, full: true }, title: 'environment: Node range, ffmpeg, python3, Blender, Chromium, gitleaks, load' },
+    { id: 'Q1', scope: 'local', readOnly: true, tiers: { full: true }, title: 'dependency gate: npm run -s deps:report -- --check' },
+    { id: 'Q2', scope: 'local', readOnly: true, tiers: { quick: true, full: true }, title: 'typecheck: npm run -s typecheck' },
+    { id: 'Q3', scope: 'local', readOnly: true, tiers: { quick: true, full: true }, title: 'format: npm run -s format:check' },
+    { id: 'Q4', scope: 'local', readOnly: true, tiers: { full: true }, title: 'engine compatibility: npm run -s fae -- engines' },
+    { id: 'Q5', scope: 'local', readOnly: true, tiers: { full: true }, title: 'validate every projects/*/project.json and testbeds/*/project.json' },
+    { id: 'D1', scope: 'local', readOnly: false, tiers: { full: true }, title: 'docs fast check: docs, repo-hygiene and resources tests' },
+    { id: 'F6', scope: 'local', readOnly: false, tiers: { quick: true, full: true }, title: 'vitest (quick tier with --quick, every file otherwise)' },
+    { id: 'F7', scope: 'local', readOnly: true, tiers: { quick: true, full: true }, title: 'skipped-test audit of the vitest JSON report' },
+    { id: 'F8', scope: 'local', readOnly: false, tiers: { full: true }, title: 'runtime bundle: npm run -s build:runtime' },
+    { id: 'F9', scope: 'local', readOnly: false, tiers: { full: false }, title: 'draft still (render smoke test)' },
+    { id: 'F10', scope: 'local', readOnly: true, tiers: { full: true }, title: 'runtime dependency advisories: npm audit --omit=dev --audit-level=high' },
+    { id: 'F11', scope: 'local', readOnly: true, tiers: { full: true }, title: 'registry signatures: npm audit signatures' },
+    { id: 'F12', scope: 'local', readOnly: true, tiers: { full: false }, title: 'secret scan: gitleaks over history and tree' },
+    { id: 'F13', scope: 'local', readOnly: false, tiers: { full: false }, title: 'draft shot render (--with-render)' },
+    { id: 'E1', scope: 'local', readOnly: true, tiers: { preflight: true, quick: true, full: true }, title: 'end guard: git status --porcelain unchanged' },
+  ].map((s) => Object.freeze({ ...s, tiers: Object.freeze(s.tiers) })),
+);
+
+/**
+ * The steps a tier runs, in the fixed order, with `required` set for that tier.
+ * @param {string} tier
+ */
+export function stepsForTier(tier) {
+  if (!TIERS.includes(tier)) throw new Error(`unknown tier: ${tier}`);
+  return STEPS.filter((s) => tier in s.tiers).map((s) => ({ id: s.id, title: s.title, scope: s.scope, readOnly: s.readOnly, required: s.tiers[tier] }));
+}
+
+/** Why the render steps do not run (critic amendment to plan R07; Part VI design §17.0/§18). */
+export const RENDER_NOT_RUN =
+  'not run: a render of ARCHIVE 001–003 writes the tracked projects/<id>/production.json, and no render may run on them; it needs the FAE_PROJECTS_DIR + FAE_OUTPUT_DIR scratch-copy isolation of Part VI WP1 (then on a scratch copy of a testbed). CI integration-render covers the draft still and the draft shot for HEAD.';
+
+/** What the Graphify verdict says: this script cannot read a review; the agent does, with the review tool. */
+export const GRAPHIFY_NOT_CHECKED = 'not checked by this script (agent step)';
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Arguments
+
+export const USAGE = `usage: npm run verify [-- --preflight | --quick] [--workers N] [--no-fetch] [--with-render]
+  --preflight   read-only: git state, HEAD against the remote, worktrees, CI runs for HEAD, GitHub settings
+  --quick       inner loop, never a stage-end gate: environment, typecheck, format check, npm run test:quick
+  (default)     full run at the end of a stage (13–15 min on 4 vCPU: run it in the background)
+  --workers N   vitest --maxWorkers (also FAE_TEST_WORKERS)
+  --no-fetch    do not run git fetch first (offline); comparisons use the last fetched refs
+  --with-render full tier: ask for the draft shot render; reported as not run until Part VI WP1's scratch isolation exists
+exit 0 local pass, 1 local fail, 2 incomplete, 64 usage error; reports in output/verify/`;
+
+/**
+ * @param {string[]} argv
+ * @param {Record<string, string | undefined>} env
+ * @returns {{ tier: 'preflight' | 'quick' | 'full', workers: number | undefined, fetch: boolean, withRender: boolean, help: boolean }}
+ */
+export function parseArgs(argv, env = {}) {
+  /** @type {{ tier: any, workers: any, fetch: boolean, withRender: boolean, help: boolean }} */
+  const o = { tier: 'full', workers: undefined, fetch: true, withRender: false, help: false };
+  let tierSet = false;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--preflight' || a === '--quick') {
+      if (tierSet) throw new Error('--preflight and --quick exclude each other');
+      o.tier = a.slice(2);
+      tierSet = true;
+    } else if (a === '--workers') o.workers = argv[++i] ?? '';
+    else if (a.startsWith('--workers=')) o.workers = a.slice('--workers='.length);
+    else if (a === '--no-fetch') o.fetch = false;
+    else if (a === '--with-render') o.withRender = true;
+    else if (a === '--help' || a === '-h') o.help = true;
+    else throw new Error(`unknown option: ${a}`);
+  }
+  if (o.withRender && o.tier !== 'full') throw new Error('--with-render belongs to the full tier, not --' + o.tier);
+  // an explicit --workers must carry a value ("--workers" at the end or "--workers=" is a usage error); an empty
+  // FAE_TEST_WORKERS means unset
+  const w = o.workers ?? env.FAE_TEST_WORKERS;
+  if (o.workers !== undefined || (w !== undefined && w !== '')) {
+    if (!/^[1-9]\d*$/.test(String(w))) throw new Error(`--workers / FAE_TEST_WORKERS must be a positive integer, not "${w}"`);
+    o.workers = Number(w);
+  } else o.workers = undefined;
+  return o;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Verdicts
+
+/** Exit codes of the local verdict. */
+export const EXIT = Object.freeze({ pass: 0, fail: 1, incomplete: 2 });
+
+/**
+ * The local verdict: `fail` if any local step failed (required or not: a failure is never hidden); `incomplete` if a
+ * required local step was skipped, blocked or not run; `pass` otherwise. CI and Graphify have their own verdicts and
+ * never change this one. Skipped tests are listed in the line, never counted as passed.
+ * @param {{ id: string, scope: string, required: boolean, status: string, reason?: string }[]} results
+ * @param {{ file: string, name: string }[] | null} [skippedTests] null when no test step ran (preflight)
+ * @returns {{ verdict: 'pass' | 'fail' | 'incomplete', exitCode: number, line: string }}
+ */
+export function localVerdict(results, skippedTests = null) {
+  const local = results.filter((r) => r.scope === 'local');
+  for (const r of local) if (!STATUSES.includes(r.status)) throw new Error(`step ${r.id}: unknown status ${r.status}`);
+  const failed = local.filter((r) => r.status === 'fail');
+  const open = local.filter((r) => r.required && r.status !== 'pass' && r.status !== 'fail');
+  const verdict = failed.length ? 'fail' : open.length ? 'incomplete' : 'pass';
+  const parts = [];
+  if (failed.length) parts.push(`failed: ${failed.map((r) => r.id).join(', ')}`);
+  if (open.length) parts.push(`required but ${open.map((r) => `${r.id} ${r.status}`).join(', ')}`);
+  if (skippedTests?.length) parts.push(`${skippedTests.length} test${skippedTests.length === 1 ? '' : 's'} skipped: ${skippedTests.map((t) => `${t.file} › ${t.name}`).join('; ')}`);
+  else if (skippedTests) parts.push('no test skipped');
+  if (!parts.length) parts.push('every required step passed');
+  return { verdict, exitCode: EXIT[verdict], line: `${verdict} — ${parts.join('; ')}` };
+}
+
+/** Required CI jobs (ci.yml job ids). `draft-film` is dispatch-only: skipped there is neither a pass nor required. */
+export const REQUIRED_CI_JOBS = Object.freeze(['static-and-unit', 'integration-render', 'secret-scan']);
+
+/**
+ * One GitHub Actions job: success | failure | in progress | skipped | cancelled | blocked (not started) | <conclusion>.
+ * A failed job that executed no step never started (for example an Actions billing block): it says nothing about the
+ * code, so it is "blocked (not started)", not a failure.
+ * @param {{ status?: string, conclusion?: string | null, steps?: { conclusion?: string | null }[] }} job
+ */
+export function classifyJob(job) {
+  if (job.status !== 'completed') return 'in progress';
+  const executed = (job.steps ?? []).filter((s) => s.conclusion && s.conclusion !== 'skipped').length;
+  switch (job.conclusion) {
+    case 'success':
+      return 'success';
+    case 'skipped':
+      return 'skipped';
+    case 'cancelled':
+      return 'cancelled';
+    case 'failure':
+    case 'timed_out':
+    case 'startup_failure':
+      return executed === 0 ? 'blocked (not started)' : 'failure';
+    default:
+      return job.conclusion ?? 'unknown';
+  }
+}
+
+/**
+ * The CI verdict for the HEAD commit from the runs of .github/workflows/ci.yml for it (the newest run per event:
+ * push and pull_request test different things). failure > blocked > in progress > incomplete (a required job skipped,
+ * cancelled or missing) > success; `none` when no CI run exists for HEAD.
+ * @param {{ id: number, path?: string, name?: string, event: string, status: string, created_at: string, jobs: { name: string, status?: string, conclusion?: string | null, steps?: object[] }[] }[]} runs
+ * @returns {{ verdict: 'success' | 'failure' | 'blocked' | 'in progress' | 'incomplete' | 'none', line: string, runs: { id: number, event: string, jobs: Record<string, string> }[] }}
+ */
+export function ciVerdict(runs) {
+  const ci = runs.filter((r) => (r.path ?? '').replace(/@.*$/, '') === '.github/workflows/ci.yml' || (!r.path && r.name === 'ci'));
+  const newest = new Map();
+  for (const r of ci) {
+    const cur = newest.get(r.event);
+    if (!cur || r.created_at > cur.created_at || (r.created_at === cur.created_at && r.id > cur.id)) newest.set(r.event, r);
+  }
+  const picked = [...newest.values()].sort((a, b) => a.event.localeCompare(b.event));
+  if (!picked.length) return { verdict: 'none', line: 'none — no CI run for this commit (not pushed, or the workflow has not started)', runs: [] };
+  const states = [];
+  const summary = picked.map((r) => {
+    /** @type {Record<string, string>} */
+    const jobs = {};
+    for (const j of r.jobs) jobs[j.name] = classifyJob(j);
+    for (const name of REQUIRED_CI_JOBS) states.push(jobs[name] ?? (r.status === 'completed' ? 'missing' : 'in progress'));
+    return { id: r.id, event: r.event, jobs };
+  });
+  const verdict = states.includes('failure')
+    ? 'failure'
+    : states.includes('blocked (not started)')
+      ? 'blocked'
+      : states.includes('in progress')
+        ? 'in progress'
+        : states.every((s) => s === 'success')
+          ? 'success'
+          : 'incomplete';
+  const runText = summary
+    .map(
+      (r) =>
+        `run ${r.id} (${r.event}): ${[...REQUIRED_CI_JOBS, ...Object.keys(r.jobs).filter((n) => !REQUIRED_CI_JOBS.includes(n))].map((n) => `${n} ${r.jobs[n] ?? 'missing'}${REQUIRED_CI_JOBS.includes(n) ? '' : ' (not required)'}`).join(', ')}`,
+    )
+    .join('; ');
+  return { verdict, line: `${verdict} — ${runText}`, runs: summary };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The vitest JSON report
+
+const TIMEOUT = /\b(Test|Hook) timed out in \d+ms/;
+
+/** How to enable the skipped tests of a file (docs/TESTING.md); a file not listed: read its skip condition. */
+export const SKIP_HINTS = Object.freeze({
+  'tests/cycles-blender5.test.ts': 'needs Blender 5.0.1 (scripts/setup-blender.sh); two tests also need the MakeHuman assets (scripts/fetch-makehuman.sh)',
+  'tests/face-corrections-blender.test.ts': 'needs Blender 5.0.1 (scripts/setup-blender.sh)',
+  'tests/voice.test.ts': 'needs the local speech models: npm run fae -- models fetch',
+  'tests/dir-lock.test.ts': 'Linux only (/proc/self/ns/pid)',
+  'tests/head-export-import.test.ts': 'needs python3',
+  'tests/interaction.test.ts': 'needs the MakeHuman skeleton in assets/cache/makehuman (scripts/fetch-makehuman.sh)',
+  'tests/deformation-c10.test.ts': 'needs a rig export under output/_deformation/<id>/rig (Blender export)',
+  'tests/physics-garment-regressions.test.ts': 'needs the output/_physics/dressed exports named in the describe title',
+  'tests/gltf-import.test.ts': 'needs the dressed character export the test names under output/_characters',
+});
+
+/**
+ * Tests behind a tool that a stage may change. When the change set since origin/main touches `sources` and a test of
+ * `tests` was skipped, the skip blocks a local pass: the changed code was not exercised. Part VI adds Chromium here.
+ */
+export const GATES = Object.freeze([
+  {
+    id: 'blender',
+    tests: ['tests/cycles-blender5.test.ts', 'tests/face-corrections-blender.test.ts'],
+    // the whole Cycles backend drives Blender: blender.ts finds and starts it (findBlender decides whether these skip)
+    sources: /^(src\/engines\/cycles\/|poc\/|scripts\/setup-blender\.sh$|config\/blender\.json$)|\.py$/,
+    enable: 'scripts/setup-blender.sh (Blender 5.0.1)',
+  },
+]);
+
+/** A path made repository-relative ("/abs/repo/tests/x.test.ts" → "tests/x.test.ts"). */
+export function relativeTo(root, file) {
+  const r = root.replace(/\/+$/, '') + '/';
+  return file.startsWith(r) ? file.slice(r.length) : file;
+}
+
+/**
+ * Failures, timeouts and skipped tests of a vitest JSON report (`--reporter=json`). Only status `passed` counts as
+ * passed; skipped, pending, todo and disabled tests are listed with a hint for enabling them.
+ * @param {{ success?: boolean, testResults?: { name: string, status: string, message?: string, assertionResults?: { ancestorTitles?: string[], title: string, status: string, failureMessages?: string[] }[] }[] }} report
+ * @param {string} root
+ */
+export function vitestAudit(report, root) {
+  const tests = [];
+  const fileErrors = [];
+  for (const f of report.testResults ?? []) {
+    const file = relativeTo(root, f.name);
+    const asserts = f.assertionResults ?? [];
+    if (f.status === 'failed' && !asserts.some((a) => a.status === 'failed')) fileErrors.push({ file, message: String(f.message ?? '').split('\n')[0] });
+    for (const a of asserts) tests.push({ file, name: [...(a.ancestorTitles ?? []), a.title].join(' › '), status: a.status, failure: (a.failureMessages ?? []).join('\n') });
+  }
+  const failed = tests.filter((t) => t.status === 'failed');
+  const skipped = tests
+    .filter((t) => ['skipped', 'pending', 'todo', 'disabled'].includes(t.status))
+    .map((t) => ({ file: t.file, name: t.name, hint: SKIP_HINTS[t.file] ?? 'see the skip condition in the test file' }));
+  return {
+    files: (report.testResults ?? []).length,
+    total: tests.length,
+    passed: tests.filter((t) => t.status === 'passed').length,
+    failed: failed.map((t) => ({ file: t.file, name: t.name, timeout: TIMEOUT.test(t.failure), message: t.failure.split('\n')[0] })),
+    skipped,
+    fileErrors,
+    timeoutOnly: failed.length > 0 && fileErrors.length === 0 && failed.every((t) => TIMEOUT.test(t.failure)),
+  };
+}
+
+/**
+ * The status of a vitest step. A failure that is only timeouts may be re-run once alone (--maxWorkers=1); if it then
+ * passes it is "timeout-under-load": blocked, so the verdict is incomplete, never pass.
+ * @param {number | null} exitCode
+ * @param {ReturnType<typeof vitestAudit> | null} audit
+ * @param {{ exitCode: number | null, audit: ReturnType<typeof vitestAudit> | null } | null} [rerun]
+ * @returns {{ status: 'pass' | 'fail' | 'blocked', reason: string }}
+ */
+export function testStepStatus(exitCode, audit, rerun = null) {
+  if (!audit) return { status: 'fail', reason: `no JSON report (vitest exit ${exitCode})` };
+  const counts = `${audit.files} files, ${audit.passed} passed, ${audit.failed.length} failed, ${audit.skipped.length} skipped`;
+  if (exitCode === 0 && audit.failed.length === 0 && audit.fileErrors.length === 0) return { status: 'pass', reason: counts };
+  if (audit.failed.length === 0 && audit.fileErrors.length === 0) return { status: 'fail', reason: `vitest exit ${exitCode} with no failed test (an unhandled error?); ${counts}` };
+  const names = [...audit.fileErrors.map((e) => `${e.file}: ${e.message}`), ...audit.failed.map((t) => `${t.file} › ${t.name}${t.timeout ? ' (timeout)' : ''}`)];
+  if (audit.timeoutOnly && rerun) {
+    const ok = rerun.exitCode === 0 && rerun.audit !== null && rerun.audit.failed.length === 0 && rerun.audit.fileErrors.length === 0;
+    if (ok)
+      return {
+        status: 'blocked',
+        reason: `timeout-under-load: ${audit.failed.length} test(s) timed out under load and passed when re-run alone with --maxWorkers=1 (not a pass): ${names.join('; ')}; ${counts}`,
+      };
+    return { status: 'fail', reason: `timed out, and failed again when re-run alone: ${names.join('; ')}; ${counts}` };
+  }
+  return { status: 'fail', reason: `${names.join('; ')}; ${counts}` };
+}
+
+/**
+ * Gated tests that must not be skipped because the change set touches their code (GATES).
+ * @param {{ file: string, name: string }[]} skipped
+ * @param {string[]} changedFiles repository-relative files changed since the merge base with origin/main
+ */
+export function gatedSkips(skipped, changedFiles) {
+  const out = [];
+  for (const g of GATES) {
+    const touched = changedFiles.filter((f) => g.sources.test(f));
+    const tests = skipped.filter((t) => g.tests.includes(t.file));
+    if (touched.length && tests.length) out.push({ gate: g.id, enable: g.enable, touched, tests });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// git and environment
+
+/**
+ * Does a Node version satisfy a ">=MAJOR[.MINOR[.PATCH]]" range (the form package.json engines.node uses)?
+ * @returns {boolean | null} null for a range in any other form
+ */
+export function nodeSatisfies(version, range) {
+  const m = /^>=(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(String(range).trim());
+  if (!m) return null;
+  const v = String(version).replace(/^v/, '').split('.').map(Number);
+  const w = [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)];
+  return (v[0] - w[0] || v[1] - w[1] || v[2] - w[2]) >= 0;
+}
+
+/**
+ * "owner/name" of a GitHub remote URL (https, ssh, scp-like, or a local git proxy's /git/<owner>/<name> path); null
+ * otherwise. The URL itself is never recorded (it may carry credentials).
+ */
+export function githubRepo(url) {
+  const s = String(url ?? '').trim();
+  const m = /github\.com[/:]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(s) ?? /^https?:\/\/[^/]+\/git\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(s);
+  return m ? `${m[1]}/${m[2]}` : null;
+}
+
+/** Entries of `git status --porcelain` (v1), one per line. */
+export function porcelainEntries(text) {
+  return String(text)
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    .sort();
+}
+
+/**
+ * The end guard: the working tree must look exactly as it did at the start (tracked changes and untracked files).
+ * @param {string[]} start porcelainEntries at the start
+ * @param {string[]} end porcelainEntries at the end
+ */
+export function endGuard(start, end) {
+  const a = new Set(start);
+  const b = new Set(end);
+  const added = end.filter((l) => !a.has(l));
+  const removed = start.filter((l) => !b.has(l));
+  if (!added.length && !removed.length) return { status: 'pass', reason: `git status --porcelain unchanged (${start.length} entr${start.length === 1 ? 'y' : 'ies'})`, added, removed };
+  return { status: 'fail', reason: `verification modified the working tree: ${[...added.map((l) => `now "${l}"`), ...removed.map((l) => `was "${l}"`)].join('; ')}`, added, removed };
+}
+
+/**
+ * Worktrees from `git worktree list --porcelain`.
+ * @returns {{ path: string, head: string, branch: string | null, locked: boolean, detached: boolean }[]}
+ */
+export function parseWorktrees(text) {
+  return String(text)
+    .split(/\n\s*\n/)
+    .map((block) => block.split('\n').filter(Boolean))
+    .filter((lines) => lines.length && lines[0].startsWith('worktree '))
+    .map((lines) => {
+      const get = (k) => lines.find((l) => l === k || l.startsWith(k + ' '));
+      const branch = get('branch');
+      return {
+        path: lines[0].slice('worktree '.length),
+        head: (get('HEAD') ?? '').slice(5),
+        branch: branch ? branch.slice('branch refs/heads/'.length) : null,
+        locked: Boolean(get('locked')),
+        detached: Boolean(get('detached')),
+      };
+    });
+}
+
+/**
+ * The P1 verdict from the collected git state. Uncommitted changes to tracked files block it (the result would not
+ * describe HEAD: commit first); everything else is a warning.
+ * @param {{ branch: string | null, porcelain: string[], upstream: string | null, upstreamGone: boolean, aheadBehindUpstream: [number, number] | null, aheadBehindMain: [number, number] | null, shallow: boolean, fetchError: string | null }} s
+ * @returns {{ status: 'pass' | 'blocked', reason: string, warnings: string[] }}
+ */
+export function assessGit(s) {
+  const warnings = [];
+  const tracked = s.porcelain.filter((l) => !l.startsWith('??'));
+  const untracked = s.porcelain.filter((l) => l.startsWith('??'));
+  if (s.fetchError) warnings.push(`git fetch failed (${s.fetchError}): comparisons use the last fetched refs`);
+  if (!s.branch) warnings.push('detached HEAD: no branch to compare with a remote');
+  else if (s.upstreamGone) warnings.push(`the upstream of ${s.branch} is gone (deleted on merge?): push with -u to re-create it`);
+  else if (!s.upstream) warnings.push(`${s.branch} has no upstream (a local branch)`);
+  if (s.aheadBehindUpstream) {
+    const [ahead, behind] = s.aheadBehindUpstream;
+    if (ahead && behind) warnings.push(`diverged from ${s.upstream}: ${ahead} ahead, ${behind} behind — merge, never force-push`);
+    else if (behind) warnings.push(`${behind} behind ${s.upstream}: pull before working`);
+    else if (ahead) warnings.push(`${ahead} commit(s) not pushed to ${s.upstream}: CI has not seen them`);
+  }
+  if (s.shallow) warnings.push('shallow clone: the docs move-record check is skipped locally (git fetch --unshallow)');
+  if (untracked.length) warnings.push(`untracked, not ignored: ${untracked.map((l) => l.slice(3)).join(', ')}`);
+  const where = [
+    s.branch ?? 'detached HEAD',
+    s.aheadBehindUpstream ? `${s.aheadBehindUpstream[0]} ahead / ${s.aheadBehindUpstream[1]} behind ${s.upstream}` : null,
+    s.aheadBehindMain ? `${s.aheadBehindMain[0]} ahead / ${s.aheadBehindMain[1]} behind origin/main` : null,
+  ]
+    .filter(Boolean)
+    .join('; ');
+  if (tracked.length) return { status: 'blocked', reason: `uncommitted changes to tracked files (${tracked.length}): commit first, the verdict must describe HEAD; ${where}`, warnings };
+  return { status: 'pass', reason: where, warnings };
+}
+
+/**
+ * The status of an `npm audit` step: advisories or invalid signatures fail; an unreachable registry is skipped.
+ * @param {number | null} exitCode
+ * @param {string} output stdout and stderr
+ */
+export function npmAuditStatus(exitCode, output) {
+  if (exitCode === 0) return { status: 'pass', reason: lastLine(output) };
+  // only npm's own error lines say the registry was unreachable: an advisory whose text mentions the network is a failure
+  if (/^npm (?:ERR!|error) (?:(?:code|errno) E(?:NOTFOUND|AI_AGAIN|CONNREFUSED|CONNRESET|TIMEDOUT)\b|network\b|audit endpoint returned an error)/m.test(output))
+    return { status: 'skipped', reason: `registry unreachable: ${lastLine(output)}` };
+  return { status: 'fail', reason: lastLine(output) };
+}
+
+function lastLine(text) {
+  return (
+    String(text)
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .pop() ?? ''
+  );
+}
+
+/**
+ * Text with local paths replaced, so a report records no home path or user name: each [path, label] pair, longest
+ * path first, is replaced wherever it ends at a path boundary.
+ * @param {string} text
+ * @param {[string, string][]} pairs e.g. [[repoRoot, '.'], [homeDir, '~']]
+ */
+export function redact(text, pairs) {
+  let out = String(text);
+  for (const [from, to] of [...pairs].filter(([f]) => f && f.length > 1).sort((a, b) => b[0].length - a[0].length)) {
+    const esc = from.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // a boundary is a separator, quote, bracket or punctuation, or a full stop that ends a sentence ("in /x/repo.")
+    out = out.replace(new RegExp(esc + '(?=[/\\\\\\s\'"`):,;\\]]|\\.(?:\\s|$)|$)', 'gm'), to);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Report
+
+const STATUS_MARK = { pass: 'pass', fail: '**FAIL**', skipped: 'skipped', blocked: '**blocked**', 'not-run': 'not run' };
+
+/**
+ * The Markdown summary: the three verdicts first (paste them into the integration merge-commit or pull request body:
+ * output/ does not survive the container), then every step, skipped tests and warnings.
+ * @param {{ tier: string, head: { short: string, branch: string | null }, startedAt: string, durationMs: number, machine: { cpus: number, load1Start: number, load1End: number }, tools: Record<string, string>, steps: { id: string, title: string, required: boolean, status: string, reason: string, durationMs: number }[], tests: { skipped: { file: string, name: string, hint: string }[] } | null, verdicts: { local: { line: string }, ci: { line: string }, graphify: { line: string } }, warnings: string[], reportPath: string }} r
+ */
+export function markdownSummary(r) {
+  const secs = (ms) => (ms >= 60_000 ? `${(ms / 60_000).toFixed(1)} min` : `${(ms / 1000).toFixed(1)} s`);
+  const cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
+  const lines = [
+    `### Verification of ${r.head.short} (${r.head.branch ?? 'detached HEAD'}) — ${r.tier} tier${r.tier === 'quick' ? ' (inner loop, never a stage-end gate)' : ''}`,
+    '',
+    `- **Local:** ${r.verdicts.local.line}`,
+    `- **CI for HEAD:** ${r.verdicts.ci.line}`,
+    `- **Graphify for HEAD:** ${r.verdicts.graphify.line}`,
+    '',
+    `Run ${r.startedAt} UTC, ${secs(r.durationMs)}; ${r.machine.cpus} CPUs, 1-min load ${r.machine.load1Start.toFixed(2)} → ${r.machine.load1End.toFixed(2)}; ${Object.entries(r.tools)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(', ')}.`,
+    '',
+    '| Step | Status | Required | Time | Detail |',
+    '|---|---|---|---|---|',
+    ...r.steps.map((s) => `| ${s.id} ${cell(s.title)} | ${STATUS_MARK[s.status] ?? s.status} | ${s.required ? 'yes' : 'no'} | ${secs(s.durationMs)} | ${cell(s.reason)} |`),
+  ];
+  if (r.tests?.skipped.length) lines.push('', `Skipped tests (${r.tests.skipped.length}; never counted as passed):`, ...r.tests.skipped.map((t) => `- ${t.file} › ${t.name} — ${t.hint}`));
+  if (r.warnings.length) lines.push('', 'Warnings:', ...r.warnings.map((w) => `- ${w}`));
+  lines.push('', 'Technical QC, production readiness, creative review and approval are separate states, not checked here (docs/TESTING.md).', `Full record: ${r.reportPath}`);
+  return lines.join('\n') + '\n';
+}

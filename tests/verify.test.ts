@@ -1,0 +1,432 @@
+// The verification tooling (docs/TESTING.md): the quick test tier (tests/tiers.json, vitest.config.ts) and the pure
+// logic of `npm run verify` (scripts/lib/verify-steps.mjs).
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { describe, expect, it } from 'vitest';
+import {
+  GRAPHIFY_NOT_CHECKED,
+  RENDER_NOT_RUN,
+  STEPS,
+  assessGit,
+  ciVerdict,
+  classifyJob,
+  endGuard,
+  gatedSkips,
+  githubRepo,
+  localVerdict,
+  markdownSummary,
+  nodeSatisfies,
+  npmAuditStatus,
+  parseArgs,
+  parseWorktrees,
+  redact,
+  stepsForTier,
+  testStepStatus,
+  testTierExclude,
+  tierProblems,
+  vitestAudit,
+  type CiRun,
+  type GitState,
+  type StepResult,
+} from '../scripts/lib/verify-steps.mjs';
+
+const ROOT = path.join(import.meta.dirname, '..');
+const tracked = () => execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
+const tiers = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/tiers.json'), 'utf8')) as { heavy: Record<string, string> };
+
+describe('quick test tier (tests/tiers.json)', () => {
+  it('every heavy file is a tracked tests/*.test.ts file with a reason', () => {
+    expect(Object.keys(tiers.heavy).length).toBeGreaterThan(0);
+    expect(tierProblems(tiers, tracked())).toEqual([]);
+  });
+
+  it('the guard catches a renamed file, a non-test path, a missing reason and a malformed file (negative controls)', () => {
+    const files = ['tests/a.test.ts', 'src/x.ts'];
+    expect(tierProblems({ heavy: { 'tests/a.test.ts': 'slow', 'tests/renamed.test.ts': 'slow', 'src/x.ts': 'slow', 'tests/b.test.ts': ' ' } }, [...files, 'tests/b.test.ts'])).toEqual([
+      'tests/renamed.test.ts: not a tracked file (renamed or deleted? update tests/tiers.json)',
+      'src/x.ts: not a tests/*.test.ts path',
+      'tests/b.test.ts: needs a reason',
+    ]);
+    expect(tierProblems({ heavy: ['tests/a.test.ts'] }, files)).toEqual(['tests/tiers.json needs a "heavy" object (file → reason)']);
+    expect(tierProblems(null, files)).toHaveLength(1);
+  });
+
+  it('only FAE_TEST_TIER=quick excludes anything; an unknown tier is an error', () => {
+    expect(testTierExclude(undefined, tiers)).toEqual([]);
+    expect(testTierExclude('', tiers)).toEqual([]);
+    expect(testTierExclude('full', tiers)).toEqual([]);
+    expect(testTierExclude('quick', tiers)).toEqual(Object.keys(tiers.heavy));
+    expect(() => testTierExclude('Quick', tiers)).toThrow(/FAE_TEST_TIER/);
+  });
+
+  it('vitest lists every file in the full tier and exactly the heavy files fewer in the quick tier', () => {
+    const list = (tier: string) => {
+      const r = spawnSync(process.execPath, [path.join(ROOT, 'node_modules/vitest/vitest.mjs'), 'list', '--filesOnly'], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        env: { ...process.env, FAE_TEST_TIER: tier },
+      });
+      return { status: r.status, files: r.stdout.split('\n').filter((l) => l.endsWith('.test.ts')) };
+    };
+    const full = list('full');
+    const quick = list('quick');
+    expect(full.status).toBe(0);
+    expect(quick.status).toBe(0);
+    expect(tracked().filter((f) => /^tests\/.+\.test\.ts$/.test(f) && !full.files.includes(f))).toEqual([]);
+    expect(full.files.filter((f) => !quick.files.includes(f)).sort()).toEqual(Object.keys(tiers.heavy).sort());
+    expect(list('typo').status).not.toBe(0);
+  });
+
+  it('npm test (and so npm run check) runs every file even when the shell exports FAE_TEST_TIER=quick', () => {
+    const scripts = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).scripts as Record<string, string>;
+    expect(scripts.check).toMatch(/&& npm run test$/);
+    // the exported value is overridden by the script's own assignment: list the files the `test` script would run
+    const listCmd = scripts.test.replace(/\bvitest run\b/, 'vitest list --filesOnly');
+    expect(listCmd).not.toBe(scripts.test);
+    const r = spawnSync('sh', ['-c', listCmd], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, FAE_TEST_TIER: 'quick', PATH: `${path.join(ROOT, 'node_modules/.bin')}:${process.env.PATH}` } });
+    expect(r.status).toBe(0);
+    const listed = r.stdout.split('\n').filter((l) => l.endsWith('.test.ts'));
+    for (const heavy of Object.keys(tiers.heavy)) expect(listed, heavy).toContain(heavy);
+  });
+});
+
+describe('npm run verify: steps and tiers', () => {
+  it('runs its steps in one fixed order', () => {
+    expect(STEPS.map((s) => s.id)).toEqual(['P1', 'P2', 'P3', 'P4', 'Q0', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'D1', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'F13', 'E1']);
+    expect(stepsForTier('full').map((s) => s.id)).toEqual(STEPS.filter((s) => 'full' in s.tiers).map((s) => s.id));
+    expect(() => stepsForTier('fast')).toThrow(/unknown tier/);
+  });
+
+  it('--preflight runs only read-only steps and no test; --quick is typecheck, format and the quick test tier', () => {
+    const pre = stepsForTier('preflight');
+    expect(pre.map((s) => s.id)).toEqual(['P1', 'P2', 'P3', 'P4', 'E1']);
+    expect(pre.every((s) => s.readOnly)).toBe(true);
+    expect(stepsForTier('quick').map((s) => s.id)).toEqual(['P1', 'P3', 'Q0', 'Q2', 'Q3', 'F6', 'F7', 'E1']);
+    expect(
+      stepsForTier('quick')
+        .filter((s) => s.required)
+        .map((s) => s.id),
+    ).toEqual(['Q0', 'Q2', 'Q3', 'F6', 'F7', 'E1']);
+  });
+
+  it('the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify', () => {
+    const full = stepsForTier('full');
+    expect(full.filter((s) => s.required).map((s) => s.id)).toEqual(['P1', 'Q0', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'D1', 'F6', 'F7', 'F8', 'F10', 'F11', 'E1']);
+    for (const id of ['F9', 'F13', 'F12', 'P2', 'P3', 'P4']) expect(full.find((s) => s.id === id)?.required, id).toBe(false);
+    expect(STEPS.filter((s) => s.scope !== 'local').map((s) => s.id)).toEqual(['P2', 'P3', 'P4']);
+    expect(RENDER_NOT_RUN).toMatch(/FAE_PROJECTS_DIR/);
+    expect(RENDER_NOT_RUN).toMatch(/production\.json/);
+  });
+
+  it('parses its options; a usage error never runs anything', () => {
+    expect(parseArgs([], {})).toEqual({ tier: 'full', workers: undefined, fetch: true, withRender: false, help: false });
+    expect(parseArgs(['--preflight', '--no-fetch'], {})).toMatchObject({ tier: 'preflight', fetch: false });
+    expect(parseArgs(['--quick', '--workers', '2'], {})).toMatchObject({ tier: 'quick', workers: 2 });
+    expect(parseArgs(['--workers=3'], { FAE_TEST_WORKERS: '1' }).workers).toBe(3);
+    expect(parseArgs([], { FAE_TEST_WORKERS: '1' }).workers).toBe(1);
+    expect(parseArgs(['--with-render'], {}).withRender).toBe(true);
+    expect(() => parseArgs(['--quick', '--preflight'], {})).toThrow(/exclude each other/);
+    expect(() => parseArgs(['--workers', '0'], {})).toThrow(/positive integer/);
+    expect(() => parseArgs([], { FAE_TEST_WORKERS: 'many' })).toThrow(/positive integer/);
+    expect(() => parseArgs(['--full'], {})).toThrow(/unknown option/);
+    // an option without its value, or one the tier would silently drop, is a usage error too
+    expect(() => parseArgs(['--workers'], {})).toThrow(/positive integer, not ""/);
+    expect(() => parseArgs(['--workers='], { FAE_TEST_WORKERS: '2' })).toThrow(/positive integer/);
+    expect(parseArgs([], { FAE_TEST_WORKERS: '' }).workers).toBeUndefined();
+    expect(() => parseArgs(['--quick', '--with-render'], {})).toThrow(/full tier/);
+    expect(() => parseArgs(['--with-render', '--preflight'], {})).toThrow(/full tier/);
+  });
+});
+
+describe('npm run verify: the local verdict', () => {
+  const step = (id: string, status: string, required = true, scope = 'local'): StepResult => ({ id, status, required, scope });
+
+  it('is pass only when every required local step passed', () => {
+    expect(localVerdict([step('Q2', 'pass'), step('F6', 'pass')], [])).toMatchObject({ verdict: 'pass', exitCode: 0, line: 'pass — no test skipped' });
+    expect(localVerdict([step('Q2', 'pass'), step('F10', 'skipped')], [])).toMatchObject({ verdict: 'incomplete', exitCode: 2 });
+    expect(localVerdict([step('Q2', 'pass'), step('F6', 'blocked')], [])).toMatchObject({ verdict: 'incomplete', exitCode: 2 });
+    expect(localVerdict([step('Q2', 'pass'), step('E1', 'not-run')], [])).toMatchObject({ verdict: 'incomplete', exitCode: 2 });
+    expect(localVerdict([step('Q2', 'fail'), step('F6', 'skipped')], [])).toMatchObject({ verdict: 'fail', exitCode: 1 });
+  });
+
+  it('never hides a failure of an optional step, and ignores optional skips and the CI and Graphify steps', () => {
+    expect(localVerdict([step('Q2', 'pass'), step('F12', 'fail', false)], []).verdict).toBe('fail');
+    expect(localVerdict([step('Q2', 'pass'), step('F12', 'skipped', false), step('F9', 'not-run', false)], []).verdict).toBe('pass');
+    expect(localVerdict([step('Q2', 'pass'), step('P2', 'skipped', false, 'ci'), step('P3', 'not-run', false, 'graphify')], []).verdict).toBe('pass');
+    expect(() => localVerdict([step('Q2', 'passed')], [])).toThrow(/unknown status/);
+  });
+
+  it('lists every skipped test by name in the verdict line and never counts it as passed', () => {
+    const v = localVerdict(
+      [step('F6', 'pass')],
+      [
+        { file: 'tests/voice.test.ts', name: 'neural TTS › kokoro round trip' },
+        { file: 'tests/dir-lock.test.ts', name: 'zombie lock' },
+      ],
+    );
+    expect(v.verdict).toBe('pass');
+    expect(v.line).toBe('pass — 2 tests skipped: tests/voice.test.ts › neural TTS › kokoro round trip; tests/dir-lock.test.ts › zombie lock');
+    expect(localVerdict([step('P1', 'pass')], null).line).toBe('pass — every required step passed');
+  });
+
+  it('the Graphify verdict is never a pass', () => {
+    expect(GRAPHIFY_NOT_CHECKED).toBe('not checked by this script (agent step)');
+    expect(GRAPHIFY_NOT_CHECKED).not.toMatch(/\bpass/);
+  });
+});
+
+describe('npm run verify: CI for the HEAD commit', () => {
+  const job = (name: string, conclusion: string | null, steps = 6, status = 'completed') => ({
+    name,
+    status,
+    conclusion,
+    steps: Array.from({ length: steps }, () => ({ conclusion: conclusion ?? null })),
+  });
+  const run = (id: number, event: string, jobs: CiRun['jobs'], extra: Partial<CiRun> = {}): CiRun => ({
+    id,
+    path: '.github/workflows/ci.yml',
+    name: 'ci',
+    event,
+    status: 'completed',
+    created_at: '2026-12-14T21:24:33Z',
+    jobs,
+    ...extra,
+  });
+  const green = [job('static-and-unit', 'success'), job('integration-render', 'success'), job('secret-scan', 'success'), job('draft-film', 'skipped', 0)];
+
+  it('classifies a failed job that executed no step as blocked (not started), as runs 49318965398 and 49318982810 were', () => {
+    expect(classifyJob({ status: 'completed', conclusion: 'failure', steps: [] })).toBe('blocked (not started)');
+    expect(classifyJob({ status: 'completed', conclusion: 'failure', steps: [{ conclusion: 'success' }, { conclusion: 'failure' }] })).toBe('failure');
+    expect(classifyJob({ status: 'in_progress', conclusion: null, steps: [] })).toBe('in progress');
+    expect(classifyJob({ status: 'completed', conclusion: 'skipped', steps: [] })).toBe('skipped');
+    expect(classifyJob({ status: 'completed', conclusion: 'cancelled', steps: [] })).toBe('cancelled');
+    const billing = [job('static-and-unit', 'failure', 0), job('integration-render', 'skipped', 0), job('draft-film', 'skipped', 0)];
+    expect(ciVerdict([run(49318965398, 'push', billing), run(49318982810, 'pull_request', billing)]).verdict).toBe('blocked');
+  });
+
+  it('is success only when every required job succeeded; draft-film is never required', () => {
+    const v = ciVerdict([run(49396483534, 'push', green)]);
+    expect(v.verdict).toBe('success');
+    expect(v.line).toBe('success — run 49396483534 (push): static-and-unit success, integration-render success, secret-scan success, draft-film skipped (not required)');
+    expect(ciVerdict([run(1, 'push', green.slice(0, 2))]).verdict).toBe('incomplete'); // secret-scan missing
+    expect(ciVerdict([run(1, 'push', [job('static-and-unit', 'success'), job('integration-render', 'cancelled'), job('secret-scan', 'success')])]).verdict).toBe('incomplete');
+  });
+
+  it('a failure wins over a running job; a running job over a missing one', () => {
+    expect(ciVerdict([run(1, 'push', [job('static-and-unit', 'failure'), job('integration-render', null, 0, 'queued'), job('secret-scan', 'success')])]).verdict).toBe('failure');
+    expect(ciVerdict([run(1, 'push', [job('static-and-unit', null, 3, 'in_progress'), job('secret-scan', 'success')], { status: 'in_progress' })]).verdict).toBe('in progress');
+    expect(ciVerdict([]).verdict).toBe('none');
+  });
+
+  it('reads the newest ci.yml run per event and ignores other workflows', () => {
+    const old = run(1, 'push', [job('static-and-unit', 'failure'), job('integration-render', 'skipped', 0), job('secret-scan', 'success')], { created_at: '2026-12-14T10:00:00Z' });
+    const rerun = run(2, 'push', green, { created_at: '2026-12-14T11:00:00Z' });
+    const other = run(3, 'dynamic', [job('static-and-unit', 'failure')], { path: 'dynamic/dependabot/dependabot-updates', name: 'Dependabot Updates' });
+    expect(ciVerdict([old, rerun, other]).verdict).toBe('success');
+    expect(ciVerdict([rerun, run(4, 'pull_request', [job('static-and-unit', 'failure'), ...green.slice(1)])]).verdict).toBe('failure');
+  });
+});
+
+describe('npm run verify: the vitest report', () => {
+  const root = '/work/repo';
+  const report = (results: { file: string; status: string; tests: [string, string, string?][] }[]) => ({
+    testResults: results.map((r) => ({
+      name: `${root}/${r.file}`,
+      status: r.status,
+      assertionResults: r.tests.map(([title, status, failure]) => ({ ancestorTitles: ['suite'], title, status, failureMessages: failure ? [failure] : [] })),
+    })),
+  });
+  const TIMEOUT = 'Error: Test timed out in 60000ms.\nIf this is a long-running test, pass a timeout value';
+
+  it('lists skipped tests with how to enable them, and counts only passed tests as passed', () => {
+    const a = vitestAudit(
+      report([
+        {
+          file: 'tests/voice.test.ts',
+          status: 'passed',
+          tests: [
+            ['kokoro', 'skipped'],
+            ['flite', 'passed'],
+          ],
+        },
+        { file: 'tests/new.test.ts', status: 'passed', tests: [['later', 'todo']] },
+      ]),
+      root,
+    );
+    expect(a).toMatchObject({ files: 2, total: 3, passed: 1, failed: [], timeoutOnly: false });
+    expect(a.skipped).toEqual([
+      { file: 'tests/voice.test.ts', name: 'suite › kokoro', hint: 'needs the local speech models: npm run fae -- models fetch' },
+      { file: 'tests/new.test.ts', name: 'suite › later', hint: 'see the skip condition in the test file' },
+    ]);
+  });
+
+  it('a timeout-only failure re-run alone is "timeout-under-load": blocked, so the verdict is incomplete, never pass', () => {
+    const slow = vitestAudit(
+      report([
+        {
+          file: 'tests/shot-qc.test.ts',
+          status: 'failed',
+          tests: [
+            ['dark', 'failed', TIMEOUT],
+            ['ok', 'passed'],
+          ],
+        },
+      ]),
+      root,
+    );
+    expect(slow.timeoutOnly).toBe(true);
+    const clean = vitestAudit(report([{ file: 'tests/shot-qc.test.ts', status: 'passed', tests: [['dark', 'passed']] }]), root);
+    const s = testStepStatus(1, slow, { exitCode: 0, audit: clean });
+    expect(s.status).toBe('blocked');
+    expect(s.reason).toMatch(/^timeout-under-load: 1 test\(s\) timed out under load and passed when re-run alone/);
+    expect(localVerdict([{ id: 'F6', scope: 'local', required: true, ...s }], []).verdict).toBe('incomplete');
+    expect(testStepStatus(1, slow, { exitCode: 1, audit: slow }).status).toBe('fail');
+    expect(testStepStatus(1, slow).status).toBe('fail'); // no re-run: a failure
+  });
+
+  it('any other failure is a fail; so is a missing report or an error outside any test', () => {
+    const mixed = vitestAudit(
+      report([
+        {
+          file: 'tests/a.test.ts',
+          status: 'failed',
+          tests: [
+            ['slow', 'failed', TIMEOUT],
+            ['wrong', 'failed', 'AssertionError: expected 1 to be 2'],
+          ],
+        },
+      ]),
+      root,
+    );
+    expect(mixed.timeoutOnly).toBe(false);
+    expect(testStepStatus(1, mixed).reason).toMatch(/^tests\/a\.test\.ts › suite › slow \(timeout\); tests\/a\.test\.ts › suite › wrong; /);
+    const broken = vitestAudit({ testResults: [{ name: `${root}/tests/b.test.ts`, status: 'failed', message: 'SyntaxError: Unexpected token\n at …', assertionResults: [] }] }, root);
+    expect(broken.fileErrors).toEqual([{ file: 'tests/b.test.ts', message: 'SyntaxError: Unexpected token' }]);
+    expect(broken.timeoutOnly).toBe(false);
+    expect(testStepStatus(1, broken).status).toBe('fail');
+    expect(testStepStatus(1, null).status).toBe('fail');
+    const green = vitestAudit(report([{ file: 'tests/a.test.ts', status: 'passed', tests: [['x', 'passed']] }]), root);
+    expect(testStepStatus(0, green)).toEqual({ status: 'pass', reason: '1 files, 1 passed, 0 failed, 0 skipped' });
+    expect(testStepStatus(1, green).status).toBe('fail');
+  });
+
+  it('requires the Blender-gated tests when the branch changes Blender code', () => {
+    const skipped = [{ file: 'tests/cycles-blender5.test.ts', name: 'cycles adapter › renders' }];
+    expect(gatedSkips(skipped, ['src/engines/cycles/blender/acting.py'])).toEqual([
+      { gate: 'blender', enable: 'scripts/setup-blender.sh (Blender 5.0.1)', touched: ['src/engines/cycles/blender/acting.py'], tests: skipped },
+    ]);
+    expect(gatedSkips(skipped, ['poc/character-visual/blender/tests.py'])).toHaveLength(1);
+    // findBlender (src/engines/cycles/blender.ts) decides whether these tests skip at all
+    expect(gatedSkips(skipped, ['src/engines/cycles/blender.ts'])).toHaveLength(1);
+    expect(gatedSkips(skipped, ['src/engines/cycles/render-shot.ts'])).toHaveLength(1);
+    expect(gatedSkips(skipped, ['src/pipeline/runner.ts', 'docs/TESTING.md'])).toEqual([]);
+    expect(gatedSkips([{ file: 'tests/voice.test.ts', name: 'kokoro' }], ['src/engines/cycles/blender/acting.py'])).toEqual([]);
+  });
+});
+
+describe('npm run verify: git, environment and report helpers', () => {
+  const state = (over: Partial<GitState> = {}): GitState => ({
+    branch: 'claude/x',
+    porcelain: [],
+    upstream: 'origin/claude/x',
+    upstreamGone: false,
+    aheadBehindUpstream: [0, 0],
+    aheadBehindMain: [3, 0],
+    shallow: false,
+    fetchError: null,
+    ...over,
+  });
+
+  it('a clean tree passes; uncommitted tracked changes block the verdict; the rest are warnings', () => {
+    expect(assessGit(state())).toEqual({ status: 'pass', reason: 'claude/x; 0 ahead / 0 behind origin/claude/x; 3 ahead / 0 behind origin/main', warnings: [] });
+    expect(assessGit(state({ porcelain: [' M src/a.ts', '?? notes.txt'] })).status).toBe('blocked');
+    const w = assessGit(state({ porcelain: ['?? node_modules'], aheadBehindUpstream: [2, 1], shallow: true, fetchError: 'offline' }));
+    expect(w.status).toBe('pass');
+    expect(w.warnings.join('\n')).toMatch(/diverged from origin\/claude\/x: 2 ahead, 1 behind — merge, never force-push/);
+    expect(w.warnings.join('\n')).toMatch(/shallow clone/);
+    expect(w.warnings.join('\n')).toMatch(/untracked, not ignored: node_modules/);
+    expect(assessGit(state({ upstream: null, upstreamGone: true, aheadBehindUpstream: null })).warnings).toEqual([
+      'the upstream of claude/x is gone (deleted on merge?): push with -u to re-create it',
+    ]);
+  });
+
+  it('the end guard fails when the run changed the working tree', () => {
+    expect(endGuard(['?? node_modules'], ['?? node_modules']).status).toBe('pass');
+    const g = endGuard(['?? node_modules'], ['?? node_modules', ' M projects/archive-001-the-last-signal/production.json']);
+    expect(g.status).toBe('fail');
+    expect(g.reason).toBe('verification modified the working tree: now " M projects/archive-001-the-last-signal/production.json"');
+    expect(endGuard([' M a.ts'], []).status).toBe('fail');
+  });
+
+  it('reads worktrees, GitHub remotes, Node ranges and npm audit results', () => {
+    const wt = parseWorktrees(
+      'worktree /r\nHEAD 7d6ba09aa\nbranch refs/heads/claude/x\n\nworktree /r/.claude/worktrees/a\nHEAD 3ba5b56bb\nbranch refs/heads/pkg\nlocked\n\nworktree /r/w2\nHEAD abc\ndetached\n',
+    );
+    expect(wt).toEqual([
+      { path: '/r', head: '7d6ba09aa', branch: 'claude/x', locked: false, detached: false },
+      { path: '/r/.claude/worktrees/a', head: '3ba5b56bb', branch: 'pkg', locked: true, detached: false },
+      { path: '/r/w2', head: 'abc', branch: null, locked: false, detached: true },
+    ]);
+    expect(githubRepo('https://github.com/owner/repo')).toBe('owner/repo');
+    expect(githubRepo('https://github.com/owner/repo.git')).toBe('owner/repo');
+    // scp-like SSH remote (host:path); written without a user so tests/repo-hygiene.test.ts sees no e-mail-shaped text
+    expect(githubRepo('github.com:owner/my.repo.git')).toBe('owner/my.repo');
+    expect(githubRepo('http://proxy@127.0.0.1:1234/git/owner/repo')).toBe('owner/repo');
+    expect(githubRepo('https://gitlab.com/owner/repo')).toBeNull();
+    expect(nodeSatisfies('v22.23.5', '>=22.12')).toBe(true);
+    expect(nodeSatisfies('v22.11.0', '>=22.12')).toBe(false);
+    expect(nodeSatisfies('v24.0.0', '>=22.12.1')).toBe(true);
+    expect(nodeSatisfies('v22.23.5', '^22')).toBeNull();
+    expect(npmAuditStatus(0, 'found 0 vulnerabilities\n').status).toBe('pass');
+    expect(npmAuditStatus(1, 'npm error code ENOTFOUND\nnpm error network request to https://registry.npmjs.org failed').status).toBe('skipped');
+    expect(npmAuditStatus(1, '1 high severity vulnerability\nRun `npm audit fix`')).toEqual({ status: 'fail', reason: 'Run `npm audit fix`' });
+    expect(npmAuditStatus(1, 'npm ERR! audit endpoint returned an error').status).toBe('skipped');
+    expect(npmAuditStatus(1, 'npm error code EAI_AGAIN\nnpm error syscall getaddrinfo').status).toBe('skipped');
+    // an advisory that mentions the network is still an advisory: a failure, never "registry unreachable"
+    const advisory = 'undici  <6.21.1\nSeverity: high\nmemory leak when a network socket hang up (ECONNRESET) interrupts a request\nnode_modules/undici\n\n1 high severity vulnerability';
+    expect(npmAuditStatus(1, advisory)).toEqual({ status: 'fail', reason: '1 high severity vulnerability' });
+  });
+
+  it('redacts the repository and home paths, longest first, only at path boundaries', () => {
+    const pairs: [string, string][] = [
+      ['/srv/u', '~'],
+      ['/srv/u/repo/.claude/worktrees/w', '.'],
+      ['/srv/u/repo', '<repository>'],
+    ];
+    expect(redact('at /srv/u/repo/.claude/worktrees/w/tests/a.test.ts:3 and /srv/u/repo/x and /srv/u/.cache', pairs)).toBe('at ./tests/a.test.ts:3 and <repository>/x and ~/.cache');
+    expect(redact('"/srv/u" /srv/u2/x /srv/username /srv/u/repository', pairs)).toBe('"~" /srv/u2/x /srv/username ~/repository');
+    // a path that ends a sentence is still a path; a file extension is not a boundary
+    expect(
+      redact('run npm ci in /srv/u/repo. Home is /srv/u.\n/srv/u/repo.git', [
+        ['/srv/u', '~'],
+        ['/srv/u/repo', '<repository>'],
+      ]),
+    ).toBe('run npm ci in <repository>. Home is ~.\n~/repo.git');
+  });
+
+  it('the Markdown summary puts the three verdicts first and never calls Graphify passed', () => {
+    const md = markdownSummary({
+      tier: 'full',
+      head: { short: '3ba5b56', branch: 'claude/x' },
+      startedAt: '2026-12-14 21:00:00',
+      durationMs: 840_000,
+      machine: { cpus: 4, load1Start: 0.5, load1End: 3.25 },
+      tools: { node: 'v22.23.5' },
+      steps: [{ id: 'F6', title: 'vitest | all', required: true, status: 'pass', reason: '141 files', durationMs: 600_000 }],
+      tests: { skipped: [{ file: 'tests/voice.test.ts', name: 'kokoro', hint: 'needs the local speech models' }] },
+      verdicts: { local: { line: 'pass — 1 test skipped: tests/voice.test.ts › kokoro' }, ci: { line: 'success — run 1 (push)' }, graphify: { line: `${GRAPHIFY_NOT_CHECKED} — read the review` } },
+      warnings: ['pull requests are disabled'],
+      reportPath: 'output/verify/3ba5b56-20261214T210000Z.json',
+    });
+    const lines = md.split('\n');
+    expect(lines.slice(2, 5)).toEqual([
+      '- **Local:** pass — 1 test skipped: tests/voice.test.ts › kokoro',
+      '- **CI for HEAD:** success — run 1 (push)',
+      '- **Graphify for HEAD:** not checked by this script (agent step) — read the review',
+    ]);
+    expect(md).toContain('| F6 vitest \\| all | pass | yes | 10.0 min | 141 files |');
+    expect(md).toContain('- tests/voice.test.ts › kokoro — needs the local speech models');
+    expect(md).not.toMatch(/Graphify[^\n]*\bpass/);
+  });
+});

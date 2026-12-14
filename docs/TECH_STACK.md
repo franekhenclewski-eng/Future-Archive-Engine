@@ -5,7 +5,7 @@ deterministic output, resumable across short-lived sessions.**
 
 | Layer | Choice | Why | Alternatives rejected |
 |---|---|---|---|
-| Language | TypeScript 5.9 (strict), Node ≥ 20, ESM, run with `tsx` | One language for the pipeline *and* the 3D runtime; shared types between validator, renderer and audio | Python + Blender (no GPU → Cycles far too slow, EEVEE needs a GPU/display; huge install) |
+| Language | TypeScript 5.9 (strict), Node ≥ 22.12 (vitest 5 and vite 8 need it; CI uses Node 22; `scripts/setup.sh` checks the range), ESM, run with `tsx` | One language for the pipeline *and* the 3D runtime; shared types between validator, renderer and audio | Python + Blender (no GPU → Cycles far too slow, EEVEE needs a GPU/display; huge install) |
 | Spec / validation | Zod 4 | One schema = runtime validation + static types + defaults | JSON Schema + codegen |
 | 3D | Three.js r187 (MIT) | Mature PBR, shadows, post-processing; fully scriptable; deterministic when we own the clock | Babylon (heavier), React-Three-Fiber (its render loop is time-driven, not frame-driven) |
 | Headless rendering | Playwright 1.63 + Chromium, WebGL2 on SwiftShader (`--use-angle=swiftshader`) | Works on CPU-only containers; same build every run | Native GL (needs GPU/Xvfb), Remotion (company licence terms, adds React layer and a second browser) |

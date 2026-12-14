@@ -1,0 +1,15 @@
+{
+  "$comment": "Test tiers (docs/TESTING.md). `npm run test:quick` (FAE_TEST_TIER=quick) leaves out the files under `heavy`; `npm test`, `npm run check`, `npm run verify` and CI always run every file. A test file not listed here is in the quick tier. Keys are tracked test files (tests/verify.test.ts checks this); values say why the file is left out of the inner loop. Times are per-file times from CI run 49382085660 (3 workers).",
+  "heavy": {
+    "tests/character-detail-dynamics.test.ts": "169.4 s in CI: checkpointed timeline and guide-strand hair dynamics simulations",
+    "tests/motion-scenario.test.ts": "122.8 s in CI: the Part IV reference interaction end to end on the fixture rig",
+    "tests/motion-grasp-bodies.test.ts": "68.2 s in CI: the reference cup scenario on two more end-to-end bodies",
+    "tests/character-detail-hair-surfaces.test.ts": "44.9 s in CI: hair surfaces measured on the e2e-01 scalp fixture",
+    "tests/grasp.test.ts": "21.0 s in CI: grasp engine strategies and adaptation",
+    "tests/character-detail-hair.test.ts": "19.4 s in CI: hair system (scalp, colliders, groom, representations)",
+    "tests/physics-garment-pipeline.test.ts": "10.3 s in CI: garment engine run modes, fingerprints, cache and resuming",
+    "tests/deformation-contact4.test.ts": "10.0 s in CI: skin-contact 4.x and tension-relax correctives",
+    "tests/cycles-blender5.test.ts": "starts Blender 5.0.1 processes when Blender is installed (skipped without it, as in CI)",
+    "tests/face-corrections-blender.test.ts": "starts Blender 5.0.1 processes when Blender is installed (skipped without it, as in CI)"
+  }
+}
