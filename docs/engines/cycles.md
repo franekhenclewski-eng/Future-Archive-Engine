@@ -11,10 +11,10 @@ and the run logs why. ARCHIVE 001–003 do not ask for it.
 ## How a shot reaches Blender
 
 ```
-spec + shot (render.backend = "cycles")
+spec + shot (render.backend = "cycles", or none and backends.default = "cycles")
   │  Three.js runtime: load the shot, FAE.sample(frame) for every frame, FAE.exportSet(0)
   ▼
-scene.json (src/core/scene-contract.ts, v1.1.0) + set.glb          ← one resolution of the shot, renderer-neutral
+scene.json (src/core/scene-contract.ts, v1.5.0) + set.glb          ← one resolution of the shot, renderer-neutral
   │  blender -b --python src/engines/cycles/blender/render_contract.py -- scene.json frames/ report.json
   ▼
 frames/f0000.png … + report.json (device, per-frame seconds, identity hashes, contact error, warnings)
@@ -62,7 +62,8 @@ Python (Blender) modules in `src/engines/cycles/blender/`:
 
 `src/pipeline/backends.ts` decides per shot, once per run, before rendering:
 
-1. the shot asks for Cycles (`render.backend: "cycles"`), else Three.js;
+1. the shot asks for Cycles (`render.backend: "cycles"`, or no `render.backend` while `backends.default` is
+   `cycles`), else Three.js;
 2. the flag is on, else Three.js ("switched off");
 3. `cyclesBlockers` is empty, else Three.js with the blockers;
 4. `findBlender` finds Blender ≥ `cycles.minVersion`, else Three.js;
@@ -87,11 +88,12 @@ render time and disk per shot (`src/pipeline/estimate.ts`, measurements in `conf
 
 | Key | Meaning |
 |---|---|
+| `backends.default` | backend of a shot without `render.backend`: `threejs` (committed) or `cycles`, which nominates such shots for Cycles under the same steps as an explicit request; an explicit `render.backend` always wins |
 | `backends.cycles.enabled` | the feature flag (`FAE_CYCLES=1` overrides it for a session) |
 | `cycles.blender` | `auto` or a path; `FAE_BLENDER` wins |
 | `cycles.minVersion` | oldest Blender accepted (4.2.0) |
 | `cycles.device` | `auto` (best GPU, else CPU), `cpu`, `gpu` (refused without a GPU); `FAE_CYCLES_DEVICE` wins |
-| `cycles.qualityToProfile` | run quality → profile: draft → `draft`, preview → `review`, final → `production` |
+| `cycles.qualityToProfile` | run quality → profile: draft → `draft`, preview → `review`, high → `high`, final → `production` (`high` is optional: without it, a high-quality run that would draw a shot in Cycles stops with an error) |
 | `cycles.profiles.*` | resolution scale, samples, adaptive threshold, denoise, volumetrics, volume step rate, bounces, motion blur, persistent data |
 
 `npm run fae -- hardware` shows the Blender found, the devices and the device the configuration would use.
@@ -140,7 +142,13 @@ docs/character-visual/07-production-integration.md.
 
 ## Tests
 
-- `tests/cycles.test.ts`: profiles, device choice, version parsing, blockers, contract building from a real spec.
+- `tests/cycles.test.ts`: profiles, device choice, version parsing, blockers, the backend choice per shot (flag,
+  `backends.default`, fallbacks), the estimate, the backend QC checks, contract building from a real spec.
+- `tests/cycles-fingerprint.test.ts`: the adapter source hash, the asset-pin hash, the production frame key and the
+  `lookref --reuse-cycles` key change with the adapter modules (and modules they newly import), the asset pins, the
+  Blender version and the adapter facts; they do not change with parity-only modules, or with comments and pin
+  order in the fetch script.
+- `tests/cycles-resume.test.ts`: frame-level resume (PNG integrity, frame folder, resume key, GLB content hash).
 - `tests/character-visual-poc.test.ts`: asset manifest, pinned fetch script, identities export up to date.
 - `poc/character-visual/blender/tests.py` (Blender; not in CI): body, costume, gloves, helmets, locomotion metrics,
   contact, identities.

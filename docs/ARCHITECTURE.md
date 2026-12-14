@@ -100,7 +100,9 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
         │           + music → ducking → mastering to −14 LUFS → mix.wav + stems + cues.json   │
         │ captions─ narration timings → caption chunks + overlays → film.ass + layout.json    │
         │ compose ─ concat / xfade graph + subtitles → delivery encode → final MP4 (+ .srt)   │
-        │ qc      ─ 19 checks → report.json/.md + contact sheet, thumbnail, waveform           │
+        │ qc      ─ up to 20 film checks (src/engines/qc) + render-backends, shot-qc and     │
+        │           shot-logs (+2–3 Cycles checks when Cycles drew a shot): 22–23 for a      │
+        │           Three.js film → report.json/.md + contact sheet, thumbnail, waveform     │
         │           technical PASS/WARN/FAIL ≠ production readiness (blocked/ready-for-review) │
         └────────────────────────────────────────────────────────────────────────────────────┘
                                                               │
@@ -255,8 +257,8 @@ true-peak limiting, cue sheet). See [docs/AUDIO.md](AUDIO.md).
 ### `src/engines/qc`
 `checks.ts` runs the following checks, and `report.ts` writes JSON + Markdown + previews.
 
-- **Files and stream:** shots rendered; format (codec/profile/size/fps/pix_fmt/colour); duration; full decode
-  with frame count; A/V container sync.
+- **Files and stream:** shots rendered; format (H.264 yuv420p at the spec's size and frame rate, square pixels;
+  AAC 48 kHz stereo); duration; full decode with frame count; A/V container sync.
 - **Picture:**
   - black and uniform frames, minus intentional flash/fade windows;
   - per-shot exposure (decoded luma samples; thresholds `imageQc` in style.ts);
@@ -268,9 +270,16 @@ true-peak limiting, cue sheet). See [docs/AUDIO.md](AUDIO.md).
   - **measured** sync at the climax (luma onset vs. audio onset);
   - dead air;
   - narration provenance (voice tier);
-  - ASR intelligibility (local Whisper).
-- **Text and logs:** caption safe area; log errors; shot render errors.
+  - ASR intelligibility (local Whisper) and, when it ran, narration line structure (missing, truncated,
+    duplicated or misassigned lines).
+- **Text and logs:** captions and graphics inside the safe area, captions not overlapping; captions in sync with
+  the narration; log errors.
 - **Story:** the story critique.
+
+That is 20 checks on a finished film, 19 when speech recognition did not complete (no spoken narration, no speech
+model while offline, or a recognition error). The runner adds `render-backends`, `shot-qc` and `shot-logs` (no runtime errors while rendering
+shots), and for shots Cycles drew `cycles-identity`, `cycles-adapter` and, when a fingertip error was measured,
+`cycles-contact` (`src/pipeline/backends.ts`, `src/pipeline/shot-qc.ts`, `src/pipeline/runner.ts`).
 
 The pure analysis (luma statistics, exposure verdicts, framing issues, dead air) lives in `analysis.ts` and is
 unit-tested.

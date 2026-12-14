@@ -55,6 +55,7 @@ PNG hashes.
 | profile | size | MSAA | shadow map | AO | DOF | env reflections |
 |---|---|---|---|---|---|---|
 | final   | 1080×1920 | 4 | 2048 | yes | yes | yes |
+| high    | 810×1440  | 4 | 2048 | yes | yes | yes |
 | preview | 540×960   | 2 | 1024 | no  | yes | yes |
 | draft   | 360×640   | 0 | 512  | no  | no  | yes |
 
@@ -79,7 +80,7 @@ reported by `production.json` per run. The visible gain is moderate:
 - shallow focus on close-ups;
 - correct reflections on screens and glass.
 
-That is why AO is only on in `final`.
+That is why AO is only on in `high` and `final`.
 
 **Limits we cannot get around without a GPU:**
 - no ray-traced or screen-space reflections;

@@ -96,7 +96,7 @@ export function estimateFilm(
   const size = renderSize(spec.format.width, spec.format.height, profile.spec);
   const pixels = size.width * size.height;
   const timeline = buildTimeline(spec);
-  const { wanted } = cyclesCandidates(spec, opts.cyclesOn);
+  const { wanted } = cyclesCandidates(spec, opts.cyclesOn, cfg.backends.default);
   const assumptions = new Set<string>();
   const shots: ShotEstimate[] = spec.shots.map((shot) => {
     const frames = timeline.shots.find((t) => t.id === shot.id)!.renderFrames;

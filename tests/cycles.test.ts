@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
-import { loadRenderConfig, cyclesEnabled, RenderConfig } from '../src/core/config.js';
+import { loadRenderConfig, cyclesEnabled, RenderConfig, type RenderBackendName } from '../src/core/config.js';
+import { Logger } from '../src/core/logger.js';
 import { SceneContract, SCENE_CONTRACT_VERSION } from '../src/core/scene-contract.js';
 import { PY_DIR, chooseDevice, cyclesBlockers, cyclesSourceFiles, parseBlenderVersion, profileFor, renderSize, resolveCharacters, versionAtLeast } from '../src/engines/cycles/index.js';
-import { backendChecks, backendIssues, cyclesCandidates } from '../src/pipeline/backends.js';
+import { backendChecks, backendIssues, cyclesCandidates, planBackends } from '../src/pipeline/backends.js';
 import { BODY, BODY_SOURCE, measuredBody, reachIssues } from '../src/pipeline/staging.js';
 import { MEASUREMENTS_FILE, loadMeasurements, staleMeasurements } from '../src/pipeline/reference-measurements.js';
 import { characters, identityHash } from '../src/engines/character/index.js';
@@ -18,6 +19,14 @@ import { clone, loadArchive001 } from './helpers.js';
 
 const TESTBED = 'testbed-hybrid-control';
 const loadTestbed = (): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(TESTBED), 'project.json'), 'utf8')));
+/** The testbed with S01 and S02 naming no backend (they take backends.default) and S03 asking for Three.js. */
+const inheritsDefault = (): ProductionSpec => {
+  const s = clone(loadTestbed());
+  delete s.shots[1].render;
+  s.shots[2].render = { backend: 'threejs' };
+  return s;
+};
+const quiet = new Logger('test', { quiet: true });
 
 describe('testbeds', () => {
   it('resolve after projects/, and films keep their own directory', () => {
@@ -30,12 +39,15 @@ describe('testbeds', () => {
 describe('cycles: configuration and profiles', () => {
   const cfg = loadRenderConfig();
 
-  it('ships switched off, with Three.js as the default backend', () => {
-    expect(cfg.backends.default).toBe('threejs');
+  it('ships switched off, with Three.js as the default backend', async () => {
     expect(cfg.backends.cycles.enabled).toBe(false);
     expect(cyclesEnabled({})).toBe(false);
     expect(cyclesEnabled({ FAE_CYCLES: '1' })).toBe(true);
     expect(cyclesEnabled({ FAE_CYCLES: '0' })).toBe(false);
+    // the committed default: a shot that names no backend is drawn by Three.js even with the Cycles flag on, and
+    // nothing is nominated for Cycles (so nothing falls back)
+    const plan = await planBackends(inheritsDefault(), 'draft', quiet, { FAE_CYCLES: '1' });
+    expect(plan).toEqual({ shots: { S01: { backend: 'threejs' }, S02: { backend: 'threejs' }, S03: { backend: 'threejs' } }, fallbacks: [] });
   });
 
   it('maps every run quality to a defined profile, cheapest for draft', () => {
@@ -102,11 +114,24 @@ describe('cycles: which shots it may draw', () => {
 
   it('switched off, every requested shot falls back with the reason', () => {
     const spec = loadTestbed();
-    const off = cyclesCandidates(spec, false);
+    const off = cyclesCandidates(spec, false, 'threejs');
     expect(off.wanted).toEqual([]);
     expect(Object.keys(off.refused)).toEqual(['S02', 'S03']);
     expect(off.refused.S02).toMatch(/switched off/);
-    expect(cyclesCandidates(spec, true)).toEqual({ wanted: ['S02', 'S03'], refused: {} });
+    expect(cyclesCandidates(spec, true, 'threejs')).toEqual({ wanted: ['S02', 'S03'], refused: {} });
+  });
+
+  it('a shot that names no backend takes backends.default; an explicit render.backend wins', () => {
+    const s = inheritsDefault();
+    expect(cyclesCandidates(s, true, 'threejs')).toEqual({ wanted: [], refused: {} });
+    const on = cyclesCandidates(s, true, 'cycles');
+    expect(on.wanted).toEqual(['S02']);
+    expect(Object.keys(on.refused)).toEqual(['S01']); // inherits Cycles, but its action is not in the Blender library
+    expect(on.refused.S01).toMatch(/not supported by the Cycles backend: .*operate/);
+    const off = cyclesCandidates(s, false, 'cycles');
+    expect(off.wanted).toEqual([]);
+    expect(Object.keys(off.refused)).toEqual(['S01', 'S02']);
+    expect(off.refused.S02).toMatch(/switched off/);
   });
 
   it('refuses characters without a cinematic build, unknown actions and unbuilt props', () => {
@@ -298,6 +323,78 @@ describe('render estimate', () => {
 
   it('the committed benchmark file parses', () => {
     expect(loadBenchmarks().costs.length).toBeGreaterThan(0);
+  });
+});
+
+describe('backends.default (config/render.json) decides for shots that name no backend', () => {
+  /** backends.ts and estimate.ts loaded against the committed render config with only backends.default changed. */
+  async function withDefault(backend: RenderBackendName) {
+    vi.resetModules();
+    vi.doMock('../src/core/config.js', async (importOriginal) => {
+      const real = await importOriginal<typeof import('../src/core/config.js')>();
+      return {
+        ...real,
+        loadRenderConfig: (dir?: string) => {
+          const cfg = real.loadRenderConfig(dir);
+          return { ...cfg, backends: { ...cfg.backends, default: backend } };
+        },
+      };
+    });
+    try {
+      return { ...(await import('../src/pipeline/backends.js')), ...(await import('../src/pipeline/estimate.js')) };
+    } finally {
+      vi.doUnmock('../src/core/config.js');
+    }
+  }
+  const byShot = (shots: Array<{ shot: string; backend: string }>) => Object.fromEntries(shots.map((s) => [s.shot, s.backend]));
+  const bench: RenderBenchmarks = {
+    machine: 'test',
+    measuredAt: '2026-12-14',
+    gpuAssumption: { speedup: 10, basis: 'assumed' },
+    costs: [
+      { backend: 'threejs', quality: 'draft', secondsPerFrame: 0.3, buildSeconds: 0, source: 't' },
+      { backend: 'cycles', quality: 'draft', secondsPerFrame: 5, buildSeconds: 60, characters: 1, source: 't' },
+    ],
+  };
+
+  it('"cycles" with the flag off: each shot that names no backend falls back to Three.js with the reason', async () => {
+    const { planBackends: plan } = await withDefault('cycles');
+    const p = await plan(inheritsDefault(), 'draft', quiet, {});
+    expect(p.shots).toEqual({
+      S01: { backend: 'threejs', fallback: expect.stringMatching(/switched off/) },
+      S02: { backend: 'threejs', fallback: expect.stringMatching(/switched off/) },
+      S03: { backend: 'threejs' },
+    });
+    expect(p.fallbacks).toHaveLength(2);
+  });
+
+  it('"cycles" with the flag on: shots that name no backend are nominated for Cycles', async () => {
+    const { planBackends: plan } = await withDefault('cycles');
+    // FAE_BLENDER names a missing binary, so the nominated shot stops at the Blender step without starting Blender
+    const p = await plan(inheritsDefault(), 'draft', quiet, { FAE_CYCLES: '1', FAE_BLENDER: '/nonexistent/blender' });
+    expect(p.shots).toEqual({
+      S01: { backend: 'threejs', fallback: expect.stringMatching(/not supported by the Cycles backend: .*operate/) },
+      S02: { backend: 'threejs', fallback: expect.stringMatching(/no usable Blender .*FAE_BLENDER/) },
+      S03: { backend: 'threejs' },
+    });
+  });
+
+  it('"threejs": nothing is nominated, whatever the flag', async () => {
+    const { planBackends: plan, estimateFilm: estimate } = await withDefault('threejs');
+    for (const env of [{}, { FAE_CYCLES: '1' }])
+      expect(await plan(inheritsDefault(), 'draft', quiet, env)).toEqual({ shots: { S01: { backend: 'threejs' }, S02: { backend: 'threejs' }, S03: { backend: 'threejs' } }, fallbacks: [] });
+    expect(byShot(estimate(inheritsDefault(), { quality: 'draft', cyclesOn: true, bench }).shots)).toEqual({ S01: 'threejs', S02: 'threejs', S03: 'threejs' });
+  });
+
+  it('fae estimate and fae validate follow the same default', async () => {
+    const { estimateFilm: estimate, backendIssues: issues } = await withDefault('cycles');
+    expect(byShot(estimate(inheritsDefault(), { quality: 'draft', cyclesOn: true, bench }).shots)).toEqual({ S01: 'threejs', S02: 'cycles', S03: 'threejs' });
+    expect(byShot(estimate(inheritsDefault(), { quality: 'draft', cyclesOn: false, bench }).shots)).toEqual({ S01: 'threejs', S02: 'threejs', S03: 'threejs' });
+    expect(issues(inheritsDefault())).toEqual([{ severity: 'warning', shot: 'S01', message: expect.stringMatching(/^backends\.default "cycles" → Three\.js: not supported .*operate/) }]);
+    // an explicit request keeps its own wording
+    const s = inheritsDefault();
+    s.shots[0].render = { backend: 'cycles' };
+    expect(issues(s)[0].message).toMatch(/^render\.backend "cycles" → Three\.js/);
   });
 });
 
