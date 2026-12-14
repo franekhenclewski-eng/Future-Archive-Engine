@@ -6,6 +6,7 @@ import { artifactFingerprint, artifactKey, type ArtifactRecord } from '../src/co
 import { emptyIndex, indexIssues, indexPlan, indexStatus, recordArtifact } from '../src/core/generation/artifact-index.js';
 import { lookArtifact } from '../src/core/look/index.js';
 import { readIndex, recordInIndexFile } from '../src/pipeline/artifact-index.js';
+import { paths } from '../src/core/paths.js';
 
 function rec(domain: ArtifactRecord['domain'], id: string, version: string, inputs: Record<string, string>, deps: ArtifactRecord[] = [], gen = { id: 'g', version: '1.0.0' }): ArtifactRecord {
   const r = {
@@ -82,6 +83,25 @@ describe('persistent artefact index', () => {
     const look = lookArtifact('lab-clean@1.0.0');
     expect(look.dependencies).toContain('lighting/laboratory@1.0.0');
     expect(() => lookArtifact('nope@1.0.0')).toThrow(/unknown/);
+  });
+
+  it('records a report by its repository path, or through $FAE_OUTPUT_DIR when output/ is elsewhere: never a local directory', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-index-'));
+    const f = path.join(dir, 'artifacts.json');
+    const output = paths.output;
+    try {
+      recordInIndexFile(f, [{ record: mat, report: path.join(paths.root, 'output', '_characters', 'm', 'report.json') }], T);
+      expect(readIndex(f).entries[0]!.report).toBe(path.join('output', '_characters', 'm', 'report.json'));
+      // FAE_OUTPUT_DIR outside the checkout (persistent storage): the committed index names neither it nor the way to it
+      paths.output = path.join(dir, 'renders');
+      recordInIndexFile(f, [{ record: body1, report: path.join(paths.output, '_characters', 'b', 'report.json') }], T);
+      expect(readIndex(f).entries.find((e) => e.key === artifactKey(body1))!.report).toBe(`$FAE_OUTPUT_DIR${path.sep}${path.join('_characters', 'b', 'report.json')}`);
+      expect(fs.readFileSync(f, 'utf8')).not.toContain(dir);
+      for (const e of readIndex(f).entries) expect(e.report!.split(/[\\/]/), e.key).not.toContain('..');
+    } finally {
+      paths.output = output;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('the file is written atomically and a broken file is refused, not overwritten', () => {

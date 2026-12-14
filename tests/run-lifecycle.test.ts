@@ -30,8 +30,8 @@ vi.mock('../src/core/paths.js', async (importOriginal) => {
   };
 });
 
-/** hasFfmpeg (the first await of the validate stage) can be held, to act while a run is in progress */
-const gate = vi.hoisted(() => ({ hold: undefined as Promise<void> | undefined, reached: undefined as (() => void) | undefined }));
+/** hasFfmpeg (the first await of the validate stage) can be held, to act while a run is in progress, or fail */
+const gate = vi.hoisted(() => ({ hold: undefined as Promise<void> | undefined, reached: undefined as (() => void) | undefined, fail: undefined as Error | undefined }));
 vi.mock('../src/lib/media/ffmpeg.js', async (importOriginal) => {
   const orig = await importOriginal<typeof import('../src/lib/media/ffmpeg.js')>();
   return {
@@ -39,6 +39,7 @@ vi.mock('../src/lib/media/ffmpeg.js', async (importOriginal) => {
     hasFfmpeg: async () => {
       gate.reached?.();
       if (gate.hold) await gate.hold;
+      if (gate.fail) throw gate.fail;
       return orig.hasFfmpeg();
     },
   };
@@ -76,7 +77,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  gate.hold = gate.reached = undefined;
+  gate.hold = gate.reached = gate.fail = undefined;
 });
 afterAll(() => fs.rmSync(path.dirname(path.dirname(projectDir(ID))), { recursive: true, force: true }));
 
@@ -106,6 +107,25 @@ describe('production run lifecycle', () => {
     expect(Date.now() - t0).toBeLessThan(5000); // it does not wait for the other run
     expect(loadRecord(ID).history.map((h) => h.status)).toEqual(['succeeded']); // no entry for a run that never started
     expect(JSON.parse(fs.readFileSync(lockFile(), 'utf8')).token).toBe(holder.token);
+  });
+
+  it('records a failed stage and the run error without the checkout or home path; the local state keeps them', async () => {
+    // what ffmpeg prints when the subtitles filter loads the fonts (the text a committed record once kept verbatim)
+    const font = path.join(paths.root, 'assets', 'fonts', 'Inter-Medium.otf');
+    const cache = path.join(os.homedir(), '.cache', 'fae', 'x.bin');
+    gate.fail = new Error(`ffmpeg exited 234\n[Parsed_subtitles_83 @ 0x555d276208c0] Loading font file '${font}'\ncannot read ${cache}`);
+    const res = await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() });
+    expect(res.status).toBe('failed');
+    const last = lastEntry();
+    const sep = path.sep;
+    const recorded = `ffmpeg exited 234\n[Parsed_subtitles_83 @ 0x555d276208c0] Loading font file '.${sep}${path.join('assets', 'fonts', 'Inter-Medium.otf')}'\ncannot read ~${sep}${path.join('.cache', 'fae', 'x.bin')}`;
+    expect(last).toMatchObject({ status: 'failed', error: recorded, stages: { validate: { status: 'failed', detail: recorded } } });
+    const committed = fs.readFileSync(recordFile(), 'utf8');
+    expect(committed).not.toContain(paths.root);
+    expect(committed).not.toContain(`${os.homedir()}${sep}`);
+    // output/<id>/state.json is never committed: it keeps the full path, which helps debugging
+    const state = JSON.parse(fs.readFileSync(outDir(ID).state, 'utf8')) as { stages: Record<string, { detail?: string }> };
+    expect(state.stages.validate.detail).toContain(font);
   });
 
   it('takes over the run lock of a run whose process has ended', async () => {

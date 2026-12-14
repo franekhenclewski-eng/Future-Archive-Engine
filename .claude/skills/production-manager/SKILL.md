@@ -12,6 +12,9 @@ description: Run and manage Future Archive productions end to end — approvals,
 `output/<id>/state.json`; the run history (status, timings, QC result, output hash) is appended to
 `projects/<id>/production.json` (committed). Each history entry records the engine version (package version, git
 commit, runtime bundle hash, Node) and where the time went (rendered vs reused shots, frames, ms/frame, workers).
+The repository is public, so its error text and file paths name no local directory: the checkout is written `.`, an
+output directory outside it `$FAE_OUTPUT_DIR`, the home directory `~` (`withoutLocalPaths`, `recordedPath` in
+`src/core/paths.ts`); `state.json` and the logs keep the full paths for debugging.
 `output/<id>/timing.json` has the per-shot breakdown of the last run.
 Draft and preview runs are also archived to `output/<id>/history/<quality>/<runId>/` (film, captions, QC report,
 contact sheet, manifest with the film's sha256), newest 5 per quality (`src/pipeline/draft-history.ts`); `fae status`

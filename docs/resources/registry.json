@@ -6198,7 +6198,7 @@
       "purpose": "Stage execution with per-stage state, parallel render workers capped by memory, retries, resume by content hash, a file queue with orphan recovery and a committed production record.",
       "stages": [9],
       "stage3Parts": [],
-      "source": "/home/user/future-archive-engine/src/pipeline",
+      "source": "src/pipeline",
       "licence": {
         "spdx": "NOASSERTION (project's own code; no LICENSE file in the repository root)",
         "url": "",

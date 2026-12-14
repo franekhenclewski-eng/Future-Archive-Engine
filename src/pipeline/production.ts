@@ -59,11 +59,15 @@ export interface HistoryEntry {
   specHash?: string;
   /** Narration provider actually used and whether an explicit override (e.g. --narration flite) was given. */
   narration?: { provider: string; override: boolean; tiers: string[]; production: boolean };
+  /** detail: why a stage failed; like `error`, tool text with no local directory in it (withoutLocalPaths, core/paths.ts) */
   stages: Record<string, { status: string; seconds?: number; detail?: string }>;
   qc?: string;
   /** Production readiness from QC: blocked or ready-for-review (approval is a separate, human step). */
   production?: { state: 'blocked' | 'ready-for-review'; blockers: string[] };
-  /** archived: the run's own copy (draft-history.ts), drafts and previews only */
+  /**
+   * file and archived (the run's own copy, draft-history.ts; drafts and previews only) as recordedPath writes them:
+   * repository-relative, or `$FAE_OUTPUT_DIR/…` for an output directory outside the checkout (resolveRecordedPath).
+   */
   output?: { file: string; sha256: string; bytes: number; duration: number; archived?: string };
   error?: string;
   /** versions of the code that produced this run (asset versioning) */

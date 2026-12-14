@@ -19,7 +19,7 @@ import path from 'node:path';
 import type { ProductionSpec } from '../core/schema.js';
 import { buildTimeline, type Timeline } from '../core/timeline.js';
 import { Logger } from '../core/logger.js';
-import { outDir, projectDir } from '../core/paths.js';
+import { outDir, projectDir, recordedPath, withoutLocalPaths } from '../core/paths.js';
 import { validateSpec, renderScript, critiqueSpec } from '../engines/story/index.js';
 import { ensureRuntimeBuilt, RuntimeSession, renderShot, type RenderShotResult } from '../engines/render/host/index.js';
 import { QUALITY, QUALITY_VERSIONS, WORKER_MEMORY_MB, assertDeliveryProfile, profileHash, type QualityName } from '../engines/render/index.js';
@@ -212,7 +212,7 @@ async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner
   // longer can once the process exits
   const unwatch = onInterruption((reason) => {
     if (entry.status !== 'running') return;
-    Object.assign(entry, { status: 'interrupted', finishedAt: new Date().toISOString(), error: reason });
+    Object.assign(entry, { status: 'interrupted', finishedAt: new Date().toISOString(), error: withoutLocalPaths(reason) });
     saveEntry();
     if (dirLockHolder(dirs.base)?.token === lock.token) fs.rmSync(path.join(dirs.base, DIR_LOCK_FILE), { force: true });
   });
@@ -237,7 +237,8 @@ async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner
       return r;
     } catch (e) {
       const msg = (e as Error).message;
-      entry.stages[name] = { status: 'failed', seconds: (Date.now() - t0) / 1000, detail: msg.slice(0, 500) };
+      // production.json is committed: tool messages there name no local directory (state.json and the log keep them)
+      entry.stages[name] = { status: 'failed', seconds: (Date.now() - t0) / 1000, detail: withoutLocalPaths(msg).slice(0, 500) };
       state.stages[name] = { status: 'failed', at: new Date().toISOString(), detail: msg.slice(0, 500) };
       saveState(state);
       log.error(`stage ${name} failed`, { error: msg.slice(0, 2000) });
@@ -520,7 +521,7 @@ async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner
     writeTiming(projectId, opts.quality, renderStats, state.shots[opts.quality] ?? {}, entry);
     const p = await probe(finalFile);
     const output: NonNullable<HistoryEntry['output']> = {
-      file: path.relative(process.cwd(), finalFile),
+      file: recordedPath(finalFile),
       sha256: fileSha256(finalFile),
       bytes: Number(p.format.size),
       duration: Number(p.format.duration),
@@ -539,7 +540,7 @@ async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner
         'contact-sheet.jpg': path.join(dirs.qc, 'contact-sheet.jpg'),
       },
     });
-    if (archived) output.archived = path.relative(process.cwd(), archived);
+    if (archived) output.archived = recordedPath(archived);
     if (report.status === 'fail') {
       await finish('failed', { qc: report.status, production: report.production, output, error: 'quality control failed' });
       return { status: 'failed', finalFile, report, runId, logFile };
@@ -557,7 +558,7 @@ async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner
     await finish('awaiting-approval', { qc: report.status, production: report.production, output });
     return { status: 'awaiting-approval', finalFile, report, runId, logFile };
   } catch (e) {
-    await finish('failed', { error: (e as Error).message.slice(0, 1000) });
+    await finish('failed', { error: withoutLocalPaths((e as Error).message).slice(0, 1000) });
     return { status: 'failed', runId, logFile };
   }
 }

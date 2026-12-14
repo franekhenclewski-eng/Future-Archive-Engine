@@ -75,7 +75,7 @@ Severity is the verified one. Status: **done** (in this repository, by the commi
 | 16 | Secrets | low | No in-repository guard against committing credentials, key files, local settings, heavy media or personal paths | done: `tests/repo-hygiene.test.ts` in `npm run check` (negative controls run), `.gitignore` additions |
 | 17 | Privacy | medium | A personal e-mail address is the author of 7 commits made through GitHub's web merges; every further web merge adds one | owner (O6); history is not rewritten (accepted) |
 | 18 | Privacy | low | Approvals defaulted to the OS login name, written to committed run records | done when the dependency-gate change lands (neutral `operator`; `FAE_OPERATOR` overrides) |
-| 19 | Privacy | low | Committed run records keep raw tool error text with absolute paths (a home path on a personal machine) | open: paths to be made repository-relative; the hygiene test is the backstop |
+| 19 | Privacy | low | Committed run records keep raw tool error text with absolute paths (a home path on a personal machine) | done: `withoutLocalPaths` (`src/core/paths.ts`) writes the checkout as `.`, an output directory outside it as `$FAE_OUTPUT_DIR` and the home directory as `~` in a failed stage's detail, a run's error and an interrupted run's reason; film paths in `production.json` and report paths in `config/characters/artifacts.json` are repository-relative or `$FAE_OUTPUT_DIR/…` (`recordedPath`); the registry's one absolute `source` is now `src/pipeline`. Existing history entries keep their old text (history is not edited); `state.json` and logs, never committed, keep full paths. Tests: `tests/local-paths.test.ts`, `tests/run-lifecycle.test.ts`, `tests/artifact-index.test.ts`, `tests/resources.test.ts`; the hygiene test stays the backstop |
 | 20 | Privacy | low | A private session link is in the trailer of most commit messages | accepted: the link opens only for the signed-in owner |
 | 21 | Copyright | medium | JetBrains Mono's licence file said Apache-2.0 (a stale packaging record) while the fonts are OFL-1.1, and the OFL text was missing | done: both font licence files corrected, with provenance and hashes |
 | 22 | Copyright | medium | No licence, ownership statement or third-party notice | done: [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md), a factual README section; the licence itself: approval (see below) |
@@ -189,6 +189,9 @@ ever accepted, a contribution policy (for example a Developer Certificate of Ori
   its history may already have been copied. History is not rewritten (that needs the owner's approval and would not
   recall copies).
 - **Personal e-mail address in 7 existing commits** (finding 17): stays unless history is rewritten.
+- **Old run-record text** (finding 19): one ARCHIVE 001 history entry keeps an ffmpeg error with the cloud container's
+  checkout path (the generic container user, no personal name); history entries are not edited, and git history
+  keeps them anyway.
 - **Install scripts** of dependencies run on install (finding 15).
 - **Third-party apps** with write access (Claude, Sentry, Graphify) until their permissions are reviewed (O6).
 - **Settings that could not be read** (Actions permissions, collaborators, deploy keys, webhooks, the audit log)

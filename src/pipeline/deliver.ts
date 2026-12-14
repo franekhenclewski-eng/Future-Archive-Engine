@@ -15,7 +15,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { paths, outDir, projectDir } from '../core/paths.js';
+import { paths, outDir, projectDir, resolveRecordedPath } from '../core/paths.js';
 import { fileSha256, filmStates, loadRecord, loadSpec, scriptHash, type HistoryEntry } from './production.js';
 import { renderScript } from '../engines/story/index.js';
 
@@ -134,7 +134,7 @@ export function deliver(projectId: string): DeliveryResult {
   const rec = loadRecord(projectId);
   const entry = [...rec.history].reverse().find((h) => h.output);
   if (!entry?.output) throw new Error(`${projectId}: no produced film in the history`);
-  const film = path.resolve(paths.root, entry.output.file);
+  const film = resolveRecordedPath(entry.output.file);
   if (!fs.existsSync(film)) throw new Error(`film not on disk: ${entry.output.file} (output/ does not survive the container — re-run produce)`);
   if (fileSha256(film) !== entry.output.sha256) throw new Error(`film on disk differs from the recorded one: ${entry.output.file}`);
   const o = outDir(projectId);

@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { Logger } from '../core/logger.js';
-import { outDir, paths, projectDir } from '../core/paths.js';
+import { outDir, paths, projectDir, resolveRecordedPath } from '../core/paths.js';
 import { buildTimeline } from '../core/timeline.js';
 import { QUALITY, QUALITY_ORDER, isQualityName, type QualityName } from '../engines/render/index.js';
 import { validateSpec, renderScript } from '../engines/story/index.js';
@@ -398,7 +398,7 @@ async function main() {
         if (last.production.state === 'blocked') throw new Error(`the last film is BLOCKED from production readiness — it cannot be approved:\n  ${last.production.blockers.join('\n  ')}`);
         const review = [...(rec.reviews ?? [])].reverse().find((r) => r.hash === last.output!.sha256);
         if (review?.state === 'changes-requested') throw new Error(`the creative review of this film requested changes (${review.by}: ${review.note ?? 'no note'}) — produce a new version first`);
-        const file = path.resolve(last.output.file);
+        const file = resolveRecordedPath(last.output.file);
         if (!fs.existsSync(file) || fileSha256(file) !== last.output.sha256) throw new Error(`film file missing or changed since QC: ${last.output.file}`);
         approve(id, 'film', last.output.sha256, operator(), opt('note'));
         console.log(`film approved: ${last.output.file} (sha256 ${last.output.sha256.slice(0, 16)}…) — ready to publish`);
@@ -482,7 +482,7 @@ async function main() {
       const rec = loadRecord(id);
       const last = [...rec.history].reverse().find((h) => h.output);
       if (!last?.output) throw new Error('no produced film to review');
-      const file = path.resolve(last.output.file);
+      const file = resolveRecordedPath(last.output.file);
       if (!fs.existsSync(file) || fileSha256(file) !== last.output.sha256) throw new Error(`film file missing or changed since it was produced: ${last.output.file}`);
       addReview(id, {
         hash: last.output.sha256,

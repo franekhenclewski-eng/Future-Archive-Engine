@@ -7,7 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { paths } from '../core/paths.js';
+import { paths, recordedPath } from '../core/paths.js';
 import { emptyIndex, indexIssues, recordArtifact, type ArtifactIndex, type IndexEvent } from '../core/generation/artifact-index.js';
 import type { ArtifactRecord } from '../core/generation/artifact.js';
 
@@ -33,7 +33,8 @@ export function recordInIndexFile(file: string, records: Array<{ record: Artifac
   let index = readIndex(file);
   const events: IndexEvent[] = [];
   for (const { record, report } of records) {
-    const r = recordArtifact(index, record, at, report ? path.relative(paths.root, path.resolve(report)) : undefined);
+    // the index is committed: the report by its repository path, or through $FAE_OUTPUT_DIR / ~, never a local directory
+    const r = recordArtifact(index, record, at, report ? recordedPath(report) : undefined);
     index = r.index;
     events.push(r.event);
   }
