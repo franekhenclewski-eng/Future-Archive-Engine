@@ -22,7 +22,7 @@ separate states; `npm run verify` checks none of them.
 ```bash
 npm run check                                   # typecheck + format check + every vitest file: before and after every change
 npm run -s verify -- --preflight                # read-only: git, HEAD against the remote, worktrees, CI runs for HEAD (~3 s)
-npm run -s verify -- --quick                    # inner loop, never a gate: environment, typecheck, format check, test:quick (~3.5 min)
+npm run -s verify -- --quick                    # inner loop, never a gate: environment, typecheck, format check, test:quick (~3–3.5 min)
 npm run -s verify                               # the full procedure at the end of a stage (vitest alone ≈ 10 min on 4 vCPU: run it in the background)
 npm run test:quick                              # every test file except the heavy ones in tests/tiers.json
 npx vitest run tests/architecture.test.ts       # boundaries, entry points, cycles
@@ -62,7 +62,7 @@ are reported. Times are measured on the 4-vCPU container unless marked CI.
 | P2 CI for HEAD | `gh api repos/<owner>/<repo>/actions/runs?head_sha=<HEAD>` and the jobs of the newest `ci.yml` run per event | P, F (CI verdict) | GitHub | runs the real query (not `gh auth status`, which can fail while queries work) | skipped: gh missing or the query failed; the CI verdict is then "not checked" | ~1 s |
 | P3 Graphify | the review tool | P, Q, F (Graphify verdict) | agent | none | always not run by the script (see the Graphify verdict) | — |
 | P4 GitHub settings | `gh api repos/<owner>/<repo>` and `…/rulesets/<id>` | P, F (reported) | GitHub | real query | skipped when unreadable; warns while pull requests are disabled or the token can bypass a ruleset (owner actions O1, O2) | ~1 s |
-| Q0 environment | Node against `engines.node`; npm; `ffmpeg -filters` (the filters `scripts/setup.sh` checks); python3; Blender (`FAE_BLENDER`, PATH, `/opt/blender-*`); Playwright's Chromium path; gitleaks | Q, F (yes) | local | as listed | fail: Node outside `engines.node`. Missing tools are listed; they decide later skips | ~18 s |
+| Q0 environment | Node against `engines.node`; npm; `ffmpeg -filters` (the filters `scripts/setup.sh` checks); python3; Blender (`FAE_BLENDER`, PATH, `/opt/blender-*`); Playwright's Chromium path; gitleaks | Q, F (yes) | local | as listed | fail: Node outside `engines.node`. Missing tools are listed; they decide later skips | 1 s idle, 17.5 s under load |
 | Q1 dependency gate | `npm run -s deps:report -- --check` | F (yes) | both (CI runs it before `npm ci`) | — | — | <1 s |
 | Q2 typecheck | `npm run -s typecheck` | Q, F (yes) | both | — | — | ~13 s |
 | Q3 format | `npm run -s format:check` | Q, F (yes) | both | — | — | ~13 s |
