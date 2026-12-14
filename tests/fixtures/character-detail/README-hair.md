@@ -13,6 +13,12 @@ are the MakeHuman CC0 system assets of the appearance catalogue); no downloaded 
 | `scalp-e2e-01-field.json` | e2e-01 field variant | `App_ponytail01` | — | 88 KB |
 | `scalp-e2e-01-helmet.json` | e2e-01 with helmet | `App_short02` | `Eq_helmet_shell` (inner wall) | 141 KB |
 
+*Exporter 1.3.0 waiver (final review):* `head_export.py` is at 1.3.0 since the opt-in face correction profile; 1.3.0
+changes only the per-vertex `drivers.eyes` weights, and only on a rig whose bones follow an eye bone by a constraint or
+a Blender driver (the profile's lid follow). These fixtures come from characters built without a profile, for which
+1.3.0 exports the same geometry, states, views, ray casts and drivers as 1.2.0, so they were not regenerated; a
+regenerated file would differ in its recorded exporter version only.
+
 What each file keeps: the scalp mesh (321 vertices, 556 triangles), the scalp landmarks, every k-th cranium vertex
 (≤ 400) for the head-collider fit, the neck base and neck-weighted skin samples (≤ 200), the card root triangles of
 the hair object, the inner wall of the helmet shell (≤ 800 vertices) and the skin as a radial surface. `measured`

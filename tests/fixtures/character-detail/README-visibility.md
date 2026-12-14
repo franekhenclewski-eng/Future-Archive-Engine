@@ -4,6 +4,12 @@ Both files are reduced from the real Blender head exports `output/_detail/head/{
 (schema `fae.character-detail.head-export/1`, exporter 1.2.0 of `src/engines/character-detail/blender/head_export.py`,
 9 states × 5 views each). `output/` is not in git and CI has no Blender, so the tests read only these fixtures.
 
+*Exporter 1.3.0 waiver (final review):* `head_export.py` is at 1.3.0 since the opt-in face correction profile; 1.3.0
+changes only the per-vertex `drivers.eyes` weights, and only on a rig whose bones follow an eye bone by a constraint or
+a Blender driver (the profile's lid follow). These fixtures come from characters built without a profile, for which
+1.3.0 exports the same geometry, states, views, ray casts and drivers as 1.2.0, so they were not regenerated; a
+regenerated file would differ in its recorded exporter version only.
+
 - `visibility-groundtruth.json` (`fae.character-detail.visibility-groundtruth/1`, ~78 KB): per export, state and view the
   camera, the measured ray-cast fractions `[visible, throughTransparent, samples]` of teeth, tongue, eyes, brows, lashes,
   hair and skin, and the pose-bone matrices of head, jaw, eye.L and eye.R (row-major 4×4, world, 6 decimals). Read by

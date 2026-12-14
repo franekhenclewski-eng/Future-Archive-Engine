@@ -111,3 +111,10 @@ workflow uses it. Renderer integration is Stage III Part VI.
 - Engine version and contract live in `src/engines/character-detail/manifest.ts`.
 - Roll back this engine alone: remove `src/engines/character-detail`, its entry in `src/pipeline/engines.ts` and its
   tests, then `npm run check`. No other engine depends on it.
+  *Corrected in the final review:* no other engine imports it, but more than the engine entry depends on it; a
+  rollback also removes or changes the CLI `src/cli/detail.ts`, `src/cli/detail-hair.ts` and `src/cli/detail-bench.ts`,
+  the `detail` script in package.json, the `characterDetail` entry of `ENGINES` in `src/pipeline/engines.ts`, its
+  tests (`tests/character-detail-*.test.ts`) and fixtures (`tests/fixtures/character-detail/`), and
+  `tests/appearance-corrections.test.ts`, which imports `IRIS_RANGES` and `EYE_CONTRACT` from the engine (the
+  appearance profiles themselves in `src/engines/character/system/appearance.ts` only cite the engine's checks in
+  comments). The documentation under docs/character-detail/ and the links to it would be left pointing at removed code.

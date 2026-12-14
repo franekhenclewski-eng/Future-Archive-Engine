@@ -18,10 +18,12 @@
  *
  * Every step is meant to be a continuous function of the skinned positions with a fixed number of iterations and no
  * decision. Measured: on the 12 interpolated sequences no sub-step down to 1/64 of a frame carries a frame's change
- * (steep ramps remain); on the motion engine's tracks the correction is not continuous (docs/deformation/TEMPORAL.md
- * §8.9, H1 FAIL for animation). The bind pose is still a fixed point (zero strain, zero mask). The limits are those
- * skinning gave the neighbourhood, so the projection never makes an edge shorter or longer than its neighbourhood
- * already was; a remaining excess after the last sweep is reported (`violations`, `worstLogExcess`), not hidden.
+ * (steep ramps remain); on the motion engine's tracks the default stack fails H1 for animation
+ * (docs/deformation/TEMPORAL.md §8.9, §9.1): its large steps come from skin-contact 2.0.0, which is continuous at the
+ * probed resolution with a gain of up to about 35×; this corrective adds a non-shrinking jump of 1.5–7.7 µm where an
+ * edge reaches its limit and the divisor `cnt` of its end vertices changes by one. The bind pose is still a fixed point
+ * (zero strain, zero mask). The limits are those skinning gave the neighbourhood, so the projection never makes an
+ * edge shorter or longer than its neighbourhood already was; a remaining excess after the last sweep is reported (`violations`, `worstLogExcess`), not hidden.
  */
 import { type MeshTopology, umbrellaLaplacian } from '../topology.js';
 import { DEFAULT_TENSION_RELAX, vertexStrain } from './tension-relax.js';

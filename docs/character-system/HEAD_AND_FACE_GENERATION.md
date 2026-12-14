@@ -146,7 +146,8 @@ e2e character:
 
 - eyeballs of 14.3–16.5 mm radius (adult 10.5–13.5);
 - lid skin inside the eye;
-- upper and lower crowns through each other (674 triangle pairs) and the tongue through the teeth (736–914 pairs);
+- upper and lower crowns through each other (674 / 676 / 674 triangle pairs on e2e-01 / e2e-02 / e2e-03) and the
+  tongue through the teeth (720–914 pairs; ranges re-counted on all three exports in the final review);
 - the teeth through the mouth pocket when the jaw opens (e2e-01 32/146/322 pairs at jaw 15/22/30°);
 - 84 hair vertices weighted to the jaw chain;
 - a red "brown" iris (hue 10.5°, saturation 0.95; the brown range is 15–45°, 0.3–0.85);

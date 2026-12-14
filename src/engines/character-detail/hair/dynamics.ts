@@ -33,7 +33,11 @@
  *    39 %), 0.04 % while a helmet goes onto an afro (4: 1.4 %), 0.1 % for short hair wedged between a hood, the head
  *    and the neck (400 guides; 4: 2.3 %). The alternations run only while a collider still moves the point: 12 instead
  *    of 4 makes 0.6 % more collider calls in the walk (400 guides × 12 points; no difference in wall time beyond the
- *    noise), 3 % in the jolt and 21 % while the helmet goes on;
+ *    noise), 3 % in the jolt and 21 % while the helmet goes on. *Corrected in the final review:* the jolt's 0.11 % is
+ *    the 1.3.0/1.4.0 default; since 1.5.0 the default `bendingInBody` 'skip' (comment 7) raises it to 2.832 % at 1.7.0
+ *    (cbfff51, defaults; the test bound has been 3 % since 1.3.0, so the test kept passing and the change went
+ *    unrecorded), 0.109 % with `bendingInBody` 'pull' or HAIR_DYNAMICS_1_3_BEHAVIOUR (frictionContact 'last' with
+ *    'skip': 2.304 %; frictionDepth and gravityInBody do not cause it);
  * 5. collisions: points pulled into the container of a worn helmet/hood first, then pushed out of the head surface
  *    (radial, head frame) and further head-frame solids (neck), and out of the body capsules (shoulders, world) last:
  *    where the container does not enclose the body the solids win (a point can end outside the container there).

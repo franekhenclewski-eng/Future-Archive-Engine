@@ -405,7 +405,10 @@ export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
 /**
  * The default corrective stack: tension relaxation, then skin contact, in the versions without yes-or-no decisions
  * (Stage III Part IV, H1). Part III's default was tension-relax 1.0.0 then skin-contact 1.0.0. On the motion engine's
- * tracks the correction is still not continuous (H1 FAIL for animation, docs/deformation/TEMPORAL.md §8.9).
+ * tracks the stack still fails H1 for animation (docs/deformation/TEMPORAL.md §8.9, §9.1): skin-contact 2.0.0 is
+ * continuous at the probed resolution but moves deep sliding contact up to about 35× faster than the skin, which reads
+ * as jumps at the frame rate, and tension-relax 2.0.0 has a jump of a few µm that does not shrink with the step (its
+ * edge-average divisor).
  */
 export const DEFAULT_CORRECTIVES: CorrectiveSpec[] = [
   { id: TENSION_RELAX_ID, version: TENSION_RELAX2_VERSION, enabled: true, options: {} },

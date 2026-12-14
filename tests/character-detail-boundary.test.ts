@@ -4,7 +4,8 @@
  * 1. H1 safe boundary (docs/deformation/TEMPORAL.md §9.4): the engine never consumes corrected or skinned body
  *    positions from the deformation engine. It may use the deformation engine's pure geometry utilities (triangle
  *    intersection, topology, the bone → body part map), nothing that deforms.
- * 2. No renderer integration (Part VI): it imports neither the render runtime nor the Cycles engine.
+ * 2. No renderer integration (Part VI): it imports neither the render runtime nor the Cycles engine, and neither of
+ *    them reaches it (the reverse direction, followed through relative imports).
  * 3. Opt-in: disabled by default, never in a protected production, never in production while no stage is wired.
  */
 import fs from 'node:fs';
@@ -47,19 +48,36 @@ export function importsOf(file: string, text: string): Import[] {
     out.push({ file, from: m[5], names, typeOnly: Boolean(m[2]) });
   }
   for (const m of text.matchAll(/import\(\s*['"]([^'"]+)['"]\s*\)/g)) out.push({ file, from: m[1], names: ['*'], typeOnly: false });
+  // a side-effect import (`import './x.js';`) binds nothing but still loads the module
+  for (const m of text.matchAll(/(?:^|[;\n])\s*import\s+['"]([^'"]+)['"]/g)) out.push({ file, from: m[1], names: ['*'], typeOnly: false });
   return out;
 }
 
 /** The deformation engine's exports the detail engine may use: geometry utilities that move nothing. */
 const DEFORMATION_ALLOWED = new Set(['selfIntersectingPairs', 'trianglesIntersect', 'meshTopology', 'partOfBone', 'BODY_PARTS', 'BodyPart', 'MeshTopology']);
 
+/** The renderer engines that must not reach the detail engine (Part VI wires a renderer, not this part). */
+const RENDERER_ROOTS = ['src/engines/render', 'src/engines/cycles'];
+
+/** Every file under a directory, any extension. */
+function allFiles(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? allFiles(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+}
+
+/** The TypeScript file a relative import specifier loads ('./x.js' → './x.ts', './x' → './x.ts', a folder → its index.ts). */
+function resolveTs(importer: string, spec: string): string | undefined {
+  const p = path.join(path.dirname(importer), spec);
+  for (const c of [p.replace(/\.js$/, '.ts'), `${p}.ts`, path.join(p, 'index.ts')]) if (fs.existsSync(c) && fs.statSync(c).isFile()) return c;
+  return undefined;
+}
+
 describe('character-detail boundaries', () => {
   const all = sources().flatMap((f) => importsOf(f, fs.readFileSync(f, 'utf8')));
 
-  it('the import parser sees named, renamed, type-only, namespace and dynamic imports', () => {
+  it('the import parser sees named, renamed, type-only, namespace, dynamic and side-effect imports', () => {
     const got = importsOf(
       'x.ts',
-      "import { a, b as c, type D } from '../x.js';\nimport type { E } from './e.js';\nimport * as ns from './n.js';\nexport * from './r.js';\nconst m = await import('./d.js');",
+      "import { a, b as c, type D } from '../x.js';\nimport type { E } from './e.js';\nimport * as ns from './n.js';\nexport * from './r.js';\nconst m = await import('./d.js');\nimport './s.js';",
     );
     expect(got.map((i) => [i.from, i.names, i.typeOnly])).toEqual([
       ['../x.js', ['a', 'b', 'D'], false],
@@ -67,10 +85,16 @@ describe('character-detail boundaries', () => {
       ['./n.js', ['*'], false],
       ['./r.js', ['*'], false],
       ['./d.js', ['*'], false],
+      ['./s.js', ['*'], false],
     ]);
   });
 
   it('uses no deforming function of the deformation engine (H1 safe boundary)', () => {
+    // Limits of this check: it reads the direct imports of the engine's own .ts files and matches a specifier that
+    // contains "deformation". It does not follow imports transitively, so a deforming function re-exported by another
+    // module the engine imports (the character, motion or physics entries) would not be seen; at cbfff51 none of those
+    // entries re-exports anything from the deformation engine (checked by grep, not by this test). The Blender scripts
+    // under blender/ are not parsed (they read exported files, not engine code).
     const bad = all.filter((i) => /deformation/.test(i.from) && !i.typeOnly).flatMap((i) => i.names.filter((n) => !DEFORMATION_ALLOWED.has(n)).map((n) => `${i.file}: ${n} from ${i.from}`));
     expect(bad).toEqual([]);
   });
@@ -78,6 +102,32 @@ describe('character-detail boundaries', () => {
   it('does not reach into the render runtime or the Cycles engine (renderer integration is Part VI)', () => {
     const bad = all.filter((i) => /(^|\/)(render|cycles)(\/|$)/.test(i.from)).map((i) => `${i.file}: ${i.from}`);
     expect(bad).toEqual([]);
+  });
+
+  it('is not reached from the render runtime or the Cycles engine (the reverse direction)', () => {
+    // Every relative value import (static, `export … from`, dynamic; `import type` is erased and skipped) of the
+    // TypeScript files under the renderer roots, followed transitively; the Python and HTML files there must not name
+    // the engine at all. Bare specifiers (packages, node:) are not followed.
+    const starts = RENDERER_ROOTS.flatMap((d) => sources(d));
+    const importedBy = new Map<string, string>();
+    const queue: [string, string][] = starts.map((f) => [f, '']);
+    while (queue.length) {
+      const [file, by] = queue.shift()!;
+      if (importedBy.has(file)) continue;
+      importedBy.set(file, by);
+      for (const i of importsOf(file, fs.readFileSync(file, 'utf8'))) {
+        if (i.typeOnly || !i.from.startsWith('.')) continue;
+        const target = resolveTs(file, i.from);
+        if (target) queue.push([target, file]);
+      }
+    }
+    const chain = (f: string): string => (importedBy.get(f) ? `${chain(importedBy.get(f)!)} → ${f}` : f);
+    const reached = [...importedBy.keys()].filter((f) => f.startsWith(ROOT + path.sep)).map(chain);
+    const named = RENDERER_ROOTS.flatMap((d) => allFiles(d)).filter((f) => /\.(py|html)$/.test(f) && /character[-_]detail/.test(fs.readFileSync(f, 'utf8')));
+    expect(starts.length).toBeGreaterThan(40);
+    expect(importedBy.size).toBeGreaterThan(starts.length);
+    expect(reached).toEqual([]);
+    expect(named).toEqual([]);
   });
 
   it('is opt-in: optional, disabled by default, refused in protected productions and in production', () => {

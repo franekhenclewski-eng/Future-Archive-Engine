@@ -216,7 +216,11 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   starts were measured for the settled start. The defaults are `frictionDepth: 'normal'` (friction depth from the
   projection's normal, as up to 1.6.0) and `gravityInBody: 'full'` (round T, chosen by a pre-registered rule:
   [character-detail/VISUAL_VALIDATION.md](character-detail/VISUAL_VALIDATION.md)); `frictionDepth: 'push'` (the default
-  of rounds R and R2) and `gravityInBody: 'relative'` stay selectable. A one-frame 60° jolt in a hood (from the cranium,
+  of rounds R and R2) and `gravityInBody: 'relative'` stay selectable. *Found in the final review:* the test's
+  one-frame jolt of 60° and 10 cm with no item (long hair, 100 guides) gives a 2.832 % segment length error with the
+  defaults at cbfff51, against 0.11 % with 1.3.0/1.4.0; the test bound is 3 %, so it kept passing, and the regression
+  went unrecorded from 1.5.0 on. The cause is the 1.5.0 default `bendingInBody: 'skip'`: with 'pull', or with
+  `HAIR_DYNAMICS_1_3_BEHAVIOUR`, the same jolt gives 0.109 %. A one-frame 60° jolt in a hood (from the cranium,
   worn from frame 0) at 400 guides gives a 63 % segment length error for 30 frames with the defaults, as with
   1.5.0/1.6.0 (1.4.0: 68 %, and 47 % with friction 0); 'push' gives 11.4 % on two frames there but 13.4 % instead of 6.4
   % at 100 guides. In the CLI-style surface hood (collision 1.5.0) the defaults give 2.7 % at 100 guides and 0.12 % at
@@ -286,10 +290,11 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   defaults (long, braid and ponytail pitched down; the ponytail at −20° 57 %), and similar with round T's candidates B
   and C (8 cases each, up to 49 %); not traced. A contact model is not attempted. The CLI's surface hood rests on the
   body, its `--hood ellipsoid` proxy does not.
-- **Few animated hair renders.** The dynamics were measured, not watched, except for one hood-up sequence of eight
-  frames at 320 px (rounds G, M and S, long hair: `docs/character-detail/hair-roundG-hood-sequence.jpg`,
-  `docs/character-detail/hair-roundM-hood-sequence.jpg`, `docs/character-detail/hair-roundS-hood-sequence.jpg`, the
-  last rendered on 7ebce4a and not re-rendered with round T's defaults); everything else is static renders.
+- **Few animated hair renders.** The dynamics were measured, not watched, except for three hood-up sequences of
+  eight frames at 320 px (the same e2e-01 long-hair scenario, rendered once in each of rounds G, M and S:
+  `docs/character-detail/hair-roundG-hood-sequence.jpg`, `docs/character-detail/hair-roundM-hood-sequence.jpg`,
+  `docs/character-detail/hair-roundS-hood-sequence.jpg`, the last rendered on 7ebce4a and not re-rendered with round
+  T's defaults); everything else is static renders, and animated stability is not visually accepted.
 - **Static head export.** Face, eye and oral checks run on a fixed set of jaw and gaze states exported from Blender,
   not on an animated face; combined (diagonal) gaze is not tested.
 - **Production hair is still the catalogue cards.** The hair system is not used by any production workflow. Its

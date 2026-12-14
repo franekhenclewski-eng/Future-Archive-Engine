@@ -62,7 +62,9 @@ Node 22, one thread, e2e-01 (`output/_detail/head/e2e-01.json`), torso radial su
 presets with 400 guides × 64 children (26 000 strands; buzz 39 000), times of one run (`msGroom` includes the guide
 collision pass; a level includes building its children and resolving their collisions). *Measured with the modules of
 commit 5db5f42 (character-detail 0.2.0: groom 1.1.0, representations 1.2.0, before Part V round C1); not re-measured
-for groom 1.4.0, representations 1.5.0 or collision 1.3.0–1.4.1.*
+for groom 1.4.0, representations 1.5.0 or collision 1.3.0–1.4.1.* *Corrected in the final review:* at cbfff51 the
+modules are groom 1.4.0, representations 1.5.0, collision 1.5.0 and hair dynamics 1.7.0; the times in this table are
+still those of 5db5f42 and were not re-measured for any of them.
 
 | style | groom ms | L0 ms | L1 ms | L2 ms | L3 ms | hybrid ms | child points moved out of colliders | L3 triangles |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -90,7 +92,12 @@ for the same 400-guide walk (1.2.0 behaviour in the same run: 12.5–15.5 ms) on
 and the settled-start pre-roll, once per sequence: 9–40 frames, 0.05–4.4 s per case at 400 guides (36 still-head
 cases with no item, a helmet or a hood: 32.5 s in total). Not re-measured for this document, and not for hair dynamics
 1.4.0–1.6.0 (the current default is 1.6.0; with `ftlVelocity` 0 it runs the 1.5.0 code). Offline numbers, not a
-real-time claim.
+real-time claim. *Corrected in the final review:* the current version at cbfff51 is hair dynamics 1.7.0 with the
+defaults `frictionDepth: 'normal'` and `gravityInBody: 'full'` (round T), on collision 1.5.0, groom 1.4.0 and
+representations 1.5.0; the times above are 1.2.0 and 1.3.0 measurements and were not re-measured for 1.4.0–1.7.0. The
+test's own 400-guide walk (`HAIR-MEASURE` line `performance` of `tests/character-detail-dynamics.test.ts`, bob,
+12 points, 2 substeps, one interleaved pass) printed 8.7–9.1 ms per frame in three runs at cbfff51 on the 4-vCPU
+session machine (load average below 1), with 8 checkpoints of 230 400 bytes each; test runs, not a benchmark.
 
 **Determinism.** The same spec gives bit-identical guides and children; frame evaluation on the checkpointed
 timeline is bit-identical forward, backward, in random order, repeated, after a reset and in a second instance

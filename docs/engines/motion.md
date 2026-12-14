@@ -69,3 +69,24 @@ gait from the side).
 planted feet, determinism), `tests/motion-qc.test.ts` (every QC check and recovery), `tests/motion-primitives.test.ts` (the foundation
 primitives' paths and checks), `tests/motion-scenario.test.ts`
 (the reference interaction and its variants end to end, contact kinds, determinism).
+
+## Changelog
+
+- 0.2.0, contract 1.0.0 — Stage III Part V rounds B1, C2 and H (additive; validation only, no production stage
+  affected). The reference cup scenario completes 16 of 16 stages on e2e-01, e2e-02 and e2e-03; at 0.1.0 it stopped
+  at `grasp-choice` on e2e-02 and e2e-03, a register item now closed
+  ([CARRYOVER.md](../character-detail/CARRYOVER.md), row `e2e-02 / e2e-03`). Cup scenario 1.1.0 (a knee bend at the
+  grip and at the place; tracks that needed a 1.1.0 rule are stamped `motion.scenario.cup@1.1.0`, the others keep
+  `@1.0.0`); interaction, grasp and objects 1.1.0 (`chooseGrasp` options `preGrasp`, `balance` and `kneeBends`; the
+  open hand's spread fingers brought towards the middle finger; the `motion-cup` object lists the character engine's
+  grasp strategy `large-diameter` 1.0.0 after the power grasps, used on e2e-03 with a 15° tilt and an approach raised
+  to an 80 mm arc). Recovery 1.1.0 (rounds B1 and C2) does not re-lock a foot run whose edge would then slide;
+  recovery 1.2.0 (round H) keeps such a run when, over the frames it changes, it removes more slide than it adds and
+  the worst slide falls. The e2e-01 tracks are bit-identical; every cup-scenario cache key changes (the recovery
+  version is hashed). Open: the gait's foot.L creep on e2e-03. Details: [docs/motion/README.md](../motion/README.md)
+  and CHANGELOG.md 0.16.0.
+- 0.1.0, contract 1.0.0 — first version (Stage III Part IV): skeleton and joint-mapping checks, joint frames and
+  limits, blending, retargeting, root motion, locomotion with planted feet, IK, centre of mass and support, the grasp
+  lifecycle, interaction primitives, motion QC and recovery, the `fae.motion.track/1` contract and the reference cup
+  scenario (16 of 16 stages on the fixture body; on the e2e-02 and e2e-03 rigs it stopped at the grasp choice).
+  CHANGELOG.md 0.15.0.

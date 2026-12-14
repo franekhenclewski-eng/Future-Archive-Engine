@@ -2,7 +2,11 @@
  * Run modes of the character detail engine (docs/character-detail/README.md). The engine is **disabled** unless a caller asks for a mode;
  * nothing in a production render, an approved project or the character generator asks for one.
  *
- * - disabled: nothing runs, nothing is read, nothing is written;
+ * - disabled: the commands that write under output/ stop with "nothing runs" (src/cli/detail.ts: head-export, views,
+ *   hair-body, hair-export, hair-plan, hair-sequence, and hair-colour with --write or --next). *Corrected in the final
+ *   review* ("nothing runs, nothing is read"): the CLI's read-only commands (iris, optics, check, expressions, bench,
+ *   hair-colour without --write) run without a run mode, read head exports and catalogue files and print; check, iris
+ *   and bench write a report only with --write, fixture and scalp-fixture the file they are given;
  * - preview: builds plans, strands and diagnostics; never hands detail to a renderer;
  * - validation: runs the validation suites with the default settings and writes results and diagnostics; never
  *   hands detail to a renderer.

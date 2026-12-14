@@ -127,13 +127,15 @@ amendment (rounds G, K, K2, M).
   friction law; every result carries `APPROXIMATION_LABEL`.
 - **Measured (1.3.0 defaults).** Worst single guide segment error: ≤ 1e-9 in the walk, run, head turn, jolt and wind
   tests (1.2.0: 15 % in the walk, long hair); after a one-frame jolt of 60° and 10 cm, 0.11 % at 100 guides with no
-  item (1.2.0: 177 %), 2.95 % at 400 guides with no item and 59 % on one frame in a hood at 400 guides (the wall
+  item (1.2.0: 177 %; *corrected in the final review:* 2.832 % with the defaults since 1.5.0, see the final-review
+  amendment below), 2.95 % at 400 guides with no item and 59 % on one frame in a hood at 400 guides (the wall
   friction; friction 0 gives 9.6 %; round C3 verification); 0.04 % while a helmet goes onto an afro; 0.1 % for short
   hair wedged between hood, head and neck at 400 guides. With a still head, every case of {no item, helmet, hood} ×
   {pitch 15°, 30°, −20°, roll 30°} × {short, long, afro} moves no guide point more than 0.001 mm a frame from frame 1,
-  at 100 and at 400 guides (1.2.0: long hair up to 7.8 mm a frame at 30° pitch). The settled state is path-dependent:
-  `settleDamping` 0.1/0.6/1 instead of 0.3 moves it by up to 3.7 mm with no item, 3.9 mm in a helmet and 12.1 mm in
-  a hood; `friction` 0 instead of 0.3 by up to 2.3 / 7.0 / 12.4 mm, and with `friction` 0 long hair in a hood does not
+  at 100 and at 400 guides (1.2.0: long hair up to 7.8 mm a frame at 30° pitch; *corrected in the final review:* at
+  400 guides only the afro in the hood at three tilts is tested, see the final-review amendment below). The settled
+  state is path-dependent: `settleDamping` 0.1/0.6/1 instead of 0.3 moves it by up to 3.7 mm with no item, 3.9 mm in
+  a helmet and 12.1 mm in a hood; `friction` 0 instead of 0.3 by up to 2.3 / 7.0 / 12.4 mm, and with `friction` 0 long hair in a hood does not
   come to rest. Only these still-head cases were measured. `RESTING` stays a grooming rule: friction does not move
   groomed hair on an upright still body; it slows how motion slides hair away from there.
 - **Secondary dynamics 1.2.0.** Accessory chains stay out of the sequence's body capsules (chest, neck, shoulders),
@@ -165,7 +167,8 @@ Evidence: `tests/character-detail-dynamics.test.ts`, `tests/character-detail-sec
 Module versions at commit 75638b8: hair dynamics 1.6.0, collision 1.3.0, groom 1.4.0, representations 1.5.0, hair
 pipeline 1.2.0, torso 1.1.0, `HAIR_RENDER_CALIBRATION` 1.2.0, `detail_views.py` 1.7.0 (engine manifest still 0.3.0 /
 contract 2.2.0). Evidence: [VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#hair) (rounds G and M), the module comment of
-`hair/dynamics.ts`, register rows in [CARRYOVER.md](../CARRYOVER.md).
+`hair/dynamics.ts`, register rows in [CARRYOVER.md](../CARRYOVER.md). *Corrected in the final review:* the versions at
+cbfff51 are listed in the final-review bullet at the end of this amendment.
 
 - **Round G, correctness (dynamics 1.4.0, collision 1.2.0).** The dynamics content key covers every collider input
   (`colliderKey`: container surface, open exits, solids, head surface, strands; the collision version is in the
@@ -258,6 +261,30 @@ contract 2.2.0). Evidence: [VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#hair) 
   40° pitch or roll on the neck and round R2's `ftlVelocity` 0.8 regression (21 of 58 dynamic metrics worse than
   dynamics 1.6.0 on collision 1.4.1, against 22 with round R2's defaults). Round R's "stepped lower wall ... not
   changed here" describes collision 1.4.1; round S changed it.
+- **Final review (cbfff51; documentation only: no code, default, version, content key or fixture changed).** Module
+  versions at cbfff51 (the amendment's header names 75638b8): hair dynamics 1.7.0 with the defaults
+  `frictionDepth: 'normal'`, `gravityInBody: 'full'`, `bendingInBody: 'skip'`, `frictionContact: 'first'` and
+  `ftlVelocity` 0, collision 1.5.0, groom 1.4.0, representations 1.5.0, hair pipeline 1.2.0, torso 1.1.0,
+  `HAIR_RENDER_CALIBRATION` 1.2.0, `detail_views.py` 1.7.0; engine 0.3.0 / contract 2.2.0. *Found, not recorded
+  before:* the test's one-frame jolt of 60° and 10 cm with no item (long hair, 100 guides, `hard-jolt` in
+  `tests/character-detail-dynamics.test.ts`) gives a 2.832 % segment length error with the defaults, not the 0.11 % of
+  "Measured (1.3.0 defaults)" above, which is the 1.3.0/1.4.0 value. The test bound has been 3 % since 1.3.0, so the
+  test kept passing from 1.5.0 on. The cause is 1.5.0's `bendingInBody: 'skip'`: with 'pull', or with
+  `HAIR_DYNAMICS_1_3_BEHAVIOUR`, the same jolt gives 0.109 % (`frictionContact: 'last'` with 'skip' 2.304 %; `frictionDepth`
+  and `gravityInBody` do not cause it; measured by a scratch script that runs the test's scenario with one parameter
+  changed at a time). Neither the bound nor a default was changed. *Corrected in the final review:* "at 100 and at 400
+  guides" in "Measured (1.3.0 defaults)" is test-backed at 100 guides (the 36 cases, bound 0.01 mm a frame from frame
+  1) and at 400 guides only for the afro in the hood from the cranium at pitch 15°, 30° and roll 30°; a braid in the
+  body-aware hood at 400 guides does not come to rest (round T: up to 968.3 µm a frame pitched −10°, 896.9 µm rolled
+  30°). The 1.3.0 amendment's "No animated hair render" was overtaken by three eight-frame 320 px hood-up sequences of
+  e2e-01 long hair (rounds G, M and S; the round S one rendered on 7ebce4a, not re-rendered with round T's defaults);
+  everything else is static, and animated stability is not visually accepted. *Reproducibility:* the measurements of
+  rounds R, R2 and T, and the deformation session measurements of the H1 work (H1 steps, C10 mirror, bit identity) in
+  [TEMPORAL.md](../../deformation/TEMPORAL.md) (for example `c10pairs.mts`, `bitident.mts`, `cost.mts`,
+  `roundG-h1/head21c10.mts`), were made with session scripts that are not committed
+  (named in [VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#round-t-hair-dynamics-170-defaults-on-collision-150) and
+  TEMPORAL.md). The committed tests reproduce what they assert; every other figure from those rounds can be re-measured
+  only by writing such a script again.
 - **Still open.** Long-hair tips in the neck turn with the defaults; the hood jolt segment error at 400 guides; child
   motion during the hood-up transition; strands below the open collar; afro L3 shape (IoU against L0 about 0.73–0.82,
   target 0.9) and shingle-like cards; production hair stays the catalogue cards. Since round T (collision 1.5.0, the
