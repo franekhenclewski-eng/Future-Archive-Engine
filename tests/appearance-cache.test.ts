@@ -4,16 +4,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { APPEARANCE_VERSION, type AppearanceRequest } from '../src/engines/character/system/appearance.js';
+import { APPEARANCE_VERSION, type AppearanceRequest, type AppearanceSpec } from '../src/engines/character/system/appearance.js';
 import {
   APPEARANCE_ASSETS_KEY_FILE,
   APPEARANCE_HEAD_PROXIES,
   appearanceAssetsKey,
+  dressBody,
   oneRunPerDir,
   reusableAppearance,
   reuseOrBuildAppearance,
   type AssetProvenance,
 } from '../src/pipeline/appearance.js';
+import { DIR_LOCK_FILE } from '../src/pipeline/dir-lock.js';
 
 const BLENDER_DIR = path.join(import.meta.dirname, '..', 'src', 'engines', 'character', 'generation', 'blender');
 
@@ -110,6 +112,8 @@ describe('appearance cache', () => {
   });
 
   it('keys the targets the script reads: |weight| >= 1e-6, negative weights included (body_gen.py shaped_base)', () => {
+    // the rule the script applies when it shapes the body
+    expect(fs.readFileSync(path.join(BLENDER_DIR, 'body_gen.py'), 'utf8')).toContain('if abs(w) >= 1e-6}');
     const root = headRoot();
     const weights = { neg: -0.5, edge: 1e-6, tiny: 5e-7, zero: 0 };
     const r = { body: { request: { targetWeights: weights } } } as unknown as AppearanceRequest;
@@ -224,7 +228,10 @@ describe('appearance cache', () => {
         await blenderA;
       }),
     );
-    const b = oneRunPerDir(path.join(dir, '.'), () =>
+    // run B names the directory through a symbolic link
+    const link = path.join(tmp(), 'link');
+    fs.symlinkSync(dir, link);
+    const b = oneRunPerDir(link + path.sep, () =>
       reuseOrBuildAppearance(dir, cache('kB'), async () => {
         order.push('B');
         result('B');
@@ -248,5 +255,65 @@ describe('appearance cache', () => {
     const next = oneRunPerDir(dir, () => reuseOrBuildAppearance(dir, cache('kB'), async () => result('C')));
     await expect(failed).rejects.toThrow('blender failed');
     expect(await next).toBe(true);
+  });
+
+  it('dressBody holds its directory for the whole run, against runs in this process and in other processes', async () => {
+    const root = tmp();
+    // a generated body, a MakeHuman root with only the base mesh (a request without items reads nothing else), and a
+    // stand-in Blender that logs whether the directory lock is held while it runs, then writes appearance.json
+    const bodyDir = path.join(root, 'body');
+    fs.mkdirSync(bodyDir);
+    fs.writeFileSync(path.join(bodyDir, 'result.json'), JSON.stringify({ id: 'b', generatorVersion: '1.0.0', geometryHash: 'g1', factors: {} }));
+    fs.writeFileSync(path.join(bodyDir, 'request.json'), JSON.stringify({ id: 'b', targetWeights: {} }));
+    const mh = path.join(root, 'mh');
+    fs.mkdirSync(mh);
+    fs.writeFileSync(path.join(mh, 'base.obj'), 'v 0 0 0\n');
+    const log = path.join(root, 'blender.log');
+    const blender = path.join(root, 'blender.sh');
+    const write = `const fs=require('fs'),d=process.argv[1],r=JSON.parse(fs.readFileSync(d+'/request.json','utf8'));fs.writeFileSync(d+'/appearance.json',JSON.stringify({version:r.version,requestHash:r.requestHash,blender:'5.0.1',body:{geometryHash:r.body.geometryHash,generatorVersion:r.body.generatorVersion,unchanged:true},items:{},poses:{}}))`;
+    fs.writeFileSync(
+      blender,
+      [
+        '#!/bin/sh',
+        'if [ "$1" = "--version" ]; then echo "Blender 5.0.1"; exit 0; fi',
+        'for a; do dir="$a"; done',
+        `if [ -f "$dir/${DIR_LOCK_FILE}" ]; then echo "start held" >> "${log}"; else echo "start free" >> "${log}"; fi`,
+        'sleep 0.3',
+        `"${process.execPath}" -e "${write}" "$dir"`,
+        `echo end >> "${log}"`,
+        '',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    const lines = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []);
+    const spec = { id: 'probe', items: [] } as unknown as AppearanceSpec;
+    const env = { ...process.env, FAE_BLENDER: blender };
+    const outDir = path.join(root, 'out');
+    const lockFile = path.join(outDir, DIR_LOCK_FILE);
+    const mhBefore = process.env.FAE_MAKEHUMAN_DIR;
+    process.env.FAE_MAKEHUMAN_DIR = mh;
+    try {
+      // two runs in this process: one Blender after the other, each with the lock held
+      const runs = await Promise.all([dressBody(spec, bodyDir, { env, outDir, force: true }), dressBody(spec, bodyDir, { env, outDir, force: true })]);
+      expect(runs.map((r) => r.cached)).toEqual([false, false]);
+      expect(lines()).toEqual(['start held', 'end', 'start held', 'end']);
+      expect(fs.existsSync(lockFile)).toBe(false);
+      expect((await dressBody(spec, bodyDir, { env, outDir })).cached).toBe(true);
+      // another live process on this host holds the directory: the run waits for it, and its time does not count
+      fs.writeFileSync(lockFile, JSON.stringify({ pid: process.ppid, host: os.hostname(), token: 'other', since: 'test' }));
+      const t0 = Date.now();
+      const waiting = dressBody(spec, bodyDir, { env, outDir, force: true });
+      await new Promise((r) => setTimeout(r, 400));
+      expect(lines()).toHaveLength(4);
+      fs.rmSync(lockFile);
+      const r = await waiting;
+      const elapsed = Date.now() - t0;
+      expect(lines()).toEqual(['start held', 'end', 'start held', 'end', 'start held', 'end']);
+      expect(r.wallMs).toBeLessThanOrEqual(elapsed - 350);
+      expect(fs.existsSync(lockFile)).toBe(false);
+    } finally {
+      if (mhBefore === undefined) delete process.env.FAE_MAKEHUMAN_DIR;
+      else process.env.FAE_MAKEHUMAN_DIR = mhBefore;
+    }
   });
 });

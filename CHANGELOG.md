@@ -395,14 +395,17 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   script always builds (eyes, eyebrows, eyelashes, teeth, tongue: fitting, mesh and texture;
   `APPEARANCE_HEAD_PROXIES`, checked against `body_gen.py` `PROXIES` by a test), of the eye texture the spec names
   (brown, the default, is the eyes proxy's texture) and of the files the script rebuilds the body from (`base.obj`,
-  the targets the body request weights by at least 1e-6, `default.mhskel`, `default_weights.mhw`: the body geometry hash in the request
-  does not cover helper vertices, UVs, bone roll or weights). The request hash names paths only, so a file replaced at
-  the same path was reused. A result written before this change has no key and is built once more; the
-  reuse-or-rebuild step (`reuseOrBuildAppearance`) writes the key only after a successful build. Runs that share a
-  directory in one process run one at a time (`oneRunPerDir`), so a result is never kept with another run's key;
-  separate processes are not serialised. Regression tests:
-  `tests/appearance-cache.test.ts` and new cases in `tests/physics-garment.test.ts`, `tests/exchange.test.ts`,
-  `tests/deformation-engine.test.ts`.
+  the targets the body request weights by at least 1e-6, `default.mhskel`, `default_weights.mhw`: the body geometry
+  hash in the request does not cover helper vertices, UVs, bone roll or weights). The request hash names paths only,
+  so a file replaced at the same path was reused. A result written before this change has no key and is built once
+  more; the reuse-or-rebuild step (`reuseOrBuildAppearance`) writes the key only after a successful build. Runs that
+  share a directory run one at a time, so a result is never kept with another run's key: in one process in order
+  (`oneRunPerDir`, symbolic links resolved), across processes through a lock file in the directory
+  (`src/pipeline/dir-lock.ts`, `.run.lock`: created whole with link(2); a lock whose process has ended on this host is
+  taken over, a holder on another host is waited for, at most two hours). The run validates and hashes the asset files
+  once it holds the directory, and its `wallMs` leaves out the wait. Regression tests:
+  `tests/appearance-cache.test.ts` (with a stand-in Blender), `tests/dir-lock.test.ts` (two processes) and new cases in
+  `tests/physics-garment.test.ts`, `tests/exchange.test.ts`, `tests/deformation-engine.test.ts`.
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 

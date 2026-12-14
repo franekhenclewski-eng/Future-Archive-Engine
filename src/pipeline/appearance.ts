@@ -14,6 +14,7 @@ import { loadRenderConfig } from '../core/config.js';
 import { paths } from '../core/paths.js';
 import { artifactKey, type ArtifactRecord } from '../core/generation/artifact.js';
 import { recordInIndexFile } from './artifact-index.js';
+import { withDirLock } from './dir-lock.js';
 import type { Logger } from '../core/logger.js';
 
 type AppearanceCheck = cs.appearance.AppearanceCheck;
@@ -117,8 +118,9 @@ export const APPEARANCE_HEAD_PROXIES: ReadonlyArray<readonly [name: string, mhcl
 /**
  * Key of the asset files an appearance is built from: every file the validation hashed (provenance), the head proxies
  * (fitting, mesh and texture), the eye texture the request names, and the files the script rebuilds the body from
- * (body_gen.py shaped_base and Skeleton: base mesh, the body request's nonzero targets, skeleton, skin weights). A file
- * changed at the same path changes the key, while the request hash, which names paths only, does not.
+ * (body_gen.py shaped_base and Skeleton: base mesh, the targets the body request weights by at least 1e-6, skeleton,
+ * skin weights). A file changed at the same path changes the key, while the request hash, which names paths only, does
+ * not.
  */
 export function appearanceAssetsKey(req: AppearanceRequest, provenance: AssetProvenance[], root = makehumanRoot()): string {
   const files = provenance.flatMap((p) => p.files.map((f) => `${p.item}\t${f.path}\t${f.sha256}`));
@@ -192,12 +194,12 @@ export async function reuseOrBuildAppearance(
 const dirRuns = new Map<string, Promise<void>>();
 
 /**
- * Run `run` once every earlier run in this process for the same directory has finished, so runs sharing a directory
- * never interleave there (one run's appearance.json kept with another run's key). Separate processes are not
- * serialised.
+ * Run `run` once every earlier run in this process for the same directory (however it is spelled, symbolic links
+ * resolved once it exists) has finished, so runs sharing a directory never interleave there (one run's appearance.json
+ * kept with another run's key). Separate processes are kept apart by withDirLock.
  */
 export async function oneRunPerDir<T>(dir: string, run: () => Promise<T>): Promise<T> {
-  const key = path.resolve(dir);
+  const key = fs.existsSync(dir) ? fs.realpathSync(dir) : path.resolve(dir);
   const result = (dirRuns.get(key) ?? Promise.resolve()).then(run);
   const done = result.then(
     () => undefined,
@@ -243,62 +245,77 @@ export async function dressBody(
   const t0 = Date.now();
   const body = bodyRef(bodyDir);
   const req = cs.appearance.appearanceRequest(spec, body);
-  const assets = validateAppearanceAssets(req);
-  const errors = assets.findings.filter((f) => f.severity === 'error');
-  if (errors.length) throw new Error(`appearance ${spec.id}: asset validation failed: ${errors.map((e) => `${e.file}: ${e.message}`).join('; ')}`);
+  const validated = () => {
+    const assets = validateAppearanceAssets(req);
+    const errors = assets.findings.filter((f) => f.severity === 'error');
+    if (errors.length) throw new Error(`appearance ${spec.id}: asset validation failed: ${errors.map((e) => `${e.file}: ${e.message}`).join('; ')}`);
+    return assets;
+  };
+  validated();
   const { install, tried, pinned } = findBlender(loadRenderConfig(), opts.env ?? process.env, 'generation');
   if (!install) throw new Error(`no Blender ${pinned} for role generation: ${tried.join('; ') || 'nothing found'}`);
   const dir = opts.outDir ?? path.join(bodyDir, 'appearance', `${spec.id}-${req.requestHash}`);
-  // one run at a time in a directory: its appearance.json, asset key and report.json come from the same run
-  return oneRunPerDir(dir, async () => {
-    fs.mkdirSync(dir, { recursive: true });
-    const out = path.join(dir, 'appearance.json');
-    const assetsKey = appearanceAssetsKey(req, assets.provenance);
-    const cache = { requestHash: req.requestHash, blender: install.version, assetsKey, force: opts.force };
-    const cached = await reuseOrBuildAppearance(dir, cache, async () => {
-      const reqFile = path.join(dir, 'request.json');
-      fs.writeFileSync(reqFile, JSON.stringify(req, null, 1));
-      opts.log?.info('dressing body', { id: spec.id, body: body.geometryHash, blender: install.version });
-      const run = await runBlender(install.path, path.join(paths.root, SCRIPT), [reqFile, dir], {
-        env: { FAE_MAKEHUMAN_DIR: makehumanRoot() },
-        timeoutMs: 60 * 60_000,
-        onLine: (l) => {
-          if (l.startsWith('FAE_')) opts.log?.info(l);
-        },
-      });
-      const err = run.lines.find((l) => l.startsWith('FAE_APPEARANCE_ERROR'));
-      if (run.code !== 0 || !fs.existsSync(out)) throw new Error(`appearance failed (exit ${run.code}): ${err ?? run.lines.slice(-8).join(' | ')}`);
-    });
-    const result = JSON.parse(fs.readFileSync(out, 'utf8')) as AppearanceResult;
-    const checks = cs.appearance.appearanceChecks(req, result);
-    const report: AppearanceReport = {
-      schema: '0.1.0',
-      id: spec.id,
-      body: { id: body.id, dir: path.relative(paths.root, bodyDir), geometryHash: body.geometryHash },
-      request: req,
-      assets,
-      result,
-      checks,
-      pass: checks.every((c) => c.pass),
-      fingerprint: cs.appearance.appearanceFingerprint(req, result),
-      blender: install.version,
-      cached,
-      wallMs: Date.now() - t0,
-    };
-    const bodyReport = path.join(bodyDir, 'report.json');
-    const bodyArtifact = fs.existsSync(bodyReport) ? (JSON.parse(fs.readFileSync(bodyReport, 'utf8')).artifact as ArtifactRecord | undefined) : undefined;
-    if (bodyArtifact) {
-      const bk = artifactKey(bodyArtifact);
-      const licences = Object.fromEntries(assets.provenance.filter((p) => p.licence).map((p) => [p.item, p.licence!]));
-      report.artifact = cs.artifacts.appearanceArtifact(req, result, checks, bk, { [bk]: bodyArtifact.fingerprint }, licences);
-    }
-    fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 2));
-    if (opts.index && report.artifact)
-      recordInIndexFile(opts.index, [
-        ...cs.artifacts.appearanceMaterials(req).map((record) => ({ record })),
-        ...(bodyArtifact ? [{ record: bodyArtifact, report: bodyReport }] : []),
-        { record: report.artifact, report: path.join(dir, 'report.json') },
-      ]);
-    return report;
-  });
+  fs.mkdirSync(dir, { recursive: true });
+  const queued = Date.now();
+  // one run at a time in a directory, in this process and across processes: its appearance.json, asset key and
+  // report.json come from the same run, which validates and hashes the asset files once it holds the directory
+  const onWait = () => opts.log?.info('waiting for another appearance run in the same directory', { dir });
+  return oneRunPerDir(dir, () =>
+    withDirLock(
+      dir,
+      async () => {
+        const waitedMs = Date.now() - queued;
+        const assets = validated();
+        const out = path.join(dir, 'appearance.json');
+        const assetsKey = appearanceAssetsKey(req, assets.provenance);
+        const cache = { requestHash: req.requestHash, blender: install.version, assetsKey, force: opts.force };
+        const cached = await reuseOrBuildAppearance(dir, cache, async () => {
+          const reqFile = path.join(dir, 'request.json');
+          fs.writeFileSync(reqFile, JSON.stringify(req, null, 1));
+          opts.log?.info('dressing body', { id: spec.id, body: body.geometryHash, blender: install.version });
+          const run = await runBlender(install.path, path.join(paths.root, SCRIPT), [reqFile, dir], {
+            env: { FAE_MAKEHUMAN_DIR: makehumanRoot() },
+            timeoutMs: 60 * 60_000,
+            onLine: (l) => {
+              if (l.startsWith('FAE_')) opts.log?.info(l);
+            },
+          });
+          const err = run.lines.find((l) => l.startsWith('FAE_APPEARANCE_ERROR'));
+          if (run.code !== 0 || !fs.existsSync(out)) throw new Error(`appearance failed (exit ${run.code}): ${err ?? run.lines.slice(-8).join(' | ')}`);
+        });
+        const result = JSON.parse(fs.readFileSync(out, 'utf8')) as AppearanceResult;
+        const checks = cs.appearance.appearanceChecks(req, result);
+        const report: AppearanceReport = {
+          schema: '0.1.0',
+          id: spec.id,
+          body: { id: body.id, dir: path.relative(paths.root, bodyDir), geometryHash: body.geometryHash },
+          request: req,
+          assets,
+          result,
+          checks,
+          pass: checks.every((c) => c.pass),
+          fingerprint: cs.appearance.appearanceFingerprint(req, result),
+          blender: install.version,
+          cached,
+          wallMs: Date.now() - t0 - waitedMs,
+        };
+        const bodyReport = path.join(bodyDir, 'report.json');
+        const bodyArtifact = fs.existsSync(bodyReport) ? (JSON.parse(fs.readFileSync(bodyReport, 'utf8')).artifact as ArtifactRecord | undefined) : undefined;
+        if (bodyArtifact) {
+          const bk = artifactKey(bodyArtifact);
+          const licences = Object.fromEntries(assets.provenance.filter((p) => p.licence).map((p) => [p.item, p.licence!]));
+          report.artifact = cs.artifacts.appearanceArtifact(req, result, checks, bk, { [bk]: bodyArtifact.fingerprint }, licences);
+        }
+        fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 2));
+        if (opts.index && report.artifact)
+          recordInIndexFile(opts.index, [
+            ...cs.artifacts.appearanceMaterials(req).map((record) => ({ record })),
+            ...(bodyArtifact ? [{ record: bodyArtifact, report: bodyReport }] : []),
+            { record: report.artifact, report: path.join(dir, 'report.json') },
+          ]);
+        return report;
+      },
+      { onWait },
+    ),
+  );
 }

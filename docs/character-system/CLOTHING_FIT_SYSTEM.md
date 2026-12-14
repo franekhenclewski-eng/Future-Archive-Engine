@@ -19,8 +19,10 @@ A dressed result is reused unless `--force` is given, and only for the same requ
 built from the same asset files: `assets.key` beside `appearance.json` holds a key of the sha256 of every validated
 file (worn items and skin), the five head proxies (eyes, eyebrows, eyelashes, teeth, tongue), the eye texture in use
 and the files the body is rebuilt from (base mesh, the body's targets, skeleton, weights). A failed build leaves no key,
-so it is built again. Two runs for one directory in the same process run one after the other; do not dress the same
-body directory from two processes at once.
+so it is built again. Runs for one directory run one after the other, in one process and across processes: a run
+holds `.run.lock` in the directory (`src/pipeline/dir-lock.ts`) and waits while another run holds it. A lock left by a
+process that has ended on this machine is taken over; one held from another machine is waited for (at most two hours,
+then the error names the file to remove).
 
 `<body-dir>` is a generated body (`output/_characters/<id>/<requestHash>`). An appearance spec names the items, the skin
 and the eyes:
