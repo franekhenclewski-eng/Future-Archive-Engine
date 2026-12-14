@@ -461,7 +461,8 @@ export function assessGit(s) {
  */
 export function npmAuditStatus(exitCode, output) {
   if (exitCode === 0) return { status: 'pass', reason: lastLine(output) };
-  if (/E(NOTFOUND|AI_AGAIN|CONNREFUSED|CONNRESET|TIMEDOUT)|ETIMEDOUT|network|socket hang up|audit endpoint returned an error|request to https?:\/\/\S+ failed/i.test(output))
+  // only npm's own error lines say the registry was unreachable: an advisory whose text mentions the network is a failure
+  if (/^npm (?:ERR!|error) (?:(?:code|errno) E(?:NOTFOUND|AI_AGAIN|CONNREFUSED|CONNRESET|TIMEDOUT)\b|network\b|audit endpoint returned an error)/m.test(output))
     return { status: 'skipped', reason: `registry unreachable: ${lastLine(output)}` };
   return { status: 'fail', reason: lastLine(output) };
 }

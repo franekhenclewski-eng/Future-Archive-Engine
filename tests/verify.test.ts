@@ -381,6 +381,11 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(npmAuditStatus(0, 'found 0 vulnerabilities\n').status).toBe('pass');
     expect(npmAuditStatus(1, 'npm error code ENOTFOUND\nnpm error network request to https://registry.npmjs.org failed').status).toBe('skipped');
     expect(npmAuditStatus(1, '1 high severity vulnerability\nRun `npm audit fix`')).toEqual({ status: 'fail', reason: 'Run `npm audit fix`' });
+    expect(npmAuditStatus(1, 'npm ERR! audit endpoint returned an error').status).toBe('skipped');
+    expect(npmAuditStatus(1, 'npm error code EAI_AGAIN\nnpm error syscall getaddrinfo').status).toBe('skipped');
+    // an advisory that mentions the network is still an advisory: a failure, never "registry unreachable"
+    const advisory = 'undici  <6.21.1\nSeverity: high\nmemory leak when a network socket hang up (ECONNRESET) interrupts a request\nnode_modules/undici\n\n1 high severity vulnerability';
+    expect(npmAuditStatus(1, advisory)).toEqual({ status: 'fail', reason: '1 high severity vulnerability' });
   });
 
   it('redacts the repository and home paths, longest first, only at path boundaries', () => {
