@@ -97,6 +97,32 @@ describe('directory lock', () => {
     expect(staleDirLock(owner(deadHolder()))).toBe(true);
   });
 
+  it.runIf(LINUX)('takes over a lock whose process has ended but was never reaped (a zombie)', async () => {
+    // sh starts `sleep 0` in the background and does not reap it while it reads: the sleep ends and stays a zombie
+    const parent = spawn('sh', ['-c', 'sleep 0 & echo $!; read x; wait'], { stdio: ['pipe', 'pipe', 'inherit'] });
+    const parentExited = exited(parent);
+    try {
+      const pid = Number(await new Promise<string>((resolve) => parent.stdout!.once('data', (d) => resolve(String(d).trim()))));
+      const state = () => {
+        const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+        return s.slice(s.lastIndexOf(')') + 2).split(' ')[0];
+      };
+      for (let i = 0; i < 250 && state() !== 'Z'; i++) await sleep(20);
+      expect(state()).toBe('Z');
+      expect(() => process.kill(pid, 0)).not.toThrow(); // it still takes signal 0, with its own start time
+      const zombie = owner({ pid });
+      expect(zombie.started).toBeDefined();
+      expect(staleDirLock(zombie)).toBe(true);
+      const dir = tmp();
+      lockWith(dir, zombie);
+      expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 1000 })).toBe('ran');
+      expect(fs.readdirSync(dir)).toEqual([]);
+    } finally {
+      parent.stdin!.end();
+      await parentExited;
+    }
+  });
+
   it("waits for a lock held by another thread of this process; judges only this thread's own", () => {
     expect(staleDirLock(owner({ pid: process.pid, thread: threadId + 1 }))).toBe(false);
     expect(staleDirLock(owner({ pid: process.pid, thread: threadId }))).toBe(true);
