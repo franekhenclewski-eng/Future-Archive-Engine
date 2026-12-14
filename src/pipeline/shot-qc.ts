@@ -12,6 +12,7 @@
  */
 import fs from 'node:fs';
 import type { ProductionSpec } from '../core/schema.js';
+import { loadRenderConfig } from '../core/config.js';
 import { buildTimeline } from '../core/timeline.js';
 import { resolveLook, lookPost } from '../core/look/index.js';
 import { grade as houseGrade } from '../core/style.js';
@@ -53,8 +54,9 @@ export function shotQcContext(spec: ProductionSpec, id: string, from: number, qu
   const grainAmount = lookPost(look)?.params.grain ?? houseGrade.grain;
   const render = isQualityName(quality) ? QUALITY[quality] : analysis;
   const noiseFloor = gradeNoiseFloor(grainAmount, render, analysis);
-  // shot.render.backend asks for Cycles; a shot that fell back was drawn by Three.js (see the run's render-backends QC)
-  const renderer = shot.render?.backend === 'cycles' ? 'cycles' : 'threejs';
+  // the backend the shot asks for: its render.backend, else config/render.json backends.default (as cyclesCandidates
+  // decides); a shot that fell back was drawn by Three.js (see the run's render-backends QC)
+  const renderer = (shot.render?.backend ?? loadRenderConfig().backends.default) === 'cycles' ? 'cycles' : 'threejs';
   const declared: DeclaredEffect[] = (shot.qc?.intentional ?? []).map((d) => ({
     effect: d.effect,
     reason: d.reason,

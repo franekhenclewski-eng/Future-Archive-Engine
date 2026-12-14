@@ -28,7 +28,7 @@ Context comes from the spec:
 - `lighting.intent`;
 - the flash/fade windows (`intentionalUniformWindows`, the same windows production QC uses);
 - the look's atmosphere and the camera's depth of field;
-- the renderer (`shot.render.backend`);
+- the renderer (`shot.render.backend`, else `config/render.json` `backends.default`);
 - the **grain noise floor**: the shimmer and grain that the shot's own film grain produces (a look's grade, else the
   house grade, `grade.grain` 0.055). `gradeNoiseFloor` measures it with the detectors themselves. It grades two flat
   mid-grey frames at the tier's render size with only the grain on (the CPU twin of the shader), at mid luma where

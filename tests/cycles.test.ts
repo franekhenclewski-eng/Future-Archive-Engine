@@ -327,7 +327,7 @@ describe('render estimate', () => {
 });
 
 describe('backends.default (config/render.json) decides for shots that name no backend', () => {
-  /** backends.ts and estimate.ts loaded against the committed render config with only backends.default changed. */
+  /** backends.ts, estimate.ts and shot-qc.ts loaded against the committed render config with only backends.default changed. */
   async function withDefault(backend: RenderBackendName) {
     vi.resetModules();
     vi.doMock('../src/core/config.js', async (importOriginal) => {
@@ -341,7 +341,7 @@ describe('backends.default (config/render.json) decides for shots that name no b
       };
     });
     try {
-      return { ...(await import('../src/pipeline/backends.js')), ...(await import('../src/pipeline/estimate.js')) };
+      return { ...(await import('../src/pipeline/backends.js')), ...(await import('../src/pipeline/estimate.js')), ...(await import('../src/pipeline/shot-qc.js')) };
     } finally {
       vi.doUnmock('../src/core/config.js');
     }
@@ -395,6 +395,19 @@ describe('backends.default (config/render.json) decides for shots that name no b
     const s = inheritsDefault();
     s.shots[0].render = { backend: 'cycles' };
     expect(issues(s)[0].message).toMatch(/^render\.backend "cycles" → Three\.js/);
+  });
+
+  it('production shot QC judges a shot that names no backend by the same default', async () => {
+    // regression: shot QC read only render.backend, so a shot Cycles drew through backends.default was judged as
+    // Three.js frames (fireflies classed as content instead of path-tracing noise)
+    const analysis = { width: 360, height: 640 };
+    const renderers = async (backend: RenderBackendName) => {
+      const { shotQcContext: ctx } = await withDefault(backend);
+      const s = inheritsDefault();
+      return Object.fromEntries(s.shots.map((shot) => [shot.id, ctx(s, shot.id, 0, 'draft', analysis).renderer]));
+    };
+    expect(await renderers('cycles')).toEqual({ S01: 'cycles', S02: 'cycles', S03: 'threejs' });
+    expect(await renderers('threejs')).toEqual({ S01: 'threejs', S02: 'threejs', S03: 'threejs' });
   });
 });
 
