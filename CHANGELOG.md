@@ -402,11 +402,12 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   share a directory run one at a time, so a result is never kept with another run's key: in one process in order
   (`oneRunPerDir`, symbolic links resolved), across processes through a lock file in the directory
   (`src/pipeline/dir-lock.ts`, `.run.lock`: created whole with link(2), or exclusively where there are no hard links).
-  A lock is taken over only when its holder has certainly ended (same host and PID namespace, and its pid gone or
-  reused, told by the process start time); one breaker at a time per stale lock, under a `.run.lock.break-<token>`
-  marker, removes it only if it still carries that token, so a waiter with an out-of-date view never removes a live
-  lock. A lock or marker that an exclusive creation left unwritten (no hard links: it reads, but is still not JSON 30 s
-  after its last change) is taken over the same way. Any other holder (another host, by host name; another thread of
+  A lock is taken over only when its holder has certainly ended (same host and PID namespace, and its pid gone, or
+  ended but never reaped by its parent (a zombie with no thread left, told on Linux from /proc), or reused, told by
+  the process start time); one breaker at a time per stale lock, under a `.run.lock.break-<token>` marker, removes it
+  only if it still carries that token, so a waiter with an out-of-date view never removes a live lock. A lock or
+  marker that an exclusive creation left unwritten (no hard links: it reads, but is still not JSON 30 s after its last
+  change) is taken over the same way. Any other holder (another host, by host name; another thread of
   the process, also one terminated while it held the lock, until the process ends; a lock that cannot be read) is
   waited for, at most two hours. The run validates and hashes the asset files once it holds the directory,
   and its `wallMs` leaves out the wait. Regression tests: `tests/appearance-cache.test.ts` (with a stand-in Blender),

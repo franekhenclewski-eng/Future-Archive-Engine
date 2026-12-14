@@ -5,9 +5,10 @@
  * The lock is the file `.run.lock` in the directory, created whole (written aside, then hard-linked into place, which
  * fails when the file exists; where the file system has no hard links, created exclusively), so its holder is always
  * readable: pid, host, token and, on Linux, the PID namespace and the process start time. A lock is taken over only when
- * its holder has certainly ended: same host and PID namespace, and its pid is gone or now belongs to a process started at
- * another time. Any other holder (another host or namespace, another thread of this process, an unreadable lock) is
- * waited for. Hosts are told apart by host name, so machines that share a directory must have different ones.
+ * its holder has certainly ended: same host and PID namespace, and its pid is gone, is a process that has ended but that
+ * no parent has reaped (a zombie; told on Linux, from /proc), or now belongs to a process started at another time. Any
+ * other holder (another host or namespace, another thread of this process, an unreadable lock) is waited for. Hosts are
+ * told apart by host name, so machines that share a directory must have different ones.
  *
  * Taking a lock over is serialised: the breaker first creates `.run.lock.break-<token>` the same way, then reads the
  * lock again and removes it only if it still carries that token. Nothing else removes a lock while that marker exists,
@@ -52,15 +53,20 @@ const HALF_WRITTEN_MS = 30_000;
 const OURS = Symbol.for('future-archive-engine/dir-lock/ours');
 const ours: Set<string> = ((globalThis as unknown as Record<symbol, Set<string> | undefined>)[OURS] ??= new Set<string>());
 
-/** Linux: when process `pid` started (clock ticks after boot); undefined without /proc or such a process. */
-export function processStart(pid: number): string | undefined {
+/** Linux: the fields of /proc/<pid>/stat from field 3 (the state) on; undefined without /proc or such a process. */
+function procStat(pid: number): string[] | undefined {
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
     // the command name (field 2) may hold spaces and parentheses: count from after its closing one (field 3 on)
-    return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+    return stat.slice(stat.lastIndexOf(')') + 2).split(' ');
   } catch {
     return undefined;
   }
+}
+
+/** Linux: when process `pid` started (clock ticks after boot); undefined without /proc or such a process. */
+export function processStart(pid: number): string | undefined {
+  return procStat(pid)?.[19];
 }
 
 let ns: { value: string | undefined } | undefined;
@@ -124,16 +130,26 @@ function halfWritten(file: string): string | undefined {
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
-    return true;
   } catch (e) {
     // EPERM: the process exists but belongs to another user
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
+    if ((e as NodeJS.ErrnoException).code !== 'EPERM') return false;
+  }
+  // Linux: a process that has ended but that no parent has reaped (state Z, or X as it goes) still takes signal 0. The
+  // state is that of its main thread, which also reads Z when it has ended while other threads run: count the threads
+  const state = procStat(pid)?.[0];
+  if (state !== 'Z' && state !== 'X') return true;
+  try {
+    return fs.readdirSync(`/proc/${pid}/task`).length > 1;
+  } catch (e) {
+    // gone meanwhile; any other failure (no file descriptors left) leaves the holder alive
+    return !['ENOENT', 'ESRCH'].includes((e as NodeJS.ErrnoException).code ?? '');
   }
 }
 
 /**
  * Whether the holder of a lock (or of a break marker) has certainly ended: on this host and in this PID namespace, its
- * pid is gone, or belongs to a process started at another time, or is this thread's but no run here holds the token.
+ * pid is gone, or has ended and is not yet reaped, or belongs to a process started at another time, or is this thread's
+ * but no run here holds the token.
  */
 export function staleDirLock(owner: DirLockOwner | undefined): boolean {
   if (!owner || owner.host !== os.hostname() || owner.pidNs !== pidNamespace()) return false;

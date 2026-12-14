@@ -251,6 +251,7 @@ export async function dressBody(
     if (errors.length) throw new Error(`appearance ${spec.id}: asset validation failed: ${errors.map((e) => `${e.file}: ${e.message}`).join('; ')}`);
     return assets;
   };
+  // a bad asset fails here, before Blender is looked for or the directory waited for; the run checks again inside
   validated();
   const { install, tried, pinned } = findBlender(loadRenderConfig(), opts.env ?? process.env, 'generation');
   if (!install) throw new Error(`no Blender ${pinned} for role generation: ${tried.join('; ') || 'nothing found'}`);
