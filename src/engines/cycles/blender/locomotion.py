@@ -41,6 +41,8 @@ class Gait:
         self.sway = 0.02
         self.arm_swing = 17.0
         self.prop_arm = None        # 'L' / 'R': this arm carries something and swings little
+        self.prop_pose = None       # {bone: quaternion}: a fixed arm posture for the carrying arm (reading grip)
+        self.prop_grip = None       # the carrying hand's solved grip (acting.hold_tablet), re-applied every frame
         self.variation = 0.035      # per-step random variation of length and timing
         self.seed = 7
         self.drive = None           # [(t, s)]: root distance along the path over time, from the scene contract
@@ -418,13 +420,21 @@ def animate(rig, path, gait, frames_fps=24, ground_z=0.0, prop_hand=None, n_fram
                 # fades in over the first half second of walking (switching it on at the first step popped the hands)
                 fade = smoothstep((t - t_first) / 0.5)
                 sw = g.arm_swing * (0.25 + 0.75 * vn) * fade * math.cos(math.pi * gp + (0 if f == 'L' else math.pi)) if i >= 0 else 0.0
-                if g.prop_arm == f:
+                if g.prop_arm == f and g.prop_pose:
+                    # reading grip: the arm keeps its solved posture (interaction.ts "read": no swing)
+                    pose.apply_grip(rig, g.prop_pose)
+                    if g.prop_grip:
+                        pose.apply_grip(rig, g.prop_grip)
+                elif g.prop_arm == f:
                     # carried at the side: arm nearly straight, tablet hanging upright beside the thigh, held by its top
                     # edge (fingers on the outer face); the carrying arm swings far less than the free one
                     sw *= 0.3
                     pose.arms_down(rig, f, out=0.15, back=0.0, flex=14 + 2 * breath)
                     pose.rot(rig, f'upperarm01.{f}', (1, 0, 0), -3 - sw)
-                    pose.relax_hand(rig, f, curl=0.3, thumb=0.2)
+                    if g.prop_grip:
+                        pose.apply_grip(rig, g.prop_grip)
+                    else:
+                        pose.relax_hand(rig, f, curl=0.3, thumb=0.2)
                 else:
                     pose.arms_down(rig, f, out=0.1, back=0.02, flex=16 + 12 * vn + 9 * max(0.0, math.sin(math.radians(sw) * 3)))
                     pose.rot(rig, f'upperarm01.{f}', (1, 0, 0), -sw)

@@ -1,0 +1,677 @@
+{
+  "$comment": "Third-party resources downloaded for the nine-stage roadmap and checked, pinned by SHA-256. scripts/fetch-resources.sh downloads them into assets/cache/resources/<id>/ (git-ignored) and refuses any file whose hash differs. None of them is part of the production runtime: using one is a later, separate change at its roadmap stage. Licences and decisions: docs/resources/RESOURCE_REGISTRY.md.",
+  "cacheDir": "assets/cache/resources",
+  "checkedOn": "2026-12-11",
+  "resources": [
+    {
+      "id": "nvidia-flip",
+      "name": "FLIP (NVlabs image difference evaluator)",
+      "version": "1.7 (PyPI flip-evaluator, 2025-11-07)",
+      "stages": [1, 2],
+      "purpose": "Perceptual error map between a test and a reference render (LDR and HDR); better aligned with visible rendering differences than PSNR/SSIM for regression and Three.js–Cycles parity.",
+      "licence": "BSD-3-Clause",
+      "licenceUrl": "https://raw.githubusercontent.com/NVlabs/flip/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "flip_evaluator-1.7-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/ef/13/f6cd04b63d30bed8befeec3c5f424f698d80f71a530f6fc6f86e7aca0fe6/flip_evaluator-1.7-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 415159,
+          "sha256": "afd53e4ea606e6b6518e4cbbdce416a1b3b018bcb4c370bed0328a7f65f1308f",
+          "upstreamHash": "PyPI sha256 digest (pypi.org JSON API)"
+        }
+      ],
+      "check": "Installed into a Python 3.12 venv (the wheel is cp312; the system python3 is 3.13) with numpy, which the wheel does not declare. flip_evaluator.evaluate on two 64x64 images: mean FLIP 0.05247 for a changed 10x10 patch, 0.0 for identical images.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "pixelmatch",
+      "name": "pixelmatch",
+      "version": "8.0.0",
+      "stages": [1],
+      "purpose": "Small anti-aliasing-aware pixel diff in Node for visual-regression tests of look-dev stills inside vitest.",
+      "licence": "ISC",
+      "licenceUrl": "https://raw.githubusercontent.com/mapbox/pixelmatch/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "pixelmatch-8.0.0.tgz",
+          "url": "https://registry.npmjs.org/pixelmatch/-/pixelmatch-8.0.0.tgz",
+          "bytes": 11984,
+          "sha256": "ab59d4c4ec73fbf456c72cbd8200b1529a76142fd9291de72a62ba6e3a845e75",
+          "upstreamHash": "npm registry dist.integrity (sha512)"
+        }
+      ],
+      "check": "Imported from an isolated node_modules: 10 differing pixels counted on a 16x16 test pair with 10 changed pixels. The package declares pngjs ^7 for its command-line tool; the library function used here does not need it.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "physically-based-db",
+      "name": "Physically Based (material, light-source and camera reference database)",
+      "version": "v2 data files (deploy/v2), rolling (checked 2026-12-11)",
+      "stages": [1, 5],
+      "purpose": "Measured reference values (base colour, IOR, metal F0, light colour temperatures/intensities) to validate and extend FAE's material and lighting contracts.",
+      "licence": "CC0-1.0",
+      "licenceUrl": "https://raw.githubusercontent.com/AntonPalmqvist/physically-based-api/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "materials.json",
+          "url": "https://raw.githubusercontent.com/AntonPalmqvist/physically-based-api/0dd7f9e4617f79a6bc684de2b9ab24205e3a9fa0/deploy/v2/materials.json",
+          "bytes": 341944,
+          "sha256": "9f9b55460e01c69a24ca5021642e2980a33d852e0f77c5c5826f7d6c64e32692",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "Parsed: schemaVersion 2.2, header licence \"CC0 1.0 Universal\", 122 materials with name, color, metalness, roughness, ior fields.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "polyhaven-hdris",
+      "name": "Poly Haven HDRIs",
+      "version": "rolling (checked 2026-12-11)",
+      "stages": [1, 5],
+      "purpose": "Image-based lighting and reflection environments for exterior/interior look-dev and for identical lighting in Three.js and Cycles.",
+      "licence": "CC0-1.0",
+      "licenceUrl": "https://polyhaven.com/license",
+      "files": [
+        {
+          "name": "studio_small_09_2k.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/studio_small_09_2k.hdr",
+          "bytes": 6312947,
+          "sha256": "36724313c0fc66dab126ff90f081b85a0b1ef47be65eda1417bd20b033f0573f",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "Radiance header read: #?RADIANCE, 32-bit_rle_rgbe, 2048x1024.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "rhubarb-lip-sync",
+      "name": "Rhubarb Lip Sync",
+      "version": "1.14.0",
+      "stages": [3, 4, 6],
+      "purpose": "Offline CPU tool that turns a narration WAV (plus optional transcript) into timed mouth-shape cues; the simplest verifiable route to lip sync for on-screen speakers.",
+      "licence": "MIT",
+      "licenceUrl": "https://raw.githubusercontent.com/DanielSWolf/rhubarb-lip-sync/HEAD/LICENSE.md",
+      "files": [
+        {
+          "name": "Rhubarb-Lip-Sync-1.14.0-Linux.zip",
+          "url": "https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Linux.zip",
+          "bytes": 87225003,
+          "sha256": "a9a9074862cff47b2d59b8bf399a678a3b0b74f9452ad6ad94cb292913dd8667",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "Unzipped; the binary prints \"Rhubarb Lip Sync version 1.14.0\"; no missing shared libraries (ldd).",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "ambientcg",
+      "name": "ambientCG materials, HDRIs and models",
+      "version": "rolling (checked 2026-12-11)",
+      "stages": [1, 5],
+      "purpose": "Large CC0 library of tiling PBR materials (also decals, imperfections, terrain) for environment surfaces.",
+      "licence": "CC0-1.0",
+      "licenceUrl": "https://docs.ambientcg.com/license/",
+      "files": [
+        {
+          "name": "PavingStones036_1K-JPG.zip",
+          "url": "https://ambientcg.com/get?file=PavingStones036_1K-JPG.zip",
+          "bytes": 9354813,
+          "sha256": "91223aa46aa4275bb30df310fba788d8bfb740f2b1e9796ac0eb9a14f367e9ce",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "Zip listing: Color, NormalGL, NormalDX, Roughness, AmbientOcclusion, Displacement JPGs (1K), .mtlx, .blend, preview.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "gltf-transform",
+      "name": "glTF Transform (@gltf-transform/core, functions, cli)",
+      "version": "4.5.1",
+      "stages": [5],
+      "purpose": "Inspect, validate, optimise and rewrite glTF/GLB in Node: texture resize, dedup, prune, weld, simplify (LOD), metadata (extras/XMP) for the asset-import pipeline.",
+      "licence": "MIT (property-graph 4.1.0: MIT)",
+      "licenceUrl": "https://raw.githubusercontent.com/donmccurdy/glTF-Transform/HEAD/LICENSE.md",
+      "files": [
+        {
+          "name": "core-4.5.1.tgz",
+          "url": "https://registry.npmjs.org/@gltf-transform/core/-/core-4.5.1.tgz",
+          "bytes": 409248,
+          "sha256": "2fc4be506118926705a1a6390079cfeb91f7d785af1755b3d7913dec52540c3d",
+          "upstreamHash": "npm registry dist.integrity (sha512)"
+        },
+        {
+          "name": "property-graph-4.1.0.tgz",
+          "url": "https://registry.npmjs.org/property-graph/-/property-graph-4.1.0.tgz",
+          "bytes": 13794,
+          "sha256": "da552eabda86428786ac758b50e84daf1ba34c8f7b2516e15ea3467276a8b7c6",
+          "upstreamHash": "npm registry dist.integrity (sha512)"
+        }
+      ],
+      "check": "With property-graph 4.1.0 (its only dependency) in an isolated node_modules: a one-triangle Document written as a 504-byte GLB.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "meshoptimizer",
+      "name": "meshoptimizer",
+      "version": "1.3.0 (npm latest); 1.1.1 already in the lockfile as a dev dependency of @types/three",
+      "stages": [5],
+      "purpose": "Mesh simplification for LOD generation, vertex-cache/overdraw optimisation and Meshopt compression of imported environment assets.",
+      "licence": "MIT",
+      "licenceUrl": "https://raw.githubusercontent.com/zeux/meshoptimizer/HEAD/LICENSE.md",
+      "files": [
+        {
+          "name": "meshoptimizer-1.3.0.tgz",
+          "url": "https://registry.npmjs.org/meshoptimizer/-/meshoptimizer-1.3.0.tgz",
+          "bytes": 92092,
+          "sha256": "6c3e8d653702333ce392cfa377065a9e38531285b74721d7ceffea53e025252b",
+          "upstreamHash": "npm registry dist.integrity (sha512)"
+        }
+      ],
+      "check": "MeshoptEncoder/MeshoptDecoder (WASM) ready; an index buffer encoded and decoded back unchanged.",
+      "integration": "not integrated: 1.3.0 is not in package.json; the lockfile holds meshoptimizer 1.1.1 only as a dependency of @types/three (type declarations), unchanged"
+    },
+    {
+      "id": "gltf-validator",
+      "name": "Khronos glTF-Validator",
+      "version": "2.0.0-dev.3.10 (npm latest; pubspec on the default branch says 2.0.0-dev.3.11)",
+      "stages": [5, 3],
+      "purpose": "Reference conformance check of every imported or generated GLB before it enters the asset registry.",
+      "licence": "Apache-2.0",
+      "licenceUrl": "https://raw.githubusercontent.com/KhronosGroup/glTF-Validator/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "gltf-validator-2.0.0-dev.3.10.tgz",
+          "url": "https://registry.npmjs.org/gltf-validator/-/gltf-validator-2.0.0-dev.3.10.tgz",
+          "bytes": 110015,
+          "sha256": "4e03dbdc3bc0d1342afd5d2d7ae341a7e3474502ccb872b02dbbaddaee0fdec6",
+          "upstreamHash": "npm registry dist.integrity (sha512)"
+        }
+      ],
+      "check": "validateBytes on the gltf-transform test GLB: validator 2.0.0-dev.3.10, 0 errors, 0 warnings.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "hrtf-mit-kemar-sofa",
+      "name": "MIT KEMAR HRTF (SOFA file)",
+      "version": "mit_kemar_normal_pinna.sofa (file dated 2020-03-24)",
+      "stages": [6],
+      "purpose": "Head-related transfer functions for binaural/spatial placement of SFX and ambience with ffmpeg's sofalizer filter (present in the installed ffmpeg).",
+      "licence": "LicenseRef-MIT-KEMAR (no usage restrictions, citation requested)",
+      "licenceUrl": "https://sofacoustics.org/data/database/mit/mit_kemar_normal_pinna.sofa",
+      "files": [
+        {
+          "name": "mit_kemar_normal_pinna.sofa",
+          "url": "https://sofacoustics.org/data/database/mit/mit_kemar_normal_pinna.sofa",
+          "bytes": 1171764,
+          "sha256": "e7035994f5fd754058424c061380ee92b1d5ed58fccef2887a4266916616acdf",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "HDF5 signature present (SOFA files are netCDF-4/HDF5). Contents not yet read with a SOFA reader.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "cmudict",
+      "name": "CMU Pronouncing Dictionary",
+      "version": "rolling (checked 2026-12-11)",
+      "stages": [6, 7],
+      "purpose": "Pronunciation lexicon (ARPAbet) for narration checks: syllable counts for timing budgets, heteronym and out-of-vocabulary detection before TTS, phoneme-to-viseme mapping.",
+      "licence": "BSD-2-Clause",
+      "licenceUrl": "https://raw.githubusercontent.com/cmusphinx/cmudict/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "cmudict.dict",
+          "url": "https://raw.githubusercontent.com/cmusphinx/cmudict/0f8072f814306c5ee4fbf992ed853601b12c01f9/cmudict.dict",
+          "bytes": 3618488,
+          "sha256": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "135166 lines; \"archive AA1 R K AY2 V\" and \"signal S IH1 G N AH0 L\" present.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "dnsmos-p835",
+      "name": "DNSMOS P.835 (non-intrusive speech quality model)",
+      "version": "rolling (checked 2026-12-11; sig_bak_ovr.onnx)",
+      "stages": [6, 8],
+      "purpose": "Objective voice-quality score (signal, background, overall MOS) for narration takes as an additional QC check next to ASR intelligibility.",
+      "licence": "CC-BY-4.0 AND MIT",
+      "licenceUrl": "https://raw.githubusercontent.com/microsoft/DNS-Challenge/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "sig_bak_ovr.onnx",
+          "url": "https://raw.githubusercontent.com/microsoft/DNS-Challenge/82f1b17e7776a43eee395d0f45bae8abb700ad00/DNSMOS/DNSMOS/sig_bak_ovr.onnx",
+          "bytes": 1157965,
+          "sha256": "269fbebdb513aa23cddfbb593542ecc540284a91849ac50516870e1ac78f6edd",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "Loaded and run with onnxruntime-node 1.21.0 (already in node_modules): input_1 [1,144160] float, 3 raw scores. Not calibrated: the polynomial mapping of the DNSMOS script was not applied; scores are not yet meaningful.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "wink-nlp",
+      "name": "winkNLP with wink-eng-lite-web-model",
+      "version": "wink-nlp 2.4.0 (2025-06-30); wink-eng-lite-web-model 1.8.1 (2024-11-30)",
+      "stages": [7],
+      "purpose": "Node-native NLP (per its README: tokenisation, sentence boundary detection, negation handling, sentiment, part-of-speech and named-entity attributes, readability statistics) for deterministic script analysis: entity/action extraction for the interpretation engine, readability and repetition checks in the critique.",
+      "licence": "MIT (wink-nlp 2.4.0 and wink-eng-lite-web-model 1.8.1)",
+      "licenceUrl": "https://raw.githubusercontent.com/winkjs/wink-nlp/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "wink-eng-lite-web-model-1.8.1.tgz",
+          "url": "https://registry.npmjs.org/wink-eng-lite-web-model/-/wink-eng-lite-web-model-1.8.1.tgz",
+          "bytes": 1028446,
+          "sha256": "dd6b14160a6a9f6b1de6a8b07bdaaa47691b03090e1a6a6764b494b9ad71ce07",
+          "upstreamHash": "npm registry dist.integrity (sha512)"
+        },
+        {
+          "name": "wink-nlp-2.4.0.tgz",
+          "url": "https://registry.npmjs.org/wink-nlp/-/wink-nlp-2.4.0.tgz",
+          "bytes": 122408,
+          "sha256": "77346526465a53c1da47653cf7389b2aad4005d67c93973454a4b3f9bd290443",
+          "upstreamHash": "npm registry dist.integrity (sha512)"
+        }
+      ],
+      "check": "wink-nlp 2.4.0 with the model: 2 sentences, 11 tokens from a two-sentence test text.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "all-minilm-l6-v2-onnx",
+      "name": "all-MiniLM-L6-v2 sentence embeddings (ONNX)",
+      "version": "Xenova/all-MiniLM-L6-v2 (HF rev 751bff37, 2025-07-22), int8 quantised",
+      "stages": [7],
+      "purpose": "Sentence embeddings for semantic duplicate detection between narration lines, and for retrieving matching characters, props, locations and sounds from the registries (story-driven selection).",
+      "licence": "Apache-2.0",
+      "licenceUrl": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/raw/main/README.md",
+      "files": [
+        {
+          "name": "model_int8.onnx",
+          "url": "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9/onnx/model_int8.onnx",
+          "bytes": 22972370,
+          "sha256": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+          "upstreamHash": "Hugging Face LFS sha256 (API tree of revision 751bff37)"
+        },
+        {
+          "name": "tokenizer.json",
+          "url": "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9/tokenizer.json",
+          "bytes": 711661,
+          "sha256": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+          "upstreamHash": "Hugging Face git blob id c17ed520 (x-linked-etag of revision 751bff37)"
+        }
+      ],
+      "check": "Loaded with onnxruntime-node 1.21.0; 4 tokens from tokenizer.json vocab -> last_hidden_state [1,4,384], all finite. Pooling and normalisation not yet implemented.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "ocio-config-aces",
+      "name": "OpenColorIO-Config-ACES",
+      "version": "4.0.0 (pyproject.toml on default branch)",
+      "stages": [1, 8],
+      "purpose": "Reference ACES OCIO configs (CG/Studio) for checking FAE's linear working space and for an ACES delivery path if one is ever required.",
+      "licence": "BSD-3-Clause",
+      "licenceUrl": "https://raw.githubusercontent.com/AcademySoftwareFoundation/OpenColorIO-Config-ACES/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "cg-config-v4.0.0_aces-v2.0_ocio-v2.5.ocio",
+          "url": "https://github.com/AcademySoftwareFoundation/OpenColorIO-Config-ACES/releases/download/v4.0.0/cg-config-v4.0.0_aces-v2.0_ocio-v2.5.ocio",
+          "bytes": 32807,
+          "sha256": "9e3ec773a7fbc0bb6666e428dedd8ccec4f59b8b6d40506c825cc7a8c02ff2ff",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "Text config, ocio_profile_version 2.5. Loaded and validated with OpenColorIO 2.6.0 (PyPI, in a scratch venv): 25 colour spaces, 8 displays; ACES2065-1 0.18 grey -> sRGB - Display 0.4614. OpenColorIO 2.4.2 bundled with Blender 5.0.1 refuses this file (profile version 2.5); the v4.0.0 release publishes no ocio-v2.4 variant (checked).",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "mediainfo",
+      "name": "MediaInfo (CLI)",
+      "version": "26.10 (mediaarea.net); Ubuntu 24.04 apt candidate is 24.01.1",
+      "stages": [8],
+      "purpose": "Independent container/stream inspection for delivery QC (a second opinion next to ffprobe on profile, level, colour tags, moov position, audio layout).",
+      "licence": "BSD-2-Clause; libzen0v5: Zlib; libmms0: LGPL-2.0-or-later (dynamic library, Ubuntu package)",
+      "licenceUrl": "https://mediaarea.net/en/MediaInfo/License",
+      "files": [
+        {
+          "name": "libmediainfo0v5_26.10-1_amd64.Ubuntu_24.04.deb",
+          "url": "https://mediaarea.net/download/binary/libmediainfo0/26.10/libmediainfo0v5_26.10-1_amd64.Ubuntu_24.04.deb",
+          "bytes": 3139682,
+          "sha256": "457705ed9c0e4384150fce2271ed01c49fb6e4b35a27071f0f0a1c30c497560c",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        },
+        {
+          "name": "mediainfo_26.10-1_amd64.Ubuntu_24.04.deb",
+          "url": "https://mediaarea.net/download/binary/mediainfo/26.10/mediainfo_26.10-1_amd64.Ubuntu_24.04.deb",
+          "bytes": 76966,
+          "sha256": "bbd2228ef9d0288c0050954b2045dd4e5ee6382db8d3be03c2b5c4c518ac987a",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        },
+        {
+          "name": "libzen0v5_0.4.41-1_amd64.Ubuntu_24.04.deb",
+          "url": "https://mediaarea.net/download/binary/libzen0/0.4.41/libzen0v5_0.4.41-1_amd64.Ubuntu_24.04.deb",
+          "bytes": 108260,
+          "sha256": "56591441f8f475337ae3bbc2f8ceb76104ede84964fe9df8d0c1cc96460b37f0",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        },
+        {
+          "name": "libmms0_0.6.4-3build1_amd64.deb",
+          "url": "https://archive.ubuntu.com/ubuntu/pool/universe/libm/libmms/libmms0_0.6.4-3build1_amd64.deb",
+          "bytes": 26462,
+          "sha256": "4bb94b20fa9e601c15beeb6c9f62d7c4b59d81149634344f7f6e9a6c9c5a05f5",
+          "upstreamHash": "Ubuntu archive SHA512 (apt index of noble)"
+        }
+      ],
+      "check": "The four .deb files extracted (not installed); with LD_LIBRARY_PATH the CLI reports MediaInfoLib v26.10 and reads a preview shot: AVC 540x960 30.000 fps.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "py-spy",
+      "name": "py-spy (sampling profiler for Python)",
+      "version": "0.4.4 (PyPI, 2026-11-19)",
+      "stages": [9],
+      "purpose": "Profile the Blender-side Python (Cycles scene build, body generator) without modifying it, to find setup time versus render time.",
+      "licence": "MIT",
+      "licenceUrl": "https://raw.githubusercontent.com/benfred/py-spy/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "py_spy-0.4.4-py2.py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/67/48/7e1e82c5e8f8d8c26c1c0be4e4ea47e546ea473ac56c7b69cf61b0495bd8/py_spy-0.4.4-py2.py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl",
+          "bytes": 2985738,
+          "sha256": "286a9ab113d255ffc10bf7e7fe2ae78c82d0dedb95259888e72935cdbd8f41d2",
+          "upstreamHash": "PyPI sha256 digest (pypi.org JSON API)"
+        }
+      ],
+      "check": "Unpacked wheel; py-spy --version prints 0.4.4.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "hyperfine",
+      "name": "hyperfine (command-line benchmarking)",
+      "version": "2.0.0 (2026-10-07)",
+      "stages": [9],
+      "purpose": "Repeatable wall-clock benchmarks with warm-up and statistics for encoder settings, stage commands and cache hits.",
+      "licence": "MIT OR Apache-2.0",
+      "licenceUrl": "https://raw.githubusercontent.com/sharkdp/hyperfine/HEAD/LICENSE-MIT",
+      "files": [
+        {
+          "name": "hyperfine-v2.0.0-x86_64-unknown-linux-musl.tar.gz",
+          "url": "https://github.com/sharkdp/hyperfine/releases/download/v2.0.0/hyperfine-v2.0.0-x86_64-unknown-linux-musl.tar.gz",
+          "bytes": 737116,
+          "sha256": "38e59087bd65520930a13cf513d8a493b7043741e8ad62349a8a9929eb61bc5c",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "hyperfine --version prints 2.0.0; a 5-run benchmark of `true` completed.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "gitleaks",
+      "name": "Gitleaks (secret scanner)",
+      "version": "8.30.1 (2026-03-21)",
+      "stages": [9],
+      "purpose": "Automated check for the hard rule 'No secrets in git': scans commits and the working tree for keys and tokens before push and in CI.",
+      "licence": "MIT",
+      "licenceUrl": "https://raw.githubusercontent.com/gitleaks/gitleaks/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "gitleaks_8.30.1_linux_x64.tar.gz",
+          "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz",
+          "bytes": 8230402,
+          "sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+          "upstreamHash": "gitleaks_8.30.1_checksums.txt of the release"
+        },
+        {
+          "name": "gitleaks_8.30.1_checksums.txt",
+          "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_checksums.txt",
+          "bytes": 999,
+          "sha256": "061476c21adaf5441516f96f185c1a4706a83cd6329b9b38762271b3d4a52fae",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "gitleaks version prints 8.30.1; a redacted scan of the full git history of this repository reported 0 findings.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "colour-science",
+      "name": "Colour (colour-science)",
+      "version": "0.4.7 (PyPI, 2025-12-06)",
+      "stages": [1, 8],
+      "purpose": "Reference colour maths for validation: ColorChecker reference values, Delta E 2000, chromatic adaptation, transfer functions (BT.709, sRGB) to check FAE's delivery conversion.",
+      "licence": "BSD-3-Clause",
+      "licenceUrl": "https://raw.githubusercontent.com/colour-science/colour/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "colour_science-0.4.7-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/6d/9e/ce54e33f383d7e1432be9fb39557477779ccb155c60033c491609936dacf/colour_science-0.4.7-py3-none-any.whl",
+          "bytes": 9065613,
+          "sha256": "fe2383d86e507fc11a4b5206ff31a7399031e0dce527e22ec06eeb491d45d9a7",
+          "upstreamHash": "PyPI sha256 digest (pypi.org JSON API)"
+        }
+      ],
+      "check": "Installed with numpy into a Python 3.12 scratch venv: colour 0.4.7; sRGB 0.5 grey -> XYZ [0.2034, 0.214, 0.2331]; CIE 2000 delta E of identical colours 0.0; ColorChecker24 (after Nov 2014) has 24 swatches.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "llama-cpp",
+      "name": "llama.cpp (llama-server)",
+      "version": "v1.1.1 (2026-12-04); nightly build tags continue as b13171 (2026-12-11)",
+      "stages": [7],
+      "purpose": "Local CPU runtime for open-weight language models behind the story engine's existing loopback adapter (FAE_LLM_URL); provides JSON-schema/GBNF constrained output for script-to-shot-list interpretation.",
+      "licence": "MIT",
+      "licenceUrl": "https://raw.githubusercontent.com/ggml-org/llama.cpp/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "llama-b13171-bin-ubuntu-x64.tar.gz",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-ubuntu-x64.tar.gz",
+          "bytes": 23947989,
+          "sha256": "9dfd06783e12d2d03db426fa77497f380acea847b8b3ce1c24b9d6b11b401e9b",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "Unpacked; llama-completion reports version 1.1.1-dev (build 13171, commit 88405c1af). With the Qwen2.5-1.5B q4_k_m model, 4 threads, temperature 0: load 1.45 s, prompt 85.7 tokens/s, generation 15.8 tokens/s, 29 tokens in 4 s wall.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "qwen2-5-1-5b-instruct-gguf",
+      "name": "Qwen2.5-1.5B-Instruct (GGUF)",
+      "version": "Qwen2.5-1.5B-Instruct-GGUF (HF rev 91cad511, 2024-09-20), file q4_k_m",
+      "stages": [7],
+      "purpose": "Smallest useful open-weight instruct model for narration rewording and simple structured extraction on 4 vCPU; already assessed on paper in docs/engines/models.md.",
+      "licence": "Apache-2.0",
+      "licenceUrl": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/raw/main/LICENSE",
+      "files": [
+        {
+          "name": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+          "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+          "bytes": 1117320736,
+          "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+          "upstreamHash": "Hugging Face LFS sha256 (API tree of revision 91cad511)"
+        }
+      ],
+      "check": "Loaded and run with llama.cpp b13171 (see llama-cpp). The answer to \"List three sounds of an empty archive room, comma separated\" listed ten words with repeats: the format instruction was not followed; quality for FAE tasks is not yet measured.",
+      "integration": "not integrated: no FAE command loads it; the story engine stays rule-based"
+    },
+    {
+      "id": "fountain-format",
+      "name": "Fountain screenplay format and fountain-js parser",
+      "version": "fountain-js 1.2.4 (npm, 2023-11-14); Fountain syntax as published on fountain.io (checked 2026-12-11)",
+      "stages": [7],
+      "purpose": "Plain-text screenplay interchange: import an externally written script into the Story/Interpretation engines and export script.md as a standard screenplay.",
+      "licence": "MIT",
+      "licenceUrl": "https://raw.githubusercontent.com/jonnygreenwald/fountain-js/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "fountain-js-1.2.4.tgz",
+          "url": "https://registry.npmjs.org/fountain-js/-/fountain-js-1.2.4.tgz",
+          "bytes": 18671,
+          "sha256": "1f552e426343b68dadc5f723ea5c1fd2486dd65e898bf590462fc62e868d3ebb",
+          "upstreamHash": "npm registry dist.integrity (sha512)"
+        }
+      ],
+      "check": "fountain-js 1.2.4 (CommonJS) parsed a 5-element test script: title \"The Last Signal\"; tokens title, scene_heading, action, dialogue_begin, character, dialogue, dialogue_end.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "ffmpeg-static-build",
+      "name": "Pinned static FFmpeg build with libvmaf (BtbN FFmpeg-Builds)",
+      "version": "n9.1-34-g0cad0744d7 (FFmpeg 9.1 branch), BtbN FFmpeg-Builds release autobuild-2026-12-11-12-45, gpl static linux64",
+      "stages": [8],
+      "purpose": "A second, pinned ffmpeg used only for delivery QC (VMAF) and for evaluating newer encoders, without touching the system ffmpeg that defines the production baseline.",
+      "licence": "GPL-3.0-or-later (binary, --enable-gpl --enable-version3; separate executable, QC only)",
+      "licenceUrl": "https://raw.githubusercontent.com/BtbN/FFmpeg-Builds/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "ffmpeg-n9.1-34-g0cad0744d7-linux64-gpl-9.1.tar.xz",
+          "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-11-12-45/ffmpeg-n9.1-34-g0cad0744d7-linux64-gpl-9.1.tar.xz",
+          "bytes": 64571508,
+          "sha256": "81c1b1b03e15c8e5130a679a0d466069c0003b4108552790b5b9308ed3eac6c9",
+          "upstreamHash": "checksums.sha256 of release autobuild-2026-12-11-12-45"
+        },
+        {
+          "name": "checksums.sha256",
+          "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-11-12-45/checksums.sha256",
+          "bytes": 5696,
+          "sha256": "9671c577718027e0d016b3ae408415917b26440ad7dd9b10175949687a73ac36",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "ffmpeg n9.1-34-g0cad0744d7 (build 2026-12-11), configured with --enable-gpl --enable-version3 --enable-libvmaf (GPL-3.0 binary). libvmaf filter present; VMAF of a CRF 35 re-encode against its CRF 18 source (540x960, 1 s testsrc): 91.18; source against itself: 97.82.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "opentimelineio",
+      "name": "OpenTimelineIO",
+      "version": "0.18.1 (PyPI, 2025-11-09)",
+      "stages": [8],
+      "purpose": "Interchange format for the edit decision (shots, handles, transitions, audio clips, markers) so a film's assembly can be opened in an NLE or reviewed outside FAE; also a neutral record of the timeline for Stage 7 metadata-driven post.",
+      "licence": "Apache-2.0",
+      "licenceUrl": "https://raw.githubusercontent.com/AcademySoftwareFoundation/OpenTimelineIO/HEAD/LICENSE.txt",
+      "files": [
+        {
+          "name": "opentimelineio-0.18.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/e7/a8/b1721da936e0405a3e317aacb1759a047db36eacd1efbd933feb3ead743e/opentimelineio-0.18.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 843470,
+          "sha256": "8740c18d2778d64d2128c3cb805cf381a71164ec8f7ff6b38477b60471ebe1a1",
+          "upstreamHash": "PyPI sha256 digest (pypi.org JSON API)"
+        }
+      ],
+      "check": "Installed into a Python 3.13 scratch venv: a 3-clip timeline written to .otio and read back, 3 clips, 9.0 s at 24 fps.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "harfbuzzjs",
+      "name": "harfbuzzjs (HarfBuzz as WebAssembly)",
+      "version": "1.6.4 (npm, 2026-10-22)",
+      "stages": [8],
+      "purpose": "Exact text shaping in the TypeScript caption layout (kerning, ligatures, complex scripts, right-to-left), so pre-render layout boxes match what libass will draw.",
+      "licence": "MIT",
+      "licenceUrl": "https://raw.githubusercontent.com/harfbuzz/harfbuzzjs/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "harfbuzzjs-1.6.4.tgz",
+          "url": "https://registry.npmjs.org/harfbuzzjs/-/harfbuzzjs-1.6.4.tgz",
+          "bytes": 500748,
+          "sha256": "79451cab97566a87d0d9ed21127bea01e87361f8d8dbf76256cb018b05fdcfd0",
+          "upstreamHash": "npm registry dist.integrity (sha512)"
+        }
+      ],
+      "check": "Loaded (ES module, WASM) in an isolated node_modules: HarfBuzz 15.0.0 shaped \"ARCHIVE 001\" with the repository font Inter-Medium.otf into 11 glyphs, total advance 13091 font units.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "bagit",
+      "name": "BagIt packaging format (RFC 8493) and bagit-python",
+      "version": "BagIt 1.0 (RFC 8493); bagit-python 1.9.0 (PyPI, 2025-06-13)",
+      "stages": [8],
+      "purpose": "Standard layout for archived deliveries: payload directory plus checksum manifests and metadata, verifiable by any BagIt tool.",
+      "licence": "CC0-1.0 (bagit-python)",
+      "licenceUrl": "https://raw.githubusercontent.com/LibraryOfCongress/bagit-python/HEAD/README.rst",
+      "files": [
+        {
+          "name": "bagit-1.9.0.tar.gz",
+          "url": "https://files.pythonhosted.org/packages/a1/a0/8866b4c6f894af0eb10e4964157f3241dd4117700fc010e7825471d51a13/bagit-1.9.0.tar.gz",
+          "bytes": 23443,
+          "sha256": "9455006c2d1df88be95ec1fccabc5ea623389589ea4c85b3d85bd256f29d7656",
+          "upstreamHash": "PyPI sha256 digest (pypi.org JSON API)"
+        }
+      ],
+      "check": "bagit-python 1.9.0 installed from the sdist into a scratch venv: make_bag with sha256 on a test folder, is_valid() true.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "rclone",
+      "name": "rclone",
+      "version": "1.76.1 (2026-12-09)",
+      "stages": [9, 8],
+      "purpose": "Copy/sync delivery folders, render caches and models between the ephemeral container and storage the owner chooses; checksum-verified transfers.",
+      "licence": "MIT",
+      "licenceUrl": "https://raw.githubusercontent.com/rclone/rclone/HEAD/COPYING",
+      "files": [
+        {
+          "name": "rclone-v1.76.1-linux-amd64.zip",
+          "url": "https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-linux-amd64.zip",
+          "bytes": 31742532,
+          "sha256": "76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31",
+          "upstreamHash": "SHA256SUMS of the release (PGP-signed file; signature not checked)"
+        },
+        {
+          "name": "SHA256SUMS",
+          "url": "https://downloads.rclone.org/v1.76.1/SHA256SUMS",
+          "bytes": 4797,
+          "sha256": "b696a9be533b6e60112674b04b6e913c82dcd92842bc46e7e215c0cf7b1cb791",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "rclone v1.76.1 runs (version; lsf on a local folder). No remote configured; nothing uploaded.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "reuse-tool",
+      "name": "REUSE specification and reuse tool",
+      "version": "reuse 6.3.0 (PyPI, 2026-10-30); REUSE specification 3.3",
+      "stages": [9],
+      "purpose": "Enforce in CI that every asset (fonts, lexicons, HRTF files, future textures/sounds) has machine-readable licence and copyright information — the project's 'licence file next to the asset' rule as a check.",
+      "licence": "GPL-3.0-or-later (tool code; separate process, development only); Apache-2.0/CC0-1.0/CC-BY-SA-4.0 parts",
+      "licenceUrl": "https://pypi.org/pypi/reuse/json",
+      "files": [
+        {
+          "name": "reuse-6.3.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/b5/28/2206a2fa719f303b40b2bc2b50ccf06f59d64d22f2106258b2cf141e4db3/reuse-6.3.0-py3-none-any.whl",
+          "bytes": 348530,
+          "sha256": "be6b598aa6d5cdf44af0da265572a72f0adcd30033857af874fd8607188259c1",
+          "upstreamHash": "PyPI sha256 digest (pypi.org JSON API)"
+        }
+      ],
+      "check": "reuse 6.3.0 installed with its PyPI dependencies into a Python 3.13 scratch venv; reuse --version runs. The repository was not linted.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    },
+    {
+      "id": "osv-scanner",
+      "name": "OSV-Scanner",
+      "version": "2.7.1 (2026-11-09)",
+      "stages": [9],
+      "purpose": "Vulnerability scan of package-lock.json (and later of Python requirement files and container images) against the OSV database, as a second source next to 'npm audit'.",
+      "licence": "Apache-2.0",
+      "licenceUrl": "https://raw.githubusercontent.com/google/osv-scanner/HEAD/LICENSE",
+      "files": [
+        {
+          "name": "osv-scanner_linux_amd64",
+          "url": "https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64",
+          "bytes": 58187936,
+          "sha256": "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8",
+          "upstreamHash": "osv-scanner_SHA256SUMS of the release"
+        },
+        {
+          "name": "osv-scanner_SHA256SUMS",
+          "url": "https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_SHA256SUMS",
+          "bytes": 554,
+          "sha256": "f7d6b86d974ad856e2e944e3556d58033d76b7bb7126c76731129f1f1a12fd89",
+          "upstreamHash": "none published; sha256 recorded at first download on 2026-12-11"
+        }
+      ],
+      "check": "osv-scanner 2.7.1 (osv-scalibr 0.5.3) runs (--version). No scan was run: a scan sends the lockfile package list to api.osv.dev.",
+      "integration": "not integrated: nothing in package.json, src/ or the render path uses it"
+    }
+  ]
+}

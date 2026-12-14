@@ -13,6 +13,10 @@ description: Run and manage Future Archive productions end to end — approvals,
 `projects/<id>/production.json` (committed). Each history entry records the engine version (package version, git
 commit, runtime bundle hash, Node) and where the time went (rendered vs reused shots, frames, ms/frame, workers).
 `output/<id>/timing.json` has the per-shot breakdown of the last run.
+Draft and preview runs are also archived to `output/<id>/history/<quality>/<runId>/` (film, captions, QC report,
+contact sheet, manifest with the film's sha256), newest 5 per quality (`src/pipeline/draft-history.ts`); `fae status`
+lists them. Finals are not archived there (approval binds to the delivered file). Like all of `output/`, the
+history does not survive the container; `production.json` does.
 
 What re-renders:
 - The render cache key covers only what changes pixels (`visualShotKey` in `src/pipeline/cache.ts`).
@@ -80,6 +84,11 @@ Cloud containers are ephemeral: `output/` (renders, cache) is lost when the sess
 In a new session: `scripts/setup.sh`, then re-run the same `produce` command. Within a session, an interrupted
 run resumes from cached shots automatically. A shot failing 3 times stops the run with the error in the log;
 fix and re-run.
+
+A Cycles shot also resumes inside the shot. Its frame folder keeps `frames.json`, which holds the render key
+(contract, set, Blender sources, Blender version) and a SHA-256 per finished frame. A re-run keeps the frames whose
+key and hash still match and that are complete PNGs, and Blender renders only the missing ones. A changed input
+discards every frame (`src/engines/cycles/resume.ts`; the log line `cycles resume` gives the `reused`, `toRender` and `discarded` counts, and the report gives `resumedFrames`).
 
 ## Render backends
 

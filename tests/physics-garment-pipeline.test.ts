@@ -1,0 +1,268 @@
+/**
+ * Garment engine in the pipeline (Stage III Part II): run modes (default disabled), fingerprints, the result cache
+ * and its invalidation, resuming, and isolation from production code. Synthetic case: runs everywhere.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { afterAll, describe, expect, it } from 'vitest';
+import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
+import {
+  EQUIPMENT_VERSION,
+  GARMENT_FIT_VERSION,
+  GARMENT_MODE_ENV,
+  GARMENT_MODES,
+  GARMENT_RESULT_SCHEMA,
+  GARMENT_RUN_VERSION,
+  PRODUCTION_STAGES_USE_GARMENT_PHYSICS,
+  buildDressedSystem,
+  dressedParts,
+  garmentDir,
+  garmentFingerprint,
+  manifest,
+  resolveGarmentMode,
+  runBenchCase,
+  runDressed,
+  runSummary,
+  blendedSequence,
+  syntheticDressed,
+  systemFingerprint,
+  withSurfacePart,
+  SYNTHETIC,
+  type DressedPoses,
+} from '../src/engines/physics/index.js';
+
+const roots: string[] = [];
+const tmp = () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-garment-test-'));
+  roots.push(d);
+  return d;
+};
+afterAll(() => roots.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
+const d = syntheticDressed();
+const files = (root: string) => (fs.existsSync(root) ? (fs.readdirSync(root, { recursive: true }) as string[]).filter((f) => f.endsWith('.json')) : []);
+const validation = { requested: 'validation' };
+
+describe('run modes', () => {
+  it('is disabled unless a mode is asked for', () => {
+    expect(GARMENT_MODES).toEqual(['disabled', 'preview', 'validation', 'production-opt-in']);
+    const m = resolveGarmentMode({ env: {} });
+    expect(m).toEqual({ mode: 'disabled', source: 'default', solves: false, writes: false, feedsRenderer: false });
+    expect(PRODUCTION_STAGES_USE_GARMENT_PHYSICS).toBe(false);
+  });
+
+  it('a disabled run reads, solves and writes nothing', () => {
+    const root = tmp();
+    expect(runDressed(d, { mode: { env: {} }, root })).toBeNull();
+    expect(runDressed(d, { mode: { requested: 'disabled' }, root })).toBeNull();
+    expect(files(root)).toEqual([]);
+  });
+
+  it('takes preview and validation from a request or from the environment; a request wins', () => {
+    expect(resolveGarmentMode({ env: { [GARMENT_MODE_ENV]: 'validation' } })).toMatchObject({ mode: 'validation', source: 'environment', solves: true, feedsRenderer: false });
+    expect(resolveGarmentMode({ requested: 'preview', env: { [GARMENT_MODE_ENV]: 'validation' } })).toMatchObject({ mode: 'preview', source: 'request', feedsRenderer: false });
+    expect(() => resolveGarmentMode({ requested: 'on' })).toThrow(/unknown mode/);
+    expect(() => resolveGarmentMode({ env: { [GARMENT_MODE_ENV]: 'yes' } })).toThrow(/unknown mode/);
+  });
+
+  it('refuses production use: from the environment, without the project’s opt-in, for protected productions, and while no stage consumes it', () => {
+    expect(() => resolveGarmentMode({ env: { [GARMENT_MODE_ENV]: 'production-opt-in' }, projectId: 'x', projectOptIn: true })).toThrow(/environment/);
+    expect(() => resolveGarmentMode({ requested: 'production-opt-in' })).toThrow(/opt-in/);
+    expect(() => resolveGarmentMode({ requested: 'production-opt-in', projectId: 'x' })).toThrow(/opt-in/);
+    expect(() => resolveGarmentMode({ requested: 'production-opt-in', projectId: 'x', projectOptIn: true })).toThrow(/Part VI/);
+    expect(PROTECTED_PRODUCTIONS.length).toBeGreaterThanOrEqual(3);
+    for (const id of PROTECTED_PRODUCTIONS) {
+      expect(() => resolveGarmentMode({ requested: 'production-opt-in', projectId: id, projectOptIn: true }), id).toThrow(/protected production/);
+      expect(() => resolveGarmentMode({ requested: 'validation', projectId: id }), id).toThrow(/protected production/);
+      expect(resolveGarmentMode({ projectId: id, env: {} }).mode).toBe('disabled');
+    }
+  });
+
+  it('no production code reaches the garment engine', () => {
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const f = path.join(dir, e.name);
+        if (e.isDirectory()) walk(f);
+        else if (/\.(ts|mts|py)$/.test(e.name) && /runDressed|resolveGarmentMode|GarmentFit|withFootAnchors|engines\/physics/.test(fs.readFileSync(f, 'utf8')))
+          offenders.push(path.relative(process.cwd(), f));
+      }
+    };
+    for (const dir of ['src/pipeline', 'src/core', 'src/lib', 'src/engines/render', 'src/engines/cycles', 'src/engines/character', 'src/engines/audio', 'src/engines/story'])
+      if (fs.existsSync(dir)) walk(dir);
+    // the engine registry reads every engine's manifest (src/pipeline/engines.ts); nothing else may name the engine
+    expect(offenders.filter((f) => f !== path.join('src', 'pipeline', 'engines.ts'))).toEqual([]);
+    expect(fs.readFileSync('src/pipeline/engines.ts', 'utf8')).not.toMatch(/runDressed|resolveGarmentMode|GarmentFit|withFootAnchors/);
+    // and the commands that run it are the physics CLI and, for the Part II regression gate of Stage III Part III only
+    // (docs/deformation/adr/ADR-021-part2-gating.md), the deformation CLI, which makes one call, in validation mode
+    const cli = fs.readdirSync('src/cli').filter((f) => /runDressed|garmentBench/.test(fs.readFileSync(path.join('src/cli', f), 'utf8')));
+    expect(cli).toEqual(['deformation.ts', 'physics.ts']);
+    const calls = fs.readFileSync(path.join('src/cli', 'deformation.ts'), 'utf8').match(/runDressed\([^;]*/g) ?? [];
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain("mode: { requested: 'validation' }");
+    expect(fs.readFileSync(path.join('src/cli', 'deformation.ts'), 'utf8')).not.toMatch(/garmentBench|resolveGarmentMode|withFootAnchors/);
+  });
+
+  it('the manifest says what Part II added and that it is opt-in', () => {
+    expect(manifest.version).toBe('0.2.0');
+    expect(manifest.required).toBe(false);
+    expect(manifest.config.join(' ')).toContain(GARMENT_MODE_ENV);
+  });
+});
+
+describe('fingerprints', () => {
+  const sys = buildDressedSystem(d);
+  const pose = (dd: DressedPoses, name: string) => ({ body: dd.body.positions[name], targets: Object.fromEntries(Object.entries(dd.items).map(([id, it]) => [id, it.positions[name]])) });
+  const fp = (dd: DressedPoses, name: string, o: Parameters<typeof buildDressedSystem>[1] = {}) => garmentFingerprint({ ...buildDressedSystem(dd, o).input, pose: pose(dd, name) });
+  const base = fp(d, 'bulge');
+
+  it('are stable for unchanged inputs', () => {
+    expect(fp(d, 'bulge')).toBe(base);
+    expect(fp(syntheticDressed(), 'bulge')).toBe(base);
+    expect(systemFingerprint(sys.input)).toBe(sys.fingerprint);
+    expect(base).toMatch(/^[0-9a-f]{24}$/);
+  });
+
+  it('change with every physical input', () => {
+    const changed: Record<string, string> = {
+      pose: fp(d, 'squeeze'),
+      'body shape': fp(syntheticDressed({ bulgeM: 0.009 }), 'bulge'),
+      'garment mesh': fp(syntheticDressed({ shirt: { rings: 18, segments: 32 } }), 'bulge'),
+      material: fp(d, 'bulge', { materials: { shirt: 'denim' } }),
+      'skin offset': fp(d, 'bulge', { collision: { defaults: { skinOffsetM: 0.001 } } }),
+      'region override': fp(d, 'bulge', { collision: { regions: { pelvis: { renderSeparationM: 0.001 } } } }),
+      'fit option': fp(d, 'bulge', { fit: { gapShare: 0.3 } }),
+      'largest distance': fp(d, 'bulge', { maxDistanceM: { shirt: 0.02 } }),
+      'layer relation': fp(d, 'bulge', { relations: [{ inner: 'shirt', outer: 'jacket', gapM: 0.002 }] }),
+      'one layer less': fp(syntheticDressed({ layers: false }), 'bulge'),
+    };
+    for (const [what, f] of Object.entries(changed)) expect(f, what).not.toBe(base);
+    expect(new Set(Object.values(changed)).size).toBe(Object.keys(changed).length);
+  });
+
+  it('do not change with appearance: the character’s name, a material’s description, the run mode', () => {
+    const renamed: DressedPoses = { ...d, appearance: 'another-name', appearanceVersion: '9.9.9' };
+    expect(fp(renamed, 'bulge')).toBe(base);
+    const root = tmp();
+    const a = runDressed(d, { mode: validation, root, poses: ['bulge'], cache: false })!;
+    const b = runDressed(d, { mode: { requested: 'preview' }, root, poses: ['bulge'], cache: false })!;
+    const c = runDressed(renamed, { mode: validation, root, poses: ['bulge'], cache: false })!;
+    expect(b.poses[0].result.fingerprint).toBe(a.poses[0].result.fingerprint);
+    expect(c.poses[0].result.fingerprint).toBe(a.poses[0].result.fingerprint);
+    expect(c.poses[0].result.stateHash).toBe(a.poses[0].result.stateHash);
+    // the character keeps its identity: the run writes under output/_physics only and never touches the export
+    expect(c.character).toBe('another-name');
+    expect(JSON.stringify(syntheticDressed())).toBe(JSON.stringify(d));
+  });
+
+  it('change with a worn part, with where it is and with its attachment contract', () => {
+    const at: [number, number, number] = [SYNTHETIC.torsoRadiusM, 0, 1.2];
+    const withPart = withSurfacePart(d, { id: 'radio', at, sizeM: [0.05, 0.08, 0.02], sinkM: 0.006 });
+    const root = tmp();
+    const run = (dd: DressedPoses, over = {}) => runDressed(dd, { mode: validation, root, poses: ['still'], cache: false, parts: dressedParts(dd, { radio: over }) })!.poses[0].result.fingerprint;
+    const a = run(withPart);
+    expect(run(withPart)).toBe(a);
+    expect(runDressed(d, { mode: validation, root, poses: ['still'], cache: false })!.poses[0].result.fingerprint).not.toBe(a);
+    expect(run(withSurfacePart(d, { id: 'radio', at, sizeM: [0.05, 0.08, 0.02], sinkM: 0.004 }))).not.toBe(a);
+    expect(run(withPart, { collisionBehavior: 'part-yields' })).not.toBe(a);
+    expect(run(withPart, { coveredBy: ['jacket'] })).not.toBe(a);
+  });
+});
+
+describe('result cache', () => {
+  it('stores a result per fingerprint and reuses it only when everything that names it matches', () => {
+    const root = tmp();
+    const first = runDressed(d, { mode: validation, root, poses: ['bulge', 'squeeze'], repeat: true })!;
+    expect(first.poses.map((p) => p.reused)).toEqual([false, false]);
+    expect(files(root)).toHaveLength(2);
+    for (const p of first.poses) {
+      expect(p.file).toBe(path.join(garmentDir(d.appearance, root), `${p.result.pose}.${p.result.fingerprint}.json`));
+      expect(p.result.schema).toBe(GARMENT_RESULT_SCHEMA);
+      expect(p.result.versions).toEqual({ run: GARMENT_RUN_VERSION, fit: GARMENT_FIT_VERSION, equipment: EQUIPMENT_VERSION });
+      expect(p.result.space).toEqual({ units: 'm', up: '+Z', forward: '-Y' });
+      expect(p.result.qc.find((q) => q.id === 'G13')!.status).toBe('pass');
+    }
+    const second = runDressed(d, { mode: validation, root, poses: ['bulge', 'squeeze'] })!;
+    expect(second.poses.map((p) => p.reused)).toEqual([true, true]);
+    expect(second.poses.map((p) => p.result.stateHash)).toEqual(first.poses.map((p) => p.result.stateHash));
+    expect(second.poses[0].result.garments.shirt.positions).toEqual(first.poses[0].result.garments.shirt.positions);
+    // resuming: a run that adds a pose solves only that pose
+    const third = runDressed(d, { mode: validation, root, poses: ['bulge', 'still', 'squeeze'] })!;
+    expect(third.poses.map((p) => p.reused)).toEqual([true, false, true]);
+    expect(runSummary(third).map((r) => r.pose)).toEqual(['bulge', 'still', 'squeeze']);
+  });
+
+  it('a changed physical input is solved again; the old result stays and is not used', () => {
+    const root = tmp();
+    const a = runDressed(d, { mode: validation, root, poses: ['bulge'] })!;
+    const b = runDressed(d, { mode: validation, root, poses: ['bulge'], materials: { shirt: 'leather' } })!;
+    expect(b.poses[0].reused).toBe(false);
+    expect(b.poses[0].result.fingerprint).not.toBe(a.poses[0].result.fingerprint);
+    expect(b.poses[0].result.stateHash).not.toBe(a.poses[0].result.stateHash);
+    expect(files(root)).toHaveLength(2);
+    expect(runDressed(d, { mode: validation, root, poses: ['bulge'] })!.poses[0].reused).toBe(true);
+  });
+
+  it('never trusts a stale or damaged file: another version, another fingerprint inside, broken JSON', () => {
+    const root = tmp();
+    const a = runDressed(d, { mode: validation, root, poses: ['bulge'] })!;
+    const file = a.poses[0].file!;
+    const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const damage of [
+      { ...stored, versions: { ...stored.versions, fit: '0.0.1' } },
+      { ...stored, fingerprint: 'f'.repeat(24) },
+      { ...stored, schema: 'fae.physics.garment-result/0' },
+    ]) {
+      fs.writeFileSync(file, JSON.stringify(damage));
+      const again = runDressed(d, { mode: validation, root, poses: ['bulge'] })!;
+      expect(again.poses[0].reused).toBe(false);
+      expect(again.poses[0].result.stateHash).toBe(a.poses[0].result.stateHash);
+    }
+    fs.writeFileSync(file, '{ not json');
+    expect(runDressed(d, { mode: validation, root, poses: ['bulge'] })!.poses[0].reused).toBe(false);
+    // cache off: solved every time, still written
+    expect(runDressed(d, { mode: validation, root, poses: ['bulge'], cache: false })!.poses[0].reused).toBe(false);
+  });
+});
+
+describe('benchmark harness', () => {
+  it('measures time, contacts, sweeps, memory, the cache and repeatability of a case', () => {
+    const { report } = runBenchCase({ id: 't', title: 'synthetic', inputs: [{ d, poses: ['bulge', 'squeeze'] }] }, tmp());
+    expect(report.poses).toBe(2);
+    expect(report.ms.mean).toBeGreaterThan(0);
+    expect(report.ms.p95).toBeGreaterThanOrEqual(report.ms.median);
+    expect(report.contacts.max).toBeGreaterThan(0);
+    expect(report.memory.peakRssMB).toBeGreaterThan(0);
+    expect(report.cache).toMatchObject({ firstRunHits: 0, secondRunHits: 2, hitRate: 1 });
+    expect(report.stability).toEqual({ converged: 2, settled: 2, repeatable: 2, nonFinite: 0, of: 2 });
+    expect(report.qc.fail).toBe(0);
+  });
+
+  it('a pose sequence reports how far the result jumps beyond its input between frames', () => {
+    const seq = blendedSequence(syntheticDressed({ layers: false, arm: false }), ['still', 'bulge'], 4);
+    expect(seq.poses).toEqual(['f00', 'f01', 'f02', 'f03', 'f04']);
+    const { report } = runBenchCase({ id: 's', title: 'sequence', inputs: [{ d: seq }], sequence: true }, tmp());
+    expect(report.stability.converged).toBe(5);
+    expect(report.popM).toBeGreaterThanOrEqual(0);
+    // the swelling grows by 2 mm a frame; the cloth follows it without jumping further than that
+    expect(report.popM!).toBeLessThan(0.003);
+  });
+});
+
+describe('command line', () => {
+  const cli = (args: string[], env: NodeJS.ProcessEnv = {}) =>
+    spawnSync('npx', ['tsx', 'src/cli/physics.ts', ...args], { encoding: 'utf8', env: { ...process.env, NODE_NO_WARNINGS: '1', FAE_GARMENT_PHYSICS: '', ...env } });
+
+  it('does nothing by default and says so; refuses an unknown mode', () => {
+    const off = cli(['garment', 'missing.json']);
+    expect(off.status).toBe(0);
+    expect(off.stdout).toMatch(/garment physics is disabled \(default\): nothing was run/);
+    const bad = cli(['garment', 'missing.json', '--mode', 'always']);
+    expect(bad.status).toBe(2);
+    expect(bad.stderr).toMatch(/unknown mode/);
+    const usage = cli(['nonsense']);
+    expect(usage.status).toBe(2);
+    expect(usage.stderr).toMatch(/garment-bench/);
+  }, 60_000);
+});

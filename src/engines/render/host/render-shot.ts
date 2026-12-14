@@ -12,8 +12,9 @@ import type { ProductionSpec, ShotSpec } from '../../../core/schema.js';
 import type { TimelineShot } from '../../../core/timeline.js';
 import type { Logger } from '../../../core/logger.js';
 import { paths } from '../../../core/paths.js';
+import { resolveLook } from '../../../core/look/index.js';
 import { characters, type CharacterDef } from '../../character/index.js';
-import type { QualityProfile, RuntimeShot } from '../runtime/context.js';
+import type { LightingExperiment, QualityProfile, RuntimeShot } from '../runtime/context.js';
 import { ffmpegPipe } from '../../../lib/media/ffmpeg.js';
 import { INTERMEDIATE_ARGS } from '../../../lib/media/encoding.js';
 
@@ -25,7 +26,23 @@ const MIME: Record<string, string> = {
   '.ttf': 'font/ttf',
   '.otf': 'font/otf',
   '.png': 'image/png',
+  '.glb': 'model/gltf-binary',
 };
+/** URL prefix under which the runtime fetches identity models (payload.models) */
+export const ASSET_PREFIX = 'assets/identities/';
+const IDENTITY_ASSETS = () => path.join(paths.output, '_assets', 'identities');
+
+/**
+ * The local file served for a runtime URL path: the runtime bundle, or an identity model under ASSET_PREFIX (built
+ * by the Blender builder, never part of the bundle). null for a path that escapes its root.
+ */
+export function resolveServedFile(urlPath: string, roots = { runtime: paths.runtimeDist, identities: IDENTITY_ASSETS() }): string | null {
+  const rel = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath.slice(1));
+  const asset = rel.startsWith(ASSET_PREFIX);
+  const base = path.resolve(asset ? roots.identities : roots.runtime);
+  const file = path.resolve(base, asset ? rel.slice(ASSET_PREFIX.length) : rel);
+  return file.startsWith(base + path.sep) ? file : null;
+}
 
 export const CHROMIUM_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-sandbox'];
 
@@ -40,18 +57,24 @@ export class RuntimeSession {
     const browser = await chromium.launch({ args: CHROMIUM_ARGS });
     const page = await browser.newPage({ viewport: { width: quality.width, height: quality.height } });
     const session = new RuntimeSession(browser, page, log);
+    const seenWarnings = new Set<string>();
     page.on('console', (m) => {
       const text = m.text();
       if (/GPU stall due to ReadPixels|PCFSoftShadowMap/.test(text)) return;
       if (m.type() === 'error') log?.error('runtime console error', { text });
-      else if (m.type() === 'warning') log?.warn('runtime console warning', { text: text.slice(0, 400) });
+      else if (m.type() === 'warning') {
+        // a warning repeated per material or per export (GLTFExporter) is logged once per session
+        const t = text.slice(0, 400);
+        if (seenWarnings.has(t)) return;
+        seenWarnings.add(t);
+        log?.warn('runtime console warning', { text: t, note: 'repeats of this text are not logged again in this session' });
+      }
     });
     page.on('pageerror', (e) => log?.error('runtime page error', { message: e.message }));
     await page.route(`${ORIGIN}/**`, async (route) => {
       const u = new URL(route.request().url());
-      const rel = u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname.slice(1));
-      const file = path.join(paths.runtimeDist, rel);
-      if (!file.startsWith(paths.runtimeDist) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
+      const file = resolveServedFile(u.pathname);
+      if (!file || !fs.existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
       return route.fulfill({ body: fs.readFileSync(file), contentType: MIME[path.extname(file)] ?? 'application/octet-stream' });
     });
     await page.goto(`${ORIGIN}/index.html`);
@@ -73,9 +96,21 @@ export class RuntimeSession {
   }
 
   /** GLB of the static set at `frame` (no characters, lights, cameras). */
-  async exportSet(frame: number): Promise<{ glb: Buffer; meshes: number }> {
+  async exportSet(frame: number): Promise<{ glb: Buffer; meshes: number; substituted: string[]; skipped: string[] }> {
     const r = await this.page.evaluate((f) => window.FAE.exportSet(f), frame);
-    return { glb: Buffer.from(r.glb, 'base64'), meshes: r.meshes };
+    return { glb: Buffer.from(r.glb, 'base64'), meshes: r.meshes, substituted: r.substituted, skipped: r.skipped };
+  }
+
+  /** Bone matrices of every shared identity model at `frame` (cast → PoseSnapshot; see SkinnedIdentity.snapshot). */
+  async poses(frame: number) {
+    return this.page.evaluate((f) => window.FAE.poses(f), frame);
+  }
+  /** Ankle and toe world positions per character at each frame (foot-contact measurement). */
+  async feet(frames: number[]) {
+    return this.page.evaluate((f) => window.FAE.feet(f), frames);
+  }
+  async grip(frames: number[]) {
+    return this.page.evaluate((f) => window.FAE.grip(f), frames);
   }
 
   async renderPng(frame: number): Promise<Buffer> {
@@ -88,7 +123,20 @@ export class RuntimeSession {
   }
 }
 
-export function buildPayload(spec: ProductionSpec, shot: ShotSpec, quality: QualityProfile): RuntimeShot {
+/**
+ * @param models cast id → identity asset name (directory under output/_assets/identities) for cast members drawn
+ *   from their shared cinematic model; omitted = every character is procedural (the default)
+ */
+/** @param experiment parity lighting experiments only (RuntimeShot.experiment) */
+export function buildPayload(
+  spec: ProductionSpec,
+  shot: ShotSpec,
+  quality: QualityProfile,
+  models?: Record<string, string>,
+  post?: 'full' | 'raw' | 'shadow-plate' | 'matte' | 'ungraded',
+  experiment?: LightingExperiment,
+): RuntimeShot {
+  const look = resolveLook(spec.look, shot.look, shot.environment.template);
   const cast: Record<string, CharacterDef> = {};
   for (const m of spec.cast) {
     const def = characters[m.character];
@@ -96,7 +144,19 @@ export function buildPayload(spec: ProductionSpec, shot: ShotSpec, quality: Qual
     cast[m.id] = def;
   }
   const shotIndex = spec.shots.findIndex((s) => s.id === shot.id);
-  return { shot, cast, fps: spec.format.fps, seed: spec.seed * 1000 + shotIndex + 1, quality };
+  const urls = models && Object.keys(models).length ? Object.fromEntries(Object.entries(models).map(([c, name]) => [c, `${ORIGIN}/${ASSET_PREFIX}${name}/model.glb`])) : undefined;
+  return {
+    shot,
+    cast,
+    fps: spec.format.fps,
+    seed: spec.seed * 1000 + shotIndex + 1,
+    quality,
+    ...(urls ? { models: urls } : {}),
+    ...(post && post !== 'full' ? { post } : {}),
+    ...(spec.animation?.contact === 2 || spec.animation?.contact === 3 ? { contact: spec.animation.contact } : {}),
+    ...(experiment ? { experiment } : {}),
+    ...(look ? { look } : {}),
+  };
 }
 
 export interface RenderShotResult {
@@ -119,11 +179,13 @@ export async function renderShot(opts: {
   outFile: string;
   log: Logger;
   onFrame?: (frame: number, total: number) => void;
+  /** cast id → identity asset name (cinematic identities drawn from their shared model) */
+  models?: Record<string, string>;
 }): Promise<RenderShotResult> {
   const { session, spec, shot, timing, quality, outFile, log } = opts;
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   const t0 = Date.now();
-  const diagnostics = await session.load(buildPayload(spec, shot, quality));
+  const diagnostics = await session.load(buildPayload(spec, shot, quality, opts.models));
   if (diagnostics.unknownTracks.length) log.warn('tracks reference unknown controls', { shot: shot.id, unknown: diagnostics.unknownTracks });
   log.info('shot scene built', { shot: shot.id, meshes: diagnostics.drawCalls, triangles: diagnostics.triangles, loadMs: Date.now() - t0 });
   const tmp = outFile + '.partial.mp4';

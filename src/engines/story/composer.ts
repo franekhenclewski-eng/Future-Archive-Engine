@@ -108,7 +108,8 @@ const round = (x: number) => Math.round(x * 100) / 100;
 
 function resolve(st: Stage, ref: PointRef): Vec3 {
   if (Array.isArray(ref)) return ref;
-  const a = environments[st.env].anchors[ref];
+  const env = environments[st.env];
+  const a = env.anchors[ref] ?? env.surfaces?.[ref]?.point;
   if (!a) throw new Error(`stage ${st.env}: unknown anchor ${ref}`);
   return a;
 }

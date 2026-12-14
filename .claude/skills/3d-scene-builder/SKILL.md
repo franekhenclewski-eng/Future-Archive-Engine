@@ -13,7 +13,10 @@ vice versa.
 
 1. Catalog entry in `catalog.ts`: `id`, `scope` (control prefix, e.g. `lab`), `anchors` (named points stories use),
    `controls` (animatable 0..1-ish values with a description), `lightingPresets` (default control values +
-   exposure), `footstepSurface`, `defaultAmbience`.
+   exposure), `footstepSurface`, `defaultAmbience`, a semver `version` (bump it when anchors, surfaces or the layout
+   move), optional `surfaces` (named contact points for hands/seats, resolved like anchors). Layout numbers that
+   characters touch belong in data (`library/layouts/<set>.ts`, e.g. `LAB_CONSOLE`) shared by the builder and the
+   catalog, never duplicated as literals in the builder.
 2. Builder in `runtime/environments/<name>.ts` exporting `build<Name>(ctx: BuildContext)`; register it in
    `runtime/main.ts`. Use the kit:
    - `geometry.ts`: `worldBox` (bevelled, world-scaled UVs), `worldPlane`, `cylinder`, `tube`, `lathe`, `mergeStatic`
@@ -33,6 +36,13 @@ Catalog entry (controls + documented `params`) + builder in `runtime/props.ts`. 
 (`ctx.targets.set('<id>.part', object)`) for anything a camera or character should aim at, and add their suffixes
 to `PROP_TARGET_SUFFIX` in `src/engines/story/validate.ts`.
 
+## Exporting to the Cycles backend
+
+The Cycles backend imports the set as a GLB (`runtime/describe.ts`). Custom shaders have no glTF form: give such a
+mesh `userData.exportMaterial()` (a standard emissive/colour substitute) or `userData.exportNote` (left out and
+reported, e.g. haze cones, sky domes). Lines, points and sprites are not exported. Check
+`npx tsx src/cli/parity.ts testbed-material-parity preview` after changing materials a character stands in.
+
 ## Look-dev loop (mandatory for visual changes)
 
 ```bash
@@ -41,6 +51,17 @@ npx tsx src/cli/lookdev.ts archive-001-the-last-signal preview S04:2 S05:1.8 S10
 Open the PNGs in `output/<id>/lookdev/` and judge against docs/VISUAL_BIBLE.md: readable silhouettes, no blown
 highlights (bloom threshold 0.9), no floating objects (check contact shadows), believable scale (door 2.1 m,
 desk 0.9 m). Finish with one `final` still before rendering a film.
+
+## Looks: reusable rigs, materials, atmospheres (new productions only)
+
+For a new production (never ARCHIVE 001–003) a spec can opt into versioned look components: `"look": {"preset":
+"lab-clean@1.1.0"}` (use 1.1.0 grades and looks: their bloom matches Cycles) or individual `lighting`, `atmosphere`, `camera`, `grade` refs, per production or per shot
+(docs/LOOK_LIBRARY.md). `"ambientOcclusion": "set@1.0.0"` (or a number ≤ 1) calibrates the Three.js ambient to the
+measured occlusion of the set (docs/LIGHTING.md "Ambient calibration"). New props and sets can use the PBR presets (`pbrMaterial(ctx, findPreset('metal-brushed'))`,
+docs/MATERIALS.md); the `material-swatches` prop shows a set of them. Never edit a published component: add a new
+version and regenerate `src/core/look/snapshots.json`. Compare both renderers and each light group with
+`npx tsx src/cli/lookref.ts <id> preview --lights=S01` (docs/LIGHTING.md, docs/REFERENCE_SCENES.md); after a
+Three.js-only change add `--reuse-cycles=<earlier run dir>` to skip the Cycles renders.
 
 ## Performance budget (final quality, 4 vCPU)
 

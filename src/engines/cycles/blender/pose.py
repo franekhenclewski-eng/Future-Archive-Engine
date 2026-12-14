@@ -99,6 +99,13 @@ def thumb_in(rig, s, amount=0.6):
         aim(rig, f'finger1-{j}.{s}', cur.lerp(d_idx, amount * f))
 
 
+def apply_grip(rig, grip):
+    """Set a solved hand pose ({bone: local quaternion}, e.g. acting.hold_tablet's) exactly, replacing any curl: the
+    hand's shape relative to what it holds is the same on every frame."""
+    for n, q in grip.items():
+        pb(rig, n).rotation_quaternion = q
+
+
 def grip_hand(rig, s, curl=1.0):
     for i in range(2, 6):
         for j in range(1, 4):

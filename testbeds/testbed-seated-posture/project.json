@@ -1,0 +1,272 @@
+{
+  "schemaVersion": 1,
+  "id": "testbed-seated-posture",
+  "archiveNumber": 902,
+  "title": "Testbed Seated Posture",
+  "topic": "Technical test scene: cinematic identities sitting on a stool and a chair, typing at the lab console",
+  "logline": "Crew members sit and work at the lab console. Not a film of the series.",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "minDuration": 5,
+    "maxDuration": 45
+  },
+  "concept": {
+    "title": "Testbed Seated Posture",
+    "premise": "A controlled scene for the shared seated posture.",
+    "hook": "A crew member sits down to work.",
+    "twist": "Two renderers, one posture.",
+    "ending": "The poses are compared."
+  },
+  "setting": {
+    "location": "Signal laboratory (procedural)",
+    "era": "2031",
+    "description": "The lab-interior environment template under work lighting, used as a neutral technical set."
+  },
+  "cast": [
+    {
+      "id": "researcher",
+      "character": "researcher-hb04",
+      "role": "Researcher"
+    },
+    {
+      "id": "operator",
+      "character": "operator-ops11",
+      "role": "Operator"
+    },
+    {
+      "id": "security",
+      "character": "security-sec02",
+      "role": "Security officer"
+    }
+  ],
+  "voice": {
+    "provider": "flite",
+    "voice": "slt",
+    "rate": 1,
+    "treatment": "documentary"
+  },
+  "music": {
+    "cue": "quiet-hours",
+    "seed": 9
+  },
+  "seed": 902,
+  "shots": [
+    {
+      "id": "S01",
+      "beat": "hook",
+      "duration": 2,
+      "description": "Seated: the operator sits on the console stool and types; side view of legs, hips and hands.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Posture",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [
+        {
+          "id": "stool",
+          "asset": "stool",
+          "at": [-3.25, 0, -0.25],
+          "rotationY": -1.5708
+        }
+      ],
+      "characters": [
+        {
+          "cast": "operator",
+          "at": [-3.25, 0, -0.25],
+          "rotationY": -1.5708,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "sit",
+              "start": 0,
+              "target": [-3.25, 0.65, -0.25]
+            },
+            {
+              "clip": "type",
+              "start": 0,
+              "target": "consoleKeyboard"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 35,
+        "rig": {
+          "type": "static",
+          "position": [-2.75, 1.0, 1.9],
+          "target": [-3.4, 0.72, -0.25]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
+    },
+    {
+      "id": "S02",
+      "beat": "climax",
+      "duration": 2,
+      "description": "Seated: the researcher sits on the office chair in the open room, idle; three-quarter view.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Posture",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [
+        {
+          "id": "chair",
+          "asset": "office-chair",
+          "at": [0, 0, 0.6],
+          "rotationY": 0
+        }
+      ],
+      "characters": [
+        {
+          "cast": "researcher",
+          "at": [0, 0, 0.6],
+          "rotationY": 0,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "sit",
+              "start": 0,
+              "target": [0, 0.51, 0.6]
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 35,
+        "rig": {
+          "type": "static",
+          "position": [1.9, 1.05, 3.3],
+          "target": [0, 0.7, 0.75]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
+    },
+    {
+      "id": "S03",
+      "beat": "resolution",
+      "duration": 2,
+      "description": "Seated: the security officer sits on the office chair, idle; side view.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Posture",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [
+        {
+          "id": "chair",
+          "asset": "office-chair",
+          "at": [0, 0, 0.6],
+          "rotationY": 0
+        }
+      ],
+      "characters": [
+        {
+          "cast": "security",
+          "at": [0, 0, 0.6],
+          "rotationY": 0,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "sit",
+              "start": 0,
+              "target": [0, 0.51, 0.6]
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 35,
+        "rig": {
+          "type": "static",
+          "position": [3.2, 0.95, 0.9],
+          "target": [0, 0.75, 0.75]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
+    }
+  ]
+}

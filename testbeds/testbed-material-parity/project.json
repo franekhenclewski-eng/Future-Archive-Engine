@@ -1,0 +1,270 @@
+{
+  "schemaVersion": 1,
+  "id": "testbed-material-parity",
+  "archiveNumber": 901,
+  "title": "Testbed Material Parity",
+  "topic": "Technical test scene: each cinematic identity alone, standing, front lit, for cross-renderer parity metrics",
+  "logline": "One crew member at a time stands still in the lab under work lights. Not a film of the series.",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "minDuration": 5,
+    "maxDuration": 45
+  },
+  "concept": {
+    "title": "Testbed Material Parity",
+    "premise": "A controlled scene for comparing renderers on one character.",
+    "hook": "One person, one light, one camera.",
+    "twist": "Two renderers, one specification.",
+    "ending": "The metrics are compared."
+  },
+  "setting": {
+    "location": "Signal laboratory (procedural)",
+    "era": "2031",
+    "description": "The lab-interior environment template under work lighting, used as a neutral technical set."
+  },
+  "cast": [
+    {
+      "id": "researcher",
+      "character": "researcher-hb04",
+      "role": "Researcher"
+    },
+    {
+      "id": "operator",
+      "character": "operator-ops11",
+      "role": "Operator"
+    },
+    {
+      "id": "security",
+      "character": "security-sec02",
+      "role": "Security officer"
+    }
+  ],
+  "voice": {
+    "provider": "flite",
+    "voice": "slt",
+    "rate": 1,
+    "treatment": "documentary"
+  },
+  "music": {
+    "cue": "quiet-hours",
+    "seed": 9
+  },
+  "seed": 901,
+  "shots": [
+    {
+      "id": "S01",
+      "beat": "hook",
+      "duration": 2,
+      "description": "Parity: the researcher stands still, facing the camera, full figure.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Parity",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "researcher",
+          "at": [
+            0,
+            0,
+            0.6
+          ],
+          "rotationY": 0,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 35,
+        "rig": {
+          "type": "static",
+          "position": [
+            0,
+            1.0,
+            4.6
+          ],
+          "target": [
+            0,
+            0.92,
+            0.6
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "cycles"
+      }
+    },
+    {
+      "id": "S02",
+      "beat": "climax",
+      "duration": 2,
+      "description": "Parity: the operator stands still, facing the camera, full figure.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Parity",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "operator",
+          "at": [
+            0,
+            0,
+            0.6
+          ],
+          "rotationY": 0,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 35,
+        "rig": {
+          "type": "static",
+          "position": [
+            0,
+            1.0,
+            4.6
+          ],
+          "target": [
+            0,
+            0.92,
+            0.6
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "cycles"
+      }
+    },
+    {
+      "id": "S03",
+      "beat": "resolution",
+      "duration": 2,
+      "description": "Parity: the security officer stands still, facing the camera, full figure.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Parity",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "security",
+          "at": [
+            0,
+            0,
+            0.6
+          ],
+          "rotationY": 0,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 35,
+        "rig": {
+          "type": "static",
+          "position": [
+            0,
+            1.0,
+            4.6
+          ],
+          "target": [
+            0,
+            0.92,
+            0.6
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "cycles"
+      }
+    }
+  ]
+}

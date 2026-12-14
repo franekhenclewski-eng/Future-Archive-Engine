@@ -1,0 +1,53 @@
+{
+  "schema": "0.1.0",
+  "id": "e2e-01-field",
+  "purpose": "variant of e2e-01: hair, posture and equipment change; body and face must not drift. Equipment: procedural stand-ins on the sockets (Part IV), not production designs",
+  "spec": "config/characters/e2e/e2e-01-standard-field.json",
+  "base": "config/characters/e2e/e2e-01-standard.json",
+  "appearance": {
+    "id": "e2e-01-field",
+    "items": ["male_casualsuit02", "shoes01", "ponytail01"],
+    "skin": "young_caucasian_male",
+    "eyes": "brown",
+    "equipment": [
+      {
+        "id": "backpack",
+        "shape": "box",
+        "socket": "back-pack",
+        "size": [0.3, 0.4, 0.14],
+        "preset": "fabric-canvas@1.0.0"
+      },
+      {
+        "id": "badge",
+        "shape": "box",
+        "socket": "chest-badge",
+        "size": [0.055, 0.085, 0.005],
+        "preset": "plastic-matte@1.0.0"
+      },
+      {
+        "id": "radio",
+        "shape": "box",
+        "socket": "belt-left",
+        "size": [0.06, 0.11, 0.035],
+        "preset": "polymer-glossy@1.0.0"
+      },
+      {
+        "id": "wrist-device",
+        "shape": "cylinder",
+        "socket": "wrist-left",
+        "size": [0.042, 0.042, 0.012],
+        "preset": "metal-anodized@1.0.0"
+      }
+    ],
+    "wear": 0.6
+  },
+  "grips": [
+    {
+      "object": "flashlight",
+      "intent": "aim"
+    }
+  ],
+  "posture": {
+    "seatHeight": 0.45
+  }
+}

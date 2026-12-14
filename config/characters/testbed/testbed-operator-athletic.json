@@ -1,0 +1,52 @@
+{
+  "schema": "1.1.0",
+  "identity": {
+    "id": "testbed-operator-athletic",
+    "name": "testbed-operator-athletic",
+    "version": "0.1.0"
+  },
+  "narrative": {
+    "role": "Testbed body",
+    "occupation": "Generated-body production testbed",
+    "description": "adult male ~30, athletic, broad shoulders, long arms; replaces operator-ops11's macro body in testbed-generated-body (same stature 1.79 m)"
+  },
+  "body": {
+    "height": 1.79,
+    "build": 0.35,
+    "muscularity": 0.7,
+    "frame": 0.75,
+    "skeletalForm": 1,
+    "age": 30,
+    "variation": {
+      "armLength": 1,
+      "shoulderWidth": 1
+    },
+    "shape": {
+      "waist": -1,
+      "vShape": 0.5
+    }
+  },
+  "head": {
+    "face": "visible",
+    "skin": {
+      "tone": "#b08a72"
+    }
+  },
+  "wardrobe": [
+    {
+      "component": "outfit-civilian@1.0.0",
+      "colors": {
+        "primary": "#5d6670",
+        "secondary": "#3b4149",
+        "accent": "#9aa3ab",
+        "trousers": "#33373d",
+        "boots": "#1e2024"
+      }
+    }
+  ],
+  "equipment": [],
+  "generation": {
+    "seed": 911,
+    "generator": "1.1.0"
+  }
+}

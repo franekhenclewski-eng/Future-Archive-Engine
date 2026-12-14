@@ -1,0 +1,232 @@
+{
+ "id": "e2e-01-standard",
+ "trainingPoses": 58,
+ "teacherMsPerPose": 1360,
+ "training": {
+  "radius": 0.6,
+  "regularization": 0.000001,
+  "rangeFactor": 1
+ },
+ "drivers": {
+  "hips": [
+   "upperleg01.L",
+   "upperleg01.R"
+  ],
+  "shoulder.L": [
+   "upperarm01.L"
+  ],
+  "shoulder.R": [
+   "upperarm01.R"
+  ]
+ },
+ "regions": [
+  {
+   "name": "hips",
+   "vertices": 507,
+   "samples": 21
+  },
+  {
+   "name": "shoulder.L",
+   "vertices": 626,
+   "samples": 20
+  },
+  {
+   "name": "shoulder.R",
+   "vertices": 622,
+   "samples": 20
+  }
+ ],
+ "c10": {
+  "skinningOnly": 18,
+  "teacher": 24,
+  "poseSpace": 20
+ },
+ "poses": [
+  {
+   "pose": "P0",
+   "maxErrorMm": 12.166,
+   "rmsErrorMm": 0.992,
+   "c10": {
+    "none": 4,
+    "teacher": 4,
+    "psd": 4
+   },
+   "psdMs": 9.3,
+   "regions": [
+    {
+     "name": "hips",
+     "distance": 0.448,
+     "maxActivation": 0.573,
+     "outOfRange": false
+    },
+    {
+     "name": "shoulder.L",
+     "distance": 0.071,
+     "maxActivation": 0.986,
+     "outOfRange": false
+    },
+    {
+     "name": "shoulder.R",
+     "distance": 0.071,
+     "maxActivation": 0.986,
+     "outOfRange": false
+    }
+   ]
+  },
+  {
+   "pose": "stand",
+   "maxErrorMm": 6.685,
+   "rmsErrorMm": 0.542,
+   "c10": {
+    "none": 3,
+    "teacher": 4,
+    "psd": 3
+   },
+   "psdMs": 9.7,
+   "regions": [
+    {
+     "name": "hips",
+     "distance": 0.11,
+     "maxActivation": 0.967,
+     "outOfRange": false
+    },
+    {
+     "name": "shoulder.L",
+     "distance": 0.057,
+     "maxActivation": 0.991,
+     "outOfRange": false
+    },
+    {
+     "name": "shoulder.R",
+     "distance": 0.057,
+     "maxActivation": 0.991,
+     "outOfRange": false
+    }
+   ]
+  },
+  {
+   "pose": "walk",
+   "maxErrorMm": 7.344,
+   "rmsErrorMm": 0.673,
+   "c10": {
+    "none": 3,
+    "teacher": 4,
+    "psd": 3
+   },
+   "psdMs": 6.1,
+   "regions": [
+    {
+     "name": "hips",
+     "distance": 0.54,
+     "maxActivation": 0.445,
+     "outOfRange": false
+    },
+    {
+     "name": "shoulder.L",
+     "distance": 0.161,
+     "maxActivation": 0.93,
+     "outOfRange": false
+    },
+    {
+     "name": "shoulder.R",
+     "distance": 0.181,
+     "maxActivation": 0.913,
+     "outOfRange": false
+    }
+   ]
+  },
+  {
+   "pose": "sit",
+   "maxErrorMm": 6.685,
+   "rmsErrorMm": 0.991,
+   "c10": {
+    "none": 2,
+    "teacher": 4,
+    "psd": 4
+   },
+   "psdMs": 4.6,
+   "regions": [
+    {
+     "name": "hips",
+     "distance": 0.189,
+     "maxActivation": 0.906,
+     "outOfRange": false
+    },
+    {
+     "name": "shoulder.L",
+     "distance": 0.057,
+     "maxActivation": 0.991,
+     "outOfRange": false
+    },
+    {
+     "name": "shoulder.R",
+     "distance": 0.057,
+     "maxActivation": 0.991,
+     "outOfRange": false
+    }
+   ]
+  },
+  {
+   "pose": "reach",
+   "maxErrorMm": 6.685,
+   "rmsErrorMm": 0.381,
+   "c10": {
+    "none": 3,
+    "teacher": 4,
+    "psd": 3
+   },
+   "psdMs": 4.1,
+   "regions": [
+    {
+     "name": "hips",
+     "distance": 0,
+     "maxActivation": 1,
+     "outOfRange": false
+    },
+    {
+     "name": "shoulder.L",
+     "distance": 0.057,
+     "maxActivation": 0.991,
+     "outOfRange": false
+    },
+    {
+     "name": "shoulder.R",
+     "distance": 1.026,
+     "maxActivation": 0.054,
+     "outOfRange": true
+    }
+   ]
+  },
+  {
+   "pose": "overhead",
+   "maxErrorMm": 6.685,
+   "rmsErrorMm": 0.38,
+   "c10": {
+    "none": 3,
+    "teacher": 4,
+    "psd": 3
+   },
+   "psdMs": 4.4,
+   "regions": [
+    {
+     "name": "hips",
+     "distance": 0,
+     "maxActivation": 1,
+     "outOfRange": false
+    },
+    {
+     "name": "shoulder.L",
+     "distance": 0.057,
+     "maxActivation": 0.991,
+     "outOfRange": false
+    },
+    {
+     "name": "shoulder.R",
+     "distance": 2.199,
+     "maxActivation": 0,
+     "outOfRange": true
+    }
+   ]
+  }
+ ]
+}

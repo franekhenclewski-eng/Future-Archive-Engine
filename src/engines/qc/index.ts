@@ -19,3 +19,43 @@ export {
   type FramingIssue,
   type LineCheck,
 } from './analysis.js';
+export {
+  compareRenders,
+  characterMask,
+  matteMask,
+  erode,
+  setLuminanceRatio,
+  regionLuminance,
+  PARITY_LIMITS,
+  type ParityResult,
+  type ParityMetric,
+  type RgbImage,
+  type RenderSet,
+  type ParityCause,
+  type ParityDiagnosis,
+} from './parity.js';
+export { regionMetrics, compareRegions, litShadowMasks, type RegionMetrics, type ImageLike } from './color-metrics.js';
+export { fidelity, type Fidelity } from './noise.js';
+export {
+  analyseShot,
+  sharpestTile,
+  fireflies,
+  grain,
+  shimmer,
+  highPass,
+  silhouetteContrast,
+  areaResize,
+  gradeNoiseFloor,
+  withFloor,
+  NOT_AUTOMATED,
+  FINDING_CLASSES,
+  applyDeclarations,
+  type DeclaredEffect,
+  type Finding,
+  type FindingClass,
+  type ShotQcContext,
+  type ShotQcResult,
+  type ShotQcMetrics,
+} from './shot-qc.js';
+export { temporalAgainstReference, flickerIndex, type TemporalReferenceMetrics, type FlickerIndex } from './temporal.js';
+export { classifyComparison, classifyMetric, limitExcess, parseKnownGaps, summariseVerdicts, PARITY_DRIFT, type KnownParityGap, type MetricVerdict, type ParityCategory } from './parity-verdict.js';

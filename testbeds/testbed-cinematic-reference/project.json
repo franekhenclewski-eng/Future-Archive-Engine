@@ -1,0 +1,964 @@
+{
+  "schemaVersion": 1,
+  "id": "testbed-cinematic-reference",
+  "archiveNumber": 905,
+  "title": "Testbed Cinematic Reference",
+  "topic": "Cinematic reference scenes for the look library: lighting rigs, materials, atmosphere, camera and grading in both renderers",
+  "logline": "Ten fixed frames rendered by both backends with and without a look, to measure what the look library changes. Not a film of the series.",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "minDuration": 5,
+    "maxDuration": 45
+  },
+  "concept": {
+    "title": "Testbed Cinematic Reference",
+    "premise": "A fixed set of frames for the look library.",
+    "hook": "Ten frames, two renderers, two looks.",
+    "twist": "One definition drives both renderers.",
+    "ending": "The differences are measured."
+  },
+  "setting": {
+    "location": "Reference sets (procedural)",
+    "era": "2031",
+    "description": "Existing procedural environments and cinematic identities, lit and graded by look library components."
+  },
+  "cast": [
+    {
+      "id": "researcher",
+      "character": "researcher-hb04",
+      "role": "Researcher"
+    },
+    {
+      "id": "operator",
+      "character": "operator-ops11",
+      "role": "Operator"
+    },
+    {
+      "id": "security",
+      "character": "security-sec02",
+      "role": "Security officer"
+    }
+  ],
+  "voice": {
+    "provider": "flite",
+    "voice": "slt",
+    "rate": 1,
+    "treatment": "documentary"
+  },
+  "music": {
+    "cue": "quiet-hours",
+    "seed": 9
+  },
+  "seed": 905,
+  "shots": [
+    {
+      "id": "S01",
+      "beat": "hook",
+      "duration": 1.2,
+      "description": "Cinematic reference 1 — laboratory: researcher in the signal lab, soft overhead key, haze, neutral AgX grade.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "researcher",
+          "at": [
+            0.6,
+            0,
+            1.2
+          ],
+          "rotationY": 0.3,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium",
+        "lens": 40,
+        "rig": {
+          "type": "static",
+          "position": [
+            1.407,
+            1.505,
+            2.09
+          ],
+          "target": [
+            0.6,
+            1.4,
+            1.2
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "lab-clean@1.1.0"
+      }
+    },
+    {
+      "id": "S02",
+      "beat": "setup",
+      "duration": 1.2,
+      "description": "Cinematic reference 2 — suit character: operator full figure on the supervisor platform, cold key and ice rim.",
+      "environment": {
+        "template": "control-center",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "operator",
+          "at": [
+            0,
+            0.7,
+            1.85
+          ],
+          "rotationY": 0.35,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "static",
+          "position": [
+            1.282,
+            2.135,
+            3.375
+          ],
+          "target": [
+            0,
+            1.785,
+            1.85
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "operations",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "cold-scifi@1.1.0"
+      }
+    },
+    {
+      "id": "S03",
+      "beat": "setup",
+      "duration": 1.2,
+      "description": "Cinematic reference 3 — metal and glass: the six metal presets in front of the six glass presets, clean reference camera.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {}
+      },
+      "props": [
+        {
+          "id": "metals",
+          "asset": "material-swatches",
+          "at": [
+            0,
+            0,
+            2.3
+          ],
+          "rotationY": 0,
+          "scale": 1,
+          "params": {
+            "set": "metals"
+          }
+        },
+        {
+          "id": "glass",
+          "asset": "material-swatches",
+          "at": [
+            0.19,
+            0,
+            1.45
+          ],
+          "rotationY": 0,
+          "scale": 1,
+          "params": {
+            "set": "glass"
+          }
+        }
+      ],
+      "characters": [],
+      "camera": {
+        "size": "medium",
+        "lens": 35,
+        "rig": {
+          "type": "static",
+          "position": [
+            0,
+            2.05,
+            4.6
+          ],
+          "target": [
+            0.05,
+            0.95,
+            1.85
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "lighting": "laboratory@1.0.0",
+        "atmosphere": "clear@1.0.0",
+        "camera": "clean-reference@1.0.0",
+        "grade": "cinematic-neutral@1.1.0",
+        "subject": [
+          0,
+          0,
+          1.9
+        ]
+      }
+    },
+    {
+      "id": "S04",
+      "beat": "setup",
+      "duration": 1.2,
+      "description": "Cinematic reference 4 — volumetric corridor: security officer in a dark corridor, side key, rim, light shafts in haze.",
+      "environment": {
+        "template": "service-corridor",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "security",
+          "at": [
+            0,
+            0,
+            -6
+          ],
+          "rotationY": 0,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 24,
+        "rig": {
+          "type": "static",
+          "position": [
+            0.389,
+            1.505,
+            -3.234
+          ],
+          "target": [
+            0,
+            1.313,
+            -6
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "dark",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "low-key-mystery@1.1.0"
+      }
+    },
+    {
+      "id": "S05",
+      "beat": "setup",
+      "duration": 1.2,
+      "description": "Cinematic reference 5 — dramatic multi-light: researcher in the biotech lab under red emergency key and amber rim, smoke.",
+      "environment": {
+        "template": "biotech-lab",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "researcher",
+          "at": [
+            0,
+            0,
+            0.6
+          ],
+          "rotationY": 0.2,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium",
+        "lens": 40,
+        "rig": {
+          "type": "static",
+          "position": [
+            -0.178,
+            1.505,
+            1.788
+          ],
+          "target": [
+            0,
+            1.4,
+            0.6
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "breach",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "emergency-alert@1.1.0"
+      }
+    },
+    {
+      "id": "S06",
+      "beat": "setup",
+      "duration": 1.2,
+      "description": "Cinematic reference 6 — material close-up: fabric, rubber, polymer, carbon and composite presets under a warm key, f/2.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {}
+      },
+      "props": [
+        {
+          "id": "soft",
+          "asset": "material-swatches",
+          "at": [
+            0,
+            0,
+            2.3
+          ],
+          "rotationY": 0,
+          "scale": 1,
+          "params": {
+            "set": "soft"
+          }
+        }
+      ],
+      "characters": [],
+      "camera": {
+        "size": "insert",
+        "lens": 60,
+        "rig": {
+          "type": "static",
+          "position": [
+            0.55,
+            1.25,
+            3.2
+          ],
+          "target": [
+            0.2,
+            1.04,
+            2.3
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "on",
+        "fStop": 2,
+        "focus": [
+          0.19,
+          1.05,
+          2.3
+        ]
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "warm-interior@1.1.0",
+        "subject": [
+          0.2,
+          0,
+          2.3
+        ]
+      }
+    },
+    {
+      "id": "S07",
+      "beat": "setup",
+      "duration": 1.2,
+      "description": "Cinematic reference 7 — depth of field and composition: over the shoulder of the researcher onto the operator, f/2, practical glow.",
+      "environment": {
+        "template": "control-center",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "researcher",
+          "at": [
+            6,
+            0.35,
+            -2.6
+          ],
+          "rotationY": 3.141592653589793,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        },
+        {
+          "cast": "operator",
+          "at": [
+            6.2,
+            0,
+            -4.6
+          ],
+          "rotationY": 0,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium-close",
+        "lens": 50,
+        "rig": {
+          "type": "static",
+          "position": [
+            5.577,
+            1.925,
+            -1.889
+          ],
+          "target": [
+            6.2,
+            1.505,
+            -4.6
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "on",
+        "focus": "@operator.head"
+      },
+      "lighting": {
+        "preset": "night",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "practical-glow@1.1.0",
+        "subject": [
+          6.2,
+          0,
+          -4.6
+        ]
+      }
+    },
+    {
+      "id": "S08",
+      "beat": "setup",
+      "duration": 1.2,
+      "description": "Cinematic reference 8 — multi-light with reflections: security officer between two rims beside polished and brushed metal, steam.",
+      "environment": {
+        "template": "control-center",
+        "params": {}
+      },
+      "props": [
+        {
+          "id": "metals",
+          "asset": "material-swatches",
+          "at": [
+            -6.3,
+            0.35,
+            -3.3
+          ],
+          "rotationY": 0,
+          "scale": 1,
+          "params": {
+            "set": "metals"
+          }
+        }
+      ],
+      "characters": [
+        {
+          "cast": "security",
+          "at": [
+            -6.6,
+            0.35,
+            -2.4
+          ],
+          "rotationY": 0.25,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "static",
+          "position": [
+            -5.625,
+            1.785,
+            -0.664
+          ],
+          "target": [
+            -6.6,
+            1.435,
+            -2.4
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "night",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "rim-silhouette@1.1.0"
+      }
+    },
+    {
+      "id": "S09",
+      "beat": "climax",
+      "duration": 1.2,
+      "description": "Cinematic reference 9 — direct vs indirect light: one hard key in a dark lab; Cycles adds the bounce light Three.js does not compute.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "researcher",
+          "at": [
+            1,
+            0,
+            0.5
+          ],
+          "rotationY": -0.2,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium",
+        "lens": 40,
+        "rig": {
+          "type": "static",
+          "position": [
+            0.465,
+            1.505,
+            1.575
+          ],
+          "target": [
+            1,
+            1.4,
+            0.5
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "dormant",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "noir-contrast@1.1.0"
+      }
+    },
+    {
+      "id": "S10",
+      "beat": "resolution",
+      "duration": 1.2,
+      "description": "Cinematic reference 10 — colour grading: operator outside the station under a low sun, aerial perspective, neutral AgX grade.",
+      "environment": {
+        "template": "station-exterior",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "operator",
+          "at": [
+            0,
+            0,
+            -8
+          ],
+          "rotationY": 0.15,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium",
+        "lens": 40,
+        "rig": {
+          "type": "static",
+          "position": [
+            0.749,
+            1.505,
+            -7.061
+          ],
+          "target": [
+            0,
+            1.4,
+            -8
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "night",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "exterior-wind"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "exterior-day@1.1.0"
+      }
+    },
+    {
+      "id": "S11",
+      "beat": "resolution",
+      "duration": 1.2,
+      "description": "Cinematic reference 11 — industrial: security officer at the manifold in the plant room, sodium work light, dust, teal-amber grade.",
+      "environment": {
+        "template": "service-corridor",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "security",
+          "at": [
+            5.4,
+            0,
+            -8.0
+          ],
+          "rotationY": 1.5708,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 28,
+        "rig": {
+          "type": "static",
+          "position": [
+            2.3,
+            1.6,
+            -9.9
+          ],
+          "target": [
+            5.6,
+            1.35,
+            -7.8
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "normal",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      },
+      "look": {
+        "preset": "industrial-dust@1.1.0"
+      }
+    },
+    {
+      "id": "S12",
+      "beat": "resolution",
+      "duration": 1.2,
+      "description": "Cinematic reference 12 — night exterior: operator on the deck of the research platform in the rain under sodium floodlights, lit module windows behind.",
+      "environment": {
+        "template": "research-platform",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "operator",
+          "at": [
+            -5.2,
+            0,
+            -5.2
+          ],
+          "rotationY": 0.35,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": []
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "static",
+          "position": [
+            -3.9,
+            1.6,
+            -1.6
+          ],
+          "target": [
+            -5.2,
+            1.4,
+            -5.2
+          ]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "night",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": [
+          "lab-room-tone"
+        ],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
+    }
+  ]
+}

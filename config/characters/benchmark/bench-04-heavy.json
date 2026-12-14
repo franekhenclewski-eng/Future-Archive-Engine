@@ -1,0 +1,57 @@
+{
+  "schema": "1.1.0",
+  "identity": {
+    "id": "bench-04-heavy",
+    "name": "bench-04-heavy",
+    "version": "0.1.0"
+  },
+  "narrative": {
+    "role": "Body benchmark",
+    "occupation": "Anatomy benchmark",
+    "description": "Heavy adult male, low muscle, thick waist, short legs and neck, wide jaw. Direct parameters."
+  },
+  "body": {
+    "height": 1.74,
+    "build": 0.9,
+    "muscularity": 0.4,
+    "frame": 0.6,
+    "skeletalForm": 1,
+    "age": 55,
+    "variation": {
+      "legLength": -1,
+      "neckLength": -1
+    },
+    "shape": {
+      "waist": 1.5,
+      "chest": 0.5
+    }
+  },
+  "head": {
+    "face": "visible",
+    "structure": {
+      "jawWidth": 1,
+      "chin": -0.5,
+      "headWidth": 0.8
+    },
+    "skin": {
+      "tone": "#8d6248"
+    }
+  },
+  "wardrobe": [
+    {
+      "component": "outfit-civilian@1.0.0",
+      "colors": {
+        "primary": "#5d6670",
+        "secondary": "#3b4149",
+        "accent": "#9aa3ab",
+        "trousers": "#33373d",
+        "boots": "#1e2024"
+      }
+    }
+  ],
+  "equipment": [],
+  "generation": {
+    "seed": 104,
+    "generator": "1.1.0"
+  }
+}

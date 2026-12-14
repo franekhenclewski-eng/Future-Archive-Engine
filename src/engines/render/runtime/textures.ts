@@ -54,7 +54,7 @@ export function makeCanvas(w: number, h: number) {
   return { c, g };
 }
 
-function hexToRgb(hex: string): [number, number, number] {
+export function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.replace('#', ''), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
@@ -65,7 +65,7 @@ export interface SurfaceMaps {
   normalMap: THREE.Texture;
 }
 
-function toTexture(canvas: HTMLCanvasElement, srgb: boolean) {
+export function toTexture(canvas: HTMLCanvasElement, srgb: boolean) {
   const t = new THREE.CanvasTexture(canvas);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -76,7 +76,7 @@ function toTexture(canvas: HTMLCanvasElement, srgb: boolean) {
 }
 
 /** Height field → tangent-space normal map (Sobel). */
-function normalFromHeight(h: Float32Array, size: number, strength: number): HTMLCanvasElement {
+export function normalFromHeight(h: Float32Array, size: number, strength: number): HTMLCanvasElement {
   const { c, g } = makeCanvas(size, size);
   const img = g.createImageData(size, size);
   const at = (x: number, y: number) => h[((y + size) % size) * size + ((x + size) % size)];

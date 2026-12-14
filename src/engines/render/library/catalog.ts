@@ -10,6 +10,7 @@
  * Rotation about Y by θ turns the facing vector (0,0,1) into (sin θ, 0, cos θ).
  */
 import type { Vec3 } from '../../../core/schema.js';
+import { LAB_LAYOUT_VERSION, labSurfaces, type Surface } from './layouts/lab-interior.js';
 
 export type FootstepSurface = 'concrete' | 'snow' | 'metal' | 'tile' | 'gravel';
 
@@ -27,6 +28,13 @@ export interface EnvironmentEntry {
   defaultAmbience: string[];
   /** Documented static parameters (shot.environment.params). */
   params?: Record<string, string>;
+  /** Set version (semver): bumped when the set's layout or look changes (document 08 E5). */
+  version: string;
+  /**
+   * Named points on working surfaces derived from the set's layout data (document 08 E2), usable wherever an anchor
+   * is (`"target": "consoleKeyboard"`); only sets whose layout is data publish them (lab-interior so far).
+   */
+  surfaces?: Record<string, Surface>;
 }
 
 export interface PropEntry {
@@ -37,6 +45,8 @@ export interface PropEntry {
   size: Vec3;
   /** Documented static parameters (placement.params). */
   params?: Record<string, string>;
+  /** Seats only: height of the sitting surface above the prop's origin (m), the y of a `sit` target on it. */
+  seatHeight?: number;
 }
 
 export const POST_CONTROLS: Record<string, string> = {
@@ -50,6 +60,8 @@ export const POST_CONTROLS: Record<string, string> = {
 export const environments: Record<string, EnvironmentEntry> = {
   'lab-interior': {
     id: 'lab-interior',
+    version: LAB_LAYOUT_VERSION,
+    surfaces: labSurfaces(),
     scope: 'lab',
     description:
       'Signal laboratory of a remote 1980s research station: institutional two-tone concrete room, ' +
@@ -99,6 +111,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'station-exterior': {
     id: 'station-exterior',
+    version: '1.0.0',
     scope: 'ext',
     description: 'Remote research station on a polar ice plateau at night: modular buildings on stilts, a lattice radio mast ' + 'with a red beacon, drifting snow, one window still lit.',
     anchors: {
@@ -128,6 +141,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'biotech-lab': {
     id: 'biotech-lab',
+    version: '1.0.0',
     scope: 'bio',
     description:
       'Containment laboratory: clean anteroom with analysis benches, microscope station and monitoring desk; ' +
@@ -180,6 +194,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'control-center': {
     id: 'control-center',
+    version: '1.0.0',
     scope: 'ctl',
     description:
       'Monitoring / mission control room: a curved wall of monitors around a large live map, three tiers of ' + 'operator desks facing it, server racks along the west wall, dim downlights.',
@@ -231,6 +246,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'service-corridor': {
     id: 'service-corridor',
+    version: '1.0.0',
     scope: 'cor',
     description:
       'Long service corridor of a research facility: two-tone paint, pipes, cable tray and duct overhead, bulkhead lamps, ' +
@@ -277,6 +293,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   observatory: {
     id: 'observatory',
+    version: '1.0.0',
     scope: 'obs',
     description:
       'Astronomical observatory dome at night: telescope on a pier with an observing platform, rotating dome with an ' +
@@ -321,6 +338,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'research-platform': {
     id: 'research-platform',
+    version: '1.0.0',
     scope: 'rig',
     description:
       'Offshore research platform at night in the rain: steel deck with hazard markings, a two-storey lab module with lit ' +
@@ -367,6 +385,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'array-exterior': {
     id: 'array-exterior',
+    version: '1.0.0',
     scope: 'arr',
     description:
       'Near-future radio telescope array on a salt flat at dusk: a line of eight 12 m dishes receding to the mountains, ' +
@@ -434,9 +453,10 @@ export const props: Record<string, PropEntry> = {
   },
   'office-chair': {
     id: 'office-chair',
-    description: 'Worn swivel chair. params.tipped=true lays it on its side.',
+    description: 'Worn swivel chair. params.tipped=true lays it on its side. Sitting surface 0.51 m (sit target y).',
     controls: {},
     size: [0.6, 1.0, 0.6],
+    seatHeight: 0.51,
   },
   'equipment-case': {
     id: 'equipment-case',
@@ -468,7 +488,7 @@ export const props: Record<string, PropEntry> = {
   },
   'gas-cylinders': { id: 'gas-cylinders', description: 'Chained cluster of gas cylinders.', controls: {}, size: [0.8, 1.55, 0.3], params: { count: 'Number of cylinders (default 3)' } },
   'tool-cart': { id: 'tool-cart', description: 'Red rolling tool chest with tools on top.', controls: {}, size: [0.75, 0.9, 0.45] },
-  stool: { id: 'stool', description: 'Lab/operator stool with backrest.', controls: {}, size: [0.45, 1.05, 0.45] },
+  stool: { id: 'stool', description: 'Lab/operator stool with backrest. Sitting surface 0.65 m (sit target y).', controls: {}, size: [0.45, 1.05, 0.45], seatHeight: 0.65 },
   microscope: { id: 'microscope', description: 'Binocular laboratory microscope (bench-top, place at bench height).', controls: {}, size: [0.22, 0.48, 0.3] },
   centrifuge: { id: 'centrifuge', description: 'Bench-top centrifuge with a lit display.', controls: {}, size: [0.55, 0.35, 0.6] },
   incubator: { id: 'incubator', description: 'Glass-door incubator with culture dishes.', controls: {}, size: [0.7, 0.85, 0.7] },
@@ -492,6 +512,15 @@ export const props: Record<string, PropEntry> = {
     size: [1.2, 0.3, 0.01],
     params: { text: 'Lines separated by |', w: 'Width', h: 'Height', style: 'room | hazard | emergency' },
   },
+  'material-swatches': {
+    id: 'material-swatches',
+    description:
+      'Material reference row: one 30 cm sphere per PBR preset of the look library (src/core/look/materials.ts) on matte pedestals, ' +
+      'spheres centred 1.05 m above the floor, 0.38 m apart. Look development and the cinematic reference suite only.',
+    controls: {},
+    size: [2.7, 1.2, 0.35],
+    params: { set: 'metals | glass | soft | surfaces (default metals)', version: 'Preset version (default 1.0.0)' },
+  },
   'work-lamp': {
     id: 'work-lamp',
     description: 'Battery work lamp on a short tripod casting warm sodium light.',
@@ -504,7 +533,7 @@ export const props: Record<string, PropEntry> = {
 export function resolveAnchor(envId: string, ref: Vec3 | string): Vec3 {
   if (Array.isArray(ref)) return ref as Vec3;
   const env = environments[envId];
-  const a = env?.anchors[ref];
+  const a = env?.anchors[ref] ?? env?.surfaces?.[ref]?.point;
   if (!a) throw new Error(`Unknown anchor "${ref}" in environment "${envId}"`);
   return a;
 }

@@ -21,7 +21,7 @@ import { cyclesCandidates } from './backends.js';
 
 const Cost = z.object({
   backend: z.enum(['threejs', 'cycles']),
-  quality: z.enum(['draft', 'preview', 'final']),
+  quality: z.enum(['draft', 'preview', 'high', 'final']),
   /** wall-clock seconds per rendered frame (render only, no encode) */
   secondsPerFrame: z.number().positive(),
   /** Cycles: fixed seconds per shot to build characters and import the set */

@@ -1,0 +1,852 @@
+{
+  "version": "1.0.0",
+  "entries": [
+    {
+      "id": "lab",
+      "version": "1.1.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S01",
+      "covers": ["lab", "character"],
+      "renderers": ["threejs", "cycles"],
+      "kind": "lookref",
+      "configHash": "be45a72bf24a3c20",
+      "limitations": ["Static figure; motion is covered by temporal-walk."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-06",
+          "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        }
+      ],
+      "reference": {
+        "run": "20261206-210449",
+        "quality": "preview",
+        "commit": "8c31f03",
+        "image": "docs/reference-scenes/reference-library.jpg",
+        "metrics": {
+          "threejs": {
+            "frame": {
+              "luminance": 0.1461,
+              "lab": [45.1, 0.33, 4.43]
+            },
+            "figure": {
+              "luminance": 0.2264,
+              "lab": [54.7, 0.53, 5.03]
+            },
+            "set": {
+              "luminance": 0.0369,
+              "lab": [22.64, -0.47, 3.26]
+            },
+            "reflective": {
+              "luminance": 0.0077,
+              "lab": [6.97, -0.77, -0.22]
+            }
+          },
+          "cycles": {
+            "frame": {
+              "luminance": 0.119,
+              "lab": [41.05, 0.33, 5.17]
+            },
+            "figure": {
+              "luminance": 0.1863,
+              "lab": [50.25, 0.62, 5.78]
+            },
+            "set": {
+              "luminance": 0.0274,
+              "lab": [18.98, -0.97, 4.3]
+            },
+            "reflective": {
+              "luminance": 0.0073,
+              "lab": [6.62, -0.25, 1.28]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "suit-character",
+      "version": "1.1.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S02",
+      "covers": ["character", "spaceship", "rim"],
+      "renderers": ["threejs", "cycles"],
+      "kind": "lookref",
+      "configHash": "ec7f8cdbe1564ec8",
+      "limitations": ["No spaceship set exists: the sci-fi control-centre interior stands in for one.", "Ice rim is 0.8 ΔE off in the bt709 colour check (docs/COLOR_MANAGEMENT.md)."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-06",
+          "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        }
+      ],
+      "reference": {
+        "run": "20261206-210449",
+        "quality": "preview",
+        "commit": "8c31f03",
+        "image": "docs/reference-scenes/reference-library.jpg",
+        "metrics": {
+          "threejs": {
+            "frame": {
+              "luminance": 0.052,
+              "lab": [27.29, -0.35, -6.25]
+            },
+            "figure": {
+              "luminance": 0.1243,
+              "lab": [41.89, -0.09, -8.45]
+            },
+            "set": {
+              "luminance": 0.0241,
+              "lab": [17.49, -0.7, -4.72]
+            },
+            "reflective": {
+              "luminance": 0.0135,
+              "lab": [11.62, -0.32, -3.64]
+            }
+          },
+          "cycles": {
+            "frame": {
+              "luminance": 0.0347,
+              "lab": [21.84, -0.35, -6.34]
+            },
+            "figure": {
+              "luminance": 0.081,
+              "lab": [34.19, -0.19, -8.4]
+            },
+            "set": {
+              "luminance": 0.0168,
+              "lab": [13.73, -0.59, -5]
+            },
+            "reflective": {
+              "luminance": 0.0107,
+              "lab": [9.57, -0.25, -4.51]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "metal-glass",
+      "version": "1.1.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S03",
+      "covers": ["metal", "glass", "lab"],
+      "renderers": ["threejs", "cycles"],
+      "kind": "lookref",
+      "configHash": "47ea67f692b21cf0",
+      "limitations": ["Set light falloff differs between the renderers unless falloff physical@1.0.0 is used (docs/LIGHTING.md)."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-06",
+          "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        }
+      ],
+      "reference": {
+        "run": "20261206-210449",
+        "quality": "preview",
+        "commit": "8c31f03",
+        "image": "docs/reference-scenes/reference-library.jpg",
+        "metrics": {
+          "threejs": {
+            "frame": {
+              "luminance": 0.0871,
+              "lab": [35.43, -0.8, 3.06]
+            },
+            "reflective": {
+              "luminance": 0.0608,
+              "lab": [29.61, -0.36, 1.07]
+            }
+          },
+          "cycles": {
+            "frame": {
+              "luminance": 0.0426,
+              "lab": [24.52, -0.53, 4.13]
+            },
+            "reflective": {
+              "luminance": 0.0338,
+              "lab": [21.52, -0.29, 2.78]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "volumetric-corridor",
+      "version": "1.1.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S04",
+      "covers": ["corridor", "dark", "deep-atmosphere"],
+      "renderers": ["threejs", "cycles"],
+      "kind": "lookref",
+      "configHash": "f53eb8deb72d5e5e",
+      "limitations": ["Three.js shafts are cones unless the in-scattering pass is opted in (docs/ATMOSPHERE.md)."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-06",
+          "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        }
+      ],
+      "reference": {
+        "run": "20261206-210449",
+        "quality": "preview",
+        "commit": "8c31f03",
+        "image": "docs/reference-scenes/reference-library.jpg",
+        "metrics": {
+          "threejs": {
+            "frame": {
+              "luminance": 0.004,
+              "lab": [3.63, 0.51, 1.38]
+            },
+            "figure": {
+              "luminance": 0.0128,
+              "lab": [11.13, 1.15, 3.9]
+            },
+            "set": {
+              "luminance": 0.0032,
+              "lab": [2.93, 0.43, 1.1]
+            },
+            "reflective": {
+              "luminance": 0.0019,
+              "lab": [1.7, 0.24, 0.35]
+            }
+          },
+          "cycles": {
+            "frame": {
+              "luminance": 0.0033,
+              "lab": [2.99, 0.28, -0.14]
+            },
+            "figure": {
+              "luminance": 0.0055,
+              "lab": [4.93, 0.84, 1.03]
+            },
+            "set": {
+              "luminance": 0.0031,
+              "lab": [2.82, 0.23, -0.24]
+            },
+            "reflective": {
+              "luminance": 0.0041,
+              "lab": [3.75, 0.16, -0.99]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "emergency-smoke",
+      "version": "1.1.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S05",
+      "covers": ["smoke-steam", "high-contrast"],
+      "renderers": ["threejs", "cycles"],
+      "kind": "lookref",
+      "configHash": "5dfc9dd56928153e",
+      "limitations": ["Three.js is about twice as bright as Cycles on this shot from the lighting, not the smoke (docs/ATMOSPHERE.md)."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-06",
+          "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        }
+      ],
+      "reference": {
+        "run": "20261206-210449",
+        "quality": "preview",
+        "commit": "8c31f03",
+        "image": "docs/reference-scenes/reference-library.jpg",
+        "metrics": {
+          "threejs": {
+            "frame": {
+              "luminance": 0.0462,
+              "lab": [25.62, 8.54, 5.32]
+            },
+            "figure": {
+              "luminance": 0.0557,
+              "lab": [28.3, 9.88, 6.19]
+            },
+            "set": {
+              "luminance": 0.035,
+              "lab": [21.94, 6.5, 4.03]
+            },
+            "reflective": {
+              "luminance": 0.0232,
+              "lab": [17.07, 5.98, 3.27]
+            }
+          },
+          "cycles": {
+            "frame": {
+              "luminance": 0.022,
+              "lab": [16.5, 1.68, 2.7]
+            },
+            "figure": {
+              "luminance": 0.0208,
+              "lab": [15.92, 0.51, 1.26]
+            },
+            "set": {
+              "luminance": 0.0234,
+              "lab": [17.16, 2.93, 4.37]
+            },
+            "reflective": {
+              "luminance": 0.0204,
+              "lab": [15.71, 2.88, 4.22]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "material-closeup",
+      "version": "1.1.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S06",
+      "covers": ["material-closeup"],
+      "renderers": ["threejs", "cycles"],
+      "kind": "lookref",
+      "configHash": "153f369d2c4c93b9",
+      "limitations": ["Set light falloff differs between the renderers unless falloff physical@1.0.0 is used."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-06",
+          "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        }
+      ],
+      "reference": {
+        "run": "20261206-210449",
+        "quality": "preview",
+        "commit": "8c31f03",
+        "image": "docs/reference-scenes/reference-library.jpg",
+        "metrics": {
+          "threejs": {
+            "frame": {
+              "luminance": 0.0795,
+              "lab": [33.88, 2.27, 9.18]
+            },
+            "reflective": {
+              "luminance": 0.1141,
+              "lab": [40.27, 4.6, 14.03]
+            }
+          },
+          "cycles": {
+            "frame": {
+              "luminance": 0.0495,
+              "lab": [26.59, 3.61, 11.09]
+            },
+            "reflective": {
+              "luminance": 0.0905,
+              "lab": [36.09, 5.96, 15.75]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "dof-composition",
+      "version": "1.1.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S07",
+      "covers": ["character"],
+      "renderers": ["threejs", "cycles"],
+      "kind": "lookref",
+      "configHash": "bbfc3cbe8e78a39c",
+      "limitations": ["Bokeh shape differs between the renderers (docs/CAMERA.md)."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-06",
+          "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        }
+      ],
+      "reference": {
+        "run": "20261206-210449",
+        "quality": "preview",
+        "commit": "8c31f03",
+        "image": "docs/reference-scenes/reference-library.jpg",
+        "metrics": {
+          "threejs": {
+            "frame": {
+              "luminance": 0.012,
+              "lab": [10.57, -2.31, 3.93]
+            },
+            "figure": {
+              "luminance": 0.0247,
+              "lab": [17.77, -0.54, 4.32]
+            },
+            "set": {
+              "luminance": 0.0065,
+              "lab": [5.87, -3.52, 2.88]
+            },
+            "reflective": {
+              "luminance": 0.0008,
+              "lab": [0.71, 0.78, 0.74]
+            }
+          },
+          "cycles": {
+            "frame": {
+              "luminance": 0.0086,
+              "lab": [7.76, -2.76, 3.41]
+            },
+            "figure": {
+              "luminance": 0.016,
+              "lab": [13.23, -1.26, 3.81]
+            },
+            "set": {
+              "luminance": 0.0054,
+              "lab": [4.83, -3.15, 2.6]
+            },
+            "reflective": {
+              "luminance": 0.0052,
+              "lab": [4.74, 0.82, -0.65]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rim-steam-metal",
+      "version": "1.1.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S08",
+      "covers": ["rim", "smoke-steam", "metal", "deep-atmosphere"],
+      "renderers": ["threejs", "cycles"],
+      "kind": "lookref",
+      "configHash": "7252e3b3a8237faf",
+      "limitations": ["Steam veil: Three.js has no in-scattering unless opted in; with it the veil is too strong under authored falloff (docs/ATMOSPHERE.md)."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-06",
+          "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        }
+      ],
+      "reference": {
+        "run": "20261206-210449",
+        "quality": "preview",
+        "commit": "8c31f03",
+        "image": "docs/reference-scenes/reference-library.jpg",
+        "metrics": {
+          "threejs": {
+            "frame": {
+              "luminance": 0.0178,
+              "lab": [14.29, 0.26, -2.47]
+            },
+            "figure": {
+              "luminance": 0.0192,
+              "lab": [15.04, 0.37, -2.59]
+            },
+            "set": {
+              "luminance": 0.0172,
+              "lab": [13.97, 0.22, -2.42]
+            },
+            "reflective": {
+              "luminance": 0.021,
+              "lab": [16.02, -0.07, -3.43]
+            }
+          },
+          "cycles": {
+            "frame": {
+              "luminance": 0.0383,
+              "lab": [23.1, 0.33, -3.01]
+            },
+            "figure": {
+              "luminance": 0.0314,
+              "lab": [20.58, 0.28, -3.52]
+            },
+            "set": {
+              "luminance": 0.0411,
+              "lab": [24.04, 0.34, -2.84]
+            },
+            "reflective": {
+              "luminance": 0.0273,
+              "lab": [18.92, 0.12, -3.93]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "direct-indirect",
+      "version": "1.1.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S09",
+      "covers": ["high-contrast", "indirect-light", "dark"],
+      "renderers": ["threejs", "cycles"],
+      "kind": "lookref",
+      "configHash": "980e310a37d17cbc",
+      "limitations": ["Three.js computes no bounce light; the difference to Cycles is the subject of this scene."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-06",
+          "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        }
+      ],
+      "reference": {
+        "run": "20261206-210449",
+        "quality": "preview",
+        "commit": "8c31f03",
+        "image": "docs/reference-scenes/reference-library.jpg",
+        "metrics": {
+          "threejs": {
+            "frame": {
+              "luminance": 0.0558,
+              "lab": [28.32, 0.23, 1.17]
+            },
+            "figure": {
+              "luminance": 0.0952,
+              "lab": [36.96, 0.27, 1.39]
+            },
+            "set": {
+              "luminance": 0.0009,
+              "lab": [0.81, 0, 0.13]
+            },
+            "reflective": {
+              "luminance": 0.0009,
+              "lab": [0.79, -0.01, 0.12]
+            }
+          },
+          "cycles": {
+            "frame": {
+              "luminance": 0.0509,
+              "lab": [26.98, 0.12, 0.94]
+            },
+            "figure": {
+              "luminance": 0.0865,
+              "lab": [35.3, 0.15, 1.12]
+            },
+            "set": {
+              "luminance": 0.0013,
+              "lab": [1.14, -0.02, 0.11]
+            },
+            "reflective": {
+              "luminance": 0.002,
+              "lab": [1.83, 0.03, 0.25]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "exterior-grade",
+      "version": "1.1.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S10",
+      "covers": ["deep-atmosphere"],
+      "renderers": ["threejs", "cycles"],
+      "kind": "lookref",
+      "configHash": "e65b1561604d5c6f",
+      "limitations": ["The sky dome is not exported to Cycles (most of the set gap).", "Day exterior: its atmosphere is the aerial perspective over distance, not a dense medium."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-06",
+          "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        }
+      ],
+      "reference": {
+        "run": "20261206-210449",
+        "quality": "preview",
+        "commit": "8c31f03",
+        "image": "docs/reference-scenes/reference-library.jpg",
+        "metrics": {
+          "threejs": {
+            "frame": {
+              "luminance": 0.0869,
+              "lab": [35.38, -0.13, -5]
+            },
+            "figure": {
+              "luminance": 0.0749,
+              "lab": [32.9, -0.49, -5.69]
+            },
+            "set": {
+              "luminance": 0.1242,
+              "lab": [41.88, 0.66, -3.49]
+            },
+            "reflective": {
+              "luminance": 0.028,
+              "lab": [19.21, -1.45, -6.72]
+            }
+          },
+          "cycles": {
+            "frame": {
+              "luminance": 0.1166,
+              "lab": [40.68, -0.04, -4.72]
+            },
+            "figure": {
+              "luminance": 0.0827,
+              "lab": [34.53, 0, -5]
+            },
+            "set": {
+              "luminance": 0.2224,
+              "lab": [54.28, -0.11, -4.56]
+            },
+            "reflective": {
+              "luminance": 0.0225,
+              "lab": [16.76, -1.05, -5.37]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "industrial",
+      "version": "1.1.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S11",
+      "covers": ["industrial", "dark"],
+      "renderers": ["threejs", "cycles"],
+      "kind": "lookref",
+      "configHash": "e3f37a951279640d",
+      "limitations": ["No industrial set exists: the corridor plant room with the industrial-dust look stands in for one."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-06",
+          "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        }
+      ],
+      "reference": {
+        "run": "20261206-210449",
+        "quality": "preview",
+        "commit": "8c31f03",
+        "image": "docs/reference-scenes/reference-library.jpg",
+        "metrics": {
+          "threejs": {
+            "frame": {
+              "luminance": 0.0422,
+              "lab": [24.39, 3.52, 8.44]
+            },
+            "figure": {
+              "luminance": 0.1101,
+              "lab": [39.59, 4.4, 7.58]
+            },
+            "set": {
+              "luminance": 0.0377,
+              "lab": [22.9, 3.46, 8.71]
+            },
+            "reflective": {
+              "luminance": 0.1188,
+              "lab": [41.03, 4.86, 14.21]
+            }
+          },
+          "cycles": {
+            "frame": {
+              "luminance": 0.0237,
+              "lab": [17.31, 0.44, 2.58]
+            },
+            "figure": {
+              "luminance": 0.0521,
+              "lab": [27.32, -0.11, -1.19]
+            },
+            "set": {
+              "luminance": 0.0218,
+              "lab": [16.4, 0.51, 3.09]
+            },
+            "reflective": {
+              "luminance": 0.07,
+              "lab": [31.81, 3.02, 10.17]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "night-exterior",
+      "version": "1.1.0",
+      "testbed": "testbed-cinematic-reference",
+      "shot": "S12",
+      "covers": ["night", "deep-atmosphere"],
+      "renderers": ["threejs", "cycles"],
+      "kind": "lookref",
+      "configHash": "906a023ed2687a32",
+      "limitations": [
+        "Rain is a Three.js particle effect; Cycles does not draw it.",
+        "Part 4 reference: the figure is lit from the front in Three.js and reads as a silhouette in Cycles (front fill differs); recorded, not tuned"
+      ],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-06",
+          "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        }
+      ],
+      "reference": {
+        "run": "20261206-210449",
+        "quality": "preview",
+        "commit": "8c31f03",
+        "image": "docs/reference-scenes/reference-library.jpg",
+        "metrics": {
+          "threejs": {
+            "frame": {
+              "luminance": 0.0273,
+              "lab": [18.94, 6.74, 16.81]
+            },
+            "figure": {
+              "luminance": 0.0537,
+              "lab": [27.76, 4.41, 15.57]
+            },
+            "set": {
+              "luminance": 0.0252,
+              "lab": [18.02, 7.09, 17.19]
+            },
+            "reflective": {
+              "luminance": 0.0021,
+              "lab": [1.86, 1.34, 1.74]
+            }
+          },
+          "cycles": {
+            "frame": {
+              "luminance": 0.0447,
+              "lab": [25.18, 8.51, 15.63]
+            },
+            "figure": {
+              "luminance": 0.0151,
+              "lab": [12.66, 2.75, 5.96]
+            },
+            "set": {
+              "luminance": 0.0471,
+              "lab": [25.89, 8.77, 16.11]
+            },
+            "reflective": {
+              "luminance": 0.0043,
+              "lab": [3.92, 3.39, 3.94]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "temporal-walk",
+      "version": "1.0.0",
+      "testbed": "testbed-temporal-reference",
+      "shot": "S01",
+      "covers": ["moving-subject", "moving-camera", "lab", "character"],
+      "renderers": ["cycles"],
+      "kind": "temporal",
+      "configHash": "95a9a7ef933616a8",
+      "limitations": ["Reference is a 6-frame window at 1/4 resolution (docs/TEMPORAL_QUALITY.md)."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ],
+      "reference": {
+        "run": "output/_bench/temporal/20261206-120502",
+        "quality": "cycles 1/4 size (270x480), 6 frames; reference 128 samples denoised, animated seed",
+        "commit": "79cacbb",
+        "image": "docs/reference-scenes/temporal-reference.jpg"
+      }
+    },
+    {
+      "id": "temporal-steam-orbit",
+      "version": "1.0.0",
+      "testbed": "testbed-temporal-reference",
+      "shot": "S02",
+      "covers": ["moving-camera", "smoke-steam", "rim", "deep-atmosphere"],
+      "renderers": ["cycles"],
+      "kind": "temporal",
+      "configHash": "72b5605cc66b1e29",
+      "limitations": ["Reference is a 6-frame window at 1/4 resolution."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ],
+      "reference": {
+        "run": "output/_bench/temporal/20261206-120502",
+        "quality": "cycles 1/4 size (270x480), 6 frames; reference 128 samples denoised, animated seed",
+        "commit": "79cacbb",
+        "image": "docs/reference-scenes/temporal-reference.jpg"
+      }
+    },
+    {
+      "id": "temporal-closeup-push",
+      "version": "1.0.0",
+      "testbed": "testbed-temporal-reference",
+      "shot": "S03",
+      "covers": ["moving-camera", "material-closeup"],
+      "renderers": ["cycles"],
+      "kind": "temporal",
+      "configHash": "07165077275756c7",
+      "limitations": ["Reference is a 6-frame window at 1/4 resolution."],
+      "history": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-06",
+          "change": "Library created (Part 4) from the cinematic and temporal reference testbeds."
+        }
+      ],
+      "reference": {
+        "run": "output/_bench/temporal/20261206-120502",
+        "quality": "cycles 1/4 size (270x480), 6 frames; reference 128 samples denoised, animated seed",
+        "commit": "79cacbb",
+        "image": "docs/reference-scenes/temporal-reference.jpg"
+      }
+    }
+  ]
+}

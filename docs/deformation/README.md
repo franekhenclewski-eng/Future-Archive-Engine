@@ -1,0 +1,114 @@
+# Deformation engine documentation (Stage III Parts III–V)
+
+Stage III Part III added an opt-in character deformation engine (`src/engines/deformation/`): Blender-compatible
+skinning on CPU, a versioned corrective stack with diagnostics, a TypeScript mirror of the C10 measures, fingerprints,
+a result store and an output contract. Its primary target was C10, the generator's deformation gate.
+
+**Status in one paragraph.** The engine is disabled by default and no production stage, approved project, ARCHIVE
+001–003 or character-generation workflow calls it. Production skinning is unchanged (Blender generator:
+preserve-volume DQS; Three.js: LBS by default; DQS was not enabled anywhere). C10 is unchanged (measure, rule,
+thresholds, poses, references). With the engine's positions, C10 passes on the three e2e bodies in Blender's own
+measure (18, 20, 18 → 24 of 24) and on 14 of 16 bodies in the mirror (326 → 382 of 384 checks; nothing that passed
+before fails). The generator's own C10 verdict is unchanged, because no production path uses those positions yet
+(Part VI). The Part II gate with the corrected body keeps C5 at 89 of 91 with the same two failures, both unresolved;
+one of them (e2e-02 `sit` layer) got worse in degree. The correction is repeatable but not continuous in the pose: it
+can jump by up to 22 mm between nearby poses ([TEMPORAL.md](TEMPORAL.md)). Part III is not complete by its own
+acceptance criteria. Stage 2, C5, C7, C10, C11 and C15 are not accepted.
+
+**Part IV in one paragraph.** Engine 0.2.0, still disabled by default. The default correctives were rewritten without
+yes-or-no decisions (`tension-relax` and `skin-contact` 2.0.0, [ADR-026](adr/ADR-026-continuous-correctives.md)): the
+largest change per frame falls from 21.98 to 9.95 mm on the same 12 sequences and no sub-step carries a frame's change
+([TEMPORAL.md §8](TEMPORAL.md)); **but on the motion engine's tracks the correction changes far faster than the
+skin** (up to 25.9 mm per frame while walking, far above the skin's motion at 1/256 of a frame; H1 remains FAIL for
+animation, [TEMPORAL.md §8.9](TEMPORAL.md); Part V found it continuous there, with a gain up to 35 × the skin's motion
+from the iterated pair search, §9.1), at a cost of 3 C10 checks (379 of 384 in the mirror; 1.0.0 382) and, in Blender's
+authoritative measure, one: e2e-03 `P0` by one finger pair (71 of 72; Part III 72). Pairs inside one hand are no
+longer corrected. Part II gate: C5 90 of 91, e2e-02 `sit` layer 2.42 % still failing, e2e-03 `reach` now
+passing ([PART2_INTEGRATION.md](PART2_INTEGRATION.md)). A joint-volume corrective is opt-in, not default, because it
+breaks C10 checks in `overhead` ([ADR-027](adr/ADR-027-joint-volume-and-support.md)). Rigs and bodies the correctives
+cannot run on are refused with the reason ([MORPHOLOGY.md](MORPHOLOGY.md) §5). The motion engine of Part IV is
+documented in [../motion/README.md](../motion/README.md).
+
+## Documents
+
+| document | what it holds |
+| --- | --- |
+| [AUDIT.md](AUDIT.md) | audit before code: rig, weights, how each renderer skins, how C10 is measured, what Part II reads, conventions, findings left unchanged |
+| [C10_DIAGNOSIS.md](C10_DIAGNOSIS.md) | every C10 failure traced to a cause, the result in Blender and in the mirror, what the result is and is not |
+| [SKINNING_BENCHMARK.md](SKINNING_BENCHMARK.md) | LBS, DQS, hybrid and per-part hybrid against Blender, with and without correctives; renders of corrected bodies |
+| [CORRECTIVES.md](CORRECTIVES.md) | the corrective stack: `tension-relax`, `skin-contact` (1.0.0 and 2.0.0), `joint-volume`, `pose-space`; guards, diagnostics, determinism, limitations, authoring |
+| [POSE_SPACE.md](POSE_SPACE.md) | the pose-space (RBF) experiment: training grid, results on poses it did not see, why it is not selected |
+| [MORPHOLOGY.md](MORPHOLOGY.md) | skin surface (geometry vs shader), the sixteen bodies, per-body results, supported range, what is detected, limitations |
+| [TEMPORAL.md](TEMPORAL.md) | frame-to-frame continuity of the corrections on interpolated and random sequences, sub-step jump probes, repeatability; Part III (H1 fails), the Part IV fix (§8), Part V's cause and `skin-contact` 3.0.0 (§9), Round A's H1 criterion, `skin-contact` 4.0.0 and `tension-relax` 3.0.0 (§10), Rounds C, F and G (§10.11–10.13: 4.1.0, 2.1.0, the head) |
+| [PART2_INTEGRATION.md](PART2_INTEGRATION.md) | the Part II regression gate with the corrected body: C5, G04–G13, the two remaining C5 failures one by one |
+| [PERFORMANCE.md](PERFORMANCE.md) | timing and memory per stage, per corrective and per mesh density |
+| [CACHE.md](CACHE.md) | fingerprints, the result store, when a stored run is reused, determinism and its limits |
+| [OUTPUT_CONTRACT.md](OUTPUT_CONTRACT.md) | `fae.deformation.output/1`, the rig export, and the renderer interoperability investigation |
+| [FEATURE_FLAGS.md](FEATURE_FLAGS.md) | run modes (`disabled` default, `preview`, `validation`, refused `production-opt-in`), flags, refusals, isolation |
+| [PART3_ACCEPTANCE_CHECKLIST.md](PART3_ACCEPTANCE_CHECKLIST.md) | the brief's acceptance groups A–L, each PASS, PARTIAL, FAIL, NOT VERIFIED or DEFERRED with evidence |
+| [adr/README.md](adr/README.md) | decision records ADR-015 to ADR-027 |
+| [../engines/deformation.md](../engines/deformation.md) | engine page: public interface, dependencies, configuration, tests, versioning and rollback |
+
+Measured data are in `docs/deformation/benchmarks/` (`c10.json`, `c10-diagnosis.json`, `skinning.json`,
+`part2-gate.json`, `part2-identity.json`, `temporal.json`, `temporal-jumps.json`, `temporal-pose-space.json`,
+`pose-space.json`, `pose-space-e2e-01.json`, `performance.json`; Part IV: `temporal-part4.json`,
+`temporal-jumps-part4.json`, `temporal-jumps-sub64-part4.json`, `c10-part4.json`, `part2-gate-part4.json`,
+`performance-part4.json`, `joint-volume-part4.json`, `feet-part4.json`, `motion-track-part4.json`; Part V:
+`motion-track-part5.json`, `motion-track-h1.json`). Each, except `c10.json`, was written by the command
+named in the document that quotes it, in one container (4 vCPU); none was edited by hand (`pose-space-e2e-01.json` was written to a
+scratch path and copied unchanged); `c10.json` was put together from the results of `measure` and `run` outside the
+CLI. Of the Part IV files, `c10-part4.json` was put together by a session script from the mirror (its `note` says how),
+`joint-volume-part4.json` is the `joints` output with per-pose finger patches dropped for size, and `feet-part4.json`
+was written by `npm run physics -- feet` ([PART2_INTEGRATION.md](PART2_INTEGRATION.md)); `motion-track-part4.json` was put
+together by a session script from per-body runs of the motion engine's reference track (its `note` says how;
+[TEMPORAL.md](TEMPORAL.md) §8.9). The contact sheet `corrected-bodies.jpg` illustrates the correction on five
+poses ([SKINNING_BENCHMARK.md](SKINNING_BENCHMARK.md) "Renders"); `corrected-bodies-part4.jpg` compares before, 1.0.0 and
+2.0.0 on six poses, and `motion-track-part4.jpg` shows the correction and its change per frame on six walking
+frames of e2e-02 (TEMPORAL §8.9, "Visual check").
+
+## Commands
+
+```bash
+npm run deformation -- export output/_characters/e2e-01-standard/9acf6acdc1760cbe
+```
+
+```bash
+npm run deformation -- run e2e-01-standard --mode validation
+```
+
+```bash
+npm run deformation -- measure e2e-01-standard
+```
+
+`export` and `measure` need Blender 5.0.1 (`scripts/setup-blender.sh`). The other commands (`bench`, `temporal`,
+`jumps`, `perf`, `psd`, `part2`, `diagnose`) are listed in [FEATURE_FLAGS.md](FEATURE_FLAGS.md) and in the header of
+`src/cli/deformation.ts`. Without `--mode` a run takes its mode from `FAE_DEFORMATION`, which is `disabled` by default:
+then nothing runs. `output/` does not survive the container, so a new container has to generate the characters and
+export their rigs again before any of these commands has input.
+
+## Where Part III stopped
+
+The brief's six classes, plus "Measured and failing"; details and evidence in [PART3_ACCEPTANCE_CHECKLIST.md](PART3_ACCEPTANCE_CHECKLIST.md).
+
+- **Implemented and tested:** CPU skinning (LBS, DQS, hybrid), with DQS matching Blender's to
+  float32 rounding (≤ 0.001 mm; LBS and the hybrids are not compared with a Blender counterpart); the C10 mirror; `tension-relax` and
+  `skin-contact` 1.0.0 with guards and diagnostics; run modes; fingerprints and result store; the output contract;
+  the C10 diagnosis command; the Part II injection gate.
+- **Implemented but experimental:** the default corrective stack itself (opt-in, not used by production); the
+  `pose-space` corrective (`--psd`).
+- **Benchmarked but not selected:** LBS, hybrid and per-part hybrid as the corrective base; pose-space correctives as
+  a replacement for the solvers; extending the relaxation to the shoulder.
+- **Prepared but not integrated:** the output contract for renderers (no renderer reads it); `production-opt-in`
+  mode (refused while `PRODUCTION_STAGES_USE_DEFORMATION` is false).
+- **Deferred:** renderer integration and delivery format (Part VI); muscle and soft-tissue simulation; facial
+  deformation; the brief's S3-6 to S3-9.
+- **Not verified:** cross-machine determinism; GPU or real-time cost; morphologies outside the sixteen bodies; rigs
+  with other bone names; foot anchoring re-run on the corrected body.
+- **Measured and failing:** temporal continuity of the default stack (H1, [TEMPORAL.md](TEMPORAL.md)); the fix is
+  handed to Part IV.
+
+*Part V benchmark files.* `motion-track-part5.json` and `motion-track-h1.json` were measured on the motion engine's
+tracks of their time; their e2e-02 and e2e-03 tracks (`5d8dcaa8…`, `4ca140fb…`) stopped at `grasp-choice`. Each file
+ends with a `currentCliTracks` record, appended by a session script in the Part V docs consolidation (its `note` says
+how), that names the track hashes the CLI produces at e5c6074 (e2e-01 unchanged; e2e-02 and e2e-03 now complete the
+cup scenario). Deformation results on the new e2e-02 and e2e-03 tracks are not measured.

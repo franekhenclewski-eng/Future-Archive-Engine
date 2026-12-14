@@ -1,0 +1,48 @@
+{
+  "schema": "1.1.0",
+  "identity": {
+    "id": "bench-07-senior-small-head",
+    "name": "bench-07-senior-small-head",
+    "version": "0.1.0"
+  },
+  "narrative": {
+    "role": "Body benchmark",
+    "occupation": "Anatomy benchmark",
+    "description": "Older adult (74) with a small head and a slight build: the age and head-size combination that exposed the eye-to-lid C4 case on e2e-03 (Part IV). Direct parameters."
+  },
+  "body": {
+    "height": 1.6,
+    "build": 0.35,
+    "muscularity": 0.3,
+    "frame": 0.35,
+    "skeletalForm": 0.2,
+    "age": 74,
+    "variation": {
+      "headSize": -0.8,
+      "handSize": -0.5
+    }
+  },
+  "head": {
+    "face": "visible",
+    "skin": {
+      "tone": "#d7b49a"
+    }
+  },
+  "wardrobe": [
+    {
+      "component": "outfit-civilian@1.0.0",
+      "colors": {
+        "primary": "#5d6670",
+        "secondary": "#3b4149",
+        "accent": "#9aa3ab",
+        "trousers": "#33373d",
+        "boots": "#1e2024"
+      }
+    }
+  ],
+  "equipment": [],
+  "generation": {
+    "seed": 107,
+    "generator": "1.1.0"
+  }
+}

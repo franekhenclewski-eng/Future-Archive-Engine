@@ -20,13 +20,21 @@ import { buildPlatform } from './environments/platform.js';
 import { buildArray } from './environments/array.js';
 import { propBuilders } from './props.js';
 import { addCharacter } from '../../character/runtime/character.js';
+import { loadIdentityModel, type PoseSnapshot, type SkinnedIdentity } from '../../character/runtime/skinned.js';
 import { createCameraRig, type CameraRigRuntime } from './camera.js';
 import { createPost, type PostChain } from './post.js';
 import { dofAperture, defaultFStop } from './optics.js';
 import { createEnvironmentProbe, type EnvironmentProbe } from './probe.js';
+import { inscatterOptions } from './inscatter.js';
 import { prng } from '../../../core/math.js';
+import { lookPost } from '../../../core/look/grade.js';
 import { POST_CONTROLS } from '../library/catalog.js';
 import { sampleFrame, exportSet, type DescribeState } from './describe.js';
+import type { FootSample } from '../../character/foot-contact.js';
+import type { GripSample } from '../../character/grip-measure.js';
+import { hideFromCamera } from './shadow-plate.js';
+import { renderMatte } from './matte.js';
+import { applyLook, toneMappingOf, type AppliedLook } from './look.js';
 
 const ENVIRONMENTS: Record<string, (ctx: BuildContext) => void> = {
   'lab-interior': buildLab,
@@ -42,6 +50,8 @@ const ENVIRONMENTS: Record<string, (ctx: BuildContext) => void> = {
 interface LoadedShot {
   probe: EnvironmentProbe | null;
   hemis: THREE.HemisphereLight[];
+  /** parity experiment: hemisphere lights and probe held at 0 */
+  noAmbient: boolean;
   focus: (() => number) | null;
   fStop: number;
   ctx: BuildContext;
@@ -49,6 +59,20 @@ interface LoadedShot {
   rig: CameraRigRuntime;
   post: PostChain;
   fps: number;
+  /** parity matte mode: the character root objects (runtime/matte.ts) */
+  matte: Set<THREE.Object3D> | null;
+  matteMode: 'characters' | 'reflective';
+  /** the shot's look (spec `look`), null without one */
+  look: AppliedLook | null;
+  /** exposure multiplier of the look's grade (2^exposureBias), 1 without one */
+  exposureBias: number;
+  /** per-light diagnostics: only this light group renders (experiment.solo) */
+  solo: string | null;
+  /** experiment: additive meshes and sprites hidden */
+  noAdditive: boolean;
+  /** diagnostics: physical falloff / no range cut-off on every point and spot light (LightingExperiment) */
+  decay2: boolean;
+  noCutoff: boolean;
 }
 
 let renderer: THREE.WebGLRenderer | null = null;
@@ -102,6 +126,7 @@ async function load(payload: RuntimeShot) {
   await ensureFonts();
   const { width, height, samples } = payload.quality;
   const r = ensureRenderer(width, height);
+  r.toneMapping = payload.experiment?.tone === 'neutral' ? THREE.NeutralToneMapping : (toneMappingOf(payload.look) ?? THREE.ACESFilmicToneMapping);
   if (current) {
     disposeScene(current.ctx.scene);
     current.ctx.materials.dispose();
@@ -129,14 +154,42 @@ async function load(payload: RuntimeShot) {
     ctx.scene.add(obj);
   }
   for (const c of shot.characters) {
+    const url = payload.models?.[c.cast];
+    if (url && !ctx.models.has(c.cast)) ctx.models.set(c.cast, await loadIdentityModel(url));
+  }
+  const beforeCharacters = new Set(ctx.scene.children);
+  for (const c of shot.characters) {
     ctx.controls.define(`${c.cast}.flashlight`, 1);
     addCharacter(ctx, c);
   }
+  if (payload.post === 'shadow-plate') hideFromCamera(ctx.scene, beforeCharacters);
+  const matte = payload.post === 'matte' ? new Set(ctx.scene.children.filter((o) => !beforeCharacters.has(o))) : null;
   const duration = shot.duration;
   const rig = createCameraRig(ctx, shot.camera, width / height, duration);
   ctx.scene.add(rig.camera);
-  const post = createPost(r, width, height, samples, ctx.scene, rig.camera, { ao: payload.quality.ao, dof: payload.quality.dof });
-  const probe = payload.quality.envMap ? createEnvironmentProbe(r, ctx) : null;
+  let look: AppliedLook | null = null;
+  const lk = payload.look;
+  if (lk) {
+    // the rig is placed from the camera at the start of the shot (updaters are pure functions of time)
+    ctx.controls.evaluate(0);
+    ctx.scene.updateMatrixWorld(true);
+    for (const u of ctx.updaters) u(0, ctx);
+    ctx.scene.updateMatrixWorld(true);
+    rig.update(0);
+    look = applyLook(ctx, lk, rig.camera.getWorldPosition(new THREE.Vector3()));
+  }
+  const lens = lk?.camera;
+  const gradeSpec = lookPost(lk);
+  const post = createPost(r, width, height, samples, ctx.scene, rig.camera, {
+    ao: payload.quality.ao,
+    dof: payload.quality.dof,
+    raw: payload.post === 'raw' || payload.post === 'shadow-plate' || payload.post === 'matte',
+    ungraded: payload.post === 'ungraded',
+    ...(gradeSpec ? { grade: gradeSpec } : {}),
+    ...inscatterOptions(lk, payload.experiment?.inscatter),
+    ...(lk?.bloomClamp ? { bloomCeiling: lk.bloomClamp.ceiling } : {}),
+  });
+  const probe = payload.quality.envMap ? createEnvironmentProbe(r, ctx, lk?.probeCap ?? 'occluded') : null;
   const lights: THREE.Light[] = [];
   const hemis: THREE.HemisphereLight[] = [];
   ctx.scene.traverse((o) => {
@@ -155,8 +208,30 @@ async function load(payload: RuntimeShot) {
       return rig.camera.position.distanceTo(p);
     };
   }
-  const fStop = cam.fStop ?? defaultFStop(cam.size);
-  current = { ctx, rig, post, fps: payload.fps, lights, probe, hemis, focus, fStop };
+  // a camera profile's sensor: the spec lens is a full-frame (36 mm vertical) equivalent, so a smaller sensor at the
+  // same field of view has a shorter real focal length and deeper focus — expressed as the equivalent f-stop
+  const fStop = (cam.fStop ?? lens?.fStop ?? defaultFStop(cam.size)) * (lens ? 36 / Math.max(...lens.sensor) : 1);
+  const exposureBias = 2 ** (lk?.grade?.exposureBias ?? 0);
+  current = {
+    ctx,
+    rig,
+    post,
+    fps: payload.fps,
+    lights,
+    probe,
+    hemis,
+    noAmbient: !!payload.experiment?.noAmbient,
+    focus,
+    fStop,
+    matte,
+    matteMode: payload.experiment?.matte === 'reflective' ? 'reflective' : 'characters',
+    look,
+    exposureBias,
+    solo: payload.experiment?.solo ?? null,
+    noAdditive: !!payload.experiment?.noAdditive,
+    decay2: !!payload.experiment?.decay2,
+    noCutoff: !!payload.experiment?.noCutoff,
+  };
   // evaluate once so shaders compile with real light counts
   step(0);
   r.compile(ctx.scene, rig.camera);
@@ -190,12 +265,35 @@ function step(t: number) {
   // characters/props first (camera may target them), then camera
   ctx.scene.updateMatrixWorld(true);
   for (const u of ctx.updaters) u(t, ctx);
+  current.look?.update(t);
+  if (current.noAmbient) for (const h of current.hemis) h.intensity = 0;
+  if (current.noAdditive)
+    current.ctx.scene.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite) && mat && (Array.isArray(mat) ? mat : [mat]).some((m) => m.blending === THREE.AdditiveBlending)) o.visible = false;
+    });
+  if (current.decay2 || current.noCutoff)
+    for (const l of current.lights) {
+      const p = l as THREE.PointLight | THREE.SpotLight;
+      if (!(p as THREE.PointLight).isPointLight && !(p as THREE.SpotLight).isSpotLight) continue;
+      if (current.decay2) p.decay = 2;
+      if (current.noCutoff) p.distance = 0;
+    }
+  if (current.solo !== null) {
+    const solo = current.solo;
+    for (const l of current.lights) if ((l.userData.lightGroup ?? 'set') !== solo) l.intensity = 0;
+    if (solo !== 'ambient') for (const h of current.hemis) h.intensity = 0;
+  }
   // Lights at zero intensity are removed from shading and shadow passes (big win on CPU rendering).
   for (const l of current.lights) l.visible = l.intensity > 1e-3;
   ctx.scene.updateMatrixWorld(true);
   rig.update(t);
   // image-based light follows the set's ambient level (hemisphere lights are driven by each set's controls)
-  if (current.probe) current.probe.setLevel(current.hemis.reduce((a, h) => a + h.intensity, 0));
+  if (current.probe)
+    current.probe.setLevel(
+      current.hemis.reduce((a, h) => a + h.intensity, 0),
+      current.look?.occlusion ?? 1,
+    );
   if (current.focus) current.post.setFocus(current.focus(), dofAperture(ctx.shot.camera.lens, current.fStop, current.focus()));
 }
 
@@ -204,7 +302,11 @@ function render(frame: number): string {
   const t = frame / current.fps;
   step(t);
   const c = current.ctx.controls;
-  renderer.toneMappingExposure = current.ctx.shot.lighting.exposure * c.get('post.exposure', 1);
+  renderer.toneMappingExposure = current.ctx.shot.lighting.exposure * c.get('post.exposure', 1) * current.exposureBias;
+  if (current.matte) {
+    renderMatte(renderer, current.ctx.scene, current.rig.camera, current.matte, current.matteMode);
+    return renderer.domElement.toDataURL('image/png');
+  }
   current.post.render(frame, { flash: c.get('post.flash'), glitch: c.get('post.glitch'), fade: c.get('post.fade') });
   return renderer.domElement.toDataURL('image/png');
 }
@@ -296,7 +398,8 @@ function describeState(): DescribeState {
     hemis: c.hemis,
     focus: c.focus,
     fStop: c.fStop,
-    exposure: c.ctx.shot.lighting.exposure * c.ctx.controls.get('post.exposure', 1),
+    exposure: c.ctx.shot.lighting.exposure * c.ctx.controls.get('post.exposure', 1) * c.exposureBias,
+    ...(c.probe ? { ambientProbe: () => c.probe!.ambient() } : {}),
   };
 }
 
@@ -305,6 +408,68 @@ function sample(frame: number) {
   if (!current) throw new Error('No shot loaded');
   step(frame / current.fps);
   return sampleFrame(describeState(), frame);
+}
+
+/** Pose of every shared identity model at frame `frame` (cast → bone matrices), for drawing the same pose elsewhere. */
+function poses(frame: number): Record<string, PoseSnapshot> {
+  if (!current) throw new Error('No shot loaded');
+  step(frame / current.fps);
+  const out: Record<string, PoseSnapshot> = {};
+  current.ctx.scene.traverse((o) => {
+    const sk = o.userData?.skinned as SkinnedIdentity | undefined;
+    if (sk && typeof o.userData.cast === 'string') out[o.userData.cast] = sk.snapshot();
+  });
+  return out;
+}
+
+/**
+ * Ankle and toe world positions of every character at each of `frames` (procedural rig joints, which also drive the
+ * shared identity model), with the root (ground point) — for the foot-contact measurement (src/cli/foot-contact.ts).
+ */
+function feet(frames: number[]): Record<string, FootSample[]> {
+  if (!current) throw new Error('No shot loaded');
+  const out: Record<string, FootSample[]> = {};
+  const v = new THREE.Vector3();
+  const xyz = (o: THREE.Object3D | undefined): [number, number, number] => {
+    if (!o) throw new Error('character joint missing');
+    o.getWorldPosition(v);
+    return [v.x, v.y, v.z];
+  };
+  for (const f of frames) {
+    step(f / current.fps);
+    current.ctx.scene.traverse((o) => {
+      if (typeof o.userData?.cast !== 'string' || !o.name.startsWith('character:')) return;
+      (out[o.userData.cast] ??= []).push({
+        frame: f,
+        root: xyz(o),
+        heading: o.rotation.y,
+        L: { ankle: xyz(o.getObjectByName('ankleL')), toe: xyz(o.getObjectByName('toeL')) },
+        R: { ankle: xyz(o.getObjectByName('ankleR')), toe: xyz(o.getObjectByName('toeR')) },
+        ...(o.userData.contact ? { expect: { ...o.userData.contact } } : {}),
+      });
+    });
+  }
+  return out;
+}
+
+/**
+ * Tablet grip measurement of every character holding a tablet or clipboard at each of `frames`: contacts of the drawn
+ * hand with the board, elbow flexion, screen orientation (character/runtime/grip-fit.ts; src/cli/grip.ts). `fit` is
+ * the build-time fit result when the spec names a grip.
+ */
+function grip(frames: number[]): Record<string, { fit?: unknown; samples: GripSample[] }> {
+  if (!current) throw new Error('No shot loaded');
+  const out: Record<string, { fit?: unknown; samples: GripSample[] }> = {};
+  for (const f of frames) {
+    step(f / current.fps);
+    current.ctx.scene.traverse((o) => {
+      const probe = o.userData?.gripProbe as ((frame: number) => GripSample) | undefined;
+      if (typeof o.userData?.cast !== 'string' || !probe) return;
+      o.updateMatrixWorld(true);
+      (out[o.userData.cast] ??= { fit: o.userData.gripFit, samples: [] }).samples.push(probe(f));
+    });
+  }
+  return out;
 }
 
 /** GLB (base64) of the static set at frame `frame`, without characters, lights or cameras. */
@@ -322,10 +487,13 @@ declare global {
       inspect: typeof inspect;
       sample: typeof sample;
       exportSet: typeof exportSetAt;
+      poses: typeof poses;
+      feet: typeof feet;
+      grip: typeof grip;
       errors: () => string[];
       ready: boolean;
     };
   }
 }
 
-window.FAE = { load, render, inspect, sample, exportSet: exportSetAt, errors: () => [...errors], ready: true };
+window.FAE = { load, render, inspect, sample, exportSet: exportSetAt, poses, feet, grip, errors: () => [...errors], ready: true };

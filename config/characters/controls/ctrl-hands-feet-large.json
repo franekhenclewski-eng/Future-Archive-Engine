@@ -1,0 +1,50 @@
+{
+  "schema": "1.1.0",
+  "identity": {
+    "id": "ctrl-hands-feet-large",
+    "name": "ctrl-hands-feet-large",
+    "version": "0.1.0"
+  },
+  "narrative": {
+    "role": "Control demonstration",
+    "occupation": "Anatomy benchmark",
+    "description": "bench-03 with large hands and feet, long thick fingers (hands and feet controls, \u00a78)."
+  },
+  "body": {
+    "height": 1.7,
+    "build": 0.5,
+    "muscularity": 0.5,
+    "frame": 0.5,
+    "skeletalForm": 0.5,
+    "age": 40,
+    "variation": {
+      "handSize": 2,
+      "footSize": 2,
+      "fingerLength": 2,
+      "fingerThickness": 1.5
+    }
+  },
+  "head": {
+    "face": "visible",
+    "skin": {
+      "tone": "#a97c5f"
+    }
+  },
+  "wardrobe": [
+    {
+      "component": "outfit-civilian@1.0.0",
+      "colors": {
+        "primary": "#5d6670",
+        "secondary": "#3b4149",
+        "accent": "#9aa3ab",
+        "trousers": "#33373d",
+        "boots": "#1e2024"
+      }
+    }
+  ],
+  "equipment": [],
+  "generation": {
+    "seed": 103,
+    "generator": "1.1.0"
+  }
+}

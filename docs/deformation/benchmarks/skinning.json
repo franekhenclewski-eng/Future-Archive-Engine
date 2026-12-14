@@ -1,0 +1,3484 @@
+[
+ {
+  "id": "e2e-01-standard",
+  "vertices": 13380,
+  "maxInfluences": 9,
+  "reference": "reference body, Blender DQS (production C10 reference)",
+  "rows": [
+   {
+    "variant": "linear",
+    "config": {
+     "skinning": "linear",
+     "correctives": []
+    },
+    "c10Pass": 15,
+    "maxSkinnedVsBlenderDqsMm": 51.904,
+    "skinningMsPerPose": 7.8,
+    "correctivesMsPerPose": 0,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.6269
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 16,
+      "newIntersections": 398,
+      "edgeMin": 0.2572,
+      "edgeMax": 3.0671,
+      "volumeChange": -0.0043,
+      "jointVolumeChange": {
+       "shoulder.L": 0.027,
+       "shoulder.R": 0.027,
+       "elbow.L": 0.0488,
+       "elbow.R": 0.0488,
+       "wrist.L": 0.0389,
+       "wrist.R": 0.0389,
+       "spine": 0.0533,
+       "hip.L": -0.0333,
+       "hip.R": -0.0333,
+       "knee.L": 0.0127,
+       "knee.R": 0.0127,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 277,
+      "edgeMin": 0.1929,
+      "edgeMax": 2.0327,
+      "volumeChange": -0.0029,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0335,
+       "shoulder.R": 0.0328,
+       "elbow.L": 0.0465,
+       "elbow.R": 0.0465,
+       "wrist.L": 0.0093,
+       "wrist.R": 0.0148,
+       "spine": 0.045,
+       "hip.L": -0.0121,
+       "hip.R": 0.0056,
+       "knee.L": 0.0005,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 272,
+      "edgeMin": 0.1929,
+      "edgeMax": 2.635,
+      "volumeChange": -0.0082,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0409,
+       "shoulder.R": -0.0321,
+       "elbow.L": 0.0467,
+       "elbow.R": 0.0495,
+       "wrist.L": 0.0093,
+       "wrist.R": 0.0148,
+       "spine": 0.048,
+       "hip.L": -0.0277,
+       "hip.R": -0.0518,
+       "knee.L": 0.0085,
+       "knee.R": 0.0045,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "sit": {
+      "foldedFaces": 16,
+      "newIntersections": 408,
+      "edgeMin": 0.1929,
+      "edgeMax": 5.403,
+      "volumeChange": -0.0445,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0332,
+       "shoulder.R": 0.0332,
+       "elbow.L": 0.0465,
+       "elbow.R": 0.0465,
+       "wrist.L": 0.0093,
+       "wrist.R": 0.0148,
+       "spine": 0.0431,
+       "hip.L": -0.1815,
+       "hip.R": -0.1813,
+       "knee.L": -0.0328,
+       "knee.R": -0.0328,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "inter"
+      ]
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 225,
+      "edgeMin": 0.2425,
+      "edgeMax": 2.5669,
+      "volumeChange": -0.0141,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0332,
+       "shoulder.R": -0.5017,
+       "elbow.L": 0.0465,
+       "elbow.R": 0.082,
+       "wrist.L": 0.0093,
+       "wrist.R": 0,
+       "spine": 0.0254,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "overhead": {
+      "foldedFaces": 19,
+      "newIntersections": 229,
+      "edgeMin": 0.1303,
+      "edgeMax": 4.5187,
+      "volumeChange": -0.0066,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0332,
+       "shoulder.R": -0.6269,
+       "elbow.L": 0.0465,
+       "elbow.R": 0.1597,
+       "wrist.L": 0.0093,
+       "wrist.R": 0,
+       "spine": 0.049,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "inter",
+       "eMin"
+      ]
+     }
+    }
+   },
+   {
+    "variant": "dual-quaternion",
+    "config": {
+     "skinning": "dual-quaternion",
+     "correctives": []
+    },
+    "c10Pass": 18,
+    "maxSkinnedVsBlenderDqsMm": 0.001,
+    "skinningMsPerPose": 5.5,
+    "correctivesMsPerPose": 0,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.3467
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 22,
+      "newIntersections": 386,
+      "edgeMin": 0.1767,
+      "edgeMax": 3.0346,
+      "volumeChange": 0.0014,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0861,
+       "shoulder.R": 0.0861,
+       "elbow.L": 0.0635,
+       "elbow.R": 0.0635,
+       "wrist.L": 0.0476,
+       "wrist.R": 0.0476,
+       "spine": 0.0477,
+       "hip.L": -0.015,
+       "hip.R": -0.015,
+       "knee.L": 0.011,
+       "knee.R": 0.011,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "stand": {
+      "foldedFaces": 3,
+      "newIntersections": 271,
+      "edgeMin": 0.2099,
+      "edgeMax": 2.0764,
+      "volumeChange": -0.0009,
+      "jointVolumeChange": {
+       "shoulder.L": 0.088,
+       "shoulder.R": 0.0872,
+       "elbow.L": 0.0503,
+       "elbow.R": 0.0503,
+       "wrist.L": 0.0091,
+       "wrist.R": 0.0145,
+       "spine": 0.0412,
+       "hip.L": -0.0106,
+       "hip.R": 0.0058,
+       "knee.L": 0.0012,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "walk": {
+      "foldedFaces": 3,
+      "newIntersections": 267,
+      "edgeMin": 0.2099,
+      "edgeMax": 2.7383,
+      "volumeChange": -0.0003,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1148,
+       "shoulder.R": 0.0432,
+       "elbow.L": 0.0491,
+       "elbow.R": 0.0538,
+       "wrist.L": 0.0091,
+       "wrist.R": 0.0145,
+       "spine": 0.0416,
+       "hip.L": -0.015,
+       "hip.R": -0.0159,
+       "knee.L": 0.0083,
+       "knee.R": 0.006,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "sit": {
+      "foldedFaces": 11,
+      "newIntersections": 335,
+      "edgeMin": 0.1765,
+      "edgeMax": 5.9219,
+      "volumeChange": -0.0156,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0877,
+       "shoulder.R": 0.0877,
+       "elbow.L": 0.0503,
+       "elbow.R": 0.0503,
+       "wrist.L": 0.0091,
+       "wrist.R": 0.0145,
+       "spine": 0.0217,
+       "hip.L": -0.0252,
+       "hip.R": -0.0249,
+       "knee.L": -0.0056,
+       "knee.R": -0.0056,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "inter"
+      ]
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 223,
+      "edgeMin": 0.2099,
+      "edgeMax": 2.8907,
+      "volumeChange": -0.0001,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0877,
+       "shoulder.R": -0.1883,
+       "elbow.L": 0.0503,
+       "elbow.R": 0.0613,
+       "wrist.L": 0.0091,
+       "wrist.R": 0,
+       "spine": 0.0106,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "overhead": {
+      "foldedFaces": 8,
+      "newIntersections": 221,
+      "edgeMin": 0.2099,
+      "edgeMax": 4.9197,
+      "volumeChange": 0.0035,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0877,
+       "shoulder.R": -0.3467,
+       "elbow.L": 0.0503,
+       "elbow.R": 0.0973,
+       "wrist.L": 0.0091,
+       "wrist.R": 0,
+       "spine": 0.0139,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     }
+    }
+   },
+   {
+    "variant": "hybrid-0.5",
+    "config": {
+     "skinning": "hybrid",
+     "hybridDefault": 0.5,
+     "correctives": []
+    },
+    "c10Pass": 15,
+    "maxSkinnedVsBlenderDqsMm": 25.952,
+    "skinningMsPerPose": 7,
+    "correctivesMsPerPose": 0,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.5125
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 22,
+      "newIntersections": 400,
+      "edgeMin": 0.2301,
+      "edgeMax": 3.0419,
+      "volumeChange": -0.0015,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0563,
+       "shoulder.R": 0.0563,
+       "elbow.L": 0.056,
+       "elbow.R": 0.056,
+       "wrist.L": 0.0431,
+       "wrist.R": 0.0431,
+       "spine": 0.0505,
+       "hip.L": -0.0242,
+       "hip.R": -0.0242,
+       "knee.L": 0.0118,
+       "knee.R": 0.0118,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "stand": {
+      "foldedFaces": 3,
+      "newIntersections": 277,
+      "edgeMin": 0.2025,
+      "edgeMax": 2.0538,
+      "volumeChange": -0.0019,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0605,
+       "shoulder.R": 0.0598,
+       "elbow.L": 0.0483,
+       "elbow.R": 0.0483,
+       "wrist.L": 0.0092,
+       "wrist.R": 0.0147,
+       "spine": 0.0431,
+       "hip.L": -0.0114,
+       "hip.R": 0.0057,
+       "knee.L": 0.0008,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "walk": {
+      "foldedFaces": 3,
+      "newIntersections": 269,
+      "edgeMin": 0.2025,
+      "edgeMax": 2.6826,
+      "volumeChange": -0.0042,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0775,
+       "shoulder.R": 0.0052,
+       "elbow.L": 0.0479,
+       "elbow.R": 0.0516,
+       "wrist.L": 0.0092,
+       "wrist.R": 0.0147,
+       "spine": 0.0448,
+       "hip.L": -0.0214,
+       "hip.R": -0.0339,
+       "knee.L": 0.0084,
+       "knee.R": 0.0052,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "sit": {
+      "foldedFaces": 13,
+      "newIntersections": 351,
+      "edgeMin": 0.1817,
+      "edgeMax": 5.6033,
+      "volumeChange": -0.0305,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0602,
+       "shoulder.R": 0.0602,
+       "elbow.L": 0.0483,
+       "elbow.R": 0.0483,
+       "wrist.L": 0.0092,
+       "wrist.R": 0.0147,
+       "spine": 0.0325,
+       "hip.L": -0.1057,
+       "hip.R": -0.1054,
+       "knee.L": -0.0202,
+       "knee.R": -0.0202,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "inter"
+      ]
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 225,
+      "edgeMin": 0.2262,
+      "edgeMax": 2.723,
+      "volumeChange": -0.0074,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0602,
+       "shoulder.R": -0.357,
+       "elbow.L": 0.0483,
+       "elbow.R": 0.0716,
+       "wrist.L": 0.0092,
+       "wrist.R": 0,
+       "spine": 0.0187,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "overhead": {
+      "foldedFaces": 10,
+      "newIntersections": 225,
+      "edgeMin": 0.1679,
+      "edgeMax": 4.5151,
+      "volumeChange": -0.0021,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0602,
+       "shoulder.R": -0.5125,
+       "elbow.L": 0.0483,
+       "elbow.R": 0.1259,
+       "wrist.L": 0.0092,
+       "wrist.R": 0,
+       "spine": 0.0305,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "inter",
+       "eMin"
+      ]
+     }
+    }
+   },
+   {
+    "variant": "hybrid-by-part",
+    "config": {
+     "skinning": "hybrid",
+     "hybridByPart": {
+      "hand.L": 0,
+      "hand.R": 0,
+      "foot.L": 0,
+      "foot.R": 0
+     },
+     "correctives": []
+    },
+    "c10Pass": 18,
+    "maxSkinnedVsBlenderDqsMm": 4.416,
+    "skinningMsPerPose": 5.6,
+    "correctivesMsPerPose": 0,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.3467
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 16,
+      "newIntersections": 376,
+      "edgeMin": 0.1767,
+      "edgeMax": 3.0671,
+      "volumeChange": 0.0012,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0861,
+       "shoulder.R": 0.0861,
+       "elbow.L": 0.0635,
+       "elbow.R": 0.0635,
+       "wrist.L": 0.0421,
+       "wrist.R": 0.0421,
+       "spine": 0.0477,
+       "hip.L": -0.015,
+       "hip.R": -0.015,
+       "knee.L": 0.011,
+       "knee.R": 0.011,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 273,
+      "edgeMin": 0.1929,
+      "edgeMax": 2.0764,
+      "volumeChange": -0.0009,
+      "jointVolumeChange": {
+       "shoulder.L": 0.088,
+       "shoulder.R": 0.0872,
+       "elbow.L": 0.0503,
+       "elbow.R": 0.0503,
+       "wrist.L": 0.0093,
+       "wrist.R": 0.0149,
+       "spine": 0.0412,
+       "hip.L": -0.0106,
+       "hip.R": 0.0058,
+       "knee.L": 0.0012,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 269,
+      "edgeMin": 0.1929,
+      "edgeMax": 2.7383,
+      "volumeChange": -0.0003,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1148,
+       "shoulder.R": 0.0432,
+       "elbow.L": 0.0491,
+       "elbow.R": 0.0538,
+       "wrist.L": 0.0093,
+       "wrist.R": 0.0148,
+       "spine": 0.0416,
+       "hip.L": -0.015,
+       "hip.R": -0.0159,
+       "knee.L": 0.0083,
+       "knee.R": 0.006,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "sit": {
+      "foldedFaces": 10,
+      "newIntersections": 337,
+      "edgeMin": 0.1765,
+      "edgeMax": 5.9219,
+      "volumeChange": -0.0156,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0877,
+       "shoulder.R": 0.0877,
+       "elbow.L": 0.0503,
+       "elbow.R": 0.0503,
+       "wrist.L": 0.0093,
+       "wrist.R": 0.0149,
+       "spine": 0.0217,
+       "hip.L": -0.0252,
+       "hip.R": -0.0249,
+       "knee.L": -0.0056,
+       "knee.R": -0.0056,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "inter"
+      ]
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 225,
+      "edgeMin": 0.2202,
+      "edgeMax": 2.8907,
+      "volumeChange": -0.0001,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0877,
+       "shoulder.R": -0.1883,
+       "elbow.L": 0.0503,
+       "elbow.R": 0.0613,
+       "wrist.L": 0.0093,
+       "wrist.R": 0,
+       "spine": 0.0106,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "overhead": {
+      "foldedFaces": 8,
+      "newIntersections": 223,
+      "edgeMin": 0.2202,
+      "edgeMax": 4.9197,
+      "volumeChange": 0.0034,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0877,
+       "shoulder.R": -0.3467,
+       "elbow.L": 0.0503,
+       "elbow.R": 0.0973,
+       "wrist.L": 0.0093,
+       "wrist.R": 0,
+       "spine": 0.0139,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     }
+    }
+   },
+   {
+    "variant": "linear+correctives",
+    "config": {
+     "skinning": "linear"
+    },
+    "c10Pass": 22,
+    "maxSkinnedVsBlenderDqsMm": 51.904,
+    "skinningMsPerPose": 3.5,
+    "correctivesMsPerPose": 3731.8,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.6269
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 16,
+      "newIntersections": 330,
+      "edgeMin": 0.2572,
+      "edgeMax": 3.056,
+      "volumeChange": -0.0046,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0273,
+       "shoulder.R": 0.0273,
+       "elbow.L": 0.0452,
+       "elbow.R": 0.0452,
+       "wrist.L": 0.0398,
+       "wrist.R": 0.0398,
+       "spine": 0.0536,
+       "hip.L": -0.0333,
+       "hip.R": -0.0333,
+       "knee.L": 0.0127,
+       "knee.R": 0.0127,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 192,
+      "edgeMin": 0.1929,
+      "edgeMax": 2.0327,
+      "volumeChange": -0.0031,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0336,
+       "shoulder.R": 0.033,
+       "elbow.L": 0.0454,
+       "elbow.R": 0.0454,
+       "wrist.L": 0.0093,
+       "wrist.R": 0.0148,
+       "spine": 0.0454,
+       "hip.L": -0.0121,
+       "hip.R": 0.0056,
+       "knee.L": 0.0005,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 192,
+      "edgeMin": 0.1929,
+      "edgeMax": 2.4872,
+      "volumeChange": -0.0083,
+      "jointVolumeChange": {
+       "shoulder.L": 0.041,
+       "shoulder.R": -0.0321,
+       "elbow.L": 0.0441,
+       "elbow.R": 0.0495,
+       "wrist.L": 0.0093,
+       "wrist.R": 0.0148,
+       "spine": 0.0484,
+       "hip.L": -0.0277,
+       "hip.R": -0.0516,
+       "knee.L": 0.0085,
+       "knee.R": 0.0045,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "sit": {
+      "foldedFaces": 8,
+      "newIntersections": 202,
+      "edgeMin": 0.1929,
+      "edgeMax": 3.118,
+      "volumeChange": -0.0477,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0333,
+       "shoulder.R": 0.0333,
+       "elbow.L": 0.0454,
+       "elbow.R": 0.0454,
+       "wrist.L": 0.0093,
+       "wrist.R": 0.0148,
+       "spine": 0.0422,
+       "hip.L": -0.1908,
+       "hip.R": -0.1925,
+       "knee.L": -0.0396,
+       "knee.R": -0.0396,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 171,
+      "edgeMin": 0.2425,
+      "edgeMax": 2.5669,
+      "volumeChange": -0.0142,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0333,
+       "shoulder.R": -0.5017,
+       "elbow.L": 0.0454,
+       "elbow.R": 0.082,
+       "wrist.L": 0.0093,
+       "wrist.R": 0,
+       "spine": 0.0256,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "overhead": {
+      "foldedFaces": 19,
+      "newIntersections": 175,
+      "edgeMin": 0.1303,
+      "edgeMax": 4.5187,
+      "volumeChange": -0.0067,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0333,
+       "shoulder.R": -0.6269,
+       "elbow.L": 0.0454,
+       "elbow.R": 0.1597,
+       "wrist.L": 0.0093,
+       "wrist.R": 0,
+       "spine": 0.0491,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "eMin"
+      ]
+     }
+    }
+   },
+   {
+    "variant": "dual-quaternion+correctives",
+    "config": {
+     "skinning": "dual-quaternion"
+    },
+    "c10Pass": 24,
+    "maxSkinnedVsBlenderDqsMm": 0.001,
+    "skinningMsPerPose": 6.2,
+    "correctivesMsPerPose": 5225.6,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.3467
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 22,
+      "newIntersections": 348,
+      "edgeMin": 0.1767,
+      "edgeMax": 2.9471,
+      "volumeChange": 0.0012,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0861,
+       "shoulder.R": 0.0861,
+       "elbow.L": 0.0635,
+       "elbow.R": 0.0635,
+       "wrist.L": 0.0485,
+       "wrist.R": 0.0485,
+       "spine": 0.0477,
+       "hip.L": -0.015,
+       "hip.R": -0.015,
+       "knee.L": 0.011,
+       "knee.R": 0.011,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 168,
+      "edgeMin": 0.2099,
+      "edgeMax": 2.0764,
+      "volumeChange": -0.001,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0881,
+       "shoulder.R": 0.0874,
+       "elbow.L": 0.0496,
+       "elbow.R": 0.0496,
+       "wrist.L": 0.0091,
+       "wrist.R": 0.0145,
+       "spine": 0.0414,
+       "hip.L": -0.0106,
+       "hip.R": 0.0058,
+       "knee.L": 0.0012,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 168,
+      "edgeMin": 0.2099,
+      "edgeMax": 2.5067,
+      "volumeChange": -0.0004,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1149,
+       "shoulder.R": 0.0432,
+       "elbow.L": 0.0468,
+       "elbow.R": 0.0538,
+       "wrist.L": 0.0091,
+       "wrist.R": 0.0145,
+       "spine": 0.042,
+       "hip.L": -0.0149,
+       "hip.R": -0.0156,
+       "knee.L": 0.0083,
+       "knee.R": 0.006,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "sit": {
+      "foldedFaces": 6,
+      "newIntersections": 174,
+      "edgeMin": 0.1774,
+      "edgeMax": 3.3733,
+      "volumeChange": -0.0174,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0878,
+       "shoulder.R": 0.0878,
+       "elbow.L": 0.0496,
+       "elbow.R": 0.0496,
+       "wrist.L": 0.0091,
+       "wrist.R": 0.0145,
+       "spine": 0.0208,
+       "hip.L": -0.0268,
+       "hip.R": -0.0265,
+       "knee.L": -0.0074,
+       "knee.R": -0.0074,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 164,
+      "edgeMin": 0.2099,
+      "edgeMax": 2.8907,
+      "volumeChange": -0.0001,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0878,
+       "shoulder.R": -0.1883,
+       "elbow.L": 0.0496,
+       "elbow.R": 0.0613,
+       "wrist.L": 0.0091,
+       "wrist.R": 0,
+       "spine": 0.0108,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "overhead": {
+      "foldedFaces": 8,
+      "newIntersections": 162,
+      "edgeMin": 0.2099,
+      "edgeMax": 4.9197,
+      "volumeChange": 0.0034,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0878,
+       "shoulder.R": -0.3467,
+       "elbow.L": 0.0496,
+       "elbow.R": 0.0973,
+       "wrist.L": 0.0091,
+       "wrist.R": 0,
+       "spine": 0.014,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     }
+    }
+   },
+   {
+    "variant": "hybrid-by-part+correctives",
+    "config": {
+     "skinning": "hybrid",
+     "hybridByPart": {
+      "hand.L": 0,
+      "hand.R": 0,
+      "foot.L": 0,
+      "foot.R": 0
+     }
+    },
+    "c10Pass": 24,
+    "maxSkinnedVsBlenderDqsMm": 4.416,
+    "skinningMsPerPose": 6.4,
+    "correctivesMsPerPose": 3348.9,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.3467
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 16,
+      "newIntersections": 340,
+      "edgeMin": 0.1767,
+      "edgeMax": 3.056,
+      "volumeChange": 0.0011,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0861,
+       "shoulder.R": 0.0861,
+       "elbow.L": 0.0635,
+       "elbow.R": 0.0635,
+       "wrist.L": 0.043,
+       "wrist.R": 0.043,
+       "spine": 0.0477,
+       "hip.L": -0.015,
+       "hip.R": -0.015,
+       "knee.L": 0.011,
+       "knee.R": 0.011,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 192,
+      "edgeMin": 0.1929,
+      "edgeMax": 2.0764,
+      "volumeChange": -0.0011,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0881,
+       "shoulder.R": 0.0874,
+       "elbow.L": 0.0496,
+       "elbow.R": 0.0496,
+       "wrist.L": 0.0093,
+       "wrist.R": 0.0149,
+       "spine": 0.0414,
+       "hip.L": -0.0106,
+       "hip.R": 0.0058,
+       "knee.L": 0.0012,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 192,
+      "edgeMin": 0.1929,
+      "edgeMax": 2.5067,
+      "volumeChange": -0.0005,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1149,
+       "shoulder.R": 0.0432,
+       "elbow.L": 0.0468,
+       "elbow.R": 0.0538,
+       "wrist.L": 0.0093,
+       "wrist.R": 0.0148,
+       "spine": 0.042,
+       "hip.L": -0.0149,
+       "hip.R": -0.0156,
+       "knee.L": 0.0083,
+       "knee.R": 0.006,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "sit": {
+      "foldedFaces": 6,
+      "newIntersections": 198,
+      "edgeMin": 0.1774,
+      "edgeMax": 3.3733,
+      "volumeChange": -0.0175,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0878,
+       "shoulder.R": 0.0878,
+       "elbow.L": 0.0496,
+       "elbow.R": 0.0496,
+       "wrist.L": 0.0093,
+       "wrist.R": 0.0149,
+       "spine": 0.0208,
+       "hip.L": -0.0268,
+       "hip.R": -0.0265,
+       "knee.L": -0.0074,
+       "knee.R": -0.0074,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 173,
+      "edgeMin": 0.2425,
+      "edgeMax": 2.8907,
+      "volumeChange": -0.0002,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0878,
+       "shoulder.R": -0.1883,
+       "elbow.L": 0.0496,
+       "elbow.R": 0.0613,
+       "wrist.L": 0.0093,
+       "wrist.R": 0,
+       "spine": 0.0108,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "overhead": {
+      "foldedFaces": 8,
+      "newIntersections": 171,
+      "edgeMin": 0.2425,
+      "edgeMax": 4.9197,
+      "volumeChange": 0.0034,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0878,
+       "shoulder.R": -0.3467,
+       "elbow.L": 0.0496,
+       "elbow.R": 0.0973,
+       "wrist.L": 0.0093,
+       "wrist.R": 0,
+       "spine": 0.014,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-02-tall-heavy",
+  "vertices": 13380,
+  "maxInfluences": 9,
+  "reference": "reference body, Blender DQS (production C10 reference)",
+  "rows": [
+   {
+    "variant": "linear",
+    "config": {
+     "skinning": "linear",
+     "correctives": []
+    },
+    "c10Pass": 17,
+    "maxSkinnedVsBlenderDqsMm": 69.169,
+    "skinningMsPerPose": 4.8,
+    "correctivesMsPerPose": 0,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.6344
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 18,
+      "newIntersections": 420,
+      "edgeMin": 0.2646,
+      "edgeMax": 3.6648,
+      "volumeChange": -0.0043,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0169,
+       "shoulder.R": 0.0169,
+       "elbow.L": 0.0455,
+       "elbow.R": 0.0455,
+       "wrist.L": 0.0384,
+       "wrist.R": 0.0384,
+       "spine": 0.051,
+       "hip.L": -0.0256,
+       "hip.R": -0.0256,
+       "knee.L": 0.0193,
+       "knee.R": 0.0193,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "eMax"
+      ]
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 263,
+      "edgeMin": 0.1951,
+      "edgeMax": 1.9876,
+      "volumeChange": -0.0049,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0238,
+       "shoulder.R": 0.0232,
+       "elbow.L": 0.044,
+       "elbow.R": 0.044,
+       "wrist.L": 0.0096,
+       "wrist.R": 0.016,
+       "spine": 0.0426,
+       "hip.L": -0.0082,
+       "hip.R": 0.0071,
+       "knee.L": 0.0007,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 263,
+      "edgeMin": 0.1951,
+      "edgeMax": 5.1347,
+      "volumeChange": -0.0085,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0316,
+       "shoulder.R": -0.0415,
+       "elbow.L": 0.0436,
+       "elbow.R": 0.0492,
+       "wrist.L": 0.0096,
+       "wrist.R": 0.016,
+       "spine": 0.0455,
+       "hip.L": -0.0368,
+       "hip.R": -0.0369,
+       "knee.L": 0.0145,
+       "knee.R": 0.0108,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "eMax"
+      ]
+     },
+     "sit": {
+      "foldedFaces": 24,
+      "newIntersections": 439,
+      "edgeMin": 0.1527,
+      "edgeMax": 9.9718,
+      "volumeChange": -0.0446,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0235,
+       "shoulder.R": 0.0235,
+       "elbow.L": 0.044,
+       "elbow.R": 0.044,
+       "wrist.L": 0.0096,
+       "wrist.R": 0.016,
+       "spine": 0.0399,
+       "hip.L": -0.2234,
+       "hip.R": -0.2231,
+       "knee.L": -0.0288,
+       "knee.R": -0.0288,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "inter",
+       "eMax"
+      ]
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 216,
+      "edgeMin": 0.2242,
+      "edgeMax": 2.4861,
+      "volumeChange": -0.0175,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0235,
+       "shoulder.R": -0.5008,
+       "elbow.L": 0.044,
+       "elbow.R": 0.0985,
+       "wrist.L": 0.0096,
+       "wrist.R": 0,
+       "spine": 0.0214,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "overhead": {
+      "foldedFaces": 13,
+      "newIntersections": 220,
+      "edgeMin": 0.1025,
+      "edgeMax": 4.5848,
+      "volumeChange": -0.0084,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0235,
+       "shoulder.R": -0.6344,
+       "elbow.L": 0.044,
+       "elbow.R": 0.179,
+       "wrist.L": 0.0096,
+       "wrist.R": 0,
+       "spine": 0.0507,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "eMin"
+      ]
+     }
+    }
+   },
+   {
+    "variant": "dual-quaternion",
+    "config": {
+     "skinning": "dual-quaternion",
+     "correctives": []
+    },
+    "c10Pass": 20,
+    "maxSkinnedVsBlenderDqsMm": 0.001,
+    "skinningMsPerPose": 11.9,
+    "correctivesMsPerPose": 0,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.3459
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 22,
+      "newIntersections": 408,
+      "edgeMin": 0.2759,
+      "edgeMax": 3.7069,
+      "volumeChange": 0.0026,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0845,
+       "shoulder.R": 0.0845,
+       "elbow.L": 0.0608,
+       "elbow.R": 0.0608,
+       "wrist.L": 0.0465,
+       "wrist.R": 0.0465,
+       "spine": 0.0443,
+       "hip.L": -0.0003,
+       "hip.R": -0.0003,
+       "knee.L": 0.0169,
+       "knee.R": 0.0169,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "eMax"
+      ]
+     },
+     "stand": {
+      "foldedFaces": 3,
+      "newIntersections": 265,
+      "edgeMin": 0.1915,
+      "edgeMax": 2.0235,
+      "volumeChange": -0.0023,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0863,
+       "shoulder.R": 0.0856,
+       "elbow.L": 0.048,
+       "elbow.R": 0.048,
+       "wrist.L": 0.0094,
+       "wrist.R": 0.0154,
+       "spine": 0.038,
+       "hip.L": -0.0068,
+       "hip.R": 0.0073,
+       "knee.L": 0.0014,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "walk": {
+      "foldedFaces": 3,
+      "newIntersections": 265,
+      "edgeMin": 0.1915,
+      "edgeMax": 5.2566,
+      "volumeChange": 0.0005,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1123,
+       "shoulder.R": 0.0421,
+       "elbow.L": 0.0458,
+       "elbow.R": 0.0537,
+       "wrist.L": 0.0094,
+       "wrist.R": 0.0154,
+       "spine": 0.0385,
+       "hip.L": -0.0198,
+       "hip.R": 0.0077,
+       "knee.L": 0.0139,
+       "knee.R": 0.0117,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "eMax"
+      ]
+     },
+     "sit": {
+      "foldedFaces": 19,
+      "newIntersections": 345,
+      "edgeMin": 0.1277,
+      "edgeMax": 10.71,
+      "volumeChange": -0.0211,
+      "jointVolumeChange": {
+       "shoulder.L": 0.086,
+       "shoulder.R": 0.086,
+       "elbow.L": 0.048,
+       "elbow.R": 0.048,
+       "wrist.L": 0.0094,
+       "wrist.R": 0.0154,
+       "spine": 0.0194,
+       "hip.L": -0.0824,
+       "hip.R": -0.082,
+       "knee.L": -0.002,
+       "knee.R": -0.002,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "eMin",
+       "eMax"
+      ]
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 218,
+      "edgeMin": 0.1915,
+      "edgeMax": 2.4411,
+      "volumeChange": -0.0002,
+      "jointVolumeChange": {
+       "shoulder.L": 0.086,
+       "shoulder.R": -0.1902,
+       "elbow.L": 0.048,
+       "elbow.R": 0.0778,
+       "wrist.L": 0.0094,
+       "wrist.R": 0,
+       "spine": 0.0088,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "overhead": {
+      "foldedFaces": 7,
+      "newIntersections": 218,
+      "edgeMin": 0.1319,
+      "edgeMax": 5.1168,
+      "volumeChange": 0.0054,
+      "jointVolumeChange": {
+       "shoulder.L": 0.086,
+       "shoulder.R": -0.3459,
+       "elbow.L": 0.048,
+       "elbow.R": 0.1338,
+       "wrist.L": 0.0094,
+       "wrist.R": 0,
+       "spine": 0.0218,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     }
+    }
+   },
+   {
+    "variant": "hybrid-0.5",
+    "config": {
+     "skinning": "hybrid",
+     "hybridDefault": 0.5,
+     "correctives": []
+    },
+    "c10Pass": 18,
+    "maxSkinnedVsBlenderDqsMm": 34.585,
+    "skinningMsPerPose": 9.1,
+    "correctivesMsPerPose": 0,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.5151
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 22,
+      "newIntersections": 414,
+      "edgeMin": 0.2789,
+      "edgeMax": 3.6838,
+      "volumeChange": -0.0009,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0504,
+       "shoulder.R": 0.0504,
+       "elbow.L": 0.053,
+       "elbow.R": 0.053,
+       "wrist.L": 0.0423,
+       "wrist.R": 0.0423,
+       "spine": 0.0477,
+       "hip.L": -0.013,
+       "hip.R": -0.013,
+       "knee.L": 0.0181,
+       "knee.R": 0.0181,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "eMax"
+      ]
+     },
+     "stand": {
+      "foldedFaces": 3,
+      "newIntersections": 267,
+      "edgeMin": 0.2045,
+      "edgeMax": 2.0045,
+      "volumeChange": -0.0036,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0548,
+       "shoulder.R": 0.0541,
+       "elbow.L": 0.046,
+       "elbow.R": 0.046,
+       "wrist.L": 0.0095,
+       "wrist.R": 0.0157,
+       "spine": 0.0403,
+       "hip.L": -0.0075,
+       "hip.R": 0.0072,
+       "knee.L": 0.0011,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "walk": {
+      "foldedFaces": 3,
+      "newIntersections": 267,
+      "edgeMin": 0.2045,
+      "edgeMax": 5.1872,
+      "volumeChange": -0.004,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0715,
+       "shoulder.R": -0.0002,
+       "elbow.L": 0.0446,
+       "elbow.R": 0.0514,
+       "wrist.L": 0.0095,
+       "wrist.R": 0.0157,
+       "spine": 0.0421,
+       "hip.L": -0.0283,
+       "hip.R": -0.0147,
+       "knee.L": 0.0142,
+       "knee.R": 0.0112,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "eMax"
+      ]
+     },
+     "sit": {
+      "foldedFaces": 23,
+      "newIntersections": 379,
+      "edgeMin": 0.1331,
+      "edgeMax": 10.257,
+      "volumeChange": -0.0332,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0545,
+       "shoulder.R": 0.0545,
+       "elbow.L": 0.046,
+       "elbow.R": 0.046,
+       "wrist.L": 0.0095,
+       "wrist.R": 0.0157,
+       "spine": 0.0297,
+       "hip.L": -0.1549,
+       "hip.R": -0.1545,
+       "knee.L": -0.0163,
+       "knee.R": -0.0163,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "eMin",
+       "eMax"
+      ]
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 220,
+      "edgeMin": 0.2078,
+      "edgeMax": 2.3045,
+      "volumeChange": -0.0093,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0545,
+       "shoulder.R": -0.3574,
+       "elbow.L": 0.046,
+       "elbow.R": 0.0881,
+       "wrist.L": 0.0095,
+       "wrist.R": 0,
+       "spine": 0.0157,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "overhead": {
+      "foldedFaces": 11,
+      "newIntersections": 220,
+      "edgeMin": 0.1132,
+      "edgeMax": 4.6552,
+      "volumeChange": -0.0022,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0545,
+       "shoulder.R": -0.5151,
+       "elbow.L": 0.046,
+       "elbow.R": 0.1527,
+       "wrist.L": 0.0095,
+       "wrist.R": 0,
+       "spine": 0.0352,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded"
+      ]
+     }
+    }
+   },
+   {
+    "variant": "hybrid-by-part",
+    "config": {
+     "skinning": "hybrid",
+     "hybridByPart": {
+      "hand.L": 0,
+      "hand.R": 0,
+      "foot.L": 0,
+      "foot.R": 0
+     },
+     "correctives": []
+    },
+    "c10Pass": 20,
+    "maxSkinnedVsBlenderDqsMm": 5.239,
+    "skinningMsPerPose": 6.9,
+    "correctivesMsPerPose": 0,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.3459
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 18,
+      "newIntersections": 402,
+      "edgeMin": 0.2646,
+      "edgeMax": 3.7069,
+      "volumeChange": 0.0024,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0845,
+       "shoulder.R": 0.0845,
+       "elbow.L": 0.0608,
+       "elbow.R": 0.0608,
+       "wrist.L": 0.0415,
+       "wrist.R": 0.0415,
+       "spine": 0.0443,
+       "hip.L": -0.0003,
+       "hip.R": -0.0003,
+       "knee.L": 0.0169,
+       "knee.R": 0.0169,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "eMax"
+      ]
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 263,
+      "edgeMin": 0.1951,
+      "edgeMax": 2.0235,
+      "volumeChange": -0.0023,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0863,
+       "shoulder.R": 0.0856,
+       "elbow.L": 0.048,
+       "elbow.R": 0.048,
+       "wrist.L": 0.0095,
+       "wrist.R": 0.0159,
+       "spine": 0.038,
+       "hip.L": -0.0068,
+       "hip.R": 0.0073,
+       "knee.L": 0.0014,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 263,
+      "edgeMin": 0.1951,
+      "edgeMax": 5.2566,
+      "volumeChange": 0.0004,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1123,
+       "shoulder.R": 0.0421,
+       "elbow.L": 0.0458,
+       "elbow.R": 0.0537,
+       "wrist.L": 0.0095,
+       "wrist.R": 0.0159,
+       "spine": 0.0385,
+       "hip.L": -0.0198,
+       "hip.R": 0.0077,
+       "knee.L": 0.0139,
+       "knee.R": 0.0117,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "eMax"
+      ]
+     },
+     "sit": {
+      "foldedFaces": 18,
+      "newIntersections": 343,
+      "edgeMin": 0.1277,
+      "edgeMax": 10.71,
+      "volumeChange": -0.0211,
+      "jointVolumeChange": {
+       "shoulder.L": 0.086,
+       "shoulder.R": 0.086,
+       "elbow.L": 0.048,
+       "elbow.R": 0.048,
+       "wrist.L": 0.0095,
+       "wrist.R": 0.0159,
+       "spine": 0.0194,
+       "hip.L": -0.0824,
+       "hip.R": -0.082,
+       "knee.L": -0.002,
+       "knee.R": -0.002,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "eMin",
+       "eMax"
+      ]
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 216,
+      "edgeMin": 0.2242,
+      "edgeMax": 2.4411,
+      "volumeChange": -0.0002,
+      "jointVolumeChange": {
+       "shoulder.L": 0.086,
+       "shoulder.R": -0.1902,
+       "elbow.L": 0.048,
+       "elbow.R": 0.0778,
+       "wrist.L": 0.0095,
+       "wrist.R": -0.0001,
+       "spine": 0.0088,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "overhead": {
+      "foldedFaces": 7,
+      "newIntersections": 216,
+      "edgeMin": 0.1319,
+      "edgeMax": 5.1168,
+      "volumeChange": 0.0054,
+      "jointVolumeChange": {
+       "shoulder.L": 0.086,
+       "shoulder.R": -0.3459,
+       "elbow.L": 0.048,
+       "elbow.R": 0.1338,
+       "wrist.L": 0.0095,
+       "wrist.R": -0.0001,
+       "spine": 0.0218,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     }
+    }
+   },
+   {
+    "variant": "linear+correctives",
+    "config": {
+     "skinning": "linear"
+    },
+    "c10Pass": 22,
+    "maxSkinnedVsBlenderDqsMm": 69.169,
+    "skinningMsPerPose": 4.2,
+    "correctivesMsPerPose": 4294,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.6344
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 16,
+      "newIntersections": 342,
+      "edgeMin": 0.2646,
+      "edgeMax": 3.0457,
+      "volumeChange": -0.0047,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0169,
+       "shoulder.R": 0.0169,
+       "elbow.L": 0.0424,
+       "elbow.R": 0.0424,
+       "wrist.L": 0.0391,
+       "wrist.R": 0.0391,
+       "spine": 0.0506,
+       "hip.L": -0.0251,
+       "hip.R": -0.0252,
+       "knee.L": 0.0193,
+       "knee.R": 0.0193,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 195,
+      "edgeMin": 0.1951,
+      "edgeMax": 1.9876,
+      "volumeChange": -0.0051,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0238,
+       "shoulder.R": 0.0232,
+       "elbow.L": 0.044,
+       "elbow.R": 0.044,
+       "wrist.L": 0.0096,
+       "wrist.R": 0.016,
+       "spine": 0.0426,
+       "hip.L": -0.0082,
+       "hip.R": 0.0071,
+       "knee.L": 0.0007,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 195,
+      "edgeMin": 0.1951,
+      "edgeMax": 4.3048,
+      "volumeChange": -0.0087,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0316,
+       "shoulder.R": -0.0415,
+       "elbow.L": 0.0436,
+       "elbow.R": 0.0492,
+       "wrist.L": 0.0096,
+       "wrist.R": 0.016,
+       "spine": 0.0455,
+       "hip.L": -0.0365,
+       "hip.R": -0.0355,
+       "knee.L": 0.0145,
+       "knee.R": 0.0108,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "sit": {
+      "foldedFaces": 9,
+      "newIntersections": 221,
+      "edgeMin": 0.1866,
+      "edgeMax": 6.0098,
+      "volumeChange": -0.0482,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0235,
+       "shoulder.R": 0.0235,
+       "elbow.L": 0.044,
+       "elbow.R": 0.044,
+       "wrist.L": 0.0096,
+       "wrist.R": 0.016,
+       "spine": 0.0386,
+       "hip.L": -0.2394,
+       "hip.R": -0.2387,
+       "knee.L": -0.0366,
+       "knee.R": -0.0366,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 172,
+      "edgeMin": 0.2242,
+      "edgeMax": 2.4861,
+      "volumeChange": -0.0175,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0235,
+       "shoulder.R": -0.5008,
+       "elbow.L": 0.044,
+       "elbow.R": 0.0985,
+       "wrist.L": 0.0096,
+       "wrist.R": 0,
+       "spine": 0.0214,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "overhead": {
+      "foldedFaces": 13,
+      "newIntersections": 176,
+      "edgeMin": 0.1025,
+      "edgeMax": 4.5848,
+      "volumeChange": -0.0085,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0235,
+       "shoulder.R": -0.6344,
+       "elbow.L": 0.044,
+       "elbow.R": 0.179,
+       "wrist.L": 0.0096,
+       "wrist.R": 0,
+       "spine": 0.0507,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "eMin"
+      ]
+     }
+    }
+   },
+   {
+    "variant": "dual-quaternion+correctives",
+    "config": {
+     "skinning": "dual-quaternion"
+    },
+    "c10Pass": 24,
+    "maxSkinnedVsBlenderDqsMm": 0.001,
+    "skinningMsPerPose": 4.7,
+    "correctivesMsPerPose": 4277.4,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.3459
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 22,
+      "newIntersections": 358,
+      "edgeMin": 0.3119,
+      "edgeMax": 3.0151,
+      "volumeChange": 0.0023,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0845,
+       "shoulder.R": 0.0845,
+       "elbow.L": 0.0608,
+       "elbow.R": 0.0608,
+       "wrist.L": 0.0476,
+       "wrist.R": 0.0476,
+       "spine": 0.0441,
+       "hip.L": 0.0002,
+       "hip.R": 0.0001,
+       "knee.L": 0.0169,
+       "knee.R": 0.0169,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 192,
+      "edgeMin": 0.1915,
+      "edgeMax": 2.0235,
+      "volumeChange": -0.0024,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0863,
+       "shoulder.R": 0.0856,
+       "elbow.L": 0.048,
+       "elbow.R": 0.048,
+       "wrist.L": 0.0094,
+       "wrist.R": 0.0154,
+       "spine": 0.038,
+       "hip.L": -0.0068,
+       "hip.R": 0.0073,
+       "knee.L": 0.0014,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 192,
+      "edgeMin": 0.1915,
+      "edgeMax": 4.2494,
+      "volumeChange": 0.0004,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1123,
+       "shoulder.R": 0.0421,
+       "elbow.L": 0.0458,
+       "elbow.R": 0.0537,
+       "wrist.L": 0.0094,
+       "wrist.R": 0.0154,
+       "spine": 0.0385,
+       "hip.L": -0.0196,
+       "hip.R": 0.0093,
+       "knee.L": 0.0139,
+       "knee.R": 0.0117,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "sit": {
+      "foldedFaces": 12,
+      "newIntersections": 208,
+      "edgeMin": 0.1661,
+      "edgeMax": 6.3147,
+      "volumeChange": -0.0232,
+      "jointVolumeChange": {
+       "shoulder.L": 0.086,
+       "shoulder.R": 0.086,
+       "elbow.L": 0.048,
+       "elbow.R": 0.048,
+       "wrist.L": 0.0094,
+       "wrist.R": 0.0154,
+       "spine": 0.0189,
+       "hip.L": -0.1115,
+       "hip.R": -0.1112,
+       "knee.L": -0.0036,
+       "knee.R": -0.0035,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 186,
+      "edgeMin": 0.1915,
+      "edgeMax": 2.4411,
+      "volumeChange": -0.0002,
+      "jointVolumeChange": {
+       "shoulder.L": 0.086,
+       "shoulder.R": -0.1902,
+       "elbow.L": 0.048,
+       "elbow.R": 0.0778,
+       "wrist.L": 0.0094,
+       "wrist.R": 0,
+       "spine": 0.0088,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "overhead": {
+      "foldedFaces": 7,
+      "newIntersections": 186,
+      "edgeMin": 0.1319,
+      "edgeMax": 5.1168,
+      "volumeChange": 0.0054,
+      "jointVolumeChange": {
+       "shoulder.L": 0.086,
+       "shoulder.R": -0.3459,
+       "elbow.L": 0.048,
+       "elbow.R": 0.1338,
+       "wrist.L": 0.0094,
+       "wrist.R": 0,
+       "spine": 0.0218,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     }
+    }
+   },
+   {
+    "variant": "hybrid-by-part+correctives",
+    "config": {
+     "skinning": "hybrid",
+     "hybridByPart": {
+      "hand.L": 0,
+      "hand.R": 0,
+      "foot.L": 0,
+      "foot.R": 0
+     }
+    },
+    "c10Pass": 24,
+    "maxSkinnedVsBlenderDqsMm": 5.239,
+    "skinningMsPerPose": 7.4,
+    "correctivesMsPerPose": 4306.5,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.3459
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 16,
+      "newIntersections": 342,
+      "edgeMin": 0.2646,
+      "edgeMax": 3.0457,
+      "volumeChange": 0.0022,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0845,
+       "shoulder.R": 0.0845,
+       "elbow.L": 0.0608,
+       "elbow.R": 0.0608,
+       "wrist.L": 0.0422,
+       "wrist.R": 0.0422,
+       "spine": 0.0441,
+       "hip.L": 0.0002,
+       "hip.R": 0.0001,
+       "knee.L": 0.0169,
+       "knee.R": 0.0169,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 195,
+      "edgeMin": 0.1951,
+      "edgeMax": 2.0235,
+      "volumeChange": -0.0025,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0863,
+       "shoulder.R": 0.0856,
+       "elbow.L": 0.048,
+       "elbow.R": 0.048,
+       "wrist.L": 0.0095,
+       "wrist.R": 0.0159,
+       "spine": 0.038,
+       "hip.L": -0.0068,
+       "hip.R": 0.0073,
+       "knee.L": 0.0014,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 195,
+      "edgeMin": 0.1951,
+      "edgeMax": 4.2494,
+      "volumeChange": 0.0003,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1123,
+       "shoulder.R": 0.0421,
+       "elbow.L": 0.0458,
+       "elbow.R": 0.0537,
+       "wrist.L": 0.0095,
+       "wrist.R": 0.0159,
+       "spine": 0.0385,
+       "hip.L": -0.0196,
+       "hip.R": 0.0093,
+       "knee.L": 0.0139,
+       "knee.R": 0.0117,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "sit": {
+      "foldedFaces": 12,
+      "newIntersections": 211,
+      "edgeMin": 0.1661,
+      "edgeMax": 6.3147,
+      "volumeChange": -0.0233,
+      "jointVolumeChange": {
+       "shoulder.L": 0.086,
+       "shoulder.R": 0.086,
+       "elbow.L": 0.048,
+       "elbow.R": 0.048,
+       "wrist.L": 0.0095,
+       "wrist.R": 0.0159,
+       "spine": 0.0189,
+       "hip.L": -0.1115,
+       "hip.R": -0.1112,
+       "knee.L": -0.0036,
+       "knee.R": -0.0035,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 172,
+      "edgeMin": 0.2242,
+      "edgeMax": 2.4411,
+      "volumeChange": -0.0003,
+      "jointVolumeChange": {
+       "shoulder.L": 0.086,
+       "shoulder.R": -0.1902,
+       "elbow.L": 0.048,
+       "elbow.R": 0.0778,
+       "wrist.L": 0.0095,
+       "wrist.R": -0.0001,
+       "spine": 0.0088,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "overhead": {
+      "foldedFaces": 7,
+      "newIntersections": 172,
+      "edgeMin": 0.1319,
+      "edgeMax": 5.1168,
+      "volumeChange": 0.0053,
+      "jointVolumeChange": {
+       "shoulder.L": 0.086,
+       "shoulder.R": -0.3459,
+       "elbow.L": 0.048,
+       "elbow.R": 0.1338,
+       "wrist.L": 0.0095,
+       "wrist.R": -0.0001,
+       "spine": 0.0218,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "e2e-03-senior-petite",
+  "vertices": 13380,
+  "maxInfluences": 9,
+  "reference": "reference body, Blender DQS (production C10 reference)",
+  "rows": [
+   {
+    "variant": "linear",
+    "config": {
+     "skinning": "linear",
+     "correctives": []
+    },
+    "c10Pass": 15,
+    "maxSkinnedVsBlenderDqsMm": 35.03,
+    "skinningMsPerPose": 5,
+    "correctivesMsPerPose": 0,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.6422
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 16,
+      "newIntersections": 668,
+      "edgeMin": 0.2948,
+      "edgeMax": 2.8147,
+      "volumeChange": -0.0046,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0437,
+       "shoulder.R": 0.0437,
+       "elbow.L": 0.0218,
+       "elbow.R": 0.0218,
+       "wrist.L": 0.0353,
+       "wrist.R": 0.0353,
+       "spine": 0.056,
+       "hip.L": -0.0353,
+       "hip.R": -0.0353,
+       "knee.L": -0.0019,
+       "knee.R": -0.0019,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 386,
+      "edgeMin": 0.1934,
+      "edgeMax": 1.7655,
+      "volumeChange": -0.0008,
+      "jointVolumeChange": {
+       "shoulder.L": 0.049,
+       "shoulder.R": 0.0491,
+       "elbow.L": 0.025,
+       "elbow.R": 0.025,
+       "wrist.L": 0.0085,
+       "wrist.R": 0.0138,
+       "spine": 0.0487,
+       "hip.L": -0.0208,
+       "hip.R": 0.0082,
+       "knee.L": -0.003,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 332,
+      "edgeMin": 0.1934,
+      "edgeMax": 2.1133,
+      "volumeChange": -0.0061,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0524,
+       "shoulder.R": -0.0117,
+       "elbow.L": 0.0246,
+       "elbow.R": 0.0256,
+       "wrist.L": 0.0085,
+       "wrist.R": 0.0138,
+       "spine": 0.0522,
+       "hip.L": 0.0022,
+       "hip.R": -0.0688,
+       "knee.L": 0.0006,
+       "knee.R": -0.0019,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "sit": {
+      "foldedFaces": 14,
+      "newIntersections": 450,
+      "edgeMin": 0.1424,
+      "edgeMax": 3.518,
+      "volumeChange": -0.0362,
+      "jointVolumeChange": {
+       "shoulder.L": 0.049,
+       "shoulder.R": 0.049,
+       "elbow.L": 0.025,
+       "elbow.R": 0.025,
+       "wrist.L": 0.0085,
+       "wrist.R": 0.0138,
+       "spine": 0.0628,
+       "hip.L": -0.1011,
+       "hip.R": -0.101,
+       "knee.L": -0.0369,
+       "knee.R": -0.0369,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "inter"
+      ]
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 257,
+      "edgeMin": 0.1837,
+      "edgeMax": 2.2884,
+      "volumeChange": -0.007,
+      "jointVolumeChange": {
+       "shoulder.L": 0.049,
+       "shoulder.R": -0.487,
+       "elbow.L": 0.025,
+       "elbow.R": 0.0374,
+       "wrist.L": 0.0085,
+       "wrist.R": 0,
+       "spine": 0.0285,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "overhead": {
+      "foldedFaces": 21,
+      "newIntersections": 275,
+      "edgeMin": 0.0842,
+      "edgeMax": 3.4731,
+      "volumeChange": -0.0051,
+      "jointVolumeChange": {
+       "shoulder.L": 0.049,
+       "shoulder.R": -0.6422,
+       "elbow.L": 0.025,
+       "elbow.R": 0.0931,
+       "wrist.L": 0.0085,
+       "wrist.R": 0,
+       "spine": 0.0349,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "inter",
+       "eMin"
+      ]
+     }
+    }
+   },
+   {
+    "variant": "dual-quaternion",
+    "config": {
+     "skinning": "dual-quaternion",
+     "correctives": []
+    },
+    "c10Pass": 18,
+    "maxSkinnedVsBlenderDqsMm": 0.001,
+    "skinningMsPerPose": 5.2,
+    "correctivesMsPerPose": 0,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.4261
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 22,
+      "newIntersections": 666,
+      "edgeMin": 0.2806,
+      "edgeMax": 2.7768,
+      "volumeChange": -0.0005,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1179,
+       "shoulder.R": 0.1179,
+       "elbow.L": 0.0312,
+       "elbow.R": 0.0312,
+       "wrist.L": 0.045,
+       "wrist.R": 0.045,
+       "spine": 0.0517,
+       "hip.L": -0.0258,
+       "hip.R": -0.0259,
+       "knee.L": -0.0025,
+       "knee.R": -0.0025,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "stand": {
+      "foldedFaces": 3,
+      "newIntersections": 386,
+      "edgeMin": 0.2079,
+      "edgeMax": 1.7888,
+      "volumeChange": 0.001,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": 0.1188,
+       "elbow.L": 0.0256,
+       "elbow.R": 0.0256,
+       "wrist.L": 0.0083,
+       "wrist.R": 0.0133,
+       "spine": 0.0459,
+       "hip.L": -0.0191,
+       "hip.R": 0.0085,
+       "knee.L": -0.0021,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "walk": {
+      "foldedFaces": 3,
+      "newIntersections": 336,
+      "edgeMin": 0.2079,
+      "edgeMax": 2.1076,
+      "volumeChange": 0.0003,
+      "jointVolumeChange": {
+       "shoulder.L": 0.145,
+       "shoulder.R": 0.0723,
+       "elbow.L": 0.0246,
+       "elbow.R": 0.0272,
+       "wrist.L": 0.0083,
+       "wrist.R": 0.0133,
+       "spine": 0.0462,
+       "hip.L": 0.0127,
+       "hip.R": -0.0446,
+       "knee.L": 0.0013,
+       "knee.R": 0.0013,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "sit": {
+      "foldedFaces": 9,
+      "newIntersections": 404,
+      "edgeMin": 0.0828,
+      "edgeMax": 4.0137,
+      "volumeChange": 0.0075,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": 0.1188,
+       "elbow.L": 0.0256,
+       "elbow.R": 0.0256,
+       "wrist.L": 0.0083,
+       "wrist.R": 0.0133,
+       "spine": 0.0351,
+       "hip.L": 0.1018,
+       "hip.R": 0.1018,
+       "knee.L": 0.0092,
+       "knee.R": 0.0092,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 259,
+      "edgeMin": 0.2079,
+      "edgeMax": 2.5628,
+      "volumeChange": 0.001,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": -0.1974,
+       "elbow.L": 0.0256,
+       "elbow.R": 0.0267,
+       "wrist.L": 0.0083,
+       "wrist.R": 0,
+       "spine": 0.0113,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "overhead": {
+      "foldedFaces": 14,
+      "newIntersections": 257,
+      "edgeMin": 0.2079,
+      "edgeMax": 3.599,
+      "volumeChange": -0.0019,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": -0.4261,
+       "elbow.L": 0.0256,
+       "elbow.R": 0.0505,
+       "wrist.L": 0.0083,
+       "wrist.R": 0,
+       "spine": -0.003,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     }
+    }
+   },
+   {
+    "variant": "hybrid-0.5",
+    "config": {
+     "skinning": "hybrid",
+     "hybridDefault": 0.5,
+     "correctives": []
+    },
+    "c10Pass": 15,
+    "maxSkinnedVsBlenderDqsMm": 17.515,
+    "skinningMsPerPose": 6.5,
+    "correctivesMsPerPose": 0,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.5542
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 20,
+      "newIntersections": 672,
+      "edgeMin": 0.2912,
+      "edgeMax": 2.7875,
+      "volumeChange": -0.0026,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0805,
+       "shoulder.R": 0.0805,
+       "elbow.L": 0.0264,
+       "elbow.R": 0.0264,
+       "wrist.L": 0.0401,
+       "wrist.R": 0.0401,
+       "spine": 0.0538,
+       "hip.L": -0.0306,
+       "hip.R": -0.0306,
+       "knee.L": -0.0022,
+       "knee.R": -0.0022,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 384,
+      "edgeMin": 0.2022,
+      "edgeMax": 1.7737,
+      "volumeChange": 0.0001,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0836,
+       "shoulder.R": 0.0836,
+       "elbow.L": 0.0252,
+       "elbow.R": 0.0252,
+       "wrist.L": 0.0084,
+       "wrist.R": 0.0136,
+       "spine": 0.0473,
+       "hip.L": -0.02,
+       "hip.R": 0.0083,
+       "knee.L": -0.0026,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 334,
+      "edgeMin": 0.2022,
+      "edgeMax": 2.1043,
+      "volumeChange": -0.0029,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0982,
+       "shoulder.R": 0.0298,
+       "elbow.L": 0.0246,
+       "elbow.R": 0.0264,
+       "wrist.L": 0.0084,
+       "wrist.R": 0.0136,
+       "spine": 0.0492,
+       "hip.L": 0.0074,
+       "hip.R": -0.0567,
+       "knee.L": 0.001,
+       "knee.R": -0.0003,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "sit": {
+      "foldedFaces": 10,
+      "newIntersections": 428,
+      "edgeMin": 0.1466,
+      "edgeMax": 3.7351,
+      "volumeChange": -0.0151,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0836,
+       "shoulder.R": 0.0836,
+       "elbow.L": 0.0252,
+       "elbow.R": 0.0252,
+       "wrist.L": 0.0084,
+       "wrist.R": 0.0136,
+       "spine": 0.0491,
+       "hip.L": -0.003,
+       "hip.R": -0.0029,
+       "knee.L": -0.0151,
+       "knee.R": -0.0151,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "inter"
+      ]
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 257,
+      "edgeMin": 0.2229,
+      "edgeMax": 2.3639,
+      "volumeChange": -0.0032,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0836,
+       "shoulder.R": -0.3527,
+       "elbow.L": 0.0252,
+       "elbow.R": 0.032,
+       "wrist.L": 0.0084,
+       "wrist.R": 0,
+       "spine": 0.0206,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "overhead": {
+      "foldedFaces": 17,
+      "newIntersections": 257,
+      "edgeMin": 0.1409,
+      "edgeMax": 3.4079,
+      "volumeChange": -0.0037,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0836,
+       "shoulder.R": -0.5542,
+       "elbow.L": 0.0252,
+       "elbow.R": 0.0704,
+       "wrist.L": 0.0084,
+       "wrist.R": 0,
+       "spine": 0.0157,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "inter",
+       "eMin"
+      ]
+     }
+    }
+   },
+   {
+    "variant": "hybrid-by-part",
+    "config": {
+     "skinning": "hybrid",
+     "hybridByPart": {
+      "hand.L": 0,
+      "hand.R": 0,
+      "foot.L": 0,
+      "foot.R": 0
+     },
+     "correctives": []
+    },
+    "c10Pass": 18,
+    "maxSkinnedVsBlenderDqsMm": 3.177,
+    "skinningMsPerPose": 6.3,
+    "correctivesMsPerPose": 0,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.4261
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 16,
+      "newIntersections": 662,
+      "edgeMin": 0.2948,
+      "edgeMax": 2.8147,
+      "volumeChange": -0.0007,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1179,
+       "shoulder.R": 0.1179,
+       "elbow.L": 0.0312,
+       "elbow.R": 0.0312,
+       "wrist.L": 0.0398,
+       "wrist.R": 0.0398,
+       "spine": 0.0517,
+       "hip.L": -0.0258,
+       "hip.R": -0.0259,
+       "knee.L": -0.0025,
+       "knee.R": -0.0025,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 382,
+      "edgeMin": 0.1934,
+      "edgeMax": 1.7888,
+      "volumeChange": 0.001,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": 0.1188,
+       "elbow.L": 0.0256,
+       "elbow.R": 0.0256,
+       "wrist.L": 0.0085,
+       "wrist.R": 0.0138,
+       "spine": 0.0459,
+       "hip.L": -0.0191,
+       "hip.R": 0.0085,
+       "knee.L": -0.0021,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 332,
+      "edgeMin": 0.1934,
+      "edgeMax": 2.1076,
+      "volumeChange": 0.0002,
+      "jointVolumeChange": {
+       "shoulder.L": 0.145,
+       "shoulder.R": 0.0723,
+       "elbow.L": 0.0246,
+       "elbow.R": 0.0272,
+       "wrist.L": 0.0085,
+       "wrist.R": 0.0138,
+       "spine": 0.0462,
+       "hip.L": 0.0127,
+       "hip.R": -0.0446,
+       "knee.L": 0.0013,
+       "knee.R": 0.0013,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "sit": {
+      "foldedFaces": 8,
+      "newIntersections": 400,
+      "edgeMin": 0.0828,
+      "edgeMax": 4.0137,
+      "volumeChange": 0.0074,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": 0.1188,
+       "elbow.L": 0.0256,
+       "elbow.R": 0.0256,
+       "wrist.L": 0.0085,
+       "wrist.R": 0.0138,
+       "spine": 0.0351,
+       "hip.L": 0.1018,
+       "hip.R": 0.1018,
+       "knee.L": 0.0092,
+       "knee.R": 0.0092,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 257,
+      "edgeMin": 0.2299,
+      "edgeMax": 2.5628,
+      "volumeChange": 0.001,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": -0.1974,
+       "elbow.L": 0.0256,
+       "elbow.R": 0.0267,
+       "wrist.L": 0.0085,
+       "wrist.R": 0,
+       "spine": 0.0113,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     },
+     "overhead": {
+      "foldedFaces": 14,
+      "newIntersections": 255,
+      "edgeMin": 0.2379,
+      "edgeMax": 3.599,
+      "volumeChange": -0.0019,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": -0.4261,
+       "elbow.L": 0.0256,
+       "elbow.R": 0.0505,
+       "wrist.L": 0.0085,
+       "wrist.R": 0,
+       "spine": -0.003,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "inter"
+      ]
+     }
+    }
+   },
+   {
+    "variant": "linear+correctives",
+    "config": {
+     "skinning": "linear"
+    },
+    "c10Pass": 21,
+    "maxSkinnedVsBlenderDqsMm": 35.03,
+    "skinningMsPerPose": 3.9,
+    "correctivesMsPerPose": 5131.7,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.6466
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 16,
+      "newIntersections": 518,
+      "edgeMin": 0.2948,
+      "edgeMax": 2.7921,
+      "volumeChange": -0.0058,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0437,
+       "shoulder.R": 0.0437,
+       "elbow.L": 0.0129,
+       "elbow.R": 0.0129,
+       "wrist.L": 0.0366,
+       "wrist.R": 0.0366,
+       "spine": 0.0526,
+       "hip.L": -0.0351,
+       "hip.R": -0.0352,
+       "knee.L": -0.0019,
+       "knee.R": -0.0019,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "stand": {
+      "foldedFaces": 1,
+      "newIntersections": 161,
+      "edgeMin": 0.213,
+      "edgeMax": 1.7655,
+      "volumeChange": -0.0022,
+      "jointVolumeChange": {
+       "shoulder.L": 0.049,
+       "shoulder.R": 0.049,
+       "elbow.L": 0.0197,
+       "elbow.R": 0.0199,
+       "wrist.L": 0.0085,
+       "wrist.R": 0.0138,
+       "spine": 0.0458,
+       "hip.L": -0.0208,
+       "hip.R": 0.0038,
+       "knee.L": -0.003,
+       "knee.R": 0.0024,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "walk": {
+      "foldedFaces": 1,
+      "newIntersections": 161,
+      "edgeMin": 0.213,
+      "edgeMax": 2.1133,
+      "volumeChange": -0.0067,
+      "jointVolumeChange": {
+       "shoulder.L": 0.0524,
+       "shoulder.R": -0.0116,
+       "elbow.L": 0.0217,
+       "elbow.R": 0.0211,
+       "wrist.L": 0.0085,
+       "wrist.R": 0.0138,
+       "spine": 0.0507,
+       "hip.L": 0.0022,
+       "hip.R": -0.0688,
+       "knee.L": 0.0006,
+       "knee.R": -0.0019,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "sit": {
+      "foldedFaces": 11,
+      "newIntersections": 203,
+      "edgeMin": 0.1424,
+      "edgeMax": 2.2409,
+      "volumeChange": -0.0401,
+      "jointVolumeChange": {
+       "shoulder.L": 0.049,
+       "shoulder.R": 0.049,
+       "elbow.L": 0.0198,
+       "elbow.R": 0.0198,
+       "wrist.L": 0.0085,
+       "wrist.R": 0.0138,
+       "spine": 0.0576,
+       "hip.L": -0.1063,
+       "hip.R": -0.1058,
+       "knee.L": -0.0511,
+       "knee.R": -0.0511,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded"
+      ]
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 154,
+      "edgeMin": 0.1837,
+      "edgeMax": 2.2884,
+      "volumeChange": -0.0074,
+      "jointVolumeChange": {
+       "shoulder.L": 0.049,
+       "shoulder.R": -0.487,
+       "elbow.L": 0.0198,
+       "elbow.R": 0.0374,
+       "wrist.L": 0.0085,
+       "wrist.R": 0,
+       "spine": 0.0271,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "overhead": {
+      "foldedFaces": 19,
+      "newIntersections": 168,
+      "edgeMin": 0.0842,
+      "edgeMax": 3.4731,
+      "volumeChange": -0.0056,
+      "jointVolumeChange": {
+       "shoulder.L": 0.049,
+       "shoulder.R": -0.6466,
+       "elbow.L": 0.0198,
+       "elbow.R": 0.0931,
+       "wrist.L": 0.0085,
+       "wrist.R": 0,
+       "spine": 0.0335,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": [
+       "folded",
+       "eMin"
+      ]
+     }
+    }
+   },
+   {
+    "variant": "dual-quaternion+correctives",
+    "config": {
+     "skinning": "dual-quaternion"
+    },
+    "c10Pass": 24,
+    "maxSkinnedVsBlenderDqsMm": 0.001,
+    "skinningMsPerPose": 4.7,
+    "correctivesMsPerPose": 3264.2,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.4261
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 22,
+      "newIntersections": 524,
+      "edgeMin": 0.2806,
+      "edgeMax": 2.7712,
+      "volumeChange": -0.0017,
+      "jointVolumeChange": {
+       "shoulder.L": 0.118,
+       "shoulder.R": 0.118,
+       "elbow.L": 0.0213,
+       "elbow.R": 0.0213,
+       "wrist.L": 0.0459,
+       "wrist.R": 0.0459,
+       "spine": 0.0484,
+       "hip.L": -0.0257,
+       "hip.R": -0.0258,
+       "knee.L": -0.0025,
+       "knee.R": -0.0025,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "stand": {
+      "foldedFaces": 2,
+      "newIntersections": 199,
+      "edgeMin": 0.2079,
+      "edgeMax": 1.7888,
+      "volumeChange": -0.0002,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": 0.1187,
+       "elbow.L": 0.0206,
+       "elbow.R": 0.0209,
+       "wrist.L": 0.0083,
+       "wrist.R": 0.0133,
+       "spine": 0.0434,
+       "hip.L": -0.0191,
+       "hip.R": 0.004,
+       "knee.L": -0.0021,
+       "knee.R": 0.0024,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "walk": {
+      "foldedFaces": 2,
+      "newIntersections": 199,
+      "edgeMin": 0.2079,
+      "edgeMax": 2.1076,
+      "volumeChange": -0.0003,
+      "jointVolumeChange": {
+       "shoulder.L": 0.145,
+       "shoulder.R": 0.0725,
+       "elbow.L": 0.0219,
+       "elbow.R": 0.022,
+       "wrist.L": 0.0083,
+       "wrist.R": 0.0133,
+       "spine": 0.0447,
+       "hip.L": 0.0127,
+       "hip.R": -0.0446,
+       "knee.L": 0.0013,
+       "knee.R": 0.0013,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "sit": {
+      "foldedFaces": 8,
+      "newIntersections": 213,
+      "edgeMin": 0.0828,
+      "edgeMax": 2.4976,
+      "volumeChange": 0.0042,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": 0.1188,
+       "elbow.L": 0.0208,
+       "elbow.R": 0.0208,
+       "wrist.L": 0.0083,
+       "wrist.R": 0.0133,
+       "spine": 0.0312,
+       "hip.L": 0.1018,
+       "hip.R": 0.1019,
+       "knee.L": -0.0015,
+       "knee.R": -0.0015,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 173,
+      "edgeMin": 0.2079,
+      "edgeMax": 2.5628,
+      "volumeChange": 0.0006,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": -0.1974,
+       "elbow.L": 0.0208,
+       "elbow.R": 0.0267,
+       "wrist.L": 0.0083,
+       "wrist.R": 0,
+       "spine": 0.01,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "overhead": {
+      "foldedFaces": 14,
+      "newIntersections": 171,
+      "edgeMin": 0.2079,
+      "edgeMax": 3.599,
+      "volumeChange": -0.0023,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": -0.4261,
+       "elbow.L": 0.0208,
+       "elbow.R": 0.0505,
+       "wrist.L": 0.0083,
+       "wrist.R": 0,
+       "spine": -0.0043,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     }
+    }
+   },
+   {
+    "variant": "hybrid-by-part+correctives",
+    "config": {
+     "skinning": "hybrid",
+     "hybridByPart": {
+      "hand.L": 0,
+      "hand.R": 0,
+      "foot.L": 0,
+      "foot.R": 0
+     }
+    },
+    "c10Pass": 24,
+    "maxSkinnedVsBlenderDqsMm": 3.177,
+    "skinningMsPerPose": 6.9,
+    "correctivesMsPerPose": 5131.8,
+    "worstJointVolumeChange": {
+     "joint": "shoulder.R",
+     "pose": "overhead",
+     "change": -0.4261
+    },
+    "poses": {
+     "P0": {
+      "foldedFaces": 16,
+      "newIntersections": 518,
+      "edgeMin": 0.2948,
+      "edgeMax": 2.7921,
+      "volumeChange": -0.0019,
+      "jointVolumeChange": {
+       "shoulder.L": 0.118,
+       "shoulder.R": 0.118,
+       "elbow.L": 0.0213,
+       "elbow.R": 0.0213,
+       "wrist.L": 0.0411,
+       "wrist.R": 0.0411,
+       "spine": 0.0484,
+       "hip.L": -0.0257,
+       "hip.R": -0.0258,
+       "knee.L": -0.0025,
+       "knee.R": -0.0025,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "stand": {
+      "foldedFaces": 1,
+      "newIntersections": 161,
+      "edgeMin": 0.213,
+      "edgeMax": 1.7888,
+      "volumeChange": -0.0003,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": 0.1187,
+       "elbow.L": 0.0206,
+       "elbow.R": 0.0209,
+       "wrist.L": 0.0085,
+       "wrist.R": 0.0138,
+       "spine": 0.0434,
+       "hip.L": -0.0191,
+       "hip.R": 0.004,
+       "knee.L": -0.0021,
+       "knee.R": 0.0024,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "walk": {
+      "foldedFaces": 1,
+      "newIntersections": 161,
+      "edgeMin": 0.213,
+      "edgeMax": 2.1076,
+      "volumeChange": -0.0004,
+      "jointVolumeChange": {
+       "shoulder.L": 0.145,
+       "shoulder.R": 0.0725,
+       "elbow.L": 0.0219,
+       "elbow.R": 0.022,
+       "wrist.L": 0.0085,
+       "wrist.R": 0.0138,
+       "spine": 0.0447,
+       "hip.L": 0.0127,
+       "hip.R": -0.0446,
+       "knee.L": 0.0013,
+       "knee.R": 0.0013,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "sit": {
+      "foldedFaces": 7,
+      "newIntersections": 175,
+      "edgeMin": 0.0828,
+      "edgeMax": 2.4976,
+      "volumeChange": 0.0042,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": 0.1188,
+       "elbow.L": 0.0208,
+       "elbow.R": 0.0208,
+       "wrist.L": 0.0085,
+       "wrist.R": 0.0138,
+       "spine": 0.0312,
+       "hip.L": 0.1018,
+       "hip.R": 0.1019,
+       "knee.L": -0.0015,
+       "knee.R": -0.0015,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "reach": {
+      "foldedFaces": 0,
+      "newIntersections": 156,
+      "edgeMin": 0.2299,
+      "edgeMax": 2.5628,
+      "volumeChange": 0.0005,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": -0.1974,
+       "elbow.L": 0.0208,
+       "elbow.R": 0.0267,
+       "wrist.L": 0.0085,
+       "wrist.R": 0,
+       "spine": 0.01,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     },
+     "overhead": {
+      "foldedFaces": 14,
+      "newIntersections": 154,
+      "edgeMin": 0.2379,
+      "edgeMax": 3.599,
+      "volumeChange": -0.0023,
+      "jointVolumeChange": {
+       "shoulder.L": 0.1188,
+       "shoulder.R": -0.4261,
+       "elbow.L": 0.0208,
+       "elbow.R": 0.0505,
+       "wrist.L": 0.0085,
+       "wrist.R": 0,
+       "spine": -0.0043,
+       "hip.L": 0,
+       "hip.R": 0,
+       "knee.L": 0,
+       "knee.R": 0,
+       "ankle.L": 0,
+       "ankle.R": 0
+      },
+      "fails": []
+     }
+    }
+   }
+  ]
+ }
+]

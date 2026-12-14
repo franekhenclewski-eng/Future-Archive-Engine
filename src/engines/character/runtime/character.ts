@@ -18,7 +18,12 @@ import { clamp, fbm1, hashString, smoothstep } from '../../../core/math.js';
 import { glowSprite, lightCone, setConeOpacity } from '../../render/runtime/atmosphere.js';
 import { labelTexture } from '../../render/runtime/textures.js';
 import { buildHand, GRIPS, type HandRig, type HandPose } from './hand.js';
+import { tabletGrip, type TabletGrip } from '../interaction.js';
 import { solveArm, type ArmChain } from './ik.js';
+import { captureFeet, legsChanged, pinFeet, stanceLockWeight, steppingSegmentStart, type Captured, type Plants } from './contact.js';
+import { SkinnedIdentity, hideProcedural } from './skinned.js';
+import { applyFit, fitTabletGrip, gripProbe, proceduralSurface, skinnedSurface, type HandFit } from './grip-fit.js';
+import { REACH_LEAN, reachLeanFactor, seatedLegs } from '../posture.js';
 import { buildHair, buildHead, type Face } from './body.js';
 import { dress, gear, headgear, shoe, type Tailor } from './outfits.js';
 import * as C from './clips.js';
@@ -50,6 +55,12 @@ interface Held {
   grip: HandPose;
   flashlight?: { light: THREE.SpotLight; cone: THREE.Mesh; lens: THREE.Mesh };
   screen?: THREE.MeshStandardMaterial;
+  /** tablet / clipboard carried at the side (grip "carry") instead of read */
+  carry?: boolean;
+  /** the board of a tablet / clipboard (grip measurement and fit) */
+  board?: THREE.Mesh;
+  /** fitted finger and thumb rotations, shown whenever the hand shows `grip` (only when the spec names a grip) */
+  fit?: HandFit;
 }
 
 export interface Rig {
@@ -89,7 +100,7 @@ function makeTailorMat(ctx: BuildContext, def: CharacterDef) {
   };
 }
 
-function buildRig(ctx: BuildContext, def: CharacterDef, holding: CharacterPlacement['holding']): Rig {
+function buildRig(ctx: BuildContext, def: CharacterDef, holding: CharacterPlacement['holding'], grip: TabletGrip = 'read'): Rig {
   const H = def.height;
   const g = 1 + def.build * 0.18;
   const P = PROPORTIONS;
@@ -177,7 +188,7 @@ function buildRig(ctx: BuildContext, def: CharacterDef, holding: CharacterPlacem
     mount.add(hand.root);
     hands[side] = hand;
   }
-  const held = buildHeld(ctx, tailor, hands, holding);
+  const held = buildHeld(ctx, tailor, hands, holding, grip);
   ctx.shadows(root);
   if (held?.flashlight) {
     held.flashlight.cone.castShadow = false;
@@ -200,7 +211,7 @@ function buildRig(ctx: BuildContext, def: CharacterDef, holding: CharacterPlacem
 }
 
 /** Props held in a hand. Mounted in the hand frame (fingers −Y, palm +Z, thumb on the side·X). */
-function buildHeld(ctx: BuildContext, T: Tailor, hands: Rig['hands'], kind: CharacterPlacement['holding']): Held | undefined {
+function buildHeld(ctx: BuildContext, T: Tailor, hands: Rig['hands'], kind: CharacterPlacement['holding'], grip: TabletGrip = 'read'): Held | undefined {
   if (!kind || kind === 'none') return undefined;
   const M = ctx.materials;
   const H = T.H;
@@ -244,10 +255,13 @@ function buildHeld(ctx: BuildContext, T: Tailor, hands: Rig['hands'], kind: Char
     }
     case 'clipboard':
     case 'tablet': {
-      group.position.set(0.04 * H, -0.07 * H, palmZ * 0.75);
-      hands.L.root.add(group);
       const w = kind === 'tablet' ? 0.25 : 0.23;
       const h = kind === 'tablet' ? 0.18 : 0.31;
+      // read (legacy): flat on the palm; carry: hanging below the hand, the top edge pinched in the fingers, the
+      // screen towards the thigh (the Blender adapter's carry, interaction.ts)
+      if (grip === 'carry') group.position.set(0, -0.072 * H - h / 2, palmZ * 0.62);
+      else group.position.set(0.04 * H, -0.07 * H, palmZ * 0.75);
+      hands.L.root.add(group);
       const board = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.012), M.plain(kind, { color: kind === 'tablet' ? '#1e2124' : '#6b4a2e', roughness: kind === 'tablet' ? 0.35 : 0.7 }));
       board.position.z = 0.008;
       group.add(board);
@@ -279,7 +293,7 @@ function buildHeld(ctx: BuildContext, T: Tailor, hands: Rig['hands'], kind: Char
         group.add(clip);
       }
       group.rotation.set(0, 0, 0);
-      return { kind, group, hand: 'L', grip: GRIPS.flat, screen };
+      return { kind, group, hand: 'L', grip: grip === 'carry' ? GRIPS.edge : GRIPS.flat, screen, carry: grip === 'carry', board };
     }
     case 'sample-vial': {
       group.position.set(-0.018 * H, -0.085 * H, palmZ * 1.1);
@@ -325,6 +339,17 @@ function buildHeld(ctx: BuildContext, T: Tailor, hands: Rig['hands'], kind: Char
   return undefined;
 }
 
+/** Zero every joint and finger rotation: the rig's rest pose, the retargeting reference of a shared model. */
+function restPose(rig: Rig) {
+  for (const j of JOINTS) rig.joints[j].rotation.set(0, 0, 0);
+  for (const side of ['L', 'R'] as const) {
+    const h = rig.hands[side];
+    for (const f of h.fingers) for (const o of [f.base, ...f.joints]) o.rotation.set(0, 0, 0);
+    for (const t of h.thumb) t.rotation.set(0, 0, 0);
+  }
+  rig.root.updateMatrixWorld(true);
+}
+
 function applyPose(rig: Rig, pose: Pose) {
   for (const j of JOINTS) {
     const r = pose.r[j];
@@ -333,6 +358,9 @@ function applyPose(rig: Rig, pose: Pose) {
   rig.joints.pelvis.position.set(pose.side * rig.H, rig.pelvisY + (-pose.drop + pose.bob) * rig.H, -pose.back * rig.H);
   rig.hands.L.apply(pose.handL);
   rig.hands.R.apply(pose.handR);
+  // a fitted grip replaces the preset wherever the hand shows the held prop's grip (the same array, not a blend)
+  const held = rig.held;
+  if (held?.fit && (held.hand === 'L' ? pose.handL : pose.handR) === held.grip) applyFit(rig.hands[held.hand], held.fit);
 }
 
 const IK_CLIPS = new Set(['operate', 'press', 'reach', 'point', 'type']);
@@ -341,9 +369,59 @@ const IK_CLIPS = new Set(['operate', 'press', 'reach', 'point', 'type']);
 export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
   const castDef = ctx.payload.cast[placement.cast];
   if (!castDef) throw new Error(`Cast member "${placement.cast}" not provided`);
-  const rig = buildRig(ctx, castDef, placement.holding);
+  const rig = buildRig(ctx, castDef, placement.holding, tabletGrip('threejs', placement.grip));
   rig.root.userData.cast = placement.cast;
   ctx.scene.add(rig.root);
+  // cinematic identity: the shared model draws the character, the procedural rig drives it (skinned.ts)
+  let skinned: SkinnedIdentity | undefined;
+  const model = ctx.models.get(placement.cast);
+  if (model) {
+    restPose(rig);
+    skinned = new SkinnedIdentity(model, rig, rig.held ? { group: rig.held.group, side: rig.held.hand } : undefined);
+    hideProcedural(rig.root, [model, ...(rig.held ? [rig.held.group] : [])]);
+    rig.root.userData.model = 'cinematic';
+    rig.root.userData.skinned = skinned;
+  }
+  // tablet / clipboard: fitted to the drawn hand when the spec names a grip (grip-fit.ts); measured in every case
+  const held = rig.held;
+  if (held?.board) {
+    const board = held.board;
+    const hand = rig.hands[held.hand];
+    const grip = tabletGrip('threejs', placement.grip);
+    const surface = skinned ? skinnedSurface(skinned.model, held.hand) : proceduralSurface(hand);
+    if (placement.grip) {
+      const res = fitTabletGrip({
+        grip,
+        hand,
+        // read starts from the support preset; carry from nearly straight fingers (the board lies along them)
+        start: grip === 'carry' ? [0.12, 0.1, 0.95, 0] : held.grip,
+        surface,
+        board,
+        pose: () => {
+          rig.root.updateMatrixWorld(true);
+          skinned?.apply();
+        },
+        moveBoard: (dz) => {
+          if (skinned) skinned.offsetProp(new THREE.Vector3(0, 0, dz));
+          else held.group.position.z += dz;
+        },
+      });
+      held.fit = res.fit;
+      rig.root.userData.gripFit = { boardDz: res.boardDz, contacts: res.contacts, evaluations: res.evaluations };
+    }
+    const s = held.hand;
+    rig.root.userData.gripProbe = gripProbe({
+      grip,
+      fitted: !!placement.grip,
+      surface,
+      board,
+      arm: () =>
+        (skinned ? [`upperarm01.${s}`, `lowerarm01.${s}`, `wrist.${s}`].map((n) => skinned!.bone(n)!) : [rig.joints[`shoulder${s}`], rig.joints[`elbow${s}`], rig.joints[`wrist${s}`]]).map((o) =>
+          o.getWorldPosition(new THREE.Vector3()),
+        ) as [THREE.Vector3, THREE.Vector3, THREE.Vector3],
+      root: () => rig.root.getWorldPosition(new THREE.Vector3()),
+    });
+  }
   const H = rig.H;
   const seed = (hashString(placement.cast) % 997) / 7;
   const id = placement.cast;
@@ -355,8 +433,18 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
   ctx.targets.set(`${id}.feet`, () => rig.root.getWorldPosition(new THREE.Vector3()));
   if (rig.held) ctx.targets.set(`${id}.prop`, () => rig.held!.group.getWorldPosition(new THREE.Vector3()));
   const envId = ctx.envId;
+  const contact = ctx.payload.contact ?? 1; // foot contact model (contact.ts)
   const actions = [...placement.actions].sort((a, b) => a.start - b.start);
   const targetOf = (ref: unknown): THREE.Vector3 | undefined => (ref === undefined ? undefined : ctx.anchor(ref as never));
+  // seated posture: leg angles from the shared geometry (posture.ts), for this rig's proportions
+  const sitAction = actions.find((a) => a.clip === 'sit' && a.target !== undefined);
+  const seated = (() => {
+    if (!sitAction) return null;
+    const P = PROPORTIONS;
+    const seat = targetOf(sitAction.target)!.y;
+    const legs = seatedLegs({ hipHeight: (P.pelvis + P.hipY) * H, thigh: P.thigh * H, shin: P.shin * H, ankleHeight: P.ankle * H }, seat, H);
+    return { ...legs, drop: P.pelvis + P.hipY - legs.hipY / H };
+  })();
   const weightOf = (a: CharacterAction, t: number) => {
     if (t < a.start) return 0;
     const inW = smoothstep(a.start, a.start + BLEND, t);
@@ -381,7 +469,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     }
     for (const a of actions) {
       const w = weightOf(a, t);
-      if (w <= 0 || a.clip === 'look' || a.clip === 'look-around' || a.clip === 'walk') continue;
+      if (w <= 0 || a.clip === 'look' || a.clip === 'look-around' || a.clip === 'walk' || a.clip === 'sit') continue;
       const target = targetOf(a.target);
       if (target && !loco.walking) {
         const u = t - a.start;
@@ -392,13 +480,127 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     return { loco, heading };
   };
 
-  ctx.onUpdate((t) => {
+  /** Root motion and the locomotion layer at time t: walking, or stepping while turning in place. */
+  const gaitAt = (t: number) => {
     const { loco, heading } = facing(t);
     const prev = facing(Math.max(0, t - 1 / 30)).heading;
     let dHeading = heading - prev;
     while (dHeading > Math.PI) dHeading -= Math.PI * 2;
     while (dHeading < -Math.PI) dHeading += Math.PI * 2;
     const turnRate = Math.abs(dHeading) * 30; // rad/s
+    let stepping = 0; // how much the walk cycle owns the feet (0 = planted)
+    let walk: { pose: C.Pose; phase: number } | null = null;
+    if (loco.walking || loco.speed > 0) {
+      stepping = clamp(loco.speed / 0.5);
+      walk = { pose: C.walkClip(loco.phase, loco.speed, t, seed), phase: loco.phase };
+    } else if (turnRate > 0.35) {
+      stepping = clamp((turnRate - 0.35) / 1.5);
+      walk = { pose: C.walkClip(Math.abs(heading) / 1.1, 0.35, t, seed), phase: Math.abs(heading) / 1.1 };
+    }
+    return { loco, heading, stepping, walk };
+  };
+
+  // contact model 3: stance-phase foot lock. A foot is locked to where the base stance put it when its flat-foot
+  // phase began (walk cycle 0.09), ramping in from 0.06 and released, blended, from 0.42 to 0.48 (toe-off). The
+  // foot already on the floor when stepping starts stays on its standing plant through its first stance. When
+  // stepping stops, both feet settle from where they were to the standing pose in 0.5 s (a foot that has to move
+  // more than 3 cm makes a lifted step). Plants are found by evaluating the stance at the moment they were made
+  // (the animation is a pure function of time), so any frame renders the same without state; they are cached.
+  const SETTLE = 0.5;
+  const feetCache = new Map<string, Captured>();
+  /** ankles of the base stance (idle + locomotion) at time t0 (poses the rig: call before the frame's own pose) */
+  const stanceFeet = (t0: number): Captured => {
+    const key = t0.toFixed(5);
+    let f = feetCache.get(key);
+    if (!f) {
+      const g0 = gaitAt(t0);
+      let stance0 = C.idleClip(t0, seed, 1);
+      if (g0.walk) stance0 = C.blendPose(stance0, g0.walk.pose, g0.stepping);
+      rig.root.position.set(g0.loco.position[0], g0.loco.position[1], g0.loco.position[2]);
+      rig.root.rotation.y = g0.heading;
+      applyPose(rig, stance0);
+      f = captureFeet(rig.root, rig.joints);
+      feetCache.set(key, f);
+    }
+    return f;
+  };
+  /** first time in [lo, hi] at which `pred` holds, given it holds at hi and not at lo (bisection) */
+  const firstTime = (lo: number, hi: number, pred: (t: number) => boolean) => {
+    for (let i = 0; i < 26; i++) {
+      const mid = (lo + hi) / 2;
+      if (pred(mid)) hi = mid;
+      else lo = mid;
+    }
+    return hi;
+  };
+  const stepsCache = new Map<string, boolean>();
+  const stepsAt = (t: number) => {
+    const key = t.toFixed(6);
+    let v = stepsCache.get(key);
+    if (v === undefined) stepsCache.set(key, (v = !!gaitAt(t).walk));
+    return v;
+  };
+  /** start of the stepping segment that contains t (within 3 s; a walk, a stop and a turn are separate segments) */
+  const segmentStart = (t: number) => steppingSegmentStart(t, stepsAt);
+  const footLock = (t: number, side: 'L' | 'R', phase: number): { plant: Captured['L']; w: number } | null => {
+    const off = side === 'R' ? 0.5 : 0;
+    const p = phase + off;
+    const n = Math.floor(p);
+    const x = p - n;
+    // phase direction (turning back towards heading 0 runs the turn-step phase backwards)
+    const before = gaitAt(Math.max(0, t - 1 / 60)).walk?.phase;
+    const dir = before === undefined || phase >= before ? 1 : -1;
+    const t0 = segmentStart(t);
+    const pS = (gaitAt(t0).walk?.phase ?? phase) + off;
+    const xS = pS - Math.floor(pS);
+    if (Math.floor(pS) === n && (dir > 0 ? xS >= 0.09 && xS <= 0.6 : xS >= 0.09)) {
+      // the first stance of this foot since stepping began: it stays on its standing plant until toe-off (a foot
+      // starting late in its stance, the trailing foot of the first step, keeps it until 0.62)
+      const w = dir < 0 ? smoothstep(0.06, 0.09, x) : xS > 0.42 ? 1 - smoothstep(0.55, 0.62, x) : 1 - smoothstep(0.42, 0.48, x);
+      return w > 0 ? { plant: stanceFeet(t0)[side], w } : null;
+    }
+    const w = stanceLockWeight(x);
+    if (w <= 0) return null;
+    const entry = n + (dir > 0 ? 0.09 : 0.42) - off;
+    const reached = (tt: number) => {
+      const ph = gaitAt(tt).walk?.phase;
+      return ph !== undefined && dir * ph >= dir * entry;
+    };
+    // the time the phase reached its entry value (before t, or just after it while ramping in)
+    const te = reached(t) ? firstTime(Math.max(t0, t - 2), t, reached) : firstTime(t, t + 1, reached);
+    return { plant: stanceFeet(te)[side], w };
+  };
+  /** the leading foot's first step from standing (stepping began before its flat phase): lift (m) */
+  const firstStepLift = (t: number, side: 'L' | 'R', phase: number) => {
+    const off = side === 'R' ? 0.5 : 0;
+    const p = phase + off;
+    const x = p - Math.floor(p);
+    if (x >= 0.09) return 0;
+    const pS = (gaitAt(segmentStart(t)).walk?.phase ?? phase) + off;
+    if (Math.floor(pS) !== Math.floor(p) || pS - Math.floor(pS) > x) return 0;
+    return 0.05 * Math.sin((Math.PI * x) / 0.09);
+  };
+  /** after stepping stops: where each foot was, and how far through the settle we are */
+  const settleOf = (t: number): { u: number; from: Record<'L' | 'R', Captured['L']> } | null => {
+    if (contact !== 3 || stepsAt(t)) return null;
+    const lo = Math.max(0, t - SETTLE - 0.05);
+    if (!stepsAt(lo)) return null;
+    const tEnd = firstTime(lo, t, (tt) => !stepsAt(tt));
+    const u = (t - tEnd) / SETTLE;
+    if (u >= 1) return null;
+    const last = tEnd - 1e-4;
+    const g = gaitAt(last);
+    const base = stanceFeet(last);
+    const from = { L: base.L, R: base.R };
+    for (const s of ['L', 'R'] as const) {
+      const l = g.walk ? footLock(last, s, g.walk.phase) : null;
+      if (l) from[s] = { ankle: base[s].ankle.clone().lerp(l.plant.ankle, l.w), quat: base[s].quat.clone().slerp(l.plant.quat, l.w) };
+    }
+    return { u, from };
+  };
+
+  ctx.onUpdate((t) => {
+    const { loco, heading, stepping, walk } = gaitAt(t);
 
     let pose = C.idleClip(t, seed, 1);
     let lookTarget: THREE.Vector3 | undefined;
@@ -406,6 +608,13 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     let expr = C.EXPRESSIONS[placement.expression ?? 'neutral'];
     const ik: Array<{ side: 'L' | 'R'; point: THREE.Vector3; w: number; reachTip: boolean }> = [];
     let lean = 0;
+    // contact model 2 and 3: the base stance is the idle, under the actions (see the locomotion layer below)
+    const idle = contact >= 2 ? C.clonePose(pose) : null;
+    // contact model 3: kneel and crouch weights (root-compensated, feet held; see the contact pass)
+    let kneelW = 0;
+    let crouchW = 0;
+    // feet that a clip deliberately takes off their plant (0..1 per foot): the kneeling leg, a squat on the toes
+    const freed = { L: 0, R: 0 };
 
     for (const a of actions) {
       const w = weightOf(a, t);
@@ -484,10 +693,23 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
           break;
         case 'crouch-inspect':
           pose = C.blendPose(pose, C.crouchClip(t), w);
+          if (contact === 3) crouchW = Math.max(crouchW, w);
+          else {
+            freed.L = Math.max(freed.L, w);
+            freed.R = Math.max(freed.R, w);
+          }
           want(target);
           break;
         case 'kneel':
           pose = C.blendPose(pose, C.kneelClip(t), w);
+          // a lunge: the left foot steps forward and the right knee goes down (both feet leave their plants; the
+          // clip slides them there, it has no lifted step — docs/FOOT_CONTACT.md); contact model 3 keeps the
+          // kneeling foot and moves the body (root motion), and the left foot makes a lifted step
+          if (contact === 3) kneelW = Math.max(kneelW, w);
+          else {
+            freed.L = Math.max(freed.L, w);
+            freed.R = Math.max(freed.R, w);
+          }
           want(target);
           break;
         case 'examine':
@@ -539,21 +761,41 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
       if (target && IK_CLIPS.has(a.clip)) {
         // lean in when the target is beyond comfortable reach
         const d = Math.hypot(target.x - loco.position[0], target.z - loco.position[2]);
-        lean = Math.max(lean, w * clamp((d - 0.42 * H) / (0.25 * H)) * 0.32);
+        lean = Math.max(lean, w * reachLeanFactor(d, H) * REACH_LEAN.max); // posture.ts: shared with Blender and staging
       }
     }
-    // locomotion: walking, or stepping while turning in place
-    if (loco.walking || loco.speed > 0) pose = C.blendPose(pose, C.walkClip(loco.phase, loco.speed, t, seed), clamp(loco.speed / 0.5));
-    else if (turnRate > 0.35) {
-      const k = clamp((turnRate - 0.35) / 1.5);
-      pose = C.blendPose(pose, C.walkClip(Math.abs(heading) / 1.1, 0.35, t, seed), k);
+    // locomotion: walking, or stepping while turning in place (gaitAt)
+    if (walk) pose = C.blendPose(pose, walk.pose, stepping);
+    // sitting is a state, not a transition: fully seated inside [start, end) (sitting down / standing up are not
+    // animated; the validator says so when a sit starts or ends inside a shot)
+    const sitW = seated && t >= sitAction!.start && (sitAction!.end === undefined || t < sitAction!.end) ? 1 : 0;
+    if (seated) pose = C.seatedLayer(pose, seated, sitW);
+    // contact model 2: the base stance (idle, locomotion, seat) puts the feet on the floor; no layer above it
+    // (actions, reach lean) may move a planted foot (contact.ts)
+    let stance: C.Pose | null = null;
+    if (idle) {
+      stance = walk ? C.blendPose(idle, walk.pose, stepping) : idle;
+      if (seated) stance = C.seatedLayer(stance, seated, sitW);
     }
+    // where the feet are expected on the floor (published for the foot-contact measurement): planted while not
+    // stepping, unless a clip frees the foot; while stepping, the flat-foot part of each leg's stance phase
+    const flatFoot = (ph: number) => {
+      const x = ((ph % 1) + 1) % 1;
+      return x >= 0.09 && x <= 0.42; // walkClip: foot flat between 0.15 and 0.7 of the stance (0–0.6 of the cycle)
+    };
+    // (contact model 3: the kneel's stepping foot is in the air between the plant and the kneel)
+    const stepL = kneelW > 0.01 && kneelW < 0.99 ? 1 : 0;
+    rig.root.userData.contact = {
+      L: stepping < 0.5 ? freed.L < 0.5 && !stepL : !!walk && flatFoot(walk.phase),
+      R: stepping < 0.5 ? freed.R < 0.5 : !!walk && flatFoot(walk.phase + 0.5),
+    };
     if (lean > 0) {
-      pose.r.spine[0] += lean * 0.6;
+      // seated, the lean comes from the spine alone (the thighs rest on the seat)
+      pose.r.spine[0] += lean * (0.6 + 0.35 * sitW);
       pose.r.chest[0] += lean * 0.25;
-      pose.r.hipL[0] -= lean * 0.35;
-      pose.r.hipR[0] -= lean * 0.35;
-      pose.back -= lean * 0.04;
+      pose.r.hipL[0] -= lean * 0.35 * (1 - sitW);
+      pose.r.hipR[0] -= lean * 0.35 * (1 - sitW);
+      pose.back -= lean * 0.04 * (1 - sitW);
     }
     // held prop: grip and carrying posture unless a full-body clip owns the arm
     const fullBody = actions.some((a) => ['recoil', 'shield-eyes', 'listen', 'point', 'press', 'operate'].includes(a.clip) && weightOf(a, t) > 0.5);
@@ -568,6 +810,11 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
         hold.r.elbowR = [-0.45, 0, 0];
         hold.r.wristR = [0.35 + fbm1(t * 0.8, 33) * 0.05, 0, 0];
         pose = hold;
+      } else if ((held.kind === 'clipboard' || held.kind === 'tablet') && held.carry && !busy && !fullBody) {
+        // carried at the side: the arm hangs nearly straight, slightly out, and barely swings
+        pose.r.shoulderL = [pose.r.shoulderL[0] * 0.3, pose.r.shoulderL[1], 0.1];
+        pose.r.elbowL = [-0.22, 0, 0];
+        pose.r.wristL = [0, 0, 0];
       } else if ((held.kind === 'clipboard' || held.kind === 'tablet') && !busy && !fullBody) {
         pose.r.shoulderL = [-0.25, 0.1, 0.12];
         pose.r.elbowL = [-1.25, 0, 0];
@@ -600,7 +847,76 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     }
     rig.root.position.set(loco.position[0], loco.position[1], loco.position[2]);
     rig.root.rotation.y = heading;
-    applyPose(rig, pose);
+    const planted = (1 - stepping) * (1 - sitW);
+    if (contact === 3 && stance) {
+      // locks and the settle are computed first: they pose the rig at their plant time
+      const locks = walk && sitW === 0 ? { L: footLock(t, 'L', walk.phase), R: footLock(t, 'R', walk.phase) } : { L: null, R: null };
+      const settle = sitW === 0 ? settleOf(t) : null;
+      rig.root.position.set(loco.position[0], loco.position[1], loco.position[2]);
+      rig.root.rotation.y = heading;
+      applyPose(rig, stance);
+      const now = captureFeet(rig.root, rig.joints);
+      applyPose(rig, pose);
+      if (kneelW > 0 || crouchW > 0) {
+        // root motion: the body moves so the kneeling foot (kneel) or both feet on average (crouch) stay where they
+        // were; the clip's own foot travel becomes the other foot's step
+        const cur = captureFeet(rig.root, rig.joints);
+        const d = (s: 'L' | 'R') => now[s].ankle.clone().sub(cur[s].ankle);
+        const off = kneelW > 0 ? d('R') : d('L').add(d('R')).multiplyScalar(0.5);
+        rig.root.position.x += off.x;
+        rig.root.position.z += off.z;
+        rig.root.updateMatrixWorld(true);
+      }
+      const posed = captureFeet(rig.root, rig.joints);
+      const targets = {} as Plants;
+      // model 3 publishes its own contact schedule: locked feet while stepping, the settle after it
+      const contactNow = { ...(rig.root.userData.contact as { L: boolean; R: boolean }) };
+      if (walk) contactNow.L = contactNow.R = false;
+      const w = { L: 0, R: 0 };
+      for (const s of ['L', 'R'] as const) {
+        const lock = locks[s];
+        if (settle) {
+          const k = smoothstep(0, 1, settle.u);
+          const from = settle.from[s];
+          const lift = from.ankle.distanceTo(now[s].ankle) > 0.03 ? 0.06 * Math.sin(Math.PI * settle.u) : 0;
+          targets[s] = {
+            ankle: from.ankle
+              .clone()
+              .lerp(now[s].ankle, k)
+              .setY(from.ankle.y + (now[s].ankle.y - from.ankle.y) * k + lift),
+            quat: from.quat.clone().slerp(now[s].quat, k),
+          };
+          w[s] = 1;
+          contactNow[s] = lift === 0;
+        } else if (lock) {
+          contactNow[s] = lock.w >= 0.999;
+          const q = now[s].quat.clone().slerp(lock.plant.quat, lock.w);
+          targets[s] = { ankle: now[s].ankle.clone().lerp(lock.plant.ankle, lock.w), quat: q };
+          w[s] = Math.max(planted, lock.w);
+        } else if (walk && sitW === 0 && firstStepLift(t, s, walk.phase) > 0) {
+          const a = posed[s].ankle;
+          targets[s] = { ankle: a.clone().setY(a.y + firstStepLift(t, s, walk.phase)) };
+          w[s] = 1;
+        } else if (kneelW > 0 || crouchW > 0) {
+          // held horizontally, height and orientation from the clip (on the toes); the kneel's left foot steps
+          const a = posed[s].ankle;
+          const stepFoot = kneelW > 0 && s === 'L';
+          const lift = stepFoot ? 0.08 * Math.sin(Math.PI * kneelW) : 0;
+          targets[s] = { ankle: stepFoot ? a.clone().setY(a.y + lift) : new THREE.Vector3(now[s].ankle.x, a.y, now[s].ankle.z) };
+          w[s] = 1;
+        } else {
+          targets[s] = now[s];
+          w[s] = planted * (1 - freed[s]);
+        }
+      }
+      pinFeet(rig.root, rig.joints, targets, w);
+      rig.root.userData.contact = contactNow;
+    } else if (stance && planted > 0 && legsChanged(stance, pose)) {
+      applyPose(rig, stance);
+      const plants = captureFeet(rig.root, rig.joints);
+      applyPose(rig, pose);
+      pinFeet(rig.root, rig.joints, plants, { L: planted * (1 - freed.L), R: planted * (1 - freed.R) });
+    } else applyPose(rig, pose);
     // arm IK post-pass (wrist targets derived from fingertip targets)
     if (ik.length) {
       rig.root.updateMatrixWorld(true);
@@ -615,6 +931,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
         solveArm(chain, wrist, clamp(r.w));
       }
     }
+    skinned?.apply(ik.map((r) => ({ side: r.side, point: r.point, w: clamp(r.w), reachTip: r.reachTip })));
     // face: expression + blinks (deterministic, ~every 3–5 s)
     if (rig.face) {
       const blinkPhase = (t + fbm1(Math.floor(t / 4) + seed, 7) * 1.5) % 4;

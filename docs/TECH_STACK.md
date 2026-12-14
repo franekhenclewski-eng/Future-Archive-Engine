@@ -29,6 +29,21 @@ deterministic output, resumable across short-lived sessions.**
 Runtime, used for Kokoro and for Whisper ASR in QC). Dev: `typescript`, `tsx`, `vite`, `vitest`, `playwright` (pinned 1.63.0
 to match the pre-installed Chromium), type packages.
 
+`@dimforge/rapier3d-deterministic-compat` 0.21.0 (Apache-2.0, pinned exactly) — the solver behind the opt-in physics
+engine (`src/engines/physics`). Reason: of the six physics libraries installed and benchmarked
+(docs/physics/TECHNOLOGY_AUDIT.md) it is the only one that gives, from Node, rigid and articulated bodies, CCD,
+cloth and FEM soft bodies, bit-exact snapshots and cross-platform determinism under a permissive licence. The
+`-compat` build embeds its WebAssembly, so no bundler step is needed. It is loaded lazily: nothing in a film
+production imports it. Decision record: docs/physics/adr/ADR-002-rigid-technology.md.
+
+Stage III Part II (physics engine 0.2.0, garment–body contact) adds no runtime or dev dependency: `package.json` is
+unchanged. The garment fit, layer planner, equipment seating and foot anchoring are FAE's own TypeScript; Rapier
+0.21.0 stays the solver for rigid bodies, ragdolls, joints and the Part I cloth. Rapier's trimesh soft bodies were
+tried for garment contact and rejected (docs/physics/adr/ADR-010-garment-fit.md). Blender 5.0.1 is used only by
+`npm run physics -- dressed` (`src/engines/physics/blender/export_dressed.py`) to export dressed characters in their
+reference poses, read-only on the character; nothing calls Blender at render time for physics. Both the physics engine
+and its garment engine are opt-in and disabled by default (docs/physics/FEATURE_FLAGS.md).
+
 ## Measured performance (4 vCPU cloud container, no GPU)
 
 Per-frame cost and per-feature breakdown: docs/RENDERING.md.
@@ -74,6 +89,17 @@ files are not covered). It is installed by hand under `/opt/blender-4.5.17-linux
   are enough: `apt-get install -y libegl1 libegl-mesa0`, then run Blender with `EGL_PLATFORM=surfaceless`. Mesa then
   renders on the CPU through llvmpipe. "EGL_BAD_MATCH" lines in the log are harmless.
 - The measured costs of each engine are in docs/character-visual/06-iteration-2.md §7.
+
+**Blender versions used by the pipeline.** The Cycles backend and the Stage 2 body generator use the versions
+pinned per role in `config/blender.json` (`production` and `generation`: 5.0.1 since 2026-12-06; 4.5.17 remains
+installable), installed by `scripts/setup-blender.sh` from download.blender.org with SHA-256 checks
+([BLENDER_ENVIRONMENT.md](BLENDER_ENVIRONMENT.md)). The PoC above keeps 4.5.
+
+**MPFB (optional, comparison only).** MPFB 2.0.18 (GPL-3.0-or-later), installed by `scripts/setup-mpfb.sh` into
+`~/.cache/fae/blender-extensions`, outside the repository, pinned by SHA-256. Reason: the owner approved evaluating it
+as a second body provider behind the adapter on 2026-12-06. Nothing imports it unless `character generate
+--provider=mpfb` is run; productions never use it
+([character-system/MPFB_ADAPTER.md](character-system/MPFB_ADAPTER.md)).
 
 Why the TS pipeline still says "no Blender" in the table above: that row compares languages for the *production*
 renderer. The Blender PoC is an experimental, separately approved direction (hybrid character renders). It does not

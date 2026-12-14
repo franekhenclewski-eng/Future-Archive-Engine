@@ -14,7 +14,7 @@ and the run logs why. ARCHIVE 001–003 do not ask for it.
 spec + shot (render.backend = "cycles")
   │  Three.js runtime: load the shot, FAE.sample(frame) for every frame, FAE.exportSet(0)
   ▼
-scene.json (src/core/scene-contract.ts, v1.0.0) + set.glb          ← one resolution of the shot, renderer-neutral
+scene.json (src/core/scene-contract.ts, v1.1.0) + set.glb          ← one resolution of the shot, renderer-neutral
   │  blender -b --python src/engines/cycles/blender/render_contract.py -- scene.json frames/ report.json
   ▼
 frames/f0000.png … + report.json (device, per-frame seconds, identity hashes, contact error, warnings)
@@ -43,6 +43,7 @@ What comes from where:
 | `findBlender`, `detectHardware`, `chooseDevice` | locate Blender (`FAE_BLENDER`, config, PATH, `/opt/blender-*`), list CPU/GPU devices, pick one |
 | `profileFor`, `renderSize` | the render profile for a run quality, from `config/render.json` |
 | `cyclesSourceHash()` | hash of the Python sources + identities (part of the shot cache key) |
+| `cyclesAssetPinsHash()`, `cyclesAdapterFacts()`, `cyclesReuseKey()` | the pinned MakeHuman assets; the adapter facts of every Cycles key; the key of `lookref --reuse-cycles` (`fingerprint.ts`) |
 | `SUPPORTED_ACTIONS`, `SUPPORTED_HOLDING` | what the Blender acting library performs |
 
 Python (Blender) modules in `src/engines/cycles/blender/`:
@@ -70,8 +71,11 @@ Python (Blender) modules in `src/engines/cycles/blender/`:
 Every fallback is logged and stored in the shot's state record (`fallback`); a Cycles shot's record carries
 `backend: "cycles"` and the report summary (profile, device, samples, render size, build seconds, seconds per frame,
 identity hashes, warnings). Only one Blender runs at a time (it uses every core); Three.js shots keep their workers.
-The shot cache key of a Cycles shot adds `{backend, source: cyclesSourceHash(), profile, blender minor}`; the
+The shot cache key of a Cycles shot adds `{backend, source: cyclesSourceHash(), assets: cyclesAssetPinsHash(), profile, blender minor}`; the
 device is left out on purpose (CPU and GPU Cycles draw the same image apart from noise). Three.js keys are unchanged.
+What a Cycles frame depends on and which hash covers it is listed in `src/engines/cycles/fingerprint.ts`; the frame key
+(`resume.ts frameKey`) and the lookref reuse key both use it, and `tests/cycles-fingerprint.test.ts` changes each
+dependency in a copy and checks that the key changes (and that parity-only modules and comments do not change it).
 Work files: `output/<id>/cycles/<quality>/<shot>/` (`scene.json`, `set.glb`, `frames/`, `report.json`).
 
 `fae validate` lists shots that ask for Cycles but would get Three.js (steps 1 and 3). `fae estimate <id>` predicts
@@ -99,6 +103,12 @@ costume system and version, preset, helmet, marking) is what this backend needs 
 gait. `npm run fae -- characters export` writes `src/engines/cycles/blender/identities.json` for Python; a test fails
 when that file drifts from the library. The identity hash (`identityHash`, sha256 of the whole definition) is
 recorded in `scene.json` and printed by the builder; the adapter warns when they differ.
+
+A cast member with `body` (a generated body, [../character-system/GENERATED_BODIES_IN_PRODUCTION.md](../character-system/GENERATED_BODIES_IN_PRODUCTION.md))
+reaches the contract as the library definition plus `cinematic.generated`. The builder then appends the rig and body
+from that body's `body.blend` instead of building the MakeHuman macro body, and dresses them with the same costume.
+The adapter skips the `identities.json` comparison for it (a generated body is not in that file) and prints
+`FAE_GENERATED_BODY`.
 
 ## Light units
 
@@ -137,6 +147,27 @@ docs/character-visual/07-production-integration.md.
 
 ## Changelog
 
+- 0.8.0 + scene contract 1.5.0 — production role Blender 5.0.1 (re-baseline in
+  [../BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md)); the identity source hash includes the production Blender
+  version. Optional `cinematic.generated` in the contract: the builder appends a generated body's rig and body from
+  `body.blend` and dresses them with the same costume. Identity assets of generated bodies are named
+  `<id>-gen-<request8>-…`, and superseded-asset pruning matches the base name exactly (a prefix test would have
+  deleted the generated variant).
+- 0.7.0 — Blender roles (`config/blender.json`: `production` 4.5.17, `generation` 5.0.1; `findBlender(cfg, env,
+  role)`, `blender-env.ts`); the compositor set-up works on Blender 5.0 (node-group compositor, Glare inputs) and 4.5.
+  Production rendering stays on 4.5.17 ([../BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md)).
+- 0.6.0 — frame-level resume (`resume.ts`, `frames.json`: render key over the contract, set.glb, Blender-side
+  sources and Blender version, plus SHA-256 and a PNG completeness check per frame; only missing frames are
+  rendered, and any changed input discards all frames; report field `resumedFrames`). The production cache key is
+  now the static import closure of `render_contract.py`, so parity-only code (`parity.py`, `pose_source.py`) does
+  not invalidate production renders. All parity passes of a shot run in one Blender process
+  (`FAE_PARITY_PASSES`: frame, plate, object-ID matte, and the lighting experiments `shadows`, `direct`, `noemit`
+  and `neutral`); every pass is undone pixel-exactly (`test_parity_passes_restore`). Document 09 §9.2.5–9.2.6,
+  docs/PERFORMANCE.md.
+- 0.5.1 — parity pose source (`pose_source.py`, `FAE_POSE_FILE`: set the rig to the Three.js model's bone matrices for one frame; per-bone frame correction measured in P0, reported as `poseSource`), report field `peakRssMb`; press/type/reach bend the torso until the key is within reach (`acting.lean_to_reach`) and look at it (testbed-hybrid-control S03: fingertip 71 mm short → 1.4 mm). Document 09 §9.2.2, §9.10.
+- 0.5.0 — grip-first tablet hold (`acting.hold_tablet`: board placed from the posed hand, fingers to the back face, thumb wrapped onto the front, grip re-applied every frame by `pose.apply_grip` in walk and idle; the free hand acts while the left holds), pointing at the target (`acting.point_at`: wrist at 0.86 of the arm, index finger on the line to the target within 35° of the forearm), deterministic secondary motion of belt pouches (`secondary.py`), report fields `pointing` and `motion.<cast>.grip`/`secondaryPeakDeg`; parity shadow plates (`FAE_SHADOW_PLATE=1`: the character and everything it wears are invisible to the camera but cast shadows). Document 09 §9.8–9.9.
+- 0.4.0 — `sit` in the Blender acting library (`acting.seated_legs`, `acting.sit`, same golden values as posture.ts; root keyed per frame) and in `SUPPORTED_ACTIONS`; identity asset version 2: glTF sheen colour = tint × weight (the exporter dropped the weight); pruning keeps the asset just built (`pruneSuperseded`). Document 09.
+- 0.3.0 + contract 1.1.0 — identity assets (`identity-assets.ts`, `blender/identity_asset.py`): one skinned GLB per cinematic identity in the reference pose P0, with the shared material specification (`materials._flat` → `fae_spec`, MATERIAL_SPEC_VERSION 1) and neutral-pose measurements, cached under `output/_assets/identities/<id>-<identityHash>-<sourceHash>/`. Scene contract 1.1.0 adds optional `post.bloom` (the shared grade's bloom); the adapter reproduces it with the compositor's Bloom glare.
 - 0.2.0 — light conversion fixed (Three.js values are radiometric at pixel scale 1; no 683 lm/W), hemisphere → world
   radiance divided by π; Blender is killed with the CLI; wired into the runner (`src/pipeline/backends.ts`).
 - 0.1.0 — first version: scene contract 1.0.0, GLB set export, keyed camera/lights/exposure, fog volume, cinematic

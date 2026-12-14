@@ -13,11 +13,15 @@ import { loadSeriesConfig } from '../../core/config.js';
 import type { CharacterAction, PointRef, ProductionSpec, ShotSpec } from '../../core/schema.js';
 import { buildTimeline } from '../../core/timeline.js';
 import { environments, props as propCatalog, POST_CONTROLS } from '../render/index.js';
-import { characters } from '../character/index.js';
+import { castAppearanceIssues, castBodyIssues, characters } from '../character/index.js';
 import { lensGrammar, pacing } from '../../core/style.js';
 import { critiqueSpec } from './critique.js';
 import { soundPictureIssues } from './sound-picture.js';
 import { identityIssues } from './identity.js';
+import { groundIssues } from './ground.js';
+import { lookIssues } from '../../core/look/index.js';
+import { PROTECTED_PRODUCTIONS } from '../../core/delivery.js';
+import { defaultsIssues } from '../../core/production-defaults.js';
 import { frontalFaceIssues } from './faces.js';
 
 import { countWords, type Issue } from './text.js';
@@ -62,6 +66,15 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
 
   // ---------------------------------------------------------------- cast & voice & music
   for (const m of spec.cast) if (!characters[m.character]) err(`cast "${m.id}" uses unknown character "${m.character}"`);
+  // generated bodies (cast[].body): never in the protected productions, stature equal to the character's height
+  castBodyIssues(spec, PROTECTED_PRODUCTIONS).forEach((m) => err(m));
+  // clothing and hair (cast[].appearance, D7): only with a generated body, never in the protected productions, and
+  // only with the owner's look approval (D8)
+  castAppearanceIssues(spec, PROTECTED_PRODUCTIONS).forEach((m) => err(m));
+  for (const m of spec.cast.filter((c) => c.body && characters[c.character]?.cinematic))
+    warn(
+      `cast "${m.id}" draws generated body ${m.body}: Cycles builds it; Three.js shows it only through the shared identity model (threejs.cinematicIdentities), otherwise the procedural character is drawn`,
+    );
   if (!VOICE_PROVIDERS.includes(spec.voice.provider)) warn(`voice provider "${spec.voice.provider}" is an external adapter — requires approval and configuration`);
   if (spec.voice.provider === 'kokoro' && !KOKORO_VOICES[spec.voice.voice]) err(`unknown Kokoro voice "${spec.voice.voice}" (${Object.keys(KOKORO_VOICES).join(', ')})`);
   const narrator = loadSeriesConfig().narrator;
@@ -101,7 +114,7 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
         const okCast = [...shotCast].some((c) => CAST_TARGET_SUFFIX.some((s) => name === c + s));
         const okProp = shot.props.some((p) => (PROP_TARGET_SUFFIX[p.asset] ?? ['']).some((s) => name === p.id + s));
         if (!okCast && !okProp) err(`${what} targets "${ref}" which is not in this shot`, S);
-      } else if (!env.anchors[ref]) err(`${what} uses unknown anchor "${ref}" (available: ${Object.keys(env.anchors).join(', ')})`, S);
+      } else if (!env.anchors[ref] && !env.surfaces?.[ref]) err(`${what} uses unknown anchor "${ref}" (available: ${[...Object.keys(env.anchors), ...Object.keys(env.surfaces ?? {})].join(', ')})`, S);
     };
     shot.props.forEach((p) => checkRef(p.at, `prop ${p.id}`));
 
@@ -110,6 +123,9 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
       checkRef(c.at, `character ${c.cast}`);
       const walks = c.actions.filter((a) => a.clip === 'walk');
       for (const a of c.actions) validateAction(c.cast, a, c);
+      // a grip describes how a tablet / clipboard is held (character/interaction.ts)
+      if (c.grip && !['tablet', 'clipboard'].includes(c.holding))
+        err(`${c.cast}: grip "${c.grip}" but holds ${c.holding === 'none' ? 'nothing' : `a ${c.holding}`} (grip applies to a tablet or clipboard)`, S);
       const sorted = [...walks].sort((x, y) => x.start - y.start);
       for (let k = 1; k < sorted.length; k++) if (sorted[k - 1].end === undefined || sorted[k - 1].end! > sorted[k].start) err(`character ${c.cast} has overlapping walk actions`, S);
       const recoil = c.actions.find((a) => a.clip === 'recoil');
@@ -188,6 +204,22 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
 
   // ---------------------------------------------------------------- identity: id, archive number, title (identity.ts)
   issues.push(...identityIssues(spec, loadSeriesConfig()));
+  issues.push(...groundIssues(spec));
+
+  // ---------------------------------------------------------------- look library (src/core/look): references, ARCHIVE protection
+  const looks = lookIssues(spec.id, spec.look, spec.shots);
+  looks.errors.forEach((m) => err(m));
+  looks.warnings.forEach((m) => warn(m));
+
+  // ---------------------------------------------------------------- new-production defaults (core/production-defaults.ts, D1)
+  const defs = defaultsIssues(spec);
+  defs.errors.forEach((m) => err(m));
+  defs.warnings.forEach((m) => warn(m));
+
+  // ---------------------------------------------------------------- delivery colour pipeline (core/delivery.ts)
+  // the protected productions keep the pipeline they were made with; changing it is the owner's decision
+  if (spec.delivery?.color && (PROTECTED_PRODUCTIONS as readonly string[]).includes(spec.id))
+    err(`delivery.color "${spec.delivery.color}": the delivery colour pipeline of ${spec.id} is a decision reserved for the owner (protected production)`);
 
   // ---------------------------------------------------------------- frontal face close-ups (faces.ts)
   issues.push(...frontalFaceIssues(spec));

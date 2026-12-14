@@ -74,6 +74,19 @@ Rules:
   width and height) at ≥ 248 is `clipped` (WARN). A low-key insert shot is a validator warning.
   `npm run fae -- exposure <id> [--shot S07]` renders three draft stills per shot and judges them the same way,
   without a film render.
+- **Stable from frame to frame (Part 4, shot QC).** `shotQc` in `style.ts` sets the limits of the shot detectors.
+  The report is for review only, not a production gate ([SHOT_QC.md](SHOT_QC.md)):
+  - no brightness jump over 0.3 stops between consecutive frames outside a flash or fade;
+  - no shimmer over 1.5 code values (RMS) in smooth areas;
+  - no single-frame pop of a region over 8;
+  - no more than 40 fireflies per megapixel;
+  - no grain over 2.5 (RMS) in smooth areas;
+  - no colour shift over 2.5 a\*b\* between frames;
+  - something in every frame sharp (Laplacian variance ≥ 12 in the sharpest tile);
+  - a figure separates from its background (contrast ≥ 0.12 across its matte edge).
+- **Reference scenes do not drift unnoticed (Part 4).** `referenceQc` in `style.ts`: a re-render of a reference
+  scene that moves a region's mean luminance by more than 5 % or its mean colour by more than 2 ΔE is a change to
+  record, not noise ([REFERENCE_LIBRARY.md](REFERENCE_LIBRARY.md)).
 - **Faces are visible where the shot is about a face.** Close and reaction shots must show an unoccluded face.
   The runtime projects every character at 25/50/75 % of the shot, and QC blocks production when no face is
   visible.
@@ -141,3 +154,22 @@ fails a film if any caption or graphic leaves it.
 
 Shots 1.2–7 s; hook ≤ 3 s of setup before the first line; at least 4 different shot sizes per film; cuts by
 default, dissolves for time/place changes, one white flash at the climax, slow fade at the end.
+
+## 10. Versioned style components (look library, Part 2)
+
+Everything above is the **ARCHIVE house style**: the tokens in `src/core/style.ts`, applied to every film by default.
+Part 2 adds a library of reusable, versioned style components for future productions
+([LOOK_LIBRARY.md](LOOK_LIBRARY.md)): lighting rigs ([LIGHTING.md](LIGHTING.md)), PBR materials
+([MATERIALS.md](MATERIALS.md)), atmospheres ([ATMOSPHERE.md](ATMOSPHERE.md)), camera profiles and compositions
+([CAMERA.md](CAMERA.md)), grades ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md)) and look presets that combine them.
+
+- A component is addressed as `id@MAJOR.MINOR.PATCH` and never changes once published (snapshot test); a change is a
+  new version. A production opts in with `look` in its spec (production-wide or per shot).
+- The house grade of §4 is published as the stable component `archive-legacy@1.0.0` (bit-for-bit the style.ts
+  values, tested), so a production can combine the ARCHIVE tone with other components.
+- Every other component is `experimental`. The validator refuses experimental components in ARCHIVE productions,
+  and ARCHIVE 001–003 use no look: their frames, hashes and approvals are unchanged.
+- Look shots use the same view transform (AgX or Khronos PBR Neutral) and the same grade in both renderers.
+- The style tokens of §1–§9 stay in `style.ts`; the look library holds only its own components and refers to
+  `style.ts` for the archive grade.
+

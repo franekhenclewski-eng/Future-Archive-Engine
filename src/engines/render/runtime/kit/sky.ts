@@ -92,6 +92,7 @@ export function skyDome(ctx: BuildContext, o: SkyOptions): SkyHandle {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 24), mat);
   mesh.renderOrder = -10;
   mesh.frustumCulled = false;
+  mesh.userData.exportNote = 'sky dome (procedural shader; other backends use the world colour from the scene contract)';
   ctx.scene.add(mesh);
   ctx.onUpdate((t) => (uniforms.uTime.value = t));
   return {

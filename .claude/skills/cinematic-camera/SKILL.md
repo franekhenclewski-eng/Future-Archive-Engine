@@ -30,6 +30,14 @@ Reference: docs/CAMERA.md (rigs, lens model) and docs/VISUAL_BIBLE.md §5.
 - Use anchors and targets instead of raw numbers when possible: `"target": "@unit7.core"`, `"@lead.head"`.
 - Leave 0.3–0.5 m of headroom on mediums; avoid cutting at joints.
 
+## Camera profiles and composition presets (look library)
+
+A production with a `look` can name a camera profile (`documentary-s35`, `cinema-ff-prime`, `vintage-anamorphic-look`,
+`clean-reference`): sensor (scales depth of field only; framing stays the full-frame vertical lens), default f-stop,
+vignette, distortion, chromatic aberration (shared post stage, same in both renderers) and shutter (Cycles motion
+blur). `composeCamera(preset, …)` in `src/core/look/camera.ts` returns ordinary spec values for wide, medium,
+close-up, extreme close-up, over-the-shoulder, detail and moving shots inside the lens grammar (docs/CAMERA.md).
+
 ## Checking
 
 Render stills at two times per shot (start and end of the move):

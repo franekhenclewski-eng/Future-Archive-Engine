@@ -1,0 +1,1944 @@
+/**
+ * Guide-strand dynamics (Stage III Part V, §7): deterministic position-based dynamics on the guide strands of a groom,
+ * in WORLD space, driven by per-frame head frames (the hair head frame of scalp.ts in the world) and body colliders.
+ *
+ * Approximate: kinematic/position-based secondary motion, not a physical simulation (APPROXIMATION_LABEL). Every
+ * result carries that label. What it does, per frame (fixed dt = 1/fps, `substeps` substeps, the head frame
+ * interpolated between the previous and the current frame per substep):
+ *
+ * 1. roots pinned to the head frame (the groom's roots carried rigidly);
+ * 2. Verlet integration: velocity relative to the head's rigid motion damped by `damping` (fraction per 1/30 s), plus
+ *    gravity relative to the groom's rest (the groom already hangs under gravity: only the change of gravity in the
+ *    head frame acts, so a still head keeps the groom exactly), plus a deterministic seeded wind (optional);
+ * 3. bending (shape matching in the root frame): each point pulled towards its rest position carried by the head frame
+ *    (`stiffness`: fraction of the distance per 1/30 s; rigid at the root, the spec value 1 cm out, falling to
+ *    (1 − tipFreedom) of it 30 cm further, BENDING_PROFILE). Rest
+ *    targets relative to the parent point were tried first and are unstable for long strands (a 24-point strand gained
+ *    energy until the tips flew 0.5 m out in a straight walk), so the targets are absolute in the head frame;
+ * 4. constraints (`constraints: 'interleaved'`, 1.3.0; one pass, `iterations: 1`), point by point from the root to the
+ *    tip: the segment length restored from the point before (follow-the-leader), then the colliders; where a collider
+ *    moved the point, the length is restored inside the contact's tangent plane (the point keeps its height over the
+ *    surface and slides along it; a radial restore pushed it straight back in when the segment met the surface head-on)
+ *    and the colliders are applied again, up to `alternations` times (12), so the colliders act last. The plane is the
+ *    true surface normal (surfaceNormal for the head-frame colliders, the opening's plane for a point that left a hood
+ *    through its face opening, away from the axis for capsules): the push direction of a radial or ellipsoid projection
+ *    is not the normal (with the push direction as the plane, the 36 settled-start cases below also come to rest, at
+ *    most 0.0021 mm a frame from frame 1 instead of 0.0009 mm, after longer pre-rolls in a helmet or hood: 27–47 frames
+ *    instead of 9–36; in the walk and the run the largest frame-to-frame acceleration of a guide point is the same for
+ *    short hair and the afro and within 1.4 % for long hair; a 0.1–0.2 mm/frame chatter noted for it earlier was not
+ *    reproduced). 1.2.0 (`'lengths-then-collisions'`, three passes) restored every length of a strand and then ran
+ *    every collider, so the colliders stretched the segments they moved: up to 15 % length error in a walk (long hair,
+ *    0.153). Segment error with 12 alternations: ≤ 1e-9 in the walk, run, head turn, jolt and wind scenarios of the
+ *    tests, 0.11 % after a single-frame jolt of 60° and 10 cm (4 alternations: 0.44 %; an earlier 1.3.0 draft with 4:
+ *    39 %), 0.04 % while a helmet goes onto an afro (4: 1.4 %), 0.1 % for short hair wedged between a hood, the head
+ *    and the neck (400 guides; 4: 2.3 %). The alternations run only while a collider still moves the point: 12 instead
+ *    of 4 makes 0.6 % more collider calls in the walk (400 guides × 12 points; no difference in wall time beyond the
+ *    noise), 3 % in the jolt and 21 % while the helmet goes on. *Corrected in the final review:* the jolt's 0.11 % is
+ *    the 1.3.0/1.4.0 default; since 1.5.0 the default `bendingInBody` 'skip' (comment 7) raises it to 2.832 % at 1.7.0
+ *    (cbfff51, defaults; the test bound has been 3 % since 1.3.0, so the test kept passing and the change went
+ *    unrecorded), 0.109 % with `bendingInBody` 'pull' or HAIR_DYNAMICS_1_3_BEHAVIOUR (frictionContact 'last' with
+ *    'skip': 2.304 %; frictionDepth and gravityInBody do not cause it);
+ * 5. collisions: points pulled into the container of a worn helmet/hood first, then pushed out of the head surface
+ *    (radial, head frame) and further head-frame solids (neck), and out of the body capsules (shoulders, world) last:
+ *    where the container does not enclose the body the solids win (a point can end outside the container there).
+ *    Interleaved order: a point behind a hood's face-opening plane leaves through the opening instead of onto the wall
+ *    where that is nearer, at its segment length from the point before (the radial projection alone moved a point just
+ *    behind the plane at the rim a millimetre into the hood and a point just in front of it not at all: strands at the
+ *    rim flipped between the two every substep, 1.9 mm, unseen at the frame rate; an afro in a hood with the head
+ *    pitched 15°, 400 guides);
+ * 6. contact friction (`friction`, 1.3.0; CONTACT_FRICTION, an estimate): approximate and position-level, not a
+ *    friction law of a physical simulation. Once per substep, after a point's length and colliders are solved, at the
+ *    contact that pushed it last (head surface, head-frame solids, the inside of a helmet or hood, body capsules): its
+ *    position at the start of the substep carried by that surface (the head frame's rigid motion; a capsule's rigid
+ *    motion from its endpoints, capsulePointBefore) is put back at the segment length and through the colliders; when
+ *    the solved position is within friction × depth of it (depth: how far the first projection pushed the point out),
+ *    the point stays there (it sticks), else it moves from there towards the solved position by all but friction ×
+ *    depth, and the length and the colliders are restored again. There is no normal force: the push-out depth per
+ *    substep stands in for it. Friction at the container walls is what lets hair pressed into a helmet or hood come to
+ *    rest. The rest shape pulls such hair into the wall (long hair in a hood: its rest hangs 15–40 cm below the hood,
+ *    about 16 mm per substep), and without friction there the small errors of the per-point solve (the length restored
+ *    before the projection, the radial container projection, one contact plane in the wedge between the hood and the
+ *    neck) become tangential pushes that the Verlet momentum keeps going: an earlier 1.3.0 draft with frictionless
+ *    walls left long hair in a hood, head pitched 30° or −20° from frame 0, in a cycle of up to 0.16 / 0.44 mm a frame
+ *    (pre-roll not converged after 600 frames). That draft's friction (the tangential displacement cut in the first
+ *    collider pass, before the length restore) did not settle at the walls either: an afro in a helmet from frame 0
+ *    moved 0.06–0.31 mm a frame after 600 pre-roll frames and 0.03–0.36 mm after 2000. The groom-time RESTING rule
+ *    (groom.ts: where a strand lying on the body rests, a grooming rule, not friction physics) sets where hair lies on
+ *    an upright still body, and friction does not change that (the groom is the rest there); friction slows how fast
+ *    body motion or a gravity change slide hair away from it, and it acts in the pre-roll of the settled start, so for
+ *    a head tilted at frame 0 or a container worn from frame 0 it changes where hair comes to rest (friction 0 instead
+ *    of 0.3, settled-start cases below, 100 guides: up to 2.3 mm with no item, long hair on the shoulders; 7.0 mm for
+ *    an afro in a helmet; in a hood 4.2 mm for short hair and 12.4 mm for an afro, and long hair does not come to rest
+ *    without it). The two do not count the same effect twice: RESTING sets where groomed hair lies, friction how it
+ *    leaves that.
+ *
+ * 7. body contact after a head turn on the neck (1.5.0). The rest shape is carried by the head; the shoulders are not.
+ *    After a 70° turn with the shoulders still (CLI hair-sequence head-turn, e2e-01 export, long hair, 400 guides) the
+ *    rest targets of hair lying on the shoulders are inside a shoulder capsule or on its far side, and with 1.4.0 the
+ *    tips kept moving 55–185 mm a frame from frame 26 (head still from frame 25) to frame 49 (31.7 mm). Two mechanisms,
+ *    measured per substep on one strand: (a) the pull towards a target inside the capsule is turned by the capsule's
+ *    radial push-out into a slide over its surface; (b) follow-the-leader gives the whole correction to the child, so
+ *    the points pulled over the shoulder drag every point after them at their own speed (k10–k23 of the strand moved
+ *    together, 25.5 mm a substep, while their own rest pull braked them) and the contact solve doubled their kinetic
+ *    energy within a frame. Neither friction (0 or 2), substeps 4 or 8, the constraint order, gravity, a wider margin,
+ *    inelastic contact nor tipFreedom removed it; without the shoulder capsules the same hair moves ≤ 1.2 mm a frame
+ *    from frame 26. 1.5.0 `bendingInBody` 'skip' (default) stops (a): from frame 36 at most 144 mm a frame instead of
+ *    185, frame 49 24.5 mm. `ftlVelocity` 1 (dynamic follow-the-leader, Müller, Kim and Chentanez 2012: a share of
+ *    each correction given back to the point before as velocity) stops (b): from frame 36 at most 16.6 mm a frame,
+ *    frame 40 7.7 mm, frame 49 1.6 mm. It is opt-in (default 0). It changes the rest of a strand that a contact or a
+ *    tilted head bends (at rest each point keeps its share of its child's length correction as velocity, P ≠ Q), and
+ *    1.5.0's pre-roll neither carried that velocity into the initial state nor ran at the sequence's damping (which
+ *    scales it): 18 settled-start and hood tests failed with it as the default. 1.6.0: the pre-roll scales its share
+ *    so that (1 − damping) × share is the sequence's, measures the last substep from its start (P − Q is no longer a
+ *    movement), and carries the rest velocity into the initial state, so the settled start is a fixed point of the
+ *    sequence's step with it too (0.8 or 0.5: all 36 settled-start cases at rest, at most 1.2 µm a frame from frame 1).
+ *    It stays opt-in because a hood going up still does not hold with it: on the test fixture an afro keeps moving
+ *    2.4–5.0 mm a frame for the 20 frames after the hood is up (0.8; 0.5: 2.6–4.6 mm; 0: below 1 mm 18 frames after),
+ *    and long hair is not monotone while the velocity comes back (0.12–0.80 mm a frame). 1 is at the edge of stability:
+ *    an afro in a helmet or hood with the head pitched 15–30° or −20° from frame 0 never came to rest (2.5–3.9 mm a
+ *    frame after 600 pre-roll frames); gating the feedback by contact (only where the point before or its child touches
+ *    no container, no head-frame collider, or only a body capsule) left long hair with a pitched or rolled head unsettled
+ *    instead (24 µm–1.3 mm a frame); 0.9 left long hair in a helmet, head rolled 30°, at 3.7 µm a frame after 600 frames.
+ *    CLI head-turn (400 guides), frames 26–35 / 36–49 / 40–49 / 45–49 / 49 in mm a frame: 0 173.7 / 143.9 / 58.7 /
+ *    31.9 / 24.5; 0.5 169.9 / 129.2 / 21.8 / 9.0 / 4.5; 0.8 175.0 / 58.1 / 16.4 / 3.7 / 1.9; 1 178.7 / 16.6 / 7.7 / 3.1
+ *    / 1.6.
+ *
+ * Settled start (`start: 'settled'`, 1.3.0): initial() runs a pre-roll of the strands at the frame-0 pose held still
+ * (head and body still, the frame-0 equipment hard, no wind), from the groomed (contained) rest, with the pre-roll
+ * damping `settleDamping`, until no point moves more than `settleTolerance` over a frame and over its last substep (a
+ * cycle of two substeps does not move over a frame) or `settleFrames` frames have run (settle() reports which). It is
+ * pure and inside the content key. The settled state is then carried by the head to the virtual frame −1 below. A head
+ * pitched or rolled at frame 0, or hair pressed into a container from frame 0, starts at rest. What the tests hold, on
+ * the test fixture (the rig's shoulders carried with the head, the hood from the cranium): every case of {no item,
+ * helmet, hood} × {pitch 15°, 30°, −20°, roll 30°} × {short, long, afro} at 100 guides moves no point more than 0.01 mm
+ * a frame from frame 1, and so does an afro in the hood pitched 15° or 30° or rolled 30° at 400 guides; 1.7.0 adds the
+ * body-aware hood from the head surface with long hair pitched −20°, long hair rolled ±30° over shoulders of radius
+ * 0.055 and 0.075, and a braid pitched 0° and 20° (1.2.0 started from the groom: long hair moved up to 7.8 mm a frame
+ * with a head pitched 30°). Not every style, container and groom comes to rest; the list of what was measured not to
+ * with the 1.7.0 defaults on collision 1.5.0 (round T below; docs/KNOWN_LIMITATIONS.md) is all braid apart from the
+ * CLI's still hood: a braid in the body-aware hood rolled 30° or pitched −20° or −30° (100 guides, 30–69 µm a frame,
+ * decaying) or tilted −25° about (1, ±1, 0)/√2 (193 / 139 µm a frame; every version measured), at 400 guides also level
+ * or pitched −10° or rolled −30° (up to about 1 mm a frame), a braid pitched −20° or −30° or rolled 30° in a hood built
+ * without `body` over shoulders that stay while the head tilts (31–69 µm a frame), and long hair (at most 0.022 mm a
+ * frame), short hair, a braid and an afro (3.5 mm a frame) in the hood of the CLI's e2e-01 export on a still head
+ * (pre-roll not converged). (Round R2's "complete list" missed the braid tilted about (1, ±1, 0)/√2.) A still upright head
+ * settles in one frame (the groom is the rest). Pre-roll: 9–36 frames for those cases at 100
+ * guides and 9–40 at 400 (the earlier 1.3.0 draft: 600 frames, not converged, for long hair in a hood at every tilt,
+ * 400 guides); it runs once per sequence definition (memoised), each frame one simulated frame at the frame-0 pose.
+ * Wall time on a shared 4-vCPU machine (load average 8–13, so an upper bound): 0.01–1.0 s per case at 100 guides,
+ * 0.05–4.4 s at 400 guides (long hair in a hood 2.0–4.4 s; the draft 21–28 s). The settled start needs the wall
+ * friction: with `friction` 0, long hair in a hood (every tilt above) and short hair in a hood pitched 30° or −20°
+ * still move after 600 pre-roll frames (settle() reports converged false). Where contacts and friction hold the hair,
+ * the rest is not unique and the settled state depends on the path the pre-roll took, so on `settleDamping`: over the
+ * 36 cases (100 guides), settleDamping 0.1, 0.6 or 1 instead of 0.3 moves the settled guide points by up to 3.7 mm with
+ * no item (long hair on the shoulders; short hair 0.16 mm, the afro 0; friction 0: 3.5 mm), 3.9 mm in a helmet (afro)
+ * and 12.1 mm in a hood (afro pitched 15° with settleDamping 1; long hair 8.4 mm, short hair 1.8 mm); every one of
+ * those pre-rolls converged. It stays deterministic and inside the content key. HAIR_DYNAMICS_1_2_BEHAVIOUR selects the
+ * 1.2.0 behaviour (groomed start, lengths then collisions, three passes, no friction): the same results as 1.2.0, bit
+ * for bit.
+ *
+ * 1.4.0 changes only sequences with a container (helmet, hood): HairDonning 'eased' over containFrames 15 (1.3.0: the
+ * linear ramp over 4), the wall projection along its normal (`containProjection`), the open bottom as an exit
+ * (`collarExit`). Without equipment the results are those of 1.3.0 bit for bit, and HAIR_DYNAMICS_1_3_BEHAVIOUR selects
+ * the 1.3.0 container behaviour (both compared bit for bit with 1.3.0 on the test fixtures, 100 guides, 40 frames: no
+ * item, a helmet and the surface hood on and off). The content key covers every input the simulation reads (1.3.0
+ * left out a container's radial surface, the strand arrays behind groom.key and the collision code's version).
+ *
+ * 1.5.0 changes the default where a point touches a body capsule: `bendingInBody` 'skip' (comment 7) and
+ * `frictionContact` 'first' (the friction budget, the carry and the restore plane from one contact; 1.4.0 took the budget
+ * from the first projection and the carry and plane from the last collider of the alternations). settle() throws on a
+ * non-finite state (before, NaN compared false and the pre-roll reported converged). HAIR_DYNAMICS_1_3_BEHAVIOUR and
+ * HAIR_DYNAMICS_1_2_BEHAVIOUR select 'pull', 'last' and ftlVelocity 0: bit for bit as before (6 sequences of 30 frames per preset:
+ * long and short, 100 guides, a turn with still shoulders, a hood going up, a helmet coming off). Not fixed in 1.5.0: an afro
+ * in the e2e-01 hood (hood kept on) still has a late burst of one strand point at the opening (1.4.0: 2.25 mm at frame
+ * 48; 1.5.0: 1.20 mm; no body contact, a different cause), and a 60° one-frame jolt in a hood keeps a large segment
+ * error at 400 guides (test fixture: 1.4.0 67.7 %, 1.5.0 63.4 %, friction 0 46.6 %; above 3 % for 30 frames; 100
+ * guides 8.2 % → 6.4 %): bounding the friction step to 0.02–0.1 of the segment length gave 54–89 % and is not used.
+ *
+ * 1.6.0 changes only `ftlVelocity` > 0 (opt-in): its settled start is a fixed point of the step (the pre-roll keeps the
+ * rest velocity, settle().velocity; comment 7), and settleDamping 1 is refused with it. With ftlVelocity 0 (the default,
+ * and HAIR_DYNAMICS_1_3_BEHAVIOUR / HAIR_DYNAMICS_1_2_BEHAVIOUR) the pre-roll, the initial state and the step run the
+ * 1.5.0 code paths unchanged.
+ *
+ * 1.7.0 measures the friction budget's contact depth as the length of the first projection's push (`frictionDepth`
+ * 'push', the default from round R to round R2, opt-in since round T below; ≤ 1.6.0 and the default since round T
+ * 'normal': that push along the wall normal at the solved position), and keeps the pre-roll's
+ * follow-the-leader share at most 1. Defect (round R): long hair in the body-aware hood from the head surface, head
+ * pitched −20°, groom grown against the neck only, did not come to rest with 1.6.0 (pre-roll 600 frames, frame 0 0.20 mm
+ * from the settled state, 0.52 mm a frame; 1.4.0 converged). 'first' and 'last' (1.5.0) differ from pre-roll frame 1, and
+ * 'first' ended with points of one strand (head-local about (72, 30, −75 … −130) mm) on the hood's lower wall, where the
+ * straight-down extension below each 5° azimuth column of the hood surface steps (collision.ts hoodContainerFromSurface:
+ * horizontal radius 73 → 80.5 mm between two neighbouring columns; the wall normal there turns by up to 34° within a
+ * cell). The bending pulled such a point about 2.4 mm a substep into the wall, the projection along the normal at the
+ * radial projection landed on another face, and the push along the solved normal was 1.52 mm of a 2.64 mm push: a budget
+ * of 0.46–0.73 mm against a slip of 0.77–1.24 mm, so the point slid, was pulled back in, and the strand cycled stick/slip
+ * with a period of 4 frames (0.22 / 0.31 / 0.53 mm a frame). Switched to 'last' at pre-roll frame 30 or 300 the cycle
+ * went on bit for bit; the shoulders took no part (the same numbers without body capsules or with the plain hood). The
+ * length of the push is what the projection had to correct, the stand-in for the normal force; the two depths agree
+ * where the push is along the solved normal. Tried and not used: 'last' (converges this case; a 60° one-frame jolt in
+ * the cranium hood at 100 guides 14.2 % instead of 6.4 %), the tangential slip of Macklin et al. 2014 (long hair still
+ * moving 0.52 mm a frame; a braid worse, 0.10 / 1.37 mm). Measured (round O verifier fixture: 7 styles × {no item,
+ * helmet, hood} × {level, pitch 20°, roll 30°, pitch −20°}, 100 guides, shoulders carried, body-aware hood): 1.6.0 left
+ * 3 of 84 cases moving (long/hood/pitch −20° 520 µm a frame; braid/hood roll 30° 44 µm, pitch −20° 69 µm), 1.7.0 the two
+ * braid cases (unchanged: a two-substep cycle at the wall beside the face opening), the others at most 1.9 µm a frame
+ * from frame 1 (1.6.0: 1.3 µm). Jolt of 60° and 10 cm in one frame, long hair in the cranium hood worn from frame 0
+ * (worst segment error, frames above 3 %): 400 guides 63.4 % (30) → 11.4 % (2); 100 guides 6.4 % (2) → 13.4 % (2);
+ * surface hood 400 guides 3.9 % → 7.6 % (1 frame each), 100 guides 0.3 %; helmet ≤ 2.8 % both. CLI head-turn (e2e-01
+ * long, 400 guides) unchanged: frames 26–35 / 36–49 / 40–49 / 45–49 / 49 173.6 / 143.9 / 58.7 / 31.9 / 24.5 mm a
+ * frame. Not fixed: the CLI's own static hood (e2e-01 export, 400 guides, head level and still, hood worn from frame 0)
+ * still does not come to rest: long hair 0.68 → 0.27 mm a frame, an afro 3.66 → 3.55 mm a frame (points on the hood
+ * wall and at the collar plane; docs/KNOWN_LIMITATIONS.md); with a hood that does not rest on the body (no `body`)
+ * over shoulders that stay while the head pitches −20°, long hair flips 0.26 mm every frame (1.6.0: the 0.52 mm cycle;
+ * 'last' settles it, so points there touch a shoulder and the wall in one substep; without the shoulders, with them
+ * carried, or with the body-aware hood it settles too); after the e2e-01 hood goes up some frames
+ * move up to 0.8 mm more and others less (docs/character-detail/VISUAL_VALIDATION.md, round R). The share (1.6.0:
+ * ftlVelocity × (1 − d) / (1 − settle d)
+ * per substep, 1.12 for long hair at ftlVelocity 1) is capped at 1, and where it would exceed 1 the pre-roll runs at
+ * the lower damping that gives the same product (settle().ftlShare, settle().damping); below 1 nothing changes.
+ * HAIR_DYNAMICS_1_3_BEHAVIOUR and HAIR_DYNAMICS_1_2_BEHAVIOUR select 'normal': bit for bit as before, and so is
+ * `frictionDepth: 'normal'` with `gravityInBody: 'relative'` and the other defaults against 1.6.0.
+ *
+ * 1.7.0 also gives a point whose rest pull `bendingInBody` 'skip' leaves out the whole of gravity (`gravityInBody`
+ * 'full', default; 'relative' ≤ 1.6.0). Defect (round R verifier, test fixture: rig shoulders carried, the body-aware
+ * hood, groom grown against the neck only, long hair, 100 guides): rolled +30°, shoulders of radius 0.055, the strand
+ * cycled with a period of 6 frames at up to 14.7 mm a frame since 1.5.0 (1.4.0 and 'pull' settled); radius 0.075 rolled
+ * +30° settled with 1.6.0 and moved up to 4.9 mm a frame with frictionDepth 'push'; radius 0.065 / 0.075 rolled ±30°
+ * 10.3–13.7 mm a frame. Cause, traced substep by substep: gravity relative to the rest (comment 2) is g (down − R lRest),
+ * the gravity the groom already hangs under taken out because the rest pull holds the groom in its rest shape. Points
+ * whose rest lies inside a shoulder capsule get no rest pull ('skip'), so nothing held them, and the relative gravity left
+ * them with none on a level head and with a push of 2 g sin(15°) = 5.1 m/s², partly upward in the head frame, on a head
+ * rolled 30°. At radius 0.055 such a point (s77 k18) drifted up by about 3.5 mm into the lower edge of the head surface's
+ * data (head-local about (30, 41, −10) mm, where radialRadius goes from 0 to 102 mm across one cell), was 13 mm inside it
+ * and thrown 14 mm out along the ray, and the Verlet step kept that as velocity: the 6-frame cycle. Friction 0 and 'last'
+ * did not change it; without the hood or without the shoulders it settled. At radius 0.075 two such points (s51 k15–k16)
+ * crept up the neck capsule under the same push while friction held them, faster each frame, and then slid (with
+ * frictionDepth 'normal' or frictionContact 'last' that case settled). With the whole of gravity they lie on the
+ * shoulder or hang from it. A point gets it where its rest pull is skipped in the substep and its rest target (carried
+ * by the frame's head frame) is inside the frame's own body capsules too: a substep turns the head frame by rotation
+ * and moves the capsule endpoints in straight lines, so in a fast turn a rest target can test inside the capsules of a
+ * substep only. In the 60° one-frame jolt with the shoulders carried 348 rest targets did so halfway through the turn
+ * (none in either frame's pose); a first draft that gave them the whole of gravity raised the jolt's worst segment error
+ * in the cranium hood from 13.4 % to 55.9 % at 100 guides and from 11.4 % (2 frames over 3 %) to 52.4 % (30 frames) at
+ * 400; with the pose test the jolt is bit for bit the same as with 'relative'. The rule reads the pose of the frame being
+ * stepped and the skip test the rest pull already makes, so it adds no state and nothing that depends on the order of
+ * frames; the key covers it through the parameters. Measured, 1.6.0 (session branch) / round R (1.7.0 without this) /
+ * 1.7.0, 100 guides: the round R verifier's matrix (7 styles × {no item, helmet, hood} × 9 tilts, body-aware hood,
+ * shoulders carried; 189 cases) 6 / 3 / 3 not at rest (the three braid cases below, unchanged), every other case at
+ * most 1.2 / 1.6 / 2.4 µm a frame from frame 1; the test-fixture variant search (222 cases: long, braid, ponytail, bob,
+ * afro × shoulder radius 0.04–0.075 × groom grown with or without the shoulders × pitch/roll −30° … 30°) 54 / 31 / 26
+ * not at rest, all 26 a braid rolled 30° or pitched −20° / −30° (43.7 / 69.3 / 30.5 µm a frame, as in 1.6.0); hood
+ * without `body`, shoulders still (42 cases) 8 / 5 / 4: long hair pitched −20° now at rest (0.26 mm a frame flip in
+ * round R), a braid pitched −20° 1.03 / 0.13 / 0.39 mm a frame and a ponytail pitched −20° 0.99 / 0.006 / 0.90 mm a
+ * frame (one tip point in a 3-frame cycle where that hood's wall passes through the still shoulder; round R stepped
+ * 0.99 mm into frame 0 instead) are worse than round R. CLI head-turn (e2e-01 long, 400 guides), frames 26–35 / 36–49 /
+ * 40–49 / 45–49 / 49: 164.5 / 100.7 / 29.5 / 13.9 / 7.4 mm a frame (round R 173.6 / 143.9 / 58.7 / 31.9 / 24.5, also
+ * with this collision version): the hair whose rest is inside a still shoulder after the turn falls onto it. Hood jolt
+ * (cranium and surface hood, helmet; 100 and 400 guides): the same as round R. Not fixed: the braid cases above (100
+ * guides: one point between two wall contacts beside the face opening creeps; 400 guides pitched −10° or rolled 30°:
+ * 0.9–1 mm a frame, not traced), the ponytail and braid in the hood without `body` (the braid's −30° and 30° cases as
+ * in the body-aware hood), the CLI hood on a still head, the CLI head-turn (still not at rest), and a regression of the
+ * opt-in ftlVelocity 0.8: with 'full' the CLI head-turn moves 145.7 / 26.9 / 6.9 mm a frame in frames 36–49 / 40–49 /
+ * 49 (58.1 / 16.4 / 1.9 with 'relative', as before) and the test fixture's neck turn 72.4 mm at most in frames 28–47
+ * instead of 18.1 (at rest by frame 89); ftlVelocity 0.8 together with gravityInBody 'relative' gives the old result
+ * (docs/KNOWN_LIMITATIONS.md).
+ *
+ * Round T (1.7.0 defaults on collision 1.5.0; the version stays 1.7.0, unreleased): `frictionDepth` 'normal' is the
+ * default again and 'push' is opt-in; `gravityInBody` 'full' stays the default; every value stays selectable, both
+ * presets are unchanged (bit for bit), and the content key covers both parameters. Chosen by a rule fixed before
+ * measuring (docs/character-detail/VISUAL_VALIDATION.md, round T): among {push, full} (round R2), {push, relative}
+ * (round R), {normal, relative} (1.6.0 with the share cap) and {normal, full}, a candidate must bring every non-braid
+ * static case measured to rest (below 0.01 mm a frame from frame 1; the round R verifier's 189-case matrix, the 42-case
+ * hood without `body` over still shoulders, 324 test-fixture variants, the CLI's e2e-01 still hood with long hair at
+ * most 0.025 mm a frame); only {normal, full} does. {push, full} and {normal, relative} leave a ponytail pitched −20° in
+ * the hood without `body` moving 0.90 / 0.99 mm a frame ({normal, relative} also −30°: 5.8 mm), {push, relative} long
+ * hair there pitched −20° (0.26 mm) and long hair rolled −30° over 0.075 m shoulders in the body-aware hood (4.1 mm);
+ * both 'relative' candidates also long hair grown against the neck and tilted 25° about (1, −1, 0)/√2 over 0.085 m
+ * shoulders in the body-aware hood (21.2 mm a frame with {normal, relative}, 28.0 mm with {push, relative}).
+ * With collision 1.5.0 the long-hair case 'push' was made for (pitched −20° in the body-aware hood) rests with 'normal'
+ * too. The trade, against dynamics 1.6.0 on collision 1.4.1 (9c524f5): 21 of 58 dynamic metrics are more than 10 % and
+ * 0.5 (mm a frame or percentage points) worse with the defaults ({normal, relative}: 3), all from 'full' or from
+ * collision 1.5.0: after neck motions of 40° with the shoulders still (e2e-01 long, 400 guides) pitch +40° f36–49 65.3
+ * instead of 16.8 mm a frame, pitch −40° f49 58.1 instead of 22.2, roll +40° f36–49 119.6 instead of 70.6 (roll −40°
+ * f49 12.2 instead of 53.0 and the yaw head-turn f49 7.4 instead of 24.5 are better); the opt-in ftlVelocity 0.8
+ * regression above; the 60° jolt in the surface hood at 100 guides 2.66 % (0.32 %, collision 1.5.0) and with the groom
+ * grown against the neck and the shoulders carried 3.9 % (0.5 %). The 60° jolt in the cranium hood is 1.6.0's again
+ * (6.4 % at 100 guides, 63.4 % for 30 frames at 400; 'push' gives 13.4 % / 11.4 % on two frames), the surface hood
+ * 0.12 % at 400 guides, the helmet 2.83 % / 0.14 %. CLI head-turn (e2e-01 long, 400 guides) frames 26–35 / 36–49 /
+ * 40–49 / 45–49 / 49: 164.5 / 100.8 / 29.4 / 13.9 / 7.4 mm a frame. The CLI hood-up sequence equals the one with
+ * dynamics 1.6.0 on collision 1.5.0 (per-frame guide maxima, places and length errors equal). Corrections to the text
+ * above: the round R / R2 jolt, still-hood and hood-up numbers are collision 1.4.1 (with 1.5.0 and round R2's
+ * defaults the surface-hood jolt is 2.18 % at 100 guides and 0.15 % at 400); with collision 1.5.0 long hair rolled
+ * ±30° in the body-aware hood rests with 1.6.0's dynamics too, so 'full' was needed there only against 'push' at
+ * 0.075 m rolled −30° (and, with either friction depth, for the compound tilt above); the largest move of a case at rest in the 189-case matrix is 3.0 µm (2.99 µm with the defaults).
+ *
+ * Equipment (EquipmentEvent timeline): when a helmet or hood goes on, the container takes the hair in over
+ * `containFrames` frames (HairDonning; 1.4.0 'eased': a shrinking wall and quasi-static hair, then the velocity let
+ * back in over as many frames) and is hard from then on: every constrained point is inside the container at the end of
+ * frame on + containFrames − 1 ("contained"). An item worn from frame 0 starts contained. When it comes off, the strands
+ * restart from the deterministic contained rest state of that item (the groom relaxed into the container, carried by
+ * the head frame) and settle back towards the groom. The result after a removal does not depend on how long the item
+ * was worn.
+ *
+ * A sequence is taken to continue the motion of its first two frames: frame 0 is stepped from a virtual frame −1
+ * (frameBefore: the head and body motion from frame 0 to 1 taken backwards) and the initial state moves rigidly with
+ * the head, so a shot that starts with the head already moving starts without a jolt (1.1.0 started every sequence
+ * from rest, at frame 1).
+ *
+ * Each giving of an item (initial or by an event) is its own container: a later event that gives the same id again
+ * (hood down, another rimDrop) does not change the container of earlier frames (1.1.0 used the item as last given).
+ *
+ * The frame-to-frame evaluation runs on timeline.ts: the state of frame f is always the result of frames 0 … f in
+ * order; random access, repeated evaluation and resets give bit-identical results (same JavaScript engine). Camera
+ * and level of detail are not inputs: changing them cannot change the guides.
+ */
+import { APPROXIMATION_LABEL, type Collider, type EquipmentEvent, type RigidFrame, type V3, type WornItem } from '../contracts.js';
+import { CheckpointedSimulation, digest, inputsDigest, type SequenceDefinition, type TimelineOptions } from '../timeline.js';
+import {
+  COLLISION_MARGIN,
+  COLLISION_VERSION,
+  closestOnSegment,
+  colliderKey,
+  containerHolds,
+  penetration,
+  projectInPlace,
+  radialSurfaceKey,
+  surfaceNormal,
+  type EquipmentContainer,
+  type HairCollider,
+  type RadialSurface,
+} from './collision.js';
+import { stream, type Groom } from './groom.js';
+
+export const HAIR_DYNAMICS_VERSION = '1.7.0';
+export const HAIR_DYNAMICS_KIND = 'hair-guides';
+
+export type Capsule = Extract<Collider, { kind: 'capsule' }>;
+
+/** Order of the constraints in a pass: per point root to tip, length and colliders alternated (1.3.0), or every length
+ * of the strand first and every collider after (1.2.0). */
+export type ConstraintOrder = 'interleaved' | 'lengths-then-collisions';
+/** Initial state: settled at the frame-0 pose by a pre-roll (1.3.0), or the groomed (contained) rest (1.2.0). */
+export type HairStart = 'settled' | 'groomed';
+/**
+ * How a container that comes on during the sequence (a hood pulled up, a helmet put on) takes the hair in over
+ * `containFrames` frames. 'eased' (1.4.0): the container starts as large as the hair outside it needs and shrinks to its
+ * own size on a smoothstep (each frame from the hair's farthest point outside, so the wall never jumps), and the hair
+ * moves quasi-statically meanwhile: at the end of every substep of those frames its velocity relative to the head is
+ * set to zero, so the projection gives it no velocity (a kinematic approximation of the hands guiding the hair, not a
+ * simulation of them); over the next `containFrames` frames that velocity is let back in on a smoothstep (the fraction
+ * kept after every substep goes from 0 to 1), so the hair takes up its own dynamics without a jolt (without it, long
+ * hair in the e2e-01 hood swung by 1–4.9 mm a frame for 6 frames after the wall had reached the hood).
+ * 'ramp' (1.2.0, 1.3.0): every projection is applied by the fraction (frames since on + 1) /
+ * containFrames, and the Verlet step turns the projection into velocity: long hair in the e2e-01 hood moved up to 283 mm
+ * in the frame the hood went up and kept swinging by 74–278 mm a frame.
+ */
+export type HairDonning = 'eased' | 'ramp';
+
+export interface WindParams {
+  /** world direction (normalised here) */
+  direction: V3;
+  /** mean acceleration at the tip (m/s²) */
+  acceleration: number;
+  /** relative gust amplitude 0..1 */
+  gust: number;
+  seed: number;
+}
+
+export interface HairDynamicsParams {
+  substeps: number;
+  /** clearance kept from solids and inside containers (m) */
+  margin: number;
+  /** bending beyond BENDING_PROFILE.freeLength from the root = stiffness × (1 − tipFreedom) */
+  tipFreedom: number;
+  /** frames over which a container goes from no effect to hard containment (HairDonning) */
+  containFrames: number;
+  /** how a container that comes on during the sequence takes the hair in over `containFrames` (HairDonning) */
+  donning: HairDonning;
+  /** gravity (m/s²), scaled by the spec's gravity */
+  gravity: number;
+  /** orientation of the head frame the groom rests in (default: the head frame's z = world up) */
+  restOrientation: Pick<RigidFrame, 'x' | 'y' | 'z'> | null;
+  wind: WindParams | null;
+  /** iterations of the contained-rest relaxation */
+  containIterations: number;
+  /** constraint passes (lengths and colliders, the colliders last) per substep */
+  iterations: number;
+  /** order of the constraints in a pass (ConstraintOrder) */
+  constraints: ConstraintOrder;
+  /** interleaved order: length/collider alternations per point at most (the colliders last; they stop as soon as no
+   * collider moves the point) */
+  alternations: number;
+  /** Coulomb-like friction coefficient at every contact (head surface, head-frame solids, helmet/hood walls, body
+   * capsules; 0 = none; interleaved order only): a point pushed out by depth d in a substep stays where the surface
+   * carried it when its solved position is within friction × d of there, else it moves by all but friction × d
+   * (CONTACT_FRICTION; module comment 6) */
+  friction: number;
+  /** which contact the friction step works at (1.5.0 'first'): the collider whose first projection gave the budget
+   * (friction × depth) also carries the point and gives the plane it is restored in; 'last' (1.3.0, 1.4.0): the budget
+   * from the first projection, the carry and the plane from the collider that moved the point last in the alternations
+   * (a body capsule and a head-frame collider touching one point could give one and the other) */
+  frictionContact: 'first' | 'last';
+  /** the contact depth the friction budget (friction × depth) is measured with: 'normal' (default; ≤ 1.6.0 and the
+   * 1.7.0 default since round T) the first projection's correction along the wall normal at the solved position, or
+   * 'push' (opt-in, round R) the length of that correction. They agree on a smooth wall; where the projection turns a
+   * corner of the container wall (the stepped lower wall of collision ≤ 1.4.1's hood, a cell edge of the radial
+   * surface) the solved normal is not the direction the point was pushed and 'normal' takes a fraction of the push as
+   * the depth: with collision 1.4.1 the budget fell short of the slip and long hair in a body-aware hood, head pitched
+   * −20°, cycled stick/slip without settling (0.52 mm a frame); 'push' settled it. With collision 1.5.0 (continuous
+   * lower wall) 'normal' settles that case too, and the round T rule chose 'normal' (module comment, 1.7.0) */
+  frictionDepth: 'push' | 'normal';
+  /** a point whose rest target (carried by the head frame) lies inside a body capsule (its radius + margin) is not pulled
+   * towards it ('skip', 1.5.0), or is ('pull', ≤ 1.4.0: the capsule pushes the pulled point back out radially, which turns
+   * the pull into a slide over the capsule: after a head turn on the neck with the shoulders still, long hair was drawn
+   * over the shoulder and released, module comment 7) */
+  bendingInBody: 'skip' | 'pull';
+  /** the gravity on a point whose rest pull `bendingInBody` 'skip' leaves out: 'full' (1.7.0, default) the whole of
+   * gravity, or 'relative' (1.5.0, 1.6.0) gravity relative to the rest like every other point. Gravity relative to the rest
+   * (module comment 2) leaves out the gravity the groom already hangs under because the rest pull holds the groom in its
+   * rest shape; where that pull is skipped nothing holds the point there, and 'relative' left it with no gravity on a
+   * level head and with a push partly upward in the head frame on a tilted one (2 g sin(tilt / 2)): long hair grown
+   * against the neck, head rolled 30° in a body-aware hood, drifted up into the edge of the head surface's data, was
+   * thrown out and cycled with a period of 6 frames at up to 14.7 mm a frame (module comment, 1.7.0). 'full' applies
+   * where the rest target is inside the body in the frame's own pose too, not only in a substep's interpolated one */
+  gravityInBody: 'full' | 'relative';
+  /** interleaved order: the share of each point's follow-the-leader correction given back to the point before it as
+   * velocity (Q of point k − 1 moved by s × the correction of point k; "dynamic follow-the-leader", Müller, Kim and
+   * Chentanez 2012). 0 (default): the whole correction goes to the child, so a point pulled along drags every point
+   * after it at its own speed (module comment 7). Opt-in: with 1.6.0 the settled start holds with it (0.8 or 0.5: all
+   * 36 settled-start cases at rest; 1 is at the edge of stability, an afro in a helmet or hood with a pitched head never
+   * came to rest; 0.9 left long hair in a helmet, head rolled 30°, at 3.7 µm a frame), but an afro whose hood goes up
+   * keeps moving 2.4–5 mm a frame for 20 frames after it (module comment 7) */
+  ftlVelocity: number;
+  /** how a point outside a container is put back on its wall: along the wall's normal onto its tangent plane at the
+   * radial projection, then radially for the rest (1.4.0), or radially from the container's centre (1.3.0) */
+  containProjection: 'normal' | 'radial';
+  /** interleaved order: a point outside a container just above its open bottom (openBelowZ) leaves through the bottom
+   * where that is nearer than the wall, as through a hood's face opening (1.4.0; false: the 1.3.0 wall projection) */
+  collarExit: boolean;
+  /** initial state (HairStart) */
+  start: HairStart;
+  /** settled start: pre-roll at most this many frames at the frame-0 pose … */
+  settleFrames: number;
+  /** … or until no point moves more than this over a pre-roll frame and over its last substep (m) */
+  settleTolerance: number;
+  /** damping of the pre-roll (fraction per 1/30 s). It sets how fast the rest is reached, and where contacts and friction
+   * hold the hair also which rest (module comment, settled start: 0.1, 0.6 or 1 instead of 0.3 moved the settled guides
+   * by up to 3.7 mm with no item, 3.9 mm in a helmet and 12.1 mm in a hood) */
+  settleDamping: number;
+}
+
+/** The friction default and what it is: an estimate, not a measured hair-on-skin or hair-on-fabric coefficient. */
+export const CONTACT_FRICTION = {
+  value: 0.3,
+  source: 'estimate (not measured, no friction data read for it): one coefficient for skin, the neck, the shoulders and the inside of a helmet or hood',
+} as const;
+
+export const HAIR_DYNAMICS_DEFAULTS: HairDynamicsParams = {
+  substeps: 2,
+  margin: COLLISION_MARGIN,
+  tipFreedom: 0.5,
+  containFrames: 15,
+  donning: 'eased',
+  gravity: 9.81,
+  restOrientation: null,
+  wind: null,
+  containIterations: 40,
+  iterations: 1,
+  constraints: 'interleaved',
+  alternations: 12,
+  friction: CONTACT_FRICTION.value,
+  frictionContact: 'first',
+  frictionDepth: 'normal',
+  bendingInBody: 'skip',
+  gravityInBody: 'full',
+  ftlVelocity: 0,
+  collarExit: true,
+  containProjection: 'normal',
+  start: 'settled',
+  settleFrames: 600,
+  settleTolerance: 1e-6,
+  settleDamping: 0.3,
+};
+
+/** How far in front of a hood's face-opening plane a point leaves through the opening (m): just enough to be in it. */
+const RIM_STEP = 1e-9;
+
+/** A container's face opening with a unit normal (the plane dot(n, p) = offset unchanged). */
+function unitOpening(o: { normal: V3; offset: number }): { n: V3; offset: number } {
+  const l = Math.hypot(o.normal[0], o.normal[1], o.normal[2]);
+  return { n: [o.normal[0] / l, o.normal[1] / l, o.normal[2] / l], offset: o.offset / l };
+}
+
+/** 3x² − 2x³ on 0 … 1 (0 below, 1 above). */
+const smoothstep = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+
+/** The parameters that select the 1.3.0 behaviour (no collar exit, the radial container projection, the linear
+ * containment ramp over 4 frames, the friction step at the last contact with the depth along the normal). */
+export const HAIR_DYNAMICS_1_3_BEHAVIOUR: Readonly<
+  Pick<HairDynamicsParams, 'collarExit' | 'containProjection' | 'donning' | 'containFrames' | 'frictionContact' | 'frictionDepth' | 'bendingInBody' | 'gravityInBody' | 'ftlVelocity'>
+> = {
+  frictionContact: 'last',
+  frictionDepth: 'normal',
+  bendingInBody: 'pull',
+  gravityInBody: 'relative',
+  ftlVelocity: 0,
+  collarExit: false,
+  containProjection: 'radial',
+  donning: 'ramp',
+  containFrames: 4,
+};
+
+/** The parameters that select the 1.2.0 behaviour (groomed start, lengths then collisions, three passes, no friction, and
+ * HAIR_DYNAMICS_1_3_BEHAVIOUR). */
+export const HAIR_DYNAMICS_1_2_BEHAVIOUR: Readonly<
+  Pick<
+    HairDynamicsParams,
+    | 'start'
+    | 'constraints'
+    | 'iterations'
+    | 'friction'
+    | 'frictionContact'
+    | 'frictionDepth'
+    | 'bendingInBody'
+    | 'gravityInBody'
+    | 'ftlVelocity'
+    | 'collarExit'
+    | 'containProjection'
+    | 'donning'
+    | 'containFrames'
+  >
+> = {
+  start: 'groomed',
+  constraints: 'lengths-then-collisions',
+  iterations: 3,
+  friction: 0,
+  ...HAIR_DYNAMICS_1_3_BEHAVIOUR,
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rigid frames
+
+type Q4 = [number, number, number, number];
+
+/** Rotation of a frame as a unit quaternion (w, x, y, z); the axes are the matrix columns. */
+export function quatFromFrame(f: Pick<RigidFrame, 'x' | 'y' | 'z'>): Q4 {
+  const m00 = f.x[0],
+    m10 = f.x[1],
+    m20 = f.x[2],
+    m01 = f.y[0],
+    m11 = f.y[1],
+    m21 = f.y[2],
+    m02 = f.z[0],
+    m12 = f.z[1],
+    m22 = f.z[2];
+  const tr = m00 + m11 + m22;
+  let q: Q4;
+  if (tr > 0) {
+    const s = Math.sqrt(tr + 1) * 2;
+    q = [0.25 * s, (m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s];
+  } else if (m00 > m11 && m00 > m22) {
+    const s = Math.sqrt(1 + m00 - m11 - m22) * 2;
+    q = [(m21 - m12) / s, 0.25 * s, (m01 + m10) / s, (m02 + m20) / s];
+  } else if (m11 > m22) {
+    const s = Math.sqrt(1 + m11 - m00 - m22) * 2;
+    q = [(m02 - m20) / s, (m01 + m10) / s, 0.25 * s, (m12 + m21) / s];
+  } else {
+    const s = Math.sqrt(1 + m22 - m00 - m11) * 2;
+    q = [(m10 - m01) / s, (m02 + m20) / s, (m12 + m21) / s, 0.25 * s];
+  }
+  const l = Math.hypot(q[0], q[1], q[2], q[3]);
+  return [q[0] / l, q[1] / l, q[2] / l, q[3] / l];
+}
+
+export function frameFromQuat(q: Q4, origin: V3): RigidFrame {
+  const [w, x, y, z] = q;
+  return {
+    origin: [origin[0], origin[1], origin[2]],
+    x: [1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)],
+    y: [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)],
+    z: [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)],
+  };
+}
+
+/** Frame between a and b (t = 0 … 1): origin linear, rotation normalised-lerp of the quaternions (shortest arc). */
+export function interpolateFrame(a: RigidFrame, b: RigidFrame, t: number): RigidFrame {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  const qa = quatFromFrame(a),
+    qb = quatFromFrame(b);
+  const s = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3] < 0 ? -1 : 1;
+  const q: Q4 = [qa[0] + t * (s * qb[0] - qa[0]), qa[1] + t * (s * qb[1] - qa[1]), qa[2] + t * (s * qb[2] - qa[2]), qa[3] + t * (s * qb[3] - qa[3])];
+  const l = Math.hypot(q[0], q[1], q[2], q[3]);
+  return frameFromQuat(
+    [q[0] / l, q[1] / l, q[2] / l, q[3] / l],
+    [a.origin[0] + t * (b.origin[0] - a.origin[0]), a.origin[1] + t * (b.origin[1] - a.origin[1]), a.origin[2] + t * (b.origin[2] - a.origin[2])],
+  );
+}
+
+/**
+ * The frame one step before `a` when the motion from `a` to `b` is uniform: origin 2a − b, rotation R_a R_bᵀ R_a
+ * (the same rotation step taken backwards). The virtual frame −1 of a sequence that starts in motion.
+ */
+export function frameBefore(a: RigidFrame, b: RigidFrame): RigidFrame {
+  const m = (v: V3): V3 => {
+    const u0 = b.x[0] * v[0] + b.x[1] * v[1] + b.x[2] * v[2],
+      u1 = b.y[0] * v[0] + b.y[1] * v[1] + b.y[2] * v[2],
+      u2 = b.z[0] * v[0] + b.z[1] * v[1] + b.z[2] * v[2];
+    return [a.x[0] * u0 + a.y[0] * u1 + a.z[0] * u2, a.x[1] * u0 + a.y[1] * u1 + a.z[1] * u2, a.x[2] * u0 + a.y[2] * u1 + a.z[2] * u2];
+  };
+  return { origin: [2 * a.origin[0] - b.origin[0], 2 * a.origin[1] - b.origin[1], 2 * a.origin[2] - b.origin[2]], x: m(a.x), y: m(a.y), z: m(a.z) };
+}
+
+/** Flat xyz positions from a frame's local coordinates to the world. */
+export function localToWorld(local: ArrayLike<number>, f: RigidFrame): Float64Array {
+  const out = new Float64Array(local.length);
+  for (let i = 0; i < local.length; i += 3) {
+    const a = local[i],
+      b = local[i + 1],
+      c = local[i + 2];
+    out[i] = f.origin[0] + f.x[0] * a + f.y[0] * b + f.z[0] * c;
+    out[i + 1] = f.origin[1] + f.x[1] * a + f.y[1] * b + f.z[1] * c;
+    out[i + 2] = f.origin[2] + f.x[2] * a + f.y[2] * b + f.z[2] * c;
+  }
+  return out;
+}
+
+/** Flat xyz world positions into a frame's local coordinates. */
+export function worldToLocal(world: ArrayLike<number>, f: RigidFrame): Float64Array {
+  const out = new Float64Array(world.length);
+  for (let i = 0; i < world.length; i += 3) {
+    const a = world[i] - f.origin[0],
+      b = world[i + 1] - f.origin[1],
+      c = world[i + 2] - f.origin[2];
+    out[i] = a * f.x[0] + b * f.x[1] + c * f.x[2];
+    out[i + 1] = a * f.y[0] + b * f.y[1] + c * f.y[2];
+    out[i + 2] = a * f.z[0] + b * f.z[1] + c * f.z[2];
+  }
+  return out;
+}
+
+const capsuleToLocal = (c: Capsule, f: RigidFrame): Capsule => {
+  const l = worldToLocal([...c.a, ...c.b], f);
+  return { kind: 'capsule', id: c.id, a: [l[0], l[1], l[2]], b: [l[3], l[4], l[5]], radius: c.radius };
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Equipment timeline
+
+export interface EquipmentFrame {
+  /** id of the worn item whose container constrains the hair (null: none) */
+  active: string | null;
+  /** the giving of that item (`id#n`, n = how many times the id was given before): the key of its container */
+  activeKey: string | null;
+  kind: 'helmet' | 'hood' | null;
+  /** frames since the container became active (0 on that frame); Infinity when worn from the sequence start */
+  sinceOn: number;
+  /** id of the item whose container stopped at this frame (the strands restart from its contained rest); never at frame 0 */
+  release: string | null;
+  /** the giving of the released item (key of its contained rest) */
+  releaseKey: string | null;
+}
+
+interface Given {
+  item: WornItem;
+  key: string;
+}
+
+/** The containing item of a worn set: a helmet first, then a hood that is up. */
+function containing(worn: ReadonlyMap<string, Given>): Given | null {
+  for (const g of worn.values()) if (g.item.kind === 'helmet') return g;
+  for (const g of worn.values()) if (g.item.kind === 'hood' && g.item.up !== false) return g;
+  return null;
+}
+
+/**
+ * Worn items and the active container per frame, from the initial items and the events (in frame order). `items` holds
+ * every giving of an item by its key (`id#n`): the item as it was given then, so a later event never changes an
+ * earlier frame. A change of the containing item at frame 0 starts contained (no release: nothing was released).
+ */
+export function equipmentTimeline(frames: number, events: readonly EquipmentEvent[] = [], initial: readonly WornItem[] = []): { frames: EquipmentFrame[]; items: Map<string, WornItem> } {
+  const given = new Map<string, number>();
+  const give = (item: WornItem): Given => {
+    const n = given.get(item.id) ?? 0;
+    given.set(item.id, n + 1);
+    return { item, key: `${item.id}#${n}` };
+  };
+  const worn = new Map<string, Given>(initial.map((i) => [i.id, give(i)]));
+  const items = new Map<string, WornItem>([...worn.values()].map((g) => [g.key, g.item]));
+  const sorted = events.map((e, k) => ({ e, k })).sort((a, b) => a.e.frame - b.e.frame || a.k - b.k);
+  for (const { e } of sorted) if (!Number.isInteger(e.frame) || e.frame < 0) throw new Error(`hair dynamics: equipment event at frame ${e.frame} (frames are integers ≥ 0)`);
+  const out: EquipmentFrame[] = [];
+  let prev: Given | null = containing(worn);
+  let since = Infinity;
+  let q = 0;
+  for (let f = 0; f < frames; f++) {
+    while (q < sorted.length && sorted[q].e.frame === f) {
+      const { e } = sorted[q++];
+      worn.delete(e.id);
+      if (e.item) {
+        const g = give(e.item);
+        worn.set(e.item.id, g);
+        items.set(g.key, g.item);
+      }
+    }
+    const cur = containing(worn);
+    let release: Given | null = null;
+    if ((cur?.key ?? null) !== (prev?.key ?? null)) {
+      // at frame 0 the sequence starts from the frame-0 equipment: nothing was worn before it to release
+      if (prev && f > 0) release = prev;
+      since = f === 0 ? Infinity : 0;
+    } else if (cur) since = since + 1;
+    out.push({
+      active: cur?.item.id ?? null,
+      activeKey: cur?.key ?? null,
+      kind: cur ? (cur.item.kind as 'helmet' | 'hood') : null,
+      sinceOn: cur ? since : 0,
+      release: release?.item.id ?? null,
+      releaseKey: release?.key ?? null,
+    });
+    prev = cur;
+  }
+  return { frames: out, items };
+}
+
+/** The container of a worn item: the measured helmet/hood container, with the item's rimDrop as its open bottom. */
+export function containerForItem(item: WornItem, containers: Partial<Record<'helmet' | 'hood', EquipmentContainer>>): EquipmentContainer {
+  const kind = item.kind === 'helmet' || item.kind === 'hood' ? item.kind : null;
+  if (!kind) throw new Error(`hair dynamics: ${item.kind} ${item.id} does not contain hair`);
+  const c = containers[kind];
+  if (!c) throw new Error(`hair dynamics: no ${kind} container geometry for ${item.id} (give equipment.containers.${kind})`);
+  return item.rimDrop !== undefined ? { ...c, id: item.id, openBelowZ: -item.rimDrop } : { ...c, id: item.id };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Sequence definition
+
+export interface HairSequence {
+  sequenceId: string;
+  fps: number;
+  groom: Groom;
+  /** hair head frame in the world, one per frame (the number of frames) */
+  head: readonly RigidFrame[];
+  /** head surface in the head frame (the groom's head) */
+  headSurface: RadialSurface;
+  /** further solids rigid with the head (head frame), e.g. the neck capsule */
+  headSolids?: readonly HairCollider[];
+  /** body capsules in the world per frame (shoulders); same count every frame */
+  body?: readonly (readonly Capsule[])[];
+  equipment?: {
+    events?: readonly EquipmentEvent[];
+    initial?: readonly WornItem[];
+    containers?: Partial<Record<'helmet' | 'hood', EquipmentContainer>>;
+  };
+  params?: Partial<HairDynamicsParams>;
+}
+
+export interface HairState {
+  /** guide points (world), count × points × 3 */
+  P: Float64Array;
+  /** positions one substep earlier (Verlet) */
+  Q: Float64Array;
+}
+
+export interface HairFrameInputs {
+  head: RigidFrame;
+  prevHead: RigidFrame;
+  body: readonly Capsule[];
+  prevBody: readonly Capsule[];
+  equipment: EquipmentFrame;
+}
+
+export interface HairDefinition extends SequenceDefinition<HairState, HairFrameInputs> {
+  params: { dynamics: HairDynamicsParams; groom: string; spec: Record<string, number>; fps: number; collision: string };
+  /** rest guides in the head frame */
+  restLocal: Float64Array;
+  /** contained rest of each giving of a containing item (head frame), by its key (EquipmentFrame.activeKey) */
+  containedRest: ReadonlyMap<string, Float64Array>;
+  /** container of each giving of a containing item, by its key */
+  containers: ReadonlyMap<string, EquipmentContainer>;
+  equipment: EquipmentFrame[];
+  sequence: HairSequence;
+  /** the settled start (head frame of frame 0) and what the pre-roll cost (the pre-roll runs once per definition, shared
+   * with initial()) */
+  settle: () => SettleReport;
+}
+
+export interface SettleReport {
+  /** guide points of the initial state in the frame-0 head frame */
+  local: Float64Array;
+  /** pre-roll frames run (0 for a groomed start) */
+  frames: number;
+  /** largest point movement in the last pre-roll frame, over the frame or over its last substep (m; 0 for a groomed
+   * start) */
+  lastMovement: number;
+  /** whether the pre-roll stopped on the tolerance (false: it ran into settleFrames) */
+  converged: boolean;
+  /** with `ftlVelocity` > 0 (1.6.0): the velocity of the settled state (P − Q, one substep, frame-0 head frame) that dynamic
+   * follow-the-leader keeps at rest (each point's share of its child's length correction), carried into the initial
+   * state; all zero with ftlVelocity 0 */
+  velocity: Float64Array;
+  /** the pre-roll's dynamic follow-the-leader share per substep (0 with ftlVelocity 0 or without a pre-roll; at most 1
+   * from 1.7.0) */
+  ftlShare: number;
+  /** the pre-roll's damping (fraction per 1/30 s): settleDamping, or lower with `ftlVelocity` > 0 where the share would
+   * otherwise exceed 1 (1.7.0); 0 without a pre-roll (start 'groomed' or settleFrames 0) */
+  damping: number;
+}
+
+/**
+ * The groom relaxed into a container (head frame): container projection, segment lengths and the head and solids
+ * alternated; in the last pass the container first and the head and solids after it (the solids win where the container
+ * does not enclose the body).
+ */
+export function containedRest(
+  groom: Groom,
+  container: EquipmentContainer,
+  headSurface: RadialSurface,
+  solids: readonly HairCollider[] = [],
+  opts: { margin?: number; iterations?: number } = {},
+): Float64Array {
+  const margin = opts.margin ?? HAIR_DYNAMICS_DEFAULTS.margin;
+  const iterations = opts.iterations ?? HAIR_DYNAMICS_DEFAULTS.containIterations;
+  const { count, points: np, segment } = groom.strands;
+  const P = Float64Array.from(groom.strands.positions);
+  for (let it = 0; it < iterations; it++) {
+    for (let s = 0; s < count; s++) {
+      const base = s * np;
+      for (let k = 1; k < np; k++) projectInPlace(P, base + k, container, margin);
+      followTheLeader(P, base, np, segment, s * (np - 1));
+      for (let k = 1; k < np; k++) {
+        projectInPlace(P, base + k, headSurface, margin);
+        for (const c of solids) projectInPlace(P, base + k, c, margin);
+      }
+    }
+  }
+  // last pass: container, then the head and the solids (the body wins where the container does not enclose it)
+  for (let i = 0; i < count * np; i++) {
+    if (!(i % np)) continue;
+    projectInPlace(P, i, container, margin);
+    projectInPlace(P, i, headSurface, margin);
+    for (const c of solids) projectInPlace(P, i, c, margin);
+  }
+  return P;
+}
+
+/**
+ * Shape-matching stiffness along a strand (fraction per 1/30 s) by arc length s from the root: rigid at the root, the
+ * spec's stiffness at `rootZone`, falling linearly to stiffness × (1 − tipFreedom) at rootZone + freeLength. Short
+ * strands (a buzz cut) are therefore nearly rigid and long strands swing at the tips. Both lengths are estimates.
+ */
+export const BENDING_PROFILE = { rootZone: 0.01, freeLength: 0.3, source: 'estimates (a strand is held rigidly by its follicle over ~1 cm; long hair swings freely beyond ~30 cm)' } as const;
+
+export function bendingAt(stiffness: number, arc: number, tipFreedom: number): number {
+  const { rootZone, freeLength } = BENDING_PROFILE;
+  if (arc <= rootZone) return 1 - (1 - stiffness) * (arc / rootZone);
+  return stiffness * (1 - tipFreedom * Math.min(1, (arc - rootZone) / freeLength));
+}
+
+/** A bounding sphere (squared radius incl. the margin) around a solid: points outside it cannot touch the solid. */
+interface Bound {
+  collider: HairCollider;
+  c: V3;
+  r2: number;
+}
+
+function boundOf(c: HairCollider, margin: number): Bound {
+  let centre: V3, r: number;
+  switch (c.kind) {
+    case 'sphere':
+      centre = c.center;
+      r = c.radius;
+      break;
+    case 'capsule':
+      centre = [(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2, (c.a[2] + c.b[2]) / 2];
+      r = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1], c.b[2] - c.a[2]) / 2 + c.radius;
+      break;
+    case 'ellipsoid':
+    case 'container':
+      centre = c.center;
+      r = Math.max(...c.radii);
+      break;
+    case 'radial': {
+      centre = c.center;
+      r = 0;
+      for (const x of c.radius) r = Math.max(r, x);
+      break;
+    }
+  }
+  return { collider: c, c: centre, r2: (r + margin) ** 2 * (1 + 1e-9) + 1e-12 };
+}
+
+const near = (b: Pick<Bound, 'c' | 'r2'>, x: number, y: number, z: number): boolean => (x - b.c[0]) ** 2 + (y - b.c[1]) ** 2 + (z - b.c[2]) ** 2 <= b.r2;
+const insideBound = (b: Pick<Bound, 'c' | 'r2'>, x: number, y: number, z: number): boolean => (x - b.c[0]) ** 2 + (y - b.c[1]) ** 2 + (z - b.c[2]) ** 2 < b.r2;
+
+/**
+ * Where a point on capsule c (now) was on the capsule c0 (before) when the capsule moved rigidly: the axis point at the
+ * same parameter carries it, turned by the shortest rotation from c's axis direction to c0's. A twist about the
+ * capsule's own axis is not seen (the endpoints do not carry it).
+ */
+export function capsulePointBefore(c: Capsule, c0: Capsule, x: number, y: number, z: number): V3 {
+  const ux = c.b[0] - c.a[0],
+    uy = c.b[1] - c.a[1],
+    uz = c.b[2] - c.a[2];
+  const l2 = ux * ux + uy * uy + uz * uz;
+  const s = l2 > 0 ? Math.min(1, Math.max(0, ((x - c.a[0]) * ux + (y - c.a[1]) * uy + (z - c.a[2]) * uz) / l2)) : 0;
+  // axis points at s, now and before
+  const m1x = c.a[0] + s * ux,
+    m1y = c.a[1] + s * uy,
+    m1z = c.a[2] + s * uz;
+  const m0x = c0.a[0] + s * (c0.b[0] - c0.a[0]),
+    m0y = c0.a[1] + s * (c0.b[1] - c0.a[1]),
+    m0z = c0.a[2] + s * (c0.b[2] - c0.a[2]);
+  let rx = x - m1x,
+    ry = y - m1y,
+    rz = z - m1z;
+  const l1 = Math.sqrt(l2),
+    l0 = Math.hypot(c0.b[0] - c0.a[0], c0.b[1] - c0.a[1], c0.b[2] - c0.a[2]);
+  if (l1 > 1e-12 && l0 > 1e-12) {
+    // shortest rotation taking u1 (now) to u0 (before): Rodrigues with v = u1 × u0, cos = u1 · u0
+    const ax = ux / l1,
+      ay = uy / l1,
+      az = uz / l1;
+    const bx = (c0.b[0] - c0.a[0]) / l0,
+      by = (c0.b[1] - c0.a[1]) / l0,
+      bz = (c0.b[2] - c0.a[2]) / l0;
+    const vx = ay * bz - az * by,
+      vy = az * bx - ax * bz,
+      vz = ax * by - ay * bx;
+    const co = ax * bx + ay * by + az * bz;
+    if (co > -1 + 1e-9) {
+      const k = (vx * rx + vy * ry + vz * rz) / (1 + co);
+      const cx = vy * rz - vz * ry,
+        cy = vz * rx - vx * rz,
+        cz = vx * ry - vy * rx;
+      rx = rx * co + cx + vx * k;
+      ry = ry * co + cy + vy * k;
+      rz = rz * co + cz + vz * k;
+    }
+  }
+  return [m0x + rx, m0y + ry, m0z + rz];
+}
+
+/** Whether a point (world) is inside one of the body capsules (radius + margin). */
+function insideBody(bounds: readonly Bound[], margin: number, x: number, y: number, z: number): boolean {
+  for (const b of bounds) {
+    if (!near(b, x, y, z)) continue;
+    const c = b.collider as Capsule;
+    const q = closestOnSegment(c.a, c.b, [x, y, z]);
+    if (Math.hypot(x - q[0], y - q[1], z - q[2]) < c.radius + margin) return true;
+  }
+  return false;
+}
+
+/** Segment lengths restored from the root (point base) to the tip. */
+function followTheLeader(P: Float64Array, base: number, np: number, segment: Float64Array, segBase: number): void {
+  for (let k = 1; k < np; k++) {
+    const i = 3 * (base + k),
+      j = i - 3;
+    const dx = P[i] - P[j],
+      dy = P[i + 1] - P[j + 1],
+      dz = P[i + 2] - P[j + 2];
+    const d = Math.hypot(dx, dy, dz);
+    const L = segment[segBase + k - 1];
+    if (d > 1e-12) {
+      const s = L / d;
+      P[i] = P[j] + dx * s;
+      P[i + 1] = P[j + 1] + dy * s;
+      P[i + 2] = P[j + 2] + dz * s;
+    }
+  }
+}
+
+/** Per-strand wind phases and the three gust components (seeded). */
+function windTable(w: WindParams | null, count: number): { dir: V3; f: number[]; phi: number[]; psi: Float64Array } | null {
+  if (!w || w.acceleration === 0) return null;
+  const r = stream(w.seed, 'wind');
+  const l = Math.hypot(w.direction[0], w.direction[1], w.direction[2]);
+  if (!(l > 0)) throw new Error('hair dynamics: wind direction must not be zero');
+  const f = [0.3 + 1.7 * r(), 0.3 + 1.7 * r(), 0.3 + 1.7 * r()];
+  const phi = [2 * Math.PI * r(), 2 * Math.PI * r(), 2 * Math.PI * r()];
+  const psi = new Float64Array(count);
+  for (let i = 0; i < count; i++) psi[i] = 2 * Math.PI * r();
+  return { dir: [w.direction[0] / l, w.direction[1] / l, w.direction[2] / l], f, phi, psi };
+}
+
+/** The checkpointable definition of a hair sequence (see the module comment). */
+export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
+  const frames = seq.head.length;
+  if (frames < 1) throw new Error('hair dynamics: a sequence needs at least one head frame');
+  if (!(seq.fps > 0)) throw new Error(`hair dynamics: fps must be > 0 (got ${seq.fps})`);
+  if (seq.body && seq.body.length !== frames) throw new Error(`hair dynamics: body colliders for ${seq.body.length} frames, head frames for ${frames}`);
+  const p: HairDynamicsParams = { ...HAIR_DYNAMICS_DEFAULTS, ...(seq.params ?? {}) };
+  if (!Number.isInteger(p.substeps) || p.substeps < 1 || p.substeps > 16) throw new Error(`hair dynamics: substeps must be an integer 1 … 16 (got ${p.substeps})`);
+  if (!Number.isInteger(p.containFrames) || p.containFrames < 1) throw new Error(`hair dynamics: containFrames must be an integer ≥ 1 (got ${p.containFrames})`);
+  if (!Number.isInteger(p.iterations) || p.iterations < 1 || p.iterations > 8) throw new Error(`hair dynamics: iterations must be an integer 1 … 8 (got ${p.iterations})`);
+  if (!(p.tipFreedom >= 0 && p.tipFreedom <= 1)) throw new Error(`hair dynamics: tipFreedom must be 0 … 1 (got ${p.tipFreedom})`);
+  if (p.constraints !== 'interleaved' && p.constraints !== 'lengths-then-collisions')
+    throw new Error(`hair dynamics: constraints must be interleaved or lengths-then-collisions (got ${String(p.constraints)})`);
+  if (!Number.isInteger(p.alternations) || p.alternations < 1 || p.alternations > 16) throw new Error(`hair dynamics: alternations must be an integer 1 … 16 (got ${p.alternations})`);
+  if (!(p.friction >= 0 && p.friction <= 2)) throw new Error(`hair dynamics: friction must be 0 … 2 (got ${p.friction})`);
+  // contact friction is part of the interleaved solve; the 1.2.0 order has none (an earlier 1.3.0 draft applied it
+  // there too, which is not reproduced): refuse instead of ignoring it
+  if (p.friction > 0 && p.constraints !== 'interleaved')
+    throw new Error(`hair dynamics: friction needs constraints 'interleaved' (got friction ${p.friction} with ${p.constraints}; set friction 0, as HAIR_DYNAMICS_1_2_BEHAVIOUR does)`);
+  if (p.frictionContact !== 'first' && p.frictionContact !== 'last') throw new Error(`hair dynamics: frictionContact must be first or last (got ${String(p.frictionContact)})`);
+  if (p.frictionDepth !== 'push' && p.frictionDepth !== 'normal') throw new Error(`hair dynamics: frictionDepth must be push or normal (got ${String(p.frictionDepth)})`);
+  if (p.bendingInBody !== 'skip' && p.bendingInBody !== 'pull') throw new Error(`hair dynamics: bendingInBody must be skip or pull (got ${String(p.bendingInBody)})`);
+  if (p.gravityInBody !== 'full' && p.gravityInBody !== 'relative') throw new Error(`hair dynamics: gravityInBody must be full or relative (got ${String(p.gravityInBody)})`);
+  if (!(p.ftlVelocity >= 0 && p.ftlVelocity <= 1)) throw new Error(`hair dynamics: ftlVelocity must be 0 … 1 (got ${p.ftlVelocity})`);
+  if (p.donning !== 'eased' && p.donning !== 'ramp') throw new Error(`hair dynamics: donning must be eased or ramp (got ${String(p.donning)})`);
+  if (p.containProjection !== 'normal' && p.containProjection !== 'radial') throw new Error(`hair dynamics: containProjection must be normal or radial (got ${String(p.containProjection)})`);
+  if (typeof p.collarExit !== 'boolean') throw new Error(`hair dynamics: collarExit must be true or false (got ${String(p.collarExit)})`);
+  if (p.start !== 'settled' && p.start !== 'groomed') throw new Error(`hair dynamics: start must be settled or groomed (got ${String(p.start)})`);
+  if (!Number.isInteger(p.settleFrames) || p.settleFrames < 0 || p.settleFrames > 5000) throw new Error(`hair dynamics: settleFrames must be an integer 0 … 5000 (got ${p.settleFrames})`);
+  if (!(p.settleTolerance > 0)) throw new Error(`hair dynamics: settleTolerance must be > 0 (got ${p.settleTolerance})`);
+  if (!(p.settleDamping >= 0 && p.settleDamping <= 1)) throw new Error(`hair dynamics: settleDamping must be 0 … 1 (got ${p.settleDamping})`);
+  // the pre-roll carries the velocity dynamic follow-the-leader keeps at rest; a pre-roll damping of 1 removes it
+  if (p.ftlVelocity > 0 && p.constraints === 'interleaved' && p.start === 'settled' && p.settleDamping >= 1)
+    throw new Error(`hair dynamics: settleDamping must be < 1 with ftlVelocity > 0 (got ${p.settleDamping}; the pre-roll must keep the velocity of the rest)`);
+  const { groom } = seq;
+  const spec = groom.spec;
+  const { count, points: np, segment } = groom.strands;
+  const restLocal = Float64Array.from(groom.strands.positions);
+  const solids = seq.headSolids ?? [];
+  const eq = equipmentTimeline(frames, seq.equipment?.events ?? [], seq.equipment?.initial ?? []);
+  const containers = new Map<string, EquipmentContainer>();
+  const contained = new Map<string, Float64Array>();
+  // a container for every giving of an item that contains the hair in some frame (the item as given then)
+  const activeKeys = [...new Set(eq.frames.flatMap((e) => (e.activeKey ? [e.activeKey] : [])))].sort();
+  for (const key of activeKeys) {
+    const c = containerForItem(eq.items.get(key)!, seq.equipment?.containers ?? {});
+    containers.set(key, c);
+    contained.set(key, containedRest(groom, c, seq.headSurface, solids, { margin: p.margin, iterations: p.containIterations }));
+  }
+  const S = p.substeps;
+  const expo = 30 / (seq.fps * S);
+  const dampingSub = (perFrame: number): number => (perFrame >= 1 ? 1 : 1 - Math.pow(1 - perFrame, expo));
+  const dSub = dampingSub(spec.damping);
+  const dSettle = dampingSub(p.settleDamping);
+  const dt = 1 / (seq.fps * S);
+  const g = p.gravity * spec.gravity;
+  // gravity direction in the head frame at rest
+  const ro = p.restOrientation ?? { x: [1, 0, 0] as V3, y: [0, 1, 0] as V3, z: [0, 0, 1] as V3 };
+  const lRest: V3 = [-ro.x[2], -ro.y[2], -ro.z[2]];
+  const wind = windTable(p.wind, count);
+  // per point (strand s, point k) stiffness per substep from the arc length along the rest strand (BENDING_PROFILE)
+  const stiffAt = new Float64Array(count * np);
+  for (let st = 0; st < count; st++) {
+    let arc = 0;
+    for (let k = 1; k < np; k++) {
+      arc += segment[st * (np - 1) + k - 1];
+      const perFrame = bendingAt(spec.stiffness, arc, p.tipFreedom);
+      stiffAt[st * np + k] = perFrame >= 1 ? 1 : 1 - Math.pow(1 - perFrame, expo);
+    }
+  }
+  const noBody: Capsule[] = [];
+  const localBounds = [seq.headSurface, ...solids].map((c) => boundOf(c, p.margin));
+  // virtual frame −1: the motion from frame 0 to 1 taken backwards (a still start gives frame 0 itself)
+  const before = frames > 1 ? frameBefore(seq.head[0], seq.head[1]) : seq.head[0];
+  const back = (a: V3, b: V3): V3 => [2 * a[0] - b[0], 2 * a[1] - b[1], 2 * a[2] - b[2]];
+  const bodyBefore: readonly Capsule[] = seq.body && frames > 1 ? seq.body[0].map((c, i) => ({ ...c, a: back(c.a, seq.body![1][i].a), b: back(c.b, seq.body![1][i].b) })) : (seq.body?.[0] ?? noBody);
+  const inputs = (f: number): HairFrameInputs => ({
+    head: seq.head[f],
+    prevHead: f > 0 ? seq.head[f - 1] : before,
+    body: seq.body?.[f] ?? noBody,
+    prevBody: f > 0 ? (seq.body?.[f - 1] ?? noBody) : bodyBefore,
+    equipment: eq.frames[f],
+  });
+  const startLocal = (): Float64Array => {
+    const e0 = eq.frames[0];
+    return e0.activeKey ? contained.get(e0.activeKey)! : restLocal;
+  };
+  // a state at `from` moving rigidly with the head from `from` towards `to`: the previous substep is the rigid motion
+  // of one substep taken backwards (Q = 2P − T(P))
+  const moving = (local: Float64Array, from: RigidFrame, to: RigidFrame): HairState => {
+    const P = localToWorld(local, from);
+    const ahead = localToWorld(local, interpolateFrame(from, to, 1 / S));
+    const Q = new Float64Array(P.length);
+    for (let i = 0; i < P.length; i++) Q[i] = 2 * P[i] - ahead[i];
+    return { P, Q };
+  };
+  const mu = p.friction;
+  const interleaved = p.constraints === 'interleaved';
+  const skipInBody = p.bendingInBody === 'skip';
+  const fullGravityInBody = skipInBody && p.gravityInBody === 'full';
+  // per point of the strand in hand: 0 its rest pull applies; 1 it is skipped in this substep (bendingInBody 'skip');
+  // 2 skipped, the point has a rest pull to skip (stiffness above 0; always with the default tipFreedom 0.5), and the
+  // rest target is inside the body in the frame's own pose too (gravityInBody 'full': the whole of gravity)
+  const skipped = new Uint8Array(np);
+  const pushDepth = p.frictionDepth === 'push';
+  const ftlBack = interleaved ? p.ftlVelocity : 0;
+  // the pre-roll's share (1.6.0): the velocity a point keeps from dynamic follow-the-leader is damped in the next substep
+  // like any velocity, so at rest it moves the point by share × (1 − damping) × its child's correction per substep. The
+  // pre-roll runs at settleDamping, the sequence at the groom's damping: the pre-roll's share is scaled so that both
+  // give the same (1 − damping) × share, and the settled start is then a fixed point of the sequence's step (with the
+  // groom's damping 1 no velocity is kept, so neither has the term). 1.7.0: the share is at most 1, as `ftlVelocity` is
+  // (1.6.0 scaled it past 1 where the groom's damping is below settleDamping: long hair, damping 0.12, at ftlVelocity 1
+  // got 1.12). Where the scaled share would exceed 1, the pre-roll keeps share 1 and runs at the lower damping
+  // 1 − (1 − d) × ftlVelocity per substep (d: the sequence's), which gives the same product, so the settled start stays
+  // a fixed point of the sequence's step
+  const ftlNeed = ftlBack > 0 && dSub < 1 ? (ftlBack * (1 - dSub)) / (1 - dSettle) : 0;
+  const ftlSettle = Math.min(1, ftlNeed);
+  const dPre = ftlNeed > 1 ? 1 - (1 - dSub) * ftlBack : dSettle;
+  // the same per 1/30 s (settleDamping itself unless lowered)
+  const preRollDamping = dPre === dSettle ? p.settleDamping : 1 - Math.pow(1 - dPre, 1 / expo);
+
+  /**
+   * The substeps of one frame on a copy of P and Q (pure). `settling`: a pre-roll frame (no wind, the pre-roll damping).
+   */
+  const advance = (P: Float64Array, Q: Float64Array, frame: number, inp: HairFrameInputs, settling: boolean, lastStart?: Float64Array): HairState => {
+    const damp = settling ? dPre : dSub;
+    const ftl = settling ? ftlSettle : ftlBack;
+    const windOn = wind !== null && !settling;
+    const container = inp.equipment.activeKey ? containers.get(inp.equipment.activeKey)! : null;
+    // points nearer the centre than this are inside the container whatever their direction
+    const containerInner = container ? { c: container.center, r2: (Math.min(...container.radii) - p.margin) ** 2 } : null;
+    const local: V3 = [0, 0, 0];
+    // contact normal of the last collide() that moved a point (xyz, then 1 when set), project's code of that collider,
+    // and the head-frame collider that moved a point last
+    const normal = new Float64Array(4);
+    let contact = 0;
+    // the contact of a point's first projection in a substep (the one its friction budget comes from) and its normal
+    const firstNormal = new Float64Array(4);
+    let firstContact = 0;
+    let touched: HairCollider | null = null;
+    // interleaved order: the container moved the point last out through one of its openings (rim), which one
+    // (rimPlane), and the openings' unit normals (head frame): the face opening of a hood and, with `collarExit`, the
+    // open bottom below openBelowZ (normal −z)
+    let rim = false;
+    let rimPlane: { n: V3; offset: number } | null = null;
+    const opening = interleaved && container?.opening ? unitOpening(container.opening) : null;
+    const collar = interleaved && container && p.collarExit && Number.isFinite(container.openBelowZ) ? { n: [0, 0, -1] as V3, offset: -container.openBelowZ } : null;
+    const rimPoint: V3 = [0, 0, 0];
+    const exitPoint: V3 = [0, 0, 0];
+    // donning 'eased' (HairDonning): on the frames a container comes on, its wall stands `slack` outside its surface,
+    // from the hair's farthest point outside it at the start of the frame (head frame of the previous frame) down to 0
+    // at the end of frame on + containFrames − 1 on a smoothstep, and the velocity relative to the head is zeroed after
+    // every substep
+    const easing = container !== null && !settling && p.donning === 'eased' && inp.equipment.sinceOn < p.containFrames;
+    // … and over the next containFrames frames the velocity relative to the head is let back in on a smoothstep (the
+    // fraction kept after every substep goes from 0 to 1), so the hair takes up its own dynamics without a jolt
+    const calming = container !== null && !settling && p.donning === 'eased' && inp.equipment.sinceOn >= p.containFrames && inp.equipment.sinceOn < 2 * p.containFrames;
+    let slackFrom = 0;
+    const e0 = easing ? smoothstep(inp.equipment.sinceOn / p.containFrames) : 0;
+    if (easing) {
+      const Fp = inp.prevHead;
+      for (let s = 0; s < count; s++)
+        for (let k = 1; k < np; k++) {
+          const o = 3 * (s * np + k);
+          const lx = P[o] - Fp.origin[0],
+            ly = P[o + 1] - Fp.origin[1],
+            lz = P[o + 2] - Fp.origin[2];
+          local[0] = lx * Fp.x[0] + ly * Fp.x[1] + lz * Fp.x[2];
+          local[1] = lx * Fp.y[0] + ly * Fp.y[1] + lz * Fp.y[2];
+          local[2] = lx * Fp.z[0] + ly * Fp.z[1] + lz * Fp.z[2];
+          const out = penetration(container, local);
+          if (out > 0 && out + p.margin > slackFrom) slackFrom = out + p.margin;
+        }
+    }
+    // body capsules at a fraction of the frame (endpoints linear between the previous and the current frame)
+    const capsAt = (alpha: number): Capsule[] =>
+      inp.body.map((c, i) => {
+        const c0 = inp.prevBody[i] ?? c;
+        const lerp = (a: V3, b: V3): V3 => [a[0] + alpha * (b[0] - a[0]), a[1] + alpha * (b[1] - a[1]), a[2] + alpha * (b[2] - a[2])];
+        return { kind: 'capsule', id: c.id, a: lerp(c0.a, c.a), b: lerp(c0.b, c.b), radius: c.radius };
+      });
+    // the frame's own pose (its head frame and body capsules), where gravityInBody 'full' confirms a skip: a substep
+    // interpolates the head frame by rotation and the capsule endpoints linearly, so in a fast turn a rest target can
+    // test inside the capsules of a substep only (the 60° one-frame jolt: 348 such points, none in either frame's pose)
+    const poseBounds = fullGravityInBody ? capsAt(1).map((c) => boundOf(c, p.margin)) : [];
+    const poseHead = inp.head;
+    let Fa = inp.prevHead;
+    let capsBefore: Capsule[] = mu > 0 ? capsAt(0) : noBody;
+    for (let sub = 1; sub <= S; sub++) {
+      if (lastStart && sub === S) lastStart.set(P);
+      const alpha = sub / S;
+      const Fb = interpolateFrame(inp.prevHead, inp.head, alpha);
+      const t = (frame - 1 + alpha) / seq.fps;
+      // gravity relative to the rest: g (down − R lRest)
+      const gx = -g * (Fb.x[0] * lRest[0] + Fb.y[0] * lRest[1] + Fb.z[0] * lRest[2]),
+        gy = -g * (Fb.x[1] * lRest[0] + Fb.y[1] * lRest[1] + Fb.z[1] * lRest[2]),
+        gz = -g - g * (Fb.x[2] * lRest[0] + Fb.y[2] * lRest[1] + Fb.z[2] * lRest[2]);
+      const caps = capsAt(alpha);
+      const capBounds = caps.map((c) => boundOf(c, p.margin));
+      const w = !container ? 0 : p.donning === 'eased' ? 1 : Math.min(1, (inp.equipment.sinceOn + alpha) / p.containFrames);
+      // the container's margin in this substep: the eased wall `slack` outside the container (a negative margin)
+      const containMargin = easing ? p.margin - (slackFrom * (1 - smoothstep((inp.equipment.sinceOn + alpha) / p.containFrames))) / (1 - e0) : p.margin;
+
+      /**
+       * The way out of the container through an opening (`plane`: the face opening, or the open bottom) for point i at
+       * (bx, by, bz) (head frame): the point just in front of the opening's plane at point i's segment length from
+       * point i − 1 nearest to it, in `rimPoint`, and its distance; −1 when there is none (the plane farther than the
+       * segment length from point i − 1, or point i − 1 right above the point's foot on the plane).
+       */
+      const rimExit = (i: number, bx: number, by: number, bz: number, plane: { n: V3; offset: number }): number => {
+        const st = Math.floor(i / np),
+          k = i - st * np;
+        if (k === 0) return -1;
+        const L = segment[st * (np - 1) + k - 1];
+        const o = 3 * (i - 1);
+        const lx = P[o] - Fb.origin[0],
+          ly = P[o + 1] - Fb.origin[1],
+          lz = P[o + 2] - Fb.origin[2];
+        const ax = lx * Fb.x[0] + ly * Fb.x[1] + lz * Fb.x[2],
+          ay = lx * Fb.y[0] + ly * Fb.y[1] + lz * Fb.y[2],
+          az = lx * Fb.z[0] + ly * Fb.z[1] + lz * Fb.z[2];
+        const [nx, ny, nz] = plane.n;
+        const off = plane.offset + RIM_STEP;
+        // the circle where the sphere of radius L around point i − 1 meets the plane: centre a + n h, radius r
+        const h = off - (nx * ax + ny * ay + nz * az);
+        if (!(Math.abs(h) < L)) return -1;
+        const r = Math.sqrt(L * L - h * h);
+        const cx = ax + nx * h,
+          cy = ay + ny * h,
+          cz = az + nz * h;
+        // the point's foot on the plane, and from the circle's centre towards it
+        const t = off - (nx * bx + ny * by + nz * bz);
+        const ux = bx + nx * t - cx,
+          uy = by + ny * t - cy,
+          uz = bz + nz * t - cz;
+        const ul = Math.hypot(ux, uy, uz);
+        if (!(ul > 1e-12)) return -1;
+        rimPoint[0] = cx + (ux / ul) * r;
+        rimPoint[1] = cy + (uy / ul) * r;
+        rimPoint[2] = cz + (uz / ul) * r;
+        return Math.hypot(rimPoint[0] - bx, rimPoint[1] - by, rimPoint[2] - bz);
+      };
+
+      /**
+       * Point i through the colliders: the container (head frame, ramped) first, the head-frame solids after it (where
+       * the container does not enclose the body, cheeks and jaw stand out of a hood ellipsoid, the solids must win or
+       * hair is pulled into the face), the body capsules (world) last. Returns 0 when it did not move, 1 when a
+       * head-frame collider moved it last, 2 + c when body capsule c did.
+       */
+      const project = (i: number): number => {
+        const o = 3 * i;
+        const lx = P[o] - Fb.origin[0],
+          ly = P[o + 1] - Fb.origin[1],
+          lz = P[o + 2] - Fb.origin[2];
+        local[0] = lx * Fb.x[0] + ly * Fb.x[1] + lz * Fb.x[2];
+        local[1] = lx * Fb.y[0] + ly * Fb.y[1] + lz * Fb.y[2];
+        local[2] = lx * Fb.z[0] + ly * Fb.z[1] + lz * Fb.z[2];
+        let moved = false;
+        let hit = 0;
+        touched = null;
+        rim = false;
+        rimPlane = null;
+        if (container && w > 0 && !insideBound(containerInner!, local[0], local[1], local[2])) {
+          const bx = local[0],
+            by = local[1],
+            bz = local[2];
+          if (projectInPlace(local, 0, container, containMargin)) {
+            moved = true;
+            touched = container;
+            if (p.containProjection === 'normal') {
+              // 1.4.0: along the wall's normal onto its tangent plane at the radial projection, then radially for what the
+              // curvature leaves (a few µm). The radial projection alone moved a point on the hood's straight-down wall
+              // below the head centre up as well as in (at 100 mm below the centre and 110 mm out, 0.6 mm up per mm in):
+              // bending and gravity pushed long hair out at the collar every substep and the projection pumped it up into
+              // the hood (e2e-01 hood, 400 guides: strands crumpled inside it, tips moving 58 mm a frame 3–13 frames
+              // after the hood was up)
+              const n = surfaceNormal(container, local);
+              if (n) {
+                const dn = (bx - local[0]) * n[0] + (by - local[1]) * n[1] + (bz - local[2]) * n[2];
+                if (dn > 0) {
+                  local[0] = bx - n[0] * dn;
+                  local[1] = by - n[1] * dn;
+                  local[2] = bz - n[2] * dn;
+                  projectInPlace(local, 0, container, containMargin);
+                }
+              }
+            }
+            if (opening || collar) {
+              // 1.3.0: a hood's face opening is open. A point behind its plane leaves through the opening where that is
+              // nearer than the wall: to the nearest point just in front of the plane at its segment length from the
+              // point before it (none when the plane is farther than that). The radial projection alone moved a point
+              // just behind the plane at the rim onto the wall, a millimetre into the hood, and a point just in front
+              // of it not at all: strands at the rim flipped between the two every substep (an afro in a hood, head
+              // pitched 15°, 400 guides: 1.9 mm per substep, which the frame rate does not show). 1.4.0
+              // (`collarExit`): the same through the open bottom. A hood from the head surface falls straight down to
+              // its collar, and long hair leaves it there: a point just above the collar plane outside the wall was
+              // pulled up the wall, one just below it not at all, and strands at the collar flipped between the two
+              // (long hair in the e2e-01 hood, 400 guides: up to 57 mm a frame after 120 frames)
+              let best = Math.hypot(local[0] - bx, local[1] - by, local[2] - bz);
+              for (const plane of [opening, collar]) {
+                if (!plane) continue;
+                const exit = rimExit(i, bx, by, bz, plane);
+                if (exit >= 0 && exit < best) {
+                  best = exit;
+                  exitPoint[0] = rimPoint[0];
+                  exitPoint[1] = rimPoint[1];
+                  exitPoint[2] = rimPoint[2];
+                  rimPlane = plane;
+                }
+              }
+              if (rimPlane) {
+                local[0] = exitPoint[0];
+                local[1] = exitPoint[1];
+                local[2] = exitPoint[2];
+                rim = true;
+              }
+            }
+            local[0] = bx + w * (local[0] - bx);
+            local[1] = by + w * (local[1] - by);
+            local[2] = bz + w * (local[2] - bz);
+          }
+        }
+        for (const b of localBounds)
+          if (near(b, local[0], local[1], local[2]) && projectInPlace(local, 0, b.collider, p.margin)) {
+            moved = true;
+            touched = b.collider;
+          }
+        if (moved) {
+          hit = 1;
+          P[o] = Fb.origin[0] + Fb.x[0] * local[0] + Fb.y[0] * local[1] + Fb.z[0] * local[2];
+          P[o + 1] = Fb.origin[1] + Fb.x[1] * local[0] + Fb.y[1] * local[1] + Fb.z[1] * local[2];
+          P[o + 2] = Fb.origin[2] + Fb.x[2] * local[0] + Fb.y[2] * local[1] + Fb.z[2] * local[2];
+        }
+        for (let c = 0; c < capBounds.length; c++) {
+          const b = capBounds[c];
+          if (near(b, P[o], P[o + 1], P[o + 2]) && projectInPlace(P, i, b.collider, p.margin)) hit = 2 + c;
+        }
+        return hit;
+      };
+
+      /**
+       * project(i) and the contact normal: the surface normal of the collider that moved the point last (the
+       * projections of radial surfaces and ellipsoids run along the ray from their centre, not along the normal; the
+       * opening's plane when the point left a hood through its face opening), else the push direction. Sets `normal`
+       * (normal[3] = 0 when it is not defined) and `contact` (project's code of that collider). Returns whether the
+       * point moved.
+       */
+      const collide = (i: number): boolean => {
+        const o = 3 * i;
+        const x0 = P[o],
+          y0 = P[o + 1],
+          z0 = P[o + 2];
+        const hit = project(i);
+        if (!hit) return false;
+        contact = hit;
+        let nx: number, ny: number, nz: number;
+        if (hit === 1) {
+          const nl = rim && touched === container ? rimPlane!.n : surfaceNormal(touched!, local);
+          if (nl) {
+            nx = Fb.x[0] * nl[0] + Fb.y[0] * nl[1] + Fb.z[0] * nl[2];
+            ny = Fb.x[1] * nl[0] + Fb.y[1] * nl[1] + Fb.z[1] * nl[2];
+            nz = Fb.x[2] * nl[0] + Fb.y[2] * nl[1] + Fb.z[2] * nl[2];
+          } else {
+            nx = P[o] - x0;
+            ny = P[o + 1] - y0;
+            nz = P[o + 2] - z0;
+          }
+        } else {
+          const c = caps[hit - 2];
+          const q = closestOnSegment(c.a, c.b, [P[o], P[o + 1], P[o + 2]]);
+          nx = P[o] - q[0];
+          ny = P[o + 1] - q[1];
+          nz = P[o + 2] - q[2];
+        }
+        const nl = Math.hypot(nx, ny, nz);
+        if (!(nl > 1e-12)) {
+          normal[3] = 0;
+          return true;
+        }
+        normal[0] = nx / nl;
+        normal[1] = ny / nl;
+        normal[2] = nz / nl;
+        normal[3] = 1;
+        return true;
+      };
+
+      /**
+       * Point i put back at distance L from point i − 1 inside the tangent plane of its contact (plane through the point,
+       * normal `normal`): the nearest such point, or the point of the sphere nearest the plane when the plane is farther
+       * than L. On a convex solid the plane lies outside it. A strand meeting the plane head-on slides in its rest
+       * direction (carried by the head frame), or in a fixed perpendicular when that is head-on too.
+       */
+      const restoreInPlane = (i: number, L: number): void => {
+        const o = 3 * i,
+          j = o - 3;
+        const nx = normal[0],
+          ny = normal[1],
+          nz = normal[2];
+        const h = (P[j] - P[o]) * nx + (P[j + 1] - P[o + 1]) * ny + (P[j + 2] - P[o + 2]) * nz;
+        if (Math.abs(h) >= L) {
+          const sgn = h > 0 ? 1 : -1;
+          P[o] = P[j] - sgn * L * nx;
+          P[o + 1] = P[j + 1] - sgn * L * ny;
+          P[o + 2] = P[j + 2] - sgn * L * nz;
+          return;
+        }
+        // foot of point i − 1 on the plane, and the in-plane direction towards point i
+        const fx = P[j] - h * nx,
+          fy = P[j + 1] - h * ny,
+          fz = P[j + 2] - h * nz;
+        let ux = P[o] - fx,
+          uy = P[o + 1] - fy,
+          uz = P[o + 2] - fz;
+        let ul = Math.hypot(ux, uy, uz);
+        if (!(ul > 1e-9)) {
+          // head-on: the rest direction of the segment in the world, in the plane
+          const a = restLocal[o] - restLocal[j],
+            b = restLocal[o + 1] - restLocal[j + 1],
+            c = restLocal[o + 2] - restLocal[j + 2];
+          ux = Fb.x[0] * a + Fb.y[0] * b + Fb.z[0] * c;
+          uy = Fb.x[1] * a + Fb.y[1] * b + Fb.z[1] * c;
+          uz = Fb.x[2] * a + Fb.y[2] * b + Fb.z[2] * c;
+          const un = ux * nx + uy * ny + uz * nz;
+          ux -= un * nx;
+          uy -= un * ny;
+          uz -= un * nz;
+          ul = Math.hypot(ux, uy, uz);
+          if (!(ul > 1e-9)) {
+            // n × x̂, or n × ŷ when n is along x
+            if (Math.abs(nx) < 0.9) {
+              ux = 0;
+              uy = nz;
+              uz = -ny;
+            } else {
+              ux = -nz;
+              uy = 0;
+              uz = nx;
+            }
+            ul = Math.hypot(ux, uy, uz);
+          }
+        }
+        const r = Math.sqrt(L * L - h * h) / ul;
+        P[o] = fx + ux * r;
+        P[o + 1] = fy + uy * r;
+        P[o + 2] = fz + uz * r;
+      };
+
+      /**
+       * The length/collider alternation of point i after a collider pushed it (`hit`): the length restored inside the
+       * tangent plane of the contact, then the colliders again, at most `alternations` times, the colliders last.
+       */
+      const alternate = (i: number, L: number, hit: boolean): void => {
+        for (let a = 0; hit && a < p.alternations; a++) {
+          if (normal[3]) restoreInPlane(i, L);
+          hit = collide(i);
+        }
+      };
+
+      /**
+       * Contact friction (`friction`, 1.3.0; module comment 6): where the surface that pushed point i last carried its
+       * position at the start of the substep (the head frame's rigid motion for the head surface, the head-frame solids
+       * and the container; the capsule's rigid motion for a body capsule) is put back at the segment length and through
+       * the colliders; when the point's solved position is within friction × depth of it, the point stays there
+       * (sticks), else it moves from there towards the solved position by all but friction × depth, and the length and
+       * the colliders are restored again. Pure: it reads the state (Q) and the colliders only.
+       */
+      const friction = (i: number, L: number, depth: number): void => {
+        const o = 3 * i;
+        if (p.frictionContact === 'first') {
+          // 1.5.0: the contact whose first projection gave the budget carries the point and gives its plane
+          contact = firstContact;
+          normal[0] = firstNormal[0];
+          normal[1] = firstNormal[1];
+          normal[2] = firstNormal[2];
+          normal[3] = firstNormal[3];
+        }
+        if (!contact || !normal[3]) return;
+        const xx = P[o],
+          xy = P[o + 1],
+          xz = P[o + 2];
+        if (contact === 1) {
+          // head frame: Fb(Fa⁻¹ Q)
+          const lx = Q[o] - Fa.origin[0],
+            ly = Q[o + 1] - Fa.origin[1],
+            lz = Q[o + 2] - Fa.origin[2];
+          const bx = lx * Fa.x[0] + ly * Fa.x[1] + lz * Fa.x[2],
+            by = lx * Fa.y[0] + ly * Fa.y[1] + lz * Fa.y[2],
+            bz = lx * Fa.z[0] + ly * Fa.z[1] + lz * Fa.z[2];
+          P[o] = Fb.origin[0] + Fb.x[0] * bx + Fb.y[0] * by + Fb.z[0] * bz;
+          P[o + 1] = Fb.origin[1] + Fb.x[1] * bx + Fb.y[1] * by + Fb.z[1] * bz;
+          P[o + 2] = Fb.origin[2] + Fb.x[2] * bx + Fb.y[2] * by + Fb.z[2] * bz;
+        } else {
+          // body capsule: the point of the capsule at the start of the substep carried to the capsule now
+          const c = contact - 2;
+          const q = capsulePointBefore(capsBefore[c] ?? caps[c], caps[c], Q[o], Q[o + 1], Q[o + 2]);
+          P[o] = q[0];
+          P[o + 1] = q[1];
+          P[o + 2] = q[2];
+        }
+        restoreInPlane(i, L);
+        alternate(i, L, collide(i));
+        const dx = xx - P[o],
+          dy = xy - P[o + 1],
+          dz = xz - P[o + 2];
+        const dist = Math.hypot(dx, dy, dz);
+        const budget = mu * depth;
+        if (dist <= budget) return;
+        const q = 1 - budget / dist;
+        P[o] += q * dx;
+        P[o + 1] += q * dy;
+        P[o + 2] += q * dz;
+        // the point between the two is nearer point i − 1 than L: restore it in the plane of the last contact
+        restoreInPlane(i, L);
+        alternate(i, L, collide(i));
+      };
+
+      for (let s = 0; s < count; s++) {
+        const base = s * np;
+        const segBase = s * (np - 1);
+        // 1. root pinned
+        {
+          const o = 3 * base;
+          const a = restLocal[o],
+            b = restLocal[o + 1],
+            c = restLocal[o + 2];
+          P[o] = Fb.origin[0] + Fb.x[0] * a + Fb.y[0] * b + Fb.z[0] * c;
+          P[o + 1] = Fb.origin[1] + Fb.x[1] * a + Fb.y[1] * b + Fb.z[1] * c;
+          P[o + 2] = Fb.origin[2] + Fb.x[2] * a + Fb.y[2] * b + Fb.z[2] * c;
+          Q[o] = P[o];
+          Q[o + 1] = P[o + 1];
+          Q[o + 2] = P[o + 2];
+        }
+        let windK = 0;
+        if (windOn) {
+          const n =
+            (Math.sin(2 * Math.PI * wind.f[0] * t + wind.phi[0] + wind.psi[s]) +
+              Math.sin(2 * Math.PI * wind.f[1] * t + wind.phi[1] + 1.7 * wind.psi[s]) +
+              Math.sin(2 * Math.PI * wind.f[2] * t + wind.phi[2])) /
+            3;
+          windK = p.wind!.acceleration * (1 + p.wind!.gust * n);
+        }
+        // which points' rest targets (carried by the head frame) lie inside a body capsule: their rest pull is skipped
+        // (bendingInBody 'skip', 1.5.0) and, with gravityInBody 'full' (1.7.0), they get the whole of gravity when the
+        // rest target is inside the body in the frame's own pose too
+        if (skipInBody)
+          for (let k = 1; k < np; k++) {
+            const o = 3 * (base + k);
+            const ax = restLocal[o],
+              ay = restLocal[o + 1],
+              az = restLocal[o + 2];
+            const tx = Fb.origin[0] + Fb.x[0] * ax + Fb.y[0] * ay + Fb.z[0] * az,
+              ty = Fb.origin[1] + Fb.x[1] * ax + Fb.y[1] * ay + Fb.z[1] * az,
+              tz = Fb.origin[2] + Fb.x[2] * ax + Fb.y[2] * ay + Fb.z[2] * az;
+            skipped[k] = insideBody(capBounds, p.margin, tx, ty, tz) ? 1 : 0;
+            if (skipped[k] === 1 && fullGravityInBody && stiffAt[base + k] > 0) {
+              const H = poseHead;
+              const hx = H.origin[0] + H.x[0] * ax + H.y[0] * ay + H.z[0] * az,
+                hy = H.origin[1] + H.x[1] * ax + H.y[1] * ay + H.z[1] * az,
+                hz = H.origin[2] + H.x[2] * ax + H.y[2] * ay + H.z[2] * az;
+              if (insideBody(poseBounds, p.margin, hx, hy, hz)) skipped[k] = 2;
+            }
+          }
+        // 2. Verlet with damping of the velocity relative to the head's rigid motion over this substep
+        for (let k = 1; k < np; k++) {
+          const o = 3 * (base + k);
+          const x = P[o],
+            y = P[o + 1],
+            z = P[o + 2];
+          // rigid displacement of the point: Fb(Fa⁻¹(x)) − x
+          const lx = x - Fa.origin[0],
+            ly = y - Fa.origin[1],
+            lz = z - Fa.origin[2];
+          const ax = lx * Fa.x[0] + ly * Fa.x[1] + lz * Fa.x[2],
+            ay = lx * Fa.y[0] + ly * Fa.y[1] + lz * Fa.y[2],
+            az = lx * Fa.z[0] + ly * Fa.z[1] + lz * Fa.z[2];
+          const rx = Fb.origin[0] + Fb.x[0] * ax + Fb.y[0] * ay + Fb.z[0] * az - x,
+            ry = Fb.origin[1] + Fb.x[1] * ax + Fb.y[1] * ay + Fb.z[1] * az - y,
+            rz = Fb.origin[2] + Fb.x[2] * ax + Fb.y[2] * ay + Fb.z[2] * az - z;
+          const vx = rx + (x - Q[o] - rx) * (1 - damp),
+            vy = ry + (y - Q[o + 1] - ry) * (1 - damp),
+            vz = rz + (z - Q[o + 2] - rz) * (1 - damp);
+          const u = k / (np - 1);
+          // gravity relative to the rest, or the whole of it where the rest pull is skipped (gravityInBody 'full'): the
+          // rest pull stands in for what holds the groom up against the gravity it hangs under, and it is not there
+          const full = skipped[k] === 2;
+          Q[o] = x;
+          Q[o + 1] = y;
+          Q[o + 2] = z;
+          P[o] = x + vx + ((full ? 0 : gx) + (windOn ? wind.dir[0] * windK * u : 0)) * dt * dt;
+          P[o + 1] = y + vy + ((full ? 0 : gy) + (windOn ? wind.dir[1] * windK * u : 0)) * dt * dt;
+          P[o + 2] = z + vz + ((full ? -g : gz) + (windOn ? wind.dir[2] * windK * u : 0)) * dt * dt;
+        }
+        // 3. bending towards the rest shape carried by the head frame
+        for (let k = 1; k < np; k++) {
+          const c = stiffAt[base + k];
+          if (c <= 0) continue;
+          // 1.5.0: no pull towards a rest target inside a body capsule (unreachable while the body is there)
+          if (skipInBody && skipped[k] !== 0) continue;
+          const o = 3 * (base + k);
+          const ax = restLocal[o],
+            ay = restLocal[o + 1],
+            az = restLocal[o + 2];
+          const tx = Fb.origin[0] + Fb.x[0] * ax + Fb.y[0] * ay + Fb.z[0] * az,
+            ty = Fb.origin[1] + Fb.x[1] * ax + Fb.y[1] * ay + Fb.z[1] * az,
+            tz = Fb.origin[2] + Fb.x[2] * ax + Fb.y[2] * ay + Fb.z[2] * az;
+          P[o] += c * (tx - P[o]);
+          P[o + 1] += c * (ty - P[o + 1]);
+          P[o + 2] += c * (tz - P[o + 2]);
+        }
+        // 4.–6. lengths and colliders, `iterations` passes; friction (interleaved order) in the first pass only (once
+        // per substep)
+        for (let it = 0; it < p.iterations; it++) {
+          const fr = it === 0;
+          if (!interleaved) {
+            // 1.2.0: every length of the strand, then every point through the colliders (a collider push after the
+            // length pass is not corrected: up to 15 % segment error in the walk)
+            followTheLeader(P, base, np, segment, segBase);
+            for (let k = 1; k < np; k++) collide(base + k);
+            continue;
+          }
+          // 1.3.0: per point, root to tip: its segment length from the (final) point before it, then the colliders;
+          // where a collider pushed the point, the length is restored again inside the contact's tangent plane (the
+          // point slides over the surface to the right distance; a radial restore would pull it straight back in, and
+          // alternating the two stalls where the strand meets the surface head-on: 15 % segment error in the walk), and
+          // the colliders run again, at most `alternations` times; the colliders last
+          for (let k = 1; k < np; k++) {
+            const i = 3 * (base + k),
+              j = i - 3;
+            const L = segment[segBase + k - 1];
+            {
+              const dx = P[i] - P[j],
+                dy = P[i + 1] - P[j + 1],
+                dz = P[i + 2] - P[j + 2];
+              const d = Math.hypot(dx, dy, dz);
+              if (d > 1e-12) {
+                const q = L / d;
+                const nx = P[j] + dx * q,
+                  ny = P[j + 1] + dy * q,
+                  nz = P[j + 2] + dz * q;
+                // dynamic follow-the-leader (1.5.0, `ftlVelocity`): the point before (not the root) takes back a share of
+                // this correction as velocity, once per substep
+                if (fr && ftl > 0 && k > 1) {
+                  Q[j] += ftl * (nx - P[i]);
+                  Q[j + 1] += ftl * (ny - P[i + 1]);
+                  Q[j + 2] += ftl * (nz - P[i + 2]);
+                }
+                P[i] = nx;
+                P[i + 1] = ny;
+                P[i + 2] = nz;
+              }
+            }
+            const x0 = P[i],
+              y0 = P[i + 1],
+              z0 = P[i + 2];
+            let hit = collide(base + k);
+            // depth of the contact: how far the first projection pushed the point ('push', 1.7.0), or that push along the
+            // normal at the solved position ('normal', ≤ 1.6.0; a fraction of the push where the projection turned a corner)
+            const ox = P[i] - x0,
+              oy = P[i + 1] - y0,
+              oz = P[i + 2] - z0;
+            const depth = hit && normal[3] ? (pushDepth ? Math.hypot(ox, oy, oz) : Math.abs(ox * normal[0] + oy * normal[1] + oz * normal[2])) : 0;
+            if (hit) {
+              firstContact = contact;
+              firstNormal[0] = normal[0];
+              firstNormal[1] = normal[1];
+              firstNormal[2] = normal[2];
+              firstNormal[3] = normal[3];
+            }
+            alternate(base + k, L, hit);
+            if (fr && depth > 0 && mu > 0) friction(base + k, L, depth);
+          }
+        }
+      }
+      const keep = easing ? 0 : calming ? smoothstep((inp.equipment.sinceOn - p.containFrames + alpha) / p.containFrames) : 1;
+      if (keep < 1) {
+        // quasi-static donning: the velocity relative to the head into the next substep scaled by `keep` (0: Q = Fa(Fb⁻¹ P))
+        for (let i = 0; i < P.length; i += 3) {
+          if ((i / 3) % np === 0) continue;
+          const lx = P[i] - Fb.origin[0],
+            ly = P[i + 1] - Fb.origin[1],
+            lz = P[i + 2] - Fb.origin[2];
+          const ax = lx * Fb.x[0] + ly * Fb.x[1] + lz * Fb.x[2],
+            ay = lx * Fb.y[0] + ly * Fb.y[1] + lz * Fb.y[2],
+            az = lx * Fb.z[0] + ly * Fb.z[1] + lz * Fb.z[2];
+          const qx = Fa.origin[0] + Fa.x[0] * ax + Fa.y[0] * ay + Fa.z[0] * az,
+            qy = Fa.origin[1] + Fa.x[1] * ax + Fa.y[1] * ay + Fa.z[1] * az,
+            qz = Fa.origin[2] + Fa.x[2] * ax + Fa.y[2] * ay + Fa.z[2] * az;
+          Q[i] = qx + keep * (Q[i] - qx);
+          Q[i + 1] = qy + keep * (Q[i + 1] - qy);
+          Q[i + 2] = qz + keep * (Q[i + 2] - qz);
+        }
+      }
+      Fa = Fb;
+      capsBefore = caps;
+    }
+    return { P, Q };
+  };
+
+  // settled start: the frame-0 pose held (head and body still, the frame-0 equipment worn and hard, no wind) from the
+  // groomed (contained) rest until no point moves more than settleTolerance in a frame, at most settleFrames frames.
+  // With ftlVelocity > 0 (1.6.0) a point at rest keeps a velocity (P ≠ Q: its share of its child's length correction,
+  // ftlSettle), so the move over the last substep is measured from the position at the start of that substep (with
+  // ftlVelocity 0 that is Q, as before), and that velocity, scaled to the sequence's damping, is carried into the
+  // initial state: the settled start is a fixed point of the sequence's own step
+  const settle = (): SettleReport => {
+    const start = startLocal();
+    if (p.start === 'groomed' || p.settleFrames === 0) return { local: start, frames: 0, lastMovement: 0, converged: true, velocity: new Float64Array(start.length), ftlShare: 0, damping: 0 };
+    const i0 = inputs(0);
+    const still: HairFrameInputs = {
+      head: i0.head,
+      prevHead: i0.head,
+      body: i0.body,
+      prevBody: i0.body,
+      equipment: { ...i0.equipment, sinceOn: i0.equipment.activeKey ? Infinity : 0, release: null, releaseKey: null },
+    };
+    let P: Float64Array = localToWorld(start, i0.head);
+    let Q: Float64Array = Float64Array.from(P);
+    const lastStart = ftlSettle > 0 ? new Float64Array(P.length) : undefined;
+    let n = 0,
+      last = Infinity;
+    while (n < p.settleFrames) {
+      const prevP = P;
+      ({ P, Q } = advance(Float64Array.from(P), Float64Array.from(Q), 0, still, true, lastStart));
+      n++;
+      const R = lastStart ?? Q;
+      // the move over the frame and over its last substep (a cycle of two substeps does not move over a frame)
+      last = 0;
+      for (let i = 0; i < P.length; i += 3) {
+        const m = Math.max(Math.hypot(P[i] - prevP[i], P[i + 1] - prevP[i + 1], P[i + 2] - prevP[i + 2]), Math.hypot(P[i] - R[i], P[i + 1] - R[i + 1], P[i + 2] - R[i + 2]));
+        // a non-finite state is not at rest: Math.max(NaN, x) is NaN and NaN > last is false, so before 1.5.0 a state
+        // that became NaN reported converged
+        if (!Number.isFinite(m)) throw new Error(`hair dynamics: the settled-start pre-roll of ${seq.sequenceId} produced a non-finite position (pre-roll frame ${n}, guide point ${i / 3})`);
+        if (m > last) last = m;
+      }
+      if (last <= p.settleTolerance) break;
+    }
+    // the velocity kept at rest (P − Q per substep), at the sequence's damping, in the frame-0 head frame (a direction)
+    const velocity = new Float64Array(P.length);
+    if (ftlSettle > 0) {
+      const F = i0.head;
+      const scale = (1 - dPre) / (1 - dSub);
+      for (let i = 0; i < P.length; i += 3) {
+        const vx = (P[i] - Q[i]) * scale,
+          vy = (P[i + 1] - Q[i + 1]) * scale,
+          vz = (P[i + 2] - Q[i + 2]) * scale;
+        velocity[i] = vx * F.x[0] + vy * F.x[1] + vz * F.x[2];
+        velocity[i + 1] = vx * F.y[0] + vy * F.y[1] + vz * F.y[2];
+        velocity[i + 2] = vx * F.z[0] + vy * F.z[1] + vz * F.z[2];
+      }
+    }
+    return { local: worldToLocal(P, i0.head), frames: n, lastMovement: last, converged: last <= p.settleTolerance, velocity, ftlShare: ftlSettle, damping: preRollDamping };
+  };
+  // the pre-roll runs once per definition (it is pure); callers get copies
+  let settled: SettleReport | null = null;
+  const settledOnce = (): SettleReport => (settled ??= settle());
+  const settleReport = (): SettleReport => {
+    const r = settledOnce();
+    return { ...r, local: Float64Array.from(r.local), velocity: Float64Array.from(r.velocity) };
+  };
+  // the state before frame 0: the settled (or groomed) start at the virtual frame −1, moving with the head towards
+  // frame 0 (no start-from-rest jolt), with the velocity dynamic follow-the-leader keeps at rest (ftlVelocity > 0)
+  const initial = (): HairState => {
+    const r = settledOnce();
+    const s = moving(r.local, before, seq.head[0]);
+    if (ftlSettle > 0) {
+      const v = r.velocity;
+      for (let i = 0; i < v.length; i += 3) {
+        s.Q[i] -= before.x[0] * v[i] + before.y[0] * v[i + 1] + before.z[0] * v[i + 2];
+        s.Q[i + 1] -= before.x[1] * v[i] + before.y[1] * v[i + 1] + before.z[1] * v[i + 2];
+        s.Q[i + 2] -= before.x[2] * v[i] + before.y[2] * v[i + 1] + before.z[2] * v[i + 2];
+      }
+    }
+    return s;
+  };
+
+  const step = (state: Readonly<HairState>, frame: number, inp: HairFrameInputs): HairState => {
+    // restart from the released item's contained rest, carried by the previous head frame, moving with the head
+    if (inp.equipment.releaseKey) {
+      const r = moving(contained.get(inp.equipment.releaseKey)!, inp.prevHead, inp.head);
+      return advance(r.P, r.Q, frame, inp, false);
+    }
+    return advance(Float64Array.from(state.P), Float64Array.from(state.Q), frame, inp, false);
+  };
+
+  const specNumbers: Record<string, number> = { stiffness: spec.stiffness, damping: spec.damping, gravity: spec.gravity, points: np, guides: count };
+  // the collision code's version: projectInPlace and surfaceNormal act in every substep (1.3.0 left it out of the key)
+  const params = { dynamics: p, groom: groom.key, spec: specNumbers, fps: seq.fps, collision: COLLISION_VERSION };
+  const extra = {
+    // every field radialRadius reads (1.1.0 left out elMax, and the grid of radial solids)
+    headSurface: radialSurfaceKey(seq.headSurface),
+    solids: solids.map(colliderKey),
+    // every field the container projection reads, its radial surface included (1.3.0 left out the surface: two hoods
+    // that differ only in it shared checkpoints and simulated differently)
+    containers: [...containers.entries()].map(([key, c]) => ({ key, ...colliderKey(c) })),
+    // the strands the dynamics reads: groom.key is a key of the groom's inputs, not of these arrays (1.3.0 trusted it)
+    strands: { count, points: np, positions: groom.strands.positions, segment },
+  };
+  const inputsHash = inputsDigest(
+    frames,
+    (f) => {
+      const i = inputs(f);
+      return { head: i.head, body: i.body.map((c) => [c.a, c.b, c.radius]), eq: { ...i.equipment, sinceOn: Number.isFinite(i.equipment.sinceOn) ? i.equipment.sinceOn : -1 } };
+    },
+    extra,
+  );
+  return {
+    sequenceId: seq.sequenceId,
+    kind: HAIR_DYNAMICS_KIND,
+    version: HAIR_DYNAMICS_VERSION,
+    params,
+    inputsHash,
+    frames,
+    initial,
+    inputs,
+    step,
+    clone: (s) => ({ P: Float64Array.from(s.P), Q: Float64Array.from(s.Q) }),
+    bytes: (s) => s.P.byteLength + s.Q.byteLength,
+    restLocal,
+    containedRest: contained,
+    containers,
+    equipment: eq.frames,
+    sequence: seq,
+    settle: settleReport,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Runner
+
+export interface HairFrameResult {
+  frame: number;
+  /** guide points in the world (count × points × 3) */
+  positions: Float64Array;
+  /** the same points in the frame's hair head frame */
+  local: Float64Array;
+  equipment: EquipmentFrame;
+  label: typeof APPROXIMATION_LABEL;
+}
+
+/** Guide dynamics of one sequence on a checkpointed timeline. */
+export class HairDynamics {
+  readonly definition: HairDefinition;
+  readonly simulation: CheckpointedSimulation<HairState, HairFrameInputs>;
+  readonly label = APPROXIMATION_LABEL;
+
+  constructor(seq: HairSequence | HairDefinition, opts: TimelineOptions<HairState> = {}) {
+    this.definition = 'step' in seq ? seq : hairSequenceDefinition(seq);
+    this.simulation = new CheckpointedSimulation(this.definition, opts);
+  }
+
+  get frames(): number {
+    return this.definition.frames;
+  }
+
+  frame(f: number): HairFrameResult {
+    const st = this.simulation.evaluate(f);
+    const head = this.definition.sequence.head[f];
+    return { frame: f, positions: st.P, local: worldToLocal(st.P, head), equipment: this.definition.equipment[f], label: APPROXIMATION_LABEL };
+  }
+
+  reset(): void {
+    this.simulation.reset();
+  }
+
+  stats(): ReturnType<CheckpointedSimulation<HairState, HairFrameInputs>['stats']> {
+    return this.simulation.stats();
+  }
+
+  /** Every collider of frame f in that frame's hair head frame (head surface, head solids, body capsules, container). */
+  collidersAt(f: number, withContainer = true): HairCollider[] {
+    const d = this.definition;
+    const head = d.sequence.head[f];
+    const out: HairCollider[] = [d.sequence.headSurface, ...(d.sequence.headSolids ?? []), ...(d.sequence.body?.[f] ?? []).map((c) => capsuleToLocal(c, head))];
+    const a = d.equipment[f].activeKey;
+    if (withContainer && a) out.push(d.containers.get(a)!);
+    return out;
+  }
+
+  /**
+   * The colliders for the children of a representation of frame f (head frame), for buildRepresentation: those of
+   * collidersAt(f), the container with `openExits` when the guides leave through its open bottom (`collarExit`), and while
+   * an 'eased' donning is under way (HairDonning) the container widened to that frame's guides (its wall through the
+   * guide point farthest outside it), so the children follow their guides into it. With the whole container from the
+   * first frame (collidersAt) the children were put into it at once: long hair in the e2e-01 hood, 34 245 child points
+   * moved up to 46 mm in the frame the hood went up while the guides moved less than 1 mm. With 'ramp' and without
+   * `collarExit` (HAIR_DYNAMICS_1_3_BEHAVIOUR) the same as collidersAt(f).
+   */
+  childCollidersAt(f: number): HairCollider[] {
+    const d = this.definition;
+    const e = d.equipment[f];
+    const out = this.collidersAt(f, false);
+    if (!e.activeKey) return out;
+    const c = d.containers.get(e.activeKey)!;
+    const p = d.params.dynamics;
+    let slack = 0;
+    if (p.donning === 'eased' && e.sinceOn < p.containFrames) {
+      const L = this.frame(f).local;
+      const np = d.sequence.groom.strands.points;
+      for (let i = 0; i < L.length; i += 3) if ((i / 3) % np !== 0) slack = Math.max(slack, penetration(c, [L[i], L[i + 1], L[i + 2]]));
+    }
+    if (!(slack > 0) && !p.collarExit) {
+      out.push(c);
+      return out;
+    }
+    const wide: EquipmentContainer = { ...c, openExits: p.collarExit };
+    if (slack > 0) {
+      wide.radii = [c.radii[0] + slack, c.radii[1] + slack, c.radii[2] + slack];
+      if (c.surface) wide.surface = { ...c.surface, radius: c.surface.radius.map((r) => (r > 0 ? r + slack : 0)) };
+    }
+    out.push(wide);
+    return out;
+  }
+
+  /** Whether every constrained point of frame f is inside the active container (tolerance in m); true without one. */
+  contained(f: number, tolerance = 1e-9): boolean {
+    const a = this.definition.equipment[f].activeKey;
+    if (!a) return true;
+    const c = this.definition.containers.get(a)!;
+    const L = this.frame(f).local;
+    for (let i = 0; i < L.length; i += 3) if (!containerHolds(c, [L[i], L[i + 1], L[i + 2]], tolerance)) return false;
+    return true;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Measures
+
+export interface StrandDeviation {
+  /** largest and mean distance of non-root points from the reference (m) */
+  max: number;
+  mean: number;
+  /** largest distance of a tip (m) */
+  tipMax: number;
+}
+
+/** Distance of guide points (head frame) from a reference (head frame), roots skipped. */
+export function strandDeviation(local: ArrayLike<number>, reference: ArrayLike<number>, points: number): StrandDeviation {
+  let max = 0,
+    sum = 0,
+    n = 0,
+    tip = 0;
+  const count = local.length / 3 / points;
+  for (let s = 0; s < count; s++)
+    for (let k = 1; k < points; k++) {
+      const o = 3 * (s * points + k);
+      const d = Math.hypot(local[o] - reference[o], local[o + 1] - reference[o + 1], local[o + 2] - reference[o + 2]);
+      max = Math.max(max, d);
+      sum += d;
+      n++;
+      if (k === points - 1) tip = Math.max(tip, d);
+    }
+  return { max, mean: n ? sum / n : 0, tipMax: tip };
+}
+
+/** Largest relative segment-length error of guide points against the rest lengths. */
+export function lengthError(P: ArrayLike<number>, segment: ArrayLike<number>, points: number): number {
+  let worst = 0;
+  const count = P.length / 3 / points;
+  for (let s = 0; s < count; s++)
+    for (let k = 1; k < points; k++) {
+      const o = 3 * (s * points + k);
+      const d = Math.hypot(P[o] - P[o - 3], P[o + 1] - P[o - 2], P[o + 2] - P[o - 1]);
+      const L = segment[s * (points - 1) + k - 1];
+      if (L > 0) worst = Math.max(worst, Math.abs(d - L) / L);
+    }
+  return worst;
+}
+
+/** First frame from which the deviation stays below `limit` to the end of the run (null when it never does). */
+export function settleFrame(deviations: readonly number[], limit: number, from = 0): number | null {
+  let last: number | null = null;
+  for (let f = deviations.length - 1; f >= from; f--) {
+    if (deviations[f] < limit) last = f;
+    else break;
+  }
+  return last;
+}
+
+/** Digest of the guide positions of a frame (for equality checks across runs). */
+export const positionsDigest = (P: Float64Array): string => digest(P);

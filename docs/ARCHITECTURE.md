@@ -26,7 +26,8 @@ testbeds/<id>/     technical test scenes in the same spec format (not films of t
 src/core/          schema, timeline, style tokens, math, clock, logger, paths, config, engine contracts (no engine imports)
 src/lib/media/     ffmpeg wrapper, x264/AAC argument sets
 src/integrations/  models/ — local model download/cache + Whisper ASR (Kokoro, Whisper; Apache-2.0)
-src/engines/       story/ render/ character/ audio/ editing/ qc/ cycles/ — each: manifest.ts, index.ts, docs/engines/<id>.md
+src/engines/       story/ render/ character/ audio/ editing/ qc/ cycles/ physics/ deformation/ motion/ character-detail/ — each: manifest.ts, index.ts,
+                   docs/engines/<id>.md
 src/pipeline/      runner (stages), backend choice per shot (backends.ts), cache keys, production record, queue,
                    engine registry
 src/cli/           `fae` commands and look-dev tools (the only area allowed to import anything)
@@ -118,6 +119,10 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 - `logger.ts` — console + JSONL per run (`output/<id>/logs/<runId>.jsonl`); QC scans these files.
 - `config.ts` — loads and validates `config/*.json`; lists the `FAE_*` environment variables.
 - `engine.ts` — `EngineManifest`, SemVer ranges, `checkCompatibility`.
+- `production-defaults.ts` — the new-production defaults profile `new-production@1.0.0` (options A–F, each
+  versioned, written into the spec by `fae new`; refused for ARCHIVE 001–003) and its validator issues (Stage 1
+  decision D1).
+- `look/bloom-clamp.ts` — the versioned bloom input clamp `glint-clamp@1.0.0` (opt-in, Three.js only, decision D3).
 
 ### `src/engines/render`
 - `library/catalog.ts` — the **contract between story and renderer**: environments (anchors such as `console`,
@@ -147,6 +152,92 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
   function drives the rig in the browser and the footstep sounds in Node, so steps are frame-accurate.
 - `runtime/character.ts` — procedural rig (joint hierarchy, lathe/tube body parts), clips (idle, walk, type,
   reach, recoil, stare, crouch-inspect), 0.4 s cross-fades, look-at layer, held props (flashlight with light).
+- `system/` — Stage 2 universal character system (spec, proportions, building blocks, fingerprints, props, gate),
+  renderer-independent. `system/generation.ts` turns a spec into a body request and judges the built body (C1, C4,
+  C10); `generation/blender/body_gen.py` builds it in Blender (role `generation`; `mpfb_gen.py` is the comparison
+  provider). `cast.ts` resolves a cast member with `body` to the library definition plus its generated body
+  (`castCharacter`), the one entry point the Cycles contract, the cache keys and the identity models use.
+  See [character-system/README.md](character-system/README.md).
+
+### `src/engines/physics`
+Stage III Part I, opt-in: no production stage calls it. SI world specs simulated at a fixed step through a solver
+adapter (Rapier deterministic-compat), with input fingerprints, checkpoints, a cache in `output/_physics/`, physical
+materials mapped from the visual presets, the physical QC P01–P15, benchmarks A–F and character proxies and ragdolls
+read from generated bodies. See [physics/README.md](physics/README.md).
+
+Stage III Part II (engine 0.2.0) adds garment–body contact, still opt-in. The garment engine is `disabled` by default
+and production use is refused ([physics/FEATURE_FLAGS.md](physics/FEATURE_FLAGS.md)):
+
+- `garment/` — the garment engine. `contracts.ts` (body collision, garment, layer relation, equipment attachment, foot
+  contact, contact diagnostic, modes), `mesh.ts` and `body-surface.ts` (BVH and the posed skin with signed distance),
+  `regions.ts` (18 anatomical regions), `materials.ts` (eight fabric presets), `layers.ts` (layer order),
+  `fit.ts` (the quasi-static garment fit), `dressed.ts` and `dressed-solve.ts` (dressed exports, one pose solved),
+  `measure.ts` (the Stage 2 C5 measurement, same definition), `equipment.ts` and `surface-part.ts` (worn parts),
+  `render-binding.ts` (render mesh bound to the simulation mesh), `modes.ts` (run modes), `fingerprint.ts`,
+  `run.ts` (a garment run and its result store under `output/_physics/garment/`), `qc.ts` (G01–G13), `convert.ts`
+  (the only place that knows a renderer's axes), `bench.ts`, `diagnostics.ts` (before/after pictures) and
+  `synthetic.ts` (a synthetic dressed character for tests).
+- `foot-contact.ts` — foot states and time-windowed ground anchors on a world spec; `foot-run.ts` — original against
+  anchored runs and the foot checks F01–F03.
+- `blender/export_dressed.py` — exports a dressed character in its reference poses (Blender, read-only on the
+  character; `npm run physics -- dressed`).
+
+Data flow: dressed export (`fae.physics.dressed-poses/1`) → `runDressed()` → one result per pose
+(`fae.physics.garment-result/1`, rig space) → `toRenderer()`. No renderer consumes the result yet (Part VI). The
+garment engine is run only by command-line tools: its own CLI (`src/cli/physics.ts`) and, for the Stage III Part III
+regression gate only, the deformation CLI (`src/cli/deformation.ts`, one call, validation mode). In the production
+folders only the engine registry
+(`src/pipeline/engines.ts`) imports anything of the physics engine, and only its manifest
+(`tests/physics-garment-pipeline.test.ts`, "no production code reaches the garment engine").
+See [physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md).
+
+### `src/engines/deformation`
+Stage III Parts III–IV, opt-in: no production stage calls it, its run modes default to `disabled`, and production use is
+refused ([deformation/FEATURE_FLAGS.md](deformation/FEATURE_FLAGS.md)). Production skinning is unchanged.
+
+- `skinning.ts` (LBS, Blender's preserve-volume DQS with its scale path, hybrid), `math.ts`, `fk.ts` (forward
+  kinematics in Blender's convention), `topology.ts`, `tri-intersect.ts` (exact triangle–triangle test).
+- `rig-export.ts` reads rig exports written by `blender/rig_tool.py export` (Blender, read-only on the character);
+  `rig_tool.py measure` measures engine positions with the generator's unchanged C10 function.
+- `c10-mirror.ts` — the C10 measures in TypeScript, for iteration; Blender stays the authority.
+- `correctives/` — `tension-relax2.ts` and `contact2.ts` (2.0.0, the default stack since Part IV), `tension-relax.ts`
+  and `contact.ts` (1.0.0, selectable), `contact3.ts`, `contact4.ts` and `tension-relax3.ts` (experimental, by version
+  only), `joint-volume.ts` (opt-in), `pose-space.ts` (with `rbf.ts`); versioned, with diagnostics.
+- `support.ts` — rig hierarchy, MakeHuman bone names and the measured body range; a corrective that cannot run on a
+  body is refused (`assertSupported` in `deform.ts`).
+- `deform.ts` (one pose through skinning and the corrective stack), `run.ts` (runs and the result store under
+  `output/_deformation/`), `fingerprint.ts`, `contracts.ts`, `modes.ts`, `experiments.ts` (benchmarks for the CLI).
+
+Data flow: rig export (`fae.deformation.rig-export/1`) → `deformPose()` per pose → `fae.deformation.output/1`
+(rig space, the export's vertex order). No renderer consumes it yet (Part VI). The engine depends on no other engine;
+only `src/cli/deformation.ts` runs it. That CLI also imports the physics engine's `readDressed` and `runDressed`,
+for the Part II regression gate only (`tests/deformation-engine.test.ts`, "no production code reaches the deformation
+engine, and it reaches no other engine"). See [deformation/README.md](deformation/README.md).
+
+### `src/engines/motion`
+Stage III Part IV, validation only: no production stage calls it, its run modes default to `disabled`,
+`production-opt-in` is refused while `PRODUCTION_STAGES_USE_MOTION` is false, and every mode but `disabled` is refused
+for ARCHIVE 001–003. It never writes a character's files.
+
+- `skeleton.ts` (rig identity through an explicit joint mapping, hierarchy and proportion checks), `anatomy.ts` (joint
+  frames and limits), `ik.ts`, `stance.ts`, `balance.ts`, `blend.ts`, `retarget.ts`, `locomotion.ts` (planted feet).
+- `objects.ts`, `grasp.ts` (the grasp lifecycle over the character engine's grasp solver), `interaction.ts`
+  (primitives), `track.ts` (`fae.motion.track/1`, four contact kinds kept distinct), `qc.ts` and `recovery.ts`.
+- `scenario.ts` (the reference cup interaction), `fingerprint.ts` (`cupScenarioKey`, `trackHash`),
+  `blender/track_frames.py` (Workbench contact sheets for visual diagnostics).
+
+It imports the character and physics engines through their `index.ts`; only `src/cli/motion.ts` runs it
+(`npm run motion`). See [motion/README.md](motion/README.md) and [engines/motion.md](engines/motion.md).
+
+### `src/engines/character-detail`
+Stage III Part V, validation only: appearance detail decided per component from coverage and visibility (helmet and
+visor states, hood, gloves, boots, garments), a render/simulation dependency graph, a per-shot LOD schedule and
+content-keyed caches, facial regions and landmarks, face/jaw/eye/scalp/hair rig contracts, eye and oral checks, a hair
+system with approximate dynamics, and identity checks. Run modes default to `disabled`; `production-opt-in` is refused
+while `PRODUCTION_STAGES_USE_CHARACTER_DETAIL` is false and every mode but `disabled` is refused for ARCHIVE 001–003.
+It reads head geometry exported by `blender/head_export.py` and bone frames from motion tracks; it never consumes
+corrected body positions from the deformation engine and imports no renderer (`tests/character-detail-boundary.test.ts`).
+See [character-detail/README.md](character-detail/README.md) and [engines/character-detail.md](engines/character-detail.md).
 
 ### `src/engines/audio`
 DSP primitives → procedural SFX library (`sfx.ts`) → music cue generator (`music.ts`) → narration (`narration.ts`,
@@ -208,11 +299,19 @@ Approval is always a separate, human step.
   - `withRetries`.
 - `queue.ts` — file queue (`output/queue.json`); orphaned jobs (dead PID) are re-queued.
 - `engines.ts` — registry of manifests, enable/disable, compatibility assertion.
+- `shot-qc.ts` — shot QC as a production check: hard failures block readiness, declared intentional effects are
+  listed (decisions D2, D6; [SHOT_QC.md](SHOT_QC.md)).
+- `body-generation.ts` — runs the body generator in Blender, caches by request hash, generator and Blender
+  version, checks `--repeat` determinism, and writes `report.json` with the C1, C4 and C10 verdicts.
+- `generated-bodies.ts` — before the render stage and the identity models: generates each cast member's body that
+  is missing and refuses one that fails C1 or C4 ([character-system/GENERATED_BODIES_IN_PRODUCTION.md](character-system/GENERATED_BODIES_IN_PRODUCTION.md)).
 
 ## Extending
 
 - **New engine**: a directory under `src/engines/` with `manifest.ts`, `index.ts` and `docs/engines/<id>.md`,
   registered in `src/pipeline/engines.ts`. The architecture test lists whatever is missing.
+- **New deformation corrective**: an entry in `CORRECTIVES` (`src/engines/deformation/deform.ts`) with id, version,
+  defaults and `run`; bump the version on any change ([deformation/CORRECTIVES.md](deformation/CORRECTIVES.md)).
 - **New set**: add an environment to `catalog.ts` (anchors, controls, presets), a builder in
   `runtime/environments/`, register it in `runtime/main.ts`. Validator and docs pick it up automatically.
 - **New prop**: catalog entry + builder in `props.ts`.

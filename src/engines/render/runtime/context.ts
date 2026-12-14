@@ -9,6 +9,7 @@ import { prng, sampleTrack } from '../../../core/math.js';
 import { environments, resolveAnchor } from '../library/catalog.js';
 import type { CharacterDef } from '../../character/characters.js';
 import { MaterialLibrary } from './materials.js';
+import type { ResolvedLook } from '../../../core/look/index.js';
 
 export interface QualityProfile {
   width: number;
@@ -31,6 +32,44 @@ export interface RuntimeShot {
   fps: number;
   seed: number;
   quality: QualityProfile;
+  /** cast id → URL of the identity's shared model (cinematic identities; absent = procedural character) */
+  models?: Record<string, string>;
+  /** raw: no bloom or grade (parity); shadow-plate: raw, and the characters cast shadows but the camera does not
+   *  see them (parity plates: frame minus plate = the character alone); matte: object-ID mask of the characters
+   *  (white characters, black opaque set, nothing else — runtime/matte.ts) */
+  post?: 'full' | 'raw' | 'shadow-plate' | 'matte' | 'ungraded';
+  /** look components of the shot (spec `look`, src/core/look); absent = the production look, unchanged */
+  look?: ResolvedLook;
+  /** foot contact model (spec animation.contact); absent = 1, legacy */
+  contact?: 2 | 3;
+  /** parity lighting experiments only (src/cli/parity.ts --lighting); never set by a production render */
+  experiment?: LightingExperiment;
+}
+
+/** One cause isolated on the Three.js side of a parity lighting experiment (doc 09 §9.2.6). */
+export interface LightingExperiment {
+  /** Khronos PBR Neutral instead of ACES Filmic: the view transform Cycles can match exactly */
+  tone?: 'neutral';
+  /** hemisphere lights and the environment probe at 0: the unoccluded fill that Three.js adds everywhere, while in
+   *  Cycles the same light arrives as world light and the room's walls and ceiling block it (this also removes
+   *  the probe's reflections) */
+  noAmbient?: true;
+  /** render only one light group: a look rig role (key, fill, rim, …), "set" (the environment's own lights) or
+   *  "ambient" (hemisphere lights and the probe) — per-light diagnostics of the look reference suite */
+  solo?: string;
+  /** hide every additively blended mesh and sprite (the sets' haze cones, glow sprites, shafts): Three.js-only
+   *  elements the scene contract does not export, so their share of a renderer difference can be isolated */
+  noAdditive?: true;
+  /** every point/spot light falls off physically (decay 2), as Cycles' lamps do; set lights use 1.3–1.8 */
+  decay2?: true;
+  /** no range cut-off (distance 0): Cycles' lamps have none; the contract carries `distance`, the adapter ignores it */
+  noCutoff?: true;
+  /** multiplier on the atmosphere's Three.js light-shaft strength (calibration of shafts against Cycles in-scatter) */
+  shaftScale?: number;
+  /** Three.js in-scattering pass at this strength (runtime/inscatter.ts), in place of the profile's `inscatter` */
+  inscatter?: number;
+  /** with post 'matte': draw the reflective set surfaces white instead of the characters (runtime/matte.ts) */
+  matte?: 'reflective';
 }
 
 export type Updater = (t: number, ctx: BuildContext) => void;
@@ -71,6 +110,8 @@ export class BuildContext {
   readonly materials: MaterialLibrary;
   /** Named points that cameras and characters can target: "@propId", "@propId.core", "@cast", "@cast.head". */
   readonly targets = new Map<string, () => THREE.Vector3>();
+  /** cast id → loaded identity model (payload.models), filled by FAE.load before characters are added */
+  readonly models = new Map<string, THREE.Group>();
   readonly envId: string;
   readonly rand: () => number;
   readonly renderer: THREE.WebGLRenderer;

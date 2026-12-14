@@ -1,0 +1,6404 @@
+{
+ "schema": "fae.deformation.c10-mirror-part4/1",
+ "note": "Stage III Part IV: the C10 mirror of every rig export with the validation default stack (tension-relax 2.0.0 + skin-contact 2.0.0), compared row by row with the Part III rows of c10.json (v1 stack). The historical records (c10.json, the generator verdict) are unchanged. Rounded as c10.json. Computed by a session script (not committed) that calls deformPose() and measureC10Pose() from src/engines/deformation, before the manifest bump to 0.2.0 and before the faster broad phase of selfIntersectingPairs (its output is identical, verified on 18 poses); the engine field is the manifest at the time this file was written. The ms fields are timings with the old broad phase.",
+ "engine": {
+  "id": "deformation",
+  "version": "0.2.0",
+  "contract": "1.1.0"
+ },
+ "config": {
+  "skinning": "dual-quaternion",
+  "hybridByPart": {},
+  "hybridDefault": 1,
+  "correctives": [
+   {
+    "id": "tension-relax",
+    "version": "2.0.0",
+    "enabled": true,
+    "options": {}
+   },
+   {
+    "id": "skin-contact",
+    "version": "2.0.0",
+    "enabled": true,
+    "options": {}
+   }
+  ],
+  "quality": "validation"
+ },
+ "totals": {
+  "checks": 384,
+  "dqsOnly": 326,
+  "v1": 382,
+  "v2": 379
+ },
+ "rows": [
+  {
+   "id": "bench-01-athletic-tall",
+   "pose": "P0",
+   "regionWorse": [],
+   "ref": {
+    "f": 22,
+    "n": 400,
+    "mn": 0.1259,
+    "mx": 3.0255
+   },
+   "before": {
+    "f": 22,
+    "n": 400,
+    "mn": 0.2572,
+    "mx": 3.0944
+   },
+   "after": {
+    "f": 22,
+    "n": 400,
+    "mn": 0.2572,
+    "mx": 3.0254
+   },
+   "afterV1": {
+    "f": 22,
+    "n": 342,
+    "mn": 0.2872,
+    "mx": 2.9413
+   },
+   "maxCorrectionMm": 3.15,
+   "maxCorrectionMmV1": 11.51,
+   "ms": 3132,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 130,
+     "maxMm": 3.15,
+     "ms": 90,
+     "activeVertices": 130,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3013,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-01-athletic-tall",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.1549,
+    "mx": 2.0175
+   },
+   "before": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.2104,
+    "mx": 1.9496
+   },
+   "after": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.2104,
+    "mx": 1.9496
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 172,
+    "mn": 0.2104,
+    "mx": 1.9496
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 9.9,
+   "ms": 2803,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 71,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2714,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-01-athletic-tall",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.2103,
+    "mx": 3.9951
+   },
+   "before": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.2104,
+    "mx": 4.2896
+   },
+   "after": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.2104,
+    "mx": 2.8523
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 168,
+    "mn": 0.2104,
+    "mx": 2.8523
+   },
+   "maxCorrectionMm": 4.55,
+   "maxCorrectionMmV1": 9.9,
+   "ms": 3142,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 127,
+     "maxMm": 4.55,
+     "ms": 72,
+     "activeVertices": 127,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3050,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-01-athletic-tall",
+   "pose": "sit",
+   "regionWorse": [],
+   "ref": {
+    "f": 11,
+    "n": 306,
+    "mn": 0.1549,
+    "mx": 7.4466
+   },
+   "before": {
+    "f": 13,
+    "n": 314,
+    "mn": 0.2104,
+    "mx": 8.1552
+   },
+   "after": {
+    "f": 5,
+    "n": 275,
+    "mn": 0.2103,
+    "mx": 4.1872
+   },
+   "afterV1": {
+    "f": 6,
+    "n": 172,
+    "mn": 0.2103,
+    "mx": 4.1998
+   },
+   "maxCorrectionMm": 24.73,
+   "maxCorrectionMmV1": 24.29,
+   "ms": 3103,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 422,
+     "maxMm": 24.08,
+     "ms": 54,
+     "activeVertices": 422,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 124,
+     "maxMm": 6.18,
+     "ms": 3033,
+     "pairsBefore": 40,
+     "pairsAfter": 8,
+     "pairsByIteration": [
+      40,
+      18,
+      6,
+      10,
+      10,
+      8,
+      8,
+      8
+     ],
+     "guarded": 24,
+     "held": 0,
+     "newFolds": 4
+    }
+   ]
+  },
+  {
+   "id": "bench-01-athletic-tall",
+   "pose": "reach",
+   "regionWorse": [],
+   "ref": {
+    "f": 1,
+    "n": 220,
+    "mn": 0.1549,
+    "mx": 2.842
+   },
+   "before": {
+    "f": 0,
+    "n": 220,
+    "mn": 0.2104,
+    "mx": 2.4501
+   },
+   "after": {
+    "f": 0,
+    "n": 220,
+    "mn": 0.2103,
+    "mx": 2.4501
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 166,
+    "mn": 0.2103,
+    "mx": 2.4501
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 8.84,
+   "ms": 2825,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 49,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2762,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-01-athletic-tall",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 8,
+    "n": 220,
+    "mn": 0.1549,
+    "mx": 5.1642
+   },
+   "before": {
+    "f": 8,
+    "n": 220,
+    "mn": 0.1886,
+    "mx": 5.1519
+   },
+   "after": {
+    "f": 8,
+    "n": 220,
+    "mn": 0.1886,
+    "mx": 5.1519
+   },
+   "afterV1": {
+    "f": 8,
+    "n": 166,
+    "mn": 0.1886,
+    "mx": 5.1519
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 8.84,
+   "ms": 3126,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 60,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3058,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-02-petite-slim",
+   "pose": "P0",
+   "regionWorse": [],
+   "ref": {
+    "f": 22,
+    "n": 366,
+    "mn": 0.3369,
+    "mx": 2.947
+   },
+   "before": {
+    "f": 22,
+    "n": 368,
+    "mn": 0.3369,
+    "mx": 2.947
+   },
+   "after": {
+    "f": 22,
+    "n": 368,
+    "mn": 0.3369,
+    "mx": 2.947
+   },
+   "afterV1": {
+    "f": 22,
+    "n": 354,
+    "mn": 0.3767,
+    "mx": 2.947
+   },
+   "maxCorrectionMm": 1.01,
+   "maxCorrectionMmV1": 7.94,
+   "ms": 3115,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 88,
+     "maxMm": 1.01,
+     "ms": 79,
+     "activeVertices": 88,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3031,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-02-petite-slim",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 295,
+    "mn": 0.2194,
+    "mx": 1.8296
+   },
+   "before": {
+    "f": 3,
+    "n": 333,
+    "mn": 0.2194,
+    "mx": 1.8423
+   },
+   "after": {
+    "f": 3,
+    "n": 295,
+    "mn": 0.2194,
+    "mx": 1.8423
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 160,
+    "mn": 0.2297,
+    "mx": 1.8423
+   },
+   "maxCorrectionMm": 1.73,
+   "maxCorrectionMmV1": 9.67,
+   "ms": 4213,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 109,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 120,
+     "maxMm": 1.73,
+     "ms": 4098,
+     "pairsBefore": 38,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      38,
+      8,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-02-petite-slim",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 295,
+    "mn": 0.2194,
+    "mx": 1.9706
+   },
+   "before": {
+    "f": 3,
+    "n": 295,
+    "mn": 0.1836,
+    "mx": 1.9498
+   },
+   "after": {
+    "f": 3,
+    "n": 295,
+    "mn": 0.1836,
+    "mx": 1.9498
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 160,
+    "mn": 0.1836,
+    "mx": 1.9498
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 6.79,
+   "ms": 3460,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 100,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3343,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-02-petite-slim",
+   "pose": "sit",
+   "regionWorse": [],
+   "ref": {
+    "f": 11,
+    "n": 349,
+    "mn": 0.1406,
+    "mx": 3.5939
+   },
+   "before": {
+    "f": 11,
+    "n": 351,
+    "mn": 0.144,
+    "mx": 3.5942
+   },
+   "after": {
+    "f": 7,
+    "n": 335,
+    "mn": 0.2194,
+    "mx": 2.5872
+   },
+   "afterV1": {
+    "f": 8,
+    "n": 196,
+    "mn": 0.144,
+    "mx": 2.5625
+   },
+   "maxCorrectionMm": 14.87,
+   "maxCorrectionMmV1": 18.88,
+   "ms": 3768,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 374,
+     "maxMm": 10.99,
+     "ms": 107,
+     "activeVertices": 374,
+     "violations": 0,
+     "worstLogExcess": 3.9968028886505635e-15
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 150,
+     "maxMm": 14.87,
+     "ms": 3656,
+     "pairsBefore": 54,
+     "pairsAfter": 40,
+     "pairsByIteration": [
+      54,
+      42,
+      42,
+      42,
+      42,
+      38,
+      38,
+      40
+     ],
+     "guarded": 32,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-02-petite-slim",
+   "pose": "reach",
+   "regionWorse": [],
+   "ref": {
+    "f": 0,
+    "n": 248,
+    "mn": 0.2371,
+    "mx": 2.5398
+   },
+   "before": {
+    "f": 0,
+    "n": 248,
+    "mn": 0.2296,
+    "mx": 2.5686
+   },
+   "after": {
+    "f": 0,
+    "n": 248,
+    "mn": 0.2296,
+    "mx": 2.5686
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 151,
+    "mn": 0.2296,
+    "mx": 2.5686
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 6.79,
+   "ms": 2994,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 65,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2922,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-02-petite-slim",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 7,
+    "n": 248,
+    "mn": 0.2311,
+    "mx": 3.4506
+   },
+   "before": {
+    "f": 7,
+    "n": 248,
+    "mn": 0.2371,
+    "mx": 3.7526
+   },
+   "after": {
+    "f": 7,
+    "n": 248,
+    "mn": 0.237,
+    "mx": 3.7526
+   },
+   "afterV1": {
+    "f": 7,
+    "n": 151,
+    "mn": 0.237,
+    "mx": 3.7526
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 6.79,
+   "ms": 2725,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 30,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2689,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-03-average-intermediate",
+   "pose": "P0",
+   "regionWorse": [],
+   "ref": {
+    "f": 22,
+    "n": 410,
+    "mn": 0.2869,
+    "mx": 3.0308
+   },
+   "before": {
+    "f": 22,
+    "n": 426,
+    "mn": 0.2871,
+    "mx": 3.0309
+   },
+   "after": {
+    "f": 22,
+    "n": 380,
+    "mn": 0.287,
+    "mx": 3.0309
+   },
+   "afterV1": {
+    "f": 20,
+    "n": 340,
+    "mn": 0.3046,
+    "mx": 3.0309
+   },
+   "maxCorrectionMm": 2.16,
+   "maxCorrectionMmV1": 12.91,
+   "ms": 2814,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 53,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 192,
+     "maxMm": 2.16,
+     "ms": 2756,
+     "pairsBefore": 46,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      46,
+      18,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-03-average-intermediate",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 279,
+    "mn": 0.2084,
+    "mx": 1.9566
+   },
+   "before": {
+    "f": 3,
+    "n": 287,
+    "mn": 0.2083,
+    "mx": 1.9473
+   },
+   "after": {
+    "f": 3,
+    "n": 269,
+    "mn": 0.2083,
+    "mx": 1.9473
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 175,
+    "mn": 0.2083,
+    "mx": 1.9473
+   },
+   "maxCorrectionMm": 0.7,
+   "maxCorrectionMmV1": 9.21,
+   "ms": 2988,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 58,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 144,
+     "maxMm": 0.7,
+     "ms": 2925,
+     "pairsBefore": 18,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      18,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-03-average-intermediate",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 269,
+    "mn": 0.2083,
+    "mx": 2.0249
+   },
+   "before": {
+    "f": 3,
+    "n": 269,
+    "mn": 0.2083,
+    "mx": 2.0688
+   },
+   "after": {
+    "f": 3,
+    "n": 269,
+    "mn": 0.2083,
+    "mx": 1.9931
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 175,
+    "mn": 0.2083,
+    "mx": 1.9931
+   },
+   "maxCorrectionMm": 1.26,
+   "maxCorrectionMmV1": 9.21,
+   "ms": 2970,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 74,
+     "maxMm": 1.26,
+     "ms": 37,
+     "activeVertices": 74,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2925,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-03-average-intermediate",
+   "pose": "sit",
+   "regionWorse": [],
+   "ref": {
+    "f": 9,
+    "n": 355,
+    "mn": 0.1246,
+    "mx": 4.808
+   },
+   "before": {
+    "f": 9,
+    "n": 363,
+    "mn": 0.1287,
+    "mx": 4.9516
+   },
+   "after": {
+    "f": 5,
+    "n": 269,
+    "mn": 0.1586,
+    "mx": 2.7681
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 175,
+    "mn": 0.136,
+    "mx": 2.7681
+   },
+   "maxCorrectionMm": 20.45,
+   "maxCorrectionMmV1": 20.15,
+   "ms": 2846,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 420,
+     "maxMm": 20.08,
+     "ms": 70,
+     "activeVertices": 420,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 372,
+     "maxMm": 3.45,
+     "ms": 2770,
+     "pairsBefore": 82,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      82,
+      26,
+      12,
+      2,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 16,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-03-average-intermediate",
+   "pose": "reach",
+   "regionWorse": [],
+   "ref": {
+    "f": 0,
+    "n": 229,
+    "mn": 0.2083,
+    "mx": 2.7104
+   },
+   "before": {
+    "f": 0,
+    "n": 233,
+    "mn": 0.2083,
+    "mx": 2.7552
+   },
+   "after": {
+    "f": 0,
+    "n": 224,
+    "mn": 0.2083,
+    "mx": 2.7552
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 169,
+    "mn": 0.2083,
+    "mx": 2.7552
+   },
+   "maxCorrectionMm": 0.7,
+   "maxCorrectionMmV1": 9.21,
+   "ms": 2745,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 57,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 72,
+     "maxMm": 0.7,
+     "ms": 2683,
+     "pairsBefore": 9,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      9,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-03-average-intermediate",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 8,
+    "n": 229,
+    "mn": 0.2083,
+    "mx": 4.3901
+   },
+   "before": {
+    "f": 8,
+    "n": 233,
+    "mn": 0.2083,
+    "mx": 4.4293
+   },
+   "after": {
+    "f": 8,
+    "n": 224,
+    "mn": 0.2083,
+    "mx": 4.4293
+   },
+   "afterV1": {
+    "f": 8,
+    "n": 169,
+    "mn": 0.2083,
+    "mx": 4.4293
+   },
+   "maxCorrectionMm": 0.7,
+   "maxCorrectionMmV1": 9.21,
+   "ms": 3171,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 31,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 72,
+     "maxMm": 0.7,
+     "ms": 3135,
+     "pairsBefore": 9,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      9,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-04-heavy",
+   "pose": "P0",
+   "regionWorse": [],
+   "ref": {
+    "f": 28,
+    "n": 534,
+    "mn": 0.3088,
+    "mx": 3.2332
+   },
+   "before": {
+    "f": 28,
+    "n": 544,
+    "mn": 0.3089,
+    "mx": 3.2332
+   },
+   "after": {
+    "f": 24,
+    "n": 388,
+    "mn": 0.3089,
+    "mx": 3.2332
+   },
+   "afterV1": {
+    "f": 22,
+    "n": 328,
+    "mn": 0.3658,
+    "mx": 3.2231
+   },
+   "maxCorrectionMm": 10.4,
+   "maxCorrectionMmV1": 19.1,
+   "ms": 3746,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 117,
+     "maxMm": 3.54,
+     "ms": 102,
+     "activeVertices": 117,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 328,
+     "maxMm": 10.4,
+     "ms": 3636,
+     "pairsBefore": 158,
+     "pairsAfter": 2,
+     "pairsByIteration": [
+      158,
+      108,
+      68,
+      40,
+      10,
+      10,
+      10,
+      10
+     ],
+     "guarded": 14,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-04-heavy",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 5,
+    "n": 413,
+    "mn": 0.2081,
+    "mx": 2.1486
+   },
+   "before": {
+    "f": 5,
+    "n": 403,
+    "mn": 0.2081,
+    "mx": 2.0552
+   },
+   "after": {
+    "f": 3,
+    "n": 279,
+    "mn": 0.2081,
+    "mx": 2.0552
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 199,
+    "mn": 0.2081,
+    "mx": 2.0552
+   },
+   "maxCorrectionMm": 7.25,
+   "maxCorrectionMmV1": 9.46,
+   "ms": 3387,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 75,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 302,
+     "maxMm": 7.25,
+     "ms": 3306,
+     "pairsBefore": 124,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      124,
+      70,
+      44,
+      24,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 10,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-04-heavy",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 5,
+    "n": 406,
+    "mn": 0.2081,
+    "mx": 3.9593
+   },
+   "before": {
+    "f": 5,
+    "n": 370,
+    "mn": 0.2081,
+    "mx": 4.6277
+   },
+   "after": {
+    "f": 3,
+    "n": 279,
+    "mn": 0.2081,
+    "mx": 4.3964
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 178,
+    "mn": 0.2081,
+    "mx": 4.4735
+   },
+   "maxCorrectionMm": 7.57,
+   "maxCorrectionMmV1": 11.56,
+   "ms": 3181,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 171,
+     "maxMm": 3.92,
+     "ms": 46,
+     "activeVertices": 171,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 263,
+     "maxMm": 7.57,
+     "ms": 3129,
+     "pairsBefore": 91,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      91,
+      52,
+      31,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 2,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-04-heavy",
+   "pose": "sit",
+   "regionWorse": [],
+   "ref": {
+    "f": 29,
+    "n": 529,
+    "mn": 0.1006,
+    "mx": 6.727
+   },
+   "before": {
+    "f": 29,
+    "n": 527,
+    "mn": 0.062,
+    "mx": 7.9868
+   },
+   "after": {
+    "f": 15,
+    "n": 291,
+    "mn": 0.1127,
+    "mx": 6.2657
+   },
+   "afterV1": {
+    "f": 10,
+    "n": 206,
+    "mn": 0.114,
+    "mx": 6.3002
+   },
+   "maxCorrectionMm": 26.44,
+   "maxCorrectionMmV1": 25.06,
+   "ms": 3035,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 424,
+     "maxMm": 26.01,
+     "ms": 77,
+     "activeVertices": 424,
+     "violations": 0,
+     "worstLogExcess": 1.1102230246251565e-16
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 622,
+     "maxMm": 7.25,
+     "ms": 2951,
+     "pairsBefore": 214,
+     "pairsAfter": 12,
+     "pairsByIteration": [
+      214,
+      122,
+      88,
+      56,
+      12,
+      12,
+      12,
+      12
+     ],
+     "guarded": 56,
+     "held": 0,
+     "newFolds": 2
+    }
+   ]
+  },
+  {
+   "id": "bench-04-heavy",
+   "pose": "reach",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 298,
+    "mn": 0.2081,
+    "mx": 3.6955
+   },
+   "before": {
+    "f": 2,
+    "n": 296,
+    "mn": 0.2081,
+    "mx": 3.0872
+   },
+   "after": {
+    "f": 1,
+    "n": 234,
+    "mn": 0.2081,
+    "mx": 3.0872
+   },
+   "afterV1": {
+    "f": 1,
+    "n": 171,
+    "mn": 0.2081,
+    "mx": 3.0872
+   },
+   "maxCorrectionMm": 7.25,
+   "maxCorrectionMmV1": 9.46,
+   "ms": 2881,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 67,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 151,
+     "maxMm": 7.25,
+     "ms": 2808,
+     "pairsBefore": 67,
+     "pairsAfter": 5,
+     "pairsByIteration": [
+      67,
+      40,
+      27,
+      17,
+      5,
+      5,
+      5,
+      5
+     ],
+     "guarded": 5,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-04-heavy",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 9,
+    "n": 296,
+    "mn": 0.2081,
+    "mx": 7.1902
+   },
+   "before": {
+    "f": 9,
+    "n": 291,
+    "mn": 0.2055,
+    "mx": 6.0452
+   },
+   "after": {
+    "f": 8,
+    "n": 229,
+    "mn": 0.2055,
+    "mx": 6.0452
+   },
+   "afterV1": {
+    "f": 8,
+    "n": 166,
+    "mn": 0.2055,
+    "mx": 6.0452
+   },
+   "maxCorrectionMm": 7.25,
+   "maxCorrectionMmV1": 9.46,
+   "ms": 3022,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 25,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 151,
+     "maxMm": 7.25,
+     "ms": 2991,
+     "pairsBefore": 62,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      62,
+      35,
+      22,
+      12,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 5,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-05-muscular-female",
+   "pose": "P0",
+   "regionWorse": [],
+   "ref": {
+    "f": 22,
+    "n": 456,
+    "mn": 0.2035,
+    "mx": 3.0851
+   },
+   "before": {
+    "f": 22,
+    "n": 432,
+    "mn": 0.2132,
+    "mx": 3.0851
+   },
+   "after": {
+    "f": 22,
+    "n": 380,
+    "mn": 0.2693,
+    "mx": 3.0852
+   },
+   "afterV1": {
+    "f": 22,
+    "n": 336,
+    "mn": 0.2185,
+    "mx": 2.9989
+   },
+   "maxCorrectionMm": 2.19,
+   "maxCorrectionMmV1": 10.3,
+   "ms": 3179,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 88,
+     "maxMm": 1.64,
+     "ms": 69,
+     "activeVertices": 88,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 196,
+     "maxMm": 2.19,
+     "ms": 3105,
+     "pairsBefore": 52,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      52,
+      8,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-05-muscular-female",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 318,
+    "mn": 0.147,
+    "mx": 1.8497
+   },
+   "before": {
+    "f": 3,
+    "n": 306,
+    "mn": 0.1751,
+    "mx": 1.8387
+   },
+   "after": {
+    "f": 3,
+    "n": 276,
+    "mn": 0.205,
+    "mx": 1.8387
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 174,
+    "mn": 0.1822,
+    "mx": 1.8387
+   },
+   "maxCorrectionMm": 1.99,
+   "maxCorrectionMmV1": 8.5,
+   "ms": 2958,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 60,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 186,
+     "maxMm": 1.99,
+     "ms": 2892,
+     "pairsBefore": 30,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      30,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-05-muscular-female",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 4,
+    "n": 320,
+    "mn": 0.2013,
+    "mx": 1.989
+   },
+   "before": {
+    "f": 3,
+    "n": 318,
+    "mn": 0.205,
+    "mx": 1.9938
+   },
+   "after": {
+    "f": 3,
+    "n": 276,
+    "mn": 0.205,
+    "mx": 1.9938
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 174,
+    "mn": 0.2052,
+    "mx": 1.9938
+   },
+   "maxCorrectionMm": 5.06,
+   "maxCorrectionMmV1": 8.5,
+   "ms": 2984,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 50,
+     "maxMm": 0,
+     "ms": 32,
+     "activeVertices": 50,
+     "violations": 0,
+     "worstLogExcess": 5.166700400849322e-14
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 109,
+     "maxMm": 5.06,
+     "ms": 2946,
+     "pairsBefore": 42,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      42,
+      13,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-05-muscular-female",
+   "pose": "sit",
+   "regionWorse": [
+    "other.eMin 0.4498->0.4461",
+    "other.folded 2->4"
+   ],
+   "ref": {
+    "f": 11,
+    "n": 378,
+    "mn": 0.147,
+    "mx": 3.9266
+   },
+   "before": {
+    "f": 13,
+    "n": 370,
+    "mn": 0.1751,
+    "mx": 4.0912
+   },
+   "after": {
+    "f": 11,
+    "n": 328,
+    "mn": 0.205,
+    "mx": 2.7249
+   },
+   "afterV1": {
+    "f": 10,
+    "n": 212,
+    "mn": 0.1822,
+    "mx": 2.7412
+   },
+   "maxCorrectionMm": 26.02,
+   "maxCorrectionMmV1": 17.94,
+   "ms": 3097,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 373,
+     "maxMm": 13.62,
+     "ms": 92,
+     "activeVertices": 373,
+     "violations": 0,
+     "worstLogExcess": 2.6645352591003757e-15
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 430,
+     "maxMm": 26.02,
+     "ms": 2999,
+     "pairsBefore": 92,
+     "pairsAfter": 52,
+     "pairsByIteration": [
+      92,
+      50,
+      48,
+      46,
+      46,
+      46,
+      48,
+      48
+     ],
+     "guarded": 44,
+     "held": 0,
+     "newFolds": 6
+    }
+   ]
+  },
+  {
+   "id": "bench-05-muscular-female",
+   "pose": "reach",
+   "regionWorse": [
+    "other.folded 0->1"
+   ],
+   "ref": {
+    "f": 0,
+    "n": 255,
+    "mn": 0.147,
+    "mx": 2.8091
+   },
+   "before": {
+    "f": 0,
+    "n": 249,
+    "mn": 0.1635,
+    "mx": 2.7526
+   },
+   "after": {
+    "f": 1,
+    "n": 238,
+    "mn": 0.1635,
+    "mx": 2.7526
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 171,
+    "mn": 0.1635,
+    "mx": 2.7526
+   },
+   "maxCorrectionMm": 3.14,
+   "maxCorrectionMmV1": 8.5,
+   "ms": 2891,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 56,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 132,
+     "maxMm": 3.14,
+     "ms": 2828,
+     "pairsBefore": 20,
+     "pairsAfter": 9,
+     "pairsByIteration": [
+      20,
+      5,
+      5,
+      5,
+      5,
+      9,
+      9,
+      9
+     ],
+     "guarded": 5,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-05-muscular-female",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 9,
+    "n": 250,
+    "mn": 0.0763,
+    "mx": 4.6013
+   },
+   "before": {
+    "f": 9,
+    "n": 244,
+    "mn": 0.0829,
+    "mx": 4.3828
+   },
+   "after": {
+    "f": 9,
+    "n": 229,
+    "mn": 0.0829,
+    "mx": 4.3828
+   },
+   "afterV1": {
+    "f": 9,
+    "n": 166,
+    "mn": 0.0829,
+    "mx": 4.3828
+   },
+   "maxCorrectionMm": 1.99,
+   "maxCorrectionMmV1": 8.5,
+   "ms": 3010,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 27,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 93,
+     "maxMm": 1.99,
+     "ms": 2976,
+     "pairsBefore": 15,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      15,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-06-tall-lean-asymmetric",
+   "pose": "P0",
+   "regionWorse": [],
+   "ref": {
+    "f": 22,
+    "n": 388,
+    "mn": 0.3536,
+    "mx": 2.9938
+   },
+   "before": {
+    "f": 22,
+    "n": 390,
+    "mn": 0.3536,
+    "mx": 2.9938
+   },
+   "after": {
+    "f": 22,
+    "n": 390,
+    "mn": 0.3536,
+    "mx": 2.9937
+   },
+   "afterV1": {
+    "f": 22,
+    "n": 362,
+    "mn": 0.3536,
+    "mx": 2.9002
+   },
+   "maxCorrectionMm": 4.4,
+   "maxCorrectionMmV1": 11.85,
+   "ms": 3024,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 151,
+     "maxMm": 4.4,
+     "ms": 76,
+     "activeVertices": 151,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2939,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-06-tall-lean-asymmetric",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 2,
+    "n": 345,
+    "mn": 0.223,
+    "mx": 2.2137
+   },
+   "before": {
+    "f": 2,
+    "n": 345,
+    "mn": 0.223,
+    "mx": 1.9802
+   },
+   "after": {
+    "f": 2,
+    "n": 345,
+    "mn": 0.223,
+    "mx": 1.9802
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 207,
+    "mn": 0.2335,
+    "mx": 1.9802
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 13.83,
+   "ms": 2851,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 51,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2795,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-06-tall-lean-asymmetric",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 2,
+    "n": 345,
+    "mn": 0.223,
+    "mx": 3.4027
+   },
+   "before": {
+    "f": 2,
+    "n": 345,
+    "mn": 0.223,
+    "mx": 3.5566
+   },
+   "after": {
+    "f": 2,
+    "n": 345,
+    "mn": 0.223,
+    "mx": 2.7423
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 207,
+    "mn": 0.2335,
+    "mx": 2.7423
+   },
+   "maxCorrectionMm": 5.1,
+   "maxCorrectionMmV1": 13.83,
+   "ms": 3222,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 178,
+     "maxMm": 5.1,
+     "ms": 35,
+     "activeVertices": 178,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3179,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-06-tall-lean-asymmetric",
+   "pose": "sit",
+   "regionWorse": [],
+   "ref": {
+    "f": 8,
+    "n": 357,
+    "mn": 0.2218,
+    "mx": 5.3568
+   },
+   "before": {
+    "f": 8,
+    "n": 363,
+    "mn": 0.2154,
+    "mx": 5.5702
+   },
+   "after": {
+    "f": 6,
+    "n": 351,
+    "mn": 0.2165,
+    "mx": 2.8495
+   },
+   "afterV1": {
+    "f": 6,
+    "n": 207,
+    "mn": 0.2154,
+    "mx": 2.8825
+   },
+   "maxCorrectionMm": 22,
+   "maxCorrectionMmV1": 22.29,
+   "ms": 2861,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 402,
+     "maxMm": 21.94,
+     "ms": 78,
+     "activeVertices": 402,
+     "violations": 0,
+     "worstLogExcess": 2.220446049250313e-15
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 83,
+     "maxMm": 0.54,
+     "ms": 2776,
+     "pairsBefore": 20,
+     "pairsAfter": 6,
+     "pairsByIteration": [
+      20,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     "guarded": 6,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-06-tall-lean-asymmetric",
+   "pose": "reach",
+   "regionWorse": [],
+   "ref": {
+    "f": 0,
+    "n": 293,
+    "mn": 0.2335,
+    "mx": 2.4521
+   },
+   "before": {
+    "f": 2,
+    "n": 293,
+    "mn": 0.2335,
+    "mx": 2.4268
+   },
+   "after": {
+    "f": 2,
+    "n": 293,
+    "mn": 0.2335,
+    "mx": 2.4268
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 168,
+    "mn": 0.2335,
+    "mx": 2.4268
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 13.83,
+   "ms": 2968,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 49,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2914,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-06-tall-lean-asymmetric",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 7,
+    "n": 293,
+    "mn": 0.2335,
+    "mx": 3.9452
+   },
+   "before": {
+    "f": 7,
+    "n": 293,
+    "mn": 0.2335,
+    "mx": 4.515
+   },
+   "after": {
+    "f": 7,
+    "n": 293,
+    "mn": 0.2335,
+    "mx": 4.515
+   },
+   "afterV1": {
+    "f": 7,
+    "n": 168,
+    "mn": 0.2335,
+    "mx": 4.515
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 13.83,
+   "ms": 2883,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 36,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2841,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-07-senior-small-head",
+   "pose": "P0",
+   "regionWorse": [],
+   "ref": {
+    "f": 22,
+    "n": 602,
+    "mn": 0.2953,
+    "mx": 2.8692
+   },
+   "before": {
+    "f": 22,
+    "n": 660,
+    "mn": 0.2951,
+    "mx": 2.8691
+   },
+   "after": {
+    "f": 22,
+    "n": 564,
+    "mn": 0.2953,
+    "mx": 2.8691
+   },
+   "afterV1": {
+    "f": 20,
+    "n": 479,
+    "mn": 0.3384,
+    "mx": 2.8691
+   },
+   "maxCorrectionMm": 4.29,
+   "maxCorrectionMmV1": 13.55,
+   "ms": 2842,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 58,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 254,
+     "maxMm": 4.29,
+     "ms": 2771,
+     "pairsBefore": 96,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      96,
+      62,
+      30,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-07-senior-small-head",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 262,
+    "mn": 0.2009,
+    "mx": 1.7997
+   },
+   "before": {
+    "f": 3,
+    "n": 342,
+    "mn": 0.2009,
+    "mx": 1.7996
+   },
+   "after": {
+    "f": 3,
+    "n": 262,
+    "mn": 0.2009,
+    "mx": 1.7997
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 212,
+    "mn": 0.2009,
+    "mx": 1.7997
+   },
+   "maxCorrectionMm": 2.93,
+   "maxCorrectionMmV1": 6.06,
+   "ms": 2822,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 55,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 216,
+     "maxMm": 2.93,
+     "ms": 2761,
+     "pairsBefore": 80,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      80,
+      34,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-07-senior-small-head",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 268,
+    "mn": 0.2009,
+    "mx": 2.0783
+   },
+   "before": {
+    "f": 3,
+    "n": 319,
+    "mn": 0.2009,
+    "mx": 2.0493
+   },
+   "after": {
+    "f": 3,
+    "n": 262,
+    "mn": 0.2008,
+    "mx": 2.0494
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 212,
+    "mn": 0.2008,
+    "mx": 2.0494
+   },
+   "maxCorrectionMm": 2.79,
+   "maxCorrectionMmV1": 7.1,
+   "ms": 2765,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 30,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 190,
+     "maxMm": 2.79,
+     "ms": 2728,
+     "pairsBefore": 57,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      57,
+      29,
+      12,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-07-senior-small-head",
+   "pose": "sit",
+   "regionWorse": [
+    "other.eMin 0.4794->0.459"
+   ],
+   "ref": {
+    "f": 7,
+    "n": 294,
+    "mn": 0.0943,
+    "mx": 3.9625
+   },
+   "before": {
+    "f": 7,
+    "n": 394,
+    "mn": 0.1038,
+    "mx": 4.3127
+   },
+   "after": {
+    "f": 3,
+    "n": 270,
+    "mn": 0.11,
+    "mx": 2.4055
+   },
+   "afterV1": {
+    "f": 6,
+    "n": 224,
+    "mn": 0.1038,
+    "mx": 2.396
+   },
+   "maxCorrectionMm": 18.15,
+   "maxCorrectionMmV1": 18.02,
+   "ms": 2748,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 418,
+     "maxMm": 18.06,
+     "ms": 33,
+     "activeVertices": 418,
+     "violations": 0,
+     "worstLogExcess": 4.440892098500626e-15
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 441,
+     "maxMm": 12.18,
+     "ms": 2711,
+     "pairsBefore": 126,
+     "pairsAfter": 8,
+     "pairsByIteration": [
+      126,
+      52,
+      14,
+      14,
+      14,
+      14,
+      8,
+      8
+     ],
+     "guarded": 26,
+     "held": 0,
+     "newFolds": 2
+    }
+   ]
+  },
+  {
+   "id": "bench-07-senior-small-head",
+   "pose": "reach",
+   "regionWorse": [],
+   "ref": {
+    "f": 0,
+    "n": 219,
+    "mn": 0.2009,
+    "mx": 2.4462
+   },
+   "before": {
+    "f": 0,
+    "n": 259,
+    "mn": 0.2008,
+    "mx": 2.4365
+   },
+   "after": {
+    "f": 0,
+    "n": 219,
+    "mn": 0.2009,
+    "mx": 2.4365
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 184,
+    "mn": 0.2009,
+    "mx": 2.4365
+   },
+   "maxCorrectionMm": 2.92,
+   "maxCorrectionMmV1": 6.06,
+   "ms": 3099,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 62,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 108,
+     "maxMm": 2.92,
+     "ms": 3032,
+     "pairsBefore": 42,
+     "pairsAfter": 2,
+     "pairsByIteration": [
+      42,
+      19,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "bench-07-senior-small-head",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 9,
+    "n": 217,
+    "mn": 0.2009,
+    "mx": 3.6651
+   },
+   "before": {
+    "f": 9,
+    "n": 257,
+    "mn": 0.2008,
+    "mx": 3.7126
+   },
+   "after": {
+    "f": 9,
+    "n": 217,
+    "mn": 0.2009,
+    "mx": 3.7126
+   },
+   "afterV1": {
+    "f": 9,
+    "n": 182,
+    "mn": 0.2009,
+    "mx": 3.7126
+   },
+   "maxCorrectionMm": 2.92,
+   "maxCorrectionMmV1": 6.06,
+   "ms": 3055,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 59,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 108,
+     "maxMm": 2.92,
+     "ms": 2990,
+     "pairsBefore": 40,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      40,
+      17,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-broad-strong",
+   "pose": "P0",
+   "regionWorse": [],
+   "ref": {
+    "f": 22,
+    "n": 410,
+    "mn": 0.2871,
+    "mx": 3.0309
+   },
+   "before": {
+    "f": 22,
+    "n": 436,
+    "mn": 0.2869,
+    "mx": 3.0308
+   },
+   "after": {
+    "f": 22,
+    "n": 380,
+    "mn": 0.287,
+    "mx": 3.0309
+   },
+   "afterV1": {
+    "f": 20,
+    "n": 340,
+    "mn": 0.3046,
+    "mx": 3.0309
+   },
+   "maxCorrectionMm": 2.48,
+   "maxCorrectionMmV1": 12.91,
+   "ms": 3021,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 40,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 202,
+     "maxMm": 2.48,
+     "ms": 2973,
+     "pairsBefore": 56,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      56,
+      26,
+      14,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-broad-strong",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 279,
+    "mn": 0.2084,
+    "mx": 1.9566
+   },
+   "before": {
+    "f": 3,
+    "n": 295,
+    "mn": 0.2083,
+    "mx": 1.9569
+   },
+   "after": {
+    "f": 3,
+    "n": 269,
+    "mn": 0.2083,
+    "mx": 1.9569
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 175,
+    "mn": 0.2083,
+    "mx": 1.9569
+   },
+   "maxCorrectionMm": 1.11,
+   "maxCorrectionMmV1": 9.21,
+   "ms": 2853,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 34,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 160,
+     "maxMm": 1.11,
+     "ms": 2809,
+     "pairsBefore": 26,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      26,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-broad-strong",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 269,
+    "mn": 0.2083,
+    "mx": 2.0249
+   },
+   "before": {
+    "f": 3,
+    "n": 269,
+    "mn": 0.2083,
+    "mx": 2.0782
+   },
+   "after": {
+    "f": 3,
+    "n": 269,
+    "mn": 0.2083,
+    "mx": 2.0031
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 175,
+    "mn": 0.2083,
+    "mx": 2.0031
+   },
+   "maxCorrectionMm": 1.3,
+   "maxCorrectionMmV1": 9.21,
+   "ms": 2820,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 74,
+     "maxMm": 1.3,
+     "ms": 32,
+     "activeVertices": 74,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2782,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-broad-strong",
+   "pose": "sit",
+   "regionWorse": [],
+   "ref": {
+    "f": 9,
+    "n": 355,
+    "mn": 0.1245,
+    "mx": 4.808
+   },
+   "before": {
+    "f": 9,
+    "n": 371,
+    "mn": 0.1268,
+    "mx": 4.9857
+   },
+   "after": {
+    "f": 5,
+    "n": 269,
+    "mn": 0.1561,
+    "mx": 2.7949
+   },
+   "afterV1": {
+    "f": 4,
+    "n": 175,
+    "mn": 0.1327,
+    "mx": 2.7949
+   },
+   "maxCorrectionMm": 20.5,
+   "maxCorrectionMmV1": 20.2,
+   "ms": 2961,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 420,
+     "maxMm": 20.12,
+     "ms": 78,
+     "activeVertices": 420,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 399,
+     "maxMm": 3.68,
+     "ms": 2877,
+     "pairsBefore": 90,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      90,
+      26,
+      12,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 14,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-broad-strong",
+   "pose": "reach",
+   "regionWorse": [],
+   "ref": {
+    "f": 0,
+    "n": 229,
+    "mn": 0.2083,
+    "mx": 2.7104
+   },
+   "before": {
+    "f": 0,
+    "n": 237,
+    "mn": 0.2083,
+    "mx": 2.7976
+   },
+   "after": {
+    "f": 0,
+    "n": 224,
+    "mn": 0.2083,
+    "mx": 2.7976
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 169,
+    "mn": 0.2083,
+    "mx": 2.7976
+   },
+   "maxCorrectionMm": 1.11,
+   "maxCorrectionMmV1": 9.21,
+   "ms": 2857,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 55,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 80,
+     "maxMm": 1.11,
+     "ms": 2796,
+     "pairsBefore": 13,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      13,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-broad-strong",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 8,
+    "n": 229,
+    "mn": 0.2083,
+    "mx": 4.3901
+   },
+   "before": {
+    "f": 8,
+    "n": 237,
+    "mn": 0.2083,
+    "mx": 4.4493
+   },
+   "after": {
+    "f": 8,
+    "n": 224,
+    "mn": 0.2083,
+    "mx": 4.4493
+   },
+   "afterV1": {
+    "f": 8,
+    "n": 169,
+    "mn": 0.2083,
+    "mx": 4.4493
+   },
+   "maxCorrectionMm": 1.11,
+   "maxCorrectionMmV1": 9.21,
+   "ms": 2612,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 26,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 80,
+     "maxMm": 1.11,
+     "ms": 2580,
+     "pairsBefore": 13,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      13,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-long-narrow",
+   "pose": "P0",
+   "regionWorse": [],
+   "ref": {
+    "f": 22,
+    "n": 410,
+    "mn": 0.2871,
+    "mx": 3.0309
+   },
+   "before": {
+    "f": 22,
+    "n": 406,
+    "mn": 0.2871,
+    "mx": 3.0309
+   },
+   "after": {
+    "f": 22,
+    "n": 380,
+    "mn": 0.287,
+    "mx": 3.0309
+   },
+   "afterV1": {
+    "f": 20,
+    "n": 340,
+    "mn": 0.3045,
+    "mx": 3.0309
+   },
+   "maxCorrectionMm": 1.07,
+   "maxCorrectionMmV1": 12.91,
+   "ms": 3293,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 73,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 152,
+     "maxMm": 1.07,
+     "ms": 3189,
+     "pairsBefore": 26,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      26,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-long-narrow",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 279,
+    "mn": 0.2083,
+    "mx": 1.9566
+   },
+   "before": {
+    "f": 3,
+    "n": 269,
+    "mn": 0.2083,
+    "mx": 1.9287
+   },
+   "after": {
+    "f": 3,
+    "n": 269,
+    "mn": 0.2083,
+    "mx": 1.9287
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 175,
+    "mn": 0.2083,
+    "mx": 1.9287
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 9.21,
+   "ms": 2971,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 50,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2908,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-long-narrow",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 269,
+    "mn": 0.2083,
+    "mx": 2.0249
+   },
+   "before": {
+    "f": 3,
+    "n": 269,
+    "mn": 0.2083,
+    "mx": 2.0506
+   },
+   "after": {
+    "f": 3,
+    "n": 269,
+    "mn": 0.2083,
+    "mx": 1.9736
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 175,
+    "mn": 0.2083,
+    "mx": 1.9736
+   },
+   "maxCorrectionMm": 1.19,
+   "maxCorrectionMmV1": 9.21,
+   "ms": 3341,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 74,
+     "maxMm": 1.19,
+     "ms": 68,
+     "activeVertices": 74,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3255,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-long-narrow",
+   "pose": "sit",
+   "regionWorse": [],
+   "ref": {
+    "f": 9,
+    "n": 355,
+    "mn": 0.1245,
+    "mx": 4.808
+   },
+   "before": {
+    "f": 9,
+    "n": 337,
+    "mn": 0.1331,
+    "mx": 4.885
+   },
+   "after": {
+    "f": 5,
+    "n": 269,
+    "mn": 0.162,
+    "mx": 2.7182
+   },
+   "afterV1": {
+    "f": 4,
+    "n": 175,
+    "mn": 0.1428,
+    "mx": 2.7159
+   },
+   "maxCorrectionMm": 20.28,
+   "maxCorrectionMmV1": 20.17,
+   "ms": 3172,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 420,
+     "maxMm": 20,
+     "ms": 59,
+     "activeVertices": 420,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 231,
+     "maxMm": 2.98,
+     "ms": 3106,
+     "pairsBefore": 60,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      60,
+      22,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 16,
+     "held": 0,
+     "newFolds": 2
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-long-narrow",
+   "pose": "reach",
+   "regionWorse": [],
+   "ref": {
+    "f": 0,
+    "n": 229,
+    "mn": 0.2083,
+    "mx": 2.7104
+   },
+   "before": {
+    "f": 0,
+    "n": 224,
+    "mn": 0.2083,
+    "mx": 2.6741
+   },
+   "after": {
+    "f": 0,
+    "n": 224,
+    "mn": 0.2083,
+    "mx": 2.674
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 169,
+    "mn": 0.2083,
+    "mx": 2.674
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 9.21,
+   "ms": 3287,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 94,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3185,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-long-narrow",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 8,
+    "n": 229,
+    "mn": 0.2083,
+    "mx": 4.3902
+   },
+   "before": {
+    "f": 8,
+    "n": 224,
+    "mn": 0.2083,
+    "mx": 4.3908
+   },
+   "after": {
+    "f": 8,
+    "n": 224,
+    "mn": 0.2083,
+    "mx": 4.3908
+   },
+   "afterV1": {
+    "f": 8,
+    "n": 169,
+    "mn": 0.2083,
+    "mx": 4.3908
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 9.21,
+   "ms": 3369,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 38,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3321,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-hands-feet-large",
+   "pose": "P0",
+   "regionWorse": [],
+   "ref": {
+    "f": 26,
+    "n": 606,
+    "mn": 0.3162,
+    "mx": 3.1433
+   },
+   "before": {
+    "f": 26,
+    "n": 622,
+    "mn": 0.3372,
+    "mx": 3.1433
+   },
+   "after": {
+    "f": 26,
+    "n": 576,
+    "mn": 0.3551,
+    "mx": 3.1433
+   },
+   "afterV1": {
+    "f": 24,
+    "n": 338,
+    "mn": 0.3371,
+    "mx": 3.1433
+   },
+   "maxCorrectionMm": 2.16,
+   "maxCorrectionMmV1": 10.19,
+   "ms": 3540,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 65,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 192,
+     "maxMm": 2.16,
+     "ms": 3470,
+     "pairsBefore": 46,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      46,
+      18,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-hands-feet-large",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 411,
+    "mn": 0.1641,
+    "mx": 1.9733
+   },
+   "before": {
+    "f": 3,
+    "n": 419,
+    "mn": 0.1641,
+    "mx": 1.9731
+   },
+   "after": {
+    "f": 3,
+    "n": 401,
+    "mn": 0.1641,
+    "mx": 1.9732
+   },
+   "afterV1": {
+    "f": 1,
+    "n": 192,
+    "mn": 0.1754,
+    "mx": 1.9732
+   },
+   "maxCorrectionMm": 0.7,
+   "maxCorrectionMmV1": 11.78,
+   "ms": 3943,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 109,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 144,
+     "maxMm": 0.7,
+     "ms": 3828,
+     "pairsBefore": 18,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      18,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-hands-feet-large",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 401,
+    "mn": 0.1641,
+    "mx": 2.0249
+   },
+   "before": {
+    "f": 3,
+    "n": 401,
+    "mn": 0.1641,
+    "mx": 2.0688
+   },
+   "after": {
+    "f": 3,
+    "n": 401,
+    "mn": 0.1641,
+    "mx": 1.9931
+   },
+   "afterV1": {
+    "f": 1,
+    "n": 192,
+    "mn": 0.1754,
+    "mx": 1.9931
+   },
+   "maxCorrectionMm": 1.26,
+   "maxCorrectionMmV1": 11.78,
+   "ms": 3329,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 74,
+     "maxMm": 1.26,
+     "ms": 27,
+     "activeVertices": 74,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3289,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-hands-feet-large",
+   "pose": "sit",
+   "regionWorse": [],
+   "ref": {
+    "f": 9,
+    "n": 487,
+    "mn": 0.1246,
+    "mx": 4.808
+   },
+   "before": {
+    "f": 9,
+    "n": 495,
+    "mn": 0.1287,
+    "mx": 4.9516
+   },
+   "after": {
+    "f": 5,
+    "n": 401,
+    "mn": 0.1586,
+    "mx": 2.7681
+   },
+   "afterV1": {
+    "f": 1,
+    "n": 192,
+    "mn": 0.136,
+    "mx": 2.7681
+   },
+   "maxCorrectionMm": 20.45,
+   "maxCorrectionMmV1": 20.15,
+   "ms": 3551,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 420,
+     "maxMm": 20.08,
+     "ms": 96,
+     "activeVertices": 420,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 372,
+     "maxMm": 3.45,
+     "ms": 3442,
+     "pairsBefore": 82,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      82,
+      26,
+      12,
+      2,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 16,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-hands-feet-large",
+   "pose": "reach",
+   "regionWorse": [],
+   "ref": {
+    "f": 0,
+    "n": 356,
+    "mn": 0.164,
+    "mx": 2.7104
+   },
+   "before": {
+    "f": 0,
+    "n": 360,
+    "mn": 0.1642,
+    "mx": 2.7552
+   },
+   "after": {
+    "f": 0,
+    "n": 351,
+    "mn": 0.1641,
+    "mx": 2.7552
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 182,
+    "mn": 0.1754,
+    "mx": 2.7552
+   },
+   "maxCorrectionMm": 0.7,
+   "maxCorrectionMmV1": 11.78,
+   "ms": 2803,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 47,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 72,
+     "maxMm": 0.7,
+     "ms": 2749,
+     "pairsBefore": 9,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      9,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "ctrl-hands-feet-large",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 8,
+    "n": 356,
+    "mn": 0.164,
+    "mx": 4.3901
+   },
+   "before": {
+    "f": 8,
+    "n": 360,
+    "mn": 0.1642,
+    "mx": 4.4293
+   },
+   "after": {
+    "f": 8,
+    "n": 351,
+    "mn": 0.1641,
+    "mx": 4.4293
+   },
+   "afterV1": {
+    "f": 8,
+    "n": 182,
+    "mn": 0.1754,
+    "mx": 4.4293
+   },
+   "maxCorrectionMm": 0.7,
+   "maxCorrectionMmV1": 11.78,
+   "ms": 2820,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 39,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 72,
+     "maxMm": 0.7,
+     "ms": 2773,
+     "pairsBefore": 9,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      9,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard",
+   "pose": "P0",
+   "regionWorse": [
+    "shoulders.eMin 0.1766->0.1755"
+   ],
+   "ref": {
+    "f": 22,
+    "n": 386,
+    "mn": 0.1463,
+    "mx": 3.0347
+   },
+   "before": {
+    "f": 22,
+    "n": 386,
+    "mn": 0.1766,
+    "mx": 3.0346
+   },
+   "after": {
+    "f": 22,
+    "n": 376,
+    "mn": 0.1755,
+    "mx": 3.0346
+   },
+   "afterV1": {
+    "f": 22,
+    "n": 348,
+    "mn": 0.1767,
+    "mx": 2.9471
+   },
+   "maxCorrectionMm": 0.36,
+   "maxCorrectionMmV1": 10.48,
+   "ms": 2982,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 88,
+     "maxMm": 0.36,
+     "ms": 73,
+     "activeVertices": 88,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 92,
+     "maxMm": 0.21,
+     "ms": 2902,
+     "pairsBefore": 10,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      10,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 4,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard",
+   "pose": "stand",
+   "regionWorse": [
+    "shoulders.eMin 0.2202->0.2198"
+   ],
+   "ref": {
+    "f": 3,
+    "n": 265,
+    "mn": 0.1988,
+    "mx": 2.0827
+   },
+   "before": {
+    "f": 3,
+    "n": 271,
+    "mn": 0.2099,
+    "mx": 2.0764
+   },
+   "after": {
+    "f": 3,
+    "n": 265,
+    "mn": 0.2099,
+    "mx": 2.0764
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 168,
+    "mn": 0.2099,
+    "mx": 2.0764
+   },
+   "maxCorrectionMm": 0.03,
+   "maxCorrectionMmV1": 10.35,
+   "ms": 2990,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 82,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 82,
+     "maxMm": 0.03,
+     "ms": 2902,
+     "pairsBefore": 6,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 265,
+    "mn": 0.2099,
+    "mx": 2.68
+   },
+   "before": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.2099,
+    "mx": 2.7383
+   },
+   "after": {
+    "f": 3,
+    "n": 265,
+    "mn": 0.2099,
+    "mx": 2.5093
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 168,
+    "mn": 0.2099,
+    "mx": 2.5067
+   },
+   "maxCorrectionMm": 3.46,
+   "maxCorrectionMmV1": 10.35,
+   "ms": 2694,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 93,
+     "maxMm": 3.46,
+     "ms": 28,
+     "activeVertices": 93,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 37,
+     "maxMm": 0.09,
+     "ms": 2660,
+     "pairsBefore": 2,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard",
+   "pose": "sit",
+   "regionWorse": [
+    "shoulders.eMin 0.2202->0.2198"
+   ],
+   "ref": {
+    "f": 9,
+    "n": 325,
+    "mn": 0.1786,
+    "mx": 5.7605
+   },
+   "before": {
+    "f": 11,
+    "n": 335,
+    "mn": 0.1765,
+    "mx": 5.9219
+   },
+   "after": {
+    "f": 5,
+    "n": 267,
+    "mn": 0.2071,
+    "mx": 3.3716
+   },
+   "afterV1": {
+    "f": 6,
+    "n": 174,
+    "mn": 0.1774,
+    "mx": 3.3733
+   },
+   "maxCorrectionMm": 22.46,
+   "maxCorrectionMmV1": 22.17,
+   "ms": 2877,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 422,
+     "maxMm": 21.98,
+     "ms": 89,
+     "activeVertices": 422,
+     "violations": 0,
+     "worstLogExcess": 3.552713678800501e-15
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 314,
+     "maxMm": 4.07,
+     "ms": 2782,
+     "pairsBefore": 64,
+     "pairsAfter": 2,
+     "pairsByIteration": [
+      64,
+      18,
+      6,
+      6,
+      2,
+      2,
+      2,
+      2
+     ],
+     "guarded": 26,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard",
+   "pose": "reach",
+   "regionWorse": [
+    "shoulders.eMin 0.2202->0.2198"
+   ],
+   "ref": {
+    "f": 0,
+    "n": 220,
+    "mn": 0.1988,
+    "mx": 2.8427
+   },
+   "before": {
+    "f": 0,
+    "n": 223,
+    "mn": 0.21,
+    "mx": 2.8907
+   },
+   "after": {
+    "f": 0,
+    "n": 220,
+    "mn": 0.2099,
+    "mx": 2.8907
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 164,
+    "mn": 0.2099,
+    "mx": 2.8907
+   },
+   "maxCorrectionMm": 0.03,
+   "maxCorrectionMmV1": 10.35,
+   "ms": 2843,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 57,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 41,
+     "maxMm": 0.03,
+     "ms": 2781,
+     "pairsBefore": 5,
+     "pairsAfter": 2,
+     "pairsByIteration": [
+      5,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard",
+   "pose": "overhead",
+   "regionWorse": [
+    "shoulders.eMin 0.2202->0.2198"
+   ],
+   "ref": {
+    "f": 8,
+    "n": 218,
+    "mn": 0.1988,
+    "mx": 4.8729
+   },
+   "before": {
+    "f": 8,
+    "n": 221,
+    "mn": 0.21,
+    "mx": 4.9197
+   },
+   "after": {
+    "f": 8,
+    "n": 218,
+    "mn": 0.2099,
+    "mx": 4.9197
+   },
+   "afterV1": {
+    "f": 8,
+    "n": 162,
+    "mn": 0.2099,
+    "mx": 4.9197
+   },
+   "maxCorrectionMm": 0.03,
+   "maxCorrectionMmV1": 10.35,
+   "ms": 3173,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 38,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 41,
+     "maxMm": 0.03,
+     "ms": 3131,
+     "pairsBefore": 3,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard-field",
+   "pose": "P0",
+   "regionWorse": [
+    "shoulders.eMin 0.1766->0.1755"
+   ],
+   "ref": {
+    "f": 22,
+    "n": 386,
+    "mn": 0.1463,
+    "mx": 3.0347
+   },
+   "before": {
+    "f": 22,
+    "n": 386,
+    "mn": 0.1766,
+    "mx": 3.0346
+   },
+   "after": {
+    "f": 22,
+    "n": 376,
+    "mn": 0.1755,
+    "mx": 3.0346
+   },
+   "afterV1": {
+    "f": 22,
+    "n": 348,
+    "mn": 0.1767,
+    "mx": 2.9471
+   },
+   "maxCorrectionMm": 0.36,
+   "maxCorrectionMmV1": 10.48,
+   "ms": 3477,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 88,
+     "maxMm": 0.36,
+     "ms": 83,
+     "activeVertices": 88,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 92,
+     "maxMm": 0.21,
+     "ms": 3372,
+     "pairsBefore": 10,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      10,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 4,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard-field",
+   "pose": "stand",
+   "regionWorse": [
+    "shoulders.eMin 0.2202->0.2198"
+   ],
+   "ref": {
+    "f": 3,
+    "n": 265,
+    "mn": 0.1988,
+    "mx": 2.0827
+   },
+   "before": {
+    "f": 3,
+    "n": 271,
+    "mn": 0.2099,
+    "mx": 2.0764
+   },
+   "after": {
+    "f": 3,
+    "n": 265,
+    "mn": 0.2099,
+    "mx": 2.0764
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 168,
+    "mn": 0.2099,
+    "mx": 2.0764
+   },
+   "maxCorrectionMm": 0.03,
+   "maxCorrectionMmV1": 10.35,
+   "ms": 2942,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 64,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 82,
+     "maxMm": 0.03,
+     "ms": 2873,
+     "pairsBefore": 6,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard-field",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 265,
+    "mn": 0.2099,
+    "mx": 2.68
+   },
+   "before": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.2099,
+    "mx": 2.7383
+   },
+   "after": {
+    "f": 3,
+    "n": 265,
+    "mn": 0.2099,
+    "mx": 2.5093
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 168,
+    "mn": 0.2099,
+    "mx": 2.5067
+   },
+   "maxCorrectionMm": 3.46,
+   "maxCorrectionMmV1": 10.35,
+   "ms": 2943,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 93,
+     "maxMm": 3.46,
+     "ms": 36,
+     "activeVertices": 93,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 37,
+     "maxMm": 0.09,
+     "ms": 2902,
+     "pairsBefore": 2,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard-field",
+   "pose": "sit",
+   "regionWorse": [
+    "shoulders.eMin 0.2202->0.2198"
+   ],
+   "ref": {
+    "f": 9,
+    "n": 325,
+    "mn": 0.1786,
+    "mx": 5.7605
+   },
+   "before": {
+    "f": 11,
+    "n": 335,
+    "mn": 0.1765,
+    "mx": 5.9219
+   },
+   "after": {
+    "f": 5,
+    "n": 267,
+    "mn": 0.2071,
+    "mx": 3.3716
+   },
+   "afterV1": {
+    "f": 6,
+    "n": 174,
+    "mn": 0.1774,
+    "mx": 3.3733
+   },
+   "maxCorrectionMm": 22.46,
+   "maxCorrectionMmV1": 22.17,
+   "ms": 2892,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 422,
+     "maxMm": 21.98,
+     "ms": 42,
+     "activeVertices": 422,
+     "violations": 0,
+     "worstLogExcess": 3.552713678800501e-15
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 314,
+     "maxMm": 4.07,
+     "ms": 2845,
+     "pairsBefore": 64,
+     "pairsAfter": 2,
+     "pairsByIteration": [
+      64,
+      18,
+      6,
+      6,
+      2,
+      2,
+      2,
+      2
+     ],
+     "guarded": 26,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard-field",
+   "pose": "reach",
+   "regionWorse": [
+    "shoulders.eMin 0.2202->0.2198"
+   ],
+   "ref": {
+    "f": 0,
+    "n": 220,
+    "mn": 0.1988,
+    "mx": 2.8427
+   },
+   "before": {
+    "f": 0,
+    "n": 223,
+    "mn": 0.21,
+    "mx": 2.8907
+   },
+   "after": {
+    "f": 0,
+    "n": 220,
+    "mn": 0.2099,
+    "mx": 2.8907
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 164,
+    "mn": 0.2099,
+    "mx": 2.8907
+   },
+   "maxCorrectionMm": 0.03,
+   "maxCorrectionMmV1": 10.35,
+   "ms": 2589,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 25,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 41,
+     "maxMm": 0.03,
+     "ms": 2559,
+     "pairsBefore": 5,
+     "pairsAfter": 2,
+     "pairsByIteration": [
+      5,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard-field",
+   "pose": "overhead",
+   "regionWorse": [
+    "shoulders.eMin 0.2202->0.2198"
+   ],
+   "ref": {
+    "f": 8,
+    "n": 218,
+    "mn": 0.1988,
+    "mx": 4.8729
+   },
+   "before": {
+    "f": 8,
+    "n": 221,
+    "mn": 0.21,
+    "mx": 4.9197
+   },
+   "after": {
+    "f": 8,
+    "n": 218,
+    "mn": 0.2099,
+    "mx": 4.9197
+   },
+   "afterV1": {
+    "f": 8,
+    "n": 162,
+    "mn": 0.2099,
+    "mx": 4.9197
+   },
+   "maxCorrectionMm": 0.03,
+   "maxCorrectionMmV1": 10.35,
+   "ms": 2834,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 26,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 41,
+     "maxMm": 0.03,
+     "ms": 2803,
+     "pairsBefore": 3,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-02-tall-heavy",
+   "pose": "P0",
+   "regionWorse": [
+    "shoulders.eMin 0.3119->0.3101"
+   ],
+   "ref": {
+    "f": 22,
+    "n": 526,
+    "mn": 0.2759,
+    "mx": 3.0671
+   },
+   "before": {
+    "f": 22,
+    "n": 408,
+    "mn": 0.2759,
+    "mx": 3.7069
+   },
+   "after": {
+    "f": 22,
+    "n": 400,
+    "mn": 0.2759,
+    "mx": 3.0151
+   },
+   "afterV1": {
+    "f": 22,
+    "n": 358,
+    "mn": 0.3119,
+    "mx": 3.0151
+   },
+   "maxCorrectionMm": 4.19,
+   "maxCorrectionMmV1": 16.58,
+   "ms": 3009,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 130,
+     "maxMm": 4.19,
+     "ms": 31,
+     "activeVertices": 130,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 136,
+     "maxMm": 0.37,
+     "ms": 2968,
+     "pairsBefore": 8,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      8,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 2,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-02-tall-heavy",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 377,
+    "mn": 0.1914,
+    "mx": 2.1812
+   },
+   "before": {
+    "f": 3,
+    "n": 265,
+    "mn": 0.1915,
+    "mx": 2.0235
+   },
+   "after": {
+    "f": 3,
+    "n": 265,
+    "mn": 0.1915,
+    "mx": 2.0235
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 192,
+    "mn": 0.1915,
+    "mx": 2.0235
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 10.3,
+   "ms": 3026,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 50,
+     "maxMm": 0,
+     "ms": 27,
+     "activeVertices": 50,
+     "violations": 0,
+     "worstLogExcess": 4.92151458475476e-13
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2987,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-02-tall-heavy",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 359,
+    "mn": 0.1914,
+    "mx": 4.254
+   },
+   "before": {
+    "f": 3,
+    "n": 265,
+    "mn": 0.1915,
+    "mx": 5.2566
+   },
+   "after": {
+    "f": 3,
+    "n": 265,
+    "mn": 0.1915,
+    "mx": 4.2494
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 192,
+    "mn": 0.1915,
+    "mx": 4.2494
+   },
+   "maxCorrectionMm": 4.51,
+   "maxCorrectionMmV1": 10.43,
+   "ms": 3172,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 169,
+     "maxMm": 4.51,
+     "ms": 49,
+     "activeVertices": 169,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3116,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-02-tall-heavy",
+   "pose": "sit",
+   "regionWorse": [
+    "other.eMin 0.329->0.3247"
+   ],
+   "ref": {
+    "f": 19,
+    "n": 437,
+    "mn": 0.1696,
+    "mx": 8.35
+   },
+   "before": {
+    "f": 19,
+    "n": 345,
+    "mn": 0.1277,
+    "mx": 10.71
+   },
+   "after": {
+    "f": 11,
+    "n": 281,
+    "mn": 0.1744,
+    "mx": 6.3299
+   },
+   "afterV1": {
+    "f": 12,
+    "n": 208,
+    "mn": 0.1661,
+    "mx": 6.3147
+   },
+   "maxCorrectionMm": 25.29,
+   "maxCorrectionMmV1": 24.74,
+   "ms": 3070,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 424,
+     "maxMm": 24.7,
+     "ms": 41,
+     "activeVertices": 424,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 274,
+     "maxMm": 10.05,
+     "ms": 3022,
+     "pairsBefore": 76,
+     "pairsAfter": 16,
+     "pairsByIteration": [
+      76,
+      40,
+      26,
+      16,
+      16,
+      16,
+      16,
+      16
+     ],
+     "guarded": 32,
+     "held": 0,
+     "newFolds": 2
+    }
+   ]
+  },
+  {
+   "id": "e2e-02-tall-heavy",
+   "pose": "reach",
+   "regionWorse": [],
+   "ref": {
+    "f": 0,
+    "n": 274,
+    "mn": 0.1914,
+    "mx": 2.8405
+   },
+   "before": {
+    "f": 0,
+    "n": 218,
+    "mn": 0.1915,
+    "mx": 2.441
+   },
+   "after": {
+    "f": 0,
+    "n": 218,
+    "mn": 0.1915,
+    "mx": 2.4411
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 186,
+    "mn": 0.1915,
+    "mx": 2.4411
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 7.05,
+   "ms": 2951,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 23,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2921,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-02-tall-heavy",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 8,
+    "n": 274,
+    "mn": 0.1253,
+    "mx": 5.4156
+   },
+   "before": {
+    "f": 7,
+    "n": 218,
+    "mn": 0.1319,
+    "mx": 5.1168
+   },
+   "after": {
+    "f": 7,
+    "n": 218,
+    "mn": 0.1319,
+    "mx": 5.1168
+   },
+   "afterV1": {
+    "f": 7,
+    "n": 186,
+    "mn": 0.1319,
+    "mx": 5.1168
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 7.05,
+   "ms": 3046,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 25,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3015,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-03-senior-petite",
+   "pose": "P0",
+   "regionWorse": [],
+   "ref": {
+    "f": 22,
+    "n": 560,
+    "mn": 0.2806,
+    "mx": 2.7768
+   },
+   "before": {
+    "f": 22,
+    "n": 666,
+    "mn": 0.2804,
+    "mx": 2.7768
+   },
+   "after": {
+    "f": 22,
+    "n": 560,
+    "mn": 0.2806,
+    "mx": 2.7768
+   },
+   "afterV1": {
+    "f": 22,
+    "n": 524,
+    "mn": 0.2806,
+    "mx": 2.7712
+   },
+   "maxCorrectionMm": 3.76,
+   "maxCorrectionMmV1": 8.06,
+   "ms": 3019,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 88,
+     "maxMm": 0.92,
+     "ms": 32,
+     "activeVertices": 88,
+     "violations": 0,
+     "worstLogExcess": 4.0245584642661925e-16
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 264,
+     "maxMm": 3.76,
+     "ms": 2981,
+     "pairsBefore": 106,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      106,
+      70,
+      44,
+      12,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-03-senior-petite",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 260,
+    "mn": 0.2079,
+    "mx": 1.8392
+   },
+   "before": {
+    "f": 3,
+    "n": 386,
+    "mn": 0.2079,
+    "mx": 1.7888
+   },
+   "after": {
+    "f": 3,
+    "n": 260,
+    "mn": 0.2079,
+    "mx": 1.7888
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 199,
+    "mn": 0.2079,
+    "mx": 1.7888
+   },
+   "maxCorrectionMm": 3.27,
+   "maxCorrectionMmV1": 5.35,
+   "ms": 2698,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 25,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 375,
+     "maxMm": 3.27,
+     "ms": 2668,
+     "pairsBefore": 126,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      126,
+      64,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-03-senior-petite",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 260,
+    "mn": 0.2079,
+    "mx": 2.1548
+   },
+   "before": {
+    "f": 3,
+    "n": 336,
+    "mn": 0.2079,
+    "mx": 2.1076
+   },
+   "after": {
+    "f": 3,
+    "n": 260,
+    "mn": 0.2079,
+    "mx": 2.1076
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 199,
+    "mn": 0.2079,
+    "mx": 2.1076
+   },
+   "maxCorrectionMm": 2.97,
+   "maxCorrectionMmV1": 6.84,
+   "ms": 2984,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 24,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 224,
+     "maxMm": 2.97,
+     "ms": 2955,
+     "pairsBefore": 76,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      76,
+      33,
+      14,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-03-senior-petite",
+   "pose": "sit",
+   "regionWorse": [],
+   "ref": {
+    "f": 9,
+    "n": 302,
+    "mn": 0.082,
+    "mx": 3.7199
+   },
+   "before": {
+    "f": 9,
+    "n": 404,
+    "mn": 0.0828,
+    "mx": 4.0137
+   },
+   "after": {
+    "f": 7,
+    "n": 274,
+    "mn": 0.1698,
+    "mx": 2.5028
+   },
+   "afterV1": {
+    "f": 8,
+    "n": 213,
+    "mn": 0.0828,
+    "mx": 2.4976
+   },
+   "maxCorrectionMm": 16.88,
+   "maxCorrectionMmV1": 14.63,
+   "ms": 2784,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 412,
+     "maxMm": 14.64,
+     "ms": 40,
+     "activeVertices": 412,
+     "violations": 0,
+     "worstLogExcess": 2.220446049250313e-15
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 376,
+     "maxMm": 16.88,
+     "ms": 2736,
+     "pairsBefore": 124,
+     "pairsAfter": 14,
+     "pairsByIteration": [
+      124,
+      64,
+      26,
+      22,
+      16,
+      12,
+      12,
+      12
+     ],
+     "guarded": 36,
+     "held": 0,
+     "newFolds": 6
+    }
+   ]
+  },
+  {
+   "id": "e2e-03-senior-petite",
+   "pose": "reach",
+   "regionWorse": [],
+   "ref": {
+    "f": 0,
+    "n": 217,
+    "mn": 0.2079,
+    "mx": 2.5804
+   },
+   "before": {
+    "f": 0,
+    "n": 259,
+    "mn": 0.2079,
+    "mx": 2.5628
+   },
+   "after": {
+    "f": 0,
+    "n": 217,
+    "mn": 0.2079,
+    "mx": 2.5628
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 173,
+    "mn": 0.2079,
+    "mx": 2.5628
+   },
+   "maxCorrectionMm": 3.27,
+   "maxCorrectionMmV1": 5.35,
+   "ms": 2826,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 24,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 120,
+     "maxMm": 3.27,
+     "ms": 2796,
+     "pairsBefore": 44,
+     "pairsAfter": 2,
+     "pairsByIteration": [
+      44,
+      22,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "e2e-03-senior-petite",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 14,
+    "n": 215,
+    "mn": 0.2079,
+    "mx": 3.5792
+   },
+   "before": {
+    "f": 14,
+    "n": 257,
+    "mn": 0.2079,
+    "mx": 3.599
+   },
+   "after": {
+    "f": 14,
+    "n": 215,
+    "mn": 0.2079,
+    "mx": 3.599
+   },
+   "afterV1": {
+    "f": 14,
+    "n": 171,
+    "mn": 0.2079,
+    "mx": 3.599
+   },
+   "maxCorrectionMm": 3.27,
+   "maxCorrectionMmV1": 5.35,
+   "ms": 2873,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 27,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 120,
+     "maxMm": 3.27,
+     "ms": 2840,
+     "pairsBefore": 42,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      42,
+      20,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "testbed-operator-athletic",
+   "pose": "P0",
+   "regionWorse": [],
+   "ref": {
+    "f": 22,
+    "n": 400,
+    "mn": 0.1196,
+    "mx": 3.0252
+   },
+   "before": {
+    "f": 22,
+    "n": 400,
+    "mn": 0.2573,
+    "mx": 3.0967
+   },
+   "after": {
+    "f": 22,
+    "n": 400,
+    "mn": 0.2573,
+    "mx": 3.0251
+   },
+   "afterV1": {
+    "f": 22,
+    "n": 342,
+    "mn": 0.2877,
+    "mx": 2.941
+   },
+   "maxCorrectionMm": 3.07,
+   "maxCorrectionMmV1": 11.14,
+   "ms": 2850,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 130,
+     "maxMm": 3.07,
+     "ms": 37,
+     "activeVertices": 130,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2807,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "testbed-operator-athletic",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.151,
+    "mx": 2.0272
+   },
+   "before": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.2104,
+    "mx": 1.9582
+   },
+   "after": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.2104,
+    "mx": 1.9582
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 171,
+    "mn": 0.2104,
+    "mx": 1.9582
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 9.58,
+   "ms": 2780,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 24,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2750,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "testbed-operator-athletic",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.2104,
+    "mx": 3.9913
+   },
+   "before": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.2105,
+    "mx": 4.3033
+   },
+   "after": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.2104,
+    "mx": 2.7978
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 171,
+    "mn": 0.2104,
+    "mx": 2.7978
+   },
+   "maxCorrectionMm": 4.54,
+   "maxCorrectionMmV1": 9.58,
+   "ms": 2854,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 124,
+     "maxMm": 4.54,
+     "ms": 28,
+     "activeVertices": 124,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 2822,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "testbed-operator-athletic",
+   "pose": "sit",
+   "regionWorse": [],
+   "ref": {
+    "f": 11,
+    "n": 306,
+    "mn": 0.151,
+    "mx": 7.4835
+   },
+   "before": {
+    "f": 11,
+    "n": 314,
+    "mn": 0.2104,
+    "mx": 8.2194
+   },
+   "after": {
+    "f": 5,
+    "n": 275,
+    "mn": 0.2104,
+    "mx": 4.0901
+   },
+   "afterV1": {
+    "f": 8,
+    "n": 177,
+    "mn": 0.2104,
+    "mx": 4.1039
+   },
+   "maxCorrectionMm": 24.05,
+   "maxCorrectionMmV1": 23.71,
+   "ms": 2859,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 424,
+     "maxMm": 23.48,
+     "ms": 33,
+     "activeVertices": 424,
+     "violations": 0,
+     "worstLogExcess": 1.3322676295501878e-15
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 126,
+     "maxMm": 6.54,
+     "ms": 2821,
+     "pairsBefore": 40,
+     "pairsAfter": 8,
+     "pairsByIteration": [
+      40,
+      22,
+      10,
+      8,
+      8,
+      8,
+      8,
+      8
+     ],
+     "guarded": 28,
+     "held": 0,
+     "newFolds": 4
+    }
+   ]
+  },
+  {
+   "id": "testbed-operator-athletic",
+   "pose": "reach",
+   "regionWorse": [],
+   "ref": {
+    "f": 1,
+    "n": 220,
+    "mn": 0.151,
+    "mx": 2.8464
+   },
+   "before": {
+    "f": 0,
+    "n": 220,
+    "mn": 0.2104,
+    "mx": 2.4856
+   },
+   "after": {
+    "f": 0,
+    "n": 220,
+    "mn": 0.2104,
+    "mx": 2.4856
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 165,
+    "mn": 0.2104,
+    "mx": 2.4856
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 7.83,
+   "ms": 3124,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 24,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3094,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "testbed-operator-athletic",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 8,
+    "n": 220,
+    "mn": 0.151,
+    "mx": 5.183
+   },
+   "before": {
+    "f": 8,
+    "n": 220,
+    "mn": 0.1919,
+    "mx": 5.081
+   },
+   "after": {
+    "f": 8,
+    "n": 220,
+    "mn": 0.1919,
+    "mx": 5.081
+   },
+   "afterV1": {
+    "f": 8,
+    "n": 165,
+    "mn": 0.1919,
+    "mx": 5.081
+   },
+   "maxCorrectionMm": 0,
+   "maxCorrectionMmV1": 7.83,
+   "ms": 3052,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 30,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 3015,
+     "pairsBefore": 0,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "testbed-security-heavy",
+   "pose": "P0",
+   "regionWorse": [],
+   "ref": {
+    "f": 24,
+    "n": 516,
+    "mn": 0.2593,
+    "mx": 3.0182
+   },
+   "before": {
+    "f": 24,
+    "n": 486,
+    "mn": 0.2594,
+    "mx": 3.0315
+   },
+   "after": {
+    "f": 22,
+    "n": 410,
+    "mn": 0.2594,
+    "mx": 3.0183
+   },
+   "afterV1": {
+    "f": 22,
+    "n": 348,
+    "mn": 0.2903,
+    "mx": 3.0121
+   },
+   "maxCorrectionMm": 7.52,
+   "maxCorrectionMmV1": 13.74,
+   "ms": 3127,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 127,
+     "maxMm": 3.46,
+     "ms": 28,
+     "activeVertices": 127,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 252,
+     "maxMm": 7.52,
+     "ms": 3094,
+     "pairsBefore": 86,
+     "pairsAfter": 10,
+     "pairsByIteration": [
+      86,
+      44,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10
+     ],
+     "guarded": 8,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "testbed-security-heavy",
+   "pose": "stand",
+   "regionWorse": [],
+   "ref": {
+    "f": 5,
+    "n": 385,
+    "mn": 0.1901,
+    "mx": 2.2081
+   },
+   "before": {
+    "f": 5,
+    "n": 315,
+    "mn": 0.1901,
+    "mx": 2.1969
+   },
+   "after": {
+    "f": 3,
+    "n": 277,
+    "mn": 0.1901,
+    "mx": 2.1969
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 171,
+    "mn": 0.1901,
+    "mx": 2.1969
+   },
+   "maxCorrectionMm": 6.76,
+   "maxCorrectionMmV1": 9.43,
+   "ms": 2931,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 50,
+     "maxMm": 0,
+     "ms": 49,
+     "activeVertices": 50,
+     "violations": 9,
+     "worstLogExcess": 8.531300730198329e-7
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 208,
+     "maxMm": 6.76,
+     "ms": 2876,
+     "pairsBefore": 48,
+     "pairsAfter": 10,
+     "pairsByIteration": [
+      48,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10
+     ],
+     "guarded": 8,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "testbed-security-heavy",
+   "pose": "walk",
+   "regionWorse": [],
+   "ref": {
+    "f": 4,
+    "n": 360,
+    "mn": 0.1901,
+    "mx": 3.9561
+   },
+   "before": {
+    "f": 4,
+    "n": 309,
+    "mn": 0.1901,
+    "mx": 4.426
+   },
+   "after": {
+    "f": 3,
+    "n": 267,
+    "mn": 0.1901,
+    "mx": 4.2047
+   },
+   "afterV1": {
+    "f": 2,
+    "n": 171,
+    "mn": 0.1901,
+    "mx": 4.4173
+   },
+   "maxCorrectionMm": 4.27,
+   "maxCorrectionMmV1": 9.43,
+   "ms": 3029,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 121,
+     "maxMm": 4.27,
+     "ms": 68,
+     "activeVertices": 121,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 159,
+     "maxMm": 1.71,
+     "ms": 2953,
+     "pairsBefore": 42,
+     "pairsAfter": 0,
+     "pairsByIteration": [
+      42,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "guarded": 0,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "testbed-security-heavy",
+   "pose": "sit",
+   "regionWorse": [],
+   "ref": {
+    "f": 17,
+    "n": 467,
+    "mn": 0.1547,
+    "mx": 8.6341
+   },
+   "before": {
+    "f": 17,
+    "n": 418,
+    "mn": 0.1348,
+    "mx": 9.8081
+   },
+   "after": {
+    "f": 15,
+    "n": 297,
+    "mn": 0.1634,
+    "mx": 6.0597
+   },
+   "afterV1": {
+    "f": 14,
+    "n": 203,
+    "mn": 0.1523,
+    "mx": 6.038
+   },
+   "maxCorrectionMm": 24.54,
+   "maxCorrectionMmV1": 23.61,
+   "ms": 3081,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 424,
+     "maxMm": 23.59,
+     "ms": 79,
+     "activeVertices": 424,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 500,
+     "maxMm": 11.94,
+     "ms": 2995,
+     "pairsBefore": 130,
+     "pairsAfter": 30,
+     "pairsByIteration": [
+      130,
+      64,
+      42,
+      30,
+      30,
+      30,
+      26,
+      30
+     ],
+     "guarded": 50,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "testbed-security-heavy",
+   "pose": "reach",
+   "regionWorse": [],
+   "ref": {
+    "f": 1,
+    "n": 280,
+    "mn": 0.1901,
+    "mx": 3.6946
+   },
+   "before": {
+    "f": 1,
+    "n": 245,
+    "mn": 0.1901,
+    "mx": 3.2553
+   },
+   "after": {
+    "f": 0,
+    "n": 226,
+    "mn": 0.1901,
+    "mx": 3.2553
+   },
+   "afterV1": {
+    "f": 0,
+    "n": 166,
+    "mn": 0.1901,
+    "mx": 3.2553
+   },
+   "maxCorrectionMm": 6.76,
+   "maxCorrectionMmV1": 7.98,
+   "ms": 2863,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 25,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 104,
+     "maxMm": 6.76,
+     "ms": 2833,
+     "pairsBefore": 25,
+     "pairsAfter": 6,
+     "pairsByIteration": [
+      25,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     "guarded": 4,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  },
+  {
+   "id": "testbed-security-heavy",
+   "pose": "overhead",
+   "regionWorse": [],
+   "ref": {
+    "f": 10,
+    "n": 279,
+    "mn": 0.1435,
+    "mx": 6.804
+   },
+   "before": {
+    "f": 9,
+    "n": 244,
+    "mn": 0.1326,
+    "mx": 6.0552
+   },
+   "after": {
+    "f": 8,
+    "n": 225,
+    "mn": 0.1326,
+    "mx": 6.0552
+   },
+   "afterV1": {
+    "f": 8,
+    "n": 165,
+    "mn": 0.1326,
+    "mx": 6.0552
+   },
+   "maxCorrectionMm": 6.76,
+   "maxCorrectionMmV1": 7.98,
+   "ms": 2667,
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0",
+     "moved": 0,
+     "maxMm": 0,
+     "ms": 27,
+     "activeVertices": 0,
+     "violations": 0,
+     "worstLogExcess": 0
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.0.0",
+     "moved": 104,
+     "maxMm": 6.76,
+     "ms": 2634,
+     "pairsBefore": 24,
+     "pairsAfter": 5,
+     "pairsByIteration": [
+      24,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+     ],
+     "guarded": 4,
+     "held": 0,
+     "newFolds": 0
+    }
+   ]
+  }
+ ]
+}

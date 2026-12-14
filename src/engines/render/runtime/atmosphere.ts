@@ -160,6 +160,7 @@ export function lightCone(length: number, radius: number, color: string, opacity
   });
   const m = new THREE.Mesh(geo, mat);
   m.renderOrder = 5;
+  m.userData.exportNote = 'haze light cone (fake volumetric; other backends use their fog volume)';
   return m;
 }
 

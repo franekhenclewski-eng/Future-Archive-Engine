@@ -11,9 +11,10 @@ import os from 'node:os';
 import { Logger } from '../core/logger.js';
 import { outDir, paths, projectDir } from '../core/paths.js';
 import { buildTimeline } from '../core/timeline.js';
-import { QUALITY, type QualityName } from '../engines/render/index.js';
+import { QUALITY, QUALITY_ORDER, isQualityName, type QualityName } from '../engines/render/index.js';
 import { validateSpec, renderScript } from '../engines/story/index.js';
 import { addReview, approve, filmStates, fileSha256, loadRecord, loadSpec, scriptHash } from '../pipeline/production.js';
+import { listDrafts } from '../pipeline/draft-history.js';
 import { runPipeline, STAGES, type StageName } from '../pipeline/runner.js';
 import { parseArgs } from './args.js';
 import { claimNext, completeJob, enqueue, readQueue } from '../pipeline/queue.js';
@@ -27,7 +28,7 @@ const operator = () => process.env.FAE_OPERATOR ?? os.userInfo().username ?? 'op
 
 function qualityOpt(): QualityName {
   const q = (opt('quality') ?? 'final') as QualityName;
-  if (!QUALITY[q]) throw new Error(`unknown quality "${q}" (${Object.keys(QUALITY).join(', ')})`);
+  if (!isQualityName(q)) throw new Error(`unknown quality "${q}" (${QUALITY_ORDER.join(', ')})`);
   return q;
 }
 
@@ -36,7 +37,7 @@ const HELP = `Future Archive Engine
 Usage: npm run fae -- <command> [options]
 
 Story
-  new <id> --topic "<topic>" [--archive N] [--seed N] [--structure S] [--world W] [--title T] [--legacy]
+  new <id> --topic "<topic>" [--archive N] [--seed N] [--structure S] [--world W] [--title T] [--legacy] [--defaults=all|none|A,B,…]
                                                         generate concepts + a draft spec (rule-based story engine v2;
                                                         --legacy = the original station-anomaly template)
   structures                                            list the narrative structures and story worlds
@@ -49,7 +50,7 @@ Story
   approve <id> script|film                              record a manual approval (bound to content hash)
 
 Production
-  produce <id> [--quality final|preview|draft] [--workers N] [--force[=S01,S02]] [--stop-after <stage>] [--narration P]
+  produce <id> [--quality final|high|preview|draft] [--workers N] [--force[=S01,S02]] [--stop-after <stage>] [--narration P]
                                                         run the whole pipeline (resumable, cached). final needs an approved
                                                         script; draft/preview run unapproved scripts, labelled UNAPPROVED.
                                                         --narration flite = explicit scratch voice (never allowed for final)
@@ -72,9 +73,10 @@ Models (free, local, CPU)
 Engines & configuration
   engines                                               engine/integration versions, contracts, dependencies and the
                                                         compatibility check (exit 1 if the set is inconsistent)
-  characters [list|export|check]                        character library: list identities (with hashes and which
+  characters [list|export|measure|check]               character library: list identities (with hashes and which
                                                         backends can draw them); export/check the generated identity
-                                                        file the Blender builder reads
+                                                        file the Blender builder reads; measure = neutral-pose
+                                                        reference measurements from the identity assets (Blender)
   estimate <id> [--quality q] [--device cpu|gpu]       render time and disk per shot before rendering, each number
           [--cycles]                                    marked measured (this shot / benchmark) or theoretical
   hardware                                              Cycles backend: find Blender, list CPU/GPU render devices and
@@ -149,7 +151,44 @@ async function main() {
       if (sub === 'export') {
         fs.writeFileSync(file, cinematicIdentitiesJson());
         console.log(`wrote ${IDENTITIES_FILE}`);
+      } else if (sub === 'measure') {
+        // neutral-pose reference measurements of every cinematic identity, from its identity asset (Blender builds
+        // missing ones, one at a time); written to the committed measurements file
+        const { MEASUREMENTS_FILE, MeasurementsFile } = await import('../pipeline/reference-measurements.js');
+        const { loadRenderConfig } = await import('../core/config.js');
+        const { ensureIdentityAsset, findBlender, identityAsset, identityAssetReady } = await import('../engines/cycles/index.js');
+        const { Logger } = await import('../core/logger.js');
+        const log = new Logger('characters');
+        const out: Record<string, unknown> = {};
+        let pose = '';
+        for (const d of Object.values(characters).filter((c) => c.cinematic)) {
+          let a = identityAsset(d);
+          if (!identityAssetReady(a)) {
+            const blender = findBlender(loadRenderConfig()).install;
+            if (!blender) throw new Error(`${d.id}: identity asset ${a.name} not built and Blender not found (FAE_BLENDER)`);
+            a = await ensureIdentityAsset(d, blender.path, log);
+          }
+          const doc = JSON.parse(fs.readFileSync(a.measurements, 'utf8'));
+          if (doc.identityHash !== identityHash(d)) throw new Error(`${a.measurements}: identity hash ${doc.identityHash}, expected ${identityHash(d)}`);
+          pose = doc.referencePose;
+          out[d.id] = { identityHash: doc.identityHash, asset: a.name, blender: doc.blender, metres: doc.measurements };
+          console.log(`${d.id.padEnd(16)} shoulder ${doc.measurements.shoulderHeight} m  reach ${doc.measurements.reach} m  (${a.name})`);
+        }
+        const file = MeasurementsFile.parse({
+          $comment: 'GENERATED by `npm run fae -- characters measure` from the identity assets (identity_asset.py, reference pose P0). Do not edit.',
+          schema: 1,
+          pose,
+          characters: out,
+        });
+        fs.writeFileSync(path.join(process.cwd(), MEASUREMENTS_FILE), JSON.stringify(file, null, 2) + '\n');
+        console.log(`wrote ${MEASUREMENTS_FILE}`);
       } else if (sub === 'check') {
+        const { staleMeasurements, MEASUREMENTS_FILE } = await import('../pipeline/reference-measurements.js');
+        const stale = staleMeasurements();
+        if (stale.length) {
+          console.log(`${MEASUREMENTS_FILE} is out of date (${stale.join('; ')}): run \`npm run fae -- characters measure\``);
+          process.exitCode = 1;
+        }
         const ok = fs.existsSync(file) && fs.readFileSync(file, 'utf8') === cinematicIdentitiesJson();
         console.log(ok ? `${IDENTITIES_FILE} is up to date` : `${IDENTITIES_FILE} is out of date: run \`npm run fae -- characters export\``);
         if (!ok) process.exitCode = 1;
@@ -238,6 +277,11 @@ async function main() {
       const r = flag('legacy') ? generateProject(base) : (await import('../engines/story/index.js')).generateStory({ ...base, structure: opt('structure'), world: opt('world'), title: opt('title') });
       const dir = projectDir(id);
       if (fs.existsSync(path.join(dir, 'project.json')) && !flag('overwrite')) throw new Error(`${dir}/project.json exists (use --overwrite)`);
+      // new-production defaults (decision D1): each option on its own, written into the spec, recorded in spec.defaults
+      const { applyProductionDefaults, parseDefaultsSelection } = await import('../core/production-defaults.js');
+      const defaults = applyProductionDefaults(r.spec, parseDefaultsSelection(opt('defaults')));
+      for (const a of defaults.applied)
+        console.log(`default ${a.option}@${a.version}: ${a.changes.length ? a.changes.map((c) => `${c.field} = ${JSON.stringify(c.value)}`).join('; ') : `nothing written (${a.skipped})`}`);
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify(r.spec, null, 2) + '\n');
       fs.writeFileSync(path.join(dir, 'concepts.md'), r.conceptsMarkdown);
@@ -405,8 +449,8 @@ async function main() {
       const spec = loadSpec(id);
       const { exposurePreview } = await import('../pipeline/exposure.js');
       const shot = opt('shot');
-      const q = (opt('quality') ?? 'draft') as 'draft' | 'preview' | 'final';
-      if (q === 'final') throw new Error('exposure previews run at draft or preview quality; final quality is for approved films');
+      const q = (opt('quality') ?? 'draft') as QualityName;
+      if (q !== 'draft' && q !== 'preview') throw new Error('exposure previews run at draft or preview quality; final quality is for approved films');
       const r = await exposurePreview(spec, { shots: shot ? shot.split(',') : undefined, quality: q, log: new Logger('exposure', { minLevel: 'warn' }) });
       for (const x of r.shots) {
         const subj = x.subject ? `  subject contrast ${x.subject.contrast} highlight ${x.subject.highlight}${x.subject.readable ? ' reads' : ' does NOT read'}` : '';
@@ -470,7 +514,10 @@ async function main() {
         for (const [q, shots] of Object.entries(st.shots as Record<string, Record<string, { msPerFrame: number; errors: number }>>))
           console.log(`rendered (${q}): ${Object.keys(shots).sort().join(' ')}`);
       }
-      for (const run of rec.history.slice(-5)) console.log(`  ${run.runId} ${run.quality.padEnd(7)} ${run.status.padEnd(17)} qc=${run.qc ?? '-'} ${run.output?.file ?? ''} ${run.error ?? ''}`);
+      for (const run of rec.history.slice(-5))
+        console.log(`  ${run.runId} ${run.quality.padEnd(7)} ${run.status.padEnd(17)} qc=${run.qc ?? '-'} ${run.output?.archived ?? run.output?.file ?? ''} ${run.error ?? ''}`);
+      const drafts = listDrafts(id);
+      if (drafts.length) console.log(`draft history (${drafts.length} kept in this container): ${drafts.map((d) => `${d.quality}/${d.runId} ${d.sha256.slice(0, 8)}`).join(', ')}`);
       const last = rec.history.at(-1);
       if (last?.timing) {
         const r = last.timing.render;

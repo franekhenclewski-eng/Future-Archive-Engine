@@ -17,9 +17,11 @@ This script rebuilds that scene in Blender:
 and writes FRAMES_DIR/f0000.png … plus REPORT.json (device, timings, identity hashes, contact errors, warnings).
 Coordinates: the contract is Y-up (Three.js); Blender is Z-up: (x, y, z) → (x, -z, y), the same mapping glTF uses.
 """
+import importlib
 import json
 import math
 import os
+import resource
 import sys
 import time
 
@@ -29,10 +31,13 @@ from mathutils import Quaternion, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import acting  # noqa: E402
+import grip  # noqa: E402
 import builder  # noqa: E402
 import hardware  # noqa: E402
 import locomotion  # noqa: E402
+import materials  # noqa: E402
 import pose  # noqa: E402
+import secondary  # noqa: E402
 
 CONTRACT_MAJOR = 1
 # Light units. Three.js (r155+, physically based mode) names its units candela / lux / nits, but its shaders use the
@@ -51,7 +56,11 @@ GAIN = {'point': 1.0, 'spot': 1.0, 'directional': 1.0, 'rect': 1.0, 'hemisphere'
 FOG_MATCH_DISTANCE = 6.0
 
 WARN = []
+# The shot's look (contract 1.2.0 `look`, src/core/look): view transform, shadow policy, ambient scale, volume and
+# shutter. Empty = the 1.1.0 behaviour (AgX Medium High Contrast, every light shadowing).
+LOOK = {}
 REACH_WARNED = set()
+POINT_LOG = []  # (index-to-target error in degrees, arm extension) at full pointing weight
 
 
 def warn(msg):
@@ -111,17 +120,34 @@ def light_energy(ls):
     return 0.0
 
 
+FALLOFF = {'lights': 0, 'mismatched': []}
+
+
+def note_falloff(ls):
+    """Cycles' lamps fall off as 1/d² without range: list the point/spot lights the contract draws otherwise."""
+    if ls['type'] not in ('point', 'spot'):
+        return
+    FALLOFF['lights'] += 1
+    decay = ls.get('decay', 2)
+    if abs(decay - 2) > 1e-6 or ls.get('distance', 0) > 0:
+        FALLOFF['mismatched'].append({'id': ls['id'], 'decay': decay, 'distance': ls.get('distance', 0)})
+
+
 def make_light(ls):
     t = ls['type']
     kind = {'point': 'POINT', 'spot': 'SPOT', 'directional': 'SUN', 'rect': 'AREA'}[t]
     data = bpy.data.lights.new(ls['id'], kind)
-    data.use_shadow = True
+    # shadow policy: 'cast-shadow' follows the Three.js flag (same shadowing lights in both renderers)
+    data.use_shadow = bool(ls['castShadow']) if LOOK.get('shadowPolicy') == 'cast-shadow' else True
+    radius = ls.get('radius', 0.05)  # source radius of look rig lights (contract 1.2.0), else the 1.1.0 default
     if kind == 'POINT':
-        data.shadow_soft_size = 0.05
+        data.shadow_soft_size = radius
+    if kind == 'SUN' and 'radius' in ls:
+        data.angle = min(0.2, ls['radius'])
     if kind == 'SPOT':
         data.spot_size = min(math.pi, 2 * ls.get('angle', 0.5))
         data.spot_blend = min(1.0, ls.get('penumbra', 0.2))
-        data.shadow_soft_size = 0.05
+        data.shadow_soft_size = radius
     if kind == 'AREA':
         data.shape = 'RECTANGLE'
         data.size = ls.get('width', 1)
@@ -138,6 +164,7 @@ def apply_lights(samples):
         for ls in s['lights']:
             if ls['type'] != 'hemisphere' and ls['id'] not in objs:
                 objs[ls['id']] = make_light(ls)
+                note_falloff(ls)
     for s in samples:
         fr = s['frame'] + 1
         present = {ls['id']: ls for ls in s['lights']}
@@ -170,8 +197,12 @@ def apply_world(samples):
         if hemi:
             sky = sum((Vector(h['color']) * h['intensity'] for h in hemi), Vector((0, 0, 0)))
             ground = sum((Vector(h.get('groundColor', h['color'])) * h['intensity'] for h in hemi), Vector((0, 0, 0)))
-            amb = (sky + ground) * 0.5 / math.pi * GAIN['hemisphere']
+            amb = (sky + ground) * 0.5 / math.pi * GAIN['hemisphere'] * LOOK.get('ambientScale', 1.0)
             col = amb
+            strength = 1.0
+        if s.get('ambientProbe'):
+            # the Three.js environment probe's diffuse term (contract 1.1.0): uniform world radiance, added
+            col = col * strength + Vector(s['ambientProbe']) * LOOK.get('ambientScale', 1.0)
             strength = 1.0
         bg.inputs['Color'].default_value = (*col, 1)
         bg.inputs['Strength'].default_value = strength
@@ -200,8 +231,9 @@ def apply_fog(samples, set_objs, profile):
     nt = m.node_tree
     nt.nodes.remove(nt.nodes['Principled BSDF'])
     vol = nt.nodes.new('ShaderNodeVolumePrincipled')
-    vol.inputs['Density'].default_value = dens * dens * FOG_MATCH_DISTANCE
-    vol.inputs['Anisotropy'].default_value = 0.45
+    atm = LOOK.get('atmosphere') or {}
+    vol.inputs['Density'].default_value = dens * dens * FOG_MATCH_DISTANCE * atm.get('densityScale', 1.0)
+    vol.inputs['Anisotropy'].default_value = atm.get('anisotropy', 0.45)
     vol.inputs['Color'].default_value = (*[min(1.0, 0.6 + c) for c in samples[0]['background']], 1)
     nt.links.new(vol.outputs['Volume'], nt.nodes['Material Output'].inputs['Volume'])
     box.data.materials.append(m)
@@ -284,20 +316,44 @@ def act(rig, c, t, contact_log):
             look_yaw += 35 * math.sin(2 * math.pi * (t - a['start']) / 3.2) * w
         elif kind in ('point', 'press', 'reach', 'type') and tgt is not None:
             arm = (kind, a, tgt, w)
+    looking = any(a['type'] in ('look', 'look-around') and acting.window(t, a['start'], a.get('end') or a['start'] + 3.0, 0.35) > 0
+                  for a in c['actions'])
+    if arm is not None and arm[0] in ('press', 'type', 'reach') and not looking:
+        # the eyes follow the hand to the key, as the Three.js rig's gaze does (character.ts want(target))
+        y, p = look_angles(rig, arm[2] + Vector((0, 0, 0.1)))
+        look_yaw += y * arm[3]
+        look_pitch += p * arm[3]
     acting.idle2(rig, t, look_yaw=look_yaw, look_pitch=look_pitch)
+    if c.get('_grip'):
+        pose.apply_grip(rig, c['_grip'])  # the holding hand keeps exactly its solved grip
+    if c.get('_arm'):
+        pose.apply_grip(rig, c['_arm'])  # reading grip: the arm keeps its solved posture
+    seated = c.get('_seated')
+    sitting = False
+    if seated is not None:
+        # a state, not a transition (as in Three.js): seated inside [start, end), the root keyed every frame
+        legs, seat, a = seated
+        sitting = t >= a['start'] and (a.get('end') is None or t < a['end'])
+        if sitting:
+            acting.sit(rig, legs, (seat.x, seat.y), c['_floor_z'])
+        else:
+            rig.location = c['_stand_loc']
+        rig.keyframe_insert('location', frame=round(t * c['_fps']) + 1)
     if arm is None:
         return
     kind, a, tgt, w = arm
+    # reach lean, as the Three.js rig does (posture.ts reachLean): towards a target beyond comfortable reach
+    base = c['_stand_loc'] if seated is not None else rig.location
+    lean = w * acting.reach_lean(math.hypot(tgt.x - base.x, tgt.y - base.y), c['height'])
+    acting.lean_torso(rig, lean, seated=sitting)
     s = side_of(rig, tgt)
+    if c.get('_grip') and s == 'L':
+        s = 'R'  # the left hand holds the tablet: the free hand acts
     k = 1 if s == 'L' else -1
     if kind == 'point':
-        sh = acting.shoulder_world(rig, s)
-        reach_pt = sh + (tgt - sh).normalized() * acting.arm_length(rig, s) * 0.93
-        rest_pt = rig.matrix_world @ rig.pose.bones[f'lowerarm02.{s}'].tail
-        side = rig.matrix_world.to_3x3() @ Vector((k, -0.35, 0)).normalized()
-        path = rest_pt.lerp(reach_pt, w) + side * 0.28 * math.sin(math.pi * w)
-        acting.arm_ik(rig, s, path, (0.35 * k, 0.15, -0.45), 'TmpPoint')
-        acting.point_hand(rig, s, w)
+        ext = acting.point_at(rig, s, tgt, w)
+        if w > 0.99:
+            POINT_LOG.append((acting.pointing_error_deg(rig, s, tgt), ext))
         return
     goal = tgt.copy()
     pressed = False
@@ -317,10 +373,12 @@ def act(rig, c, t, contact_log):
     # wrist start: 10 cm back towards the body and 10 cm up, in the character's frame (the rig faces -Y locally), so
     # it holds for any heading; contact() then moves it until the fingertip is on the goal
     wrist = goal + rig.matrix_world.to_3x3().normalized() @ Vector((-0.02 * k, 0.1, 0)) + Vector((0, 0, 0.1))
-    reach = (goal - acting.shoulder_world(rig, s)).length
     bones = rig.data.bones
     hand = (bones[f'finger2-3.{s}'].tail_local - bones[f'lowerarm02.{s}'].tail_local).length  # wrist → index tip, rest pose
     limit = acting.arm_length(rig, s) + hand
+    # a key low in front is out of reach from an upright torso: bend until the shoulder is within reach
+    acting.lean_to_reach(rig, s, goal, limit, seated=sitting)
+    reach = (goal - acting.shoulder_world(rig, s)).length
     if reach > limit and f"{c['cast']}:{kind}" not in REACH_WARNED:
         REACH_WARNED.add(f"{c['cast']}:{kind}")
         warn(f"{c['cast']}: {kind} target is {reach:.2f} m from the shoulder, the arm reaches {limit:.2f} m — out of reach by {100 * (reach - limit):.0f} cm")
@@ -338,13 +396,21 @@ def act(rig, c, t, contact_log):
 def build_character(c, fps, n_frames, floor_y, contact_log):
     rec = {'height': c['height'], 'identityHash': c['identityHash'], 'cinematic': c['cinematic']}
     try:
+        if c['cinematic'].get('generated'):
+            raise LookupError  # a generated body is not in identities.json by design
         lib = builder.load(c['characterId'])
         if lib['identityHash'] != c['identityHash']:
             warn(f"{c['cast']}: identity {c['characterId']} hash {c['identityHash']} differs from identities.json "
                  f"({lib['identityHash']}): run `npm run fae -- characters export`")
     except KeyError:
         warn(f"{c['cast']}: {c['characterId']} missing from identities.json (built from the contract record)")
+    except LookupError:
+        print(f"FAE_GENERATED_BODY {c['cast']} {c['cinematic']['generated']['spec']} {c['cinematic']['generated']['requestHash']}", flush=True)
     rig, suit, _ = builder.build(c['characterId'], name=c['cast'], record=rec)
+    if os.environ.get('FAE_CYCLES_SPEC_MATERIALS') == '1':
+        # parity check only: draw the character with exactly the shared material specification (what Three.js gets)
+        worn = [o for o in bpy.data.objects if o.parent == rig or o.find_armature() == rig]
+        print(f"FAE_SPEC_MATERIALS {c['cast']} slots={materials.spec_materials(worn)}", flush=True)
     tr = c['track']
     p0 = zup(tr[0]['position'])
     rig.rotation_mode = 'XYZ'
@@ -353,8 +419,16 @@ def build_character(c, fps, n_frames, floor_y, contact_log):
     acting.ground_all(rig)
     rig.location.z += p0.z
     carry = c['holding'] == 'tablet'
-    if carry:
-        acting.tablet_prop(rig, 'L')
+    if carry and c.get('grip') == 'read':
+        # the reading grip (character/interaction.ts): arm and hand solved once, re-applied on every frame
+        _board, c['_grip'], c['_arm'], gaps = grip.read_tablet(rig, 'L')
+        print(f"FAE_GRIP {c['cast']} read " + ' '.join(f'{k}={v}' for k, v in gaps.items()), flush=True)
+        c['_grip_gaps'] = gaps
+    elif carry:
+        # grip first: the board is placed from the posed hand and the hand keeps that grip on every frame
+        _board, c['_grip'], gaps = acting.hold_tablet(rig, 'L')
+        print(f"FAE_GRIP {c['cast']} " + ' '.join(f'{k}={v}' for k, v in gaps.items()), flush=True)
+        c['_grip_gaps'] = gaps
     walks = [a for a in c['actions'] if a['type'] == 'walk' and a.get('path')]
     if walks:
         a = walks[0]
@@ -363,13 +437,23 @@ def build_character(c, fps, n_frames, floor_y, contact_log):
         dist = track_distance(tr)
         speed = max(1e-3, max(s['speed'] for s in tr))
         seed = int(c['identityHash'][:6], 16)
-        gait = locomotion.Gait(speed=speed, seed=seed, prop_arm='L' if carry else None,
+        gait = locomotion.Gait(speed=speed, seed=seed, prop_arm='L' if carry else None, prop_grip=c.get('_grip'), prop_pose=c.get('_arm'),
                                drive=[(s['frame'] / fps, d) for s, d in zip(tr, dist)])
         _, m = locomotion.animate(rig, path, gait, frames_fps=fps, ground_z=p0.z, n_frames=n_frames)
         others = [x['type'] for x in c['actions'] if x['type'] not in ('walk', 'idle')]
         if others:
             warn(f"{c['cast']}: {', '.join(others)} during a walk shot not performed (walk only)")
         return rig, {'walk': {k: round(v, 2) for k, v in m.items() if isinstance(v, (int, float))}}
+    sits = [a for a in c['actions'] if a['type'] == 'sit' and a.get('target')]
+    if sits:
+        a = sits[0]
+        seat = zup(a['target'])
+        legs = acting.seated_legs(*acting.leg_chain(rig, p0.z), seat.z - p0.z, c['height'])
+        if legs['problem']:
+            warn(f"{c['cast']}: {legs['problem']}")
+        c['_seated'], c['_floor_z'], c['_stand_loc'], c['_fps'] = (legs, seat, a), p0.z, rig.location.copy(), fps
+        print(f"FAE_SIT {c['cast']} seat={seat.z - p0.z:.3f} hipY={legs['hipY']:.3f} pitch={math.degrees(legs['thighPitch']):.1f} "
+              f"tilt={math.degrees(legs['shinTilt']):.1f} foot={legs['footForward']:.3f}", flush=True)
     rig.keyframe_insert('location', frame=1)
     rig.keyframe_insert('rotation_euler', frame=1)
     for f in range(n_frames):
@@ -406,16 +490,86 @@ def configure(contract, profile):
     cy.volume_step_rate = profile['volumeStepRate']
     cy.sample_clamp_indirect = 4.0
     cy.seed = contract['seed'] % 2147483647
+    # a new noise pattern every frame (Blender's animated seed); off unless a profile asks for it (docs/TEMPORAL_QUALITY.md)
+    cy.use_animated_seed = bool(profile.get('animatedSeed', False))
     sc.render.use_persistent_data = profile['persistentData']
-    sc.render.use_motion_blur = profile['motionBlur']
-    sc.view_settings.view_transform = 'AgX'
-    sc.view_settings.look = 'AgX - Medium High Contrast'
+    shutter = LOOK.get('shutter', 0)
+    sc.render.use_motion_blur = profile['motionBlur'] or shutter > 0
+    if shutter > 0:
+        sc.render.motion_blur_shutter = shutter
+    view = LOOK.get('view', 'legacy')
+    if view == 'neutral':
+        sc.view_settings.view_transform = 'Khronos PBR Neutral'
+        sc.view_settings.look = 'None'
+    else:
+        sc.view_settings.view_transform = 'AgX'
+        sc.view_settings.look = 'AgX - Medium High Contrast' if view == 'legacy' else 'None'
+    # Three.js ACES Filmic pre-scales by 1/0.6; its AgX and Neutral curves do not
+    prescale = ACES_PRESCALE if view == 'legacy' else 1.0
     for s in contract['samples']:
-        sc.view_settings.exposure = math.log2(max(s['exposure'], 1e-3) / ACES_PRESCALE)
+        sc.view_settings.exposure = math.log2(max(s['exposure'], 1e-3) / prescale)
         sc.view_settings.keyframe_insert('exposure', frame=s['frame'] + 1)
     sc.render.image_settings.file_format = 'PNG'
     sc.render.image_settings.color_mode = 'RGB'
+    bloom = (contract.get('post') or {}).get('bloom')
+    if bloom and bloom['strength'] > 0:
+        apply_bloom(sc, bloom)
     return w, h
+
+
+def _set(node, name, value):
+    """Glare settings are node inputs from Blender 4.5 on, node properties before."""
+    if name in node.inputs:
+        node.inputs[name].default_value = value
+        return True
+    attr = name.lower().replace(' ', '_')
+    if hasattr(node, attr):
+        setattr(node, attr, value)
+        return True
+    return False
+
+
+def _compositor(sc):
+    """The scene's compositor: (node tree, render layers node, the input that receives the final image).
+    Blender 4.x: the scene's own node tree with a Composite node. Blender 5.0 removed both: the compositor is a node
+    group assigned to the scene, and its Group Output receives the image (docs/BLENDER_ENVIRONMENT.md)."""
+    if hasattr(sc, 'node_tree'):
+        sc.use_nodes = True
+        nt = sc.node_tree
+        rl = next((n for n in nt.nodes if n.type == 'R_LAYERS'), None) or nt.nodes.new('CompositorNodeRLayers')
+        comp = next((n for n in nt.nodes if n.type == 'COMPOSITE'), None) or nt.nodes.new('CompositorNodeComposite')
+        return nt, rl, comp.inputs['Image']
+    nt = sc.compositing_node_group
+    if nt is None:
+        nt = bpy.data.node_groups.new('fae_compositor', 'CompositorNodeTree')
+        sc.compositing_node_group = nt
+    if 'Image' not in nt.interface.items_tree:
+        nt.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
+    rl = next((n for n in nt.nodes if n.type == 'R_LAYERS'), None) or nt.nodes.new('CompositorNodeRLayers')
+    out = next((n for n in nt.nodes if n.type == 'GROUP_OUTPUT'), None) or nt.nodes.new('NodeGroupOutput')
+    return nt, rl, out.inputs['Image']
+
+
+def apply_bloom(sc, bloom):
+    """The shared grade's bloom (contract.post.bloom, from the Three.js UnrealBloomPass settings): highlights above
+    `threshold` in scene-linear radiance (before the view transform and exposure, as in the Three.js composer)
+    are blurred and added. Blender's Bloom glare is the nearest equivalent; strength and size are mapped directly
+    (radius 0..1 -> size 0..1 of the image) and calibrated by the parity sheets, not derived."""
+    nt, rl, out = _compositor(sc)
+    g = nt.nodes.new('CompositorNodeGlare')
+    if hasattr(g, 'glare_type'):
+        g.glare_type = 'BLOOM'
+        if hasattr(g, 'quality'):
+            g.quality = 'HIGH'
+    else:  # Blender 5.0: type and quality are menu inputs of the node
+        g.inputs['Type'].default_value = 'Bloom'
+        g.inputs['Quality'].default_value = 'High'
+    _set(g, 'Threshold', bloom['threshold'])
+    _set(g, 'Strength', bloom['strength']) or _set(g, 'Mix', bloom['strength'] * 2 - 1)
+    _set(g, 'Size', bloom['radius']) or _set(g, 'Size', max(1, min(9, round(bloom['radius'] * 9))))
+    nt.links.new(rl.outputs['Image'], g.inputs['Image'])
+    nt.links.new(g.outputs['Image'], out)
+    print(f'FAE_BLOOM threshold={bloom["threshold"]} strength={bloom["strength"]} radius={bloom["radius"]}', flush=True)
 
 
 def resolve_device(device):
@@ -445,16 +599,33 @@ def main():
         t[0] = now
 
     reset()
+    LOOK.clear()
+    LOOK.update(contract.get('look') or {})
     profile = contract['profile']['spec']
     samples = contract['samples']
     n = contract['frames']
     # Characters first: baking their acting evaluates the depsgraph once per frame, which is several times slower
     # once the set (hundreds of meshes) and the keyed lights are in the scene. Nothing in the build reads the set.
     identities, contact_log, motion, body = {}, [], {}, {}
+    # parity only (src/cli/parity.ts): loaded by name, so the production cache key, which follows this file's static
+    # imports (cyclesSourceHash), does not depend on it; a production render never sets FAE_PARITY_PASSES
+    parity, passes = None, None
+    if os.environ.get('FAE_PARITY_PASSES'):
+        parity = importlib.import_module('parity')
+        passes = parity.parse(os.environ['FAE_PARITY_PASSES'])
+        if only is None or len(only) != 1:
+            raise SystemExit('FAE_PARITY_PASSES needs exactly one frame to render')
+    rigs, build_cache = {}, {}
     for c in contract['characters']:
         rig, metrics = build_character(c, contract['fps'], n, 0.0, contact_log)
+        build_cache[c['cast']] = dict(builder.LAST)
         identities[c['cast']] = rig['fae_identity_hash']
         motion[c['cast']] = metrics
+        if c.get('_grip_gaps'):
+            metrics['grip'] = c['_grip_gaps']
+        # secondary motion: belt pouches swing from the measured acceleration of the keyed animation
+        metrics['secondaryPeakDeg'] = secondary.swing(secondary.hinge_parts(rig), n, contract['fps'])
+        rigs[c['cast']] = rig
         b = rig.data.bones
         body[c['cast']] = {  # rest-pose proportions, for the validator's reach estimate (src/engines/character)
             'height': c['height'],
@@ -464,10 +635,15 @@ def main():
         }
         lap(f"character:{c['cast']}")
     set_objs = import_set(os.path.join(os.path.dirname(contract_file), contract['environment']['setFile']))
+    notes = contract['environment'].get('exportNotes') or {}
+    for n in notes.get('skipped', []):
+        warn(f'set export left out: {n}')
+    for n in notes.get('substituted', []):
+        warn(f'set export substituted: {n}')
     lap('set')
     apply_lights(samples)
     apply_world(samples)
-    apply_fog(samples, set_objs, profile)
+    fog = apply_fog(samples, set_objs, profile)
     apply_camera(samples)
     lap('lightsCamera')
     device = resolve_device(contract['device'])
@@ -477,13 +653,23 @@ def main():
     os.makedirs(frames_dir, exist_ok=True)
     sc = bpy.context.scene
     times = []
-    for f in (only if only is not None else range(n)):
+
+    def render_to(path):
         t1 = time.time()
-        sc.frame_set(f + 1)
-        sc.render.filepath = os.path.join(frames_dir, f'f{f:04d}.png')
+        sc.render.filepath = path
         bpy.ops.render.render(write_still=True)
-        times.append(round(time.time() - t1, 2))
-        print(f'FAE_FRAME {f} {times[-1]:.2f}s', flush=True)
+        return round(time.time() - t1, 2)
+
+    parity_report = None
+    if parity is not None:
+        sample = next((x for x in contract['samples'] if x['frame'] == only[0]), None)
+        parity_report = parity.run(passes, rigs, fog, frames_dir, only[0], render_to, sample)
+        times = [v['seconds'] for v in parity_report['passes'].values()]
+    else:
+        for f in (only if only is not None else range(n)):
+            sc.frame_set(f + 1)
+            times.append(render_to(os.path.join(frames_dir, f'f{f:04d}.png')))
+            print(f'FAE_FRAME {f} {times[-1]:.2f}s', flush=True)
     report = {
         'device': device,
         'blender': bpy.app.version_string,
@@ -492,11 +678,19 @@ def main():
         'height': h,
         'buildSeconds': round(build_s, 1),
         'buildStages': stages,
+        'buildCache': build_cache,
+        # contract 1.4.0: point/spot lights whose Three.js falloff Cycles does not reproduce (falloff.ts)
+        'falloff': {'lights': FALLOFF['lights'], 'mismatched': len(FALLOFF['mismatched']), 'examples': FALLOFF['mismatched'][:6]},
         'frameSeconds': times,
         'identities': identities,
         'contactMaxMm': round(max(contact_log) * 1000, 1) if contact_log else None,
+        'pointing': {'maxErrorDeg': round(max(e for e, _ in POINT_LOG), 1), 'maxArmExtension': round(max(x for _, x in POINT_LOG), 3)} if POINT_LOG else None,
         'motion': motion,
         'body': body,
+        'parity': parity_report,
+        'poseSource': (parity_report or {}).get('poseSource'),
+        # peak resident memory of this Blender process (Linux reports KiB)
+        'peakRssMb': round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024),
         'warnings': WARN,
     }
     with open(report_file, 'w') as f:

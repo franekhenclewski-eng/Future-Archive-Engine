@@ -1,0 +1,108 @@
+# Generated bodies in productions (`cast[].body`)
+
+This was approved by the owner on 2026-12-06 (Stage 2 Part II). The owner also approved "any production using a
+generated body". The protected productions ARCHIVE 001–003 never use one: the validator refuses it.
+
+A cast member can name a character spec. The body generated from that spec then replaces the library character's
+MakeHuman macro body in the cinematic build:
+
+```json
+"cast": [
+  { "id": "operator", "character": "operator-ops11", "role": "Operator",
+    "body": "config/characters/testbed/testbed-operator-athletic.json" }
+]
+```
+
+The field is optional and has no default. Without it, nothing changes: the same definitions, identity hashes, cache
+keys and identity assets as before (`tests/cast-body.test.ts`).
+
+## What the field does and does not change
+
+| | With `body` |
+|---|---|
+| Body shape, proportions, segment lengths | from the generated body (C1-checked against its spec) |
+| Rig | the generator's rig: the same MakeHuman default skeleton and bone names, fitted to the generated body; shoulder weights smoothed as in DEFORMATION.md |
+| Costume (sealed suit, helmet, gloves, modules) | unchanged: `costume.dress` dresses the generated body as it dresses the macro body |
+| Height | the character's `height`; the spec's stature must match within 5 mm (`GENERATED_HEIGHT_TOLERANCE`), or the validator refuses it, because locomotion and framing use the character's height |
+| Face, eyes, teeth | not used: the sealed suit's hood and visor cover the face, so `body.blend` holds only the rig and body |
+| Three.js | draws the body only through the shared identity model (`threejs.cinematicIdentities` / `FAE_CINEMATIC_IDENTITIES=1`); otherwise it draws the procedural character, and the validator warns about this |
+| Characters without a cinematic build | refused: only the cinematic builder uses a generated body |
+
+## How it flows
+
+1. **Validation**: `castBodyIssues` in `src/engines/character/cast.ts`, called by the story validator. It refuses:
+   - a body in a protected production;
+   - a spec that cannot be read or parsed;
+   - a stature mismatch;
+   - a character without a cinematic build.
+2. **The drawn character**: `castCharacter(spec, castId)` returns the library definition with
+   `cinematic.generated = { spec, requestHash, generator, blend }`. The definition is a copy; the library is never
+   modified. The request hash is computed from the spec alone, so this step needs no Blender. Equal requests build
+   equal geometry, as checked by `character generate --repeat`. Every consumer that turns a cast member into a drawn
+   character uses this function:
+   - the Cycles contract (`resolveCharacters`, `cyclesBlockers`);
+   - the shot cache key (`visualShotKey`);
+   - the identity models.
+3. **Generation**: `ensureGeneratedBodies` in `src/pipeline/generated-bodies.ts` runs before the render stage and
+   before identity models are built.
+   - It generates any missing body into `output/_characters/<id>/<requestHash>/`, the same place `character
+     generate` writes to, so a body reviewed there is the one the film uses.
+   - It **refuses a body that fails C1 or C4**.
+   - It reports a C10 failure but does not refuse it, because C10 is judged relative to the base asset
+     (DEFORMATION.md).
+4. **Blender**: `builder._fresh` sees `cinematic.generated`. It appends the rig and body from `body.blend` (written by
+   `body_gen.py` in the bind pose), names them as `mh.build` would, checks that the body is skinned to the rig, and
+   then dresses them. Both the build cache key and the identity hash include the record, and the record carries the
+   request hash.
+5. **Identity assets**: an asset with a generated body is named `<character>-gen-<request8>-<identityHash>-<sourceHash>`.
+   This keeps it apart from the library character's asset. The superseded-asset pruning now matches the base name
+   exactly (`staleIdentityAssets`). Before, a prefix test would have taken `operator-ops11-gen-…` for a stale asset of
+   `operator-ops11` and deleted it. The record goes to `identity_asset.py` as a file, because a generated body is not
+   in `identities.json`.
+
+## Blender versions
+
+`body.blend` is written by the generation role (Blender 5.0.1) and appended by the production role. Both were
+tested:
+
+- with production on 4.5.17 (before the re-baseline): the identity assets of both testbed bodies were built by
+  4.5.17 from the 5.0.1 files, with no warnings in the log, so an older Blender reads them;
+- with production on 5.0.1 (after the re-baseline, [../BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md)): the
+  testbed was rendered again (below).
+
+The assets' measurements differ from the library assets as the specs ask: for example, operator forearm 0.2846 m
+against 0.2767 m.
+
+`bodyMeshHeight` in the identity asset is the height of the rest mesh. For a generated body that is the generator's
+bind pose (1.778 m for the 1.79 m operator: the legs are not quite straight in the bind pose). The stature C1
+judges, 1.7893 m, is measured in P0 with straight legs.
+
+## Testbed
+
+`testbeds/testbed-generated-body` copies `testbed-material-parity`: the same lab, light and camera, with three cast
+members:
+
+- the researcher keeps the library body;
+- the operator uses `config/characters/testbed/testbed-operator-athletic.json` (1.79 m, age 30, athletic, long arms,
+  broad shoulders);
+- the security officer uses `config/characters/testbed/testbed-security-heavy.json` (1.84 m, age 32, heavy, short legs).
+
+Both bodies pass C1 and C4 and fail C10 (relative). The first versions, aged 34 and 48, failed C4: the operator had
+2 new eyelash pairs, and the security officer had compressed seat edges (0.42). The production would have refused
+them. The ages were lowered rather than the gates.
+
+Render (look-dev stills, both renderers):
+
+```bash
+npx tsx src/cli/lookdev-cycles.ts testbed-generated-body preview S01:1 S02:1 S03:1
+```
+
+The results and the comparison with the library bodies are in BENCHMARK_BODIES.md ("Generated bodies in a production").
+
+After the production re-baseline the testbed was rendered again on 5.0.1 (run `20261206-213654`, the same three
+stills). Both identity assets were rebuilt by 5.0.1, because the source hash includes the production Blender. The
+superseded 4.5.17 assets of the two generated variants were pruned, and the library characters' assets were left
+alone. The builder printed `FAE_GENERATED_BODY` for both cast members. The log has no warning beyond the expected
+ones: C10 reported for both bodies, and the set's haze cone left out of the Cycles export as before. In the stills,
+Cycles and the Three.js shared model draw the generated bodies. Three.js without the shared model draws the
+procedural character, as the validator warns.

@@ -9,8 +9,12 @@ Three separate states — never mix them up when reporting:
 
 1. **Technical QC**: PASS / WARN / FAIL — the worst check result.
 2. **Production readiness**: `blocked` when any check FAILs or a *blocking* WARN remains (scratch or placeholder
-   narration, narration not verified by ASR, a close/reaction shot with no visible face, dead air in the mix).
-   Otherwise `ready-for-review`.
+   narration, narration not verified by ASR, a close/reaction shot with no visible face, dead air in the mix, a
+   shot-QC **hard failure** such as a blank or frozen frame). Otherwise `ready-for-review`. Shot-QC anomalies and
+   artistic findings never block; they are listed for you to review (docs/SHOT_QC.md, decision D2).
+   A shot may declare an intended effect in `shot.qc.intentional[]` (effect, reason, `checks`, optional `at` and
+   `region`): matching findings become `intentional`, still listed and still for review. Hard failures are never
+   reclassified. Declare only what the shot really intends — never to silence a real problem (decision D6).
 3. **Approval**: only a human records it (`npm run fae -- approve <id> film`). It is refused when QC failed or
    the file changed since QC. Never approve a film or a script yourself, and never describe `ready-for-review`
    as accepted.
@@ -49,6 +53,41 @@ QC runs as the `qc` stage of `produce`. Results: `output/<id>/qc/report.md` (+ `
 
 Cached shots are verified before reuse (frame count, size, checksum); a corrupted intermediate is re-rendered
 automatically and logged as `cached shot is unusable`.
+
+## Cross-renderer parity (cinematic identities)
+
+`npx tsx src/cli/parity.ts testbed-material-parity preview` renders the same frame in Three.js and Cycles, raw
+(no bloom or grade), and compares three pairs: **material** (same renderer, procedural vs shared-model suit),
+**renderer** (shared model, Three.js vs Cycles) and **total**. Silhouettes come from frame minus a *shadow plate*
+(the character casts shadows but is invisible to the camera, both backends), so the contact shadow is not counted
+as body. **One authoritative pose:** the Three.js model's bone matrices at the frame are saved (`pose.json`) and
+every Cycles pass draws exactly that pose (`FAE_POSE_FILE`, `cycles/blender/pose_source.py`), so renderer and
+material pairs measure rendering only; a fourth pair **pose** (Cycles with Blender's own acting vs the shared pose)
+reports how far the two animation systems differ — diagnostic, not a pass/fail criterion. `--own-pose` restores the
+old behaviour. Limits are `PARITY_LIMITS` in `src/engines/qc/parity.ts` (recorded in every report). Never widen a
+limit to make a run pass — find which pair fails and why (sheets and `report.json` under
+`output/<id>/parity/<run>/`). A parity PASS is technical evidence, not creative approval.
+
+**Silhouettes from mattes.** Each renderer also draws an object-ID matte: the character white, opaque set black
+(occluders), see-through set surfaces not drawn. The IoU is measured on the mattes (`method: 'matte'`). The
+plate-minus-frame mask is kept as a diagnosis: `segmentation` (the mask lost dark pixels, the mattes agree),
+`geometry` (the mattes differ) or `shading` (luminance or colour). All Cycles passes of a shot run in one Blender
+process (doc 09 §9.2.5).
+
+**Lighting causes.** `--lighting` adds controlled experiments on the shared pose and the spec materials:
+`shadows` (Cycles casts shadows only from lights with `castShadow`, as Three.js does), `direct` (no bounces),
+`noemit` (emissive set surfaces do not light the character) and `neutral` (Khronos PBR Neutral view in both
+renderers, no grade). The report adds a table of the luminance and colour ratios per experiment against the
+baseline. These are diagnostics only: none of them changes production rendering (doc 09 §9.2.6).
+
+## Brightness and colour between renderers (looks)
+
+`npx tsx src/cli/lookref.ts <id> preview [--lights=S01,S03]` renders each shot in both renderers with and without
+its look and reports per region (characters from the object-ID matte, the set, reflective objects, directly lit and
+shadowed areas): luminance and exposure in stops, p05/p99, clipped fraction, saturation, mean colour (ΔE*ab between
+renders) and neutral-grey cast (`src/engines/qc/color-metrics.ts`, docs/COLOR_MANAGEMENT.md). `--lights` adds per
+light group renders (key, fill, rim, set, ambient) and their Cycles/Three.js ratio. Read the frames too: the numbers
+say how much, the frames say why.
 
 ## Look at the film yourself
 

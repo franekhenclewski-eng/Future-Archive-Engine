@@ -1,0 +1,27 @@
+{
+  "schema": "0.1.0",
+  "id": "testbed-character-storyboard",
+  "purpose": "Storyboard-level dev test of the selected generated character (e2e-01, dressed, appearance from its e2e run) in a plain room: eight vertical frames, two with a held tablet, both renderers. A technical test, not a film of the series: no narration, no delivery.",
+  "character": { "run": "config/characters/e2e/runs/e2e-01.json" },
+  "set": { "floor": "floor-epoxy@1.0.0", "wall": "paint-wall@1.0.0" },
+  "render": { "width": 432, "height": 768, "samples": 32 },
+  "frames": [
+    { "id": "F01", "beat": "wide: the subject stands in the empty room", "pose": "present", "framing": "full", "azimuth": 25, "elevation": 4, "lens": 35 },
+    { "id": "F02", "beat": "medium: walking toward camera left", "pose": "walk", "framing": "medium", "azimuth": -35, "elevation": 2, "lens": 50 },
+    { "id": "F03", "beat": "wide: seated at a desk", "pose": "sit", "props": ["seat", "desk"], "framing": "full", "azimuth": 40, "elevation": 8, "lens": 35 },
+    { "id": "F04", "beat": "wide: reaches for a control on the wall panel", "pose": "reach", "props": ["desk"], "framing": "full", "azimuth": -60, "elevation": 4, "lens": 35 },
+    { "id": "F05", "beat": "close-up: three-quarter face", "pose": "present", "framing": "close", "azimuth": 30, "elevation": 2, "lens": 85 },
+    { "id": "F06", "beat": "wide, from behind: walking away", "pose": "walk", "framing": "full", "azimuth": 165, "elevation": 5, "lens": 35 },
+    {
+      "id": "F07",
+      "beat": "wide: stands with a tablet in the right hand, at the side (object interaction: carry grip)",
+      "pose": "stand",
+      "hold": "tablet-carry",
+      "framing": "full",
+      "azimuth": 30,
+      "elevation": 4,
+      "lens": 35
+    },
+    { "id": "F08", "beat": "medium: reads the tablet (object interaction: read grip)", "pose": "stand", "hold": "tablet-read", "framing": "medium", "azimuth": -30, "elevation": 12, "lens": 50 }
+  ]
+}

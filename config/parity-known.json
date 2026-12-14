@@ -1,0 +1,104 @@
+{
+  "about": "Known, explained cross-renderer parity gaps (src/engines/qc/parity-verdict.ts). A failure listed here is reported as 'known' while it stays within its recorded value (+ drift); the limits (PARITY_LIMITS) are unchanged. Remove an entry when parity reports it 'resolved'.",
+  "gaps": [
+    {
+      "project": "testbed-hybrid-control",
+      "quality": "preview",
+      "shot": "S02",
+      "pair": "total",
+      "metric": "luminanceRatio",
+      "value": 1.281,
+      "run": "20261206-064000",
+      "cause": "Three.js shadows only the key light and adds unoccluded hemisphere/probe ambient; Cycles shadows every light and occludes world light",
+      "doc": "docs/character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting"
+    },
+    {
+      "project": "testbed-hybrid-control",
+      "quality": "preview",
+      "shot": "S02",
+      "pair": "total",
+      "metric": "headLuminanceRatio",
+      "value": 2.17,
+      "run": "20261206-064000",
+      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe)",
+      "doc": "docs/character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting"
+    },
+    {
+      "project": "testbed-hybrid-control",
+      "quality": "preview",
+      "shot": "S03",
+      "pair": "total",
+      "metric": "luminanceRatio",
+      "value": 1.451,
+      "run": "20261206-064000",
+      "cause": "Cycles shadows 7 of the 8 ceiling spots that Three.js lets through (only the key casts shadows in Three.js)",
+      "doc": "docs/character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting"
+    },
+    {
+      "project": "testbed-hybrid-control",
+      "quality": "preview",
+      "shot": "S02",
+      "pair": "renderer",
+      "metric": "luminanceRatio",
+      "value": 1.436,
+      "run": "20261206-064000",
+      "cause": "shadow policy (Three.js shadows only the key) and unoccluded Three.js ambient; the specification materials are the same on both sides",
+      "doc": "docs/character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting"
+    },
+    {
+      "project": "testbed-hybrid-control",
+      "quality": "preview",
+      "shot": "S02",
+      "pair": "renderer",
+      "metric": "headLuminanceRatio",
+      "value": 2.078,
+      "run": "20261206-064000",
+      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe)",
+      "doc": "docs/character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting"
+    },
+    {
+      "project": "testbed-hybrid-control",
+      "quality": "preview",
+      "shot": "S03",
+      "pair": "renderer",
+      "metric": "luminanceRatio",
+      "value": 1.591,
+      "run": "20261206-064000",
+      "cause": "Cycles shadows 7 of the 8 ceiling spots that Three.js lets through",
+      "doc": "docs/character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting"
+    },
+    {
+      "project": "testbed-material-parity",
+      "quality": "preview",
+      "shot": "S01",
+      "pair": "renderer",
+      "metric": "luminanceRatio",
+      "value": 1.321,
+      "run": "20261205-050159",
+      "cause": "the light-grey researcher suit is brighter in Three.js; shadow policy and ambient (\u00a79.2.6), not the view transform",
+      "doc": "docs/character-visual/09-shared-identity-models.md#923-known-remaining-differences-not-fixed"
+    },
+    {
+      "project": "testbed-hybrid-control",
+      "quality": "preview",
+      "shot": "S01",
+      "pair": "total",
+      "metric": "luminanceRatio",
+      "value": 1.961,
+      "run": "20261206-165007",
+      "cause": "the seated figures' backs face away from the set lights and are lit mostly by unoccluded Three.js ambient (hemisphere + probe); without it the pair is 1.10 (parity --lighting, noambient)",
+      "doc": "docs/character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting"
+    },
+    {
+      "project": "testbed-hybrid-control",
+      "quality": "preview",
+      "shot": "S01",
+      "pair": "renderer",
+      "metric": "luminanceRatio",
+      "value": 2.112,
+      "run": "20261206-165007",
+      "cause": "the seated figures' backs face away from the set lights and are lit mostly by unoccluded Three.js ambient (hemisphere + probe); without it the pair is 1.10 (parity --lighting, noambient)",
+      "doc": "docs/character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting"
+    }
+  ]
+}

@@ -13,7 +13,7 @@ import time
 import traceback
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -388,12 +388,375 @@ def test_identity_records_v2():
     return ', '.join(f'{v}:{k}' for k, v in hashes.items())
 
 
+@test
+def test_material_spec():
+    """Every procedural material records the shared specification (materials._flat) that the identity asset exports
+    and Three.js draws: version, family, linear base colour, roughness, metallic; glass visors carry transmission."""
+    fresh()
+    ms = {'fabric': materials.fabric('f', (0.5, 0.4, 0.3)), 'rubber': materials.rubber('r', (0.1, 0.1, 0.1)),
+          'painted': materials.painted('p', (0.6, 0.6, 0.6)), 'metal': materials.metal('m', (0.6, 0.6, 0.6)),
+          'visor:gold': materials.visor('vg', 'gold'), 'visor:tinted': materials.visor('vt', 'tinted'),
+          'emissive': materials.emissive('e', (0, 1, 1), 3), 'paint-mark': materials.paint_mark('pm', (0.8, 0.1, 0.1)),
+          'plain': materials.plain('pl', (0.2, 0.2, 0.2))}
+    for fam, m in ms.items():
+        sp = materials.spec_of(m)
+        assert sp is not None, f'{m.name} has no fae_spec'
+        assert sp['version'] == materials.MATERIAL_SPEC_VERSION, sp
+        assert sp['family'] == fam, (fam, sp['family'])
+        assert len(sp['baseColor']) == 3 and all(0 <= c <= 1 for c in sp['baseColor']), sp
+        assert 0 <= sp['roughness'] <= 1 and 0 <= sp['metallic'] <= 1, sp
+        assert 0 < sp.get('albedoScale', 1.0) <= 1, sp
+    assert materials.spec_of(ms['fabric'])['baseColor'] == [0.5, 0.4, 0.3]
+    assert materials.spec_of(ms['metal'])['metallic'] == 1.0
+    assert materials.spec_of(ms['visor:tinted'])['transmission'] > 0.5, 'tinted visor must be see-through in every renderer'
+    assert materials.spec_of(ms['visor:gold']).get('transmission', 0) == 0, 'gold visor is opaque'
+    assert materials.spec_of(ms['emissive'])['emissiveStrength'] == 3 and materials.spec_of(ms['emissive'])['emissive'] == [0, 1, 1]
+    assert materials.spec_of(ms['fabric'])['emissiveStrength'] == 0
+    return f'{len(ms)} families'
+
+
+@test
+def test_identity_reference_pose():
+    """P0 (identity_asset.reference_pose) is the Three.js rig's rest pose: arms straight down, palms facing the
+    thighs, thumbs along the palm, legs straight, feet on the floor. Measurements from it are neutral-pose values."""
+    import acting
+    import builder
+    import identity_asset
+    fresh()
+    rec = builder.load('operator-ops11')
+    rig, _suit, _parts = builder.build('operator-ops11')
+    body = bpy.data.objects['operator-ops11']
+    identity_asset.reference_pose(rig)
+    acting.ground_all(rig)
+    bpy.context.view_layer.update()
+    w = identity_asset._w
+    for s in 'LR':
+        sh, el, wr = w(rig, f'upperarm01.{s}'), w(rig, f'lowerarm01.{s}'), w(rig, f'lowerarm02.{s}', 'tail')
+        tip = w(rig, f'finger2-3.{s}', 'tail')
+        for a, b, what in ((sh, el, 'upper arm'), (el, wr, 'forearm'), (wr, tip, 'hand')):
+            d = (b - a).normalized()
+            assert d.z < -0.99, f'{s} {what} not straight down: {tuple(round(x, 3) for x in d)}'
+        across = identity_asset._palm_across(rig, s)
+        assert abs(math.atan2(across.x, -across.y)) < math.radians(3), f'{s} palm not facing the thigh'
+        th = (w(rig, f'finger1-3.{s}', 'tail') - w(rig, f'finger1-1.{s}')).normalized()
+        assert th.z < -0.9, f'{s} thumb not along the palm: {tuple(round(x, 3) for x in th)}'
+        hip, an = w(rig, f'upperleg01.{s}'), w(rig, f'lowerleg02.{s}', 'tail')
+        assert (an - hip).normalized().z < -0.99, f'{s} leg not straight'
+    # the same P0 for a rig turned in its scene (armature space; it was measured in world space, wrong when turned)
+    p0 = {pb.name: pb.matrix.copy() for pb in rig.pose.bones}
+    saved = rig.matrix_world.copy()
+    rig.matrix_world = Matrix.Rotation(math.pi, 4, 'Z') @ saved
+    identity_asset.reference_pose(rig)
+    bpy.context.view_layer.update()
+    turned_deg = max(math.degrees((p0[pb.name].to_quaternion().rotation_difference(pb.matrix.to_quaternion())).angle) for pb in rig.pose.bones)
+    turned_mm = max((p0[pb.name].translation - pb.matrix.translation).length for pb in rig.pose.bones) * 1000
+    assert turned_deg < 0.5 and turned_mm < 1, f'P0 depends on the rig turn: {turned_deg:.1f} deg, {turned_mm:.1f} mm'
+    rig.matrix_world = saved
+    identity_asset.reference_pose(rig)
+    acting.ground_all(rig)
+    bpy.context.view_layer.update()
+    m = identity_asset.measure(rig, body, rec)
+    H = m['height']
+    assert abs(m['bodyMeshHeight'] - H) < 0.03, (m['bodyMeshHeight'], H)
+    assert 0.78 < m['shoulderHeight'] / H < 0.86, m['shoulderHeight'] / H
+    assert 0.38 < m['reach'] / H < 0.46, m['reach'] / H
+    assert 0.40 < m['hipHeight'] / H < 0.60, m['hipHeight'] / H
+    assert m['eyeHeight'] is not None and 0.9 < m['eyeHeight'] / H < 0.97, m['eyeHeight']
+    return f"H {H}, shoulder {m['shoulderHeight']}, reach {m['reach']}, hip {m['hipHeight']}, eye {m['eyeHeight']}"
+
+
+@test
+def test_seated_legs():
+    """acting.seated_legs is the same geometry as posture.ts seatedLegs (golden values in tests/posture.test.ts), and
+    acting.sit really seats a rig: hips over the seat at hipY, feet on the floor, knees in front of the hips."""
+    import acting
+    import builder
+    chain = (0.9764, 0.4171, 0.4475, 0.1107)
+    golden = [(0.51, 0.5959, 0.0906, 0.0, 0.4154, False), (0.65, 0.7359, 0.4402, 0.0, 0.3773, False),
+              (0.2, 0.2859, -0.35, 0.7797, 0.7064, False), (0.8, 0.8859, 0.6, 0.0, 0.3442, True)]
+    for seat, hip_y, pitch, tilt, foot, problem in golden:
+        r = acting.seated_legs(*chain, seat, 1.79)
+        for k, want in (('hipY', hip_y), ('thighPitch', pitch), ('shinTilt', tilt), ('footForward', foot)):
+            assert abs(r[k] - want) < 1e-4, (seat, k, r[k], want)
+        assert (r['problem'] is not None) == problem, (seat, r['problem'])
+    fresh()
+    rig, _suit, _parts = builder.build('operator-ops11')
+    acting.idle2(rig, 0.0)
+    acting.ground_all(rig)
+    own = acting.leg_chain(rig, 0.0)
+    legs = acting.seated_legs(*own, 0.51, 1.79)
+    acting.sit(rig, legs, (0.0, 0.0), 0.0)
+    w = lambda n, e='head': rig.matrix_world @ getattr(rig.pose.bones[n], e)
+    fwd = rig.matrix_world.to_3x3() @ Vector((0, -1, 0))
+    for s in 'LR':
+        hip, knee, ankle = w(f'upperleg01.{s}'), w(f'lowerleg01.{s}'), w(f'lowerleg02.{s}', 'tail')
+        assert abs(hip.z - legs['hipY']) < 0.02, (s, hip.z, legs['hipY'])
+        assert abs(ankle.z - own[3]) < 0.04, (s, 'ankle off the floor', ankle.z)
+        assert (knee - hip).dot(fwd) > 0.3, (s, 'knee not in front of the hip')
+    hips = (w('upperleg01.L') + w('upperleg01.R')) / 2
+    assert hips.xy.length < 0.01, tuple(hips)
+    return f"hipY {legs['hipY']:.3f}, pitch {math.degrees(legs['thighPitch']):.1f} deg, foot {legs['footForward']:.3f} m"
+
+
+
+@test
+def test_tablet_grip():
+    """Grip first: the tablet is placed from the posed hand. Every finger pad of 2-5 is on the back face (none through
+    it, the closest touching), the thumb tip is on the front face and no thumb joint passes through the board; the
+    grip re-applied on another frame gives the same hand-to-board geometry."""
+    import acting
+    import builder
+    fresh()
+    rig, _suit, _parts = builder.build('operator-ops11')
+    acting.stand(rig)
+    acting.ground_all(rig)
+    pose.arms_down(rig, 'L', out=0.15, back=0.0, flex=14)
+    board, grip, gaps = acting.hold_tablet(rig, 'L')
+    fingers = [gaps[f'finger{i}'] for i in range(2, 6)]
+    assert min(fingers) >= -0.0005, f'a finger pad is inside the board: {gaps}'
+    assert min(fingers) < 0.001, f'no finger touches the board: {gaps}'
+    assert max(fingers) < 0.012, f'a finger floats more than 12 mm off the board: {gaps}'
+    assert abs(gaps['thumb']) < 0.004, f'thumb tip not on the front face: {gaps}'
+    assert gaps['thumbInside'] >= -0.001, f'thumb passes through the board: {gaps}'
+    # replay on a different arm pose: the board follows the hand, the grip is identical
+    bpy.context.view_layer.update()
+    rel0 = rig.pose.bones['metacarpal3.L'].matrix.inverted() @ (rig.matrix_world.inverted() @ board.matrix_world)
+    pose.reset(rig)
+    pose.arms_down(rig, 'L', out=0.3, back=0.2, flex=40)
+    acting.apply_grip(rig, grip)
+    bpy.context.view_layer.update()
+    rel1 = rig.pose.bones['metacarpal3.L'].matrix.inverted() @ (rig.matrix_world.inverted() @ board.matrix_world)
+    drift = (rel1.translation - rel0.translation).length
+    assert drift < 1e-4, f'board moved relative to the hand by {drift * 1000:.2f} mm'
+    return 'gaps mm ' + ', '.join(f'{k} {v * 1000:.1f}' for k, v in gaps.items() if not k.startswith('flex'))
+
+
+@test
+def test_pointing_reads():
+    """A point at a target 2 m away: the index finger lies within 12 degrees of the line to the target and the arm
+    is not locked straight (shoulder-to-wrist below 0.97 of the arm's length)."""
+    import acting
+    import builder
+    fresh()
+    rig, _suit, _parts = builder.build('operator-ops11')
+    acting.stand(rig)
+    acting.ground_all(rig)
+    bpy.context.view_layer.update()
+    errs = []
+    for tgt in (Vector((1.2, -1.6, 1.4)), Vector((0.4, -2.0, 0.9)), Vector((1.8, -0.8, 2.0))):
+        pose.reset(rig)
+        acting.stand(rig)
+        ext = acting.point_at(rig, 'L', tgt, 1.0)
+        err = acting.pointing_error_deg(rig, 'L', tgt)
+        errs.append((round(err, 1), round(ext, 3)))
+        for c in rig.pose.bones['lowerarm02.L'].constraints:
+            rig.pose.bones['lowerarm02.L'].constraints.remove(c)
+    assert all(e < 12 for e, _ in errs), f'index finger off the line to the target (deg, extension): {errs}'
+    assert all(x < 0.97 for _, x in errs), f'arm locked straight (deg, extension): {errs}'
+    return 'error deg / arm extension: ' + ', '.join(f'{e} / {x}' for e, x in errs)
+
+
+@test
+def test_secondary_motion_deterministic():
+    """Belt pouches swing from the measured acceleration of a walk: subtle (peak within MAX_DEG, above zero) and
+    exactly the same on a second build of the same animation."""
+    import acting
+    import builder
+    import locomotion
+    import secondary
+    peaks = []
+    for _ in range(2):
+        fresh()
+        rig, _suit, _parts = builder.build('security-sec02')
+        acting.stand(rig)
+        acting.ground_all(rig)
+        path = locomotion.Path([(0.0, 0.0), (0.0, -3.0)])
+        locomotion.animate(rig, path, locomotion.Gait(speed=1.1, seed=7), frames_fps=30, ground_z=0.0, n_frames=90)
+        hinges = secondary.hinge_parts(rig)
+        assert hinges, 'no belt pouches found on security-sec02'
+        peaks.append(secondary.swing(hinges, 90, 30))
+    assert peaks[0] == peaks[1], f'not deterministic: {peaks}'
+    vals = list(peaks[0].values())
+    assert all(0.05 < v < secondary.MAX_DEG for v in vals), f'swing peaks (deg) {peaks[0]}: zero or clamped'
+    return 'peak deg ' + ', '.join(f'{v}' for v in vals)
+
+@test
+def test_reach_lean():
+    """acting.reach_lean has posture.ts reachLean's golden values; lean_torso brings the shoulders forward and down
+    as the shared model in posture.ts says (effective pitch about the hip 0.75 x lean standing, TORSO_PITCH_PER_LEAN;
+    Three.js measured 0.108 m at full lean), the feet stay put."""
+    import acting
+    import builder
+    for d, want in ((0.5, 0.0), (0.9, 0.105975), (1.0, 0.177484), (1.3, 0.32)):
+        assert abs(acting.reach_lean(d, 1.79) - want) < 1e-6, (d, acting.reach_lean(d, 1.79), want)
+    fresh()
+    rig, _suit, _parts = builder.build('operator-ops11')
+    acting.stand(rig)
+    acting.ground_all(rig)
+    bpy.context.view_layer.update()
+    w = lambda n, e='head': rig.matrix_world @ getattr(rig.pose.bones[n], e)
+    sh0, ank0, hip = w('upperarm01.L'), w('lowerleg02.L', 'tail'), w('upperleg01.L')
+    acting.lean_torso(rig, 0.32)
+    bpy.context.view_layer.update()
+    sh1, ank1 = w('upperarm01.L'), w('lowerleg02.L', 'tail')
+    fwd = rig.matrix_world.to_3x3() @ Vector((0, -1, 0))
+    moved = (sh1 - sh0).dot(fwd)
+    span = sh0.z - hip.z
+    expect = span * math.sin(0.75 * 0.32)  # posture.ts TORSO_PITCH_PER_LEAN.standing
+    assert (ank1 - ank0).length < 0.005, f'feet moved {(ank1 - ank0).length * 1000:.1f} mm'
+    assert sh1.z < sh0.z, 'shoulder did not come down'
+    assert abs(moved - expect) < 0.02, f'shoulder forward {moved:.3f} m, expected about {expect:.3f} m'
+    return f'shoulder forward {moved:.3f} m (model {expect:.3f}), down {sh0.z - sh1.z:.3f} m'
+
+
+@test
+def test_press_reaches_low_key():
+    """A standing press on a desk key 0.38 m in front at 0.815 m (testbed-hybrid-control S03, operator): the
+    fingertip lands on the key (within 5 mm) because the torso bends until the shoulder is within reach, and the
+    head turns down towards the key as the Three.js rig's gaze does. Regression: the arm alone fell 75 mm short."""
+    import acting
+    import builder
+    import render_contract as rc
+    fresh()
+    rig, _suit, _parts = builder.build('operator-ops11')
+    acting.stand(rig)
+    acting.ground_all(rig)
+    bpy.context.view_layer.update()
+    fwd = rig.matrix_world.to_3x3() @ Vector((0, -1, 0))
+    goal = rig.matrix_world.translation + fwd * 0.38
+    goal.z = 0.815
+    three = [goal.x, goal.z, -goal.y]  # contract coordinates (Y-up)
+    c = {'cast': 'operator', 'height': 1.79, 'actions': [{'type': 'press', 'start': 0.4, 'target': three}]}
+    head0 = (rig.matrix_world @ rig.pose.bones['head'].tail).copy()
+    log = []
+    rc.act(rig, c, 0.9, log)  # the press moment (start + 0.5 s), full weight
+    bpy.context.view_layer.update()
+    ev = rig.evaluated_get(bpy.context.evaluated_depsgraph_get()).pose.bones
+    head1 = rig.matrix_world @ ev['head'].tail
+    assert log, 'no contact measured at full weight'
+    assert log[-1] < 0.005, f'fingertip {log[-1] * 1000:.1f} mm from the key'
+    assert head1.z < head0.z - 0.02, f'head did not come down towards the key ({(head0.z - head1.z) * 1000:.0f} mm)'
+    return f'fingertip-to-key {log[-1] * 1000:.1f} mm, head down {(head0.z - head1.z) * 1000:.0f} mm'
+
+
+@test
+def test_parity_passes_restore():
+    """cycles/blender/parity.py: a plate, a matte and each lighting experiment (shadows, direct, noemit, neutral)
+    rendered between two frames leave the scene as it was (the second frame is pixel-identical to the first; each
+    experiment changes its frame), and the matte classifies like the Three.js matte: character white (a
+    see-through visor included), an opaque box in front black, a glass pane in front not drawn, background black."""
+    import builder
+    import parity
+    from bpy_extras.object_utils import world_to_camera_view
+    fresh()
+    rig, _suit, _parts = builder.build('operator-ops11')
+    sc = bpy.context.scene
+    sc.world = bpy.data.worlds.new('W')
+    cam = bpy.data.objects.new('Cam', bpy.data.cameras.new('Cam'))
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    cam.location = (0, -5, 1.0)
+    cam.rotation_euler = (math.radians(90), 0, 0)
+    cam.data.lens = 40
+
+    def mat(name, **inputs):
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        b = m.node_tree.nodes['Principled BSDF']
+        for k, v in inputs.items():
+            b.inputs[k].default_value = v
+        return m
+    bpy.context.view_layer.update()
+    chest = rig.matrix_world @ rig.pose.bones['spine03'].head
+    shin = rig.matrix_world @ rig.pose.bones['lowerleg02.L'].head
+    bpy.ops.mesh.primitive_cube_add(size=0.35, location=(0, -1.0, shin.z))  # hides the shins
+    box = bpy.context.active_object
+    box.data.materials.append(mat('box', **{'Base Color': (0.8, 0.2, 0.2, 1)}))
+    bpy.ops.mesh.primitive_plane_add(size=0.3, location=(0, -1.0, chest.z), rotation=(math.radians(90), 0, 0))  # glass over the chest
+    glass = bpy.context.active_object
+    glass.data.materials.append(mat('glass', **{'Transmission Weight': 1.0, 'Roughness': 0.0}))
+    light = bpy.data.objects.new('L', bpy.data.lights.new('L', 'POINT'))
+    light.data.energy = 800
+    light.location = (1.5, -3, 3)
+    sc.collection.objects.link(light)
+    sc.render.engine = 'CYCLES'
+    sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 60, 100, 100
+    sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.seed = 8, False, 7
+    sc.view_settings.view_transform = 'AgX'
+    sc.render.image_settings.file_format, sc.render.image_settings.color_mode = 'PNG', 'RGB'
+    tmp = tempfile.mkdtemp()
+
+    def render(name):
+        path = os.path.join(tmp, name + '.png')
+        sc.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        img = bpy.data.images.load(path)
+        px = list(img.pixels)
+        bpy.data.images.remove(img)
+        return px
+
+    # an emissive panel beside the character (a screen) and a keyed exposure, for the lighting experiments
+    bpy.ops.mesh.primitive_plane_add(size=0.6, location=(-0.7, -0.3, chest.z), rotation=(math.radians(90), 0, math.radians(-30)))
+    screen = bpy.context.active_object
+    em = bpy.data.materials.new('screen')
+    em.use_nodes = True
+    em.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (0.2, 1.0, 0.3, 1)
+    em.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 20.0
+    screen.data.materials.append(em)
+    sc.frame_set(1)
+    sc.view_settings.exposure = 0.3
+    sc.view_settings.keyframe_insert('exposure', frame=1)
+    sample = {'exposure': 1.5, 'lights': [{'id': 'L', 'castShadow': False}]}
+
+    rigs = {'operator': rig}
+    f1 = render('f1')
+    undo = parity._plate(rigs)
+    plate = render('plate')
+    undo()
+    undo, counts = parity._matte(rigs, None)
+    matte = render('matte')
+    undo()
+    lit = {}
+    for name, make in (('shadows', lambda: parity._shadows(sample)), ('direct', parity._direct), ('noemit', lambda: parity._noemit(rigs)), ('neutral', lambda: parity._neutral(sample))):
+        undo = make()
+        if name == 'shadows':
+            assert not light.data.use_shadow, 'shadows: the light Three.js does not shadow still casts shadows'
+        if name == 'noemit':
+            assert not screen.visible_diffuse, 'noemit: the screen still lights by diffuse bounce'
+        if name == 'neutral':
+            assert sc.view_settings.view_transform == 'Khronos PBR Neutral' and abs(sc.view_settings.exposure - math.log2(1.5)) < 1e-6
+        lit[name] = render(name)
+        undo()
+        assert lit[name] != f1, f'{name}: the experiment changed nothing'
+    assert light.data.use_shadow and screen.visible_diffuse and sc.view_settings.view_transform == 'AgX'
+    f2 = render('f2')
+    assert f1 == f2, f'the scene changed: max diff {max(abs(a - b) for a, b in zip(f1, f2)):.4f}'
+    assert abs(sc.view_settings.exposure - 0.3) < 1e-6, 'keyed exposure not restored'
+    assert plate != f1, 'the plate still shows the character'
+    assert counts['hidden'] == 1 and counts['occluders'] == 2, counts  # the box and the screen
+    W, H = 60, 100
+
+    def at(img, p):
+        v = world_to_camera_view(sc, cam, Vector(p))
+        x, y = min(W - 1, int(v.x * W)), min(H - 1, int(v.y * H))  # Blender images start at the bottom row
+        return img[(y * W + x) * 4]
+    head = rig.matrix_world @ rig.pose.bones['head'].tail
+    assert at(matte, head) > 0.99, 'helmet not white in the matte'
+    assert at(matte, chest) > 0.99, 'chest behind the glass pane not white (glass must not occlude)'
+    assert at(matte, (0, -1.0, shin.z)) < 0.01, 'the box in front of the shins is not black'
+    assert at(matte, (0.9, 0, 1.0)) < 0.01, 'background not black'
+    vals = set(round(v, 3) for v in matte[0::4])
+    white = sum(1 for v in matte[0::4] if v > 0.5)
+    return f'restore exact ({len(f1) // 4} px) after plate, matte and {", ".join(lit)}; matte {white} px white, values {sorted(vals)[:2]}…{sorted(vals)[-1:]}, {counts}'
+
 if __name__ == '__main__':
     only = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
     for t in (test_assets_match_manifest, test_skeleton_and_weights, test_costume_roles, test_materials_have_flat_fallback,
               test_identity_hash, test_placement_ground_contact, test_interaction_contact, test_walk_footlock_and_knees,
               test_camera_frames_character, test_renderer_smoke, test_version_compatibility, test_gloves_cover_separated_fingers,
-              test_helmet_variants, test_locomotion_planned_walk, test_locomotion_drive_partial_walk, test_identity_records_v2):
+              test_helmet_variants, test_locomotion_planned_walk, test_locomotion_drive_partial_walk, test_identity_records_v2,
+              test_material_spec, test_identity_reference_pose, test_seated_legs, test_tablet_grip, test_pointing_reads,
+              test_secondary_motion_deterministic, test_reach_lean, test_press_reaches_low_key, test_parity_passes_restore):
         if not only or t.__name__ in only:
             t()
     failed = [r for r in results if not r[1]]

@@ -1,0 +1,157 @@
+{
+  "python": "3.13.18",
+  "dt": 0.004166666666666667,
+  "engines": {
+    "pybullet": {
+      "name": "pybullet",
+      "version": "3.2.7",
+      "licence": "zlib",
+      "scenes": {
+        "freefall": {
+          "y": 5.074562500000006,
+          "vy": -9.80999999999998,
+          "errorVsAnalytic": -0.02043749999999367,
+          "errorVsSemiImplicitEuler": 6.217248937900877e-15
+        },
+        "incline": {
+          "distance": 1.3034482608149998,
+          "expected": 1.1781436183311982,
+          "relError": 0.10635769742681411
+        },
+        "bounce": {
+          "apex": 0.261257575000007,
+          "expected": 0.25,
+          "relError": 0.045030300000028056
+        },
+        "stack": {
+          "maxHorizontalDrift": 0.0032959646943689384,
+          "topDrop": 0.0012615625575815859,
+          "stands": true
+        },
+        "pendulum": {
+          "period": 2.085911925334652,
+          "expected": 2.0100533989412677,
+          "relError": 0.037739557781569566,
+          "maxJointStretch": 0.0024961237319032215,
+          "energyDriftPerKg": -0.02540905724088205
+        },
+        "ccd": {
+          "100ms-discrete": {
+            "maxX": 8.000000000000002,
+            "tunnelled": true
+          },
+          "100ms-ccd": {
+            "maxX": -0.04749999999999999,
+            "tunnelled": false
+          },
+          "1000ms-discrete": {
+            "maxX": 98.00000000000003,
+            "tunnelled": true
+          },
+          "1000ms-ccd": {
+            "maxX": -0.04750000000000032,
+            "tunnelled": false
+          }
+        },
+        "determinism": {
+          "fresh1": "ef62c00b3134e76e",
+          "fresh2": "ef62c00b3134e76e",
+          "repeatable": true,
+          "snapshotRestore": "be6dea4802777cdf",
+          "restoreMatches": false
+        },
+        "pile": {
+          "msPerStep": 14.611739000000057,
+          "realtimeFactor": 0.285158848420893,
+          "escaped": 0
+        }
+      },
+      "wallMs": 7648
+    },
+    "mujoco": {
+      "name": "mujoco",
+      "version": "4.1.0",
+      "licence": "Apache-2.0",
+      "scenes": {
+        "freefall": {
+          "y": 5.074562500000006,
+          "vy": -9.80999999999998,
+          "errorVsAnalytic": -0.02043749999999367,
+          "errorVsSemiImplicitEuler": 6.217248937900877e-15
+        },
+        "incline": {
+          "distance": 1.1825705741861539,
+          "expected": 1.1781436183311982,
+          "relError": 0.0037575689296915904,
+          "note": "MuJoCo's ground box is placed so its top face passes through the origin"
+        },
+        "bounce": {
+          "note": "MuJoCo has no restitution coefficient: bounce comes from the contact's solref (stiffness, damping) and is not a direct 0.5 setting; not measured"
+        },
+        "stack": {
+          "maxHorizontalDrift": 2.8324710498429325e-15,
+          "topDrop": 0.001618102755500006,
+          "stands": true,
+          "note": "default soft contacts (solref 0.02 1)"
+        },
+        "pendulum": {
+          "period": 2.0100393619742363,
+          "expected": 2.0100533989412677,
+          "relError": -6.983380162361996e-06,
+          "maxJointStretch": 0.0,
+          "note": "reduced coordinates: the joint cannot stretch"
+        },
+        "ccd": {
+          "100ms-discrete": {
+            "maxX": 8.000000000000002,
+            "tunnelled": true
+          },
+          "1000ms-discrete": {
+            "maxX": 98.00000000000003,
+            "tunnelled": true
+          },
+          "note": "MuJoCo has no continuous collision detection"
+        },
+        "determinism": {
+          "fresh1": "d50248a531ab05ab",
+          "fresh2": "d50248a531ab05ab",
+          "repeatable": true,
+          "snapshotRestore": "d50248a531ab05ab",
+          "restoreMatches": true
+        },
+        "pile": {
+          "msPerStep": 41.96849366249988,
+          "realtimeFactor": 0.0992808248057211,
+          "escaped": 0
+        },
+        "chain-Euler": {
+          "tipZ": 2.7655134831887076,
+          "unstable": 1,
+          "maxJointGap": 0.0,
+          "wallMs": 8
+        },
+        "chain-implicitfast": {
+          "tipZ": 2.7655134831887076,
+          "unstable": 1,
+          "maxJointGap": 0.0,
+          "wallMs": 9
+        },
+        "instabilityWarnings": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1
+        ]
+      },
+      "wallMs": 20624
+    }
+  }
+}

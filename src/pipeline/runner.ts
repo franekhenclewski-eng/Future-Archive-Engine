@@ -12,6 +12,7 @@
  * fresh browser session; transient audio/caption/compose failures are retried once.
  * Parallel workers are capped by CPU and by available memory.
  */
+import { runShotQc, shotQcCheck } from './shot-qc.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,7 +22,7 @@ import { Logger } from '../core/logger.js';
 import { outDir, projectDir } from '../core/paths.js';
 import { validateSpec, renderScript, critiqueSpec } from '../engines/story/index.js';
 import { ensureRuntimeBuilt, RuntimeSession, renderShot, type RenderShotResult } from '../engines/render/host/index.js';
-import { QUALITY, WORKER_MEMORY_MB, type QualityName } from '../engines/render/index.js';
+import { QUALITY, QUALITY_VERSIONS, WORKER_MEMORY_MB, assertDeliveryProfile, profileHash, type QualityName } from '../engines/render/index.js';
 import { hasFfmpeg, probe } from '../lib/media/ffmpeg.js';
 import { buildSoundtrack } from '../engines/audio/index.js';
 import { buildSubtitles, composeFilm } from '../engines/editing/index.js';
@@ -33,6 +34,9 @@ import { framingPreflight } from './framing.js';
 import { loadSeriesConfig } from '../core/config.js';
 import { renderShotCycles } from '../engines/cycles/index.js';
 import { backendChecks, planBackends } from './backends.js';
+import { prepareIdentityModels, shotModels } from './identity-models.js';
+import { ensureGeneratedBodies } from './generated-bodies.js';
+import { archiveDraft } from './draft-history.js';
 import { PermanentError, availableMemoryMB, engineVersion, planWorkers, verifyShotFile, visualShotKey, withRetries } from './cache.js';
 
 export const STAGES = ['validate', 'script-approval', 'runtime', 'framing', 'render', 'audio', 'captions', 'compose', 'qc', 'film-approval'] as const;
@@ -125,9 +129,17 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
   const spec = loadSpec(projectId);
   const timeline = buildTimeline(spec);
   const quality = QUALITY[opts.quality];
+  assertDeliveryProfile(opts.quality, quality);
   const state = loadState(projectId);
   const record = loadRecord(projectId);
-  const entry: HistoryEntry = { runId, startedAt: new Date().toISOString(), status: 'running', quality: opts.quality, stages: {} };
+  const entry: HistoryEntry = {
+    runId,
+    startedAt: new Date().toISOString(),
+    status: 'running',
+    quality: opts.quality,
+    profile: { version: QUALITY_VERSIONS[opts.quality], hash: profileHash(quality) },
+    stages: {},
+  };
   record.history.push(entry);
   saveRecord(record);
   const finish = async (status: HistoryEntry['status'], extra: Partial<HistoryEntry> = {}) => {
@@ -205,9 +217,17 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
     const renderStats = { rendered: [] as string[], cached: [] as string[], framesRendered: 0, seconds: 0, workers: 0, limitedBy: '' };
     const shotFiles = await stage('render', async () => {
       const backends = await planBackends(spec, opts.quality, log);
+      // generated bodies (cast[].body) before any Blender build needs them; a body the gates refused stops the run
+      if (spec.cast.some((m) => m.body)) await ensureGeneratedBodies(spec, log);
+      // shared cinematic models for Three.js shots (feature flag; off = procedural characters, unchanged keys)
+      const needModels = spec.shots.some((s) => (!opts.only || opts.only.includes(s.id)) && backends.shots[s.id].backend === 'threejs');
+      const { models } = needModels ? await prepareIdentityModels(spec, log) : { models: {} };
+      const modelsOf = (id: string) => (backends.shots[id].backend === 'threejs' ? shotModels(spec, id, models) : undefined);
       const keyOf = (id: string) => {
         const b = backends.shots[id];
-        return shotKey(spec, id, runtimeHash, opts.quality, b.backend === 'cycles' ? b.salt : undefined);
+        const m = modelsOf(id);
+        // the asset name carries the identity and builder hashes: a rebuilt model is a legitimate re-render
+        return shotKey(spec, id, runtimeHash, opts.quality, b.backend === 'cycles' ? b.salt : m ? { models: m } : undefined);
       };
       // Blender uses every core: at most one Cycles render at a time, whatever the Three.js worker count
       let blenderSlot: Promise<unknown> = Promise.resolve();
@@ -307,7 +327,7 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
                   warnings: rep.warnings,
                 };
                 r = c;
-              } else r = await renderShot({ session, spec, shot, timing, quality, outFile, log: wlog, onFrame });
+              } else r = await renderShot({ session, spec, shot, timing, quality, outFile, log: wlog, onFrame, models: modelsOf(shot.id) });
               const problem = await verifyShotFile(r.file, { frames: timing.renderFrames, width: quality.width, height: quality.height });
               if (problem) throw new Error(`rendered file failed verification: ${problem}`);
               const d = r.diagnostics;
@@ -390,6 +410,7 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
           outFile: finalFile,
           size: { width: spec.format.width, height: spec.format.height },
           encode: opts.quality === 'final' ? 'delivery' : 'review',
+          color: spec.delivery?.color,
           log,
         });
         fs.copyFileSync(path.join(dirs.edit, 'captions.srt'), finalFile.replace(/\.mp4$/, '.srt'));
@@ -404,6 +425,8 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
       const checks = await runChecks({ spec, timeline, finalFile, shotFiles, layout: subs.boxes, cueSheet, logFiles: [logFile], shotStates: qShots, critique: critiqueSpec(spec) });
       const shotErrors = spec.shots.filter((s) => (qShots[s.id]?.errors ?? 0) > 0).map((s) => s.id);
       checks.push(...backendChecks(spec, qShots));
+      // shot QC on every shot's frames: only hard failures block (decision D2, pipeline/shot-qc.ts)
+      checks.push(shotQcCheck(await runShotQc(spec, shotFiles, opts.quality)));
       if (shotErrors.length) checks.push({ id: 'shot-logs', title: 'No runtime errors while rendering shots', status: 'fail', detail: `errors during: ${shotErrors.join(', ')}` });
       else checks.push({ id: 'shot-logs', title: 'No runtime errors while rendering shots', status: 'pass', detail: `${spec.shots.length} shot render logs clean` });
       const previews = await makePreviews(finalFile, timeline, dirs.qc);
@@ -420,7 +443,27 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
 
     writeTiming(projectId, opts.quality, renderStats, state.shots[opts.quality] ?? {}, entry);
     const p = await probe(finalFile);
-    const output = { file: path.relative(process.cwd(), finalFile), sha256: fileSha256(finalFile), bytes: Number(p.format.size), duration: Number(p.format.duration) };
+    const output: NonNullable<HistoryEntry['output']> = {
+      file: path.relative(process.cwd(), finalFile),
+      sha256: fileSha256(finalFile),
+      bytes: Number(p.format.size),
+      duration: Number(p.format.duration),
+    };
+    // drafts and previews keep their own copy (draft-history.ts): the next run overwrites final/ and qc/
+    const archived = archiveDraft({
+      projectId,
+      quality: opts.quality,
+      runId,
+      sha256: output.sha256,
+      scriptHash: scriptHash(spec),
+      files: {
+        'film.mp4': finalFile,
+        'captions.srt': finalFile.replace(/\.mp4$/, '.srt'),
+        'qc-report.json': path.join(dirs.qc, 'report.json'),
+        'contact-sheet.jpg': path.join(dirs.qc, 'contact-sheet.jpg'),
+      },
+    });
+    if (archived) output.archived = path.relative(process.cwd(), archived);
     if (report.status === 'fail') {
       await finish('failed', { qc: report.status, production: report.production, output, error: 'quality control failed' });
       return { status: 'failed', finalFile, report, runId, logFile };

@@ -81,28 +81,12 @@
         "rig": {
           "type": "dolly",
           "from": {
-            "position": [
-              -2.75,
-              1.2,
-              -1.0
-            ],
-            "target": [
-              -3.6,
-              1.12,
-              -1.2
-            ]
+            "position": [-2.75, 1.2, -1.0],
+            "target": [-3.6, 1.12, -1.2]
           },
           "to": {
-            "position": [
-              -3.15,
-              1.13,
-              -1.16
-            ],
-            "target": [
-              -3.6,
-              1.12,
-              -1.2
-            ]
+            "position": [-3.15, 1.13, -1.16],
+            "target": [-3.6, 1.12, -1.2]
           },
           "easing": "easeOutCubic"
         },
@@ -114,62 +98,22 @@
       },
       "tracks": {
         "lab.screens": [
-          [
-            0,
-            0.15
-          ],
-          [
-            0.7,
-            1,
-            "easeOutExpo"
-          ]
+          [0, 0.15],
+          [0.7, 1, "easeOutExpo"]
         ],
         "lab.signal": [
-          [
-            0,
-            0.1
-          ],
-          [
-            0.75,
-            0.15
-          ],
-          [
-            0.9,
-            1,
-            "easeOutExpo"
-          ],
-          [
-            3.6,
-            0.85
-          ]
+          [0, 0.1],
+          [0.75, 0.15],
+          [0.9, 1, "easeOutExpo"],
+          [3.6, 0.85]
         ],
-        "lab.emergency": [
-          [
-            0,
-            0.3
-          ]
-        ],
+        "lab.emergency": [[0, 0.3]],
         "post.glitch": [
-          [
-            0,
-            0
-          ],
-          [
-            0.75,
-            0
-          ],
-          [
-            0.85,
-            0.8
-          ],
-          [
-            1.2,
-            0.05
-          ],
-          [
-            3.6,
-            0
-          ]
+          [0, 0],
+          [0.75, 0],
+          [0.85, 0.8],
+          [1.2, 0.05],
+          [3.6, 0]
         ]
       },
       "narration": [
@@ -180,9 +124,7 @@
         }
       ],
       "audio": {
-        "ambience": [
-          "lab-room-tone"
-        ],
+        "ambience": ["lab-room-tone"],
         "sfx": [
           {
             "id": "static",
@@ -236,28 +178,12 @@
         "rig": {
           "type": "crane",
           "from": {
-            "position": [
-              -3.0,
-              1.4,
-              -10.5
-            ],
-            "target": [
-              1.0,
-              3.0,
-              -24
-            ]
+            "position": [-3.0, 1.4, -10.5],
+            "target": [1.0, 3.0, -24]
           },
           "to": {
-            "position": [
-              -2.4,
-              2.7,
-              -13.2
-            ],
-            "target": [
-              1.0,
-              3.3,
-              -24
-            ]
+            "position": [-2.4, 2.7, -13.2],
+            "target": [1.0, 3.3, -24]
           },
           "easing": "easeInOutSine"
         },
@@ -268,12 +194,7 @@
         "exposure": 1.0
       },
       "tracks": {
-        "ext.aurora": [
-          [
-            0,
-            0
-          ]
-        ]
+        "ext.aurora": [[0, 0]]
       },
       "narration": [
         {
@@ -282,9 +203,7 @@
         }
       ],
       "audio": {
-        "ambience": [
-          "exterior-wind"
-        ],
+        "ambience": ["exterior-wind"],
         "sfx": [
           {
             "id": "wind-gust",
@@ -319,27 +238,15 @@
       "characters": [
         {
           "cast": "lead",
-          "at": [
-            -2.4,
-            0,
-            -10.2
-          ],
+          "at": [-2.4, 0, -10.2],
           "holding": "flashlight",
           "actions": [
             {
               "clip": "walk",
               "start": 0,
               "path": [
-                [
-                  -2.4,
-                  0,
-                  -6.8
-                ],
-                [
-                  -1.7,
-                  0,
-                  -5.7
-                ]
+                [-2.4, 0, -6.8],
+                [-1.7, 0, -5.7]
               ],
               "speed": 1.05
             }
@@ -347,27 +254,15 @@
         },
         {
           "cast": "tech",
-          "at": [
-            -2.45,
-            0,
-            -11.6
-          ],
+          "at": [-2.45, 0, -11.6],
           "holding": "flashlight",
           "actions": [
             {
               "clip": "walk",
               "start": 0.3,
               "path": [
-                [
-                  -2.45,
-                  0,
-                  -7.4
-                ],
-                [
-                  -3.0,
-                  0,
-                  -6.4
-                ]
+                [-2.45, 0, -7.4],
+                [-3.0, 0, -6.4]
               ],
               "speed": 1.1
             }
@@ -380,28 +275,12 @@
         "rig": {
           "type": "dolly",
           "from": {
-            "position": [
-              -0.3,
-              1.5,
-              -3.9
-            ],
-            "target": [
-              -2.3,
-              1.25,
-              -7.4
-            ]
+            "position": [-0.3, 1.5, -3.9],
+            "target": [-2.3, 1.25, -7.4]
           },
           "to": {
-            "position": [
-              -0.65,
-              1.45,
-              -4.4
-            ],
-            "target": [
-              -2.1,
-              1.2,
-              -6.9
-            ]
+            "position": [-0.65, 1.45, -4.4],
+            "target": [-2.1, 1.2, -6.9]
           },
           "easing": "easeInOutSine"
         },
@@ -412,18 +291,8 @@
         "exposure": 1.15
       },
       "tracks": {
-        "lab.screens": [
-          [
-            0,
-            0.3
-          ]
-        ],
-        "lab.corridor": [
-          [
-            0,
-            1.2
-          ]
-        ]
+        "lab.screens": [[0, 0.3]],
+        "lab.corridor": [[0, 1.2]]
       },
       "narration": [
         {
@@ -432,9 +301,7 @@
         }
       ],
       "audio": {
-        "ambience": [
-          "lab-room-tone"
-        ],
+        "ambience": ["lab-room-tone"],
         "sfx": [
           {
             "id": "flashlight-click",
@@ -460,11 +327,7 @@
         {
           "id": "lamp",
           "asset": "work-lamp",
-          "at": [
-            1.9,
-            0,
-            0.9
-          ],
+          "at": [1.9, 0, 0.9],
           "rotationY": -2.45
         }
       ],
@@ -482,11 +345,7 @@
         },
         {
           "cast": "tech",
-          "at": [
-            -1.75,
-            0,
-            -1.75
-          ],
+          "at": [-1.75, 0, -1.75],
           "rotationY": -0.9,
           "holding": "flashlight",
           "actions": [
@@ -504,28 +363,12 @@
         "rig": {
           "type": "dolly",
           "from": {
-            "position": [
-              -1.25,
-              1.8,
-              1.15
-            ],
-            "target": [
-              -3.6,
-              1.15,
-              -0.4
-            ]
+            "position": [-1.25, 1.8, 1.15],
+            "target": [-3.6, 1.15, -0.4]
           },
           "to": {
-            "position": [
-              -1.5,
-              1.75,
-              0.85
-            ],
-            "target": [
-              -3.6,
-              1.15,
-              -0.35
-            ]
+            "position": [-1.5, 1.75, 0.85],
+            "target": [-3.6, 1.15, -0.35]
           },
           "easing": "easeInOutSine"
         },
@@ -537,41 +380,15 @@
       },
       "tracks": {
         "lab.screens": [
-          [
-            0,
-            0.35
-          ],
-          [
-            0.8,
-            1,
-            "easeOutCubic"
-          ]
+          [0, 0.35],
+          [0.8, 1, "easeOutCubic"]
         ],
-        "lab.signal": [
-          [
-            0,
-            0.5
-          ]
-        ],
-        "lamp.on": [
-          [
-            0,
-            0
-          ]
-        ],
+        "lab.signal": [[0, 0.5]],
+        "lamp.on": [[0, 0]],
         "tech.flashlight": [
-          [
-            0,
-            1
-          ],
-          [
-            1.0,
-            1
-          ],
-          [
-            1.06,
-            0
-          ]
+          [0, 1],
+          [1.0, 1],
+          [1.06, 0]
         ]
       },
       "narration": [
@@ -581,10 +398,7 @@
         }
       ],
       "audio": {
-        "ambience": [
-          "lab-room-tone",
-          "instrument-hum"
-        ],
+        "ambience": ["lab-room-tone", "instrument-hum"],
         "sfx": [
           {
             "id": "typing",
@@ -626,20 +440,12 @@
         {
           "id": "unit7",
           "asset": "unit7",
-          "at": [
-            0,
-            0.12,
-            -2.6
-          ]
+          "at": [0, 0.12, -2.6]
         },
         {
           "id": "lamp",
           "asset": "work-lamp",
-          "at": [
-            1.9,
-            0,
-            0.9
-          ],
+          "at": [1.9, 0, 0.9],
           "rotationY": -2.45
         }
       ],
@@ -649,28 +455,12 @@
         "rig": {
           "type": "crane",
           "from": {
-            "position": [
-              2.7,
-              0.28,
-              -6.4
-            ],
-            "target": [
-              1.4,
-              0.05,
-              -4.6
-            ]
+            "position": [2.7, 0.28, -6.4],
+            "target": [1.4, 0.05, -4.6]
           },
           "to": {
-            "position": [
-              1.55,
-              0.95,
-              -5.3
-            ],
-            "target": [
-              0.0,
-              1.15,
-              -2.6
-            ]
+            "position": [1.55, 0.95, -5.3],
+            "target": [0.0, 1.15, -2.6]
           },
           "easing": "easeInOutCubic"
         },
@@ -682,21 +472,10 @@
       },
       "tracks": {
         "unit7.intensity": [
-          [
-            0,
-            0.3
-          ],
-          [
-            3.6,
-            0.4
-          ]
+          [0, 0.3],
+          [3.6, 0.4]
         ],
-        "lab.screens": [
-          [
-            0,
-            0.8
-          ]
-        ]
+        "lab.screens": [[0, 0.8]]
       },
       "narration": [
         {
@@ -705,10 +484,7 @@
         }
       ],
       "audio": {
-        "ambience": [
-          "lab-room-tone",
-          "device-drone"
-        ],
+        "ambience": ["lab-room-tone", "device-drone"],
         "sfx": [
           {
             "id": "whoosh-low",
@@ -735,43 +511,25 @@
         {
           "id": "unit7",
           "asset": "unit7",
-          "at": [
-            0,
-            0.12,
-            -2.6
-          ]
+          "at": [0, 0.12, -2.6]
         },
         {
           "id": "lamp",
           "asset": "work-lamp",
-          "at": [
-            1.9,
-            0,
-            0.9
-          ],
+          "at": [1.9, 0, 0.9],
           "rotationY": -2.45
         }
       ],
       "characters": [
         {
           "cast": "lead",
-          "at": [
-            0.4,
-            0,
-            1.6
-          ],
+          "at": [0.4, 0, 1.6],
           "holding": "flashlight",
           "actions": [
             {
               "clip": "walk",
               "start": 0,
-              "path": [
-                [
-                  0.85,
-                  0,
-                  -0.75
-                ]
-              ],
+              "path": [[0.85, 0, -0.75]],
               "speed": 0.85
             },
             {
@@ -783,11 +541,7 @@
         },
         {
           "cast": "tech",
-          "at": [
-            1.6,
-            0,
-            -0.6
-          ],
+          "at": [1.6, 0, -0.6],
           "rotationY": -2.2,
           "holding": "flashlight",
           "actions": [
@@ -820,21 +574,10 @@
       },
       "tracks": {
         "unit7.intensity": [
-          [
-            0,
-            0.4
-          ],
-          [
-            4.2,
-            0.55
-          ]
+          [0, 0.4],
+          [4.2, 0.55]
         ],
-        "lab.screens": [
-          [
-            0,
-            0.8
-          ]
-        ]
+        "lab.screens": [[0, 0.8]]
       },
       "narration": [
         {
@@ -843,10 +586,7 @@
         }
       ],
       "audio": {
-        "ambience": [
-          "lab-room-tone",
-          "device-drone"
-        ],
+        "ambience": ["lab-room-tone", "device-drone"],
         "sfx": [],
         "musicIntensity": 0.5
       },
@@ -867,20 +607,12 @@
         {
           "id": "unit7",
           "asset": "unit7",
-          "at": [
-            0,
-            0.12,
-            -2.6
-          ]
+          "at": [0, 0.12, -2.6]
         },
         {
           "id": "lamp",
           "asset": "work-lamp",
-          "at": [
-            1.9,
-            0,
-            0.9
-          ],
+          "at": [1.9, 0, 0.9],
           "rotationY": -2.45
         }
       ],
@@ -890,19 +622,11 @@
         "rig": {
           "type": "dolly",
           "from": {
-            "position": [
-              0.38,
-              0.7,
-              -1.1
-            ],
+            "position": [0.38, 0.7, -1.1],
             "target": "@unit7.plate"
           },
           "to": {
-            "position": [
-              0.12,
-              0.52,
-              -1.38
-            ],
+            "position": [0.12, 0.52, -1.38],
             "target": "@unit7.plate"
           },
           "easing": "easeOutCubic"
@@ -915,14 +639,8 @@
       },
       "tracks": {
         "unit7.intensity": [
-          [
-            0,
-            0.55
-          ],
-          [
-            3.4,
-            0.62
-          ]
+          [0, 0.55],
+          [3.4, 0.62]
         ]
       },
       "narration": [
@@ -933,9 +651,7 @@
         }
       ],
       "audio": {
-        "ambience": [
-          "device-drone"
-        ],
+        "ambience": ["device-drone"],
         "sfx": [
           {
             "id": "sting",
@@ -961,20 +677,12 @@
         {
           "id": "unit7",
           "asset": "unit7",
-          "at": [
-            0,
-            0.12,
-            -2.6
-          ]
+          "at": [0, 0.12, -2.6]
         },
         {
           "id": "lamp",
           "asset": "work-lamp",
-          "at": [
-            1.9,
-            0,
-            0.9
-          ],
+          "at": [1.9, 0, 0.9],
           "rotationY": -2.45
         }
       ],
@@ -998,11 +706,7 @@
         },
         {
           "cast": "tech",
-          "at": [
-            -1.6,
-            0,
-            0.5
-          ],
+          "at": [-1.6, 0, 0.5],
           "rotationY": -2.6,
           "holding": "flashlight",
           "actions": [
@@ -1020,28 +724,12 @@
         "rig": {
           "type": "dolly",
           "from": {
-            "position": [
-              -1.55,
-              1.6,
-              -2.15
-            ],
-            "target": [
-              -3.3,
-              1.2,
-              -0.5
-            ]
+            "position": [-1.55, 1.6, -2.15],
+            "target": [-3.3, 1.2, -0.5]
           },
           "to": {
-            "position": [
-              -1.75,
-              1.55,
-              -1.85
-            ],
-            "target": [
-              -3.2,
-              1.25,
-              -0.45
-            ]
+            "position": [-1.75, 1.55, -1.85],
+            "target": [-3.2, 1.25, -0.45]
           },
           "easing": "linear"
         },
@@ -1054,68 +742,27 @@
       },
       "tracks": {
         "lab.flicker": [
-          [
-            0,
-            0.35
-          ],
-          [
-            4.4,
-            0.85
-          ]
+          [0, 0.35],
+          [4.4, 0.85]
         ],
         "lab.alarm": [
-          [
-            0,
-            0
-          ],
-          [
-            0.9,
-            0
-          ],
-          [
-            1.0,
-            1,
-            "step"
-          ]
+          [0, 0],
+          [0.9, 0],
+          [1.0, 1, "step"]
         ],
         "lab.countdown": [
-          [
-            0,
-            9.9
-          ],
-          [
-            4.4,
-            5.5
-          ]
+          [0, 9.9],
+          [4.4, 5.5]
         ],
         "unit7.intensity": [
-          [
-            0,
-            0.62
-          ],
-          [
-            4.4,
-            0.85,
-            "easeInQuad"
-          ]
+          [0, 0.62],
+          [4.4, 0.85, "easeInQuad"]
         ],
         "post.glitch": [
-          [
-            0,
-            0
-          ],
-          [
-            2.4,
-            0
-          ],
-          [
-            2.5,
-            0.4
-          ],
-          [
-            2.7,
-            0
-          ]
+          [0, 0],
+          [2.4, 0],
+          [2.5, 0.4],
+          [2.7, 0]
         ]
       },
       "narration": [
@@ -1125,10 +772,7 @@
         }
       ],
       "audio": {
-        "ambience": [
-          "lab-room-tone",
-          "device-drone"
-        ],
+        "ambience": ["lab-room-tone", "device-drone"],
         "sfx": [
           {
             "id": "alarm",
@@ -1167,31 +811,19 @@
         {
           "id": "unit7",
           "asset": "unit7",
-          "at": [
-            0,
-            0.12,
-            -2.6
-          ]
+          "at": [0, 0.12, -2.6]
         },
         {
           "id": "lamp",
           "asset": "work-lamp",
-          "at": [
-            1.9,
-            0,
-            0.9
-          ],
+          "at": [1.9, 0, 0.9],
           "rotationY": -2.45
         }
       ],
       "characters": [
         {
           "cast": "lead",
-          "at": [
-            -0.35,
-            0,
-            -0.1
-          ],
+          "at": [-0.35, 0, -0.1],
           "rotationY": 3.1,
           "holding": "flashlight",
           "actions": [
@@ -1208,11 +840,7 @@
         },
         {
           "cast": "tech",
-          "at": [
-            1.35,
-            0,
-            -0.4
-          ],
+          "at": [1.35, 0, -0.4],
           "rotationY": -2.3,
           "holding": "flashlight",
           "actions": [
@@ -1234,28 +862,12 @@
         "rig": {
           "type": "dolly",
           "from": {
-            "position": [
-              0.75,
-              0.85,
-              2.6
-            ],
-            "target": [
-              0,
-              1.35,
-              -2.6
-            ]
+            "position": [0.75, 0.85, 2.6],
+            "target": [0, 1.35, -2.6]
           },
           "to": {
-            "position": [
-              0.6,
-              0.8,
-              2.2
-            ],
-            "target": [
-              0,
-              1.4,
-              -2.6
-            ]
+            "position": [0.6, 0.8, 2.2],
+            "target": [0, 1.4, -2.6]
           },
           "easing": "easeInQuad"
         },
@@ -1266,75 +878,27 @@
         "exposure": 1.0
       },
       "tracks": {
-        "lab.flicker": [
-          [
-            0,
-            0.8
-          ]
-        ],
-        "lab.alarm": [
-          [
-            0,
-            1
-          ]
-        ],
+        "lab.flicker": [[0, 0.8]],
+        "lab.alarm": [[0, 1]],
         "unit7.intensity": [
-          [
-            0,
-            0.85
-          ],
-          [
-            1.8,
-            1,
-            "easeInQuad"
-          ]
+          [0, 0.85],
+          [1.8, 1, "easeInQuad"]
         ],
         "unit7.spin": [
-          [
-            0,
-            1.2
-          ],
-          [
-            1.8,
-            2
-          ]
+          [0, 1.2],
+          [1.8, 2]
         ],
         "post.flash": [
-          [
-            0,
-            0
-          ],
-          [
-            1.7,
-            0.05
-          ],
-          [
-            2.0,
-            1,
-            "easeInExpo"
-          ],
-          [
-            3.4,
-            1
-          ]
+          [0, 0],
+          [1.7, 0.05],
+          [2.0, 1, "easeInExpo"],
+          [3.4, 1]
         ],
         "post.shake": [
-          [
-            0,
-            0.1
-          ],
-          [
-            1.6,
-            0.35
-          ],
-          [
-            2.0,
-            1
-          ],
-          [
-            3.4,
-            0.5
-          ]
+          [0, 0.1],
+          [1.6, 0.35],
+          [2.0, 1],
+          [3.4, 0.5]
         ]
       },
       "narration": [
@@ -1344,9 +908,7 @@
         }
       ],
       "audio": {
-        "ambience": [
-          "device-drone"
-        ],
+        "ambience": ["device-drone"],
         "sfx": [
           {
             "id": "device-charge",
@@ -1384,20 +946,12 @@
         {
           "id": "unit7",
           "asset": "unit7",
-          "at": [
-            0,
-            0.12,
-            -2.6
-          ]
+          "at": [0, 0.12, -2.6]
         },
         {
           "id": "chair",
           "asset": "office-chair",
-          "at": [
-            1.25,
-            0,
-            -1.2
-          ],
+          "at": [1.25, 0, -1.2],
           "rotationY": 0.7,
           "params": {
             "tipped": true
@@ -1406,21 +960,13 @@
         {
           "id": "case",
           "asset": "equipment-case",
-          "at": [
-            -1.0,
-            0,
-            -1.0
-          ],
+          "at": [-1.0, 0, -1.0],
           "rotationY": 0.4
         },
         {
           "id": "torch",
           "asset": "dropped-flashlight",
-          "at": [
-            -0.6,
-            0,
-            0.6
-          ],
+          "at": [-0.6, 0, 0.6],
           "rotationY": 2.2
         }
       ],
@@ -1430,28 +976,12 @@
         "rig": {
           "type": "dolly",
           "from": {
-            "position": [
-              3.5,
-              2.3,
-              3.4
-            ],
-            "target": [
-              0,
-              0.3,
-              -2.4
-            ]
+            "position": [3.5, 2.3, 3.4],
+            "target": [0, 0.3, -2.4]
           },
           "to": {
-            "position": [
-              2.9,
-              2.0,
-              2.4
-            ],
-            "target": [
-              0,
-              0.25,
-              -2.5
-            ]
+            "position": [2.9, 2.0, 2.4],
+            "target": [0, 0.25, -2.5]
           },
           "easing": "easeOutCubic"
         },
@@ -1462,41 +992,14 @@
         "exposure": 1.45
       },
       "tracks": {
-        "unit7.present": [
-          [
-            0,
-            0
-          ]
-        ],
-        "unit7.scorch": [
-          [
-            0,
-            1
-          ]
-        ],
+        "unit7.present": [[0, 0]],
+        "unit7.scorch": [[0, 1]],
         "post.flash": [
-          [
-            0,
-            1
-          ],
-          [
-            1.3,
-            0,
-            "easeOutCubic"
-          ]
+          [0, 1],
+          [1.3, 0, "easeOutCubic"]
         ],
-        "lab.emergency": [
-          [
-            0,
-            0.55
-          ]
-        ],
-        "lab.flicker": [
-          [
-            0,
-            0.25
-          ]
-        ]
+        "lab.emergency": [[0, 0.55]],
+        "lab.flicker": [[0, 0.25]]
       },
       "narration": [
         {
@@ -1505,10 +1008,7 @@
         }
       ],
       "audio": {
-        "ambience": [
-          "lab-room-tone",
-          "exterior-wind"
-        ],
+        "ambience": ["lab-room-tone", "exterior-wind"],
         "sfx": [],
         "musicIntensity": 0.15
       },
@@ -1542,28 +1042,12 @@
         "rig": {
           "type": "dolly",
           "from": {
-            "position": [
-              -3.42,
-              1.62,
-              0.36
-            ],
-            "target": [
-              -3.8,
-              0.9,
-              0.24
-            ]
+            "position": [-3.42, 1.62, 0.36],
+            "target": [-3.8, 0.9, 0.24]
           },
           "to": {
-            "position": [
-              -3.64,
-              1.36,
-              0.28
-            ],
-            "target": [
-              -3.79,
-              0.9,
-              0.25
-            ]
+            "position": [-3.64, 1.36, 0.28],
+            "target": [-3.79, 0.9, 0.25]
           },
           "easing": "easeOutCubic"
         },
@@ -1574,32 +1058,12 @@
         "exposure": 1.25
       },
       "tracks": {
-        "lab.screens": [
-          [
-            0,
-            0.7
-          ]
-        ],
-        "lab.countdown": [
-          [
-            0,
-            0
-          ]
-        ],
+        "lab.screens": [[0, 0.7]],
+        "lab.countdown": [[0, 0]],
         "post.fade": [
-          [
-            0,
-            0
-          ],
-          [
-            2.6,
-            0
-          ],
-          [
-            3.4,
-            0.72,
-            "easeInOutSine"
-          ]
+          [0, 0],
+          [2.6, 0],
+          [3.4, 0.72, "easeInOutSine"]
         ]
       },
       "narration": [
@@ -1609,9 +1073,7 @@
         }
       ],
       "audio": {
-        "ambience": [
-          "lab-room-tone"
-        ],
+        "ambience": ["lab-room-tone"],
         "sfx": [
           {
             "id": "paper",

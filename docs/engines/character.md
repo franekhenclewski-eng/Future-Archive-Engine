@@ -9,8 +9,13 @@ gear), the walk solver, and the in-browser rig and clips.
 |---|---|
 | `characters`, `CharacterDef`, `OUTFIT_BASES`, `HEADGEAR`, `GEAR` | the character library (part of every render cache key that shows the character) |
 | `evaluateLocomotion`, `footstepTimes`, `STEP_LENGTH`, `DEFAULT_WALK_SPEED` | deterministic walk solver; the audio engine places footsteps from it |
+| `characterSystem` | Stage 2 character system namespace (`system/index.ts`): spec schema, `resolve`, proportions, fingerprints, props, gate |
 
 `./runtime/*` (rig, outfits, clips) is imported only by the render runtime bundle.
+
+`./system/*` is the Stage 2 universal character system: specification schema, proportions, building blocks,
+layered fingerprints, props and holds, character gate. Pure TypeScript, no renderer imports, used by
+`src/cli/character.ts` only; no production reads it yet. See [../character-system/README.md](../character-system/README.md).
 
 ## Dependencies
 
@@ -27,12 +32,58 @@ clip id (logged as a browser error for that shot).
 
 ## Changelog
 
+- 2.8.0 (unchanged version), Stage III Part V rounds H, L and N — opt-in profiles `face-eye-oral@1.2.0` (lashes take
+  the bone weights of the nearest skin vertex, `lashSkinWeights`; down-gaze lid follow 0.5 upper / 0.4 lower),
+  `face-eye-oral@1.3.0` (the eye-socket lining on a second skin material slot `fae_skin_socket` coloured from the
+  character's own skin, `socketSkin`) and `face-eye-oral@1.4.0` (the nasal lining pulled toward the eye, gated by the
+  lid-lining gaze sweep, `socketPull`). `FACE_CORRECTION_PROFILES` is `face-eye-oral@1.1.0` … `face-eye-oral@1.4.0`;
+  each profile is the previous one plus one change, and the request hashes of the earlier profiles are pinned in
+  `tests/appearance-corrections.test.ts`. Without `corrections` nothing changes. The Three.js appearance path loads
+  the body's second (socket) primitive with the skin preset (`tests/appearance-socket-primitive.test.ts`). The engine
+  version stays 2.8.0 for the reason given in the next entry. Details:
+  docs/character-system/HEAD_AND_FACE_GENERATION.md (which calls rounds L and N rounds I and M).
+- 2.8.0 (unchanged version), Stage III Part V round C2 — opt-in appearance correction profile
+  `face-eye-oral@1.1.0`: optional `AppearanceSpec.corrections`, `FACE_CORRECTIONS` in
+  `src/engines/character/system/appearance.ts`, corrections in `appearance_gen.py`, and `axis_for` reading the rest
+  pose (diagnostics only); grasp strategy `large-diameter` 1.0.0 (grasp engine 1.0.0 unchanged; rounds B1/C2). Without
+  `corrections` the request hash, fingerprints, look-approval key and built files are unchanged
+  (`tests/appearance-corrections.test.ts`). The engine version is **not** bumped to 2.9.0 / contract 1.6.0: the motion
+  engine's cup-scenario cache key hashes this manifest's version (`cupScenarioConstants().character` in
+  `src/engines/motion/fingerprint.ts`), so a bump would change every `cupScenarioKey`. Probe on 2026-12-13: the same
+  inputs give `7c8bef0a4534e24daa1d16a1` at 2.8.0 and `da064d17d93e0c337dbc3e5e` at 2.9.0. Details:
+  docs/character-system/HEAD_AND_FACE_GENERATION.md.
+- 2.8.0 — generated bodies in productions and generator 1.2.0 (Stage 2 Part II follow-up): `cast.ts`
+  (`castCharacter`, `generatedBodyRef`, `castBodyIssues`, `GENERATED_HEIGHT_TOLERANCE`) for the optional spec field
+  `cast[].body`; `mh-skeletal@1.2.0` (eyes, brows, lashes, teeth and tongue fitted to the head, shoulder skin
+  smoothing, the lip resolver, the age blend, `body.blend`); C10 deformation in six reference poses; provider `mpfb`
+  (adapter 1.0.0, MPFB 2.0.18, comparison only). Library definitions and identity hashes unchanged: a cast member
+  without `body` resolves exactly as before. docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md, DEFORMATION.md,
+  MPFB_ADAPTER.md.
+- 2.7.0 — body generation (Stage 2 Part II): spec schema 1.1.0 (shape, asymmetry, face and finger controls),
+  foundation `fae-anthro@1.1.0` (barefoot), the description interpreter `fae-describe@1.0.0`, body requests and the
+  C1/C4 judge (`system/generation.ts`), the Blender generator `mh-skeletal@1.1.1`
+  (`generation/blender/body_gen.py`, role `generation`, Blender 5.0.1). Contract unchanged: the additions are inside
+  the `characterSystem` namespace. No production reads them; nothing renders differently.
+- 2.6.0 + contract 1.5.0 — `characterSystem` (namespace export of `system/`): character specification schema 1.0.0, anthropometric foundation
+  `fae-anthro@1.0.0`, building-block registry, layered fingerprints with approvals and variants, lossless bridge
+  from the legacy library (all 11 identity hashes unchanged), prop/hold model with contact on any shape, asset
+  licence policy, character gate C1–C15; CLI `src/cli/character.ts`. Opt-in: nothing renders differently.
+- 2.5.0 + contract 1.4.0 — foot contact model 2 (`runtime/contact.ts`, spec `animation.contact: 2`, opt-in):
+  feet captured in the base stance (idle + locomotion + seat) and pinned with two-bone IK after actions and the
+  reach lean; `solveTwoBone` and `rotateTo` moved to `runtime/ik.ts`; the controller publishes the expected contact
+  per foot; `measureFootContact` (`foot-contact.ts`) measures drift and slide during expected contact
+  (`src/cli/foot-contact.ts`). docs/FOOT_CONTACT.md.
+- 2.4.0 + contract 1.3.0 — seated posture: `posture.ts` (`seatedLegs`, `seatedShoulder`, `HIP_ABOVE_SEAT`, exported from `index.ts`) and the `sit` action (target = seat point; a state for the whole span, transitions not animated); the runtime applies it as a layer after the action blend (`clips.seatedLayer`), a seated lean comes from the spine. `SkinnedIdentity`: the two-bone IK bent knees and elbows the wrong way (seated model knelt) — `solveTwoBone`, regression test. Document 09 §9.1, §9.4.
+- 2.3.0 + contract 1.2.0 — `SkinnedIdentity` (`runtime/skinned.ts`): the Three.js runtime can draw a cinematic identity from its shared Blender-built model (identity asset GLB, see docs/engines/cycles.md) instead of the procedural stand-in. The procedural rig still animates; its joint rotations are retargeted onto the model relative to the reference pose P0 (world-space deltas), legs are corrected by two-bone IK to the procedural ankles, arms by IK to the fingertip goal of a contact action, held props follow the model's wrist. Behind `threejs.cinematicIdentities` / `FAE_CINEMATIC_IDENTITIES=1`; off = unchanged.
 - 2.2.0 + contract 1.1.0 — optional `cinematic` build on a `CharacterDef` (body shape, costume system, preset, helmet) so one record drives both render backends; three sealed-suit identities (`researcher-hb04`, `operator-ops11`, `security-sec02`); `identityHash()` over the whole definition and `cinematicIdentities()` (exported for Python by `fae characters export`).
 - 2.0.0 — anatomy, articulated hands, modular outfits, helmets and visors, IK acting, foot roll.
 - 2.0.0+contract 1.0.0 — public entry `index.ts`.
 - 2.1.0 — hair: the nape band was oriented by the wrong φ origin and wrapped across the cheeks (the jagged dark
   patch at the temples); it is now centred on the back of the head. Hair caps are finely tessellated. Brows are
   thin rounded strokes instead of boxes. Every shot with a bare-headed character renders differently.
+- Review fixes of PR #1 (no version, request hash or render change): `appearanceRequest` gives each request its own
+  copy of `SOCKETS` (a caller that edited `request.sockets` changed the module's table and every later request); the
+  glTF reader refuses a URI with a malformed percent-escape (e.g. `%ZZ`) with a finding instead of throwing `URIError`.
 
 ## Versioning and rollback
 

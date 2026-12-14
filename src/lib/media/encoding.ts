@@ -1,4 +1,7 @@
-/** x264/AAC argument sets for the per-shot intermediates and the delivery file. Pure data, no imports. */
+/** x264/AAC argument sets for the per-shot intermediates and the delivery file, and the delivery colour filter. */
+import type { DeliveryColor } from '../../core/delivery.js';
+
+export type { DeliveryColor };
 
 /** Intermediate (per-shot) encode: visually lossless, fast to decode for the editor. */
 export const INTERMEDIATE_ARGS = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '12', '-pix_fmt', 'yuv420p', '-tune', 'grain'];
@@ -34,6 +37,17 @@ export const DELIVERY_VIDEO_ARGS = [
   '-color_range',
   'tv',
 ];
+/**
+ * The filter that turns the composed (BT.601) YUV into the delivery matrix (src/core/delivery.ts); '' for legacy
+ * (nothing is added). bt709@1.0.0: limited range in and out, matrix only (sRGB and BT.709 share primaries; the
+ * transfer tag stays bt709 as in legacy), with accurate rounding and full chroma interpolation: without them the
+ * YUV → YUV conversion of swscale (ffmpeg 6.1) costs about 4 code values on a saturated green (measured).
+ */
+export function deliveryColorFilter(color: DeliveryColor = 'legacy'): string {
+  if (color === 'legacy') return '';
+  return 'scale=in_color_matrix=bt601:out_color_matrix=bt709:in_range=tv:out_range=tv:flags=accurate_rnd+full_chroma_int';
+}
+
 export const DELIVERY_AUDIO_ARGS = ['-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-ac', '2'];
 
 /**

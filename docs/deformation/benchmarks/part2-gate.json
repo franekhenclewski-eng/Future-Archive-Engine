@@ -1,0 +1,1961 @@
+{
+ "correctives": [
+  "tension-relax@1.0.0",
+  "skin-contact@1.0.0"
+ ],
+ "summary": {
+  "c5Checks": 91,
+  "c5Failing": 2,
+  "broke": 0,
+  "fixed": 0,
+  "g07FailingPoses": 0,
+  "g13FailingPoses": 0,
+  "qcNoLongerPassing": [],
+  "poses": 35,
+  "sameFingerprint": 5
+ },
+ "poses": [
+  {
+   "character": "e2e-01-bee77ffb9fff6d90",
+   "body": "e2e-01-standard",
+   "pose": "bind",
+   "correctionMm": 0,
+   "correctionByPartMm": {},
+   "sameFingerprintAsRegistry": true,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "pass",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.bind.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.bind",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-bee77ffb9fff6d90",
+   "body": "e2e-01-standard",
+   "pose": "stand",
+   "correctionMm": 7.69,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0.27,
+    "arm.R": 0.8,
+    "hand.R": 9,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 0.8,
+    "hand.L": 10.35,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.stand.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.stand",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-bee77ffb9fff6d90",
+   "body": "e2e-01-standard",
+   "pose": "walk",
+   "correctionMm": 9.35,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 1.07,
+    "arm.R": 0,
+    "hand.R": 9,
+    "pelvis": 3.48,
+    "leg.R": 1.32,
+    "foot.R": 0,
+    "arm.L": 3.38,
+    "hand.L": 10.35,
+    "leg.L": 0.14,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.walk.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.walk",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-bee77ffb9fff6d90",
+   "body": "e2e-01-standard",
+   "pose": "sit",
+   "correctionMm": 19.78,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0.27,
+    "arm.R": 0.8,
+    "hand.R": 9,
+    "pelvis": 22.17,
+    "leg.R": 11.32,
+    "foot.R": 0,
+    "arm.L": 0.8,
+    "hand.L": 10.35,
+    "leg.L": 11.32,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.sit.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.sit",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-bee77ffb9fff6d90",
+   "body": "e2e-01-standard",
+   "pose": "reach",
+   "correctionMm": 7.72,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0.27,
+    "arm.R": 0,
+    "hand.R": 0,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 0.8,
+    "hand.L": 10.35,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "pass",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.reach.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.reach",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-bee77ffb9fff6d90",
+   "body": "e2e-01-standard",
+   "pose": "overhead",
+   "correctionMm": 7.72,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0.27,
+    "arm.R": 0,
+    "hand.R": 0,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 0.8,
+    "hand.L": 10.35,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "pass",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.overhead.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.overhead",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-bee77ffb9fff6d90",
+   "body": "e2e-01-standard",
+   "pose": "present",
+   "correctionMm": 10.14,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0,
+    "arm.R": 0,
+    "hand.R": 10.48,
+    "pelvis": 0.36,
+    "leg.R": 0.14,
+    "foot.R": 0,
+    "arm.L": 0,
+    "hand.L": 10.48,
+    "leg.L": 0.14,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "experimental",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.present.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.present",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-field-4fa8046887c417e4",
+   "body": "e2e-01-standard",
+   "pose": "bind",
+   "correctionMm": 0,
+   "correctionByPartMm": {},
+   "sameFingerprintAsRegistry": true,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "pass",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.bind.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.bind",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-field-4fa8046887c417e4",
+   "body": "e2e-01-standard",
+   "pose": "stand",
+   "correctionMm": 7.69,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0.27,
+    "arm.R": 0.8,
+    "hand.R": 9,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 0.8,
+    "hand.L": 10.35,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.stand.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.stand",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-field-4fa8046887c417e4",
+   "body": "e2e-01-standard",
+   "pose": "walk",
+   "correctionMm": 9.35,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 1.07,
+    "arm.R": 0,
+    "hand.R": 9,
+    "pelvis": 3.48,
+    "leg.R": 1.32,
+    "foot.R": 0,
+    "arm.L": 3.38,
+    "hand.L": 10.35,
+    "leg.L": 0.14,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.walk.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.walk",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-field-4fa8046887c417e4",
+   "body": "e2e-01-standard",
+   "pose": "sit",
+   "correctionMm": 19.78,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0.27,
+    "arm.R": 0.8,
+    "hand.R": 9,
+    "pelvis": 22.17,
+    "leg.R": 11.32,
+    "foot.R": 0,
+    "arm.L": 0.8,
+    "hand.L": 10.35,
+    "leg.L": 11.32,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.sit.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.sit",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-field-4fa8046887c417e4",
+   "body": "e2e-01-standard",
+   "pose": "reach",
+   "correctionMm": 7.72,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0.27,
+    "arm.R": 0,
+    "hand.R": 0,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 0.8,
+    "hand.L": 10.35,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "pass",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.reach.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.reach",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-field-4fa8046887c417e4",
+   "body": "e2e-01-standard",
+   "pose": "overhead",
+   "correctionMm": 7.72,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0.27,
+    "arm.R": 0,
+    "hand.R": 0,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 0.8,
+    "hand.L": 10.35,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "pass",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.overhead.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.overhead",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-field-4fa8046887c417e4",
+   "body": "e2e-01-standard",
+   "pose": "present",
+   "correctionMm": 10.14,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0,
+    "arm.R": 0,
+    "hand.R": 10.48,
+    "pelvis": 0.36,
+    "leg.R": 0.14,
+    "foot.R": 0,
+    "arm.L": 0,
+    "hand.L": 10.48,
+    "leg.L": 0.14,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "experimental",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_casualsuit02.present.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes01.under.male_casualsuit02.present",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-helmet-343196bac1705044",
+   "body": "e2e-01-standard",
+   "pose": "bind",
+   "correctionMm": 0,
+   "correctionByPartMm": {},
+   "sameFingerprintAsRegistry": true,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_worksuit01.bind.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.bind",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-helmet-343196bac1705044",
+   "body": "e2e-01-standard",
+   "pose": "stand",
+   "correctionMm": 7.69,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0.27,
+    "arm.R": 0.8,
+    "hand.R": 9,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 0.8,
+    "hand.L": 10.35,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_worksuit01.stand.pokeThrough",
+     "before": 0.0132,
+     "after": 0.0132,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.stand",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-helmet-343196bac1705044",
+   "body": "e2e-01-standard",
+   "pose": "walk",
+   "correctionMm": 9.35,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 1.07,
+    "arm.R": 0,
+    "hand.R": 9,
+    "pelvis": 3.48,
+    "leg.R": 1.32,
+    "foot.R": 0,
+    "arm.L": 3.38,
+    "hand.L": 10.35,
+    "leg.L": 0.14,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_worksuit01.walk.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.walk",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-helmet-343196bac1705044",
+   "body": "e2e-01-standard",
+   "pose": "sit",
+   "correctionMm": 19.78,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0.27,
+    "arm.R": 0.8,
+    "hand.R": 9,
+    "pelvis": 22.17,
+    "leg.R": 11.32,
+    "foot.R": 0,
+    "arm.L": 0.8,
+    "hand.L": 10.35,
+    "leg.L": 11.32,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_worksuit01.sit.pokeThrough",
+     "before": 0.0132,
+     "after": 0.0132,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.sit",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-helmet-343196bac1705044",
+   "body": "e2e-01-standard",
+   "pose": "reach",
+   "correctionMm": 7.72,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0.27,
+    "arm.R": 0,
+    "hand.R": 0,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 0.8,
+    "hand.L": 10.35,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_worksuit01.reach.pokeThrough",
+     "before": 0.0066,
+     "after": 0.0066,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.reach",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-helmet-343196bac1705044",
+   "body": "e2e-01-standard",
+   "pose": "overhead",
+   "correctionMm": 7.72,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0.27,
+    "arm.R": 0,
+    "hand.R": 0,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 0.8,
+    "hand.L": 10.35,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_worksuit01.overhead.pokeThrough",
+     "before": 0.0066,
+     "after": 0.0066,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.overhead",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-01-helmet-343196bac1705044",
+   "body": "e2e-01-standard",
+   "pose": "present",
+   "correctionMm": 10.14,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0,
+    "arm.R": 0,
+    "hand.R": 10.48,
+    "pelvis": 0.36,
+    "leg.R": 0.14,
+    "foot.R": 0,
+    "arm.L": 0,
+    "hand.L": 10.48,
+    "leg.L": 0.14,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "experimental",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "pass",
+    "G11": "pass",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "male_worksuit01.present.pokeThrough",
+     "before": 0.0132,
+     "after": 0.0132,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.present",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-02-de77c96eab3e0e46",
+   "body": "e2e-02-tall-heavy",
+   "pose": "bind",
+   "correctionMm": 0,
+   "correctionByPartMm": {},
+   "sameFingerprintAsRegistry": true,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_sportsuit01.bind.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.female_sportsuit01.bind",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "male_worksuit01.bind.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.bind",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "female_sportsuit01.under.male_worksuit01.bind",
+     "before": 0.0012,
+     "after": 0.0012,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-02-de77c96eab3e0e46",
+   "body": "e2e-02-tall-heavy",
+   "pose": "stand",
+   "correctionMm": 8.93,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0,
+    "arm.R": 0,
+    "hand.R": 10.3,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 0,
+    "hand.L": 7.05,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_sportsuit01.stand.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.female_sportsuit01.stand",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "male_worksuit01.stand.pokeThrough",
+     "before": 0.0069,
+     "after": 0.0069,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.stand",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "female_sportsuit01.under.male_worksuit01.stand",
+     "before": 0.0041,
+     "after": 0.0041,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-02-de77c96eab3e0e46",
+   "body": "e2e-02-tall-heavy",
+   "pose": "walk",
+   "correctionMm": 8.89,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0,
+    "arm.R": 0,
+    "hand.R": 10.43,
+    "pelvis": 4.51,
+    "leg.R": 2.13,
+    "foot.R": 0,
+    "arm.L": 0,
+    "hand.L": 7.05,
+    "leg.L": 0.6,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_sportsuit01.walk.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.female_sportsuit01.walk",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "male_worksuit01.walk.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.walk",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "female_sportsuit01.under.male_worksuit01.walk",
+     "before": 0.0035,
+     "after": 0.0035,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-02-de77c96eab3e0e46",
+   "body": "e2e-02-tall-heavy",
+   "pose": "sit",
+   "correctionMm": 21.72,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0.23,
+    "arm.R": 0,
+    "hand.R": 10.3,
+    "pelvis": 24.21,
+    "leg.R": 24.74,
+    "foot.R": 0,
+    "arm.L": 0,
+    "hand.L": 7.05,
+    "leg.L": 24.74,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "experimental",
+    "G05": "pass",
+    "G06": "fail",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_sportsuit01.sit.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.female_sportsuit01.sit",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "male_worksuit01.sit.pokeThrough",
+     "before": 0.0069,
+     "after": 0.0069,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.sit",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "female_sportsuit01.under.male_worksuit01.sit",
+     "before": 0.0207,
+     "after": 0.029,
+     "passBefore": false,
+     "pass": false
+    }
+   ]
+  },
+  {
+   "character": "e2e-02-de77c96eab3e0e46",
+   "body": "e2e-02-tall-heavy",
+   "pose": "reach",
+   "correctionMm": 4.94,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0,
+    "arm.R": 0,
+    "hand.R": 0,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 0,
+    "hand.L": 7.05,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_sportsuit01.reach.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.female_sportsuit01.reach",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "male_worksuit01.reach.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.reach",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "female_sportsuit01.under.male_worksuit01.reach",
+     "before": 0.0041,
+     "after": 0.0041,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-02-de77c96eab3e0e46",
+   "body": "e2e-02-tall-heavy",
+   "pose": "overhead",
+   "correctionMm": 4.94,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 0,
+    "arm.R": 0,
+    "hand.R": 0,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 0,
+    "hand.L": 7.05,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_sportsuit01.overhead.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.female_sportsuit01.overhead",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "male_worksuit01.overhead.pokeThrough",
+     "before": 0.0138,
+     "after": 0.0138,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.overhead",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "female_sportsuit01.under.male_worksuit01.overhead",
+     "before": 0.0018,
+     "after": 0.0018,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-02-de77c96eab3e0e46",
+   "body": "e2e-02-tall-heavy",
+   "pose": "present",
+   "correctionMm": 15.92,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 2.09,
+    "arm.R": 0.01,
+    "hand.R": 16.58,
+    "pelvis": 4.18,
+    "leg.R": 1.1,
+    "foot.R": 0,
+    "arm.L": 0.01,
+    "hand.L": 16.58,
+    "leg.L": 1.1,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "experimental",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_sportsuit01.present.pokeThrough",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.female_sportsuit01.present",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "male_worksuit01.present.pokeThrough",
+     "before": 0.0069,
+     "after": 0.0069,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes02.under.male_worksuit01.present",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "female_sportsuit01.under.male_worksuit01.present",
+     "before": 0.0077,
+     "after": 0.0071,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-03-3a6bf166d5005bfd",
+   "body": "e2e-03-senior-petite",
+   "pose": "bind",
+   "correctionMm": 0,
+   "correctionByPartMm": {},
+   "sameFingerprintAsRegistry": true,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "pass",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "experimental",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_casualsuit01.bind.pokeThrough",
+     "before": 0.0056,
+     "after": 0.0056,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes06.under.female_casualsuit01.bind",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-03-3a6bf166d5005bfd",
+   "body": "e2e-03-senior-petite",
+   "pose": "stand",
+   "correctionMm": 4.69,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 4.33,
+    "arm.R": 3.28,
+    "hand.R": 4.96,
+    "pelvis": 0,
+    "leg.R": 4.46,
+    "foot.R": 0,
+    "arm.L": 3.28,
+    "hand.L": 5.35,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "experimental",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "pass",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_casualsuit01.stand.pokeThrough",
+     "before": 0.0112,
+     "after": 0.0112,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes06.under.female_casualsuit01.stand",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-03-3a6bf166d5005bfd",
+   "body": "e2e-03-senior-petite",
+   "pose": "walk",
+   "correctionMm": 6.81,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 6.84,
+    "arm.R": 3.7,
+    "hand.R": 4.96,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 2.3,
+    "hand.L": 5.35,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "experimental",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "pass",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_casualsuit01.walk.pokeThrough",
+     "before": 0.0112,
+     "after": 0.0056,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes06.under.female_casualsuit01.walk",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-03-3a6bf166d5005bfd",
+   "body": "e2e-03-senior-petite",
+   "pose": "sit",
+   "correctionMm": 12.9,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 4.33,
+    "arm.R": 3.28,
+    "hand.R": 4.96,
+    "pelvis": 14.63,
+    "leg.R": 13.19,
+    "foot.R": 0,
+    "arm.L": 3.28,
+    "hand.L": 5.35,
+    "leg.L": 13.19,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "experimental",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "pass",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_casualsuit01.sit.pokeThrough",
+     "before": 0.0112,
+     "after": 0.0112,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes06.under.female_casualsuit01.sit",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-03-3a6bf166d5005bfd",
+   "body": "e2e-03-senior-petite",
+   "pose": "reach",
+   "correctionMm": 4.26,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 4.33,
+    "arm.R": 0,
+    "hand.R": 0,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 3.28,
+    "hand.L": 5.35,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "experimental",
+    "G05": "fail",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "pass",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_casualsuit01.reach.pokeThrough",
+     "before": 0.0225,
+     "after": 0.0225,
+     "passBefore": false,
+     "pass": false
+    },
+    {
+     "id": "shoes06.under.female_casualsuit01.reach",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-03-3a6bf166d5005bfd",
+   "body": "e2e-03-senior-petite",
+   "pose": "overhead",
+   "correctionMm": 4.26,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 4.33,
+    "arm.R": 0,
+    "hand.R": 0,
+    "pelvis": 0,
+    "leg.R": 0,
+    "foot.R": 0,
+    "arm.L": 3.28,
+    "hand.L": 5.35,
+    "leg.L": 0,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "experimental",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "pass",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_casualsuit01.overhead.pokeThrough",
+     "before": 0.0056,
+     "after": 0.0112,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes06.under.female_casualsuit01.overhead",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "character": "e2e-03-3a6bf166d5005bfd",
+   "body": "e2e-03-senior-petite",
+   "pose": "present",
+   "correctionMm": 7.77,
+   "correctionByPartMm": {
+    "head": 0,
+    "torso": 5.2,
+    "arm.R": 4.77,
+    "hand.R": 8.06,
+    "pelvis": 0.92,
+    "leg.R": 0.35,
+    "foot.R": 0,
+    "arm.L": 4.77,
+    "hand.L": 8.06,
+    "leg.L": 0.35,
+    "foot.L": 0
+   },
+   "sameFingerprintAsRegistry": false,
+   "g07": "pass",
+   "g13": "pass",
+   "qc": {
+    "G01": "pass",
+    "G02": "pass",
+    "G03": "pass",
+    "G04": "experimental",
+    "G05": "pass",
+    "G06": "pass",
+    "G07": "pass",
+    "G08": "pass",
+    "G09": "experimental",
+    "G10": "not-applicable",
+    "G11": "not-applicable",
+    "G12": "experimental",
+    "G13": "pass"
+   },
+   "c5": [
+    {
+     "id": "female_casualsuit01.present.pokeThrough",
+     "before": 0.0112,
+     "after": 0.0056,
+     "passBefore": true,
+     "pass": true
+    },
+    {
+     "id": "shoes06.under.female_casualsuit01.present",
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "pass": true
+    }
+   ]
+  }
+ ]
+}

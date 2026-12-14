@@ -30,6 +30,7 @@ const isAllowed = (l) => {
 
 const PURPOSE = {
   three: '3D runtime (bundled into dist/runtime)',
+  '@dimforge/rapier3d-deterministic-compat': 'physics engine solver (rigid, articulated, cloth, FEM; cross-platform deterministic build) — docs/physics/adr/ADR-002-rigid-technology.md',
   zod: 'spec and config validation',
   'opentype.js': 'font metrics for caption layout',
   'kokoro-js': 'local neural TTS (Kokoro-82M) via @huggingface/transformers / ONNX Runtime',

@@ -1,0 +1,51 @@
+{
+  "schema": "1.1.0",
+  "identity": {
+    "id": "testbed-security-heavy",
+    "name": "testbed-security-heavy",
+    "version": "0.1.0"
+  },
+  "narrative": {
+    "role": "Testbed body",
+    "occupation": "Generated-body production testbed",
+    "description": "adult male ~32, heavy build, short legs, thick waist; replaces security-sec02's macro body in testbed-generated-body (same stature 1.84 m)"
+  },
+  "body": {
+    "height": 1.84,
+    "build": 0.85,
+    "muscularity": 0.55,
+    "frame": 0.7,
+    "skeletalForm": 1,
+    "age": 32,
+    "variation": {
+      "legLength": -1
+    },
+    "shape": {
+      "waist": 1.2,
+      "chest": 0.4
+    }
+  },
+  "head": {
+    "face": "visible",
+    "skin": {
+      "tone": "#b08a72"
+    }
+  },
+  "wardrobe": [
+    {
+      "component": "outfit-civilian@1.0.0",
+      "colors": {
+        "primary": "#5d6670",
+        "secondary": "#3b4149",
+        "accent": "#9aa3ab",
+        "trousers": "#33373d",
+        "boots": "#1e2024"
+      }
+    }
+  ],
+  "equipment": [],
+  "generation": {
+    "seed": 912,
+    "generator": "1.1.0"
+  }
+}

@@ -13,7 +13,7 @@
 import type { ProductionSpec } from '../core/schema.js';
 import type { Logger } from '../core/logger.js';
 import { cyclesEnabled, loadRenderConfig } from '../core/config.js';
-import { chooseDevice, cyclesBlockers, cyclesSourceHash, detectHardware, findBlender, profileFor, type BlenderInstall, type RunQuality } from '../engines/cycles/index.js';
+import { chooseDevice, cyclesAssetPinsHash, cyclesBlockers, cyclesSourceHash, detectHardware, findBlender, profileFor, type BlenderInstall, type RunQuality } from '../engines/cycles/index.js';
 import type { RenderProfileSpec } from '../core/scene-contract.js';
 import { characters, identityHash } from '../engines/character/index.js';
 import type { CheckResult } from '../engines/qc/index.js';
@@ -72,8 +72,8 @@ export async function planBackends(spec: ProductionSpec, quality: RunQuality, lo
       const device = chooseDevice(requested as (typeof DEVICES)[number], hw);
       const profile = profileFor(cfg, quality);
       // The device is not part of the key: CPU and GPU Cycles draw the same image (noise pattern aside), so switching
-      // hardware does not invalidate finished shots. The profile and the Blender-side sources are.
-      const salt = { backend: 'cycles', source: cyclesSourceHash(), profile, blender: found.install.version.split('.').slice(0, 2).join('.') };
+      // hardware does not invalidate finished shots. The profile, the Blender-side sources and the pinned assets are.
+      const salt = { backend: 'cycles', source: cyclesSourceHash(), assets: cyclesAssetPinsHash(), profile, blender: found.install.version.split('.').slice(0, 2).join('.') };
       log.info('cycles backend', { shots: wanted, blender: found.install.version, device, profile: profile.name, cpu: hw.cpu, gpus: hw.gpus });
       for (const id of wanted) shots[id] = { backend: 'cycles', blender: found.install, device, profile, salt };
     }

@@ -1,0 +1,56 @@
+{
+  "schema": "1.1.0",
+  "identity": {
+    "id": "bench-05-muscular-female",
+    "name": "bench-05-muscular-female",
+    "version": "0.1.0"
+  },
+  "narrative": {
+    "role": "Body benchmark",
+    "occupation": "Anatomy benchmark",
+    "description": "Muscular adult woman, broad shoulders, V-shaped torso, slightly long arms. Direct parameters."
+  },
+  "body": {
+    "height": 1.74,
+    "build": 0.3,
+    "muscularity": 0.9,
+    "frame": 0.75,
+    "skeletalForm": 0,
+    "age": 29,
+    "variation": {
+      "shoulderWidth": 1.2,
+      "armLength": 0.5
+    },
+    "shape": {
+      "vShape": 1.2,
+      "waist": -0.5
+    }
+  },
+  "head": {
+    "face": "visible",
+    "structure": {
+      "cheekbones": 1,
+      "chin": 0.5
+    },
+    "skin": {
+      "tone": "#6e4a36"
+    }
+  },
+  "wardrobe": [
+    {
+      "component": "outfit-civilian@1.0.0",
+      "colors": {
+        "primary": "#5d6670",
+        "secondary": "#3b4149",
+        "accent": "#9aa3ab",
+        "trousers": "#33373d",
+        "boots": "#1e2024"
+      }
+    }
+  ],
+  "equipment": [],
+  "generation": {
+    "seed": 105,
+    "generator": "1.1.0"
+  }
+}

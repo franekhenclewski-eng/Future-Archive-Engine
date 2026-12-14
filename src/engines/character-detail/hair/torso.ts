@@ -1,0 +1,175 @@
+/**
+ * Torso collider of the hair system (Stage III Part V, §8): the upper body (skin and what is worn on it) as a radial
+ * surface in the hair head frame, from a body export written by blender/body_export.py
+ * (fae.character-detail.body-export/1).
+ *
+ * The head export holds no shoulder or chest skin, so without this the strands could only rest on the shoulder
+ * capsules of the rig (an estimate). The body export is the evaluated, rest-posed surface of GenBody and the garments in a
+ * band around the neck (world coordinates); torsoSurfaceFromBody turns it into the hair head frame of the same rest
+ * pose and ray-casts it from a point inside the upper chest (TORSO_RULES): per direction the farthest hit, i.e. the
+ * outermost layer (the clothing where there is clothing). Strands are pushed out along the ray, like the radial head
+ * surface. The neck is left out (skin triangles above the neck base, TORSO_RULES.neckCut): seen from the chest, the neck is
+ * a tube whose top edge was the farthest hit of every steep ray, so hair at the nape counted as inside the torso and
+ * was pushed up along the ray. Directions above the shoulders that miss the band, and the neck, are handled by the head
+ * surface and the neck capsule.
+ *
+ * Validation only: written by `npm run detail -- hair-body` and read by the hair commands of src/cli/detail-hair.ts and
+ * by the scalp fixture (reduced). The torso is rigid with the body, not with the head: the dynamics (hair/dynamics.ts)
+ * use the rig's shoulder capsules per frame, and this surface is a collider of the rest groom only.
+ */
+import { z } from 'zod';
+import type { RigidFrame, V3 } from '../contracts.js';
+import { frameToLocal, radialSurfaceFromMesh, type RadialSurface } from './collision.js';
+import { headFrameFromBone, toFrame } from './scalp.js';
+
+export const BODY_EXPORT_SCHEMA = 'fae.character-detail.body-export/1';
+export const TORSO_SURFACE_SCHEMA = 'fae.character-detail.torso-surface/1';
+/**
+ * 1.1.0 (round F): the neck cut (TORSO_RULES.neckCut) applies to the skin only. 1.0.0 cut every mesh, so the back of
+ * the shirt collar (36 triangles up to 15.6 mm above the neck base on e2e-01) was no collider: long hair hung through it
+ * and the collar showed as blue bumps between the hair ends (round C renders).
+ * 1.1.1: no change in this module; the surface is cast with collision 1.5.1's radialSurfaceFromMesh, which no longer
+ * skips triangles the ray hits whose centroid is more than 36.9° off it. A torso cast from a body mesh with such large
+ * triangles can differ from 1.1.0's; cast from the local round B2 body exports of e2e-01 and e2e-01-helmet (not
+ * committed) it is bit-identical (2952 cells each).
+ */
+export const TORSO_VERSION = '1.1.1';
+
+const V3Schema = z.tuple([z.number(), z.number(), z.number()]);
+const BoneFrameSchema = z.object({ head: V3Schema, tail: V3Schema, matrix: z.array(z.number()).length(16) });
+
+export const BodyExportSchema = z.object({
+  schema: z.literal(BODY_EXPORT_SCHEMA),
+  exporter: z.string().regex(/^\d+\.\d+\.\d+$/),
+  blender: z.string(),
+  source: z.string(),
+  band: z.object({ below: z.number().positive(), above: z.number().min(0), neckZ: z.number() }),
+  ground: z.number(),
+  bones: z.record(z.string(), BoneFrameSchema),
+  objects: z.record(
+    z.string(),
+    z.object({
+      kind: z.enum(['skin', 'garment', 'equipment']),
+      positions: z.array(z.number()).refine((a) => a.length % 3 === 0, 'positions: a multiple of 3'),
+      triangles: z.array(z.number().int().min(0)).refine((a) => a.length % 3 === 0, 'triangles: a multiple of 3'),
+    }),
+  ),
+  seconds: z.number().optional(),
+});
+export type BodyExport = z.infer<typeof BodyExportSchema>;
+
+/** Validate a parsed body export (throws listing every problem). Triangle indices are checked against the positions. */
+export function parseBodyExport(json: unknown): BodyExport {
+  const r = BodyExportSchema.safeParse(json);
+  if (!r.success) throw new Error(`body export: ${r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
+  for (const [name, o] of Object.entries(r.data.objects)) {
+    const n = o.positions.length / 3;
+    if (o.triangles.some((t) => t >= n)) throw new Error(`body export: ${name} has a triangle index ≥ its ${n} vertices`);
+  }
+  for (const b of ['head', 'clavicle.L', 'clavicle.R', 'spine01']) if (!r.data.bones[b]) throw new Error(`body export: no rest frame for bone ${b}`);
+  return r.data;
+}
+
+/** The rest frame of a bone of a body export (as head-export.ts boneFrame: axes = columns of the world matrix). */
+export function bodyBoneFrame(b: BodyExport, bone: string): RigidFrame {
+  const f = b.bones[bone];
+  if (!f) throw new Error(`body export: no rest frame for bone ${bone}`);
+  const m = f.matrix;
+  return { origin: [m[3], m[7], m[11]], x: [m[0], m[4], m[8]], y: [m[1], m[5], m[9]], z: [m[2], m[6], m[10]] };
+}
+
+/**
+ * Where the torso surface is cast from and its grid (rules, not measurements): the centre is ¼ of each clavicle head plus
+ * ½ of the spine01 head (between the collar bones and the top of the spine: MakeHuman's spine01 is the highest spine
+ * bone, spine05 the lowest, at the pelvis), lowered by `drop`; rays from elMinDeg up to the
+ * vertical on a grid of `azimuths` × `elevations` (the grid of the renders of VISUAL_VALIDATION.md, Hair); skin
+ * triangles whose centroid is more than `neckCut` above the band's neck base (neck01's head) are the neck and are not
+ * cast (garments and equipment are: a collar above the neck base holds the hair, 1.1.0).
+ */
+export const TORSO_RULES = { drop: 0.06, elMinDeg: -40, azimuths: 72, elevations: 41, neckCut: 0 } as const;
+
+/** A source path from the repository's output/ folder on (fixtures and reports carry no machine paths). */
+export const repoRelative = (file: string): string => file.replace(/^.*?(?=\boutput\/)/, '');
+
+/**
+ * The torso as a radial surface in the hair head frame `frame` (the hair head frame of the same rest pose: the head
+ * export's neutral state, or headFrameFromBone(bodyBoneFrame(body, 'head'))). `kinds` selects the meshes (default all:
+ * skin, garments, body equipment).
+ */
+export function torsoSurfaceFromBody(body: BodyExport, frame: RigidFrame = headFrameFromBone(bodyBoneFrame(body, 'head')), kinds: readonly string[] = ['skin', 'garment', 'equipment']): RadialSurface {
+  const P: number[] = [];
+  const T: number[] = [];
+  const used: string[] = [];
+  for (const [name, o] of Object.entries(body.objects)) {
+    if (!kinds.includes(o.kind)) continue;
+    const off = P.length / 3;
+    for (const v of o.positions) P.push(v);
+    // the neck is skin: a garment's collar (and worn equipment) above the neck base stays, or hair hangs through it
+    const cut = o.kind === 'skin' ? body.band.neckZ + TORSO_RULES.neckCut : Infinity;
+    let kept = 0;
+    for (let t = 0; t < o.triangles.length; t += 3) {
+      const tri = [o.triangles[t], o.triangles[t + 1], o.triangles[t + 2]];
+      if ((o.positions[3 * tri[0] + 2] + o.positions[3 * tri[1] + 2] + o.positions[3 * tri[2] + 2]) / 3 > cut) continue;
+      T.push(tri[0] + off, tri[1] + off, tri[2] + off);
+      kept++;
+    }
+    if (kept) used.push(name);
+  }
+  if (!T.length) throw new Error(`body export: no ${kinds.join('/')} triangles in the band`);
+  const h = (b: string): V3 => body.bones[b].head;
+  const mid: V3 = [0, 1, 2].map((k) => 0.25 * (h('clavicle.L')[k] + h('clavicle.R')[k]) + 0.5 * h('spine01')[k]) as V3;
+  mid[2] -= TORSO_RULES.drop;
+  return radialSurfaceFromMesh(toFrame(P, frame), T, frameToLocal(frame, mid), {
+    id: 'torso',
+    azimuths: TORSO_RULES.azimuths,
+    elevations: TORSO_RULES.elevations,
+    elMinDeg: TORSO_RULES.elMinDeg,
+    source: `${used.join(' + ')} of ${repoRelative(body.source)} (body export ${body.exporter}, rest pose), ray-cast from inside the upper chest`,
+  });
+}
+
+/** A torso surface as stored (fae.character-detail.torso-surface/1): radii rounded to 0.1 mm. */
+export interface TorsoSurfaceFile {
+  schema: typeof TORSO_SURFACE_SCHEMA;
+  version: string;
+  frame: string;
+  source: string;
+  center: V3;
+  azimuths: number;
+  elevations: number;
+  elMinDeg: number;
+  radius: number[];
+}
+
+const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
+
+export function torsoSurfaceFile(s: RadialSurface): TorsoSurfaceFile {
+  return {
+    schema: TORSO_SURFACE_SCHEMA,
+    version: TORSO_VERSION,
+    frame: 'hair head frame of the rest pose: origin at the head joint, x = character left, y = back, z = up (m, 0.1 mm)',
+    source: s.source,
+    center: s.center.map(r4) as V3,
+    azimuths: s.azimuths,
+    elevations: s.elevations,
+    elMinDeg: Math.round((s.elMin * 180) / Math.PI),
+    radius: Array.from(s.radius, r4),
+  };
+}
+
+/** The radial surface of a stored torso (throws on another schema or a grid that does not match its radii). */
+export function torsoSurfaceFromFile(f: TorsoSurfaceFile): RadialSurface {
+  if (f.schema !== TORSO_SURFACE_SCHEMA) throw new Error(`torso: not a torso surface (${String(f.schema)})`);
+  if (f.radius.length !== f.azimuths * f.elevations) throw new Error(`torso: ${f.radius.length} radii for a ${f.azimuths} × ${f.elevations} grid`);
+  return {
+    kind: 'radial',
+    id: 'torso',
+    center: [...f.center] as V3,
+    azimuths: f.azimuths,
+    elevations: f.elevations,
+    elMin: (f.elMinDeg * Math.PI) / 180,
+    elMax: Math.PI / 2,
+    radius: Float64Array.from(f.radius),
+    source: f.source,
+  };
+}

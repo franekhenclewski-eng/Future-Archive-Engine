@@ -48,6 +48,15 @@ modules) do not re-render anything; narration/caption/sound edits never re-rende
 
 ## Changelog
 
+- 2.5.0 — optional bloom input clamp (`look.bloomClamp: "glint-clamp@1.0.0"`, decision D3) and per-shot
+  in-scattering strength (`shot.look.inscatter`, decision D4). Both off unless a spec names them; ARCHIVE payloads
+  and frames unchanged.
+- 2.4.0 + contract 1.4.0 — floor data per set (`library/floors.ts`: walkable area with door approaches, raised
+  levels, stairs; `floorAt`), shared by the control centre builder, the composer and the validator; object-ID matte
+  pass (`runtime/matte.ts`); `FAE.feet(frames)` (ankle and toe samples with the expected contact); optional payload
+  fields `contact: 2` and `tone: 'neutral'` (parity lighting experiment only).
+- 2.3.0 + contract 1.3.0 — catalog: every environment has a semver `version`; optional `surfaces` (named points on working surfaces, resolvable like anchors); `seatHeight` on seat props (stool 0.65, office chair 0.51). The lab-interior console is layout data (`library/layouts/lab-interior.ts`, `LAB_CONSOLE`, `labSurfaces`) shared by the builder and the catalog; ARCHIVE 001 preview stills byte-identical. Document 09 §9.7.
+- 2.2.0 + contract 1.2.0 — optional `models` in the runtime payload (cast id → identity model URL); the host serves identity assets from `output/_assets/identities` under `assets/identities/` (`resolveServedFile`, refuses paths outside both roots). Without `models` rendering is unchanged.
 - 2.1.0 + contract 1.1.0 — the runtime can describe a loaded shot for other backends: `FAE.sample(frame)` (camera, lights, exposure, fog) and `FAE.exportSet(frame)` (GLB of the static set), exposed as `RuntimeSession.sample()` / `exportSet()` (`src/engines/render/runtime/describe.ts`). Rendering is unchanged.
 - 2.0.0 — GTAO, thin-lens DOF, PMREM reflections, six new sets, modular kit (production upgrade).
 - 2.0.0+contract 1.0.0 — public entries; encoding args moved to `src/lib/media/encoding.ts`; render cache keyed

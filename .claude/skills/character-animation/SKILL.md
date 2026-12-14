@@ -23,15 +23,97 @@ A `CharacterDef` with a `cinematic` block (body shape, `sealed-suit` system vers
 also be drawn by the Cycles backend (MakeHuman CC0 body). Current: `researcher-hb04`, `operator-ops11`,
 `security-sec02`. After changing any definition run `npm run fae -- characters export` (the test fails when
 `src/engines/cycles/blender/identities.json` drifts); `characters list` shows the identity hashes. The Blender
-acting library performs `idle`, `walk` (one per shot), `look`, `look-around`, `point`, `press`, `reach`, `type`
-and carries `tablet` only; anything else keeps the shot on Three.js (`fae validate` says why). Test scenes for
-this live in `testbeds/`, never in the ARCHIVE films.
+acting library performs `idle`, `walk` (one per shot), `sit`, `look`, `look-around`, `point`, `press`, `reach`,
+`type` and carries `tablet` only; anything else keeps the shot on Three.js (`fae validate` says why). Test scenes
+for this live in `testbeds/`, never in the ARCHIVE films. Both backends draw a cinematic identity from the same
+Blender-built skinned GLB (built on demand by the runner and look-dev; docs/character-visual/09-shared-identity-models.md);
+after a change to the Blender sources run `npm run fae -- characters measure` and commit the regenerated
+`src/engines/character/measurements.json` (standing, seated and reach references per identity).
+
+**Generated bodies.** A character spec (spec 1.1.0, e.g. `config/characters/benchmark/`) is built into a measured
+body in Blender 5.0.1: `npx tsx src/cli/character.ts generate <spec.json> [--repeat] [--provider=mpfb]`. C1
+(proportions), C4 (integrity, head proxies included) and C10 (deformation in six poses, relative to the unproportioned
+reference) are judged on the built geometry; `describe "<words>" --id=<id> --seed=<n>` turns a description into a
+spec. A film uses one through `cast[].body` (repo-relative spec path) on a character with a cinematic build: the
+spec's stature must match the character height within 5 mm, a body failing C1 or C4 is refused, C10 is reported.
+Three.js draws it only through the shared identity model. Never in ARCHIVE 001–003 (the validator refuses it);
+the test scene is `testbeds/testbed-generated-body`. docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md.
+`cast[].appearance` (clothing and hair on a generated body, decision D7) needs the owner's look approval for its exact
+inputs (`config/characters/look-approvals.json`, key from `character.ts look-key <spec> <appearance>`; never write
+one yourself). The validator refuses it until the production renderers draw generated clothing (S3-9).
+docs/character-system/PRODUCTION_APPEARANCE.md.
+
+**Face corrections and the `large-diameter` grasp (Part V, opt-in, validation only).** An appearance spec may name a
+face correction profile, `"corrections": "face-eye-oral@1.1.0"` (or `@1.2.0`, `@1.3.0`, `@1.4.0`; each later one is the
+earlier; `@1.0.0` is refused): eyeball size, lid follow, lid lining, bite, tongue, mouth pocket, the
+hair's jaw weights, the brown iris and lash colour (`FACE_CORRECTION_PROFILES` in
+`src/engines/character/system/appearance.ts`). Use it in validation builds (`dress`, the e2e runs); a film's cast
+appearance stays refused as above, always for ARCHIVE 001–003. Without the field nothing changes; with it the
+request hash, both appearance fingerprint layers and the look-approval key change, so adding it to a look is a new
+look. docs/character-system/HEAD_AND_FACE_GENERATION.md. The grasp strategy `large-diameter` 1.0.0
+(`src/engines/character/system/grasp.ts`; grasp class `power-large-diameter`, 0.4–0.5 hand lengths: palm on the
+object, fingers spread round it, thumb opposed) is chosen only where an object's affordance lists it; the motion
+engine's cup lists it after the power grasps, and e2e-03's small hand takes it (docs/motion/README.md).
+
+**Stage 2 Part III tools (opt-in, outside production).** All `npx tsx src/cli/character.ts …`:
+`dress <body-dir> <appearance.json>` fits CC0 garments, hair, skin and eyes to a generated body and checks them in
+six poses; `grasp <object> <intent> [handLength]` solves a static grip; `exchange <body-dir>` runs the format round
+trips and the Three.js probe; `benchmark <body.blend|dressed.blend>` renders the fixed views and measures topology,
+UV and skinning readiness (`--reference=<run>` compares, never overwrites); `variant <base> <variant>`,
+`history <spec> --record`, `rollback <spec> <version>` manage variants and versions; `e2e <run.json>` takes one
+character through all 14 steps (configs in `config/characters/e2e/runs/`) and `e2e-failures <spec>` the controlled
+failures. Habitual posture is the top-level `posture.habitual`, never a change to the body; `check` prints the posture
+checks (seat range, overhead reach). The e2e and benchmark characters are test subjects: never put them in ARCHIVE
+001–003. Visual quality (C11, C15) stays a person's call. docs/character-system/END_TO_END_VALIDATION.md.
+`quality <appearance-dir> [--e2e=<report>] [--reference=<run>] [--review=<review.json>]` renders a dressed character
+at seven distances under six lights and lists flagged checks as defects (docs/character-system/
+STAGE2_VISUAL_QUALITY_REPORT.md): a flag sends you to the picture; it is not a gate result. Write your own
+impressions only into a `review.json` with yourself as author, never as an approval. `storyboard <file>
+[--e2e=<report>]` takes per-frame `light` (studio, side, lowkey) and the `clothing` and `equipment` framings.
 
 **Reach.** Characters do not step or bend into a target. A `press` / `reach` / `type` target must be within the
-arm of a *standing* character: shoulder at about 0.81 × height, arm + hand about 0.41 × height (measured on the
-cinematic rig; `src/pipeline/staging.ts`). A keyboard on a 0.79 m desk is out of reach standing, and there is no seated
-or bending pose yet (proposed) — use a target at standing height, or keep desk work off-screen. `fae validate` warns; the Cycles report gives the fingertip error and
-QC `cycles-contact` fails above 30 mm.
+arm: standing, the shoulder is at about 0.81 × height and arm + hand about 0.41 × height (measured on the
+cinematic rig; `src/pipeline/staging.ts`); a seated character's shoulder comes from `seatedShoulder()`
+(`src/engines/character/posture.ts`). `fae validate` warns; the Cycles report gives the fingertip error and QC
+`cycles-contact` fails above 30 mm. Never move a target to make a warning go away in an ARCHIVE film.
+
+**Sitting.** `{"clip": "sit", "at": <floor point under the seat>, "target": <seat point>}` for the whole shot (sitting
+is a state; there are no sit-down/stand-up transitions). Seat height comes from the target's y (the catalog's
+`seatHeight` on `stool` 0.65 m and `office-chair` 0.51 m). One shared solver (`seatedLegs`, TS and
+`acting.py:seated_legs`, golden-value tested in both) sets hip height 0.048 × H above the seat, thigh pitch and shin
+tilt; staging warns when the feet would hang (seat too high), when it becomes a squat (too low), when sit and walk
+share a shot, when the target is more than 5 cm from `at`, or when a seat prop nearby has another height. Desk work:
+`type` at a surface such as `consoleKeyboard` (catalog `surfaces`, resolved like anchors). Not done: leaning on a
+surface, footrests, transitions.
+
+**Reach lean and hands.** Both backends lean the torso in towards a target beyond 0.42 × H horizontally (one rule,
+`posture.ts reachLean`; the validator measures from the leaned shoulders). In Cycles, `point` puts the index finger
+on the line to the target (arm at 0.86, never locked) and a held tablet is gripped first (board placed from the
+hand, grip re-applied every frame); the left hand holding a tablet leaves point/press/reach to the right hand.
+A press/type/reach whose key is out of the arm's reach from an upright torso (low on a desk) makes the Cycles figure
+bend until it is in reach and look at the key. Contact numbers are in the Cycles report (`pointing`,
+`motion.<cast>.grip`, `contactMaxMm`).
+
+**Foot contact (Three.js).** In contact model 1 (the default), action clips and the reach lean slide planted feet:
+19 mm for any action clip, 139 mm at full lean, up to 341 mm for a recoil. Setting `"animation": { "contact": 2 }`
+in the spec pins the feet of the base stance with two-bone IK after those layers. All gated cases then stay
+within 2.2 mm (`runtime/contact.ts`). The field changes the frames of every shot with a lean or an action clip, so
+it is a creative decision per film; ARCHIVE 001–003 do not set it. Measure with
+`npx tsx src/cli/foot-contact.ts`, which reports drift per foot during expected contact for 16 cases in
+models 1, 2 and 3. `"contact": 3` adds locomotion and transitions: each foot locked through the flat part of its
+stance (walk, turn in place), a lifted first step and a settle step after stopping, kneel as root motion (the body
+moves, the kneeling foot stays; the figure ends ~0.27 m further forward) and crouch with both feet held. Walk 9.1 mm,
+turn 1.7 mm, kneel and crouch 1.7 mm (models 1–2: 157 / 111 / 272 / 98 mm). Opt-in, a creative decision per film;
+check kneel framing when you turn it on. See docs/FOOT_CONTACT.md.
+
+**Tablet grip.** `grip: "read" | "carry"` next to `holding: "tablet"` (or clipboard) selects how it is held, in both
+renderers (`character/interaction.ts`, docs/TABLET_GRIP.md). Without it Three.js reads and Cycles carries (legacy;
+ARCHIVE 001–003). Name the grip whenever a shot may render in Cycles and the grip matters to the story.
+
+**Ground height.** `fae validate` checks every character's `at` and walk path against the set's floor data
+(`render/library/floors.ts`): it reports a character inside a raised tier or platform, floating above the floor,
+outside the set, or walking through a level change other than on the stairs. Put `at[1]` at the floor height of the
+surface the character stands on (control centre tier B 0.35, tier C 0.7; observatory platform 0.6).
 
 ## Staging actions (`shot.characters[].actions`)
 
@@ -39,6 +121,7 @@ QC `cycles-contact` fails above 30 mm.
 |---|---|---|
 | `idle` | – | breathing, weight shift |
 | `walk` | `path` (anchors/vectors), optional `speed` (m/s, default 1.0) | ramps in/out; heading follows the path; footsteps generated automatically |
+| `sit` | `at` + `target` (seat point) | whole shot; see Sitting |
 | `type` | target or position at a console | hands to keyboard height |
 | `reach` | `target` | arm IK-ish reach toward the target |
 | `look` | `target` | head/eyes layer, combines with other clips |
@@ -60,4 +143,5 @@ spotlight (control `<cast>.flashlight` 0/1) — use it in dark presets, aim with
 
 `npx tsx src/cli/lookdev.ts <id> preview S03:0.5 S03:2.5 S03:4.2` — check feet on the floor, no sliding (step
 phase must match travel), arms not intersecting the torso, flashlight beam pointing where the head looks.
-Unit tests in `tests/audio.test.ts` assert that footsteps fall only while walking.
+Unit tests in `tests/audio.test.ts` assert that footsteps fall only while walking; `tests/foot-contact.test.ts`
+covers the foot pinning and the slide measurement; `tests/ground.test.ts` covers the floor data and ground checks.

@@ -8,7 +8,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import type { RenderConfig } from '../../core/config.js';
+import { paths } from '../../core/paths.js';
 import type { Logger } from '../../core/logger.js';
+import { blenderForRole, type BlenderRole } from './blender-env.js';
 
 export const PY_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), 'blender');
 
@@ -29,10 +31,11 @@ export function versionAtLeast(v: string, min: string): boolean {
   return true;
 }
 
-function candidates(cfg: RenderConfig, env: NodeJS.ProcessEnv): string[] {
+function candidates(cfg: RenderConfig, env: NodeJS.ProcessEnv, pinnedDir: string): string[] {
   const out: string[] = [];
   if (env.FAE_BLENDER) out.push(env.FAE_BLENDER);
   if (cfg.cycles.blender !== 'auto') out.push(cfg.cycles.blender);
+  out.push(path.join(pinnedDir, 'blender'));
   for (const dir of (env.PATH ?? '').split(path.delimiter)) if (dir) out.push(path.join(dir, 'blender'));
   if (fs.existsSync('/opt'))
     for (const d of fs
@@ -44,28 +47,61 @@ function candidates(cfg: RenderConfig, env: NodeJS.ProcessEnv): string[] {
   return out;
 }
 
-/** The first usable Blender (explicit setting first), or null with the reasons each candidate failed. */
-export function findBlender(cfg: RenderConfig, env: NodeJS.ProcessEnv = process.env): { install: BlenderInstall | null; tried: string[] } {
+/**
+ * The Blender of a role (config/blender.json): an explicit choice (FAE_BLENDER, `cycles.blender`) is taken as it is,
+ * as long as it meets `cycles.minVersion`, and an explicit choice that is missing or unusable gives null (no silent
+ * fallback to another Blender); otherwise only the role's pinned version is accepted, wherever it is
+ * installed. A newer or older Blender found on the machine is reported in `tried`, never used silently: every
+ * recorded Cycles output belongs to one version. Null with the reasons when nothing qualifies.
+ */
+export function findBlender(cfg: RenderConfig, env: NodeJS.ProcessEnv = process.env, role: BlenderRole = 'production'): { install: BlenderInstall | null; tried: string[]; pinned: string } {
   const tried: string[] = [];
-  for (const p of candidates(cfg, env)) {
-    if (!fs.existsSync(p)) continue;
+  const pin = blenderForRole(role);
+  const explicit = new Set([env.FAE_BLENDER, cfg.cycles.blender !== 'auto' ? cfg.cycles.blender : undefined].filter(Boolean) as string[]);
+  const seen = new Set<string>();
+  // an explicit choice that cannot be used is an error, not a reason to take another Blender silently
+  for (const p of explicit) {
+    if (!fs.existsSync(p)) return { install: null, tried: [`${p} (${p === env.FAE_BLENDER ? 'FAE_BLENDER' : 'cycles.blender'}): does not exist`], pinned: pin.version };
+  }
+  for (const p of candidates(cfg, env, pin.dir)) {
+    if (seen.has(p) || !fs.existsSync(p)) continue;
+    seen.add(p);
     const r = spawnSync(p, ['--version'], { encoding: 'utf8', timeout: 60_000 });
     const v = parseBlenderVersion(r.stdout ?? '');
     if (!v) {
       tried.push(`${p}: no version output`);
+      if (explicit.has(p)) return { install: null, tried, pinned: pin.version };
       continue;
     }
     if (!versionAtLeast(v, cfg.cycles.minVersion)) {
       tried.push(`${p}: ${v} < ${cfg.cycles.minVersion}`);
+      if (explicit.has(p)) return { install: null, tried, pinned: pin.version };
       continue;
     }
-    return { install: { path: p, version: v }, tried };
+    if (!explicit.has(p) && v !== pin.version) {
+      tried.push(`${p}: ${v}, but role ${role} is pinned to ${pin.version} (config/blender.json)`);
+      continue;
+    }
+    return { install: { path: p, version: v }, tried, pinned: pin.version };
   }
-  return { install: null, tried };
+  return { install: null, tried, pinned: pin.version };
 }
 
-/** Headless Blender needs an EGL platform for Eevee/Workbench on machines without a display; Cycles ignores it. */
-export const blenderEnv = (env: NodeJS.ProcessEnv = process.env) => ({ ...env, EGL_PLATFORM: env.EGL_PLATFORM ?? 'surfaceless' });
+/**
+ * Where built characters are cached between Blender processes (blender/builder.py, docs/PERFORMANCE.md "Scene-build
+ * cache"). FAE_BUILD_CACHE overrides it; "0" turns the cache off (every build fresh, as before Part 4).
+ */
+export const BUILD_CACHE_DIR = () => path.join(paths.output, '_cache', 'blender-build');
+
+/**
+ * The environment of every Blender process. Headless Blender needs an EGL platform for Eevee/Workbench on machines
+ * without a display (Cycles ignores it); the build cache directory is set unless the caller chose one or "0".
+ */
+export const blenderEnv = (env: NodeJS.ProcessEnv = process.env) => ({
+  ...env,
+  EGL_PLATFORM: env.EGL_PLATFORM ?? 'surfaceless',
+  FAE_BUILD_CACHE: env.FAE_BUILD_CACHE ?? BUILD_CACHE_DIR(),
+});
 
 export interface BlenderRun {
   code: number;
@@ -73,9 +109,14 @@ export interface BlenderRun {
 }
 
 /** Run a Python script in background Blender; `onLine` sees every stdout line as it arrives. */
-export function runBlender(bin: string, script: string, args: string[], opts: { log?: Logger; onLine?: (line: string) => void; timeoutMs?: number } = {}): Promise<BlenderRun> {
+export function runBlender(
+  bin: string,
+  script: string,
+  args: string[],
+  opts: { log?: Logger; onLine?: (line: string) => void; timeoutMs?: number; env?: NodeJS.ProcessEnv } = {},
+): Promise<BlenderRun> {
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', ...args], { env: blenderEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(bin, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', ...args], { env: { ...blenderEnv(), ...opts.env }, stdio: ['ignore', 'pipe', 'pipe'] });
     // a background Blender outlives its parent unless told otherwise: stop it when this process exits
     // (on exit, and on SIGINT/SIGTERM, which otherwise end Node without running exit handlers)
     const stop = () => child.kill('SIGKILL');

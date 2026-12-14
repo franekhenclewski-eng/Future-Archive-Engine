@@ -1,0 +1,36 @@
+{
+  "schema": "0.1.0",
+  "id": "e2e-01-helmet",
+  "purpose": "e2e-01 with a procedural helmet and visor (Part IV equipment and visor optics): fit around head and hair, visor clearance, both renderers. Not a production design",
+  "spec": "config/characters/e2e/e2e-01-standard.json",
+  "appearance": {
+    "id": "e2e-01-helmet",
+    "items": ["male_worksuit01", "shoes02", "short02"],
+    "skin": "young_caucasian_male",
+    "eyes": "brown",
+    "equipment": [
+      {
+        "id": "helmet",
+        "shape": "helmet",
+        "preset": "equipment-powdercoat@1.0.0",
+        "visorPreset": "glass-visor@1.0.0"
+      },
+      {
+        "id": "chest-light",
+        "shape": "cylinder",
+        "socket": "chest-badge",
+        "size": [0.05, 0.05, 0.03],
+        "preset": "metal-anodized@1.0.0"
+      }
+    ]
+  },
+  "grips": [
+    {
+      "object": "tablet",
+      "intent": "read"
+    }
+  ],
+  "posture": {
+    "seatHeight": 0.45
+  }
+}

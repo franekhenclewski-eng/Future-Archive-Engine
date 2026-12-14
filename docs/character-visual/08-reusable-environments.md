@@ -2,6 +2,10 @@
 
 Status: **proposed** (nothing in this document is implemented unless marked otherwise). Legend as in document 07.
 
+**Update (document 09 §9.7):** E5 (set versions) is done for all eight sets; E2 (surfaces derived from layout
+data) and the first step of E1 (layout as data) are done for the lab-interior console only, verified
+byte-identical on ARCHIVE 001 preview stills. Everything else below remains proposed.
+
 ## 8.1 What exists (done+verified, in use by ARCHIVE 001–003 and the testbed)
 
 - **Catalog** (`src/engines/render/library/catalog.ts`, `EnvironmentEntry`): per environment an id, a control
@@ -38,6 +42,7 @@ pixel-regression gate → E3/E4 → E6 only on evidence.
 
 - Reuse a catalog environment and its `params` and lighting presets before asking for a new set (docs/HOWTO.md,
   "Next-generation film").
-- Stage contact actions at standing height (document 07 §7.4.5); `fae validate` checks reach.
+- Stage contact actions at standing height, or seat the character (`sit`, document 09 §9.4); `fae validate`
+  checks reach from the standing or seated shoulder.
 - A new set is a new builder plus a catalog entry plus anchors, with a look-dev sheet; it does not change any
   existing set used by an approved film.

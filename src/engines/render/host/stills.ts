@@ -7,6 +7,7 @@ import type { Logger } from '../../../core/logger.js';
 import type { QualityProfile } from '../runtime/context.js';
 import { RuntimeSession, buildPayload } from './render-shot.js';
 import { ensureRuntimeBuilt } from './runtime-build.js';
+import type { LightingExperiment } from '../runtime/context.js';
 
 export interface StillRequest {
   shotId: string;
@@ -14,7 +15,19 @@ export interface StillRequest {
   time: number;
 }
 
-export async function renderStills(spec: ProductionSpec, requests: StillRequest[], quality: QualityProfile, outDir: string, log: Logger): Promise<string[]> {
+/** @param models cast id → identity asset name (see buildPayload); omitted = procedural characters
+ *  @param post 'raw' = no bloom or grade (parity measurements)
+ *  @param experiment parity lighting experiments only (RuntimeShot.experiment) */
+export async function renderStills(
+  spec: ProductionSpec,
+  requests: StillRequest[],
+  quality: QualityProfile,
+  outDir: string,
+  log: Logger,
+  models?: Record<string, string>,
+  post?: 'full' | 'raw' | 'shadow-plate' | 'matte' | 'ungraded',
+  experiment?: LightingExperiment,
+): Promise<string[]> {
   await ensureRuntimeBuilt(log);
   const timeline = buildTimeline(spec);
   fs.mkdirSync(outDir, { recursive: true });
@@ -26,7 +39,7 @@ export async function renderStills(spec: ProductionSpec, requests: StillRequest[
       const shot = spec.shots.find((s) => s.id === r.shotId);
       if (!shot) throw new Error(`Unknown shot ${r.shotId}`);
       if (loaded !== shot.id) {
-        const d = await session.load(buildPayload(spec, shot, quality));
+        const d = await session.load(buildPayload(spec, shot, quality, models, post, experiment));
         log.info('loaded', { shot: shot.id, meshes: d.drawCalls, triangles: d.triangles, unknownTracks: d.unknownTracks });
         loaded = shot.id;
       }

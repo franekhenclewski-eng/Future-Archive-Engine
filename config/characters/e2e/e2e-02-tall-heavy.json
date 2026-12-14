@@ -1,0 +1,66 @@
+{
+  "schema": "1.1.0",
+  "identity": {
+    "id": "e2e-02-tall-heavy",
+    "name": "e2e-02-tall-heavy",
+    "version": "0.1.0"
+  },
+  "narrative": {
+    "role": "End-to-end test subject",
+    "occupation": "Pipeline validation",
+    "description": "Tall heavy adult with long arms, a broad frame and large hands. Test subject for the Stage 2 end-to-end run: not a character design, not for ARCHIVE 001-003."
+  },
+  "body": {
+    "height": 1.93,
+    "build": 0.85,
+    "muscularity": 0.6,
+    "frame": 0.85,
+    "skeletalForm": 1,
+    "age": 47,
+    "variation": {
+      "armLength": 1.2,
+      "legLength": -0.8,
+      "handSize": 1.0,
+      "neckLength": -0.6
+    },
+    "shape": {
+      "waist": 1.2
+    }
+  },
+  "head": {
+    "face": "visible",
+    "structure": {
+      "jawWidth": 0.8
+    },
+    "skin": {
+      "tone": "#8a5c43"
+    }
+  },
+  "wardrobe": [
+    {
+      "component": "outfit-civilian@1.0.0",
+      "colors": {
+        "primary": "#5d6670",
+        "secondary": "#3b4149",
+        "accent": "#9aa3ab",
+        "trousers": "#33373d",
+        "boots": "#1e2024"
+      }
+    }
+  ],
+  "equipment": [
+    {
+      "component": "gear-tool-belt@1.0.0"
+    },
+    {
+      "component": "gear-radio@1.0.0"
+    }
+  ],
+  "posture": {
+    "habitual": "relaxed"
+  },
+  "generation": {
+    "seed": 302,
+    "generator": "1.1.0"
+  }
+}

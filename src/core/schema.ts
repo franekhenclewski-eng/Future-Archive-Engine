@@ -11,6 +11,7 @@
  * Absolute times are derived exclusively by src/core/timeline.ts.
  */
 import { z } from 'zod';
+import { DELIVERY_COLORS } from './delivery.js';
 
 export const SCHEMA_VERSION = 1;
 
@@ -128,6 +129,8 @@ export const ActionClip = z.enum([
   'startle', // small involuntary flinch (lighter than recoil)
   'kneel', // one knee down (optional target to inspect)
   'turn', // turn the whole body to face the target, with stepping
+  // v3: postures (a layer under the other actions: the legs sit while the arms type)
+  'sit', // sit on a seat; target = the seat point (its height is the sitting surface), `at` = the floor under it
 ]);
 export const Expression = z.enum(['neutral', 'focus', 'concern', 'fear', 'awe', 'fatigue']);
 export type Expression = z.infer<typeof Expression>;
@@ -154,6 +157,12 @@ export const CharacterPlacement = z.object({
   at: PointRef,
   rotationY: z.number().default(0),
   holding: HeldProp.default('none'),
+  /**
+   * How a held tablet or clipboard is held (src/engines/character/interaction.ts): "read" on the palm in front of
+   * the body, "carry" pinched by its top edge beside the thigh. Optional, no default: without it each renderer
+   * keeps its legacy grip (Three.js read, Cycles carry), so existing specs and their hashes are unchanged.
+   */
+  grip: z.enum(['read', 'carry']).optional(),
   /** Resting facial expression for the shot. */
   expression: Expression.default('neutral'),
   actions: z.array(CharacterAction).default([]),
@@ -226,6 +235,64 @@ export const Transition = z.object({
 });
 export type Transition = z.infer<typeof Transition>;
 
+/**
+ * Look selection (src/core/look): versioned rendering components by exact reference `id@MAJOR.MINOR.PATCH` — a look
+ * preset and/or individual lighting rig, atmosphere, camera and grade profiles. Production level and shot level; the
+ * shot's fields win. Optional without a default: specs without it parse, hash and render exactly as before.
+ */
+export const LookSelection = z
+  .object({
+    preset: z.string().optional(),
+    lighting: z.string().optional(),
+    atmosphere: z.string().optional(),
+    camera: z.string().optional(),
+    grade: z.string().optional(),
+    /** what the rig lights are placed around: an anchor, a target ("@cast") or coordinates; default the first character */
+    subject: PointRef.optional(),
+    /**
+     * Three.js ambient occlusion factor in place of the rig's `threejsOcclusion` (docs/LIGHTING.md, calibration): a
+     * number in (0, 1], or "set@<version>" for the measured value of the shot's environment
+     * (src/core/look/occlusion.ts). Needs a lighting rig. Cycles is unaffected (its world light is occluded by the
+     * geometry). No default.
+     */
+    ambientOcclusion: z.union([z.number().gt(0).lte(1), z.string().regex(/^set@\d+\.\d+\.\d+$/)]).optional(),
+    /**
+     * "unoccluded": the environment probe's 0.6 cap applies to the probe level before the Three.js ambient occlusion
+     * factor, so the probe light exported to Cycles no longer grows by 1 / factor where the probe saturates (the bright
+     * exterior; docs/LIGHTING.md "Environment probe cap"). Three.js' own render is unchanged. Needs a lighting rig.
+     * Absent: the legacy cap (every existing production). No default.
+     */
+    probeCap: z.literal('unoccluded').optional(),
+    /**
+     * Light falloff model of the set's own point/spot lights (src/core/look/falloff.ts), `id@version`:
+     * "physical@1.0.0" makes both renderers use 1/d² without range, matched to the authored light at the subject.
+     * Absent: as authored (every existing production). No default.
+     */
+    falloff: z.string().optional(),
+    /**
+     * Bloom input clamp (src/core/look/bloom-clamp.ts), `id@version`: a ceiling on the luminance one pixel may feed
+     * into the Three.js bloom, against the frame flicker of an aliased sub-pixel glint. Cycles is unchanged.
+     * Absent: no clamp (every existing production). No default.
+     */
+    bloomClamp: z.string().optional(),
+    /**
+     * Three.js in-scattering strength for this shot (decision D4; runtime/inscatter.ts): replaces the atmosphere
+     * profile's `inscatter`. 0 turns the pass off. Needs an atmosphere profile. Experimental: validate it against
+     * Cycles (`lookref --inscatter=<k>`) and record the check (docs/ATMOSPHERE.md). Absent: the profile's value
+     * (none in every published profile). No default.
+     */
+    inscatter: z.number().min(0).max(2).optional(),
+  })
+  .strict();
+export type LookSelection = z.infer<typeof LookSelection>;
+
+/**
+ * Shot QC checks a spec may declare intentional (shot.qc.intentional): measurements that can be a choice. The hard
+ * failures (blank, corrupt, missing texture) and duplicated frames are never declarable.
+ */
+export const QC_DECLARABLE_CHECKS = ['clipping', 'exposure-jump', 'shimmer', 'popping', 'fireflies', 'grain', 'colour-shift', 'focus', 'silhouette'] as const;
+export type QcDeclarableCheck = (typeof QC_DECLARABLE_CHECKS)[number];
+
 export const ShotSpec = z.object({
   id: z.string().regex(/^S\d{2}$/),
   beat: Beat,
@@ -251,6 +318,37 @@ export const ShotSpec = z.object({
    * shot falls back to Three.js with a warning. Optional without a default so existing spec hashes are unchanged.
    */
   render: z.object({ backend: z.enum(['threejs', 'cycles']).optional() }).optional(),
+  /** Look components for this shot (see LookSelection); overrides the production's `look`. */
+  look: LookSelection.optional(),
+  /**
+   * Shot QC declarations (Stage 1 decision D6, docs/SHOT_QC.md "Declared intentional effects"): an effect the shot
+   * asks for on purpose — a lens flare, a blinking light, a strobe — that a detector would otherwise report as a
+   * defect. Each names what the effect is, why, which checks it affects (only the measurable checks in
+   * QC_DECLARABLE_CHECKS: a hard failure can never be declared), and optionally when (seconds within the shot) and
+   * where (normalised frame region). A matching finding stays in the report, reclassified `intentional` with the
+   * declaration named and still marked for human review. Optional without a default.
+   */
+  qc: z
+    .object({
+      intentional: z
+        .array(
+          z
+            .object({
+              effect: z.string().min(3),
+              reason: z.string().min(10),
+              checks: z.array(z.enum(QC_DECLARABLE_CHECKS)).min(1),
+              at: z.tuple([z.number().min(0), z.number().min(0)]).optional(),
+              region: z
+                .object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().gt(0).max(1), h: z.number().gt(0).max(1) })
+                .strict()
+                .optional(),
+            })
+            .strict(),
+        )
+        .min(1),
+    })
+    .strict()
+    .optional(),
   /** Narrative metadata written by the story composer (role in the structure, staging intent, target tension). */
   story: z
     .object({
@@ -266,6 +364,20 @@ export const CastMember = z.object({
   id: z.string().min(1),
   character: z.string().min(1), // id in the character library
   role: z.string().min(1),
+  /**
+   * Optional: repo-relative path of a character spec (config/characters/…json) whose generated body replaces the
+   * library character's MakeHuman macro body in the cinematic build (Cycles, and Three.js through the identity
+   * asset). Stature must equal the character's height; refused in the protected productions.
+   * docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md.
+   */
+  body: z.string().min(1).optional(),
+  /**
+   * Optional (decision D7): repo-relative path of an appearance file (garments, shoes, hair, skin, eyes, colours from
+   * the appearance catalogue) fitted to the generated body in `body`. Needs a look approval for this exact character
+   * and appearance (D8, config/characters/look-approvals.json); refused in the protected productions.
+   * docs/character-system/PRODUCTION_APPEARANCE.md.
+   */
+  appearance: z.string().min(1).optional(),
 });
 
 export const VoiceSpec = z.object({
@@ -320,6 +432,44 @@ export const ProductionSpec = z.object({
   /** Narrative structure and story world used by the composer (absent for hand-written / legacy specs). */
   structure: z.string().optional(),
   world: z.string().optional(),
+  /**
+   * Versioned animation behaviour (Three.js runtime). Optional and without a default on purpose: a spec without it
+   * parses exactly as before (scriptHash, approvals and shot cache keys unchanged), and renders as before.
+   *   contact 1  legacy: layers after locomotion (the reach lean) rotate the hips, so planted feet slide
+   *   contact 2  planted feet: the feet stay where the stance put them; the legs absorb later layers (leg IK,
+   *              src/engines/character/runtime/contact.ts). Opt-in per film; changes frames of shots with a lean.
+   *   contact 3  model 2 + locomotion: each foot locked to the floor through the flat part of its stance phase
+   *              (walking, turning in place), kneel as a root-compensated lunge with a lifted step, crouch with the
+   *              feet held in place (docs/FOOT_CONTACT.md). Opt-in per film; changes frames of walks, turns, kneels.
+   */
+  animation: z
+    .object({ contact: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional() })
+    .strict()
+    .optional(),
+  /**
+   * Delivery file options. Optional and without a default: a spec without it delivers exactly as before.
+   *   color  delivery colour pipeline (src/lib/media/encoding.ts DELIVERY_COLORS): 'legacy' (BT.601 pixels under a
+   *          BT.709 tag, every film before Part 3) or 'bt709@1.0.0' (pixels converted to the BT.709 matrix,
+   *          src/core/delivery.ts). The validator refuses a colour pipeline in the protected productions.
+   */
+  delivery: z
+    .object({ color: z.enum(DELIVERY_COLORS).optional() })
+    .strict()
+    .optional(),
+  /** Look components for every shot (see LookSelection). Opt-in; ARCHIVE productions may only use stable components. */
+  look: LookSelection.optional(),
+  /**
+   * Which new-production defaults `fae new` applied (src/core/production-defaults.ts, decision D1): the profile and
+   * each option's version. A record only: the values themselves are written into the spec. Refused in the protected
+   * productions. Optional, no default.
+   */
+  defaults: z
+    .object({
+      profile: z.string().regex(/^[a-z0-9-]+@\d+\.\d+\.\d+$/),
+      options: z.record(z.string(), z.string().regex(/^\d+\.\d+\.\d+$/)),
+    })
+    .strict()
+    .optional(),
   shots: z.array(ShotSpec).min(1),
 });
 export type ProductionSpec = z.infer<typeof ProductionSpec>;

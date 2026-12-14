@@ -1,0 +1,1262 @@
+{
+  "id": "ragdoll-e2e-01-standard-hold",
+  "description": "Pose-holding ragdoll of e2e-01-standard (16 proxies, 66.2 kg)",
+  "time": {
+    "durationS": 4,
+    "sampleHz": 24
+  },
+  "solver": {
+    "iterations": 32,
+    "contactHz": 120
+  },
+  "bodies": [
+    {
+      "id": "ground",
+      "motion": "fixed",
+      "position": [
+        0,
+        -0.5,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              10,
+              0.5,
+              10
+            ]
+          },
+          "material": "concrete",
+          "layer": "environment",
+          "sensor": false
+        }
+      ]
+    },
+    {
+      "id": "pelvis",
+      "motion": "dynamic",
+      "position": [
+        0,
+        0.9563539988058385,
+        -0.007660984343050502
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 7.65320254914734,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.1829,
+              0.13875399880583855,
+              0.09305
+            ]
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0.04432336002229409,
+              0,
+              0.9990172369665771
+            ]
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "abdomen",
+      "motion": "dynamic",
+      "position": [
+        0,
+        1.2001635336980327,
+        -0.02417827214910563
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 10.47747262481019,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.13345,
+              0.10505553608635565,
+              0.093
+            ]
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0.04432336002229409,
+              0,
+              0.9990172369665771
+            ]
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "thorax",
+      "motion": "dynamic",
+      "position": [
+        0,
+        1.4015248264112572,
+        -0.011777064573421942
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 10.464893831693082,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.1436,
+              0.0963057566268688,
+              0.10135
+            ]
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0.04432336002229409,
+              0,
+              0.9990172369665771
+            ]
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "head",
+      "motion": "dynamic",
+      "position": [
+        -2.2123003035057976e-8,
+        1.658938767109096,
+        0.04770582773190586
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 4.542930440505974,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "sphere",
+            "radius": 0.097575
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "thigh.L",
+      "motion": "dynamic",
+      "position": [
+        0.12662019657754267,
+        0.7315220462972079,
+        0.01717569520899658
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 9.497650845161571,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "capsule",
+            "halfHeight": 0.1332948906364434,
+            "radius": 0.07443820878641727
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0.6464854341546078,
+              0,
+              -0.7602356339671037,
+              0.06401846821488816
+            ]
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "shank.L",
+      "motion": "dynamic",
+      "position": [
+        0.16812886376295563,
+        0.3063843645039586,
+        0.02592726474080592
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 2.9619747582080627,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "capsule",
+            "halfHeight": 0.17799691838006199,
+            "radius": 0.04230400401468502
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              -0.36817972391071635,
+              0,
+              -0.928296639280476,
+              0.05204844283527863
+            ]
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "foot.L",
+      "motion": "dynamic",
+      "position": [
+        0.19500979003847158,
+        0.04,
+        0.0803868748292465
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 0.8911081860858411,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.0502,
+              0.038,
+              0.13195
+            ]
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0.04432336002229409,
+              0,
+              0.9990172369665771
+            ]
+          },
+          "material": "rubber",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "upperArm.L",
+      "motion": "dynamic",
+      "position": [
+        0.2773037277153672,
+        1.3022067850687453,
+        0.021140261786060793
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 1.762355119881507,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "capsule",
+            "halfHeight": 0.08418180264934128,
+            "radius": 0.0415324501049725
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0.008788021457051804,
+              0,
+              -0.9347502234179179,
+              0.35519683345860975
+            ]
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "forearm.L",
+      "motion": "dynamic",
+      "position": [
+        0.42631416027044733,
+        1.1433545663933815,
+        0.11221898074018481
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 1.0248406181730176,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "capsule",
+            "halfHeight": 0.09706193405128816,
+            "radius": 0.031988625927261344
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0.7014969354816358,
+              0,
+              -0.5091134890042344,
+              0.4987038247535396
+            ]
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "hand.L",
+      "motion": "dynamic",
+      "position": [
+        0.5203793546343969,
+        1.0273192175667487,
+        0.2639756801881207
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 0.3939148370884661,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "capsule",
+            "halfHeight": 0.060723207042473706,
+            "radius": 0.024193531033647978
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0.8119386142420288,
+              0,
+              -0.37694283845954546,
+              0.4457238867693701
+            ]
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "thigh.R",
+      "motion": "dynamic",
+      "position": [
+        -0.12662023632645325,
+        0.731522097706393,
+        0.01717575758533953
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 9.497650845161571,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "capsule",
+            "halfHeight": 0.1332948669907337,
+            "radius": 0.0744382115418919
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0.6464858527737092,
+              0,
+              0.7602352738413071,
+              0.06401851740608537
+            ]
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "shank.R",
+      "motion": "dynamic",
+      "position": [
+        -0.16812891504580976,
+        0.3063843878690089,
+        0.025927391389099448
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 2.9619747582080627,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "capsule",
+            "halfHeight": 0.17799697266702968,
+            "radius": 0.04230399996798946
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              -0.36817804130299625,
+              0,
+              0.9282973083581342,
+              0.05204841205383282
+            ]
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "foot.R",
+      "motion": "dynamic",
+      "position": [
+        -0.21572399397312633,
+        0.04,
+        0.08038707968308811
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 0.8911081860858411,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.0502,
+              0.038,
+              0.13195
+            ]
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0.04432336002229409,
+              0,
+              0.9990172369665771
+            ]
+          },
+          "material": "rubber",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "upperArm.R",
+      "motion": "dynamic",
+      "position": [
+        -0.27730375928054846,
+        1.3022068705684904,
+        0.02114037559717244
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 1.762355119881507,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "capsule",
+            "halfHeight": 0.08418178484149941,
+            "radius": 0.041532452071867426
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0.008788444928226304,
+              0,
+              0.9347503269470575,
+              0.3551965505295809
+            ]
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "forearm.R",
+      "motion": "dynamic",
+      "position": [
+        -0.42631416877008477,
+        1.1433546747755081,
+        0.11221919796368374
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 1.0248406181730176,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "capsule",
+            "halfHeight": 0.09706197599536541,
+            "radius": 0.031988622137771774
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0.7014968020797283,
+              0,
+              0.5091133655565424,
+              0.49870413842638683
+            ]
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    },
+    {
+      "id": "hand.R",
+      "motion": "dynamic",
+      "position": [
+        -0.5203791752017861,
+        1.0273192446657098,
+        0.2639759628119006
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "massKg": 0.3939148370884661,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "ccd": false,
+      "colliders": [
+        {
+          "shape": {
+            "type": "capsule",
+            "halfHeight": 0.06072321510668912,
+            "radius": 0.024193530228819128
+          },
+          "offset": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0.8119401989284104,
+              0,
+              0.3769405066105103,
+              0.4457229720805348
+            ]
+          },
+          "material": "soft-tissue-contact",
+          "layer": "character",
+          "collidesWith": [
+            "environment",
+            "prop",
+            "equipment",
+            "default",
+            "debris"
+          ],
+          "sensor": false
+        }
+      ],
+      "group": "e2e-01-standard"
+    }
+  ],
+  "joints": [
+    {
+      "id": "lumbar",
+      "type": "spherical",
+      "bodyA": "pelvis",
+      "bodyB": "abdomen",
+      "anchor": [
+        -9.440350658274897e-9,
+        1.095107997611677,
+        -0.015302761324711587
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "model": "force",
+        "stiffness": 2252.839417998788,
+        "damping": 128.8088265321051
+      }
+    },
+    {
+      "id": "thoracic",
+      "type": "spherical",
+      "bodyA": "abdomen",
+      "bodyB": "thorax",
+      "anchor": [
+        -7.276996877285215e-9,
+        1.3052190697843884,
+        -0.033053782973499674
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "model": "force",
+        "stiffness": 707.0171718931425,
+        "damping": 27.645871541477756
+      }
+    },
+    {
+      "id": "neck",
+      "type": "spherical",
+      "bodyA": "thorax",
+      "bodyB": "head",
+      "anchor": [
+        -1.524786451528489e-8,
+        1.497830583038126,
+        0.00949965382665579
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "model": "force",
+        "stiffness": 221.2975306116799,
+        "damping": 10.499893003046646
+      }
+    },
+    {
+      "id": "hip.L",
+      "type": "spherical",
+      "bodyA": "pelvis",
+      "bodyB": "thigh.L",
+      "anchor": [
+        0.10639982197050434,
+        0.9375524138942544,
+        -0.000019207361389416908
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "model": "force",
+        "stiffness": 3362.066030651204,
+        "damping": 182.29256336862213
+      }
+    },
+    {
+      "id": "knee.L",
+      "type": "revolute",
+      "bodyA": "thigh.L",
+      "bodyB": "shank.L",
+      "anchor": [
+        0.146840571184581,
+        0.5254916787001614,
+        0.03437059777938258
+      ],
+      "axis": [
+        0.9911088959531911,
+        0.09969101004997692,
+        -0.08811843665012249
+      ],
+      "limits": [
+        0,
+        2.443460952792061
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": 0,
+        "model": "force",
+        "stiffness": 10077.053898244478,
+        "damping": 870.9100954785371
+      }
+    },
+    {
+      "id": "ankle.L",
+      "type": "revolute",
+      "bodyA": "shank.L",
+      "bodyB": "foot.L",
+      "anchor": [
+        0.18941715634133027,
+        0.08727705030775582,
+        0.017483931702229255
+      ],
+      "axis": [
+        0.9960708795126682,
+        0,
+        -0.08855960132509416
+      ],
+      "limits": [
+        -0.5235987755982988,
+        0.5235987755982988
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": 0,
+        "model": "force",
+        "stiffness": 18271.292763260353,
+        "damping": 2077.535948591166
+      }
+    },
+    {
+      "id": "shoulder.L",
+      "type": "spherical",
+      "bodyA": "thorax",
+      "bodyB": "upperArm.L",
+      "anchor": [
+        0.1938243550018881,
+        1.3961996131000807,
+        0.020355433389930754
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "model": "force",
+        "stiffness": 239.41914704022457,
+        "damping": 14.120074935331695
+      }
+    },
+    {
+      "id": "elbow.L",
+      "type": "revolute",
+      "bodyA": "upperArm.L",
+      "bodyB": "forearm.L",
+      "anchor": [
+        0.3607831004288463,
+        1.2082139570374102,
+        0.02192509018219083
+      ],
+      "axis": [
+        -0.7466156644797273,
+        -0.6619355243865903,
+        0.06638080376543525
+      ],
+      "limits": [
+        0,
+        2.5307274153917776
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": 0,
+        "model": "force",
+        "stiffness": 75.1931303050546,
+        "damping": 3.7213587609849292
+      }
+    },
+    {
+      "id": "wrist.L",
+      "type": "spherical",
+      "bodyA": "forearm.L",
+      "bodyB": "hand.L",
+      "anchor": [
+        0.49184522011204834,
+        1.0784951757493528,
+        0.2025128712981788
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "model": "force",
+        "stiffness": 9.763664520166147,
+        "damping": 0.33045031389487917
+      }
+    },
+    {
+      "id": "hip.R",
+      "type": "spherical",
+      "bodyA": "pelvis",
+      "bodyB": "thigh.R",
+      "anchor": [
+        -0.10639985779414265,
+        0.9375524419677086,
+        -0.000019167602513199544
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "model": "force",
+        "stiffness": 3358.519081085204,
+        "damping": 182.00416393300426
+      }
+    },
+    {
+      "id": "knee.R",
+      "type": "revolute",
+      "bodyA": "thigh.R",
+      "bodyB": "shank.R",
+      "anchor": [
+        -0.14684061485876382,
+        0.5254917534450775,
+        0.03437068277319226
+      ],
+      "axis": [
+        0.9917576872164913,
+        -0.09296053845805044,
+        -0.08817611999053816
+      ],
+      "limits": [
+        0,
+        2.443460952792061
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": 0,
+        "model": "force",
+        "stiffness": 10075.494273853283,
+        "damping": 870.7079173294308
+      }
+    },
+    {
+      "id": "ankle.R",
+      "type": "revolute",
+      "bodyA": "shank.R",
+      "bodyB": "foot.R",
+      "anchor": [
+        -0.1894172152328557,
+        0.08727702229294035,
+        0.017484100005006633
+      ],
+      "axis": [
+        0.9960708795126682,
+        0,
+        -0.08855960132509416
+      ],
+      "limits": [
+        -0.5235987755982988,
+        0.5235987755982988
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": 0,
+        "model": "force",
+        "stiffness": 18270.19570554084,
+        "damping": 2077.348840103509
+      }
+    },
+    {
+      "id": "shoulder.R",
+      "type": "spherical",
+      "bodyA": "thorax",
+      "bodyB": "upperArm.R",
+      "anchor": [
+        -0.19382445433505283,
+        1.3961997372908561,
+        0.020355510106345336
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "model": "force",
+        "stiffness": 239.41912418427987,
+        "damping": 14.120072913390375
+      }
+    },
+    {
+      "id": "elbow.R",
+      "type": "revolute",
+      "bodyA": "upperArm.R",
+      "bodyB": "forearm.R",
+      "anchor": [
+        -0.36078306422604406,
+        1.2082140038461249,
+        0.021925241087999543
+      ],
+      "axis": [
+        -0.660219152146561,
+        0.7487757032048249,
+        0.058699381845092394
+      ],
+      "limits": [
+        0,
+        2.5307274153917776
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": 0,
+        "model": "force",
+        "stiffness": 75.19314323775768,
+        "damping": 3.7213597210572744
+      }
+    },
+    {
+      "id": "wrist.R",
+      "type": "spherical",
+      "bodyA": "forearm.R",
+      "bodyB": "hand.R",
+      "anchor": [
+        -0.4918452733141254,
+        1.0784953457048911,
+        0.20251315483936794
+      ],
+      "collideConnected": false,
+      "coordinates": "maximal",
+      "motor": {
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "model": "force",
+        "stiffness": 9.763660452258117,
+        "damping": 0.33045010737794955
+      }
+    }
+  ],
+  "record": {
+    "contacts": true,
+    "energy": true,
+    "particles": false
+  }
+}

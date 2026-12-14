@@ -10,13 +10,15 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { TimelineShot } from '../../core/timeline.js';
 import { SceneContract, SCENE_CONTRACT_VERSION, type ContractCharacter, type FrameSample, type RenderProfileSpec } from '../../core/scene-contract.js';
 import { buildPayload, type RuntimeSession } from '../render/host/index.js';
 import { environments, resolveAnchor, type QualityProfile } from '../render/index.js';
-import { characters, evaluateLocomotion, identityHash } from '../character/index.js';
+import { grade } from '../../core/style.js';
+import { castCharacter, evaluateLocomotion, identityHash } from '../character/index.js';
+import { glbContentHash } from './resume.js';
+import { lookPost } from '../../core/look/index.js';
 
 export class UnsupportedShotError extends Error {}
 
@@ -24,15 +26,14 @@ export class UnsupportedShotError extends Error {}
  * Actions the Blender acting library performs (render_contract.py). Anything else is refused rather than drawn
  * wrongly: the shot stays on Three.js and the validator says why.
  */
-export const SUPPORTED_ACTIONS = ['idle', 'walk', 'look', 'look-around', 'point', 'press', 'reach', 'type'] as const;
+export const SUPPORTED_ACTIONS = ['idle', 'walk', 'look', 'look-around', 'point', 'press', 'reach', 'type', 'sit'] as const;
 export const SUPPORTED_HOLDING = ['none', 'tablet'] as const;
 
 /** Why a shot cannot be rendered by the Cycles backend (empty = it can). Pure: used by the validator too. */
 export function cyclesBlockers(spec: ProductionSpec, shot: ShotSpec): string[] {
   const out: string[] = [];
   for (const c of shot.characters) {
-    const member = spec.cast.find((m) => m.id === c.cast);
-    const def = member ? characters[member.character] : undefined;
+    const def = castCharacter(spec, c.cast);
     if (!def) out.push(`${c.cast}: unknown character`);
     else if (!def.cinematic) out.push(`${c.cast}: character "${def.id}" has no cinematic build (Three.js only)`);
     const odd = c.actions.filter((a) => !(SUPPORTED_ACTIONS as readonly string[]).includes(a.clip)).map((a) => a.clip);
@@ -46,8 +47,7 @@ export function cyclesBlockers(spec: ProductionSpec, shot: ShotSpec): string[] {
 export function resolveCharacters(spec: ProductionSpec, shot: ShotSpec, frames: number): ContractCharacter[] {
   const env = shot.environment.template;
   return shot.characters.map((c) => {
-    const member = spec.cast.find((m) => m.id === c.cast);
-    const def = member ? characters[member.character] : undefined;
+    const def = castCharacter(spec, c.cast);
     if (!def?.cinematic) throw new UnsupportedShotError(cyclesBlockers(spec, shot).join('; '));
     const track = [];
     for (let f = 0; f < frames; f++) {
@@ -62,6 +62,7 @@ export function resolveCharacters(spec: ProductionSpec, shot: ShotSpec, frames: 
       gait: def.gait,
       cinematic: def.cinematic,
       holding: c.holding,
+      ...(c.grip ? { grip: c.grip } : {}),
       actions: c.actions.map((a) => ({
         type: a.clip,
         start: a.start,
@@ -104,6 +105,8 @@ export async function buildSceneContract(opts: {
   const setFile = path.join(dir, 'set.glb');
   fs.writeFileSync(setFile, set.glb);
   const shotIndex = spec.shots.findIndex((s) => s.id === shot.id);
+  const look = buildPayload(spec, shot, opts.threeQuality).look;
+  const post = lookPost(look);
   const contract = SceneContract.parse({
     contractVersion: SCENE_CONTRACT_VERSION,
     project: spec.id,
@@ -116,11 +119,27 @@ export async function buildSceneContract(opts: {
       template: shot.environment.template,
       params: shot.environment.params,
       setFile: 'set.glb',
-      setSha256: crypto.createHash('sha256').update(set.glb).digest('hex'),
+      setSha256: glbContentHash(set.glb),
       setFrame,
       space: environments[shot.environment.template]?.space ?? 'interior',
+      exportNotes: { substituted: set.substituted, skipped: set.skipped },
     },
     lighting: { preset: shot.lighting.preset, intent: shot.lighting.intent },
+    // Cycles has one bloom (the compositor Glare): the Three.js bloom model is not part of the contract
+    post: { bloom: post ? { strength: post.bloom.strength, radius: post.bloom.radius, threshold: post.bloom.threshold } : { ...grade.bloom } },
+    ...(look
+      ? {
+          look: {
+            refs: look.refs,
+            view: look.grade?.view ?? 'legacy',
+            shadowPolicy: look.lighting?.shadowPolicy ?? 'all',
+            ambientScale: 1 / (look.lighting?.ambient.threejsOcclusion ?? 1),
+            ...(look.atmosphere ? { atmosphere: { ...look.atmosphere.volume } } : {}),
+            shutter: look.camera?.shutter ?? 0,
+            ...(post ? { grade: post.params } : {}),
+          },
+        }
+      : {}),
     samples,
     characters,
     profile: opts.profile,

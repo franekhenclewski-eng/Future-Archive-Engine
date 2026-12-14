@@ -65,3 +65,116 @@ at final quality.
 - SwiftShader: CPU rasterisation is the hard ceiling. A GPU container would change every figure above.
 - The final delivery encode at `slow` (about 1 min per 43 s film, extrapolated from the 10 s measurement) is kept
   deliberately: it is paid once per final.
+
+## Optimization review, December 2026 (Cycles backend, parity, look-dev)
+
+Measured on the 4 vCPU container (no GPU), Blender 4.5.17, review profile (540×960, 16 samples). Status per line:
+*fixed*, *measured — no change*, *proposed*.
+
+| Area | Finding (measured) | Status |
+|---|---|---|
+| Cache behaviour | Three.js shot keys cover only visual fields; Cycles keys add `cyclesSourceHash()` (the statically imported `.py` and every `.json` under `src/engines/cycles/blender`), the MakeHuman asset pins (Part 3), the profile and the Blender minor version; identity assets are keyed by identity + builder source hashes. No stale-reuse path found. | measured — no change |
+| Cache over-invalidation | The Cycles source hash includes parity-only code (`pose_source.py`): editing it re-renders every cached Cycles shot (20–25 min each at final) although production output cannot change. Excluding files is only safe with a guarantee they never run in production. | proposed (low priority) |
+| Scene initialization | One Blender parity pass = ~45 s build (character 43–47 s, set 1.6–4.7 s) + ~35 s frame; the character is rebuilt and its acting baked for every one of the five passes per shot (~3.7 of ~6.5 min). | proposed: render all parity variants in one Blender process (est. −40 % per shot) |
+| Duplicated computation | Single-frame Cycles renders (parity, baseline, look-dev) still bake the acting for every frame of the shot; secondary motion needs the history, so a shorter bake would change pixels slightly. | proposed (only with a measured equivalence check) |
+| Unnecessary re-rendering | An interrupted Cycles shot restarts at frame 0 (`renderShotCycles` clears its frame folder): the hybrid testbed's S02 was stopped at 30/75 frames and all 30 were lost. Frame-level resume needs a key over contract + adapter sources + Blender version per frame folder. | proposed (medium priority) |
+| Resource loading | Chromium + runtime page open in 0.15–0.19 s (3 runs); the runtime bundle check hashes sources in ~6 ms. Reusing a session instead of `renderStills` saves under 0.5 s per parity shot. | measured — no change |
+| Logging | GLTFExporter printed the same "Merged metalnessMap and roughnessMap" warning once per material on every set export (14 identical lines per parity shot). Repeated identical runtime warnings are now logged once per session; errors are never deduplicated. | fixed |
+| Memory | Blender peak RSS 1.7–1.9 GB per parity/hybrid pass (`peakRssMb`, new report field); Three.js workers keep their measured 0.9–1.45 GB budgets (`WORKER_MEMORY_MB`). One Blender at a time (runner `blenderSlot`) stays right for 4 vCPU. | measured — no change |
+| Safe parallelism | Cycles uses every core; running a Three.js worker beside it costs Blender frame time (not measured in isolation here). Not changed. | measured — no change |
+
+## Part 1 changes, December 2026 (resume, cache key, one Blender process)
+
+Three items that the optimization review above listed as *proposed* are now done. Their rows above are kept as
+they were measured; this section records what changed and the numbers after.
+
+| Area | Before | After (measured) | Status |
+|---|---|---|---|
+| Unnecessary re-rendering | An interrupted Cycles shot restarted at frame 0. | Frame-level resume (`cycles/resume.ts`, `frames.json`). Hybrid S03, draft, 90 frames, interrupted after 30 (354 s), one frame then deliberately truncated: the re-run reused 29 frames, found the damaged one, rendered 61 and took 526 s. The uninterrupted render takes 636 s. | fixed, verified end to end |
+| Cache over-invalidation | The Cycles source hash covered every file under `cycles/blender`: editing parity-only code (`pose_source.py`, now also `parity.py`) re-rendered every cached Cycles shot. | The production key is the static import closure of `render_contract.py`. Parity code is imported only when `FAE_PARITY_PASSES` is set (`tests/cycles.test.ts` checks both properties). | fixed |
+| Scene initialization | Five Blender processes per parity shot, each building the character and baking its acting again. | One process renders every own- and shared-pose pass (frame, plate, matte, lighting experiments). Only the cycles-spec materials need a second process. Over three runs: S02 does 6 passes in 209–232 s, against 640–950 s as 6 one-pass processes (one pass: 106–159 s); S03 does them in 286–317 s, against 1030–1120 s (one pass: 172–187 s). | fixed |
+
+**The resume key and the set export.** The first end-to-end interruption test failed: the re-run discarded all
+30 finished frames. Three's GLTFExporter encodes textures asynchronously and appends each to the GLB's binary
+buffer as its encoding finishes. Two exports of the same set therefore contain the same images in a different order,
+and their bytes differ, so a key over the GLB's bytes never matched. The key now hashes the GLB's content
+(`glbContentHash`: every `bufferView` reference replaced by the hash of the bytes it points at). Three real exports
+of hybrid S03 give one hash. The unit tests only exercised the manifest logic, which is why this needed the
+end-to-end run.
+
+**What a resumed shot still pays.** Every attempt rebuilds the scene in Blender (scene contract, set import,
+characters, acting bake): 100–146 s at draft for hybrid S03. Only the frames are saved, not this set-up. The saving
+therefore grows with frame cost: at final quality (about 3 s or more per frame, 20–25 min per shot) an interruption
+late in a shot now costs about one build instead of the whole shot.
+
+**Integrity.** A frame is reused only if all of these hold:
+- the render key matches: contract, set content, Blender-side sources, pinned MakeHuman assets and Blender version
+  (`src/engines/cycles/fingerprint.ts`);
+- the file still has its recorded SHA-256;
+- it is a complete PNG of the expected size (signature, IHDR, IEND).
+
+Otherwise the frame is deleted and rendered again. A changed input discards every frame, so frames of two
+configurations are never mixed.
+
+Benchmarks of the render paths are in docs/RENDER_BASELINE.md, with their history in
+`docs/benchmarks/history.jsonl`.
+
+
+## Scene-build cache (Part 4)
+
+Each Cycles render process builds every cinematic character from scratch: MakeHuman body, costume, helmet, modules
+and materials (`cycles/blender/builder.py`). That took 39–47 s per character on 4 vCPU, on every shot, every
+resume and every look-dev pass. The build result is now cached as a `.blend` library per character build and
+appended on later builds.
+
+**Key.** sha256 over the cache format, the Blender version, the costume iteration (`FAE_CHAR_ITER`), the figure
+name, the identity record and the bytes of the builder sources (`builder.py`, `costume.py`, `mh.py`, `pose.py`,
+`materials.py`) and of the pinned MakeHuman asset files. A change of any of them is a new key, so a stale build is
+never appended. A file that cannot be read is rebuilt and overwritten, never trusted (status `unreadable`). Files are
+written to a temporary name and renamed, so an interrupted write leaves no partial file.
+
+**Where.** `FAE_BUILD_CACHE`: a directory, or `0` / empty to turn the cache off. The Node side sets it to
+`output/_cache/blender-build/` unless the environment sets it (`cycles/blender.ts`), so it lives and dies with
+`output/`. About 17.6 MB per character and key. There is no eviction: an old key's file stays until `output/_cache`
+is deleted, which is always safe. The render report lists the status per character (`buildCache`: off / miss / hit /
+unreadable).
+
+**Correctness, data level** (`cycles/blender/check_build_cache.py`, researcher-hb04). Each scene was reduced to a
+digest of everything a render reads:
+- objects, parents and bones, world matrices (after the pose is evaluated), custom properties;
+- modifiers, constraints, vertex groups and weights;
+- vertices, faces with their UVs, attributes and shape keys;
+- armature bones and pose, materials and their node trees.
+
+Faces are compared as a set: two fresh builds already have the same faces in a different order (bmesh does not
+keep face order from run to run). Results: cold = fresh, warm = fresh, a corrupted file rebuilt = fresh, and two
+figures of the same identity in one scene (name clashes) warm = fresh. Times: fresh 30.0 s, warm 0.2 s.
+
+**Correctness and time, pixel level** (`npx tsx src/cli/build-cache-bench.ts testbed-cinematic-reference S01 S07`,
+run `20261206-113644`, preview profile at scale 0.25). The same frame is rendered four times: twice without the cache
+(fresh-a, fresh-b), then with an empty cache (cold), then again (warm).
+
+| Shot | Run | Build s | Characters s | Frame s | Peak RSS MB | PSNR vs fresh-a (dB) | Cache |
+|---|---|---|---|---|---|---|---|
+| S01 (1 figure) | fresh-a | 44.9 | 42.4 | 17.9 | 1421 | — | off |
+| | fresh-b | 49.5 | 47.2 | 16.6 | 1417 | 46.9 | off |
+| | cold | 45.9 | 44.2 | 17.1 | 1417 | 86.5 | miss |
+| | warm | **14.8** | 12.7 | 16.1 | 1431 | 86.5 | hit |
+| S07 (2 figures) | fresh-a | 87.2 | 83.8 | 19.0 | 2241 | — | off |
+| | fresh-b | 85.9 | 83.2 | 18.4 | 2232 | 84.5 | off |
+| | cold | 90.4 | 87.1 | 19.1 | 2242 | 81.8 | miss, miss |
+| | warm | **28.8** | 26.0 | 20.0 | 2235 | 81.8 | hit, hit |
+
+What this shows:
+- **Warm renders are identical to cold renders**: RMSE 0 in both shots. Against an uncached build they differ by
+  no more than two uncached builds differ from each other.
+- **Uncached builds were never bit-reproducible.** Two fresh builds differ by RMSE 1.15 code values in S01
+  (46.9 dB) and 0.02 in S07 (84.5 dB): the same faces in a different order sample differently. With the cache, every render after the first
+  uses the same mesh, so repeated renders of a shot are now reproducible. This also helps A/B comparisons.
+- **Time.** Character build time falls by about 30 s per character, from 42–47 s to 13 s. What remains in the
+  "character" stage is posing and the acting bake, which depend on the shot. Wall time per process for S01 falls from
+  64–67 s to 32 s. The hit rate on the second run is 100 %. Peak memory does not change, and the cold run's extra write is within the run-to-run
+  spread of the fresh builds.
+- **Decision:** the cache stays on by default. The data and pixel checks found no difference beyond the existing
+  build-to-build noise, and the rest of the render path is untouched. `FAE_BUILD_CACHE=0` restores the old path
+  exactly.

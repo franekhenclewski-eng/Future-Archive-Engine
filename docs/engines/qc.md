@@ -32,6 +32,13 @@ subject readability, insert clipping), `tests/narration-qc.test.ts`, `tests/fram
 
 ## Changelog
 
+- 2.4.0 — intentional-effect declarations (`applyDeclarations`, `QC_DECLARABLE_CHECKS`; decision D6): a matching
+  finding becomes `intentional`, keeps its measurement and still asks for review; hard failures are never
+  reclassified. Contract unchanged (additive).
+- 2.3.0 + contract 1.3.0 — `compareRenders` measures silhouettes on object-ID mattes when both sides have one
+  (`method: 'matte'`) and keeps the plate mask as a diagnosis (`segmentation`, `geometry`, `shading`);
+  `setLuminanceRatio` for the set around the character (lighting experiments).
+- 2.2.0 + contract 1.2.0 — `compareRenders` (`parity.ts`): cross-renderer parity metrics on a frame and its plate per renderer — silhouette IoU, luminance ratio, Lab ΔE of the mean colour, surface detail, highlights, cast shadow, and the same in the head region (visor/helmet). Provisional limits in `PARITY_LIMITS`, reported with every result.
 - 2.0.0 — per-shot exposure, scene integrity, character framing, story critique, dead air; readiness separate.
 - 2.0.0+contract 1.0.0 — public entry.
 - 2.1.0+contract 1.1.0 —

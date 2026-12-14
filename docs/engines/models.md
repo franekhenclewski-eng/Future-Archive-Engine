@@ -7,10 +7,14 @@
 | Kokoro-82M (onnx-community/Kokoro-82M-v1.0-ONNX) | Apache-2.0 | ~326 MB | audio (neural narration) |
 | Whisper base.en (onnx-community/whisper-base.en) | Apache-2.0 weights, MIT code | ~290 MB | qc (intelligibility), audio (recorded-take alignment) |
 
-### Evaluation: Qwen2.5-1.5B-Instruct for narration refinement (not downloaded)
+### Evaluation: Qwen2.5-1.5B-Instruct for narration refinement (downloaded to the resource cache, not integrated)
 
-Evaluated from its published model card and from this repository's code only. Nothing was downloaded or run, so
-**no quality or speed figure below was measured here**; the speed is an estimate to check before relying on it.
+Evaluated from its published model card and from this repository's code only. When this evaluation was written,
+nothing was downloaded or run, so **the table below has no figure measured here**; the speed is an estimate. Since
+then the q4_k_m GGUF (1 117 320 736 bytes) and llama.cpp b13171 were downloaded into the git-ignored resource cache
+and run (registry entries `qwen2-5-1-5b-instruct-gguf` and `llama-cpp` in
+[registry.json](../resources/registry.json)): 15.8 tokens/s generation on 4 threads, and in its one test the model
+did not follow a format instruction. No FAE command loads it, and its quality for FAE tasks is not measured.
 
 | Question | Finding |
 |---|---|
@@ -23,9 +27,12 @@ Evaluated from its published model card and from this repository's code only. No
 | Risks | small models flatten tone and drift into cliché; they can change facts without using digits (names, places), which the guardrails do not catch — a human still reads the script before approving |
 | Need | none for production: the rule-based composer, validator and critique produce complete scripts, and every script is approved by the user anyway |
 
-**Verdict:** optional. Worth a trial only if the user wants alternative wordings to choose from. The trial needs
-the user's approval for a ~1 GB download and CPU time. To try it: run a local server, set `FAE_LLM_URL`, and run
-the story refinement on a draft. Treat each accepted proposal as a suggestion for the user's script review.
+**Verdict:** optional. Worth a trial only if the user wants alternative wordings to choose from. The ~1.1 GB file is
+pinned in `config/resources.json`; the cache does not survive a cloud container, and
+`scripts/fetch-resources.sh qwen2-5-1-5b-instruct-gguf llama-cpp` restores it. The trial still needs the user's
+approval for the CPU time, and which model Stage 7 uses is an open owner decision
+([GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md)). To try it: run a local server, set `FAE_LLM_URL`, and run the story
+refinement on a draft. Treat each accepted proposal as a suggestion for the user's script review.
 
 ## Public interface (`src/integrations/models/index.ts`)
 

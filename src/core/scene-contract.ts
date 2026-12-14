@@ -15,7 +15,7 @@
 import { z } from 'zod';
 import { Vec3 } from './schema.js';
 
-export const SCENE_CONTRACT_VERSION = '1.0.0';
+export const SCENE_CONTRACT_VERSION = '1.5.0';
 
 /** Costume systems the cinematic (Blender) character builder implements. */
 export const CINEMATIC_SYSTEMS = ['sealed-suit'] as const;
@@ -43,6 +43,24 @@ export const CinematicCharacter = z.object({
   helmet: z.enum(SEALED_SUIT_HELMETS),
   /** Chest/back marking text; the preset's default when omitted. */
   marking: z.string().max(24).optional(),
+  /**
+   * Since 1.5.0: the body is a generated one (Stage 2 body generator, `mh-skeletal`) instead of the MakeHuman macro
+   * build from `body`. Set only by the pipeline from a cast member's `body` (never written in the library): the
+   * builder appends rig and body from `blend` and dresses them with the same costume. docs/character-system/
+   * GENERATED_BODIES_IN_PRODUCTION.md.
+   */
+  generated: z
+    .object({
+      /** Repo-relative path of the character spec the body was generated from. */
+      spec: z.string().min(1),
+      /** Generation request hash (equal requests build equal geometry) and the generator that built it. */
+      requestHash: z.string().regex(/^[0-9a-f]{16}$/),
+      generator: z.string().min(1),
+      /** Path of the saved rig + body (`body.blend`), relative to the repository root when inside it. */
+      blend: z.string().min(1),
+    })
+    .strict()
+    .optional(),
 });
 export type CinematicCharacter = z.infer<typeof CinematicCharacter>;
 
@@ -72,7 +90,13 @@ export const LightSample = z.object({
   position: Vec3,
   /** Unit direction the light points (spot/directional/rect). */
   direction: Vec3.optional(),
+  /** Point/spot range cut-off in metres (0 = none). Cycles' lamps have no range (falloff contract, src/core/look/falloff.ts). */
   distance: z.number().optional(),
+  /**
+   * Since 1.4.0: point/spot distance-decay exponent as the Three.js light uses it. Cycles' lamps always fall off with
+   * exponent 2; the adapter reports every light it cannot reproduce (render report `falloff`). Absent = 2.
+   */
+  decay: z.number().min(0).optional(),
   /** Spot cone half-angle in radians and penumbra 0..1. */
   angle: z.number().optional(),
   penumbra: z.number().optional(),
@@ -82,6 +106,10 @@ export const LightSample = z.object({
   /** Hemisphere ground colour. */
   groundColor: Vec3.optional(),
   castShadow: z.boolean(),
+  /** Since 1.2.0: light group of a look rig light (key, fill, rim, …, ambient); absent = the set's own light. */
+  group: z.string().optional(),
+  /** Since 1.2.0: source radius in metres (shadow softness); absent = the adapter's default. */
+  radius: z.number().min(0).optional(),
 });
 export type LightSample = z.infer<typeof LightSample>;
 
@@ -94,6 +122,11 @@ export const FrameSample = z.object({
   /** Scene background / fog colour and fog density (exponential fog; 0 = none). */
   background: Vec3,
   fogDensity: z.number().min(0),
+  /**
+   * Since 1.1.0: diffuse light of the Three.js environment probe (image-based ambient), as a uniform world radiance
+   * in linear RGB. A backend adds it to its world light; absent when the quality profile has no probe.
+   */
+  ambientProbe: Vec3.optional(),
 });
 export type FrameSample = z.infer<typeof FrameSample>;
 
@@ -126,6 +159,8 @@ export const ContractCharacter = z.object({
   gait: z.number().positive(),
   cinematic: CinematicCharacter,
   holding: z.string(),
+  /** Since 1.3.0: tablet grip named by the spec (character/interaction.ts); absent = the adapter's legacy grip (carry). */
+  grip: z.enum(['read', 'carry']).optional(),
   actions: z.array(ResolvedAction),
   track: z.array(CharacterTrackSample),
 });
@@ -147,6 +182,8 @@ export const RenderProfileSpec = z.object({
   motionBlur: z.boolean(),
   /** Persistent data: keep the built scene between frames (faster animation renders). */
   persistentData: z.boolean(),
+  /** A new sampling-noise pattern every frame (Cycles animated seed). Absent = off, the behaviour before Part 4. */
+  animatedSeed: z.boolean().optional(),
 });
 export type RenderProfileSpec = z.infer<typeof RenderProfileSpec>;
 
@@ -165,11 +202,53 @@ export const SceneContract = z.object({
     params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),
     /** GLB of the static set (environment + props, no characters, no lights) at `setFrame`, relative to the contract file. */
     setFile: z.string(),
+    /** content hash of the GLB, independent of its buffer layout (cycles/resume.ts glbContentHash) */
     setSha256: z.string(),
     setFrame: z.number().int().min(0),
     space: z.enum(['interior', 'exterior']),
+    /** Since 1.1.0: what the set export changed because glTF cannot carry it (custom shaders): objects drawn with a
+     *  substitute material, and objects left out (fake atmospherics the backend makes natively). */
+    exportNotes: z.object({ substituted: z.array(z.string()), skipped: z.array(z.string()) }).optional(),
   }),
   lighting: z.object({ preset: z.string(), intent: z.string().optional() }),
+  /**
+   * Post-processing of the shared grade (src/core/style.ts `grade`) that a backend must reproduce so the same
+   * radiance looks the same: bloom (threshold on scene-linear radiance before exposure). Since 1.1.0; absent = none.
+   * The per-frame flash boost of the Three.js bloom is not carried.
+   */
+  post: z.object({ bloom: z.object({ strength: z.number().min(0), radius: z.number().min(0).max(1), threshold: z.number().min(0) }) }).optional(),
+  /**
+   * Since 1.2.0: the shot's look (spec `look`, src/core/look) as the backend needs it; absent = the production
+   * behaviour of 1.1.0 (AgX Medium High Contrast, every light shadowing, archive bloom).
+   *   view           view transform: legacy (AgX MHC, ACES pre-scale), agx (AgX base, no pre-scale), neutral (Khronos)
+   *   shadowPolicy   cast-shadow: a light shadows only when castShadow is set (as in Three.js); all: every light
+   *   ambientScale   world light from hemisphere lights and the probe × this (undoes Three.js's occlusion factor)
+   *   atmosphere     volume anisotropy and density multiplier
+   *   shutter        motion blur shutter in frames (0 = off)
+   *   grade          display-referred grade + lens for the shared post stage (cycles/grade-stage.ts)
+   */
+  look: z
+    .object({
+      refs: z.record(z.string(), z.string()),
+      view: z.enum(['legacy', 'agx', 'neutral']),
+      shadowPolicy: z.enum(['cast-shadow', 'all']),
+      ambientScale: z.number().positive(),
+      atmosphere: z.object({ anisotropy: z.number().min(-1).max(1), densityScale: z.number().min(0) }).optional(),
+      shutter: z.number().min(0).max(1),
+      grade: z
+        .object({
+          saturation: z.number(),
+          contrast: z.number(),
+          shadowTint: Vec3,
+          highlightTint: Vec3,
+          vignette: z.number(),
+          grain: z.number(),
+          chromaticAberration: z.number(),
+          distortion: z.number(),
+        })
+        .optional(),
+    })
+    .optional(),
   /** One sample per rendered frame. */
   samples: z.array(FrameSample),
   characters: z.array(ContractCharacter),
