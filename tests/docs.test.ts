@@ -1,4 +1,8 @@
-/** Documentation integrity: links and repository paths named in tracked Markdown resolve (catches stale paths after moves). */
+/**
+ * Documentation integrity (catches stale paths after moves): relative Markdown links resolve to tracked files or
+ * folders, repository paths named in tracked Markdown exist, `docs/…` paths named in code and data are tracked, and
+ * every Markdown file under `docs/` is reachable from README.md through links.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -7,8 +11,8 @@ import { describe, expect, it } from 'vitest';
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' });
 const mdFiles = () => git('ls-files', '*.md').split('\n').filter(Boolean);
 
-/** A backticked repository path under `src/`, `tests/`, `scripts/`, `config/` or `poc/`: a file, a folder or a glob. */
-const PATH_RE = /`((?:src|tests|scripts|config|poc)\/[^`\s]*)`/g;
+/** A backticked repository path under `src/`, `tests/`, `scripts/`, `config/`, `poc/` or `docs/`: a file, a folder or a glob. */
+const PATH_RE = /`((?:src|tests|scripts|config|poc|docs)\/[^`\s]*)`/g;
 
 export interface PathRef {
   file: string;
@@ -31,6 +35,13 @@ export function pathRefs(file: string, text: string): PathRef[] {
 }
 
 const tracked = () => git('ls-files').split('\n').filter(Boolean);
+
+/** Every folder that holds a tracked file, at any depth ("docs", "docs/physics", …): a link may name a folder. */
+export function trackedDirs(files: Iterable<string>): Set<string> {
+  const dirs = new Set<string>();
+  for (const f of files) for (let i = f.indexOf('/'); i > 0; i = f.indexOf('/', i + 1)) dirs.add(f.slice(0, i));
+  return dirs;
+}
 
 function globMatches(glob: string, files: string[]): boolean {
   const re = new RegExp(
@@ -82,17 +93,117 @@ export function problems(refs: PathRef[], files: string[], shallow: boolean): st
   return bad;
 }
 
-describe('docs', () => {
-  it('relative Markdown links resolve', () => {
-    const broken: string[] = [];
-    for (const f of mdFiles()) {
-      const s = fs.readFileSync(f, 'utf8');
-      for (const m of s.matchAll(/\]\(([^)\s#]+)(#[^)]*)?\)/g)) {
-        if (/^(https?:|mailto:)/.test(m[1])) continue;
-        if (!fs.existsSync(path.join(path.dirname(f), m[1]))) broken.push(`${f} → ${m[1]}`);
+export interface LinkRef {
+  file: string;
+  line: number;
+  /** The link target as written, without its `#anchor`. */
+  target: string;
+  /** The repository path it points to ("docs/physics" for `physics/` written in docs/README.md). */
+  resolved: string;
+}
+
+/** The relative link targets of a Markdown text (`[label](target)`, `![alt](target)`); URLs and in-page anchors are skipped. */
+export function linkRefs(file: string, text: string): LinkRef[] {
+  const out: LinkRef[] = [];
+  text.split('\n').forEach((ln, i) => {
+    for (const m of ln.matchAll(/\]\(([^)\s#]+)(#[^)]*)?\)/g)) {
+      if (/^(https?:|mailto:)/.test(m[1])) continue;
+      let target = m[1];
+      try {
+        target = decodeURIComponent(target);
+      } catch {
+        // not percent-encoded: keep it as written
+      }
+      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), target)).replace(/\/$/, '');
+      out.push({ file, line: i + 1, target: m[1], resolved });
+    }
+  });
+  return out;
+}
+
+/** Links whose target is neither a tracked file nor a folder holding tracked files (an untracked local file does not count). */
+export function linkProblems(links: LinkRef[], files: Set<string>, dirs: Set<string>): string[] {
+  return links.filter((l) => !files.has(l.resolved) && !dirs.has(l.resolved)).map((l) => `${l.file}:${l.line}: ${l.target}`);
+}
+
+/**
+ * Markdown files under `docs/` that no chain of relative links starting at README.md reaches. A link to a folder
+ * reaches that folder's README.md (GitHub shows it). Paths under an `exempt` prefix are not reported.
+ */
+export function unreachableDocs(texts: Map<string, string>, files: Set<string>, dirs: Set<string>, exempt: string[]): string[] {
+  const seen = new Set(['README.md']);
+  const queue = ['README.md'];
+  while (queue.length > 0) {
+    const f = queue.shift()!;
+    for (const l of linkRefs(f, texts.get(f) ?? '')) {
+      const md = files.has(l.resolved) ? l.resolved : dirs.has(l.resolved) && files.has(`${l.resolved}/README.md`) ? `${l.resolved}/README.md` : '';
+      if (md.endsWith('.md') && !seen.has(md)) {
+        seen.add(md);
+        queue.push(md);
       }
     }
-    expect(broken).toEqual([]);
+  }
+  return [...files].filter((f) => f.startsWith('docs/') && f.endsWith('.md') && !seen.has(f) && !exempt.some((e) => f.startsWith(e))).sort();
+}
+
+/** Tracked code and data files whose `docs/…` paths are checked. */
+const CODE_FILE = /\.(?:ts|mts|cts|js|mjs|cjs|py|sh|json|yml|yaml)$/;
+
+/**
+ * A `docs/…` path named in code or data, ending in .md, .json, .jsonl, .jpg, .jpeg or .png. It must start the path:
+ * the end of a URL (`…/blob/HEAD/docs/X.md`) or of a longer path (`src/docs/x.md`) is not a docs path of this repository.
+ */
+const CODE_DOC_RE = /(?<![\w./-])docs\/[\w./-]*?\.(?:md|jsonl|json|jpe?g|png)(?!\w)/g;
+
+export interface CodeDocRef {
+  file: string;
+  line: number;
+  path: string;
+}
+
+/** Every docs path a code or data file names. */
+export function codeDocRefs(file: string, text: string): CodeDocRef[] {
+  const out: CodeDocRef[] = [];
+  text.split('\n').forEach((ln, i) => {
+    for (const m of ln.matchAll(CODE_DOC_RE)) out.push({ file, line: i + 1, path: m[0] });
+  });
+  return out;
+}
+
+const D = 'docs'; // fixture paths below are built from this, so this file names no untracked docs path itself
+
+/** Docs paths in code that are not references to this repository's documents, by file, with the reason. */
+const CODE_REF_ALLOW: Record<string, Array<{ path: string; reason: string }>> = {
+  'tests/parity-verdict.test.ts': [{ path: `${D}/x.md`, reason: 'a fixture value of a parity record, not a reference' }],
+};
+
+/** Code references to untracked docs paths, and allowlist entries that no longer match anything (so the list cannot rot). */
+export function codeRefProblems(refs: CodeDocRef[], files: Set<string>, allow: Record<string, Array<{ path: string }>>): string[] {
+  const bad: string[] = [];
+  const used = new Set<string>();
+  for (const r of refs) {
+    if (files.has(r.path)) continue;
+    if (allow[r.file]?.some((a) => a.path === r.path)) {
+      used.add(`${r.file} ${r.path}`);
+      continue;
+    }
+    bad.push(`${r.file}:${r.line}: ${r.path} (not a tracked file)`);
+  }
+  for (const [file, entries] of Object.entries(allow)) {
+    for (const a of entries) if (!used.has(`${file} ${a.path}`)) bad.push(`${file}: ${a.path} (allowlist entry matches nothing)`);
+  }
+  return bad;
+}
+
+/** Stage III Part VI writes its documents under docs/production/ and links them from its index last; its final package removes this entry. */
+const REACHABILITY_EXEMPT = [`${D}/production/`];
+
+describe('docs', () => {
+  it('relative Markdown links resolve to tracked files or folders', () => {
+    const files = tracked();
+    const links = mdFiles().flatMap((f) => linkRefs(f, fs.readFileSync(f, 'utf8')));
+    expect(links.length).toBeGreaterThan(1000);
+    expect(linkProblems(links, new Set(files), trackedDirs(files))).toEqual([]);
   });
 
   it('repository paths named in docs exist (CHANGELOG move records: old path in history, new path now)', () => {
@@ -101,7 +212,21 @@ describe('docs', () => {
     if (process.env.CI) expect(shallow, 'CI needs full git history for the move-record check').toBe(false);
     const refs = mdFiles().flatMap((f) => pathRefs(f, fs.readFileSync(f, 'utf8')));
     expect(refs.length).toBeGreaterThan(50);
+    expect(refs.filter((r) => r.path.startsWith('docs/')).length).toBeGreaterThan(50);
     expect(problems(refs, tracked(), shallow)).toEqual([]);
+  });
+
+  it('docs paths named in code and data are tracked files', () => {
+    const files = tracked();
+    const refs = files.filter((f) => CODE_FILE.test(f)).flatMap((f) => codeDocRefs(f, fs.readFileSync(f, 'utf8')));
+    expect(refs.length).toBeGreaterThan(300);
+    expect(codeRefProblems(refs, new Set(files), CODE_REF_ALLOW)).toEqual([]);
+  });
+
+  it('every Markdown file under docs/ is reachable from README.md through links', () => {
+    const files = tracked();
+    const texts = new Map(mdFiles().map((f) => [f, fs.readFileSync(f, 'utf8')]));
+    expect(unreachableDocs(texts, new Set(files), trackedDirs(files), REACHABILITY_EXEMPT)).toEqual([]);
   });
 
   it('the path check still catches broken references', () => {
@@ -114,9 +239,11 @@ describe('docs', () => {
       'Tests live in `tests/*.test.ts`; nothing in `tests/*.nope`.', // second glob → caught
       'Per project: `config/<id>.json`.', // placeholder → ignored
       'Folders: `src/engines/cycles/blender/` and `src/engines/cycles`.', // tracked folders → ok
-      'New: `tests/not-yet-added.test.ts`.', // exists only on disk (untracked) → caught, as CI would
+      'New: `tests/not-yet-added.fixture`.', // exists only on disk (untracked) → caught, as CI would
+      `Docs: \`${D}/ARCHITECTURE.md\`, \`${D}/physics/\` and \`${D}/NOWHERE.md\`.`, // docs paths: file, folder ok; missing → caught
     ].join('\n');
-    const untracked = path.join('tests', 'not-yet-added.test.ts');
+    // the untracked file is not named *.test.ts, so a concurrent or interrupted vitest run never collects it
+    const untracked = path.join('tests', 'not-yet-added.fixture');
     fs.writeFileSync(untracked, '');
     let found: string[];
     try {
@@ -129,7 +256,54 @@ describe('docs', () => {
       'fixture.md:3: src/rendering/ffmpge.ts (old side of a move, but never existed in git history)',
       'fixture.md:4: src/lib/gone (does not exist)',
       'fixture.md:5: tests/*.nope (glob matches no tracked file)',
-      'fixture.md:8: tests/not-yet-added.test.ts (does not exist in git: untracked file)',
+      'fixture.md:8: tests/not-yet-added.fixture (does not exist in git: untracked file)',
+      `fixture.md:9: ${D}/NOWHERE.md (does not exist)`,
     ]);
+  });
+
+  it('the link check uses tracked files and folders, and still catches broken links', () => {
+    const files = tracked();
+    // docs/ARCHITECTURE.md exists on disk; leaving it out of the tracked set must make its link fail
+    const set = new Set(files.filter((f) => f !== `${D}/ARCHITECTURE.md`));
+    const doc = [
+      '[ok](TESTING.md) [folder](physics/) [folder without slash](physics) [up](../README.md#quick-start)', // ok
+      '[url](https://example.org/x.md) [mail](mailto:a@example.org) [anchor](#here)', // skipped
+      '[gone](NOWHERE.md) [untracked](ARCHITECTURE.md)', // missing → caught; on disk but untracked → caught
+      '[outside](../../outside.md) ![image](lookdev-cast.jpg) ![missing image](lookdev-gone.jpg)', // escape → caught; image ok; missing image → caught
+    ].join('\n');
+    expect(linkProblems(linkRefs(`${D}/fixture.md`, doc), set, trackedDirs(files))).toEqual([
+      `${D}/fixture.md:3: NOWHERE.md`,
+      `${D}/fixture.md:3: ARCHITECTURE.md`,
+      `${D}/fixture.md:4: ../../outside.md`,
+      `${D}/fixture.md:4: lookdev-gone.jpg`,
+    ]);
+  });
+
+  it('the code reference check still catches untracked docs paths and stale allowlist entries', () => {
+    const set = new Set(tracked());
+    const code = [
+      `// see ${D}/CAMERA.md and ${D}/benchmarks/history.jsonl`, // tracked → ok
+      `// motion blur: ${D}/CAMERA_SYSTEM.md`, // never existed → caught
+      `const url = 'https://github.com/o/r/blob/HEAD/${D}/VOICES.md'; // ${D}/engines/<id>.md`, // URL and placeholder → ignored
+      `const p = 'src/${D}/inner.md', q = '${D}/fixture-only.json';`, // longer path → ignored; allowed fixture → ok
+    ].join('\n');
+    const refs = codeDocRefs('src/fixture.ts', code);
+    expect(refs.map((r) => r.path)).toEqual([`${D}/CAMERA.md`, `${D}/benchmarks/history.jsonl`, `${D}/CAMERA_SYSTEM.md`, `${D}/fixture-only.json`]);
+    const allow = { 'src/fixture.ts': [{ path: `${D}/fixture-only.json` }], 'src/other.ts': [{ path: `${D}/stale.md` }] };
+    expect(codeRefProblems(refs, set, allow)).toEqual([`src/fixture.ts:2: ${D}/CAMERA_SYSTEM.md (not a tracked file)`, `src/other.ts: ${D}/stale.md (allowlist entry matches nothing)`]);
+  });
+
+  it('the reachability check still catches orphans and orphan clusters', () => {
+    const texts = new Map([
+      ['README.md', `[map](${D}/README.md)`],
+      [`${D}/README.md`, '[folder](a/) [topic](T.md)'],
+      [`${D}/a/README.md`, 'index'],
+      [`${D}/T.md`, '[back](README.md)'],
+      [`${D}/orphan.md`, '[cluster](cluster.md)'], // nothing links here
+      [`${D}/cluster.md`, '[orphan](orphan.md)'], // linked, but only from an orphan
+      [`${D}/production/ADR-x.md`, 'draft'], // exempt prefix
+    ]);
+    const files = new Set(texts.keys());
+    expect(unreachableDocs(texts, files, trackedDirs(files), REACHABILITY_EXEMPT)).toEqual([`${D}/cluster.md`, `${D}/orphan.md`]);
   });
 });

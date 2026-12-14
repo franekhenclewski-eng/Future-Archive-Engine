@@ -3935,7 +3935,7 @@
         "redistribution": "conditional",
         "modification": "conditional",
         "verified": true,
-        "notes": "Code: COPYING read (GPL v3); PyPI says GPL-3.0-or-later (the older rhasspy/piper was MIT, LICENSE.md read). Voices: the voices repo rhasspy/piper-voices is tagged MIT on HF, but each voice's MODEL_CARD names its dataset licence — read: en_US 'ryan' = CC BY-NC-SA 4.0 dataset, en_US 'lessac' = Blizzard 2013 licence, en_US 'libritts_r' = CC BY 4.0. piper1-gpl docs/VOICES.md states: 'Piper is intended for personal use and text to speech research only ... Some voices may have restrictive licenses'."
+        "notes": "Code: COPYING read (GPL v3); PyPI says GPL-3.0-or-later (the older rhasspy/piper was MIT, LICENSE.md read). Voices: the voices repo rhasspy/piper-voices is tagged MIT on HF, but each voice's MODEL_CARD names its dataset licence — read: en_US 'ryan' = CC BY-NC-SA 4.0 dataset, en_US 'lessac' = Blizzard 2013 licence, en_US 'libritts_r' = CC BY 4.0. piper1-gpl's voice list (VOICES.md in that repository's docs folder) states: 'Piper is intended for personal use and text to speech research only ... Some voices may have restrictive licenses'."
       },
       "compatibility": "Python wheel (abi3, manylinux x86_64) in an isolated venv, run as a separate executable; designed for CPU inference (speed not measured here).",
       "dependencies": ["onnxruntime (Python)", "espeak-ng data (GPL)"],
