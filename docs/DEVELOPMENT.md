@@ -34,8 +34,9 @@ Claude Code). The architecture and boundaries are in [ARCHITECTURE.md](ARCHITECT
    `main`; it changes only through a merged pull request. Who may merge which pull request is set out in CLAUDE.md
    ("Owner's standing consent" and "Public repository safeguards").
 2. Run `npm run check` (typecheck + format check + all tests) before and after. At the end of a stage, run
-   `npm run verify`: it reports three separate verdicts (local, CI and Graphify for HEAD); its tiers, steps and
-   exit codes are in [TESTING.md](TESTING.md).
+   `npm run verify` (tiers, steps and exit codes in [TESTING.md](TESTING.md)). It gives the local verdict and the
+   CI state of HEAD; the Graphify review of HEAD is checked separately. The three verdicts are reported side by
+   side, never merged into one.
 3. For visual or audio changes, run a look-dev still or a `--quality draft` production and **look at it**, or
    listen to it.
 4. Bump the engine `version` in its `manifest.ts` and add a line to the engine changelog in
