@@ -30,6 +30,14 @@ sessions.
   `docs/` is fine. See docs/ASSET_STRATEGY.md.
 - Do not delete files without understanding them; do not rewrite history.
 
+## Owner's standing consent and direction
+
+- **Pull requests:** you may create, approve and merge (integrate) pull requests without asking first, once the
+  checks are green.
+- **Direction:** at every stage, steer the work towards activating features in production for the long term.
+  Plan each feature's path from validation-only to production (flags, defaults, QC gates), and activate it once its
+  checks and QC pass. The hard rules above still apply.
+
 ## How to work
 
 - The spec is the single source of truth. Creative changes go into `projects/<id>/project.json`, then
