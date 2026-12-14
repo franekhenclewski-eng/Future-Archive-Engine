@@ -52,6 +52,9 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
   else {
     const off = Object.entries(QUALITY).filter(([, q]) => width * q.height !== height * q.width);
     if (off.length) err(`format ${width}x${height} is not the aspect the renderers draw (${off.map(([n, q]) => `${n} ${q.width}x${q.height}`).join(', ')}): compose would stretch the picture`);
+    // the delivery encode is 4:2:0 (DELIVERY_VIDEO_ARGS -pix_fmt yuv420p): libx264 refuses an odd side, and only at
+    // compose, after every shot has rendered
+    if (width % 2 || height % 2) err(`format ${width}x${height}: width and height must be even (the delivery encode is yuv420p, 4:2:0)`);
   }
   if (!Number.isInteger(fps) || fps < DELIVERY_FPS.min || fps > DELIVERY_FPS.max) err(`format fps ${fps} is not a whole number from ${DELIVERY_FPS.min} to ${DELIVERY_FPS.max}`);
   if (spec.shots[0].beat !== 'hook') err('the first shot must be the hook');

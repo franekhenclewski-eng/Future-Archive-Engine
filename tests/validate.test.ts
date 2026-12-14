@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { validateSpec } from '../src/engines/story/validate.js';
 import { parseProductionSpec } from '../src/core/schema.js';
 import { QUALITY } from '../src/engines/render/index.js';
+import { DELIVERY_VIDEO_ARGS } from '../src/lib/media/encoding.js';
 import { clone, loadArchive001 } from './helpers.js';
 
 const errors = (spec: ReturnType<typeof loadArchive001>) => validateSpec(spec).filter((i) => i.severity === 'error');
@@ -117,6 +118,13 @@ describe('film format (spec.format)', () => {
   it('rejects a width or height that is not positive', () => {
     expect(formatErrors({ width: 0, height: 0 })).toEqual(['format 0x0: width and height must be positive']);
     expect(formatErrors({ width: -1080, height: -1920 })).toEqual(['format -1080x-1920: width and height must be positive']);
+  });
+
+  it('rejects an odd width or height: the delivery encode is 4:2:0 and libx264 refuses it only at compose, after every shot has rendered', () => {
+    expect(DELIVERY_VIDEO_ARGS[DELIVERY_VIDEO_ARGS.indexOf('-pix_fmt') + 1]).toBe('yuv420p');
+    // 1089x1936 and 27x48 are exactly 9:16 (121 and 3 times 9:16): only the odd width is wrong
+    expect(formatErrors({ width: 1089, height: 1936 })).toEqual(['format 1089x1936: width and height must be even (the delivery encode is yuv420p, 4:2:0)']);
+    expect(formatErrors({ width: 27, height: 48 })).toEqual(['format 27x48: width and height must be even (the delivery encode is yuv420p, 4:2:0)']);
   });
 
   it('accepts whole frame rates from 24 to 60 and rejects any other', () => {
