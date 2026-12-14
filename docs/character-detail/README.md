@@ -14,7 +14,8 @@ default parameters, the hood jolt, the afro L3 shape and card look, the side-vie
 not closed), the lookUp lash-root line. Since then, round Q: collision 1.4.0 (the hood's collar exit stays inside the
 container); round Q2: collision 1.4.1 (the collar exit's speed follows its path length, by chord, on the eased child wall, the face
 opening's fallback inside the container); round S: collision 1.5.0 (the hood's wall below the head continuous, no steps
-between azimuth columns). Register: [CARRYOVER.md](CARRYOVER.md).
+between azimuth columns); hair dynamics 1.7.0 (rounds R, R2; round T chose its defaults on collision 1.5.0:
+`frictionDepth: 'normal'`, `gravityInBody: 'full'`). Register: [CARRYOVER.md](CARRYOVER.md).
 
 - [CARRYOVER.md](CARRYOVER.md): what Parts I–IV left open, the class of each item, what Part V did with it, and
   what Part V found outside its own code.

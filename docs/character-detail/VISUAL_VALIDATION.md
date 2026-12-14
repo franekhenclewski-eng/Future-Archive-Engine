@@ -648,6 +648,10 @@ Still hood (worn from f0, head level and still, 400 guides; the static scenario 
 rest. Guides keep moving 0.68 mm a frame (long, 1.6.0) / 0.27 mm (1.7.0) and 3.66 / 3.55 mm a frame (afro); the moving
 points lie on the hood wall and, for long hair, at the collar plane ([KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md)).
 
+*Corrected in round T:* all of round R's numbers are collision 1.3.0 / 1.4.1 (before round S). `frictionDepth:
+'push'` is opt-in since round T; the defaults are 'normal' and `gravityInBody: 'full'`. With collision 1.5.0 the
+still hood moves long hair at most 0.022 mm a frame with every candidate of round T (round T table below).
+
 ### Round R2: gravity on points without a rest pull (dynamics 1.7.0, `gravityInBody`)
 
 Folded into 1.7.0: a point whose rest pull `bendingInBody: 'skip'` leaves out gets the whole of gravity where its rest
@@ -709,6 +713,14 @@ and 348 rest targets tested inside the substep's capsules halfway through the tu
 afro, f9–f39) and still hood (long 0.27, afro 3.55, braid 0.03 mm a frame, short 1 µm; none of them with the pre-roll
 converged): the same, frame by frame, as round R rerun on collision 1.4.1 (whose hood-up children differ from the
 verifier's round R run on collision 1.3.0 as round Q2 describes, for example f11 1.78 → 2.09 mm).
+
+*Corrected in round T:* the static sets, jolt, still hood and hood-up of this section are collision 1.4.1. On collision
+1.5.0 the rolled ±30° long-hair cases rest with the 1.6.0 behaviour too (`frictionDepth: 'normal'`, `gravityInBody:
+'relative'`), so the test that holds them fails on 1.4.1, not on 1.5.0; `gravityInBody: 'full'` is still needed there
+against 'push' (radius 0.075 rolled −30°: 4.07 mm a frame with {push, relative}) and, with either friction depth, for
+long hair tilted 25° about (1, −1, 0)/√2 over 0.085 m shoulders (round T). The surface-hood jolt on 1.5.0 with this
+section's defaults is 2.18 % at 100 guides and 0.15 % at 400 (here: 0.31 % / 7.58 %). The "complete list" of what does
+not settle missed the compound tilts (round T: a braid tilted −25° about (1, ±1, 0)/√2, 193 / 139 µm a frame).
 
 ### Round S: collision 1.5.0
 
@@ -838,6 +850,124 @@ with 1.4.1 one did), and the children follow their guides into the hood with sma
 hood goes up 45.1 → 24.5 mm with `collidersAt`, 22.4 → 8.9 mm with `childCollidersAt`). Round R's dynamics test file
 (hair dynamics 1.7.0, another branch) run against 1.5.0 in scratch: 55 of 57 pass, the two that fail are these two
 tests. Not rendered in round S.
+
+*Corrected in round T:* the "1.7.0" columns and runs of this section are round R's dcf1546 ({push, relative}), not the
+merged dynamics 1.7.0 with round R2 ({push, full}). With the merged state (7ebce4a; verifier) the fixture matrix above
+leaves 3 of 63 moving (the braid cases), the largest move of a case at rest is 3.008 µm a frame (long pitched 30°), the
+pre-roll of a case at rest takes at most 70 frames, and long hair pitched −10° / −20° / rolled −30° moves 0.631 / 0.54 /
+0.468 µm a frame; with round T's defaults ({normal, full}) the same except 2.989 µm for long pitched 30°.
+"The same children and clipping" with dynamics 1.7.0 holds for the child maxima; the number of child points moving
+more than 2 mm differs at f19 (861 and 893). "The three new tests fail on 1.4.1" holds with dynamics 1.6.0: with round
+R's 'push' the hood-rest test passes on 1.4.1 (91 frames, 0.9 µm, as stated above), and with round T's defaults it fails
+there again (0.52 mm a frame). Not reported in round S: collision 1.5.0 lowers the e2e-02 collar from −103.14 to −110.71
+mm (e2e-01: −101.68 → −100.25 mm); and a verifier's 6 000 random lines of 300 steps of 0.05 mm per hood found a new
+steep spot on the e2e-01 hood: on the face-opening path at azimuth 48.1°, about 14.9 mm above the collar, on the wall
+(horizontal distance 107.9 mm), 4.6 mm from the opening plane, the output moves 23.3 times the input step (1.4.1's worst
+on that hood 16.4; the same line on 1.4.1 0.7). It is a slope of 1.165 mm per 0.05 mm step, not a jump, and nothing ends
+outside; overall the steepness falls (steps over 10 times the input: fixture 1 074 → 608, e2e-01 1 008 → 418).
+
+### Round T: hair dynamics 1.7.0 defaults on collision 1.5.0
+
+Rounds R (`frictionDepth: 'push'`) and R2 (`gravityInBody: 'full'`) were chosen on collision 1.4.1, and round S
+(collision 1.5.0) was measured with dynamics 1.6.0 and round R's dcf1546. Round T chooses the 1.7.0 defaults for the
+merged state (7ebce4a) with a rule fixed before measuring. Not a render; the version stays 1.7.0. Scratch scripts, not
+committed: the round R verifier's static matrix (`st.mts`), the variant searches (`tf.mts`, `tf3.mts`), the CLI still
+hood (`se2.mts`, `se3.mts`), the CLI hood-up per frame, the CLI head-turn and 40° neck motions (`seq.mts`, `seqx.mts`),
+the fixture neck motions (`nod2.mts`), the jolts (`jolt.mts`, `jolt2c.mts`) and the frame digests (`dig.mts`).
+
+Candidates: A {push, full} (7ebce4a, round R2), B {push, relative} (round R, dcf1546), C {normal, relative} (1.6.0 with
+round R's pre-roll share cap; equals dffb78c) and D {normal, full}. Baseline for the dynamic metrics: 9c524f5 (dynamics
+1.6.0 on collision 1.4.1).
+
+Rule: (1) eligible is a candidate that brings every non-braid static case measured to rest (below 0.01 mm a frame from
+frame 1) and moves long hair in the CLI's e2e-01 still hood at most 0.025 mm a frame and not more than A; the afro in
+the CLI still hood is excluded. (2) Among the eligible, the fewest of the dynamic metrics below that are worse than the
+baseline by more than 10 % and by more than 0.5 (mm a frame; percentage points for the jolt's length error). (3) Ties go
+to C, then B, then D, then A.
+
+Step 1, static starts (test fixture, 100 guides unless stated; µm a frame from frame 1; non-braid cases not at rest):
+
+| set | A {push, full} | B {push, relative} | C {normal, relative} | D {normal, full} |
+| --- | --- | --- | --- | --- |
+| round R matrix: 7 styles × {none, helmet, body-aware hood} × 9 tilts, shoulders carried (189) | 0 (verifier) | 0 | 0 | 0 |
+| hood without `body`, shoulders still, 6 styles × 7 tilts (42) | 1: ponytail pitched −20° 897.9 (verifier) | 1: long pitched −20° 264.4 | 2: ponytail pitched −20° 990.4, −30° 5 776.7 | 0 |
+| variants, body-aware hood: shoulder radius 0.04 / 0.055 / 0.075 × groom on the neck or on the shoulders × 12 style / tilt cases (72) | 0 | 1: long, 0.075, groom on the neck, rolled −30° 4 071.3 | 0 | 0 |
+| variants: radius 0.045 / 0.065 / 0.075 × groom × 4 styles × 7 tilts (168) | 0 | 1: the same case | 0 | 0 |
+| compound tilts: radius 0.035 / 0.085, groom on the neck, 6 styles × 6 tilts (±40° about z, 15° about x and about y, −25° about (1, 1, 0)/√2, 25° about (1, −1, 0)/√2) (72) | 0 | 1: long, 0.085, 25° about (1, −1, 0)/√2 27 988.7 | 1: the same case 21 158.1 | 0 |
+| compound tilts −25° about (1, ±1, 0)/√2, radius 0.055, groom on the neck or the shoulders, braid / long / ponytail (12) | 0 | 0 | 0 | 0 |
+| CLI still hood, e2e-01 long, 400 guides (mm a frame) | 0.022164 | 0.022 | 0.022 | 0.021843 |
+| eligible | no | no | no | **yes** |
+
+Braid cases not at rest (outside the rule; A / B / C / D): the 189-case matrix 3 each (rolled 30°, pitched −20° / −30°
+in the body-aware hood: 43.7 / 69.3 / 30.5 µm a frame with D); the hood without `body` 3 each (the same poses; pitched
+−20° 389.1 µm with A, 1 028.5 µm with C, 69.3 µm with D); the variants 12 each (72) and 18 / 19 / 19 / 18 (168); the
+compound tilts 2 / 3 / 3 / 2 (72) and 4 each (12; D: 193.2 µm a frame tilted −25° about (1, 1, 0)/√2, 138.6 µm about (1,
+−1, 0)/√2). The largest move of a case at rest with D: 2.99 µm a frame (189 matrix, long pitched 30° in the hood;
+pre-roll at most 76 frames), 1.22 µm (42), 1.28 / 2.0 / 1.33 / 0.71 µm (variants). D is the only eligible candidate, so
+steps 2 and 3 do not decide; their counts are given for information. **Pick: D, `frictionDepth: 'normal'` and
+`gravityInBody: 'full'`.**
+
+Step 2, dynamic metrics (mm a frame unless stated; * worse than the baseline by more than 10 % and more than 0.5):
+
+| metric | 9c524f5 | A | B | C | D |
+| --- | --- | --- | --- | --- | --- |
+| CLI head-turn, yaw 70° (e2e-01 long, 400 guides), f26–35 / f36–49 / f40–49 / f45–49 / f49 | 173.7 / 143.9 / 58.73 / 31.89 / 24.5 | 164.48 / 100.66 / 29.5 / 13.9 / 7.4 | 173.63 / 143.9 / 58.73 / 31.9 / 24.47 | as the baseline | 164.48 / 100.75 / 29.41 / 13.88 / 7.4 |
+| CLI pitch +40° on the neck, same windows | 97.81 / 16.84 / 4.95 / 2.21 / 1.03 | 84.22 / 65.28* / 26.34* / 11.71* / 4.39* | as the baseline | as the baseline | as A |
+| CLI pitch −40° | 232.9 / 160.84 / 121.25 / 52.39 / 22.18 | 231.2 / 169.99 / 148.65* / 70.01* / 57.94* | 238.84 / 160.84 / 121.25 / 52.39 / 22.18 | as the baseline | 231.2 / 169.99 / 148.65* / 70.02* / 58.09* |
+| CLI roll +40° | 97.15 / 70.63 / 70.63 / 64.32 / 26.3 | 83.83 / 120.61* / 92.86* / 61.48 / 29.01* | 96.97 / 70.52 / 70.52 / 64.32 / 26.3 | as the baseline | 84.14 / 119.58* / 95.49* / 60.67 / 29.56* |
+| CLI roll −40° | 140.86 / 64.4 / 59.42 / 59.42 / 52.97 | 59.38 / 104.42* / 49.48 / 30.72 / 12.22 | 140.74 / 64.44 / 59.38 / 59.38 / 52.99 | as the baseline | 59.37 / 103.67* / 51.48 / 30.72 / 12.22 |
+| CLI head-turn with `ftlVelocity` 0.8 (opt-in) | 175.02 / 58.07 / 16.36 / 3.68 / 1.94 | 175 / 145.67* / 26.9* / 10.45* / 6.86* | as the baseline | as the baseline | 175 / 145.69* / 26.91* / 10.45* / 6.86* |
+| fixture neck motions (100 guides), late max f30–59 / last frame: nod 40° | 2.28 / 0.076 | the same | the same | the same | the same |
+| … pitch up 40° | 54.28 / 1.63 | 148.32* / 4.611* | 53.9 / 1.63 | as the baseline | 148.32* / 4.611* |
+| … roll 40° | 76.99 / 4.287 | 124.92* / 2.933 | 76.59 / 4.287 | as the baseline | 115.46* / 2.933 |
+| … roll −40° | 34.38 / 8.021 | 25.82 / 3.15 | 34.38 / 8.021 | as the baseline | 25.82 / 3.15 |
+| … turn 70° | 86.51 / 4.332 | 55.72 / 0.439 | 86.52 / 4.332 | as the baseline | 55.72 / 0.439 |
+| jolt 60° in one frame, length error %, 100 guides: cranium hood / surface hood / helmet | 6.36 / 0.32 / 2.83 | 13.42* / 2.18* / 2.41 | 13.42* / 2.18* / 2.41 | 6.36 / 2.66* / 2.83 | 6.36 / 2.66* / 2.83 |
+| … 400 guides | 63.42 / 3.85 / 0.14 | 11.44 / 0.15 / 0.15 | 11.44 / 0.15 / 0.15 | 63.42 / 0.12 / 0.14 | 63.42 / 0.12 / 0.14 |
+| … groom on the neck, shoulders carried: cranium hood / surface hood / helmet / none | 110.66 / 0.53 / 20.09 / 0.1 | 98.86 / 0.02 / 23.17* / 0.21 | 121.54 / 0.22 / 19.62 / 1.04* | 110.66 / 7.89* / 20.09 / 0.1 | 118.87 / 3.89* / 19.47 / 0.04 |
+| CLI hood up, long: guides f10–24 / f25–39, children f10–24 / f25–39 | 14.38 / 1.09 / 22.81 / 2.74 | 4.02 / 0.06 / 11.25 / 0.07 | as A | 4.07 / 0.06 / 11.25 / 0.07 | as C |
+| CLI hood up, afro | 29.05 / 2.37 / 28.72 / 6.05 | 29.0 / 3.83* / 28.66 / 5.68 | as A | 29.1 / 3.51* / 28.76 / 6.0 | as C |
+| worse (of 58) | — | 22 | 4 | 3 | 21 |
+
+"As C" and "as A" for the hood-up rows are exact: the per-frame guide rows (maxima, places, length errors) hash the
+same. Every metric worse with D comes from 'full' (the neck motions, `ftlVelocity` 0.8) or from collision 1.5.0 (the
+surface-hood jolt and the afro after hood-up are the same with C). 'normal' brings the cranium-hood jolt back to 1.6.0's
+63.4 % for 30 frames at 400 guides ('push' 11.4 % on two frames) and the 100-guide value to 6.36 % ('push' 13.42 %).
+
+Implementation (`hair/dynamics.ts`): `HAIR_DYNAMICS_DEFAULTS.frictionDepth` 'push' → 'normal'; `gravityInBody` stays
+'full'; both values of both parameters stay selectable, the content key covers both (an explicit 'normal' gives the
+default's key), and the presets are untouched. Frame digests (16 sets per parameter set: long, short, afro and long
+grown on the neck × head turn, hood up, helmet, hood on a still head pitched −20°; 30 frames and the settled state):
+both presets give 16 of 16 against 7ebce4a, and the new defaults give 16 of 16 against 7ebce4a's explicit
+`frictionDepth: 'normal'`; against 9c524f5 (collision 1.4.1) each preset gives 10 of 16, the six that differ wearing the
+hood from the head surface.
+
+Integrated state (collision 1.5.0, D): CLI still hood (400 guides, worn from frame 0, pre-roll not converged in every
+row) long 0.021843 mm a frame at frame 1, then 6–14 µm a frame (last pre-roll move 11.05 µm); short 0.001 mm; braid
+0.031 mm; afro 3.658 mm a frame at frame 24, last pre-roll move 141.2 µm (the same point, s165 k19, and size as dynamics
+1.6.0 on collision 1.5.0 in round S; {push, full} 3.545 mm). Braid at 400 guides in the body-aware hood: level 77.4 µm,
+pitched −10° / −20° / −30° 968.3 / 312.5 / 82.8 µm, rolled 30° / −30° 896.9 / 63.9 µm a frame (round R2's 400-guide
+list, the same cases).
+
+Tests (`tests/character-detail-dynamics.test.ts`, `tests/character-detail-hair-hood-rest.test.ts`): the static starts
+(long pitched −20° in the body-aware hood; rolled ±30° and the jolt pose) run with the defaults and with 'push'; a new
+test holds a ponytail pitched −30° in a hood without `body` over still shoulders ('full' 0.6 µm a frame, 'relative' 5.06
+mm); a new test holds the collar exit on the 1.5.0 hood (long hair below the collar while the hood goes up: largest step
+2.39 mm with the exit, 9.61 mm without, both contained); the neck-turn test is renamed (`ftlVelocity` 1 settles, 0.8
+only with 'relative'; 'full' bounded: 72.4 / 1.7 mm a frame). Evidence on collision 1.4.1 (7ebce4a with this branch's
+`dynamics.ts` and the two test files, `collision.ts` from 9c524f5; 4 of 63 tests fail): with the defaults the hood-rest
+test fails (pre-roll not converged, frame 0 202.9 µm from the settled state, 519.5 µm a frame), the body-aware
+static-start test fails (long pitched −20°, default `frictionDepth`), the collar exit test fails (largest step 15.72 mm
+with the exit, bound 0.5 × 21.55 mm) and the content-key test fails (on 1.4.1 the collar exit changes that test's
+output, as round S reported); the rolled ±30° and ponytail tests pass there. On collision 1.5.0 all 173 tests of the
+dynamics, hair, secondary and docs files pass.
+
+Seen (round T verifier's 320 px sheets of the hood-up sequence and a front / back / side view, collision 1.5.0, drawn as
+the hood): far fewer dark clipping patches than on 1.4.1; one dark patch below the ear and a dark streak at the nape
+crease remain, and strands still hang below the hem at the back. The container drawn as a hood reads as a vertical drum
+below the −45° drape row with a hard horizontal crease there; the side panels stand about 2 cm off the jaw with flat
+vertical sides, a box-like silhouette in profile. This is a look decision, not a defect of the collision container: the
+hood is a collision container from the head surface, not a garment's inner surface.
 
 ### Known artefacts (not fixed)
 

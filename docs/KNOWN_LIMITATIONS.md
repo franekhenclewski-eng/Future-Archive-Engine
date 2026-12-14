@@ -211,64 +211,79 @@ The `character-detail` engine is opt-in, validation only and disabled by default
 project or ARCHIVE 001–003 uses it ([character-detail/README.md](character-detail/README.md); open items with evidence
 in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
 
-- **Approximate hair and secondary dynamics.** Position-based (hair dynamics 1.7.0), labelled `APPROXIMATION_LABEL`:
-  no hair–hair contact, no aerodynamics, friction as a position-level rule with one estimated coefficient; only
-  still-head starts were measured for the settled start. A one-frame 60° jolt in a hood (from the cranium, worn from
-  frame 0) at 400 guides gave a 63 % segment length error for 30 frames with 1.5.0/1.6.0 (1.4.0: 68 %, and 47 % with
-  friction 0); 1.7.0 (friction depth from the push) gives 11.4 % on two frames, but 13.4 % instead of 6.4 % at 100
-  guides and 7.6 % instead of 3.9 % on one frame in the surface hood at 400 guides. With the
-  default parameters long-hair tips keep whipping after the head stops in a neck turn with the shoulders still (up to
-  101 mm a frame, 7.4 mm at the last frame since round R2, which gives hair whose rest lies inside a still shoulder the
-  whole of gravity; 144 / 24.5 mm before); the opt-in `ftlVelocity` 0.8 settled them (f49 1.9 mm) but keeps an afro
-  under a hood moving 2.4–5.0 mm a frame, and since round R2 it settles them only together with
-  `gravityInBody: 'relative'` (with the default 'full': f36–49 146 mm, f49 6.9 mm a frame; on the test fixture's neck
-  turn 72.4 / 1.7 mm instead of 18.1 / 0.6 mm, at rest by frame 89). Secondary spring constants are estimates.
-- **Hood.** Hood-up is an eased transition (long hair at most 14.4 mm a frame on e2e-01, afro 27.4 mm; before
-  282–452 mm), and L0 children no longer flip at the collar or the face opening after it (collision 1.3.0; since 1.4.0
-  the collar exit also stays inside the container far outside the wall). Still open: children move 9–23 mm a frame
-  during the transition while their guides move 2–14 mm, strands hang below the open collar, the afro settles
-  non-monotonically, the exit jumps where the nearer open side switches between collar and face opening (not reached
-  on e2e-01), the face opening's fallback jumps once across the gap where a container does not reach its opening
-  (collision 1.4.1 keeps containment there; not reached on e2e-01), the collar exit on the eased child wall is up to
-  about twice as steep as 1.3.0's at a point (1.4.0: up to 3.7×), and the hood is a container from the head surface,
-  not a garment's inner surface. `HOOD_CLEARANCE` is a radial clearance; the nearest wall distance is smaller (21.5 mm
-  on e2e-01 with collision 1.4.1, 26.6 mm with 1.5.0). Since collision 1.5.0 the hood's wall below the head is
-  continuous (one drape row for every azimuth instead of a staircase of columns; the sides are 20–22 mm wider 60–100 mm
-  below the head joint), and long hair held still in the body-aware fixture hood comes to rest at all 9 measured head
-  poses; a braid held pitched −20° / −30° or rolled 30° there still does not (up to 69 µm a frame, unchanged), and on
-  e2e-01 long hair worn in the hood from frame 0 still creeps about 6–11 µm a frame.
+- **Approximate hair and secondary dynamics.** Position-based (hair dynamics 1.7.0), labelled `APPROXIMATION_LABEL`: no
+  hair–hair contact, no aerodynamics, friction as a position-level rule with one estimated coefficient; only still-head
+  starts were measured for the settled start. The defaults are `frictionDepth: 'normal'` (friction depth from the
+  projection's normal, as up to 1.6.0) and `gravityInBody: 'full'` (round T, chosen by a pre-registered rule:
+  [character-detail/VISUAL_VALIDATION.md](character-detail/VISUAL_VALIDATION.md)); `frictionDepth: 'push'` (the default
+  of rounds R and R2) and `gravityInBody: 'relative'` stay selectable. A one-frame 60° jolt in a hood (from the cranium,
+  worn from frame 0) at 400 guides gives a 63 % segment length error for 30 frames with the defaults, as with
+  1.5.0/1.6.0 (1.4.0: 68 %, and 47 % with friction 0); 'push' gives 11.4 % on two frames there but 13.4 % instead of 6.4
+  % at 100 guides. In the CLI-style surface hood (collision 1.5.0) the defaults give 2.7 % at 100 guides and 0.12 % at
+  400 ('push' 2.2 % / 0.15 %; dynamics 1.6.0 on collision 1.4.1 0.3 % / 3.9 %; round R's 0.31 % / 7.6 % were measured on
+  collision 1.4.1). With the default parameters long-hair tips keep whipping after the head stops in a neck turn with
+  the shoulders still (up to 101 mm a frame, 7.4 mm at the last frame since round R2, which gives hair whose rest lies
+  inside a still shoulder the whole of gravity; 144 / 24.5 mm before; round T's defaults: the same to 0.1 mm), and after
+  a 40° pitch or roll on the neck the late swing is larger than with dynamics 1.6.0 (pitched up: frames 36–49 up to 65
+  mm a frame instead of 17, 4.4 mm at the last frame instead of 1.0; pitched down 149 / 58 mm instead of 121 / 22;
+  rolled +40° 120 / 30 mm instead of 71 / 26; rolled −40° settles better, 12 mm at the last frame instead of 53); the
+  opt-in `ftlVelocity` 0.8 settled them (f49 1.9 mm) but keeps an afro under a hood moving 2.4–5.0 mm a frame, and since
+  round R2 it settles them only together with `gravityInBody: 'relative'` (with the default 'full': f36–49 146 mm, f49
+  6.9 mm a frame; on the test fixture's neck turn 72.4 / 1.7 mm instead of 18.1 / 0.6 mm, at rest by frame 89).
+  Secondary spring constants are estimates.
+- **Hood.** Hood-up is an eased transition (long hair at most 14.4 mm a frame on e2e-01, afro 27.4 mm; before 282–452
+  mm; with collision 1.5.0 and round T's dynamics defaults long hair at most 4.1 mm a frame, afro 29.1 mm), and L0
+  children no longer flip at the collar or the face opening after it (collision 1.3.0; since 1.4.0 the collar exit also
+  stays inside the container far outside the wall). Still open: children move more than their guides during the
+  transition (collision 1.4.1: 9–23 mm a frame while their guides move 2–14 mm; 1.5.0 with round T's defaults: long hair
+  children up to 11.3 mm while their guides move up to 4.1 mm, afro children up to 28.8 mm), strands hang below the open
+  collar, the afro settles non-monotonically, the exit jumps where the nearer open side switches between collar and face
+  opening (not reached on e2e-01), the face opening's fallback jumps once across the gap where a container does not
+  reach its opening (collision 1.4.1 keeps containment there; not reached on e2e-01), the collar exit on the eased child
+  wall is up to about twice as steep as 1.3.0's at a point (1.4.0: up to 3.7×), and the hood is a container from the
+  head surface, not a garment's inner surface. `HOOD_CLEARANCE` is a radial clearance; the nearest wall distance is
+  smaller (21.5 mm on e2e-01 with collision 1.4.1, 26.6 mm with 1.5.0). Since collision 1.5.0 the hood's wall below the
+  head is continuous (one drape row for every azimuth instead of a staircase of columns; the sides are 20–22 mm wider
+  60–100 mm below the head joint), and long hair held still in the body-aware fixture hood comes to rest at all 9
+  measured head poses; a braid held pitched −20° / −30° or rolled 30° there still does not (up to 69 µm a frame,
+  unchanged), and on e2e-01 long hair worn in the hood from frame 0 still creeps about 6–11 µm a frame.
 - **Hood worn on a still head does not come to rest (CLI e2e-01).** With the hood worn from frame 0 and the head level
   and still (e2e-01 export, 400 guides, the CLI's surface hood with points and body, shoulders carried), the settled
-  start's pre-roll never converges and the guides keep moving: long hair 0.68 mm a frame with dynamics 1.6.0, 0.27 mm
-  with 1.7.0; an afro 3.66 mm and 3.55 mm a frame. In a still hooded shot the hair can drift by up to about 3.7 mm a
-  frame (afro). The moving points sit on the hood wall (afro, 1.6.0: head-local about (−85, 73, 45) mm; long hair,
-  1.7.0: about (−72, 30, −78) mm) and, for long hair, at the collar plane; none at the face opening. Likely cause, traced
-  substep by substep only on the test fixture's hood: friction stick/slip at a non-smooth wall. The hood's lower wall
-  is extended straight down below each 5° azimuth column from that column's lowest row of the head surface
-  (collision.ts `hoodContainerFromSurface`), so its horizontal radius steps between neighbouring columns (test fixture:
-  73 → 80.5 mm, 79.4 → 85.2 mm) and the bilinear wall's normal turns by up to 34° within a cell; a point pulled into
-  such a step is projected onto different faces from substep to substep and alternates between stick and slip. 1.7.0
-  fixed the fixture case where the friction budget underestimated the push (long hair pitched −20°: 0.52 mm a frame →
-  at rest) but not the e2e-01 ones. On the CLI's e2e-01 hood a braid (0.03 mm a frame) and short hair (1 µm) do not
-  settle either (pre-roll not converged). Also open on the test fixtures (round R2's complete list of what was measured
-  not to settle): a braid in the body-aware hood with the head rolled 30° or pitched −20° or −30° keeps a cycle at the
-  wall beside the face opening (100 guides; pre-roll not converged; frame 1 44 / 69 / 31 µm, below 1 µm a frame by
-  frame 30; rolled 30° and pitched −30° since 1.4.0, pitched −20° since 1.5.0, which 1.4.0 settled; traced at
-  −20°: one point between two wall contacts creeps), and at 400 guides (pitched −20° / −30° 0.31 / 0.08 mm a
-  frame, decaying) also level and rolled −30° (64–69 µm a frame, decaying) and pitched −10° and rolled 30° (0.97 and
-  0.90 mm a frame without decay; not traced); in a hood built
-  without `body` over shoulders that stay while the head tilts, a braid pitched −20° (0.39 mm a frame; 1.6.0 1.03 mm,
-  round R 0.13 mm), pitched −30° or rolled 30° (31 / 44 µm) and a ponytail pitched −20° (0.90 mm a frame, a tip point
-  in a 3-frame cycle where that hood's wall passes through the still shoulder; 1.6.0 0.99 mm, round R a 0.99 mm step
-  into frame 0 and then at most 6 µm a frame). The ponytail and the −20° braid there are worse since round R2. Round S
-  made the lower wall continuous (collision 1.5.0; above): on e2e-01 long hair then moves at most 0.022 mm a frame
-  (still creeping about 6–11 µm a frame, pre-roll not converged), the afro is unchanged (3.66 / 3.55 mm a frame at the
-  same point, which is not on the lower wall; not traced), and the braid cases are unchanged; a contact model is not
-  attempted. Round R2 brought to
-  rest long hair grown against the neck in the body-aware hood rolled ±30° (since 1.5.0 up to 14.7 mm a frame; a point
-  whose rest pull was skipped got gravity relative to the rest) and long hair pitched −20° in the hood without `body`
-  over still shoulders (0.26 mm a frame with round R, 0.52 mm with 1.6.0); the CLI's surface hood rests on the body,
-  its `--hood ellipsoid` proxy does not.
+  start's pre-roll never converges and the guides keep moving. Current state (collision 1.5.0, round T's dynamics
+  defaults): long hair at most 0.022 mm a frame (frame 1), then creeping about 6–14 µm a frame; an afro 3.66 mm a frame
+  at frame 24 (as with dynamics 1.6.0; 'push' 3.55 mm); a braid 0.031 mm (about 4 µm a frame from frame 2); short hair 1
+  µm. In a still hooded shot an afro can drift by up to about 3.7 mm a frame. History: on collision 1.4.1 long hair
+  moved 0.68 mm a frame with dynamics 1.6.0 and 0.27 mm with round R's 1.7.0 (afro 3.66 / 3.55 mm), at points on the
+  hood wall (afro, 1.6.0: head-local about (−85, 73, 45) mm; long hair, 1.7.0: about (−72, 30, −78) mm) and, for long
+  hair, at the collar plane; none at the face opening. Likely cause there, traced substep by substep only on the test
+  fixture's hood: friction stick/slip at a non-smooth wall. Up to collision 1.4.1 the hood's lower wall was extended
+  straight down below each 5° azimuth column from that column's lowest row of the head surface (collision.ts
+  `hoodContainerFromSurface`), so its horizontal radius stepped between neighbouring columns (test fixture: 73 → 80.5
+  mm, 79.4 → 85.2 mm) and the bilinear wall's normal turned by up to 34° within a cell (71.5° on e2e-01); a point pulled
+  into such a step was projected onto different faces from substep to substep and alternated between stick and slip.
+  Round R's 1.7.0 ('push', now opt-in) fixed the fixture case where the friction budget underestimated the push (long
+  hair pitched −20°: 0.52 mm a frame → at rest) on that wall; round S made the lower wall continuous (collision 1.5.0,
+  one drape row for every azimuth), which brings the same case to rest with the friction depth from the normal too, and
+  that is what round T's defaults rely on (with them the case moves 0.52 mm a frame on collision 1.4.1). The afro's
+  largest step is the same strand point in every version (not on the lower wall; not traced). Also open on the test
+  fixtures (round T's list of what was measured not to settle with the defaults on collision 1.5.0; round R2's list
+  missed the compound tilts below): a braid only. In the body-aware hood (100 guides, pre-roll not converged) a braid
+  with the head rolled 30° or pitched −20° or −30° keeps a cycle at the wall beside the face opening (frame 1 44 / 69 /
+  31 µm, below 1 µm a frame by frame 30; rolled 30° and pitched −30° since 1.4.0, pitched −20° since 1.5.0, which 1.4.0
+  settled; traced at −20°: one point between two wall contacts creeps), and with the head tilted −25° about the diagonal
+  axes (1, ±1, 0)/√2 193 / 139 µm a frame (shoulder radius 0.035–0.085; not traced); at 400 guides also level, pitched
+  −10° and rolled ±30° (level 77 µm, pitched −10° / −20° / −30° 0.97 / 0.31 / 0.08 mm, rolled 30° / −30° 0.90 / 0.06 mm
+  a frame, the −10° and 30° cases without decay; not traced). In a hood built without `body` over shoulders that stay
+  while the head tilts the braid pitched −20° / −30° or rolled 30° moves 69 / 31 / 44 µm a frame (the −20° braid: round
+  R2's defaults 0.39 mm, 1.6.0 1.03 mm, round R 0.13 mm). Long hair, ponytail, bob, afro, short and buzz come to rest in
+  every case measured (the round R matrix of 189, the 42 hood-without-`body` cases and 324 variants of shoulder radius,
+  groom and tilt: 42 braid cases of the 555 do not; the most a case at rest moves is 3.0 µm a frame). The ponytail
+  pitched −20° in the hood without `body`, which moved 0.90 mm a frame with round R2's defaults, is at rest from frame 1
+  with round T's (its pre-roll still reports no convergence). That hood's wall passes through the still shoulders, and
+  hair held between them is stretched: the largest segment length error is 5–57 % in 7 of the 42 cases with round T's
+  defaults (long, braid and ponytail pitched down; the ponytail at −20° 57 %), and similar with round T's candidates B
+  and C (8 cases each, up to 49 %); not traced. A contact model is not attempted. The CLI's surface hood rests on the
+  body, its `--hood ellipsoid` proxy does not.
 - **Few animated hair renders.** The dynamics were measured, not watched, except for one hood-up sequence of eight
   frames at 320 px (rounds G and M, long hair: `docs/character-detail/hair-roundG-hood-sequence.jpg`,
   `docs/character-detail/hair-roundM-hood-sequence.jpg`); everything else is static renders.

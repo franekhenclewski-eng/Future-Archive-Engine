@@ -281,6 +281,41 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   (`character-detail-hair-surfaces`) and a long-hair static start in the body-aware hood
   (`character-detail-hair-hood-rest`), all failing on 1.4.1; two dynamics tests take the wider hood (documented 1.4.1
   values) (docs/character-detail/VISUAL_VALIDATION.md, round S).
+- Hair dynamics round T (validation only; the version stays 1.7.0): the 1.7.0 defaults on collision 1.5.0, chosen by
+  a rule fixed before measuring among {push, full} (round R2), {push, relative} (round R), {normal, relative} (1.6.0
+  with the share cap) and {normal, full}: (1) a candidate must bring every non-braid static case measured to rest
+  (below 0.01 mm a frame from frame 1: the 189-case matrix, the 42-case hood without `body` over still shoulders, 324
+  test-fixture variants, the CLI's e2e-01 still hood with long hair at most 0.025 mm a frame and not worse than
+  {push, full}; the afro there excluded), (2) then the fewest of 58 dynamic metrics worse than 9c524f5 (dynamics 1.6.0
+  on collision 1.4.1) by more than 10 % and 0.5, (3) ties go C, B, D, A. Only {normal, full} is eligible: {push,
+  full} leaves a ponytail pitched −20° in the hood without `body` moving 0.90 mm a frame, {normal, relative} that
+  ponytail 0.99 mm and at −30° 5.78 mm and long hair tilted 25° about (1, −1, 0)/√2 over 0.085 m shoulders 21.2 mm,
+  {push, relative} long hair pitched −20° there 0.26 mm and two body-aware-hood variants 4.07 / 28.0 mm. So
+  `frictionDepth` defaults to 'normal' again ('push' opt-in) and `gravityInBody` stays 'full'; both presets are
+  unchanged (16 of 16 frame-digest sets each against 7ebce4a; the defaults equal 7ebce4a's explicit 'normal' in 16 of
+  16), and the content key covers both parameters. With them: 42 of 555 fixture cases not at rest, all braid; the
+  189-case matrix's worst case at rest 2.99 µm a frame; the CLI still hood long 0.0218 mm a frame (round R2's defaults
+  0.0222). Worse than 9c524f5 by the rule's measure: 21 of 58 metrics (round R2's defaults 22), all from 'full' or
+  collision 1.5.0, among them the late swing after 40° pitch or roll on the neck (pitch +40° f36–f49 65.3 against 16.8
+  mm a frame), the opt-in `ftlVelocity` 0.8 regression (unchanged from round R2) and the 60° jolt in the surface hood at
+  100 guides (2.66 % against 0.32 %); the cranium-hood jolt is 1.6.0's again (63.4 % for 30 frames at 400 guides; 'push'
+  11.4 %). CLI head-turn f49 7.4 mm a frame (as round R2); CLI hood-up equals the 1.6.0 behaviour on 1.5.0. Tests: the
+  static starts (long pitched −20°, rolled ±30°) run with the default and with 'push'; with the defaults 4 of the 63
+  tests in the two files fail on collision 1.4.1 (hood-rest and body-aware static start, 0.52 mm a frame; the collar
+  exit; the content key), the rolled ±30° tests pass there; a new ponytail test (pitched −30° in the
+  hood without `body`: 'full' 0.6 µm, 'relative' 5.06 mm a frame); a collarExit test on the 1.5.0 hood (long hair below
+  the collar while the hood goes up: 2.39 against 9.61 mm with the exit off); the neck-turn test is renamed (with
+  'full' it is bounded, not settled). Corrections to the bullets above: round R's and R2's jolt, still-hood and hood-up
+  figures are collision 1.4.1 (surface-hood jolt on 1.5.0 with round R2's defaults 2.18 % / 0.15 %); round R2's rolled
+  ±30° test fails on 1.4.1 only (on 1.5.0 the 1.6.0 behaviour rests there too); round S's 'all failing on 1.4.1' holds
+  with dynamics 1.6.0 (with round R's 'push' the hood-rest test passes on 1.4.1); round S's "children identical" holds
+  for the child maxima (the count of child points over 2 mm differs at f19, 861 and 893); round S's "dynamics 1.7.0"
+  runs were round R's dcf1546 ({push, relative}); collision 1.5.0 also lowers e2e-02's collar from −103.14 to −110.71
+  mm, and adds a steep spot on the e2e-01 hood's face-opening path (azimuth 48.1°, about 14.9 mm above the collar,
+  ratio 23.3 against 1.4.1's worst 16.4 on that hood; a slope of 1.165 mm per 0.05 mm step, not a jump, 0 outside).
+  Drawn as the hood, the 1.5.0 container shows far fewer dark clipping patches but reads as a vertical drum with a hard
+  crease at the −45° drape row, standing about 2 cm off the jaw: a look decision, the hood is a collision container,
+  not a garment (docs/character-detail/VISUAL_VALIDATION.md, round T; docs/KNOWN_LIMITATIONS.md).
 - Hair look, round M (validation renders only): the curled-hair envelope is capped at its free edge above the ear top
   only (`envelopeCapRegion`; representations 1.5.0), so the afro L3 comes down the sides where L0 hangs over the ears
   (afro IoU against L0 at 480 px 0.716 / 0.798 / 0.705 → 0.732 / 0.816 / 0.732 front / profile / three-quarter;

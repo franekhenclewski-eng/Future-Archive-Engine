@@ -247,7 +247,9 @@
  * hood without `body` over still shoulders, 324 test-fixture variants, the CLI's e2e-01 still hood with long hair at
  * most 0.025 mm a frame); only {normal, full} does. {push, full} and {normal, relative} leave a ponytail pitched −20° in
  * the hood without `body` moving 0.90 / 0.99 mm a frame ({normal, relative} also −30°: 5.8 mm), {push, relative} long
- * hair there pitched −20° (0.26 mm) and long hair rolled −30° over 0.075 m shoulders in the body-aware hood (4.1 mm).
+ * hair there pitched −20° (0.26 mm) and long hair rolled −30° over 0.075 m shoulders in the body-aware hood (4.1 mm);
+ * both 'relative' candidates also long hair grown against the neck and tilted 25° about (1, −1, 0)/√2 over 0.085 m
+ * shoulders in the body-aware hood (21.2 mm a frame with {normal, relative}, 28.0 mm with {push, relative}).
  * With collision 1.5.0 the long-hair case 'push' was made for (pitched −20° in the body-aware hood) rests with 'normal'
  * too. The trade, against dynamics 1.6.0 on collision 1.4.1 (9c524f5): 21 of 58 dynamic metrics are more than 10 % and
  * 0.5 (mm a frame or percentage points) worse with the defaults ({normal, relative}: 3), all from 'full' or from
@@ -263,7 +265,7 @@
  * above: the round R / R2 jolt, still-hood and hood-up numbers are collision 1.4.1 (with 1.5.0 and round R2's
  * defaults the surface-hood jolt is 2.18 % at 100 guides and 0.15 % at 400); with collision 1.5.0 long hair rolled
  * ±30° in the body-aware hood rests with 1.6.0's dynamics too, so 'full' was needed there only against 'push' at
- * 0.075 m rolled −30°; the largest move of a case at rest in the 189-case matrix is 3.0 µm (2.99 µm with the defaults).
+ * 0.075 m rolled −30° (and, with either friction depth, for the compound tilt above); the largest move of a case at rest in the 189-case matrix is 3.0 µm (2.99 µm with the defaults).
  *
  * Equipment (EquipmentEvent timeline): when a helmet or hood goes on, the container takes the hair in over
  * `containFrames` frames (HairDonning; 1.4.0 'eased': a shrinking wall and quasi-static hair, then the velocity let
