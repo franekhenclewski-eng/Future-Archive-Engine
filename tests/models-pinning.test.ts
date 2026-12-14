@@ -236,4 +236,105 @@ describe('configureTransformers', () => {
     process.env.FAE_OFFLINE = '1';
     await expect(models.configureTransformers(testModel())).rejects.toThrow(/is not cached and downloads are off .*npm run fae -- models fetch/);
   }, 60_000);
+
+  /** A cached copy of the test model whose weights have the pinned size but other bytes (modelCached cannot see it). */
+  const cacheWithSameSizeTamperedWeights = (m: ModelInfo) => {
+    const root = path.join(process.env.FAE_MODEL_CACHE!, m.repo);
+    fs.mkdirSync(path.join(root, 'onnx'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'config.json'), FILE_A);
+    fs.writeFileSync(path.join(root, 'onnx/model.onnx'), 'T' + FILE_B.slice(1));
+    expect(modelCached(m)).toBe(true);
+    return path.join(root, 'onnx/model.onnx');
+  };
+
+  it('re-hashes a cached model before transformers.js may read it and replaces a same-size file that differs', async () => {
+    const m = testModel();
+    const weights = cacheWithSameSizeTamperedWeights(m);
+    const served = fakeFetch(servedFiles(m));
+    await models.configureTransformers(m, { fetch: served.fetch });
+    expect(fs.readFileSync(weights, 'utf8')).toBe(FILE_B);
+    expect(served.urls).toEqual([models.modelFileUrl(m, 'onnx/model.onnx')]);
+  }, 60_000);
+
+  it('refuses a cached model whose file differs from its pin when downloads are off, instead of loading it', async () => {
+    const m = testModel();
+    const weights = cacheWithSameSizeTamperedWeights(m);
+    process.env.FAE_OFFLINE = '1';
+    await expect(models.configureTransformers(m)).rejects.toThrow(/downloads are off/);
+    expect(fs.existsSync(weights)).toBe(false);
+    expect(modelCached(m)).toBe(false);
+  }, 60_000);
+
+  it('loads a cached model whose files match their pins with downloads off, without any request', async () => {
+    const m = testModel();
+    await models.fetchModel(m, { fetch: fakeFetch(servedFiles(m)).fetch });
+    process.env.FAE_OFFLINE = '1';
+    const served = fakeFetch(servedFiles(m));
+    const env = await models.configureTransformers(m, { fetch: served.fetch });
+    expect(env.allowRemoteModels).toBe(false);
+    expect(served.urls).toEqual([]);
+  }, 60_000);
+});
+
+describe('model descriptions that could leave the cache or skip a pin', () => {
+  it('refuses a file whose only pin is inherited from Object.prototype, before any request', async () => {
+    const m = testModel();
+    const served = fakeFetch(servedFiles(m));
+    const inherited = { ...m, files: ['config.json', 'constructor'] };
+    await expect(models.fetchModel(inherited, { fetch: served.fetch })).rejects.toThrow(/"constructor" has no pin/);
+    expect(served.urls).toEqual([]);
+    expect(modelCached(inherited)).toBe(false);
+  });
+
+  it('verifyModel refuses a repository or file path that would leave the cache instead of hashing outside it', async () => {
+    const m = testModel();
+    await expect(models.verifyModel({ ...m, repo: '../outside' })).rejects.toThrow(/not an owner\/name id/);
+    await expect(models.verifyModel({ ...m, files: ['../../escape.json'], pins: { '../../escape.json': m.pins['config.json'] } })).rejects.toThrow(/unsafe path/);
+    expect(modelCached({ ...m, repo: '../outside' })).toBe(false);
+  });
+});
+
+describe('interrupted downloads', () => {
+  it('removes a partial download left by a process that no longer runs, and keeps one that is still being written', async () => {
+    const m = testModel();
+    const onnxDir = path.join(process.env.FAE_MODEL_CACHE!, m.repo, 'onnx');
+    fs.mkdirSync(onnxDir, { recursive: true });
+    // pid 2^22 + 1 is above Linux's largest pid_max, so no process has it; this process is alive.
+    const stale = path.join(onnxDir, `model.onnx.${2 ** 22 + 1}-0badf00d.part`);
+    const live = path.join(onnxDir, `model.onnx.${process.pid}-cafe0001.part`);
+    fs.writeFileSync(stale, FILE_B.slice(0, 10));
+    fs.writeFileSync(live, FILE_B.slice(0, 10));
+    await models.fetchModel(m, { fetch: fakeFetch(servedFiles(m)).fetch });
+    expect(fs.existsSync(stale)).toBe(false);
+    expect(fs.existsSync(live)).toBe(true);
+    expect(await models.verifyModel(m)).toEqual([]);
+  });
+
+  it('never treats a partial download as a cached file', () => {
+    const m = testModel();
+    const root = path.join(process.env.FAE_MODEL_CACHE!, m.repo);
+    fs.mkdirSync(path.join(root, 'onnx'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'config.json'), FILE_A);
+    fs.writeFileSync(path.join(root, `onnx/model.onnx.${2 ** 22 + 1}-0badf00d.part`), FILE_B);
+    expect(modelCached(m)).toBe(false);
+  });
+});
+
+describe('resource registry records of the pinned models (docs/resources/registry.json)', () => {
+  const registry = JSON.parse(fs.readFileSync('docs/resources/registry.json', 'utf8')) as {
+    resources: { id: string; version: string; source: string; download: { url: string; sizeBytes: number | null } }[];
+  };
+  const entry = { kokoro: 'kokoro-82m-onnx', whisper: 'whisper-base-en-onnx' } as const;
+
+  it('names the pinned commit and downloads from it, never from a branch', () => {
+    for (const [id, m] of Object.entries(MODELS) as ['kokoro' | 'whisper', ModelInfo][]) {
+      const r = registry.resources.find((x) => x.id === entry[id]);
+      expect(r, entry[id]).toBeDefined();
+      expect(r!.source, id).toBe(`https://huggingface.co/${m.repo}`);
+      expect(r!.version, id).toContain(`rev ${m.revision.slice(0, 8)}`);
+      expect(r!.download.url, id).toContain(`/${m.revision}`);
+      expect(r!.download.url, id).not.toMatch(/\/(resolve|tree|blob)\/main\b/);
+      expect(r!.download.sizeBytes, id).toBe(m.files.reduce((s, f) => s + m.pins[f].bytes, 0));
+    }
+  });
 });

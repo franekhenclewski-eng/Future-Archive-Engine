@@ -9,8 +9,10 @@
  * Pinning (Dec 2026), like config/resources.json: every model is pinned to one Hugging Face commit (`revision`) and
  * every file the loader reads to its size and SHA-256 at that commit (`pins`). FAE downloads the files itself from
  * https://huggingface.co/<repo>/resolve/<commit>/<file> (`fetchModel`): each is written to a temporary name, hashed,
- * deleted on a mismatch and renamed into place only when it matches. transformers.js is never allowed to download
- * (`env.allowRemoteModels = false`): it would read the mutable `main` branch, and kokoro-js cannot pass a revision.
+ * deleted on a mismatch and renamed into place only when it matches. Every model load re-hashes the cached files
+ * first (`configureTransformers`), so a file that changed after it was fetched is never read. transformers.js is never
+ * allowed to download (`env.allowRemoteModels = false`): it would read the mutable `main` branch, and kokoro-js cannot
+ * pass a revision.
  * Hashes come from the Hugging Face LFS metadata of the commit (LFS files) or from the downloaded bytes whose git blob
  * id matches the commit's tree (small files); see docs/engines/models.md. Changing a pin is a model change: record
  * the new commit, sizes and hashes, and re-check the output.
@@ -97,15 +99,40 @@ const modelFilePath = (m: ModelInfo, file: string) => path.join(modelCacheDir(),
 /** Download URL of a pinned file: the commit, never a branch. */
 export const modelFileUrl = (m: ModelInfo, file: string) => `https://huggingface.co/${m.repo}/resolve/${m.revision}/${file}`;
 
+const SAFE_REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
+/** A relative path whose every segment starts with a letter or digit: no "..", no absolute path, no backslash. */
+const SAFE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
+
+/** The pin of `file`, only when `m.pins` has it as its own key (never one inherited from Object.prototype). */
+const pinOf = (m: ModelInfo, file: string): ModelFilePin | undefined => (Object.hasOwn(m.pins, file) ? m.pins[file] : undefined);
+
 /**
- * Every pinned file is in the cache at its pinned size. Hashes are not re-read here (this runs before every model
- * load and in test collection): they are checked when a file is written (`downloadVerified`), on every
- * `models fetch` (scripts/setup.sh runs it at each session start) and by `models verify`.
+ * Why `m` cannot be used: a repository that is not an owner/name id, a revision that is not a commit, or a file with
+ * no pin of its own or a path that could leave <cache>/<repo>. null when it is usable.
+ */
+function modelInfoProblem(m: ModelInfo): string | null {
+  if (!SAFE_REPO.test(m.repo)) return `model repository "${m.repo}" is not an owner/name id`;
+  if (!/^[0-9a-f]{40}$/.test(m.revision)) return `model ${m.repo}: revision must be a 40-hex commit, not "${m.revision}"`;
+  for (const f of m.files) if (!SAFE_FILE.test(f) || !pinOf(m, f)) return `model ${m.repo}: file "${f}" has no pin or an unsafe path`;
+  return null;
+}
+
+function assertUsableModel(m: ModelInfo): void {
+  const problem = modelInfoProblem(m);
+  if (problem) throw new Error(problem);
+}
+
+/**
+ * Every pinned file is in the cache at its pinned size. Hashes are not re-read here: this runs in provider
+ * availability, `models status` and test collection, many times per process. They are checked when a file is written
+ * (`downloadVerified`), once per model load before transformers.js reads the files (`configureTransformers`), on
+ * every `models fetch` (scripts/setup.sh runs it at each session start) and by `models verify`.
  */
 export function modelCached(m: ModelInfo): boolean {
+  if (modelInfoProblem(m)) return false;
   return m.files.every((f) => {
     const st = fs.statSync(modelFilePath(m, f), { throwIfNoEntry: false });
-    return st !== undefined && st.isFile() && st.size === m.pins[f]?.bytes;
+    return st !== undefined && st.isFile() && st.size === pinOf(m, f)?.bytes;
   });
 }
 
@@ -164,7 +191,33 @@ export interface FetchModelOptions {
   log?: (line: string) => void;
 }
 
-const SAFE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
+/** Is a process with this pid running? (EPERM: it runs under another user.) */
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/**
+ * Delete the temporary files (`<file>.<pid>-<hex>.part`) that `downloadVerified` left next to `dest` when its process
+ * was killed mid-download (up to 326 MB each). A file whose process still runs is another download in progress and is
+ * kept. Partial files are never read as model files: they are not renamed into place and `modelCached` ignores them.
+ */
+function removeStalePartials(dest: string, log?: (line: string) => void): void {
+  const dir = path.dirname(dest);
+  const base = path.basename(dest);
+  const entries = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  for (const name of entries) {
+    if (!name.startsWith(`${base}.`)) continue;
+    const pid = /^\.(\d+)-[0-9a-f]{8}\.part$/.exec(name.slice(base.length))?.[1];
+    if (pid === undefined || processAlive(Number(pid))) continue;
+    log?.(`! removing an interrupted download: ${path.join(dir, name)}`);
+    fs.rmSync(path.join(dir, name), { force: true });
+  }
+}
 
 /**
  * Make every pinned file of `m` present and verified in the cache. A file already there is re-hashed and kept when
@@ -172,13 +225,13 @@ const SAFE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
  * `downloadVerified`, unless downloads are off (FAE_OFFLINE=1 or "models" disabled in config/engines.json).
  */
 export async function fetchModel(m: ModelInfo, o: FetchModelOptions = {}): Promise<{ downloaded: string[]; present: string[] }> {
-  if (!/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(m.repo)) throw new Error(`model repository "${m.repo}" is not an owner/name id`);
-  if (!/^[0-9a-f]{40}$/.test(m.revision)) throw new Error(`model ${m.repo}: revision must be a 40-hex commit, not "${m.revision}"`);
-  for (const f of m.files) if (!SAFE_FILE.test(f) || !m.pins[f]) throw new Error(`model ${m.repo}: file "${f}" has no pin or an unsafe path`);
+  assertUsableModel(m);
   const out = { downloaded: [] as string[], present: [] as string[] };
   for (const f of m.files) {
     const dest = modelFilePath(m, f);
-    const problem = await pinProblem(dest, m.pins[f]);
+    const pin = pinOf(m, f)!;
+    removeStalePartials(dest, o.log);
+    const problem = await pinProblem(dest, pin);
     if (!problem) {
       out.present.push(f);
       continue;
@@ -190,8 +243,8 @@ export async function fetchModel(m: ModelInfo, o: FetchModelOptions = {}): Promi
     if (offline()) throw new Error(`model ${m.repo} is not cached and downloads are off (FAE_OFFLINE=1 or "models" disabled in config/engines.json) — run: npm run fae -- models fetch`);
     if (!o.fetch && (process.env.HTTPS_PROXY || process.env.https_proxy) && process.env.NODE_USE_ENV_PROXY !== '1')
       throw new Error(`model ${m.repo} must be downloaded; behind a proxy Node's fetch needs NODE_USE_ENV_PROXY=1 (the npm scripts set it)`);
-    o.log?.(`· downloading ${m.repo}/${f} @ ${m.revision.slice(0, 12)} (${(m.pins[f].bytes / 1e6).toFixed(1)} MB)`);
-    await downloadVerified(modelFileUrl(m, f), dest, m.pins[f], o.fetch);
+    o.log?.(`· downloading ${m.repo}/${f} @ ${m.revision.slice(0, 12)} (${(pin.bytes / 1e6).toFixed(1)} MB)`);
+    await downloadVerified(modelFileUrl(m, f), dest, pin, o.fetch);
     out.downloaded.push(f);
   }
   return out;
@@ -199,17 +252,21 @@ export async function fetchModel(m: ModelInfo, o: FetchModelOptions = {}): Promi
 
 /** Re-hash every cached file of `m` against its pin, without any download. One line per problem; [] = verified. */
 export async function verifyModel(m: ModelInfo): Promise<string[]> {
+  assertUsableModel(m);
   const problems: string[] = [];
   for (const f of m.files) {
-    const p = m.pins[f] ? await pinProblem(modelFilePath(m, f), m.pins[f]) : 'no pin';
+    const p = await pinProblem(modelFilePath(m, f), pinOf(m, f)!);
     if (p) problems.push(`${f}: ${p}`);
   }
   return problems;
 }
 
 /**
- * Configure transformers.js for this model: it only ever loads local files from the cache. A model that is not cached
- * is first fetched from its pinned commit (`fetchModel`), unless downloads are off.
+ * Configure transformers.js for this model: it only ever loads local files from the cache, and only after every file
+ * has been hashed against its pin in this process (`fetchModel`: a file that differs is deleted and downloaded again
+ * from the pinned commit, or the load fails when downloads are off). Called once per model load (the loaders keep
+ * their model for the process); the hash takes 0.73 s for Kokoro (326 MB) and 0.61 s for Whisper (291 MB) with a warm
+ * page cache, measured on 4 vCPU.
  */
 export async function configureTransformers(m: ModelInfo, o: FetchModelOptions = {}) {
   const { env } = await import('@huggingface/transformers');
@@ -217,10 +274,7 @@ export async function configureTransformers(m: ModelInfo, o: FetchModelOptions =
   env.localModelPath = modelCacheDir();
   env.allowRemoteModels = false;
   env.allowLocalModels = true;
-  if (!modelCached(m)) {
-    if (offline()) throw new Error(`model ${m.repo} is not cached and downloads are off (FAE_OFFLINE=1 or "models" disabled in config/engines.json) — run: npm run fae -- models fetch`);
-    await fetchModel(m, o);
-  }
+  await fetchModel(m, o);
   return env;
 }
 
