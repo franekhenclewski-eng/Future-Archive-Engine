@@ -14,7 +14,8 @@
  * lock again and removes it only if it still carries that token. Nothing else removes a lock while that marker exists,
  * and nobody creates one while the file is there, so a waiter whose view is out of date never removes a live run's lock
  * and no lock is ever put back. A breaker that ended inside those few lines is itself taken over the same way. Where a
- * lock or marker is created exclusively (no hard links) its creator writes it straight after creating it: one that can
+ * lock or marker is created exclusively (no hard links) its creator writes it straight after creating it, and removes it
+ * again if that write fails: one that can
  * be read but is still not JSON HALF_WRITTEN_MS after it last changed counts as left by a creator that ended in between,
  * and is taken over the same way, by its inode. That assumes no creator stops for so long between the two steps and the
  * clocks of hosts sharing the directory agree within that time; a lock that cannot be read is always waited for. A run
@@ -171,13 +172,28 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
     const code = (e as NodeJS.ErrnoException).code ?? '';
     if (code === 'EEXIST') return false;
     if (!NO_HARD_LINKS.has(code)) throw e;
+    // no hard links here: create it exclusively, then write it (one whose creator ended in between is taken over, see
+    // halfWritten; one this run fails to write it removes again, while it is still the file it created)
+    let fd: number;
     try {
-      // no hard links here: create it exclusively, then write it (one left unwritten is taken over, see halfWritten)
-      fs.writeFileSync(target, text, { flag: 'wx' });
-      return true;
+      fd = fs.openSync(target, 'wx');
     } catch (e2) {
       if ((e2 as NodeJS.ErrnoException).code === 'EEXIST') return false;
       throw e2;
+    }
+    try {
+      fs.writeFileSync(fd, text);
+      return true;
+    } catch (e3) {
+      try {
+        const [mine, now] = [fs.fstatSync(fd), fs.lstatSync(target)];
+        if (mine.dev === now.dev && mine.ino === now.ino) fs.unlinkSync(target);
+      } catch {
+        // gone already
+      }
+      throw e3;
+    } finally {
+      fs.closeSync(fd);
     }
   } finally {
     fs.rmSync(aside, { force: true });

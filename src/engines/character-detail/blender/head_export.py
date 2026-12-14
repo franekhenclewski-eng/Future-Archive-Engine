@@ -34,7 +34,8 @@ bone under it: lower lip, tongue) and of the eye bones, so a check can tell whic
 reads it (the lid follow of the opt-in face correction profile, appearance_gen.py `lid_follow`): the lid skin they
 move in a look state is eye-driven. A rig without either (every character built without the profile) exports the same
 drivers as 1.2.0. Importing this file runs nothing (main() only as the script Blender runs), so a test can call
-eye_driven on a rig of its own.
+eye_driven on a rig of its own. Its one repository import is the character engine's vertex_labels.py (the skin labels,
+shared with appearance_gen.py; importing it changes no Blender state).
 
 states.json (optional): {"states": [{"name", "jaw": deg, "eyeYaw": deg (+ = character's left), "eyePitch": deg (+ = up)}],
                          "views": [{"name", "azimuth": deg (0 = in front), "elevation": deg, "distance": m}],
@@ -51,6 +52,11 @@ import traceback
 
 import bpy
 from mathutils import Euler, Vector
+
+# the skin labels: one implementation with the character engine's appearance stage (character-detail depends on the
+# character engine); vertex_labels.py imports nothing
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'character', 'generation', 'blender')))
+from vertex_labels import dominant_labels  # noqa: E402
 
 HEAD_EXPORT_VERSION = '1.3.0'
 SCHEMA = 'fae.character-detail.head-export/1'
@@ -149,18 +155,6 @@ def driver_weights(obj, groups):
         for k, members in groups.items():
             w = sum(g.weight for g in v.groups if names.get(g.group) in members)
             out[k][v.index] = round(w / tot, 4)
-    return out
-
-
-def dominant_labels(obj):
-    names = {g.index: g.name for g in obj.vertex_groups}
-    out = []
-    for v in obj.data.vertices:
-        best, w = '', -1.0
-        for g in v.groups:
-            if g.weight > w and g.group in names:
-                best, w = names[g.group], g.weight
-        out.append(best)
     return out
 
 

@@ -266,6 +266,56 @@ export function faceNormals(X: ArrayLike<number>, tris: Int32Array, unit: boolea
   return out;
 }
 
+/**
+ * The orientation skinning gives each face (unit, 3 per face): its bind normal (`bindNormals`, unit) turned by the mean
+ * skinning rotation of its three corners (`rotations`, row-major 3 × 3 per vertex). The fold reference of 2.x and 4.x.
+ */
+export function expectedFaceNormals(bindNormals: ArrayLike<number>, tris: Int32Array, rotations: ArrayLike<number>): Float64Array {
+  const nt = tris.length / 3;
+  const expected = new Float64Array(nt * 3);
+  for (let t = 0; t < nt; t++) {
+    const bx = bindNormals[t * 3],
+      by = bindNormals[t * 3 + 1],
+      bz = bindNormals[t * 3 + 2];
+    let ex = 0,
+      ey = 0,
+      ez = 0;
+    for (let k = 0; k < 3; k++) {
+      const R = tris[t * 3 + k] * 9;
+      ex += rotations[R] * bx + rotations[R + 1] * by + rotations[R + 2] * bz;
+      ey += rotations[R + 3] * bx + rotations[R + 4] * by + rotations[R + 5] * bz;
+      ez += rotations[R + 6] * bx + rotations[R + 7] * by + rotations[R + 8] * bz;
+    }
+    const l = Math.hypot(ex, ey, ez) || 1;
+    expected[t * 3] = ex / l;
+    expected[t * 3 + 1] = ey / l;
+    expected[t * 3 + 2] = ez / l;
+  }
+  return expected;
+}
+
+/**
+ * Cosine between face `t`'s normal in `P` and its expected orientation (`expectedFaceNormals`): below 0 the face is
+ * folded. 0 for a degenerate face. The fold guards and `newFolds` of 2.x and 4.x.
+ */
+export function faceCos(P: ArrayLike<number>, tris: Int32Array, expected: ArrayLike<number>, t: number): number {
+  const a = tris[t * 3] * 3,
+    b = tris[t * 3 + 1] * 3,
+    c = tris[t * 3 + 2] * 3;
+  const ux = P[b] - P[a],
+    uy = P[b + 1] - P[a + 1],
+    uz = P[b + 2] - P[a + 2];
+  const vx = P[c] - P[a],
+    vy = P[c + 1] - P[a + 1],
+    vz = P[c + 2] - P[a + 2];
+  const nx = uy * vz - uz * vy,
+    ny = uz * vx - ux * vz,
+    nz = ux * vy - uy * vx;
+  const l = Math.hypot(nx, ny, nz);
+  if (!(l > 0)) return 0;
+  return (nx * expected[t * 3] + ny * expected[t * 3 + 1] + nz * expected[t * 3 + 2]) / l;
+}
+
 function vertexNormals(nv: number, tris: Int32Array, areaNormals: Float64Array): Float64Array {
   const out = new Float64Array(nv * 3);
   const nt = tris.length / 3;
@@ -330,42 +380,8 @@ export function resolveContacts2(
   const bindFn = faceNormals(rest, tris, true);
   const vertexTris: number[][] = Array.from({ length: nv }, () => []);
   for (let t = 0; t < nt; t++) for (let c = 0; c < 3; c++) vertexTris[tris[t * 3 + c]].push(t);
-  const expected = new Float64Array(nt * 3);
-  for (let t = 0; t < nt; t++) {
-    const bx = bindFn[t * 3],
-      by = bindFn[t * 3 + 1],
-      bz = bindFn[t * 3 + 2];
-    let ex = 0,
-      ey = 0,
-      ez = 0;
-    for (let k = 0; k < 3; k++) {
-      const R = tris[t * 3 + k] * 9;
-      ex += rotations[R] * bx + rotations[R + 1] * by + rotations[R + 2] * bz;
-      ey += rotations[R + 3] * bx + rotations[R + 4] * by + rotations[R + 5] * bz;
-      ez += rotations[R + 6] * bx + rotations[R + 7] * by + rotations[R + 8] * bz;
-    }
-    const l = Math.hypot(ex, ey, ez) || 1;
-    expected[t * 3] = ex / l;
-    expected[t * 3 + 1] = ey / l;
-    expected[t * 3 + 2] = ez / l;
-  }
-  const cosOf = (P: ArrayLike<number>, t: number): number => {
-    const a = tris[t * 3] * 3,
-      b = tris[t * 3 + 1] * 3,
-      c = tris[t * 3 + 2] * 3;
-    const ux = P[b] - P[a],
-      uy = P[b + 1] - P[a + 1],
-      uz = P[b + 2] - P[a + 2];
-    const vx = P[c] - P[a],
-      vy = P[c + 1] - P[a + 1],
-      vz = P[c + 2] - P[a + 2];
-    const nx = uy * vz - uz * vy,
-      ny = uz * vx - ux * vz,
-      nz = ux * vy - uy * vx;
-    const l = Math.hypot(nx, ny, nz);
-    if (!(l > 0)) return 0;
-    return (nx * expected[t * 3] + ny * expected[t * 3 + 1] + nz * expected[t * 3 + 2]) / l;
-  };
+  const expected = expectedFaceNormals(bindFn, tris, rotations);
+  const cosOf = (P: ArrayLike<number>, t: number): number => faceCos(P, tris, expected, t);
 
   // fixed edge limits of the projection (functions of the rest and input lengths only): the guard's rules with the
   // input in place of the step's start, and never stricter than the input itself

@@ -94,7 +94,8 @@ describe('character-detail boundaries', () => {
     // contains "deformation". It does not follow imports transitively, so a deforming function re-exported by another
     // module the engine imports (the character, motion or physics entries) would not be seen; at cbfff51 none of those
     // entries re-exports anything from the deformation engine (checked by grep, not by this test). The Blender scripts
-    // under blender/ are not parsed (they read exported files, not engine code).
+    // under blender/ are not parsed here (they read exported files; their one import of another engine's module, the
+    // character engine's vertex_labels.py, is checked below and deforms nothing).
     const bad = all.filter((i) => /deformation/.test(i.from) && !i.typeOnly).flatMap((i) => i.names.filter((n) => !DEFORMATION_ALLOWED.has(n)).map((n) => `${i.file}: ${n} from ${i.from}`));
     expect(bad).toEqual([]);
   });
@@ -102,6 +103,38 @@ describe('character-detail boundaries', () => {
   it('does not reach into the render runtime or the Cycles engine (renderer integration is Part VI)', () => {
     const bad = all.filter((i) => /(^|\/)(render|cycles)(\/|$)/.test(i.from)).map((i) => `${i.file}: ${i.from}`);
     expect(bad).toEqual([]);
+  });
+
+  it('its Blender scripts load no module of another engine but the character engine’s vertex_labels.py', () => {
+    // A Blender script reaches another engine's Python by putting that folder on sys.path and importing a module by
+    // name. The one such import is head_export.py's dominant_labels (vertex_labels.py imports nothing); importing
+    // appearance_gen.py for it instead would load the body generator and, through it, the Cycles engine's mh.py.
+    const engines = 'src/engines';
+    const others = new Set(
+      fs
+        .readdirSync(engines, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && path.join(engines, e.name) !== ROOT)
+        .flatMap((e) => allFiles(path.join(engines, e.name)))
+        .filter((f) => f.endsWith('.py'))
+        .map((f) => path.basename(f, '.py')),
+    );
+    const dir = path.join(ROOT, 'blender');
+    const imported = (src: string) =>
+      [...src.matchAll(/^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+([\w., \t]+))/gm)]
+        .flatMap((m) => (m[1] ? [m[1]] : m[2]!.split(',').map((x) => x.trim().split(/\s+/)[0]!)))
+        .map((n) => n.split('.')[0]!);
+    const scripts = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.py'))
+      .sort();
+    const found = scripts.flatMap((f) =>
+      imported(fs.readFileSync(path.join(dir, f), 'utf8'))
+        .filter((n) => others.has(n))
+        .map((n) => `${f}: ${n}`),
+    );
+    expect(scripts).toContain('head_export.py');
+    expect(others.has('appearance_gen') && others.has('mh')).toBe(true);
+    expect(found).toEqual(['head_export.py: vertex_labels']);
   });
 
   it('is not reached from the render runtime or the Cycles engine (the reverse direction)', () => {

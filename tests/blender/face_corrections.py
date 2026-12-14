@@ -15,10 +15,11 @@ import bpy
 from mathutils import Vector
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-for d in ('src/engines/character/generation/blender', 'src/engines/cycles/blender', 'src/engines/character-detail/blender'):
+for d in ('src/engines/cycles/blender', 'src/engines/character-detail/blender'):
     sys.path.insert(0, os.path.join(REPO, d))
+import head_export as hx  # noqa: E402  (first: it finds the character engine's vertex_labels.py by itself, as in the CLI)
+sys.path.insert(0, os.path.join(REPO, 'src/engines/character/generation/blender'))
 import appearance_gen as ag  # noqa: E402
-import head_export as hx  # noqa: E402
 import pose  # noqa: E402  (identity_asset's pose.reset: removes every constraint)
 
 ag.ia = types.SimpleNamespace(pose=pose)
@@ -159,6 +160,31 @@ def head_export_counts_driven_lids_as_eye_driven():
     got = hx.eye_driven(rig)
     assert got == {'eye.L', 'eye.R', 'orbicularis03.L', 'orbicularis03.R', 'orbicularis04.L', 'orbicularis04.R'}, got
     return ', '.join(sorted(got))
+
+
+@test
+def dominant_labels_is_shared():
+    """One dominant_labels (vertex_labels.py) for appearance_gen's mouth pocket and head_export's skin subset, with the
+    labels the two copies gave: largest weight wins, a tie keeps the group listed first on the vertex, a weight of 0
+    still labels, a vertex in no group gets ''."""
+    import vertex_labels
+    assert ag.dominant_labels is vertex_labels.dominant_labels and hx.dominant_labels is vertex_labels.dominant_labels
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    me = bpy.data.meshes.new('labels')
+    me.from_pydata([(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (2, 0, 0)], [], [(0, 1, 3, 2)])
+    obj = bpy.data.objects.new('labels', me)
+    bpy.context.scene.collection.objects.link(obj)
+    a, b = obj.vertex_groups.new(name='head'), obj.vertex_groups.new(name='jaw')
+    a.add([0], 0.3, 'REPLACE')
+    b.add([0], 0.7, 'REPLACE')
+    a.add([1], 0.5, 'REPLACE')
+    b.add([1], 0.5, 'REPLACE')
+    b.add([2], 0.5, 'REPLACE')
+    a.add([2], 0.5, 'REPLACE')
+    a.add([3], 0.0, 'REPLACE')
+    got = vertex_labels.dominant_labels(obj)
+    assert got == ['jaw', 'head', 'jaw', 'head', ''], got
+    return ', '.join(repr(x) for x in got)
 
 
 @test
@@ -361,6 +387,6 @@ def socket_pull_holds_the_lid_margin():
     return f'margin vertices {out["L"]["marginVertices"]}, moved {moved_margin:.4f} mm; lower edge gap -> {min(g_low):.2f}-{max(g_low):.2f} mm'
 
 
-ok = all(results) and len(results) == 10
+ok = all(results) and len(results) == 11
 print(f'FAE_FACE_CORRECTIONS {"OK" if ok else "FAILED"} {sum(results)}/{len(results)}', flush=True)
 sys.exit(0 if ok else 1)

@@ -431,6 +431,31 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   import: proposed, left to the owner), and the `cosOf` closures of contact 2 and 4 (they read their function's
   locals). `src/core` changes, so the browser runtime is rebuilt once (the bundle is byte-identical). Regression test:
   `tests/shared-helpers.test.ts` (the outputs the copies gave, and no copy defined again under `src/`).
+- Duplicate code from a fourth automated review (repository scan at 634b09b): the `cosOf` closures of contact 2 and
+  4, left in the entry above because they read their function's locals, and the loop above each that turns the bind
+  face normals by the mean skinning rotation, are now contact 2's exported `faceCos` and `expectedFaceNormals`, which
+  take the triangles and the expected normals as arguments; each `cosOf` delegates to `faceCos`. The same
+  floating-point operations in the same order, so no output, default, corrective version or fingerprint changes: the
+  pinned output hashes of skin-contact 2.0.0, 2.1.0, 4.0.0 and 4.1.0 pass unchanged. Contact 3's fold cosine (the
+  same arithmetic on `V3` arrays, no pinned output hash) is left. Regression test: `tests/shared-helpers.test.ts` (no
+  copy defined again).
+- `dominant_labels`, left above, now has one implementation: the new module
+  `src/engines/character/generation/blender/vertex_labels.py`, which imports nothing. `appearance_gen.py` (the mouth
+  pocket) imports it from its own folder; `head_export.py` puts that folder on `sys.path` and imports it
+  (character-detail depends on the character engine; it does not load the body generator or any Cycles module). No
+  output, version, request hash, cache key or fingerprint changes (`head_export.py` stays 1.3.0, the appearance stage
+  0.5.0; no fingerprint hashes either script). Checked in Blender 5.0.1: head exports of 53 dressed characters equal
+  the old script's apart from `seconds`, and the labels of 483 meshes in 80 `.blend` files equal the old copy's.
+  Regression tests: `tests/shared-helpers.test.ts` (defined once), `tests/character-detail-boundary.test.ts` (the
+  engine's Blender scripts import no other engine's module but `vertex_labels`), and `dominant_labels_is_shared` in
+  `tests/blender/face_corrections.py`, which now imports `head_export` before the character engine's folder is on
+  `sys.path`.
+- The directory lock on a file system without hard links: a run that creates the lock (or a break marker)
+  exclusively and then fails to write it (a full disk) now removes the file again, if it is still the one it
+  created, so the next run starts at once instead of waiting 30 s for the unwritten file to be taken over. A creator
+  that ends between creating and writing it still leaves it, and it is taken over as before. Regression test: new case
+  in `tests/dir-lock.test.ts`; the case of a breaker that ended in between now ends it right after the exclusive
+  creation.
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 

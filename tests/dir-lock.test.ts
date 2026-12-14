@@ -302,14 +302,16 @@ describe('directory lock', () => {
     vi.spyOn(fs, 'linkSync').mockImplementation(() => {
       throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
     });
-    const writeFileSync = fs.writeFileSync;
-    vi.spyOn(fs, 'writeFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, data: string, opts?: fs.WriteFileOptions) => {
-      if (path.basename(String(file)).startsWith(`${DIR_LOCK_FILE}.break-`) && (opts as { flag?: string } | undefined)?.flag === 'wx') {
-        writeFileSync(file, '', opts);
+    // (it ends inside the exclusive creation, before it can write or remove the file)
+    const openSync = fs.openSync;
+    vi.spyOn(fs, 'openSync').mockImplementation(((file: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode) => {
+      const fd = openSync(file, flags, mode);
+      if (path.basename(String(file)).startsWith(`${DIR_LOCK_FILE}.break-`) && flags === 'wx') {
+        fs.closeSync(fd);
         throw new Error('ended');
       }
-      return writeFileSync(file, data, opts);
-    }) as typeof fs.writeFileSync);
+      return fd;
+    }) as typeof fs.openSync);
     await expect(withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 1000 })).rejects.toThrow('ended');
     vi.restoreAllMocks();
     const markers = fs.readdirSync(dir).filter((f) => f.startsWith(`${DIR_LOCK_FILE}.break-`));
@@ -332,6 +334,39 @@ describe('directory lock', () => {
     }) as typeof fs.writeFileSync);
     await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('no space left on device');
     expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it('removes the lock it created exclusively when writing it fails (no hard links), but not a file put in its place', async () => {
+    // no hard links: the lock is created exclusively, then written through its file descriptor, which runs out of space
+    // part-way (after `meanwhile`, if given)
+    const failingWrite = (meanwhile?: () => void) => {
+      vi.spyOn(fs, 'linkSync').mockImplementation(() => {
+        throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+      });
+      const writeFileSync = fs.writeFileSync;
+      vi.spyOn(fs, 'writeFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, data: string, opts?: fs.WriteFileOptions) => {
+        if (typeof file !== 'number') return writeFileSync(file, data, opts);
+        writeFileSync(file, data.slice(0, 5));
+        meanwhile?.();
+        throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+      }) as typeof fs.writeFileSync);
+    };
+    const dir = tmp();
+    failingWrite();
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('no space left on device');
+    // nothing left behind: the next run starts at once rather than waiting for the unwritten file to age
+    expect(fs.readdirSync(dir)).toEqual([]);
+    vi.restoreAllMocks();
+    expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 100 })).toBe('ran');
+    // the file at the lock's path is no longer the one this run created (another run has put its own lock there): left
+    const live = owner();
+    failingWrite(() => {
+      fs.unlinkSync(lockFile(dir));
+      lockWith(dir, live);
+    });
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('no space left on device');
+    vi.restoreAllMocks();
+    expect(tokenIn(lockFile(dir))).toBe(live.token);
   });
 
   it('keeps runs in separate processes apart', async () => {

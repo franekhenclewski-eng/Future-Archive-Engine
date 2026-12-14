@@ -45,6 +45,7 @@ from mathutils.bvhtree import BVHTree
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import body_gen as bg  # noqa: E402
+from vertex_labels import dominant_labels  # noqa: E402  (one implementation with character-detail's head_export.py)
 
 mh = bg.mh
 ia = None  # identity_asset (P0, grounding, pose reset): imported in main, after the factory reset
@@ -873,19 +874,6 @@ def tri_pairs(XA, trisA, XB, trisB):
 def smoothstep(a, b, x):
     t = np.clip((np.asarray(x, dtype=np.float64) - a) / (b - a), 0.0, 1.0)
     return t * t * (3.0 - 2.0 * t)
-
-
-def dominant_labels(obj):
-    """Per vertex: the vertex group of largest weight, '' for none (head_export.py's skin labels)."""
-    names = {g.index: g.name for g in obj.vertex_groups}
-    out = []
-    for v in obj.data.vertices:
-        best, w = '', -1.0
-        for g in v.groups:
-            if g.weight > w and g.group in names:
-                best, w = names[g.group], g.weight
-        out.append(best)
-    return out
 
 
 def eye_parts(proxies, rig):

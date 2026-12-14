@@ -65,7 +65,7 @@
  * pairs than 2.0.0 on every track and adds `sit` folds in the C10 mirror, so it is not a candidate default.
  */
 import { selfIntersectingPairs } from '../tri-intersect.js';
-import { faceNormals } from './contact2.js';
+import { expectedFaceNormals, faceCos, faceNormals } from './contact2.js';
 import { partOfBone, type BodyPart, type MeshTopology } from '../topology.js';
 import type { SkinWeights } from '../skinning.js';
 
@@ -745,42 +745,8 @@ export function resolveContacts4(
   const nt = tris.length / 3;
   const p = prepared;
   // expected orientation of each face: its bind normal turned by the mean skinning rotation of its corners (as 2.0.0)
-  const expected = new Float64Array(nt * 3);
-  for (let t = 0; t < nt; t++) {
-    const bx = p.bindNormals[t * 3],
-      by = p.bindNormals[t * 3 + 1],
-      bz = p.bindNormals[t * 3 + 2];
-    let ex = 0,
-      ey = 0,
-      ez = 0;
-    for (let k = 0; k < 3; k++) {
-      const R = tris[t * 3 + k] * 9;
-      ex += rotations[R] * bx + rotations[R + 1] * by + rotations[R + 2] * bz;
-      ey += rotations[R + 3] * bx + rotations[R + 4] * by + rotations[R + 5] * bz;
-      ez += rotations[R + 6] * bx + rotations[R + 7] * by + rotations[R + 8] * bz;
-    }
-    const l = Math.hypot(ex, ey, ez) || 1;
-    expected[t * 3] = ex / l;
-    expected[t * 3 + 1] = ey / l;
-    expected[t * 3 + 2] = ez / l;
-  }
-  const cosOf = (P: ArrayLike<number>, t: number): number => {
-    const a = tris[t * 3] * 3,
-      b = tris[t * 3 + 1] * 3,
-      c = tris[t * 3 + 2] * 3;
-    const ux = P[b] - P[a],
-      uy = P[b + 1] - P[a + 1],
-      uz = P[b + 2] - P[a + 2];
-    const vx = P[c] - P[a],
-      vy = P[c + 1] - P[a + 1],
-      vz = P[c + 2] - P[a + 2];
-    const nx = uy * vz - uz * vy,
-      ny = uz * vx - ux * vz,
-      nz = ux * vy - uy * vx;
-    const l = Math.hypot(nx, ny, nz);
-    if (!(l > 0)) return 0;
-    return (nx * expected[t * 3] + ny * expected[t * 3 + 1] + nz * expected[t * 3 + 2]) / l;
-  };
+  const expected = expectedFaceNormals(p.bindNormals, tris, rotations);
+  const cosOf = (P: ArrayLike<number>, t: number): number => faceCos(P, tris, expected, t);
   const relevant = (X: ArrayLike<number>): number =>
     bindPairs ? selfIntersectingPairs(X, tris).filter(([a, b]) => !bindPairs.has(`${a},${b}`) && !(p.triPart[a] === p.triPart[b] && p.countIgnored[p.triPart[a]] === 1)).length : -1;
   const pairsBefore = o.countPairs ? relevant(posed) : -1;
