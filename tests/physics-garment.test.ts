@@ -393,6 +393,25 @@ describe('garment QC', () => {
     expect(garmentQcSummary(qc).failed).toEqual(expect.arrayContaining(['G05', 'G06']));
   });
 
+  it('reports G03 for a solve with more diagnostics than a call takes arguments (review of PR #1)', () => {
+    const s = solveDressedPose(full, sys, 'bulge');
+    const n = 300_000;
+    const diagnostics = Array.from({ length: n }, (_, i) => ({
+      position: [0, 0, 0] as [number, number, number],
+      kind: 'body-garment' as const,
+      garment: 'shirt',
+      normal: [0, 0, 1] as [number, number, number],
+      depthBeforeM: i === n - 1 ? 0.004 : 0.001,
+      depthAfterM: i === n - 2 ? 0.003 : 0.0005,
+      durationSteps: 1,
+      intentional: false,
+      exceedsTolerance: false,
+    }));
+    const g03 = garmentQc({ ...s, diagnostics }).find((q) => q.id === 'G03')!;
+    expect(g03.status).toBe('fail');
+    expect(g03.measured).toBe('deepest after 3.00 mm (before 4.00 mm)');
+  });
+
   it('a repeated solve is checked, and a different second state fails', () => {
     const s = solveDressedPose(full, sys, 'bulge');
     expect(garmentQc(s, { repeat: { first: 'a', second: 'a' } }).find((q) => q.id === 'G13')!.status).toBe('pass');

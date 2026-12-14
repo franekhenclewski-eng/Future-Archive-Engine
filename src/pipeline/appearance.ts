@@ -99,6 +99,41 @@ export function validateAppearanceAssets(req: AppearanceRequest, root = makehuma
   return { findings, provenance };
 }
 
+/** Beside appearance.json: the key of the asset files it was built from (appearanceAssetsKey). */
+export const APPEARANCE_ASSETS_KEY_FILE = 'assets.key';
+
+/**
+ * Key of the asset files an appearance is built from: every file the validation hashed (provenance) and the eye
+ * texture. A file changed at the same path changes the key, while the request hash, which names paths only, does not.
+ */
+export function appearanceAssetsKey(req: AppearanceRequest, provenance: AssetProvenance[], root = makehumanRoot()): string {
+  const files = provenance.flatMap((p) => p.files.map((f) => `${p.item}\t${f.path}\t${f.sha256}`));
+  if (req.eyes) {
+    const rel = `eyes/materials/${req.eyes}_eye.png`;
+    const f = path.join(root, 'proxies', rel);
+    files.push(`eyes\t${rel}\t${fs.existsSync(f) ? sha256(f) : 'missing'}`);
+  }
+  return crypto.createHash('sha256').update(files.join('\n')).digest('hex');
+}
+
+/**
+ * Whether the appearance.json in `dir` may be reused: the same request, appearance version and Blender, built from the
+ * same asset files (the key written beside it; a result without one is built again).
+ */
+export function reusableAppearance(dir: string, requestHash: string | undefined, blender: string, assetsKey: string): boolean {
+  const out = path.join(dir, 'appearance.json');
+  const keyFile = path.join(dir, APPEARANCE_ASSETS_KEY_FILE);
+  if (!fs.existsSync(out) || !fs.existsSync(keyFile)) return false;
+  const prev = JSON.parse(fs.readFileSync(out, 'utf8'));
+  return (
+    requestHash !== undefined &&
+    prev.requestHash === requestHash &&
+    prev.version === cs.appearance.APPEARANCE_VERSION &&
+    prev.blender === blender &&
+    fs.readFileSync(keyFile, 'utf8').trim() === assetsKey
+  );
+}
+
 export interface AppearanceReport {
   schema: '0.1.0';
   id: string;
@@ -139,13 +174,12 @@ export async function dressBody(
   const dir = opts.outDir ?? path.join(bodyDir, 'appearance', `${spec.id}-${req.requestHash}`);
   fs.mkdirSync(dir, { recursive: true });
   const out = path.join(dir, 'appearance.json');
-  let cached = false;
-  if (!opts.force && fs.existsSync(out)) {
-    const prev = JSON.parse(fs.readFileSync(out, 'utf8'));
-    cached = prev.requestHash === req.requestHash && prev.version === cs.appearance.APPEARANCE_VERSION && prev.blender === install.version;
-  }
+  const keyFile = path.join(dir, APPEARANCE_ASSETS_KEY_FILE);
+  const assetsKey = appearanceAssetsKey(req, assets.provenance);
+  const cached = !opts.force && reusableAppearance(dir, req.requestHash, install.version, assetsKey);
   if (!cached) {
     fs.rmSync(out, { force: true });
+    fs.rmSync(keyFile, { force: true });
     const reqFile = path.join(dir, 'request.json');
     fs.writeFileSync(reqFile, JSON.stringify(req, null, 1));
     opts.log?.info('dressing body', { id: spec.id, body: body.geometryHash, blender: install.version });
@@ -158,6 +192,7 @@ export async function dressBody(
     });
     const err = run.lines.find((l) => l.startsWith('FAE_APPEARANCE_ERROR'));
     if (run.code !== 0 || !fs.existsSync(out)) throw new Error(`appearance failed (exit ${run.code}): ${err ?? run.lines.slice(-8).join(' | ')}`);
+    fs.writeFileSync(keyFile, assetsKey + '\n');
   }
   const result = JSON.parse(fs.readFileSync(out, 'utf8')) as AppearanceResult;
   const checks = cs.appearance.appearanceChecks(req, result);

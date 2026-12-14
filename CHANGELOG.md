@@ -379,6 +379,20 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   would count as head; its bound (8 mm) is unchanged and the braid is bit-identical. Regression tests:
   `tests/physics-rapier-load.test.ts`, `tests/character-detail-hair-collision-edges.test.ts`, and new cases in
   `tests/physics.test.ts`, `tests/appearance.test.ts`, `tests/gltf-import.test.ts`.
+- Second round of review fixes of PR #1 (four findings of an automated review at 431be15; two others did not reproduce:
+  `containerRadius` and `tris_of` are defined, as a hoisted function and at module level). No production render,
+  default or engine version changes. Garment QC (G03) takes the deepest contact with a fold instead of spreading the
+  diagnostics into `Math.max`, which threw `RangeError` from about 200,000 entries. The exchange check's `nearestMap`
+  stops widening its search only when the best candidate lies within the searched cube's radius (it stopped at the
+  first ring holding any candidate and could miss a nearer one in the next); where the first candidate is within 1 cm
+  it returns what it returned before, so the recorded geometry figures (≤ 0.009 mm) stand. `vertexRotations` gives the
+  identity to a vertex whose weights sum to at most 1e-4, which `skinDualQuaternion` leaves at its bind position (it
+  rotated that vertex's corrective offsets by the normalised tiny weights). The appearance runner reuses a dressed
+  result only when the asset files it was built from are unchanged: `assets.key` beside `appearance.json` holds a key
+  of every validated file's sha256 and the eye texture (the request hash names paths only, so a file replaced at the
+  same path was reused); a result written before this change has no key and is built once more. Regression tests:
+  `tests/appearance-cache.test.ts` and new cases in `tests/physics-garment.test.ts`, `tests/exchange.test.ts`,
+  `tests/deformation-engine.test.ts`.
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 

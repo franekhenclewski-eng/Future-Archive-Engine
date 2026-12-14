@@ -15,6 +15,10 @@ scripts/fetch-makehuman.sh --appearance       # 86 pinned CC0 files, 102 MB, sha
 npx tsx src/cli/character.ts dress <body-dir> <appearance.json> [--force]
 ```
 
+A dressed result is reused unless `--force` is given, and only for the same request, appearance version and Blender,
+built from the same asset files (`assets.key` beside `appearance.json`: the sha256 of every validated file and the eye
+texture).
+
 `<body-dir>` is a generated body (`output/_characters/<id>/<requestHash>`). An appearance spec names the items, the skin
 and the eyes:
 

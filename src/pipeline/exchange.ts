@@ -68,7 +68,7 @@ export function nearestMap(src: number[][], pts: number[]): { map: number[]; dis
     const [x, y, z] = [pts[i]!, pts[i + 1]!, pts[i + 2]!];
     let best = -1;
     let bd = Infinity;
-    for (let r = 1; best < 0 && r < 64; r *= 2)
+    for (let r = 1; r < 64; r *= 2) {
       for (let dx = -r; dx <= r; dx++)
         for (let dy = -r; dy <= r; dy++)
           for (let dz = -r; dz <= r; dz++)
@@ -77,6 +77,10 @@ export function nearestMap(src: number[][], pts: number[]): { map: number[]; dis
               const d = Math.hypot(p[0]! - x, p[1]! - y, p[2]! - z);
               if (d < bd) ((bd = d), (best = j));
             }
+      // the cube of r cells round the probe's cell holds every source within r × cell of the probe: a candidate
+      // farther than that may have a nearer one in the next ring (stopping at the first candidate missed it)
+      if (best >= 0 && bd <= r * cell) break;
+    }
     map.push(best);
     dist.push(bd);
   }

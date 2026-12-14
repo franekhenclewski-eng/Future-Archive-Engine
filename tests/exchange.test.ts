@@ -119,6 +119,20 @@ describe('exchange verdicts', () => {
     expect(map).toEqual([1, 0, 1, 2]);
     expect(Math.max(...dist)).toBeLessThan(1e-5);
   });
+
+  it('finds the nearest source when a farther one lies in the first ring (review of PR #1)', () => {
+    // probe at x = 0.0099 (cell 0): a source at −0.0099 (cell −1, 19.8 mm) is in the first ring, a nearer one at
+    // 0.0200 (cell 2, 10.1 mm) only in the second
+    const { map, dist } = nearestMap(
+      [
+        [-0.0099, 0, 0],
+        [0.02, 0, 0],
+      ],
+      [0.0099, 0, 0],
+    );
+    expect(map).toEqual([1]);
+    expect(dist[0]).toBeCloseTo(0.0101, 12);
+  });
 });
 
 describe('render verdicts', () => {
