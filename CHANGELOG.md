@@ -456,6 +456,16 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   that ends between creating and writing it still leaves it, and it is taken over as before. Regression test: new case
   in `tests/dir-lock.test.ts`; the case of a breaker that ended in between now ends it right after the exclusive
   creation.
+- The directory lock (PR review): a lock or marker this run created and wrote is no longer reported as failed while it
+  stays held by this live process. The exclusively created file is now synced after it is written, so a write the
+  file system only reports late fails like the write itself, while the open file still pins it (removed if it is still
+  the one created, closed once, the write's error kept). A close that fails after that leaves the lock standing and
+  reported created. Failing to remove the copy the lock was linked from no longer turns a created lock into an error
+  (the copy is swept once this process has ended). Regression tests: two new cases in `tests/dir-lock.test.ts`.
+- `tests/character-detail-boundary.test.ts`: the Blender-script guard also sees modules loaded at run time by name
+  (`importlib.import_module`, `__import__`, `runpy.run_module`), refuses loading it cannot follow (a name in a
+  variable, a file path, `exec`), and checks that `vertex_labels.py` itself imports nothing; the scanner is checked
+  on sample lines.
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 

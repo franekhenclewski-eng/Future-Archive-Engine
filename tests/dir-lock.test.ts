@@ -369,6 +369,72 @@ describe('directory lock', () => {
     expect(tokenIn(lockFile(dir))).toBe(live.token);
   });
 
+  it('neither holds nor reports as failed a lock whose write only fails at sync or close (no hard links)', async () => {
+    // no hard links: the lock is created exclusively and written through its file descriptor; `failSync` makes syncing it
+    // fail, and closing it always fails, after really closing it
+    const failingFinish = (dir: string, failSync: boolean) => {
+      vi.spyOn(fs, 'linkSync').mockImplementation(() => {
+        throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+      });
+      const [openSync, fsyncSync, closeSync] = [fs.openSync, fs.fsyncSync, fs.closeSync];
+      const lockFds = new Set<number>();
+      vi.spyOn(fs, 'openSync').mockImplementation((file: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode | null) => {
+        const fd = openSync(file, flags, mode);
+        if (file === lockFile(dir)) lockFds.add(fd);
+        return fd;
+      });
+      vi.spyOn(fs, 'fsyncSync').mockImplementation((fd: number) => {
+        fsyncSync(fd);
+        if (failSync && lockFds.has(fd)) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+      });
+      const closes = { n: 0 };
+      vi.spyOn(fs, 'closeSync').mockImplementation((fd: number) => {
+        closeSync(fd);
+        if (!lockFds.has(fd)) return;
+        closes.n++;
+        throw Object.assign(new Error('input/output error'), { code: 'EIO' });
+      });
+      return closes;
+    };
+    // written and synced, then closing it fails: the lock stands, the run runs, and the lock is released after it
+    let dir = tmp();
+    let closes = failingFinish(dir, false);
+    expect(await withDirLock(dir, async () => (fs.existsSync(lockFile(dir)) ? 'ran holding it' : 'ran unheld'))).toBe('ran holding it');
+    vi.restoreAllMocks();
+    expect(closes.n).toBe(1);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    // syncing it fails (a write the file system reports late): it fails like the write, with that error rather than the
+    // close's, closed once (a second close could close another file given the same number), and nothing is left held by
+    // this live process
+    dir = tmp();
+    closes = failingFinish(dir, true);
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('no space left on device');
+    vi.restoreAllMocks();
+    expect(closes.n).toBe(1);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 100 })).toBe('ran');
+  });
+
+  it('still runs, and releases, a lock it created when removing the copy it linked from fails', async () => {
+    const dir = tmp();
+    const rmSync = fs.rmSync;
+    let failed = '';
+    vi.spyOn(fs, 'rmSync').mockImplementation((file: fs.PathLike, opts?: fs.RmOptions) => {
+      const name = path.basename(String(file));
+      if (!failed && name.startsWith(`${DIR_LOCK_FILE}.`) && !name.includes('.break-')) {
+        failed = String(file);
+        throw Object.assign(new Error('resource busy or locked'), { code: 'EBUSY' });
+      }
+      return rmSync(file, opts);
+    });
+    expect(await withDirLock(dir, async () => (fs.existsSync(lockFile(dir)) ? 'ran holding it' : 'ran unheld'))).toBe('ran holding it');
+    vi.restoreAllMocks();
+    expect(failed).not.toBe('');
+    // the lock is released; the copy left behind belongs to this live process until it has ended
+    expect(fs.existsSync(lockFile(dir))).toBe(false);
+    expect(fs.readdirSync(dir)).toEqual([path.basename(failed)]);
+  });
+
   it('keeps runs in separate processes apart', async () => {
     const dir = tmp();
     const log = path.join(dir, 'log');

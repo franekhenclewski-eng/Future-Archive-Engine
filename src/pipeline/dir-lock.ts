@@ -15,7 +15,7 @@
  * and nobody creates one while the file is there, so a waiter whose view is out of date never removes a live run's lock
  * and no lock is ever put back. A breaker that ended inside those few lines is itself taken over the same way. Where a
  * lock or marker is created exclusively (no hard links) its creator writes it straight after creating it, and removes it
- * again if that write fails: one that can
+ * again if that write (or syncing it) fails: one that can
  * be read but is still not JSON HALF_WRITTEN_MS after it last changed counts as left by a creator that ended in between,
  * and is taken over the same way, by its inode. That assumes no creator stops for so long between the two steps and the
  * clocks of hosts sharing the directory agree within that time; a lock that cannot be read is always waited for. A run
@@ -182,8 +182,9 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
       throw e2;
     }
     try {
+      // synced too, so a write the file system only reports later fails here, while the open file still pins its inode
       fs.writeFileSync(fd, text);
-      return true;
+      fs.fsyncSync(fd);
     } catch (e3) {
       try {
         const [mine, now] = [fs.fstatSync(fd), fs.lstatSync(target)];
@@ -191,12 +192,26 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
       } catch {
         // gone already
       }
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // failing already, with the write's error
+      }
       throw e3;
-    } finally {
-      fs.closeSync(fd);
     }
+    try {
+      fs.closeSync(fd);
+    } catch {
+      // written and synced, so the lock stands (and the descriptor is released whatever close reports)
+    }
+    return true;
   } finally {
-    fs.rmSync(aside, { force: true });
+    // a copy this cannot remove is swept once this process has ended; a lock created here is still reported created
+    try {
+      fs.rmSync(aside, { force: true });
+    } catch {
+      // swept later
+    }
   }
 }
 

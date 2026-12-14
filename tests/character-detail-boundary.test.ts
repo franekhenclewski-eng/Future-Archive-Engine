@@ -107,8 +107,10 @@ describe('character-detail boundaries', () => {
 
   it('its Blender scripts load no module of another engine but the character engine’s vertex_labels.py', () => {
     // A Blender script reaches another engine's Python by putting that folder on sys.path and importing a module by
-    // name. The one such import is head_export.py's dominant_labels (vertex_labels.py imports nothing); importing
-    // appearance_gen.py for it instead would load the body generator and, through it, the Cycles engine's mh.py.
+    // name, in an import statement or at run time (importlib, __import__, runpy); loading that cannot be followed here
+    // (a name held in a variable, a file path, exec) is refused outright. The one such import is head_export.py's
+    // dominant_labels (vertex_labels.py imports nothing); importing appearance_gen.py for it instead would load the body
+    // generator and, through it, the Cycles engine's mh.py.
     const engines = 'src/engines';
     const others = new Set(
       fs
@@ -119,22 +121,37 @@ describe('character-detail boundaries', () => {
         .map((f) => path.basename(f, '.py')),
     );
     const dir = path.join(ROOT, 'blender');
+    // import statements, and modules loaded at run time by a literal name
     const imported = (src: string) =>
-      [...src.matchAll(/^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+([\w., \t]+))/gm)]
-        .flatMap((m) => (m[1] ? [m[1]] : m[2]!.split(',').map((x) => x.trim().split(/\s+/)[0]!)))
-        .map((n) => n.split('.')[0]!);
+      [
+        ...[...src.matchAll(/^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+([\w., \t]+))/gm)].flatMap((m) => (m[1] ? [m[1]] : m[2]!.split(',').map((x) => x.trim().split(/\s+/)[0]!))),
+        ...[...src.matchAll(/\b(?:import_module|__import__|run_module)\(\s*['"]([\w.]+)['"]/g)].map((m) => m[1]!),
+      ].map((n) => n.split('.')[0]!);
+    // loading this scan cannot follow: by a name it cannot read, or from a file path
+    const opaque = (src: string) =>
+      [...src.matchAll(/\b(?:(?:import_module|__import__|run_module)\((?!\s*['"][\w.]+['"])|(?:run_path|spec_from_file_location|SourceFileLoader|exec)\()/g)].map((m) => m[0]);
+    expect(imported(`importlib.import_module('mh')\nm = __import__("appearance_gen.x")\nrunpy.run_module('mh')`)).toEqual(['mh', 'appearance_gen', 'mh']);
+    expect(opaque(`importlib.import_module(name)\nrunpy.run_path(p)\nimportlib.util.spec_from_file_location('m', p)\nexec(code)`)).toHaveLength(4);
+    expect(opaque(`importlib.import_module('mh')`)).toEqual([]);
     const scripts = fs
       .readdirSync(dir)
       .filter((f) => f.endsWith('.py'))
       .sort();
-    const found = scripts.flatMap((f) =>
-      imported(fs.readFileSync(path.join(dir, f), 'utf8'))
-        .filter((n) => others.has(n))
-        .map((n) => `${f}: ${n}`),
-    );
+    const found = scripts.flatMap((f) => {
+      const src = fs.readFileSync(path.join(dir, f), 'utf8');
+      return [
+        ...imported(src)
+          .filter((n) => others.has(n))
+          .map((n) => `${f}: ${n}`),
+        ...opaque(src).map((call) => `${f}: ${call}`),
+      ];
+    });
     expect(scripts).toContain('head_export.py');
     expect(others.has('appearance_gen') && others.has('mh')).toBe(true);
     expect(found).toEqual(['head_export.py: vertex_labels']);
+    // and vertex_labels.py itself imports nothing, so importing it loads no more of the character engine
+    const labels = fs.readFileSync('src/engines/character/generation/blender/vertex_labels.py', 'utf8');
+    expect([...imported(labels), ...opaque(labels)]).toEqual([]);
   });
 
   it('is not reached from the render runtime or the Cycles engine (the reverse direction)', () => {
