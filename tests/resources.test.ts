@@ -1,5 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -24,6 +26,8 @@ interface Resource {
   category: string;
   purpose: string;
   stages: number[];
+  /** where it comes from: a URL, or a path in this repository for the project's own code */
+  source?: string;
   licence: Licence;
   compatibility: string;
   dependencies: string[];
@@ -108,6 +112,19 @@ describe('resource registry', () => {
       if (!r.licence.verified && !exempt) expect(r.productionEligible, r.id).not.toBe('yes');
       if (r.status === 'REJECTED — LICENSE') expect(r.productionEligible, r.id).not.toBe('yes');
     }
+  });
+
+  it('names no local directory: a source is a URL or a path in this repository, and no entry names the checkout or a home directory', () => {
+    const root = path.resolve(import.meta.dirname, '..');
+    for (const r of registry.resources) {
+      if (r.source === undefined || /^https?:\/\//.test(r.source)) continue;
+      const local = r.source === '' || path.isAbsolute(r.source) || /^[A-Za-z]:[\\/]|^~/.test(r.source) || r.source.split(/[\\/]/).includes('..');
+      expect(local, `${r.id}.source must be a URL or repository-relative: ${r.source}`).toBe(false);
+      expect(existsSync(path.join(root, r.source)), `${r.id}.source: ${r.source} is not in the repository`).toBe(true);
+    }
+    const text = readFileSync('docs/resources/registry.json', 'utf8');
+    expect(text).not.toContain(root);
+    if (os.homedir() !== path.parse(os.homedir()).root) expect(text).not.toContain(`${os.homedir()}${path.sep}`);
   });
 
   it('lists as downloaded and verified exactly the resources pinned in config/resources.json', () => {

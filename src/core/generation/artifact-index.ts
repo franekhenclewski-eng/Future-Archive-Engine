@@ -22,7 +22,7 @@ export interface IndexEntry {
   record: ArtifactRecord;
   /** ISO time the entry was last written */
   recordedAt: string;
-  /** the report it was copied from, relative to the repository (may not exist in this container) */
+  /** the report it was copied from, relative to the repository or `$FAE_OUTPUT_DIR/…` (may not exist in this container) */
   report?: string;
 }
 

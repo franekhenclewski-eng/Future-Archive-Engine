@@ -13,7 +13,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { paths } from '../../core/paths.js';
+import { outputTail, paths } from '../../core/paths.js';
 import type { Logger } from '../../core/logger.js';
 import { identityHash, type CharacterDef } from '../character/index.js';
 import { PY_DIR, runBlender } from './blender.js';
@@ -91,7 +91,7 @@ export async function ensureIdentityAsset(def: CharacterDef, blender: string, lo
   });
   if (run.code !== 0 || !fs.existsSync(path.join(tmp, 'model.glb'))) {
     fs.rmSync(tmp, { recursive: true, force: true });
-    throw new Error(`identity asset ${def.id}: blender exit ${run.code}: ${run.lines.slice(-10).join(' | ').slice(-1200)}`);
+    throw new Error(`identity asset ${def.id}: blender exit ${run.code}: ${outputTail(run.lines.slice(-10).join(' | '), 1200, ' | ')}`);
   }
   fs.rmSync(a.dir, { recursive: true, force: true });
   fs.renameSync(tmp, a.dir);

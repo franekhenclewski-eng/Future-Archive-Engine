@@ -10,6 +10,7 @@
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { gradeImage, type GradeParams } from '../../core/look/grade.js';
+import { outputTail } from '../../core/paths.js';
 import { ffmpegPipe } from '../../lib/media/ffmpeg.js';
 import { INTERMEDIATE_ARGS } from '../../lib/media/encoding.js';
 
@@ -76,6 +77,6 @@ export async function encodeGraded(opts: {
   const code = await new Promise<number>((res) => (dec.exitCode !== null ? res(dec.exitCode) : dec.on('close', (c) => res(c ?? 1))));
   enc.stdin.end();
   const done = await enc.done;
-  if (code !== 0 || done.code !== 0) throw new Error(`graded encode failed (decode ${code}, encode ${done.code}): ${done.stderr?.slice(-400) ?? ''}`);
+  if (code !== 0 || done.code !== 0) throw new Error(`graded encode failed (decode ${code}, encode ${done.code}): ${outputTail(done.stderr ?? '', 400)}`);
   return { frames: frame, gradeMs };
 }

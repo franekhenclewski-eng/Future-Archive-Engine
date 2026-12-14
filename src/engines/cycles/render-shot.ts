@@ -15,6 +15,7 @@ import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { TimelineShot } from '../../core/timeline.js';
 import type { Logger } from '../../core/logger.js';
 import { loadRenderConfig } from '../../core/config.js';
+import { outputTail } from '../../core/paths.js';
 import { ffmpeg } from '../../lib/media/ffmpeg.js';
 import { INTERMEDIATE_ARGS } from '../../lib/media/encoding.js';
 import type { RenderShotResult, RuntimeSession } from '../render/host/index.js';
@@ -104,7 +105,7 @@ export async function renderShotCycles(opts: {
         } else if (/^(FAE_WARN|Traceback|Error)/.test(line)) log.warn('blender', { shot: shot.id, line: line.slice(0, 300) });
       },
     });
-    if (run.code !== 0 || !fs.existsSync(reportFile)) throw new Error(`blender failed for ${shot.id} (exit ${run.code}): ${run.lines.slice(-12).join(' | ').slice(-1500)}`);
+    if (run.code !== 0 || !fs.existsSync(reportFile)) throw new Error(`blender failed for ${shot.id} (exit ${run.code}): ${outputTail(run.lines.slice(-12).join(' | '), 1500, ' | ')}`);
     fs.writeFileSync(reportKeyFile, key);
   }
   const report = JSON.parse(fs.readFileSync(reportFile, 'utf8')) as CyclesReport;

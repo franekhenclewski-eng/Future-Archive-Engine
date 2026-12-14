@@ -69,20 +69,20 @@ Severity is the verified one. Status: **done** (in this repository, by the commi
 | 10 | CI | low | No secret scan, no vulnerability or signature gate | done: `secret-scan` job (gitleaks 8.30.1, checksum-pinned, `.gitleaks.toml`), `npm audit --omit=dev --audit-level=high`, `npm audit signatures` |
 | 11 | CI | low | Draft films (scratch narration) and logs downloadable by anyone as artifacts; checked: no secrets in them | owner (O5) |
 | 12 | Supply chain | low | No Dependabot version updates (npm, actions) | done ([.github/dependabot.yml](../../.github/dependabot.yml)) |
-| 13 | Supply chain | medium | Speech models downloaded from Hugging Face's movable `main` revision with no hash check | done when the model-pinning change lands (commit pinned, SHA-256 per file) |
+| 13 | Supply chain | medium | Speech models downloaded from Hugging Face's movable `main` revision with no hash check | done: Kokoro and Whisper pinned to a Hugging Face commit with a SHA-256 per file, every file hashed before each load (`src/integrations/models/manifest.ts`; `docs/engines/models.md`); test: `tests/models-pinning.test.ts` |
 | 14 | Supply chain | low | Licence checker misread parenthesised SPDX expressions; no gate on lockfile sources, integrity or new install scripts | done: `npm run deps:report -- --check` evaluates SPDX expressions and refuses lock entries outside the npm registry, without sha512 integrity, links and install scripts off its allow-list (`scripts/lib/deps-checks.mjs`, [DEPENDENCIES.md](../DEPENDENCIES.md)); CI runs it before `npm ci` |
 | 15 | Supply chain | low | Dependency install scripts run on every install (CUDA download already disabled in `.npmrc`) | accepted: `ignore-scripts` needs a full fresh-container check first |
 | 16 | Secrets | low | No in-repository guard against committing credentials, key files, local settings, heavy media or personal paths | done: `tests/repo-hygiene.test.ts` in `npm run check` (negative controls run), `.gitignore` additions |
 | 17 | Privacy | medium | A personal e-mail address is the author of 7 commits made through GitHub's web merges; every further web merge adds one | owner (O6); history is not rewritten (accepted) |
 | 18 | Privacy | low | Approvals defaulted to the OS login name, written to committed run records | done: neutral `operator` (`operatorName` in `src/core/config.ts`); a non-blank `FAE_OPERATOR` overrides |
-| 19 | Privacy | low | Committed run records keep raw tool error text with absolute paths (a home path on a personal machine) | open: paths to be made repository-relative; the hygiene test is the backstop |
+| 19 | Privacy | low | Committed run records keep raw tool error text with absolute paths (a home path on a personal machine) | done: `withoutLocalPaths` (`src/core/paths.ts`) writes the checkout as `.`, an output directory outside it as `$FAE_OUTPUT_DIR` and the home directory as `~` in a failed stage's detail, a run's error and an interrupted run's reason, and the tool output tails in those errors start at a whole line, never inside a path (`outputTail`); film paths in `production.json` are repository-relative or `$FAE_OUTPUT_DIR/…`, report paths in `config/characters/artifacts.json` also `~/…` (`recordedPath`); the registry's one absolute `source` is now `src/pipeline`. Existing history entries keep their old text (history is not edited); `state.json` and logs, never committed, keep full paths. Tests: `tests/local-paths.test.ts`, `tests/run-lifecycle.test.ts`, `tests/artifact-index.test.ts`, `tests/resources.test.ts`; the hygiene test stays the backstop |
 | 20 | Privacy | low | A private session link is in the trailer of most commit messages | accepted: the link opens only for the signed-in owner |
 | 21 | Copyright | medium | JetBrains Mono's licence file said Apache-2.0 (a stale packaging record) while the fonts are OFL-1.1, and the OFL text was missing | done: both font licence files corrected, with provenance and hashes |
 | 22 | Copyright | medium | No licence, ownership statement or third-party notice | done: [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md), a factual README section; the licence itself: approval (see below) |
 | 23 | Copyright | medium | Owner briefs and unreleased creative material (ARCHIVE 002/003 scripts and specs) are publicly readable | approval (O8); the verbatim Stage III Part VI brief is **not** committed |
 | 24 | Copyright | low | Two docs recorded a Quaternius pack as "CC0, verified" though it was never downloaded and its licence conflicts | done |
 | 25 | Docs | low | A doc said merging to `main` needs the owner's approval, contradicting CLAUDE.md; a quoted approval was not in English | done |
-| 26 | GitHub | low | No rules for session branches or tags; three stale merged branches | owner (O2, O7) |
+| 26 | GitHub | low | No rules for session branches or tags; three stale merged branches | stale branches deleted (O7 done); rules: owner (O2) |
 | 27 | GitHub | low | Graphify posts invitation links in public review comments | owner (O6) |
 | 28 | GitHub | info | Code scanning (CodeQL) not set up; unused Projects feature on | owner (O3) |
 
@@ -155,9 +155,10 @@ report.
   workspace membership.
 - Repository Settings → Collaborators, Deploy keys and Webhooks: expect none that you do not recognise.
 
-**O7. Branches.** Code → Branches: delete `claude/appearance-cache-key-179724009919926`,
-`claude/architecture-reorganization` and `claude/character-visual-system` (fully merged; one carries an older CI
-file). Merged branches are deleted automatically from now on.
+**O7. Branches.** Done (2026-12-14): the owner deleted the three fully merged branches
+`claude/appearance-cache-key-179724009919926`, `claude/architecture-reorganization` and
+`claude/character-visual-system`; the remote now has `main` and the session branch only. Merged branches are deleted
+automatically from now on.
 
 **O8. What should be public.** Decide whether owner briefs, unreleased scripts and specs (ARCHIVE 002 and 003) should
 stay in a public repository. Options: keep them public; move unreleased creative material to a private companion
@@ -190,6 +191,13 @@ ever accepted, a contribution policy (for example a Developer Certificate of Ori
   its history may already have been copied. History is not rewritten (that needs the owner's approval and would not
   recall copies).
 - **Personal e-mail address in 7 existing commits** (finding 17): stays unless history is rewritten.
+- **Old run-record text** (finding 19): one ARCHIVE 001 history entry keeps an ffmpeg error with the cloud container's
+  checkout path (the generic container user, no personal name); history entries are not edited, and git history
+  keeps them anyway.
+- **Paths the helpers do not recognise** (finding 19): a file outside the checkout, the output directory and the home
+  directory (a character report written with `--out` on another disk) is recorded with its absolute path; a local
+  directory that a tool prints next to an unusual character (`-I/…`, `…?query`) or percent-encoded in a URL stays as
+  it is. The hygiene test catches a personal home path in a committed file.
 - **Install scripts** of dependencies run on install (finding 15).
 - **Third-party apps** with write access (Claude, Sentry, Graphify) until their permissions are reviewed (O6).
 - **Settings that could not be read** (Actions permissions, collaborators, deploy keys, webhooks, the audit log)
