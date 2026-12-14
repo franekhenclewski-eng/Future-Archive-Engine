@@ -99,11 +99,15 @@ naming the holder's pid, host and start time, and records no history entry. Wait
 lock by hand only if that run has certainly ended: a lock left by a process that has ended on this host is taken
 over by the next run on its own.
 
-A run killed without a word (SIGKILL, a closed terminal, the container gone) stays `running` in `production.json`
-until it is reconciled:
+A run killed without a word (SIGKILL, the container gone) stays `running` in `production.json` until it is
+reconciled:
 - the next run of the project records it `interrupted`, with an `error` saying its process ended (no `finishedAt`:
   when it ended is not known);
 - `npm run fae -- status <id>` already shows it as `interrupted` but writes nothing.
+
+The runner does not handle SIGHUP (a closed terminal). Outside a Three.js render it ends the process without a word,
+as above; during one, Playwright only closes the browser and the process goes on (the shot is retried with a new
+browser). Run a long production detached from any terminal that may close.
 
 A `running` entry counts as ended (`markInterruptedRuns` in `src/pipeline/production.ts`) when:
 - it ran on this host and in this PID namespace, and its pid is gone or now belongs to a process started at another
@@ -122,7 +126,7 @@ discards every frame (`src/engines/cycles/resume.ts`; the log line `cycles resum
 ## Render backends
 
 Three.js draws every shot by default. A shot asks for a backend with `render.backend`; a shot without one takes
-`backends.default` from `config/render.json` (committed: `"threejs"`, so such a shot asks for nothing).
+`backends.default` from `config/render.json` (committed: `"threejs"`, so such a shot asks for Three.js).
 `render.backend` always wins over the default. A shot that asks for Cycles, by either route, is drawn by
 Blender/Cycles only when the backend is switched on (`config/render.json` `backends.cycles.enabled`, or
 `FAE_CYCLES=1` for one session), the shot has no blockers and Blender is installed; otherwise it falls back to

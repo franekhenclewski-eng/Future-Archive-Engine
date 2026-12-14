@@ -40,8 +40,11 @@ Validation never throws: it returns issues. `generateStory` throws on an unknown
 - 2.5.0 — the validator refuses a film `format` the pipeline cannot deliver (Stage III Part VI, audit PP-D5), as
   errors: a `width`:`height` other than the aspect every `QUALITY` tier renders (9:16; compose would stretch the
   picture), a width or height that is not positive or is odd (the delivery encode is `yuv420p`, 4:2:0, and libx264
-  refuses an odd side, but only at compose), and an `fps` that is not a whole number from 24 to 60 (`DELIVERY_FPS`,
-  `src/lib/media/encoding.ts`). Before, a 16:9, 1:1, 0x0 or 1089x1936 format and fps 0 or 1000 validated.
+  refuses an odd side, but only at compose), a frame of more macroblocks than H.264 level 4.2 allows (8,704;
+  `DELIVERY_LEVEL`: the delivery encode declares that level, and libx264 only warns and writes a stream that breaks
+  it; 1080x1920 has 8,160, and 1134x2016 and every larger 9:16 size are refused), and an `fps` that is not a whole
+  number from 24 to 60 (`DELIVERY_FPS`, `src/lib/media/encoding.ts`). Before, a 16:9, 1:1, 0x0, 1089x1936 or 1440x2560
+  format and fps 0 or 1000 validated.
   [CONFIGURATION.md § Film format](../CONFIGURATION.md#film-format).
 - 2.4.0 — the validator reports new-production defaults issues (`defaultsIssues`: unknown profile or option,
   defaults in a protected production, a held tablet or clipboard without a grip) and per-shot `look.inscatter`

@@ -23,7 +23,7 @@ import { lookIssues } from '../../core/look/index.js';
 import { PROTECTED_PRODUCTIONS } from '../../core/delivery.js';
 import { defaultsIssues } from '../../core/production-defaults.js';
 import { frontalFaceIssues } from './faces.js';
-import { DELIVERY_FPS } from '../../lib/media/encoding.js';
+import { DELIVERY_FPS, DELIVERY_LEVEL, frameMacroblocks } from '../../lib/media/encoding.js';
 
 import { countWords, type Issue } from './text.js';
 export { countWords, type Issue } from './text.js';
@@ -55,6 +55,11 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
     // the delivery encode is 4:2:0 (DELIVERY_VIDEO_ARGS -pix_fmt yuv420p): libx264 refuses an odd side, and only at
     // compose, after every shot has rendered
     if (width % 2 || height % 2) err(`format ${width}x${height}: width and height must be even (the delivery encode is yuv420p, 4:2:0)`);
+    // the delivery encode declares an H.264 level: libx264 encodes a larger frame with only a warning, into a stream that
+    // breaks the level it is labelled with (inside the frame limit, every allowed fps is inside the rate limit)
+    const mbs = frameMacroblocks(width, height);
+    if (mbs > DELIVERY_LEVEL.maxFrameMacroblocks)
+      err(`format ${width}x${height}: ${mbs} macroblocks a frame, more than the ${DELIVERY_LEVEL.maxFrameMacroblocks} of H.264 level ${DELIVERY_LEVEL.level}, which the delivery encode declares`);
   }
   if (!Number.isInteger(fps) || fps < DELIVERY_FPS.min || fps > DELIVERY_FPS.max) err(`format fps ${fps} is not a whole number from ${DELIVERY_FPS.min} to ${DELIVERY_FPS.max}`);
   if (spec.shots[0].beat !== 'hook') err('the first shot must be the hook');

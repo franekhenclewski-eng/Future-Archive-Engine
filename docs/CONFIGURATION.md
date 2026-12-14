@@ -23,6 +23,11 @@ never prints their values).
   would come out stretched. Another size of the same aspect (720x1280, say) is accepted: compose scales it. A width
   or height that is not positive is refused too, and so is an odd one (1089x1936 is 9:16): the delivery encode is
   4:2:0 (`yuv420p`), which libx264 refuses for an odd side, and only at compose, after every shot has rendered.
+- a frame larger than the H.264 level the delivery encode declares allows: level 4.2, 8,704 macroblocks (16x16) a
+  frame (`DELIVERY_LEVEL` in `src/lib/media/encoding.ts`). 1080x1920 is 8,160 and 1116x1984 8,680; 1134x2016 (8,946)
+  and every larger 9:16 size are refused, because libx264 encodes them with only a warning into a stream labelled with
+  a level it breaks. Inside that frame limit every allowed frame rate is inside the level's rate limit (8,704 × 60 =
+  522,240 macroblocks a second).
 - an `fps` that is not a whole number from 24 to 60 (`DELIVERY_FPS` in `src/lib/media/encoding.ts`). 24 is the
   lowest of the common delivery rates (24, 25, 30, 48, 50, 60); 60 is the highest of them that the delivery
   encode's H.264 level 4.2 holds at 1080x1920, which allows 64 frames a second.
