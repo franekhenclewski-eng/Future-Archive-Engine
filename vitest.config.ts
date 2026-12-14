@@ -1,8 +1,16 @@
-import { defineConfig } from 'vitest/config';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { configDefaults, defineConfig } from 'vitest/config';
+import { testTierExclude } from './scripts/lib/verify-steps.mjs';
+
+// FAE_TEST_TIER=quick (`npm run test:quick`) leaves out the heavy files listed in tests/tiers.json; unset or `full`
+// runs every file, as `npm test`, `npm run check`, `npm run verify` and CI do. Any other value is an error.
+const tiers = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./tests/tiers.json', import.meta.url)), 'utf8'));
 
 export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
+    exclude: [...configDefaults.exclude, ...testTierExclude(process.env.FAE_TEST_TIER, tiers)],
     testTimeout: 60_000,
   },
 });
