@@ -113,8 +113,10 @@ describe('directory lock', () => {
           return 'gone (reaped)';
         }
       };
-      for (let i = 0; i < 500 && state() !== 'Z'; i++) await sleep(20);
-      expect(state()).toBe('Z');
+      // its main thread reads Z while its other threads still end: wait until none is left
+      const threads = () => (fs.existsSync(`/proc/${pid}/task`) ? fs.readdirSync(`/proc/${pid}/task`).length : 0);
+      for (let i = 0; i < 500 && (state() !== 'Z' || threads() !== 1); i++) await sleep(20);
+      expect([state(), threads()]).toEqual(['Z', 1]);
       expect(() => process.kill(pid, 0)).not.toThrow(); // it still takes signal 0, with its own start time
       const zombie = owner({ pid });
       expect(zombie.started).toBeDefined();
@@ -127,6 +129,12 @@ describe('directory lock', () => {
       const readdirSync = fs.readdirSync;
       vi.spyOn(fs, 'readdirSync').mockImplementation(((file: fs.PathLike, opts?: unknown) =>
         file === `/proc/${pid}/task` ? [String(pid), String(pid + 1)] : readdirSync(file, opts as BufferEncoding)) as typeof fs.readdirSync);
+      expect(staleDirLock(zombie)).toBe(false);
+      // and one whose threads cannot be listed (no file descriptors left) is not judged ended either
+      vi.mocked(fs.readdirSync).mockImplementation(((file: fs.PathLike, opts?: unknown) => {
+        if (file === `/proc/${pid}/task`) throw Object.assign(new Error('too many open files'), { code: 'EMFILE' });
+        return readdirSync(file, opts as BufferEncoding);
+      }) as typeof fs.readdirSync);
       expect(staleDirLock(zombie)).toBe(false);
     } finally {
       vi.restoreAllMocks();

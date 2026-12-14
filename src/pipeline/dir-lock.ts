@@ -140,8 +140,9 @@ function alive(pid: number): boolean {
   if (state !== 'Z' && state !== 'X') return true;
   try {
     return fs.readdirSync(`/proc/${pid}/task`).length > 1;
-  } catch {
-    return false;
+  } catch (e) {
+    // gone meanwhile; any other failure (no file descriptors left) leaves the holder alive
+    return !['ENOENT', 'ESRCH'].includes((e as NodeJS.ErrnoException).code ?? '');
   }
 }
 
