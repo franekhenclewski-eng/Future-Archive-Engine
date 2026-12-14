@@ -155,6 +155,26 @@ describe('glTF reader', () => {
     ['extensionsUsed [42]', (d) => (d.extensionsUsed = [42]), /^extensionsUsed 0 is number, not a string$/],
     ['extensionsRequired [null]', (d) => (d.extensionsRequired = [null]), /^extensionsRequired 0 is null, not a string$/],
     ['asset.generator {toString: 1, valueOf: 1}', (d) => (d.asset.generator = NO_STRING), /^asset\.generator is object, not a string$/],
+    // review of the batch: a list of the wrong type was read as empty (a string extensionsRequired skipped the
+    // required-extension refusal), an index of the wrong type was used as a property key ("0" and [0] found the
+    // member, "length" found a number), and a missing length or count let every bounds check pass (NaN > x is false)
+    ['extensionsRequired "KHR_draco_mesh_compression" (not a list)', (d) => (d.extensionsRequired = 'KHR_draco_mesh_compression'), /^extensionsRequired is string, not an array$/],
+    ['buffers an object', (d) => (d.buffers = { 0: d.buffers[0] }), /^buffers is object, not an array$/],
+    ['bufferView buffer "0"', (d) => (d.bufferViews[0].buffer = '0'), /^bufferView 0: buffer is string, not a non-negative integer$/],
+    ['bufferView buffer [0]', (d) => (d.bufferViews[0].buffer = [0]), /^bufferView 0: buffer is array, not a non-negative integer$/],
+    ['bufferView buffer {toString: 1, valueOf: 1}', (d) => (d.bufferViews[0].buffer = NO_STRING), /^bufferView 0: buffer is object, not a non-negative integer$/],
+    ['bufferView byteLength missing', (d) => delete d.bufferViews[0].byteLength, /^bufferView 0: byteLength is missing$/],
+    ['bufferView byteOffset "0"', (d) => (d.bufferViews[0].byteOffset = '0'), /^bufferView 0: byteOffset is string, not a non-negative integer$/],
+    ['accessor bufferView "length"', (d) => (d.accessors[0].bufferView = 'length'), /^accessor 0: bufferView is string, not a non-negative integer$/],
+    ['accessor bufferView {toString: 1, valueOf: 1}', (d) => (d.accessors[0].bufferView = NO_STRING), /^accessor 0: bufferView is object, not a non-negative integer$/],
+    ['accessor count missing', (d) => delete d.accessors[0].count, /^accessor 0: count is missing$/],
+    ['accessor count -1', (d) => (d.accessors[0].count = -1), /^accessor 0: count is -1, not a non-negative integer$/],
+    ['accessor componentType "5126"', (d) => (d.accessors[0].componentType = '5126'), /^accessor 0: componentType is string, not a number$/],
+    ['accessor type {toString: 1, valueOf: 1}', (d) => (d.accessors[0].type = NO_STRING), /^accessor 0: type is object, not a string$/],
+    ['POSITION "0"', (d) => (d.meshes[0].primitives[0].attributes.POSITION = '0'), /^mesh tri: POSITION is string, not a non-negative integer$/],
+    ['POSITION "length"', (d) => (d.meshes[0].primitives[0].attributes.POSITION = 'length'), /^mesh tri: POSITION is string, not a non-negative integer$/],
+    ['POSITION {toString: 1, valueOf: 1}', (d) => (d.meshes[0].primitives[0].attributes.POSITION = NO_STRING), /^mesh tri: POSITION is object, not a non-negative integer$/],
+    ['indices "length"', (d) => (d.meshes[0].primitives[0].indices = 'length'), /^mesh tri: indices is string, not a non-negative integer$/],
   ];
   it.each(WRONG_TYPE)('refuses a value of the wrong JSON type with a finding, neither coercing nor throwing: %s', (_name, patch, message) => {
     const { j } = doc((d) => {
@@ -187,8 +207,8 @@ describe('glTF reader', () => {
     try {
       // read and refused by the reader itself
       expect(run((d) => (d.buffers[0].uri = NO_STRING))).toEqual(['buffer 0: uri is object, not a string']);
-      // an index that is an object still makes the reader throw (it is used as a key); the command reports that too
-      expect(run((d) => (d.bufferViews[0].buffer = NO_STRING))).toEqual([expect.stringMatching(/^the reader failed on this asset: Cannot convert object to primitive value/)]);
+      // a mime type that is an object still makes the reader throw (it is matched as text); the command reports that too
+      expect(run((d) => (d.images = [{ bufferView: 0, mimeType: NO_STRING }]))).toEqual([expect.stringMatching(/^the reader failed on this asset: Cannot convert object to primitive value/)]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

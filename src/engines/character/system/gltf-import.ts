@@ -149,6 +149,14 @@ const uriRefusal = (k: ReturnType<typeof uriKind>): string | null =>
 const isObject = (v: unknown): v is Record<string, Json> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** The JSON type of a value, for a finding: the value itself is never converted (an object may not convert). */
 const jsonType = (v: unknown): string => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+/** An index, offset, length or count: a non-negative integer. Nothing else is used as a key ("0", [0]) or a size. */
+const isUint = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+/** Why a value is not a non-negative integer, for a finding (null when it is one). */
+const notUint = (v: unknown): string | null => (isUint(v) ? null : v === undefined ? 'missing' : `${typeof v === 'number' ? v : jsonType(v)}, not a non-negative integer`);
+/** An accessor's element count; 0 when it is invalid (that accessor has its own finding). */
+const countOf = (a: Json): number => (isUint(a?.count) ? a.count : 0);
+/** The top-level lists the reader reads: one of another type is refused, not read as empty. */
+const TOP_LEVEL_ARRAYS = ['extensionsUsed', 'extensionsRequired', 'buffers', 'bufferViews', 'accessors', 'images', 'meshes', 'materials', 'nodes', 'skins', 'animations', 'cameras'];
 
 /** Read a glTF asset: `bytes` is a GLB, or the UTF-8 text of a .gltf. */
 export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
@@ -187,7 +195,21 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
     return { findings };
   }
   if (j.asset.generator !== undefined && typeof j.asset.generator !== 'string') add('error', `asset.generator is ${jsonType(j.asset.generator)}, not a string`);
+  // a string extensionsRequired would otherwise skip the required-extension check, a non-list buffers every buffer
+  for (const k of TOP_LEVEL_ARRAYS) if (j[k] !== undefined && !Array.isArray(j[k])) add('error', `${k} is ${jsonType(j[k])}, not an array`);
   const arr = (k: string): Json[] => (Array.isArray(j[k]) ? j[k] : []);
+  // indices, offsets, lengths and counts are checked before use: a missing one would let a bounds check pass (NaN > x)
+  const uints = (what: string, o: Record<string, Json>, required: string[], optional: string[]): boolean => {
+    let ok = true;
+    for (const k of [...required, ...optional.filter((x) => o[x] !== undefined)]) {
+      const why = notUint(o[k]);
+      if (why) {
+        add('error', `${what}: ${k} is ${why}`);
+        ok = false;
+      }
+    }
+    return ok;
+  };
   // members are checked, never coerced: a member of the wrong type is an error finding and is skipped (its index kept)
   const objects = (k: string, label: string): Array<Record<string, Json> | undefined> =>
     arr(k).map((v, i) => {
@@ -251,8 +273,11 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
 
   // buffer views and accessors stay inside their buffers
   const views = objects('bufferViews', 'bufferView');
+  const viewSized: boolean[] = [];
   views.forEach((v, i) => {
     if (!v) return;
+    if (!uints(`bufferView ${i}`, v, ['buffer', 'byteLength'], ['byteOffset', 'byteStride'])) return; // no size to check
+    viewSized[i] = true;
     const end = (v.byteOffset ?? 0) + v.byteLength;
     if (bufferLen[v.buffer] === undefined) add('error', `bufferView ${i}: buffer ${v.buffer} does not exist`);
     else if (end > bufferLen[v.buffer]!) add('error', `bufferView ${i}: ends at ${end}, past its buffer (${bufferLen[v.buffer]})`);
@@ -260,11 +285,15 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
   const accessors = objects('accessors', 'accessor');
   accessors.forEach((a, i) => {
     if (!a) return;
+    if (typeof a.componentType !== 'number') return add('error', `accessor ${i}: componentType is ${jsonType(a.componentType)}, not a number`);
+    if (typeof a.type !== 'string') return add('error', `accessor ${i}: type is ${jsonType(a.type)}, not a string`);
     const size = (COMPONENT_BYTES[a.componentType] ?? 0) * (TYPE_COUNT[a.type] ?? 0);
     if (!size) return add('error', `accessor ${i}: unknown componentType ${a.componentType} or type ${a.type}`);
+    if (!uints(`accessor ${i}`, a, ['count'], ['bufferView', 'byteOffset'])) return;
     if (a.bufferView === undefined) return; // all zeros (or sparse): nothing to read past
     const v = views[a.bufferView];
     if (!v) return add('error', `accessor ${i}: bufferView ${a.bufferView} does not exist`);
+    if (!viewSized[a.bufferView]) return; // the view has its own finding: no length to read against
     const stride = v.byteStride ?? size;
     const need = (a.byteOffset ?? 0) + (a.count > 0 ? stride * (a.count - 1) + size : 0);
     if (need > v.byteLength) add('error', `accessor ${i}: needs ${need} bytes, its bufferView has ${v.byteLength}`);
@@ -286,14 +315,20 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
         continue;
       }
       primitives++;
-      const pos = accessors[p.attributes?.POSITION];
+      const at = p.attributes?.POSITION;
+      if (at !== undefined && !isUint(at)) {
+        add('error', `mesh ${m.name ?? '?'}: POSITION is ${notUint(at)}`);
+        continue;
+      }
+      const pos = at === undefined ? undefined : accessors[at];
       if (!pos) {
         add('error', `mesh ${m.name ?? '?'}: a primitive has no POSITION`);
         continue;
       }
-      vertices += pos.count;
+      vertices += countOf(pos);
       const mode = p.mode ?? 4;
-      const n = p.indices !== undefined ? (accessors[p.indices]?.count ?? 0) : pos.count;
+      if (p.indices !== undefined && !isUint(p.indices)) add('error', `mesh ${m.name ?? '?'}: indices is ${notUint(p.indices)}`);
+      const n = p.indices !== undefined ? (isUint(p.indices) ? countOf(accessors[p.indices]) : 0) : countOf(pos);
       if (mode === 4) triangles += Math.floor(n / 3);
       else if (mode === 5 || mode === 6) triangles += Math.max(0, n - 2);
       else add('info', `mesh ${m.name ?? '?'}: primitive mode ${mode} (points or lines) is not drawn as a surface`);
