@@ -248,13 +248,22 @@ describe('appearance cache', () => {
     expect(JSON.parse(fs.readFileSync(out, 'utf8')).run).toBe('B');
     expect(fs.readFileSync(keyFile, 'utf8')).toBe('kB\n');
     expect(reusableAppearance(dir, 'h', '5.0.1', 'kA')).toBe(false);
-    // a failed run does not stop the next one in the directory
+    // a failed run does not stop the next one in the directory, which builds (other asset files) once it has failed
     const failed = oneRunPerDir(dir, async () => {
+      order.push('failed');
       throw new Error('blender failed');
     });
-    const next = oneRunPerDir(dir, () => reuseOrBuildAppearance(dir, cache('kB'), async () => result('C')));
+    const next = oneRunPerDir(dir, () =>
+      reuseOrBuildAppearance(dir, cache('kC'), async () => {
+        order.push('C');
+        result('C');
+      }),
+    );
     await expect(failed).rejects.toThrow('blender failed');
-    expect(await next).toBe(true);
+    expect(await next).toBe(false);
+    expect(order).toEqual(['A', 'B', 'failed', 'C']);
+    expect(JSON.parse(fs.readFileSync(out, 'utf8')).run).toBe('C');
+    expect(fs.readFileSync(keyFile, 'utf8')).toBe('kC\n');
   });
 
   it('dressBody holds its directory for the whole run, against runs in this process and in other processes', async () => {
