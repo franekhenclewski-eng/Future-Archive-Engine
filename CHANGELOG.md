@@ -152,6 +152,86 @@ cycles engine changelogs.
   edge and cross-product code; outputs are bit-identical (checked over 40,000 random faces, a degenerate one included)
   and timing is unchanged.
 
+### Repository reorganization: verification, guards, documentation map
+
+No production output, default, engine version or look approval changes. Merged as three packages and one
+consistency commit, each merge commit recording its items, checks and the Graphify state.
+
+- One verification entry point: `npm run verify` (`scripts/verify.mjs`; pure rules in `scripts/lib/verify-steps.mjs`,
+  tested by `tests/verify.test.ts`) with three tiers: `--preflight` (read-only git, CI and GitHub settings), `--quick`
+  (inner loop, never a gate) and the full run at the end of a stage. It gives three separate verdicts: local (pass,
+  fail or incomplete; exit 0, 1 or 2), CI for HEAD (read with `gh api`; a job that never started is "blocked") and
+  Graphify (always "not checked by this script"). Skipped tests are listed by name; when the branch changes the
+  Cycles backend, `poc/` or Python files, a skipped Blender-gated test blocks a local pass; a failure that is only
+  timeouts and passes when re-run alone is "incomplete"; an end guard fails the run if the working tree changed.
+  Renders are not run until scratch isolation exists; gitleaks is used only from PATH or `$GITLEAKS`. Reports go to
+  `output/verify/` with repository and home paths redacted.
+- Quick test tier: `npm run test:quick` leaves out the heavy files listed, with reasons, in `tests/tiers.json`;
+  `npm run test:changed` runs vitest's changed-file selection. `npm test` sets `FAE_TEST_TIER=full` itself, so
+  `npm test`, `npm run check`, `npm run verify` and CI still run every file.
+- `engines.node` is `>=22.12` (vitest 5 and vite 8 need it) in `package.json` and the lockfile root;
+  `scripts/setup.sh` stops with a clear message on an older Node. Prettier also checks `scripts/*.mjs` and the `.mjs`
+  and `.d.mts` files in `scripts/lib/` (no file needed reformatting). `npm run engines` delegates to
+  `npm run fae -- engines`.
+- Version rule: the `package.json` version is the newest numbered section of this changelog
+  (`tests/version.test.ts`); it is now 0.16.0 (was 0.3.0).
+- docs/TESTING.md is the verification inventory: levels and verdicts, every step with its command, tier, tool
+  detection, skip meaning and measured time, the CI job mapping, the quick tier, the docs-only fast check and focused
+  test commands per area. The docs fast check (verify step D1) runs `tests/docs.test.ts`, `tests/docs-images.test.ts`
+  and the other files of one list, `DOCS_FAST_CHECK` in `scripts/lib/verify-steps.mjs`, kept equal to TESTING.md by
+  `tests/verify.test.ts`. The CLAUDE.md comment on `npm run check` now says what it runs.
+- CI guard: new `tests/ci-workflow.test.ts` (line-based, no YAML dependency) keeps the public-repository workflow
+  rules: SHA-pinned actions; `persist-credentials: false`; top-level `contents: read` and no write grant; trusted
+  triggers only; no `inputs`, `github.event`, `github.head_ref` or `env` expression inside a `run:` script; dispatch
+  inputs in action inputs only after a validating step; the ci.yml job ids and dispatch-only `draft-film`;
+  `deps:report -- --check` before `npm ci`; the gitleaks pin equal to `config/resources.json`; grouped Dependabot
+  entries. Each rule has an inline negative control. `.github/dependabot.yml` groups GitHub Actions updates into one
+  pull request.
+- New `tests/python-syntax.test.ts`: a syntax check, not a compatibility guarantee. It parses and compiles every
+  tracked `.py` file in one isolated interpreter call, without writing bytecode, with the Python of the Blender
+  install pinned in `config/blender.json` when present, otherwise the system `python3` with
+  `feature_version=(3, 11)` (best-effort). Skipped without Python.
+- Licence provenance: the Cycles asset manifest still named the PoC locations of its fetch script and of the costume
+  and materials code; it now names `scripts/fetch-makehuman.sh` and the Cycles backend's `blender/` folder. New
+  `tests/asset-manifest-paths.test.ts`: every `fetch` and non-URL `source` must be a tracked file, and every asset
+  with third-party files must name a fetch script (failed on the old manifest; inline negative control). No
+  fingerprint or look approval changes.
+- Test timeouts: `tests/shot-qc.test.ts` rebuilt a test image once per pixel in two tests (38.5 s and 36.6 s in
+  CI); it now builds each image once, with the same 30 assertions (about 1.2 s for the file locally). The three
+  multi-case hair-dynamics tests in `tests/character-detail-dynamics.test.ts` became one test per case (62 → 76
+  tests) with every assertion, tolerance, `measure` tag and measured value unchanged.
+- Documentation map: new docs/README.md lists every document by purpose, the 12 engine documents, the ADR register
+  (001–033 written; 034 reserved for the Jolt evaluation; 035–044 reserved for Part VI in docs/production/adr/;
+  next free number 045), the decision series and the naming conventions. New docs/character-visual/README.md labels
+  01–05 as history and 06–09 as design records still cited. No document was moved.
+- Docs guards (`tests/docs.test.ts`): backticked docs/ paths are checked; docs paths named in tracked code and
+  config must be tracked files (allowlist entries need reasons, stale entries fail); relative links must resolve to
+  tracked files or folders; every docs/*.md must be reachable from README.md (docs/production/ is exempt until
+  Part VI writes its index). Two dead references found and fixed: a comment in `src/core/look/camera.ts` named
+  docs/CAMERA_SYSTEM.md (now docs/CAMERA.md), and the piper note in `docs/resources/registry.json` named a VOICES.md
+  of the upstream repository.
+- Image-size rule: every tracked image under docs/ is at most 300 KiB; four 2026-12-04 sheets added before the rule
+  covered all of docs/ are allowlisted by name in docs/ASSET_STRATEGY.md. New `tests/docs-images.test.ts` enforces
+  it and fails on stale allowlist entries.
+- Docs truth pass: docs/KNOWN_LIMITATIONS.md is the single living list for all engines (the five production-pipeline
+  items moved there from docs/ROADMAP.md). GLOBAL_ROADMAP's addendum rules keep their wording with dated
+  annotations. The Stage III Part IV–VI statuses in GLOBAL_ROADMAP and physics/ROADMAP now agree (IV not accepted,
+  V partial, VI in progress); no acceptance status was raised. The character-system README states the Stage 2
+  closure status; the three superseded character limitation lists carry historical banners.
+- Integration process written down in docs/DEVELOPMENT.md (branches and worktrees, integrating into main,
+  releases): one open pull request per head branch; merge conditions (local verify, CI on the head SHA, Graphify
+  review triaged and never reported as passed while pending); verdicts and skipped tests recorded in the pull
+  request and the merge commit; merge commits only; post-merge sync by fast-forward or a plain merge, never a
+  rewrite. New `.github/pull_request_template.md`. PUBLIC_REPOSITORY_SECURITY.md O1 and O2 recommend merge commits
+  only, integration-render as a required check and auto-merge off, and record the settings read on 2026-12-14.
+- Look-dev tools and PoC explained: docs/engines/render.md and character.md name `src/cli/lookdev-env.ts` and
+  `lookdev-cast.ts` and link their dated sheets. New poc/README.md: `poc/character-visual/` is a Blender look-dev
+  lab with the Blender-side tests, not production code.
+- README: Node ≥ 22.12; `npm run check` described as typecheck + format check + all tests; `npm run test:quick` and
+  `npm run verify` listed; the repository layout gains docs/ and poc/.
+- Branches: the remote keeps `main` and the session branch only; merged work branches and worktrees are removed after
+  each integration.
+
 ## 0.16.0 — Stage III Part V: character detail, face, eyes, mouth, hair (unreleased)
 
 Validation only: the new `character-detail` engine defaults to `disabled`, `production-opt-in` is refused while
