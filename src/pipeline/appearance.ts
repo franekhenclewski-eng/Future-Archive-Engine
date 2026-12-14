@@ -103,16 +103,45 @@ export function validateAppearanceAssets(req: AppearanceRequest, root = makehuma
 export const APPEARANCE_ASSETS_KEY_FILE = 'assets.key';
 
 /**
- * Key of the asset files an appearance is built from: every file the validation hashed (provenance) and the eye
- * texture. A file changed at the same path changes the key, while the request hash, which names paths only, does not.
+ * The head proxies the appearance script builds for every request (body_gen.py `PROXIES`: name, fitting relative to
+ * <makehuman>/proxies, colour texture or null). The request sets no `headProxies`, so the script builds all five.
+ */
+export const APPEARANCE_HEAD_PROXIES: ReadonlyArray<readonly [name: string, mhclo: string, texture: string | null]> = [
+  ['eyes', 'eyes/high-poly/high-poly.mhclo', 'eyes/materials/brown_eye.png'],
+  ['eyebrows', 'eyebrows/eyebrow001/eyebrow001.mhclo', 'eyebrows/eyebrow001/eyebrow001.png'],
+  ['eyelashes', 'eyelashes/eyelashes01/eyelashes01.mhclo', 'eyelashes/eyelashes01/eyelashes01.png'],
+  ['teeth', 'teeth/teeth_base/teeth_base.mhclo', null],
+  ['tongue', 'tongue/tongue01/tongue01.mhclo', null],
+];
+
+/**
+ * Key of the asset files an appearance is built from: every file the validation hashed (provenance), the head proxies
+ * (fitting, mesh and texture) and the eye texture in use (`brown` when the request names none). A file changed at the
+ * same path changes the key, while the request hash, which names paths only, does not. The body itself is the request's
+ * body geometry hash.
  */
 export function appearanceAssetsKey(req: AppearanceRequest, provenance: AssetProvenance[], root = makehumanRoot()): string {
   const files = provenance.flatMap((p) => p.files.map((f) => `${p.item}\t${f.path}\t${f.sha256}`));
-  if (req.eyes) {
-    const rel = `eyes/materials/${req.eyes}_eye.png`;
+  const add = (item: string, rel: string) => {
     const f = path.join(root, 'proxies', rel);
-    files.push(`eyes\t${rel}\t${fs.existsSync(f) ? sha256(f) : 'missing'}`);
+    files.push(`${item}\t${rel}\t${fs.existsSync(f) ? sha256(f) : 'missing'}`);
+  };
+  for (const [name, mhclo, texture] of APPEARANCE_HEAD_PROXIES) {
+    add(name, mhclo);
+    const clo = path.join(root, 'proxies', mhclo);
+    // the mesh the fitting names (body_gen.py read_mhclo: the last `obj_file` line, beside the fitting)
+    const obj = fs.existsSync(clo)
+      ? fs
+          .readFileSync(clo, 'utf8')
+          .split('\n')
+          .map((l) => l.trim().split(/\s+/))
+          .reverse()
+          .find((p) => p[0] === 'obj_file')?.[1]
+      : undefined;
+    if (obj) add(name, `${path.posix.dirname(mhclo)}/${obj}`);
+    if (texture) add(name, texture);
   }
+  add('eyes', `eyes/materials/${req.eyes ?? 'brown'}_eye.png`);
   return crypto.createHash('sha256').update(files.join('\n')).digest('hex');
 }
 
@@ -132,6 +161,27 @@ export function reusableAppearance(dir: string, requestHash: string | undefined,
     prev.blender === blender &&
     fs.readFileSync(keyFile, 'utf8').trim() === assetsKey
   );
+}
+
+/**
+ * Reuse the appearance in `dir` (reusableAppearance) or build it again: a rebuild removes the old result and key first
+ * and writes the key only once `build` has written appearance.json, so a failed build leaves nothing to reuse.
+ * Returns whether the result was reused.
+ */
+export async function reuseOrBuildAppearance(
+  dir: string,
+  cache: { requestHash: string | undefined; blender: string; assetsKey: string; force?: boolean },
+  build: () => Promise<void>,
+): Promise<boolean> {
+  if (!cache.force && reusableAppearance(dir, cache.requestHash, cache.blender, cache.assetsKey)) return true;
+  const out = path.join(dir, 'appearance.json');
+  const keyFile = path.join(dir, APPEARANCE_ASSETS_KEY_FILE);
+  fs.rmSync(out, { force: true });
+  fs.rmSync(keyFile, { force: true });
+  await build();
+  if (!fs.existsSync(out)) throw new Error(`appearance build wrote no ${out}`);
+  fs.writeFileSync(keyFile, cache.assetsKey + '\n');
+  return false;
 }
 
 export interface AppearanceReport {
@@ -174,12 +224,9 @@ export async function dressBody(
   const dir = opts.outDir ?? path.join(bodyDir, 'appearance', `${spec.id}-${req.requestHash}`);
   fs.mkdirSync(dir, { recursive: true });
   const out = path.join(dir, 'appearance.json');
-  const keyFile = path.join(dir, APPEARANCE_ASSETS_KEY_FILE);
   const assetsKey = appearanceAssetsKey(req, assets.provenance);
-  const cached = !opts.force && reusableAppearance(dir, req.requestHash, install.version, assetsKey);
-  if (!cached) {
-    fs.rmSync(out, { force: true });
-    fs.rmSync(keyFile, { force: true });
+  const cache = { requestHash: req.requestHash, blender: install.version, assetsKey, force: opts.force };
+  const cached = await reuseOrBuildAppearance(dir, cache, async () => {
     const reqFile = path.join(dir, 'request.json');
     fs.writeFileSync(reqFile, JSON.stringify(req, null, 1));
     opts.log?.info('dressing body', { id: spec.id, body: body.geometryHash, blender: install.version });
@@ -192,8 +239,7 @@ export async function dressBody(
     });
     const err = run.lines.find((l) => l.startsWith('FAE_APPEARANCE_ERROR'));
     if (run.code !== 0 || !fs.existsSync(out)) throw new Error(`appearance failed (exit ${run.code}): ${err ?? run.lines.slice(-8).join(' | ')}`);
-    fs.writeFileSync(keyFile, assetsKey + '\n');
-  }
+  });
   const result = JSON.parse(fs.readFileSync(out, 'utf8')) as AppearanceResult;
   const checks = cs.appearance.appearanceChecks(req, result);
   const report: AppearanceReport = {

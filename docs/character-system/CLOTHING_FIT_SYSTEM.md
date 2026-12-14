@@ -16,8 +16,9 @@ npx tsx src/cli/character.ts dress <body-dir> <appearance.json> [--force]
 ```
 
 A dressed result is reused unless `--force` is given, and only for the same request, appearance version and Blender,
-built from the same asset files (`assets.key` beside `appearance.json`: the sha256 of every validated file and the eye
-texture).
+built from the same asset files: `assets.key` beside `appearance.json` holds a key of the sha256 of every validated
+file (worn items and skin), the five head proxies (eyes, eyebrows, eyelashes, teeth, tongue) and the eye texture in use.
+A failed build leaves no key, so it is built again.
 
 `<body-dir>` is a generated body (`output/_characters/<id>/<requestHash>`). An appearance spec names the items, the skin
 and the eyes:

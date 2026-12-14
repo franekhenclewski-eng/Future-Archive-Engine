@@ -117,7 +117,7 @@ check.
 | `prepared` | the body (rig, weights, bind positions, faces, the dominant-bone label of every vertex) with its topology, the body part of every vertex, the triangle pairs that intersect in the bind pose, the dominant bone of every face and the body's identity hashes |
 | `boneMatrices` | the pose's armature-space bone matrices, 16 per bone |
 | `skinned` | the skinned positions, before any corrective |
-| `rotations` | the per-vertex skinning rotation, 3×3: the rotation of the vertex's blended dual quaternion (`vertexRotations()`, `src/engines/deformation/skinning.ts`). `skinPose()` computes it this way for every skinning mode, `linear` and `hybrid` included |
+| `rotations` | the per-vertex skinning rotation, 3×3: the rotation of the vertex's blended dual quaternion (`vertexRotations()`, `src/engines/deformation/skinning.ts`). `skinPose()` computes it this way for every skinning mode, `linear` and `hybrid` included. A vertex whose weights sum to at most 1e-4, which skinning leaves at its bind position, gets the identity |
 | `models` | the loaded pose-space models, by name |
 
 `skinned` is in the context, but none of the three correctives reads it: each works on its `input`.
