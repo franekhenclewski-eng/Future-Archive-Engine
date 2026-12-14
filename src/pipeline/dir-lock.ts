@@ -6,18 +6,22 @@
  * fails when the file exists; where the file system has no hard links, created exclusively), so its holder is always
  * readable: pid, host, token and, on Linux, the PID namespace and the process start time. A lock is taken over only when
  * its holder has certainly ended: same host and PID namespace, and its pid is gone or now belongs to a process started at
- * another time. Any other holder (another host or namespace, an unreadable lock) is waited for.
+ * another time. Any other holder (another host or namespace, another thread of this process, an unreadable lock) is
+ * waited for. Hosts are told apart by host name, so machines that share a directory must have different ones.
  *
  * Taking a lock over is serialised: the breaker first creates `.run.lock.break-<token>` the same way, then reads the
  * lock again and removes it only if it still carries that token. Nothing else removes a lock while that marker exists,
  * and nobody creates one while the file is there, so a waiter whose view is out of date never removes a live run's lock
- * and no lock is ever put back. A breaker that ended inside those few lines is itself taken over the same way. A run
- * that holds the lock removes the files of ended processes it finds beside it.
+ * and no lock is ever put back. A breaker that ended inside those few lines is itself taken over the same way. Where a
+ * lock or marker is created exclusively (no hard links) its creator writes it straight after creating it: one that is
+ * still not JSON after HALF_WRITTEN_MS was left by a creator that ended in between, and is taken over the same way, by
+ * its inode. A run that holds the lock removes the files of ended processes it finds beside it.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { threadId } from 'node:worker_threads';
 
 export const DIR_LOCK_FILE = '.run.lock';
 
@@ -30,14 +34,20 @@ export interface DirLockOwner {
   pidNs?: string;
   /** Linux: when the process started (/proc/<pid>/stat field 22, clock ticks after boot), to tell a reused pid */
   started?: string;
+  /** the process's worker thread that holds it (0: the main thread) */
+  thread?: number;
 }
 
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** link(2) errors of a file system without hard links */
 const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
 
-/** tokens of the locks and break markers this process holds */
-const ours = new Set<string>();
+/** how long a lock or marker may stay unwritten after its exclusive creation before its creator counts as ended */
+const HALF_WRITTEN_MS = 30_000;
+
+/** tokens of the locks and break markers this thread holds, shared by every copy of this module in the thread */
+const OURS = Symbol.for('future-archive-engine/dir-lock/ours');
+const ours: Set<string> = ((globalThis as unknown as Record<symbol, Set<string> | undefined>)[OURS] ??= new Set<string>());
 
 /** Linux: when process `pid` started (clock ticks after boot); undefined without /proc or such a process. */
 export function processStart(pid: number): string | undefined {
@@ -72,6 +82,7 @@ function newOwner(): DirLockOwner {
     since: new Date().toISOString(),
     ...(pidNs ? { pidNs } : {}),
     ...(started ? { started } : {}),
+    thread: threadId,
   };
 }
 
@@ -79,6 +90,25 @@ function readOwner(file: string): DirLockOwner | undefined {
   try {
     const o = JSON.parse(fs.readFileSync(file, 'utf8'));
     return typeof o?.pid === 'number' && typeof o.host === 'string' && typeof o.token === 'string' && TOKEN.test(o.token) ? (o as DirLockOwner) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A key for `file` if its creator ended before writing it: still not JSON (empty or cut short) more than HALF_WRITTEN_MS
+ * after it last changed. Only a file created exclusively, where there are no hard links, is ever seen that way.
+ */
+function halfWritten(file: string): string | undefined {
+  try {
+    const st = fs.statSync(file);
+    if (Date.now() - st.mtimeMs <= HALF_WRITTEN_MS) return undefined;
+    try {
+      JSON.parse(fs.readFileSync(file, 'utf8'));
+      return undefined;
+    } catch {
+      return `half-${st.dev}-${st.ino}`;
+    }
   } catch {
     return undefined;
   }
@@ -96,11 +126,11 @@ function alive(pid: number): boolean {
 
 /**
  * Whether the holder of a lock (or of a break marker) has certainly ended: on this host and in this PID namespace, its
- * pid is gone, or belongs to a process started at another time, or is this process's but no run here holds the token.
+ * pid is gone, or belongs to a process started at another time, or is this thread's but no run here holds the token.
  */
 export function staleDirLock(owner: DirLockOwner | undefined): boolean {
   if (!owner || owner.host !== os.hostname() || owner.pidNs !== pidNamespace()) return false;
-  if (owner.pid === process.pid) return !ours.has(owner.token);
+  if (owner.pid === process.pid) return (owner.thread ?? 0) === threadId && !ours.has(owner.token);
   if (!alive(owner.pid)) return true;
   const started = processStart(owner.pid);
   return owner.started !== undefined && started !== undefined && started !== owner.started;
@@ -110,8 +140,8 @@ export function staleDirLock(owner: DirLockOwner | undefined): boolean {
 function createWhole(lockFile: string, target: string, owner: DirLockOwner): boolean {
   const aside = `${lockFile}.${owner.token}`;
   const text = JSON.stringify(owner);
-  fs.writeFileSync(aside, text);
   try {
+    fs.writeFileSync(aside, text);
     fs.linkSync(aside, target);
     return true;
   } catch (e) {
@@ -119,7 +149,7 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
     if (code === 'EEXIST') return false;
     if (!NO_HARD_LINKS.has(code)) throw e;
     try {
-      // no hard links here: create it exclusively; a reader that finds it still empty waits, as for an unreadable lock
+      // no hard links here: create it exclusively, then write it (one left unwritten is taken over, see halfWritten)
       fs.writeFileSync(target, text, { flag: 'wx' });
       return true;
     } catch (e2) {
@@ -132,24 +162,25 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
 }
 
 /**
- * Remove `target` (the lock of `dir`, or a break marker beside it) if it still carries `token`, whose holder has ended.
- * One breaker per token at a time: the others, and any whose view is out of date, leave it alone. Returns whether it
- * removed `target`.
+ * Remove `target` (the lock of `dir`, or a break marker beside it) if it still carries `key`: the token of a holder that
+ * has ended, or the halfWritten key of a file its creator never wrote. One breaker per key at a time: the others, and
+ * any whose view is out of date, leave it alone. Returns whether it removed `target`.
  */
-function breakStale(lockFile: string, target: string, token: string): boolean {
-  const marker = `${lockFile}.break-${token}`;
+function breakStale(lockFile: string, target: string, key: string): boolean {
+  const marker = `${lockFile}.break-${key}`;
   const me = newOwner();
   ours.add(me.token);
   try {
     if (!createWhole(lockFile, marker, me)) {
       // another breaker is at it; if it ended in the middle, take its marker away the same way, for the next try
       const breaker = readOwner(marker);
-      if (breaker && staleDirLock(breaker)) breakStale(lockFile, marker, breaker.token);
+      const left = breaker ? (staleDirLock(breaker) ? breaker.token : undefined) : halfWritten(marker);
+      if (left) breakStale(lockFile, marker, left);
       return false;
     }
     try {
       // while the marker exists nobody else removes `target`, and nobody creates it again while it is there
-      if (readOwner(target)?.token !== token) return false;
+      if ((key.startsWith('half-') ? halfWritten(target) : readOwner(target)?.token) !== key) return false;
       fs.rmSync(target, { force: true });
       return true;
     } finally {
@@ -167,12 +198,12 @@ export function breakStaleDirLock(dir: string, token: string): boolean {
   return breakStale(file, file, token);
 }
 
-/** Files beside the lock (written aside, break markers) left by processes that have ended. */
+/** Files beside the lock (written aside, break markers) left by processes that have ended, also unwritten ones. */
 function sweep(dir: string) {
   for (const f of fs.readdirSync(dir)) {
     if (!f.startsWith(`${DIR_LOCK_FILE}.`)) continue;
     const p = path.join(dir, f);
-    if (staleDirLock(readOwner(p))) fs.rmSync(p, { force: true });
+    if (staleDirLock(readOwner(p)) || halfWritten(p)) fs.rmSync(p, { force: true });
   }
 }
 
@@ -196,7 +227,8 @@ export async function withDirLock<T>(dir: string, run: () => Promise<T>, opts: {
       break;
     }
     const holder = readOwner(file);
-    if (holder && staleDirLock(holder) && breakStale(file, file, holder.token)) continue;
+    const ended = holder ? (staleDirLock(holder) ? holder.token : undefined) : halfWritten(file);
+    if (ended && breakStale(file, file, ended)) continue;
     if (Date.now() - t0 >= maxWaitMs) {
       const who = holder ? `pid ${holder.pid} on ${holder.host} since ${holder.since}` : 'an unreadable holder';
       throw new Error(`${dir}: locked by ${who} for over ${maxWaitMs} ms; remove ${file} (and ${file}.break-*) if that run has ended`);

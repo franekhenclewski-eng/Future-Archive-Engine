@@ -405,11 +405,13 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   A lock is taken over only when its holder has certainly ended (same host and PID namespace, and its pid gone or
   reused, told by the process start time); one breaker at a time per stale lock, under a `.run.lock.break-<token>`
   marker, removes it only if it still carries that token, so a waiter with an out-of-date view never removes a live
-  lock. Any other holder is waited for, at most two hours. The run validates and hashes the asset files once it holds
-  the directory, and its `wallMs` leaves out the wait. Regression tests: `tests/appearance-cache.test.ts` (with a
-  stand-in Blender), `tests/dir-lock.test.ts` (two processes in turn, and four processes taking over one stale lock at
-  the same moment in 30 directories) and new cases in `tests/physics-garment.test.ts`, `tests/exchange.test.ts`,
-  `tests/deformation-engine.test.ts`.
+  lock. A lock or marker that an exclusive creation left unwritten (no hard links) is taken over the same way once it
+  has stayed so for 30 s. Any other holder (another host, by host name; another thread of the process; an unreadable
+  lock) is waited for, at most two hours. The run validates and hashes the asset files once it holds the directory,
+  and its `wallMs` leaves out the wait. Regression tests: `tests/appearance-cache.test.ts` (with a stand-in Blender),
+  `tests/dir-lock.test.ts` (two processes in turn, two worker threads in turn, and four processes taking over one stale
+  lock at the same moment in 30 directories) and new cases in `tests/physics-garment.test.ts`,
+  `tests/exchange.test.ts`, `tests/deformation-engine.test.ts`.
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 
