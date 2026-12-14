@@ -237,22 +237,30 @@ export function trianglePenetrationDepth(X: ArrayLike<number>, a: readonly numbe
   return best === Infinity ? 0 : best;
 }
 
+/** Face `t`'s area normal in `X`, (b − a) × (c − a) of its corners (twice its area long), into `out` at `o`. */
+function faceCross(X: ArrayLike<number>, tris: Int32Array, t: number, out: Float64Array, o: number): void {
+  const a = tris[t * 3] * 3,
+    b = tris[t * 3 + 1] * 3,
+    c = tris[t * 3 + 2] * 3;
+  const ux = X[b] - X[a],
+    uy = X[b + 1] - X[a + 1],
+    uz = X[b + 2] - X[a + 2];
+  const vx = X[c] - X[a],
+    vy = X[c + 1] - X[a + 1],
+    vz = X[c + 2] - X[a + 2];
+  out[o] = uy * vz - uz * vy;
+  out[o + 1] = uz * vx - ux * vz;
+  out[o + 2] = ux * vy - uy * vx;
+}
+
 export function faceNormals(X: ArrayLike<number>, tris: Int32Array, unit: boolean): Float64Array {
   const nt = tris.length / 3;
   const out = new Float64Array(nt * 3);
   for (let t = 0; t < nt; t++) {
-    const a = tris[t * 3] * 3,
-      b = tris[t * 3 + 1] * 3,
-      c = tris[t * 3 + 2] * 3;
-    const ux = X[b] - X[a],
-      uy = X[b + 1] - X[a + 1],
-      uz = X[b + 2] - X[a + 2];
-    const vx = X[c] - X[a],
-      vy = X[c + 1] - X[a + 1],
-      vz = X[c + 2] - X[a + 2];
-    let nx = uy * vz - uz * vy,
-      ny = uz * vx - ux * vz,
-      nz = ux * vy - uy * vx;
+    faceCross(X, tris, t, out, t * 3);
+    let nx = out[t * 3],
+      ny = out[t * 3 + 1],
+      nz = out[t * 3 + 2];
     if (unit) {
       const l = Math.hypot(nx, ny, nz) || 1;
       nx /= l;
@@ -294,23 +302,17 @@ export function expectedFaceNormals(bindNormals: ArrayLike<number>, tris: Int32A
   return expected;
 }
 
+const cosCross = new Float64Array(3);
+
 /**
  * Cosine between face `t`'s normal in `P` and its expected orientation (`expectedFaceNormals`): below 0 the face is
  * folded. 0 for a degenerate face. The fold guards and `newFolds` of 2.x and 4.x.
  */
 export function faceCos(P: ArrayLike<number>, tris: Int32Array, expected: ArrayLike<number>, t: number): number {
-  const a = tris[t * 3] * 3,
-    b = tris[t * 3 + 1] * 3,
-    c = tris[t * 3 + 2] * 3;
-  const ux = P[b] - P[a],
-    uy = P[b + 1] - P[a + 1],
-    uz = P[b + 2] - P[a + 2];
-  const vx = P[c] - P[a],
-    vy = P[c + 1] - P[a + 1],
-    vz = P[c + 2] - P[a + 2];
-  const nx = uy * vz - uz * vy,
-    ny = uz * vx - ux * vz,
-    nz = ux * vy - uy * vx;
+  faceCross(P, tris, t, cosCross, 0);
+  const nx = cosCross[0],
+    ny = cosCross[1],
+    nz = cosCross[2];
   const l = Math.hypot(nx, ny, nz);
   if (!(l > 0)) return 0;
   return (nx * expected[t * 3] + ny * expected[t * 3 + 1] + nz * expected[t * 3 + 2]) / l;
