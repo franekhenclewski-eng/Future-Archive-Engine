@@ -99,6 +99,7 @@ npm run fae -- exposure <id> [--shot S07]        # 3 draft stills per shot judge
 npm run fae -- states <id>                       # technical QC · readiness · creative review · final approval
 npm run fae -- review <id> accept|changes        # your creative verdict on the last film
 npm run fae -- deliver <id>                      # checksummed package of the last film with reports and limitations
+npm run fae -- deliver --verify <dir>            # re-hash a package against its manifest.json; exit 1 on any mismatch
 npm run fae -- retitle <id> --title "T" [--rename]   # carry a new title through spec, end card (and id)
 ```
 
@@ -159,8 +160,8 @@ tests           vitest unit tests
 | Narration | **Working.** Kokoro-82M local neural TTS (production tier, synthetic voice); recorded VO with automatic take alignment (Whisper); Flite only as a scratch voice, which blocks production readiness |
 | Captions and graphics (libass, safe-area aware) | **Working** |
 | Composition and delivery encode | **Working**, bit-reproducible |
-| QC | **Working.** Shot-QC hard failures block readiness; declared intentional effects are listed for review. 21 checks, among them narration line structure (missing/truncated/duplicated/misassigned), caption sync, framing against intent, exposure against lighting intent. Technical PASS/WARN/FAIL, production readiness, creative review and final approval are four separate states; approvals are human |
-| Pipeline | **Working.** Visual-only cache keys, verified cache, retries, memory-aware workers, timing and engine version per run, queue |
+| QC | **Working.** Shot-QC hard failures block readiness; declared intentional effects are listed for review. 22–23 checks on a Three.js film (20 film checks, 19 when speech recognition did not complete, plus the runner's `render-backends`, `shot-qc` and `shot-logs`; 2–3 more when Cycles drew a shot), among them narration line structure (missing/truncated/duplicated/misassigned), caption sync, framing against intent, exposure against lighting intent. Technical PASS/WARN/FAIL, production readiness, creative review and final approval are four separate states; approvals are human |
+| Pipeline | **Working.** Visual-only cache keys, verified cache, retries, memory-aware workers, timing and engine version per run, one run per project at a time (run lock), interrupted and stopped runs recorded, queue with locked updates |
 | Story engine | **Working, rule-based.** 9 structures × 5 worlds, critique and scoring. LLM refinement only through a local model, and none is installed |
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.

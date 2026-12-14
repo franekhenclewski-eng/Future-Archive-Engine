@@ -5,7 +5,7 @@ export const manifest: EngineManifest = {
   id: 'qc',
   kind: 'engine',
   name: 'Quality-control engine',
-  version: '2.4.0',
+  version: '2.4.1',
   contract: '1.3.0',
   purpose: 'Automated checks on a composed film (technical PASS/WARN/FAIL) and the separate production-readiness verdict. Never approves a film.',
   entry: 'src/engines/qc/index.ts',

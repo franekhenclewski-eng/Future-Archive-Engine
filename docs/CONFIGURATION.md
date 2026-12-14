@@ -7,6 +7,7 @@ Three layers, from most creative to most technical. Nothing secret is ever store
 | Film | `projects/<id>/project.json` | `ProductionSpec` (`src/core/schema.ts`) + `fae validate` | shots, narration, music cue, title |
 | Series | `config/series.json` | `SeriesConfig` (`src/core/config.ts`) | narrator voice, archive label, which narration providers a final render accepts |
 | Engines | `config/engines.json` | `EnginesConfig` | optional engines switched off |
+| Render | `config/render.json` | `RenderConfig` (`src/core/config.ts`) | render backends, Cycles feature flag, Blender, render profiles |
 | Machine | `FAE_*` environment variables | `ENV_VARS` in `src/core/config.ts`; see `.env.example` | output directory, offline mode, model cache |
 
 `npm run fae -- config` prints the series and engine configuration and shows which `FAE_*` variables are set (it
@@ -27,6 +28,36 @@ never prints their values).
   encode's H.264 level 4.2 holds at 1080x1920, which allows 64 frames a second.
 
 The QC format check names the spec's own size, frame rate and aspect in its title.
+
+## Render backends
+
+`config/render.json` → `backends` decides which renderer draws a shot (`src/pipeline/backends.ts`):
+- `backends.default` (`"threejs"` or `"cycles"`; committed: `"threejs"`) is the backend a shot asks for when its
+  spec names none. A shot's own `render.backend` always wins over it.
+- `backends.cycles.enabled` (committed: `false`) is the Cycles feature flag; `FAE_CYCLES=1` switches it on for one
+  session.
+
+A shot is planned once per run, before rendering (`planBackends`):
+1. It asks for its `render.backend`, else for `backends.default`. A shot that asks for Three.js is drawn by
+   Three.js.
+2. A shot that asks for Cycles is drawn by Cycles only when the flag is on, the shot has no blockers
+   (`cyclesBlockers`: a character without a cinematic build, an action or held prop the Blender side does not
+   implement, more than one walk) and a Blender of at least `cycles.minVersion` is found. Otherwise it falls back
+   to Three.js, and the run log and the shot's record in `output/<id>/state.json` say why.
+
+With the committed default nothing changes for a shot without `render.backend`: it is drawn by Three.js and is
+never reported as a fallback. With `"default": "cycles"`, every such shot asks for Cycles and falls back, with the
+reason, wherever Cycles cannot draw it. The other readers follow the same rule:
+- `fae validate` warns about each shot that asks for Cycles but has blockers, and names `render.backend` or
+  `backends.default` as the source of the request (the flag and Blender belong to the session and are not checked
+  there);
+- `fae estimate` takes the same default when it picks the backend each shot is costed for;
+- production shot QC judges a shot as Cycles or Three.js output by the backend it asks for (not the one that drew
+  it after a fallback).
+
+The production-defaults rule F (`fae new`: physical falloff for dual-backend productions) looks only at an explicit
+`render.backend`. Run profiles follow the run quality (`cycles.qualityToProfile`: draft → draft, preview → review,
+high → high, final → production). See [engines/cycles.md](engines/cycles.md).
 
 ## Series narrator
 

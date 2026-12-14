@@ -56,7 +56,14 @@ Python (Blender) modules in `src/engines/cycles/blender/`:
 | `costume.py`, `materials.py` | sealed-suit costume system (presets, gloves, folds, helmets) and procedural materials |
 | `pose.py`, `acting.py` | bone helpers; acting library (idle, arm IK with fingertip contact, press, point, tablet carry) |
 | `locomotion.py` | footstep planner; follows an external root track (`Gait.drive`) so both backends agree |
+| `anim_compat.py` | F-curves of an action on every Blender the adapter accepts: the channelbag of the assigned slot on a slotted action (Blender 4.4+; 5.0 removed `Action.fcurves`), `Action.fcurves` on a legacy one. Every other script reads F-curves through it (`locomotion.py`, `parity.py`, the PoC's `scenes.py`); [BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md) |
+| `grip.py` | the reading tablet grip (`character/interaction.ts` "read"); kept out of `acting.py` so it is not an identity-asset source |
+| `secondary.py` | secondary motion of costume parts (belt pouches swing as damped pendulums driven by the keyed animation); Cycles only, the identity asset is unchanged |
 | `hardware.py` | device probe (`FAE_HARDWARE {json}`) and device set-up |
+| `parity.py` | cross-renderer parity passes (`own`/`shared` pose, `frame`/`plate`/`matte` mode, lighting modifiers); loaded by name only when `FAE_PARITY_PASSES` is set, so it is outside the production cache key. Never used by a production render |
+| `pose_source.py` | parity only: sets the Blender rig to the Three.js model's bone matrices (`FAE_POSE_FILE`), one authoritative pose for both renderers |
+| `identity_asset.py` | builds one cinematic identity and exports `model.glb` + `measurements.json` in the reference pose P0 (`identity-assets.ts`; its sources are `IDENTITY_SOURCES`) |
+| `check_build_cache.py` | verifies the scene-build cache: a cold, warm and clashing cached build must equal a fresh one (digest of everything a render reads); not imported by `render_contract.py` |
 
 ## How the runner uses it
 

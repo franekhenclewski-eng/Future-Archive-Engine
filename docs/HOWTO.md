@@ -124,7 +124,15 @@ What `production.json` records for a run that did not finish:
 - A process that died without a word (killed, or the container ended): `running` until the next run of the project
   records it `interrupted`. `npm run fae -- status <id>` already reports it so. A `running?` there is an entry from
   before runs recorded their process, which cannot be checked.
-- An early stop on request (`--stop-after`, `render --shot`): `stopped`, not `succeeded`.
+- An early stop on request (`--stop-after validate` or `render`, and `fae render`): `stopped`, not `succeeded`.
+
+Every run's entry also has a `runner` field: the process that runs it, as the run lock records it (`pid`,
+`thread`, `token`, `since`, and on Linux `pidNs` and `started`, the process start time). This is how a later run or
+`fae status` tells a run that is still going from one whose process ended. `production.json` is committed and the
+repository is public, so `runner.host` names no machine: it is `host-` followed by 16 hex digits, a salted SHA-256
+of the host name (`recordedHost` in `src/pipeline/production.ts`). The salt is random and kept in
+`output/.host-salt`, which is never committed: the record can be matched to this host from this container and to
+nothing elsewhere. Without the salt (a new container), an earlier entry is judged by the run lock alone.
 
 One run per project at a time: a second run fails at once and names the run that holds `output/<id>/.run.lock`.
 

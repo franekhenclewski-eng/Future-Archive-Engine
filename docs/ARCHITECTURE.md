@@ -294,18 +294,29 @@ unit-tested.
 Approval is always a separate, human step.
 
 ### `src/pipeline`
-- `production.ts` — `production.json` (committed): approvals bound to hashes and the full run history.
+- `production.ts` — `production.json` (committed): approvals bound to hashes and the full run history. Each history
+  entry records its `runner`, the owner of the run lock (pid, thread, token, `since`, and on Linux the PID namespace
+  and process start time). The repository is public, so the host is recorded as `recordedHost` gives it: `host-` and
+  16 hex digits of a salted SHA-256 of the host name. The salt is random and kept in `output/.host-salt` (never
+  committed), so this container can match its own entries and nobody can read a machine name from the record.
+  `markInterruptedRuns` marks a `running` entry `interrupted` once its run has certainly ended: on this host and PID
+  namespace, its pid is gone or reused; anywhere else (another host, or this one after the salt was lost), it no
+  longer holds the run lock. An entry without `runner` (from before run locks) is never marked.
 - `runner.ts`:
   - stages, with per-stage status in `output/<id>/state.json`;
   - N parallel render workers (longest shot first), up to 3 attempts per shot with a fresh browser;
   - audio, captions and compose retried once;
   - a run log per run, plus `output/<id>/timing.json`;
   - one run per project at a time: a run holds the run lock `output/<id>/.run.lock` (`src/pipeline/dir-lock.ts`)
-    and fails at once, naming the holder, while another live run holds it;
+    for its whole length. While another live run holds it, a new run fails at once with "another run of this
+    project is in progress", naming the holder's pid, host and start time, and writes no history entry. A lock
+    whose holder has certainly ended (this host and PID namespace, pid gone or reused) is taken over;
   - run status in the history: `running` (with the process that runs it), then `succeeded`, `failed` or
-    `awaiting-approval`; `stopped` when it ended early on request (`--stop-after`, `render --shot`); `interrupted`
-    when SIGINT or SIGTERM ended it (recorded before the process exits), or when the next run finds its process
-    gone (`fae status` reports it so).
+    `awaiting-approval`; `stopped` when it ended early on request (`--stop-after validate` or `render`, and
+    `fae render`); `interrupted` when SIGINT or SIGTERM ended it (recorded with `finishedAt` before the process
+    exits with 130 or 143; any other exit during the run is recorded the same way), or when the next run finds its
+    process gone (`error` says so, no `finishedAt`). `fae status` reports such an entry as `interrupted` without
+    writing it, and an entry from before run locks as `running?`.
 - `cache.ts`:
   - `visualShotKey`: what changes pixels;
   - `verifyShotFile`: integrity of cached intermediates;
@@ -314,7 +325,11 @@ Approval is always a separate, human step.
   - `engineVersion`: package, git commit, runtime bundle hash, Node and every engine version, recorded in each
     history entry;
   - `withRetries`.
-- `queue.ts` — file queue (`output/queue.json`); orphaned jobs (dead PID) are re-queued.
+- `queue.ts` — file queue (`output/queue.json`); orphaned jobs (dead PID) are re-queued. Every add, claim and
+  complete reads, changes and writes `queue.json` while holding the directory lock of `output/`
+  (`output/.run.lock`, `withDirLock`; a few milliseconds, polled every 20 ms, at most 60 s), so processes that change
+  the queue at once never lose a job or claim one twice. Job ids are `job-<time base 36>-<8 random hex>`, unique in
+  the queue.
 - `engines.ts` — registry of manifests, enable/disable, compatibility assertion.
 - `shot-qc.ts` — shot QC as a production check: hard failures block readiness, declared intentional effects are
   listed (decisions D2, D6; [SHOT_QC.md](SHOT_QC.md)).
