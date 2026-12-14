@@ -46,6 +46,8 @@ export interface DirLockOwner {
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** link(2) errors of a file system without hard links */
 const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
+/** fsync(2) errors for a file that cannot be synced (EROFS, EINVAL: one that does not support synchronization) */
+const NO_SYNC = new Set(['EINVAL', 'EROFS', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
 
 /** how long a lock or marker may stay unwritten after its exclusive creation before its creator counts as ended */
 const HALF_WRITTEN_MS = 30_000;
@@ -181,17 +183,28 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
       if ((e2 as NodeJS.ErrnoException).code === 'EEXIST') return false;
       throw e2;
     }
-    try {
-      // synced too, so a write the file system only reports later fails here, while the open file still pins its inode
-      fs.writeFileSync(fd, text);
-      fs.fsyncSync(fd);
-    } catch (e3) {
+    const removeIfCreated = (mine: () => fs.Stats) => {
       try {
-        const [mine, now] = [fs.fstatSync(fd), fs.lstatSync(target)];
-        if (mine.dev === now.dev && mine.ino === now.ino) fs.unlinkSync(target);
+        const [m, now] = [mine(), fs.lstatSync(target)];
+        if (m.dev === now.dev && m.ino === now.ino) fs.unlinkSync(target);
       } catch {
         // gone already
       }
+    };
+    let synced = true;
+    try {
+      // synced too, so a write the file system only reports later fails here, while the open file still pins its inode
+      fs.writeFileSync(fd, text);
+      try {
+        fs.fsyncSync(fd);
+      } catch (e4) {
+        // a file system (or file) that cannot sync: the lock is created as it was before it was synced here, and its
+        // close is where a write reported late shows
+        if (!NO_SYNC.has((e4 as NodeJS.ErrnoException).code ?? '')) throw e4;
+        synced = false;
+      }
+    } catch (e3) {
+      removeIfCreated(() => fs.fstatSync(fd));
       try {
         fs.closeSync(fd);
       } catch {
@@ -199,10 +212,22 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
       }
       throw e3;
     }
+    let created: fs.Stats | undefined;
+    if (!synced) {
+      try {
+        created = fs.fstatSync(fd);
+      } catch {
+        // then a failed close cannot tell this lock from another put in its place, and leaves it
+      }
+    }
     try {
       fs.closeSync(fd);
-    } catch {
-      // written and synced, so the lock stands (and the descriptor is released whatever close reports)
+    } catch (e5) {
+      // written and synced, so the lock stands (and the descriptor is released whatever close reports); unsynced, the
+      // close may be reporting the write, which fails like one
+      if (synced) return true;
+      if (created) removeIfCreated(() => created!);
+      throw e5;
     }
     return true;
   } finally {

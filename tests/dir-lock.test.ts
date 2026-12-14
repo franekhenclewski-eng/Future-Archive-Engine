@@ -370,9 +370,9 @@ describe('directory lock', () => {
   });
 
   it('neither holds nor reports as failed a lock whose write only fails at sync or close (no hard links)', async () => {
-    // no hard links: the lock is created exclusively and written through its file descriptor; `failSync` makes syncing it
-    // fail, and closing it always fails, after really closing it
-    const failingFinish = (dir: string, failSync: boolean) => {
+    // no hard links: the lock is created exclusively and written through its file descriptor; `syncError` makes syncing it
+    // fail with that code, and closing it fails (unless `closeFails` is false), after really closing it
+    const failingFinish = (dir: string, syncError?: string, closeFails = true) => {
       vi.spyOn(fs, 'linkSync').mockImplementation(() => {
         throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
       });
@@ -385,7 +385,7 @@ describe('directory lock', () => {
       });
       vi.spyOn(fs, 'fsyncSync').mockImplementation((fd: number) => {
         fsyncSync(fd);
-        if (failSync && lockFds.has(fd)) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+        if (syncError && lockFds.has(fd)) throw Object.assign(new Error(`fsync failed: ${syncError}`), { code: syncError });
       });
       const closes = { n: 0 };
       vi.spyOn(fs, 'closeSync').mockImplementation((fd: number) => {
@@ -393,13 +393,14 @@ describe('directory lock', () => {
         // a closed descriptor's number may be reused for another file
         if (!lockFds.delete(fd)) return;
         closes.n++;
+        if (!closeFails) return;
         throw Object.assign(new Error('input/output error'), { code: 'EIO' });
       });
       return closes;
     };
     // written and synced, then closing it fails: the lock stands, the run runs, and the lock is released after it
     let dir = tmp();
-    let closes = failingFinish(dir, false);
+    let closes = failingFinish(dir);
     expect(await withDirLock(dir, async () => (fs.existsSync(lockFile(dir)) ? 'ran holding it' : 'ran unheld'))).toBe('ran holding it');
     vi.restoreAllMocks();
     expect(closes.n).toBe(1);
@@ -408,8 +409,27 @@ describe('directory lock', () => {
     // close's, closed once (a second close could close another file given the same number), and nothing is left held by
     // this live process
     dir = tmp();
-    closes = failingFinish(dir, true);
-    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('no space left on device');
+    closes = failingFinish(dir, 'ENOSPC');
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('fsync failed: ENOSPC');
+    vi.restoreAllMocks();
+    expect(closes.n).toBe(1);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 100 })).toBe('ran');
+    // a file system that cannot sync (fsync(2) reports EINVAL or EROFS for a file that does not support it): the lock is
+    // created, held while the run runs and released after it, as it was before the lock was synced
+    for (const code of ['EINVAL', 'EROFS']) {
+      dir = tmp();
+      closes = failingFinish(dir, code, false);
+      expect(await withDirLock(dir, async () => (fs.existsSync(lockFile(dir)) ? 'ran holding it' : 'ran unheld'))).toBe('ran holding it');
+      vi.restoreAllMocks();
+      expect(closes.n).toBe(1);
+      expect(fs.readdirSync(dir)).toEqual([]);
+    }
+    // ... where closing it is then the only report of a write that failed: it fails like the write, and nothing is left
+    // held by this live process
+    dir = tmp();
+    closes = failingFinish(dir, 'EINVAL');
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('input/output error');
     vi.restoreAllMocks();
     expect(closes.n).toBe(1);
     expect(fs.readdirSync(dir)).toEqual([]);

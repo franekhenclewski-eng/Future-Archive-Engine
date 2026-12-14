@@ -121,11 +121,14 @@ describe('character-detail boundaries', () => {
         .map((f) => path.basename(f, '.py')),
     );
     const dir = path.join(ROOT, 'blender');
+    // the source with every comment and string literal blanked (line breaks kept), so a statement is matched in code
+    // only, not in prose such as `# note: import mh`
+    const code = (src: string) => src.replace(/#[^\n]*|("""|''')(?:\\[\s\S]|[\s\S])*?\1|(["'])(?:\\[\s\S]|(?!\2)[^\\\n])*\2/g, (m) => m.replace(/[^\n]/g, ' '));
     // import statements (at the start of a line, or after a `;` or a block header's `:` on it; a backslash continues
     // the list on the next line), and modules loaded at run time by a literal name
     const imported = (src: string) =>
       [
-        ...[...src.matchAll(/(?:^|[;:])[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+((?:[\w., \t]|\\\r?\n)+))/gm)].flatMap((m) =>
+        ...[...code(src).matchAll(/(?:^|[;:])[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+((?:[\w., \t]|\\\r?\n)+))/gm)].flatMap((m) =>
           m[1]
             ? [m[1]]
             : m[2]!
@@ -137,13 +140,20 @@ describe('character-detail boundaries', () => {
       ].map((n) => n.split('.')[0]!);
     // loading this scan cannot follow: by a name it cannot read, from a file path, or relative to a package
     const opaque = (src: string) =>
-      [...src.matchAll(/\b(?:(?:import_module|__import__|run_module)\((?!\s*['"][\w.]+['"])|(?:run_path|spec_from_file_location|SourceFileLoader|exec)\()|(?:^|[;:])[ \t]*from[ \t]+\./gm)].map((m) =>
-        m[0].trim(),
-      );
+      [
+        ...src.matchAll(/\b(?:(?:import_module|__import__|run_module)\((?!\s*['"][\w.]+['"])|(?:run_path|spec_from_file_location|SourceFileLoader|exec)\()/g),
+        ...code(src).matchAll(/(?:^|[;:])[ \t]*from[ \t]+\./gm),
+      ].map((m) => m[0].trim());
     expect(imported(`importlib.import_module('mh')\nm = __import__("appearance_gen.x")\nrunpy.run_module('mh')`)).toEqual(['mh', 'appearance_gen', 'mh']);
     expect(imported(`x = 1; import appearance_gen\ntry: import mh\nimport os, \\\n    mh\nfrom mh.sub import y`)).toEqual(['appearance_gen', 'mh', 'os', 'mh', 'mh']);
     expect(opaque(`importlib.import_module(name)\nrunpy.run_path(p)\nimportlib.util.spec_from_file_location('m', p)\nexec(code)\nfrom .mh import x`)).toHaveLength(5);
     expect(opaque(`importlib.import_module('mh')`)).toEqual([]);
+    // a comment or a string is not code; a `#` in a string starts no comment
+    expect(imported(`# note: import mh\nx = 'a: import mh'\ny = """\nimport mh\n"""  # end: import mh\nimport os  # then: from mh import x\nz = "#"; import appearance_gen`)).toEqual([
+      'os',
+      'appearance_gen',
+    ]);
+    expect(opaque(`# see: from .mh import x\ns = 'from .mh import x'`)).toEqual([]);
     const scripts = fs
       .readdirSync(dir)
       .filter((f) => f.endsWith('.py'))
