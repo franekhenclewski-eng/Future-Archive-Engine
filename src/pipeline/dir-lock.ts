@@ -5,10 +5,10 @@
  * The lock is the file `.run.lock` in the directory, created whole (written aside, then hard-linked into place, which
  * fails when the file exists; where the file system has no hard links, created exclusively), so its holder is always
  * readable: pid, host, token and, on Linux, the PID namespace and the process start time. A lock is taken over only when
- * its holder has certainly ended: same host and PID namespace, and its pid is gone, is a process that ended but that no
- * parent has reaped (a zombie), or now belongs to a process started at another time. Any other holder (another host or
- * namespace, another thread of this process, an unreadable lock) is waited for. Hosts are told apart by host name, so
- * machines that share a directory must have different ones.
+ * its holder has certainly ended: same host and PID namespace, and its pid is gone, is a process that has ended but that
+ * no parent has reaped (a zombie; told on Linux, from /proc), or now belongs to a process started at another time. Any
+ * other holder (another host or namespace, another thread of this process, an unreadable lock) is waited for. Hosts are
+ * told apart by host name, so machines that share a directory must have different ones.
  *
  * Taking a lock over is serialised: the breaker first creates `.run.lock.break-<token>` the same way, then reads the
  * lock again and removes it only if it still carries that token. Nothing else removes a lock while that marker exists,
@@ -134,15 +134,21 @@ function alive(pid: number): boolean {
     // EPERM: the process exists but belongs to another user
     if ((e as NodeJS.ErrnoException).code !== 'EPERM') return false;
   }
-  // Linux: a process that has ended but that no parent has reaped (state Z, or X as it goes) still takes signal 0
+  // Linux: a process that has ended but that no parent has reaped (state Z, or X as it goes) still takes signal 0. The
+  // state is that of its main thread, which also reads Z when it has ended while other threads run: count the threads
   const state = procStat(pid)?.[0];
-  return state !== 'Z' && state !== 'X';
+  if (state !== 'Z' && state !== 'X') return true;
+  try {
+    return fs.readdirSync(`/proc/${pid}/task`).length > 1;
+  } catch {
+    return false;
+  }
 }
 
 /**
  * Whether the holder of a lock (or of a break marker) has certainly ended: on this host and in this PID namespace, its
- * pid is gone or not yet reaped, or belongs to a process started at another time, or is this thread's but no run here
- * holds the token.
+ * pid is gone, or has ended and is not yet reaped, or belongs to a process started at another time, or is this thread's
+ * but no run here holds the token.
  */
 export function staleDirLock(owner: DirLockOwner | undefined): boolean {
   if (!owner || owner.host !== os.hostname() || owner.pidNs !== pidNamespace()) return false;

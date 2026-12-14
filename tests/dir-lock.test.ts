@@ -97,17 +97,23 @@ describe('directory lock', () => {
     expect(staleDirLock(owner(deadHolder()))).toBe(true);
   });
 
-  it.runIf(LINUX)('takes over a lock whose process has ended but was never reaped (a zombie)', async () => {
-    // sh starts `sleep 0` in the background and does not reap it while it reads: the sleep ends and stays a zombie
-    const parent = spawn('sh', ['-c', 'sleep 0 & echo $!; read x; wait'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  it.runIf(LINUX)('takes over a lock whose process has ended but was never reaped (a zombie), not one with a thread left', async () => {
+    // a Node parent starts a child, then blocks reading its stdin: its event loop does not run, so it does not reap the
+    // child, which ends and stays a zombie until the parent's stdin is closed
+    const make = "const c = require('child_process').spawn(process.execPath, ['-e', '']); process.stdout.write(c.pid + '\\n'); require('fs').readSync(0, Buffer.alloc(1));";
+    const parent = spawn(process.execPath, ['-e', make], { stdio: ['pipe', 'pipe', 'inherit'] });
     const parentExited = exited(parent);
     try {
       const pid = Number(await new Promise<string>((resolve) => parent.stdout!.once('data', (d) => resolve(String(d).trim()))));
       const state = () => {
-        const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
-        return s.slice(s.lastIndexOf(')') + 2).split(' ')[0];
+        try {
+          const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+          return s.slice(s.lastIndexOf(')') + 2).split(' ')[0];
+        } catch {
+          return 'gone (reaped)';
+        }
       };
-      for (let i = 0; i < 250 && state() !== 'Z'; i++) await sleep(20);
+      for (let i = 0; i < 500 && state() !== 'Z'; i++) await sleep(20);
       expect(state()).toBe('Z');
       expect(() => process.kill(pid, 0)).not.toThrow(); // it still takes signal 0, with its own start time
       const zombie = owner({ pid });
@@ -117,7 +123,13 @@ describe('directory lock', () => {
       lockWith(dir, zombie);
       expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 1000 })).toBe('ran');
       expect(fs.readdirSync(dir)).toEqual([]);
+      // a process whose main thread has ended while another thread runs reads Z as well: it has not ended
+      const readdirSync = fs.readdirSync;
+      vi.spyOn(fs, 'readdirSync').mockImplementation(((file: fs.PathLike, opts?: unknown) =>
+        file === `/proc/${pid}/task` ? [String(pid), String(pid + 1)] : readdirSync(file, opts as BufferEncoding)) as typeof fs.readdirSync);
+      expect(staleDirLock(zombie)).toBe(false);
     } finally {
+      vi.restoreAllMocks();
       parent.stdin!.end();
       await parentExited;
     }
