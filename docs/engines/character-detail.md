@@ -48,6 +48,9 @@ workflow uses it. Renderer integration is Stage III Part VI.
 - Reads bone frames of motion tracks and head geometry exported from Blender (`blender/head_export.py`); never
   consumes corrected body positions from the deformation engine (H1 safe boundary, [deformation/TEMPORAL.md §9](../deformation/TEMPORAL.md)).
 - Imports no renderer. Tested in `tests/character-detail-boundary.test.ts`.
+- Its Blender scripts load one module of another engine: `head_export.py` takes `dominant_labels` (the skin labels)
+  from the character engine's `src/engines/character/generation/blender/vertex_labels.py`, which `appearance_gen.py`
+  also uses and which imports nothing. Tested in the same file and in `tests/shared-helpers.test.ts` (defined once).
 
 ## Changelog
 

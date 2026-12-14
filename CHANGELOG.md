@@ -431,6 +431,67 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   import: proposed, left to the owner), and the `cosOf` closures of contact 2 and 4 (they read their function's
   locals). `src/core` changes, so the browser runtime is rebuilt once (the bundle is byte-identical). Regression test:
   `tests/shared-helpers.test.ts` (the outputs the copies gave, and no copy defined again under `src/`).
+- Duplicate code from a fourth automated review (repository scan at 634b09b): the `cosOf` closures of contact 2 and
+  4, left in the entry above because they read their function's locals, and the loop above each that turns the bind
+  face normals by the mean skinning rotation, are now contact 2's exported `faceCos` and `expectedFaceNormals`, which
+  take the triangles and the expected normals as arguments; each `cosOf` delegates to `faceCos`. The same
+  floating-point operations in the same order, so no output, default, corrective version or fingerprint changes: the
+  pinned output hashes of skin-contact 2.0.0, 2.1.0, 4.0.0 and 4.1.0 pass unchanged. Contact 3's fold cosine (the
+  same arithmetic on `V3` arrays, no pinned output hash) is left. Regression test: `tests/shared-helpers.test.ts` (no
+  copy defined again).
+- `dominant_labels`, left above, now has one implementation: the new module
+  `src/engines/character/generation/blender/vertex_labels.py`, which imports nothing. `appearance_gen.py` (the mouth
+  pocket) imports it from its own folder; `head_export.py` puts that folder on `sys.path` and imports it
+  (character-detail depends on the character engine; it does not load the body generator or any Cycles module). No
+  output, version, request hash, cache key or fingerprint changes (`head_export.py` stays 1.3.0, the appearance stage
+  0.5.0; no fingerprint hashes either script). Checked in Blender 5.0.1: head exports of 53 dressed characters equal
+  the old script's apart from `seconds`, and the labels of 483 meshes in 80 `.blend` files equal the old copy's.
+  Regression tests: `tests/shared-helpers.test.ts` (defined once), `tests/character-detail-boundary.test.ts` (the
+  engine's Blender scripts import no other engine's module but `vertex_labels`), and `dominant_labels_is_shared` in
+  `tests/blender/face_corrections.py`, which now imports `head_export` before the character engine's folder is on
+  `sys.path`.
+- The directory lock on a file system without hard links: a run that creates the lock (or a break marker)
+  exclusively and then fails to write it (a full disk) now removes the file again, if it is still the one it
+  created, so the next run starts at once instead of waiting 30 s for the unwritten file to be taken over. A creator
+  that ends between creating and writing it still leaves it, and it is taken over as before. Regression test: new case
+  in `tests/dir-lock.test.ts`; the case of a breaker that ended in between now ends it right after the exclusive
+  creation.
+- The directory lock (PR review): a lock or marker this run created and wrote is no longer reported as failed while it
+  stays held by this live process. The exclusively created file is now synced after it is written, so a write the
+  file system only reports late fails like the write itself, while the open file still pins it (removed if it is still
+  the one created, closed once, the write's error kept). A close that fails after that leaves the lock standing and
+  reported created. Failing to remove the copy the lock was linked from no longer turns a created lock into an error
+  (the copy is swept once this process has ended). Regression tests: two new cases in `tests/dir-lock.test.ts`.
+  Where the file system cannot sync the file (fsync reports EINVAL, EROFS, ENOTSUP, EOPNOTSUPP or ENOSYS), the lock
+  is created as it was before syncing was added; its close is then where a late write shows, and a close that fails
+  fails like the write and removes the file there if it still holds this run's token, which only this run writes, so
+  a copy cut short counts too (the closed descriptor no longer pins the inode, whose number may be given to another
+  file, so the inode cannot tell); a file it cannot read is left and waited for, like any unreadable lock. Regression
+  test: the same case in `tests/dir-lock.test.ts` (fsync rejected: held and released; fsync rejected and close
+  failing: fails, nothing left, also when fstat fails or the file was cut short; another run's lock, written or not
+  yet written, put in its place under the same inode number: left), which now also counts a second close of a closed
+  lock descriptor.
+- `tests/character-detail-boundary.test.ts`: the Blender-script guard is now an allowlist. Every module the
+  character-detail Blender scripts import must be one they use today (json, math, os, re, sys, time, traceback, bpy,
+  mathutils, numpy) or the character engine's `vertex_labels.py`, their one repository import, which itself imports
+  nothing; so a module that can load another by name or path (importlib, runpy, pkgutil, pydoc, addon_utils) and any
+  package path into an engine folder (`from cycles.blender import mh`) are refused, as is a relative import. Loading
+  with no import statement is refused outright: `__import__`, `__builtins__`, `exec`, `eval`, `compile` (not a method
+  such as `re.compile`), Blender's loaders (`execfile`, `as_module`, `python_file_run`, `modules_from_path`,
+  `load_scripts`), `exec_module`, `find_spec` and the import tables in `sys`; so is a source the scan could misread
+  (a coding other than UTF-8, a non-ASCII identifier). It reads code as Python does: a byte-order mark dropped, line
+  ends made `\n` (Python also ends a line at `\r\n` or a lone `\r`), comments and strings blanked but an f-string's
+  replacement fields, continued lines joined, an import after a `;` or a block header's `:` and one separated by a
+  form feed seen; prose in comments and docstrings is not read as a load. Checked on one sample per rule (each fails
+  alone) and on the real scripts; a static guard over plain Python, not a sandbox.
+- `dominant_labels` (PR review): a vertex-group membership of weight 0 no longer labels a vertex (a vertex whose every
+  membership has weight 0 gets '', as one in no group), so neither the head export's skin subset nor the mouth
+  pocket's lip test counts a group that moves nothing; both copies it replaced labelled it. No output changes: the
+  body generator writes no membership of weight 0, and the face correction profile writes one only where it raises
+  the jaw or head weight of the same vertex above 0. Checked in Blender 5.0.1: the labels of 2530 meshes (7,114,287
+  vertices) in 276 `.blend` files equal the old helper's. `head_export.py`'s docstring now says that importing it
+  puts the character engine's folder on `sys.path`. Regression test: `dominant_labels_is_shared` in
+  `tests/blender/face_corrections.py`.
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 

@@ -20,6 +20,7 @@ const TESTS = [
   'measure_lid_follow_is_signed',
   'axis_for_reads_the_rest_pose',
   'head_export_counts_driven_lids_as_eye_driven',
+  'dominant_labels_is_shared',
   'lid_follow_rule_is_data_on_the_rig',
   'sweep_poses_carry_the_lid_follow',
   'lid_lining_clears_the_eye_over_the_sweep',

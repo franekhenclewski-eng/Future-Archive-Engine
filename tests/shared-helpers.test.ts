@@ -80,13 +80,25 @@ describe('shared helpers', () => {
     expect(where(ts, new RegExp(`${DEF}lumaPlane\\b`))).toEqual(['engines/qc/temporal.ts']);
     expect(where(ts, new RegExp(`${DEF}frameToWorld\\b`))).toEqual(['engines/character-detail/hair/collision.ts']);
     expect(where(ts, new RegExp(`${DEF}faceNormals\\s*(?:=\\s*)?\\(X: ArrayLike<number>, tris: Int32Array, unit: boolean\\)`))).toEqual(['engines/deformation/correctives/contact2.ts']);
+    // the fold reference and fold cosine of skin-contact 2.x and 4.x: contact 4's cosOf delegates to contact 2's faceCos
+    expect(where(ts, new RegExp(`${DEF}expectedFaceNormals\\s*(?:=\\s*)?\\(bindNormals: ArrayLike<number>, tris: Int32Array, rotations: ArrayLike<number>\\)`))).toEqual([
+      'engines/deformation/correctives/contact2.ts',
+    ]);
+    expect(where(ts, new RegExp(`${DEF}faceCos\\s*(?:=\\s*)?\\(P: ArrayLike<number>, tris: Int32Array, expected: ArrayLike<number>, t: number\\)`))).toEqual([
+      'engines/deformation/correctives/contact2.ts',
+    ]);
+    expect(where(ts, /nx \* expected\[t \* 3\] \+ ny \* expected\[t \* 3 \+ 1\] \+ nz \* expected\[t \* 3 \+ 2\]|expected\[t \* 3\] = ex \/ l/)).toEqual([
+      'engines/deformation/correctives/contact2.ts',
+    ]);
     for (const [f, re] of [
       ['engines/qc/shot-qc.ts', new RegExp(`${DEF}luma\\b`)],
       ['engines/character-detail/secondary.ts', new RegExp(`${DEF}toWorld\\b`)],
-      ['engines/deformation/correctives/contact4.ts', new RegExp(`${DEF}faceNormals\\b`)],
+      ['engines/deformation/correctives/contact4.ts', new RegExp(`${DEF}(faceNormals|faceCos|expectedFaceNormals)\\b`)],
     ] as const)
       expect(re.test(ts.find(([p]) => p.split(path.sep).join('/') === f)![1]), f).toBe(false);
     // world-space bounds of posed meshes (staging.py), used by the visual benchmark and the storyboard frames
     expect(where(py, /def (bounds|character_bounds)\(meshes\)/)).toEqual(['engines/character/generation/blender/staging.py']);
+    // per-vertex skin labels (vertex_labels.py), used by appearance_gen.py (character) and head_export.py (character-detail)
+    expect(where(py, /def dominant_labels\(/)).toEqual(['engines/character/generation/blender/vertex_labels.py']);
   });
 });

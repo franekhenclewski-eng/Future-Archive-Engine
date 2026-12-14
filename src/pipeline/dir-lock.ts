@@ -14,9 +14,11 @@
  * lock again and removes it only if it still carries that token. Nothing else removes a lock while that marker exists,
  * and nobody creates one while the file is there, so a waiter whose view is out of date never removes a live run's lock
  * and no lock is ever put back. A breaker that ended inside those few lines is itself taken over the same way. Where a
- * lock or marker is created exclusively (no hard links) its creator writes it straight after creating it: one that can
- * be read but is still not JSON HALF_WRITTEN_MS after it last changed counts as left by a creator that ended in between,
- * and is taken over the same way, by its inode. That assumes no creator stops for so long between the two steps and the
+ * lock or marker is created exclusively (no hard links) its creator writes it straight after creating it, and removes it
+ * again if that write or syncing it fails (while its descriptor still pins the file: the same inode) or, where the file
+ * cannot be synced, if closing it fails (if the file there still holds its token). One that can be read but is still
+ * not JSON HALF_WRITTEN_MS after it last changed counts as left by a creator that ended in between, and is taken over
+ * the same way, by its inode. That assumes no creator stops for so long between the two steps and the
  * clocks of hosts sharing the directory agree within that time; a lock that cannot be read is always waited for. A run
  * that holds the lock removes the files of ended processes it finds beside it. A worker thread terminated while it holds
  * the lock keeps it until its process ends.
@@ -45,6 +47,8 @@ export interface DirLockOwner {
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** link(2) errors of a file system without hard links */
 const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
+/** fsync(2) errors for a file that cannot be synced (EROFS, EINVAL: one that does not support synchronization; POSIX codes) */
+const NO_SYNC = new Set(['EINVAL', 'EROFS', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
 
 /** how long a lock or marker may stay unwritten after its exclusive creation before its creator counts as ended */
 const HALF_WRITTEN_MS = 30_000;
@@ -171,16 +175,66 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
     const code = (e as NodeJS.ErrnoException).code ?? '';
     if (code === 'EEXIST') return false;
     if (!NO_HARD_LINKS.has(code)) throw e;
+    // no hard links here: create it exclusively, then write it (one whose creator ended in between is taken over, see
+    // halfWritten; one this run fails to write it removes again, while it is still the file it created)
+    let fd: number;
     try {
-      // no hard links here: create it exclusively, then write it (one left unwritten is taken over, see halfWritten)
-      fs.writeFileSync(target, text, { flag: 'wx' });
-      return true;
+      fd = fs.openSync(target, 'wx');
     } catch (e2) {
       if ((e2 as NodeJS.ErrnoException).code === 'EEXIST') return false;
       throw e2;
     }
+    let synced = true;
+    try {
+      // synced too, so a write the file system only reports later fails here, while the open file still pins its inode
+      fs.writeFileSync(fd, text);
+      try {
+        fs.fsyncSync(fd);
+      } catch (e4) {
+        // a file system (or file) that cannot sync: the lock is created as it was before it was synced here, and its
+        // close is where a write reported late shows
+        if (!NO_SYNC.has((e4 as NodeJS.ErrnoException).code ?? '')) throw e4;
+        synced = false;
+      }
+    } catch (e3) {
+      // (where fstat fails too, the part written is left, and taken over as half-written once it has stayed so)
+      try {
+        const [mine, now] = [fs.fstatSync(fd), fs.lstatSync(target)];
+        if (mine.dev === now.dev && mine.ino === now.ino) fs.unlinkSync(target);
+      } catch {
+        // gone already
+      }
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // failing already, with the write's error
+      }
+      throw e3;
+    }
+    try {
+      fs.closeSync(fd);
+    } catch (e5) {
+      // written and synced, so the lock stands (and the descriptor is released whatever close reports); unsynced, the
+      // close may be reporting the write, which fails like one. The closed descriptor no longer pins the inode, whose
+      // number may then be given to another file, so the file there is removed only if it holds this run's token (which
+      // only this run writes, so a copy cut short is still this run's). One that cannot be read is left: it is waited
+      // for like any unreadable lock, until it can be read again
+      if (synced) return true;
+      try {
+        if (fs.readFileSync(target, 'utf8').includes(owner.token)) fs.unlinkSync(target);
+      } catch {
+        // gone already, or unreadable
+      }
+      throw e5;
+    }
+    return true;
   } finally {
-    fs.rmSync(aside, { force: true });
+    // a copy this cannot remove is swept once this process has ended; a lock created here is still reported created
+    try {
+      fs.rmSync(aside, { force: true });
+    } catch {
+      // swept later
+    }
   }
 }
 

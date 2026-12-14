@@ -302,14 +302,16 @@ describe('directory lock', () => {
     vi.spyOn(fs, 'linkSync').mockImplementation(() => {
       throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
     });
-    const writeFileSync = fs.writeFileSync;
-    vi.spyOn(fs, 'writeFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, data: string, opts?: fs.WriteFileOptions) => {
-      if (path.basename(String(file)).startsWith(`${DIR_LOCK_FILE}.break-`) && (opts as { flag?: string } | undefined)?.flag === 'wx') {
-        writeFileSync(file, '', opts);
+    // (it ends inside the exclusive creation, before it can write or remove the file)
+    const openSync = fs.openSync;
+    vi.spyOn(fs, 'openSync').mockImplementation(((file: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode) => {
+      const fd = openSync(file, flags, mode);
+      if (path.basename(String(file)).startsWith(`${DIR_LOCK_FILE}.break-`) && flags === 'wx') {
+        fs.closeSync(fd);
         throw new Error('ended');
       }
-      return writeFileSync(file, data, opts);
-    }) as typeof fs.writeFileSync);
+      return fd;
+    }) as typeof fs.openSync);
     await expect(withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 1000 })).rejects.toThrow('ended');
     vi.restoreAllMocks();
     const markers = fs.readdirSync(dir).filter((f) => f.startsWith(`${DIR_LOCK_FILE}.break-`));
@@ -332,6 +334,195 @@ describe('directory lock', () => {
     }) as typeof fs.writeFileSync);
     await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('no space left on device');
     expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it('removes the lock it created exclusively when writing it fails (no hard links), but not a file put in its place', async () => {
+    // no hard links: the lock is created exclusively, then written through its file descriptor, which runs out of space
+    // part-way (after `meanwhile`, if given)
+    const failingWrite = (meanwhile?: () => void) => {
+      vi.spyOn(fs, 'linkSync').mockImplementation(() => {
+        throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+      });
+      const writeFileSync = fs.writeFileSync;
+      vi.spyOn(fs, 'writeFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, data: string, opts?: fs.WriteFileOptions) => {
+        if (typeof file !== 'number') return writeFileSync(file, data, opts);
+        writeFileSync(file, data.slice(0, 5));
+        meanwhile?.();
+        throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+      }) as typeof fs.writeFileSync);
+    };
+    const dir = tmp();
+    failingWrite();
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('no space left on device');
+    // nothing left behind: the next run starts at once rather than waiting for the unwritten file to age
+    expect(fs.readdirSync(dir)).toEqual([]);
+    vi.restoreAllMocks();
+    expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 100 })).toBe('ran');
+    // the file at the lock's path is no longer the one this run created (another run has put its own lock there): left
+    const live = owner();
+    failingWrite(() => {
+      fs.unlinkSync(lockFile(dir));
+      lockWith(dir, live);
+    });
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('no space left on device');
+    vi.restoreAllMocks();
+    expect(tokenIn(lockFile(dir))).toBe(live.token);
+  });
+
+  it('neither holds nor reports as failed a lock whose write only fails at sync or close (no hard links)', async () => {
+    // no hard links: the lock is created exclusively and written through its file descriptor; `syncError` makes syncing it
+    // fail with that code, and closing it fails (unless `closeFails` is false), after really closing it and running
+    // `afterClose`; `fstatFails` makes fstat of it fail; `sameInode` makes lstat of the lock path report the inode it
+    // was created with (as a file system that gives a freed inode number straight to the next file does); `closes.twice`
+    // counts closes of a lock descriptor already closed (its number not reused meanwhile)
+    const failingFinish = (dir: string, opts: { syncError?: string; closeFails?: boolean; afterClose?: () => void; fstatFails?: boolean; sameInode?: boolean } = {}) => {
+      const { syncError, closeFails = true, afterClose, fstatFails = false, sameInode = false } = opts;
+      vi.spyOn(fs, 'linkSync').mockImplementation(() => {
+        throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+      });
+      const [openSync, fsyncSync, closeSync, fstatSync, lstatSync] = [fs.openSync, fs.fsyncSync, fs.closeSync, fs.fstatSync, fs.lstatSync];
+      const [lockFds, closedLockFds] = [new Set<number>(), new Set<number>()];
+      let created: fs.Stats | undefined;
+      vi.spyOn(fs, 'openSync').mockImplementation((file: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode | null) => {
+        const fd = openSync(file, flags, mode);
+        closedLockFds.delete(fd);
+        // the lock's own exclusive creation, not a file another run writes in its place
+        if (file === lockFile(dir) && flags === 'wx') {
+          lockFds.add(fd);
+          created = fstatSync(fd);
+        }
+        return fd;
+      });
+      if (sameInode)
+        vi.spyOn(fs, 'lstatSync').mockImplementation(((file: fs.PathLike, o?: fs.StatSyncOptions) => (file === lockFile(dir) && created ? created : lstatSync(file, o))) as typeof fs.lstatSync);
+      vi.spyOn(fs, 'fstatSync').mockImplementation(((fd: number, o?: fs.StatSyncOptions) => {
+        if (fstatFails && lockFds.has(fd)) throw Object.assign(new Error('input/output error'), { code: 'EIO' });
+        return fstatSync(fd, o);
+      }) as typeof fs.fstatSync);
+      vi.spyOn(fs, 'fsyncSync').mockImplementation((fd: number) => {
+        fsyncSync(fd);
+        if (syncError && lockFds.has(fd)) throw Object.assign(new Error(`fsync failed: ${syncError}`), { code: syncError });
+      });
+      const closes = { n: 0, twice: 0 };
+      vi.spyOn(fs, 'closeSync').mockImplementation((fd: number) => {
+        if (closedLockFds.has(fd)) closes.twice++;
+        closeSync(fd);
+        // a closed descriptor's number may be reused for another file
+        if (!lockFds.delete(fd)) return;
+        closedLockFds.add(fd);
+        closes.n++;
+        afterClose?.();
+        if (!closeFails) return;
+        throw Object.assign(new Error('input/output error'), { code: 'EIO' });
+      });
+      return closes;
+    };
+    // written and synced, then closing it fails: the lock stands, the run runs, and the lock is released after it
+    let dir = tmp();
+    let closes = failingFinish(dir);
+    expect(await withDirLock(dir, async () => (fs.existsSync(lockFile(dir)) ? 'ran holding it' : 'ran unheld'))).toBe('ran holding it');
+    vi.restoreAllMocks();
+    expect([closes.n, closes.twice]).toEqual([1, 0]);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    // syncing it fails (a write the file system reports late): it fails like the write, with that error rather than the
+    // close's, closed once (a second close could close another file given the same number), and nothing is left held by
+    // this live process
+    dir = tmp();
+    closes = failingFinish(dir, { syncError: 'ENOSPC' });
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('fsync failed: ENOSPC');
+    vi.restoreAllMocks();
+    expect([closes.n, closes.twice]).toEqual([1, 0]);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 100 })).toBe('ran');
+    // a file system that cannot sync (fsync(2) reports EINVAL or EROFS for a file that does not support it): the lock is
+    // created, held while the run runs and released after it, as it was before the lock was synced
+    for (const code of ['EINVAL', 'EROFS']) {
+      dir = tmp();
+      closes = failingFinish(dir, { syncError: code, closeFails: false });
+      expect(await withDirLock(dir, async () => (fs.existsSync(lockFile(dir)) ? 'ran holding it' : 'ran unheld'))).toBe('ran holding it');
+      vi.restoreAllMocks();
+      expect([closes.n, closes.twice]).toEqual([1, 0]);
+      expect(fs.readdirSync(dir)).toEqual([]);
+    }
+    // ... where closing it is then the only report of a write that failed: it fails like the write, and nothing is left
+    // held by this live process
+    dir = tmp();
+    closes = failingFinish(dir, { syncError: 'EINVAL' });
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('input/output error');
+    vi.restoreAllMocks();
+    expect([closes.n, closes.twice]).toEqual([1, 0]);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 100 })).toBe('ran');
+    // ... but a lock another run has put in its place by then (its inode number may be the one just freed) is left
+    const live = owner();
+    dir = tmp();
+    closes = failingFinish(dir, {
+      syncError: 'EINVAL',
+      sameInode: true,
+      afterClose: () => {
+        fs.unlinkSync(lockFile(dir));
+        lockWith(dir, live);
+      },
+    });
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('input/output error');
+    vi.restoreAllMocks();
+    expect([closes.n, closes.twice]).toEqual([1, 0]);
+    expect(tokenIn(lockFile(dir))).toBe(live.token);
+    // ... and so is one another run has created but not yet written (it cannot be told from this run's by its inode)
+    dir = tmp();
+    closes = failingFinish(dir, {
+      syncError: 'EINVAL',
+      sameInode: true,
+      afterClose: () => {
+        fs.unlinkSync(lockFile(dir));
+        fs.writeFileSync(lockFile(dir), '');
+      },
+    });
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('input/output error');
+    vi.restoreAllMocks();
+    expect([closes.n, closes.twice]).toEqual([1, 0]);
+    expect(fs.readFileSync(lockFile(dir), 'utf8')).toBe('');
+    // this run's own lock cut short (the write the close reports) still holds its token, so it is removed
+    dir = tmp();
+    closes = failingFinish(dir, {
+      syncError: 'EINVAL',
+      afterClose: () => {
+        const text = fs.readFileSync(lockFile(dir), 'utf8');
+        fs.writeFileSync(lockFile(dir), text.slice(0, -1));
+      },
+    });
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('input/output error');
+    vi.restoreAllMocks();
+    expect([closes.n, closes.twice]).toEqual([1, 0]);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 100 })).toBe('ran');
+    // the lock is told by its token, not by an fstat of its descriptor: one that fails changes nothing
+    dir = tmp();
+    closes = failingFinish(dir, { syncError: 'EINVAL', fstatFails: true });
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('input/output error');
+    vi.restoreAllMocks();
+    expect([closes.n, closes.twice]).toEqual([1, 0]);
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it('still runs, and releases, a lock it created when removing the copy it linked from fails', async () => {
+    const dir = tmp();
+    const rmSync = fs.rmSync;
+    let failed = '';
+    vi.spyOn(fs, 'rmSync').mockImplementation((file: fs.PathLike, opts?: fs.RmOptions) => {
+      const name = path.basename(String(file));
+      if (!failed && name.startsWith(`${DIR_LOCK_FILE}.`) && !name.includes('.break-')) {
+        failed = String(file);
+        throw Object.assign(new Error('resource busy or locked'), { code: 'EBUSY' });
+      }
+      return rmSync(file, opts);
+    });
+    expect(await withDirLock(dir, async () => (fs.existsSync(lockFile(dir)) ? 'ran holding it' : 'ran unheld'))).toBe('ran holding it');
+    vi.restoreAllMocks();
+    expect(failed).not.toBe('');
+    // the lock is released; the copy left behind belongs to this live process until it has ended
+    expect(fs.existsSync(lockFile(dir))).toBe(false);
+    expect(fs.readdirSync(dir)).toEqual([path.basename(failed)]);
   });
 
   it('keeps runs in separate processes apart', async () => {
