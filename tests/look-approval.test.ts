@@ -76,6 +76,22 @@ describe('cast appearance (D7) and look approval (D8)', () => {
     expect(issues[0]).toMatch(/approved .*do not draw/);
   });
 
+  it('wear is part of the key: an approval of the clean look does not count once wear is raised (wear is drawn)', () => {
+    const character = JSON.parse(fs.readFileSync(BODY, 'utf8'));
+    const clean = lookApprovalKey(character, LOOK as never);
+    // the key of a clean look is the one it had before wear was in the key: no wear and wear 0 are the same look
+    expect(clean).toBe('33c3c2a548549218');
+    expect(lookApprovalKey(character, { ...LOOK, wear: 0 } as never)).toBe(clean);
+    const worn = lookApprovalKey(character, { ...LOOK, wear: 0.5 } as never);
+    expect(worn).not.toBe(clean);
+    expect(lookApprovalKey(character, { ...LOOK, wear: 1 } as never)).not.toBe(worn);
+    const { spec, file } = withAppearance(load('testbed-generated-body'), { ...LOOK, wear: 0.5 });
+    const issues = castAppearanceIssues(spec, PROTECTED_PRODUCTIONS, approval(file, clean));
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatch(/look not approved .*other inputs or versions/);
+    expect(issues[0]).toContain(worn);
+  });
+
   it('the key is stable for unchanged inputs', () => {
     const spec = JSON.parse(fs.readFileSync(BODY, 'utf8'));
     expect(lookApprovalKey(spec, LOOK as never)).toBe(lookApprovalKey(spec, { ...LOOK } as never));

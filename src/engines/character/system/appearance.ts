@@ -71,8 +71,11 @@ const item = (
   source: MH,
 });
 
-/** Roughness values are estimates for the look of each fabric (the mhmat files carry a Phong shininess, not a PBR value). */
-export const APPEARANCE_CATALOG: CatalogItem[] = [
+/**
+ * Roughness values are estimates for the look of each fabric (the mhmat files carry a Phong shininess, not a PBR value).
+ * Deep-frozen: `catalogItem` hands out these objects themselves, so a caller cannot change the catalogue in place.
+ */
+export const APPEARANCE_CATALOG: CatalogItem[] = deepFreeze([
   item('female_sportsuit01', 'garment', 'base', 'clothes', 'female_sportsuit01', { normal: true, roughness: 0.6, covers: ['torso', 'arms', 'legs'] }),
   item('female_casualsuit01', 'garment', 'mid', 'clothes', 'female_casualsuit01', { normal: true, covers: ['torso', 'arms', 'legs'] }),
   item('female_elegantsuit01', 'garment', 'mid', 'clothes', 'female_elegantsuit01', { normal: true, roughness: 0.7, covers: ['torso', 'arms', 'legs'] }),
@@ -91,7 +94,7 @@ export const APPEARANCE_CATALOG: CatalogItem[] = [
   item('afro01', 'hair', 'base', 'hair', 'afro01', { alpha: true, roughness: 0.55, covers: ['scalp'], tex: 'afro' }),
   item('long01', 'hair', 'base', 'hair', 'long01', { alpha: true, roughness: 0.45, covers: ['scalp'] }),
   item('braid01', 'hair', 'base', 'hair', 'braid01', { alpha: true, roughness: 0.45, covers: ['scalp'] }),
-];
+]);
 
 export const SKINS: Record<string, { diffuse: string; licence: 'CC0-1.0' }> = {
   young_caucasian_male: { diffuse: 'skins/young_caucasian_male/young_lightskinned_male_diffuse.png', licence: 'CC0-1.0' },
@@ -598,7 +601,9 @@ export function appearanceRequest(spec: AppearanceSpec, body: BodyRef): Appearan
     schema: APPEARANCE_SCHEMA,
     version: APPEARANCE_VERSION,
     id: spec.id,
-    body,
+    // every object and array in the request is its own, never the caller's, the catalogue's or a preset's: editing one
+    // request changes no other request (nor its hash), no spec and no table. Structural copies: the hash is as before.
+    body: structuredClone(body),
     items: items.map((c, i) => ({
       id: c.id,
       kind: c.kind,
@@ -606,9 +611,9 @@ export function appearanceRequest(spec: AppearanceSpec, body: BodyRef): Appearan
       order: i,
       zDepth: c.zDepth,
       mhclo: c.mhclo,
-      material: c.material,
+      material: structuredClone(c.material),
       clearance: LAYER_CLEARANCE[c.kind === 'hair' ? 'hair' : c.layer].value,
-      covers: c.covers,
+      covers: [...c.covers],
       surface: surfaceAssignment(c.kind === 'hair' ? 'hair' : c.kind, { itemId: c.id, textured: true }),
       ...(c.kind === 'hair' && spec.colours?.hair
         ? { tint: { method: 'luminance' as const, colours: [spec.colours.hair.toLowerCase()] } }
@@ -632,7 +637,7 @@ export function appearanceRequest(spec: AppearanceSpec, body: BodyRef): Appearan
     ...(spec.eyes ? { eyes: spec.eyes } : {}),
     irisStudy: spec.irisStudy ?? false,
     sockets: structuredClone(SOCKETS),
-    poses: spec.poses ?? [...APPEARANCE_POSES],
+    poses: [...(spec.poses ?? APPEARANCE_POSES)],
     weightTransfer: spec.weightTransfer ?? 'surface',
     pokeTolerance: APPEARANCE_TOLERANCE.pokeTolerance,
     coverLateral: APPEARANCE_TOLERANCE.coverLateral,
@@ -655,7 +660,7 @@ export function appearanceRequest(spec: AppearanceSpec, body: BodyRef): Appearan
             id: e.id,
             shape: e.shape,
             ...(e.socket ? { socket: e.socket } : {}),
-            ...(e.size ? { size: e.size } : {}),
+            ...(e.size ? { size: [...e.size] as [number, number, number] } : {}),
             surface: surfaceAssignment('equipment', { textured: false, preset: e.preset ?? EQUIPMENT_DEFAULT_PRESET }),
             ...(e.shape === 'helmet' ? { visor: surfaceAssignment('equipment', { textured: false, preset: e.visorPreset ?? VISOR_DEFAULT_PRESET }) } : {}),
           })),

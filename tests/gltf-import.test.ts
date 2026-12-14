@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { gltfAccepted, parseGlb, readGltf } from '../src/engines/character/system/gltf-import.js';
 
 /** A one-triangle glTF; `patch` edits the JSON before it is packed. */
@@ -122,6 +125,74 @@ describe('glTF reader', () => {
     expect(errors(readGltf('a.gltf', new TextEncoder().encode('{"asset":{"version":"1.0"}}')))).toEqual([expect.stringMatching(/only 2.x/)]);
     expect(errors(readGltf('a.gltf', new TextEncoder().encode('{nope')))).toEqual([expect.stringMatching(/does not parse/)]);
   });
+
+  // Part V carryover #8: a value of the wrong JSON type was coerced with String() (a number or null became a file name,
+  // an object without a callable toString threw TypeError) and a null array member was dereferenced (TypeError)
+  const NO_STRING = { toString: 1, valueOf: 1 };
+  const WRONG_TYPE: Array<[string, (d: Record<string, any>) => void, RegExp]> = [
+    ['buffer uri 42', (d) => (d.buffers[0].uri = 42), /^buffer 0: uri is number, not a string$/],
+    ['buffer uri null', (d) => (d.buffers[0].uri = null), /^buffer 0: uri is null, not a string$/],
+    ['buffer uri []', (d) => (d.buffers[0].uri = []), /^buffer 0: uri is array, not a string$/],
+    ['buffer uri ["x.bin"]', (d) => (d.buffers[0].uri = ['x.bin']), /^buffer 0: uri is array, not a string$/],
+    ['buffer uri {}', (d) => (d.buffers[0].uri = {}), /^buffer 0: uri is object, not a string$/],
+    ['buffer uri {toString: 1}', (d) => (d.buffers[0].uri = { toString: 1 }), /^buffer 0: uri is object, not a string$/],
+    ['buffer uri {toString: 1, valueOf: 1}', (d) => (d.buffers[0].uri = NO_STRING), /^buffer 0: uri is object, not a string$/],
+    ['buffer byteLength {toString: 1, valueOf: 1}', (d) => (d.buffers[0].byteLength = NO_STRING), /^buffer 0: invalid byteLength$/],
+    ['image uri 7', (d) => (d.images = [{ uri: 7 }]), /^image 0: uri is number, not a string$/],
+    ['image uri null', (d) => (d.images = [{ uri: null }]), /^image 0: uri is null, not a string$/],
+    ['image uri {toString: 1, valueOf: 1}', (d) => (d.images = [{ uri: NO_STRING }]), /^image 0: uri is object, not a string$/],
+    ['buffers[0] null', (d) => (d.buffers[0] = null), /^buffer 0 is null, not a JSON object$/],
+    ['images[0] null', (d) => (d.images = [null]), /^image 0 is null, not a JSON object$/],
+    ['bufferViews[0] null', (d) => (d.bufferViews[0] = null), /^bufferView 0 is null, not a JSON object$/],
+    ['accessors[0] null', (d) => (d.accessors[0] = null), /^accessor 0 is null, not a JSON object$/],
+    ['meshes[0] null', (d) => (d.meshes[0] = null), /^mesh 0 is null, not a JSON object$/],
+    ['meshes[0].primitives[0] null', (d) => (d.meshes[0].primitives[0] = null), /^mesh tri: primitive 0 is null, not a JSON object$/],
+    ['meshes[0].primitives[0] a string', (d) => (d.meshes[0].primitives[0] = 'p'), /^mesh tri: primitive 0 is string, not a JSON object$/],
+    ['materials[0] null', (d) => (d.materials[0] = null), /^material 0 is null, not a JSON object$/],
+    ['nodes[0] null', (d) => (d.nodes = [null]), /^node 0 is null, not a JSON object$/],
+    ['skins[0] null', (d) => (d.skins = [null]), /^skin 0 is null, not a JSON object$/],
+    ['extensionsUsed [{toString: 1, valueOf: 1}]', (d) => (d.extensionsUsed = [NO_STRING]), /^extensionsUsed 0 is object, not a string$/],
+    ['extensionsUsed [42]', (d) => (d.extensionsUsed = [42]), /^extensionsUsed 0 is number, not a string$/],
+    ['extensionsRequired [null]', (d) => (d.extensionsRequired = [null]), /^extensionsRequired 0 is null, not a string$/],
+    ['asset.generator {toString: 1, valueOf: 1}', (d) => (d.asset.generator = NO_STRING), /^asset\.generator is object, not a string$/],
+  ];
+  it.each(WRONG_TYPE)('refuses a value of the wrong JSON type with a finding, neither coercing nor throwing: %s', (_name, patch, message) => {
+    const { j } = doc((d) => {
+      d.buffers[0].uri = 'tri.bin';
+      patch(d);
+    });
+    let r: ReturnType<typeof readGltf> | undefined;
+    expect(() => (r = readGltf('a.gltf', new TextEncoder().encode(JSON.stringify(j))))).not.toThrow();
+    expect(gltfAccepted(r!)).toBe(false);
+    expect(errors(r!)).toContainEqual(expect.stringMatching(message));
+    // nothing coerced into a file name or an extension name ("42", "null", "x.bin", "[object Object]")
+    expect((r!.summary?.externalFiles ?? []).filter((f) => f !== 'tri.bin')).toEqual([]);
+    expect(r!.summary?.extensionsUsed ?? []).toEqual([]);
+    expect(r!.summary?.extensionsRequired ?? []).toEqual([]);
+  });
+
+  it('the character gltf command reports a malformed asset as findings, never a stack trace (Part V carryover #8)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-gltf-'));
+    const tsx = path.join(import.meta.dirname, '..', 'node_modules', '.bin', 'tsx');
+    const run = (patch: (d: Record<string, any>) => void) => {
+      const file = path.join(dir, 'a.gltf');
+      fs.writeFileSync(file, JSON.stringify(doc(patch).j));
+      const p = spawnSync(tsx, ['src/cli/character.ts', 'gltf', file], { encoding: 'utf8', env: { ...process.env, NODE_NO_WARNINGS: '1' } });
+      expect(p.stderr).not.toMatch(/TypeError|\n\s+at /);
+      expect(p.status).toBe(1);
+      const out = JSON.parse(p.stdout) as { accepted: boolean; findings: Array<{ severity: string; message: string }> };
+      expect(out.accepted).toBe(false);
+      return out.findings.filter((f) => f.severity === 'error').map((f) => f.message);
+    };
+    try {
+      // read and refused by the reader itself
+      expect(run((d) => (d.buffers[0].uri = NO_STRING))).toEqual(['buffer 0: uri is object, not a string']);
+      // an index that is an object still makes the reader throw (it is used as a key); the command reports that too
+      expect(run((d) => (d.bufferViews[0].buffer = NO_STRING))).toEqual([expect.stringMatching(/^the reader failed on this asset: Cannot convert object to primitive value/)]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   const DRESSED = 'output/_characters/e2e-03-senior-petite/b0e876ea4ca48ce1/appearance/e2e-03-90db90720136ba34/dressed.glb';
   it.skipIf(!fs.existsSync(DRESSED))('reads a dressed character the appearance stage exported', () => {

@@ -23,7 +23,7 @@
  */
 import { isPlainFileName, type ImportFinding } from './asset-import.js';
 
-export const GLTF_READER_VERSION = '1.0.0';
+export const GLTF_READER_VERSION = '1.0.1';
 
 /** Extensions both renderers honour (Three.js GLTFLoader natively; Blender's importer to the Principled BSDF). */
 export const GLTF_SUPPORTED_EXTENSIONS = [
@@ -145,6 +145,11 @@ function uriKind(uri: string): 'data' | 'file' | 'refused' | 'malformed' {
 const uriRefusal = (k: ReturnType<typeof uriKind>): string | null =>
   k === 'refused' ? "leaves the asset's directory or is remote (not followed)" : k === 'malformed' ? 'has a malformed percent-escape (not followed)' : null;
 
+/** A JSON object (not null, not an array): what every member of a glTF array of objects must be. */
+const isObject = (v: unknown): v is Record<string, Json> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** The JSON type of a value, for a finding: the value itself is never converted (an object may not convert). */
+const jsonType = (v: unknown): string => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+
 /** Read a glTF asset: `bytes` is a GLB, or the UTF-8 text of a .gltf. */
 export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
   const isGlb = bytes.length >= 4 && bytes[0] === 0x67 && bytes[1] === 0x6c && bytes[2] === 0x54 && bytes[3] === 0x46;
@@ -181,11 +186,25 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
     add('error', `glTF ${j.asset.version}: only 2.x is read`);
     return { findings };
   }
+  if (j.asset.generator !== undefined && typeof j.asset.generator !== 'string') add('error', `asset.generator is ${jsonType(j.asset.generator)}, not a string`);
   const arr = (k: string): Json[] => (Array.isArray(j[k]) ? j[k] : []);
+  // members are checked, never coerced: a member of the wrong type is an error finding and is skipped (its index kept)
+  const objects = (k: string, label: string): Array<Record<string, Json> | undefined> =>
+    arr(k).map((v, i) => {
+      if (isObject(v)) return v;
+      add('error', `${label} ${i} is ${jsonType(v)}, not a JSON object`);
+      return undefined;
+    });
+  const strings = (k: string): string[] =>
+    arr(k).flatMap((v, i) => {
+      if (typeof v === 'string') return [v];
+      add('error', `${k} ${i} is ${jsonType(v)}, not a string`);
+      return [];
+    });
 
   // extensions
-  const used: string[] = Array.isArray(j.extensionsUsed) ? j.extensionsUsed.map(String) : [];
-  const required: string[] = Array.isArray(j.extensionsRequired) ? j.extensionsRequired.map(String) : [];
+  const used = strings('extensionsUsed');
+  const required = strings('extensionsRequired');
   const supported = new Set<string>(GLTF_SUPPORTED_EXTENSIONS);
   for (const e of required) if (!supported.has(e)) add('error', `required extension ${e} is not supported by both renderers${GLTF_PARTIAL_EXTENSIONS[e] ? ` (${GLTF_PARTIAL_EXTENSIONS[e]})` : ''}`);
   for (const e of used) {
@@ -196,42 +215,51 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
   // buffers and URIs
   const externalFiles: string[] = [];
   const bufferLen: number[] = [];
-  arr('buffers').forEach((b, i) => {
-    const len = Number(b.byteLength);
+  objects('buffers', 'buffer').forEach((b, i) => {
+    if (!b) return; // no length: a buffer view on it is refused as on a missing buffer
+    const len = typeof b.byteLength === 'number' ? b.byteLength : NaN;
     if (!Number.isInteger(len) || len < 0) add('error', `buffer ${i}: invalid byteLength`);
     if (b.uri === undefined) {
       if (!isGlb || i !== 0) add('error', `buffer ${i}: no uri and not the GLB's BIN chunk`);
       else if (!bin || bin.length < len) add('error', `buffer 0: byteLength ${len} exceeds the BIN chunk (${bin?.length ?? 0})`);
-    } else {
-      const k = uriKind(String(b.uri));
+    } else if (typeof b.uri !== 'string') add('error', `buffer ${i}: uri is ${jsonType(b.uri)}, not a string`);
+    else {
+      const k = uriKind(b.uri);
       const no = uriRefusal(k);
-      if (no) add('error', `buffer ${i}: uri "${String(b.uri).slice(0, 60)}" ${no}`);
-      if (k === 'file') externalFiles.push(decodeURIComponent(String(b.uri)));
+      if (no) add('error', `buffer ${i}: uri "${b.uri.slice(0, 60)}" ${no}`);
+      if (k === 'file') externalFiles.push(decodeURIComponent(b.uri));
     }
-    bufferLen.push(len);
+    bufferLen[i] = len;
   });
-  const images = arr('images').map((im, i) => {
+  const images = objects('images', 'image').flatMap((im, i): GltfSummary['images'] => {
+    if (!im) return [];
     if (im.uri !== undefined) {
-      const k = uriKind(String(im.uri));
+      if (typeof im.uri !== 'string') {
+        add('error', `image ${i}: uri is ${jsonType(im.uri)}, not a string`);
+        return [];
+      }
+      const k = uriKind(im.uri);
       const no = uriRefusal(k);
-      if (no) add('error', `image ${i}: uri "${String(im.uri).slice(0, 60)}" ${no}`);
-      if (k === 'file') externalFiles.push(decodeURIComponent(String(im.uri)));
-      return { name: im.name, mimeType: im.mimeType, source: k === 'data' ? ('data-uri' as const) : ('file' as const) };
+      if (no) add('error', `image ${i}: uri "${im.uri.slice(0, 60)}" ${no}`);
+      if (k === 'file') externalFiles.push(decodeURIComponent(im.uri));
+      return [{ name: im.name, mimeType: im.mimeType, source: k === 'data' ? ('data-uri' as const) : ('file' as const) }];
     }
     if (im.bufferView === undefined) add('error', `image ${i}: neither uri nor bufferView`);
     if (im.mimeType && !/^image\/(png|jpeg|webp|ktx2)$/.test(im.mimeType)) add('warning', `image ${i}: mime type ${im.mimeType} is not read by both renderers`);
-    return { name: im.name, mimeType: im.mimeType, source: 'bufferView' as const };
+    return [{ name: im.name, mimeType: im.mimeType, source: 'bufferView' as const }];
   });
 
   // buffer views and accessors stay inside their buffers
-  const views = arr('bufferViews');
+  const views = objects('bufferViews', 'bufferView');
   views.forEach((v, i) => {
+    if (!v) return;
     const end = (v.byteOffset ?? 0) + v.byteLength;
     if (bufferLen[v.buffer] === undefined) add('error', `bufferView ${i}: buffer ${v.buffer} does not exist`);
     else if (end > bufferLen[v.buffer]!) add('error', `bufferView ${i}: ends at ${end}, past its buffer (${bufferLen[v.buffer]})`);
   });
-  const accessors = arr('accessors');
+  const accessors = objects('accessors', 'accessor');
   accessors.forEach((a, i) => {
+    if (!a) return;
     const size = (COMPONENT_BYTES[a.componentType] ?? 0) * (TYPE_COUNT[a.type] ?? 0);
     if (!size) return add('error', `accessor ${i}: unknown componentType ${a.componentType} or type ${a.type}`);
     if (a.bufferView === undefined) return; // all zeros (or sparse): nothing to read past
@@ -250,8 +278,13 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
   let maxInfluences = 0;
   let lo: [number, number, number] | undefined;
   let hi: [number, number, number] | undefined;
-  for (const m of arr('meshes')) {
-    for (const p of Array.isArray(m.primitives) ? m.primitives : []) {
+  for (const m of objects('meshes', 'mesh')) {
+    if (!m) continue;
+    for (const [pi, p] of (Array.isArray(m.primitives) ? m.primitives : []).entries()) {
+      if (!isObject(p)) {
+        add('error', `mesh ${m.name ?? '?'}: primitive ${pi} is ${jsonType(p)}, not a JSON object`);
+        continue;
+      }
       primitives++;
       const pos = accessors[p.attributes?.POSITION];
       if (!pos) {
@@ -275,10 +308,11 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
   }
   if (!primitives) add('error', 'no mesh primitives');
   if (maxInfluences > 4) add('warning', `${maxInfluences} influences per vertex: Three.js skins with the first 4 only (COMPATIBILITY_MATRIX.md)`);
-  const skins = arr('skins').map((s) => ({ name: s.name, joints: Array.isArray(s.joints) ? s.joints.length : 0 }));
+  const skins = objects('skins', 'skin').flatMap((s) => (s ? [{ name: s.name, joints: Array.isArray(s.joints) ? s.joints.length : 0 }] : []));
 
   // materials
-  const materials: GltfMaterialSummary[] = arr('materials').map((m, i) => {
+  const materials: GltfMaterialSummary[] = objects('materials', 'material').flatMap((m, i) => {
+    if (!m) return [];
     const pbr = m.pbrMetallicRoughness ?? {};
     const features = [
       ...(pbr.baseColorTexture ? ['baseColorTexture'] : []),
@@ -289,7 +323,7 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
       ...Object.keys(m.extensions ?? {}),
     ];
     if (m.occlusionTexture) add('info', `material ${m.name ?? i}: occlusion texture is used by Three.js and ignored by Cycles (it computes occlusion)`);
-    return { name: m.name ?? `material${i}`, alphaMode: m.alphaMode ?? 'OPAQUE', doubleSided: !!m.doubleSided, features };
+    return [{ name: m.name ?? `material${i}`, alphaMode: m.alphaMode ?? 'OPAQUE', doubleSided: !!m.doubleSided, features }];
   });
 
   // scale and axes
@@ -302,7 +336,7 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
     else if (height > 500) units = 'millimetres?';
     if (units !== 'metres') add('warning', `height ${height.toFixed(2)} along +Y: not a plausible size in metres (${units}); node scales are not applied by this check`);
   }
-  const nodesScaled = arr('nodes').some((n) => Array.isArray(n.scale) && n.scale.some((s: number) => Math.abs(s - 1) > 1e-6));
+  const nodesScaled = objects('nodes', 'node').some((n) => n && Array.isArray(n.scale) && n.scale.some((s: number) => Math.abs(s - 1) > 1e-6));
   if (nodesScaled) add('info', 'some nodes carry a scale: the bounds above are in mesh space, before node transforms');
   if (arr('animations').length) add('info', `${arr('animations').length} animation(s): FAE drives characters from its own rig and ignores asset animation`);
   if (arr('cameras').length) add('info', 'cameras in the asset are ignored');
@@ -310,7 +344,7 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
   return {
     summary: {
       container: isGlb ? 'glb' : 'gltf',
-      ...(j.asset.generator ? { generator: String(j.asset.generator) } : {}),
+      ...(typeof j.asset.generator === 'string' && j.asset.generator ? { generator: j.asset.generator } : {}),
       version: j.asset.version,
       meshes: arr('meshes').length,
       primitives,

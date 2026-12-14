@@ -82,7 +82,7 @@ export function principledInputs(p: PbrPreset, textured: boolean): Record<string
   }
   if (p.subsurface) {
     out['Subsurface Weight'] = p.subsurface.weight;
-    out['Subsurface Radius'] = p.subsurface.radiusMm;
+    out['Subsurface Radius'] = [...p.subsurface.radiusMm]; // a copy: the preset's own array stays out of every request
     out['Subsurface Scale'] = 0.001;
   }
   if (p.transmission) out['Transmission Weight'] = p.transmission;

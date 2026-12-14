@@ -132,7 +132,14 @@ else if (cmd === 'generate' && rest[0]) {
   artifacts(rest);
 } else if (cmd === 'gltf' && rest[0]) {
   const bytes = new Uint8Array(fs.readFileSync(rest[0]));
-  const r = characterSystem.gltfImport.readGltf(path.basename(rest[0]), bytes);
+  const file = path.basename(rest[0]);
+  let r: ReturnType<typeof characterSystem.gltfImport.readGltf>;
+  try {
+    r = characterSystem.gltfImport.readGltf(file, bytes);
+  } catch (e) {
+    // a reader exception is a malformed asset, not a crash: reported as an error finding, like any other refusal
+    r = { findings: [{ file, severity: 'error', message: `the reader failed on this asset: ${e instanceof Error ? e.message : String(e)}` }] };
+  }
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   // external buffers and images the reader listed: they must exist next to the asset (fingerprinted with it)
   const external = (r.summary?.externalFiles ?? []).map((f) => {
