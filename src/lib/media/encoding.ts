@@ -38,6 +38,14 @@ export const DELIVERY_VIDEO_ARGS = [
   'tv',
 ];
 /**
+ * The frame rates a film may have (spec.format.fps, whole frames per second; the validator refuses any other). 24 is
+ * the lowest of the common delivery rates (24, 25, 30, 48, 50, 60); 60 is the highest of them that the delivery
+ * encode's H.264 level 4.2 holds at the final size: 1080x1920 is 8160 macroblocks a frame and level 4.2 allows 522,240
+ * a second, 64 frames.
+ */
+export const DELIVERY_FPS = Object.freeze({ min: 24, max: 60 });
+
+/**
  * The filter that turns the composed (BT.601) YUV into the delivery matrix (src/core/delivery.ts); '' for legacy
  * (nothing is added). bt709@1.0.0: limited range in and out, matrix only (sRGB and BT.709 share primaries; the
  * transfer tag stays bt709 as in legacy), with accurate rounding and full chroma interpolation: without them the

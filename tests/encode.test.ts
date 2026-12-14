@@ -3,9 +3,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ffmpeg } from '../src/lib/media/ffmpeg.js';
-import { DELIVERY_VIDEO_ARGS, REVIEW_VIDEO_ARGS } from '../src/lib/media/encoding.js';
+import { DELIVERY_FPS, DELIVERY_VIDEO_ARGS, REVIEW_VIDEO_ARGS } from '../src/lib/media/encoding.js';
+import { QUALITY } from '../src/engines/render/index.js';
 
 describe('delivery encode', () => {
+  it('holds the highest frame rate a film may have at the final size within the H.264 level of the delivery encode', () => {
+    expect(DELIVERY_VIDEO_ARGS[DELIVERY_VIDEO_ARGS.indexOf('-level:v') + 1]).toBe('4.2');
+    // H.264 Table A-1: level 4.2 allows 522,240 macroblocks (16x16) a second
+    const macroblocks = Math.ceil(QUALITY.final.width / 16) * Math.ceil(QUALITY.final.height / 16);
+    expect(macroblocks * DELIVERY_FPS.max).toBeLessThanOrEqual(522_240);
+    expect(DELIVERY_FPS.min).toBeGreaterThan(0);
+    expect(Number.isInteger(DELIVERY_FPS.min) && Number.isInteger(DELIVERY_FPS.max)).toBe(true);
+  });
+
   it('review args differ from delivery only in preset and CRF', () => {
     const diff = DELIVERY_VIDEO_ARGS.map((a, i) => (a === REVIEW_VIDEO_ARGS[i] ? null : `${DELIVERY_VIDEO_ARGS[i - 1]} ${a}→${REVIEW_VIDEO_ARGS[i]}`)).filter(Boolean);
     expect(diff).toEqual(['-preset slow→veryfast', '-crf 22→23']);

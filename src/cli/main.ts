@@ -225,7 +225,7 @@ async function main() {
       const id = positional[0];
       if (!id) throw new Error('usage: estimate <id> [--quality draft|preview|final] [--device cpu|gpu] [--cycles]');
       const spec = loadSpec(id);
-      const { estimateFilm, loadBenchmarks, measuredShots } = await import('../pipeline/estimate.js');
+      const { diskSummary, estimateFilm, loadBenchmarks, measuredShots } = await import('../pipeline/estimate.js');
       const { cyclesEnabled } = await import('../core/config.js');
       const quality = qualityOpt();
       const device = (opt('device') ?? 'cpu') as 'cpu' | 'gpu';
@@ -252,7 +252,7 @@ async function main() {
           .map(([k, v]) => `${k} ${fmt(v)}`)
           .join(', ')})`,
       );
-      console.log(`disk (shot MP4s + Cycles frames): ${(e.diskBytes / 1e6).toFixed(0)} MB`);
+      console.log(`disk (shot MP4s + Cycles frames): ${diskSummary(e)}`);
       for (const a of e.assumptions) console.log(`assumption: ${a}`);
       console.log('render only: audio, captions, compose and QC add about 1–2 min per film at draft (docs/PERFORMANCE.md)');
       return;
@@ -585,18 +585,18 @@ async function main() {
       const sub = positional[0];
       if (sub === 'add') {
         loadSpec(positional[1]);
-        const j = enqueue(positional[1], qualityOpt());
+        const j = await enqueue(positional[1], qualityOpt());
         console.log(`queued ${j.id}: ${j.project} (${j.quality})`);
       } else if (sub === 'list') {
         for (const j of readQueue()) console.log(`${j.id} ${j.project} ${j.quality} ${j.status} attempts=${j.attempts} ${j.result ?? ''}`);
       } else if (sub === 'run') {
-        for (let job = claimNext(); job; job = claimNext()) {
+        for (let job = await claimNext(); job; job = await claimNext()) {
           console.log(`\n=== ${job.id}: ${job.project} (${job.quality}) ===`);
           try {
             const res = await runPipeline(job.project, { quality: job.quality, workers: opt('workers') ? Number(opt('workers')) : undefined });
-            completeJob(job.id, res.status === 'failed' ? 'failed' : 'done', res.status);
+            await completeJob(job.id, res.status === 'failed' ? 'failed' : 'done', res.status);
           } catch (e) {
-            completeJob(job.id, 'failed', (e as Error).message);
+            await completeJob(job.id, 'failed', (e as Error).message);
           }
         }
         console.log('queue empty');

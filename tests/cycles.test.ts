@@ -11,7 +11,7 @@ import { BODY, BODY_SOURCE, measuredBody, reachIssues } from '../src/pipeline/st
 import { MEASUREMENTS_FILE, loadMeasurements, staleMeasurements } from '../src/pipeline/reference-measurements.js';
 import { characters, identityHash } from '../src/engines/character/index.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
-import { estimateFilm, loadBenchmarks, type RenderBenchmarks } from '../src/pipeline/estimate.js';
+import { diskSummary, estimateFilm, loadBenchmarks, type RenderBenchmarks } from '../src/pipeline/estimate.js';
 import { projectDir } from '../src/core/paths.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { clone, loadArchive001 } from './helpers.js';
@@ -265,6 +265,35 @@ describe('render estimate', () => {
     expect(m.shots[2]).toMatchObject({ basis: 'measured (this shot)', seconds: 400 });
     // flag off: everything Three.js
     expect(estimateFilm(spec, { quality: 'draft', cyclesOn: false, bench }).shots.every((s) => s.backend === 'threejs')).toBe(true);
+  });
+
+  it('reports a disk size no measurement backs as unknown, never as 0 MB', () => {
+    const spec = loadTestbed();
+    const threejsDraft = { backend: 'threejs', quality: 'draft', secondsPerFrame: 0.3, buildSeconds: 0, mp4BytesPerSecond: 1_000_000, source: 't' } as const;
+    const cyclesDraft = { backend: 'cycles', quality: 'draft', secondsPerFrame: 5, buildSeconds: 60, characters: 2, pixels: 324 * 576, samples: 8, mp4BytesPerSecond: 200_000, source: 't' } as const;
+    const sized: RenderBenchmarks = {
+      ...bench,
+      costs: [threejsDraft, { backend: 'threejs', quality: 'preview', secondsPerFrame: 0.5, buildSeconds: 0, source: 't' }, { ...cyclesDraft, frameBytes: 200_000 }],
+    };
+    const seconds = (shot: string) => spec.shots.find((s) => s.id === shot)!.duration;
+    // every size measured: the MP4 rate × the shot's length, plus the PNG frames of a Cycles shot
+    const draft = estimateFilm(spec, { quality: 'draft', cyclesOn: true, bench: sized });
+    const expected = draft.shots.map((s) => (s.backend === 'cycles' ? 200_000 * seconds(s.shot) + 200_000 * s.frames : 1_000_000 * seconds(s.shot)));
+    expect(draft.shots.map((s) => s.diskBytes)).toEqual(expected);
+    expect(draft.diskBytes).toBe(expected.reduce((a, b) => a + b, 0));
+    expect(diskSummary(draft)).toBe(`${(draft.diskBytes! / 1e6).toFixed(0)} MB`);
+    // the time is measured at preview, the size is not: unknown, not 0 MB
+    const preview = estimateFilm(spec, { quality: 'preview', cyclesOn: false, bench: sized });
+    expect(preview.shots.map((s) => s.diskBytes)).toEqual([null, null, null]);
+    expect(preview.diskBytes).toBeNull();
+    expect(diskSummary(preview)).toBe('unknown: no size measured for threejs at preview (S01, S02, S03)');
+    // Cycles at a profile nobody measured: the sizes of the measured (draft) profile are not this one's
+    expect(estimateFilm(spec, { quality: 'preview', cyclesOn: true, bench: sized }).shots[1]).toMatchObject({ basis: 'theoretical', diskBytes: null });
+    // a Cycles shot without measured frame sizes is unknown, not counted as its MP4 alone; the known part is reported
+    const partial = estimateFilm(spec, { quality: 'draft', cyclesOn: true, bench: { ...bench, costs: [threejsDraft, cyclesDraft] } });
+    expect(partial.shots.map((s) => s.diskBytes)).toEqual([1_000_000 * seconds('S01'), null, null]);
+    expect(partial.diskBytes).toBeNull();
+    expect(diskSummary(partial)).toBe(`unknown: no size measured for cycles at draft (S02, S03); the other shots ${((1_000_000 * seconds('S01')) / 1e6).toFixed(0)} MB`);
   });
 
   it('the committed benchmark file parses', () => {

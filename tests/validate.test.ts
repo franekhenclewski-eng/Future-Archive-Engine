@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { validateSpec } from '../src/engines/story/validate.js';
 import { parseProductionSpec } from '../src/core/schema.js';
+import { QUALITY } from '../src/engines/render/index.js';
 import { clone, loadArchive001 } from './helpers.js';
 
 const errors = (spec: ReturnType<typeof loadArchive001>) => validateSpec(spec).filter((i) => i.severity === 'error');
@@ -89,5 +90,37 @@ describe('character action rules (v2)', () => {
     const msgs = validateSpec(parseProductionSpec(raw)).map((i) => i.message);
     expect(msgs.some((m) => m.includes('press needs a target'))).toBe(true);
     expect(msgs.some((m) => m.includes('holds no clipboard'))).toBe(true);
+  });
+});
+
+describe('film format (spec.format)', () => {
+  const spec = loadArchive001();
+  const formatErrors = (f: Partial<typeof spec.format>) => {
+    const s = clone(spec);
+    Object.assign(s.format, f);
+    return errors(s)
+      .map((e) => e.message)
+      .filter((m) => m.startsWith('format '));
+  };
+
+  it('rejects a width:height the renderers do not draw (compose would stretch it)', () => {
+    expect(formatErrors({ width: 1920, height: 1080 })).toEqual([expect.stringMatching(/^format 1920x1080 is not the aspect the renderers draw .*final 1080x1920.*stretch/)]);
+    expect(formatErrors({ width: 1080, height: 1080 })).toHaveLength(1);
+    expect(formatErrors({ width: 1080, height: 1350 })).toHaveLength(1);
+  });
+
+  it('takes the aspect from the quality tiers: every tier size, and any size of that aspect, is accepted', () => {
+    for (const q of Object.values(QUALITY)) expect(formatErrors({ width: q.width, height: q.height })).toEqual([]);
+    expect(formatErrors({ width: 720, height: 1280 })).toEqual([]);
+  });
+
+  it('rejects a width or height that is not positive', () => {
+    expect(formatErrors({ width: 0, height: 0 })).toEqual(['format 0x0: width and height must be positive']);
+    expect(formatErrors({ width: -1080, height: -1920 })).toEqual(['format -1080x-1920: width and height must be positive']);
+  });
+
+  it('accepts whole frame rates from 24 to 60 and rejects any other', () => {
+    for (const fps of [24, 25, 30, 48, 50, 60]) expect(formatErrors({ fps })).toEqual([]);
+    for (const fps of [0, -30, 23, 61, 1000, 29.97]) expect(formatErrors({ fps })).toEqual([`format fps ${fps} is not a whole number from 24 to 60`]);
   });
 });

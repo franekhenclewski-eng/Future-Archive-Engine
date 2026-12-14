@@ -189,6 +189,11 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
   const v = p.streams.find((s) => s.codec_type === 'video');
   const a = p.streams.find((s) => s.codec_type === 'audio');
   {
+    // the title states the format this film is checked against (its spec), never a fixed one
+    const { width: W, height: H } = spec.format;
+    const gcd = (x: number, y: number): number => (y ? gcd(y, x % y) : x);
+    const g = gcd(W, H) || 1;
+    const title = `Delivery format (H.264/AAC, ${W}x${H}, ${fps} fps, ${W / g}:${H / g})`;
     const issues: string[] = [];
     if (!v) issues.push('no video stream');
     if (!a) issues.push('no audio stream');
@@ -206,10 +211,10 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     }
     results.push(
       issues.length
-        ? fail('format', 'Delivery format (H.264/AAC, 1080x1920, 30 fps, 9:16)', issues.join('; '))
+        ? fail('format', title, issues.join('; '))
         : ok(
             'format',
-            'Delivery format (H.264/AAC, 1080x1920, 30 fps, 9:16)',
+            title,
             `h264 ${v!.profile} ${v!.width}x${v!.height} ${v!.r_frame_rate} ${v!.pix_fmt} SAR ${v!.sample_aspect_ratio ?? '1:1'} DAR ${v!.display_aspect_ratio ?? '9:16'}; aac ${a!.sample_rate} Hz ${a!.channels} ch`,
             {
               video: v,

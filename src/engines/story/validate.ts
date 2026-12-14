@@ -12,7 +12,7 @@ import { KOKORO_VOICES, SFX, MUSIC_CUES } from '../audio/index.js';
 import { loadSeriesConfig } from '../../core/config.js';
 import type { CharacterAction, PointRef, ProductionSpec, ShotSpec } from '../../core/schema.js';
 import { buildTimeline } from '../../core/timeline.js';
-import { environments, props as propCatalog, POST_CONTROLS } from '../render/index.js';
+import { environments, props as propCatalog, POST_CONTROLS, QUALITY } from '../render/index.js';
 import { castAppearanceIssues, castBodyIssues, characters } from '../character/index.js';
 import { lensGrammar, pacing } from '../../core/style.js';
 import { critiqueSpec } from './critique.js';
@@ -23,6 +23,7 @@ import { lookIssues } from '../../core/look/index.js';
 import { PROTECTED_PRODUCTIONS } from '../../core/delivery.js';
 import { defaultsIssues } from '../../core/production-defaults.js';
 import { frontalFaceIssues } from './faces.js';
+import { DELIVERY_FPS } from '../../lib/media/encoding.js';
 
 import { countWords, type Issue } from './text.js';
 export { countWords, type Issue } from './text.js';
@@ -44,6 +45,15 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
   if (new Set(ids).size !== ids.length) err('shot ids are not unique');
   ids.forEach((id, i) => id !== `S${String(i + 1).padStart(2, '0')}` && warn(`shot id ${id} out of sequence (expected S${String(i + 1).padStart(2, '0')})`));
   if (tl.duration < spec.format.minDuration || tl.duration > spec.format.maxDuration) err(`film length ${tl.duration.toFixed(2)} s outside ${spec.format.minDuration}–${spec.format.maxDuration} s`);
+  // every renderer draws a quality at its fixed size (QUALITY) and compose scales the shots to spec.format without
+  // keeping their aspect, so a format of another aspect would come out stretched
+  const { width, height, fps } = spec.format;
+  if (!(width > 0 && height > 0)) err(`format ${width}x${height}: width and height must be positive`);
+  else {
+    const off = Object.entries(QUALITY).filter(([, q]) => width * q.height !== height * q.width);
+    if (off.length) err(`format ${width}x${height} is not the aspect the renderers draw (${off.map(([n, q]) => `${n} ${q.width}x${q.height}`).join(', ')}): compose would stretch the picture`);
+  }
+  if (!Number.isInteger(fps) || fps < DELIVERY_FPS.min || fps > DELIVERY_FPS.max) err(`format fps ${fps} is not a whole number from ${DELIVERY_FPS.min} to ${DELIVERY_FPS.max}`);
   if (spec.shots[0].beat !== 'hook') err('the first shot must be the hook');
   if (spec.shots[0].duration > pacing.hookMaxSeconds + 1) warn(`hook shot is ${spec.shots[0].duration}s — keep the hook under ~${pacing.hookMaxSeconds}s`, spec.shots[0].id);
   if (!spec.shots.some((s) => s.beat === 'climax')) err('no climax beat');
