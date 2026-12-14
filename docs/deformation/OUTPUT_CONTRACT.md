@@ -326,7 +326,7 @@ add-on shipped with Blender 5.0.1 (`io_scene_gltf2`), which is not part of this 
 - glTF splits vertices at UV seams and reorders them: the generated body has 13,380 Blender vertices and 14,517 glTF
   vertices (COMPATIBILITY_MATRIX.md, line 64; investigation).
 - FAE has no index map between the two. The exchange test rebuilds the correspondence by nearest rest position on a
-  1 cm grid (`nearestMap` in `src/pipeline/exchange.ts`, lines 56-83, used at line 114).
+  1 cm grid (`nearestMap` in `src/pipeline/exchange.ts`, lines 56-88, used at line 118).
 - The rig export carries no UVs, so the engine cannot know where glTF will split a vertex. The output has no map from
   glTF vertices to source vertices.
 

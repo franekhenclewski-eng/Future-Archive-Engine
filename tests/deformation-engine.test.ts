@@ -182,6 +182,23 @@ describe('deformation engine: skinning', () => {
     expect(Array.from(R.subarray(9, 18)).map((x) => +x.toFixed(9) + 0)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   });
 
+  it('a vertex DQS leaves at its bind position (weights summing to at most 1e-4) keeps the identity rotation (review of PR #1)', () => {
+    const rig = twoBoneRig();
+    const pose = bentPose(rig, Math.PI / 2);
+    const bones = boneDualQuaternions(rig, pose);
+    const w = weights([[[1, 0.00001]], [[1, 0.0001]], [[1, 0.00011]]]);
+    const bind = Float64Array.from([0, 2, 0, 0, 2, 0, 0, 2, 0]);
+    const dqs = skinDualQuaternion(bind, w, bones);
+    const R = vertexRotations(w, bones, 3);
+    const rows = (v: number) => Array.from(R.subarray(9 * v, 9 * v + 9)).map((x) => +x.toFixed(9) + 0);
+    for (const v of [0, 1]) {
+      expect(Array.from(dqs.subarray(3 * v, 3 * v + 3))).toEqual([0, 2, 0]);
+      expect(rows(v)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    }
+    // just above the limit DQS moves the vertex with the bone, and the rotation is the bone's
+    expect(rows(2)).toEqual([0, -1, 0, 1, 0, 0, 0, 0, 1]);
+  });
+
   it('the Blender quaternion conversion and Y-keeping orthogonalisation round-trip rotations', () => {
     for (const v of [
       [0.3, -0.2, 0.9],

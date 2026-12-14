@@ -65,8 +65,9 @@ export function garmentQc(s: PoseSolve, o: GarmentQcOptions = {}): GarmentQcChec
 
   // G03 cloth inside the body, where the body leaves room
   const free = s.diagnostics.filter((d) => d.unresolved !== 'body-overlap' && d.unresolved !== 'confined' && d.unresolved !== 'masked' && d.unresolved !== 'rigid');
-  const deepest = Math.max(0, ...free.map((d) => d.depthAfterM));
-  const before = Math.max(0, ...s.diagnostics.map((d) => d.depthBeforeM));
+  // a fold, not a spread: a solve can report more diagnostics than a call takes arguments (RangeError)
+  const deepest = free.reduce((m, d) => Math.max(m, d.depthAfterM), 0);
+  const before = s.diagnostics.reduce((m, d) => Math.max(m, d.depthBeforeM), 0);
   push(
     'G03',
     'cloth–body penetration',

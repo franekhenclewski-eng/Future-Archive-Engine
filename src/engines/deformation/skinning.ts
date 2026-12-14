@@ -257,7 +257,8 @@ export function skinDualQuaternion(positions: ArrayLike<number>, w: SkinWeights,
 /**
  * Per-vertex rotation of the skinning, row-major 3×3 (9 per vertex): the rotation of the vertex's blended dual
  * quaternion (its normalised real part). It is the rotation DQS applies to that vertex, and the frame in which a
- * rest-space offset of the vertex moves with the pose; identity for a vertex with no weights.
+ * rest-space offset of the vertex moves with the pose; identity for a vertex with no weights, or with weights summing to
+ * at most 1e-4, which skinDualQuaternion leaves at its bind position.
  */
 export function vertexRotations(w: SkinWeights, bones: BoneDualQuaternions, vertexCount: number): Float64Array {
   const { dq } = bones;
@@ -266,11 +267,13 @@ export function vertexRotations(w: SkinWeights, bones: BoneDualQuaternions, vert
     let w0 = 0,
       x0 = 0,
       y0 = 0,
-      z0 = 0;
+      z0 = 0,
+      sum = 0;
     for (let k = 0; k < w.stride; k++) {
       const b = w.index[v * w.stride + k];
       let wt = w.value[v * w.stride + k];
       if (b < 0 || !(wt > 0)) continue;
+      sum += wt;
       const o = b * 8;
       if (dq[o] * w0 + dq[o + 1] * x0 + dq[o + 2] * y0 + dq[o + 3] * z0 < 0) wt = -wt;
       w0 += wt * dq[o];
@@ -280,7 +283,8 @@ export function vertexRotations(w: SkinWeights, bones: BoneDualQuaternions, vert
     }
     const l = Math.hypot(w0, x0, y0, z0);
     const r = v * 9;
-    if (!(l > 0)) {
+    // the same condition as skinDualQuaternion's: a vertex it does not move keeps its offsets unrotated
+    if (!(sum > 1e-4) || !(l > 0)) {
       out[r] = out[r + 4] = out[r + 8] = 1;
       continue;
     }
