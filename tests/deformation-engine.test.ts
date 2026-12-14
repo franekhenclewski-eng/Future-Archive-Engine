@@ -128,8 +128,10 @@ describe('deformation engine: modes and isolation', () => {
       if (fs.existsSync(dir)) walk(dir, /engines\/deformation|deformPose|runDeformation|resolveDeformationMode/);
     expect(offenders.filter((f) => f !== path.join('src', 'pipeline', 'engines.ts'))).toEqual([]);
     expect(fs.readFileSync('src/pipeline/engines.ts', 'utf8')).not.toMatch(/deformPose|runDeformation/);
-    const cli = fs.readdirSync('src/cli').filter((f) => /runDeformation|engines\/deformation\/index/.test(fs.readFileSync(path.join('src/cli', f), 'utf8')));
-    expect(cli).toEqual(['deformation.ts']);
+    // every CLI module, command modules in src/cli/commands/ included: only the deformation CLI runs the engine
+    offenders.length = 0;
+    walk('src/cli', /runDeformation|engines\/deformation\/index/);
+    expect(offenders).toEqual([path.join('src', 'cli', 'deformation.ts')]);
     // the engine itself imports no other engine (its Python tool uses the character generator's own functions)
     offenders.length = 0;
     walk('src/engines/deformation', /from '\.\.\/\.\.\/engines\/|from '\.\.\/(physics|character|cycles|render)\//);

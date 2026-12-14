@@ -9,6 +9,8 @@ assets/cache/
 .env
 .env.*
 !.env.example
+# temporary files of atomic writes (src/core/atomic-write.ts), e.g. one a crash left beside a tracked record
+**/.*.fae-tmp
 # Python bytecode (Blender PoC scripts)
 __pycache__/
 

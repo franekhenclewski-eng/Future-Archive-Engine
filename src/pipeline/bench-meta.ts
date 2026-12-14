@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { REVISION as THREE_REVISION } from 'three';
 import { paths } from '../core/paths.js';
+import { ffmpegBin } from '../lib/media/ffmpeg.js';
 import { cyclesAdapterFacts } from '../engines/cycles/index.js';
 import { runtimeSourceHash } from '../engines/render/host/index.js';
 
@@ -60,7 +61,7 @@ export function benchMeta(blenderVersion: string | null): BenchMeta {
       node: process.version,
       threejs: THREE_REVISION,
       blender: blenderVersion,
-      ffmpeg: tryRun('ffmpeg', ['-version'])?.split('\n')[0] ?? null,
+      ffmpeg: tryRun(ffmpegBin(), ['-version'])?.split('\n')[0] ?? null,
     },
     fingerprints: {
       threejsRuntime: runtimeSourceHash(),

@@ -197,12 +197,13 @@ describe('production run lifecycle', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-run-signal-'));
     try {
       const script = path.join(dir, 'child.mts');
-      const runner = pathToFileURL(path.join(import.meta.dirname, '..', 'src', 'pipeline', 'runner.ts')).href;
+      // the signal handler's own module: it loads no pipeline module, so the child starts quickly
+      const signals = pathToFileURL(path.join(import.meta.dirname, '..', 'src', 'pipeline', 'run-signals.ts')).href;
       fs.writeFileSync(
         script,
         [
           `import fs from 'node:fs';`,
-          `import { onInterruption } from ${JSON.stringify(runner)};`,
+          `import { onInterruption } from ${JSON.stringify(signals)};`,
           `const [out, cleaned] = process.argv.slice(2);`,
           // like Playwright's and a Blender run's exit handlers, which stop Chromium and Blender
           `process.on('exit', () => fs.writeFileSync(cleaned, 'stopped'));`,
@@ -241,12 +242,13 @@ describe('production run lifecycle', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-run-signal-'));
     try {
       const script = path.join(dir, 'child.mts');
-      const runner = pathToFileURL(path.join(import.meta.dirname, '..', 'src', 'pipeline', 'runner.ts')).href;
+      // the signal handler's own module: it loads no pipeline module, so the child starts quickly
+      const signals = pathToFileURL(path.join(import.meta.dirname, '..', 'src', 'pipeline', 'run-signals.ts')).href;
       fs.writeFileSync(
         script,
         [
           `import fs from 'node:fs';`,
-          `import { onInterruption } from ${JSON.stringify(runner)};`,
+          `import { onInterruption } from ${JSON.stringify(signals)};`,
           `const [how, cleaned] = process.argv.slice(2);`,
           // like Playwright's and a Blender run's exit handlers, which stop Chromium and Blender
           `process.on('exit', () => fs.writeFileSync(cleaned, 'stopped'));`,

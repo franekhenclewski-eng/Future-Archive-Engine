@@ -11,7 +11,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { gradeImage, type GradeParams } from '../../core/look/grade.js';
 import { outputTail } from '../../core/paths.js';
-import { ffmpegPipe } from '../../lib/media/ffmpeg.js';
+import { ffmpegBin, ffmpegPipe } from '../../lib/media/ffmpeg.js';
 import { INTERMEDIATE_ARGS } from '../../lib/media/encoding.js';
 
 export async function encodeGraded(opts: {
@@ -44,7 +44,7 @@ export async function encodeGraded(opts: {
     '-an',
     opts.outFile,
   ]);
-  const dec = spawn('ffmpeg', [
+  const dec = spawn(ffmpegBin(), [
     '-hide_banner',
     '-nostdin',
     '-loglevel',
