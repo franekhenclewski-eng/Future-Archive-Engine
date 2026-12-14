@@ -30,8 +30,9 @@ Claude Code). The architecture and boundaries are in [ARCHITECTURE.md](ARCHITECT
 
 ## Workflow for a change
 
-1. Work on a branch: the session branch or a dedicated branch for a larger change. Never commit directly to
-   `main`. Merging to `main` needs the owner's approval.
+1. Work on a branch: the session branch or a dedicated branch for a larger change. Never commit or push directly to
+   `main`; it changes only through a merged pull request. Who may merge which pull request is set out in CLAUDE.md
+   ("Owner's standing consent" and "Public repository safeguards").
 2. Run `npm run check` (typecheck + format + tests) before and after.
 3. For visual or audio changes, run a look-dev still or a `--quality draft` production and **look at it**, or
    listen to it.

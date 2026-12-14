@@ -1,0 +1,11 @@
+# gitleaks (MIT) configuration for this public repository: the default rules plus narrow allowlists for
+# known false positives. Every allowlist entry names why it is safe.
+title = "future-archive-engine"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Content-hash cache keys (sha256 hex) in character-detail fixtures, not credentials"
+regexTarget = "line"
+regexes = ['''"fromKey":"[0-9a-f]{64}"''']

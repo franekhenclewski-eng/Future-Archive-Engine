@@ -21,10 +21,10 @@ Policy summary ([ASSET_LIBRARY.md](ASSET_LIBRARY.md)):
 | mh-appearance-pack (new, 15 items, 86 files, 102 MB) | clothes, shoes, fedora, 6 hairstyles, 6 skins, 4 iris textures | same zip | same | CC0-1.0 | yes | no | yes | yes | same zip | every `.mhclo` and `.mhmat` header read by the validator; an item without a verifiable CC0 header is refused before Blender runs |
 | mh-licence | the licence text itself | makehuman repo | — | n/a | — | — | — | — | pinned | kept as evidence |
 | blender | Blender 5.0.1 (generation, render) and 4.5.17 LTS (kept) | blender.org | Blender Foundation | GPL-3.0-or-later (tool) | output not covered by GPL | no | — | FAE never redistributes Blender | 5.0.1 / 4.5.17 | blender.org licence page |
-| Quaternius UAL (Stage 1, comparison only) | animation library | quaternius.com | Quaternius | CC0-1.0 | yes | no | yes | yes | pinned in Stage 1 | Stage 1 record |
+| Quaternius UAL (comparison candidate) | animation library | quaternius.com | Quaternius | **not verified**: the pack page says CC0, the site-wide Quaternius Asset License v1.0 forbids redistribution | — | — | — | — | **not downloaded** | REQUIRES FURTHER EVALUATION ([RESOURCE_REGISTRY.md](../resources/RESOURCE_REGISTRY.md), `quaternius-ual`; [licence re-check](../character-visual/09-shared-identity-models.md)) |
 
-The appearance pack was downloaded with the owner's approval for this part ("Dostajesz zgodę na wszystkie wymienione
-rzeczy"). It is in the cache, not in git: `scripts/fetch-makehuman.sh --appearance` downloads exactly the pinned
+The appearance pack was downloaded with the owner's approval for this part (approval for every resource listed above).
+It is in the cache, not in git: `scripts/fetch-makehuman.sh --appearance` downloads exactly the pinned
 hashes.
 
 ## Candidates (not downloaded)

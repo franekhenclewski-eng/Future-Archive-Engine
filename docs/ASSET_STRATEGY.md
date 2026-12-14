@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Specs, scripts, concepts, approvals, run history | `projects/<id>/` | **yes** | Small text, the creative record |
 | Code-generated geometry, textures, SFX, music | generated at render time | no (code is) | Deterministic from code + seed — storing them adds nothing |
-| Fonts (OFL / Apache) | `assets/fonts/` + `assets/fonts/licenses/` | **yes** | Small, licence verified, required for identical captions |
+| Fonts (SIL OFL-1.1; [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)) | `assets/fonts/` + `assets/fonts/licenses/` | **yes** | Small, licence verified, required for identical captions |
 | Recorded narration | `projects/<id>/voice/*.wav` | small: yes; large: external | Usually < 1 MB per film; move to object storage if it grows |
 | Runtime bundle | `dist/runtime/` | no | Rebuilt automatically from a source hash |
 | Local ML models (Kokoro-82M TTS, Whisper base.en ASR; Apache-2.0) | `assets/cache/hf/` | **no** (.gitignore) | ~620 MB; downloaded once with `fae models fetch` from the Hugging Face repos named in `src/integrations/models/models.ts` (licence recorded there) |

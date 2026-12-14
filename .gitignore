@@ -14,3 +14,22 @@ __pycache__/
 
 # agent worktrees (Claude Code)
 .claude/worktrees/
+# machine-local settings (Claude Code local settings, *.local.* overrides)
+.claude/settings.local.json
+*.local.*
+# keys and certificates must never be committed (secrets go in the environment's secret store)
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.npmrc.local
+# heavy media outside output/ (docs/ASSET_STRATEGY.md)
+*.mp4
+*.mov
+*.wav
+*.flac
+*.exr
+*.blend
+*.blend1

@@ -1,8 +1,21 @@
-Inter font family — Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter)
+Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
-License: OFL-1.1 and Apache-2.0
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://openfontlicense.org
 
-License: OFL-1.1
+Files: Inter-Medium.otf, Inter-SemiBold.otf (Inter 4.000)
+Licence: OFL-1.1, as declared in the fonts' own name table (copyright and licence fields).
+Provenance: Debian package fonts-inter 4.0+ds-1.
+  sha256 Inter-Medium.otf    1e65171fccd6f445b7742728454620ec2867356c849af78e71bf2c4f0e3d97ba
+  sha256 Inter-SemiBold.otf  bd68706b7bf8b3c580ae57685a2116bb1704b3a9998309ccfec7cd486f8a593e
+Note: that package's copyright file also names Apache-2.0, which covers upstream source tooling that is
+not part of this repository; the font files themselves are licensed under the OFL-1.1 text below.
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
 PREAMBLE
 The goals of the Open Font License (OFL) are to stimulate worldwide
 development of collaborative font projects, to support the font

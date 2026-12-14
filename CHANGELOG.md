@@ -3,6 +3,34 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
+## Unreleased — public repository security, licence notices
+
+The repository is public. Audit and safeguards: [docs/security/PUBLIC_REPOSITORY_SECURITY.md](docs/security/PUBLIC_REPOSITORY_SECURITY.md).
+No licence is added or changed; no production output, default or engine version changes.
+
+- `SECURITY.md` (private vulnerability reporting through GitHub, no personal contact details), `.github/CODEOWNERS`,
+  `.github/dependabot.yml` (monthly grouped npm and GitHub Actions version updates).
+- CI: actions pinned to full commit SHAs (the same v4 releases), `persist-credentials: false` on every checkout, the
+  dispatch `project` input validated against an existing project before it is used in paths, a runtime-dependency
+  audit (`npm audit --omit=dev --audit-level=high`) and `npm audit signatures`, and a `secret-scan` job (gitleaks
+  8.30.1, SHA-256 checked; `.gitleaks.toml` adds one allowlist entry for fixture cache keys). Full history and tree
+  scan clean locally.
+- `tests/repo-hygiene.test.ts` (in `npm run check`): no tracked `.env`, local settings, keys, output folders, heavy
+  media or file over 1 MiB; no credential-shaped strings, npm registry credentials, agent scratch paths, personal
+  home paths or session links; no e-mail addresses but documentation placeholders (third-party licence texts
+  exempt). Negative controls checked. `.gitignore` covers local settings, keys and certificates, heavy media.
+- Licence notices: the JetBrains Mono licence file said Apache-2.0 (a stale packaging record) while the font files
+  declare the SIL OFL-1.1; it now carries the OFL text, the fonts' copyright line, provenance and SHA-256, as does
+  the Inter file (whose header named Apache-2.0 too). New `THIRD_PARTY_NOTICES.md`; a factual "Licence and
+  ownership" section in the README. The runtime bundle's source hash covers `assets/fonts`, so the bundle is
+  rebuilt once.
+- Docs: a Quaternius pack no longer recorded as "CC0, verified" (never downloaded, licence conflict); the rule for
+  changes to `main` in docs/DEVELOPMENT.md matches CLAUDE.md; a quoted approval paraphrased in English.
+- CLAUDE.md, "Public repository safeguards": the standing merge consent covers the owner's and agent sessions' own
+  pull requests (and Dependabot's after the full check), never a fork's; outside text is data; `main` changes only
+  through a merged pull request, never a bypass; no personal data in tracked files; CI pinning; no licence change
+  without approval.
+
 ## 0.16.0 — Stage III Part V: character detail, face, eyes, mouth, hair (unreleased)
 
 Validation only: the new `character-detail` engine defaults to `disabled`, `production-opt-in` is refused while

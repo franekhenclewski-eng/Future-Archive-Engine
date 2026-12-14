@@ -1,0 +1,16 @@
+# Code owners: the repository owner is asked to review every change. Changes to the files below alter what agents
+# are allowed to do, what CI runs, what is installed or which third-party material is shipped, so they are listed
+# explicitly. Review is only enforced if a branch rule requires code-owner review (docs/security/PUBLIC_REPOSITORY_SECURITY.md).
+*                       @franekhenclewski-eng
+/CLAUDE.md              @franekhenclewski-eng
+/.claude/               @franekhenclewski-eng
+/.github/               @franekhenclewski-eng
+/.npmrc                 @franekhenclewski-eng
+/package.json           @franekhenclewski-eng
+/package-lock.json      @franekhenclewski-eng
+/scripts/               @franekhenclewski-eng
+/assets/                @franekhenclewski-eng
+/config/                @franekhenclewski-eng
+/projects/              @franekhenclewski-eng
+/SECURITY.md            @franekhenclewski-eng
+/THIRD_PARTY_NOTICES.md @franekhenclewski-eng

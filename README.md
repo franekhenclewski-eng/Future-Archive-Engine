@@ -141,7 +141,7 @@ src/pipeline    production records/approvals, resumable runner, render cache & r
 src/cli         CLI (fae), look-dev helper
 projects/<id>   project.json (spec), script.md, concepts.md, production.json (approvals + history), voice/ (optional recorded VO)
 testbeds/<id>   technical test scenes (same spec format, not films): e.g. the hybrid-backend scene
-assets/fonts    bundled OFL/Apache fonts (only binary assets in git)
+assets/fonts    bundled SIL OFL-1.1 fonts with their licences (only binary assets in git)
 tests           vitest unit tests
 .claude/skills  Claude Code skills for each production role
 ```
@@ -197,3 +197,17 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTUR
 - [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) — the nine global stages, their status and the mapping to the
   internal stages; resources audited for them: [docs/resources/RESOURCE_REGISTRY.md](docs/resources/RESOURCE_REGISTRY.md)
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/TESTING.md](docs/TESTING.md), [docs/CONFIGURATION.md](docs/CONFIGURATION.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md), [CHANGELOG.md](CHANGELOG.md)
+- [docs/security/PUBLIC_REPOSITORY_SECURITY.md](docs/security/PUBLIC_REPOSITORY_SECURITY.md) — public-repository audit:
+  safeguards in place, remaining risks, owner actions; [SECURITY.md](SECURITY.md) — how to report a vulnerability
+
+## Licence and ownership
+
+This repository does not include a licence file, and no licence has been chosen yet; that choice is the owner's (the
+options are listed in [docs/security/PUBLIC_REPOSITORY_SECURITY.md](docs/security/PUBLIC_REPOSITORY_SECURITY.md)).
+The repository is public, and GitHub's Terms of Service let other GitHub users view and fork public repositories on
+GitHub.
+
+Third-party material committed here (the caption fonts) keeps its own licence: see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Material fetched at setup or first use (npm packages, speech
+models, MakeHuman assets, the resources pinned in `config/resources.json`) is not committed; each source, licence
+and hash is recorded where it is fetched, as listed in that file.
