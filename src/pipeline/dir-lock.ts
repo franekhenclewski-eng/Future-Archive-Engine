@@ -13,9 +13,12 @@
  * lock again and removes it only if it still carries that token. Nothing else removes a lock while that marker exists,
  * and nobody creates one while the file is there, so a waiter whose view is out of date never removes a live run's lock
  * and no lock is ever put back. A breaker that ended inside those few lines is itself taken over the same way. Where a
- * lock or marker is created exclusively (no hard links) its creator writes it straight after creating it: one that is
- * still not JSON after HALF_WRITTEN_MS was left by a creator that ended in between, and is taken over the same way, by
- * its inode. A run that holds the lock removes the files of ended processes it finds beside it.
+ * lock or marker is created exclusively (no hard links) its creator writes it straight after creating it: one that can
+ * be read but is still not JSON HALF_WRITTEN_MS after it last changed counts as left by a creator that ended in between,
+ * and is taken over the same way, by its inode. That assumes no creator stops for so long between the two steps and the
+ * clocks of hosts sharing the directory agree within that time; a lock that cannot be read is always waited for. A run
+ * that holds the lock removes the files of ended processes it finds beside it. A worker thread terminated while it holds
+ * the lock keeps it until its process ends.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -45,7 +48,7 @@ const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
 /** how long a lock or marker may stay unwritten after its exclusive creation before its creator counts as ended */
 const HALF_WRITTEN_MS = 30_000;
 
-/** tokens of the locks and break markers this thread holds, shared by every copy of this module in the thread */
+/** tokens of the locks and break markers this thread holds, shared by every copy of this module in the thread's realm */
 const OURS = Symbol.for('future-archive-engine/dir-lock/ours');
 const ours: Set<string> = ((globalThis as unknown as Record<symbol, Set<string> | undefined>)[OURS] ??= new Set<string>());
 
@@ -96,21 +99,25 @@ function readOwner(file: string): DirLockOwner | undefined {
 }
 
 /**
- * A key for `file` if its creator ended before writing it: still not JSON (empty or cut short) more than HALF_WRITTEN_MS
- * after it last changed. Only a file created exclusively, where there are no hard links, is ever seen that way.
+ * A key for `file` if its creator ended before writing it: it can be read, and is still not JSON (empty or cut short)
+ * more than HALF_WRITTEN_MS after it last changed. Only a file created exclusively, where there are no hard links, is
+ * ever seen that way. A file that cannot be read (another user's, no file descriptors left) gets none.
  */
 function halfWritten(file: string): string | undefined {
+  let st: fs.Stats;
+  let text: string;
   try {
-    const st = fs.statSync(file);
+    st = fs.statSync(file);
     if (Date.now() - st.mtimeMs <= HALF_WRITTEN_MS) return undefined;
-    try {
-      JSON.parse(fs.readFileSync(file, 'utf8'));
-      return undefined;
-    } catch {
-      return `half-${st.dev}-${st.ino}`;
-    }
+    text = fs.readFileSync(file, 'utf8');
   } catch {
     return undefined;
+  }
+  try {
+    JSON.parse(text);
+    return undefined;
+  } catch {
+    return `half-${st.dev}-${st.ino}`;
   }
 }
 
@@ -130,10 +137,10 @@ function alive(pid: number): boolean {
  */
 export function staleDirLock(owner: DirLockOwner | undefined): boolean {
   if (!owner || owner.host !== os.hostname() || owner.pidNs !== pidNamespace()) return false;
-  if (owner.pid === process.pid) return (owner.thread ?? 0) === threadId && !ours.has(owner.token);
-  if (!alive(owner.pid)) return true;
+  if (owner.pid !== process.pid && !alive(owner.pid)) return true;
   const started = processStart(owner.pid);
-  return owner.started !== undefined && started !== undefined && started !== owner.started;
+  if (owner.started !== undefined && started !== undefined && started !== owner.started) return true;
+  return owner.pid === process.pid && (owner.thread ?? 0) === threadId && !ours.has(owner.token);
 }
 
 /** Create `target` whole with `owner` in it; false if it exists. */
