@@ -466,6 +466,14 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   (`importlib.import_module`, `__import__`, `runpy.run_module`), refuses loading it cannot follow (a name in a
   variable, a file path, `exec`), and checks that `vertex_labels.py` itself imports nothing; the scanner is checked
   on sample lines.
+- `dominant_labels` (PR review): a vertex-group membership of weight 0 no longer labels a vertex (a vertex whose every
+  membership has weight 0 gets '', as one in no group), so neither the head export's skin subset nor the mouth
+  pocket's lip test counts a group that moves nothing; both copies it replaced labelled it. No output changes: the
+  body generator writes no membership of weight 0, and the face correction profile writes one only where it raises
+  the jaw or head weight of the same vertex above 0. Checked in Blender 5.0.1: the labels of 2530 meshes (7,114,287
+  vertices) in 276 `.blend` files equal the old helper's. `head_export.py`'s docstring now says that importing it
+  puts the character engine's folder on `sys.path`. Regression test: `dominant_labels_is_shared` in
+  `tests/blender/face_corrections.py`.
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 

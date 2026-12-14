@@ -33,9 +33,10 @@ bone under it: lower lip, tongue) and of the eye bones, so a check can tell whic
 1.3.0: the 'eyes' driver also takes the bones that follow an eye bone, by a constraint or by a Blender driver that
 reads it (the lid follow of the opt-in face correction profile, appearance_gen.py `lid_follow`): the lid skin they
 move in a look state is eye-driven. A rig without either (every character built without the profile) exports the same
-drivers as 1.2.0. Importing this file runs nothing (main() only as the script Blender runs), so a test can call
-eye_driven on a rig of its own. Its one repository import is the character engine's vertex_labels.py (the skin labels,
-shared with appearance_gen.py; importing it changes no Blender state).
+drivers as 1.2.0. Importing this file builds and exports nothing (main() runs only as the script Blender runs), so a
+test can call eye_driven on a rig of its own. Importing it does put the character engine's generation/blender folder
+first on sys.path and import vertex_labels.py from there, its one repository import (the skin labels, shared with
+appearance_gen.py; that module imports nothing and changes no Blender state).
 
 states.json (optional): {"states": [{"name", "jaw": deg, "eyeYaw": deg (+ = character's left), "eyePitch": deg (+ = up)}],
                          "views": [{"name", "azimuth": deg (0 = in front), "elevation": deg, "distance": m}],

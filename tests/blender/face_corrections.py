@@ -164,14 +164,15 @@ def head_export_counts_driven_lids_as_eye_driven():
 
 @test
 def dominant_labels_is_shared():
-    """One dominant_labels (vertex_labels.py) for appearance_gen's mouth pocket and head_export's skin subset, with the
-    labels the two copies gave: largest weight wins, a tie keeps the group listed first on the vertex, a weight of 0
-    still labels, a vertex in no group gets ''."""
+    """One dominant_labels (vertex_labels.py) for appearance_gen's mouth pocket and head_export's skin subset: largest
+    weight wins, a tie keeps the group listed first on the vertex, a vertex in no group gets ''. A membership of weight
+    0 labels nothing (PR #6 review; the two copies it replaced labelled it): '' when it is the vertex's only one, and
+    the group of positive weight when that is listed after it."""
     import vertex_labels
     assert ag.dominant_labels is vertex_labels.dominant_labels and hx.dominant_labels is vertex_labels.dominant_labels
     bpy.ops.wm.read_factory_settings(use_empty=True)
     me = bpy.data.meshes.new('labels')
-    me.from_pydata([(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (2, 0, 0)], [], [(0, 1, 3, 2)])
+    me.from_pydata([(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (2, 0, 0), (2, 1, 0), (3, 0, 0)], [], [(0, 1, 3, 2)])
     obj = bpy.data.objects.new('labels', me)
     bpy.context.scene.collection.objects.link(obj)
     a, b = obj.vertex_groups.new(name='head'), obj.vertex_groups.new(name='jaw')
@@ -182,8 +183,13 @@ def dominant_labels_is_shared():
     b.add([2], 0.5, 'REPLACE')
     a.add([2], 0.5, 'REPLACE')
     a.add([3], 0.0, 'REPLACE')
+    a.add([5], 0.0, 'REPLACE')
+    b.add([5], 0.0, 'REPLACE')
+    a.add([6], 0.0, 'REPLACE')
+    b.add([6], 0.2, 'REPLACE')
+    assert [g.group for g in me.vertices[6].groups] == [a.index, b.index]
     got = vertex_labels.dominant_labels(obj)
-    assert got == ['jaw', 'head', 'jaw', 'head', ''], got
+    assert got == ['jaw', 'head', 'jaw', '', '', '', 'jaw'], got
     return ', '.join(repr(x) for x in got)
 
 
