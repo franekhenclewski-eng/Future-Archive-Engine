@@ -14,7 +14,9 @@ import { qMul as motionQMul } from '../src/engines/motion/math.js';
 import { lumaPlane } from '../src/engines/qc/temporal.js';
 import { writeRgbPng } from '../src/lib/media/image.js';
 import { shotStats } from '../src/pipeline/visual-benchmark.js';
+import { THUMB as QUALITY_THUMB } from '../src/pipeline/visual-quality.js';
 
+const SRC = path.join(import.meta.dirname, '..', 'src');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-shared-helpers-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -51,9 +53,37 @@ describe('shared helpers', () => {
     const bench = await shotStats(file, 'a');
     expect(bench.thumbSize).toEqual([40, 60]);
     expect(bench.thumb).toHaveLength(40 * 60);
-    const quality = await shotStats(file, 'a', [32, 48]);
+    // visual quality passes its own size on every call
+    expect(QUALITY_THUMB).toEqual([32, 48]);
+    const calls = fs.readFileSync(path.join(SRC, 'pipeline', 'visual-quality.ts'), 'utf8').match(/shotStats\([^;]*/g) ?? [];
+    expect(calls.length).toBeGreaterThan(0);
+    for (const c of calls) expect(c).toMatch(/, THUMB\)/);
+    const quality = await shotStats(file, 'a', QUALITY_THUMB);
     expect(quality.thumbSize).toEqual([32, 48]);
     expect(quality.thumb).toHaveLength(32 * 48);
     expect(quality.mean).toEqual([0.784, 0.392, 0.196]);
+  });
+
+  it('no private copy comes back: each merged helper is defined once', () => {
+    const files = (dir: string, ext: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name), ext) : e.name.endsWith(ext) ? [path.join(dir, e.name)] : []));
+    const ts = files(SRC, '.ts').map((f) => [path.relative(SRC, f), fs.readFileSync(f, 'utf8')] as const);
+    const py = files(SRC, '.py').map((f) => [path.relative(SRC, f), fs.readFileSync(f, 'utf8')] as const);
+    const where = (src: ReadonlyArray<readonly [string, string]>, re: RegExp) => src.filter(([, text]) => re.test(text)).map(([f]) => f.split(path.sep).join('/'));
+    expect(where(ts, /0x6d2b79f5/)).toEqual(['core/math.ts']);
+    expect(where(ts, /function (qMul|mulQ)\b/)).toEqual(['core/math.ts']);
+    expect(where(ts, /function stableJson\b/)).toEqual(['core/generation/artifact.ts']);
+    expect(where(ts, /function (shotStats|thumbStats)\b/)).toEqual(['pipeline/visual-benchmark.ts']);
+    expect(where(ts, /(const|function) lumaPlane\b/)).toEqual(['engines/qc/temporal.ts']);
+    expect(where(ts, /(const|function) frameToWorld\b/)).toEqual(['engines/character-detail/hair/collision.ts']);
+    expect(where(ts, /function faceNormals\(X: ArrayLike<number>, tris: Int32Array, unit: boolean\)/)).toEqual(['engines/deformation/correctives/contact2.ts']);
+    for (const [f, re] of [
+      ['engines/qc/shot-qc.ts', /(const|function) luma\b/],
+      ['engines/character-detail/secondary.ts', /(const|function) toWorld\b/],
+      ['engines/deformation/correctives/contact4.ts', /function faceNormals\b/],
+    ] as const)
+      expect(re.test(ts.find(([p]) => p.split(path.sep).join('/') === f)![1]), f).toBe(false);
+    // world-space bounds of posed meshes (staging.py), used by the visual benchmark and the storyboard frames
+    expect(where(py, /def (bounds|character_bounds)\(meshes\)/)).toEqual(['engines/character/generation/blender/staging.py']);
   });
 });

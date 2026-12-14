@@ -422,10 +422,13 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   benchmark's `shotStats` with its own 32×48 thumbnail (the copies differed only in that constant, the benchmark keeps
   40×60); the visual benchmark and the storyboard frames take the posed-mesh `bounds` from `staging.py`, which both
   already import (checked in Blender 5.0.1: the same bounds as the old copies, and the benchmark runs). The unused
-  `_down` helper in `body_gen.py` is removed. Not merged: `dominant_labels` in `head_export.py` and `appearance_gen.py`
-  (two standalone Blender scripts of different engines with no shared module; a shared one would be the first
-  Python import across engines), and the `cosOf` closures of contact 2 and 4 (they read their function's locals).
-  Regression test: `tests/shared-helpers.test.ts`.
+  `_down` helper in `body_gen.py` is removed; the `body_gen.py:<line>` references in `docs/deformation/` follow it.
+  Not merged: `dominant_labels` in `head_export.py` and `appearance_gen.py` (the same 10 lines; `head_export.py`
+  imports no module of the repository and `appearance_gen.py` only `body_gen.py`, so sharing it means
+  `head_export.py` loading the whole body generator or a new module both import: proposed, left to the owner), and
+  the `cosOf` closures of contact 2 and 4 (they read their function's locals). `src/core` changes, so the browser
+  runtime is rebuilt once (the bundle is byte-identical). Regression test: `tests/shared-helpers.test.ts` (the outputs
+  the copies gave, and no copy defined again).
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 

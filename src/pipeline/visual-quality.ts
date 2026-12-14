@@ -26,7 +26,8 @@ type ShotMeasure = cs.visualQuality.ShotMeasure;
 type VisualQualityReport = cs.visualQuality.VisualQualityReport;
 
 const SCRIPT = 'src/engines/character/generation/blender/quality_views.py';
-const THUMB: [number, number] = [32, 48];
+/** the thumbnail size of the visual-quality shot statistics (the benchmark's are 40×60) */
+export const THUMB: [number, number] = [32, 48];
 
 export interface QualityRunOptions {
   outDir?: string;

@@ -115,7 +115,7 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
   shot durations, so audio and captions never need to know about transitions.
 - `style.ts` — the Visual Bible as data: palette, grade, typography, safe area, lens grammar, pacing, mix levels.
   Code reads these values; nobody hard-codes a colour or a loudness target elsewhere.
-- `math.ts` — easing, keyframe sampling, seeded PRNG, value noise.
+- `math.ts` — easing, keyframe sampling, seeded PRNG, value noise, quaternion product.
 - `logger.ts` — console + JSONL per run (`output/<id>/logs/<runId>.jsonl`); QC scans these files.
 - `config.ts` — loads and validates `config/*.json`; lists the `FAE_*` environment variables.
 - `engine.ts` — `EngineManifest`, SemVer ranges, `checkCompatibility`.
