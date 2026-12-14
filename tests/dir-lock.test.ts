@@ -327,7 +327,7 @@ describe('directory lock', () => {
     const dir = tmp();
     const log = path.join(dir, 'log');
     const scripts = tmp();
-    // worker a takes the lock and holds it until worker b, started only then, says it waits (or 3 s pass); b then runs
+    // worker a takes the lock and holds it until worker b, started only then, says it waits (or ends); b then runs
     fs.writeFileSync(
       path.join(scripts, 'worker.mts'),
       [
@@ -339,7 +339,7 @@ describe('directory lock', () => {
         `  fs.appendFileSync(log, 'start ' + name + '\\n');`,
         `  if (name === 'a') {`,
         `    parentPort!.postMessage('holding');`,
-        `    await Promise.race([new Promise((r) => parentPort!.once('message', r)), new Promise((r) => setTimeout(r, 3000))]);`,
+        `    await new Promise((r) => parentPort!.once('message', r));`,
         `  }`,
         `  fs.appendFileSync(log, 'end ' + name + '\\n');`,
         `}, { pollMs: 10, onWait: () => { fs.appendFileSync(log, 'wait ' + name + '\\n'); parentPort!.postMessage('waiting'); } });`,
@@ -360,13 +360,15 @@ describe('directory lock', () => {
         `const b = new Promise((resolve, reject) => a.once('message', () => {`,
         `  const w = start('b');`,
         `  w.on('message', () => a.postMessage('release'));`,
+        `  w.once('exit', () => a.postMessage('release'));`,
         `  done(w).then(resolve, reject);`,
         `}));`,
         `await Promise.all([done(a), b]);`,
         '',
       ].join('\n'),
     );
-    expect(await exited(spawn(tsx, [path.join(scripts, 'main.mts'), dir, log], { stdio: 'inherit' }))).toBe(0);
+    // a run that hangs is stopped, so the test fails instead of keeping the test run open
+    expect(await exited(spawn(tsx, [path.join(scripts, 'main.mts'), dir, log], { stdio: 'inherit', timeout: 20_000 }))).toBe(0);
     expect(fs.readFileSync(log, 'utf8').trim().split('\n')).toEqual(['start a', 'wait b', 'end a', 'start b', 'end b']);
     expect(fs.readdirSync(dir)).toEqual(['log']);
   }, 30_000);
