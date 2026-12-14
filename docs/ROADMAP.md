@@ -103,10 +103,5 @@ and the release-level backlog.
 
 ## Known limitations
 
-- **CPU-only rendering.** About 3 s per frame at final quality on SwiftShader. A 38 s film is ~1150 frames, so
-  roughly 20–25 min with 3 workers on 4 vCPU. A GPU would make it 20–50× faster with no code change.
-- **Character fidelity.** Characters are procedural and stylised; close-ups show it.
-- **Narration lines** are rule-based. No LLM is installed or connected (a candidate is only in the download cache).
-- **Kokoro** is a synthetic voice: production tier, but it must be disclosed where platforms require it.
-- **The story engine** can only stage what the sets and stage tables support. A topic that needs another place
-  falls back to the closest world.
+Moved on 2026-12-14 to the living list, [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md#production-pipeline) (section
+"Production pipeline"), so there is one list for every engine.

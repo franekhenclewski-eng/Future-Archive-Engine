@@ -4,6 +4,11 @@ The goal: generate new, believable human characters for any story from structure
 methods, modular blocks and CC0 assets, without a closed set of finished characters. Visual target: cinematic stylized
 realism.
 
+**Stage 2 status (closure, Part V):** not accepted and not frozen. The agent's verdict is READY WITH DOCUMENTED
+STAGE 3 DEPENDENCIES; C7, C11 and C15 await the owner
+([STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md); global status in
+[../GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md)). The Part II status below is kept as written.
+
 **Status (Part II, 2026-12-06):** bodies are generated from a spec in Blender 5.0.1 (headless, deterministic) by
 `mh-skeletal@1.2.0`, with fitted eyes, brows, lashes, teeth and tongue, and judged on the built geometry: C1
 (proportions), C4 (mesh integrity, head proxies included) and C10 (deformation in six poses, relative to the

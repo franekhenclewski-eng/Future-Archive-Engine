@@ -25,6 +25,17 @@ bundled with Vite and driven frame by frame in headless Chromium on SwiftShader.
 - Inputs: a validated spec, quality profile, runtime bundle.
 - Outputs: per-shot intermediates (x264 CRF 12), stills, framing samples (`FAE.inspect`).
 
+## Look-dev
+
+- `src/cli/lookdev-env.ts`: renders fixed views of one location under one lighting preset, with an optional
+  stand-in character for scale, and tiles them into `output/_lookdev/env/<env>-<preset>.jpg`. Usage:
+  `npx tsx src/cli/lookdev-env.ts <environment> [preset] [preview|final] [time]`.
+- [../lookdev-environments.jpg](../lookdev-environments.jpg) is a dated sheet: it was committed with the tool on
+  2026-12-03, when the six modular-kit locations were added, and has not been re-rendered since. It is a
+  look-dev preview, not a render of a film.
+- Per-shot stills of a film: `npm run fae -- stills <id> S04:1.5 --quality draft`; the CLAUDE.md look-dev loop
+  uses `src/cli/lookdev.ts`.
+
 ## Dependencies
 
 character (rig and locomotion inside the same browser bundle; the only two-way pair, allowed by the architecture

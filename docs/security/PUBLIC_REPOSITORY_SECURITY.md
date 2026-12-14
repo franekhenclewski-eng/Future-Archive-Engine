@@ -118,12 +118,27 @@ In order of priority. None costs money; each is reversible.
 
 **O1. Pull requests.** Settings → General → Features → tick **Pull requests**, and keep pull request creation limited
 to collaborators. Until then nothing can reach `main` without a bypass, and Dependabot cannot open updates.
+- Settings → General → Pull Requests: keep **Allow merge commits** and untick squash and rebase merging, so `main`
+  keeps the branch commits that documents, `.git-blame-ignore-revs` and the docs test's history check cite (a
+  squashed branch is deleted on merge and its commits are lost). Set the default merge commit message to
+  **Pull request title and description**: the description then becomes public history in the merge commit, which
+  is why the pull request template asks for no personal data, session links or mentions. Checked on 2026-12-14:
+  pull requests are off, all three merge methods are allowed and the message is the default one.
 
 **O2. Rules.** Settings → Rules → Rulesets:
 - Keep `FAE-MAIN-PROTECTION`. Add a second ruleset on the default branch with **no bypass list** that blocks deletion
   and force pushes, so not even an administrator token (which the agents use) can rewrite `main`.
-- Once Actions has run reliably for a while, require the status checks `static-and-unit` and `secret-scan` on
-  `main`. Do not require third-party checks.
+- Once pull requests are back and Actions has run reliably for a while, require the status checks
+  `static-and-unit`, `integration-render` and `secret-scan` on `main`. Never require `draft-film` (it runs only when
+  dispatched), a future delivery job or the Graphify review: a skipped required check counts as passing, and
+  Graphify is a third-party check. Keep auto-merge off: it would merge before the Graphify review is read.
+- In `FAE-MAIN-PROTECTION`, allow the merge method **merge** only (`allowed_merge_methods: ["merge"]`); this
+  narrows the rule and weakens nothing.
+- Checked on 2026-12-14: `FAE-MAIN-PROTECTION` lists the repository-admin role as an "always" bypass, and the
+  agents' token can use it. The second ruleset above blocks deletion and force pushes only, so what keeps agents
+  from pushing to `main` directly is the working rules in CLAUDE.md, not a GitHub rule. Optional: add "Require a
+  pull request before merging" to the no-bypass ruleset to make it a GitHub rule as well (agents already change
+  `main` only through pull requests).
 - Optional: block force pushes on `claude/**` (deletion allowed, so merged branches are still removed), and protect
   tags (creation, update, deletion) before the first release.
 - Requiring code-owner review would stop agent merges, because the agents act under the owner's account; leave it off

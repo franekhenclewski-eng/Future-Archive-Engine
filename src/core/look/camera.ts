@@ -3,7 +3,7 @@
  *
  * A camera profile is the "body and lens" of a production: sensor, default aperture, lens character (vignetting,
  * barrel distortion, lateral chromatic aberration — applied by the shared post stage, so both renderers get the same
- * pixels) and shutter (motion blur, Cycles only: Three.js has no motion blur, docs/CAMERA_SYSTEM.md). The shot keeps
+ * pixels) and shutter (motion blur, Cycles only: Three.js has no motion blur, docs/CAMERA.md). The shot keeps
  * its own lens, rig, focus and handheld amount in the spec; a profile only fills what the shot does not say.
  *
  * Composition presets turn a subject into a camera placement for the vertical 9:16 frame (composeCamera), so a

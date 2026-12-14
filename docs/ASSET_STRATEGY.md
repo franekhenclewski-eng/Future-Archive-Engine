@@ -10,11 +10,30 @@
 | Recorded narration | `projects/<id>/voice/*.wav` | small: yes; large: external | Usually < 1 MB per film; move to object storage if it grows |
 | Runtime bundle | `dist/runtime/` | no | Rebuilt automatically from a source hash |
 | Local ML models (Kokoro-82M TTS, Whisper base.en ASR; Apache-2.0) | `assets/cache/hf/` | **no** (.gitignore) | ~620 MB; downloaded once with `fae models fetch` from the Hugging Face repos named in `src/integrations/models/models.ts` (licence recorded there) |
-| Look-dev sheets of films in progress | `docs/lookdev-*.jpg` | yes (≤ 300 KB) | Preview stills, labelled as look-dev, not renders |
+| Look-dev sheets of films in progress | `docs/lookdev-*.jpg` | yes (≤ 300 KiB, see below) | Preview stills, labelled as look-dev, not renders |
 | Shot intermediates, audio stems, final MP4, QC previews, logs | `output/<id>/` | **no** (.gitignore) | Large, reproducible |
 | Run state / cache keys | `output/<id>/state.json` | no | Container-local cache |
 | Third-party resources prepared for later roadmap stages (tools, models, reference data, CC0 textures) | `assets/cache/resources/<id>/` | **no** (.gitignore) | about 1.46 GB (1 456 990 756 bytes; 30 resources, 40 files); pinned by SHA-256 in `config/resources.json`, restored by `scripts/fetch-resources.sh`; licences in [resources/RESOURCE_REGISTRY.md](resources/RESOURCE_REGISTRY.md); none is used by a film yet |
-| Contact sheet of a released film | `docs/*.jpg` | yes (≤ 300 KB) | Lets reviewers see results from the repo |
+| Contact sheet of a released film | `docs/*.jpg` | yes (≤ 300 KiB, see below) | Lets reviewers see results from the repo |
+
+## Images in `docs/`
+
+Every tracked JPEG or PNG under `docs/` is at most **300 KiB = 307,200 bytes**; `tests/docs-images.test.ts` enforces
+it. Four sheets from 2026-12-04, shown in [character-visual/06-iteration-2.md](character-visual/06-iteration-2.md),
+are allowlisted by name in that test. They were added before the rule covered every image under `docs/` (the
+earlier "≤ 300 KB" rows above named only film contact sheets and look-dev sheets):
+
+| File | Bytes |
+|---|---|
+| `docs/character-visual/motion-sheet-iter2.jpg` | 409,849 |
+| `docs/character-visual/walk-4view-iter2.jpg` | 352,517 |
+| `docs/character-visual/engine-benchmark-A.jpg` | 324,927 |
+| `docs/character-visual/comparison-iter2.jpg` | 313,798 |
+
+Do not add to the list: make a new sheet smaller instead (narrower, or a lower JPEG quality; `make_sheet.py` in
+`poc/character-visual/tools/` writes small sheets). When one of these four is re-encoded under the limit or removed,
+its entry must go too: the test fails on an entry that no longer matches an oversized image. Across the whole
+repository, `tests/repo-hygiene.test.ts` refuses any tracked file over 1 MiB.
 
 ## Sizes (ARCHIVE 001, measured 2026-12-04)
 

@@ -20,17 +20,23 @@ same film; editing one shot re-renders only that shot.
 
 ## Quick start
 
-Requirements: Node ≥ 20, ffmpeg/ffprobe (with libx264, libass, flite, rubberband filters), Chromium for
+Requirements: Node ≥ 22.12, ffmpeg/ffprobe (with libx264, libass, flite, rubberband filters), Chromium for
 Playwright 1.63 (pre-installed in Claude Code cloud sessions; elsewhere `npx playwright install chromium`).
 No GPU needed — WebGL runs in SwiftShader. See [docs/TECH_STACK.md](docs/TECH_STACK.md).
 
 ```bash
 scripts/setup.sh                 # apt ffmpeg (if missing) + npm ci + checks
-npm run check                    # typecheck + unit tests
+npm run check                    # typecheck + format check + all tests (vitest); before and after every change
+npm run test:quick               # faster inner loop: skips the heaviest test files; never a gate
+npm run verify                   # stage end: local verdict (exit 0 pass, 1 fail, 2 incomplete) and CI state of HEAD
 npm run fae -- engines           # engine versions + compatibility check
 npm run fae -- produce archive-001-the-last-signal --quality draft   # fast draft (no approval needed, labelled unapproved)
 # final quality only after YOU have read projects/<id>/script.md and run: npm run fae -- approve <id> script
 ```
+
+What each check covers, the test tiers and the steps of `npm run verify` are in [docs/TESTING.md](docs/TESTING.md).
+The Graphify review of HEAD is checked separately and never counts as passed while it is pending. Every document is
+listed in [docs/README.md](docs/README.md).
 
 The film lands in `output/archive-001-the-last-signal/final/archive-001-the-last-signal.mp4`, the QC report in
 `output/archive-001-the-last-signal/qc/report.md` (with a contact sheet). `output/` is git-ignored — see
@@ -142,7 +148,10 @@ src/pipeline    production records/approvals, resumable runner, render cache & r
 src/cli         CLI (fae), look-dev helper
 projects/<id>   project.json (spec), script.md, concepts.md, production.json (approvals + history), voice/ (optional recorded VO)
 testbeds/<id>   technical test scenes (same spec format, not films): e.g. the hybrid-backend scene
-assets/fonts    bundled SIL OFL-1.1 fonts with their licences (only binary assets in git)
+assets/fonts    bundled SIL OFL-1.1 fonts with their licences (the only binary assets in git besides small JPEG
+                sheets in docs/, see docs/ASSET_STRATEGY.md)
+docs            documentation; the map is docs/README.md
+poc             Blender look-dev labs and the Blender-side tests, not production code (poc/README.md)
 tests           vitest unit tests
 .claude/skills  Claude Code skills for each production role
 ```
@@ -164,15 +173,19 @@ tests           vitest unit tests
 | Pipeline | **Working.** Visual-only cache keys, verified cache, retries, memory-aware workers, timing and engine version per run, one run per project at a time (run lock), interrupted and stopped runs recorded, queue with locked updates |
 | Story engine | **Working, rule-based.** 9 structures × 5 worlds, critique and scoring. LLM refinement only through a local model, and none is installed |
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.
+See [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) for the plan and the status of each stage,
+[docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for the open items and
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.
 
 ## Documentation
 
+- [docs/README.md](docs/README.md) — the documentation map: every document by purpose, the engine documents, the ADR
+  register, decision series and naming conventions
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — modules, data flow, determinism, caching
 - [docs/TECH_STACK.md](docs/TECH_STACK.md) — technology choices and why
 - [docs/VISUAL_BIBLE.md](docs/VISUAL_BIBLE.md) — the look of Future Archive
 - [docs/STORY_RULES.md](docs/STORY_RULES.md) — how a Future Archive short is written
-- [docs/ROADMAP.md](docs/ROADMAP.md)
+- [docs/ROADMAP.md](docs/ROADMAP.md) — release history (v0.1–v0.3) and the release-level backlog
 - [CLAUDE.md](CLAUDE.md) — working rules for Claude Code sessions
 - [docs/RENDERING.md](docs/RENDERING.md) — render pipeline, quality profiles, measured cost, GPU limits
 - [docs/AUDIO.md](docs/AUDIO.md) — sounds, acoustics, music cues, narration providers and models

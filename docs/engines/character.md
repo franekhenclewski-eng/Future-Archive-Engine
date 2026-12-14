@@ -26,6 +26,14 @@ render (catalog anchors, runtime build context, textures — same bundle), core.
 Unknown characters or anchors are caught by the story validator before rendering. The rig throws on an unknown
 clip id (logged as a browser error for that shot).
 
+## Look-dev
+
+`src/cli/lookdev-cast.ts` places every cast definition in the lab set, renders acting and close-up stills (hands,
+visor, back view, device operation) and tiles them into `output/_lookdev/cast/sheet.jpg`. Usage:
+`npx tsx src/cli/lookdev-cast.ts [preview|final]`. [../lookdev-cast.jpg](../lookdev-cast.jpg) is a dated sheet:
+it was committed with the tool on 2026-12-03 (character system v2) and has not been re-rendered since, so later
+character changes are not in it.
+
 ## Tests
 
 `tests/character.test.ts`.

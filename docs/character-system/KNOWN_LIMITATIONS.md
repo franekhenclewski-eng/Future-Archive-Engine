@@ -1,5 +1,10 @@
 # Character system: known limitations (Stage 2, Part I)
 
+> **Historical.** This list records the state at the end of Stage 2 Part I.
+> It is kept as written and not updated. Current open items: [../KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md)
+> (all engines) and, for the character system,
+> [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md) and [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md).
+
 ## Implemented and tested
 - Spec schema, resolution, proportions and plausibility, building-block registry, fingerprints, approvals, variants,
   legacy bridge (lossless for all 11 library characters), prop and hold model, contact measurement on box, cylinder

@@ -1,5 +1,10 @@
 # Stage 2 Part III: known limitations
 
+> **Historical.** This list records Stage 2 Part III as of 2026-12-07.
+> It is kept as written and not updated. Current open items: [../KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md)
+> (all engines) and, for the character system,
+> [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md) and [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md).
+
 This page lists what Part III does not do, or does only partly, as of 2026-12-07. Each item gives the evidence and
 the step that would close it. Part II's list, with its history, is in
 [PART2_KNOWN_LIMITATIONS.md](PART2_KNOWN_LIMITATIONS.md). Next steps are in [STAGE2_PART3_ROADMAP.md](STAGE2_PART3_ROADMAP.md).

@@ -1,7 +1,19 @@
-# Known limitations (rendering, look library, animation, physics, deformation)
+# Known limitations (all engines; open items with where they are measured)
 
-Open items after Part 2, with where they are measured. Items marked **approval** need a decision by the owner
-because they change delivered films.
+The living list of open limitations of the production pipeline and of every engine, each with where it is measured.
+Items marked **approval** need a decision by the owner because they change delivered films. Record a limitation here
+(or in the section of the engine it belongs to) when you find it; the older per-part lists of the character system
+are history ([README.md](README.md#plans-and-status)).
+
+## Production pipeline
+
+- **CPU-only rendering.** About 3 s per frame at final quality on SwiftShader. A 38 s film is ~1150 frames, so
+  roughly 20–25 min with 3 workers on 4 vCPU. A GPU would make it 20–50× faster with no code change.
+- **Character fidelity.** Characters are procedural and stylised; close-ups show it.
+- **Narration lines** are rule-based. No LLM is installed or connected (a candidate is only in the download cache).
+- **Kokoro** is a synthetic voice: production tier, but it must be disclosed where platforms require it.
+- **The story engine** can only stage what the sets and stage tables support. A topic that needs another place
+  falls back to the closest world.
 
 ## Colour and delivery
 
