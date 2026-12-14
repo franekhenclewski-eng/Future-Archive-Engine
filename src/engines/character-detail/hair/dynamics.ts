@@ -110,11 +110,14 @@
  * a frame from frame 1, and so does an afro in the hood pitched 15° or 30° or rolled 30° at 400 guides; 1.7.0 adds the
  * body-aware hood from the head surface with long hair pitched −20°, long hair rolled ±30° over shoulders of radius
  * 0.055 and 0.075, and a braid pitched 0° and 20° (1.2.0 started from the groom: long hair moved up to 7.8 mm a frame
- * with a head pitched 30°). Not every style, container and groom comes to rest; the complete list of what was measured
- * not to (1.7.0 below; docs/KNOWN_LIMITATIONS.md): a braid in the body-aware hood rolled 30° or pitched −20° or −30°
- * (100 guides, 30–69 µm a frame, decaying; 400 guides pitched −10° or rolled 30°, 0.9–1 mm a frame without decay), a
- * braid pitched −20° or −30° or rolled 30° and a ponytail pitched −20° in a hood built without `body` over shoulders
- * that stay while the head tilts, and long hair and an afro in the hood of the CLI's e2e-01 export on a still head. A still upright head
+ * with a head pitched 30°). Not every style, container and groom comes to rest; the list of what was measured not to
+ * with the 1.7.0 defaults on collision 1.5.0 (round T below; docs/KNOWN_LIMITATIONS.md) is all braid apart from the
+ * CLI's still hood: a braid in the body-aware hood rolled 30° or pitched −20° or −30° (100 guides, 30–69 µm a frame,
+ * decaying) or tilted −25° about (1, ±1, 0)/√2 (193 / 139 µm a frame; every version measured), at 400 guides also level
+ * or pitched −10° or rolled −30° (up to about 1 mm a frame), a braid pitched −20° or −30° or rolled 30° in a hood built
+ * without `body` over shoulders that stay while the head tilts (31–69 µm a frame), and long hair (at most 0.022 mm a
+ * frame), short hair, a braid and an afro (3.5 mm a frame) in the hood of the CLI's e2e-01 export on a still head
+ * (pre-roll not converged). (Round R2's "complete list" missed the braid tilted about (1, ±1, 0)/√2.) A still upright head
  * settles in one frame (the groom is the rest). Pre-roll: 9–36 frames for those cases at 100
  * guides and 9–40 at 400 (the earlier 1.3.0 draft: 600 frames, not converged, for long hair in a hood at every tilt,
  * 400 guides); it runs once per sequence definition (memoised), each frame one simulated frame at the frame-0 pose.
@@ -154,7 +157,8 @@
  * 1.5.0 code paths unchanged.
  *
  * 1.7.0 measures the friction budget's contact depth as the length of the first projection's push (`frictionDepth`
- * 'push', default; ≤ 1.6.0 'normal': that push along the wall normal at the solved position), and keeps the pre-roll's
+ * 'push', the default from round R to round R2, opt-in since round T below; ≤ 1.6.0 and the default since round T
+ * 'normal': that push along the wall normal at the solved position), and keeps the pre-roll's
  * follow-the-leader share at most 1. Defect (round R): long hair in the body-aware hood from the head surface, head
  * pitched −20°, groom grown against the neck only, did not come to rest with 1.6.0 (pre-roll 600 frames, frame 0 0.20 mm
  * from the settled state, 0.52 mm a frame; 1.4.0 converged). 'first' and 'last' (1.5.0) differ from pre-roll frame 1, and
@@ -233,6 +237,33 @@
  * 49 (58.1 / 16.4 / 1.9 with 'relative', as before) and the test fixture's neck turn 72.4 mm at most in frames 28–47
  * instead of 18.1 (at rest by frame 89); ftlVelocity 0.8 together with gravityInBody 'relative' gives the old result
  * (docs/KNOWN_LIMITATIONS.md).
+ *
+ * Round T (1.7.0 defaults on collision 1.5.0; the version stays 1.7.0, unreleased): `frictionDepth` 'normal' is the
+ * default again and 'push' is opt-in; `gravityInBody` 'full' stays the default; every value stays selectable, both
+ * presets are unchanged (bit for bit), and the content key covers both parameters. Chosen by a rule fixed before
+ * measuring (docs/character-detail/VISUAL_VALIDATION.md, round T): among {push, full} (round R2), {push, relative}
+ * (round R), {normal, relative} (1.6.0 with the share cap) and {normal, full}, a candidate must bring every non-braid
+ * static case measured to rest (below 0.01 mm a frame from frame 1; the round R verifier's 189-case matrix, the 42-case
+ * hood without `body` over still shoulders, 324 test-fixture variants, the CLI's e2e-01 still hood with long hair at
+ * most 0.025 mm a frame); only {normal, full} does. {push, full} and {normal, relative} leave a ponytail pitched −20° in
+ * the hood without `body` moving 0.90 / 0.99 mm a frame ({normal, relative} also −30°: 5.8 mm), {push, relative} long
+ * hair there pitched −20° (0.26 mm) and long hair rolled −30° over 0.075 m shoulders in the body-aware hood (4.1 mm).
+ * With collision 1.5.0 the long-hair case 'push' was made for (pitched −20° in the body-aware hood) rests with 'normal'
+ * too. The trade, against dynamics 1.6.0 on collision 1.4.1 (9c524f5): 21 of 58 dynamic metrics are more than 10 % and
+ * 0.5 (mm a frame or percentage points) worse with the defaults ({normal, relative}: 3), all from 'full' or from
+ * collision 1.5.0: after neck motions of 40° with the shoulders still (e2e-01 long, 400 guides) pitch +40° f36–49 65.3
+ * instead of 16.8 mm a frame, pitch −40° f49 58.1 instead of 22.2, roll +40° f36–49 119.6 instead of 70.6 (roll −40°
+ * f49 12.2 instead of 53.0 and the yaw head-turn f49 7.4 instead of 24.5 are better); the opt-in ftlVelocity 0.8
+ * regression above; the 60° jolt in the surface hood at 100 guides 2.66 % (0.32 %, collision 1.5.0) and with the groom
+ * grown against the neck and the shoulders carried 3.9 % (0.5 %). The 60° jolt in the cranium hood is 1.6.0's again
+ * (6.4 % at 100 guides, 63.4 % for 30 frames at 400; 'push' gives 13.4 % / 11.4 % on two frames), the surface hood
+ * 0.12 % at 400 guides, the helmet 2.83 % / 0.14 %. CLI head-turn (e2e-01 long, 400 guides) frames 26–35 / 36–49 /
+ * 40–49 / 45–49 / 49: 164.5 / 100.8 / 29.4 / 13.9 / 7.4 mm a frame. The CLI hood-up sequence equals the one with
+ * dynamics 1.6.0 on collision 1.5.0 (per-frame guide maxima, places and length errors equal). Corrections to the text
+ * above: the round R / R2 jolt, still-hood and hood-up numbers are collision 1.4.1 (with 1.5.0 and round R2's
+ * defaults the surface-hood jolt is 2.18 % at 100 guides and 0.15 % at 400); with collision 1.5.0 long hair rolled
+ * ±30° in the body-aware hood rests with 1.6.0's dynamics too, so 'full' was needed there only against 'push' at
+ * 0.075 m rolled −30°; the largest move of a case at rest in the 189-case matrix is 3.0 µm (2.99 µm with the defaults).
  *
  * Equipment (EquipmentEvent timeline): when a helmet or hood goes on, the container takes the hair in over
  * `containFrames` frames (HairDonning; 1.4.0 'eased': a shrinking wall and quasi-static hair, then the velocity let
@@ -341,13 +372,14 @@ export interface HairDynamicsParams {
    * from the first projection, the carry and the plane from the collider that moved the point last in the alternations
    * (a body capsule and a head-frame collider touching one point could give one and the other) */
   frictionContact: 'first' | 'last';
-  /** the contact depth the friction budget (friction × depth) is measured with: 'push' (1.7.0, default) the length of
-   * the correction the first projection made, or 'normal' (≤ 1.6.0) its component along the wall normal at the solved
-   * position. They agree on a smooth wall; where the projection turns a corner of the container wall (the hood's
-   * per-azimuth lower wall, a cell edge of the radial surface) the solved normal is not the direction the point was
-   * pushed and 'normal' took a fraction of the push as the depth: the budget fell short of the slip, the point slid,
-   * was pulled back in by the bending and could cycle stick/slip without settling (long hair in a body-aware hood,
-   * head pitched −20°: 0.52 mm a frame, 1.6.0) */
+  /** the contact depth the friction budget (friction × depth) is measured with: 'normal' (default; ≤ 1.6.0 and the
+   * 1.7.0 default since round T) the first projection's correction along the wall normal at the solved position, or
+   * 'push' (opt-in, round R) the length of that correction. They agree on a smooth wall; where the projection turns a
+   * corner of the container wall (the stepped lower wall of collision ≤ 1.4.1's hood, a cell edge of the radial
+   * surface) the solved normal is not the direction the point was pushed and 'normal' takes a fraction of the push as
+   * the depth: with collision 1.4.1 the budget fell short of the slip and long hair in a body-aware hood, head pitched
+   * −20°, cycled stick/slip without settling (0.52 mm a frame); 'push' settled it. With collision 1.5.0 (continuous
+   * lower wall) 'normal' settles that case too, and the round T rule chose 'normal' (module comment, 1.7.0) */
   frictionDepth: 'push' | 'normal';
   /** a point whose rest target (carried by the head frame) lies inside a body capsule (its radius + margin) is not pulled
    * towards it ('skip', 1.5.0), or is ('pull', ≤ 1.4.0: the capsule pushes the pulled point back out radially, which turns
@@ -410,7 +442,7 @@ export const HAIR_DYNAMICS_DEFAULTS: HairDynamicsParams = {
   alternations: 12,
   friction: CONTACT_FRICTION.value,
   frictionContact: 'first',
-  frictionDepth: 'push',
+  frictionDepth: 'normal',
   bendingInBody: 'skip',
   gravityInBody: 'full',
   ftlVelocity: 0,

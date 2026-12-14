@@ -3,6 +3,11 @@
  * between neighbouring azimuth columns (up to 7.5 mm per 5°, the normal turning up to 71.5° inside one grid cell);
  * long hair that rested on such a step with the head pitched −20° cycled stick/slip with hair dynamics 1.6.0 and never
  * came to rest. With the continuous wall of 1.5.0 the same case comes to rest with dynamics 1.6.0.
+ *
+ * Round T: run with the hair dynamics defaults (1.7.0: frictionDepth 'normal', gravityInBody 'full'). With those
+ * defaults this test fails on collision 1.4.1 (pre-roll not converged, 0.52 mm a frame) and passes on 1.5.0, so it
+ * guards collision 1.5.0. Round R's frictionDepth 'push' (opt-in) also brings the case to rest on 1.4.1, which is why
+ * this test passed on 1.4.1 while 'push' was the default (round R2).
  */
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -47,7 +52,7 @@ function rotAbout(axis: V3, deg: number): RigidFrame {
 }
 
 describe('hair at rest in the hood the CLI builds (collision 1.5.0)', () => {
-  it('long hair with the head pitched −20° in the body-aware hood, shoulders carried, comes to rest (1.4.1 with dynamics 1.6.0: 0.52 mm a frame)', () => {
+  it('long hair with the head pitched −20° in the body-aware hood, shoulders carried, comes to rest with the dynamics defaults (1.4.1 with the same defaults: 0.52 mm a frame)', () => {
     // grown against the head and neck only: the long hair hangs straight down and the hood's lower wall takes it
     const groom: Groom = growGroom(groomPreset('long', { guides: 100 }), { scalp: SCALP, head: HEAD, colliders: [NECK] });
     const head = Array.from({ length: 12 }, () => rotAbout([1, 0, 0], -20));
