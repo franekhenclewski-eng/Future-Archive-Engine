@@ -64,7 +64,7 @@ selected by `voice.provider` in the spec.
 ## Migrations
 
 If a migration cannot be done safely, keep the original implementation and record the problem in
-`docs/ROADMAP.md` under *Known limitations*. Do not leave a half-migrated module.
+[KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), the living list for every engine. Do not leave a half-migrated module.
 
 ## Graphify
 

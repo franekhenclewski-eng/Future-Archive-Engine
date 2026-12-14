@@ -5,6 +5,7 @@ persistent record asked for in the owner's addendum (§1 and §7A). It keeps the
 
 Checked on 2026-12-11. Every status below is a fact about the repository on that date, with an evidence path.
 **No global stage is accepted.** A stage is "implemented", "partly implemented" or "not started"; nothing more.
+The policy section was annotated on 2026-12-14 (marked *Annotation*); the statuses were not re-checked then.
 
 Related records:
 
@@ -39,13 +40,16 @@ Related records:
 
 ## Policy
 
-From the addendum, §5, §6, §8 and §10. These rules hold for every stage.
+From the addendum, §5, §6, §8 and §10, recorded as written while internal Stage III Part II was under way. These
+rules hold for every stage, with the two annotations below.
 
 - **Part II first (§8).** The current task is internal Stage III, Part II. The audit and the downloads must not
   postpone it. Priorities, in order: complete Part II; keep the existing architecture, tests and decisions; run the
   nine-stage audit; prepare free, correctly licensed resources; keep this roadmap and the registry; keep current
   work and future preparation apart. No acceptance criterion is weakened. No decision reserved to the owner is
   changed.
+  *Annotation (2026-12-14):* "the current task" refers to the time of the addendum; the status of each Part is in the
+  [mapping](#mapping-global-stages-and-internal-work) below. The rest of the rule still holds.
 - **No premature integration (§6).** A future stage may be *prepared*: downloads, checksums, isolated installs,
   compatibility checks, manifests, dependency maps, interface notes, small isolated experiments. It is not
   *implemented* early. No unused dependency enters the production runtime because it was downloaded. No future-stage
@@ -57,6 +61,10 @@ From the addendum, §5, §6, §8 and §10. These rules hold for every stage.
   stays out of the production pool.
 - **Repository safety (§10).** No merge into main, no force-push, no history rewrite. ARCHIVE 001–003 are not
   modified without the owner's authorisation.
+  *Annotation (2026-12-14):* superseded for merges by the owner's standing consent in [CLAUDE.md](../CLAUDE.md)
+  ("Owner's standing consent and direction", recorded 2026-12-14): `main` changes through merged pull requests, under
+  the "Public repository safeguards" there and in [DEVELOPMENT.md](DEVELOPMENT.md#integrating-into-main). No
+  force-push, no history rewrite and the ARCHIVE 001–003 rule still apply.
 
 ## Overview
 

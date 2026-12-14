@@ -164,7 +164,9 @@ tests           vitest unit tests
 | Pipeline | **Working.** Visual-only cache keys, verified cache, retries, memory-aware workers, timing and engine version per run, one run per project at a time (run lock), interrupted and stopped runs recorded, queue with locked updates |
 | Story engine | **Working, rule-based.** 9 structures × 5 worlds, critique and scoring. LLM refinement only through a local model, and none is installed |
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.
+See [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) for the plan and the status of each stage,
+[docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for the open items and
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.
 
 ## Documentation
 
@@ -174,7 +176,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTUR
 - [docs/TECH_STACK.md](docs/TECH_STACK.md) — technology choices and why
 - [docs/VISUAL_BIBLE.md](docs/VISUAL_BIBLE.md) — the look of Future Archive
 - [docs/STORY_RULES.md](docs/STORY_RULES.md) — how a Future Archive short is written
-- [docs/ROADMAP.md](docs/ROADMAP.md)
+- [docs/ROADMAP.md](docs/ROADMAP.md) — release history (v0.1–v0.3) and the release-level backlog
 - [CLAUDE.md](CLAUDE.md) — working rules for Claude Code sessions
 - [docs/RENDERING.md](docs/RENDERING.md) — render pipeline, quality profiles, measured cost, GPU limits
 - [docs/AUDIO.md](docs/AUDIO.md) — sounds, acoustics, music cues, narration providers and models
