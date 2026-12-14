@@ -11,8 +11,10 @@
    motion is seeded fbm noise. Rendering the same spec twice gives the same frames.
 3. **Validate before spending.** `validateSpec` rejects unknown anchors, props, controls, sounds, cast members,
    bad story structure and impossible narration *before* a single frame is rendered.
-4. **Everything is cached by content hash; everything can be resumed.** Cloud sessions end; a production run
-   restarted in a new session continues from the last good shot.
+4. **Everything is cached by content hash; a run can be resumed within a session.** A production run re-run in the
+   same container continues from the last good shot (a Cycles shot from its last good frame). `output/` does not
+   survive the container: in a new session the run renders again from the spec, and only `projects/<id>/`
+   (spec, approvals, run history) carries over.
 5. **Nothing is "ready" without QC and a human.** Script approval gates rendering; film approval is only possible
    after QC passed and is bound to the file hash.
 
@@ -288,7 +290,13 @@ Approval is always a separate, human step.
   - stages, with per-stage status in `output/<id>/state.json`;
   - N parallel render workers (longest shot first), up to 3 attempts per shot with a fresh browser;
   - audio, captions and compose retried once;
-  - a run log per run, plus `output/<id>/timing.json`.
+  - a run log per run, plus `output/<id>/timing.json`;
+  - one run per project at a time: a run holds the run lock `output/<id>/.run.lock` (`src/pipeline/dir-lock.ts`)
+    and fails at once, naming the holder, while another live run holds it;
+  - run status in the history: `running` (with the process that runs it), then `succeeded`, `failed` or
+    `awaiting-approval`; `stopped` when it ended early on request (`--stop-after`, `render --shot`); `interrupted`
+    when SIGINT or SIGTERM ended it (recorded before the process exits), or when the next run finds its process
+    gone (`fae status` reports it so).
 - `cache.ts`:
   - `visualShotKey`: what changes pixels;
   - `verifyShotFile`: integrity of cached intermediates;

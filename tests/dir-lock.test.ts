@@ -9,7 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { threadId } from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { breakStaleDirLock, DIR_LOCK_FILE, processStart, staleDirLock, withDirLock, type DirLockOwner } from '../src/pipeline/dir-lock.js';
+import { breakStaleDirLock, DIR_LOCK_FILE, dirLockHolder, dirLockOwnerEnded, processStart, staleDirLock, withDirLock, type DirLockOwner } from '../src/pipeline/dir-lock.js';
 
 const dirs: string[] = [];
 const tmp = () => {
@@ -166,6 +166,27 @@ describe('directory lock', () => {
     const other = owner();
     await withDirLock(dir, async () => lockWith(dir, other));
     expect(tokenIn(lockFile(dir))).toBe(other.token);
+  });
+
+  it('gives the run its lock owner, so a record can name the run, and tells when the run of a recorded owner has ended', async () => {
+    const dir = tmp();
+    expect(dirLockHolder(dir)).toBeUndefined();
+    const mine = await withDirLock(dir, async (o) => {
+      expect(dirLockHolder(dir)).toEqual(o);
+      // this process's run, while it runs, and another live process on this host: not ended, whatever the lock says
+      expect(dirLockOwnerEnded(o, undefined)).toBe(false);
+      expect(dirLockOwnerEnded(owner(), o)).toBe(false);
+      return o;
+    });
+    expect([mine.pid, mine.host]).toEqual([process.pid, os.hostname()]);
+    // ended: a run of this process that no longer holds its lock, and a process on this host that has ended
+    expect(dirLockOwnerEnded(mine, undefined)).toBe(true);
+    expect(dirLockOwnerEnded(owner(deadHolder()), undefined)).toBe(true);
+    // another host: its pid cannot be checked here, so it runs only while it holds the lock
+    const elsewhere = owner({ ...deadHolder(), host: 'another-host' });
+    expect(dirLockOwnerEnded(elsewhere, { ...elsewhere })).toBe(false);
+    expect(dirLockOwnerEnded(elsewhere, owner())).toBe(true);
+    expect(dirLockOwnerEnded(elsewhere, undefined)).toBe(true);
   });
 
   it('breaks a stale lock only while it still carries the stale token, and only one breaker at a time', () => {

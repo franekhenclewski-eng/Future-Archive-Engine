@@ -113,7 +113,20 @@ Non-loopback URLs are refused. Hosted and paid APIs are not used.
 `output/` is gone and `projects/` is not. To resume:
 1. Run `scripts/setup.sh`.
 2. Run `npm run fae -- models fetch` if the film uses Kokoro.
-3. Re-run the same `produce` command. Approvals still hold if the spec did not change.
+3. Re-run the same `produce` command. It renders the film again from the spec; approvals still hold if the spec did
+   not change.
+
+Within one session, re-running the same command continues from the last good shot: shots whose content hash is
+unchanged are verified and reused.
+
+What `production.json` records for a run that did not finish:
+- Ctrl-C (SIGINT) or SIGTERM: `interrupted`, written before the process exits.
+- A process that died without a word (killed, or the container ended): `running` until the next run of the project
+  records it `interrupted`. `npm run fae -- status <id>` already reports it so. A `running?` there is an entry from
+  before runs recorded their process, which cannot be checked.
+- An early stop on request (`--stop-after`, `render --shot`): `stopped`, not `succeeded`.
+
+One run per project at a time: a second run fails at once and names the run that holds `output/<id>/.run.lock`.
 
 ## Check what a run cost
 

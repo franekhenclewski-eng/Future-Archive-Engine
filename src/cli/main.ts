@@ -13,7 +13,8 @@ import { outDir, paths, projectDir } from '../core/paths.js';
 import { buildTimeline } from '../core/timeline.js';
 import { QUALITY, QUALITY_ORDER, isQualityName, type QualityName } from '../engines/render/index.js';
 import { validateSpec, renderScript } from '../engines/story/index.js';
-import { addReview, approve, filmStates, fileSha256, loadRecord, loadSpec, scriptHash } from '../pipeline/production.js';
+import { addReview, approve, filmStates, fileSha256, loadRecord, loadSpec, markInterruptedRuns, scriptHash } from '../pipeline/production.js';
+import { dirLockHolder } from '../pipeline/dir-lock.js';
 import { listDrafts } from '../pipeline/draft-history.js';
 import { runPipeline, STAGES, type StageName } from '../pipeline/runner.js';
 import { parseArgs } from './args.js';
@@ -525,8 +526,15 @@ async function main() {
         for (const [q, shots] of Object.entries(st.shots as Record<string, Record<string, { msPerFrame: number; errors: number }>>))
           console.log(`rendered (${q}): ${Object.keys(shots).sort().join(' ')}`);
       }
-      for (const run of rec.history.slice(-5))
-        console.log(`  ${run.runId} ${run.quality.padEnd(7)} ${run.status.padEnd(17)} qc=${run.qc ?? '-'} ${run.output?.archived ?? run.output?.file ?? ''} ${run.error ?? ''}`);
+      // a run whose process is gone is reported interrupted (recorded so by the next run); one from before run locks
+      // cannot be checked: running?
+      markInterruptedRuns(rec, dirLockHolder(outDir(id).base));
+      const shown = rec.history.slice(-5);
+      for (const run of shown)
+        console.log(
+          `  ${run.runId} ${run.quality.padEnd(7)} ${(run.status === 'running' && !run.runner ? 'running?' : run.status).padEnd(17)} qc=${run.qc ?? '-'} ${run.output?.archived ?? run.output?.file ?? ''} ${run.error ?? ''}`,
+        );
+      if (shown.some((r) => r.status === 'running' && !r.runner)) console.log('  running? = recorded before runs kept their process: whether that run still runs cannot be checked');
       const drafts = listDrafts(id);
       if (drafts.length) console.log(`draft history (${drafts.length} kept in this container): ${drafts.map((d) => `${d.quality}/${d.runId} ${d.sha256.slice(0, 8)}`).join(', ')}`);
       const last = rec.history.at(-1);

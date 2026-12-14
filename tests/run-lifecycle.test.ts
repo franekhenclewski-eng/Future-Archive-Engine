@@ -1,0 +1,231 @@
+// The lifecycle of a production run in projects/<id>/production.json (src/pipeline/runner.ts, production.ts): an early
+// stop is recorded as stopped, a run ended by SIGINT/SIGTERM as interrupted before the process exits, a run whose
+// process is gone as interrupted by the next run (never a live one), and one run per project at a time (the run lock).
+// The project and its output live in a temporary directory (core/paths.js is mocked), never in projects/ or testbeds/.
+import { spawn, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from '../src/core/logger.js';
+import { outDir, projectDir } from '../src/core/paths.js';
+import { DIR_LOCK_FILE, processStart, type DirLockOwner } from '../src/pipeline/dir-lock.js';
+import { filmStates, loadRecord, markInterruptedRuns, type HistoryEntry, type ProductionRecord } from '../src/pipeline/production.js';
+import { runPipeline } from '../src/pipeline/runner.js';
+
+vi.mock('../src/core/paths.js', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../src/core/paths.js')>();
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-run-lifecycle-'));
+  const output = path.join(root, 'output');
+  return {
+    ...orig,
+    paths: { ...orig.paths, output },
+    projectDir: (id: string) => path.join(root, 'projects', id),
+    outDir: (id: string) => Object.fromEntries(Object.entries(orig.outDir(id)).map(([k, v]) => [k, path.join(output, path.relative(orig.paths.output, v))])) as ReturnType<typeof orig.outDir>,
+  };
+});
+
+/** hasFfmpeg (the first await of the validate stage) can be held, to act while a run is in progress */
+const gate = vi.hoisted(() => ({ hold: undefined as Promise<void> | undefined, reached: undefined as (() => void) | undefined }));
+vi.mock('../src/lib/media/ffmpeg.js', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../src/lib/media/ffmpeg.js')>();
+  return {
+    ...orig,
+    hasFfmpeg: async () => {
+      gate.reached?.();
+      if (gate.hold) await gate.hold;
+      return orig.hasFfmpeg();
+    },
+  };
+});
+
+const ID = 'testbed-temporal-reference';
+const SPEC = path.join(import.meta.dirname, '..', 'testbeds', ID, 'project.json');
+const quiet = () => new Logger('run-lifecycle', { quiet: true });
+const recordFile = () => path.join(projectDir(ID), 'production.json');
+const lockFile = () => path.join(outDir(ID).base, DIR_LOCK_FILE);
+const lastEntry = () => loadRecord(ID).history.at(-1)!;
+const LISTENED = ['SIGINT', 'SIGTERM', 'exit'] as const;
+const listeners = () => LISTENED.map((e) => process.listenerCount(e));
+const PID_NS = fs.existsSync('/proc/self/ns/pid') ? fs.readlinkSync('/proc/self/ns/pid') : undefined;
+/** a lock owner on this host and in this PID namespace: by default the parent process, which is running */
+const owner = (o: Partial<DirLockOwner> = {}): DirLockOwner => {
+  const pid = o.pid ?? process.ppid;
+  const started = processStart(pid);
+  return { pid, host: os.hostname(), token: crypto.randomUUID(), since: 'test', ...(PID_NS ? { pidNs: PID_NS } : {}), ...(started ? { started } : {}), ...o };
+};
+/** the pid (and start time) of a process that has ended */
+const deadProcess = (): Pick<DirLockOwner, 'pid' | 'started'> => {
+  const stat = `let s = ''; try { s = require('fs').readFileSync('/proc/self/stat', 'utf8'); } catch {} process.stdout.write(s && s.slice(s.lastIndexOf(')') + 2).split(' ')[19]);`;
+  const child = spawnSync(process.execPath, ['-e', stat], { encoding: 'utf8' });
+  return { pid: child.pid!, ...(child.stdout ? { started: child.stdout } : {}) };
+};
+const entry = (runId: string, status: HistoryEntry['status'], extra: Partial<HistoryEntry> = {}): HistoryEntry => ({ runId, startedAt: runId, status, quality: 'draft', stages: {}, ...extra });
+const seed = (history: HistoryEntry[]) => fs.writeFileSync(recordFile(), JSON.stringify({ project: ID, approvals: {}, history } satisfies ProductionRecord));
+
+beforeEach(() => {
+  fs.rmSync(projectDir(ID), { recursive: true, force: true });
+  fs.rmSync(outDir(ID).base, { recursive: true, force: true });
+  fs.mkdirSync(projectDir(ID), { recursive: true });
+  fs.copyFileSync(SPEC, path.join(projectDir(ID), 'project.json'));
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  gate.hold = gate.reached = undefined;
+});
+afterAll(() => fs.rmSync(path.dirname(path.dirname(projectDir(ID))), { recursive: true, force: true }));
+
+describe('production run lifecycle', () => {
+  it('records an early stop as stopped (not succeeded), with the process that ran it, and releases the run lock', async () => {
+    const before = listeners();
+    const res = await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() });
+    expect(res.status).toBe('stopped');
+    const last = lastEntry();
+    expect(last).toMatchObject({ runId: res.runId, status: 'stopped', runner: { pid: process.pid, host: os.hostname() } });
+    expect(last.finishedAt).toBeDefined();
+    expect(Object.keys(last.stages)).toEqual(['validate']);
+    expect(fs.existsSync(lockFile())).toBe(false);
+    expect(listeners()).toEqual(before);
+  });
+
+  it('fails at once, naming the holder, while another live run of the project holds its run lock', async () => {
+    seed([entry('2026-12-01T00-00-00-000Z', 'succeeded')]);
+    fs.mkdirSync(outDir(ID).base, { recursive: true });
+    const holder = owner();
+    fs.writeFileSync(lockFile(), JSON.stringify(holder));
+    const t0 = Date.now();
+    await expect(runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() })).rejects.toThrow(`another run of this project is in progress (pid ${holder.pid} on ${holder.host}`);
+    expect(Date.now() - t0).toBeLessThan(5000); // it does not wait for the other run
+    expect(loadRecord(ID).history.map((h) => h.status)).toEqual(['succeeded']); // no entry for a run that never started
+    expect(JSON.parse(fs.readFileSync(lockFile(), 'utf8')).token).toBe(holder.token);
+  });
+
+  it('takes over the run lock of a run whose process has ended', async () => {
+    fs.mkdirSync(outDir(ID).base, { recursive: true });
+    fs.writeFileSync(lockFile(), JSON.stringify(owner(deadProcess())));
+    expect((await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() })).status).toBe('stopped');
+    expect(fs.existsSync(lockFile())).toBe(false);
+  });
+
+  it('records earlier runs whose process is gone as interrupted when a new run starts, never a live one', async () => {
+    const dead = owner(deadProcess());
+    const live = owner();
+    const elsewhere = owner({ host: `not-${os.hostname()}`, pid: 4242 });
+    seed([
+      // a production.json from before run locks: the four old statuses, and a running entry with no process recorded
+      entry('2026-12-01T00-00-00-000Z', 'succeeded'),
+      entry('2026-12-01T00-00-01-000Z', 'failed', { error: 'quality control failed' }),
+      entry('2026-12-01T00-00-02-000Z', 'awaiting-approval'),
+      entry('2026-12-01T00-00-03-000Z', 'running'),
+      entry('2026-12-01T00-00-04-000Z', 'running', { runner: dead }),
+      entry('2026-12-01T00-00-05-000Z', 'running', { runner: live }),
+      entry('2026-12-01T00-00-06-000Z', 'running', { runner: elsewhere }),
+    ]);
+    await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() });
+    const h = loadRecord(ID).history;
+    expect(h.map((e) => e.status)).toEqual(['succeeded', 'failed', 'awaiting-approval', 'running', 'interrupted', 'running', 'interrupted', 'stopped']);
+    expect(h[4].error).toMatch(new RegExp(`^interrupted: its process \\(pid ${dead.pid} on ${os.hostname()}\\) ended without finishing the run`));
+    expect(h[4].finishedAt).toBeUndefined(); // when it ended is not known
+    expect(h[6].error).toMatch(/^interrupted: its process \(pid 4242 on not-/);
+  });
+
+  it.each([
+    ['SIGINT', 130],
+    ['SIGTERM', 143],
+  ] as const)('records a run ended by %s as interrupted, with finishedAt, before the process exits (%i)', async (sig, code) => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    let release!: () => void;
+    gate.hold = new Promise<void>((r) => (release = r));
+    const reached = new Promise<void>((r) => (gate.reached = r));
+    const before = listeners();
+    const run = runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() });
+    await reached; // in the validate stage
+    expect(lastEntry().status).toBe('running');
+    expect(fs.existsSync(lockFile())).toBe(true);
+    // the run's handler comes before every other one (Playwright's, a Blender run's)
+    (process.listeners(sig)[0] as (s: NodeJS.Signals) => void)(sig);
+    expect(exit).toHaveBeenCalledWith(code);
+    const last = lastEntry();
+    expect(last).toMatchObject({ status: 'interrupted', error: `interrupted by ${sig}` });
+    expect(last.finishedAt).toBeDefined();
+    expect(fs.existsSync(lockFile())).toBe(false); // released: the process is about to exit
+    // a real process has ended here; this one lets the run go on to its end, which takes its handlers away
+    gate.hold = undefined;
+    release();
+    await run;
+    expect(listeners()).toEqual(before);
+  });
+
+  it('ends the process on SIGINT/SIGTERM after recording, while the exit handlers that stop child processes still run', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-run-signal-'));
+    try {
+      const script = path.join(dir, 'child.mts');
+      const runner = pathToFileURL(path.join(import.meta.dirname, '..', 'src', 'pipeline', 'runner.ts')).href;
+      fs.writeFileSync(
+        script,
+        [
+          `import fs from 'node:fs';`,
+          `import { onInterruption } from ${JSON.stringify(runner)};`,
+          `const [out, cleaned] = process.argv.slice(2);`,
+          // like Playwright's and a Blender run's exit handlers, which stop Chromium and Blender
+          `process.on('exit', () => fs.writeFileSync(cleaned, 'stopped'));`,
+          // like Playwright's SIGTERM handler: it closes the browsers and does not end the process
+          `process.on('SIGTERM', () => undefined);`,
+          `onInterruption((reason) => fs.appendFileSync(out, reason + '\\n'));`,
+          `console.log('ready');`,
+          `setInterval(() => undefined, 1000);`,
+        ].join('\n'),
+      );
+      const tsx = path.join(import.meta.dirname, '..', 'node_modules', '.bin', 'tsx');
+      const results = await Promise.all(
+        (['SIGINT', 'SIGTERM'] as const).map(async (sig) => {
+          const out = path.join(dir, `${sig}.txt`);
+          const cleaned = path.join(dir, `${sig}.cleaned`);
+          const child = spawn(tsx, [script, out, cleaned], { stdio: ['ignore', 'pipe', 'inherit'] });
+          const code = new Promise<number | null>((resolve) => child.on('exit', resolve));
+          // ready to be signalled, or ended before (it could not start)
+          const ready = await Promise.race([new Promise<boolean>((resolve) => child.stdout.on('data', (d: Buffer) => d.toString().includes('ready') && resolve(true))), code.then(() => false)]);
+          if (ready) child.kill(sig);
+          return { sig, code: await code, out: fs.existsSync(out) ? fs.readFileSync(out, 'utf8').trim().split('\n') : [], cleaned: fs.existsSync(cleaned) };
+        }),
+      );
+      expect(results[0]).toMatchObject({ sig: 'SIGINT', code: 130, cleaned: true });
+      expect(results[1]).toMatchObject({ sig: 'SIGTERM', code: 143, cleaned: true });
+      for (const r of results) {
+        expect(r.out[0]).toBe(`interrupted by ${r.sig}`);
+        expect(r.out[1]).toMatch(/^the process exited \(code 1(30|43)\) before the run finished$/); // a no-op for the runner: already interrupted
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reports a run of another host as running only while it holds the run lock (fae status)', () => {
+    const elsewhere = owner({ host: `not-${os.hostname()}`, pid: 4242 });
+    const rec = (): ProductionRecord => ({ project: ID, approvals: {}, history: [entry('a', 'running', { runner: { ...elsewhere } }), entry('b', 'running')] });
+    const held = rec();
+    expect(markInterruptedRuns(held, { ...elsewhere })).toEqual([]);
+    expect(held.history.map((h) => h.status)).toEqual(['running', 'running']);
+    const free = rec();
+    expect(markInterruptedRuns(free, undefined, 'now').map((h) => h.runId)).toEqual(['a']);
+    expect(free.history.map((h) => [h.status, h.error])).toEqual([
+      ['interrupted', `interrupted: its process (pid 4242 on ${elsewhere.host}) ended without finishing the run (found now)`],
+      ['running', undefined], // from before run locks: cannot be checked
+    ]);
+  });
+
+  it('keeps the film states on the last run with a film when later runs stopped or were interrupted', () => {
+    const output = { file: 'output/x/final/x.draft.mp4', sha256: 'f'.repeat(64), bytes: 1, duration: 1 };
+    const rec: ProductionRecord = {
+      project: ID,
+      approvals: {},
+      history: [entry('a', 'succeeded', { output, qc: 'warn', production: { state: 'blocked', blockers: ['draft'] } }), entry('b', 'stopped'), entry('c', 'interrupted')],
+    };
+    expect(filmStates(rec, 'h')).toMatchObject({ file: output.file, quality: 'draft', technical: 'warn', production: { state: 'blocked' } });
+  });
+});

@@ -12,6 +12,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { parseProductionSpec, type ProductionSpec } from '../core/schema.js';
 import { projectDir } from '../core/paths.js';
+import { dirLockOwnerEnded, type DirLockOwner } from './dir-lock.js';
 
 export interface Approval {
   hash: string;
@@ -35,7 +36,15 @@ export interface HistoryEntry {
   runId: string;
   startedAt: string;
   finishedAt?: string;
-  status: 'running' | 'succeeded' | 'failed' | 'awaiting-approval';
+  /**
+   * running: in progress, or killed without a word until the next run (or `fae status`) finds its process gone;
+   * succeeded, failed, awaiting-approval: finished; stopped: ended early on request (--stop-after, render --shot), no
+   * film; interrupted: ended without finishing, by SIGINT/SIGTERM (finishedAt set) or found with its process gone
+   * (`error` says so; when it ended is not known). See markInterruptedRuns.
+   */
+  status: 'running' | 'succeeded' | 'failed' | 'awaiting-approval' | 'stopped' | 'interrupted';
+  /** The process that ran it: the owner of the project's run lock (pid, host, …). Absent on runs before run locks. */
+  runner?: DirLockOwner;
   quality: string;
   /** The quality profile this run rendered with (docs/QUALITY_PROFILES.md): version and content hash of the Three.js
    *  tier, so a film's history says exactly which settings drew it. Absent on runs before Part 4. */
@@ -83,6 +92,18 @@ export interface FilmStates {
   production: { state: 'ready-for-review' | 'blocked' | 'not-run'; blockers: string[] };
   creative: { state: 'pending' | 'accepted' | 'changes-requested'; by?: string; note?: string };
   approval: { state: 'approved' | 'not-approved'; by?: string; at?: string };
+}
+
+/**
+ * Mark 'interrupted' every 'running' entry of `rec` whose run has certainly ended without finishing: its process is gone
+ * (this host), or it ran on another host and does not hold the project's run lock (`holder`, as read now; see
+ * dirLockOwnerEnded). A live run is never marked; an entry without `runner` (from before run locks) cannot be checked
+ * and stays as it is. Returns the entries it marked; saving `rec` is the caller's choice.
+ */
+export function markInterruptedRuns(rec: ProductionRecord, holder: DirLockOwner | undefined, at = new Date().toISOString()): HistoryEntry[] {
+  const ended = rec.history.filter((h) => h.status === 'running' && h.runner && dirLockOwnerEnded(h.runner, holder));
+  for (const h of ended) Object.assign(h, { status: 'interrupted', error: `interrupted: its process (pid ${h.runner!.pid} on ${h.runner!.host}) ended without finishing the run (found ${at})` });
+  return ended;
 }
 
 export function filmStates(rec: ProductionRecord, currentScriptHash: string): FilmStates {

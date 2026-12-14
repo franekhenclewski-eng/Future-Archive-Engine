@@ -27,7 +27,8 @@ import { hasFfmpeg, probe } from '../lib/media/ffmpeg.js';
 import { buildSoundtrack } from '../engines/audio/index.js';
 import { buildSubtitles, composeFilm } from '../engines/editing/index.js';
 import { runChecks, makePreviews, summarize, writeReport, type QcReport } from '../engines/qc/index.js';
-import { approve, fileSha256, loadRecord, saveRecord, scriptHash, type HistoryEntry } from './production.js';
+import { approve, fileSha256, loadRecord, markInterruptedRuns, saveRecord, scriptHash, type HistoryEntry } from './production.js';
+import { DIR_LOCK_FILE, dirLockHolder, withDirLock, type DirLockOwner } from './dir-lock.js';
 import { assertEnginesCompatible } from './engines.js';
 import { decideRun } from './policy.js';
 import { framingPreflight } from './framing.js';
@@ -120,7 +121,55 @@ export interface RunResult {
   logFile: string;
 }
 
+/** How long a run waits for a run lock it cannot read (being written, or just released) before it fails. */
+const RUN_LOCK_UNREADABLE_WAIT_MS = 60_000;
+
+/**
+ * Until the returned function is called, SIGINT or SIGTERM first calls `interrupted` (which records the run, synchronously)
+ * and then ends the process (exit code 130 or 143); any other exit of the process calls `interrupted` too. It runs before
+ * any other handler of the signal (Playwright's, a Blender run's); process.exit still runs their exit handlers, which stop
+ * Chromium and Blender.
+ */
+export function onInterruption(interrupted: (reason: string) => void): () => void {
+  const onSignal = (sig: NodeJS.Signals) => {
+    try {
+      interrupted(`interrupted by ${sig}`);
+    } finally {
+      process.exit(sig === 'SIGINT' ? 130 : 143);
+    }
+  };
+  const onExit = (code: number) => interrupted(`the process exited (code ${code}) before the run finished`);
+  process.prependListener('SIGINT', onSignal);
+  process.prependListener('SIGTERM', onSignal);
+  process.prependListener('exit', onExit);
+  return () => {
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
+    process.off('exit', onExit);
+  };
+}
+
+/**
+ * Run the pipeline for one project. One run per project at a time: runs share output/<id> (shot temp files,
+ * state.json) and production.json, so a run holds the project's run lock (output/<id>/.run.lock, dir-lock.ts) while it
+ * runs and fails at once, naming the holder, while another live run holds it. A lock left by a run whose process has
+ * ended is taken over.
+ */
 export async function runPipeline(projectId: string, opts: RunOptions): Promise<RunResult> {
+  const base = outDir(projectId).base;
+  fs.mkdirSync(base, { recursive: true });
+  return withDirLock(base, (lock) => runLocked(projectId, opts, lock), {
+    maxWaitMs: RUN_LOCK_UNREADABLE_WAIT_MS,
+    onWait: (holder) => {
+      if (holder)
+        throw new Error(
+          `${projectId}: another run of this project is in progress (pid ${holder.pid} on ${holder.host}, since ${holder.since}; lock ${path.join(base, DIR_LOCK_FILE)}). Wait for it to end; remove the lock only if that run has ended (a run on another host cannot be checked from here)`,
+        );
+    },
+  });
+}
+
+async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner): Promise<RunResult> {
   const runId = new Date().toISOString().replace(/[:.]/g, '-');
   const dirs = outDir(projectId);
   const logFile = path.join(dirs.logs, `${runId}.jsonl`);
@@ -132,21 +181,39 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
   assertDeliveryProfile(opts.quality, quality);
   const state = loadState(projectId);
   const record = loadRecord(projectId);
+  // runs that ended without recording it (killed, or their container gone) are recorded as interrupted now
+  for (const h of markInterruptedRuns(record, lock)) log.warn('an earlier run ended without finishing — recorded as interrupted', { runId: h.runId, pid: h.runner?.pid, host: h.runner?.host });
   const entry: HistoryEntry = {
     runId,
     startedAt: new Date().toISOString(),
     status: 'running',
+    runner: lock,
     quality: opts.quality,
     profile: { version: QUALITY_VERSIONS[opts.quality], hash: profileHash(quality) },
     stages: {},
   };
   record.history.push(entry);
   saveRecord(record);
-  const finish = async (status: HistoryEntry['status'], extra: Partial<HistoryEntry> = {}) => {
-    Object.assign(entry, extra, { status, finishedAt: new Date().toISOString() });
+  const saveEntry = () => {
     const rec = loadRecord(projectId);
     rec.history = rec.history.filter((h) => h.runId !== runId).concat(entry);
     saveRecord(rec);
+  };
+  // a signal (or any exit) before the run finishes: record it interrupted and release its lock, which withDirLock no
+  // longer can once the process exits
+  const unwatch = onInterruption((reason) => {
+    if (entry.status !== 'running') return;
+    Object.assign(entry, { status: 'interrupted', finishedAt: new Date().toISOString(), error: reason });
+    saveEntry();
+    if (dirLockHolder(dirs.base)?.token === lock.token) fs.rmSync(path.join(dirs.base, DIR_LOCK_FILE), { force: true });
+  });
+  const finish = async (status: HistoryEntry['status'], extra: Partial<HistoryEntry> = {}) => {
+    Object.assign(entry, extra, { status, finishedAt: new Date().toISOString() });
+    try {
+      saveEntry();
+    } finally {
+      unwatch();
+    }
     await log.close();
   };
   const stage = async <T>(name: StageName, fn: () => Promise<T>, attempts = 1): Promise<T> => {
@@ -180,7 +247,7 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
       if (issues.some((i) => i.severity === 'error')) throw new Error(`${issues.filter((i) => i.severity === 'error').length} story validation error(s)`);
       fs.writeFileSync(path.join(projectDir(projectId), 'script.md'), renderScript(spec));
     });
-    if (stopHere('validate')) return (await finish('succeeded'), { status: 'stopped', runId, logFile });
+    if (stopHere('validate')) return (await finish('stopped'), { status: 'stopped', runId, logFile });
 
     // ------------------------------------------------------------ script approval gate
     const decision = await stage('script-approval', async () => {
@@ -367,7 +434,7 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
       renderStats.seconds = (Date.now() - t0) / 1000;
       return files;
     });
-    if (stopHere('render')) return (await finish('succeeded'), { status: 'stopped', runId, logFile });
+    if (stopHere('render')) return (await finish('stopped'), { status: 'stopped', runId, logFile });
 
     // ------------------------------------------------------------ audio
     writeTiming(projectId, opts.quality, renderStats, state.shots[opts.quality] ?? {}, entry);

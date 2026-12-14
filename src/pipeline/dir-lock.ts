@@ -268,6 +268,21 @@ function breakStale(lockFile: string, target: string, key: string): boolean {
   }
 }
 
+/** The holder of the lock on `dir` as it reads now; undefined when there is no lock or it cannot be read. */
+export function dirLockHolder(dir: string): DirLockOwner | undefined {
+  return readOwner(path.join(dir, DIR_LOCK_FILE));
+}
+
+/**
+ * Whether the run of `owner` (the owner of a lock that run took, as recorded elsewhere) has certainly ended: on this
+ * host and in this PID namespace, as staleDirLock tells; elsewhere, where its pid cannot be checked, when it no longer
+ * holds the lock it took (`holder`: the lock of that directory as it reads now).
+ */
+export function dirLockOwnerEnded(owner: DirLockOwner, holder: DirLockOwner | undefined): boolean {
+  if (owner.host === os.hostname() && owner.pidNs === pidNamespace()) return staleDirLock(owner);
+  return holder?.token !== owner.token;
+}
+
 /** Remove the lock of `dir` if it still carries `token` (a holder that has ended); see breakStale. */
 export function breakStaleDirLock(dir: string, token: string): boolean {
   if (!TOKEN.test(token)) throw new Error(`not a lock token: ${token}`);
@@ -288,10 +303,15 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Run `run` while this process holds the lock on `dir` (which must exist), waiting for another holder to finish: every
- * `pollMs`, for at most `maxWaitMs`, then failing with the lock's holder named. `onWait` hears once that the run waits.
- * The lock is removed afterwards only if it is still this run's.
+ * `pollMs`, for at most `maxWaitMs`, then failing with the lock's holder named. `onWait` hears once that the run waits
+ * (an error it throws ends the wait, and withDirLock, with that error). `run` gets the lock's owner, as written in the
+ * lock. The lock is removed afterwards only if it is still this run's.
  */
-export async function withDirLock<T>(dir: string, run: () => Promise<T>, opts: { pollMs?: number; maxWaitMs?: number; onWait?: (holder: DirLockOwner | undefined) => void } = {}): Promise<T> {
+export async function withDirLock<T>(
+  dir: string,
+  run: (owner: DirLockOwner) => Promise<T>,
+  opts: { pollMs?: number; maxWaitMs?: number; onWait?: (holder: DirLockOwner | undefined) => void } = {},
+): Promise<T> {
   const pollMs = opts.pollMs ?? 250;
   const maxWaitMs = opts.maxWaitMs ?? 2 * 60 * 60_000;
   const file = path.join(dir, DIR_LOCK_FILE);
@@ -316,7 +336,7 @@ export async function withDirLock<T>(dir: string, run: () => Promise<T>, opts: {
   }
   try {
     sweep(dir);
-    return await run();
+    return await run({ ...me });
   } finally {
     ours.delete(me.token);
     if (readOwner(file)?.token === me.token) fs.rmSync(file, { force: true });
