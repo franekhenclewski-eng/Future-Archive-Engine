@@ -1,0 +1,586 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * CI rules for a public repository (docs/security/PUBLIC_REPOSITORY_SECURITY.md), checked on every workflow under
+ * .github/workflows and on .github/dependabot.yml. Line-based on purpose (no YAML dependency): it reads mappings and
+ * sequences by indentation, which is all the workflow files use; a `uses:` or `run:` key in any other layout (a
+ * sequence not indented under `steps:`, a flow mapping) is reported, so it cannot pass the rules below unseen.
+ *
+ * - every `uses:` is pinned to a full commit SHA (or is a local action);
+ * - every actions/checkout step has `persist-credentials: false`;
+ * - the top-level token is exactly `contents: read`, and no permission anywhere grants `write`;
+ * - only trusted triggers (no pull_request_target, workflow_run or issue_comment, which run with the base
+ *   repository's token on outside input);
+ * - no `${{ … }}` expression inside a `run:` script reads `inputs`, `github.event`, `github.head_ref` or `env`, by
+ *   property, by index or as a whole (`toJSON(github.event)`), nor the whole `github` context (GitHub substitutes
+ *   expressions into the script text before the shell runs, comments included; values reach a script only as
+ *   environment variables set in `env:`). Only `run:` scripts are parsed as scripts: a `path: |` block is not one;
+ * - outside `env:` values, `if:` conditions and `concurrency:`, `inputs.<name>` is used only after a step of the same
+ *   job has validated it, as ci.yml does today: `env: VAR: ${{ inputs.<name> }}` and
+ *   `[[ "$VAR" =~ ^[…]…$ ]] || … exit 1` with an anchored pattern of `[a-z0-9-]` classes, in a step without `if:` or
+ *   `continue-on-error`, and the using step does not run after a failure (`always()`, `failure()`, `cancelled()`);
+ *   `inputs` as a whole, `github.event` and `github.head_ref` are not used there at all (`github.event_name` is
+ *   trusted and allowed);
+ * - ci.yml: the jobs static-and-unit, integration-render and secret-scan exist, draft-film runs only on a manual
+ *   dispatch, static-and-unit runs `deps:report -- --check` before `npm ci`, and the gitleaks pin equals
+ *   config/resources.json;
+ * - Dependabot updates npm and the action pins, each grouped.
+ */
+
+type Range = [number, number]; // [from, to) line indices
+interface Entry {
+  key: string;
+  value: string;
+  line: number;
+  children: Range;
+}
+interface Step {
+  line: number;
+  entries: Entry[];
+  script: { line: number; text: string }[];
+}
+interface Job {
+  id: string;
+  line: number;
+  range: Range;
+  entries: Entry[];
+  steps: Step[];
+}
+type Ctx = 'run' | 'env' | 'if' | 'concurrency' | 'with' | 'other';
+interface Workflow {
+  file: string;
+  L: string[];
+  top: Entry[];
+  jobs: Job[];
+  ctx: Ctx[];
+}
+
+const indentOf = (s: string): number => s.length - s.trimStart().length;
+const skip = (s: string): boolean => s.trim() === '' || s.trimStart().startsWith('#');
+const BLOCK = /^[|>][+-]?\d*$/;
+
+/** a YAML line without its comment (a `#` outside quotes, at the start or after white space) */
+function stripComment(s: string): string {
+  let q: string | undefined;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) {
+      if (c === q) q = undefined;
+    } else if (c === "'" || c === '"') q = c;
+    else if (c === '#' && (i === 0 || /\s/.test(s[i - 1]))) return s.slice(0, i).trimEnd();
+  }
+  return s.trimEnd();
+}
+
+const firstIndent = (L: string[], [from, to]: Range): number => {
+  for (let i = from; i < to; i++) if (!skip(L[i])) return indentOf(L[i]);
+  return -1;
+};
+
+/** `key: value` entries at column `col` in [from, to); an entry's children run to the next line at `col` or less */
+function entries(L: string[], [from, to]: Range, col: number): Entry[] {
+  const out: Entry[] = [];
+  for (let i = from; i < to; i++) {
+    if (skip(L[i]) || indentOf(L[i]) !== col) continue;
+    const m = /^([A-Za-z0-9_][A-Za-z0-9_./-]*|'[^']*'|"[^"]*"):(?:\s+(.*))?$/.exec(stripComment(L[i].trim()));
+    if (!m) continue;
+    let j = i + 1;
+    while (j < to && (skip(L[j]) || indentOf(L[j]) > col)) j++;
+    out.push({ key: m[1].replace(/^['"]|['"]$/g, ''), value: (m[2] ?? '').trim(), line: i, children: [i + 1, j] });
+    i = j - 1;
+  }
+  return out;
+}
+
+const childEntries = (L: string[], e: Entry | undefined): Entry[] => (e ? entries(L, e.children, firstIndent(L, e.children)) : []);
+
+/** the items of a block sequence in [from, to), each read as a mapping (its `- ` counted as indentation) */
+function items(L: string[], range: Range): { line: number; entries: Entry[] }[] {
+  const col = firstIndent(L, range);
+  const starts: number[] = [];
+  for (let i = range[0]; i < range[1]; i++) if (!skip(L[i]) && indentOf(L[i]) === col && L[i].trimStart().startsWith('- ')) starts.push(i);
+  return starts.map((s, k) => {
+    const V = L.slice();
+    V[s] = L[s].replace('- ', '  ');
+    return { line: s, entries: entries(V, [s, k + 1 < starts.length ? starts[k + 1] : range[1]], col + 2) };
+  });
+}
+
+function parseWorkflow(file: string, text: string): Workflow {
+  const L = text.split('\n');
+  const ctx: Ctx[] = L.map(() => 'other');
+  const mark = (e: Entry | undefined, c: Ctx, withLine = false): void => {
+    if (!e) return;
+    if (withLine) ctx[e.line] = c;
+    for (let i = e.children[0]; i < e.children[1]; i++) ctx[i] = c;
+  };
+  const top = entries(L, [0, L.length], 0);
+  mark(
+    top.find((e) => e.key === 'env'),
+    'env',
+  );
+  mark(
+    top.find((e) => e.key === 'concurrency'),
+    'concurrency',
+    true,
+  );
+  const jobsEntry = top.find((e) => e.key === 'jobs');
+  const jobs: Job[] = childEntries(L, jobsEntry).map((j) => {
+    const je = childEntries(L, j);
+    mark(
+      je.find((e) => e.key === 'env'),
+      'env',
+    );
+    mark(
+      je.find((e) => e.key === 'if'),
+      'if',
+      true,
+    );
+    mark(
+      je.find((e) => e.key === 'concurrency'),
+      'concurrency',
+      true,
+    );
+    const stepsEntry = je.find((e) => e.key === 'steps');
+    const steps: Step[] = (stepsEntry ? items(L, stepsEntry.children) : []).map((s) => {
+      const get = (k: string) => s.entries.find((e) => e.key === k);
+      const run = get('run');
+      mark(run, 'run', true);
+      mark(get('env'), 'env');
+      mark(get('if'), 'if', true);
+      mark(get('with'), 'with');
+      const script: Step['script'] = [];
+      if (run && BLOCK.test(run.value)) for (let i = run.children[0]; i < run.children[1]; i++) script.push({ line: i, text: L[i].trim() });
+      else if (run) script.push({ line: run.line, text: run.value });
+      return { line: s.line, entries: s.entries, script };
+    });
+    return { id: j.key, line: j.line, range: [j.line, j.children[1]] as Range, entries: je, steps };
+  });
+  return { file, L, top, jobs, ctx };
+}
+
+const at = (w: Workflow, line: number): string => `${w.file}:${line + 1}`;
+const stepGet = (s: Step, k: string): Entry | undefined => s.entries.find((e) => e.key === k);
+const values = (w: Workflow, e: Entry | undefined): string[] => (!e ? [] : e.value ? [e.value] : childEntries(w.L, e).map((c) => `${c.key}: ${c.value}`));
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rules; each returns `file:line: message` strings
+
+const SHA_PIN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+@[0-9a-f]{40}$/;
+const LOCAL_OR_DIGEST = /^(\.\/\S+|docker:\/\/\S+@sha256:[0-9a-f]{64})$/;
+
+function pins(w: Workflow): string[] {
+  const out: string[] = [];
+  const check = (e: Entry | undefined) => {
+    if (e && !SHA_PIN.test(e.value) && !LOCAL_OR_DIGEST.test(e.value)) out.push(`${at(w, e.line)}: action not pinned to a full commit SHA: ${e.value}`);
+  };
+  for (const j of w.jobs) {
+    check(j.entries.find((e) => e.key === 'uses'));
+    for (const s of j.steps) check(stepGet(s, 'uses'));
+  }
+  return out;
+}
+
+function checkoutCredentials(w: Workflow): string[] {
+  const out: string[] = [];
+  for (const j of w.jobs)
+    for (const s of j.steps) {
+      const uses = stepGet(s, 'uses');
+      if (!uses || !uses.value.startsWith('actions/checkout@')) continue;
+      const persist = childEntries(w.L, stepGet(s, 'with')).find((e) => e.key === 'persist-credentials');
+      if (persist?.value !== 'false') out.push(`${at(w, s.line)}: actions/checkout without persist-credentials: false`);
+    }
+  return out;
+}
+
+function permissions(w: Workflow): string[] {
+  const out: string[] = [];
+  const topPerm = w.top.find((e) => e.key === 'permissions');
+  const topValues = values(w, topPerm);
+  if (topValues.length !== 1 || topValues[0] !== 'contents: read') out.push(`${w.file}: top-level permissions must be exactly 'contents: read' (found ${JSON.stringify(topValues)})`);
+  const grants = (e: Entry | undefined) => {
+    for (const v of values(w, e)) if (/write/.test(v)) out.push(`${at(w, e!.line)}: permission grants write: ${v}`);
+  };
+  grants(topPerm);
+  for (const j of w.jobs) grants(j.entries.find((e) => e.key === 'permissions'));
+  return out;
+}
+
+const TRUSTED_TRIGGERS = new Set(['push', 'pull_request', 'workflow_dispatch', 'schedule', 'merge_group']);
+
+function triggers(w: Workflow): string[] {
+  const on = w.top.find((e) => e.key === 'on' || e.key === 'true');
+  if (!on) return [`${w.file}: no 'on:' triggers found`];
+  const names = on.value
+    ? on.value
+        .replace(/^\[|\]$/g, '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : childEntries(w.L, on).map((e) => e.key);
+  return names.filter((n) => !TRUSTED_TRIGGERS.has(n)).map((n) => `${at(w, on.line)}: trigger '${n}' is not allowed`);
+}
+
+/**
+ * contexts that must never be substituted into a script (or, except inputs after validation, into an action input):
+ * also as a whole or by index (`toJSON(github.event)`, `toJSON(github)`, `github['event']`, `toJSON(inputs)`);
+ * `github.event_name` and the other `github.<property>` values are trusted. A context name starts after anything but a
+ * word character, `.` or `-` (expressions have no subtraction, so `steps.setup-env.outputs.dir` is a step output)
+ */
+const UNTRUSTED_IN_RUN = /(^|[^\w.-])(inputs\b|env\b|github\.event\b|github\.head_ref\b|github\b(?!\s*\.))/;
+const EVENT = /(^|[^\w.-])(github\.event\b|github\.head_ref\b|github\b(?!\s*\.))/;
+const INPUT = /(^|[^\w.-])inputs\.([A-Za-z0-9_-]+)/g;
+/** `inputs` other than `inputs.<name>`: the whole context or an index, which no validation of one input covers */
+const INPUTS_WHOLE = /(^|[^\w.-])inputs\b(?!\.[A-Za-z0-9_-])/;
+const SAFE_PATTERN = /^\^(\[[a-z0-9-]+\](\{\d+(,\d+)?\}|[?*+])?)+\$$/;
+/** a step condition that runs the step after an earlier step failed (so after a failed validation too) */
+const RUNS_AFTER_FAILURE = /\b(always|failure|cancelled)\s*\(/;
+
+/** the step of job `j` whose lines include `line` */
+const stepAt = (j: Job, line: number): Step | undefined => j.steps.filter((s) => s.line <= line).at(-1);
+
+/**
+ * input name → line of the step that validates it, per job. A step with an `if:` (it may be skipped) or with
+ * `continue-on-error` (its failure does not stop the job) validates nothing.
+ */
+function validatedInputs(w: Workflow, j: Job): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of j.steps) {
+    const coe = stepGet(s, 'continue-on-error');
+    if (stepGet(s, 'if') || (coe && coe.value !== 'false')) continue;
+    for (const v of childEntries(w.L, stepGet(s, 'env'))) {
+      const m = /^["']?\$\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*\}\}["']?$/.exec(v.value);
+      if (!m) continue;
+      const test = new RegExp(`\\[\\[\\s+"\\$${v.key}"\\s+=~\\s+(\\S+)\\s+\\]\\]\\s*\\|\\|.*\\bexit\\s+1\\b`);
+      for (const { text } of s.script) {
+        const t = test.exec(text);
+        if (t && SAFE_PATTERN.test(t[1]) && !out.has(m[1])) out.set(m[1], s.line);
+      }
+    }
+  }
+  return out;
+}
+
+function expressions(w: Workflow): string[] {
+  const out: string[] = [];
+  const text = w.L.join('\n');
+  const lineAt = (offset: number): number => text.slice(0, offset).split('\n').length - 1;
+  for (const m of text.matchAll(/\$\{\{([\s\S]*?)\}\}/g)) {
+    const line = lineAt(m.index ?? 0);
+    const expr = m[1].trim();
+    const ctx = w.ctx[line];
+    if (ctx === 'run') {
+      if (UNTRUSTED_IN_RUN.test(expr)) out.push(`${at(w, line)}: \${{ ${expr} }} inside a run: script (pass it through env:)`);
+      continue;
+    }
+    if (ctx === 'env' || ctx === 'if' || ctx === 'concurrency') continue;
+    if (EVENT.test(expr)) out.push(`${at(w, line)}: \${{ ${expr} }} outside env:/if: (untrusted event data)`);
+    const job = w.jobs.find((j) => line >= j.range[0] && line < j.range[1]);
+    const valid = job ? validatedInputs(w, job) : new Map<string, number>();
+    // a step that runs after a failure (always(), failure(), cancelled()) also runs after a failed validation
+    const using = job && stepAt(job, line);
+    const cond = using && stepGet(using, 'if');
+    const afterFailure = !!cond && RUNS_AFTER_FAILURE.test([cond.value, ...w.L.slice(cond.children[0], cond.children[1])].join(' '));
+    if (INPUTS_WHOLE.test(expr)) out.push(`${at(w, line)}: \${{ ${expr} }} uses inputs as a whole or by index outside env:/if:`);
+    for (const [, , name] of expr.matchAll(INPUT)) {
+      const by = valid.get(name);
+      if (by === undefined || by >= line || afterFailure) out.push(`${at(w, line)}: inputs.${name} used outside env:/if: before a step validates it`);
+    }
+  }
+  return out;
+}
+
+/**
+ * every `uses:` and `run:` key outside a script body is one the rules above read (a step or a job's `uses:`): steps
+ * written in a layout this parser does not read (a sequence not indented under `steps:`, a flow mapping) are
+ * reported instead of passing every rule unseen
+ */
+/** a `uses:` / `run:` key with a value at the start of a line (after `- `) or in a flow mapping; not text in a `name:` */
+const KEY_LINE = /^\s*(?:-\s+)*(?:uses|run):\s*\S|\{[^}]*\b(?:uses|run):\s*\S/;
+
+function coverage(w: Workflow): string[] {
+  const read = new Set<number>();
+  const body = new Set<number>();
+  for (const j of w.jobs) {
+    const uses = j.entries.find((e) => e.key === 'uses');
+    if (uses) read.add(uses.line);
+    for (const s of j.steps)
+      for (const e of [stepGet(s, 'uses'), stepGet(s, 'run')]) {
+        if (!e) continue;
+        read.add(e.line);
+        if (e.key === 'run') for (let i = e.children[0]; i < e.children[1]; i++) body.add(i);
+      }
+  }
+  const out: string[] = [];
+  w.L.forEach((l, i) => {
+    if (!body.has(i) && !read.has(i) && KEY_LINE.test(stripComment(l))) out.push(`${at(w, i)}: a uses:/run: key the checks cannot read (write steps as a block sequence indented under steps:)`);
+  });
+  return out;
+}
+
+const RULES = { coverage, pins, checkoutCredentials, permissions, triggers, expressions };
+const violations = (w: Workflow): string[] => Object.values(RULES).flatMap((r) => r(w));
+
+/** ci.yml: the step running `deps:report -- --check` comes before the one running `npm ci` in static-and-unit */
+function depsBeforeInstall(w: Workflow): string[] {
+  const job = w.jobs.find((j) => j.id === 'static-and-unit');
+  if (!job) return [`${w.file}: no static-and-unit job`];
+  const index = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
+  const deps = index(/deps:report\s+--\s+--check\b/),
+    install = index(/\bnpm\s+ci\b/);
+  if (deps < 0) return [`${w.file}: static-and-unit does not run deps:report -- --check`];
+  if (install < 0) return [`${w.file}: static-and-unit does not run npm ci`];
+  return deps < install ? [] : [`${at(w, job.steps[deps].line)}: deps:report -- --check runs after npm ci`];
+}
+
+/** dependabot.yml: npm and github-actions updates exist and each has at least one group with patterns */
+function dependabot(text: string): string[] {
+  const L = text.split('\n');
+  const updates = entries(L, [0, L.length], 0).find((e) => e.key === 'updates');
+  const found = new Map<string, boolean>();
+  for (const item of updates ? items(L, updates.children) : []) {
+    const eco = item.entries.find((e) => e.key === 'package-ecosystem')?.value;
+    if (!eco) continue;
+    const groups = childEntries(
+      L,
+      item.entries.find((e) => e.key === 'groups'),
+    );
+    // patterns as a non-empty flow list (`['*']`) or a block sequence with at least one item; `[]` groups nothing
+    const nonEmpty = (e: Entry): boolean => (e.value ? !/^\[\s*\]$/.test(e.value) : L.slice(e.children[0], e.children[1]).some((l) => l.trimStart().startsWith('- ')));
+    found.set(eco, groups.length > 0 && groups.every((g) => childEntries(L, g).some((e) => e.key === 'patterns' && nonEmpty(e))));
+  }
+  const out: string[] = [];
+  for (const eco of ['npm', 'github-actions']) {
+    if (!found.has(eco)) out.push(`dependabot.yml: no '${eco}' updates`);
+    else if (!found.get(eco)) out.push(`dependabot.yml: '${eco}' updates are not grouped`);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+
+const DIR = '.github/workflows';
+const workflows = readdirSync(DIR)
+  .filter((f) => /\.ya?ml$/.test(f))
+  .sort()
+  .map((f) => parseWorkflow(`${DIR}/${f}`, readFileSync(`${DIR}/${f}`, 'utf8')));
+const ci = workflows.find((w) => w.file === `${DIR}/ci.yml`)!;
+
+describe('CI workflows (public repository rules)', () => {
+  it('ci.yml is there and parses into jobs with steps', () => {
+    expect(ci).toBeDefined();
+    expect(ci.jobs.length).toBeGreaterThanOrEqual(4);
+    for (const j of ci.jobs) expect(j.steps.length > 0 || j.entries.some((e) => e.key === 'uses'), j.id).toBe(true);
+  });
+
+  for (const [name, rule] of Object.entries(RULES))
+    it(`rule ${name} holds for every workflow`, () => {
+      expect(workflows.flatMap((w) => rule(w))).toEqual([]);
+    });
+
+  it('the rules see what they check (not vacuous): pins, checkouts, run scripts and input uses exist in ci.yml', () => {
+    const steps = ci.jobs.flatMap((j) => j.steps);
+    expect(steps.filter((s) => stepGet(s, 'uses')).length).toBeGreaterThanOrEqual(8);
+    expect(steps.filter((s) => stepGet(s, 'uses')?.value.startsWith('actions/checkout@')).length).toBeGreaterThanOrEqual(3);
+    expect(steps.filter((s) => s.script.length > 0).length).toBeGreaterThanOrEqual(15);
+    const draft = ci.jobs.find((j) => j.id === 'draft-film')!;
+    expect([...validatedInputs(ci, draft).keys()]).toEqual(['project']);
+    expect(ci.ctx.filter((c) => c === 'with').length).toBeGreaterThan(0);
+  });
+
+  it('ci.yml: static-and-unit, integration-render and secret-scan exist; draft-film runs only on a manual dispatch', () => {
+    const ids = ci.jobs.map((j) => j.id);
+    expect(ids).toEqual(expect.arrayContaining(['static-and-unit', 'integration-render', 'secret-scan', 'draft-film']));
+    const draft = ci.jobs.find((j) => j.id === 'draft-film')!;
+    // a further condition may be added with &&, never an alternative trigger with ||
+    const cond = draft.entries.find((e) => e.key === 'if')?.value ?? '';
+    expect(cond).toMatch(/^(\$\{\{\s*)?github\.event_name == 'workflow_dispatch'/);
+    expect(cond).not.toContain('||');
+  });
+
+  it('ci.yml: static-and-unit checks the lockfile (deps:report -- --check) before npm ci', () => {
+    expect(depsBeforeInstall(ci)).toEqual([]);
+  });
+
+  it('ci.yml: the gitleaks version and checksum equal the pin in config/resources.json, and the download is verified', () => {
+    const resources = JSON.parse(readFileSync('config/resources.json', 'utf8')) as {
+      resources: { id: string; version: string; files: { name: string; sha256: string }[] }[];
+    };
+    const g = resources.resources.find((r) => r.id === 'gitleaks')!;
+    const version = g.version.split(' ')[0];
+    const sha = g.files.find((f) => f.name === `gitleaks_${version}_linux_x64.tar.gz`)!.sha256;
+    const job = ci.jobs.find((j) => j.id === 'secret-scan')!;
+    const env = Object.fromEntries(
+      childEntries(
+        ci.L,
+        job.entries.find((e) => e.key === 'env'),
+      ).map((e) => [e.key, e.value]),
+    );
+    expect(env).toMatchObject({ GITLEAKS_VERSION: version, GITLEAKS_SHA256: sha });
+    expect(job.steps.some((s) => s.script.some((l) => /sha256sum -c/.test(l.text)))).toBe(true);
+  });
+
+  it('dependabot keeps npm and the action pins current, each in a group', () => {
+    expect(dependabot(readFileSync('.github/dependabot.yml', 'utf8'))).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Negative controls: inline workflows that break one rule each
+
+const SHA = '0123456789abcdef0123456789abcdef01234567';
+const CHECKOUT = [`      - uses: actions/checkout@${SHA} # v4`, '        with:', '          persist-credentials: false'];
+const VALIDATE = [
+  '      - name: Validate the project id',
+  '        env:',
+  '          PROJECT: ${{ inputs.project }}',
+  '        run: |',
+  '          [[ "$PROJECT" =~ ^[a-z0-9][a-z0-9-]{0,79}$ ]] || { echo "invalid project id"; exit 1; }',
+];
+const UPLOAD = [
+  `      - uses: actions/upload-artifact@${SHA} # v4`,
+  '        with:',
+  '          name: draft-film-${{ inputs.project }}',
+  '          path: |',
+  '            output/${{ inputs.project }}/qc/',
+];
+function wf(steps: string[], o: { on?: string[]; permissions?: string[]; job?: string[] } = {}): Workflow {
+  const text = [
+    'name: t',
+    'on:',
+    ...(o.on ?? ['  push:', '  workflow_dispatch:', '    inputs:', '      project:', '        default: x']),
+    'permissions:',
+    ...(o.permissions ?? ['  contents: read']),
+    'jobs:',
+    '  build:',
+    '    runs-on: ubuntu-24.04',
+    ...(o.job ?? []),
+    '    steps:',
+    ...steps,
+  ].join('\n');
+  return parseWorkflow('t.yml', text);
+}
+const failing = (w: Workflow): string[] => violations(w);
+
+describe('CI workflow rules: negative controls', () => {
+  it('a clean workflow passes (so each failure below is caused by its one change)', () => {
+    expect(failing(wf([...CHECKOUT, '      - run: npm ci']))).toEqual([]);
+  });
+
+  it('an action pinned to a tag is reported', () => {
+    expect(failing(wf(['      - uses: actions/checkout@v4', '        with:', '          persist-credentials: false']))).toEqual([
+      expect.stringContaining('not pinned to a full commit SHA: actions/checkout@v4'),
+    ]);
+  });
+
+  it('a checkout that keeps the token is reported', () => {
+    expect(failing(wf([`      - uses: actions/checkout@${SHA}`]))).toEqual([expect.stringContaining('persist-credentials: false')]);
+    expect(failing(wf([`      - uses: actions/checkout@${SHA}`, '        with:', '          persist-credentials: true']))).toEqual([expect.stringContaining('persist-credentials: false')]);
+  });
+
+  it('a write permission is reported, at the top level and in a job; a missing top-level block too', () => {
+    expect(failing(wf(CHECKOUT, { permissions: ['  contents: write'] }))).toEqual([expect.stringContaining("exactly 'contents: read'"), expect.stringContaining('grants write: contents: write')]);
+    expect(failing(wf(CHECKOUT, { job: ['    permissions:', '      pull-requests: write'] }))).toEqual([expect.stringContaining('grants write: pull-requests: write')]);
+    expect(failing(wf(CHECKOUT, { permissions: ['  contents: read', '  actions: write'] }))).toEqual([
+      expect.stringContaining("exactly 'contents: read'"),
+      expect.stringContaining('grants write: actions: write'),
+    ]);
+    expect(failing(parseWorkflow('t.yml', ['on: push', 'jobs:', '  a:', '    steps:', ...CHECKOUT].join('\n')))).toEqual([expect.stringContaining("exactly 'contents: read'")]);
+  });
+
+  it('pull_request_target, workflow_run and issue_comment triggers are reported (block and inline forms)', () => {
+    for (const t of ['pull_request_target', 'workflow_run', 'issue_comment'])
+      expect(failing(wf(CHECKOUT, { on: ['  push:', `  ${t}:`] }))).toEqual([expect.stringContaining(`trigger '${t}' is not allowed`)]);
+    const inline = parseWorkflow('t.yml', ['on: [push, pull_request_target]', 'permissions:', '  contents: read', 'jobs:', '  a:', '    steps:', ...CHECKOUT].join('\n'));
+    expect(failing(inline)).toEqual([expect.stringContaining("trigger 'pull_request_target' is not allowed")]);
+  });
+
+  it('${{ inputs.* }} in a run: script is reported (inline, block, and in a shell comment)', () => {
+    expect(failing(wf([...CHECKOUT, '      - run: echo "${{ inputs.project }}"']))).toEqual([expect.stringContaining('inside a run: script')]);
+    expect(failing(wf([...CHECKOUT, '      - run: |', '          set -e', '          npm run -s fae -- produce "${{ inputs.project }}"']))).toEqual([expect.stringContaining('inside a run: script')]);
+    expect(failing(wf([...CHECKOUT, '      - run: |', '          # ${{inputs.project}}', '          true']))).toEqual([expect.stringContaining('inside a run: script')]);
+    // even after validation: a validated value still goes through env: into a script
+    expect(failing(wf([...CHECKOUT, ...VALIDATE, '      - run: echo "${{ inputs.project }}"']))).toEqual([expect.stringContaining('inside a run: script')]);
+  });
+
+  it('github.head_ref, github.event.* and env.* in a run: script are reported; github.event_name is not', () => {
+    for (const e of ['github.head_ref', 'github.event.pull_request.title', "github.event['issue'].title", 'env.PROJECT', "format('{0}', github.event.comment.body)"])
+      expect(failing(wf([...CHECKOUT, `      - run: echo "\${{ ${e} }}"`])), e).toEqual([expect.stringContaining('inside a run: script')]);
+    expect(failing(wf([...CHECKOUT, '      - run: echo "${{ github.event_name }} ${{ github.ref }} ${{ github.event_path }}"']))).toEqual([]);
+    // step ids with a hyphen are not contexts
+    expect(failing(wf([...CHECKOUT, '      - run: echo "${{ steps.setup-env.outputs.dir }} ${{ steps.read-inputs.outputs.x }} ${{ needs.my-github.result }}"']))).toEqual([]);
+  });
+
+  it('a whole context or an index in a run: script is reported (toJSON(github.event), toJSON(github), github[…], toJSON(inputs), toJSON(env))', () => {
+    for (const e of ['toJSON(github.event)', 'toJSON(github)', "github['event']['issue']['title']", 'toJSON(inputs)', "inputs['project']", 'toJSON(env)'])
+      expect(failing(wf([...CHECKOUT, `      - run: echo '\${{ ${e} }}'`])), e).toEqual([expect.stringContaining('inside a run: script')]);
+  });
+
+  it('steps the parser cannot read are reported, not passed unseen (a sequence not indented under steps:, a flow mapping)', () => {
+    // the same unpinned checkout and env expression in a script, which the indented form reports as two violations
+    const compact = ['    - uses: actions/checkout@v4', '    - run: echo "${{ env.FOO }}"'];
+    expect(failing(wf(compact))).toEqual([expect.stringContaining('checks cannot read'), expect.stringContaining('checks cannot read')]);
+    expect(failing(wf([...CHECKOUT, '      - { uses: actions/cache@v4 }']))).toEqual([expect.stringContaining('checks cannot read')]);
+    // a job-level `defaults: run:` mapping is not a step, nor is `run:` in a step name
+    expect(failing(wf(CHECKOUT, { job: ['    defaults:', '      run:', '        shell: bash'] }))).toEqual([]);
+    expect(failing(wf(['      - name: "Dry run: no upload"', ...CHECKOUT.map((l, i) => (i === 0 ? l.replace('- ', '  ') : l))]))).toEqual([]);
+  });
+
+  it('an input passed through env: to a script is accepted', () => {
+    expect(failing(wf([...CHECKOUT, '      - env:', '          PROJECT: ${{ inputs.project }}', '        run: echo "$PROJECT"']))).toEqual([]);
+  });
+
+  it('an input in an action input (with: name / path: block) is accepted only after a validating step of the same job', () => {
+    // as ci.yml's draft-film: validated first, then used in the artifact name and a path: | block (not a script)
+    expect(failing(wf([...CHECKOUT, ...VALIDATE, ...UPLOAD]))).toEqual([]);
+    // not validated
+    expect(failing(wf([...CHECKOUT, ...UPLOAD]))).toEqual([expect.stringContaining('inputs.project used outside env:/if:'), expect.stringContaining('inputs.project used outside env:/if:')]);
+    // validated only after the use
+    expect(failing(wf([...CHECKOUT, ...UPLOAD, ...VALIDATE]))).toHaveLength(2);
+    // a pattern that lets anything through, or a check that does not fail the step, is no validation
+    expect(failing(wf([...CHECKOUT, ...VALIDATE.slice(0, 4), '          [[ "$PROJECT" =~ ^.*$ ]] || exit 1', ...UPLOAD]))).toHaveLength(2);
+    expect(failing(wf([...CHECKOUT, ...VALIDATE.slice(0, 4), '          [[ "$PROJECT" =~ ^[a-z0-9-]+$ ]] || echo "invalid"', ...UPLOAD]))).toHaveLength(2);
+    // a validation whose failure does not stop the job, or that may be skipped, validates nothing
+    expect(failing(wf([...CHECKOUT, VALIDATE[0], '        continue-on-error: true', ...VALIDATE.slice(1), ...UPLOAD]))).toHaveLength(2);
+    expect(failing(wf([...CHECKOUT, VALIDATE[0], "        if: github.event_name == 'workflow_dispatch'", ...VALIDATE.slice(1), ...UPLOAD]))).toHaveLength(2);
+    // a use in a step that runs after a failure runs after a failed validation too
+    expect(failing(wf([...CHECKOUT, ...VALIDATE, UPLOAD[0], '        if: always()', ...UPLOAD.slice(1)]))).toHaveLength(2);
+    // the whole inputs context is not covered by the validation of one input
+    expect(failing(wf([...CHECKOUT, ...VALIDATE, `      - uses: actions/upload-artifact@${SHA}`, '        with:', '          name: ${{ toJSON(inputs) }}']))).toEqual([
+      expect.stringContaining('inputs as a whole or by index'),
+    ]);
+  });
+
+  it('untrusted event data in an action input is reported; in env: and if: it is accepted', () => {
+    expect(failing(wf([...CHECKOUT, `      - uses: actions/github-script@${SHA}`, '        with:', '          script: console.log("${{ github.event.issue.title }}")']))).toEqual([
+      expect.stringContaining('untrusted event data'),
+    ]);
+    expect(
+      failing(
+        wf([...CHECKOUT, '      - if: ${{ github.event.pull_request.draft == false }}', '        env:', '          TITLE: ${{ github.event.pull_request.title }}', '        run: echo "$TITLE"']),
+      ),
+    ).toEqual([]);
+  });
+
+  it('deps:report after npm ci in static-and-unit is reported', () => {
+    const ok = parseWorkflow('t.yml', ['jobs:', '  static-and-unit:', '    steps:', '      - run: npm run -s deps:report -- --check', '      - run: npm ci --no-audit --no-fund'].join('\n'));
+    expect(depsBeforeInstall(ok)).toEqual([]);
+    const late = parseWorkflow('t.yml', ['jobs:', '  static-and-unit:', '    steps:', '      - run: npm ci --no-audit --no-fund', '      - run: npm run -s deps:report -- --check'].join('\n'));
+    expect(depsBeforeInstall(late)).toEqual([expect.stringContaining('runs after npm ci')]);
+    const missing = parseWorkflow('t.yml', ['jobs:', '  static-and-unit:', '    steps:', '      - run: npm ci'].join('\n'));
+    expect(depsBeforeInstall(missing)).toEqual([expect.stringContaining('does not run deps:report')]);
+  });
+
+  it('dependabot without a group for the action pins, or without the npm entry, is reported', () => {
+    const npm = ['  - package-ecosystem: npm', '    directory: /', '    groups:', '      minor-and-patch:', "        patterns: ['*']"];
+    const actions = ['  - package-ecosystem: github-actions', '    directory: /', '    schedule:', '      interval: monthly'];
+    expect(dependabot(['version: 2', 'updates:', ...npm, ...actions].join('\n'))).toEqual(["dependabot.yml: 'github-actions' updates are not grouped"]);
+    expect(dependabot(['version: 2', 'updates:', ...actions, '    groups:', '      actions:', "        patterns: ['*']"].join('\n'))).toEqual(["dependabot.yml: no 'npm' updates"]);
+    // an empty pattern list groups nothing; a block sequence of patterns is a group
+    expect(dependabot(['version: 2', 'updates:', ...npm, ...actions, '    groups:', '      actions:', '        patterns: []'].join('\n'))).toEqual([
+      "dependabot.yml: 'github-actions' updates are not grouped",
+    ]);
+    expect(dependabot(['version: 2', 'updates:', ...npm, ...actions, '    groups:', '      actions:', '        patterns:', "          - '*'"].join('\n'))).toEqual([]);
+  });
+});
