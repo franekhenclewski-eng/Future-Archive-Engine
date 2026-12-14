@@ -1,7 +1,8 @@
 /**
  * Image-size rule for documentation (docs/ASSET_STRATEGY.md, "Images in docs/"): every tracked JPEG or PNG under the
- * docs folder is at most 300 KiB = 307,200 bytes. Four sheets older than the rule are allowlisted by name, each with
- * a reason; an entry that no longer matches an oversized tracked image fails, so the list can only shrink.
+ * docs folder is at most 300 KiB = 307,200 bytes. Four sheets added before the rule covered every image there are
+ * allowlisted by name, each with a reason; an entry that no longer matches an oversized tracked image fails, so the
+ * list can only shrink.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ export const DOC_IMAGE_MAX_BYTES = 300 * 1024;
 const D = 'docs';
 const IMAGE = /\.(?:jpe?g|png)$/i;
 
-const LEGACY = 'iteration-2 sheet of 2026-12-04, shown in character-visual/06-iteration-2.md; older than the size rule';
+const LEGACY = 'iteration-2 sheet of 2026-12-04, shown in character-visual/06-iteration-2.md; added before the rule covered every image here';
 
 /** Tracked images allowed over the limit: path → reason. Never add to it; make the new sheet smaller instead. */
 export const DOC_IMAGE_ALLOW: Readonly<Record<string, string>> = {

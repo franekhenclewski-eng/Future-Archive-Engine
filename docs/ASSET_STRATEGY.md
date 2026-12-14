@@ -19,8 +19,9 @@
 ## Images in `docs/`
 
 Every tracked JPEG or PNG under `docs/` is at most **300 KiB = 307,200 bytes**; `tests/docs-images.test.ts` enforces
-it. Four sheets from 2026-12-04, older than the rule and shown in
-[character-visual/06-iteration-2.md](character-visual/06-iteration-2.md), are allowlisted by name in that test:
+it. Four sheets from 2026-12-04, shown in [character-visual/06-iteration-2.md](character-visual/06-iteration-2.md),
+are allowlisted by name in that test. They were added before the rule covered every image under `docs/` (the
+earlier "≤ 300 KB" rows above named only film contact sheets and look-dev sheets):
 
 | File | Bytes |
 |---|---|

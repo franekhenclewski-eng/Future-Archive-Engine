@@ -18,10 +18,11 @@ Records of the first proof-of-concept iteration. They describe the state at the 
 | [04-architecture-and-migration.md](04-architecture-and-migration.md) | the recommended architecture, character system and staged migration (state after iteration 1) |
 | [05-acceptance-and-scoring.md](05-acceptance-and-scoring.md) | visual acceptance criteria and scoring (state after iteration 1) |
 
-## Design records still cited by live code (06–09)
+## Design records still cited (06–09)
 
-These documents explain behaviour that code still has. Code comments and configuration cite them as the reference;
-read them as design records with their own status lines, not as current specifications.
+These documents explain behaviour that code still has. Code comments and configuration cite 06, 07 and 09 as the
+reference; 08 is cited by the global roadmap for the layout data in use. Read them as design records with their own
+status lines, not as current specifications.
 
 | Document | Contents | Cited by |
 |---|---|---|

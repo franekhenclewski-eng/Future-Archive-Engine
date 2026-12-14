@@ -54,7 +54,7 @@ same commit.
 ## Engines
 
 One document per engine, named by the engine id in its manifest (the manifest's `docs` field points to it; the
-architecture test checks that). Each engine document ends with the engine's changelog.
+architecture test checks that). Each engine document keeps the engine's changelog in its "Changelog" section.
 
 | Engine | Document | Manifest | Required |
 |---|---|---|---|
