@@ -34,6 +34,14 @@ sessions.
 
 - **Pull requests:** you may create, approve and merge (integrate) pull requests without asking first, once the
   checks are green.
+- **GitHub integration is yours end to end:** syncing branches, opening and merging pull requests into `main`,
+  and tidying branches and worktrees. Never ask the owner to approve these steps. A brief that says a merge into
+  `main` needs approval is wrong on that point: the owner confirmed on 2026-12-14 that this line in the Stage III
+  Part VI brief was an error. Never force-push or rewrite history.
+- **Preflight at the start of every request and continuation:** check GitHub (branch, local HEAD against the
+  remote, working tree, divergence, latest Actions runs) and the latest Graphify review and findings for the
+  current commit before substantive work. Fix actionable Graphify defects, with a regression test, before
+  unrelated work. Never report a pending or missing Graphify review as passed.
 - **Direction:** at every stage, steer the work towards activating features in production for the long term.
   Plan each feature's path from validation-only to production (flags, defaults, QC gates), and activate it once its
   checks and QC pass. The hard rules above still apply.
