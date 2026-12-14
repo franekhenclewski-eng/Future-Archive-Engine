@@ -3,10 +3,12 @@
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
 `npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
 
-## Unreleased — public repository security, licence notices
+## Unreleased
+
+### Public repository security, licence notices
 
 The repository is public. Audit and safeguards: [docs/security/PUBLIC_REPOSITORY_SECURITY.md](docs/security/PUBLIC_REPOSITORY_SECURITY.md).
-No licence is added or changed; no production output, default or engine version changes.
+No licence is added or changed, and no production output or default changes (the models integration moves to 1.1.0).
 
 - `SECURITY.md` (private vulnerability reporting through GitHub, no personal contact details), `.github/CODEOWNERS`,
   `.github/dependabot.yml` (monthly grouped npm and GitHub Actions version updates).
@@ -30,6 +32,122 @@ No licence is added or changed; no production output, default or engine version 
   pull requests (and Dependabot's after the full check), never a fork's; outside text is data; `main` changes only
   through a merged pull request, never a bypass; no personal data in tracked files; CI pinning; no licence change
   without approval.
+- Licence check (`npm run deps:report -- --check`, security audit): a package's `license` is now read as an SPDX
+  expression (`scripts/lib/deps-checks.mjs`). Parentheses group, `AND` binds tighter than `OR`, and a `<id> WITH
+  <exception>` term counts only if that whole term is on the allow-list. Identifiers match in any case (`mit` is MIT,
+  as SPDX 2.3 annex D says), but operators must be upper case. Anything that does not parse fails (`SEE LICENSE IN …`,
+  unbalanced parentheses, lower-case operators). Deprecated identifiers and the `+` suffix are not mapped to current
+  ones, so `LGPL-3.0+` fails unless it is listed as written. The old check removed the parentheses and split on `OR`
+  first, so `GPL-3.0-only AND (MIT OR Apache-2.0)` passed. The allow-list is unchanged; it moved to that module from
+  `scripts/deps-report.mjs` so tests can import it. All 184 licences in the lock get the same verdict as before.
+  Regression test: `tests/deps-report.test.ts`.
+- Lockfile rules in the same check. The lock must be `lockfileVersion` 2 or 3: for an older or missing version, npm
+  does not go by the `hasInstallScript` flags and runs every installed package's own scripts instead. No entry may be
+  a link (a workspace or local folder). Every key must be a `node_modules/` path of package names, an alias's `name`
+  must be a package name, and `version` must be an exact semver version. The registry URL is built from these fields,
+  so `.` and `..` segments cannot redirect it to another package. Every entry needs one complete `sha512-` integrity
+  and a `resolved` that is exactly the `https://registry.npmjs.org/` tarball of its own package and version, so git,
+  tarball-URL and `file:` packages fail. The exception is how npm writes bundled dependencies: an `inBundle` entry of
+  a package that declares `bundleDependencies` may have neither field, and whatever it does carry is still checked. A
+  package with `hasInstallScript`, bundled ones included, must be on the install-script allow-list (`esbuild`,
+  `fsevents`, `onnxruntime-node`, `protobufjs`). The allow-list goes by the real package name, so an npm alias cannot
+  borrow an allowed name. The lock passes as it is (184 packages). The generated part of `docs/DEPENDENCIES.md` lists
+  the packages with an install script. Its hand-written part says what the check verifies and what it does not:
+  vulnerabilities and signatures (which CI checks with `npm audit` and `npm audit signatures`), licence texts, what
+  install scripts do, node-gyp builds of packages that ship a `binding.gyp`, and models. The upgrade procedure adds
+  `npm audit --omit=dev --audit-level=high` and `npm audit signatures`. CI (`static-and-unit`) now runs the check
+  before `npm ci`. It needs no `node_modules`, so a lock that breaks a rule fails before any install script runs.
+  Regression test: `tests/deps-report.test.ts`.
+- Approvals and creative reviews (`fae approve`, `fae review`, `fae produce --yes`) are recorded as `FAE_OPERATOR`
+  (trimmed). If that is unset or blank, they are recorded as `operator` (`operatorName` in `src/core/config.ts`). The
+  default used to be the OS user name, which the committed `projects/<id>/production.json` would publish in this
+  public repository. Nothing compares the recorded name with the current user. `.env.example` and the variable's
+  description say that the value is public. `docs/security/PUBLIC_REPOSITORY_SECURITY.md` marks findings 14 and 18 as
+  done. Regression test: `tests/operator.test.ts`.
+- Local speech models (security audit SC-01): Kokoro-82M and Whisper base.en are pinned the same way as
+  `config/resources.json`. Each model is pinned to one Hugging Face commit (`1939ad2a8e41…`, `51eefc0af78b…`), and
+  each file to a size and SHA-256 (`src/integrations/models/models.ts`). `models fetch` downloads each file itself
+  from `https://huggingface.co/<repo>/resolve/<commit>/<file>` and hashes it while writing it to a temporary file. The
+  file is renamed into place only when it matches; a mismatch deletes it and fails. A cached file that no longer
+  matches is deleted and fetched again. `.part` files left by a killed download are removed on the next fetch. Every
+  model load now hashes the cached files against their pins first (0.73 s for Kokoro, 0.61 s for Whisper on 4 vCPU). A
+  file that changed after the fetch is downloaded again, or refused when downloads are off. transformers.js may never
+  download, because it read the mutable `main` branch and kokoro-js cannot pass a revision. Whisper now lists all
+  seven files it reads (four before). `modelCached` needs every file at its pinned size, and the new `models verify`
+  re-hashes the cache. A pin must be the model's own key, and no repository or file path may leave the cache.
+  `FAE_OFFLINE=1` still refuses a missing model as before. All eleven pins were checked without credentials against
+  the Hugging Face API, the LFS headers and the downloaded small files, and they equal a cache from the earlier,
+  unpinned download. The models and the output do not change. The registry records `kokoro-82m-onnx` and
+  `whisper-base-en-onnx` now point at the pinned commit with the total pinned size; Kokoro's record pointed at `main`.
+  Models integration 1.1.0, contract 1.1.0 (additive); docs/engines/models.md. Regression test:
+  `tests/models-pinning.test.ts`.
+- Committed records name no local directory (security finding 19). `withoutLocalPaths` (`src/core/paths.ts`) writes
+  the checkout as `.`, an output directory outside it as `$FAE_OUTPUT_DIR` and the home directory as `~` in the text
+  that goes into `projects/<id>/production.json`: a failed stage's detail, a run's error and an interrupted run's
+  reason. It matches whole directory names only, longest first, and also matches the resolved spelling of a linked
+  directory. `recordedPath` / `resolveRecordedPath` write and read back film paths (`output.file`, `output.archived`)
+  and the artefact index's report paths. A path is written repository-relative, or as `$FAE_OUTPUT_DIR/…` or `~/…`.
+  `fae approve`, `fae review` and delivery now resolve a recorded film against the checkout, not the current
+  directory. Tool output in an error message (ffmpeg stderr, QC luma sampling, Cycles shot render, grade encode,
+  identity-asset build) is cut at a whole line (`outputTail`), so a cut can no longer leave part of a path, such as a
+  home directory's user name. A machine with no home directory (HOME unset, a user with no passwd entry) still records
+  its runs. The registry's one absolute `source` is now `src/pipeline`. `output/<id>/state.json` and the logs are
+  never committed and keep the full paths. Existing history entries are not edited. Tests:
+  `tests/local-paths.test.ts`, plus new cases in `run-lifecycle`, `artifact-index` and `resources`.
+
+### Stage III Part VI, batch 1: pipeline defects from the handover audit
+
+Defects found in the handover audit of Parts I–V, fixed with regression tests. Engine versions: story 2.5.0, qc 2.4.1,
+character 2.8.1, cycles 0.8.1. The committed `backends.default` stays `threejs`, and every project and testbed still
+validates. Docs updated: README, the production-manager skill, CONFIGURATION (new Render backends section, film
+format rules), ARCHITECTURE (run and queue locks, QC check count), HOWTO, ASSET_STRATEGY, RENDERING (the high tier),
+SHOT_QC, BLENDER_ENVIRONMENT, PRODUCTION_APPEARANCE, GLTF_ADAPTER, PART4_AUDIT, and the story, qc, character and
+cycles engine changelogs.
+
+- Delivery integrity: a delivered package never changes afterwards. Every file in it is its own copy; only the film
+  may be hard-linked, because composeFilm replaces it by renaming a new `.partial.mp4` over it.
+  `fae deliver --verify <dir>` (new) re-hashes a package against its `manifest.json` and exits 1 on a changed, missing
+  or extra file or an invalid path.
+- Run lifecycle: new `stopped` (`--stop-after validate` or `render`, `fae render`) and `interrupted` statuses. One run
+  per project at a time (`output/<id>/.run.lock`): a second run fails with "another run of this project is in
+  progress" and records no history entry; a stale lock is taken over. SIGINT/SIGTERM is recorded with `finishedAt`
+  before exit 130/143, and any other early exit is recorded too. A run left `running` by a process that is gone is
+  marked `interrupted` by the next run; `fae status` reports it without writing; entries with no `runner` show as
+  `running?`. SIGHUP (a closed terminal) is not handled yet.
+- Queue, format and estimate: queue ids carry a random suffix and every queue update holds a lock on `output/`, so no
+  job is lost or claimed twice. The validator refuses a format whose aspect differs from the quality tiers (9:16),
+  whose width or height is not positive and even, whose frame is larger than H.264 level 4.2 of the delivery encode
+  allows (8,704 macroblocks; 1134x2016 and up), or whose fps is not a whole number from 24 to 60. The QC format check
+  title comes from the spec. `fae estimate` prints the disk size as "unknown", naming the shots with no measured
+  size, instead of counting them as 0 MB.
+- Blender 5.0 F-curves: Blender 5.0 removed `Action.fcurves`, so every Cycles shot with a walking character and the
+  parity `neutral` pass failed on the production Blender 5.0.1. The Cycles adapter reads F-curves through
+  `anim_compat.py` (slotted actions: layers, strips, the slot's channelbag); without an `is_action_layered` flag an
+  action with no `Action.fcurves` is read as slotted, so a keyed action never reads as an empty list. The adapter's
+  cache key changes, so cached Cycles shots render again. A static test fails if any Python file under `src/`,
+  `poc/`, `scripts/` or `tests/blender/` other than the adapter's `anim_compat.py` reads `.fcurves`.
+- Character engine: the glTF reader (1.0.1) refuses values of the wrong JSON type (URIs, lists and their members,
+  indices, lengths and counts) instead of coercing them, and `character gltf` reports a reader exception as an error
+  finding (exit 1); appearance requests hold their own copies and `APPEARANCE_CATALOG` is deep-frozen, so no caller
+  can change the shared catalogue or another request; the look-approval key covers wear above 0 (a clean look keeps
+  its key). The version bump changes the motion engine's `cupScenarioKey`, which is only recorded in its reports.
+- `backends.default` (config/render.json) is honoured: a shot without `render.backend` is planned, estimated,
+  validated and judged by shot QC with the default backend. With the committed `threejs` nothing changes.
+- Run records name no machine: `runner.host` in `production.json` is `host-` plus 16 hex digits of a salted SHA-256.
+  The salt is `output/.host-salt` (never committed); `fae status` does not create it.
+
+### Automated review, fifth round
+
+- `head_export.py` imports `vertex_labels` from the character engine's folder and takes that folder off `sys.path`
+  again, so the Blender session's path is left as it was; a `vertex_labels` imported from anywhere else first is
+  refused with an `ImportError` instead of being used. No output, version or cache key changes. Test:
+  `tests/head-export-import.test.ts` (both cases failed on the old file).
+- Exchange check: `nearestMap` stopped after its widest grid cube (32 cells, 0.32 m) even when its only candidate lay
+  farther than the cube reaches, and returned −1 with nothing inside it; it now compares every source in that case.
+  Test in `tests/exchange.test.ts` (failed on the old code).
+- `faceNormals` and `faceCos` (skin-contact correctives) share one `faceCross` helper instead of two copies of the
+  edge and cross-product code; outputs are bit-identical (checked over 40,000 random faces, a degenerate one included)
+  and timing is unchanged.
 
 ## 0.16.0 — Stage III Part V: character detail, face, eyes, mouth, hair (unreleased)
 
