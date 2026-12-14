@@ -117,6 +117,33 @@ def empty_and_missing():
     return 'no animation data, no action, an empty action: []'
 
 
-ok = all(results) and len(results) == 4
+class _Without:
+    """A real action with some attributes hidden: what a Blender that dropped them would hand the helper."""
+
+    def __init__(self, action, *hidden):
+        self._action, self._hidden = action, hidden
+
+    def __getattr__(self, name):
+        if name in self._hidden:
+            raise AttributeError(name)
+        return getattr(self._action, name)
+
+
+@test
+def without_the_layered_flag():
+    """A Blender without Action.is_action_layered must still find the curves of a keyed slotted action (not a silent
+    [], which would leave a walk eased and the parity `neutral` pass under the keyed exposure)."""
+    fresh()
+    o = obj('Walker')
+    o.keyframe_insert('location', frame=1)
+    act = o.animation_data.action
+    if not hasattr(act, 'layers'):
+        return 'no slotted actions in this Blender: nothing to hide'
+    got = anim_compat.action_fcurves(_Without(act, 'is_action_layered', 'fcurves'), o.animation_data.action_slot)
+    assert sorted((f.data_path, f.array_index) for f in got) == [('location', 0), ('location', 1), ('location', 2)], got
+    return f'{len(got)} curves with the layered flag and the legacy curve list hidden'
+
+
+ok = all(results) and len(results) == 5
 print(f'FAE_ANIM_COMPAT {"OK" if ok else "FAILED"} {sum(results)}/{len(results)}', flush=True)
 sys.exit(0 if ok else 1)

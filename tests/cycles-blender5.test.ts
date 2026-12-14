@@ -6,7 +6,7 @@
  * character and the parity `neutral` pass crashed on 5.0.1; nothing caught it because the Blender-side tests were
  * not run. Now the adapter reads F-curves only through anim_compat.py, and this file runs, when Blender is
  * installed:
- *   - tests/blender/anim_compat.py: the helper on slotted and empty actions (no assets, seconds);
+ *   - tests/blender/anim_compat.py: the helper on slotted and empty actions and without is_action_layered (no assets);
  *   - the PoC tests that walk a character and run the parity passes (poc/character-visual/blender/tests.py; needs the
  *     MakeHuman assets);
  *   - render_contract.py on a small contract with one walking character from the hybrid testbed's S02 (one frame,
@@ -41,15 +41,21 @@ function run(args: string[], timeout: number, env: NodeJS.ProcessEnv = {}) {
 
 describe('cycles adapter: F-curves only through anim_compat', () => {
   it('no Blender-side script reads Action.fcurves directly (removed in Blender 5.0)', () => {
-    const files = [...fs.readdirSync(PY_DIR).map((f) => path.join(PY_DIR, f)), ...fs.readdirSync(POC).map((f) => path.join(POC, f))].filter(
-      (f) => f.endsWith('.py') && path.basename(f) !== 'anim_compat.py',
-    );
+    // every Python file of the repository (adapter, other engines' Blender scripts, PoC, scripts, Blender test
+    // harnesses), whatever the action variable is called (`act.fcurves`, `ad.action.fcurves`, ...): `.fcurves` is read
+    // in anim_compat.py only
+    const helper = path.join(PY_DIR, 'anim_compat.py');
+    const files = ['src', 'poc', 'scripts', path.join('tests', 'blender')]
+      .flatMap((d) => fs.readdirSync(path.join(paths.root, d), { recursive: true, encoding: 'utf8' }).map((f) => path.join(paths.root, d, f)))
+      .filter((f) => f.endsWith('.py') && f !== helper);
+    expect(files).toContain(path.join(PY_DIR, 'locomotion.py'));
+    expect(files).toContain(path.join(POC, 'scenes.py'));
     const hits = files.flatMap((f) =>
       fs
         .readFileSync(f, 'utf8')
         .split('\n')
         .map((line, i) => ({ line, at: `${path.relative(paths.root, f)}:${i + 1}` }))
-        .filter(({ line }) => /\baction\.fcurves\b/.test(line))
+        .filter(({ line }) => /\.fcurves\b/.test(line))
         .map(({ at, line }) => `${at}: ${line.trim()}`),
     );
     expect(hits).toEqual([]);
@@ -59,8 +65,9 @@ describe('cycles adapter: F-curves only through anim_compat', () => {
 describe.skipIf(!blender)('cycles adapter on the production Blender', () => {
   it('anim_compat reads the F-curves of slotted actions, per slot', () => {
     const { status, out } = run(['--python', path.join(paths.root, 'tests', 'blender', 'anim_compat.py')], 110_000);
-    for (const t of ['keyed_object_curves_are_live', 'scene_exposure_curve', 'only_the_assigned_slot', 'empty_and_missing']) expect(out, out.slice(-3000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
-    expect(out).toContain('FAE_ANIM_COMPAT OK 4/4');
+    for (const t of ['keyed_object_curves_are_live', 'scene_exposure_curve', 'only_the_assigned_slot', 'empty_and_missing', 'without_the_layered_flag'])
+      expect(out, out.slice(-3000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
+    expect(out).toContain('FAE_ANIM_COMPAT OK 5/5');
     expect(status).toBe(0);
   }, 120_000);
 
@@ -68,16 +75,17 @@ describe.skipIf(!blender)('cycles adapter on the production Blender', () => {
     'walks a character along a driven path and undoes every parity pass (PoC tests)',
     () => {
       // test_locomotion_planned_walk (the full walk with turns and a stop, ~220 s) crosses the same code; the driven walk
-      // (~70 s) is the call render_contract.py makes
+      // (~70 s) is the call render_contract.py makes. The timeouts leave room for a loaded host: this run took 135–180 s
+      // alone on 4 vCPU and 331 s beside other Blender jobs (render_contract.py below: 58 s and 163 s)
       const tests = ['test_version_compatibility', 'test_locomotion_drive_partial_walk', 'test_parity_passes_restore'];
-      const { status, out } = run(['--python-expr', 'import sys; sys.dont_write_bytecode = True', '--python', path.join(POC, 'tests.py'), '--', ...tests], 340_000, {
+      const { status, out } = run(['--python-expr', 'import sys; sys.dont_write_bytecode = True', '--python', path.join(POC, 'tests.py'), '--', ...tests], 600_000, {
         FAE_MAKEHUMAN_DIR: MAKEHUMAN,
       });
       for (const t of tests) expect(out, out.slice(-3000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
       expect(out).toContain(`RESULT ${tests.length}/${tests.length} passed`);
       expect(status).toBe(0);
     },
-    350_000,
+    610_000,
   );
 
   it.skipIf(!assets)(
@@ -128,7 +136,7 @@ describe.skipIf(!blender)('cycles adapter on the production Blender', () => {
             path.join(dir, 'report.json'),
             String(last),
           ],
-          290_000,
+          480_000,
           { FAE_MAKEHUMAN_DIR: MAKEHUMAN },
         );
         expect(out, out.slice(-3000)).toContain('FAE_DONE');
@@ -144,7 +152,7 @@ describe.skipIf(!blender)('cycles adapter on the production Blender', () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    300_000,
+    490_000,
   );
 });
 

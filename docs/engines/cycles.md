@@ -144,12 +144,13 @@ docs/character-visual/07-production-integration.md.
 - `tests/character-visual-poc.test.ts`: asset manifest, pinned fetch script, identities export up to date.
 - `poc/character-visual/blender/tests.py` (Blender; not in CI): body, costume, gloves, helmets, locomotion metrics,
   contact, identities.
-- `tests/cycles-blender5.test.ts`: Blender 5 compatibility. Everywhere, CI included: no Blender-side script (adapter or
-  PoC) reads `Action.fcurves`, which Blender 5.0 removed; F-curves are read through `anim_compat.py`. With the
-  production Blender installed (skipped otherwise): `tests/blender/anim_compat.py` (slotted actions, per slot; no
-  assets, seconds) and, with the MakeHuman assets, `test_version_compatibility`, `test_locomotion_drive_partial_walk`
-  and `test_parity_passes_restore` from `tests.py` (about 2 min), and `render_contract.py` on a 12-frame contract with
-  the walking researcher of the hybrid testbed's S02 (one frame, draft profile, about 1 min).
+- `tests/cycles-blender5.test.ts`: Blender 5 compatibility. Everywhere, CI included: no Python file of the repository
+  (adapter, other Blender scripts, PoC) reads `.fcurves` outside `anim_compat.py`; `Action.fcurves` is gone in Blender
+  5.0. With the production Blender installed (skipped otherwise): `tests/blender/anim_compat.py` (slotted actions, per
+  slot, a Blender without `is_action_layered`; no assets, seconds) and, with the MakeHuman assets,
+  `test_version_compatibility`, `test_locomotion_drive_partial_walk` and `test_parity_passes_restore` from `tests.py`
+  (about 2 min), and `render_contract.py` on a 12-frame contract with the walking researcher of the hybrid testbed's
+  S02 (one frame, draft profile, about 1 min).
 
 ## Changelog
 
