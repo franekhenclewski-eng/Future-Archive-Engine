@@ -464,19 +464,24 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   (the copy is swept once this process has ended). Regression tests: two new cases in `tests/dir-lock.test.ts`.
   Where the file system cannot sync the file (fsync reports EINVAL, EROFS, ENOTSUP, EOPNOTSUPP or ENOSYS), the lock
   is created as it was before syncing was added; its close is then where a late write shows, and a close that fails
-  removes the lock if it is still the file created (the same inode, and, since the closed descriptor no longer pins
-  that inode's number, no other run's token in it) and fails like the write. Regression test: the same case in
-  `tests/dir-lock.test.ts` (fsync rejected: held and released; fsync rejected and close failing: fails, nothing left;
-  another run's lock put in its place by then: left), which now also counts a second close of a closed lock
-  descriptor.
+  fails like the write and removes the lock if it still reads this run's token there (the closed descriptor no longer
+  pins the inode, whose number may be given to another file, so the inode cannot tell); a file it cannot read is
+  left, to be taken over once it has stayed unreadable. Regression test: the same case in `tests/dir-lock.test.ts`
+  (fsync rejected: held and released; fsync rejected and close failing: fails, nothing left, also when fstat fails;
+  another run's lock, written or not yet written, put in its place by then: left), which now also counts a second
+  close of a closed lock descriptor.
 - `tests/character-detail-boundary.test.ts`: the Blender-script guard also sees modules loaded at run time by name
   (`importlib.import_module`, `__import__`, `runpy.run_module`), refuses loading it cannot follow (a name in a
   variable, a file path, `exec`, a relative import), and checks that `vertex_labels.py` itself imports nothing; it
   also sees an import statement after a `;` or a block header's `:` on the same line and an import list continued
-  with a backslash. Statements are matched in code only: line ends are made `\n` (Python also ends a line at `\r\n`
-  or a lone `\r`), then comments and string literals are blanked, so prose such as `# note: import mh` is not read as
-  an import (calls that load a module by a literal name are still matched in the whole source); a statement indented
-  by a form feed is seen too. The scanner is checked on sample lines.
+  with a backslash. Both scans read code only: line ends are made `\n` (Python also ends a line at `\r\n` or a lone
+  `\r`), comments are blanked and every string literal but a plain module name, so prose such as `# note: import mh`
+  or a docstring naming `import_module('mh')` is not read as a load; a statement indented by a form feed is seen too.
+  A loader that takes a name (`import_module`, `__import__`, `run_module`) is read when called with a literal one and
+  refused in any other use (kept under another name, reached through `getattr`), as are loaders from a file or a spec
+  (`run_path`, `spec_from_file_location`, `spec_from_loader`, `module_from_spec`, the file loaders, `load_source`,
+  `load_module`) and text run as code (`exec`, `eval`, `compile`, `builtins`, `imp`, `pkgutil`, `zipimport`). The
+  scanner is checked on sample lines; it is a static guard over plain Python, not a sandbox.
 - `dominant_labels` (PR review): a vertex-group membership of weight 0 no longer labels a vertex (a vertex whose every
   membership has weight 0 gets '', as one in no group), so neither the head export's skin subset nor the mouth
   pocket's lip test counts a group that moves nothing; both copies it replaced labelled it. No output changes: the

@@ -107,10 +107,12 @@ describe('character-detail boundaries', () => {
 
   it('its Blender scripts load no module of another engine but the character engine’s vertex_labels.py', () => {
     // A Blender script reaches another engine's Python by putting that folder on sys.path and importing a module by
-    // name, in an import statement or at run time (importlib, __import__, runpy); loading that cannot be followed here
-    // (a name held in a variable, a file path, exec) is refused outright. The one such import is head_export.py's
-    // dominant_labels (vertex_labels.py imports nothing); importing appearance_gen.py for it instead would load the body
-    // generator and, through it, the Cycles engine's mh.py.
+    // name, in an import statement or at run time (importlib, __import__, runpy); any other use of a loader (one called
+    // with a name it holds in a variable, or kept under another name; a file path; text run as code; another module's
+    // namespace) is refused outright. The one such import is head_export.py's dominant_labels (vertex_labels.py imports
+    // nothing); importing appearance_gen.py for it instead would load the body generator and, through it, the Cycles
+    // engine's mh.py. A static scan of plain Python: it stops ordinary and accidental loads, not a script written to hide
+    // one (getattr with a computed name on a module, say).
     const engines = 'src/engines';
     const others = new Set(
       fs
@@ -121,10 +123,17 @@ describe('character-detail boundaries', () => {
         .map((f) => path.basename(f, '.py')),
     );
     const dir = path.join(ROOT, 'blender');
-    // the source with its line ends made \n (Python also ends a line at \r\n or a lone \r) and every comment and string
-    // literal blanked (line breaks kept), so a statement is matched in code only, not in prose such as `# note: import mh`
+    // the source as the scans read it: its line ends made \n (Python also ends a line at \r\n or a lone \r), comments
+    // blanked, and every string literal blanked but a plain module name ('mh', "a.b") that a loader may be called with,
+    // line breaks kept; so prose (`# note: import mh`, a docstring naming import_module('mh')) is not read as code
     // (Python 3.11's string syntax, Blender's: a 3.12 f-string may reuse its own quote inside a replacement field)
-    const code = (src: string) => src.replace(/\r\n?/g, '\n').replace(/#[^\n]*|("""|''')(?:\\[\s\S]|[\s\S])*?\1|(["'])(?:\\[\s\S]|(?!\2)[^\\\n])*\2/g, (m) => m.replace(/[^\n]/g, ' '));
+    const code = (src: string) =>
+      src.replace(/\r\n?/g, '\n').replace(/#[^\n]*|("""|''')(?:\\[\s\S]|[\s\S])*?\1|(["'])(?:\\[\s\S]|(?!\2)[^\\\n])*\2/g, (m) => (/^(["'])[\w.]+\1$/.test(m) ? m : m.replace(/[^\n]/g, ' ')));
+    // loaders that take a module's name: read when called with a literal one, refused in any other use
+    const named = 'import_module|__import__|run_module';
+    // loaders this scan cannot name a module for: from a file or a spec (wherever they are reached from), text run as
+    // code (the builtins, not a method such as re.compile), and modules through which any of them can be reached
+    const unnamed = String.raw`\b(?:run_path|spec_from_file_location|spec_from_loader|module_from_spec|SourceFileLoader|SourcelessFileLoader|load_source|load_module|load_compiled)\b|(?<![\w.])(?:exec|eval|compile|builtins|imp|pkgutil|zipimport)\b|\bgetattr\(\s*(?:importlib|runpy)\b`;
     // import statements (at the start of a line, or after a `;` or a block header's `:` on it; a backslash continues
     // the list on the next line), and modules loaded at run time by a literal name
     const imported = (src: string) =>
@@ -137,14 +146,11 @@ describe('character-detail boundaries', () => {
                 .split(',')
                 .map((x) => x.trim().split(/\s+/)[0]!),
         ),
-        ...[...src.matchAll(/\b(?:import_module|__import__|run_module)\(\s*['"]([\w.]+)['"]/g)].map((m) => m[1]!),
+        ...[...code(src).matchAll(new RegExp(String.raw`\b(?:${named})\(\s*['"]([\w.]+)['"]`, 'g'))].map((m) => m[1]!),
       ].map((n) => n.split('.')[0]!);
-    // loading this scan cannot follow: by a name it cannot read, from a file path, or relative to a package
-    const opaque = (src: string) =>
-      [
-        ...src.matchAll(/\b(?:(?:import_module|__import__|run_module)\((?!\s*['"][\w.]+['"])|(?:run_path|spec_from_file_location|SourceFileLoader|exec)\()/g),
-        ...code(src).matchAll(/(?:^|[;:])[ \t\f]*from[ \t]+\./gm),
-      ].map((m) => m[0].trim());
+    // loading this scan cannot follow: a named loader not called with a literal name, an unnamed one, or an import
+    // relative to a package
+    const opaque = (src: string) => [...code(src).matchAll(new RegExp(String.raw`\b(?:${named})\b(?!\(\s*['"][\w.]+['"])|${unnamed}|(?:^|[;:])[ \t\f]*from[ \t]+\.`, 'gm'))].map((m) => m[0].trim());
     expect(imported(`importlib.import_module('mh')\nm = __import__("appearance_gen.x")\nrunpy.run_module('mh')`)).toEqual(['mh', 'appearance_gen', 'mh']);
     expect(imported(`x = 1; import appearance_gen\ntry: import mh\nimport os, \\\n    mh\nfrom mh.sub import y`)).toEqual(['appearance_gen', 'mh', 'os', 'mh', 'mh']);
     expect(opaque(`importlib.import_module(name)\nrunpy.run_path(p)\nimportlib.util.spec_from_file_location('m', p)\nexec(code)\nfrom .mh import x`)).toHaveLength(5);
@@ -157,6 +163,19 @@ describe('character-detail boundaries', () => {
     // a line ended by a lone \r or by \r\n (also inside a string continued by a backslash), and one indented by a form feed
     expect(imported(`x = 1  # note\rimport mh\n# header\r\nimport os\r\ns = 'a\\\r\nb'; import appearance_gen; t = 'x'\r\n\fimport mh`)).toEqual(['mh', 'os', 'appearance_gen', 'mh']);
     expect(opaque(`# see: from .mh import x\ns = 'from .mh import x'`)).toEqual([]);
+    // a loader named in prose loads nothing; one kept under another name, reached through a namespace or fed text does
+    const prose = `# importlib.import_module('mh') is not used here\n'''Not __import__("mh"), nor exec(x).'''\np = re.compile('a')`;
+    expect([...imported(prose), ...opaque(prose)]).toEqual([]);
+    for (const hidden of [
+      `loader = importlib.import_module\nm = loader('mh')`,
+      `from importlib import import_module as im\nm = im('mh')`,
+      `f = getattr(importlib, name)`,
+      `m = builtins.__import__`,
+      `eval("__import__('mh')")`,
+      `spec = importlib.util.spec_from_loader('mh', loader)`,
+      `import imp\nimp.load_source('mh', p)`,
+    ])
+      expect(opaque(hidden), hidden).not.toEqual([]);
     const scripts = fs
       .readdirSync(dir)
       .filter((f) => f.endsWith('.py'))
