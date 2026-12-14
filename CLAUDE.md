@@ -7,7 +7,7 @@ docs/ARCHITECTURE.md for the module map before changing code.
 
 ```bash
 scripts/setup.sh          # idempotent: ffmpeg, npm ci, chromium check, runtime build
-npm run check             # tsc + vitest — must be green before and after your change
+npm run check             # typecheck + format check + vitest — must be green before and after your change
 npm run fae -- status archive-001-the-last-signal
 ```
 
