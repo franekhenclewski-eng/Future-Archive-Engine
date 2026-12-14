@@ -80,7 +80,7 @@ describe('glTF reader', () => {
       let r: ReturnType<typeof readGltf> | undefined;
       expect(() => (r = readGltf('a.gltf', new TextEncoder().encode(JSON.stringify(j))))).not.toThrow();
       expect(gltfAccepted(r!)).toBe(false);
-      expect(errors(r!).filter((e) => /leaves the asset's directory or is remote/.test(e))).toHaveLength(2);
+      expect(errors(r!).filter((e) => /malformed percent-escape \(not followed\)/.test(e))).toHaveLength(2);
       expect(r!.summary?.externalFiles ?? []).toEqual([]);
     }
   });

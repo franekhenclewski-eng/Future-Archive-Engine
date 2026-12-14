@@ -17,6 +17,7 @@ import {
   fixtureHeadSurface,
   fixtureHelmetContainer,
   fixtureNeckCapsule,
+  fixtureTorsoSurface,
   headFrameFromBone,
   boneFrameFromHead,
   measureScalp,
@@ -433,6 +434,36 @@ describe('groom', () => {
       const tipOff = Math.hypot(kids[t] - g.strands.positions[tg], kids[t + 1] - g.strands.positions[tg + 1], kids[t + 2] - g.strands.positions[tg + 2]);
       expect(tipOff).toBeLessThanOrEqual(Math.max(g.spec.clumpRadius, rootOff) + 1e-9);
     }
+  });
+
+  it('collision 1.5.1 leaves the groom over the head as 1.4.0 grew it; only the torso edge moves hair (review of PR #1)', () => {
+    // The groom reads the head surface as a position on the head with 'cut' (whorl and tie radius, the flow weight's
+    // height above the head, the pull to the hair layer): beyond the head's data a faded radius is no height above
+    // the head. Digests of groom 1.4.0 on collision 1.5.0, all seven styles at 120 guides, neck and shoulder colliders.
+    const GROOM_140: Record<string, string> = {
+      'e2e-01': '4f637027c4d9760b9ece3beef0bd430a7c16327aabf67b40c1139c860efe3f9c',
+      'e2e-01-field': '4f637027c4d9760b9ece3beef0bd430a7c16327aabf67b40c1139c860efe3f9c',
+      'e2e-01-helmet': '42d391632ce139185a13a974313f06249eb2ee4479866368a619e9372d6b3ee6',
+    };
+    for (const [id, want] of Object.entries(GROOM_140)) {
+      const fx = readFixture(id);
+      const ctx: GroomContext = { scalp: scalpFromFixture(fx), head: fixtureHeadSurface(fx), colliders: [fixtureNeckCapsule(fx)!, ...SHOULDERS] };
+      const got = digest(
+        (['long', 'short', 'bob', 'buzz', 'ponytail', 'afro', 'braid'] as const).map((style) => digest(growGroom(groomPreset(style, { guides: 120 }), ctx).strands.positions)).join(','),
+      );
+      expect(got, id).toBe(want);
+    }
+    // with the torso as a collider no long-hair point stays in the strip beyond the torso's data that 1.5.1 counts as
+    // torso (1.5.0 left 5 there, up to 25.3 mm deep)
+    const torso = fixtureTorsoSurface(FX)!;
+    const P = growGroom(groomPreset('long', { guides: 120 }), { ...CTX, colliders: [NECK, ...SHOULDERS, torso] }).strands.positions;
+    let inStrip = 0;
+    for (let i = 0; i < P.length; i += 3) {
+      const p: V3 = [P[i], P[i + 1], P[i + 2]];
+      const d: V3 = [p[0] - torso.center[0], p[1] - torso.center[1], p[2] - torso.center[2]];
+      if (!(radialRadius(torso, d, 'cut') > 0) && penetration(torso, p) > 0) inStrip++;
+    }
+    expect(inStrip).toBe(0);
   });
 });
 

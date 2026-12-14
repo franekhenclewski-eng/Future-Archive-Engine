@@ -28,8 +28,12 @@ export const TORSO_SURFACE_SCHEMA = 'fae.character-detail.torso-surface/1';
  * 1.1.0 (round F): the neck cut (TORSO_RULES.neckCut) applies to the skin only. 1.0.0 cut every mesh, so the back of
  * the shirt collar (36 triangles up to 15.6 mm above the neck base on e2e-01) was no collider: long hair hung through it
  * and the collar showed as blue bumps between the hair ends (round C renders).
+ * 1.1.1: no change in this module; the surface is cast with collision 1.5.1's radialSurfaceFromMesh, which no longer
+ * skips triangles the ray hits whose centroid is more than 36.9° off it. A torso cast from a body mesh with such large
+ * triangles can differ from 1.1.0's; cast from the local round B2 body exports of e2e-01 and e2e-01-helmet (not
+ * committed) it is bit-identical (2952 cells each).
  */
-export const TORSO_VERSION = '1.1.0';
+export const TORSO_VERSION = '1.1.1';
 
 const V3Schema = z.tuple([z.number(), z.number(), z.number()]);
 const BoneFrameSchema = z.object({ head: V3Schema, tail: V3Schema, matrix: z.array(z.number()).length(16) });

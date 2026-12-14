@@ -30,9 +30,15 @@ import { projectInPlace, radialRadius, radialSurfaceKey, touches, type HairColli
 import type { ScalpMesh } from './scalp.js';
 
 /**
- * 1.4.1: no change in this module. The strands of a style that reaches past the edge of the head surface's data change
- * through collision 1.5.1 (radialRadius fades to 0 there instead of ending: e2e-01 long and short differ, braid, afro and
- * ponytail are bit-identical), and groomKey does not read the collision version, so the groom version carries it.
+ * 1.4.1: the strands change through collision 1.5.1, whose radialRadius fades to 0 beyond the edge of a solid's data
+ * instead of ending there (the projection and `touches` of the head and of radial body solids read the fade); groomKey
+ * does not read the collision version, so the groom version carries it. Every place here that reads the head surface
+ * as a position on the head reads it with `'cut'`, the 1.5.0 edge: the whorl and tie points' radius (with its 0.09 m
+ * fallback where the head has no data), the height above the head that weights the flow, and the pull back to the
+ * hair layer. Beyond the head's data a faded radius is not a height above the head. On the e2e-01 scalp fixtures
+ * (base, field, helmet) with the neck and shoulder colliders every style grows bit-identical to 1.4.0; with the
+ * e2e-01 torso as a collider long hair moves (it no longer stays inside the torso's faded edge;
+ * docs/engines/character-detail.md).
  */
 export const GROOM_VERSION = '1.4.1';
 
@@ -376,7 +382,7 @@ export const HAIR_LAYER = { base: 0.002, perVolume: 0.012, ramp: 0.02, hug: 150 
 export function whorlPoint(ctx: GroomContext, parting: number): V3 {
   const el = (55 * Math.PI) / 180;
   const d: V3 = norm([parting / 0.09, Math.cos(el), Math.sin(el)]);
-  const R = radialRadius(ctx.head, d) || 0.09;
+  const R = radialRadius(ctx.head, d, 'cut') || 0.09;
   return add(ctx.head.center, mul(d, R));
 }
 
@@ -404,7 +410,7 @@ export function tiePoint(ctx: GroomContext, kind: 'crown-back' | 'nape'): V3 {
   const zt = kind === 'crown-back' ? l.ear.topZ + 0.35 * (l.crownZ - l.ear.topZ) : l.ear.bottomZ + 0.005;
   const el = Math.asin(Math.max(-0.99, Math.min(0.99, (zt - c[2]) / 0.1)));
   const d: V3 = norm([0, Math.cos(el), Math.sin(el)]);
-  const R = radialRadius(ctx.head, d) || 0.09;
+  const R = radialRadius(ctx.head, d, 'cut') || 0.09;
   const p = add(c, mul(d, R + 0.015));
   return [0, p[1], zt];
 }
@@ -602,7 +608,7 @@ export function growGroom(specInput: GroomSpec | GroomSpecInput, ctx: GroomConte
         dir = norm(add(dir, mul(sub(DOWN, mul(dir, dot(DOWN, dir))), preset.droop * ds)));
       } else {
         const f = flowAt(ctx, preset, spec, p, whorl, tie);
-        const near = smooth(1 - (len(sub(p, ctx.head.center)) - (radialRadius(ctx.head, sub(p, ctx.head.center)) || 0)) / 0.03);
+        const near = smooth(1 - (len(sub(p, ctx.head.center)) - (radialRadius(ctx.head, sub(p, ctx.head.center), 'cut') || 0)) / 0.03);
         dir = norm(add(dir, mul(sub(f, dir), Math.min(1, preset.follow * ds) * near)));
         dir = norm(add(dir, mul(sub(DOWN, mul(dir, dot(DOWN, dir))), preset.droop * ds)));
       }
@@ -612,7 +618,7 @@ export function growGroom(specInput: GroomSpec | GroomSpecInput, ctx: GroomConte
       // 5.4 mm (median) to 18.8 mm above the head, a sheet that light shone through: an orange band in the renders)
       if (preset.flow !== 'radial' && (gatheredAt < 0 || !tieOwn) && (p[2] > lm.ear.topZ + 0.01 || (tieOwn && gatheredAt < 0))) {
         const rel = sub(p, ctx.head.center);
-        const R = radialRadius(ctx.head, rel);
+        const R = radialRadius(ctx.head, rel, 'cut');
         const h = len(rel) - R - offsetAt(s);
         if (R > 0 && h > 0 && h < 0.03) dir = norm(add(dir, mul(norm(rel), -Math.min(1, h / 0.004) * Math.min(1, HAIR_LAYER.hug * ds))));
       }

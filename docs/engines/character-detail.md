@@ -33,9 +33,9 @@ workflow uses it. Renderer integration is Stage III Part VI.
 | `judgeExpressions` (`expression.ts`) | the generator's `expressions` block as an independent check |
 | `writeHeadFixture` (`fixture.ts`) | reduced head exports for tests |
 | scalp (`hair/scalp.ts`) | hair head frame (`headFrameFromBone`), scalp from an exported skin or an ellipsoid, landmarks, `scalpChecks`, card-root coverage, `buildScalpFixture` |
-| colliders (`hair/collision.ts`) | (1.5.0) head radial surface, ellipsoid, neck and shoulder capsules, radial surfaces from any mesh (`radialSurfaceFromMesh`), helmet and hood containers (`hoodContainerFromSurface`: the head surface plus clearance, with `over` lying over the neck and torso; `rayExit`, `containerClearance`, `containerMesh`; open exits continuous at the collar and the face opening's brim: `OPEN_CORNER`, `openCornerExit`, whose collar path stays inside the container since 1.4.0 and shares the path by the length of its pieces since 1.4.1; the hood's wall below the head continuous since 1.5.0, draped from one row with tapered raises; `colliderKey`; `HOOD_CLEARANCE` is radial), `projectInPlace`, `touches`, `measureClipping` |
-| torso (`hair/torso.ts`) | (1.1.0) the upper torso as a radial collider from a Blender body export (`blender/body_export.py`, `parseBodyExport`, `torsoSurfaceFromBody`, `torsoSurfaceFile`; the neck cut applies to skin only, garment collars stay colliders) |
-| groom (`hair/groom.ts`) | (1.4.0) `GroomSpec` validation, `STYLE_PRESETS`, `growGroom` (gathered strands round the ear: `routeOverEar`, `EAR_ROUTE`), `bindChildren`, `childStrands`, `groomStats`, `RESTING` |
+| colliders (`hair/collision.ts`) | (1.5.1) head radial surface (continuous at the edge of a solid's data inside the grid since 1.5.1; `edge: 'cut'` for containers), ellipsoid, neck and shoulder capsules, radial surfaces from any mesh (`radialSurfaceFromMesh`), helmet and hood containers (`hoodContainerFromSurface`: the head surface plus clearance, with `over` lying over the neck and torso; `rayExit`, `containerClearance`, `containerMesh`; open exits continuous at the collar and the face opening's brim: `OPEN_CORNER`, `openCornerExit`, whose collar path stays inside the container since 1.4.0 and shares the path by the length of its pieces since 1.4.1; the hood's wall below the head continuous since 1.5.0, draped from one row with tapered raises; `colliderKey`; `HOOD_CLEARANCE` is radial), `projectInPlace`, `touches`, `measureClipping` |
+| torso (`hair/torso.ts`) | (1.1.1) the upper torso as a radial collider from a Blender body export (`blender/body_export.py`, `parseBodyExport`, `torsoSurfaceFromBody`, `torsoSurfaceFile`; the neck cut applies to skin only, garment collars stay colliders) |
+| groom (`hair/groom.ts`) | (1.4.1) `GroomSpec` validation, `STYLE_PRESETS`, `growGroom` (gathered strands round the ear: `routeOverEar`, `EAR_ROUTE`), `bindChildren`, `childStrands`, `groomStats`, `RESTING` |
 | representations (`hair/representations.ts`) | (1.5.0) L0 strands, L1 clumps, L2 cards (`cardOpacity`, widths smoothed along the card: `smoothCardWidths`), L3 envelope (curled hair capped at its edges above the ear top: `capEnvelopeAtEdges`, `nearScalpRadius`, `envelopeCapRegion`), hybrid, underlayer; `hairBudget`, `representationChecks`, `meanColour`, `strandCoverage` |
 | hair measures (`hair/measures.ts`) | (1.0.0) direction raster, L3 envelope hairline / see-through / lumpiness, strand coverage by scalp zone and view |
 | hair render pipeline (`hair/pipeline.ts`, `hair/render-calibration.ts`) | bone-local strand and mesh files and render plans for `detail_views.py` (`boneLocalTransform`, `hairRenderPlan`), L0 strands of a dynamics frame with the children against `childCollidersAt` (`sequenceStrands`, pipeline 1.2.0), LOD colour (CIE76), lightness distribution and silhouette IoU against L0 (`lodLightness`, `silhouetteIoU`), the versioned colour-gain table `HAIR_RENDER_CALIBRATION` (1.2.0) and `calibrationStep`; `blender/detail_views.py` 1.7.0; commands `hair-body`, `hair-export`, `hair-plan`, `hair-colour`, `hair-sequence` (`src/cli/detail-hair.ts`) |
@@ -105,17 +105,28 @@ workflow uses it. Renderer integration is Stage III Part VI.
   still 1.7.0: on collision 1.5.0 the defaults are `frictionDepth: 'normal'` and `gravityInBody: 'full'`, chosen by a
   rule fixed before measuring ('push' and 'relative' stay selectable; the presets unchanged;
   docs/character-detail/VISUAL_VALIDATION.md, round T).
-- Review fixes of PR #1 (engine 0.3.0 / contract 2.2.0 unchanged): collision 1.5.1 and groom 1.4.1. `radialRadius`
-  is continuous at the edge of a radial solid's data: where 1.5.0 had a surface the radius is unchanged, and beyond it,
-  where 1.5.0 returned 0, it fades to 0 over the rest of the edge cell (1.5.0 jumped there from 0 to the full radius and
-  threw points that crossed the line out along the ray). Containers keep the 1.5.0 edge (`edge: 'cut'`; a wall that
-  faded towards its centre would pull hair in), so every container result is 1.5.0's. `radialSurfaceFromMesh` culls a
-  triangle only where the ray from the centre cannot hit it (the narrowest cone round its centroid's direction that
-  holds its corners; 1.5.0 skipped any triangle whose centroid was more than 36.9° off the ray, also large triangles the
-  ray hits). groom.ts is unchanged; its version carries the collision change into `groomKey` (e2e-01 long and short
-  strands differ, braid, afro and ponytail are bit-identical). The hair dynamics key already has the collision version.
-  The hair measurements in docs/character-detail/ were taken on collision 1.5.0 / groom 1.4.0 and are not re-measured;
-  the test suite's bounds all hold on 1.5.1.
+- Review fixes of PR #1 (engine 0.3.0 / contract 2.2.0 unchanged): collision 1.5.1, groom 1.4.1, torso 1.1.1.
+  `radialRadius` is continuous at the edge of a radial solid's data inside the grid: where 1.5.0 had a surface the
+  radius is unchanged, and beyond it, where 1.5.0 returned 0, it fades to 0 over the rest of the edge cell (1.5.0 jumped
+  there from 0 to the full radius and threw points that crossed the line out along the ray). Not changed: below the
+  grid's lowest row the radius is 0, so it still jumps there where that row has data (e2e-01: up to 158 mm on the head
+  at −60°, 225.5 mm on the torso at −40°). A container's own wall keeps the 1.5.0 edge (`edge: 'cut'`; a wall that
+  faded towards its centre would pull hair in); a hood built `over` or on radial body solids reads those solids with the
+  fade (bit-identical on the e2e-01 torso). `radialSurfaceFromMesh` culls a triangle only where the ray from the centre
+  cannot hit it (the narrowest cone round its centroid's direction that holds its corners; 1.5.0 skipped any triangle
+  whose centroid was more than 36.9° off the ray, also large triangles the ray hits); the e2e head surfaces and the
+  torsos cast from the local round B2 body exports (e2e-01, e2e-01-helmet) are bit-identical, a torso cast from a body
+  mesh with such triangles can differ (torso 1.1.1). Groom 1.4.1: the projection and `touches` of a solid read the
+  fade; every place in the groom that reads the head surface as a position on the head reads it with `'cut'` (the
+  whorl and tie radius, the height above the head that weights the flow, the pull back to the hair layer), since a
+  faded radius beyond the head's data is not a height above the head. Measured against collision 1.5.0 / groom 1.4.0
+  on the e2e-01 scalp fixtures (base, field, helmet) with the neck and shoulder colliders, at 120 guides and at each
+  preset's default count: every style is bit-identical. With the base fixture's torso as a collider only long hair
+  moves: 154 of 2880 points up to 20.2 mm (120 guides), 353 of 9600 up to 26.9 mm (default guides); 1.5.0 left 5 and
+  10 of those points up to 25.3 mm inside the strip beyond the torso's data that 1.5.1 counts as torso, 1.5.1 none.
+  `groomKey` and the hair dynamics key (it holds the collision version) change; no production fingerprint does. The
+  hair measurements in docs/character-detail/ were taken on collision 1.5.0 / groom 1.4.0 and are not re-measured;
+  every bound in the test suite holds on 1.5.1 (the braid test measures over the head surface's data, as on 1.5.0).
 
 ## Versioning and rollback
 

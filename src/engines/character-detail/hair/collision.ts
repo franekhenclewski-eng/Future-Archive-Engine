@@ -67,11 +67,12 @@ import type { Collider, RigidFrame, V3 } from '../contracts.js';
  * a 3 × 3 mean, never less than a point's own need) instead of lifting single grid points. Every other container (the ellipsoid
  * hoodContainer, the helmet, the head surface, the solids) and every projection onto a given container are
  * bit-identical to 1.4.1.
- * 1.5.1 (review of PR #1): (1) radialRadius is continuous at the edge of a radial solid's data: where 1.5.0 had a
- * surface its radius is unchanged, and beyond it, where 1.5.0 jumped to 0 (no surface), it fades to 0 over the rest of
- * the edge cell; containers keep the 1.5.0 edge ('cut') and are bit-identical to 1.5.0. (2) radialSurfaceFromMesh culls
- * a triangle only where the ray cannot hit it (1.5.0 skipped hit triangles whose centroid was more than 36.9° off the
- * ray); on meshes without such triangles its surfaces are 1.5.0's.
+ * 1.5.1 (review of PR #1): (1) radialRadius is continuous at the edge of a radial solid's data inside the grid: where
+ * 1.5.0 had a surface its radius is unchanged, and beyond it, where 1.5.0 jumped to 0 (no surface), it fades to 0 over
+ * the rest of the edge cell (the lower grid edge, elevation < elMin, is unchanged). A container's own wall keeps the
+ * 1.5.0 edge ('cut'); a hood built `over` or on radial body solids reads those solids with the fade (bit-identical on the
+ * e2e-01 torso). (2) radialSurfaceFromMesh culls a triangle only where the ray cannot hit it (1.5.0 skipped hit
+ * triangles whose centroid was more than 36.9° off the ray); the e2e head surfaces are bit-identical.
  */
 export const COLLISION_VERSION = '1.5.1';
 
@@ -692,12 +693,15 @@ export function colliderKey(c: HairCollider): Record<string, unknown> {
 
 /**
  * Radius of a radial surface in a direction (any length; 0 where the surface has no data). 1.5.1: continuous at the edge
- * of the data. Where the grid points with data carry more than a quarter of the bilinear weight the radius is 1.5.0's
- * (their weighted mean); with less it fades linearly to 0 as that weight goes to 0 (the far side of the edge cell).
- * 1.5.0 returned 0 there, so the radius jumped from 0 to the full radius of the corners with data, and a solid threw a
- * point that crossed that line out along the ray at once (up to 102 mm across one cell at the lower edge of the e2e head
- * surface, dynamics.ts). `edge: 'cut'` keeps the 1.5.0 edge: a container's wall must not fade towards its centre (that
- * would pull the hair in), so the containers use it.
+ * of the data inside the grid. Where the grid points with data carry more than a quarter of the bilinear weight the
+ * radius is 1.5.0's (their weighted mean); with less it fades linearly to 0 as that weight goes to 0 (the far side of the
+ * edge cell). 1.5.0 returned 0 there, so the radius jumped from 0 to the full radius of the corners with data, and a
+ * solid threw a point that crossed that line out along the ray at once (up to 102 mm across one cell at the lower edge of
+ * the e2e head surface, dynamics.ts). Not changed: below the grid's lowest row (elevation < elMin) the radius is 0, so
+ * where that row has data the radius still jumps there (e2e-01: up to 158 mm on the head at −60°, 225.5 mm on the torso
+ * at −40°; review verifier). `edge: 'cut'` keeps the 1.5.0 edge: a container's wall must not fade towards its centre
+ * (that would pull the hair in), so the containers use it, and so do the callers that read the surface as a position on
+ * it (groom.ts).
  */
 export function radialRadius(s: RadialSurface, d: ArrayLike<number>, edge: 'fade' | 'cut' = 'fade'): number {
   const r = Math.hypot(d[0], d[1], d[2]);

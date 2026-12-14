@@ -3,7 +3,18 @@
 // that edge, and radialSurfaceFromMesh no longer culls triangles a ray hits. Synthetic data only.
 import { describe, expect, it } from 'vitest';
 import type { V3 } from '../src/engines/character-detail/contracts.js';
-import { COLLISION_VERSION, containerRadius, penetration, radialRadius, radialSurfaceFromMesh, type EquipmentContainer, type RadialSurface } from '../src/engines/character-detail/hair/collision.js';
+import {
+  COLLISION_VERSION,
+  containerHolds,
+  containerRadius,
+  penetration,
+  projectInPlace,
+  radialRadius,
+  radialSurfaceFromMesh,
+  surfaceNormal,
+  type EquipmentContainer,
+  type RadialSurface,
+} from '../src/engines/character-detail/hair/collision.js';
 
 const deg = Math.PI / 180;
 const dirAt = (az: number, el: number): V3 => [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
@@ -92,6 +103,24 @@ describe('radialRadius at the edge of the data (collision 1.5.1)', () => {
     // az −1°: 10 % of the weight has data; the solid fades (to 0.4 of the radius), the container has no wall there
     expect(radialRadius(s, dirAt(-1 * deg, -40 * deg), 'cut')).toBe(0);
     expect(radialRadius(s, dirAt(-1 * deg, -40 * deg))).toBeCloseTo(0.04, 9);
+    // every container path reads the 1.5.0 edge: a point 50 mm out in that direction is outside the solid's faded
+    // radius (40 mm) but in a direction where the container has no wall, so nothing holds, pushes or orients it
+    const p = dirAt(-1 * deg, -40 * deg).map((v) => v * 0.05) as V3;
+    expect(containerHolds(c, p)).toBe(true);
+    expect(penetration(c, p)).toBe(0);
+    const P = Float64Array.from(p);
+    expect(projectInPlace(P, 0, c)).toBe(false);
+    expect(Array.from(P)).toEqual(p);
+    expect(surfaceNormal(c, p)).toBeNull();
+    // the solid itself does read the fade there: the same point is 10 mm outside it, a point 30 mm out is 10 mm inside
+    expect(penetration(s, p)).toBeCloseTo(-0.01, 9);
+    expect(
+      penetration(
+        s,
+        dirAt(-1 * deg, -40 * deg).map((v) => v * 0.03),
+      ),
+    ).toBeCloseTo(0.01, 9);
+    expect(surfaceNormal(s, p)).not.toBeNull();
   });
 });
 

@@ -130,17 +130,20 @@ export function parseGlb(file: string, bytes: Uint8Array): { json?: string; bin?
   return { json, bin, findings: f };
 }
 
-function uriKind(uri: string): 'data' | 'file' | 'refused' {
+function uriKind(uri: string): 'data' | 'file' | 'refused' | 'malformed' {
   if (/^data:[a-z/+.-]+;base64,/i.test(uri)) return 'data';
   let name: string;
   try {
     name = decodeURIComponent(uri);
   } catch {
-    // a malformed percent-escape (e.g. "%ZZ") names no file: refused, not a thrown URIError
-    return 'refused';
+    // a malformed percent-escape (e.g. "%ZZ") names no file: refused with its own finding, not a thrown URIError
+    return 'malformed';
   }
   return isPlainFileName(name) ? 'file' : 'refused';
 }
+
+const uriRefusal = (k: ReturnType<typeof uriKind>): string | null =>
+  k === 'refused' ? "leaves the asset's directory or is remote (not followed)" : k === 'malformed' ? 'has a malformed percent-escape (not followed)' : null;
 
 /** Read a glTF asset: `bytes` is a GLB, or the UTF-8 text of a .gltf. */
 export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
@@ -201,7 +204,8 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
       else if (!bin || bin.length < len) add('error', `buffer 0: byteLength ${len} exceeds the BIN chunk (${bin?.length ?? 0})`);
     } else {
       const k = uriKind(String(b.uri));
-      if (k === 'refused') add('error', `buffer ${i}: uri "${String(b.uri).slice(0, 60)}" leaves the asset's directory or is remote (not followed)`);
+      const no = uriRefusal(k);
+      if (no) add('error', `buffer ${i}: uri "${String(b.uri).slice(0, 60)}" ${no}`);
       if (k === 'file') externalFiles.push(decodeURIComponent(String(b.uri)));
     }
     bufferLen.push(len);
@@ -209,7 +213,8 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
   const images = arr('images').map((im, i) => {
     if (im.uri !== undefined) {
       const k = uriKind(String(im.uri));
-      if (k === 'refused') add('error', `image ${i}: uri "${String(im.uri).slice(0, 60)}" leaves the asset's directory or is remote (not followed)`);
+      const no = uriRefusal(k);
+      if (no) add('error', `image ${i}: uri "${String(im.uri).slice(0, 60)}" ${no}`);
       if (k === 'file') externalFiles.push(decodeURIComponent(String(im.uri)));
       return { name: im.name, mimeType: im.mimeType, source: k === 'data' ? ('data-uri' as const) : ('file' as const) };
     }
