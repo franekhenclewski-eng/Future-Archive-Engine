@@ -47,8 +47,8 @@ The report goes to `output/verify/<sha>-<UTC>.json` and `.md` (with the vitest J
 no host name, user name or home path. `output/` does not survive the container: paste the printed Markdown summary
 (the three verdicts, every step, the skipped tests and the warnings) into the integration merge-commit body or the
 pull request body. Options: `--workers N` (or `FAE_TEST_WORKERS`) passes `--maxWorkers` to vitest; `--no-fetch`
-skips `git fetch`; `--with-render` asks for the draft shot render, which is refused until scratch isolation exists
-(F13). The step table and the verdict rules are pure functions in `scripts/lib/verify-steps.mjs`, tested by
+skips `git fetch`; `--with-render` (full tier only) asks for the draft shot render, which is refused until scratch
+isolation exists (F13). A missing option value or an unknown option is a usage error: nothing runs. The step table and the verdict rules are pure functions in `scripts/lib/verify-steps.mjs`, tested by
 `tests/verify.test.ts`; Part VI packages add their steps there instead of writing new runners.
 
 ## Verification inventory
