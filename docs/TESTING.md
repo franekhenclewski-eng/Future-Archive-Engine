@@ -70,7 +70,7 @@ are reported. Times are measured on the 4-vCPU container unless marked CI.
 | Q5 validate | `npm run -s fae -- validate <id>` for every `projects/*/project.json` and `testbeds/*/project.json` | F (yes) | both (CI: projects only) | — | warnings allowed; any error fails | ~1.6 s per spec (11 specs) |
 | D1 docs fast check | `npx vitest run tests/docs.test.ts tests/docs-images.test.ts tests/repo-hygiene.test.ts tests/resources.test.ts` | F (yes) | local (part of F6 in CI) | — | — | ~2 s |
 | F6 tests | `npx vitest run --reporter=default --reporter=json --outputFile.json=…` (`--quick`: with `FAE_TEST_TIER=quick`) | Q, F (yes) | both (CI: `npm test`) | ffmpeg with those filters | blocked without ffmpeg; timeout-under-load is blocked (see the local verdict) | full: 245 s wall in CI with 3 workers (661.6 s summed per-file time, run 49382085660), ≈ 10 min locally under load; quick: 2.7–2.8 min with `--workers 1` (measured before `tests/shot-qc.test.ts` built its fixtures once) |
-| F7 skip audit | from F6's JSON report | Q, F (yes) | local | — | blocked: Blender code changed and Blender-gated tests were skipped (enable with `scripts/setup-blender.sh`) | <1 s |
+| F7 skip audit | from F6's JSON report | Q, F (yes) | local | — | blocked: Blender code changed and Blender-gated tests were skipped (enable with `scripts/setup-blender.sh`; two tests also need the MakeHuman assets, see below) | <1 s |
 | F8 runtime bundle | `npm run -s build:runtime` | F (yes) | both (CI `integration-render`) | — | — | ~2 s |
 | F9 draft still | `npm run -s fae -- stills archive-001-the-last-signal S04:1.5 --quality draft` | F (no) | CI `integration-render` | — | not run locally: no render runs on ARCHIVE 001–003 (a render writes the tracked `production.json`) until Part VI WP1's `FAE_PROJECTS_DIR`/`FAE_OUTPUT_DIR` scratch isolation exists; then on a scratch copy of a testbed | — |
 | F10 advisories | `npm audit --omit=dev --audit-level=high` | F (yes) | both | npm registry | skipped: registry unreachable (then `incomplete`) | <1 s |
@@ -83,6 +83,11 @@ Not in `npm run verify`, and why: what `npm run fae -- characters check` compare
 and `tests/character-visual-poc.test.ts`, and `tests/resources.test.ts` runs `node scripts/resources-report.mjs --check`,
 all inside F6. Film-level QC (`produce`, then `qc/report.md`) is "not run" unless a `draft-film`
 dispatch exists for HEAD or a scratch-copy film was produced; Flite narration in such a film is scratch.
+
+In a git worktree the git-ignored caches of the main checkout are absent. Two tests in `tests/cycles-blender5.test.ts`
+and one in `tests/interaction.test.ts` then skip for want of the MakeHuman assets, and F7 blocks a pass when Blender code
+changed. Point them at the main checkout's copy (read only):
+`FAE_MAKEHUMAN_DIR=<main checkout>/assets/cache/makehuman npm run -s verify`.
 
 ## CI jobs and verify steps
 

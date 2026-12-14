@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import {
   DOCS_FAST_CHECK,
+  GATES,
   GRAPHIFY_NOT_CHECKED,
   RENDER_NOT_RUN,
   STEPS,
@@ -327,9 +328,10 @@ describe('npm run verify: the vitest report', () => {
 
   it('requires the Blender-gated tests when the branch changes Blender code', () => {
     const skipped = [{ file: 'tests/cycles-blender5.test.ts', name: 'cycles adapter › renders' }];
-    expect(gatedSkips(skipped, ['src/engines/cycles/blender/acting.py'])).toEqual([
-      { gate: 'blender', enable: 'scripts/setup-blender.sh (Blender 5.0.1)', touched: ['src/engines/cycles/blender/acting.py'], tests: skipped },
-    ]);
+    expect(gatedSkips(skipped, ['src/engines/cycles/blender/acting.py'])).toEqual([{ gate: 'blender', enable: GATES[0].enable, touched: ['src/engines/cycles/blender/acting.py'], tests: skipped }]);
+    // the hint names both causes: Blender itself, and the MakeHuman assets a worktree lacks
+    expect(GATES[0].enable).toMatch(/scripts\/setup-blender\.sh/);
+    expect(GATES[0].enable).toMatch(/FAE_MAKEHUMAN_DIR/);
     expect(gatedSkips(skipped, ['poc/character-visual/blender/tests.py'])).toHaveLength(1);
     // findBlender (src/engines/cycles/blender.ts) decides whether these tests skip at all
     expect(gatedSkips(skipped, ['src/engines/cycles/blender.ts'])).toHaveLength(1);

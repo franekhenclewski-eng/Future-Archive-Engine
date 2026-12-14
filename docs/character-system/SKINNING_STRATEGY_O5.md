@@ -134,7 +134,7 @@ Code: `src/engines/character/runtime/dq-skinning.ts`; tests in `tests/dq-skinnin
 - `skinnedLocalPositions(mesh, mode)` is the same arithmetic on the CPU, for measurement and tests.
 - Dual quaternions do not carry scale. `rigidity(mesh)` measures the largest bone-scale deviation; the CPU path refuses a
   skeleton that is not rigid (`RIGID_TOLERANCE` 1e-3). The generated rigs pose by rotation only.
-- The exchange probe (`npm run fae -- exchange`, `exchange-probe.ts`) now reports the dual-quaternion result next to the
+- The exchange probe (`npx tsx src/cli/character.ts exchange <body-dir>`, `exchange-probe.ts`) now reports the dual-quaternion result next to the
   linear one (`posedErrorMmDualQuaternion`, `boneScaleDeviation`).
 
 ### Measurement

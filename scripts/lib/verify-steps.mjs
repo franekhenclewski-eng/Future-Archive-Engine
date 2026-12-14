@@ -277,7 +277,7 @@ export const GATES = Object.freeze([
     tests: ['tests/cycles-blender5.test.ts', 'tests/face-corrections-blender.test.ts'],
     // the whole Cycles backend drives Blender: blender.ts finds and starts it (findBlender decides whether these skip)
     sources: /^(src\/engines\/cycles\/|poc\/|scripts\/setup-blender\.sh$|config\/blender\.json$)|\.py$/,
-    enable: 'scripts/setup-blender.sh (Blender 5.0.1)',
+    enable: 'scripts/setup-blender.sh (Blender 5.0.1); the MakeHuman assets too (scripts/fetch-makehuman.sh, or in a worktree FAE_MAKEHUMAN_DIR=<main checkout>/assets/cache/makehuman)',
   },
 ]);
 
