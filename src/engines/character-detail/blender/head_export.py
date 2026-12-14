@@ -34,9 +34,10 @@ bone under it: lower lip, tongue) and of the eye bones, so a check can tell whic
 reads it (the lid follow of the opt-in face correction profile, appearance_gen.py `lid_follow`): the lid skin they
 move in a look state is eye-driven. A rig without either (every character built without the profile) exports the same
 drivers as 1.2.0. Importing this file builds and exports nothing (main() runs only as the script Blender runs), so a
-test can call eye_driven on a rig of its own. Importing it does put the character engine's generation/blender folder
-first on sys.path and import vertex_labels.py from there, its one repository import (the skin labels, shared with
-appearance_gen.py; that module imports nothing and changes no Blender state).
+test can call eye_driven on a rig of its own. Importing it imports vertex_labels.py from the character engine's
+generation/blender folder, its one repository import (the skin labels, shared with appearance_gen.py; that module
+imports nothing and changes no Blender state). That folder is on sys.path only while it is imported, and a module of
+that name already loaded from anywhere else makes the import fail (ImportError) rather than label skin with other code.
 
 states.json (optional): {"states": [{"name", "jaw": deg, "eyeYaw": deg (+ = character's left), "eyePitch": deg (+ = up)}],
                          "views": [{"name", "azimuth": deg (0 = in front), "elevation": deg, "distance": m}],
@@ -55,9 +56,17 @@ import bpy
 from mathutils import Euler, Vector
 
 # the skin labels: one implementation with the character engine's appearance stage (character-detail depends on the
-# character engine); vertex_labels.py imports nothing
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'character', 'generation', 'blender')))
-from vertex_labels import dominant_labels  # noqa: E402
+# character engine); vertex_labels.py imports nothing. Its folder is on sys.path only for this import, and the module
+# must be the one in that folder, not one of that name a script run earlier in the same Blender session imported
+LABELS_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'character', 'generation', 'blender'))
+sys.path.insert(0, LABELS_DIR)
+try:
+    import vertex_labels  # noqa: E402
+finally:
+    sys.path.remove(LABELS_DIR)
+if os.path.realpath(os.path.dirname(os.path.abspath(vertex_labels.__file__ or ''))) != os.path.realpath(LABELS_DIR):
+    raise ImportError(f'vertex_labels was loaded from {vertex_labels.__file__}, not from {LABELS_DIR}')
+dominant_labels = vertex_labels.dominant_labels
 
 HEAD_EXPORT_VERSION = '1.3.0'
 SCHEMA = 'fae.character-detail.head-export/1'
