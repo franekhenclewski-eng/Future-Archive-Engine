@@ -39,7 +39,7 @@ for everything else; it runs the steps below in a fixed order, and a failing ste
 
 | Verdict | Values | Rule |
 |---|---|---|
-| Local | `pass` (exit 0), `fail` (exit 1), `incomplete` (exit 2); 64 is a usage error | `pass` only when no required step failed, was skipped, blocked or not run. A failure of any local step, required or not, is `fail`. Skipped tests are listed by name in the verdict line and never counted as passed. When the branch changes Blender code or setup since `origin/main` (`src/engines/cycles/blender/`, `poc/`, `scripts/setup-blender.sh`, `config/blender.json`, Python files), a skipped Blender-gated test blocks a pass. A failure that is only timeouts is re-run once alone with `--maxWorkers=1`; if it then passes it is "timeout-under-load": `incomplete`, never `pass`. |
+| Local | `pass` (exit 0), `fail` (exit 1), `incomplete` (exit 2); 64 is a usage error | `pass` only when no required step failed, was skipped, blocked or not run. A failure of any local step, required or not, is `fail`. Skipped tests are listed by name in the verdict line and never counted as passed. When the branch changes Blender code or setup since `origin/main` (the Cycles backend `src/engines/cycles/`, `poc/`, `scripts/setup-blender.sh`, `config/blender.json`, Python files), a skipped Blender-gated test blocks a pass. A failure that is only timeouts is re-run once alone with `--maxWorkers=1`; if it then passes it is "timeout-under-load": `incomplete`, never `pass`. |
 | CI for HEAD | `success`, `failure`, `blocked`, `in progress`, `incomplete`, `none`, `not checked` | The newest `ci.yml` run per event (push, pull_request) for the exact HEAD commit. Counted jobs: `static-and-unit`, `integration-render`, `secret-scan`. A failed job that executed no step is "blocked (not started)" (for example an Actions billing block), not a failure. `draft-film` is dispatch-only: skipped there is neither a pass nor counted. A required job skipped, cancelled or missing is `incomplete`. The full tier reads CI again at the end when it was `in progress` or `none`; the quick tier does not read it. |
 | Graphify for HEAD | always "not checked by this script (agent step)" | The agent reads the review for HEAD with the review tool and reports it as completed (findings triaged, actionable defects fixed with a regression test), pending or missing. Reviews exist only for pull requests: while pull requests are disabled (owner action O1 in [security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md)) a commit's review is missing. Never report it as passed while it is pending or missing. |
 
@@ -69,7 +69,7 @@ are reported. Times are measured on the 4-vCPU container unless marked CI.
 | Q4 engines | `npm run -s fae -- engines` (must print `compatibility: OK`) | F (yes) | both | — | — | ~2 s |
 | Q5 validate | `npm run -s fae -- validate <id>` for every `projects/*/project.json` and `testbeds/*/project.json` | F (yes) | both (CI: projects only) | — | warnings allowed; any error fails | ~1.6 s per spec (11 specs) |
 | D1 docs fast check | `npx vitest run tests/docs.test.ts tests/repo-hygiene.test.ts tests/resources.test.ts` | F (yes) | local (part of F6 in CI) | — | — | ~2 s |
-| F6 tests | `npx vitest run --reporter=default --reporter=json --outputFile.json=…` (`--quick`: with `FAE_TEST_TIER=quick`) | Q, F (yes) | both (CI: `npm test`) | ffmpeg with those filters | blocked without ffmpeg; timeout-under-load is blocked (see the local verdict) | full: 245 s wall in CI with 3 workers (657.5 s per-file time, run 49382085660), ≈ 10 min locally under load; quick: 2.8 min with `--workers 1` |
+| F6 tests | `npx vitest run --reporter=default --reporter=json --outputFile.json=…` (`--quick`: with `FAE_TEST_TIER=quick`) | Q, F (yes) | both (CI: `npm test`) | ffmpeg with those filters | blocked without ffmpeg; timeout-under-load is blocked (see the local verdict) | full: 245 s wall in CI with 3 workers (661.6 s summed per-file time, run 49382085660), ≈ 10 min locally under load; quick: 2.7–2.8 min with `--workers 1` |
 | F7 skip audit | from F6's JSON report | Q, F (yes) | local | — | blocked: Blender code changed and Blender-gated tests were skipped (enable with `scripts/setup-blender.sh`) | <1 s |
 | F8 runtime bundle | `npm run -s build:runtime` | F (yes) | both (CI `integration-render`) | — | — | ~2 s |
 | F9 draft still | `npm run -s fae -- stills archive-001-the-last-signal S04:1.5 --quality draft` | F (no) | CI `integration-render` | — | not run locally: no render runs on ARCHIVE 001–003 (a render writes the tracked `production.json`) until Part VI WP1's `FAE_PROJECTS_DIR`/`FAE_OUTPUT_DIR` scratch isolation exists; then on a scratch copy of a testbed | — |
@@ -99,10 +99,12 @@ speech models, so their tests are skipped there: compare a local run with CI by 
 ## Quick tier and focused runs
 
 - `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the heavy files listed in `tests/tiers.json`, each with
-  its reason (eight files that take 10 s or more each in CI, and the two Blender-gated ones). A new test file is in the quick tier
-  unless it is listed there. It never replaces the full run: `npm test`, `npm run check`, `npm run verify` and CI
-  run every file. An unknown `FAE_TEST_TIER` value is an error; do not export it in a shell, or `npm run check`
-  runs the quick tier too (`npm run verify` sets it for each run).
+  its reason (eight files that take 10 s or more each in CI, and the two Blender-gated ones). `tests/shot-qc.test.ts`,
+  `tests/encode.test.ts` and `tests/dir-lock.test.ts` also take 10 s or more in CI but stay in the quick tier: they
+  cover the QC, encode and lock code of the pipeline. A new test file is in the quick tier unless it is listed there.
+  It never replaces the full run: `npm test`, `npm run check`, `npm run verify` and CI run every file (`npm test`
+  sets `FAE_TEST_TIER=full` itself, so an exported value cannot shrink it; a bare `npx vitest run` follows the
+  variable). An unknown `FAE_TEST_TIER` value is an error.
 - `npm run test:changed` (`vitest run --changed`) runs the tests that import changed files. It misses tests that
   read files through fs or git (docs, repo hygiene, resources): run the docs fast check for those.
 - Docs-only change: `npx vitest run tests/docs.test.ts tests/repo-hygiene.test.ts tests/resources.test.ts`.

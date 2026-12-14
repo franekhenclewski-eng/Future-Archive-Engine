@@ -11,7 +11,7 @@
     "fae": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx src/cli/main.ts",
     "build:runtime": "vite build --config vite.runtime.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run",
+    "test": "FAE_TEST_TIER=full vitest run",
     "test:watch": "vitest",
     "test:quick": "FAE_TEST_TIER=quick vitest run",
     "test:changed": "vitest run --changed",

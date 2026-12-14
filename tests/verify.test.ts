@@ -77,6 +77,18 @@ describe('quick test tier (tests/tiers.json)', () => {
     expect(full.files.filter((f) => !quick.files.includes(f)).sort()).toEqual(Object.keys(tiers.heavy).sort());
     expect(list('typo').status).not.toBe(0);
   });
+
+  it('npm test (and so npm run check) runs every file even when the shell exports FAE_TEST_TIER=quick', () => {
+    const scripts = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).scripts as Record<string, string>;
+    expect(scripts.check).toMatch(/&& npm run test$/);
+    // the exported value is overridden by the script's own assignment: list the files the `test` script would run
+    const listCmd = scripts.test.replace(/\bvitest run\b/, 'vitest list --filesOnly');
+    expect(listCmd).not.toBe(scripts.test);
+    const r = spawnSync('sh', ['-c', listCmd], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, FAE_TEST_TIER: 'quick', PATH: `${path.join(ROOT, 'node_modules/.bin')}:${process.env.PATH}` } });
+    expect(r.status).toBe(0);
+    const listed = r.stdout.split('\n').filter((l) => l.endsWith('.test.ts'));
+    for (const heavy of Object.keys(tiers.heavy)) expect(listed, heavy).toContain(heavy);
+  });
 });
 
 describe('npm run verify: steps and tiers', () => {
@@ -118,6 +130,12 @@ describe('npm run verify: steps and tiers', () => {
     expect(() => parseArgs(['--workers', '0'], {})).toThrow(/positive integer/);
     expect(() => parseArgs([], { FAE_TEST_WORKERS: 'many' })).toThrow(/positive integer/);
     expect(() => parseArgs(['--full'], {})).toThrow(/unknown option/);
+    // an option without its value, or one the tier would silently drop, is a usage error too
+    expect(() => parseArgs(['--workers'], {})).toThrow(/positive integer, not ""/);
+    expect(() => parseArgs(['--workers='], { FAE_TEST_WORKERS: '2' })).toThrow(/positive integer/);
+    expect(parseArgs([], { FAE_TEST_WORKERS: '' }).workers).toBeUndefined();
+    expect(() => parseArgs(['--quick', '--with-render'], {})).toThrow(/full tier/);
+    expect(() => parseArgs(['--with-render', '--preflight'], {})).toThrow(/full tier/);
   });
 });
 
@@ -299,6 +317,9 @@ describe('npm run verify: the vitest report', () => {
       { gate: 'blender', enable: 'scripts/setup-blender.sh (Blender 5.0.1)', touched: ['src/engines/cycles/blender/acting.py'], tests: skipped },
     ]);
     expect(gatedSkips(skipped, ['poc/character-visual/blender/tests.py'])).toHaveLength(1);
+    // findBlender (src/engines/cycles/blender.ts) decides whether these tests skip at all
+    expect(gatedSkips(skipped, ['src/engines/cycles/blender.ts'])).toHaveLength(1);
+    expect(gatedSkips(skipped, ['src/engines/cycles/render-shot.ts'])).toHaveLength(1);
     expect(gatedSkips(skipped, ['src/pipeline/runner.ts', 'docs/TESTING.md'])).toEqual([]);
     expect(gatedSkips([{ file: 'tests/voice.test.ts', name: 'kokoro' }], ['src/engines/cycles/blender/acting.py'])).toEqual([]);
   });

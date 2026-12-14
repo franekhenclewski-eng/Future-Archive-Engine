@@ -108,7 +108,7 @@ export const USAGE = `usage: npm run verify [-- --preflight | --quick] [--worker
   (default)     full run at the end of a stage (13–15 min on 4 vCPU: run it in the background)
   --workers N   vitest --maxWorkers (also FAE_TEST_WORKERS)
   --no-fetch    do not run git fetch first (offline); comparisons use the last fetched refs
-  --with-render ask for the draft shot render; it is reported as not run until Part VI WP1's scratch isolation exists
+  --with-render full tier: ask for the draft shot render; reported as not run until Part VI WP1's scratch isolation exists
 exit 0 local pass, 1 local fail, 2 incomplete, 64 usage error; reports in output/verify/`;
 
 /**
@@ -133,8 +133,11 @@ export function parseArgs(argv, env = {}) {
     else if (a === '--help' || a === '-h') o.help = true;
     else throw new Error(`unknown option: ${a}`);
   }
+  if (o.withRender && o.tier !== 'full') throw new Error('--with-render belongs to the full tier, not --' + o.tier);
+  // an explicit --workers must carry a value ("--workers" at the end or "--workers=" is a usage error); an empty
+  // FAE_TEST_WORKERS means unset
   const w = o.workers ?? env.FAE_TEST_WORKERS;
-  if (w !== undefined && w !== '') {
+  if (o.workers !== undefined || (w !== undefined && w !== '')) {
     if (!/^[1-9]\d*$/.test(String(w))) throw new Error(`--workers / FAE_TEST_WORKERS must be a positive integer, not "${w}"`);
     o.workers = Number(w);
   } else o.workers = undefined;
@@ -266,7 +269,8 @@ export const GATES = Object.freeze([
   {
     id: 'blender',
     tests: ['tests/cycles-blender5.test.ts', 'tests/face-corrections-blender.test.ts'],
-    sources: /^(src\/engines\/cycles\/blender\/|poc\/|scripts\/setup-blender\.sh$|config\/blender\.json$)|\.py$/,
+    // the whole Cycles backend drives Blender: blender.ts finds and starts it (findBlender decides whether these skip)
+    sources: /^(src\/engines\/cycles\/|poc\/|scripts\/setup-blender\.sh$|config\/blender\.json$)|\.py$/,
     enable: 'scripts/setup-blender.sh (Blender 5.0.1)',
   },
 ]);

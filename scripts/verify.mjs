@@ -402,7 +402,9 @@ const STEP_IMPL = {
           .join('; '),
       );
     const n = ctx.tests.skipped.length;
-    return pass(n ? `${n} skipped test(s) listed below with how to enable them; none is gated by a change in this branch` : 'no test skipped');
+    // the quick tier never runs the heavy files of tests/tiers.json, the Blender-gated ones among them: say so
+    const notRun = opts.tier === 'quick' ? '; the quick tier leaves out the heavy files of tests/tiers.json, so the Blender-gated tests did not run at all' : '';
+    return pass(`${n ? `${n} skipped test(s) listed below with how to enable them; none is gated by a change in this branch` : 'no test skipped'}${notRun}`);
   },
 
   F8: () => commandStep('npm', ['run', '-s', 'build:runtime'], { timeoutMin: 10, tool: `vite ${pkgVersion('vite')}` }),
