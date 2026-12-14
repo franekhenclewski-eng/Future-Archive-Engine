@@ -168,6 +168,8 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTUR
 
 ## Documentation
 
+- [docs/README.md](docs/README.md) — the documentation map: every document by purpose, the engine documents, the ADR
+  register, decision series and naming conventions
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — modules, data flow, determinism, caching
 - [docs/TECH_STACK.md](docs/TECH_STACK.md) — technology choices and why
 - [docs/VISUAL_BIBLE.md](docs/VISUAL_BIBLE.md) — the look of Future Archive

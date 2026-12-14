@@ -1,0 +1,200 @@
+# Documentation map
+
+Where each document is and what it is for. Nothing here moves a file: the map indexes the documents where they are.
+Every tracked Markdown file under `docs/` must be reachable from the repository README through links
+(`tests/docs.test.ts` fails otherwise), so a new document is linked from this page or from its folder's README in the
+same commit.
+
+## Start here
+
+| Document | What it is for |
+|---|---|
+| [../README.md](../README.md) | what FAE is, quick start, commands, honest status |
+| [../CLAUDE.md](../CLAUDE.md) | working rules for Claude Code sessions |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | modules, data flow, determinism, caching, engine boundaries |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | standards, the workflow for a change, branches and worktrees, integrating into `main`, releases |
+| [TESTING.md](TESTING.md) | verification levels, commands, what each test file covers |
+| [HOWTO.md](HOWTO.md) | step-by-step recipes (new film, change a line, fix a dark shot, recorded VO, local LLM, retitle) |
+| [CONFIGURATION.md](CONFIGURATION.md) | `FAE_*` environment variables and configuration files |
+| [TECH_STACK.md](TECH_STACK.md), [DEPENDENCIES.md](DEPENDENCIES.md) | technology choices and why; dependency licences |
+| [../CHANGELOG.md](../CHANGELOG.md) | release notes (each engine also keeps its own changelog, see [Engines](#engines)) |
+
+## Creative and look reference
+
+| Document | What it is for |
+|---|---|
+| [VISUAL_BIBLE.md](VISUAL_BIBLE.md) | the look of Future Archive (tokens live in `src/core/style.ts`) |
+| [STORY_RULES.md](STORY_RULES.md) | how a Future Archive short is written |
+| [CAMERA.md](CAMERA.md) | camera system: lenses, moves, profiles, composition presets |
+| [LIGHTING.md](LIGHTING.md) | lighting model and cinematic light rigs |
+| [LOOK_LIBRARY.md](LOOK_LIBRARY.md) | reusable, versioned rendering components (`look` in the spec) |
+| [MATERIALS.md](MATERIALS.md), [ATMOSPHERE.md](ATMOSPHERE.md) | PBR material presets; atmosphere profiles |
+| [COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md) | how colour travels from a material to the delivered file |
+| [RENDERER_COMPATIBILITY.md](RENDERER_COMPATIBILITY.md) | what each look component does in Three.js and in Cycles |
+| [AUDIO.md](AUDIO.md) | sounds, acoustics, music cues, narration providers and models |
+| [TABLET_GRIP.md](TABLET_GRIP.md), [FOOT_CONTACT.md](FOOT_CONTACT.md) | the tablet grip contract; foot slide measurement and contact models |
+
+## Rendering, QC and performance
+
+| Document | What it is for |
+|---|---|
+| [RENDERING.md](RENDERING.md) | render pipeline, quality profiles, measured cost, GPU limits |
+| [QUALITY_PROFILES.md](QUALITY_PROFILES.md) | the four versioned quality tiers per renderer |
+| [HYBRID_ARCHITECTURE.md](HYBRID_ARCHITECTURE.md) | Three.js primary, Cycles per shot: contracts, adapters, caches |
+| [BLENDER_ENVIRONMENT.md](BLENDER_ENVIRONMENT.md) | pinned Blender versions and their roles |
+| [TEMPORAL_QUALITY.md](TEMPORAL_QUALITY.md) | Cycles sampling and denoising on moving sequences |
+| [SHOT_QC.md](SHOT_QC.md) | per-shot frame and sequence QC, finding classes, human review |
+| [ACCEPTANCE_GATE.md](ACCEPTANCE_GATE.md) | the visual quality acceptance gate A–J: evidence and status |
+| [REFERENCE_LIBRARY.md](REFERENCE_LIBRARY.md), [REFERENCE_SCENES.md](REFERENCE_SCENES.md) | master reference scenes; the look suite's measured results |
+| [RENDER_BASELINE.md](RENDER_BASELINE.md), [BENCHMARKING.md](BENCHMARKING.md) | reference scene suite timings and memory; how benchmarks are run and compared |
+| [PERFORMANCE.md](PERFORMANCE.md) | where the time goes, measured |
+| [ASSET_STRATEGY.md](ASSET_STRATEGY.md) | what lives in git and what does not; image size rule |
+| [ARTIFACT_INDEX.md](ARTIFACT_INDEX.md) | the persistent artefact index and appearance fingerprints |
+
+## Engines
+
+One document per engine, named by the engine id in its manifest (the manifest's `docs` field points to it; the
+architecture test checks that). Each engine document ends with the engine's changelog.
+
+| Engine | Document | Manifest | Required |
+|---|---|---|---|
+| audio | [engines/audio.md](engines/audio.md) | `src/engines/audio/manifest.ts` | yes |
+| character | [engines/character.md](engines/character.md) | `src/engines/character/manifest.ts` | yes |
+| editing | [engines/editing.md](engines/editing.md) | `src/engines/editing/manifest.ts` | yes |
+| qc | [engines/qc.md](engines/qc.md) | `src/engines/qc/manifest.ts` | yes |
+| render | [engines/render.md](engines/render.md) | `src/engines/render/manifest.ts` | yes |
+| story | [engines/story.md](engines/story.md) | `src/engines/story/manifest.ts` | yes |
+| character-detail | [engines/character-detail.md](engines/character-detail.md) | `src/engines/character-detail/manifest.ts` | no (opt-in, validation only) |
+| cycles | [engines/cycles.md](engines/cycles.md) | `src/engines/cycles/manifest.ts` | no (experimental backend) |
+| deformation | [engines/deformation.md](engines/deformation.md) | `src/engines/deformation/manifest.ts` | no (opt-in) |
+| motion | [engines/motion.md](engines/motion.md) | `src/engines/motion/manifest.ts` | no (validation only) |
+| physics | [engines/physics.md](engines/physics.md) | `src/engines/physics/manifest.ts` | no (opt-in) |
+| models | [engines/models.md](engines/models.md) | `src/integrations/models/manifest.ts` | no (local speech models) |
+
+`npm run fae -- engines` prints the current versions and the compatibility check.
+
+## Domain folders
+
+Each folder has a README that lists its documents.
+
+| Folder | Contents |
+|---|---|
+| [character-system/](character-system/README.md) | Stage 2: the universal human character system, Parts I–V, acceptance checklist |
+| [character-visual/](character-visual/README.md) | documents 01–09: the character diagnosis, the Blender proof of concept, the hybrid backend and the shared identity models (history and design records) |
+| [physics/](physics/README.md) | Stage III Parts I–II: physics engine, garment–body contact, ADR-001–014 |
+| [deformation/](deformation/README.md) | Stage III Parts III–V: deformation engine, ADR-015–028 |
+| [motion/](motion/README.md) | Stage III Part IV: motion engine, interaction and grasp |
+| [character-detail/](character-detail/README.md) | Stage III Part V: face, eyes, mouth, hair, ADR-029–033, carryover register |
+| [engine-evaluation/](engine-evaluation/README.md) | Stage 1: rendering engine evaluation, Stage 1 review and decisions, Part 4 decisions |
+| [resources/](resources/RESOURCE_REGISTRY.md) | the global resource registry, cross-stage dependencies, technology audit |
+| [security/](security/PUBLIC_REPOSITORY_SECURITY.md) | public-repository audit, safeguards, owner actions |
+
+Shared generation architecture (Stage 2 Part III): [UNIVERSAL_GENERATION_ARCHITECTURE.md](UNIVERSAL_GENERATION_ARCHITECTURE.md),
+[GENERATION_INTEGRITY_ADAPTATION.md](GENERATION_INTEGRITY_ADAPTATION.md).
+
+Stage III Part VI (production integration) will keep its documents in docs/production/ and its ADRs in
+docs/production/adr/. That folder does not exist yet; the docs test exempts it from the reachability rule until Part VI
+writes its index.
+
+## Decisions
+
+### ADR register
+
+ADR numbers are global across folders. Reserve a number here in the same commit as the first draft of its ADR;
+never renumber, reuse or move an accepted ADR. A reserved ADR is named in plain text until its file exists.
+
+| ADR | Domain | Where | Status |
+|---|---|---|---|
+| ADR-001 – ADR-014 | physics (Stage III Parts I–II) | [physics/adr/README.md](physics/adr/README.md) | written |
+| ADR-015 – ADR-028 | deformation (Stage III Parts III–V) | [deformation/adr/README.md](deformation/adr/README.md) | written |
+| ADR-029 – ADR-033 | character detail (Stage III Part V) | [character-detail/adr/README.md](character-detail/adr/README.md) | written |
+| ADR-034 | Jolt Physics as a second solver (Stage III Part VI evaluation) | docs/physics/adr/ | reserved |
+| ADR-035 | Production lifecycle, run state machine and completion evidence | docs/production/adr/ | reserved (Part VI) |
+| ADR-036 | Job model and in-process render scheduler | docs/production/adr/ | reserved (Part VI) |
+| ADR-037 | Frame persistence, frame manifests v2, resume compatibility keys and the PNG intermediate | docs/production/adr/ | reserved (Part VI) |
+| ADR-038 | Pre-render preflight and disk estimates | docs/production/adr/ | reserved (Part VI) |
+| ADR-039 | Encode presets, video validation, encoder provenance, licence position and the audio boundary | docs/production/adr/ | reserved (Part VI) |
+| ADR-040 | Output catalogue, immutable versions, record locking and output layout | docs/production/adr/ | reserved (Part VI) |
+| ADR-041 | Delivery transports and retrieval verification | docs/production/adr/ | reserved (Part VI) |
+| ADR-042 | Quality modes, downgrades, render-configuration snapshot and MP4 metadata | docs/production/adr/ | reserved (Part VI) |
+| ADR-043 | Resource admission, disk budget, frame retention and cleanup | docs/production/adr/ | reserved (Part VI) |
+| ADR-044 | Pipeline stage modules, CLI command modules and atomic record writes (the seams) | docs/production/adr/ | reserved (Part VI) |
+
+The next free number is ADR-045.
+
+### Decision series
+
+Several series reuse the same short labels (D1, O1, …). Outside its own document, cite a decision with its series
+prefix (for example "S1-D1" or "Stage 1 decision D1"); a bare D or O number is ambiguous.
+
+| Prefix | Series | Record |
+|---|---|---|
+| S1-D1 … S1-D6 | Stage 1 acceptance decisions (2026-12-06) | [engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md) |
+| P4-A … P4-F | Part 4 options A–F (internal Stage 1) | [engine-evaluation/PART4_DECISIONS.md](engine-evaluation/PART4_DECISIONS.md) |
+| S2-D1 … S2-D8 | Stage 2 owner decisions, carried out as recommended | [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md#decisions) |
+| S2P3-O1 … S2P3-O4 | Stage 2 Part III owner questions | [character-system/STAGE2_PART3_ROADMAP.md](character-system/STAGE2_PART3_ROADMAP.md) |
+| S2-O5 | skinning across renderers (Stage 2 Part IV) | [character-system/SKINNING_STRATEGY_O5.md](character-system/SKINNING_STRATEGY_O5.md) |
+| P6-O1 … P6-O3 | Stage III Part VI owner decisions (planned) | docs/engine-evaluation/PART6_DECISIONS.md (not written yet) |
+| Security O1 … O8 | public-repository owner actions | [security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md#owner-actions) |
+
+Numbered work items and criteria keep their own documents: S3-1 … S3-9 in
+[character-system/STAGE3_DEPENDENCIES.md](character-system/STAGE3_DEPENDENCIES.md), the gate A–J in
+[ACCEPTANCE_GATE.md](ACCEPTANCE_GATE.md), C1–C15 in
+[character-system/STAGE2_QUALITY_GATE_STATUS.md](character-system/STAGE2_QUALITY_GATE_STATUS.md).
+
+## Plans and status
+
+| Document | Role |
+|---|---|
+| [GLOBAL_ROADMAP.md](GLOBAL_ROADMAP.md) | **authoritative**: the nine global stages, their status with evidence, and the mapping to the internal stages |
+| [physics/ROADMAP.md](physics/ROADMAP.md) | the detailed plan of internal Stage III, Parts I–VI |
+| [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | **the living list** of open limitations of every engine and the production pipeline |
+| [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md) | open items carried into and out of Stage III Part V |
+| [ROADMAP.md](ROADMAP.md) | release history v0.1–v0.3 and the release-level backlog (before the nine-stage plan) |
+| [CROSS_STAGE_GENERATION_ROADMAP.md](CROSS_STAGE_GENERATION_ROADMAP.md) | generation domains by stage, in the older stage numbering (mapped in GLOBAL_ROADMAP.md) |
+
+Superseded limitation lists, kept as history: [character-system/KNOWN_LIMITATIONS.md](character-system/KNOWN_LIMITATIONS.md)
+(Stage 2 Part I), [character-system/PART2_KNOWN_LIMITATIONS.md](character-system/PART2_KNOWN_LIMITATIONS.md),
+[character-system/STAGE2_PART3_LIMITATIONS.md](character-system/STAGE2_PART3_LIMITATIONS.md).
+
+## Evidence and history
+
+- Reviews and audits: [engine-evaluation/STAGE1_REVIEW.md](engine-evaluation/STAGE1_REVIEW.md),
+  [engine-evaluation/ARCHITECTURE_AUDIT.md](engine-evaluation/ARCHITECTURE_AUDIT.md) (the code base after Parts 1–3,
+  measured on 2026-12-06), [physics/STAGE2_HANDOVER_RECONCILIATION.md](physics/STAGE2_HANDOVER_RECONCILIATION.md).
+- Acceptance checklists: [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md),
+  [physics/PART2_ACCEPTANCE_CHECKLIST.md](physics/PART2_ACCEPTANCE_CHECKLIST.md),
+  [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md).
+- Measurement data written by tools: `docs/benchmarks/history.jsonl` (render benchmark history, appended by the CLIs),
+  [physics/benchmarks/README.md](physics/benchmarks/README.md), `docs/deformation/benchmarks/` (JSON).
+- Contact and look-dev sheets: small JPEGs next to the document that shows them (size rule in
+  [ASSET_STRATEGY.md](ASSET_STRATEGY.md)).
+
+## Security
+
+- [security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md): the public-repository audit,
+  measures in the repository, owner actions O1–O8, licence options.
+- [../SECURITY.md](../SECURITY.md): how to report a vulnerability.
+- [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md): third-party material and its licences.
+
+## Naming conventions
+
+- **Topic documents** at the top of `docs/`: `UPPER_SNAKE_CASE.md` (`LIGHTING.md`, `SHOT_QC.md`).
+- **Stage or part in the name** when a document belongs to one: a prefix (`STAGE2_…`, `PART2_…`,
+  `PART3_ACCEPTANCE_CHECKLIST.md`).
+- **Domain folders** in kebab case (`character-detail/`, `character-system/`), each with a `README.md` index.
+- **ADRs:** `ADR-NNN-kebab-title.md` in `docs/<domain>/adr/`, listed in that folder's `README.md`, numbered from the
+  register above.
+- **Engine documents:** `docs/engines/<id>.md`, named by the id in the engine's manifest.
+- **Numbered history series:** `NN-kebab-title.md` (the character-visual documents).
+- **Images:** small JPEGs next to the document that shows them; at most 300 KiB for new images
+  ([ASSET_STRATEGY.md](ASSET_STRATEGY.md)).
+- **Paths that do not exist yet** (a planned folder or document) are written as plain text: no link and no
+  backticks, because the docs test checks both.
+- **Same name, different scope.** These names exist in more than one folder; always give the folder:
+  `ARCHITECTURE.md` (top level: the whole engine; `docs/physics/`, `docs/character-system/`: that domain),
+  `KNOWN_LIMITATIONS.md` (top level: the living list; `docs/character-system/`: Stage 2 Part I, history),
+  `MATERIALS.md` (top level: PBR look presets; `docs/physics/`: physical materials),
+  `PERFORMANCE.md` (top level, `docs/deformation/`, `docs/character-detail/`),
+  `ROADMAP.md` (top level: release history; `docs/physics/`: the Stage III plan),
+  `FEATURE_FLAGS.md` (`docs/physics/`, `docs/deformation/`).
