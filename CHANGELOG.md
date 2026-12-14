@@ -393,12 +393,25 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   files it was built from are unchanged: `assets.key` beside `appearance.json` holds a key of the sha256 of every file
   the validation hashed (worn items, their meshes, materials and textures, the skin), of the five head proxies the
   script always builds (eyes, eyebrows, eyelashes, teeth, tongue: fitting, mesh and texture;
-  `APPEARANCE_HEAD_PROXIES`, checked against `body_gen.py` `PROXIES` by a test) and of the eye texture in use (brown
-  when the spec names none). The request hash names paths only, so a file replaced at the same path was reused. The
-  body is the request's geometry hash. A result written before this change has no key and is built once more; the
-  reuse-or-rebuild step (`reuseOrBuildAppearance`) writes the key only after a successful build. Regression tests:
-  `tests/appearance-cache.test.ts` and new cases in `tests/physics-garment.test.ts`, `tests/exchange.test.ts`,
-  `tests/deformation-engine.test.ts`.
+  `APPEARANCE_HEAD_PROXIES`, checked against `body_gen.py` `PROXIES` by a test), of the eye texture the spec names
+  (brown, the default, is the eyes proxy's texture) and of the files the script rebuilds the body from (`base.obj`,
+  the targets the body request weights by at least 1e-6, `default.mhskel`, `default_weights.mhw`: the body geometry
+  hash in the request does not cover helper vertices, UVs, bone roll or weights). The request hash names paths only,
+  so a file replaced at the same path was reused. A result written before this change has no key and is built once
+  more; the reuse-or-rebuild step (`reuseOrBuildAppearance`) writes the key only after a successful build. Runs that
+  share a directory run one at a time, so a result is never kept with another run's key: in one process in order
+  (`oneRunPerDir`, symbolic links resolved), across processes through a lock file in the directory
+  (`src/pipeline/dir-lock.ts`, `.run.lock`: created whole with link(2), or exclusively where there are no hard links).
+  A lock is taken over only when its holder has certainly ended (same host and PID namespace, and its pid gone or
+  reused, told by the process start time); one breaker at a time per stale lock, under a `.run.lock.break-<token>`
+  marker, removes it only if it still carries that token, so a waiter with an out-of-date view never removes a live
+  lock. A lock or marker that an exclusive creation left unwritten (no hard links) is taken over the same way once it
+  has stayed so for 30 s. Any other holder (another host, by host name; another thread of the process; an unreadable
+  lock) is waited for, at most two hours. The run validates and hashes the asset files once it holds the directory,
+  and its `wallMs` leaves out the wait. Regression tests: `tests/appearance-cache.test.ts` (with a stand-in Blender),
+  `tests/dir-lock.test.ts` (two processes in turn, two worker threads in turn, and four processes taking over one stale
+  lock at the same moment in 30 directories) and new cases in `tests/physics-garment.test.ts`,
+  `tests/exchange.test.ts`, `tests/deformation-engine.test.ts`.
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 

@@ -8,7 +8,7 @@ ARCHIVE 001–003 keep their sealed suits. Code:
 - `src/pipeline/appearance.ts`: the runner (asset validation, provenance, Blender, report);
 - `src/engines/character/generation/blender/appearance_gen.py`: fitting, layering, measurement and views.
 
-Tests: `tests/appearance.test.ts`.
+Tests: `tests/appearance.test.ts`, `tests/appearance-cache.test.ts` (the reuse key).
 
 ```bash
 scripts/fetch-makehuman.sh --appearance       # 86 pinned CC0 files, 102 MB, sha256-checked
@@ -17,8 +17,14 @@ npx tsx src/cli/character.ts dress <body-dir> <appearance.json> [--force]
 
 A dressed result is reused unless `--force` is given, and only for the same request, appearance version and Blender,
 built from the same asset files: `assets.key` beside `appearance.json` holds a key of the sha256 of every validated
-file (worn items and skin), the five head proxies (eyes, eyebrows, eyelashes, teeth, tongue) and the eye texture in use.
-A failed build leaves no key, so it is built again.
+file (worn items and skin), the five head proxies (eyes, eyebrows, eyelashes, teeth, tongue), the eye texture in use
+and the files the body is rebuilt from (base mesh, the body's targets, skeleton, weights). A failed build leaves no key,
+so it is built again. Runs for one directory run one after the other, in one process and across processes: a run
+holds `.run.lock` in the directory (`src/pipeline/dir-lock.ts`) and waits while another run holds it. A lock is taken
+over only when its process has certainly ended (same machine and PID namespace; the pid is gone or now belongs to a
+process started later), by one waiter at a time. A lock held from another machine or container (machines are told apart
+by host name), or by another thread of the same process, is waited for (at most two hours, then the error names the
+files to remove).
 
 `<body-dir>` is a generated body (`output/_characters/<id>/<requestHash>`). An appearance spec names the items, the skin
 and the eyes:
