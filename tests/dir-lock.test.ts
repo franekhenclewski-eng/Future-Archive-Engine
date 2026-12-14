@@ -372,23 +372,29 @@ describe('directory lock', () => {
   it('neither holds nor reports as failed a lock whose write only fails at sync or close (no hard links)', async () => {
     // no hard links: the lock is created exclusively and written through its file descriptor; `syncError` makes syncing it
     // fail with that code, and closing it fails (unless `closeFails` is false), after really closing it and running
-    // `afterClose`; `fstatFails` makes fstat of it fail; `closes.twice` counts closes of a lock descriptor already closed
-    // (its number not reused meanwhile)
-    const failingFinish = (dir: string, opts: { syncError?: string; closeFails?: boolean; afterClose?: () => void; fstatFails?: boolean } = {}) => {
-      const { syncError, closeFails = true, afterClose, fstatFails = false } = opts;
+    // `afterClose`; `fstatFails` makes fstat of it fail; `sameInode` makes lstat of the lock path report the inode it
+    // was created with (as a file system that gives a freed inode number straight to the next file does); `closes.twice`
+    // counts closes of a lock descriptor already closed (its number not reused meanwhile)
+    const failingFinish = (dir: string, opts: { syncError?: string; closeFails?: boolean; afterClose?: () => void; fstatFails?: boolean; sameInode?: boolean } = {}) => {
+      const { syncError, closeFails = true, afterClose, fstatFails = false, sameInode = false } = opts;
       vi.spyOn(fs, 'linkSync').mockImplementation(() => {
         throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
       });
-      const [openSync, fsyncSync, closeSync] = [fs.openSync, fs.fsyncSync, fs.closeSync];
+      const [openSync, fsyncSync, closeSync, fstatSync, lstatSync] = [fs.openSync, fs.fsyncSync, fs.closeSync, fs.fstatSync, fs.lstatSync];
       const [lockFds, closedLockFds] = [new Set<number>(), new Set<number>()];
+      let created: fs.Stats | undefined;
       vi.spyOn(fs, 'openSync').mockImplementation((file: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode | null) => {
         const fd = openSync(file, flags, mode);
         closedLockFds.delete(fd);
         // the lock's own exclusive creation, not a file another run writes in its place
-        if (file === lockFile(dir) && flags === 'wx') lockFds.add(fd);
+        if (file === lockFile(dir) && flags === 'wx') {
+          lockFds.add(fd);
+          created = fstatSync(fd);
+        }
         return fd;
       });
-      const fstatSync = fs.fstatSync;
+      if (sameInode)
+        vi.spyOn(fs, 'lstatSync').mockImplementation(((file: fs.PathLike, o?: fs.StatSyncOptions) => (file === lockFile(dir) && created ? created : lstatSync(file, o))) as typeof fs.lstatSync);
       vi.spyOn(fs, 'fstatSync').mockImplementation(((fd: number, o?: fs.StatSyncOptions) => {
         if (fstatFails && lockFds.has(fd)) throw Object.assign(new Error('input/output error'), { code: 'EIO' });
         return fstatSync(fd, o);
@@ -452,6 +458,7 @@ describe('directory lock', () => {
     dir = tmp();
     closes = failingFinish(dir, {
       syncError: 'EINVAL',
+      sameInode: true,
       afterClose: () => {
         fs.unlinkSync(lockFile(dir));
         lockWith(dir, live);
@@ -465,15 +472,30 @@ describe('directory lock', () => {
     dir = tmp();
     closes = failingFinish(dir, {
       syncError: 'EINVAL',
+      sameInode: true,
       afterClose: () => {
         fs.unlinkSync(lockFile(dir));
-        fs.closeSync(fs.openSync(lockFile(dir), 'w'));
+        fs.writeFileSync(lockFile(dir), '');
       },
     });
     await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('input/output error');
     vi.restoreAllMocks();
     expect([closes.n, closes.twice]).toEqual([1, 0]);
     expect(fs.readFileSync(lockFile(dir), 'utf8')).toBe('');
+    // this run's own lock cut short (the write the close reports) still holds its token, so it is removed
+    dir = tmp();
+    closes = failingFinish(dir, {
+      syncError: 'EINVAL',
+      afterClose: () => {
+        const text = fs.readFileSync(lockFile(dir), 'utf8');
+        fs.writeFileSync(lockFile(dir), text.slice(0, -1));
+      },
+    });
+    await expect(withDirLock(dir, async () => 'ran')).rejects.toThrow('input/output error');
+    vi.restoreAllMocks();
+    expect([closes.n, closes.twice]).toEqual([1, 0]);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 100 })).toBe('ran');
     // the lock is told by its token, not by an fstat of its descriptor: one that fails changes nothing
     dir = tmp();
     closes = failingFinish(dir, { syncError: 'EINVAL', fstatFails: true });

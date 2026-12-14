@@ -15,10 +15,10 @@
  * and nobody creates one while the file is there, so a waiter whose view is out of date never removes a live run's lock
  * and no lock is ever put back. A breaker that ended inside those few lines is itself taken over the same way. Where a
  * lock or marker is created exclusively (no hard links) its creator writes it straight after creating it, and removes it
- * again if that write fails, or syncing it, or (where the file cannot be synced) closing it, if it still reads its own
- * token there: one that can
- * be read but is still not JSON HALF_WRITTEN_MS after it last changed counts as left by a creator that ended in between,
- * and is taken over the same way, by its inode. That assumes no creator stops for so long between the two steps and the
+ * again if that write or syncing it fails (while its descriptor still pins the file: the same inode) or, where the file
+ * cannot be synced, if closing it fails (if the file there still holds its token). One that can be read but is still
+ * not JSON HALF_WRITTEN_MS after it last changed counts as left by a creator that ended in between, and is taken over
+ * the same way, by its inode. That assumes no creator stops for so long between the two steps and the
  * clocks of hosts sharing the directory agree within that time; a lock that cannot be read is always waited for. A run
  * that holds the lock removes the files of ended processes it finds beside it. A worker thread terminated while it holds
  * the lock keeps it until its process ends.
@@ -197,6 +197,7 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
         synced = false;
       }
     } catch (e3) {
+      // (where fstat fails too, the part written is left, and taken over as half-written once it has stayed so)
       try {
         const [mine, now] = [fs.fstatSync(fd), fs.lstatSync(target)];
         if (mine.dev === now.dev && mine.ino === now.ino) fs.unlinkSync(target);
@@ -215,13 +216,14 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
     } catch (e5) {
       // written and synced, so the lock stands (and the descriptor is released whatever close reports); unsynced, the
       // close may be reporting the write, which fails like one. The closed descriptor no longer pins the inode, whose
-      // number may then be given to another file, so the lock is removed only if it carries this run's token; one that
-      // cannot be read is left, and taken over once it has stayed unreadable (halfWritten)
+      // number may then be given to another file, so the file there is removed only if it holds this run's token (which
+      // only this run writes, so a copy cut short is still this run's). One that cannot be read is left: it is waited
+      // for like any unreadable lock, until it can be read again
       if (synced) return true;
       try {
-        if (readOwner(target)?.token === owner.token) fs.unlinkSync(target);
+        if (fs.readFileSync(target, 'utf8').includes(owner.token)) fs.unlinkSync(target);
       } catch {
-        // gone already
+        // gone already, or unreadable
       }
       throw e5;
     }

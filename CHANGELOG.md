@@ -464,24 +464,26 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   (the copy is swept once this process has ended). Regression tests: two new cases in `tests/dir-lock.test.ts`.
   Where the file system cannot sync the file (fsync reports EINVAL, EROFS, ENOTSUP, EOPNOTSUPP or ENOSYS), the lock
   is created as it was before syncing was added; its close is then where a late write shows, and a close that fails
-  fails like the write and removes the lock if it still reads this run's token there (the closed descriptor no longer
-  pins the inode, whose number may be given to another file, so the inode cannot tell); a file it cannot read is
-  left, to be taken over once it has stayed unreadable. Regression test: the same case in `tests/dir-lock.test.ts`
-  (fsync rejected: held and released; fsync rejected and close failing: fails, nothing left, also when fstat fails;
-  another run's lock, written or not yet written, put in its place by then: left), which now also counts a second
-  close of a closed lock descriptor.
-- `tests/character-detail-boundary.test.ts`: the Blender-script guard also sees modules loaded at run time by name
-  (`importlib.import_module`, `__import__`, `runpy.run_module`), refuses loading it cannot follow (a name in a
-  variable, a file path, `exec`, a relative import), and checks that `vertex_labels.py` itself imports nothing; it
-  also sees an import statement after a `;` or a block header's `:` on the same line and an import list continued
-  with a backslash. Both scans read code only: line ends are made `\n` (Python also ends a line at `\r\n` or a lone
-  `\r`), comments are blanked and every string literal but a plain module name, so prose such as `# note: import mh`
-  or a docstring naming `import_module('mh')` is not read as a load; a statement indented by a form feed is seen too.
-  A loader that takes a name (`import_module`, `__import__`, `run_module`) is read when called with a literal one and
-  refused in any other use (kept under another name, reached through `getattr`), as are loaders from a file or a spec
-  (`run_path`, `spec_from_file_location`, `spec_from_loader`, `module_from_spec`, the file loaders, `load_source`,
-  `load_module`) and text run as code (`exec`, `eval`, `compile`, `builtins`, `imp`, `pkgutil`, `zipimport`). The
-  scanner is checked on sample lines; it is a static guard over plain Python, not a sandbox.
+  fails like the write and removes the file there if it still holds this run's token, which only this run writes, so
+  a copy cut short counts too (the closed descriptor no longer pins the inode, whose number may be given to another
+  file, so the inode cannot tell); a file it cannot read is left and waited for, like any unreadable lock. Regression
+  test: the same case in `tests/dir-lock.test.ts` (fsync rejected: held and released; fsync rejected and close
+  failing: fails, nothing left, also when fstat fails or the file was cut short; another run's lock, written or not
+  yet written, put in its place under the same inode number: left), which now also counts a second close of a closed
+  lock descriptor.
+- `tests/character-detail-boundary.test.ts`: the Blender-script guard is now an allowlist. Every module the
+  character-detail Blender scripts import must be one they use today (json, math, os, re, sys, time, traceback, bpy,
+  mathutils, numpy) or the character engine's `vertex_labels.py`, their one repository import, which itself imports
+  nothing; so a module that can load another by name or path (importlib, runpy, pkgutil, pydoc, addon_utils) and any
+  package path into an engine folder (`from cycles.blender import mh`) are refused, as is a relative import. Loading
+  with no import statement is refused outright: `__import__`, `__builtins__`, `exec`, `eval`, `compile` (not a method
+  such as `re.compile`), Blender's loaders (`execfile`, `as_module`, `python_file_run`, `modules_from_path`,
+  `load_scripts`), `exec_module`, `find_spec` and the import tables in `sys`; so is a source the scan could misread
+  (a coding other than UTF-8, a non-ASCII identifier). It reads code as Python does: a byte-order mark dropped, line
+  ends made `\n` (Python also ends a line at `\r\n` or a lone `\r`), comments and strings blanked but an f-string's
+  replacement fields, continued lines joined, an import after a `;` or a block header's `:` and one separated by a
+  form feed seen; prose in comments and docstrings is not read as a load. Checked on one sample per rule (each fails
+  alone) and on the real scripts; a static guard over plain Python, not a sandbox.
 - `dominant_labels` (PR review): a vertex-group membership of weight 0 no longer labels a vertex (a vertex whose every
   membership has weight 0 gets '', as one in no group), so neither the head export's skin subset nor the mouth
   pocket's lip test counts a group that moves nothing; both copies it replaced labelled it. No output changes: the

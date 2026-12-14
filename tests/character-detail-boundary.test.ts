@@ -106,13 +106,16 @@ describe('character-detail boundaries', () => {
   });
 
   it('its Blender scripts load no module of another engine but the character engine’s vertex_labels.py', () => {
-    // A Blender script reaches another engine's Python by putting that folder on sys.path and importing a module by
-    // name, in an import statement or at run time (importlib, __import__, runpy); any other use of a loader (one called
-    // with a name it holds in a variable, or kept under another name; a file path; text run as code; another module's
-    // namespace) is refused outright. The one such import is head_export.py's dominant_labels (vertex_labels.py imports
-    // nothing); importing appearance_gen.py for it instead would load the body generator and, through it, the Cycles
-    // engine's mh.py. A static scan of plain Python: it stops ordinary and accidental loads, not a script written to hide
-    // one (getattr with a computed name on a module, say).
+    // A Blender script reaches another engine's Python by putting that folder on sys.path and importing a module from
+    // it. So every module these scripts import must be on an allowlist: the standard library and Blender modules they
+    // use, and the character engine's vertex_labels.py, the one repository import (head_export.py's dominant_labels;
+    // importing appearance_gen.py for it instead would load the body generator and, through it, the Cycles engine's
+    // mh.py). A module that can load another by name or path (importlib, runpy, pkgutil, pydoc, addon_utils, …) is not
+    // on it, and nor is any package path into an engine folder (`from cycles.blender import mh`). What loads code with
+    // no import statement is refused outright: the builtins that run text or import by name, Blender's file and module
+    // loaders, the import system's tables in sys, and a source the scan could misread (a coding other than UTF-8, a
+    // non-ASCII identifier). A static scan of plain Python: it stops ordinary and accidental loads, not a script written
+    // to hide one (a loader fetched with getattr from an object that holds one, say).
     const engines = 'src/engines';
     const others = new Set(
       fs
@@ -122,79 +125,122 @@ describe('character-detail boundaries', () => {
         .filter((f) => f.endsWith('.py'))
         .map((f) => path.basename(f, '.py')),
     );
+    const allowed = new Set(['json', 'math', 'os', 're', 'sys', 'time', 'traceback', 'bpy', 'mathutils', 'numpy', 'vertex_labels']);
     const dir = path.join(ROOT, 'blender');
-    // the source as the scans read it: its line ends made \n (Python also ends a line at \r\n or a lone \r), comments
-    // blanked, and every string literal blanked but a plain module name ('mh', "a.b") that a loader may be called with,
-    // line breaks kept; so prose (`# note: import mh`, a docstring naming import_module('mh')) is not read as code
-    // (Python 3.11's string syntax, Blender's: a 3.12 f-string may reuse its own quote inside a replacement field)
+    // the source as Python reads its code: a byte-order mark dropped, line ends made \n (Python also ends a line at \r\n
+    // or a lone \r), comments and string literals blanked (line breaks kept) but an f-string's replacement fields, which
+    // are code, then lines continued by a backslash joined; so prose (`# note: import mh`, a docstring naming
+    // __import__) is not read as code (Python 3.11's string syntax, Blender's: a 3.12 f-string may reuse its own quote
+    // inside a replacement field)
+    const blank = (t: string) => t.replace(/[^\n]/g, ' ');
     const code = (src: string) =>
-      src.replace(/\r\n?/g, '\n').replace(/#[^\n]*|("""|''')(?:\\[\s\S]|[\s\S])*?\1|(["'])(?:\\[\s\S]|(?!\2)[^\\\n])*\2/g, (m) => (/^(["'])[\w.]+\1$/.test(m) ? m : m.replace(/[^\n]/g, ' ')));
-    // loaders that take a module's name: read when called with a literal one, refused in any other use
-    const named = 'import_module|__import__|run_module';
-    // loaders this scan cannot name a module for: from a file or a spec (wherever they are reached from), text run as
-    // code (the builtins, not a method such as re.compile), and modules through which any of them can be reached
-    const unnamed = String.raw`\b(?:run_path|spec_from_file_location|spec_from_loader|module_from_spec|SourceFileLoader|SourcelessFileLoader|load_source|load_module|load_compiled)\b|(?<![\w.])(?:exec|eval|compile|builtins|imp|pkgutil|zipimport)\b|\bgetattr\(\s*(?:importlib|runpy)\b`;
-    // import statements (at the start of a line, or after a `;` or a block header's `:` on it; a backslash continues
-    // the list on the next line), and modules loaded at run time by a literal name
+      src
+        .replace(/^﻿/, '')
+        .replace(/\r\n?/g, '\n')
+        .replace(/#[^\n]*|(\b[rRbBuUfF]{1,2})?("""|''')(?:\\[\s\S]|[\s\S])*?\2|(\b[rRbBuUfF]{1,2})?(["'])(?:\\[\s\S]|(?!\4)[^\\\n])*\4/g, (m: string, p1?: string, _q?: string, p3?: string) =>
+          /f/i.test(p1 ?? p3 ?? '') ? m.replace(/\{\{|\}\}|\{[^{}\n]*\}|[^\n]/g, (t) => (t.length > 1 && t[0] === '{' && t[1] !== '{' ? t : blank(t))) : blank(m),
+        )
+        .replace(/\\\n/g, ' ');
+    // modules named by import statements (at the start of a line, or after a `;` or a block header's `:` on it)
     const imported = (src: string) =>
-      [
-        ...[...code(src).matchAll(/(?:^|[;:])[ \t\f]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+((?:[\w., \t]|\\\r?\n)+))/gm)].flatMap((m) =>
-          m[1]
-            ? [m[1]]
-            : m[2]!
-                .replace(/\\\r?\n/g, ' ')
-                .split(',')
-                .map((x) => x.trim().split(/\s+/)[0]!),
-        ),
-        ...[...code(src).matchAll(new RegExp(String.raw`\b(?:${named})\(\s*['"]([\w.]+)['"]`, 'g'))].map((m) => m[1]!),
-      ].map((n) => n.split('.')[0]!);
-    // loading this scan cannot follow: a named loader not called with a literal name, an unnamed one, or an import
-    // relative to a package
-    const opaque = (src: string) => [...code(src).matchAll(new RegExp(String.raw`\b(?:${named})\b(?!\(\s*['"][\w.]+['"])|${unnamed}|(?:^|[;:])[ \t\f]*from[ \t]+\.`, 'gm'))].map((m) => m[0].trim());
-    expect(imported(`importlib.import_module('mh')\nm = __import__("appearance_gen.x")\nrunpy.run_module('mh')`)).toEqual(['mh', 'appearance_gen', 'mh']);
-    expect(imported(`x = 1; import appearance_gen\ntry: import mh\nimport os, \\\n    mh\nfrom mh.sub import y`)).toEqual(['appearance_gen', 'mh', 'os', 'mh', 'mh']);
-    expect(opaque(`importlib.import_module(name)\nrunpy.run_path(p)\nimportlib.util.spec_from_file_location('m', p)\nexec(code)\nfrom .mh import x`)).toHaveLength(5);
-    expect(opaque(`importlib.import_module('mh')`)).toEqual([]);
-    // a comment or a string is not code; a `#` in a string starts no comment
-    expect(imported(`# note: import mh\nx = 'a: import mh'\ny = """\nimport mh\n"""  # end: import mh\nimport os  # then: from mh import x\nz = "#"; import appearance_gen`)).toEqual([
+      [...code(src).matchAll(/(?:^|[;:])[ \t\f]*(?:from[ \t\f]+(\S+)[ \t\f]+import\b|import[ \t\f]+([^;\n]+))/gm)].flatMap((m) =>
+        m[1] ? [m[1]] : m[2]!.split(',').map((x) => x.trim().split(/[ \t\f]+/)[0]!),
+      );
+    // loading with no import statement: the builtins that import by name or run text (not a method such as
+    // re.compile), Blender's script and module loaders, and the import system's tables in sys
+    const loaders = new RegExp(
+      String.raw`(?<![\w.])(?:__import__|__builtins__|exec|eval|compile)\b|\b(?:execfile|as_module|python_file_run|modules_from_path|load_scripts|exec_module|find_spec)\b|\bsys\s*\.\s*(?:modules|meta_path|path_hooks|path_importer_cache)\b`,
+      'g',
+    );
+    const violations = (src: string) => {
+      const c = code(src);
+      const coding = src
+        .replace(/^﻿/, '')
+        .split(/\r\n?|\n/, 2)
+        .map((l) => /^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)/.exec(l)?.[1])
+        .find(Boolean);
+      return [
+        ...imported(src)
+          .filter((n) => !allowed.has(n.split('.')[0]!))
+          .map((n) => `import ${n}`),
+        ...[...c.matchAll(loaders)].map((m) => m[0].replace(/\s+/g, '')),
+        ...(/[^\x00-\x7f]/.test(c) ? ['non-ASCII code'] : []),
+        ...(coding && !/^utf[-_]?8$/i.test(coding) ? [`coding ${coding}`] : []),
+      ];
+    };
+    // what the scan reads: statements in every form Python accepts, and nothing in comments, strings or prose
+    expect(imported(`x = 1; import json\ntry: import os\nimport sys, \\\n    re as r\nfrom os.path import join\nimport\fmath\nfrom bpy \\\n  import data`)).toEqual([
+      'json',
       'os',
-      'appearance_gen',
+      'sys',
+      're',
+      'os.path',
+      'math',
+      'bpy',
     ]);
-    // a line ended by a lone \r or by \r\n (also inside a string continued by a backslash), and one indented by a form feed
-    expect(imported(`x = 1  # note\rimport mh\n# header\r\nimport os\r\ns = 'a\\\r\nb'; import appearance_gen; t = 'x'\r\n\fimport mh`)).toEqual(['mh', 'os', 'appearance_gen', 'mh']);
-    expect(opaque(`# see: from .mh import x\ns = 'from .mh import x'`)).toEqual([]);
-    // a loader named in prose loads nothing; one kept under another name, reached through a namespace or fed text does
-    const prose = `# importlib.import_module('mh') is not used here\n'''Not __import__("mh"), nor exec(x).'''\np = re.compile('a')`;
-    expect([...imported(prose), ...opaque(prose)]).toEqual([]);
-    for (const hidden of [
-      `loader = importlib.import_module\nm = loader('mh')`,
-      `from importlib import import_module as im\nm = im('mh')`,
-      `f = getattr(importlib, name)`,
-      `m = builtins.__import__`,
-      `eval("__import__('mh')")`,
-      `spec = importlib.util.spec_from_loader('mh', loader)`,
-      `import imp\nimp.load_source('mh', p)`,
+    expect(imported(`x = 1  # note\rimport mh\n# header\r\nimport os\r\ns = 'a\\\r\nb'; import json; t = 'x'\r\n\fimport mh`)).toEqual(['mh', 'os', 'json', 'mh']);
+    const prose = `# note: import mh; importlib.import_module('mh')\n'''Not __import__("mh"),\nnor exec(x): from cycles import mh.'''\nx = 'a: import mh'; z = "#"; import json\ntimings['eval'] = 1; MODE = 'exec'\np = re.compile('a'); e = obj.evaluated_get(dg); y = f"{x} {{exec}}"`;
+    expect(imported(prose)).toEqual(['json']);
+    expect(violations(prose)).toEqual([]);
+    // each of these loads another module (or could) and is refused
+    for (const [src, why] of [
+      [`import mh`, 'import mh'],
+      [`from cycles.blender import mh`, 'import cycles.blender'],
+      [`import cycles.blender.mh as mh`, 'import cycles.blender.mh'],
+      [`from blender import mh`, 'import blender'],
+      [`from .mh import x`, 'import .mh'],
+      [`from . import mh`, 'import .'],
+      [`import importlib`, 'import importlib'],
+      [`from importlib import import_module as im`, 'import importlib'],
+      [`import runpy`, 'import runpy'],
+      [`import pydoc`, 'import pydoc'],
+      [`import addon_utils`, 'import addon_utils'],
+      [`from mh \\\n    import VERSION`, 'import mh'],
+      [`import\\\nmh`, 'import mh'],
+      [`import\fmh`, 'import mh'],
+      [`﻿import mh`, 'import mh'],
+      [`m = __import__('cycles.blender', fromlist=['mh'])`, '__import__'],
+      [`print(f"{__import__('mh').VERSION}")`, '__import__'],
+      [`__builtins__.exec('import mh')`, '__builtins__'],
+      [`exec(text)`, 'exec'],
+      [`eval("__import__('mh')")`, 'eval'],
+      [`c = compile(text, 'f', 'exec')`, 'compile'],
+      [`bpy.utils.execfile(p)`, 'execfile'],
+      [`bpy.data.texts.load(p).as_module()`, 'as_module'],
+      [`bpy.ops.script.python_file_run(filepath=p)`, 'python_file_run'],
+      [`bpy.utils.modules_from_path(d, set())`, 'modules_from_path'],
+      [`bpy.utils.load_scripts()`, 'load_scripts'],
+      [`spec.loader.exec_module(m)`, 'exec_module'],
+      [`s = finder.find_spec('mh', [d])`, 'find_spec'],
+      [`m = sys.modules['mh']`, 'sys.modules'],
+      [`sys . meta_path.insert(0, f)`, 'sys.meta_path'],
+      [`sys.path_hooks.append(h)`, 'sys.path_hooks'],
+      [`sys.path_importer_cache.clear()`, 'sys.path_importer_cache'],
+      [`v = ｍｈ.VERSION`, 'non-ASCII code'],
+      [`# coding: utf-7\n# +AAo-import mh`, 'coding utf-7'],
     ])
-      expect(opaque(hidden), hidden).not.toEqual([]);
+      expect(violations(src!), src).toEqual([why]);
+    expect(violations(`# -*- coding: utf-8 -*-\nimport json\nobj_eval = myexec(x)`)).toEqual([]);
+    // the allowlist names no other engine's module but vertex_labels, and the scripts keep to it
+    expect(others.has('appearance_gen') && others.has('mh') && others.has('vertex_labels')).toBe(true);
+    expect([...allowed].filter((n) => others.has(n))).toEqual(['vertex_labels']);
     const scripts = fs
       .readdirSync(dir)
       .filter((f) => f.endsWith('.py'))
       .sort();
-    const found = scripts.flatMap((f) => {
-      const src = fs.readFileSync(path.join(dir, f), 'utf8');
-      return [
-        ...imported(src)
-          .filter((n) => others.has(n))
-          .map((n) => `${f}: ${n}`),
-        ...opaque(src).map((call) => `${f}: ${call}`),
-      ];
-    });
     expect(scripts).toContain('head_export.py');
-    expect(others.has('appearance_gen') && others.has('mh')).toBe(true);
-    expect(found).toEqual(['head_export.py: vertex_labels']);
+    const read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8');
+    expect(scripts.flatMap((f) => violations(read(f)).map((v) => `${f}: ${v}`))).toEqual([]);
+    expect(
+      scripts.flatMap((f) =>
+        imported(read(f))
+          .filter((n) => others.has(n.split('.')[0]!))
+          .map((n) => `${f}: ${n}`),
+      ),
+    ).toEqual(['head_export.py: vertex_labels']);
     // and vertex_labels.py itself imports nothing, so importing it loads no more of the character engine
     const labels = fs.readFileSync('src/engines/character/generation/blender/vertex_labels.py', 'utf8');
-    expect([...imported(labels), ...opaque(labels)]).toEqual([]);
+    expect([...imported(labels), ...violations(labels)]).toEqual([]);
   });
 
   it('is not reached from the render runtime or the Cycles engine (the reverse direction)', () => {
