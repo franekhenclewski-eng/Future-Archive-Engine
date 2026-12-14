@@ -1,7 +1,10 @@
 # Changelog
 
 Release notes for the repository. Each engine also keeps its own changelog in `docs/engines/<id>.md`;
-`npm run fae -- engines` shows the current engine versions. Versions follow SemVer.
+`npm run fae -- engines` shows the current engine versions. Versions follow SemVer. The `package.json` version is the
+newest numbered section below (`tests/version.test.ts`); "Unreleased" collects what came after it, and the change
+that closes a stage part renames it to the next version and bumps `package.json` with it. "(unreleased)" on a
+numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 

@@ -1,6 +1,6 @@
 {
   "name": "future-archive-engine",
-  "version": "0.3.0",
+  "version": "0.16.0",
   "private": true,
   "description": "Automated production engine for original short-form 3D documentary films (Future Archive).",
   "type": "module",
