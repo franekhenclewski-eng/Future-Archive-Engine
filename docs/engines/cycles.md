@@ -144,9 +144,22 @@ docs/character-visual/07-production-integration.md.
 - `tests/character-visual-poc.test.ts`: asset manifest, pinned fetch script, identities export up to date.
 - `poc/character-visual/blender/tests.py` (Blender; not in CI): body, costume, gloves, helmets, locomotion metrics,
   contact, identities.
+- `tests/cycles-blender5.test.ts`: Blender 5 compatibility. Everywhere, CI included: no Blender-side script (adapter or
+  PoC) reads `Action.fcurves`, which Blender 5.0 removed; F-curves are read through `anim_compat.py`. With the
+  production Blender installed (skipped otherwise): `tests/blender/anim_compat.py` (slotted actions, per slot; no
+  assets, seconds) and, with the MakeHuman assets, `test_version_compatibility`, `test_locomotion_drive_partial_walk`
+  and `test_parity_passes_restore` from `tests.py` (about 2 min), and `render_contract.py` on a 12-frame contract with
+  the walking researcher of the hybrid testbed's S02 (one frame, draft profile, about 1 min).
 
 ## Changelog
 
+- 0.8.1 — Blender 5.0 compatibility of the animation code: Blender 5.0 removed `Action.fcurves` (slotted actions keep
+  the F-curves in layers → strips → the channelbag of a slot), and `locomotion.animate` and the parity `neutral` pass
+  read it, so on the production Blender 5.0.1 every Cycles shot with a walking character and the `neutral` pass
+  failed with an AttributeError. They now read F-curves through `anim_compat.py` (`animation_fcurves`: the channelbag
+  of the slot assigned to the object; `Action.fcurves` on a legacy action before Blender 4.4). The production cache
+  key (the import closure of `render_contract.py`) changes, so cached Cycles shots render again; identity assets and
+  the scene-build cache keep their keys. `tests/cycles-blender5.test.ts`.
 - 0.8.0 + scene contract 1.5.0 — production role Blender 5.0.1 (re-baseline in
   [../BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md)); the identity source hash includes the production Blender
   version. Optional `cinematic.generated` in the contract: the builder appends a generated body's rig and body from

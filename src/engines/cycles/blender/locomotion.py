@@ -20,6 +20,7 @@ import random
 import bpy
 from mathutils import Matrix, Quaternion, Vector
 
+import anim_compat
 import pose
 
 
@@ -470,7 +471,7 @@ def animate(rig, path, gait, frames_fps=24, ground_z=0.0, prop_hand=None, n_fram
                 p.keyframe_insert('rotation_quaternion', frame=fr)
             log.append((t, v, a))
             prev_heading = heading
-    for fc in rig.animation_data.action.fcurves:
+    for fc in anim_compat.animation_fcurves(rig):
         for kp in fc.keyframe_points:
             kp.interpolation = 'LINEAR'
     metrics['drift_mm'] = metrics['drift'] * 1000
