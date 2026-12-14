@@ -10,6 +10,7 @@ import type { Timeline } from '../../core/timeline.js';
 import { sampleTrack } from '../../core/math.js';
 import { safeArea, mix as MIX } from '../../core/style.js';
 import { readLog } from '../../core/logger.js';
+import { outputTail } from '../../core/paths.js';
 import { parseRate, probe, run } from '../../lib/media/ffmpeg.js';
 import type { LayoutBox } from '../editing/index.js';
 import { type Cue, type PlacedLine, measureLoudness, PRODUCTION_TIERS } from '../audio/index.js';
@@ -77,7 +78,7 @@ export function sampleLuma(file: string, frames: number[]): Promise<Map<number, 
     p.stderr.on('data', (d) => (err += d));
     p.on('error', reject);
     p.on('close', (code) => {
-      if (code !== 0) return reject(new Error(`ffmpeg luma sampling failed: ${err.slice(-500)}`));
+      if (code !== 0) return reject(new Error(`ffmpeg luma sampling failed: ${outputTail(err, 500)}`));
       const buf = Buffer.concat(chunks);
       const out = new Map<number, Uint8Array>();
       for (let i = 0, o = 0; o + W * H <= buf.length && i < wanted.length; i++, o += W * H) out.set(wanted[i], new Uint8Array(buf.subarray(o, o + W * H)));

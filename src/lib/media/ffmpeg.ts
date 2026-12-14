@@ -1,6 +1,7 @@
 /** Thin, promise-based FFmpeg / FFprobe wrappers with stderr capture. */
 import { spawn } from 'node:child_process';
 import type { Writable } from 'node:stream';
+import { outputTail } from '../../core/paths.js';
 
 export interface RunResult {
   code: number;
@@ -21,7 +22,7 @@ export function run(cmd: string, args: string[], opts: { input?: Buffer | string
     p.on('error', reject);
     p.on('close', (code) => {
       const r: RunResult = { code: code ?? -1, stdout, stderr, ...(opts.binary ? { stdoutBuffer: Buffer.concat(chunks) } : {}) };
-      if (code !== 0 && !opts.allowFail) reject(new Error(`${cmd} exited ${code}\n${stderr.slice(-3000)}`));
+      if (code !== 0 && !opts.allowFail) reject(new Error(`${cmd} exited ${code}\n${outputTail(stderr, 3000)}`));
       else resolve(r);
     });
     if (opts.input !== undefined) p.stdin.end(opts.input);
@@ -42,7 +43,7 @@ export function ffmpegPipe(args: string[]): { stdin: Writable; done: Promise<Run
   const done = new Promise<RunResult>((resolve, reject) => {
     p.on('error', reject);
     p.on('close', (code) => {
-      if (code !== 0) reject(new Error(`ffmpeg exited ${code}\n${stderr.slice(-3000)}`));
+      if (code !== 0) reject(new Error(`ffmpeg exited ${code}\n${outputTail(stderr, 3000)}`));
       else resolve({ code: 0, stdout: '', stderr });
     });
   });

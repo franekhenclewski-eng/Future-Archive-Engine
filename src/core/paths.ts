@@ -54,9 +54,19 @@ export interface LocalPlaces {
   home?: string;
 }
 
-/** This checkout, its output directory and this user's home directory, as they are now. */
+/**
+ * This checkout, its output directory and this user's home directory, as they are now. No home directory when the
+ * system knows none: os.homedir() throws when HOME is unset and the user has no passwd entry, and a run must still
+ * record its result then.
+ */
 export function localPlaces(): LocalPlaces {
-  return { root: paths.root, output: paths.output, home: os.homedir() };
+  let home: string | undefined;
+  try {
+    home = os.homedir();
+  } catch {
+    home = undefined;
+  }
+  return { root: paths.root, output: paths.output, home };
 }
 
 /** Is `dir` the directory `parent` or inside it? */
@@ -107,6 +117,23 @@ export function withoutLocalPaths(text: string, places: LocalPlaces = localPlace
   for (const [d, a] of names) if (!as.has(d)) as.set(d, a);
   const re = new RegExp(`${BEFORE}(?:${names.map(([d]) => escapeRegExp(d)).join('|')})${AFTER}`, 'g');
   return text.replace(re, (d) => as.get(d) ?? d);
+}
+
+/**
+ * The end of a tool's output for an error message: at most `max` characters, starting after a separator (a line break,
+ * or what the lines were joined with), never inside a line. A path cut in two is not recognised by withoutLocalPaths,
+ * and its first part (a home directory's name, for one) would stay in a committed record. One line longer than `max`:
+ * from its next word; no word boundary at all: nothing.
+ */
+export function outputTail(text: string, max: number, sep = '\n'): string {
+  if (text.length <= max) return text;
+  const from = text.length - max;
+  const tail = text.slice(from);
+  if (from >= sep.length && text.startsWith(sep, from - sep.length)) return tail;
+  const at = tail.indexOf(sep);
+  if (at >= 0) return tail.slice(at + sep.length);
+  const word = tail.search(/\s/);
+  return word >= 0 ? tail.slice(word + 1) : '';
 }
 
 /**

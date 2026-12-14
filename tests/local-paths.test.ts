@@ -3,8 +3,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { localPlaces, paths, recordedPath, resolveRecordedPath, withoutLocalPaths, type LocalPlaces } from '../src/core/paths.js';
+import { describe, expect, it, vi } from 'vitest';
+import { localPlaces, outputTail, paths, recordedPath, resolveRecordedPath, withoutLocalPaths, type LocalPlaces } from '../src/core/paths.js';
+import { run } from '../src/lib/media/ffmpeg.js';
 
 // The home directory is the generic container user's: tests/repo-hygiene.test.ts refuses any other home path in git.
 /** a checkout outside the home directory, its output inside it */
@@ -87,6 +88,59 @@ describe('withoutLocalPaths', () => {
       `Loading font file '.${path.sep}${path.join('assets', 'fonts', 'Inter-Medium.otf')}'`,
     );
     expect(withoutLocalPaths(`error in ${paths.root}`)).not.toContain(paths.root);
+  });
+
+  it('works where the system knows no home directory (os.homedir() throws: HOME unset, a user with no passwd entry)', () => {
+    const homedir = vi.spyOn(os, 'homedir').mockImplementation(() => {
+      throw new Error('A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)');
+    });
+    try {
+      expect(localPlaces()).toEqual({ root: paths.root, output: paths.output, home: undefined });
+      expect(withoutLocalPaths(`open '${path.join(paths.root, 'x.ass')}'`)).toBe(`open '.${path.sep}x.ass'`);
+      expect(recordedPath(path.join(paths.root, 'output', 'x.mp4'))).toBe(path.join('output', 'x.mp4'));
+    } finally {
+      homedir.mockRestore();
+    }
+  });
+});
+
+describe('outputTail: the end of a tool output, never starting inside a line (a path cut in two is not recognised)', () => {
+  it('keeps text within the limit whole', () => {
+    expect(outputTail('a\nb', 3)).toBe('a\nb');
+    expect(outputTail('', 3)).toBe('');
+  });
+
+  it('starts at the first whole line of the tail', () => {
+    expect(outputTail("open '/srv/fae/a.otf'\nopen '/srv/fae/b.otf'\ndone", 30)).toBe("open '/srv/fae/b.otf'\ndone");
+    // the cut falls right after a line break: the tail is whole lines already
+    expect(outputTail('line one\nline two', 8)).toBe('line two');
+  });
+
+  it('with the separator the lines were joined with', () => {
+    expect(outputTail("Error: cannot read '/srv/fae/a.blend' | Traceback | exit", 20, ' | ')).toBe('Traceback | exit');
+  });
+
+  it('one line longer than the limit: from its next word; no word boundary at all: nothing', () => {
+    expect(outputTail("x '/srv/fae/a.otf' failed", 15)).toBe('failed');
+    expect(outputTail('/srv/fae/assets/fonts/a.otf', 10)).toBe('');
+  });
+
+  it('a long ffmpeg stderr: a path where the cut falls is dropped, the whole lines after it are written `.`', async () => {
+    const prefix = "[Parsed_subtitles_83 @ 0x555d276208c0] Loading font file '";
+    const font = `${prefix}${path.join(paths.root, 'assets', 'fonts', 'Inter-Medium.otf')}'\n`;
+    // ffmpeg's tail (3000 characters) would start 6 characters into the checkout path of the second line
+    const cut = prefix.length + 6;
+    const filler = `${'x'.repeat(3000 + cut - 2 * font.length - 1)}\n`;
+    const stderr = font + font + font + filler;
+    expect(stderr.length - 3000).toBe(font.length + cut);
+    const e = await run('sh', ['-c', 'cat >&2; exit 3'], { input: stderr }).then(
+      () => undefined,
+      (err: Error) => err,
+    );
+    expect(e?.message.startsWith('sh exited 3\n')).toBe(true);
+    const recorded = withoutLocalPaths(e!.message);
+    expect(recorded).not.toContain(paths.root.slice(6));
+    expect(recorded).toBe(`sh exited 3\n${prefix}.${path.sep}${path.join('assets', 'fonts', 'Inter-Medium.otf')}'\n${filler}`);
   });
 });
 
