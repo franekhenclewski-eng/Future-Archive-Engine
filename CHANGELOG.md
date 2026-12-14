@@ -520,6 +520,16 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   vertices) in 276 `.blend` files equal the old helper's. `head_export.py`'s docstring now says that importing it
   puts the character engine's folder on `sys.path`. Regression test: `dominant_labels_is_shared` in
   `tests/blender/face_corrections.py`.
+- Local speech models (security audit SC-01): Kokoro-82M and Whisper base.en are pinned like `config/resources.json`,
+  to one Hugging Face commit each (`1939ad2a8e41…`, `51eefc0af78b…`) and a size and SHA-256 per file
+  (`src/integrations/models/models.ts`). `models fetch` downloads each file itself from
+  `https://huggingface.co/<repo>/resolve/<commit>/<file>`, hashes it on the way into a temporary file and renames it
+  into place only when it matches (a mismatch deletes it and fails); a cached file that no longer matches is deleted
+  and fetched again. transformers.js is never allowed to download (it read the mutable `main` branch, and kokoro-js
+  cannot pass a revision). Whisper now lists all seven files it reads (four before); `modelCached` needs every file at
+  its pinned size, and the new `models verify` re-hashes the cache. `FAE_OFFLINE=1` behaves as before. Same files as
+  before (all eleven hashes equal a cache from the earlier unpinned download), so no model or output change. Models
+  integration 1.1.0, contract 1.1.0 (additive); docs/engines/models.md. Regression test: `tests/models-pinning.test.ts`.
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 
