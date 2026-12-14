@@ -16,7 +16,8 @@ container (1.4.1, round Q2), the hood's wall below the head without steps betwee
 with the opt-in face profiles, e2e-01's red band nasal of the iris and the lash specks. Open: L0 child motion during
 the hood-up transition, the afro children after hood-up (cause not traced), long-hair tips after a head stop with the
 default parameters, the hood jolt at 400 guides, a braid in the hoods and the CLI's e2e-01 still hood not at rest, the
-no-item jolt's 2.832 % segment error since hair dynamics 1.5.0 (found in the final review, within the test's 3 %
+no-item jolt's 2.832 % segment error with the current defaults (from `bendingInBody: 'skip'`, a default since hair
+dynamics 1.5.0; found in the final review, within the test's 3 %
 bound), the afro L3 shape and card look, the side-view recess nasal of the iris (shallower, not closed), the lookUp
 lash-root line. Register: [CARRYOVER.md](CARRYOVER.md).
 

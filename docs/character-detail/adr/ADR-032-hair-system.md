@@ -127,7 +127,8 @@ amendment (rounds G, K, K2, M).
   friction law; every result carries `APPROXIMATION_LABEL`.
 - **Measured (1.3.0 defaults).** Worst single guide segment error: ≤ 1e-9 in the walk, run, head turn, jolt and wind
   tests (1.2.0: 15 % in the walk, long hair); after a one-frame jolt of 60° and 10 cm, 0.11 % at 100 guides with no
-  item (1.2.0: 177 %; *corrected in the final review:* 2.832 % with the defaults since 1.5.0, see the final-review
+  item (1.2.0: 177 %; *corrected in the final review:* 2.832 % with the defaults at cbfff51, from `bendingInBody: 'skip'` (a default since 1.5.0; round R/R2's 'push'
+  default gave 2.409 %), see the final-review
   amendment below), 2.95 % at 400 guides with no item and 59 % on one frame in a hood at 400 guides (the wall
   friction; friction 0 gives 9.6 %; round C3 verification); 0.04 % while a helmet goes onto an afro; 0.1 % for short
   hair wedged between hood, head and neck at 400 guides. With a still head, every case of {no item, helmet, hood} ×
@@ -276,8 +277,8 @@ cbfff51 are listed in the final-review bullet at the end of this amendment.
   guides" in "Measured (1.3.0 defaults)" is test-backed at 100 guides (the 36 cases, bound 0.01 mm a frame from frame
   1) and at 400 guides only for the afro in the hood from the cranium at pitch 15°, 30° and roll 30°; a braid in the
   body-aware hood at 400 guides does not come to rest (round T: up to 968.3 µm a frame pitched −10°, 896.9 µm rolled
-  30°). The 1.3.0 amendment's "No animated hair render" was overtaken by three eight-frame 320 px hood-up sequences of
-  e2e-01 long hair (rounds G, M and S; the round S one rendered on 7ebce4a, not re-rendered with round T's defaults);
+  30°). The 1.3.0 amendment's "No animated hair render" was overtaken by four eight-frame 320 px hood-up sequences of
+  e2e-01 long hair on three sheets (rounds G, M and S; the round S sheet before/after, rendered on 7ebce4a, not re-rendered with round T's defaults);
   everything else is static, and animated stability is not visually accepted. *Reproducibility:* the measurements of
   rounds R, R2 and T, and the deformation session measurements of the H1 work (H1 steps, C10 mirror, bit identity) in
   [TEMPORAL.md](../../deformation/TEMPORAL.md) (for example `c10pairs.mts`, `bitident.mts`, `cost.mts`,

@@ -96,7 +96,7 @@ real-time claim. *Corrected in the final review:* the current version at cbfff51
 defaults `frictionDepth: 'normal'` and `gravityInBody: 'full'` (round T), on collision 1.5.0, groom 1.4.0 and
 representations 1.5.0; the times above are 1.2.0 and 1.3.0 measurements and were not re-measured for 1.4.0–1.7.0. The
 test's own 400-guide walk (`HAIR-MEASURE` line `performance` of `tests/character-detail-dynamics.test.ts`, bob,
-12 points, 2 substeps, one interleaved pass) printed 8.7–9.1 ms per frame in three runs at cbfff51 on the 4-vCPU
+12 points, 2 substeps, one interleaved pass) printed 7.7–9.1 ms per frame in five runs at cbfff51 on the 4-vCPU
 session machine (load average below 1), with 8 checkpoints of 230 400 bytes each; test runs, not a benchmark.
 
 **Determinism.** The same spec gives bit-identical guides and children; frame evaluation on the checkpointed

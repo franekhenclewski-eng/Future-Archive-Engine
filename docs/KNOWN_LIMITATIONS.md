@@ -290,8 +290,9 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   defaults (long, braid and ponytail pitched down; the ponytail at −20° 57 %), and similar with round T's candidates B
   and C (8 cases each, up to 49 %); not traced. A contact model is not attempted. The CLI's surface hood rests on the
   body, its `--hood ellipsoid` proxy does not.
-- **Few animated hair renders.** The dynamics were measured, not watched, except for three hood-up sequences of
-  eight frames at 320 px (the same e2e-01 long-hair scenario, rendered once in each of rounds G, M and S:
+- **Few animated hair renders.** The dynamics were measured, not watched, except for four hood-up sequences of
+  eight frames at 320 px on three sheets (the same e2e-01 long-hair scenario, rounds G, M and S; the round S sheet has a
+  before row on collision 1.4.1 and an after row on 1.5.0:
   `docs/character-detail/hair-roundG-hood-sequence.jpg`, `docs/character-detail/hair-roundM-hood-sequence.jpg`,
   `docs/character-detail/hair-roundS-hood-sequence.jpg`, the last rendered on 7ebce4a and not re-rendered with round
   T's defaults); everything else is static renders, and animated stability is not visually accepted.

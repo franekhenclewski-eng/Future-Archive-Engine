@@ -45,7 +45,7 @@ docs/character-system/PRODUCTION_APPEARANCE.md.
 
 **Face corrections and the `large-diameter` grasp (Part V, opt-in, validation only).** An appearance spec may name a
 face correction profile, `"corrections": "face-eye-oral@1.1.0"` (or `@1.2.0`, `@1.3.0`, `@1.4.0`; each later one is the
-earlier plus one change; `@1.0.0` is refused): eyeball size, lid follow, lid lining, bite, tongue, mouth pocket, the
+earlier; `@1.0.0` is refused): eyeball size, lid follow, lid lining, bite, tongue, mouth pocket, the
 hair's jaw weights, the brown iris and lash colour (`FACE_CORRECTION_PROFILES` in
 `src/engines/character/system/appearance.ts`). Use it in validation builds (`dress`, the e2e runs); a film's cast
 appearance stays refused as above, always for ARCHIVE 001–003. Without the field nothing changes; with it the

@@ -34,7 +34,8 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   *Corrected in the final review:* the settled-start claim is test-backed at 100 guides (the 36 cases, bound 0.01 mm a
   frame from frame 1); at 400 guides the test covers only the afro in the hood at pitch 15°, 30° and roll 30°, and
   other 400-guide cases do not all come to rest (docs/character-detail/CARRYOVER.md). The 0.11 % jolt figure is
-  1.3.0's; with the defaults since hair dynamics 1.5.0 the same jolt gives 2.832 % (the "Final review" bullet below).
+  1.3.0's; with the defaults at cbfff51 (`bendingInBody: 'skip'`, a default since hair dynamics 1.5.0) the same jolt gives
+  2.832 % (round R/R2's `frictionDepth: 'push'` default gave 2.409 %; the "Final review" bullet below).
 - Hair geometry and validation pipeline (Part V round C1): commands `npm run detail -- hair-body | hair-export |
   hair-plan | hair-colour | hair-sequence` (`src/cli/detail-hair.ts`, each writing command needs a run mode),
   `blender/body_export.py` 1.0.0 and `hair/torso.ts` (torso collider), `hair/measures.ts`, `hair/pipeline.ts`;
@@ -348,13 +349,13 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   default `bendingInBody: 'skip'` ('pull' or `HAIR_DYNAMICS_1_3_BEHAVIOUR`: 0.109 %); neither the bound nor the
   default was changed (docs/KNOWN_LIMITATIONS.md, ADR-032 final-review amendment). Corrected: status and version
   headers name cbfff51 and the current module versions (docs/character-detail/README.md, CARRYOVER.md,
-  PERFORMANCE.md, whose hair timings are 5db5f42's and were not re-measured); the three eight-frame hood-up sequences
+  PERFORMANCE.md, whose hair timings are 5db5f42's and were not re-measured); the four eight-frame hood-up sequences on three sheets
   (rounds G, M, S) are named where the docs said no animated hair render was made, and animated stability stays
   visually unaccepted; the settled start at 400 guides is test-backed only for the afro in the hood at three tilts;
   the round M afro-children claim is open (cause untraced); the head and face ranges are re-counted on all three e2e
   exports; `skin-contact` 4.1.0 was committed in round F; the continuity wording of the default deformation stack
   follows docs/deformation/TEMPORAL.md §9.1 (continuous at the probed resolution with a gain up to about 35×,
-  `tension-relax` 2.0.0's µm jump, H1 FAIL); the character-detail rollback lists every dependent; the run-mode comment
+  `tension-relax` 2.0.0's µm jump, H1 FAIL); the character-detail rollback lists the dependents (including the Blender face-corrections test, added after the review's verifier noted it); the run-mode comment
   of `src/engines/character-detail/modes.ts`; docs/engines/motion.md gains a changelog; the CI-skipped tests are
   listed (docs/character-detail/README.md); the fixture READMEs carry an exporter 1.3.0 waiver; the
   character-animation skill describes the opt-in `corrections` and the `large-diameter` grasp; rounds R, R2 and T and
