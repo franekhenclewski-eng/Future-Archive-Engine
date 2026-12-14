@@ -21,7 +21,7 @@ separately from the technical status.
 ```bash
 npm run check                                   # typecheck + format + all tests
 npx vitest run tests/architecture.test.ts       # boundaries, entry points, cycles
-npm run deps:report -- --check                  # licences + docs/DEPENDENCIES.md up to date
+npm run deps:report -- --check                  # licences, lockfile sources/integrity/install scripts, docs/DEPENDENCIES.md up to date
 npm run fae -- validate <id>                    # spec, story critique, series voice
 npx tsx src/cli/lookdev.ts <id> preview S05:1.8 # look-dev stills
 npm run fae -- produce <id> --quality draft     # whole film, fast (unapproved scripts allowed, labelled)
