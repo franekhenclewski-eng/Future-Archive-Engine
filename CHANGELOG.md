@@ -382,15 +382,21 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
 - Second round of review fixes of PR #1 (four findings of an automated review at 431be15; two others did not reproduce:
   `containerRadius` and `tris_of` are defined, as a hoisted function and at module level). No production render,
   default or engine version changes. Garment QC (G03) takes the deepest contact with a fold instead of spreading the
-  diagnostics into `Math.max`, which threw `RangeError` from about 200,000 entries. The exchange check's `nearestMap`
+  diagnostics into `Math.max`, which threw `RangeError` for a large solve (from about 125,000 entries on Node 22 here;
+  the limit depends on the stack). The exchange check's `nearestMap`
   stops widening its search only when the best candidate lies within the searched cube's radius (it stopped at the
   first ring holding any candidate and could miss a nearer one in the next); where the first candidate is within 1 cm
   it returns what it returned before, so the recorded geometry figures (≤ 0.009 mm) stand. `vertexRotations` gives the
   identity to a vertex whose weights sum to at most 1e-4, which `skinDualQuaternion` leaves at its bind position (it
-  rotated that vertex's corrective offsets by the normalised tiny weights). The appearance runner reuses a dressed
-  result only when the asset files it was built from are unchanged: `assets.key` beside `appearance.json` holds a key
-  of every validated file's sha256 and the eye texture (the request hash names paths only, so a file replaced at the
-  same path was reused); a result written before this change has no key and is built once more. Regression tests:
+  rotated that vertex's corrective offsets by the normalised tiny weights; no generated body in the 16 local rig
+  exports has such a vertex, the smallest weight sum is 0.954). The appearance runner reuses a dressed result only when the asset
+  files it was built from are unchanged: `assets.key` beside `appearance.json` holds a key of the sha256 of every file
+  the validation hashed (worn items, their meshes, materials and textures, the skin), of the five head proxies the
+  script always builds (eyes, eyebrows, eyelashes, teeth, tongue: fitting, mesh and texture;
+  `APPEARANCE_HEAD_PROXIES`, checked against `body_gen.py` `PROXIES` by a test) and of the eye texture in use (brown
+  when the spec names none). The request hash names paths only, so a file replaced at the same path was reused. The
+  body is the request's geometry hash. A result written before this change has no key and is built once more; the
+  reuse-or-rebuild step (`reuseOrBuildAppearance`) writes the key only after a successful build. Regression tests:
   `tests/appearance-cache.test.ts` and new cases in `tests/physics-garment.test.ts`, `tests/exchange.test.ts`,
   `tests/deformation-engine.test.ts`.
 
