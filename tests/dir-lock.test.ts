@@ -390,7 +390,8 @@ describe('directory lock', () => {
       const closes = { n: 0 };
       vi.spyOn(fs, 'closeSync').mockImplementation((fd: number) => {
         closeSync(fd);
-        if (!lockFds.has(fd)) return;
+        // a closed descriptor's number may be reused for another file
+        if (!lockFds.delete(fd)) return;
         closes.n++;
         throw Object.assign(new Error('input/output error'), { code: 'EIO' });
       });

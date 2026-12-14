@@ -121,17 +121,28 @@ describe('character-detail boundaries', () => {
         .map((f) => path.basename(f, '.py')),
     );
     const dir = path.join(ROOT, 'blender');
-    // import statements, and modules loaded at run time by a literal name
+    // import statements (at the start of a line, or after a `;` or a block header's `:` on it; a backslash continues
+    // the list on the next line), and modules loaded at run time by a literal name
     const imported = (src: string) =>
       [
-        ...[...src.matchAll(/^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+([\w., \t]+))/gm)].flatMap((m) => (m[1] ? [m[1]] : m[2]!.split(',').map((x) => x.trim().split(/\s+/)[0]!))),
+        ...[...src.matchAll(/(?:^|[;:])[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+((?:[\w., \t]|\\\r?\n)+))/gm)].flatMap((m) =>
+          m[1]
+            ? [m[1]]
+            : m[2]!
+                .replace(/\\\r?\n/g, ' ')
+                .split(',')
+                .map((x) => x.trim().split(/\s+/)[0]!),
+        ),
         ...[...src.matchAll(/\b(?:import_module|__import__|run_module)\(\s*['"]([\w.]+)['"]/g)].map((m) => m[1]!),
       ].map((n) => n.split('.')[0]!);
-    // loading this scan cannot follow: by a name it cannot read, or from a file path
+    // loading this scan cannot follow: by a name it cannot read, from a file path, or relative to a package
     const opaque = (src: string) =>
-      [...src.matchAll(/\b(?:(?:import_module|__import__|run_module)\((?!\s*['"][\w.]+['"])|(?:run_path|spec_from_file_location|SourceFileLoader|exec)\()/g)].map((m) => m[0]);
+      [...src.matchAll(/\b(?:(?:import_module|__import__|run_module)\((?!\s*['"][\w.]+['"])|(?:run_path|spec_from_file_location|SourceFileLoader|exec)\()|(?:^|[;:])[ \t]*from[ \t]+\./gm)].map((m) =>
+        m[0].trim(),
+      );
     expect(imported(`importlib.import_module('mh')\nm = __import__("appearance_gen.x")\nrunpy.run_module('mh')`)).toEqual(['mh', 'appearance_gen', 'mh']);
-    expect(opaque(`importlib.import_module(name)\nrunpy.run_path(p)\nimportlib.util.spec_from_file_location('m', p)\nexec(code)`)).toHaveLength(4);
+    expect(imported(`x = 1; import appearance_gen\ntry: import mh\nimport os, \\\n    mh\nfrom mh.sub import y`)).toEqual(['appearance_gen', 'mh', 'os', 'mh', 'mh']);
+    expect(opaque(`importlib.import_module(name)\nrunpy.run_path(p)\nimportlib.util.spec_from_file_location('m', p)\nexec(code)\nfrom .mh import x`)).toHaveLength(5);
     expect(opaque(`importlib.import_module('mh')`)).toEqual([]);
     const scripts = fs
       .readdirSync(dir)

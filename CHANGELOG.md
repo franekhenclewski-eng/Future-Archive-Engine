@@ -464,8 +464,9 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   (the copy is swept once this process has ended). Regression tests: two new cases in `tests/dir-lock.test.ts`.
 - `tests/character-detail-boundary.test.ts`: the Blender-script guard also sees modules loaded at run time by name
   (`importlib.import_module`, `__import__`, `runpy.run_module`), refuses loading it cannot follow (a name in a
-  variable, a file path, `exec`), and checks that `vertex_labels.py` itself imports nothing; the scanner is checked
-  on sample lines.
+  variable, a file path, `exec`, a relative import), and checks that `vertex_labels.py` itself imports nothing; it
+  also sees an import statement after a `;` or a block header's `:` on the same line and an import list continued
+  with a backslash. The scanner is checked on sample lines.
 - `dominant_labels` (PR review): a vertex-group membership of weight 0 no longer labels a vertex (a vertex whose every
   membership has weight 0 gets '', as one in no group), so neither the head export's skin subset nor the mouth
   pocket's lip test counts a group that moves nothing; both copies it replaced labelled it. No output changes: the
