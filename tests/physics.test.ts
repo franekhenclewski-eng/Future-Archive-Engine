@@ -48,6 +48,38 @@ describe('physics contracts', () => {
     expect(bad(world({ solver: { contactHz: 200 } }))).toThrow(/above half the step rate/);
   });
 
+  it('rejects a triangle mesh whose indices name no vertex (review of PR #1: Rapier read them as Uint32)', () => {
+    const mesh = (indices: number[][]) =>
+      world({
+        bodies: [
+          box('a', 1),
+          {
+            id: 'floor',
+            motion: 'fixed',
+            position: [0, 0, 0],
+            colliders: [
+              {
+                shape: {
+                  type: 'trimesh',
+                  vertices: [
+                    [0, 0, 0],
+                    [1, 0, 0],
+                    [0, 0, 1],
+                  ],
+                  indices,
+                },
+                material: 'steel',
+              },
+            ],
+          },
+        ],
+      });
+    expect(parseWorld(mesh([[0, 1, 2]])).bodies[1].colliders[0].shape.type).toBe('trimesh');
+    expect(() => parseWorld(mesh([[0, 1, 5]]))).toThrow(/indexes vertex 5 of 3/);
+    expect(() => parseWorld(mesh([[0, 1, 3]]))).toThrow(/indexes vertex 3 of 3/);
+    expect(() => parseWorld(mesh([[0, -1, 2]]))).toThrow();
+  });
+
   it('motors default to the acceleration model and accept force-based gains', () => {
     const s = parseWorld(
       world({

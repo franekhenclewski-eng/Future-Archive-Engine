@@ -81,6 +81,9 @@ clip id (logged as a browser error for that shot).
 - 2.1.0 — hair: the nape band was oriented by the wrong φ origin and wrapped across the cheeks (the jagged dark
   patch at the temples); it is now centred on the back of the head. Hair caps are finely tessellated. Brows are
   thin rounded strokes instead of boxes. Every shot with a bare-headed character renders differently.
+- Review fixes of PR #1 (no version, request hash or render change): `appearanceRequest` gives each request its own
+  copy of `SOCKETS` (a caller that edited `request.sockets` changed the module's table and every later request); the
+  glTF reader refuses a URI with a malformed percent-escape (e.g. `%ZZ`) with a finding instead of throwing `URIError`.
 
 ## Versioning and rollback
 

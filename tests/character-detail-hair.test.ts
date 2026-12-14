@@ -657,9 +657,10 @@ describe('representations', () => {
       for (let k = 1; k < g.strands.points; k++) {
         const i = s * g.strands.points + k;
         const rel: V3 = [P[3 * i] - HEAD.center[0], P[3 * i + 1] - HEAD.center[1], P[3 * i + 2] - HEAD.center[2]];
-        // below the ear top, behind the head centre, where the head surface has a radius
+        // below the ear top, behind the head centre, where the head surface has data ('cut': collision 1.5.1 fades the
+        // radius to 0 beyond the data, where a height above it is not a height above the head)
         if (P[3 * i + 2] > lm.ear.topZ || P[3 * i + 1] < 0) continue;
-        const r = radialRadius(HEAD, rel);
+        const r = radialRadius(HEAD, rel, 'cut');
         if (r > 0) h.push(Math.hypot(...rel) - r);
       }
     h.sort((a, b) => a - b);

@@ -362,6 +362,19 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   the H1 session measurements are stated to rest on uncommitted session scripts. `tests/character-detail-boundary.test.ts`
   now also checks the reverse direction (nothing under `src/engines/render` or `src/engines/cycles` reaches the
   engine through relative imports) and parses side-effect imports.
+- Review fixes of PR #1 (six findings of an automated review at fc37a47; validation engines only, no production
+  render, default or fingerprint changes). Physics: `loadRapier()` no longer caches a rejected load (a later call
+  retries); a `trimesh` index must be nonnegative and below `vertices.length` (it reached Rapier as an unsigned 32-bit
+  number). Character: `appearanceRequest` copies `SOCKETS` per request (request hashes unchanged); the glTF reader
+  refuses a malformed percent-escaped URI with a finding instead of throwing. Character detail: collision 1.5.1 —
+  `radialRadius` is continuous at the edge of a radial solid's data (unchanged where 1.5.0 had a surface, fading to 0
+  over the rest of the edge cell where 1.5.0 jumped to 0; containers keep the 1.5.0 edge and are bit-identical), and
+  `radialSurfaceFromMesh` culls triangles exactly (1.5.0 skipped hit triangles whose centroid was over 36.9° off the
+  ray); groom 1.4.1 carries the collision change into the groom key (no code change; e2e-01 long and short strands
+  differ). The braid test now measures the height above the head where the head surface has data (`'cut'`), as it did
+  on 1.5.0, where the faded radius beyond the data would count as head; its bound (8 mm) is unchanged and the braid is
+  bit-identical. Regression tests: `tests/physics-rapier-load.test.ts`, `tests/character-detail-hair-collision-edges.test.ts`,
+  and new cases in `tests/physics.test.ts`, `tests/appearance.test.ts`, `tests/gltf-import.test.ts`.
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 

@@ -46,6 +46,18 @@ describe('appearance catalog and request', () => {
     expect(r.pokeTolerance).toBe(APPEARANCE_TOLERANCE.pokeTolerance);
   });
 
+  it('each request has its own copy of the sockets: changing one changes neither SOCKETS nor the next request (review of PR #1)', () => {
+    const before = structuredClone(SOCKETS);
+    const a = appearanceRequest(SPEC, BODY);
+    expect(a.sockets).not.toBe(SOCKETS);
+    a.sockets[0].direction[0] = 42;
+    a.sockets[0].at = 0.99;
+    expect(SOCKETS).toEqual(before);
+    const b = appearanceRequest(SPEC, BODY);
+    expect(b.sockets).toEqual(before);
+    expect(b.requestHash).toBe(a.requestHash);
+  });
+
   it('the chest badge and the back pack sit on the chest and the upper back, not at elbow height (Part IV fix)', () => {
     // MakeHuman default rig: spine05 lowest … spine01 highest. Part III used the middle of spine03 (1.12 m on e2e-01).
     const at = (id: string) => SOCKETS.find((s) => s.id === id)!;

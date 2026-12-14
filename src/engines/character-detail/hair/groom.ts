@@ -29,7 +29,12 @@ import { digest } from '../timeline.js';
 import { projectInPlace, radialRadius, radialSurfaceKey, touches, type HairCollider, type RadialSurface } from './collision.js';
 import type { ScalpMesh } from './scalp.js';
 
-export const GROOM_VERSION = '1.4.0';
+/**
+ * 1.4.1: no change in this module. The strands of a style that reaches past the edge of the head surface's data change
+ * through collision 1.5.1 (radialRadius fades to 0 there instead of ending: e2e-01 long and short differ, braid, afro and
+ * ponytail are bit-identical), and groomKey does not read the collision version, so the groom version carries it.
+ */
+export const GROOM_VERSION = '1.4.1';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Spec

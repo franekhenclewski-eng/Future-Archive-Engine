@@ -67,8 +67,13 @@ import type { Collider, RigidFrame, V3 } from '../contracts.js';
  * a 3 × 3 mean, never less than a point's own need) instead of lifting single grid points. Every other container (the ellipsoid
  * hoodContainer, the helmet, the head surface, the solids) and every projection onto a given container are
  * bit-identical to 1.4.1.
+ * 1.5.1 (review of PR #1): (1) radialRadius is continuous at the edge of a radial solid's data: where 1.5.0 had a
+ * surface its radius is unchanged, and beyond it, where 1.5.0 jumped to 0 (no surface), it fades to 0 over the rest of
+ * the edge cell; containers keep the 1.5.0 edge ('cut') and are bit-identical to 1.5.0. (2) radialSurfaceFromMesh culls
+ * a triangle only where the ray cannot hit it (1.5.0 skipped hit triangles whose centroid was more than 36.9° off the
+ * ray); on meshes without such triangles its surfaces are 1.5.0's.
  */
-export const COLLISION_VERSION = '1.5.0';
+export const COLLISION_VERSION = '1.5.1';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Small vector helpers (local, so the module has no renderer or engine dependency)
@@ -245,7 +250,7 @@ export function containerHolds(c: ContainerCollider | EquipmentContainer, p: Arr
   const surface = (c as EquipmentContainer).surface;
   if (surface) {
     const d = sub(p, c.center);
-    const R = radialRadius(surface, d);
+    const R = radialRadius(surface, d, 'cut');
     return !(R > 0) || len(d) - R <= tolerance;
   }
   const rho = ellipsoidRho(c, p);
@@ -286,7 +291,7 @@ export function penetration(c: HairCollider, p: ArrayLike<number>): number {
       const surface = (c as EquipmentContainer).surface;
       if (surface) {
         const d = sub(p, c.center);
-        const R = radialRadius(surface, d);
+        const R = radialRadius(surface, d, 'cut');
         return R > 0 ? Math.max(0, len(d) - R) : 0;
       }
       const rho = ellipsoidRho(c, p);
@@ -390,7 +395,7 @@ export function projectInPlace(P: { [k: number]: number; length: number }, i: nu
       const e = c as EquipmentContainer;
       if (e.surface) {
         const r = Math.hypot(dx, dy, dz);
-        const R = radialRadius(e.surface, [dx, dy, dz]);
+        const R = radialRadius(e.surface, [dx, dy, dz], 'cut');
         if (!(R > 0) || r <= R - margin) return false;
         const k = Math.max(0, R - margin) / r;
         P[o] = c.center[0] + dx * k;
@@ -595,9 +600,10 @@ function levelWallPoint(c: EquipmentContainer, q: V3, margin: number): V3 {
  * ellipsoid, also for a container; a radial container takes the normal of its radial surface), and for a radial surface the cross product of two central differences of the
  * surface 1 mrad either side of the point's direction (the surface is bilinear on its grid). The projections are radial
  * for ellipsoids and radial surfaces, so this is not the direction projectInPlace moved the point. Null where it is not
- * defined (a point at the centre or on a capsule's axis, a radial direction without surface).
+ * defined (a point at the centre or on a capsule's axis, a radial direction without surface). `edge` is radialRadius's
+ * (a radial container's surface is read with 'cut', as its projection reads it).
  */
-export function surfaceNormal(c: HairCollider, p: ArrayLike<number>): V3 | null {
+export function surfaceNormal(c: HairCollider, p: ArrayLike<number>, edge: 'fade' | 'cut' = 'fade'): V3 | null {
   let v: V3;
   switch (c.kind) {
     case 'sphere':
@@ -609,7 +615,7 @@ export function surfaceNormal(c: HairCollider, p: ArrayLike<number>): V3 | null 
     case 'container':
       // a radial container (1.1.0): the normal of its surface; its radii are only the inscribed sphere, whose gradient is
       // the ray from the centre (off by up to tens of degrees where the hood's surface slopes)
-      if ((c as EquipmentContainer).surface) return surfaceNormal((c as EquipmentContainer).surface!, p);
+      if ((c as EquipmentContainer).surface) return surfaceNormal((c as EquipmentContainer).surface!, p, 'cut');
       v = [(p[0] - c.center[0]) / c.radii[0] ** 2, (p[1] - c.center[1]) / c.radii[1] ** 2, (p[2] - c.center[2]) / c.radii[2] ** 2];
       break;
     case 'ellipsoid':
@@ -628,7 +634,7 @@ export function surfaceNormal(c: HairCollider, p: ArrayLike<number>): V3 | null 
       // the surface point in direction u + k t (radialRadius takes any length)
       const at = (t: V3, k: number): V3 | null => {
         const dd = add(u, mul(t, k));
-        const R = radialRadius(c, dd);
+        const R = radialRadius(c, dd, edge);
         return R > 0 ? mul(dd, R / len(dd)) : null;
       };
       const a1 = at(t1, eps),
@@ -684,8 +690,16 @@ export function colliderKey(c: HairCollider): Record<string, unknown> {
   return c as unknown as Record<string, unknown>;
 }
 
-/** Radius of a radial surface in a direction (any length; 0 where the surface has no data). */
-export function radialRadius(s: RadialSurface, d: ArrayLike<number>): number {
+/**
+ * Radius of a radial surface in a direction (any length; 0 where the surface has no data). 1.5.1: continuous at the edge
+ * of the data. Where the grid points with data carry more than a quarter of the bilinear weight the radius is 1.5.0's
+ * (their weighted mean); with less it fades linearly to 0 as that weight goes to 0 (the far side of the edge cell).
+ * 1.5.0 returned 0 there, so the radius jumped from 0 to the full radius of the corners with data, and a solid threw a
+ * point that crossed that line out along the ray at once (up to 102 mm across one cell at the lower edge of the e2e head
+ * surface, dynamics.ts). `edge: 'cut'` keeps the 1.5.0 edge: a container's wall must not fade towards its centre (that
+ * would pull the hair in), so the containers use it.
+ */
+export function radialRadius(s: RadialSurface, d: ArrayLike<number>, edge: 'fade' | 'cut' = 'fade'): number {
   const r = Math.hypot(d[0], d[1], d[2]);
   if (r < 1e-15) return 0;
   const el = Math.asin(Math.max(-1, Math.min(1, d[2] / r)));
@@ -711,7 +725,8 @@ export function radialRadius(s: RadialSurface, d: ArrayLike<number>): number {
       w += wt;
     }
   }
-  return w > 0.25 ? acc / w : 0;
+  if (w > 0.25) return acc / w;
+  return edge === 'cut' || !(w > 0) ? 0 : (acc / w) * (w / 0.25);
 }
 
 /** Ray from o along unit d against triangle (a, b, c): distance, or −1 (Möller–Trumbore, both faces). */
@@ -748,14 +763,32 @@ export function radialSurfaceFromMesh(
   const elMin = ((opts.elMinDeg ?? -60) * Math.PI) / 180,
     elMax = Math.PI / 2;
   const radius = new Float64Array(nu * nv);
-  // bucket triangles by the direction of their centroid (coarse culling)
+  // culling (1.5.1: exact): a ray from the centre can hit a triangle only inside the narrowest cone round its centroid's
+  // direction that holds its three corners' directions (a cone under 90° is convex, so it holds the whole triangle).
+  // Triangles whose cone is 90° or wider, or that touch the centre, are never culled. 1.5.0 skipped every triangle whose
+  // centroid was more than 36.9° (cos 0.8) off the ray, also large triangles the ray hits.
   const nt = tris.length / 3;
   const dirs: V3[] = [];
+  const cone = new Float64Array(nt);
   for (let t = 0; t < nt; t++) {
     const c = [0, 1, 2].map((k) => [P[3 * tris[3 * t + k]], P[3 * tris[3 * t + k] + 1], P[3 * tris[3 * t + k] + 2]]);
     const m: V3 = [(c[0][0] + c[1][0] + c[2][0]) / 3 - center[0], (c[0][1] + c[1][1] + c[2][1]) / 3 - center[1], (c[0][2] + c[1][2] + c[2][2]) / 3 - center[2]];
-    const l = len(m) || 1;
-    dirs.push([m[0] / l, m[1] / l, m[2] / l]);
+    const l = len(m);
+    if (!(l > 1e-12)) {
+      dirs.push([0, 0, 0]);
+      cone[t] = -1;
+      continue;
+    }
+    const u: V3 = [m[0] / l, m[1] / l, m[2] / l];
+    let cmin = 1;
+    for (const v of c) {
+      const r = sub(v, center);
+      const lv = len(r);
+      cmin = lv > 1e-12 ? Math.min(cmin, dot(u, r) / lv) : -1;
+      if (cmin <= 0) break;
+    }
+    dirs.push(u);
+    cone[t] = cmin;
   }
   for (let iv = 0; iv < nv; iv++) {
     const el = elMin + (iv / (nv - 1)) * (elMax - elMin);
@@ -764,7 +797,7 @@ export function radialSurfaceFromMesh(
       const d: V3 = [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
       let best = 0;
       for (let t = 0; t < nt; t++) {
-        if (dot(dirs[t], d) < 0.8) continue;
+        if (cone[t] > 0 && dot(dirs[t], d) < cone[t] - 1e-9) continue;
         const h = rayTriangle(center, d, P, tris[3 * t], tris[3 * t + 1], tris[3 * t + 2]);
         if (h > best) best = h;
       }
@@ -1142,7 +1175,7 @@ export function hoodContainerFromSurface(
       const p: V3 = [P[i], P[i + 1], P[i + 2]];
       if (!constrainedByContainer(hood, p)) continue;
       const d = sub(p, hood.center);
-      const Rh = radialRadius(surface, d);
+      const Rh = radialRadius(surface, d, 'cut');
       if (!(Rh > 0)) continue;
       const short = g - (Rh - len(d));
       if (!(short > 0)) continue;
@@ -1162,7 +1195,7 @@ export function hoodContainerFromSurface(
       for (let j = 0; j <= steps; j++) {
         const el = elMin + (j / steps) * (head.elMax - elMin);
         const d: V3 = [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
-        const r = radialRadius(surface, d);
+        const r = radialRadius(surface, d, 'cut');
         if (!(r > 0)) continue;
         const p = add(hood.center, mul(d, r));
         if (p[2] <= top || p[2] < hood.openBelowZ || !constrainedByContainer(hood, p)) continue;
@@ -1264,7 +1297,7 @@ function radialCorners(s: RadialSurface, d: ArrayLike<number>): Array<[number, n
 /** Radius of a container's surface in a direction from its centre (radial surface or ellipsoid; 0 = no surface). */
 export function containerRadius(c: ContainerCollider | EquipmentContainer, d: ArrayLike<number>): number {
   const s = (c as EquipmentContainer).surface;
-  if (s) return radialRadius(s, d);
+  if (s) return radialRadius(s, d, 'cut');
   const l = len(d);
   if (l < 1e-15) return 0;
   return 1 / Math.hypot(d[0] / l / c.radii[0], d[1] / l / c.radii[1], d[2] / l / c.radii[2]);

@@ -132,7 +132,14 @@ export function parseGlb(file: string, bytes: Uint8Array): { json?: string; bin?
 
 function uriKind(uri: string): 'data' | 'file' | 'refused' {
   if (/^data:[a-z/+.-]+;base64,/i.test(uri)) return 'data';
-  return isPlainFileName(decodeURIComponent(uri)) ? 'file' : 'refused';
+  let name: string;
+  try {
+    name = decodeURIComponent(uri);
+  } catch {
+    // a malformed percent-escape (e.g. "%ZZ") names no file: refused, not a thrown URIError
+    return 'refused';
+  }
+  return isPlainFileName(name) ? 'file' : 'refused';
 }
 
 /** Read a glTF asset: `bytes` is a GLB, or the UTF-8 text of a .gltf. */

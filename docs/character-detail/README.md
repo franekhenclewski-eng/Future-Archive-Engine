@@ -8,7 +8,8 @@ renderer integration is Part VI. Engine page: [engines/character-detail.md](../e
 Validation-only, not used by production; partial against the Part V acceptance criteria; H1 FAIL for the default
 deformation stack (this engine reads no corrected positions, so its output does not depend on it). Engine 0.3.0 /
 contract 2.2.0; hair dynamics 1.7.0 (defaults `frictionDepth: 'normal'` and `gravityInBody: 'full'`, chosen in round T
-on collision 1.5.0), collision 1.5.0, groom 1.4.0, representations 1.5.0, hair pipeline 1.2.0, torso 1.1.0, secondary
+on collision 1.5.0), collision 1.5.1, groom 1.4.1 (review fixes of PR #1; the measurements in these documents are
+collision 1.5.0 / groom 1.4.0), representations 1.5.0, hair pipeline 1.2.0, torso 1.1.0, secondary
 1.2.0, `head_export.py` 1.3.0, `detail_views.py` 1.7.0, `HAIR_RENDER_CALIBRATION` 1.2.0. Fixed in the Part V rounds:
 the hood-up jump (hair dynamics 1.4.0, round G), the hood collar flips (collision 1.3.0, round M), the collar exit
 inside the container (1.4.0, round Q), its speed along the eased child wall and the face opening's fallback inside the

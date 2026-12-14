@@ -71,6 +71,20 @@ describe('glTF reader', () => {
     }
   });
 
+  it('refuses a malformed percent-escaped URI with a finding instead of throwing (review of PR #1)', () => {
+    for (const uri of ['%ZZ', 'tex%E0%A4%A.png', '%']) {
+      const { j } = doc((d) => {
+        d.buffers[0].uri = uri;
+        d.images = [{ uri }];
+      });
+      let r: ReturnType<typeof readGltf> | undefined;
+      expect(() => (r = readGltf('a.gltf', new TextEncoder().encode(JSON.stringify(j))))).not.toThrow();
+      expect(gltfAccepted(r!)).toBe(false);
+      expect(errors(r!).filter((e) => /leaves the asset's directory or is remote/.test(e))).toHaveLength(2);
+      expect(r!.summary?.externalFiles ?? []).toEqual([]);
+    }
+  });
+
   it('refuses an unsupported required extension and reports a dropped used one', () => {
     const { j, bin } = doc((d) => {
       d.extensionsUsed = ['KHR_draco_mesh_compression', 'EXT_unknown_thing', 'KHR_materials_clearcoat'];

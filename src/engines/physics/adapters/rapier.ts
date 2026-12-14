@@ -29,13 +29,17 @@ export const RAPIER_PACKAGE = '@dimforge/rapier3d-deterministic-compat';
 export const RAPIER_VERSION = '0.21.0';
 
 let loading: Promise<R> | undefined;
+/** Loads and initialises Rapier once per process; a failed load is not cached, so a later call retries. */
 export function loadRapier(): Promise<R> {
   loading ??= (async () => {
     const mod = await import('@dimforge/rapier3d-deterministic-compat');
     const R = (mod as unknown as { default: R }).default ?? (mod as unknown as R);
     await R.init();
     return R;
-  })();
+  })().catch((e: unknown) => {
+    loading = undefined;
+    throw e;
+  });
   return loading;
 }
 

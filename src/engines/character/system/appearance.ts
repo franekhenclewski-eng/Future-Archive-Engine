@@ -631,7 +631,7 @@ export function appearanceRequest(spec: AppearanceSpec, body: BodyRef): Appearan
       : {}),
     ...(spec.eyes ? { eyes: spec.eyes } : {}),
     irisStudy: spec.irisStudy ?? false,
-    sockets: SOCKETS,
+    sockets: structuredClone(SOCKETS),
     poses: spec.poses ?? [...APPEARANCE_POSES],
     weightTransfer: spec.weightTransfer ?? 'surface',
     pokeTolerance: APPEARANCE_TOLERANCE.pokeTolerance,

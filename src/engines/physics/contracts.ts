@@ -28,8 +28,18 @@ export const ShapeSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('capsule'), halfHeight: z.number().nonnegative(), radius: z.number().positive() }),
   z.object({ type: z.literal('cylinder'), halfHeight: z.number().positive(), radius: z.number().positive() }),
   z.object({ type: z.literal('convex'), points: z.array(vec3).min(4) }),
-  /** static geometry only: triangle meshes have no volume and no mass */
-  z.object({ type: z.literal('trimesh'), vertices: z.array(vec3).min(3), indices: z.array(z.tuple([z.number().int(), z.number().int(), z.number().int()])).min(1) }),
+  /** static geometry only: triangle meshes have no volume and no mass; every index names one of `vertices` */
+  z
+    .object({
+      type: z.literal('trimesh'),
+      vertices: z.array(vec3).min(3),
+      indices: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative(), z.number().int().nonnegative()])).min(1),
+    })
+    .superRefine((m, ctx) => {
+      m.indices.forEach((t, i) => {
+        if (t.some((k) => k >= m.vertices.length)) ctx.addIssue({ code: 'custom', path: ['indices', i], message: `triangle ${i} indexes vertex ${Math.max(...t)} of ${m.vertices.length}` });
+      });
+    }),
 ]);
 export type Shape = z.infer<typeof ShapeSchema>;
 

@@ -105,6 +105,17 @@ workflow uses it. Renderer integration is Stage III Part VI.
   still 1.7.0: on collision 1.5.0 the defaults are `frictionDepth: 'normal'` and `gravityInBody: 'full'`, chosen by a
   rule fixed before measuring ('push' and 'relative' stay selectable; the presets unchanged;
   docs/character-detail/VISUAL_VALIDATION.md, round T).
+- Review fixes of PR #1 (engine 0.3.0 / contract 2.2.0 unchanged): collision 1.5.1 and groom 1.4.1. `radialRadius`
+  is continuous at the edge of a radial solid's data: where 1.5.0 had a surface the radius is unchanged, and beyond it,
+  where 1.5.0 returned 0, it fades to 0 over the rest of the edge cell (1.5.0 jumped there from 0 to the full radius and
+  threw points that crossed the line out along the ray). Containers keep the 1.5.0 edge (`edge: 'cut'`; a wall that
+  faded towards its centre would pull hair in), so every container result is 1.5.0's. `radialSurfaceFromMesh` culls a
+  triangle only where the ray from the centre cannot hit it (the narrowest cone round its centroid's direction that
+  holds its corners; 1.5.0 skipped any triangle whose centroid was more than 36.9° off the ray, also large triangles the
+  ray hits). groom.ts is unchanged; its version carries the collision change into `groomKey` (e2e-01 long and short
+  strands differ, braid, afro and ponytail are bit-identical). The hair dynamics key already has the collision version.
+  The hair measurements in docs/character-detail/ were taken on collision 1.5.0 / groom 1.4.0 and are not re-measured;
+  the test suite's bounds all hold on 1.5.1.
 
 ## Versioning and rollback
 

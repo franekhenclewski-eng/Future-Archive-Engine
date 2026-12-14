@@ -98,6 +98,10 @@ Part II:
   fingerprints and result store, garment QC G01–G13 and foot checks F01–F03, conversion layer, benchmarks g1–g6,
   CLI `dressed`, `garment`, `garment-bench`, `feet`. P01–P15 thresholds unchanged. The engine version is in every Part I
   input fingerprint, so worlds stored by 0.1.0 are simulated again.
+- 0.2.0, review fixes of PR #1 (no version change; every world accepted before that the solver could read is accepted
+  and simulated as before): a `trimesh` index must name one of its vertices (nonnegative, below `vertices.length`;
+  before, an index past the end or below 0 was passed to Rapier as an unsigned 32-bit number); `loadRapier()` no longer
+  keeps a failed WASM load for the rest of the process, the next call loads again.
 
 ## Versioning and rollback
 
