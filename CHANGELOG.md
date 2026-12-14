@@ -464,15 +464,19 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   (the copy is swept once this process has ended). Regression tests: two new cases in `tests/dir-lock.test.ts`.
   Where the file system cannot sync the file (fsync reports EINVAL, EROFS, ENOTSUP, EOPNOTSUPP or ENOSYS), the lock
   is created as it was before syncing was added; its close is then where a late write shows, and a close that fails
-  removes the lock if it is still the file created and fails like the write. Regression test: the same case in
-  `tests/dir-lock.test.ts` (fsync rejected: held and released; fsync rejected and close failing: fails, nothing left).
+  removes the lock if it is still the file created (the same inode, and, since the closed descriptor no longer pins
+  that inode's number, no other run's token in it) and fails like the write. Regression test: the same case in
+  `tests/dir-lock.test.ts` (fsync rejected: held and released; fsync rejected and close failing: fails, nothing left;
+  another run's lock put in its place by then: left), which now also counts a second close of a closed lock
+  descriptor.
 - `tests/character-detail-boundary.test.ts`: the Blender-script guard also sees modules loaded at run time by name
   (`importlib.import_module`, `__import__`, `runpy.run_module`), refuses loading it cannot follow (a name in a
   variable, a file path, `exec`, a relative import), and checks that `vertex_labels.py` itself imports nothing; it
   also sees an import statement after a `;` or a block header's `:` on the same line and an import list continued
-  with a backslash. Statements are matched in code only: comments and string literals are blanked first, so prose
-  such as `# note: import mh` is not read as an import (calls that load a module by a literal name are still matched
-  in the whole source). The scanner is checked on sample lines.
+  with a backslash. Statements are matched in code only: line ends are made `\n` (Python also ends a line at `\r\n`
+  or a lone `\r`), then comments and string literals are blanked, so prose such as `# note: import mh` is not read as
+  an import (calls that load a module by a literal name are still matched in the whole source); a statement indented
+  by a form feed is seen too. The scanner is checked on sample lines.
 - `dominant_labels` (PR review): a vertex-group membership of weight 0 no longer labels a vertex (a vertex whose every
   membership has weight 0 gets '', as one in no group), so neither the head export's skin subset nor the mouth
   pocket's lip test counts a group that moves nothing; both copies it replaced labelled it. No output changes: the

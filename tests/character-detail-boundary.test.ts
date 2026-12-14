@@ -121,14 +121,15 @@ describe('character-detail boundaries', () => {
         .map((f) => path.basename(f, '.py')),
     );
     const dir = path.join(ROOT, 'blender');
-    // the source with every comment and string literal blanked (line breaks kept), so a statement is matched in code
-    // only, not in prose such as `# note: import mh`
-    const code = (src: string) => src.replace(/#[^\n]*|("""|''')(?:\\[\s\S]|[\s\S])*?\1|(["'])(?:\\[\s\S]|(?!\2)[^\\\n])*\2/g, (m) => m.replace(/[^\n]/g, ' '));
+    // the source with its line ends made \n (Python also ends a line at \r\n or a lone \r) and every comment and string
+    // literal blanked (line breaks kept), so a statement is matched in code only, not in prose such as `# note: import mh`
+    // (Python 3.11's string syntax, Blender's: a 3.12 f-string may reuse its own quote inside a replacement field)
+    const code = (src: string) => src.replace(/\r\n?/g, '\n').replace(/#[^\n]*|("""|''')(?:\\[\s\S]|[\s\S])*?\1|(["'])(?:\\[\s\S]|(?!\2)[^\\\n])*\2/g, (m) => m.replace(/[^\n]/g, ' '));
     // import statements (at the start of a line, or after a `;` or a block header's `:` on it; a backslash continues
     // the list on the next line), and modules loaded at run time by a literal name
     const imported = (src: string) =>
       [
-        ...[...code(src).matchAll(/(?:^|[;:])[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+((?:[\w., \t]|\\\r?\n)+))/gm)].flatMap((m) =>
+        ...[...code(src).matchAll(/(?:^|[;:])[ \t\f]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+((?:[\w., \t]|\\\r?\n)+))/gm)].flatMap((m) =>
           m[1]
             ? [m[1]]
             : m[2]!
@@ -142,7 +143,7 @@ describe('character-detail boundaries', () => {
     const opaque = (src: string) =>
       [
         ...src.matchAll(/\b(?:(?:import_module|__import__|run_module)\((?!\s*['"][\w.]+['"])|(?:run_path|spec_from_file_location|SourceFileLoader|exec)\()/g),
-        ...code(src).matchAll(/(?:^|[;:])[ \t]*from[ \t]+\./gm),
+        ...code(src).matchAll(/(?:^|[;:])[ \t\f]*from[ \t]+\./gm),
       ].map((m) => m[0].trim());
     expect(imported(`importlib.import_module('mh')\nm = __import__("appearance_gen.x")\nrunpy.run_module('mh')`)).toEqual(['mh', 'appearance_gen', 'mh']);
     expect(imported(`x = 1; import appearance_gen\ntry: import mh\nimport os, \\\n    mh\nfrom mh.sub import y`)).toEqual(['appearance_gen', 'mh', 'os', 'mh', 'mh']);
@@ -153,6 +154,8 @@ describe('character-detail boundaries', () => {
       'os',
       'appearance_gen',
     ]);
+    // a line ended by a lone \r or by \r\n (also inside a string continued by a backslash), and one indented by a form feed
+    expect(imported(`x = 1  # note\rimport mh\n# header\r\nimport os\r\ns = 'a\\\r\nb'; import appearance_gen; t = 'x'\r\n\fimport mh`)).toEqual(['mh', 'os', 'appearance_gen', 'mh']);
     expect(opaque(`# see: from .mh import x\ns = 'from .mh import x'`)).toEqual([]);
     const scripts = fs
       .readdirSync(dir)

@@ -15,7 +15,7 @@
  * and nobody creates one while the file is there, so a waiter whose view is out of date never removes a live run's lock
  * and no lock is ever put back. A breaker that ended inside those few lines is itself taken over the same way. Where a
  * lock or marker is created exclusively (no hard links) its creator writes it straight after creating it, and removes it
- * again if that write (or syncing it) fails: one that can
+ * again if that write fails, or syncing it, or (where the file cannot be synced) closing it: one that can
  * be read but is still not JSON HALF_WRITTEN_MS after it last changed counts as left by a creator that ended in between,
  * and is taken over the same way, by its inode. That assumes no creator stops for so long between the two steps and the
  * clocks of hosts sharing the directory agree within that time; a lock that cannot be read is always waited for. A run
@@ -46,7 +46,7 @@ export interface DirLockOwner {
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** link(2) errors of a file system without hard links */
 const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
-/** fsync(2) errors for a file that cannot be synced (EROFS, EINVAL: one that does not support synchronization) */
+/** fsync(2) errors for a file that cannot be synced (EROFS, EINVAL: one that does not support synchronization; POSIX codes) */
 const NO_SYNC = new Set(['EINVAL', 'EROFS', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
 
 /** how long a lock or marker may stay unwritten after its exclusive creation before its creator counts as ended */
@@ -183,10 +183,14 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
       if ((e2 as NodeJS.ErrnoException).code === 'EEXIST') return false;
       throw e2;
     }
-    const removeIfCreated = (mine: () => fs.Stats) => {
+    // removes `target` if it is still the file created here: the same inode and, once the descriptor no longer pins that
+    // inode (its number may then be given to another file), no other run's token in it
+    const removeIfCreated = (mine: () => fs.Stats, pinned: boolean) => {
       try {
         const [m, now] = [mine(), fs.lstatSync(target)];
-        if (m.dev === now.dev && m.ino === now.ino) fs.unlinkSync(target);
+        if (m.dev !== now.dev || m.ino !== now.ino) return;
+        const holder = pinned ? undefined : readOwner(target);
+        if (!holder || holder.token === owner.token) fs.unlinkSync(target);
       } catch {
         // gone already
       }
@@ -204,7 +208,7 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
         synced = false;
       }
     } catch (e3) {
-      removeIfCreated(() => fs.fstatSync(fd));
+      removeIfCreated(() => fs.fstatSync(fd), true);
       try {
         fs.closeSync(fd);
       } catch {
@@ -217,7 +221,8 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
       try {
         created = fs.fstatSync(fd);
       } catch {
-        // then a failed close cannot tell this lock from another put in its place, and leaves it
+        // then a failed close cannot tell this lock from another put in its place, and leaves it (taken over once its
+        // content stays unreadable, see halfWritten, or once this process has ended)
       }
     }
     try {
@@ -226,7 +231,7 @@ function createWhole(lockFile: string, target: string, owner: DirLockOwner): boo
       // written and synced, so the lock stands (and the descriptor is released whatever close reports); unsynced, the
       // close may be reporting the write, which fails like one
       if (synced) return true;
-      if (created) removeIfCreated(() => created!);
+      if (created) removeIfCreated(() => created!, false);
       throw e5;
     }
     return true;
