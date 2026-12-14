@@ -20,9 +20,10 @@ built from the same asset files: `assets.key` beside `appearance.json` holds a k
 file (worn items and skin), the five head proxies (eyes, eyebrows, eyelashes, teeth, tongue), the eye texture in use
 and the files the body is rebuilt from (base mesh, the body's targets, skeleton, weights). A failed build leaves no key,
 so it is built again. Runs for one directory run one after the other, in one process and across processes: a run
-holds `.run.lock` in the directory (`src/pipeline/dir-lock.ts`) and waits while another run holds it. A lock left by a
-process that has ended on this machine is taken over; one held from another machine is waited for (at most two hours,
-then the error names the file to remove).
+holds `.run.lock` in the directory (`src/pipeline/dir-lock.ts`) and waits while another run holds it. A lock is taken
+over only when its process has certainly ended (same machine and PID namespace; the pid is gone or now belongs to a
+process started later), by one waiter at a time. A lock held from another machine or container is waited for (at most
+two hours, then the error names the files to remove).
 
 `<body-dir>` is a generated body (`output/_characters/<id>/<requestHash>`). An appearance spec names the items, the skin
 and the eyes:

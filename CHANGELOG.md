@@ -401,11 +401,15 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   more; the reuse-or-rebuild step (`reuseOrBuildAppearance`) writes the key only after a successful build. Runs that
   share a directory run one at a time, so a result is never kept with another run's key: in one process in order
   (`oneRunPerDir`, symbolic links resolved), across processes through a lock file in the directory
-  (`src/pipeline/dir-lock.ts`, `.run.lock`: created whole with link(2); a lock whose process has ended on this host is
-  taken over, a holder on another host is waited for, at most two hours). The run validates and hashes the asset files
-  once it holds the directory, and its `wallMs` leaves out the wait. Regression tests:
-  `tests/appearance-cache.test.ts` (with a stand-in Blender), `tests/dir-lock.test.ts` (two processes) and new cases in
-  `tests/physics-garment.test.ts`, `tests/exchange.test.ts`, `tests/deformation-engine.test.ts`.
+  (`src/pipeline/dir-lock.ts`, `.run.lock`: created whole with link(2), or exclusively where there are no hard links).
+  A lock is taken over only when its holder has certainly ended (same host and PID namespace, and its pid gone or
+  reused, told by the process start time); one breaker at a time per stale lock, under a `.run.lock.break-<token>`
+  marker, removes it only if it still carries that token, so a waiter with an out-of-date view never removes a live
+  lock. Any other holder is waited for, at most two hours. The run validates and hashes the asset files once it holds
+  the directory, and its `wallMs` leaves out the wait. Regression tests: `tests/appearance-cache.test.ts` (with a
+  stand-in Blender), `tests/dir-lock.test.ts` (two processes in turn, and four processes taking over one stale lock at
+  the same moment in 30 directories) and new cases in `tests/physics-garment.test.ts`, `tests/exchange.test.ts`,
+  `tests/deformation-engine.test.ts`.
 
 ## 0.15.0 — Stage III Part IV: motion and continuous correctives (unreleased)
 
