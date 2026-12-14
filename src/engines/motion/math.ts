@@ -3,6 +3,8 @@
  * deformation engine's `Quat`; vectors are plain [x, y, z] in metres. All functions are pure and allocate their result,
  * so evaluation is deterministic and order-independent.
  */
+import { qMul } from '../../core/math.js';
+
 export type V3 = [number, number, number];
 export type Q = [number, number, number, number];
 
@@ -32,14 +34,8 @@ export const smootherstep = (x: number): number => {
 export const DEG = Math.PI / 180;
 
 export const qIdentity = (): Q => [1, 0, 0, 0];
-export function qMul(a: Q, b: Q): Q {
-  return [
-    a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
-    a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
-    a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
-    a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
-  ];
-}
+/** Quaternion product a·b (core/math.ts). */
+export { qMul };
 export const qConj = (q: Q): Q => [q[0], -q[1], -q[2], -q[3]];
 export function qNormalize(q: Q): Q {
   const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;

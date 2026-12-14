@@ -19,6 +19,7 @@
 import { imageQc, lightingQc, shotQc } from '../../core/style.js';
 import { exposureVerdict, lumaStats, type LightingIntent, type LumaStats } from './analysis.js';
 import { regionMetrics, type ImageLike } from './color-metrics.js';
+import { lumaPlane as luma } from './temporal.js';
 import { gradeImage, LEGACY_GRADE } from '../../core/look/grade.js';
 
 export type FindingClass = 'hard-failure' | 'anomaly' | 'artistic' | 'intentional';
@@ -93,12 +94,6 @@ export const NOT_AUTOMATED: ReadonlyArray<{ check: string; why: string; where: s
   { check: 'silhouette (without a matte)', why: 'needs the subject mask', where: 'pass a matte, else look at the sheet' },
 ];
 
-const luma = (img: ImageLike): Float32Array => {
-  const n = img.width * img.height;
-  const out = new Float32Array(n);
-  for (let i = 0, j = 0; i < n; i++, j += 3) out[i] = 0.2126 * img.data[j] + 0.7152 * img.data[j + 1] + 0.0722 * img.data[j + 2];
-  return out;
-};
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const r4 = (x: number) => Math.round(x * 10000) / 10000;
 const inWindows = (f: number, w: Array<[number, number]> = []) => w.some(([a, b]) => f >= a && f <= b);

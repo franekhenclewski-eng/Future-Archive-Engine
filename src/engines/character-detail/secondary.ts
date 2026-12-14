@@ -45,7 +45,7 @@
 import { APPROXIMATION_LABEL, type RigidFrame, type V3 } from './contracts.js';
 import { CheckpointedSimulation, inputsDigest, type SequenceDefinition, type TimelineOptions } from './timeline.js';
 import { frameBefore, type Capsule } from './hair/dynamics.js';
-import { COLLISION_MARGIN, closestOnSegment, colliderToWorld } from './hair/collision.js';
+import { COLLISION_MARGIN, closestOnSegment, colliderToWorld, frameToWorld as toWorld } from './hair/collision.js';
 
 export const SECONDARY_VERSION = '1.2.0';
 export const SECONDARY_KIND = 'secondary';
@@ -204,11 +204,6 @@ export interface SecondaryFrame {
   label: typeof APPROXIMATION_LABEL;
 }
 
-const toWorld = (f: RigidFrame, p: ArrayLike<number>): V3 => [
-  f.origin[0] + f.x[0] * p[0] + f.y[0] * p[1] + f.z[0] * p[2],
-  f.origin[1] + f.x[1] * p[0] + f.y[1] * p[1] + f.z[1] * p[2],
-  f.origin[2] + f.x[2] * p[0] + f.y[2] * p[1] + f.z[2] * p[2],
-];
 const dirToWorld = (f: RigidFrame, d: ArrayLike<number>): V3 => [
   f.x[0] * d[0] + f.y[0] * d[1] + f.z[0] * d[2],
   f.x[1] * d[0] + f.y[1] * d[1] + f.z[1] * d[2],

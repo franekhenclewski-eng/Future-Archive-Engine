@@ -33,6 +33,8 @@ from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from staging import bounds  # noqa: E402
+
 BENCHMARK_VERSION = '0.1.0'
 W, H_PX = 400, 600
 
@@ -58,20 +60,6 @@ def load(model):
     rig = next((o for o in scene.objects if o.type == 'ARMATURE'), None)
     meshes = [o for o in scene.objects if o.type == 'MESH']
     return scene, rig, meshes
-
-
-def bounds(meshes):
-    dg = bpy.context.evaluated_depsgraph_get()
-    lo, hi = Vector((1e9,) * 3), Vector((-1e9,) * 3)
-    for o in meshes:
-        e = o.evaluated_get(dg)
-        m = e.to_mesh()
-        for v in m.vertices:
-            p = e.matrix_world @ v.co
-            lo = Vector(map(min, lo, p))
-            hi = Vector(map(max, hi, p))
-        e.to_mesh_clear()
-    return lo, hi
 
 
 def bone_world(rig, names):

@@ -18,6 +18,7 @@
  * and reviewed by a person (gate.ts).
  */
 import { materials as materialPresets } from '../../../core/look/index.js';
+import { prng as rng } from '../../../core/math.js';
 import { foundationFor, proportionIssues, proportions, type Proportions } from './anthropometry.js';
 import { component, LAYERS, SOCKETS, type CharacterComponent, type Region, type Socket } from './components.js';
 import { fingerprints, type Fingerprints } from './fingerprint.js';
@@ -62,17 +63,8 @@ export interface CharacterAssembly {
   build: Record<Backend, BuildReport>;
 }
 
-/** mulberry32: a small, well-known deterministic PRNG (seed → [0, 1)). */
-export function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** mulberry32: a small, well-known deterministic PRNG (seed → [0, 1); core/math.ts `prng`). */
+export { rng };
 
 /**
  * Skeletal form left open: drawn from the seed. Human skeletal form is bimodal on this axis, so the draw picks an end

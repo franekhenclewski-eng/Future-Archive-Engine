@@ -18,7 +18,7 @@ import { loadRenderConfig } from '../core/config.js';
 import { paths } from '../core/paths.js';
 import type { Logger } from '../core/logger.js';
 import { readRgb } from '../lib/media/image.js';
-import { contactSheet } from './visual-benchmark.js';
+import { contactSheet, shotStats } from './visual-benchmark.js';
 type AppearanceReportLike = cs.visualQuality.AppearanceReportLike;
 type GateLike = cs.visualQuality.GateLike;
 type ReviewNote = cs.visualQuality.ReviewNote;
@@ -46,21 +46,6 @@ export interface QualityRunOptions {
 }
 
 export type QualityRun = VisualQualityReport & { regression?: cs.visualBenchmark.ShotComparison[] };
-
-async function thumbStats(file: string, name: string): Promise<cs.visualBenchmark.ShotStats> {
-  const img = await readRgb(file, { width: THUMB[0], height: THUMB[1] });
-  const n = THUMB[0] * THUMB[1];
-  const mean: [number, number, number] = [0, 0, 0];
-  const thumb: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const [r, g, b] = [img.data[3 * i]! / 255, img.data[3 * i + 1]! / 255, img.data[3 * i + 2]! / 255];
-    mean[0] += r / n;
-    mean[1] += g / n;
-    mean[2] += b / n;
-    thumb.push(Math.round((0.2126 * r + 0.7152 * g + 0.0722 * b) * 1000) / 1000);
-  }
-  return { name, mean: mean.map((v) => Math.round(v * 1000) / 1000) as [number, number, number], thumb, thumbSize: THUMB };
-}
 
 export async function runVisualQuality(appDir: string, opts: QualityRunOptions = {}): Promise<QualityRun> {
   const t0 = Date.now();
@@ -121,7 +106,7 @@ export async function runVisualQuality(appDir: string, opts: QualityRunOptions =
   );
 
   let regression: cs.visualBenchmark.ShotComparison[] | undefined;
-  const stats = await Promise.all(names.map((n) => thumbStats(path.join(out, `${n}.png`), n)));
+  const stats = await Promise.all(names.map((n) => shotStats(path.join(out, `${n}.png`), n, THUMB)));
   fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify(stats));
   if (opts.reference) {
     const ref = path.join(path.resolve(opts.reference), 'stats.json');

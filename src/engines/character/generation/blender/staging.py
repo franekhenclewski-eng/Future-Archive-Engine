@@ -5,6 +5,7 @@ of it, sized from the posed rig and mesh. Used by the visual benchmark (the sit 
 (docs/character-system/STORYBOARD_TEST.md).
 """
 import bpy
+from mathutils import Vector
 
 
 def box(name, lo, hi, colour, roughness=0.7):
@@ -22,6 +23,21 @@ def box(name, lo, hi, colour, roughness=0.7):
     me.materials.append(m)
     bpy.context.scene.collection.objects.link(ob)
     return ob
+
+
+def bounds(meshes):
+    """World-space bounds (lo, hi) of the meshes as posed (evaluated)."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    lo, hi = Vector((1e9,) * 3), Vector((-1e9,) * 3)
+    for o in meshes:
+        e = o.evaluated_get(dg)
+        m = e.to_mesh()
+        for v in m.vertices:
+            p = e.matrix_world @ v.co
+            lo = Vector(map(min, lo, p))
+            hi = Vector(map(max, hi, p))
+        e.to_mesh_clear()
+    return lo, hi
 
 
 def posed_points(meshes):
