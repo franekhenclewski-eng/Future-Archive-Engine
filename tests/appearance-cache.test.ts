@@ -20,13 +20,21 @@ afterEach(() => {
 });
 
 const shirt = (sha: string): AssetProvenance[] => [{ item: 'shirt', files: [{ path: 'clothes/shirt/shirt.mhclo', sha256: sha }], licence: 'CC0-1.0', ignored: [] }];
-const req = (eyes?: string) => ({ ...(eyes ? { eyes } : {}) }) as unknown as AppearanceRequest;
+/** A request naming an eye colour (or none) on a body built from targets `a` (0.5) and `b` (0, which the script skips). */
+const req = (eyes?: string) => ({ ...(eyes ? { eyes } : {}), body: { request: { targetWeights: { a: 0.5, b: 0 } } } }) as unknown as AppearanceRequest;
 const write = (root: string, rel: string, text: string) => {
   const f = path.join(root, 'proxies', rel);
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, text);
 };
-/** A MakeHuman root holding the head proxies (fitting naming its mesh, the mesh, the texture) and two eye textures. */
+const writeRoot = (root: string, rel: string, text: string) => {
+  fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+  fs.writeFileSync(path.join(root, rel), text);
+};
+/**
+ * A MakeHuman root holding the head proxies (fitting naming its mesh, the mesh, the texture: brown_eye.png is the eyes
+ * proxy's texture), a blue eye texture, and the body files: base mesh, skeleton, weights, targets a and b.
+ */
 const headRoot = () => {
   const root = tmp();
   for (const [name, mhclo, texture] of APPEARANCE_HEAD_PROXIES) {
@@ -35,8 +43,11 @@ const headRoot = () => {
     if (texture) write(root, texture, `${name} texture`);
   }
   write(root, 'eyes/materials/blue_eye.png', 'blue');
+  for (const rel of BODY_FILES) writeRoot(root, rel, rel);
+  writeRoot(root, 'targets/b.target', 'b');
   return root;
 };
+const BODY_FILES = ['base.obj', 'default.mhskel', 'default_weights.mhw', 'targets/a.target'];
 
 describe('appearance cache', () => {
   it('names the head proxies the appearance script builds (body_gen.py PROXIES), and the request picks none', () => {
@@ -44,35 +55,67 @@ describe('appearance cache', () => {
     const block = py.slice(py.indexOf('PROXIES = ('), py.indexOf('\n)\n', py.indexOf('PROXIES = (')));
     const proxies = [...block.matchAll(/\('(\w+)', '([^']+\.mhclo)', (None|'[^']+')/g)].map((m) => [m[1], m[2], m[3] === 'None' ? null : m[3]!.slice(1, -1)]);
     expect(proxies).toEqual(APPEARANCE_HEAD_PROXIES.map((p) => [...p]));
+    // every entry of the tuple, whatever its form, is one the pattern read
+    expect(block.split('\n').filter((l) => /^\s*\(/.test(l))).toHaveLength(APPEARANCE_HEAD_PROXIES.length);
     // every request builds all five: the script's default, and no request field narrows it
     expect(fs.readFileSync(path.join(BLENDER_DIR, 'appearance_gen.py'), 'utf8')).toContain("req.get('headProxies', [p[0] for p in bg.PROXIES])");
     const ts = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'engines', 'character', 'system', 'appearance.ts'), 'utf8');
     expect(ts).not.toContain('headProxies');
   });
 
-  it('the asset key changes when a file changes at the same path: worn items, head proxies, the eye texture in use', () => {
+  it('the asset key changes when a file changes at the same path: worn items, head proxies, eye texture, body files', () => {
     const root = headRoot();
     const key = (eyes?: string, sha = 'a'.repeat(64)) => appearanceAssetsKey(req(eyes), shirt(sha), root);
     expect(key()).toBe(key());
     expect(key()).not.toBe(key(undefined, 'b'.repeat(64)));
-    // each head proxy's fitting, the mesh it names and its texture
+    // each head proxy's fitting, the mesh it names and its texture (brown_eye.png, the eyes proxy's, among them)
     for (const [name, mhclo, texture] of APPEARANCE_HEAD_PROXIES) {
       for (const rel of [mhclo, `${path.posix.dirname(mhclo)}/${name}.obj`, ...(texture ? [texture] : [])]) {
+        expect(fs.existsSync(path.join(root, 'proxies', rel)), rel).toBe(true);
         const before = key();
         fs.appendFileSync(path.join(root, 'proxies', rel), '# changed\n');
         expect(key(), rel).not.toBe(before);
       }
     }
-    // with no eyes in the request the script uses the brown texture; with eyes, that colour's
+    // the body files the script rebuilds the body from; a target of weight 0 is not read
+    for (const rel of BODY_FILES) {
+      const before = key();
+      fs.appendFileSync(path.join(root, rel), '# changed\n');
+      expect(key(), rel).not.toBe(before);
+    }
+    const skipped = key();
+    fs.appendFileSync(path.join(root, 'targets', 'b.target'), '# changed\n');
+    expect(key()).toBe(skipped);
+    // with no eyes in the request the script uses brown_eye.png, which exists from the start and is edited in place
     const brown = path.join(root, 'proxies', 'eyes', 'materials', 'brown_eye.png');
     const blue = path.join(root, 'proxies', 'eyes', 'materials', 'blue_eye.png');
+    expect(fs.existsSync(brown)).toBe(true);
     const noEyes = key();
+    const brownEyes = key('brown');
     const blueEyes = key('blue');
     fs.writeFileSync(blue, 'blue, changed');
     expect(key('blue')).not.toBe(blueEyes);
     expect(key()).toBe(noEyes);
     fs.writeFileSync(brown, 'brown, changed');
     expect(key()).not.toBe(noEyes);
+    expect(key('brown')).not.toBe(brownEyes);
+  });
+
+  it('hashes the mesh a fitting names on its last obj_file line, with any line ending (body_gen.py read_mhclo)', () => {
+    const root = headRoot();
+    const [, mhclo] = APPEARANCE_HEAD_PROXIES[0]!;
+    const dir = path.posix.dirname(mhclo);
+    write(root, `${dir}/first.obj`, 'first');
+    write(root, `${dir}/last.obj`, 'last');
+    const key = () => appearanceAssetsKey(req(), [], root);
+    for (const eol of ['\n', '\r\n', '\r']) {
+      write(root, mhclo, ['# fitting', 'obj_file first.obj', 'obj_file last.obj', 'verts 0', ''].join(eol));
+      const k = key();
+      write(root, `${dir}/first.obj`, `first, changed ${JSON.stringify(eol)}`);
+      expect(key(), JSON.stringify(eol)).toBe(k);
+      write(root, `${dir}/last.obj`, `last, changed ${JSON.stringify(eol)}`);
+      expect(key(), JSON.stringify(eol)).not.toBe(k);
+    }
   });
 
   it('reuses a result only with the same request, version, Blender and asset key', () => {
@@ -121,6 +164,15 @@ describe('appearance cache', () => {
       }),
     ).rejects.toThrow('blender failed');
     expect(fs.existsSync(out) || fs.existsSync(keyFile)).toBe(false);
+    // a build that writes appearance.json and then fails (Blender exiting non-zero after the write) leaves no key
+    await expect(
+      reuseOrBuildAppearance(dir, cache('k3'), async () => {
+        fs.writeFileSync(out, JSON.stringify({ requestHash: 'h', version: APPEARANCE_VERSION, blender: '5.0.1' }));
+        throw new Error('blender exited 1');
+      }),
+    ).rejects.toThrow('blender exited 1');
+    expect(fs.existsSync(keyFile)).toBe(false);
+    expect(reusableAppearance(dir, 'h', '5.0.1', 'k3')).toBe(false);
     // a build that writes no appearance.json leaves no key either
     await expect(reuseOrBuildAppearance(dir, cache('k3'), async () => {})).rejects.toThrow('wrote no');
     expect(fs.existsSync(keyFile)).toBe(false);

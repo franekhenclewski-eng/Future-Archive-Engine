@@ -116,24 +116,25 @@ export const APPEARANCE_HEAD_PROXIES: ReadonlyArray<readonly [name: string, mhcl
 
 /**
  * Key of the asset files an appearance is built from: every file the validation hashed (provenance), the head proxies
- * (fitting, mesh and texture) and the eye texture in use (`brown` when the request names none). A file changed at the
- * same path changes the key, while the request hash, which names paths only, does not. The body itself is the request's
- * body geometry hash.
+ * (fitting, mesh and texture), the eye texture the request names, and the files the script rebuilds the body from
+ * (body_gen.py shaped_base and Skeleton: base mesh, the body request's nonzero targets, skeleton, skin weights). A file
+ * changed at the same path changes the key, while the request hash, which names paths only, does not.
  */
 export function appearanceAssetsKey(req: AppearanceRequest, provenance: AssetProvenance[], root = makehumanRoot()): string {
   const files = provenance.flatMap((p) => p.files.map((f) => `${p.item}\t${f.path}\t${f.sha256}`));
-  const add = (item: string, rel: string) => {
-    const f = path.join(root, 'proxies', rel);
-    files.push(`${item}\t${rel}\t${fs.existsSync(f) ? sha256(f) : 'missing'}`);
+  const add = (item: string, rel: string, dir = 'proxies') => {
+    const f = path.join(root, dir, rel);
+    files.push(`${item}\t${dir}/${rel}\t${fs.existsSync(f) ? sha256(f) : 'missing'}`);
   };
   for (const [name, mhclo, texture] of APPEARANCE_HEAD_PROXIES) {
     add(name, mhclo);
     const clo = path.join(root, 'proxies', mhclo);
-    // the mesh the fitting names (body_gen.py read_mhclo: the last `obj_file` line, beside the fitting)
+    // the mesh the fitting names (body_gen.py read_mhclo: the last `obj_file` line, beside the fitting; Python splits
+    // lines at \n, \r\n and \r)
     const obj = fs.existsSync(clo)
       ? fs
           .readFileSync(clo, 'utf8')
-          .split('\n')
+          .split(/\r\n|\r|\n/)
           .map((l) => l.trim().split(/\s+/))
           .reverse()
           .find((p) => p[0] === 'obj_file')?.[1]
@@ -141,7 +142,11 @@ export function appearanceAssetsKey(req: AppearanceRequest, provenance: AssetPro
     if (obj) add(name, `${path.posix.dirname(mhclo)}/${obj}`);
     if (texture) add(name, texture);
   }
-  add('eyes', `eyes/materials/${req.eyes ?? 'brown'}_eye.png`);
+  // brown, the script's default, is the eyes proxy's texture above
+  if (req.eyes) add('eyes', `eyes/materials/${req.eyes}_eye.png`);
+  for (const rel of ['base.obj', 'default.mhskel', 'default_weights.mhw']) add('body', rel, '.');
+  const targetWeights = (req.body?.request as { targetWeights?: Record<string, number> } | undefined)?.targetWeights ?? {};
+  for (const n of Object.keys(targetWeights).sort()) if (Math.abs(targetWeights[n]!) >= 1e-6) add('body', `${n}.target`, 'targets');
   return crypto.createHash('sha256').update(files.join('\n')).digest('hex');
 }
 
