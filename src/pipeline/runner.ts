@@ -27,7 +27,7 @@ import { hasFfmpeg, probe } from '../lib/media/ffmpeg.js';
 import { buildSoundtrack } from '../engines/audio/index.js';
 import { buildSubtitles, composeFilm } from '../engines/editing/index.js';
 import { runChecks, makePreviews, summarize, writeReport, type QcReport } from '../engines/qc/index.js';
-import { approve, fileSha256, loadRecord, markInterruptedRuns, saveRecord, scriptHash, type HistoryEntry } from './production.js';
+import { approve, fileSha256, loadRecord, markInterruptedRuns, recordedHost, saveRecord, scriptHash, type HistoryEntry } from './production.js';
 import { DIR_LOCK_FILE, dirLockHolder, withDirLock, type DirLockOwner } from './dir-lock.js';
 import { assertEnginesCompatible } from './engines.js';
 import { decideRun } from './policy.js';
@@ -196,7 +196,7 @@ async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner
     runId,
     startedAt: new Date().toISOString(),
     status: 'running',
-    runner: lock,
+    runner: { ...lock, host: recordedHost(lock.host) },
     quality: opts.quality,
     profile: { version: QUALITY_VERSIONS[opts.quality], hash: profileHash(quality) },
     stages: {},

@@ -10,8 +10,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { parseProductionSpec, type ProductionSpec } from '../core/schema.js';
-import { projectDir } from '../core/paths.js';
+import { paths, projectDir } from '../core/paths.js';
 import { dirLockOwnerEnded, type DirLockOwner } from './dir-lock.js';
 
 export interface Approval {
@@ -43,7 +44,10 @@ export interface HistoryEntry {
    * (`error` says so; when it ended is not known). See markInterruptedRuns.
    */
   status: 'running' | 'succeeded' | 'failed' | 'awaiting-approval' | 'stopped' | 'interrupted';
-  /** The process that ran it: the owner of the project's run lock (pid, host, …). Absent on runs before run locks. */
+  /**
+   * The process that ran it: the owner of the project's run lock (pid, token, …), its host recorded as recordedHost
+   * gives it, so a committed record names no machine. Absent on runs before run locks.
+   */
   runner?: DirLockOwner;
   quality: string;
   /** The quality profile this run rendered with (docs/QUALITY_PROFILES.md): version and content hash of the Three.js
@@ -94,6 +98,49 @@ export interface FilmStates {
   approval: { state: 'approved' | 'not-approved'; by?: string; at?: string };
 }
 
+const HOST_SALT = /^[0-9a-f]{32}$/;
+
+/**
+ * How production.json records the host of a run: `host-` and 16 hex digits of a salted SHA-256 of the host name. The
+ * repository is public and the record is committed, and a host name can name its owner ("<name>s-laptop"); the salt is
+ * random, kept in output/.host-salt (never committed), so the record can be matched to this host here and to nothing
+ * elsewhere. A new salt (output/ removed) makes this host's earlier runs read as another host's: those are checked by
+ * the run lock alone (dirLockOwnerEnded).
+ */
+export function recordedHost(host = os.hostname()): string {
+  return hashHost(hostSalt(true)!, host);
+}
+
+const hashHost = (salt: string, host: string) => `host-${crypto.createHash('sha256').update(`${salt}\n${host}`).digest('hex').slice(0, 16)}`;
+
+/** The salt of recordedHost; made (whole, once) where `create`, else undefined while there is none. */
+function hostSalt(create: boolean): string | undefined {
+  const file = path.join(paths.output, '.host-salt');
+  const read = () => {
+    try {
+      const s = fs.readFileSync(file, 'utf8').trim();
+      return HOST_SALT.test(s) ? s : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const salt = read();
+  if (salt || !create) return salt;
+  fs.mkdirSync(paths.output, { recursive: true });
+  const tmp = `${file}.${crypto.randomUUID()}`;
+  fs.writeFileSync(tmp, crypto.randomBytes(16).toString('hex'));
+  try {
+    fs.linkSync(tmp, file); // whole, and only where there is none: a salt another process made first is kept
+  } catch {
+    if (!read()) fs.renameSync(tmp, file); // no hard links here, or a damaged salt file: replaced whole
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+  const made = read();
+  if (!made) throw new Error(`${file}: could not keep a host salt`);
+  return made;
+}
+
 /**
  * Mark 'interrupted' every 'running' entry of `rec` whose run has certainly ended without finishing: its process is gone
  * (this host), or it ran on another host and does not hold the project's run lock (`holder`, as read now; see
@@ -101,7 +148,11 @@ export interface FilmStates {
  * and stays as it is. Returns the entries it marked; saving `rec` is the caller's choice.
  */
 export function markInterruptedRuns(rec: ProductionRecord, holder: DirLockOwner | undefined, at = new Date().toISOString()): HistoryEntry[] {
-  const ended = rec.history.filter((h) => h.status === 'running' && h.runner && dirLockOwnerEnded(h.runner, holder));
+  const salt = hostSalt(false); // none yet: no run of this host is recorded (`fae status` makes none)
+  const here = salt && hashHost(salt, os.hostname());
+  // a run of this host, as recorded: checked as the lock owner it was (a record that names the host itself is too)
+  const asOwner = (r: DirLockOwner): DirLockOwner => (here && r.host === here ? { ...r, host: os.hostname() } : r);
+  const ended = rec.history.filter((h) => h.status === 'running' && h.runner && dirLockOwnerEnded(asOwner(h.runner), holder));
   for (const h of ended) Object.assign(h, { status: 'interrupted', error: `interrupted: its process (pid ${h.runner!.pid} on ${h.runner!.host}) ended without finishing the run (found ${at})` });
   return ended;
 }

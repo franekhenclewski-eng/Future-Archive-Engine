@@ -10,9 +10,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '../src/core/logger.js';
-import { outDir, projectDir } from '../src/core/paths.js';
+import { outDir, paths, projectDir } from '../src/core/paths.js';
 import { DIR_LOCK_FILE, processStart, type DirLockOwner } from '../src/pipeline/dir-lock.js';
-import { filmStates, loadRecord, markInterruptedRuns, type HistoryEntry, type ProductionRecord } from '../src/pipeline/production.js';
+import { filmStates, loadRecord, markInterruptedRuns, recordedHost, type HistoryEntry, type ProductionRecord } from '../src/pipeline/production.js';
 import { runPipeline } from '../src/pipeline/runner.js';
 
 vi.mock('../src/core/paths.js', async (importOriginal) => {
@@ -86,7 +86,10 @@ describe('production run lifecycle', () => {
     const res = await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() });
     expect(res.status).toBe('stopped');
     const last = lastEntry();
-    expect(last).toMatchObject({ runId: res.runId, status: 'stopped', runner: { pid: process.pid, host: os.hostname() } });
+    expect(last).toMatchObject({ runId: res.runId, status: 'stopped', runner: { pid: process.pid, host: recordedHost() } });
+    // the committed record names no machine: a salted hash of the host name, the salt kept in output/
+    expect(last.runner!.host).toMatch(/^host-[0-9a-f]{16}$/);
+    expect(fs.readFileSync(recordFile(), 'utf8')).not.toContain(`"${os.hostname()}"`);
     expect(last.finishedAt).toBeDefined();
     expect(Object.keys(last.stages)).toEqual(['validate']);
     expect(fs.existsSync(lockFile())).toBe(false);
@@ -269,6 +272,34 @@ describe('production run lifecycle', () => {
       ['interrupted', `interrupted: its process (pid 4242 on ${elsewhere.host}) ended without finishing the run (found now)`],
       ['running', undefined], // from before run locks: cannot be checked
     ]);
+  });
+
+  it('records the host as a salted hash: stable here, another salt makes another host, a status check makes no salt', () => {
+    const saltFile = path.join(paths.output, '.host-salt');
+    fs.rmSync(saltFile, { force: true });
+    const elsewhere = owner({ host: `not-${os.hostname()}`, pid: 4242 });
+    const rec = (): ProductionRecord => ({ project: ID, approvals: {}, history: [entry('a', 'running', { runner: { ...owner(), host: 'host-0123456789abcdef' } })] });
+    // no salt yet: no run of this host can be recorded, and checking runs (fae status) makes none
+    expect(markInterruptedRuns(rec(), { ...elsewhere }, 'now').map((h) => h.runId)).toEqual(['a']);
+    expect(fs.existsSync(saltFile)).toBe(false);
+    const here = recordedHost();
+    expect(here).toMatch(/^host-[0-9a-f]{16}$/);
+    expect(recordedHost()).toBe(here);
+    expect(here).not.toContain(os.hostname());
+    expect(recordedHost(`not-${os.hostname()}`)).not.toBe(here);
+    expect(fs.readFileSync(saltFile, 'utf8')).toMatch(/^[0-9a-f]{32}$/);
+    expect(fs.readdirSync(paths.output).filter((f) => f.startsWith('.host-salt'))).toEqual(['.host-salt']);
+    // a live run of this host, as recorded, is checked by its process: never marked while it runs
+    const live = (): ProductionRecord => ({ project: ID, approvals: {}, history: [entry('b', 'running', { runner: { ...owner(), host: here } })] });
+    expect(markInterruptedRuns(live(), { ...elsewhere })).toEqual([]);
+    // a new salt (output/ removed): this host's earlier runs read as another host's, checked by the run lock alone
+    fs.writeFileSync(saltFile, 'f'.repeat(32));
+    expect(recordedHost()).not.toBe(here);
+    expect(markInterruptedRuns(live(), { ...elsewhere }, 'now').map((h) => h.runId)).toEqual(['b']);
+    // a damaged salt file is replaced whole
+    fs.writeFileSync(saltFile, 'not a salt');
+    expect(recordedHost()).toMatch(/^host-[0-9a-f]{16}$/);
+    expect(fs.readFileSync(saltFile, 'utf8')).toMatch(/^[0-9a-f]{32}$/);
   });
 
   it('keeps the film states on the last run with a film when later runs stopped or were interrupted', () => {
