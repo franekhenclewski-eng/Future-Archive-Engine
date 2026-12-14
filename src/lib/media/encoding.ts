@@ -46,6 +46,18 @@ export const DELIVERY_VIDEO_ARGS = [
 export const DELIVERY_FPS = Object.freeze({ min: 24, max: 60 });
 
 /**
+ * What the H.264 level the delivery encode declares (`-level:v` in DELIVERY_VIDEO_ARGS) allows, from Table A-1 of the
+ * standard: macroblocks (16x16) a frame and a second. libx264 encodes a larger frame or rate anyway, with only a warning
+ * ("frame MB size > level limit"), into a stream labelled with the level it breaks, so the validator refuses such a
+ * format. 8,704 a frame at DELIVERY_FPS.max is exactly the rate limit, so a frame inside the level is inside it at every
+ * frame rate a film may have.
+ */
+export const DELIVERY_LEVEL = Object.freeze({ level: '4.2', maxFrameMacroblocks: 8704, maxMacroblocksPerSecond: 522_240 });
+
+/** Macroblocks (16x16) in a frame of this size, as H.264 counts them (partial ones whole). */
+export const frameMacroblocks = (width: number, height: number): number => Math.ceil(width / 16) * Math.ceil(height / 16);
+
+/**
  * The filter that turns the composed (BT.601) YUV into the delivery matrix (src/core/delivery.ts); '' for legacy
  * (nothing is added). bt709@1.0.0: limited range in and out, matrix only (sRGB and BT.709 share primaries; the
  * transfer tag stays bt709 as in legacy), with accurate rounding and full chroma interpolation: without them the
