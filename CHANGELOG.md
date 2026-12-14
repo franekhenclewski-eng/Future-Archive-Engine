@@ -315,7 +315,11 @@ joint volume are not enabled. No new dependency, model or downloaded asset.
   ratio 23.3 against 1.4.1's worst 16.4 on that hood; a slope of 1.165 mm per 0.05 mm step, not a jump, 0 outside).
   Drawn as the hood, the 1.5.0 container shows far fewer dark clipping patches but reads as a vertical drum with a hard
   crease at the −45° drape row, standing about 2 cm off the jaw: a look decision, the hood is a collision container,
-  not a garment (docs/character-detail/VISUAL_VALIDATION.md, round T; docs/KNOWN_LIMITATIONS.md).
+  not a garment (docs/character-detail/VISUAL_VALIDATION.md, round T; docs/KNOWN_LIMITATIONS.md). Round T's own
+  verifier confirmed the pick and every deciding number and found three doc slips, fixed afterwards (a stale 6–11 µm
+  still-hood creep, now 6–14 µm; mixed f40–49 / f36–49 windows for the pitch −40° figures; two observations credited
+  to a round T render that does not exist). The 7ebce4a verifier's before/after hood sheets are committed as
+  `hair-roundS-hood-sequence.jpg` (70 KB) and `hair-roundS-hood-views.jpg` (61 KB) in docs/character-detail.
 - Hair look, round M (validation renders only): the curled-hair envelope is capped at its free edge above the ear top
   only (`envelopeCapRegion`; representations 1.5.0), so the afro L3 comes down the sides where L0 hangs over the ears
   (afro IoU against L0 at 480 px 0.716 / 0.798 / 0.705 → 0.732 / 0.816 / 0.732 front / profile / three-quarter;

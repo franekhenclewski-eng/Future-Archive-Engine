@@ -225,8 +225,9 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   the shoulders still (up to 101 mm a frame, 7.4 mm at the last frame since round R2, which gives hair whose rest lies
   inside a still shoulder the whole of gravity; 144 / 24.5 mm before; round T's defaults: the same to 0.1 mm), and after
   a 40° pitch or roll on the neck the late swing is larger than with dynamics 1.6.0 (pitched up: frames 36–49 up to 65
-  mm a frame instead of 17, 4.4 mm at the last frame instead of 1.0; pitched down 149 / 58 mm instead of 121 / 22;
-  rolled +40° 120 / 30 mm instead of 71 / 26; rolled −40° settles better, 12 mm at the last frame instead of 53); the
+  mm a frame instead of 17, 4.4 mm at the last frame instead of 1.0; pitched down frames 40–49 up to 149 mm instead
+  of 121 and 58 mm at the last frame instead of 22, while frames 36–49 are only 170 against 161 mm; rolled +40° 120 /
+  30 mm instead of 71 / 26; rolled −40° settles better, 12 mm at the last frame instead of 53); the
   opt-in `ftlVelocity` 0.8 settled them (f49 1.9 mm) but keeps an afro under a hood moving 2.4–5.0 mm a frame, and since
   round R2 it settles them only together with `gravityInBody: 'relative'` (with the default 'full': f36–49 146 mm, f49
   6.9 mm a frame; on the test fixture's neck turn 72.4 / 1.7 mm instead of 18.1 / 0.6 mm, at rest by frame 89).
@@ -246,7 +247,8 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   head is continuous (one drape row for every azimuth instead of a staircase of columns; the sides are 20–22 mm wider
   60–100 mm below the head joint), and long hair held still in the body-aware fixture hood comes to rest at all 9
   measured head poses; a braid held pitched −20° / −30° or rolled 30° there still does not (up to 69 µm a frame,
-  unchanged), and on e2e-01 long hair worn in the hood from frame 0 still creeps about 6–11 µm a frame.
+  unchanged), and on e2e-01 long hair worn in the hood from frame 0 still creeps about 6–14 µm a frame (round T
+  defaults; 6–11 µm with dynamics 1.6.0 in round S).
 - **Hood worn on a still head does not come to rest (CLI e2e-01).** With the hood worn from frame 0 and the head level
   and still (e2e-01 export, 400 guides, the CLI's surface hood with points and body, shoulders carried), the settled
   start's pre-roll never converges and the guides keep moving. Current state (collision 1.5.0, round T's dynamics
@@ -285,8 +287,9 @@ in [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)).
   and C (8 cases each, up to 49 %); not traced. A contact model is not attempted. The CLI's surface hood rests on the
   body, its `--hood ellipsoid` proxy does not.
 - **Few animated hair renders.** The dynamics were measured, not watched, except for one hood-up sequence of eight
-  frames at 320 px (rounds G and M, long hair: `docs/character-detail/hair-roundG-hood-sequence.jpg`,
-  `docs/character-detail/hair-roundM-hood-sequence.jpg`); everything else is static renders.
+  frames at 320 px (rounds G, M and S, long hair: `docs/character-detail/hair-roundG-hood-sequence.jpg`,
+  `docs/character-detail/hair-roundM-hood-sequence.jpg`, `docs/character-detail/hair-roundS-hood-sequence.jpg`, the
+  last rendered on 7ebce4a and not re-rendered with round T's defaults); everything else is static renders.
 - **Static head export.** Face, eye and oral checks run on a fixed set of jaw and gaze states exported from Blender,
   not on an animated face; combined (diagonal) gaze is not tested.
 - **Production hair is still the catalogue cards.** The hair system is not used by any production workflow. Its

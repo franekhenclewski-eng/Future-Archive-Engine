@@ -866,6 +866,29 @@ steep spot on the e2e-01 hood: on the face-opening path at azimuth 48.1°, about
 on that hood 16.4; the same line on 1.4.1 0.7). It is a slope of 1.165 mm per 0.05 mm step, not a jump, and nothing ends
 outside; overall the steepness falls (steps over 10 times the input: fixture 1 074 → 608, e2e-01 1 008 → 418).
 
+Rendered after the merge (the independent verifier of 7ebce4a, Blender 5.0.1 Cycles, 320 px, 8 samples, the round M
+camera at azimuth 130° / elevation 8°, frames 9–33; each row uses its own version's strands and container mesh, 1.4.1
+exported with 14 936 triangles and 1.5.0 with 14 480). The "after" row is 7ebce4a, whose hair dynamics defaults were
+{push, full}; round T's defaults change the long hood-up guide maxima by at most 0.05 mm (4.02 → 4.07 mm) and were not
+re-rendered.
+
+![Hair round S hood-up sequence, before/after](hair-roundS-hood-sequence.jpg)
+
+*hair-roundS-hood-sequence.jpg: e2e-01 long, L0 with the drawn hood container, top row collision 1.4.1 (9c524f5),
+bottom row collision 1.5.0 (7ebce4a), frames 9, 11, 13, 16, 19, 22, 25, 33.*
+
+![Hair round S hood, front / back / side at f33](hair-roundS-hood-views.jpg)
+
+*hair-roundS-hood-views.jpg: frame 33, front 20°, back and side 90°, left 1.4.1, right 1.5.0.*
+
+Seen: with 1.5.0 far fewer dark strand patches show through the hood's lower wall at the back and side (f22–f33); a
+dark patch below the ear and a dark streak at the nape crease remain, and strands still hang below the hem at the sides
+and through the open collar at the back. The lower part of the 1.5.0 container drawn as a hood is a straight vertical
+drum with a hard horizontal crease at the −45° drape row and stands about 2 cm off the jaw and cheeks, so it reads
+like a box next to the neck-hugging 1.4.1 hood. That silhouette is a look decision for the owner; the container is a
+collision proxy and no garment mesh is derived from it here. These are static frames of a validation sequence, not an
+accepted look.
+
 ### Round T: hair dynamics 1.7.0 defaults on collision 1.5.0
 
 Rounds R (`frictionDepth: 'push'`) and R2 (`gravityInBody: 'full'`) were chosen on collision 1.4.1, and round S
@@ -962,7 +985,7 @@ with the exit, bound 0.5 × 21.55 mm) and the content-key test fails (on 1.4.1 t
 output, as round S reported); the rolled ±30° and ponytail tests pass there. On collision 1.5.0 all 173 tests of the
 dynamics, hair, secondary and docs files pass.
 
-Seen (round T verifier's 320 px sheets of the hood-up sequence and a front / back / side view, collision 1.5.0, drawn as
+Seen (the 7ebce4a verifier's 320 px sheets of the hood-up sequence and a front / back / side view, collision 1.5.0, drawn as
 the hood): far fewer dark clipping patches than on 1.4.1; one dark patch below the ear and a dark streak at the nape
 crease remain, and strands still hang below the hem at the back. The container drawn as a hood reads as a vertical drum
 below the −45° drape row with a hard horizontal crease there; the side panels stand about 2 cm off the jaw with flat
