@@ -168,7 +168,9 @@ Superseded limitation lists, kept as history: [character-system/KNOWN_LIMITATION
 - Measurement data written by tools: `docs/benchmarks/history.jsonl` (render benchmark history, appended by the CLIs),
   [physics/benchmarks/README.md](physics/benchmarks/README.md), `docs/deformation/benchmarks/` (JSON).
 - Contact and look-dev sheets: small JPEGs next to the document that shows them (size rule in
-  [ASSET_STRATEGY.md](ASSET_STRATEGY.md)).
+  [ASSET_STRATEGY.md](ASSET_STRATEGY.md)). The tools that make the look-dev sheets are named in
+  [engines/render.md](engines/render.md#look-dev) and [engines/character.md](engines/character.md#look-dev).
+- Proof-of-concept and look-dev labs outside `src/`: [../poc/README.md](../poc/README.md).
 
 ## Security
 

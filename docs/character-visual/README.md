@@ -30,6 +30,7 @@ read them as design records with their own status lines, not as current specific
 | [08-reusable-environments.md](08-reusable-environments.md) | reusable modular environments: current state and proposal; the parts marked done (set versions, the lab-interior layout data) are in use, the rest is proposed | [../GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md) (global stage 5) |
 | [09-shared-identity-models.md](09-shared-identity-models.md) | shared identity models, cross-renderer parity, postures, set export audit | `src/engines/cycles/blender/secondary.py` (§9.9), `src/engines/qc/parity-verdict.ts`, `src/pipeline/staging.ts`, `config/parity-known.json`, `.claude/skills/character-animation/SKILL.md` |
 
-The proof-of-concept scripts that produced these documents' frames are in `poc/character-visual/`. The sheets in this
+The proof-of-concept scripts that produced these documents' frames are in `poc/character-visual/`, now a look-dev lab
+with the Blender-side tests ([poc/README.md](../../poc/README.md)). The sheets in this
 folder are small JPEGs shown by the documents above; full-resolution frames were written to `output/` and are not in
 git.

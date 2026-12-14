@@ -142,7 +142,10 @@ src/pipeline    production records/approvals, resumable runner, render cache & r
 src/cli         CLI (fae), look-dev helper
 projects/<id>   project.json (spec), script.md, concepts.md, production.json (approvals + history), voice/ (optional recorded VO)
 testbeds/<id>   technical test scenes (same spec format, not films): e.g. the hybrid-backend scene
-assets/fonts    bundled SIL OFL-1.1 fonts with their licences (only binary assets in git)
+assets/fonts    bundled SIL OFL-1.1 fonts with their licences (the only binary assets in git besides small JPEG
+                sheets in docs/, see docs/ASSET_STRATEGY.md)
+docs            documentation; the map is docs/README.md
+poc             Blender look-dev labs and the Blender-side tests, not production code (poc/README.md)
 tests           vitest unit tests
 .claude/skills  Claude Code skills for each production role
 ```
