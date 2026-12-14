@@ -19,7 +19,8 @@ A dressed result is reused unless `--force` is given, and only for the same requ
 built from the same asset files: `assets.key` beside `appearance.json` holds a key of the sha256 of every validated
 file (worn items and skin), the five head proxies (eyes, eyebrows, eyelashes, teeth, tongue), the eye texture in use
 and the files the body is rebuilt from (base mesh, the body's targets, skeleton, weights). A failed build leaves no key,
-so it is built again.
+so it is built again. Two runs for one directory in the same process run one after the other; do not dress the same
+body directory from two processes at once.
 
 `<body-dir>` is a generated body (`output/_characters/<id>/<requestHash>`). An appearance spec names the items, the skin
 and the eyes:

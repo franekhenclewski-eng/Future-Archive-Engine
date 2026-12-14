@@ -5,7 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { APPEARANCE_VERSION, type AppearanceRequest } from '../src/engines/character/system/appearance.js';
-import { APPEARANCE_ASSETS_KEY_FILE, APPEARANCE_HEAD_PROXIES, appearanceAssetsKey, reusableAppearance, reuseOrBuildAppearance, type AssetProvenance } from '../src/pipeline/appearance.js';
+import {
+  APPEARANCE_ASSETS_KEY_FILE,
+  APPEARANCE_HEAD_PROXIES,
+  appearanceAssetsKey,
+  oneRunPerDir,
+  reusableAppearance,
+  reuseOrBuildAppearance,
+  type AssetProvenance,
+} from '../src/pipeline/appearance.js';
 
 const BLENDER_DIR = path.join(import.meta.dirname, '..', 'src', 'engines', 'character', 'generation', 'blender');
 
@@ -101,6 +109,23 @@ describe('appearance cache', () => {
     expect(key('brown')).not.toBe(brownEyes);
   });
 
+  it('keys the targets the script reads: |weight| >= 1e-6, negative weights included (body_gen.py shaped_base)', () => {
+    const root = headRoot();
+    const weights = { neg: -0.5, edge: 1e-6, tiny: 5e-7, zero: 0 };
+    const r = { body: { request: { targetWeights: weights } } } as unknown as AppearanceRequest;
+    for (const n of Object.keys(weights)) writeRoot(root, `targets/${n}.target`, n);
+    for (const [n, read] of [
+      ['neg', true],
+      ['edge', true],
+      ['tiny', false],
+      ['zero', false],
+    ] as const) {
+      const before = appearanceAssetsKey(r, [], root);
+      fs.appendFileSync(path.join(root, 'targets', `${n}.target`), '# changed\n');
+      expect(appearanceAssetsKey(r, [], root) !== before, n).toBe(read);
+    }
+  });
+
   it('hashes the mesh a fitting names on its last obj_file line, with any line ending (body_gen.py read_mhclo)', () => {
     const root = headRoot();
     const [, mhclo] = APPEARANCE_HEAD_PROXIES[0]!;
@@ -179,5 +204,49 @@ describe('appearance cache', () => {
     expect(await reuseOrBuildAppearance(dir, cache('k3'), build)).toBe(false);
     expect(await reuseOrBuildAppearance(dir, cache('k3'), build)).toBe(true);
     expect(builds).toBe(4);
+  });
+
+  it('runs one dressing at a time per directory, so a result keeps the key of the run that built it', async () => {
+    const dir = tmp();
+    const out = path.join(dir, 'appearance.json');
+    const keyFile = path.join(dir, APPEARANCE_ASSETS_KEY_FILE);
+    const cache = (assetsKey: string) => ({ requestHash: 'h', blender: '5.0.1', assetsKey });
+    const result = (run: string) => fs.writeFileSync(out, JSON.stringify({ requestHash: 'h', version: APPEARANCE_VERSION, blender: '5.0.1', run }));
+    let release!: () => void;
+    const blenderA = new Promise<void>((r) => (release = r));
+    const order: string[] = [];
+    // run A has written its result and Blender is still running when run B, with other asset files, starts in the same
+    // directory: without serialising, B's result would be kept with A's key
+    const a = oneRunPerDir(dir, () =>
+      reuseOrBuildAppearance(dir, cache('kA'), async () => {
+        order.push('A');
+        result('A');
+        await blenderA;
+      }),
+    );
+    const b = oneRunPerDir(path.join(dir, '.'), () =>
+      reuseOrBuildAppearance(dir, cache('kB'), async () => {
+        order.push('B');
+        result('B');
+      }),
+    );
+    // another directory does not wait
+    const other = tmp();
+    expect(await oneRunPerDir(other, async () => 'other')).toBe('other');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(order).toEqual(['A']);
+    release();
+    expect(await Promise.all([a, b])).toEqual([false, false]);
+    expect(order).toEqual(['A', 'B']);
+    expect(JSON.parse(fs.readFileSync(out, 'utf8')).run).toBe('B');
+    expect(fs.readFileSync(keyFile, 'utf8')).toBe('kB\n');
+    expect(reusableAppearance(dir, 'h', '5.0.1', 'kA')).toBe(false);
+    // a failed run does not stop the next one in the directory
+    const failed = oneRunPerDir(dir, async () => {
+      throw new Error('blender failed');
+    });
+    const next = oneRunPerDir(dir, () => reuseOrBuildAppearance(dir, cache('kB'), async () => result('C')));
+    await expect(failed).rejects.toThrow('blender failed');
+    expect(await next).toBe(true);
   });
 });
