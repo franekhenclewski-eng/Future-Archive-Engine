@@ -1,22 +1,34 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { BLENDER_ROLES, blenderForRole } from '../src/engines/cycles/blender-env.js';
 
 /**
  * Syntax check of every tracked Python file (Blender scripts, tools). It parses and compiles each file in memory
  * (no bytecode is written) and reports syntax errors with file and line. This is a syntax check, not a compatibility
  * guarantee: it does not import modules or run any code, so a call to an API that Blender's Python lacks still passes.
  *
- * Interpreter: Blender 5.0.1's own Python 3.11 when it is installed (the interpreter the scripts run in, so its grammar
- * is exact); otherwise the system python3, with `ast.parse(..., feature_version=(3, 11))`. feature_version is
+ * Interpreter: the Python bundled with the Blender install pinned in config/blender.json (production role first, then
+ * generation; both 5.0.1 with Python 3.11 today) when it is installed: the interpreter the scripts run in, so its
+ * grammar is exact. Otherwise the system python3, with `ast.parse(..., feature_version=(3, 11))`. feature_version is
  * best-effort: it rejects some newer syntax (PEP 695 type aliases and parameter lists) but not all (PEP 701 f-strings
  * with nested quotes pass on 3.12+). The test prints which interpreter ran. Without any Python it is skipped.
  */
-const BLENDER_PYTHON = '/opt/blender-5.0.1-linux-x64/5.0/python/bin/python3.11';
+/** `<install dir>/<major.minor>/python/bin/python3.N` of the first role whose pinned Blender is installed */
+function pinnedBlenderPython(): string | undefined {
+  for (const role of BLENDER_ROLES) {
+    const { dir, version } = blenderForRole(role);
+    const bin = path.join(dir, version.split('.').slice(0, 2).join('.'), 'python', 'bin');
+    const exe = existsSync(bin) ? readdirSync(bin).find((f) => /^python3\.\d+$/.test(f)) : undefined;
+    if (exe) return path.join(bin, exe);
+  }
+  return undefined;
+}
+const BLENDER_PYTHON = pinnedBlenderPython();
 const runs = (exe: string): boolean => spawnSync(exe, ['-I', '-c', 'import sys'], { encoding: 'utf8' }).status === 0;
-const python = existsSync(BLENDER_PYTHON) && runs(BLENDER_PYTHON) ? BLENDER_PYTHON : runs('python3') ? 'python3' : undefined;
+const python = BLENDER_PYTHON && runs(BLENDER_PYTHON) ? BLENDER_PYTHON : runs('python3') ? 'python3' : undefined;
 
 const CHECK = [
   'import ast, json, sys',
@@ -74,7 +86,7 @@ describe.skipIf(!python)('Python syntax check (syntax only, not a compatibility 
       .filter((f) => f && existsSync(f));
     expect(files.length).toBeGreaterThan(0);
     const r = check(files);
-    console.info(`PYTHON-SYNTAX ${JSON.stringify({ interpreter: python, version: r.python, exact311: python === BLENDER_PYTHON, parsed: r.parsed, failures: r.failures.length })}`);
+    console.info(`PYTHON-SYNTAX ${JSON.stringify({ interpreter: python, version: r.python, blenderPython: python === BLENDER_PYTHON, parsed: r.parsed, failures: r.failures.length })}`);
     expect(r.parsed).toBe(files.length);
     expect(r.failures).toEqual([]);
   });
