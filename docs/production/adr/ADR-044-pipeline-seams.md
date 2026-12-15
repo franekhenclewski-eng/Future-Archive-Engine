@@ -55,9 +55,11 @@ Without seams, the later packages would edit the same lines in parallel and thei
   there; the other commands stay in `main.ts` until a package needs them.
 - **Run options.** `RunOptions` gains `frames`, `frameRange`, `audio`, `resumeOf` and `signal`. `produce` parses
   `--frames png|none` and `--audio mix|none`; `render` also takes `--frames a-b` for exactly one shot. Options that the
-  pipeline cannot honour yet are refused before any work, with a permanent error: `--frames png` or a frame range ("--frames
-  is not available yet", in the render stage) and `--audio none` ("--audio none is not available yet", in the audio
-  stage). The packages that implement them remove the guard in their own stage file.
+  pipeline cannot honour yet are refused before any work, with a permanent error, by the validate stage: `--frames png`
+  or a frame range ("--frames is not available yet") and `--audio none` ("--audio none is not available yet"). The
+  guards are defined in the files of the stages that will honour the options (`assertFrameOptionsAvailable` in
+  `shot-render.ts`, also called by the render stage and `renderOneShot`; `assertAudioOptionsAvailable` in
+  `stages/audio.ts`, also called by the audio stage), so the packages that implement them relax the guard there.
 - **Atomic writes.** `src/core/atomic-write.ts` writes a same-directory temporary file and renames it over the target,
   with an optional fsync of the file and its directory. The temporary name is `.<name>.<tag>.fae-tmp`, where the tag of a
   record write is `<pid>-<boot>-<random>`; `.gitignore` ignores `**/.*.fae-tmp`. A record write sweeps temporary files
@@ -71,7 +73,10 @@ Without seams, the later packages would edit the same lines in parallel and thei
 - **Where the record lock lives.** In the system temporary directory, per user and per record:
   `<tmpdir>/fae-records-<uid>/<sha256(realpath(projectDir(id)))[:16]>`. Two processes that write the same
   `production.json` meet on the same lock whatever their `FAE_OUTPUT_DIR`; the lock is never in git. The async writer
-  waits up to 30 s, the synchronous one up to 2 s (bounded `Atomics.wait` polling), then fails naming the holder.
+  waits up to 30 s, the synchronous one up to 2 s (bounded `Atomics.wait` polling), then fails naming the holder. The
+  base `fae-records-<uid>` has a fixed name in a shared directory, so on POSIX it is used only when it is a real
+  directory of this user that group and others cannot write; a link, another owner or a writable mode fails the write,
+  naming the directory.
 - **Signal path.** `onInterruption` moved unchanged to `src/pipeline/run-signals.ts`, which imports no pipeline module,
   so a child process that loads it does not compile the pipeline. The runner's handler records the run's end through
   `recordRunEndSync`: under the record lock when it can take it within the bound, otherwise it writes
@@ -85,7 +90,8 @@ Without seams, the later packages would edit the same lines in parallel and thei
 - **Scratch projects.** `FAE_PROJECTS_DIR` points `projectDir` at a scratch tree of project folders, with no fallback to
   `projects/` or `testbeds/`. It is refused without `FAE_OUTPUT_DIR`. Both are read on every call. A run binds its output
   directory to the projects tree that first used it (`output/<id>/.origin`, the real path of the tree) and refuses
-  another tree, so a scratch copy and the tracked project never share `state.json` or shot files.
+  another tree, before the run records anything, so a scratch copy and the tracked project never share `state.json` or
+  shot files. `fae retitle` retitles the copy in the scratch tree.
 - **ffmpeg binaries.** `ffmpegBin()` and `ffprobeBin()` (`FAE_FFMPEG`, `FAE_FFPROBE`, default the name on `PATH`) are used
   by every spawn site. `encoderInfo(bin)` reads the version line and `-buildconf` once per binary and returns the version,
   a sha256 prefix of the build configuration, and whether the build is GPL or nonfree. ffmpeg stays a separate executable;
@@ -121,6 +127,9 @@ failure-order test fails against the old loop (the stage settled while a shot wa
 - `production.json` gains `stages.preflight` (detail "no checks yet"), `stages.register` and `evidence.qc` in new history
   entries. Existing entries are not rewritten.
 - `approve` and `addReview` are async; their callers await them.
+- One write of `production.json` stays outside the record lock: `fae retitle --rename` (`src/pipeline/identity.ts`)
+  moves the project directory and rewrites the record's project id in place. Renaming a production while it runs is
+  not supported.
 - The bench metadata fingerprint of `config/render.json` changes because the file gained the `frames` block. It is a
   provenance value, not a cache key: no render cache is invalidated.
 - An output directory already used with one projects tree is refused for another; the error names both and the remedy.
