@@ -35,7 +35,7 @@ const liveOwner = (): DirLockOwner => {
 };
 const holdRecordLock = (id = ID) => {
   const dir = recordLockDir(id);
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); // as the writer makes it: a looser base is refused
   const file = path.join(dir, DIR_LOCK_FILE);
   const o = liveOwner();
   fs.writeFileSync(file, JSON.stringify(o));
