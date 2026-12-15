@@ -6,9 +6,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import * as runner from '../src/pipeline/runner.js';
 import * as runContext from '../src/pipeline/run-context.js';
+import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
+import { validateStage } from '../src/pipeline/stages/prepare.js';
+import { loadSpec } from '../src/pipeline/production.js';
+import { Logger } from '../src/core/logger.js';
 import * as state from '../src/pipeline/state.js';
 import * as signals from '../src/pipeline/run-signals.js';
 import { PermanentError } from '../src/pipeline/cache.js';
@@ -43,6 +47,35 @@ describe('pipeline seams', () => {
     expect(() => assertAudioOptionsAvailable({ audio: 'none' })).toThrow('--audio none is not available yet');
     expect(() => assertAudioOptionsAvailable({ audio: 'mix' })).not.toThrow();
     expect(() => assertAudioOptionsAvailable({})).not.toThrow();
+  });
+
+  // Regression: `--audio none` was refused only by the audio stage, after the whole render (about 25 minutes at final),
+  // and `--frames png` only once the runtime was built and the framing preflight had run.
+  it('refuses those options in the validate stage, before any work (no script.md written, nothing rendered)', async () => {
+    const id = 'testbed-temporal-reference';
+    const projects = path.join(tmp, 'projects');
+    fs.mkdirSync(path.join(projects, id), { recursive: true });
+    fs.copyFileSync(path.join('testbeds', id, 'project.json'), path.join(projects, id, 'project.json'));
+    vi.stubEnv('FAE_PROJECTS_DIR', projects);
+    vi.stubEnv('FAE_OUTPUT_DIR', path.join(tmp, 'out'));
+    try {
+      const ctx = (opts: RunOptions) => ({ projectId: id, spec: loadSpec(id), opts, log: new Logger('test', { quiet: true }) }) as unknown as RunContext;
+      for (const opts of [
+        { quality: 'draft', audio: 'none' },
+        { quality: 'draft', frames: 'png' },
+        { quality: 'draft', frameRange: { first: 0, last: 3 } },
+      ] as RunOptions[]) {
+        const err = await validateStage(ctx(opts)).then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+        expect(err).toBeInstanceOf(PermanentError);
+        expect((err as Error).message).toMatch(/^--(audio none|frames) is not available yet$/);
+        expect(fs.existsSync(path.join(projects, id, 'script.md'))).toBe(false);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('records the preflight stub as "no checks yet"', () => {

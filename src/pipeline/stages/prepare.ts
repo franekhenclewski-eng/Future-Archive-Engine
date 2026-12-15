@@ -13,11 +13,20 @@ import { decideRun } from '../policy.js';
 import { framingPreflight } from '../framing.js';
 import { PermanentError } from '../cache.js';
 import { approve, loadRecord, scriptHash } from '../production.js';
+import { assertFrameOptionsAvailable } from '../shot-render.js';
+import { assertAudioOptionsAvailable } from './audio.js';
 import type { RunContext, RunDecision } from '../run-context.js';
 
-/** ffmpeg present, engines compatible, the spec valid; writes projects/<id>/script.md. */
+/**
+ * Run options this pipeline can honour, ffmpeg present, engines compatible, the spec valid; writes
+ * projects/<id>/script.md.
+ */
 export async function validateStage(ctx: RunContext): Promise<void> {
   const { spec, log } = ctx;
+  // an option the pipeline cannot honour yet is refused before any work, not after the render: the guards live in the
+  // stages that will honour them (shot-render.ts, stages/audio.ts), which relax them there
+  assertFrameOptionsAvailable(ctx.opts);
+  assertAudioOptionsAvailable(ctx.opts);
   if (!(await hasFfmpeg())) throw new Error('ffmpeg/ffprobe not found on PATH (see docs/TECH_STACK.md)');
   assertEnginesCompatible();
   const issues = validateSpec(spec);
