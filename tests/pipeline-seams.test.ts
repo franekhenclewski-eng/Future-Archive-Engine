@@ -78,6 +78,27 @@ describe('pipeline seams', () => {
     }
   });
 
+  it('refuses a run whose output directory belongs to another projects tree before it records anything', async () => {
+    const id = 'testbed-temporal-reference';
+    const projects = path.join(tmp, 'projects-origin');
+    const out = path.join(tmp, 'out-origin');
+    fs.mkdirSync(path.join(projects, id), { recursive: true });
+    fs.copyFileSync(path.join('testbeds', id, 'project.json'), path.join(projects, id, 'project.json'));
+    const other = path.join(tmp, 'another-tree');
+    fs.mkdirSync(other);
+    fs.mkdirSync(path.join(out, id), { recursive: true });
+    fs.writeFileSync(path.join(out, id, '.origin'), fs.realpathSync(other) + '\n');
+    vi.stubEnv('FAE_PROJECTS_DIR', projects);
+    vi.stubEnv('FAE_OUTPUT_DIR', out);
+    try {
+      await expect(runner.runPipeline(id, { quality: 'draft', log: new Logger('test', { quiet: true }) } as RunOptions)).rejects.toThrow(/belongs to the projects tree/);
+      expect(fs.existsSync(path.join(projects, id, 'production.json'))).toBe(false);
+      expect(fs.readdirSync(path.join(out, id)).sort()).toEqual(['.origin']); // no run lock left, no log, no state
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('records the preflight stub as "no checks yet"', () => {
     expect(preflightDetail({ checks: [], blocking: false })).toBe('no checks yet');
   });
