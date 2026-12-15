@@ -116,7 +116,9 @@ export function specFile(id: string) {
 export function loadSpec(id: string): ProductionSpec {
   const f = specFile(id);
   if (!fs.existsSync(f)) throw new Error(`Project "${id}" not found (${f})`);
-  return parseProductionSpec(JSON.parse(fs.readFileSync(f, 'utf8')));
+  const spec = parseProductionSpec(JSON.parse(fs.readFileSync(f, 'utf8')));
+  if (spec.id !== id) throw new Error(`Project "${id}" contains a spec for "${spec.id}"`);
+  return spec;
 }
 
 /** Stable content hash of a JSON-serializable value. */
@@ -153,7 +155,9 @@ function recordFile(id: string) {
 export function loadRecord(id: string): ProductionRecord {
   const f = recordFile(id);
   if (!fs.existsSync(f)) return { project: id, approvals: {}, history: [] };
-  return JSON.parse(fs.readFileSync(f, 'utf8')) as ProductionRecord;
+  const rec = JSON.parse(fs.readFileSync(f, 'utf8')) as ProductionRecord;
+  if (rec.project !== id) throw new Error(`Production record for "${id}" has mismatched project field "${rec.project}"`);
+  return rec;
 }
 
 export function saveRecord(rec: ProductionRecord) {

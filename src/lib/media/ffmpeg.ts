@@ -31,6 +31,14 @@ export function run(cmd: string, args: string[], opts: { input?: Buffer | string
 
 export const ffmpeg = (args: string[], opts?: { allowFail?: boolean }) => run('ffmpeg', ['-hide_banner', '-nostdin', '-y', ...args], opts);
 
+/** Escape operator-supplied text for an FFmpeg drawtext filter value. */
+export function escapeDrawtextText(text: string): string {
+  return text
+    .replace(/[\r\n]/g, ' ')
+    .replace(/([\\':])/g, '\\$1')
+    .replace(/%/g, '%%');
+}
+
 /** Start an ffmpeg process fed through stdin (frames, raw audio). */
 export function ffmpegPipe(args: string[]): { stdin: Writable; done: Promise<RunResult> } {
   const p = spawn('ffmpeg', ['-hide_banner', '-y', ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
