@@ -18,6 +18,7 @@ export const paths = {
 
 /** A project's spec directory: `projects/<id>`, or `testbeds/<id>` when only a testbed has that id. */
 export function projectDir(id: string) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id)) throw new Error(`Invalid project id "${id}"`);
   const film = path.join(paths.projects, id);
   if (fs.existsSync(film)) return film;
   const testbed = path.join(paths.testbeds, id);

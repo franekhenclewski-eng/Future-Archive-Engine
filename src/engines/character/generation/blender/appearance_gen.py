@@ -69,7 +69,7 @@ def read_mhmat(path):
     return out
 
 
-def read_delete_verts(path):
+def read_delete_verts(path, max_index=None):
     """The base-mesh vertices an mhclo hides (`delete_verts`): single indices and ranges written "a - b"."""
     out = set()
     on = False
@@ -85,9 +85,15 @@ def read_delete_verts(path):
             if on and p[0][0].isdigit():
                 for m in re.finditer(r'(\d+)\s*-\s*(\d+)|(\d+)', line):
                     if m.group(3) is not None:
-                        out.add(int(m.group(3)))
+                        i = int(m.group(3))
+                        if max_index is not None and i >= max_index:
+                            raise RuntimeError(f'{path}: delete_verts index {i} outside 0..{max_index - 1}')
+                        out.add(i)
                     else:
-                        out.update(range(int(m.group(1)), int(m.group(2)) + 1))
+                        a, b = int(m.group(1)), int(m.group(2))
+                        if b < a or (max_index is not None and b >= max_index):
+                            raise RuntimeError(f'{path}: delete_verts range {a} - {b} outside 0..{max_index - 1}')
+                        out.update(range(a, b + 1))
             elif on:
                 on = False
     return out
@@ -2027,7 +2033,7 @@ def main():
         fv = [f[0] for f in pfaces]
         ft = [f[1] for f in pfaces]
         # the skin this item hides: MakeHuman's delete_verts, kept as a render mask; the body geometry is unchanged
-        dv = read_delete_verts(asset_path(it['mhclo']))
+        dv = read_delete_verts(asset_path(it['mhclo']), len(P_body))
         mask = np.zeros(len(P_body), dtype=bool)
         for i in dv:
             if i in remap:

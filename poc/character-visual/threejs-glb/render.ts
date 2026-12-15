@@ -13,12 +13,19 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../.
 const [glb, out, scale = '1'] = process.argv.slice(2);
 const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.glb': 'model/gltf-binary' };
 const server = http.createServer((req, res) => {
-  const f = path.join(root, decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname));
-  if (!f.startsWith(root) || !fs.existsSync(f)) return void res.writeHead(404).end();
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(new URL(req.url ?? '/', 'http://127.0.0.1').pathname);
+  } catch {
+    return void res.writeHead(400).end();
+  }
+  const f = path.resolve(root, `.${decoded}`);
+  const rel = path.relative(root, f);
+  if (rel === '' || rel.startsWith(`..${path.sep}`) || rel === '..' || path.isAbsolute(rel) || !fs.existsSync(f)) return void res.writeHead(404).end();
   res.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' });
   fs.createReadStream(f).pipe(res);
 });
-await new Promise<void>((r) => server.listen(0, r));
+await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
 const port = (server.address() as { port: number }).port;
 const w = Math.round(1080 * Number(scale));
 const h = Math.round(1920 * Number(scale));

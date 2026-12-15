@@ -212,6 +212,16 @@ describe('safe asset import', () => {
     ).toMatch(/x\/y\/z_scale incomplete/);
   });
 
+  it('handles CR and CRLF line endings and rejects delete ranges outside the base mesh', () => {
+    const crlf = mhclo().replace(/\n/g, '\r\n');
+    expect(validateMhclo('suit.mhclo', crlf, 100).findings.filter((f) => f.severity === 'error')).toEqual([]);
+    expect(
+      validateMhclo('suit.mhclo', mhclo().replace('10 - 19 25 30 - 31', '0 - 1000000000'), 100)
+        .findings.map((f) => f.message)
+        .join(),
+    ).toMatch(/delete_verts range/);
+  });
+
   it('mhmat: shader lines are listed as ignored, texture paths must stay in the directory', () => {
     const t = `${HEADER}name suit\ndiffuseTexture suit_diffuse.png\nnormalmapTexture suit_normal.png\ntransparent False\nshader data/shaders/glsl/litsphere\nshaderParam litsphereTexture data/litspheres/lit.png\n`;
     const r = validateMhmat('suit.mhmat', t);

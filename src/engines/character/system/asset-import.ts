@@ -37,7 +37,14 @@ export function isContainedPath(rel: string): boolean {
 const CC0 = /released as CC0|CC0 1\.0|creativecommons\.org\/publicdomain\/zero/i;
 
 export function licenceOf(text: string): 'CC0-1.0' | undefined {
-  return CC0.test(text.split('\n').slice(0, 40).join('\n')) ? 'CC0-1.0' : undefined;
+  return CC0.test(
+    text
+      .split(/\r\n?|\n/)
+      .slice(0, 40)
+      .join('\n'),
+  )
+    ? 'CC0-1.0'
+    : undefined;
 }
 
 export interface MhcloSummary {
@@ -84,7 +91,7 @@ export function validateMhclo(file: string, text: string, baseVertices: number):
   const scales = new Set<string>();
   let section: 'header' | 'verts' | 'delete' = 'header';
   let lineNo = 0;
-  for (const raw of text.split('\n')) {
+  for (const raw of text.split(/\r\n?|\n/)) {
     lineNo++;
     const line = raw.trim();
     if (!line || line.startsWith('#')) continue;
@@ -103,7 +110,18 @@ export function validateMhclo(file: string, text: string, baseVertices: number):
     }
     if (section === 'delete' && /^\d/.test(p[0]!)) {
       // single indices and ranges written "a - b"
-      for (const m of line.matchAll(/(\d+)\s*-\s*(\d+)|(\d+)/g)) s.deleteVerts += m[3] !== undefined ? 1 : Number(m[2]) - Number(m[1]) + 1;
+      for (const m of line.matchAll(/(\d+)\s*-\s*(\d+)|(\d+)/g)) {
+        if (m[3] !== undefined) {
+          const i = Number(m[3]);
+          if (!Number.isInteger(i) || i < 0 || i >= baseVertices) add('error', `line ${lineNo}: delete_verts index ${i} outside 0..${baseVertices - 1}`);
+          else s.deleteVerts++;
+        } else {
+          const a = Number(m[1]);
+          const b = Number(m[2]);
+          if (a < 0 || b < a || b >= baseVertices) add('error', `line ${lineNo}: delete_verts range ${a} - ${b} outside 0..${baseVertices - 1}`);
+          else s.deleteVerts += b - a + 1;
+        }
+      }
       continue;
     }
     const key = p[0]!;
