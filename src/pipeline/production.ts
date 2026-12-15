@@ -10,7 +10,9 @@
  * Every write of production.json (and of the production's catalogue, catalogue.ts) goes through updateRecords: a
  * short lock per record, then re-read, mutate (synchronously), write atomically. A 25-minute run and a `fae approve`
  * in between then never lose each other's update. The lock is keyed by the record's real location, in the system's
- * temporary directory, so two processes with different FAE_OUTPUT_DIR values still exclude each other.
+ * temporary directory, so two processes with different FAE_OUTPUT_DIR values still exclude each other. One exception
+ * remains: `fae retitle --rename` (identity.ts) moves the project directory and rewrites the record's project id
+ * directly, outside the lock and not atomically (a known limitation; do not rename a production while it runs).
  */
 import fs from 'node:fs';
 import path from 'node:path';
