@@ -1,6 +1,7 @@
 // Where specs, records and output live (src/core/paths.ts): FAE_OUTPUT_DIR and FAE_PROJECTS_DIR are read on every call;
 // a scratch projects tree needs its own output directory and never falls back to the repository's trees; an output
 // directory belongs to the projects tree that first used it (.origin).
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -49,6 +50,30 @@ describe('output and projects directories', () => {
     vi.stubEnv('FAE_OUTPUT_DIR', '   ');
     expect(() => scratchProjectsDir()).toThrow(/without FAE_OUTPUT_DIR/);
   });
+});
+
+describe('commands in a scratch projects tree', () => {
+  // Regression: `retitle` resolved the project in the repository's projects/ whatever FAE_PROJECTS_DIR said, so a
+  // retitle meant for a scratch copy rewrote (or, with --rename, moved) the tracked project of the same id.
+  it('retitles the scratch copy, never the repository tree', () => {
+    const id = 'testbed-retitle-scratch'; // in no tracked tree: the old code could not touch a tracked file here either
+    const projects = path.join(root, 'projects');
+    fs.mkdirSync(path.join(projects, id), { recursive: true });
+    const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'testbeds', 'testbed-temporal-reference', 'project.json'), 'utf8'));
+    fs.writeFileSync(path.join(projects, id, 'project.json'), JSON.stringify({ ...spec, id }, null, 2) + '\n');
+    const tracked = () => spawnSync('git', ['status', '--porcelain', '--', 'projects', 'testbeds'], { cwd: ROOT, encoding: 'utf8' }).stdout;
+    const before = tracked();
+    const r = spawnSync(path.join(ROOT, 'node_modules', '.bin', 'tsx'), [path.join(ROOT, 'src', 'cli', 'main.ts'), 'retitle', id, '--title', 'A Scratch Title'], {
+      encoding: 'utf8',
+      env: { ...process.env, FAE_PROJECTS_DIR: projects, FAE_OUTPUT_DIR: path.join(root, 'out') },
+    });
+    expect(r.stderr).not.toContain('project not found');
+    expect(r.status).toBe(0);
+    expect(JSON.parse(fs.readFileSync(path.join(projects, id, 'project.json'), 'utf8')).title).toBe('A Scratch Title');
+    expect(fs.existsSync(path.join(projects, id, 'script.md'))).toBe(true);
+    expect(fs.existsSync(path.join(ROOT, 'projects', id))).toBe(false);
+    expect(tracked()).toBe(before);
+  }, 30_000);
 });
 
 describe('output directory bound to one projects tree', () => {

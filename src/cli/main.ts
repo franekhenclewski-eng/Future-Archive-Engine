@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Logger } from '../core/logger.js';
-import { paths, projectDir, resolveRecordedPath } from '../core/paths.js';
+import { paths, projectDir, resolveRecordedPath, scratchProjectsDir } from '../core/paths.js';
 import { buildTimeline } from '../core/timeline.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { validateSpec, renderScript } from '../engines/story/index.js';
@@ -340,7 +340,8 @@ async function main() {
       const title = opt('title');
       if (!id || !title) throw new Error('usage: retitle <id> --title "New Title" [--rename]');
       const { retitleProject } = await import('../pipeline/identity.js');
-      const r = retitleProject(id, title, { rename: flag('rename') });
+      // a scratch projects tree (FAE_PROJECTS_DIR) is retitled there, never in the repository's projects/
+      const r = retitleProject(id, title, { rename: flag('rename'), projectsRoot: scratchProjectsDir() });
       for (const c of r.changes) console.log(`  ${c}`);
       for (const m of r.moved) console.log(`  moved ${m}`);
       if (!r.changes.length) console.log('  nothing to change');
