@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { audioReport, limitationsOf } from '../src/pipeline/deliver.js';
+import { audioReport, deliveryDirectoryName, limitationsOf } from '../src/pipeline/deliver.js';
 import type { FilmStates, HistoryEntry } from '../src/pipeline/production.js';
 
 const entry = (over: Partial<HistoryEntry> = {}): HistoryEntry => ({
@@ -26,6 +26,13 @@ const states = (over: Partial<FilmStates> = {}): FilmStates => ({
 });
 
 describe('delivery', () => {
+  it('rejects traversal components in delivery quality and runId', () => {
+    expect(deliveryDirectoryName('final', '2026-12-15T19-54-40-347Z')).toBe('final-2026-12-15T19-54-40-347Z');
+    expect(() => deliveryDirectoryName('../final', 'r1')).toThrow(/invalid delivery quality/);
+    expect(() => deliveryDirectoryName('final', '../../project.json')).toThrow(/invalid delivery runId/);
+    expect(() => deliveryDirectoryName('final', '..')).toThrow(/invalid delivery runId/);
+  });
+
   it('a final, approved, clean film has no limitations', () => {
     expect(limitationsOf(entry(), [{ id: 'loudness', title: '', status: 'pass', detail: '' }], states(), true)).toEqual([]);
   });
