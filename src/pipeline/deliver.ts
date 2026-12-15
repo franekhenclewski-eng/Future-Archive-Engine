@@ -25,6 +25,13 @@ interface QcCheck {
 }
 
 const AUDIO_CHECKS = ['loudness', 'narration', 'intelligibility', 'narration-lines', 'caption-sync', 'av-structural', 'av-measured', 'audio-dead-air', 'av-container'];
+const DELIVERY_QUALITIES = new Set(['draft', 'preview', 'high', 'final']);
+
+export function deliveryDirectoryName(quality: string, runId: string): string {
+  if (!DELIVERY_QUALITIES.has(quality)) throw new Error(`invalid delivery quality: ${quality}`);
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(runId)) throw new Error(`invalid delivery runId: ${runId}`);
+  return `${quality}-${runId}`;
+}
 
 export interface DeliveryResult {
   dir: string;
@@ -95,7 +102,7 @@ export function deliver(projectId: string): DeliveryResult {
   const hash = scriptHash(spec);
   const specMatches = entry.specHash ? entry.specHash === hash : null;
   const states = filmStates(rec, hash);
-  const dir = path.join(o.base, 'delivery', `${entry.quality}-${entry.runId}`);
+  const dir = path.join(o.base, 'delivery', deliveryDirectoryName(entry.quality, entry.runId));
   fs.mkdirSync(dir, { recursive: true });
 
   const base = path.basename(film, '.mp4');
