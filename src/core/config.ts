@@ -43,6 +43,13 @@ export type RenderBackendName = z.infer<typeof RenderBackendName>;
 export const RenderProfileName = z.enum(['draft', 'review', 'high', 'production']);
 export type RenderProfileName = z.infer<typeof RenderProfileName>;
 
+/** How a Three.js shot's frames reach the encoder: kept as PNG files (`png`) or piped (`none`). */
+export const FramePersistence = z.enum(['png', 'none']);
+export type FramePersistence = z.infer<typeof FramePersistence>;
+/** How long kept frames stay: until the shot's intermediate is verified, until the version is delivered, or always. */
+export const FrameRetention = z.enum(['until-shot-verified', 'until-delivered', 'always']);
+export type FrameRetention = z.infer<typeof FrameRetention>;
+
 export const RenderConfig = z.object({
   backends: z.object({
     default: RenderBackendName.default('threejs'),
@@ -65,6 +72,26 @@ export const RenderConfig = z.object({
     qualityToProfile: z.object({ draft: RenderProfileName, preview: RenderProfileName, high: RenderProfileName.optional(), final: RenderProfileName }),
     profiles: z.record(RenderProfileName, RenderProfileSpec),
   }),
+  /**
+   * Frame persistence (docs/production/adr/ADR-044-pipeline-seams.md): whether a Three.js shot keeps its frames as
+   * PNG files before the encode (`png`) or pipes them straight into ffmpeg (`none`, the behaviour before Part VI), per
+   * run quality; how long kept frames stay; and the disk reserve kept free while they are written. Cycles always keeps
+   * its frames. Every tier is `none` until the frame gates pass; a file without the block parses to these defaults.
+   */
+  frames: z
+    .object({
+      persist: z
+        .object({
+          draft: FramePersistence.default('none'),
+          preview: FramePersistence.default('none'),
+          high: FramePersistence.default('none'),
+          final: FramePersistence.default('none'),
+        })
+        .prefault({}),
+      retain: FrameRetention.default('until-shot-verified'),
+      reserveMB: z.number().int().nonnegative().default(2048),
+    })
+    .prefault({}),
 });
 export type RenderConfig = z.infer<typeof RenderConfig>;
 
@@ -127,6 +154,10 @@ export const ENV_VARS = {
   FAE_CYCLES_DEVICE: 'auto | cpu | gpu — overrides config/render.json cycles.device for this session.',
   FAE_CINEMATIC_IDENTITIES: '1 = Three.js draws cinematic identities with the shared identity asset (config/render.json threejs.cinematicIdentities); needs Blender to build it once.',
   FAE_TTS_APPROVED: 'Only for an external paid TTS provider after the user approved it. Never set it on your own.',
+  FAE_PROJECTS_DIR:
+    'A scratch projects tree: specs and records are read and written in $FAE_PROJECTS_DIR/<id> instead of projects/ and testbeds/ (no fallback to them). Needs FAE_OUTPUT_DIR; an output directory is bound to the tree that first used it (output/<id>/.origin).',
+  FAE_FFMPEG: 'The ffmpeg binary to run (default: ffmpeg on PATH). Used as a separate process, never linked.',
+  FAE_FFPROBE: 'The ffprobe binary to run (default: ffprobe on PATH).',
 } as const;
 
 /**

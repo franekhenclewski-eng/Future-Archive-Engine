@@ -1,7 +1,32 @@
-/** Thin, promise-based FFmpeg / FFprobe wrappers with stderr capture. */
+/**
+ * Thin, promise-based FFmpeg / FFprobe wrappers with stderr capture.
+ *
+ * FFmpeg is a separate executable, never linked or bundled: the system build (or FAE_FFMPEG / FAE_FFPROBE) is started
+ * as a process. Every call site resolves the binary through ffmpegBin() / ffprobeBin() (or through run(), which maps the
+ * names `ffmpeg` and `ffprobe`), so one variable switches every use.
+ */
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import type { Writable } from 'node:stream';
-import { outputTail } from '../../core/paths.js';
+import { outputTail, withoutLocalPaths } from '../../core/paths.js';
+
+/** an environment variable's value, or undefined when it is unset or blank */
+const envBin = (name: string, env: NodeJS.ProcessEnv) => (env[name]?.trim() ? env[name]!.trim() : undefined);
+
+/** The ffmpeg executable: FAE_FFMPEG (read on every call), else `ffmpeg` on PATH. */
+export function ffmpegBin(env: NodeJS.ProcessEnv = process.env): string {
+  return envBin('FAE_FFMPEG', env) ?? 'ffmpeg';
+}
+
+/** The ffprobe executable: FAE_FFPROBE (read on every call), else `ffprobe` on PATH. */
+export function ffprobeBin(env: NodeJS.ProcessEnv = process.env): string {
+  return envBin('FAE_FFPROBE', env) ?? 'ffprobe';
+}
+
+/** The executable to start for `cmd`: the configured ffmpeg / ffprobe for those two names, anything else as given. */
+export function toolBin(cmd: string): string {
+  return cmd === 'ffmpeg' ? ffmpegBin() : cmd === 'ffprobe' ? ffprobeBin() : cmd;
+}
 
 export interface RunResult {
   code: number;
@@ -11,9 +36,10 @@ export interface RunResult {
   stdoutBuffer?: Buffer;
 }
 
+/** Run `cmd` (`ffmpeg` and `ffprobe` resolve through ffmpegBin / ffprobeBin) and collect its output. */
 export function run(cmd: string, args: string[], opts: { input?: Buffer | string; allowFail?: boolean; binary?: boolean } = {}): Promise<RunResult> {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn(toolBin(cmd), args, { stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     const chunks: Buffer[] = [];
     let stderr = '';
@@ -34,7 +60,7 @@ export const ffmpeg = (args: string[], opts?: { allowFail?: boolean }) => run('f
 
 /** Start an ffmpeg process fed through stdin (frames, raw audio). */
 export function ffmpegPipe(args: string[]): { stdin: Writable; done: Promise<RunResult> } {
-  const p = spawn('ffmpeg', ['-hide_banner', '-y', ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const p = spawn(ffmpegBin(), ['-hide_banner', '-y', ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
   let stderr = '';
   p.stderr.on('data', (d) => {
     stderr += d;
@@ -94,4 +120,58 @@ export async function hasFfmpeg(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** The ffmpeg build that encodes: what an encoding record keeps, so a film says which encoder made it. */
+export interface EncoderInfo {
+  /** the executable as configured (FAE_FFMPEG or `ffmpeg`), with local directories written as in committed records */
+  path: string;
+  /** the first line of `ffmpeg -version` */
+  version: string;
+  /** the first 16 hex digits of the SHA-256 of `ffmpeg -buildconf` (identifies the build's configuration) */
+  buildconfHash: string;
+  /** configured with --enable-gpl: the binary is GPL (libx264, libx265 inside) */
+  gpl: boolean;
+  /** configured with --enable-nonfree: the binary may not be redistributed */
+  nonfree: boolean;
+  /** the licence the configuration gives the binary */
+  license: 'GPL-2.0-or-later' | 'GPL-3.0-or-later' | 'LGPL-2.1-or-later' | 'LGPL-3.0-or-later' | 'nonfree (unredistributable)';
+}
+
+/** The licence of an ffmpeg build from its configure flags (FFmpeg's LICENSE.md rules). */
+export function ffmpegLicense(buildconf: string): EncoderInfo['license'] {
+  const has = (flag: string) => new RegExp(`(^|\\s)${flag}(\\s|$)`, 'm').test(buildconf);
+  if (has('--enable-nonfree')) return 'nonfree (unredistributable)';
+  const v3 = has('--enable-version3');
+  if (has('--enable-gpl')) return v3 ? 'GPL-3.0-or-later' : 'GPL-2.0-or-later';
+  return v3 ? 'LGPL-3.0-or-later' : 'LGPL-2.1-or-later';
+}
+
+/** Parse `ffmpeg -version` and `ffmpeg -buildconf` output into an EncoderInfo for `bin`. */
+export function parseEncoderInfo(bin: string, version: string, buildconf: string): EncoderInfo {
+  const flags = buildconf.replace(/\s+/g, ' ');
+  return {
+    path: withoutLocalPaths(bin),
+    version: version.split('\n')[0].trim(),
+    buildconfHash: crypto.createHash('sha256').update(buildconf).digest('hex').slice(0, 16),
+    gpl: /(^|\s)--enable-gpl(\s|$)/.test(flags),
+    nonfree: /(^|\s)--enable-nonfree(\s|$)/.test(flags),
+    license: ffmpegLicense(buildconf),
+  };
+}
+
+const encoders = new Map<string, Promise<EncoderInfo>>();
+
+/** The build of the configured ffmpeg (once per binary and process). Fails when ffmpeg cannot be started. */
+export function encoderInfo(bin = ffmpegBin()): Promise<EncoderInfo> {
+  let info = encoders.get(bin);
+  if (!info) {
+    info = (async () => {
+      const [v, b] = await Promise.all([run(bin, ['-hide_banner', '-version']), run(bin, ['-hide_banner', '-buildconf'])]);
+      return parseEncoderInfo(bin, v.stdout, b.stdout);
+    })();
+    info.catch(() => encoders.delete(bin));
+    encoders.set(bin, info);
+  }
+  return info;
 }

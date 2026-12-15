@@ -96,7 +96,8 @@ describe('run modes', () => {
     expect(fs.readFileSync('src/pipeline/engines.ts', 'utf8')).not.toMatch(/runDressed|resolveGarmentMode|GarmentFit|withFootAnchors/);
     // and the commands that run it are the physics CLI and, for the Part II regression gate of Stage III Part III only
     // (docs/deformation/adr/ADR-021-part2-gating.md), the deformation CLI, which makes one call, in validation mode
-    const cli = fs.readdirSync('src/cli').filter((f) => /runDressed|garmentBench/.test(fs.readFileSync(path.join('src/cli', f), 'utf8')));
+    // (every CLI module, command modules in src/cli/commands/ included)
+    const cli = (fs.readdirSync('src/cli', { recursive: true }) as string[]).filter((f) => /\.ts$/.test(f) && /runDressed|garmentBench/.test(fs.readFileSync(path.join('src/cli', f), 'utf8'))).sort();
     expect(cli).toEqual(['deformation.ts', 'physics.ts']);
     const calls = fs.readFileSync(path.join('src/cli', 'deformation.ts'), 'utf8').match(/runDressed\([^;]*/g) ?? [];
     expect(calls).toHaveLength(1);

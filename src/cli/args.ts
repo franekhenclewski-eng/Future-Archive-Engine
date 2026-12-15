@@ -1,7 +1,25 @@
 /** Command-line parsing for `fae`: `--name value`, `--name=value` and boolean `--flag`. */
 
 /** Options that take a value (all others are boolean flags; `--force=S01,S02` also takes one via `=`). */
-export const VALUE_OPTIONS = new Set(['topic', 'archive', 'seed', 'structure', 'world', 'title', 'quality', 'workers', 'stop-after', 'shot', 'note', 'by', 'out', 'reason', 'narration']);
+export const VALUE_OPTIONS = new Set([
+  'topic',
+  'archive',
+  'seed',
+  'structure',
+  'world',
+  'title',
+  'quality',
+  'workers',
+  'stop-after',
+  'shot',
+  'note',
+  'by',
+  'out',
+  'reason',
+  'narration',
+  'frames',
+  'audio',
+]);
 
 export interface ParsedArgs {
   cmd: string | undefined;

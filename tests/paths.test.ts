@@ -1,0 +1,102 @@
+// Where specs, records and output live (src/core/paths.ts): FAE_OUTPUT_DIR and FAE_PROJECTS_DIR are read on every call;
+// a scratch projects tree needs its own output directory and never falls back to the repository's trees; an output
+// directory belongs to the projects tree that first used it (.origin).
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ORIGIN_FILE, ROOT, bindOutputOrigin, outDir, outputRoot, paths, projectDir, scratchProjectsDir } from '../src/core/paths.js';
+
+let root: string;
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-paths-'));
+  vi.stubEnv('FAE_OUTPUT_DIR', '');
+  vi.stubEnv('FAE_PROJECTS_DIR', '');
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe('output and projects directories', () => {
+  it('reads FAE_OUTPUT_DIR on every call (not once at import)', () => {
+    expect(outputRoot()).toBe(path.join(ROOT, 'output'));
+    expect(paths.output).toBe(path.join(ROOT, 'output'));
+    vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out'));
+    expect(paths.output).toBe(path.join(root, 'out'));
+    expect(outDir('testbed-x').base).toBe(path.join(root, 'out', 'testbed-x'));
+    expect(outDir('testbed-x')).toMatchObject({
+      runs: path.join(root, 'out', 'testbed-x', 'runs'),
+      frames: path.join(root, 'out', 'testbed-x', 'frames'),
+      outputs: path.join(root, 'out', 'testbed-x', 'outputs'),
+      outbox: path.join(root, 'out', 'testbed-x', 'outbox'),
+    });
+  });
+
+  it('resolves specs in FAE_PROJECTS_DIR, read on every call, with no fallback to projects/ or testbeds/', () => {
+    expect(projectDir('testbed-temporal-reference')).toBe(path.join(ROOT, 'testbeds', 'testbed-temporal-reference'));
+    vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out'));
+    vi.stubEnv('FAE_PROJECTS_DIR', path.join(root, 'projects'));
+    expect(scratchProjectsDir()).toBe(path.join(root, 'projects'));
+    // a testbed and an archive that exist in the repository: still the scratch tree, never the tracked one
+    expect(projectDir('testbed-temporal-reference')).toBe(path.join(root, 'projects', 'testbed-temporal-reference'));
+    expect(projectDir('archive-001-the-last-signal')).toBe(path.join(root, 'projects', 'archive-001-the-last-signal'));
+  });
+
+  it('refuses FAE_PROJECTS_DIR without FAE_OUTPUT_DIR (a scratch copy would share output/<id> with the tracked project)', () => {
+    vi.stubEnv('FAE_PROJECTS_DIR', path.join(root, 'projects'));
+    expect(() => projectDir('testbed-temporal-reference')).toThrow(/FAE_PROJECTS_DIR .* is set without FAE_OUTPUT_DIR/);
+    vi.stubEnv('FAE_OUTPUT_DIR', '   ');
+    expect(() => scratchProjectsDir()).toThrow(/without FAE_OUTPUT_DIR/);
+  });
+});
+
+describe('commands in a scratch projects tree', () => {
+  // Regression: `retitle` resolved the project in the repository's projects/ whatever FAE_PROJECTS_DIR said, so a
+  // retitle meant for a scratch copy rewrote (or, with --rename, moved) the tracked project of the same id.
+  it('retitles the scratch copy, never the repository tree', () => {
+    const id = 'testbed-retitle-scratch'; // in no tracked tree: the old code could not touch a tracked file here either
+    const projects = path.join(root, 'projects');
+    fs.mkdirSync(path.join(projects, id), { recursive: true });
+    const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'testbeds', 'testbed-temporal-reference', 'project.json'), 'utf8'));
+    fs.writeFileSync(path.join(projects, id, 'project.json'), JSON.stringify({ ...spec, id }, null, 2) + '\n');
+    const tracked = () => spawnSync('git', ['status', '--porcelain', '--', 'projects', 'testbeds'], { cwd: ROOT, encoding: 'utf8' }).stdout;
+    const before = tracked();
+    const r = spawnSync(path.join(ROOT, 'node_modules', '.bin', 'tsx'), [path.join(ROOT, 'src', 'cli', 'main.ts'), 'retitle', id, '--title', 'A Scratch Title'], {
+      encoding: 'utf8',
+      env: { ...process.env, FAE_PROJECTS_DIR: projects, FAE_OUTPUT_DIR: path.join(root, 'out') },
+    });
+    expect(r.stderr).not.toContain('project not found');
+    expect(r.status).toBe(0);
+    expect(JSON.parse(fs.readFileSync(path.join(projects, id, 'project.json'), 'utf8')).title).toBe('A Scratch Title');
+    expect(fs.existsSync(path.join(projects, id, 'script.md'))).toBe(true);
+    expect(fs.existsSync(path.join(ROOT, 'projects', id))).toBe(false);
+    expect(tracked()).toBe(before);
+  }, 30_000);
+});
+
+describe('output directory bound to one projects tree', () => {
+  it('records the first tree, accepts it again (also through a symlink), and refuses another, naming both', () => {
+    const out = path.join(root, 'out', 'testbed-x');
+    const tracked = path.join(root, 'repo', 'testbeds');
+    const scratch = path.join(root, 'scratch', 'projects');
+    fs.mkdirSync(tracked, { recursive: true });
+    fs.mkdirSync(scratch, { recursive: true });
+    expect(bindOutputOrigin(out, tracked)).toBe(fs.realpathSync(tracked));
+    expect(fs.readFileSync(path.join(out, ORIGIN_FILE), 'utf8')).toBe(fs.realpathSync(tracked) + '\n');
+    expect(bindOutputOrigin(out, tracked)).toBe(fs.realpathSync(tracked));
+    fs.symlinkSync(tracked, path.join(root, 'link'));
+    expect(bindOutputOrigin(out, path.join(root, 'link'))).toBe(fs.realpathSync(tracked));
+    let message = '';
+    try {
+      bindOutputOrigin(out, scratch);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toContain(`belongs to the projects tree ${fs.realpathSync(tracked)}`);
+    expect(message).toContain(`spec is in ${fs.realpathSync(scratch)}`);
+    expect(message).toContain('set FAE_OUTPUT_DIR');
+    expect(fs.readFileSync(path.join(out, ORIGIN_FILE), 'utf8')).toBe(fs.realpathSync(tracked) + '\n'); // unchanged
+  });
+});

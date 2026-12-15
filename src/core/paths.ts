@@ -6,19 +6,57 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
+/** an environment variable's value, or undefined when it is unset or blank */
+const envValue = (name: string, env: NodeJS.ProcessEnv = process.env) => (env[name]?.trim() ? env[name] : undefined);
+
+/** The output directory as the environment sets it now: FAE_OUTPUT_DIR, else `output/` in the checkout. */
+export function outputRoot(env: NodeJS.ProcessEnv = process.env): string {
+  const dir = envValue('FAE_OUTPUT_DIR', env);
+  return dir ? path.resolve(dir) : path.join(ROOT, 'output');
+}
+
+/**
+ * The scratch projects tree FAE_PROJECTS_DIR names, or undefined when it is unset. A scratch tree needs its own
+ * output directory (FAE_OUTPUT_DIR): sharing `output/<id>/` with the tracked project of the same id would mix their
+ * state, run lock and versions, so FAE_PROJECTS_DIR without FAE_OUTPUT_DIR is refused.
+ */
+export function scratchProjectsDir(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const dir = envValue('FAE_PROJECTS_DIR', env);
+  if (!dir) return undefined;
+  if (!envValue('FAE_OUTPUT_DIR', env)) throw new Error(`FAE_PROJECTS_DIR (${dir}) is set without FAE_OUTPUT_DIR: a scratch projects tree needs its own output directory (set FAE_OUTPUT_DIR too)`);
+  return path.resolve(dir);
+}
+
+let outputOverride: string | undefined;
+
 export const paths = {
   root: ROOT,
   projects: path.join(ROOT, 'projects'),
   /** Technical test scenes (not films of the series): same spec format, resolved by id after `projects/`. */
   testbeds: path.join(ROOT, 'testbeds'),
-  output: process.env.FAE_OUTPUT_DIR ? path.resolve(process.env.FAE_OUTPUT_DIR) : path.join(ROOT, 'output'),
+  /**
+   * Where productions write (FAE_OUTPUT_DIR, else ./output), read each time it is used, so a change of the variable
+   * applies at once. Assigning it pins a directory for this process (tests).
+   */
+  get output(): string {
+    return outputOverride ?? outputRoot();
+  },
+  set output(dir: string) {
+    outputOverride = dir;
+  },
   runtimeDist: path.join(ROOT, 'dist/runtime'),
   runtimeSrc: path.join(ROOT, 'src/engines/render/runtime'),
   fonts: path.join(ROOT, 'assets/fonts'),
 };
 
-/** A project's spec directory: `projects/<id>`, or `testbeds/<id>` when only a testbed has that id. */
+/**
+ * A project's spec directory: `projects/<id>`, or `testbeds/<id>` when only a testbed has that id. With
+ * FAE_PROJECTS_DIR set (read on every call), always `$FAE_PROJECTS_DIR/<id>`: a scratch copy never falls back to the
+ * repository's trees, so a run meant for the copy cannot write a tracked record.
+ */
 export function projectDir(id: string) {
+  const scratch = scratchProjectsDir();
+  if (scratch) return path.join(scratch, id);
   const film = path.join(paths.projects, id);
   if (fs.existsSync(film)) return film;
   const testbed = path.join(paths.testbeds, id);
@@ -38,7 +76,53 @@ export function outDir(id: string) {
     edit: path.join(base, 'edit'),
     qc: path.join(base, 'qc'),
     final: path.join(base, 'final'),
+    /** run journals: runs/<runId>/ (progress, events, interrupted.json, …); evidence, never authority */
+    runs: path.join(base, 'runs'),
+    /** Three.js frame sequences when frames are kept: frames/<quality>/<shot>/ */
+    frames: path.join(base, 'frames'),
+    /** immutable registered versions: outputs/v<NNNN>-<quality>/ */
+    outputs: path.join(base, 'outputs'),
+    /** staging for agent-mediated delivery transports */
+    outbox: path.join(base, 'outbox'),
   };
+}
+
+/** The file in an output directory that names the projects tree it belongs to (bindOutputOrigin). */
+export const ORIGIN_FILE = '.origin';
+
+const realDir = (dir: string) => {
+  try {
+    return fs.realpathSync.native(dir);
+  } catch {
+    return path.resolve(dir);
+  }
+};
+
+/**
+ * Bind a project's output directory `outBase` to the projects tree its spec lives in (`projectsTree`, e.g. the
+ * directory holding projects/<id>): the first run records the tree's real path in `<outBase>/.origin`; a run of the same
+ * id from another tree is refused, naming both. A scratch copy of a testbed and the tracked testbed can then never share
+ * `output/<id>/` (its state, run lock and versions). Returns the bound tree.
+ */
+export function bindOutputOrigin(outBase: string, projectsTree: string): string {
+  const tree = realDir(projectsTree);
+  const file = path.join(outBase, ORIGIN_FILE);
+  let bound: string | undefined;
+  try {
+    bound = fs.readFileSync(file, 'utf8').trim() || undefined;
+  } catch {
+    bound = undefined;
+  }
+  if (bound === undefined) {
+    fs.mkdirSync(outBase, { recursive: true });
+    fs.writeFileSync(file, tree + '\n');
+    return tree;
+  }
+  if (bound !== tree)
+    throw new Error(
+      `${outBase} belongs to the projects tree ${bound}, but this run's spec is in ${tree}: set FAE_OUTPUT_DIR to another output directory for this tree (remove ${file} only if ${bound} was moved to ${tree})`,
+    );
+  return bound;
 }
 
 /**

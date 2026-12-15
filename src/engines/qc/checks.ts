@@ -11,7 +11,7 @@ import { sampleTrack } from '../../core/math.js';
 import { safeArea, mix as MIX } from '../../core/style.js';
 import { readLog } from '../../core/logger.js';
 import { outputTail } from '../../core/paths.js';
-import { parseRate, probe, run } from '../../lib/media/ffmpeg.js';
+import { ffmpegBin, parseRate, probe, run } from '../../lib/media/ffmpeg.js';
 import type { LayoutBox } from '../editing/index.js';
 import { type Cue, type PlacedLine, measureLoudness, PRODUCTION_TIERS } from '../audio/index.js';
 import { spawn } from 'node:child_process';
@@ -71,7 +71,7 @@ export function sampleLuma(file: string, frames: number[]): Promise<Map<number, 
   if (!wanted.length) return Promise.resolve(new Map());
   const select = wanted.map((f) => `eq(n\\,${f})`).join('+');
   return new Promise((resolve, reject) => {
-    const p = spawn('ffmpeg', ['-hide_banner', '-nostdin', '-i', file, '-an', '-vf', `select='${select}',scale=${W}:${H},format=gray`, '-vsync', '0', '-f', 'rawvideo', '-']);
+    const p = spawn(ffmpegBin(), ['-hide_banner', '-nostdin', '-i', file, '-an', '-vf', `select='${select}',scale=${W}:${H},format=gray`, '-vsync', '0', '-f', 'rawvideo', '-']);
     const chunks: Buffer[] = [];
     let err = '';
     p.stdout.on('data', (d: Buffer) => chunks.push(d));

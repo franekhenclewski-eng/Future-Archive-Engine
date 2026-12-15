@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { paths } from '../core/paths.js';
 import { DELIVERY_COLORS, type DeliveryColor } from '../core/delivery.js';
-import { ffmpeg } from '../lib/media/ffmpeg.js';
+import { ffmpeg, ffmpegBin } from '../lib/media/ffmpeg.js';
 import { chartImage, colorTags, decodeRgb, deltaE8, encodeThroughDelivery, imageDeltaE, measurePatches, meanRgb, writeRgbPng, type RgbImage } from '../lib/media/colorcheck.js';
 
 const runId = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
@@ -28,7 +28,7 @@ async function probeSize(file: string): Promise<{ width: number; height: number 
 }
 
 async function main() {
-  const report: Record<string, unknown> = { runId, ffmpeg: (await import('node:child_process')).execSync('ffmpeg -version').toString().split('\n')[0], inputs: {} };
+  const report: Record<string, unknown> = { runId, ffmpeg: (await import('node:child_process')).execFileSync(ffmpegBin(), ['-version']).toString().split('\n')[0], inputs: {} };
   const inputs: { name: string; png: string }[] = [];
   const chart = chartImage();
   const chartPng = path.join(inputsDir, 'chart.png');

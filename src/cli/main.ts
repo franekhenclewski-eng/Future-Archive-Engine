@@ -3,126 +3,111 @@
  *
  *   npm run fae -- <command> [args]
  *
- * See README.md ("Commands") for the full reference.
+ * See README.md ("Commands") for the full reference. Commands with their own module live in src/cli/commands/ and are
+ * discovered at start (command.ts); the others are below.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { Logger } from '../core/logger.js';
-import { outDir, paths, projectDir, resolveRecordedPath } from '../core/paths.js';
+import { paths, projectDir, resolveRecordedPath, scratchProjectsDir } from '../core/paths.js';
 import { buildTimeline } from '../core/timeline.js';
-import { QUALITY, QUALITY_ORDER, isQualityName, type QualityName } from '../engines/render/index.js';
+import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { validateSpec, renderScript } from '../engines/story/index.js';
-import { addReview, approve, filmStates, fileSha256, loadRecord, loadSpec, markInterruptedRuns, scriptHash } from '../pipeline/production.js';
-import { dirLockHolder } from '../pipeline/dir-lock.js';
-import { listDrafts } from '../pipeline/draft-history.js';
-import { runPipeline, STAGES, type StageName } from '../pipeline/runner.js';
+import { addReview, filmStates, fileSha256, loadRecord, loadSpec, scriptHash } from '../pipeline/production.js';
+import { STAGES } from '../pipeline/run-context.js';
 import { parseArgs } from './args.js';
-import { claimNext, completeJob, enqueue, readQueue } from '../pipeline/queue.js';
-import { operatorName } from '../core/config.js';
+import { buildHelp, discoverCommands, flag as flagOf, operator, opt as optOf, qualityOpt as qualityOf, type HelpEntry } from './command.js';
 
 const args = parseArgs(process.argv.slice(2));
 const cmd = args.cmd;
 const positional = args.positional;
-const flag = (name: string) => args.flags.has(name) || args.options.has(name);
-const opt = (name: string) => args.options.get(name);
-const operator = () => operatorName();
+const flag = (name: string) => flagOf(args, name);
+const opt = (name: string) => optOf(args, name);
+const qualityOpt = (): QualityName => qualityOf(args);
 
-function qualityOpt(): QualityName {
-  const q = (opt('quality') ?? 'final') as QualityName;
-  if (!isQualityName(q)) throw new Error(`unknown quality "${q}" (${QUALITY_ORDER.join(', ')})`);
-  return q;
-}
-
-const HELP = `Future Archive Engine
+const HELP_HEAD = `Future Archive Engine
 
 Usage: npm run fae -- <command> [options]
+`;
 
-Story
-  new <id> --topic "<topic>" [--archive N] [--seed N] [--structure S] [--world W] [--title T] [--legacy] [--defaults=all|none|A,B,…]
+/** The help lines of the commands handled in this file (the command modules bring their own). */
+const HELP_ENTRIES: HelpEntry[] = [
+  {
+    name: 'new',
+    section: 'Story',
+    usage: `  new <id> --topic "<topic>" [--archive N] [--seed N] [--structure S] [--world W] [--title T] [--legacy] [--defaults=all|none|A,B,…]
                                                         generate concepts + a draft spec (rule-based story engine v2;
-                                                        --legacy = the original station-anomaly template)
-  structures                                            list the narrative structures and story worlds
-  refine <id> [--apply]                                 reword narration with a LOCAL LLM (FAE_LLM_URL, loopback only),
-                                                        every proposal gated by budget/facts/critique
-  validate <id>                                         validate the spec (story, refs, timing)
-  script <id>                                           write projects/<id>/script.md
-  deliver <id>                                          package the last film: MP4, QC, reports, spec, versions, manifest
-  deliver --verify <dir>                                re-hash a delivery package against its manifest.json (exit 1 on
-                                                        a changed, missing or extra file)
-  retitle <id> --title "T" [--rename]                    change the title everywhere; --rename also renames the id/directory
-  approve <id> script|film                              record a manual approval (bound to content hash)
-
-Production
-  produce <id> [--quality final|high|preview|draft] [--workers N] [--force[=S01,S02]] [--stop-after <stage>] [--narration P]
-                                                        run the whole pipeline (resumable, cached). final needs an approved
-                                                        script; draft/preview run unapproved scripts, labelled UNAPPROVED.
-                                                        --narration flite = explicit scratch voice (never allowed for final)
-  render <id> [--shot S05[,S06]] [--quality q] [--workers N]
-                                                        render shots only (--shot: only those shots, re-rendered)
-  review <id> accept|changes [--note "..."]            record YOUR creative review of the last produced film
-  states <id>                                           the four states: technical QC, production readiness, creative
-                                                        review, final approval
-  stills <id> S01:1.5 S02:2 [--quality q]               render look-dev stills
-  framing <id> [--shot S08[,S09]]                       framing preflight: where each character lands, no rendering
-                                                        (exit 1 on blocking issues)
-  exposure <id> [--shot S07] [--quality draft|preview]  exposure preview: 3 stills per shot judged like QC (lighting intent)
-  status <id>                                           approvals, cached shots, last runs
-
-Models (free, local, CPU)
-  models status                                         which local models are cached (Kokoro TTS, Whisper ASR)
+                                                        --legacy = the original station-anomaly template)`,
+  },
+  { name: 'structures', section: 'Story', usage: `  structures                                            list the narrative structures and story worlds` },
+  {
+    name: 'refine',
+    section: 'Story',
+    usage: `  refine <id> [--apply]                                 reword narration with a LOCAL LLM (FAE_LLM_URL, loopback only),
+                                                        every proposal gated by budget/facts/critique`,
+  },
+  { name: 'validate', section: 'Story', usage: `  validate <id>                                         validate the spec (story, refs, timing)` },
+  { name: 'script', section: 'Story', usage: `  script <id>                                           write projects/<id>/script.md` },
+  { name: 'retitle', section: 'Story', usage: `  retitle <id> --title "T" [--rename]                    change the title everywhere; --rename also renames the id/directory` },
+  { name: 'review', section: 'Production', usage: `  review <id> accept|changes [--note "..."]            record YOUR creative review of the last produced film` },
+  {
+    name: 'states',
+    section: 'Production',
+    usage: `  states <id>                                           the four states: technical QC, production readiness, creative
+                                                        review, final approval`,
+  },
+  { name: 'stills', section: 'Production', usage: `  stills <id> S01:1.5 S02:2 [--quality q]               render look-dev stills` },
+  {
+    name: 'framing',
+    section: 'Production',
+    usage: `  framing <id> [--shot S08[,S09]]                       framing preflight: where each character lands, no rendering
+                                                        (exit 1 on blocking issues)`,
+  },
+  { name: 'exposure', section: 'Production', usage: `  exposure <id> [--shot S07] [--quality draft|preview]  exposure preview: 3 stills per shot judged like QC (lighting intent)` },
+  {
+    name: 'models',
+    section: 'Models (free, local, CPU)',
+    usage: `  models status                                         which local models are cached (Kokoro TTS, Whisper ASR)
   models fetch                                          download them once into assets/cache/hf (~620 MB) from pinned
                                                         commits, each file SHA-256 verified; re-hashes files present
   models verify                                         re-hash the cached files against their pins (no download;
-                                                        exit 1 on a missing or different file)
-  voices                                                list the curated neural narration voices
-
-Engines & configuration
-  engines                                               engine/integration versions, contracts, dependencies and the
-                                                        compatibility check (exit 1 if the set is inconsistent)
-  characters [list|export|measure|check]               character library: list identities (with hashes and which
+                                                        exit 1 on a missing or different file)`,
+  },
+  { name: 'voices', section: 'Models (free, local, CPU)', usage: `  voices                                                list the curated neural narration voices` },
+  {
+    name: 'engines',
+    section: 'Engines & configuration',
+    usage: `  engines                                               engine/integration versions, contracts, dependencies and the
+                                                        compatibility check (exit 1 if the set is inconsistent)`,
+  },
+  {
+    name: 'characters',
+    section: 'Engines & configuration',
+    usage: `  characters [list|export|measure|check]               character library: list identities (with hashes and which
                                                         backends can draw them); export/check the generated identity
                                                         file the Blender builder reads; measure = neutral-pose
-                                                        reference measurements from the identity assets (Blender)
-  estimate <id> [--quality q] [--device cpu|gpu]       render time and disk per shot before rendering, each number
-          [--cycles]                                    marked measured (this shot / benchmark) or theoretical
-  hardware                                              Cycles backend: find Blender, list CPU/GPU render devices and
-                                                        the device each profile would use (no rendering)
-  config                                                series config, disabled engines and FAE_* environment variables
-
-Queue
-  queue add <id> [--quality q]                          queue a production
-  queue list                                            show the queue
-  queue run                                             drain the queue (sequential jobs)
-
-Stages: ${STAGES.join(' → ')}
-`;
-
-async function produce(id: string, extra: { stopAfter?: StageName; force?: boolean | string[]; only?: string[] } = {}) {
-  const forceOpt = opt('force');
-  const force = extra.force ?? (forceOpt ? forceOpt.split(',') : flag('force'));
-  const res = await runPipeline(id, {
-    quality: qualityOpt(),
-    workers: opt('workers') ? Number(opt('workers')) : undefined,
-    force,
-    approveScript: flag('yes') ? { by: operator() } : undefined,
-    stopAfter: extra.stopAfter ?? (opt('stop-after') as StageName | undefined),
-    narration: opt('narration'),
-    only: extra.only,
-  });
-  console.log(`\nresult: ${res.status}`);
-  if (res.finalFile) console.log(`film:   ${path.relative(process.cwd(), res.finalFile)}`);
-  if (res.report) {
-    console.log(`QC:     ${res.report.status.toUpperCase()} (${path.relative(process.cwd(), path.join(outDir(id).qc, 'report.md'))})`);
-    console.log(
-      `ready:  ${res.report.production.state === 'blocked' ? `BLOCKED — ${res.report.production.blockers.join('; ')}` : 'ready for review (NOT approved — run: approve <id> film after watching it)'}`,
-    );
-    for (const c of res.report.checks.filter((c) => c.status !== 'pass')) console.log(`  ${c.status.toUpperCase()} ${c.title}: ${c.detail}`);
-  }
-  console.log(`log:    ${path.relative(process.cwd(), res.logFile)}`);
-  return res;
-}
+                                                        reference measurements from the identity assets (Blender)`,
+  },
+  {
+    name: 'estimate',
+    section: 'Engines & configuration',
+    usage: `  estimate <id> [--quality q] [--device cpu|gpu]       render time and disk per shot before rendering, each number
+          [--cycles]                                    marked measured (this shot / benchmark) or theoretical`,
+  },
+  {
+    name: 'hardware',
+    section: 'Engines & configuration',
+    usage: `  hardware                                              Cycles backend: find Blender, list CPU/GPU render devices and
+                                                        the device each profile would use (no rendering)`,
+  },
+  { name: 'config', section: 'Engines & configuration', usage: `  config                                                series config, disabled engines and FAE_* environment variables` },
+];
 
 async function main() {
+  const commands = await discoverCommands();
+  const HELP = buildHelp(HELP_HEAD, [...HELP_ENTRIES, ...commands.values()], `Stages: ${STAGES.join(' → ')}\n`);
+  const command = cmd === undefined ? undefined : commands.get(cmd);
+  if (command) return command.run(args);
   switch (cmd) {
     case undefined:
     case 'help':
@@ -350,75 +335,18 @@ async function main() {
       return;
     }
 
-    case 'deliver': {
-      const { deliver, verifyDelivery } = await import('../pipeline/deliver.js');
-      if (flag('verify')) {
-        const dir = opt('verify') || positional[0];
-        if (!dir) throw new Error('usage: deliver --verify <delivery dir>');
-        const v = verifyDelivery(path.resolve(dir));
-        for (const p of v.problems) console.log(`  ${p.issue.toUpperCase()} ${p.path}: ${p.detail}`);
-        console.log(v.problems.length ? `✗ ${v.problems.length} problem(s): the package does not match its manifest.json` : `✓ ${v.files} file(s) match manifest.json`);
-        process.exitCode = v.problems.length ? 1 : 0;
-        return;
-      }
-      const r = deliver(positional[0]);
-      console.log(`${path.relative(process.cwd(), r.dir)}/`);
-      for (const f of r.files) console.log(`  ${f.path.padEnd(48)} ${String(f.bytes).padStart(10)}  ${f.sha256.slice(0, 12)}`);
-      console.log(`\nlimitations (${r.limitations.length}):`);
-      for (const l of r.limitations) console.log(`  - ${l}`);
-      return;
-    }
-
     case 'retitle': {
       const id = positional[0];
       const title = opt('title');
       if (!id || !title) throw new Error('usage: retitle <id> --title "New Title" [--rename]');
       const { retitleProject } = await import('../pipeline/identity.js');
-      const r = retitleProject(id, title, { rename: flag('rename') });
+      // a scratch projects tree (FAE_PROJECTS_DIR) is retitled there, never in the repository's projects/
+      const r = retitleProject(id, title, { rename: flag('rename'), projectsRoot: scratchProjectsDir() });
       for (const c of r.changes) console.log(`  ${c}`);
       for (const m of r.moved) console.log(`  moved ${m}`);
       if (!r.changes.length) console.log('  nothing to change');
       console.log(`\n${r.id}: the spec changed, so its script needs a fresh approval (npm run fae -- approve ${r.id} script, by you).`);
       if (r.moved.length) console.log('Commit the directory move with git (git add -A projects/). History entries keep their old paths.');
-      return;
-    }
-
-    case 'approve': {
-      const [id, what] = positional;
-      const spec = loadSpec(id);
-      if (what === 'script') {
-        const errors = validateSpec(spec).filter((i) => i.severity === 'error');
-        if (errors.length) throw new Error(`cannot approve: ${errors.length} validation error(s)`);
-        approve(id, 'script', scriptHash(spec), operator(), opt('note'));
-        console.log(`script approved (hash ${scriptHash(spec)})`);
-      } else if (what === 'film') {
-        const rec = loadRecord(id);
-        const last = [...rec.history].reverse().find((h) => h.output);
-        if (!last?.output) throw new Error('no produced film to approve');
-        if (last.qc === 'fail') throw new Error('the last film failed QC — it cannot be approved');
-        if (last.quality !== 'final') throw new Error(`the last film is a ${last.quality} render — only a final-quality film can be approved`);
-        if (!last.production) throw new Error('the last film was produced before production-readiness checks existed — produce it again');
-        if (last.production.state === 'blocked') throw new Error(`the last film is BLOCKED from production readiness — it cannot be approved:\n  ${last.production.blockers.join('\n  ')}`);
-        const review = [...(rec.reviews ?? [])].reverse().find((r) => r.hash === last.output!.sha256);
-        if (review?.state === 'changes-requested') throw new Error(`the creative review of this film requested changes (${review.by}: ${review.note ?? 'no note'}) — produce a new version first`);
-        const file = resolveRecordedPath(last.output.file);
-        if (!fs.existsSync(file) || fileSha256(file) !== last.output.sha256) throw new Error(`film file missing or changed since QC: ${last.output.file}`);
-        approve(id, 'film', last.output.sha256, operator(), opt('note'));
-        console.log(`film approved: ${last.output.file} (sha256 ${last.output.sha256.slice(0, 16)}…) — ready to publish`);
-      } else throw new Error('usage: approve <id> script|film');
-      return;
-    }
-
-    case 'produce': {
-      const res = await produce(positional[0]);
-      process.exitCode = res.status === 'failed' ? 1 : 0;
-      return;
-    }
-
-    case 'render': {
-      const shot = opt('shot');
-      const res = await produce(positional[0], { stopAfter: 'render', force: shot ? shot.split(',') : flag('force'), only: shot ? shot.split(',') : undefined });
-      process.exitCode = res.status === 'failed' ? 1 : 0;
       return;
     }
 
@@ -487,7 +415,7 @@ async function main() {
       if (!last?.output) throw new Error('no produced film to review');
       const file = resolveRecordedPath(last.output.file);
       if (!fs.existsSync(file) || fileSha256(file) !== last.output.sha256) throw new Error(`film file missing or changed since it was produced: ${last.output.file}`);
-      addReview(id, {
+      await addReview(id, {
         hash: last.output.sha256,
         file: last.output.file,
         state: verdict === 'accept' ? 'accepted' : 'changes-requested',
@@ -510,49 +438,6 @@ async function main() {
       console.log(`2 production:        ${s.production.state}${s.production.blockers.map((b) => `\n                       - ${b}`).join('')}`);
       console.log(`3 creative review:   ${s.creative.state}${s.creative.by ? ` (${s.creative.by}${s.creative.note ? `: ${s.creative.note}` : ''})` : ''}`);
       console.log(`4 final approval:    ${s.approval.state}${s.approval.by ? ` (${s.approval.by} ${s.approval.at})` : ''}`);
-      return;
-    }
-
-    case 'status': {
-      const id = positional[0];
-      const spec = loadSpec(id);
-      const rec = loadRecord(id);
-      const h = scriptHash(spec);
-      console.log(`${spec.id} — ARCHIVE ${String(spec.archiveNumber).padStart(3, '0')} — ${spec.title}`);
-      console.log(
-        `script approval: ${rec.approvals.script ? (rec.approvals.script.hash === h ? `✓ ${rec.approvals.script.by} ${rec.approvals.script.at}` : '✗ stale (spec changed since approval)') : '✗ not approved'}`,
-      );
-      console.log(`film approval:   ${rec.approvals.film ? `✓ ${rec.approvals.film.by} ${rec.approvals.film.at}` : '✗ not approved'}`);
-      const stateFile = outDir(id).state;
-      if (fs.existsSync(stateFile)) {
-        const st = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-        for (const [q, shots] of Object.entries(st.shots as Record<string, Record<string, { msPerFrame: number; errors: number }>>))
-          console.log(`rendered (${q}): ${Object.keys(shots).sort().join(' ')}`);
-      }
-      // a run whose process is gone is reported interrupted (recorded so by the next run); one from before run locks
-      // cannot be checked: running?
-      markInterruptedRuns(rec, dirLockHolder(outDir(id).base));
-      const shown = rec.history.slice(-5);
-      for (const run of shown)
-        console.log(
-          `  ${run.runId} ${run.quality.padEnd(7)} ${(run.status === 'running' && !run.runner ? 'running?' : run.status).padEnd(17)} qc=${run.qc ?? '-'} ${run.output?.archived ?? run.output?.file ?? ''} ${run.error ?? ''}`,
-        );
-      if (shown.some((r) => r.status === 'running' && !r.runner)) console.log('  running? = recorded before runs kept their process: whether that run still runs cannot be checked');
-      const drafts = listDrafts(id);
-      if (drafts.length) console.log(`draft history (${drafts.length} kept in this container): ${drafts.map((d) => `${d.quality}/${d.runId} ${d.sha256.slice(0, 8)}`).join(', ')}`);
-      const last = rec.history.at(-1);
-      if (last?.timing) {
-        const r = last.timing.render;
-        const stages = Object.entries(last.stages)
-          .map(([k, v]) => `${k} ${v.seconds !== undefined ? `${Math.round(v.seconds)}s` : v.status}`)
-          .join(', ');
-        console.log(
-          `last run: rendered ${r.rendered.length} shot(s) / reused ${r.cached.length} cached; ${r.framesRendered} frames${r.msPerFrame ? ` at ${r.msPerFrame} ms/frame` : ''}; ${r.workers} worker(s) (limited by ${r.limitedBy})`,
-        );
-        console.log(`          ${stages}`);
-      }
-      if (last?.engine)
-        console.log(`engine:   v${last.engine.engine} git ${last.engine.git}${last.engine.dirty ? ' (uncommitted changes)' : ''}, runtime ${last.engine.runtime}, node ${last.engine.node}`);
       return;
     }
 
@@ -583,29 +468,6 @@ async function main() {
     case 'voices': {
       const { KOKORO_VOICES } = await import('../engines/audio/index.js');
       for (const [id, v] of Object.entries(KOKORO_VOICES)) console.log(`${id.padEnd(10)} ${JSON.stringify(v)}`);
-      return;
-    }
-
-    case 'queue': {
-      const sub = positional[0];
-      if (sub === 'add') {
-        loadSpec(positional[1]);
-        const j = await enqueue(positional[1], qualityOpt());
-        console.log(`queued ${j.id}: ${j.project} (${j.quality})`);
-      } else if (sub === 'list') {
-        for (const j of readQueue()) console.log(`${j.id} ${j.project} ${j.quality} ${j.status} attempts=${j.attempts} ${j.result ?? ''}`);
-      } else if (sub === 'run') {
-        for (let job = await claimNext(); job; job = await claimNext()) {
-          console.log(`\n=== ${job.id}: ${job.project} (${job.quality}) ===`);
-          try {
-            const res = await runPipeline(job.project, { quality: job.quality, workers: opt('workers') ? Number(opt('workers')) : undefined });
-            await completeJob(job.id, res.status === 'failed' ? 'failed' : 'done', res.status);
-          } catch (e) {
-            await completeJob(job.id, 'failed', (e as Error).message);
-          }
-        }
-        console.log('queue empty');
-      } else throw new Error('usage: queue add|list|run');
       return;
     }
 

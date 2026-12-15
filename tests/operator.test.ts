@@ -18,7 +18,10 @@ describe('operator recorded with approvals', () => {
   });
 
   it('the CLI records approvals and reviews through it, and no source reads the OS user name', () => {
-    expect(fs.readFileSync(path.join(SRC, 'cli', 'main.ts'), 'utf8')).toMatch(/const operator = \(\) => operatorName\(\);/);
+    // the CLI's one operator helper (src/cli/command.ts), used by main.ts and by the command modules that record approvals
+    expect(fs.readFileSync(path.join(SRC, 'cli', 'command.ts'), 'utf8')).toMatch(/export const operator = \(\) => operatorName\(\);/);
+    for (const f of ['main.ts', path.join('commands', 'approve.ts'), path.join('commands', '_run.ts')])
+      expect(fs.readFileSync(path.join(SRC, 'cli', f), 'utf8')).toMatch(/import \{[^}]*\boperator\b[^}]*\} from '\.{1,2}\/command\.js';/);
     const readers = (fs.readdirSync(SRC, { recursive: true }) as string[])
       .filter((f) => /\.(ts|mjs|js)$/.test(f))
       .filter((f) => /\buserInfo\s*\(|process\.env\.(USER|LOGNAME|USERNAME)\b/.test(fs.readFileSync(path.join(SRC, f), 'utf8')));
