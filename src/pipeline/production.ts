@@ -450,8 +450,25 @@ export function recordLockDir(id: string): string {
 
 function ensureRecordLockDir(id: string): string {
   const dir = recordLockDir(id);
+  const base = path.dirname(dir);
+  fs.mkdirSync(base, { recursive: true, mode: 0o700 });
+  assertPrivateDir(base);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
+}
+
+/**
+ * The lock base has a fixed name in the shared temporary directory, so another user could have made it first (and hold
+ * every record lock of this user) or put a link there (and have lock files written where it points): use it only when
+ * it is a real directory of this user that nobody else may write to.
+ */
+function assertPrivateDir(dir: string): void {
+  const uid = process.getuid?.();
+  if (uid === undefined) return; // Windows: the temporary directory is per user already
+  const st = fs.lstatSync(dir);
+  if (st.isSymbolicLink() || !st.isDirectory() || st.uid !== uid || (st.mode & 0o022) !== 0) {
+    throw new Error(`record lock: ${dir} is not a private directory of this user (a link, another owner, or writable by others); remove it and retry`);
+  }
 }
 
 /** The writer tag of this process's atomic record writes: pid, boot and a random part (see sweepRecordTemps). */

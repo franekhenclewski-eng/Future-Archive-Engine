@@ -43,6 +43,39 @@ const holdRecordLock = (id = ID) => {
 };
 const entry = (runId: string): HistoryEntry => ({ runId, startedAt: runId, status: 'running', quality: 'draft', stages: {} });
 
+describe('the record lock directory', () => {
+  // The lock base has a fixed name in the shared temporary directory: another user could make it first, or put a link
+  // there, and so hold every record lock of this user or have lock files written where the link points.
+  it.skipIf(process.getuid === undefined)('refuses a lock base that is a link, writable by others or owned by another user', async () => {
+    const tmp = path.join(root, 'tmp');
+    fs.mkdirSync(tmp);
+    vi.stubEnv('TMPDIR', tmp);
+    const base = path.join(tmp, `fae-records-${process.getuid!()}`);
+    expect(path.dirname(recordLockDir(ID))).toBe(base);
+    const write = (runId: string) => updateRecord(ID, (r) => void r.history.push(entry(runId)));
+    const elsewhere = path.join(root, 'elsewhere');
+    fs.mkdirSync(elsewhere);
+    fs.symlinkSync(elsewhere, base);
+    await expect(write('a')).rejects.toThrow(/not a private directory/);
+    expect(fs.readdirSync(elsewhere)).toEqual([]);
+    expect(fs.existsSync(recordFile(ID))).toBe(false);
+    fs.rmSync(base);
+    fs.mkdirSync(base);
+    fs.chmodSync(base, 0o777);
+    await expect(write('a')).rejects.toThrow(/not a private directory/);
+    if (process.getuid!() === 0) {
+      fs.chmodSync(base, 0o700);
+      fs.chownSync(base, 4242, 4242);
+      await expect(write('a')).rejects.toThrow(/not a private directory/);
+      fs.chownSync(base, 0, 0);
+    }
+    expect(fs.existsSync(recordFile(ID))).toBe(false);
+    fs.chmodSync(base, 0o700);
+    await write('b');
+    expect(loadRecord(ID).history.map((h) => h.runId)).toEqual(['b']);
+  });
+});
+
 describe('record writes', () => {
   it('keeps every one of many concurrent updates (no lost update)', async () => {
     await Promise.all(Array.from({ length: 25 }, (_, i) => updateRecord(ID, (r) => void r.history.push(entry(`run-${i}`)))));
