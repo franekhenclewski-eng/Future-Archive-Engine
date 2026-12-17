@@ -89,7 +89,11 @@ chain that let one Cycles render run at a time. That left five problems:
   attempt that finishes anyway counts as done.
 - **Settlement.** `runJobs` resolves only once no executor runs, with every job in a final state. The result names the
   failures in the order they happened, the abort and its reason, and the counts. A failure takes precedence over an
-  abort in the result and in the stage's error.
+  abort in the result and in the stage's error. What the scheduler is given cannot break this: an event listener, a
+  memory check or a cancel check that throws is recorded and treated as no answer (the memory is then not checked, the
+  abort is not a cancel), and a disk check that throws refuses the job. A defect of the scheduler itself stops the
+  graph: nothing more starts, the jobs in flight are stopped through their signal, and the error is thrown once they
+  have ended.
 - **Browser sessions** (`SessionPool`). One session per `chromium` slot, opened when a job on the slot first needs it and
   reused by the slot's next jobs (each shot reloads the page). A session is closed after a failed attempt (no attempt
   runs on a browser that failed), when its job is aborted (the render ends at its next frame), as soon as no job will

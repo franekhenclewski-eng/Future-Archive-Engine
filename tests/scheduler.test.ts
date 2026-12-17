@@ -500,6 +500,62 @@ describe('scheduler: progress and evidence', () => {
     expect(r.listenerErrors[0].message).toBe('disk full while writing progress.json');
   });
 
+  it('treats a memory check that throws as no check, a disk check that throws as a refusal, and a cancel check that throws as no', async () => {
+    const f = fakes({ rejectOnAbort: true });
+    const g = graph([
+      { id: 'B1', slots: { chromium: 1, memMB: 1000 } },
+      { id: 'D1', slots: { chromium: 1, diskBytes: 10 } },
+    ]);
+    const ac = new AbortController();
+    const h = start(g, f.exec, {
+      slots: { chromium: 2 },
+      memory: () => {
+        throw new Error('cannot read /proc/meminfo');
+      },
+      disk: () => {
+        throw new Error('statfs failed');
+      },
+      signal: ac.signal,
+      isCancel: () => {
+        throw new Error('cannot read cancel.request');
+      },
+    });
+    await flush();
+    expect(f.started()).toEqual(['B1']);
+    expect(g.jobs.D1).toMatchObject({ state: 'failed', attempts: 0, reason: 'disk: the check failed: statfs failed' });
+    ac.abort(new Error('SIGTERM'));
+    const r = await h.promise;
+    expect(r.failures.map((x) => [x.job, x.error.constructor.name])).toEqual([['D1', 'DiskAdmissionError']]);
+    expect(g.jobs.B1.state).toBe('interrupted');
+    expect(r.listenerErrors.map((e) => e.message)).toEqual(['cannot read /proc/meminfo', 'cannot read /proc/meminfo', 'cannot read cancel.request']);
+  });
+
+  it('on a defect of its own, starts nothing more, stops the jobs in flight and throws only once they ended', async () => {
+    const f = fakes();
+    const g = graph([{ id: 'A' }, { id: 'B', deps: ['A'] }, { id: 'C' }]);
+    let armed = false;
+    // a graph changed behind the scheduler's back: reading B's dependencies fails once armed
+    Object.defineProperty(g.jobs.B, 'deps', {
+      get: () => {
+        if (armed) throw new Error('corrupt job record');
+        return ['A'];
+      },
+    });
+    const p = runJobs(g, { 'render-frames': f.exec }, { slots: { chromium: 2 } });
+    let settled = false;
+    p.catch(() => undefined).finally(() => (settled = true));
+    await flush();
+    expect(f.started()).toEqual(['A', 'C']);
+    armed = true;
+    await f.finish('A'); // the next promotion reads B's dependencies
+    expect(f.ctx('C').signal.aborted).toBe(true);
+    expect(settled).toBe(false); // C still runs
+    await f.fail('C', new Error('stopped at the next frame'));
+    await expect(p).rejects.toThrow('corrupt job record');
+    expect(g.jobs.C).toMatchObject({ state: 'cancelled', reason: 'stopped: the scheduler failed: corrupt job record' });
+    expect(f.started()).toEqual(['A', 'C']);
+  });
+
   it('refuses a graph it cannot run', () => {
     expect(() => checkGraph(graph([{ id: 'A', deps: ['nope'] }]))).toThrow('job graph: job A depends on unknown job nope');
     expect(() =>

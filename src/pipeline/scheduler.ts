@@ -59,15 +59,15 @@ export type SchedulerEvent =
 export interface RunJobsOptions {
   /** capacity per slot kind (at least 1 each; default 1) */
   slots: Partial<Record<SlotKind, number>>;
-  /** memory this process may still use (MB), e.g. availableMemoryMB; absent: memory is not checked */
+  /** memory this process may still use (MB), e.g. availableMemoryMB; absent (or when it throws): memory is not checked */
   memory?: () => number;
   reserveMB?: number;
   memoryPollMs?: number;
-  /** checks that `bytes` more fit on the disk; absent: the disk is not checked */
+  /** checks that `bytes` more fit on the disk; absent: the disk is not checked; a check that throws refuses the job */
   disk?: (bytes: number) => DiskAdmission;
   /** the run's signal: an abort stops the graph (jobs end interrupted, or cancelled when `isCancel` says so) */
   signal?: AbortSignal;
-  /** was the abort a cancel request (asked once, at the first abort-ended job) */
+  /** was the abort a cancel request (asked once, at the first abort-ended job; a throw counts as no) */
   isCancel?: () => boolean;
   failurePolicy?: FailurePolicy;
   /** every transition, progress report and memory decision; it must not throw (an error it throws is collected) */
@@ -91,7 +91,7 @@ export interface GraphResult {
   aborted: boolean;
   abortReason?: unknown;
   counts: JobCounts;
-  /** errors thrown by onEvent (they never stop the graph) */
+  /** errors thrown by onEvent, memory or isCancel (they never stop the graph) */
   listenerErrors: Error[];
 }
 
@@ -153,7 +153,6 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
   let aborted = false;
   let abortReason: unknown;
   let cancelAnswer: boolean | undefined;
-  const baselineMB = opts.memory ? opts.memory() : Infinity;
   let committedMB = 0;
 
   // one pending wake-up at most: a notify before the loop sleeps is kept, so no wake-up is lost
@@ -177,13 +176,32 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
       listenerErrors.push(toError(err));
     }
   };
+  /** memory free now (MB); Infinity when it is not checked or cannot be read */
+  const memoryNow = (): number => {
+    if (!opts.memory) return Infinity;
+    try {
+      return opts.memory();
+    } catch (err) {
+      listenerErrors.push(toError(err));
+      return Infinity;
+    }
+  };
+  const baselineMB = memoryNow();
   const move = (j: Job, to: JobState, event: JobEvent, extra: { grant?: SlotGrant; reason?: string } = {}) => {
     const from = transitionJob(j, to, event);
     if (extra.reason !== undefined) j.reason = extra.reason;
     if (isTerminalJobState(to) && j.startedAt !== undefined) j.finishedAt = now();
     emit({ type: 'transition', job: j, from, to, event, ...(extra.grant ? { grant: extra.grant } : {}), at: now() });
   };
-  const abortedState = (): JobState => ((cancelAnswer ??= opts.isCancel?.() === true) ? 'cancelled' : 'interrupted');
+  const isCancel = (): boolean => {
+    try {
+      return opts.isCancel?.() === true;
+    } catch (err) {
+      listenerErrors.push(toError(err));
+      return false;
+    }
+  };
+  const abortedState = (): JobState => ((cancelAnswer ??= isCancel()) ? 'cancelled' : 'interrupted');
   const abortNote = () => `the run was ${abortedState() === 'cancelled' ? 'cancelled' : 'interrupted'}: ${reasonText(abortReason)}`;
 
   /** a job waiting for its retry is not retried once the run stops */
@@ -202,7 +220,11 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
     aborted = true;
     abortReason = opts.signal?.reason;
     if (!stop.signal.aborted) stop.abort(abortReason);
-    endRetries();
+    try {
+      endRetries();
+    } catch (e) {
+      broke(e);
+    }
     wake();
   };
   const fail = (j: Job, error: Error) => {
@@ -230,8 +252,9 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
     if (aborted) {
       move(j, abortedState(), 'aborted', { grant: r.grant, reason: abortNote() });
     } else if (stop.signal.aborted) {
-      // fail-fast: an attempt that ends in an error after the stop is the stop's doing
-      move(j, 'cancelled', 'settled', { grant: r.grant, reason: `stopped: the run stops after ${failedFirst} failed (fail-fast)` });
+      // fail-fast (or a defect): an attempt that ends in an error after the stop is the stop's doing
+      const why = defects.length ? `the scheduler failed: ${defects[0].message}` : `the run stops after ${failedFirst} failed (fail-fast)`;
+      move(j, 'cancelled', 'settled', { grant: r.grant, reason: `stopped: ${why}` });
     } else if (e instanceof PermanentError || attempt >= j.retry.attempts) {
       j.error.permanent = true;
       move(j, 'failed', 'failed', { grant: r.grant });
@@ -279,13 +302,13 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
         (e: unknown) => settle(j, attempt, e ?? new Error(`job ${j.id} failed without an error`)),
       )
       .catch((defect: unknown) => {
-        // a defect of the scheduler itself (an illegal transition): keep the slot accounting right and report it
+        // a defect of the scheduler itself (an illegal transition): keep the slot accounting right and stop the graph
         const r = running.get(j.id);
         if (r) {
           release(r);
           running.delete(j.id);
         }
-        defects.push(toError(defect));
+        broke(defect);
       })
       .finally(wake);
   };
@@ -345,9 +368,10 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
       const grant = grantFor(j);
       if (!grant) continue;
       const needMB = Math.max(0, j.slots.memMB ?? 0);
-      if (needMB > 0 && opts.memory) {
+      const freeMB = needMB > 0 ? memoryNow() : Infinity;
+      if (needMB > 0 && freeMB !== Infinity) {
         // what is free now, and never more than the start budget minus what admitted jobs may not have taken yet
-        const availableMB = Math.floor(Math.min(opts.memory(), baselineMB - committedMB));
+        const availableMB = Math.floor(Math.min(freeMB, baselineMB - committedMB));
         if (availableMB - reserveMB < needMB) {
           if (running.size > 0) {
             if (!memoryWaiting.has(j.id)) emit({ type: 'memory', job: j, needMB, availableMB, reserveMB, admitted: false, at: now() });
@@ -361,7 +385,12 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
       memoryWaiting.delete(j.id);
       const bytes = j.slots.diskBytes ?? 0;
       if (bytes > 0 && opts.disk) {
-        const d = opts.disk(bytes);
+        let d: DiskAdmission;
+        try {
+          d = opts.disk(bytes);
+        } catch (err) {
+          d = { ok: false, detail: `the check failed: ${toError(err).message}` };
+        }
         if (!d.ok) {
           refuse(j, new DiskAdmissionError(`disk: ${d.detail ?? `${bytes} bytes do not fit`}`));
           if (stop.signal.aborted) return;
@@ -372,12 +401,27 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
     }
   };
 
+  /** a defect of the scheduler itself: nothing more starts, the executors are stopped, and it is thrown once they ended */
+  const broke = (e: unknown) => {
+    defects.push(toError(e));
+    if (!stop.signal.aborted) stop.abort(toError(e));
+    for (const t of retryTimers.values()) clearTimeout(t);
+    retryTimers.clear();
+    memoryWaiting.clear();
+  };
+
   if (opts.signal?.aborted) onAbort();
   else opts.signal?.addEventListener('abort', onAbort, { once: true });
   try {
     for (;;) {
-      if (!aborted) promote();
-      admit();
+      if (!defects.length) {
+        try {
+          if (!aborted) promote();
+          admit();
+        } catch (e) {
+          broke(e);
+        }
+      }
       for (const id of memoryWaiting) if (jobs[id].state !== 'ready') memoryWaiting.delete(id);
       // nothing runs and no retry waits: nothing more can start (all slots are free, memory admits one job when idle)
       if (running.size === 0 && retryTimers.size === 0) break;
@@ -391,6 +435,7 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
 
   // every job that has not finished ends now: blocked → cancelled; never started → interrupted/cancelled (abort) or
   // cancelled (the run stops after a failure)
+  if (defects.length) throw defects[0];
   endRetries();
   for (const id of graph.order) {
     const j = jobs[id];
@@ -399,7 +444,6 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
     else if (aborted) move(j, abortedState(), 'aborted', { reason: `not started: ${abortNote()}` });
     else move(j, 'cancelled', 'settled', { reason: failedFirst !== undefined ? `not started: the run stops after ${failedFirst} failed` : 'not started' });
   }
-  if (defects.length) throw defects[0];
   const allDone = graph.order.every((id) => jobs[id].state === 'done');
   const status: GraphResult['status'] = failures.length ? 'failed' : aborted ? (abortedState() as 'interrupted' | 'cancelled') : allDone ? 'done' : 'failed';
   return { status, graph, failures, aborted, ...(aborted ? { abortReason } : {}), counts: jobCounts(graph), listenerErrors };
