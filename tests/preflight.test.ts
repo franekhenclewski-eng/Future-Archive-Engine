@@ -313,8 +313,8 @@ describe('narration', () => {
     expect(c.remedy).toContain('npm run fae -- models fetch');
     expect(c.remedy).toContain('FAE_OFFLINE must be unset');
     expect(c.remedy).toContain('--narration flite');
-    // --audio none is not offered while the pipeline refuses it
-    expect(c.remedy).not.toContain('--audio none');
+    // --audio none is offered because the pipeline accepts it (stages/audio.ts); the film is then never approvable
+    expect(c.remedy).toContain('--audio none (a film without a soundtrack; never approvable)');
     expect(narration).toHaveBeenCalledWith('kokoro', expect.stringContaining(ARCHIVE), expect.objectContaining({ id: ARCHIVE }));
     // at final, a scratch voice is no remedy
     const final = await run(loadArchive001(), { quality: 'final' }, { narration });

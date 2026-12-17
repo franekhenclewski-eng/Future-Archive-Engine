@@ -8,6 +8,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { CatalogueEntry, CatalogueFile } from '../src/pipeline/catalogue.js';
 import type { DirLockOwner } from '../src/pipeline/dir-lock.js';
+import { REQUIRED_EVIDENCE } from '../src/pipeline/evidence.js';
 import {
   COMPLETION_STATUSES,
   CommandNotAllowedError,
@@ -38,9 +39,11 @@ import {
 } from '../src/pipeline/lifecycle.js';
 import { interruptionEnd, readCancelRequest } from '../src/pipeline/run-signals.js';
 import { parseProductionSpec } from '../src/core/schema.js';
-import { scriptHash, type HistoryEntry, type ProductionRecord, type RunStatus } from '../src/pipeline/production.js';
+import { scriptHash, type HistoryEntry, type ProductionRecord, type RunEvidence, type RunStatus } from '../src/pipeline/production.js';
 
 const entry = (status: RunStatus, extra: Partial<HistoryEntry> = {}): HistoryEntry => ({ runId: `r-${status}`, startedAt: 't0', status, quality: 'draft', stages: {}, ...extra });
+/** Evidence that satisfies every item a completion can need (REQUIRED_EVIDENCE grows as the pipeline gains the steps). */
+const COMPLETE: RunEvidence = { qc: 'pass', video: { ok: true, at: 't1' }, registered: 1 };
 
 describe('run transitions', () => {
   // the table of the design (§2.2), written out here independently of RUN_TRANSITIONS: ✓ = allowed
@@ -63,7 +66,7 @@ describe('run transitions', () => {
   it('applies every allowed cell through transitionRun (recording it) and refuses every other one, changing nothing', () => {
     for (const from of RUN_STATUSES)
       for (const to of RUN_STATUSES) {
-        const e = entry(from, { evidence: { qc: 'pass' } });
+        const e = entry(from, { evidence: COMPLETE });
         if (ALLOWED[from].includes(to)) {
           const t = transitionRun(e, to, 'why', { at: 'now' });
           expect(t).toEqual({ from, to, at: 'now', reason: 'why' });
@@ -98,22 +101,31 @@ describe('run transitions', () => {
 
   it('turns a completion without its evidence into failed, naming what is missing or failed', () => {
     for (const to of COMPLETION_STATUSES) {
+      // without any evidence: every item the pipeline requires today is named
       const missing = entry('running');
-      expect(transitionRun(missing, to, 'done')).toMatchObject({ from: 'running', to: 'failed', reason: 'evidence missing: qc' });
+      expect(transitionRun(missing, to, 'done')).toMatchObject({ from: 'running', to: 'failed', reason: `evidence missing: ${REQUIRED_EVIDENCE.join(', ')}` });
       expect(missing.status).toBe('failed');
-      const failing = entry('running', { evidence: { qc: 'fail' } });
+      // with the QC verdict only, the validation of the encoded film is still missing
+      const qcOnly = entry('running', { evidence: { qc: 'pass' } });
+      expect(transitionRun(qcOnly, to, 'done')).toMatchObject({ to: 'failed', reason: 'evidence missing: video' });
+      const failing = entry('running', { evidence: { ...COMPLETE, qc: 'fail' } });
       expect(transitionRun(failing, to, 'done').reason).toBe('evidence failed: qc (fail)');
+      const invalid = entry('running', { evidence: { ...COMPLETE, video: { ok: false, at: 't1' } } });
+      expect(transitionRun(invalid, to, 'done').reason).toBe('evidence failed: video (validation failed)');
       const ok = entry('running');
-      expect(transitionRun(ok, to, 'done', { evidence: { qc: 'warn' } })).toMatchObject({ to, reason: 'done' });
-      expect(ok.evidence).toEqual({ qc: 'warn' });
+      expect(transitionRun(ok, to, 'done', { evidence: { ...COMPLETE, qc: 'warn' } })).toMatchObject({ to, reason: 'done' });
+      expect(ok.evidence).toEqual({ ...COMPLETE, qc: 'warn' });
     }
+    expect(REQUIRED_EVIDENCE).toEqual(['qc', 'video']);
     // the list grows as packages land: a validated video and a registered version
     const later = entry('running', { evidence: { qc: 'pass', video: { ok: false, at: 'x' } } });
     expect(transitionRun(later, 'succeeded', 'done', { required: ['qc', 'video', 'registered'] }).reason).toBe('evidence missing: registered; evidence failed: video (validation failed)');
     // stopped, failed, interrupted and cancelled need no evidence
     for (const to of ['stopped', 'failed', 'interrupted', 'cancelled'] as const) expect(transitionRun(entry('running'), to, 'x').to).toBe(to);
     expect(() => assertCompletionEvidence(entry('running'))).toThrow(EvidenceMissingError);
-    expect(() => assertCompletionEvidence(entry('running', { evidence: { qc: 'pass' } }))).not.toThrow();
+    expect(() => assertCompletionEvidence(entry('running', { evidence: { qc: 'pass' } }))).toThrow(EvidenceMissingError);
+    expect(() => assertCompletionEvidence(entry('running', { evidence: { qc: 'pass' } }), ['qc'])).not.toThrow();
+    expect(() => assertCompletionEvidence(entry('running', { evidence: COMPLETE }))).not.toThrow();
   });
 
   it('records the reconciler’s end of a run as a transition (once)', () => {
