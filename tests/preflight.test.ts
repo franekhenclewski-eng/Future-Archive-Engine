@@ -13,6 +13,7 @@ import { loadRenderConfig, loadSeriesConfig } from '../src/core/config.js';
 import type { ProductionSpec } from '../src/core/schema.js';
 import { parseCapabilities, type FfmpegCapabilities } from '../src/lib/media/capabilities.js';
 import { validateSpec } from '../src/engines/story/index.js';
+import { PRODUCTION_RENDERERS_DRAW_APPEARANCE } from '../src/engines/character/index.js';
 import { VOICE_FILE_EXT, voiceDir } from '../src/engines/audio/tts/voice-files.js';
 import { loadSpec, type HistoryEntry } from '../src/pipeline/production.js';
 import type { RenderBenchmarks } from '../src/pipeline/estimate.js';
@@ -21,9 +22,11 @@ import { openJournal } from '../src/pipeline/journal.js';
 import type { RunContext } from '../src/pipeline/run-context.js';
 import {
   FFMPEG_PIN,
+  MAKEHUMAN_INPUTS,
   PREFLIGHT_CHECKS,
   RECORDING_EXT,
   STOP_POINTS,
+  VALIDATION_ONLY_ENGINES,
   VOICE_FOLDER,
   defaultProbes,
   ffmpegNeeds,
@@ -87,8 +90,9 @@ function probes(over: Partial<PreflightProbes> = {}): PreflightProbes {
     backends: async (spec) => ({ shots: Object.fromEntries(spec.shots.map((s) => [s.id, { backend: 'threejs' as const }])) }),
     blender: () => ({ install: { path: '/blender', version: '5.0.1' }, tried: [], pinned: '5.0.1' }),
     generatedBody: (m) => ({ cast: m.id, spec: m.body, ref: {} as GeneratedBodyInspection['ref'], state: 'ready', refused: [], c10Fails: false }),
+    makehumanAssets: () => ({ dir: '/makehuman', missing: [] }),
     identityReady: () => true,
-    productionFlags: async () => ({ PRODUCTION_STAGES_USE_MOTION: false }),
+    productionFlags: async () => ({ PRODUCTION_RENDERERS_DRAW_APPEARANCE: false }),
     narration: async () => ({ available: true }),
     asr: () => ({ cached: true, downloads: false }),
     fonts: () => ({ fonts: ['Inter-Medium.otf', 'JetBrainsMono-Regular.ttf'], licences: ['OFL-Inter.txt', 'LICENSE-JetBrainsMono.txt'] }),
@@ -474,6 +478,32 @@ describe('the probes of this machine', () => {
     expect(probeWritable(path.join(dir, 'file', 'below'))).toMatch(/ENOTDIR|EEXIST/);
     expect(fs.readdirSync(dir).sort()).toEqual(['file', 'out']);
   });
+
+  it('the MakeHuman probe looks where the generator reads (FAE_MAKEHUMAN_DIR), for every file it reads on every generation', () => {
+    dir = tmp('fae-makehuman-');
+    vi.stubEnv('FAE_MAKEHUMAN_DIR', dir);
+    expect(defaultProbes.makehumanAssets()).toEqual({ dir, missing: ['base.obj', 'targets', 'default.mhskel', 'default_weights.mhw'] });
+    fs.mkdirSync(path.join(dir, 'targets'));
+    for (const f of ['base.obj', 'default.mhskel', 'default_weights.mhw']) fs.writeFileSync(path.join(dir, f), '');
+    expect(defaultProbes.makehumanAssets()).toEqual({ dir, missing: [] });
+    // the list is what the generator opens below its MakeHuman directory, less the head proxies a request may leave out
+    const script = fs.readFileSync(path.join(REPO, 'src/engines/character/generation/blender/body_gen.py'), 'utf8');
+    const read = new Set([...script.matchAll(/os\.path\.join\(mh\.ROOT, '([^']+)'/g)].map((m) => m[1]));
+    expect([...read].filter((f) => !MAKEHUMAN_INPUTS.includes(f))).toEqual(['proxies']);
+    expect(MAKEHUMAN_INPUTS.filter((f) => !read.has(f))).toEqual([]);
+  });
+
+  it('loads no validation-only engine: it reads the appearance flag of the character engine, and says the others are not read', async () => {
+    // production code reaches the deformation, garment-physics, motion and character-detail engines only through the
+    // engine registry's manifests (tests/deformation-engine.test.ts, tests/physics-garment-pipeline.test.ts); the
+    // preflight stage runs in every production run, so neither it nor `fae preflight` may load them
+    for (const f of ['src/pipeline/preflight.ts', 'src/pipeline/stages/preflight.ts', 'src/cli/commands/preflight.ts'])
+      expect(fs.readFileSync(path.join(REPO, f), 'utf8'), f).not.toMatch(/engines\/(deformation|physics|motion|character-detail)\//);
+    expect(await defaultProbes.productionFlags()).toEqual({ PRODUCTION_RENDERERS_DRAW_APPEARANCE });
+    const flags = one(await run(loadArchive001()), 'characters.flags');
+    expect(flags).toMatchObject({ severity: 'info', detail: `all off (PRODUCTION_RENDERERS_DRAW_APPEARANCE); ${VALIDATION_ONLY_ENGINES}` });
+    expect(flags.detail).toContain('PRODUCTION_STAGES_USE_* flags are not read here');
+  });
 });
 
 describe('generated bodies on disk (inspectGeneratedBody)', () => {
@@ -574,6 +604,36 @@ describe('renderers and characters', () => {
     expect(find(refused, 'characters.bodies')[1].detail).toContain('fails C4: a production never draws it');
     // with --shot the bodies are still checked (the render stage makes them, whatever the shots)
     expect(find(await run(spec, renderS01, { generatedBody: toGenerate, blender: noGeneration }), 'renderer.blender')[0].severity).toBe('error');
+  });
+
+  it('a body to generate without the MakeHuman assets the generator reads is an error, not "will be generated"', async () => {
+    const spec = loadSpec('testbed-generated-body');
+    const toGenerate: PreflightProbes['generatedBody'] = (m) => ({
+      cast: m.id,
+      spec: m.body,
+      ref: {} as GeneratedBodyInspection['ref'],
+      state: m.id === 'operator' ? 'to-generate' : 'ready',
+      refused: [],
+      c10Fails: false,
+    });
+    let asked = 0;
+    const missing: PreflightProbes['makehumanAssets'] = () => (asked++, { dir: '/nowhere/makehuman', missing: ['base.obj', 'targets'] });
+    const r = await run(spec, draft, { generatedBody: toGenerate, makehumanAssets: missing });
+    expect(find(r, 'characters.bodies').map((c) => [c.subject, c.severity])).toEqual([
+      ['operator', 'error'],
+      ['security', 'info'],
+    ]);
+    expect(find(r, 'characters.bodies')[0]).toMatchObject({
+      detail: 'cannot be generated: the MakeHuman CC0 assets the generator reads are missing in /nowhere/makehuman (base.obj, targets)',
+      remedy: expect.stringContaining('scripts/fetch-makehuman.sh'),
+    });
+    expect(r.blocking).toBe(true);
+    // a body that exists needs no assets, and a run that stops before the render does not ask
+    asked = 0;
+    await run(spec, draft, { makehumanAssets: missing });
+    expect(asked).toBe(0);
+    await run(spec, { quality: 'draft', stopAfter: 'preflight' }, { generatedBody: toGenerate, makehumanAssets: missing });
+    expect(asked).toBe(0);
   });
 
   it('a cinematic identity without its model and without Blender: a warning and a downgrade', async () => {

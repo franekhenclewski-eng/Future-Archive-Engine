@@ -38,7 +38,7 @@ import { ffmpegCapabilities, hasCapability, type CapabilityKind, type FfmpegCapa
 import { WORKER_MEMORY_MB, type QualityName } from '../engines/render/index.js';
 import { runtimeBuildCurrent } from '../engines/render/host/index.js';
 import { validateSpec } from '../engines/story/index.js';
-import { castCharacter } from '../engines/character/index.js';
+import { castCharacter, PRODUCTION_RENDERERS_DRAW_APPEARANCE } from '../engines/character/index.js';
 import { findBlender, identityAsset, identityAssetReady, type BlenderRole } from '../engines/cycles/index.js';
 import { getProvider } from '../engines/audio/index.js';
 import { MODELS, modelCached } from '../integrations/models/index.js';
@@ -48,6 +48,7 @@ import { engineStatus } from './engines.js';
 import { cyclesCandidates, planBackends } from './backends.js';
 import { availableMemoryMB, planWorkers } from './cache.js';
 import { inspectGeneratedBody, type GeneratedBodyInspection } from './generated-bodies.js';
+import { makehumanRoot } from './appearance.js';
 import { cinematicCast } from './identity-models.js';
 import { loadRecord, scriptHash, type Downgrade } from './production.js';
 import { loadBenchmarks, type RenderBenchmarks } from './estimate.js';
@@ -119,16 +120,36 @@ export const BRIEF_COVERAGE: readonly BriefCoverage[] = Object.freeze([
     status: 'checked',
     note: 'the character contract (prepareCharacter of the character workstream) does not exist yet: not checked, not passed',
   },
-  { item: 'rig dependencies', checks: ['renderer.blender', 'characters.bodies'], status: 'checked', note: 'pinned Blender per role; the generated bodies’ C1/C4 gates' },
+  {
+    item: 'rig dependencies',
+    checks: ['renderer.blender', 'characters.bodies'],
+    status: 'checked',
+    note: 'pinned Blender per role; the MakeHuman assets a body to generate needs; the generated bodies’ C1/C4 gates',
+  },
   { item: 'animation data', checks: ['spec.valid'], status: 'checked', note: 'catalog actions and controls, through the validator' },
   { item: 'materials', checks: ['spec.valid', 'renderer.backends'], status: 'checked', note: 'looks and material presets through the validator; what Cycles cannot draw through the backend plan' },
   { item: 'textures', checks: [], status: 'n/a', note: 'n/a (procedural): the content is procedural, there are no texture files to resolve' },
-  { item: 'simulation data', checks: ['characters.flags'], status: 'n/a', note: 'no production stage uses simulation data: the production flags are off' },
+  { item: 'simulation data', checks: ['characters.flags'], status: 'n/a', note: 'no production stage uses simulation data: a production run does not load the validation-only engines that make it' },
   { item: 'cameras', checks: ['spec.valid'], status: 'checked', note: 'lens ranges and shot grammar through the validator; where characters land, in the framing stage after the runtime build' },
   { item: 'render settings', checks: ['spec.format', 'tools.ffmpeg', 'tools.ffmpeg.caps', 'tools.chromium', 'renderer.backends'], status: 'checked' },
   { item: 'output destinations', checks: ['output.writable', 'disk.space'], status: 'checked' },
   { item: 'audio assets', checks: ['audio.narration', 'audio.asr', 'audio.fonts'], status: 'checked' },
 ]);
+
+/**
+ * What `characters.flags` says of the validation-only engines. Production code does not load them: only the engine
+ * registry (src/pipeline/engines.ts) reads their manifests, which tests/deformation-engine.test.ts and
+ * tests/physics-garment-pipeline.test.ts hold. Their flags are therefore not read, and not reported as passed.
+ */
+export const VALIDATION_ONLY_ENGINES =
+  'the validation-only engines are not loaded by a production run (the engine registry reads only their manifests), so no production stage uses them; their PRODUCTION_STAGES_USE_* flags are not read here';
+
+/**
+ * The MakeHuman CC0 assets (scripts/fetch-makehuman.sh; `FAE_MAKEHUMAN_DIR` or assets/cache/makehuman) that the body
+ * generator of a production (`mh-skeletal`, body_gen.py) reads on every generation: the base mesh, the shape targets,
+ * the skeleton and its weights. The head proxies are left out: a request may leave them out.
+ */
+export const MAKEHUMAN_INPUTS: readonly string[] = Object.freeze(['base.obj', 'targets', 'default.mhskel', 'default_weights.mhw']);
 
 /** The ffmpeg version line docs/DEPENDENCIES.md pins (major.minor); another version is a warning. */
 export const FFMPEG_PIN = '6.1';
@@ -275,6 +296,8 @@ export interface PreflightProbes {
   backends(spec: ProductionSpec, quality: QualityName, env: NodeJS.ProcessEnv): Promise<{ shots: Record<string, { backend: 'threejs' | 'cycles'; fallback?: string }>; error?: string }>;
   blender(role: BlenderRole, env: NodeJS.ProcessEnv): { install: { path: string; version: string } | null; tried: string[]; pinned: string };
   generatedBody(member: { id: string; body: string }): GeneratedBodyInspection | { error: string };
+  /** the MakeHuman CC0 assets the body generator reads on every generation (`MAKEHUMAN_INPUTS`): their directory, and those missing from it */
+  makehumanAssets(): { dir: string; missing: string[] };
   identityReady(spec: ProductionSpec, castId: string): boolean;
   productionFlags(): Promise<Record<string, boolean>>;
   /** whether `provider` can speak every narration line of `spec` (the project directory: undefined for an invalid id) */
@@ -440,6 +463,10 @@ export const defaultProbes: PreflightProbes = {
     const f = findBlender(loadRenderConfig(), env, role);
     return { install: f.install, tried: f.tried, pinned: f.pinned };
   },
+  makehumanAssets: () => {
+    const dir = makehumanRoot();
+    return { dir, missing: MAKEHUMAN_INPUTS.filter((f) => !fs.existsSync(path.join(dir, f))) };
+  },
   generatedBody: (member) => {
     try {
       return inspectGeneratedBody(member);
@@ -451,22 +478,10 @@ export const defaultProbes: PreflightProbes = {
     const def = castCharacter(spec, castId);
     return !!def && identityAssetReady(identityAsset(def));
   },
-  productionFlags: async () => {
-    const [deformation, physics, motion, detail, character] = await Promise.all([
-      import('../engines/deformation/index.js'),
-      import('../engines/physics/index.js'),
-      import('../engines/motion/index.js'),
-      import('../engines/character-detail/index.js'),
-      import('../engines/character/index.js'),
-    ]);
-    return {
-      PRODUCTION_STAGES_USE_DEFORMATION: deformation.PRODUCTION_STAGES_USE_DEFORMATION,
-      PRODUCTION_STAGES_USE_GARMENT_PHYSICS: physics.PRODUCTION_STAGES_USE_GARMENT_PHYSICS,
-      PRODUCTION_STAGES_USE_MOTION: motion.PRODUCTION_STAGES_USE_MOTION,
-      PRODUCTION_STAGES_USE_CHARACTER_DETAIL: detail.PRODUCTION_STAGES_USE_CHARACTER_DETAIL,
-      PRODUCTION_RENDERERS_DRAW_APPEARANCE: character.PRODUCTION_RENDERERS_DRAW_APPEARANCE,
-    };
-  },
+  // the character engine draws in a production run, so its flag is read; the validation-only engines are not loaded by
+  // production code at all (the engine registry reads only their manifests: tests/deformation-engine.test.ts and
+  // tests/physics-garment-pipeline.test.ts), so their PRODUCTION_STAGES_USE_* flags are not read here
+  productionFlags: async () => ({ PRODUCTION_RENDERERS_DRAW_APPEARANCE }),
   narration: async (provider, dir, spec) => {
     // the models integration decides on process.env, as the audio stage does
     if (provider === 'file') return recordedTakes(dir, spec, () => modelCached(MODELS.whisper) || !offline());
@@ -823,6 +838,7 @@ export async function preflight(
       return;
     }
     if (!scoped('characters.bodies', 'characters', 'render')) return;
+    let makehuman: { dir: string; missing: string[] } | undefined;
     for (const m of members) {
       const r = probes.generatedBody({ id: m.id, body: m.body! });
       if ('error' in r) {
@@ -839,8 +855,20 @@ export async function preflight(
           detail: `generated body ${m.body} fails ${r.refused.join(', ')}: a production never draws it (the render stage refuses it)`,
           remedy: 'change the character spec until its body passes C1 and C4 (npx tsx src/cli/character.ts generate <spec> reports the gates)',
         });
-      else if (r.state === 'to-generate') add({ id: 'characters.bodies', area: 'characters', severity: 'info', subject: m.id, detail: 'will be generated in stage render (Blender role generation)' });
-      else if (r.c10Fails) add({ id: 'characters.bodies', area: 'characters', severity: 'warn', subject: m.id, detail: 'C10 fails against its reference (reported, not refused)' });
+      else if (r.state === 'to-generate') {
+        // the generator reads the MakeHuman assets on every generation: without them it fails at the start of the render stage
+        const assets = (makehuman ??= probes.makehumanAssets());
+        if (assets.missing.length)
+          add({
+            id: 'characters.bodies',
+            area: 'characters',
+            severity: 'error',
+            subject: m.id,
+            detail: `cannot be generated: the MakeHuman CC0 assets the generator reads are missing in ${assets.dir} (${assets.missing.join(', ')})`,
+            remedy: 'scripts/fetch-makehuman.sh (fetches them into assets/cache/makehuman), or FAE_MAKEHUMAN_DIR=<a directory that has them>',
+          });
+        else add({ id: 'characters.bodies', area: 'characters', severity: 'info', subject: m.id, detail: 'will be generated in stage render (Blender role generation)' });
+      } else if (r.c10Fails) add({ id: 'characters.bodies', area: 'characters', severity: 'warn', subject: m.id, detail: 'C10 fails against its reference (reported, not refused)' });
       else add({ id: 'characters.bodies', area: 'characters', severity: 'info', subject: m.id, detail: 'generated; C1 and C4 pass' });
     }
   });
@@ -926,7 +954,7 @@ export async function preflight(
       id: 'characters.flags',
       area: 'characters',
       severity: 'info',
-      detail: on.length ? `on: ${on.map(([k]) => k).join(', ')}` : `all off (${Object.keys(flags).join(', ')}): validation-only features stay out of the film`,
+      detail: `${on.length ? `on: ${on.map(([k]) => k).join(', ')}` : `all off (${Object.keys(flags).join(', ')})`}; ${VALIDATION_ONLY_ENGINES}`,
       data: flags,
     });
   });

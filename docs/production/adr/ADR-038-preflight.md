@@ -60,10 +60,10 @@ changes no film's output.
   | `tools.chromium` | Playwright's Chromium (from `framing`, or `render` for `--shot`) | not installed |
   | `renderer.runtime` | whether the runtime bundle is current | never (info) |
   | `renderer.backends` | `planBackends` per shot | the plan fails (for example `gpu` asked for without a GPU); a Cycles fallback is a warn |
-  | `characters.bodies` | `inspectGeneratedBody` (reads the report, generates nothing) | a body fails C1 or C4 (warn: C10) |
+  | `characters.bodies` | `inspectGeneratedBody` (reads the report, generates nothing); for a body to generate, the MakeHuman CC0 assets the generator reads (`MAKEHUMAN_INPUTS` in `FAE_MAKEHUMAN_DIR` or assets/cache/makehuman) | a body fails C1 or C4, or is to be generated without those assets (warn: C10) |
   | `renderer.blender` | `findBlender` per role | bodies to generate and no `generation` Blender (warn: Cycles shots or identity models without Blender fall back) |
   | `characters.identities` | the identity models when cinematic identities are on | never (warn: a procedural stand-in) |
-  | `characters.flags` | the `PRODUCTION_STAGES_USE_*` and `PRODUCTION_RENDERERS_DRAW_APPEARANCE` flags | never (info) |
+  | `characters.flags` | the character engine's `PRODUCTION_RENDERERS_DRAW_APPEARANCE` flag; the validation-only engines' `PRODUCTION_STAGES_USE_*` flags are not read (a production run does not load those engines) | never (info) |
   | `audio.narration` | the provider: Kokoro's model cached or downloadable; a recording for every line, or a take Whisper can align | the audio stage could not make the narration |
   | `audio.asr` | the Whisper model for QC | never (warn only when it is not cached and downloads are off) |
   | `audio.fonts` | the fonts and their licence files (from `runtime`) | no font, or a font without its licence |
@@ -74,7 +74,7 @@ changes no film's output.
   | `protection.optins` | the validator's protected-production refusals | an opt-in a protected production refuses |
 
   The checks the brief lists but nothing can resolve are reported as such, not as passed: textures ("n/a
-  (procedural)") and simulation data (the production flags are off). `characters.contract` is absent until the
+  (procedural)") and simulation data (a production run does not load the engines that make it). `characters.contract` is absent until the
   character workstream ships `prepareCharacter`; `resume.frames` and `resume.stale` belong to the lifecycle work.
 - **The stage.** `src/pipeline/stages/preflight.ts` writes the report to `output/<id>/runs/<runId>/preflight.json`,
   records `{ok, errors, warnings, reportSha256}` (the hash of the file's bytes) in the run's history entry, logs every
@@ -136,14 +136,16 @@ development machine (ffmpeg 6.1.1, Playwright's Chromium, Blender 5.0.1, the Whi
 | Project, run | Errors | Warnings | Which, and whether they were right |
 |---|---|---|---|
 | testbed-hybrid-control, full run at draft | 0 | 2 | `policy.script` (the script is not approved: the run is labelled UNAPPROVED); `renderer.backends` (S02 and S03 ask for Cycles, which is switched off: they fall back to Three.js). Both true. |
-| testbed-generated-body, full run at draft | 0 | 2 | the same two (S01–S03 fall back); `characters.bodies` info: two bodies to generate, with the `generation` Blender found. True. |
+| testbed-generated-body, full run at draft | 0 | 2 | the same two (S01–S03 fall back); `characters.bodies` info: two bodies to generate, with the `generation` Blender found. True. (A later review run in a worktree without the MakeHuman assets gives two `characters.bodies` errors instead, and info again with `FAE_MAKEHUMAN_DIR` set; see the differences below.) |
 | testbed-temporal-reference, full run at draft | 0 | 1 | `policy.script`. True. |
 | testbed-cinematic-reference, full run at draft | 0 | 1 | `policy.script`. True. |
 | ARCHIVE 001 (scratch copy), `--shot S01` at draft, downloads off, empty model cache | 0 | 1 | `policy.script` (its script hash differs from the approved one at this commit). `audio.narration` and `audio.asr` info (not needed), capabilities `libx264, mp4` only, `protection.archive` info (a scratch copy). True. |
 
 No check fired falsely. A `produce --stop-after preflight` of the temporal testbed wrote `preflight.json`, recorded
 `preflight: {ok: true, errors: 0, warnings: 1, reportSha256}` with the hash of that file, and stopped. The stage took
-about 0.2 s; `fae preflight` takes about 1.3 s more than `fae validate`, most of it loading the modules.
+about 0.2 s. Once preflight stopped loading the validation-only engines (see `characters.flags` below), `fae preflight`
+took 2.2–2.6 s against 2.3 s for `fae validate` on the same testbed (three runs each, on a shared, loaded machine),
+most of either loading the modules.
 
 ## Reasons
 
@@ -198,6 +200,17 @@ about 0.2 s; `fae preflight` takes about 1.3 s more than `fae validate`, most of
 - **`output.writable`** removes the directories it had to create, and returns the reason instead of throwing when the
   output path runs through a file.
 - **`characters.contract`** is absent (no `prepareCharacter` yet), and the `resume.*` checks moved to the lifecycle work.
+- **`characters.bodies`** also checks, for a body the render stage must generate, the MakeHuman CC0 assets the
+  generator reads on every generation (base mesh, shape targets, skeleton, weights; the head proxies are left out because
+  a request may leave them out). Without them the check said "will be generated" and the generation failed at the start
+  of the render stage, after the runtime build and the framing; it is now an error naming the directory, with
+  `scripts/fetch-makehuman.sh` or `FAE_MAKEHUMAN_DIR` as remedies. A body already generated needs no assets.
+- **`characters.flags`** reads only `PRODUCTION_RENDERERS_DRAW_APPEARANCE` (the character engine draws in a production
+  run). The plan's `PRODUCTION_STAGES_USE_*` flags belong to the deformation, garment-physics, motion and
+  character-detail engines, which production code does not load: only the engine registry (`src/pipeline/engines.ts`)
+  reads their manifests, and `tests/deformation-engine.test.ts` and `tests/physics-garment-pipeline.test.ts` hold that
+  rule. Reading the flags made every run's preflight load all four engines and failed both tests. No production stage
+  can call those engines whatever their flags say, so the check states that and does not report the flags as read.
 - **Project ids.** `projectIdProblem` uses the spec schema's id rule. `fae estimate` already refused a path id at the base
   (through `projectDir`). `fae produce` and `fae render` refuse it too, but the runner creates the output directory (and
   takes its lock) before it checks the id, so `produce ../x` leaves an empty directory next to the output tree: the
