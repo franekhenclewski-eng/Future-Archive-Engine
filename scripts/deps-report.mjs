@@ -4,8 +4,8 @@
  *
  *   node scripts/deps-report.mjs            print the report (Markdown)
  *   node scripts/deps-report.mjs --write    rewrite the generated part of docs/DEPENDENCIES.md
- *   node scripts/deps-report.mjs --check    exit 1 if any installed package has a licence outside ALLOWED, a lock
- *                                           entry breaks a source/integrity/install-script rule, or
+ *   node scripts/deps-report.mjs --check    exit 1 if any installed package has a licence outside ALLOWED, the
+ *                                           lock breaks a lock rule (lockfileProblems), or
  *                                           docs/DEPENDENCIES.md is out of date
  * The allow-lists and the checks are in scripts/lib/deps-checks.mjs.
  */
@@ -117,7 +117,7 @@ if (mode === '--write') {
     ok = false;
   }
   if (lockProblems.length) {
-    console.error(`package-lock.json entries that break the source, integrity or install-script rules:\n  ${lockProblems.join('\n  ')}`);
+    console.error(`package-lock.json breaks the lock rules (docs/DEPENDENCIES.md):\n  ${lockProblems.join('\n  ')}`);
     ok = false;
   }
   if (merged !== doc) {

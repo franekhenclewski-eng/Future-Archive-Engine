@@ -1,7 +1,8 @@
 /**
  * The checks behind `npm run deps:report -- --check` (scripts/deps-report.mjs), as pure functions with no I/O so
  * tests can import them: the licence and install-script allow-lists, an SPDX licence-expression evaluator, and the
- * package-lock.json rules for sources, integrity and install scripts. docs/DEPENDENCIES.md says what they cover.
+ * package-lock.json rules for sources, integrity, install scripts and the other values npm acts on.
+ * docs/DEPENDENCIES.md says what they cover.
  */
 
 /** Licences a locked package may declare: SPDX ids, or a whole "<id> WITH <exception>" term. */
@@ -115,6 +116,134 @@ const LOCK_KEY = new RegExp(`^node_modules/${NAME}(?:/node_modules/${NAME})*$`);
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 /** One complete sha512 Subresource Integrity hash (64 bytes, base64). */
 const SHA512 = /^sha512-[A-Za-z0-9+/]{86}==$/;
+/**
+ * The fields npm 10 and 11 write in the lock entry of a package under node_modules (arborist 8 and 9, shrinkwrap.js
+ * metaFromNode; `libc` since npm 11.11, arborist 9.4). npm reads the entry as the package's own manifest, so it acts on
+ * any other field: a `scripts` written into the lock runs as an install script. npm 10 reads `libc` only in its
+ * platform check, as it reads `os` and `cpu`. npm writes `devDependencies` only for the root and for workspace
+ * folders, never for a package under node_modules. npm 12 (arborist 10) adds `patched`, `packageExtensionsApplied` and
+ * `npmExtensionApplied`: they stay rejected (fail closed) until they are reviewed.
+ */
+const LOCK_ENTRY_FIELDS = new Set([
+  'name',
+  'version',
+  'resolved',
+  'integrity',
+  'license',
+  'dependencies',
+  'optionalDependencies',
+  'peerDependencies',
+  'peerDependenciesMeta',
+  'bundleDependencies',
+  'acceptDependencies',
+  'funding',
+  'engines',
+  'os',
+  'cpu',
+  'libc',
+  'hasShrinkwrap',
+  'hasInstallScript',
+  'bin',
+  'deprecated',
+  'workspaces',
+  'inBundle',
+  'extraneous',
+  'peer',
+  'dev',
+  'optional',
+  'devOptional',
+  'link',
+]);
+
+/** The flags of a lock entry. npm writes each only as `true` (metaFromNode), and reads any value by its truthiness. */
+const FLAGS = ['optional', 'dev', 'devOptional', 'peer', 'extraneous', 'inBundle', 'hasShrinkwrap', 'hasInstallScript', 'link'];
+
+/** The dependency maps of a lock entry: npm builds a dependency from each of their entries (`devDependencies` too, on the root). */
+const DEPENDENCY_MAPS = ['dependencies', 'optionalDependencies', 'peerDependencies', 'acceptDependencies'];
+
+/** A plain JSON object: not null, not an array. */
+const isMap = (m) => m !== null && typeof m === 'object' && !Array.isArray(m);
+
+/** The location of a `packages` entry in a message: its key, or the root entry. */
+const where = (key) => (key === '' ? 'package-lock.json root entry' : key);
+
+/**
+ * The shape npm writes for the dependency maps `maps` of an entry at `at`: objects of strings. npm reads other shapes
+ * too: it makes a dependency of each item of an array or a string, named by its index (arborist node.js,
+ * `Object.entries(deps || {})`).
+ */
+function mapProblems(at, e, maps) {
+  const problems = [];
+  for (const field of maps) {
+    if (!Object.hasOwn(e, field)) continue;
+    const m = e[field];
+    if (!isMap(m)) {
+      problems.push(`${at}: ${field} is not an object of package names and version strings (npm makes a dependency of each item of an array or a string)`);
+      continue;
+    }
+    for (const [name, spec] of Object.entries(m)) if (typeof spec !== 'string') problems.push(`${at}: ${field}[${JSON.stringify(name)}] is not a string`);
+  }
+  return problems;
+}
+
+/** The shapes npm writes for `peerDependenciesMeta` (an object of objects) and `bundleDependencies` (true, or package names). */
+function metaProblems(at, e) {
+  const problems = [];
+  if (Object.hasOwn(e, 'peerDependenciesMeta') && !(isMap(e.peerDependenciesMeta) && Object.values(e.peerDependenciesMeta).every(isMap))) {
+    problems.push(`${at}: peerDependenciesMeta is not an object of objects`);
+  }
+  const bd = e.bundleDependencies;
+  if (Object.hasOwn(e, 'bundleDependencies') && !(bd === true || (Array.isArray(bd) && bd.every((n) => typeof n === 'string')))) {
+    problems.push(`${at}: bundleDependencies is neither true nor an array of package names`);
+  }
+  return problems;
+}
+
+/**
+ * The lock keys the root reaches through dependencies npm never treats as optional, as npm computes its flags
+ * (arborist calc-dep-flags.js): an edge is optional when the name is in `optionalDependencies` or is a peer dependency
+ * marked optional in `peerDependenciesMeta`; for a name in several maps, optional, then the root's devDependencies,
+ * win, in npm's order. The maps are read as npm reads them (arborist node.js, _loadDeps): the keys of any value, so an
+ * array's or a string's indexes are names; peer dependencies only from an object; a peer optional when its
+ * peerDependenciesMeta `optional` is truthy. A name resolves to the nearest node_modules folder that holds it, from the
+ * entry outwards.
+ */
+function requiredKeys(packages) {
+  const resolve = (from, name) => {
+    for (let base = from; ;) {
+      const key = `${base ? `${base}/` : ''}node_modules/${name}`;
+      if (Object.hasOwn(packages, key)) return key;
+      if (!base) return null;
+      const at = base.lastIndexOf('/node_modules/');
+      base = at < 0 ? '' : base.slice(0, at);
+    }
+  };
+  const names = (m) => Object.keys(m || {});
+  const required = new Set();
+  const queue = [''];
+  while (queue.length > 0) {
+    const key = queue.pop();
+    const e = Object.hasOwn(packages, key) ? packages[key] : undefined;
+    if (!e || typeof e !== 'object') continue;
+    const optional = new Map();
+    const peers = e.peerDependencies;
+    if (peers && typeof peers === 'object') {
+      const meta = e.peerDependenciesMeta || {};
+      for (const n of names(peers)) optional.set(n, Boolean(meta[n]?.optional));
+    }
+    for (const n of names(e.dependencies)) optional.set(n, false);
+    for (const n of names(e.optionalDependencies)) optional.set(n, true);
+    if (key === '') for (const n of names(e.devDependencies)) optional.set(n, false);
+    for (const [n, opt] of optional) {
+      const to = opt ? null : resolve(key, n);
+      if (to !== null && !required.has(to)) {
+        required.add(to);
+        queue.push(to);
+      }
+    }
+  }
+  return required;
+}
 
 /**
  * The entry that bundles a bundled (`inBundle`) entry: the nearest enclosing entry that is not itself bundled, if it
@@ -154,8 +283,19 @@ function bundleProblem(key, version, bundlerKey, packages, bundles) {
 
 /**
  * Lockfile rules (package-lock.json). The lock has lockfileVersion 2 or 3: for an older or missing version npm
- * ignores the `hasInstallScript` flags and reads every package's scripts. Every entry but the root:
+ * ignores the `hasInstallScript` flags and reads every package's scripts. The root entry's dependency maps
+ * (devDependencies included), peerDependenciesMeta and bundleDependencies have the shapes npm writes. Every other entry:
  *  - is not a link (a workspace or local folder: npm treats any truthy `link` as one);
+ *  - carries only the fields npm 10 and 11 write in a lock entry (LOCK_ENTRY_FIELDS): npm reads the entry as the
+ *    package's own manifest, so a `scripts` field there runs;
+ *  - has its flags (FLAGS) exactly `true` when present: npm writes no other value, and reads any value by its
+ *    truthiness, so `optional: "false"` makes an entry optional;
+ *  - has dependency maps, peerDependenciesMeta and bundleDependencies of the shapes npm writes (objects of strings,
+ *    an object of objects, true or package names): npm makes a dependency of each item of an array or a string;
+ *  - is not marked `optional` (read as npm reads it, by truthiness) when the root needs it through dependencies that
+ *    are not optional: npm trusts that flag, and when such an entry fails to install it removes everything up to the
+ *    root project;
+ *  - runs no install script unless its package is on the install-script allow-list (bundled packages included);
  *  - has a key made of node_modules folders of package names, a valid `name` if it has one (an npm alias), and an
  *    exact semver `version`, so the registry URL built from them has no "." or ".." segment;
  *  - has an `integrity` that is one sha512 hash, and a `resolved` that is the NPM_REGISTRY tarball of the entry's
@@ -163,8 +303,7 @@ function bundleProblem(key, version, bundlerKey, packages, bundles) {
  *    written as npm writes one, with neither field, is exempt only when its bundle is reviewed (BUNDLES): npm then
  *    takes it from the bundler's tarball, which the recorded integrity pins, whenever it installs the bundler. Any
  *    other inBundle entry below a bundling entry is reported, and checked like an ordinary entry, since npm may fetch
- *    it from the registry;
- *  - runs no install script unless its package is on the install-script allow-list (bundled packages included).
+ *    it from the registry.
  * @param {any} lock parsed package-lock.json
  * @param {ReadonlySet<string>} [installScripts]
  * @param {ReadonlyMap<string, { integrity: string, bundleDependencies: readonly string[], entries: readonly string[] }>} [bundles]
@@ -175,6 +314,9 @@ export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS, bundles
   if (!packages || typeof packages !== 'object') return ['package-lock.json has no "packages" section (lockfileVersion 2 or 3 expected)'];
   const problems = [];
   if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) problems.push(`package-lock.json: lockfileVersion ${lock.lockfileVersion} (2 or 3 expected)`);
+  const root = packages[''];
+  if (isMap(root)) problems.push(...mapProblems(where(''), root, [...DEPENDENCY_MAPS, 'devDependencies']), ...metaProblems(where(''), root));
+  const required = requiredKeys(packages);
   for (const [key, entry] of Object.entries(packages)) {
     if (key === '') continue;
     const e = entry && typeof entry === 'object' ? entry : {};
@@ -182,6 +324,12 @@ export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS, bundles
       problems.push(`${key}: a link (workspace or local folder), not a registry package`);
       continue;
     }
+    const unknown = Object.keys(e).filter((f) => !LOCK_ENTRY_FIELDS.has(f));
+    if (unknown.length > 0) problems.push(`${key}: ${unknown.join(', ')}: not a field npm 10 or 11 writes for a package under node_modules (npm reads the entry as the package's own manifest)`);
+    const odd = FLAGS.filter((f) => Object.hasOwn(e, f) && e[f] !== true);
+    if (odd.length > 0) problems.push(`${key}: ${odd.map((f) => `${f} = ${JSON.stringify(e[f])}`).join(', ')}: npm writes a flag only as true, and reads any other value by its truthiness`);
+    problems.push(...mapProblems(key, e, DEPENDENCY_MAPS), ...metaProblems(key, e));
+    if (e.optional && required.has(key)) problems.push(`${key}: marked optional, but the root needs it through dependencies that are not optional`);
     const name = lockEntryName(key, e);
     if (e.hasInstallScript && !installScripts.has(name)) problems.push(`${key}: ${name} has an install script and is not on the install-script allow-list`);
     if (!LOCK_KEY.test(key)) {
@@ -196,7 +344,7 @@ export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS, bundles
       problems.push(`${key}: version ${e.version} is not an exact semver version`);
       continue;
     }
-    const bundler = e.inBundle === true ? bundlerOf(key, packages) : null;
+    const bundler = e.inBundle ? bundlerOf(key, packages) : null;
     const unreviewed = bundler === null ? null : bundleProblem(key, e.version, bundler, packages, bundles);
     if (unreviewed) problems.push(`${key}: inBundle, but ${unreviewed}`);
     const bundled = bundler !== null && unreviewed === null && e.integrity === undefined && e.resolved === undefined;

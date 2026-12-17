@@ -104,6 +104,28 @@ before `npm ci`, so a lock that breaks a rule fails before any install script ru
 - an entry with `hasInstallScript` (bundled ones included) is not on the install-script allow-list
   (`INSTALL_SCRIPTS`: `esbuild`, `fsevents`, `onnxruntime-node`, `protobufjs`), by the package's real name (an npm
   alias's `name`). The generated table at the end lists the packages in the lock that have one;
+- an entry carries a field that npm 10 and 11 do not write for a package under `node_modules` (`LOCK_ENTRY_FIELDS`:
+  the fields of arborist's `metaFromNode`, `libc` included, which npm 11.11 and later write and npm 10 reads only in
+  its platform check, like `os` and `cpu`). npm reads an entry as the package's own manifest: npm 10.9.9 `npm ci` ran
+  a `scripts.postinstall` that only the lock carried, for a package with no install script of its own and no
+  `hasInstallScript` flag. `devDependencies` is accepted only on the root entry (npm writes it only for the root and
+  workspace folders). npm 12 adds `patched`, `packageExtensionsApplied` and `npmExtensionApplied`: they fail until
+  they are reviewed;
+- a flag (`optional`, `dev`, `devOptional`, `peer`, `extraneous`, `inBundle`, `hasShrinkwrap`, `hasInstallScript`,
+  `link`) has another value than `true`. npm writes only `true` and reads any value by its truthiness, so
+  `"optional": "false"` makes an entry optional. Every rule here reads a flag the same way;
+- an entry's dependency maps (`dependencies`, `optionalDependencies`, `peerDependencies`, `acceptDependencies`, and
+  `devDependencies` on the root entry) are not objects of strings, its `peerDependenciesMeta` is not an object of
+  objects, or its `bundleDependencies` is neither `true` nor an array of package names, the root entry included. npm
+  reads other shapes too: it makes a dependency of each item of an array or a string, named by its index;
+- an entry is marked `optional` although the root reaches it through dependencies that are not optional. The rule
+  reads the lock's dependency maps as npm 10 does (the indexes of an array or a string as names, a truthy
+  `peerDependenciesMeta` `optional` as an optional peer) and resolves each name to the nearest copy, from the entry
+  outwards. npm trusts the lock's flags while the lock's root entry matches `package.json`. When an entry marked
+  optional fails to install (another platform, a failed download), npm removes everything up to the first optional
+  dependency: npm 10.9.9 `npm ci` removed the whole project directory. The rule assumes `legacy-peer-deps` is off, as
+  in this repository's `.npmrc`: with it on, npm builds no peer dependencies and may write a peer as optional, which
+  this rule then reports;
 - the generated part of this file is out of date.
 
 It does not check:
@@ -119,8 +141,15 @@ It does not check:
   another licence (the compiled eSpeak NG, GPL-3.0, inside `phonemizer`:
   [CROSS_STAGE_DEPENDENCIES.md](resources/CROSS_STAGE_DEPENDENCIES.md));
 - what an install script does, or whether a package has one: it trusts the `hasInstallScript` flag npm writes into
-  the lock and does not open the packages. npm also builds a package that ships a `binding.gyp` with node-gyp
-  without that flag. Review lockfile diffs;
+  the lock and does not open the packages (a `scripts` field in the lock itself fails, above). npm also builds a
+  package that ships a `binding.gyp` with node-gyp without that flag. Review lockfile diffs;
+- that the lock's dependency maps, `bin`, `os`, `cpu`, `libc` and `engines` match the packages' own `package.json`
+  files. npm reads each entry as the package's manifest: it fetches a dependency spec that the locked package does
+  not satisfy from that spec (a URL, a git repository, a file), installs a package with `hasShrinkwrap` from that
+  package's own npm-shrinkwrap.json, unpacks a bundle from the bundler's tarball, and prefers a root
+  npm-shrinkwrap.json to package-lock.json;
+- the `dev`, `peer`, `devOptional` and `extraneous` flags: npm trusts them too, and `npm audit --omit=dev` and the
+  `--omit` options go by them;
 - models, fonts and other files that are not npm packages (below).
 
 Models and fonts are not npm packages:

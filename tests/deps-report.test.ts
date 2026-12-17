@@ -120,7 +120,11 @@ describe('package-lock.json rules', () => {
     expect(lockfileProblems(lock({ 'node_modules/left-pad': entry('left-pad', '1.3.0', { hasInstallScript: true }) }))).toEqual([
       'node_modules/left-pad: left-pad has an install script and is not on the install-script allow-list',
     ]);
-    expect(lockfileProblems(lock({ 'node_modules/left-pad': entry('left-pad', '1.3.0', { hasInstallScript: false }) }))).toEqual([]);
+    expect(lockfileProblems(lock({ 'node_modules/left-pad': entry('left-pad', '1.3.0') }))).toEqual([]);
+    // npm writes the flag only as true: false is reported as a flag value, not as an install script
+    expect(lockfileProblems(lock({ 'node_modules/left-pad': entry('left-pad', '1.3.0', { hasInstallScript: false }) }))).toEqual([
+      'node_modules/left-pad: hasInstallScript = false: npm writes a flag only as true, and reads any other value by its truthiness',
+    ]);
     // an npm alias installs another package under an allow-listed folder name
     expect(lockfileProblems(lock({ 'node_modules/esbuild': entry('evil-pkg', '1.0.0', { name: 'evil-pkg', hasInstallScript: true }) }))).toEqual([
       'node_modules/esbuild: evil-pkg has an install script and is not on the install-script allow-list',
@@ -258,10 +262,13 @@ describe('dependency gate: adversarial review', () => {
     expect(lockfileProblems(withBundler({ bundleDependencies: true }), INSTALL_SCRIPTS, FSEVENTS)).toHaveLength(9);
     // npm bundles a package only when the array includes its name, so a nested array bundles nothing: npm 10.9.9 then
     // fetched all 66 bundled packages of the real fsevents@1.2.4 from the registry and installed those copies
-    expect(lockfileProblems(withBundler({ bundleDependencies: [['node-pre-gyp']] }), INSTALL_SCRIPTS, FSEVENTS)).toEqual(
-      keys.flatMap((k) => unrecorded(k, 'fsevents@1.2.4 declares other bundleDependencies than its BUNDLES record')),
-    );
-    expect(lockfileProblems(withBundler({ bundleDependencies: ['node-pre-gyp', 7] }), INSTALL_SCRIPTS, FSEVENTS)).toHaveLength(9);
+    // (and the bundler's own entry is reported for a shape npm never writes)
+    const notNames = 'node_modules/fsevents: bundleDependencies is neither true nor an array of package names';
+    expect(lockfileProblems(withBundler({ bundleDependencies: [['node-pre-gyp']] }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
+      notNames,
+      ...keys.flatMap((k) => unrecorded(k, 'fsevents@1.2.4 declares other bundleDependencies than its BUNDLES record')),
+    ]);
+    expect(lockfileProblems(withBundler({ bundleDependencies: ['node-pre-gyp', 7] }), INSTALL_SCRIPTS, FSEVENTS)).toHaveLength(10);
     // a name listed twice bundles the same
     expect(lockfileProblems(withBundler({ bundleDependencies: ['node-pre-gyp', 'node-pre-gyp'] }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([]);
     // another tarball under the same name and version brings other bundled code
@@ -293,6 +300,156 @@ describe('dependency gate: adversarial review', () => {
     expect(lockfileProblems(bundling({ [rc]: { version: '1.2.7', inBundle: true, license: 'MIT', hasInstallScript: true } }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
       `${rc}: rc has an install script and is not on the install-script allow-list`,
     ]);
+  });
+
+  it('a lock entry carries only the fields npm writes: npm reads it as the package manifest, and ran a `scripts` taken from the lock', () => {
+    const unwritten = (key: string, fields: string) => `${key}: ${fields}: not a field npm 10 or 11 writes for a package under node_modules (npm reads the entry as the package's own manifest)`;
+    // npm 10.9.9 `npm ci` (with scripts, as CI runs it) ran this postinstall for a package that has no scripts and no
+    // hasInstallScript flag; the gate had passed the lock
+    const script = { postinstall: 'node -e "require(`fs`).writeFileSync(`ran`, ``)"' };
+    expect(lockfileProblems(lock({ 'node_modules/zod': entry('zod', '4.6.7', { scripts: script }) }))).toEqual([unwritten('node_modules/zod', 'scripts')]);
+    expect(lockfileProblems(lock({ 'node_modules/zod': entry('zod', '4.6.7', { gypfile: true, directories: { bin: 'bin' } }) }))).toEqual([unwritten('node_modules/zod', 'gypfile, directories')]);
+    // npm writes devDependencies only for the root (and workspace folders); npm 12's new fields stay unreviewed
+    expect(lockfileProblems(lock({ 'node_modules/zod': entry('zod', '4.6.7', { devDependencies: { tsx: '^4.0.0' } }) }))).toEqual([unwritten('node_modules/zod', 'devDependencies')]);
+    expect(lockfileProblems(lock({ 'node_modules/zod': entry('zod', '4.6.7', { patched: true, packageExtensionsApplied: true, npmExtensionApplied: true }) }))).toEqual([
+      unwritten('node_modules/zod', 'patched, packageExtensionsApplied, npmExtensionApplied'),
+    ]);
+  });
+
+  it('every field npm 10 and 11 write passes, with the values npm writes (npm 11.11 and later add libc)', () => {
+    const bundles = new Map([['bundler@1.0.0', { integrity: SHA512, bundleDependencies: ['bundled'], entries: ['node_modules/bundled@1.0.0'] }]]);
+    const written = lock({
+      'node_modules/a': entry('a', '2.1.0', {
+        dependencies: { b: '^1.0.0', zod: 'npm:zod@^4.0.0' },
+        optionalDependencies: { c: '~1.2.0' },
+        peerDependencies: { d: '>=1 <3' },
+        peerDependenciesMeta: { d: { optional: true } },
+        acceptDependencies: { b: '^0.9.0' },
+        funding: { type: 'github', url: 'https://github.com/sponsors/example' },
+        engines: { node: '>=18' },
+        bin: { a: 'bin/a.js' },
+        deprecated: 'use b instead',
+        workspaces: ['packages/*'],
+      }),
+      'node_modules/@esbuild/linux-x64': entry('@esbuild/linux-x64', '0.28.2', { optional: true, os: ['linux'], cpu: ['x64'] }),
+      'node_modules/@img/sharp-libvips-linux-x64': entry('@img/sharp-libvips-linux-x64', '1.3.0', { license: 'LGPL-3.0-or-later', optional: true, os: ['linux'], cpu: ['x64'], libc: ['glibc'] }),
+      'node_modules/esbuild': entry('esbuild', '0.28.2', { hasInstallScript: true, dev: true }),
+      'node_modules/b': entry('b', '1.0.0', { dev: true, optional: true }),
+      'node_modules/c': entry('c', '1.2.0', { devOptional: true }),
+      'node_modules/d': entry('d', '2.0.0', { peer: true }),
+      'node_modules/e': entry('e', '1.0.0', { extraneous: true }),
+      'node_modules/zod3': entry('zod', '3.25.76', { name: 'zod' }),
+      'node_modules/bundler': entry('bundler', '1.0.0', { bundleDependencies: ['bundled'], dependencies: { bundled: '^1.0.0' } }),
+      'node_modules/bundler/node_modules/bundled': { version: '1.0.0', license: 'MIT', inBundle: true },
+    });
+    expect(lockfileProblems(written, INSTALL_SCRIPTS, bundles)).toEqual([]);
+  });
+
+  it('a flag is exactly true when present: npm writes no other value, and reads any value by its truthiness', () => {
+    const flags = ['optional', 'dev', 'devOptional', 'peer', 'extraneous', 'inBundle', 'hasShrinkwrap', 'hasInstallScript'];
+    for (const flag of flags) {
+      for (const value of [false, 0, 1, 'true', 'false', null, {}, []]) {
+        const p = lockfileProblems(lock({ 'node_modules/zod': entry('zod', '4.6.7', { [flag]: value }) }));
+        expect(p, `${flag} ${JSON.stringify(value)}`).toContain(`node_modules/zod: ${flag} = ${JSON.stringify(value)}: npm writes a flag only as true, and reads any other value by its truthiness`);
+      }
+    }
+    // a falsy link is not a link to npm, so the flag rule reports it (a truthy one is refused as a link)
+    expect(lockfileProblems(lock({ 'node_modules/zod': entry('zod', '4.6.7', { link: false }) }))).toEqual([
+      'node_modules/zod: link = false: npm writes a flag only as true, and reads any other value by its truthiness',
+    ]);
+  });
+
+  it('a dependency the root needs is not marked optional: npm 10.9.9 `npm ci` then removed the whole project directory', () => {
+    // npm trusts the lock's flags while its root entry matches package.json. When an entry marked optional fails (here:
+    // another platform), it removes everything up to the first optional dependency, which was the project itself.
+    const root = (deps: Record<string, unknown>) => ({ '': { name: 'p', version: '1.0.0', ...deps } });
+    const zod = (extra: Record<string, unknown> = {}) => entry('zod', '4.6.7', { optional: true, os: ['win32'], ...extra });
+    const problem = (key: string) => `${key}: marked optional, but the root needs it through dependencies that are not optional`;
+    const gate = (packages: Record<string, unknown>) => lockfileProblems({ lockfileVersion: 3, packages });
+    expect(gate({ ...root({ dependencies: { zod: '4.6.7' } }), 'node_modules/zod': zod() })).toEqual([problem('node_modules/zod')]);
+    expect(gate({ ...root({ devDependencies: { zod: '4.6.7' } }), 'node_modules/zod': zod() })).toEqual([problem('node_modules/zod')]);
+    // through another package, and to the nested copy that npm resolves first
+    const a = (deps: Record<string, unknown>) => entry('a', '1.0.0', deps);
+    expect(gate({ ...root({ dependencies: { a: '1.0.0' } }), 'node_modules/a': a({ dependencies: { zod: '4.6.7' } }), 'node_modules/zod': zod() })).toEqual([problem('node_modules/zod')]);
+    expect(
+      gate({
+        ...root({ dependencies: { a: '1.0.0' } }),
+        'node_modules/a': a({ dependencies: { zod: '4.6.7' } }),
+        'node_modules/a/node_modules/zod': zod(),
+        'node_modules/zod': zod(),
+      }),
+    ).toEqual([problem('node_modules/a/node_modules/zod')]);
+    // a required peer dependency counts; a name in both maps follows npm's order (optionalDependencies, then the root's
+    // devDependencies, win)
+    expect(gate({ ...root({ dependencies: { a: '1.0.0' } }), 'node_modules/a': a({ peerDependencies: { zod: '4.6.7' } }), 'node_modules/zod': zod() })).toEqual([problem('node_modules/zod')]);
+    expect(gate({ ...root({ optionalDependencies: { zod: '4.6.7' }, devDependencies: { zod: '4.6.7' } }), 'node_modules/zod': zod() })).toEqual([problem('node_modules/zod')]);
+  });
+
+  it('the optional flag is read as npm reads it: `optional: 1` or `"false"` on a required entry is reported (npm ci removed the project)', () => {
+    // npm 10.9.9 loads the flag as `!!optional`: with either value, `npm ci --ignore-scripts` removed the project
+    // directory, and the gate had passed both locks
+    const gate = (optional: unknown) =>
+      lockfileProblems({
+        lockfileVersion: 3,
+        packages: { '': { name: 'p', version: '1.0.0', dependencies: { zod: '4.6.7' } }, 'node_modules/zod': entry('zod', '4.6.7', { optional, os: ['win32'] }) },
+      });
+    for (const optional of [1, 'false']) {
+      expect(gate(optional), JSON.stringify(optional)).toEqual([
+        `node_modules/zod: optional = ${JSON.stringify(optional)}: npm writes a flag only as true, and reads any other value by its truthiness`,
+        'node_modules/zod: marked optional, but the root needs it through dependencies that are not optional',
+      ]);
+    }
+  });
+
+  it('dependency maps are objects of strings: npm makes a dependency of each item of an array or a string (npm ci removed the project)', () => {
+    // r's array or string map gives npm a required dependency named "0", which the old rule did not see: npm 10.9.9
+    // `npm ci` removed the project when node_modules/0, marked optional, failed to install
+    const notMap = (at: string, field: string) => `${at}: ${field} is not an object of package names and version strings (npm makes a dependency of each item of an array or a string)`;
+    const required = 'node_modules/0: marked optional, but the root needs it through dependencies that are not optional';
+    const zero = entry('0', '1.0.0', { optional: true, os: ['win32'] });
+    const gate = (rootDeps: Record<string, unknown>, r: Record<string, unknown> | null) =>
+      lockfileProblems({ lockfileVersion: 3, packages: { '': { name: 'p', version: '1.0.0', ...rootDeps }, ...(r ? { 'node_modules/r': entry('r', '1.0.0', r) } : {}), 'node_modules/0': zero } });
+    // an array map on a nested entry, through dependencies and through peerDependencies
+    expect(gate({ dependencies: { r: '1.0.0' } }, { dependencies: ['1.0.0'] })).toEqual([notMap('node_modules/r', 'dependencies'), required]);
+    expect(gate({ dependencies: { r: '1.0.0' } }, { peerDependencies: ['1.0.0'] })).toEqual([notMap('node_modules/r', 'peerDependencies'), required]);
+    // a string map
+    expect(gate({ dependencies: { r: '1.0.0' } }, { dependencies: '1' })).toEqual([notMap('node_modules/r', 'dependencies'), required]);
+    // an array map on the root entry
+    expect(gate({ dependencies: ['1.0.0'] }, null)).toEqual([notMap('package-lock.json root entry', 'dependencies'), required]);
+    // every map, and the values in it
+    for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies', 'acceptDependencies']) {
+      expect(lockfileProblems(lock({ 'node_modules/r': entry('r', '1.0.0', { [field]: null }) })), field).toEqual([notMap('node_modules/r', field)]);
+      expect(lockfileProblems(lock({ 'node_modules/r': entry('r', '1.0.0', { [field]: { x: 1 } }) })), field).toEqual([`node_modules/r: ${field}["x"] is not a string`]);
+    }
+    expect(lockfileProblems({ ...lock({}), packages: { '': { name: 'p', version: '1.0.0', devDependencies: [] } } })).toEqual([notMap('package-lock.json root entry', 'devDependencies')]);
+    // peerDependenciesMeta is an object of objects; bundleDependencies is true or package names
+    for (const peerDependenciesMeta of [[], { x: true }, { x: null }, 'x']) {
+      expect(lockfileProblems(lock({ 'node_modules/r': entry('r', '1.0.0', { peerDependenciesMeta }) })), JSON.stringify(peerDependenciesMeta)).toEqual([
+        'node_modules/r: peerDependenciesMeta is not an object of objects',
+      ]);
+    }
+    for (const bundleDependencies of ['x', { x: true }, [['x']], [7], false]) {
+      expect(lockfileProblems(lock({ 'node_modules/r': entry('r', '1.0.0', { bundleDependencies }) })), JSON.stringify(bundleDependencies)).toContain(
+        'node_modules/r: bundleDependencies is neither true nor an array of package names',
+      );
+    }
+  });
+
+  it('an entry the root reaches only through an optional dependency may be marked optional', () => {
+    const root = (deps: Record<string, unknown>) => ({ '': { name: 'p', version: '1.0.0', ...deps } });
+    const zod = entry('zod', '4.6.7', { optional: true, os: ['win32'] });
+    const a = (deps: Record<string, unknown>) => entry('a', '1.0.0', { optional: true, ...deps });
+    const gate = (packages: Record<string, unknown>) => lockfileProblems({ lockfileVersion: 3, packages });
+    expect(gate({ ...root({ optionalDependencies: { zod: '4.6.7' } }), 'node_modules/zod': zod })).toEqual([]);
+    expect(gate({ ...root({ dependencies: { zod: '4.6.7' }, optionalDependencies: { zod: '4.6.7' } }), 'node_modules/zod': zod })).toEqual([]);
+    expect(gate({ ...root({ optionalDependencies: { a: '1.0.0' } }), 'node_modules/a': a({ dependencies: { zod: '4.6.7' } }), 'node_modules/zod': zod })).toEqual([]);
+    // a required package's optional peer, as npm writes it (optional and peer)
+    const peerOf = (optional: unknown) => entry('a', '1.0.0', { peerDependencies: { zod: '4.6.7' }, peerDependenciesMeta: { zod: { optional } } });
+    const optionalPeer = entry('zod', '4.6.7', { optional: true, peer: true, os: ['win32'] });
+    expect(gate({ ...root({ dependencies: { a: '1.0.0' } }), 'node_modules/a': peerOf(true), 'node_modules/zod': optionalPeer })).toEqual([]);
+    // npm reads peerDependenciesMeta's `optional` by its truthiness too: a published package may ship 1, and npm 10.9.9
+    // treated the peer as optional (it removed only that package); the old rule reported it
+    expect(gate({ ...root({ dependencies: { a: '1.0.0' } }), 'node_modules/a': peerOf(1), 'node_modules/zod': optionalPeer })).toEqual([]);
   });
 
   it('CI runs the check before npm ci, so a lock that breaks a rule fails before any install script runs', () => {

@@ -152,6 +152,23 @@ cycles engine changelogs.
   edge and cross-product code; outputs are bit-identical (checked over 40,000 random faces, a degenerate one included)
   and timing is unchanged.
 
+### Dependency gate: fields npm reads from the lock
+
+- A lock entry may carry only the fields npm 10 and 11 write for a package under `node_modules`
+  (`LOCK_ENTRY_FIELDS` in `scripts/lib/deps-checks.mjs`). npm reads an entry as the package's own manifest: npm
+  10.9.9 `npm ci` ran a `scripts.postinstall` that only the lock carried, for a package with no install script, and
+  the gate had passed it. `libc` is accepted (npm 11.11 and later write it; npm 10 reads it only in its platform
+  check), `devDependencies` only on the root entry, and npm 12's new fields fail until they are reviewed.
+- A flag is exactly `true` when present: npm writes no other value and reads any value by its truthiness.
+- Dependency maps are objects of strings, `peerDependenciesMeta` an object of objects and `bundleDependencies` true
+  or package names, on every entry and the root entry: npm makes a dependency of each item of an array or a string.
+- An entry the root needs through dependencies that are not optional may not be marked `optional`: npm trusts that
+  flag, and when such an entry failed to install (another platform), npm 10.9.9 `npm ci` removed the whole project
+  directory; the gate had passed the lock. The flag is read by its truthiness and the maps as npm reads them, so
+  `optional: 1`, `optional: "false"` and array or string maps no longer pass; a truthy `peerDependenciesMeta`
+  `optional` is an optional peer, as for npm.
+- The repository's lock passes every rule unchanged. Tests in `tests/deps-report.test.ts`.
+
 ### Automated review of pull request 7
 
 - `npm run verify`, step F7: when `origin/main` cannot be compared, it no longer claims that no gated code changed. A
