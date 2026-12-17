@@ -103,11 +103,13 @@ describe('pipeline seams', () => {
     expect(preflightDetail({ checks: [], blocking: false })).toBe('no checks yet');
   });
 
-  it('the signal module imports node built-ins only, so a child process that loads it compiles no pipeline code', () => {
-    const src = fs.readFileSync(path.join('src', 'pipeline', 'run-signals.ts'), 'utf8');
-    const specs = [...src.matchAll(/^\s*import\s[^;]*?from\s+'([^']+)'/gm)].map((m) => m[1]);
+  it('the signal module imports node built-ins and the core exit hooks only, so a child process that loads it compiles no pipeline code', () => {
+    const imports = (file: string) => [...fs.readFileSync(file, 'utf8').matchAll(/^\s*import\s[^;]*?from\s+'([^']+)'/gm)].map((m) => m[1]);
+    const specs = imports(path.join('src', 'pipeline', 'run-signals.ts'));
     expect(specs.length).toBeGreaterThan(0);
-    expect(specs.filter((s) => !s.startsWith('node:'))).toEqual([]);
+    // the signal handler runs the synchronous exit hooks before the process exits (frame manifests are flushed there)
+    expect(specs.filter((s) => !s.startsWith('node:'))).toEqual(['../core/exit-hooks.js']);
+    expect(imports(path.join('src', 'core', 'exit-hooks.ts')).filter((s) => !s.startsWith('node:'))).toEqual([]);
   });
 
   it('keeps every frame-persistence tier off, explicitly and when the block is missing', () => {

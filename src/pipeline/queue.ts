@@ -3,11 +3,13 @@
  *
  * Deliberately simple: one process drains the queue sequentially (each job is
  * itself parallel across shots). Jobs survive process restarts; a job left
- * "running" by a dead process is re-queued on the next `queue run`.
+ * "running" by a dead process is re-queued on the next `queue run`, unless its run was cancelled.
  *
- * Every change to queue.json (add, claim, complete) reads, changes and writes it while holding the directory lock of
- * the output directory (dir-lock.ts), so processes that change the queue at the same time never lose each other's
- * jobs or claim one job twice. Job ids carry a random suffix: ids made in the same millisecond differ.
+ * Every change to queue.json (add, claim, complete, cancel) reads, changes and writes it while holding the directory
+ * lock of the output directory (dir-lock.ts), so processes that change the queue at the same time never lose each
+ * other's jobs or claim one job twice. Job ids carry a random suffix: ids made in the same millisecond differ. A job's
+ * status changes only as QUEUE_TRANSITIONS (lifecycle.ts) allows: done and cancelled are terminal, and a cancelled job
+ * is never queued again.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -15,18 +17,24 @@ import path from 'node:path';
 import { paths } from '../core/paths.js';
 import type { QualityName } from '../engines/render/index.js';
 import { withDirLock } from './dir-lock.js';
+import { transitionQueueJob, type QueueStatus } from './lifecycle.js';
+import { loadRecord, type HistoryEntry } from './production.js';
 
 export interface QueueJob {
   id: string;
   project: string;
   quality: QualityName;
-  status: 'queued' | 'running' | 'done' | 'failed';
+  status: QueueStatus;
   attempts: number;
   addedAt: string;
   startedAt?: string;
   finishedAt?: string;
   result?: string;
   pid?: number;
+  /** the run of the job's latest attempt (production.json history) */
+  runId?: string;
+  /** who cancelled the job, when, and why */
+  cancel?: { by: string; at: string; reason?: string };
 }
 
 const queueFile = () => path.join(paths.output, 'queue.json');
@@ -87,22 +95,117 @@ function alive(pid?: number) {
   }
 }
 
-/** Take the next job (recovering jobs orphaned by a dead runner). */
-export function claimNext(): Promise<QueueJob | undefined> {
+/** The history entry of a project's run, as production.json records it now (undefined: no such run, or no record). */
+export function recordedRun(project: string, runId: string): Pick<HistoryEntry, 'status' | 'cancel'> | undefined {
+  try {
+    return loadRecord(project).history.find((h) => h.runId === runId);
+  } catch {
+    return undefined;
+  }
+}
+
+export interface ClaimOptions {
+  /** jobs this queue run has put back already (project busy): not taken again in the same pass */
+  skip?: ReadonlySet<string>;
+  /** how a job's run reads in production.json (default recordedRun) */
+  runOf?: (project: string, runId: string) => Pick<HistoryEntry, 'status' | 'cancel'> | undefined;
+}
+
+/**
+ * Take the next queued job (not one of `skip`). Jobs left running by a runner that has died are recovered first: a job
+ * whose run was cancelled (`fae cancel` ended the runner) is cancelled, never queued again; any other is queued again.
+ */
+export function claimNext(opts: ClaimOptions = {}): Promise<QueueJob | undefined> {
+  const runOf = opts.runOf ?? recordedRun;
   return updateQueue((jobs) => {
-    for (const j of jobs) if (j.status === 'running' && !alive(j.pid)) j.status = 'queued';
-    const job = jobs.find((j) => j.status === 'queued');
-    if (job) Object.assign(job, { status: 'running', startedAt: new Date().toISOString(), pid: process.pid, attempts: job.attempts + 1 });
+    for (const j of jobs) {
+      if (j.status !== 'running' || alive(j.pid)) continue;
+      const run = j.runId ? runOf(j.project, j.runId) : undefined;
+      if (run?.status === 'cancelled') {
+        transitionQueueJob(j, 'cancelled');
+        j.cancel ??= { by: run.cancel?.by ?? 'unknown', at: run.cancel?.at ?? new Date().toISOString(), ...(run.cancel?.reason ? { reason: run.cancel.reason } : {}) };
+        j.finishedAt ??= new Date().toISOString();
+        j.result = `run ${j.runId} was cancelled`;
+      } else transitionQueueJob(j, 'queued');
+    }
+    const job = jobs.find((j) => j.status === 'queued' && !opts.skip?.has(j.id));
+    if (job) {
+      transitionQueueJob(job, 'running');
+      Object.assign(job, { startedAt: new Date().toISOString(), pid: process.pid, attempts: job.attempts + 1 });
+    }
     return job;
   });
 }
 
-export function completeJob(id: string, status: 'done' | 'failed', result: string, maxAttempts = 2): Promise<void> {
+/** Link job `id` to the run its attempt started (its runId). Returns the job as it is now (a cancelled job stays cancelled). */
+export function attachRun(id: string, runId: string): Promise<QueueJob | undefined> {
+  return updateQueue((jobs) => {
+    const job = jobs.find((j) => j.id === id);
+    if (job) job.runId = runId;
+    return job && structuredClone(job);
+  });
+}
+
+/**
+ * Put a claimed job back in the queue without counting the attempt: its project's run lock is held by another live run
+ * (`fae produce` started by hand, another queue runner). The next `queue run` takes it again.
+ */
+export function deferJob(id: string, reason: string): Promise<QueueJob | undefined> {
+  return updateQueue((jobs) => {
+    const job = jobs.find((j) => j.id === id);
+    if (!job || job.status !== 'running') return job && structuredClone(job);
+    transitionQueueJob(job, 'queued');
+    job.attempts = Math.max(0, job.attempts - 1);
+    job.result = reason;
+    return structuredClone(job);
+  });
+}
+
+/**
+ * Record how a job's attempt ended. A failed attempt is queued again while attempts remain (`maxAttempts`); a cancelled
+ * run cancels the job; a job cancelled while it ran stays cancelled whatever its run did (it is never queued again).
+ */
+export function completeJob(id: string, status: 'done' | 'failed' | 'cancelled', result: string, maxAttempts = 2): Promise<void> {
   return updateQueue((jobs) => {
     const job = jobs.find((j) => j.id === id);
     if (!job) return;
     job.finishedAt = new Date().toISOString();
+    if (job.status === 'cancelled') {
+      job.result = `${result} (the job was cancelled)`;
+      return;
+    }
     job.result = result;
-    job.status = status === 'failed' && job.attempts < maxAttempts ? 'queued' : status;
+    if (job.status !== 'running') return; // put back by another runner meanwhile: left as it is
+    transitionQueueJob(job, status);
+    if (status === 'failed' && job.attempts < maxAttempts) transitionQueueJob(job, 'queued');
+  });
+}
+
+/**
+ * Cancel job `id`: a queued job is cancelled at once; a running job is marked cancelled (its run is cancelled through
+ * the run's cancel request, see lifecycle.ts requestCancel; the queue never re-queues it). A done, failed or cancelled job
+ * cannot be cancelled. Returns the job as it was before (its status and run), and as it is now.
+ */
+export function cancelJob(id: string, by: string, reason?: string): Promise<{ before: QueueJob; job: QueueJob }> {
+  return updateQueue((jobs) => {
+    const job = jobs.find((j) => j.id === id);
+    if (!job) throw new Error(`no queue job ${id}`);
+    const before = structuredClone(job);
+    transitionQueueJob(job, 'cancelled');
+    job.cancel = { by, at: new Date().toISOString(), ...(reason ? { reason } : {}) };
+    job.finishedAt ??= job.cancel.at;
+    return { before, job: structuredClone(job) };
+  });
+}
+
+/** Cancel the running job whose attempt is run `runId` (`fae cancel` of a run the queue started). Undefined: no such job. */
+export function cancelJobByRun(runId: string, by: string, reason?: string): Promise<QueueJob | undefined> {
+  return updateQueue((jobs) => {
+    const job = jobs.find((j) => j.runId === runId && j.status === 'running');
+    if (!job) return undefined;
+    transitionQueueJob(job, 'cancelled');
+    job.cancel = { by, at: new Date().toISOString(), ...(reason ? { reason } : {}) };
+    job.finishedAt ??= job.cancel.at;
+    return structuredClone(job);
   });
 }

@@ -1,13 +1,19 @@
 // The file queue (src/pipeline/queue.ts): job ids made in the same millisecond differ, a job is completed by its own
-// id, and processes that add or claim jobs at the same time neither lose a job nor claim one twice.
-import { spawn } from 'node:child_process';
+// id, and processes that add or claim jobs at the same time neither lose a job nor claim one twice. A job's status
+// changes only as the queue transitions allow (lifecycle.ts, ADR-035): a cancelled job is never queued again, a job left
+// running by a dead runner whose run was cancelled is cancelled, and a job whose project is busy is put back without
+// counting the attempt.
+import { spawn, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { paths } from '../src/core/paths.js';
-import { claimNext, completeJob, enqueue, readQueue, type QueueJob } from '../src/pipeline/queue.js';
+import { outDir, paths, projectDir } from '../src/core/paths.js';
+import { DIR_LOCK_FILE, processStart, type DirLockOwner } from '../src/pipeline/dir-lock.js';
+import { IllegalTransitionError } from '../src/pipeline/lifecycle.js';
+import { attachRun, cancelJob, cancelJobByRun, claimNext, completeJob, deferJob, enqueue, readQueue, type QueueJob } from '../src/pipeline/queue.js';
 
 const savedOutput = paths.output;
 let out: string;
@@ -111,4 +117,118 @@ describe('queue', () => {
       fs.rmSync(scripts, { recursive: true, force: true });
     }
   }, 120_000);
+});
+
+/** the pid of a process that has ended */
+const deadPid = () => spawnSync(process.execPath, ['-e', '']).pid!;
+const writeJobs = (jobs: QueueJob[]) => fs.writeFileSync(path.join(out, 'queue.json'), JSON.stringify(jobs, null, 2));
+const job = (id: string, o: Partial<QueueJob> = {}): QueueJob => ({ id, project: `p-${id}`, quality: 'draft', status: 'queued', attempts: 0, addedAt: 't', ...o });
+
+describe('queue lifecycle', () => {
+  it('never queues a cancelled job again: cancelled while queued, or while its run ran (whatever the run did)', async () => {
+    const a = await enqueue('p-a', 'draft');
+    const b = await enqueue('p-b', 'draft');
+    expect((await cancelJob(a.id, 'tester', 'not needed')).job).toMatchObject({ status: 'cancelled', cancel: { by: 'tester', reason: 'not needed' } });
+    const claimed = await claimNext();
+    expect(claimed?.id).toBe(b.id); // the cancelled job is not taken
+    expect((await cancelJob(b.id, 'tester')).before.status).toBe('running');
+    await completeJob(b.id, 'failed', 'interrupted'); // a failed attempt with attempts left would be queued again
+    expect(await claimNext()).toBeUndefined();
+    expect(readQueue().map((j) => [j.status, j.attempts])).toEqual([
+      ['cancelled', 0],
+      ['cancelled', 1],
+    ]);
+    expect(readQueue()[1].result).toBe('interrupted (the job was cancelled)');
+    // done and cancelled are terminal
+    await expect(cancelJob(a.id, 'tester')).rejects.toThrow(IllegalTransitionError);
+  });
+
+  it('ends a job cancelled when its run was cancelled, and queues a failed job again while attempts remain', async () => {
+    const a = await enqueue('p-a', 'draft');
+    await claimNext();
+    await completeJob(a.id, 'cancelled', 'cancelled');
+    expect(readQueue()[0]).toMatchObject({ status: 'cancelled', attempts: 1 });
+    const b = await enqueue('p-b', 'draft');
+    await claimNext();
+    await completeJob(b.id, 'failed', 'failed');
+    expect(readQueue()[1]).toMatchObject({ status: 'queued', attempts: 1 });
+    await claimNext();
+    await completeJob(b.id, 'failed', 'failed');
+    expect(readQueue()[1]).toMatchObject({ status: 'failed', attempts: 2 });
+    await completeJob(b.id, 'done', 'late'); // not running: left as it is
+    expect(readQueue()[1].status).toBe('failed');
+  });
+
+  it('links a job to its run, and cancels the running job of a run', async () => {
+    const a = await enqueue('p-a', 'draft');
+    await claimNext();
+    expect(await attachRun(a.id, 'run-1')).toMatchObject({ id: a.id, runId: 'run-1', status: 'running' });
+    expect(await cancelJobByRun('run-2', 'tester')).toBeUndefined();
+    expect(await cancelJobByRun('run-1', 'tester', 'wrong take')).toMatchObject({ id: a.id, status: 'cancelled', cancel: { by: 'tester', reason: 'wrong take' } });
+    expect(await cancelJobByRun('run-1', 'tester')).toBeUndefined(); // only a running job
+  });
+
+  it('recovers the jobs of a dead runner: cancelled when their run was cancelled, queued again otherwise', async () => {
+    const pid = deadPid();
+    writeJobs([job('a', { status: 'running', pid, attempts: 1, runId: 'run-a' }), job('b', { status: 'running', pid, attempts: 1, runId: 'run-b' }), job('c', { status: 'running', pid, attempts: 1 })]);
+    const runs: Record<string, Pick<import('../src/pipeline/production.js').HistoryEntry, 'status' | 'cancel'>> = {
+      'run-a': { status: 'cancelled', cancel: { by: 'tester', at: '2026-12-15T10:00:00.000Z', reason: 'stop' } },
+      'run-b': { status: 'interrupted' },
+    };
+    const claimed = await claimNext({ runOf: (_, runId) => runs[runId] });
+    expect(claimed).toMatchObject({ id: 'b', status: 'running', attempts: 2, pid: process.pid });
+    expect(readQueue().map((j) => [j.id, j.status])).toEqual([
+      ['a', 'cancelled'],
+      ['b', 'running'],
+      ['c', 'queued'],
+    ]);
+    expect(readQueue()[0]).toMatchObject({ cancel: { by: 'tester', reason: 'stop' }, result: 'run run-a was cancelled' });
+  });
+
+  it('reads the run of a dead runner’s job from production.json (scratch projects tree)', async () => {
+    vi.stubEnv('FAE_PROJECTS_DIR', path.join(out, 'projects'));
+    vi.stubEnv('FAE_OUTPUT_DIR', out);
+    try {
+      fs.mkdirSync(projectDir('p-a'), { recursive: true });
+      const history = [{ runId: 'run-a', startedAt: 't', status: 'cancelled', quality: 'draft', stages: {}, cancel: { by: 'tester', at: 't' } }];
+      fs.writeFileSync(path.join(projectDir('p-a'), 'production.json'), JSON.stringify({ project: 'p-a', approvals: {}, history }));
+      writeJobs([job('a', { project: 'p-a', status: 'running', pid: deadPid(), attempts: 1, runId: 'run-a' })]);
+      expect(await claimNext()).toBeUndefined();
+      expect(readQueue()[0]).toMatchObject({ status: 'cancelled', cancel: { by: 'tester' } });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('puts a job back without counting the attempt, and skips it in the same pass', async () => {
+    const a = await enqueue('p-a', 'draft');
+    await claimNext();
+    expect(await deferJob(a.id, 'project busy')).toMatchObject({ status: 'queued', attempts: 0, result: 'project busy' });
+    expect(await claimNext({ skip: new Set([a.id]) })).toBeUndefined();
+    expect(await claimNext()).toMatchObject({ id: a.id, attempts: 1 });
+  });
+
+  it('queue run puts back a job whose project another live run holds: queued, attempt not counted (not failed)', async () => {
+    vi.stubEnv('FAE_PROJECTS_DIR', path.join(out, 'projects'));
+    vi.stubEnv('FAE_OUTPUT_DIR', out);
+    try {
+      const id = 'testbed-temporal-reference';
+      fs.mkdirSync(projectDir(id), { recursive: true });
+      fs.copyFileSync(path.join(import.meta.dirname, '..', 'testbeds', id, 'project.json'), path.join(projectDir(id), 'project.json'));
+      // a live run of the project (the parent process, running) holds its run lock
+      const started = processStart(process.ppid);
+      const pidNs = fs.existsSync('/proc/self/ns/pid') ? fs.readlinkSync('/proc/self/ns/pid') : undefined;
+      const holder: DirLockOwner = { pid: process.ppid, host: os.hostname(), token: crypto.randomUUID(), since: 'test', ...(pidNs ? { pidNs } : {}), ...(started ? { started } : {}) };
+      fs.mkdirSync(outDir(id).base, { recursive: true });
+      fs.writeFileSync(path.join(outDir(id).base, DIR_LOCK_FILE), JSON.stringify(holder));
+      const j = await enqueue(id, 'draft');
+      const { command } = await import('../src/cli/commands/queue.js');
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      await command.run({ cmd: 'queue', positional: ['run'], flags: new Set(), options: new Map() });
+      expect(readQueue()).toMatchObject([{ id: j.id, status: 'queued', attempts: 0 }]);
+      expect(readQueue()[0].result).toMatch(/^project busy: pid \d+/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

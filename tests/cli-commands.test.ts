@@ -13,7 +13,7 @@ const REPO = path.join(import.meta.dirname, '..');
 describe('fae command modules', () => {
   it('discovers every command module (and no `_` helper), each named after its file', async () => {
     const files = fs.readdirSync(COMMANDS_DIR).filter((f) => f.endsWith('.ts') && !f.startsWith('_'));
-    expect(files.sort()).toEqual(['approve.ts', 'deliver.ts', 'produce.ts', 'queue.ts', 'render.ts', 'status.ts']);
+    expect(files.sort()).toEqual(['approve.ts', 'cancel.ts', 'deliver.ts', 'produce.ts', 'queue.ts', 'render.ts', 'resume.ts', 'retire.ts', 'status.ts']);
     expect(commandFiles().map((f) => path.basename(f))).toEqual(files.sort());
     const commands = await discoverCommands();
     expect([...commands.keys()].sort()).toEqual(files.map((f) => f.replace(/\.ts$/, '')).sort());
@@ -42,7 +42,7 @@ describe('fae command modules', () => {
     const tsx = path.join(REPO, 'node_modules', '.bin', 'tsx');
     const help = spawnSync(tsx, [path.join(REPO, 'src', 'cli', 'main.ts'), 'help'], { encoding: 'utf8' });
     expect(help.status).toBe(0);
-    for (const name of ['produce', 'render', 'deliver', 'approve', 'status', 'queue', 'new', 'validate', 'review', 'models', 'config']) expect(help.stdout).toMatch(new RegExp(`^  ${name} `, 'm'));
+    for (const name of ['produce', 'render', 'deliver', 'approve', 'status', 'queue', 'cancel', 'resume', 'retire', 'new', 'validate', 'review', 'models', 'config']) expect(help.stdout).toMatch(new RegExp(`^  ${name} `, 'm'));
     expect(help.stdout).toContain('Stages: validate → script-approval → preflight → runtime → framing → render → audio → captions → compose → qc → register → film-approval');
     const unknown = spawnSync(tsx, [path.join(REPO, 'src', 'cli', 'main.ts'), 'no-such-command'], { encoding: 'utf8' });
     expect(unknown.status).toBe(1);

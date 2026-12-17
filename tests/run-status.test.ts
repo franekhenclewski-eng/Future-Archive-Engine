@@ -1,0 +1,254 @@
+// How runPipeline records a run's status through the lifecycle (src/pipeline/runner.ts, lifecycle.ts, ADR-035): an early
+// stop is a transition running → stopped with the options the run was started with; a run that reaches its end without
+// its completion evidence (the QC verdict) ends failed; an aborted stage is never retried; the signal handler records
+// a run with a cancel request as cancelled (else interrupted) and runs the synchronous exit hooks before process.exit.
+// The project is a copy of a testbed in a scratch projects tree (FAE_PROJECTS_DIR + FAE_OUTPUT_DIR), never projects/.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerSyncExitHook, runSyncExitHooks } from '../src/core/exit-hooks.js';
+import { Logger } from '../src/core/logger.js';
+import { outDir, projectDir } from '../src/core/paths.js';
+import { assertCommandAllowed, cancelRequestFile, CommandNotAllowedError } from '../src/pipeline/lifecycle.js';
+import { loadRecord, type HistoryEntry, type ProductionRecord } from '../src/pipeline/production.js';
+import { onInterruption } from '../src/pipeline/run-signals.js';
+import { diskFull, runPipeline } from '../src/pipeline/runner.js';
+import type { RunContext } from '../src/pipeline/run-context.js';
+
+/** a stage replaced by the test (undefined: the real stage) */
+type FakeStage = (ctx: RunContext) => Promise<unknown>;
+const { fake, pick } = vi.hoisted(() => {
+  const fake = { stages: {} as Record<string, FakeStage | undefined>, calls: [] as string[] };
+  const pick =
+    <F extends (...a: never[]) => unknown>(name: string, real: F) =>
+    (...a: Parameters<F>) => {
+      fake.calls.push(name);
+      const f = fake.stages[name];
+      return f ? f(a[0] as unknown as RunContext) : real(...a);
+    };
+  return { fake, pick };
+});
+vi.mock('../src/pipeline/stages/prepare.js', async (importOriginal) => {
+  const o = await importOriginal<typeof import('../src/pipeline/stages/prepare.js')>();
+  return { ...o, validateStage: pick('validate', o.validateStage), scriptApprovalStage: pick('script-approval', o.scriptApprovalStage), runtimeStage: pick('runtime', o.runtimeStage), framingStage: pick('framing', o.framingStage) };
+});
+vi.mock('../src/pipeline/stages/preflight.js', async (importOriginal) => {
+  const o = await importOriginal<typeof import('../src/pipeline/stages/preflight.js')>();
+  return { ...o, preflightStage: pick('preflight', o.preflightStage), preflightDetail: (r: never) => (fake.stages.preflight ? undefined : o.preflightDetail(r)) };
+});
+vi.mock('../src/pipeline/stages/render.js', async (importOriginal) => {
+  const o = await importOriginal<typeof import('../src/pipeline/stages/render.js')>();
+  return { ...o, renderStage: pick('render', o.renderStage), writeTiming: (...a: Parameters<typeof o.writeTiming>) => (fake.stages.render ? undefined : o.writeTiming(...a)) };
+});
+vi.mock('../src/pipeline/stages/audio.js', async (importOriginal) => {
+  const o = await importOriginal<typeof import('../src/pipeline/stages/audio.js')>();
+  return { ...o, audioStage: pick('audio', o.audioStage), captionsStage: pick('captions', o.captionsStage), noteNarration: (ctx: RunContext) => (fake.stages.audio ? undefined : o.noteNarration(ctx)) };
+});
+vi.mock('../src/pipeline/stages/compose.js', async (importOriginal) => {
+  const o = await importOriginal<typeof import('../src/pipeline/stages/compose.js')>();
+  return { ...o, composeStage: pick('compose', o.composeStage) };
+});
+vi.mock('../src/pipeline/stages/qc.js', async (importOriginal) => {
+  const o = await importOriginal<typeof import('../src/pipeline/stages/qc.js')>();
+  return { ...o, qcStage: pick('qc', o.qcStage) };
+});
+vi.mock('../src/pipeline/stages/register.js', async (importOriginal) => {
+  const o = await importOriginal<typeof import('../src/pipeline/stages/register.js')>();
+  return { ...o, registerStage: pick('register', o.registerStage) };
+});
+
+const ID = 'testbed-temporal-reference';
+const SPEC = path.join(import.meta.dirname, '..', 'testbeds', ID, 'project.json');
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-run-status-'));
+const quiet = () => new Logger('run-status', { quiet: true });
+const lastEntry = (): HistoryEntry => loadRecord(ID).history.at(-1)!;
+const until = async (ok: () => boolean, ms = 10_000) => {
+  for (const t0 = Date.now(); !ok(); ) {
+    if (Date.now() - t0 > ms) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 5));
+  }
+};
+
+/** every stage faked: the run reaches its end in milliseconds; `evidence` decides whether QC records its verdict */
+const fakePipeline = (o: { evidence?: boolean; audio?: FakeStage } = {}) => {
+  const report = { status: 'pass', production: { state: 'ready', blockers: [] } };
+  fake.stages = {
+    validate: async () => undefined,
+    'script-approval': async () => ({ scriptApproved: true }),
+    preflight: async () => ({}),
+    runtime: async () => 'fake-runtime',
+    framing: async () => undefined,
+    render: async () => [],
+    audio: o.audio ?? (async () => ({})),
+    captions: async () => ({ assFile: 'x.ass', boxes: [] }),
+    compose: async () => 'film.mp4',
+    qc: async (ctx) => {
+      if (o.evidence) ctx.entry.evidence = { ...ctx.entry.evidence, qc: 'pass' };
+      return report;
+    },
+    register: async () => ({ file: 'film.mp4', sha256: 'f'.repeat(64), bytes: 1, duration: 1 }),
+  };
+};
+
+beforeEach(() => {
+  vi.stubEnv('FAE_PROJECTS_DIR', path.join(root, 'projects'));
+  vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'output'));
+  fs.rmSync(projectDir(ID), { recursive: true, force: true });
+  fs.rmSync(outDir(ID).base, { recursive: true, force: true });
+  fs.mkdirSync(projectDir(ID), { recursive: true });
+  fs.copyFileSync(SPEC, path.join(projectDir(ID), 'project.json'));
+  fake.stages = {};
+  fake.calls = [];
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  runSyncExitHooks();
+});
+afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+describe('run status', () => {
+  it('records a stop after validate on a scratch copy: running → stopped, with its options and heartbeat', async () => {
+    const res = await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', narration: 'flite', force: true, log: quiet() });
+    expect(res.status).toBe('stopped');
+    expect(projectDir(ID).startsWith(root)).toBe(true);
+    const last = lastEntry();
+    expect(last).toMatchObject({ runId: res.runId, status: 'stopped', options: { quality: 'draft', stopAfter: 'validate', narration: 'flite' } });
+    expect(last.options).not.toHaveProperty('force'); // a resume never replays --force
+    expect(last.transitions!.map((t) => [t.from, t.to, t.reason])).toEqual([
+      [null, 'running', 'run started'],
+      ['running', 'stopped', '--stop-after validate'],
+    ]);
+    expect(last.transitions![1].at).toBe(last.finishedAt);
+    // the heartbeat (display only): the run's last state, and who ran it
+    const progress = JSON.parse(fs.readFileSync(path.join(outDir(ID).runs, res.runId, 'progress.json'), 'utf8'));
+    expect(progress).toMatchObject({ runId: res.runId, pid: process.pid, host: os.hostname(), status: 'stopped', stage: null, stages: { validate: 'done' } });
+  });
+
+  it('ends a run that reaches its end without its QC verdict failed (evidence missing), and with it succeeded', async () => {
+    fakePipeline({ evidence: false });
+    const res = await runPipeline(ID, { quality: 'draft', log: quiet() });
+    expect(res.status).toBe('failed');
+    expect(lastEntry()).toMatchObject({ status: 'failed', error: 'evidence missing: qc' });
+    expect(lastEntry().transitions!.at(-1)).toMatchObject({ from: 'running', to: 'failed', reason: 'evidence missing: qc' });
+
+    fakePipeline({ evidence: true });
+    const ok = await runPipeline(ID, { quality: 'draft', log: quiet() });
+    expect(ok.status).toBe('succeeded');
+    expect(lastEntry()).toMatchObject({ status: 'succeeded', evidence: { qc: 'pass' } });
+    expect(lastEntry().error).toBeUndefined();
+    expect(fake.calls.filter((c) => c === 'qc')).toHaveLength(2);
+  });
+
+  it('never retries a stage once the run is aborted: the run ends interrupted after one attempt', async () => {
+    const controller = new AbortController();
+    let attempts = 0;
+    fakePipeline({
+      evidence: true,
+      audio: async () => {
+        attempts++;
+        controller.abort(new Error('the session is closing'));
+        throw new Error('ffmpeg was killed');
+      },
+    });
+    const res = await runPipeline(ID, { quality: 'draft', signal: controller.signal, log: quiet() });
+    expect(attempts).toBe(1); // the audio stage has two attempts: the second never starts
+    expect(res.status).toBe('interrupted');
+    expect(lastEntry()).toMatchObject({ status: 'interrupted', stages: { audio: { status: 'failed' } } });
+    expect(lastEntry().transitions!.at(-1)!.reason).toMatch(/^aborted: /);
+    expect(fake.calls).not.toContain('captions');
+  });
+
+  it('records a run ended by a full disk as interrupted (resumable), any other error as failed', async () => {
+    fakePipeline({
+      evidence: true,
+      audio: async () => {
+        throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+      },
+    });
+    expect((await runPipeline(ID, { quality: 'draft', log: quiet() })).status).toBe('interrupted');
+    expect(lastEntry().transitions!.at(-1)).toMatchObject({ from: 'running', to: 'interrupted', reason: 'disk full: ENOSPC: no space left on device, write' });
+    expect(diskFull(new AggregateError([new Error('x'), new Error('ffmpeg: No space left on device')]))).toBe(true);
+    expect(diskFull(new Error('render failed', { cause: Object.assign(new Error('write'), { code: 'ENOSPC' }) }))).toBe(true);
+    fakePipeline({
+      evidence: true,
+      audio: async () => {
+        throw new Error('ffmpeg exited 1');
+      },
+    });
+    expect((await runPipeline(ID, { quality: 'draft', log: quiet() })).status).toBe('failed');
+    expect(lastEntry()).toMatchObject({ status: 'failed', error: 'ffmpeg exited 1' });
+  });
+
+  it.each([
+    ['without a cancel request: interrupted', false],
+    ['with a cancel request: cancelled', true],
+  ])('records a run ended by SIGTERM %s', async (_, request) => {
+    const order: string[] = [];
+    const exit = vi.spyOn(process, 'exit').mockImplementation(((code: number) => void order.push(`exit ${code}`)) as never);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let reached = false;
+    fake.stages.validate = async () => {
+      reached = true;
+      await held;
+    };
+    const run = runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet(), cancelPollMs: 60_000 });
+    await until(() => reached);
+    const runId = lastEntry().runId;
+    if (request) {
+      fs.mkdirSync(path.dirname(cancelRequestFile(ID, runId)), { recursive: true });
+      fs.writeFileSync(cancelRequestFile(ID, runId), JSON.stringify({ by: 'tester', at: '2026-12-15T10:00:00.000Z', reason: 'wrong take' }));
+    }
+    // a frame writer's manifest flush: it must reach the disk before the process ends
+    registerSyncExitHook(() => order.push('exit hook'));
+    (process.listeners('SIGTERM')[0] as (s: NodeJS.Signals) => void)('SIGTERM');
+    expect(exit).toHaveBeenCalledWith(143);
+    expect(order).toEqual(['exit hook', 'exit 143']);
+    const last = lastEntry();
+    if (request) {
+      expect(last).toMatchObject({ status: 'cancelled', error: 'cancelled by tester (wrong take): interrupted by SIGTERM', cancel: { by: 'tester', reason: 'wrong take' } });
+      expect(last.transitions!.at(-1)).toMatchObject({ from: 'running', to: 'cancelled' });
+    } else {
+      expect(last).toMatchObject({ status: 'interrupted', error: 'interrupted by SIGTERM' });
+      expect(last.cancel).toBeUndefined();
+      expect(last.transitions!.at(-1)).toMatchObject({ from: 'running', to: 'interrupted' });
+    }
+    // a real process has ended here; this one lets the run go on, and its end changes nothing recorded
+    release();
+    expect((await run).status).toBe(request ? 'cancelled' : 'interrupted');
+    expect(lastEntry().status).toBe(request ? 'cancelled' : 'interrupted');
+  });
+
+  it('runs the synchronous exit hooks before recording the run and ending the process (signal handler)', () => {
+    const order: string[] = [];
+    vi.spyOn(process, 'exit').mockImplementation(((code: number) => void order.push(`exit ${code}`)) as never);
+    registerSyncExitHook(() => order.push('frames flushed'));
+    const off = onInterruption((reason) => order.push(`recorded: ${reason}`));
+    try {
+      (process.listeners('SIGINT')[0] as (s: NodeJS.Signals) => void)('SIGINT');
+    } finally {
+      off();
+    }
+    expect(order).toEqual(['frames flushed', 'recorded: interrupted by SIGINT', 'exit 130']);
+  });
+
+  it('refuses to run a retired production, and records the resume link on the run it resumes', async () => {
+    const seed = (rec: Partial<ProductionRecord>) => fs.writeFileSync(path.join(projectDir(ID), 'production.json'), JSON.stringify({ project: ID, approvals: {}, history: [], ...rec }));
+    seed({ retired: { at: 't', by: 'tester' } });
+    await expect(runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() })).rejects.toThrow(CommandNotAllowedError);
+    expect(() => assertCommandAllowed('retired', 'produce', ID)).toThrow(`${ID} is retired`);
+    expect(loadRecord(ID).history).toEqual([]);
+
+    const old: HistoryEntry = { runId: '2026-12-01T00-00-00-000Z', startedAt: 't', status: 'interrupted', quality: 'draft', stages: {} };
+    seed({ history: [old] });
+    const res = await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', resumeOf: old.runId, log: quiet() });
+    const h = loadRecord(ID).history;
+    expect(h[0]).toMatchObject({ runId: old.runId, status: 'interrupted', resumedBy: res.runId }); // its status stays
+    expect(h[1]).toMatchObject({ runId: res.runId, status: 'stopped', resumeOf: old.runId });
+    expect(h[1].transitions![0].reason).toBe(`run started (resumes ${old.runId})`);
+    // only an ended, unfinished run can be resumed
+    await expect(runPipeline(ID, { quality: 'draft', stopAfter: 'validate', resumeOf: res.runId, log: quiet() })).rejects.toThrow('only an interrupted, failed or cancelled run can be resumed');
+  });
+});

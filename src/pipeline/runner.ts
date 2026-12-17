@@ -16,19 +16,22 @@
  * the run's contracts in run-context.ts, the working state in state.ts.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { ProductionSpec } from '../core/schema.js';
 import { buildTimeline, type Timeline } from '../core/timeline.js';
 import { Logger } from '../core/logger.js';
 import { bindOutputOrigin, outDir, projectDir, withoutLocalPaths } from '../core/paths.js';
 import { QUALITY, QUALITY_VERSIONS, assertDeliveryProfile, profileHash } from '../engines/render/index.js';
-import { loadSpec, markInterruptedRuns, recordRunEndSync, recordedHost, updateRecords, type HistoryEntry } from './production.js';
+import { loadRecord, loadSpec, markInterruptedRuns, recordRunEndSync, recordedHost, updateRecords, type HistoryEntry, type RunStatus } from './production.js';
 import { DIR_LOCK_FILE, dirLockHolder, withDirLock, type DirLockOwner } from './dir-lock.js';
 import { PermanentError, engineVersion, visualShotKey, withRetries } from './cache.js';
 import { loadState, saveState } from './state.js';
-import { openJournal } from './journal.js';
-import { onInterruption } from './run-signals.js';
-import type { RunContext, RunOptions, RunResult, StageName } from './run-context.js';
+import { PROGRESS_INTERVAL_MS, openJournal, writeProgress } from './journal.js';
+import { interruptionEnd, onInterruption, readCancelRequest, type CancelRequest } from './run-signals.js';
+import { RESUMABLE_STATUSES, assertCommandAllowed, cancelRequestFile, noteReconciled, runOptionsRecord, startRunEntry, transitionRun } from './lifecycle.js';
+import { REQUIRED_EVIDENCE } from './evidence.js';
+import type { RunContext, RunOptions, RunResult as StagesRunResult, StageName } from './run-context.js';
 import { framingStage, runtimeStage, scriptApprovalStage, validateStage } from './stages/prepare.js';
 import { preflightDetail, preflightStage } from './stages/preflight.js';
 import { renderStage, writeTiming } from './stages/render.js';
@@ -37,12 +40,25 @@ import { composeStage, finalFileOf } from './stages/compose.js';
 import { qcStage } from './stages/qc.js';
 import { registerStage } from './stages/register.js';
 
-export { STAGES, type RunOptions, type RunResult, type StageName } from './run-context.js';
+export { STAGES, type RunOptions, type StageName } from './run-context.js';
 export { shotFile, type ShotState } from './state.js';
 export { onInterruption } from './run-signals.js';
 
 /** Render cache key of a shot: only what changes its pixels (see cache.ts). */
 export const shotKey = visualShotKey;
+
+/** How a run ended: as the stages report it, or cancelled (a cancel request) or interrupted (aborted without one). */
+export type RunResult = Omit<StagesRunResult, 'status'> & { status: StagesRunResult['status'] | 'cancelled' | 'interrupted' };
+
+/** Whether `e` (or an error it wraps) is a write that failed because the disk is full. */
+export function diskFull(e: unknown): boolean {
+  for (let x: unknown = e, depth = 0; x && depth < 5; x = (x as { cause?: unknown }).cause, depth++) {
+    if ((x as NodeJS.ErrnoException).code === 'ENOSPC') return true;
+    if (x instanceof AggregateError && x.errors.some((y) => diskFull(y))) return true;
+    if (x instanceof Error && /\bENOSPC\b|No space left on device/.test(x.message)) return true;
+  }
+  return false;
+}
 
 /** How long a run waits for a run lock it cannot read (being written, or just released) before it fails. */
 const RUN_LOCK_UNREADABLE_WAIT_MS = 60_000;
@@ -50,14 +66,57 @@ const RUN_LOCK_UNREADABLE_WAIT_MS = 60_000;
 /** The final record of a run could not be written: the run's outcome stands, only its record is missing. */
 export class RunRecordError extends Error {}
 
+/** How often a run looks for its cancel request and writes its heartbeat (ms). */
+export const CANCEL_POLL_MS = 1_000;
+
+/** How a run is started, beyond its options: who runs it, and who hears its run id. */
+export interface RunControl {
+  /** who runs under the project's run lock: a `fae produce`/`render`/`resume` command (default) or the queue runner */
+  role?: 'cli' | 'queue';
+  /** hears the run id once the run is recorded (the queue links its job to the run); a failure is logged, never fatal */
+  onStart?: (runId: string) => void | Promise<void>;
+  /** how often the run looks for a cancel request (ms; default CANCEL_POLL_MS) */
+  cancelPollMs?: number;
+}
+
+/** Another live run holds the project's run lock: `fae produce` fails at once; the queue puts the job back. */
+export class ProjectBusyError extends Error {
+  constructor(
+    message: string,
+    readonly holder: DirLockOwner,
+  ) {
+    super(message);
+    this.name = 'ProjectBusyError';
+  }
+}
+
+/** The run was aborted: its cancel request (`cancel`), or its caller's signal. Permanent: an aborted stage is not retried. */
+export class RunAbortedError extends PermanentError {
+  constructor(
+    message: string,
+    readonly cancel?: CancelRequest,
+  ) {
+    super(message);
+    this.name = 'RunAbortedError';
+  }
+}
+
 /**
  * Run the pipeline for one project. One run per project at a time: runs share output/<id> (shot temp files,
- * state.json) and production.json, so a run holds the project's run lock (output/<id>/.run.lock, dir-lock.ts) while it
- * runs and fails at once, naming the holder, while another live run holds it. A lock left by a run whose process has
- * ended is taken over. output/<id>/ belongs to one projects tree (bindOutputOrigin): a run of the same id from another
- * tree (a scratch copy under FAE_PROJECTS_DIR) is refused before it starts.
+ * state.json) and production.json, so a run holds the project's run lock (output/<id>/.run.lock, dir-lock.ts, with the
+ * role of its caller) while it runs and fails at once with a ProjectBusyError, naming the holder, while another live run
+ * holds it. A lock left by a run whose process has ended is taken over. output/<id>/ belongs to one projects tree
+ * (bindOutputOrigin): a run of the same id from another tree (a scratch copy under FAE_PROJECTS_DIR) is refused before
+ * it starts. A retired production is refused.
+ *
+ * The run's status changes only through the lifecycle's transitions (lifecycle.ts): it starts running and ends
+ * stopped, succeeded or awaiting-approval (with its completion evidence, else failed), failed, interrupted or cancelled.
+ * About every second the run looks for its cancel request (output/<id>/runs/<runId>/cancel.request, `fae cancel`) and
+ * writes its heartbeat (progress.json); a request aborts the run's signal, which every stage and executor checks, and
+ * the run ends cancelled.
  */
-export async function runPipeline(projectId: string, opts: RunOptions): Promise<RunResult> {
+export async function runPipeline(projectId: string, opts: RunOptions & RunControl): Promise<RunResult> {
+  if (loadRecord(projectId).retired) assertCommandAllowed('retired', 'produce', projectId);
   const base = outDir(projectId).base;
   fs.mkdirSync(base, { recursive: true });
   return withDirLock(
@@ -68,17 +127,19 @@ export async function runPipeline(projectId: string, opts: RunOptions): Promise<
     },
     {
       maxWaitMs: RUN_LOCK_UNREADABLE_WAIT_MS,
+      role: opts.role ?? 'cli',
       onWait: (holder) => {
         if (holder)
-          throw new Error(
+          throw new ProjectBusyError(
             `${projectId}: another run of this project is in progress (pid ${holder.pid} on ${holder.host}, since ${holder.since}; lock ${path.join(base, DIR_LOCK_FILE)}). Wait for it to end; remove the lock only if that run has ended (a run on another host cannot be checked from here)`,
+            holder,
           );
       },
     },
   );
 }
 
-async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner): Promise<RunResult> {
+async function runLocked(projectId: string, opts: RunOptions & RunControl, lock: DirLockOwner): Promise<RunResult> {
   const runId = new Date().toISOString().replace(/[:.]/g, '-');
   const dirs = outDir(projectId);
   const logFile = path.join(dirs.logs, `${runId}.jsonl`);
@@ -88,59 +149,174 @@ async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner
   const quality = QUALITY[opts.quality];
   assertDeliveryProfile(opts.quality, quality);
   const state = loadState(projectId);
-  const entry: HistoryEntry = {
-    runId,
-    startedAt: new Date().toISOString(),
-    status: 'running',
-    runner: { ...lock, host: recordedHost(lock.host) },
-    quality: opts.quality,
-    profile: { version: QUALITY_VERSIONS[opts.quality], hash: profileHash(quality) },
-    stages: {},
-  };
-  // runs that ended without recording it (killed, or their container gone) are recorded as interrupted now
-  const marked = await updateRecords(projectId, (rec) => {
-    const m = markInterruptedRuns(rec, lock).map((h) => ({ runId: h.runId, pid: h.runner?.pid, host: h.runner?.host }));
-    rec.history.push(structuredClone(entry));
-    return m;
-  });
+  const entry: HistoryEntry = startRunEntry(
+    {
+      runId,
+      startedAt: new Date().toISOString(),
+      runner: { ...lock, host: recordedHost(lock.host) },
+      quality: opts.quality,
+      profile: { version: QUALITY_VERSIONS[opts.quality], hash: profileHash(quality) },
+      options: runOptionsRecord(opts),
+      ...(opts.resumeOf ? { resumeOf: opts.resumeOf } : {}),
+      stages: {},
+    },
+    opts.resumeOf ? `run started (resumes ${opts.resumeOf})` : 'run started',
+  );
+  // runs that ended without recording it (killed, or their container gone) are recorded as interrupted now; a resumed
+  // run is annotated (resumedBy), its status stays as it is
+  let marked: Array<{ runId: string; pid?: number; host?: string }>;
+  try {
+    marked = await updateRecords(projectId, (rec) => {
+      if (rec.retired) assertCommandAllowed('retired', 'produce', projectId);
+      const at = new Date().toISOString();
+      const m = markInterruptedRuns(rec, lock);
+      for (const h of m) noteReconciled(h, at);
+      if (opts.resumeOf) {
+        const old = rec.history.find((h) => h.runId === opts.resumeOf);
+        if (!old) throw new PermanentError(`${projectId}: no run ${opts.resumeOf} to resume`);
+        if (!RESUMABLE_STATUSES.includes(old.status)) throw new PermanentError(`${projectId}: run ${old.runId} is ${old.status}; only an interrupted, failed or cancelled run can be resumed`);
+        old.resumedBy = runId;
+      }
+      rec.history.push(structuredClone(entry));
+      return m.map((h) => ({ runId: h.runId, pid: h.runner?.pid, host: h.runner?.host }));
+    });
+  } catch (e) {
+    await log.close();
+    throw e;
+  }
   for (const h of marked) log.warn('an earlier run ended without finishing — recorded as interrupted', h);
+  try {
+    await opts.onStart?.(runId);
+  } catch (e) {
+    log.warn('could not report the start of the run', { error: (e as Error).message });
+  }
   const putEntry = (rec: { history: HistoryEntry[] }) => {
     rec.history = rec.history.filter((h) => h.runId !== runId).concat(entry);
   };
-  /** the run's final status is on disk (or being written by the signal handler): nothing more to record */
+
+  // the run's abort signal: its cancel request (polled), or the caller's signal
+  const cancelFile = cancelRequestFile(projectId, runId);
+  const controller = new AbortController();
+  const external = opts.signal;
+  const forward = () => controller.abort(external?.reason ?? new Error('the run was aborted'));
+  if (external?.aborted) forward();
+  else external?.addEventListener('abort', forward, { once: true });
+  const cancelled = (req: CancelRequest) => new RunAbortedError(`cancelled by ${req.by}${req.reason ? ` (${req.reason})` : ''}`, req);
+  /** throws (a RunAbortedError) once the run is aborted or has a cancel request; called before every stage and every end */
+  const checkpoint = () => {
+    if (!controller.signal.aborted) {
+      const req = readCancelRequest(cancelFile);
+      if (req) controller.abort(cancelled(req));
+    }
+    if (!controller.signal.aborted) return;
+    const r: unknown = controller.signal.reason;
+    throw r instanceof RunAbortedError ? r : new RunAbortedError(`the run was aborted${r instanceof Error ? `: ${r.message}` : ''}`);
+  };
+
+  /** the run's end is on disk (or being written by the signal handler): nothing more to record */
   let ended = false;
-  // a signal (or any exit) before the run finishes: record it (interrupted, or the status a finish in progress set) and
-  // release its lock, which withDirLock no longer can once the process exits. Synchronous: nothing awaited here runs
-  const unwatch = onInterruption((reason) => {
+  /** the run's context: built inside the try below, so a journal that cannot be opened fails the run like any stage */
+  let ctx: RunContext | undefined;
+
+  // the heartbeat: output/<id>/runs/<runId>/progress.json, merged (other writers add their own keys), at most every 2 s
+  // unless forced. Display only: no decision reads it (it compares the clocks of possibly different hosts)
+  let currentStage: StageName | null = null;
+  let lastBeat = 0;
+  const heartbeat = (force = false) => {
+    if (!ctx) return; // no journal (yet)
+    const now = Date.now();
+    if (!force && now - lastBeat < PROGRESS_INTERVAL_MS) return;
+    lastBeat = now;
+    let current: Record<string, unknown> = {};
+    try {
+      current = JSON.parse(fs.readFileSync(path.join(ctx.journal.dir, 'progress.json'), 'utf8')) as Record<string, unknown>;
+    } catch {
+      // none yet
+    }
+    delete current.at;
+    const stages = Object.fromEntries(Object.entries(entry.stages).map(([k, v]) => [k, v.status]));
+    writeProgress(ctx, { ...current, runId, pid: process.pid, host: os.hostname(), heartbeatAt: new Date(now).toISOString(), status: entry.status, stage: currentStage, stages }, { force: true, now });
+  };
+  const beat = (force = false) => {
+    try {
+      heartbeat(force);
+    } catch (e) {
+      log.warn('could not write the run heartbeat', { error: (e as Error).message });
+    }
+  };
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const startPolling = () => {
+    timer = setInterval(() => {
+      try {
+        if (!controller.signal.aborted) {
+          const req = readCancelRequest(cancelFile);
+          if (req) {
+            log.warn('cancel requested: the run stops at its next check', { ...req });
+            controller.abort(cancelled(req));
+          }
+        }
+      } catch (e) {
+        log.warn('could not check for a cancel request', { error: (e as Error).message });
+      }
+      beat();
+    }, opts.cancelPollMs ?? CANCEL_POLL_MS);
+    timer.unref?.();
+  };
+  const stopPolling = () => clearInterval(timer);
+
+  // a signal (or any exit) before the run finishes: record it (interrupted, cancelled when the run has a cancel request,
+  // or the status a finish in progress set) and release its lock, which withDirLock no longer can once the process
+  // exits. Synchronous: nothing awaited here runs. The exit hooks (frame manifests) run first (run-signals.ts)
+  const unwatch = onInterruption((why) => {
     if (ended) return;
     ended = true;
-    if (entry.status === 'running') Object.assign(entry, { status: 'interrupted', finishedAt: new Date().toISOString(), error: withoutLocalPaths(reason) });
+    stopPolling();
+    const at = new Date().toISOString();
+    const end = interruptionEnd(why, readCancelRequest(cancelFile));
+    if (entry.status === 'running') {
+      const reason = withoutLocalPaths(end.reason);
+      transitionRun(entry, end.status, reason, { at });
+      Object.assign(entry, { finishedAt: at, error: reason, ...(end.cancel ? { cancel: { ...end.cancel } } : {}) });
+    }
     try {
-      recordRunEndSync(projectId, runId, { status: 'interrupted', reason: withoutLocalPaths(reason), at: entry.finishedAt ?? new Date().toISOString() }, putEntry);
+      recordRunEndSync(
+        projectId,
+        runId,
+        { status: entry.status === 'cancelled' ? 'cancelled' : 'interrupted', reason: entry.error ?? withoutLocalPaths(end.reason), at: entry.finishedAt ?? at },
+        putEntry,
+      );
     } finally {
       if (dirLockHolder(dirs.base)?.token === lock.token) fs.rmSync(path.join(dirs.base, DIR_LOCK_FILE), { force: true });
     }
   });
-  const finish = async (status: HistoryEntry['status'], extra: Partial<HistoryEntry> = {}) => {
-    Object.assign(entry, extra, { status, finishedAt: new Date().toISOString() });
-    try {
-      await updateRecords(projectId, putEntry);
-      ended = true;
-    } catch (e) {
-      // the run's outcome stands: only its record could not be written (the entry stays running until a later run
-      // finds this one ended), so the error goes to the caller and never turns the outcome into a failure
-      throw new RunRecordError(`the run ended ${status}, but its record could not be written: ${(e as Error).message}`, { cause: e });
-    } finally {
-      unwatch();
-      await log.close();
+
+  /** End the run (in memory; written once, below): the transition, checked; a completion without evidence ends failed. */
+  const settle = (status: RunStatus, reason: string, extra: Partial<HistoryEntry> = {}): RunResult['status'] => {
+    Object.assign(entry, extra);
+    const t = transitionRun(entry, status, reason, { required: REQUIRED_EVIDENCE });
+    entry.finishedAt = t.at;
+    if (t.to !== status) {
+      entry.error = t.reason;
+      log.error(`the run cannot end ${status}: ${t.reason}`);
     }
+    return t.to as RunResult['status'];
   };
   const stage = async <T>(name: StageName, fn: () => Promise<T>, attempts = 1, detailOf?: (result: T) => string | undefined): Promise<T> => {
+    checkpoint();
     const t0 = Date.now();
     log.info(`▶ ${name}`);
+    currentStage = name;
     entry.stages[name] = { status: 'running' };
+    beat(true);
     try {
-      const r = await withRetries(() => fn(), { attempts, onRetry: (a, e) => log.warn(`stage ${name} attempt ${a} failed — retrying`, { error: e.message.slice(0, 500) }) });
+      // an aborted run never starts another attempt: the check before each attempt throws a permanent error
+      const r = await withRetries(
+        () => {
+          checkpoint();
+          return fn();
+        },
+        { attempts, onRetry: (a, e) => log.warn(`stage ${name} attempt ${a} failed — retrying`, { error: e.message.slice(0, 500) }) },
+      );
       const detail = detailOf?.(r);
       entry.stages[name] = { status: 'done', seconds: (Date.now() - t0) / 1000, ...(detail ? { detail } : {}) };
       state.stages[name] = { status: 'done', at: new Date().toISOString(), ...(detail ? { detail } : {}) };
@@ -157,10 +333,15 @@ async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner
     }
   };
   const stopHere = (name: StageName) => opts.stopAfter === name;
-  const stopped = async (): Promise<RunResult> => (await finish('stopped'), { status: 'stopped', runId, logFile });
+  const result = (status: RunResult['status'], more: Partial<RunResult> = {}): RunResult => ({ status, runId, logFile, ...more });
+  const stopped = (after: StageName): RunResult => {
+    checkpoint();
+    return result(settle('stopped', opts.only ? `render --shot ${opts.only.join(',')}: stopped after ${after}` : `--stop-after ${after}`));
+  };
 
+  let res: RunResult;
   try {
-    const ctx: RunContext = {
+    const c: RunContext = {
       projectId,
       runId,
       spec,
@@ -172,73 +353,104 @@ async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner
       logFile,
       entry,
       state,
-      signal: opts.signal,
+      signal: controller.signal,
       // inside the try: a journal that cannot be opened fails the run like any stage, and is recorded so
       journal: openJournal(projectId, runId),
       renderStats: { rendered: [], cached: [], framesRendered: 0, seconds: 0, workers: 0, limitedBy: '' },
     };
-    await stage('validate', () => validateStage(ctx));
-    if (stopHere('validate')) return await stopped();
+    ctx = c;
+    startPolling();
+    beat(true);
+    res = await (async (): Promise<RunResult> => {
+      await stage('validate', () => validateStage(c));
+      if (stopHere('validate')) return stopped('validate');
 
-    // script approval gate
-    await stage('script-approval', () => scriptApprovalStage(ctx));
+      // script approval gate
+      await stage('script-approval', () => scriptApprovalStage(c));
 
-    // dependency checks before rendering
-    await stage('preflight', () => preflightStage(ctx), 1, preflightDetail);
-    if (stopHere('preflight')) return await stopped();
+      // dependency checks before rendering
+      await stage('preflight', () => preflightStage(c), 1, preflightDetail);
+      if (stopHere('preflight')) return stopped('preflight');
 
-    // render runtime
-    const runtimeHash = await stage('runtime', () => runtimeStage(ctx));
-    entry.engine = engineVersion(runtimeHash);
+      // render runtime
+      const runtimeHash = await stage('runtime', () => runtimeStage(c));
+      entry.engine = engineVersion(runtimeHash);
 
-    // framing preflight (no rendering)
-    if (!opts.only) await stage('framing', () => framingStage(ctx));
+      // framing preflight (no rendering)
+      if (!opts.only) await stage('framing', () => framingStage(c));
 
-    // render
-    await stage('render', () => renderStage(ctx));
-    if (stopHere('render')) return await stopped();
+      // render
+      await stage('render', () => renderStage(c));
+      if (stopHere('render')) return stopped('render');
 
-    // audio
-    writeTiming(projectId, opts.quality, ctx.renderStats, state.shots[opts.quality] ?? {}, entry);
-    if (opts.only) throw new PermanentError('--shot renders only some shots; it must stop after the render stage');
-    await stage('audio', () => audioStage(ctx), 2);
-    noteNarration(ctx);
+      // audio
+      writeTiming(projectId, opts.quality, c.renderStats, state.shots[opts.quality] ?? {}, entry);
+      if (opts.only) throw new PermanentError('--shot renders only some shots; it must stop after the render stage');
+      await stage('audio', () => audioStage(c), 2);
+      noteNarration(c);
 
-    // captions & graphics
-    await stage('captions', () => captionsStage(ctx), 2);
+      // captions & graphics
+      await stage('captions', () => captionsStage(c), 2);
 
-    // compose
-    ctx.finalFile = finalFileOf(ctx);
-    const finalFile = ctx.finalFile;
-    await stage('compose', () => composeStage(ctx), 2);
+      // compose
+      c.finalFile = finalFileOf(c);
+      const finalFile = c.finalFile;
+      await stage('compose', () => composeStage(c), 2);
 
-    // QC
-    const report = await stage('qc', () => qcStage(ctx));
+      // QC
+      const report = await stage('qc', () => qcStage(c));
 
-    writeTiming(projectId, opts.quality, ctx.renderStats, state.shots[opts.quality] ?? {}, entry);
-    // register the film (the record of its file; a draft's own copy)
-    const output = await stage('register', () => registerStage(ctx));
-    if (report.status === 'fail') {
-      await finish('failed', { qc: report.status, production: report.production, output, error: 'quality control failed' });
-      return { status: 'failed', finalFile, report, runId, logFile };
-    }
-    // film approval gate (human)
-    if (report.production.state === 'blocked') log.warn('film is technically valid but BLOCKED from production readiness', { blockers: report.production.blockers });
-    else log.info('film passed QC and is ready for review — awaiting manual approval', { file: finalFile, qc: report.status });
-    if (opts.quality !== 'final') {
-      // a draft or preview is for review only: it can never be approved, so nothing awaits approval
-      entry.stages['film-approval'] = { status: 'not-applicable', detail: `${opts.quality} film: for review only; only a final-quality film can be approved` };
-      await finish('succeeded', { qc: report.status, production: report.production, output });
-      return { status: 'succeeded', finalFile, report, runId, logFile };
-    }
-    entry.stages['film-approval'] = { status: 'awaiting', detail: `run: npm run fae -- approve ${projectId} film` };
-    await finish('awaiting-approval', { qc: report.status, production: report.production, output });
-    return { status: 'awaiting-approval', finalFile, report, runId, logFile };
+      writeTiming(projectId, opts.quality, c.renderStats, state.shots[opts.quality] ?? {}, entry);
+      // register the film (the record of its file; a draft's own copy)
+      const output = await stage('register', () => registerStage(c));
+      checkpoint();
+      if (report.status === 'fail') {
+        return result(settle('failed', 'quality control failed', { qc: report.status, production: report.production, output, error: 'quality control failed' }), { finalFile, report });
+      }
+      // film approval gate (human)
+      if (report.production.state === 'blocked') log.warn('film is technically valid but BLOCKED from production readiness', { blockers: report.production.blockers });
+      else log.info('film passed QC and is ready for review — awaiting manual approval', { file: finalFile, qc: report.status });
+      if (opts.quality !== 'final') {
+        // a draft or preview is for review only: it can never be approved, so nothing awaits approval
+        entry.stages['film-approval'] = { status: 'not-applicable', detail: `${opts.quality} film: for review only; only a final-quality film can be approved` };
+        return result(settle('succeeded', `${opts.quality} film registered (QC ${report.status})`, { qc: report.status, production: report.production, output }), { finalFile, report });
+      }
+      entry.stages['film-approval'] = { status: 'awaiting', detail: `run: npm run fae -- approve ${projectId} film` };
+      return result(settle('awaiting-approval', `final film registered (QC ${report.status}); awaits the film approval`, { qc: report.status, production: report.production, output }), {
+        finalFile,
+        report,
+      });
+    })();
   } catch (e) {
-    if (e instanceof RunRecordError) throw e;
-    await finish('failed', { error: withoutLocalPaths((e as Error).message).slice(0, 1000) });
-    return { status: 'failed', runId, logFile };
+    const msg = withoutLocalPaths((e as Error).message);
+    if (entry.status === 'running') {
+      // a cancel request wins over whatever else ended the run: it was the user's intent
+      const reason: unknown = controller.signal.reason;
+      const req = readCancelRequest(cancelFile) ?? (e instanceof RunAbortedError ? e.cancel : undefined) ?? (reason instanceof RunAbortedError ? reason.cancel : undefined);
+      if (req) settle('cancelled', `cancelled by ${req.by}${req.reason ? ` (${req.reason})` : ''}`, { cancel: { ...req }, error: msg.slice(0, 1000) });
+      else if (controller.signal.aborted) settle('interrupted', `aborted: ${msg.slice(0, 500)}`, { error: msg.slice(0, 1000) });
+      // a full disk is not the run's fault: interrupted, so that `fae resume` (once space is freed) and the queue pick it up
+      else if (diskFull(e)) settle('interrupted', `disk full: ${msg.slice(0, 500)}`, { error: msg.slice(0, 1000) });
+      else settle('failed', msg.slice(0, 500), { error: msg.slice(0, 1000) });
+    }
+    res = result(entry.status as RunResult['status']);
   }
+  stopPolling();
+  external?.removeEventListener('abort', forward);
+  currentStage = null;
+  beat(true);
+  try {
+    await updateRecords(projectId, putEntry);
+    ended = true;
+  } catch (e) {
+    // the run's outcome stands: only its record could not be written (the entry stays running until a later run
+    // finds this one ended), so the error goes to the caller and never turns the outcome into a failure
+    throw new RunRecordError(`the run ended ${entry.status}, but its record could not be written: ${(e as Error).message}`, { cause: e });
+  } finally {
+    unwatch();
+    await log.close();
+  }
+  return res;
 }
 
 export function timelineOf(spec: ProductionSpec): Timeline {
