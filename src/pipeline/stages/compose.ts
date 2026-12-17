@@ -85,10 +85,20 @@ export function replaceFileWithCopy(src: string, dst: string): void {
   }
 }
 
+/**
+ * `<film>.invalid.mp4` (`.invalid` before any extension): where a film that failed its validation is kept. Never the
+ * film's own path, whatever its suffix, because the stage removes it after a valid second encode.
+ */
+export function invalidFileOf(finalFile: string): string {
+  const { dir, name, ext } = path.parse(finalFile);
+  return path.join(dir, `${name}.invalid${ext}`);
+}
+
 /** Compose the film, validate it (one re-encode on failure) and put its captions beside it (<film>.srt). Returns the film. */
 export async function composeStage(ctx: RunContext): Promise<string> {
   const { spec, timeline, opts, dirs, log, entry } = ctx;
   const finalFile = (ctx.finalFile ??= finalFileOf(ctx));
+  const invalid = invalidFileOf(finalFile);
   const audio = audioSourceOfRun(ctx);
   const shotFiles = needs(ctx.shotFiles, 'the shot files');
   const subtitlesFile = needs(ctx.subs, 'the captions').assFile;
@@ -104,12 +114,19 @@ export async function composeStage(ctx: RunContext): Promise<string> {
       color: spec.delivery?.color,
       log,
     });
+  /** move the composed film aside: a film that failed its validation is never left as the film */
+  const setAside = (): boolean => (fs.existsSync(finalFile) ? (fs.renameSync(finalFile, invalid), true) : false);
   let made = await compose();
   let validation = await validateFilm(ctx, finalFile, made.encoding, audio);
   if (!validation.ok) {
     log.warn('the composed film failed its validation — encoding it once more', { failed: validation.failed, problems: validationProblems(validation).slice(0, 1000) });
+    // aside before the second encode, so a run stopped during it (killed, or the encode failing) leaves no failed film
+    // as the film
+    setAside();
     made = await compose();
     validation = await validateFilm(ctx, finalFile, made.encoding, audio);
+    // the second encode is valid: the first one's file is of no further use
+    if (validation.ok) fs.rmSync(invalid, { force: true });
   }
   const qShots = ctx.state.shots[opts.quality] ?? {};
   const encoding = encodingRecord(await encoderInfo(), {
@@ -121,16 +138,19 @@ export async function composeStage(ctx: RunContext): Promise<string> {
     intermediates: spec.shots.map((s) => qShots[s.id]?.frameSet?.encoder),
   });
   entry.evidence = { ...entry.evidence, video: { ok: validation.ok, at: validation.at } };
-  writeRunFile(ctx, 'validation.json', { ...validation, file: recordedPath(finalFile) });
-  writeRunFile(ctx, 'encoding.json', encoding);
   ctx.composed = { encoding, validation: validationSummary(validation) };
-  if (!validation.ok) {
-    const invalid = finalFile.replace(/\.mp4$/, '.invalid.mp4');
-    let kept = 'no file was left';
-    if (fs.existsSync(finalFile)) {
-      fs.renameSync(finalFile, invalid);
-      kept = `kept as ${path.basename(invalid)}`;
+  // the journal is evidence, not authority: a file it cannot take never fails (or re-encodes) a validated film
+  for (const [name, value] of [
+    ['validation.json', { ...validation, file: recordedPath(finalFile) }],
+    ['encoding.json', encoding],
+  ] as const)
+    try {
+      writeRunFile(ctx, name, value);
+    } catch (e) {
+      log.warn('could not write the run journal (it is evidence only; the record is kept on the run)', { file: name, error: (e as Error).message.slice(0, 300) });
     }
+  if (!validation.ok) {
+    const kept = setAside() ? `kept as ${path.basename(invalid)}` : 'no file was left';
     throw new PermanentError(`the composed film failed its validation twice (${kept}): ${validationProblems(validation)}`);
   }
   log.info('film validated', {

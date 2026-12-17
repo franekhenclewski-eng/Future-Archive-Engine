@@ -81,19 +81,25 @@ pipeline, opted-in tags, the recorded SHA-256). Fourteen checks, each `pass`, `f
 | 11 | colour | the preset's tags (BT.709 matrix, primaries and transfer, tv range); the detail says that the pixel matrix is not in the tags (legacy and `bt709@1.0.0` carry the same ones) |
 | 12 | metadata | the comment tag where required; opted-in tags with their recorded values |
 | 13 | playback | the automated part: fails with any of checks 1–4 or 8; skipped without a full decode; real playback on a device is confirmed by a person |
-| 14 | integrity | streaming SHA-256, compared with the recorded value when one is given |
+| 14 | integrity | streaming SHA-256 compared with the recorded value: pass or fail only against one; with the hash asked for (`opts.hash`) and no recorded value, skipped, the computed hash in the detail and the facts |
 
 `ok` means no check failed; a skipped check never counts as a pass of what it would check. `validateVideo` never throws
 for a missing or unreadable file (the container check fails), only for an unknown preset. The facts it keeps (the
-ffprobe streams and format, the atoms, the decode result, the hash) name no local path.
+ffprobe streams and format, the atoms, the decode result, the hash) name no local directory: ffprobe's `filename` is
+dropped, and a tool's message (the decode's stderr, a probe error, an unreadable atom header) names the file by its base
+name, any other local directory as `withoutLocalPaths` writes it. `VIDEO_EXPECTATIONS` is frozen to its last field: a
+changed rule is a new `VIDEO_VALIDATION_VERSION`.
 
 **After compose** (`src/pipeline/stages/compose.ts`). The composed film is validated with the strict decode and its
-SHA-256. A failure is logged and the film is encoded once more; a second failure moves the file aside to
-`<film>.invalid.mp4` (never left as the film) and fails the stage with a permanent error. Either way the run keeps
-`evidence.video = {ok, at}` (`REQUIRED_EVIDENCE` in `src/pipeline/evidence.ts` now names `qc` and `video`), the whole
-validation in `runs/<runId>/validation.json` and the encoding record in `runs/<runId>/encoding.json`. The context carries
-both (`ctx.composed`), and `composedOutput(ctx)` gives the register stage what `HistoryEntry.output.encoding` and
-`.validation` keep.
+SHA-256 (the hash is a fact here: nothing is recorded yet to compare it with, so `integrity` is skipped). A failure is
+logged, the film is moved aside to `<film>.invalid.mp4` and encoded once more (the encode writes `<film>.partial.mp4` and
+renames it), so a run stopped during the second encode, or a second encode that fails, leaves no film that failed its
+validation as the film. A valid second encode removes the first one's file; a second failure moves its file aside too and
+fails the stage with a permanent error. Either way the run keeps `evidence.video = {ok, at}` (`REQUIRED_EVIDENCE` in
+`src/pipeline/evidence.ts` now names `qc` and `video`), the whole validation in `runs/<runId>/validation.json` and the
+encoding record in `runs/<runId>/encoding.json`. The context carries both (`ctx.composed`), and `composedOutput(ctx)`
+gives the register stage what `HistoryEntry.output.encoding` and `.validation` keep. The two journal files are evidence,
+not authority: one that cannot be written is logged as a warning and never fails, or re-encodes, a validated film.
 
 **Encoder provenance** (`EncodingRecord` and `encodingRecord` in `src/lib/media/encoding.ts`): the ffmpeg version line,
 the hash of its build configuration, the licence that configuration implies, the binary as configured, the video and
@@ -124,8 +130,9 @@ run records `audio: {present: false, reason: "requested with --audio none"}` and
 `{provider: "none", tiers: [], production: false}`; the cue sheet becomes empty (no sound of an earlier run is reported);
 the captions have no narration lines (graphics are still burned in); the film has no audio stream. QC
 (`src/pipeline/stages/qc.ts`) expects no audio stream in `format` (title "Delivery format (H.264, no audio, …)"),
-reports `loudness`, `av-container`, `av-measured`, `caption-sync`, `narration`, `intelligibility` and `audio-dead-air` as
-a blocking WARN "not applicable: no audio (requested with --audio none)", makes no waveform (and removes an earlier
+reports `av-container`, `loudness`, `av-structural`, `av-measured`, `caption-sync`, `narration`, `intelligibility` and
+`audio-dead-air` as a blocking WARN "not applicable: no audio (requested with --audio none)" (`av-structural` too: an
+empty cue sheet would pass it without checking anything), makes no waveform (and removes an earlier
 one), and states the absence in the report's context and `report.md`. A silent film is therefore never ready for
 review and never approvable.
 
@@ -154,7 +161,9 @@ AAC) are not verified: a documented limitation, not an engineering decision of t
   (5.4 s, 1080x1920): the compose stage took 5.9 s instead of 4.2 s. For a 43 s film the extra time is proportional
   (about 13 s, estimated, not measured).
 - A film that fails its validation now fails the run at compose (twice encoded), where before it failed later in QC or
-  was not caught.
+  was not caught. Its `<film>.invalid.mp4` stays beside the film's path until a later failure replaces it or a cleanup
+  removes it; so does the temporary directory of previews whose process was killed (`.previews.<owner>.fae-tmp`; an
+  error removes it). The cleanup sweep of the resources package (ADR-043) should name both.
 - A shot or film that ffprobe cannot read gives a failing QC check instead of an exception that ended the QC stage.
 - `HistoryEntry.output.encoding` and `.validation` are filled by the register stage (`src/pipeline/stages/register.ts`,
   a later package's file) from `composedOutput(ctx)`. Until it does, the run journal and the context hold them.
@@ -176,8 +185,15 @@ AAC) are not verified: a documented limitation, not an engineering decision of t
 - The testbed draft (`testbed-temporal-reference`, scratch copy, `--quality draft`) before and after this package:
   the same film SHA-256, the same shot files and mix, the same QC status for every earlier check and the same blockers;
   the new checks pass and the run keeps `evidence.video.ok = true`. With `--audio none`: a film with one video stream
-  (the same video bitstream as the film with the mix), `audio: {present: false}`, the seven blocking "not applicable"
-  checks, production readiness blocked.
+  (the same video bitstream as the film with the mix), `audio: {present: false}`, the blocking "not applicable" checks,
+  production readiness blocked.
+- Measured again after the review fixes (the same testbed, both trees run from scratch output directories): the film
+  made by the code before this package and the film made after it have the same SHA-256, and so do their shot files
+  and mix; every earlier QC check has the same status, title and detail, with the same overall verdict and blockers;
+  two runs with the mix gave the same film. In `validation.json` every check passes but `integrity`, skipped with the
+  computed hash. With `--audio none`: one video stream whose copied bitstream has the same MD5 as the film with the
+  mix, the eight blocking "not applicable" checks (`av-structural` included), no waveform, readiness blocked, and
+  `evidence.video.ok = true`.
 
 ## Differences from the plan
 

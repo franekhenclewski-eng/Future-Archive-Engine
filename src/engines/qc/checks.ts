@@ -340,8 +340,10 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     results.push({ id: 'loudness', title: 'Loudness (EBU R128, target −14 LUFS)', status, detail: `${L.integrated} LUFS integrated, peak ${L.truePeak} dBFS`, data: L });
   }
 
-  // 8. sound events anchored to the picture (structural sync)
-  {
+  // 8. sound events anchored to the picture (structural sync); a film without sound has none to anchor, and an empty
+  //    cue sheet would pass this check without checking anything
+  if (silent) results.push(notApplicable('av-structural', 'Sound events anchored to shots'));
+  else {
     const issues: string[] = [];
     for (const c of q.cueSheet.cues) {
       if (c.start < -1e-6 || c.start > timeline.duration) issues.push(`${c.kind}:${c.id} starts at ${c.start.toFixed(2)} outside film`);

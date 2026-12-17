@@ -113,7 +113,8 @@ describe('QC verdict stability', () => {
     const by = Object.fromEntries(checks.map((c) => [c.id, c]));
     expect(by.format).toMatchObject({ status: 'pass', title: 'Delivery format (H.264, no audio, 72x128, 30 fps, 9:16)' });
     expect(by.format.detail).toMatch(/; no audio \(requested with --audio none\)$/);
-    for (const id of ['av-container', 'loudness', 'av-measured', 'caption-sync', 'narration', 'intelligibility', 'audio-dead-air'])
+    // Review fix: av-structural (sound events anchored to shots) passed on the empty cue sheet of a film without sound
+    for (const id of ['av-container', 'loudness', 'av-structural', 'av-measured', 'caption-sync', 'narration', 'intelligibility', 'audio-dead-air'])
       expect(by[id], id).toMatchObject({ status: 'warn', blocksProduction: true, detail: `not applicable: no audio (${reason})` });
     for (const id of ['shots', 'duration', 'decode', 'faststart', 'colour', 'metadata']) expect(by[id].status, id).toBe('pass');
     const report = summarize(spec, film, checks, {}, { quality: 'final', scriptApproved: true, narrationProvider: 'none', narrationOverride: false, audio: { present: false, reason } });

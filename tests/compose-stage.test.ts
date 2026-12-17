@@ -18,7 +18,7 @@ import { openJournal } from '../src/pipeline/journal.js';
 import type { HistoryEntry } from '../src/pipeline/production.js';
 import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
 import { assertAudioOptionsAvailable, audioStage, captionsStage, noteNarration } from '../src/pipeline/stages/audio.js';
-import { composeStage, composedOutput } from '../src/pipeline/stages/compose.js';
+import { composeStage, composedOutput, invalidFileOf } from '../src/pipeline/stages/compose.js';
 import { encodeShot, makeMix, twoShotSpec } from './film-fixtures.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-compose-stage-'));
@@ -26,14 +26,16 @@ afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const ID = 'testbed-temporal-reference';
 
-/** A logger that keeps what it is told (the stage's warnings say how often it composed). */
+/** A logger that keeps what it is told (the stage's warnings say how often it composed); `onLog` sees each record. */
 class Recorder extends Logger {
   records: Array<{ level: LogLevel; msg: string }> = [];
+  onLog?: (level: LogLevel, msg: string) => void;
   constructor() {
     super('test', { quiet: true });
   }
   override log(level: LogLevel, msg: string) {
     this.records.push({ level, msg });
+    this.onLog?.(level, msg);
   }
 }
 
@@ -84,7 +86,9 @@ describe('compose stage', () => {
     const run = path.join(outDir(ID).runs, ctx.runId);
     const validation = JSON.parse(fs.readFileSync(path.join(run, 'validation.json'), 'utf8'));
     expect(validation).toMatchObject({ ok: true, preset: 'review-h264@1.0.0', version: 'video-validation@1.0.0', failed: [], file: `$FAE_OUTPUT_DIR/${ID}/final/${ID}.draft.mp4` });
-    expect(validation.checks.filter((c: { status: string }) => c.status !== 'pass')).toEqual([]);
+    // every check passes but integrity, which has no recorded hash to compare with yet (the hash is in the facts)
+    expect(validation.checks.filter((c: { status: string }) => c.status !== 'pass').map((c: { id: string; status: string }) => [c.id, c.status])).toEqual([['integrity', 'skipped']]);
+    expect(validation.facts.sha256).toMatch(/^[0-9a-f]{64}$/);
     const encoding = JSON.parse(fs.readFileSync(path.join(run, 'encoding.json'), 'utf8'));
     expect(encoding).toMatchObject({ video: 'review-h264@1.0.0', audio: 'audio-aac@1.0.0', color: 'legacy', metadataTags: false, license: expect.stringMatching(/^(GPL|LGPL)/) });
     expect(JSON.stringify(encoding)).not.toContain(tmp); // the record names no local path
@@ -127,6 +131,73 @@ describe('compose stage', () => {
     expect(fs.existsSync(path.join(outDir(ID).final, `${ID}.draft.invalid.mp4`))).toBe(true);
     expect(JSON.parse(fs.readFileSync(path.join(outDir(ID).runs, ctx.runId, 'validation.json'), 'utf8'))).toMatchObject({ ok: false, failed: ['duration'] });
     expect(composedOutput(ctx).validation).toMatchObject({ ok: false, failed: ['duration'] });
+  });
+
+  // Review fix: a film path without the ".mp4" suffix was its own "invalid" file, so removing the first encode's file
+  // after a valid second encode would have removed the film itself
+  it('keeps a failed film under a name that is never the film', () => {
+    const final = path.join('out', 'final');
+    expect(invalidFileOf(path.join(final, `${ID}.draft.mp4`))).toBe(path.join(final, `${ID}.draft.invalid.mp4`));
+    expect(invalidFileOf(path.join(final, `${ID}.mp4`))).toBe(path.join(final, `${ID}.invalid.mp4`));
+    for (const film of [`${ID}.mov`, `${ID}.MP4`, ID].map((name) => path.join(final, name))) expect(invalidFileOf(film)).not.toBe(film);
+  });
+
+  it('keeps the second encode when it is valid, and no file of the failed first one', async () => {
+    const ctx = context();
+    const film = path.join(outDir(ID).final, `${ID}.draft.mp4`);
+    const invalid = path.join(outDir(ID).final, `${ID}.draft.invalid.mp4`);
+    fs.rmSync(invalid, { force: true });
+    let composed = 0;
+    // the first encode is cut off on disk before it is validated (a transient failure); the second is left alone
+    ctx.log.onLog = (_level, msg) => {
+      if (msg === 'film composed' && ++composed === 1) fs.truncateSync(film, Math.floor(fs.statSync(film).size / 2));
+    };
+    expect(await composeStage(ctx)).toBe(film);
+    expect(composed).toBe(2);
+    expect(ctx.log.records.filter((r) => r.level === 'warn' && /encoding it once more/.test(r.msg))).toHaveLength(1);
+    expect(ctx.entry.evidence?.video?.ok).toBe(true);
+    expect(fs.existsSync(invalid)).toBe(false);
+    expect((await probe(film)).streams.map((s) => s.codec_type)).toEqual(['video', 'audio']);
+  });
+
+  // Review fix: the film that failed its validation stayed the film while it was encoded again, so a run stopped during
+  // the second encode (killed, or the encode failing) left the failed film in final/ as the film
+  it('moves a film that failed its validation aside before encoding it again', async () => {
+    const spec = twoShotSpec();
+    const ctx = context({}, { ...spec, format: { ...spec.format, minDuration: 5 } });
+    const film = path.join(outDir(ID).final, `${ID}.draft.mp4`);
+    const invalid = path.join(outDir(ID).final, `${ID}.draft.invalid.mp4`);
+    fs.rmSync(invalid, { force: true });
+    let filmDuringSecondEncode: boolean | undefined;
+    ctx.log.onLog = (level, msg) => {
+      if (level !== 'warn' || !/encoding it once more/.test(msg)) return;
+      // the second encode cannot start (an input is gone): the run stops in the middle of the re-encode
+      fs.rmSync(ctx.shotFiles![0]);
+      queueMicrotask(() => (filmDuringSecondEncode = fs.existsSync(film)));
+    };
+    const err = await composeStage(ctx).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(PermanentError); // a failed encode is retried by the runner, as before
+    expect((err as Error).message).toMatch(/^missing input /);
+    expect(filmDuringSecondEncode).toBe(false);
+    expect(fs.existsSync(film)).toBe(false);
+    expect(fs.existsSync(invalid)).toBe(true);
+  });
+
+  it('keeps a validated film when the run journal cannot take its files (the journal is evidence only)', async () => {
+    const ctx = context();
+    // a file where the run's journal directory should be: every journal write fails
+    fs.mkdirSync(path.dirname(ctx.journal.dir), { recursive: true });
+    fs.writeFileSync(ctx.journal.dir, 'not a directory');
+    const film = await composeStage(ctx);
+    expect(film).toBe(path.join(outDir(ID).final, `${ID}.draft.mp4`));
+    expect(ctx.entry.evidence?.video).toEqual({ ok: true, at: expect.any(String) });
+    expect(ctx.composed?.validation.ok).toBe(true);
+    expect(ctx.log.records.filter((r) => r.level === 'warn' && /could not write the run journal/.test(r.msg))).toHaveLength(2);
+    expect(ctx.log.records.filter((r) => r.msg === 'film composed')).toHaveLength(1);
   });
 });
 

@@ -51,14 +51,19 @@ describe('validateVideo', () => {
     expect(v.failed).toEqual([]);
     expect(v.version).toBe('video-validation@1.0.0');
     expect(v.checks.map((c) => c.id)).toEqual(['container', 'faststart', 'codec', 'resolution', 'fps', 'duration', 'frames', 'decode', 'audio', 'sync', 'colour', 'metadata', 'playback', 'integrity']);
-    expect(v.checks.every((c) => c.status === 'pass')).toBe(true);
     expect(v.facts.decode).toMatchObject({ mode: 'strict', code: 0, stderr: '', videoFrames: 30 });
     expect(v.facts.decode!.audioFrames).toHaveLength(1);
     expect(v.facts.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(v.facts.format).not.toHaveProperty('filename'); // the facts name no local path
     expect(detail(v, 'colour')).toContain('legacy pipeline; matrix not verifiable from tags');
     expect(detail(v, 'playback')).toContain('confirmed by a person');
-    // the recorded hash is checked when given
+    // Review fix: a hash with nothing to compare it with is not an integrity pass (it was reported as one)
+    expect(v.checks.filter((c) => c.status !== 'pass').map((c) => [c.id, c.status])).toEqual([['integrity', 'skipped']]);
+    expect(detail(v, 'integrity')).toBe(`sha256 ${v.facts.sha256} computed; no recorded value to compare it with`);
+    // with the recorded hash every check passes; another hash fails integrity
+    const recorded = await validateVideo(good, { preset: 'review-h264@1.0.0', ...FILM, sha256: v.facts.sha256 });
+    expect(recorded.checks.every((c) => c.status === 'pass')).toBe(true);
+    expect(detail(recorded, 'integrity')).toBe(`sha256 ${v.facts.sha256} as recorded`);
     const wrong = await validateVideo(good, { preset: 'review-h264@1.0.0', ...FILM, sha256: '0'.repeat(64) }, { decode: 'none' });
     expect(wrong.failed).toEqual(['integrity']);
   });
@@ -149,6 +154,14 @@ describe('validateVideo', () => {
     expect(detail(b, 'codec')).toBe('1920x1080 is 8160 macroblocks a frame; level 3.1 allows 3600');
   });
 
+  it('keeps every expectation frozen to its last field (a changed rule is a new validation version)', () => {
+    const delivery = VIDEO_EXPECTATIONS['delivery-h264@1.0.0'];
+    for (const o of [VIDEO_EXPECTATIONS, delivery, delivery.video, delivery.video.level, delivery.audio, delivery.colour, VIDEO_EXPECTATIONS['master-prores@1.0.0'].colour])
+      expect(Object.isFrozen(o)).toBe(true);
+    expect(() => ((delivery.video as { pixFmt: string }).pixFmt = 'yuv444p')).toThrow(TypeError);
+    expect(delivery.video.pixFmt).toBe('yuv420p');
+  });
+
   it('holds the HEVC and ProRes expectations for files made with their presets (neither is ever a default)', async () => {
     expect(VIDEO_EXPECTATIONS['hevc@1.0.0']).toMatchObject({ video: { codec: 'hevc', profile: 'Main', tag: 'hvc1' }, faststart: true });
     expect(VIDEO_EXPECTATIONS['master-prores@1.0.0']).toMatchObject({ brand: 'qt  ', video: { codec: 'prores', profile: 'HQ', tag: 'apch', pixFmt: 'yuv422p10le' }, audio: { codec: 'pcm_s24le' } });
@@ -174,6 +187,21 @@ describe('validateVideo', () => {
     expect(t.ok).toBe(false);
     expect(t.failed).toEqual(expect.arrayContaining(['container', 'codec', 'playback']));
     await expect(validateVideo(good, { preset: 'mp3@1.0.0' as never })).rejects.toThrow(/no expectation for preset "mp3@1.0.0"/);
+  });
+
+  // Review fix: ffprobe's error named the file with its directory (facts.probeError and the container detail), so a
+  // record that keeps a validation carried a local path
+  it('names the file by its base name in the tool messages it keeps, never its directory', async () => {
+    const dir = path.join(tmp, 'some', 'local', 'place');
+    fs.mkdirSync(dir, { recursive: true });
+    const text = path.join(dir, 'unreadable.mp4');
+    fs.writeFileSync(text, 'not a film\n');
+    for (const decode of ['strict', 'qc', 'none'] as const) {
+      const v = await validateVideo(text, { preset: 'delivery-h264@1.0.0', ...FILM }, { decode });
+      expect(v.facts.probeError, decode).toMatch(/unreadable\.mp4/);
+      expect(JSON.stringify({ facts: v.facts, checks: v.checks }), decode).not.toContain(dir);
+      expect(detail(v, 'container')).toContain('unreadable.mp4');
+    }
   });
 
   it('keeps the decode QC has always run in its qc mode (first video stream counted)', async () => {

@@ -9,10 +9,15 @@
  * asked for): it never counts as a pass of what it would have checked, and `ok` only says that no check failed.
  * Real playback on a phone is not automated: the `playback` check covers the rules a player depends on (brand,
  * faststart, profile and level, pixel format) and a full decode, and a person confirms the rest.
+ *
+ * What a validation keeps names no local directory: ffprobe's own `filename` is dropped, and a tool's message names the
+ * file by its base name (the records that keep a validation are shared, and some are committed).
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import type { DeliveryColor } from '../../core/delivery.js';
+import { withoutLocalPaths } from '../../core/paths.js';
 import { frameMacroblocks, H264_LEVELS, type EncodePresetId } from '../../lib/media/encoding.js';
 import { parseRate, probe, run, type ProbeResult, type ProbeStream } from '../../lib/media/ffmpeg.js';
 
@@ -148,8 +153,20 @@ export const AAC_AUDIO: Readonly<AudioExpectation> = Object.freeze({ codec: 'aac
 const MP4 = 'mov,mp4,m4a,3gp,3g2,mj2';
 const BT709_TV = Object.freeze({ space: 'bt709', primaries: 'bt709', transfer: 'bt709', range: 'tv' });
 
-/** The expectation of every preset that makes a file. */
-export const VIDEO_EXPECTATIONS: Readonly<Record<VideoPresetId, Readonly<VideoExpectation>>> = Object.freeze({
+/** Freeze `value` and every object inside it. */
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === 'object') {
+    for (const inner of Object.values(value)) deepFreeze(inner);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+/**
+ * The expectation of every preset that makes a file. Frozen to the last field: an expectation is a rule, and a changed
+ * rule is a new VIDEO_VALIDATION_VERSION, never an edit at run time.
+ */
+export const VIDEO_EXPECTATIONS: Readonly<Record<VideoPresetId, Readonly<VideoExpectation>>> = deepFreeze({
   'intermediate@1.0.0': {
     preset: 'intermediate@1.0.0',
     kind: 'video',
@@ -339,6 +356,16 @@ const ratio = (w: number, h: number) => {
   return `${w / g}:${h / g}`;
 };
 
+/**
+ * A tool's message about `file` with the file named by its base name and every other local directory written as the
+ * committed records write it (withoutLocalPaths): ffmpeg and ffprobe name their input in their errors.
+ */
+function aboutFile(file: string, text: string): string {
+  let t = text;
+  for (const spelling of new Set([path.resolve(file), file])) if (spelling) t = t.split(spelling).join(path.basename(file));
+  return withoutLocalPaths(t);
+}
+
 async function sha256Of(file: string): Promise<string> {
   const h = crypto.createHash('sha256');
   for await (const chunk of fs.createReadStream(file)) h.update(chunk as Buffer);
@@ -349,7 +376,7 @@ async function sha256Of(file: string): Promise<string> {
 async function qcDecode(file: string): Promise<NonNullable<VideoFacts['decode']>> {
   const r = await run('ffmpeg', ['-hide_banner', '-nostats', '-v', 'error', '-i', file, '-f', 'null', '-'], { allowFail: true });
   const cnt = await run('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', file], { allowFail: true });
-  return { mode: 'qc', code: r.code, stderr: r.stderr.trim().slice(0, 4000), videoFrames: Number(cnt.stdout.trim()), audioFrames: [] };
+  return { mode: 'qc', code: r.code, stderr: aboutFile(file, r.stderr.trim()).slice(0, 4000), videoFrames: Number(cnt.stdout.trim()), audioFrames: [] };
 }
 
 /** Every stream decoded, stopping at the first error, and the frames each stream decoded to. */
@@ -364,7 +391,7 @@ async function strictDecode(file: string): Promise<NonNullable<VideoFacts['decod
   }
   const frames = (type: string) => streams.filter((s) => s.codec_type === type).map((s) => Number(s.nb_read_frames ?? 0));
   const stderr = [r.stderr.trim(), cnt.code !== 0 ? cnt.stderr.trim() : ''].filter(Boolean).join('\n');
-  return { mode: 'strict', code: r.code, stderr: stderr.slice(0, 4000), videoFrames: frames('video')[0] ?? 0, audioFrames: frames('audio') };
+  return { mode: 'strict', code: r.code, stderr: aboutFile(file, stderr).slice(0, 4000), videoFrames: frames('video')[0] ?? 0, audioFrames: frames('audio') };
 }
 
 /**
@@ -403,7 +430,7 @@ export async function validateVideo(file: string, expect: VideoExpect, opts: Val
   try {
     p = await probe(file);
   } catch (err) {
-    facts.probeError = (err as Error).message.slice(0, 1000);
+    facts.probeError = aboutFile(file, (err as Error).message).slice(0, 1000);
   }
   const streams = (p?.streams ?? []) as VideoProbeStream[];
   const videos = streams.filter((s) => s.codec_type === 'video');
@@ -428,7 +455,7 @@ export async function validateVideo(file: string, expect: VideoExpect, opts: Val
         if (facts.atoms.atoms[0]?.type !== 'ftyp') problems.push(`the first atom is "${facts.atoms.atoms[0]?.type ?? 'none'}", not ftyp`);
         else if (facts.atoms.brand !== e.brand) problems.push(`brand "${facts.atoms.brand}", expected "${e.brand}"`);
       } catch (err) {
-        problems.push(`atoms cannot be read: ${(err as Error).message.slice(0, 200)}`);
+        problems.push(`atoms cannot be read: ${aboutFile(file, (err as Error).message).slice(0, 200)}`);
       }
     }
     const atomList = facts.atoms?.atoms.map((a) => a.type).join(', ');
@@ -628,11 +655,11 @@ export async function validateVideo(file: string, expect: VideoExpect, opts: Val
     else set('playback', [], 'automated part only: brand, faststart, profile and level, pixel format and a full decode; real playback on a device is confirmed by a person');
   }
 
-  // 14. integrity
+  // 14. integrity: a pass needs a recorded value; a hash computed with nothing to compare it with is a fact, not a pass
   if (expect.sha256 !== undefined || opts.hash) {
     facts.sha256 = await sha256Of(file);
     if (expect.sha256 !== undefined) set('integrity', facts.sha256 === expect.sha256 ? [] : [`sha256 ${facts.sha256}, expected ${expect.sha256}`], `sha256 ${facts.sha256} as recorded`);
-    else set('integrity', [], `sha256 ${facts.sha256} (no recorded value to compare)`);
+    else skip('integrity', `sha256 ${facts.sha256} computed; no recorded value to compare it with`);
   } else skip('integrity', 'no recorded SHA-256 given');
 
   return finish();
