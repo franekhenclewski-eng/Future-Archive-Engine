@@ -8,9 +8,9 @@
  * lock is taken over only when its holder has certainly ended: same host and a boot other than this one (the machine
  * restarted since; every cloud container has the host name `vm`), or same host and PID namespace, and its pid is gone,
  * is a process that has ended but that no parent has reaped (a zombie; told on Linux, from /proc), or now belongs to a
- * process started at another time. Any other holder (another host or namespace, another thread of this process, an
- * unreadable lock) is waited for. Hosts are told apart by host name, so machines that share a directory must have
- * different ones.
+ * process started at another time. Any other holder (another host or namespace, another thread of this process, a lock
+ * that cannot be read or is JSON of another format) is waited for, as is a lock not written yet (but see below). Hosts
+ * are told apart by host name, so machines that share a directory must have different ones.
  *
  * Taking a lock over is serialised: the breaker first creates `.run.lock.break-<token>` the same way, then reads the
  * lock again and removes it only if it still carries that token. Nothing else removes a lock while that marker exists,
@@ -21,9 +21,9 @@
  * cannot be synced, if closing it fails (if the file there still holds its token). One that can be read but is still
  * not JSON HALF_WRITTEN_MS after it last changed counts as left by a creator that ended in between, and is taken over
  * the same way, by its inode. That assumes no creator stops for so long between the two steps and the
- * clocks of hosts sharing the directory agree within that time; a lock that cannot be read is always waited for. A run
- * that holds the lock removes the files of ended processes it finds beside it. A worker thread terminated while it holds
- * the lock keeps it until its process ends.
+ * clocks of hosts sharing the directory agree within that time; a lock that cannot be read (a read error) or that is
+ * JSON of another format is always waited for, however old. A run that holds the lock removes the files of ended
+ * processes it finds beside it. A worker thread terminated while it holds the lock keeps it until its process ends.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -313,21 +313,36 @@ function breakStale(lockFile: string, target: string, key: string): boolean {
   }
 }
 
-/** The holder of the lock on `dir` as it reads now; undefined when there is no lock or it cannot be read. */
-export function dirLockHolder(dir: string): DirLockOwner | undefined {
-  return readOwner(path.join(dir, DIR_LOCK_FILE));
+/**
+ * The holder of the lock on `dir` as it reads now. undefined: no live holder, as the next run finds it: there is no
+ * lock, or one its creator never wrote (empty or cut short, unchanged for HALF_WRITTEN_MS), which the next run takes
+ * over (halfWritten). null: a lock that cannot be read and that the next run waits for: a read error (another user's,
+ * no file descriptors left), JSON of another format, or one not written yet that may still be written.
+ */
+export function dirLockHolder(dir: string): DirLockOwner | null | undefined {
+  const file = path.join(dir, DIR_LOCK_FILE);
+  const holder = readOwner(file);
+  if (holder) return holder;
+  if (halfWritten(file)) return undefined;
+  try {
+    fs.lstatSync(file);
+  } catch (e) {
+    if (['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) return undefined;
+  }
+  return null;
 }
 
 /**
  * Whether the run of `owner` (the owner of a lock that run took, as recorded elsewhere) has certainly ended: on this
  * host, when its machine has booted since (another bootId); on this host and in this PID namespace, as staleDirLock
  * tells; elsewhere, where its pid cannot be checked, when it no longer holds the lock it took (`holder`: the lock of
- * that directory as it reads now).
+ * that directory as it reads now, as dirLockHolder gives it; a lock the next run waits for but cannot read, null, may
+ * still be the one it took, so that run has not certainly ended).
  */
-export function dirLockOwnerEnded(owner: DirLockOwner, holder: DirLockOwner | undefined): boolean {
+export function dirLockOwnerEnded(owner: DirLockOwner, holder: DirLockOwner | null | undefined): boolean {
   if (fromAnotherBoot(owner)) return true;
   if (owner.host === os.hostname() && owner.pidNs === pidNamespace()) return staleDirLock(owner);
-  return holder?.token !== owner.token;
+  return holder !== null && holder?.token !== owner.token;
 }
 
 /** Remove the lock of `dir` if it still carries `token` (a holder that has ended); see breakStale. */
@@ -382,8 +397,7 @@ export async function withDirLock<T>(dir: string, run: (owner: DirLockOwner) => 
     const ended = holder ? (staleDirLock(holder) ? holder.token : undefined) : halfWritten(file);
     if (ended && breakStale(file, file, ended)) continue;
     if (Date.now() - t0 >= maxWaitMs) {
-      const who = holder ? `pid ${holder.pid} on ${holder.host} since ${holder.since}` : 'an unreadable holder';
-      throw new Error(`${dir}: locked by ${who} for over ${maxWaitMs} ms; remove ${file} (and ${file}.break-*) if that run has ended`);
+      throw new Error(`${dir}: locked by ${holderText(holder)} for over ${maxWaitMs} ms; remove ${file} (and ${file}.break-*) if that run has ended`);
     }
     // a holder that has ended is not waited for, even when this try could not take its lock over (another breaker is
     // at it, or one that ended left its marker, just taken away): the next try takes the lock or meets the run that did
@@ -408,8 +422,8 @@ export type DirLockTry<T> = { taken: true; value: T } | { taken: false; holder: 
 /**
  * Take the lock on `dir` now if no live holder has it (a holder that has ended is taken over), run `run` and release the
  * lock, all within this call: the lock is never held across a turn of the event loop, so a signal handler of this
- * process never finds it held by this process. Returns `{ taken: false, holder }` at once when another live holder (or
- * an unreadable lock) has it.
+ * process never finds it held by this process. Returns `{ taken: false, holder }` at once when another live holder has
+ * it, or a lock it cannot read (one its creator never wrote, unchanged for HALF_WRITTEN_MS, is taken over instead).
  */
 export function tryDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Pick<DirLockOptions, 'role'> = {}): DirLockTry<T> {
   const file = path.join(dir, DIR_LOCK_FILE);
