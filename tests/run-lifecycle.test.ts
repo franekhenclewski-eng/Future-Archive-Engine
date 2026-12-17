@@ -9,6 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseArgs } from '../src/cli/args.js';
+import { command as statusCommand } from '../src/cli/commands/status.js';
 import { Logger } from '../src/core/logger.js';
 import { outDir, paths, projectDir } from '../src/core/paths.js';
 import { DIR_LOCK_FILE, processStart, type DirLockOwner } from '../src/pipeline/dir-lock.js';
@@ -349,6 +351,43 @@ describe('production run lifecycle', () => {
       ['interrupted', `interrupted: its process (pid 4242 on ${elsewhere.host}) ended without finishing the run (found now)`],
       ['running', undefined], // from before run locks: cannot be checked
     ]);
+  });
+
+  // Regression (Graphify review of pull request 7): a run lock that is there but cannot be read counted as no lock, so
+  // `fae status` reported a live run of another host as interrupted ("its process ... ended without finishing the run").
+  it('reports a run of another host as running while its run lock is there but cannot be read (fae status)', async () => {
+    const elsewhere = owner({ host: `not-${os.hostname()}`, pid: 4242 });
+    seed([entry('a', 'running', { runner: { ...elsewhere } })]);
+    fs.mkdirSync(outDir(ID).base, { recursive: true });
+    /** the line `fae status` prints for run a */
+    const shown = async () => {
+      const lines: string[] = [];
+      const log = vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => void lines.push(a.join(' ')));
+      try {
+        await statusCommand.run(parseArgs(['status', ID]));
+      } finally {
+        log.mockRestore();
+      }
+      return lines.find((l) => l.startsWith('  a '));
+    };
+    // being written or cut short, and in a format this version does not read
+    for (const content of ['', '{"pid":', JSON.stringify({ ...elsewhere, pid: String(elsewhere.pid) })]) {
+      fs.writeFileSync(lockFile(), content);
+      expect(await shown()).toMatch(/^ {2}a draft +running /);
+    }
+    // another user's (EACCES)
+    fs.writeFileSync(lockFile(), JSON.stringify(elsewhere));
+    const readFileSync = fs.readFileSync;
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, opts?: unknown) => {
+      if (file === lockFile()) throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+      return readFileSync(file, opts as BufferEncoding);
+    }) as typeof fs.readFileSync);
+    expect(await shown()).toMatch(/^ {2}a draft +running /);
+    vi.restoreAllMocks();
+    // no lock at all: the run no longer holds the lock it took, so it has ended (shown; recorded by the next run)
+    fs.rmSync(lockFile());
+    expect(await shown()).toMatch(/^ {2}a draft +interrupted .*ended without finishing the run/);
+    expect(loadRecord(ID).history.map((h) => h.status)).toEqual(['running']);
   });
 
   it('records the host as a salted hash: stable here, another salt makes another host, a status check makes no salt', () => {

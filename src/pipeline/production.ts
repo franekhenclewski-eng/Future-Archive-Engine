@@ -289,11 +289,12 @@ function readRunEnd(projectId: string, runId: string): RunEndJournal | undefined
  * Mark 'interrupted' every 'running' entry of `rec` whose run has certainly ended without finishing: its own journal
  * says how it ended (output/<id>/runs/<runId>/interrupted.json, written when production.json could not be; applied as
  * it says), or its process is gone (this host; also when this machine has booted since), or it ran on another host and
- * does not hold the project's run lock (`holder`, as read now; see dirLockOwnerEnded). A live run is never marked; an
- * entry without `runner` (from before run locks) and without a journal cannot be checked and stays as it is. Returns
- * the entries it marked; saving `rec` is the caller's choice.
+ * does not hold the project's run lock (`holder`, as read now, as dirLockHolder gives it: while the lock cannot be read,
+ * null, such a run stays as it is; see dirLockOwnerEnded). A live run is never marked; an entry without `runner` (from
+ * before run locks) and without a journal cannot be checked and stays as it is. Returns the entries it marked; saving
+ * `rec` is the caller's choice.
  */
-export function markInterruptedRuns(rec: ProductionRecord, holder: DirLockOwner | undefined, at = new Date().toISOString()): HistoryEntry[] {
+export function markInterruptedRuns(rec: ProductionRecord, holder: DirLockOwner | null | undefined, at = new Date().toISOString()): HistoryEntry[] {
   const marked: HistoryEntry[] = [];
   for (const h of rec.history) {
     if (h.status !== 'running') continue;

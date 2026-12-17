@@ -313,21 +313,33 @@ function breakStale(lockFile: string, target: string, key: string): boolean {
   }
 }
 
-/** The holder of the lock on `dir` as it reads now; undefined when there is no lock or it cannot be read. */
-export function dirLockHolder(dir: string): DirLockOwner | undefined {
-  return readOwner(path.join(dir, DIR_LOCK_FILE));
+/**
+ * The holder of the lock on `dir` as it reads now: undefined when there is no lock, null when there is one that cannot
+ * be read (being written, cut short, of another format, or another user's).
+ */
+export function dirLockHolder(dir: string): DirLockOwner | null | undefined {
+  const file = path.join(dir, DIR_LOCK_FILE);
+  const holder = readOwner(file);
+  if (holder) return holder;
+  try {
+    fs.lstatSync(file);
+  } catch (e) {
+    if (['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) return undefined;
+  }
+  return null;
 }
 
 /**
  * Whether the run of `owner` (the owner of a lock that run took, as recorded elsewhere) has certainly ended: on this
  * host, when its machine has booted since (another bootId); on this host and in this PID namespace, as staleDirLock
  * tells; elsewhere, where its pid cannot be checked, when it no longer holds the lock it took (`holder`: the lock of
- * that directory as it reads now).
+ * that directory as it reads now, as dirLockHolder gives it; a lock that cannot be read, null, may still be the one it
+ * took, so that run has not certainly ended).
  */
-export function dirLockOwnerEnded(owner: DirLockOwner, holder: DirLockOwner | undefined): boolean {
+export function dirLockOwnerEnded(owner: DirLockOwner, holder: DirLockOwner | null | undefined): boolean {
   if (fromAnotherBoot(owner)) return true;
   if (owner.host === os.hostname() && owner.pidNs === pidNamespace()) return staleDirLock(owner);
-  return holder?.token !== owner.token;
+  return holder !== null && holder?.token !== owner.token;
 }
 
 /** Remove the lock of `dir` if it still carries `token` (a holder that has ended); see breakStale. */

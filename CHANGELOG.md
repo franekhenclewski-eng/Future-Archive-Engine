@@ -182,6 +182,15 @@ cycles engine changelogs.
   re-run alone, the step came out as "timeout-under-load" (blocked) and did not name the error. Test "an error of the
   file next to a timed-out test is listed and fails: it is not timeout-under-load" in `tests/verify.test.ts`, on a
   report shaped like real vitest 5.1.2 output (failed on the old code).
+- `fae status`: a live run of another host or PID namespace is no longer reported as interrupted while its run lock
+  is there but cannot be read (being written, cut short, of another format, or another user's). `dirLockHolder` gave
+  `undefined` for such a lock, as for no lock, so `dirLockOwnerEnded` judged that the run no longer held its lock and
+  had ended. It now gives `null` for it, and a run whose pid this host cannot check has not ended while its lock
+  cannot be read; with no lock it has ended, as before (`src/pipeline/dir-lock.ts`). No lock was taken over:
+  `withDirLock` already waited for an unreadable lock, and `fae status` writes nothing. Tests "reports a run of
+  another host as running while its run lock is there but cannot be read (fae status)" in
+  `tests/run-lifecycle.test.ts` and "tells a lock that cannot be read from no lock" in `tests/dir-lock.test.ts`
+  (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

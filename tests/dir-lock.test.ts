@@ -218,6 +218,44 @@ describe('directory lock', () => {
     expect(dirLockOwnerEnded(elsewhere, undefined)).toBe(true);
   });
 
+  // Regression (Graphify review of pull request 7): a lock that is there but cannot be read read as no lock, so the run
+  // of an owner whose pid cannot be checked from here counted as ended while its lock might still be the one it took.
+  it('tells a lock that cannot be read from no lock: a run it cannot check has not ended while one is there', () => {
+    const dir = tmp();
+    const elsewhere = owner({ ...deadHolder(), host: 'another-host' });
+    const otherNamespace = owner({ ...deadHolder(), pidNs: 'pid:[1]' });
+    const readFileSync = fs.readFileSync;
+    const unreadable = (code: string) =>
+      vi.spyOn(fs, 'readFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, opts?: unknown) => {
+        if (file === lockFile(dir)) throw Object.assign(new Error(code), { code });
+        return readFileSync(file, opts as BufferEncoding);
+      }) as typeof fs.readFileSync);
+    // being written or cut short, of another format, another user's, a read that fails
+    const cases: Array<() => void> = [
+      ...['', '{"pid":', JSON.stringify({ ...elsewhere, token: 'not-a-uuid' })].map((content) => () => fs.writeFileSync(lockFile(dir), content)),
+      ...['EACCES', 'EIO'].map((code) => () => {
+        lockWith(dir, elsewhere);
+        unreadable(code);
+      }),
+    ];
+    for (const make of cases) {
+      make();
+      const holder = dirLockHolder(dir);
+      expect(holder).toBeNull();
+      expect(dirLockOwnerEnded(elsewhere, holder)).toBe(false);
+      expect(dirLockOwnerEnded(otherNamespace, holder)).toBe(false);
+      vi.restoreAllMocks();
+    }
+    // no lock: ended; on this host and in this PID namespace its pid decides, whatever the lock reads
+    fs.rmSync(lockFile(dir));
+    expect(dirLockHolder(dir)).toBeUndefined();
+    expect(dirLockOwnerEnded(elsewhere, dirLockHolder(dir))).toBe(true);
+    expect(dirLockOwnerEnded(otherNamespace, dirLockHolder(dir))).toBe(true);
+    expect(dirLockHolder(path.join(dir, 'missing'))).toBeUndefined();
+    expect(dirLockOwnerEnded(owner(deadHolder()), null)).toBe(true);
+    expect(dirLockOwnerEnded(owner(), null)).toBe(false);
+  });
+
   it('breaks a stale lock only while it still carries the stale token, and only one breaker at a time', () => {
     const dir = tmp();
     // a waiter whose view is out of date: the stale lock it saw is gone and a live run holds the directory now
