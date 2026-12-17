@@ -116,6 +116,27 @@ const LOCK_KEY = new RegExp(`^node_modules/${NAME}(?:/node_modules/${NAME})*$`);
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 /** One complete sha512 Subresource Integrity hash (64 bytes, base64). */
 const SHA512 = /^sha512-[A-Za-z0-9+/]{86}==$/;
+/** A spec npm reads as a local tarball (npm-package-arg's isFileType, its unescaped "." included). */
+const TARBALL = /[.](?:tgz|tar.gz|tar)$/i;
+/** An npm alias: `npm:<name>`, optionally `@<spec>`. */
+const ALIAS = new RegExp(`^npm:(${NAME})(?:@([\\s\\S]*))?$`);
+/** A registry version, range or dist-tag: no URL scheme, path, git committish or user@host, and no tarball file name. */
+const registryRange = (spec) => !/[:/\\#@]/.test(spec) && !spec.startsWith('.') && !TARBALL.test(spec);
+
+/**
+ * Is `spec` a dependency spec that npm resolves from the registry: a semver version, range or dist-tag with no ":",
+ * "/", "\", "#" or "@" that does not start with "." and does not end in a tarball suffix (a leading "~" is a tilde
+ * range; "~/" is a path and has a "/"), or `npm:<package name>`, optionally `@<such a spec>`? Anything else is a URL,
+ * a git repository or a local path (npm-package-arg: isURL, isGit, hosted git shorthands, isFileSpec, isFileType), and
+ * npm installs it from that source, outside the lock.
+ * @param {unknown} spec
+ */
+export function registrySpec(spec) {
+  if (typeof spec !== 'string') return false;
+  const alias = ALIAS.exec(spec);
+  if (alias) return !TARBALL.test(alias[1]) && (alias[2] === undefined || registryRange(alias[2]));
+  return registryRange(spec);
+}
 /**
  * The fields npm 10 and 11 write in the lock entry of a package under node_modules (arborist 8 and 9, shrinkwrap.js
  * metaFromNode; `libc` since npm 11.11, arborist 9.4). npm reads the entry as the package's own manifest, so it acts on
@@ -167,10 +188,15 @@ const isMap = (m) => m !== null && typeof m === 'object' && !Array.isArray(m);
 /** The location of a `packages` entry in a message: its key, or the root entry. */
 const where = (key) => (key === '' ? 'package-lock.json root entry' : key);
 
+/** Why a spec that is not a registry spec fails. */
+const NOT_REGISTRY = 'not a registry version, range, tag or npm: alias (npm would install it from that source, outside the lock)';
+
 /**
- * The shape npm writes for the dependency maps `maps` of an entry at `at`: objects of strings. npm reads other shapes
+ * The dependency maps `maps` of an entry (or package.json) at `at`: objects of registry specs. npm reads other shapes
  * too: it makes a dependency of each item of an array or a string, named by its index (arborist node.js,
- * `Object.entries(deps || {})`).
+ * `Object.entries(deps || {})`). A spec that is not a registry spec (registrySpec) is a URL, a git repository or a
+ * path: npm installs it from there whenever the locked package does not satisfy it, and checks it against nothing
+ * in the lock.
  */
 function mapProblems(at, e, maps) {
   const problems = [];
@@ -181,7 +207,10 @@ function mapProblems(at, e, maps) {
       problems.push(`${at}: ${field} is not an object of package names and version strings (npm makes a dependency of each item of an array or a string)`);
       continue;
     }
-    for (const [name, spec] of Object.entries(m)) if (typeof spec !== 'string') problems.push(`${at}: ${field}[${JSON.stringify(name)}] is not a string`);
+    for (const [name, spec] of Object.entries(m)) {
+      if (typeof spec !== 'string') problems.push(`${at}: ${field}[${JSON.stringify(name)}] is not a string`);
+      else if (!registrySpec(spec)) problems.push(`${at}: ${field}[${JSON.stringify(name)}] = ${JSON.stringify(spec)}: ${NOT_REGISTRY}`);
+    }
   }
   return problems;
 }
@@ -246,8 +275,10 @@ function requiredKeys(packages) {
 }
 
 /**
- * The entry that bundles a bundled (`inBundle`) entry: the nearest enclosing entry that is not itself bundled, if it
- * declares `bundleDependencies`. Null for an entry bundled by the root project (npm installs those from the
+ * The entry that bundles a bundled (`inBundle`) entry: the nearest enclosing entry that is not itself bundled. npm
+ * makes it a bundler even when its own entry declares no bundleDependencies: arborist's loadVirtual adds the name of
+ * an inBundle entry to its parent's bundleDependencies (load-virtual.js, #assignBundles), and reify then unpacks the
+ * bundle from the parent's tarball. Null for an entry bundled by the root project (npm installs those from the
  * registry like any other) and for one whose enclosing entries are missing.
  */
 function bundlerOf(key, packages) {
@@ -257,34 +288,47 @@ function bundlerOf(key, packages) {
     k = k.slice(0, at);
     const p = Object.hasOwn(packages, k) ? packages[k] : undefined;
     if (!p || typeof p !== 'object') return null;
-    if (!p.inBundle) return (Array.isArray(p.bundleDependencies) ? p.bundleDependencies.length > 0 : p.bundleDependencies === true) ? k : null;
+    if (!p.inBundle) return k;
   }
 }
 
+/** Does an entry declare a bundle: `bundleDependencies` true or a non-empty array (reify unpacks one when it has a length). */
+const declaresBundle = (e) => e.bundleDependencies === true || (Array.isArray(e.bundleDependencies) && e.bundleDependencies.length > 0);
+
 /**
- * Why the bundled entry `key` of the bundler at `bundlerKey` is not a reviewed bundled dependency, or null when it is:
- * the bundler matches its BUNDLES record (version, integrity, and bundleDependencies with the same names) and the
- * record lists the entry's path and version. bundleDependencies must be an array of strings: npm bundles a package
- * only when the array includes its name, so a nested array or any other value bundles nothing, and npm then fetches
- * the recorded entries from the registry with no hash from the lock.
+ * Why the bundler `b` at `key` is not a reviewed bundle, or null when it is: it matches its BUNDLES record (version,
+ * integrity, and bundleDependencies with the same names). bundleDependencies must be an array of strings: npm bundles
+ * a package only when the array includes its name, so a nested array or any other value bundles nothing, and npm then
+ * fetches the recorded entries from the registry with no hash from the lock.
  */
-function bundleProblem(key, version, bundlerKey, packages, bundles) {
-  const b = packages[bundlerKey];
-  const id = `${lockEntryName(bundlerKey, b)}@${b.version}`;
+function bundlerProblem(key, b, bundles) {
+  const id = `${lockEntryName(key, b)}@${b.version}`;
   const rec = bundles.get(id);
   if (!rec) return `no BUNDLES record for ${id}`;
   if (b.integrity !== rec.integrity) return `${id} has another integrity than its BUNDLES record`;
   const declared = Array.isArray(b.bundleDependencies) && b.bundleDependencies.every((n) => typeof n === 'string') ? new Set(b.bundleDependencies) : null;
   const reviewed = new Set(rec.bundleDependencies);
   if (!declared || declared.size !== reviewed.size || ![...declared].every((n) => reviewed.has(n))) return `${id} declares other bundleDependencies than its BUNDLES record`;
-  if (!rec.entries.includes(`${key.slice(bundlerKey.length + 1)}@${version}`)) return `not in the BUNDLES record of ${id}`;
   return null;
+}
+
+/**
+ * Why the bundled entry `key` of the bundler at `bundlerKey` is not a reviewed bundled dependency, or null when it is:
+ * the bundler is reviewed (bundlerProblem) and its record lists the entry's path and version.
+ */
+function bundleProblem(key, version, bundlerKey, packages, bundles) {
+  const b = packages[bundlerKey];
+  const why = bundlerProblem(bundlerKey, b, bundles);
+  if (why) return why;
+  const id = `${lockEntryName(bundlerKey, b)}@${b.version}`;
+  return bundles.get(id).entries.includes(`${key.slice(bundlerKey.length + 1)}@${version}`) ? null : `not in the BUNDLES record of ${id}`;
 }
 
 /**
  * Lockfile rules (package-lock.json). The lock has lockfileVersion 2 or 3: for an older or missing version npm
  * ignores the `hasInstallScript` flags and reads every package's scripts. The root entry's dependency maps
- * (devDependencies included), peerDependenciesMeta and bundleDependencies have the shapes npm writes. Every other entry:
+ * (devDependencies included), peerDependenciesMeta and bundleDependencies have the shapes npm writes, and its specs
+ * are registry specs. Every other entry:
  *  - is not a link (a workspace or local folder: npm treats any truthy `link` as one);
  *  - carries only the fields npm 10 and 11 write in a lock entry (LOCK_ENTRY_FIELDS): npm reads the entry as the
  *    package's own manifest, so a `scripts` field there runs;
@@ -292,9 +336,15 @@ function bundleProblem(key, version, bundlerKey, packages, bundles) {
  *    truthiness, so `optional: "false"` makes an entry optional;
  *  - has dependency maps, peerDependenciesMeta and bundleDependencies of the shapes npm writes (objects of strings,
  *    an object of objects, true or package names): npm makes a dependency of each item of an array or a string;
+ *  - has only registry specs in its dependency maps (registrySpec): npm installs a URL, git or path spec that the
+ *    locked package does not satisfy from that source, outside the lock;
  *  - is not marked `optional` (read as npm reads it, by truthiness) when the root needs it through dependencies that
  *    are not optional: npm trusts that flag, and when such an entry fails to install it removes everything up to the
  *    root project;
+ *  - has no `hasShrinkwrap`: npm installs the dependencies of such a package from the npm-shrinkwrap.json in its
+ *    tarball and ignores the lock's entries below it;
+ *  - when npm unpacks a bundle from its tarball (it declares bundleDependencies, or has inBundle entries below it),
+ *    matches its BUNDLES record, whether or not the lock lists the bundled entries;
  *  - runs no install script unless its package is on the install-script allow-list (bundled packages included);
  *  - has a key made of node_modules folders of package names, a valid `name` if it has one (an npm alias), and an
  *    exact semver `version`, so the registry URL built from them has no "." or ".." segment;
@@ -317,6 +367,11 @@ export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS, bundles
   const root = packages[''];
   if (isMap(root)) problems.push(...mapProblems(where(''), root, [...DEPENDENCY_MAPS, 'devDependencies']), ...metaProblems(where(''), root));
   const required = requiredKeys(packages);
+  const bundlers = new Set();
+  for (const [key, entry] of Object.entries(packages)) {
+    const bundler = key !== '' && entry && typeof entry === 'object' && entry.inBundle ? bundlerOf(key, packages) : null;
+    if (bundler !== null) bundlers.add(bundler);
+  }
   for (const [key, entry] of Object.entries(packages)) {
     if (key === '') continue;
     const e = entry && typeof entry === 'object' ? entry : {};
@@ -330,6 +385,11 @@ export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS, bundles
     if (odd.length > 0) problems.push(`${key}: ${odd.map((f) => `${f} = ${JSON.stringify(e[f])}`).join(', ')}: npm writes a flag only as true, and reads any other value by its truthiness`);
     problems.push(...mapProblems(key, e, DEPENDENCY_MAPS), ...metaProblems(key, e));
     if (e.optional && required.has(key)) problems.push(`${key}: marked optional, but the root needs it through dependencies that are not optional`);
+    if (e.hasShrinkwrap) problems.push(`${key}: hasShrinkwrap: npm installs this package's dependencies from the npm-shrinkwrap.json in its tarball, which the gate cannot check`);
+    if (declaresBundle(e) || bundlers.has(key)) {
+      const why = bundlerProblem(key, e, bundles);
+      if (why) problems.push(`${key}: npm unpacks a bundle from its tarball (bundleDependencies, or inBundle entries below it), but ${why}`);
+    }
     const name = lockEntryName(key, e);
     if (e.hasInstallScript && !installScripts.has(name)) problems.push(`${key}: ${name} has an install script and is not on the install-script allow-list`);
     if (!LOCK_KEY.test(key)) {
@@ -353,6 +413,57 @@ export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS, bundles
     if (e.resolved === undefined) problems.push(`${key}: no resolved URL`);
     else if (typeof e.resolved !== 'string' || !e.resolved.startsWith(NPM_REGISTRY)) problems.push(`${key}: resolved outside ${NPM_REGISTRY} (${e.resolved})`);
     else if (e.resolved !== registryTarball(name, e.version)) problems.push(`${key}: resolved ${e.resolved} is not the registry tarball of ${name}@${e.version}`);
+  }
+  return problems;
+}
+
+/**
+ * Rules for package.json and the repository root, which npm reads next to package-lock.json:
+ *  - there is no npm-shrinkwrap.json (by any letter case): npm installs from it in place of package-lock.json, and
+ *    the gate reads only package-lock.json;
+ *  - dependencies, devDependencies, optionalDependencies and peerDependencies are objects of registry specs: npm
+ *    builds the root's dependencies from package.json, not from the lock's root entry, and fetches a URL, git or path
+ *    spec from that source;
+ *  - every value in `overrides` is a registry spec, or a `$<name>` reference to one of those dependencies (npm reads
+ *    any value that starts with "$" as one, edge.js), and every key is a package name with an optional registry spec:
+ *    npm replaces the spec of each matching dependency with the value, or with the key's own spec when an object
+ *    gives no "." value (arborist override-set.js).
+ * @param {any} pkg parsed package.json
+ * @param {readonly string[]} files the names in the repository root
+ * @returns {string[]} one line per problem, empty when the project passes
+ */
+export function projectProblems(pkg, files) {
+  const problems = [];
+  if (files.some((f) => f.toLowerCase() === 'npm-shrinkwrap.json')) problems.push('npm-shrinkwrap.json: npm installs from it in place of package-lock.json, and the gate reads only package-lock.json');
+  if (!isMap(pkg)) return [...problems, 'package.json is not a JSON object'];
+  problems.push(...mapProblems('package.json', pkg, ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']));
+  if (Object.hasOwn(pkg, 'overrides')) {
+    const dependency = (name) => ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].some((f) => isMap(pkg[f]) && Object.hasOwn(pkg[f], name));
+    const walk = (value, at) => {
+      if (typeof value === 'string') {
+        if (value.startsWith('$')) {
+          if (!dependency(value.slice(1))) problems.push(`package.json: ${at} = ${JSON.stringify(value)}: refers to no dependency of package.json`);
+        } else if (!registrySpec(value)) problems.push(`package.json: ${at} = ${JSON.stringify(value)}: ${NOT_REGISTRY}`);
+        return;
+      }
+      if (!isMap(value)) {
+        problems.push(`package.json: ${at} is neither a version string nor an object of overrides`);
+        return;
+      }
+      for (const [key, v] of Object.entries(value)) {
+        if (key !== '.') {
+          const sep = key.indexOf('@', 1);
+          const [name, spec] = sep > 0 ? [key.slice(0, sep), key.slice(sep + 1)] : [key, ''];
+          if (!PACKAGE_NAME.test(name) || !registrySpec(spec)) {
+            problems.push(
+              `package.json: ${at} key ${JSON.stringify(key)}: not a package name with a registry version, range or tag (npm uses the key's spec as the override when its object has no "." value)`,
+            );
+          }
+        }
+        walk(v, `${at}[${JSON.stringify(key)}]`);
+      }
+    };
+    walk(pkg.overrides, 'overrides');
   }
   return problems;
 }

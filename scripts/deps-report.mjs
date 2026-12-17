@@ -5,12 +5,13 @@
  *   node scripts/deps-report.mjs            print the report (Markdown)
  *   node scripts/deps-report.mjs --write    rewrite the generated part of docs/DEPENDENCIES.md
  *   node scripts/deps-report.mjs --check    exit 1 if any installed package has a licence outside ALLOWED, the
- *                                           lock breaks a lock rule (lockfileProblems), or
+ *                                           lock breaks a lock rule (lockfileProblems), package.json or the
+ *                                           repository root breaks a project rule (projectProblems), or
  *                                           docs/DEPENDENCIES.md is out of date
  * The allow-lists and the checks are in scripts/lib/deps-checks.mjs.
  */
 import fs from 'node:fs';
-import { INSTALL_SCRIPTS, NPM_REGISTRY, licenceAllowed, lockEntryName, lockfileProblems } from './lib/deps-checks.mjs';
+import { INSTALL_SCRIPTS, NPM_REGISTRY, licenceAllowed, lockEntryName, lockfileProblems, projectProblems } from './lib/deps-checks.mjs';
 
 /** Why the weaker-than-permissive licences are acceptable here. */
 const NOTES = {
@@ -60,6 +61,7 @@ for (const [k, v] of Object.entries(pk)) {
   if (!licenceAllowed(l)) bad.push(`${k.replace(/^.*node_modules\//, '')} (${l})`);
 }
 const lockProblems = lockfileProblems(lock);
+const projProblems = projectProblems(pkg, fs.readdirSync('.'));
 // reviewed bundled dependencies (BUNDLES) come inside another package's tarball and carry no source of their own (lockfileProblems)
 const bundled = Object.values(pk).filter((v) => v?.inBundle && v.resolved === undefined).length;
 const installScripts = Object.entries(pk)
@@ -118,6 +120,10 @@ if (mode === '--write') {
   }
   if (lockProblems.length) {
     console.error(`package-lock.json breaks the lock rules (docs/DEPENDENCIES.md):\n  ${lockProblems.join('\n  ')}`);
+    ok = false;
+  }
+  if (projProblems.length) {
+    console.error(`package.json or the repository root breaks the project rules (docs/DEPENDENCIES.md):\n  ${projProblems.join('\n  ')}`);
     ok = false;
   }
   if (merged !== doc) {

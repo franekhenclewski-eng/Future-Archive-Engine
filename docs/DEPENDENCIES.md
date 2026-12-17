@@ -75,9 +75,9 @@ Policy:
 
 ## What `npm run deps:report -- --check` verifies, and what it does not
 
-It reads only `package.json`, `package-lock.json` and this file, offline, and needs no `node_modules`: CI runs it
-before `npm ci`, so a lock that breaks a rule fails before any install script runs. The rules are in
-`scripts/lib/deps-checks.mjs` and tested in `tests/deps-report.test.ts`. It fails when:
+It reads only `package.json`, `package-lock.json`, the names in the repository root and this file, offline, and
+needs no `node_modules`: CI runs it before `npm ci`, so a lock that breaks a rule fails before any install script
+runs. The rules are in `scripts/lib/deps-checks.mjs` and tested in `tests/deps-report.test.ts`. It fails when:
 - a locked package's `license` does not satisfy the licence allow-list. The field is read as an SPDX expression:
   parentheses group, `AND` binds tighter than `OR`, an `OR` needs one allowed branch and an `AND` every part (so
   `GPL-3.0-only AND (MIT OR Apache-2.0)` fails); `<id> WITH <exception>` counts only if that whole term is on the
@@ -118,6 +118,27 @@ before `npm ci`, so a lock that breaks a rule fails before any install script ru
   `devDependencies` on the root entry) are not objects of strings, its `peerDependenciesMeta` is not an object of
   objects, or its `bundleDependencies` is neither `true` nor an array of package names, the root entry included. npm
   reads other shapes too: it makes a dependency of each item of an array or a string, named by its index;
+- a dependency spec is not a registry spec: in an entry's or the root entry's dependency maps, in `package.json`'s
+  `dependencies`, `devDependencies`, `optionalDependencies` and `peerDependencies`, and in its `overrides`
+  (`registrySpec` and `projectProblems`). A registry spec is a semver version, range or dist-tag with no `:`, `/`,
+  `\`, `#` or `@` that does not start with `.` and does not end in `.tgz`, `.tar.gz` or `.tar` in any case (npm
+  installs `1.0.0-x.tgz` as a local tarball), or `npm:<package name>` with an optional `@<such a spec>`. Anything else
+  is a URL, a git repository or a path, and npm installs it from there whenever the locked package does not satisfy
+  it: npm 10.9.9 `npm ci` installed a URL named in one entry's `dependencies` in place of the gate-checked registry
+  entry of the same name and version, and ran its install script. An `overrides` value may also be `$<name>`, a
+  reference to one of package.json's dependencies. An `overrides` key is a package name with an optional registry
+  spec: npm uses the key's own spec as the override when the key's object gives no `"."` value, and npm 10.9.9
+  installed such a key's URL in place of a dependency on a dist-tag;
+- an entry has `hasShrinkwrap`: npm installs that package's dependencies from the npm-shrinkwrap.json inside its
+  tarball and ignores the lock's entries below it. npm 10.9.9 `npm ci` installed the URL tarball such a shrinkwrap
+  named, and ran its install script, whether the lock listed a clean entry in its place or none;
+- npm unpacks a bundle from an entry's tarball and the entry does not match its `BUNDLES` record. npm does so when
+  the entry's `bundleDependencies` is `true` or a non-empty array, whether or not the lock lists the bundled entries
+  (npm 10.9.9 `npm ci` unpacked such a bundle and ran its install script), and when an `inBundle` entry sits below an
+  entry that declares no bundle: npm adds the bundled entry's name to its parent's `bundleDependencies`, and npm
+  10.9.9 then installed the bundle's copy in place of the registry tarball the bundled entry pinned;
+- an `npm-shrinkwrap.json` sits next to `package.json`, in any letter case: npm installs from it in place of
+  `package-lock.json`;
 - an entry is marked `optional` although the root reaches it through dependencies that are not optional. The rule
   reads the lock's dependency maps as npm 10 does (the indexes of an array or a string as names, a truthy
   `peerDependenciesMeta` `optional` as an optional peer) and resolves each name to the nearest copy, from the entry
@@ -144,10 +165,9 @@ It does not check:
   the lock and does not open the packages (a `scripts` field in the lock itself fails, above). npm also builds a
   package that ships a `binding.gyp` with node-gyp without that flag. Review lockfile diffs;
 - that the lock's dependency maps, `bin`, `os`, `cpu`, `libc` and `engines` match the packages' own `package.json`
-  files. npm reads each entry as the package's manifest: it fetches a dependency spec that the locked package does
-  not satisfy from that spec (a URL, a git repository, a file), installs a package with `hasShrinkwrap` from that
-  package's own npm-shrinkwrap.json, unpacks a bundle from the bundler's tarball, and prefers a root
-  npm-shrinkwrap.json to package-lock.json;
+  files. npm reads each entry as the package's manifest, so the lock decides which registry dependencies, bin links
+  and platforms npm goes by: a registry spec that the locked package does not satisfy makes npm resolve that
+  dependency again from the registry, outside the lock;
 - the `dev`, `peer`, `devOptional` and `extraneous` flags: npm trusts them too, and `npm audit --omit=dev` and the
   `--omit` options go by them;
 - models, fonts and other files that are not npm packages (below).

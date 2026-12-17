@@ -167,7 +167,13 @@ cycles engine changelogs.
   directory; the gate had passed the lock. The flag is read by its truthiness and the maps as npm reads them, so
   `optional: 1`, `optional: "false"` and array or string maps no longer pass; a truthy `peerDependenciesMeta`
   `optional` is an optional peer, as for npm.
-- The repository's lock passes every rule unchanged. Tests in `tests/deps-report.test.ts`.
+- Dependency specs are registry specs (`registrySpec`) in every lock entry, the lock's root entry, package.json's
+  dependency maps and its `overrides` (values and keys): npm 10.9.9 `npm ci` installed a URL, a git repository or a
+  local tarball named there, and ran its install script, while the gate passed the lock.
+- An entry with `hasShrinkwrap` fails (npm installs its dependencies from the shrinkwrap inside its tarball), a
+  package npm unpacks a bundle from needs its `BUNDLES` record whether or not the lock lists the bundled entries, and
+  an `npm-shrinkwrap.json` next to package.json fails (`projectProblems`).
+- The repository's lock and package.json pass every rule unchanged. Tests in `tests/deps-report.test.ts`.
 
 ### Automated review of pull request 7
 

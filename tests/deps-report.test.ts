@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { ALLOWED, BUNDLES, INSTALL_SCRIPTS, NPM_REGISTRY, licenceAllowed, lockfileProblems, parseSpdx, registryTarball } from '../scripts/lib/deps-checks.mjs';
+import { ALLOWED, BUNDLES, INSTALL_SCRIPTS, NPM_REGISTRY, licenceAllowed, lockfileProblems, parseSpdx, projectProblems, registrySpec, registryTarball } from '../scripts/lib/deps-checks.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 
@@ -223,6 +223,8 @@ describe('dependency gate: adversarial review', () => {
     ],
   ]);
   const unrecorded = (key: string, why: string) => [`${key}: inBundle, but ${why}`, `${key}: integrity is not sha512 (missing)`, `${key}: no resolved URL`];
+  // the bundler itself: npm unpacks its bundle whatever the lock lists below it
+  const unpacked = (key: string, why: string) => `${key}: npm unpacks a bundle from its tarball (bundleDependencies, or inBundle entries below it), but ${why}`;
 
   it('bundled dependencies that npm writes without resolved or integrity pass when their bundle is reviewed', () => {
     expect(lockfileProblems(bundling(), INSTALL_SCRIPTS, FSEVENTS)).toEqual([]);
@@ -231,7 +233,10 @@ describe('dependency gate: adversarial review', () => {
   it('an unreviewed bundle fails: the lock bundles nothing today, so BUNDLES is empty', () => {
     expect(BUNDLES.size).toBe(0);
     const keys = ['node_modules/fsevents/node_modules/node-pre-gyp', 'node_modules/fsevents/node_modules/rc', 'node_modules/fsevents/node_modules/rc/node_modules/minimist'];
-    expect(lockfileProblems(bundling())).toEqual(keys.flatMap((k) => unrecorded(k, 'no BUNDLES record for fsevents@1.2.4')));
+    expect(lockfileProblems(bundling())).toEqual([
+      unpacked('node_modules/fsevents', 'no BUNDLES record for fsevents@1.2.4'),
+      ...keys.flatMap((k) => unrecorded(k, 'no BUNDLES record for fsevents@1.2.4')),
+    ]);
   });
 
   it('an inBundle entry its bundle record does not list is checked like any other: npm fetches it from the registry', () => {
@@ -256,24 +261,34 @@ describe('dependency gate: adversarial review', () => {
     const withBundler = (extra: Record<string, unknown>) =>
       bundling({ 'node_modules/fsevents': entry('fsevents', '1.2.4', { bundleDependencies: ['node-pre-gyp'], hasInstallScript: true, ...extra }) });
     // npm then fetches the recorded entries from the registry with no hash from the lock
-    expect(lockfileProblems(withBundler({ bundleDependencies: ['other'] }), INSTALL_SCRIPTS, FSEVENTS)).toEqual(
-      keys.flatMap((k) => unrecorded(k, 'fsevents@1.2.4 declares other bundleDependencies than its BUNDLES record')),
-    );
-    expect(lockfileProblems(withBundler({ bundleDependencies: true }), INSTALL_SCRIPTS, FSEVENTS)).toHaveLength(9);
+    const other = 'fsevents@1.2.4 declares other bundleDependencies than its BUNDLES record';
+    expect(lockfileProblems(withBundler({ bundleDependencies: ['other'] }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
+      unpacked('node_modules/fsevents', other),
+      ...keys.flatMap((k) => unrecorded(k, other)),
+    ]);
+    expect(lockfileProblems(withBundler({ bundleDependencies: true }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([unpacked('node_modules/fsevents', other), ...keys.flatMap((k) => unrecorded(k, other))]);
     // npm bundles a package only when the array includes its name, so a nested array bundles nothing: npm 10.9.9 then
     // fetched all 66 bundled packages of the real fsevents@1.2.4 from the registry and installed those copies
     // (and the bundler's own entry is reported for a shape npm never writes)
     const notNames = 'node_modules/fsevents: bundleDependencies is neither true nor an array of package names';
     expect(lockfileProblems(withBundler({ bundleDependencies: [['node-pre-gyp']] }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
       notNames,
-      ...keys.flatMap((k) => unrecorded(k, 'fsevents@1.2.4 declares other bundleDependencies than its BUNDLES record')),
+      unpacked('node_modules/fsevents', other),
+      ...keys.flatMap((k) => unrecorded(k, other)),
     ]);
-    expect(lockfileProblems(withBundler({ bundleDependencies: ['node-pre-gyp', 7] }), INSTALL_SCRIPTS, FSEVENTS)).toHaveLength(10);
+    expect(lockfileProblems(withBundler({ bundleDependencies: ['node-pre-gyp', 7] }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
+      notNames,
+      unpacked('node_modules/fsevents', other),
+      ...keys.flatMap((k) => unrecorded(k, other)),
+    ]);
     // a name listed twice bundles the same
     expect(lockfileProblems(withBundler({ bundleDependencies: ['node-pre-gyp', 'node-pre-gyp'] }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([]);
     // another tarball under the same name and version brings other bundled code
-    const other = `sha512-${'B'.repeat(86)}==`;
-    expect(lockfileProblems(withBundler({ integrity: other }), INSTALL_SCRIPTS, FSEVENTS)).toEqual(keys.flatMap((k) => unrecorded(k, 'fsevents@1.2.4 has another integrity than its BUNDLES record')));
+    const integrity = 'fsevents@1.2.4 has another integrity than its BUNDLES record';
+    expect(lockfileProblems(withBundler({ integrity: `sha512-${'B'.repeat(86)}==` }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
+      unpacked('node_modules/fsevents', integrity),
+      ...keys.flatMap((k) => unrecorded(k, integrity)),
+    ]);
   });
 
   it('a bundled entry is still checked: a bundler is needed, and whatever it carries must follow the rules', () => {
@@ -282,11 +297,19 @@ describe('dependency gate: adversarial review', () => {
       'node_modules/x: integrity is not sha512 (missing)',
       'node_modules/x: no resolved URL',
     ]);
-    // its parent bundles nothing, or is not in the lock
-    expect(lockfileProblems(bundling({ 'node_modules/zod': entry('zod', '4.6.7'), 'node_modules/zod/node_modules/x': { version: '1.0.0', inBundle: true } }), INSTALL_SCRIPTS, FSEVENTS)).toHaveLength(
-      2,
-    );
-    expect(lockfileProblems(lock({ 'node_modules/ghost/node_modules/x': { version: '1.0.0', inBundle: true } }))).toHaveLength(2);
+    // its parent declares no bundle: npm makes the parent a bundler all the same when it depends on the entry (loadVirtual
+    // adds the entry's name to the parent's bundleDependencies), so the gate treats it as one either way
+    expect(lockfileProblems(bundling({ 'node_modules/zod': entry('zod', '4.6.7'), 'node_modules/zod/node_modules/x': { version: '1.0.0', inBundle: true } }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
+      unpacked('node_modules/zod', 'no BUNDLES record for zod@4.6.7'),
+      'node_modules/zod/node_modules/x: inBundle, but no BUNDLES record for zod@4.6.7',
+      'node_modules/zod/node_modules/x: integrity is not sha512 (missing)',
+      'node_modules/zod/node_modules/x: no resolved URL',
+    ]);
+    // its parent is not in the lock
+    expect(lockfileProblems(lock({ 'node_modules/ghost/node_modules/x': { version: '1.0.0', inBundle: true } }))).toEqual([
+      'node_modules/ghost/node_modules/x: integrity is not sha512 (missing)',
+      'node_modules/ghost/node_modules/x: no resolved URL',
+    ]);
     // a recorded entry that carries a resolved is checked like any other entry: npm writes neither field for one
     const rc = 'node_modules/fsevents/node_modules/rc';
     expect(lockfileProblems(bundling({ [rc]: { version: '1.2.7', inBundle: true, license: 'MIT', resolved: registryTarball('rc', '1.2.7') } }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
@@ -450,6 +473,153 @@ describe('dependency gate: adversarial review', () => {
     // npm reads peerDependenciesMeta's `optional` by its truthiness too: a published package may ship 1, and npm 10.9.9
     // treated the peer as optional (it removed only that package); the old rule reported it
     expect(gate({ ...root({ dependencies: { a: '1.0.0' } }), 'node_modules/a': peerOf(1), 'node_modules/zod': optionalPeer })).toEqual([]);
+  });
+
+  // npm reads a lock entry as the package's manifest, so its dependency specs say where npm takes a dependency from
+  // whenever the locked package does not satisfy them: a URL, a git repository or a path is installed from there.
+  const NOT_REGISTRY = 'not a registry version, range, tag or npm: alias (npm would install it from that source, outside the lock)';
+  const evilUrl = 'http://127.0.0.1:47311/x/evil-url.tgz';
+
+  it('dependency specs in the lock are registry specs: npm 10.9.9 `npm ci` installed a URL in place of the registry entry the gate checked', () => {
+    // the lock lists evil@1.0.0 as a clean registry entry, but a's dependency names a URL: npm installed the URL's
+    // tarball and ran its install script (its lock validation compares only names and versions)
+    const a2 = (map: string, spec: string) => lock({ 'node_modules/a': entry('a', '1.0.0', { [map]: { evil: spec } }), 'node_modules/evil': entry('evil', '1.0.0') });
+    for (const map of ['dependencies', 'optionalDependencies', 'peerDependencies', 'acceptDependencies']) {
+      expect(lockfileProblems(a2(map, evilUrl)), map).toEqual([`node_modules/a: ${map}["evil"] = ${JSON.stringify(evilUrl)}: ${NOT_REGISTRY}`]);
+    }
+    for (const spec of [
+      'git+https://example.com/evil.git#v1.0.0', // npm runs a git dependency's prepare script even with --ignore-scripts
+      'git+ssh://git@example.com/evil.git',
+      'git://example.com/evil.git',
+      'github:example/evil',
+      'example/evil', // a GitHub shorthand
+      'git@example.com:example/evil.git',
+      'https://registry.npmjs.org/evil/-/evil-1.0.0.tgz', // a URL, even one on the registry
+      'file:../evil',
+      'FILE:../evil',
+      '../evil',
+      './evil',
+      '/tmp/evil',
+      '~/evil',
+      'C:\\evil',
+      'evil\\x',
+      '1.0.0-x.tgz', // reads like a prerelease, but npm installs it as a local tarball
+      '1.0.0.tar',
+      '1.0.0-X.TAR.GZ',
+      'evil.tgz',
+      'npm:evil@http://127.0.0.1/evil.tgz',
+      'npm:evil@file:../evil',
+      'npm:evil.tgz',
+      'npm:../evil',
+      'npm:example/evil',
+      'workspace:*',
+    ]) {
+      expect(lockfileProblems(a2('dependencies', spec)), spec).toEqual([`node_modules/a: dependencies["evil"] = ${JSON.stringify(spec)}: ${NOT_REGISTRY}`]);
+    }
+    // the root entry too (package.json, which npm builds the root's dependencies from, is checked by projectProblems)
+    const rooted = (deps: Record<string, unknown>) => lockfileProblems({ lockfileVersion: 3, packages: { '': { name: 'p', version: '1.0.0', ...deps }, 'node_modules/evil': entry('evil', '1.0.0') } });
+    expect(rooted({ dependencies: { evil: evilUrl } })).toEqual([`package-lock.json root entry: dependencies["evil"] = ${JSON.stringify(evilUrl)}: ${NOT_REGISTRY}`]);
+    expect(rooted({ devDependencies: { evil: '1.0.0-x.tgz' } })).toEqual([`package-lock.json root entry: devDependencies["evil"] = "1.0.0-x.tgz": ${NOT_REGISTRY}`]);
+  });
+
+  it('registry specs pass: versions, ranges, dist-tags and npm: aliases', () => {
+    const specs = [
+      '4.6.7',
+      '^4.6.7',
+      '~1.2.0',
+      '~1',
+      '>=1 <3',
+      '1.x || 2.x',
+      '1.0.0 - 2.0.0',
+      '=v1.0.0',
+      '*',
+      '',
+      'latest',
+      'next',
+      'npm:zod@^4.0.0',
+      'npm:@scope/pkg',
+      'npm:@scope/pkg@1.0.0',
+      'npm:JSONStream@1.3.5',
+    ];
+    for (const spec of specs) expect(registrySpec(spec), spec).toBe(true);
+    for (const spec of [undefined, null, 1, {}, ['1.0.0']]) expect(registrySpec(spec), JSON.stringify(spec)).toBe(false);
+    expect(lockfileProblems(lock({ 'node_modules/a': entry('a', '1.0.0', { dependencies: Object.fromEntries(specs.map((spec, i) => [`d${i}`, spec])) }) }))).toEqual([]);
+  });
+
+  it('package.json has only registry specs and overrides, and no npm-shrinkwrap.json sits next to the lock', () => {
+    expect(projectProblems(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')), fs.readdirSync(ROOT))).toEqual([]);
+    const project = (extra: Record<string, unknown>) => ({ name: 'p', version: '1.0.0', dependencies: { zod: '^4.6.7', a: '1.0.0' }, ...extra });
+    // npm builds the root's dependencies from package.json: npm 10.9.9 `npm ci` installed the URL while the lock's root
+    // entry named 1.0.0, and its validation passed
+    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+      expect(projectProblems(project({ [field]: { evil: evilUrl } }), []), field).toEqual([`package.json: ${field}["evil"] = ${JSON.stringify(evilUrl)}: ${NOT_REGISTRY}`]);
+      expect(projectProblems(project({ [field]: ['1.0.0'] }), []), field).toEqual([
+        `package.json: ${field} is not an object of package names and version strings (npm makes a dependency of each item of an array or a string)`,
+      ]);
+    }
+    // npm replaces the spec of every matching dependency in the tree with an override: npm 10.9.9 installed the URL
+    expect(projectProblems(project({ overrides: { evil: evilUrl } }), [])).toEqual([`package.json: overrides["evil"] = ${JSON.stringify(evilUrl)}: ${NOT_REGISTRY}`]);
+    expect(projectProblems(project({ overrides: { a: { evil: 'git+https://example.com/evil.git' } } }), [])).toEqual([
+      `package.json: overrides["a"]["evil"] = "git+https://example.com/evil.git": ${NOT_REGISTRY}`,
+    ]);
+    expect(projectProblems(project({ overrides: { a: { '.': 'file:../a' } } }), [])).toEqual([`package.json: overrides["a"]["."] = "file:../a": ${NOT_REGISTRY}`]);
+    // a key's own spec becomes the override when its object gives no "." value: npm 10.9.9 `npm ci` installed the key's
+    // URL in place of a dependency on evil@latest, and ran its install script
+    const key = `evil@${evilUrl}`;
+    expect(projectProblems(project({ overrides: { [key]: { x: '1.0.0' } } }), [])).toEqual([
+      `package.json: overrides key ${JSON.stringify(key)}: not a package name with a registry version, range or tag (npm uses the key's spec as the override when its object has no "." value)`,
+    ]);
+    // registry overrides and references to a dependency of package.json pass
+    expect(projectProblems(project({ overrides: { sharp: '0.35.6', zod: '$zod', 'tar@^7': { '.': '8.1.2', minipass: '^7.1.2' } } }), [])).toEqual([]);
+    expect(projectProblems(project({ overrides: { zod: '$nothing' } }), [])).toEqual(['package.json: overrides["zod"] = "$nothing": refers to no dependency of package.json']);
+    for (const value of [5, null, ['1.0.0'], true]) {
+      expect(projectProblems(project({ overrides: { zod: value } }), []), JSON.stringify(value)).toEqual(['package.json: overrides["zod"] is neither a version string nor an object of overrides']);
+    }
+    // npm installs from npm-shrinkwrap.json in place of package-lock.json
+    for (const name of ['npm-shrinkwrap.json', 'NPM-Shrinkwrap.json']) {
+      expect(projectProblems(project({}), ['package.json', 'package-lock.json', name]), name).toEqual([
+        'npm-shrinkwrap.json: npm installs from it in place of package-lock.json, and the gate reads only package-lock.json',
+      ]);
+    }
+    expect(projectProblems([], [])).toEqual(['package.json is not a JSON object']);
+  });
+
+  it("hasShrinkwrap fails: npm 10.9.9 `npm ci` installed what the package's own npm-shrinkwrap.json names, not the lock's entries", () => {
+    const shrinkwrapped = "node_modules/sw: hasShrinkwrap: npm installs this package's dependencies from the npm-shrinkwrap.json in its tarball, which the gate cannot check";
+    const sw = (extra: Record<string, unknown> = {}) => entry('sw', '1.0.0', { dependencies: { inner: '1.0.0' }, ...extra });
+    // with no entry below it, or with a gate-clean one that npm ignored: npm installed the URL tarball that the
+    // package's shrinkwrap names, and ran its install script
+    expect(lockfileProblems(lock({ 'node_modules/sw': sw({ hasShrinkwrap: true }) }))).toEqual([shrinkwrapped]);
+    expect(lockfileProblems(lock({ 'node_modules/sw': sw({ hasShrinkwrap: true }), 'node_modules/sw/node_modules/inner': entry('inner', '1.0.0') }))).toEqual([shrinkwrapped]);
+    // npm reads any truthy value as the flag
+    expect(lockfileProblems(lock({ 'node_modules/sw': sw({ hasShrinkwrap: 'no' }) }))).toEqual([
+      'node_modules/sw: hasShrinkwrap = "no": npm writes a flag only as true, and reads any other value by its truthiness',
+      shrinkwrapped,
+    ]);
+    expect(lockfileProblems(lock({ 'node_modules/sw': sw(), 'node_modules/sw/node_modules/inner': entry('inner', '1.0.0') }))).toEqual([]);
+  });
+
+  it('a bundler needs its BUNDLES record whether or not the lock lists the bundled entries: npm unpacks the bundle anyway', () => {
+    const bundler = (extra: Record<string, unknown> = {}) => entry('bundler', '1.0.0', { dependencies: { bundled: '1.0.0' }, bundleDependencies: ['bundled'], ...extra });
+    const B = 'node_modules/bundler';
+    const unpacked = (why: string) => `${B}: npm unpacks a bundle from its tarball (bundleDependencies, or inBundle entries below it), but ${why}`;
+    const record = new Map([['bundler@1.0.0', { integrity: SHA512, bundleDependencies: ['bundled'], entries: ['node_modules/bundled@1.0.0'] }]]);
+    // no inBundle entry: npm 10.9.9 `npm ci` unpacked the bundled package from the bundler's tarball and ran its install script
+    expect(lockfileProblems(lock({ [B]: bundler() }))).toEqual([unpacked('no BUNDLES record for bundler@1.0.0')]);
+    expect(lockfileProblems(lock({ [B]: bundler({ bundleDependencies: true }) }))).toEqual([unpacked('no BUNDLES record for bundler@1.0.0')]);
+    expect(lockfileProblems(lock({ [B]: bundler() }), INSTALL_SCRIPTS, record)).toEqual([]);
+    // inBundle: 1 is bundled for npm too
+    const nested = { ...entry('bundled', '1.0.0'), inBundle: 1 };
+    expect(lockfileProblems(lock({ [B]: bundler(), [`${B}/node_modules/bundled`]: nested }))).toEqual([
+      unpacked('no BUNDLES record for bundler@1.0.0'),
+      `${B}/node_modules/bundled: inBundle = 1: npm writes a flag only as true, and reads any other value by its truthiness`,
+      `${B}/node_modules/bundled: inBundle, but no BUNDLES record for bundler@1.0.0`,
+    ]);
+    // a bundler whose entry declares no bundleDependencies: npm adds the names of the inBundle entries below it, and
+    // npm 10.9.9 `npm ci` installed the bundle's copy, not the registry tarball that the bundled entry pins
+    expect(lockfileProblems(lock({ [B]: entry('bundler', '1.0.0', { dependencies: { bundled: '1.0.0' } }), [`${B}/node_modules/bundled`]: { ...entry('bundled', '1.0.0'), inBundle: true } }))).toEqual(
+      [unpacked('no BUNDLES record for bundler@1.0.0'), `${B}/node_modules/bundled: inBundle, but no BUNDLES record for bundler@1.0.0`],
+    );
   });
 
   it('CI runs the check before npm ci, so a lock that breaks a rule fails before any install script runs', () => {

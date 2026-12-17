@@ -10,3 +10,5 @@ export declare function licenceAllowed(expr: unknown, allowed?: ReadonlySet<stri
 export declare function lockEntryName(key: string, entry: { name?: unknown } | undefined): string;
 export declare function registryTarball(name: string, version: string): string;
 export declare function lockfileProblems(lock: unknown, installScripts?: ReadonlySet<string>, bundles?: ReadonlyMap<string, BundleRecord>): string[];
+export declare function registrySpec(spec: unknown): boolean;
+export declare function projectProblems(pkg: unknown, files: readonly string[]): string[];
