@@ -538,7 +538,7 @@ describe('scheduler: progress and evidence', () => {
     const f = fakes({ rejectOnAbort: true });
     const g = graph([
       { id: 'B1', slots: { chromium: 1, memMB: 1000 } },
-      { id: 'D1', slots: { chromium: 1, diskBytes: 10 } },
+      { id: 'DISK', slots: { chromium: 1, diskBytes: 10 } },
     ]);
     const ac = new AbortController();
     const h = start(g, f.exec, {
@@ -556,10 +556,10 @@ describe('scheduler: progress and evidence', () => {
     });
     await flush();
     expect(f.started()).toEqual(['B1']);
-    expect(g.jobs.D1).toMatchObject({ state: 'failed', attempts: 0, reason: 'disk: the check failed: statfs failed' });
+    expect(g.jobs.DISK).toMatchObject({ state: 'failed', attempts: 0, reason: 'disk: the check failed: statfs failed' });
     ac.abort(new Error('SIGTERM'));
     const r = await h.promise;
-    expect(r.failures.map((x) => [x.job, x.error.constructor.name])).toEqual([['D1', 'DiskAdmissionError']]);
+    expect(r.failures.map((x) => [x.job, x.error.constructor.name])).toEqual([['DISK', 'DiskAdmissionError']]);
     expect(g.jobs.B1.state).toBe('interrupted');
     expect(r.listenerErrors.map((e) => e.message)).toEqual(['cannot read /proc/meminfo', 'cannot read /proc/meminfo', 'cannot read cancel.request']);
   });
