@@ -191,6 +191,13 @@ cycles engine changelogs.
   report; `vitestAudit` lists them as file errors, and a missing or unreadable record of them is a fail. A timed-out
   test on its own is still timeout-under-load. Tests in `tests/verify.test.ts`, on reports shaped like real vitest
   5.1.2 output and on one real vitest run (failed on the old code).
+- `npm run verify`, step F6: a timed-out test that also failed for another reason is a fail. `vitestAudit` looked for
+  a timeout message anywhere in a test's joined failure messages, so a test that timed out and whose `afterEach` hook
+  then threw, or that had a failed soft assertion before it timed out, counted as a timeout only and could come out as
+  "timeout-under-load" (blocked). Every failure message of a test must now be a test or hook timeout. `verify.mjs`
+  also removes the vitest report and the errors record of an earlier run before it starts vitest, so a file left behind
+  never stands in for this run's record. Test "a timed-out test that also failed for another reason (an afterEach
+  hook, a soft assertion) is a fail, not timeout-under-load" in `tests/verify.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

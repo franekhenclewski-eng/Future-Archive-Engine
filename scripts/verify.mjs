@@ -167,6 +167,8 @@ function changedFiles() {
 
 function runVitest(args, outFile, timeoutMin) {
   const v = V.vitestRunArgs(ROOT, outFile, [...workersArgs, ...args]);
+  // a file left from an earlier run must never stand in for this run's record
+  for (const f of [outFile, v.errorsFile]) fs.rmSync(f, { force: true });
   const r = run(process.execPath, [vitestBin, ...v.args], {
     env: { FAE_TEST_TIER: opts.tier === 'quick' ? 'quick' : 'full', ...v.env },
     timeoutMin,

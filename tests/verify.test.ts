@@ -613,6 +613,31 @@ describe('npm run verify: the vitest report', () => {
     }
   });
 
+  // Review of the reporter fix: one timeout message among a test's failures made the whole test count as a timeout,
+  // so a test that timed out and also failed for another reason came out as timeout-under-load once it passed alone
+  it('a timed-out test that also failed for another reason (an afterEach hook, a soft assertion) is a fail, not timeout-under-load', () => {
+    const TEST_TIMEOUT = 'TestTimeoutError: Test timed out in 300ms.\nIf this is a long-running test, pass a timeout value';
+    const withFailures = (failureMessages: string[]) => ({
+      testResults: [{ name: `${root}/tests/e.test.ts`, status: 'failed', message: '', assertionResults: [{ ancestorTitles: ['suite'], title: 'slow', status: 'failed', failureMessages }] }],
+    });
+    const clean = vitestAudit(report([{ file: 'tests/e.test.ts', status: 'passed', tests: [['slow', 'passed']] }]), root);
+    // as vitest 5.1.2 reports them: the timeout, then the hook's error; a soft assertion, then the timeout
+    for (const messages of [
+      [TEST_TIMEOUT, 'Error: afterEach cleanup failed\n    at tests/e.test.ts:4:9'],
+      ['AssertionError: expected 1 to be 2 // Object.is equality', TEST_TIMEOUT],
+    ]) {
+      const audit = vitestAudit(withFailures(messages), root);
+      expect(audit.failed).toMatchObject([{ file: 'tests/e.test.ts', name: 'suite › slow', timeout: false }]);
+      expect(audit.timeoutOnly).toBe(false);
+      expect(testStepStatus(1, audit, { exitCode: 0, audit: clean }).status).toBe('fail');
+    }
+    // a test timeout and a hook timeout of the same test are still timeouts only
+    const both = vitestAudit(withFailures([TEST_TIMEOUT, 'Error: Hook timed out in 10000ms.\nIf this is a long-running hook, pass a timeout value']), root);
+    expect(both.failed).toMatchObject([{ timeout: true }]);
+    expect(both.timeoutOnly).toBe(true);
+    expect(testStepStatus(1, both, { exitCode: 0, audit: clean }).status).toBe('blocked');
+  });
+
   it('requires the Blender-gated tests when the branch changes Blender code', () => {
     const skipped = [{ file: 'tests/cycles-blender5.test.ts', name: 'cycles adapter › renders' }];
     expect(gatedSkips(skipped, ['src/engines/cycles/blender/acting.py'])).toEqual([{ gate: 'blender', enable: GATES[0].enable, touched: ['src/engines/cycles/blender/acting.py'], tests: skipped }]);

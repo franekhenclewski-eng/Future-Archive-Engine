@@ -253,6 +253,8 @@ export function ciVerdict(runs) {
 // The vitest JSON report
 
 const TIMEOUT = /\b(Test|Hook) timed out in \d+ms/;
+/** Did this failed test fail by timeouts alone? Every one of its failure messages is a test or hook timeout. */
+const timedOutOnly = (t) => t.failures.length > 0 && t.failures.every((m) => TIMEOUT.test(m));
 
 /** How to enable the skipped tests of a file (docs/TESTING.md); a file not listed: read its skip condition. */
 export const SKIP_HINTS = Object.freeze({
@@ -342,6 +344,8 @@ export function vitestRunErrors(testModules, unhandledErrors = [], reason = null
  * error, also when tests of the file failed too, so a failure with one is never timeout-only. So are the errors the
  * JSON report leaves out (`runErrors`, from VITEST_ERRORS_REPORTER for the same run): an error of a describe block's
  * own hook, and an unhandled error or rejection (listed under the test file vitest names for it).
+ * A failed test counts as a timeout only when every one of its failure messages is a test or hook timeout: one that
+ * timed out and also failed otherwise (its `afterEach` hook threw, a soft assertion failed) is an ordinary failure.
  * @param {{ success?: boolean, testResults?: { name: string, status: string, message?: string, assertionResults?: { ancestorTitles?: string[], title: string, status: string, failureMessages?: string[] }[] }[] }} report
  * @param {string} root
  * @param {ReturnType<typeof vitestRunErrors> | null} [runErrors] null (or malformed) when that reporter wrote no
@@ -356,7 +360,8 @@ export function vitestAudit(report, root, runErrors) {
     const asserts = f.assertionResults ?? [];
     const message = String(f.message ?? '');
     if (f.status === 'failed' && (message !== '' || !asserts.some((a) => a.status === 'failed'))) fileErrors.push({ file, message: message.split('\n')[0] });
-    for (const a of asserts) tests.push({ file, name: [...(a.ancestorTitles ?? []), a.title].join(' › '), status: a.status, failure: (a.failureMessages ?? []).join('\n') });
+    for (const a of asserts)
+      tests.push({ file, name: [...(a.ancestorTitles ?? []), a.title].join(' › '), status: a.status, failures: (a.failureMessages ?? []).map(String), failure: (a.failureMessages ?? []).join('\n') });
   }
   if (runErrors !== undefined) {
     if (!Array.isArray(runErrors?.suites) || !Array.isArray(runErrors?.unhandled))
@@ -374,10 +379,10 @@ export function vitestAudit(report, root, runErrors) {
     files: (report.testResults ?? []).length,
     total: tests.length,
     passed: tests.filter((t) => t.status === 'passed').length,
-    failed: failed.map((t) => ({ file: t.file, name: t.name, timeout: TIMEOUT.test(t.failure), message: t.failure.split('\n')[0] })),
+    failed: failed.map((t) => ({ file: t.file, name: t.name, timeout: timedOutOnly(t), message: t.failure.split('\n')[0] })),
     skipped,
     fileErrors,
-    timeoutOnly: failed.length > 0 && fileErrors.length === 0 && failed.every((t) => TIMEOUT.test(t.failure)),
+    timeoutOnly: failed.length > 0 && fileErrors.length === 0 && failed.every(timedOutOnly),
   };
 }
 
