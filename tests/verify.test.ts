@@ -327,6 +327,75 @@ describe('npm run verify: the vitest report', () => {
     expect(testStepStatus(1, green).status).toBe('fail');
   });
 
+  it('an error of the file next to a timed-out test is listed and fails: it is not timeout-under-load', () => {
+    // vitest 5.1.2 --reporter=json, captured from a real run (paths rewritten, stack trimmed): the file's afterAll hook
+    // threw and one of its tests timed out. vitest reports the hook's error as the file's message, next to that test.
+    const slow =
+      'TestTimeoutError: Test timed out in 100ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".\n    at task (file:///work/repo/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2763:43)\n    at /work/repo/tests/cleanup.test.ts:3:1';
+    const first = {
+      numTotalTestSuites: 1,
+      numPassedTestSuites: 0,
+      numFailedTestSuites: 1,
+      numPendingTestSuites: 0,
+      numTotalTests: 2,
+      numPassedTests: 1,
+      numFailedTests: 1,
+      numPendingTests: 0,
+      numTodoTests: 0,
+      snapshot: {
+        added: 0,
+        failure: false,
+        filesAdded: 0,
+        filesRemoved: 0,
+        filesRemovedList: [],
+        filesUnmatched: 0,
+        filesUpdated: 0,
+        matched: 0,
+        total: 0,
+        unchecked: 0,
+        uncheckedKeysByFile: [],
+        unmatched: 0,
+        updated: 0,
+        didUpdate: false,
+      },
+      startTime: 1797536882977,
+      success: false,
+      testResults: [
+        {
+          assertionResults: [
+            { ancestorTitles: [], fullName: 'slow', status: 'failed', title: 'slow', duration: 104.05669499999999, failureMessages: [slow], meta: {}, tags: [], benchmarks: [] },
+            { ancestorTitles: [], fullName: 'ok', status: 'passed', title: 'ok', duration: 0.304963999999984, failureMessages: [], meta: {}, tags: [], benchmarks: [] },
+          ],
+          startTime: 1797536883142,
+          endTime: 1797536883246.305,
+          status: 'failed',
+          message: 'afterAll cleanup failed: file-level failure',
+          name: `${root}/tests/cleanup.test.ts`,
+        },
+      ],
+    };
+    // the file re-run alone passes, as the real re-run did: the old code then said "blocked" and named no hook error
+    const passing = first.testResults[0].assertionResults.map((a) => ({ ...a, status: 'passed', failureMessages: [] }));
+    const rerun = { exitCode: 0, audit: vitestAudit({ ...first, success: true, testResults: [{ ...first.testResults[0], status: 'passed', message: '', assertionResults: passing }] }, root) };
+    const audit = vitestAudit(first, root);
+    expect(audit.fileErrors).toEqual([{ file: 'tests/cleanup.test.ts', message: 'afterAll cleanup failed: file-level failure' }]);
+    expect(audit.failed).toEqual([{ file: 'tests/cleanup.test.ts', name: 'slow', timeout: true, message: 'TestTimeoutError: Test timed out in 100ms.' }]);
+    expect(audit.timeoutOnly).toBe(false);
+    expect(testStepStatus(1, audit, rerun)).toEqual({
+      status: 'fail',
+      reason: 'tests/cleanup.test.ts: afterAll cleanup failed: file-level failure; tests/cleanup.test.ts › slow (timeout); 1 files, 1 passed, 1 failed, 0 skipped',
+    });
+    // the file's own hook timing out is an error of the file too, as it already was with no failed test
+    const hookMessage = 'Hook timed out in 100ms.\nIf this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".';
+    const hook = vitestAudit({ ...first, testResults: [{ ...first.testResults[0], message: hookMessage }] }, root);
+    expect(hook).toMatchObject({ fileErrors: [{ file: 'tests/cleanup.test.ts', message: 'Hook timed out in 100ms.' }], timeoutOnly: false });
+    expect(testStepStatus(1, hook, rerun).status).toBe('fail');
+    // when only tests failed, vitest writes an empty message: a timed-out test alone stays timeout-under-load
+    const onlyTimeout = vitestAudit({ ...first, testResults: [{ ...first.testResults[0], message: '' }] }, root);
+    expect(onlyTimeout).toMatchObject({ fileErrors: [], timeoutOnly: true });
+    expect(testStepStatus(1, onlyTimeout, rerun).status).toBe('blocked');
+  });
+
   it('requires the Blender-gated tests when the branch changes Blender code', () => {
     const skipped = [{ file: 'tests/cycles-blender5.test.ts', name: 'cycles adapter › renders' }];
     expect(gatedSkips(skipped, ['src/engines/cycles/blender/acting.py'])).toEqual([{ gate: 'blender', enable: GATES[0].enable, touched: ['src/engines/cycles/blender/acting.py'], tests: skipped }]);

@@ -289,7 +289,9 @@ export function relativeTo(root, file) {
 
 /**
  * Failures, timeouts and skipped tests of a vitest JSON report (`--reporter=json`). Only status `passed` counts as
- * passed; skipped, pending, todo and disabled tests are listed with a hint for enabling them.
+ * passed; skipped, pending, todo and disabled tests are listed with a hint for enabling them. An error of the file
+ * itself (vitest's `message` for the file: a top-level `beforeAll` or `afterAll` hook, a collection error) is a file
+ * error, also when tests of the file failed too, so a failure with one is never timeout-only.
  * @param {{ success?: boolean, testResults?: { name: string, status: string, message?: string, assertionResults?: { ancestorTitles?: string[], title: string, status: string, failureMessages?: string[] }[] }[] }} report
  * @param {string} root
  */
@@ -299,7 +301,8 @@ export function vitestAudit(report, root) {
   for (const f of report.testResults ?? []) {
     const file = relativeTo(root, f.name);
     const asserts = f.assertionResults ?? [];
-    if (f.status === 'failed' && !asserts.some((a) => a.status === 'failed')) fileErrors.push({ file, message: String(f.message ?? '').split('\n')[0] });
+    const message = String(f.message ?? '');
+    if (f.status === 'failed' && (message !== '' || !asserts.some((a) => a.status === 'failed'))) fileErrors.push({ file, message: message.split('\n')[0] });
     for (const a of asserts) tests.push({ file, name: [...(a.ancestorTitles ?? []), a.title].join(' › '), status: a.status, failure: (a.failureMessages ?? []).join('\n') });
   }
   const failed = tests.filter((t) => t.status === 'failed');

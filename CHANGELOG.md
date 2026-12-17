@@ -176,6 +176,12 @@ cycles engine changelogs.
   (`resolveRecordedPath`) before it looks for the file, as `fae review`, `fae approve` and delivery already did. Test
   "states finds a film recorded through $FAE_OUTPUT_DIR, and still reports one that is gone" in
   `tests/paths.test.ts` (failed on the old code).
+- `npm run verify`, step F6: an error vitest reports for a test file itself, such as a top-level `afterAll` hook that
+  throws or times out, is listed and fails the step also when a test of that file timed out. `vitestAudit` dropped the
+  error whenever a test of the file failed, so the failure counted as timeouts only; when the file then passed on its
+  re-run alone, the step came out as "timeout-under-load" (blocked) and did not name the error. Test "an error of the
+  file next to a timed-out test is listed and fails: it is not timeout-under-load" in `tests/verify.test.ts`, on a
+  report shaped like real vitest 5.1.2 output (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
