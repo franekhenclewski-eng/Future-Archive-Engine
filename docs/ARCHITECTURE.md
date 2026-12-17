@@ -301,8 +301,10 @@ Approval is always a separate, human step.
   committed), so this container can match its own entries and nobody can read a machine name from the record.
   `markInterruptedRuns` marks a `running` entry `interrupted` once its run has certainly ended: on this host and PID
   namespace, its pid is gone or reused; anywhere else (another host, or this one after the salt was lost), it no
-  longer holds the run lock. A run lock that is there but cannot be read may still be that run's, so such an entry
-  stays `running`. An entry without `runner` (from before run locks) is never marked.
+  longer holds the run lock. A run lock that is there but cannot be read (a read error, another format) may still be
+  that run's, so such an entry stays `running` as long as the next run would wait for that lock; an empty or
+  cut-short one unchanged for 30 s, which the next run takes over, counts as no lock. An entry without `runner` (from
+  before run locks) is never marked.
 - `runner.ts`:
   - stages, with per-stage status in `output/<id>/state.json`;
   - N parallel render workers (longest shot first), up to 3 attempts per shot with a fresh browser;

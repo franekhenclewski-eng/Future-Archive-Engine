@@ -116,8 +116,10 @@ A `running` entry counts as ended (`markInterruptedRuns` in `src/pipeline/produc
 - it ran on this host and in this PID namespace, and its pid is gone or now belongs to a process started at another
   time;
 - it ran anywhere else (another host, or this one before `output/` and its host salt were removed), and it no longer
-  holds the project's run lock. A run lock that is there but cannot be read (being written, damaged, another user's)
-  may still be that run's: such an entry stays `running`.
+  holds the project's run lock. A run lock that is there but cannot be read (another user's, a read that fails, of
+  another format, damaged) may still be that run's: such an entry stays `running` as long as the next run would wait
+  for that lock. An empty or cut-short lock unchanged for 30 s counts as no lock: the next run takes it over (a run
+  records its entry only once its lock is written whole).
 
 A live run is never marked. An entry from before runs recorded their process has no `runner`, cannot be checked,
 and `fae status` shows it as `running?`.

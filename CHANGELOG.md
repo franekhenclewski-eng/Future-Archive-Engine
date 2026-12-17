@@ -183,14 +183,20 @@ cycles engine changelogs.
   file next to a timed-out test is listed and fails: it is not timeout-under-load" in `tests/verify.test.ts`, on a
   report shaped like real vitest 5.1.2 output (failed on the old code).
 - `fae status`: a live run of another host or PID namespace is no longer reported as interrupted while its run lock
-  is there but cannot be read (being written, cut short, of another format, or another user's). `dirLockHolder` gave
-  `undefined` for such a lock, as for no lock, so `dirLockOwnerEnded` judged that the run no longer held its lock and
-  had ended. It now gives `null` for it, and a run whose pid this host cannot check has not ended while its lock
-  cannot be read; with no lock it has ended, as before (`src/pipeline/dir-lock.ts`). No lock was taken over:
-  `withDirLock` already waited for an unreadable lock, and `fae status` writes nothing. Tests "reports a run of
-  another host as running while its run lock is there but cannot be read (fae status)" in
-  `tests/run-lifecycle.test.ts` and "tells a lock that cannot be read from no lock" in `tests/dir-lock.test.ts`
-  (failed on the old code).
+  is there but cannot be read: a read error (another user's lock, EACCES; EIO; EMFILE), JSON of another format, or a
+  lock damaged after it was written. `dirLockHolder` gave `undefined` for such a lock, as for no lock, so
+  `dirLockOwnerEnded` judged that the run no longer held its lock and had ended. It now gives `null` for a lock that
+  the next run waits for, and a run whose pid this host cannot check has not ended while there is one. It gives
+  `undefined` when there is no lock, and for an empty or cut-short lock that has stayed unchanged for 30 s (a damaged
+  one included), which the next run takes over: `fae status` shows that run as interrupted, as the next run records
+  it. A run records its `running` entry only once its lock is written whole, so an empty lock that is being written is
+  never its own: the run is shown running only while the next run waits for that lock (`src/pipeline/dir-lock.ts`).
+  `dirLockOwnerEnded` never decided a takeover: `withDirLock` waits for a lock it cannot read (a read error, or JSON of
+  another format), and takes over an empty or cut-short one only through `halfWritten`, once it has stayed unchanged
+  for 30 s. `fae status` writes nothing. Tests "reports a run of another host as running while its run lock is there
+  but cannot be read (fae status)" and "shows a run of another host as the next run records it, also when its run
+  lock has stayed unchanged for a minute (fae status)" in `tests/run-lifecycle.test.ts`, and "tells a lock that cannot
+  be read from no lock" in `tests/dir-lock.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
