@@ -1,16 +1,50 @@
 /**
- * The dependency checks before rendering (tools, renderers, characters, audio, disk, memory, output, resume,
- * protection). No check runs yet: the stage records itself done with the detail "no checks yet".
+ * The dependency checks before rendering (src/pipeline/preflight.ts; docs/production/adr/ADR-038-preflight.md):
+ * spec, policy, tools, renderers, characters, audio, output, disk, memory and protection, scoped to the stages the run
+ * reaches. The full report goes to output/<id>/runs/<runId>/preflight.json and its summary into the run's history
+ * entry; any error stops the run here, before the first frame, with every error and its remedy in one message.
  */
+import crypto from 'node:crypto';
 import type { PreflightOutcome, RunContext } from '../run-context.js';
+import { writeRunFile } from '../journal.js';
+import { PermanentError } from '../cache.js';
+import { blockingMessage, defaultProbes, preflight, type PreflightProbes, type PreflightReport } from '../preflight.js';
 
-export async function preflightStage(ctx: RunContext): Promise<PreflightOutcome> {
-  const outcome: PreflightOutcome = { checks: [], blocking: false };
-  ctx.preflight = outcome;
-  return outcome;
+export async function preflightStage(ctx: RunContext, probes: PreflightProbes = defaultProbes, env: NodeJS.ProcessEnv = process.env): Promise<PreflightReport> {
+  const { opts } = ctx;
+  const report = await preflight(
+    ctx.spec,
+    {
+      quality: opts.quality,
+      projectId: ctx.projectId,
+      stopAfter: opts.stopAfter,
+      only: opts.only,
+      workers: opts.workers,
+      narration: opts.narration,
+      frames: opts.frames,
+      frameRange: opts.frameRange,
+      audio: opts.audio,
+      ...(ctx.decision ? { scriptApproved: ctx.decision.scriptApproved } : {}),
+    },
+    env,
+    probes,
+  );
+  writeRunFile(ctx, 'preflight.json', report);
+  // the same bytes writeRunFile wrote
+  const reportSha256 = crypto
+    .createHash('sha256')
+    .update(JSON.stringify(report, null, 2) + '\n')
+    .digest('hex');
+  ctx.entry.preflight = { ok: !report.blocking, errors: report.counts.error, warnings: report.counts.warn, reportSha256 };
+  ctx.preflight = report;
+  for (const c of report.checks.filter((x) => x.severity === 'warn')) ctx.log.warn(`preflight ${c.id}${c.subject ? ` ${c.subject}` : ''}: ${c.detail}`, c.remedy ? { remedy: c.remedy } : undefined);
+  if (report.blocking) throw new PermanentError(blockingMessage(report));
+  return report;
 }
 
-/** The detail the stage records: what it checked. */
+/** The detail the stage records: what it found ("no checks yet" for an empty outcome, as before the checks existed). */
 export function preflightDetail(outcome: PreflightOutcome): string | undefined {
-  return outcome.checks.length ? undefined : 'no checks yet';
+  if (!outcome.checks.length) return 'no checks yet';
+  const n = (s: 'error' | 'warn' | 'info') => outcome.checks.filter((c) => c.severity === s).length;
+  return `${outcome.checks.length} checks: ${n('error')} error(s), ${n('warn')} warning(s)`;
 }

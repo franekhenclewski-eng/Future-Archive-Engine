@@ -91,7 +91,7 @@ const HELP_ENTRIES: HelpEntry[] = [
   {
     name: 'estimate',
     section: 'Engines & configuration',
-    usage: `  estimate <id> [--quality q] [--device cpu|gpu]       render time and disk per shot before rendering, each number
+    usage: `  estimate <id> [--quality q] [--device=cpu|gpu]       render time and disk per shot before rendering, each number
           [--cycles]                                    marked measured (this shot / benchmark) or theoretical`,
   },
   {
@@ -211,12 +211,18 @@ async function main() {
     }
     case 'estimate': {
       const id = positional[0];
-      if (!id) throw new Error('usage: estimate <id> [--quality draft|preview|final] [--device cpu|gpu] [--cycles]');
+      if (!id) throw new Error('usage: estimate <id> [--quality draft|preview|final] [--device=cpu|gpu] [--cycles]');
+      // an id with a path in it would read a spec outside the projects tree
+      const { assertProjectId } = await import('../pipeline/preflight.js');
+      assertProjectId(id);
+      // `--device gpu` (no `=`) once left `gpu` as an argument and estimated for the CPU without a word
+      if (args.flags.has('device')) throw new Error('--device takes a value: --device=cpu or --device=gpu');
+      const device = opt('device') ?? 'cpu';
+      if (device !== 'cpu' && device !== 'gpu') throw new Error(`--device takes cpu or gpu, not "${device}"`);
       const spec = loadSpec(id);
-      const { diskSummary, estimateFilm, loadBenchmarks, measuredShots } = await import('../pipeline/estimate.js');
+      const { diskLine, estimateFilm, loadBenchmarks, measuredShots } = await import('../pipeline/estimate.js');
       const { cyclesEnabled } = await import('../core/config.js');
       const quality = qualityOpt();
-      const device = (opt('device') ?? 'cpu') as 'cpu' | 'gpu';
       const bench = loadBenchmarks();
       const { planWorkers, availableMemoryMB } = await import('../pipeline/cache.js');
       const { WORKER_MEMORY_MB } = await import('../engines/render/index.js');
@@ -240,7 +246,7 @@ async function main() {
           .map(([k, v]) => `${k} ${fmt(v)}`)
           .join(', ')})`,
       );
-      console.log(`disk (shot MP4s + Cycles frames): ${diskSummary(e)}`);
+      console.log(`disk (shot MP4s + Cycles frames): ${diskLine(e)}`);
       for (const a of e.assumptions) console.log(`assumption: ${a}`);
       console.log('render only: audio, captions, compose and QC add about 1–2 min per film at draft (docs/PERFORMANCE.md)');
       return;
