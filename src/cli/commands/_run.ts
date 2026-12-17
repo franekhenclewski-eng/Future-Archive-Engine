@@ -31,6 +31,12 @@ export function framesOpt(args: ParsedArgs, allowRange: { shots?: string[] } | f
   return { frameRange: range };
 }
 
+/**
+ * The exit code of a command that ran the pipeline: 1 when the run failed, was interrupted (a signal, a full disk) or
+ * was cancelled, so a script or a CI step that runs it stops there; 0 when it ended as asked.
+ */
+export const runExitCode = (status: RunResult['status']): number => (status === 'failed' || status === 'interrupted' || status === 'cancelled' ? 1 : 0);
+
 /** Run the pipeline with the command line's options and print the result. */
 export async function produce(args: ParsedArgs, id: string, extra: Partial<RunOptions> & { stopAfter?: StageName; force?: boolean | string[]; only?: string[] } = {}): Promise<RunResult> {
   const forceOpt = opt(args, 'force');

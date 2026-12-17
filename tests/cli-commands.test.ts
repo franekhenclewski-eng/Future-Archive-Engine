@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../src/cli/args.js';
 import { COMMANDS_DIR, HELP_SECTIONS, buildHelp, commandFiles, discoverCommands } from '../src/cli/command.js';
-import { audioOpt, framesOpt } from '../src/cli/commands/_run.js';
+import { audioOpt, framesOpt, runExitCode } from '../src/cli/commands/_run.js';
 
 const REPO = path.join(import.meta.dirname, '..');
 
@@ -50,6 +50,16 @@ describe('fae command modules', () => {
     expect(unknown.stdout).toContain('Usage: npm run fae -- <command> [options]');
     expect(unknown.stderr).toContain('unknown command "no-such-command"');
   }, 30_000);
+
+  it('produce, render and resume exit 1 when the run failed, was interrupted or was cancelled', () => {
+    // a full disk ends a run interrupted and a cancel request ends it cancelled: a CI step that renders must not pass
+    const statuses = ['succeeded', 'awaiting-approval', 'stopped', 'failed', 'interrupted', 'cancelled'] as const;
+    expect(Object.fromEntries(statuses.map((s) => [s, runExitCode(s)]))).toEqual({ succeeded: 0, 'awaiting-approval': 0, stopped: 0, failed: 1, interrupted: 1, cancelled: 1 });
+    for (const f of ['produce.ts', 'render.ts', 'resume.ts']) {
+      const src = fs.readFileSync(path.join(COMMANDS_DIR, f), 'utf8');
+      expect(src.match(/process\.exitCode = [^;]*;/g), f).toEqual(['process.exitCode = runExitCode(res.status);']);
+    }
+  });
 
   it('parses --frames and --audio for produce and render', () => {
     const a = (...argv: string[]) => parseArgs(['produce', 'x', ...argv]);

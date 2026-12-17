@@ -5,6 +5,7 @@ import { dirLockHolder } from '../../pipeline/dir-lock.js';
 import { assertCommandAllowed, productionPhase, resumePlan, type ResumePlan } from '../../pipeline/lifecycle.js';
 import { loadRecord, loadSpec, markInterruptedRuns } from '../../pipeline/production.js';
 import { runPipeline, type RunResult } from '../../pipeline/runner.js';
+import { runExitCode } from './_run.js';
 import { readCatalogueOrNone } from './status.js';
 import type { CliCommand } from '../command.js';
 
@@ -42,6 +43,6 @@ export const command: CliCommand = {
     if (res.finalFile) console.log(`film:   ${path.relative(process.cwd(), res.finalFile)}`);
     if (res.report) console.log(`QC:     ${res.report.status.toUpperCase()}`);
     console.log(`log:    ${path.relative(process.cwd(), res.logFile)}`);
-    process.exitCode = res.status === 'failed' || res.status === 'interrupted' || res.status === 'cancelled' ? 1 : 0;
+    process.exitCode = runExitCode(res.status);
   },
 };

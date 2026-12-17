@@ -1,5 +1,5 @@
 import { opt, flag, type CliCommand } from '../command.js';
-import { audioOpt, framesOpt, produce } from './_run.js';
+import { audioOpt, framesOpt, produce, runExitCode } from './_run.js';
 
 export const command: CliCommand = {
   name: 'render',
@@ -11,6 +11,6 @@ export const command: CliCommand = {
     const shot = opt(args, 'shot');
     const only = shot ? shot.split(',') : undefined;
     const res = await produce(args, args.positional[0], { stopAfter: 'render', force: only ?? flag(args, 'force'), only, ...framesOpt(args, { shots: only }), audio: audioOpt(args) });
-    process.exitCode = res.status === 'failed' ? 1 : 0;
+    process.exitCode = runExitCode(res.status);
   },
 };

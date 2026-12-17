@@ -1,5 +1,5 @@
 import type { CliCommand } from '../command.js';
-import { audioOpt, framesOpt, produce } from './_run.js';
+import { audioOpt, framesOpt, produce, runExitCode } from './_run.js';
 
 export const command: CliCommand = {
   name: 'produce',
@@ -12,6 +12,6 @@ export const command: CliCommand = {
                                                         --frames png and --audio none are not available yet`,
   async run(args) {
     const res = await produce(args, args.positional[0], { ...framesOpt(args, false), audio: audioOpt(args) });
-    process.exitCode = res.status === 'failed' ? 1 : 0;
+    process.exitCode = runExitCode(res.status);
   },
 };
