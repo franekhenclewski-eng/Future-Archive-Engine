@@ -1,9 +1,10 @@
 /**
- * The render stage's retries (src/pipeline/stages/render.ts, renderStage), without a browser: the browser
+ * The render stage's retries and progress (src/pipeline/stages/render.ts, renderStage), without a browser: the browser
  * session, the shot render, the backend plan and the free memory are fakes (vi.mock), on a scratch copy of a testbed
- * (FAE_PROJECTS_DIR + FAE_OUTPUT_DIR). Regression from the automated review of pull request 7: a shot whose attempt
- * failed after the render had stopped (another shot failed for good, or the run's signal was aborted) was tried again,
- * each time in a new browser: the retry loop never asked whether the render stops.
+ * (FAE_PROJECTS_DIR + FAE_OUTPUT_DIR). Regressions from the automated review of pull request 7:
+ * - a shot whose attempt failed after the render had stopped (another shot failed for good, or the run's signal was
+ *   aborted) was tried again, each time in a new browser: the retry loop never asked whether the render stops;
+ * - the overall progress counted the frames of a failed attempt again on its retry, so it went past the total.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -222,5 +223,34 @@ describe('render stage: retries', () => {
     expect(fake.sessions).toHaveLength(1);
     expect(fake.sessions[0].closed).toBe(true);
     expect(loadState(ID).shots.draft ?? {}).toEqual({});
+  });
+});
+
+describe('render stage: progress', () => {
+  /** The `overall` field of every progress line the workers logged, in order. */
+  const overall = (log: MemLog) => log.records.filter((r) => r.data && 'overall' in r.data).map((r) => r.data!.overall);
+
+  it("counts each frame of a shot once: a retry that renders a failed attempt's frames again does not pass the total", async () => {
+    const { ctx, log } = scratchRun({ workers: 1 });
+    // S03's first attempt renders 40 of its 72 frames and fails; its retry renders all 72
+    world({
+      frames: (shot, attempt, total) => (shot === 'S03' && attempt === 1 ? range(0, 40) : range(0, total)),
+      fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error('Target crashed') : undefined),
+    });
+    await renderStage(ctx);
+    expect(log.records.find((r) => r.msg === 'rendering shots')?.data?.totalFrames).toBe(162);
+    // before the fix: 70/162 at the retry's 30th frame, then up to 202/162 (and a negative ETA past 162)
+    expect(overall(log)).toEqual(['30/162', '40/162', '60/162', '72/162', '102/162', '126/162', '156/162', '162/162']);
+  });
+
+  it('counts the frames a retry keeps from its failed attempt (a Cycles resume): the total is still reached', async () => {
+    const { ctx, log } = scratchRun({ workers: 1 });
+    // as a Cycles retry resumes from the frames its failed attempt kept, S03's retry renders only its last 32 frames
+    world({
+      frames: (shot, attempt, total) => (shot === 'S03' ? (attempt === 1 ? range(0, 40) : range(40, total)) : range(0, total)),
+      fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error('blender exited with code 1') : undefined),
+    });
+    await renderStage(ctx);
+    expect(overall(log)).toEqual(['30/162', '60/162', '72/162', '102/162', '126/162', '156/162', '162/162']);
   });
 });

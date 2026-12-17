@@ -125,6 +125,9 @@ export async function renderStage(ctx: RunContext): Promise<string[]> {
   log.info('rendering shots', { pending, workers, quality: opts.quality, totalFrames });
   const t0 = Date.now();
   let framesDone = 0;
+  // the frames of each shot counted in framesDone: a retry renders a failed attempt's frames again (Three.js) or keeps
+  // them unreported (a Cycles resume); each frame counts once, so framesDone never passes totalFrames
+  const counted: Record<string, Set<number>> = {};
   const sessions: Array<RuntimeSession | null> = [];
   const logs: Logger[] = [];
   const renderOne = async (id: string, w: number, stopped: () => boolean) => {
@@ -136,7 +139,11 @@ export async function renderStage(ctx: RunContext): Promise<string[]> {
       try {
         const session = (sessions[w] ??= await RuntimeSession.open(quality, wlog));
         const onFrame = (f: number, total: number) => {
-          framesDone++;
+          const seen = (counted[id] ??= new Set<number>());
+          if (!seen.has(f)) {
+            seen.add(f);
+            framesDone++;
+          }
           if (f % 30 === 29 || f === total - 1) {
             const el = (Date.now() - t0) / 1000;
             const eta = (el / framesDone) * (totalFrames - framesDone);

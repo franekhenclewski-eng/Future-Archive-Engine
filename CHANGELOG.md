@@ -188,6 +188,11 @@ cycles engine changelogs.
   its third attempt, before the stage could fail. `runShotWorkers` now gives `renderOne` its `stopped` check; the
   shot starts no further attempt and the stage fails with the failure or the abort reason that stopped it. Tests in
   `tests/render-retry.test.ts`, with fakes for the browser and the shot render (failed on the old code).
+- Render progress: the `overall` frame count and the ETA in the render log count each frame of a shot once. A retry
+  renders the frames of its failed attempt again, and they were counted again, so `overall` went past the total
+  (202/162 in the test) and the ETA, computed from the frames left, went negative. A Cycles retry keeps the frames of
+  its failed attempt and does not report them again, so those frames still count once. The rendered shots and the
+  saved state are unchanged. Test in `tests/render-retry.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
