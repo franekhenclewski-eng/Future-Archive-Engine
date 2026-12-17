@@ -58,6 +58,18 @@ export interface VitestAudit {
   fileErrors: { file: string; message: string }[];
   timeoutOnly: boolean;
 }
+/** What scripts/lib/vitest-errors-reporter.mjs writes: the errors of a run that vitest's JSON report leaves out. */
+export interface VitestRunErrors {
+  reason: string | null;
+  suites: { file: string; suite: string; error: string }[];
+  unhandled: { file: string | null; type: string; error: string }[];
+}
+/** A describe block (vitest's TestSuite) or test module as vitestRunErrors reads it from vitest's reporter API. */
+export interface VitestTaskLike {
+  readonly type: string;
+  readonly name?: string;
+  readonly parent?: VitestTaskLike;
+}
 export interface GitState {
   branch: string | null;
   porcelain: string[];
@@ -102,7 +114,15 @@ export declare function ciVerdict(runs: CiRun[]): {
 export declare const SKIP_HINTS: Readonly<Record<string, string>>;
 export declare const GATES: readonly Gate[];
 export declare function relativeTo(root: string, file: string): string;
-export declare function vitestAudit(report: VitestReport, root: string): VitestAudit;
+export declare const VITEST_ERRORS_REPORTER: string;
+export declare const VITEST_ERRORS_ENV: string;
+export declare function vitestRunArgs(root: string, outFile: string, extra?: string[]): { args: string[]; env: Record<string, string>; errorsFile: string };
+export declare function vitestRunErrors(
+  testModules: ReadonlyArray<{ readonly moduleId: string; readonly children: { allSuites(): Iterable<VitestTaskLike & { errors(): ReadonlyArray<unknown> }> } }>,
+  unhandledErrors?: ReadonlyArray<unknown>,
+  reason?: string | null,
+): VitestRunErrors;
+export declare function vitestAudit(report: VitestReport, root: string, runErrors?: VitestRunErrors | null): VitestAudit;
 export declare function testStepStatus(
   exitCode: number | null,
   audit: VitestAudit | null,

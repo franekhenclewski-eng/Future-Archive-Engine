@@ -182,6 +182,22 @@ cycles engine changelogs.
   re-run alone, the step came out as "timeout-under-load" (blocked) and did not name the error. Test "an error of the
   file next to a timed-out test is listed and fails: it is not timeout-under-load" in `tests/verify.test.ts`, on a
   report shaped like real vitest 5.1.2 output (failed on the old code).
+- `npm run verify`, step F6: an error that vitest's JSON report leaves out also fails the step next to a timed-out
+  test, and is named: an error of a describe block (its `beforeAll` or `afterAll` hook threw or timed out) and an
+  unhandled error or rejection, in any file. vitest 5.1.2 writes neither to its JSON report, so such a run counted as
+  timeouts only; when the timed-out tests then passed on their re-run alone (which covers only their own files), the
+  step came out as "timeout-under-load" (blocked). F6 now adds its own reporter,
+  `scripts/lib/vitest-errors-reporter.mjs`, which writes these errors from vitest's reporter API next to the JSON
+  report; `vitestAudit` lists them as file errors, and a missing or unreadable record of them is a fail. A timed-out
+  test on its own is still timeout-under-load. Tests in `tests/verify.test.ts`, on reports shaped like real vitest
+  5.1.2 output and on one real vitest run (failed on the old code).
+- `npm run verify`, step F6: a timed-out test that also failed for another reason is a fail. `vitestAudit` looked for
+  a timeout message anywhere in a test's joined failure messages, so a test that timed out and whose `afterEach` hook
+  then threw, or that had a failed soft assertion before it timed out, counted as a timeout only and could come out as
+  "timeout-under-load" (blocked). Every failure message of a test must now be a test or hook timeout. `verify.mjs`
+  also removes the vitest report and the errors record of an earlier run before it starts vitest, so a file left behind
+  never stands in for this run's record. Test "a timed-out test that also failed for another reason (an afterEach
+  hook, a soft assertion) is a fail, not timeout-under-load" in `tests/verify.test.ts` (failed on the old code).
 - `fae status`: a live run of another host or PID namespace is no longer reported as interrupted while its run lock
   is there but cannot be read: a read error (another user's lock, EACCES; EIO; EMFILE), JSON of another format, or a
   lock damaged after it was written. `dirLockHolder` gave `undefined` for such a lock, as for no lock, so
