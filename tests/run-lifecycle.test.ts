@@ -382,12 +382,10 @@ describe('production run lifecycle', () => {
     const elsewhere = owner({ host: `not-${os.hostname()}`, pid: 4242 });
     seed([entry('a', 'running', { runner: { ...elsewhere } })]);
     fs.mkdirSync(outDir(ID).base, { recursive: true });
-    // being written or cut short, and in a format this version does not read
-    for (const content of ['', '{"pid":', JSON.stringify({ ...elsewhere, pid: String(elsewhere.pid) })]) {
-      fs.writeFileSync(lockFile(), content);
-      expect(await shown()).toMatch(/^ {2}a draft +running /);
-    }
-    // another user's (EACCES)
+    // its own lock, in a format this version does not read
+    fs.writeFileSync(lockFile(), JSON.stringify({ ...elsewhere, pid: String(elsewhere.pid) }));
+    expect(await shown()).toMatch(/^ {2}a draft +running /);
+    // its own lock, another user's (EACCES)
     fs.writeFileSync(lockFile(), JSON.stringify(elsewhere));
     const readFileSync = fs.readFileSync;
     vi.spyOn(fs, 'readFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, opts?: unknown) => {
@@ -396,6 +394,11 @@ describe('production run lifecycle', () => {
     }) as typeof fs.readFileSync);
     expect(await shown()).toMatch(/^ {2}a draft +running /);
     vi.restoreAllMocks();
+    // empty or cut short a moment ago (being written, or damaged just now): the next run waits for it as well
+    for (const content of ['', '{"pid":']) {
+      fs.writeFileSync(lockFile(), content);
+      expect(await shown()).toMatch(/^ {2}a draft +running /);
+    }
     // no lock at all: the run no longer holds the lock it took, so it has ended (shown; recorded by the next run)
     fs.rmSync(lockFile());
     expect(await shown()).toMatch(/^ {2}a draft +interrupted .*ended without finishing the run/);

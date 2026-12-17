@@ -230,20 +230,28 @@ describe('directory lock', () => {
         if (file === lockFile(dir)) throw Object.assign(new Error(code), { code });
         return readFileSync(file, opts as BufferEncoding);
       }) as typeof fs.readFileSync);
-    // being written or cut short, of another format, another user's, a read that fails
-    const cases: Array<() => void> = [
-      ...['', '{"pid":', JSON.stringify({ ...elsewhere, token: 'not-a-uuid' })].map((content) => () => fs.writeFileSync(lockFile(dir), content)),
-      ...['EACCES', 'EIO'].map((code) => () => {
-        lockWith(dir, elsewhere);
-        unreadable(code);
-      }),
+    const written = (content: string) => () => fs.writeFileSync(lockFile(dir), content);
+    const failing = (code: string) => () => {
+      lockWith(dir, elsewhere);
+      unreadable(code);
+    };
+    // first the run's own lock, which it may still hold: in a format this version does not read, another user's, one
+    // whose read fails; then locks the next run waits for as well: empty or cut short a moment ago (being written, or
+    // damaged just now), of another format with another token
+    const cases: Array<[string, () => void]> = [
+      ['its own lock, of another format', written(JSON.stringify({ ...elsewhere, pid: String(elsewhere.pid) }))],
+      ["its own lock, another user's (EACCES)", failing('EACCES')],
+      ['its own lock, a read that fails (EIO)', failing('EIO')],
+      ['empty a moment ago', written('')],
+      ['cut short a moment ago', written('{"pid":')],
+      ['of another format, with another token', written(JSON.stringify({ ...elsewhere, token: 'not-a-uuid' }))],
     ];
-    for (const make of cases) {
+    for (const [name, make] of cases) {
       make();
       const holder = dirLockHolder(dir);
-      expect(holder).toBeNull();
-      expect(dirLockOwnerEnded(elsewhere, holder)).toBe(false);
-      expect(dirLockOwnerEnded(otherNamespace, holder)).toBe(false);
+      expect(dirLockOwnerEnded(elsewhere, holder), `another host, ${name}`).toBe(false);
+      expect(dirLockOwnerEnded(otherNamespace, holder), `another PID namespace, ${name}`).toBe(false);
+      expect(holder, name).toBeNull();
       vi.restoreAllMocks();
     }
     // no lock: ended; on this host and in this PID namespace its pid decides, whatever the lock reads
