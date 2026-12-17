@@ -189,6 +189,34 @@ describe('frames: version-1 manifests', () => {
     expect(prep.reused).toEqual([]);
     expect(prep.discarded).toContain(frameName(0));
   });
+  it('drops the malformed entries of a version-2 manifest: a failure, an input, a release of the wrong type count as absent', () => {
+    const m = upgradeManifest({
+      schema: FRAME_SCHEMA,
+      key: 'k1',
+      width: W,
+      height: H,
+      total: -3,
+      frames: { [frameName(0)]: { sha256: 'a', bytes: 1, runId: 'r' }, [frameName(1)]: { sha256: 5, bytes: 1 } },
+      failed: {
+        [frameName(1)]: null,
+        [frameName(2)]: { error: 'x', attempts: '2', at: 't' },
+        [frameName(3)]: { error: 'boom', attempts: 2, at: 't' },
+        'junk.png': { error: 'x', attempts: 1, at: 't' },
+      },
+      facts: { seed: 7, fps: '30', models: null },
+      released: 'yes',
+      runs: ['r', 3],
+    })!;
+    expect(Object.keys(m.frames)).toEqual([frameName(0)]);
+    expect(m.failed).toEqual({ [frameName(3)]: { error: 'boom', attempts: 2, at: 't' } });
+    expect(m.facts).toEqual({ fps: '30' });
+    expect(m.released).toBeUndefined();
+    expect(m.total).toBe(0);
+    expect(m.runs).toEqual(['r']);
+    // a well-formed release stays
+    const release = { at: 't', reason: 'until-shot-verified', frames: 6, manifestSha256: 'abc' };
+    expect(upgradeManifest({ schema: FRAME_SCHEMA, key: 'k1', width: W, height: H, frames: {}, released: release })!.released).toEqual(release);
+  });
 });
 
 describe('frames: keys', () => {
@@ -334,6 +362,20 @@ describe('frames: failed frames', () => {
     // a key change forgets the failures with the frames
     expect(prepareFrames(dir, set({ key: 'k2' })).failed).toEqual([]);
   });
+  it('keeps the failure records of the same key when every frame is discarded (a render again from frame 0)', () => {
+    const dir = tmp();
+    const s = set();
+    prepareFrames(dir, s);
+    renderInto(dir, s, [0, 1, 2]);
+    recordFailedFrame(dir, 3, s.key, 'browser closed');
+    recordFailedFrame(dir, 3, s.key, 'browser closed');
+    // a tier that cannot seek, or an overlap canary that did not match, renders the shot again from frame 0
+    const again = prepareFrames(dir, set({ runId: 'run-b' }), { discard: true });
+    expect(again.reused).toEqual([]);
+    expect(again.failed).toEqual([3]);
+    expect(readManifest(dir)!.failed[frameName(3)]).toMatchObject({ attempts: 2 });
+    expect(recordFailedFrame(dir, 3, s.key, 'browser closed').attempts).toBe(3);
+  });
 });
 
 describe('frames: batched manifest flush', () => {
@@ -413,7 +455,7 @@ process.exit(0);
     expect(prep.discarded.sort()).toEqual([frameName(8), frameName(9)]);
   }, 60_000);
 
-  it('the synchronous exit hooks flush the pending records when the process ends on a signal', () => {
+  it('the synchronous exit hooks flush the pending records when the process ends through runSyncExitHooks (the signal handler’s path once it runs them)', () => {
     const dir = tmp();
     const r = child(dir, 'exit-hooks');
     expect(r.status).toBe(0);
@@ -446,6 +488,27 @@ describe('frames: inspection, re-render ranges and release', () => {
     expect(stale.keyDiff!.changes).toContainEqual({ fact: 'runtimeHash', was: 'a1', now: 'z' });
     expect(inspectFrames(path.join(dir, 'none'))).toMatchObject({ manifest: null, total: 0, bytes: 0 });
     expect(listing(dir).map((f) => `${f}:${sha(fs.readFileSync(path.join(dir, f)))}`)).toEqual(before);
+  });
+
+  it('inspectFrames counts a frame deleted while it reads (a render releasing the set meanwhile) as damaged, never throws', () => {
+    const dir = tmp();
+    const s = set();
+    prepareFrames(dir, s);
+    renderInto(dir, s, [0, 1, 2, 3]);
+    // inspectFrames holds no lock: the file goes between its stat and its read (the folder listing stats it first)
+    const statSync = fs.statSync.bind(fs);
+    let stats = 0;
+    const spy = vi.spyOn(fs, 'statSync').mockImplementation(((p: fs.PathLike, ...rest: unknown[]) => {
+      const st = (statSync as (...a: unknown[]) => fs.Stats)(p, ...rest);
+      if (String(p).endsWith(frameName(2)) && ++stats === 2) fs.rmSync(p);
+      return st;
+    }) as typeof fs.statSync);
+    try {
+      const i = inspectFrames(dir, s);
+      expect(i).toMatchObject({ reusable: 3, corrupt: [2], missing: [2, 4, 5] });
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('releases the frames of a verified shot and keeps a record of the release', () => {

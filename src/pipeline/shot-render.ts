@@ -263,6 +263,8 @@ export async function renderOneShot(
   } catch (e) {
     throw permanentFrameError(e);
   }
+  // the run state now carries a kept-frame record (PipelineState.schema: 2 once it does; saved by the render stage)
+  if (frameSet && ctx.state) ctx.state.schema = 2;
   const d = r.diagnostics;
   return {
     key: aux.key,

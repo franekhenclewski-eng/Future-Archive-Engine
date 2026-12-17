@@ -76,6 +76,7 @@ function context(opts: Partial<RunOptions>, signal?: AbortSignal) {
     dirs: outDir(ID),
     log: quietLog(),
     entry: { engine: { git: 'test', dirty: false } },
+    state: { project: ID, shots: {}, stages: {} },
     journal: openJournal(ID, id),
     runtimeHash: 'test-runtime',
     signal,
@@ -163,17 +164,41 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     expect(info.mock.calls.some(([msg]) => /Three\.js draft is not resume-capable yet .*rendering S03 again from frame 0/.test(msg))).toBe(true);
   }, 120_000);
 
+  it('a tier that cannot seek still fails a frame for good after FRAME_ATTEMPTS failures, naming it', async () => {
+    // frame 3 fails every time, after frames 0–2 were recorded: each attempt renders again from frame 0
+    const failing = () =>
+      fakeSession(draft.width, draft.height, (f) => {
+        if (f === 3) throw new Error('Target page, context or browser has been closed');
+        return framePng(draft.width, draft.height, f);
+      });
+    const attempt = () => renderOneShot(context({ frames: 'png' }), SHOT, failing().session, threejs, () => undefined, aux(quietLog(), { capable: noSeekDraft })).catch((e: unknown) => e);
+    for (const n of [1, 2]) {
+      const e = await attempt();
+      expect(e).not.toBeInstanceOf(PermanentError);
+      expect(readManifest(threeFramesDir(outDir(ID).frames, 'draft', SHOT))!.failed[frameName(3)].attempts).toBe(n);
+    }
+    const third = await attempt();
+    expect(third).toBeInstanceOf(PermanentError);
+    expect((third as Error).message).toBe('frame S03/f0003 failed 3 times (last: Target page, context or browser has been closed)');
+  }, 120_000);
+
   it('--frames none (the default) streams as before: no frame folder, no frame record', async () => {
     const s = fakeSession(draft.width, draft.height);
-    const st = await renderOneShot(context({}), SHOT, s.session, threejs, () => undefined, aux(quietLog()));
+    const ctx = context({});
+    const st = await renderOneShot(ctx, SHOT, s.session, threejs, () => undefined, aux(quietLog()));
     expect(st.frameSet).toBeUndefined();
     expect(fs.existsSync(outDir(ID).frames)).toBe(false);
     expect(st.frames).toBe(TOTAL);
+    // the run state stays a version-1 state: no kept-frame record in it
+    expect(ctx.state.schema).toBeUndefined();
   }, 120_000);
 
   it('discards kept frames of another configuration and logs which recorded input changed', async () => {
     const keep = { retain: 'always' as const };
-    await renderOneShot(context({ frames: 'png' }), SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog(), keep, 'shot-key-1'));
+    const first = context({ frames: 'png' });
+    await renderOneShot(first, SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog(), keep, 'shot-key-1'));
+    // a state that carries a kept-frame record says so (PipelineState.schema)
+    expect(first.state.schema).toBe(2);
     const log = quietLog();
     const warn = vi.spyOn(log, 'warn');
     const again = fakeSession(draft.width, draft.height);

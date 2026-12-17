@@ -12,8 +12,10 @@
  *     set's size and layout; anything unrecorded in the folder is deleted (prepareFrames, under the run lock);
  *   - frames are written atomically (temporary file + rename) and recorded in memory; the manifest is written every
  *     FLUSH_EVERY_FRAMES frames or FLUSH_EVERY_MS, and at shot end, abort and error (flushManifest). A pending flush is
- *     also registered as a synchronous exit hook, so a signal that ends the process loses no recorded frame; a SIGKILL or
- *     a power loss loses at most the frames recorded since the last flush, whose files are then unrecorded and deleted;
+ *     also registered as a synchronous exit hook (src/core/exit-hooks.ts), so code that ends the process through
+ *     runSyncExitHooks loses no recorded frame. The run's signal handler (src/pipeline/run-signals.ts) does not run the
+ *     hooks yet: until it does, a SIGINT or SIGTERM loses what a SIGKILL or a power loss loses, at most the frames
+ *     recorded since the last flush, whose files are then unrecorded and deleted;
  *   - recordFrame names the key it rendered for (R2 guard): a frame is never recorded into a folder prepared for
  *     another key, and a flush that finds another writer's key on disk fails instead of overwriting it;
  *   - validateSequence re-hashes every frame before an encode; inspectFrames reports the same without changing anything.
@@ -281,26 +283,32 @@ export function frameKey(files: string[], facts: Record<string, string>): string
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isRecord = (v: unknown): v is { sha256: string; bytes: number } => isObject(v) && typeof v.sha256 === 'string' && typeof v.bytes === 'number';
+const isFailed = (v: unknown): v is FailedFrame => isObject(v) && typeof v.error === 'string' && Number.isSafeInteger(v.attempts) && typeof v.at === 'string';
+const isRelease = (v: unknown): v is FrameRelease => isObject(v) && typeof v.at === 'string' && typeof v.reason === 'string' && Number.isSafeInteger(v.frames) && typeof v.manifestSha256 === 'string';
+const nonNegativeInt = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0);
 
 /**
- * A manifest as stored, made current: a version-2 manifest as it is; a version-1 manifest (`{key, width, height,
- * frames}`, written by the Cycles backend before Part VI) upgraded in memory with its records kept (run `v1`), no
- * declared layout and no recorded inputs. null for anything else (another schema, not a manifest): nothing in such a
- * folder is trusted.
+ * A manifest as stored, made current: a version-2 manifest with every field of the wrong type dropped (a frame or
+ * failure record, a recorded input, a release: a malformed entry counts as absent, never as data); a version-1
+ * manifest (`{key, width, height, frames}`, written by the Cycles backend before Part VI) upgraded in memory with its
+ * records kept (run `v1`), no declared layout and no recorded inputs. null for anything else (another schema, not a
+ * manifest): nothing in such a folder is trusted.
  */
 export function upgradeManifest(raw: unknown): FrameManifestV2 | null {
   if (!isObject(raw) || typeof raw.key !== 'string' || typeof raw.width !== 'number' || typeof raw.height !== 'number' || !isObject(raw.frames)) return null;
   if (raw.schema === FRAME_SCHEMA) {
     const m = raw as unknown as FrameManifestV2;
     const frames = Object.fromEntries(Object.entries(m.frames).filter(([n, r]) => frameIndex(n) !== null && isRecord(r)));
+    const { released, ...rest } = m;
     return {
-      ...m,
-      facts: isObject(m.facts) ? (m.facts as Record<string, string>) : {},
+      ...rest,
+      facts: isObject(m.facts) ? Object.fromEntries(Object.entries(m.facts).filter(([, v]) => typeof v === 'string')) : {},
       frames,
-      failed: isObject(m.failed) ? m.failed : {},
+      failed: isObject(m.failed) ? Object.fromEntries(Object.entries(m.failed).filter(([n, r]) => frameIndex(n) !== null && isFailed(r))) : {},
       runs: Array.isArray(m.runs) ? m.runs.filter((r) => typeof r === 'string') : [],
-      total: typeof m.total === 'number' ? m.total : 0,
+      total: nonNegativeInt(m.total),
       fps: typeof m.fps === 'number' ? m.fps : 0,
+      ...(isRelease(released) ? { released } : {}),
     };
   }
   if (raw.schema !== undefined) return null;
@@ -550,7 +558,13 @@ function verifyRecorded(dir: string, name: string, rec: FrameRecord, set: { widt
   }
   if (!st.isFile() || st.size !== rec.bytes) return false;
   if (!hash) return true;
-  const buf = fs.readFileSync(file);
+  let buf: Buffer;
+  try {
+    buf = fs.readFileSync(file);
+  } catch {
+    // gone since the stat (a render released or replaced it meanwhile: inspectFrames holds no lock), or unreadable
+    return false;
+  }
   return sha(buf) === rec.sha256 && layoutOk(buf, set);
 }
 
@@ -564,7 +578,9 @@ function sameSet(old: Pick<FrameManifestV2, 'key' | 'width' | 'height' | 'channe
  * layout, delete everything else in the folder, and write the manifest (version 2) of the set. Destructive: the
  * caller holds the project's run lock. Pending records of this process for `dir` are flushed first.
  *
- * `discard` drops every frame (a fresh render); `rerender` drops those frames only (a selected-frame re-render).
+ * `discard` drops every frame (a fresh render); `rerender` drops those frames only (a selected-frame re-render). The
+ * failure records of a set with the same key stay either way: a shot rendered again from frame 0 (a tier that cannot
+ * seek, an overlap canary that did not match) still counts each frame's failures towards FRAME_ATTEMPTS.
  */
 export function prepareFrames(dir: string, want: FrameSetSpec, opts: { discard?: boolean; rerender?: readonly number[] } = {}): FramePrep {
   if (!RUN_ID.test(want.runId)) throw new Error(`frames: run id "${want.runId}" may hold letters, digits and "-" only`);
@@ -610,7 +626,7 @@ export function prepareFrames(dir: string, want: FrameSetSpec, opts: { discard?:
       continue;
     }
     missing.push(f);
-    const fail = same && !opts.discard ? old.failed[name] : undefined;
+    const fail = same ? old.failed[name] : undefined;
     if (fail) {
       manifest.failed[name] = fail;
       failed.push(f);

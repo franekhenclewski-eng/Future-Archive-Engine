@@ -47,7 +47,8 @@ tier on is left to a later package, after its gates (see "Consequences").
   srgb-display`, per frame `{sha256, bytes, runId, ms?}`, per failed frame `{error, attempts, at}`, the `runs` that
   wrote into the set, and `released` once retention deleted the frames.
 - A version-1 file is read and upgraded in memory: its records are kept (run `v1`), it declares no PNG layout and no
-  inputs. A file of any other schema is not trusted: the folder is treated as having no manifest.
+  inputs. A file of any other schema is not trusted: the folder is treated as having no manifest. In a version-2 file,
+  an entry of the wrong type (a frame or failure record, a recorded input, a release) counts as absent.
 
 ### Keys: when two frames are compatible
 
@@ -84,12 +85,15 @@ tier on is left to a later package, after its gates (see "Consequences").
   later and is rendered again.
 - **Batched manifest flush.** Records are kept in memory and written every 8 records or 2 s, and always at shot end, on
   abort and on error (atomic, fsynced). A pending flush is also registered as a synchronous exit hook
-  (`src/core/exit-hooks.ts`), so a process that ends through the hooks loses no recorded frame. A SIGKILL or a power
-  loss loses at most the records since the last flush; their files are unrecorded and deleted at the next prepare
-  (`tests/frames.test.ts` kills a writer with SIGKILL and checks this).
+  (`src/core/exit-hooks.ts`), so a process that ends through the hooks loses no recorded frame. The run's signal
+  handler (`src/pipeline/run-signals.ts`) does not run the hooks yet; the lifecycle package wires them in. Until then a
+  SIGINT or SIGTERM loses what a SIGKILL or a power loss loses: at most the records since the last flush, whose files
+  are unrecorded and deleted at the next prepare (`tests/frames.test.ts` kills a writer with SIGKILL and checks this).
 - **Failed frames.** A frame whose render throws gets a failure record (`attempts`, last error) and the shot attempt
   fails. A frame rendered `FRAME_ATTEMPTS` (3) times without success fails the job naming the frame (`frame S03/f0002
-  failed 3 times (last: …)`), and the error is not retried. For Cycles, the frame in flight is the first frame of the
+  failed 3 times (last: …)`), and the error is not retried. The failure records survive a render of the shot again from
+  frame 0 with the same key (a tier that cannot seek, an overlap canary that did not match); a key change drops them
+  with the frames. For Cycles, the frame in flight is the first frame of the
   render list that Blender has not reported, and only once Blender reported the end of the scene build (`FAE_BUILD
   <s>s`; the builder's `FAE_BUILD_CACHE` lines are printed before it). An abort is not a failure.
 
@@ -214,7 +218,8 @@ again; it is reported to the Cycles owner.
   many, the manifest's sha256 at encode), so a later `--frames a-b` can say why the frames are gone. `until-delivered`
   and `always` keep them. Cycles frames are never released (as before).
 - `ShotState.frameSet` (the name the pipeline seams gave it; `frames` is already the frame count): `{mode: 'png', key,
-  manifestSha256, count, reused, rendered, encoder: encoderInfo()}`, set only for a shot encoded from kept frames.
+  manifestSha256, count, reused, rendered, encoder: encoderInfo()}`, set only for a shot encoded from kept frames. A run
+  state that carries one is marked `schema: 2` (`PipelineState.schema`); a state of streamed shots keeps no marker.
 
 ### `fae frames`
 
@@ -222,7 +227,8 @@ again; it is reported to the Cycles owner.
 project per tier and shot without changing anything: the backend, recorded, verified, missing, failed and damaged
 frames, unrecorded files, bytes, the runs that wrote them, a release, and whether the recorded inputs still match the
 project (those that can be computed without a browser or Blender; the browser build and the Blender version are
-reported as not checked). `--fast` checks sizes instead of hashes.
+reported as not checked). `--fast` checks sizes instead of hashes. It takes no lock, so it may run beside a render: a
+frame that the render deletes while it is read counts as damaged, not as an error.
 
 ## Reasons
 
@@ -230,7 +236,7 @@ reported as not checked). `--fast` checks sizes instead of hashes.
 - The key is the only authority: `facts` explain a discard but never decide one, so a missing or renamed fact cannot
   make two configurations look compatible.
 - Batched flushes bound the crash loss to 8 frames without an fsync per frame; the exit hook makes the loss zero for an
-  orderly end.
+  end that runs the hooks (the signal handler, once it runs them).
 - The capability table and the overlap canary make frame-level resume opt-in per tier and self-checking per shot: a
   shot that does not seek deterministically costs one extra frame and a full render, never a seam.
 - Turning the threaded lookahead off only for kept Three.js frames, and keeping the Cycles arguments as given, keeps

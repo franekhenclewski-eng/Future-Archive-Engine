@@ -115,6 +115,20 @@ describe('fae frames: the kept frames of a project, read-only', () => {
     expect(describeFolder(r)[0]).toMatch(/released after verification \(retain: until-shot-verified, .*\): \d+ frames deleted/);
   });
 
+  it('a manifest with entries of the wrong type is reported, not a crash (they count as absent)', () => {
+    const dir = path.join(outDir(ID).frames, 'draft', 'S09');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, FRAME_MANIFEST),
+      JSON.stringify({ schema: 'fae.frames/2', key: 'k', width: draft.width, height: draft.height, backend: 'threejs', frames: {}, failed: { [frameName(1)]: null }, facts: { seed: 7 }, runs: [] }),
+    );
+    const r = reportOf('S09');
+    expect(r.inspection.failed).toEqual([]);
+    expect(r.stale).toEqual([]);
+    expect(() => describeFolder(r)).not.toThrow();
+    expect(describeFolder(r)[0]).toMatch(/S09 +draft +threejs +0\/\d+ verified/);
+  });
+
   it('a Cycles folder written before Part VI: its records count, its inputs cannot be compared', () => {
     const dir = path.join(outDir(ID).base, 'cycles', 'draft', 'S03', 'frames');
     fs.mkdirSync(dir, { recursive: true });
