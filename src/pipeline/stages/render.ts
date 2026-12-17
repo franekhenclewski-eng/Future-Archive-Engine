@@ -1,6 +1,6 @@
 /**
  * The render stage: which shots are up to date (cached and verified), which need rendering, and the workers that
- * render them (longest first; failed attempts retried with a fresh browser session).
+ * render them (longest first; failed attempts retried with a fresh browser session until the render stops).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -30,11 +30,17 @@ export interface ShotWorkerOptions {
 
 /**
  * Render `ids` (in that order) on `workers` workers: each takes the next shot when it is free. After a shot fails, or
- * the signal aborts, no worker takes another shot; every render in flight still settles (none is left running behind
- * the stage's back), and only then does this fail: with the shot's own error when one shot failed, with an
- * AggregateError naming every failed shot when several did, or with the abort reason.
+ * the signal aborts, no worker takes another shot, and `renderOne`'s `stopped` turns true so that a shot in flight
+ * starts no further attempt; every render in flight still settles (none is left running behind the stage's back), and
+ * only then does this fail: with the shot's own error when one shot failed, with an AggregateError naming every failed
+ * shot when several did, or with the abort reason.
  */
-export async function runShotWorkers(ids: readonly string[], workers: number, renderOne: (id: string, w: number) => Promise<void>, opts: ShotWorkerOptions = {}): Promise<void> {
+export async function runShotWorkers(
+  ids: readonly string[],
+  workers: number,
+  renderOne: (id: string, w: number, stopped: () => boolean) => Promise<void>,
+  opts: ShotWorkerOptions = {},
+): Promise<void> {
   const queue = [...ids];
   const errors: Error[] = [];
   const stopped = () => errors.length > 0 || opts.signal?.aborted === true;
@@ -43,7 +49,7 @@ export async function runShotWorkers(ids: readonly string[], workers: number, re
       while (queue.length && !stopped()) {
         const id = queue.shift()!;
         try {
-          await renderOne(id, w);
+          await renderOne(id, w, stopped);
         } catch (e) {
           errors.push(e as Error);
         }
@@ -121,7 +127,7 @@ export async function renderStage(ctx: RunContext): Promise<string[]> {
   let framesDone = 0;
   const sessions: Array<RuntimeSession | null> = [];
   const logs: Logger[] = [];
-  const renderOne = async (id: string, w: number) => {
+  const renderOne = async (id: string, w: number, stopped: () => boolean) => {
     const wlog = (logs[w] ??= log.child(`render${w}`));
     let attempt = 0;
     for (;;) {
@@ -151,6 +157,11 @@ export async function renderStage(ctx: RunContext): Promise<string[]> {
         // a permanent error (an option this pipeline refuses) fails the same way every time: not retried
         if (e instanceof PermanentError) throw e;
         if (attempt >= SHOT_ATTEMPTS) throw new Error(`shot ${id} failed after ${attempt} attempts: ${(e as Error).message}`);
+        // another shot failed for good, or the run was aborted: no new attempt (nor browser); the stage fails with that cause
+        if (stopped()) {
+          wlog.warn('shot not retried: the render stops', { shot: id, attempt });
+          return;
+        }
       }
     }
   };

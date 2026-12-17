@@ -182,6 +182,12 @@ cycles engine changelogs.
   re-run alone, the step came out as "timeout-under-load" (blocked) and did not name the error. Test "an error of the
   file next to a timed-out test is listed and fails: it is not timeout-under-load" in `tests/verify.test.ts`, on a
   report shaped like real vitest 5.1.2 output (failed on the old code).
+- Render stage: a shot whose attempt fails after another shot has failed for good, or after the run was aborted, is
+  no longer tried again. The retry loop in `renderStage` never asked whether the render stops (`runShotWorkers`
+  checked it only before a worker took its next shot), so such a shot opened a new browser and rendered again, up to
+  its third attempt, before the stage could fail. `runShotWorkers` now gives `renderOne` its `stopped` check; the
+  shot starts no further attempt and the stage fails with the failure or the abort reason that stopped it. Tests in
+  `tests/render-retry.test.ts`, with fakes for the browser and the shot render (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

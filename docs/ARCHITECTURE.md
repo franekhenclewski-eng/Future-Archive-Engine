@@ -304,7 +304,8 @@ Approval is always a separate, human step.
   longer holds the run lock. An entry without `runner` (from before run locks) is never marked.
 - `runner.ts`:
   - stages, with per-stage status in `output/<id>/state.json`;
-  - N parallel render workers (longest shot first), up to 3 attempts per shot with a fresh browser;
+  - N parallel render workers (longest shot first), up to 3 attempts per shot with a fresh browser (no further
+    attempt once another shot has failed for good or the run was aborted);
   - audio, captions and compose retried once;
   - a run log per run, plus `output/<id>/timing.json`;
   - one run per project at a time: a run holds the run lock `output/<id>/.run.lock` (`src/pipeline/dir-lock.ts`)

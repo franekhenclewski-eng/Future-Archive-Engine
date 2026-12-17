@@ -113,6 +113,12 @@ first failure (or an abort), waits for every render in progress to settle and fo
 then throws: the one error, or an `AggregateError` naming every failed shot. `tests/render-workers.test.ts` covers it; its
 failure-order test fails against the old loop (the stage settled while a shot was still in flight).
 
+A shot already in flight still retried after the stop: the retry loop in `renderStage` never asked whether the render
+stops, so an attempt that failed after another shot's failure, or after an abort, was tried again in a new browser
+(automated review of pull request 7). `runShotWorkers` now gives `renderOne` its `stopped` check, and a shot starts no
+further attempt once it is true; the stage fails with the failure or the abort that stopped it.
+`tests/render-retry.test.ts` covers it, with fakes for the browser and the shot render.
+
 ## Reasons
 
 - Stage and command modules give each later package its own files, so parallel packages do not edit the same function.

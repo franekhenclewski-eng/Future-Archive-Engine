@@ -32,7 +32,8 @@ What re-renders:
 - Cached files are verified before reuse (frame count, size, sha256). Corrupt or truncated files are re-rendered.
 
 Retries:
-- A shot gets 3 attempts with a fresh browser.
+- A shot gets 3 attempts with a fresh browser, and no further attempt once another shot has failed for good or the
+  run was aborted (the stage then fails with that failure or the abort reason).
 - Audio, captions and compose get 2 attempts (transient ffmpeg failures).
 - Validation and approval failures are never retried.
 
