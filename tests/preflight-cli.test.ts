@@ -68,7 +68,14 @@ describe('fae preflight', () => {
     expect(report.checks.find((c: { id: string }) => c.id === 'output.writable').severity).toBe('info');
     // it reads only: the output probe removed its file and the directories it made for it
     expect(fs.readdirSync(ROOT)).toEqual([]);
-  }, 30_000);
+    // a blocking report on any machine (a narration provider no tier allows): exit 1, every error and its remedy
+    const blocked = fae('preflight', 'testbed-hybrid-control', '--quality', 'draft', '--stop-after', 'preflight', '--narration', 'elevenlabs');
+    expect(blocked.status, blocked.stderr).toBe(1);
+    expect(blocked.stdout).toContain('ERROR policy.script: narration provider "elevenlabs" is not allowed for draft runs');
+    expect(blocked.stdout).toContain('remedy: use a narration provider the series allows');
+    expect(blocked.stdout).toMatch(/BLOCKED: the run would stop in its preflight stage/);
+    expect(fs.readdirSync(ROOT)).toEqual([]);
+  }, 60_000);
 
   it('takes the options of the run it checks, and refuses what that run would refuse', () => {
     const opts = (...argv: string[]) => preflightOptions(parseArgs(['preflight', 'x', ...argv]), 'x');

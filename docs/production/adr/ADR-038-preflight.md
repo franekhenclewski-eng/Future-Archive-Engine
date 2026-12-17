@@ -52,8 +52,8 @@ changes no film's output.
   | `spec.id` | the id is a project id (the spec schema's rule) and the spec's own | a path id, or another spec's id |
   | `spec.valid` | `validateSpec`, minus the format and protection issues | a validation error |
   | `spec.format` | the validator's format rules and `fpsLevelOk` (H.264 level 4.2) | a format error |
-  | `policy.script` | `decideRun` | the quality refuses an unapproved script (warn when it labels the run) |
-  | `policy.options` | the frames and audio guards, `--shot` and `--stop-after` | an option the run refuses; `--shot` without a stop point (warn: a `--stop-after` stage the runner does not stop at) |
+  | `policy.script` | `decideRun`, and again as if the script were approved | the quality refuses an unapproved script, and (a second finding) the narration provider it refuses even once the script is approved (warn when it labels the run) |
+  | `policy.options` | the frames and audio guards, `--shot` and `--stop-after` | an option the run refuses; `--shot` without a stop point (warn: a `--stop-after` stage the runner does not stop at, other than the last stage) |
   | `engines.compat` | the configured engine set | a version mismatch |
   | `tools.ffmpeg` | `encoderInfo()`; version against the pin in `docs/DEPENDENCIES.md` | no ffmpeg or ffprobe (warn: another version) |
   | `tools.ffmpeg.caps` | `ffmpegCapabilities()` against `ffmpegNeeds()`, only the stages reached | a needed encoder, filter or muxer is missing |
@@ -68,9 +68,9 @@ changes no film's output.
   | `audio.asr` | the Whisper model for QC | never (warn only when it is not cached and downloads are off) |
   | `audio.fonts` | the fonts and their licence files (from `runtime`) | no font, or a font without its licence |
   | `output.writable` | write, fsync, rename and remove a probe file in the output directory | the directory takes no file |
-  | `disk.space` | `diskPlan` against `freeBytes` | measured and benchmarked figures alone exceed the free space |
+  | `disk.space` | `diskPlan` against `freeBytes` (from `render`) | measured and benchmarked figures alone exceed the free space |
   | `memory.worker` | available memory for one worker of the tier plus 1 024 MB | never (warn: one worker) |
-  | `protection.archive` | `PROTECTED_PRODUCTIONS` | never (warn; info for a scratch copy) |
+  | `protection.archive` | `PROTECTED_PRODUCTIONS` | never (warn; info for a scratch copy outside any git checkout) |
   | `protection.optins` | the validator's protected-production refusals | an opt-in a protected production refuses |
 
   The checks the brief lists but nothing can resolve are reported as such, not as passed: textures ("n/a
@@ -181,7 +181,17 @@ about 0.2 s; `fae preflight` takes about 1.3 s more than `fae validate`, most of
   cannot be loaded, or is missing with downloads off. Its remedies offer `--narration flite` only where the quality
   allows flite, and `--audio none` only once that option is available.
 - **`audio.fonts`** is scoped to the runtime stage (the runtime bundle draws in-scene text with the fonts).
-- **`protection.archive`** is info for a scratch copy (`FAE_PROJECTS_DIR`), whose tracked files cannot be touched.
+- **`protection.archive`** is info for a scratch copy (`FAE_PROJECTS_DIR`) outside any git checkout, whose tracked files
+  cannot be touched. `FAE_PROJECTS_DIR` alone proves nothing: `FAE_PROJECTS_DIR=projects`, or a link to that tree, is the
+  tracked tree itself, and a directory inside a git checkout may hold tracked files, so those keep the warning.
+- **`policy.script`** asks the policy twice: as the run stands, and as if the script were approved. The policy gives one
+  reason at a time, so at final quality an unapproved script would otherwise hide a narration provider it refuses
+  (`--narration flite`, or a spec that uses it) until the script was approved.
+- **`disk.space`** is scoped like the other checks: a run that stops before the render writes nothing but its report,
+  so its free space is `info` "not needed". The plan's rule for an error had two clauses that disagree where the bounds
+  push the need past the free space while the measured and benchmarked files still fit ("error when free < need
+  without the margin" and "a shortfall that exists only because of bound items is warn"); the second is the one kept,
+  since it is the rule's stated purpose (a pessimistic bound never blocks a run that would succeed).
 - **`protection.optins`** takes the validator's own refusals, so the list of opt-ins a protected production refuses has
   one source.
 - **ffmpeg needs** add `atempo`, `rubberband` for a voice pitch, `mjpeg` and `image2` (the QC stills) to the plan's list.

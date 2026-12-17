@@ -349,6 +349,12 @@ describe('narration', () => {
     expect(fonts).not.toHaveBeenCalled();
     expect(r.disk.items).toEqual([]);
     expect(r.plan.backends).toEqual({});
+    // a run that stops before the render writes nothing: a small disk is no warning (it once warned for the reserve)
+    const freeBytes = vi.fn(() => 1);
+    const dry = await run(loadArchive001(), { quality: 'draft', stopAfter: 'preflight' }, { freeBytes });
+    expect(one(dry, 'disk.space')).toEqual({ id: 'disk.space', area: 'disk', severity: 'info', detail: 'not needed: the run stops after preflight' });
+    expect(freeBytes).not.toHaveBeenCalled();
+    expect(one(await run(loadArchive001(), renderS01, { freeBytes }), 'disk.space').severity).not.toBe('info');
     expect(STOP_POINTS).toEqual(['validate', 'preflight', 'render']);
     expect(lastStage({})).toBe('film-approval');
     expect(lastStage({ stopAfter: 'render' })).toBe('render');
@@ -658,6 +664,23 @@ describe('spec, policy and protection', () => {
     expect(one(r, 'policy.script').remedy).toContain(`approve ${ARCHIVE} script`);
   });
 
+  it('final: an unapproved script does not hide a narration provider the policy refuses (both are errors)', async () => {
+    // the policy names one reason at a time; preflight once reported only the approval, and the provider refusal came
+    // after the script was approved
+    const both = await run(loadArchive001(), { quality: 'final', narration: 'flite' }, { scriptApproved: () => false });
+    const found = find(both, 'policy.script');
+    expect(found.map((c) => c.severity)).toEqual(['error', 'error']);
+    expect(found[0].detail).toContain('approve the script');
+    expect(found[0].remedy).toContain(`approve ${ARCHIVE} script`);
+    expect(found[1].detail).toContain('narration provider "flite" is not allowed for final quality');
+    expect(found[1].remedy).toContain('config/series.json');
+    // approved: the provider refusal alone; a draft: the provider refusal once, the missing approval a label
+    expect(find(await run(loadArchive001(), { quality: 'final', narration: 'flite' }), 'policy.script').map((c) => c.severity)).toEqual(['error']);
+    const draftRefused = find(await run(loadArchive001(), { quality: 'draft', narration: 'elevenlabs' }, { scriptApproved: () => false }), 'policy.script');
+    expect(draftRefused).toHaveLength(1);
+    expect(draftRefused[0].detail).toContain('is not allowed for draft runs');
+  });
+
   it('options the pipeline cannot honour are errors; options it ignores are warnings', async () => {
     expect(one(await run(loadArchive001(), { ...draft, frames: 'png' }), 'policy.options')).toMatchObject({ severity: 'error', detail: '--frames is not available yet' });
     // --shot without the stop after render: the run would render, then fail
@@ -677,6 +700,8 @@ describe('spec, policy and protection', () => {
     expect(one(unknown, 'policy.options').detail).toMatch(/^--shot S99: not a shot of this film \(S01, S02, .*\): nothing is rendered for it$/);
     expect(unknown.plan.shots).toEqual(['S01']);
     expect(one(await run(loadArchive001(), renderS01), 'policy.options')).toMatchObject({ severity: 'info', detail: 'frames none, audio mix, shots S01' });
+    // the last stage is where every run ends: `--stop-after film-approval` is honoured, no warning
+    expect(one(await run(loadArchive001(), { ...draft, stopAfter: 'film-approval' }), 'policy.options')).toMatchObject({ severity: 'info' });
   });
 
   it('the stop points are the stages after which the runner stops a run (src/pipeline/runner.ts)', () => {
@@ -707,6 +732,29 @@ describe('spec, policy and protection', () => {
     const r = await run(loadArchive001(), draft, {}, { FAE_PROJECTS_DIR: '/scratch/projects', FAE_OUTPUT_DIR: '/scratch/output' });
     expect(one(r, 'protection.archive')).toMatchObject({ severity: 'info' });
     expect(one(r, 'protection.archive').detail).toContain('a scratch copy (FAE_PROJECTS_DIR)');
+  });
+
+  it('FAE_PROJECTS_DIR inside a git checkout is no scratch copy: the warning stays', async () => {
+    // once any FAE_PROJECTS_DIR counted as a scratch copy, so `FAE_PROJECTS_DIR=projects` (the tracked tree itself)
+    // turned the warning into "its tracked files are not touched" while a run rewrote them
+    for (const dir of [path.join(REPO, 'projects'), 'projects']) {
+      const r = await run(loadArchive001(), draft, {}, { FAE_PROJECTS_DIR: dir, FAE_OUTPUT_DIR: '/scratch/output' });
+      expect(one(r, 'protection.archive').severity, dir).toBe('warn');
+      expect(one(r, 'protection.archive').detail, dir).toContain('FAE_PROJECTS_DIR is inside a git checkout');
+    }
+    // a link to the tracked tree is the tracked tree
+    const dir = tmp('fae-scratch-link-');
+    try {
+      fs.symlinkSync(path.join(REPO, 'projects'), path.join(dir, 'projects'));
+      const r = await run(loadArchive001(), draft, {}, { FAE_PROJECTS_DIR: path.join(dir, 'projects'), FAE_OUTPUT_DIR: '/scratch/output' });
+      expect(one(r, 'protection.archive').severity).toBe('warn');
+      // a copy of its own, outside any checkout, is a scratch copy
+      fs.mkdirSync(path.join(dir, 'copy', ARCHIVE), { recursive: true });
+      const copy = await run(loadArchive001(), draft, {}, { FAE_PROJECTS_DIR: path.join(dir, 'copy'), FAE_OUTPUT_DIR: '/scratch/output' });
+      expect(one(copy, 'protection.archive').severity).toBe('info');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

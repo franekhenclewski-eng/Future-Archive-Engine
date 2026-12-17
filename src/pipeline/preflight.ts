@@ -146,6 +146,30 @@ export function projectIdProblem(id: string | undefined): string | null {
   return `"${id}" is not a project id (lower-case letters and digits in words joined by single hyphens, as the spec's id)`;
 }
 
+/**
+ * The git checkout `dir` lies in (the nearest directory at or above it with a `.git` entry, a directory or a worktree's
+ * file), following links; undefined outside any checkout. A protected production's directory inside a checkout may be
+ * the tracked one (`FAE_PROJECTS_DIR=projects`, or a link to it), so it is no scratch copy.
+ */
+export function gitCheckoutOf(dir: string): string | undefined {
+  let d = path.resolve(dir);
+  try {
+    d = fs.realpathSync(d);
+  } catch {
+    // not made yet: its nearest existing directory decides below
+  }
+  for (;;) {
+    if (fs.existsSync(path.join(d, '.git'))) return d;
+    const up = path.dirname(d);
+    if (up === d) return undefined;
+    try {
+      d = fs.realpathSync(up);
+    } catch {
+      d = up;
+    }
+  }
+}
+
 /** Whether the delivery encode's H.264 level holds this frame size at this rate (macroblocks a frame and a second). */
 export function fpsLevelOk(width: number, height: number, fps: number): boolean {
   const mbs = frameMacroblocks(width, height);
@@ -634,19 +658,29 @@ export async function preflight(
   await guard('policy.script', 'policy', () => {
     if (!scoped('policy.script', 'policy', 'script-approval')) return;
     const approved = opts.scriptApproved ?? (idOk ? probes.scriptApproved(projectId, spec) : false);
-    const d = decideRun({ quality, scriptApproved: approved, specProvider: spec.voice.provider, override: opts.narration, narration: narrationPolicy() });
-    if (!d.allowed)
+    const decide = (scriptApproved: boolean) => decideRun({ quality, scriptApproved, specProvider: spec.voice.provider, override: opts.narration, narration: narrationPolicy() });
+    const d = decide(approved);
+    // the policy gives one reason at a time: what it says once the script is approved (the narration provider) is
+    // reported too, so approving the script does not merely reveal the next refusal
+    const onceApproved = approved ? d : decide(true);
+    if (!d.allowed && d.reason !== onceApproved.reason)
       add({
         id: 'policy.script',
         area: 'policy',
         severity: 'error',
         detail: d.reason!,
-        remedy:
-          !approved && quality === 'final'
-            ? `read the project’s script.md (written by npm run fae -- validate ${projectId}), then npm run fae -- approve ${projectId} script`
-            : 'use a narration provider the series allows at this quality (config/series.json narration)',
+        remedy: `read the project’s script.md (written by npm run fae -- validate ${projectId}), then npm run fae -- approve ${projectId} script`,
       });
-    else if (d.warnings.length) add({ id: 'policy.script', area: 'policy', severity: 'warn', detail: d.warnings.join('; ') });
+    if (!onceApproved.allowed)
+      add({
+        id: 'policy.script',
+        area: 'policy',
+        severity: 'error',
+        detail: onceApproved.reason!,
+        remedy: 'use a narration provider the series allows at this quality (config/series.json narration)',
+      });
+    if (!d.allowed) return;
+    if (d.warnings.length) add({ id: 'policy.script', area: 'policy', severity: 'warn', detail: d.warnings.join('; ') });
     else add({ id: 'policy.script', area: 'policy', severity: 'info', detail: `script approved; narration "${d.provider}" allowed at ${quality}` });
   });
   await guard('policy.options', 'policy', () => {
@@ -668,7 +702,8 @@ export async function preflight(
         '--shot renders only some shots; it must stop after the render stage (the run would fail there)',
         `npm run fae -- render ${projectId} --shot ${opts.only.join(',')} (it stops after the render stage)`,
       );
-    if (opts.stopAfter && !STOP_POINTS.includes(opts.stopAfter))
+    // the last stage is where every run ends anyway
+    if (opts.stopAfter && !STOP_POINTS.includes(opts.stopAfter) && opts.stopAfter !== STAGES[STAGES.length - 1])
       notice(`--stop-after ${opts.stopAfter} is not honoured: a run ends early only after ${STOP_POINTS.join(', ')}; this one goes on to ${last}`);
     const unknown = (opts.only ?? []).filter((id) => !spec.shots.some((s) => s.id === id));
     if (unknown.length) notice(`--shot ${unknown.join(', ')}: not a shot of this film (${spec.shots.map((s) => s.id).join(', ')}): nothing is rendered for it`);
@@ -980,6 +1015,8 @@ export async function preflight(
   let plan: DiskPlan = emptyDiskPlan(cfg.frames.reserveMB);
   let free: number | null = null;
   await guard('disk.space', 'disk', () => {
+    // a run that stops before the render writes nothing but its report: free space is not its concern
+    if (!scoped('disk.space', 'disk', 'render')) return;
     plan = diskPlan(spec, quality, {
       frames,
       retain: cfg.frames.retain,
@@ -1023,20 +1060,26 @@ export async function preflight(
   // ------------------------------------------------------------------ protection
   const isProtected = (PROTECTED_PRODUCTIONS as readonly string[]).includes(spec.id);
   await guard('protection.archive', 'protection', () => {
-    if (!isProtected) add({ id: 'protection.archive', area: 'protection', severity: 'info', detail: 'not a protected production' });
-    else if (scratchProjectsDir(env))
+    if (!isProtected) {
+      add({ id: 'protection.archive', area: 'protection', severity: 'info', detail: 'not a protected production' });
+      return;
+    }
+    const scratch = scratchProjectsDir(env);
+    // FAE_PROJECTS_DIR alone proves nothing: `projects` (the tracked tree itself) or a link to it is no copy
+    const inCheckout = scratch !== undefined && gitCheckoutOf(path.join(scratch, spec.id)) !== undefined;
+    if (scratch && !inCheckout)
       add({
         id: 'protection.archive',
         area: 'protection',
         severity: 'info',
-        detail: `${spec.id} is a protected production, here a scratch copy (FAE_PROJECTS_DIR): its tracked files are not touched`,
+        detail: `${spec.id} is a protected production, here a scratch copy (FAE_PROJECTS_DIR) outside any git checkout: its tracked files are not touched`,
       });
     else
       add({
         id: 'protection.archive',
         area: 'protection',
         severity: 'warn',
-        detail: `${spec.id} is a protected production (ARCHIVE 001–003): a run rewrites its tracked production.json and script.md; work on it in a scratch copy (FAE_PROJECTS_DIR + FAE_OUTPUT_DIR) unless the owner asked for this run`,
+        detail: `${spec.id} is a protected production (ARCHIVE 001–003): ${inCheckout ? 'FAE_PROJECTS_DIR is inside a git checkout, so its files may be the tracked ones; ' : ''}a run rewrites its tracked production.json and script.md; work on it in a scratch copy outside the checkout (FAE_PROJECTS_DIR + FAE_OUTPUT_DIR) unless the owner asked for this run`,
       });
   });
   await guard('protection.optins', 'protection', () => {
