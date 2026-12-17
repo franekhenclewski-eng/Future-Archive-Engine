@@ -109,6 +109,7 @@ export declare function testStepStatus(
   rerun?: { exitCode: number | null; audit: VitestAudit | null } | null,
 ): { status: 'pass' | 'fail' | 'blocked'; reason: string };
 export declare function gatedSkips(skipped: TestRef[], changedFiles: string[]): { gate: string; enable: string; touched: string[]; tests: TestRef[] }[];
+export declare function skipAudit(skipped: TestRef[], changedFiles: string[] | null, tier: string): { status: 'pass' | 'blocked'; reason: string };
 
 export declare function nodeSatisfies(version: string, range: string): boolean | null;
 export declare function githubRepo(url: string | null | undefined): string | null;
