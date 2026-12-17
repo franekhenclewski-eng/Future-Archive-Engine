@@ -115,10 +115,10 @@ export async function renderStage(ctx: RunContext): Promise<string[]> {
   renderStats.limitedBy = plan.limitedBy;
   // longest shots first for better load balancing
   pending.sort((a, b) => timeline.shots.find((s) => s.id === b)!.renderFrames - timeline.shots.find((s) => s.id === a)!.renderFrames);
-  log.info('rendering shots', { pending, workers, quality: opts.quality, totalFrames: pending.reduce((n, id) => n + timeline.shots.find((s) => s.id === id)!.renderFrames, 0) });
+  const totalFrames = pending.reduce((n, id) => n + timeline.shots.find((s) => s.id === id)!.renderFrames, 0);
+  log.info('rendering shots', { pending, workers, quality: opts.quality, totalFrames });
   const t0 = Date.now();
   let framesDone = 0;
-  const totalFrames = pending.reduce((n, id) => n + timeline.shots.find((s) => s.id === id)!.renderFrames, 0);
   const sessions: Array<RuntimeSession | null> = [];
   const logs: Logger[] = [];
   const renderOne = async (id: string, w: number) => {
