@@ -9,6 +9,7 @@
  * Framing samples for QC come from the Three.js runtime: camera and character positions are the same by
  * construction (one scene contract), so the geometry check is backend-independent.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
@@ -16,14 +17,34 @@ import type { TimelineShot } from '../../core/timeline.js';
 import type { Logger } from '../../core/logger.js';
 import { loadRenderConfig } from '../../core/config.js';
 import { outputTail } from '../../core/paths.js';
-import { ffmpeg } from '../../lib/media/ffmpeg.js';
-import { INTERMEDIATE_ARGS } from '../../lib/media/encoding.js';
+import { encodeShotFromFrames, partialFile } from '../../lib/media/encode-frames.js';
+import {
+  closeFrames,
+  describeKeyDiff,
+  describeSequence,
+  FRAME_ATTEMPTS,
+  FrameFailedError,
+  frameKey,
+  frameName,
+  frameRangeRefusal,
+  FrameRangeError,
+  forgetFrames,
+  glbContentHash,
+  inspectFrames,
+  prepareFrames,
+  readManifest,
+  recordFailedFrame,
+  recordFrameFile,
+  samePicture,
+  validateSequence,
+  type ForgottenFrame,
+  type FrameSetSpec,
+} from '../../lib/media/frames.js';
 import type { RenderShotResult, RuntimeSession } from '../render/host/index.js';
 import type { QualityProfile } from '../render/index.js';
 import { buildSceneContract } from './contract.js';
 import { PY_DIR, runBlender, type BlenderInstall } from './blender.js';
 import { profileFor, renderSize, type RunQuality } from './profiles.js';
-import { frameKey, prepareFrames, recordFrame } from './resume.js';
 import { cyclesAdapterFacts } from './fingerprint.js';
 import { encodeGraded } from './grade-stage.js';
 
@@ -50,10 +71,41 @@ export interface CyclesShotResult extends RenderShotResult {
   backend: 'cycles';
   profile: string;
   report: CyclesReport;
-  /** frames kept from an interrupted earlier attempt with the same inputs (resume.ts) */
+  /** frames kept from an earlier attempt with the same inputs, not rendered by this one (frames.ts) */
   resumedFrames: number;
+  /** the kept frames the intermediate was encoded from (ShotState.frameSet) */
+  frameSet: { key: string; manifestSha256: string | null; count: number; reused: number; rendered: number };
+  /** a selected-frame re-render: frames whose new PNG differs from the record they replaced (determinism canary) */
+  nondeterministic: number[];
 }
 
+const sha16 = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex').slice(0, 16);
+
+/** What a line of render_contract.py's output reports. */
+export type BlenderLine = { kind: 'frame'; frame: number; ms?: number } | { kind: 'built' } | { kind: 'warn' } | null;
+
+/**
+ * Read one line of render_contract.py's output: a finished frame (`FAE_FRAME 12 3.41s`), the end of the scene build
+ * (`FAE_BUILD 8.2s device=CPU 540x960`), a warning or error, or nothing of interest. The builder's own
+ * `FAE_BUILD_CACHE …` lines are printed during the build, so they do not end it.
+ */
+export function blenderLine(line: string): BlenderLine {
+  const m = /^FAE_FRAME (\d+)(?: ([\d.]+)s)?/.exec(line);
+  if (m) return { kind: 'frame', frame: Number(m[1]), ...(m[2] ? { ms: Math.round(Number(m[2]) * 1000) } : {}) };
+  if (/^FAE_BUILD [\d.]+s\b/.test(line)) return { kind: 'built' };
+  if (/^(FAE_WARN|Traceback|Error)/.test(line)) return { kind: 'warn' };
+  return null;
+}
+
+/**
+ * Render one shot in Blender. Its frames are kept (frames/ under `workDir`, frames.ts): frames of an earlier attempt with
+ * the same key are reused and Blender renders only the missing ones; a changed input discards them all and the log says
+ * which recorded input changed. The intermediate is encoded from the validated frames (encode-frames.ts, or the graded
+ * encode of a spec look), checked by `verify` before it replaces `outFile`.
+ *
+ * `signal` is checked before the scene is built, before Blender starts and after it ends. Blender itself is not
+ * interrupted (runBlender takes no signal; it stops Blender when this process exits).
+ */
 export async function renderShotCycles(opts: {
   session: RuntimeSession;
   spec: ProductionSpec;
@@ -68,75 +120,178 @@ export async function renderShotCycles(opts: {
   workDir: string;
   log: Logger;
   onFrame?: (frame: number, total: number) => void;
+  /** the run: recorded per frame and naming the partial encode (letters, digits, `-`); default a time-based id */
+  runId?: string;
+  signal?: AbortSignal;
+  /** a selected-frame re-render of frames first…last (from 0) of the shot's current, complete frame set */
+  frameRange?: { first: number; last: number };
+  /** checks the encoded partial file before it replaces `outFile`; throws to refuse it */
+  verify?: (partial: string) => Promise<void> | void;
 }): Promise<CyclesShotResult> {
   const { session, spec, shot, timing, quality, log } = opts;
+  const runId = opts.runId ?? new Date().toISOString().replace(/[:.]/g, '-');
+  opts.signal?.throwIfAborted();
   const t0 = Date.now();
   const profile = profileFor(loadRenderConfig(), opts.runQuality);
   const built = await buildSceneContract({ session, spec, shot, timing, threeQuality: quality, profile, device: opts.device, dir: opts.workDir });
   const size = renderSize(spec.format.width, spec.format.height, profile.spec);
   log.info('scene contract written', { shot: shot.id, profile: profile.name, device: opts.device, render: `${size.width}x${size.height}`, setBytes: fs.statSync(built.setFile).size });
 
-  // frames of an interrupted attempt with exactly these inputs are kept (resume.ts); anything else starts clean
+  // frames of an earlier attempt with exactly these inputs are kept (frames.ts); anything else starts clean
   const framesDir = path.join(opts.workDir, 'frames');
   const total = timing.renderFrames;
-  const key = frameKey([built.file, built.setFile], cyclesAdapterFacts(opts.blender.version));
-  const prep = prepareFrames(framesDir, key, total, size.width, size.height);
+  const adapter = cyclesAdapterFacts(opts.blender.version);
+  const key = frameKey([built.file, built.setFile], adapter);
+  const set: FrameSetSpec = {
+    key,
+    // readable inputs of the key, for the log when it changes (the key itself is unchanged: scene.json + set.glb + adapter)
+    facts: {
+      ...adapter,
+      scene: sha16(fs.readFileSync(built.file)),
+      set: glbContentHash(fs.readFileSync(built.setFile)).slice(0, 16),
+      profile: profile.name,
+      device: opts.device,
+      renderSize: `${size.width}x${size.height}`,
+      renderFrames: String(total),
+    },
+    backend: 'cycles',
+    shot: shot.id,
+    quality: opts.runQuality,
+    width: size.width,
+    height: size.height,
+    fps: spec.format.fps,
+    total,
+    // render_contract.py writes 8-bit RGB PNGs
+    channels: 'rgb',
+    runId,
+  };
+  let todo: number[];
+  let previous: Map<number, ForgottenFrame> | undefined;
+  if (opts.frameRange) {
+    const refusal = frameRangeRefusal(inspectFrames(framesDir, set), shot.id, opts.frameRange);
+    if (refusal) throw new FrameRangeError(refusal);
+    prepareFrames(framesDir, set);
+    todo = Array.from({ length: opts.frameRange.last - opts.frameRange.first + 1 }, (_, i) => opts.frameRange!.first + i);
+    previous = forgetFrames(framesDir, todo, key);
+    log.info('cycles: re-rendering selected frames', { shot: shot.id, frames: `${opts.frameRange.first}-${opts.frameRange.last}` });
+  } else {
+    const prep = prepareFrames(framesDir, set);
+    if (prep.stale && prep.keyDiff) log.warn('cycles frames discarded: the render inputs changed', { shot: shot.id, discarded: prep.discarded.length, changes: describeKeyDiff(prep.keyDiff) });
+    if (prep.failed.length) log.info('cycles frames that failed before', { shot: shot.id, frames: prep.failed });
+    todo = prep.missing;
+    if (prep.reused.length) log.info('cycles resume', { shot: shot.id, reused: prep.reused.length, toRender: todo.length, discarded: prep.discarded.length });
+  }
   const reportFile = path.join(opts.workDir, 'report.json');
   const reportKeyFile = reportFile + '.key';
   const reportReusable = fs.existsSync(reportFile) && fs.existsSync(reportKeyFile) && fs.readFileSync(reportKeyFile, 'utf8') === key;
-  let todo = prep.missing;
   if (!todo.length && !reportReusable) {
     // every frame is there but not the report of that render: render the last frame again for it
     todo = [total - 1];
-    fs.rmSync(path.join(framesDir, `f${String(total - 1).padStart(4, '0')}.png`), { force: true });
+    forgetFrames(framesDir, todo, key);
   }
-  if (prep.reused.length) log.info('cycles resume', { shot: shot.id, reused: prep.reused.length, toRender: todo.length, discarded: prep.discarded.length });
   const tr = Date.now();
   if (todo.length) {
+    opts.signal?.throwIfAborted();
     fs.rmSync(reportFile, { force: true });
     fs.rmSync(reportKeyFile, { force: true });
-    const frameArg = prep.reused.length ? [todo.join(',')] : [];
-    const run = await runBlender(opts.blender.path, path.join(PY_DIR, 'render_contract.py'), [built.file, framesDir, reportFile, ...frameArg], {
-      onLine: (line) => {
-        const m = /^FAE_FRAME (\d+)/.exec(line);
-        if (m) {
-          if (!recordFrame(framesDir, Number(m[1]))) log.warn('cycles frame not recorded', { shot: shot.id, frame: Number(m[1]) });
-          opts.onFrame?.(Number(m[1]), total);
-        } else if (/^(FAE_WARN|Traceback|Error)/.test(line)) log.warn('blender', { shot: shot.id, line: line.slice(0, 300) });
-      },
-    });
-    if (run.code !== 0 || !fs.existsSync(reportFile)) throw new Error(`blender failed for ${shot.id} (exit ${run.code}): ${outputTail(run.lines.slice(-12).join(' | '), 1500, ' | ')}`);
-    fs.writeFileSync(reportKeyFile, key);
+    const frameArg = todo.length < total ? [todo.join(',')] : [];
+    const seen = new Set<number>();
+    let sceneBuilt = false;
+    let recordError: unknown;
+    let failure: unknown;
+    try {
+      const run = await runBlender(opts.blender.path, path.join(PY_DIR, 'render_contract.py'), [built.file, framesDir, reportFile, ...frameArg], {
+        onLine: (line) => {
+          const l = blenderLine(line);
+          if (l?.kind === 'frame') {
+            const f = l.frame;
+            seen.add(f);
+            try {
+              // recorded under the key this render was prepared for (a folder re-prepared by another writer is refused)
+              if (!recordFrameFile(framesDir, f, key, runId, l.ms)) log.warn('cycles frame not recorded', { shot: shot.id, frame: f });
+            } catch (e) {
+              recordError ??= e;
+            }
+            opts.onFrame?.(f, total);
+          } else if (l?.kind === 'built') sceneBuilt = true;
+          else if (l?.kind === 'warn') log.warn('blender', { shot: shot.id, line: line.slice(0, 300) });
+        },
+      });
+      if (recordError) throw recordError;
+      if (run.code !== 0 || !fs.existsSync(reportFile)) {
+        const msg = `blender failed for ${shot.id} (exit ${run.code}): ${outputTail(run.lines.slice(-12).join(' | '), 1500, ' | ')}`;
+        // the frame Blender was drawing when it failed (none when the scene build failed)
+        const inFlight = sceneBuilt ? todo.find((f) => !seen.has(f)) : undefined;
+        if (inFlight !== undefined) {
+          const failed = recordFailedFrame(framesDir, inFlight, key, msg);
+          log.warn('cycles frame failed', { shot: shot.id, frame: frameName(inFlight).slice(0, -4), attempts: failed.attempts });
+          if (failed.attempts >= FRAME_ATTEMPTS) throw new FrameFailedError(shot.id, inFlight, failed.attempts, failed.error);
+        }
+        throw new Error(msg);
+      }
+      fs.writeFileSync(reportKeyFile, key);
+    } catch (e) {
+      failure = e;
+    }
+    // the records reach the disk however Blender ended; a failing flush never hides Blender's own error
+    try {
+      closeFrames(framesDir);
+    } catch (e) {
+      if (failure === undefined) failure = e;
+      else log.error('cycles: the frame manifest could not be written after a failed render', { shot: shot.id, error: e instanceof Error ? e.message : String(e) });
+    }
+    if (failure !== undefined) throw failure;
+    opts.signal?.throwIfAborted();
   }
   const report = JSON.parse(fs.readFileSync(reportFile, 'utf8')) as CyclesReport;
   for (const w of report.warnings) log.warn('cycles adapter', { shot: shot.id, warning: w });
-  const pngs = fs.readdirSync(framesDir).filter((f) => f.endsWith('.png'));
-  if (pngs.length !== total) throw new Error(`blender wrote ${pngs.length} frames for ${shot.id}, expected ${total}`);
-  const unrecorded = prepareFrames(framesDir, key, total, size.width, size.height).missing;
-  if (unrecorded.length) throw new Error(`cycles frames ${unrecorded.join(', ')} of ${shot.id} are not complete PNGs`);
+  const nondeterministic: number[] = [];
+  if (previous?.size) {
+    // pictures, not files: Blender writes the render date and times into each PNG, so the files always differ
+    const now = readManifest(framesDir)?.frames ?? {};
+    for (const [f, old] of previous) {
+      const rec = now[frameName(f)];
+      let png: Buffer;
+      try {
+        png = fs.readFileSync(path.join(framesDir, frameName(f)));
+      } catch {
+        continue; // not rendered: validateSequence reports it
+      }
+      if (rec && !samePicture(old, png)) {
+        nondeterministic.push(f);
+        log.warn(`nondeterministic frame ${shot.id}/${frameName(f).slice(0, -4)}`, { shot: shot.id, frame: f, recorded: old.sha256, rendered: rec.sha256 });
+      }
+    }
+  }
+  const v = validateSequence(framesDir, set);
+  if (!v.ok) throw new Error(`cycles frames of ${shot.id} cannot be encoded: ${describeSequence(v)}`);
 
   fs.mkdirSync(path.dirname(opts.outFile), { recursive: true });
-  const tmp = opts.outFile + '.partial.mp4';
   const lookGrade = built.contract.look?.grade;
   if (lookGrade) {
     // a spec look: the shared post stage grades the display-referred frames like the Three.js shader does
-    const g = await encodeGraded({ framesDir, width: size.width, height: size.height, fps: spec.format.fps, grade: lookGrade, outFile: tmp, scale: quality });
-    log.info('cycles look grade', { shot: shot.id, frames: g.frames, msPerFrame: Math.round(g.gradeMs / Math.max(1, g.frames)) });
+    const tmp = partialFile(opts.outFile, runId);
+    try {
+      const g = await encodeGraded({ framesDir, width: size.width, height: size.height, fps: spec.format.fps, grade: lookGrade, outFile: tmp, scale: quality });
+      log.info('cycles look grade', { shot: shot.id, frames: g.frames, msPerFrame: Math.round(g.gradeMs / Math.max(1, g.frames)) });
+      await opts.verify?.(tmp);
+      fs.renameSync(tmp, opts.outFile);
+    } catch (e) {
+      fs.rmSync(tmp, { force: true });
+      throw e;
+    }
   } else
-    await ffmpeg([
-      '-framerate',
-      String(spec.format.fps),
-      '-i',
-      path.join(framesDir, 'f%04d.png'),
-      '-vf',
-      `scale=${quality.width}:${quality.height}:flags=lanczos`,
-      ...INTERMEDIATE_ARGS,
-      '-r',
-      String(spec.format.fps),
-      '-an',
-      tmp,
-    ]);
-  fs.renameSync(tmp, opts.outFile);
+    await encodeShotFromFrames({
+      dir: framesDir,
+      fps: spec.format.fps,
+      count: total,
+      scale: { width: quality.width, height: quality.height },
+      outFile: opts.outFile,
+      runId,
+      verify: opts.verify,
+      // the encoder arguments Cycles always used: the same intermediate bytes as before frames were shared (ADR-037)
+      lookahead: 'as-given',
+    });
 
   // framing samples from the same scene contract (the runtime still holds the shot buildSceneContract loaded)
   const framing = [];
@@ -154,7 +309,9 @@ export async function renderShotCycles(opts: {
     frames: total,
     seconds,
     msPerFrame: (Date.now() - tr) / Math.max(1, todo.length),
-    resumedFrames: prep.reused.length,
+    resumedFrames: total - todo.length,
+    frameSet: { key, manifestSha256: v.manifestSha256, count: total, reused: total - todo.length, rendered: todo.length },
+    nondeterministic,
     diagnostics: { ok: true, controls: [], unknownTracks: [], drawCalls: 0, triangles: 0, lights: built.contract.samples[0]?.lights.length ?? 0, errors: [] },
     framing,
   };
