@@ -115,9 +115,16 @@ failure-order test fails against the old loop (the stage settled while a shot wa
 
 A shot already in flight still retried after the stop: the retry loop in `renderStage` never asked whether the render
 stops, so an attempt that failed after another shot's failure, or after an abort, was tried again in a new browser
-(automated review of pull request 7). `runShotWorkers` now gives `renderOne` its `stopped` check, and a shot starts no
-further attempt once it is true; the stage fails with the failure or the abort that stopped it.
-`tests/render-retry.test.ts` covers it, with fakes for the browser and the shot render.
+(automated review of pull request 7). An attempt that had not begun its work when the stop came did not ask either: one
+whose browser was still opening rendered, and a Cycles render waiting for the Blender slot (a retry, or a shot's first
+attempt) ran Blender once the slot freed. `runShotWorkers` now gives `renderOne` its `stopped` check, and `renderOne`
+reads it where an attempt's work begins: after a failed attempt (no new attempt, so no new browser), once the attempt's
+browser is open, and, through the Blender slot it gives `renderOneShot`, once a Cycles render holds the slot. So no
+shot or retry starts its work (opens a browser, renders, runs Blender) once the render stops. An attempt stopped before
+its work began ends with a `RenderStoppedError`, which `renderOneShot` passes through: `renderOne` logs
+`shot not started: the render stops` and does not fail the shot, and the stage fails with the failure or the abort
+that stopped it. An attempt already rendering when the stop comes still finishes, because nothing reads the signal per
+frame yet. `tests/render-retry.test.ts` covers it, with fakes for the browser and the shot render.
 
 ## Reasons
 

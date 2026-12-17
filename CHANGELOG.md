@@ -182,11 +182,16 @@ cycles engine changelogs.
   re-run alone, the step came out as "timeout-under-load" (blocked) and did not name the error. Test "an error of the
   file next to a timed-out test is listed and fails: it is not timeout-under-load" in `tests/verify.test.ts`, on a
   report shaped like real vitest 5.1.2 output (failed on the old code).
-- Render stage: a shot whose attempt fails after another shot has failed for good, or after the run was aborted, is
-  no longer tried again. The retry loop in `renderStage` never asked whether the render stops (`runShotWorkers`
-  checked it only before a worker took its next shot), so such a shot opened a new browser and rendered again, up to
-  its third attempt, before the stage could fail. `runShotWorkers` now gives `renderOne` its `stopped` check; the
-  shot starts no further attempt and the stage fails with the failure or the abort reason that stopped it. Tests in
+- Render stage: once the render stops (another shot has failed for good, or the run was aborted), no shot or retry
+  starts its work: it opens no browser, renders nothing and runs no Blender. The retry loop in `renderStage` never
+  asked whether the render stops (`runShotWorkers` checked it only before a worker took its next shot), so a shot whose
+  attempt failed after the stop opened a new browser and rendered again, up to its third attempt, before the stage
+  could fail. An attempt whose browser was still opening at the stop rendered, and a Cycles render waiting for the
+  Blender slot (a retry, or a shot's first attempt) ran Blender once the slot freed. `runShotWorkers` now gives
+  `renderOne` its `stopped` check, read after a failed attempt, once the attempt's browser is open, and once a Cycles
+  render holds the Blender slot. An attempt that starts nothing logs `shot not started: the render stops` and does not
+  fail its shot; the stage fails with the failure or the abort reason that stopped it. An attempt already rendering
+  when the stop comes still finishes, because nothing reads the signal per frame yet. Tests in
   `tests/render-retry.test.ts`, with fakes for the browser and the shot render (failed on the old code).
 - Render progress: the `overall` frame count and the ETA in the render log count each frame of a shot once. A retry
   renders the frames of its failed attempt again, and they were counted again, so `overall` went past the total
