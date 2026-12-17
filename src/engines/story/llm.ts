@@ -50,6 +50,7 @@ export function localModel(url: string, model = 'local'): StoryModel {
     async complete(system, user) {
       const res = await fetch(endpoint, {
         method: 'POST',
+        redirect: 'manual',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           model,
@@ -62,6 +63,7 @@ export function localModel(url: string, model = 'local'): StoryModel {
         }),
         signal: AbortSignal.timeout(60_000),
       });
+      if (res.status >= 300 && res.status < 400) throw new Error(`local LLM refused redirect ${res.status}`);
       if (!res.ok) throw new Error(`local LLM ${res.status}`);
       const j = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
       const text = j.choices?.[0]?.message?.content?.trim();

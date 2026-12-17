@@ -9,20 +9,21 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseProductionSpec, type ProductionSpec } from '../core/schema.js';
-import { paths, projectDir } from '../core/paths.js';
+import type { ProductionSpec } from '../core/schema.js';
+import { paths } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { renderStills } from '../engines/render/host/index.js';
-import { ffmpeg } from '../lib/media/ffmpeg.js';
+import { escapeDrawtextText, ffmpeg } from '../lib/media/ffmpeg.js';
 import { STRUCTURES, WORLDS, composeStory as composeFilm } from '../engines/story/index.js';
+import { loadSpec } from '../pipeline/production.js';
 
 const args = process.argv.slice(2);
 let spec: ProductionSpec;
 let name: string;
 let q: QualityName;
 if (args[0] === '--project') {
-  spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(args[1]), 'project.json'), 'utf8')));
+  spec = loadSpec(args[1]);
   name = args[1];
   q = (args[2] ?? 'draft') as QualityName;
 } else {
@@ -50,7 +51,7 @@ const graph =
   files
     .map(
       (_, i) =>
-        `[${i}]scale=${W}:${H},drawtext=fontfile=${path.join(paths.fonts, 'JetBrainsMono-Bold.ttf')}:text='${spec.shots[i].id} ${spec.shots[i].story?.intent ?? spec.shots[i].beat}':x=8:y=8:fontsize=16:fontcolor=white:box=1:boxcolor=black@0.5[s${i}]`,
+        `[${i}]scale=${W}:${H},drawtext=fontfile=${path.join(paths.fonts, 'JetBrainsMono-Bold.ttf')}:text='${escapeDrawtextText(`${spec.shots[i].id} ${spec.shots[i].story?.intent ?? spec.shots[i].beat}`)}':x=8:y=8:fontsize=16:fontcolor=white:box=1:boxcolor=black@0.5[s${i}]`,
     )
     .join(';') +
   ';' +

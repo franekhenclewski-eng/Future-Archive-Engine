@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { hashJson, scriptHash } from '../src/pipeline/production.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { hashJson, loadRecord, loadSpec, scriptHash } from '../src/pipeline/production.js';
 import { shotFile, shotKey } from '../src/pipeline/runner.js';
 import { clone, loadArchive001 } from './helpers.js';
+import { projectDir } from '../src/core/paths.js';
+import { escapeDrawtextText } from '../src/lib/media/ffmpeg.js';
 
 describe('production hashing & render cache keys', () => {
   const spec = loadArchive001();
@@ -22,6 +26,29 @@ describe('production hashing & render cache keys', () => {
     s.shots[4].camera.lens += 2;
     const changed = spec.shots.filter((sh) => shotKey(spec, sh.id, 'rt', 'final') !== shotKey(s, sh.id, 'rt', 'final')).map((sh) => sh.id);
     expect(changed).toEqual(['S05']);
+  });
+
+  it('rejects project ids and embedded project identities that do not match the requested directory', () => {
+    expect(() => projectDir('../archive-001-the-last-signal')).toThrow(/Invalid project id/);
+    const id = 'security-test-project';
+    const dir = projectDir(id);
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+      fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ ...spec, id: 'archive-001-the-last-signal' }));
+      expect(() => loadSpec(id)).toThrow(/mismatched|spec for/);
+      fs.writeFileSync(path.join(dir, 'production.json'), JSON.stringify({ project: 'archive-001-the-last-signal', approvals: {}, history: [] }));
+      expect(() => loadRecord(id)).toThrow(/mismatched project field/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('escapes drawtext labels so project text cannot close the FFmpeg filter value', () => {
+    const escaped = escapeDrawtextText("text':file=/etc/passwd\nnext");
+    expect(escaped).not.toContain("' : ");
+    expect(escaped).toContain("\\'");
+    expect(escaped).toContain('\\:');
+    expect(escaped).not.toContain('\n');
   });
 
   it('changing a transition re-renders the outgoing shot (its handle changes) only', () => {

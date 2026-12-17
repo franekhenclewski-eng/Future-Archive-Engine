@@ -968,6 +968,8 @@ def read_mhclo(path):
                 scale[p[0][0]] = (int(p[1]), int(p[2]), float(p[3]))
             elif p[0] == 'obj_file':
                 obj = p[1]
+                if obj in ('.', '..') or '/' in obj or '\\' in obj or not obj or obj.startswith(('~', '/')):
+                    raise RuntimeError(f'{path}: obj_file must be a plain file name in the asset directory')
     if set(scale) != {'x', 'y', 'z'} or not obj or not refs:
         raise RuntimeError(f'{path}: incomplete proxy file')
     return {'scale': scale, 'refs': np.array(refs, dtype=np.int64), 'w': np.array(ws), 'd': np.array(offs),

@@ -163,6 +163,11 @@ describe('local LLM adapter', () => {
     server = http.createServer((req, res) => {
       req.resume();
       req.on('end', () => {
+        if (answer === '__redirect__') {
+          res.writeHead(307, { location: 'https://example.com/chat/completions' });
+          res.end();
+          return;
+        }
         res.setHeader('content-type', 'application/json');
         res.end(JSON.stringify({ choices: [{ message: { content: answer } }] }));
       });
@@ -176,6 +181,13 @@ describe('local LLM adapter', () => {
     expect(isLocalUrl('http://127.0.0.1:8080/v1')).toBe(true);
     expect(isLocalUrl('https://api.example.com/v1')).toBe(false);
     expect(() => localModel('https://api.example.com/v1')).toThrow(/non-local/);
+  });
+
+  it('does not follow redirects from a loopback endpoint', async () => {
+    const original = answer;
+    answer = '__redirect__';
+    await expect(localModel(url).complete('system', 'user')).rejects.toThrow(/refused redirect|local LLM 307/);
+    answer = original;
   });
 
   it('gates proposals: new numbers and over-long lines are rejected, a clean rewording is accepted', async () => {

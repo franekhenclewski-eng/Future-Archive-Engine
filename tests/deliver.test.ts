@@ -14,7 +14,7 @@ import { buildTimeline, type Timeline } from '../src/core/timeline.js';
 import { composeFilm } from '../src/engines/editing/compose.js';
 import { makePreviews, summarize, writeReport } from '../src/engines/qc/report.js';
 import { ffmpeg } from '../src/lib/media/ffmpeg.js';
-import { audioReport, deliver, limitationsOf, verifyDelivery } from '../src/pipeline/deliver.js';
+import { audioReport, deliver, deliveryDirectoryName, limitationsOf, verifyDelivery } from '../src/pipeline/deliver.js';
 import { fileSha256, loadSpec, type FilmStates, type HistoryEntry } from '../src/pipeline/production.js';
 
 const entry = (over: Partial<HistoryEntry> = {}): HistoryEntry => ({
@@ -37,6 +37,13 @@ const states = (over: Partial<FilmStates> = {}): FilmStates => ({
 });
 
 describe('delivery', () => {
+  it('rejects traversal components in delivery quality and runId', () => {
+    expect(deliveryDirectoryName('final', '2026-12-15T19-54-40-347Z')).toBe('final-2026-12-15T19-54-40-347Z');
+    expect(() => deliveryDirectoryName('../final', 'r1')).toThrow(/invalid delivery quality/);
+    expect(() => deliveryDirectoryName('final', '../../project.json')).toThrow(/invalid delivery runId/);
+    expect(() => deliveryDirectoryName('final', '..')).toThrow(/invalid delivery runId/);
+  });
+
   it('a final, approved, clean film has no limitations', () => {
     expect(limitationsOf(entry(), [{ id: 'loudness', title: '', status: 'pass', detail: '' }], states(), true)).toEqual([]);
   });

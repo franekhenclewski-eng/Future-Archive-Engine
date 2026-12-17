@@ -55,6 +55,7 @@ export const paths = {
  * repository's trees, so a run meant for the copy cannot write a tracked record.
  */
 export function projectDir(id: string) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id)) throw new Error(`Invalid project id "${id}"`);
   const scratch = scratchProjectsDir();
   if (scratch) return path.join(scratch, id);
   const film = path.join(paths.projects, id);
