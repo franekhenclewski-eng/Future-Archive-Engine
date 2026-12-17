@@ -1,8 +1,17 @@
-/** QC report: JSON + Markdown, plus visual previews (contact sheet, thumbnail, waveform). */
+/**
+ * QC report: JSON + Markdown, plus visual previews (contact sheet, thumbnail, waveform).
+ *
+ * Every file here is replaced, never rewritten in place: the report through a temporary file and a rename, the previews
+ * rendered into a temporary directory beside them and renamed over the old ones. A copy of an earlier report that shares
+ * its inode (a hard link in a delivery package or a registered version) therefore keeps its bytes when the next run
+ * writes its QC.
+ */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ProductionSpec } from '../../core/schema.js';
 import type { Timeline } from '../../core/timeline.js';
+import { TEMP_SUFFIX, writeFileAtomic } from '../../core/atomic-write.js';
 import { ffmpeg } from '../../lib/media/ffmpeg.js';
 import { type CheckResult, overallStatus, productionBlockers } from './checks.js';
 
@@ -26,6 +35,8 @@ export interface RunContext {
   scriptApproved: boolean;
   narrationProvider: string;
   narrationOverride: boolean;
+  /** set for a film without a soundtrack (`--audio none`): such a film is never ready for review (its audio checks block) */
+  audio?: { present: boolean; reason?: string };
 }
 
 /** Readiness blockers that come from how the run was made, not from measuring the file. */
@@ -37,25 +48,54 @@ export function contextBlockers(c: RunContext): string[] {
   return b;
 }
 
-export async function makePreviews(finalFile: string, timeline: Timeline, dir: string) {
+/**
+ * The contact sheet, the thumbnail and (with a soundtrack) the waveform of the film, in `dir`. Each is rendered into a
+ * temporary directory beside them, with the same ffmpeg arguments as ever, and renamed over the old file. A film without
+ * audio (`audio: false`) has no waveform: an earlier one is removed, so no stale picture of another soundtrack stays.
+ */
+export async function makePreviews(finalFile: string, timeline: Timeline, dir: string, opts: { audio?: boolean } = {}) {
   fs.mkdirSync(dir, { recursive: true });
-  const frames = timeline.shots.map((s) => s.startFrame + Math.floor(s.frames / 2));
-  const cols = Math.min(6, frames.length);
-  const rows = Math.ceil(frames.length / cols);
-  const select = frames.map((f) => `eq(n\\,${f})`).join('+');
+  const audio = opts.audio ?? true;
+  const tmp = path.join(dir, `.previews.${process.pid}-${crypto.randomBytes(4).toString('hex')}${TEMP_SUFFIX}`);
+  fs.mkdirSync(tmp);
+  try {
+    const frames = timeline.shots.map((s) => s.startFrame + Math.floor(s.frames / 2));
+    const cols = Math.min(6, frames.length);
+    const rows = Math.ceil(frames.length / cols);
+    const select = frames.map((f) => `eq(n\\,${f})`).join('+');
+    await ffmpeg([
+      '-i',
+      finalFile,
+      '-vf',
+      `select='${select}',scale=270:480,tile=${cols}x${rows}:padding=6:margin=6:color=0x111111`,
+      '-frames:v',
+      '1',
+      '-q:v',
+      '3',
+      '-update',
+      '1',
+      path.join(tmp, 'contact-sheet.jpg'),
+    ]);
+    const thumbFrame = timeline.shots[Math.min(5, timeline.shots.length - 1)].startFrame + 30;
+    await ffmpeg(['-i', finalFile, '-vf', `select='eq(n\\,${thumbFrame})'`, '-frames:v', '1', '-q:v', '2', '-update', '1', path.join(tmp, 'thumbnail.jpg')]);
+    if (audio)
+      await ffmpeg(['-i', finalFile, '-filter_complex', 'aformat=channel_layouts=mono,showwavespic=s=1600x240:colors=0x9dffb0', '-frames:v', '1', '-update', '1', path.join(tmp, 'waveform.png')]);
+    // every preview rendered: only now replace the old ones (a failed render leaves the earlier set whole)
+    for (const name of ['contact-sheet.jpg', 'thumbnail.jpg', ...(audio ? ['waveform.png'] : [])]) fs.renameSync(path.join(tmp, name), path.join(dir, name));
+    if (!audio) fs.rmSync(path.join(dir, 'waveform.png'), { force: true });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
   const contactSheet = path.join(dir, 'contact-sheet.jpg');
-  await ffmpeg(['-i', finalFile, '-vf', `select='${select}',scale=270:480,tile=${cols}x${rows}:padding=6:margin=6:color=0x111111`, '-frames:v', '1', '-q:v', '3', '-update', '1', contactSheet]);
   const thumbnail = path.join(dir, 'thumbnail.jpg');
-  const thumbFrame = timeline.shots[Math.min(5, timeline.shots.length - 1)].startFrame + 30;
-  await ffmpeg(['-i', finalFile, '-vf', `select='eq(n\\,${thumbFrame})'`, '-frames:v', '1', '-q:v', '2', '-update', '1', thumbnail]);
   const waveform = path.join(dir, 'waveform.png');
-  await ffmpeg(['-i', finalFile, '-filter_complex', 'aformat=channel_layouts=mono,showwavespic=s=1600x240:colors=0x9dffb0', '-frames:v', '1', '-update', '1', waveform]);
-  return { contactSheet, thumbnail, waveform };
+  return audio ? { contactSheet, thumbnail, waveform } : { contactSheet, thumbnail };
 }
 
+/** Write report.json and report.md in `dir`, each atomically (a temporary file renamed over the old one). */
 export function writeReport(report: QcReport, dir: string) {
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 2));
+  writeFileAtomic(path.join(dir, 'report.json'), JSON.stringify(report, null, 2));
   const icon = { pass: 'PASS', warn: 'WARN', fail: 'FAIL' } as const;
   const md = [
     `# QC report — ${report.title}`,
@@ -67,6 +107,7 @@ export function writeReport(report: QcReport, dir: string) {
       ? [
           `- Quality: ${report.context.quality}${report.context.scriptApproved ? '' : ' — **UNAPPROVED SCRIPT (draft run)**'}`,
           `- Narration: ${report.context.narrationProvider}${report.context.narrationOverride ? ' (explicit override)' : ''}`,
+          ...(report.context.audio?.present === false ? [`- Audio: **none** — ${report.context.audio.reason ?? 'no soundtrack'} (a film without sound is never ready for review)`] : []),
         ]
       : []),
     `- **Technical QC: ${icon[report.status]}**`,
@@ -81,7 +122,7 @@ export function writeReport(report: QcReport, dir: string) {
     report.previews.contactSheet ? `![contact sheet](${path.basename(report.previews.contactSheet)})` : '',
     '',
   ].join('\n');
-  fs.writeFileSync(path.join(dir, 'report.md'), md);
+  writeFileAtomic(path.join(dir, 'report.md'), md);
 }
 
 export function summarize(spec: ProductionSpec, file: string, checks: CheckResult[], previews: QcReport['previews'], context?: RunContext): QcReport {

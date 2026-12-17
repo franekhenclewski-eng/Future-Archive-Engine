@@ -6,6 +6,10 @@
  *
  * The graph is generated from the timeline, so the film length always equals
  * the sum of shot durations (see src/core/timeline.ts).
+ *
+ * The soundtrack is an AudioSource: the mix (the default, and every film made before it), or none, only when the
+ * operator asked for a film without sound (`--audio none`): then no audio input, map, filter or encoder is given and
+ * the film is encoded with `-an` (docs/production/adr/ADR-039-encode-validate-audio.md).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +17,16 @@ import type { Timeline } from '../../core/timeline.js';
 import type { Logger } from '../../core/logger.js';
 import { paths } from '../../core/paths.js';
 import { ffmpeg } from '../../lib/media/ffmpeg.js';
-import { DELIVERY_AUDIO_ARGS, DELIVERY_VIDEO_ARGS, REVIEW_VIDEO_ARGS, deliveryColorFilter, type DeliveryColor } from '../../lib/media/encoding.js';
+import { ENCODE_PRESETS, deliveryColorFilter, filmPresetId, type DeliveryColor } from '../../lib/media/encoding.js';
+
+/** The soundtrack of a film: the mixed soundtrack (48 kHz stereo WAV), or none, with the reason the operator gave. */
+export type AudioSource = { kind: 'mix'; file: string; sampleRate: 48000; channels: 2 } | { kind: 'none'; reason: string };
+
+/** The mix in `file` (what the audio engine writes: 48 kHz, stereo). */
+export const mixSource = (file: string): AudioSource => ({ kind: 'mix', file, sampleRate: 48000, channels: 2 });
+
+/** The comment tag of every film. */
+export const FILM_COMMENT = 'comment=Produced with Future Archive Engine';
 
 const XFADE: Record<string, string> = { dissolve: 'fade', 'dip-to-black': 'fadeblack', 'dip-to-white': 'fadewhite' };
 
@@ -53,10 +66,13 @@ export function buildVideoGraph(timeline: Timeline, size: { width: number; heigh
   return { graph: parts.join(';\n'), out: 'vout' };
 }
 
-export async function composeFilm(opts: {
+export interface ComposeOptions {
   timeline: Timeline;
   shotFiles: string[];
-  audioFile: string;
+  /** the soundtrack: the mix, or none (`--audio none`) */
+  audio?: AudioSource;
+  /** the mix as a file: the same as `audio: mixSource(file)` (the form every caller used before AudioSource) */
+  audioFile?: string;
   subtitlesFile?: string;
   outFile: string;
   size: { width: number; height: number };
@@ -65,42 +81,75 @@ export async function composeFilm(opts: {
   /** delivery colour pipeline (encoding.ts DELIVERY_COLORS); legacy when absent */
   color?: DeliveryColor;
   log: Logger;
-}): Promise<{ file: string; seconds: number; ffmpegLog: string }> {
-  const { timeline, shotFiles, audioFile, outFile, log } = opts;
+}
+
+/** The soundtrack the options give: `audio`, or the mix of `audioFile`; exactly one of the two. */
+export function audioSourceOf(o: Pick<ComposeOptions, 'audio' | 'audioFile'>): AudioSource {
+  if (o.audio && o.audioFile !== undefined) throw new Error('composeFilm: give audio or audioFile, not both');
+  if (o.audio) return o.audio;
+  if (o.audioFile !== undefined) return mixSource(o.audioFile);
+  throw new Error('composeFilm: no soundtrack given (audio: { kind: "none", reason } makes a film without one)');
+}
+
+/** What composeFilm encodes with: the presets, and the encoder arguments (no input, graph or output file in them). */
+export interface FilmEncoding {
+  video: 'delivery-h264@1.0.0' | 'review-h264@1.0.0';
+  audio: 'audio-aac@1.0.0' | null;
+  encoderArgs: string[];
+}
+
+/**
+ * The ffmpeg arguments of a composition (after `-hide_banner -nostdin -y`), and its encoding. Pure: a film with the mix
+ * gets exactly the arguments every earlier film got; a film without audio gets no audio input, map, filter or encoder
+ * and `-an` in their place.
+ */
+export function composeArgs(o: Pick<ComposeOptions, 'timeline' | 'shotFiles' | 'encode'> & { audio: AudioSource; graphFile: string; graphOut: string; partialFile: string }): {
+  args: string[];
+  encoding: FilmEncoding;
+} {
+  const { timeline, shotFiles, audio } = o;
+  const video = filmPresetId(o.encode === 'review' ? 'review' : 'delivery');
+  const mix = audio.kind === 'mix';
+  const encoderArgs = [
+    ...(mix ? ['-af', `atrim=0:${timeline.duration.toFixed(6)},asetpts=PTS-STARTPTS`] : []),
+    ...ENCODE_PRESETS[video].args,
+    '-r',
+    String(timeline.fps),
+    ...(mix ? ENCODE_PRESETS['audio-aac@1.0.0'].args : ['-an']),
+    '-t',
+    timeline.duration.toFixed(6),
+    '-metadata',
+    FILM_COMMENT,
+  ];
+  const args = [
+    ...shotFiles.flatMap((f) => ['-i', f]),
+    ...(mix ? ['-i', audio.file] : []),
+    '-filter_complex_script',
+    o.graphFile,
+    '-map',
+    `[${o.graphOut}]`,
+    ...(mix ? ['-map', `${shotFiles.length}:a`] : []),
+    ...encoderArgs,
+    o.partialFile,
+  ];
+  return { args, encoding: { video, audio: mix ? 'audio-aac@1.0.0' : null, encoderArgs } };
+}
+
+export async function composeFilm(opts: ComposeOptions): Promise<{ file: string; seconds: number; ffmpegLog: string; encoding: FilmEncoding }> {
+  const { timeline, shotFiles, outFile, log } = opts;
+  const audio = audioSourceOf(opts);
   if (shotFiles.length !== timeline.shots.length) throw new Error('shot file count does not match timeline');
-  for (const f of [...shotFiles, audioFile]) if (!fs.existsSync(f)) throw new Error(`missing input ${f}`);
+  for (const f of [...shotFiles, ...(audio.kind === 'mix' ? [audio.file] : [])]) if (!fs.existsSync(f)) throw new Error(`missing input ${f}`);
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   const { graph, out } = buildVideoGraph(timeline, opts.size, opts.subtitlesFile, opts.color);
   const graphFile = outFile.replace(/\.mp4$/, '.filtergraph.txt');
   fs.writeFileSync(graphFile, graph);
-  const inputs = shotFiles.flatMap((f) => ['-i', f]);
-  const ai = shotFiles.length;
   const t0 = Date.now();
   const tmp = outFile.replace(/\.mp4$/, '.partial.mp4');
-  const r = await ffmpeg([
-    ...inputs,
-    '-i',
-    audioFile,
-    '-filter_complex_script',
-    graphFile,
-    '-map',
-    `[${out}]`,
-    '-map',
-    `${ai}:a`,
-    '-af',
-    `atrim=0:${timeline.duration.toFixed(6)},asetpts=PTS-STARTPTS`,
-    ...(opts.encode === 'review' ? REVIEW_VIDEO_ARGS : DELIVERY_VIDEO_ARGS),
-    '-r',
-    String(timeline.fps),
-    ...DELIVERY_AUDIO_ARGS,
-    '-t',
-    timeline.duration.toFixed(6),
-    '-metadata',
-    'comment=Produced with Future Archive Engine',
-    tmp,
-  ]);
+  const { args, encoding } = composeArgs({ timeline, shotFiles, encode: opts.encode, audio, graphFile, graphOut: out, partialFile: tmp });
+  const r = await ffmpeg(args);
   fs.renameSync(tmp, outFile);
   const seconds = (Date.now() - t0) / 1000;
-  log.info('film composed', { file: outFile, seconds });
-  return { file: outFile, seconds, ffmpegLog: r.stderr };
+  log.info('film composed', { file: outFile, seconds, ...(audio.kind === 'none' ? { audio: `none (${audio.reason})` } : {}) });
+  return { file: outFile, seconds, ffmpegLog: r.stderr, encoding };
 }
