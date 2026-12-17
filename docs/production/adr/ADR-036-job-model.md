@@ -182,8 +182,10 @@ worker count, the log lines and `ShotState`.
     (`tests/scheduler.test.ts`, `tests/render-stage.test.ts`);
   - a frame range counts none of its frames as reused (`tests/jobs.test.ts`);
   - a defect while a job starts is thrown instead of leaving `runJobs` waiting for ever (`tests/scheduler.test.ts`);
-  - the progress log's overall frame count and ETA leave out the frames of failed attempts (`tests/render-stage.test.ts`).
-    The render stage before this change had the same fault, and an automated review reported it there.
+  - the progress log counts each frame of a shot once, so its overall count and ETA neither pass the total (a Three.js
+    retry renders its failed attempt's frames again) nor fall short of it (a Cycles retry keeps the frames its failed
+    attempt recorded and reports only those it renders) (`tests/render-stage.test.ts`). The render stage before this
+    change passed the total the same way, and an automated review reported it there.
 - The same automated review reported that a browser session whose close failed replaced the failed attempt's error and
   skipped its retry. The session pool cannot do that: a session leaves the pool before it is closed, and a close error
   is reported, never thrown (`tests/render-stage.test.ts`, "keeps a failed attempt’s own error …").

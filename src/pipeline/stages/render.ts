@@ -164,6 +164,10 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
 
   const t0 = Date.now();
   let framesDone = 0;
+  // the frames of each shot counted in framesDone: a retry renders a failed attempt's frames again (Three.js), or keeps
+  // the frames its failed attempt recorded and reports only the ones it renders (a Cycles resume); each frame counts
+  // once, so framesDone ends at totalFrames and never passes it
+  const counted = new Map<string, Set<number>>();
   const logs: Logger[] = [];
   const workerLog = (slot: number) => (logs[slot] ??= log.child(`render${slot}`));
   const pool = new SessionPool((slot) => deps.openSession(quality, workerLog(slot)));
@@ -184,8 +188,13 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
       const session = await pool.get(slot);
       // aborted while the browser opened: no render starts on a session that is being closed
       if (x.signal.aborted) throw x.signal.reason instanceof Error ? x.signal.reason : new Error('the render was aborted');
+      const seen = counted.get(id) ?? new Set<number>();
+      counted.set(id, seen);
       const onFrame = (f: number, total: number) => {
-        framesDone++;
+        if (!seen.has(f)) {
+          seen.add(f);
+          framesDone++;
+        }
         x.progress(++done, total);
         if (f % 30 === 29 || f === total - 1) {
           const el = (Date.now() - t0) / 1000;
@@ -207,8 +216,6 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
       saveState(state);
       wlog.info('shot rendered', { shot: id, frames: st.frames, seconds: Math.round(st.seconds), msPerFrame: Math.round(st.msPerFrame) });
     } catch (e) {
-      // the frames of a failed attempt are lost: the run's count (and its ETA) keeps only frames that can still be used
-      framesDone -= done;
       wlog.warn('shot render attempt failed', { shot: id, attempt: x.attempt, error: (e as Error).message.slice(0, 500) });
       await pool.discard(slot);
       throw e;

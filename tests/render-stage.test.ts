@@ -110,9 +110,10 @@ interface FakeSession {
 }
 
 /**
- * The fakes: a shot render that reports every frame and writes a small file; `hold` keeps a shot's render open until the
- * test releases or rejects it (or its signal aborts, as closing the browser ends a real render); `fail` makes an attempt
- * throw after its frames; `slowOpen` keeps each browser opening until the test calls `opened()`.
+ * The fakes: a shot render that reports every frame (or those `frames` gives) and writes a small file; `hold` keeps a
+ * shot's render open until the test releases or rejects it (or its signal aborts, as closing the browser ends a real
+ * render); `fail` makes an attempt throw after its frames; `slowOpen` keeps each browser opening until the test calls
+ * `opened()`.
  */
 function world(
   o: {
@@ -125,6 +126,8 @@ function world(
     slowOpen?: boolean;
     /** closing a browser session fails (after it is marked closed) */
     closeFails?: boolean;
+    /** the frames an attempt reports, in order (default: every frame of the shot) */
+    frames?: (shot: string, attempt: number, total: number) => number[];
   } = {},
 ) {
   const started: string[] = [];
@@ -177,7 +180,7 @@ function world(
               held.set(id, { resolve, reject });
               ctx.signal?.addEventListener('abort', () => reject(new Error('Target page, context or browser has been closed')), { once: true });
             });
-          for (let f = 0; f < total; f++) onFrame(f, total);
+          for (const f of o.frames?.(id, attempt, total) ?? range(0, total)) onFrame(f, total);
         });
         const e = o.fail?.(id, attempt);
         if (e) {
@@ -221,6 +224,12 @@ function world(
     opened: () => opening.splice(0).forEach((r) => r()),
   };
 }
+
+/** The frame indices first … last − 1. */
+const range = (first: number, last: number) => Array.from({ length: last - first }, (_, i) => first + i);
+
+/** The `overall` field of every progress line the workers logged, in order. */
+const overallOf = (log: { records: LogRecord[] }) => log.records.filter((r) => typeof r.data?.overall === 'string').map((r) => r.data!.overall);
 
 /** What the run journal holds: jobs.json, events.jsonl, progress.json. */
 function journalOf(ctx: RunContext) {
@@ -415,19 +424,38 @@ describe('render stage on the job graph', () => {
   });
 
   // Review fix (a finding of an automated review of the render stage before the scheduler, carried over into it): the
-  // progress log's overall frame count kept the frames of failed attempts, so it overshot the run's total (234/162
-  // here) and its ETA went negative.
-  it('counts only the frames of attempts that did not fail in the progress log, so its total and ETA hold', async () => {
+  // progress log counted a frame again each time a retry reported it, so its overall count passed the run's total
+  // (124/162 at the 30th frame of S03's retry here, then up to 202/162) and its ETA went negative. Each frame of a shot
+  // now counts once.
+  it("counts each frame of a shot once in the progress log: a retry that renders a failed attempt's frames again does not pass the total", async () => {
     const { ctx, log } = scratchRun({ workers: 1 });
-    const w = world({ fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error('renderer crashed') : undefined) });
+    // S03's first attempt renders 40 of its 72 frames and fails; its retry renders all 72
+    const w = world({
+      frames: (shot, attempt, total) => (shot === 'S03' && attempt === 1 ? range(0, 40) : range(0, total)),
+      fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error('renderer crashed') : undefined),
+    });
     await renderStage(ctx, w.deps);
     expect(w.started).toEqual(['S03#1', 'S02#1', 'S03#2', 'S01#1']);
+    expect(overallOf(log)).toEqual(['30/162', '70/162', '94/162', '94/162', '114/162', '126/162', '156/162', '162/162']);
     const lines = log.records.filter((r) => typeof r.data?.overall === 'string');
-    expect(Math.max(...lines.map((r) => Number(String(r.data!.overall).split('/')[0])))).toBe(162);
-    expect(lines.at(-1)!.data!.overall).toBe('162/162');
     expect(lines.every((r) => (r.data!.etaSec as number) >= 0)).toBe(true);
     // progress.json counts each attempt from 0 (the scheduler resets a job's progress when an attempt starts)
     expect(journalOf(ctx).progress.frames).toEqual({ total: 162, reused: 0, rendered: 162, todo: 0 });
+  });
+
+  // Review fix: the first fix of the overshoot above dropped a failed attempt's frames from the count, which left it short
+  // of the total (122/162 here) after a Cycles retry: that keeps the frames its failed attempt recorded (cycles/resume.ts)
+  // and reports only the frames it renders.
+  it('counts the frames a retry keeps from its failed attempt (a Cycles resume): the progress log still reaches the total', async () => {
+    const { ctx, log } = scratchRun({ workers: 1 });
+    // S03's retry renders only the 32 frames its failed attempt did not record
+    const w = world({
+      frames: (shot, attempt, total) => (shot === 'S03' ? (attempt === 1 ? range(0, 40) : range(40, total)) : range(0, total)),
+      fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error('blender exited with code 1') : undefined),
+    });
+    await renderStage(ctx, w.deps);
+    expect(w.started).toEqual(['S03#1', 'S02#1', 'S03#2', 'S01#1']);
+    expect(overallOf(log)).toEqual(['30/162', '70/162', '94/162', '114/162', '126/162', '156/162', '162/162']);
   });
 
   // The same review found that a browser session whose close failed after a failed attempt replaced the attempt's error
