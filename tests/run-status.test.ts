@@ -102,6 +102,14 @@ const fakePipeline = (o: { evidence?: boolean; audio?: FakeStage } = {}) => {
   };
 };
 
+/** production.json of the scratch copy, as given */
+const seed = (rec: Partial<ProductionRecord>) => fs.writeFileSync(path.join(projectDir(ID), 'production.json'), JSON.stringify({ project: ID, approvals: {}, history: [], ...rec }));
+/** `fae cancel`'s request for run `runId` */
+const writeRequest = (runId: string, req: { by: string; at: string; reason?: string } = { by: 'tester', at: new Date().toISOString(), reason: 'wrong take' }) => {
+  fs.mkdirSync(path.dirname(cancelRequestFile(ID, runId)), { recursive: true });
+  fs.writeFileSync(cancelRequestFile(ID, runId), JSON.stringify(req));
+};
+
 beforeEach(() => {
   vi.stubEnv('FAE_PROJECTS_DIR', path.join(root, 'projects'));
   vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'output'));
@@ -246,7 +254,6 @@ describe('run status', () => {
   });
 
   it('refuses to run a retired production, and records the resume link on the run it resumes', async () => {
-    const seed = (rec: Partial<ProductionRecord>) => fs.writeFileSync(path.join(projectDir(ID), 'production.json'), JSON.stringify({ project: ID, approvals: {}, history: [], ...rec }));
     seed({ retired: { at: 't', by: 'tester' } });
     await expect(runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() })).rejects.toThrow(CommandNotAllowedError);
     expect(() => assertCommandAllowed('retired', 'produce', ID)).toThrow(`${ID} is retired`);
@@ -261,5 +268,74 @@ describe('run status', () => {
     expect(h[1].transitions![0].reason).toBe(`run started (resumes ${old.runId})`);
     // only an ended, unfinished run can be resumed
     await expect(runPipeline(ID, { quality: 'draft', stopAfter: 'validate', resumeOf: res.runId, log: quiet() })).rejects.toThrow('only an interrupted, failed or cancelled run can be resumed');
+  });
+  // Review fix: the run reported its start (onStart: the queue links its job to the run) before its signal handler was
+  // installed, so a SIGTERM in between ended the process with the run still recorded running.
+  it('records a run ended by SIGTERM while it reports its start', async () => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    const before = process.listenerCount('SIGTERM');
+    let handled = false;
+    const res = await runPipeline(ID, {
+      quality: 'draft',
+      stopAfter: 'validate',
+      log: quiet(),
+      onStart: () => {
+        // only the run's own handler is called (it comes first once installed), never one of the test runner's
+        if (process.listenerCount('SIGTERM') === before) return;
+        handled = true;
+        (process.listeners('SIGTERM')[0] as (s: NodeJS.Signals) => void)('SIGTERM');
+      },
+    });
+    expect(handled).toBe(true);
+    expect(exit).toHaveBeenCalledWith(143);
+    expect(lastEntry()).toMatchObject({ status: 'interrupted', error: 'interrupted by SIGTERM' });
+    // a real process has ended here; this one went on, and its end changed nothing recorded
+    expect(res.status).toBe('interrupted');
+  });
+
+  // Review fix: a cancel request found after the last stage turned a run whose film was registered into a cancelled
+  // run (which `fae resume` would then run again, registering the same film a second time), and a run stopped as asked
+  // into a cancelled one.
+  it('ends a run whose last stage has finished as it finished, even when a cancel request arrives meanwhile', async () => {
+    fakePipeline({ evidence: true });
+    const register = fake.stages.register!;
+    fake.stages.register = async (ctx) => {
+      writeRequest(ctx.runId);
+      return register(ctx);
+    };
+    const res = await runPipeline(ID, { quality: 'draft', log: quiet(), cancelPollMs: 60_000 });
+    expect(res.status).toBe('succeeded');
+    expect(lastEntry()).toMatchObject({ status: 'succeeded', evidence: { qc: 'pass' } });
+    expect(lastEntry().cancel).toBeUndefined();
+
+    fake.stages = { validate: async (ctx) => writeRequest(ctx.runId) };
+    expect((await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet(), cancelPollMs: 60_000 })).status).toBe('stopped');
+    // a request in place before a stage starts stops the run there, recorded cancelled
+    fake.stages = { validate: async (ctx) => writeRequest(ctx.runId) };
+    const cancelled = await runPipeline(ID, { quality: 'draft', log: quiet(), cancelPollMs: 60_000 });
+    expect(cancelled.status).toBe('cancelled');
+    expect(lastEntry()).toMatchObject({ status: 'cancelled', cancel: { by: 'tester', reason: 'wrong take' } });
+    expect(Object.keys(lastEntry().stages)).toEqual(['validate']);
+  });
+
+  // Review fix: when the signal handler could record a cancelled run only in its journal (the record lock stayed held),
+  // the next run applied the journal but lost who cancelled the run and why.
+  it('records an earlier run its journal says was cancelled, with who cancelled it, when the next run starts', async () => {
+    const old: HistoryEntry = {
+      runId: '2026-12-01T00-00-00-000Z',
+      startedAt: '2026-12-01T00:00:00.000Z',
+      status: 'running',
+      transitions: [{ from: null, to: 'running', at: '2026-12-01T00:00:00.000Z', reason: 'run started' }],
+      quality: 'draft',
+      stages: {},
+    };
+    seed({ history: [old] });
+    const at = '2026-12-01T00:05:00.000Z';
+    writeRequest(old.runId, { by: 'tester', at: '2026-12-01T00:04:59.000Z', reason: 'wrong take' });
+    fs.writeFileSync(path.join(outDir(ID).runs, old.runId, 'interrupted.json'), JSON.stringify({ status: 'cancelled', reason: 'cancelled by tester (wrong take): interrupted by SIGTERM', at }));
+    await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() });
+    const h = loadRecord(ID).history[0];
+    expect(h).toMatchObject({ status: 'cancelled', finishedAt: at, cancel: { by: 'tester', at: '2026-12-01T00:04:59.000Z', reason: 'wrong take' } });
+    expect(h.transitions!.at(-1)).toEqual({ from: 'running', to: 'cancelled', at, reason: 'cancelled by tester (wrong take): interrupted by SIGTERM' });
   });
 });

@@ -27,7 +27,7 @@ import { loadRecord, scriptHash, type HistoryEntry, type ProductionRecord, type 
 import type { CatalogueEntry, CatalogueFile, CatalogueStatus } from './catalogue.js';
 import { REQUIRED_EVIDENCE, type EvidenceKey } from './evidence.js';
 import { runDir } from './journal.js';
-import type { FrameRange, RunOptions, StageName } from './run-context.js';
+import { STAGES, type FrameRange, type RunOptions, type StageName } from './run-context.js';
 import { CANCEL_REQUEST_FILE, readCancelRequest, type CancelRequest } from './run-signals.js';
 
 // ------------------------------------------------------------------------------------------------------------ runs
@@ -152,9 +152,11 @@ export function startRunEntry(fields: Omit<HistoryEntry, 'status' | 'transitions
 
 /**
  * Record the transition of an entry the reconciler (markInterruptedRuns) has just ended: running → interrupted (or the
- * status its run journal names), with its error as the reason. The reconciler sets the status itself.
+ * status its run journal names), with its error as the reason. The reconciler sets the status itself. A run its journal
+ * ended cancelled gets `cancel`, the run's cancel request (who cancelled it, when, why), which the journal does not carry.
  */
-export function noteReconciled(entry: HistoryEntry, at = new Date().toISOString()): void {
+export function noteReconciled(entry: HistoryEntry, at = new Date().toISOString(), cancel?: CancelRequest): void {
+  if (entry.status === 'cancelled' && cancel && !entry.cancel) entry.cancel = { ...cancel };
   const last = entry.transitions?.at(-1);
   if (last?.to === entry.status) return;
   entry.transitions = [...(entry.transitions ?? []), { from: 'running', to: entry.status, at: entry.finishedAt ?? at, reason: entry.error ?? 'its process ended without finishing the run' }];
@@ -193,6 +195,16 @@ export interface PhaseOptions {
 
 const specValidates = (spec: ProductionSpec) => !validateSpec(spec).some((i) => i.severity === 'error');
 
+/**
+ * Rule 6 without catalogue versions: the latest film a run made (its `output`) awaits review when that run finished with
+ * it (succeeded or awaiting-approval) and QC did not fail it, as registering it makes a catalogue version in review. A
+ * later run that made no film (a `--stop-after` or `render --shot` run) does not hide it.
+ */
+function filmAwaitsReview(record: ProductionRecord): boolean {
+  const film = [...record.history].reverse().find((h) => h.output);
+  return !!film && film.qc !== 'fail' && (film.status === 'succeeded' || film.status === 'awaiting-approval');
+}
+
 /** The final film of a catalogue version (its sha256 is what `fae approve film` binds). */
 const finalOutput = (v: CatalogueEntry) => v.outputs.find((o) => o.kind === 'final');
 
@@ -205,7 +217,8 @@ const finalOutput = (v: CatalogueEntry) => v.outputs.find((o) => o.kind === 'fin
  *  4. delivered: an approved version has a delivery whose retrieval was verified (automated or confirmed by a person);
  *  5. completed: the film approval binds the sha256 of a catalogue version's film (or, for films approved before the
  *     catalogue, of a recorded run's film);
- *  6. review: the latest catalogue version awaits review (without a catalogue: the latest run awaits approval);
+ *  6. review: the latest catalogue version awaits review (without catalogue versions: the latest film a run made, unless
+ *     QC failed it or its run did not finish with it);
  *  7. ready: the spec validates and its script is approved;
  *  8. draft: otherwise.
  */
@@ -227,7 +240,7 @@ export function productionPhase(
   const film = record.approvals.film?.hash;
   if (film && (versions.some((v) => finalOutput(v)?.sha256 === film) || record.history.some((h) => h.output?.sha256 === film))) return 'completed';
   const newest = versions.length ? versions.reduce((a, b) => (b.version > a.version ? b : a)) : undefined;
-  if (newest ? newest.status === 'review' : latest?.status === 'awaiting-approval') return 'review';
+  if (newest ? newest.status === 'review' : filmAwaitsReview(record)) return 'review';
   if (spec && record.approvals.script?.hash === scriptHash(spec)) {
     const valid = opts.specValid === undefined ? specValidates(spec) : typeof opts.specValid === 'function' ? opts.specValid(spec) : opts.specValid;
     if (valid) return 'ready';
@@ -331,6 +344,8 @@ export function replayRunOptions(rec: RunOptionsRecord): Pick<RunOptions, 'quali
   const frameRange: FrameRange | undefined = range ? { first: Number(range[1]), last: Number(range[2]) } : undefined;
   if (rec.frames && !range && rec.frames !== 'png' && rec.frames !== 'none') throw new Error(`recorded --frames "${rec.frames}" is not png, none or a frame range`);
   if (rec.audio && rec.audio !== 'mix' && rec.audio !== 'none') throw new Error(`recorded --audio "${rec.audio}" is not mix or none`);
+  // a run meets no unknown stage, so a stop stage it does not know would run the whole pipeline instead of stopping
+  if (rec.stopAfter && !(STAGES as readonly string[]).includes(rec.stopAfter)) throw new Error(`recorded --stop-after "${rec.stopAfter}" is not a stage of this pipeline`);
   return {
     quality: rec.quality as QualityName,
     ...(rec.only ? { only: [...rec.only] } : {}),
@@ -383,9 +398,31 @@ export function writeCancelRequest(projectId: string, runId: string, req: Cancel
   return { request: req, written: true };
 }
 
+/** The cancel request of run `runId`, or undefined (none, or a run id that names no journal directory). */
+export function runCancelRequest(projectId: string, runId: string): CancelRequest | undefined {
+  let f: string;
+  try {
+    f = cancelRequestFile(projectId, runId);
+  } catch {
+    return undefined; // not a run id (a hand-edited record): it has no journal, so no request
+  }
+  return readCancelRequest(f);
+}
+
 /** The running entry of the run that holds the lock `holder` (the lock carries no run id; the entry carries its token). */
 export function runOfLock(record: ProductionRecord, holder: DirLockOwner): HistoryEntry | undefined {
   return record.history.find((h) => h.status === 'running' && h.runner?.token === holder.token);
+}
+
+/** The run in progress in production `projectId`: the running entry of the live holder of its run lock (undefined: none). */
+export function runInProgress(projectId: string): HistoryEntry | undefined {
+  const holder = dirLockHolder(outDir(projectId).base);
+  if (!holder || dirLockOwnerEnded(holder, holder)) return undefined;
+  try {
+    return runOfLock(loadRecord(projectId), holder);
+  } catch {
+    return undefined;
+  }
 }
 
 let ownPidNs: { value: string | undefined } | undefined;

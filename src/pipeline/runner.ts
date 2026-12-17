@@ -29,7 +29,7 @@ import { PermanentError, engineVersion, visualShotKey, withRetries } from './cac
 import { loadState, saveState } from './state.js';
 import { PROGRESS_INTERVAL_MS, openJournal, writeProgress } from './journal.js';
 import { interruptionEnd, onInterruption, readCancelRequest, type CancelRequest } from './run-signals.js';
-import { RESUMABLE_STATUSES, assertCommandAllowed, cancelRequestFile, noteReconciled, runOptionsRecord, startRunEntry, transitionRun } from './lifecycle.js';
+import { RESUMABLE_STATUSES, assertCommandAllowed, cancelRequestFile, noteReconciled, runCancelRequest, runOptionsRecord, startRunEntry, transitionRun } from './lifecycle.js';
 import { REQUIRED_EVIDENCE } from './evidence.js';
 import type { RunContext, RunOptions, RunResult as StagesRunResult, StageName } from './run-context.js';
 import { framingStage, runtimeStage, scriptApprovalStage, validateStage } from './stages/prepare.js';
@@ -162,15 +162,16 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
     },
     opts.resumeOf ? `run started (resumes ${opts.resumeOf})` : 'run started',
   );
-  // runs that ended without recording it (killed, or their container gone) are recorded as interrupted now; a resumed
-  // run is annotated (resumedBy), its status stays as it is
-  let marked: Array<{ runId: string; pid?: number; host?: string }>;
+  // runs that ended without recording it (killed, or their container gone) are recorded as interrupted now (or as their
+  // run-end journal says); a resumed run is annotated (resumedBy), its status stays as it is
+  let marked: Array<{ runId: string; status: RunStatus; pid?: number; host?: string }>;
   try {
     marked = await updateRecords(projectId, (rec) => {
       if (rec.retired) assertCommandAllowed('retired', 'produce', projectId);
       const at = new Date().toISOString();
       const m = markInterruptedRuns(rec, lock);
-      for (const h of m) noteReconciled(h, at);
+      // a run its journal ended cancelled (its signal handler could not write production.json) keeps who cancelled it
+      for (const h of m) noteReconciled(h, at, h.status === 'cancelled' ? runCancelRequest(projectId, h.runId) : undefined);
       if (opts.resumeOf) {
         const old = rec.history.find((h) => h.runId === opts.resumeOf);
         if (!old) throw new PermanentError(`${projectId}: no run ${opts.resumeOf} to resume`);
@@ -178,18 +179,13 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
         old.resumedBy = runId;
       }
       rec.history.push(structuredClone(entry));
-      return m.map((h) => ({ runId: h.runId, pid: h.runner?.pid, host: h.runner?.host }));
+      return m.map((h) => ({ runId: h.runId, status: h.status, pid: h.runner?.pid, host: h.runner?.host }));
     });
   } catch (e) {
     await log.close();
     throw e;
   }
-  for (const h of marked) log.warn('an earlier run ended without finishing — recorded as interrupted', h);
-  try {
-    await opts.onStart?.(runId);
-  } catch (e) {
-    log.warn('could not report the start of the run', { error: (e as Error).message });
-  }
+  for (const h of marked) log.warn(`an earlier run ended without finishing — recorded as ${h.status}`, h);
   const putEntry = (rec: { history: HistoryEntry[] }) => {
     rec.history = rec.history.filter((h) => h.runId !== runId).concat(entry);
   };
@@ -202,7 +198,11 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
   if (external?.aborted) forward();
   else external?.addEventListener('abort', forward, { once: true });
   const cancelled = (req: CancelRequest) => new RunAbortedError(`cancelled by ${req.by}${req.reason ? ` (${req.reason})` : ''}`, req);
-  /** throws (a RunAbortedError) once the run is aborted or has a cancel request; called before every stage and every end */
+  /**
+   * Throws (a RunAbortedError) once the run is aborted or has a cancel request; called before every stage and every
+   * attempt. Not after the last stage a run makes: a run that has done all it was asked ends as it finished (stopped,
+   * or with its registered film), and a request that comes after that changes nothing.
+   */
   const checkpoint = () => {
     if (!controller.signal.aborted) {
       const req = readCancelRequest(cancelFile);
@@ -290,8 +290,18 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
     }
   });
 
+  // the run is recorded and its signal handler installed: whoever started it hears its id now (the queue links its job
+  // to the run; a job cancelled meanwhile gets the run's cancel request, found at the first check)
+  try {
+    await opts.onStart?.(runId);
+  } catch (e) {
+    log.warn('could not report the start of the run', { error: (e as Error).message });
+  }
+
   /** End the run (in memory; written once, below): the transition, checked; a completion without evidence ends failed. */
   const settle = (status: RunStatus, reason: string, extra: Partial<HistoryEntry> = {}): RunResult['status'] => {
+    // the signal handler has recorded the run's end already (the process exits; only a stubbed exit gets here): it stands
+    if (entry.status !== 'running') return entry.status as RunResult['status'];
     Object.assign(entry, extra);
     const t = transitionRun(entry, status, reason, { required: REQUIRED_EVIDENCE });
     entry.finishedAt = t.at;
@@ -334,10 +344,7 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
   };
   const stopHere = (name: StageName) => opts.stopAfter === name;
   const result = (status: RunResult['status'], more: Partial<RunResult> = {}): RunResult => ({ status, runId, logFile, ...more });
-  const stopped = (after: StageName): RunResult => {
-    checkpoint();
-    return result(settle('stopped', opts.only ? `render --shot ${opts.only.join(',')}: stopped after ${after}` : `--stop-after ${after}`));
-  };
+  const stopped = (after: StageName): RunResult => result(settle('stopped', opts.only ? `render --shot ${opts.only.join(',')}: stopped after ${after}` : `--stop-after ${after}`));
 
   let res: RunResult;
   try {
@@ -403,7 +410,6 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
       writeTiming(projectId, opts.quality, c.renderStats, state.shots[opts.quality] ?? {}, entry);
       // register the film (the record of its file; a draft's own copy)
       const output = await stage('register', () => registerStage(c));
-      checkpoint();
       if (report.status === 'fail') {
         return result(settle('failed', 'quality control failed', { qc: report.status, production: report.production, output, error: 'quality control failed' }), { finalFile, report });
       }

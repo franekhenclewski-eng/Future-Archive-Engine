@@ -3,7 +3,7 @@
  *
  * Deliberately simple: one process drains the queue sequentially (each job is
  * itself parallel across shots). Jobs survive process restarts; a job left
- * "running" by a dead process is re-queued on the next `queue run`, unless its run was cancelled.
+ * "running" by a dead process is re-queued on the next `queue run`, unless its run was cancelled (or has a cancel request).
  *
  * Every change to queue.json (add, claim, complete, cancel) reads, changes and writes it while holding the directory
  * lock of the output directory (dir-lock.ts), so processes that change the queue at the same time never lose each
@@ -17,7 +17,7 @@ import path from 'node:path';
 import { paths } from '../core/paths.js';
 import type { QualityName } from '../engines/render/index.js';
 import { withDirLock } from './dir-lock.js';
-import { transitionQueueJob, type QueueStatus } from './lifecycle.js';
+import { RESUMABLE_STATUSES, runCancelRequest, transitionQueueJob, type CancelRequest, type QueueStatus } from './lifecycle.js';
 import { loadRecord, type HistoryEntry } from './production.js';
 
 export interface QueueJob {
@@ -109,21 +109,29 @@ export interface ClaimOptions {
   skip?: ReadonlySet<string>;
   /** how a job's run reads in production.json (default recordedRun) */
   runOf?: (project: string, runId: string) => Pick<HistoryEntry, 'status' | 'cancel'> | undefined;
+  /** the cancel request of a job's run (default: its file in the run's journal, lifecycle.ts runCancelRequest) */
+  cancelOf?: (project: string, runId: string) => CancelRequest | undefined;
 }
 
 /**
  * Take the next queued job (not one of `skip`). Jobs left running by a runner that has died are recovered first: a job
- * whose run was cancelled (`fae cancel` ended the runner) is cancelled, never queued again; any other is queued again.
+ * whose run was cancelled (`fae cancel` ended the runner), or did not finish and has a cancel request (production.json
+ * still says running: the runner was killed, or its signal handler could write the end only to the run's journal), is
+ * cancelled, never queued again; any other is queued again.
  */
 export function claimNext(opts: ClaimOptions = {}): Promise<QueueJob | undefined> {
   const runOf = opts.runOf ?? recordedRun;
+  const cancelOf = opts.cancelOf ?? runCancelRequest;
   return updateQueue((jobs) => {
     for (const j of jobs) {
       if (j.status !== 'running' || alive(j.pid)) continue;
       const run = j.runId ? runOf(j.project, j.runId) : undefined;
-      if (run?.status === 'cancelled') {
+      const unfinished = !run || run.status === 'running' || RESUMABLE_STATUSES.includes(run.status);
+      const request = j.runId && unfinished && run?.status !== 'cancelled' ? cancelOf(j.project, j.runId) : undefined;
+      if (run?.status === 'cancelled' || request) {
+        const c = run?.cancel ?? request;
         transitionQueueJob(j, 'cancelled');
-        j.cancel ??= { by: run.cancel?.by ?? 'unknown', at: run.cancel?.at ?? new Date().toISOString(), ...(run.cancel?.reason ? { reason: run.cancel.reason } : {}) };
+        j.cancel ??= { by: c?.by ?? 'unknown', at: c?.at ?? new Date().toISOString(), ...(c?.reason ? { reason: c.reason } : {}) };
         j.finishedAt ??= new Date().toISOString();
         j.result = `run ${j.runId} was cancelled`;
       } else transitionQueueJob(j, 'queued');

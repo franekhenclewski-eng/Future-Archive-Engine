@@ -5,7 +5,7 @@ import { readCatalogue, type CatalogueFile } from '../../pipeline/catalogue.js';
 import { dirLockHolder, type DirLockOwner } from '../../pipeline/dir-lock.js';
 import { listDrafts } from '../../pipeline/draft-history.js';
 import { runDir } from '../../pipeline/journal.js';
-import { productionPhase, runOfLock, type ProductionPhase } from '../../pipeline/lifecycle.js';
+import { RESUMABLE_STATUSES, productionPhase, runOfLock, type ProductionPhase } from '../../pipeline/lifecycle.js';
 import { loadRecord, loadSpec, markInterruptedRuns, scriptHash, type ProductionRecord } from '../../pipeline/production.js';
 import type { CliCommand } from '../command.js';
 
@@ -38,7 +38,11 @@ const age = (ms: number) =>
  */
 export function phaseLines(phase: ProductionPhase, record: ProductionRecord, holder: DirLockOwner | undefined, progress: Record<string, unknown> | undefined, now = Date.now()): string[] {
   const lines = [`phase:           ${phase}${record.retired ? ` (by ${record.retired.by}, ${record.retired.at}${record.retired.note ? `: ${record.retired.note}` : ''})` : ''}`];
-  if (phase === 'interrupted' || phase === 'failed' || phase === 'cancelled') lines.push(`  next:          npm run fae -- resume ${record.project} (a new run with the options of the last one)`);
+  // only a run that ended unfinished can be resumed: not a latest run still recorded running (phase interrupted, but
+  // from before runs kept their process, so whether it ended cannot be checked)
+  const latest = record.history.at(-1);
+  if (latest && RESUMABLE_STATUSES.includes(latest.status) && (phase === 'interrupted' || phase === 'failed' || phase === 'cancelled'))
+    lines.push(`  next:          npm run fae -- resume ${record.project} (a new run with the options of the last one)`);
   if (phase !== 'in-production' || !holder) return lines;
   const run = runOfLock(record, holder);
   lines.push(`  run:           ${run ? run.runId : '(not recorded yet)'} — pid ${holder.pid}${holder.role ? ` (${holder.role})` : ''}, since ${holder.since}`);

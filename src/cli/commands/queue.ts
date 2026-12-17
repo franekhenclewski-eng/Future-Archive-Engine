@@ -1,4 +1,5 @@
-import { RESUMABLE_STATUSES, writeCancelRequest } from '../../pipeline/lifecycle.js';
+import { CommandNotAllowedError, RESUMABLE_STATUSES, runInProgress, writeCancelRequest } from '../../pipeline/lifecycle.js';
+import { PermanentError } from '../../pipeline/cache.js';
 import { loadSpec } from '../../pipeline/production.js';
 import { attachRun, cancelJob, claimNext, completeJob, deferJob, enqueue, readQueue, recordedRun, type QueueJob } from '../../pipeline/queue.js';
 import { ProjectBusyError, runPipeline } from '../../pipeline/runner.js';
@@ -43,7 +44,9 @@ export async function drainQueue(args: ParsedArgs): Promise<QueueJob[]> {
         console.log(`project busy (another run holds ${project}): ${id} put back in the queue, attempt not counted`);
         continue;
       }
-      await completeJob(id, 'failed', (e as Error).message);
+      // a refusal that another attempt cannot change (a retired production, a run that cannot be resumed) is not retried
+      const permanent = e instanceof CommandNotAllowedError || e instanceof PermanentError;
+      await completeJob(id, 'failed', (e as Error).message, permanent ? 0 : undefined);
     }
   }
   return busy;
@@ -78,10 +81,14 @@ export const command: CliCommand = {
       const { before, job } = await cancelJob(jobId, by, reason);
       console.log(`queue job ${job.id} cancelled (${job.project}, was ${before.status})`);
       // a running job's run is in a queue runner: asked through its cancel request (polled about every second), never
-      // signalled; a job claimed whose run has not started yet gets its request when it starts (drainQueue)
-      if (before.status === 'running' && before.runId) {
-        const { request } = writeCancelRequest(before.project, before.runId, { by: job.cancel!.by, at: job.cancel!.at, ...(reason ? { reason } : {}) });
-        console.log(`  run ${before.runId} asked to stop (${request.by}, ${request.at}); it records itself cancelled at its next check`);
+      // signalled. Only the run in progress is asked: a job claimed again keeps the run id of its previous attempt (an
+      // ended run) until its new run starts, and that run gets the request as it starts (drainQueue)
+      if (before.status === 'running') {
+        const run = before.runId ? runInProgress(before.project) : undefined;
+        if (run && run.runId === before.runId) {
+          const { request } = writeCancelRequest(before.project, run.runId, { by: job.cancel!.by, at: job.cancel!.at, ...(reason ? { reason } : {}) });
+          console.log(`  run ${run.runId} asked to stop (${request.by}, ${request.at}); it records itself cancelled at its next check`);
+        } else console.log('  no run of it is in progress: a run that starts for it is asked to stop as it starts, before its first stage');
       }
     } else throw new Error('usage: queue add|list|run|cancel');
   },

@@ -111,6 +111,19 @@ describe('run transitions', () => {
     expect(e.transitions!.slice(1)).toEqual([{ from: 'running', to: 'interrupted', at: 'now', reason: 'interrupted: its process ended' }]);
   });
 
+  // Review fix: a run whose end reached only its journal (interrupted.json: the record lock stayed held) as cancelled
+  // lost who cancelled it and why when the reconciler applied the journal
+  it('keeps who cancelled a run the reconciler ends as cancelled, and gives an interrupted run no cancel', () => {
+    const started = [{ from: null, to: 'running' as const, at: 't0', reason: 'run started' }];
+    const c = entry('cancelled', { error: 'cancelled by tester (wrong take): interrupted by SIGTERM', finishedAt: 'then', transitions: started });
+    noteReconciled(c, 'now', { by: 'tester', at: 'then', reason: 'wrong take' });
+    expect(c.cancel).toEqual({ by: 'tester', at: 'then', reason: 'wrong take' });
+    expect(c.transitions!.at(-1)).toEqual({ from: 'running', to: 'cancelled', at: 'then', reason: 'cancelled by tester (wrong take): interrupted by SIGTERM' });
+    const i = entry('interrupted', { error: 'interrupted: its process ended', transitions: started });
+    noteReconciled(i, 'now', { by: 'tester', at: 'then' });
+    expect(i.cancel).toBeUndefined();
+  });
+
   it('decides the signal handler’s status by the cancel request: cancelled with one, interrupted without', () => {
     expect(interruptionEnd('interrupted by SIGTERM', undefined)).toEqual({ status: 'interrupted', reason: 'interrupted by SIGTERM' });
     const cancel = { by: 'tester', at: 't', reason: 'wrong take' };
@@ -201,7 +214,22 @@ describe('production phase', () => {
     // review: the newest version awaits review; without a catalogue, the latest run awaits approval
     expect(productionPhase(rec({ approvals: approved }), spec, undefined, catalogue(version(1, 'approved'), version(3, 'review'), version(2, 'superseded')), live)).toBe('review');
     expect(productionPhase(rec({ approvals: approved }), spec, undefined, catalogue(version(1, 'review'), version(2, 'qc-failed')), live)).toBe('ready');
-    expect(productionPhase(rec({ history: [entry('awaiting-approval')] }), spec, undefined, undefined, live)).toBe('review');
+    expect(productionPhase(rec({ history: [entry('awaiting-approval', { output, qc: 'pass' })] }), spec, undefined, undefined, live)).toBe('review');
+  });
+
+  // Review fix: without a catalogue, the phase read "review" only while the latest run was awaiting approval. A draft or
+  // preview film that passed QC (which the catalogue registers as a version in review) read as ready or draft, and a
+  // later `render --shot` run (stopped) hid a final film that awaits approval.
+  it('rule 6 without catalogue versions: the latest film a run made awaits review, unless it failed QC', () => {
+    const output = { file: 'f.mp4', sha256: sha('b'), bytes: 1, duration: 1 };
+    const film = (status: RunStatus, qc: string) => entry(status, { output, qc });
+    expect(productionPhase(rec({ history: [film('succeeded', 'warn')] }), spec, undefined, undefined, live)).toBe('review');
+    expect(productionPhase(rec({ history: [film('awaiting-approval', 'pass'), entry('stopped')], approvals: approved }), spec, undefined, undefined, live)).toBe('review');
+    expect(productionPhase(rec({ history: [film('failed', 'fail'), entry('stopped')], approvals: approved }), spec, undefined, undefined, live)).toBe('ready');
+    // a run without a film (a stop; a run from before films were recorded) is nothing to review
+    expect(productionPhase(rec({ history: [entry('succeeded')], approvals: approved }), spec, undefined, undefined, live)).toBe('ready');
+    // once the catalogue has versions, it decides alone
+    expect(productionPhase(rec({ history: [film('succeeded', 'pass')], approvals: approved }), spec, undefined, catalogue(version(1, 'qc-failed')), live)).toBe('ready');
   });
 
   it('rules 7–8: ready when the spec validates and its script is approved; draft otherwise', () => {
@@ -270,6 +298,9 @@ describe('resume options', () => {
     expect(replayRunOptions(rec)).toEqual({ quality: 'draft', only: ['S02'], stopAfter: 'render', narration: 'flite', frameRange: { first: 40, last: 47 }, audio: 'mix', workers: 2 });
     expect(replayRunOptions(runOptionsRecord({ quality: 'final', frames: 'png' }))).toEqual({ quality: 'final', frames: 'png' });
     expect(() => replayRunOptions({ quality: 'draft', frames: 'jpg' })).toThrow('not png, none or a frame range');
+    // Review fix: a recorded stop stage this pipeline does not have was replayed as it was, and a run never meets an
+    // unknown stage, so the resume ran the whole pipeline instead of stopping
+    expect(() => replayRunOptions({ quality: 'draft', stopAfter: 'no-such-stage' })).toThrow('recorded --stop-after "no-such-stage" is not a stage');
   });
 
   it('plans a resume of the latest run only when it ended interrupted, failed or cancelled', () => {

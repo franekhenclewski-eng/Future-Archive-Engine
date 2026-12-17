@@ -36,7 +36,8 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   terminal. `transitionRun(entry, to, reason, {evidence, required, at})` is the only way a status changes in the runner:
   an illegal change throws `IllegalTransitionError` and changes nothing, and every applied change is appended to
   `HistoryEntry.transitions` as `{from, to, at, reason}`. `startRunEntry` records the first transition (from no entry to
-  `running`); `noteReconciled` records the transition of a run that `markInterruptedRuns` ended.
+  `running`); `noteReconciled` records the transition of a run that `markInterruptedRuns` ended and, for a run its
+  journal ended `cancelled`, who cancelled it (`cancel`, from the run's request file: the journal does not carry it).
 - **Completion evidence.** A completion (`succeeded`, `awaiting-approval`) needs every item of `REQUIRED_EVIDENCE`
   (`src/pipeline/evidence.ts`; `qc` today, which the QC stage sets from its verdict). A missing item, or a QC verdict of
   `fail`, turns the completion into `failed` with the reason `evidence missing: qc` (or `evidence failed: qc (fail)`).
@@ -46,7 +47,13 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   `--stop-after` or `--shot` run, `succeeded` or `awaiting-approval` with evidence, `failed` for an error or a QC failure,
   `cancelled` when the run has a cancel request (whatever else ended it), `interrupted` when its abort signal fired
   without one or when the disk is full (ENOSPC: not the run's fault, so it can be resumed). The signal handler:
-  `cancelled` with a cancel request, else `interrupted`. The reconciler: `interrupted` for a run whose process ended.
+  `cancelled` with a cancel request, else `interrupted`. The reconciler: `interrupted` for a run whose process ended, or
+  the status the run's end journal names (`interrupted.json`, which the signal handler writes when it cannot write
+  `production.json`).
+- **A finished run keeps its end.** The checks for a cancel request come before every stage and every attempt of a
+  stage, never after the last stage a run makes: a run that has done all it was asked (stopped after the requested
+  stage, or with its film registered) ends as it finished, and a request that arrives after that changes nothing. A
+  cancel there would lose the record of a registered film and invite a resume that makes it again.
 - **Production phase.** `productionPhase(record, spec, lockOwner, catalogue)` derives the phase, never stored. The first
   rule that matches wins:
   1. `retired`;
@@ -59,8 +66,10 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   7. `ready` (the script is approved for the current spec and the spec validates);
   8. `draft`.
 
-  Before the catalogue has versions, rule 5 also accepts the sha256 of a film a run recorded, and rule 6 a latest run
-  `awaiting-approval`, so productions made before the catalogue keep their phase. The spec is validated only when rule 7
+  Before the catalogue has versions, rule 5 also accepts the sha256 of a film a run recorded, and rule 6 the latest film
+  a run recorded, when that run finished with it (`succeeded` or `awaiting-approval`) and QC did not fail it (registering
+  such a film makes a catalogue version in review), so productions made before the catalogue keep their phase. A later
+  run without a film (a `--stop-after` or `render --shot` run) does not hide it. The spec is validated only when rule 7
   is reached.
 - **Command guards.** `PHASE_COMMANDS` and `assertCommandAllowed(phase, command, id)`: `produce` and `render` in every
   phase except `retired` (in `in-production` the run lock fails at once, naming the holder); `resume` in `interrupted`,
@@ -77,7 +86,8 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   `replayRunOptions`) as a new run with `resumeOf`; the resumed run gets `resumedBy` as an annotation, its status stays.
   A run that names a `resumeOf` that does not exist, or that is not `interrupted`, `failed` or `cancelled`, is refused
   before it records anything. A run from before recorded options is replayed with its quality only, and `fae resume`
-  says so.
+  says so. A recorded stop stage that is not a stage of this pipeline is refused, not replayed: a run never meets an
+  unknown stage, so it would run the whole pipeline instead of stopping.
 - **Cancellation.** `fae cancel <id> [--reason] [--force]` finds the run in progress by the run lock's token (the
   `running` entry whose `runner.token` is the lock owner's) and writes `output/<id>/runs/<runId>/cancel.request`
   `{by, at, reason}` atomically; a request already there is kept, with its time. The run looks for the file about every
@@ -91,19 +101,28 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
 - **Signal path.** `onInterruption` (`src/pipeline/run-signals.ts`) first runs the synchronous exit hooks
   (`runSyncExitHooks`, through which a frame writer flushes its manifest), then records the run synchronously
   (`recordRunEndSync`, under the record lock or through the run-end journal) as `cancelled` when the run's cancel request
-  exists (`interruptionEnd`), else `interrupted`, then exits (130 or 143).
+  exists (`interruptionEnd`), else `interrupted`, then exits (130 or 143). The runner installs it before it reports its
+  start (`onStart`, where the queue links its job to the run), so a signal at any moment after the run is recorded is
+  recorded too. Once the handler has recorded the end, the runner changes it no more.
 - **Heartbeat.** The run merges `{runId, pid, host, heartbeatAt, status, stage, stages}` into
   `output/<id>/runs/<runId>/progress.json` at every stage start and end and at most every 2 s, keeping the keys other
   writers add (jobs, frames, estimate). It is display only: it compares the clocks of possibly different hosts, so no
   decision reads it. `fae status` shows the phase and, for a run in progress, its run, stage and heartbeat age, and
-  names `fae resume` for an unfinished production.
+  names `fae resume` when the latest run ended `interrupted`, `failed` or `cancelled` (not for a latest run still
+  recorded `running` from before runs kept their process: the phase reads `interrupted`, but it cannot be resumed).
 - **Queue.** `QUEUE_TRANSITIONS`: `queued` to `running` or `cancelled`; `running` to `done`, `failed`, `queued` or
   `cancelled`; `failed` to `queued` while attempts remain; `done` and `cancelled` are terminal. A job records the run of
   its attempt (`runId`) and who cancelled it (`cancel`). `queue cancel <jobId>` cancels a queued job at once and a running
-  one through its run's cancel request; `completeJob` never queues a cancelled job again. `claimNext` recovers the jobs of
-  a dead runner by their run: a cancelled run makes the job `cancelled`, anything else `queued`. `queue run` runs each job
-  with the lock role `queue`; a job whose project another live run holds is put back without counting the attempt and
-  is not taken again in the same pass; a job whose last attempt ended `interrupted` or `failed` is resumed (`resumeOf`).
+  one through its run's cancel request. The request is written only for the run in progress (the run lock's run), and
+  only when it is the job's run: a job claimed again keeps the run id of its previous attempt (an ended run) until its
+  new run starts, and that run gets the request as it starts (`onStart`) and stops before its first stage.
+  `completeJob` never queues a cancelled job again. `claimNext` recovers the jobs of a dead runner by their run: a
+  cancelled run, or a run that did not finish and has a cancel request (`production.json` can still say `running`: the
+  runner was killed, or its signal handler could write the end only to the run's journal), makes the job `cancelled`;
+  anything else `queued`. `queue run` runs each job with the lock role `queue`; a job whose project another live run
+  holds is put back without counting the attempt and is not taken again in the same pass; a job whose last attempt ended
+  `interrupted` or `failed` is resumed (`resumeOf`); a job refused for a reason another attempt cannot change (a retired
+  production, a run that cannot be resumed) fails without another attempt.
 
 ## Reasons
 
@@ -122,6 +141,8 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
 - A run that reaches its end without a QC verdict now ends `failed` instead of `succeeded`. No real run is affected: the
   QC stage always sets the verdict.
 - A run ended by a full disk is `interrupted`, not `failed`.
+- A cancel request that arrives after a run's last stage leaves the run's end as it was (`stopped`, `succeeded`,
+  `awaiting-approval` or `failed`): `fae cancel` says so.
 - `produce`, `render` and `resume` refuse a retired production.
 - The queue runner no longer burns attempts on a busy project, and never re-runs a cancelled job.
 - `fae help` lists `cancel`, `resume`, `retire` and `queue cancel`; `fae status` prints a `phase:` line first.
@@ -133,6 +154,10 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   adds `cancelled` and `interrupted`, and a `RunControl` with the lock role, an `onStart(runId)` callback (the queue links
   its job to the run) and the poll interval.
 - Rules 5 and 6 of the phase have the history fallbacks described above, for productions made before the catalogue.
+- `claimNext` also cancels the job of a dead runner whose unfinished run has a cancel request; the plan named only a run
+  recorded `cancelled`, which misses a runner killed outright and a signal handler that reached only the run's journal.
+- `queue run` does not retry a job whose refusal another attempt cannot change (`CommandNotAllowedError`,
+  `PermanentError`); the plan's retry rule covers failures that can.
 - A frame range is recorded in `options.frames` as `a-b` (the record type has one `frames` field) and replayed as a range.
 - The cancel helpers (`requestCancel`, `cancelSignalDecision`, `writeCancelRequest`, `runOfLock`) live in
   `lifecycle.ts`; the CLI composes them with the queue's `cancelJobByRun`, so `lifecycle.ts` does not import the queue.

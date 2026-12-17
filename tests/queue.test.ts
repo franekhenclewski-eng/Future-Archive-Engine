@@ -204,6 +204,50 @@ describe('queue lifecycle', () => {
     }
   });
 
+  // Review fix: a dead runner's job whose run had a cancel request was queued again while production.json still said
+  // running (the signal handler could write the run's end only to its journal, or the runner was killed outright), so
+  // the next `queue run` started the cancelled run again.
+  it('cancels a dead runner’s job whose run has a cancel request, even while production.json still says running', async () => {
+    vi.stubEnv('FAE_PROJECTS_DIR', path.join(out, 'projects'));
+    vi.stubEnv('FAE_OUTPUT_DIR', out);
+    try {
+      fs.mkdirSync(projectDir('p-a'), { recursive: true });
+      const history = [{ runId: 'run-a', startedAt: 't', status: 'running', quality: 'draft', stages: {} }];
+      fs.writeFileSync(path.join(projectDir('p-a'), 'production.json'), JSON.stringify({ project: 'p-a', approvals: {}, history }));
+      fs.mkdirSync(path.join(outDir('p-a').runs, 'run-a'), { recursive: true });
+      fs.writeFileSync(path.join(outDir('p-a').runs, 'run-a', 'cancel.request'), JSON.stringify({ by: 'tester', at: '2026-12-15T10:00:00.000Z', reason: 'stop' }));
+      writeJobs([
+        job('a', { project: 'p-a', status: 'running', pid: deadPid(), attempts: 1, runId: 'run-a' }),
+        job('b', { project: 'p-b', status: 'running', pid: deadPid(), attempts: 1, runId: 'run-b' }),
+      ]);
+      expect(await claimNext()).toMatchObject({ id: 'b', attempts: 2 }); // no request for run-b: queued again, then claimed
+      expect(readQueue()[0]).toMatchObject({ status: 'cancelled', cancel: { by: 'tester', at: '2026-12-15T10:00:00.000Z', reason: 'stop' }, result: 'run run-a was cancelled' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  // Review fix: a job of a retired production was failed and queued again, so `queue run` tried it a second time in the
+  // same pass: a refusal by the production's phase does not change with another attempt.
+  it('queue run fails a job whose production is retired, without another attempt', async () => {
+    vi.stubEnv('FAE_PROJECTS_DIR', path.join(out, 'projects'));
+    vi.stubEnv('FAE_OUTPUT_DIR', out);
+    try {
+      const id = 'testbed-temporal-reference';
+      fs.mkdirSync(projectDir(id), { recursive: true });
+      fs.copyFileSync(path.join(import.meta.dirname, '..', 'testbeds', id, 'project.json'), path.join(projectDir(id), 'project.json'));
+      fs.writeFileSync(path.join(projectDir(id), 'production.json'), JSON.stringify({ project: id, approvals: {}, history: [], retired: { at: 't', by: 'tester' } }));
+      const j = await enqueue(id, 'draft');
+      const { command } = await import('../src/cli/commands/queue.js');
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      await command.run({ cmd: 'queue', positional: ['run'], flags: new Set(), options: new Map() });
+      expect(readQueue()).toMatchObject([{ id: j.id, status: 'failed', attempts: 1 }]);
+      expect(readQueue()[0].result).toContain(`${id} is retired`);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('puts a job back without counting the attempt, and skips it in the same pass', async () => {
     const a = await enqueue('p-a', 'draft');
     await claimNext();

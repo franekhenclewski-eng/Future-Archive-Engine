@@ -27,7 +27,7 @@ import { runShotWorkers } from '../src/pipeline/stages/render.js';
 
 type FakeStage = (ctx: RunContext) => Promise<unknown>;
 const { fake, pick } = vi.hoisted(() => {
-  const fake = { stages: {} as Record<string, FakeStage | undefined> };
+  const fake = { stages: {} as Record<string, FakeStage | undefined>, beforeAttach: undefined as ((jobId: string) => Promise<void>) | undefined };
   const pick =
     <F extends (...a: never[]) => unknown>(name: string, real: F) =>
     (...a: Parameters<F>) => {
@@ -43,6 +43,17 @@ vi.mock('../src/pipeline/stages/prepare.js', async (importOriginal) => {
 vi.mock('../src/pipeline/stages/preflight.js', async (importOriginal) => {
   const o = await importOriginal<typeof import('../src/pipeline/stages/preflight.js')>();
   return { ...o, preflightStage: pick('preflight', o.preflightStage), preflightDetail: (r: never) => (fake.stages.preflight ? undefined : o.preflightDetail(r)) };
+});
+// the queue links a job to its run as the run starts (attachRun): `beforeAttach` runs just before, to cancel the job there
+vi.mock('../src/pipeline/queue.js', async (importOriginal) => {
+  const o = await importOriginal<typeof import('../src/pipeline/queue.js')>();
+  return {
+    ...o,
+    attachRun: async (id: string, runId: string) => {
+      await fake.beforeAttach?.(id);
+      return o.attachRun(id, runId);
+    },
+  };
 });
 vi.mock('../src/pipeline/stages/render.js', async (importOriginal) => {
   const o = await importOriginal<typeof import('../src/pipeline/stages/render.js')>();
@@ -110,6 +121,7 @@ beforeEach(() => {
   fs.mkdirSync(projectDir(ID), { recursive: true });
   fs.copyFileSync(SPEC, path.join(projectDir(ID), 'project.json'));
   fake.stages = {};
+  fake.beforeAttach = undefined;
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -202,6 +214,34 @@ describe('cancel', () => {
     expect(lastEntry()).toMatchObject({ status: 'cancelled', cancel: { by: 'tester', reason: 'replaced' } });
     expect(readQueue()[0]).toMatchObject({ status: 'cancelled', cancel: { reason: 'replaced' } });
   });
+
+  // Review fix: a job claimed again keeps the run id of its previous attempt until its new run starts; `queue cancel` in
+  // between wrote the cancel request into that ended run's journal (and said that run would stop). Only the new run must
+  // be asked, as it starts.
+  it('queue cancel of a job claimed again asks its new run to stop as it starts, never the ended run of its last attempt', async () => {
+    const OLD_RUN = '2026-12-01T00-00-00-000Z';
+    const history = [{ runId: OLD_RUN, startedAt: '2026-12-01T00:00:00.000Z', status: 'failed', quality: 'draft', stages: {}, error: 'boom' }];
+    fs.writeFileSync(path.join(projectDir(ID), 'production.json'), JSON.stringify({ project: ID, approvals: {}, history }));
+    const job = await enqueue(ID, 'draft');
+    // as completeJob leaves a job whose first attempt failed: queued again, with the run of that attempt
+    const jobs = readQueue().map((j) => ({ ...j, attempts: 1, runId: OLD_RUN }));
+    fs.writeFileSync(path.join(root, 'output', 'queue.json'), JSON.stringify(jobs));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    // the job is cancelled after its claim, while its new run starts (recorded, not linked to the job yet)
+    fake.beforeAttach = async (id) => {
+      expect(readQueue()[0]).toMatchObject({ id, status: 'running', attempts: 2, runId: OLD_RUN });
+      await queueCommand.run({ ...args('queue', 'cancel', id), options: new Map([['reason', 'replaced']]) });
+    };
+    expect(await drainQueue(args('queue', 'run'))).toEqual([]);
+    expect(fs.existsSync(cancelRequestFile(ID, OLD_RUN))).toBe(false);
+    expect(log.mock.calls.flat().join('\n')).toContain('no run of it is in progress');
+    const [before, now] = loadRecord(ID).history;
+    expect(before).toMatchObject({ runId: OLD_RUN, status: 'failed', resumedBy: now.runId });
+    // the new run stopped before its first stage, recorded cancelled with who cancelled the job and why
+    expect(now).toMatchObject({ status: 'cancelled', resumeOf: OLD_RUN, cancel: { by: 'tester', reason: 'replaced' } });
+    expect(now.stages).toEqual({});
+    expect(readQueue()[0]).toMatchObject({ id: job.id, status: 'cancelled', attempts: 2, runId: now.runId, cancel: { by: 'tester', reason: 'replaced' } });
+  });
 });
 
 describe('resume', () => {
@@ -244,6 +284,19 @@ describe('resume', () => {
     const rec = { project: ID, approvals: {}, history: [{ ...old('running'), runner: { pid: 7, host: 'h', token: 't', since: 's' } }] };
     const lines = phaseLines('in-production', rec, { pid: 7, host: 'h', token: 't', since: 's' }, { stage: 'render', heartbeatAt: '2026-12-15T10:00:00.000Z' }, Date.parse('2026-12-15T10:00:05.000Z'));
     expect(lines).toEqual(['phase:           in-production', `  run:           ${rec.history[0].runId} — pid 7, since s`, '  stage:         render', '  heartbeat:     5 s ago']);
-    expect(phaseLines('interrupted', rec, undefined, undefined)).toEqual(['phase:           interrupted', `  next:          npm run fae -- resume ${ID} (a new run with the options of the last one)`]);
+    const ended = { ...rec, history: [old('interrupted')] };
+    expect(phaseLines('interrupted', ended, undefined, undefined)).toEqual([
+      'phase:           interrupted',
+      `  next:          npm run fae -- resume ${ID} (a new run with the options of the last one)`,
+    ]);
+  });
+
+  // Review fix: a latest run still recorded running without a process to check (recorded before runs kept their
+  // process) makes the phase interrupted, but `fae resume` refuses it: status must not suggest it.
+  it('suggests fae resume only when the latest run ended interrupted, failed or cancelled', () => {
+    const legacy = { project: ID, approvals: {}, history: [old('running')] };
+    expect(phaseLines('interrupted', legacy, undefined, undefined)).toEqual(['phase:           interrupted']);
+    seed([old('running')]);
+    expect(() => planResume(ID)).toThrow('only an interrupted, failed or cancelled run can be resumed');
   });
 });

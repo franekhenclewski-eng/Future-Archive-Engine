@@ -28,6 +28,6 @@ export const command: CliCommand = {
     console.log(`  ${out.why}`);
     const job = await cancelJobByRun(out.runId, by, reason);
     if (job) console.log(`  queue job ${job.id} cancelled (it is never queued again)`);
-    console.log(`  the run records itself cancelled when it stops: npm run fae -- status ${id}`);
+    console.log(`  the run records itself cancelled when it stops (a run whose last stage has finished keeps its result): npm run fae -- status ${id}`);
   },
 };
