@@ -93,9 +93,9 @@ tier on is left to a later package, after its gates (see "Consequences").
   fails. A frame rendered `FRAME_ATTEMPTS` (3) times without success fails the job naming the frame (`frame S03/f0002
   failed 3 times (last: …)`), and the error is not retried. The failure records survive a render of the shot again from
   frame 0 with the same key (a tier that cannot seek, an overlap canary that did not match); a key change drops them
-  with the frames. For Cycles, the frame in flight is the first frame of the
-  render list that Blender has not reported, and only once Blender reported the end of the scene build (`FAE_BUILD
-  <s>s`; the builder's `FAE_BUILD_CACHE` lines are printed before it). An abort is not a failure.
+  with the frames. For Cycles, the frame in flight is the first frame of the render list that Blender has not
+  reported, and only once Blender reported the end of the scene build (`FAE_BUILD <s>s`; the builder's
+  `FAE_BUILD_CACHE` lines are printed before it). An abort is not a failure.
 
 ### Three.js: kept frames, resume and the canaries
 
@@ -200,6 +200,11 @@ The first three runs encoded with the lookahead off (`e2c485c221eb7527`), before
 frames the range runs rendered again are other files than the ones they replaced, and the intermediate did not change
 after either run. The first range run still compared files and flagged both frames as nondeterministic, which is why
 the canary now compares pictures; the second compared pictures (frames 10 and 11: equal) and logged no event.
+
+Without Blender, `tests/cycles-frames.test.ts` drives the same code through a stand-in that speaks
+`render_contract.py`'s protocol and writes a render time into every PNG: resume after a failure in a frame or after
+the last one, failure records up to `FRAME_ATTEMPTS`, a changed input, report reuse, a selected-frame re-render with
+the picture canary, a folder prepared again by another writer, and an abort.
 
 The same run on a copy of the material-parity testbed (S01) failed inside Blender, on a defect that is older than this
 package: in `src/engines/cycles/blender/render_contract.py` the loops that print the set export's notes (`for n in
