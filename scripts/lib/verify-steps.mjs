@@ -358,6 +358,36 @@ export function gatedSkips(skipped, changedFiles) {
   return out;
 }
 
+/**
+ * F7, the skip audit. With the change set known, a skipped gated test whose gate's code changed blocks a pass. With it
+ * unknown (`changedFiles` null: no origin/main to compare with), any skipped gated test blocks a pass, since no change
+ * to its code can be ruled out; a pass then claims only that no skipped test is gated.
+ * @param {{ file: string, name: string }[]} skipped
+ * @param {string[] | null} changedFiles repository-relative files changed since origin/main; null when unknown
+ * @param {string} tier
+ * @returns {{ status: 'pass' | 'blocked', reason: string }}
+ */
+export function skipAudit(skipped, changedFiles, tier) {
+  const reasons =
+    changedFiles === null
+      ? GATES.map((g) => ({ g, tests: skipped.filter((t) => g.tests.includes(t.file)) }))
+          .filter((x) => x.tests.length)
+          .map(
+            ({ g, tests }) =>
+              `no origin/main to compare with, so a change to ${g.id} code cannot be ruled out, and ${tests.length} of its gated tests were skipped: fetch origin/main, or enable them with ${g.enable}`,
+          )
+      : gatedSkips(skipped, changedFiles).map(
+          (g) =>
+            `${g.gate} code changed since origin/main (${g.touched.slice(0, 3).join(', ')}${g.touched.length > 3 ? ', …' : ''}) and ${g.tests.length} of its gated tests were skipped: enable with ${g.enable}`,
+        );
+  if (reasons.length) return { status: 'blocked', reason: reasons.join('; ') };
+  const n = skipped.length;
+  const none = changedFiles === null ? 'none is a gated test (no origin/main to compare with)' : 'none is gated by a change in this branch';
+  // the quick tier never runs the heavy files of tests/tiers.json, the Blender-gated ones among them: say so
+  const notRun = tier === 'quick' ? '; the quick tier leaves out the heavy files of tests/tiers.json, so the Blender-gated tests did not run at all' : '';
+  return { status: 'pass', reason: `${n ? `${n} skipped test(s) listed below with how to enable them; ${none}` : 'no test skipped'}${notRun}` };
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // git and environment
 

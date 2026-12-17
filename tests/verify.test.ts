@@ -23,6 +23,7 @@ import {
   parseArgs,
   parseWorktrees,
   redact,
+  skipAudit,
   stepsForTier,
   testStepStatus,
   testTierExclude,
@@ -338,6 +339,29 @@ describe('npm run verify: the vitest report', () => {
     expect(gatedSkips(skipped, ['src/engines/cycles/render-shot.ts'])).toHaveLength(1);
     expect(gatedSkips(skipped, ['src/pipeline/runner.ts', 'docs/TESTING.md'])).toEqual([]);
     expect(gatedSkips([{ file: 'tests/voice.test.ts', name: 'kokoro' }], ['src/engines/cycles/blender/acting.py'])).toEqual([]);
+  });
+
+  it('F7 never claims that no gated code changed when origin/main could not be compared', () => {
+    const blender = { file: 'tests/cycles-blender5.test.ts', name: 'cycles adapter › renders' };
+    const voice = { file: 'tests/voice.test.ts', name: 'kokoro' };
+    // no origin/main (changed files unknown): a skipped gated test cannot be ruled out as covering changed code
+    const unknown = skipAudit([blender, voice], null, 'full');
+    expect(unknown.status).toBe('blocked');
+    expect(unknown.reason).toMatch(/no origin\/main to compare with/);
+    expect(unknown.reason).toMatch(/1 of its gated tests were skipped/);
+    expect(unknown.reason).not.toMatch(/none is gated/);
+    // no gated test among the skips: a pass, which claims only that, not that the branch changed nothing gated
+    const ungated = skipAudit([voice], null, 'full');
+    expect(ungated.status).toBe('pass');
+    expect(ungated.reason).not.toMatch(/by a change in this branch/);
+    expect(ungated.reason).toMatch(/none is a gated test/);
+    // with the change set known, the result is the one gatedSkips gives
+    expect(skipAudit([blender], ['src/engines/cycles/blender/acting.py'], 'full').status).toBe('blocked');
+    expect(skipAudit([blender], ['src/pipeline/runner.ts'], 'full')).toEqual({
+      status: 'pass',
+      reason: '1 skipped test(s) listed below with how to enable them; none is gated by a change in this branch',
+    });
+    expect(skipAudit([], null, 'quick').reason).toMatch(/^no test skipped; the quick tier leaves out/);
   });
 });
 

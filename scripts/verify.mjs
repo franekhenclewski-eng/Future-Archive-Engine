@@ -157,8 +157,8 @@ function readCi() {
 function changedFiles() {
   const mergeBase = git('merge-base', 'HEAD', 'origin/main');
   if (!mergeBase) {
-    ctx.warnings.push('no origin/main to compare with: gated tests (GATES) are not required');
-    return [];
+    ctx.warnings.push('no origin/main to compare with: a skipped gated test (GATES) blocks a pass');
+    return null;
   }
   const committed = (git('diff', '--name-only', mergeBase, 'HEAD') ?? '').split('\n');
   const local = porcelainStart.map((l) => l.slice(3).replace(/^.* -> /, ''));
@@ -391,20 +391,8 @@ const STEP_IMPL = {
 
   F7() {
     if (!ctx.tests) return blocked(ctx.testsRan ? 'the vitest run wrote no readable JSON report' : 'no vitest run (F6 did not run)');
-    const gated = V.gatedSkips(ctx.tests.skipped, changedFiles());
-    if (gated.length)
-      return blocked(
-        gated
-          .map(
-            (g) =>
-              `${g.gate} code changed since origin/main (${g.touched.slice(0, 3).join(', ')}${g.touched.length > 3 ? ', …' : ''}) and ${g.tests.length} of its gated tests were skipped: enable with ${g.enable}`,
-          )
-          .join('; '),
-      );
-    const n = ctx.tests.skipped.length;
-    // the quick tier never runs the heavy files of tests/tiers.json, the Blender-gated ones among them: say so
-    const notRun = opts.tier === 'quick' ? '; the quick tier leaves out the heavy files of tests/tiers.json, so the Blender-gated tests did not run at all' : '';
-    return pass(`${n ? `${n} skipped test(s) listed below with how to enable them; none is gated by a change in this branch` : 'no test skipped'}${notRun}`);
+    const s = V.skipAudit(ctx.tests.skipped, changedFiles(), opts.tier);
+    return s.status === 'pass' ? pass(s.reason) : blocked(s.reason);
   },
 
   F8: () => commandStep('npm', ['run', '-s', 'build:runtime'], { timeoutMin: 10, tool: `vite ${pkgVersion('vite')}` }),
