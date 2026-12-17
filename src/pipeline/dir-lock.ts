@@ -394,8 +394,7 @@ export async function withDirLock<T>(dir: string, run: (owner: DirLockOwner) => 
     const ended = holder ? (staleDirLock(holder) ? holder.token : undefined) : halfWritten(file);
     if (ended && breakStale(file, file, ended)) continue;
     if (Date.now() - t0 >= maxWaitMs) {
-      const who = holder ? `pid ${holder.pid} on ${holder.host} since ${holder.since}` : 'an unreadable holder';
-      throw new Error(`${dir}: locked by ${who} for over ${maxWaitMs} ms; remove ${file} (and ${file}.break-*) if that run has ended`);
+      throw new Error(`${dir}: locked by ${holderText(holder)} for over ${maxWaitMs} ms; remove ${file} (and ${file}.break-*) if that run has ended`);
     }
     // a holder that has ended is not waited for, even when this try could not take its lock over (another breaker is
     // at it, or one that ended left its marker, just taken away): the next try takes the lock or meets the run that did
