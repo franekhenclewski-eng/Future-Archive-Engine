@@ -433,7 +433,7 @@ async function main() {
       const s = filmStates(loadRecord(id), scriptHash(spec));
       console.log(`${spec.id} — ARCHIVE ${String(spec.archiveNumber).padStart(3, '0')} — ${spec.title}`);
       console.log(`script:              ${s.scriptApproved}`);
-      console.log(`last film:           ${s.file ?? '—'}${s.quality ? ` (${s.quality})` : ''}${s.file && !fs.existsSync(s.file) ? ' — file not in this container' : ''}`);
+      console.log(`last film:           ${s.file ?? '—'}${s.quality ? ` (${s.quality})` : ''}${s.file && !fs.existsSync(resolveRecordedPath(s.file)) ? ' — file not in this container' : ''}`);
       console.log(`1 technical QC:      ${s.technical}`);
       console.log(`2 production:        ${s.production.state}${s.production.blockers.map((b) => `\n                       - ${b}`).join('')}`);
       console.log(`3 creative review:   ${s.creative.state}${s.creative.by ? ` (${s.creative.by}${s.creative.note ? `: ${s.creative.note}` : ''})` : ''}`);

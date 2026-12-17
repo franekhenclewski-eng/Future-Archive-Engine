@@ -171,6 +171,11 @@ cycles engine changelogs.
   the gate had passed it. An `inBundle` entry outside a reviewed bundle is now reported and checked like an ordinary
   entry. `docs/DEPENDENCIES.md` says what a bundle review must cover and what the gate still does not check. The lock
   bundles nothing, so its result is unchanged. Tests in `tests/deps-report.test.ts` (failed on the old code).
+- `fae states`: a film recorded through `$FAE_OUTPUT_DIR` (an output directory outside the checkout) is no longer
+  reported as "not in this container" while it is there. The command now resolves the recorded path
+  (`resolveRecordedPath`) before it looks for the file, as `fae review`, `fae approve` and delivery already did. Test
+  "states finds a film recorded through $FAE_OUTPUT_DIR, and still reports one that is gone" in
+  `tests/paths.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
