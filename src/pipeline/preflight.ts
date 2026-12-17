@@ -2,39 +2,43 @@
  * Pre-render dependency checks (docs/production/adr/ADR-038-preflight.md).
  *
  * `preflight(spec, opts, env, probes)` checks, before the first frame, what a run will need: the spec and its format,
- * the policy, ffmpeg and its encoders/filters/muxers, Chromium, the render backends and Blender, generated bodies and
- * identity models, the narration provider, fonts and their licences, the output directory, disk and memory, and the
- * protection of the ARCHIVE productions. It runs as the `preflight` stage of every run and as `fae preflight`.
+ * the policy and the run's options, ffmpeg and its encoders/filters/muxers, Chromium, the render backends and Blender,
+ * generated bodies and identity models, the narration provider, the fonts and their licences, the output directory,
+ * disk and memory, and the protection of the ARCHIVE productions. It runs as the `preflight` stage of every run and as
+ * `fae preflight`.
  *
  * Rules:
- *  - **Every check runs.** Nothing stops at the first problem: the report lists every finding with a remedy.
+ *  - **Every check runs.** Nothing stops at the first problem: the report lists every finding with a remedy. A probe
+ *    that throws is reported as a warning ("the check could not run"), never as passed, and the other checks still run.
  *  - **Scoped to the stages the run reaches** (`stopAfter`, `--shot`): a check for a stage the run never reaches is
  *    `info` ("not needed: the run stops after render"), never an error. CI's `render <archive-001> --shot S01` runs
  *    offline without a narration model and never reaches the audio stage.
- *  - **Errors only for what would fail later anyway**: a missing tool or capability, a policy refusal, an unavailable
- *    narration provider, an unwritable output directory, a measured disk shortfall, a spec the validator refuses.
- *    Everything new that could be a false positive is a warning (fallbacks, bounds, memory, the ARCHIVE notice).
+ *  - **Errors only for what would fail later anyway**: a missing tool or capability, a policy refusal, an option the
+ *    pipeline cannot honour, an unavailable narration provider, an unwritable output directory, a measured disk
+ *    shortfall, a spec the validator refuses. What could be a false positive is a warning (fallbacks, bounds, memory,
+ *    the ARCHIVE notice).
  *  - **Probes are injected**, so tests need no tool and no network; `defaultProbes` reads this machine.
- *  - Reading only: preflight writes nothing but a probe file it removes again (output.writable); the stage writes the
- *    report to output/<id>/runs/<runId>/preflight.json.
+ *  - **Reading only**: preflight writes nothing but a probe file it removes again, with any directory it made for it
+ *    (output.writable); the stage writes the report to output/<id>/runs/<runId>/preflight.json.
+ *
+ * It throws only when config/render.json cannot be read (the validator, and so every run, needs it too).
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { ProductionSpec } from '../core/schema.js';
+import { ProductionSpec } from '../core/schema.js';
 import { Logger } from '../core/logger.js';
-import { cinematicIdentitiesEnabled, cyclesEnabled, loadRenderConfig, loadSeriesConfig, type RenderConfig, type SeriesConfig } from '../core/config.js';
+import { cinematicIdentitiesEnabled, cyclesEnabled, loadRenderConfig, loadSeriesConfig, offline, type RenderConfig, type SeriesConfig } from '../core/config.js';
 import { PROTECTED_PRODUCTIONS } from '../core/delivery.js';
-import { buildTimeline } from '../core/timeline.js';
-import { outDir, paths, projectDir } from '../core/paths.js';
+import { outDir, paths, projectDir, scratchProjectsDir } from '../core/paths.js';
 import { DELIVERY_LEVEL, frameMacroblocks } from '../lib/media/encoding.js';
 import { encoderInfo, run, type EncoderInfo } from '../lib/media/ffmpeg.js';
 import { ffmpegCapabilities, hasCapability, type CapabilityKind, type FfmpegCapabilities } from '../lib/media/capabilities.js';
-import { QUALITY, WORKER_MEMORY_MB, type QualityName } from '../engines/render/index.js';
+import { WORKER_MEMORY_MB, type QualityName } from '../engines/render/index.js';
 import { runtimeBuildCurrent } from '../engines/render/host/index.js';
 import { validateSpec } from '../engines/story/index.js';
-import { castCharacter, characters } from '../engines/character/index.js';
+import { castCharacter } from '../engines/character/index.js';
 import { findBlender, identityAsset, identityAssetReady, type BlenderRole } from '../engines/cycles/index.js';
 import { getProvider } from '../engines/audio/index.js';
 import { MODELS, modelCached } from '../integrations/models/index.js';
@@ -44,14 +48,16 @@ import { engineStatus } from './engines.js';
 import { cyclesCandidates, planBackends } from './backends.js';
 import { availableMemoryMB, planWorkers } from './cache.js';
 import { inspectGeneratedBody, type GeneratedBodyInspection } from './generated-bodies.js';
+import { cinematicCast } from './identity-models.js';
 import { loadRecord, scriptHash, type Downgrade } from './production.js';
 import { loadBenchmarks, type RenderBenchmarks } from './estimate.js';
-import { checkDisk, diskPlan, freeBytes, type DiskPlan } from './resources.js';
+import { checkDisk, diskPlan, emptyDiskPlan, freeBytes, type DiskPlan } from './resources.js';
 import { shotFile } from './state.js';
 import { finalFileOf } from './stages/compose.js';
 import { assertFrameOptionsAvailable } from './shot-render.js';
 import { assertAudioOptionsAvailable } from './stages/audio.js';
 
+/** The areas of the checks (`resume` is for the resume checks of a later package). */
 export type PreflightArea = 'spec' | 'policy' | 'tools' | 'renderer' | 'characters' | 'audio' | 'disk' | 'memory' | 'output' | 'resume' | 'protection';
 
 /** One finding. A check may give several (one per cast member, say), each with its subject. */
@@ -64,6 +70,33 @@ export interface PreflightCheck extends PreflightFinding {
   remedy?: string;
   data?: unknown;
 }
+
+/** Every check, in the order the report lists them. Each gives at least one finding on every call. */
+export const PREFLIGHT_CHECKS: readonly string[] = Object.freeze([
+  'spec.id',
+  'spec.valid',
+  'spec.format',
+  'policy.script',
+  'policy.options',
+  'engines.compat',
+  'tools.ffmpeg',
+  'tools.ffmpeg.caps',
+  'tools.chromium',
+  'renderer.runtime',
+  'renderer.backends',
+  'characters.bodies',
+  'renderer.blender',
+  'characters.identities',
+  'characters.flags',
+  'audio.narration',
+  'audio.asr',
+  'audio.fonts',
+  'output.writable',
+  'disk.space',
+  'memory.worker',
+  'protection.archive',
+  'protection.optins',
+]);
 
 /** How an item of the brief's dependency list is resolved: by which checks, or why it does not apply. */
 export interface BriefCoverage {
@@ -100,26 +133,17 @@ export const BRIEF_COVERAGE: readonly BriefCoverage[] = Object.freeze([
 /** The ffmpeg version line docs/DEPENDENCIES.md pins (major.minor); another version is a warning. */
 export const FFMPEG_PIN = '6.1';
 
-/** A project id as the spec schema allows it (src/core/schema.ts): lower-case words joined by single hyphens. */
-const PROJECT_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
 /**
- * Why `id` cannot name a project, or null. A project id names one directory under the projects tree and one under the
- * output tree; an id with a path separator, `..` or anything else the spec schema refuses would resolve outside them.
+ * Why `id` cannot name a project, or null. A project id is what the spec schema allows as `id` (the one rule, from
+ * src/core/schema.ts): it names one directory under the projects tree and one under the output tree. An id with a path
+ * separator or `..` in it would resolve outside them.
  */
 export function projectIdProblem(id: string | undefined): string | null {
   if (id === undefined || id === '') return 'no project id given';
-  if (PROJECT_ID.test(id)) return null;
-  if (/[/\\]/.test(id) || id.split(/[/\\]/).includes('..') || id === '.' || id === '..')
+  if (ProductionSpec.shape.id.safeParse(id).success) return null;
+  if (/[/\\]/.test(id) || id === '.' || id === '..')
     return `"${id}" is not a project id: it is a path (a project id names one directory, and this one would resolve outside the projects and output trees)`;
   return `"${id}" is not a project id (lower-case letters and digits in words joined by single hyphens, as the spec's id)`;
-}
-
-/** Throw unless `id` is a project id (projectIdProblem). Returns it. */
-export function assertProjectId(id: string | undefined): string {
-  const problem = projectIdProblem(id);
-  if (problem) throw new Error(problem);
-  return id!;
 }
 
 /** Whether the delivery encode's H.264 level holds this frame size at this rate (macroblocks a frame and a second). */
@@ -128,9 +152,17 @@ export function fpsLevelOk(width: number, height: number, fps: number): boolean 
   return mbs <= DELIVERY_LEVEL.maxFrameMacroblocks && mbs * fps <= DELIVERY_LEVEL.maxMacroblocksPerSecond;
 }
 
-/** The last stage a run with these options reaches: `stopAfter`, `render` for `--shot`, else the end. */
+/**
+ * The stages after which the runner ends a run on request (src/pipeline/runner.ts): `--stop-after` takes any stage
+ * name, but a run ends early only after one of these; for another stage it goes on to the end.
+ */
+export const STOP_POINTS: readonly StageName[] = Object.freeze(['validate', 'preflight', 'render'] as StageName[]);
+
+/** The last stage a run with these options reaches: the stop point it asked for; `render` for `--shot`; else the end. */
 export function lastStage(opts: { stopAfter?: StageName; only?: string[] }): StageName {
-  return opts.stopAfter ?? (opts.only ? 'render' : STAGES[STAGES.length - 1]);
+  if (opts.stopAfter && STOP_POINTS.includes(opts.stopAfter)) return opts.stopAfter;
+  // a --shot run that does not stop after the render fails there ("it must stop after the render stage")
+  return opts.only ? 'render' : STAGES[STAGES.length - 1];
 }
 
 /** Whether a run that ends at `last` reaches `stage`. */
@@ -146,33 +178,37 @@ export interface CapabilityNeed {
   for: string;
 }
 
-/** What every run needs from ffmpeg, by stage (the filters scripts/setup.sh also checks). */
-export const FFMPEG_NEEDS: readonly CapabilityNeed[] = Object.freeze([
-  { kind: 'encoder', name: 'libx264', stage: 'render', for: 'shot intermediates and the film (H.264)' },
-  { kind: 'muxer', name: 'mp4', stage: 'render', for: 'shot intermediates and the film' },
-  { kind: 'filter', name: 'ebur128', stage: 'audio', for: 'loudness of the mix' },
-  { kind: 'encoder', name: 'aac', stage: 'compose', for: 'the film’s soundtrack' },
-  { kind: 'filter', name: 'subtitles', stage: 'compose', for: 'burnt-in captions' },
-  { kind: 'filter', name: 'xfade', stage: 'compose', for: 'transitions' },
-  { kind: 'encoder', name: 'png', stage: 'qc', for: 'the QC waveform and contact sheets' },
-  { kind: 'filter', name: 'blackdetect', stage: 'qc', for: 'QC black frames' },
-  { kind: 'filter', name: 'signalstats', stage: 'qc', for: 'QC exposure' },
-  { kind: 'filter', name: 'astats', stage: 'qc', for: 'QC audio levels' },
-  { kind: 'filter', name: 'showwavespic', stage: 'qc', for: 'the QC waveform' },
-] as CapabilityNeed[]);
-
-/** What the scratch narration provider (flite) needs from ffmpeg. */
-export const FLITE_NEEDS: readonly CapabilityNeed[] = Object.freeze([
-  { kind: 'filter', name: 'flite', stage: 'audio', for: 'the flite scratch voice' },
-  { kind: 'filter', name: 'atempo', stage: 'audio', for: 'the flite scratch voice' },
-  { kind: 'filter', name: 'rubberband', stage: 'audio', for: 'the flite scratch voice' },
-] as CapabilityNeed[]);
-
-/** What a ProRes master needs (asked for by `outputs.master`; the master itself is a later package). */
-export const MASTER_NEEDS: readonly CapabilityNeed[] = Object.freeze([
-  { kind: 'encoder', name: 'prores_ks', stage: 'compose', for: 'the ProRes master' },
-  { kind: 'muxer', name: 'mov', stage: 'compose', for: 'the ProRes master' },
-] as CapabilityNeed[]);
+/**
+ * What a run needs from ffmpeg, by stage: the encoders, filters and muxers each stage uses (the ones scripts/setup.sh
+ * also checks, and the native ones a minimal build may lack).
+ */
+export function ffmpegNeeds(o: { provider: string; audio: 'mix' | 'none'; pitch?: boolean; outputs?: { master?: boolean; hevc?: boolean } }): CapabilityNeed[] {
+  const need = (kind: CapabilityKind, name: string, stage: StageName, what: string): CapabilityNeed => ({ kind, name, stage, for: what });
+  return [
+    need('encoder', 'libx264', 'render', 'the shot intermediates and the film (H.264)'),
+    need('muxer', 'mp4', 'render', 'the shot intermediates and the film'),
+    ...(o.audio !== 'none'
+      ? [
+          ...(o.provider === 'flite' ? [need('filter', 'flite', 'audio', 'the flite scratch voice'), need('filter', 'rubberband', 'audio', 'the flite scratch voice')] : []),
+          ...(o.provider !== 'flite' && o.pitch ? [need('filter', 'rubberband', 'audio', 'the voice pitch (voice.pitch)')] : []),
+          need('filter', 'atempo', 'audio', 'narration lines that overrun their window'),
+          need('filter', 'ebur128', 'audio', 'the loudness of the mix'),
+          need('encoder', 'aac', 'compose', 'the film’s soundtrack'),
+        ]
+      : []),
+    need('filter', 'subtitles', 'compose', 'burnt-in captions'),
+    need('filter', 'xfade', 'compose', 'transitions'),
+    ...(o.outputs?.master ? [need('encoder', 'prores_ks', 'compose', 'the ProRes master'), need('muxer', 'mov', 'compose', 'the ProRes master')] : []),
+    ...(o.outputs?.hevc ? [need('encoder', 'libx265', 'compose', 'the HEVC output')] : []),
+    need('encoder', 'png', 'qc', 'the QC waveform'),
+    need('encoder', 'mjpeg', 'qc', 'the QC contact sheet and thumbnail'),
+    need('muxer', 'image2', 'qc', 'the QC stills'),
+    need('filter', 'blackdetect', 'qc', 'QC black frames'),
+    need('filter', 'signalstats', 'qc', 'QC exposure'),
+    need('filter', 'astats', 'qc', 'QC audio levels'),
+    need('filter', 'showwavespic', 'qc', 'the QC waveform'),
+  ];
+}
 
 /** What the run asks for. */
 export interface PreflightOptions {
@@ -188,8 +224,16 @@ export interface PreflightOptions {
   audio?: 'mix' | 'none';
   /** whether the script is approved for this spec (default: read from production.json) */
   scriptApproved?: boolean;
-  /** outputs besides the film (a preview, a ProRes master) */
-  outputs?: { preview?: boolean; master?: boolean };
+  /** outputs besides the film (a preview, a ProRes master, an HEVC file) */
+  outputs?: { preview?: boolean; master?: boolean; hevc?: boolean };
+}
+
+/** Whether a narration provider can speak this spec here, and why not. */
+export interface NarrationProbe {
+  available: boolean;
+  detail?: string;
+  /** the fix, when the provider knows it better than the generic one */
+  remedy?: string;
 }
 
 /** Everything preflight reads from the machine. Injected, so tests need no tool and no network. */
@@ -209,8 +253,10 @@ export interface PreflightProbes {
   generatedBody(member: { id: string; body: string }): GeneratedBodyInspection | { error: string };
   identityReady(spec: ProductionSpec, castId: string): boolean;
   productionFlags(): Promise<Record<string, boolean>>;
-  narration(provider: string, projectDir: string): Promise<boolean>;
-  asrCached(): boolean;
+  /** whether `provider` can speak every narration line of `spec` (the project directory: undefined for an invalid id) */
+  narration(provider: string, projectDir: string | undefined, spec: ProductionSpec): Promise<NarrationProbe>;
+  /** whether the Whisper model is cached, and whether it may be downloaded (the models integration is not offline) */
+  asr(env: NodeJS.ProcessEnv): { cached: boolean; downloads: boolean };
   /** the font files in assets/fonts and the licence files in assets/fonts/licenses */
   fonts(): { fonts: string[]; licences: string[] };
   /** null when a file can be written, synced, renamed and removed in `dir`; else why not */
@@ -228,13 +274,30 @@ export interface PreflightProbes {
 
 const errorOf = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 300);
 
-/** Write, fsync, rename and remove a probe file in `dir` (created when missing). */
-function probeWritable(dir: string): string | null {
+/** Remove the empty directories from `dir` up to `top` (the first directory mkdirSync made for the probe). */
+function removeMadeDirs(dir: string, top: string): void {
+  const stop = path.resolve(top);
+  for (let d = path.resolve(dir); ; d = path.dirname(d)) {
+    try {
+      fs.rmdirSync(d);
+    } catch {
+      return; // not empty (something else wrote into it meanwhile), or gone: leave it
+    }
+    if (d === stop || path.dirname(d) === d) return;
+  }
+}
+
+/**
+ * Write, fsync, rename and remove a probe file in `dir`. A missing `dir` is made for the probe and removed again
+ * afterwards, with every directory made for it, so a check leaves nothing behind.
+ */
+export function probeWritable(dir: string): string | null {
   const tag = `${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
   const a = path.join(dir, `.preflight-probe.${tag}.fae-tmp`);
   const b = path.join(dir, `.preflight-probe.${tag}.renamed.fae-tmp`);
+  let made: string | undefined;
   try {
-    fs.mkdirSync(dir, { recursive: true });
+    made = fs.mkdirSync(dir, { recursive: true });
     const fd = fs.openSync(a, 'w');
     try {
       fs.writeSync(fd, 'fae preflight probe\n');
@@ -246,9 +309,55 @@ function probeWritable(dir: string): string | null {
     fs.unlinkSync(b);
     return null;
   } catch (e) {
-    for (const f of [a, b]) fs.rmSync(f, { force: true });
+    for (const f of [a, b])
+      try {
+        fs.rmSync(f, { force: true });
+      } catch {
+        // its directory is no directory (ENOTDIR) or cannot be read: there is no probe file to remove
+      }
     return errorOf(e);
+  } finally {
+    if (made) removeMadeDirs(dir, made);
   }
+}
+
+/**
+ * The recordings folder of a project and the file types that count as recordings, as the recorded narration
+ * provider reads them (src/engines/audio/tts/voice-files.ts, not part of the audio engine's public interface;
+ * tests/preflight.test.ts keeps the two equal).
+ */
+export const VOICE_FOLDER = 'voice';
+export const RECORDING_EXT: readonly string[] = Object.freeze(['wav', 'flac', 'mp3', 'm4a', 'ogg']);
+
+/** The narration lines of a spec, named as the audio stage names them (shot id and line index: S03-0). */
+export const narrationLineIds = (spec: ProductionSpec): string[] => spec.shots.flatMap((s) => s.narration.map((_, i) => `${s.id}-${i}`));
+
+/**
+ * Whether the recorded provider (`file`) has a take for every narration line of `spec`: a file per line
+ * (voice/S03-0.wav), or a continuous take (any other recording in voice/) that the audio stage splits and aligns with
+ * Whisper, which must then be usable. Reads only.
+ */
+export function recordedTakes(dir: string | undefined, spec: ProductionSpec, whisperUsable: () => boolean): NarrationProbe {
+  const voice = dir ? path.join(dir, VOICE_FOLDER) : undefined;
+  const remedy = 'record every line into the project’s voice/ folder (voice/S01-0.wav, …) or one continuous take (voice/take.wav)';
+  if (!voice || !fs.existsSync(voice)) return { available: false, detail: 'the project has no voice/ folder', remedy };
+  const files = fs.readdirSync(voice).filter((f) => RECORDING_EXT.includes(path.extname(f).slice(1).toLowerCase()));
+  const lines = narrationLineIds(spec);
+  const missing = lines.filter((id) => !RECORDING_EXT.some((ext) => files.includes(`${id}.${ext}`)));
+  if (!missing.length) return { available: true, detail: `a recording for each of the ${lines.length} line(s)` };
+  const take = files.filter((f) => !/^S\d{2}-\d+\.[a-z0-9]+$/i.test(f)).sort()[0];
+  const list = `${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', …' : ''}`;
+  if (!take) return { available: false, detail: `no recording for ${missing.length} of ${lines.length} line(s) (${list}) and no continuous take`, remedy };
+  if (!whisperUsable())
+    return {
+      available: false,
+      detail: `${missing.length} line(s) (${list}) are to be cut from the take ${take}, which needs the Whisper model: it is not cached, and downloads are off`,
+      remedy: 'npm run fae -- models fetch (with the network), or record those lines as files of their own',
+    };
+  return {
+    available: true,
+    detail: `${lines.length - missing.length} line file(s); the take ${take} is aligned with Whisper to the other ${missing.length} line(s) at the audio stage (a line it cannot find fails that stage)`,
+  };
 }
 
 const statSize = (f: string) => {
@@ -294,7 +403,11 @@ export const defaultProbes: PreflightProbes = {
   backends: async (spec, quality, env) => {
     try {
       const plan = await planBackends(spec, quality, new Logger('preflight', { quiet: true }), env);
-      return { shots: Object.fromEntries(Object.entries(plan.shots).map(([id, b]) => [id, b.backend === 'threejs' ? { backend: 'threejs', ...(b.fallback ? { fallback: b.fallback } : {}) } : { backend: 'cycles' }])) };
+      return {
+        shots: Object.fromEntries(
+          Object.entries(plan.shots).map(([id, b]) => [id, b.backend === 'threejs' ? { backend: 'threejs', ...(b.fallback ? { fallback: b.fallback } : {}) } : { backend: 'cycles' }]),
+        ),
+      };
     } catch (e) {
       return { shots: Object.fromEntries(spec.shots.map((s) => [s.id, { backend: 'threejs' as const }])), error: errorOf(e) };
     }
@@ -330,8 +443,18 @@ export const defaultProbes: PreflightProbes = {
       PRODUCTION_RENDERERS_DRAW_APPEARANCE: character.PRODUCTION_RENDERERS_DRAW_APPEARANCE,
     };
   },
-  narration: async (provider, dir) => (await getProvider(provider, dir)).available(),
-  asrCached: () => modelCached(MODELS.whisper),
+  narration: async (provider, dir, spec) => {
+    // the models integration decides on process.env, as the audio stage does
+    if (provider === 'file') return recordedTakes(dir, spec, () => modelCached(MODELS.whisper) || !offline());
+    const available = await (await getProvider(provider, dir ?? paths.projects)).available();
+    if (provider !== 'kokoro') return { available };
+    // as the provider decides (kokoro-js loads; the model is cached or may be downloaded): say which way
+    const cached = modelCached(MODELS.kokoro);
+    if (available) return { available, detail: cached ? 'the Kokoro model is cached' : `the Kokoro model is not cached: the audio stage downloads it once (about ${MODELS.kokoro.approxMB} MB, free)` };
+    if (cached || !offline()) return { available, detail: 'kokoro-js cannot be loaded', remedy: 'npm ci (kokoro-js is a dependency in package.json)' };
+    return { available, detail: 'the Kokoro model is not cached, and downloads are off (FAE_OFFLINE=1, or the models integration is disabled)' };
+  },
+  asr: (env) => ({ cached: modelCached(MODELS.whisper), downloads: !offline(env) }),
   fonts: () => {
     const list = (d: string) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => fs.statSync(path.join(d, f)).isFile()) : []);
     return { fonts: list(paths.fonts).filter((f) => /\.(otf|ttf)$/i.test(f)), licences: list(path.join(paths.fonts, 'licenses')) };
@@ -368,6 +491,7 @@ export interface PreflightReport extends PreflightOutcome {
   checks: PreflightCheck[];
   blocking: boolean;
   counts: { error: number; warn: number; info: number };
+  /** what the run would do; `backends` is empty when the run does not reach the render stage */
   plan: { backends: Record<string, 'threejs' | 'cycles'>; frames: 'png' | 'none'; audio: 'mix' | 'none'; narration: string; workers: number; shots: string[] };
   disk: DiskPlan & { free: number | null };
   coverage: readonly BriefCoverage[];
@@ -375,38 +499,53 @@ export interface PreflightReport extends PreflightOutcome {
 
 const NOT_NEEDED = (last: StageName) => `not needed: the run stops after ${last}`;
 
-/** Remedies for a narration provider that is not available. */
-function narrationRemedy(provider: string, quality: QualityName, audioNoneAvailable: boolean): string {
-  const alternatives = [
-    ...(quality !== 'final' ? ['--narration flite for a scratch draft (labelled scratch; never allowed at final)'] : []),
-    ...(audioNoneAvailable ? ['--audio none (a film without a soundtrack; never approvable)'] : []),
-  ];
+/** Remedies for a narration provider that is not available: its own fix, then the alternatives this run allows. */
+function narrationRemedy(provider: string, probe: NarrationProbe, alternatives: { flite: boolean; audioNone: boolean }): string {
   const fix =
-    provider === 'kokoro'
-      ? 'npm run fae -- models fetch (downloads the local Kokoro model once, free; needs the network, so FAE_OFFLINE must be unset)'
-      : provider === 'file'
-        ? 'put the recorded takes into the project’s voice/ folder'
-        : provider === 'flite'
-          ? 'an ffmpeg built with libflite (the Ubuntu package has it)'
-          : `"${provider}" is not connected (a paid provider needs the owner's explicit approval)`;
-  return [fix, ...alternatives].join('; or ');
+    probe.remedy ??
+    (provider === 'kokoro'
+      ? 'npm run fae -- models fetch (downloads the local Kokoro and Whisper models once, free; it needs the network, so FAE_OFFLINE must be unset)'
+      : provider === 'flite'
+        ? 'an ffmpeg built with libflite (the Ubuntu package has it)'
+        : `"${provider}" is not connected (a paid provider needs the owner's explicit approval)`);
+  return [
+    fix,
+    ...(alternatives.flite ? ['--narration flite for a scratch draft (labelled scratch; never allowed at final)'] : []),
+    ...(alternatives.audioNone ? ['--audio none (a film without a soundtrack; never approvable)'] : []),
+  ].join('; or ');
 }
 
+/** Whether an option guard lets the option through (the guards live in the stages that will honour the options). */
+const allows = (guardFn: () => void) => {
+  try {
+    guardFn();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /** Run every check. Never throws for a finding: a check whose probe fails reports that as a warning. */
-export async function preflight(spec: ProductionSpec, opts: PreflightOptions, env: NodeJS.ProcessEnv = process.env, probes: PreflightProbes = defaultProbes, now = new Date()): Promise<PreflightReport> {
+export async function preflight(
+  spec: ProductionSpec,
+  opts: PreflightOptions,
+  env: NodeJS.ProcessEnv = process.env,
+  probes: PreflightProbes = defaultProbes,
+  now = new Date(),
+): Promise<PreflightReport> {
   const projectId = opts.projectId ?? spec.id;
   const quality = opts.quality;
   const last = lastStage(opts);
   const reached = (stage: StageName) => reaches(last, stage);
   const checks: PreflightCheck[] = [];
-  const add = (c: PreflightCheck) => checks.push(c);
+  const add = (c: PreflightCheck) => void checks.push(c);
   const cfg = probes.renderConfig();
   const selected = spec.shots.filter((s) => !opts.only || opts.only.includes(s.id)).map((s) => s.id);
   const provider = opts.narration ?? spec.voice.provider;
   const frames = opts.frames ?? cfg.frames.persist[quality];
   const audio = opts.audio ?? 'mix';
-  const idOk = !projectIdProblem(projectId);
-  // the output directory of a project id that is not one is never touched
+  const idOk = projectIdProblem(projectId) === null;
+  // the directories of a project id that is not one are never touched
   const outBase = idOk ? outDir(projectId).base : undefined;
   /** run a check; a probe that throws is reported (never as passed), and the other checks still run */
   const guard = async (id: string, area: PreflightArea, fn: () => Promise<void> | void) => {
@@ -431,14 +570,25 @@ export async function preflight(spec: ProductionSpec, opts: PreflightOptions, en
   // ------------------------------------------------------------------ spec
   await guard('spec.id', 'spec', () => {
     const problem = projectIdProblem(projectId);
-    if (problem) add({ id: 'spec.id', area: 'spec', severity: 'error', subject: projectId, detail: problem, remedy: 'name the project by its id (projects/<id> or testbeds/<id>)' });
-    else if (projectId !== spec.id) add({ id: 'spec.id', area: 'spec', severity: 'warn', subject: projectId, detail: `the project directory is "${projectId}" but the spec's id is "${spec.id}"` });
-    else add({ id: 'spec.id', area: 'spec', severity: 'info', subject: projectId, detail: 'a project id' });
+    if (problem) add({ id: 'spec.id', area: 'spec', severity: 'error', subject: projectId, detail: problem, remedy: 'name the project by its id (its directory under projects/ or testbeds/)' });
+    else if (projectId !== spec.id)
+      add({
+        id: 'spec.id',
+        area: 'spec',
+        severity: 'error',
+        subject: projectId,
+        detail: `the project "${projectId}" holds the spec of "${spec.id}": a run refuses it`,
+        remedy: 'a spec’s id and its project directory’s name must be the same',
+      });
+    else add({ id: 'spec.id', area: 'spec', severity: 'info', subject: projectId, detail: 'a project id, the same as the spec’s' });
   });
-  let issues: ReturnType<PreflightProbes['validate']> = [];
+  // the validator's issues, shared by spec.valid, spec.format and protection.optins (undefined: it could not run)
+  let issues: ReturnType<PreflightProbes['validate']> | undefined;
+  const isFormat = (i: { message: string }) => i.message.startsWith('format ');
+  const isProtection = (i: { message: string }) => /\bprotected production\b/.test(i.message);
   await guard('spec.valid', 'spec', () => {
     issues = probes.validate(spec);
-    const errors = issues.filter((i) => i.severity === 'error' && !i.message.startsWith('format '));
+    const errors = issues.filter((i) => i.severity === 'error' && !isFormat(i) && !isProtection(i));
     const warnings = issues.filter((i) => i.severity === 'warning').length;
     if (errors.length)
       add({
@@ -456,43 +606,73 @@ export async function preflight(spec: ProductionSpec, opts: PreflightOptions, en
   });
   await guard('spec.format', 'spec', () => {
     const { width, height, fps } = spec.format;
-    const problems = issues.filter((i) => i.severity === 'error' && i.message.startsWith('format ')).map((i) => i.message);
+    const problems = (issues ?? []).filter((i) => i.severity === 'error' && isFormat(i)).map((i) => i.message);
     if (!fpsLevelOk(width, height, fps))
-      problems.push(`${width}x${height} at ${fps} fps is ${frameMacroblocks(width, height) * fps} macroblocks a second, more than H.264 level ${DELIVERY_LEVEL.level} allows (${DELIVERY_LEVEL.maxMacroblocksPerSecond})`);
+      problems.push(
+        `${width}x${height} at ${fps} fps is ${frameMacroblocks(width, height) * fps} macroblocks a second, more than H.264 level ${DELIVERY_LEVEL.level} allows (${DELIVERY_LEVEL.maxMacroblocksPerSecond})`,
+      );
+    const rate = `${frameMacroblocks(width, height) * fps} macroblocks a second`;
     if (problems.length) add({ id: 'spec.format', area: 'spec', severity: 'error', detail: problems.join('; '), remedy: 'set spec.format to 1080x1920 (9:16) at a whole frame rate from 24 to 60' });
+    else if (!issues)
+      add({
+        id: 'spec.format',
+        area: 'spec',
+        severity: 'warn',
+        detail: `${width}x${height} at ${fps} fps is within H.264 level ${DELIVERY_LEVEL.level} (${rate}); the validator’s format rules were not checked (it could not run)`,
+      });
     else
       add({
         id: 'spec.format',
         area: 'spec',
         severity: 'info',
-        detail: `${width}x${height} at ${fps} fps: the aspect every tier renders, even sides, within H.264 level ${DELIVERY_LEVEL.level} (${frameMacroblocks(width, height) * fps} macroblocks a second)`,
+        detail: `${width}x${height} at ${fps} fps: the aspect every tier renders, even sides, within H.264 level ${DELIVERY_LEVEL.level} (${rate})`,
       });
   });
 
   // ------------------------------------------------------------------ policy
+  const narrationPolicy = () => probes.seriesNarration();
   await guard('policy.script', 'policy', () => {
     if (!scoped('policy.script', 'policy', 'script-approval')) return;
-    const approved = opts.scriptApproved ?? probes.scriptApproved(projectId, spec);
-    const d = decideRun({ quality, scriptApproved: approved, specProvider: spec.voice.provider, override: opts.narration, narration: probes.seriesNarration() });
+    const approved = opts.scriptApproved ?? (idOk ? probes.scriptApproved(projectId, spec) : false);
+    const d = decideRun({ quality, scriptApproved: approved, specProvider: spec.voice.provider, override: opts.narration, narration: narrationPolicy() });
     if (!d.allowed)
       add({
         id: 'policy.script',
         area: 'policy',
         severity: 'error',
         detail: d.reason!,
-        remedy: !approved && quality === 'final' ? `read projects/${projectId}/script.md, then npm run fae -- approve ${projectId} script` : 'use a narration provider the series allows at this quality (config/series.json narration)',
+        remedy:
+          !approved && quality === 'final'
+            ? `read the project’s script.md (written by npm run fae -- validate ${projectId}), then npm run fae -- approve ${projectId} script`
+            : 'use a narration provider the series allows at this quality (config/series.json narration)',
       });
     else if (d.warnings.length) add({ id: 'policy.script', area: 'policy', severity: 'warn', detail: d.warnings.join('; ') });
     else add({ id: 'policy.script', area: 'policy', severity: 'info', detail: `script approved; narration "${d.provider}" allowed at ${quality}` });
   });
   await guard('policy.options', 'policy', () => {
+    let problems = 0;
+    const refuse = (detail: string, remedy: string) => (problems++, add({ id: 'policy.options', area: 'policy', severity: 'error', detail, remedy }));
+    const notice = (detail: string) => (problems++, add({ id: 'policy.options', area: 'policy', severity: 'warn', detail }));
     try {
       assertFrameOptionsAvailable(opts);
-      assertAudioOptionsAvailable(opts);
-      add({ id: 'policy.options', area: 'policy', severity: 'info', detail: `frames ${frames}, audio ${audio}` });
     } catch (e) {
-      add({ id: 'policy.options', area: 'policy', severity: 'error', detail: errorOf(e), remedy: 'run without that option' });
+      refuse(errorOf(e), 'run without --frames (Three.js frames are streamed into the encoder)');
     }
+    try {
+      assertAudioOptionsAvailable(opts);
+    } catch (e) {
+      refuse(errorOf(e), 'run without --audio none');
+    }
+    if (opts.only && !(opts.stopAfter && STOP_POINTS.includes(opts.stopAfter)))
+      refuse(
+        '--shot renders only some shots; it must stop after the render stage (the run would fail there)',
+        `npm run fae -- render ${projectId} --shot ${opts.only.join(',')} (it stops after the render stage)`,
+      );
+    if (opts.stopAfter && !STOP_POINTS.includes(opts.stopAfter))
+      notice(`--stop-after ${opts.stopAfter} is not honoured: a run ends early only after ${STOP_POINTS.join(', ')}; this one goes on to ${last}`);
+    const unknown = (opts.only ?? []).filter((id) => !spec.shots.some((s) => s.id === id));
+    if (unknown.length) notice(`--shot ${unknown.join(', ')}: not a shot of this film (${spec.shots.map((s) => s.id).join(', ')}): nothing is rendered for it`);
+    if (!problems) add({ id: 'policy.options', area: 'policy', severity: 'info', detail: `frames ${frames}, audio ${audio}${opts.only ? `, shots ${selected.join(', ')}` : ''}` });
   });
   await guard('engines.compat', 'policy', () => {
     const problems = probes.engines();
@@ -505,7 +685,7 @@ export async function preflight(spec: ProductionSpec, opts: PreflightOptions, en
     const [info, probe] = await Promise.all([probes.encoder(), probes.ffprobe()]);
     const missing = [...('error' in info ? [`ffmpeg cannot be started: ${info.error}`] : []), ...(probe === null ? ['ffprobe cannot be started'] : [])];
     if (missing.length) {
-      add({ id: 'tools.ffmpeg', area: 'tools', severity: 'error', detail: missing.join('; '), remedy: 'install ffmpeg 6.1 (scripts/setup.sh), or set FAE_FFMPEG and FAE_FFPROBE' });
+      add({ id: 'tools.ffmpeg', area: 'tools', severity: 'error', detail: missing.join('; '), remedy: `install ffmpeg ${FFMPEG_PIN} (scripts/setup.sh), or set FAE_FFMPEG and FAE_FFPROBE` });
       return;
     }
     const e = info as EncoderInfo;
@@ -517,7 +697,7 @@ export async function preflight(spec: ProductionSpec, opts: PreflightOptions, en
     else add({ id: 'tools.ffmpeg', area: 'tools', severity: 'info', detail: `${line} (${e.license}, build ${e.buildconfHash})`, data });
   });
   await guard('tools.ffmpeg.caps', 'tools', async () => {
-    const needs = [...FFMPEG_NEEDS, ...(provider === 'flite' && audio !== 'none' ? FLITE_NEEDS : []), ...(opts.outputs?.master ? MASTER_NEEDS : [])];
+    const needs = ffmpegNeeds({ provider, audio, pitch: !!spec.voice.pitch, outputs: opts.outputs });
     const wanted = needs.filter((n) => reached(n.stage));
     if (!wanted.length) {
       add({ id: 'tools.ffmpeg.caps', area: 'tools', severity: 'info', detail: NOT_NEEDED(last) });
@@ -525,11 +705,18 @@ export async function preflight(spec: ProductionSpec, opts: PreflightOptions, en
     }
     const caps = await probes.capabilities();
     if ('error' in caps) {
-      add({ id: 'tools.ffmpeg.caps', area: 'tools', severity: 'error', detail: `the encoders, filters and muxers of ffmpeg cannot be listed: ${caps.error}`, remedy: 'install ffmpeg 6.1 (scripts/setup.sh)' });
+      add({
+        id: 'tools.ffmpeg.caps',
+        area: 'tools',
+        severity: 'error',
+        detail: `the encoders, filters and muxers of ffmpeg cannot be listed: ${caps.error}`,
+        remedy: `install ffmpeg ${FFMPEG_PIN} (scripts/setup.sh), or set FAE_FFMPEG`,
+      });
       return;
     }
     const missing = wanted.filter((n) => !hasCapability(caps, n.kind, n.name));
-    const later = needs.filter((n) => !reached(n.stage)).map((n) => n.name);
+    const names = (list: CapabilityNeed[]) => [...new Set(list.map((n) => n.name))].join(', ');
+    const later = needs.filter((n) => !reached(n.stage));
     if (missing.length)
       add({
         id: 'tools.ffmpeg.caps',
@@ -539,28 +726,44 @@ export async function preflight(spec: ProductionSpec, opts: PreflightOptions, en
         remedy: 'an ffmpeg with libx264, libass, libflite and rubberband (the Ubuntu 24.04 package; scripts/setup.sh checks it), or FAE_FFMPEG',
         data: { missing: missing.map((n) => n.name) },
       });
-    else add({ id: 'tools.ffmpeg.caps', area: 'tools', severity: 'info', detail: `all ${wanted.length} needed: ${wanted.map((n) => n.name).join(', ')}${later.length ? ` (not needed by this run: ${later.join(', ')})` : ''}` });
+    else add({ id: 'tools.ffmpeg.caps', area: 'tools', severity: 'info', detail: `all needed: ${names(wanted)}${later.length ? ` (not needed by this run: ${names(later)})` : ''}` });
   });
   await guard('tools.chromium', 'tools', async () => {
-    if (!scoped('tools.chromium', 'tools', 'framing')) return;
+    // the framing stage and the Three.js render draw in Chromium; `--shot` skips the framing stage
+    if (!scoped('tools.chromium', 'tools', opts.only ? 'render' : 'framing')) return;
     const c = await probes.chromium();
-    if ('error' in c) add({ id: 'tools.chromium', area: 'tools', severity: 'error', detail: `Playwright's Chromium cannot be located: ${c.error}`, remedy: 'scripts/setup.sh (installs the Playwright Chromium)' });
-    else if (!c.exists) add({ id: 'tools.chromium', area: 'tools', severity: 'error', detail: `Playwright's Chromium is missing (${c.path})`, remedy: 'scripts/setup.sh (installs the Playwright Chromium)' });
+    if ('error' in c)
+      add({ id: 'tools.chromium', area: 'tools', severity: 'error', detail: `Playwright's Chromium cannot be located: ${c.error}`, remedy: 'scripts/setup.sh (installs the Playwright Chromium)' });
+    else if (!c.exists)
+      add({ id: 'tools.chromium', area: 'tools', severity: 'error', detail: `Playwright's Chromium is missing (${c.path})`, remedy: 'scripts/setup.sh (installs the Playwright Chromium)' });
     else add({ id: 'tools.chromium', area: 'tools', severity: 'info', detail: 'Playwright’s Chromium is installed' });
   });
 
   // ------------------------------------------------------------------ renderer
   await guard('renderer.runtime', 'renderer', () => {
     if (!scoped('renderer.runtime', 'renderer', 'runtime')) return;
-    add({ id: 'renderer.runtime', area: 'renderer', severity: 'info', detail: probes.runtimeCurrent() ? 'the runtime bundle is current' : 'the runtime bundle will be rebuilt in stage runtime (its sources changed, or it was never built)' });
+    add({
+      id: 'renderer.runtime',
+      area: 'renderer',
+      severity: 'info',
+      detail: probes.runtimeCurrent() ? 'the runtime bundle is current' : 'the runtime bundle will be rebuilt in stage runtime (its sources changed, or it was never built)',
+    });
   });
   const backends: Record<string, 'threejs' | 'cycles'> = Object.fromEntries(spec.shots.map((s) => [s.id, 'threejs' as const]));
+  let planned = false;
   await guard('renderer.backends', 'renderer', async () => {
     if (!scoped('renderer.backends', 'renderer', 'render')) return;
     const plan = await probes.backends(spec, quality, env);
     for (const [id, b] of Object.entries(plan.shots)) backends[id] = b.backend;
+    planned = true;
     if (plan.error) {
-      add({ id: 'renderer.backends', area: 'renderer', severity: 'error', detail: plan.error, remedy: 'set FAE_CYCLES_DEVICE / cycles.device to auto or cpu on a machine without a GPU' });
+      add({
+        id: 'renderer.backends',
+        area: 'renderer',
+        severity: 'error',
+        detail: `the render backends cannot be planned: ${plan.error}`,
+        remedy: 'set FAE_CYCLES_DEVICE or cycles.device in config/render.json to auto, cpu or gpu (gpu only on a machine with a GPU)',
+      });
       return;
     }
     const fallbacks = selected.filter((id) => plan.shots[id]?.fallback);
@@ -576,7 +779,7 @@ export async function preflight(spec: ProductionSpec, opts: PreflightOptions, en
       });
     } else add({ id: 'renderer.backends', area: 'renderer', severity: 'info', detail: `three.js: ${by('threejs')}; cycles: ${by('cycles')}` });
   });
-  // generated bodies (the render stage generates a missing one, with the `generation` Blender)
+  // generated bodies (the render stage generates a missing one, with the `generation` Blender, whatever --shot selects)
   const bodies: GeneratedBodyInspection[] = [];
   await guard('characters.bodies', 'characters', () => {
     const members = spec.cast.filter((m) => m.body);
@@ -598,27 +801,37 @@ export async function preflight(spec: ProductionSpec, opts: PreflightOptions, en
           area: 'characters',
           severity: 'error',
           subject: m.id,
-          detail: `generated body ${m.body} fails ${r.refused.join(', ')}: a production never draws it`,
-          remedy: 'change the character spec until the body passes C1 and C4 (npm run fae -- character …)',
+          detail: `generated body ${m.body} fails ${r.refused.join(', ')}: a production never draws it (the render stage refuses it)`,
+          remedy: 'change the character spec until its body passes C1 and C4 (npx tsx src/cli/character.ts generate <spec> reports the gates)',
         });
-      else if (r.state === 'to-generate') add({ id: 'characters.bodies', area: 'characters', severity: 'info', subject: m.id, detail: `will be generated in stage render (about 25 s, Blender role generation)` });
+      else if (r.state === 'to-generate') add({ id: 'characters.bodies', area: 'characters', severity: 'info', subject: m.id, detail: 'will be generated in stage render (Blender role generation)' });
       else if (r.c10Fails) add({ id: 'characters.bodies', area: 'characters', severity: 'warn', subject: m.id, detail: 'C10 fails against its reference (reported, not refused)' });
-      else add({ id: 'characters.bodies', area: 'characters', severity: 'info', subject: m.id, detail: 'generated, C1 and C4 pass' });
+      else add({ id: 'characters.bodies', area: 'characters', severity: 'info', subject: m.id, detail: 'generated; C1 and C4 pass' });
     }
   });
-  // identity models (threejs.cinematicIdentities)
-  const identitiesOn = cinematicIdentitiesEnabled(env);
-  const needModels = selected.some((id) => backends[id] === 'threejs');
-  const cinematic = spec.cast.filter((m) => characters[m.character]?.cinematic).map((m) => m.id);
-  const toBuild = identitiesOn && needModels && reached('render') ? cinematic.filter((c) => !probes.identityReady(spec, c)) : [];
+  // identity models (threejs.cinematicIdentities): built by the render stage for Three.js shots, with Blender
+  const cinematic = cinematicCast(spec);
+  const needModels = reached('render') && selected.some((id) => backends[id] === 'threejs');
+  let identities: { on: boolean; toBuild: string[] } | { error: string } = { on: false, toBuild: [] };
+  try {
+    const on = cinematicIdentitiesEnabled(env);
+    identities = { on, toBuild: on && needModels ? cinematic.filter((c) => !probes.identityReady(spec, c)) : [] };
+  } catch (e) {
+    identities = { error: errorOf(e) };
+  }
   await guard('renderer.blender', 'renderer', () => {
     if (!scoped('renderer.blender', 'renderer', 'render')) return;
+    if ('error' in identities) throw new Error(`the identity models cannot be planned: ${identities.error}`);
     const cyclesShots = cyclesCandidates(spec, cyclesEnabled(env), cfg.backends.default).wanted.filter((id) => selected.includes(id));
     const toGenerate = bodies.filter((b) => b.state === 'to-generate').map((b) => b.cast);
     const needs: Array<{ role: BlenderRole; why: string; severity: 'error' | 'warn'; consequence: string }> = [
       ...(toGenerate.length ? [{ role: 'generation' as const, why: `generated bodies to make (${toGenerate.join(', ')})`, severity: 'error' as const, consequence: 'the render stage fails' }] : []),
-      ...(cyclesShots.length ? [{ role: 'production' as const, why: `Cycles shots (${cyclesShots.join(', ')})`, severity: 'warn' as const, consequence: 'they fall back to Three.js (a downgrade)' }] : []),
-      ...(toBuild.length ? [{ role: 'production' as const, why: `identity models to build (${toBuild.join(', ')})`, severity: 'warn' as const, consequence: 'they are drawn procedurally (a downgrade)' }] : []),
+      ...(cyclesShots.length
+        ? [{ role: 'production' as const, why: `Cycles shots (${cyclesShots.join(', ')})`, severity: 'warn' as const, consequence: 'they fall back to Three.js (a downgrade)' }]
+        : []),
+      ...(identities.toBuild.length
+        ? [{ role: 'production' as const, why: `identity models to build (${identities.toBuild.join(', ')})`, severity: 'warn' as const, consequence: 'they are drawn procedurally (a downgrade)' }]
+        : []),
     ];
     if (!needs.length) {
       add({ id: 'renderer.blender', area: 'renderer', severity: 'info', detail: 'not needed: no Cycles shot, no generated body to make, no identity model to build' });
@@ -644,7 +857,8 @@ export async function preflight(spec: ProductionSpec, opts: PreflightOptions, en
       return;
     }
     if (!scoped('characters.identities', 'characters', 'render')) return;
-    if (!identitiesOn) {
+    if ('error' in identities) throw new Error(identities.error);
+    if (!identities.on) {
       add({ id: 'characters.identities', area: 'characters', severity: 'info', detail: 'threejs.cinematicIdentities is off: Three.js draws the procedural characters, as before' });
       return;
     }
@@ -652,13 +866,21 @@ export async function preflight(spec: ProductionSpec, opts: PreflightOptions, en
       add({ id: 'characters.identities', area: 'characters', severity: 'info', detail: 'not needed: no shot of this run is drawn by Three.js' });
       return;
     }
-    const canBuild = !!blender('production').install;
+    const toBuild = identities.toBuild;
+    const canBuild = toBuild.length > 0 && !!blender('production').install;
     for (const c of cinematic) {
       if (!toBuild.includes(c)) add({ id: 'characters.identities', area: 'characters', severity: 'info', subject: c, detail: 'identity model built' });
       else if (canBuild) add({ id: 'characters.identities', area: 'characters', severity: 'info', subject: c, detail: 'identity model will be built in stage render (Blender)' });
       else {
         const downgrades: Downgrade[] = [{ kind: 'identity-model-skipped', subject: c, requested: 'identity model', used: 'procedural', reason: 'not built and no usable Blender to build it' }];
-        add({ id: 'characters.identities', area: 'characters', severity: 'warn', subject: c, detail: 'identity model not built and no Blender to build it: drawn procedurally (a downgrade)', data: { downgrades } });
+        add({
+          id: 'characters.identities',
+          area: 'characters',
+          severity: 'warn',
+          subject: c,
+          detail: 'identity model not built and no Blender to build it: drawn procedurally (a downgrade)',
+          data: { downgrades },
+        });
       }
     }
   });
@@ -681,43 +903,61 @@ export async function preflight(spec: ProductionSpec, opts: PreflightOptions, en
       add({ id: 'audio.narration', area: 'audio', severity: 'info', detail: 'not needed: --audio none' });
       return;
     }
-    const dir = idOk ? projectDir(projectId) : paths.projects;
-    if (await probes.narration(provider, dir)) add({ id: 'audio.narration', area: 'audio', severity: 'info', subject: provider, detail: `narration provider "${provider}" is available` });
-    else {
-      let audioNone = false;
-      try {
-        assertAudioOptionsAvailable({ audio: 'none' });
-        audioNone = true;
-      } catch {
-        audioNone = false;
-      }
-      add({
-        id: 'audio.narration',
-        area: 'audio',
-        severity: 'error',
-        subject: provider,
-        detail: `narration provider "${provider}" is not available here: the audio stage would fail after the render (there is no silent fallback)`,
-        remedy: narrationRemedy(provider, quality, audioNone),
-      });
+    const r = await probes.narration(provider, idOk ? projectDir(projectId) : undefined, spec);
+    if (r.available) {
+      add({ id: 'audio.narration', area: 'audio', severity: 'info', subject: provider, detail: `narration provider "${provider}" is available${r.detail ? `: ${r.detail}` : ''}` });
+      return;
     }
+    const flite = provider !== 'flite' && decideRun({ quality, scriptApproved: true, specProvider: spec.voice.provider, override: 'flite', narration: narrationPolicy() }).allowed;
+    add({
+      id: 'audio.narration',
+      area: 'audio',
+      severity: 'error',
+      subject: provider,
+      detail: `narration provider "${provider}" is not available here${r.detail ? ` (${r.detail})` : ''}: the audio stage would fail after the render (there is no silent fallback)`,
+      remedy: narrationRemedy(provider, r, { flite, audioNone: allows(() => assertAudioOptionsAvailable({ audio: 'none' })) }),
+    });
   });
   await guard('audio.asr', 'audio', () => {
     if (!scoped('audio.asr', 'audio', 'qc')) return;
-    if (audio === 'none') add({ id: 'audio.asr', area: 'audio', severity: 'info', detail: 'not needed: --audio none' });
-    else if (probes.asrCached()) add({ id: 'audio.asr', area: 'audio', severity: 'info', detail: 'the Whisper model is cached (QC checks the narration against the script)' });
-    else add({ id: 'audio.asr', area: 'audio', severity: 'warn', detail: 'the Whisper model is not cached: QC skips the narration intelligibility check', remedy: 'npm run fae -- models fetch' });
-  });
-  await guard('audio.fonts', 'audio', () => {
-    if (!scoped('audio.fonts', 'audio', 'captions')) return;
-    const { fonts, licences } = probes.fonts();
-    if (!fonts.length) {
-      add({ id: 'audio.fonts', area: 'audio', severity: 'error', detail: 'no font in assets/fonts: captions and graphics cannot be drawn', remedy: 'restore assets/fonts from git' });
+    if (audio === 'none') {
+      add({ id: 'audio.asr', area: 'audio', severity: 'info', detail: 'not needed: --audio none' });
       return;
     }
-    const family = (f: string) => f.replace(/\.(otf|ttf)$/i, '').split('-')[0].toLowerCase();
+    const a = probes.asr(env);
+    if (a.cached) add({ id: 'audio.asr', area: 'audio', severity: 'info', detail: 'the Whisper model is cached: QC checks the narration against the script' });
+    else if (a.downloads) add({ id: 'audio.asr', area: 'audio', severity: 'info', detail: 'the Whisper model is not cached: QC downloads it once (free) to check the narration against the script' });
+    else
+      add({
+        id: 'audio.asr',
+        area: 'audio',
+        severity: 'warn',
+        detail: 'the Whisper model is not cached, and downloads are off: QC skips the narration intelligibility check, which keeps the film from production readiness',
+        remedy: 'npm run fae -- models fetch (with the network)',
+      });
+  });
+  await guard('audio.fonts', 'audio', () => {
+    // the runtime bundle draws in-scene text with them; captions and graphics follow
+    if (!scoped('audio.fonts', 'audio', 'runtime')) return;
+    const { fonts, licences } = probes.fonts();
+    if (!fonts.length) {
+      add({ id: 'audio.fonts', area: 'audio', severity: 'error', detail: 'no font in assets/fonts: in-scene text, captions and graphics cannot be drawn', remedy: 'restore assets/fonts from git' });
+      return;
+    }
+    const family = (f: string) =>
+      f
+        .replace(/\.(otf|ttf)$/i, '')
+        .split('-')[0]
+        .toLowerCase();
     const unlicensed = fonts.filter((f) => !licences.some((l) => l.toLowerCase().includes(family(f))));
     if (unlicensed.length)
-      add({ id: 'audio.fonts', area: 'audio', severity: 'error', detail: `no licence file in assets/fonts/licenses for ${unlicensed.join(', ')}`, remedy: 'commit the font’s licence next to it, or remove the font' });
+      add({
+        id: 'audio.fonts',
+        area: 'audio',
+        severity: 'error',
+        detail: `no licence file in assets/fonts/licenses for ${unlicensed.join(', ')}`,
+        remedy: 'commit the font’s licence next to it, or remove the font',
+      });
     else add({ id: 'audio.fonts', area: 'audio', severity: 'info', detail: `${fonts.length} fonts, each with its licence file` });
   });
 
@@ -731,65 +971,87 @@ export async function preflight(spec: ProductionSpec, opts: PreflightOptions, en
     if (problem) add({ id: 'output.writable', area: 'output', severity: 'error', detail: `the output directory cannot be written: ${problem}`, remedy: 'make it writable, or set FAE_OUTPUT_DIR' });
     else add({ id: 'output.writable', area: 'output', severity: 'info', detail: 'the output directory takes a file (write, fsync, rename, remove)' });
   });
-  const workers = planWorkers({ requested: opts.workers, cpus: probes.cpus(), availableMB: probes.memoryMB(), perWorkerMB: WORKER_MEMORY_MB[quality], pending: Math.max(1, selected.length) }).workers;
-  const bench = probes.bench();
-  const plan = diskPlan(spec, quality, {
-    frames,
-    retain: cfg.frames.retain,
-    workers,
-    outputs: { film: reached('compose'), preview: !!opts.outputs?.preview && reached('compose'), master: !!opts.outputs?.master && reached('compose') },
-    audio: reached('audio') && audio !== 'none',
-    render: reached('render'),
-    shots: selected,
-    backends,
-    bench,
-    existing: idOk ? probes.existing(projectId, quality) : undefined,
-    cfg,
-  });
+  let workers = 1;
+  try {
+    workers = planWorkers({ requested: opts.workers, cpus: probes.cpus(), availableMB: probes.memoryMB(), perWorkerMB: WORKER_MEMORY_MB[quality], pending: Math.max(1, selected.length) }).workers;
+  } catch {
+    // memory.worker reports the probe; the disk plan assumes one worker
+  }
+  let plan: DiskPlan = emptyDiskPlan(cfg.frames.reserveMB);
   let free: number | null = null;
   await guard('disk.space', 'disk', () => {
-    const where = outBase ?? paths.output;
-    free = probes.freeBytes(where);
+    plan = diskPlan(spec, quality, {
+      frames,
+      retain: cfg.frames.retain,
+      workers,
+      outputs: { film: reached('compose'), preview: !!opts.outputs?.preview && reached('compose'), master: !!opts.outputs?.master && reached('compose') },
+      audio: reached('audio') && audio !== 'none',
+      render: reached('render'),
+      shots: selected,
+      backends,
+      bench: probes.bench(),
+      existing: idOk ? probes.existing(projectId, quality) : undefined,
+      cfg,
+    });
+    free = probes.freeBytes(outBase ?? paths.output);
     const d = checkDisk(plan, free, 'the output directory');
-    add({ id: 'disk.space', area: 'disk', severity: d.severity, detail: d.detail, ...(d.remedy ? { remedy: d.remedy } : {}), data: { free, need: plan.need, confident: plan.confident, target: plan.target } });
+    add({
+      id: 'disk.space',
+      area: 'disk',
+      severity: d.severity,
+      detail: d.detail,
+      ...(d.remedy ? { remedy: d.remedy } : {}),
+      data: { free, need: plan.need, confident: plan.confident, target: plan.target },
+    });
   });
   await guard('memory.worker', 'memory', () => {
     if (!scoped('memory.worker', 'memory', 'render')) return;
     const mem = probes.memoryMB();
     const want = WORKER_MEMORY_MB[quality] + 1024;
-    if (mem >= want) add({ id: 'memory.worker', area: 'memory', severity: 'info', detail: `${mem} MB available ≥ ${want} MB for one ${quality} worker and the reserve; ${workers} worker(s)` });
-    else add({ id: 'memory.worker', area: 'memory', severity: 'warn', detail: `${mem} MB available < ${want} MB for one ${quality} worker and the reserve: the run renders with 1 worker, slowly`, remedy: 'close other programs' });
+    if (mem >= want)
+      add({ id: 'memory.worker', area: 'memory', severity: 'info', detail: `${Math.floor(mem)} MB available ≥ ${want} MB for one ${quality} worker and the reserve; ${workers} worker(s)` });
+    else
+      add({
+        id: 'memory.worker',
+        area: 'memory',
+        severity: 'warn',
+        detail: `${Math.floor(mem)} MB available < ${want} MB for one ${quality} worker and the reserve: the run renders with 1 worker, slowly`,
+        remedy: 'close other programs',
+      });
   });
 
   // ------------------------------------------------------------------ protection
   const isProtected = (PROTECTED_PRODUCTIONS as readonly string[]).includes(spec.id);
   await guard('protection.archive', 'protection', () => {
-    if (isProtected)
+    if (!isProtected) add({ id: 'protection.archive', area: 'protection', severity: 'info', detail: 'not a protected production' });
+    else if (scratchProjectsDir(env))
+      add({
+        id: 'protection.archive',
+        area: 'protection',
+        severity: 'info',
+        detail: `${spec.id} is a protected production, here a scratch copy (FAE_PROJECTS_DIR): its tracked files are not touched`,
+      });
+    else
       add({
         id: 'protection.archive',
         area: 'protection',
         severity: 'warn',
         detail: `${spec.id} is a protected production (ARCHIVE 001–003): a run rewrites its tracked production.json and script.md; work on it in a scratch copy (FAE_PROJECTS_DIR + FAE_OUTPUT_DIR) unless the owner asked for this run`,
       });
-    else add({ id: 'protection.archive', area: 'protection', severity: 'info', detail: 'not a protected production' });
   });
   await guard('protection.optins', 'protection', () => {
-    const optins = isProtected
-      ? [
-          ...(spec.delivery?.color ? [`delivery.color "${spec.delivery.color}"`] : []),
-          ...spec.cast.filter((m) => m.body).map((m) => `cast "${m.id}" body`),
-          ...spec.cast.filter((m) => m.appearance).map((m) => `cast "${m.id}" appearance`),
-        ]
-      : [];
-    if (optins.length)
+    // the validator refuses these opt-ins for a protected production: reported here, not again under spec.valid
+    if (!issues) throw new Error('the validator could not run (spec.valid)');
+    const refused = issues.filter((i) => i.severity === 'error' && isProtection(i)).map((i) => i.message);
+    if (refused.length)
       add({
         id: 'protection.optins',
         area: 'protection',
         severity: 'error',
-        detail: `opt-in outputs a protected production refuses: ${optins.join(', ')}`,
+        detail: `opt-ins a protected production refuses: ${refused.join('; ')}`,
         remedy: 'remove them: changing a protected production’s outputs is the owner’s decision',
       });
-    else add({ id: 'protection.optins', area: 'protection', severity: 'info', detail: isProtected ? 'no opt-in output' : 'not a protected production' });
+    else add({ id: 'protection.optins', area: 'protection', severity: 'info', detail: isProtected ? 'no opt-in a protected production refuses' : 'not a protected production' });
   });
 
   const counts = { error: 0, warn: 0, info: 0 };
@@ -803,7 +1065,7 @@ export async function preflight(spec: ProductionSpec, opts: PreflightOptions, en
     checks,
     blocking: counts.error > 0,
     counts,
-    plan: { backends, frames, audio, narration: provider, workers, shots: selected },
+    plan: { backends: planned ? backends : {}, frames, audio, narration: provider, workers, shots: selected },
     disk: { ...plan, free },
     coverage: BRIEF_COVERAGE,
   };
@@ -814,9 +1076,3 @@ export function blockingMessage(report: PreflightReport): string {
   const errors = report.checks.filter((c) => c.severity === 'error');
   return `preflight: ${errors.length} blocking problem(s) — ${errors.map((c) => `[${c.id}${c.subject ? ` ${c.subject}` : ''}] ${c.detail}${c.remedy ? ` (remedy: ${c.remedy})` : ''}`).join(' | ')}`;
 }
-
-/** The timeline length of a spec, for reports (seconds). */
-export const filmSeconds = (spec: ProductionSpec) => buildTimeline(spec).duration;
-
-/** The render size of a tier (for reports). */
-export const tierSize = (quality: QualityName) => ({ width: QUALITY[quality].width, height: QUALITY[quality].height });

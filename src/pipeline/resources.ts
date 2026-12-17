@@ -31,20 +31,25 @@ export interface DiskFigure {
 }
 
 /**
- * Upper bounds used when no measurement exists (bytes; 1 MB = 10^6 bytes). Sources:
- * - frames: an 8-bit RGBA frame, compressed by PNG to at most 60 % (Cycles draft frames measured 213 kB at 324x576,
- *   29 % of their raw size);
- * - intermediates: a shot MP4 (CRF 12, tune grain) at 1080x1920, scaled by the pixel count of the render size (ARCHIVE
- *   001's final shots measured 10 MB/s);
- * - film: the composed film (ARCHIVE 001 measured 1.05 MB/s at final and 1.5–1.6 MB/s for the draft and preview
- *   films, which are composed at the full format with the review encode);
- * - preview and master: the derived preview (WP7) and the ProRes 422 HQ master (WP9) of the Part VI design;
- * - audio: the soundtrack's 32-bit float WAV files (stereo mix, four mono stems, narration takes; ARCHIVE 001
- *   measured 1.8 MB per second of film).
+ * Upper bounds used when no measurement exists (bytes; 1 MB = 10^6 bytes). Each was checked against the files ARCHIVE
+ * 001–003 left on this machine:
+ * - frames: an 8-bit RGBA frame, compressed by PNG to at most 60 % (Three.js frames measured 0.50 MB at 360x640 and up
+ *   to 1.10 MB at 540x960, a grainy 1080x1920 frame 3.55 MB; Cycles draft frames 213 kB at 324x576);
+ * - intermediates: a shot MP4 (CRF 12, tune grain) at 1080x1920, scaled by the square root of the pixel count of the
+ *   render size. Linear scaling is no bound: at CRF 12 with film grain a small frame costs more bits per pixel. Per
+ *   shot, the worst measured were 2.4 MB/s at draft (linear scaling of 16 MB/s gives 1.8), 5.8 MB/s at preview
+ *   (linear: 4.0) and 14.6 MB/s at final (ARCHIVE 001 S08; whole films 1.4–1.8, 3.3–3.6 and 10.5 MB/s); the square
+ *   root of 16 MB/s gives 5.3, 8, 12 and 16 MB/s for draft, preview, high and final, above every shot measured;
+ * - film: the composed film (measured 1.0–1.5 MB/s for the draft films, 1.6–1.8 MB/s for the preview films, which are
+ *   composed at the full format with the review encode, and 1.05 MB/s at final);
+ * - preview and master: the derived preview and the ProRes 422 HQ master of the Part VI design (not produced yet, so
+ *   not measured);
+ * - audio: the soundtrack's 32-bit float WAV files (stereo mix, stems, narration takes; measured 1.9 MB per second of
+ *   film).
  */
 export const DISK_BOUNDS = Object.freeze({
   frameBytesPerPixel: 4 * 0.6,
-  intermediateBytesPerSecondAt1080x1920: 12e6,
+  intermediateBytesPerSecondAt1080x1920: 16e6,
   filmBytesPerSecond: 2e6,
   previewBytesPerSecond: 0.3e6,
   masterBytesPerSecond: 30e6,
@@ -56,9 +61,9 @@ const FULL_PIXELS = 1080 * 1920;
 /** The bound of one PNG frame of this size. */
 export const frameBytesBound = (width: number, height: number): number => Math.ceil(width * height * DISK_BOUNDS.frameBytesPerPixel);
 
-/** The bound of a shot MP4 of this size and length. */
+/** The bound of a shot MP4 of this size and length (scaled by the square root of the pixel count, see DISK_BOUNDS). */
 export const intermediateBytesBound = (width: number, height: number, seconds: number): number =>
-  Math.ceil(DISK_BOUNDS.intermediateBytesPerSecondAt1080x1920 * ((width * height) / FULL_PIXELS) * seconds);
+  Math.ceil(DISK_BOUNDS.intermediateBytesPerSecondAt1080x1920 * Math.sqrt((width * height) / FULL_PIXELS) * seconds);
 
 const BASIS_ORDER: DiskBasis[] = ['measured', 'benchmark', 'bound'];
 
@@ -82,10 +87,11 @@ export function shotIntermediateFigure(o: { backend: 'threejs' | 'cycles'; quali
   const c = benchCost(o.bench, o.backend, o.quality);
   if (c?.mp4BytesPerSecond) return { bytes: Math.ceil(c.mp4BytesPerSecond * o.seconds), basis: 'benchmark', detail: `${o.seconds} s × ${c.mp4BytesPerSecond} B/s (${o.backend} ${o.quality})` };
   const q = QUALITY[o.quality];
+  const rate = intermediateBytesBound(q.width, q.height, 1);
   return {
     bytes: intermediateBytesBound(q.width, q.height, o.seconds),
     basis: 'bound',
-    detail: `${o.seconds} s × ${(DISK_BOUNDS.intermediateBytesPerSecondAt1080x1920 / 1e6).toFixed(0)} MB/s at 1080x1920, scaled to ${q.width}x${q.height}`,
+    detail: `${o.seconds} s × ${(rate / 1e6).toFixed(1)} MB/s (the bound at ${q.width}x${q.height})`,
   };
 }
 
@@ -147,6 +153,12 @@ export interface DiskPlanOptions {
 
 export const DISK_MARGIN = 1.2;
 
+/** The plan of a run that writes nothing (or whose plan could not be made): only the reserve is wanted. */
+export function emptyDiskPlan(reserveMB: number): DiskPlan {
+  const reserve = reserveMB * 2 ** 20;
+  return { items: [], need: 0, confident: 0, margin: DISK_MARGIN, reserve, target: reserve };
+}
+
 /** What a run of `spec` at `quality` will write, item by item, each with its basis. */
 export function diskPlan(spec: ProductionSpec, quality: QualityName, o: DiskPlanOptions): DiskPlan {
   const cfg = o.cfg ?? loadRenderConfig();
@@ -174,7 +186,8 @@ export function diskPlan(spec: ProductionSpec, quality: QualityName, o: DiskPlan
         });
     }
     // Cycles keeps every frame of its shots (frame-level resume)
-    for (const s of shots.filter((x) => backendOf(x.id) === 'cycles')) items.push({ item: 'frames', subject: s.id, ...cyclesFramesFigure({ spec, quality, frames: framesOf(s.id), bench: o.bench, cfg }) });
+    for (const s of shots.filter((x) => backendOf(x.id) === 'cycles'))
+      items.push({ item: 'frames', subject: s.id, ...cyclesFramesFigure({ spec, quality, frames: framesOf(s.id), bench: o.bench, cfg }) });
     for (const s of shots) {
       const existing = o.existing?.shots?.[s.id];
       if (existing !== undefined) items.push({ item: 'intermediates', subject: s.id, bytes: existing, basis: 'measured', detail: 'the shot MP4 on disk now', replaces: true });
@@ -183,7 +196,12 @@ export function diskPlan(spec: ProductionSpec, quality: QualityName, o: DiskPlan
   }
   const seconds = timeline.duration;
   if (o.audio)
-    items.push({ item: 'audio', bytes: Math.ceil(DISK_BOUNDS.audioBytesPerSecond * seconds), basis: 'bound', detail: `${seconds.toFixed(1)} s × ${DISK_BOUNDS.audioBytesPerSecond / 1e6} MB/s (WAV mix, stems, narration)` });
+    items.push({
+      item: 'audio',
+      bytes: Math.ceil(DISK_BOUNDS.audioBytesPerSecond * seconds),
+      basis: 'bound',
+      detail: `${seconds.toFixed(1)} s × ${DISK_BOUNDS.audioBytesPerSecond / 1e6} MB/s (WAV mix, stems, narration)`,
+    });
   if (o.outputs.film) {
     if (o.existing?.film !== undefined) items.push({ item: 'film', bytes: o.existing.film, basis: 'measured', detail: 'the film on disk now', replaces: true });
     else items.push({ item: 'film', bytes: Math.ceil(DISK_BOUNDS.filmBytesPerSecond * seconds), basis: 'bound', detail: `${seconds.toFixed(1)} s × ${DISK_BOUNDS.filmBytesPerSecond / 1e6} MB/s` });
@@ -219,8 +237,7 @@ export function checkDisk(plan: DiskPlan, free: number | null, where: string): D
   if (free === null) return { severity: 'warn', free, detail: `the free space of ${where} cannot be read; the run writes about ${mb(plan.need)} (${breakdown})` };
   const remedy = `free space in ${where}, or set FAE_OUTPUT_DIR to a disk with more room${plan.items.some((i) => i.item === 'frames' && i.basis === 'bound') ? '; --frames none streams Three.js frames instead of keeping them' : ''}`;
   if (free >= plan.target) return { severity: 'info', free, detail: `${mb(free)} free ≥ ${mb(plan.need)} × ${plan.margin} + ${mb(plan.reserve)} reserve (${breakdown})` };
-  if (free < plan.confident)
-    return { severity: 'error', free, detail: `${mb(free)} free < ${mb(plan.confident)} that the run writes by measured and benchmarked sizes alone (${breakdown})`, remedy };
+  if (free < plan.confident) return { severity: 'error', free, detail: `${mb(free)} free < ${mb(plan.confident)} that the run writes by measured and benchmarked sizes alone (${breakdown})`, remedy };
   return {
     severity: 'warn',
     free,

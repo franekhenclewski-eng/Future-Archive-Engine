@@ -9,7 +9,20 @@ import { loadRenderConfig } from '../src/core/config.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { QUALITY } from '../src/engines/render/index.js';
 import { diskLine, diskSummary, estimateFilm, type RenderBenchmarks } from '../src/pipeline/estimate.js';
-import { DISK_BOUNDS, checkDisk, cyclesFramesFigure, diskPlan, frameBytesBound, freeBytes, shotIntermediateFigure, sumFigures, summariseItems, type DiskPlan } from '../src/pipeline/resources.js';
+import {
+  DISK_BOUNDS,
+  checkDisk,
+  cyclesFramesFigure,
+  diskPlan,
+  emptyDiskPlan,
+  frameBytesBound,
+  freeBytes,
+  intermediateBytesBound,
+  shotIntermediateFigure,
+  sumFigures,
+  summariseItems,
+  type DiskPlan,
+} from '../src/pipeline/resources.js';
 import { loadArchive001 } from './helpers.js';
 
 const unsized: RenderBenchmarks = {
@@ -29,9 +42,9 @@ describe('estimate disk figures', () => {
     const e = estimateFilm(spec, { quality: 'draft', cyclesOn: false, bench: unsized });
     expect(e.diskBytes).toBeNull();
     expect(e.disk.basis).toBe('bound');
-    // the bound: 12 MB/s at 1080x1920, scaled to the draft frame size
+    // the bound: 16 MB/s at 1080x1920, scaled by the square root of the draft frame's pixel count
     const q = QUALITY.draft;
-    const perShot = (s: number) => Math.ceil(DISK_BOUNDS.intermediateBytesPerSecondAt1080x1920 * ((q.width * q.height) / (1080 * 1920)) * s);
+    const perShot = (s: number) => Math.ceil(DISK_BOUNDS.intermediateBytesPerSecondAt1080x1920 * Math.sqrt((q.width * q.height) / (1080 * 1920)) * s);
     expect(e.disk.bytes).toBe(spec.shots.reduce((a, s) => a + perShot(s.duration), 0));
     expect(e.disk.bytes).toBeGreaterThan(0);
     for (const s of e.shots) expect(s.disk).toMatchObject({ basis: 'bound' });
@@ -47,6 +60,20 @@ describe('estimate disk figures', () => {
     expect(e.disk.basis).toBe('benchmark');
     expect(e.disk.bytes).toBeGreaterThanOrEqual(e.diskBytes!);
     expect(diskLine(e)).toBe(`${seconds.toFixed(0)} MB (benchmark)`);
+  });
+
+  it('bounds every shot MP4 measured on this machine (scaling by the pixel count would not)', () => {
+    // the worst shots of ARCHIVE 001–003 (bytes per second of shot), measured from their shot MP4s in December 2026
+    const worst: Record<'draft' | 'preview' | 'final', number> = { draft: 2.36e6, preview: 5.8e6, final: 14.64e6 };
+    for (const [quality, rate] of Object.entries(worst) as Array<['draft' | 'preview' | 'final', number]>) {
+      const q = QUALITY[quality];
+      expect(intermediateBytesBound(q.width, q.height, 1), quality).toBeGreaterThan(rate);
+      expect(shotIntermediateFigure({ backend: 'threejs', quality, seconds: 1, bench: unsized })).toMatchObject({ basis: 'bound', bytes: intermediateBytesBound(q.width, q.height, 1) });
+    }
+    // the bound the plan first named (12 MB/s scaled by the pixel count) falls short at draft and preview
+    const linear = (quality: 'draft' | 'preview') => 12e6 * ((QUALITY[quality].width * QUALITY[quality].height) / (1080 * 1920));
+    expect(linear('draft')).toBeLessThan(worst.draft);
+    expect(linear('preview')).toBeLessThan(worst.preview);
   });
 
   it('keeps the weakest basis when figures are summed, and never sums to 0 for an unknown', () => {
@@ -140,6 +167,13 @@ describe('free-space verdict', () => {
     const d = checkDisk(p, 40 * MB, 'out');
     expect(d.severity).toBe('error');
     expect(d.detail).toBe('40 MB free < 50 MB that the run writes by measured and benchmarked sizes alone (intermediates 50 MB (benchmark), film 30 MB (bound))');
+  });
+
+  it('an empty plan wants the reserve only', () => {
+    const empty = emptyDiskPlan(2048);
+    expect(empty).toMatchObject({ items: [], need: 0, confident: 0, reserve: 2048 * 2 ** 20, target: 2048 * 2 ** 20 });
+    expect(checkDisk(empty, 2048 * 2 ** 20, 'out').severity).toBe('info');
+    expect(checkDisk(empty, 1, 'out').severity).toBe('warn');
   });
 
   it('warns when the free space cannot be read', () => {

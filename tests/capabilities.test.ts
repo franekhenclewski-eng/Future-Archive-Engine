@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { ffmpegCapabilities, hasCapability, parseCapabilities, parseEncoders, parseFilters, parseMuxers } from '../src/lib/media/capabilities.js';
-import { FFMPEG_NEEDS, FLITE_NEEDS, MASTER_NEEDS } from '../src/pipeline/preflight.js';
+import { ffmpegNeeds } from '../src/pipeline/preflight.js';
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures', 'ffmpeg-6.1.1');
 const listing = (what: 'encoders' | 'filters' | 'muxers') => fs.readFileSync(path.join(FIXTURES, `${what}.txt`), 'utf8');
@@ -37,9 +37,11 @@ describe('ffmpeg 6.1.1 listings', () => {
     expect(names).not.toContain('=');
   });
 
-  it('has everything a run of this pipeline needs, a ProRes master included', () => {
+  it('has everything a run of this pipeline needs, with every provider and every opt-in output', () => {
     const caps = parseCapabilities({ encoders: listing('encoders'), filters: listing('filters'), muxers: listing('muxers') });
-    for (const n of [...FFMPEG_NEEDS, ...FLITE_NEEDS, ...MASTER_NEEDS]) expect(hasCapability(caps, n.kind, n.name), `${n.kind} ${n.name}`).toBe(true);
+    const needs = ['flite', 'kokoro', 'file'].flatMap((provider) => ffmpegNeeds({ provider, audio: 'mix', pitch: true, outputs: { master: true, hevc: true } }));
+    for (const n of ['libx264', 'mp4', 'flite', 'rubberband', 'atempo', 'ebur128', 'aac', 'prores_ks', 'mov', 'libx265', 'mjpeg', 'image2', 'png']) expect(needs.map((x) => x.name)).toContain(n);
+    for (const n of needs) expect(hasCapability(caps, n.kind, n.name), `${n.kind} ${n.name}`).toBe(true);
     // a kind is a kind: libx264 is no filter, xfade no encoder
     expect(hasCapability(caps, 'filter', 'libx264')).toBe(false);
     expect(hasCapability(caps, 'encoder', 'xfade')).toBe(false);
@@ -48,7 +50,15 @@ describe('ffmpeg 6.1.1 listings', () => {
 
 describe('listing rows', () => {
   it('keeps only muxing rows of a -formats listing and splits comma-separated names', () => {
-    const formats = ['File formats:', ' D. = Demuxing supported', ' .E = Muxing supported', ' --', ' D  aa              Audible AA format files', ' DE mov,mp4,m4a     QuickTime / MOV', '  E ipod            iPod H.264 MP4'].join('\n');
+    const formats = [
+      'File formats:',
+      ' D. = Demuxing supported',
+      ' .E = Muxing supported',
+      ' --',
+      ' D  aa              Audible AA format files',
+      ' DE mov,mp4,m4a     QuickTime / MOV',
+      '  E ipod            iPod H.264 MP4',
+    ].join('\n');
     expect(parseMuxers(formats)).toEqual(['mov', 'mp4', 'm4a', 'ipod']);
   });
 

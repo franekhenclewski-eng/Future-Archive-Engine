@@ -212,9 +212,6 @@ async function main() {
     case 'estimate': {
       const id = positional[0];
       if (!id) throw new Error('usage: estimate <id> [--quality draft|preview|final] [--device=cpu|gpu] [--cycles]');
-      // an id with a path in it would read a spec outside the projects tree
-      const { assertProjectId } = await import('../pipeline/preflight.js');
-      assertProjectId(id);
       // `--device gpu` (no `=`) once left `gpu` as an argument and estimated for the CPU without a word
       if (args.flags.has('device')) throw new Error('--device takes a value: --device=cpu or --device=gpu');
       const device = opt('device') ?? 'cpu';

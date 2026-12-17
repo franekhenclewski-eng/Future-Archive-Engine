@@ -119,14 +119,26 @@ export function estimateFilm(
       c?.mp4BytesPerSecond && (backend !== 'cycles' || c.frameBytes) ? c.mp4BytesPerSecond * seconds + (backend === 'cycles' ? c.frameBytes! * frames : 0) : null;
     // always a figure: the benchmark where it exists, else the upper bound at this shot's render size
     const diskFigure = sumFigures(
-      [shotIntermediateFigure({ backend, quality: opts.quality, seconds, bench: opts.bench }), ...(backend === 'cycles' ? [cyclesFramesFigure({ spec, quality: opts.quality, frames, bench: opts.bench, cfg })] : [])],
+      [
+        shotIntermediateFigure({ backend, quality: opts.quality, seconds, bench: opts.bench }),
+        ...(backend === 'cycles' ? [cyclesFramesFigure({ spec, quality: opts.quality, frames, bench: opts.bench, cfg })] : []),
+      ],
       backend === 'cycles' ? 'shot MP4 + PNG frames' : 'shot MP4',
     );
     const gpu = (s: number) => (device === 'gpu' && backend === 'cycles' ? s / opts.bench.gpuAssumption.speedup : s);
     const gpuNote = device === 'gpu' && backend === 'cycles' ? ` ÷ ${opts.bench.gpuAssumption.speedup} (assumed GPU speed-up)` : '';
     if (device === 'gpu' && backend === 'cycles') assumptions.add(`GPU: ${opts.bench.gpuAssumption.speedup}× the CPU — ${opts.bench.gpuAssumption.basis}`);
     if (m && (m.backend ?? 'threejs') === backend && device === 'cpu')
-      return { shot: shot.id, backend, frames, seconds: Math.round(m.seconds), basis: 'measured (this shot)', note: `${(m.msPerFrame / 1000).toFixed(2)} s/frame`, diskBytes: disk(exact), disk: diskFigure };
+      return {
+        shot: shot.id,
+        backend,
+        frames,
+        seconds: Math.round(m.seconds),
+        basis: 'measured (this shot)',
+        note: `${(m.msPerFrame / 1000).toFixed(2)} s/frame`,
+        diskBytes: disk(exact),
+        disk: diskFigure,
+      };
     if (exact) {
       const chars = shot.characters.length;
       const build = backend === 'cycles' ? exact.buildSeconds * (exact.characters ? chars / Math.max(1, exact.characters) : 1) : 0;

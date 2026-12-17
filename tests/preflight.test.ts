@@ -1,6 +1,8 @@
 // Preflight (src/pipeline/preflight.ts, src/pipeline/stages/preflight.ts): every dependency check with injected probes
 // (no tool, no network, no render): what is an error, a warning or info; every check runs whatever fails; checks are
-// scoped to the stages a run reaches; the stage writes preflight.json and stops the run with every error listed.
+// scoped to the stages a run reaches; the stage writes preflight.json and stops the run with every error listed. A few
+// tests use the probes of this machine where they need neither a tool nor the network (recorded takes, the Kokoro
+// model offline, the output probe).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,14 +12,35 @@ import { Logger } from '../src/core/logger.js';
 import { loadRenderConfig, loadSeriesConfig } from '../src/core/config.js';
 import type { ProductionSpec } from '../src/core/schema.js';
 import { parseCapabilities, type FfmpegCapabilities } from '../src/lib/media/capabilities.js';
+import { validateSpec } from '../src/engines/story/index.js';
+import { VOICE_FILE_EXT, voiceDir } from '../src/engines/audio/tts/voice-files.js';
 import { loadSpec, type HistoryEntry } from '../src/pipeline/production.js';
 import type { RenderBenchmarks } from '../src/pipeline/estimate.js';
 import { PermanentError } from '../src/pipeline/cache.js';
 import { openJournal } from '../src/pipeline/journal.js';
 import type { RunContext } from '../src/pipeline/run-context.js';
-import { FFMPEG_PIN, assertProjectId, fpsLevelOk, lastStage, preflight, projectIdProblem, type PreflightOptions, type PreflightProbes, type PreflightReport } from '../src/pipeline/preflight.js';
+import {
+  FFMPEG_PIN,
+  PREFLIGHT_CHECKS,
+  RECORDING_EXT,
+  STOP_POINTS,
+  VOICE_FOLDER,
+  defaultProbes,
+  ffmpegNeeds,
+  fpsLevelOk,
+  lastStage,
+  narrationLineIds,
+  preflight,
+  probeWritable,
+  projectIdProblem,
+  recordedTakes,
+  type PreflightOptions,
+  type PreflightProbes,
+  type PreflightReport,
+} from '../src/pipeline/preflight.js';
 import { preflightDetail, preflightStage } from '../src/pipeline/stages/preflight.js';
-import type { GeneratedBodyInspection } from '../src/pipeline/generated-bodies.js';
+import { inspectGeneratedBody, refusingGates, type GeneratedBodyInspection } from '../src/pipeline/generated-bodies.js';
+import type { GenerationReport } from '../src/pipeline/body-generation.js';
 import { clone, loadArchive001 } from './helpers.js';
 
 const REPO = path.join(import.meta.dirname, '..');
@@ -49,7 +72,14 @@ function probes(over: Partial<PreflightProbes> = {}): PreflightProbes {
   return {
     validate: () => [],
     engines: () => [],
-    encoder: async () => ({ bin: 'ffmpeg', version: 'ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers', buildconfHash: 'abc', license: 'GPL-2.0-or-later', gpl: true, nonfree: false }),
+    encoder: async () => ({
+      path: 'ffmpeg',
+      version: 'ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers',
+      buildconfHash: 'abc',
+      license: 'GPL-2.0-or-later',
+      gpl: true,
+      nonfree: false,
+    }),
     ffprobe: async () => 'ffprobe version 6.1.1-3ubuntu5',
     capabilities: async () => CAPS,
     chromium: async () => ({ path: '/chromium', exists: true }),
@@ -59,8 +89,8 @@ function probes(over: Partial<PreflightProbes> = {}): PreflightProbes {
     generatedBody: (m) => ({ cast: m.id, spec: m.body, ref: {} as GeneratedBodyInspection['ref'], state: 'ready', refused: [], c10Fails: false }),
     identityReady: () => true,
     productionFlags: async () => ({ PRODUCTION_STAGES_USE_MOTION: false }),
-    narration: async () => true,
-    asrCached: () => true,
+    narration: async () => ({ available: true }),
+    asr: () => ({ cached: true, downloads: false }),
     fonts: () => ({ fonts: ['Inter-Medium.otf', 'JetBrainsMono-Regular.ttf'], licences: ['OFL-Inter.txt', 'LICENSE-JetBrainsMono.txt'] }),
     writable: () => null,
     freeBytes: () => 500_000 * MB,
@@ -77,6 +107,8 @@ function probes(over: Partial<PreflightProbes> = {}): PreflightProbes {
 
 const ARCHIVE = 'archive-001-the-last-signal';
 const draft: PreflightOptions = { quality: 'draft' };
+/** `fae render <id> --shot S01 --quality draft`, as CI's integration job runs it */
+const renderS01: PreflightOptions = { quality: 'draft', stopAfter: 'render', only: ['S01'] };
 const run = (spec: ProductionSpec, opts: PreflightOptions = draft, over: Partial<PreflightProbes> = {}, env: NodeJS.ProcessEnv = {}) => preflight(spec, opts, env, probes(over));
 const find = (r: PreflightReport, id: string) => r.checks.filter((c) => c.id === id);
 const one = (r: PreflightReport, id: string) => {
@@ -84,31 +116,14 @@ const one = (r: PreflightReport, id: string) => {
   expect(found, id).toHaveLength(1);
   return found[0];
 };
-const ALL_IDS = [
-  'spec.id',
-  'spec.valid',
-  'spec.format',
-  'policy.script',
-  'policy.options',
-  'engines.compat',
-  'tools.ffmpeg',
-  'tools.ffmpeg.caps',
-  'tools.chromium',
-  'renderer.runtime',
-  'renderer.backends',
-  'characters.bodies',
-  'renderer.blender',
-  'characters.identities',
-  'characters.flags',
-  'audio.narration',
-  'audio.asr',
-  'audio.fonts',
-  'output.writable',
-  'disk.space',
-  'memory.worker',
-  'protection.archive',
-  'protection.optins',
-];
+const boom = (): never => {
+  throw new Error('probe exploded');
+};
+const tmp = (prefix: string) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('preflight report', () => {
   it('has its shape, every check once, and no error on a healthy machine', async () => {
@@ -116,7 +131,32 @@ describe('preflight report', () => {
     expect(r.schema).toBe('fae.preflight/1');
     expect(r).toMatchObject({ project: ARCHIVE, quality: 'draft', stopsAfter: 'film-approval', blocking: false });
     expect(new Date(r.at).toISOString()).toBe(r.at);
-    expect([...new Set(r.checks.map((c) => c.id))]).toEqual(ALL_IDS);
+    expect(PREFLIGHT_CHECKS).toEqual([
+      'spec.id',
+      'spec.valid',
+      'spec.format',
+      'policy.script',
+      'policy.options',
+      'engines.compat',
+      'tools.ffmpeg',
+      'tools.ffmpeg.caps',
+      'tools.chromium',
+      'renderer.runtime',
+      'renderer.backends',
+      'characters.bodies',
+      'renderer.blender',
+      'characters.identities',
+      'characters.flags',
+      'audio.narration',
+      'audio.asr',
+      'audio.fonts',
+      'output.writable',
+      'disk.space',
+      'memory.worker',
+      'protection.archive',
+      'protection.optins',
+    ]);
+    expect([...new Set(r.checks.map((c) => c.id))]).toEqual([...PREFLIGHT_CHECKS]);
     expect(r.counts.error + r.counts.warn + r.counts.info).toBe(r.checks.length);
     expect(r.counts.error).toBe(0);
     // the ARCHIVE notice is the one warning
@@ -126,6 +166,7 @@ describe('preflight report', () => {
       expect(c.detail.length).toBeGreaterThan(0);
     }
     expect(r.plan).toMatchObject({ frames: 'none', audio: 'mix', narration: 'kokoro', shots: loadArchive001().shots.map((s) => s.id) });
+    expect(Object.keys(r.plan.backends)).toHaveLength(loadArchive001().shots.length);
     expect(r.disk.free).toBe(500_000 * MB);
     expect(r.disk.items.map((i) => i.item)).toContain('film');
     // the brief's items: textures and simulation data are n/a, never "passed"
@@ -135,9 +176,6 @@ describe('preflight report', () => {
   });
 
   it('runs every check when everything fails (no fail-fast), and a check whose probe throws is a warning, never a pass', async () => {
-    const boom = () => {
-      throw new Error('probe exploded');
-    };
     const r = await run(loadArchive001(), draft, {
       encoder: async () => ({ error: 'spawn ffmpeg ENOENT' }),
       ffprobe: async () => null,
@@ -145,16 +183,16 @@ describe('preflight report', () => {
         throw new Error('listing exploded');
       },
       chromium: async () => ({ error: 'no playwright' }),
-      narration: async () => false,
+      narration: async () => ({ available: false }),
       fonts: () => ({ fonts: [], licences: [] }),
       writable: () => 'EACCES',
       freeBytes: () => 1,
       memoryMB: () => 100,
       engines: () => ['render: needs story ^9'],
       validate: () => [{ severity: 'error', message: 'shot S01: unknown anchor "x"' }],
-      asrCached: boom,
+      asr: boom,
     });
-    expect([...new Set(r.checks.map((c) => c.id))]).toEqual(ALL_IDS);
+    expect([...new Set(r.checks.map((c) => c.id))]).toEqual([...PREFLIGHT_CHECKS]);
     expect(r.blocking).toBe(true);
     expect(one(r, 'tools.ffmpeg.caps')).toMatchObject({ severity: 'warn', detail: 'the check could not run: listing exploded' });
     expect(one(r, 'audio.asr')).toMatchObject({ severity: 'warn', detail: 'the check could not run: probe exploded' });
@@ -162,6 +200,23 @@ describe('preflight report', () => {
     expect(errors).toEqual(['spec.valid', 'engines.compat', 'tools.ffmpeg', 'tools.chromium', 'audio.narration', 'audio.fonts', 'output.writable', 'disk.space']);
     for (const c of r.checks.filter((x) => x.severity === 'error')) expect(c.remedy, c.id).toBeTruthy();
     expect(one(r, 'memory.worker').severity).toBe('warn');
+  });
+
+  it('reports a probe that throws while a shared plan is made by the checks that need it, and runs every other check', async () => {
+    // these probes were once called outside any check, so one exception rejected the whole preflight
+    const r = await run(loadSpec('testbed-hybrid-control'), draft, { identityReady: boom, bench: boom, cpus: boom }, { FAE_CINEMATIC_IDENTITIES: '1' });
+    expect([...new Set(r.checks.map((c) => c.id))]).toEqual([...PREFLIGHT_CHECKS]);
+    expect(one(r, 'renderer.blender')).toMatchObject({ severity: 'warn', detail: 'the check could not run: the identity models cannot be planned: probe exploded' });
+    expect(one(r, 'characters.identities')).toMatchObject({ severity: 'warn', detail: 'the check could not run: probe exploded' });
+    expect(one(r, 'disk.space')).toMatchObject({ severity: 'warn', detail: 'the check could not run: probe exploded' });
+    expect(r.plan.workers).toBe(1);
+    expect(r.disk).toMatchObject({ items: [], need: 0, confident: 0 });
+    // the validator's probe: spec.format and protection.optins say what they could not check
+    const v = await run(loadArchive001(), draft, { validate: boom });
+    expect(one(v, 'spec.valid').severity).toBe('warn');
+    expect(one(v, 'spec.format')).toMatchObject({ severity: 'warn' });
+    expect(one(v, 'spec.format').detail).toContain('the validator’s format rules were not checked');
+    expect(one(v, 'protection.optins')).toMatchObject({ severity: 'warn', detail: 'the check could not run: the validator could not run (spec.valid)' });
   });
 });
 
@@ -173,7 +228,9 @@ describe('tools', () => {
   });
 
   it('another ffmpeg than the pinned one is a warning', async () => {
-    const r = await run(loadArchive001(), draft, { encoder: async () => ({ bin: 'ffmpeg', version: 'ffmpeg version 7.0.2', buildconfHash: 'x', license: 'GPL-3.0-or-later', gpl: true, nonfree: false }) });
+    const r = await run(loadArchive001(), draft, {
+      encoder: async () => ({ path: 'ffmpeg', version: 'ffmpeg version 7.0.2', buildconfHash: 'x', license: 'GPL-3.0-or-later', gpl: true, nonfree: false }),
+    });
     expect(one(r, 'tools.ffmpeg')).toMatchObject({ severity: 'warn' });
     expect(one(r, 'tools.ffmpeg').detail).toContain(`not the ffmpeg ${FFMPEG_PIN}`);
   });
@@ -186,82 +243,258 @@ describe('tools', () => {
     const r = await run(loadArchive001(), draft, { capabilities: async () => without(CAPS, 'libx264') });
     const c = one(r, 'tools.ffmpeg.caps');
     expect(c.severity).toBe('error');
-    expect(c.detail).toBe('ffmpeg lacks encoder libx264 (render: shot intermediates and the film (H.264))');
+    expect(c.detail).toBe('ffmpeg lacks encoder libx264 (render: the shot intermediates and the film (H.264))');
     expect(c.data).toEqual({ missing: ['libx264'] });
   });
 
-  it('a missing ProRes encoder is an error only when a master is asked for', async () => {
-    const caps = async () => without(CAPS, 'prores_ks', 'mov');
+  it('a missing ProRes or HEVC encoder is an error only when that output is asked for', async () => {
+    const caps = async () => without(CAPS, 'prores_ks', 'mov', 'libx265');
     expect(one(await run(loadArchive001(), draft, { capabilities: caps }), 'tools.ffmpeg.caps').severity).toBe('info');
-    const r = await run(loadArchive001(), { ...draft, outputs: { master: true } }, { capabilities: caps });
-    expect(one(r, 'tools.ffmpeg.caps')).toMatchObject({ severity: 'error', data: { missing: ['prores_ks', 'mov'] } });
+    const master = await run(loadArchive001(), { ...draft, outputs: { master: true } }, { capabilities: caps });
+    expect(one(master, 'tools.ffmpeg.caps')).toMatchObject({ severity: 'error', data: { missing: ['prores_ks', 'mov'] } });
+    const hevc = await run(loadArchive001(), { ...draft, outputs: { hevc: true } }, { capabilities: caps });
+    expect(one(hevc, 'tools.ffmpeg.caps')).toMatchObject({ severity: 'error', data: { missing: ['libx265'] } });
   });
 
-  it('the flite filters are needed only when flite narrates', async () => {
-    const caps = async () => without(CAPS, 'flite');
-    expect(one(await run(loadArchive001(), draft, { capabilities: caps }), 'tools.ffmpeg.caps').severity).toBe('info');
-    expect(one(await run(loadArchive001(), { ...draft, narration: 'flite' }, { capabilities: caps }), 'tools.ffmpeg.caps').detail).toContain('filter flite (audio');
+  it('the audio filters follow the provider, the voice pitch and --audio', () => {
+    const names = (o: Parameters<typeof ffmpegNeeds>[0]) => ffmpegNeeds(o).map((n) => n.name);
+    // every provider: overrunning lines are time-fitted with atempo (src/engines/audio/narration.ts)
+    expect(names({ provider: 'kokoro', audio: 'mix' })).toEqual(expect.arrayContaining(['atempo', 'ebur128', 'aac']));
+    expect(names({ provider: 'kokoro', audio: 'mix' })).not.toContain('rubberband');
+    expect(names({ provider: 'kokoro', audio: 'mix', pitch: true })).toContain('rubberband');
+    expect(names({ provider: 'flite', audio: 'mix' })).toEqual(expect.arrayContaining(['flite', 'rubberband', 'atempo']));
+    for (const n of ['flite', 'atempo', 'ebur128', 'aac', 'rubberband']) expect(names({ provider: 'flite', audio: 'none', pitch: true })).not.toContain(n);
+    // the QC stills: a JPEG contact sheet and thumbnail, a PNG waveform
+    expect(
+      ffmpegNeeds({ provider: 'kokoro', audio: 'mix' })
+        .filter((n) => n.stage === 'qc')
+        .map((n) => `${n.kind} ${n.name}`),
+    ).toEqual(expect.arrayContaining(['encoder mjpeg', 'encoder png', 'muxer image2', 'filter showwavespic']));
   });
 
-  it('a missing Chromium is an error with the setup remedy', async () => {
-    const r = await run(loadArchive001(), draft, { chromium: async () => ({ path: '/nowhere/chrome', exists: false }) });
-    expect(one(r, 'tools.chromium')).toMatchObject({ severity: 'error', remedy: 'scripts/setup.sh (installs the Playwright Chromium)' });
+  it('the flite filter is needed only when flite narrates; rubberband when the spec shifts the voice pitch', async () => {
+    const noFlite = async () => without(CAPS, 'flite');
+    expect(one(await run(loadArchive001(), draft, { capabilities: noFlite }), 'tools.ffmpeg.caps').severity).toBe('info');
+    expect(one(await run(loadArchive001(), { ...draft, narration: 'flite' }, { capabilities: noFlite }), 'tools.ffmpeg.caps').detail).toContain('filter flite (audio');
+    const pitched = clone(loadArchive001());
+    pitched.voice.pitch = -1;
+    const noRubberband = async () => without(CAPS, 'rubberband');
+    expect(one(await run(loadArchive001(), draft, { capabilities: noRubberband }), 'tools.ffmpeg.caps').severity).toBe('info');
+    expect(one(await run(pitched, draft, { capabilities: noRubberband }), 'tools.ffmpeg.caps').detail).toBe('ffmpeg lacks filter rubberband (audio: the voice pitch (voice.pitch))');
+  });
+
+  it('no atempo or mjpeg: an error at the stage that needs it', async () => {
+    const r = await run(loadArchive001(), draft, { capabilities: async () => without(CAPS, 'atempo', 'mjpeg') });
+    expect(one(r, 'tools.ffmpeg.caps').detail).toBe('ffmpeg lacks filter atempo (audio: narration lines that overrun their window), encoder mjpeg (qc: the QC contact sheet and thumbnail)');
+  });
+
+  it('a missing Chromium is an error with the setup remedy, for a --shot render too', async () => {
+    const missing = async () => ({ path: '/nowhere/chrome', exists: false });
+    expect(one(await run(loadArchive001(), draft, { chromium: missing }), 'tools.chromium')).toMatchObject({ severity: 'error', remedy: 'scripts/setup.sh (installs the Playwright Chromium)' });
+    // --shot skips the framing stage, but its render draws in Chromium
+    expect(one(await run(loadArchive001(), renderS01, { chromium: missing }), 'tools.chromium').severity).toBe('error');
   });
 });
 
 describe('narration', () => {
   it('Kokoro not cached and offline: an error with every remedy this run can use', async () => {
-    const narration = vi.fn(async (provider: string) => provider !== 'kokoro');
+    const narration = vi.fn(async (provider: string, _dir: string | undefined, _spec: ProductionSpec) => ({
+      available: provider !== 'kokoro',
+      detail: 'the Kokoro model is not cached, and downloads are off',
+    }));
     const r = await run(loadArchive001(), draft, { narration });
     const c = one(r, 'audio.narration');
     expect(c).toMatchObject({ severity: 'error', subject: 'kokoro' });
+    expect(c.detail).toContain('(the Kokoro model is not cached, and downloads are off)');
     expect(c.remedy).toContain('npm run fae -- models fetch');
     expect(c.remedy).toContain('FAE_OFFLINE must be unset');
     expect(c.remedy).toContain('--narration flite');
     // --audio none is not offered while the pipeline refuses it
     expect(c.remedy).not.toContain('--audio none');
-    expect(narration).toHaveBeenCalledWith('kokoro', expect.any(String));
+    expect(narration).toHaveBeenCalledWith('kokoro', expect.stringContaining(ARCHIVE), expect.objectContaining({ id: ARCHIVE }));
     // at final, a scratch voice is no remedy
     const final = await run(loadArchive001(), { quality: 'final' }, { narration });
     expect(one(final, 'audio.narration').remedy).not.toContain('flite');
   });
 
-  it('render --shot S01 at draft, offline without Kokoro: narration is not needed (info), and not probed', async () => {
-    const narration = vi.fn(async () => false);
-    const asrCached = vi.fn(() => false);
+  it('CI: render --shot S01 at draft, offline without Kokoro: narration is not needed (info), and not probed', async () => {
+    const narration = vi.fn(async () => ({ available: false }));
+    const asr = vi.fn(() => ({ cached: false, downloads: false }));
+    const fonts = vi.fn(probes().fonts);
     const capabilities = vi.fn(async () => without(CAPS, 'ebur128', 'aac', 'subtitles'));
-    const r = await run(loadArchive001(), { quality: 'draft', only: ['S01'] }, { narration, asrCached, capabilities }, { FAE_OFFLINE: '1' });
+    const r = await run(loadArchive001(), renderS01, { narration, asr, fonts, capabilities }, { FAE_OFFLINE: '1' });
     expect(r.stopsAfter).toBe('render');
     expect(r.blocking).toBe(false);
     expect(one(r, 'audio.narration')).toEqual({ id: 'audio.narration', area: 'audio', severity: 'info', detail: 'not needed: the run stops after render' });
     expect(one(r, 'audio.asr').severity).toBe('info');
-    expect(one(r, 'audio.fonts').severity).toBe('info');
     expect(narration).not.toHaveBeenCalled();
-    expect(asrCached).not.toHaveBeenCalled();
+    expect(asr).not.toHaveBeenCalled();
+    // the runtime bundle draws in-scene text: the fonts are checked
+    expect(fonts).toHaveBeenCalled();
+    expect(one(r, 'audio.fonts')).toMatchObject({ severity: 'info', detail: '2 fonts, each with its licence file' });
     // later stages' capabilities are not needed either
     expect(one(r, 'tools.ffmpeg.caps')).toMatchObject({ severity: 'info' });
-    expect(one(r, 'tools.ffmpeg.caps').detail).toMatch(/^all 2 needed: libx264, mp4 \(not needed by this run: /);
+    expect(one(r, 'tools.ffmpeg.caps').detail).toMatch(/^all needed: libx264, mp4 \(not needed by this run: atempo, ebur128, aac, /);
     expect(r.plan.shots).toEqual(['S01']);
     expect(r.disk.items.map((i) => `${i.item}:${i.subject ?? ''}`)).toEqual(['intermediates:S01']);
+    // the ARCHIVE notice is the only warning
+    expect(r.checks.filter((c) => c.severity !== 'info').map((c) => c.id)).toEqual(['protection.archive']);
   });
 
-  it('--stop-after scopes the same way; --audio none needs no narration', async () => {
-    const r = await run(loadArchive001(), { quality: 'draft', stopAfter: 'preflight' }, { narration: async () => false, chromium: async () => ({ error: 'none' }) });
+  it('--stop-after scopes the same way; a stage the runner does not stop after scopes to the end', async () => {
+    const fonts = vi.fn(probes().fonts);
+    const r = await run(loadArchive001(), { quality: 'draft', stopAfter: 'preflight' }, { narration: async () => ({ available: false }), chromium: async () => ({ error: 'none' }), fonts });
     expect(r.blocking).toBe(false);
-    for (const id of ['tools.chromium', 'renderer.backends', 'renderer.blender', 'audio.narration', 'memory.worker']) expect(one(r, id).severity, id).toBe('info');
+    for (const id of ['tools.chromium', 'renderer.runtime', 'renderer.backends', 'renderer.blender', 'audio.narration', 'audio.fonts', 'memory.worker']) expect(one(r, id).severity, id).toBe('info');
+    expect(fonts).not.toHaveBeenCalled();
     expect(r.disk.items).toEqual([]);
+    expect(r.plan.backends).toEqual({});
+    expect(STOP_POINTS).toEqual(['validate', 'preflight', 'render']);
     expect(lastStage({})).toBe('film-approval');
+    expect(lastStage({ stopAfter: 'render' })).toBe('render');
     expect(lastStage({ only: ['S01'] })).toBe('render');
-    expect(lastStage({ stopAfter: 'audio', only: ['S01'] })).toBe('audio');
+    // the runner ends a run early only after validate, preflight or render (`--stop-after audio` runs to the end)
+    expect(lastStage({ stopAfter: 'audio' })).toBe('film-approval');
+    expect(lastStage({ stopAfter: 'audio', only: ['S01'] })).toBe('render');
   });
 
-  it('a missing Whisper model is a warning (QC skips one check)', async () => {
-    expect(one(await run(loadArchive001(), draft, { asrCached: () => false }), 'audio.asr')).toMatchObject({ severity: 'warn', remedy: 'npm run fae -- models fetch' });
+  it('a missing Whisper model is a warning only when it cannot be downloaded (QC then skips one check)', async () => {
+    expect(one(await run(loadArchive001(), draft, { asr: () => ({ cached: false, downloads: false }) }), 'audio.asr')).toMatchObject({
+      severity: 'warn',
+      remedy: 'npm run fae -- models fetch (with the network)',
+    });
+    expect(one(await run(loadArchive001(), draft, { asr: () => ({ cached: false, downloads: true }) }), 'audio.asr').severity).toBe('info');
+    const asr = vi.fn((env: NodeJS.ProcessEnv) => ({ cached: false, downloads: env.FAE_OFFLINE !== '1' }));
+    await run(loadArchive001(), draft, { asr }, { FAE_OFFLINE: '1' });
+    expect(asr).toHaveBeenCalledWith({ FAE_OFFLINE: '1' });
   });
 
   it('a font without its licence file is an error', async () => {
     const r = await run(loadArchive001(), draft, { fonts: () => ({ fonts: ['Inter-Medium.otf', 'Other-Bold.ttf'], licences: ['OFL-Inter.txt'] }) });
     expect(one(r, 'audio.fonts')).toMatchObject({ severity: 'error', detail: 'no licence file in assets/fonts/licenses for Other-Bold.ttf' });
+  });
+});
+
+describe('recorded narration (the `file` provider)', () => {
+  const spec = loadArchive001();
+  const lines = narrationLineIds(spec);
+  let dir: string | undefined;
+  afterEach(() => {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+    dir = undefined;
+  });
+  const project = (files: string[]) => {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+    dir = tmp('fae-voice-');
+    if (files.length) fs.mkdirSync(path.join(dir, VOICE_FOLDER));
+    for (const f of files) fs.writeFileSync(path.join(dir, VOICE_FOLDER, f), 'x');
+    return dir;
+  };
+
+  it('reads the folder and file types the recorded provider reads', () => {
+    expect([...RECORDING_EXT]).toEqual(VOICE_FILE_EXT);
+    expect(voiceDir('/p')).toBe(path.join('/p', VOICE_FOLDER));
+    expect(lines).toHaveLength(spec.shots.reduce((a, s) => a + s.narration.length, 0));
+    expect(lines[0]).toBe(`${spec.shots.find((s) => s.narration.length)!.id}-0`);
+  });
+
+  it('needs a take for every line: a file of its own, or a continuous take aligned with Whisper', () => {
+    const whisper = vi.fn(() => true);
+    expect(recordedTakes(undefined, spec, whisper)).toMatchObject({ available: false, detail: 'the project has no voice/ folder' });
+    expect(recordedTakes(project([]), spec, whisper)).toMatchObject({ available: false, detail: 'the project has no voice/ folder' });
+    expect(recordedTakes(project(lines.map((l, i) => `${l}.${i % 2 ? 'flac' : 'wav'}`)), spec, whisper)).toEqual({ available: true, detail: `a recording for each of the ${lines.length} line(s)` });
+    expect(whisper).not.toHaveBeenCalled();
+    // one line missing, no take: unavailable, naming the line
+    const partial = recordedTakes(project([...lines.slice(1).map((l) => `${l}.wav`), 'notes.txt']), spec, whisper);
+    expect(partial).toMatchObject({ available: false, detail: `no recording for 1 of ${lines.length} line(s) (${lines[0]}) and no continuous take` });
+    expect(partial.remedy).toContain('voice/take.wav');
+    // a continuous take covers the rest, if Whisper can align it
+    const take = recordedTakes(project(['take.wav']), spec, whisper);
+    expect(take).toMatchObject({ available: true });
+    expect(take.detail).toContain(`the take take.wav is aligned with Whisper to the other ${lines.length} line(s)`);
+    const offline = recordedTakes(project(['take.wav']), spec, () => false);
+    expect(offline).toMatchObject({ available: false });
+    expect(offline.detail).toContain('which needs the Whisper model: it is not cached, and downloads are off');
+    expect(offline.remedy).toContain('npm run fae -- models fetch');
+  });
+
+  it('is what preflight reports for --narration file', async () => {
+    const r = await run(loadArchive001(), { ...draft, narration: 'file' }, { narration: async (_p, d, s) => recordedTakes(d, s, () => true) });
+    expect(one(r, 'audio.narration')).toMatchObject({ severity: 'error', subject: 'file' });
+    expect(one(r, 'audio.narration').remedy).toMatch(/^record every line into the project’s voice\/ folder/);
+  });
+});
+
+describe('the probes of this machine', () => {
+  let dir: string | undefined;
+  afterEach(() => {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+    dir = undefined;
+  });
+
+  it('Kokoro offline without its model: unavailable, and says why', async () => {
+    dir = tmp('fae-models-');
+    vi.stubEnv('FAE_MODEL_CACHE', dir);
+    vi.stubEnv('FAE_OFFLINE', '1');
+    expect(await defaultProbes.narration('kokoro', undefined, loadArchive001())).toEqual({
+      available: false,
+      detail: 'the Kokoro model is not cached, and downloads are off (FAE_OFFLINE=1, or the models integration is disabled)',
+    });
+    expect(defaultProbes.asr({ FAE_OFFLINE: '1' })).toEqual({ cached: false, downloads: false });
+  }, 20_000);
+
+  it('a recorded take offline without Whisper: unavailable', async () => {
+    dir = tmp('fae-models-');
+    vi.stubEnv('FAE_MODEL_CACHE', dir);
+    vi.stubEnv('FAE_OFFLINE', '1');
+    fs.mkdirSync(path.join(dir, 'proj', VOICE_FOLDER), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'proj', VOICE_FOLDER, 'take.wav'), 'x');
+    const r = await defaultProbes.narration('file', path.join(dir, 'proj'), loadArchive001());
+    expect(r.available).toBe(false);
+    expect(r.detail).toContain('take.wav, which needs the Whisper model');
+  });
+
+  it('the output probe leaves nothing behind, and makes and removes only the directories it needs', () => {
+    dir = tmp('fae-writable-');
+    const deep = path.join(dir, 'out', 'project');
+    expect(probeWritable(deep)).toBeNull();
+    expect(fs.readdirSync(dir)).toEqual([]);
+    // an existing directory stays, empty
+    fs.mkdirSync(deep, { recursive: true });
+    expect(probeWritable(deep)).toBeNull();
+    expect(fs.readdirSync(deep)).toEqual([]);
+    // a directory that cannot be made: the reason, and nothing left
+    fs.writeFileSync(path.join(dir, 'file'), 'x');
+    expect(probeWritable(path.join(dir, 'file', 'below'))).toMatch(/ENOTDIR|EEXIST/);
+    expect(fs.readdirSync(dir).sort()).toEqual(['file', 'out']);
+  });
+});
+
+describe('generated bodies on disk (inspectGeneratedBody)', () => {
+  it('reads what exists and generates nothing: the state, and the gates that refuse the body', () => {
+    const dir = tmp('fae-bodies-');
+    try {
+      vi.stubEnv('FAE_OUTPUT_DIR', dir);
+      const member = { id: 'operator', body: 'config/characters/testbed/testbed-operator-athletic.json' };
+      const before = inspectGeneratedBody(member);
+      expect(before).toMatchObject({ cast: 'operator', spec: member.body, state: 'to-generate', refused: [], c10Fails: false });
+      expect(before.report).toBeUndefined();
+      expect(before.ref.dir.startsWith(dir)).toBe(true);
+      expect(fs.readdirSync(dir)).toEqual([]);
+      // a report without body.blend: still to generate (the render stage regenerates it), its gates already read
+      fs.mkdirSync(before.ref.dir, { recursive: true });
+      const report = { c1: { pass: true, checks: [] }, c4: { pass: false, checks: [] }, c10: { pass: false, checks: [] } };
+      fs.writeFileSync(path.join(before.ref.dir, 'report.json'), JSON.stringify(report));
+      expect(inspectGeneratedBody(member)).toMatchObject({ state: 'to-generate', refused: ['C4'], c10Fails: true });
+      fs.writeFileSync(before.ref.blend, 'blend');
+      expect(inspectGeneratedBody(member)).toMatchObject({ state: 'ready', refused: ['C4'], c10Fails: true, report });
+      expect(refusingGates({ c1: { pass: false, checks: [] } } as unknown as GenerationReport)).toEqual(['C1']);
+      expect(refusingGates({ c1: { pass: true, checks: [] }, c10: { pass: false, checks: [] } } as unknown as GenerationReport)).toEqual([]);
+      // the probe of this machine reports a spec it cannot read, and preflight names it
+      expect(defaultProbes.generatedBody({ id: 'x', body: 'config/characters/no-such-spec.json' })).toMatchObject({ error: expect.stringContaining('no-such-spec.json') });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -275,7 +508,9 @@ describe('renderers and characters', () => {
       draft,
       {
         blender: () => ({ install: null, tried: ['PATH: blender not found'], pinned: '5.0.1' }),
-        backends: async (spec) => ({ shots: Object.fromEntries(spec.shots.map((s) => [s.id, s.id === 'S01' ? { backend: 'threejs' as const } : { backend: 'threejs' as const, fallback: 'no usable Blender ≥ 4.2.0' }])) }),
+        backends: async (spec) => ({
+          shots: Object.fromEntries(spec.shots.map((s) => [s.id, s.id === 'S01' ? { backend: 'threejs' as const } : { backend: 'threejs' as const, fallback: 'no usable Blender ≥ 4.2.0' }])),
+        }),
       },
       cyclesOn,
     );
@@ -296,7 +531,9 @@ describe('renderers and characters', () => {
   });
 
   it('Cycles shots with Blender: info, and the plan names them', async () => {
-    const backends: PreflightProbes['backends'] = async (spec) => ({ shots: Object.fromEntries(spec.shots.map((s) => [s.id, { backend: s.id === 'S01' ? ('threejs' as const) : ('cycles' as const) }])) });
+    const backends: PreflightProbes['backends'] = async (spec) => ({
+      shots: Object.fromEntries(spec.shots.map((s) => [s.id, { backend: s.id === 'S01' ? ('threejs' as const) : ('cycles' as const) }])),
+    });
     const r = await run(hybrid(), draft, { backends }, cyclesOn);
     expect(one(r, 'renderer.backends')).toMatchObject({ severity: 'info', detail: 'three.js: S01; cycles: S02, S03' });
     expect(one(r, 'renderer.blender')).toMatchObject({ severity: 'info', subject: 'production' });
@@ -304,15 +541,21 @@ describe('renderers and characters', () => {
     expect(r.disk.items.filter((i) => i.item === 'frames').map((i) => i.subject)).toEqual(['S02', 'S03']);
   });
 
-  it('a device the machine cannot give (gpu without a GPU) is an error', async () => {
-    const r = await run(hybrid(), draft, { backends: async (spec) => ({ shots: Object.fromEntries(spec.shots.map((s) => [s.id, { backend: 'threejs' as const }])), error: 'FAE_CYCLES_DEVICE=gpu but no GPU' }) }, cyclesOn);
-    expect(one(r, 'renderer.backends')).toMatchObject({ severity: 'error', detail: 'FAE_CYCLES_DEVICE=gpu but no GPU' });
+  it('a backend plan that fails (gpu without a GPU) is an error', async () => {
+    const r = await run(
+      hybrid(),
+      draft,
+      { backends: async (spec) => ({ shots: Object.fromEntries(spec.shots.map((s) => [s.id, { backend: 'threejs' as const }])), error: 'FAE_CYCLES_DEVICE=gpu but no GPU' }) },
+      cyclesOn,
+    );
+    expect(one(r, 'renderer.backends')).toMatchObject({ severity: 'error', detail: 'the render backends cannot be planned: FAE_CYCLES_DEVICE=gpu but no GPU' });
   });
 
   it('generated bodies: to generate without a generation Blender is an error; a body failing C1 or C4 is an error', async () => {
     const spec = loadSpec('testbed-generated-body');
     const toGenerate: PreflightProbes['generatedBody'] = (m) => ({ cast: m.id, spec: m.body, ref: {} as GeneratedBodyInspection['ref'], state: 'to-generate', refused: [], c10Fails: false });
-    const noGeneration: PreflightProbes['blender'] = (role) => (role === 'generation' ? { install: null, tried: [], pinned: '5.0.1' } : { install: { path: '/b', version: '5.0.1' }, tried: [], pinned: '5.0.1' });
+    const noGeneration: PreflightProbes['blender'] = (role) =>
+      role === 'generation' ? { install: null, tried: [], pinned: '5.0.1' } : { install: { path: '/b', version: '5.0.1' }, tried: [], pinned: '5.0.1' };
     const r = await run(spec, draft, { generatedBody: toGenerate, blender: noGeneration });
     expect(find(r, 'characters.bodies').map((c) => [c.subject, c.severity])).toEqual([
       ['operator', 'info'],
@@ -323,8 +566,8 @@ describe('renderers and characters', () => {
     const refused = await run(spec, draft, { generatedBody: (m) => ({ ...toGenerate(m), state: 'ready', refused: m.id === 'security' ? ['C4'] : [] }) });
     expect(find(refused, 'characters.bodies').map((c) => c.severity)).toEqual(['info', 'error']);
     expect(find(refused, 'characters.bodies')[1].detail).toContain('fails C4: a production never draws it');
-    // with --shot the bodies are still checked (the render stage makes them)
-    expect(find(await run(spec, { ...draft, only: ['S01'] }, { generatedBody: toGenerate, blender: noGeneration }), 'renderer.blender')[0].severity).toBe('error');
+    // with --shot the bodies are still checked (the render stage makes them, whatever the shots)
+    expect(find(await run(spec, renderS01, { generatedBody: toGenerate, blender: noGeneration }), 'renderer.blender')[0].severity).toBe('error');
   });
 
   it('a cinematic identity without its model and without Blender: a warning and a downgrade', async () => {
@@ -335,7 +578,9 @@ describe('renderers and characters', () => {
       ['operator', 'warn'],
       ['security', 'warn'],
     ]);
-    expect((ids[0].data as { downgrades: unknown[] }).downgrades).toEqual([{ kind: 'identity-model-skipped', subject: 'researcher', requested: 'identity model', used: 'procedural', reason: 'not built and no usable Blender to build it' }]);
+    expect((ids[0].data as { downgrades: unknown[] }).downgrades).toEqual([
+      { kind: 'identity-model-skipped', subject: 'researcher', requested: 'identity model', used: 'procedural', reason: 'not built and no usable Blender to build it' },
+    ]);
     expect(one(r, 'renderer.blender')).toMatchObject({ severity: 'warn', subject: 'production' });
     // switched off (the default): Three.js draws the procedural characters, as before
     expect(one(await run(hybrid(), draft, { identityReady: () => false }), 'characters.identities')).toMatchObject({ severity: 'info' });
@@ -361,13 +606,21 @@ describe('disk, memory, output', () => {
   it('a project id that is a path is refused before any directory is touched', async () => {
     const writable = vi.fn(() => null);
     const existing = vi.fn(() => ({ shots: {} }));
-    const narration = vi.fn(async () => true);
-    const r = await run(loadArchive001(), { ...draft, projectId: '../escape' }, { writable, existing, narration });
+    const scriptApproved = vi.fn(() => true);
+    const narration = vi.fn(async (_p: string, _d: string | undefined, _s: ProductionSpec) => ({ available: true }));
+    const r = await run(loadArchive001(), { ...draft, projectId: '../escape' }, { writable, existing, narration, scriptApproved });
     expect(one(r, 'spec.id')).toMatchObject({ severity: 'error', subject: '../escape' });
+    expect(one(r, 'spec.id').detail).toContain('is not a project id: it is a path');
     expect(one(r, 'output.writable').severity).toBe('info');
     expect(writable).not.toHaveBeenCalled();
     expect(existing).not.toHaveBeenCalled();
-    expect(narration.mock.calls[0][1]).not.toContain('escape');
+    expect(scriptApproved).not.toHaveBeenCalled();
+    expect(narration.mock.calls[0][1]).toBeUndefined();
+  });
+
+  it('a project whose directory and spec id differ is an error (a run refuses it)', async () => {
+    const r = await run(loadArchive001(), { ...draft, projectId: 'archive-009-elsewhere' });
+    expect(one(r, 'spec.id')).toMatchObject({ severity: 'error', detail: `the project "archive-009-elsewhere" holds the spec of "${ARCHIVE}": a run refuses it` });
   });
 
   it('an unwritable output directory is an error; low memory a warning', async () => {
@@ -405,18 +658,55 @@ describe('spec, policy and protection', () => {
     expect(one(r, 'policy.script').remedy).toContain(`approve ${ARCHIVE} script`);
   });
 
-  it('options the pipeline refuses are a policy error', async () => {
-    const r = await run(loadArchive001(), { ...draft, frames: 'png' });
-    expect(one(r, 'policy.options')).toMatchObject({ severity: 'error', detail: '--frames is not available yet' });
+  it('options the pipeline cannot honour are errors; options it ignores are warnings', async () => {
+    expect(one(await run(loadArchive001(), { ...draft, frames: 'png' }), 'policy.options')).toMatchObject({ severity: 'error', detail: '--frames is not available yet' });
+    // --shot without the stop after render: the run would render, then fail
+    const shot = one(await run(loadArchive001(), { ...draft, only: ['S01'] }), 'policy.options');
+    expect(shot).toMatchObject({ severity: 'error', detail: '--shot renders only some shots; it must stop after the render stage (the run would fail there)' });
+    expect(shot.remedy).toBe(`npm run fae -- render ${ARCHIVE} --shot S01 (it stops after the render stage)`);
+    // --stop-after audio: the runner does not stop there, so the checks cover the whole run
+    const audio = await run(loadArchive001(), { ...draft, stopAfter: 'audio' });
+    expect(audio.stopsAfter).toBe('film-approval');
+    expect(one(audio, 'policy.options')).toMatchObject({
+      severity: 'warn',
+      detail: '--stop-after audio is not honoured: a run ends early only after validate, preflight, render; this one goes on to film-approval',
+    });
+    // a shot the film does not have: nothing is rendered for it
+    const unknown = await run(loadArchive001(), { ...renderS01, only: ['S01', 'S99'] });
+    expect(one(unknown, 'policy.options')).toMatchObject({ severity: 'warn' });
+    expect(one(unknown, 'policy.options').detail).toMatch(/^--shot S99: not a shot of this film \(S01, S02, .*\): nothing is rendered for it$/);
+    expect(unknown.plan.shots).toEqual(['S01']);
+    expect(one(await run(loadArchive001(), renderS01), 'policy.options')).toMatchObject({ severity: 'info', detail: 'frames none, audio mix, shots S01' });
   });
 
-  it('an opt-in output on a protected production is an error; the ARCHIVE notice a warning', async () => {
-    const spec = clone(loadArchive001()) as ProductionSpec & { delivery?: { color?: string } };
-    spec.delivery = { ...(spec.delivery ?? {}), color: 'bt709' } as never;
-    const r = await run(spec);
+  it('the stop points are the stages after which the runner stops a run (src/pipeline/runner.ts)', () => {
+    const runner = fs.readFileSync(path.join(REPO, 'src', 'pipeline', 'runner.ts'), 'utf8');
+    const stops = [...runner.matchAll(/stopHere\('([a-z-]+)'\)/g)].map((m) => m[1]);
+    expect([...new Set(stops)].sort()).toEqual([...STOP_POINTS].sort());
+  });
+
+  it('an opt-in a protected production refuses is reported once, by protection.optins (the validator decides)', async () => {
+    const spec = clone(loadArchive001());
+    spec.delivery = { ...(spec.delivery ?? {}), color: 'bt709@1.0.0' };
+    expect(validateSpec(spec).filter((i) => i.severity === 'error')).toHaveLength(1);
+    const r = await run(spec, draft, { validate: validateSpec });
     expect(one(r, 'protection.optins')).toMatchObject({ severity: 'error' });
+    expect(one(r, 'protection.optins').detail).toContain('delivery.color "bt709@1.0.0"');
+    expect(one(r, 'spec.valid').severity).toBe('info');
+    expect(r.counts.error).toBe(1);
     expect(one(r, 'protection.archive').severity).toBe('warn');
-    expect(one(await run(loadSpec('testbed-hybrid-control')), 'protection.archive').severity).toBe('info');
+    // the same opt-in elsewhere is the spec's business
+    const testbed = loadSpec('testbed-hybrid-control');
+    testbed.delivery = { color: 'bt709@1.0.0' };
+    const t = await run(testbed, draft, { validate: validateSpec });
+    expect(one(t, 'protection.optins')).toMatchObject({ severity: 'info', detail: 'not a protected production' });
+    expect(one(t, 'protection.archive').severity).toBe('info');
+  });
+
+  it('a protected production in a scratch copy is no warning', async () => {
+    const r = await run(loadArchive001(), draft, {}, { FAE_PROJECTS_DIR: '/scratch/projects', FAE_OUTPUT_DIR: '/scratch/output' });
+    expect(one(r, 'protection.archive')).toMatchObject({ severity: 'info' });
+    expect(one(r, 'protection.archive').detail).toContain('a scratch copy (FAE_PROJECTS_DIR)');
   });
 });
 
@@ -427,27 +717,25 @@ describe('project ids', () => {
     for (const id of ['../x', '..', '.', 'a/b', 'a\\b', '/abs', 'projects/../../etc']) expect(projectIdProblem(id), id).toMatch(/is a path/);
     for (const id of ['Upper', 'a_b', 'a--b', '-a', 'a-', ' a']) expect(projectIdProblem(id), id).toMatch(/is not a project id \(/);
     expect(projectIdProblem(undefined)).toBe('no project id given');
-    expect(() => assertProjectId('../testbeds/testbed-hybrid-control')).toThrow(/is a path/);
-    expect(assertProjectId(ARCHIVE)).toBe(ARCHIVE);
+    expect(projectIdProblem('')).toBe('no project id given');
   });
 });
 
 describe('preflight stage', () => {
   let dir: string | undefined;
   afterEach(() => {
-    vi.unstubAllEnvs();
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
     dir = undefined;
   });
 
   const context = (spec: ProductionSpec, runId: string): RunContext => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-preflight-'));
+    dir = tmp('fae-preflight-');
     vi.stubEnv('FAE_OUTPUT_DIR', dir);
     return {
       projectId: spec.id,
       runId,
       spec,
-      opts: { quality: 'draft', only: ['S01'] },
+      opts: { quality: 'draft', stopAfter: 'render', only: ['S01'] },
       log: new Logger('test', { quiet: true }),
       entry: { runId, startedAt: '2026-12-15T00:00:00.000Z', status: 'running', stages: {} } as unknown as HistoryEntry,
       journal: openJournal(spec.id, runId),
@@ -455,14 +743,15 @@ describe('preflight stage', () => {
     } as unknown as RunContext;
   };
 
-  it('writes preflight.json, records its summary and hash, and returns the report', async () => {
+  it('writes preflight.json, records its summary and the hash of its bytes, and returns the report', async () => {
     const ctx = context(loadSpec('testbed-hybrid-control'), 'run-ok');
     const report = await preflightStage(ctx, probes(), {});
     const file = path.join(dir!, 'testbed-hybrid-control', 'runs', 'run-ok', 'preflight.json');
-    const text = fs.readFileSync(file, 'utf8');
-    expect(JSON.parse(text)).toEqual(JSON.parse(JSON.stringify(report)));
-    expect(ctx.entry.preflight).toEqual({ ok: true, errors: 0, warnings: 0, reportSha256: crypto.createHash('sha256').update(text).digest('hex') });
+    const bytes = fs.readFileSync(file);
+    expect(JSON.parse(bytes.toString('utf8'))).toEqual(JSON.parse(JSON.stringify(report)));
+    expect(ctx.entry.preflight).toEqual({ ok: true, errors: 0, warnings: 0, reportSha256: crypto.createHash('sha256').update(bytes).digest('hex') });
     expect(ctx.preflight).toBe(report);
+    expect(report).toMatchObject({ stopsAfter: 'render', plan: { shots: ['S01'] } });
     expect(preflightDetail(report)).toBe(`${report.checks.length} checks: 0 error(s), 0 warning(s)`);
   });
 
@@ -470,7 +759,9 @@ describe('preflight stage', () => {
     const ctx = context(loadSpec('testbed-hybrid-control'), 'run-blocked');
     const err = await preflightStage(ctx, probes({ encoder: async () => ({ error: 'ENOENT' }), writable: () => 'EACCES' }), {}).catch((e) => e);
     expect(err).toBeInstanceOf(PermanentError);
-    expect(err.message).toMatch(/^preflight: 2 blocking problem\(s\) — \[tools\.ffmpeg\] ffmpeg cannot be started: ENOENT \(remedy: .*\) \| \[output\.writable\] the output directory cannot be written: EACCES \(remedy: .*\)$/);
+    expect(err.message).toMatch(
+      /^preflight: 2 blocking problem\(s\) — \[tools\.ffmpeg\] ffmpeg cannot be started: ENOENT \(remedy: .*\) \| \[output\.writable\] the output directory cannot be written: EACCES \(remedy: .*\)$/,
+    );
     expect(ctx.entry.preflight).toMatchObject({ ok: false, errors: 2 });
     expect(fs.existsSync(path.join(dir!, 'testbed-hybrid-control', 'runs', 'run-blocked', 'preflight.json'))).toBe(true);
   });
