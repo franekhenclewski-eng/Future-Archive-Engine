@@ -72,6 +72,15 @@ vi.mock('../src/pipeline/production.js', async (importOriginal) => {
     },
   };
 });
+/** the runner's wait for a run lock it cannot read (60 s) can be cut short, to see a run that waits for one give up */
+const lockWait = vi.hoisted(() => ({ maxWaitMs: 0 }));
+vi.mock('../src/pipeline/dir-lock.js', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../src/pipeline/dir-lock.js')>();
+  return {
+    ...orig,
+    withDirLock: (...[dir, run, opts]: Parameters<typeof orig.withDirLock>) => orig.withDirLock(dir, run, lockWait.maxWaitMs ? { ...opts, pollMs: 10, maxWaitMs: lockWait.maxWaitMs } : opts),
+  };
+});
 
 const ID = 'testbed-temporal-reference';
 const SPEC = path.join(import.meta.dirname, '..', 'testbeds', ID, 'project.json');
@@ -96,6 +105,19 @@ const deadProcess = (): Pick<DirLockOwner, 'pid' | 'started'> => {
 };
 const entry = (runId: string, status: HistoryEntry['status'], extra: Partial<HistoryEntry> = {}): HistoryEntry => ({ runId, startedAt: runId, status, quality: 'draft', stages: {}, ...extra });
 const seed = (history: HistoryEntry[]) => fs.writeFileSync(recordFile(), JSON.stringify({ project: ID, approvals: {}, history } satisfies ProductionRecord));
+/** a file last changed a minute ago */
+const aged = (file: string) => fs.utimesSync(file, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+/** the line `fae status` prints for run a */
+const shown = async () => {
+  const lines: string[] = [];
+  const log = vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => void lines.push(a.join(' ')));
+  try {
+    await statusCommand.run(parseArgs(['status', ID]));
+  } finally {
+    log.mockRestore();
+  }
+  return lines.find((l) => l.startsWith('  a '));
+};
 
 beforeEach(() => {
   fs.rmSync(projectDir(ID), { recursive: true, force: true });
@@ -108,6 +130,7 @@ afterEach(() => {
   gate.hold = gate.reached = gate.fail = undefined;
   journalGate.fail = undefined;
   recordGate.calls = recordGate.failFrom = 0;
+  lockWait.maxWaitMs = 0;
 });
 afterAll(() => fs.rmSync(path.dirname(path.dirname(projectDir(ID))), { recursive: true, force: true }));
 
@@ -359,17 +382,6 @@ describe('production run lifecycle', () => {
     const elsewhere = owner({ host: `not-${os.hostname()}`, pid: 4242 });
     seed([entry('a', 'running', { runner: { ...elsewhere } })]);
     fs.mkdirSync(outDir(ID).base, { recursive: true });
-    /** the line `fae status` prints for run a */
-    const shown = async () => {
-      const lines: string[] = [];
-      const log = vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => void lines.push(a.join(' ')));
-      try {
-        await statusCommand.run(parseArgs(['status', ID]));
-      } finally {
-        log.mockRestore();
-      }
-      return lines.find((l) => l.startsWith('  a '));
-    };
     // being written or cut short, and in a format this version does not read
     for (const content of ['', '{"pid":', JSON.stringify({ ...elsewhere, pid: String(elsewhere.pid) })]) {
       fs.writeFileSync(lockFile(), content);
@@ -388,6 +400,46 @@ describe('production run lifecycle', () => {
     fs.rmSync(lockFile());
     expect(await shown()).toMatch(/^ {2}a draft +interrupted .*ended without finishing the run/);
     expect(loadRecord(ID).history.map((h) => h.status)).toEqual(['running']);
+  });
+
+  // Regression (the first fix of the finding above): an empty or cut-short run lock that has stayed unchanged for 30 s
+  // (its creator ended between creating and writing it) is taken over by the next run, which records a running entry of
+  // another host as interrupted, while `fae status` showed that entry as running. A run records its entry only once its
+  // lock is written whole, so a lock never written is not its own. A lock the next run waits for still shows it running.
+  it('shows a run of another host as the next run records it, also when its run lock has stayed unchanged for a minute (fae status)', async () => {
+    const elsewhere = owner({ host: `not-${os.hostname()}`, pid: 4242 });
+    const next = () => runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() });
+    fs.mkdirSync(outDir(ID).base, { recursive: true });
+    lockWait.maxWaitMs = 100;
+    // its own lock in a format this version does not read, then another user's (EACCES): shown running, and the next
+    // run waits for it (gives up, here) and records nothing
+    seed([entry('a', 'running', { runner: { ...elsewhere } })]);
+    fs.writeFileSync(lockFile(), JSON.stringify({ ...elsewhere, pid: String(elsewhere.pid) }));
+    aged(lockFile());
+    expect(await shown()).toMatch(/^ {2}a draft +running /);
+    await expect(next()).rejects.toThrow('locked by an unreadable holder');
+    fs.writeFileSync(lockFile(), JSON.stringify(elsewhere));
+    aged(lockFile());
+    const readFileSync = fs.readFileSync;
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, opts?: unknown) => {
+      if (file === lockFile()) throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+      return readFileSync(file, opts as BufferEncoding);
+    }) as typeof fs.readFileSync);
+    expect(await shown()).toMatch(/^ {2}a draft +running /);
+    await expect(next()).rejects.toThrow('locked by an unreadable holder');
+    vi.restoreAllMocks();
+    expect(loadRecord(ID).history.map((h) => h.status)).toEqual(['running']);
+    // empty or cut short: its creator ended before writing it. Shown interrupted, as the next run, which takes the lock
+    // over, records it
+    for (const content of ['', '{"pid":']) {
+      seed([entry('a', 'running', { runner: { ...elsewhere } })]);
+      fs.writeFileSync(lockFile(), content);
+      aged(lockFile());
+      expect(await shown()).toMatch(/^ {2}a draft +interrupted .*ended without finishing the run/);
+      expect((await next()).status).toBe('stopped');
+      expect(loadRecord(ID).history.map((h) => h.status)).toEqual(['interrupted', 'stopped']);
+      expect(loadRecord(ID).history[0].error).toMatch(/^interrupted: its process \(pid 4242 on not-.*\) ended without finishing the run/);
+    }
   });
 
   it('records the host as a salted hash: stable here, another salt makes another host, a status check makes no salt', () => {

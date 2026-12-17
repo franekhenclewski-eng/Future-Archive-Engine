@@ -314,13 +314,16 @@ function breakStale(lockFile: string, target: string, key: string): boolean {
 }
 
 /**
- * The holder of the lock on `dir` as it reads now: undefined when there is no lock, null when there is one that cannot
- * be read (being written, cut short, of another format, or another user's).
+ * The holder of the lock on `dir` as it reads now. undefined: no live holder, as the next run finds it: there is no
+ * lock, or one its creator never wrote (empty or cut short, unchanged for HALF_WRITTEN_MS), which the next run takes
+ * over (halfWritten). null: a lock that cannot be read and that the next run waits for: a read error (another user's,
+ * no file descriptors left), JSON of another format, or one not written yet that may still be written.
  */
 export function dirLockHolder(dir: string): DirLockOwner | null | undefined {
   const file = path.join(dir, DIR_LOCK_FILE);
   const holder = readOwner(file);
   if (holder) return holder;
+  if (halfWritten(file)) return undefined;
   try {
     fs.lstatSync(file);
   } catch (e) {
