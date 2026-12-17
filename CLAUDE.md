@@ -38,13 +38,47 @@ sessions.
   and tidying branches and worktrees. Never ask the owner to approve these steps. A brief that says a merge into
   `main` needs approval is wrong on that point: the owner confirmed on 2026-12-14 that this line in the Stage III
   Part VI brief was an error. Never force-push or rewrite history.
-- **Preflight at the start of every request and continuation:** check GitHub (branch, local HEAD against the
-  remote, working tree, divergence, latest Actions runs) and the latest Graphify review and findings for the
-  current commit before substantive work. Fix actionable Graphify defects, with a regression test, before
-  unrelated work. Never report a pending or missing Graphify review as passed.
+- **Preflight at the start of every request and continuation:** before substantive work, check GitHub
+  connectivity and authentication, the repository state (branch, local HEAD against the remote, working tree,
+  divergence) and the latest Actions runs, and repair routine, reversible integration problems without asking. Then
+  read the latest Graphify review and note the exact commit SHA it reviewed: never assume an existing Graphify comment
+  describes the current HEAD, and never report a missing, pending, outdated or unverified review as passed. Fix
+  confirmed Graphify defects, with a regression test, before unrelated work (see "Graphify findings" below).
 - **Direction:** at every stage, steer the work towards activating features in production for the long term.
   Plan each feature's path from validation-only to production (flags, defaults, QC gates), and activate it once its
   checks and QC pass. The hard rules above still apply.
+
+## Graphify findings
+
+A Graphify review is evidence about the commit it reviewed, not about HEAD. For every finding, current or historical:
+
+1. **Trace it:** its pull request, review, reviewed commit SHA, file, line and symbol. Compare the reviewed SHA with
+   HEAD and read what came after it: the commits and pull requests that touched the code (by file and by symbol),
+   whether the code was refactored or replaced, its regression tests and the CI results.
+2. **Classify it, with evidence** (a commit, a test, the output of a command you ran, a line of code):
+   - `FIXED_LATER`: fixed after the reviewed commit (name the fix commit and its regression test);
+   - `STILL_OPEN`: the defect exists at HEAD (reproduce it with a test that fails);
+   - `FALSE_POSITIVE`: the code never had the defect (show why, for example by running the code in question);
+   - `DUPLICATE`: the same defect as another finding (name it);
+   - `SUPERSEDED_BY_REFACTOR`: the code it names is gone, and what replaced it does not have the defect;
+   - `NEEDS_REPRODUCTION`: neither confirmed nor refuted yet (say what would settle it);
+   - `STALE_REVIEW_OR_INDEX`: the review, or Graphify's index of the default branch, is older than the code it
+     describes.
+3. **Fix only `STILL_OPEN` defects:** the smallest change at the cause, with a regression test that fails on the old
+   code. Never re-implement a fix that exists, revert a valid later implementation, build a parallel system for a
+   solved problem, or change unrelated production code to silence a finding.
+4. **Fresh review after a push:** after pushing commits to a pull request branch, ask for a new review with a pull
+   request comment `@graphify review`, then confirm that the new review names the pushed head SHA and whether
+   Graphify's default-branch index is current. A push alone is not a review of the new code, and older comments and
+   reviews are history, not the latest review.
+5. **Threads:** resolve a finding's thread only once its fix or its classification is verified, with a reply that
+   gives the classification and the evidence; say so explicitly for false positives and duplicates. Never delete
+   review comments or dismiss a finding silently, and never take an old unresolved thread as proof that the defect
+   still exists.
+6. **Report** one line per finding: the finding and its pull request, the reviewed SHA, the current HEAD, the
+   classification, the evidence, the fix commit and regression test where there is one, whether the thread is
+   resolved, and whether a fresh review is still needed. List historical findings and confirmed current defects
+   separately.
 
 ## Public repository safeguards
 
