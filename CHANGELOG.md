@@ -188,11 +188,12 @@ cycles engine changelogs.
   attempt failed after the stop opened a new browser and rendered again, up to its third attempt, before the stage
   could fail. An attempt whose browser was still opening at the stop rendered, and a Cycles render waiting for the
   Blender slot (a retry, or a shot's first attempt) ran Blender once the slot freed. `runShotWorkers` now gives
-  `renderOne` its `stopped` check, read after a failed attempt, once the attempt's browser is open, and once a Cycles
-  render holds the Blender slot. An attempt that starts nothing logs `shot not started: the render stops` and does not
-  fail its shot; the stage fails with the failure or the abort reason that stopped it. An attempt already rendering
-  when the stop comes still finishes, because nothing reads the signal per frame yet. Tests in
-  `tests/render-retry.test.ts`, with fakes for the browser and the shot render (failed on the old code).
+  `renderOne` its `stopped` check, read after a failed attempt that has attempts left
+  (`shot not retried: the render stops`), once the attempt's browser is open, and once a Cycles render holds the
+  Blender slot (`shot not started: the render stops`). Neither fails the shot; the stage fails with the failure or the
+  abort reason that stopped it. An attempt already rendering when the stop comes still finishes, because nothing reads
+  the signal per frame yet. Tests in `tests/render-retry.test.ts`, with fakes for the browser and the shot render
+  (failed on the old code).
 - Render progress: the `overall` frame count and the ETA in the render log count each frame of a shot once. A retry
   renders the frames of its failed attempt again, and they were counted again, so `overall` went past the total
   (202/162 in the test) and the ETA, computed from the frames left, went negative. A Cycles retry keeps the frames of

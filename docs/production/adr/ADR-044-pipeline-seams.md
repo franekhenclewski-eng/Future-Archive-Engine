@@ -120,11 +120,12 @@ whose browser was still opening rendered, and a Cycles render waiting for the Bl
 attempt) ran Blender once the slot freed. `runShotWorkers` now gives `renderOne` its `stopped` check, and `renderOne`
 reads it where an attempt's work begins: after a failed attempt (no new attempt, so no new browser), once the attempt's
 browser is open, and, through the Blender slot it gives `renderOneShot`, once a Cycles render holds the slot. So no
-shot or retry starts its work (opens a browser, renders, runs Blender) once the render stops. An attempt stopped before
-its work began ends with a `RenderStoppedError`, which `renderOneShot` passes through: `renderOne` logs
-`shot not started: the render stops` and does not fail the shot, and the stage fails with the failure or the abort
-that stopped it. An attempt already rendering when the stop comes still finishes, because nothing reads the signal per
-frame yet. `tests/render-retry.test.ts` covers it, with fakes for the browser and the shot render.
+shot or retry starts its work (opens a browser, renders, runs Blender) once the render stops. After a failed attempt
+that has attempts left, `renderOne` logs `shot not retried: the render stops`; at the other two points the attempt
+ends with a `RenderStoppedError`, which `renderOneShot` passes through, and `renderOne` logs
+`shot not started: the render stops`. Neither fails the shot: the stage fails with the failure or the abort that
+stopped it. An attempt already rendering when the stop comes still finishes, because nothing reads the signal per frame
+yet. `tests/render-retry.test.ts` covers it, with fakes for the browser and the shot render.
 
 ## Reasons
 
