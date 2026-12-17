@@ -152,6 +152,26 @@ cycles engine changelogs.
   edge and cross-product code; outputs are bit-identical (checked over 40,000 random faces, a degenerate one included)
   and timing is unchanged.
 
+### Automated review of pull request 7
+
+- `npm run verify`, step F7: when `origin/main` cannot be compared, it no longer claims that no gated code changed. A
+  skipped gated test then blocks the verdict (`skipAudit` in `scripts/lib/verify-steps.mjs`). Test in
+  `tests/verify.test.ts` (failed on the old code).
+- Runner: a run whose journal cannot be opened is recorded as failed and removes its interrupt handler, instead of
+  staying `running`. A run whose final record cannot be written is reported as such (`RunRecordError`) and is not
+  recorded as failed. Tests in `tests/run-lifecycle.test.ts` (failed on the old code).
+- `FAE_OUTPUT_DIR` and `FAE_PROJECTS_DIR` are trimmed before use. Test in `tests/paths.test.ts`.
+- Models: a cached file that differs from its pin stays in place until a verified download replaces it (atomic
+  rename), also when downloads are off. A partial download older than one hour is removed even when its process id
+  belongs to a running process (a reused pid). Tests in `tests/models-pinning.test.ts` (failed on the old code).
+- Dependency gate: a bundled (`inBundle`) lock entry may lack `integrity` and `resolved` only when its bundle is
+  reviewed and recorded in `BUNDLES` (`scripts/lib/deps-checks.mjs`: the bundler's version, `integrity` and
+  `bundleDependencies`, compared as package names, and the bundled entries). npm 10.9.9 fetched an injected
+  `inBundle` entry that its bundler does not bundle from the registry, with no hash from the lock, and installed it;
+  the gate had passed it. An `inBundle` entry outside a reviewed bundle is now reported and checked like an ordinary
+  entry. `docs/DEPENDENCIES.md` says what a bundle review must cover and what the gate still does not check. The lock
+  bundles nothing, so its result is unchanged. Tests in `tests/deps-report.test.ts` (failed on the old code).
+
 ### Repository reorganization: verification, guards, documentation map
 
 No production output, default, engine version or look approval changes. Merged as three packages and one

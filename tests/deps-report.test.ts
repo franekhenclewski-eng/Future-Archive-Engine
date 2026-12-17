@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { ALLOWED, INSTALL_SCRIPTS, NPM_REGISTRY, licenceAllowed, lockfileProblems, parseSpdx, registryTarball } from '../scripts/lib/deps-checks.mjs';
+import { ALLOWED, BUNDLES, INSTALL_SCRIPTS, NPM_REGISTRY, licenceAllowed, lockfileProblems, parseSpdx, registryTarball } from '../scripts/lib/deps-checks.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 
@@ -201,7 +201,8 @@ describe('dependency gate: adversarial review', () => {
   });
 
   // The shape npm 10 writes for fsevents@1.2.4, which bundles node-pre-gyp and its dependencies: bundled entries
-  // carry neither resolved nor integrity, because their code is inside the bundler's tarball.
+  // carry neither resolved nor integrity, because their code is inside the bundler's tarball. Only node-pre-gyp is
+  // named in bundleDependencies; npm marks its dependencies inBundle too.
   const bundling = (extra: Record<string, unknown> = {}) =>
     lock({
       'node_modules/fsevents': entry('fsevents', '1.2.4', { bundleDependencies: ['node-pre-gyp'], hasInstallScript: true }),
@@ -210,24 +211,87 @@ describe('dependency gate: adversarial review', () => {
       'node_modules/fsevents/node_modules/rc/node_modules/minimist': { version: '1.2.0', inBundle: true, license: 'MIT' },
       ...extra,
     });
+  // its reviewed record, as BUNDLES would hold it
+  const FSEVENTS = new Map([
+    [
+      'fsevents@1.2.4',
+      { integrity: SHA512, bundleDependencies: ['node-pre-gyp'], entries: ['node_modules/node-pre-gyp@0.10.0', 'node_modules/rc@1.2.7', 'node_modules/rc/node_modules/minimist@1.2.0'] },
+    ],
+  ]);
+  const unrecorded = (key: string, why: string) => [`${key}: inBundle, but ${why}`, `${key}: integrity is not sha512 (missing)`, `${key}: no resolved URL`];
 
-  it('bundled dependencies that npm writes without resolved or integrity pass when a bundling entry holds them', () => {
-    expect(lockfileProblems(bundling())).toEqual([]);
+  it('bundled dependencies that npm writes without resolved or integrity pass when their bundle is reviewed', () => {
+    expect(lockfileProblems(bundling(), INSTALL_SCRIPTS, FSEVENTS)).toEqual([]);
+  });
+
+  it('an unreviewed bundle fails: the lock bundles nothing today, so BUNDLES is empty', () => {
+    expect(BUNDLES.size).toBe(0);
+    const keys = ['node_modules/fsevents/node_modules/node-pre-gyp', 'node_modules/fsevents/node_modules/rc', 'node_modules/fsevents/node_modules/rc/node_modules/minimist'];
+    expect(lockfileProblems(bundling())).toEqual(keys.flatMap((k) => unrecorded(k, 'no BUNDLES record for fsevents@1.2.4')));
+  });
+
+  it('an inBundle entry its bundle record does not list is checked like any other: npm fetches it from the registry', () => {
+    // npm 10.9.9 `npm ci --ignore-scripts` fetched such an entry by name and version and installed it under the
+    // bundler, checked only against what the registry served at install time
+    const x = 'node_modules/fsevents/node_modules/abbrev';
+    expect(lockfileProblems(bundling({ [x]: { version: '1.1.1', inBundle: true, license: 'ISC' } }), INSTALL_SCRIPTS, FSEVENTS)).toEqual(unrecorded(x, 'not in the BUNDLES record of fsevents@1.2.4'));
+    // with the exact registry tarball and no integrity, npm downloads that URL with no hash at all
+    expect(lockfileProblems(bundling({ [x]: { version: '1.1.1', inBundle: true, license: 'ISC', resolved: registryTarball('abbrev', '1.1.1') } }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
+      `${x}: inBundle, but not in the BUNDLES record of fsevents@1.2.4`,
+      `${x}: integrity is not sha512 (missing)`,
+    ]);
+    // a recorded path at another version
+    const rc = 'node_modules/fsevents/node_modules/rc';
+    expect(lockfileProblems(bundling({ [rc]: { version: '1.2.8', inBundle: true, license: 'MIT' } }), INSTALL_SCRIPTS, FSEVENTS)).toEqual(
+      unrecorded(rc, 'not in the BUNDLES record of fsevents@1.2.4'),
+    );
+  });
+
+  it('a bundler that differs from its record bundles nothing: its bundleDependencies decide what npm takes from the tarball', () => {
+    const keys = ['node_modules/fsevents/node_modules/node-pre-gyp', 'node_modules/fsevents/node_modules/rc', 'node_modules/fsevents/node_modules/rc/node_modules/minimist'];
+    const withBundler = (extra: Record<string, unknown>) =>
+      bundling({ 'node_modules/fsevents': entry('fsevents', '1.2.4', { bundleDependencies: ['node-pre-gyp'], hasInstallScript: true, ...extra }) });
+    // npm then fetches the recorded entries from the registry with no hash from the lock
+    expect(lockfileProblems(withBundler({ bundleDependencies: ['other'] }), INSTALL_SCRIPTS, FSEVENTS)).toEqual(
+      keys.flatMap((k) => unrecorded(k, 'fsevents@1.2.4 declares other bundleDependencies than its BUNDLES record')),
+    );
+    expect(lockfileProblems(withBundler({ bundleDependencies: true }), INSTALL_SCRIPTS, FSEVENTS)).toHaveLength(9);
+    // npm bundles a package only when the array includes its name, so a nested array bundles nothing: npm 10.9.9 then
+    // fetched all 66 bundled packages of the real fsevents@1.2.4 from the registry and installed those copies
+    expect(lockfileProblems(withBundler({ bundleDependencies: [['node-pre-gyp']] }), INSTALL_SCRIPTS, FSEVENTS)).toEqual(
+      keys.flatMap((k) => unrecorded(k, 'fsevents@1.2.4 declares other bundleDependencies than its BUNDLES record')),
+    );
+    expect(lockfileProblems(withBundler({ bundleDependencies: ['node-pre-gyp', 7] }), INSTALL_SCRIPTS, FSEVENTS)).toHaveLength(9);
+    // a name listed twice bundles the same
+    expect(lockfileProblems(withBundler({ bundleDependencies: ['node-pre-gyp', 'node-pre-gyp'] }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([]);
+    // another tarball under the same name and version brings other bundled code
+    const other = `sha512-${'B'.repeat(86)}==`;
+    expect(lockfileProblems(withBundler({ integrity: other }), INSTALL_SCRIPTS, FSEVENTS)).toEqual(keys.flatMap((k) => unrecorded(k, 'fsevents@1.2.4 has another integrity than its BUNDLES record')));
   });
 
   it('a bundled entry is still checked: a bundler is needed, and whatever it carries must follow the rules', () => {
     // bundled by the root project: npm installs those from the registry like any other dependency
-    expect(lockfileProblems(bundling({ 'node_modules/x': { version: '1.0.0', inBundle: true } }))).toEqual(['node_modules/x: integrity is not sha512 (missing)', 'node_modules/x: no resolved URL']);
+    expect(lockfileProblems(bundling({ 'node_modules/x': { version: '1.0.0', inBundle: true } }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
+      'node_modules/x: integrity is not sha512 (missing)',
+      'node_modules/x: no resolved URL',
+    ]);
     // its parent bundles nothing, or is not in the lock
-    expect(lockfileProblems(bundling({ 'node_modules/zod': entry('zod', '4.6.7'), 'node_modules/zod/node_modules/x': { version: '1.0.0', inBundle: true } }))).toHaveLength(2);
+    expect(lockfileProblems(bundling({ 'node_modules/zod': entry('zod', '4.6.7'), 'node_modules/zod/node_modules/x': { version: '1.0.0', inBundle: true } }), INSTALL_SCRIPTS, FSEVENTS)).toHaveLength(
+      2,
+    );
     expect(lockfileProblems(lock({ 'node_modules/ghost/node_modules/x': { version: '1.0.0', inBundle: true } }))).toHaveLength(2);
-    // a resolved it carries is used if the bundler turns out not to contain it
-    expect(lockfileProblems(bundling({ 'node_modules/fsevents/node_modules/x': { version: '1.0.0', inBundle: true, resolved: 'git+https://example.com/x.git' } }))).toEqual([
-      `node_modules/fsevents/node_modules/x: resolved outside ${NPM_REGISTRY} (git+https://example.com/x.git)`,
+    // a recorded entry that carries a resolved is checked like any other entry: npm writes neither field for one
+    const rc = 'node_modules/fsevents/node_modules/rc';
+    expect(lockfileProblems(bundling({ [rc]: { version: '1.2.7', inBundle: true, license: 'MIT', resolved: registryTarball('rc', '1.2.7') } }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
+      `${rc}: integrity is not sha512 (missing)`,
+    ]);
+    expect(lockfileProblems(bundling({ [rc]: { version: '1.2.7', inBundle: true, license: 'MIT', resolved: 'git+https://example.com/rc.git' } }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
+      `${rc}: integrity is not sha512 (missing)`,
+      `${rc}: resolved outside ${NPM_REGISTRY} (git+https://example.com/rc.git)`,
     ]);
     // npm runs the install scripts of bundled packages too
-    expect(lockfileProblems(bundling({ 'node_modules/fsevents/node_modules/x': { version: '1.0.0', inBundle: true, hasInstallScript: true } }))).toEqual([
-      'node_modules/fsevents/node_modules/x: x has an install script and is not on the install-script allow-list',
+    expect(lockfileProblems(bundling({ [rc]: { version: '1.2.7', inBundle: true, license: 'MIT', hasInstallScript: true } }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
+      `${rc}: rc has an install script and is not on the install-script allow-list`,
     ]);
   });
 

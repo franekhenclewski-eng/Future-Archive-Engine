@@ -35,7 +35,13 @@ Policy:
 ## Upgrade procedure
 
 1. Use a branch. Upgrade **one** package: `npm install <pkg>@<version>`. Use `--save-exact` for pinned ones.
-2. Run `npm run check`, then `npm run deps:report -- --write` (it fails CI if this file is stale).
+2. Run `npm run check`, then `npm run deps:report -- --write` (it fails CI if this file is stale). A package that
+   bundles dependencies (`bundleDependencies`) fails the check until its bundle is reviewed and recorded in `BUNDLES`
+   (`scripts/lib/deps-checks.mjs`): its `integrity`, its `bundleDependencies`, and the `inBundle` entries npm writes
+   for it. Those entries must be exactly the packages in the tarball's `node_modules`: npm fetches any other package
+   there from the registry, with no hash from the lock, even when the lock leaves it out, so a bundle with such a
+   package (npm writes it as `extraneous`) cannot be recorded. Review the bundled packages like any other, install
+   scripts included: npm reads them from the tarball, not from the lock's `hasInstallScript`.
 3. With network, check the new tree: `npm audit --omit=dev --audit-level=high` (fails on a high or critical advisory
    in a runtime dependency) and `npm audit signatures` (verifies the registry signatures of the installed packages,
    and their provenance attestations where published). CI runs both too, in the `static-and-unit` job of
@@ -87,9 +93,14 @@ before `npm ci`, so a lock that breaks a rule fails before any install script ru
 - an entry has no `integrity`, or one that is not a single complete `sha512-…` hash;
 - an entry has no `resolved`, or one that is not exactly the `https://registry.npmjs.org/` tarball of its own package
   and version. Git, tarball-URL and `file:` packages therefore fail, and so do locks written with
-  `omit-lockfile-registry-resolved`. One exception, as npm writes them: a bundled dependency (`inBundle`) of a
-  package that declares `bundleDependencies` may have neither `integrity` nor `resolved`, since its code comes in
-  that package's tarball; whatever it does carry is checked;
+  `omit-lockfile-registry-resolved`. One exception, as npm writes them: a bundled dependency (`inBundle`) may have
+  neither `integrity` nor `resolved` when its bundle is reviewed, that is when the package that bundles it matches
+  its record in `BUNDLES` (`scripts/lib/deps-checks.mjs`: version, `integrity`, and `bundleDependencies` with the
+  same package names) and the record lists the entry's path and version. npm then takes the entry from that
+  package's tarball, which the recorded integrity pins. npm decides by itself what is bundled: it bundles a package
+  only when `bundleDependencies` is an array that includes its name (a nested array bundles nothing, so it matches no
+  record), and it may fetch any other `inBundle` entry from the registry with no hash from the lock, so such an entry
+  is reported and checked like any other. The lock bundles nothing today, so `BUNDLES` is empty;
 - an entry with `hasInstallScript` (bundled ones included) is not on the install-script allow-list
   (`INSTALL_SCRIPTS`: `esbuild`, `fsevents`, `onnxruntime-node`, `protobufjs`), by the package's real name (an npm
   alias's `name`). The generated table at the end lists the packages in the lock that have one;
@@ -99,7 +110,11 @@ It does not check:
 - known vulnerabilities: `npm audit` (CI, and upgrade procedure step 3);
 - registry signatures and provenance: `npm audit signatures` (CI, and step 3);
 - that a downloaded tarball matches its `integrity`: `npm ci` does that when it installs. A bundled dependency is
-  covered only by the integrity of the package that bundles it;
+  covered only by the integrity of the package that bundles it, which its `BUNDLES` record pins;
+- the dependency maps of a reviewed bundle's entries. When npm does not install the bundler (an optional dependency
+  for another platform, for example), it decides what is bundled from those maps, and it fetches a recorded entry
+  they no longer reach from the registry with no hash from the lock. npm 10.9.9 then removed the fetched files with
+  the skipped bundler;
 - that a declared licence is true, that a package ships its licence or notice text, or that it bundles code under
   another licence (the compiled eSpeak NG, GPL-3.0, inside `phonemizer`:
   [CROSS_STAGE_DEPENDENCIES.md](resources/CROSS_STAGE_DEPENDENCIES.md));

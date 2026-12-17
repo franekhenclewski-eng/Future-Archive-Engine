@@ -60,7 +60,7 @@ for (const [k, v] of Object.entries(pk)) {
   if (!licenceAllowed(l)) bad.push(`${k.replace(/^.*node_modules\//, '')} (${l})`);
 }
 const lockProblems = lockfileProblems(lock);
-// bundled dependencies come inside another package's tarball and carry no source of their own (lockfileProblems)
+// reviewed bundled dependencies (BUNDLES) come inside another package's tarball and carry no source of their own (lockfileProblems)
 const bundled = Object.values(pk).filter((v) => v?.inBundle && v.resolved === undefined).length;
 const installScripts = Object.entries(pk)
   .filter(([k, v]) => k && v.hasInstallScript)

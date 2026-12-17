@@ -10,6 +10,19 @@ export const ALLOWED = new Set(['MIT', 'Apache-2.0', 'ISC', 'BSD-2-Clause', 'BSD
 /** Packages allowed to run an install script (a lock entry with `hasInstallScript`), by package name. */
 export const INSTALL_SCRIPTS = new Set(['esbuild', 'fsevents', 'onnxruntime-node', 'protobufjs']);
 
+/**
+ * Reviewed bundles: the only bundled (`inBundle`) lock entries that may have neither `integrity` nor `resolved`. Keyed
+ * by the bundling package's "<name>@<version>": its sha512 `integrity`, its `bundleDependencies` (package names), and
+ * the "<path below it>@<version>" of each inBundle entry `npm install --package-lock-only <name>@<version>` writes for
+ * it. Those entries must be exactly the packages in the tarball's node_modules: npm fetches from the registry, with no
+ * hash from the lock, any package there that it does not count as bundled (it writes one as `extraneous`), even when
+ * the lock leaves it out, so a bundle with such a package cannot be recorded. npm decides by itself what is bundled,
+ * and it reads a bundled package's install scripts from the tarball, not from `hasInstallScript`. So a record is added
+ * only after reviewing the bundled packages, install scripts included. Empty: the lock bundles nothing.
+ * @type {ReadonlyMap<string, { integrity: string, bundleDependencies: readonly string[], entries: readonly string[] }>}
+ */
+export const BUNDLES = new Map();
+
 /** The only source a locked package may come from. */
 export const NPM_REGISTRY = 'https://registry.npmjs.org/';
 
@@ -120,21 +133,44 @@ function bundlerOf(key, packages) {
 }
 
 /**
+ * Why the bundled entry `key` of the bundler at `bundlerKey` is not a reviewed bundled dependency, or null when it is:
+ * the bundler matches its BUNDLES record (version, integrity, and bundleDependencies with the same names) and the
+ * record lists the entry's path and version. bundleDependencies must be an array of strings: npm bundles a package
+ * only when the array includes its name, so a nested array or any other value bundles nothing, and npm then fetches
+ * the recorded entries from the registry with no hash from the lock.
+ */
+function bundleProblem(key, version, bundlerKey, packages, bundles) {
+  const b = packages[bundlerKey];
+  const id = `${lockEntryName(bundlerKey, b)}@${b.version}`;
+  const rec = bundles.get(id);
+  if (!rec) return `no BUNDLES record for ${id}`;
+  if (b.integrity !== rec.integrity) return `${id} has another integrity than its BUNDLES record`;
+  const declared = Array.isArray(b.bundleDependencies) && b.bundleDependencies.every((n) => typeof n === 'string') ? new Set(b.bundleDependencies) : null;
+  const reviewed = new Set(rec.bundleDependencies);
+  if (!declared || declared.size !== reviewed.size || ![...declared].every((n) => reviewed.has(n))) return `${id} declares other bundleDependencies than its BUNDLES record`;
+  if (!rec.entries.includes(`${key.slice(bundlerKey.length + 1)}@${version}`)) return `not in the BUNDLES record of ${id}`;
+  return null;
+}
+
+/**
  * Lockfile rules (package-lock.json). The lock has lockfileVersion 2 or 3: for an older or missing version npm
  * ignores the `hasInstallScript` flags and reads every package's scripts. Every entry but the root:
  *  - is not a link (a workspace or local folder: npm treats any truthy `link` as one);
  *  - has a key made of node_modules folders of package names, a valid `name` if it has one (an npm alias), and an
  *    exact semver `version`, so the registry URL built from them has no "." or ".." segment;
  *  - has an `integrity` that is one sha512 hash, and a `resolved` that is the NPM_REGISTRY tarball of the entry's
- *    own package and version, so a lock key cannot stand for another package. A bundled dependency (`inBundle`) of
- *    a bundling entry may have neither, as npm writes it: its code comes in the bundler's tarball. What it does
- *    carry is checked, since npm fetches it that way if the bundler turns out not to contain it;
+ *    own package and version, so a lock key cannot stand for another package. A bundled dependency (`inBundle`)
+ *    written as npm writes one, with neither field, is exempt only when its bundle is reviewed (BUNDLES): npm then
+ *    takes it from the bundler's tarball, which the recorded integrity pins, whenever it installs the bundler. Any
+ *    other inBundle entry below a bundling entry is reported, and checked like an ordinary entry, since npm may fetch
+ *    it from the registry;
  *  - runs no install script unless its package is on the install-script allow-list (bundled packages included).
  * @param {any} lock parsed package-lock.json
  * @param {ReadonlySet<string>} [installScripts]
+ * @param {ReadonlyMap<string, { integrity: string, bundleDependencies: readonly string[], entries: readonly string[] }>} [bundles]
  * @returns {string[]} one line per problem, empty when the lock passes
  */
-export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS) {
+export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS, bundles = BUNDLES) {
   const packages = lock?.packages;
   if (!packages || typeof packages !== 'object') return ['package-lock.json has no "packages" section (lockfileVersion 2 or 3 expected)'];
   const problems = [];
@@ -160,11 +196,14 @@ export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS) {
       problems.push(`${key}: version ${e.version} is not an exact semver version`);
       continue;
     }
-    const bundled = e.inBundle === true && bundlerOf(key, packages) !== null;
-    if (!(bundled && e.integrity === undefined) && !(typeof e.integrity === 'string' && SHA512.test(e.integrity))) problems.push(`${key}: integrity is not sha512 (${e.integrity ?? 'missing'})`);
-    if (e.resolved === undefined) {
-      if (!bundled) problems.push(`${key}: no resolved URL`);
-    } else if (typeof e.resolved !== 'string' || !e.resolved.startsWith(NPM_REGISTRY)) problems.push(`${key}: resolved outside ${NPM_REGISTRY} (${e.resolved})`);
+    const bundler = e.inBundle === true ? bundlerOf(key, packages) : null;
+    const unreviewed = bundler === null ? null : bundleProblem(key, e.version, bundler, packages, bundles);
+    if (unreviewed) problems.push(`${key}: inBundle, but ${unreviewed}`);
+    const bundled = bundler !== null && unreviewed === null && e.integrity === undefined && e.resolved === undefined;
+    if (bundled) continue;
+    if (!(typeof e.integrity === 'string' && SHA512.test(e.integrity))) problems.push(`${key}: integrity is not sha512 (${e.integrity ?? 'missing'})`);
+    if (e.resolved === undefined) problems.push(`${key}: no resolved URL`);
+    else if (typeof e.resolved !== 'string' || !e.resolved.startsWith(NPM_REGISTRY)) problems.push(`${key}: resolved outside ${NPM_REGISTRY} (${e.resolved})`);
     else if (e.resolved !== registryTarball(name, e.version)) problems.push(`${key}: resolved ${e.resolved} is not the registry tarball of ${name}@${e.version}`);
   }
   return problems;
