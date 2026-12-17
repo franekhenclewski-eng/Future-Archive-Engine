@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-/** an environment variable's value, or undefined when it is unset or blank */
-const envValue = (name: string, env: NodeJS.ProcessEnv = process.env) => (env[name]?.trim() ? env[name] : undefined);
+/** an environment variable's value without surrounding whitespace, or undefined when it is unset or blank */
+const envValue = (name: string, env: NodeJS.ProcessEnv = process.env) => env[name]?.trim() || undefined;
 
 /** The output directory as the environment sets it now: FAE_OUTPUT_DIR, else `output/` in the checkout. */
 export function outputRoot(env: NodeJS.ProcessEnv = process.env): string {

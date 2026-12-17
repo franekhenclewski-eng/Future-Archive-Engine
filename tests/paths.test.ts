@@ -44,6 +44,17 @@ describe('output and projects directories', () => {
     expect(projectDir('archive-001-the-last-signal')).toBe(path.join(root, 'projects', 'archive-001-the-last-signal'));
   });
 
+  // Regression (Graphify review of pull request 7): the blank check trimmed the value but the path kept the padding,
+  // so "/data/out\n" (a trailing newline from an env file or a command substitution) named another directory.
+  it('ignores whitespace around FAE_OUTPUT_DIR and FAE_PROJECTS_DIR', () => {
+    vi.stubEnv('FAE_OUTPUT_DIR', ` ${path.join(root, 'out')}\n`);
+    vi.stubEnv('FAE_PROJECTS_DIR', `\t${path.join(root, 'projects')} \r\n`);
+    expect(outputRoot()).toBe(path.join(root, 'out'));
+    expect(outDir('testbed-x').base).toBe(path.join(root, 'out', 'testbed-x'));
+    expect(scratchProjectsDir()).toBe(path.join(root, 'projects'));
+    expect(projectDir('testbed-x')).toBe(path.join(root, 'projects', 'testbed-x'));
+  });
+
   it('refuses FAE_PROJECTS_DIR without FAE_OUTPUT_DIR (a scratch copy would share output/<id> with the tracked project)', () => {
     vi.stubEnv('FAE_PROJECTS_DIR', path.join(root, 'projects'));
     expect(() => projectDir('testbed-temporal-reference')).toThrow(/FAE_PROJECTS_DIR .* is set without FAE_OUTPUT_DIR/);
