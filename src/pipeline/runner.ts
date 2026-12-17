@@ -47,6 +47,9 @@ export const shotKey = visualShotKey;
 /** How long a run waits for a run lock it cannot read (being written, or just released) before it fails. */
 const RUN_LOCK_UNREADABLE_WAIT_MS = 60_000;
 
+/** The final record of a run could not be written: the run's outcome stands, only its record is missing. */
+export class RunRecordError extends Error {}
+
 /**
  * Run the pipeline for one project. One run per project at a time: runs share output/<id> (shot temp files,
  * state.json) and production.json, so a run holds the project's run lock (output/<id>/.run.lock, dir-lock.ts) while it
@@ -123,26 +126,14 @@ async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner
     try {
       await updateRecords(projectId, putEntry);
       ended = true;
+    } catch (e) {
+      // the run's outcome stands: only its record could not be written (the entry stays running until a later run
+      // finds this one ended), so the error goes to the caller and never turns the outcome into a failure
+      throw new RunRecordError(`the run ended ${status}, but its record could not be written: ${(e as Error).message}`, { cause: e });
     } finally {
       unwatch();
+      await log.close();
     }
-    await log.close();
-  };
-  const ctx: RunContext = {
-    projectId,
-    runId,
-    spec,
-    timeline,
-    quality,
-    opts,
-    dirs,
-    log,
-    logFile,
-    entry,
-    state,
-    signal: opts.signal,
-    journal: openJournal(projectId, runId),
-    renderStats: { rendered: [], cached: [], framesRendered: 0, seconds: 0, workers: 0, limitedBy: '' },
   };
   const stage = async <T>(name: StageName, fn: () => Promise<T>, attempts = 1, detailOf?: (result: T) => string | undefined): Promise<T> => {
     const t0 = Date.now();
@@ -169,6 +160,23 @@ async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner
   const stopped = async (): Promise<RunResult> => (await finish('stopped'), { status: 'stopped', runId, logFile });
 
   try {
+    const ctx: RunContext = {
+      projectId,
+      runId,
+      spec,
+      timeline,
+      quality,
+      opts,
+      dirs,
+      log,
+      logFile,
+      entry,
+      state,
+      signal: opts.signal,
+      // inside the try: a journal that cannot be opened fails the run like any stage, and is recorded so
+      journal: openJournal(projectId, runId),
+      renderStats: { rendered: [], cached: [], framesRendered: 0, seconds: 0, workers: 0, limitedBy: '' },
+    };
     await stage('validate', () => validateStage(ctx));
     if (stopHere('validate')) return await stopped();
 
@@ -227,6 +235,7 @@ async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner
     await finish('awaiting-approval', { qc: report.status, production: report.production, output });
     return { status: 'awaiting-approval', finalFile, report, runId, logFile };
   } catch (e) {
+    if (e instanceof RunRecordError) throw e;
     await finish('failed', { error: withoutLocalPaths((e as Error).message).slice(0, 1000) });
     return { status: 'failed', runId, logFile };
   }

@@ -45,6 +45,32 @@ vi.mock('../src/lib/media/ffmpeg.js', async (importOriginal) => {
   };
 });
 
+/** openJournal can fail (a journal directory that cannot be created) */
+const journalGate = vi.hoisted(() => ({ fail: undefined as Error | undefined }));
+vi.mock('../src/pipeline/journal.js', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../src/pipeline/journal.js')>();
+  return {
+    ...orig,
+    openJournal: (...a: Parameters<typeof orig.openJournal>) => {
+      if (journalGate.fail) throw journalGate.fail;
+      return orig.openJournal(...a);
+    },
+  };
+});
+/** the runner's record writes (updateRecords) can fail from the nth one on */
+const recordGate = vi.hoisted(() => ({ calls: 0, failFrom: 0 }));
+vi.mock('../src/pipeline/production.js', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../src/pipeline/production.js')>();
+  return {
+    ...orig,
+    updateRecords: (...a: Parameters<typeof orig.updateRecords>) => {
+      recordGate.calls++;
+      if (recordGate.failFrom && recordGate.calls >= recordGate.failFrom) return Promise.reject(new Error('EIO: the record write failed'));
+      return orig.updateRecords(...a);
+    },
+  };
+});
+
 const ID = 'testbed-temporal-reference';
 const SPEC = path.join(import.meta.dirname, '..', 'testbeds', ID, 'project.json');
 const quiet = () => new Logger('run-lifecycle', { quiet: true });
@@ -78,6 +104,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   gate.hold = gate.reached = gate.fail = undefined;
+  journalGate.fail = undefined;
+  recordGate.calls = recordGate.failFrom = 0;
 });
 afterAll(() => fs.rmSync(path.dirname(path.dirname(projectDir(ID))), { recursive: true, force: true }));
 
@@ -93,6 +121,33 @@ describe('production run lifecycle', () => {
     expect(fs.readFileSync(recordFile(), 'utf8')).not.toContain(`"${os.hostname()}"`);
     expect(last.finishedAt).toBeDefined();
     expect(Object.keys(last.stages)).toEqual(['validate']);
+    expect(fs.existsSync(lockFile())).toBe(false);
+    expect(listeners()).toEqual(before);
+  });
+
+  // Regression (Graphify review of pull request 7): the run context, its journal with it, was built before the try
+  // whose catch records a failure, so a journal that could not be opened left the run recorded as running and its
+  // interrupt handler installed.
+  it('records a run whose journal cannot be opened as failed and removes its interrupt handler', async () => {
+    const before = listeners();
+    journalGate.fail = new Error('EACCES: the journal directory cannot be created');
+    const res = await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() });
+    expect(res.status).toBe('failed');
+    expect(lastEntry()).toMatchObject({ runId: res.runId, status: 'failed', error: expect.stringContaining('the journal directory cannot be created') });
+    expect(fs.existsSync(lockFile())).toBe(false);
+    expect(listeners()).toEqual(before);
+  });
+
+  // Regression (Graphify review of pull request 7): a failed write of the final record reached the run's catch, which
+  // recorded the run as failed, so a film that passed (or a run that stopped as asked) was saved as a failure.
+  it('never records a run as failed because its final record could not be written', async () => {
+    const before = listeners();
+    recordGate.failFrom = 2; // the run's start is write 1, its end write 2
+    await expect(runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() })).rejects.toThrow(/the run ended stopped, but its record could not be written: EIO/);
+    const last = lastEntry();
+    expect(last.status).toBe('running'); // a later run finds it ended (markInterruptedRuns); never "failed"
+    expect(last.error).toBeUndefined();
+    expect(recordGate.calls).toBe(2); // no second attempt that writes a failure
     expect(fs.existsSync(lockFile())).toBe(false);
     expect(listeners()).toEqual(before);
   });
