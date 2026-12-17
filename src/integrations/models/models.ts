@@ -201,10 +201,15 @@ function processAlive(pid: number): boolean {
   }
 }
 
+/** A partial download not written for this long has no download behind it, whatever runs under its pid now. */
+export const STALE_PARTIAL_MS = 60 * 60_000;
+
 /**
  * Delete the temporary files (`<file>.<pid>-<hex>.part`) that `downloadVerified` left next to `dest` when its process
- * was killed mid-download (up to 326 MB each). A file whose process still runs is another download in progress and is
- * kept. Partial files are never read as model files: they are not renamed into place and `modelCached` ignores them.
+ * was killed mid-download (up to 326 MB each). A file whose process still runs and that was written within
+ * STALE_PARTIAL_MS is another download in progress and is kept; one not written for longer is removed even when its
+ * pid runs, since that pid may now be another process. Partial files are never read as model files: they are not
+ * renamed into place and `modelCached` ignores them.
  */
 function removeStalePartials(dest: string, log?: (line: string) => void): void {
   const dir = path.dirname(dest);
@@ -213,7 +218,10 @@ function removeStalePartials(dest: string, log?: (line: string) => void): void {
   for (const name of entries) {
     if (!name.startsWith(`${base}.`)) continue;
     const pid = /^\.(\d+)-[0-9a-f]{8}\.part$/.exec(name.slice(base.length))?.[1];
-    if (pid === undefined || processAlive(Number(pid))) continue;
+    if (pid === undefined) continue;
+    const written = fs.statSync(path.join(dir, name), { throwIfNoEntry: false })?.mtimeMs;
+    if (written === undefined) continue;
+    if (processAlive(Number(pid)) && Date.now() - written < STALE_PARTIAL_MS) continue;
     log?.(`! removing an interrupted download: ${path.join(dir, name)}`);
     fs.rmSync(path.join(dir, name), { force: true });
   }
@@ -221,8 +229,11 @@ function removeStalePartials(dest: string, log?: (line: string) => void): void {
 
 /**
  * Make every pinned file of `m` present and verified in the cache. A file already there is re-hashed and kept when
- * it matches its pin; one that does not is deleted. Missing files are downloaded from the pinned commit through
- * `downloadVerified`, unless downloads are off (FAE_OFFLINE=1 or "models" disabled in config/engines.json).
+ * it matches its pin. A missing file, or one that does not match, is downloaded from the pinned commit through
+ * `downloadVerified`, unless downloads are off (FAE_OFFLINE=1 or "models" disabled in config/engines.json): a file that
+ * does not match is replaced only by a verified download renamed over it, never deleted first, so a refused or failed
+ * download leaves the cache as it was and a good file another process has just put in place is never removed. Either
+ * way this throws unless every file matches its pin, so a file that does not is never loaded.
  */
 export async function fetchModel(m: ModelInfo, o: FetchModelOptions = {}): Promise<{ downloaded: string[]; present: string[] }> {
   assertUsableModel(m);
@@ -236,11 +247,9 @@ export async function fetchModel(m: ModelInfo, o: FetchModelOptions = {}): Promi
       out.present.push(f);
       continue;
     }
-    if (problem !== 'missing') {
-      o.log?.(`! ${m.repo}/${f} in the cache does not match its pin (${problem}): deleting it`);
-      fs.rmSync(dest, { force: true });
-    }
-    if (offline()) throw new Error(`model ${m.repo} is not cached and downloads are off (FAE_OFFLINE=1 or "models" disabled in config/engines.json) — run: npm run fae -- models fetch`);
+    if (problem !== 'missing') o.log?.(`! ${m.repo}/${f} in the cache does not match its pin (${problem}): replacing it with a verified download`);
+    const state = problem === 'missing' ? 'is not cached' : `has a cached ${f} that does not match its pin (${problem})`;
+    if (offline()) throw new Error(`model ${m.repo} ${state} and downloads are off (FAE_OFFLINE=1 or "models" disabled in config/engines.json) — run: npm run fae -- models fetch`);
     if (!o.fetch && (process.env.HTTPS_PROXY || process.env.https_proxy) && process.env.NODE_USE_ENV_PROXY !== '1')
       throw new Error(`model ${m.repo} must be downloaded; behind a proxy Node's fetch needs NODE_USE_ENV_PROXY=1 (the npm scripts set it)`);
     o.log?.(`· downloading ${m.repo}/${f} @ ${m.revision.slice(0, 12)} (${(pin.bytes / 1e6).toFixed(1)} MB)`);
@@ -263,7 +272,7 @@ export async function verifyModel(m: ModelInfo): Promise<string[]> {
 
 /**
  * Configure transformers.js for this model: it only ever loads local files from the cache, and only after every file
- * has been hashed against its pin in this process (`fetchModel`: a file that differs is deleted and downloaded again
+ * has been hashed against its pin in this process (`fetchModel`: a file that differs is replaced by a verified download
  * from the pinned commit, or the load fails when downloads are off). Called once per model load (the loaders keep
  * their model for the process); the hash takes 0.73 s for Kokoro (326 MB) and 0.61 s for Whisper (291 MB) with a warm
  * page cache, measured on 4 vCPU.

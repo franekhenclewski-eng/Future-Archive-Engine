@@ -256,13 +256,37 @@ describe('configureTransformers', () => {
     expect(served.urls).toEqual([models.modelFileUrl(m, 'onnx/model.onnx')]);
   }, 60_000);
 
-  it('refuses a cached model whose file differs from its pin when downloads are off, instead of loading it', async () => {
+  // Regression (Graphify review of pull request 7): with downloads off, the file that differed was deleted before the
+  // refusal, so the cache lost it with nothing to replace it. It is refused, never loaded, and kept as it was.
+  it('refuses a cached model whose file differs from its pin when downloads are off, instead of loading it, and keeps the file', async () => {
     const m = testModel();
     const weights = cacheWithSameSizeTamperedWeights(m);
     process.env.FAE_OFFLINE = '1';
-    await expect(models.configureTransformers(m)).rejects.toThrow(/downloads are off/);
-    expect(fs.existsSync(weights)).toBe(false);
-    expect(modelCached(m)).toBe(false);
+    await expect(models.configureTransformers(m)).rejects.toThrow(/has a cached onnx\/model\.onnx that does not match its pin \(sha256 [0-9a-f]{64}, pinned [0-9a-f]{64}\) and downloads are off/);
+    expect(fs.readFileSync(weights, 'utf8')).toBe('T' + FILE_B.slice(1));
+  }, 60_000);
+
+  // Regression (Graphify review of pull request 7): fetchModel deleted a file that did not match before downloading,
+  // so a good file another process renamed into place between the hash and the delete was removed. The cached file now
+  // stays until a verified download is renamed over it.
+  it('keeps a cached file that differs from its pin in place until a verified download replaces it', async () => {
+    const m = testModel();
+    const weights = cacheWithSameSizeTamperedWeights(m);
+    const served = fakeFetch(servedFiles(m));
+    const seen: string[] = [];
+    const watching = (async (input: string | URL | Request) => {
+      seen.push(fs.existsSync(weights) ? fs.readFileSync(weights, 'utf8') : 'deleted');
+      return served.fetch(input);
+    }) as typeof fetch;
+    expect((await models.fetchModel(m, { fetch: watching })).downloaded).toEqual(['onnx/model.onnx']);
+    expect(seen).toEqual(['T' + FILE_B.slice(1)]);
+    expect(fs.readFileSync(weights, 'utf8')).toBe(FILE_B);
+    // a refused download (upstream changed) leaves the cached file as it was, too
+    fs.writeFileSync(weights, 'T' + FILE_B.slice(1));
+    const changed = fakeFetch(servedFiles(m, { 'onnx/model.onnx': 'Z' + FILE_B.slice(1) }));
+    await expect(models.fetchModel(m, { fetch: changed.fetch })).rejects.toThrow(/sha256 mismatch/);
+    expect(fs.readFileSync(weights, 'utf8')).toBe('T' + FILE_B.slice(1));
+    expect(listFiles(process.env.FAE_MODEL_CACHE!)).toEqual(m.files.map((f) => path.join(m.repo, f)).sort());
   }, 60_000);
 
   it('loads a cached model whose files match their pins with downloads off, without any request', async () => {
@@ -308,6 +332,23 @@ describe('interrupted downloads', () => {
     expect(fs.existsSync(stale)).toBe(false);
     expect(fs.existsSync(live)).toBe(true);
     expect(await models.verifyModel(m)).toEqual([]);
+  });
+
+  // Regression (Graphify review of pull request 7): a partial was kept whenever its pid ran, so a pid reused by an
+  // unrelated process kept a dead download's partial (up to 326 MB) for as long as that process lived.
+  it('removes a partial not written for STALE_PARTIAL_MS even when its pid runs (a reused pid)', async () => {
+    const m = testModel();
+    const onnxDir = path.join(process.env.FAE_MODEL_CACHE!, m.repo, 'onnx');
+    fs.mkdirSync(onnxDir, { recursive: true });
+    const reused = path.join(onnxDir, `model.onnx.${process.pid}-0dead001.part`);
+    const fresh = path.join(onnxDir, `model.onnx.${process.pid}-cafe0002.part`);
+    fs.writeFileSync(reused, FILE_B.slice(0, 10));
+    fs.writeFileSync(fresh, FILE_B.slice(0, 10));
+    const old = new Date(Date.now() - models.STALE_PARTIAL_MS - 60_000);
+    fs.utimesSync(reused, old, old);
+    await models.fetchModel(m, { fetch: fakeFetch(servedFiles(m)).fetch });
+    expect(fs.existsSync(reused)).toBe(false);
+    expect(fs.existsSync(fresh)).toBe(true);
   });
 
   it('never treats a partial download as a cached file', () => {

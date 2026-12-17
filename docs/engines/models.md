@@ -34,14 +34,17 @@ The models are pinned like `config/resources.json`: one Hugging Face commit per 
   temporary name next to the file (`<file>.<pid>-<random>.part`) and hashed on the way; a body longer than the pin is
   refused as soon as it passes the pinned size, a short body, a size or SHA-256 mismatch, an HTTP error or a broken
   stream deletes the temporary file and fails, and only a matching file is renamed into place. A file already in the
-  cache is hashed again and kept when it matches; one that does not match is deleted and downloaded again. A `.part`
-  file left by a process that was killed mid-download is deleted on the next fetch (one whose process still runs is
-  left alone); it is never read as a model file, since only the pinned names are loaded. `scripts/setup.sh` runs
+  cache is hashed again and kept when it matches; one that does not match is replaced by a verified download renamed
+  over it, never deleted first, so a refused download leaves the cache as it was and a good file another process has
+  just put in place is never removed. A `.part` file left by a process that was killed mid-download is deleted on the
+  next fetch (one whose process still runs and that was written within the last hour is left alone; an older one goes
+  even when its pid runs, since the pid may now be another process); it is never read as a model file, since only the
+  pinned names are loaded. `scripts/setup.sh` runs
   `models fetch` at every session start.
 - **Load.** transformers.js only reads local files: `env.allowRemoteModels` is always `false`. It would otherwise
   download from the mutable `main` branch, and kokoro-js cannot pass a revision at all. Before each model load
   `configureTransformers` runs `fetchModel`: every cached file is hashed against its pin, a file that differs is
-  deleted and downloaded again from the pinned commit, and the load fails when downloads are off
+  replaced by a verified download from the pinned commit, and the load fails when downloads are off
   (`FAE_OFFLINE=1` or "models" disabled in `config/engines.json`). A missing model is fetched the same way (lazily, on
   first use). The loaders keep their model for the process, so this costs one hash per model and process: 0.73 s for
   Kokoro (326 MB) and 0.61 s for Whisper (291 MB), measured on 4 vCPU with a warm page cache. No flag skips it.
@@ -102,7 +105,7 @@ refinement on a draft. Treat each accepted proposal as a suggestion for the user
 ## Errors
 
 A missing model with downloads off throws with the command that fixes it (`npm run fae -- models fetch`); so does a
-cached file that differs from its pin (it is deleted first). Behind a proxy Node needs `NODE_USE_ENV_PROXY=1` (the
+cached file that differs from its pin (the file is kept as it was, and never loaded). Behind a proxy Node needs `NODE_USE_ENV_PROXY=1` (the
 npm scripts set it). A downloaded file whose size or SHA-256 differs from its pin fails with `sha256 mismatch for
 <url>` and is not kept (upstream changed, or the download was tampered with). A revision that is not a 40-hex commit,
 a repository that is not an owner/name id, and a file with no pin of its own or a path that could leave
