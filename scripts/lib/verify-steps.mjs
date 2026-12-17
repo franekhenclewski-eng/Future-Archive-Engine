@@ -1,9 +1,9 @@
 /**
  * The verification procedure behind `npm run verify` (scripts/verify.mjs) as pure functions with no I/O, so tests can
  * import them: the step table and its tiers, the three separate verdicts (local, CI for HEAD, Graphify), the
- * classification of GitHub Actions jobs, the audit of a vitest JSON report (failures, timeouts, skipped tests), the
- * quick test tier (tests/tiers.json, read by vitest.config.ts) and the path redaction applied to everything a report
- * records. docs/TESTING.md is the inventory these steps implement.
+ * classification of GitHub Actions jobs, the audit of a vitest JSON report (failures, timeouts, skipped tests) and of
+ * the errors it leaves out, the quick test tier (tests/tiers.json, read by vitest.config.ts) and the path redaction
+ * applied to everything a report records. docs/TESTING.md is the inventory these steps implement.
  */
 
 /** Test tiers: `full` (every file; npm test, npm run check, CI) and `quick` (leaves out the heavy files of tests/tiers.json). */
@@ -287,15 +287,68 @@ export function relativeTo(root, file) {
   return file.startsWith(r) ? file.slice(r.length) : file;
 }
 
+/** The vitest reporter (repository-relative) that writes the errors vitest's JSON report leaves out (step F6). */
+export const VITEST_ERRORS_REPORTER = 'scripts/lib/vitest-errors-reporter.mjs';
+
+/** The environment variable that names the file VITEST_ERRORS_REPORTER writes. */
+export const VITEST_ERRORS_ENV = 'FAE_VITEST_ERRORS_FILE';
+
+/**
+ * The vitest arguments and environment of step F6's run (scripts/verify.mjs): the default reporter for the log, the
+ * JSON report in `outFile`, and VITEST_ERRORS_REPORTER, which writes the errors the JSON report leaves out to
+ * `errorsFile` (`outFile` with `.errors.json` for `.json`).
+ * @param {string} root the repository root (absolute): the reporter is loaded from there
+ * @param {string} outFile the JSON report (absolute)
+ * @param {string[]} [extra] further vitest arguments (--maxWorkers, test files)
+ * @returns {{ args: string[], env: Record<string, string>, errorsFile: string }}
+ */
+export function vitestRunArgs(root, outFile, extra = []) {
+  const errorsFile = outFile.replace(/\.json$/, '') + '.errors.json';
+  return {
+    args: ['run', '--reporter=default', '--reporter=json', `--outputFile.json=${outFile}`, `--reporter=${root.replace(/\/+$/, '')}/${VITEST_ERRORS_REPORTER}`, ...extra],
+    env: { [VITEST_ERRORS_ENV]: errorsFile },
+    errorsFile,
+  };
+}
+
+/**
+ * The errors of a vitest run that its JSON report leaves out, from vitest's reporter API (`onTestRunEnd(testModules,
+ * unhandledErrors, reason)`; VITEST_ERRORS_REPORTER writes them). vitest 5.1.2's JSON report keeps only the first
+ * error of a file itself: the errors of a describe block (its `beforeAll` or `afterAll` hook throws or times out) and
+ * the unhandled errors and rejections leave no trace there. Each error is kept as its stack, or else its message.
+ * @param {ReadonlyArray<{ moduleId: string, children: { allSuites(): Iterable<any> } }>} testModules
+ * @param {ReadonlyArray<any>} [unhandledErrors]
+ * @param {string | null} [reason] how vitest says the run ended: passed, failed or interrupted
+ * @returns {{ reason: string | null, suites: { file: string, suite: string, error: string }[], unhandled: { file: string | null, type: string, error: string }[] }}
+ */
+export function vitestRunErrors(testModules, unhandledErrors = [], reason = null) {
+  const text = (e) => String(e?.stack || e?.message || e?.name || 'unknown error');
+  const suites = [];
+  for (const m of testModules)
+    for (const s of m.children.allSuites()) {
+      const names = [];
+      for (let p = s; p?.type === 'suite'; p = p.parent) names.unshift(p.name);
+      for (const e of s.errors()) suites.push({ file: m.moduleId, suite: names.join(' › '), error: text(e) });
+    }
+  // vitest names the test file that was running when the error came (it need not have been thrown by that file)
+  const unhandled = unhandledErrors.map((e) => ({ file: e?.VITEST_TEST_PATH ?? null, type: String(e?.type ?? 'Unhandled Error'), error: text(e) }));
+  return { reason, suites, unhandled };
+}
+
 /**
  * Failures, timeouts and skipped tests of a vitest JSON report (`--reporter=json`). Only status `passed` counts as
  * passed; skipped, pending, todo and disabled tests are listed with a hint for enabling them. An error of the file
  * itself (vitest's `message` for the file: a top-level `beforeAll` or `afterAll` hook, a collection error) is a file
- * error, also when tests of the file failed too, so a failure with one is never timeout-only.
+ * error, also when tests of the file failed too, so a failure with one is never timeout-only. So are the errors the
+ * JSON report leaves out (`runErrors`, from VITEST_ERRORS_REPORTER for the same run): an error of a describe block's
+ * own hook, and an unhandled error or rejection (listed under the test file vitest names for it).
  * @param {{ success?: boolean, testResults?: { name: string, status: string, message?: string, assertionResults?: { ancestorTitles?: string[], title: string, status: string, failureMessages?: string[] }[] }[] }} report
  * @param {string} root
+ * @param {ReturnType<typeof vitestRunErrors> | null} [runErrors] null (or malformed) when that reporter wrote no
+ *   readable report: a file error, since the step then has no record of the errors outside tests; omitted for a run
+ *   without that reporter (the re-run alone, which its exit code judges)
  */
-export function vitestAudit(report, root) {
+export function vitestAudit(report, root, runErrors) {
   const tests = [];
   const fileErrors = [];
   for (const f of report.testResults ?? []) {
@@ -304,6 +357,14 @@ export function vitestAudit(report, root) {
     const message = String(f.message ?? '');
     if (f.status === 'failed' && (message !== '' || !asserts.some((a) => a.status === 'failed'))) fileErrors.push({ file, message: message.split('\n')[0] });
     for (const a of asserts) tests.push({ file, name: [...(a.ancestorTitles ?? []), a.title].join(' › '), status: a.status, failure: (a.failureMessages ?? []).join('\n') });
+  }
+  if (runErrors !== undefined) {
+    if (!Array.isArray(runErrors?.suites) || !Array.isArray(runErrors?.unhandled))
+      fileErrors.push({ file: VITEST_ERRORS_REPORTER, message: 'no readable report of the errors outside tests (describe-level hooks, unhandled errors)' });
+    else {
+      for (const s of runErrors.suites) fileErrors.push({ file: relativeTo(root, String(s.file)), message: `describe "${s.suite}": ${String(s.error).split('\n')[0]}` });
+      for (const u of runErrors.unhandled) fileErrors.push({ file: u.file ? relativeTo(root, String(u.file)) : '(no test file)', message: `${u.type}: ${String(u.error).split('\n')[0]}` });
+    }
   }
   const failed = tests.filter((t) => t.status === 'failed');
   const skipped = tests
