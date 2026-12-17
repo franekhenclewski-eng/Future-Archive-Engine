@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { ProductionSpec } from '../core/schema.js';
 import { outDir } from '../core/paths.js';
-import { writeFileAtomic } from '../core/atomic-write.js';
+import { tempPath } from '../core/atomic-write.js';
 import { validateSpec } from '../engines/story/index.js';
 import type { QualityName } from '../engines/render/index.js';
 import { dirLockHolder, dirLockOwnerEnded, type DirLockOwner } from './dir-lock.js';
@@ -129,15 +129,17 @@ export interface TransitionOptions {
  */
 export function transitionRun(entry: HistoryEntry, to: RunStatus, reason: string, opts: TransitionOptions = {}): RunTransition {
   const from = entry.status;
-  if (opts.evidence) entry.evidence = { ...entry.evidence, ...opts.evidence };
+  // the entry is changed only once the transition is allowed: a refused one changes nothing, its evidence included
+  const evidence = opts.evidence ? { ...entry.evidence, ...opts.evidence } : entry.evidence;
   let target = to;
   let why = reason;
   if (COMPLETION_STATUSES.includes(to)) {
-    const problem = evidenceProblem(entry.evidence, opts.required ?? REQUIRED_EVIDENCE);
+    const problem = evidenceProblem(evidence, opts.required ?? REQUIRED_EVIDENCE);
     if (problem) [target, why] = ['failed', problem];
   }
   if (!canTransitionRun(from, target)) throw new IllegalTransitionError('run', from, target, `run ${entry.runId}`);
   const t: RunTransition = { from, to: target, at: opts.at ?? new Date().toISOString(), reason: why };
+  if (opts.evidence) entry.evidence = evidence;
   entry.transitions = [...(entry.transitions ?? []), t];
   entry.status = target;
   return t;
@@ -324,6 +326,21 @@ export function assertVersionCommandAllowed(command: 'approve film' | 'deliver',
 
 // ---------------------------------------------------------------------------------------------------------- resume
 
+/**
+ * The stages a run can stop after (`--stop-after`; `render --shot` stops after render): the runner checks for a stop
+ * after these alone, so it refuses any other stop stage (it would run on to the end: at final quality, to a registered
+ * film that awaits approval).
+ */
+export const STOP_STAGES = ['validate', 'preflight', 'render'] as const satisfies readonly StageName[];
+
+/** Whether a run can stop after `stage` (see STOP_STAGES). */
+export function canStopAfter(stage: string): boolean {
+  return (STOP_STAGES as readonly string[]).includes(stage);
+}
+
+/** A worker count as a run records it: a whole number of at least 1 (anything else plans its workers itself). */
+const workerCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1;
+
 /** The options of a run as HistoryEntry.options records them: never `force` (a resume reuses what is valid). */
 export function runOptionsRecord(opts: Pick<RunOptions, 'quality' | 'only' | 'stopAfter' | 'narration' | 'frames' | 'frameRange' | 'audio' | 'workers'>): RunOptionsRecord {
   const frames = opts.frameRange ? `${opts.frameRange.first}-${opts.frameRange.last}` : opts.frames;
@@ -334,18 +351,36 @@ export function runOptionsRecord(opts: Pick<RunOptions, 'quality' | 'only' | 'st
     ...(opts.narration ? { narration: opts.narration } : {}),
     ...(frames ? { frames } : {}),
     ...(opts.audio ? { audio: opts.audio } : {}),
-    ...(opts.workers !== undefined ? { workers: opts.workers } : {}),
+    // a count that is not one (`--workers abc`: NaN, which JSON writes as null) let the run plan its workers itself
+    ...(workerCount(opts.workers) ? { workers: opts.workers } : {}),
   };
 }
 
-/** The run options a recorded run is replayed with (the inverse of runOptionsRecord; `force` is never among them). */
+/**
+ * The run options a recorded run is replayed with (the inverse of runOptionsRecord; `force` is never among them).
+ * production.json is committed, so a hand edit or a merge can change a recorded option: one of the wrong type or value
+ * is refused, never replayed as it is (a shot list that is a string would be spread into its letters).
+ */
 export function replayRunOptions(rec: RunOptionsRecord): Pick<RunOptions, 'quality' | 'only' | 'stopAfter' | 'narration' | 'frames' | 'frameRange' | 'audio' | 'workers'> {
+  const raw = rec as unknown as Record<string, unknown>;
+  if (typeof raw.quality !== 'string') throw new Error(`recorded quality "${String(raw.quality)}" is not a quality name`);
+  if (raw.only !== undefined && !(Array.isArray(raw.only) && raw.only.length > 0 && raw.only.every((s) => typeof s === 'string' && s !== '')))
+    throw new Error(`recorded shots (only) are not a list of shot ids: ${JSON.stringify(raw.only)}`);
+  if (raw.narration !== undefined && (typeof raw.narration !== 'string' || raw.narration === '')) throw new Error(`recorded --narration "${String(raw.narration)}" is not a provider name`);
+  // null: a count that was not a number (NaN), with which the run planned its workers itself, as the replay does
+  if (raw.workers !== undefined && raw.workers !== null && !workerCount(raw.workers)) throw new Error(`recorded workers "${String(raw.workers)}" is not a whole number of at least 1`);
+  if (raw.stopAfter !== undefined && typeof raw.stopAfter !== 'string') throw new Error(`recorded --stop-after "${String(raw.stopAfter)}" is not a stage name`);
+  if (raw.frames !== undefined && typeof raw.frames !== 'string') throw new Error(`recorded --frames "${String(raw.frames)}" is not png, none or a frame range`);
+  if (raw.audio !== undefined && typeof raw.audio !== 'string') throw new Error(`recorded --audio "${String(raw.audio)}" is not mix or none`);
   const range = rec.frames ? /^(\d+)-(\d+)$/.exec(rec.frames) : null;
   const frameRange: FrameRange | undefined = range ? { first: Number(range[1]), last: Number(range[2]) } : undefined;
   if (rec.frames && !range && rec.frames !== 'png' && rec.frames !== 'none') throw new Error(`recorded --frames "${rec.frames}" is not png, none or a frame range`);
   if (rec.audio && rec.audio !== 'mix' && rec.audio !== 'none') throw new Error(`recorded --audio "${rec.audio}" is not mix or none`);
-  // a run meets no unknown stage, so a stop stage it does not know would run the whole pipeline instead of stopping
-  if (rec.stopAfter && !(STAGES as readonly string[]).includes(rec.stopAfter)) throw new Error(`recorded --stop-after "${rec.stopAfter}" is not a stage of this pipeline`);
+  // the runner stops after STOP_STAGES alone: any other stop stage (or one this pipeline does not have) would run on
+  if (rec.stopAfter && !canStopAfter(rec.stopAfter))
+    throw new Error(
+      `recorded --stop-after "${rec.stopAfter}" is not a stage a run can stop after (${STOP_STAGES.join(', ')})${(STAGES as readonly string[]).includes(rec.stopAfter) ? '' : ': not a stage of this pipeline'}`,
+    );
   return {
     quality: rec.quality as QualityName,
     ...(rec.only ? { only: [...rec.only] } : {}),
@@ -353,7 +388,7 @@ export function replayRunOptions(rec: RunOptionsRecord): Pick<RunOptions, 'quali
     ...(rec.narration ? { narration: rec.narration } : {}),
     ...(frameRange ? { frameRange } : rec.frames ? { frames: rec.frames as 'png' | 'none' } : {}),
     ...(rec.audio ? { audio: rec.audio as 'mix' | 'none' } : {}),
-    ...(rec.workers !== undefined ? { workers: rec.workers } : {}),
+    ...(workerCount(rec.workers) ? { workers: rec.workers } : {}),
   };
 }
 
@@ -385,17 +420,47 @@ export function cancelRequestFile(projectId: string, runId: string): string {
   return path.join(runDir(projectId, runId), CANCEL_REQUEST_FILE);
 }
 
+/** link(2) errors of a file system without hard links */
+const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
+
 /**
- * Write the cancel request of run `runId` (atomically). A request already there is kept as it is (its time decides when
- * --force may signal a queue runner). Returns the request in force and whether this call wrote it.
+ * Write the cancel request of run `runId`, whole, and only where there is none. A request already there is kept as it
+ * is (its time decides when --force may signal a queue runner), also one that another `fae cancel` writes at the same
+ * moment: the request is written aside and linked into place, which fails when the file exists. Returns the request in
+ * force and whether this call wrote it.
  */
 export function writeCancelRequest(projectId: string, runId: string, req: CancelRequest): { request: CancelRequest; written: boolean } {
   const f = cancelRequestFile(projectId, runId);
   const existing = readCancelRequest(f);
   if (existing) return { request: existing, written: false };
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  writeFileAtomic(f, JSON.stringify(req, null, 2) + '\n');
-  return { request: req, written: true };
+  const text = JSON.stringify(req, null, 2) + '\n';
+  const aside = tempPath(f);
+  // the temporary file is this call's from here on (a unique name: never another writer's), and removed below
+  const fd = fs.openSync(aside, 'wx');
+  try {
+    try {
+      fs.writeFileSync(fd, text);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.linkSync(aside, f); // EEXIST: only from here
+    return { request: req, written: true };
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code ?? '';
+    if (code === 'EEXIST') return { request: readCancelRequest(f) ?? req, written: false };
+    if (!NO_HARD_LINKS.has(code)) throw e;
+    // no hard links here: created exclusively instead (a reader that meets it half-written still counts a request)
+    try {
+      fs.writeFileSync(f, text, { flag: 'wx' });
+      return { request: req, written: true };
+    } catch (e2) {
+      if ((e2 as NodeJS.ErrnoException).code === 'EEXIST') return { request: readCancelRequest(f) ?? req, written: false };
+      throw e2;
+    }
+  } finally {
+    fs.rmSync(aside, { force: true });
+  }
 }
 
 /** The cancel request of run `runId`, or undefined (none, or a run id that names no journal directory). */

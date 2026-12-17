@@ -29,7 +29,18 @@ import { PermanentError, engineVersion, visualShotKey, withRetries } from './cac
 import { loadState, saveState } from './state.js';
 import { PROGRESS_INTERVAL_MS, openJournal, writeProgress } from './journal.js';
 import { interruptionEnd, onInterruption, readCancelRequest, type CancelRequest } from './run-signals.js';
-import { RESUMABLE_STATUSES, assertCommandAllowed, cancelRequestFile, noteReconciled, runCancelRequest, runOptionsRecord, startRunEntry, transitionRun } from './lifecycle.js';
+import {
+  RESUMABLE_STATUSES,
+  STOP_STAGES,
+  assertCommandAllowed,
+  canStopAfter,
+  cancelRequestFile,
+  noteReconciled,
+  runCancelRequest,
+  runOptionsRecord,
+  startRunEntry,
+  transitionRun,
+} from './lifecycle.js';
 import { REQUIRED_EVIDENCE } from './evidence.js';
 import type { RunContext, RunOptions, RunResult as StagesRunResult, StageName } from './run-context.js';
 import { framingStage, runtimeStage, scriptApprovalStage, validateStage } from './stages/prepare.js';
@@ -90,6 +101,22 @@ export class ProjectBusyError extends Error {
   }
 }
 
+/**
+ * Refuse options a run could not honour, before anything is recorded: a stop stage the runner cannot stop after (it
+ * would run on to the end: at final quality, to a registered film awaiting approval), and shots the spec does not have
+ * (none of them would be rendered, and the run would still end stopped, as if they had been: a typo, or `fae resume` of
+ * a run whose shot has been removed from the spec since).
+ */
+function assertRunnable(projectId: string, opts: Pick<RunOptions, 'stopAfter' | 'only'>): void {
+  if (opts.stopAfter !== undefined && !canStopAfter(opts.stopAfter)) throw new PermanentError(`--stop-after ${opts.stopAfter}: a run can stop only after ${STOP_STAGES.join(', ')}`);
+  if (opts.only === undefined) return;
+  if (!opts.only.length) throw new PermanentError('--shot: no shot given');
+  if (opts.only.some((s) => !s)) throw new PermanentError(`--shot ${opts.only.join(',')}: an empty shot id (a stray comma?)`);
+  const shots = loadSpec(projectId).shots.map((s) => s.id);
+  const unknown = opts.only.filter((s) => !shots.includes(s));
+  if (unknown.length) throw new PermanentError(`--shot ${unknown.join(',')}: no such shot in ${projectId} (its shots: ${shots.join(', ')})`);
+}
+
 /** The run was aborted: its cancel request (`cancel`), or its caller's signal. Permanent: an aborted stage is not retried. */
 export class RunAbortedError extends PermanentError {
   constructor(
@@ -107,7 +134,8 @@ export class RunAbortedError extends PermanentError {
  * role of its caller) while it runs and fails at once with a ProjectBusyError, naming the holder, while another live run
  * holds it. A lock left by a run whose process has ended is taken over. output/<id>/ belongs to one projects tree
  * (bindOutputOrigin): a run of the same id from another tree (a scratch copy under FAE_PROJECTS_DIR) is refused before
- * it starts. A retired production is refused.
+ * it starts. A retired production is refused, and so are options the run could not honour: a stop stage it cannot stop
+ * after (STOP_STAGES) and shots the spec does not have; nothing is recorded for them.
  *
  * The run's status changes only through the lifecycle's transitions (lifecycle.ts): it starts running and ends
  * stopped, succeeded or awaiting-approval (with its completion evidence, else failed), failed, interrupted or cancelled.
@@ -116,6 +144,7 @@ export class RunAbortedError extends PermanentError {
  * the run ends cancelled.
  */
 export async function runPipeline(projectId: string, opts: RunOptions & RunControl): Promise<RunResult> {
+  assertRunnable(projectId, opts);
   if (loadRecord(projectId).retired) assertCommandAllowed('retired', 'produce', projectId);
   const base = outDir(projectId).base;
   fs.mkdirSync(base, { recursive: true });

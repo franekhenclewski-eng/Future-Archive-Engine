@@ -171,12 +171,13 @@ describe('queue lifecycle', () => {
   it('recovers the jobs of a dead runner: cancelled when their run was cancelled, queued again otherwise', async () => {
     const pid = deadPid();
     writeJobs([
-      job('a', { status: 'running', pid, attempts: 1, runId: 'run-a' }),
+      // a second attempt: it still carries the end of its first attempt
+      job('a', { status: 'running', pid, attempts: 2, runId: 'run-a', finishedAt: '2026-12-15T09:00:00.000Z' }),
       job('b', { status: 'running', pid, attempts: 1, runId: 'run-b' }),
       job('c', { status: 'running', pid, attempts: 1 }),
     ]);
-    const runs: Record<string, Pick<import('../src/pipeline/production.js').HistoryEntry, 'status' | 'cancel'>> = {
-      'run-a': { status: 'cancelled', cancel: { by: 'tester', at: '2026-12-15T10:00:00.000Z', reason: 'stop' } },
+    const runs: Record<string, Pick<import('../src/pipeline/production.js').HistoryEntry, 'status' | 'cancel' | 'finishedAt'>> = {
+      'run-a': { status: 'cancelled', cancel: { by: 'tester', at: '2026-12-15T10:00:00.000Z', reason: 'stop' }, finishedAt: '2026-12-15T10:00:01.000Z' },
       'run-b': { status: 'interrupted' },
     };
     const claimed = await claimNext({ runOf: (_, runId) => runs[runId] });
@@ -187,6 +188,39 @@ describe('queue lifecycle', () => {
       ['c', 'queued'],
     ]);
     expect(readQueue()[0]).toMatchObject({ cancel: { by: 'tester', reason: 'stop' }, result: 'run run-a was cancelled' });
+    // when its run ended, not when its first attempt did
+    expect(readQueue()[0].finishedAt).toBe('2026-12-15T10:00:01.000Z');
+  });
+
+  // Review fix: a runner that died after its run had finished (recorded succeeded, awaiting approval or stopped) but
+  // before it completed the job left the job running; the next `queue run` queued it again and ran the whole production
+  // a second time (at final quality: a second film awaiting approval).
+  it('completes the job of a dead runner whose run had finished, instead of running it again', async () => {
+    const pid = deadPid();
+    writeJobs([
+      // a second attempt: it still carries the end of its first attempt
+      job('a', { status: 'running', pid, attempts: 2, runId: 'run-a', finishedAt: '2026-12-15T09:00:00.000Z' }),
+      job('b', { status: 'running', pid, attempts: 1, runId: 'run-b' }),
+      job('c', { status: 'running', pid, attempts: 1, runId: 'run-c' }),
+      job('d', { status: 'running', pid, attempts: 1, runId: 'run-d' }),
+    ]);
+    const runs: Record<string, Pick<import('../src/pipeline/production.js').HistoryEntry, 'status' | 'cancel' | 'finishedAt'>> = {
+      'run-a': { status: 'awaiting-approval', finishedAt: '2026-12-15T10:00:01.000Z' },
+      'run-b': { status: 'succeeded' },
+      'run-c': { status: 'stopped' },
+      'run-d': { status: 'failed' },
+    };
+    const claimed = await claimNext({ runOf: (_, runId) => runs[runId], cancelOf: () => undefined });
+    expect(claimed).toMatchObject({ id: 'd', status: 'running', attempts: 2 }); // a failed run is tried again
+    expect(readQueue().map((j) => [j.id, j.status, j.attempts])).toEqual([
+      ['a', 'done', 2],
+      ['b', 'done', 1],
+      ['c', 'done', 1],
+      ['d', 'running', 2],
+    ]);
+    expect(readQueue()[0]).toMatchObject({ result: 'run run-a ended awaiting-approval (its queue runner ended before it recorded the job)' });
+    expect(readQueue()[0].finishedAt).toBe('2026-12-15T10:00:01.000Z'); // when its run ended
+    expect(readQueue()[1].finishedAt).toBeDefined();
   });
 
   it('reads the run of a dead runner’s job from production.json (scratch projects tree)', async () => {

@@ -318,6 +318,36 @@ describe('run status', () => {
     expect(Object.keys(lastEntry().stages)).toEqual(['validate']);
   });
 
+  // Review fix: the runner stops after validate, preflight and render only, and ignored any other stop stage: a run asked
+  // to stop after audio (or after qc) went on to compose and register the film and, at final quality, ended awaiting the
+  // film approval; `fae resume` replayed such a stop as it was.
+  it('refuses a stop stage it cannot stop after, before it records anything', async () => {
+    fakePipeline({ evidence: true });
+    for (const stopAfter of ['script-approval', 'runtime', 'framing', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval'] as const)
+      await expect(runPipeline(ID, { quality: 'draft', stopAfter, log: quiet() }), stopAfter).rejects.toThrow(`--stop-after ${stopAfter}: a run can stop only after validate, preflight, render`);
+    expect(fake.calls).toEqual([]);
+    expect(loadRecord(ID).history).toEqual([]);
+    expect(fs.existsSync(path.join(outDir(ID).base, '.run.lock'))).toBe(false);
+    expect((await runPipeline(ID, { quality: 'draft', stopAfter: 'preflight', log: quiet() })).status).toBe('stopped');
+  });
+
+  // Review fix: `render --shot` with a shot the spec does not have (a typo, or `fae resume` of a run whose shot has been
+  // removed from the spec since) rendered nothing and still ended stopped, as if the shot had been rendered.
+  it('refuses shots the spec does not have, before it records anything', async () => {
+    fakePipeline({ evidence: true });
+    await expect(runPipeline(ID, { quality: 'draft', only: ['S01', 's02', 'S99'], stopAfter: 'render', log: quiet() })).rejects.toThrow(
+      `--shot s02,S99: no such shot in ${ID} (its shots: S01, S02, S03)`,
+    );
+    await expect(runPipeline(ID, { quality: 'draft', only: [], stopAfter: 'render', log: quiet() })).rejects.toThrow('--shot: no shot given');
+    // `render --shot S01,` (a stray comma): the empty id would be recorded, and its resume refused
+    await expect(runPipeline(ID, { quality: 'draft', only: ['S01', ''], stopAfter: 'render', log: quiet() })).rejects.toThrow('--shot S01,: an empty shot id (a stray comma?)');
+    expect(fake.calls).toEqual([]);
+    expect(loadRecord(ID).history).toEqual([]);
+    const res = await runPipeline(ID, { quality: 'draft', only: ['S02'], stopAfter: 'render', log: quiet() });
+    expect(res.status).toBe('stopped');
+    expect(lastEntry()).toMatchObject({ status: 'stopped', options: { only: ['S02'], stopAfter: 'render' } });
+  });
+
   // Review fix: when the signal handler could record a cancelled run only in its journal (the record lock stayed held),
   // the next run applied the journal but lost who cancelled the run and why.
   it('records an earlier run its journal says was cancelled, with who cancelled it, when the next run starts', async () => {

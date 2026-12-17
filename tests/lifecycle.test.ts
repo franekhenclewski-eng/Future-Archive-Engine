@@ -77,6 +77,18 @@ describe('run transitions', () => {
       }
   });
 
+  // Review fix: transitionRun merged the evidence it was given into the entry before it checked the transition, so a
+  // refused transition (it "changes nothing") still replaced the entry's evidence
+  it('leaves the evidence of an entry as it was when it refuses a transition that carries evidence', () => {
+    const e = entry('succeeded', { evidence: { qc: 'pass' } });
+    expect(() => transitionRun(e, 'failed', 'x', { evidence: { qc: 'fail' } })).toThrow(IllegalTransitionError);
+    expect(e).toEqual(entry('succeeded', { evidence: { qc: 'pass' } }));
+    // an applied transition records the evidence it carries, also when the completion it asks for ends failed
+    const r = entry('running');
+    expect(transitionRun(r, 'succeeded', 'done', { evidence: { qc: 'fail' } }).to).toBe('failed');
+    expect(r.evidence).toEqual({ qc: 'fail' });
+  });
+
   it('starts a run as the transition from no entry to running, status first in the record', () => {
     const e = startRunEntry({ runId: 'r1', startedAt: 't0', quality: 'draft', stages: {} });
     expect(e.status).toBe('running');
@@ -301,6 +313,32 @@ describe('resume options', () => {
     // Review fix: a recorded stop stage this pipeline does not have was replayed as it was, and a run never meets an
     // unknown stage, so the resume ran the whole pipeline instead of stopping
     expect(() => replayRunOptions({ quality: 'draft', stopAfter: 'no-such-stage' })).toThrow('recorded --stop-after "no-such-stage" is not a stage');
+  });
+
+  // Review fix: production.json is committed, so a hand edit or a merge can give a recorded option another type. A
+  // recorded shot list that was a string was spread into its letters (`only: "S01"` replayed as S, 0, 1: a resume that
+  // renders nothing), and a recorded worker count or narration of another type was replayed as it was.
+  it('refuses recorded options of the wrong type instead of replaying them', () => {
+    const bad = (o: Record<string, unknown>) => replayRunOptions({ quality: 'draft', ...o } as never);
+    expect(() => bad({ only: 'S01' })).toThrow('recorded shots (only) are not a list of shot ids');
+    expect(() => bad({ only: ['S01', 2] })).toThrow('recorded shots (only) are not a list of shot ids');
+    expect(() => bad({ workers: '3' })).toThrow('recorded workers "3" is not a whole number of at least 1');
+    expect(() => bad({ workers: 0 })).toThrow('is not a whole number of at least 1');
+    expect(() => bad({ narration: 7 })).toThrow('recorded --narration "7" is not a provider name');
+    expect(() => bad({ stopAfter: 7 })).toThrow('recorded --stop-after "7" is not a stage name');
+    expect(() => replayRunOptions({ quality: 3 } as never)).toThrow('recorded quality "3" is not a quality name');
+    expect(bad({ only: ['S01'], workers: 2, narration: 'flite' })).toEqual({ quality: 'draft', only: ['S01'], workers: 2, narration: 'flite' });
+    // `--workers abc` (NaN, written as null) let the run plan its workers itself: recorded as no count, replayed so
+    expect(runOptionsRecord({ quality: 'draft', workers: Number('abc') })).toEqual({ quality: 'draft' });
+    expect(bad({ workers: null })).toEqual({ quality: 'draft' });
+  });
+
+  // Review fix: the runner stops after validate, preflight and render only, and ran on past any other stop stage (at
+  // final quality to a registered film awaiting approval); a resume replayed such a stop as it was
+  it('refuses to replay a stop stage the runner cannot stop after', () => {
+    for (const stopAfter of ['validate', 'preflight', 'render']) expect(replayRunOptions({ quality: 'draft', stopAfter }).stopAfter).toBe(stopAfter);
+    for (const stopAfter of ['script-approval', 'runtime', 'framing', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval'])
+      expect(() => replayRunOptions({ quality: 'draft', stopAfter }), stopAfter).toThrow(`recorded --stop-after "${stopAfter}" is not a stage a run can stop after (validate, preflight, render)`);
   });
 
   it('plans a resume of the latest run only when it ended interrupted, failed or cancelled', () => {

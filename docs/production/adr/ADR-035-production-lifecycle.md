@@ -86,14 +86,23 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   `replayRunOptions`) as a new run with `resumeOf`; the resumed run gets `resumedBy` as an annotation, its status stays.
   A run that names a `resumeOf` that does not exist, or that is not `interrupted`, `failed` or `cancelled`, is refused
   before it records anything. A run from before recorded options is replayed with its quality only, and `fae resume`
-  says so. A recorded stop stage that is not a stage of this pipeline is refused, not replayed: a run never meets an
-  unknown stage, so it would run the whole pipeline instead of stopping.
+  says so. `production.json` is committed, so a hand edit or a merge can change a recorded option: one of the wrong type
+  (a shot list that is not a list of ids, a worker count that is not a whole number of at least 1, a narration that is
+  not a name) is refused, never replayed as it is. A worker count that was not a number (`--workers abc`) let the run
+  plan its workers itself; it is not recorded (an older record's `null` is replayed the same way).
+- **Options a run cannot honour are refused before anything is recorded.** The runner stops after `validate`,
+  `preflight` and `render` only (`STOP_STAGES`); any other `--stop-after` stage is refused (it would run on to the end:
+  at final quality, to a registered film that awaits approval), and so is a recorded one on `fae resume`. Shots the spec
+  does not have (`--shot`, or a resume of a run whose shot has since been removed from the spec) are refused too: none of
+  them would be rendered, and the run would still end `stopped`, as if they had been.
 - **Cancellation.** `fae cancel <id> [--reason] [--force]` finds the run in progress by the run lock's token (the
   `running` entry whose `runner.token` is the lock owner's) and writes `output/<id>/runs/<runId>/cancel.request`
-  `{by, at, reason}` atomically; a request already there is kept, with its time. The run looks for the file about every
-  second (`CANCEL_POLL_MS`, one timer for the whole run, not per executor), and also before every stage and every
-  attempt of a stage: once found, it aborts the run's `AbortController`, whose signal every stage and executor receives,
-  and the run ends `cancelled` with `cancel: {by, at, reason}`. An aborted run never starts another attempt of a stage.
+  `{by, at, reason}` whole, and only where there is none (written aside, then linked into place): a request already
+  there is kept, with its time, also one that another `fae cancel` writes at the same moment. The run looks for the file
+  about every second (`CANCEL_POLL_MS`, one timer for the whole run, not per executor), and also before every stage and
+  every attempt of a stage: once found, it aborts the run's `AbortController`, whose signal every stage and executor
+  receives, and the run ends `cancelled` with `cancel: {by, at, reason}`. An aborted run never starts another attempt of
+  a stage.
   SIGTERM is sent only to a process that can be reached (same host and PID namespace) and only to a `cli` owner (a
   `fae produce`, `render` or `resume`); a `queue` owner is never signalled, because it runs other jobs in the same
   process, unless `--force` is given and the request has been ignored for 30 s (`FORCE_AFTER_MS`). A run on another
@@ -116,10 +125,13 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   one through its run's cancel request. The request is written only for the run in progress (the run lock's run), and
   only when it is the job's run: a job claimed again keeps the run id of its previous attempt (an ended run) until its
   new run starts, and that run gets the request as it starts (`onStart`) and stops before its first stage.
-  `completeJob` never queues a cancelled job again. `claimNext` recovers the jobs of a dead runner by their run: a
-  cancelled run, or a run that did not finish and has a cancel request (`production.json` can still say `running`: the
-  runner was killed, or its signal handler could write the end only to the run's journal), makes the job `cancelled`;
-  anything else `queued`. `queue run` runs each job with the lock role `queue`; a job whose project another live run
+  `completeJob` never queues a cancelled job again. `claimNext` recovers the jobs of a dead runner by their run: a run
+  that finished (`succeeded`, `awaiting-approval` or `stopped`, the ends `completeJob` records as `done`; the runner died
+  before it recorded the job) makes the job `done`, never run again (a second run would make the film again: at final
+  quality, another film awaiting approval); a cancelled run, or a run that did not finish and has a cancel request
+  (`production.json` can still say `running`: the runner was killed, or its signal handler could write the end only to
+  the run's journal), makes the job `cancelled`; anything else `queued`. A job made `done` or `cancelled` this way
+  finishes when its run ended. `queue run` runs each job with the lock role `queue`; a job whose project another live run
   holds is put back without counting the attempt and is not taken again in the same pass; a job whose last attempt ended
   `interrupted` or `failed`, or whose runner died while it ran (its run still recorded `running`, which the new run's
   start records `interrupted` first), is resumed (`resumeOf`); a job refused for a reason another attempt cannot change
@@ -145,7 +157,11 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
 - A cancel request that arrives after a run's last stage leaves the run's end as it was (`stopped`, `succeeded`,
   `awaiting-approval` or `failed`): `fae cancel` says so.
 - `produce`, `render` and `resume` refuse a retired production.
-- The queue runner no longer burns attempts on a busy project, and never re-runs a cancelled job.
+- `produce --stop-after` refuses a stage other than `validate`, `preflight` and `render` (it used to run the whole
+  pipeline), and `render --shot` refuses a shot the spec does not have or an empty shot id (it used to render nothing,
+  or skip the empty id, and end `stopped`). Nothing is recorded for a refused run.
+- The queue runner no longer burns attempts on a busy project, never re-runs a cancelled job, and never re-runs a job
+  whose run finished before its runner died.
 - `fae help` lists `cancel`, `resume`, `retire` and `queue cancel`; `fae status` prints a `phase:` line first.
 
 ## Differences from the plan
@@ -157,6 +173,11 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
 - Rules 5 and 6 of the phase have the history fallbacks described above, for productions made before the catalogue.
 - `claimNext` also cancels the job of a dead runner whose unfinished run has a cancel request; the plan named only a run
   recorded `cancelled`, which misses a runner killed outright and a signal handler that reached only the run's journal.
+  It also completes (`done`) the job of a dead runner whose run had finished; the plan queued it again, which runs the
+  whole production a second time.
+- The runner refuses a stop stage it cannot stop after and shots the spec does not have, and `replayRunOptions` refuses
+  recorded options of the wrong type; the plan did not name these checks, and without them such a run is silently a
+  different run.
 - `queue run` does not retry a job whose refusal another attempt cannot change (`CommandNotAllowedError`,
   `PermanentError`); the plan's retry rule covers failures that can.
 - A frame range is recorded in `options.frames` as `a-b` (the record type has one `frames` field) and replayed as a range.
@@ -176,4 +197,8 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   already refuses a new attempt of a stage.
 - `approve film --version` and `deliver --version` call `assertCommandAllowed` and `assertVersionCommandAllowed` once the
   catalogue and delivery packages give them a version to check.
-- The exit code of `fae produce` and `fae render` for a cancelled run (the shared command helper is not this package's).
+- The exit code of `fae produce` and `fae render` (`src/cli/commands/produce.ts` and `render.ts`, not this package's
+  files): they exit 1 only for `failed`, so a run that ends `cancelled` (a request noticed by the poll, for example from
+  another host) or `interrupted` (a full disk, which ended `failed` and exited 1 before this package) exits 0. They
+  should exit 1 for `failed`, `interrupted` and `cancelled`, as `fae resume` does. A run ended by a signal exits 130 or
+  143 from the signal handler already.

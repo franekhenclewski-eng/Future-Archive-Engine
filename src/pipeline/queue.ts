@@ -96,7 +96,7 @@ function alive(pid?: number) {
 }
 
 /** The history entry of a project's run, as production.json records it now (undefined: no such run, or no record). */
-export function recordedRun(project: string, runId: string): Pick<HistoryEntry, 'status' | 'cancel' | 'runner'> | undefined {
+export function recordedRun(project: string, runId: string): Pick<HistoryEntry, 'status' | 'cancel' | 'runner' | 'finishedAt'> | undefined {
   try {
     return loadRecord(project).history.find((h) => h.runId === runId);
   } catch {
@@ -108,16 +108,20 @@ export interface ClaimOptions {
   /** jobs this queue run has put back already (project busy): not taken again in the same pass */
   skip?: ReadonlySet<string>;
   /** how a job's run reads in production.json (default recordedRun) */
-  runOf?: (project: string, runId: string) => Pick<HistoryEntry, 'status' | 'cancel'> | undefined;
+  runOf?: (project: string, runId: string) => Pick<HistoryEntry, 'status' | 'cancel' | 'finishedAt'> | undefined;
   /** the cancel request of a job's run (default: its file in the run's journal, lifecycle.ts runCancelRequest) */
   cancelOf?: (project: string, runId: string) => CancelRequest | undefined;
 }
 
+/** The run statuses with which a job's run has done what the job asked: the job is done. */
+const FINISHED_RUN: ReadonlySet<string> = new Set(['succeeded', 'awaiting-approval', 'stopped']);
+
 /**
  * Take the next queued job (not one of `skip`). Jobs left running by a runner that has died are recovered first: a job
- * whose run was cancelled (`fae cancel` ended the runner), or did not finish and has a cancel request (production.json
- * still says running: the runner was killed, or its signal handler could write the end only to the run's journal), is
- * cancelled, never queued again; any other is queued again.
+ * whose run finished (succeeded, awaiting approval, stopped; the runner died before it recorded the job) is done, never
+ * run again; a job whose run was cancelled (`fae cancel` ended the runner), or did not finish and has a cancel request
+ * (production.json still says running: the runner was killed, or its signal handler could write the end only to the
+ * run's journal), is cancelled, never queued again; any other is queued again.
  */
 export function claimNext(opts: ClaimOptions = {}): Promise<QueueJob | undefined> {
   const runOf = opts.runOf ?? recordedRun;
@@ -126,13 +130,21 @@ export function claimNext(opts: ClaimOptions = {}): Promise<QueueJob | undefined
     for (const j of jobs) {
       if (j.status !== 'running' || alive(j.pid)) continue;
       const run = j.runId ? runOf(j.project, j.runId) : undefined;
+      if (run && FINISHED_RUN.has(run.status)) {
+        // a second run would make the film again (at final quality: another film awaiting approval)
+        transitionQueueJob(j, 'done');
+        // when its run ended (a job claimed again still carries the end of its previous attempt)
+        j.finishedAt = run.finishedAt ?? new Date().toISOString();
+        j.result = `run ${j.runId} ended ${run.status} (its queue runner ended before it recorded the job)`;
+        continue;
+      }
       const unfinished = !run || run.status === 'running' || RESUMABLE_STATUSES.includes(run.status);
       const request = j.runId && unfinished && run?.status !== 'cancelled' ? cancelOf(j.project, j.runId) : undefined;
       if (run?.status === 'cancelled' || request) {
         const c = run?.cancel ?? request;
         transitionQueueJob(j, 'cancelled');
         j.cancel ??= { by: c?.by ?? 'unknown', at: c?.at ?? new Date().toISOString(), ...(c?.reason ? { reason: c.reason } : {}) };
-        j.finishedAt ??= new Date().toISOString();
+        j.finishedAt = run?.finishedAt ?? new Date().toISOString();
         j.result = `run ${j.runId} was cancelled`;
       } else transitionQueueJob(j, 'queued');
     }

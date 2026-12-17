@@ -18,7 +18,7 @@ import { planResume, resume } from '../src/cli/commands/resume.js';
 import { retire } from '../src/cli/commands/retire.js';
 import { phaseLines } from '../src/cli/commands/status.js';
 import { dirLockHolder } from '../src/pipeline/dir-lock.js';
-import { CommandNotAllowedError, FORCE_AFTER_MS, cancelRequestFile, productionPhase, requestCancel } from '../src/pipeline/lifecycle.js';
+import { CommandNotAllowedError, FORCE_AFTER_MS, cancelRequestFile, productionPhase, requestCancel, writeCancelRequest } from '../src/pipeline/lifecycle.js';
 import { loadRecord, type HistoryEntry } from '../src/pipeline/production.js';
 import { cancelJob, enqueue, readQueue } from '../src/pipeline/queue.js';
 import { runPipeline, type RunResult } from '../src/pipeline/runner.js';
@@ -74,10 +74,14 @@ const until = async (ok: () => boolean, ms = 10_000) => {
 };
 const args = (...positional: string[]): ParsedArgs => ({ cmd: positional[0], positional: positional.slice(1), flags: new Set(), options: new Map() });
 
-/** A fake browser session: renders a frame in FRAME_MS and remembers which frames it rendered, and whether the run was aborted when each began. */
+/**
+ * A fake browser session: renders a frame in FRAME_MS and remembers which frames it rendered, and how many it had begun
+ * when the signal the render stage was given aborted.
+ */
 const FRAME_MS = 5;
 interface FakeSession {
-  frames: Array<{ shot: string; frame: number; abortedBefore: boolean }>;
+  frames: Array<{ shot: string; frame: number }>;
+  abortedAt?: number;
 }
 /**
  * The stages up to the render, faked; the render is an executor that checks the run's signal before every frame (as
@@ -90,13 +94,14 @@ const fakeRender = (session: FakeSession, onFrame: (shot: string, frame: number)
     runtime: async () => 'fake-runtime',
     framing: async () => undefined,
     render: async (ctx) => {
+      ctx.signal?.addEventListener('abort', () => (session.abortedAt = session.frames.length), { once: true });
       await runShotWorkers(
         ['S01', 'S02'],
         1,
         async (shot) => {
           for (let frame = 0; frame < framesPerShot; frame++) {
             if (ctx.signal?.aborted) throw ctx.signal.reason;
-            session.frames.push({ shot, frame, abortedBefore: ctx.signal?.aborted === true });
+            session.frames.push({ shot, frame });
             await sleep(FRAME_MS);
             onFrame(shot, frame);
           }
@@ -144,14 +149,61 @@ describe('cancel', () => {
     const res = await runPipeline(ID, { quality: 'draft', log: quiet(), cancelPollMs: 20 });
     expect(res.status).toBe('cancelled');
     expect(res.runId).toBe(runId);
-    // no frame began once the run was aborted; the poll (20 ms) found the request within a few frames; S02 never began
-    expect(session.frames.filter((f) => f.abortedBefore)).toEqual([]);
-    expect(session.frames.length - requestedAfter!).toBeLessThan(40);
+    // the run's poll (20 ms) found the request and aborted the very signal the render stage was given, within a few
+    // frames (not the check before the next stage, which comes only after all 800 frames); S02 never began
+    expect(session.abortedAt).toBeDefined();
+    expect(session.abortedAt! - requestedAfter!).toBeLessThan(40);
+    expect(session.frames.length).toBe(session.abortedAt);
     expect(session.frames.every((f) => f.shot === 'S01')).toBe(true);
     const last = lastEntry();
     expect(last).toMatchObject({ status: 'cancelled', cancel: { by: 'tester', reason: 'wrong take' }, stages: { render: { status: 'failed' } } });
     expect(last.transitions!.at(-1)).toMatchObject({ from: 'running', to: 'cancelled', reason: 'cancelled by tester (wrong take)' });
     expect(fs.existsSync(path.join(outDir(ID).base, '.run.lock'))).toBe(false);
+  });
+
+  // Review fix: two `fae cancel` at the same moment both found no request and both wrote one (temporary file + rename),
+  // so the later replaced the earlier: who asked, why, and the time from which --force may signal a queue runner
+  it('keeps the request another fae cancel wrote first, also when it appears just after this one looked', () => {
+    const RUN = '2026-12-01T00-00-00-000Z';
+    const f = cancelRequestFile(ID, RUN);
+    const first = { by: 'first', at: '2026-12-15T10:00:00.000Z', reason: 'one' };
+    const read = fs.readFileSync;
+    let raced = false;
+    // the other `fae cancel` writes its request just after this one found none
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((p: fs.PathOrFileDescriptor, o?: unknown) => {
+      if (p === f && !raced) {
+        raced = true;
+        fs.mkdirSync(path.dirname(f), { recursive: true });
+        fs.writeFileSync(f, JSON.stringify(first));
+        throw Object.assign(new Error(`ENOENT: no such file or directory, open '${f}'`), { code: 'ENOENT' });
+      }
+      return read(p, o as never);
+    }) as typeof fs.readFileSync);
+    expect(writeCancelRequest(ID, RUN, { by: 'second', at: '2026-12-15T10:00:05.000Z' })).toEqual({ request: first, written: false });
+    expect(raced).toBe(true);
+    expect(JSON.parse(read(f, 'utf8'))).toEqual(first);
+    // no file of this writer is left beside it
+    expect(fs.readdirSync(path.dirname(f))).toEqual(['cancel.request']);
+    // a request where there is none is written whole
+    vi.restoreAllMocks();
+    fs.rmSync(f);
+    expect(writeCancelRequest(ID, RUN, { by: 'second', at: '2026-12-15T10:00:05.000Z' })).toMatchObject({ written: true });
+    expect(JSON.parse(read(f, 'utf8'))).toEqual({ by: 'second', at: '2026-12-15T10:00:05.000Z' });
+    expect(fs.readdirSync(path.dirname(f))).toEqual(['cancel.request']);
+  });
+
+  it('leaves neither a request nor a temporary file when the write of a request fails (a full disk)', () => {
+    const RUN = '2026-12-01T00-00-00-000Z';
+    const f = cancelRequestFile(ID, RUN);
+    const write = fs.writeFileSync;
+    // the file is created and half written, then the disk is full
+    vi.spyOn(fs, 'writeFileSync').mockImplementation(((p: fs.PathOrFileDescriptor, data: string) => {
+      write(p, data.slice(0, 5));
+      throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+    }) as typeof fs.writeFileSync);
+    expect(() => writeCancelRequest(ID, RUN, { by: 'tester', at: '2026-12-15T10:00:06.000Z' })).toThrow('ENOSPC');
+    vi.restoreAllMocks();
+    expect(fs.readdirSync(path.dirname(f))).toEqual([]);
   });
 
   it('never sends SIGTERM to a queue runner (unless forced after 30 s); a produce process on this host is sent one', async () => {
