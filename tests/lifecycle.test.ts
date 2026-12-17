@@ -57,8 +57,7 @@ describe('run transitions', () => {
 
   it('has exactly the cells of the table: a new run only starts running, a running run ends, an ended run is final', () => {
     expect([...RUN_STATUSES].sort()).toEqual(['awaiting-approval', 'cancelled', 'failed', 'interrupted', 'running', 'stopped', 'succeeded']);
-    for (const from of [null, ...RUN_STATUSES])
-      for (const to of RUN_STATUSES) expect(canTransitionRun(from, to), `${from ?? '(new)'} → ${to}`).toBe(ALLOWED[from ?? '(new)'].includes(to));
+    for (const from of [null, ...RUN_STATUSES]) for (const to of RUN_STATUSES) expect(canTransitionRun(from, to), `${from ?? '(new)'} → ${to}`).toBe(ALLOWED[from ?? '(new)'].includes(to));
   });
 
   it('applies every allowed cell through transitionRun (recording it) and refuses every other one, changing nothing', () => {
@@ -179,7 +178,8 @@ describe('production phase', () => {
   });
 
   it('rule 3: the latest run’s interrupted, failed or cancelled status; a latest run still recorded running without a live lock is interrupted', () => {
-    for (const s of ['interrupted', 'failed', 'cancelled'] as const) expect(productionPhase(rec({ history: [entry('succeeded'), entry(s)], approvals: approved }), spec, undefined, undefined, live)).toBe(s);
+    for (const s of ['interrupted', 'failed', 'cancelled'] as const)
+      expect(productionPhase(rec({ history: [entry('succeeded'), entry(s)], approvals: approved }), spec, undefined, undefined, live)).toBe(s);
     expect(productionPhase(rec({ history: [entry('running')] }), spec, undefined, undefined, live)).toBe('interrupted');
     // an earlier failure does not count once a later run ended otherwise
     expect(productionPhase(rec({ history: [entry('failed'), entry('stopped')], approvals: approved }), spec, undefined, undefined, live)).toBe('ready');
@@ -195,7 +195,9 @@ describe('production phase', () => {
     expect(productionPhase(rec({ approvals: { ...approved, film: { hash: sha('9'), by: 'x', at: 't' } } }), spec, undefined, catalogue(version(1, 'review')), live)).toBe('review');
     // before the catalogue: a film approved by its recorded run's sha256
     const output = { file: 'f.mp4', sha256: sha('a'), bytes: 1, duration: 1 };
-    expect(productionPhase(rec({ approvals: { ...approved, film: { hash: sha('a'), by: 'x', at: 't' } }, history: [entry('awaiting-approval', { output })] }), spec, undefined, undefined, live)).toBe('completed');
+    expect(productionPhase(rec({ approvals: { ...approved, film: { hash: sha('a'), by: 'x', at: 't' } }, history: [entry('awaiting-approval', { output })] }), spec, undefined, undefined, live)).toBe(
+      'completed',
+    );
     // review: the newest version awaits review; without a catalogue, the latest run awaits approval
     expect(productionPhase(rec({ approvals: approved }), spec, undefined, catalogue(version(1, 'approved'), version(3, 'review'), version(2, 'superseded')), live)).toBe('review');
     expect(productionPhase(rec({ approvals: approved }), spec, undefined, catalogue(version(1, 'review'), version(2, 'qc-failed')), live)).toBe('ready');
@@ -245,13 +247,9 @@ describe('command guards', () => {
   });
 
   it('guards approve film and deliver by the version’s status: approved v2, then a failed draft run → deliver --version 2 allowed', () => {
-    const phase = productionPhase(
-      { project: 'p', approvals: { film: { hash: 'h', by: 'x', at: 't' } }, history: [entry('awaiting-approval'), entry('failed')] },
-      undefined,
-      undefined,
-      undefined,
-      { specValid: true },
-    );
+    const phase = productionPhase({ project: 'p', approvals: { film: { hash: 'h', by: 'x', at: 't' } }, history: [entry('awaiting-approval'), entry('failed')] }, undefined, undefined, undefined, {
+      specValid: true,
+    });
     expect(phase).toBe('failed');
     expect(() => assertCommandAllowed(phase, 'deliver', 'p')).not.toThrow();
     expect(() => assertVersionCommandAllowed('deliver', { version: 2, status: 'approved' }, { present: true })).not.toThrow();

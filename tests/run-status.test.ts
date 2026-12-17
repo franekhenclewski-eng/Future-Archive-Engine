@@ -31,7 +31,13 @@ const { fake, pick } = vi.hoisted(() => {
 });
 vi.mock('../src/pipeline/stages/prepare.js', async (importOriginal) => {
   const o = await importOriginal<typeof import('../src/pipeline/stages/prepare.js')>();
-  return { ...o, validateStage: pick('validate', o.validateStage), scriptApprovalStage: pick('script-approval', o.scriptApprovalStage), runtimeStage: pick('runtime', o.runtimeStage), framingStage: pick('framing', o.framingStage) };
+  return {
+    ...o,
+    validateStage: pick('validate', o.validateStage),
+    scriptApprovalStage: pick('script-approval', o.scriptApprovalStage),
+    runtimeStage: pick('runtime', o.runtimeStage),
+    framingStage: pick('framing', o.framingStage),
+  };
 });
 vi.mock('../src/pipeline/stages/preflight.js', async (importOriginal) => {
   const o = await importOriginal<typeof import('../src/pipeline/stages/preflight.js')>();
@@ -43,7 +49,12 @@ vi.mock('../src/pipeline/stages/render.js', async (importOriginal) => {
 });
 vi.mock('../src/pipeline/stages/audio.js', async (importOriginal) => {
   const o = await importOriginal<typeof import('../src/pipeline/stages/audio.js')>();
-  return { ...o, audioStage: pick('audio', o.audioStage), captionsStage: pick('captions', o.captionsStage), noteNarration: (ctx: RunContext) => (fake.stages.audio ? undefined : o.noteNarration(ctx)) };
+  return {
+    ...o,
+    audioStage: pick('audio', o.audioStage),
+    captionsStage: pick('captions', o.captionsStage),
+    noteNarration: (ctx: RunContext) => (fake.stages.audio ? undefined : o.noteNarration(ctx)),
+  };
 });
 vi.mock('../src/pipeline/stages/compose.js', async (importOriginal) => {
   const o = await importOriginal<typeof import('../src/pipeline/stages/compose.js')>();
@@ -64,7 +75,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-run-status-'));
 const quiet = () => new Logger('run-status', { quiet: true });
 const lastEntry = (): HistoryEntry => loadRecord(ID).history.at(-1)!;
 const until = async (ok: () => boolean, ms = 10_000) => {
-  for (const t0 = Date.now(); !ok(); ) {
+  for (const t0 = Date.now(); !ok();) {
     if (Date.now() - t0 > ms) throw new Error('timed out');
     await new Promise((r) => setTimeout(r, 5));
   }

@@ -209,7 +209,13 @@ const finalOutput = (v: CatalogueEntry) => v.outputs.find((o) => o.kind === 'fin
  *  7. ready: the spec validates and its script is approved;
  *  8. draft: otherwise.
  */
-export function productionPhase(record: ProductionRecord, spec: ProductionSpec | undefined, lockOwner: DirLockOwner | undefined, catalogue: CatalogueFile | undefined, opts: PhaseOptions = {}): ProductionPhase {
+export function productionPhase(
+  record: ProductionRecord,
+  spec: ProductionSpec | undefined,
+  lockOwner: DirLockOwner | undefined,
+  catalogue: CatalogueFile | undefined,
+  opts: PhaseOptions = {},
+): ProductionPhase {
   if (record.retired) return 'retired';
   const ended = opts.ownerEnded ?? ((o: DirLockOwner) => dirLockOwnerEnded(o, o));
   if (lockOwner && !ended(lockOwner)) return 'in-production';
@@ -294,8 +300,13 @@ export const VERSION_COMMAND_STATUSES: readonly CatalogueStatus[] = ['review', '
 export function assertVersionCommandAllowed(command: 'approve film' | 'deliver', version: Pick<CatalogueEntry, 'version' | 'status'> | undefined, opts: { present?: boolean } = {}): void {
   if (!version) throw new CommandNotAllowedError(command, 'no version', `${command}: no such catalogue version`);
   if (!VERSION_COMMAND_STATUSES.includes(version.status))
-    throw new CommandNotAllowedError(command, version.status, `${command}: version ${version.version} is ${version.status} (only a version in review or approved can be ${command === 'deliver' ? 'delivered' : 'approved'})`);
-  if (command === 'deliver' && opts.present === false) throw new CommandNotAllowedError(command, version.status, `deliver: the film of version ${version.version} is not present (pruned, or made in another container)`);
+    throw new CommandNotAllowedError(
+      command,
+      version.status,
+      `${command}: version ${version.version} is ${version.status} (only a version in review or approved can be ${command === 'deliver' ? 'delivered' : 'approved'})`,
+    );
+  if (command === 'deliver' && opts.present === false)
+    throw new CommandNotAllowedError(command, version.status, `deliver: the film of version ${version.version} is not present (pruned, or made in another container)`);
 }
 
 // ---------------------------------------------------------------------------------------------------------- resume
@@ -402,9 +413,16 @@ export function ownerIsLocal(owner: DirLockOwner): boolean {
 export function cancelSignalDecision(owner: DirLockOwner, o: { local: boolean; force?: boolean; requestAgeMs: number }): { signal: boolean; why: string } {
   if (!o.local) return { signal: false, why: `the run is on another host or PID namespace (${owner.host}): it stops at its next cancel check (about every second)` };
   if ((owner.role ?? 'cli') === 'cli') return { signal: true, why: `SIGTERM sent to pid ${owner.pid}` };
-  if (!o.force) return { signal: false, why: `pid ${owner.pid} is a queue runner: it stops this run at its next cancel check and goes on with the queue (no SIGTERM; --force after ${FORCE_AFTER_MS / 1000} s ends the whole queue)` };
+  if (!o.force)
+    return {
+      signal: false,
+      why: `pid ${owner.pid} is a queue runner: it stops this run at its next cancel check and goes on with the queue (no SIGTERM; --force after ${FORCE_AFTER_MS / 1000} s ends the whole queue)`,
+    };
   if (o.requestAgeMs < FORCE_AFTER_MS)
-    return { signal: false, why: `--force: the cancel request is ${Math.round(o.requestAgeMs / 1000)} s old; a queue runner is sent SIGTERM only once the request has been ignored for ${FORCE_AFTER_MS / 1000} s` };
+    return {
+      signal: false,
+      why: `--force: the cancel request is ${Math.round(o.requestAgeMs / 1000)} s old; a queue runner is sent SIGTERM only once the request has been ignored for ${FORCE_AFTER_MS / 1000} s`,
+    };
   return { signal: true, why: `--force: the request was ignored for ${Math.round(o.requestAgeMs / 1000)} s; SIGTERM sent to the queue runner (pid ${owner.pid})` };
 }
 

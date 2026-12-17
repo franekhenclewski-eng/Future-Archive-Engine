@@ -28,7 +28,8 @@ export function readProgress(id: string, runId: string): Record<string, unknown>
   }
 }
 
-const age = (ms: number) => (ms < 0 ? 'in the future (clocks differ)' : ms < 90_000 ? `${Math.round(ms / 1000)} s ago` : ms < 90 * 60_000 ? `${Math.round(ms / 60_000)} min ago` : `${Math.round(ms / 3_600_000)} h ago`);
+const age = (ms: number) =>
+  ms < 0 ? 'in the future (clocks differ)' : ms < 90_000 ? `${Math.round(ms / 1000)} s ago` : ms < 90 * 60_000 ? `${Math.round(ms / 60_000)} min ago` : `${Math.round(ms / 3_600_000)} h ago`;
 
 /**
  * The lines `fae status` prints about the phase and, for a run in progress, its progress: the stage, the heartbeat's
@@ -46,9 +47,19 @@ export function phaseLines(phase: ProductionPhase, record: ProductionRecord, hol
   lines.push(`  stage:         ${typeof progress.stage === 'string' ? progress.stage : '-'}`);
   if (Number.isFinite(beat)) lines.push(`  heartbeat:     ${age(now - beat)}${typeof progress.host === 'string' ? ` on host ${progress.host}` : ''}`);
   const jobs = progress.jobs as Record<string, number> | undefined;
-  if (jobs && typeof jobs === 'object') lines.push(`  jobs:          ${Object.entries(jobs).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+  if (jobs && typeof jobs === 'object')
+    lines.push(
+      `  jobs:          ${Object.entries(jobs)
+        .map(([k, v]) => `${k} ${v}`)
+        .join(', ')}`,
+    );
   const frames = progress.frames as Record<string, number> | undefined;
-  if (frames && typeof frames === 'object') lines.push(`  frames:        ${Object.entries(frames).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+  if (frames && typeof frames === 'object')
+    lines.push(
+      `  frames:        ${Object.entries(frames)
+        .map(([k, v]) => `${k} ${v}`)
+        .join(', ')}`,
+    );
   if (typeof progress.etaSec === 'number') lines.push(`  eta:           ${Math.round(progress.etaSec / 60)} min${typeof progress.etaBasis === 'string' ? ` (${progress.etaBasis})` : ''}`);
   return lines;
 }

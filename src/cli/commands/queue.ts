@@ -30,7 +30,8 @@ export async function drainQueue(args: ParsedArgs): Promise<QueueJob[]> {
         onStart: async (runId) => {
           const now = await attachRun(id, runId);
           // cancelled before its run started (`queue cancel` of a job just claimed): the run stops at its first check
-          if (now?.status === 'cancelled') writeCancelRequest(project, runId, { by: now.cancel?.by ?? 'unknown', at: now.cancel?.at ?? new Date().toISOString(), ...(now.cancel?.reason ? { reason: now.cancel.reason } : {}) });
+          if (now?.status === 'cancelled')
+            writeCancelRequest(project, runId, { by: now.cancel?.by ?? 'unknown', at: now.cancel?.at ?? new Date().toISOString(), ...(now.cancel?.reason ? { reason: now.cancel.reason } : {}) });
         },
       });
       await completeJob(id, res.status === 'cancelled' ? 'cancelled' : res.status === 'failed' || res.status === 'interrupted' ? 'failed' : 'done', res.status);

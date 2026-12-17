@@ -42,7 +42,8 @@ describe('fae command modules', () => {
     const tsx = path.join(REPO, 'node_modules', '.bin', 'tsx');
     const help = spawnSync(tsx, [path.join(REPO, 'src', 'cli', 'main.ts'), 'help'], { encoding: 'utf8' });
     expect(help.status).toBe(0);
-    for (const name of ['produce', 'render', 'deliver', 'approve', 'status', 'queue', 'cancel', 'resume', 'retire', 'new', 'validate', 'review', 'models', 'config']) expect(help.stdout).toMatch(new RegExp(`^  ${name} `, 'm'));
+    for (const name of ['produce', 'render', 'deliver', 'approve', 'status', 'queue', 'cancel', 'resume', 'retire', 'new', 'validate', 'review', 'models', 'config'])
+      expect(help.stdout).toMatch(new RegExp(`^  ${name} `, 'm'));
     expect(help.stdout).toContain('Stages: validate → script-approval → preflight → runtime → framing → render → audio → captions → compose → qc → register → film-approval');
     const unknown = spawnSync(tsx, [path.join(REPO, 'src', 'cli', 'main.ts'), 'no-such-command'], { encoding: 'utf8' });
     expect(unknown.status).toBe(1);

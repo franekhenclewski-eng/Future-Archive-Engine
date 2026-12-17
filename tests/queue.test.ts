@@ -170,7 +170,11 @@ describe('queue lifecycle', () => {
 
   it('recovers the jobs of a dead runner: cancelled when their run was cancelled, queued again otherwise', async () => {
     const pid = deadPid();
-    writeJobs([job('a', { status: 'running', pid, attempts: 1, runId: 'run-a' }), job('b', { status: 'running', pid, attempts: 1, runId: 'run-b' }), job('c', { status: 'running', pid, attempts: 1 })]);
+    writeJobs([
+      job('a', { status: 'running', pid, attempts: 1, runId: 'run-a' }),
+      job('b', { status: 'running', pid, attempts: 1, runId: 'run-b' }),
+      job('c', { status: 'running', pid, attempts: 1 }),
+    ]);
     const runs: Record<string, Pick<import('../src/pipeline/production.js').HistoryEntry, 'status' | 'cancel'>> = {
       'run-a': { status: 'cancelled', cancel: { by: 'tester', at: '2026-12-15T10:00:00.000Z', reason: 'stop' } },
       'run-b': { status: 'interrupted' },

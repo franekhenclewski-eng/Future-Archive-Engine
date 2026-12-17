@@ -56,7 +56,7 @@ const quiet = () => new Logger('cancel', { quiet: true });
 const lastEntry = (): HistoryEntry => loadRecord(ID).history.at(-1)!;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const until = async (ok: () => boolean, ms = 10_000) => {
-  for (const t0 = Date.now(); !ok(); ) {
+  for (const t0 = Date.now(); !ok();) {
     if (Date.now() - t0 > ms) throw new Error('timed out');
     await sleep(5);
   }
@@ -206,8 +206,9 @@ describe('cancel', () => {
 
 describe('resume', () => {
   const seed = (history: HistoryEntry[]) => fs.writeFileSync(path.join(projectDir(ID), 'production.json'), JSON.stringify({ project: ID, approvals: {}, history }));
+  const OLD_RUN = '2026-12-01T00-00-00-000Z';
   const old = (status: HistoryEntry['status']): HistoryEntry => ({
-    runId: '2026-12-01T00-00-00-000Z',
+    runId: OLD_RUN,
     startedAt: '2026-12-01T00:00:00.000Z',
     status,
     quality: 'draft',
@@ -217,7 +218,7 @@ describe('resume', () => {
 
   it('replays the options the run recorded (never --force), as a new run that names the run it resumes', async () => {
     seed([old('cancelled')]);
-    expect(planResume(ID)).toMatchObject({ runId: old('x').runId, recorded: true, options: { quality: 'draft', stopAfter: 'validate', narration: 'flite' } });
+    expect(planResume(ID)).toMatchObject({ runId: OLD_RUN, recorded: true, options: { quality: 'draft', stopAfter: 'validate', narration: 'flite' } });
     const res = await resume(ID);
     expect(res.status).toBe('stopped');
     const [before, now] = loadRecord(ID).history;
@@ -236,18 +237,13 @@ describe('resume', () => {
     expect(() => retire(ID, { by: 'tester' })).toThrow('already retired');
     retire(ID, { by: 'tester', undo: true });
     expect(loadRecord(ID).retired).toBeUndefined();
-    expect(planResume(ID).runId).toBe(old('x').runId);
+    expect(planResume(ID).runId).toBe(OLD_RUN);
   });
 
   it('shows the phase, and the run in progress with its heartbeat (fae status)', () => {
     const rec = { project: ID, approvals: {}, history: [{ ...old('running'), runner: { pid: 7, host: 'h', token: 't', since: 's' } }] };
     const lines = phaseLines('in-production', rec, { pid: 7, host: 'h', token: 't', since: 's' }, { stage: 'render', heartbeatAt: '2026-12-15T10:00:00.000Z' }, Date.parse('2026-12-15T10:00:05.000Z'));
-    expect(lines).toEqual([
-      'phase:           in-production',
-      `  run:           ${rec.history[0].runId} — pid 7, since s`,
-      '  stage:         render',
-      '  heartbeat:     5 s ago',
-    ]);
+    expect(lines).toEqual(['phase:           in-production', `  run:           ${rec.history[0].runId} — pid 7, since s`, '  stage:         render', '  heartbeat:     5 s ago']);
     expect(phaseLines('interrupted', rec, undefined, undefined)).toEqual(['phase:           interrupted', `  next:          npm run fae -- resume ${ID} (a new run with the options of the last one)`]);
   });
 });
