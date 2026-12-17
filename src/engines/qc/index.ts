@@ -3,6 +3,29 @@ export { manifest } from './manifest.js';
 export { runChecks, productionBlockers, overallStatus, intentionalUniformWindows, type CheckResult, type CheckStatus, type QcInputs } from './checks.js';
 export { makePreviews, writeReport, summarize, contextBlockers, type QcReport, type RunContext } from './report.js';
 export {
+  validateVideo,
+  mp4Atoms,
+  halfSize,
+  validationSummary,
+  validationProblems,
+  VIDEO_EXPECTATIONS,
+  VIDEO_CHECKS,
+  VIDEO_VALIDATION_VERSION,
+  AAC_AUDIO,
+  type VideoValidation,
+  type VideoExpect,
+  type VideoExpectation,
+  type VideoPresetId,
+  type VideoCheck,
+  type VideoCheckId,
+  type VideoCheckStatus,
+  type VideoFacts,
+  type ValidateOptions,
+  type Mp4Atom,
+  type Mp4AtomScan,
+  type AudioExpectation,
+} from './video.js';
+export {
   framingIssues,
   exposureVerdict,
   lumaStats,

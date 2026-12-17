@@ -42,15 +42,16 @@ describe('pipeline seams', () => {
     expect(() => assertFrameOptionsAvailable({})).not.toThrow();
   });
 
-  it('refuses a film without audio with a permanent error until it is implemented', () => {
-    expect(() => assertAudioOptionsAvailable({ audio: 'none' })).toThrow(PermanentError);
-    expect(() => assertAudioOptionsAvailable({ audio: 'none' })).toThrow('--audio none is not available yet');
+  it('accepts a film without audio (--audio none, ADR-039) and refuses an audio mode it does not know', () => {
+    expect(() => assertAudioOptionsAvailable({ audio: 'none' })).not.toThrow();
     expect(() => assertAudioOptionsAvailable({ audio: 'mix' })).not.toThrow();
     expect(() => assertAudioOptionsAvailable({})).not.toThrow();
+    expect(() => assertAudioOptionsAvailable({ audio: 'surround' as RunOptions['audio'] })).toThrow(PermanentError);
   });
 
   // Regression: `--audio none` was refused only by the audio stage, after the whole render (about 25 minutes at final),
-  // and `--frames png` only once the runtime was built and the framing preflight had run.
+  // and `--frames png` only once the runtime was built and the framing preflight had run. `--audio none` is honoured
+  // now (ADR-039); an audio mode the pipeline does not know is refused the same early way.
   it('refuses those options in the validate stage, before any work (no script.md written, nothing rendered)', async () => {
     const id = 'testbed-temporal-reference';
     const projects = path.join(tmp, 'projects');
@@ -61,7 +62,7 @@ describe('pipeline seams', () => {
     try {
       const ctx = (opts: RunOptions) => ({ projectId: id, spec: loadSpec(id), opts, log: new Logger('test', { quiet: true }) }) as unknown as RunContext;
       for (const opts of [
-        { quality: 'draft', audio: 'none' },
+        { quality: 'draft', audio: 'surround' },
         { quality: 'draft', frames: 'png' },
         { quality: 'draft', frameRange: { first: 0, last: 3 } },
       ] as RunOptions[]) {
@@ -70,7 +71,7 @@ describe('pipeline seams', () => {
           (e: unknown) => e,
         );
         expect(err).toBeInstanceOf(PermanentError);
-        expect((err as Error).message).toMatch(/^--(audio none|frames) is not available yet$/);
+        expect((err as Error).message).toMatch(/^(--frames is not available yet|--audio takes mix or none, not "surround")$/);
         expect(fs.existsSync(path.join(projects, id, 'script.md'))).toBe(false);
       }
     } finally {

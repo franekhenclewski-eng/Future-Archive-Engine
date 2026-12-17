@@ -11,7 +11,7 @@ import { sampleTrack } from '../../core/math.js';
 import { safeArea, mix as MIX } from '../../core/style.js';
 import { readLog } from '../../core/logger.js';
 import { outputTail } from '../../core/paths.js';
-import { ffmpegBin, parseRate, probe, run } from '../../lib/media/ffmpeg.js';
+import { ffmpegBin, parseRate, run } from '../../lib/media/ffmpeg.js';
 import type { LayoutBox } from '../editing/index.js';
 import { type Cue, type PlacedLine, measureLoudness, PRODUCTION_TIERS } from '../audio/index.js';
 import { spawn } from 'node:child_process';
@@ -32,6 +32,7 @@ import {
 } from './analysis.js';
 import type { Critique } from '../story/index.js';
 import { offline } from '../../core/config.js';
+import { validateVideo, type VideoCheckId } from './video.js';
 
 export type CheckStatus = 'pass' | 'warn' | 'fail';
 
@@ -57,6 +58,13 @@ export interface QcInputs {
   shotStates?: Record<string, { scene?: { meshes: number; unknownTracks: string[]; runtimeErrors: string[] }; framing?: CharacterViewSample[] }>;
   /** story critique of the spec */
   critique?: Critique;
+  /** the preset the film was encoded with (default delivery-h264@1.0.0; review-h264@1.0.0 expects the same file) */
+  preset?: 'delivery-h264@1.0.0' | 'review-h264@1.0.0';
+  /**
+   * The film's soundtrack. Absent or present: the mix. `present: false` is a film made with `--audio none`: the format
+   * check expects no audio stream, and every check of the sound becomes a blocking WARN "not applicable".
+   */
+  audio?: { present: boolean; reason?: string };
 }
 
 /** Decode the given frames of a video as small 8-bit luma images (108x192). */
@@ -171,9 +179,9 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
         problems.push(`${timeline.shots[i].id}: missing`);
         continue;
       }
-      const p = await probe(f);
-      const v = p.streams.find((s) => s.codec_type === 'video');
-      const n = Number(v?.nb_frames ?? 0);
+      // the intermediate's frame count as its container records it (validateVideo, no decode)
+      const shot = await validateVideo(f, { preset: 'intermediate@1.0.0', frames: timeline.shots[i].renderFrames }, { decode: 'none' });
+      const n = Number(shot.facts.video?.nb_frames ?? 0);
       if (n !== timeline.shots[i].renderFrames) problems.push(`${timeline.shots[i].id}: ${n} frames, expected ${timeline.shots[i].renderFrames}`);
     }
     results.push(
@@ -186,18 +194,37 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     results.push(fail('final-exists', 'Final MP4 exists', `missing ${q.finalFile}`));
     return results;
   }
-  const p = await probe(q.finalFile);
-  const v = p.streams.find((s) => s.codec_type === 'video');
-  const a = p.streams.find((s) => s.codec_type === 'audio');
+  // one validation of the film (validateVideo) gives the facts of the format, duration, decode and container checks;
+  // each keeps its own rule, and the decode is the one QC has always run
+  const silent = q.audio?.present === false;
+  const notApplicable = (id: string, title: string) => warn(id, title, `not applicable: no audio (${q.audio?.reason ?? 'no soundtrack'})`, undefined, true);
+  const film = await validateVideo(
+    q.finalFile,
+    {
+      preset: q.preset ?? 'delivery-h264@1.0.0',
+      width: spec.format.width,
+      height: spec.format.height,
+      fps,
+      duration: timeline.duration,
+      durationRange: { min: spec.format.minDuration, max: spec.format.maxDuration },
+      frames: timeline.totalFrames,
+      audio: silent ? 'none' : 'mix',
+      color: spec.delivery?.color,
+    },
+    { decode: 'qc' },
+  );
+  const v = film.facts.video;
+  const a = film.facts.audio[0];
   {
     // the title states the format this film is checked against (its spec), never a fixed one
     const { width: W, height: H } = spec.format;
     const gcd = (x: number, y: number): number => (y ? gcd(y, x % y) : x);
     const g = gcd(W, H) || 1;
-    const title = `Delivery format (H.264/AAC, ${W}x${H}, ${fps} fps, ${W / g}:${H / g})`;
+    const title = silent ? `Delivery format (H.264, no audio, ${W}x${H}, ${fps} fps, ${W / g}:${H / g})` : `Delivery format (H.264/AAC, ${W}x${H}, ${fps} fps, ${W / g}:${H / g})`;
     const issues: string[] = [];
     if (!v) issues.push('no video stream');
-    if (!a) issues.push('no audio stream');
+    if (!a && !silent) issues.push('no audio stream');
+    if (a && silent) issues.push(`${film.facts.audio.length} audio stream(s) in a film made without audio`);
     if (v) {
       if (v.codec_name !== 'h264') issues.push(`video codec ${v.codec_name}`);
       if (v.width !== spec.format.width || v.height !== spec.format.height) issues.push(`resolution ${v.width}x${v.height}`);
@@ -205,7 +232,7 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
       if (v.pix_fmt !== 'yuv420p') issues.push(`pix_fmt ${v.pix_fmt}`);
       if (v.sample_aspect_ratio && v.sample_aspect_ratio !== '1:1') issues.push(`SAR ${v.sample_aspect_ratio}`);
     }
-    if (a) {
+    if (a && !silent) {
       if (a.codec_name !== 'aac') issues.push(`audio codec ${a.codec_name}`);
       if (a.sample_rate !== '48000') issues.push(`audio rate ${a.sample_rate}`);
       if (a.channels !== 2) issues.push(`channels ${a.channels}`);
@@ -216,7 +243,7 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
         : ok(
             'format',
             title,
-            `h264 ${v!.profile} ${v!.width}x${v!.height} ${v!.r_frame_rate} ${v!.pix_fmt} SAR ${v!.sample_aspect_ratio ?? '1:1'} DAR ${v!.display_aspect_ratio ?? '9:16'}; aac ${a!.sample_rate} Hz ${a!.channels} ch`,
+            `h264 ${v!.profile} ${v!.width}x${v!.height} ${v!.r_frame_rate} ${v!.pix_fmt} SAR ${v!.sample_aspect_ratio ?? '1:1'} DAR ${v!.display_aspect_ratio ?? '9:16'}; ${silent ? `no audio (${q.audio?.reason ?? 'no soundtrack'})` : `aac ${a!.sample_rate} Hz ${a!.channels} ch`}`,
             {
               video: v,
               audio: a,
@@ -226,7 +253,7 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
   }
 
   // 3. duration
-  const vDur = Number(v?.duration ?? p.format.duration ?? 0);
+  const vDur = Number(v?.duration ?? film.facts.format?.duration ?? 0);
   const aDur = Number(a?.duration ?? 0);
   {
     const inRange = vDur >= spec.format.minDuration && vDur <= spec.format.maxDuration;
@@ -238,21 +265,23 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     );
   }
 
-  // 4. full decode — the file must play from start to end without decoder errors
+  // 4. full decode — the file must play from start to end without decoder errors (QC's own decode command and count,
+  //    run by validateVideo in its `qc` mode: `ffmpeg -v error -i <film> -f null -` and ffprobe -count_frames on v:0)
   {
-    const r = await run('ffmpeg', ['-hide_banner', '-nostats', '-v', 'error', '-i', q.finalFile, '-f', 'null', '-'], { allowFail: true });
-    const cnt = await run('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', q.finalFile]);
-    const decoded = Number(cnt.stdout.trim());
-    const errs = r.stderr.trim();
+    const d = film.facts.decode;
+    const code = d?.code ?? -1;
+    const decoded = d?.videoFrames ?? 0;
+    const errs = d ? d.stderr : 'no readable video stream to decode';
     results.push(
-      r.code === 0 && !errs && decoded === timeline.totalFrames
+      code === 0 && !errs && decoded === timeline.totalFrames
         ? ok('decode', 'Playable: full decode without errors', `${decoded} frames decoded, 0 errors`)
-        : fail('decode', 'Playable: full decode without errors', `exit ${r.code}, decoded ${decoded}/${timeline.totalFrames}; ${errs.slice(0, 400)}`),
+        : fail('decode', 'Playable: full decode without errors', `exit ${code}, decoded ${decoded}/${timeline.totalFrames}; ${errs.slice(0, 400)}`),
     );
   }
 
   // 5. A/V alignment at container level
-  {
+  if (silent) results.push(notApplicable('av-container', 'Audio/video stream alignment'));
+  else {
     const vs = Number(v?.start_time ?? 0);
     const as = Number(a?.start_time ?? 0);
     const diff = Math.abs(vDur - aDur);
@@ -261,6 +290,19 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
         ? ok('av-container', 'Audio/video stream alignment', `start video ${vs.toFixed(3)} s / audio ${as.toFixed(3)} s; durations differ by ${(diff * 1000).toFixed(0)} ms`)
         : fail('av-container', 'Audio/video stream alignment', `start v=${vs} a=${as}; durations v=${vDur} a=${aDur}`),
     );
+  }
+
+  // 5b. the file as its preset and the spec declare it (validateVideo): never blocking, and PASS with the detail when
+  //     the file matches its declared configuration, so a film made as declared keeps its verdict; WARN only on a
+  //     mismatch (or when a check could not run)
+  {
+    const declared = (id: VideoCheckId, check: string, title: string) => {
+      const c = film.checks.find((x) => x.id === id)!;
+      results.push(c.status === 'pass' ? ok(check, title, c.detail) : warn(check, title, c.status === 'skipped' ? `not checked: ${c.detail}` : c.detail));
+    };
+    declared('faststart', 'faststart', 'Faststart (moov before mdat)');
+    declared('colour', 'colour', 'Colour tags match the declared colour pipeline');
+    declared('metadata', 'metadata', 'Metadata tags as declared');
   }
 
   // 6. black / uniform frames (allowing intentional flashes and fades)
@@ -290,7 +332,8 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
   }
 
   // 7. loudness of the delivered file
-  {
+  if (silent) results.push(notApplicable('loudness', 'Loudness (EBU R128, target −14 LUFS)'));
+  else {
     const L = await measureLoudness(q.finalFile);
     const dI = Math.abs(L.integrated - MIX.targetLufs);
     const status: CheckStatus = dI <= 1.5 && L.truePeak <= -0.5 ? 'pass' : dI <= 3 && L.truePeak <= 0 ? 'warn' : 'fail';
@@ -319,7 +362,8 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
   }
 
   // 9. measured sync: the brightest light-onset in the picture vs the strongest audio onset near it
-  {
+  if (silent) results.push(notApplicable('av-measured', 'Measured A/V sync'));
+  else {
     const climax = spec.shots.findIndex((s) => s.tracks['post.flash'] && s.audio.sfx.some((c) => c.id === 'impact-boom'));
     if (climax >= 0) {
       const ts = timeline.shots[climax];
@@ -348,7 +392,8 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
   }
 
   // 9b. captions follow the voice: every placed narration line is captioned from its first to its last word
-  {
+  if (silent) results.push(notApplicable('caption-sync', 'Captions in sync with the narration'));
+  else {
     const issues = captionSyncIssues(
       q.cueSheet.lines.filter((l) => l.tier !== 'placeholder'),
       q.layout.filter((b) => b.kind === 'caption'),
@@ -400,7 +445,8 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
   // 12. narration provenance — technical audio correctness is separate from production narration quality.
   //     scratch (Flite) / placeholder (silence) voices never count as finished narration: this check then
   //     WARNs and *blocks production readiness*, even if every other check passes.
-  {
+  if (silent) results.push(notApplicable('narration', 'Narration source (voice tier)'));
+  else {
     const lines = q.cueSheet.lines;
     const byTier = new Map<string, string[]>();
     for (const l of lines) byTier.set(l.tier, [...(byTier.get(l.tier) ?? []), l.lineId]);
@@ -429,7 +475,8 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
   // 13. narration intelligibility & placement, measured on the delivered mix with local speech recognition.
   //     Each line is transcribed inside its own time window (with music/SFX/ambience present) and compared with
   //     the script → proves the right words are audible at the times the captions show them.
-  {
+  if (silent) results.push(notApplicable('intelligibility', 'Narration intelligible in the mix (ASR)'));
+  else {
     const lines = q.cueSheet.lines.filter((l) => l.tier !== 'placeholder');
     const { MODELS, modelCached, readAudio16k } = await import('../../integrations/models/index.js');
     if (!lines.length) results.push(warn('intelligibility', 'Narration intelligible in the mix (ASR)', 'no spoken narration to verify'));
@@ -576,7 +623,8 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
   }
 
   // 17. dead air in the mix
-  if (fs.existsSync(q.finalFile)) {
+  if (silent) results.push(notApplicable('audio-dead-air', 'No unintended silence in the mix'));
+  else if (fs.existsSync(q.finalFile)) {
     const runs = deadAir(await audioEnvelope(q.finalFile, fps), spec, timeline);
     results.push(
       runs.length
