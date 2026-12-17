@@ -5,10 +5,10 @@
  * are retried by the job's rule; a PermanentError is not.
  *
  * After a job fails for good, the run stops claiming work: no job of a shot that has not started yet starts, and no
- * attempt is retried. Under `drain` (the default) the jobs in flight finish, and so do the remaining jobs of shots
- * already in flight; under `fail-fast` the jobs in flight are aborted through their signal. An abort of the run's
- * signal stops it the same way as `fail-fast`. Either way `runJobs` resolves only once no executor runs any more:
- * nothing goes on rendering behind the stage's back.
+ * attempt is retried (also not one whose backoff is over and that waits for a slot). Under `drain` (the default) the jobs
+ * in flight finish, and so do the remaining jobs of shots already in flight; under `fail-fast` the jobs in flight are
+ * aborted through their signal. An abort of the run's signal stops it the same way as `fail-fast`. Either way `runJobs`
+ * resolves only once no executor runs any more: nothing goes on rendering behind the stage's back.
  *
  * No daemon, no database, no network: one process, its event loop and its child processes.
  */
@@ -204,15 +204,18 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
   const abortedState = (): JobState => ((cancelAnswer ??= isCancel()) ? 'cancelled' : 'interrupted');
   const abortNote = () => `the run was ${abortedState() === 'cancelled' ? 'cancelled' : 'interrupted'}: ${reasonText(abortReason)}`;
 
-  /** a job waiting for its retry is not retried once the run stops */
+  /**
+   * a job waiting for its retry is not retried once the run stops: one waiting for its backoff (retry-wait), and one
+   * whose backoff is over but that still waits for a slot (ready, attempted before)
+   */
   const endRetries = () => {
-    for (const [id, t] of retryTimers) {
-      clearTimeout(t);
-      retryTimers.delete(id);
+    for (const t of retryTimers.values()) clearTimeout(t);
+    retryTimers.clear();
+    for (const id of graph.order) {
       const j = jobs[id];
-      if (j.state !== 'retry-wait') continue;
+      if (j.state !== 'retry-wait' && !(j.state === 'ready' && j.attempts > 0)) continue;
       if (aborted) move(j, abortedState(), 'aborted', { reason: `not retried: ${abortNote()}` });
-      else move(j, 'cancelled', 'settled', { reason: `not retried: the run stops after ${failedFirst} failed` });
+      else move(j, 'cancelled', 'settled', { reason: `not retried: ${failedFirst !== undefined ? `the run stops after ${failedFirst} failed` : 'the run stopped'}` });
     }
   };
   const onAbort = () => {
@@ -275,14 +278,15 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
   };
 
   const start = (j: Job, grant: SlotGrant, memMB: number) => {
-    for (const k of SLOT_KINDS) if (grant[k] !== undefined) busy[k][grant[k]!] = true;
-    committedMB += memMB;
-    running.set(j.id, { grant, memMB });
     j.attempts++;
     j.startedAt ??= now();
     if (j.progress) j.progress = { ...j.progress, done: 0 };
     const attempt = j.attempts;
     move(j, 'running', 'granted', { grant });
+    // only once the job is running: a transition that throws (a defect) leaves no slot taken by a job without executor
+    for (const k of SLOT_KINDS) if (grant[k] !== undefined) busy[k][grant[k]!] = true;
+    committedMB += memMB;
+    running.set(j.id, { grant, memMB });
     const x: ExecutorContext = {
       signal: stop.signal,
       attempt,

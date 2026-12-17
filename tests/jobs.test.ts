@@ -163,6 +163,14 @@ describe('planJobs', () => {
     expect(g.jobs['render-frames:S4'].progress?.reused).toBe(0); // no kept frames: rendered whole (today's behaviour)
   });
 
+  // Review fix: a range job took the whole shot's reusable frames as its own (64 reused of 8), so progress.json would say
+  // nothing was left to do while the range was still to render.
+  it('counts no reused frame for a frame range: the range is rendered again whole', () => {
+    const inspect: InspectFrames = () => ({ total: 90, reusable: 64, missing: [64, 65], failed: [], stale: false });
+    const g = planJobs(input({ inspect, opts: { quality: 'draft', only: ['S2'], frameRange: { first: 40, last: 47 } } }));
+    expect(g.jobs['render-frames:S2:40-47'].progress).toEqual({ done: 0, total: 8, reused: 0, unit: 'frames' });
+  });
+
   it('is pure: the same input gives the same graph, and the input is not changed', () => {
     const i = input({ shotStates: { S1: state('key-S1') }, verified: { S1: null } });
     const before = JSON.stringify(i);

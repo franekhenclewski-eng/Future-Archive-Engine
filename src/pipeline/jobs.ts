@@ -278,7 +278,10 @@ export function planJobs(input: PlanInput): JobGraph {
       job.cached = true;
       transitionJob(job, 'done', 'cached');
     } else {
-      job.progress = progressOf(range ? range.last + 1 - range.first : total, input.inspect({ shot, quality: opts.quality, backend, key, total, width: input.size.width, height: input.size.height }));
+      const kept = input.inspect({ shot, quality: opts.quality, backend, key, total, width: input.size.width, height: input.size.height });
+      // a frame range is forced: its frames are rendered again, so none of them is reused (the shot's other kept frames
+      // are not this job's)
+      job.progress = range ? progressOf(range.last + 1 - range.first, null) : progressOf(total, kept);
     }
     graph.jobs[id] = job;
     graph.order.push(id);

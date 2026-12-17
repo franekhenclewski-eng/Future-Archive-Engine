@@ -62,8 +62,9 @@ chain that let one Cycles render run at a time. That left five problems:
   - Order: the longest shot first, ties in spec order (as before).
   - A Three.js job needs one `chromium` unit and gets 3 attempts; a Cycles job needs one `chromium` unit (the scene is
     built in the browser), the `blender` unit and 1 900 MB of memory, and gets 2 attempts. The backoff is 0.
-  - A frame range (`render --shot S --frames a-b`) plans `render-frames:S:a-b` for that shot, forced. The validate stage
-    still refuses the option until frame persistence (ADR-037) is implemented.
+  - A frame range (`render --shot S --frames a-b`) plans `render-frames:S:a-b` for that shot, forced: its frames are
+    rendered again, so none of them counts as reused, whatever the shot's kept frames. The validate stage still refuses
+    the option until frame persistence (ADR-037) is implemented.
   - The render stage passes no kept-frame inspection yet (every shot has no kept frames and renders whole, as before);
     frame persistence wires it.
 - **The scheduler** (`runJobs` in `src/pipeline/scheduler.ts`) runs a graph with one executor per job kind. It refuses a
@@ -76,11 +77,13 @@ chain that let one Cycles render run at a time. That left five problems:
     When nothing else runs it starts anyway, and the log and the journal say so (one render worker always started);
   - the disk check passes, when one is given (`DiskAdmissionError`, a `PermanentError`). The render stage gives none yet;
     resource admission (ADR-043) wires it.
-- **Retries.** A failed attempt goes to `retry-wait`, then back to `ready` after `backoffMs × attempt`. It waits for a
-  slot like any job, ahead of shots that have not started. A `PermanentError` or the last attempt fails the job.
+- **Retries.** A failed attempt goes to `retry-wait`, then back to `ready` after `backoffMs × attempt`. It then waits for
+  a slot like any job, in its place in the graph order: ahead of the jobs after it. The slot it left is given at once, so
+  with no backoff (render jobs have none) the next job in the order may take it first. A `PermanentError` or the last
+  attempt fails the job.
 - **After a job fails for good**, the run stops claiming work: no shot that has not started starts, and no attempt is
-  retried (a job waiting for its retry, or an attempt that fails afterwards, ends cancelled with the reason). The failure
-  policy decides what happens to the jobs in flight:
+  retried (a job waiting for its retry, for its backoff or for a slot, or an attempt that fails afterwards, ends
+  cancelled with the reason). The failure policy decides what happens to the jobs in flight:
   - `drain` (the render stage's policy): they finish. The remaining jobs of a shot already in flight may still start
     (with one job per shot today, there are none).
   - `fail-fast`: they are aborted through their signal and end cancelled.
@@ -125,8 +128,9 @@ chain that let one Cycles render run at a time. That left five problems:
 
 1. After a shot fails for good, a Cycles shot waiting for the Blender slot does not start. Before, it had been claimed by
    a worker and queued on the promise chain, so it ran.
-2. A shot whose attempt fails after another shot failed for good, or after an abort, is not retried. Before, the retry
-   loop inside the shot ignored both.
+2. A shot whose attempt fails after another shot failed for good, or after an abort, is not retried; nor is a shot whose
+   retry is still waiting (for its backoff or for a free worker) when that happens. Before, the retry loop inside the
+   shot ignored both.
 3. A retry waits for a free worker like any job. With fewer workers than shots, other shots may render between two
    attempts of a shot; before, the worker retried at once. A failed attempt still never reuses the browser it failed on.
 4. A Cycles shot gets 2 attempts instead of 3. Cycles is opt-in (off by default), so no ARCHIVE film is affected.
@@ -169,9 +173,20 @@ worker count, the log lines and `ShotState`.
   the stage with 3 workers (two run side by side, one per shot) and `renderOneShot` shot by shot on one session give the
   same sha256 for each shot file, the same render keys and the same `ShotState` fields. It needs Chromium and ffmpeg,
   and is skipped where either is missing (CI has no Chromium for vitest yet).
-- The two failure cases fail against the code before this change: with the same mocks, the previous render stage
-  started the two Cycles shots queued behind a shot that failed for good, and retried a shot whose attempt failed after
-  another shot's permanent failure.
+- The two failure cases fail against the code before this change. The previous render stage took no injected
+  dependencies, so it was run with equivalent module mocks (the browser session, the backend plan and the shot render):
+  it started the two Cycles shots queued behind a shot that failed for good, and retried a shot whose attempt failed
+  after another shot's permanent failure.
+- The review of this package added regression tests, each failing on the code before its fix:
+  - a retry that waits for a slot is not started after another job failed for good, nor after an abort
+    (`tests/scheduler.test.ts`, `tests/render-stage.test.ts`);
+  - a frame range counts none of its frames as reused (`tests/jobs.test.ts`);
+  - a defect while a job starts is thrown instead of leaving `runJobs` waiting for ever (`tests/scheduler.test.ts`);
+  - the progress log's overall frame count and ETA leave out the frames of failed attempts (`tests/render-stage.test.ts`).
+    The render stage before this change had the same fault, and an automated review reported it there.
+- The same automated review reported that a browser session whose close failed replaced the failed attempt's error and
+  skipped its retry. The session pool cannot do that: a session leaves the pool before it is closed, and a close error
+  is reported, never thrown (`tests/render-stage.test.ts`, "keeps a failed attempt’s own error …").
 
 ## Differences from the plan
 
@@ -191,4 +206,5 @@ worker count, the log lines and `ShotState`.
 - **Memory.** The budget is capped by the memory free at the start minus what running jobs were promised, because a job
   does not take its memory at once. Three.js jobs carry no `memMB`: the worker count already accounts for them.
 - **Not recorded:** `peakRssMB` (no per-job measurement yet).
-- **`progress.json`** also carries `pid`, `host` and `heartbeatAt`.
+- **`progress.json`** has the plan's fields; its job counts add `waiting`, `cancelled` and `interrupted`, each shot adds
+  its `attempts`, and a cached shot shows only its state and `cached: true`.

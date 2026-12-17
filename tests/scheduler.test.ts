@@ -262,26 +262,45 @@ describe('scheduler: after a permanent failure', () => {
     expect(g.jobs.S1).toMatchObject({ state: 'cancelled', attempts: 1, reason: 'not retried: the run stops after S2 failed', error: { message: 'a transient hiccup', permanent: false } });
     expect(r.failures.map((x) => x.job)).toEqual(['S2']);
   });
+
+  // Review fix: a job whose backoff was over but whose slot was taken (ready again, attempted before) was not counted as
+  // waiting for its retry: once the slot came free after another job failed for good, its retry started.
+  it('does not retry a job whose retry waits for a slot once another job failed for good', async () => {
+    const f = fakes();
+    const g = graph([{ id: 'S1', attempts: 3 }, { id: 'S2' }]);
+    const h = start(g, f.exec); // one browser slot
+    await flush();
+    await f.fail('S1', new Error('browser crashed')); // S2 takes the slot S1 left
+    await until(() => g.jobs.S1.state === 'ready', 'the end of the backoff of S1');
+    expect(f.started()).toEqual(['S1', 'S2']); // S1's retry waits for the slot S2 holds
+    await f.fail('S2', new PermanentError('S2 refused'));
+    expect(f.started()).toEqual(['S1', 'S2']); // the freed slot does not start the retry
+    const r = await h.promise;
+    expect(g.jobs.S1).toMatchObject({ state: 'cancelled', attempts: 1, reason: 'not retried: the run stops after S2 failed' });
+    expect(r.failures.map((x) => x.job)).toEqual(['S2']);
+  });
 });
 
 describe('scheduler: retries', () => {
   it('retries a transient error after the backoff, and a third attempt can succeed', async () => {
     const f = fakes();
-    const g = graph([{ id: 'S1', attempts: 3, backoffMs: 25 }]);
-    const h = start(g, f.exec);
+    // when each attempt starts: a busy machine only delays a retry, so "not before its backoff" holds under load (less
+    // 30 ms: a timer counts from the event loop's clock of its turn, which can be a little behind Date.now())
+    const startedAt: number[] = [];
+    const exec: Executor = (job, x) => (startedAt.push(Date.now()), f.exec(job, x));
+    const g = graph([{ id: 'S1', attempts: 3, backoffMs: 100 }]);
+    const h = start(g, exec);
     await flush();
-    const t0 = Date.now();
+    const failedAt = Date.now();
     await f.fail('S1', new Error('browser crashed'));
     expect(g.jobs.S1.state).toBe('retry-wait');
-    await tick(10);
-    expect(f.started()).toEqual(['S1']); // still waiting for its backoff
-    await tick(40);
-    await flush();
-    expect(f.started()).toEqual(['S1', 'S1']);
-    expect(Date.now() - t0).toBeGreaterThanOrEqual(25);
+    expect(f.started()).toEqual(['S1']); // waiting for its backoff
+    await until(() => f.started().length === 2, 'the second attempt');
+    expect(startedAt[1] - failedAt).toBeGreaterThanOrEqual(100 - 30);
+    const failedAgainAt = Date.now();
     await f.fail('S1', new Error('browser crashed again'));
-    await tick(80); // backoff × attempt: 50 ms
-    await flush();
+    await until(() => f.started().length === 3, 'the third attempt');
+    expect(startedAt[2] - failedAgainAt).toBeGreaterThanOrEqual(200 - 30); // backoff × attempt
     await f.finish('S1');
     const r = await h.promise;
     expect(r.status).toBe('done');
@@ -357,6 +376,21 @@ describe('scheduler: abort', () => {
     expect(r.status).toBe('cancelled');
     expect(r.failures).toEqual([]); // an attempt ended by the abort is not a failure
     expect(asked).toBe(1);
+  });
+
+  it('does not retry a job whose retry waits for a slot when the run is aborted, and says so', async () => {
+    const f = fakes({ rejectOnAbort: true });
+    const ac = new AbortController();
+    const g = graph([{ id: 'S1', attempts: 3 }, { id: 'S2' }]);
+    const h = start(g, f.exec, { signal: ac.signal }); // one browser slot
+    await flush();
+    await f.fail('S1', new Error('browser crashed'));
+    await until(() => g.jobs.S1.state === 'ready', 'the end of the backoff of S1');
+    ac.abort(new Error('SIGTERM'));
+    await h.promise;
+    expect(f.started()).toEqual(['S1', 'S2']);
+    expect(g.jobs.S1).toMatchObject({ state: 'interrupted', attempts: 1, reason: 'not retried: the run was interrupted: SIGTERM' });
+    expect(g.jobs.S2).toMatchObject({ state: 'interrupted', attempts: 1 });
   });
 
   it('starts nothing when the signal is already aborted', async () => {
@@ -554,6 +588,29 @@ describe('scheduler: progress and evidence', () => {
     await expect(p).rejects.toThrow('corrupt job record');
     expect(g.jobs.C).toMatchObject({ state: 'cancelled', reason: 'stopped: the scheduler failed: corrupt job record' });
     expect(f.started()).toEqual(['A', 'C']);
+  });
+
+  // Review fix: a defect while a job started (its transition to running threw) left the job holding its slots in the
+  // running set with no executor, so runJobs never settled.
+  it('throws, and does not wait for ever, on a defect while a job starts', async () => {
+    const f = fakes();
+    const g = graph([{ id: 'A', slots: { chromium: 1, memMB: 10 } }]);
+    // the job's state changes behind the scheduler's back between its admission and its start: armed by the memory
+    // check of its admission (the first memory read is the start budget)
+    let state: Job['state'] = 'pending';
+    let armed = false;
+    Object.defineProperty(g.jobs.A, 'state', { get: () => (armed ? 'done' : state), set: (s: Job['state']) => void (state = s), enumerable: true });
+    let reads = 0;
+    const p = runJobs(g, { 'render-frames': f.exec }, { slots: { chromium: 1 }, memory: () => ((armed = ++reads === 2), 64_000) });
+    const outcome = await Promise.race([
+      p.then(
+        () => 'resolved',
+        (e: Error) => `rejected: ${e.message}`,
+      ),
+      tick(2_000).then(() => 'still running after 2 s'),
+    ]);
+    expect(outcome).toBe('rejected: job A: done → running on "granted" is not an allowed transition');
+    expect(f.started()).toEqual([]);
   });
 
   it('refuses a graph it cannot run', () => {

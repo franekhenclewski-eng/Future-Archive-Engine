@@ -123,6 +123,8 @@ function world(
     memory?: number;
     cpus?: number;
     slowOpen?: boolean;
+    /** closing a browser session fails (after it is marked closed) */
+    closeFails?: boolean;
   } = {},
 ) {
   const started: string[] = [];
@@ -138,7 +140,15 @@ function world(
   const deps: Partial<RenderStageDeps> = {
     planBackends: async (spec) => ({ shots: o.backends?.(spec) ?? Object.fromEntries(spec.shots.map((s) => [s.id, { backend: 'threejs' } as ShotBackend])), fallbacks: [] }),
     openSession: async () => {
-      const s: FakeSession = { id: sessions.length, closed: false, failed: false, close: async () => void (s.closed = true) };
+      const s: FakeSession = {
+        id: sessions.length,
+        closed: false,
+        failed: false,
+        close: async () => {
+          s.closed = true;
+          if (o.closeFails) throw new Error('browser close failed');
+        },
+      };
       sessions.push(s);
       if (o.slowOpen) await new Promise<void>((r) => opening.push(r));
       return s as unknown as RuntimeSession;
@@ -404,6 +414,37 @@ describe('render stage on the job graph', () => {
     expect(j.progress.jobs).toMatchObject({ done: 2, failed: 1 });
   });
 
+  // Review fix (a finding of an automated review of the render stage before the scheduler, carried over into it): the
+  // progress log's overall frame count kept the frames of failed attempts, so it overshot the run's total (234/162
+  // here) and its ETA went negative.
+  it('counts only the frames of attempts that did not fail in the progress log, so its total and ETA hold', async () => {
+    const { ctx, log } = scratchRun({ workers: 1 });
+    const w = world({ fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error('renderer crashed') : undefined) });
+    await renderStage(ctx, w.deps);
+    expect(w.started).toEqual(['S03#1', 'S02#1', 'S03#2', 'S01#1']);
+    const lines = log.records.filter((r) => typeof r.data?.overall === 'string');
+    expect(Math.max(...lines.map((r) => Number(String(r.data!.overall).split('/')[0])))).toBe(162);
+    expect(lines.at(-1)!.data!.overall).toBe('162/162');
+    expect(lines.every((r) => (r.data!.etaSec as number) >= 0)).toBe(true);
+    // progress.json counts each attempt from 0 (the scheduler resets a job's progress when an attempt starts)
+    expect(journalOf(ctx).progress.frames).toEqual({ total: 162, reused: 0, rendered: 162, todo: 0 });
+  });
+
+  // The same review found that a browser session whose close failed after a failed attempt replaced the attempt's error
+  // and skipped the retry. On the job graph a session leaves the pool before it is closed, and a close error is reported,
+  // never thrown: the attempt keeps its own error and is retried on a new session.
+  it('keeps a failed attempt’s own error and retries it when its browser session cannot be closed', async () => {
+    const { ctx, log } = scratchRun({ workers: 1 });
+    const w = world({ closeFails: true, fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error('renderer crashed') : undefined) });
+    expect(await renderStage(ctx, w.deps)).toHaveLength(3);
+    expect(w.started).toEqual(['S03#1', 'S02#1', 'S03#2', 'S01#1']);
+    expect(w.problems).toEqual([]); // no attempt was given the session that failed
+    const j = journalOf(ctx);
+    expect(j.events.find((e) => e.job === 'render-frames:S03' && e.to === 'retry-wait')).toMatchObject({ error: 'renderer crashed' });
+    expect(j.jobs.jobs['render-frames:S03']).toMatchObject({ state: 'done', attempts: 2 });
+    expect(log.records.some((r) => r.msg.startsWith('render stage: a browser session') && r.data?.error === 'browser close failed')).toBe(true);
+  });
+
   it('tries a failing Cycles shot 2 times; a shot not started by then does not start', async () => {
     const { ctx } = scratchRun({ workers: 1 });
     const w = world({
@@ -453,6 +494,23 @@ describe('render stage on the job graph', () => {
     expect(await failureOf(run)).toBe(fatal);
     expect(w.started).toEqual(['S03#1', 'S02#1']);
     expect(journalOf(ctx).jobs.jobs['render-frames:S03']).toMatchObject({ state: 'cancelled', attempts: 1, reason: 'not retried: the run stops after render-frames:S02 failed' });
+  });
+
+  // Review fix: with one worker, a shot's retry waits for the browser slot the next shot took; when that shot failed for
+  // good, the retry still started on the freed slot.
+  it('does not retry a shot whose retry waits for the browser slot once another shot failed for good', async () => {
+    const { ctx } = scratchRun({ workers: 1 });
+    const fatal = new PermanentError('the scene contract is invalid');
+    const w = world({ hold: (shot) => shot === 'S02', fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error('renderer crashed') : undefined) });
+    const run = renderStage(ctx, w.deps);
+    await until(() => w.held.has('S02') && jobState(ctx, 'S03') === 'ready', 'the retry of S03 waiting for the slot S02 holds');
+    w.reject('S02', fatal);
+    expect(await failureOf(run)).toBe(fatal);
+    expect(w.started).toEqual(['S03#1', 'S02#1']);
+    const j = journalOf(ctx).jobs;
+    expect(j.jobs['render-frames:S03']).toMatchObject({ state: 'cancelled', attempts: 1, reason: 'not retried: the run stops after render-frames:S02 failed' });
+    expect(j.jobs['render-frames:S01']).toMatchObject({ state: 'cancelled', attempts: 0 });
+    expect(w.sessions.every((s) => s.closed)).toBe(true);
   });
 
   // Hand-off: shots already queued on the serial Blender slot still ran after a permanent failure.

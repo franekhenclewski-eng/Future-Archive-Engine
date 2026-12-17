@@ -207,6 +207,8 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
       saveState(state);
       wlog.info('shot rendered', { shot: id, frames: st.frames, seconds: Math.round(st.seconds), msPerFrame: Math.round(st.msPerFrame) });
     } catch (e) {
+      // the frames of a failed attempt are lost: the run's count (and its ETA) keeps only frames that can still be used
+      framesDone -= done;
       wlog.warn('shot render attempt failed', { shot: id, attempt: x.attempt, error: (e as Error).message.slice(0, 500) });
       await pool.discard(slot);
       throw e;
