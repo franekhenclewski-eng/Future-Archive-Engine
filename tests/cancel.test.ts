@@ -20,7 +20,7 @@ import { phaseLines } from '../src/cli/commands/status.js';
 import { dirLockHolder } from '../src/pipeline/dir-lock.js';
 import { CommandNotAllowedError, FORCE_AFTER_MS, cancelRequestFile, productionPhase, requestCancel } from '../src/pipeline/lifecycle.js';
 import { loadRecord, type HistoryEntry } from '../src/pipeline/production.js';
-import { enqueue, readQueue } from '../src/pipeline/queue.js';
+import { cancelJob, enqueue, readQueue } from '../src/pipeline/queue.js';
 import { runPipeline, type RunResult } from '../src/pipeline/runner.js';
 import type { RunContext } from '../src/pipeline/run-context.js';
 import { runShotWorkers } from '../src/pipeline/stages/render.js';
@@ -241,6 +241,35 @@ describe('cancel', () => {
     expect(now).toMatchObject({ status: 'cancelled', resumeOf: OLD_RUN, cancel: { by: 'tester', reason: 'replaced' } });
     expect(now.stages).toEqual({});
     expect(readQueue()[0]).toMatchObject({ id: job.id, status: 'cancelled', attempts: 2, runId: now.runId, cancel: { by: 'tester', reason: 'replaced' } });
+  });
+});
+
+describe('queue resume', () => {
+  // Review fix: a job whose runner died (killed, or out of memory) left its run recorded running, so the next queue run
+  // did not resume it: the new run did not name it (resumeOf), and the old one never got its resumedBy. The new run's
+  // start records the old one interrupted first, then checks the resume.
+  it('resumes the run of a job whose runner died, though production.json still records that run running', async () => {
+    const OLD_RUN = '2026-12-01T00-00-00-000Z';
+    const dead = (() => {
+      for (let pid = 4_000_000; ; pid++)
+        try {
+          process.kill(pid, 0);
+        } catch {
+          return pid;
+        }
+    })();
+    const runner = { pid: dead, host: 'another-host', token: 'a'.repeat(32), since: '2026-12-01T00:00:00.000Z' };
+    const history = [{ runId: OLD_RUN, startedAt: '2026-12-01T00:00:00.000Z', status: 'running', quality: 'draft', stages: {}, runner }];
+    fs.writeFileSync(path.join(projectDir(ID), 'production.json'), JSON.stringify({ project: ID, approvals: {}, history }));
+    const job = await enqueue(ID, 'draft');
+    fs.writeFileSync(path.join(root, 'output', 'queue.json'), JSON.stringify(readQueue().map((j) => ({ ...j, status: 'running', pid: dead, attempts: 1, runId: OLD_RUN }))));
+    // stop the new run before its first stage: only how it starts matters here
+    fake.beforeAttach = async (id) => void (await cancelJob(id, 'tester', 'stop after the start'));
+    await drainQueue(args('queue', 'run'));
+    const [before, now] = loadRecord(ID).history;
+    expect(before).toMatchObject({ runId: OLD_RUN, status: 'interrupted', resumedBy: now.runId });
+    expect(now).toMatchObject({ resumeOf: OLD_RUN, status: 'cancelled' });
+    expect(readQueue()[0]).toMatchObject({ id: job.id, status: 'cancelled', attempts: 2, runId: now.runId });
   });
 });
 

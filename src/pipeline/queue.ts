@@ -96,7 +96,7 @@ function alive(pid?: number) {
 }
 
 /** The history entry of a project's run, as production.json records it now (undefined: no such run, or no record). */
-export function recordedRun(project: string, runId: string): Pick<HistoryEntry, 'status' | 'cancel'> | undefined {
+export function recordedRun(project: string, runId: string): Pick<HistoryEntry, 'status' | 'cancel' | 'runner'> | undefined {
   try {
     return loadRecord(project).history.find((h) => h.runId === runId);
   } catch {

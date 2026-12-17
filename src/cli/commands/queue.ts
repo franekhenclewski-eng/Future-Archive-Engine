@@ -10,7 +10,8 @@ import type { ParsedArgs } from '../args.js';
  * Drain the queue: one job at a time, each run in this process under the project's run lock with the role `queue` (so
  * `fae cancel` stops the run through its cancel request and never SIGTERMs this process, which runs other jobs). A job
  * whose project another live run holds is put back without counting an attempt (project busy) and is not taken again
- * in this pass. A job whose previous attempt ended interrupted or failed is resumed (its new run names it in resumeOf).
+ * in this pass. A job whose previous attempt ended interrupted or failed, or whose runner died while it ran, is resumed
+ * (its new run names it in resumeOf).
  * Returns the jobs put back.
  */
 export async function drainQueue(args: ParsedArgs): Promise<QueueJob[]> {
@@ -18,8 +19,11 @@ export async function drainQueue(args: ParsedArgs): Promise<QueueJob[]> {
   const busy: QueueJob[] = [];
   for (let job = await claimNext({ skip: deferred }); job; job = await claimNext({ skip: deferred })) {
     console.log(`\n=== ${job.id}: ${job.project} (${job.quality}) ===`);
+    // the run of the job's last attempt is resumed when it did not finish: interrupted or failed, or still recorded running
+    // by a runner that has died (killed outright: the new run's start records it interrupted, then checks the resume)
     const prev = job.runId ? recordedRun(job.project, job.runId) : undefined;
-    const resumeOf = job.runId && prev && RESUMABLE_STATUSES.includes(prev.status) && prev.status !== 'cancelled' ? job.runId : undefined;
+    const unfinished = prev && ((RESUMABLE_STATUSES.includes(prev.status) && prev.status !== 'cancelled') || (prev.status === 'running' && !!prev.runner));
+    const resumeOf = unfinished ? job.runId : undefined;
     const id = job.id;
     const project = job.project;
     try {

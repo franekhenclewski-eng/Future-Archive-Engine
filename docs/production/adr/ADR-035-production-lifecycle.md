@@ -121,8 +121,9 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   runner was killed, or its signal handler could write the end only to the run's journal), makes the job `cancelled`;
   anything else `queued`. `queue run` runs each job with the lock role `queue`; a job whose project another live run
   holds is put back without counting the attempt and is not taken again in the same pass; a job whose last attempt ended
-  `interrupted` or `failed` is resumed (`resumeOf`); a job refused for a reason another attempt cannot change (a retired
-  production, a run that cannot be resumed) fails without another attempt.
+  `interrupted` or `failed`, or whose runner died while it ran (its run still recorded `running`, which the new run's
+  start records `interrupted` first), is resumed (`resumeOf`); a job refused for a reason another attempt cannot change
+  (a retired production, a run that cannot be resumed) fails without another attempt.
 
 ## Reasons
 
