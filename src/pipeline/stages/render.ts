@@ -1,74 +1,126 @@
 /**
- * The render stage: which shots are up to date (cached and verified), which need rendering, and the workers that
- * render them (longest first; failed attempts retried with a fresh browser session).
+ * The render stage: which shots are up to date (cached and verified), and the job graph that renders the others
+ * (jobs.ts: one job per shot, longest first), run by the scheduler (scheduler.ts) on the run's browser sessions (one
+ * per chromium slot, reused across shots, a fresh one after a failed attempt) and the one Blender slot. What the jobs
+ * do is recorded as evidence in output/<id>/runs/<runId>/ (jobs.json, events.jsonl, progress.json).
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { outDir } from '../../core/paths.js';
 import { RuntimeSession } from '../../engines/render/host/index.js';
-import { WORKER_MEMORY_MB } from '../../engines/render/index.js';
+import { WORKER_MEMORY_MB, type QualityName, type QualityProfile } from '../../engines/render/index.js';
 import type { Logger } from '../../core/logger.js';
-import { planBackends } from '../backends.js';
+import type { ProductionSpec } from '../../core/schema.js';
+import { planBackends, type BackendPlan } from '../backends.js';
 import { prepareIdentityModels, shotModels } from '../identity-models.js';
 import { ensureGeneratedBodies } from '../generated-bodies.js';
 import { PermanentError, availableMemoryMB, planWorkers, verifyShotFile, visualShotKey } from '../cache.js';
 import { saveState, shotFile, type ShotState } from '../state.js';
-import { assertFrameOptionsAvailable, renderOneShot, serialSlot } from '../shot-render.js';
-import { needs, type RenderStats, type RunContext } from '../run-context.js';
+import { assertFrameOptionsAvailable, renderOneShot, type SerialSlot } from '../shot-render.js';
+import { NO_FRAME_INSPECTION, needs, type RenderStats, type RunContext } from '../run-context.js';
 import type { HistoryEntry } from '../production.js';
+import { PROGRESS_INTERVAL_MS, appendEvent, writeProgress, writeRunFile, type JournalRun } from '../journal.js';
+import { RENDER_RETRY, cachedCandidates, isTerminalJobState, jobCounts, planJobs, runShots, type Job, type JobGraph } from '../jobs.js';
+import { SessionPool, runJobs, type ExecutorContext, type FailurePolicy, type GraphResult, type SchedulerEvent } from '../scheduler.js';
 
-/** How a shot is tried at most before the run gives it up (each failed attempt reopens the browser session). */
-export const SHOT_ATTEMPTS = 3;
+/** How often a Three.js shot is tried at most before the run gives it up (each failed attempt reopens the browser session). */
+export const SHOT_ATTEMPTS = RENDER_RETRY.threejs.attempts;
+
+/** What the render stage leaves to the outside world; tests replace them with fakes (no browser, no Blender, no ffprobe). */
+export interface RenderStageDeps {
+  planBackends: (spec: ProductionSpec, quality: QualityName, log: Logger) => Promise<BackendPlan>;
+  openSession: (quality: QualityProfile, log: Logger) => Promise<RuntimeSession>;
+  renderShot: typeof renderOneShot;
+  verifyShot: typeof verifyShotFile;
+  /** memory this process may still use (MB) */
+  memory: () => number;
+  cpus: () => number;
+}
+
+const DEFAULT_DEPS: RenderStageDeps = {
+  planBackends: (spec, quality, log) => planBackends(spec, quality, log),
+  openSession: (quality, log) => RuntimeSession.open(quality, log),
+  renderShot: renderOneShot,
+  verifyShot: verifyShotFile,
+  memory: availableMemoryMB,
+  cpus: () => os.cpus().length,
+};
+
+/** The render stage's failure policy: the jobs in flight finish, no new shot starts, nothing is retried (ADR-036). */
+const FAILURE_POLICY: FailurePolicy = 'drain';
+
+/** The scheduler grants a Cycles job the Blender slot before it starts, so inside the job the Blender work runs at once. */
+const HELD_BLENDER_SLOT: SerialSlot = (run) => run();
+
+/** The run asked to be cancelled (`fae cancel` writes runs/<runId>/cancel.request): an abort ends jobs cancelled, not interrupted. */
+export function cancelRequested(run: JournalRun): boolean {
+  return fs.existsSync(path.join(run.journal.dir, 'cancel.request'));
+}
 
 export interface ShotWorkerOptions {
   /** once aborted, no worker starts another shot */
   signal?: AbortSignal;
-  /** called when worker `w` has no more shot to render (closes its browser session) */
+  /** called for every worker once no worker renders any more (closes its browser session) */
   onWorkerEnd?: (w: number) => Promise<void> | void;
 }
 
 /**
- * Render `ids` (in that order) on `workers` workers: each takes the next shot when it is free. After a shot fails, or
- * the signal aborts, no worker takes another shot; every render in flight still settles (none is left running behind
- * the stage's back), and only then does this fail: with the shot's own error when one shot failed, with an
- * AggregateError naming every failed shot when several did, or with the abort reason.
+ * Render `ids` (in that order) on `workers` workers, through the scheduler: each takes the next shot when it is free;
+ * `renderOne` retries on its own (each job is tried once). After a shot fails, or the signal aborts, no worker takes
+ * another shot; every render in flight still settles, and only then does this fail: with the shot's own error when one
+ * shot failed, with an AggregateError naming every failed shot when several did, or with the abort reason. The render
+ * stage itself plans and runs its jobs directly (renderStage); this keeps the simpler contract for a list of shots.
  */
 export async function runShotWorkers(ids: readonly string[], workers: number, renderOne: (id: string, w: number) => Promise<void>, opts: ShotWorkerOptions = {}): Promise<void> {
-  const queue = [...ids];
-  const errors: Error[] = [];
-  const stopped = () => errors.length > 0 || opts.signal?.aborted === true;
-  const worker = async (w: number) => {
+  const n = Math.max(1, workers);
+  const graph: JobGraph = { runId: 'shot-workers', jobs: {}, order: [] };
+  for (const id of ids) {
+    if (graph.jobs[id]) throw new Error(`runShotWorkers: shot ${id} is listed twice`);
+    graph.jobs[id] = { id, kind: 'render-frames', shot: id, deps: [], slots: { chromium: 1 }, retry: { attempts: 1, backoffMs: 0 }, state: 'pending', attempts: 0 };
+    graph.order.push(id);
+  }
+  const r = await runJobs(graph, { 'render-frames': (job, x) => renderOne(job.shot!, x.grant.chromium!) }, { slots: { chromium: n }, signal: opts.signal, failurePolicy: 'drain' });
+  const errors = r.failures.map((f) => f.error);
+  for (let w = 0; w < n; w++) {
     try {
-      while (queue.length && !stopped()) {
-        const id = queue.shift()!;
-        try {
-          await renderOne(id, w);
-        } catch (e) {
-          errors.push(e as Error);
-        }
-      }
-    } finally {
-      try {
-        await opts.onWorkerEnd?.(w);
-      } catch (e) {
-        errors.push(e as Error);
-      }
+      await opts.onWorkerEnd?.(w);
+    } catch (e) {
+      errors.push(e as Error);
     }
-  };
-  await Promise.all(Array.from({ length: Math.max(1, workers) }, (_, w) => worker(w)));
+  }
   if (errors.length === 1) throw errors[0];
   if (errors.length > 1) throw new AggregateError(errors, `${errors.length} shots failed: ${errors.map((e) => e.message).join(' | ')}`);
-  if (opts.signal?.aborted) throw opts.signal.reason instanceof Error ? opts.signal.reason : new Error('the render was aborted');
+  if (r.aborted) throw r.abortReason instanceof Error ? r.abortReason : new Error('the render was aborted');
 }
 
-/** Render every shot of the run that is not up to date. Returns the shot files of the run (by shot id order). */
-export async function renderStage(ctx: RunContext): Promise<string[]> {
+/** The error a failed render job fails the stage with: a PermanentError as it was thrown, else the shot and its attempts. */
+function shotError(job: Job, error: Error, attempts: number): Error {
+  if (error instanceof PermanentError) return error;
+  return new Error(`shot ${job.shot} failed after ${attempts} attempts: ${error.message}`);
+}
+
+/** The stage's outcome: one failure as itself, several as an AggregateError, else the abort reason; undefined when done. */
+export function renderStageError(r: GraphResult): Error | undefined {
+  const errors = r.failures.map((f) => shotError(r.graph.jobs[f.job], f.error, f.attempts));
+  if (errors.length === 1) return errors[0];
+  if (errors.length > 1) return new AggregateError(errors, `${errors.length} shots failed: ${errors.map((e) => e.message).join(' | ')}`);
+  if (r.aborted) return r.abortReason instanceof Error ? r.abortReason : new Error('the render was aborted');
+  if (r.status !== 'done') return new Error(`the render ended ${r.status}`);
+  return undefined;
+}
+
+/**
+ * Render every shot of the run that is not up to date. Returns the shot files of the run (by shot id order).
+ * `overrides` replace what the stage uses of the outside world (tests).
+ */
+export async function renderStage(ctx: RunContext, overrides: Partial<RenderStageDeps> = {}): Promise<string[]> {
+  const deps: RenderStageDeps = { ...DEFAULT_DEPS, ...overrides };
   assertFrameOptionsAvailable(ctx.opts);
   const { spec, opts, log, dirs, timeline, quality, state } = ctx;
   const runtimeHash = needs(ctx.runtimeHash, 'the runtime hash');
   const renderStats = ctx.renderStats;
-  const backends = await planBackends(spec, opts.quality, log);
+  const backends = await deps.planBackends(spec, opts.quality, log);
   ctx.backends = backends;
   // generated bodies (cast[].body) before any Blender build needs them; a body the gates refused stops the run
   if (spec.cast.some((m) => m.body)) await ensureGeneratedBodies(spec, log);
@@ -82,88 +134,241 @@ export async function renderStage(ctx: RunContext): Promise<string[]> {
     // the asset name carries the identity and builder hashes: a rebuilt model is a legitimate re-render
     return visualShotKey(spec, id, runtimeHash, opts.quality, b.backend === 'cycles' ? b.salt : m ? { models: m } : undefined);
   };
-  // Blender uses every core: at most one Cycles render at a time, whatever the Three.js worker count
-  const blender = serialSlot();
   const qShots = (state.shots[opts.quality] ??= {});
-  const files: string[] = [];
-  const pending: string[] = [];
-  const cachedIds: string[] = [];
-  for (const s of spec.shots) {
-    if (opts.only && !opts.only.includes(s.id)) continue;
-    const key = keyOf(s.id);
-    const file = shotFile(dirs.shots, opts.quality, s.id);
-    files.push(file);
-    const forced = opts.force === true || (Array.isArray(opts.force) && opts.force.includes(s.id));
-    const st = qShots[s.id];
-    if (st?.key === key && !forced) {
-      const frames = timeline.shots.find((t) => t.id === s.id)!.renderFrames;
-      const problem = await verifyShotFile(file, { frames, width: quality.width, height: quality.height, sha256: st.sha256 });
-      if (!problem) {
-        log.info('shot up to date (cached, verified)', { shot: s.id });
-        cachedIds.push(s.id);
-        continue;
-      }
-      log.warn('cached shot is unusable — re-rendering', { shot: s.id, problem });
-    }
-    pending.push(s.id);
+  const shots = runShots({ spec, timeline, backends }, opts);
+  const files = shots.map((id) => shotFile(dirs.shots, opts.quality, id));
+  const keys = Object.fromEntries(shots.map((id) => [id, keyOf(id)]));
+  const source = { spec, timeline, backends, opts, keys, shotStates: qShots };
+  // a shot recorded with its current key is reused only when its file still verifies (exists, decodes, frames, size, sha256)
+  const verified: Record<string, string | null> = {};
+  for (const id of cachedCandidates(source)) {
+    const frames = timeline.shots.find((t) => t.id === id)!.renderFrames;
+    const problem = await deps.verifyShot(shotFile(dirs.shots, opts.quality, id), { frames, width: quality.width, height: quality.height, sha256: qShots[id]!.sha256 });
+    verified[id] = problem;
+    if (problem) log.warn('cached shot is unusable — re-rendering', { shot: id, problem });
+    else log.info('shot up to date (cached, verified)', { shot: id });
   }
-  const plan = planWorkers({ requested: opts.workers, cpus: os.cpus().length, availableMB: availableMemoryMB(), perWorkerMB: WORKER_MEMORY_MB[opts.quality], pending: pending.length });
+  // no kept-frame inspection yet (frame persistence, ADR-037, wires it here): no shot has kept frames, each one renders whole
+  const graph = planJobs({ runId: ctx.runId, ...source, verified, inspect: NO_FRAME_INSPECTION, size: { width: quality.width, height: quality.height } });
+  const jobOf = new Map(graph.order.map((id) => [graph.jobs[id].shot!, graph.jobs[id]]));
+  const pending = graph.order.filter((id) => graph.jobs[id].state !== 'done').map((id) => graph.jobs[id].shot!);
+  const plan = planWorkers({ requested: opts.workers, cpus: deps.cpus(), availableMB: deps.memory(), perWorkerMB: WORKER_MEMORY_MB[opts.quality], pending: pending.length });
   const workers = plan.workers;
   if (plan.limitedBy === 'memory') log.warn('render workers limited by available memory', { ...plan, perWorkerMB: WORKER_MEMORY_MB[opts.quality] });
-  renderStats.cached = cachedIds;
+  renderStats.cached = shots.filter((id) => jobOf.get(id)?.cached);
   renderStats.workers = workers;
   renderStats.limitedBy = plan.limitedBy;
-  // longest shots first for better load balancing
-  pending.sort((a, b) => timeline.shots.find((s) => s.id === b)!.renderFrames - timeline.shots.find((s) => s.id === a)!.renderFrames);
-  const totalFrames = pending.reduce((n, id) => n + timeline.shots.find((s) => s.id === id)!.renderFrames, 0);
+  const frameCount = (id: string) => timeline.shots.find((s) => s.id === id)!.renderFrames;
+  const totalFrames = pending.reduce((n, id) => n + frameCount(id), 0);
   log.info('rendering shots', { pending, workers, quality: opts.quality, totalFrames });
+
   const t0 = Date.now();
   let framesDone = 0;
-  const sessions: Array<RuntimeSession | null> = [];
   const logs: Logger[] = [];
-  const renderOne = async (id: string, w: number) => {
-    const wlog = (logs[w] ??= log.child(`render${w}`));
-    let attempt = 0;
-    for (;;) {
-      attempt++;
-      const errorsBefore = wlog.errors;
-      try {
-        const session = (sessions[w] ??= await RuntimeSession.open(quality, wlog));
-        const onFrame = (f: number, total: number) => {
-          framesDone++;
-          if (f % 30 === 29 || f === total - 1) {
-            const el = (Date.now() - t0) / 1000;
-            const eta = (el / framesDone) * (totalFrames - framesDone);
-            wlog.info(`${id} ${f + 1}/${total}`, { overall: `${framesDone}/${totalFrames}`, etaSec: Math.round(eta) });
-          }
-        };
-        const st = await renderOneShot(ctx, id, session, backends.shots[id], onFrame, { key: keyOf(id), models: modelsOf(id), log: wlog, blender, errorsBefore });
-        qShots[id] = st;
-        renderStats.rendered.push(id);
-        renderStats.framesRendered += st.frames;
-        saveState(state);
-        wlog.info('shot rendered', { shot: id, frames: st.frames, seconds: Math.round(st.seconds), msPerFrame: Math.round(st.msPerFrame) });
-        return;
-      } catch (e) {
-        wlog.warn('shot render attempt failed', { shot: id, attempt, error: (e as Error).message.slice(0, 500) });
-        await sessions[w]?.close();
-        sessions[w] = null;
-        // a permanent error (an option this pipeline refuses) fails the same way every time: not retried
-        if (e instanceof PermanentError) throw e;
-        if (attempt >= SHOT_ATTEMPTS) throw new Error(`shot ${id} failed after ${attempt} attempts: ${(e as Error).message}`);
-      }
+  const workerLog = (slot: number) => (logs[slot] ??= log.child(`render${slot}`));
+  const pool = new SessionPool((slot) => deps.openSession(quality, workerLog(slot)));
+  const run: JournalRun = { projectId: ctx.projectId, runId: ctx.runId, journal: ctx.journal };
+  const slots = { chromium: workers, blender: 1, ffmpeg: 1 };
+  const journal = renderJournal(ctx, run, graph, { t0, slots, pool });
+
+  const renderFrames = async (job: Readonly<Job>, x: ExecutorContext) => {
+    const id = job.shot!;
+    const slot = x.grant.chromium!;
+    const wlog = workerLog(slot);
+    const errorsBefore = wlog.errors;
+    // an abort (the run's, or the policy's) reaches the browser: closing it ends the render at its next frame
+    const dropSession = () => void pool.discard(slot);
+    x.signal.addEventListener('abort', dropSession, { once: true });
+    let done = 0;
+    try {
+      const session = await pool.get(slot);
+      // aborted while the browser opened: no render starts on a session that is being closed
+      if (x.signal.aborted) throw x.signal.reason instanceof Error ? x.signal.reason : new Error('the render was aborted');
+      const onFrame = (f: number, total: number) => {
+        framesDone++;
+        x.progress(++done, total);
+        if (f % 30 === 29 || f === total - 1) {
+          const el = (Date.now() - t0) / 1000;
+          const eta = (el / framesDone) * (totalFrames - framesDone);
+          wlog.info(`${id} ${f + 1}/${total}`, { overall: `${framesDone}/${totalFrames}`, etaSec: Math.round(eta) });
+        }
+      };
+      // the job's signal, not the run's: the render stops for the run's abort and for the policy's alike
+      const st = await deps.renderShot({ ...ctx, signal: x.signal }, id, session, backends.shots[id], onFrame, {
+        key: job.key!,
+        models: modelsOf(id),
+        log: wlog,
+        blender: HELD_BLENDER_SLOT,
+        errorsBefore,
+      });
+      qShots[id] = st;
+      renderStats.rendered.push(id);
+      renderStats.framesRendered += st.frames;
+      saveState(state);
+      wlog.info('shot rendered', { shot: id, frames: st.frames, seconds: Math.round(st.seconds), msPerFrame: Math.round(st.msPerFrame) });
+    } catch (e) {
+      wlog.warn('shot render attempt failed', { shot: id, attempt: x.attempt, error: (e as Error).message.slice(0, 500) });
+      await pool.discard(slot);
+      throw e;
+    } finally {
+      x.signal.removeEventListener('abort', dropSession);
     }
   };
-  await runShotWorkers(pending, workers, renderOne, {
-    signal: ctx.signal,
-    onWorkerEnd: async (w) => {
-      await sessions[w]?.close();
-      sessions[w] = null;
-    },
-  });
+
+  let result: GraphResult;
+  try {
+    journal.planned();
+    result = await runJobs(
+      graph,
+      { 'render-frames': renderFrames },
+      { slots, memory: deps.memory, signal: ctx.signal, isCancel: () => cancelRequested(run), failurePolicy: FAILURE_POLICY, onEvent: journal.onEvent },
+    );
+  } finally {
+    await pool.closeAll();
+  }
+  for (const e of [...pool.closeErrors, ...result.listenerErrors]) log.warn('render stage: a browser session or the run journal reported an error', { error: e.message.slice(0, 300) });
+  journal.settled();
   renderStats.seconds = (Date.now() - t0) / 1000;
+  const failure = renderStageError(result);
+  if (failure) throw failure;
   ctx.shotFiles = files;
   return files;
+}
+
+/**
+ * What the render stage records while its jobs run (evidence for a person and for `fae status`, never authority):
+ * runs/<runId>/jobs.json (the graph, rewritten at every transition), events.jsonl (one line per transition) and
+ * progress.json (at every transition, and at most every 2 s while frames come in). A write that fails is logged once and
+ * the render goes on. Also closes a browser session once no job will need its slot again (as a worker without shots did).
+ */
+function renderJournal(ctx: RunContext, run: JournalRun, graph: JobGraph, o: { t0: number; slots: Record<string, number>; pool: SessionPool<RuntimeSession> }) {
+  const log = ctx.log;
+  let warned = false;
+  const attemptStart = new Map<string, number>();
+  const safe = (what: string, write: () => void) => {
+    try {
+      write();
+    } catch (e) {
+      if (warned) return;
+      warned = true;
+      log.warn('could not write the run journal (it is evidence only; the render goes on)', { file: what, error: (e as Error).message.slice(0, 300) });
+    }
+  };
+  const writeJobs = () =>
+    safe('jobs.json', () =>
+      writeRunFile(run, 'jobs.json', { schema: 'fae.jobs/1', runId: graph.runId, stage: 'render', failurePolicy: FAILURE_POLICY, slots: o.slots, order: graph.order, jobs: graph.jobs }),
+    );
+  const progress = (force: boolean) =>
+    safe('progress.json', () => {
+      if (!force && Date.now() - run.journal.lastProgressAt < PROGRESS_INTERVAL_MS) return;
+      // another writer's fields (the run's heartbeat) are kept; the render stage's own are replaced
+      const { at: _at, ...kept } = readJson(path.join(run.journal.dir, 'progress.json'));
+      writeProgress(run, { ...kept, ...renderProgress(ctx, graph, o.t0, attemptStart) }, { force: true });
+    });
+  const needsChromiumLater = () =>
+    graph.order.some((id) => {
+      const j = graph.jobs[id];
+      return j.slots.chromium !== undefined && (j.state === 'pending' || j.state === 'ready' || j.state === 'retry-wait');
+    });
+  return {
+    planned() {
+      writeJobs();
+      for (const id of graph.order) if (graph.jobs[id].cached) safe('events.jsonl', () => appendEvent(run, { type: 'job', job: id, from: 'pending', to: 'done', event: 'cached' }));
+      progress(true);
+    },
+    onEvent(e: SchedulerEvent) {
+      if (e.type === 'progress') return progress(false);
+      if (e.type === 'memory') {
+        const data = { job: e.job.id, needMB: e.needMB, availableMB: e.availableMB, reserveMB: e.reserveMB };
+        if (e.admitted) log.warn('a render job starts with less memory than it needs (nothing else is running)', data);
+        else log.info('a render job waits for memory', data);
+        safe('events.jsonl', () => appendEvent(run, { type: 'memory', admitted: e.admitted, ...data }));
+        return;
+      }
+      const j = e.job;
+      if (e.to === 'running') attemptStart.set(j.id, Date.now());
+      const failedAttempt = e.to === 'retry-wait' || e.to === 'failed' || ((e.to === 'cancelled' || e.to === 'interrupted') && e.from === 'running');
+      safe('events.jsonl', () =>
+        appendEvent(run, {
+          type: 'job',
+          job: j.id,
+          from: e.from,
+          to: e.to,
+          event: e.event,
+          attempt: j.attempts,
+          ...(e.grant?.chromium !== undefined ? { slot: e.grant.chromium } : {}),
+          ...(failedAttempt && j.error ? { error: j.error.message.slice(0, 500) } : {}),
+          ...(isTerminalJobState(e.to) && j.reason ? { reason: j.reason } : {}),
+        }),
+      );
+      writeJobs();
+      progress(true);
+      // a slot no job will use again gives its browser back now, not at the end of the stage
+      if (e.from === 'running' && e.grant?.chromium !== undefined && !needsChromiumLater()) void o.pool.discard(e.grant.chromium);
+    },
+    settled() {
+      writeJobs();
+      progress(true);
+    },
+  };
+}
+
+function readJson(file: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown;
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The render stage's part of progress.json (ADR-036): jobs, frames, shots and an ETA measured in this run. */
+export function renderProgress(
+  ctx: Pick<RunContext, 'runId' | 'entry'>,
+  graph: JobGraph,
+  t0: number,
+  attemptStart: ReadonlyMap<string, number> = new Map(),
+  now = Date.now(),
+): Record<string, unknown> {
+  const counts = jobCounts(graph);
+  const renders = graph.order.map((id) => graph.jobs[id]).filter((j) => j.kind === 'render-frames');
+  const live = renders.filter((j) => !j.cached);
+  const sum = (f: (j: Job) => number) => live.reduce((n, j) => n + f(j), 0);
+  const total = sum((j) => j.progress?.total ?? 0);
+  const reused = sum((j) => j.progress?.reused ?? 0);
+  const rendered = sum((j) => (j.state === 'done' ? (j.progress?.total ?? 0) - (j.progress?.reused ?? 0) : (j.progress?.done ?? 0)));
+  const todo = Math.max(0, total - reused - rendered);
+  const seconds = (now - t0) / 1000;
+  const shots = Object.fromEntries(
+    renders.map((j) => {
+      if (j.cached) return [j.shot!, { state: j.state, cached: true }];
+      const done = j.progress?.done ?? 0;
+      const started = attemptStart.get(j.id);
+      const msPerFrame = j.state === 'running' && started !== undefined && done > 0 ? Math.round((now - started) / done) : undefined;
+      return [j.shot!, { state: j.state, done, total: j.progress?.total ?? 0, reused: j.progress?.reused ?? 0, attempts: j.attempts, ...(msPerFrame !== undefined ? { msPerFrame } : {}) }];
+    }),
+  );
+  return {
+    runId: ctx.runId,
+    pid: process.pid,
+    ...(ctx.entry.runner?.host ? { host: ctx.entry.runner.host } : {}),
+    heartbeatAt: new Date(now).toISOString(),
+    stage: 'render',
+    jobs: {
+      total: counts.total,
+      done: counts.done,
+      running: counts.running,
+      failed: counts.failed,
+      cached: counts.cached,
+      waiting: counts.pending + counts.ready + counts.retryWait,
+      cancelled: counts.cancelled,
+      interrupted: counts.interrupted,
+    },
+    frames: { total, reused, rendered, todo },
+    shots,
+    etaSec: rendered > 0 ? Math.round((seconds / rendered) * todo) : null,
+    etaBasis: rendered > 0 ? `measured this run (${rendered} frames)` : 'no frame rendered yet in this run',
+  };
 }
 
 /** output/<id>/timing.json: where the time of the last run went (stages, shots, cache). Also kept in the history. */
