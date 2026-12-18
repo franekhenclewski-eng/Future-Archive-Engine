@@ -1296,6 +1296,34 @@ describe('npm run verify: the secret scan of the tree (F12)', () => {
       expect(clean.left).toEqual([]);
     });
   });
+
+  it('F12: a copy of the tree removed while the step runs (by another run) is never reported as clean', () => {
+    f12InScratch((f12) => {
+      // while gitleaks scans: gitleaks dir reports "no leaks found" for a path that is gone
+      const scan = f12({ hook: 'rm -rf "$1"' });
+      expect(scan.status).toBe('blocked');
+      expect(scan.reason).toMatch(/the copy of the tree lost \d+ of its \d+ file\(s\) while the step ran \(another run removed it\?\)/);
+      // while the files are copied: copyListedFiles makes the directory again for the files after the removal
+      const midCopy = [
+        `import fs from 'node:fs';`,
+        `const copy = fs.copyFileSync;`,
+        `let once = false;`,
+        `fs.copyFileSync = (src, dest, ...rest) => {`,
+        `  copy(src, dest, ...rest);`,
+        `  const m = /^(.*[\\\\/]tree-[^\\\\/]+)[\\\\/]/.exec(String(dest));`,
+        `  if (m && !once) {`,
+        `    once = true;`,
+        `    fs.rmSync(m[1], { recursive: true, force: true });`,
+        `  }`,
+        `};`,
+      ].join('\n');
+      const copied = f12({ preload: midCopy });
+      expect(copied.status).toBe('blocked');
+      expect(copied.reason).toMatch(/the copy of the tree lost 1 of its \d+ file\(s\) while the step ran/);
+      // a leak found in what was left is a fail all the same
+      expect(f12({ hook: 'rm -rf "$1"', leak: true }).status).toBe('fail');
+    });
+  });
 });
 
 describe('npm run verify: the script in a scratch repository (--preflight)', () => {

@@ -18,4 +18,5 @@ export declare function scratchDir(parent: string, prefix: string, staleMs?: num
 export declare function removeScratch(dir?: string): void;
 export declare function cleanUpOnExit(): void;
 export declare function copyListedFiles(root: string, dest: string, files: string[], deleted?: string[]): { copied: string[]; unreadable: string[] };
+export declare function missingFiles(dir: string, files: string[]): string[];
 export declare function fingerprints(root: string, paths: string[], maxBytes?: number): Record<string, string>;

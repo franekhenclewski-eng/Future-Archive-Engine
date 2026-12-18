@@ -11,8 +11,8 @@
  * such a process can hold the command's output open: a second after the SIGKILL it stops reading and returns.
  *
  * It also holds the file work of two steps: the scratch copy of the tree that F12 scans (`scratchDir`,
- * `copyListedFiles`), removed however verify ends short of SIGKILL (`cleanUpOnExit`), and the content fingerprints of
- * the end guard (`fingerprints`).
+ * `copyListedFiles`, `missingFiles`), removed however verify ends short of SIGKILL (`cleanUpOnExit`), and the content
+ * fingerprints of the end guard (`fingerprints`).
  */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -240,6 +240,23 @@ export function copyListedFiles(root, dest, files, deleted = []) {
     }
   }
   return { copied, unreadable };
+}
+
+/**
+ * The paths of `files` that are not a regular file in `dir` (now): the files of F12's copy that are gone after its
+ * scan, so the scan may not have seen them (another run removed the copy meanwhile).
+ * @param {string} dir
+ * @param {string[]} files relative to `dir`: what copyListedFiles copied there
+ * @returns {string[]}
+ */
+export function missingFiles(dir, files) {
+  return files.filter((f) => {
+    try {
+      return !fs.lstatSync(path.join(dir, f)).isFile();
+    } catch {
+      return true;
+    }
+  });
 }
 
 /**

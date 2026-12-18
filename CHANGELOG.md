@@ -522,6 +522,16 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   (`scripts/verify.mjs`). Test "F12: a copy of the tree that cannot be removed after the scan never replaces its result:
   a leak is a fail, no leak is not a pass" in `tests/verify.test.ts`, which runs F12 in a scratch repository with a
   stand-in gitleaks (failed on the old code: F12 was blocked).
+- `npm run verify` F12: a copy of the tree that another run removes while the step runs is no longer reported as
+  clean. `gitleaks dir` reports "no leaks found" for a path that is gone, and `copyListedFiles` makes the directory
+  again for the files after a removal, so a copy removed during the copy or the scan passed with files that were never
+  scanned (another verify run's `scratchDir` takes a live copy for one left behind when its pid names no process there:
+  another PID namespace or machine sharing the checkout, or the hour rule after a step of the clock). After the scan F12
+  now checks that every file it copied is still there (nothing else puts files in the copy, so one still there was there
+  all along) and records a gap for the files that are gone: a leak is still a fail, otherwise the step is `blocked`
+  (`missingFiles` in `scripts/lib/verify-run.mjs`, `scripts/verify.mjs`). Test "F12: a copy of the tree removed while
+  the step runs (by another run) is never reported as clean" in `tests/verify.test.ts`, which removes the copy during
+  the scan and during the copy (failed on the old code: F12 passed).
 
 ### Internal review of the pull request 7 changes
 

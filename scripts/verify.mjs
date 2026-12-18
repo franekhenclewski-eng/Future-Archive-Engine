@@ -494,10 +494,16 @@ const STEP_IMPL = {
       const deleted = await gitRaw(...V.GIT_DELETED_FILES_ARGS);
       if (listed === null || deleted === null) gaps.push('git ls-files failed, so the files of the tree could not be listed and the tree was not scanned');
       else {
-        ({ unreadable } = R.copyListedFiles(ROOT, tmp, V.nulFields(listed), V.nulFields(deleted)));
+        let copied;
+        ({ copied, unreadable } = R.copyListedFiles(ROOT, tmp, V.nulFields(listed), V.nulFields(deleted)));
         fs.copyFileSync(path.join(ROOT, '.gitleaks.toml'), path.join(tmp, '.gitleaks.toml'));
         tree = await run(bin.path, ['dir', '--config', path.join(tmp, '.gitleaks.toml'), '--redact', '--no-banner', tmp], { timeoutMin: 10 });
         gaps.push(V.unfinished(tree, 'gitleaks dir (tree)', 10));
+        // another run may remove the copy while this one copies or scans (its R.scratchDir took the copy for one left
+        // behind): gitleaks dir finds no leak in a path that is gone, and copyListedFiles makes the directory again for
+        // the files after the removal. Nothing else puts files in the copy, so one still there was there all along
+        const lost = R.missingFiles(tmp, copied).length;
+        if (lost) gaps.push(`the copy of the tree lost ${lost} of its ${copied.length} file(s) while the step ran (another run removed it?)`);
       }
     } catch (e) {
       gaps.push(`the tree was not scanned: its copy could not be made under output/verify (${e?.code ?? e?.message ?? e})`);
