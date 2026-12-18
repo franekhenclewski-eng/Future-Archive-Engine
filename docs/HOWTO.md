@@ -155,7 +155,8 @@ validator warns that the id and the title disagree. This is your decision, not t
   and `workingTitle`).
 - **Rename everything:** `npm run fae -- retitle <id> --title "New Title" --rename` also renames the id, moves
   `projects/<id>` and `output/<id>` and updates `production.json`. It refuses to overwrite an existing project.
-  Commit the move with git.
+  Commit the move with git. With `FAE_PROJECTS_DIR` set, the copy moves in that scratch tree instead, the command
+  names it, and nothing in the repository's `projects/` needs committing.
 
 Either way the spec changes, so the script must be approved again by you.
 
