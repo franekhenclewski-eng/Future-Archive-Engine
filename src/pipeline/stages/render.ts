@@ -24,7 +24,7 @@ import { ensureGeneratedBodies } from '../generated-bodies.js';
 import { PermanentError, availableMemoryMB, planWorkers, verifyShotFile, visualShotKey } from '../cache.js';
 import { saveState, shotFile, type ShotState } from '../state.js';
 import { assertFrameOptionsAvailable, frameModeOf, framePolicy, renderOneShot, type SerialSlot } from '../shot-render.js';
-import { diskCheck, freeBytes, keptFrameInspector, renderJobDiskBytes, treeRssMB, type KeptFrameSet } from '../resources.js';
+import { diskCheck, freeBytes, keptFrameInspector, renderJobDiskBytes, shortFact, treeRssMB, type KeptFrameSet } from '../resources.js';
 import { loadBenchmarks, type RenderBenchmarks } from '../estimate.js';
 import { loadRenderConfig } from '../../core/config.js';
 import { needs, type FrameInspectionSummary, type InspectFrames, type RenderStats, type RunContext } from '../run-context.js';
@@ -91,7 +91,7 @@ export function plannedFrames(set: KeptFrameSet | null, summary: FrameInspection
   if (!set?.inspection.manifest || set.inspection.released) return null;
   const kept = set.inspection.recorded;
   if (!summary) return { kept, reusable: 0, discard: 0, reason: 'not used by this run' };
-  if (summary.stale) return { kept, reusable: 0, discard: kept, reason: `stale: ${set.stale.map((d) => `${d.fact} ${d.was.slice(0, 16)} → ${d.now.slice(0, 16)}`).join('; ')}` };
+  if (summary.stale) return { kept, reusable: 0, discard: kept, reason: `stale: ${set.stale.map((d) => `${d.fact} ${shortFact(d.was)} → ${shortFact(d.now)}`).join('; ')}` };
   const discard = Math.max(0, kept - summary.reusable);
   return {
     kept,

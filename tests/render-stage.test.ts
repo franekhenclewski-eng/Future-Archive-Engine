@@ -4,6 +4,7 @@
  * `renderStage`'s overrides, on a scratch copy of a testbed (FAE_PROJECTS_DIR + FAE_OUTPUT_DIR). What a real render
  * produces is checked by tests/render-stage-parity.test.ts (Chromium-gated).
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,7 +22,11 @@ import { BLENDER_MEMORY_MB, type Job, type JobGraph } from '../src/pipeline/jobs
 import { loadSpec, type HistoryEntry } from '../src/pipeline/production.js';
 import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
 import { loadState, shotFile } from '../src/pipeline/state.js';
-import { renderProgress, renderStage, type RenderStageDeps } from '../src/pipeline/stages/render.js';
+import { plannedFrames, renderProgress, renderStage, type PlannedFrames, type RenderStageDeps } from '../src/pipeline/stages/render.js';
+import { DiskAdmissionError } from '../src/pipeline/scheduler.js';
+import type { KeptFrameSet } from '../src/pipeline/resources.js';
+import { loadRenderConfig } from '../src/core/config.js';
+import { closeFrames, frameName, prepareFrames, recordFrame } from '../src/lib/media/frames.js';
 
 const ID = 'testbed-temporal-reference';
 const RUNTIME = 'runtime-under-test';
@@ -695,5 +700,104 @@ describe('renderProgress', () => {
     expect(p.etaSec).toBeNull();
     expect(p.etaBasis).toBe('no frame rendered yet in this run');
     expect(p).not.toHaveProperty('host');
+  });
+});
+
+describe('render stage: disk admission, kept frames and memory (ADR-043)', () => {
+  /** A kept Three.js frame set of `shot` at draft (frames.json and its frames) whose recorded `facts` are given. */
+  function keptSet(ctx: RunContext, shot: string, facts: Record<string, string>, frames: number) {
+    const dir = path.join(ctx.dirs.frames, 'draft', shot);
+    const total = ctx.timeline.shots.find((t) => t.id === shot)!.renderFrames;
+    const key = `key-${shot}`;
+    prepareFrames(dir, { key, facts, backend: 'threejs', shot, quality: 'draft', width: QUALITY.draft.width, height: QUALITY.draft.height, fps: 30, total, channels: 'rgba', runId: 'run-old' });
+    for (let f = 0; f < frames; f++) {
+      const png = Buffer.from(`png ${shot} ${f}`);
+      fs.writeFileSync(path.join(dir, frameName(f)), png);
+      recordFrame(dir, f, key, { sha256: crypto.createHash('sha256').update(png).digest('hex'), bytes: png.length, runId: 'run-old' });
+    }
+    closeFrames(dir);
+    return dir;
+  }
+
+  it('admits a job that keeps its frames only when they fit beside the reserve: else the stage fails with the check’s figures, nothing rendered', async () => {
+    const { ctx, log } = scratchRun({ workers: 1, frames: 'png' });
+    const w = world();
+    const seen: string[] = [];
+    const e = await failureOf(renderStage(ctx, { ...w.deps, freeBytes: (dir) => (seen.push(dir), 1e6) }));
+    expect(e).toBeInstanceOf(DiskAdmissionError);
+    expect(e!.message).toMatch(/^disk: need [\d.]+ [MG]B \([\d.]+ MB for this job, [\d.]+ [MG]B reserve\), free 1 MB$/);
+    expect(w.started).toEqual([]);
+    expect(seen[0]).toBe(ctx.dirs.base);
+    expect(log.records.find((r) => r.msg.startsWith('a render job does not fit on the disk'))?.level).toBe('error');
+    const j = journalOf(ctx).jobs as unknown as { disk: { reserveMB: number }; jobs: Record<string, Job> };
+    expect(j.disk.reserveMB).toBe(loadRenderConfig().frames.reserveMB);
+    // the longest shot is considered first; each kept-frame job carries the bytes it will write
+    for (const job of Object.values(j.jobs)) expect(job.slots.diskBytes).toBeGreaterThan(0);
+  });
+
+  it('a Three.js shot that streams its frames writes nothing kept: no disk check, as before', async () => {
+    const { ctx } = scratchRun({ workers: 1 });
+    const w = world();
+    let checked = 0;
+    await renderStage(ctx, { ...w.deps, freeBytes: () => (checked++, 1) });
+    expect(checked).toBe(0);
+    expect(w.started).toHaveLength(3);
+    const j = journalOf(ctx).jobs;
+    for (const job of Object.values(j.jobs)) expect(job.slots.diskBytes).toBeUndefined();
+  });
+
+  it('records what the plan found of the kept frames: a stale set is discarded (with the input that changed), a set this run does not use is left', async () => {
+    const { ctx, log } = scratchRun({ workers: 1, frames: 'png' });
+    keptSet(ctx, 'S01', { fps: '24' }, 5);
+    const w = world();
+    await renderStage(ctx, { ...w.deps, freeBytes: () => 1e12 });
+    const frames = (journalOf(ctx).jobs as unknown as { frames: Record<string, PlannedFrames> }).frames;
+    expect(frames.S01).toEqual({ kept: 5, reusable: 0, discard: 5, reason: 'stale: fps 24 → 30' });
+    expect(log.records.find((r) => r.msg === 'kept frames the render discards')?.data).toMatchObject({ shot: 'S01', discard: 5 });
+
+    // a streaming run does not use them (nor discard them)
+    const run2 = scratchRun({ workers: 1 });
+    keptSet(run2.ctx, 'S02', { fps: '30' }, 4);
+    await renderStage(run2.ctx, { ...world().deps });
+    expect((journalOf(run2.ctx).jobs as unknown as { frames: Record<string, PlannedFrames> }).frames).toEqual({ S02: { kept: 4, reusable: 0, discard: 0, reason: 'not used by this run' } });
+  });
+
+  it('samples the resident memory of the run while jobs run: each job its peak, the stage its peak, in jobs.json', async () => {
+    const { ctx } = scratchRun({ workers: 1 });
+    const w = world();
+    await renderStage(ctx, { ...w.deps, rss: () => 1234 });
+    const j = journalOf(ctx).jobs as unknown as { peakRssMB: number; jobs: Record<string, Job> };
+    expect(j.peakRssMB).toBe(1234);
+    for (const job of Object.values(j.jobs)) expect(job.peakRssMB).toBe(1234);
+  });
+});
+
+describe('plannedFrames', () => {
+  const set = (o: Partial<KeptFrameSet['inspection']> & { stale?: KeptFrameSet['stale']; unchecked?: string[] } = {}): KeptFrameSet => ({
+    shot: 'S01',
+    quality: 'preview',
+    backend: 'threejs',
+    dir: '/d',
+    stale: o.stale ?? [],
+    unchecked: o.unchecked ?? [],
+    inspection: { dir: '/d', manifest: { key: 'k' } as never, stale: false, total: 10, recorded: 6, reusable: 6, missing: [6, 7, 8, 9], failed: [], corrupt: [], unrecorded: [], bytes: 60, ...o },
+  });
+  it('says what a resume reuses, what it discards and why', () => {
+    expect(plannedFrames(null, null)).toBeNull();
+    expect(plannedFrames(set({ manifest: null }), null)).toBeNull();
+    expect(plannedFrames(set(), { total: 10, reusable: 6, missing: [6, 7, 8, 9], failed: [], stale: false })).toEqual({ kept: 6, reusable: 6, discard: 0 });
+    expect(plannedFrames(set({ unchecked: ['chromium'] } as never), { total: 10, reusable: 0, missing: [], failed: [], stale: false })).toEqual({
+      kept: 6,
+      reusable: 0,
+      discard: 6,
+      reason: 'preview is not resume-capable for threejs: rendered again from frame 0',
+      unchecked: ['chromium'],
+    });
+    expect(plannedFrames(set({ stale: [{ fact: 'runtimeHash', was: 'a'.repeat(64), now: 'b'.repeat(64) }] } as never), { total: 10, reusable: 0, missing: [], failed: [], stale: true })).toEqual({
+      kept: 6,
+      reusable: 0,
+      discard: 6,
+      reason: `stale: runtimeHash ${'a'.repeat(12)} → ${'b'.repeat(12)}`,
+    });
   });
 });

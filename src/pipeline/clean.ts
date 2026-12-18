@@ -35,7 +35,7 @@ import { findOrphans, pinned, pruneVersionBytes, readCatalogue, resolveStoredPat
 import { DIR_LOCK_FILE, bootId, bootsDiffer, withDirLock } from './dir-lock.js';
 import { DRAFT_HISTORY_KEEP } from './draft-history.js';
 import { loadSpec } from './production.js';
-import { keptFrameSets, type KeptFrameSet } from './resources.js';
+import { keptFrameSets, shortFact, type KeptFrameSet } from './resources.js';
 import { loadState, shotFile, type ShotState } from './state.js';
 
 export const CLEAN_CATEGORIES = ['temp', 'frames', 'shots', 'versions', 'outbox'] as const;
@@ -273,9 +273,6 @@ const expectation = (st: ShotState, quality: string) => {
   return { frames: st.frames, width: st.width ?? q?.width ?? 0, height: st.height ?? q?.height ?? 0, sha256: st.sha256 };
 };
 
-/** A recorded value as a reason shows it: a long hash by its first 12 characters, anything else whole. */
-const shortHash = (v: string) => (v.length > 16 && /^[0-9a-f]+$/i.test(v) ? v.slice(0, 12) : v);
-
 /** Whether a kept set may go (invariants 1 and 4), and how. */
 async function judgeFrames(
   id: string,
@@ -290,7 +287,7 @@ async function judgeFrames(
       remove: true,
       action: 'remove',
       bytes: i.bytes,
-      reason: `stale (${set.stale.map((d) => `${d.fact} ${shortHash(d.was)} → ${shortHash(d.now)}`).join('; ')}): the next render discards them`,
+      reason: `stale (${set.stale.map((d) => `${d.fact} ${shortFact(d.was)} → ${shortFact(d.now)}`).join('; ')}): the next render discards them`,
     };
   if (!i.manifest) return { remove: true, action: 'remove', bytes: i.bytes, reason: 'frame files no manifest records: the next render deletes them' };
   if (i.released) return { remove: false, action: 'release', bytes: i.bytes, reason: `released already (${i.released.reason}, ${i.released.at}): only its record is left` };

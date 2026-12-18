@@ -502,6 +502,9 @@ export function resourceSampler(dir: string, probes: { tree?: () => TreeMemory |
 
 // ------------------------------------------------------------------------------------------------ kept frames
 
+/** A recorded input as a message shows it: a long hash by its first 12 characters, anything else whole. */
+export const shortFact = (v: string): string => (v.length > 16 && /^[0-9a-f]+$/i.test(v) ? v.slice(0, 12) : v);
+
 /** Where a shot keeps its frames: Three.js output/<id>/frames/<quality>/<shot>/, Cycles output/<id>/cycles/<quality>/<shot>/frames/. */
 export function keptFramesDir(id: string, quality: string, shot: string, backend: FrameBackend): string {
   const dirs = outDir(id);

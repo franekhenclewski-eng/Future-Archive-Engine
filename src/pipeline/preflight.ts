@@ -53,7 +53,7 @@ import { makehumanRoot } from './appearance.js';
 import { cinematicCast } from './identity-models.js';
 import { loadRecord, scriptHash, type Downgrade } from './production.js';
 import { loadBenchmarks, type RenderBenchmarks } from './estimate.js';
-import { checkDisk, diskPlan, emptyDiskPlan, frameSummary, freeBytes, keptFrameSets, type DiskPlan, type KeptFrameSet } from './resources.js';
+import { checkDisk, diskPlan, emptyDiskPlan, frameSummary, freeBytes, keptFrameSets, shortFact, type DiskPlan, type KeptFrameSet } from './resources.js';
 import { shotFile } from './state.js';
 import { finalFileOf } from './stages/compose.js';
 import { assertFrameOptionsAvailable } from './shot-render.js';
@@ -1099,7 +1099,6 @@ export async function preflight(
   let kept: KeptFrameSet[] | undefined;
   const keptSets = () => (kept ??= outBase ? probes.keptFrames(projectId, spec, quality) : []);
   const used = (s: KeptFrameSet) => selected.includes(s.shot) && s.backend === backends[s.shot] && (s.backend === 'cycles' || threejsKept);
-  const short = (v: string) => (v.length > 16 ? v.slice(0, 12) : v);
   const keptCount = (s: KeptFrameSet) => s.inspection.recorded || s.inspection.unrecorded.length;
   let timeline: ReturnType<typeof buildTimeline> | undefined;
   const totalOf = (shot: string) => (timeline ??= buildTimeline(spec)).shots.find((t) => t.id === shot)?.renderFrames ?? 0;
@@ -1168,7 +1167,7 @@ export async function preflight(
     for (const set of keptSets()) {
       if (!set.stale.length) continue;
       n++;
-      const why = set.stale.map((d) => `${d.fact} ${short(d.was)} → ${short(d.now)}`).join(', ');
+      const why = set.stale.map((d) => `${d.fact} ${shortFact(d.was)} → ${shortFact(d.now)}`).join(', ');
       if (used(set))
         add({
           id: 'resume.stale',
