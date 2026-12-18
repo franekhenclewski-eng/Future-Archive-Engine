@@ -208,7 +208,12 @@ pass every rule and npm's own view unchanged.
 - False positives, measured on the 59 locks of the earlier reviews that npm wrote itself (npm 9 to 12; other
   projects, and fresh locks of this repository): 42 pass; 15 failed on the old gate too (install scripts off this
   repository's allow-list, a workspace, unreviewed bundles, a package with its own shrinkwrap, a mock-registry URL);
-  the new rules fail two more, both written with `legacy-peer-deps` on, which the check assumes off. Two locks that
+  the new rules fail two more, both written with `legacy-peer-deps` on, which the check assumes off. A class this
+  measurement missed: with its default settings npm writes a peer dependency the locked copy does not satisfy when it
+  overrides a peer conflict (`npm warn ERESOLVE overriding peer dependency`, exit 0). The gate rejects such a lock,
+  since `npm ci` resolves that peer again, and its message names the way out: settle the conflict in package.json (an
+  `overrides` entry such as `{"y": {"p": "$p"}}`, after which npm 10.9.9 wrote the lock without the warning and the
+  gate passed), and write the lock again. Two locks that
   npm 10.9.9 wrote for this repository, one keeping the locked versions and one from scratch, pass. The 976 distinct
   dependency specs in these locks and the repository's are registry specs for the gate and for npm-package-arg.
 - Tests in `tests/deps-report.test.ts`: 27 are new and 5 changed; none was removed, and the changed ones expect more

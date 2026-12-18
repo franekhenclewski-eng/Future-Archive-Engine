@@ -558,6 +558,13 @@ export function loadNpm(root, cli = npmCliPath()) {
   return loaded;
 }
 
+/** Why an edge with an error fails when npm would take its dependency from neither a bundle nor a shrinkwrap. */
+const RESOLVE_AGAIN = 'npm ci would resolve it again, outside the lock';
+
+/** What to do about a peer dependency that the locked copy does not satisfy (npmLockProblems). */
+const PEER_CONFLICT =
+  'npm writes this when it overrides a peer conflict (npm warn ERESOLVE overriding peer dependency); settle the conflict in package.json (an `overrides` entry, or versions that satisfy the peer) and write the lock again';
+
 /** The dependency flags npm reads from a lock entry, in the order messages name them. */
 const DEP_FLAGS = ['extraneous', 'dev', 'optional', 'devOptional', 'peer'];
 
@@ -570,6 +577,7 @@ const DEP_FLAGS = ['extraneous', 'dev', 'optional', 'devOptional', 'peer'];
  *    fails, `npm ci --omit=dev` skip a runtime package, or `npm audit --omit=dev` ignore its advisories;
  *  - no dependency edge may have an error (MISSING, PEER LOCAL, INVALID, DETACHED), except a missing optional one:
  *    `npm ci` resolves such an edge again, from outside the lock, and may move or remove the packages the lock lists.
+ *    npm writes an INVALID peer edge itself when it overrides a peer conflict: that message says how to settle it.
  * A lock npm cannot load is reported, and so are npm modules that cannot be loaded (the check then fails closed).
  * @param {string} root the project directory (package.json and its lock)
  * @param {string} [cli] the npm CLI whose modules judge the lock (npmCliPath)
@@ -617,8 +625,11 @@ export async function npmLockProblems(root, cli = npmCliPath()) {
               ? "npm takes it from a package's own npm-shrinkwrap.json, not from the lock"
               : bundled.has(edge.name)
                 ? `npm takes it from the bundle in ${from}'s tarball, not from the lock`
-                : 'npm ci would resolve it again, outside the lock';
-          problems.push(`${from} → ${edge.name}@${edge.spec}: ${error}: ${source}`);
+                : RESOLVE_AGAIN;
+          // npm writes such a peer edge itself, with its default settings, when it overrides a peer conflict
+          // (`npm warn ERESOLVE overriding peer dependency`): the message names the way out
+          const remedy = edge.peer && error === 'INVALID' && source === RESOLVE_AGAIN ? `: ${PEER_CONFLICT}` : '';
+          problems.push(`${from} → ${edge.name}@${edge.spec}: ${error}: ${source}${remedy}`);
         } catch (err) {
           problems.push(`${from} → ${edge.name}: npm cannot evaluate this dependency (${err.message})`);
         }

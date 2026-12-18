@@ -194,7 +194,12 @@ mistyped mode does not pass for a check.
   again, outside the lock, and may move to another copy or prune the copies the lock lists while keeping their flags.
   npm 10.9.9 `npm ci` removed the project for a lock whose peer resolved to a nested copy while the outer copy, which
   npm moved the dependency to, was marked optional; the pure rules saw only the nested copy. When a bundle or a
-  package's own npm-shrinkwrap.json provides a dependency, the message says so;
+  package's own npm-shrinkwrap.json provides a dependency, the message says so. npm writes a peer dependency that the
+  locked copy does not satisfy itself, with its default settings, when it overrides a peer conflict (`npm warn
+  ERESOLVE overriding peer dependency`, exit 0): npm 10.9.9 did so for a package whose peer `p@^1` met the root's
+  `p@^2`. The check rejects that lock too, since `npm ci` resolves the peer again, and the message names the way out:
+  settle the conflict in `package.json`, with an `overrides` entry (`{"y": {"p": "$p"}}` there, after which npm wrote
+  the lock without the warning and the check passed) or versions that satisfy the peer, and write the lock again;
 - npm cannot load the lock, or npm's own modules cannot be loaded (another npm layout, or no npm next to node and no
   `npm_execpath`): the check fails closed;
 - the generated part of this file is out of date.

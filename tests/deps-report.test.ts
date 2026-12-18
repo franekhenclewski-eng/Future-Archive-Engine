@@ -975,6 +975,27 @@ console.log(JSON.stringify({ problems, files: Object.keys(createRequire(import.m
     ]);
   });
 
+  it('a peer conflict npm overrode when it wrote the lock is reported, with the way out', async () => {
+    // npm 10.9.9 `npm install --package-lock-only`, default settings, wrote this lock itself (`npm warn ERESOLVE
+    // overriding peer dependency`, exit 0): y's peer p@^1 against the root's p@^2. `npm ci` then fetches p's packument again
+    const deps = { dependencies: { a: '^1.0.0', p: '^2.0.0' } };
+    const packages = {
+      'node_modules/a': entry('a', '1.0.0', { dependencies: { p: '^2.0.0', y: '^1.0.0' } }),
+      'node_modules/p': entry('p', '2.0.0'),
+      'node_modules/y': entry('y', '1.0.0', { peerDependencies: { p: '^1.0.0' } }),
+    };
+    const lockfile = { name: 'p', version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name: 'p', version: '1.0.0', ...deps }, ...packages } };
+    expect(lockfileProblems(lockfile)).toEqual([]);
+    expect(await npmLockProblems(project({ name: 'p', version: '1.0.0', ...deps }, lockfile))).toEqual([
+      'node_modules/y → p@^1.0.0: INVALID: npm ci would resolve it again, outside the lock: npm writes this when it overrides a peer conflict (npm warn ERESOLVE overriding peer dependency); settle the conflict in package.json (an `overrides` entry, or versions that satisfy the peer) and write the lock again',
+    ]);
+    // the way out the message names: an override that settles the conflict (npm 10.9.9 then wrote the same tree, with no warning)
+    expect(await npmLockProblems(project({ name: 'p', version: '1.0.0', ...deps, overrides: { y: { p: '$p' } } }, lockfile))).toEqual([]);
+    // the hint is for a peer only: a regular dependency the locked copy does not satisfy keeps the plain message
+    const regular = { ...packages, 'node_modules/y': entry('y', '1.0.0', { dependencies: { p: '^1.0.0' } }) };
+    expect(await npmLockProblems(npmProject(deps, regular))).toEqual(['node_modules/y → p@^1.0.0: INVALID: npm ci would resolve it again, outside the lock']);
+  });
+
   it('a lock npm cannot load fails the check', async () => {
     expect(await npmLockProblems(npmProject({ dependencies: { a: '1.0.0' } }, { 'node_modules/a': entry('a', '1.0.0', { dependencies: { b: 1 } }) }))).toEqual([
       'npm cannot load the lock: must provide string spec',
