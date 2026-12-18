@@ -23,8 +23,8 @@ import { describe, expect, it } from 'vitest';
  *   `inputs` as a whole, `github.event` and `github.head_ref` are not used there at all (`github.event_name` is
  *   trusted and allowed);
  * - ci.yml: the jobs static-and-unit, integration-render and secret-scan exist, draft-film runs only on a manual
- *   dispatch, static-and-unit runs `deps:report -- --check` before `npm ci`, and the gitleaks pin equals
- *   config/resources.json;
+ *   dispatch, static-and-unit runs the dependency gate (`node scripts/deps-report.mjs --check`, never through
+ *   `npm run`, which applies the project .npmrc) before `npm ci`, and the gitleaks pin equals config/resources.json;
  * - Dependabot updates npm and the action pins, each grouped.
  */
 
@@ -322,16 +322,22 @@ function coverage(w: Workflow): string[] {
 const RULES = { coverage, pins, checkoutCredentials, permissions, triggers, expressions };
 const violations = (w: Workflow): string[] => Object.values(RULES).flatMap((r) => r(w));
 
-/** ci.yml: the step running `deps:report -- --check` comes before the one running `npm ci` in static-and-unit */
+/**
+ * ci.yml: the step running the dependency gate with plain node (`node scripts/deps-report.mjs --check`) comes before the
+ * one running `npm ci` in static-and-unit, and no step runs the gate through `npm run`: npm applies the project .npmrc
+ * to `npm run`, whose script-shell or node-options would replace the gate or load code into it (docs/DEPENDENCIES.md)
+ */
 function depsBeforeInstall(w: Workflow): string[] {
   const job = w.jobs.find((j) => j.id === 'static-and-unit');
   if (!job) return [`${w.file}: no static-and-unit job`];
   const index = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
-  const deps = index(/deps:report\s+--\s+--check\b/),
+  const viaNpm = w.jobs.flatMap((j) => j.steps.filter((s) => s.script.some((l) => /\bnpm\s+run\b.*\bdeps:report\b/.test(l.text))));
+  if (viaNpm.length > 0) return viaNpm.map((s) => `${at(w, s.line)}: runs the dependency gate through npm run, which applies the project .npmrc to it`);
+  const deps = index(/^\s*node\s+scripts\/deps-report\.mjs\s+--check\s*$/),
     install = index(/\bnpm\s+ci\b/);
-  if (deps < 0) return [`${w.file}: static-and-unit does not run deps:report -- --check`];
+  if (deps < 0) return [`${w.file}: static-and-unit does not run node scripts/deps-report.mjs --check`];
   if (install < 0) return [`${w.file}: static-and-unit does not run npm ci`];
-  return deps < install ? [] : [`${at(w, job.steps[deps].line)}: deps:report -- --check runs after npm ci`];
+  return deps < install ? [] : [`${at(w, job.steps[deps].line)}: node scripts/deps-report.mjs --check runs after npm ci`];
 }
 
 /** dependabot.yml: npm and github-actions updates exist and each has at least one group with patterns */
@@ -399,7 +405,7 @@ describe('CI workflows (public repository rules)', () => {
     expect(cond).not.toContain('||');
   });
 
-  it('ci.yml: static-and-unit checks the lockfile (deps:report -- --check) before npm ci', () => {
+  it('ci.yml: static-and-unit checks the lockfile (node scripts/deps-report.mjs --check) before npm ci', () => {
     expect(depsBeforeInstall(ci)).toEqual([]);
   });
 
@@ -563,13 +569,18 @@ describe('CI workflow rules: negative controls', () => {
     ).toEqual([]);
   });
 
-  it('deps:report after npm ci in static-and-unit is reported', () => {
-    const ok = parseWorkflow('t.yml', ['jobs:', '  static-and-unit:', '    steps:', '      - run: npm run -s deps:report -- --check', '      - run: npm ci --no-audit --no-fund'].join('\n'));
-    expect(depsBeforeInstall(ok)).toEqual([]);
-    const late = parseWorkflow('t.yml', ['jobs:', '  static-and-unit:', '    steps:', '      - run: npm ci --no-audit --no-fund', '      - run: npm run -s deps:report -- --check'].join('\n'));
-    expect(depsBeforeInstall(late)).toEqual([expect.stringContaining('runs after npm ci')]);
-    const missing = parseWorkflow('t.yml', ['jobs:', '  static-and-unit:', '    steps:', '      - run: npm ci'].join('\n'));
-    expect(depsBeforeInstall(missing)).toEqual([expect.stringContaining('does not run deps:report')]);
+  it('the dependency gate after npm ci in static-and-unit, or through npm run, is reported', () => {
+    const steps = (...runs: string[]) => parseWorkflow('t.yml', ['jobs:', '  static-and-unit:', '    steps:', ...runs.map((r) => `      - run: ${r}`)].join('\n'));
+    expect(depsBeforeInstall(steps('node scripts/deps-report.mjs --check', 'npm ci --no-audit --no-fund'))).toEqual([]);
+    expect(depsBeforeInstall(steps('npm ci --no-audit --no-fund', 'node scripts/deps-report.mjs --check'))).toEqual([expect.stringContaining('runs after npm ci')]);
+    expect(depsBeforeInstall(steps('npm ci'))).toEqual([expect.stringContaining('does not run node scripts/deps-report.mjs --check')]);
+    // through npm run, the project .npmrc's script-shell replaced the gate, which then passed (tests/deps-report.test.ts)
+    expect(depsBeforeInstall(steps('npm run -s deps:report -- --check', 'npm ci'))).toEqual([expect.stringContaining('runs the dependency gate through npm run')]);
+    expect(depsBeforeInstall(steps('node scripts/deps-report.mjs --check', 'npm run deps:report -- --check-lock', 'npm ci'))).toEqual([
+      expect.stringContaining('runs the dependency gate through npm run'),
+    ]);
+    // another mode is not the full check
+    expect(depsBeforeInstall(steps('node scripts/deps-report.mjs --check-lock', 'npm ci'))).toEqual([expect.stringContaining('does not run')]);
   });
 
   it('dependabot without a group for the action pins, or without the npm entry, is reported', () => {

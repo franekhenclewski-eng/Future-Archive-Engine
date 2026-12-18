@@ -123,6 +123,34 @@ describe('model pins (src/integrations/models/models.ts)', () => {
     fs.writeFileSync(path.join(root, 'onnx/model.onnx'), FILE_B.slice(1));
     expect(modelCached(m)).toBe(false);
   });
+
+  // Graphify review of pull request 7 (81dd6bd, S11-4): a cache this process cannot inspect made modelCached throw
+  // (ELOOP, EACCES), and with it kokoroProvider.available(), `fae models status` and the QC intelligibility check.
+  it('modelCached reports a model it cannot inspect in the cache as not cached, and so does the Kokoro provider', async () => {
+    const m = testModel();
+    const loop = path.join(dir, 'loop');
+    fs.mkdirSync(loop);
+    fs.symlinkSync('b', path.join(loop, 'a'));
+    fs.symlinkSync('a', path.join(loop, 'b'));
+    process.env.FAE_MODEL_CACHE = path.join(loop, 'a'); // every stat under it fails with ELOOP
+    expect(modelCached(m)).toBe(false);
+    expect(modelCached(MODELS.kokoro)).toBe(false);
+    process.env.FAE_OFFLINE = '1';
+    const { kokoroProvider } = await import('../src/engines/audio/tts/kokoro.js');
+    await expect(kokoroProvider.available()).resolves.toBe(false);
+    // no permission to search the cache (EACCES); root's permission override makes this case untestable as root
+    if (process.getuid?.() !== 0) {
+      const closed = path.join(dir, 'closed');
+      fs.mkdirSync(path.join(closed, 'cache'), { recursive: true });
+      fs.chmodSync(closed, 0o000);
+      try {
+        process.env.FAE_MODEL_CACHE = path.join(closed, 'cache');
+        expect(modelCached(m)).toBe(false);
+      } finally {
+        fs.chmodSync(closed, 0o700);
+      }
+    }
+  });
 });
 
 describe('downloadVerified', () => {

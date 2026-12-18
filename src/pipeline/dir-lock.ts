@@ -6,11 +6,12 @@
  * fails when the file exists; where the file system has no hard links, created exclusively), so its holder is always
  * readable: pid, host, token, the boot of the machine and, on Linux, the PID namespace and the process start time. A
  * lock is taken over only when its holder has certainly ended: same host and a kernel boot id other than this one (the
- * machine restarted since; every cloud container has the host name `vm`), or same host and PID namespace, and its pid
- * is gone, is a process that has ended but that no parent has reaped (a zombie; told on Linux, from /proc), or now
- * belongs to a process started at another time. Any other holder (another host or namespace, another thread of this process, a lock
- * that cannot be read or is JSON of another format) is waited for, as is a lock not written yet (but see below). Hosts
- * are told apart by host name, so machines that share a directory must have different ones.
+ * machine restarted since; every cloud container has the host name `vm`; where there is no kernel boot id, boots are
+ * not told apart), or same host and PID namespace, and its pid is gone, is a process that has ended but that no parent
+ * has reaped (a zombie; told on Linux, from /proc), or now belongs to a process started at another time. Any other
+ * holder (another host or namespace, another thread of this process, a lock that cannot be read or is JSON of another
+ * format) is waited for, as is a lock not written yet (but see below). Hosts are told apart by host name, so machines
+ * that share a directory must have different ones.
  *
  * Taking a lock over is serialised: the breaker first creates `.run.lock.break-<token>` the same way, then reads the
  * lock again and removes it only if it still carries that token. Nothing else removes a lock while that marker exists,
@@ -91,15 +92,11 @@ function pidNamespace(): string | undefined {
   return ns.value;
 }
 
-/** how far two boot times (the fallback bootId where there is no boot_id) may differ and still be one boot */
-export const BOOT_TIME_TOLERANCE_S = 10;
-
 let boot: string | undefined;
 /**
  * This machine's boot: on Linux the first 16 hex digits of the SHA-256 of /proc/sys/kernel/random/boot_id (a random id
  * the kernel makes at every boot; hashed, because a committed run record carries it); elsewhere `t` and the boot time
- * in seconds since the epoch (now minus the uptime), which bootsDiffer compares within BOOT_TIME_TOLERANCE_S. A boot
- * time moves with the wall clock, so it never alone makes a lock holder one of another boot (fromAnotherBoot).
+ * in seconds since the epoch (now minus the uptime), which never proves another boot (see bootsDiffer, fromAnotherBoot).
  */
 export function bootId(): string {
   if (boot === undefined) {
@@ -114,23 +111,24 @@ export function bootId(): string {
   return boot;
 }
 
-/** Whether two boot ids certainly name different boots (false when either is unknown or they are of different kinds). */
+/**
+ * Whether two boot ids certainly name different boots (false when either is unknown or they are of different kinds).
+ * Two `t` ids never do: a boot time is read off the wall clock, so a step of the clock (NTP, a manual change, a resumed
+ * virtual machine) moves it as a reboot would, and a live holder would be taken for one that has ended.
+ */
 export function bootsDiffer(a: string | undefined, b: string | undefined): boolean {
-  if (!a || !b || a[0] !== b[0]) return false;
-  if (a[0] === 't') {
-    const [x, y] = [Number(a.slice(1)), Number(b.slice(1))];
-    return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) > BOOT_TIME_TOLERANCE_S;
-  }
+  if (!a || !b || a[0] !== b[0] || a[0] === 't') return false;
   return a !== b;
 }
 
 /**
  * An owner of this host whose machine has booted since it took its lock (so its process has certainly ended), told by
  * the kernel boot id alone. A boot time (`t`, where there is no boot id) is the wall clock minus the uptime, and the
- * uptime does not follow the wall clock: after a clock step of more than BOOT_TIME_TOLERANCE_S (NTP, a manual change) a
- * live holder's boot time reads as another boot. So it never decides alone: such an owner is checked by its pid and
- * start time like any other (a reboot that gave its pid to another process is then told only where the start time can
- * be read; elsewhere that lock is waited for, or removed by hand, as its message says).
+ * uptime does not follow the wall clock: after a clock step (NTP, a manual change, a resumed virtual machine) a live
+ * holder's boot time reads as another boot. So it never decides (bootsDiffer never calls two boot times different):
+ * such an owner is checked by its pid and start time like any other (a reboot that gave its pid to another process is
+ * then told only where the start time can be read; elsewhere that lock is waited for, or removed by hand, as its
+ * message says).
  */
 const fromAnotherBoot = (owner: DirLockOwner) => owner.host === os.hostname() && owner.bootId?.[0] === 'b' && bootsDiffer(owner.bootId, bootId());
 

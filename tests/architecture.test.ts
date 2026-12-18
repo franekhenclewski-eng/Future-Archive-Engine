@@ -144,4 +144,44 @@ describe('architecture', () => {
     for (const f of Object.keys(g)) if (!(f in idx)) visit(f);
     expect(cycles).toEqual([]);
   });
+
+  it("tools read the repository's trees from the checkout, not through the working directory (review of PR #1)", () => {
+    // `path.resolve('testbeds/…')` names the working directory's testbeds: a tool started anywhere else found no file
+    const tree = '(?:testbeds|projects|config|assets|docs|scripts|src)';
+    const viaCwd = [
+      // a literal relative path into a tree: path.resolve('testbeds/…'), readFileSync('config/…'), writeFileSync('src/…')
+      new RegExp(
+        String.raw`(?:path\.resolve|readFileSync|existsSync|readdirSync|statSync|writeFileSync|appendFileSync|mkdirSync|rmSync|copyFileSync|createReadStream|createWriteStream)\(\s*['"\x60](?:\./)?${tree}/`,
+        'g',
+      ),
+      // a tree name as the first segment of a path: path.join('config', 'characters', …)
+      new RegExp(String.raw`path\.(?:join|resolve)\(\s*['"\x60](?:\./)?${tree}['"\x60/]`, 'g'),
+      // a path built on the working directory: path.join(process.cwd(), IDENTITIES_FILE)
+      /path\.(?:join|resolve)\(\s*process\.cwd\(\)/g,
+    ];
+    /** the lines (1-based) with a path through the working directory */
+    const sites = (src: string) => [...new Set(viaCwd.flatMap((re) => [...src.matchAll(re)].map((m) => src.slice(0, m.index).split('\n').length)))].sort((x, y) => x - y);
+    // each form is caught, and the checkout's own paths and paths printed relative to the working directory are not
+    for (const bad of [
+      "path.resolve('testbeds/foot-contact')",
+      "fs.readFileSync('./config/x.json')",
+      "fs.writeFileSync('src/engines/cycles/blender/identities.json', json)",
+      "fs.appendFileSync('docs/benchmarks/history.jsonl', line)",
+      "path.join('config', 'characters')",
+      'path.join(`src/engines`, f)',
+      'path.join(process.cwd(), IDENTITIES_FILE)',
+    ])
+      expect(sites(bad), bad).toHaveLength(1);
+    for (const good of ["path.join(paths.root, 'config', 'characters')", 'path.relative(process.cwd(), file)', "path.join(dir, 'src', 'x.ts')", "path.join('configs', f)"])
+      expect(sites(good), good).toEqual([]);
+    const tools = ['src/cli', 'src/cli/commands'].flatMap((d) =>
+      fs
+        .readdirSync(d)
+        .filter((f) => f.endsWith('.ts'))
+        .map((f) => path.join(d, f)),
+    );
+    expect(tools.length).toBeGreaterThan(10);
+    expect(tools).toContain(path.join('src/cli/commands', 'render.ts'));
+    expect(tools.flatMap((f) => sites(fs.readFileSync(f, 'utf8')).map((line) => `${f}:${line}`))).toEqual([]);
+  });
 });

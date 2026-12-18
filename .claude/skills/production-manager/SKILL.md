@@ -16,8 +16,9 @@ It also records the process that runs it (`runner`: pid, PID namespace, start ti
 is public, so `runner.host` names no machine: it is `host-` and 16 hex digits of a salted SHA-256 of the host name
 (the salt is `output/.host-salt`, never committed; `recordedHost` in `src/pipeline/production.ts`).
 Its error text and file paths name no local directory either: the checkout is written `.`, an
-output directory outside it `$FAE_OUTPUT_DIR`, the home directory `~` (`withoutLocalPaths`, `recordedPath` in
-`src/core/paths.ts`); `state.json` and the logs keep the full paths for debugging.
+output directory outside it `$FAE_OUTPUT_DIR`, the home directory `~`, as HOME and as the user database name it
+(`withoutLocalPaths`, `recordedPath` in `src/core/paths.ts`); `state.json` and the logs keep the full paths for
+debugging.
 `output/<id>/timing.json` has the per-shot breakdown of the last run.
 Draft and preview runs are also archived to `output/<id>/history/<quality>/<runId>/` (film, captions, QC report,
 contact sheet, manifest with the film's sha256), newest 5 per quality (`src/pipeline/draft-history.ts`); `fae status`

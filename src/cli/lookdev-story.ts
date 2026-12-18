@@ -13,6 +13,7 @@ import type { ProductionSpec } from '../core/schema.js';
 import { paths } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
+import { qualityArg } from './command.js';
 import { renderStills } from '../engines/render/host/index.js';
 import { escapeDrawtextText, ffmpeg } from '../lib/media/ffmpeg.js';
 import { STRUCTURES, WORLDS, composeStory as composeFilm } from '../engines/story/index.js';
@@ -25,14 +26,14 @@ let q: QualityName;
 if (args[0] === '--project') {
   spec = loadSpec(args[1]);
   name = args[1];
-  q = (args[2] ?? 'draft') as QualityName;
+  q = qualityArg(args[2] ?? 'draft');
 } else {
   const [st, w, seed] = args;
   if (!STRUCTURES[st] || !WORLDS[w])
     throw new Error(`usage: lookdev-story <structure> <world> [seed] [quality]\n structures: ${Object.keys(STRUCTURES).join(', ')}\n worlds: ${Object.keys(WORLDS).join(', ')}`);
   spec = composeFilm({ id: `lookdev-${st}`, archiveNumber: 99, topic: 'look-dev', structure: STRUCTURES[st], world: WORLDS[w], seed: Number(seed ?? 7) }).spec;
   name = `${st}--${w}`;
-  q = (args[3] ?? 'draft') as QualityName;
+  q = qualityArg(args[3] ?? 'draft');
 }
 const out = path.join(paths.output, '_lookdev', 'story', name);
 fs.rmSync(out, { recursive: true, force: true });

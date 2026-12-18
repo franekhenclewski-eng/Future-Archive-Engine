@@ -177,6 +177,7 @@ Superseded limitation lists, kept as history: [character-system/KNOWN_LIMITATION
 - [security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md): the public-repository audit,
   measures in the repository, owner actions O1–O8, licence options.
 - [../SECURITY.md](../SECURITY.md): how to report a vulnerability.
+- [../CONTRIBUTING.md](../CONTRIBUTING.md): what is open to outside contributions today.
 - [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md): third-party material and its licences.
 
 ## Naming conventions

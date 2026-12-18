@@ -191,7 +191,7 @@ export function emptyCatalogue(id: string): CatalogueFile {
   return { schema: CATALOGUE_SCHEMA, project: id, nextVersion: 1, entries: [] };
 }
 
-/** Production `id`'s catalogue, or undefined while it has none. A file of another schema or project is refused. */
+/** Production `id`'s catalogue, or undefined while it has none. A file that is not JSON, or of another schema or project, is refused, naming the file. */
 export function readCatalogue(id: string): CatalogueFile | undefined {
   const f = catalogueFile(id);
   let text: string;
@@ -204,9 +204,17 @@ export function readCatalogue(id: string): CatalogueFile | undefined {
   return parseCatalogue(text, id, f);
 }
 
-/** A catalogue file's text, checked for its schema, project and shape (`where` names it in errors). */
+/**
+ * A catalogue file's text, checked for its schema, project and shape (`where` names it in errors). Text that is not
+ * JSON (an empty or truncated file) is refused as not a catalogue, and so is `null`, like any other value that is not one.
+ */
 export function parseCatalogue(text: string, id: string, where = 'catalogue'): CatalogueFile {
-  const c = JSON.parse(text) as Partial<CatalogueFile>;
+  let c: Partial<CatalogueFile>;
+  try {
+    c = (JSON.parse(text) ?? {}) as Partial<CatalogueFile>; // `null` is refused below like any other non-catalogue
+  } catch (e) {
+    throw new Error(`${where}: not a catalogue (not JSON: ${(e as Error).message})`, { cause: e });
+  }
   if (c.schema !== CATALOGUE_SCHEMA) throw new Error(`${where}: not a catalogue of schema ${CATALOGUE_SCHEMA} (schema ${JSON.stringify(c.schema)})`);
   if (c.project !== id) throw new Error(`${where}: the catalogue of ${JSON.stringify(c.project)}, not of ${id}`);
   if (!Array.isArray(c.entries) || !Number.isInteger(c.nextVersion)) throw new Error(`${where}: entries or nextVersion missing`);

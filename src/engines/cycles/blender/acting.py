@@ -219,7 +219,8 @@ def seated_legs(hip_height, thigh, shin, ankle_height, seat_height, height):
     if shin_drop > shin + 1e-6:
         problem = f'seat {seat_height:.2f} m is too high: the feet would hang {100 * (shin_drop - shin):.0f} cm above the floor'
     else:
-        tilt = math.acos(min(1.0, shin_drop / shin))
+        # a seat so far below the floor point that the knee is more than a shin under the ankle: the same squat (-1)
+        tilt = math.acos(max(-1.0, min(1.0, shin_drop / shin)))
         if tilt > TILT_MAX:
             problem = f'seat {seat_height:.2f} m is too low to sit on with the feet on the floor (a squat)'
     hip_flex = math.pi / 2 - pitch

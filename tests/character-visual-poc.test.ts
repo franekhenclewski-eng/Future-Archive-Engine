@@ -2,7 +2,9 @@
  * Consistency of the cinematic character data (no Blender needed): the asset manifest, the pinned fetch script and
  * the identities the Blender builder reads. The Blender-side tests live in poc/character-visual/blender/tests.py.
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { characters, cinematicIdentitiesJson, identityHash, IDENTITIES_FILE } from '../src/engines/character/index.js';
@@ -56,6 +58,20 @@ describe('cinematic identities', () => {
     for (const d of cin) expect(CinematicCharacter.safeParse(d.cinematic).success).toBe(true);
     expect(fs.readFileSync(IDENTITIES_FILE, 'utf8')).toBe(cinematicIdentitiesJson());
   });
+
+  it('`fae characters check` reads the identities file from the checkout, whatever the working directory', () => {
+    // it read `src/engines/cycles/blender/identities.json` through the working directory, so started anywhere else it
+    // reported the file out of date and failed
+    const repo = path.join(import.meta.dirname, '..');
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-characters-check-'));
+    try {
+      const r = spawnSync(path.join(repo, 'node_modules', '.bin', 'tsx'), [path.join(repo, 'src', 'cli', 'main.ts'), 'characters', 'check'], { cwd: elsewhere, encoding: 'utf8' });
+      expect(r.stdout).toContain(`${IDENTITIES_FILE} is up to date`);
+      expect(r.status).toBe(0);
+    } finally {
+      fs.rmSync(elsewhere, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it('the identity hash covers the whole definition and ignores key order', () => {
     const d = characters['researcher-hb04'];

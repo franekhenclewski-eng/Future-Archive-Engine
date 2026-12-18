@@ -97,6 +97,31 @@ No licence is added or changed, and no production output or default changes (the
   its runs. The registry's one absolute `source` is now `src/pipeline`. `output/<id>/state.json` and the logs are
   never committed and keep the full paths. Existing history entries are not edited. Tests:
   `tests/local-paths.test.ts`, plus new cases in `run-lifecycle`, `artifact-index` and `resources`.
+- `THIRD_PARTY_NOTICES.md` no longer says the npm packages carry "permissive licences only" (audit follow-up): the
+  licence allow-list also admits MPL-2.0 (`lightningcss`, development only) and LGPL-3.0-or-later (the prebuilt
+  libvips binaries of `sharp`), and the notice now names both. `tests/repo-hygiene.test.ts` fails when a locked
+  package has a licence that is neither permissive nor named, as a whole id, in the npm row of the notices (failed on
+  the old text).
+- docs/security/PUBLIC_REPOSITORY_SECURITY.md, "Licence options" (audit follow-up): what GitHub's Terms of Service
+  grant GitHub, its affiliates and other users for a public repository whatever licence it carries (sections D.3 to
+  D.8, E and J.3, quoted, with links), model training included. No licence is added or changed.
+- docs/security/PUBLIC_REPOSITORY_SECURITY.md: GitHub settings re-read on 2026-12-18 and the owner actions O1 to O8
+  brought up to date. Pull requests are enabled again and the stale branches are gone; the merge-method setting, the
+  rules, the security settings, the e-mail setting and the public draft-film artifacts are as they were.
+- `tests/repo-hygiene.test.ts` guards what an agent session and `npm ci` obey (audit finding C-07; before, it caught
+  only local-only files, `.claude/settings.local.json` and `CLAUDE.local.md`, and an npm credential in `.npmrc`):
+  tracked agent configuration is `CLAUDE.md` and one `SKILL.md` per skill in the root `.claude/skills` with a name
+  and a description only, written from column 0, so a committed settings file, hook, MCP server list, nested
+  instruction file, `.claude` directory below the root or tool grant fails; `.npmrc` may hold only its listed setting,
+  with its listed value; `package.json` stays private with none of the ten scripts an install runs
+  (`predependencies`, `dependencies` and `postdependencies` included), and there is no root `binding.gyp` (for which
+  `npm ci` runs `node-gyp rebuild`). Not covered: the text of `CLAUDE.md` and of the skills, and instruction files of
+  other agents. Negative controls for each kind of change.
+- docs/security/PUBLIC_REPOSITORY_SECURITY.md: the fourteen contribution-control findings (C-01 to C-14), which the
+  audit had left without its independent check, are verified against the code and the readable GitHub settings: two
+  handled by the owner since (pull requests, stale branches), five handled in the repository, seven still true and
+  the owner's to change. Owner action O2 gains two steps (the bypass mode "For pull requests only", the rule
+  "Require signed commits"). New `CONTRIBUTING.md`: what is open to outside contributions today; it adds no terms.
 
 ### Stage III Part VI, batch 1: pipeline defects from the handover audit
 
@@ -151,6 +176,148 @@ cycles engine changelogs.
 - `faceNormals` and `faceCos` (skin-contact correctives) share one `faceCross` helper instead of two copies of the
   edge and cross-product code; outputs are bit-identical (checked over 40,000 random faces, a degenerate one included)
   and timing is unchanged.
+- Image reader: `pixFmtInfo` read the digits before `le`/`be` in a pixel format's name as the depth of a component, so
+  `rgb565le` reported 65 bits, `rgb444le` 44, `ayuv64le` 64 and `nv20le` 20. The `le`/`be` names whose number counts
+  the bits of a pixel or has one digit for each component (rgb and bgr 565, 555 and 444, ayuv64, xv30, xv36, nv20) now
+  give the depth of their deepest component as `ffmpeg -pix_fmts` lists it (6, 4, 16 and 10 for those four); names
+  without `le`/`be` (rgb8, rgb4, monow and the like) and the Bayer formats report 8 or 16 as before. No caller reads
+  `bitsPerComponent` yet, so no output changes. Test in
+  `tests/image-io.test.ts` (failed on the old code).
+- Garment contact: `MeshBvh.nearest` returned null for a triangle exactly `maxDistance` away, although its search
+  keeps a box at that distance: the first triangle at the limit lost the lowest-index tie-break against "no triangle
+  yet". A point exactly at the limit is now within it. Only a query whose nearest point lies at exactly the limit
+  changes; the garment, equipment and regression tests give the same results. Test in `tests/physics-garment.test.ts`
+  (failed on the old code).
+- Baseline tool (`src/cli/baseline.ts`): a `--frames` value that is not a whole number (`--frames abc`) is refused
+  before the project is read. It became NaN, so no steady-state frame was timed and `baseline.json` recorded `null`
+  frames per shot, with no error. Tests in `tests/cli-args.test.ts` (failed on the old code).
+- Cycles temporal benchmark (`src/cli/cycles-temporal.ts`): a run whose directory exists is refused. The run id
+  counts seconds and the directory was created with `recursive`, so a run started in the same second as another wrote
+  the same scene, frame and report files. Test in `tests/cycles-temporal-run.test.ts` (failed on the old code).
+- Hair dynamics: a sequence definition keeps its own copies of the head frames and body capsules. It read the
+  caller's arrays in every step, so a frame the caller changed after the content key was made was simulated under the
+  key of the unchanged frames. The copies keep every value: keys and results are what they were. Test in
+  `tests/character-detail-dynamics.test.ts` (failed on the old code).
+- Seated posture (`seatedLegs` in `src/engines/character/posture.ts` and `seated_legs` in the Blender acting
+  library): a seat so far below the character's floor point that the knee would be more than a shin under the ankle
+  (0.57 m below it for the test rig) is reported as too low to sit on. The shin tilt was the arc cosine of less than
+  −1: NaN angles and no problem in TypeScript, so the staging check said nothing, and a `math domain error` that
+  stopped the Blender build. Tests in `tests/posture.test.ts`, one of them running the Blender function with the
+  system Python (both failed on the old code).
+- Identity asset (`identity_asset.reference_pose`, Blender): a palm twist that six passes did not bring within
+  0.06 degrees raises. The loop ended without a check, so a pose with the palms still turned was measured and exported
+  as P0. The MakeHuman rig needs one pass per side (measured on Blender 5.0.1). Test in
+  `tests/identity-asset-reference-pose.test.ts`, on a stand-in rig with the system Python (failed on the old code).
+- Foot-contact and tablet-grip tools (`src/cli/foot-contact.ts`, `src/cli/grip.ts`): each reads its testbed from the
+  checkout (`paths.testbeds`). They read `testbeds/…` through the working directory, so started from any other
+  directory they stopped with ENOENT before measuring anything. Started from the checkout, nothing changes. Test in
+  `tests/architecture.test.ts`: no tool in `src/cli/*.ts` passes a literal relative path into one of the repository's
+  trees to `path.resolve` or a file read (failed on the old code).
+
+### Dependency gate: fields npm reads from the lock
+
+`node scripts/deps-report.mjs --check` now checks every value npm acts on in `package-lock.json`, `package.json` and
+the project `.npmrc`, and judges the lock with npm's own arborist as well; `scripts/setup.sh` runs the gate before
+`npm ci`, and CI and setup.sh run it with plain node, never through `npm run` (`npm run verify` starts it with node
+too, but runs under npm itself). Where a bullet says what npm 10.9.9 did, that was run with `npm ci` against a local
+mock registry. The repository's lock and package.json pass every rule and npm's own view unchanged.
+
+- Lock entry fields: an entry may carry only the fields npm 10 and 11 write for a package under `node_modules`
+  (`LOCK_ENTRY_FIELDS` in `scripts/lib/deps-checks.mjs`). npm reads an entry as the package's own manifest: npm
+  10.9.9 `npm ci` ran a `scripts.postinstall` that only the lock carried, for a package with no install script, and
+  the gate had passed it. `libc` passes (npm 11.11 and later write it; npm 10 reads it only in its platform check),
+  `devDependencies` only on the root entry, and npm 12's `patched`, `packageExtensionsApplied` and
+  `npmExtensionApplied` fail until they are reviewed.
+- Flags are exactly `true` when present (npm writes no other value and reads any value by its truthiness). Dependency
+  maps are objects of strings, `peerDependenciesMeta` an object of objects and `bundleDependencies` true or package
+  names, on every entry and the root entry: npm makes a dependency of each item of an array or a string.
+- An entry the root needs through dependencies that are not optional may not be marked `optional`: npm trusts that
+  flag, and when such an entry failed to install (another platform), npm 10.9.9 `npm ci` removed the whole project
+  directory. The flag and the maps are read as npm reads them: `optional: 1`, `optional: "false"` and an array or
+  string map that makes a required dependency named "0" removed the project too, and are reported; a truthy
+  `peerDependenciesMeta` `optional` is an optional peer, as for npm.
+- Dependency specs are registry specs (`registrySpec`) in every lock entry, the lock's root entry, package.json's
+  dependency maps and its `overrides`: values, `$<name>` references (they must name a dependency of package.json) and
+  keys, whose own spec npm uses when their object has no `"."` value. npm 10.9.9 `npm ci` installed the URL, git or
+  local copy named there in place of the registry entry the gate checked, and ran the install script of the URL copy
+  and the prepare script of the git copy. `1.0.0-x.tgz` counts as the local file npm reads it as. The tests check
+  `registrySpec` against npm-package-arg, as npm loads it, on every spec in the repository and on each kind of spec.
+- An entry with `hasShrinkwrap` fails: npm 10.9.9 installed what the package's own npm-shrinkwrap.json named, not the
+  lock's entries. An entry that declares a bundle (`bundleDependencies` true or an array that is not empty) needs its
+  `BUNDLES` record whether or not the lock lists the bundled entries: npm 10.9.9 unpacked such a bundle, for a lock with
+  no `inBundle` entry, and ran the bundled package's install script. An `npm-shrinkwrap.json` next to package.json fails
+  (`projectProblems`): npm installs from it in place of the lock.
+- npm's own view (`npmLockProblems`): the check loads the lock with the `@npmcli/arborist` of the npm that runs it
+  (`npm_execpath`, else the npm next to node), never with a module from the project or its `node_modules`, and fails
+  when the lock's dependency flags differ from the ones npm computes, when npm finds an error on a dependency
+  (missing, a copy that does not satisfy the spec, a peer that resolves to its dependent's own copy) other than a
+  missing optional one, or when npm cannot load the lock. It catches what the pure rules cannot: a peer that resolves
+  to a nested copy while the outer copy is marked optional (npm 10.9.9 `npm ci` removed the project), a runtime
+  dependency marked `dev` (`npm ci --omit=dev` did not install it), `peer`, `devOptional` and `extraneous` flags npm
+  does not compute, and registry ranges the locked copy does not satisfy. No dependency is added. The check fails
+  closed when npm's modules cannot be loaded, or load but cannot be used (docs/TECH_STACK.md); with the modules of
+  npm 9.9.4, 11.21.3 and 12.2.3 it gave the same verdicts as with 10.9.9 on this repository and on three crafted
+  locks. It also fails closed when npm's arborist loads but judges nothing: a tree without a package for every lock
+  entry, a reset that leaves a flag unset, or a calculation that leaves a dependency of package.json extraneous or
+  `dev` (a stand-in npm with an empty tree or no-op flag functions passed before).
+- `scripts/setup.sh` ran `npm ci`, and with it every install script the checked-out lock names, without the gate
+  that CI runs first: with a lock whose package came from a `file:` tarball, its postinstall ran. It now runs the
+  gate before `npm ci` and stops when it fails. It uses the new `--check-lock` mode of `scripts/deps-report.mjs`,
+  the same check without the docs/DEPENDENCIES.md comparison, so a stale document does not stop a session. An option
+  the script does not know is an error (exit 2); it used to print the report and exit 0. Its Node check, which runs
+  before the gate, reads `package.json` as JSON instead of with `require`: with a `package.json` folder holding an
+  `index.js` (or a `package.json.js` next to such a folder), `require` ran that file as code before the gate failed.
+- The success message says what was checked and no more. `docs/DEPENDENCIES.md` lists every rule, the order (the
+  gate, `npm ci`, `npm run check`), and what the check does not cover: `bin` names, `engines`, `deprecated` text,
+  whether a declared licence is true, the user and global npmrc and `npm_config_*` variables (`legacy-peer-deps`, for
+  example), and what a tarball ships under its own `node_modules` (npm 10.9.9 left such a copy in place of the
+  registry entry the lock nested at that path, and ran its install script when that entry had `hasInstallScript`),
+  which needs only a newly published package, not a registry compromise.
+- The project `.npmrc` may hold only reviewed settings (`NPMRC_SETTINGS`: `onnxruntime-node-install-cuda=skip`), with
+  lines split and comments recognised as npm's ini parser does. npm applies that file to `npm ci`: with
+  `registry=http://127.0.0.1:9/` there, npm 10.9.9 `npm ci` fetched the lock's registry.npmjs.org tarball from that
+  host, while the gate passed and its message claimed registry.npmjs.org. `https-proxy`, `strict-ssl`, `cafile`,
+  `${VAR}`, `script-shell` and `node-options` fail too; so does any setting not on the list.
+- The gate runs with plain node (`node scripts/deps-report.mjs`) in CI, `scripts/setup.sh` and `npm run verify` (Q1),
+  never through `npm run`: npm applies the project `.npmrc` to `npm run`, and with `script-shell=/bin/true` there
+  `npm run -s deps:report -- --check-lock` ran that shell in place of the gate, printed nothing and exited 0, while
+  `node-options` loaded a file into the gate's process. node reads no `.npmrc`, and the gate reports the line. The
+  docs and by-hand instructions name the plain-node form; a check whose npm modules cannot be loaded says to run it
+  with the node whose npm installs the project, or to set `npm_execpath`. `npm run verify` itself still runs through
+  npm, so the `.npmrc`'s `node-options` reach its Q1 (a preload there made the gate exit 0 with no output): on a
+  branch whose `.npmrc` changed, run the gate directly (docs/DEPENDENCIES.md).
+- A lock whose root entry is missing or not an object fails. A `package.json` or `package-lock.json` that is not a
+  JSON object, a lock without a `packages` object, an unreadable `.npmrc` or a null lock entry ends in one gate line
+  and exit 1, not a stack trace (scripts/setup.sh shows only that).
+- False positives, measured on the 59 locks of the earlier reviews that npm wrote itself (npm 9 to 12; other
+  projects, and fresh locks of this repository): 42 pass; 15 failed on the old gate too (install scripts off this
+  repository's allow-list, a workspace, unreviewed bundles, a package with its own shrinkwrap, a mock-registry URL);
+  the new rules fail two more, both written with `legacy-peer-deps` on, which the check assumes off. A class this
+  measurement missed: with its default settings npm writes a peer dependency the locked copy does not satisfy when it
+  overrides a peer conflict (`npm warn ERESOLVE overriding peer dependency`, exit 0). The gate rejects such a lock,
+  since `npm ci` resolves that peer again, and its message names the way out: settle the conflict in package.json (an
+  `overrides` entry such as `{"y": {"p": "$p"}}`, after which npm 10.9.9 wrote the lock without the warning and the
+  gate passed), and write the lock again. Two locks that npm 10.9.9 wrote for this repository, one keeping the locked
+  versions and one from scratch, pass. The 976 distinct dependency specs in these locks and the repository's are
+  registry specs for the gate and for npm-package-arg.
+- Tests in `tests/deps-report.test.ts`: 27 are new and 5 changed; none was removed, and the changed ones expect more
+  than before (exact problem lists in place of counts, the bundler's own line, `hasInstallScript: false` reported, more
+  forms of import refused in the gate's scripts). Run against the old gate (50dbcfd, where a check that did not exist
+  reports nothing), 26 of these 32 fail. Three more fail only because the function they test did not exist (the loader
+  of npm's modules, twice, and the repository against npm's view). Three pass on the old gate by design: two must pass
+  on any gate (every field npm writes, `libc` included; an entry reached only through optional dependencies, with a
+  truthy optional peer) and guard against false positives that an unmerged draft of these rules had, and one keeps a
+  50dbcfd rule, now with exact lists (an `inBundle` entry below a package that bundles nothing is an ordinary entry).
+- Tests after the adversarial review of the gate, each failing on its code before the fix (511ad9a): the `.npmrc`
+  rule, checked against npm's own ini parser on 20,000 generated texts, and through `--check-lock` and setup.sh;
+  setup.sh and ci.yml run the gate with node before `npm ci` and never through `npm run` (with negative controls in
+  `tests/ci-workflow.test.ts`); in a copy whose `.npmrc` sets `script-shell`, the `npm run` form exits 0 with no
+  output (this pins npm's behaviour) and the node form exits 1 naming the line; the peer-conflict message and its
+  way out; stand-in npms that judge nothing; the root-entry shapes; twelve unreadable inputs. Three expectations
+  now follow the arborist the tests load, as each npm gives its own verdict (docs/TECH_STACK.md: from arborist 9.1.7,
+  npm 11.6.3, a leftover optional peer is extraneous; npm 12 ignores a package's own npm-shrinkwrap.json); with npm 9
+  and 10 they are unchanged. `tests/deps-report.test.ts` passes with the modules of npm 9.9.4, 10.9.9, 11.19.1,
+  11.21.3 and 12.2.3.
 
 ### Automated review of pull request 7
 
@@ -160,6 +327,13 @@ cycles engine changelogs.
 - Runner: a run whose journal cannot be opened is recorded as failed and removes its interrupt handler, instead of
   staying `running`. A run whose final record cannot be written is reported as such (`RunRecordError`) and is not
   recorded as failed. Tests in `tests/run-lifecycle.test.ts` (failed on the old code).
+- Runner: a run that renders only some shots (`only`, the option behind `fae render --shot`) and does not stop by the
+  render stage is refused in the validate stage, before any work. The runner refused it only after the render stage,
+  so the selected shots were rendered first and the run then failed. `fae render --shot` always stops after the render
+  stage and is unchanged; only a caller of `runPipeline` could start such a run. A stop stage the runner cannot stop
+  after at all (`audio`, `framing`) is refused earlier still, before the run records anything, with or without a shot
+  selection (`assertRunnable` in `src/pipeline/runner.ts`, ADR-035). Tests in `tests/pipeline-shot-selection.test.ts`
+  (failed on the old code).
 - `FAE_OUTPUT_DIR` and `FAE_PROJECTS_DIR` are trimmed before use. Test in `tests/paths.test.ts`.
 - Models: a cached file that differs from its pin stays in place until a verified download replaces it (atomic
   rename), also when downloads are off. A partial download older than one hour is removed even when its process id
@@ -251,6 +425,406 @@ cycles engine changelogs.
   compared by real path, so a `FAE_PROJECTS_DIR` that leads to the repository's `projects/` or `testbeds/` through a
   link still gets the git step for that tree, never "nothing needs committing". Test in `tests/identity.test.ts`
   (failed with the first version of this fix, which compared the spelling).
+- `npm run verify` runs, and writes its report, where the system knows no home directory. `os.homedir()` throws when
+  `HOME` is unset and the user has no passwd entry, and `scripts/verify.mjs` called it unguarded while it set up its
+  path redaction, so it stopped with an uncaught `SystemError` before any step and wrote no report. It now redacts no
+  home path then, as `localPlaces()` in `src/core/paths.ts` already did. Test "starts where the system knows no home
+  directory" in `tests/verify.test.ts`, which runs `verify.mjs` with a throwing `os.homedir()` (failed on the old code).
+- `npm run verify`'s report redacts a local path only where the path begins, never inside a longer path. Its
+  `redact` had no left boundary, so the checkout `/work/fae` was also replaced inside `/mnt/work/fae/x`
+  (`/mnt./x`), and a home directory `/root` inside the relative path `lib/root/x` (`lib~/x`). A path now begins
+  where `BEFORE` in `src/core/paths.ts` lets one begin, or right after a colour code or a JSON escape (`\n`, `\r`,
+  `\t`): tool output and the JSON report put those before a path, and a path there is still redacted. Test "redacts a
+  path only where it begins at a path boundary" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`'s skip audit (F7) counts a change to a Blender-gated test file itself as Blender code. A branch that
+  changed `tests/cycles-blender5.test.ts` or `tests/face-corrections-blender.test.ts` where Blender is missing got a
+  local pass, although the changed test was skipped and never ran. Found while checking the gate's `.py` rule. Test
+  "counts a change to a Blender-gated test file itself as Blender code" in `tests/verify.test.ts` (failed on the old
+  code).
+- `npm run verify` reads the GitHub repository from the origin remote only when its host is `github.com`. `githubRepo`
+  looked for `github.com` anywhere in the URL, so `https://notgithub.com/acme/tool` or
+  `https://example.com/github.com/acme/tool` gave `acme/tool`, and steps P2 and P4 read the CI runs, settings and
+  rulesets of that unrelated GitHub repository instead of being skipped. Test "reads a GitHub repository only from a
+  remote whose host is github.com" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`'s report redacts a local path that ends a sentence in the JSON record too. `redact` runs on the
+  output of `JSON.stringify`, where the full stop after `in /work/fae.` is followed by the quote that ends the string
+  or by an escape such as `\n`, not by whitespace or the end of the text, so the path stayed in the `.json` report
+  (a vitest failure message, for one). Test "redacts a path that ends a sentence in the JSON report" in
+  `tests/verify.test.ts` (failed on the old code).
+- `npm run verify` reads a git proxy's `/git/<owner>/<name>` remote as a GitHub repository only when the proxy is on
+  the loopback address (`127.0.0.1`, `localhost`, `[::1]`). Any host was accepted, so another server's
+  `https://git.example.org/git/team/project.git` gave `team/project`, with the same effect on steps P2 and P4. Test
+  "reads a local git proxy's /git/<owner>/<name> remote only on a loopback host" in `tests/verify.test.ts` (failed on
+  the old code).
+- `fae retitle` with the title a film already has asks for no fresh script approval. It printed "nothing to change"
+  and then "the spec changed, so its script needs a fresh approval", while no field of the spec had changed, so the
+  script hash an approval is bound to was the same and the approval still held. Test "retitle with the current title
+  asks for no fresh approval; a new title does" in `tests/paths.test.ts` (failed on the old code).
+- `fae retitle` that changes nothing writes no file. It still rewrote `project.json` in its own layout, so the
+  `1.0` values of `projects/archive-001-the-last-signal/project.json` became `1` (a diff in a tracked file, under
+  "nothing to change"), and wrote a `script.md` into testbeds that have none. Test "retitle with nothing to change
+  writes nothing" in `tests/identity.test.ts` (failed on the old code).
+- `npm run verify` reads the newer of two `ci.yml` runs for HEAD that were created in the same second for the same
+  event. `created_at` has whole seconds, and `readCi` kept the run the GitHub API listed first, so the CI verdict
+  described the older run when the API listed the lower id first; it now keeps the higher id, as `ciVerdict` does.
+  Test "verify.mjs reads the newer of two ci.yml runs created in the same second, whatever order the API lists them
+  in" in `tests/verify.test.ts` (failed on the old code).
+- `fae stills` refuses an unknown `--quality` at once, naming the qualities, as `produce`, `render` and `queue` do. It
+  looked the name up without a check and passed `undefined` to the renderer, which built the runtime, launched
+  Chromium, failed with "Cannot read properties of undefined (reading 'width')" and then did not exit (still running
+  after 5 minutes), since the browser it had launched stayed open. Test "stills refuses an unknown --quality before it renders, naming the qualities" in
+  `tests/cli-commands.test.ts` (failed on the old code).
+- `StepResult.status` in `scripts/lib/verify-steps.d.mts` is typed as the `Status` union (`pass`, `fail`, `skipped`,
+  `blocked`, `not-run`), not as any string, so a TypeScript caller that writes a misspelled status such as `'passed'`
+  no longer type-checks; `verify.mjs` is plain JavaScript, and `localVerdict` still rejects an unknown status at run
+  time. Types only, no change in behaviour. The `@ts-expect-error` line in "never hides a failure of an optional step,
+  and ignores optional skips and the CI and Graphify steps" in `tests/verify.test.ts` fails `npm run typecheck` with
+  the old type (unused directive). A step row of `markdownSummary` takes the same `Status` type (it was any string as
+  well; the table still prints an unknown status as it is): the `@ts-expect-error` row in "the Markdown summary puts
+  the three verdicts first and never calls Graphify passed" fails `npm run typecheck` with the old type.
+- A catalogue file that is empty, truncated or `null` is refused with its path ("<file>: not a catalogue ..."), like
+  one of another schema or project. `readCatalogue` passed the text straight to `JSON.parse`, so such a file threw a
+  bare "Unexpected end of JSON input" (or, for `null`, "Cannot read properties of null"), naming no file, from every
+  record update. Test "refuses an empty, truncated or null catalogue, naming the file" in `tests/records.test.ts`
+  (failed on the old code).
+- A model cache this process cannot inspect (no permission on it, a link loop) shows the models as not cached instead
+  of failing. `modelCached` let the `stat` error escape (only a missing file was handled), so `fae models status`,
+  `kokoroProvider.available()` and with it narration preparation, and the QC intelligibility check stopped with
+  `EACCES` or `ELOOP`. Test "modelCached reports a model it cannot inspect in the cache as not cached, and so does the
+  Kokoro provider" in `tests/models-pinning.test.ts` (failed on the old code).
+- Run end journal: a run that a signal ends while its finish waits for the record lock is recorded as it finished, not
+  `interrupted`. The finish sets the run's end (stopped, succeeded, awaiting approval with its film, failed) and then
+  waits for the record lock (an approval or another run's start holding it); a Ctrl-C then found the lock still held,
+  and the handler's journal (`output/<id>/runs/<runId>/interrupted.json`) said `interrupted` whatever the entry said,
+  so the next run recorded the finished run as interrupted. The journal now also carries the run's entry as it ended
+  (`entry`), which `markInterruptedRuns` records whole; a journal without it is applied as before. The start's warning
+  reads "an earlier run ended without recording its end" and names the status recorded. The same change as the run
+  lifecycle's internal review (LC-7); `docs/production/adr/ADR-044-pipeline-seams.md` says so. Test "journals a run
+  that a signal ends while its finish waits for the record lock as it finished, not interrupted" in
+  `tests/run-lifecycle.test.ts` (failed on the old code: the next load recorded it interrupted).
+- Locks on a host without a kernel boot id (macOS, Windows, the BSDs; Linux without `/proc`): a live holder is no
+  longer taken for one of another boot after a step of the wall clock. There `bootId` is `t` and the boot time read
+  off the wall clock (now minus `os.uptime()`, which the step does not move), so an NTP correction, a manual change or
+  a resumed virtual machine of more than 10 s moved it as a reboot would. `bootsDiffer` then called the holder's boot
+  another, and `staleDirLock` judged the holder ended before its pid was checked: `withDirLock` and `tryDirLockSync`
+  took over a live run's lock, `dirLockOwnerEnded` let `markInterruptedRuns` mark a live run interrupted, and
+  `sweepRecordTemps` removed a live writer's temporary file once the clock had stepped more than ten minutes forward.
+  Two `t` ids now never name different boots; such owners are judged by their pid, as owners without a boot id are, so
+  a lock left before a reboot whose pid a live process has since taken is waited for. Linux boot ids are compared as
+  before (`src/pipeline/dir-lock.ts`). Tests in `tests/dir-lock-boot.test.ts`, which hide the boot id and step the
+  clock one hour between holder and waiter (failed on the old code).
+- `npm run verify`: a scratch directory that cannot be removed no longer stops the removal of the others.
+  `removeScratch()` with no argument (what `cleanUpOnExit` calls at exit) stopped at the first `rmSync` that threw, so
+  every directory after it kept its copy of the tree. It now tries them all, keeps each one that would not go listed for
+  a later call, and throws the first error at the end (`scripts/lib/verify-run.mjs`). F12 holds one copy at a time, so
+  verify itself never had a second copy to lose. Test "removeScratch() with no argument removes every other directory
+  when one will not go, keeps that one listed, and throws its error" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify` F12: another run no longer removes the scan copy of a run that is still going after the wall clock
+  stepped forward. `scratchDir` removed a copy whose process was alive once its time stamp was an hour old (the rule
+  for a pid that another process has taken since); a copy's time stamp stops moving when the copy is complete, so an
+  NTP correction, a manual change or a resumed machine of more than an hour made a live copy look stale. Another verify
+  run reaching F12 in the same checkout then removed it during the copy or the scan, and `gitleaks dir` reported "no
+  leaks found" on what was left (it skips a path that is gone), so an untracked file with a token passed. On Linux the
+  copy's name now carries its process's start time (`tree-<pid>-<start>-…`, from `/proc/<pid>/stat`) and a copy whose
+  pid is a process with that start time is kept however old it looks; elsewhere, and for a pid with another start time,
+  the hour rule stays (`scripts/lib/verify-run.mjs`). Test "a run still going keeps its scratch copy however old its
+  time stamp looks after a step of the wall clock; a reused pid does not" in `tests/verify.test.ts` (failed on the old
+  code: the live copy was removed).
+- `npm run verify` F12: a copy of the tree that cannot be removed after the scan no longer replaces the scan's result.
+  The error of `removeScratch` in F12's `finally` became the step's result (`blocked`, "verify.mjs error"), and F12 is
+  not required in the full tier, so a run whose scan had found a leak ended with a local pass. The error is now recorded
+  as a gap: a leak is a fail, a clean scan is `blocked`, and the copy stays listed for the exit handler to remove
+  (`scripts/verify.mjs`). Test "F12: a copy of the tree that cannot be removed after the scan never replaces its result:
+  a leak is a fail, no leak is not a pass" in `tests/verify.test.ts`, which runs F12 in a scratch repository with a
+  stand-in gitleaks (failed on the old code: F12 was blocked).
+- `npm run verify` F12: a copy of the tree that another run removes while the step runs is no longer reported as
+  clean. `gitleaks dir` reports "no leaks found" for a path that is gone, and `copyListedFiles` makes the directory
+  again for the files after a removal, so a copy removed during the copy or the scan passed with files that were never
+  scanned (another verify run's `scratchDir` takes a live copy for one left behind when its pid names no process there:
+  another PID namespace or machine sharing the checkout, or the hour rule after a step of the clock). After the scan F12
+  now checks that every file it copied is still there (nothing else puts files in the copy, so one still there was there
+  all along) and records a gap for the files that are gone: a leak is still a fail, otherwise the step is `blocked`
+  (`missingFiles` in `scripts/lib/verify-run.mjs`, `scripts/verify.mjs`). Test "F12: a copy of the tree removed while
+  the step runs (by another run) is never reported as clean" in `tests/verify.test.ts`, which removes the copy during
+  the scan and during the copy (failed on the old code: F12 passed).
+- `npm run verify` F12: a run no longer removes the scan copy of a live run in another PID namespace (a container that
+  shares the checkout) or on another machine. `scratchDir` judged every copy by its pid in its own namespace, where
+  that pid names no process or another one, so it removed such a copy at once (F12 of that run is now `blocked` by the
+  check above, never a pass). On Linux the copy's name also carries where its pid names a process
+  (`tree-<pid>-<start>-<space>-…`: 12 hex digits of the SHA-256 of the kernel's boot id and the PID namespace), and a
+  copy of another space is removed only once it is an hour old; a name without it is judged by its pid as before
+  (`scripts/lib/verify-run.mjs`). Test "a scratch copy of another PID namespace or machine goes by its age alone, never
+  by what its pid names here" in `tests/verify.test.ts` (failed on the old code: the live copy was removed).
+
+### Internal review of the pull request 7 changes
+
+- `npm run verify`, steps F10 and F11: an HTTP 5xx or 429 answer for the registry (npm's `E502` when the proxy cannot
+  reach the host) and a TLS chain error count as "registry unreachable" (skipped, so the verdict is incomplete), as
+  the DNS and connection errors already did. `npm audit signatures` through such a proxy was a `fail` (exit 1) while
+  `npm audit` for the same outage was skipped. The reason of an npm error is now npm's error code and its first message
+  line; it was the last line, which only names npm's log file. Test "an HTTP 5xx answer for the registry is "registry
+  unreachable", and the reason is the npm error, never the log path" in `tests/verify.test.ts`, on captured npm 10.9.9
+  output (failed on the old code).
+- `npm run verify`, step P1: an untracked file that the steps read blocks it, as an uncommitted change to a tracked
+  file already did. With a module under `src/` untracked and imported by a committed file, the full tier passed HEAD
+  (typecheck included) although a clean clone of that commit fails to compile. `READ_BY_STEPS` in
+  `scripts/lib/verify-steps.mjs` lists the paths: `src/`, `tests/`, `scripts/`, `config/`, `poc/`, `projects/`,
+  `testbeds/`, `assets/` and the top-level `.ts`, `.js` and `.json` files. Any other untracked file is still a
+  warning. Test "an untracked file that the steps read blocks P1: the steps would pass on code that HEAD does not
+  contain" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`, the local verdict line: when the test step left no report (F6 blocked for want of ffmpeg, timed
+  out, or no readable JSON), the line says "no test report (F6 blocked)". It said "no test skipped" although not one
+  test had run, in the line meant for the merge commit or pull request body. Test "says "no test report" when the test
+  step left none, never "no test skipped"" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`, the CI verdict: of the `ci.yml` runs for the HEAD commit, the runs of the current branch come
+  first, and a run in which no required job ran (cancelled before any had a result) no longer hides another run of
+  the same event. The newest run per event decided whatever its branch, so when the same commit was on two branches
+  and a later push to one cancelled its run, the verdict read `incomplete` although the other branch's run was green
+  (`ciCandidates`, `ciNoResult` and `ciVerdict` in `scripts/lib/verify-steps.mjs`). Test "prefers the run of the
+  current branch, and a run in which no required job ran never hides one with a result" in `tests/verify.test.ts`
+  (failed on the old code).
+- `scripts/setup.sh`: the libx264 check reads ffmpeg's encoder list into a variable first, as the filter check does.
+  `ffmpeg -encoders | grep -q libx264` under `pipefail` failed whenever grep exited at its first match while ffmpeg was
+  still writing (SIGPIPE, status 141), and setup then stopped with "ffmpeg lacks: libx264" before `npm ci`: 19 of 20
+  runs with the real ffmpeg 6.1.1 here, none of 20 now. Test "finds libx264 in a long encoder list and goes on to
+  npm ci" in `tests/setup-script.test.ts`, which runs the script with stubs for ffmpeg, npm and npx (failed on the old
+  script every time).
+- `scripts/setup.sh`: a failed runtime build stops setup with "runtime build failed" and exit 1. The line was
+  `npm run -s build:runtime >/dev/null && echo …`, and `set -e` does not act on the left side of `&&`, so setup went
+  on, printed "setup complete" and exited 0 with `dist/runtime` missing or stale. Test "stops with an error when the
+  runtime build fails, and never prints "setup complete"" in `tests/setup-script.test.ts` (failed on the old script).
+- **`npm run verify`: a step that timed out left its processes running.** The time limit signalled only the command
+  itself (`spawnSync`), so the vitest workers and the ffmpeg, Chromium or Blender a stuck test had started ran on
+  after the report said "timed out", and an interrupted verify left its commands behind as well. Every command now
+  runs in its own process group (`scripts/lib/verify-run.mjs`), and the whole group is ended at the limit (SIGTERM,
+  then SIGKILL after five seconds), and gets SIGTERM when verify is interrupted (exit 129, 130 or 143). A process
+  that left its group, a command that ignores SIGTERM when verify is interrupted, and a verify ended with SIGKILL are
+  out of its reach. Test: "a command that runs past its limit is ended
+  together with the processes it started" and the three after it (`tests/verify.test.ts`).
+- **`npm run verify` F7: the change set missed moved files, names git quotes and the first local change.** It read
+  `git diff --name-only` and `git status --porcelain` line by line. A file moved out of the Cycles backend was listed
+  at its new path only, a name with a non-ASCII character or a space came quoted with escapes, and trimming the
+  output took the status column of the first entry, so an unstaged edit lost the first letter of its path. In each
+  case F7 saw no Blender change and passed with a skipped Blender-gated test. The change set is now read
+  NUL-separated (`-z`), with `--no-renames` and both paths of a renamed entry, and git output is no longer trimmed
+  at its start. Tests: "reads git paths NUL-separated: the first status column stays, a rename gives both paths, no
+  path is quoted" and "the change set of a real repository names a moved, a non-ASCII and a spaced path, so F7
+  blocks on each".
+- **`npm run verify` F12: the scan of the tree left out every file whose name git quotes.** The files to copy for
+  `gitleaks dir` came from `git ls-files -co` read line by line, where a name with a non-ASCII character, a double
+  quote or a backslash is printed quoted with escapes. No such file exists, the entry was passed over, and F12 said
+  "no leaks found" for an uncommitted file it had never scanned. The list is now read NUL-separated (`-z`), and a
+  listed file that cannot be copied makes the step blocked instead of clean (a tracked file deleted in the working
+  tree, a symbolic link and a nested repository have nothing to copy). Tests: "copies every file git lists under its
+  real name, also one git prints quoted; ignored files stay out" and "is "no leaks found" only when both scans are
+  clean and every listed file was read".
+- **`npm run verify`: a command that gave no result was a failure with an empty reason.** A timed-out `npm audit`
+  (F10, F11) went to `npmAuditStatus` with no exit code and came back `fail` with no reason; a timed-out gitleaks
+  scan read "gitleaks exit null", a timed-out validation counted as an invalid spec, and a timed-out re-run of F6
+  as "failed again when re-run alone". The verdict was `fail` (exit 1), the code for a defect in the code. A command
+  that was not found, ran past its limit or was ended by a signal now blocks its step with that reason (`unfinished`
+  in `scripts/lib/verify-steps.mjs`), so the verdict is `incomplete` (exit 2); a real failure next to it still
+  fails. Tests: "a command that did not run to a result blocks its step with the reason: never a fail, never a pass"
+  and "a re-run that gave no result is blocked: the tests neither passed alone nor failed again".
+- **`npm run verify` E1: the end guard compared only the lines of `git status`.** A step that rewrote a file which
+  was already modified or untracked, or wrote into an untracked directory, left every line as it was; and a commit
+  made while verify ran left the tree clean at both ends, with a report that named the old commit for steps that
+  ran partly on the new one. E1 now also compares HEAD, the staged changes and a SHA-256 of every changed or
+  untracked file (those git reports, not the whole tree), and fails on a moved HEAD or other content. It still
+  cannot see a git-ignored file, a change undone before the end, or a file over 16 MiB that keeps its size and
+  time. Tests: "the end guard also fails on a moved HEAD, on other content behind an unchanged status entry and on
+  other staged content", "fingerprints tell a rewritten file from an untouched one; a file over the size limit is
+  compared by size and time" and "E1 fails when a commit is made, or a changed or untracked file is rewritten,
+  while verify runs".
+- **`npm run verify` exited 1, the code for a failed check, when it could not verify at all.** Outside a git
+  checkout it called `process.exit(1)`; when `output/verify` could not be created or the report could not be
+  written it died on an uncaught error: exit 1, a stack trace, no summary. It now exits 2 (`incomplete`) when it
+  cannot run, also for an error of the script itself. When the report cannot be written the steps still run and the
+  summary is printed with "the report was not written" in the local verdict line, as `incomplete` if the run would
+  have passed (`withoutReport`); F6 is blocked when it has nowhere to write its own report. Tests: "exits 2, never
+  1, when it cannot verify or cannot write its report; the summary is printed all the same" and "a run that could
+  not write its report is incomplete when it would have passed; a failure stays a failure".
+- **`npm run verify` F12: an interrupted secret scan left a copy of the working tree in the temporary directory.**
+  The copy for `gitleaks dir`, untracked files included, was made under the system temporary directory and removed
+  in a `finally` block, which does not run when the process is ended by a signal; nothing removed old copies. The
+  copy is now made inside the checkout, in the git-ignored `output/verify/tree-<pid>-…`, and removed when the step
+  ends and when verify gets SIGHUP, SIGINT or SIGTERM or stops on an error (`cleanUpOnExit` in
+  `scripts/lib/verify-run.mjs`). A run ended with SIGKILL still leaves it; the next F12 removes the copy of a
+  process that is gone. A leak that one of the two scans found is no longer dropped when the other could not run.
+  Tests: "an interrupted process removes its scratch copy and ends its running command (cleanUpOnExit, as
+  verify.mjs installs it)" and "a scratch directory is removed at the end of its step, and one left by a run that
+  is gone is removed by the next".
+- **`npm run verify`: a timed-out command could hold verify past its limit.** The process-group change above made
+  `run` wait for the command's output to close. A process that left the group (started detached, as a daemon is)
+  and inherited that output kept it open, so the call returned only when that process exited: 20 s in the test,
+  never for one that does not exit. The limit it replaced (`spawnSync`) returned at the limit. `run` now stops
+  reading the output one second after the SIGKILL of the group and returns the step as timed out
+  (`scripts/lib/verify-run.mjs`). Test "a command past its limit returns although a process that left its group
+  keeps the output open" in `tests/verify.test.ts` (failed on the old code: 20 s for a 1 s limit).
+- **`npm run verify` E1: a `git status` that failed at one end read as a changed tree.** Its entries were then empty
+  at that end, so every entry of the other end counted as added or removed, and E1 failed with "verification modified
+  the working tree" (exit 1) although nothing had changed; a failed `git ls-files` at the start made the files inside
+  an untracked directory read as other content in the same way. The end guard now compares only what git told at both
+  ends: the status entries when `git status` was read at both, the content of the files fingerprinted at both
+  (`endGuard` in `scripts/lib/verify-steps.mjs`). With no difference seen E1 is blocked (exit 2), as documented; a
+  difference in what both ends read still fails it. Test "the end guard compares only what git told at both ends: a
+  state it could not read is no difference" in `tests/verify.test.ts` (failed on the old code).
+
+- Frame encoding (`ffmpegPipe` in `src/lib/media/ffmpeg.ts`, the host frame loop, the Cycles look grade): an encoder
+  that exits before its input ended (a full disk, a kill, a binary that does not start) fails the shot with the
+  encoder's own error: `ffmpeg exited <code>` and the end of its output, the error of the start, or
+  `ffmpeg exited before its input ended` for an encoder that exits 0. The host frame loop removes its partial file. It
+  used to end the whole process: nothing awaited the encoder's exit while a frame rendered (an unhandled rejection),
+  and the pipe had no `error` listener (an uncaught `EPIPE`). The host frame loop also waited for `drain`, which a pipe
+  whose reader is gone never gives. The run was then recorded as interrupted
+  (`the process exited (code 1) before the run finished`), without the encoder's reason. `ffmpegPipe` now returns
+  `write`, which both callers use: it rejects with the encoder's error. `run` with `input` and the exposure preview's
+  PNG decode (`pngToLuma`) had the same unguarded pipe and no longer end the process either. A successful encode
+  writes the same bytes as before (the same SHA-256 for a shot and for a graded shot, old code against new). Tests in
+  `tests/ffmpeg-pipe.test.ts` (failed on the old code).
+- Cycles look grade (`encodeGraded` in `src/engines/cycles/grade-stage.ts`): a frame that cannot be graded or written
+  ends the encoder and the decoder, and waits for both, before the shot fails. The encoder used to be left waiting for
+  input: the failure was reported, and the ffmpeg process kept the Node process alive after it. A decode that fails is
+  reported in the decoder's words, `graded encode failed (decode <code>)` and the end of its output: that output was
+  never read, so the message carried the encoder's statistics, and a decoder that could not be started was an `error`
+  event without a listener, which ended the process. The test of the encoder's exit code that could never be true is
+  gone (`ffmpegPipe` rejects on any exit but 0). Tests in `tests/ffmpeg-pipe.test.ts` (failed on the old code).
+- glTF reader (`readGltf`): a buffer view's `byteStride` that glTF 2.0 does not allow is an error finding, and the
+  asset is refused. That is a stride that is not a multiple of 4 from 4 to 252, one longer than the view's
+  `byteLength`, or one shorter than the element of an accessor that reads through the view. The reader used any
+  non-negative integer as the stride, so with `byteStride: 0` or a short stride it counted fewer bytes than a loader
+  reads, and it accepted an accessor that reads past its buffer view (Three.js fails on such an asset). A stride longer
+  than its view was accepted for a single element, and Three.js reads `count × byteStride` bytes, past the view. The
+  310 `.glb` and `.gltf` files on the development container give the same result as before. Tests "refuses a
+  byteStride outside the glTF range, or shorter than the element, instead of counting bytes with it" and "refuses a
+  byteStride longer than its buffer view" in `tests/gltf-import.test.ts` (failed on the old code).
+- `character gltf`: an external buffer or image that is not a regular file (a directory of that name, a socket, a
+  FIFO, a device) or that cannot be read (a file without read permission) is an error finding in the report,
+  `referenced by the asset and not readable as a file next to it (<reason>)`, with `not a regular file` or the error
+  code as the reason, and the asset is refused with exit 1. The command read every listed name that exists. A
+  directory named like a `uri` ended it with an `EISDIR` stack trace and no report. The read of a FIFO never ended.
+  A link to a device was read as a file: `/dev/null` as an empty one, fingerprinted and accepted, and `/dev/zero`
+  without end and into memory. A link to a regular file is read as before. Tests "the character gltf command reports
+  an external file it cannot read (a directory, a socket, no permission) as a finding, never a crash" and "the
+  character gltf command reads no FIFO and no device as an external file: a finding, never a read without end" in
+  `tests/gltf-import.test.ts` (failed on the old code).
+- Committed records (`withoutLocalPaths` in `src/core/paths.ts`): the checkout, the output directory and the home
+  directory are rewritten also right before the punctuation that ends a sentence when whitespace, a closing bracket, a
+  quote or the end follows it: `.)`, `!`, `?`, an ellipsis, `."`. Only a full stop followed by whitespace or the end
+  counted, so "(in /home/user.)" or "at /home/user!" kept the path. `/srv/fae.bak` and `/srv/fae!x` stay: they are
+  other names. Test "rewrites a directory before the punctuation that ends a sentence" in `tests/local-paths.test.ts`
+  (failed on the old code).
+- `npm run verify`, the report (`redact` in `scripts/lib/verify-steps.mjs`): a path is redacted also right before `}`,
+  `>`, `|` and a colour code (`/home/user\x1b[0m` in coloured tool output), and before the punctuation that ends a
+  sentence (`.)`, `!`, `?`, an ellipsis, a full stop and a quote), as in `withoutLocalPaths`. These kept the home or
+  checkout path in the report. A path followed by `=` stays as it is, like `/home/user2`: `=` goes on with a longer
+  name. Test "redacts a path before a closing brace or angle bracket, `|`, a colour code or the punctuation that ends
+  a sentence" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`, the report: the home directory is redacted as HOME gives it and as the user database does
+  (`os.userInfo()`), each only when it is an absolute path other than the filesystem root. With HOME empty or `/`,
+  verify had no home directory to redact, and the user's own one stayed in the report (a fetch error naming
+  `<home>/…`, for one). `redact` also leaves out a path that is the root once its trailing separators are gone: HOME
+  `//` passed its length check and put `~` at every path boundary of the report. Tests "redacts the home directory of
+  the user database when HOME is empty or the filesystem root" and "never redacts with a home directory that is empty
+  or the filesystem root" in `tests/verify.test.ts` (both failed on the old code).
+- `npm run verify` F7: the Blender gate (`GATES` in `scripts/lib/verify-steps.mjs`) also counts as Blender code three
+  files the Blender-gated tests import or read outside the Cycles backend: `src/core/scene-contract.ts` (imported by
+  `tests/cycles-blender5.test.ts`, and through `src/core/config.ts` by `tests/face-corrections-blender.test.ts`),
+  `src/engines/character/characters.ts` (both, through `src/engines/cycles/contract.ts`) and the hybrid testbed's
+  `project.json`, which `tests/cycles-blender5.test.ts` renders (`testbeds/`, or `projects/` should one exist there).
+  A change to one of them with those tests skipped passed F7. The other files they import are still not listed.
+  Test "counts what the Blender-gated tests import or read outside the Cycles backend as Blender code" in
+  `tests/verify.test.ts` (failed on the old code). The gate also counts `config/render.json`, which both tests read:
+  its `cycles.blender` is a Blender `findBlender` tries, so a change to it can decide whether they run, and
+  `tests/cycles-blender5.test.ts` renders with its draft profile. Test "counts the render configuration the
+  Blender-gated tests read as Blender code" (failed on the old code).
+- Hair dynamics (`hairSequenceDefinition`): a sequence definition also keeps its own copies of the head surface, the
+  head solids, the equipment containers, the parameters (the wind), the segment lengths and the frame rate, as it
+  keeps its head frames and body capsules. The steps, the settled-start pre-roll, `collidersAt` and `childCollidersAt`
+  read the caller's objects, so a neck radius, head surface, helmet, wind gust, segment length or fps the caller
+  changed after the content key was made changed later frames, and every frame after `reset()`, under the same key.
+  The copies keep every value: keys and results are what they were. Test "keeps its own head surface, head solids,
+  containers, parameters and segment lengths" in `tests/character-detail-dynamics.test.ts` (failed on the old code).
+  `childCollidersAt` also takes the strands' point count from the definition (`params.spec.points`, which the key
+  covers), not from the caller's groom: a point count, or strands, the caller changed afterwards changed the
+  children's widened container while a hood went up. Test "childCollidersAt takes the strands' point count from the
+  definition" in the same file (failed on the old code).
+- Secondary dynamics (`secondaryDefinition`): a sequence definition keeps its own copy of the sequence. The content
+  key was made once, and the steps then read the caller's head and bone frames, body capsules (per frame and carried
+  by a bone), accessories and tissue and ear anchors in every frame, so a value the caller changed after that changed
+  later frames, and after `reset()`, under the same key. The copy keeps every value: keys and results are what they
+  were. Test "keeps its own copy of the sequence" in `tests/character-detail-secondary.test.ts` (failed on the old
+  code).
+- Character tools: `character history` and `rollback` (`src/cli/character.ts`) read and record
+  `config/characters/history/<id>.json`, and `fae characters export`, `measure` and `check` (`src/cli/main.ts`) write
+  and compare the identities and measurements files, in the checkout (`paths.root`). They built these paths from the
+  working directory, so started from any other directory `characters check` reported the identities file out of date
+  and exited 1, `export` and `measure` stopped with ENOENT (`measure` after measuring every identity), and `history`
+  listed no recorded versions. Started from the checkout, nothing changes (`history --record` still prints the history
+  file relative to the working directory). The rule in `tests/architecture.test.ts` now also catches a repository tree
+  named as the first segment of `path.join` or `path.resolve`, a path joined on `process.cwd()` and a literal relative
+  path into a tree passed to a file write (`writeFileSync`, `appendFileSync`, `mkdirSync` and the like), scans
+  `src/cli/commands/` as well, and names each place by file and line; test "`fae characters
+  check` reads the identities file from the checkout, whatever the working directory" in
+  `tests/character-visual-poc.test.ts`. Both failed on the old code.
+- Committed records (`localPlaces` and `withoutLocalPaths` in `src/core/paths.ts`): the home directory is written `~`
+  as HOME gives it and as the user database does (`os.userInfo().homedir`), each only when it is an absolute path
+  other than the filesystem root, as `npm run verify` already did for its report. With HOME empty, `/` or `//`, no
+  home directory was rewritten, and with HOME naming another directory, the user's own one was not: an error naming
+  `/home/user/…` then kept it in `production.json`. `~/…` in a record is still read back from HOME's directory when
+  it is usable (`resolveRecordedPath`), else from the user database's. A user database that knows no user (no passwd
+  entry) adds nothing. `tests/operator.test.ts`, which keeps sources from reading the OS user name, lets
+  `os.userInfo().homedir` through, and still catches `os.userInfo().username`. Test "writes the user database's home
+  directory as ~ when HOME is empty, the filesystem root or another directory" in `tests/local-paths.test.ts` (failed
+  on the old code).
+- Committed records (`withoutLocalPaths` in `src/core/paths.ts`): the checkout, the output directory and the home
+  directory are also rewritten before the punctuation that ends a sentence when `,`, `;`, `:` or `|` follows it, as
+  in messages joined with `; ` ("cannot write /srv/fae.; no space left in /home/user!; …"). These kept the path,
+  though each of those characters right after the directory's name already counted. `/srv/fae.bak`, `/srv/fae!x`,
+  `/home/user2` and `.tar.gz` stay as they are. Test "rewrites a directory before sentence punctuation that `,`, `;`,
+  `:` or `|` follows" in `tests/local-paths.test.ts` (failed on the old code).
+- Committed records (`withoutLocalPaths` in `src/core/paths.ts`): a colour code (ESC) right before or after a local
+  directory is a boundary, as in `redact` for the verify report. Playwright wraps each line of an error's call log in
+  colour codes when colours are on (TERM names a colour terminal, also with the output piped, or FORCE_COLOR; not on
+  CI), so a browser error line ending in the home directory ("cannot write /home/user") kept it in the render stage's
+  detail. ffmpeg and Blender print no colour codes into a pipe (checked with Blender 5.0.1, also with FORCE_COLOR and
+  PYTHON_COLORS); the change only matters for text that has them. Test "rewrites a directory next to a colour code
+  (ESC)" in `tests/local-paths.test.ts` (failed on the old code).
+- Committed records (`localPlaces`, `withoutLocalPaths` in `src/core/paths.ts`): a home directory that names the
+  filesystem root another way (HOME `/.`, `/tmp/..`) or is a link to it no longer has `/` alone written `~` (`a / b`
+  read `a ~ b`, and `~/…` was read back from `/`): such a HOME is unusable like `/`, so the user database's home
+  directory is used, and the resolved spelling of a link is never the filesystem root. The default-places test no
+  longer fails on a machine whose HOME names another directory than the user database. Test "never rewrites the
+  filesystem root alone, however the home directory names it" in `tests/local-paths.test.ts` (failed on the old
+  code).
+- Render host (`RuntimeSession.open`, `src/engines/render/host/render-shot.ts`): a step after Chromium's launch that
+  failed (an invalid quality profile, the page set-up, loading the runtime page or waiting for it) left the browser
+  open. No caller got a session to close, and the open browser kept the process alive, so `fae`, which reports an
+  error through `process.exitCode`, printed the error and did not exit (`fae stills <id> S01:1 --quality=bogus` was
+  still running 45 s after the error, until stopped). `open()` now closes the browser when a later step fails and
+  rethrows that step's error (a failing close does not hide it), for every caller of `open()`. The other Chromium launches (`runViewer` in
+  `src/pipeline/appearance-compare.ts`, `threeProbe` in `src/pipeline/exchange.ts`) already closed theirs in a
+  `finally` right after the launch. Tests in `tests/runtime-session.test.ts`: "a process whose open() fails after the
+  launch exits on its own, with the error" (still running at its 20 s timeout on the old code; skipped where no
+  Chromium is installed) and two with a stand-in browser that check the close (all three failed on the old code).
+- Look-dev stills (`src/cli/lookdev.ts`): the quality argument was cast to a quality name unchecked, so an unknown
+  name reached the renderer as an undefined profile: the helper built the runtime, launched Chromium and failed with
+  "TypeError: Cannot read properties of undefined (reading 'width')". It now refuses an unknown name before it reads
+  the project, with the message of `--quality` (`unknown quality "bogus" (draft, preview, high, final)`). The check is
+  the one `qualityOpt` made, now `qualityArg` in `src/cli/command.ts` and shared by both. Test "lookdev refuses an
+  unknown quality before it renders, naming the qualities" in `tests/cli-quality.test.ts` (failed on the old code).
+- `fae exposure` with an unknown `--quality` answered "exposure previews run at draft or preview quality; final
+  quality is for approved films", as if the typo were a known quality. An unknown name now gets the message of
+  `--quality` (`qualityArg`); `final` and `high` still get the draft-or-preview rule. Test "exposure refuses an unknown
+  --quality as unknown, and a known one other than draft or preview by its own rule" in `tests/cli-quality.test.ts`
+  (failed on the old code).
+- Look-dev, parity, reference and benchmark scripts (`src/cli/lookdev-story.ts`, `lookdev-cycles.ts`, `parity.ts`,
+  `lookref.ts`, `baseline.ts`, `bench-render.ts`): each cast its quality argument to a quality name unchecked, as
+  `lookdev.ts` did. An unknown name failed later and differently in each: "TypeError: Cannot read properties of
+  undefined (reading 'width')" (`lookdev-story.ts`), "cycles.qualityToProfile has no profile for quality bogus" (four
+  scripts) or a missing file (`bench-render.ts`). Each now refuses it first with the message of `--quality`
+  (`qualityArg`). Test "the look-dev, parity, reference and benchmark scripts refuse an unknown quality, naming the
+  qualities" in `tests/cli-quality.test.ts` (failed on the old code).
 
 ### Internal review of the run lifecycle and the stages
 
@@ -286,13 +860,15 @@ version changes.
   time, the wall clock minus the uptime, and the uptime does not follow the wall clock: after an NTP or manual step of
   more than 10 s, a process started later computed another boot time than the one in a live holder's lock, took the
   run lock over (two runs of one project in one output directory) and recorded the live run interrupted; the queue and
-  record locks used the same test. Only a kernel boot id now tells another boot on its own (`fromAnotherBoot` in
-  `src/pipeline/dir-lock.ts`); an owner with a boot time is checked by its pid and start time like any other, so where
-  there is no start time to read, a lock whose pid a reboot gave to another process is waited for and removed by hand,
-  as its message says. `docs/production/adr/ADR-044-pipeline-seams.md` says so. Test "never takes a live holder for one
-  of an earlier boot when only the boot time differs (no kernel boot id, a clock step)" in
-  `tests/dir-lock-boot.test.ts` (failed on the old code: the live holder read as ended); the two tests of an earlier
-  boot now run where there is a kernel boot id.
+  record locks used the same test. The automated review of pull request 7 found the same defect (the bullet "Locks on a
+  host without a kernel boot id" above); the two fixes are kept as one: `bootsDiffer` never calls two boot times
+  different, and `fromAnotherBoot` in `src/pipeline/dir-lock.ts` decides only on a kernel boot id. An owner with a boot
+  time is checked by its pid and start time like any other, so where there is no start time to read, a lock whose pid a
+  reboot gave to another process is waited for and removed by hand, as its message says.
+  `docs/production/adr/ADR-044-pipeline-seams.md` says so. Test "never takes a live holder for one of an earlier boot
+  when only the boot time differs (no kernel boot id, a clock step)" in `tests/dir-lock-boot.test.ts` (failed on the old
+  code: the live holder read as ended); the two tests of an earlier boot run on every host, with a kernel boot id
+  simulated.
 - Run lock: a run that first finds the project's run lock unreadable (being written, or released and taken again at
   that moment) and then a live holder now fails at once with "another run of this project is in progress". The wait
   callback of `withDirLock` heard only its first look, so `runPipeline` ignored that unreadable lock, never heard of
@@ -309,15 +885,12 @@ version changes.
   Test "bounds its waits by the time that has passed, not by the wall clock (a clock step during the wait)" in
   `tests/dir-lock.test.ts` (failed on the old code: a 200 ms bound lasted 5.2 s with the clock stepped back 5 s).
 - Run end journal: a run that a signal ends while its finish waits for the record lock is recorded as it finished, not
-  `interrupted`. The finish sets the entry's end (stopped, succeeded, awaiting approval with its film, failed) and then
-  waits for the record lock (an approval or another run's start holding it); a Ctrl-C then found the record lock still
-  held, and the handler's journal (`output/<id>/runs/<runId>/interrupted.json`) said `interrupted` whatever the entry
-  said, so the next run recorded a finished run, a registered film awaiting approval among them, as interrupted. The
-  journal now also carries the run's entry as it ended (`entry`), which `markInterruptedRuns` records whole; a journal
-  without it is applied as before. The start's warning reads "an earlier run ended without recording its end".
-  `docs/production/adr/ADR-035-production-lifecycle.md` and `ADR-044-pipeline-seams.md` say so. Test "journals a run
-  that a signal ends while its finish waits for the record lock as it finished, not interrupted" in
-  `tests/run-lifecycle.test.ts` (failed on the old code: the next load recorded it interrupted).
+  `interrupted`, a registered film awaiting approval among them: the same defect and the same change as the bullet
+  "Run end journal" under "Automated review of pull request 7" above, found independently and kept once (the journal's
+  `entry`, which `markInterruptedRuns` records whole). `docs/production/adr/ADR-035-production-lifecycle.md` and
+  `ADR-044-pipeline-seams.md` say so. Test "journals a run that a signal ends while its finish waits for the record lock
+  as it finished, not interrupted" in `tests/run-lifecycle.test.ts` (failed on the old code: the next load recorded it
+  interrupted).
 - Run start: a run that fails before it is recorded (a damaged `state.json`, a missing spec, a host salt that cannot be
   written) no longer leaves its log file open. `runLocked` opened the run's log first and closed it only when the start
   record write failed, so every other early failure kept one file descriptor and an empty log file, one per job attempt

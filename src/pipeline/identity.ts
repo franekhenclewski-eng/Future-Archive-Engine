@@ -69,7 +69,10 @@ export interface RetitleResult {
   moved: string[];
 }
 
-/** Apply a retitle to projects/<id> (and output/<id> when renaming). Refuses to overwrite an existing project. */
+/**
+ * Apply a retitle to projects/<id> (and output/<id> when renaming). Refuses to overwrite an existing project. With no
+ * change to the spec it writes no file (a directory not named after the spec's id still moves to that name).
+ */
 export function retitleProject(oldId: string, title: string, opts: { rename: boolean; projectsRoot?: string; outputRoot?: string; series?: SeriesConfig }): RetitleResult {
   const projectsRoot = opts.projectsRoot ?? paths.projects;
   const outputRoot = opts.outputRoot ?? paths.output;
@@ -101,8 +104,11 @@ export function retitleProject(oldId: string, title: string, opts: { rename: boo
       fs.writeFileSync(rec, JSON.stringify(j, null, 2) + '\n');
     }
   }
-  fs.writeFileSync(path.join(target, 'project.json'), JSON.stringify(r.raw, null, 2) + '\n');
-  fs.writeFileSync(path.join(target, 'script.md'), renderScript(spec));
+  // nothing changed: leave the files as they are (a rewrite would reformat project.json, `1.0` to `1`, in a tracked tree)
+  if (r.changes.length) {
+    fs.writeFileSync(path.join(target, 'project.json'), JSON.stringify(r.raw, null, 2) + '\n');
+    fs.writeFileSync(path.join(target, 'script.md'), renderScript(spec));
+  }
   return { oldId, id: r.id, changes: r.changes, moved };
 }
 

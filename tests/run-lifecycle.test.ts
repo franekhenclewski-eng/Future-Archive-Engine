@@ -341,6 +341,9 @@ describe('production run lifecycle', () => {
     expect(listeners()).toEqual(before);
   });
 
+  // Regression (internal review of the run lifecycle, LC-7; automated review of pull request 7, an earlier round): the
+  // finish sets the run's end and then waits for the record lock; a signal then found the lock still held, and the
+  // handler's journal said only `interrupted`, so the next run recorded a finished run as interrupted.
   it('journals a run that a signal ends while its finish waits for the record lock as it finished, not interrupted', async () => {
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
     let release!: () => void;

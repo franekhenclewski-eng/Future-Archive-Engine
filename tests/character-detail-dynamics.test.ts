@@ -364,6 +364,83 @@ describe('hair dynamics: frames and inputs', () => {
     const b = new HairDynamics(sequence('key', g, head, { headSurface: { ...HEAD, elMax: HEAD.elMax - 0.6 } }));
     expect(a.simulation.key).not.toBe(b.simulation.key);
   });
+
+  it("keeps its own head frames and body capsules: changing the caller's after the key was made changes no result (review of PR #1)", () => {
+    const g = groomOf('short', { guides: 60 });
+    const frames = (): RigidFrame[] => Array.from({ length: 4 }, (_, f) => rotZ(12 * f, [0.01 * f, 0, 1.6]));
+    const reference = new HairDynamics(sequence('own-inputs', g, frames()));
+    const want = [0, 1, 2, 3].map((f) => [digest(reference.frame(f).positions), digest(reference.frame(f).local), digest(reference.collidersAt(f))]);
+    const seq = sequence('own-inputs', g, frames());
+    const d = new HairDynamics(seq);
+    expect(d.simulation.key).toBe(reference.simulation.key);
+    d.frame(0);
+    // the caller moves frame 1's head and frame 2's shoulder after the content key was made
+    (seq.head as RigidFrame[])[1].origin[0] += 0.05;
+    (seq.body as Capsule[][])[2][0].a[2] += 0.05;
+    const got = (): string[][] => [0, 1, 2, 3].map((f) => [digest(d.frame(f).positions), digest(d.frame(f).local), digest(d.collidersAt(f))]);
+    expect(got()).toEqual(want);
+    d.reset();
+    expect(got()).toEqual(want);
+  });
+
+  it("keeps its own head surface, head solids, containers, parameters and segment lengths: changing the caller's after the key was made changes no result (internal review of the PR 7 changes)", () => {
+    const helmet = { id: 'h', kind: 'helmet' as const };
+    const make = (): HairSequence => {
+      const head = Array.from({ length: 4 }, (_, f) => rotZ(12 * f, [0.01 * f, 0, 1.6]));
+      return sequence('own-colliders', structuredClone(groomOf('long', { guides: 60 })), head, {
+        headSurface: structuredClone(HEAD),
+        headSolids: [structuredClone(NECK)],
+        equipment: { initial: [helmet], containers: { helmet: structuredClone(HELMET) } },
+        params: { wind: { direction: [1, 0.2, 0], acceleration: 3, gust: 0.5, seed: 7 } },
+      });
+    };
+    const results = (d: HairDynamics): string[][] => [0, 1, 2, 3].map((f) => [digest(d.frame(f).positions), digest(d.collidersAt(f)), digest(d.childCollidersAt(f))]);
+    const reference = new HairDynamics(make());
+    const want = results(reference);
+    // each a change the caller makes to its own objects after the content key was made
+    const changes: Record<string, (s: HairSequence) => void> = {
+      'neck radius': (s) => ((s.headSolids![0] as Capsule).radius += 0.03),
+      'head surface': (s) => s.headSurface.radius.forEach((r, i, a) => (a[i] = r > 0 ? r + 0.01 : 0)),
+      'helmet radii': (s) => s.equipment!.containers!.helmet!.radii.forEach((r, i, a) => (a[i] = r - 0.01)),
+      'wind gust': (s) => (s.params!.wind!.gust = 1),
+      'segment lengths': (s) => s.groom.strands.segment.forEach((l, i, a) => (a[i] = 1.1 * l)),
+      fps: (s) => (s.fps = 24),
+    };
+    for (const [change, apply] of Object.entries(changes)) {
+      const seq = make();
+      const d = new HairDynamics(seq);
+      expect(d.simulation.key).toBe(reference.simulation.key);
+      d.frame(0);
+      apply(seq);
+      expect({ change, results: results(d) }).toEqual({ change, results: want });
+      d.reset();
+      expect({ change, results: results(d) }).toEqual({ change, results: want });
+    }
+  });
+
+  it("childCollidersAt takes the strands' point count from the definition: changing the caller's groom after the key was made changes no container (internal review of the PR 7 changes)", () => {
+    // a hood that goes up at frame 2 ('eased' donning): the children's container is widened to the guides, the roots
+    // left out by the point count
+    const make = (): HairSequence =>
+      sequence('own-points', structuredClone(groomOf('long', { guides: 60 })), [I, I, I, I], {
+        equipment: { events: [{ frame: 2, item: { id: 'hood', kind: 'hood', up: true }, id: 'hood' }], containers: { hood: hoodContainer(SCALP.cranium, SCALP.landmarks.browFrontY) } },
+      });
+    const reference = new HairDynamics(make());
+    const want = [2, 3].map((f) => digest(reference.childCollidersAt(f)));
+    // the widened container, not the one collidersAt gives
+    expect(want[0]).not.toBe(digest(reference.collidersAt(2)));
+    const changes: Record<string, (s: HairSequence) => void> = {
+      'point count': (s) => (s.groom.strands.points = 1),
+      'strands replaced': (s) => (s.groom.strands = { ...s.groom.strands, points: 3 }),
+    };
+    for (const [change, apply] of Object.entries(changes)) {
+      const seq = make();
+      const d = new HairDynamics(seq);
+      expect(d.simulation.key).toBe(reference.simulation.key);
+      apply(seq);
+      expect({ change, children: [2, 3].map((f) => digest(d.childCollidersAt(f))) }).toEqual({ change, children: want });
+    }
+  });
 });
 
 describe('hair dynamics (§7 named tests)', () => {

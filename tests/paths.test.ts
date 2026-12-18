@@ -110,6 +110,31 @@ describe('commands in a scratch projects tree', () => {
     expect(tracked()).toBe(before);
   }, 30_000);
 
+  // Regression (Graphify review of pull request 7, G7-37): `retitle` with the title the film already has printed
+  // "nothing to change" and then "the spec changed, so its script needs a fresh approval", while the spec, and so the
+  // script hash an approval is bound to, had not changed.
+  it('retitle with the current title asks for no fresh approval; a new title does', () => {
+    const id = 'testbed-retitle-same-scratch'; // in no tracked tree
+    const projects = path.join(root, 'projects');
+    fs.mkdirSync(path.join(projects, id), { recursive: true });
+    const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'testbeds', 'testbed-temporal-reference', 'project.json'), 'utf8'));
+    fs.writeFileSync(path.join(projects, id, 'project.json'), JSON.stringify({ ...spec, id }, null, 2) + '\n');
+    const retitle = (title: string) =>
+      spawnSync(path.join(ROOT, 'node_modules', '.bin', 'tsx'), [path.join(ROOT, 'src', 'cli', 'main.ts'), 'retitle', id, '--title', title], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, FAE_PROJECTS_DIR: projects, FAE_OUTPUT_DIR: path.join(root, 'out') },
+      });
+    const same = retitle(spec.title);
+    expect(same.status).toBe(0);
+    expect(same.stdout).toContain('nothing to change');
+    expect(same.stdout).not.toContain('needs a fresh approval');
+    const changed = retitle('A Scratch Title');
+    expect(changed.status).toBe(0);
+    expect(changed.stdout).toContain(`title: "${spec.title}" → "A Scratch Title"`);
+    expect(changed.stdout).toContain(`${id}: the spec changed, so its script needs a fresh approval`);
+  }, 30_000);
+
   // Regression (Graphify review of pull request 7): `states` looked for the film under the path as production.json
   // records it, so a film recorded through $FAE_OUTPUT_DIR (an output directory outside the checkout) was reported "not in
   // this container" while it was there. It resolves the recorded path now, as review, approve and deliver do.

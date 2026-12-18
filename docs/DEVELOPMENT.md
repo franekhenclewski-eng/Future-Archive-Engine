@@ -96,7 +96,7 @@ it: the head SHA moves, CI runs again and Graphify reviews the new head. So:
    ([pull_request_template.md](../.github/pull_request_template.md)).
 2. Merge only when all three hold:
    - **Local:** the `npm run verify` verdict is pass. At minimum, `npm run check` and
-     `npm run -s deps:report -- --check` pass, and the steps that did not run are named.
+     `node scripts/deps-report.mjs --check` pass, and the steps that did not run are named.
    - **CI on the head SHA:** `static-and-unit`, `integration-render` and `secret-scan` succeeded. `draft-film` runs
      only when dispatched; skipped is not a pass, and it is not required.
    - **Graphify:** the review for the head SHA has completed and its findings are triaged (actionable defects fixed,
@@ -114,9 +114,11 @@ it: the head SHA moves, CI runs again and Graphify reviews the new head. So:
    the branch gained commits since, use a plain `git merge origin/main` instead; never rebase or reset. Then
    `git push -u origin <session-branch>` (GitHub deleted the branch on merge; without `-u` it shows as `[gone]`)
    and re-index Graphify.
-6. Dependabot pull requests: merge only after `npm run check` and `npm run -s deps:report -- --check` pass. Pull
-   requests from forks or from any other account: never without the owner's explicit approval in the conversation
-   (CLAUDE.md, "Public repository safeguards").
+6. Dependabot pull requests: merge only after `npm run check` and `node scripts/deps-report.mjs --check` pass. On
+   such a branch run the gate before `npm ci`, which runs the lock's install scripts, and with plain node, never
+   through `npm run`, which applies the branch's `.npmrc` to it ([DEPENDENCIES.md](DEPENDENCIES.md)). Pull requests
+   from forks or from any other account: never without the owner's explicit approval in the conversation (CLAUDE.md,
+   "Public repository safeguards").
 
 No force-push and no history rewrite, ever.
 

@@ -126,12 +126,18 @@ function assertUsableModel(m: ModelInfo): void {
  * Every pinned file is in the cache at its pinned size. Hashes are not re-read here: this runs in provider
  * availability, `models status` and test collection, many times per process. They are checked when a file is written
  * (`downloadVerified`), once per model load before transformers.js reads the files (`configureTransformers`), on
- * every `models fetch` (scripts/setup.sh runs it at each session start) and by `models verify`.
+ * every `models fetch` (scripts/setup.sh runs it at each session start) and by `models verify`. A file this process
+ * cannot inspect (no permission on the cache, a link loop) is not cached either: it could not be loaded.
  */
 export function modelCached(m: ModelInfo): boolean {
   if (modelInfoProblem(m)) return false;
   return m.files.every((f) => {
-    const st = fs.statSync(modelFilePath(m, f), { throwIfNoEntry: false });
+    let st: fs.Stats | undefined;
+    try {
+      st = fs.statSync(modelFilePath(m, f), { throwIfNoEntry: false });
+    } catch {
+      return false;
+    }
     return st !== undefined && st.isFile() && st.size === pinOf(m, f)?.bytes;
   });
 }

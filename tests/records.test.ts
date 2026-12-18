@@ -270,6 +270,22 @@ describe('record writes', () => {
     expect(() => readCatalogue(ID)).toThrow(/entries or nextVersion missing/);
   });
 
+  // Graphify review of pull request 7 (81dd6bd, S11-3): an empty or truncated catalogue threw JSON.parse's bare
+  // SyntaxError (and `null` a TypeError), naming no file, from readCatalogue and from every record update.
+  it('refuses an empty, truncated or null catalogue, naming the file', async () => {
+    const f = catalogueFile(ID);
+    const named = new RegExp(`^${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: not a catalogue`);
+    for (const text of ['', '{"schema":"fae.catalogue/1","project":"testbed-records","nextVer', 'null']) {
+      fs.writeFileSync(f, text);
+      expect(() => readCatalogue(ID), JSON.stringify(text)).toThrow(named);
+      await expect(
+        updateRecords(ID, () => {}),
+        JSON.stringify(text),
+      ).rejects.toThrow(named);
+      expect(fs.readFileSync(f, 'utf8')).toBe(text); // left as it was
+    }
+  });
+
   it('removes the temporary files of writers that ended, never those of a live one', async () => {
     const dir = path.join(root, 'projects', ID);
     const mine = bootId();

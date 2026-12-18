@@ -46,6 +46,15 @@ test), core, lib/media (ffmpeg, encoding args). No network. Chromium comes pre-i
 Browser console errors and page errors are logged per shot and counted; a shot whose frame count or size does not
 match is re-rendered (`verifyShotFile` in the pipeline). Transient browser failures are retried by the runner.
 
+A shot's frames are piped into one ffmpeg process (`ffmpegPipe` in `src/lib/media/ffmpeg.ts`). An encoder that exits
+before the shot's last frame (a full disk, a kill, a binary that does not start) fails that shot with the encoder's
+own error (`ffmpeg exited <code>` and the end of its output, the error of the start, or
+`ffmpeg exited before its input ended` for an exit 0): the frame loop stops at the failed write and the
+`.partial.mp4` is removed. It does not end the process, as it did while nothing handled the pipe's error or the
+encoder's exit, so the other shots of the run are not lost with it. The Cycles look grade
+(`src/engines/cycles/grade-stage.ts`) and the exposure preview's PNG decode also fail with the child's error and never
+end the process.
+
 ## Cache
 
 Shot key = visual fields of the shot + render frames + cast definitions + **bundle hash** + quality + seed.
@@ -55,7 +64,7 @@ modules) do not re-render anything; narration/caption/sound edits never re-rende
 ## Tests
 
 `tests/catalog.test.ts`, `tests/optics.test.ts`, `tests/pipeline.test.ts`, `tests/pipeline-v2.test.ts`,
-`tests/encode.test.ts`.
+`tests/encode.test.ts`, `tests/ffmpeg-pipe.test.ts` (an encoder that exits early fails the shot).
 
 ## Changelog
 

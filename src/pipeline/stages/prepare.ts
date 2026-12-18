@@ -15,7 +15,18 @@ import { PermanentError } from '../cache.js';
 import { approve, loadRecord, scriptHash } from '../production.js';
 import { assertFrameOptionsAvailable } from '../shot-render.js';
 import { assertAudioOptionsAvailable } from './audio.js';
-import type { RunContext, RunDecision } from '../run-context.js';
+import type { RunContext, RunDecision, RunOptions, StageName } from '../run-context.js';
+
+/** The stops (RunOptions.stopAfter) at which the runner ends a run by the end of the render stage. */
+const STOPS_BY_RENDER: readonly (StageName | undefined)[] = ['validate', 'preflight', 'render'];
+
+/**
+ * Refuse a shot selection (`only`: --shot) on a run that goes on past the render stage: the shots it does not render
+ * are left as they are, so no film can be made from it.
+ */
+export function assertShotSelectionStops(opts: Pick<RunOptions, 'only' | 'stopAfter'>): void {
+  if (opts.only && !STOPS_BY_RENDER.includes(opts.stopAfter)) throw new PermanentError('--shot renders only some shots; it must stop after the render stage');
+}
 
 /**
  * Run options this pipeline can honour, ffmpeg present, engines compatible, the spec valid; writes
@@ -27,6 +38,8 @@ export async function validateStage(ctx: RunContext): Promise<void> {
   // stages that will honour them (shot-render.ts, stages/audio.ts), which relax them there
   assertFrameOptionsAvailable(ctx.opts);
   assertAudioOptionsAvailable(ctx.opts);
+  // so is a shot selection that does not stop by the render stage (the runner refuses it again after that stage)
+  assertShotSelectionStops(ctx.opts);
   if (!(await hasFfmpeg())) throw new Error('ffmpeg/ffprobe not found on PATH (see docs/TECH_STACK.md)');
   assertEnginesCompatible();
   const issues = validateSpec(spec);

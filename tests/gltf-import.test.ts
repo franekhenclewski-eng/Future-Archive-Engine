@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { gltfAccepted, parseGlb, readGltf } from '../src/engines/character/system/gltf-import.js';
@@ -103,6 +105,59 @@ describe('glTF reader', () => {
     expect(errors(readGltf('a.glb', glb(j, bin)))).toEqual([expect.stringMatching(/accessor 0: needs 360 bytes/)]);
     const b = doc((d) => (d.bufferViews[0].byteLength = 400));
     expect(errors(readGltf('a.glb', glb(b.j, b.bin))).join()).toMatch(/bufferView 0: ends at 400/);
+  });
+
+  // glTF 2.0, "Buffer Views" and "Accessing Data from Buffer Views": a byteStride is a multiple of 4 from 4 to 252 and
+  // at least one element of the accessor. The reader took any non-negative integer, so a stride of 0, or one shorter
+  // than the element, made it count fewer bytes than a loader reads, and the bounds check passed
+  it('refuses a byteStride outside the glTF range, or shorter than the element, instead of counting bytes with it', () => {
+    const read = (byteStride: number, count: number, more: (d: Record<string, any>) => void = () => {}) => {
+      const { j, bin } = doc((d) => {
+        d.bufferViews[0].byteStride = byteStride;
+        d.accessors[0].count = count;
+        more(d);
+      });
+      const r = readGltf('a.glb', glb(j, bin));
+      expect(gltfAccepted(r)).toBe(errors(r).length === 0);
+      return errors(r);
+    };
+    // a valid stride is the distance between elements: the 36-byte view holds two 12-byte elements 16 bytes apart
+    expect(read(12, 3)).toEqual([]);
+    expect(read(16, 2)).toEqual([]);
+    expect(read(16, 3)).toEqual(['accessor 0: needs 44 bytes, its bufferView has 36']);
+    // 0 is not "tightly packed" (that is no byteStride): loaders read count × 12 bytes, the reader counted 12
+    expect(read(0, 100)).toEqual(['bufferView 0: byteStride 0 is not a multiple of 4 from 4 to 252']);
+    expect(read(2, 3)).toEqual(['bufferView 0: byteStride 2 is not a multiple of 4 from 4 to 252']);
+    expect(read(13, 2)).toEqual(['bufferView 0: byteStride 13 is not a multiple of 4 from 4 to 252']);
+    expect(read(256, 1)).toEqual(['bufferView 0: byteStride 256 is not a multiple of 4 from 4 to 252']);
+    // in range, but the 12-byte elements would overlap: three of them were counted as 20 bytes
+    expect(read(4, 3)).toEqual(['accessor 0: byteStride 4 of bufferView 0 is shorter than one element (12 bytes)']);
+    expect(read(8, 3)).toEqual(['accessor 0: byteStride 8 of bufferView 0 is shorter than one element (12 bytes)']);
+    // a multiple of the 2-byte component and equal to the 6-byte element, and still not a multiple of 4
+    const int16 = (d: Record<string, any>) => (d.accessors[0].componentType = 5122);
+    expect(read(6, 3, int16)).toEqual(['bufferView 0: byteStride 6 is not a multiple of 4 from 4 to 252']);
+    expect(read(8, 3, int16)).toEqual([]);
+  });
+
+  // glTF 2.0, "Buffer Views": a byteStride is also at most the view's byteLength. Three.js reads count × byteStride
+  // bytes, so one element through a view shorter than its stride already reads past the view (GLTFLoader: "Invalid
+  // typed array length"); the reader counted only the element and accepted the asset
+  it('refuses a byteStride longer than its buffer view', () => {
+    const read = (byteStride: number, count: number) => {
+      const { j, bin } = doc((d) => {
+        d.bufferViews[0].byteStride = byteStride;
+        d.accessors[0].count = count;
+      });
+      const r = readGltf('a.glb', glb(j, bin));
+      expect(gltfAccepted(r)).toBe(errors(r).length === 0);
+      return errors(r);
+    };
+    // the view holds 36 bytes: a stride of 36 is the longest one it allows
+    expect(read(36, 1)).toEqual([]);
+    expect(read(40, 1)).toEqual(['bufferView 0: byteStride 40 is longer than the view (36 bytes)']);
+    expect(read(252, 1)).toEqual(['bufferView 0: byteStride 252 is longer than the view (36 bytes)']);
+    // the accessor's own bounds check is unchanged for a stride the view allows
+    expect(read(36, 2)).toEqual(['accessor 0: needs 48 bytes, its bufferView has 36']);
   });
 
   it('flags a figure exported in centimetres and more than four influences', () => {
@@ -213,6 +268,94 @@ describe('glTF reader', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it('the character gltf command reports an external file it cannot read (a directory, a socket, no permission) as a finding, never a crash', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-gltf-'));
+    const tsx = path.join(import.meta.dirname, '..', 'node_modules', '.bin', 'tsx');
+    const socket = net.createServer();
+    try {
+      // each name is a plain file name next to the asset, so the reader lists it; what is there is not a readable file
+      fs.mkdirSync(path.join(dir, 'textures'));
+      await new Promise<void>((resolve, reject) => socket.once('error', reject).listen(path.join(dir, 'live.bin'), resolve));
+      fs.writeFileSync(path.join(dir, 'locked.png'), 'x');
+      fs.chmodSync(path.join(dir, 'locked.png'), 0o000);
+      fs.writeFileSync(path.join(dir, 'ok.png'), 'x');
+      const file = path.join(dir, 'a.gltf');
+      const names = ['live.bin', 'locked.png', 'ok.png', 'gone.png'];
+      fs.writeFileSync(
+        file,
+        JSON.stringify(
+          doc((d) => {
+            d.buffers[0].uri = 'textures';
+            d.images = names.map((uri) => ({ uri }));
+          }).j,
+        ),
+      );
+      const p = spawnSync(tsx, ['src/cli/character.ts', 'gltf', file], { encoding: 'utf8', env: { ...process.env, NODE_NO_WARNINGS: '1' } });
+      expect(p.stderr).not.toMatch(/EISDIR|\n\s+at /);
+      expect(p.status).toBe(1);
+      const out = JSON.parse(p.stdout) as { accepted: boolean; external: Array<Record<string, unknown>>; findings: Array<{ severity: string; file: string; message: string }> };
+      expect(out.accepted).toBe(false);
+      const problems = Object.fromEntries(out.findings.filter((f) => f.severity === 'error').map((f) => [f.file, f.message]));
+      expect(problems.textures).toBe('referenced by the asset and not readable as a file next to it (not a regular file)');
+      expect(problems['live.bin']).toBe('referenced by the asset and not readable as a file next to it (not a regular file)');
+      expect(problems['gone.png']).toBe('referenced by the asset and missing next to it');
+      // root reads a file of mode 000 (and Windows has no such mode), so only an ordinary user, as in CI, sees it refused
+      const root = (process.getuid?.() ?? 0) === 0;
+      expect(problems['locked.png']).toBe(root ? undefined : 'referenced by the asset and not readable as a file next to it (EACCES)');
+      expect(Object.keys(problems).sort()).toEqual(['gone.png', 'live.bin', ...(root ? [] : ['locked.png']), 'textures']);
+      // a file that is read is fingerprinted as before; one that is not has no hash
+      expect(out.external.find((e) => e.file === 'ok.png')).toEqual({ file: 'ok.png', sha256: createHash('sha256').update('x').digest('hex') });
+      expect(out.external.find((e) => e.file === 'textures')).toEqual({ file: 'textures', unreadable: 'not a regular file' });
+      expect(out.external.find((e) => e.file === 'gone.png')).toEqual({ file: 'gone.png', missing: true });
+    } finally {
+      socket.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  // only a regular file is an external file. The command read whatever had the name: the read of a FIFO does not end
+  // (no report, the command never returned), and a link to a device was read as a file: /dev/null as an empty one,
+  // fingerprinted and accepted, /dev/zero without end and into memory
+  it.skipIf(process.platform === 'win32')(
+    'the character gltf command reads no FIFO and no device as an external file: a finding, never a read without end',
+    () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-gltf-'));
+      const tsx = path.join(import.meta.dirname, '..', 'node_modules', '.bin', 'tsx');
+      try {
+        expect(spawnSync('mkfifo', [path.join(dir, 'pipe.bin')]).status).toBe(0);
+        fs.symlinkSync('/dev/null', path.join(dir, 'device.png'));
+        fs.writeFileSync(path.join(dir, 'real.png'), 'x');
+        fs.symlinkSync('real.png', path.join(dir, 'linked.png'));
+        const file = path.join(dir, 'a.gltf');
+        fs.writeFileSync(
+          file,
+          JSON.stringify(
+            doc((d) => {
+              d.buffers[0].uri = 'pipe.bin';
+              d.images = ['device.png', 'linked.png'].map((uri) => ({ uri }));
+            }).j,
+          ),
+        );
+        // the time limit ends a command that waits on the FIFO (tsx passes the signal on to the process it started)
+        const p = spawnSync(tsx, ['src/cli/character.ts', 'gltf', file], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, NODE_NO_WARNINGS: '1' } });
+        expect(p.error).toBeUndefined();
+        expect(p.status).toBe(1);
+        const out = JSON.parse(p.stdout) as { accepted: boolean; external: Array<Record<string, unknown>>; findings: Array<{ severity: string; file: string; message: string }> };
+        expect(out.accepted).toBe(false);
+        expect(Object.fromEntries(out.findings.filter((f) => f.severity === 'error').map((f) => [f.file, f.message]))).toEqual({
+          'pipe.bin': 'referenced by the asset and not readable as a file next to it (not a regular file)',
+          'device.png': 'referenced by the asset and not readable as a file next to it (not a regular file)',
+        });
+        expect(out.external.find((e) => e.file === 'device.png')).toEqual({ file: 'device.png', unreadable: 'not a regular file' });
+        // a link to a regular file is still read
+        expect(out.external.find((e) => e.file === 'linked.png')).toEqual({ file: 'linked.png', sha256: createHash('sha256').update('x').digest('hex') });
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
 
   const DRESSED = 'output/_characters/e2e-03-senior-petite/b0e876ea4ca48ce1/appearance/e2e-03-90db90720136ba34/dressed.glb';
   it.skipIf(!fs.existsSync(DRESSED))('reads a dressed character the appearance stage exported', () => {

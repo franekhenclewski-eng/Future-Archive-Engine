@@ -16,7 +16,7 @@ import { validateSpec, renderScript } from '../engines/story/index.js';
 import { addReview, filmStates, fileSha256, loadRecord, loadSpec, scriptHash } from '../pipeline/production.js';
 import { STAGES } from '../pipeline/run-context.js';
 import { parseArgs } from './args.js';
-import { buildHelp, discoverCommands, flag as flagOf, operator, opt as optOf, qualityOpt as qualityOf, type HelpEntry } from './command.js';
+import { buildHelp, discoverCommands, flag as flagOf, operator, opt as optOf, qualityArg, qualityOpt as qualityOf, type HelpEntry } from './command.js';
 
 const args = parseArgs(process.argv.slice(2));
 const cmd = args.cmd;
@@ -138,7 +138,7 @@ async function main() {
     case 'characters': {
       const { characters, identityHash, cinematicIdentitiesJson, IDENTITIES_FILE } = await import('../engines/character/index.js');
       const sub = args.positional[0] ?? 'list';
-      const file = path.join(process.cwd(), IDENTITIES_FILE);
+      const file = path.join(paths.root, IDENTITIES_FILE);
       if (sub === 'export') {
         fs.writeFileSync(file, cinematicIdentitiesJson());
         console.log(`wrote ${IDENTITIES_FILE}`);
@@ -171,7 +171,7 @@ async function main() {
           pose,
           characters: out,
         });
-        fs.writeFileSync(path.join(process.cwd(), MEASUREMENTS_FILE), JSON.stringify(file, null, 2) + '\n');
+        fs.writeFileSync(path.join(paths.root, MEASUREMENTS_FILE), JSON.stringify(file, null, 2) + '\n');
         console.log(`wrote ${MEASUREMENTS_FILE}`);
       } else if (sub === 'check') {
         const { staleMeasurements, MEASUREMENTS_FILE } = await import('../pipeline/reference-measurements.js');
@@ -261,14 +261,14 @@ async function main() {
       const [id] = positional;
       const topic = opt('topic');
       if (!id || !topic) throw new Error('usage: new <id> --topic "<topic>"');
-      const { generateProject } = await import('../engines/story/index.js');
+      const { generateProject, generateStory } = await import('../engines/story/index.js');
       // titles already used by other files in the series (the generator penalises repeats)
       const usedTitles = fs
         .readdirSync(paths.projects)
         .filter((d) => d !== id && fs.existsSync(path.join(paths.projects, d, 'project.json')))
         .map((d) => JSON.parse(fs.readFileSync(path.join(paths.projects, d, 'project.json'), 'utf8')).title as string);
       const base = { id, topic, archiveNumber: Number(opt('archive') ?? 0) || undefined, seed: Number(opt('seed') ?? 0) || undefined, usedTitles };
-      const r = flag('legacy') ? generateProject(base) : (await import('../engines/story/index.js')).generateStory({ ...base, structure: opt('structure'), world: opt('world'), title: opt('title') });
+      const r = flag('legacy') ? generateProject(base) : generateStory({ ...base, structure: opt('structure'), world: opt('world'), title: opt('title') });
       const dir = projectDir(id);
       if (fs.existsSync(path.join(dir, 'project.json')) && !flag('overwrite')) throw new Error(`${dir}/project.json exists (use --overwrite)`);
       // new-production defaults (decision D1): each option on its own, written into the spec, recorded in spec.defaults
@@ -348,8 +348,9 @@ async function main() {
       const r = retitleProject(id, title, { rename: flag('rename'), projectsRoot: scratch });
       for (const c of r.changes) console.log(`  ${c}`);
       for (const m of r.moved) console.log(`  moved ${m}`);
+      // the script hash is taken over the spec's content, so an approval still matches when no field changed
       if (!r.changes.length) console.log('  nothing to change');
-      console.log(`\n${r.id}: the spec changed, so its script needs a fresh approval (npm run fae -- approve ${r.id} script, by you).`);
+      else console.log(`\n${r.id}: the spec changed, so its script needs a fresh approval (npm run fae -- approve ${r.id} script, by you).`);
       if (r.moved.length) console.log(retitleMoveNote(scratch));
       return;
     }
@@ -361,7 +362,8 @@ async function main() {
       const files = await renderStills(
         spec,
         shots.map((s) => ({ shotId: s.split(':')[0], time: Number(s.split(':')[1] ?? 1) })),
-        QUALITY[(opt('quality') as QualityName) ?? 'preview'],
+        // default preview; a given --quality goes through qualityOpt, which refuses an unknown name
+        QUALITY[opt('quality') === undefined ? 'preview' : qualityOpt()],
         path.join(paths.output, id, 'stills'),
         new Logger('stills'),
       );
@@ -396,7 +398,8 @@ async function main() {
       const spec = loadSpec(id);
       const { exposurePreview } = await import('../pipeline/exposure.js');
       const shot = opt('shot');
-      const q = (opt('quality') ?? 'draft') as QualityName;
+      // an unknown name is refused as unknown (qualityArg); a known one other than draft or preview by this rule
+      const q = qualityArg(opt('quality') ?? 'draft');
       if (q !== 'draft' && q !== 'preview') throw new Error('exposure previews run at draft or preview quality; final quality is for approved films');
       const r = await exposurePreview(spec, { shots: shot ? shot.split(',') : undefined, quality: q, log: new Logger('exposure', { minLevel: 'warn' }) });
       for (const x of r.shots) {

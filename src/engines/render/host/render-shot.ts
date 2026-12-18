@@ -86,31 +86,38 @@ export class RuntimeSession {
 
   static async open(quality: QualityProfile, log?: Logger): Promise<RuntimeSession> {
     const browser = await chromium.launch({ args: CHROMIUM_ARGS });
-    const page = await browser.newPage({ viewport: { width: quality.width, height: quality.height } });
-    const session = new RuntimeSession(browser, page, log);
-    const seenWarnings = new Set<string>();
-    page.on('console', (m) => {
-      const text = m.text();
-      if (/GPU stall due to ReadPixels|PCFSoftShadowMap/.test(text)) return;
-      if (m.type() === 'error') log?.error('runtime console error', { text });
-      else if (m.type() === 'warning') {
-        // a warning repeated per material or per export (GLTFExporter) is logged once per session
-        const t = text.slice(0, 400);
-        if (seenWarnings.has(t)) return;
-        seenWarnings.add(t);
-        log?.warn('runtime console warning', { text: t, note: 'repeats of this text are not logged again in this session' });
-      }
-    });
-    page.on('pageerror', (e) => log?.error('runtime page error', { message: e.message }));
-    await page.route(`${ORIGIN}/**`, async (route) => {
-      const u = new URL(route.request().url());
-      const file = resolveServedFile(u.pathname);
-      if (!file || !fs.existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
-      return route.fulfill({ body: fs.readFileSync(file), contentType: MIME[path.extname(file)] ?? 'application/octet-stream' });
-    });
-    await page.goto(`${ORIGIN}/index.html`);
-    await page.waitForFunction(() => (window as unknown as { FAE?: { ready: boolean } }).FAE?.ready === true, null, { timeout: 60_000 });
-    return session;
+    // the browser is the caller's to close only once open() returns the session: a step after the launch that fails
+    // closes it here, as an open browser keeps the process alive (`fae` reports an error through process.exitCode)
+    try {
+      const page = await browser.newPage({ viewport: { width: quality.width, height: quality.height } });
+      const session = new RuntimeSession(browser, page, log);
+      const seenWarnings = new Set<string>();
+      page.on('console', (m) => {
+        const text = m.text();
+        if (/GPU stall due to ReadPixels|PCFSoftShadowMap/.test(text)) return;
+        if (m.type() === 'error') log?.error('runtime console error', { text });
+        else if (m.type() === 'warning') {
+          // a warning repeated per material or per export (GLTFExporter) is logged once per session
+          const t = text.slice(0, 400);
+          if (seenWarnings.has(t)) return;
+          seenWarnings.add(t);
+          log?.warn('runtime console warning', { text: t, note: 'repeats of this text are not logged again in this session' });
+        }
+      });
+      page.on('pageerror', (e) => log?.error('runtime page error', { message: e.message }));
+      await page.route(`${ORIGIN}/**`, async (route) => {
+        const u = new URL(route.request().url());
+        const file = resolveServedFile(u.pathname);
+        if (!file || !fs.existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
+        return route.fulfill({ body: fs.readFileSync(file), contentType: MIME[path.extname(file)] ?? 'application/octet-stream' });
+      });
+      await page.goto(`${ORIGIN}/index.html`);
+      await page.waitForFunction(() => (window as unknown as { FAE?: { ready: boolean } }).FAE?.ready === true, null, { timeout: 60_000 });
+      return session;
+    } catch (e) {
+      await browser.close().catch(() => undefined);
+      throw e;
+    }
   }
 
   async load(payload: RuntimeShot) {
@@ -263,7 +270,7 @@ export async function renderShot(opts: {
     for (let f = 0; f < total; f++) {
       opts.signal?.throwIfAborted();
       const png = await session.renderPng(f);
-      if (!enc.stdin.write(png)) await new Promise((r) => enc.stdin.once('drain', r));
+      await enc.write(png); // rejects with the encoder's own error when the encoder has exited
       opts.onFrame?.(f, total);
     }
     enc.stdin.end();

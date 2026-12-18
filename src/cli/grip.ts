@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseProductionSpec } from '../core/schema.js';
 import { Logger } from '../core/logger.js';
+import { paths } from '../core/paths.js';
 import { QUALITY } from '../engines/render/index.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt } from '../engines/render/host/index.js';
 import { DIGITS, gripVerdict, type GripSample } from '../engines/character/index.js';
@@ -26,7 +27,8 @@ export const TOLERANCE = 0.003;
 
 const log = new Logger('grip');
 const json = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : undefined;
-const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.resolve('testbeds/testbed-tablet-grip/project.json'), 'utf8')));
+// the checkout's testbed, wherever the tool is started from
+const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.testbeds, 'testbed-tablet-grip', 'project.json'), 'utf8')));
 const models = process.argv.includes('--no-model') ? {} : (await prepareIdentityModels(spec, log, { ...process.env, FAE_CINEMATIC_IDENTITIES: '1' })).models;
 const drawings: Array<{ name: string; models?: Record<string, string> }> = [{ name: 'procedural' }];
 if (Object.keys(models).length) drawings.push({ name: 'model', models });
