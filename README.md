@@ -213,7 +213,8 @@ See [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) for the plan and the status
   internal stages; resources audited for them: [docs/resources/RESOURCE_REGISTRY.md](docs/resources/RESOURCE_REGISTRY.md)
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/TESTING.md](docs/TESTING.md), [docs/CONFIGURATION.md](docs/CONFIGURATION.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md), [CHANGELOG.md](CHANGELOG.md)
 - [docs/security/PUBLIC_REPOSITORY_SECURITY.md](docs/security/PUBLIC_REPOSITORY_SECURITY.md) — public-repository audit:
-  safeguards in place, remaining risks, owner actions; [SECURITY.md](SECURITY.md) — how to report a vulnerability
+  safeguards in place, remaining risks, owner actions; [SECURITY.md](SECURITY.md) — how to report a vulnerability;
+  [CONTRIBUTING.md](CONTRIBUTING.md) — what is open to outside contributions today (pull requests: collaborators only)
 
 ## Licence and ownership
 

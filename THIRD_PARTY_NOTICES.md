@@ -22,7 +22,7 @@ recorded with it.
 
 | Material | Licence | Record |
 |---|---|---|
-| npm packages (runtime and development) | permissive licences only, checked on every CI run | [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) (`npm run -s deps:report -- --check`) |
+| npm packages (runtime and development) | each package's own licence, held to an allow-list on every CI run: permissive licences, plus MPL-2.0 (`lightningcss`, development only) and LGPL-3.0-or-later (the prebuilt libvips binaries in the optional platform packages of `sharp`, a runtime dependency of `@huggingface/transformers`); both are used unmodified | [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) (`npm run -s deps:report -- --check`) |
 | Kokoro-82M (ONNX) speech synthesis model | Apache-2.0 | `src/integrations/models/models.ts`, [docs/TECH_STACK.md](docs/TECH_STACK.md) |
 | Whisper base.en (ONNX) speech recognition model | Apache-2.0 (weights), MIT (code) | `src/integrations/models/models.ts` |
 | MakeHuman system assets (body, proxies, clothes, hair, skins) | CC0-1.0 | `scripts/fetch-makehuman.sh`, [docs/character-system/ASSET_LICENSES.md](docs/character-system/ASSET_LICENSES.md) |

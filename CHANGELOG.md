@@ -97,6 +97,31 @@ No licence is added or changed, and no production output or default changes (the
   its runs. The registry's one absolute `source` is now `src/pipeline`. `output/<id>/state.json` and the logs are
   never committed and keep the full paths. Existing history entries are not edited. Tests:
   `tests/local-paths.test.ts`, plus new cases in `run-lifecycle`, `artifact-index` and `resources`.
+- `THIRD_PARTY_NOTICES.md` no longer says the npm packages carry "permissive licences only" (audit follow-up): the
+  licence allow-list also admits MPL-2.0 (`lightningcss`, development only) and LGPL-3.0-or-later (the prebuilt
+  libvips binaries of `sharp`), and the notice now names both. `tests/repo-hygiene.test.ts` fails when a locked
+  package has a licence that is neither permissive nor named, as a whole id, in the npm row of the notices (failed on
+  the old text).
+- docs/security/PUBLIC_REPOSITORY_SECURITY.md, "Licence options" (audit follow-up): what GitHub's Terms of Service
+  grant GitHub, its affiliates and other users for a public repository whatever licence it carries (sections D.3 to
+  D.8, E and J.3, quoted, with links), model training included. No licence is added or changed.
+- docs/security/PUBLIC_REPOSITORY_SECURITY.md: GitHub settings re-read on 2026-12-18 and the owner actions O1 to O8
+  brought up to date. Pull requests are enabled again and the stale branches are gone; the merge-method setting, the
+  rules, the security settings, the e-mail setting and the public draft-film artifacts are as they were.
+- `tests/repo-hygiene.test.ts` guards what an agent session and `npm ci` obey (audit finding C-07; before, it caught
+  only local-only files, `.claude/settings.local.json` and `CLAUDE.local.md`, and an npm credential in `.npmrc`):
+  tracked agent configuration is `CLAUDE.md` and one `SKILL.md` per skill in the root `.claude/skills` with a name
+  and a description only, written from column 0, so a committed settings file, hook, MCP server list, nested
+  instruction file, `.claude` directory below the root or tool grant fails; `.npmrc` may hold only its listed setting,
+  with its listed value; `package.json` stays private with none of the ten scripts an install runs
+  (`predependencies`, `dependencies` and `postdependencies` included), and there is no root `binding.gyp` (for which
+  `npm ci` runs `node-gyp rebuild`). Not covered: the text of `CLAUDE.md` and of the skills, and instruction files of
+  other agents. Negative controls for each kind of change.
+- docs/security/PUBLIC_REPOSITORY_SECURITY.md: the fourteen contribution-control findings (C-01 to C-14), which the
+  audit had left without its independent check, are verified against the code and the readable GitHub settings: two
+  handled by the owner since (pull requests, stale branches), five handled in the repository, seven still true and
+  the owner's to change. Owner action O2 gains two steps (the bypass mode "For pull requests only", the rule
+  "Require signed commits"). New `CONTRIBUTING.md`: what is open to outside contributions today; it adds no terms.
 
 ### Stage III Part VI, batch 1: pipeline defects from the handover audit
 
