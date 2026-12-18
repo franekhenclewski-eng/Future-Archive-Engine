@@ -64,15 +64,19 @@ describe('camera continuity: smooth moves give no finding', () => {
     for (const h of [0.15, 0.4, 1]) expect(summary(cameraContinuity(handheldTrack(h), { fps: FPS, handheld: h })), `handheld ${h}`).toEqual([]);
   });
 
-  it('a static camera, and moves that start or end fast (ease-out cubic, ease-out expo, ease-in quad)', () => {
+  it('a static camera, and moves that start or end fast (every easing an ARCHIVE camera uses)', () => {
     expect(summary(cameraContinuity(dolly('linear', V(0, 1.6, 4), V(0, 1.6, 4)), { fps: FPS }))).toEqual([]);
     // an ease-out cubic dolly starts at 3×, an ease-out expo one at about 7× its mean speed: the shot's median step alone
     // would call the first frames a jump; the steps around each step say it is a smooth move
-    for (const e of ['easeOutCubic', 'easeOutExpo', 'easeInQuad', 'easeInOutSine'] as const) {
+    for (const e of ['easeOutCubic', 'easeOutExpo', 'easeInQuad', 'easeInOutSine', 'easeInOutCubic'] as const) {
       const fast = dolly(e, V(0, 1.6, 9), V(0, 1.4, 1), 45);
       const r = cameraContinuity(fast, { fps: FPS });
       expect(summary(r), e).toEqual([]);
     }
+    // no ARCHIVE camera uses ease-in expo: this dolly ends at 35 m/s one metre from what it looks at, and in its last frame
+    // the camera tilts 2.3°, 3.7 times the frame before: a person should look at that
+    const slam = cameraContinuity(dolly('easeInExpo', V(0, 1.6, 9), V(0, 1.4, 1), 45), { fps: FPS });
+    expect(summary(slam)).toEqual(['rotation jump @44']);
   });
 
   it('a move that is fast for the floor but smooth is not a finding; the same step alone is', () => {

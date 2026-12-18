@@ -160,7 +160,10 @@ was 0.81 of its floor (shake 1, rotation). Three of these shots are committed as
 `tests/fixtures/camera/testbed-camera-samples.json` (with the commit and runtime bundle they were sampled at), and
 `tests/camera-continuity.test.ts` checks that they give no finding and that a 0.5 m push of one frame in them does.
 
-**Limits.** One shot at a time: a cut is not a jump, and continuity across shots is separate work. The samples are
+**Limits.** One shot at a time: a cut is not a jump, and continuity across shots is separate work. A move that
+accelerates hard into something close is still a finding at its end: an ease-in expo dolly that stops at 35 m/s one
+metre from what it looks at tilts 3.7 times more in its last frame than in the one before (no ARCHIVE camera uses
+ease-in expo; their easings, linear, ease-in quad, ease-out cubic and the two ease-in-outs, give no finding). The samples are
 the scene contract's camera, which both renderers draw; a renderer that drew a different camera would not be seen.
 
 ## 5. Transparency
