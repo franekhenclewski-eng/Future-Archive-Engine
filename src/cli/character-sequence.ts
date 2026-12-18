@@ -1,0 +1,242 @@
+/**
+ * Production-path character sequence probe (Stage III Part VI, X10; docs/production/CHARACTER_CARRYOVER.md, the
+ * "production path" row). What a Cycles shot really draws of its characters (the renderer's own skinning of the
+ * cinematic identities), measured frame by frame on a complete shot, without rendering.
+ *
+ *   npx tsx src/cli/character-sequence.ts <project> <shot>… [--quality draft|preview|high|final] [--seed 1] [--out <dir>]
+ *
+ * For each shot: the scene contract a Cycles render of that shot writes (the Three.js runtime samples every frame;
+ * needs Chromium), then tests/blender/character_sequence_probe.py in the `production` Blender (config/blender.json),
+ * which builds the contract's characters exactly as render_contract.py does and hashes the evaluated vertex positions
+ * of every character object at each frame in order, in a seeded random order and in order after a scene reset, with
+ * the adjacent-frame vertex, bone, root and rigid-helmet steps. The verdict of the pre-registered rule
+ * (sequenceVerdict below) goes with the numbers into <out>/<shot>.json (default
+ * output/_scratch/part6-char/sequence/; FAE_OUTPUT_DIR moves output/). Exit 1 when a shot does not pass.
+ *
+ * Validation only: nothing here renders, approves or records a run, and it refuses the protected productions
+ * (ARCHIVE 001–003); run it on a testbed or a scratch copy (FAE_PROJECTS_DIR + FAE_OUTPUT_DIR).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseProductionSpec } from '../core/schema.js';
+import { buildTimeline } from '../core/timeline.js';
+import { paths, projectDir } from '../core/paths.js';
+import { Logger } from '../core/logger.js';
+import { loadRenderConfig } from '../core/config.js';
+import { PROTECTED_PRODUCTIONS } from '../core/delivery.js';
+import { QUALITY, QUALITY_ORDER, type QualityName } from '../engines/render/index.js';
+import { RuntimeSession, ensureRuntimeBuilt } from '../engines/render/host/index.js';
+import { buildSceneContract, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
+
+/** The probe script (under tests/: a measurement, not part of the adapter whose files key every Cycles frame). */
+export const PROBE_SCRIPT = path.join(paths.root, 'tests', 'blender', 'character_sequence_probe.py');
+
+/** A bone step below this (m) counts as bones at rest: the vertex step must then stay below it too. */
+export const STILL_STEP_M = 1e-6;
+
+/** What the probe writes per character (tests/blender/character_sequence_probe.py). */
+export interface ProbeCharacter {
+  cast: string;
+  identityHash?: string;
+  buildCache?: { first?: unknown; afterReset?: unknown };
+  objects: Array<{ name: string; vertices: number; rigidHelmet: boolean }>;
+  sameObjectsAfterReset?: boolean;
+  digests: { inOrder: string[]; randomOrder: string[]; afterReset: string[] };
+  /** entry i is the step from frames[i] to frames[i + 1] of the in-order pass (metres) */
+  steps: { vertexStep: number[]; vertexAt: Array<[string, number] | null>; boneStep: number[]; rootStep: number[]; helmetStep: number[] };
+}
+
+export interface ProbeReport {
+  probe: string;
+  blender: string;
+  project?: string;
+  shot?: string;
+  frames: number[];
+  seed: number;
+  seconds?: Record<string, number>;
+  characters: ProbeCharacter[];
+}
+
+export interface CharacterVerdict {
+  cast: string;
+  /** (a) = (b) = (c) bit for bit at every frame */
+  identical: boolean;
+  /** frames whose digests differ: in random order (b) or after the reset (c) */
+  mismatches: { randomOrder: number[]; afterReset: number[] };
+  /** largest helmet step / bone step over the shot (the rigid part's factor), or null without a rigid part */
+  rigidFactor: number | null;
+  /** largest vertex step / bone step over the shot, frames with moving bones */
+  largestFactor: number;
+  largestVertexStepMm: number;
+  largestVertexStepFrame: number | null;
+  largestBoneStepMm: number;
+  largestRootStepMm: number;
+  /** frames (the later frame of the step) whose vertex step breaks the rule, with the vertex */
+  violations: Array<{ frame: number; vertexStepMm: number; boneStepMm: number; factor: number | null; object: string; vertex: number }>;
+  status: 'PASS' | 'FAIL' | 'NOT TESTED';
+  reason: string;
+}
+
+export interface SequenceVerdict {
+  status: 'PASS' | 'FAIL' | 'NOT TESTED';
+  characters: CharacterVerdict[];
+}
+
+const mm = (m: number): number => Math.round(m * 1e6) / 1000;
+
+/**
+ * The pre-registered rule (docs/production/CHARACTER_CARRYOVER.md): PASS when the three passes agree bit for bit at
+ * every frame and no adjacent-frame vertex step is larger than the largest bone step of that frame by a factor above
+ * the one measured on a rigid part of the same character (its helmet: the largest helmet step / bone step of the
+ * shot). Frames whose bones are at rest (bone step below STILL_STEP_M) need a vertex step below it too. A failure
+ * names the frame and the vertex; nothing is smoothed. A character without a rigid helmet part has no reference
+ * factor: its step rule is NOT TESTED (the digest rule still applies).
+ */
+export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
+  const characters = report.characters.map((c): CharacterVerdict => {
+    const { inOrder, randomOrder, afterReset } = c.digests;
+    const n = report.frames.length;
+    const lengthsOk = inOrder.length === n && randomOrder.length === n && afterReset.length === n;
+    const mismatches = {
+      randomOrder: report.frames.filter((_, i) => randomOrder[i] !== inOrder[i]),
+      afterReset: report.frames.filter((_, i) => afterReset[i] !== inOrder[i]),
+    };
+    const identical = lengthsOk && !mismatches.randomOrder.length && !mismatches.afterReset.length && c.sameObjectsAfterReset !== false;
+    const s = c.steps;
+    let rigid: number | null = null;
+    if (c.objects.some((o) => o.rigidHelmet)) for (let i = 0; i < s.boneStep.length; i++) if (s.boneStep[i] >= STILL_STEP_M) rigid = Math.max(rigid ?? 0, s.helmetStep[i] / s.boneStep[i]);
+    let largestFactor = 0,
+      largestStep = 0,
+      largestAt: number | null = null;
+    const violations: CharacterVerdict['violations'] = [];
+    for (let i = 0; i < s.vertexStep.length; i++) {
+      const v = s.vertexStep[i],
+        b = s.boneStep[i];
+      if (v > largestStep) {
+        largestStep = v;
+        largestAt = report.frames[i + 1];
+      }
+      const moving = b >= STILL_STEP_M;
+      const factor = moving ? v / b : null;
+      if (factor !== null) largestFactor = Math.max(largestFactor, factor);
+      const broken = moving ? rigid !== null && factor! > rigid : v >= STILL_STEP_M;
+      if (broken) {
+        const at = s.vertexAt[i] ?? ['?', -1];
+        violations.push({ frame: report.frames[i + 1], vertexStepMm: mm(v), boneStepMm: mm(b), factor: factor === null ? null : Math.round(factor * 1000) / 1000, object: at[0], vertex: at[1] });
+      }
+    }
+    const base = {
+      cast: c.cast,
+      identical,
+      mismatches,
+      rigidFactor: rigid === null ? null : Math.round(rigid * 1000) / 1000,
+      largestFactor: Math.round(largestFactor * 1000) / 1000,
+      largestVertexStepMm: mm(largestStep),
+      largestVertexStepFrame: largestAt,
+      largestBoneStepMm: mm(Math.max(0, ...s.boneStep)),
+      largestRootStepMm: mm(Math.max(0, ...s.rootStep)),
+      violations,
+    };
+    if (!identical) {
+      const what = !lengthsOk
+        ? 'a pass is missing frames'
+        : c.sameObjectsAfterReset === false
+          ? 'the rebuilt scene draws other objects'
+          : `digests differ: random order at ${mismatches.randomOrder.length}, after the reset at ${mismatches.afterReset.length} frame(s)`;
+      return { ...base, status: 'FAIL', reason: what };
+    }
+    if (violations.length) {
+      const v = violations[0];
+      return {
+        ...base,
+        status: 'FAIL',
+        reason: `${violations.length} step(s) over the rule; first at frame ${v.frame}: ${v.object} vertex ${v.vertex} moved ${v.vertexStepMm} mm against a bone step of ${v.boneStepMm} mm`,
+      };
+    }
+    if (rigid === null) return { ...base, status: 'NOT TESTED', reason: 'identical in all three passes; no rigid helmet part to measure the step rule against' };
+    return { ...base, status: 'PASS', reason: `identical in all three passes; largest factor ${base.largestFactor} within the helmet's ${base.rigidFactor}` };
+  });
+  const status = characters.some((c) => c.status === 'FAIL') ? 'FAIL' : characters.length && characters.every((c) => c.status === 'PASS') ? 'PASS' : 'NOT TESTED';
+  return { status, characters };
+}
+
+/** Refuses the protected productions: their spec files are read by pure tests and read-only commands only. */
+export function refuseProtected(project: string): void {
+  if ((PROTECTED_PRODUCTIONS as readonly string[]).includes(project))
+    throw new Error(`character-sequence: ${project} is a protected production; probe a testbed or a scratch copy (FAE_PROJECTS_DIR + FAE_OUTPUT_DIR)`);
+}
+
+function parse(argv: string[]): { project: string; shots: string[]; quality: QualityName; seed: number; out: string } {
+  const valued = new Set(['--quality', '--seed', '--out']);
+  const opt = (k: string): string | undefined => {
+    const i = argv.indexOf(k);
+    return i >= 0 ? argv[i + 1] : undefined;
+  };
+  const positional = argv.filter((a, i) => !a.startsWith('--') && !valued.has(argv[i - 1] ?? ''));
+  const [project, ...shots] = positional;
+  if (!project || !shots.length) throw new Error('usage: character-sequence <project> <shot>… [--quality draft|preview|high|final] [--seed 1] [--out <dir>]');
+  const quality = (opt('--quality') ?? 'draft') as QualityName;
+  if (!QUALITY_ORDER.includes(quality)) throw new Error(`--quality: one of ${QUALITY_ORDER.join(', ')}`);
+  const seed = Number(opt('--seed') ?? 1);
+  if (!Number.isInteger(seed)) throw new Error('--seed: a whole number');
+  return { project, shots, quality, seed, out: path.resolve(opt('--out') ?? path.join(paths.output, '_scratch', 'part6-char', 'sequence')) };
+}
+
+async function main(): Promise<number> {
+  const a = parse(process.argv.slice(2));
+  refuseProtected(a.project);
+  const log = new Logger('character-sequence');
+  const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(a.project), 'project.json'), 'utf8')));
+  refuseProtected(spec.id);
+  const timeline = buildTimeline(spec);
+  const shots = a.shots.map((id) => {
+    const shot = spec.shots.find((s) => s.id === id);
+    if (!shot) throw new Error(`${a.project} has no shot ${id}`);
+    return shot;
+  });
+  const cfg = loadRenderConfig();
+  const found = findBlender(cfg);
+  if (!found.install) throw new Error(`no production Blender: ${found.tried.join('; ') || 'none found'} (scripts/setup-blender.sh)`);
+  const blender = found.install;
+  const profile = profileFor(cfg, a.quality);
+  fs.mkdirSync(a.out, { recursive: true });
+  await ensureRuntimeBuilt(log);
+  const session = await RuntimeSession.open(QUALITY[a.quality], log);
+  let failed = false;
+  try {
+    for (const shot of shots) {
+      const dir = path.join(a.out, shot.id);
+      const t0 = Date.now();
+      const built = await buildSceneContract({ session, spec, shot, timing: timeline.shots.find((s) => s.id === shot.id)!, threeQuality: QUALITY[a.quality], profile, device: 'cpu', dir });
+      const contractS = (Date.now() - t0) / 1000;
+      const raw = path.join(dir, 'probe.json');
+      const t1 = Date.now();
+      const run = await runBlender(blender.path, PROBE_SCRIPT, [built.file, raw, '--seed', String(a.seed)], { onLine: (l) => /^(Traceback|Error|FAE_WARN)/.test(l) && log.warn(l.slice(0, 300)) });
+      if (run.code !== 0 || !fs.existsSync(raw)) throw new Error(`probe of ${shot.id} failed (Blender exit ${run.code}): ${run.lines.slice(-8).join(' | ')}`);
+      const report = JSON.parse(fs.readFileSync(raw, 'utf8')) as ProbeReport;
+      const verdict = sequenceVerdict(report);
+      const file = path.join(a.out, `${shot.id}.json`);
+      const record = { project: spec.id, shot: shot.id, quality: a.quality, blender: blender.version, contractSeconds: contractS, probeSeconds: (Date.now() - t1) / 1000, verdict, probe: report };
+      fs.writeFileSync(file, JSON.stringify(record, null, 1) + '\n');
+      if (verdict.status === 'FAIL') failed = true;
+      console.log(`${shot.id}: ${verdict.status} (${report.frames.length} frames, ${report.characters.length} character(s)) → ${path.relative(process.cwd(), file)}`);
+      for (const c of verdict.characters)
+        console.log(
+          `  ${c.cast}: ${c.status}: ${c.reason}; largest vertex step ${c.largestVertexStepMm} mm at frame ${c.largestVertexStepFrame}, bone ${c.largestBoneStepMm} mm, root ${c.largestRootStepMm} mm, factor ${c.largestFactor} (helmet ${c.rigidFactor ?? 'none'})`,
+        );
+    }
+  } finally {
+    await session.close();
+  }
+  return failed ? 1 : 0;
+}
+
+if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1]))) {
+  main().then(
+    (code) => process.exit(code),
+    (e) => {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(1);
+    },
+  );
+}

@@ -1,0 +1,142 @@
+// The production-path character sequence probe (Stage III Part VI, X10): src/cli/character-sequence.ts and
+// tests/blender/character_sequence_probe.py. The rule (sequenceVerdict) on synthetic probe reports, the refusal of
+// the protected productions, and, where the production Blender, Chromium and the MakeHuman assets exist (heavy: a
+// Blender build of a cinematic identity and three passes over every frame of one shot), the probe on a scratch copy of
+// testbed-hybrid-control S02 (one character walking with a tablet): the evaluated character meshes are the same bit
+// for bit in order, in a seeded random order and in order after a scene reset.
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { STILL_STEP_M, refuseProtected, sequenceVerdict, type ProbeCharacter, type ProbeReport } from '../src/cli/character-sequence.js';
+import { findBlender } from '../src/engines/cycles/index.js';
+import { loadRenderConfig } from '../src/core/config.js';
+import { paths } from '../src/core/paths.js';
+import { HAS_CHROMIUM } from './frame-helpers.js';
+
+const blender = findBlender(loadRenderConfig(), process.env, 'production').install;
+const MAKEHUMAN = process.env.FAE_MAKEHUMAN_DIR ?? path.join(paths.root, 'assets', 'cache', 'makehuman');
+const ASSETS = fs.existsSync(path.join(MAKEHUMAN, 'base.obj'));
+
+/** A character of a synthetic probe report: n frames, constant steps unless overridden. */
+function character(n: number, over: Partial<ProbeCharacter> = {}, steps: Partial<ProbeCharacter['steps']> = {}): ProbeCharacter {
+  const d = Array.from({ length: n }, (_, i) => `d${i}`);
+  return {
+    cast: 'a',
+    objects: [
+      { name: 'aBody', vertices: 100, rigidHelmet: false },
+      { name: 'aHelmet', vertices: 50, rigidHelmet: true },
+    ],
+    sameObjectsAfterReset: true,
+    digests: { inOrder: d, randomOrder: [...d], afterReset: [...d] },
+    steps: {
+      vertexStep: Array(n - 1).fill(0.01),
+      vertexAt: Array(n - 1).fill(['aBody', 7]),
+      boneStep: Array(n - 1).fill(0.01),
+      rootStep: Array(n - 1).fill(0.005),
+      helmetStep: Array(n - 1).fill(0.012),
+      ...steps,
+    },
+    ...over,
+  };
+}
+const report = (n: number, chars: ProbeCharacter[]): ProbeReport => ({ probe: '1.0.0', blender: '5.0.1', frames: Array.from({ length: n }, (_, i) => i), seed: 1, characters: chars });
+
+describe('character sequence probe: the pre-registered rule', () => {
+  it('passes when the three passes agree and every vertex step stays within the helmet factor', () => {
+    const v = sequenceVerdict(report(5, [character(5)]));
+    expect(v.status).toBe('PASS');
+    expect(v.characters[0]).toMatchObject({ identical: true, rigidFactor: 1.2, largestFactor: 1, violations: [], largestVertexStepMm: 10, largestVertexStepFrame: 1 });
+  });
+
+  it('fails on a digest that differs in random order or after the reset, naming the frames', () => {
+    const c = character(5);
+    c.digests.randomOrder[3] = 'x';
+    c.digests.afterReset[0] = 'y';
+    const v = sequenceVerdict(report(5, [c]));
+    expect(v.status).toBe('FAIL');
+    expect(v.characters[0].mismatches).toEqual({ randomOrder: [3], afterReset: [0] });
+    expect(sequenceVerdict(report(5, [character(5, { sameObjectsAfterReset: false })])).characters[0].reason).toMatch(/other objects/);
+    const short = character(5);
+    short.digests.afterReset.pop();
+    expect(sequenceVerdict(report(5, [short])).characters[0].reason).toMatch(/missing frames/);
+  });
+
+  it('fails on a vertex step above the helmet factor, with the frame and the vertex; a step equal to it passes', () => {
+    const steps = {
+      vertexStep: [0.01, 0.012, 0.0121, 0.01],
+      vertexAt: [
+        ['aBody', 1],
+        ['aBody', 2],
+        ['aSuit', 4242],
+        ['aBody', 3],
+      ] as Array<[string, number]>,
+    };
+    const v = sequenceVerdict(report(5, [character(5, {}, steps)]));
+    expect(v.status).toBe('FAIL');
+    expect(v.characters[0].violations).toEqual([{ frame: 3, vertexStepMm: 12.1, boneStepMm: 10, factor: 1.21, object: 'aSuit', vertex: 4242 }]);
+    expect(v.characters[0].reason).toMatch(/frame 3: aSuit vertex 4242 moved 12.1 mm/);
+  });
+
+  it('bones at rest: the vertices must rest too (below STILL_STEP_M)', () => {
+    const still = { boneStep: [0.01, 0, 0.01, 0.01], helmetStep: [0.012, 0, 0.012, 0.012] };
+    expect(sequenceVerdict(report(5, [character(5, {}, { ...still, vertexStep: [0.01, STILL_STEP_M / 2, 0.01, 0.01] })])).status).toBe('PASS');
+    const moved = sequenceVerdict(report(5, [character(5, {}, { ...still, vertexStep: [0.01, 0.002, 0.01, 0.01] })]));
+    expect(moved.status).toBe('FAIL');
+    expect(moved.characters[0].violations[0]).toMatchObject({ frame: 2, factor: null, vertexStepMm: 2 });
+  });
+
+  it('a character without a rigid helmet part: the step rule is NOT TESTED, the digest rule still decides', () => {
+    const bare = character(5, { objects: [{ name: 'aBody', vertices: 100, rigidHelmet: false }] }, { vertexStep: Array(4).fill(1) });
+    const v = sequenceVerdict(report(5, [bare]));
+    expect(v.status).toBe('NOT TESTED');
+    expect(v.characters[0]).toMatchObject({ rigidFactor: null, violations: [] });
+    bare.digests.randomOrder[1] = 'x';
+    expect(sequenceVerdict(report(5, [bare])).status).toBe('FAIL');
+    // one character passing and one not tested: the shot is not tested as a whole
+    expect(sequenceVerdict(report(5, [character(5), character(5, { cast: 'b', objects: [{ name: 'bBody', vertices: 9, rigidHelmet: false }] })])).status).toBe('NOT TESTED');
+  });
+
+  it('refuses the protected productions, by argument and from the command line', () => {
+    for (const id of ['archive-001-the-last-signal', 'archive-002-the-unsent-reply', 'archive-003-the-third-signature']) expect(() => refuseProtected(id)).toThrow(/protected production/);
+    expect(() => refuseProtected('testbed-hybrid-control')).not.toThrow();
+    const r = spawnSync(path.join(paths.root, 'node_modules', '.bin', 'tsx'), [path.join(paths.root, 'src', 'cli', 'character-sequence.ts'), 'archive-001-the-last-signal', 'S01'], {
+      encoding: 'utf8',
+      env: { ...process.env, NODE_NO_WARNINGS: '1' },
+      timeout: 60_000,
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/archive-001-the-last-signal is a protected production/);
+  }, 70_000);
+});
+
+describe.skipIf(!blender || !HAS_CHROMIUM || !ASSETS)('character sequence probe on the production Blender (heavy)', () => {
+  it('testbed-hybrid-control S02 (scratch copy): (a) in order = (b) random order = (c) after a reset, every frame, bit for bit', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-charseq-'));
+    try {
+      const projects = path.join(tmp, 'projects', 'testbed-hybrid-control');
+      fs.mkdirSync(projects, { recursive: true });
+      fs.copyFileSync(path.join(paths.testbeds, 'testbed-hybrid-control', 'project.json'), path.join(projects, 'project.json'));
+      const out = path.join(tmp, 'sequence');
+      const r = spawnSync(path.join(paths.root, 'node_modules', '.bin', 'tsx'), [path.join(paths.root, 'src', 'cli', 'character-sequence.ts'), 'testbed-hybrid-control', 'S02', '--out', out], {
+        encoding: 'utf8',
+        env: { ...process.env, NODE_NO_WARNINGS: '1', FAE_PROJECTS_DIR: path.join(tmp, 'projects'), FAE_OUTPUT_DIR: path.join(tmp, 'output'), FAE_MAKEHUMAN_DIR: MAKEHUMAN },
+        timeout: 1_700_000,
+      });
+      const file = path.join(out, 'S02.json');
+      expect(fs.existsSync(file), `${r.stdout}\n${r.stderr}`.slice(-3000)).toBe(true);
+      const rec = JSON.parse(fs.readFileSync(file, 'utf8')) as { probe: ProbeReport; verdict: ReturnType<typeof sequenceVerdict> };
+      expect(rec.probe.frames.length).toBe(75);
+      expect(rec.verdict.characters.map((c) => c.cast)).toEqual(['researcher']);
+      for (const c of rec.verdict.characters) {
+        expect(c.mismatches, c.reason).toEqual({ randomOrder: [], afterReset: [] });
+        expect(c.identical).toBe(true);
+      }
+      for (const c of rec.probe.characters) expect(c.objects.length).toBeGreaterThan(2);
+      console.info(`character-sequence S02: ${rec.verdict.status}: ${rec.verdict.characters.map((c) => `${c.cast} ${c.reason}`).join('; ')}`);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 1_800_000);
+});
