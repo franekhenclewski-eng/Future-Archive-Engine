@@ -127,6 +127,27 @@ describe('resolveRenderConfig', () => {
     const other = twoShotSpec({}, { delivery: { color: 'bt709@1.0.0' } });
     expect(resolve({ quality: 'final' }, {}, other).sampling).toEqual(resolve({ quality: 'final' }).sampling);
   });
+
+  it("records the Cycles profile's content hash: every setting Blender gets from it, not only samples, denoising and motion blur", () => {
+    // Review fix: a profile's resolution scale, bounces, adaptive threshold or volumetrics change what a Cycles shot
+    // makes, and the configuration (and its hash) did not record them
+    for (const q of ['draft', 'preview', 'high', 'final'] as const) {
+      const name = CFG.cycles.qualityToProfile[q]!;
+      expect(resolve({ quality: q }).backends.cyclesProfileHash).toEqual({ value: profileHash(CFG.cycles.profiles[name]!), source: 'config' });
+    }
+    const final = resolve({ quality: 'final' });
+    for (const change of [{ maxBounces: 12 }, { resolutionScale: 0.9 }, { adaptiveThreshold: 0.01 }, { volumetrics: false }, { persistentData: false }]) {
+      const cfg = structuredClone(CFG);
+      const name = cfg.cycles.qualityToProfile.final;
+      cfg.cycles.profiles[name] = { ...cfg.cycles.profiles[name]!, ...change };
+      const c = resolve({ quality: 'final' }, {}, twoShotSpec(), cfg);
+      expect(c.sampling, JSON.stringify(change)).toEqual(final.sampling);
+      expect(c.hash, JSON.stringify(change)).not.toBe(final.hash);
+    }
+    const noHigh = structuredClone(CFG);
+    delete noHigh.cycles.qualityToProfile.high;
+    expect(resolve({ quality: 'high' }, {}, twoShotSpec(), noHigh).backends.cyclesProfileHash).toEqual({ value: null, source: 'config' });
+  });
 });
 
 describe('the render configuration hash', () => {

@@ -237,9 +237,22 @@ export async function composeFilm(opts: ComposeOptions): Promise<{ file: string;
     metadata: opts.metadata,
     ...(masterTmp ? { masterPartialFile: masterTmp } : {}),
   });
-  const r = await ffmpeg(args);
-  fs.renameSync(tmp, outFile);
-  if (opts.master && masterTmp) fs.renameSync(masterTmp, opts.master.file);
+  let r: Awaited<ReturnType<typeof ffmpeg>>;
+  try {
+    r = await ffmpeg(args);
+    fs.renameSync(tmp, outFile);
+    if (opts.master && masterTmp) fs.renameSync(masterTmp, opts.master.file);
+  } catch (e) {
+    // the master's partial is never left behind by a failed encode (a ProRes partial can be a gigabyte, and the run's
+    // sweep of temporary files finds it only at the next run): the caller makes the film without the master
+    if (masterTmp)
+      try {
+        fs.rmSync(masterTmp, { force: true });
+      } catch {
+        // not a file (nothing ffmpeg wrote): left as it is, and the encode's own error is the one reported
+      }
+    throw e;
+  }
   const seconds = (Date.now() - t0) / 1000;
   log.info('film composed', {
     file: outFile,

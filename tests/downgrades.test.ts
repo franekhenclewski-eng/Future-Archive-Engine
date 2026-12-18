@@ -19,7 +19,17 @@ import { DOWNGRADES_BLOCKING_AT_FINAL, downgradesCheck } from '../src/engines/qc
 import { formatUpscaleIssues, validateSpec } from '../src/engines/story/validate.js';
 import { PermanentError } from '../src/pipeline/cache.js';
 import type { HistoryEntry } from '../src/pipeline/production.js';
-import { assertValidAtQuality, downgradesOf, identitiesSkipped, noteDowngrades, resolveRenderConfig, runOutcomes, type RunOutcomes } from '../src/pipeline/render-config.js';
+import {
+  DOWNGRADE_REASON_MAX,
+  assertValidAtQuality,
+  downgradesOf,
+  identitiesSkipped,
+  noteDowngrades,
+  recordedDowngrade,
+  resolveRenderConfig,
+  runOutcomes,
+  type RunOutcomes,
+} from '../src/pipeline/render-config.js';
 import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
 import { twoShotSpec } from './film-fixtures.js';
 import { clone, loadArchive001 } from './helpers.js';
@@ -228,6 +238,40 @@ describe('the downgrades of a run, from its context', () => {
     // as a run collects it: only with the flag on
     expect(runOutcomes(context({ touched: ['S01', 'S03'] })).identitiesSkipped).toEqual({});
     expect(runOutcomes(context({ touched: ['S01', 'S03'], identities: true })).identitiesSkipped).toEqual({ researcher: expect.any(String) });
+  });
+
+  it('records the reasons as a committed record may hold them: on one line, no local directory, bounded', () => {
+    // Review fix: the reasons are tool text (the Blender paths a backend plan tried, an ffmpeg error naming the files it
+    // wrote), and the run's history entry and the catalogue entry are committed files: they reached them verbatim
+    const spec = twoShotSpec();
+    spec.shots[0].render = { backend: 'cycles' };
+    const ctx = context({ spec, touched: ['S01'] });
+    const out = path.join(tmp, 'out');
+    const home = os.homedir();
+    const homeOk = path.isAbsolute(home) && path.parse(home).root !== home;
+    const blender = homeOk ? path.join(home, 'tools', 'blender', 'blender') : '/opt/blender-x/blender';
+    (ctx.state.shots.draft as Record<string, { backend: string; fallback?: string }>).S01.fallback = `no usable Blender ≥ 4.2.0 (tried: ${blender},\n  /opt/blender-5.0.1/blender; set FAE_BLENDER)`;
+    (ctx as { masterSkipped?: string }).masterSkipped =
+      `the encode with the master failed: ffmpeg exited 1\n${path.join(out, spec.id, 'final', 'film.master.mov.partial.mp4')}: Is a directory ${'x'.repeat(600)}`;
+    const list = noteDowngrades(ctx);
+    expect(ctx.entry.downgrades).toEqual(list);
+    const fallback = list.find((d) => d.kind === 'backend-fallback')!;
+    expect(fallback.reason).toBe(`no usable Blender ≥ 4.2.0 (tried: ${homeOk ? '~/tools/blender/blender' : blender}, /opt/blender-5.0.1/blender; set FAE_BLENDER)`);
+    const master = list.find((d) => d.kind === 'master-skipped')!;
+    expect(master.reason).toMatch(new RegExp(`^the encode with the master failed: ffmpeg exited 1 \\$FAE_OUTPUT_DIR/${spec.id}/final/film\\.master\\.mov\\.partial\\.mp4: Is a directory x+$`));
+    expect(master.reason).toHaveLength(DOWNGRADE_REASON_MAX);
+    for (const d of list) {
+      expect(d.reason).not.toMatch(/[\r\n]/);
+      expect(d.reason).not.toContain(out);
+      if (homeOk) expect(d.reason).not.toContain(home);
+    }
+    // the pure list keeps the reasons as the outcomes gave them; only what is recorded is rewritten
+    expect(recordedDowngrade({ kind: 'audio-none', requested: 'mix', used: 'none', reason: 'requested with --audio none' })).toEqual({
+      kind: 'audio-none',
+      requested: 'mix',
+      used: 'none',
+      reason: 'requested with --audio none',
+    });
   });
 
   it('nothing without a resolved configuration (a run that failed before it started keeps what it had)', () => {

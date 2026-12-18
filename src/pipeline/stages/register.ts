@@ -127,7 +127,9 @@ export async function registerStage(ctx: RunContext): Promise<NonNullable<Histor
   const downgrades = ctx.renderConfig ? noteDowngrades(ctx) : (entry.downgrades ?? []);
   // the editing master beside the film (not in the version directory: the catalogue has no input for it yet)
   const master = composed.master
-    ? [`Editing master ${composed.master.preset} made beside the film (${storedPath(composed.master.file)}, sha256 ${composed.master.sha256}); it is not in the version directory.`]
+    ? [
+        `Editing master ${composed.master.preset} made beside the film (${storedPath(composed.master.file)}, sha256 ${composed.master.sha256}); it is not in the version directory, and the next compose of this film replaces or removes it.`,
+      ]
     : [];
   const input: RegisterInput = {
     project: projectId,

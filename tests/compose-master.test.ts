@@ -24,6 +24,7 @@ import { FILM_COMMENT, composeArgs, composeFilm, filmTags, masterPartialOf, type
 import { buildSubtitles } from '../src/engines/editing/index.js';
 import { mp4Atoms, validateVideo } from '../src/engines/qc/index.js';
 import type { VideoProbeFormat } from '../src/engines/qc/video.js';
+import { findTemps } from '../src/pipeline/clean.js';
 import { openJournal } from '../src/pipeline/journal.js';
 import { fileSha256, type HistoryEntry } from '../src/pipeline/production.js';
 import { resolveRenderConfig } from '../src/pipeline/render-config.js';
@@ -82,6 +83,44 @@ describe('the ProRes master as a second output', () => {
       expect([video.codec_name, video.profile, video.pix_fmt]).toEqual(['prores', 'HQ', 'yuv422p10le']);
       expect(p.streams.filter((s) => s.codec_type === 'audio').map((s) => s.codec_name)).toEqual(c.audio === 'mix' ? ['pcm_s24le'] : []);
     }, 60_000);
+
+  it("removes the master's partial file when the combined encode fails (it can be a gigabyte)", async () => {
+    // Review fix: an encode that failed after it had begun the master left `<master>.partial.mp4` behind until the next
+    // run's sweep. A stand-in for ffmpeg writes the master's partial file and fails when it is given the master's output
+    const i = inputs('partial-left');
+    const fake = path.join(i.dir, 'ffmpeg-fails-with-master.sh');
+    fs.writeFileSync(
+      fake,
+      [
+        '#!/bin/sh',
+        'master=',
+        'for a in "$@"; do last="$a"; [ "$a" = "[vmaster]" ] && master=1; done',
+        'if [ -n "$master" ]; then printf "half a master" > "$last"; echo "stand-in: the master encode failed" >&2; exit 1; fi',
+        'exec ffmpeg "$@"',
+        '',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    vi.stubEnv('FAE_FFMPEG', fake);
+    try {
+      const masterFile = path.join(i.dir, 'film.master.mov');
+      const base = {
+        timeline: i.timeline,
+        shotFiles: i.shotFiles,
+        audio: { kind: 'mix', file: i.mix, sampleRate: 48000, channels: 2 } as AudioSource,
+        subtitlesFile: i.ass,
+        size: { width: 72, height: 128 },
+      };
+      await expect(composeFilm({ ...base, outFile: path.join(i.dir, 'film.mp4'), encode: 'review', log: quiet, master: { file: masterFile } })).rejects.toThrow(/stand-in: the master encode failed/);
+      expect(fs.existsSync(masterPartialOf(masterFile))).toBe(false);
+      expect(fs.existsSync(masterFile)).toBe(false);
+      // the film alone still goes through the stand-in to the real ffmpeg
+      const alone = await composeFilm({ ...base, outFile: path.join(i.dir, 'film.mp4'), encode: 'review', log: quiet });
+      expect(fs.existsSync(alone.file)).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 60_000);
 
   it('refuses the film itself as its master', async () => {
     const i = inputs('same');
@@ -245,4 +284,16 @@ describe('the compose stage with the opt-ins', () => {
       fs.rmSync(blocker, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it("the master's partial file a killed encode leaves is one the next run's sweep of temporary files removes (ADR-042)", () => {
+    const partial = masterPartialOf(masterFileOf(path.join(outDir(ID).final, `${ID}.draft.mp4`)));
+    fs.mkdirSync(path.dirname(partial), { recursive: true });
+    fs.writeFileSync(partial, 'half a master');
+    try {
+      const { removable } = findTemps(ID, { currentRun: '2026-12-18T10-00-00-000Z-abc123' });
+      expect(removable.map((t) => t.path)).toContain(partial);
+    } finally {
+      fs.rmSync(partial, { force: true });
+    }
+  });
 });

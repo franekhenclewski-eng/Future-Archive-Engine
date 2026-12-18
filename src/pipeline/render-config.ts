@@ -21,6 +21,7 @@
  */
 import { hashOf } from '../core/canonical.js';
 import type { DeliveryColor } from '../core/delivery.js';
+import { withoutLocalPaths } from '../core/paths.js';
 import type { ProductionSpec } from '../core/schema.js';
 import { loadSeriesConfig, type FramePersistence, type FrameRetention, type RenderBackendName, type RenderConfig, type RenderProfileName } from '../core/config.js';
 import { QUALITY, QUALITY_VERSIONS, profileHash, type QualityName } from '../engines/render/index.js';
@@ -90,6 +91,11 @@ export interface ResolvedRenderConfig {
     cyclesDevice: Setting<string>;
     /** the Cycles profile the tier maps to (null: none for this tier) */
     cyclesProfile: Setting<RenderProfileName | null>;
+    /**
+     * the content hash of that profile (profileHash, as quality-snapshots.json records it): every setting Blender gets
+     * from it (resolution scale, bounces, adaptive threshold, volumetrics, …), not only the three recorded above
+     */
+    cyclesProfileHash: Setting<string | null>;
     cinematicIdentities: Setting<boolean>;
     /** the backend each shot asks for (its render.backend, else backends.default); what drew it is an outcome */
     shots: Record<string, Setting<RenderBackendName>>;
@@ -181,6 +187,7 @@ export function resolveRenderConfig(spec: ProductionSpec, opts: Pick<RunOptions,
       cyclesEnabled: envOn(env, 'FAE_CYCLES') ? set(true, 'env') : set(cfg.backends.cycles.enabled, 'config'),
       cyclesDevice: env.FAE_CYCLES_DEVICE !== undefined ? set(env.FAE_CYCLES_DEVICE, 'env') : set(cfg.cycles.device, 'config'),
       cyclesProfile: set(profileName, 'config'),
+      cyclesProfileHash: set(profile ? profileHash(profile) : null, 'config'),
       cinematicIdentities: envOn(env, 'FAE_CINEMATIC_IDENTITIES') ? set(true, 'env') : set(cfg.threejs.cinematicIdentities, 'config'),
       shots: Object.fromEntries(spec.shots.map((s) => [s.id, s.render?.backend ? set(s.render.backend, 'spec') : set(cfg.backends.default, 'config')])),
     },
@@ -385,14 +392,28 @@ export function runOutcomes(ctx: Pick<RunContext, 'spec' | 'opts' | 'state' | 'e
   };
 }
 
+/** The longest reason a recorded downgrade keeps. */
+export const DOWNGRADE_REASON_MAX = 500;
+
+/**
+ * A downgrade as the committed records keep it (production.json, catalogue.json): its reason is tool text (a backend
+ * plan naming the Blender paths it tried, an ffmpeg error naming the files it wrote), so it is written on one line,
+ * with no local directory in it (withoutLocalPaths: the checkout `.`, the output `$FAE_OUTPUT_DIR`, the home `~`) and
+ * at most DOWNGRADE_REASON_MAX characters, as the runner writes a stage's error.
+ */
+export function recordedDowngrade(d: Downgrade): Downgrade {
+  return { ...d, reason: withoutLocalPaths(d.reason).replace(/\s+/g, ' ').trim().slice(0, DOWNGRADE_REASON_MAX) };
+}
+
 /**
  * The run's downgrades so far, recorded on its history entry (HistoryEntry.downgrades, the render report, the
  * catalogue): computed again from the context each time, so the last call has them all. Nothing without a resolved
- * configuration (a run that failed before it started).
+ * configuration (a run that failed before it started). Their reasons are written as a committed record may hold them
+ * (recordedDowngrade).
  */
 export function noteDowngrades(ctx: Pick<RunContext, 'spec' | 'opts' | 'state' | 'entry' | 'renderStats' | 'renderConfig' | 'masterSkipped'>): Downgrade[] {
   if (!ctx.renderConfig) return ctx.entry.downgrades ?? [];
-  const list = downgradesOf(ctx.renderConfig, runOutcomes(ctx));
+  const list = downgradesOf(ctx.renderConfig, runOutcomes(ctx)).map(recordedDowngrade);
   ctx.entry.downgrades = list;
   return list;
 }

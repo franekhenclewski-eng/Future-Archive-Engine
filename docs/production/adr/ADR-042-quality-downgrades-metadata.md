@@ -61,7 +61,7 @@ before the first stage. Schema `fae.render-config/1`, version `render-config@1.0
 | quality | `cli` (`--quality`) |
 | Three.js tier profile (version, hash), render width and height, MSAA samples, ambient occlusion, depth of field, film encode preset | `tier` |
 | format width, height, fps; upscale; delivery colour, metadata, outputs, poster time; the spec's voice; each shot's asked-for backend | `spec` (a shot without `render.backend`: `config`, `backends.default`) |
-| Cycles profile, samples, denoising, motion blur; backends default; frame retention and disk reserve; what the tier's `frames.persist` says | `config` |
+| Cycles profile, its content hash (`profileHash`, as `quality-snapshots.json` records it: every setting Blender gets from the profile), samples, denoising, motion blur; backends default; frame retention and disk reserve; what the tier's `frames.persist` says | `config` |
 | Cycles switched on, Cycles device, cinematic identities | `env` when `FAE_CYCLES=1`, `FAE_CYCLES_DEVICE`, `FAE_CINEMATIC_IDENTITIES=1`, else `config` |
 | frame mode, soundtrack, narration provider, workers | `cli` when given, else `config`, `fixed` or `spec` |
 | aspect (9:16), bit depth (8-bit 4:2:0), Three.js denoising (not applicable) and motion blur (unsupported) | `fixed` |
@@ -99,6 +99,9 @@ reused (a shot state of an earlier run says nothing about this one), the narrati
 recorded them, and the compose stage's master. `noteDowngrades` records the list on `HistoryEntry.downgrades` at run
 start, after the render stage, in the compose stage (for the tags), in QC, in the register stage and when the run ends;
 the last call has them all. The render report, the catalogue entry and the version manifest carry the same list.
+A reason is tool text (the Blender paths a backend plan tried, an ffmpeg error naming the files it wrote), and the run's
+record and the catalogue are committed files: a recorded reason is one line, with no local directory in it
+(`withoutLocalPaths`, as the runner writes a stage's error) and at most 500 characters (`recordedDowngrade`).
 
 No code path lowers a setting to finish faster. A downgrade is what an operator asked for (a tier, `--audio none`,
 `--frames none`, `--narration`) or what a missing tool forced (a fallback backend, an identity model that could not be
@@ -172,11 +175,13 @@ knows) and renamed into place.
 
 - The compose stage validates it against its preset (a strict decode and its SHA-256) and records it in
   `runs/<runId>/master.json` and in the run context.
-- A combined encode that fails is followed by an encode of the film alone; a master that fails its validation is
-  removed. Either way the run records the `master-skipped` downgrade and the film goes on: the master is an extra
+- A combined encode that fails is followed by an encode of the film alone (the encode removes the master's partial
+  file first); a master that fails its validation is removed. Either way the run records the `master-skipped` downgrade and the film goes on: the master is an extra
   output, never a reason to fail the film.
 - The version directory does not hold the master yet: the catalogue's registration has no input for it. The version's
-  limitations name it, with its path and SHA-256.
+  limitations name it, with its path and SHA-256. Until it does, the master is a working copy beside the film: the next
+  compose of the same film (same project and tier) replaces it, or removes it when that run makes none, so a version's
+  master lasts until then.
 
 ### Defaults option H
 

@@ -4,7 +4,8 @@
  * production compose (legacy colour, no embedded tags) is checked in three contexts: a draft with the narration
  * overridden to the scratch voice, an approved draft, and a final film. Every check that existed before keeps the status
  * recorded on the code before the change (9a29626, the same scenario run there), the overall verdict and the production
- * blockers stay the same, and the new checks pass because the file is what it declares. A film made with `--audio none`
+ * blockers stay the same, and the new checks pass because the file is what it declares; the run's `downgrades` check
+ * (ADR-042) moves neither the verdict nor the blockers in any of the three contexts. A film made with `--audio none`
  * is checked as one and can never be ready for review.
  *
  * Speech recognition is skipped the same way in every context (FAE_OFFLINE=1, an empty model cache): its check is the
@@ -20,7 +21,10 @@ import { critiqueSpec } from '../src/engines/story/index.js';
 import { runChecks, summarize, type CheckStatus } from '../src/engines/qc/index.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { buildSubtitles } from '../src/engines/editing/index.js';
-import { encodeShot, twoShotSpec, verdictScenario, type VerdictContext } from './film-fixtures.js';
+import { loadRenderConfig, loadSeriesConfig } from '../src/core/config.js';
+import { downgradesCheck } from '../src/engines/qc/checks.js';
+import { downgradesOf, resolveRenderConfig } from '../src/pipeline/render-config.js';
+import { VERDICT_CONTEXTS, encodeShot, twoShotSpec, verdictScenario, type VerdictContext } from './film-fixtures.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verdict-'));
 const models = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-no-models-'));
@@ -85,6 +89,29 @@ describe('QC verdict stability', () => {
       expect(checks.find((c) => c.id === 'colour')!.detail).toContain('legacy pipeline; matrix not verifiable from tags');
       expect(checks.find((c) => c.id === 'metadata')!.detail).toContain('sidecar only');
       expect(checks.filter((c) => !(c.id in golden.statuses) && !['faststart', 'colour', 'metadata'].includes(c.id)).map((c) => c.id)).toEqual([]);
+
+      // the downgrades check (ADR-042), as the QC stage adds it from the run's downgrades: every shot drawn as asked,
+      // the context's narration. It moves neither the verdict nor the blockers: a draft's tier alone passes, and the
+      // flite override (a downgrade) warns without blocking at draft, where the narration check already warns and blocks
+      const c = VERDICT_CONTEXTS[name];
+      const spec = twoShotSpec();
+      const config = resolveRenderConfig(
+        spec,
+        { quality: c.context.quality, ...(c.context.narrationOverride ? { narration: c.context.narrationProvider } : {}) },
+        { render: loadRenderConfig(), env: {} },
+      );
+      const list = downgradesOf(config, {
+        shots: Object.fromEntries(Object.entries(config.backends.shots).map(([id, s]) => [id, { backend: s.value }])),
+        narration: { provider: c.provider, override: c.context.narrationOverride, tiers: [c.tier], production: c.tier === 'neural' },
+        finalProviders: loadSeriesConfig().narration.finalProviders,
+      });
+      const check = downgradesCheck(c.context.quality, list);
+      expect([check.status, list.map((d) => d.kind)], name).toEqual(
+        name === 'draft-flite-override' ? ['warn', ['quality-tier', 'narration-scratch']] : name === 'final' ? ['pass', []] : ['pass', ['quality-tier']],
+      );
+      const again = summarize(spec, report.file, [...checks, check], {}, c.context);
+      expect(again.status, `${name} with the downgrades check`).toBe(report.status);
+      expect(again.production.blockers, `${name} with the downgrades check`).toEqual(golden.blockers);
     }
   });
 

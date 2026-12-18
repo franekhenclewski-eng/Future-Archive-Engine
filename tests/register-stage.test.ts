@@ -15,6 +15,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { Logger, type LogLevel } from '../src/core/logger.js';
 import { outDir, projectDir } from '../src/core/paths.js';
 import { buildTimeline } from '../src/core/timeline.js';
+import type { ProductionSpec } from '../src/core/schema.js';
 import { buildSubtitles } from '../src/engines/editing/index.js';
 import type { QcReport } from '../src/engines/qc/index.js';
 import { PermanentError } from '../src/pipeline/cache.js';
@@ -52,8 +53,8 @@ let n = 0;
  * A run up to the register stage: two test-pattern shots composed by the compose stage (so the film is validated and
  * the run's journal has its validation), and the QC report of the run with the files QC writes.
  */
-async function ready(o: { entry?: Partial<HistoryEntry>; qc?: Partial<QcReport> } = {}): Promise<RunContext & { log: Recorder; finalFile: string }> {
-  const spec = twoShotSpec();
+async function ready(o: { entry?: Partial<HistoryEntry>; qc?: Partial<QcReport>; spec?: ProductionSpec } = {}): Promise<RunContext & { log: Recorder; finalFile: string }> {
+  const spec = o.spec ?? twoShotSpec();
   const timeline = buildTimeline(spec);
   const dirs = outDir(ID);
   const runId = `run-${++n}`;
@@ -270,6 +271,22 @@ describe('register stage', () => {
     expect(refused).toBeInstanceOf(PermanentError);
     expect((refused as Error).message).toMatch(/the film changed after its validation/);
     expect(readCatalogue(ID)).toBeUndefined();
+  }, 60_000);
+
+  it("names the editing master the compose stage made in the version's limitations: its path and SHA-256 (ADR-042)", async () => {
+    const ctx = await ready({ spec: twoShotSpec({}, { delivery: { outputs: ['master-prores@1.0.0'] } }) });
+    const master = ctx.composed!.master!;
+    expect(fs.existsSync(master.file)).toBe(true);
+    const output = await registerStage(ctx);
+    const v1 = readCatalogue(ID)!.entries[0];
+    expect(v1.version).toBe(output.version);
+    const manifest = JSON.parse(fs.readFileSync(path.join(resolveStoredPath(versionDirOf(v1)!), 'manifest.json'), 'utf8'));
+    const line = manifest.limitations.find((l: string) => l.startsWith('Editing master master-prores@1.0.0'));
+    expect(line).toBe(
+      `Editing master master-prores@1.0.0 made beside the film (${ID}/final/${ID}.draft.master.mov, sha256 ${fileSha256(master.file)}); it is not in the version directory, and the next compose of this film replaces or removes it.`,
+    );
+    // the master is not in the version directory (the catalogue has no input for it yet)
+    expect(v1.outputs.map((x) => x.kind)).not.toContain('master');
   }, 60_000);
 
   it('writes render-config.json again when the journal lost it, and refuses a run without its render report', async () => {
