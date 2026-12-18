@@ -760,32 +760,6 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(npmAuditStatus(1, advisory)).toEqual({ status: 'fail', reason: '1 high severity vulnerability' });
   });
 
-  it('reads a GitHub repository only from a remote whose host is github.com (G7-35)', () => {
-    // the user and token are put in by variables, so tests/repo-hygiene.test.ts sees no e-mail-shaped text
-    const user = 'git';
-    const token = 'token';
-    expect(githubRepo('https://example.com/github.com/acme/tool')).toBeNull();
-    expect(githubRepo('https://notgithub.com/acme/tool')).toBeNull();
-    expect(githubRepo('https://gitlab.com/group/github.com/acme/tool.git')).toBeNull();
-    expect(githubRepo(`${user}@notgithub.com:acme/tool.git`)).toBeNull();
-    // the forms a GitHub origin takes: https (with a user or a token), ssh, scp-like
-    expect(githubRepo(`https://${user}:${token}@github.com/owner/repo.git`)).toBe('owner/repo');
-    expect(githubRepo(`ssh://${user}@github.com/owner/repo.git`)).toBe('owner/repo');
-    expect(githubRepo(`${user}@github.com:owner/repo.git`)).toBe('owner/repo');
-    expect(githubRepo('https://github.com/owner/repo/')).toBe('owner/repo');
-  });
-
-  it("reads a local git proxy's /git/<owner>/<name> remote only on a loopback host (G7-35)", () => {
-    expect(githubRepo('http://proxy@127.0.0.1:1234/git/owner/repo')).toBe('owner/repo');
-    expect(githubRepo('http://localhost:8080/git/owner/repo.git')).toBe('owner/repo');
-    expect(githubRepo('http://[::1]:8080/git/owner/repo')).toBe('owner/repo');
-    // another server's /git/ path is not a GitHub repository
-    expect(githubRepo('https://git.example.org/git/team/project.git')).toBeNull();
-    expect(githubRepo('https://example.com/git/github.com/tool')).toBeNull();
-    expect(githubRepo('http://127.0.0.1.example.org/git/owner/repo')).toBeNull();
-    expect(githubRepo('http://localhost.example.org:8080/git/owner/repo')).toBeNull();
-  });
-
   it('redacts the repository and home paths, longest first, only at path boundaries', () => {
     const pairs: [string, string][] = [
       ['/srv/u', '~'],
@@ -834,6 +808,32 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(redact(JSON.stringify(record, null, 2), pairs)).toBe(JSON.stringify(want, null, 2));
     // the same text before JSON.stringify, as verify.mjs redacts a step's reason and output
     expect(Object.values(record).map((t) => redact(t, pairs))).toEqual(Object.values(want));
+  });
+
+  it('reads a GitHub repository only from a remote whose host is github.com (G7-35)', () => {
+    // the user and token are put in by variables, so tests/repo-hygiene.test.ts sees no e-mail-shaped text
+    const user = 'git';
+    const token = 'token';
+    expect(githubRepo('https://example.com/github.com/acme/tool')).toBeNull();
+    expect(githubRepo('https://notgithub.com/acme/tool')).toBeNull();
+    expect(githubRepo('https://gitlab.com/group/github.com/acme/tool.git')).toBeNull();
+    expect(githubRepo(`${user}@notgithub.com:acme/tool.git`)).toBeNull();
+    // the forms a GitHub origin takes: https (with a user or a token), ssh, scp-like
+    expect(githubRepo(`https://${user}:${token}@github.com/owner/repo.git`)).toBe('owner/repo');
+    expect(githubRepo(`ssh://${user}@github.com/owner/repo.git`)).toBe('owner/repo');
+    expect(githubRepo(`${user}@github.com:owner/repo.git`)).toBe('owner/repo');
+    expect(githubRepo('https://github.com/owner/repo/')).toBe('owner/repo');
+  });
+
+  it("reads a local git proxy's /git/<owner>/<name> remote only on a loopback host (G7-35)", () => {
+    expect(githubRepo('http://proxy@127.0.0.1:1234/git/owner/repo')).toBe('owner/repo');
+    expect(githubRepo('http://localhost:8080/git/owner/repo.git')).toBe('owner/repo');
+    expect(githubRepo('http://[::1]:8080/git/owner/repo')).toBe('owner/repo');
+    // another server's /git/ path is not a GitHub repository
+    expect(githubRepo('https://git.example.org/git/team/project.git')).toBeNull();
+    expect(githubRepo('https://example.com/git/github.com/tool')).toBeNull();
+    expect(githubRepo('http://127.0.0.1.example.org/git/owner/repo')).toBeNull();
+    expect(githubRepo('http://localhost.example.org:8080/git/owner/repo')).toBeNull();
   });
 
   it('starts where the system knows no home directory: os.homedir() throws (HOME unset, a user with no passwd entry) (G7-28)', () => {
