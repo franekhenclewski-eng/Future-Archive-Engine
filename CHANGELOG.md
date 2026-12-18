@@ -255,6 +255,120 @@ cycles engine changelogs.
   "counts a change to a Blender-gated test file itself as Blender code" in `tests/verify.test.ts` (failed on the old
   code).
 
+### Internal review of the pull request 7 changes
+
+- `npm run verify`, steps F10 and F11: an HTTP 5xx or 429 answer for the registry (npm's `E502` when the proxy cannot
+  reach the host) and a TLS chain error count as "registry unreachable" (skipped, so the verdict is incomplete), as
+  the DNS and connection errors already did. `npm audit signatures` through such a proxy was a `fail` (exit 1) while
+  `npm audit` for the same outage was skipped. The reason of an npm error is now npm's error code and its first message
+  line; it was the last line, which only names npm's log file. Test "an HTTP 5xx answer for the registry is "registry
+  unreachable", and the reason is the npm error, never the log path" in `tests/verify.test.ts`, on captured npm 10.9.9
+  output (failed on the old code).
+- `npm run verify`, step P1: an untracked file that the steps read blocks it, as an uncommitted change to a tracked
+  file already did. With a module under `src/` untracked and imported by a committed file, the full tier passed HEAD
+  (typecheck included) although a clean clone of that commit fails to compile. `READ_BY_STEPS` in
+  `scripts/lib/verify-steps.mjs` lists the paths: `src/`, `tests/`, `scripts/`, `config/`, `poc/`, `projects/`,
+  `testbeds/`, `assets/` and the top-level `.ts`, `.js` and `.json` files. Any other untracked file is still a
+  warning. Test "an untracked file that the steps read blocks P1: the steps would pass on code that HEAD does not
+  contain" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`, the local verdict line: when the test step left no report (F6 blocked for want of ffmpeg, timed
+  out, or no readable JSON), the line says "no test report (F6 blocked)". It said "no test skipped" although not one
+  test had run, in the line meant for the merge commit or pull request body. Test "says "no test report" when the test
+  step left none, never "no test skipped"" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`, the CI verdict: of the `ci.yml` runs for the HEAD commit, the runs of the current branch come
+  first, and a run in which no required job ran (cancelled before any had a result) no longer hides another run of
+  the same event. The newest run per event decided whatever its branch, so when the same commit was on two branches
+  and a later push to one cancelled its run, the verdict read `incomplete` although the other branch's run was green
+  (`ciCandidates`, `ciNoResult` and `ciVerdict` in `scripts/lib/verify-steps.mjs`). Test "prefers the run of the
+  current branch, and a run in which no required job ran never hides one with a result" in `tests/verify.test.ts`
+  (failed on the old code).
+- `scripts/setup.sh`: the libx264 check reads ffmpeg's encoder list into a variable first, as the filter check does.
+  `ffmpeg -encoders | grep -q libx264` under `pipefail` failed whenever grep exited at its first match while ffmpeg was
+  still writing (SIGPIPE, status 141), and setup then stopped with "ffmpeg lacks: libx264" before `npm ci`: 19 of 20
+  runs with the real ffmpeg 6.1.1 here, none of 20 now. Test "finds libx264 in a long encoder list and goes on to
+  npm ci" in `tests/setup-script.test.ts`, which runs the script with stubs for ffmpeg, npm and npx (failed on the old
+  script every time).
+- `scripts/setup.sh`: a failed runtime build stops setup with "runtime build failed" and exit 1. The line was
+  `npm run -s build:runtime >/dev/null && echo …`, and `set -e` does not act on the left side of `&&`, so setup went
+  on, printed "setup complete" and exited 0 with `dist/runtime` missing or stale. Test "stops with an error when the
+  runtime build fails, and never prints "setup complete"" in `tests/setup-script.test.ts` (failed on the old script).
+- **`npm run verify`: a step that timed out left its processes running.** The time limit signalled only the command
+  itself (`spawnSync`), so the vitest workers and the ffmpeg, Chromium or Blender a stuck test had started ran on
+  after the report said "timed out", and an interrupted verify left its commands behind as well. Every command now
+  runs in its own process group (`scripts/lib/verify-run.mjs`), and the whole group is ended at the limit (SIGTERM,
+  then SIGKILL after five seconds), and gets SIGTERM when verify is interrupted (exit 129, 130 or 143). A process
+  that left its group, a command that ignores SIGTERM when verify is interrupted, and a verify ended with SIGKILL are
+  out of its reach. Test: "a command that runs past its limit is ended
+  together with the processes it started" and the three after it (`tests/verify.test.ts`).
+- **`npm run verify` F7: the change set missed moved files, names git quotes and the first local change.** It read
+  `git diff --name-only` and `git status --porcelain` line by line. A file moved out of the Cycles backend was listed
+  at its new path only, a name with a non-ASCII character or a space came quoted with escapes, and trimming the
+  output took the status column of the first entry, so an unstaged edit lost the first letter of its path. In each
+  case F7 saw no Blender change and passed with a skipped Blender-gated test. The change set is now read
+  NUL-separated (`-z`), with `--no-renames` and both paths of a renamed entry, and git output is no longer trimmed
+  at its start. Tests: "reads git paths NUL-separated: the first status column stays, a rename gives both paths, no
+  path is quoted" and "the change set of a real repository names a moved, a non-ASCII and a spaced path, so F7
+  blocks on each".
+- **`npm run verify` F12: the scan of the tree left out every file whose name git quotes.** The files to copy for
+  `gitleaks dir` came from `git ls-files -co` read line by line, where a name with a non-ASCII character, a double
+  quote or a backslash is printed quoted with escapes. No such file exists, the entry was passed over, and F12 said
+  "no leaks found" for an uncommitted file it had never scanned. The list is now read NUL-separated (`-z`), and a
+  listed file that cannot be copied makes the step blocked instead of clean (a tracked file deleted in the working
+  tree, a symbolic link and a nested repository have nothing to copy). Tests: "copies every file git lists under its
+  real name, also one git prints quoted; ignored files stay out" and "is "no leaks found" only when both scans are
+  clean and every listed file was read".
+- **`npm run verify`: a command that gave no result was a failure with an empty reason.** A timed-out `npm audit`
+  (F10, F11) went to `npmAuditStatus` with no exit code and came back `fail` with no reason; a timed-out gitleaks
+  scan read "gitleaks exit null", a timed-out validation counted as an invalid spec, and a timed-out re-run of F6
+  as "failed again when re-run alone". The verdict was `fail` (exit 1), the code for a defect in the code. A command
+  that was not found, ran past its limit or was ended by a signal now blocks its step with that reason (`unfinished`
+  in `scripts/lib/verify-steps.mjs`), so the verdict is `incomplete` (exit 2); a real failure next to it still
+  fails. Tests: "a command that did not run to a result blocks its step with the reason: never a fail, never a pass"
+  and "a re-run that gave no result is blocked: the tests neither passed alone nor failed again".
+- **`npm run verify` E1: the end guard compared only the lines of `git status`.** A step that rewrote a file which
+  was already modified or untracked, or wrote into an untracked directory, left every line as it was; and a commit
+  made while verify ran left the tree clean at both ends, with a report that named the old commit for steps that
+  ran partly on the new one. E1 now also compares HEAD, the staged changes and a SHA-256 of every changed or
+  untracked file (those git reports, not the whole tree), and fails on a moved HEAD or other content. It still
+  cannot see a git-ignored file, a change undone before the end, or a file over 16 MiB that keeps its size and
+  time. Tests: "the end guard also fails on a moved HEAD, on other content behind an unchanged status entry and on
+  other staged content", "fingerprints tell a rewritten file from an untouched one; a file over the size limit is
+  compared by size and time" and "E1 fails when a commit is made, or a changed or untracked file is rewritten,
+  while verify runs".
+- **`npm run verify` exited 1, the code for a failed check, when it could not verify at all.** Outside a git
+  checkout it called `process.exit(1)`; when `output/verify` could not be created or the report could not be
+  written it died on an uncaught error: exit 1, a stack trace, no summary. It now exits 2 (`incomplete`) when it
+  cannot run, also for an error of the script itself. When the report cannot be written the steps still run and the
+  summary is printed with "the report was not written" in the local verdict line, as `incomplete` if the run would
+  have passed (`withoutReport`); F6 is blocked when it has nowhere to write its own report. Tests: "exits 2, never
+  1, when it cannot verify or cannot write its report; the summary is printed all the same" and "a run that could
+  not write its report is incomplete when it would have passed; a failure stays a failure".
+- **`npm run verify` F12: an interrupted secret scan left a copy of the working tree in the temporary directory.**
+  The copy for `gitleaks dir`, untracked files included, was made under the system temporary directory and removed
+  in a `finally` block, which does not run when the process is ended by a signal; nothing removed old copies. The
+  copy is now made inside the checkout, in the git-ignored `output/verify/tree-<pid>-…`, and removed when the step
+  ends and when verify gets SIGHUP, SIGINT or SIGTERM or stops on an error (`cleanUpOnExit` in
+  `scripts/lib/verify-run.mjs`). A run ended with SIGKILL still leaves it; the next F12 removes the copy of a
+  process that is gone. A leak that one of the two scans found is no longer dropped when the other could not run.
+  Tests: "an interrupted process removes its scratch copy and ends its running command (cleanUpOnExit, as
+  verify.mjs installs it)" and "a scratch directory is removed at the end of its step, and one left by a run that
+  is gone is removed by the next".
+- **`npm run verify`: a timed-out command could hold verify past its limit.** The process-group change above made
+  `run` wait for the command's output to close. A process that left the group (started detached, as a daemon is)
+  and inherited that output kept it open, so the call returned only when that process exited: 20 s in the test,
+  never for one that does not exit. The limit it replaced (`spawnSync`) returned at the limit. `run` now stops
+  reading the output one second after the SIGKILL of the group and returns the step as timed out
+  (`scripts/lib/verify-run.mjs`). Test "a command past its limit returns although a process that left its group
+  keeps the output open" in `tests/verify.test.ts` (failed on the old code: 20 s for a 1 s limit).
+- **`npm run verify` E1: a `git status` that failed at one end read as a changed tree.** Its entries were then empty
+  at that end, so every entry of the other end counted as added or removed, and E1 failed with "verification modified
+  the working tree" (exit 1) although nothing had changed; a failed `git ls-files` at the start made the files inside
+  an untracked directory read as other content in the same way. The end guard now compares only what git told at both
+  ends: the status entries when `git status` was read at both, the content of the files fingerprinted at both
+  (`endGuard` in `scripts/lib/verify-steps.mjs`). With no difference seen E1 is blocked (exit 2), as documented; a
+  difference in what both ends read still fails it. Test "the end guard compares only what git told at both ends: a
+  state it could not read is no difference" in `tests/verify.test.ts` (failed on the old code).
+
 ### Repository reorganization: verification, guards, documentation map
 
 No production output, default, engine version or look approval changes. Merged as three packages and one

@@ -22,7 +22,10 @@ filters="$(ffmpeg -hide_banner -filters 2>/dev/null)"
 for f in subtitles flite rubberband xfade ebur128 blackdetect signalstats atempo; do
   grep -qE "^ [A-Z.|]+ $f " <<<"$filters" || missing+=("$f")
 done
-ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libx264 || missing+=("libx264")
+# read the whole list first, as for the filters: under pipefail, `ffmpeg | grep -q` fails whenever grep exits at its
+# first match while ffmpeg still writes (SIGPIPE), and libx264 was then reported missing although it is there
+encoders="$(ffmpeg -hide_banner -encoders 2>/dev/null || true)"
+grep -q libx264 <<<"$encoders" || missing+=("libx264")
 if [ ${#missing[@]} -gt 0 ]; then echo "ffmpeg lacks: ${missing[*]}" >&2; exit 1; fi
 echo "· ffmpeg ok ($(ffmpeg -version | head -1 | cut -d' ' -f3))"
 
@@ -32,7 +35,8 @@ if ! node -e "require('playwright').chromium.executablePath()" >/dev/null 2>&1 |
   npx playwright install chromium
 fi
 echo "· chromium ok"
-npm run -s build:runtime >/dev/null && echo "· 3D runtime built"
+npm run -s build:runtime >/dev/null || { echo "runtime build failed (npm run build:runtime): renders need dist/runtime" >&2; exit 1; }
+echo "· 3D runtime built"
 # free local models (Kokoro TTS, Whisper ASR; Apache-2.0) — ~620 MB once, cached in assets/cache/hf (git-ignored)
 if npm run -s fae -- models fetch; then echo "· local speech models ready"; else echo "! could not fetch local speech models — films using provider "kokoro" cannot be voiced until they are fetched; retry: npm run fae -- models fetch" >&2; fi
 echo "setup complete — try: npm run check && npm run fae -- engines"

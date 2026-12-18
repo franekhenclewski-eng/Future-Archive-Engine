@@ -1,44 +1,61 @@
 // The verification tooling (docs/TESTING.md): the quick test tier (tests/tiers.json, vitest.config.ts) and the pure
-// logic of `npm run verify` (scripts/lib/verify-steps.mjs).
+// logic of `npm run verify` (scripts/lib/verify-steps.mjs), and how it runs its commands (scripts/lib/verify-run.mjs).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   DOCS_FAST_CHECK,
   GATES,
+  GIT_DELETED_FILES_ARGS,
+  GIT_STATUS_ARGS,
+  GIT_TREE_FILES_ARGS,
   GRAPHIFY_NOT_CHECKED,
+  READ_BY_STEPS,
   RENDER_NOT_RUN,
   STEPS,
   VITEST_ERRORS_ENV,
   VITEST_ERRORS_REPORTER,
   assessGit,
+  changeSet,
+  ciCandidates,
+  ciNoResult,
   ciVerdict,
   classifyJob,
   endGuard,
   gatedSkips,
+  gitDiffNamesArgs,
   githubRepo,
   localVerdict,
   markdownSummary,
   nodeSatisfies,
   npmAuditStatus,
+  nulFields,
   parseArgs,
   parseWorktrees,
+  porcelainEntries,
+  porcelainPaths,
+  porcelainRecords,
   redact,
+  secretScanStatus,
   skipAudit,
   stepsForTier,
   testStepStatus,
   testTierExclude,
   tierProblems,
+  unfinished,
   vitestAudit,
   vitestRunArgs,
   vitestRunErrors,
+  withoutReport,
   type CiRun,
   type GitState,
   type StepResult,
   type VitestRunErrors,
 } from '../scripts/lib/verify-steps.mjs';
+import { copyListedFiles, endRunning, fingerprints, removeScratch, run as runCommand, scratchDir } from '../scripts/lib/verify-run.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const tracked = () => execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -192,6 +209,35 @@ describe('npm run verify: the local verdict', () => {
     expect(localVerdict([step('P1', 'pass')], null).line).toBe('pass — every required step passed');
   });
 
+  it('says "no test report" when the test step left none, never "no test skipped"', () => {
+    // F6 blocked (no ffmpeg), timed out or wrote no readable JSON: not one test ran, and the line is pasted into a merge commit
+    const blockedRun = localVerdict([step('Q2', 'pass'), step('F6', 'blocked'), step('F7', 'blocked')], null);
+    expect(blockedRun).toMatchObject({ verdict: 'incomplete', exitCode: 2, line: 'incomplete — required but F6 blocked, F7 blocked; no test report (F6 blocked)' });
+    expect(localVerdict([step('Q2', 'pass'), step('F6', 'fail'), step('F7', 'blocked')], null).line).toBe('fail — failed: F6; required but F7 blocked; no test report (F6 fail)');
+    for (const status of ['blocked', 'fail', 'skipped', 'not-run']) expect(localVerdict([step('F6', status)], null).line, status).not.toMatch(/no test skipped/);
+    // with a report the line is as before, and a tier without a test step says nothing about tests
+    expect(localVerdict([step('F6', 'pass')], []).line).toBe('pass — no test skipped');
+    expect(localVerdict([step('P1', 'pass'), step('E1', 'pass')], null).line).toBe('pass — every required step passed');
+  });
+
+  it('a run that could not write its report is incomplete when it would have passed; a failure stays a failure', () => {
+    const pass = localVerdict([step('Q2', 'pass')], null);
+    expect(withoutReport(pass, null)).toBe(pass);
+    expect(withoutReport(pass, 'cannot create output/verify (ENOTDIR)')).toEqual({
+      verdict: 'incomplete',
+      exitCode: 2,
+      line: 'incomplete — every required step passed; the report was not written (cannot create output/verify (ENOTDIR))',
+    });
+    const failed = localVerdict([step('Q2', 'fail')], null);
+    expect(withoutReport(failed, 'cannot write (ENOSPC)')).toEqual({ verdict: 'fail', exitCode: 1, line: 'fail — failed: Q2; the report was not written (cannot write (ENOSPC))' });
+    const open = localVerdict([step('F10', 'skipped')], null);
+    expect(withoutReport(open, 'cannot write (ENOSPC)')).toMatchObject({
+      verdict: 'incomplete',
+      exitCode: 2,
+      line: 'incomplete — required but F10 skipped; the report was not written (cannot write (ENOSPC))',
+    });
+  });
+
   it('the Graphify verdict is never a pass', () => {
     expect(GRAPHIFY_NOT_CHECKED).toBe('not checked by this script (agent step)');
     expect(GRAPHIFY_NOT_CHECKED).not.toMatch(/\bpass/);
@@ -250,6 +296,40 @@ describe('npm run verify: CI for the HEAD commit', () => {
     expect(ciVerdict([old, rerun, other]).verdict).toBe('success');
     expect(ciVerdict([rerun, run(4, 'pull_request', [job('static-and-unit', 'failure'), ...green.slice(1)])]).verdict).toBe('failure');
   });
+
+  it('prefers the run of the current branch, and a run in which no required job ran never hides one with a result', () => {
+    // the same commit on two branches: ci.yml cancels a branch's run when that branch is pushed again
+    const cancelled = [job('static-and-unit', 'cancelled', 0), job('integration-render', 'skipped', 0), job('secret-scan', 'cancelled', 0), job('draft-film', 'skipped', 0)];
+    const at = (id: number, time: string, head_branch: string, jobs: CiRun['jobs'], event = 'push') => run(id, event, jobs, { created_at: `2026-12-14T${time}:00Z`, head_branch });
+    const greenOnBranch = at(1, '10:00', 'claude/x', green);
+    const cancelledOnMain = at(2, '10:05', 'main', cancelled);
+    const v = ciVerdict([greenOnBranch, cancelledOnMain], 'claude/x');
+    expect(v.verdict).toBe('success');
+    expect(v.runs.map((r) => r.id)).toEqual([1]);
+    // the other way round: this branch's run was cancelled and the commit's run on main is green
+    expect(ciVerdict([at(1, '10:00', 'main', green), at(2, '10:05', 'claude/x', cancelled)], 'claude/x')).toMatchObject({ verdict: 'success', runs: [{ id: 1 }] });
+    // on a detached HEAD no branch is preferred; the cancelled run is still passed over
+    expect(ciVerdict([greenOnBranch, cancelledOnMain]).verdict).toBe('success');
+    expect(ciVerdict([greenOnBranch, cancelledOnMain], null).verdict).toBe('success');
+    // this branch's run decides when it has a result, also against a newer run of another branch
+    const failed = [job('static-and-unit', 'failure'), job('integration-render', 'skipped', 0), job('secret-scan', 'success')];
+    expect(ciVerdict([at(1, '10:00', 'claude/x', failed), at(2, '10:05', 'main', green)], 'claude/x')).toMatchObject({ verdict: 'failure', runs: [{ id: 1 }] });
+    expect(ciVerdict([at(1, '10:00', 'claude/x', failed), at(2, '10:05', 'main', green)], 'main')).toMatchObject({ verdict: 'success', runs: [{ id: 2 }] });
+    // each event keeps its own run
+    expect(ciVerdict([greenOnBranch, cancelledOnMain, at(3, '10:06', 'claude/x', failed, 'pull_request')], 'claude/x')).toMatchObject({ verdict: 'failure', runs: [{ id: 3 }, { id: 1 }] });
+    // negative controls: a cancelled run alone is still incomplete, and so is the newest run when only part of it was cancelled
+    expect(ciVerdict([cancelledOnMain], 'claude/x')).toMatchObject({ verdict: 'incomplete', runs: [{ id: 2 }] });
+    const partly = [job('static-and-unit', 'success'), job('integration-render', 'cancelled'), job('secret-scan', 'success')];
+    expect(ciVerdict([greenOnBranch, at(4, '10:07', 'claude/x', partly)], 'claude/x')).toMatchObject({ verdict: 'incomplete', runs: [{ id: 4 }] });
+    expect(ciNoResult(cancelledOnMain)).toBe(true);
+    expect(ciNoResult(at(4, '10:07', 'claude/x', partly))).toBe(false);
+    expect(ciNoResult(greenOnBranch)).toBe(false);
+    expect(ciNoResult(run(5, 'push', [], { status: 'in_progress' }))).toBe(false);
+    expect(ciNoResult(run(5, 'push', green.slice(0, 2)))).toBe(false); // a job missing, none cancelled: incomplete, as before
+    // the order in which verify reads the jobs of the runs: per event, this branch first, newest first
+    const order = ciCandidates([greenOnBranch, cancelledOnMain, at(3, '10:06', 'claude/x', failed, 'pull_request'), at(6, '10:09', 'claude/x', green), at(7, '10:09', 'claude/x', green)], 'claude/x');
+    expect(order.map((pool) => pool.map((r) => r.id))).toEqual([[3], [7, 6, 1, 2]]);
+  });
 });
 
 describe('npm run verify: the vitest report', () => {
@@ -307,6 +387,18 @@ describe('npm run verify: the vitest report', () => {
     expect(localVerdict([{ id: 'F6', scope: 'local', required: true, ...s }], []).verdict).toBe('incomplete');
     expect(testStepStatus(1, slow, { exitCode: 1, audit: slow }).status).toBe('fail');
     expect(testStepStatus(1, slow).status).toBe('fail'); // no re-run: a failure
+  });
+
+  it('a re-run that gave no result is blocked: the tests neither passed alone nor failed again', () => {
+    const slow = vitestAudit(report([{ file: 'tests/shot-qc.test.ts', status: 'failed', tests: [['dark', 'failed', TIMEOUT]] }]), root);
+    const s = testStepStatus(1, slow, { exitCode: null, audit: null, unfinished: unfinished({ code: null, timedOut: true }, 'the re-run', 20) });
+    expect(s).toEqual({
+      status: 'blocked',
+      reason: 'timed out, and the re-run alone gave no result (the re-run timed out after 20 min): tests/shot-qc.test.ts › suite › dark (timeout); 1 files, 0 passed, 1 failed, 0 skipped',
+    });
+    expect(localVerdict([{ id: 'F6', scope: 'local', required: true, ...s }], []).exitCode).toBe(2);
+    // a re-run that ran to its end and failed is still a failure
+    expect(testStepStatus(1, slow, { exitCode: 1, audit: slow, unfinished: null }).status).toBe('fail');
   });
 
   it('any other failure is a fail; so is a missing report or an error outside any test', () => {
@@ -697,6 +789,385 @@ describe('npm run verify: the vitest report', () => {
   });
 });
 
+describe('npm run verify: running commands (scripts/lib/verify-run.mjs)', () => {
+  // has the process ended? One that only waits to be reaped (a zombie keeps its pid until its parent reads its status) has
+  const ended = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+    try {
+      return /^\d+ \(.*\) Z /s.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'));
+    } catch {
+      return false;
+    }
+  };
+  // a command that starts a process and waits for it, as a test waits for the ffmpeg, Chromium or Blender it started
+  const START_AND_WAIT = 'sleep 300 & echo $! > "$PID_FILE"; wait';
+  const withStarted = async (body: (dir: string, env: Record<string, string | undefined>, started: () => number) => Promise<void>) => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-run-')));
+    const pidFile = path.join(dir, 'pid');
+    const started = () => Number(fs.readFileSync(pidFile, 'utf8'));
+    try {
+      await body(dir, { ...process.env, PID_FILE: pidFile }, started);
+    } finally {
+      // never leave the started process behind, also when an expectation failed
+      try {
+        process.kill(started(), 'SIGKILL');
+      } catch {
+        // already gone, or never started
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it('a command that runs past its limit is ended together with the processes it started', async () => {
+    await withStarted(async (dir, env, started) => {
+      const r = await runCommand('sh', ['-c', START_AND_WAIT], { cwd: dir, env, timeoutMs: 1500 });
+      expect(r).toMatchObject({ timedOut: true, missing: false, code: null, signal: 'SIGTERM' });
+      expect(r.ms).toBeGreaterThanOrEqual(1400);
+      expect(r.ms).toBeLessThan(5000);
+      // with a limit that signals only the command itself, the process it started ran on (for its full 300 s)
+      await expect.poll(() => ended(started()), { timeout: 3000, interval: 50 }).toBe(true);
+    });
+  });
+
+  it('a command that ignores SIGTERM is killed after the grace period, with what it started', async () => {
+    await withStarted(async (dir, env, started) => {
+      const r = await runCommand('sh', ['-c', `trap "" TERM; ${START_AND_WAIT}; sleep 300`], { cwd: dir, env, timeoutMs: 1000, graceMs: 300 });
+      expect(r).toMatchObject({ timedOut: true, code: null, signal: 'SIGKILL' });
+      expect(r.ms).toBeLessThan(5000);
+      await expect.poll(() => ended(started()), { timeout: 3000, interval: 50 }).toBe(true);
+    });
+  });
+
+  it('a command past its limit returns although a process that left its group keeps the output open', async () => {
+    await withStarted(async (dir, env, started) => {
+      // the command starts a process in a session of its own that inherits the output (as a daemon does), then waits:
+      // the end of the group does not reach that process, and the output stays open for as long as it runs
+      const leaver = [
+        `const c = require('node:child_process').spawn('sleep', ['20'], { detached: true, stdio: 'inherit' });`,
+        `require('node:fs').writeFileSync(process.env.PID_FILE, String(c.pid));`,
+        `setInterval(() => {}, 1000);`,
+      ].join(' ');
+      const r = await runCommand(process.execPath, ['-e', leaver], { cwd: dir, env, timeoutMs: 1000, graceMs: 300 });
+      // waiting for the output to close waited for that process: 20 s here, without end for one that never exits
+      expect(r.ms).toBeLessThan(8000);
+      expect(r).toMatchObject({ timedOut: true, code: null, signal: 'SIGTERM' });
+      // the process that left the group is out of reach: it runs on (withStarted ends it)
+      expect(ended(started())).toBe(false);
+    });
+  });
+
+  it('when verify itself ends, endRunning ends the commands that are still running', async () => {
+    await withStarted(async (dir, env, started) => {
+      const pending = runCommand('sh', ['-c', START_AND_WAIT], { cwd: dir, env, timeoutMs: 60_000 });
+      await expect.poll(() => fs.existsSync(path.join(dir, 'pid')) && started() > 0, { timeout: 5000, interval: 20 }).toBe(true);
+      endRunning();
+      expect(await pending).toMatchObject({ timedOut: false, code: null, signal: 'SIGTERM' });
+      await expect.poll(() => ended(started()), { timeout: 3000, interval: 50 }).toBe(true);
+    });
+  });
+
+  it('a scratch directory is removed at the end of its step, and one left by a run that is gone is removed by the next', () => {
+    const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-scratchdir-')));
+    try {
+      // what a run ended with SIGKILL leaves: its copy of the tree, named after a process that is gone
+      const gone = spawnSync(process.execPath, ['-e', '0']).pid;
+      const left = path.join(parent, `tree-${gone}-AbCdEf`);
+      fs.mkdirSync(left);
+      fs.writeFileSync(path.join(left, 'draft.txt'), 'not committed\n');
+      // a copy of a run that is still going (this process stands in for it), and one too old to belong to any run
+      const live = path.join(parent, `tree-${process.pid}-GhIjKl`);
+      const old = path.join(parent, `tree-${process.pid}-MnOpQr`);
+      for (const d of [live, old]) fs.mkdirSync(d);
+      fs.utimesSync(old, new Date(Date.now() - 2 * 3600_000), new Date(Date.now() - 2 * 3600_000));
+      // never touched: other names
+      fs.mkdirSync(path.join(parent, 'tree-notes'));
+      fs.writeFileSync(path.join(parent, 'abc1234-20261218T000000Z.json'), '{}\n');
+
+      const dir = scratchDir(parent, 'tree-');
+      expect(path.basename(dir)).toMatch(new RegExp(`^tree-${process.pid}-`));
+      expect(fs.readdirSync(parent).sort()).toEqual(['abc1234-20261218T000000Z.json', path.basename(live), path.basename(dir), 'tree-notes'].sort());
+      fs.writeFileSync(path.join(dir, 'draft.txt'), 'not committed\n');
+      removeScratch(dir);
+      expect(fs.existsSync(dir)).toBe(false);
+      // removeScratch() with no argument removes whatever this process still holds
+      const [a, b] = [scratchDir(parent, 'tree-'), scratchDir(parent, 'tree-')];
+      removeScratch();
+      expect([a, b].map((d) => fs.existsSync(d))).toEqual([false, false]);
+      expect(fs.existsSync(live)).toBe(true);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it('an interrupted process removes its scratch copy and ends its running command (cleanUpOnExit, as verify.mjs installs it)', async () => {
+    const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-interrupt-')));
+    // what F12 does while gitleaks scans: a scratch copy that holds untracked content, and a command that runs on
+    const script = path.join(top, 'holder.mjs');
+    fs.writeFileSync(
+      script,
+      [
+        `import fs from 'node:fs';`,
+        `import path from 'node:path';`,
+        `import { cleanUpOnExit, run, scratchDir } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'scripts/lib/verify-run.mjs')).href)};`,
+        `cleanUpOnExit();`,
+        `const dir = scratchDir(process.argv[2], 'tree-');`,
+        `fs.writeFileSync(path.join(dir, 'draft.txt'), 'not committed');`,
+        `try {`,
+        `  await run('sh', ['-c', 'echo $$ > "$PID_FILE"; exec sleep 300'], { env: process.env, timeoutMs: 600000 });`,
+        `} finally {`,
+        `  fs.writeFileSync(process.argv[2] + '/finally-ran', '');`, // a finally block does not run on process.exit
+        `}`,
+        '',
+      ].join('\n'),
+    );
+    let started = 0;
+    try {
+      for (const [signal, code] of [
+        ['SIGTERM', 143],
+        ['SIGINT', 130],
+        ['SIGHUP', 129],
+      ] as const) {
+        const parent = path.join(top, signal);
+        const pidFile = path.join(top, `${signal}.pid`);
+        fs.mkdirSync(parent);
+        const child = spawn(process.execPath, [script, parent], { env: { ...process.env, PID_FILE: pidFile }, stdio: 'ignore' });
+        const exit = new Promise<number | null>((resolve) => child.on('close', (c) => resolve(c)));
+        await expect.poll(() => fs.existsSync(pidFile) && Number(fs.readFileSync(pidFile, 'utf8')) > 0, { timeout: 8000, interval: 20 }).toBe(true);
+        started = Number(fs.readFileSync(pidFile, 'utf8'));
+        const copies = fs.readdirSync(parent);
+        expect(copies).toHaveLength(1);
+        expect(fs.readFileSync(path.join(parent, copies[0], 'draft.txt'), 'utf8')).toBe('not committed');
+        child.kill(signal);
+        expect(await exit, signal).toBe(code);
+        expect(fs.readdirSync(parent), signal).toEqual([]);
+        await expect.poll(() => ended(started), { timeout: 3000, interval: 50 }).toBe(true);
+      }
+    } finally {
+      try {
+        if (started) process.kill(started, 'SIGKILL');
+      } catch {
+        // already gone
+      }
+      fs.rmSync(top, { recursive: true, force: true });
+    }
+  });
+
+  it('reports the exit code, the output, a missing binary and a signal; a command within its limit is left alone', async () => {
+    expect(await runCommand('sh', ['-c', 'echo out; echo err >&2; exit 3'], { timeoutMs: 30_000 })).toMatchObject({
+      code: 3,
+      signal: null,
+      missing: false,
+      timedOut: false,
+      stdout: 'out\n',
+      out: 'out\nerr\n',
+    });
+    expect(await runCommand('sh', ['-c', 'cat; echo "$GREETING from $(pwd)"'], { cwd: os.tmpdir(), env: { ...process.env, GREETING: 'hello' }, timeoutMs: 30_000 })).toMatchObject({
+      code: 0,
+      stdout: `hello from ${fs.realpathSync(os.tmpdir())}\n`,
+    });
+    expect(await runCommand('fae-no-such-binary', ['--version'], { timeoutMs: 30_000 })).toMatchObject({ code: null, missing: true, timedOut: false, out: '' });
+    expect(await runCommand('sh', ['-c', 'kill -KILL $$'], { timeoutMs: 30_000 })).toMatchObject({ code: null, signal: 'SIGKILL', missing: false, timedOut: false });
+  });
+});
+
+describe('npm run verify: the secret scan of the tree (F12)', () => {
+  it('copies every file git lists under its real name, also one git prints quoted; ignored files stay out', () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-copy-test-')));
+    const repo = path.join(dir, 'repo');
+    const copy = path.join(dir, 'copy');
+    const env = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+    };
+    const g = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', env });
+    const write = (file: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+      fs.writeFileSync(path.join(repo, file), text);
+    };
+    try {
+      fs.mkdirSync(repo);
+      g('init', '-q', '-b', 'main');
+      write('.gitignore', 'ignored/\n');
+      write('src/a.ts', 'export const a = 1;\n');
+      write('gone.txt', 'deleted below\n');
+      g('add', '-A');
+      g('commit', '-q', '-m', 'base');
+      // not committed, so only the scan of the tree can see them; git prints the first three names quoted without -z
+      write('notatki-ł.md', 'a token\n');
+      write('a "quoted" name.txt', 'another\n');
+      write('back\\slash.txt', 'and one more\n');
+      write('docs/plain name.md', 'plain\n');
+      write('src/a.ts', 'export const a = 2;\n');
+      write('ignored/build.txt', 'never listed\n');
+      fs.symlinkSync('src/a.ts', path.join(repo, 'link.ts'));
+      fs.rmSync(path.join(repo, 'gone.txt'));
+      const listed = nulFields(g(...GIT_TREE_FILES_ARGS));
+      const deleted = nulFields(g(...GIT_DELETED_FILES_ARGS));
+      expect(listed).toEqual(expect.arrayContaining(['notatki-ł.md', 'a "quoted" name.txt', 'back\\slash.txt', 'docs/plain name.md', 'src/a.ts', 'gone.txt', 'link.ts']));
+      expect(deleted).toEqual(['gone.txt']);
+
+      const r = copyListedFiles(repo, copy, listed, deleted);
+      expect(r.unreadable).toEqual([]);
+      expect(r.copied.sort()).toEqual(['.gitignore', 'a "quoted" name.txt', 'back\\slash.txt', 'docs/plain name.md', 'notatki-ł.md', 'src/a.ts']);
+      expect(fs.readFileSync(path.join(copy, 'notatki-ł.md'), 'utf8')).toBe('a token\n');
+      expect(fs.readFileSync(path.join(copy, 'a "quoted" name.txt'), 'utf8')).toBe('another\n');
+      expect(fs.readFileSync(path.join(copy, 'src/a.ts'), 'utf8')).toBe('export const a = 2;\n');
+      // a link and a deleted file have no content to scan; an ignored file was never listed
+      for (const absent of ['link.ts', 'gone.txt', 'ignored']) expect(fs.existsSync(path.join(copy, absent)), absent).toBe(false);
+
+      // a listed path that names no file (as a quoted name did) is reported, never passed over in silence
+      const quoted = execFileSync('git', ['-c', 'core.quotePath=true', 'ls-files', '-o', '--exclude-standard'], { cwd: repo, encoding: 'utf8', env }).split('\n').filter(Boolean);
+      expect(quoted).toContain('"notatki-\\305\\202.md"');
+      const lossy = copyListedFiles(repo, path.join(dir, 'copy2'), quoted);
+      expect(lossy.unreadable.sort()).toEqual(['"a \\"quoted\\" name.txt"', '"back\\\\slash.txt"', '"notatki-\\305\\202.md"']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('is "no leaks found" only when both scans are clean and every listed file was read', () => {
+    expect(secretScanStatus({ history: 0, tree: 0, unreadable: [], detail: '' })).toEqual({ status: 'pass', reason: 'history and tree: no leaks found' });
+    const partial = secretScanStatus({ history: 0, tree: 0, unreadable: ['a.md', 'b.md', 'c.md', 'd.md'], detail: '' });
+    expect(partial.status).toBe('blocked');
+    expect(partial.reason).toMatch(/could not read 4 listed file\(s\) \(a\.md, b\.md, c\.md, …\)/);
+    // a leak is a fail, also next to a file that could not be read
+    expect(secretScanStatus({ history: 0, tree: 1, unreadable: ['a.md'], detail: 'leaks found: 1' })).toEqual({ status: 'fail', reason: 'gitleaks exit 0 (history) / 1 (tree): leaks found: 1' });
+    expect(secretScanStatus({ history: 1, tree: 0, unreadable: [], detail: 'leaks found: 2' }).status).toBe('fail');
+    // a leak in the history is a fail also when the tree could not be scanned at all
+    const noTree = ['the tree was not scanned: its copy could not be made under output/verify (ENOSPC)'];
+    expect(secretScanStatus({ history: 1, tree: null, unreadable: [], detail: 'leaks found: 2', unfinished: noTree }).status).toBe('fail');
+    expect(secretScanStatus({ history: 0, tree: null, unreadable: [], detail: '', unfinished: noTree })).toEqual({ status: 'blocked', reason: `${noTree[0]}: no leak found in what was scanned` });
+  });
+});
+
+describe('npm run verify: the script in a scratch repository (--preflight)', () => {
+  const GIT_ENV = {
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'test',
+    GIT_AUTHOR_EMAIL: 'test@example.com',
+    GIT_COMMITTER_NAME: 'test',
+    GIT_COMMITTER_EMAIL: 'test@example.com',
+  };
+  // gh as P2 calls it: `gh --version`, then `gh api …`. The first query runs $GH_HOOK (something that happens while
+  // verify runs) and every query fails, so the CI verdict is "not checked"
+  const GH_STUB =
+    '#!/bin/sh\n[ "$1" = "--version" ] && { echo "gh version 0.0.0-test"; exit 0; }\nif [ -n "$GH_HOOK" ] && [ ! -e "$GH_ONCE" ]; then : > "$GH_ONCE"; sh -c "$GH_HOOK"; fi\necho "no network in this test" >&2\nexit 1\n';
+
+  /** A git repository with this checkout's verify scripts and one commit; `output/` is ignored, as here. */
+  const scratch = <T>(
+    body: (repo: { dir: string; git: (...args: string[]) => string; write: (file: string, text: string) => void; verify: (hook?: string) => ReturnType<typeof spawnSync> }) => T,
+  ): T => {
+    const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-scratch-')));
+    const dir = path.join(top, 'repo');
+    const env = { ...process.env, ...GIT_ENV, PATH: `${path.join(top, 'bin')}${path.delimiter}${process.env.PATH}`, GH_ONCE: path.join(top, 'gh-once') };
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env });
+    const write = (file: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    };
+    const verify = (hook = '') => {
+      fs.rmSync(env.GH_ONCE, { force: true });
+      return spawnSync(process.execPath, ['scripts/verify.mjs', '--preflight', '--no-fetch'], { cwd: dir, env: { ...env, GH_HOOK: hook }, encoding: 'utf8', timeout: 60_000 });
+    };
+    try {
+      fs.mkdirSync(path.join(top, 'bin'));
+      fs.writeFileSync(path.join(top, 'bin', 'gh'), GH_STUB, { mode: 0o755 });
+      for (const f of ['scripts/verify.mjs', 'scripts/lib/verify-steps.mjs', 'scripts/lib/verify-run.mjs']) write(f, fs.readFileSync(path.join(ROOT, f), 'utf8'));
+      write('.gitignore', 'output/\n');
+      write('src/a.ts', 'export const a = 1;\n');
+      git('init', '-q', '-b', 'main');
+      git('remote', 'add', 'origin', 'https://github.com/example/scratch.git');
+      git('add', '-A');
+      git('commit', '-q', '-m', 'base');
+      return body({ dir, git, write, verify });
+    } finally {
+      fs.rmSync(top, { recursive: true, force: true });
+    }
+  };
+  const e1 = (stdout: string) => stdout.split('\n').find((l) => l.startsWith('| E1 ')) ?? '';
+
+  it('E1 fails when a commit is made, or a changed or untracked file is rewritten, while verify runs', () => {
+    scratch(({ git, write, verify }) => {
+      // nothing happens meanwhile: pass, exit 0
+      const quiet = verify();
+      expect(quiet.status, String(quiet.stderr)).toBe(0);
+      expect(e1(String(quiet.stdout))).toMatch(/\| pass \| yes \|.*HEAD and git status --porcelain unchanged \(0 entries\)/);
+
+      // a commit meanwhile: the tree is clean at both ends, but the steps ran on two commits
+      const before = git('rev-parse', '--short=7', 'HEAD').trim();
+      const committed = verify('echo "export const a = 2;" > src/a.ts && git commit -q -a -m meanwhile');
+      const after = git('rev-parse', '--short=7', 'HEAD').trim();
+      expect(after).not.toBe(before);
+      expect(e1(String(committed.stdout))).toContain(`| **FAIL** | yes |`);
+      expect(e1(String(committed.stdout))).toContain(`HEAD moved from ${before} to ${after} while verification ran`);
+      expect(committed.status).toBe(1);
+
+      // a modified file, an untracked file and an untracked directory at the start; meanwhile each gets other content
+      write('src/a.ts', 'export const a = 3;\n');
+      write('notes.txt', 'first\n');
+      write('scratch/old.txt', 'kept\n');
+      const rewritten = verify('echo "export const a = 4;" > src/a.ts && echo second > notes.txt && echo new > scratch/new.txt');
+      expect(e1(String(rewritten.stdout))).toContain('| **FAIL** | yes |');
+      expect(e1(String(rewritten.stdout))).toContain('verification modified the working tree: other content in notes.txt, scratch/new.txt, src/a.ts');
+      expect(rewritten.status).toBe(1);
+
+      // the same start, nothing touched: E1 passes (P1 still blocks on the uncommitted change: incomplete, exit 2)
+      const untouched = verify();
+      expect(e1(String(untouched.stdout))).toMatch(/\| pass \| yes \|.*unchanged \(3 entries\); the content of its 4 changed or untracked file\(s\)/);
+      expect(untouched.status).toBe(2);
+    });
+  });
+
+  it('exits 2, never 1, when it cannot verify or cannot write its report; the summary is printed all the same', () => {
+    // outside any git checkout: nothing can be verified
+    const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-nogit-')));
+    try {
+      for (const f of ['scripts/verify.mjs', 'scripts/lib/verify-steps.mjs', 'scripts/lib/verify-run.mjs']) {
+        fs.mkdirSync(path.dirname(path.join(top, f)), { recursive: true });
+        fs.copyFileSync(path.join(ROOT, f), path.join(top, f));
+      }
+      const r = spawnSync(process.execPath, ['scripts/verify.mjs', '--preflight', '--no-fetch'], {
+        cwd: top,
+        env: { ...process.env, ...GIT_ENV, GIT_CEILING_DIRECTORIES: path.dirname(top) },
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
+      expect(r.stderr).toContain('not a git checkout');
+      expect(r.status).toBe(2);
+    } finally {
+      fs.rmSync(top, { recursive: true, force: true });
+    }
+
+    // a file where the report directory would go: every step passes, the report cannot be written
+    scratch(({ dir, write, verify }) => {
+      write('output', 'in the way\n');
+      const r = verify();
+      const stdout = String(r.stdout);
+      expect(stdout).toContain('### Verification of ');
+      expect(stdout).toContain('- **Local:** incomplete — every required step passed; the report was not written (cannot create output/verify (ENOTDIR))');
+      expect(stdout).toContain('Full record: not written: cannot create output/verify (ENOTDIR)');
+      expect(e1(stdout)).toContain('| pass | yes |');
+      expect(String(r.stderr)).toContain('cannot create output/verify (ENOTDIR)');
+      expect(String(r.stderr)).not.toMatch(/^\s+at /m); // no stack trace of an uncaught error
+      expect(r.status).toBe(2);
+      expect(fs.statSync(path.join(dir, 'output')).isFile()).toBe(true);
+    });
+
+    // the usage error keeps its own code
+    expect(spawnSync(process.execPath, [path.join(ROOT, 'scripts/verify.mjs'), '--no-such-option'], { encoding: 'utf8', timeout: 60_000 }).status).toBe(64);
+  });
+});
+
 describe('npm run verify: git, environment and report helpers', () => {
   const state = (over: Partial<GitState> = {}): GitState => ({
     branch: 'claude/x',
@@ -723,12 +1194,229 @@ describe('npm run verify: git, environment and report helpers', () => {
     ]);
   });
 
+  it('an untracked file that the steps read blocks P1: the steps would pass on code that HEAD does not contain', () => {
+    // a commit imports ./helper.js and src/helper.ts was never added: typecheck passes here and fails on a clean clone
+    const helper = assessGit(state({ porcelain: ['?? src/helper.ts'] }));
+    expect(helper.status).toBe('blocked');
+    expect(helper.reason).toBe(
+      'untracked files that the steps read (1: src/helper.ts): commit first, the verdict must describe HEAD; claude/x; 0 ahead / 0 behind origin/claude/x; 3 ahead / 0 behind origin/main',
+    );
+    expect(helper.warnings).toEqual([]);
+    for (const p of ['tests/new.test.ts', 'tests/fixtures/', 'scripts/lib/x.mjs', 'config/x.json', 'poc/x.py', 'projects/archive-009/', 'testbeds/t/project.json', 'assets/fonts/x.ttf'])
+      expect(assessGit(state({ porcelain: [`?? ${p}`] })).status, p).toBe('blocked');
+    for (const p of ['vitest.workspace.ts', 'tsconfig.build.json', '.prettierrc.json', 'eslint.config.mjs']) expect(READ_BY_STEPS.test(p), p).toBe(true);
+    // with a tracked change too, the reason names both
+    expect(assessGit(state({ porcelain: [' M src/a.ts', '?? src/helper.ts', '?? notes.txt'] })).reason).toMatch(
+      /^uncommitted changes to tracked files \(1\) and untracked files that the steps read \(1: src\/helper\.ts\): commit first/,
+    );
+    // any other untracked file is still a warning (negative controls)
+    const other = assessGit(state({ porcelain: ['?? notes.txt', '?? node_modules', '?? scratch/', '?? DRAFT.md', '?? srcs/x.ts'] }));
+    expect(other.status).toBe('pass');
+    expect(other.warnings).toEqual(['untracked, not ignored: notes.txt, node_modules, scratch/, DRAFT.md, srcs/x.ts']);
+  });
+
+  it('reads git paths NUL-separated: the first status column stays, a rename gives both paths, no path is quoted', () => {
+    // `git status --porcelain=v1 -z`: an unstaged edit first (its line starts with a space), a staged rename (the
+    // original path is a field of its own), a name with a space and one outside ASCII
+    const status = ' M src/engines/cycles/blender.ts\0R  src/engines/legacy/scene.ts\0src/engines/cycles/scene.ts\0?? src/my scene.py\0?? notatki-ł.md\0';
+    expect(porcelainRecords(status)).toEqual([
+      { xy: ' M', path: 'src/engines/cycles/blender.ts', from: null },
+      { xy: 'R ', path: 'src/engines/legacy/scene.ts', from: 'src/engines/cycles/scene.ts' },
+      { xy: '??', path: 'src/my scene.py', from: null },
+      { xy: '??', path: 'notatki-ł.md', from: null },
+    ]);
+    expect(porcelainPaths(status)).toEqual(['src/engines/cycles/blender.ts', 'src/engines/legacy/scene.ts', 'src/engines/cycles/scene.ts', 'src/my scene.py', 'notatki-ł.md']);
+    expect(porcelainEntries(status)).toEqual([' M src/engines/cycles/blender.ts', '?? notatki-ł.md', '?? src/my scene.py', 'R  src/engines/cycles/scene.ts -> src/engines/legacy/scene.ts']);
+    // the entries still work as assessGit reads them: the status in the first two columns, the path after them
+    expect(assessGit(state({ porcelain: porcelainEntries('?? src/my scene.py\0') })).status).toBe('blocked');
+    expect(nulFields('poc/scena_ł.py\0a "b".txt\0')).toEqual(['poc/scena_ł.py', 'a "b".txt']);
+    expect(nulFields('')).toEqual([]);
+    expect(porcelainEntries('')).toEqual([]);
+    expect(changeSet('poc/scena_ł.py\0src/a.ts\0', ' M src/a.ts\0?? notes.txt\0')).toEqual(['poc/scena_ł.py', 'src/a.ts', 'notes.txt']);
+  });
+
+  it('the change set of a real repository names a moved, a non-ASCII and a spaced path, so F7 blocks on each', () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-git-')));
+    const env = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+    };
+    const g = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env });
+    const write = (file: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    };
+    // what verify's changedFiles does (scripts/verify.mjs), with the same git arguments
+    const changed = () => changeSet(g(...gitDiffNamesArgs(g('merge-base', 'HEAD', 'origin/main').trim())), g(...GIT_STATUS_ARGS));
+    const skippedBlender = [{ file: 'tests/cycles-blender5.test.ts', name: 'renders' }];
+    const f7 = () => skipAudit(skippedBlender, changed(), 'full');
+    const branchFromMain = (name: string) => g('checkout', '-q', '-f', '-B', name, 'origin/main');
+    try {
+      g('init', '-q', '-b', 'main');
+      write('src/engines/cycles/blender.ts', 'export const blender = 1;\n');
+      write('src/engines/cycles/scene.ts', 'export const scene = 1;\n');
+      write('src/a.ts', 'export const a = 1;\n');
+      g('add', '-A');
+      g('commit', '-q', '-m', 'base');
+      g('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      expect(changed()).toEqual([]);
+      expect(f7().status).toBe('pass');
+
+      // a commit moves a file out of the Cycles backend: with git's rename detection only the new path is listed
+      branchFromMain('moved');
+      fs.mkdirSync(path.join(dir, 'src/engines/legacy'));
+      g('mv', 'src/engines/cycles/blender.ts', 'src/engines/legacy/blender.ts');
+      g('commit', '-q', '-m', 'move');
+      expect(changed().sort()).toEqual(['src/engines/cycles/blender.ts', 'src/engines/legacy/blender.ts']);
+      expect(f7()).toMatchObject({ status: 'blocked', reason: expect.stringContaining('src/engines/cycles/blender.ts') });
+
+      // a committed Python file whose name git prints quoted, with octal escapes, unless asked for NUL-separated paths
+      branchFromMain('quoted');
+      write('poc/scena_ł.py', 'print(1)\n');
+      g('add', '-A');
+      g('commit', '-q', '-m', 'scene');
+      expect(changed()).toEqual(['poc/scena_ł.py']);
+      expect(f7().status).toBe('blocked');
+
+      // local changes. An unstaged edit is the first status entry, and it starts with a space
+      branchFromMain('local');
+      write('src/engines/cycles/scene.ts', 'export const scene = 2;\n');
+      expect(g(...GIT_STATUS_ARGS).startsWith(' M ')).toBe(true);
+      expect(changed()).toEqual(['src/engines/cycles/scene.ts']);
+      expect(f7().status).toBe('blocked');
+      // the same move, staged and not committed: the status entry is a rename with two paths
+      branchFromMain('local');
+      fs.mkdirSync(path.join(dir, 'src/engines/legacy'), { recursive: true });
+      g('mv', 'src/engines/cycles/scene.ts', 'src/engines/legacy/scene.ts');
+      expect(changed().sort()).toEqual(['src/engines/cycles/scene.ts', 'src/engines/legacy/scene.ts']);
+      expect(f7().status).toBe('blocked');
+      // an untracked file with a space in its name
+      branchFromMain('local');
+      write('src/my scene.py', 'print(2)\n');
+      expect(changed()).toEqual(['src/my scene.py']);
+      expect(f7().status).toBe('blocked');
+      // negative control: a change outside the gated code does not block
+      fs.rmSync(path.join(dir, 'src/my scene.py'));
+      write('src/a.ts', 'export const a = 2;\n');
+      expect(changed()).toEqual(['src/a.ts']);
+      expect(f7().status).toBe('pass');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('the end guard fails when the run changed the working tree', () => {
     expect(endGuard(['?? node_modules'], ['?? node_modules']).status).toBe('pass');
     const g = endGuard(['?? node_modules'], ['?? node_modules', ' M projects/archive-001-the-last-signal/production.json']);
     expect(g.status).toBe('fail');
     expect(g.reason).toBe('verification modified the working tree: now " M projects/archive-001-the-last-signal/production.json"');
     expect(endGuard([' M a.ts'], []).status).toBe('fail');
+  });
+
+  it('the end guard also fails on a moved HEAD, on other content behind an unchanged status entry and on other staged content', () => {
+    const start = {
+      head: 'a'.repeat(40),
+      porcelain: [' M src/a.ts', '?? notes.txt', '?? scratch/'],
+      index: '',
+      content: { 'src/a.ts': 'sha256 1', 'notes.txt': 'sha256 2', 'scratch/': 'directory', 'scratch/old.txt': 'sha256 3' },
+    };
+    expect(endGuard(start, { ...start, content: { ...start.content } })).toMatchObject({
+      status: 'pass',
+      reason: 'HEAD and git status --porcelain unchanged (3 entries); the content of its 3 changed or untracked file(s) and the staged changes are as at the start',
+    });
+    // a commit made meanwhile: the tree looks the same at both ends, on another commit
+    expect(endGuard(start, { ...start, head: 'b'.repeat(40), index: 'other' })).toMatchObject({
+      status: 'fail',
+      headMoved: true,
+      reason: 'HEAD moved from aaaaaaa to bbbbbbb while verification ran: its steps did not all run on the commit this report names',
+    });
+    // a file that was already modified, and an untracked one, rewritten: their status entries stay as they were
+    expect(endGuard(start, { ...start, content: { ...start.content, 'src/a.ts': 'sha256 9', 'notes.txt': 'sha256 8' } })).toMatchObject({
+      status: 'fail',
+      changed: ['notes.txt', 'src/a.ts'],
+      reason: 'verification modified the working tree: other content in notes.txt, src/a.ts',
+    });
+    // a file written into, or removed from, an untracked directory, which git status lists as one entry
+    expect(endGuard(start, { ...start, content: { ...start.content, 'scratch/new.txt': 'sha256 7' } })).toMatchObject({ status: 'fail', changed: ['scratch/new.txt'] });
+    expect(endGuard(start, { ...start, content: { ...start.content, 'scratch/old.txt': 'absent' } })).toMatchObject({ status: 'fail', changed: ['scratch/old.txt'] });
+    // other content staged for a file whose status letters stay
+    expect(endGuard(start, { ...start, index: ':100644 100644 1111 2222 M\0src/a.ts\0' }).reason).toBe('verification modified the working tree: other staged content');
+    // a file with a new status entry is named once, by that entry; a moved HEAD and a changed tree are both reported
+    const both = endGuard(start, {
+      ...start,
+      head: 'c'.repeat(40),
+      porcelain: [...start.porcelain, '?? new.txt', '?? made/'],
+      content: { ...start.content, 'new.txt': 'sha256 6', 'made/x.txt': 'sha256 5' },
+    });
+    expect(both.reason).toBe(
+      'HEAD moved from aaaaaaa to ccccccc while verification ran: its steps did not all run on the commit this report names; verification modified the working tree: now "?? new.txt"; now "?? made/"',
+    );
+    expect(endGuard(start, { ...start, content: Object.fromEntries(Object.keys(start.content).map((p, i) => [p, `other ${i}`])) }).reason).toMatch(
+      /other content in notes\.txt, scratch\/, scratch\/old\.txt, src\/a\.ts$/,
+    );
+  });
+
+  it('the end guard compares only what git told at both ends: a state it could not read is no difference', () => {
+    const start = {
+      head: 'a'.repeat(40),
+      porcelain: [' M src/a.ts', '?? notes.txt', '?? scratch/'],
+      index: '',
+      content: { 'src/a.ts': 'sha256 1', 'notes.txt': 'sha256 2', 'scratch/': 'directory', 'scratch/old.txt': 'sha256 3' },
+      unread: [] as string[],
+    };
+    // git status failed at the end: its entries are unknown there, not gone (E1 is then blocked, never a fail)
+    const noStatusAtEnd = { ...start, porcelain: [], content: { ...start.content }, unread: ['git status'] };
+    expect(endGuard(start, noStatusAtEnd)).toMatchObject({ status: 'pass', added: [], removed: [], changed: [] });
+    // git status failed at the start: only the untracked files were fingerprinted there
+    const noStatusAtStart = { ...start, porcelain: [], content: { 'notes.txt': 'sha256 2', 'scratch/old.txt': 'sha256 3' }, unread: ['git status'] };
+    expect(endGuard(noStatusAtStart, { ...start, content: { ...start.content } })).toMatchObject({ status: 'pass', added: [], removed: [], changed: [] });
+    // git ls-files failed at the start: the file inside the untracked directory was not fingerprinted there
+    const noListAtStart = { ...start, content: { 'src/a.ts': 'sha256 1', 'notes.txt': 'sha256 2', 'scratch/': 'directory' }, unread: ['git ls-files'] };
+    expect(endGuard(noListAtStart, { ...start, content: { ...start.content } }).status).toBe('pass');
+    // a difference in what both ends read is still a failure
+    expect(endGuard(start, { ...noStatusAtEnd, head: 'b'.repeat(40) })).toMatchObject({ status: 'fail', headMoved: true });
+    expect(endGuard(start, { ...noStatusAtEnd, content: { ...start.content, 'notes.txt': 'sha256 9' } })).toMatchObject({
+      status: 'fail',
+      changed: ['notes.txt'],
+      reason: 'verification modified the working tree: other content in notes.txt',
+    });
+    expect(endGuard(noListAtStart, { ...start, porcelain: [...start.porcelain, '?? new.txt'], content: { ...start.content, 'new.txt': 'sha256 5' } }).reason).toBe(
+      'verification modified the working tree: now "?? new.txt"',
+    );
+  });
+
+  it('fingerprints tell a rewritten file from an untouched one; a file over the size limit is compared by size and time', () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-prints-')));
+    try {
+      fs.mkdirSync(path.join(dir, 'scratch'));
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'one\n');
+      fs.writeFileSync(path.join(dir, 'scratch/b ł.txt'), 'two\n');
+      fs.symlinkSync('a.txt', path.join(dir, 'link'));
+      const paths = ['a.txt', 'scratch/b ł.txt', 'scratch/', 'link', 'missing.txt'];
+      const before = fingerprints(dir, paths);
+      expect(before).toMatchObject({ 'scratch/': 'directory', link: 'link to a.txt', 'missing.txt': 'absent' });
+      expect(before['a.txt']).toMatch(/^sha256 [0-9a-f]{64}$/);
+      expect(fingerprints(dir, paths)).toEqual(before);
+      // the same size, other content: only the content tells
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'eno\n');
+      fs.rmSync(path.join(dir, 'scratch/b ł.txt'));
+      fs.writeFileSync(path.join(dir, 'missing.txt'), 'now here\n');
+      const after = fingerprints(dir, paths);
+      expect(after['a.txt']).not.toBe(before['a.txt']);
+      expect(after['scratch/b ł.txt']).toBe('absent');
+      expect(after['missing.txt']).toMatch(/^sha256 /);
+      expect(after.link).toBe(before.link);
+      expect(endGuard({ porcelain: [], content: before }, { porcelain: [], content: after }).changed).toEqual(['a.txt', 'missing.txt', 'scratch/b ł.txt']);
+      // over the limit the file is not read
+      expect(fingerprints(dir, ['a.txt'], 2)['a.txt']).toMatch(/^4 bytes, modified \d/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('reads worktrees, GitHub remotes, Node ranges and npm audit results', () => {
@@ -758,6 +1446,85 @@ describe('npm run verify: git, environment and report helpers', () => {
     // an advisory that mentions the network is still an advisory: a failure, never "registry unreachable"
     const advisory = 'undici  <6.21.1\nSeverity: high\nmemory leak when a network socket hang up (ECONNRESET) interrupts a request\nnode_modules/undici\n\n1 high severity vulnerability';
     expect(npmAuditStatus(1, advisory)).toEqual({ status: 'fail', reason: '1 high severity vulnerability' });
+  });
+
+  it('an HTTP 5xx answer for the registry is "registry unreachable", and the reason is the npm error, never the log path', () => {
+    const log = 'npm error A complete log of this run can be found in: /work/.npm/_logs/2026-12-17T21_20_45_113Z-debug-0.log';
+    // npm 10.9.9 `npm audit signatures` through a proxy that cannot reach the registry host (captured; log path rewritten)
+    const e502 = ['npm error code E502', 'npm error 502 Bad Gateway - GET https://registry.blocked-host-for-test.invalid/-/npm/v1/keys', log].join('\n');
+    expect(npmAuditStatus(1, e502)).toEqual({
+      status: 'skipped',
+      reason: 'registry unreachable: E502: 502 Bad Gateway - GET https://registry.blocked-host-for-test.invalid/-/npm/v1/keys',
+    });
+    // the same outage for `npm audit` (captured): the audit endpoint answers with an error
+    const audit = [
+      'npm warn audit 502 Bad Gateway - POST https://registry.blocked-host-for-test.invalid/-/npm/v1/security/audits/quick',
+      'upstream dial failed',
+      'npm error audit endpoint returned an error',
+      log,
+    ];
+    expect(npmAuditStatus(1, audit.join('\n'))).toEqual({ status: 'skipped', reason: 'registry unreachable: audit endpoint returned an error' });
+    // a refused connection (captured, stack trimmed): the code and npm's first message line
+    const refused = [
+      'npm error code ECONNREFUSED',
+      'npm error syscall connect',
+      'npm error errno ECONNREFUSED',
+      'npm error FetchError: request to http://127.0.0.1:9/-/npm/v1/keys failed, reason: connect ECONNREFUSED 127.0.0.1:9',
+      'npm error     at ClientRequest.<anonymous> (/work/node/lib/node_modules/npm/node_modules/minipass-fetch/lib/index.js:130:14)',
+      'npm error',
+      log,
+    ];
+    expect(npmAuditStatus(1, refused.join('\n'))).toEqual({
+      status: 'skipped',
+      reason: 'registry unreachable: ECONNREFUSED: FetchError: request to http://127.0.0.1:9/-/npm/v1/keys failed, reason: connect ECONNREFUSED 127.0.0.1:9',
+    });
+    for (const code of ['E500', 'E503', 'E429', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'])
+      expect(npmAuditStatus(1, `npm error code ${code}\nnpm error request to https://registry.npmjs.org/-/npm/v1/keys failed\n${log}`), code).toEqual({
+        status: 'skipped',
+        reason: `registry unreachable: ${code}: request to https://registry.npmjs.org/-/npm/v1/keys failed`,
+      });
+    // any other npm error is a failure, with npm's error as the reason (negative controls)
+    expect(npmAuditStatus(1, `npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/-/npm/v1/keys\n${log}`)).toEqual({
+      status: 'fail',
+      reason: 'E404: 404 Not Found - GET https://registry.npmjs.org/-/npm/v1/keys',
+    });
+    expect(npmAuditStatus(1, `npm error code E5020\n${log}`).status).toBe('fail');
+    // an advisory whose text quotes such a code is still an advisory
+    expect(npmAuditStatus(1, 'proxy-lib  <2.0.0\nSeverity: high\nanswers "npm error code E502" to every client\n\n1 high severity vulnerability')).toEqual({
+      status: 'fail',
+      reason: '1 high severity vulnerability',
+    });
+  });
+
+  it('a command that did not run to a result blocks its step with the reason: never a fail, never a pass', () => {
+    expect(unfinished({ code: null, timedOut: true, signal: 'SIGTERM' }, 'npm audit', 3)).toBe('npm audit timed out after 3 min');
+    // a command may still exit with a code of its own when it is told to stop at the limit
+    expect(unfinished({ code: 143, timedOut: true }, 'vitest', 60)).toBe('vitest timed out after 60 min');
+    expect(unfinished({ code: null, missing: true }, 'gitleaks', 10)).toBe('gitleaks not found');
+    expect(unfinished({ code: null, signal: 'SIGKILL' }, 'validate', 3)).toBe('validate was ended by SIGKILL before it finished');
+    expect(unfinished({ code: null }, 'validate', 3)).toBe('validate was ended by a signal before it finished');
+    for (const code of [0, 1, 2]) expect(unfinished({ code, missing: false, timedOut: false, signal: null }, 'npm', 3), `exit ${code}`).toBeNull();
+
+    // npm audit with no exit code was "fail" with an empty reason
+    expect(npmAuditStatus(null, '')).toEqual({ status: 'blocked', reason: 'npm audit gave no result: it was ended before it finished' });
+    // a required step that is blocked makes the local verdict incomplete (exit 2), not fail (exit 1)
+    const steps = (status: string): StepResult[] => [
+      { id: 'Q2', scope: 'local', required: true, status: 'pass' },
+      { id: 'F10', scope: 'local', required: true, status },
+    ];
+    expect(localVerdict(steps(npmAuditStatus(null, '').status), [])).toMatchObject({ verdict: 'incomplete', exitCode: 2 });
+
+    // the secret scan: a run that did not finish is blocked unless the other run found a leak
+    const stopped = ['gitleaks git (history) timed out after 10 min'];
+    expect(secretScanStatus({ history: null, tree: 0, unreadable: [], detail: '', unfinished: stopped })).toEqual({
+      status: 'blocked',
+      reason: 'gitleaks git (history) timed out after 10 min: no leak found in what was scanned',
+    });
+    expect(secretScanStatus({ history: null, tree: 1, unreadable: [], detail: 'leaks found: 1', unfinished: stopped })).toEqual({
+      status: 'fail',
+      reason: 'gitleaks exit null (history) / 1 (tree): leaks found: 1',
+    });
+    expect(secretScanStatus({ history: 0, tree: null, unreadable: [], detail: '' })).toEqual({ status: 'blocked', reason: 'a gitleaks run gave no exit code: no leak found in what was scanned' });
   });
 
   it('redacts the repository and home paths, longest first, only at path boundaries', () => {

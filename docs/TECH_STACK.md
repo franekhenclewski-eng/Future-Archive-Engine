@@ -76,7 +76,8 @@ Per-frame cost and per-feature breakdown: docs/RENDERING.md.
 ## System packages
 
 Ubuntu 24.04: `apt-get install -y ffmpeg` (6.1 ships libass, flite and rubberband). `scripts/setup.sh` checks
-for the required filters and fails loudly if one is missing.
+for the required filters and fails loudly if one is missing. It also stops with an error when the runtime build
+fails, so "setup complete" is printed only with `dist/runtime` built.
 
 ## Experimental: Blender character PoC (not part of the production pipeline)
 

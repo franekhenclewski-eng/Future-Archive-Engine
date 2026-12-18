@@ -79,7 +79,13 @@ export const STEPS = Object.freeze(
     { id: 'F11', scope: 'local', readOnly: true, tiers: { full: true }, title: 'registry signatures: npm audit signatures' },
     { id: 'F12', scope: 'local', readOnly: true, tiers: { full: false }, title: 'secret scan: gitleaks over history and tree' },
     { id: 'F13', scope: 'local', readOnly: false, tiers: { full: false }, title: 'draft shot render (--with-render)' },
-    { id: 'E1', scope: 'local', readOnly: true, tiers: { preflight: true, quick: true, full: true }, title: 'end guard: git status --porcelain unchanged' },
+    {
+      id: 'E1',
+      scope: 'local',
+      readOnly: true,
+      tiers: { preflight: true, quick: true, full: true },
+      title: 'end guard: HEAD, git status and the content of changed and untracked files as at the start',
+    },
   ].map((s) => Object.freeze({ ...s, tiers: Object.freeze(s.tiers) })),
 );
 
@@ -115,7 +121,9 @@ export const USAGE = `usage: npm run verify [-- --preflight | --quick] [--worker
   --workers N   vitest --maxWorkers (also FAE_TEST_WORKERS)
   --no-fetch    do not run git fetch first (offline); comparisons use the last fetched refs
   --with-render full tier: ask for the draft shot render; reported as not run until Part VI WP1's scratch isolation exists
-exit 0 local pass, 1 local fail, 2 incomplete, 64 usage error; reports in output/verify/`;
+exit 0 local pass, 1 local fail, 2 incomplete (also when verify could not run: not a git checkout, an error of the
+script itself; or could not write the report of a run that would have passed), 64 usage error, 129/130/143
+interrupted; reports in output/verify/`;
 
 /**
  * @param {string[]} argv
@@ -153,15 +161,37 @@ export function parseArgs(argv, env = {}) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Verdicts
 
+/**
+ * Why a command did not run to a result, or null when it did (it exited with a code of its own). A step whose command
+ * was not found, ran past its limit or was ended by a signal says nothing about the code under test: it is blocked
+ * with this reason, so the verdict is incomplete, never a fail and never a pass.
+ * @param {{ code: number | null, missing?: boolean, timedOut?: boolean, signal?: string | null }} r a result of run()
+ *   (scripts/lib/verify-run.mjs)
+ * @param {string} what the command, as the reason names it
+ * @param {number} timeoutMin the limit it ran under, in minutes
+ * @returns {string | null}
+ */
+export function unfinished(r, what, timeoutMin) {
+  if (r.missing) return `${what} not found`;
+  if (r.timedOut) return `${what} timed out after ${timeoutMin} min`;
+  if (r.code === null) return `${what} was ended by ${r.signal ?? 'a signal'} before it finished`;
+  return null;
+}
+
+/** The step whose vitest JSON report lists the tests that ran, failed and were skipped. */
+const TEST_STEP = 'F6';
+
 /** Exit codes of the local verdict. */
 export const EXIT = Object.freeze({ pass: 0, fail: 1, incomplete: 2 });
 
 /**
  * The local verdict: `fail` if any local step failed (required or not: a failure is never hidden); `incomplete` if a
  * required local step was skipped, blocked or not run; `pass` otherwise. CI and Graphify have their own verdicts and
- * never change this one. Skipped tests are listed in the line, never counted as passed.
+ * never change this one. Skipped tests are listed in the line, never counted as passed; when the test step (F6) was
+ * planned and left no report, the line says so and never "no test skipped".
  * @param {{ id: string, scope: string, required: boolean, status: string, reason?: string }[]} results
- * @param {{ file: string, name: string }[] | null} [skippedTests] null when no test step ran (preflight)
+ * @param {{ file: string, name: string }[] | null} [skippedTests] the skipped tests of the vitest report; null when
+ *   there is no report: no test step in the tier (preflight), or the test step did not produce one
  * @returns {{ verdict: 'pass' | 'fail' | 'incomplete', exitCode: number, line: string }}
  */
 export function localVerdict(results, skippedTests = null) {
@@ -175,8 +205,21 @@ export function localVerdict(results, skippedTests = null) {
   if (open.length) parts.push(`required but ${open.map((r) => `${r.id} ${r.status}`).join(', ')}`);
   if (skippedTests?.length) parts.push(`${skippedTests.length} test${skippedTests.length === 1 ? '' : 's'} skipped: ${skippedTests.map((t) => `${t.file} › ${t.name}`).join('; ')}`);
   else if (skippedTests) parts.push('no test skipped');
+  else for (const r of local.filter((x) => x.id === TEST_STEP)) parts.push(`no test report (${r.id} ${r.status})`);
   if (!parts.length) parts.push('every required step passed');
   return { verdict, exitCode: EXIT[verdict], line: `${verdict} — ${parts.join('; ')}` };
+}
+
+/**
+ * The local verdict of a run whose report could not be written. Exit 1 means "a check failed" and nothing else: a run
+ * that leaves no record is incomplete (exit 2) when it would have passed, and a failure stays a failure.
+ * @param {{ verdict: 'pass' | 'fail' | 'incomplete', exitCode: number, line: string }} local localVerdict's result
+ * @param {string | null} error why the report was not written; null when it was
+ */
+export function withoutReport(local, error) {
+  if (!error) return local;
+  const line = `${local.line}; the report was not written (${error})`;
+  return local.verdict === 'pass' ? { verdict: 'incomplete', exitCode: EXIT.incomplete, line: `incomplete — ${line.replace(/^pass — /, '')}` } : { ...local, line };
 }
 
 /** Required CI jobs (ci.yml job ids). `draft-film` is dispatch-only: skipped there is neither a pass nor required. */
@@ -208,20 +251,51 @@ export function classifyJob(job) {
 }
 
 /**
- * The CI verdict for the HEAD commit from the runs of .github/workflows/ci.yml for it (the newest run per event:
- * push and pull_request test different things). failure > blocked > in progress > incomplete (a required job skipped,
- * cancelled or missing) > success; `none` when no CI run exists for HEAD.
- * @param {{ id: number, path?: string, name?: string, event: string, status: string, created_at: string, jobs: { name: string, status?: string, conclusion?: string | null, steps?: object[] }[] }[]} runs
+ * The runs of .github/workflows/ci.yml for a commit, per event (sorted by event name) and in the order in which they
+ * may decide the CI verdict: the runs of the current branch first, then the runs of other branches, each newest first.
+ * The same commit can be on several branches, and each branch has its own runs (and its own cancellations: ci.yml
+ * cancels a branch's run in progress when that branch is pushed again).
+ * @template {{ id: number, path?: string, name?: string, event: string, created_at: string, head_branch?: string | null }} R
+ * @param {R[]} runs
+ * @param {string | null} [branch] the current branch; null (a detached HEAD) prefers none
+ * @returns {R[][]}
+ */
+export function ciCandidates(runs, branch = null) {
+  const ci = runs.filter((r) => (r.path ?? '').replace(/@.*$/, '') === '.github/workflows/ci.yml' || (!r.path && r.name === 'ci'));
+  const own = (r) => (branch !== null && r.head_branch === branch ? 0 : 1);
+  const byEvent = new Map();
+  for (const r of ci) byEvent.set(r.event, [...(byEvent.get(r.event) ?? []), r]);
+  return [...byEvent.keys()]
+    .sort((a, b) => a.localeCompare(b))
+    .map((event) => byEvent.get(event).sort((a, b) => own(a) - own(b) || (a.created_at === b.created_at ? b.id - a.id : a.created_at < b.created_at ? 1 : -1)));
+}
+
+/**
+ * Did a completed run end with no result for any required job: at least one was cancelled and none succeeded or
+ * failed (the jobs that needed a cancelled one are skipped)? Such a run says nothing about the code.
+ * @param {{ status: string, jobs: { name: string, status?: string, conclusion?: string | null, steps?: object[] }[] }} run
+ */
+export function ciNoResult(run) {
+  if (run.status !== 'completed') return false;
+  const states = REQUIRED_CI_JOBS.map((name) => {
+    const job = run.jobs.find((j) => j.name === name);
+    return job ? classifyJob(job) : 'missing';
+  });
+  return states.includes('cancelled') && states.every((s) => s === 'cancelled' || s === 'skipped' || s === 'missing');
+}
+
+/**
+ * The CI verdict for the HEAD commit from the runs of .github/workflows/ci.yml for it: one run per event (push and
+ * pull_request test different things), the first of ciCandidates that has a result (ciNoResult), so a run that was
+ * cancelled before any required job ran never hides another run of the same commit; with no such run, the first.
+ * failure > blocked > in progress > incomplete (a required job skipped, cancelled or missing) > success; `none` when
+ * no CI run exists for HEAD.
+ * @param {{ id: number, path?: string, name?: string, event: string, status: string, created_at: string, head_branch?: string | null, jobs: { name: string, status?: string, conclusion?: string | null, steps?: object[] }[] }[]} runs
+ * @param {string | null} [branch] the current branch: its runs are preferred
  * @returns {{ verdict: 'success' | 'failure' | 'blocked' | 'in progress' | 'incomplete' | 'none', line: string, runs: { id: number, event: string, jobs: Record<string, string> }[] }}
  */
-export function ciVerdict(runs) {
-  const ci = runs.filter((r) => (r.path ?? '').replace(/@.*$/, '') === '.github/workflows/ci.yml' || (!r.path && r.name === 'ci'));
-  const newest = new Map();
-  for (const r of ci) {
-    const cur = newest.get(r.event);
-    if (!cur || r.created_at > cur.created_at || (r.created_at === cur.created_at && r.id > cur.id)) newest.set(r.event, r);
-  }
-  const picked = [...newest.values()].sort((a, b) => a.event.localeCompare(b.event));
+export function ciVerdict(runs, branch = null) {
+  const picked = ciCandidates(runs, branch).map((pool) => pool.find((r) => !ciNoResult(r)) ?? pool[0]);
   if (!picked.length) return { verdict: 'none', line: 'none — no CI run for this commit (not pushed, or the workflow has not started)', runs: [] };
   const states = [];
   const summary = picked.map((r) => {
@@ -389,10 +463,11 @@ export function vitestAudit(report, root, runErrors) {
 
 /**
  * The status of a vitest step. A failure that is only timeouts may be re-run once alone (--maxWorkers=1); if it then
- * passes it is "timeout-under-load": blocked, so the verdict is incomplete, never pass.
+ * passes it is "timeout-under-load": blocked, so the verdict is incomplete, never pass. A re-run that did not run to a
+ * result (`unfinished`) settles nothing either way: blocked too, never "failed again".
  * @param {number | null} exitCode
  * @param {ReturnType<typeof vitestAudit> | null} audit
- * @param {{ exitCode: number | null, audit: ReturnType<typeof vitestAudit> | null } | null} [rerun]
+ * @param {{ exitCode: number | null, audit: ReturnType<typeof vitestAudit> | null, unfinished?: string | null } | null} [rerun]
  * @returns {{ status: 'pass' | 'fail' | 'blocked', reason: string }}
  */
 export function testStepStatus(exitCode, audit, rerun = null) {
@@ -402,6 +477,7 @@ export function testStepStatus(exitCode, audit, rerun = null) {
   if (audit.failed.length === 0 && audit.fileErrors.length === 0) return { status: 'fail', reason: `vitest exit ${exitCode} with no failed test (an unhandled error?); ${counts}` };
   const names = [...audit.fileErrors.map((e) => `${e.file}: ${e.message}`), ...audit.failed.map((t) => `${t.file} › ${t.name}${t.timeout ? ' (timeout)' : ''}`)];
   if (audit.timeoutOnly && rerun) {
+    if (rerun.unfinished) return { status: 'blocked', reason: `timed out, and the re-run alone gave no result (${rerun.unfinished}): ${names.join('; ')}; ${counts}` };
     const ok = rerun.exitCode === 0 && rerun.audit !== null && rerun.audit.failed.length === 0 && rerun.audit.fileErrors.length === 0;
     if (ok)
       return {
@@ -484,26 +560,134 @@ export function githubRepo(url) {
   return m ? `${m[1]}/${m[2]}` : null;
 }
 
-/** Entries of `git status --porcelain` (v1), one per line. */
-export function porcelainEntries(text) {
+/**
+ * The fields of NUL-separated git output (`-z`). Only that form gives a path as it is on disk: without `-z` git puts a
+ * name with a non-ASCII character, a double quote or a backslash in quotes with octal escapes (and `git status` one
+ * with a space too), and such a string names no file and matches no path rule. Never trim the output either: the
+ * first status entry starts with a space when its file is not staged.
+ */
+export function nulFields(text) {
   return String(text)
-    .split('\n')
-    .filter((l) => l.trim() !== '')
+    .split('\0')
+    .filter((f) => f !== '');
+}
+
+/** `git status` for the helpers below: every entry ends in NUL, and a rename or copy has its original path in a field of its own. */
+export const GIT_STATUS_ARGS = Object.freeze(['status', '--porcelain=v1', '-z', '--untracked-files=normal']);
+
+/**
+ * `git diff` listing every path that differs between two commits. `--no-renames` lists a moved file as a deletion and
+ * an addition: with rename detection (git's default) only its new path is listed.
+ */
+export const gitDiffNamesArgs = (from, to = 'HEAD') => ['diff', '--name-only', '--no-renames', '-z', from, to];
+
+/**
+ * The entries of `git status --porcelain=v1 -z` (GIT_STATUS_ARGS).
+ * @returns {{ xy: string, path: string, from: string | null }[]} `from`: the original path of a rename or copy
+ */
+export function porcelainRecords(text) {
+  const fields = nulFields(text);
+  const out = [];
+  for (let i = 0; i < fields.length; i++) {
+    const xy = fields[i].slice(0, 2);
+    const entry = fields[i].slice(3);
+    out.push({ xy, path: entry, from: /[RC]/.test(xy) ? (fields[++i] ?? null) : null });
+  }
+  return out;
+}
+
+/** The entries of `git status --porcelain=v1 -z` as git prints them without `-z` ("XY path", "XY original -> path"), with the real paths; sorted. */
+export function porcelainEntries(text) {
+  return porcelainRecords(text)
+    .map((r) => `${r.xy} ${r.from === null ? r.path : `${r.from} -> ${r.path}`}`)
     .sort();
 }
 
+/** Every path `git status --porcelain=v1 -z` names: both paths of a rename or copy. */
+export function porcelainPaths(text) {
+  return porcelainRecords(text).flatMap((r) => (r.from === null ? [r.path] : [r.path, r.from]));
+}
+
 /**
- * The end guard: the working tree must look exactly as it did at the start (tracked changes and untracked files).
- * @param {string[]} start porcelainEntries at the start
- * @param {string[]} end porcelainEntries at the end
+ * The change set F7 compares with GATES: every path a commit since the merge base touched and every path with a local
+ * change.
+ * @param {string} diffNames output of `git diff` with gitDiffNamesArgs(<merge base>)
+ * @param {string} status output of `git status` with GIT_STATUS_ARGS
+ */
+export function changeSet(diffNames, status) {
+  return [...new Set([...nulFields(diffNames), ...porcelainPaths(status)])];
+}
+
+/** `git ls-files` for the end guard: every untracked file that is not ignored, also inside an untracked directory (which `git status` lists as one entry). */
+export const GIT_UNTRACKED_FILES_ARGS = Object.freeze(['ls-files', '-z', '-o', '--exclude-standard']);
+
+/** The staged changes with their blob ids, for the end guard: staging other content leaves the status letters as they were. */
+export const GIT_STAGED_ARGS = Object.freeze(['diff-index', '--cached', '--no-abbrev', '-z', 'HEAD']);
+
+/**
+ * The end guard: nothing may have changed while verification ran. Given the status entries alone (two arrays), it
+ * compares those. Given the state at the start and at the end, it also fails on:
+ * - a moved HEAD (a commit, checkout or reset meanwhile: the steps did not all run on the commit the report names);
+ * - other content in a file that was already modified or untracked, whose status entry stays as it was, and a new
+ *   file inside an untracked directory (`content`: a fingerprint per changed or untracked file);
+ * - other staged content (`index`).
+ * What it cannot see: a git-ignored file (the steps write under output/), a change that was undone before the end, a
+ * file compared by size and time only (fingerprints of scripts/lib/verify-run.mjs: over 16 MiB), and the inside of a
+ * nested repository.
+ * What git could not tell at one end (`unread`: "git status", "git ls-files", …) is not compared: the status entries
+ * only when `git status` was read at both ends, the content only of the files fingerprinted at both. A pass then
+ * says only that no difference was seen (E1 reports it as blocked).
+ * @param {string[] | { porcelain: string[], head?: string | null, index?: string | null, content?: Record<string, string>, unread?: string[] }} start
+ *   porcelainEntries at the start, or the whole state
+ * @param {string[] | { porcelain: string[], head?: string | null, index?: string | null, content?: Record<string, string>, unread?: string[] }} end
+ *   the same at the end; its `content` covers the files of the start too
+ * @returns {{ status: 'pass' | 'fail', reason: string, added: string[], removed: string[], changed: string[], headMoved: boolean }}
  */
 export function endGuard(start, end) {
-  const a = new Set(start);
-  const b = new Set(end);
-  const added = end.filter((l) => !a.has(l));
-  const removed = start.filter((l) => !b.has(l));
-  if (!added.length && !removed.length) return { status: 'pass', reason: `git status --porcelain unchanged (${start.length} entr${start.length === 1 ? 'y' : 'ies'})`, added, removed };
-  return { status: 'fail', reason: `verification modified the working tree: ${[...added.map((l) => `now "${l}"`), ...removed.map((l) => `was "${l}"`)].join('; ')}`, added, removed };
+  const s = Array.isArray(start) ? { porcelain: start } : start;
+  const e = Array.isArray(end) ? { porcelain: end } : end;
+  const unread = [...(s.unread ?? []), ...(e.unread ?? [])];
+  // a failed `git status` gives no entries: unknown, not gone
+  const sp = unread.includes('git status') ? [] : s.porcelain;
+  const ep = unread.includes('git status') ? [] : e.porcelain;
+  const a = new Set(sp);
+  const b = new Set(ep);
+  const added = ep.filter((l) => !a.has(l));
+  const removed = sp.filter((l) => !b.has(l));
+  const headMoved = Boolean(s.head && e.head && s.head !== e.head);
+  const before = s.content ?? {};
+  // with a list that git could not give at one end, the two ends fingerprinted different sets of files
+  const after = unread.length ? Object.fromEntries(Object.entries(e.content ?? {}).filter(([p]) => p in before)) : (e.content ?? {});
+  // a file with a new status entry is named by that entry ("now …"): not once more here
+  const named = added.map((l) => l.slice(3));
+  const inNewEntry = (p) => named.some((n) => n === p || (n.endsWith('/') && p.startsWith(n)) || n.endsWith(` -> ${p}`) || n.startsWith(`${p} -> `));
+  const changed = Object.keys(after)
+    .filter((p) => (p in before ? before[p] !== after[p] : !inNewEntry(p)))
+    .sort();
+  const staged = s.index != null && e.index != null && s.index !== e.index;
+  const short = (sha) => String(sha).slice(0, 7);
+  const tree = [
+    ...added.map((l) => `now "${l}"`),
+    ...removed.map((l) => `was "${l}"`),
+    ...(changed.length ? [`other content in ${changed.slice(0, 5).join(', ')}${changed.length > 5 ? ` and ${changed.length - 5} more` : ''}`] : []),
+    ...(staged && !headMoved ? ['other staged content'] : []),
+  ];
+  const problems = [
+    ...(headMoved ? [`HEAD moved from ${short(s.head)} to ${short(e.head)} while verification ran: its steps did not all run on the commit this report names`] : []),
+    ...(tree.length ? [`verification modified the working tree: ${tree.join('; ')}`] : []),
+  ];
+  if (problems.length) return { status: 'fail', reason: problems.join('; '), added, removed, changed, headMoved };
+  const n = s.porcelain.length;
+  const entries = `git status --porcelain unchanged (${n} entr${n === 1 ? 'y' : 'ies'})`;
+  const files = Object.values(before).filter((print) => print !== 'directory').length;
+  return {
+    status: 'pass',
+    reason: Array.isArray(start) ? entries : `HEAD and ${entries}; the content of its ${files} changed or untracked file(s) and the staged changes are as at the start`,
+    added,
+    removed,
+    changed,
+    headMoved,
+  };
 }
 
 /**
@@ -529,15 +713,24 @@ export function parseWorktrees(text) {
 }
 
 /**
- * The P1 verdict from the collected git state. Uncommitted changes to tracked files block it (the result would not
- * describe HEAD: commit first); everything else is a warning.
+ * Untracked paths that the steps read: the code, tests, scripts, configuration, specs and assets of the repository, and
+ * the configuration files at its top level (package.json, tsconfig.json, vitest.config.ts). A step that passes with one
+ * of them present says nothing about HEAD, which does not contain it.
+ */
+export const READ_BY_STEPS = /^(?:src|tests|scripts|config|poc|projects|testbeds|assets)\/|^[^/]+\.(?:[cm]?[jt]s|json)$/;
+
+/**
+ * The P1 verdict from the collected git state. Uncommitted changes to tracked files block it, and so do untracked
+ * files that the steps read (READ_BY_STEPS): the result would not describe HEAD (commit first). Everything else is a
+ * warning.
  * @param {{ branch: string | null, porcelain: string[], upstream: string | null, upstreamGone: boolean, aheadBehindUpstream: [number, number] | null, aheadBehindMain: [number, number] | null, shallow: boolean, fetchError: string | null }} s
  * @returns {{ status: 'pass' | 'blocked', reason: string, warnings: string[] }}
  */
 export function assessGit(s) {
   const warnings = [];
   const tracked = s.porcelain.filter((l) => !l.startsWith('??'));
-  const untracked = s.porcelain.filter((l) => l.startsWith('??'));
+  const read = s.porcelain.filter((l) => l.startsWith('??') && READ_BY_STEPS.test(l.slice(3)));
+  const untracked = s.porcelain.filter((l) => l.startsWith('??') && !READ_BY_STEPS.test(l.slice(3)));
   if (s.fetchError) warnings.push(`git fetch failed (${s.fetchError}): comparisons use the last fetched refs`);
   if (!s.branch) warnings.push('detached HEAD: no branch to compare with a remote');
   else if (s.upstreamGone) warnings.push(`the upstream of ${s.branch} is gone (deleted on merge?): push with -u to re-create it`);
@@ -557,21 +750,45 @@ export function assessGit(s) {
   ]
     .filter(Boolean)
     .join('; ');
-  if (tracked.length) return { status: 'blocked', reason: `uncommitted changes to tracked files (${tracked.length}): commit first, the verdict must describe HEAD; ${where}`, warnings };
+  const open = [
+    tracked.length ? `uncommitted changes to tracked files (${tracked.length})` : null,
+    read.length ? `untracked files that the steps read (${read.length}: ${read.map((l) => l.slice(3)).join(', ')})` : null,
+  ].filter(Boolean);
+  if (open.length) return { status: 'blocked', reason: `${open.join(' and ')}: commit first, the verdict must describe HEAD; ${where}`, warnings };
   return { status: 'pass', reason: where, warnings };
 }
 
 /**
- * The status of an `npm audit` step: advisories or invalid signatures fail; an unreachable registry is skipped.
- * @param {number | null} exitCode
+ * npm's own error lines that say the registry could not be reached: a DNS or connection error, an HTTP 5xx or 429
+ * answer (npm's code E502 when the proxy cannot reach the host), a TLS chain the proxy breaks, or the audit endpoint
+ * answering with an error.
+ */
+const REGISTRY_UNREACHABLE =
+  /^npm (?:ERR!|error) (?:(?:code|errno) (?:E(?:NOTFOUND|AI_AGAIN|CONNREFUSED|CONNRESET|TIMEDOUT|5\d\d|429)|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_GET_ISSUER_CERT_LOCALLY)\b|network\b|audit endpoint returned an error)/m;
+
+/**
+ * The status of an `npm audit` step: advisories or invalid signatures fail; an unreachable registry is skipped. The
+ * reason of an npm error is npm's error code and its first message line, never the line that names npm's log file.
+ * @param {number | null} exitCode null when npm did not run to an exit code (see `unfinished`): blocked
  * @param {string} output stdout and stderr
  */
 export function npmAuditStatus(exitCode, output) {
+  if (exitCode === null) return { status: 'blocked', reason: 'npm audit gave no result: it was ended before it finished' };
   if (exitCode === 0) return { status: 'pass', reason: lastLine(output) };
   // only npm's own error lines say the registry was unreachable: an advisory whose text mentions the network is a failure
-  if (/^npm (?:ERR!|error) (?:(?:code|errno) E(?:NOTFOUND|AI_AGAIN|CONNREFUSED|CONNRESET|TIMEDOUT)\b|network\b|audit endpoint returned an error)/m.test(output))
-    return { status: 'skipped', reason: `registry unreachable: ${lastLine(output)}` };
-  return { status: 'fail', reason: lastLine(output) };
+  if (REGISTRY_UNREACHABLE.test(output)) return { status: 'skipped', reason: `registry unreachable: ${npmError(output)}` };
+  return { status: 'fail', reason: npmError(output) || lastLine(output) };
+}
+
+/** "<code>: <first message line>" of npm's error lines, or '' when the output has none (an advisory report). */
+function npmError(output) {
+  const lines = String(output)
+    .split('\n')
+    .map((l) => /^npm (?:ERR!|error) (.*)$/.exec(l.trim())?.[1].trim())
+    .filter(Boolean);
+  const code = lines.map((l) => /^code (\S+)$/.exec(l)?.[1]).find(Boolean);
+  const message = lines.find((l) => !/^(?:code|errno|syscall) \S+$/.test(l) && !/^A complete log of this run can be found in/.test(l));
+  return [code, message].filter(Boolean).join(': ');
 }
 
 function lastLine(text) {
@@ -582,6 +799,31 @@ function lastLine(text) {
       .filter(Boolean)
       .pop() ?? ''
   );
+}
+
+/** `git ls-files` for F12's copy of the tree: the tracked files and the untracked ones that are not ignored (NUL-separated: nulFields). */
+export const GIT_TREE_FILES_ARGS = Object.freeze(['ls-files', '-z', '-co', '--exclude-standard']);
+
+/** The tracked files deleted in the working tree: GIT_TREE_FILES_ARGS lists them too, and they have nothing to scan. */
+export const GIT_DELETED_FILES_ARGS = Object.freeze(['ls-files', '-z', '-d']);
+
+/**
+ * F12's status from its two gitleaks runs: the history, then a copy of the files of the tree. A run that exits
+ * non-zero is a fail (it found a leak, or gitleaks broke), whatever else happened. Otherwise a run that did not finish
+ * (`unfinished`), or a listed file that the copy could not read, means the scan did not see everything: blocked, never
+ * "no leaks found" and never a fail.
+ * @param {{ history: number | null, tree: number | null, unreadable: string[], detail: string, unfinished?: string[] }} scan
+ *   the exit codes of `gitleaks git` and `gitleaks dir` (null: no exit code), the listed files the copy could not
+ *   read, a line of gitleaks' output, and why a run did not finish (`unfinished` of each run that did not)
+ * @returns {{ status: 'pass' | 'fail' | 'blocked', reason: string }}
+ */
+export function secretScanStatus({ history, tree, unreadable, detail, unfinished: stopped = [] }) {
+  if ([history, tree].some((code) => code !== null && code !== 0)) return { status: 'fail', reason: `gitleaks exit ${history} (history) / ${tree} (tree): ${detail}` };
+  const gaps = [...stopped];
+  if ((history === null || tree === null) && !stopped.length) gaps.push('a gitleaks run gave no exit code');
+  if (unreadable.length) gaps.push(`the scan of the tree could not read ${unreadable.length} listed file(s) (${unreadable.slice(0, 3).join(', ')}${unreadable.length > 3 ? ', …' : ''})`);
+  if (gaps.length) return { status: 'blocked', reason: `${gaps.join('; ')}: no leak found in what was scanned` };
+  return { status: 'pass', reason: 'history and tree: no leaks found' };
 }
 
 /**

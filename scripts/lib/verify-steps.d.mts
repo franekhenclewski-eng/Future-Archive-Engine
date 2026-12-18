@@ -43,6 +43,7 @@ export interface CiRun {
   event: string;
   status: string;
   created_at: string;
+  head_branch?: string | null;
   jobs: CiJob[];
 }
 export interface VitestReport {
@@ -103,9 +104,18 @@ export declare function parseArgs(argv: string[], env?: Record<string, string | 
 
 export declare const EXIT: Readonly<{ pass: 0; fail: 1; incomplete: 2 }>;
 export declare function localVerdict(results: StepResult[], skippedTests?: TestRef[] | null): { verdict: 'pass' | 'fail' | 'incomplete'; exitCode: number; line: string };
+export declare function withoutReport(
+  local: { verdict: 'pass' | 'fail' | 'incomplete'; exitCode: number; line: string },
+  error: string | null,
+): { verdict: 'pass' | 'fail' | 'incomplete'; exitCode: number; line: string };
 export declare const REQUIRED_CI_JOBS: readonly string[];
 export declare function classifyJob(job: Omit<CiJob, 'name'>): string;
-export declare function ciVerdict(runs: CiRun[]): {
+export declare function ciCandidates<R extends Pick<CiRun, 'id' | 'path' | 'name' | 'event' | 'created_at' | 'head_branch'>>(runs: R[], branch?: string | null): R[][];
+export declare function ciNoResult(run: Pick<CiRun, 'status' | 'jobs'>): boolean;
+export declare function ciVerdict(
+  runs: CiRun[],
+  branch?: string | null,
+): {
   verdict: 'success' | 'failure' | 'blocked' | 'in progress' | 'incomplete' | 'none';
   line: string;
   runs: { id: number; event: string; jobs: Record<string, string> }[];
@@ -126,18 +136,46 @@ export declare function vitestAudit(report: VitestReport, root: string, runError
 export declare function testStepStatus(
   exitCode: number | null,
   audit: VitestAudit | null,
-  rerun?: { exitCode: number | null; audit: VitestAudit | null } | null,
+  rerun?: { exitCode: number | null; audit: VitestAudit | null; unfinished?: string | null } | null,
 ): { status: 'pass' | 'fail' | 'blocked'; reason: string };
 export declare function gatedSkips(skipped: TestRef[], changedFiles: string[]): { gate: string; enable: string; touched: string[]; tests: TestRef[] }[];
 export declare function skipAudit(skipped: TestRef[], changedFiles: string[] | null, tier: string): { status: 'pass' | 'blocked'; reason: string };
 
 export declare function nodeSatisfies(version: string, range: string): boolean | null;
 export declare function githubRepo(url: string | null | undefined): string | null;
+export declare function nulFields(text: string): string[];
+export declare const GIT_STATUS_ARGS: readonly string[];
+export declare function gitDiffNamesArgs(from: string, to?: string): string[];
+export declare function porcelainRecords(text: string): { xy: string; path: string; from: string | null }[];
 export declare function porcelainEntries(text: string): string[];
-export declare function endGuard(start: string[], end: string[]): { status: 'pass' | 'fail'; reason: string; added: string[]; removed: string[] };
+export declare function porcelainPaths(text: string): string[];
+export declare function changeSet(diffNames: string, status: string): string[];
+export declare const GIT_UNTRACKED_FILES_ARGS: readonly string[];
+export declare const GIT_STAGED_ARGS: readonly string[];
+/** What the end guard compares: the status entries, HEAD, the staged changes and a fingerprint per changed or untracked file. */
+export interface TreeState {
+  porcelain: string[];
+  head?: string | null;
+  index?: string | null;
+  content?: Record<string, string>;
+  /** what git could not tell ("git status", "git ls-files", …): not compared */
+  unread?: string[];
+}
+export declare function endGuard(
+  start: string[] | TreeState,
+  end: string[] | TreeState,
+): { status: 'pass' | 'fail'; reason: string; added: string[]; removed: string[]; changed: string[]; headMoved: boolean };
 export declare function parseWorktrees(text: string): { path: string; head: string; branch: string | null; locked: boolean; detached: boolean }[];
+export declare const READ_BY_STEPS: RegExp;
 export declare function assessGit(s: GitState): { status: 'pass' | 'blocked'; reason: string; warnings: string[] };
-export declare function npmAuditStatus(exitCode: number | null, output: string): { status: 'pass' | 'fail' | 'skipped'; reason: string };
+export declare function npmAuditStatus(exitCode: number | null, output: string): { status: 'pass' | 'fail' | 'skipped' | 'blocked'; reason: string };
+export declare const GIT_TREE_FILES_ARGS: readonly string[];
+export declare const GIT_DELETED_FILES_ARGS: readonly string[];
+export declare function secretScanStatus(scan: { history: number | null; tree: number | null; unreadable: string[]; detail: string; unfinished?: string[] }): {
+  status: 'pass' | 'fail' | 'blocked';
+  reason: string;
+};
+export declare function unfinished(r: { code: number | null; missing?: boolean; timedOut?: boolean; signal?: string | null }, what: string, timeoutMin: number): string | null;
 export declare function redact(text: string, pairs: [string, string][]): string;
 export declare function markdownSummary(r: {
   tier: string;
