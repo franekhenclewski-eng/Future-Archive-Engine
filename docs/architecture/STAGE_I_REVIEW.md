@@ -83,9 +83,11 @@ run in `src/pipeline` as Stage I left it, and `src/cli`. Reviewed at `a776401`. 
 ## Dependencies and integration relationships
 
 - Import edges with three or more imports among Stage I areas (value / type-only): render → core 51/16, character →
-  core 20/8, story → core 19/12, qc → core 12/9, cycles → core 10/11, audio → core 8/9, render → character 4/3,
-  character → render 4/2, story → render 6/0, story → character 3/0, qc → `src/lib/media` 6/0, qc → models 3/0, cycles →
-  `src/lib/media` 6/0, cycles → render 3/2. *(measured, M2)*
+  core 20/8, story → core 19/12, qc → core 12/9, cycles → core 10/11, audio → core 8/9, editing → core 3/5,
+  `src/lib/media` → core 4/2, models → core 2/1, render → character 4/3, character → render 4/2, story → render 6/0,
+  story → character 3/0, render → `src/lib/media` 4/0, audio → `src/lib/media` 4/0, qc → `src/lib/media` 6/0, qc →
+  models 3/0, cycles → `src/lib/media` 6/0, cycles → render 3/2; `src/cli` is not in the list (it may import
+  anything). *(measured, M2)*
 - Render and character import each other and declare each other (`src/engines/render/manifest.ts`:14-15,
   `src/engines/character/manifest.ts`:14-15); the architecture test forbids cycles between files, not between engines.
   *(read)* → W17.
@@ -126,9 +128,9 @@ run in `src/pipeline` as Stage I left it, and `src/cli`. Reviewed at `a776401`. 
 - Structural tests: the import table and entries (`tests/architecture.test.ts`), the engine contracts and activation
   (`tests/engine-contracts.test.ts`), documentation paths and reachability (`tests/docs.test.ts`), repository hygiene
   (`tests/repo-hygiene.test.ts`). *(read)*
-- 34 test files gate some tests on a tool or platform: ffmpeg 15, Chromium 5, Blender 5, Python 6, MakeHuman assets 4,
-  local exports or cached models 4, operating-system features 14. A gated test that does not run is reported as
-  skipped. *(measured, M10)*
+- 34 test files gate some tests on a tool or platform, at 58 call sites: ffmpeg 15, Chromium 5, Blender 5, Python 7,
+  MakeHuman assets 4, local exports or cached models 7, operating-system features 15 (grouped by hand, M10). A gated
+  test that does not run is reported as skipped. *(measured, M10)*
 - The opt-in quick tier is `tests/tiers.json`; the gate is the full `npm run check`. *(read: `tests/tiers.json`)*
 - Judgement: the test architecture is the strongest part of Stage I; its blind spot is the Three.js character over a
   whole shot, which no probe measures (CF13).

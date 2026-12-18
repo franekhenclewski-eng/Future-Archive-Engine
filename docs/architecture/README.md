@@ -44,6 +44,27 @@ Every statement in the reviews carries one of three labels, the ones the engine 
   register) named by path.
 - **judgement** — an assessment by the reviewer, said so. A judgement never stands in for a measurement.
 
+Some rows rest on what a Part VI package found ("the X9 record", "the X4 review", "the integration note of
+`a776401`"). Those package records and review notes are kept with the Part VI coordination, outside the repository,
+until the stage report; in the repository each package is one merge commit whose message summarises its record. A row
+that cites one says so, and it is never the only evidence of a FIXED row (each of those names its fix commit and test).
+
+| Cited as | Merge commit on the integration branch |
+|---|---|
+| Q1 | `a0ac43b` |
+| X1 | `a8f0e70` |
+| X2 | `a66d7da` |
+| X3 | `6b3552a` |
+| X4 | `8c85a8c` |
+| X7 | `b7bfbb7` |
+| X8 | `6b1130f` |
+| X9 | `bb5e975` |
+| X10 | `85656bf` |
+| X11 | `809c719` |
+| the A1 integration | `809c719` (X1, Q1, X8, X5, X6, X11) |
+| the A2 integration | `a66d7da`, review fix `ae673a2` (X9, X10, X4, X3, X7, X2) |
+| the integration note of `a776401` | `a776401` (main merged after pull request 7; the note holds the full check and the `--only V1,V6` Blender validation run at that commit) |
+
 Register rows use the six verdict words only where a test or a run is reported (PASS, PARTIAL, FAIL, NOT TESTED,
 SKIPPED, BLOCKED); weakness rows have a status of their own (CROSS_STAGE_WEAKNESSES.md, "Status words"). Nothing in
 this folder was rendered: no film, no Blender run and no ARCHIVE production was started for it.
@@ -115,11 +136,14 @@ for (const [a, n] of Object.entries(t).sort()) console.log(a, n);
 EOF
 ```
 
-Output at `a776401` (edges with fewer than three imports left out here; the full output has 71 edge lines):
+Output at `a776401` (edges with fewer than three imports, value and type-only together, left out here; 45 of the 71
+edge lines of the full output are listed):
 
 - Edges (value / type-only): cli → core 107/1, cli → pipeline 82/1, cli → render 38/1, cli → lib/media 26/0, cli →
-  cycles 16/0; pipeline → core 96/43, pipeline → lib/media 25/2, pipeline → render 23/6, pipeline → character 19/1,
-  pipeline → cycles 18/0, pipeline → qc 10/3, pipeline → story 7/0; render → core 51/16, render → character 4/3,
+  cycles 16/0, cli → character 8/0, cli → qc 7/1, cli → story 7/0, cli → motion 4/0, cli → character-detail 4/0, cli →
+  models 3/0; pipeline → core 96/43, pipeline → lib/media 25/2, pipeline → render 23/6, pipeline → character 19/1,
+  pipeline → cycles 18/0, pipeline → qc 10/3, pipeline → story 7/0, pipeline → audio 3/1, pipeline → editing 3/1;
+  render → core 51/16, render → character 4/3,
   render → lib/media 4/0; character → core 20/8, character → render 4/2; story → core 19/12, story → render 6/0, story
   → character 3/0; qc → core 12/9, qc → lib/media 6/0, qc → models 3/0; cycles → core 10/11, cycles → lib/media 6/0,
   cycles → render 3/2; audio → core 8/9, audio → lib/media 4/0; editing → core 3/5; physics → core 8/1; deformation →
@@ -226,9 +250,11 @@ git grep -lE "(describe|it|test)\.(skipIf|runIf)" -- tests | wc -l
 git grep -ohE "(describe|it|test)\.(skipIf|runIf)\([^)]*" -- tests | sed -E 's/^[a-z]+\.(skipIf|runIf)\(//' | sort | uniq -c
 ```
 
-Output: 34 test files gate some of their tests. Conditions: ffmpeg 15 (2 of them with Chromium), Python 6, Blender 5 (2
-of them with the MakeHuman assets), Chromium 5, MakeHuman assets 4, local exports or cached models 4, operating-system
-features 14 (POSIX, Linux, process namespaces, `/proc`).
+Output: 34 test files gate some of their tests, at 58 gate call sites (the second command's counts add up to 58).
+Grouped by hand, each call site once: ffmpeg 15 (`!HAS_FFMPEG` 13, with Chromium 2), Python 7 (one of them Blender's
+own Python), Blender 5 (`!blender` 3, with the MakeHuman assets 2), Chromium 5 (2 of them with Flite or ffmpeg),
+MakeHuman assets 4 (2 alone, 2 with Blender and ffmpeg or Chromium), local exports or cached models 7, operating-system
+features 15 (POSIX, Linux, process namespaces, `/proc`; one of them with ffmpeg).
 
 **M11 — verdict and severity unions:**
 `rg -o --no-filename "'(pass|fail|warn|warning|error|info|PASS|FAIL|WARN)'( \| '[A-Za-z-]+')+" src -g '*.ts' | sort -u | wc -l`.

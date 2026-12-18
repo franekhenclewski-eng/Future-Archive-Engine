@@ -87,6 +87,16 @@ function tableAfter(md: string, heading: string): string[][] {
   return rows;
 }
 
+/** The text of a register row's section, from its `### W… — ` heading to the next heading. */
+function section(md: string, id: string): string {
+  const start = md.search(new RegExp(`^### ${id} — `, 'm'));
+  if (start < 0) throw new Error(`no "### ${id} — " section`);
+  const rest = md.slice(start);
+  const body = rest.indexOf('\n');
+  const end = rest.slice(body).search(/^#{2,3} /m);
+  return end < 0 ? rest : rest.slice(0, body + end);
+}
+
 describe('docs/architecture', () => {
   const register = read('CROSS_STAGE_WEAKNESSES.md');
   const statuses = tableAfter(register, 'Status words').map((r) => r[0]!);
@@ -140,6 +150,47 @@ describe('docs/architecture', () => {
       const named = rows!.match(/W[0-9]+/g) ?? [];
       for (const w of named) expect(ids, `${cls}: ${w}`).toContain(w);
       if (named.length === 0) expect(examined, `${cls}: no rows, so the table says what was examined`).not.toBe('');
+    }
+  });
+
+  it("each row's section states the summary's status, and its class line agrees with the class table both ways", () => {
+    const byClass = new Map(tableAfter(register, 'The fifteen classes of §17.2').map(([cls, rows]) => [cls!.toLowerCase(), new Set(rows!.match(/W[0-9]+/g) ?? [])]));
+    for (const [id, , , , status] of summary) {
+      const body = section(register, id!);
+      expect(/\*\*Status:\*\* ([A-Z_]+)/.exec(body)?.[1], `${id}: a "**Status:**" line with the summary's status`).toBe(status);
+      const line = /\*\*Class:\*\* ([^*]+?)\n- \*\*/.exec(body)?.[1];
+      expect(line, `${id}: a "**Class:**" line`).toBeDefined();
+      // "a; b (why); c." → ["a", "b", "c"]
+      const listed = line!
+        .replace(/\s+/g, ' ')
+        .replace(/\([^)]*\)/g, '')
+        .replace(/\.\s*$/, '')
+        .split(';')
+        .map((c) => c.trim().toLowerCase());
+      for (const c of listed) {
+        expect(byClass.has(c), `${id}: "${c}" is one of the fifteen classes`).toBe(true);
+        expect([...byClass.get(c)!], `${id} is in the class table under "${c}"`).toContain(id);
+      }
+      for (const [c, rows] of byClass) if (rows.has(id)) expect(listed, `the class table puts ${id} under "${c}"`).toContain(c);
+    }
+  });
+
+  it('W30 does not list as stale what the code confirms: the compatibility check runs in the validate stage', () => {
+    const prepare = fs.readFileSync('src/pipeline/stages/prepare.ts', 'utf8');
+    const validate = prepare.slice(prepare.indexOf('export async function validateStage'));
+    expect(validate.slice(0, validate.indexOf('\n}\n'))).toContain('assertEnginesCompatible()');
+    expect(fs.readFileSync('src/pipeline/runner.ts', 'utf8')).toContain("stage('validate', () => validateStage(c))");
+    const w30 = section(register, 'W30');
+    expect(w30).not.toMatch(/check runs before any stage/);
+    expect(w30).toMatch(/"Every production runs it in its `validate` stage"\) is right/);
+  });
+
+  it('the index maps every package record or review the folder cites to its merge commit', () => {
+    const index = read('README.md');
+    const mapped = new Set(tableAfter(index, 'Evidence labels').map((r) => r[0]!));
+    for (const f of fs.readdirSync(DIR).filter((x) => x.endsWith('.md'))) {
+      for (const [, pkg] of read(f).matchAll(/\b(X[0-9]+|Q1)(?:'s)? (?:record|review)/g)) expect([...mapped], `${f}: the ${pkg} record`).toContain(pkg);
+      if (/integration note of `a776401`/.test(read(f))) expect([...mapped], f).toContain('the integration note of `a776401`');
     }
   });
 });

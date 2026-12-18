@@ -13,7 +13,7 @@ deferred items (CF1–CF16). Evidence labels and the commands M1–M14 are defin
 | FIXED | fixed at the head; the fix commit and the test that fails on the old code are named |
 | PARTIAL | part of it fixed (commit and test named); what remains is named with its owner |
 | PLANNED | a named Part VI package fixes it; until it merges the row is open |
-| DEFERRED | not done in Part VI on purpose; the D row below gives the reason, the risk, what it depends on and the remaining work |
+| DEFERRED | not done in Part VI on purpose; the DF row below gives the reason, the risk, what it depends on and the remaining work |
 | STILL_OPEN | reproduced at the head (by a test, a run or a measured key) and not fixed; owner named |
 | NEEDS_REPRODUCTION | found by reading, neither confirmed nor refuted; the row says what would settle it |
 
@@ -52,7 +52,7 @@ maintenance or clarity only.
 | W25 | The preflight's brief coverage says the character contract does not exist | low | III | PLANNED | X17 |
 | W26 | The story validator accepts `@prop` targets the runtime cannot resolve | medium | I | STILL_OPEN | story validator owner or runtime prop builders |
 | W27 | The QC report names the film by an absolute local path, and delivery compares that path | medium | I, III | STILL_OPEN | WP9 / WP10 |
-| W28 | Blender process control residuals after X1 | medium | I, III | STILL_OPEN | X16, X19 (run R2) |
+| W28 | Blender process control residuals after X1 | medium | I, III | NEEDS_REPRODUCTION | X16, X19 (run R2) |
 | W29 | The reference check skips a region a run lacks; the renderer-compare summary does not escape table cells | low | I | NEEDS_REPRODUCTION | X14 / reference library owner |
 | W30 | Documents that contradict the code | low | I, II, III | PARTIAL | this package; the rest named per document |
 | W31 | No render-backend interface: orchestration dispatches by backend name | medium | I, III | PLANNED | X16 |
@@ -175,7 +175,8 @@ maintenance or clarity only.
 
 ### W10 — The `character` engine is two systems under one manifest and one version
 
-- **Class:** poorly defined responsibilities; unnecessary coupling; inefficient data flows (a rebuild).
+- **Class:** poorly defined responsibilities; unnecessary coupling; inefficient data flows (a rebuild); inconsistent
+  versioning (one version for two systems); systems that technically work but are architecturally suboptimal.
 - **Evidence (measured M1, M2; read):** `src/engines/character/runtime` (15 files, 3,921 lines, in the browser bundle)
   and `src/engines/character/system` (27 files, 7,606 lines, Node only, Stage II) share version 2.8.1
   (`src/engines/character/manifest.ts`:8). The motion engine's `cupScenarioKey` hashes that version
@@ -201,7 +202,8 @@ maintenance or clarity only.
 
 ### W12 — Two rules for when a Blender-side result may be reused
 
-- **Class:** inconsistent versioning; weak error handling and recovery.
+- **Class:** inconsistent versioning; weak error handling and recovery; incomplete orchestration (the production
+  path does not apply the generator's reuse rule).
 - **Evidence (base):** Cycles frames are keyed by the hash of the adapter's Python sources; a generated body was reused
   when the request hash, the provider's hand-written version and the Blender version matched, so an edit of
   `body_gen.py` or of `mh.py` without a version bump reused the old body.
@@ -353,19 +355,23 @@ maintenance or clarity only.
 ### W27 — The QC report names the film by an absolute local path (handed over by Q1)
 
 - **Class:** inconsistent interfaces and contracts.
-- **Evidence (read):** the QC report records `file` (`src/engines/qc/report.ts`:28) as the local absolute path;
-  delivery compares `path.resolve(qc.file)` with the recorded film (`src/pipeline/deliver.ts`:151). A report made in
-  one checkout does not match the same film in another; the recorded film path is relative.
+- **Evidence (reproduced by Q1's rehearsal run: its `qc/report.json` `file` is the worktree's absolute path; read):**
+  the QC report records `file` (`src/engines/qc/report.ts`:28) as the local absolute path; delivery compares
+  `path.resolve(qc.file)` with the recorded film (`src/pipeline/deliver.ts`:151). A report made in one checkout does
+  not match the same film in another (read, not run); the recorded film path is relative.
 - **Status:** STILL_OPEN; handed to WP9 / WP10 (their files, group GC).
 
 ### W28 — Blender process control residuals after X1 (handed over by X1)
 
 - **Class:** weak error handling and recovery.
-- **Evidence (X1 record and review, read):** the Blender runs before a shot's render (scene builds, identity assets)
-  take no abort signal; a `kill -9` of the run orphans its Blender; SIGTERM during a build-cache write leaves a
+- **Evidence (read; X1 record, residuals 1, 3, 4 and 5):** the Blender runs before a shot's render (generated
+  bodies, identity assets: `prepareIdentityModels` in `src/pipeline/identity-models.ts`) take no abort signal; a
+  `kill -9` of the run would orphan its Blender (no exit handler runs); SIGTERM during a build-cache write leaves a
   `tmp*.blend` in the build cache; Cycles shots cached before X1 keep `meshes: 0` in their state until re-rendered.
-- **Status:** STILL_OPEN. Owners: X16 (the render-backend interface carries the signal) and X19 run R2 (its `kill -9`
-  step decides whether a process guard is needed).
+  None of the four was run: X1 read them from the code and left run R2's `kill -9` step to X19.
+- **Status:** NEEDS_REPRODUCTION: settled by X19's run R2 (cancel during a scene build, then `kill -9`) and a test that
+  aborts a run while an identity asset builds. Owners: X16 (the render-backend interface carries the signal) and X19
+  run R2 (its `kill -9` step decides whether a process guard is needed).
 
 ### W29 — Reference check and renderer-compare summary gaps (handed over by X3)
 
@@ -384,16 +390,24 @@ maintenance or clarity only.
   provider `mh-skeletal@1.2.0`; the code is 1.5.0 (`src/engines/character/system/generation.ts`:40,
   `body_gen.py`:55). Now 1.5.0, with the provider history 1.3.0–1.5.0; test `tests/generation-docs.test.ts` (fails on
   the old text).
-- **Remaining, with owners (read):** `docs/ARCHITECTURE.md`:75-79 (it says the compatibility check runs "in its
-  `validate` stage" and only `models` can be disabled; at the head the check runs before any stage
-  (`src/pipeline/stages/prepare.ts`:44) and in the preflight, six manifests are optional, and `disabled` is handled per
-  activation since X7; WP11); `docs/ARCHITECTURE.md`:222 (W11; WP11 or X18);
-  `docs/README.md` ADR register (written ADRs listed as reserved; WP11); `docs/deformation/CACHE.md`:94 (W6; X20);
+- **Remaining, with owners (read):** `docs/ARCHITECTURE.md`:78-79, "Disabling an engine" (it says only optional
+  engines, "currently `models`", can be disabled in `config/engines.json`; at the head six manifests are optional and
+  `disabled` is handled per activation since X7, ADR-048; WP11). The sentence before it (`docs/ARCHITECTURE.md`:76-77,
+  "Every production runs it in its `validate` stage") is right and stays: `validateStage`
+  (`src/pipeline/stages/prepare.ts`:35) calls `assertEnginesCompatible()` (`src/pipeline/stages/prepare.ts`:44) and the
+  runner runs it as the `validate` stage (`src/pipeline/runner.ts`:520); the preflight checks compatibility again.
+  Also: `docs/ARCHITECTURE.md`:222 (W11; WP11 or X18); `docs/README.md` ADR register (ADR-035–040, 043 and 044 written
+  but listed as reserved; 045 and 047–049 written and not listed; WP11); `docs/deformation/CACHE.md`:94 (W6; X20);
   `src/pipeline/appearance.ts`:6 (W3; X18); `docs/production/BLENDER_VALIDATION.md` still describes the `delete_verts`
   block as open, fixed at `a776401` by `7079ba7` (X4 owner or WP11); the header comment of
   `src/engines/character/system/generation.ts`:13 names `mh-skeletal@1.1.1` (`docs/deformation/AUDIT.md` item 12;
   not edited here: the file is in the runtime bundle's source folder); `docs/motion/README.md`:10-11 (the motion
-  flag's value now lives in the manifest; X7 follow-up).
+  flag's value now lives in the manifest; X7 follow-up); `docs/character-system/DETERMINISM_AND_RECOVERY.md`:12 names
+  the provider `mh-skeletal@1.3.0` in a document that "describes what exists" (WP11). Dated records that name an
+  older generator (for example "Status (Part II, 2026-12-06)" in `docs/character-system/README.md`, the changelog of
+  `docs/engines/character.md`) are history and stay.
+- **Status:** PARTIAL. Fix: this package (the generation pipeline document, `tests/generation-docs.test.ts`); the rest
+  is listed above with its owner.
 
 ### W31 — No render-backend interface (orchestration dispatches by backend name)
 
@@ -486,7 +500,7 @@ item. Classes are those of CLAUDE.md ("Graphify findings"). Rows CF1–CF13 are 
 | CF9 | Cycles S03: the operator's right hand jumps 12 cm when the fingertip contact switches on (w > 0.99, `src/engines/cycles/blender/render_contract.py`:394, read) | STILL_OPEN | CHARACTER_CARRYOVER.md §13 | only with Cycles | Cycles adapter (acting) |
 | CF10 | Cycles S03: `Pouch-1` fails the probe's step rule (the secondary swing anticipates CF8's jump) | STILL_OPEN | CHARACTER_CARRYOVER.md §13 | only with Cycles | follows CF8 |
 | CF11 | Cycles S02: `SoleL` / `KneeGuardL` four frames over the rigid-part factor | NEEDS_REPRODUCTION | CHARACTER_CARRYOVER.md §13 | only with Cycles | a measurement that separates skinning from the rule's reference lever |
-| CF12 | `character-sequence` CLI: a flag given without a value falls back to its default silently | STILL_OPEN (read, minor) | X10 review | none (validation CLI) | WP11 or the CLI's owner |
+| CF12 | `character-sequence` CLI: a flag given without a value falls back to its default silently | STILL_OPEN (minor) | X10 review; reproduced by this package's own review on the `a776401` tree: `npx tsx src/cli/character-sequence.ts no-such-project S01 --quality` gets past the option check to the missing project file, while `--quality bogus` is refused (`--quality: one of draft, preview, high, final`) | none (validation CLI) | WP11 or the CLI's owner |
 | CF13 | The Three.js runtime's character is not measured over a whole shot (no probe like the Cycles one) | NEEDS_REPRODUCTION (not measured) | CHARACTER_CARRYOVER.md "What a Cycles shot draws" | — | X19's runs |
 | CF14 | C10 Blender validation: PARTIAL. At `a776401` (after `7079ba7`) `blender-validation --only V1,V6`: 21 checks pass, 0 fail (56 not selected); dressing works again (e2e-01-field 34/34, e2e-02 33/48, e2e-03 20/26 appearance checks); V3, V4, V5 not re-run | NEEDS_REPRODUCTION (V3–V5 since the fix) | `docs/production/BLENDER_VALIDATION.md`; the integration note of `a776401` | none | X4 owner (re-run V3–V5; update the document) |
 | CF15 | X4 review nits: the glTF import throws a TypeError on an appearance without hair; `report.json` `dirty` ignores untracked files; new `c10.json` rows lack regions and diagnostics | NEEDS_REPRODUCTION (read) | X4 review | none | X4 owner |

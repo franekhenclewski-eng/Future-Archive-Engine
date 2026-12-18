@@ -31,7 +31,8 @@ open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.
   character-detail → character, deformation, physics, motion. *(read: the four `manifest.ts`, `dependsOn`)*
 - Imports (value / type-only): physics → core 8/1, physics → character 1/0; deformation → core 6/1; motion → core 5/1,
   motion → character 5/0, motion → physics 1/0; character-detail → core 10/1, character-detail → character 4/0,
-  character-detail → deformation 2/0, character-detail → motion 1/0, character-detail → physics 1/0. *(measured, M2)*
+  character-detail → deformation 2/0, character-detail → motion 1/0, character-detail → physics 1/0,
+  character-detail → `src/lib/media` 0/1. *(measured, M2)*
 - The declarations and the imports differ both ways: motion declares deformation and imports nothing of it; deformation
   declares nothing and its Blender tool imports the character generation Python
   (`src/engines/deformation/blender/rig_tool.py`:32). *(measured, M2, M9)* → W11.
@@ -174,9 +175,10 @@ open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.
   written on the old code first.
 - The Part VI run has a lifecycle with explicit statuses, a directory lock, a journal, frame persistence across a
   resume and one retry classification, each with its own decision record and tests.
-- Parts I–III, V and VI record their decisions as numbered ADRs (ADR-001–033 and ADR-035–049 as written). The motion
-  engine (Part IV) has none of its own: the register gives ADR-015–028 to the deformation work of Parts III–V
-  (`docs/README.md`, "ADR register") and no title there names the motion engine.
+- Every Part records its decisions as numbered ADRs (ADR-001–033 and ADR-035–049 as written). Part IV's two, ADR-026
+  and ADR-027, are deformation decisions filed with the deformation records (`docs/deformation/adr/README.md`:3); the
+  motion engine Part IV built has no decision record of its own, and no title in the register (`docs/README.md`, "ADR
+  register") names it.
 
 ## Findings
 
