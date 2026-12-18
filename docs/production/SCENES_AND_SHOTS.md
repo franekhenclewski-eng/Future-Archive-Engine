@@ -16,7 +16,9 @@ npx tsx src/cli/production-plan.ts testbed-hybrid-control --quality draft --shot
 
 The quality defaults to `final`, as `fae produce` does. The Cycles switch is the one a run in the same session would
 see (`config/render.json` `backends.cycles.enabled`, or `FAE_CYCLES=1`). The command reads only, so it may be run on
-the protected ARCHIVE films (the test runs it on ARCHIVE 001 and checks that nothing was written).
+the protected ARCHIVE films (the test runs it on ARCHIVE 001 and checks that nothing was written). With `--shot`, only
+the named shots are printed; `scenes`, `sequences` and `planKey` stay those of the whole film, and a selection that
+names no shot is refused.
 
 ## The model
 
@@ -53,7 +55,10 @@ the validation-only engines that would (the job model has no simulation kind, `J
 
 `planJson(plan)` is the plan as JSON (two-space indent, trailing newline). It is byte-identical for one spec: the values
 copied from the spec are written with sorted keys, so the key order of the spec file does not matter. Paths are relative
-to the project's output folder (`<output>/<id>`), never absolute, so the JSON holds no machine path.
+to the project's output folder (`<output>/<id>`), never absolute, so the JSON holds no machine path. One value follows
+the output folder: the `identity` of a cast member with a generated body (`cast[].body`) is the hash the scene contract
+records, and that hash includes where the body file lies under the output folder (`cinematic.generated.blend`), so it,
+and the `planKey` over it, change with `FAE_OUTPUT_DIR`. The scene keys leave that location out.
 
 Every value is a `Planned` record: `{ value, source, from, reason?, note? }`.
 
@@ -117,14 +122,17 @@ settings equal `QUALITY`, the Cycles render size equals `renderSize(profileFor(�
 
 - `lensGrammar`: the allowed focal range of the shot size and whether the lens is inside it (the validator warns outside).
 - `belowFloor`: the fixed end points of the camera (static position; dolly and crane from and to; orbit at both angles,
-  with the runtime's orbit formula) against the floor under them (`floorAt`). Report only: never a QC verdict. A track or
-  POV camera follows a character, so its position is known only per frame in the runtime (`null`, with that reason).
+  with the runtime's orbit formula) against the floor under them (`floorAt`). Report only: never a QC verdict. `below`
+  covers the tested end points only; `untested` names the end points that have no floor to compare with: one on a
+  runtime target (`@cast…`, an orbit around a character) or one outside the set's walkable area. With no tested end
+  point the fact is `null` with that reason, never "above the floor". A track or POV camera follows a character, so its
+  position is known only per frame in the runtime (`null`, with that reason).
 
 ## Keys
 
 | Key | Covers | Changes when |
 |---|---|---|
-| `sceneKey` | the scene's environment (template, params, set version), the visual fields of its shots (the shot without `NON_VISUAL_SHOT_FIELDS`: beat, description, narration, audio, overlays, story, transition), each cast member it shows as drawn (character id, identity hash, body and appearance files), the production's look, contact model, size, fps and seed | a visual edit of one of its shots, of a cast member it shows, or of a production-wide visual setting; never a narration, caption, overlay, audio, description, beat or cast-role edit |
+| `sceneKey` | the scene's environment (template, params, set version); per shot, its visual fields (the shot without `NON_VISUAL_SHOT_FIELDS`: beat, description, narration, audio, overlays, story, transition), its index in the film (the runtime seed follows it) and the frames it renders (`renderFrames`: a dissolve or dip adds a rendered handle); each cast member it shows as drawn (character id, the drawn character without the location of a generated body file, body and appearance files); the production's look, contact model, size, fps and seed | a visual edit of one of its shots (a transition only through the handle it renders), of a cast member it shows, or of a production-wide visual setting; a shot's move to another place in the film; never a narration, caption, overlay, audio, description, beat or cast-role edit, and never the output folder |
 | `planKey` | the whole plan: spec hash, quality, backends, every scene, sequence and shot entry | any of those |
 | `specHash` | the whole spec (`scriptHash`) | any edit |
 
@@ -140,7 +148,7 @@ The scene key is a configuration record, not a render-cache key: shot caching st
 | **No light linking.** Brief §5.4 "light linking or equivalent" is not built per object. | Neither backend links lights to objects. The equivalent in use is the light group: every look rig light has a `group` (key, fill, rim, ambient; the scene contract's light `group`), and `npx tsx src/cli/lookref.ts <id> preview --lights=S01` renders each group alone in both renderers. | Per-object linking would need a contract field and both adapters (Blender light linking, Three.js layers). |
 | Scenes by exact params equality | A one-character change in an environment param makes a second scene (`#2`), as it would build a different set. | An explicit `scenes[]` (below). |
 | Sequences only by cuts | A dissolve joins two shots editorially, but the plan does not treat it as continuous action. | Continuity across a dissolve, if wanted, is a separate rule of the continuity package. |
-| Camera floor fact at end points only | Dolly and crane paths are not sampled between the end points; track and POV cameras are not sampled at all. | The per-frame camera continuity check samples the runtime camera. |
+| Camera floor fact at end points only | Dolly and crane paths are not sampled between the end points; track and POV cameras, end points on a runtime target and end points outside the set's walkable area are not tested (named as untested). | The per-frame camera continuity check samples the runtime camera. |
 | Materials are not per shot | The spec chooses no material; the set and the prop assets do. | A material override would be a spec field and a look component. |
 
 ## Extension path to an explicit `scenes[]`
@@ -165,7 +173,10 @@ That change needs the owner of the schema and the validator; this package does n
 - `tests/production-plan.test.ts`: every item for every shot of every testbed and of ARCHIVE 001–003 at every quality
   and both Cycles switches; scene and sequence derivation; scene keys under non-visual, cast and lighting edits;
   byte-identical JSON over two calls and with the spec's keys reversed; deep freeze; every number against its single
-  source; the shot-QC detector list against `analyseShot`; failure paths (an unknown quality, shot, environment,
-  anchor, lighting preset, cast member or look reference throws, naming the shot and the field); the command in a child
-  process prints the same bytes as the function in the test process and writes nothing.
+  source (the Cycles kept-frames folder against the render code that writes it); the shot-QC detector list against
+  `analyseShot`; scene keys under a transition edit and under another output folder; untested camera end points;
+  failure paths (an unknown quality, shot, environment, anchor, lighting preset, cast member, look reference, an
+  unreadable generated body, a built-in property name such as `toString`, a duplicate shot id, an empty shot selection
+  throws, naming the shot and the field); the command in a child process prints the same bytes as the function in the
+  test process and writes nothing.
 - The plans of ARCHIVE 001–003 are printed by the command, read-only; they show the derived model fits the real films.

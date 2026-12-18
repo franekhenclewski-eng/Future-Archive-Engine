@@ -43,19 +43,23 @@ Simulation requirements are absent by design (no production stage simulates), bu
 - **Shot = explicit.** `shotManifest` resolves every §5.1 and §5.2 item of a shot. Every value is
   `{ value, source, from, reason?, note? }` with `source` one of `spec`, `tier`, `config`, `derived`; a value that does
   not apply is `null` with its reason. Unresolvable input (quality, shot, environment, anchor, lighting preset, cast
-  member, look reference) throws with the shot and the field named; no default is substituted.
+  member, generated body, look reference, a duplicate shot id) throws with the shot and the field named; no default is
+  substituted.
 - **Single sources.** Frames from `buildTimeline`, sizes from `QUALITY` and the Cycles profile (`renderSize`,
   `profileFor`), paths from `shotFile`, `threeFramesDir` and `finalFileOf`, the backend from `cyclesCandidates`, check
   ids from `PREFLIGHT_CHECKS`, `VIDEO_CHECKS`, `NOT_AUTOMATED`, `QC_DECLARABLE_CHECKS` and `backendChecks`, simulation
   from the preflight's `BRIEF_COVERAGE`. The shot-QC detector ids have no exported list; the plan's list is tied to the
   detector source by a test.
-- **Keys.** `sceneKey`: content hash of a scene's configuration (environment and set version, its shots without
-  `NON_VISUAL_SHOT_FIELDS`, the cast it shows as drawn, the production's visual settings). `planKey`: content hash of
-  the plan. `specHash`: `scriptHash`. All with `hashJson`. The scene key is a configuration record, not a render-cache
-  key; `visualShotKey` keeps that role.
+- **Keys.** `sceneKey`: content hash of a scene's configuration (environment and set version; its shots without
+  `NON_VISUAL_SHOT_FIELDS`, with each shot's index in the film and rendered frame count; the cast it shows as drawn,
+  without the location of a generated body file; the production's visual settings), independent of the output folder.
+  `planKey`: content hash of the plan. `specHash`: `scriptHash`. All with `hashJson`. The scene key is a configuration
+  record, not a render-cache key; `visualShotKey` keeps that role.
 - **Deterministic output.** The plan is deep-frozen; values copied from the spec are written with sorted keys and paths
   are relative to the project's output folder, so `planJson` is byte-identical for one spec whatever the key order of
-  the spec file and whatever machine runs it.
+  the spec file and whatever machine runs it, with one stated exception: a cast member with a generated body has the
+  identity hash the scene contract records, which includes where the body file lies under the output folder, so that
+  value and the `planKey` follow `FAE_OUTPUT_DIR` (the scene keys do not).
 - **Read-only command.** `npx tsx src/cli/production-plan.ts <id> [--quality q] [--shot S01,S02] [--json]` renders and
   writes nothing; it works on the protected ARCHIVE films.
 - **Simulation** is stated per scene as `{ required: false, reason }` with the preflight's reason.
