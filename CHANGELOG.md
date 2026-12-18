@@ -498,6 +498,14 @@ cycles engine changelogs.
   `//` passed its length check and put `~` at every path boundary of the report. Tests "redacts the home directory of
   the user database when HOME is empty or the filesystem root" and "never redacts with a home directory that is empty
   or the filesystem root" in `tests/verify.test.ts` (both failed on the old code).
+- `npm run verify` F7: the Blender gate (`GATES` in `scripts/lib/verify-steps.mjs`) also counts as Blender code three
+  files the Blender-gated tests import or read outside the Cycles backend: `src/core/scene-contract.ts` (imported by
+  `tests/cycles-blender5.test.ts`, and through `src/core/config.ts` by `tests/face-corrections-blender.test.ts`),
+  `src/engines/character/characters.ts` (both, through `src/engines/cycles/contract.ts`) and the hybrid testbed's
+  `project.json`, which `tests/cycles-blender5.test.ts` renders (`testbeds/`, or `projects/` should one exist there).
+  A change to one of them with those tests skipped passed F7. The other files they import are still not listed.
+  Test "counts what the Blender-gated tests import or read outside the Cycles backend as Blender code" in
+  `tests/verify.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

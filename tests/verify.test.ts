@@ -804,6 +804,24 @@ describe('npm run verify: the vitest report', () => {
     expect(gatedSkips([{ file: 'tests/voice.test.ts', name: 'kokoro' }], ['src/engines/cycles/blender/acting.py'])).toEqual([]);
   });
 
+  it('counts what the Blender-gated tests import or read outside the Cycles backend as Blender code', () => {
+    const skipped = [
+      { file: 'tests/cycles-blender5.test.ts', name: 'cycles adapter › renders a walking character' },
+      { file: 'tests/face-corrections-blender.test.ts', name: 'face corrections' },
+    ];
+    // tests/cycles-blender5.test.ts imports src/core/scene-contract.ts (face-corrections through src/core/config.ts),
+    // both import src/engines/character/characters.ts through src/engines/cycles/contract.ts, and cycles-blender5
+    // renders the hybrid testbed's spec, which projectDir finds in testbeds/ (or in projects/ first, should one exist)
+    for (const f of ['src/core/scene-contract.ts', 'src/engines/character/characters.ts', 'testbeds/testbed-hybrid-control/project.json', 'projects/testbed-hybrid-control/project.json']) {
+      expect(gatedSkips(skipped, [f]), f).toEqual([{ gate: 'blender', enable: GATES[0].enable, touched: [f], tests: skipped }]);
+      expect(skipAudit(skipped, [f], 'full').status, f).toBe('blocked');
+    }
+    // the spec is where the test reads it; the testbed's other files and another testbed's spec are not read
+    expect(fs.existsSync(path.join(ROOT, 'testbeds/testbed-hybrid-control/project.json'))).toBe(true);
+    for (const f of ['testbeds/testbed-hybrid-control/production.json', 'testbeds/testbed-hybrid-control/script.md', 'testbeds/testbed-tablet-grip/project.json'])
+      expect(gatedSkips(skipped, [f]), f).toEqual([]);
+  });
+
   it('counts a change to a Blender-gated test file itself as Blender code', () => {
     // the gated test was skipped, so its own changed lines never ran: no pass
     const skipped = [
