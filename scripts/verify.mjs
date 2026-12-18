@@ -126,12 +126,21 @@ const fail = (reason, extra = {}) => ({ status: 'fail', reason, ...extra });
 const skipped = (reason, extra = {}) => ({ status: 'skipped', reason, ...extra });
 const blocked = (reason, extra = {}) => ({ status: 'blocked', reason, ...extra });
 
-/** A command step: pass on exit 0 (and `ok(output)`), blocked on a timeout or a missing binary, fail otherwise. */
+/**
+ * A blocked step when a command did not run to a result (not found, past its limit, ended by a signal), else null:
+ * such a run says nothing about the code, so it is never a fail and never a pass (V.unfinished).
+ */
+const unfinishedStep = (r, what, timeoutMin, extra = {}) => {
+  const why = V.unfinished(r, what, timeoutMin);
+  return why ? blocked(why, { ...extra, output: tail(r.out) }) : null;
+};
+
+/** A command step: pass on exit 0 (and `ok(output)`), blocked when the command did not run to a result, fail otherwise. */
 async function commandStep(cmd, args, { env, timeoutMin, ok = () => true, tool, display } = {}) {
   const command = display ?? [cmd, ...args].join(' ');
   const r = await run(cmd, args, { env, timeoutMin });
-  if (r.missing) return blocked(`${cmd} not found`, { command, tool });
-  if (r.timedOut) return blocked(`timed out after ${timeoutMin} min`, { command, tool, output: tail(r.out) });
+  const stopped = unfinishedStep(r, cmd, timeoutMin, { command, tool });
+  if (stopped) return stopped;
   if (r.code === 0 && ok(r.out)) return pass(firstLine(tail(r.out, 1)) || 'exit 0', { command, tool });
   return fail(`exit ${r.code}: ${firstLine(tail(r.out, 3))}`, { command, tool, output: tail(r.out) });
 }
@@ -360,15 +369,20 @@ const STEP_IMPL = {
         : [],
     );
     const bad = [];
+    const stopped = [];
     let warnings = 0;
     for (const { dir, id } of ids) {
       const r = await run('npm', ['run', '-s', 'fae', '--', 'validate', id], { timeoutMin: 3 });
       const w = /valid \((\d+) warning/.exec(r.out);
       if (w) warnings += Number(w[1]);
-      if (r.code !== 0) bad.push(`${dir}/${id}: ${firstLine(tail(r.out, 1))}`);
+      const why = V.unfinished(r, 'validate', 3);
+      if (why) stopped.push(`${dir}/${id}: ${why}`);
+      else if (r.code !== 0) bad.push(`${dir}/${id}: ${firstLine(tail(r.out, 1))}`);
     }
     const reason = `${ids.length} specs (${ids.filter((x) => x.dir === 'projects').length} projects, ${ids.filter((x) => x.dir === 'testbeds').length} testbeds), ${warnings} warning(s)`;
-    return { ...(bad.length ? fail(`${bad.join('; ')}; ${reason}`) : pass(reason)), command: 'npm run -s fae -- validate <id> for each projects/*/project.json and testbeds/*/project.json' };
+    // an invalid spec is a failure whatever else happened; a validation that gave no result is not one
+    const res = bad.length ? fail(`${[...bad, ...stopped].join('; ')}; ${reason}`) : stopped.length ? blocked(`${stopped.join('; ')}; ${reason}`) : pass(reason);
+    return { ...res, command: 'npm run -s fae -- validate <id> for each projects/*/project.json and testbeds/*/project.json' };
   },
 
   D1() {
@@ -388,7 +402,8 @@ const STEP_IMPL = {
     const out = path.join(outDir, `${base}.vitest.json`);
     const first = await runVitest([], out, quick ? 30 : 60);
     ctx.testsRan = true;
-    if (first.timedOut) return blocked(`timed out after ${quick ? 30 : 60} min`, { command, tool, output: tail(first.out) });
+    const stopped = unfinishedStep(first, 'vitest', quick ? 30 : 60, { command, tool });
+    if (stopped) return stopped;
     let rerun = null;
     if (first.audit?.timeoutOnly) {
       const files = [...new Set(first.audit.failed.map((t) => t.file))];
@@ -402,7 +417,7 @@ const STEP_IMPL = {
       } catch {
         audit = null;
       }
-      rerun = { exitCode: r.code, audit };
+      rerun = { exitCode: r.code, audit, unfinished: V.unfinished(r, 'the re-run', 20) };
     }
     ctx.tests = first.audit;
     const s = V.testStepStatus(first.code, first.audit, rerun);
@@ -420,11 +435,11 @@ const STEP_IMPL = {
 
   async F10() {
     const r = await run('npm', ['audit', '--omit=dev', '--audit-level=high'], { timeoutMin: 3 });
-    return { ...V.npmAuditStatus(r.code, r.out), command: 'npm audit --omit=dev --audit-level=high', tool: `npm ${ctx.tools.npm}` };
+    return { ...(unfinishedStep(r, 'npm audit', 3) ?? V.npmAuditStatus(r.code, r.out)), command: 'npm audit --omit=dev --audit-level=high', tool: `npm ${ctx.tools.npm}` };
   },
   async F11() {
     const r = await run('npm', ['audit', 'signatures'], { timeoutMin: 3 });
-    return { ...V.npmAuditStatus(r.code, r.out), command: 'npm audit signatures', tool: `npm ${ctx.tools.npm}` };
+    return { ...(unfinishedStep(r, 'npm audit signatures', 3) ?? V.npmAuditStatus(r.code, r.out)), command: 'npm audit signatures', tool: `npm ${ctx.tools.npm}` };
   },
 
   async F12() {
@@ -448,7 +463,8 @@ const STEP_IMPL = {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
     const out = V.redact(`${hist.out}\n${tree.out}`, [[tmp, '<tree>']]);
-    const s = V.secretScanStatus({ history: hist.code, tree: tree.code, unreadable, detail: firstLine(tail(out, 3)) });
+    const stopped = [V.unfinished(hist, 'gitleaks git (history)', 10), V.unfinished(tree, 'gitleaks dir (tree)', 10)].filter(Boolean);
+    const s = V.secretScanStatus({ history: hist.code, tree: tree.code, unreadable, detail: firstLine(tail(out, 3)), unfinished: stopped });
     return { ...s, command, tool: `gitleaks ${bin.version}`, ...(s.status === 'pass' ? {} : { output: tail(out) }) };
   },
 

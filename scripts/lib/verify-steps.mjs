@@ -153,6 +153,23 @@ export function parseArgs(argv, env = {}) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Verdicts
 
+/**
+ * Why a command did not run to a result, or null when it did (it exited with a code of its own). A step whose command
+ * was not found, ran past its limit or was ended by a signal says nothing about the code under test: it is blocked
+ * with this reason, so the verdict is incomplete, never a fail and never a pass.
+ * @param {{ code: number | null, missing?: boolean, timedOut?: boolean, signal?: string | null }} r a result of run()
+ *   (scripts/lib/verify-run.mjs)
+ * @param {string} what the command, as the reason names it
+ * @param {number} timeoutMin the limit it ran under, in minutes
+ * @returns {string | null}
+ */
+export function unfinished(r, what, timeoutMin) {
+  if (r.missing) return `${what} not found`;
+  if (r.timedOut) return `${what} timed out after ${timeoutMin} min`;
+  if (r.code === null) return `${what} was ended by ${r.signal ?? 'a signal'} before it finished`;
+  return null;
+}
+
 /** The step whose vitest JSON report lists the tests that ran, failed and were skipped. */
 const TEST_STEP = 'F6';
 
@@ -425,10 +442,11 @@ export function vitestAudit(report, root, runErrors) {
 
 /**
  * The status of a vitest step. A failure that is only timeouts may be re-run once alone (--maxWorkers=1); if it then
- * passes it is "timeout-under-load": blocked, so the verdict is incomplete, never pass.
+ * passes it is "timeout-under-load": blocked, so the verdict is incomplete, never pass. A re-run that did not run to a
+ * result (`unfinished`) settles nothing either way: blocked too, never "failed again".
  * @param {number | null} exitCode
  * @param {ReturnType<typeof vitestAudit> | null} audit
- * @param {{ exitCode: number | null, audit: ReturnType<typeof vitestAudit> | null } | null} [rerun]
+ * @param {{ exitCode: number | null, audit: ReturnType<typeof vitestAudit> | null, unfinished?: string | null } | null} [rerun]
  * @returns {{ status: 'pass' | 'fail' | 'blocked', reason: string }}
  */
 export function testStepStatus(exitCode, audit, rerun = null) {
@@ -438,6 +456,7 @@ export function testStepStatus(exitCode, audit, rerun = null) {
   if (audit.failed.length === 0 && audit.fileErrors.length === 0) return { status: 'fail', reason: `vitest exit ${exitCode} with no failed test (an unhandled error?); ${counts}` };
   const names = [...audit.fileErrors.map((e) => `${e.file}: ${e.message}`), ...audit.failed.map((t) => `${t.file} › ${t.name}${t.timeout ? ' (timeout)' : ''}`)];
   if (audit.timeoutOnly && rerun) {
+    if (rerun.unfinished) return { status: 'blocked', reason: `timed out, and the re-run alone gave no result (${rerun.unfinished}): ${names.join('; ')}; ${counts}` };
     const ok = rerun.exitCode === 0 && rerun.audit !== null && rerun.audit.failed.length === 0 && rerun.audit.fileErrors.length === 0;
     if (ok)
       return {
@@ -670,10 +689,11 @@ const REGISTRY_UNREACHABLE =
 /**
  * The status of an `npm audit` step: advisories or invalid signatures fail; an unreachable registry is skipped. The
  * reason of an npm error is npm's error code and its first message line, never the line that names npm's log file.
- * @param {number | null} exitCode
+ * @param {number | null} exitCode null when npm did not run to an exit code (see `unfinished`): blocked
  * @param {string} output stdout and stderr
  */
 export function npmAuditStatus(exitCode, output) {
+  if (exitCode === null) return { status: 'blocked', reason: 'npm audit gave no result: it was ended before it finished' };
   if (exitCode === 0) return { status: 'pass', reason: lastLine(output) };
   // only npm's own error lines say the registry was unreachable: an advisory whose text mentions the network is a failure
   if (REGISTRY_UNREACHABLE.test(output)) return { status: 'skipped', reason: `registry unreachable: ${npmError(output)}` };
@@ -709,18 +729,20 @@ export const GIT_DELETED_FILES_ARGS = Object.freeze(['ls-files', '-z', '-d']);
 
 /**
  * F12's status from its two gitleaks runs: the history, then a copy of the files of the tree. A run that exits
- * non-zero is a fail (it found a leak, or gitleaks broke), whatever else happened. With both clean, a listed file that
- * the copy could not read means the scan did not see the whole tree: blocked, never "no leaks found".
- * @param {{ history: number | null, tree: number | null, unreadable: string[], detail: string }} scan the exit codes
- *   of `gitleaks git` and `gitleaks dir`, the listed files the copy could not read, a line of gitleaks' output
+ * non-zero is a fail (it found a leak, or gitleaks broke), whatever else happened. Otherwise a run that did not finish
+ * (`unfinished`), or a listed file that the copy could not read, means the scan did not see everything: blocked, never
+ * "no leaks found" and never a fail.
+ * @param {{ history: number | null, tree: number | null, unreadable: string[], detail: string, unfinished?: string[] }} scan
+ *   the exit codes of `gitleaks git` and `gitleaks dir` (null: no exit code), the listed files the copy could not
+ *   read, a line of gitleaks' output, and why a run did not finish (`unfinished` of each run that did not)
  * @returns {{ status: 'pass' | 'fail' | 'blocked', reason: string }}
  */
-export function secretScanStatus({ history, tree, unreadable, detail }) {
-  if (history !== 0 || tree !== 0) return { status: 'fail', reason: `gitleaks exit ${history} (history) / ${tree} (tree): ${detail}` };
-  if (unreadable.length) {
-    const names = `${unreadable.slice(0, 3).join(', ')}${unreadable.length > 3 ? ', …' : ''}`;
-    return { status: 'blocked', reason: `the scan of the tree could not read ${unreadable.length} listed file(s) (${names}): no leak found in the history and in the files it did read` };
-  }
+export function secretScanStatus({ history, tree, unreadable, detail, unfinished: stopped = [] }) {
+  if ([history, tree].some((code) => code !== null && code !== 0)) return { status: 'fail', reason: `gitleaks exit ${history} (history) / ${tree} (tree): ${detail}` };
+  const gaps = [...stopped];
+  if ((history === null || tree === null) && !stopped.length) gaps.push('a gitleaks run gave no exit code');
+  if (unreadable.length) gaps.push(`the scan of the tree could not read ${unreadable.length} listed file(s) (${unreadable.slice(0, 3).join(', ')}${unreadable.length > 3 ? ', …' : ''})`);
+  if (gaps.length) return { status: 'blocked', reason: `${gaps.join('; ')}: no leak found in what was scanned` };
   return { status: 'pass', reason: 'history and tree: no leaks found' };
 }
 

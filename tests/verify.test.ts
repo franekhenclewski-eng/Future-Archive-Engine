@@ -44,6 +44,7 @@ import {
   testStepStatus,
   testTierExclude,
   tierProblems,
+  unfinished,
   vitestAudit,
   vitestRunArgs,
   vitestRunErrors,
@@ -364,6 +365,18 @@ describe('npm run verify: the vitest report', () => {
     expect(localVerdict([{ id: 'F6', scope: 'local', required: true, ...s }], []).verdict).toBe('incomplete');
     expect(testStepStatus(1, slow, { exitCode: 1, audit: slow }).status).toBe('fail');
     expect(testStepStatus(1, slow).status).toBe('fail'); // no re-run: a failure
+  });
+
+  it('a re-run that gave no result is blocked: the tests neither passed alone nor failed again', () => {
+    const slow = vitestAudit(report([{ file: 'tests/shot-qc.test.ts', status: 'failed', tests: [['dark', 'failed', TIMEOUT]] }]), root);
+    const s = testStepStatus(1, slow, { exitCode: null, audit: null, unfinished: unfinished({ code: null, timedOut: true }, 'the re-run', 20) });
+    expect(s).toEqual({
+      status: 'blocked',
+      reason: 'timed out, and the re-run alone gave no result (the re-run timed out after 20 min): tests/shot-qc.test.ts › suite › dark (timeout); 1 files, 0 passed, 1 failed, 0 skipped',
+    });
+    expect(localVerdict([{ id: 'F6', scope: 'local', required: true, ...s }], []).exitCode).toBe(2);
+    // a re-run that ran to its end and failed is still a failure
+    expect(testStepStatus(1, slow, { exitCode: 1, audit: slow, unfinished: null }).status).toBe('fail');
   });
 
   it('any other failure is a fail; so is a missing report or an error outside any test', () => {
@@ -1112,6 +1125,37 @@ describe('npm run verify: git, environment and report helpers', () => {
       status: 'fail',
       reason: '1 high severity vulnerability',
     });
+  });
+
+  it('a command that did not run to a result blocks its step with the reason: never a fail, never a pass', () => {
+    expect(unfinished({ code: null, timedOut: true, signal: 'SIGTERM' }, 'npm audit', 3)).toBe('npm audit timed out after 3 min');
+    // a command may still exit with a code of its own when it is told to stop at the limit
+    expect(unfinished({ code: 143, timedOut: true }, 'vitest', 60)).toBe('vitest timed out after 60 min');
+    expect(unfinished({ code: null, missing: true }, 'gitleaks', 10)).toBe('gitleaks not found');
+    expect(unfinished({ code: null, signal: 'SIGKILL' }, 'validate', 3)).toBe('validate was ended by SIGKILL before it finished');
+    expect(unfinished({ code: null }, 'validate', 3)).toBe('validate was ended by a signal before it finished');
+    for (const code of [0, 1, 2]) expect(unfinished({ code, missing: false, timedOut: false, signal: null }, 'npm', 3), `exit ${code}`).toBeNull();
+
+    // npm audit with no exit code was "fail" with an empty reason
+    expect(npmAuditStatus(null, '')).toEqual({ status: 'blocked', reason: 'npm audit gave no result: it was ended before it finished' });
+    // a required step that is blocked makes the local verdict incomplete (exit 2), not fail (exit 1)
+    const steps = (status: string): StepResult[] => [
+      { id: 'Q2', scope: 'local', required: true, status: 'pass' },
+      { id: 'F10', scope: 'local', required: true, status },
+    ];
+    expect(localVerdict(steps(npmAuditStatus(null, '').status), [])).toMatchObject({ verdict: 'incomplete', exitCode: 2 });
+
+    // the secret scan: a run that did not finish is blocked unless the other run found a leak
+    const stopped = ['gitleaks git (history) timed out after 10 min'];
+    expect(secretScanStatus({ history: null, tree: 0, unreadable: [], detail: '', unfinished: stopped })).toEqual({
+      status: 'blocked',
+      reason: 'gitleaks git (history) timed out after 10 min: no leak found in what was scanned',
+    });
+    expect(secretScanStatus({ history: null, tree: 1, unreadable: [], detail: 'leaks found: 1', unfinished: stopped })).toEqual({
+      status: 'fail',
+      reason: 'gitleaks exit null (history) / 1 (tree): leaks found: 1',
+    });
+    expect(secretScanStatus({ history: 0, tree: null, unreadable: [], detail: '' })).toEqual({ status: 'blocked', reason: 'a gitleaks run gave no exit code: no leak found in what was scanned' });
   });
 
   it('redacts the repository and home paths, longest first, only at path boundaries', () => {

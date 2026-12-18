@@ -260,6 +260,14 @@ cycles engine changelogs.
   tree, a symbolic link and a nested repository have nothing to copy). Tests: "copies every file git lists under its
   real name, also one git prints quoted; ignored files stay out" and "is "no leaks found" only when both scans are
   clean and every listed file was read".
+- **`npm run verify`: a command that gave no result was a failure with an empty reason.** A timed-out `npm audit`
+  (F10, F11) went to `npmAuditStatus` with no exit code and came back `fail` with no reason; a timed-out gitleaks
+  scan read "gitleaks exit null", a timed-out validation counted as an invalid spec, and a timed-out re-run of F6
+  as "failed again when re-run alone". The verdict was `fail` (exit 1), the code for a defect in the code. A command
+  that was not found, ran past its limit or was ended by a signal now blocks its step with that reason (`unfinished`
+  in `scripts/lib/verify-steps.mjs`), so the verdict is `incomplete` (exit 2); a real failure next to it still
+  fails. Tests: "a command that did not run to a result blocks its step with the reason: never a fail, never a pass"
+  and "a re-run that gave no result is blocked: the tests neither passed alone nor failed again".
 
 ### Repository reorganization: verification, guards, documentation map
 

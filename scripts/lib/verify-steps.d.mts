@@ -132,7 +132,7 @@ export declare function vitestAudit(report: VitestReport, root: string, runError
 export declare function testStepStatus(
   exitCode: number | null,
   audit: VitestAudit | null,
-  rerun?: { exitCode: number | null; audit: VitestAudit | null } | null,
+  rerun?: { exitCode: number | null; audit: VitestAudit | null; unfinished?: string | null } | null,
 ): { status: 'pass' | 'fail' | 'blocked'; reason: string };
 export declare function gatedSkips(skipped: TestRef[], changedFiles: string[]): { gate: string; enable: string; touched: string[]; tests: TestRef[] }[];
 export declare function skipAudit(skipped: TestRef[], changedFiles: string[] | null, tier: string): { status: 'pass' | 'blocked'; reason: string };
@@ -150,10 +150,14 @@ export declare function endGuard(start: string[], end: string[]): { status: 'pas
 export declare function parseWorktrees(text: string): { path: string; head: string; branch: string | null; locked: boolean; detached: boolean }[];
 export declare const READ_BY_STEPS: RegExp;
 export declare function assessGit(s: GitState): { status: 'pass' | 'blocked'; reason: string; warnings: string[] };
-export declare function npmAuditStatus(exitCode: number | null, output: string): { status: 'pass' | 'fail' | 'skipped'; reason: string };
+export declare function npmAuditStatus(exitCode: number | null, output: string): { status: 'pass' | 'fail' | 'skipped' | 'blocked'; reason: string };
 export declare const GIT_TREE_FILES_ARGS: readonly string[];
 export declare const GIT_DELETED_FILES_ARGS: readonly string[];
-export declare function secretScanStatus(scan: { history: number | null; tree: number | null; unreadable: string[]; detail: string }): { status: 'pass' | 'fail' | 'blocked'; reason: string };
+export declare function secretScanStatus(scan: { history: number | null; tree: number | null; unreadable: string[]; detail: string; unfinished?: string[] }): {
+  status: 'pass' | 'fail' | 'blocked';
+  reason: string;
+};
+export declare function unfinished(r: { code: number | null; missing?: boolean; timedOut?: boolean; signal?: string | null }, what: string, timeoutMin: number): string | null;
 export declare function redact(text: string, pairs: [string, string][]): string;
 export declare function markdownSummary(r: {
   tier: string;
