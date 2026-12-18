@@ -439,13 +439,16 @@ const STEP_IMPL = {
     let rerun = null;
     if (first.audit?.timeoutOnly) {
       const files = [...new Set(first.audit.failed.map((t) => t.file))];
-      const r = await run(process.execPath, [vitestBin, 'run', '--reporter=json', `--outputFile.json=${out.replace(/\.json$/, '.rerun.json')}`, '--maxWorkers=1', ...files], {
+      const rerunOut = out.replace(/\.json$/, '.rerun.json');
+      // as for the first run: a file left from an earlier run must never stand in for a re-run that wrote none
+      fs.rmSync(rerunOut, { force: true });
+      const r = await run(process.execPath, [vitestBin, 'run', '--reporter=json', `--outputFile.json=${rerunOut}`, '--maxWorkers=1', ...files], {
         env: { FAE_TEST_TIER: quick ? 'quick' : 'full' },
         timeoutMin: 20,
       });
       let audit = null;
       try {
-        audit = V.vitestAudit(JSON.parse(fs.readFileSync(out.replace(/\.json$/, '.rerun.json'), 'utf8')), ROOT);
+        audit = V.vitestAudit(JSON.parse(fs.readFileSync(rerunOut, 'utf8')), ROOT);
       } catch {
         audit = null;
       }

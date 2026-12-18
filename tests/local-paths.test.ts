@@ -105,6 +105,19 @@ describe('withoutLocalPaths', () => {
     for (const s of ['\x1b[1m/srv/fae2\x1b[0m', '\x1b[1m/srv/fae.bak\x1b[0m', '\x1b[1mx/srv/fae\x1b[0m']) expect(withoutLocalPaths(s, plain), JSON.stringify(s)).toBe(s);
   });
 
+  // FU-2 (c): BEFORE allowed only digits, `;` and `?` in a colour code, so one with colon sub-parameters (256-colour and
+  // true-colour codes in their ITU T.416 form) left the home directory after it in a committed record
+  it('rewrites a directory next to a colour code with colon sub-parameters (ESC[38:5:196m, ESC[38:2::255:0:0m)', () => {
+    for (const sgr of ['\x1b[38:5:196m', '\x1b[38:2::255:0:0m', '\x1b[1;38:2:0:255:0:0m', '\x1b[4:3m']) {
+      expect(withoutLocalPaths(`${sgr}/home/user/x.mp4: No such file or directory\x1b[39m`, plain), JSON.stringify(sgr)).toBe(`${sgr}~/x.mp4: No such file or directory\x1b[39m`);
+      expect(withoutLocalPaths(`cannot write ${sgr}/home/user${sgr} in ${sgr}/srv/fae.${sgr}`, plain), JSON.stringify(sgr)).toBe(`cannot write ${sgr}~${sgr} in ${sgr}..${sgr}`);
+      // other names stay
+      for (const s of [`${sgr}/srv/fae2`, `${sgr}/home/user.bak`, `${sgr}x/home/user`, `${sgr}/mnt/home/user`]) expect(withoutLocalPaths(s, plain), JSON.stringify(s)).toBe(s);
+    }
+    // what is not a whole colour code before the path is no boundary: no final letter, text after it, no ESC
+    for (const s of ['\x1b[38:5:196/home/user', '\x1b[38:5:196m-/home/user', 'x[38:5:196m/home/user']) expect(withoutLocalPaths(s, plain), JSON.stringify(s)).toBe(s);
+  });
+
   it('leaves Windows-style paths, other absolute paths and text without paths untouched', () => {
     for (const s of ['D:\\work\\fae\\assets\\fonts\\Inter-Medium.otf', '/usr/bin/ffmpeg exited 234', '/tmp/fae-run-x/S01.mp4', 'quality control failed', ''])
       expect(withoutLocalPaths(s, plain), s).toBe(s);
