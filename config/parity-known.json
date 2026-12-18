@@ -18,10 +18,10 @@
       "shot": "S02",
       "pair": "total",
       "metric": "headLuminanceRatio",
-      "value": 2.17,
-      "run": "20261206-064000",
-      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe)",
-      "doc": "docs/character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting"
+      "value": 2.5,
+      "run": "20261218-214709",
+      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe); on Blender 5.0.1 the visor's reflections of the set lights are softer and dimmer than on 4.5.17 (Cycles head 0.87x, rest of the figure 0.99x, same commit and scene contract): the same commit rendered with 4.5.17 gives 2.170 (recorded 2.17, run 20261206-064000)",
+      "doc": "docs/production/RENDERERS.md#41-known-parity-gaps"
     },
     {
       "project": "testbed-hybrid-control",
@@ -51,10 +51,10 @@
       "shot": "S02",
       "pair": "renderer",
       "metric": "headLuminanceRatio",
-      "value": 2.078,
-      "run": "20261206-064000",
-      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe)",
-      "doc": "docs/character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting"
+      "value": 2.398,
+      "run": "20261218-214709",
+      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe); on Blender 5.0.1 the visor's reflections of the set lights are softer and dimmer than on 4.5.17 (Cycles head 0.87x, rest of the figure 0.99x, same commit and scene contract): the same commit rendered with 4.5.17 gives 2.078 (recorded 2.078, run 20261206-064000)",
+      "doc": "docs/production/RENDERERS.md#41-known-parity-gaps"
     },
     {
       "project": "testbed-hybrid-control",
@@ -99,6 +99,17 @@
       "run": "20261206-165007",
       "cause": "the seated figures' backs face away from the set lights and are lit mostly by unoccluded Three.js ambient (hemisphere + probe); without it the pair is 1.10 (parity --lighting, noambient)",
       "doc": "docs/character-visual/09-shared-identity-models.md#926-lighting-and-colour-causes-isolated-parity---lighting"
+    },
+    {
+      "project": "testbed-hybrid-control",
+      "quality": "preview",
+      "shot": "S01",
+      "pair": "renderer",
+      "metric": "headLuminanceRatio",
+      "value": 1.617,
+      "run": "20261218-214709",
+      "cause": "the seated figures' heads are lit mostly by unoccluded Three.js ambient (without it the pair is 1.00: parity --lighting, noambient); on Blender 5.0.1 Cycles draws these heads 0.98x as bright as 4.5.17 (same commit and scene contract), which moves the ratio from 1.579 (inside the limit 1.6 on 4.5.17) to 1.617",
+      "doc": "docs/production/RENDERERS.md#41-known-parity-gaps"
     }
   ]
 }
