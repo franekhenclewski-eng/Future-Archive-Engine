@@ -28,7 +28,7 @@ contract is in it (the tests check that the library's colours, names and descrip
 | Section | What it holds | Where the referenced data lives |
 |---|---|---|
 | `identity` | cast id, library character id, `identityHash` of the drawn definition, `character@<engine version>` | `src/engines/character/characters.ts`, `src/engines/character/cast.ts` (`castCharacter`) |
-| `body` | Three.js: the procedural library body. Cinematic: `none` (Three.js only), `makehuman-macro` (library build) or `generated` with the spec path, request hash, generator (`mh-skeletal@1.5.0`), state on disk (`ready`, `to-generate`, `unreadable`), geometry hash and artefact id when the report exists | `src/pipeline/generated-bodies.ts` (`inspectGeneratedBody`), the body's `report.json` |
+| `body` | Three.js: the procedural library body. Cinematic: `none` (Three.js only), `makehuman-macro` (library build) or `generated` with the spec path, request hash, generator (`mh-skeletal@1.5.0`), state on disk (`ready`, `to-generate`, `unreadable`: the spec or the generator's report cannot be read; the request only when the spec can be), geometry hash and artefact id when the report exists | `src/pipeline/generated-bodies.ts` (`inspectGeneratedBody`), the body's `report.json` |
 | `rig` | Three.js: the procedural runtime rig. Cinematic: the skeleton source (`makehuman:default.mhskel`) and its hash, the requirement (70 bones, hash of the list) and the check: `pass`, `fail`, `not-checked` (skeleton not installed) or `not-needed` (no Blender build for this member in this run) | [Rig compatibility](#rig-compatibility) |
 | `animation` | the clips the run's shots give the member, the Cycles blockers per shot, the motion engine reference | `src/engines/cycles/contract.ts` (`cyclesBlockers`) |
 | `deformation` | `renderer-native` skinning, no correctives; the deformation engine reference | `src/engines/deformation/` (validation only) |
@@ -65,8 +65,8 @@ arrays it takes from them).
 | 9. Prepare renderer-compatible data | `prepareIdentityModels` (identity assets for Three.js when `threejs.cinematicIdentities` is on), `identityAsset` names | inspect predicts; prepare builds |
 | 10. Character-level validation | `castBodyIssues`, `castAppearanceIssues`, the gates of the generated body (C1, C4 refuse; C10 is reported), the rig check | both |
 
-`prepareCharacters` keeps the render stage's order: the cast checks, the rig check and the gates of every generated
-body that is ready first (a refusal stops the run before anything is built), then `ensureGeneratedBodies` when a cast
+`prepareCharacters` keeps the render stage's order: the cast checks, the rig check, the gates of every generated
+body that is ready and a generation report that cannot be read first (a refusal stops the run before anything is built), then `ensureGeneratedBodies` when a cast
 member has a body, then `prepareIdentityModels` when a shot of the run is drawn by Three.js. A ready body whose report
 fails C1 or C4 is final (`ensureGeneratedBodies` would not regenerate it), so it is refused at once; with the render
 stage's order alone, the bodies of the cast members before it would be generated first. A failing report without
@@ -91,6 +91,7 @@ fix a spec); `inspectCharacters` puts them in the contracts (`validation.state: 
 | `cast[].body` | the character spec cannot be read, or cannot request a body (generator older than 1.1.0) | name a readable spec |
 | `cast[].body` | the stature differs from the library height by more than 5 mm | a spec of that stature, or a character of that height |
 | `cast[].body` | the generated body fails C1 or C4 | change the spec until the body passes (`npx tsx src/cli/character.ts generate <spec>` reports the gates) |
+| `cast[].body` | the generator's report of the body (`report.json`) cannot be read, e.g. truncated (`ensureGeneratedBodies` would throw on it at every run) | delete that directory, so that the next run generates the body again |
 | `cast[].appearance` | the production is protected | remove `cast[].appearance` |
 | `cast[].appearance` | there is no generated body | name one in `cast[].body`, or remove the appearance |
 | `cast[].appearance` | the appearance is invalid (catalogue, layers) | fix the appearance file |
@@ -110,13 +111,16 @@ A substitution is never silent: it is in the member's contract and in the record
 
 ## Rig compatibility
 
-`PRODUCTION_RIG_BONES` lists the 70 bones that the production Blender modules address by name
-(`src/engines/cycles/blender/acting.py`, `locomotion.py`, `pose.py`, `grip.py`, `costume.py`, `secondary.py`):
-the spine, neck and head, the clavicles, shoulders, arms, wrists, metacarpals and the fifteen finger bones of each hand,
-the legs and feet. `tests/character-production-rig.test.ts` extracts every bone literal from those modules (the side
-placeholders expanded; `costume.py`'s zone prefix tables are prefixes, not bones) and holds the list equal to it, and
-checks that the list is a subset of the MakeHuman default skeleton (`tests/fixtures/motion/makehuman-rig.json`, 163
-bones). Before this check, a skeleton without one of these bones failed inside Blender with a `ValueError`.
+`PRODUCTION_RIG_BONES` lists the 70 bones that the Blender modules of a production run address by name: the scripts
+of a Cycles shot (`src/engines/cycles/blender/render_contract.py`) and of an identity model (`identity_asset.py`) and
+every module they import (`cyclesSourceFiles`, the closure the shot cache key follows), among them `acting.py`,
+`locomotion.py`, `pose.py`, `grip.py`, `costume.py` and `secondary.py`. The parity-only modules render_contract.py loads
+by name (`parity.py`, `pose_source.py`) are not read. The bones: the spine, neck and head, the clavicles, shoulders,
+arms, wrists, metacarpals and the fifteen finger bones of each hand, the legs and feet.
+`tests/character-production-rig.test.ts` extracts every bone literal from those modules (the side placeholders
+expanded; `costume.py`'s zone prefix tables are prefixes, not bones; `identity_asset.py`'s eye lookups are behind a
+membership test) and holds the list equal to it, and checks that the list is a subset of the MakeHuman default skeleton
+(`tests/fixtures/motion/makehuman-rig.json`, 163 bones). Before this check, a skeleton without one of these bones failed inside Blender with a `ValueError`.
 
 The check runs for a cinematic cast member only when a Blender build uses the skeleton in this run: a generated body, a
 Cycles shot, or an identity model for a Three.js shot. Without the MakeHuman skeleton it is `not-checked` (stated,
@@ -146,6 +150,9 @@ from a run's shots and records it with the run; the renderers still draw full de
 
 ## Limitations
 
+Each limitation also carries the text of its source the statement rests on (`quote`); the tests check that the source
+holds it.
+
 | Id | Scope | Statement | Source |
 |---|---|---|---|
 | `lod-none` | drawn | no level of detail in either production renderer | this page |
@@ -155,7 +162,7 @@ from a run's shots and records it with the run; the renderers still draw full de
 | `H1`, `H2`, `C10` | upstream | deformation correctives on real tracks; jumps; the C10 poses | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
 | `C5` | upstream | garment layer fit (e2e-02, sit pose) | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
 | `motion-running`, `motion-grasp` | upstream | the run gait is not validated; grasping beyond the reference scenario is not built | [../character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md) |
-| `hair-dynamics` | upstream | hair and secondary motion are kinematic approximations | [../character-detail/README.md](../character-detail/README.md) |
+| `hair-dynamics` | upstream | hair and secondary motion are approximate dynamics, not a physical hair simulation | [../character-detail/README.md](../character-detail/README.md) |
 
 ## Upstream engines and the activation path
 
@@ -182,8 +189,8 @@ section that names the engine records what it consumed.
   functions, every character spec under `config/characters/`, one character cast twice, cast order, isolation and
   frozen records, key ⇔ shot key, the character-detail switch, models off → stand-in recorded, the upstream table
   against the four flags, the import boundary.
-- `tests/character-production-rig.test.ts`: the bone list against the Blender modules and the MakeHuman skeleton,
-  with a negative control.
+- `tests/character-production-rig.test.ts`: the bone list against the Blender modules a production run executes and the
+  MakeHuman skeleton, with a negative control.
 - `tests/character-production-blender.test.ts` (heavy; skipped without the generation Blender or the MakeHuman
   assets, as in CI): bodies A, B, A prepared in one process; A's geometry hash is the same both times and differs
   from B's. A ready body that fails C4 is refused before the body of a cast member before it is generated.

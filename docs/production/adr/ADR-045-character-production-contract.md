@@ -36,7 +36,8 @@ that tell configurations apart (§3.3). The pieces exist but were never joined p
   renderers, usage per shot, substitutions, limitations, validation state and a key. Sections hold ids, hashes and
   `id@version` references only. The module is pure and imports the character engine and `src/core` only.
 - **Two functions** (`src/pipeline/character-production.ts`). `inspectCharacters` reads only. `prepareCharacters`
-  refuses first (the validator's cast checks, the rig check and the gates of a generated body that is ready), then calls `ensureGeneratedBodies` and
+  refuses first (the validator's cast checks, the rig check, the gates of a generated body that is ready and a
+  generation report that cannot be read), then calls `ensureGeneratedBodies` and
   `prepareIdentityModels` in the render stage's order and returns the same `models`. They re-implement none of the
   existing functions; their records are deep-frozen.
 - **One error for every refusal.** `CharacterPreparationError` (a `PermanentError`) lists each refusal with the cast
@@ -44,9 +45,9 @@ that tell configurations apart (§3.3). The pieces exist but were never joined p
   passed on unchanged.
 - **Substitutions are data.** A procedural stand-in for a cinematic member and a Cycles shot drawn by Three.js are
   recorded with what was requested, what is used and why.
-- **Rig requirement as a checked list.** `PRODUCTION_RIG_BONES` is the set of bones the production Blender modules
-  address by name; a test extracts them from the Python sources and holds the list equal to that set and inside the
-  MakeHuman default skeleton. The check runs only for members a Blender build uses in the run.
+- **Rig requirement as a checked list.** `PRODUCTION_RIG_BONES` is the set of bones the Blender modules of a production
+  run (the scripts of a Cycles shot and of an identity model, and every module they import) address by name; a test
+  extracts them from the Python sources and holds the list equal to that set and inside the MakeHuman default skeleton. The check runs only for members a Blender build uses in the run.
 - **The key follows the shot key.** The contract key hashes the drawn definition only, the same definition
   `visualShotKey` hashes, so a contract key changes exactly when a shot key's character part changes. An appearance is
   not in it, since it is never drawn.
