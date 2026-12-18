@@ -58,6 +58,15 @@ describe('withoutLocalPaths', () => {
     for (const s of ['/srv/fae-other/x', '/srv/fae2/x', '/srv/fae.bak/x', '/srv/faeX', '/home/user2', '/mnt/srv/fae/x', 'x/srv/fae/y']) expect(withoutLocalPaths(s, plain), s).toBe(s);
   });
 
+  it('rewrites a directory before the punctuation that ends a sentence: `.)`, `!`, `?`, an ellipsis, a full stop and a quote', () => {
+    expect(withoutLocalPaths('(it ran in /srv/fae.) Then /home/user!', plain)).toBe('(it ran in ..) Then ~!');
+    expect(withoutLocalPaths('in /home/user? or /srv/fae... or /home/user... next', plain)).toBe('in ~? or .... or ~... next');
+    expect(withoutLocalPaths(`said "in /srv/fae." and 'in /home/user.' and \`/home/user!\``, plain)).toBe(`said "in .." and 'in ~.' and \`~!\``);
+    expect(withoutLocalPaths('[/home/user.] {/srv/fae?} </home/user!>\n/srv/fae!?\n', plain)).toBe('[~.] {.?} <~!>\n.!?\n');
+    // punctuation followed by more of a name is part of another directory's name
+    for (const s of ['/srv/fae!x', '/srv/fae?x/y', '/home/user..x', '/home/user.bak.', '/srv/fae.d!']) expect(withoutLocalPaths(s, plain), s).toBe(s);
+  });
+
   it('leaves Windows-style paths, other absolute paths and text without paths untouched', () => {
     for (const s of ['D:\\work\\fae\\assets\\fonts\\Inter-Medium.otf', '/usr/bin/ffmpeg exited 234', '/tmp/fae-run-x/S01.mp4', 'quality control failed', ''])
       expect(withoutLocalPaths(s, plain), s).toBe(s);

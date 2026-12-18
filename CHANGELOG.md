@@ -479,6 +479,12 @@ cycles engine changelogs.
   an external file it cannot read (a directory, a socket, no permission) as a finding, never a crash" and "the
   character gltf command reads no FIFO and no device as an external file: a finding, never a read without end" in
   `tests/gltf-import.test.ts` (failed on the old code).
+- Committed records (`withoutLocalPaths` in `src/core/paths.ts`): the checkout, the output directory and the home
+  directory are rewritten also right before the punctuation that ends a sentence when whitespace, a closing bracket, a
+  quote or the end follows it: `.)`, `!`, `?`, an ellipsis, `."`. Only a full stop followed by whitespace or the end
+  counted, so "(in /home/user.)" or "at /home/user!" kept the path. `/srv/fae.bak` and `/srv/fae!x` stay: they are
+  other names. Test "rewrites a directory before the punctuation that ends a sentence" in `tests/local-paths.test.ts`
+  (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
