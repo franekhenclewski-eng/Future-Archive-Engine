@@ -42,7 +42,8 @@ function blenderSeatedLegs(seats: number[]): Array<{ hipY: number; thighPitch: n
       '        out.append({"raised": f"{type(e).__name__}: {e}"})',
       'print(json.dumps(out))',
     ].join('\n');
-    const r = spawnSync(python!, ['-I', '-c', script, JSON.stringify(seats)], { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
+    // -B: -I ignores PYTHONDONTWRITEBYTECODE, and the import would leave acting's bytecode in the source tree
+    const r = spawnSync(python!, ['-I', '-B', '-c', script, JSON.stringify(seats)], { encoding: 'utf8' });
     expect(r.status, r.stderr).toBe(0);
     return JSON.parse(r.stdout.trim().split('\n').at(-1)!);
   } finally {

@@ -149,7 +149,9 @@ export function validateMhclo(file: string, text: string, baseVertices: number):
   if (s.material && !isPlainFileName(s.material) && !/^\.\.\/materials\/[A-Za-z0-9_.-]+$/.test(s.material)) add('error', `material ${s.material} leaves the asset's directory`);
   if (scales.size !== 3) add('error', `x/y/z_scale incomplete (${[...scales].sort().join('') || 'none'})`);
   if (!s.vertices) add('error', 'no fitted vertices');
-  if (s.deleteVerts) add('info', `delete_verts lists ${s.deleteVerts} body vertices: used as a render mask only (the body geometry is kept)`);
+  // delete_verts index the base mesh, helper vertices included (bounded by baseVertices above); only the body vertices
+  // among them are masked
+  if (s.deleteVerts) add('info', `delete_verts lists ${s.deleteVerts} base-mesh vertices, helpers included: used as a render mask only, on the body vertices among them (the body geometry is kept)`);
   if (s.nonConvex) add('info', `${s.nonConvex} of ${s.vertices} fitted vertices have a negative barycentric weight: fitted on the final body, never moved by blended bone transforms`);
   if (!s.licence) add('error', 'no licence statement FAE can verify in the header');
   return { summary: s, findings: f };
