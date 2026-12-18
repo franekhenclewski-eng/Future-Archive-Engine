@@ -296,6 +296,43 @@ describe('fetchModel', () => {
     expect(served.urls).toEqual([]);
   });
 
+  // Regression (Graphify review of pull request 7, PR7-2): the line saying a cached file that differs from its pin is
+  // being replaced came before the offline and proxy refusals, so a fetch that downloads nothing announced a
+  // replacement and then threw, leaving the file as it was.
+  it('says it replaces a cached file that differs from its pin only when the download will run', async () => {
+    const m = testModel();
+    await models.fetchModel(m, { fetch: fakeFetch(servedFiles(m)).fetch });
+    const config = path.join(process.env.FAE_MODEL_CACHE!, m.repo, 'config.json');
+    fs.writeFileSync(config, 'T' + FILE_A.slice(1));
+    const replacing = `! ${m.repo}/config.json in the cache does not match its pin (sha256 ${sha('T' + FILE_A.slice(1))}, pinned ${sha(FILE_A)}): replacing it with a verified download`;
+    // downloads off
+    process.env.FAE_OFFLINE = '1';
+    const offlineLog: string[] = [];
+    await expect(models.fetchModel(m, { fetch: fakeFetch(servedFiles(m)).fetch, log: (line) => offlineLog.push(line) })).rejects.toThrow(/downloads are off/);
+    expect(offlineLog).toEqual([]);
+    delete process.env.FAE_OFFLINE;
+    // behind a proxy that Node's own fetch would not use
+    const env = { HTTPS_PROXY: process.env.HTTPS_PROXY, NODE_USE_ENV_PROXY: process.env.NODE_USE_ENV_PROXY };
+    process.env.HTTPS_PROXY = 'http://127.0.0.1:9';
+    delete process.env.NODE_USE_ENV_PROXY;
+    const proxyLog: string[] = [];
+    try {
+      await expect(models.fetchModel(m, { log: (line) => proxyLog.push(line) })).rejects.toThrow(/NODE_USE_ENV_PROXY=1/);
+    } finally {
+      for (const [k, v] of Object.entries(env)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+    expect(proxyLog).toEqual([]);
+    expect(fs.readFileSync(config, 'utf8')).toBe('T' + FILE_A.slice(1));
+    // a download that runs is announced
+    const log: string[] = [];
+    expect((await models.fetchModel(m, { fetch: fakeFetch(servedFiles(m)).fetch, log: (line) => log.push(line) })).downloaded).toEqual(['config.json']);
+    expect(log).toEqual([replacing, expect.stringMatching(/^· downloading test-org\/test-model\/config\.json @ a{12} /)]);
+    expect(fs.readFileSync(config, 'utf8')).toBe(FILE_A);
+  });
+
   it('refuses a model whose revision is not a commit, or whose repository or file would leave the cache', async () => {
     const served = fakeFetch(servedFiles(testModel()));
     await expect(models.fetchModel({ ...testModel(), revision: 'main' }, { fetch: served.fetch })).rejects.toThrow(/40-hex commit/);

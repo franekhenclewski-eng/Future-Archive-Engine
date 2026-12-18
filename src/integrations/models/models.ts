@@ -269,11 +269,11 @@ export async function fetchModel(m: ModelInfo, o: FetchModelOptions = {}): Promi
       out.present.push(f);
       continue;
     }
-    if (problem !== 'missing') o.log?.(`! ${m.repo}/${f} in the cache does not match its pin (${problem}): replacing it with a verified download`);
     const state = problem === 'missing' ? 'is not cached' : `has a cached ${f} that does not match its pin (${problem})`;
     if (offline()) throw new Error(`model ${m.repo} ${state} and downloads are off (FAE_OFFLINE=1 or "models" disabled in config/engines.json) — run: npm run fae -- models fetch`);
     if (!o.fetch && (process.env.HTTPS_PROXY || process.env.https_proxy) && process.env.NODE_USE_ENV_PROXY !== '1')
       throw new Error(`model ${m.repo} must be downloaded; behind a proxy Node's fetch needs NODE_USE_ENV_PROXY=1 (the npm scripts set it)`);
+    if (problem !== 'missing') o.log?.(`! ${m.repo}/${f} in the cache does not match its pin (${problem}): replacing it with a verified download`);
     o.log?.(`· downloading ${m.repo}/${f} @ ${m.revision.slice(0, 12)} (${(pin.bytes / 1e6).toFixed(1)} MB)`);
     await downloadVerified(modelFileUrl(m, f), dest, pin, o.fetch);
     out.downloaded.push(f);
