@@ -282,6 +282,11 @@ cycles engine changelogs.
   described the older run when the API listed the lower id first; it now keeps the higher id, as `ciVerdict` does.
   Test "verify.mjs reads the newer of two ci.yml runs created in the same second, whatever order the API lists them
   in" in `tests/verify.test.ts` (failed on the old code).
+- `fae stills` refuses an unknown `--quality` at once, naming the qualities, as `produce`, `render` and `queue` do. It
+  looked the name up without a check and passed `undefined` to the renderer, which built the runtime, launched
+  Chromium, failed with "Cannot read properties of undefined (reading 'width')" and then did not exit (still running
+  after 5 minutes), since the browser it had launched stayed open. Test "stills refuses an unknown --quality before it renders, naming the qualities" in
+  `tests/cli-commands.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
