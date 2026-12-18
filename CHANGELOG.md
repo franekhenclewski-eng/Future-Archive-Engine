@@ -575,6 +575,11 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   a crash) stays, and the write fails with `EEXIST`. Today's callers pass a tag with a random part or none, so they did
   not meet it. Test "never removes another write's temporary file when the same tag is taken, so that write still
   lands" in `tests/atomic-write.test.ts` (failed on the old code).
+- Graphify ledger: `docs/reviews/GRAPHIFY_LEDGER.md` records every finding of Graphify's reviews of pull requests 1 to
+  9, up to review 13 of pull request 7 (146 rows for 182 findings), with its classification, evidence and thread, the
+  19 claims raised more than once, and the 61 rows (85 findings) still open: no classification on record, a STILL_OPEN
+  with no fix, or NEEDS_REPRODUCTION. CLAUDE.md now says to read it before a triage and to add a row for every new
+  finding. Format test in `tests/graphify-ledger.test.ts`.
 
 ### Internal review of the pull request 7 changes
 

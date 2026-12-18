@@ -162,6 +162,9 @@ Superseded limitation lists, kept as history: [character-system/KNOWN_LIMITATION
 - Reviews and audits: [engine-evaluation/STAGE1_REVIEW.md](engine-evaluation/STAGE1_REVIEW.md),
   [engine-evaluation/ARCHITECTURE_AUDIT.md](engine-evaluation/ARCHITECTURE_AUDIT.md) (the code base after Parts 1–3,
   measured on 2026-12-06), [physics/STAGE2_HANDOVER_RECONCILIATION.md](physics/STAGE2_HANDOVER_RECONCILIATION.md).
+- Graphify review findings: [reviews/GRAPHIFY_LEDGER.md](reviews/GRAPHIFY_LEDGER.md), every finding of the automated
+  pull request reviewer with its classification, evidence and thread, the claims it raises again and again, and the
+  findings still open. Read it before triaging a new review.
 - Acceptance checklists: [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md),
   [physics/PART2_ACCEPTANCE_CHECKLIST.md](physics/PART2_ACCEPTANCE_CHECKLIST.md),
   [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md).
