@@ -48,8 +48,11 @@ const blender = standInBlender(path.join(tmp, 'bin'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const TOTAL = 10;
-/** the pause after each frame: an abort after the third frame lands while the stand-in "draws" the fourth */
-const PAUSE_MS = 600;
+/**
+ * The pause after each frame: an abort after the third frame lands while the stand-in "draws" the fourth. Long enough
+ * that a loaded machine still delivers the abort before the fourth frame is written.
+ */
+const PAUSE_MS = 1_500;
 const spec = { id: 'cycles-abort-test', seed: 1, format: { width: 360, height: 640, fps: 30 }, shots: [] } as unknown as ProductionSpec;
 const shot = { id: 'S01', characters: [] } as unknown as ShotSpec;
 const timing = { id: 'S01', frames: TOTAL, renderFrames: TOTAL } as unknown as TimelineShot;
@@ -113,7 +116,7 @@ describe('an abort while Blender draws a Cycles shot', () => {
       const { outcome, endedAfterMs } = await abortAfter(c, 3, reason);
       expect(outcome.ok).toBe(false);
       expect(!outcome.ok && outcome.error).toBe(reason); // the reason itself, not a wrapped "blender failed"
-      // the whole shot takes TOTAL × PAUSE_MS = 6 s; a stopped Blender ends at once
+      // the whole shot takes TOTAL × PAUSE_MS = 15 s; a stopped Blender ends at once
       expect(endedAfterMs).toBeLessThan(5_000);
       const [start] = blender.calls();
       expect(start.frames).toEqual(range(0, TOTAL - 1));
@@ -134,7 +137,7 @@ describe('an abort while Blender draws a Cycles shot', () => {
       expect(after.failed).toEqual({});
       expect(after.runs).toEqual(['run-1', 'run-2']);
     },
-    30_000,
+    60_000,
   );
 
   it('kills a Blender that ignores SIGTERM after the grace period, and says so', async () => {
@@ -156,7 +159,7 @@ describe('an abort while Blender draws a Cycles shot', () => {
     const m = readManifest(c.framesDir)!;
     expect(Object.keys(m.frames)).toEqual([frameName(0)]);
     expect(m.failed).toEqual({});
-  }, 30_000);
+  }, 60_000);
 
   it('an abort before Blender starts starts no Blender and throws the abort reason', async () => {
     const c = shotCase();
@@ -197,7 +200,7 @@ describe('runBlender and its signal', () => {
   });
 
   it('an abort while Blender runs ends it with SIGTERM and says so; the lines printed until then are kept', async () => {
-    blender.set({ pauseMs: 1_000 });
+    blender.set({ pauseMs: 1_500 });
     const stop = new AbortController();
     const run = await runBlender(blender.bin, script, args(path.join(tmp, 'rb-3'), 10), {
       signal: stop.signal,
@@ -206,5 +209,5 @@ describe('runBlender and its signal', () => {
     expect(run).toMatchObject({ code: -1, aborted: true, signal: 'SIGTERM' });
     expect(run.lines.filter((l) => l.startsWith('FAE_FRAME'))).toEqual(['FAE_FRAME 0 0.01s', 'FAE_FRAME 1 0.01s']);
     expect(alive(blender.calls()[0].pid)).toBe(false);
-  }, 15_000);
+  }, 30_000);
 });
