@@ -554,6 +554,14 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   the file (or refuses with downloads off) and `verifyModel` reports it (`src/integrations/models/models.ts`). Test
   "replaces a cached file it cannot inspect (a link loop) with a verified download, and verifyModel reports it" in
   `tests/models-pinning.test.ts` (failed on the old code).
+- `npm run verify`: a command that exits while a process that left its group (one started detached) still holds its
+  output no longer keeps `run` waiting. `run` stopped reading such output only on the timeout path, so with no
+  `timeoutMs` it waited for as long as that process ran (for ever, for a daemon), and with a limit it waited to the end
+  of the limit and reported a command that had exited in time as timed out. It now stops reading one second after the
+  command has exited and no process of its group is left, with the command's own exit code; a process of the group
+  that holds the output is still waited for and ended at the limit (`scripts/lib/verify-run.mjs`, docs/TESTING.md).
+  Test "a command that exits returns although a process that left its group keeps the output open, with or without a
+  limit" in `tests/verify.test.ts` (failed on the old code).
 
 ### Internal review of the pull request 7 changes
 

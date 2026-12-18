@@ -62,7 +62,9 @@ SIGINT or SIGTERM: exit 129, 130 or 143, with no verdict and no report), the gro
 SIGTERM as it exits; there is no SIGKILL after it, so a command that ignores SIGTERM runs on. What it cannot end: a
 process that left its group (one started detached), that command on an interrupt, and anything at all when verify is
 ended with SIGKILL. A process that left its group can keep the command's output open; verify does not wait for it: one
-second after the SIGKILL it stops reading that output and the step is `blocked` as timed out. The same exit paths
+second after the SIGKILL it stops reading that output and the step is `blocked` as timed out. When the command itself
+has exited, verify stops reading one second after no process of its group is left, and the step goes by the command's
+own exit code (a process of the group that holds the output is waited for, and ended at the limit). The same exit paths
 remove F12's scratch copy of the tree.
 
 ## Verification inventory

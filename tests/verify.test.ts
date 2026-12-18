@@ -960,6 +960,41 @@ describe('npm run verify: running commands (scripts/lib/verify-run.mjs)', () => 
     });
   });
 
+  // Graphify review of 46cbd1e: the output grace was only on the timeout path. With no limit, run waited for as long as
+  // that process held the output (for ever, for one that never exits); with one, it waited to the end of the limit and
+  // reported a command that had exited at once as timed out.
+  it('a command that exits returns although a process that left its group keeps the output open, with or without a limit', async () => {
+    await withStarted(async (dir, env, started) => {
+      const leaver = [
+        `const c = require('node:child_process').spawn('sleep', ['8'], { detached: true, stdio: 'inherit' });`,
+        `require('node:fs').writeFileSync(process.env.PID_FILE, String(c.pid));`,
+        `c.unref();`,
+        `process.stdout.write('started\\n');`,
+      ].join(' ');
+      for (const timeoutMs of [undefined, 6000]) {
+        const r = await runCommand(process.execPath, ['-e', leaver], { cwd: dir, env, timeoutMs, graceMs: 300 });
+        expect(r.ms).toBeLessThan(5000);
+        expect(r).toMatchObject({ timedOut: false, code: 0, signal: null, out: 'started\n' });
+        expect(ended(started())).toBe(false);
+        process.kill(started(), 'SIGKILL');
+      }
+    });
+  });
+
+  it('a command that exits while a process of its own group holds the output waits for that process, and the limit ends it', async () => {
+    await withStarted(async (dir, env, started) => {
+      // that process still writes after the command has exited: all of it is read
+      const r = await runCommand('sh', ['-c', '(sleep 2; echo late) & echo started'], { cwd: dir, env });
+      expect(r).toMatchObject({ timedOut: false, code: 0, out: 'started\nlate\n' });
+      expect(r.ms).toBeGreaterThanOrEqual(1900);
+      // one that runs on past the limit is ended with the group
+      const t = await runCommand('sh', ['-c', '(sleep 300; echo late) & echo $! > "$PID_FILE"; echo started'], { cwd: dir, env, timeoutMs: 1500, graceMs: 300 });
+      expect(t).toMatchObject({ timedOut: true, code: 0, out: 'started\n' });
+      expect(t.ms).toBeLessThan(5000);
+      await expect.poll(() => ended(started()), { timeout: 3000, interval: 50 }).toBe(true);
+    });
+  });
+
   it('when verify itself ends, endRunning ends the commands that are still running', async () => {
     await withStarted(async (dir, env, started) => {
       const pending = runCommand('sh', ['-c', START_AND_WAIT], { cwd: dir, env, timeoutMs: 60_000 });
