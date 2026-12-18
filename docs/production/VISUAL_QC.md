@@ -211,6 +211,11 @@ lighting comparisons (`lighting-comparison`) and representative sequence frames 
 `agent` or `owner`; the verdict is `acceptable`, `defect` or `needs-owner-review`. Only `project` is required in the
 configuration; record what applies.
 
+An entry is a record that someone looked, not an acceptance. An entry by `agent` (the default of `add`) is an agent
+inspection, and its `acceptable` is the agent's reading of the image: it is never the owner's visual acceptance and is
+reported as "agent inspection". `owner` is recorded only for what the owner looked at themselves; an agent never
+records an entry as `owner`.
+
 `validateEvidence` reports, naming the entry:
 
 - a file that is missing, or whose SHA-256 is not the recorded one (the entry is stale: the image changed after it
