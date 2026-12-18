@@ -138,7 +138,7 @@ async function main() {
     case 'characters': {
       const { characters, identityHash, cinematicIdentitiesJson, IDENTITIES_FILE } = await import('../engines/character/index.js');
       const sub = args.positional[0] ?? 'list';
-      const file = path.join(process.cwd(), IDENTITIES_FILE);
+      const file = path.join(paths.root, IDENTITIES_FILE);
       if (sub === 'export') {
         fs.writeFileSync(file, cinematicIdentitiesJson());
         console.log(`wrote ${IDENTITIES_FILE}`);
@@ -171,7 +171,7 @@ async function main() {
           pose,
           characters: out,
         });
-        fs.writeFileSync(path.join(process.cwd(), MEASUREMENTS_FILE), JSON.stringify(file, null, 2) + '\n');
+        fs.writeFileSync(path.join(paths.root, MEASUREMENTS_FILE), JSON.stringify(file, null, 2) + '\n');
         console.log(`wrote ${MEASUREMENTS_FILE}`);
       } else if (sub === 'check') {
         const { staleMeasurements, MEASUREMENTS_FILE } = await import('../pipeline/reference-measurements.js');

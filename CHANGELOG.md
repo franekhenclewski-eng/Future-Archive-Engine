@@ -212,9 +212,7 @@ cycles engine changelogs.
   checkout (`paths.testbeds`). They read `testbeds/…` through the working directory, so started from any other
   directory they stopped with ENOENT before measuring anything. Started from the checkout, nothing changes. Test in
   `tests/architecture.test.ts`: no tool in `src/cli/*.ts` passes a literal relative path into one of the repository's
-  trees to `path.resolve` or a file read (failed on the old code). `character history` and `rollback` still find the
-  history file, and `fae characters export`, `measure` and `check` the identities and measurements files, through the
-  working directory.
+  trees to `path.resolve` or a file read (failed on the old code).
 
 ### Dependency gate: fields npm reads from the lock
 
@@ -656,6 +654,18 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   later frames, and after `reset()`, under the same key. The copy keeps every value: keys and results are what they
   were. Test "keeps its own copy of the sequence" in `tests/character-detail-secondary.test.ts` (failed on the old
   code).
+- Character tools: `character history` and `rollback` (`src/cli/character.ts`) read and record
+  `config/characters/history/<id>.json`, and `fae characters export`, `measure` and `check` (`src/cli/main.ts`) write
+  and compare the identities and measurements files, in the checkout (`paths.root`). They built these paths from the
+  working directory, so started from any other directory `characters check` reported the identities file out of date
+  and exited 1, `export` and `measure` stopped with ENOENT (`measure` after measuring every identity), and `history`
+  listed no recorded versions. Started from the checkout, nothing changes (`history --record` still prints the history
+  file relative to the working directory). The rule in `tests/architecture.test.ts` now also catches a repository tree
+  named as the first segment of `path.join` or `path.resolve`, a path joined on `process.cwd()` and a literal relative
+  path into a tree passed to a file write (`writeFileSync`, `appendFileSync`, `mkdirSync` and the like), scans
+  `src/cli/commands/` as well, and names each place by file and line; test "`fae characters
+  check` reads the identities file from the checkout, whatever the working directory" in
+  `tests/character-visual-poc.test.ts`. Both failed on the old code.
 
 ### Repository reorganization: verification, guards, documentation map
 
