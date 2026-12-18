@@ -29,7 +29,7 @@ Policy:
 |---|---|---|---|
 | `typescript` | 5.9.3 | 7.1.2 | Hold. A new major (native compiler); adopt in a dedicated change with a full check. 7.0.2 (pull request 12, declined) fails the typecheck (`contact4.ts` TS7022); 7.1.2 typechecks, the full check was not run with it. |
 | `opentype.js` | 1.3.4 | 2.0.2 | Hold. A major release; caption layout depends on its metrics. Adopt only with a test that compares caption layout boxes before and after. 2.0.2 (pull request 13, declined): `loadSync` returns undefined (7 tests fail), font names moved, and the new kerning narrows Inter by up to 3.3 %. |
-| `playwright` | 1.63.0 | 1.66.1 | Hold. It must match the pre-installed Chromium. 1.66 (pull request 11) needs Chromium revision 1259; cloud sessions have 1243, so the launch fails there while the check stays green. |
+| `playwright` | 1.63.0 | 1.66.1 | Hold. It must match the pre-installed Chromium. 1.66.0 (pull request 11) needs Chromium revision 1259 and 1.66.1 revision 1260; cloud sessions have 1243. `scripts/setup.sh` downloads a missing build (`npx playwright install chromium` ignores `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD`; for 1.66.0, 15 s and about 720 MB in a cloud session, and the browser then launched), but a session that runs `npm ci` without it fails at the browser launch while the check stays green, and every render would move from Chromium 153 to 160 (161 with 1.66.1), which no render comparison has checked. |
 | `@types/node` | 22.x | 26.6.12 | Hold. The types follow the Node version we run (22). 26.6.12 (pull request 14, declined) typechecks but admits APIs Node 22 lacks (`URLPattern`: compiles, then a ReferenceError). |
 
 ## Upgrade procedure

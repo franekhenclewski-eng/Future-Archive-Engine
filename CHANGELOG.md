@@ -21,12 +21,15 @@ numbered section means it is not tagged; tags and releases are the owner's.
 - Development dependencies from Dependabot's pull request 11: prettier 3.10.2 to 3.10.3, tsx 4.23.15 to 4.23.16 and
   vite 8.4.1 to 8.4.4, with the inventory in `docs/DEPENDENCIES.md` regenerated. The runtime bundle built with vite
   8.4.4 differs from the 8.4.1 one only in two equivalent places, but its hash changes, so cached shots render again
-  once. playwright stays at 1.63.0: 1.66.0, from the same group, needs Chromium revision 1259, while cloud sessions
-  have revision 1243 in `/opt/pw-browsers` and download no browser, so a render there would fail at the browser launch
-  while `npm run check` stays green (its real-Chromium case is skipped). Keeping the pin or providing Chromium 1259 is
-  the owner's decision.
-- Declined, each pull request left open for the owner's decision (`docs/DEPENDENCIES.md`, "Upgrades deliberately not
-  taken", now gives the reasons and the Node requirement of `engines`, 22.12 or newer):
+  once. playwright stays at 1.63.0, the pin that matches the Chromium of cloud sessions (revision 1243 in
+  `/opt/pw-browsers`): 1.66.0, from the same group, needs revision 1259 (1.66.1 needs 1260). `scripts/setup.sh`
+  downloads a missing build (`npx playwright install chromium` ignores `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD`; for 1.66.0
+  it took 15 s and about 720 MB in a cloud session, and the browser then launched), but a session that runs `npm ci`
+  without the script fails at the browser launch while `npm run check` stays green (its real-Chromium case is
+  skipped), and every render would move from Chromium 153 to 160 without a render comparison. Keeping the pin, or
+  taking 1.66 with that download and a render comparison, is the owner's decision.
+- Declined, each pull request left open for the owner's decision (`docs/DEPENDENCIES.md` now gives the reasons under
+  "Upgrades deliberately not taken", and its Node row the requirement of `engines`, 22.12 or newer):
   - TypeScript 7.0.2 (pull request 12): `tsc --noEmit` fails (`contact4.ts`, TS7022). 7.1.2 typechecks; TypeScript 7
     belongs in its own change with the full check.
   - opentype.js 2.0.2 (pull request 13): `loadSync` returns undefined (7 tests fail), font names moved, and the new

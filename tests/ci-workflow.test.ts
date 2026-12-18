@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
  * sequence not indented under `steps:`, a flow mapping) is reported, so it cannot pass the rules below unseen.
  *
  * - every `uses:` is pinned to a full commit SHA (or is a local action), and in the repository's workflows each pin's
- *   comment is its exact release, `# vX.Y.Z`, so Dependabot updates the comment with the pin;
+ *   comment has the form of one exact release, `# vX.Y.Z`, so Dependabot updates the comment with the pin;
  * - every actions/checkout step has `persist-credentials: false`;
  * - the top-level token is exactly `contents: read`, and no permission anywhere grants `write`;
  * - only trusted triggers (no pull_request_target, workflow_run or issue_comment, which run with the base
@@ -184,9 +184,10 @@ function pins(w: Workflow): string[] {
 }
 
 /**
- * every SHA pin carries one comment naming its exact release, `# vX.Y.Z`, the form Dependabot writes itself.
+ * every SHA pin carries a comment in the form of one exact release, `# vX.Y.Z`, as Dependabot writes it itself.
  * Dependabot rewrites a pin's comment only when the comment ends with the old version (dependabot-core,
- * github_actions version_commenter.rb), so `# v4 (v4.4.0)` stayed `# v4 (v4.4.0)` on a v7 pin
+ * github_actions version_commenter.rb), so `# v4 (v4.4.0)` stayed `# v4 (v4.4.0)` on a v7 pin. The form only: this
+ * check does not compare the release with the SHA (that needs the network: `git ls-remote` against the tag)
  */
 const PIN_COMMENT = /^# v\d+\.\d+\.\d+$/;
 
@@ -454,7 +455,7 @@ describe('CI workflows (public repository rules)', () => {
     expect(dependabot(readFileSync('.github/dependabot.yml', 'utf8'))).toEqual([]);
   });
 
-  it('every SHA pin names its exact release in a comment Dependabot keeps current (# vX.Y.Z)', () => {
+  it('every SHA pin has a comment in the form of one exact release, which Dependabot keeps current (# vX.Y.Z)', () => {
     expect(workflows.flatMap((w) => pinComments(w))).toEqual([]);
   });
 });
