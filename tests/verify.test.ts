@@ -1623,6 +1623,57 @@ describe('npm run verify: the script in a scratch repository (--preflight)', () 
       for (const HOME of ['', '/', '//']) expect(warning(HOME), JSON.stringify(HOME)).toBe(usual);
     });
   });
+
+  // FU-2 (b): F6 deleted the first run's report before that run, but not the re-run's (<base>.vitest.rerun.json): a
+  // re-run that wrote no report was judged by a file another run had left there
+  it('F6 (--quick): a re-run report left from another run never stands in for a re-run that wrote none', () => {
+    scratch(({ dir, git, write }) => {
+      // --quick runs Q0, Q2, Q3, F6, F7 and E1: npm and ffmpeg (with the filters Q0 checks) are stubs, vitest a fake
+      const bin = path.join(path.dirname(dir), 'bin');
+      fs.writeFileSync(path.join(bin, 'npm'), '#!/bin/sh\necho 0.0.0-test\n', { mode: 0o755 });
+      const filters = ['subtitles', 'flite', 'rubberband', 'xfade', 'ebur128', 'blackdetect', 'signalstats', 'atempo'].map((f) => `echo " ... ${f} A->A stub"`).join('; ');
+      const ffmpeg = ['#!/bin/sh', `case "$2" in -filters) ${filters};; -encoders) echo " V..... libx264 stub";; esac`, '[ "$1" = "-version" ] && echo "ffmpeg version 0.0-test"', 'exit 0', ''];
+      fs.writeFileSync(path.join(bin, 'ffmpeg'), ffmpeg.join('\n'), { mode: 0o755 });
+      // the first run: one test timed out, so F6 re-runs it alone. That run also leaves what another run may have left
+      // at the re-run's path (a re-run in which the test passed); the re-run itself exits 0 and writes no report
+      write(
+        'node_modules/vitest/vitest.mjs',
+        [
+          "import fs from 'node:fs';",
+          "const out = process.argv.find((a) => a.startsWith('--outputFile.json=')).slice('--outputFile.json='.length);",
+          'const report = (status, failure) => JSON.stringify({ testResults: [{ name: `${process.cwd()}/tests/slow.test.ts`, status, assertionResults: [{ ancestorTitles: [], title: "slow", status, failureMessages: failure ? [failure] : [] }] }] });',
+          "if (out.endsWith('.rerun.json')) process.exit(0);",
+          "fs.writeFileSync(out, report('failed', 'Error: Test timed out in 60000ms.'));",
+          "fs.writeFileSync(process.env.FAE_VITEST_ERRORS_FILE, JSON.stringify({ reason: 'failed', suites: [], unhandled: [] }));",
+          "fs.writeFileSync(out.replace(/\\.json$/, '.rerun.json'), report('passed'));",
+          'process.exit(1);',
+          '',
+        ].join('\n'),
+      );
+      write('node_modules/vitest/package.json', '{ "version": "0.0.0-test" }\n');
+      write('package.json', '{ "engines": { "node": ">=18" } }\n');
+      write('.gitignore', 'output/\nnode_modules/\n');
+      git('add', '-A');
+      git('commit', '-q', '-m', 'package');
+      const r = spawnSync(process.execPath, ['scripts/verify.mjs', '--quick'], {
+        cwd: dir,
+        env: { ...process.env, ...GIT_ENV, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+        encoding: 'utf8',
+        timeout: 90_000,
+      });
+      const f6 = String(r.stdout)
+        .split('\n')
+        .find((l) => l.startsWith('| F6 '));
+      // the re-run wrote no report and exited 0, which is not a pass alone; the stale report had made it
+      // "timeout-under-load" (blocked: "passed when re-run alone"), exit 2
+      expect(f6, String(r.stderr)).toContain('| **FAIL** | yes |');
+      expect(f6).toContain('timed out, and failed again when re-run alone: tests/slow.test.ts › slow (timeout)');
+      expect(r.status).toBe(1);
+      const left = fs.readdirSync(path.join(dir, 'output/verify'));
+      expect(left.filter((f) => f.endsWith('.vitest.json'))).toHaveLength(1);
+      expect(left.filter((f) => f.endsWith('.rerun.json'))).toEqual([]);
+    });
+  }, 120_000);
 });
 
 describe('npm run verify: git, environment and report helpers', () => {
