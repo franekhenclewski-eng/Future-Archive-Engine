@@ -6,9 +6,10 @@
  * production), and write under the record lock. `approve film` approves a catalogue version: the one `--version=<n>`
  * names, else the newest final-quality version in review (with none in review, the approved version, which changes
  * nothing). The version must be in review, final quality, not blocked by QC, not sent back by a creative review,
- * validated, and its film on disk with the registered SHA-256. The version becomes approved, the version approved before it superseded, and
- * `approvals.film` in production.json stays the single slot that binds the approved film's hash. A production whose
- * films were made before the catalogue (it has no versions) is approved as before: its last film.
+ * validated, and its film on disk with the registered SHA-256. The version becomes approved, the version approved
+ * before it superseded, and `approvals.film` in production.json stays the single slot that binds the approved film's
+ * hash. A production whose films were made before the catalogue (it has no versions) is approved as before: its last
+ * film.
  */
 import fs from 'node:fs';
 import { outDir, resolveRecordedPath } from '../../core/paths.js';
