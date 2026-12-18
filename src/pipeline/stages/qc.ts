@@ -21,8 +21,9 @@ export async function qcStage(ctx: RunContext): Promise<QcReport> {
   const checks = await runChecks({ spec, timeline, finalFile, shotFiles, layout: subs.boxes, cueSheet, logFiles: [logFile], shotStates: qShots, critique: critiqueSpec(spec) });
   const shotErrors = spec.shots.filter((s) => (qShots[s.id]?.errors ?? 0) > 0).map((s) => s.id);
   checks.push(...backendChecks(spec, qShots));
-  // shot QC on every shot's frames: only hard failures block (pipeline/shot-qc.ts)
-  checks.push(shotQcCheck(await runShotQc(spec, shotFiles, opts.quality)));
+  // shot QC on every shot's frames, judged by the backend that drew each (its shot state): only hard failures block
+  // (pipeline/shot-qc.ts)
+  checks.push(shotQcCheck(await runShotQc(spec, shotFiles, opts.quality, qShots)));
   if (shotErrors.length) checks.push({ id: 'shot-logs', title: 'No runtime errors while rendering shots', status: 'fail', detail: `errors during: ${shotErrors.join(', ')}` });
   else checks.push({ id: 'shot-logs', title: 'No runtime errors while rendering shots', status: 'pass', detail: `${spec.shots.length} shot render logs clean` });
   const previews = await makePreviews(finalFile, timeline, dirs.qc);

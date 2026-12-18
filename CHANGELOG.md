@@ -606,6 +606,17 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   `COLLISION_VERSION` stays 1.5.1 (`src/engines/character-detail/hair/collision.ts`; historical finding C-24 item 6).
   Test "is pushed out straight up and counts as inside, as at the centre of a sphere, capsule or ellipsoid" in
   `tests/character-detail-hair-collision-edges.test.ts` (failed on the old code).
+- Shot QC: a shot that asked for Cycles and fell back to Three.js is judged as the Three.js frames it is. The renderer
+  came from the request alone (`render.backend`, else `backends.default`), so the isolated bright pixels of such a shot
+  were path-tracing fireflies (an anomaly, with the Cycles explanation) instead of rasteriser content (an artistic
+  finding). Production QC now gives `runShotQc` the run's shot state, and `shotQcContext` takes the backend that drew
+  the shot (`drawnBy`: a record with no `backend` predates the hybrid pipeline, so Three.js); the shot-qc CLI reads it
+  from `output/<id>/state.json` and judges a shot with no record by its request, as before (`src/pipeline/shot-qc.ts`,
+  `src/pipeline/stages/qc.ts`, `src/cli/shot-qc.ts`, docs/SHOT_QC.md, docs/CONFIGURATION.md; Graphify review 15,
+  R15-2). Only the class and explanation of the fireflies finding change; both classes are a WARN that never blocks,
+  so no production readiness changes. Tests "production shot QC judges a shot that fell back by the backend that drew
+  it, not by the default it asked for" and "classes isolated bright pixels in a shot that fell back to Three.js as
+  content, by the shot state of the run" in `tests/cycles.test.ts` (both failed on the old code).
 - Graphify ledger: `docs/reviews/GRAPHIFY_LEDGER.md` records every finding of Graphify's reviews of pull requests 1 to
   9, up to review 14 of pull request 7 (158 rows for 192 findings), with its classification, evidence and thread, the
   20 claims raised more than once, and the 17 rows (38 findings) still open: no classification on record, a STILL_OPEN

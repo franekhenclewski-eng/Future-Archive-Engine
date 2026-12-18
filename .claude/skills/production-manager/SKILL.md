@@ -141,9 +141,10 @@ Three.js draws every shot by default. A shot asks for a backend with `render.bac
 `render.backend` always wins over the default. A shot that asks for Cycles, by either route, is drawn by
 Blender/Cycles only when the backend is switched on (`config/render.json` `backends.cycles.enabled`, or
 `FAE_CYCLES=1` for one session), the shot has no blockers and Blender is installed; otherwise it falls back to
-Three.js and the run log and `output/<id>/state.json` say why. `fae validate`, `fae estimate` and shot QC follow the
-same default (`src/pipeline/backends.ts`, `src/pipeline/shot-qc.ts`). Profiles follow the run quality (draft →
-draft, preview → review, high → high, final → production). Before a Cycles run:
+Three.js and the run log and `output/<id>/state.json` say why. `fae validate` and `fae estimate` follow the same
+default (`src/pipeline/backends.ts`); shot QC judges each shot by the backend that drew it, from its record in
+`state.json` (a shot with no record: the same default; `src/pipeline/shot-qc.ts`). Profiles follow the run quality
+(draft → draft, preview → review, high → high, final → production). Before a Cycles run:
 `npm run fae -- hardware` (Blender, devices) and `npm run fae -- estimate <id> --quality <q> --cycles` (time and
 disk, measured vs theoretical). Cycles renders one shot at a time and costs seconds per frame even at draft on
 CPU. Never switch an ARCHIVE film to Cycles without the user's decision; testbeds in `testbeds/` are for that.
