@@ -45,7 +45,13 @@ It runs without Blender and without fetching or executing anything:
   (a JSON object whose `toString` and `valueOf` members are not functions, for example as a primitive `mode`, an image
   `mimeType` or a node `scale` entry) still make `readGltf` throw; `character gltf` reports that as an error finding
   (exit 1) instead of a stack trace.
-- **Bounds.** Every buffer view and accessor is checked against its buffer, so nothing reads past the end.
+- **Bounds.** Every buffer view and accessor is checked against its buffer, so nothing reads past the end. An
+  accessor's bytes are counted with its buffer view's `byteStride` only when the stride is one glTF 2.0 allows: a
+  multiple of 4 from 4 to 252 (specification, "Buffer Views", and `bufferView.schema.json`), and at least the element
+  size of the accessor that reads through the view ("Accessing Data from Buffer Views"). Any other stride is an error
+  finding and the asset is refused. Before this check, any non-negative integer was used as the stride. With
+  `byteStride: 0`, or a stride shorter than the element, the reader counted fewer bytes than a loader reads (Three.js
+  reads a stride of 0 as tightly packed), so an accessor that reads past its buffer view was accepted.
 - **Summary.**
   - geometry (meshes, primitives, vertices, triangles);
   - skins (joints, maximum influences);

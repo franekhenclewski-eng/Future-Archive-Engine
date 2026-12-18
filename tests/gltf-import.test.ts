@@ -105,6 +105,38 @@ describe('glTF reader', () => {
     expect(errors(readGltf('a.glb', glb(b.j, b.bin))).join()).toMatch(/bufferView 0: ends at 400/);
   });
 
+  // glTF 2.0, "Buffer Views" and "Accessing Data from Buffer Views": a byteStride is a multiple of 4 from 4 to 252 and
+  // at least one element of the accessor. The reader took any non-negative integer, so a stride of 0, or one shorter
+  // than the element, made it count fewer bytes than a loader reads, and the bounds check passed
+  it('refuses a byteStride outside the glTF range, or shorter than the element, instead of counting bytes with it', () => {
+    const read = (byteStride: number, count: number, more: (d: Record<string, any>) => void = () => {}) => {
+      const { j, bin } = doc((d) => {
+        d.bufferViews[0].byteStride = byteStride;
+        d.accessors[0].count = count;
+        more(d);
+      });
+      const r = readGltf('a.glb', glb(j, bin));
+      expect(gltfAccepted(r)).toBe(errors(r).length === 0);
+      return errors(r);
+    };
+    // a valid stride is the distance between elements: the 36-byte view holds two 12-byte elements 16 bytes apart
+    expect(read(12, 3)).toEqual([]);
+    expect(read(16, 2)).toEqual([]);
+    expect(read(16, 3)).toEqual(['accessor 0: needs 44 bytes, its bufferView has 36']);
+    // 0 is not "tightly packed" (that is no byteStride): loaders read count × 12 bytes, the reader counted 12
+    expect(read(0, 100)).toEqual(['bufferView 0: byteStride 0 is not a multiple of 4 from 4 to 252']);
+    expect(read(2, 3)).toEqual(['bufferView 0: byteStride 2 is not a multiple of 4 from 4 to 252']);
+    expect(read(13, 2)).toEqual(['bufferView 0: byteStride 13 is not a multiple of 4 from 4 to 252']);
+    expect(read(256, 1)).toEqual(['bufferView 0: byteStride 256 is not a multiple of 4 from 4 to 252']);
+    // in range, but the 12-byte elements would overlap: three of them were counted as 20 bytes
+    expect(read(4, 3)).toEqual(['accessor 0: byteStride 4 of bufferView 0 is shorter than one element (12 bytes)']);
+    expect(read(8, 3)).toEqual(['accessor 0: byteStride 8 of bufferView 0 is shorter than one element (12 bytes)']);
+    // a multiple of the 2-byte component and equal to the 6-byte element, and still not a multiple of 4
+    const int16 = (d: Record<string, any>) => (d.accessors[0].componentType = 5122);
+    expect(read(6, 3, int16)).toEqual(['bufferView 0: byteStride 6 is not a multiple of 4 from 4 to 252']);
+    expect(read(8, 3, int16)).toEqual([]);
+  });
+
   it('flags a figure exported in centimetres and more than four influences', () => {
     const { j, bin } = doc((d) => {
       d.accessors[0].max = [50, 175, 0];

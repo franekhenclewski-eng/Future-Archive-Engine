@@ -12,7 +12,8 @@
  *    `http(s):`, `file:`, absolute paths and `..` are errors (nothing is fetched);
  *  - refuses `extensionsRequired` FAE cannot honour (an asset that needs them would render wrong), and lists every
  *    used extension the renderers drop, so no feature is lost silently;
- *  - checks every accessor and buffer view against its buffer (no read past the end);
+ *  - checks every accessor and buffer view against its buffer (no read past the end), counting an accessor's bytes
+ *    with a byteStride only when the stride is one glTF allows (a multiple of 4 from 4 to 252, at least one element);
  *  - reports geometry (meshes, primitives, vertices, triangles), skins (joint counts, influences per vertex),
  *    morph targets, animations, materials (and which features each uses), images and the bounding box;
  *  - reads the scale: glTF is metres and +Y up by specification; a figure whose height is not a plausible metre value
@@ -281,6 +282,13 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
     const end = (v.byteOffset ?? 0) + v.byteLength;
     if (bufferLen[v.buffer] === undefined) add('error', `bufferView ${i}: buffer ${v.buffer} does not exist`);
     else if (end > bufferLen[v.buffer]!) add('error', `bufferView ${i}: ends at ${end}, past its buffer (${bufferLen[v.buffer]})`);
+    // glTF 2.0 specification, "Buffer Views" (and bufferView.schema.json: minimum 4, maximum 252, multipleOf 4): a
+    // byteStride that is defined is a multiple of four from 4 to 252. 0 does not mean "tightly packed" (no byteStride
+    // does), and an accessor's bytes cannot be counted with a stride outside the range: nothing is read against it
+    if (v.byteStride !== undefined && (v.byteStride < 4 || v.byteStride > 252 || v.byteStride % 4 !== 0)) {
+      add('error', `bufferView ${i}: byteStride ${v.byteStride} is not a multiple of 4 from 4 to 252`);
+      viewSized[i] = false;
+    }
   });
   const accessors = objects('accessors', 'accessor');
   accessors.forEach((a, i) => {
@@ -294,6 +302,10 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
     const v = views[a.bufferView];
     if (!v) return add('error', `accessor ${i}: bufferView ${a.bufferView} does not exist`);
     if (!viewSized[a.bufferView]) return; // the view has its own finding: no length to read against
+    // glTF 2.0 specification, "Accessing Data from Buffer Views": a defined stride is at least the accessor's element
+    // size (elements do not overlap), so `need` below never counts fewer bytes than a loader reads. The same section
+    // wants a multiple of the component size, which a multiple of four is for every component type (1, 2 or 4 bytes)
+    if (v.byteStride !== undefined && v.byteStride < size) return add('error', `accessor ${i}: byteStride ${v.byteStride} of bufferView ${a.bufferView} is shorter than one element (${size} bytes)`);
     const stride = v.byteStride ?? size;
     const need = (a.byteOffset ?? 0) + (a.count > 0 ? stride * (a.count - 1) + size : 0);
     if (need > v.byteLength) add('error', `accessor ${i}: needs ${need} bytes, its bufferView has ${v.byteLength}`);

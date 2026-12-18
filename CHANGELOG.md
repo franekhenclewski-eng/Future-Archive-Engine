@@ -183,6 +183,16 @@ cycles engine changelogs.
   file next to a timed-out test is listed and fails: it is not timeout-under-load" in `tests/verify.test.ts`, on a
   report shaped like real vitest 5.1.2 output (failed on the old code).
 
+### Internal review of the pull request 7 changes
+
+- glTF reader (`readGltf`): a buffer view's `byteStride` that glTF 2.0 does not allow is an error finding, and the
+  asset is refused. That is a stride that is not a multiple of 4 from 4 to 252, or one shorter than the element of an
+  accessor that reads through the view. The reader used any non-negative integer as the stride, so with
+  `byteStride: 0` or a short stride it counted fewer bytes than a loader reads, and it accepted an accessor that reads
+  past its buffer view (Three.js fails on such an asset). The 352 `.glb` and `.gltf` files on the development
+  container give the same result as before. Test "refuses a byteStride outside the glTF range, or shorter than the
+  element, instead of counting bytes with it" in `tests/gltf-import.test.ts` (failed on the old code).
+
 ### Repository reorganization: verification, guards, documentation map
 
 No production output, default, engine version or look approval changes. Merged as three packages and one
