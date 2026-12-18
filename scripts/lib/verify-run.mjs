@@ -111,36 +111,59 @@ export function endRunning(signal = 'SIGTERM') {
 const scratch = new Set();
 
 /**
- * A new private directory `<parent>/<prefix><pid>-<start>-XXXXXX` for content that must not outlive the run: F12's copy
- * of the working tree, untracked files included. `<start>` is when this process started (Linux, `processStart`; left
- * out, with its `-`, where that cannot be read). Remove it with `removeScratch` at the end of the step; `cleanUpOnExit`
- * removes it when the process ends early. A run ended with SIGKILL removes nothing, so directories of the same prefix
- * that such a run left in `parent` are removed here first: those whose process is gone, or older than `staleMs` (the
- * pid may have been taken by another process since). One whose pid is a process with the start time in its name is
- * that run's own, still going, and is kept however old it looks: its time stamp, compared with a wall clock that may
- * have stepped forward since (an NTP correction, a resumed machine), proves nothing.
+ * A new private directory `<parent>/<prefix><pid>-<start>-<space>-XXXXXX` for content that must not outlive the run:
+ * F12's copy of the working tree, untracked files included. `<start>` is when this process started and `<space>` where
+ * its pid names it, this boot of the kernel and this PID namespace (Linux, `processStart` and `pidSpace`; each left out,
+ * with its `-`, where it cannot be read, and `<space>` also where `<start>` is). Remove it with `removeScratch` at the
+ * end of the step; `cleanUpOnExit` removes it when the process ends early. A run ended with SIGKILL removes nothing, so
+ * directories of the same prefix that such a run left in `parent` are removed here first: those whose process is gone,
+ * or older than `staleMs` (the pid may have been taken by another process since). One whose pid is a process with the
+ * start time in its name is that run's own, still going, and is kept however old it looks: its time stamp, compared
+ * with a wall clock that may have stepped forward since (an NTP correction, a resumed machine), proves nothing. One of
+ * another `<space>` (another container or machine that shares `parent`, or an earlier boot) has a pid that names no
+ * process here, so only its age counts: it is removed once it is older than `staleMs`. A name without `<space>` (an
+ * older verify, or a system without /proc) is judged by its pid as above.
  * @param {string} parent an existing directory
  * @param {string} prefix
  * @param {number} [staleMs]
  * @returns {string} the new directory
  */
 export function scratchDir(parent, prefix, staleMs = 60 * 60 * 1000) {
+  const here = pidSpace();
   for (const name of fs.readdirSync(parent)) {
-    const m = name.startsWith(prefix) ? /^(\d+)-(?:(\d+)-)?/.exec(name.slice(prefix.length)) : null;
+    const m = name.startsWith(prefix) ? /^(\d+)-(?:(\d+)-(?:([0-9a-f]{12})-)?)?/.exec(name.slice(prefix.length)) : null;
     const pid = Number(m?.[1]);
     if (!Number.isInteger(pid)) continue;
     const dir = path.join(parent, name);
     try {
-      if (isRunning(pid) && ((m?.[2] !== undefined && processStart(pid) === m[2]) || Date.now() - fs.statSync(dir).mtimeMs < staleMs)) continue;
+      const fresh = () => Date.now() - fs.statSync(dir).mtimeMs < staleMs;
+      if (m?.[3] !== undefined && m[3] !== here ? fresh() : isRunning(pid) && ((m?.[2] !== undefined && processStart(pid) === m[2]) || fresh())) continue;
       fs.rmSync(dir, { recursive: true, force: true });
     } catch {
       // not ours to remove, or gone meanwhile
     }
   }
   const start = processStart(process.pid);
-  const dir = fs.mkdtempSync(path.join(parent, `${prefix}${process.pid}-${start === undefined ? '' : `${start}-`}`));
+  const space = start === undefined ? undefined : here;
+  const dir = fs.mkdtempSync(path.join(parent, `${prefix}${process.pid}-${start === undefined ? '' : `${start}-`}${space === undefined ? '' : `${space}-`}`));
   scratch.add(dir);
   return dir;
+}
+
+/**
+ * Linux: where a pid names a process, as 12 hex digits of the SHA-256 of the kernel's boot id and this process's PID
+ * namespace (/proc/sys/kernel/random/boot_id, readlink /proc/self/ns/pid): two processes have the same one only where a
+ * pid names the same process for both, never across containers with their own PID namespace, machines or boots;
+ * undefined elsewhere.
+ */
+function pidSpace() {
+  try {
+    const boot = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+    const ns = fs.readlinkSync('/proc/self/ns/pid');
+    return boot && ns ? createHash('sha256').update(`${boot}\n${ns}`).digest('hex').slice(0, 12) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Linux: when process `pid` started (/proc/<pid>/stat field 22, clock ticks after boot); undefined elsewhere. */

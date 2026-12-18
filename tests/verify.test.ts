@@ -1,5 +1,6 @@
 // The verification tooling (docs/TESTING.md): the quick test tier (tests/tiers.json, vitest.config.ts) and the pure
 // logic of `npm run verify` (scripts/lib/verify-steps.mjs), and how it runs its commands (scripts/lib/verify-run.mjs).
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1050,6 +1051,36 @@ describe('npm run verify: running commands (scripts/lib/verify-run.mjs)', () => 
       expect(fs.existsSync(copy)).toBe(false);
     } finally {
       owner.kill('SIGKILL');
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it.runIf(fs.existsSync('/proc/self/ns/pid'))('a scratch copy of another PID namespace or machine goes by its age alone, never by what its pid names here', () => {
+    const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-scratchns-')));
+    try {
+      // where a pid names a process: this boot of the kernel and this process's PID namespace
+      const boot = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+      const here = createHash('sha256')
+        .update(`${boot}\n${fs.readlinkSync('/proc/self/ns/pid')}`)
+        .digest('hex')
+        .slice(0, 12);
+      const there = here === 'a1b2c3d4e5f6' ? 'f6e5d4c3b2a1' : 'a1b2c3d4e5f6';
+      // a pid that names no process here
+      const gone = spawnSync(process.execPath, ['-e', '0']).pid;
+      // the copy of a run still going in another container, or on another machine that shares the checkout (its pid
+      // names no process here); one such a run left two hours ago; one of this namespace whose process is gone; and one
+      // without the namespace in its name (an older verify, or where it cannot be read), judged by its pid as before
+      const live = `tree-${gone}-1234-${there}-AbCdEf`;
+      const old = `tree-${gone}-1234-${there}-GhIjKl`;
+      const ended = `tree-${gone}-1234-${here}-MnOpQr`;
+      const plain = `tree-${gone}-1234-StUvWx`;
+      for (const d of [live, old, ended, plain]) fs.mkdirSync(path.join(parent, d));
+      fs.utimesSync(path.join(parent, old), new Date(Date.now() - 2 * 3600_000), new Date(Date.now() - 2 * 3600_000));
+      const mine = scratchDir(parent, 'tree-');
+      expect(fs.readdirSync(parent).sort()).toEqual([live, path.basename(mine)].sort());
+      expect(path.basename(mine)).toMatch(new RegExp(`^tree-${process.pid}-\\d+-${here}-[A-Za-z0-9]{6}$`));
+      removeScratch(mine);
+    } finally {
       fs.rmSync(parent, { recursive: true, force: true });
     }
   });

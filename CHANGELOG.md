@@ -532,6 +532,14 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   (`missingFiles` in `scripts/lib/verify-run.mjs`, `scripts/verify.mjs`). Test "F12: a copy of the tree removed while
   the step runs (by another run) is never reported as clean" in `tests/verify.test.ts`, which removes the copy during
   the scan and during the copy (failed on the old code: F12 passed).
+- `npm run verify` F12: a run no longer removes the scan copy of a live run in another PID namespace (a container that
+  shares the checkout) or on another machine. `scratchDir` judged every copy by its pid in its own namespace, where
+  that pid names no process or another one, so it removed such a copy at once (F12 of that run is now `blocked` by the
+  check above, never a pass). On Linux the copy's name also carries where its pid names a process
+  (`tree-<pid>-<start>-<space>-…`: 12 hex digits of the SHA-256 of the kernel's boot id and the PID namespace), and a
+  copy of another space is removed only once it is an hour old; a name without it is judged by its pid as before
+  (`scripts/lib/verify-run.mjs`). Test "a scratch copy of another PID namespace or machine goes by its age alone, never
+  by what its pid names here" in `tests/verify.test.ts` (failed on the old code: the live copy was removed).
 
 ### Internal review of the pull request 7 changes
 
