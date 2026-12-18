@@ -115,6 +115,7 @@ export declare function table(report: {
   counts: Record<Status, number>;
   exitCode: number;
 }): string;
+export declare function workingTreeEntries(git: (...args: string[]) => string): string[];
 export declare function runName(date: Date, commit: string): string;
 export declare const USAGE: string;
 export declare function parseArgs(argv: string[]): { only: string[] | null; reuse: boolean; writeC10: boolean; threads: number; help: boolean };

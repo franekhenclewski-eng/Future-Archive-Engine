@@ -6,9 +6,11 @@
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as B from '../scripts/lib/blender-validation.mjs';
-import { SKIP_HINTS, vitestAudit } from '../scripts/lib/verify-steps.mjs';
+import { SKIP_HINTS, endGuard, vitestAudit } from '../scripts/lib/verify-steps.mjs';
 import { c10Checks } from '../src/engines/character/system/generation.js';
 import { DEFAULT_CORRECTIVES } from '../src/engines/deformation/index.js';
 
@@ -318,5 +320,48 @@ describe('regression: a gated test names its input by pattern, not by request-ha
   // a generator or appearance version changed the hashes, the test skipped for ever without saying why
   it('no gated test file names an output/_characters path with a 16-hex hash directory', () => {
     for (const g of B.GATED_FILES) expect(fs.readFileSync(g.file, 'utf8'), g.file).not.toMatch(/output\/_characters\/[^'"`\s]*[0-9a-f]{16}/);
+  });
+});
+
+describe('regression (Group A2 integration): the end guard reads the working tree one entry per path', () => {
+  // porcelainEntries (scripts/lib/verify-steps.mjs) parses `git status --porcelain=v1 -z` since 1370e10 on the
+  // integration branch; the runner, written against the newline form, still passed it `git status --porcelain`: two or
+  // more entries became one, so --write-c10 failed its end guard beside any other entry (a worktree's assets/cache link)
+  it('lists each changed or untracked path as its own entry; --write-c10 passes the guard beside another entry', () => {
+    const C10 = 'docs/deformation/benchmarks/c10.json';
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-blender-validation-'));
+    const git = (...args: string[]) => {
+      const r = spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+      if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+      return r.stdout.trimEnd();
+    };
+    try {
+      git('init', '-q');
+      fs.mkdirSync(path.join(dir, path.dirname(C10)), { recursive: true });
+      fs.writeFileSync(path.join(dir, C10), '{}\n');
+      git('add', C10);
+      git('-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'c10');
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
+      fs.writeFileSync(path.join(dir, 'b c.txt'), 'x');
+      const start = B.workingTreeEntries(git);
+      expect(start).toEqual(['?? a.txt', '?? b c.txt']);
+      // the run writes c10.json (--write-c10)
+      fs.writeFileSync(path.join(dir, C10), '{"blender":[]}\n');
+      const end = B.workingTreeEntries(git);
+      expect(end).toEqual([` M ${C10}`, '?? a.txt', '?? b c.txt']);
+      // the runner's rule: the c10.json entry the run made is allowed, every other entry must be as it was
+      const allowed = end.filter((l) => !(l.endsWith(` ${C10}`) && !start.includes(l)));
+      expect(endGuard(start, allowed).status).toBe('pass');
+      fs.writeFileSync(path.join(dir, 'new.txt'), 'x');
+      expect(endGuard(start, B.workingTreeEntries(git))).toMatchObject({ status: 'fail', added: expect.arrayContaining(['?? new.txt']) });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('the runner reads the working tree only through workingTreeEntries, at the start and at the end', () => {
+    const runner = fs.readFileSync('scripts/blender-validation.mjs', 'utf8');
+    expect(runner).not.toMatch(/git\(\s*'status'/);
+    expect(runner.match(/B\.workingTreeEntries\(git\)/g)).toHaveLength(2);
   });
 });

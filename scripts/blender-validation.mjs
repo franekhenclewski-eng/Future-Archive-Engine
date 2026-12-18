@@ -16,7 +16,8 @@
  *
  * One Blender process at a time; it never runs a production, a render of a project or anything on ARCHIVE 001–003.
  * The only tracked file it may change is docs/deformation/benchmarks/c10.json, and only with --write-c10: the end
- * guard compares `git status --porcelain` with the start. Paths outside the checkout are not written to the report.
+ * guard compares `git status --porcelain=v1 -z` (one entry per path) with the start. Paths outside the checkout are not
+ * written to the report.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -24,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as B from './lib/blender-validation.mjs';
-import { endGuard, porcelainEntries, vitestAudit, vitestRunArgs } from './lib/verify-steps.mjs';
+import { endGuard, vitestAudit, vitestRunArgs } from './lib/verify-steps.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const C10_FILE = 'docs/deformation/benchmarks/c10.json';
@@ -59,7 +60,7 @@ try {
 // trimEnd: a leading space is part of the first porcelain entry (" M file")
 const git = (...args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' }).stdout.trimEnd();
 const commit = git('rev-parse', 'HEAD');
-const statusStart = porcelainEntries(git('status', '--porcelain'));
+const statusStart = B.workingTreeEntries(git);
 const run = B.runName(new Date(), commit);
 const DIR = path.join(ROOT, 'output', '_blender-validation', run);
 fs.mkdirSync(path.join(DIR, 'logs'), { recursive: true });
@@ -409,7 +410,7 @@ if (opts.writeC10 && state.c10.length) {
   fs.writeFileSync(file, `${JSON.stringify(doc, null, 1)}\n`);
   console.log(`${C10_FILE}: ${state.c10.length} rows of this run written (${before} rows before, ${doc.blender.length} now)`);
 }
-const statusEnd = porcelainEntries(git('status', '--porcelain'));
+const statusEnd = B.workingTreeEntries(git);
 const allowed = opts.writeC10 ? statusEnd.filter((l) => !(l.endsWith(` ${C10_FILE}`) && !statusStart.includes(l))) : statusEnd;
 const guard = endGuard(statusStart, allowed);
 const list = items.map((i) => results.get(i.id)).filter(Boolean);

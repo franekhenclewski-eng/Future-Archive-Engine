@@ -6,6 +6,7 @@
  * that was not selected are `not-run`, with the reason: a skip is never a pass. Exit code: 1 when an item failed, else
  * 2 when an item did not run, else 0.
  */
+import { GIT_STATUS_ARGS, porcelainEntries } from './verify-steps.mjs';
 
 export const SCHEMA = 'fae.blender-validation/1';
 
@@ -406,6 +407,17 @@ export function table(report) {
   const c = report.counts;
   lines.push(`${c.pass} pass, ${c.fail} fail, ${c['not-run']} not-run → exit ${report.exitCode}`);
   return lines.join('\n');
+}
+
+/**
+ * The working tree the end guard compares, one "XY path" entry per changed or untracked path: `git status` in the
+ * NUL-separated form porcelainEntries parses (scripts/lib/verify-steps.mjs GIT_STATUS_ARGS). Read without -z, two or
+ * more entries came back as one, so --write-c10 failed its end guard beside any other entry (a worktree's assets/cache
+ * link) and report.json listed the working tree as one string.
+ * @param {(...args: string[]) => string} git runs git in the checkout and returns its standard output
+ */
+export function workingTreeEntries(git) {
+  return porcelainEntries(git(...GIT_STATUS_ARGS));
 }
 
 /** The run's directory name: UTC time and the short commit. */

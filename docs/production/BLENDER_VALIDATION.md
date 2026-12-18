@@ -67,7 +67,7 @@ npx tsx scripts/blender-validation.mjs --reuse         # reuse bodies and dresse
   missing errors report) or exits non-zero with no failed test; a V4 or V5 item fails when Blender's re-measure of the
   stored body differs from its `result.json`, and its row is then not written to `c10.json`.
 - The only tracked file it may change is `docs/deformation/benchmarks/c10.json`, and only with `--write-c10`; the end
-  guard compares `git status --porcelain` with the start.
+  guard compares `git status --porcelain=v1 -z` (one entry per path) with the start.
 
 ## The C10 rows in `docs/deformation/benchmarks/c10.json`
 
