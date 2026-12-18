@@ -221,6 +221,7 @@ export interface SecondaryDefinition extends SequenceDefinition<SecondaryState, 
   tissueParams: SpringParams[];
   earParams: EarParams | null;
   accessories: AccessorySpec[];
+  /** the sequence as given: the definition's own copy */
   sequence: SecondarySequence;
   /** the pre-roll of the settled chain start, per accessory (pure; initial() runs it) */
   settleChains: () => ChainSettleReport[];
@@ -266,7 +267,12 @@ function validateSpring(name: string, s: { frequency: number; dampingRatio: numb
 }
 
 /** The checkpointable definition of a secondary-dynamics sequence. */
-export function secondaryDefinition(seq: SecondarySequence): SecondaryDefinition {
+export function secondaryDefinition(given: SecondarySequence): SecondaryDefinition {
+  // the definition's own copy of the sequence. The content key is made from it once (params and inputsHash, below), and
+  // the steps read it in every frame (head and bone frames, body capsules, accessories, tissue and ear anchors): read
+  // from the caller's objects, a value the caller changed afterwards was simulated under the key of the unchanged one.
+  // structuredClone keeps every value, so the key is what it was.
+  const seq = structuredClone(given);
   const frames = seq.head.length;
   if (frames < 1) throw new Error('secondary: a sequence needs at least one head frame');
   if (!(seq.fps > 0)) throw new Error(`secondary: fps must be > 0 (got ${seq.fps})`);

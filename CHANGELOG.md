@@ -639,6 +639,23 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   its `cycles.blender` is a Blender `findBlender` tries, so a change to it can decide whether they run, and
   `tests/cycles-blender5.test.ts` renders with its draft profile. Test "counts the render configuration the
   Blender-gated tests read as Blender code" (failed on the old code).
+- Hair dynamics (`hairSequenceDefinition`): a sequence definition also keeps its own copies of the head surface, the
+  head solids, the equipment containers, the parameters (the wind), the segment lengths and the frame rate, as it
+  keeps its head frames and body capsules. The steps, the settled-start pre-roll, `collidersAt` and `childCollidersAt`
+  read the caller's objects, so a neck radius, head surface, helmet, wind gust, segment length or fps the caller
+  changed after the content key was made changed later frames, and every frame after `reset()`, under the same key.
+  The copies keep every value: keys and results are what they were. Test "keeps its own head surface, head solids,
+  containers, parameters and segment lengths" in `tests/character-detail-dynamics.test.ts` (failed on the old code).
+  `childCollidersAt` also takes the strands' point count from the definition (`params.spec.points`, which the key
+  covers), not from the caller's groom: a point count, or strands, the caller changed afterwards changed the
+  children's widened container while a hood went up. Test "childCollidersAt takes the strands' point count from the
+  definition" in the same file (failed on the old code).
+- Secondary dynamics (`secondaryDefinition`): a sequence definition keeps its own copy of the sequence. The content
+  key was made once, and the steps then read the caller's head and bone frames, body capsules (per frame and carried
+  by a bone), accessories and tissue and ear anchors in every frame, so a value the caller changed after that changed
+  later frames, and after `reset()`, under the same key. The copy keeps every value: keys and results are what they
+  were. Test "keeps its own copy of the sequence" in `tests/character-detail-secondary.test.ts` (failed on the old
+  code).
 
 ### Repository reorganization: verification, guards, documentation map
 
