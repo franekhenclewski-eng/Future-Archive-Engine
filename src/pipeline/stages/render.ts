@@ -184,6 +184,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
     const dropSession = () => void pool.discard(slot);
     x.signal.addEventListener('abort', dropSession, { once: true });
     let done = 0;
+    let st: ShotState;
     try {
       const session = await pool.get(slot);
       // aborted while the browser opened: no render starts on a session that is being closed
@@ -203,18 +204,13 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
         }
       };
       // the job's signal, not the run's: the render stops for the run's abort and for the policy's alike
-      const st = await deps.renderShot({ ...ctx, signal: x.signal }, id, session, backends.shots[id], onFrame, {
+      st = await deps.renderShot({ ...ctx, signal: x.signal }, id, session, backends.shots[id], onFrame, {
         key: job.key!,
         models: modelsOf(id),
         log: wlog,
         blender: HELD_BLENDER_SLOT,
         errorsBefore,
       });
-      qShots[id] = st;
-      renderStats.rendered.push(id);
-      renderStats.framesRendered += st.frames;
-      saveState(state);
-      wlog.info('shot rendered', { shot: id, frames: st.frames, seconds: Math.round(st.seconds), msPerFrame: Math.round(st.msPerFrame) });
     } catch (e) {
       wlog.warn('shot render attempt failed', { shot: id, attempt: x.attempt, error: (e as Error).message.slice(0, 500) });
       await pool.discard(slot);
@@ -222,6 +218,18 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
     } finally {
       x.signal.removeEventListener('abort', dropSession);
     }
+    // the shot rendered: record it, outside the attempt. A state that cannot be written fails the shot for good (a
+    // PermanentError: rendering it again would not write the state, and its browser has not failed); the run's stats
+    // count it only once it is recorded
+    qShots[id] = st;
+    try {
+      saveState(state);
+    } catch (e) {
+      throw new PermanentError(`shot ${id} rendered, but the run state could not be written: ${(e as Error).message}`, { cause: e });
+    }
+    renderStats.rendered.push(id);
+    renderStats.framesRendered += st.frames;
+    wlog.info('shot rendered', { shot: id, frames: st.frames, seconds: Math.round(st.seconds), msPerFrame: Math.round(st.msPerFrame) });
   };
 
   let result: GraphResult;

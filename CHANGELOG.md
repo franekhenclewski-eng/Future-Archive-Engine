@@ -341,6 +341,14 @@ version changes.
   although `fae approve` refuses any film but a final one and the run records such a film for review only. Test "tells
   how to approve only a final film, with its id; a draft, preview or high film is for review only" in
   `tests/cli-run-options.test.ts` (failed on the old code: a draft film was told to be approved).
+- Render stage: a shot that rendered but whose `state.json` write then failed (a disk full for a moment, an I/O error)
+  is no longer handled as a failed render attempt. The write ran inside the attempt, so the scheduler rendered the shot
+  again on a new browser (up to three attempts) and the run's render stats listed it, and counted its frames, once per
+  attempt (`timing.json`, the history's timing); when every write failed, the error read as a failed render. The shot
+  is now recorded after its attempt: a state that cannot be written fails it for good ("shot S03 rendered, but the run
+  state could not be written: …", a disk full one recorded as such), and the stats count it only once it is recorded.
+  Test "fails a shot whose state cannot be written once it rendered: not rendered again, not counted" in
+  `tests/render-retry.test.ts` (failed on the old code: the shot was rendered again and the stage succeeded).
 
 ### Repository reorganization: verification, guards, documentation map
 

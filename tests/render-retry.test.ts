@@ -45,6 +45,8 @@ const fake = vi.hoisted(() => ({
   opening: undefined as undefined | ((n: number) => Promise<void>),
   /** the shots planned on Cycles (the others on Three.js) */
   cycles: new Set<string>(),
+  /** how many of the next state writes fail (a disk full for a moment) */
+  saveFails: 0,
 }));
 
 vi.mock('../src/engines/render/host/index.js', async (importOriginal) => ({
@@ -79,6 +81,19 @@ vi.mock('../src/pipeline/backends.js', async (importOriginal) => ({
     fallbacks: [],
   }),
 }));
+vi.mock('../src/pipeline/state.js', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../src/pipeline/state.js')>();
+  return {
+    ...orig,
+    saveState: (...a: Parameters<typeof orig.saveState>) => {
+      if (fake.saveFails > 0) {
+        fake.saveFails--;
+        throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+      }
+      return orig.saveState(...a);
+    },
+  };
+});
 vi.mock('../src/pipeline/cache.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/pipeline/cache.js')>()),
   // the worker count follows the request, not the memory other processes take on this machine
@@ -178,6 +193,7 @@ function world(
   const held = new Map<string, { release: () => void; reject: (e: Error) => void }>();
   fake.sessions = [];
   fake.opens = 0;
+  fake.saveFails = 0;
   fake.opening = o.opening;
   fake.cycles = new Set(o.cycles);
   fake.render = async (ctx, id, session, plan, onFrame, aux) => {
@@ -261,6 +277,20 @@ describe('render stage: retries', () => {
     expect(fake.sessions.every((s) => s.closed)).toBe(true);
     expect(jobOf(ctx, 'S03')).toMatchObject({ state: 'done', attempts: 2 });
     expect(Object.keys(loadState(ID).shots.draft).sort()).toEqual(['S01', 'S02', 'S03']);
+  });
+
+  it('fails a shot whose state cannot be written once it rendered: not rendered again, not counted', async () => {
+    const { ctx } = scratchRun({ workers: 1 });
+    const w = world();
+    fake.saveFails = 1; // the state write after the first shot rendered
+    const e = await failureOf(renderStage(ctx));
+    expect(e).toBeInstanceOf(PermanentError);
+    expect(e?.message).toMatch(/^shot S03 rendered, but the run state could not be written: ENOSPC/);
+    // rendered once; no other shot starts (the failure policy), and its browser was not taken for a failed one
+    expect(w.started).toEqual(['S03#1']);
+    expect(fake.sessions).toHaveLength(1);
+    expect(ctx.renderStats).toMatchObject({ rendered: [], framesRendered: 0 });
+    expect(jobOf(ctx, 'S03')).toMatchObject({ state: 'failed', attempts: 1 });
   });
 
   it('does not try a shot again when its attempt fails after another shot failed for good', async () => {
