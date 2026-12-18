@@ -832,7 +832,8 @@ export function secretScanStatus({ history, tree, unreadable, detail, unfinished
 
 /**
  * Text with local paths replaced, so a report records no home path or user name: each [path, label] pair, longest
- * path first, is replaced wherever it begins and ends at a path boundary.
+ * path first, is replaced wherever it begins and ends at a path boundary. A path that is empty or the filesystem root
+ * (`/`, `//`) is left out: it would match at every boundary.
  * @param {string} text
  * @param {[string, string][]} pairs e.g. [[repoRoot, '.'], [homeDir, '~']]
  */
@@ -847,8 +848,9 @@ export function redact(text, pairs) {
   // escape (\n, \"); never at a letter, digit, `-`, `=` or `.` that goes on with a longer name (/x/repo2, /x/repo.bak)
   const after = String.raw`(?=[/\\\s'"\x60):,;\]}>|\x1b]|[.!?]+(?:[\s'"\x60)\]}>|\\\x1b]|$)|$)`;
   let out = String(text);
-  for (const [from, to] of [...pairs].filter(([f]) => f && f.length > 1).sort((a, b) => b[0].length - a[0].length)) {
-    const esc = from.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const dirs = pairs.map(([from, to]) => [String(from ?? '').replace(/\/+$/, ''), to]).filter(([d]) => d.length > 1);
+  for (const [dir, to] of dirs.sort((a, b) => b[0].length - a[0].length)) {
+    const esc = dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     out = out.replace(new RegExp(before + esc + after, 'gm'), to);
   }
   return out;

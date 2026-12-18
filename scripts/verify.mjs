@@ -79,18 +79,24 @@ const pkgVersion = (name) => {
 
 const commonDir = await git('rev-parse', '--path-format=absolute', '--git-common-dir');
 const MAIN_ROOT = commonDir ? path.dirname(commonDir) : ROOT;
-const PATHS = [
-  [ROOT, '.'],
-  [MAIN_ROOT, '<repository>'],
-  [homeDir(), '~'],
-];
-/** No home directory when the system knows none: os.homedir() throws when HOME is unset and the user has no passwd entry. */
-function homeDir() {
-  try {
-    return os.homedir();
-  } catch {
-    return '';
+const PATHS = [[ROOT, '.'], [MAIN_ROOT, '<repository>'], ...homeDirs().map((d) => [d, '~'])];
+/**
+ * The home directory as HOME gives it (os.homedir()) and as the user database does (os.userInfo()): HOME can be empty
+ * or `/` while the user's own home directory, which names them, is still in tool output. Only absolute paths that are
+ * not the filesystem root. None when the system knows none: both throw when HOME is unset and the user has no passwd
+ * entry.
+ */
+function homeDirs() {
+  const dirs = [];
+  for (const read of [() => os.homedir(), () => os.userInfo().homedir]) {
+    try {
+      const d = read();
+      if (typeof d === 'string' && path.isAbsolute(d) && d.replace(/\/+$/, '') && !dirs.includes(d)) dirs.push(d);
+    } catch {
+      // no home directory known this way
+    }
   }
+  return dirs;
 }
 const redact = (text) => V.redact(text, PATHS);
 const shownPath = (p) => {

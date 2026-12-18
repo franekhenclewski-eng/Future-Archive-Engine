@@ -1219,6 +1219,31 @@ describe('npm run verify: the script in a scratch repository (--preflight)', () 
     // the usage error keeps its own code
     expect(spawnSync(process.execPath, [path.join(ROOT, 'scripts/verify.mjs'), '--no-such-option'], { encoding: 'utf8', timeout: 60_000 }).status).toBe(64);
   });
+
+  it('redacts the home directory of the user database when HOME is empty or the filesystem root', () => {
+    // os.homedir() returns HOME as it is ('', '/', '//'); the user database's home directory is stubbed, so the test
+    // knows it. The origin remote is a missing directory in it, so P1's warning names it (git fetch fails).
+    const home = '/srv/fae-verify-home';
+    const userInfo = `data:text/javascript,${encodeURIComponent(`import os from 'node:os'; const info = os.userInfo; os.userInfo = (o) => ({ ...info(o), homedir: '${home}' });`)}`;
+    scratch(({ dir, git }) => {
+      git('remote', 'set-url', 'origin', `${home}/missing-origin`);
+      const warning = (HOME: string) => {
+        fs.rmSync(path.join(dir, 'output'), { recursive: true, force: true });
+        const r = spawnSync(process.execPath, ['--import', userInfo, 'scripts/verify.mjs', '--preflight'], { cwd: dir, env: { ...process.env, ...GIT_ENV, HOME }, encoding: 'utf8', timeout: 60_000 });
+        const reports = fs.readdirSync(path.join(dir, 'output/verify')).filter((f) => /^[0-9a-f]{7}-.*\.(json|md)$/.test(f));
+        expect(reports.length, HOME).toBe(2);
+        for (const f of reports) expect(fs.readFileSync(path.join(dir, 'output/verify', f), 'utf8'), `${HOME}: ${f}`).not.toContain(home);
+        expect(String(r.stdout), HOME).not.toContain(home);
+        return String(r.stdout)
+          .split('\n')
+          .find((l) => l.startsWith('- git fetch failed'));
+      };
+      const usual = warning(home);
+      expect(usual).toContain("'~/missing-origin'");
+      // '' or '/' as HOME left the user's home directory in the report; '//' put `~` at every path boundary
+      for (const HOME of ['', '/', '//']) expect(warning(HOME), JSON.stringify(HOME)).toBe(usual);
+    });
+  });
 });
 
 describe('npm run verify: git, environment and report helpers', () => {
@@ -1643,6 +1668,17 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(redact(JSON.stringify({ reason: '(in /work/fae.) at /root!', colour: '/root\x1b[0m' }), pairs)).toBe(JSON.stringify({ reason: '(in ..) at ~!', colour: '~\x1b[0m' }));
     // a longer name stays: `=`, `!` or `.` followed by more of it, as a digit or an extension
     expect(redact('x=/root=y /root!x /root.bak /work/fae..x /work/fae2', pairs)).toBe('x=/root=y /root!x /root.bak /work/fae..x /work/fae2');
+  });
+
+  it('never redacts with a home directory that is empty or the filesystem root (HOME="", "/" or "//")', () => {
+    const text = "fatal: '/srv/x' (in /work/fae): see /usr/bin/git, then //net/share.";
+    for (const root of ['', '/', '//', '///']) expect(redact(text, [[root, '~']]), JSON.stringify(root)).toBe(text);
+    expect(
+      redact(text, [
+        ['//', '~'],
+        ['/work/fae/', '.'],
+      ]),
+    ).toBe("fatal: '/srv/x' (in .): see /usr/bin/git, then //net/share.");
   });
 
   it('reads a GitHub repository only from a remote whose host is github.com (G7-35)', () => {

@@ -491,6 +491,13 @@ cycles engine changelogs.
   checkout path in the report. A path followed by `=` stays as it is, like `/home/user2`: `=` goes on with a longer
   name. Test "redacts a path before a closing brace or angle bracket, `|`, a colour code or the punctuation that ends
   a sentence" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`, the report: the home directory is redacted as HOME gives it and as the user database does
+  (`os.userInfo()`), each only when it is an absolute path other than the filesystem root. With HOME empty or `/`,
+  verify had no home directory to redact, and the user's own one stayed in the report (a fetch error naming
+  `<home>/…`, for one). `redact` also leaves out a path that is the root once its trailing separators are gone: HOME
+  `//` passed its length check and put `~` at every path boundary of the report. Tests "redacts the home directory of
+  the user database when HOME is empty or the filesystem root" and "never redacts with a home directory that is empty
+  or the filesystem root" in `tests/verify.test.ts` (both failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

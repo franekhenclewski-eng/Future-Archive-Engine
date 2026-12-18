@@ -44,7 +44,8 @@ for everything else; it runs the steps below in a fixed order, and a failing ste
 | Graphify for HEAD | always "not checked by this script (agent step)" | The agent reads the review for HEAD with the review tool and reports it as completed (findings triaged, actionable defects fixed with a regression test), pending or missing. Reviews exist only for pull requests: while pull requests are disabled (owner action O1 in [security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md)) a commit's review is missing. Never report it as passed while it is pending or missing. |
 
 The report goes to `output/verify/<sha>-<UTC>.json` and `.md` (with the vitest JSON report next to them). It records
-no host name, user name or home path. When the report cannot be written (`output/verify` cannot be created, the disk
+no host name, user name or home path: the home directory is written `~` as HOME and as the user database name it, so
+also when HOME is empty or `/`. When the report cannot be written (`output/verify` cannot be created, the disk
 is full), the steps still run and the summary is still printed, with "the report was not written" in its local
 verdict line; a run that would have passed is then `incomplete`, and F6 is blocked when it has nowhere to write its
 own report. `output/` does not survive the container: paste the printed Markdown summary
