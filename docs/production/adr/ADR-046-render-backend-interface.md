@@ -2,8 +2,9 @@
 
 **Status.** Accepted (draft). Stage III Part VI, package X16. Behaviour-neutral: the backend plans, the shot keys, the
 job slots, memory and attempts, the recorded shot state and the Three.js intermediate are the same before and after
-(gates E1–E4 below). The three differences that exist are listed under "Behaviour differences"; none of them is
-reachable with a valid spec and configuration and the two backends of today.
+(gates E1–E4 below). The differences that exist are listed under "Behaviour differences": three are not reachable
+with a valid spec and configuration and the two backends of today, the fourth is a provenance text of the production
+plan.
 
 ## Problem
 
@@ -155,6 +156,10 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
    shot instead of recording an unverified one (tested).
 3. `planJobs` fails a shot without a planned backend with the old message, and a name the registry lacks with the
    registry's message (`no render backend named …`). Unreachable from the render stage.
+4. The production plan (`src/cli/production-plan.ts`) names the source of a Cycles shot's kept-frame folder as the Cycles backend
+   (`src/pipeline/render-backends/cycles.ts`) instead of `renderOneShot`, because the work folder is now set there. For
+   a shot that Cycles would draw, that text and so the printed `planKey` change; nothing stores `planKey`, and it already
+   follows `FAE_OUTPUT_DIR` (docs/production/SCENES_AND_SHOTS.md).
 
 ## Change-impact analysis
 
