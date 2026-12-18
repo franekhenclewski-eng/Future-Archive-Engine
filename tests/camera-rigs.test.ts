@@ -3,15 +3,15 @@
  * a shot of a fixture spec built here (lab interior, two cast members, never an archive spec and never written to
  * disk as a project). Each still must not be blank (the shot-QC blank-frame check) and must hold the shot's subject:
  * the runtime's own inspection (the one the framing preflight and QC use) puts the subject's head and chest inside
- * the frame. For `pov` the camera is the researcher's eyes and the subject is the operator it looks at; for `track` the
- * subject is the walking researcher the camera follows. Needs Chromium (skipped without it, as in CI until it has a
- * Chromium job).
+ * the frame, with nothing in front of the head. For `pov` the camera is the researcher's eyes and the subject is the
+ * operator it looks at; for `track` the subject is the walking researcher the camera follows. Needs Chromium (skipped
+ * without it, as in CI until it has a Chromium job).
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { parseProductionSpec, type CameraRig, type ProductionSpec, type ShotSpec } from '../src/core/schema.js';
+import { CameraRig, parseProductionSpec, type ProductionSpec, type ShotSpec } from '../src/core/schema.js';
 import { validateSpec } from '../src/engines/story/index.js';
 import { HAS_CHROMIUM } from './frame-helpers.js';
 
@@ -94,6 +94,8 @@ function rigMatrixSpec(): ProductionSpec {
 describe('camera-rig matrix fixture', () => {
   it('names every rig type of the schema once and validates without errors', () => {
     const spec = rigMatrixSpec();
+    // the schema's own list: a rig type added to CameraRig fails here until the matrix films it too
+    expect([...RIGS].sort()).toEqual(CameraRig.options.map((o) => o.shape.type.value).sort());
     expect(spec.shots.map((s) => s.camera.rig.type)).toEqual([...RIGS]);
     expect(validateSpec(spec).filter((i) => i.severity === 'error')).toEqual([]);
   });
@@ -107,12 +109,16 @@ describe('camera-rig matrix fixture', () => {
 
 describe.skipIf(!HAS_CHROMIUM)('camera-rig matrix: one draft still per rig (Chromium)', () => {
   const spec = rigMatrixSpec();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-camera-rigs-'));
+  // made in beforeAll, not here: vitest runs a skipped suite's body to collect it, and its afterAll never runs
+  let dir = '';
   beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-camera-rigs-'));
     const { ensureRuntimeBuilt } = await import('../src/engines/render/host/index.js');
     await ensureRuntimeBuilt();
   }, 300_000);
-  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+  afterAll(() => {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  });
 
   it('every rig draws a frame that is not blank, with its subject inside the frame', async () => {
     const { RuntimeSession, buildPayload } = await import('../src/engines/render/host/index.js');
@@ -120,7 +126,7 @@ describe.skipIf(!HAS_CHROMIUM)('camera-rig matrix: one draft still per rig (Chro
     const { analyseShot } = await import('../src/engines/qc/index.js');
     const { readRgb } = await import('../src/lib/media/image.js');
     const session = await RuntimeSession.open(QUALITY.draft);
-    const results: Array<{ rig: string; blank: boolean; subject: string; head: boolean; chest: boolean }> = [];
+    const results: Array<{ rig: string; blank: boolean; subject: string; head: boolean; chest: boolean; occluded: boolean }> = [];
     let control: Array<[string, boolean]> = [];
     try {
       for (const [i, rig] of RIGS.entries()) {
@@ -132,7 +138,7 @@ describe.skipIf(!HAS_CHROMIUM)('camera-rig matrix: one draft still per rig (Chro
         const blank = analyseShot([img]).findings.some((f) => f.check === 'blank-frame');
         const subject = CAMERAS[rig].subject;
         const view = (await session.inspect(FRAME)).find((v) => v.cast === subject);
-        results.push({ rig, blank, subject, head: !!view?.head, chest: !!view?.chest });
+        results.push({ rig, blank, subject, head: !!view?.head, chest: !!view?.chest, occluded: view?.headOccluded ?? true });
       }
       // negative control: the static shot with its camera turned round has neither cast member in the frame
       const away: ShotSpec = { ...spec.shots[0], camera: { ...spec.shots[0].camera, rig: { type: 'static', position: [2.6, 1.5, 4.6], target: [4.4, 1.5, 7.8] } } };
@@ -141,8 +147,8 @@ describe.skipIf(!HAS_CHROMIUM)('camera-rig matrix: one draft still per rig (Chro
     } finally {
       await session.close();
     }
-    console.log(`camera-rigs: ${results.map((r) => `${r.rig} ${r.blank ? 'BLANK' : 'drawn'} ${r.subject} head ${r.head} chest ${r.chest}`).join('; ')}`);
-    expect(results).toEqual(RIGS.map((rig) => ({ rig, blank: false, subject: CAMERAS[rig].subject, head: true, chest: true })));
+    console.log(`camera-rigs: ${results.map((r) => `${r.rig} ${r.blank ? 'BLANK' : 'drawn'} ${r.subject} head ${r.head} chest ${r.chest} occluded ${r.occluded}`).join('; ')}`);
+    expect(results).toEqual(RIGS.map((rig) => ({ rig, blank: false, subject: CAMERAS[rig].subject, head: true, chest: true, occluded: false })));
     expect(control).toEqual([
       ['researcher', false],
       ['operator', false],

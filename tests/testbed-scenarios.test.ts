@@ -95,8 +95,10 @@ describe('scenario testbed: testbed-production-film', () => {
       },
       { id: 'S05', place: 'lab-interior', preset: 'work', size: 'medium-wide', rig: 'crane', handheld: 0.2, look: 'warm-interior@1.1.0', cast: ['researcher'], out: 'cut 0' },
     ]);
-    // S04 is shot at f/2; no shot names a render backend (the configured default draws every shot)
-    expect(spec.shots[3].camera.fStop).toBe(2);
+    // S04 is the shallow-focus close-up: depth of field on, f/2, focused on the researcher (an f-number with depth of
+    // field off draws nothing); no shot names a render backend (the configured default draws every shot)
+    expect(spec.shots[3].camera).toMatchObject({ dof: 'on', fStop: 2, focus: '@researcher.head' });
+    expect(spec.shots.filter((s) => s.camera.dof !== 'off').map((s) => s.id)).toEqual(['S04']);
     expect(spec.shots.filter((s) => s.render !== undefined)).toEqual([]);
     // every look resolves in the look library
     for (const s of spec.shots) expect(resolveLook(spec.look, s.look, s.environment.template)?.refs.preset).toBe(s.look?.preset);
