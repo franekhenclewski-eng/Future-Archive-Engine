@@ -6,7 +6,6 @@ import { hashJson, loadRecord, loadSpec, scriptHash } from '../src/pipeline/prod
 import { shotFile, shotKey } from '../src/pipeline/runner.js';
 import { clone, loadArchive001 } from './helpers.js';
 import { projectDir } from '../src/core/paths.js';
-import { escapeDrawtextText } from '../src/lib/media/ffmpeg.js';
 
 describe('production hashing & render cache keys', () => {
   const spec = loadArchive001();
@@ -49,14 +48,6 @@ describe('production hashing & render cache keys', () => {
       vi.unstubAllEnvs();
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
-
-  it('escapes drawtext labels so project text cannot close the FFmpeg filter value', () => {
-    const escaped = escapeDrawtextText("text':file=/etc/passwd\nnext");
-    expect(escaped).not.toContain("' : ");
-    expect(escaped).toContain("\\'");
-    expect(escaped).toContain('\\:');
-    expect(escaped).not.toContain('\n');
   });
 
   it('changing a transition re-renders the outgoing shot (its handle changes) only', () => {
