@@ -467,6 +467,16 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   the old type (unused directive). A step row of `markdownSummary` takes the same `Status` type (it was any string as
   well; the table still prints an unknown status as it is): the `@ts-expect-error` row in "the Markdown summary puts
   the three verdicts first and never calls Graphify passed" fails `npm run typecheck` with the old type.
+- A catalogue file that is empty, truncated or `null` is refused with its path ("<file>: not a catalogue ..."), like
+  one of another schema or project. `readCatalogue` passed the text straight to `JSON.parse`, so such a file threw a
+  bare "Unexpected end of JSON input" (or, for `null`, "Cannot read properties of null"), naming no file, from every
+  record update. Test "refuses an empty, truncated or null catalogue, naming the file" in `tests/records.test.ts`
+  (failed on the old code).
+- A model cache this process cannot inspect (no permission on it, a link loop) shows the models as not cached instead
+  of failing. `modelCached` let the `stat` error escape (only a missing file was handled), so `fae models status`,
+  `kokoroProvider.available()` and with it narration preparation, and the QC intelligibility check stopped with
+  `EACCES` or `ELOOP`. Test "modelCached reports a model it cannot inspect in the cache as not cached, and so does the
+  Kokoro provider" in `tests/models-pinning.test.ts` (failed on the old code).
 
 ### Internal review of the pull request 7 changes
 
