@@ -270,8 +270,9 @@ export const SKIP_HINTS = Object.freeze({
 });
 
 /**
- * Tests behind a tool that a stage may change. When the change set since origin/main touches `sources` and a test of
- * `tests` was skipped, the skip blocks a local pass: the changed code was not exercised. Part VI adds Chromium here.
+ * Tests behind a tool that a stage may change. When the change set since origin/main touches `sources`, or one of the
+ * `tests` files itself, and a test of `tests` was skipped, the skip blocks a local pass: the changed code was not
+ * exercised. Part VI adds Chromium here.
  */
 export const GATES = Object.freeze([
   {
@@ -420,7 +421,8 @@ export function testStepStatus(exitCode, audit, rerun = null) {
 export function gatedSkips(skipped, changedFiles) {
   const out = [];
   for (const g of GATES) {
-    const touched = changedFiles.filter((f) => g.sources.test(f));
+    // a gated test file is the gate's code too: a change to it is exercised only when the test runs
+    const touched = changedFiles.filter((f) => g.sources.test(f) || g.tests.includes(f));
     const tests = skipped.filter((t) => g.tests.includes(t.file));
     if (touched.length && tests.length) out.push({ gate: g.id, enable: g.enable, touched, tests });
   }
@@ -584,16 +586,20 @@ function lastLine(text) {
 
 /**
  * Text with local paths replaced, so a report records no home path or user name: each [path, label] pair, longest
- * path first, is replaced wherever it ends at a path boundary.
+ * path first, is replaced wherever it begins and ends at a path boundary.
  * @param {string} text
  * @param {[string, string][]} pairs e.g. [[repoRoot, '.'], [homeDir, '~']]
  */
 export function redact(text, pairs) {
+  // a path begins where BEFORE in src/core/paths.ts lets one begin (the start of a line, whitespace, a quote, a bracket
+  // or punctuation, file://), or after a colour code or a JSON escape (\n, \r, \t), which tool output and the JSON
+  // report put right before a path; never inside a longer path (/mnt/work/fae is not /work/fae)
+  const before = String.raw`(?<=^|[\s'"\x60=:;,()\[\]{}<>|]|file://|\\[nrt]|(?:\x1b|\\u001b)\[[\d;?]*[A-Za-z])`;
   let out = String(text);
   for (const [from, to] of [...pairs].filter(([f]) => f && f.length > 1).sort((a, b) => b[0].length - a[0].length)) {
     const esc = from.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     // a boundary is a separator, quote, bracket or punctuation, or a full stop that ends a sentence ("in /x/repo.")
-    out = out.replace(new RegExp(esc + '(?=[/\\\\\\s\'"`):,;\\]]|\\.(?:\\s|$)|$)', 'gm'), to);
+    out = out.replace(new RegExp(before + esc + '(?=[/\\\\\\s\'"`):,;\\]]|\\.(?:\\s|$)|$)', 'gm'), to);
   }
   return out;
 }

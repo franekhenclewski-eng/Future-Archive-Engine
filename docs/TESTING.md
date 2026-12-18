@@ -89,6 +89,10 @@ and one in `tests/interaction.test.ts` then skip for want of the MakeHuman asset
 changed. Point them at the main checkout's copy (read only):
 `FAE_MAKEHUMAN_DIR=<main checkout>/assets/cache/makehuman npm run -s verify`.
 
+For F7 a Blender-gated test file counts as Blender code too (`tests/cycles-blender5.test.ts`,
+`tests/face-corrections-blender.test.ts`): a branch that changes one while the test is skipped gets no pass, since
+the changed test never ran.
+
 ## CI jobs and verify steps
 
 | CI job (`.github/workflows/ci.yml`) | What it runs | verify steps | In the CI verdict |

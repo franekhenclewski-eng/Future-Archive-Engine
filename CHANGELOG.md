@@ -238,6 +238,22 @@ cycles engine changelogs.
   compared by real path, so a `FAE_PROJECTS_DIR` that leads to the repository's `projects/` or `testbeds/` through a
   link still gets the git step for that tree, never "nothing needs committing". Test in `tests/identity.test.ts`
   (failed with the first version of this fix, which compared the spelling).
+- `npm run verify` runs, and writes its report, where the system knows no home directory. `os.homedir()` throws when
+  `HOME` is unset and the user has no passwd entry, and `scripts/verify.mjs` called it unguarded while it set up its
+  path redaction, so it stopped with an uncaught `SystemError` before any step and wrote no report. It now redacts no
+  home path then, as `localPlaces()` in `src/core/paths.ts` already did. Test "starts where the system knows no home
+  directory" in `tests/verify.test.ts`, which runs `verify.mjs` with a throwing `os.homedir()` (failed on the old code).
+- `npm run verify`'s report redacts a local path only where the path begins, never inside a longer path. Its
+  `redact` had no left boundary, so the checkout `/work/fae` was also replaced inside `/mnt/work/fae/x`
+  (`/mnt./x`), and a home directory `/root` inside the relative path `lib/root/x` (`lib~/x`). A path now begins
+  where `BEFORE` in `src/core/paths.ts` lets one begin, or right after a colour code or a JSON escape (`\n`, `\r`,
+  `\t`): tool output and the JSON report put those before a path, and a path there is still redacted. Test "redacts a
+  path only where it begins at a path boundary" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`'s skip audit (F7) counts a change to a Blender-gated test file itself as Blender code. A branch that
+  changed `tests/cycles-blender5.test.ts` or `tests/face-corrections-blender.test.ts` where Blender is missing got a
+  local pass, although the changed test was skipped and never ran. Found while checking the gate's `.py` rule. Test
+  "counts a change to a Blender-gated test file itself as Blender code" in `tests/verify.test.ts` (failed on the old
+  code).
 
 ### Repository reorganization: verification, guards, documentation map
 

@@ -647,11 +647,30 @@ describe('npm run verify: the vitest report', () => {
     expect(GATES[0].enable).toMatch(/scripts\/setup-blender\.sh/);
     expect(GATES[0].enable).toMatch(/FAE_MAKEHUMAN_DIR/);
     expect(gatedSkips(skipped, ['poc/character-visual/blender/tests.py'])).toHaveLength(1);
+    // every Python file counts (docs/TESTING.md): the gated tests run Blender scripts outside the directories listed,
+    // tests/blender/face_corrections.py with the character-detail and character generation scripts it imports (G7-30)
+    const face = [{ file: 'tests/face-corrections-blender.test.ts', name: 'face corrections' }];
+    for (const py of ['tests/blender/face_corrections.py', 'src/engines/character-detail/blender/head_export.py', 'src/engines/character/generation/blender/vertex_labels.py'])
+      expect(gatedSkips(face, [py]), py).toHaveLength(1);
     // findBlender (src/engines/cycles/blender.ts) decides whether these tests skip at all
     expect(gatedSkips(skipped, ['src/engines/cycles/blender.ts'])).toHaveLength(1);
     expect(gatedSkips(skipped, ['src/engines/cycles/render-shot.ts'])).toHaveLength(1);
     expect(gatedSkips(skipped, ['src/pipeline/runner.ts', 'docs/TESTING.md'])).toEqual([]);
     expect(gatedSkips([{ file: 'tests/voice.test.ts', name: 'kokoro' }], ['src/engines/cycles/blender/acting.py'])).toEqual([]);
+  });
+
+  it('counts a change to a Blender-gated test file itself as Blender code', () => {
+    // the gated test was skipped, so its own changed lines never ran: no pass
+    const skipped = [
+      { file: 'tests/cycles-blender5.test.ts', name: 'cycles adapter › renders' },
+      { file: 'tests/face-corrections-blender.test.ts', name: 'face corrections' },
+    ];
+    for (const f of GATES[0].tests) {
+      expect(gatedSkips(skipped, [f]), f).toEqual([{ gate: 'blender', enable: GATES[0].enable, touched: [f], tests: skipped }]);
+      expect(skipAudit(skipped, [f], 'full').status, f).toBe('blocked');
+    }
+    // another test file is not the gate's code
+    expect(gatedSkips(skipped, ['tests/verify.test.ts'])).toEqual([]);
   });
 
   it('F7 never claims that no gated code changed when origin/main could not be compared', () => {
@@ -756,6 +775,37 @@ describe('npm run verify: git, environment and report helpers', () => {
         ['/srv/u/repo', '<repository>'],
       ]),
     ).toBe('run npm ci in <repository>. Home is ~.\n~/repo.git');
+  });
+
+  it('redacts a path only where it begins at a path boundary, never as the tail of a longer path (G7-29)', () => {
+    const pairs: [string, string][] = [
+      ['/work/fae', '.'],
+      ['/root', '~'],
+    ];
+    // other directories whose names end with the same names stay as they are
+    expect(redact('see /mnt/work/fae/x and /work/fae/y', pairs)).toBe('see /mnt/work/fae/x and ./y');
+    expect(redact('src/root/x and /srv/chroot/root/y, /root/.npm', pairs)).toBe('src/root/x and /srv/chroot/root/y, ~/.npm');
+    // what may come before a path, as BEFORE in src/core/paths.ts
+    expect(redact("cwd=/work/fae/x (/root/a) [/root/b] '/root/c' `/root/d` </root/e> {/root/f} a|/root/g;/root/h,/root/i:/root/j", pairs)).toBe(
+      "cwd=./x (~/a) [~/b] '~/c' `~/d` <~/e> {~/f} a|~/g;~/h,~/i:~/j",
+    );
+    expect(redact('at file:///work/fae/x.ts:1:2\n/root/y\r\n\t/root/z', pairs)).toBe('at file://./x.ts:1:2\n~/y\r\n\t~/z');
+    // and what tool output and the JSON report put right before a path: a colour code, a JSON escape
+    expect(redact(' RUN  v5 \x1b[90m/work/fae/tests\x1b[39m', pairs)).toBe(' RUN  v5 \x1b[90m./tests\x1b[39m');
+    expect(redact(JSON.stringify({ out: 'a\n/work/fae/x\t/root/y\r/root/z', colour: '\x1b[2m/root/w' }), pairs)).toBe(JSON.stringify({ out: 'a\n./x\t~/y\r~/z', colour: '\x1b[2m~/w' }));
+  });
+
+  it('starts where the system knows no home directory: os.homedir() throws (HOME unset, a user with no passwd entry) (G7-28)', () => {
+    // verify.mjs runs with os.homedir() throwing, as Node's does then; GIT_DIR names no repository, so the run stops at
+    // its first git query, after it has set up its path redaction (PATHS)
+    const noHome = `data:text/javascript,${encodeURIComponent("import os from 'node:os'; os.homedir = () => { throw new Error('A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)'); };")}`;
+    const r = spawnSync(process.execPath, ['--import', noHome, path.join(ROOT, 'scripts/verify.mjs'), '--preflight'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: { ...process.env, GIT_DIR: path.join(os.tmpdir(), 'fae-verify-no-repository') },
+    });
+    expect(r.stderr).not.toMatch(/uv_os_homedir/);
+    expect(r.stderr).toMatch(/not a git checkout/);
   });
 
   it('the Markdown summary puts the three verdicts first and never calls Graphify passed', () => {
