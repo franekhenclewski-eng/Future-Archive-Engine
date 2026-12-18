@@ -23,9 +23,10 @@ export type CoverageLevel = 'spec' | 'runtime' | 'frames' | 'film' | 'validation
  *  - `not-automated`: an entry of shot QC's NOT_AUTOMATED list (always sent to a person);
  *  - `function`: an export `id` of the module `file`;
  *  - `rule`: a validator rule of `file`, named by the words of its message;
- *  - `tool`: a command-line tool or a test file, by its path.
+ *  - `test`: a test file that checks the property on every `npm run check` (where its tools exist), by its path;
+ *  - `tool`: a command-line tool a person or a run starts, by its path.
  */
-export type DetectorSource = 'shot-qc' | 'qc' | 'video' | 'preflight' | 'frames' | 'not-automated' | 'function' | 'rule' | 'tool';
+export type DetectorSource = 'shot-qc' | 'qc' | 'video' | 'preflight' | 'frames' | 'not-automated' | 'function' | 'rule' | 'test' | 'tool';
 
 export interface Detector {
   source: DetectorSource;
@@ -60,6 +61,7 @@ const video = (id: string): Detector => ({ source: 'video', id, level: 'film' })
 const frames = (id: string): Detector => ({ source: 'frames', id, level: 'frames' });
 const fn = (file: string, id: string, level: CoverageLevel, reportOnly?: true): Detector => ({ source: 'function', file, id, level, ...(reportOnly ? { reportOnly } : {}) });
 const rule = (file: string, id: string): Detector => ({ source: 'rule', file, id, level: 'spec' });
+const test = (id: string, level: CoverageLevel): Detector => ({ source: 'test', id, level });
 const tool = (id: string, level: CoverageLevel): Detector => ({ source: 'tool', id, level, reportOnly: true });
 const notAutomated = (id: string): Detector => ({ source: 'not-automated', id, level: 'frames' });
 
@@ -281,7 +283,7 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     id: 'hair-instability',
     brief: '10.2',
     item: 'Hair instability',
-    detectors: [tool('tests/character-detail-dynamics.test.ts', 'validation-engine'), tool('src/cli/detail-hair.ts', 'validation-engine')],
+    detectors: [test('tests/character-detail-dynamics.test.ts', 'validation-engine'), tool('src/cli/detail-hair.ts', 'validation-engine')],
     automated: 'partial',
     humanReview: true,
     inspection: 'hair sequence sheets of the character-detail engine, recorded in the visual evidence register',
@@ -292,7 +294,7 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     id: 'deformation-instability',
     brief: '10.2',
     item: 'Deformation instability',
-    detectors: [tool('src/cli/deformation.ts', 'validation-engine'), tool('tests/deformation-c10.test.ts', 'validation-engine')],
+    detectors: [tool('src/cli/deformation.ts', 'validation-engine'), test('tests/deformation-c10.test.ts', 'validation-engine')],
     automated: 'partial',
     humanReview: true,
     inspection: 'deformation measurements (H1, C10) and sequence frames of production shots, recorded in the visual evidence register',
@@ -303,7 +305,7 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     id: 'contact-discontinuities',
     brief: '10.2',
     item: 'Contact discontinuities',
-    detectors: [tool('src/cli/foot-contact.ts', 'runtime'), tool('tests/foot-contact.test.ts', 'runtime'), qc('cycles-contact', 'runtime')],
+    detectors: [tool('src/cli/foot-contact.ts', 'runtime'), test('tests/foot-contact.test.ts', 'runtime'), qc('cycles-contact', 'runtime')],
     automated: 'partial',
     humanReview: true,
     inspection: 'feet and hands in sequence frames of walking and pressing shots, recorded in the visual evidence register',
@@ -342,10 +344,11 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     id: 'simulation-resets',
     brief: '10.2',
     item: 'Simulation resets',
-    detectors: [tool('tests/frame-seek-determinism.test.ts', 'runtime')],
-    automated: 'yes',
-    humanReview: false,
-    inspection: 'none needed: productions run no simulation; particles are a pure function of shot time and a frame drawn after a seek equals the frame drawn in sequence',
+    detectors: [test('tests/frame-seek-determinism.test.ts', 'runtime')],
+    automated: 'partial',
+    humanReview: true,
+    inspection: `productions run no simulation and particles are a pure function of shot time; where Chromium is missing, a shot with particles is looked at on ${SHEET}`,
+    reason: 'the test that draws a frame after a seek and compares it with the frame drawn in sequence needs Chromium and is skipped where Chromium is missing, CI included',
   },
   {
     id: 'animation-transitions',
