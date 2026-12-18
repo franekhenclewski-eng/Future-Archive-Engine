@@ -71,8 +71,13 @@ export interface PipelineState {
 
 export function loadState(id: string): PipelineState {
   const f = outDir(id).state;
-  if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8'));
-  return { project: id, shots: {}, stages: {} };
+  if (!fs.existsSync(f)) return { project: id, shots: {}, stages: {} };
+  try {
+    return JSON.parse(fs.readFileSync(f, 'utf8'));
+  } catch (e) {
+    // a damaged state names its file (JSON.parse alone says only "Unexpected end of JSON input")
+    throw new Error(`${f}: ${(e as Error).message}`, { cause: e });
+  }
 }
 
 /** Write the state whole (atomically: a crash leaves the old state or the new one, never a part). */

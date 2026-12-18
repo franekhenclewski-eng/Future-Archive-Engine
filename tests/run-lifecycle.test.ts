@@ -189,6 +189,27 @@ describe('production run lifecycle', () => {
     expect(JSON.parse(fs.readFileSync(lockFile(), 'utf8')).token).toBe(holder.token);
   });
 
+  it.runIf(fs.existsSync('/proc/self/fd'))('leaves no log file open when a run fails before it is recorded (a damaged state.json)', async () => {
+    fs.mkdirSync(outDir(ID).base, { recursive: true });
+    fs.writeFileSync(outDir(ID).state, '{ "project": '); // cut short
+    const openLogs = () =>
+      fs.readdirSync('/proc/self/fd').filter((fd) => {
+        try {
+          return fs.readlinkSync(`/proc/self/fd/${fd}`).startsWith(outDir(ID).base + path.sep);
+        } catch {
+          return false;
+        }
+      }).length;
+    for (let i = 0; i < 3; i++) {
+      // no log given: the run makes its own, writing to output/<id>/logs/<runId>.jsonl
+      await expect(runPipeline(ID, { quality: 'draft', stopAfter: 'validate' })).rejects.toThrow(/state\.json/);
+      await new Promise((r) => setTimeout(r, 5)); // another run id
+    }
+    await new Promise((r) => setTimeout(r, 100)); // a stream opens on a later tick
+    expect(openLogs()).toBe(0);
+    expect(loadRecord(ID).history).toEqual([]);
+  });
+
   it('records a failed stage and the run error without the checkout or home path; the local state keeps them', async () => {
     // what ffmpeg prints when the subtitles filter loads the fonts (the text a committed record once kept verbatim)
     const font = path.join(paths.root, 'assets', 'fonts', 'Inter-Medium.otf');

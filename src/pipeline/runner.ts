@@ -172,7 +172,6 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
   const runId = new Date().toISOString().replace(/[:.]/g, '-');
   const dirs = outDir(projectId);
   const logFile = path.join(dirs.logs, `${runId}.jsonl`);
-  const log = opts.log ?? new Logger('fae', { file: logFile });
   const spec = loadSpec(projectId);
   const timeline = buildTimeline(spec);
   const quality = QUALITY[opts.quality];
@@ -191,6 +190,9 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
     },
     opts.resumeOf ? `run started (resumes ${opts.resumeOf})` : 'run started',
   );
+  // the run's log, opened only now: what comes before it logs nothing, and a failure there (a damaged state.json, a
+  // missing spec) would otherwise leave the log's file open, one per attempt in a long-lived `fae queue run`
+  const log = opts.log ?? new Logger('fae', { file: logFile });
   // runs that ended without recording it (killed, or their container gone) are recorded as interrupted now (or as their
   // run-end journal says); a resumed run is annotated (resumedBy), its status stays as it is
   let marked: Array<{ runId: string; status: RunStatus; pid?: number; host?: string }>;

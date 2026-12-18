@@ -312,6 +312,13 @@ version changes.
   `docs/production/adr/ADR-035-production-lifecycle.md` and `ADR-044-pipeline-seams.md` say so. Test "journals a run
   that a signal ends while its finish waits for the record lock as it finished, not interrupted" in
   `tests/run-lifecycle.test.ts` (failed on the old code: the next load recorded it interrupted).
+- Run start: a run that fails before it is recorded (a damaged `state.json`, a missing spec, a host salt that cannot be
+  written) no longer leaves its log file open. `runLocked` opened the run's log first and closed it only when the start
+  record write failed, so every other early failure kept one file descriptor and an empty log file, one per job attempt
+  in a long-lived `fae queue run`. The log is now opened after the loads, which log nothing. A damaged `state.json` is
+  also named in the error, which said only "Unexpected end of JSON input" (`loadState` in `src/pipeline/state.ts`).
+  Test "leaves no log file open when a run fails before it is recorded (a damaged state.json)" in
+  `tests/run-lifecycle.test.ts` (failed on the old code: three failed runs left three log files open).
 
 ### Repository reorganization: verification, guards, documentation map
 
