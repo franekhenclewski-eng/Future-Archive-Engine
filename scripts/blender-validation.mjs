@@ -398,10 +398,10 @@ await step('V6', async (item) => {
 if (opts.writeC10 && state.c10.length) {
   const file = path.join(ROOT, C10_FILE);
   const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const old = doc.blender.filter((r) => !r.stack);
-  doc.blender = [...old, ...state.c10];
+  const before = doc.blender.length;
+  doc.blender = B.mergeC10Rows(doc.blender, state.c10);
   fs.writeFileSync(file, `${JSON.stringify(doc, null, 1)}\n`);
-  console.log(`${C10_FILE}: ${old.length} earlier rows kept, ${state.c10.length} rows of this run written`);
+  console.log(`${C10_FILE}: ${state.c10.length} rows of this run written (${before} rows before, ${doc.blender.length} now)`);
 }
 const statusEnd = porcelainEntries(git('status', '--porcelain'));
 const allowed = opts.writeC10 ? statusEnd.filter((l) => !(l.endsWith(` ${C10_FILE}`) && !statusStart.includes(l))) : statusEnd;

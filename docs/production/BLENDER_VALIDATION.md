@@ -43,9 +43,9 @@ an `output/_characters` directory by hash again.
 ## How to run
 
 ```bash
-npx tsx scripts/blender-validation.mjs                 # everything: about 36 min on 4 vCPU (V3 alone 18 min)
+npx tsx scripts/blender-validation.mjs                 # everything: 36 min on 4 vCPU at load 2-3 (V3 alone 18 min; 25 min at load 8)
 npx tsx scripts/blender-validation.mjs --only V4       # one step and what it needs (or item ids: V5.S4n1:e2e-01-standard)
-npx tsx scripts/blender-validation.mjs --write-c10     # also append this run's Blender rows to docs/deformation/benchmarks/c10.json
+npx tsx scripts/blender-validation.mjs --write-c10     # also write this run's Blender rows to docs/deformation/benchmarks/c10.json
 npx tsx scripts/blender-validation.mjs --reuse         # reuse bodies and dressed characters this checkout already made
 ```
 
@@ -71,7 +71,9 @@ the run directory (`c10-blender.json`), and the three existing Blender rows were
 outside the CLI. The runner's `--write-c10` does that assembly: one row per measured body and stack, with the stack,
 correctives and options, Blender version, generator, commit, run directory name and fingerprint, and per check the
 limit, reference, before and after values and both verdicts, judged by `c10Checks` from
-`src/engines/character/system/generation.ts`. The three earlier rows (corrective stack 1.0.0, no `stack` field) stay.
+`src/engines/character/system/generation.ts`. A row replaces the earlier row of the same body and stack; every other
+row stays, so a run with `--only` drops nothing it did not measure. The three historical rows (corrective stack 1.0.0,
+no `stack` field) stay.
 
 ## The run at head (2026-12-18)
 

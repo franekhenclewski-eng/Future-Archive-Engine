@@ -288,6 +288,22 @@ export function mirrorCounts(text) {
 }
 
 /**
+ * The Blender rows of docs/deformation/benchmarks/c10.json after a `--write-c10` run: a row of this run replaces the
+ * earlier row of the same body and stack, every other row stays (the historical rows without `stack`, and the rows of
+ * bodies or stacks this run did not measure, so a `--only` run cannot drop them). Kept rows keep their order; new
+ * ones follow.
+ * @param {{ id: string, stack?: string }[]} existing
+ * @param {{ id: string, stack: string }[]} rows
+ */
+export function mergeC10Rows(existing, rows) {
+  const key = (r) => `${r.id}\u0000${r.stack ?? ''}`;
+  const fresh = new Map(rows.map((r) => [key(r), r]));
+  const out = existing.map((r) => (r.stack && fresh.has(key(r)) ? fresh.get(key(r)) : r));
+  const placed = new Set(out.filter((r) => r.stack).map(key));
+  return [...out, ...rows.filter((r) => !placed.has(key(r)))];
+}
+
+/**
  * The checks of one `detail check --write` row by status: the detail check writes upper-case statuses (PASS, FAIL,
  * PARTIAL, NOT TESTED, SKIPPED).
  * @param {{ checks: { id: string, status: string }[] }} row
@@ -355,8 +371,8 @@ output/_blender-validation/<run>/report.json. Exit 0: every item passed; 1: an i
   --only       run only these items or steps (env, artefacts, V1, V3, V4, V5, V6) and what they need; the others
                are reported as not-run, so a partial run never exits 0
   --reuse      accept characters and dressings the generator's own cache already holds (default: made again, --force)
-  --write-c10  append the Blender rows of V4 and V5 to docs/deformation/benchmarks/c10.json (the only tracked file
-               the run may change)
+  --write-c10  write the Blender rows of V4 and V5 to docs/deformation/benchmarks/c10.json, replacing the earlier row
+               of the same body and stack (the only tracked file the run may change)
   --threads    Blender threads for the detail views (default 3)`;
 
 /** Parse the command line. */

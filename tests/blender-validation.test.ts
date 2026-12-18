@@ -164,6 +164,33 @@ describe('C10 rows (production rule c10Checks) and their verdict', () => {
     expect(B.remeasureLine('nothing')).toBeNull();
   });
 
+  it('--write-c10 replaces the row of the same body and stack and keeps every other row', () => {
+    const old = [{ id: 'e2e-01-standard' }, { id: 'a', stack: 'default', v: 1 }, { id: 'a', stack: 'S4n1', v: 1 }, { id: 'b', stack: 'default', v: 1 }];
+    const rows = [
+      { id: 'a', stack: 'default', v: 2 },
+      { id: 'c', stack: 'default', v: 2 },
+    ];
+    // a partial run (--only) does not drop the rows it did not measure; the historical row without a stack stays
+    expect(B.mergeC10Rows(old, rows)).toEqual([
+      { id: 'e2e-01-standard' },
+      { id: 'a', stack: 'default', v: 2 },
+      { id: 'a', stack: 'S4n1', v: 1 },
+      { id: 'b', stack: 'default', v: 1 },
+      { id: 'c', stack: 'default', v: 2 },
+    ]);
+    // the committed rows: three historical rows, then one row per body and stack, no duplicates
+    const committed = JSON.parse(fs.readFileSync('docs/deformation/benchmarks/c10.json', 'utf8')).blender as { id: string; stack?: string }[];
+    expect(committed.filter((r) => !r.stack).length).toBe(3);
+    const keys = committed.filter((r) => r.stack).map((r) => `${r.id} ${r.stack}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(
+      B.mergeC10Rows(
+        committed,
+        committed.filter((r) => r.stack),
+      ),
+    ).toEqual(committed);
+  });
+
   it('lists the FAIL and PARTIAL checks of a detail check row', () => {
     // the detail check writes upper-case statuses: a lower-case comparison listed no FAIL of 17 (first run, V6.check)
     const row = {
