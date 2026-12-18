@@ -226,6 +226,16 @@ cycles engine changelogs.
   (`ciCandidates`, `ciNoResult` and `ciVerdict` in `scripts/lib/verify-steps.mjs`). Test "prefers the run of the
   current branch, and a run in which no required job ran never hides one with a result" in `tests/verify.test.ts`
   (failed on the old code).
+- `scripts/setup.sh`: the libx264 check reads ffmpeg's encoder list into a variable first, as the filter check does.
+  `ffmpeg -encoders | grep -q libx264` under `pipefail` failed whenever grep exited at its first match while ffmpeg was
+  still writing (SIGPIPE, status 141), and setup then stopped with "ffmpeg lacks: libx264" before `npm ci`: 19 of 20
+  runs with the real ffmpeg 6.1.1 here, none of 20 now. Test "finds libx264 in a long encoder list and goes on to
+  npm ci" in `tests/setup-script.test.ts`, which runs the script with stubs for ffmpeg, npm and npx (failed on the old
+  script every time).
+- `scripts/setup.sh`: a failed runtime build stops setup with "runtime build failed" and exit 1. The line was
+  `npm run -s build:runtime >/dev/null && echo …`, and `set -e` does not act on the left side of `&&`, so setup went
+  on, printed "setup complete" and exited 0 with `dist/runtime` missing or stale. Test "stops with an error when the
+  runtime build fails, and never prints "setup complete"" in `tests/setup-script.test.ts` (failed on the old script).
 
 ### Repository reorganization: verification, guards, documentation map
 

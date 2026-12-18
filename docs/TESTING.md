@@ -135,7 +135,7 @@ files: `npm test`.
 | Pipeline, delivery and encode | `npx vitest run pipeline run-lifecycle queue deliver draft-history encode dir-lock` | 11 |
 | Story, spec and editing | `npx vitest run validate story generator storyboard timeline editing catalog cli-args` | 10 |
 | QC | `npx vitest run qc readiness parity visual-quality framing` | 12 |
-| Repository rules (architecture, contracts, docs, hygiene, dependencies, CI workflow, Python syntax, verification) | `npx vitest run architecture engine-contracts docs repo-hygiene resources deps-report models-pinning local-paths ci-workflow python-syntax verify version` | 13 |
+| Repository rules (architecture, contracts, docs, hygiene, dependencies, CI workflow, Python syntax, verification, setup script) | `npx vitest run architecture engine-contracts docs repo-hygiene resources deps-report models-pinning local-paths ci-workflow python-syntax verify version setup-script` | 14 |
 
 What some of these files check:
 
@@ -150,6 +150,7 @@ What some of these files check:
 | `asset-manifest-paths.test.ts` | every `fetch` script and non-URL `source` in `src/engines/cycles/assets.manifest.json` is a tracked file, and every asset with third-party files names its fetch script |
 | `repo-hygiene.test.ts` | no secrets, local settings, heavy media, personal data or session links in tracked files |
 | `verify.test.ts` | the quick tier (`tests/tiers.json`) and the step table, verdict rules and parsers of `npm run verify` |
+| `setup-script.test.ts` | `scripts/setup.sh` run as it is with stubs for ffmpeg, npm and npx first on PATH (nothing is installed, built or fetched): libx264 is found in an encoder list longer than a pipe holds, a missing encoder or filter still stops it, and a failed runtime build stops it with an error instead of "setup complete" |
 | `version.test.ts` | the `package.json` version equals the newest numbered CHANGELOG section; lockfile root and Node range agree |
 | `cli-args.test.ts` | option parsing (`--quality draft` is an option, not a shot) |
 | `validate.test.ts`, `story-engine.test.ts`, `generator.test.ts` | spec validation, story engine, critique |
