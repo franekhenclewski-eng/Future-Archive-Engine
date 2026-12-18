@@ -254,13 +254,16 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
     }
   };
   const baselineMB = memoryNow();
+  /** a sampler that threw once is not asked again (its error is returned once, not every 2 s) */
+  let rssBroken = false;
   /** one sample of the run's resident memory: the graph's peak, and the peak of every job running now */
   const sampleRss = () => {
-    if (!opts.rss) return;
+    if (!opts.rss || rssBroken) return;
     let mb: number | null;
     try {
       mb = opts.rss();
     } catch (err) {
+      rssBroken = true;
       listenerErrors.push(toError(err));
       return;
     }

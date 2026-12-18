@@ -5,7 +5,18 @@
 import { describe, expect, it } from 'vitest';
 import { PermanentError } from '../src/pipeline/cache.js';
 import type { Job, JobGraph, JobKind, JobSlots } from '../src/pipeline/jobs.js';
-import { DiskAdmissionError, SessionPool, checkGraph, runJobs, type Executor, type ExecutorContext, type GraphResult, type RunJobsOptions, type SchedulerEvent } from '../src/pipeline/scheduler.js';
+import {
+  DiskAdmissionError,
+  DiskFullError,
+  SessionPool,
+  checkGraph,
+  runJobs,
+  type Executor,
+  type ExecutorContext,
+  type GraphResult,
+  type RunJobsOptions,
+  type SchedulerEvent,
+} from '../src/pipeline/scheduler.js';
 
 interface Deferred {
   promise: Promise<void>;
@@ -487,6 +498,116 @@ describe('scheduler: slots and admission', () => {
     const r2 = await runJobs(g2, { 'render-frames': f.exec }, { slots: { chromium: 1 } });
     expect(r2.failures[0].error.message).toBe('no executor for jobs of kind prepare-shot');
     expect(g2.jobs.P.state).toBe('failed');
+  });
+});
+
+describe('scheduler: disk admission and resident memory (ADR-043)', () => {
+  it('passes the disk check what the jobs in flight have still to write: their bytes less the share their progress says is done', async () => {
+    const f = fakes();
+    const calls: Array<[number, number]> = [];
+    const g = graph([
+      { id: 'S1', slots: { chromium: 1, diskBytes: 1000 } },
+      { id: 'S2', slots: { chromium: 1, diskBytes: 1000 } },
+      { id: 'S3', slots: { chromium: 1, diskBytes: 1000 } },
+      { id: 'S4', slots: { chromium: 1 } }, // writes nothing kept: never checked
+    ]);
+    g.jobs.S1.progress = { done: 0, total: 4, reused: 0, unit: 'frames' };
+    const h = start(g, f.exec, { slots: { chromium: 2 }, disk: (bytes, inFlight) => (calls.push([bytes, inFlight]), { ok: true }) });
+    await flush();
+    expect(calls).toEqual([
+      [1000, 0],
+      [1000, 1000], // S1 has written nothing yet
+    ]);
+    f.ctx('S1').progress(3, 4);
+    await f.finish('S2');
+    expect(calls.at(-1)).toEqual([1000, 250]); // S1 is three quarters done
+    await f.finish('S1');
+    await f.finish('S3');
+    await f.finish('S4');
+    expect((await h.promise).status).toBe('done');
+    expect(calls).toHaveLength(3);
+  });
+
+  it('refuses a job the disk will not hold once the bytes in flight are counted, as a disk-full error (never retried)', async () => {
+    const f = fakes();
+    const g = graph([
+      { id: 'S1', slots: { chromium: 1, diskBytes: 600 } },
+      { id: 'S2', slots: { chromium: 1, diskBytes: 600 }, attempts: 3 },
+    ]);
+    const free = 1000;
+    const h = start(g, f.exec, { slots: { chromium: 2 }, disk: (bytes, inFlight) => (bytes + inFlight <= free ? { ok: true } : { ok: false, detail: `need ${bytes + inFlight}, free ${free}` }) });
+    await flush();
+    await f.finish('S1');
+    const r = await h.promise;
+    expect(g.jobs.S2).toMatchObject({ state: 'failed', attempts: 0, error: { permanent: true } });
+    expect(r.failures[0].error).toBeInstanceOf(DiskFullError);
+    expect(r.failures[0].error).toBeInstanceOf(DiskAdmissionError);
+    expect(r.failures[0].error.message).toBe('disk: need 1200, free 1000');
+  });
+
+  it('samples the resident memory of the run while jobs run: each job its own peak, the graph the highest', async () => {
+    const f = fakes();
+    let mb: number | null = 100;
+    const g = graph([{ id: 'S1' }, { id: 'S2' }]);
+    // S1's processes are gone by the time S2 starts (the sample at a start comes after its transition to running)
+    const onEvent = (e: SchedulerEvent) => void (e.type === 'transition' && e.job.id === 'S2' && e.to === 'running' && (mb = 300));
+    const h = start(g, f.exec, { rss: () => mb, rssSampleMs: 60_000, onEvent });
+    await flush();
+    mb = 700; // sampled when S1 ends
+    await f.finish('S1');
+    expect(g.jobs.S2.state).toBe('running');
+    mb = null; // a sample that cannot be read changes nothing
+    await f.finish('S2');
+    const r = await h.promise;
+    expect(g.jobs.S1.peakRssMB).toBe(700);
+    expect(g.jobs.S2.peakRssMB).toBe(300);
+    expect(r.peakRssMB).toBe(700);
+  });
+
+  it('samples on a timer while a job runs, and stops asking a sampler that threw (its error returned once)', async () => {
+    const f = fakes();
+    let mb = 100;
+    let calls = 0;
+    const g = graph([{ id: 'S1' }]);
+    const h = start(g, f.exec, { rss: () => (calls++, mb), rssSampleMs: 10 });
+    await flush();
+    mb = 900;
+    await until(() => (g.jobs.S1.peakRssMB ?? 0) === 900, 'a timed sample');
+    mb = 50;
+    await f.finish('S1');
+    expect((await h.promise).peakRssMB).toBe(900);
+    expect(calls).toBeGreaterThan(2);
+
+    const f2 = fakes();
+    let thrown = 0;
+    const g2 = graph([{ id: 'S1' }]);
+    const h2 = start(g2, f2.exec, {
+      rss: () => {
+        thrown++;
+        throw new Error('no /proc');
+      },
+      rssSampleMs: 10,
+    });
+    await flush();
+    await tick(50);
+    await f2.finish('S1');
+    const r2 = await h2.promise;
+    expect(r2.status).toBe('done');
+    expect(r2.listenerErrors.map((e) => e.message)).toEqual(['no /proc']);
+    expect(thrown).toBe(1);
+    expect(r2.peakRssMB).toBeUndefined();
+    expect(g2.jobs.S1.peakRssMB).toBeUndefined();
+  });
+
+  it('without a sampler records no memory figure', async () => {
+    const f = fakes();
+    const g = graph([{ id: 'S1' }]);
+    const h = start(g, f.exec);
+    await flush();
+    await f.finish('S1');
+    const r = await h.promise;
+    expect(r.peakRssMB).toBeUndefined();
+    expect('peakRssMB' in g.jobs.S1).toBe(false);
   });
 });
 
