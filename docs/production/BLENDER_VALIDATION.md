@@ -81,8 +81,9 @@ Run `20261218T145223Z-e47043d`: commit e47043d (the code it measured, `src/`, `c
 to the branch head; later X4 commits touch only the runner, its test and this document), clean working tree, `--write-c10`,
 Blender 5.0.1 for both roles (`/opt/blender-5.0.1-linux-x64`), node v22.23.5, 4 vCPU, no GPU (`fae hardware`: device
 auto → cpu). Through the heavy-lane lock; 14:52:23 to 15:28:12 UTC, 35.8 min; load average (1 min) 1.60 at the start
-and 2.26 at the end, 1.5 to 5.8 at the ends of the items (other agents shared the machine). Result: **66 pass, 3 fail, 8 not-run, exit 1**. The three
-failures are one defect (below); the eight not-run items are the ones that need a dressed character.
+and 2.26 at the end, 1.5 to 5.8 at the ends of the items (other agents shared the machine). Result: **66 pass,
+3 fail, 8 not-run, exit 1**. The three failures are one defect (below); the eight not-run items are the ones that need
+a dressed character.
 
 | Step | Result at head | Time |
 | --- | --- | --- |
@@ -117,12 +118,13 @@ e2e-03-3a6bf166d5005bfd; appearance checks 34/34, 33/48 and 20/26 pass), their d
 and `gltf-import` (52/52, the dressed e2e-03 GLB found by the pattern) pass with 0 skipped. V6 on that e2e-03:
 
 - `detail head-export`: written and parses (exporter 1.3.0).
-- `detail check`: 49 PASS, 17 FAIL, 10 PARTIAL, 1 NOT TESTED, 1 SKIPPED. The 17 FAIL and 10 PARTIAL are the ones
-  `docs/character-detail/adr/ADR-031-face-eye-oral-checks-and-rig-contracts.md` and
-  `docs/character-detail/CARRYOVER.md` record for e2e-03 (48 PASS, 17 FAIL, 10 PARTIAL there; one PASS more now):
-  eyeball radius, aperture and eye width, lid clearance, lookUp and lookDown (lids not driven on vertical gaze), the
-  jaw-chain hair weights (`rig.scope.jaw15/22/30`), closed-bite occlusion, the tongue in every state, and teeth
-  against skin from jaw 22° (PARTIAL at 15° and closed).
+- `detail check`: 49 PASS, 17 FAIL, 10 PARTIAL, 1 NOT TESTED, 1 SKIPPED: the FAIL and PARTIAL counts that
+  `docs/character-detail/adr/ADR-031-face-eye-oral-checks-and-rig-contracts.md` records for e2e-03 (48 PASS there; one
+  PASS more now), and every FAIL has a recorded cause in `docs/character-detail/CARRYOVER.md`: eyeball radius,
+  aperture and eye width, lid clearance, lookUp and lookDown (lids not driven on vertical gaze), the jaw-chain hair
+  weights (`rig.scope.jaw15/22/30`), closed-bite occlusion, the tongue in every state, and teeth against skin from jaw
+  22° (PARTIAL at 15° and closed). The other PARTIALs: `eyes.lookLeft`, `eyes.lookRight`, `eyes.lid-visible`, and
+  the rig scopes of jaw 8° and the four gaze directions.
 - `detail views`, five Cycles pictures (32 samples, 512 × 512), opened and looked at: *face-key* and *face-34-key* a
   senior woman with short white hair (short02) and blue eyes, skin wrinkles readable, no garment or hair through the
   face, ear and hairline clean in three-quarter; *eyes-key* blue irises with lashes and white brows, the lids sit on
