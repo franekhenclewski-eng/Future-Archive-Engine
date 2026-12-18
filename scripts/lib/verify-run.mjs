@@ -45,10 +45,10 @@ function signalGroup(pid, signal) {
  * outlives the call; the result then has `timedOut` (a command may still exit with a code of its own on SIGTERM).
  * A process that left the group can keep the command's output open after the group is gone: OUTPUT_GRACE_MS after
  * the SIGKILL the call stops reading the output and returns, so the limit holds whatever that process does. After a
- * command that exited by itself, the call waits for a process of its own group that is left (it may hold the output):
- * with no `timeoutMs` for as long as that process runs (as Node's 'close' event does), with one until the limit ends
- * it. Once no process of the group is left, with or without `timeoutMs`, it stops reading OUTPUT_GRACE_MS later and
- * returns the command's own exit code.
+ * command that exited by itself, the call returns once its output has closed; while the output is open, it waits for a
+ * process of its own group that is left (it may hold the output): with no `timeoutMs` for as long as that process runs
+ * (as Node's 'close' event does), with one until the limit ends it. Once no process of the group is left, with or
+ * without `timeoutMs`, it stops reading OUTPUT_GRACE_MS later and returns the command's own exit code.
  * @param {string} cmd
  * @param {string[]} args
  * @param {{ cwd?: string, env?: Record<string, string | undefined>, timeoutMs?: number, graceMs?: number }} [options]
