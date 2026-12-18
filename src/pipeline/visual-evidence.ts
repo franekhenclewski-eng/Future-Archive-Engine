@@ -136,12 +136,13 @@ function trackedFileProblem(file: string): string | null {
 /**
  * The recorded files git ignores in the checkout `root` (a heavy-media pattern such as `*.mp4`, `assets/cache/`,
  * `dist/`; a file that is committed although a pattern matches it is not ignored). Committed, a register naming one
- * would name a file no other checkout has. null when git cannot answer (no git, or `root` is not a git work tree): the
- * rule is then not applied.
+ * would name a file no other checkout has. null when git cannot answer (no git, or `root` is not the top of a git work
+ * tree, so an enclosing repository's rules are never applied to it): the rule is then not applied.
  */
 export function gitIgnoredFiles(root: string, files: readonly string[]): Set<string> | null {
   const names = files.filter((f) => f && !f.includes('\0'));
   if (!names.length) return new Set();
+  if (!fs.existsSync(path.join(root, '.git'))) return null;
   const r = spawnSync('git', ['check-ignore', '--stdin', '-z'], { cwd: root, input: names.map((f) => `${f}\0`).join(''), encoding: 'utf8' });
   if (r.error || (r.status !== 0 && r.status !== 1)) return null;
   return new Set(r.stdout.split('\0').filter(Boolean));

@@ -45,9 +45,9 @@ Levels say where the detector looks: `spec` (before rendering), `runtime` (the s
 `tests/visual-qc-coverage.test.ts` keeps the map honest. It reads every detector id from the code (shot-QC ids from
 the findings of `shot-qc.ts`, QC ids from the checks' source, `VIDEO_CHECKS`, `PREFLIGHT_CHECKS`, the keys
 `validateSequence` returns, the exports of each named file, the message of each validator rule) and fails on a
-detector that does not exist; a negative control proves that ten made-up detectors, one per source, are all caught.
-It also requires a reason of some length wherever the detectors do not decide, `humanReview` wherever the item is not
-fully automated, and that an item whose every detector is report-only is never marked automated.
+detector that does not exist; a negative control proves that eleven made-up detectors, at least one per source, are
+all caught. It also requires a reason of some length wherever the detectors do not decide, `humanReview` wherever the
+item is not fully automated, and that an item whose every detector is report-only is never marked automated.
 
 A star (\*) marks a report-only detector: it measures, gives no verdict, and production QC does not call it.
 
