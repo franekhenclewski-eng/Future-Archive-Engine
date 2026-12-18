@@ -12,7 +12,7 @@ import { KOKORO_VOICES, SFX, MUSIC_CUES } from '../audio/index.js';
 import { loadSeriesConfig } from '../../core/config.js';
 import type { CharacterAction, PointRef, ProductionSpec, ShotSpec } from '../../core/schema.js';
 import { buildTimeline } from '../../core/timeline.js';
-import { environments, props as propCatalog, POST_CONTROLS, QUALITY } from '../render/index.js';
+import { environments, props as propCatalog, POST_CONTROLS, QUALITY, type QualityName } from '../render/index.js';
 import { castAppearanceIssues, castBodyIssues, characters } from '../character/index.js';
 import { lensGrammar, pacing } from '../../core/style.js';
 import { critiqueSpec } from './critique.js';
@@ -34,7 +34,46 @@ const PROP_TARGET_SUFFIX: Record<string, string[]> = { unit7: ['', '.core', '.pl
 /** Local, free providers. Anything else is an external adapter that needs approval. */
 const VOICE_PROVIDERS = ['kokoro', 'file', 'flite', 'silent'];
 
-export function validateSpec(spec: ProductionSpec): Issue[] {
+/**
+ * A film format larger than the final tier renders (QUALITY.final): Three.js draws every tier at its fixed size and
+ * compose scales the shots to the format, so the picture would be scaled up, even at final, where nothing said so.
+ * A warning for a run below final (or when no quality is given: `fae validate`), an error for a final run
+ * (docs/production/adr/ADR-042-quality-downgrades-metadata.md). Every such run records the `upscale` downgrade.
+ */
+export function formatUpscaleIssues(spec: Pick<ProductionSpec, 'format'>, quality?: QualityName): Issue[] {
+  const { width, height } = spec.format;
+  const top = QUALITY.final;
+  if (!(width > top.width || height > top.height)) return [];
+  const what = `format ${width}x${height} is larger than the final tier renders (${top.width}x${top.height}): compose scales the picture up (an upscale, recorded as a downgrade)`;
+  return quality === 'final'
+    ? [{ severity: 'error', message: `${what}; a final film is never upscaled: use a format of at most ${top.width}x${top.height}` }]
+    : [{ severity: 'warning', message: `${what}; a final run refuses it` }];
+}
+
+/**
+ * The delivery options of the spec (`delivery`): the opt-in tags and further outputs are refused in the protected
+ * productions (they change or add film bytes, a decision reserved for the owner, as the colour pipeline), HEVC is
+ * refused until owner decision P6-O1, and the poster's time must be inside the film.
+ */
+export function deliveryIssues(spec: Pick<ProductionSpec, 'id' | 'delivery'>, filmSeconds: number): Issue[] {
+  const issues: Issue[] = [];
+  const err = (message: string) => issues.push({ severity: 'error', message });
+  const d = spec.delivery;
+  if (!d) return issues;
+  const protectedId = (PROTECTED_PRODUCTIONS as readonly string[]).includes(spec.id);
+  // the protected productions keep the pipeline they were made with; changing it is the owner's decision
+  if (d.color && protectedId) err(`delivery.color "${d.color}": the delivery colour pipeline of ${spec.id} is a decision reserved for the owner (protected production)`);
+  if (d.metadata && protectedId) err(`delivery.metadata "${d.metadata}": embedded tags change the film's bytes; ${spec.id} is a protected production (its facts stay in the manifest)`);
+  const outputs = d.outputs ?? [];
+  if (outputs.length && protectedId) err(`delivery.outputs ${outputs.join(', ')}: further outputs of ${spec.id} are a decision reserved for the owner (protected production)`);
+  const twice = outputs.filter((o, i) => outputs.indexOf(o) !== i);
+  if (twice.length) err(`delivery.outputs names ${[...new Set(twice)].join(', ')} more than once`);
+  if (outputs.includes('hevc@1.0.0')) err('delivery.outputs "hevc@1.0.0" is refused, pending owner decision P6-O1');
+  if (d.poster && !(d.poster.at < filmSeconds)) err(`delivery.poster.at ${d.poster.at} s is not inside the film (${filmSeconds.toFixed(2)} s long)`);
+  return issues;
+}
+
+export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName } = {}): Issue[] {
   const issues: Issue[] = [];
   const err = (message: string, shot?: string) => issues.push({ severity: 'error', shot, message });
   const warn = (message: string, shot?: string) => issues.push({ severity: 'warning', shot, message });
@@ -60,6 +99,8 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
     const mbs = frameMacroblocks(width, height);
     if (mbs > DELIVERY_LEVEL.maxFrameMacroblocks)
       err(`format ${width}x${height}: ${mbs} macroblocks a frame, more than the ${DELIVERY_LEVEL.maxFrameMacroblocks} of H.264 level ${DELIVERY_LEVEL.level}, which the delivery encode declares`);
+    // a format larger than the final tier: scaled up by compose (a warning below final, an error at final)
+    issues.push(...formatUpscaleIssues(spec, opts.quality));
   }
   if (!Number.isInteger(fps) || fps < DELIVERY_FPS.min || fps > DELIVERY_FPS.max) err(`format fps ${fps} is not a whole number from ${DELIVERY_FPS.min} to ${DELIVERY_FPS.max}`);
   if (spec.shots[0].beat !== 'hook') err('the first shot must be the hook');
@@ -234,10 +275,8 @@ export function validateSpec(spec: ProductionSpec): Issue[] {
   defs.errors.forEach((m) => err(m));
   defs.warnings.forEach((m) => warn(m));
 
-  // ---------------------------------------------------------------- delivery colour pipeline (core/delivery.ts)
-  // the protected productions keep the pipeline they were made with; changing it is the owner's decision
-  if (spec.delivery?.color && (PROTECTED_PRODUCTIONS as readonly string[]).includes(spec.id))
-    err(`delivery.color "${spec.delivery.color}": the delivery colour pipeline of ${spec.id} is a decision reserved for the owner (protected production)`);
+  // ---------------------------------------------------------------- delivery options (colour pipeline, tags, outputs, poster)
+  issues.push(...deliveryIssues(spec, tl.duration));
 
   // ---------------------------------------------------------------- frontal face close-ups (faces.ts)
   issues.push(...frontalFaceIssues(spec));

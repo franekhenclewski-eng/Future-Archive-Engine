@@ -65,6 +65,43 @@ export interface QcInputs {
    * check expects no audio stream, and every check of the sound becomes a blocking WARN "not applicable".
    */
   audio?: { present: boolean; reason?: string };
+  /** the `fae_*` tags the film must carry with these values (its spec opted in); absent: the comment alone (sidecar only) */
+  tags?: Record<string, string>;
+  /** the run's quality and what it used that is not what was asked for: the `downgrades` check (absent: no such check) */
+  downgrades?: { quality: 'final' | 'high' | 'preview' | 'draft'; list: QcDowngrade[] };
+}
+
+/**
+ * Something a run used that is not what was asked for: the pipeline's Downgrade (src/pipeline/production.ts), which
+ * this engine knows only by its shape (docs/production/adr/ADR-042-quality-downgrades-metadata.md).
+ */
+export interface QcDowngrade {
+  kind: string;
+  subject?: string;
+  requested: string;
+  used: string;
+  reason: string;
+}
+
+/** The downgrades that block production readiness at final quality (a final film made other than asked for). */
+export const DOWNGRADES_BLOCKING_AT_FINAL: readonly string[] = Object.freeze(['backend-fallback', 'narration-scratch', 'audio-none']);
+
+/**
+ * The `downgrades` check: PASS when the run used what was asked for, and also when the only downgrade is the tier
+ * itself (a draft is a draft: the tier is already a context blocker of the report), so a film made as declared keeps
+ * its verdict; otherwise WARN, naming each one, and blocking at final for a backend fallback, a scratch voice or a film
+ * without sound.
+ */
+export function downgradesCheck(quality: string, list: readonly QcDowngrade[]): CheckResult {
+  const title = 'Downgrades (what the run used that is not what was asked for)';
+  const data = { quality, downgrades: list.map((d) => ({ ...d })) };
+  if (!list.length) return ok('downgrades', title, 'none: the film was made as asked', data);
+  const others = list.filter((d) => d.kind !== 'quality-tier');
+  const tier = list.some((d) => d.kind === 'quality-tier');
+  if (!others.length) return ok('downgrades', title, `${quality} tier only (a context blocker: not a delivery render)`, data);
+  const said = others.map((d) => `${d.kind}${d.subject ? ` ${d.subject}` : ''}: ${d.requested} → ${d.used} (${d.reason})`).join('; ');
+  const blocks = quality === 'final' && others.some((d) => DOWNGRADES_BLOCKING_AT_FINAL.includes(d.kind));
+  return warn('downgrades', title, `${said}${tier ? `; and the ${quality} tier` : ''}`, data, blocks);
 }
 
 /** Decode the given frames of a video as small 8-bit luma images (108x192). */
@@ -210,6 +247,7 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
       frames: timeline.totalFrames,
       audio: silent ? 'none' : 'mix',
       color: spec.delivery?.color,
+      ...(q.tags && Object.keys(q.tags).length ? { tags: q.tags } : {}),
     },
     { decode: 'qc' },
   );
@@ -304,6 +342,9 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     declared('colour', 'colour', 'Colour tags match the declared colour pipeline');
     declared('metadata', 'metadata', 'Metadata tags as declared');
   }
+
+  // 5c. downgrades: what the run used that is not what was asked for (only when the run says what it used)
+  if (q.downgrades) results.push(downgradesCheck(q.downgrades.quality, q.downgrades.list));
 
   // 6. black / uniform frames (allowing intentional flashes and fades)
   const allowed = intentionalUniformWindows(spec, timeline);

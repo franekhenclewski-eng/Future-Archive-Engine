@@ -1,7 +1,9 @@
 /**
  * The register stage (src/pipeline/stages/register.ts, ADR-040) on a film the compose stage made: the film becomes a
  * catalogue version, the run's output record names it (`version`, `path`) and the run's evidence says it is registered;
- * a film that changed after its validation is not registered; a film QC failed is registered as `qc-failed`.
+ * a film that changed after its validation is not registered; a film QC failed is registered as `qc-failed`. The version
+ * records how the film was made (ADR-042): the render configuration (summary and render-config.json) and the
+ * downgrades; a run without its render report is not registered.
  *
  * No renderer: the shots are test patterns (tests/film-fixtures.ts), so this runs wherever ffmpeg does. The project is
  * a scratch copy in its own FAE_PROJECTS_DIR and FAE_OUTPUT_DIR.
@@ -13,13 +15,16 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { Logger, type LogLevel } from '../src/core/logger.js';
 import { outDir, projectDir } from '../src/core/paths.js';
 import { buildTimeline } from '../src/core/timeline.js';
+import type { ProductionSpec } from '../src/core/schema.js';
 import { buildSubtitles } from '../src/engines/editing/index.js';
 import type { QcReport } from '../src/engines/qc/index.js';
 import { PermanentError } from '../src/pipeline/cache.js';
 import { catalogueFile, filmOf, readCatalogue, resolveStoredPath, versionDirOf } from '../src/pipeline/catalogue.js';
 import { listDrafts } from '../src/pipeline/draft-history.js';
 import { REQUIRED_EVIDENCE } from '../src/pipeline/evidence.js';
-import { openJournal } from '../src/pipeline/journal.js';
+import { openJournal, writeRunFile } from '../src/pipeline/journal.js';
+import { loadRenderConfig } from '../src/core/config.js';
+import { resolveRenderConfig } from '../src/pipeline/render-config.js';
 import { fileSha256, scriptHash, type HistoryEntry } from '../src/pipeline/production.js';
 import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
 import { composeStage } from '../src/pipeline/stages/compose.js';
@@ -48,8 +53,8 @@ let n = 0;
  * A run up to the register stage: two test-pattern shots composed by the compose stage (so the film is validated and
  * the run's journal has its validation), and the QC report of the run with the files QC writes.
  */
-async function ready(o: { entry?: Partial<HistoryEntry>; qc?: Partial<QcReport> } = {}): Promise<RunContext & { log: Recorder; finalFile: string }> {
-  const spec = twoShotSpec();
+async function ready(o: { entry?: Partial<HistoryEntry>; qc?: Partial<QcReport>; spec?: ProductionSpec } = {}): Promise<RunContext & { log: Recorder; finalFile: string }> {
+  const spec = o.spec ?? twoShotSpec();
   const timeline = buildTimeline(spec);
   const dirs = outDir(ID);
   const runId = `run-${++n}`;
@@ -85,6 +90,9 @@ async function ready(o: { entry?: Partial<HistoryEntry>; qc?: Partial<QcReport> 
     sound: { mixFile: makeMix(path.join(tmp, `${runId}-mix.wav`), timeline.duration) } as RunContext['sound'],
   } as unknown as RunContext & { log: Recorder; finalFile: string };
   ctx.finalFile = await composeStage(ctx);
+  // what the runner does around the stages: the resolved configuration, and the render report before register
+  ctx.renderConfig = resolveRenderConfig(spec, ctx.opts, { render: loadRenderConfig(), env: {} });
+  writeRunFile(ctx, 'render-report.json', { schema: 'test-render-report', runId });
   const report: QcReport = {
     project: ID,
     title: spec.title,
@@ -178,7 +186,18 @@ describe('register stage', () => {
     // the version directory: the film (the working copy's inode), its captions, the derived files, the run's evidence
     const dir = resolveStoredPath(versionDirOf(v1)!);
     expect(fs.readdirSync(dir).sort()).toEqual(
-      [`${ID}-v0001-draft.mp4`, `${ID}-v0001-draft.srt`, `${ID}-v0001-poster.png`, `${ID}-v0001-preview.mp4`, 'manifest.json', 'qc-report.json', 'qc-report.md', 'validation.json'].sort(),
+      [
+        `${ID}-v0001-draft.mp4`,
+        `${ID}-v0001-draft.srt`,
+        `${ID}-v0001-poster.png`,
+        `${ID}-v0001-preview.mp4`,
+        'manifest.json',
+        'qc-report.json',
+        'qc-report.md',
+        'render-config.json',
+        'render-report.json',
+        'validation.json',
+      ].sort(),
     );
     expect(filmOf(v1)).toMatchObject({ sha256: output.sha256, linked: true, width: 72, height: 128, validation: { ok: true } });
     expect(fs.statSync(resolveStoredPath(filmOf(v1)!.path)).ino).toBe(fs.statSync(film).ino);
@@ -189,6 +208,14 @@ describe('register stage', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
     expect(manifest).toMatchObject({ schema: 'fae.output/1', project: ID, version: 1, runId: ctx.runId, quality: 'draft', specHash: scriptHash(ctx.spec) });
     expect(manifest.limitations.length).toBeGreaterThan(0); // an unapproved draft says what it is not
+
+    // how the film was made: the resolved configuration (its summary, its file) and the downgrades
+    const rc = ctx.renderConfig!;
+    expect(v1.renderConfig).toEqual({ version: rc.version, hash: rc.hash, width: 72, height: 128, fps: 30, aspect: '9:16', backends: { threejs: 2, cycles: 0 }, frames: 'none' });
+    expect(manifest.renderConfig).toEqual(v1.renderConfig);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'render-config.json'), 'utf8'))).toEqual(rc);
+    expect(v1.downgrades.map((d) => [d.kind, d.requested, d.used])).toEqual([['quality-tier', 'final', 'draft']]);
+    expect(ctx.entry.downgrades).toEqual(v1.downgrades);
 
     expect(ctx.log.records.filter((r) => r.level === 'info').map((r) => r.msg)).toContain('registered as version 1 (review)');
     expect(ctx.log.records.filter((r) => r.level === 'warn')).toEqual([]);
@@ -224,10 +251,65 @@ describe('register stage', () => {
     const v1 = readCatalogue(ID)!.entries[0];
     expect(filmOf(v1)!.validation).toMatchObject({ ok: true });
     expect(v1.outputs.map((x) => x.kind)).toContain('validation');
-    // what was not checked is said: the film registered could not be compared with the one validated
-    expect(ctx.log.records.filter((r) => r.level === 'warn').map((r) => r.msg)).toEqual([
-      'the run journal has no SHA-256 of the validated film: the film registered is not compared with the one validated',
-    ]);
+    // the run context carries the validated film's SHA-256: the film was compared all the same, nothing to warn about
+    expect(ctx.composed!.sha256).toBe(output.sha256);
+    expect(ctx.log.records.filter((r) => r.level === 'warn')).toEqual([]);
+  }, 60_000);
+
+  it('does not register a film that changed after its validation when the journal lost its validation (the context has its SHA-256)', async () => {
+    // before the context carried the SHA-256, a lost validation.json let a changed film through with a warning
+    const ctx = await ready();
+    fs.rmSync(path.join(outDir(ID).runs, ctx.runId, 'validation.json'));
+    const other = path.join(tmp, `other-${ctx.runId}.mp4`);
+    fs.copyFileSync(ctx.finalFile, other);
+    fs.appendFileSync(other, Buffer.from([0, 0, 0, 12, 0x66, 0x72, 0x65, 0x65, 1, 2, 3, 4]));
+    fs.renameSync(other, ctx.finalFile);
+    const refused = await registerStage(ctx).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(refused).toBeInstanceOf(PermanentError);
+    expect((refused as Error).message).toMatch(/the film changed after its validation/);
+    expect(readCatalogue(ID)).toBeUndefined();
+  }, 60_000);
+
+  it("names the editing master the compose stage made in the version's limitations: its path and SHA-256 (ADR-042)", async () => {
+    const ctx = await ready({ spec: twoShotSpec({}, { delivery: { outputs: ['master-prores@1.0.0'] } }) });
+    const master = ctx.composed!.master!;
+    expect(fs.existsSync(master.file)).toBe(true);
+    const output = await registerStage(ctx);
+    const v1 = readCatalogue(ID)!.entries[0];
+    expect(v1.version).toBe(output.version);
+    const manifest = JSON.parse(fs.readFileSync(path.join(resolveStoredPath(versionDirOf(v1)!), 'manifest.json'), 'utf8'));
+    const line = manifest.limitations.find((l: string) => l.startsWith('Editing master master-prores@1.0.0'));
+    expect(line).toBe(
+      `Editing master master-prores@1.0.0 made beside the film (${ID}/final/${ID}.draft.master.mov, sha256 ${fileSha256(master.file)}); it is not in the version directory, and the next compose of this film replaces or removes it.`,
+    );
+    // the master is not in the version directory (the catalogue has no input for it yet)
+    expect(v1.outputs.map((x) => x.kind)).not.toContain('master');
+  }, 60_000);
+
+  it('writes render-config.json again when the journal lost it, and refuses a run without its render report', async () => {
+    const ctx = await ready();
+    const run = path.join(outDir(ID).runs, ctx.runId);
+    expect(fs.existsSync(path.join(run, 'render-config.json'))).toBe(false); // the runner writes it; this test did not
+    fs.rmSync(path.join(run, 'render-report.json'));
+    const refused = await registerStage(ctx).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(refused).toBeInstanceOf(PermanentError);
+    expect((refused as Error).message).toMatch(/no render report \(render-report\.json/);
+    expect(readCatalogue(ID)).toBeUndefined(); // refused before a number was reserved
+    // the configuration was written again from the run context; with the report back the film is registered
+    expect(JSON.parse(fs.readFileSync(path.join(run, 'render-config.json'), 'utf8')).hash).toBe(ctx.renderConfig!.hash);
+    writeRunFile(ctx, 'render-report.json', { schema: 'test-render-report', runId: ctx.runId });
+    expect((await registerStage(ctx)).version).toBe(1);
+
+    // a run without a resolved configuration (none in the context, none in the journal) is not registered either
+    const bare = await ready();
+    bare.renderConfig = undefined;
+    await expect(registerStage(bare)).rejects.toThrow(/no render configuration \(render-config\.json\)/);
   }, 60_000);
 
   it('registers a film QC failed as qc-failed: kept as evidence, and the run still names its version', async () => {

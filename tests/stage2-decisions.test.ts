@@ -18,11 +18,11 @@ const fresh = (mut?: (s: ProductionSpec) => void): ProductionSpec => {
 
 describe('D1: new-production defaults', () => {
   it('every option of the profile has a version, an effect and a source', () => {
-    expect(DEFAULTS_PROFILE).toBe('new-production@1.1.0');
+    expect(DEFAULTS_PROFILE).toBe('new-production@1.2.0');
     for (const id of DEFAULT_OPTION_IDS) {
       expect(DEFAULT_OPTIONS[id].version).toMatch(/^\d+\.\d+\.\d+$/);
-      // A–F: the Part 4 recommendations; G: Stage 1 decision D3
-      expect(DEFAULT_OPTIONS[id].source).toMatch(id === 'G' ? /STAGE1_DECISIONS/ : /PART4_DECISIONS/);
+      // A–F: the Part 4 recommendations; G: Stage 1 decision D3; H: the embedded film metadata (ADR-042)
+      expect(DEFAULT_OPTIONS[id].source).toMatch(id === 'G' ? /STAGE1_DECISIONS/ : id === 'H' ? /ADR-042/ : /PART4_DECISIONS/);
     }
   });
 
@@ -49,7 +49,9 @@ describe('D1: new-production defaults', () => {
     expect(r.applied.find((a) => a.option === 'F')?.skipped).toMatch(/Three\.js only/);
     // G: the bloom input clamp
     expect(s.look?.bloomClamp).toBe('glint-clamp@1.0.0');
-    expect(s.defaults).toEqual({ profile: DEFAULTS_PROFILE, options: { A: '1.0.0', B: '1.0.0', C: '1.0.0', D: '1.0.0', E: '1.0.0', F: '1.0.0', G: '1.0.0' } });
+    // H: the film's fae_* tags
+    expect(s.delivery?.metadata).toBe('fae-tags@1.0.0');
+    expect(s.defaults).toEqual({ profile: DEFAULTS_PROFILE, options: { A: '1.0.0', B: '1.0.0', C: '1.0.0', D: '1.0.0', E: '1.0.0', F: '1.0.0', G: '1.0.0', H: '1.0.0' } });
     const parsed = parseProductionSpec(JSON.parse(JSON.stringify(s)));
     expect(validateSpec(parsed).filter((i) => i.severity === 'error' && /defaults|look|delivery/.test(i.message))).toEqual([]);
   });
