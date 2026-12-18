@@ -1759,7 +1759,13 @@ describe('npm run verify: git, environment and report helpers', () => {
       durationMs: 840_000,
       machine: { cpus: 4, load1Start: 0.5, load1End: 3.25 },
       tools: { node: 'v22.23.5' },
-      steps: [{ id: 'F6', title: 'vitest | all', required: true, status: 'pass', reason: '141 files', durationMs: 600_000 }],
+      steps: [
+        { id: 'F6', title: 'vitest | all', required: true, status: 'pass', reason: '141 files', durationMs: 600_000 },
+        // Regression (Graphify review of pull request 7, S11-7): a misspelled status no longer type-checks in a summary row
+        // either; verify.mjs is plain JavaScript, so the table prints an unknown status as it is
+        // @ts-expect-error 'passed' is not a Status
+        { id: 'F9', title: 'x', required: false, status: 'passed', reason: '', durationMs: 0 },
+      ],
       tests: { skipped: [{ file: 'tests/voice.test.ts', name: 'kokoro', hint: 'needs the local speech models' }] },
       verdicts: { local: { line: 'pass — 1 test skipped: tests/voice.test.ts › kokoro' }, ci: { line: 'success — run 1 (push)' }, graphify: { line: `${GRAPHIFY_NOT_CHECKED} — read the review` } },
       warnings: ['pull requests are disabled'],
@@ -1772,6 +1778,7 @@ describe('npm run verify: git, environment and report helpers', () => {
       '- **Graphify for HEAD:** not checked by this script (agent step) — read the review',
     ]);
     expect(md).toContain('| F6 vitest \\| all | pass | yes | 10.0 min | 141 files |');
+    expect(md).toContain('| F9 x | passed | no |');
     expect(md).toContain('- tests/voice.test.ts › kokoro — needs the local speech models');
     expect(md).not.toMatch(/Graphify[^\n]*\bpass/);
   });

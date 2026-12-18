@@ -464,7 +464,9 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   no longer type-checks; `verify.mjs` is plain JavaScript, and `localVerdict` still rejects an unknown status at run
   time. Types only, no change in behaviour. The `@ts-expect-error` line in "never hides a failure of an optional step,
   and ignores optional skips and the CI and Graphify steps" in `tests/verify.test.ts` fails `npm run typecheck` with
-  the old type (unused directive).
+  the old type (unused directive). A step row of `markdownSummary` takes the same `Status` type (it was any string as
+  well; the table still prints an unknown status as it is): the `@ts-expect-error` row in "the Markdown summary puts
+  the three verdicts first and never calls Graphify passed" fails `npm run typecheck` with the old type.
 
 ### Internal review of the pull request 7 changes
 
