@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DIR_LOCK_FILE, bootId, bootsDiffer, dirLockOwnerEnded, processStart, staleDirLock, tryDirLockSync, withDirLock, withDirLockSync, type DirLockOwner } from '../src/pipeline/dir-lock.js';
+import { DIR_LOCK_FILE, bootId, bootsDiffer, dirLockOwnerEnded, processStart, staleDirLock, tryDirLockSync, withDirLockSync, type DirLockOwner } from '../src/pipeline/dir-lock.js';
 
 const dirs: string[] = [];
 const tmp = () => {
@@ -15,6 +15,7 @@ const tmp = () => {
   return d;
 };
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
 });
 
@@ -25,6 +26,17 @@ const live = (o: Partial<DirLockOwner> = {}): DirLockOwner => {
   return { pid: process.ppid, host: os.hostname(), token: crypto.randomUUID(), since: 'test', ...(PID_NS ? { pidNs: PID_NS } : {}), ...(started ? { started } : {}), ...o };
 };
 const otherBoot = () => (bootId().startsWith('b') ? 'b0123456789abcdef' : `t${Number(bootId().slice(1)) - 3600}`);
+/**
+ * The lock module as a process of a host with a kernel boot id loads it, on any host: boot_id reads as a fixed id. Only
+ * a kernel boot id tells another boot (a boot time never does), so this is how macOS and Windows test it too.
+ */
+const onKernelBootHost = async () => {
+  const read = fs.readFileSync;
+  vi.spyOn(fs, 'readFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, opts?: unknown) =>
+    file === '/proc/sys/kernel/random/boot_id' ? '3b8e5f0c-6a1d-4c2e-9f7a-0d4b2c6e8a15\n' : read(file, opts as never)) as typeof fs.readFileSync);
+  vi.resetModules();
+  return import('../src/pipeline/dir-lock.js');
+};
 
 describe('lock owners and machine boots', () => {
   it('gives this machine one boot id: a hash of the kernel boot id on Linux, else the boot time', () => {
@@ -46,12 +58,13 @@ describe('lock owners and machine boots', () => {
     expect(bootsDiffer('b01', 't1000')).toBe(false); // kinds differ: not comparable
   });
 
-  it('counts an owner of this host name from another boot as ended, even with a live pid and start time', () => {
-    const fromBefore = live({ bootId: otherBoot() });
-    expect(staleDirLock(fromBefore)).toBe(true);
-    expect(dirLockOwnerEnded(fromBefore, fromBefore)).toBe(true); // even while it still "holds" the lock
+  it('counts an owner of this host name from another boot as ended, even with a live pid and start time', async () => {
+    const lock = await onKernelBootHost();
+    const fromBefore = live({ bootId: 'b0123456789abcdef' });
+    expect(lock.staleDirLock(fromBefore)).toBe(true);
+    expect(lock.dirLockOwnerEnded(fromBefore, fromBefore)).toBe(true); // even while it still "holds" the lock
     // another PID namespace too: the boot decides first
-    expect(dirLockOwnerEnded({ ...fromBefore, pidNs: 'pid:[1]' }, fromBefore)).toBe(true);
+    expect(lock.dirLockOwnerEnded({ ...fromBefore, pidNs: 'pid:[1]' }, fromBefore)).toBe(true);
   });
 
   it('never counts an owner of this boot with a live pid as ended; one without a boot id is checked as before', () => {
@@ -67,10 +80,12 @@ describe('lock owners and machine boots', () => {
   });
 
   it('takes over a lock left by this host in an earlier boot, and records boot and role in its own lock', async () => {
+    const lock = await onKernelBootHost();
     const dir = tmp();
-    fs.writeFileSync(path.join(dir, DIR_LOCK_FILE), JSON.stringify(live({ bootId: otherBoot() })));
-    const owner = await withDirLock(dir, async () => JSON.parse(fs.readFileSync(path.join(dir, DIR_LOCK_FILE), 'utf8')) as DirLockOwner, { maxWaitMs: 2_000, role: 'queue' });
-    expect(owner).toMatchObject({ pid: process.pid, bootId: bootId(), role: 'queue' });
+    fs.writeFileSync(path.join(dir, DIR_LOCK_FILE), JSON.stringify(live({ bootId: 'b0123456789abcdef' })));
+    const owner = await lock.withDirLock(dir, async () => JSON.parse(fs.readFileSync(path.join(dir, DIR_LOCK_FILE), 'utf8')) as DirLockOwner, { maxWaitMs: 2_000, role: 'queue' });
+    expect(owner).toMatchObject({ pid: process.pid, bootId: lock.bootId(), role: 'queue' });
+    expect(owner.bootId).toMatch(/^b[0-9a-f]{16}$/);
     expect(fs.existsSync(path.join(dir, DIR_LOCK_FILE))).toBe(false);
   });
 
