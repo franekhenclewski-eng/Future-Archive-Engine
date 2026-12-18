@@ -1,0 +1,277 @@
+/**
+ * The register stage (src/pipeline/stages/register.ts, ADR-040) on a film the compose stage made: the film becomes a
+ * catalogue version, the run's output record names it (`version`, `path`) and the run's evidence says it is registered;
+ * a film that changed after its validation is not registered; a film QC failed is registered as `qc-failed`.
+ *
+ * No renderer: the shots are test patterns (tests/film-fixtures.ts), so this runs wherever ffmpeg does. The project is
+ * a scratch copy in its own FAE_PROJECTS_DIR and FAE_OUTPUT_DIR.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger, type LogLevel } from '../src/core/logger.js';
+import { outDir, projectDir } from '../src/core/paths.js';
+import { buildTimeline } from '../src/core/timeline.js';
+import { buildSubtitles } from '../src/engines/editing/index.js';
+import type { QcReport } from '../src/engines/qc/index.js';
+import { PermanentError } from '../src/pipeline/cache.js';
+import { catalogueFile, filmOf, readCatalogue, resolveStoredPath, versionDirOf } from '../src/pipeline/catalogue.js';
+import { listDrafts } from '../src/pipeline/draft-history.js';
+import { REQUIRED_EVIDENCE } from '../src/pipeline/evidence.js';
+import { openJournal } from '../src/pipeline/journal.js';
+import { fileSha256, scriptHash, type HistoryEntry } from '../src/pipeline/production.js';
+import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
+import { composeStage } from '../src/pipeline/stages/compose.js';
+import { registerStage } from '../src/pipeline/stages/register.js';
+import { encodeShot, makeMix, twoShotSpec } from './film-fixtures.js';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-register-stage-'));
+afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+const ID = 'testbed-temporal-reference';
+const ENGINE = { engine: '0.0.0-test', git: 'test', dirty: false, runtime: 'runtime-hash', node: process.version, engines: { qc: '1.2.3' } };
+
+/** A logger that keeps what it is told. */
+class Recorder extends Logger {
+  records: Array<{ level: LogLevel; msg: string }> = [];
+  constructor() {
+    super('test', { quiet: true });
+  }
+  override log(level: LogLevel, msg: string) {
+    this.records.push({ level, msg });
+  }
+}
+
+let n = 0;
+/**
+ * A run up to the register stage: two test-pattern shots composed by the compose stage (so the film is validated and
+ * the run's journal has its validation), and the QC report of the run with the files QC writes.
+ */
+async function ready(o: { entry?: Partial<HistoryEntry>; qc?: Partial<QcReport> } = {}): Promise<RunContext & { log: Recorder; finalFile: string }> {
+  const spec = twoShotSpec();
+  const timeline = buildTimeline(spec);
+  const dirs = outDir(ID);
+  const runId = `run-${++n}`;
+  fs.mkdirSync(dirs.edit, { recursive: true });
+  const shotFiles = timeline.shots.map((s) => encodeShot(path.join(tmp, `${runId}-${s.id}.mp4`), { width: 72, height: 128, fps: 30, frames: s.renderFrames }));
+  const assFile = path.join(dirs.edit, 'film.ass');
+  fs.writeFileSync(assFile, buildSubtitles(spec, timeline, []).ass);
+  fs.writeFileSync(path.join(dirs.edit, 'captions.srt'), `1\n00:00:00,200 --> 00:00:00,700\ncaptions of ${runId}\n`);
+  const entry = { runId, startedAt: new Date().toISOString(), status: 'running', quality: 'draft', stages: {}, engine: ENGINE, specHash: scriptHash(spec), ...o.entry } as HistoryEntry;
+  const shots = Object.fromEntries(
+    timeline.shots.map((s, i) => [
+      s.id,
+      { key: `key-${s.id}`, file: shotFiles[i], frames: s.renderFrames, seconds: 1, msPerFrame: 30, errors: 0, renderedAt: entry.startedAt, sha256: fileSha256(shotFiles[i]) },
+    ]),
+  );
+  const ctx = {
+    projectId: ID,
+    runId,
+    spec,
+    timeline,
+    quality: {} as RunContext['quality'],
+    opts: { quality: 'draft' } as RunOptions,
+    dirs,
+    log: new Recorder(),
+    logFile: path.join(tmp, 'log.jsonl'),
+    entry,
+    state: { project: ID, shots: { draft: shots }, stages: {} },
+    journal: openJournal(ID, runId),
+    renderStats: { rendered: [], cached: [], framesRendered: 0, seconds: 0, workers: 0, limitedBy: '' },
+    decision: { allowed: true, provider: 'flite', override: false, warnings: [], scriptApproved: false },
+    shotFiles,
+    subs: { assFile, boxes: [] },
+    sound: { mixFile: makeMix(path.join(tmp, `${runId}-mix.wav`), timeline.duration) } as RunContext['sound'],
+  } as unknown as RunContext & { log: Recorder; finalFile: string };
+  ctx.finalFile = await composeStage(ctx);
+  const report: QcReport = {
+    project: ID,
+    title: spec.title,
+    generatedAt: new Date().toISOString(),
+    status: 'warn',
+    production: { state: 'blocked', blockers: ['script not approved by the user'] },
+    file: ctx.finalFile,
+    checks: [{ id: 'loudness', title: 'Loudness', status: 'pass', detail: '-14.2 LUFS', data: { integrated: -14.2 } }] as QcReport['checks'],
+    previews: {},
+    ...o.qc,
+  };
+  fs.mkdirSync(dirs.qc, { recursive: true });
+  fs.writeFileSync(path.join(dirs.qc, 'report.json'), JSON.stringify({ status: report.status, production: report.production }, null, 2));
+  fs.writeFileSync(path.join(dirs.qc, 'report.md'), `# QC of ${runId}: ${report.status}\n`);
+  ctx.report = report;
+  return ctx;
+}
+
+beforeEach(() => {
+  const root = fs.mkdtempSync(path.join(tmp, 'case-'));
+  vi.stubEnv('FAE_PROJECTS_DIR', path.join(root, 'projects'));
+  vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out'));
+  fs.mkdirSync(projectDir(ID), { recursive: true });
+  expect(projectDir(ID).startsWith(tmp)).toBe(true);
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe('register stage', () => {
+  it('registers the composed film as version 1: the output record, the evidence and the catalogue entry', async () => {
+    const ctx = await ready();
+    const film = ctx.finalFile;
+    const output = await registerStage(ctx);
+
+    // the run's output record: the film where it is in the output directory, and the version it became
+    expect(output).toMatchObject({
+      file: `$FAE_OUTPUT_DIR/${ID}/final/${ID}.draft.mp4`,
+      path: `${ID}/final/${ID}.draft.mp4`,
+      sha256: fileSha256(film),
+      bytes: fs.statSync(film).size,
+      version: 1,
+      encoding: { video: 'review-h264@1.0.0', audio: 'audio-aac@1.0.0' },
+      validation: { ok: true, failed: [] },
+    });
+    expect(output.duration).toBeCloseTo(ctx.timeline.duration, 1);
+    expect(output).not.toHaveProperty('archived');
+    expect(listDrafts(ID)).toEqual([]); // the draft history is not written: the version directory is the copy
+
+    // the run's evidence: everything a finished run needs is there once QC records its verdict
+    expect(ctx.entry.evidence).toMatchObject({ video: { ok: true }, registered: 1 });
+    expect(REQUIRED_EVIDENCE.filter((e) => !(e in ctx.entry.evidence!))).toEqual(['qc']);
+
+    // the catalogue entry: what the run was
+    expect(catalogueFile(ID)).toBe(path.join(projectDir(ID), 'catalogue.json'));
+    const catalogue = readCatalogue(ID)!;
+    expect(catalogue.nextVersion).toBe(2);
+    const v1 = catalogue.entries[0];
+    expect(v1).toMatchObject({
+      id: `${ID}@v1`,
+      version: 1,
+      runId: ctx.runId,
+      resumeOf: [],
+      title: ctx.spec.title,
+      archiveNumber: ctx.spec.archiveNumber,
+      createdAt: ctx.entry.startedAt,
+      completedAt: output.validation!.at,
+      quality: 'draft',
+      specHash: scriptHash(ctx.spec),
+      scriptApproved: false,
+      narration: null,
+      audio: { present: true, integratedLufs: -14.2 },
+      engine: ENGINE,
+      encoder: output.encoding,
+      qc: { status: 'warn', production: { state: 'blocked', blockers: ['script not approved by the user'] }, qcEngine: 'qc@1.2.3' },
+      status: 'review',
+      deliveries: [],
+      retention: { frames: 'deleted' },
+    });
+    expect(v1.shots).toEqual(
+      ctx.timeline.shots.map((s, i) => ({
+        id: s.id,
+        environment: ctx.spec.shots[i].environment.template,
+        backend: 'threejs',
+        frames: s.renderFrames,
+        key: `key-${s.id}`,
+        intermediateSha256: fileSha256(ctx.shotFiles![i]),
+      })),
+    );
+    expect(v1.statusHistory.map((h) => [h.from, h.to, h.reason])).toEqual([[null, 'review', 'registered (QC warn)']]);
+    expect(JSON.stringify(catalogue)).not.toContain(tmp);
+
+    // the version directory: the film (the working copy's inode), its captions, the derived files, the run's evidence
+    const dir = resolveStoredPath(versionDirOf(v1)!);
+    expect(fs.readdirSync(dir).sort()).toEqual(
+      [`${ID}-v0001-draft.mp4`, `${ID}-v0001-draft.srt`, `${ID}-v0001-poster.png`, `${ID}-v0001-preview.mp4`, 'manifest.json', 'qc-report.json', 'qc-report.md', 'validation.json'].sort(),
+    );
+    expect(filmOf(v1)).toMatchObject({ sha256: output.sha256, linked: true, width: 72, height: 128, validation: { ok: true } });
+    expect(fs.statSync(resolveStoredPath(filmOf(v1)!.path)).ino).toBe(fs.statSync(film).ino);
+    expect(v1.outputs.find((x) => x.kind === 'preview')).toMatchObject({ width: 36, height: 64, validation: { ok: true } });
+    expect(v1.outputs.find((x) => x.kind === 'poster')).toMatchObject({ width: 72, height: 128, validation: { ok: true } });
+    expect(fs.readFileSync(path.join(dir, `${ID}-v0001-draft.srt`), 'utf8')).toContain(`captions of ${ctx.runId}`);
+    expect(v1.qc.reportSha256).toBe(fileSha256(path.join(dir, 'qc-report.json')));
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+    expect(manifest).toMatchObject({ schema: 'fae.output/1', project: ID, version: 1, runId: ctx.runId, quality: 'draft', specHash: scriptHash(ctx.spec) });
+    expect(manifest.limitations.length).toBeGreaterThan(0); // an unapproved draft says what it is not
+
+    expect(ctx.log.records.filter((r) => r.level === 'info').map((r) => r.msg)).toContain('registered as version 1 (review)');
+    expect(ctx.log.records.filter((r) => r.level === 'warn')).toEqual([]);
+  }, 60_000);
+
+  it('does not register a film that changed after its validation', async () => {
+    const ctx = await ready();
+    const film = ctx.finalFile;
+    // another film takes the working copy's place (a rename, as every writer there does) after the compose stage validated it
+    const other = path.join(tmp, `other-${ctx.runId}.mp4`);
+    fs.copyFileSync(film, other);
+    fs.appendFileSync(other, Buffer.from([0, 0, 0, 12, 0x66, 0x72, 0x65, 0x65, 1, 2, 3, 4])); // a `free` box: still a film that plays
+    fs.renameSync(other, film);
+
+    const refused = await registerStage(ctx).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(refused).toBeInstanceOf(PermanentError);
+    expect((refused as Error).message).toMatch(/the film changed after its validation \(sha256 [0-9a-f]{12}… now, [0-9a-f]{12}… when validated\): it is not registered/);
+    expect((refused as Error).message).not.toContain(tmp);
+    expect(readCatalogue(ID)).toBeUndefined(); // no number reserved, nothing written
+    expect(fs.existsSync(outDir(ID).outputs) ? fs.readdirSync(outDir(ID).outputs) : []).toEqual([]);
+    expect(ctx.entry.evidence?.registered).toBeUndefined();
+  }, 60_000);
+
+  it('registers a film whose journal lost its validation: the journal is evidence, not authority', async () => {
+    const ctx = await ready();
+    fs.rmSync(path.join(outDir(ID).runs, ctx.runId, 'validation.json'));
+    const output = await registerStage(ctx);
+    expect(output.version).toBe(1);
+    // the version's own validation.json has the film's validation all the same (made again from the linked film)
+    const v1 = readCatalogue(ID)!.entries[0];
+    expect(filmOf(v1)!.validation).toMatchObject({ ok: true });
+    expect(v1.outputs.map((x) => x.kind)).toContain('validation');
+  }, 60_000);
+
+  it('registers a film QC failed as qc-failed: kept as evidence, and the run still names its version', async () => {
+    const ctx = await ready({ qc: { status: 'fail', production: { state: 'blocked', blockers: ['FAIL Loudness'] } } });
+    const output = await registerStage(ctx);
+    expect(output.version).toBe(1);
+    expect(ctx.entry.evidence?.registered).toBe(1);
+    const v1 = readCatalogue(ID)!.entries[0];
+    expect(v1).toMatchObject({ status: 'qc-failed', qc: { status: 'fail' } });
+    expect(v1.statusHistory.map((h) => h.to)).toEqual(['qc-failed']);
+    expect(ctx.log.records.map((r) => r.msg)).toContain('registered as version 1 (qc-failed)');
+  }, 60_000);
+
+  it('a second run registers version 2 beside version 1, whose film keeps its inode; a resumed run names the runs it resumed', async () => {
+    const first = await ready();
+    await registerStage(first);
+    const v1Film = resolveStoredPath(filmOf(readCatalogue(ID)!.entries[0])!.path);
+    const before = fs.statSync(v1Film);
+    const v1Sha = fileSha256(v1Film);
+
+    // the record of two earlier runs, the later one a resume of the earlier; this run resumes the later
+    fs.writeFileSync(
+      path.join(projectDir(ID), 'production.json'),
+      JSON.stringify({
+        project: ID,
+        approvals: {},
+        history: [
+          { runId: 'run-a', startedAt: '2026-01-01T00:00:00.000Z', status: 'failed', quality: 'draft', stages: {} },
+          { runId: 'run-b', startedAt: '2026-01-02T00:00:00.000Z', status: 'interrupted', quality: 'draft', stages: {}, resumeOf: 'run-a' },
+        ],
+      }),
+    );
+    const second = await ready({ entry: { resumeOf: 'run-b' } });
+    const output = await registerStage(second);
+    expect(output.version).toBe(2);
+    expect(second.entry.evidence?.registered).toBe(2);
+
+    const catalogue = readCatalogue(ID)!;
+    expect(catalogue.entries.map((e) => [e.version, e.status])).toEqual([
+      [1, 'superseded'],
+      [2, 'review'],
+    ]);
+    expect(catalogue.entries[1].resumeOf).toEqual(['run-b', 'run-a']);
+    // version 1: the same inode and bytes, although the working copy was replaced; version 2 is the new working copy
+    const after = fs.statSync(v1Film);
+    expect([after.ino, after.mtimeMs]).toEqual([before.ino, before.mtimeMs]);
+    expect(fileSha256(v1Film)).toBe(v1Sha);
+    expect(fs.statSync(second.finalFile).ino).not.toBe(before.ino);
+    expect(fs.statSync(resolveStoredPath(filmOf(catalogue.entries[1])!.path)).ino).toBe(fs.statSync(second.finalFile).ino);
+  }, 60_000);
+});
