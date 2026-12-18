@@ -146,9 +146,12 @@ else if (cmd === 'generate' && rest[0]) {
     const p = path.join(path.dirname(rest[0]), f);
     if (!fs.existsSync(p)) return { file: f, missing: true };
     try {
+      // only a regular file is read: a directory of that name has nothing to read, and the read of a FIFO or of a
+      // device (a link to /dev/zero) does not end
+      if (!fs.statSync(p).isFile()) return { file: f, unreadable: 'not a regular file' };
       return { file: f, sha256: createHash('sha256').update(fs.readFileSync(p)).digest('hex') };
     } catch (e) {
-      // a directory of that name, or something this user may not read: a finding like a missing file, not a crash
+      // something this user may not read: a finding like a missing file, not a crash
       return { file: f, unreadable: (e as NodeJS.ErrnoException).code ?? (e instanceof Error ? e.message : String(e)) };
     }
   });

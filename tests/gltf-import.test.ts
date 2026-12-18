@@ -276,8 +276,8 @@ describe('glTF reader', () => {
       const out = JSON.parse(p.stdout) as { accepted: boolean; external: Array<Record<string, unknown>>; findings: Array<{ severity: string; file: string; message: string }> };
       expect(out.accepted).toBe(false);
       const problems = Object.fromEntries(out.findings.filter((f) => f.severity === 'error').map((f) => [f.file, f.message]));
-      expect(problems.textures).toBe('referenced by the asset and not readable as a file next to it (EISDIR)');
-      expect(problems['live.bin']).toMatch(/^referenced by the asset and not readable as a file next to it \(E[A-Z]+\)$/);
+      expect(problems.textures).toBe('referenced by the asset and not readable as a file next to it (not a regular file)');
+      expect(problems['live.bin']).toBe('referenced by the asset and not readable as a file next to it (not a regular file)');
       expect(problems['gone.png']).toBe('referenced by the asset and missing next to it');
       // root reads a file of mode 000 (and Windows has no such mode), so only an ordinary user, as in CI, sees it refused
       const root = (process.getuid?.() ?? 0) === 0;
@@ -285,13 +285,56 @@ describe('glTF reader', () => {
       expect(Object.keys(problems).sort()).toEqual(['gone.png', 'live.bin', ...(root ? [] : ['locked.png']), 'textures']);
       // a file that is read is fingerprinted as before; one that is not has no hash
       expect(out.external.find((e) => e.file === 'ok.png')).toEqual({ file: 'ok.png', sha256: createHash('sha256').update('x').digest('hex') });
-      expect(out.external.find((e) => e.file === 'textures')).toEqual({ file: 'textures', unreadable: 'EISDIR' });
+      expect(out.external.find((e) => e.file === 'textures')).toEqual({ file: 'textures', unreadable: 'not a regular file' });
       expect(out.external.find((e) => e.file === 'gone.png')).toEqual({ file: 'gone.png', missing: true });
     } finally {
       socket.close();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+
+  // only a regular file is an external file. The command read whatever had the name: the read of a FIFO does not end
+  // (no report, the command never returned), and a link to a device was read as a file: /dev/null as an empty one,
+  // fingerprinted and accepted, /dev/zero without end and into memory
+  it.skipIf(process.platform === 'win32')(
+    'the character gltf command reads no FIFO and no device as an external file: a finding, never a read without end',
+    () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-gltf-'));
+      const tsx = path.join(import.meta.dirname, '..', 'node_modules', '.bin', 'tsx');
+      try {
+        expect(spawnSync('mkfifo', [path.join(dir, 'pipe.bin')]).status).toBe(0);
+        fs.symlinkSync('/dev/null', path.join(dir, 'device.png'));
+        fs.writeFileSync(path.join(dir, 'real.png'), 'x');
+        fs.symlinkSync('real.png', path.join(dir, 'linked.png'));
+        const file = path.join(dir, 'a.gltf');
+        fs.writeFileSync(
+          file,
+          JSON.stringify(
+            doc((d) => {
+              d.buffers[0].uri = 'pipe.bin';
+              d.images = ['device.png', 'linked.png'].map((uri) => ({ uri }));
+            }).j,
+          ),
+        );
+        // the time limit ends a command that waits on the FIFO (tsx passes the signal on to the process it started)
+        const p = spawnSync(tsx, ['src/cli/character.ts', 'gltf', file], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, NODE_NO_WARNINGS: '1' } });
+        expect(p.error).toBeUndefined();
+        expect(p.status).toBe(1);
+        const out = JSON.parse(p.stdout) as { accepted: boolean; external: Array<Record<string, unknown>>; findings: Array<{ severity: string; file: string; message: string }> };
+        expect(out.accepted).toBe(false);
+        expect(Object.fromEntries(out.findings.filter((f) => f.severity === 'error').map((f) => [f.file, f.message]))).toEqual({
+          'pipe.bin': 'referenced by the asset and not readable as a file next to it (not a regular file)',
+          'device.png': 'referenced by the asset and not readable as a file next to it (not a regular file)',
+        });
+        expect(out.external.find((e) => e.file === 'device.png')).toEqual({ file: 'device.png', unreadable: 'not a regular file' });
+        // a link to a regular file is still read
+        expect(out.external.find((e) => e.file === 'linked.png')).toEqual({ file: 'linked.png', sha256: createHash('sha256').update('x').digest('hex') });
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
 
   const DRESSED = 'output/_characters/e2e-03-senior-petite/b0e876ea4ca48ce1/appearance/e2e-03-90db90720136ba34/dressed.glb';
   it.skipIf(!fs.existsSync(DRESSED))('reads a dressed character the appearance stage exported', () => {
