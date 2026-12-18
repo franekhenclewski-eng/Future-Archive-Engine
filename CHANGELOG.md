@@ -185,6 +185,16 @@ cycles engine changelogs.
 
 ### Internal review of the pull request 7 changes
 
+- Frame encoding (`ffmpegPipe` in `src/lib/media/ffmpeg.ts`, the host frame loop, the Cycles look grade): an encoder
+  that exits before its input ended (a full disk, a kill, a binary that does not start) fails the shot with the
+  encoder's own error, `ffmpeg exited <code>` and the end of its output, and the partial file is removed. It used to
+  end the whole process: nothing awaited the encoder's exit while a frame rendered (an unhandled rejection), the pipe
+  had no `error` listener (an uncaught `EPIPE`), and a wait for `drain` on a pipe whose reader was gone never ended.
+  The run was then recorded as interrupted (`the process exited (code 1) before the run finished`), without the
+  encoder's reason. `ffmpegPipe` now returns `write`, which both callers use: it rejects with the encoder's error.
+  `run` with `input` and the exposure preview's PNG decode (`pngToLuma`) had the same unguarded pipe and no longer end
+  the process either. A successful encode writes the same bytes as before (the same SHA-256 for a shot and for a
+  graded shot, old code against new). Tests in `tests/ffmpeg-pipe.test.ts` (failed on the old code).
 - glTF reader (`readGltf`): a buffer view's `byteStride` that glTF 2.0 does not allow is an error finding, and the
   asset is refused. That is a stride that is not a multiple of 4 from 4 to 252, or one shorter than the element of an
   accessor that reads through the view. The reader used any non-negative integer as the stride, so with

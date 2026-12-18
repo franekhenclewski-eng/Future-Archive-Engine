@@ -195,7 +195,7 @@ export async function renderShot(opts: {
   try {
     for (let f = 0; f < total; f++) {
       const png = await session.renderPng(f);
-      if (!enc.stdin.write(png)) await new Promise((r) => enc.stdin.once('drain', r));
+      await enc.write(png); // rejects with the encoder's own error when the encoder has exited
       opts.onFrame?.(f, total);
     }
     enc.stdin.end();

@@ -62,14 +62,13 @@ export async function encodeGraded(opts: {
   let pending: Buffer = Buffer.alloc(0);
   let frame = 0;
   let gradeMs = 0;
-  const write = (b: Uint8Array) => new Promise<void>((res, rej) => enc.stdin.write(b, (e) => (e ? rej(e) : res())));
   for await (const chunk of dec.stdout as AsyncIterable<Buffer>) {
     pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
     while (pending.length >= size) {
       const t = Date.now();
       const graded = gradeImage(new Uint8Array(pending.buffer, pending.byteOffset, size), w, h, frame, opts.grade);
       gradeMs += Date.now() - t;
-      await write(graded);
+      await enc.write(graded); // rejects with the encoder's own error when the encoder has exited
       pending = pending.subarray(size);
       frame++;
     }

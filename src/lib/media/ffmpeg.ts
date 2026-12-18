@@ -51,6 +51,9 @@ export function run(cmd: string, args: string[], opts: { input?: Buffer | string
       if (code !== 0 && !opts.allowFail) reject(new Error(`${cmd} exited ${code}\n${outputTail(stderr, 3000)}`));
       else resolve(r);
     });
+    // a child that exits before it has read its input fails this write (EPIPE): its exit, above, is the result, and
+    // a stream error without a listener would end the Node process
+    p.stdin.on('error', () => undefined);
     if (opts.input !== undefined) p.stdin.end(opts.input);
     else p.stdin.end();
   });
@@ -66,8 +69,17 @@ export function escapeDrawtextText(text: string): string {
     .replace(/%/g, '%%');
 }
 
-/** Start an ffmpeg process fed through stdin (frames, raw audio). */
-export function ffmpegPipe(args: string[]): { stdin: Writable; done: Promise<RunResult> } {
+/**
+ * Start an ffmpeg process fed through stdin (frames, raw audio). Feed it with `write`, end the input with
+ * `stdin.end()` and await `done`.
+ *
+ * An encoder that exits before its input ended (a full disk, a kill, a binary that does not start) fails the caller:
+ * `write` rejects with the encoder's own error, which is `done`'s (the exit code and the end of its output). It never
+ * ends the Node process: `done` is observed here, so an exit nobody awaits yet is not an unhandled rejection, and
+ * the pipe's own error (EPIPE) has a listener. Waiting for 'drain' is not a way to feed it: a pipe whose reader has
+ * exited never drains.
+ */
+export function ffmpegPipe(args: string[]): { stdin: Writable; done: Promise<RunResult>; write: (chunk: Uint8Array) => Promise<void> } {
   const p = spawn(ffmpegBin(), ['-hide_banner', '-y', ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
   let stderr = '';
   p.stderr.on('data', (d) => {
@@ -81,7 +93,18 @@ export function ffmpegPipe(args: string[]): { stdin: Writable; done: Promise<Run
       else resolve({ code: 0, stdout: '', stderr });
     });
   });
-  return { stdin: p.stdin, done };
+  done.catch(() => undefined); // observed; every later await of `done` still rejects
+  p.stdin.on('error', () => undefined); // reported by `write`, with the encoder's reason
+  /** Resolves once the chunk is in the pipe (a slow encoder slows its caller); rejects once the encoder has exited. */
+  const write = (chunk: Uint8Array) =>
+    new Promise<void>((resolve, reject) => {
+      p.stdin.write(chunk, (e) => {
+        if (!e) return resolve();
+        // the write failed because the encoder is gone: its exit says why (an exit 0 is still an input cut short)
+        void done.then(() => reject(new Error(`ffmpeg exited before its input ended: ${e.message}`)), reject);
+      });
+    });
+  return { stdin: p.stdin, done, write };
 }
 
 export interface ProbeStream {
