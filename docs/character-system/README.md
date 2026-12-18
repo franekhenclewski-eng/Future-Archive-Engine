@@ -9,6 +9,11 @@ STAGE 3 DEPENDENCIES; C7, C11 and C15 await the owner
 ([STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md); global status in
 [../GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md)). The Part II status below is kept as written.
 
+**Current state (Stage III Part VI):** the body generator is `mh-skeletal@1.5.0` (the Part II text names 1.2.0, the
+version of that day). What a production draws for each cast member (library body, cinematic build, generated body,
+rig, costume, what is refused and what is stood in for) is one record, the character production contract:
+[../production/CHARACTER_PIPELINE.md](../production/CHARACTER_PIPELINE.md).
+
 **Status (Part II, 2026-12-06):** bodies are generated from a spec in Blender 5.0.1 (headless, deterministic) by
 `mh-skeletal@1.2.0`, with fitted eyes, brows, lashes, teeth and tongue, and judged on the built geometry: C1
 (proportions), C4 (mesh integrity, head proxies included) and C10 (deformation in six poses, relative to the

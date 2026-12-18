@@ -33,7 +33,7 @@ export const DOMAIN_AUDIT: DomainStatus[] = [
   {
     domain: 'character-body',
     class: 'A',
-    has: 'bodies generated from a spec (mh-skeletal 1.3.0), measured, judged by C1/C4/C10, reproducible by hash',
+    has: 'bodies generated from a spec (mh-skeletal 1.5.0), measured, judged by C1/C4/C10, reproducible by hash',
     missing: 'soft-tissue targets, more than one topology, posture (Stage 3)',
     code: ['src/engines/character/generation/blender/body_gen.py', 'src/engines/character/system/generation.ts', 'src/pipeline/body-generation.ts', 'src/engines/character/system/artifacts.ts'],
     next: 2,

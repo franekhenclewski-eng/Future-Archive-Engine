@@ -297,9 +297,28 @@ function appearanceFacts(m: CastMember, approvals: LookApprovals): Pick<Characte
   return { file: m.appearance, lookApprovalKey: key, approval: same.some((a) => a.key === key) ? 'approved' : same.length ? 'stale' : 'none' };
 }
 
+/**
+ * The spec with every body that cannot be drawn (unreadable spec, no cinematic build) taken off its cast member, so the
+ * functions that resolve a whole shot (`cyclesBlockers`) still answer for the others; the members concerned are
+ * refused by `castBodyIssues` already.
+ */
+function drawableCast(spec: ProductionSpec): ProductionSpec {
+  const cast = spec.cast.map((m) => {
+    try {
+      castCharacter(spec, m.id);
+      return m;
+    } catch {
+      const { body: _unusable, ...rest } = m;
+      return rest;
+    }
+  });
+  return { ...spec, cast };
+}
+
 function contractsOf(spec: ProductionSpec, run: Run, facts: Facts): { contracts: CharacterProductionContract[]; refusals: CharacterRefusal[] } {
   const contracts: CharacterProductionContract[] = [];
   const all: CharacterRefusal[] = [];
+  const drawable = drawableCast(spec);
   for (const m of spec.cast) {
     const library = characters[m.character];
     if (!library) {
@@ -356,7 +375,7 @@ function contractsOf(spec: ProductionSpec, run: Run, facts: Facts): { contracts:
 
     const blockers: Record<string, string[]> = {};
     for (const s of members) {
-      const own = cyclesBlockers(spec, s)
+      const own = cyclesBlockers(drawable, s)
         .filter((l) => l.startsWith(`${m.id}: `))
         .map((l) => l.slice(m.id.length + 2));
       if (own.length) blockers[s.id] = own;

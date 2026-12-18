@@ -20,7 +20,9 @@
 - Runtime use of prop definitions (prop builders, generalised grip fit, per-frame contact for every prop);
   two-handed holds in any renderer.
 - The Character Quality Benchmark Library and gate criteria C2–C4, C8, C10, C14 on built geometry and renders.
-- Production wiring (a cast entry naming a spec).
+- Production wiring (a cast entry naming a spec). *Later note, not part of the Part I record: built in Part II as
+  `cast[].body` ([GENERATED_BODIES_IN_PRODUCTION.md](GENERATED_BODIES_IN_PRODUCTION.md)); the production contract per
+  cast member is [../production/CHARACTER_PIPELINE.md](../production/CHARACTER_PIPELINE.md).*
 
 ## Limits of what exists
 - **Proportions:**
