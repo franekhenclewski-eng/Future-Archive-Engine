@@ -329,6 +329,12 @@ version changes.
   `docs/ARCHITECTURE.md` and `docs/production/adr/ADR-035-production-lifecycle.md` say so. Test "recovers the job of a
   dead runner whose pid another process has taken since (a reboot, a wrap-around)" in `tests/queue.test.ts` (failed on
   the old code: no job was claimed).
+- `fae render <id> --force=S01,S02` (without `--shot`) re-renders only the listed shots, as `fae produce` does. The
+  render command passed `force: only ?? flag(args, 'force')`, and `flag` is true for an option given with a value, so
+  the list became `true` and every shot was re-rendered (at final quality some 20 to 25 minutes). It now passes its own
+  force only with `--shot` and lets the shared option parsing read `--force[=list]`; the render usage lists `--force`.
+  Test "forces the shots --force lists, for render as for produce; --shot forces its own shots" in the new
+  `tests/cli-run-options.test.ts` (failed on the old code: render passed `true`).
 
 ### Repository reorganization: verification, guards, documentation map
 
