@@ -180,7 +180,8 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<{ result: Render
  * screen-space passes on the tiers that switch them on (post.ts: BokehPass, GTAOPass; QUALITY `dof`, `ao`); haze is
  * FogExp2 with an opt-in single-scattering approximation (inscatter.ts); bounce light is one ambient probe per shot
  * (probe.ts); refraction is the physical material's screen-space transmission (pbr.ts); no motion blur
- * (src/core/look/camera.ts); a rasteriser has no sampling noise to denoise; no hair on the production path.
+ * (src/core/look/camera.ts); a rasteriser has no sampling noise to denoise; no generated hair (strands or cards) on the
+ * production path (a library character's hair is a procedural shape, src/engines/character/runtime/body.ts buildHair).
  */
 export const THREEJS_CAPABILITIES: BackendCapabilities = Object.freeze({
   motionBlur: 'none',

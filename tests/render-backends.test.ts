@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import ts from 'typescript';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { RenderBackendName, loadRenderConfig } from '../src/core/config.js';
 import { Logger, type LogLevel, type LogRecord } from '../src/core/logger.js';
@@ -358,6 +359,63 @@ describe('no shared code names a backend', () => {
       if (f.endsWith('jobs.ts')) code = code.replace(/export const RENDER_RETRY\b[\s\S]*?\n\}\);/, '');
       expect(code.match(/\b(threejs|cycles)\b/gi) ?? [], f).toEqual([]);
     }
+  });
+
+  it('every other pipeline module that names a backend in code is listed in the ADR’s "What stays outside"', () => {
+    const adr = fs.readFileSync(ADR, 'utf8');
+    const start = adr.indexOf('## What stays outside');
+    const outside = adr.slice(start, adr.indexOf('\n## ', start + 1));
+    expect(start, 'the section of the ADR').toBeGreaterThan(0);
+    const named: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          if (p !== path.join('src', 'pipeline', 'render-backends')) walk(p);
+        } else if (e.name.endsWith('.ts')) {
+          const code = fs
+            .readFileSync(p, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/^\s*\/\/.*$/gm, '')
+            .replace(/\s\/\/ .*$/gm, '');
+          if (/(['"`])(threejs|cycles)\1/.test(code)) named.push(path.relative(path.join('src', 'pipeline'), p).split(path.sep).join('/'));
+        }
+      }
+    };
+    walk(path.join('src', 'pipeline'));
+    // the negative control: the walk finds the modules that are known to name a backend
+    expect(named).toEqual(expect.arrayContaining(['backends.ts', 'preflight.ts', 'shot-qc.ts', 'stages/register.ts']));
+    expect(named.filter((f) => !outside.includes(f))).toEqual([]);
+  });
+
+  it('a third name in the closed enums type-checks in the job planner, the shot renderer, the scheduler and the registry unedited', () => {
+    // the type checker over the render stage's imports, with the two enums of ADR-046 "What a new backend adds" (item 2)
+    // given a third name in memory; the files on disk are not changed
+    const third = (text: string) => text.replace("z.enum(['threejs', 'cycles'])", "z.enum(['threejs', 'cycles', 'third-backend'])");
+    const widened = ['src/core/config.ts', 'src/core/schema.ts'].map((f) => path.resolve(f));
+    for (const f of widened) expect(third(fs.readFileSync(f, 'utf8')), f).not.toBe(fs.readFileSync(f, 'utf8'));
+    const parsed = ts.getParsedCommandLineOfConfigFile('tsconfig.json', {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => undefined })!;
+    const host = ts.createCompilerHost(parsed.options);
+    const read = host.getSourceFile.bind(host);
+    host.getSourceFile = (file, language, onError, create) =>
+      widened.includes(path.resolve(file)) ? ts.createSourceFile(file, third(fs.readFileSync(file, 'utf8')), language) : read(file, language, onError, create);
+    const program = ts.createProgram(['src/pipeline/stages/render.ts'], { ...parsed.options, noEmit: true }, host);
+    const errors = (f: string) =>
+      program.getSemanticDiagnostics(program.getSourceFile(path.resolve(f))).map((d) => {
+        const line = d.file!.getLineAndCharacterOfPosition(d.start!).line;
+        return { line: d.file!.text.split('\n')[line], message: ts.flattenDiagnosticMessageText(d.messageText, ' ') };
+      });
+    const modules = [
+      'src/pipeline/jobs.ts',
+      'src/pipeline/shot-render.ts',
+      'src/pipeline/scheduler.ts',
+      'src/pipeline/backends.ts',
+      ...fs.readdirSync('src/pipeline/render-backends').map((f) => `src/pipeline/render-backends/${f}`),
+    ];
+    for (const f of modules) expect(errors(f), f).toEqual([]);
+    // the render stage hands every job's backend to resources.ts (renderJobDiskBytes), whose type names the two of today
+    // (ADR-046 L11 and "What a new backend adds" item 4); nothing else in the stage needs the name
+    for (const e of errors('src/pipeline/stages/render.ts')) expect(e.line, e.message).toContain('renderJobDiskBytes(');
   });
 });
 

@@ -60,8 +60,9 @@ of this change (`part6-integration` a776401) the backend detail sat in shared co
 range, policy, run tag, key, models, logger, Blender slot, and the callbacks for frames, verification and journal
 events), calls `backend.render`, refuses a result that names another file than the shot file (`request.outFile`: the
 file the stage hands on and the next run verifies), verifies the shot file when the backend never called
-`request.verify`, and writes the `ShotState` with the same fields in the same order as before
-(`tests/render-stage-parity.test.ts` compares the field list). The render stage plans with the registry it is given
+`request.verify`, and writes the `ShotState` with the same fields in the same order as before (by construction: the
+backend's own record takes the place the `cycles` record had; E1 compares the whole record of one shot at the base
+and the head, and `tests/render-stage-parity.test.ts` compares the field set across worker counts). The render stage plans with the registry it is given
 (`RenderStageDeps.backends`, handed to its `planBackends`), so a plan names only backends the stage can look up.
 
 ### Capabilities
@@ -78,7 +79,7 @@ does not reproduce the feature. `tests/render-backends.test.ts` parses this tabl
 | `ambientOcclusion` | approximate | native | `GTAOPass` on the tiers that enable it (`post.ts:178`) and the rig's occlusion factor (`src/core/look/lighting.ts`); traced in Cycles |
 | `bounceLight` | approximate | native | the environment probe as ambient (`probe.ts`); `max_bounces` per profile (`render_contract.py:485`) |
 | `refraction` | approximate | native | `transmission` of the PBR presets (`pbr.ts:101`); Cycles transmission (`render_contract.py:488`, `materials.py:79`) |
-| `hair` | none | none | the hair work of Stage II is not in the scene contract; neither production path draws hair |
+| `hair` | none | none | generated hair (strands or cards: the hair work of Stage II, an appearance's MakeHuman hair) is in neither production renderer (`PRODUCTION_RENDERERS_DRAW_APPEARANCE` is false, docs/character-system/PRODUCTION_APPEARANCE.md) and not in the scene contract. Not counted here: Three.js draws a library character's procedural hair shape (`buildHair`, `src/engines/character/runtime/body.ts`) where the headwear leaves it visible; the Cycles builder draws none (its sealed suits always wear a helmet, `SEALED_SUIT_HELMETS`) |
 
 ### Settings
 
@@ -96,11 +97,20 @@ configuration record is WP9's, written in a parallel package, and does not read 
 | L8 | `scene-contract.ts:31, 169` | `CinematicCharacter`, `RenderProfileSpec`: Cycles settings and Blender-builder inputs in core | `RenderConfig` in core needs the type; moving it is an engine change outside this package |
 | L9 | `scene-contract.ts:88, 96, 126` | light units and decay "as Three.js uses them" | a documented convention of the contract; a physical-unit contract is its own change |
 | L10 | `cycles/render-shot.ts:116`, `cycles/contract.ts:6-7` | Cycles needs a browser session | the Three.js runtime resolves the scene (see "Limit") |
-| L11 | `estimate.ts`, `resources.ts`, `preflight.ts`, `production-plan.ts` | Cycles estimates, Blender checks, kept-frame folders and disk figures by name; the preflight's own `needModels` | checks and estimates about one tool, and they say so; `resources.ts` and `src/lib/media/frames.ts` (`FrameBackend`, `FRAME_RESUME_CAPABLE`) name the backend of a kept-frame folder on disk |
+| L11 | `estimate.ts`, `resources.ts`, `preflight.ts`, `production-plan.ts` | Cycles estimates, Blender checks, kept-frame folders and disk figures by name; the preflight's own `needModels`; the render stage hands every job's backend to `renderJobDiskBytes` and every shot's to the kept-frame inspection, whose types name the two backends of today | checks and estimates about one tool, and they say so; `resources.ts` and `src/lib/media/frames.ts` (`FrameBackend`, `FRAME_RESUME_CAPABLE`) name the backend of a kept-frame folder on disk; neither file is this package's to edit |
 | L12 | 10 pipeline files besides the Cycles backend | `findBlender` / `runBlender` from the cycles engine, for character generation | Blender process management lives in the cycles engine; character generation is not rendering |
 | L13 | 8 CLIs (`baseline`, `build-cache-bench`, `character-sequence`, `cycles-sampling`, `cycles-temporal`, `lookdev-cycles`, `lookref`, `parity`) | `buildSceneContract` + `runBlender` instead of `renderShotCycles` | measurement tools with their own call path; not the production path |
 | L14 | `stages/register.ts:97` | the register stage reads the Blender version of a Cycles shot by name | the file belongs to a parallel package (GC) in this change; a later package can ask the registry |
-| L15 | `jobs.ts` (`RENDER_RETRY`, `SLOT_KINDS`), `scheduler.ts`, `stages/render.ts` (slot table), `ShotRenderRequest.blender` | the retry table keeps one entry per backend name; the scheduler's slot kinds (`chromium`, `blender`, `ffmpeg`) and the serial Blender slot every request carries | `RENDER_RETRY` stays exported (the backends' `job.retry` are its entries; `planJobs` reads `needsOf`); slots are the scheduler's resources, not backends: a backend asks for them in `job.slots`, and a new tool slot (a GPU, see the adapters below) is a scheduler change |
+| L15 | `jobs.ts` (`RENDER_RETRY`, `SLOT_KINDS`), `scheduler.ts`, `stages/render.ts` (slot table), `ShotRenderRequest.blender` | the retry table keeps the entries of the two backends of today (typed by those two names, so a new backend adds none: its retry is its `job.retry`); the scheduler's slot kinds (`chromium`, `blender`, `ffmpeg`) and the serial Blender slot every request carries | `RENDER_RETRY` stays exported (the backends' `job.retry` are its entries; `planJobs` reads `needsOf`); slots are the scheduler's resources, not backends: a backend asks for them in `job.slots`, and a new tool slot (a GPU, see the adapters below) is a scheduler change |
+
+| L16 | `backends.ts` (`cyclesCandidates`, `ShotBackend`), `character-production.ts`, the backend summary of `preflight.ts` | `cyclesCandidates` and the two-backend plan type stay for their callers; character preparation picks the Cycles shots with `cyclesCandidates` and builds the identity models when a Three.js shot needs them; the preflight's summary of a plan reports every shot Three.js does not draw as a Cycles shot | character preparation is the character workstream's (X2, then X17) and `preflight.ts` is not this package's to edit; a new backend extends both, or the preflight reports its shots as Cycles shots |
+| L17 | `shot-qc.ts` (`drawnBy`, `shotQcContext`) with its callers `stages/qc.ts` and `src/cli/shot-qc.ts`; the QC engine's shot-QC context (`src/engines/qc/shot-qc.ts`, `renderer`) | shot QC judges a shot by the renderer that drew it: Three.js rasterises, so an isolated bright pixel there is content, not a firefly | the detectors are the QC engine's, and `stages/qc.ts` is a parallel package's (GC); a new backend adds its renderer to that context (with a third name in the enums the type check asks for it in `stages/qc.ts` and `src/cli/shot-qc.ts`) |
+| L18 | `journal.ts` (the render report), `catalogue.ts`, `stages/register.ts:41` | record types that spell `'threejs' \| 'cycles'`; a shot record without `backend` reads as Three.js | recorded formats of the render report and the catalogue (WP8, WP7); a new backend adds its name to them (with a third name in the enums the type check asks for it in `runner.ts` and `stages/register.ts`) |
+| L19 | `appearance-compare.ts`, `grasp-render.ts`, `storyboard-test.ts`, `reference-library.ts` | a folder or a metric per renderer, by name | validation and comparison tools: they compare the two renderers by design |
+| L20 | `render-config.ts` (WP9's run configuration record, merged beside this change) | the settings of each backend by name (the Three.js tier, the Cycles profile) | WP9's record; it may read `settings(quality)` later |
+
+`tests/render-backends.test.ts` finds every module of `src/pipeline` outside `render-backends/` that names a backend in
+code and checks that this table lists it.
 
 Also by name, and kept: the `cycles` field of `ShotState` (a recorded field name; renaming it would change every
 recorded state), the per-renderer `renderers` of look components (`src/core/look/manifest.ts`), and the keys of
@@ -112,14 +122,21 @@ recorded state), the per-renderer `renderers` of look components (`src/core/look
 2. Its name in `RenderBackendName` (`src/core/config.ts`) and in the shot's `render.backend` enum
    (`src/core/schema.ts`).
 3. Its configuration block in `config/render.json` (switch, profiles) and the matching type in `src/core/config.ts`.
-4. A row for it in `FRAME_RESUME_CAPABLE` and `FrameBackend` (`src/lib/media/frames.ts`), and its kept-frame folder and
-   disk figure in `src/pipeline/resources.ts`, if it keeps frames.
-5. Its estimate (`src/pipeline/estimate.ts`) and its preflight check (`src/pipeline/preflight.ts`), if it needs a tool.
+4. Its name in `FrameBackend` and a row in `FRAME_RESUME_CAPABLE` (`src/lib/media/frames.ts`) and in the backend types
+   of `renderJobDiskBytes` and the kept-frame inspection (`src/pipeline/resources.ts`), whatever its frames: the render
+   stage hands every job's backend to them (L11). Its kept-frame folder and disk figure there, if it keeps frames.
+5. Its estimate (`src/pipeline/estimate.ts`) and its preflight check (`src/pipeline/preflight.ts`), if it needs a tool,
+   and its place in the preflight's backend summary and in character preparation (L16).
 6. Its own state record field in `ShotState`, if it records one (as `cycles` does).
 7. A capability column in the table above, and its profiles in `quality-snapshots.json`.
+8. Its renderer in the shot-QC context (L17) and its name in the record types of the render report, the catalogue and
+   the register stage (L18).
 
 The render stage, the job planner, the shot renderer, the scheduler and the backend QC need no edit: the conformance
-test registers a third backend in a test file only and runs it through them.
+test registers a third backend in a test file only and runs it through them, and a type check with a third name in the
+two enums (item 2, in memory) finds nothing to change in the job planner, the shot renderer, the scheduler,
+`backends.ts` or `render-backends/`, and in the render stage only its call into `resources.ts`, which item 4 settles
+(both tested).
 
 ## Limit: every backend receives its scene from the Three.js runtime
 
@@ -188,15 +205,17 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
    and their field order, `jobs.json`, the QC detail text of `render-backends`, the warnings of `fae validate`, and the
    callers of the kept helpers: `stages/qc.ts`, `preflight.ts`, `estimate.ts`, `character-production.ts`,
    `production-plan.ts`, the `validate` command.
-4. **Compatibility and migration.** None needed: keys, records, plans and texts are unchanged (gates below). Tests
-   that build a `planJobs` input add `needsOf`.
+4. **Compatibility and migration.** None needed: keys, records, plans and texts are unchanged (gates below). Three
+   existing tests change: `tests/jobs.test.ts` (a `planJobs` input adds `needsOf`), `tests/production-plan.test.ts` and
+   `tests/visual-qc-coverage.test.ts` (they read the Cycles work folder and the Cycles QC check ids from the module
+   the code moved to, `render-backends/cycles.ts`).
 5. **Baselines.** Taken at a776401 before any edit: a key and characterization gate over every tracked spec (13 specs,
    912 shot keys: Three.js without and with models, Cycles with a fixed salt; job needs; the frame-mode table; candidates,
    validator issues, QC checks and real `planBackends` plans with Cycles switched on); a scratch render of one shot
    (E1); the existing tests.
 6. **Expected improvement and acceptance.** The four orchestration modules name no backend outside the
    `RENDER_RETRY` table (L15); a third backend runs through them unedited. Accepted when E1–E4 hold, the new test passes and the existing tests pass unchanged except for
-   the inputs named above.
+   the three named in item 4.
 7. **Controlled implementation.** One package branch; the code moved function by function into the backend modules;
    work-in-progress commits; the gate run at the base and at the head.
 8. **Contracts and documentation.** This ADR and the module headers. The shared documents (the ADR register, the
@@ -205,7 +224,7 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
    `tests/render-stage.test.ts`, `tests/render-retry.test.ts`, `tests/shot-render-frames.test.ts`,
    `tests/cycles.test.ts`, `tests/cycles-diagnostics.test.ts`, `tests/cycles-stop.test.ts`,
    `tests/architecture.test.ts`, `tests/pipeline-seams.test.ts`, `tests/preflight.test.ts`, `tests/estimate-disk.test.ts`,
-   `tests/scheduler.test.ts`, `tests/render-workers.test.ts`; `tests/jobs.test.ts` and `tests/production-plan.test.ts` with the edits named; then the
+   `tests/scheduler.test.ts`, `tests/render-workers.test.ts`; `tests/jobs.test.ts`, `tests/production-plan.test.ts` and `tests/visual-qc-coverage.test.ts` with the edits named in item 4; then the
    full `npm run check`.
 10. **Validation on the final state.** The key gate, E1 and E2 again on the integration head after merge; the Cycles
     production run of the renderer package (R2) on the head that contains this change.
@@ -229,7 +248,9 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
   render a synthetic MP4 per shot with ffmpeg, verify it, record it under the backend's key and reuse it on the next
   run; QC lists its shots under its label and runs its own check. No file under `src/` names it. The stage plans it when
   the registry is its only replaced dependency; a backend that skips verification, or returns another file than the
-  shot file, fails its shot and nothing is recorded.
+  shot file, fails its shot and nothing is recorded. With a third name in the two enums (given to the type checker in
+  memory), the job planner, the shot renderer, the scheduler, `backends.ts` and `render-backends/` type-check
+  unedited, and the render stage reports only its call into `resources.ts` (L11, item 4).
 - **Not covered here.** A real Cycles render through the moved code: the Cycles path is exercised by the existing
   Cycles tests with a stand-in Blender; the production run on Blender 5.0.1 is the renderer package's (R2), after this
   change.
@@ -241,4 +262,7 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
 - `renderOneShot` records only the shot file, and verifies it when the backend did not; a backend that verifies one
   file and then puts another in its place is not caught (behaviour difference 2).
 - Still by name: the closed enums, the kept-frame folders on disk, the estimates and preflight checks about Blender,
-  the register stage (L14), and the `cycles` record field. Each is listed above with its reason.
+  the register stage (L14), character preparation and the preflight's backend summary (L16), shot QC's renderer
+  context (L17), the record types of the render report and the catalogue (L18), the comparison tools (L19), WP9's run
+  configuration record (L20), and the `cycles` record field. Each is listed above with its reason, and the test keeps
+  the list complete for `src/pipeline`.
