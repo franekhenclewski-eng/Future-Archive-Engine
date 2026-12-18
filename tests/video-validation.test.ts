@@ -2,7 +2,9 @@
  * Encoding validation (src/engines/qc/video.ts, ADR-039) on tiny real encodes (72x128, one second): a good file passes
  * every check; a cut-off copy fails its container, frame count and decode; a file without faststart, at the wrong frame
  * rate, with the wrong soundtrack or without colour tags is caught by the check that names it; the HEVC and ProRes
- * expectations hold for files made with their presets (records only: neither is a default). mp4Atoms on hand-made atoms.
+ * expectations hold for files made with their presets (records only: neither is a default). The opt-in `fae_*` tags
+ * (fae-tags@1.0.0, ADR-042) round-trip with use_metadata_tags and keep faststart; a ProRes file of another profile is
+ * not the master. mp4Atoms on hand-made atoms.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -140,6 +142,28 @@ describe('validateVideo', () => {
     expect(detail(await validateVideo(good, { preset: 'review-h264@1.0.0', ...FILM }, { decode: 'none' }), 'metadata')).toMatch(/no opted-in tags \(sidecar only\)$/);
   });
 
+  it('round-trips the fae_* tags with use_metadata_tags and keeps faststart; without the flag the muxer drops them', async () => {
+    const tags = { fae_project: 'testbed-x', fae_run: '2026-12-18T10-00-00-000Z', fae_downgrades: 'quality-tier:final>draft;backend-fallback:S02 cycles>threejs' };
+    const meta = Object.entries(tags).flatMap(([k, v]) => ['-metadata', `${k}=${v}`]);
+    // as composeArgs writes them: the comment, then -movflags naming faststart again (the last -movflags wins), then the tags
+    const tagged = encode('tagged.mp4', [...REVIEW_VIDEO_ARGS, '-r', '30', ...COMMENT, '-movflags', '+faststart+use_metadata_tags', ...meta]);
+    const v = await validateVideo(tagged, { preset: 'review-h264@1.0.0', ...FILM, tags }, { decode: 'none' });
+    expect(v.failed).toEqual([]);
+    expect(status(v).faststart).toBe('pass');
+    expect(detail(v, 'metadata')).toMatch(/3 opted-in tag\(s\) as recorded$/);
+    expect(v.facts.format?.tags).toMatchObject({ ...tags, comment: 'Produced with Future Archive Engine' });
+    expect(mp4Atoms(tagged).atoms.map((a) => a.type)).toEqual(['ftyp', 'moov', 'free', 'mdat']);
+    // a value other than the recorded one fails the check
+    const wrong = await validateVideo(tagged, { preset: 'review-h264@1.0.0', ...FILM, tags: { ...tags, fae_run: 'another-run' } }, { decode: 'none' });
+    expect(wrong.failed).toEqual(['metadata']);
+    expect(detail(wrong, 'metadata')).toBe('tag fae_run is "2026-12-18T10-00-00-000Z", expected "another-run"');
+    // without use_metadata_tags the mp4 muxer keeps only the keys it knows: the fae_* tags are not in the file
+    const dropped = encode('tags-dropped.mp4', [...REVIEW_VIDEO_ARGS, '-r', '30', ...COMMENT, ...meta]);
+    const d = await validateVideo(dropped, { preset: 'review-h264@1.0.0', ...FILM, tags }, { decode: 'none' });
+    expect(d.failed).toEqual(['metadata']);
+    expect(detail(d, 'metadata')).toMatch(/^tag fae_project is missing/);
+  });
+
   it('checks a preview at half the film size within H.264 level 3.1, and a stream beyond the level it declares', async () => {
     const preview = encode('preview.mp4', ['-vf', PREVIEW_SCALE, ...PREVIEW_VIDEO_ARGS, '-r', '30'], { audio: PREVIEW_AUDIO_ARGS });
     expect(halfSize(1080, 1920)).toEqual({ width: 540, height: 960 });
@@ -174,6 +198,12 @@ describe('validateVideo', () => {
     expect(detail(m, 'faststart')).toMatch(/not required for master-prores@1\.0\.0/);
     // a ProRes file is not a delivery film
     expect((await validateVideo(master, { preset: 'delivery-h264@1.0.0', ...FILM }, { decode: 'none' })).failed).toEqual(expect.arrayContaining(['container', 'codec', 'audio']));
+    // nor is ProRes 422 (profile 2) the HQ master the preset makes
+    const standard = encode('master-422.mov', [...MASTER_PRORES_VIDEO_ARGS.map((a, i, all) => (all[i - 1] === '-profile:v' ? '2' : a)), '-r', '30'], { audio: MASTER_PRORES_AUDIO_ARGS });
+    const s = await validateVideo(standard, { preset: 'master-prores@1.0.0', ...FILM }, { decode: 'none' });
+    // (playback follows the codec: a stream other than the preset's is not known to play where the master is used)
+    expect(s.failed).toEqual(['codec', 'playback']);
+    expect(detail(s, 'codec')).toMatch(/Standard/);
   });
 
   it('never throws for a missing or unreadable file: the container check fails and the rest is skipped or failed', async () => {
