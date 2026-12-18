@@ -139,7 +139,13 @@ export declare function skipAudit(skipped: TestRef[], changedFiles: string[] | n
 
 export declare function nodeSatisfies(version: string, range: string): boolean | null;
 export declare function githubRepo(url: string | null | undefined): string | null;
+export declare function nulFields(text: string): string[];
+export declare const GIT_STATUS_ARGS: readonly string[];
+export declare function gitDiffNamesArgs(from: string, to?: string): string[];
+export declare function porcelainRecords(text: string): { xy: string; path: string; from: string | null }[];
 export declare function porcelainEntries(text: string): string[];
+export declare function porcelainPaths(text: string): string[];
+export declare function changeSet(diffNames: string, status: string): string[];
 export declare function endGuard(start: string[], end: string[]): { status: 'pass' | 'fail'; reason: string; added: string[]; removed: string[] };
 export declare function parseWorktrees(text: string): { path: string; head: string; branch: string | null; locked: boolean; detached: boolean }[];
 export declare const READ_BY_STEPS: RegExp;

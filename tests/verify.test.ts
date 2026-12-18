@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DOCS_FAST_CHECK,
   GATES,
+  GIT_STATUS_ARGS,
   GRAPHIFY_NOT_CHECKED,
   READ_BY_STEPS,
   RENDER_NOT_RUN,
@@ -15,19 +16,25 @@ import {
   VITEST_ERRORS_ENV,
   VITEST_ERRORS_REPORTER,
   assessGit,
+  changeSet,
   ciCandidates,
   ciNoResult,
   ciVerdict,
   classifyJob,
   endGuard,
   gatedSkips,
+  gitDiffNamesArgs,
   githubRepo,
   localVerdict,
   markdownSummary,
   nodeSatisfies,
   npmAuditStatus,
+  nulFields,
   parseArgs,
   parseWorktrees,
+  porcelainEntries,
+  porcelainPaths,
+  porcelainRecords,
   redact,
   skipAudit,
   stepsForTier,
@@ -851,6 +858,101 @@ describe('npm run verify: git, environment and report helpers', () => {
     const other = assessGit(state({ porcelain: ['?? notes.txt', '?? node_modules', '?? scratch/', '?? DRAFT.md', '?? srcs/x.ts'] }));
     expect(other.status).toBe('pass');
     expect(other.warnings).toEqual(['untracked, not ignored: notes.txt, node_modules, scratch/, DRAFT.md, srcs/x.ts']);
+  });
+
+  it('reads git paths NUL-separated: the first status column stays, a rename gives both paths, no path is quoted', () => {
+    // `git status --porcelain=v1 -z`: an unstaged edit first (its line starts with a space), a staged rename (the
+    // original path is a field of its own), a name with a space and one outside ASCII
+    const status = ' M src/engines/cycles/blender.ts\0R  src/engines/legacy/scene.ts\0src/engines/cycles/scene.ts\0?? src/my scene.py\0?? notatki-ł.md\0';
+    expect(porcelainRecords(status)).toEqual([
+      { xy: ' M', path: 'src/engines/cycles/blender.ts', from: null },
+      { xy: 'R ', path: 'src/engines/legacy/scene.ts', from: 'src/engines/cycles/scene.ts' },
+      { xy: '??', path: 'src/my scene.py', from: null },
+      { xy: '??', path: 'notatki-ł.md', from: null },
+    ]);
+    expect(porcelainPaths(status)).toEqual(['src/engines/cycles/blender.ts', 'src/engines/legacy/scene.ts', 'src/engines/cycles/scene.ts', 'src/my scene.py', 'notatki-ł.md']);
+    expect(porcelainEntries(status)).toEqual([' M src/engines/cycles/blender.ts', '?? notatki-ł.md', '?? src/my scene.py', 'R  src/engines/cycles/scene.ts -> src/engines/legacy/scene.ts']);
+    // the entries still work as assessGit reads them: the status in the first two columns, the path after them
+    expect(assessGit(state({ porcelain: porcelainEntries('?? src/my scene.py\0') })).status).toBe('blocked');
+    expect(nulFields('poc/scena_ł.py\0a "b".txt\0')).toEqual(['poc/scena_ł.py', 'a "b".txt']);
+    expect(nulFields('')).toEqual([]);
+    expect(porcelainEntries('')).toEqual([]);
+    expect(changeSet('poc/scena_ł.py\0src/a.ts\0', ' M src/a.ts\0?? notes.txt\0')).toEqual(['poc/scena_ł.py', 'src/a.ts', 'notes.txt']);
+  });
+
+  it('the change set of a real repository names a moved, a non-ASCII and a spaced path, so F7 blocks on each', () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-git-')));
+    const env = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+    };
+    const g = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env });
+    const write = (file: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    };
+    // what verify's changedFiles does (scripts/verify.mjs), with the same git arguments
+    const changed = () => changeSet(g(...gitDiffNamesArgs(g('merge-base', 'HEAD', 'origin/main').trim())), g(...GIT_STATUS_ARGS));
+    const skippedBlender = [{ file: 'tests/cycles-blender5.test.ts', name: 'renders' }];
+    const f7 = () => skipAudit(skippedBlender, changed(), 'full');
+    const branchFromMain = (name: string) => g('checkout', '-q', '-f', '-B', name, 'origin/main');
+    try {
+      g('init', '-q', '-b', 'main');
+      write('src/engines/cycles/blender.ts', 'export const blender = 1;\n');
+      write('src/engines/cycles/scene.ts', 'export const scene = 1;\n');
+      write('src/a.ts', 'export const a = 1;\n');
+      g('add', '-A');
+      g('commit', '-q', '-m', 'base');
+      g('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      expect(changed()).toEqual([]);
+      expect(f7().status).toBe('pass');
+
+      // a commit moves a file out of the Cycles backend: with git's rename detection only the new path is listed
+      branchFromMain('moved');
+      fs.mkdirSync(path.join(dir, 'src/engines/legacy'));
+      g('mv', 'src/engines/cycles/blender.ts', 'src/engines/legacy/blender.ts');
+      g('commit', '-q', '-m', 'move');
+      expect(changed().sort()).toEqual(['src/engines/cycles/blender.ts', 'src/engines/legacy/blender.ts']);
+      expect(f7()).toMatchObject({ status: 'blocked', reason: expect.stringContaining('src/engines/cycles/blender.ts') });
+
+      // a committed Python file whose name git prints quoted, with octal escapes, unless asked for NUL-separated paths
+      branchFromMain('quoted');
+      write('poc/scena_ł.py', 'print(1)\n');
+      g('add', '-A');
+      g('commit', '-q', '-m', 'scene');
+      expect(changed()).toEqual(['poc/scena_ł.py']);
+      expect(f7().status).toBe('blocked');
+
+      // local changes. An unstaged edit is the first status entry, and it starts with a space
+      branchFromMain('local');
+      write('src/engines/cycles/scene.ts', 'export const scene = 2;\n');
+      expect(g(...GIT_STATUS_ARGS).startsWith(' M ')).toBe(true);
+      expect(changed()).toEqual(['src/engines/cycles/scene.ts']);
+      expect(f7().status).toBe('blocked');
+      // the same move, staged and not committed: the status entry is a rename with two paths
+      branchFromMain('local');
+      fs.mkdirSync(path.join(dir, 'src/engines/legacy'), { recursive: true });
+      g('mv', 'src/engines/cycles/scene.ts', 'src/engines/legacy/scene.ts');
+      expect(changed().sort()).toEqual(['src/engines/cycles/scene.ts', 'src/engines/legacy/scene.ts']);
+      expect(f7().status).toBe('blocked');
+      // an untracked file with a space in its name
+      branchFromMain('local');
+      write('src/my scene.py', 'print(2)\n');
+      expect(changed()).toEqual(['src/my scene.py']);
+      expect(f7().status).toBe('blocked');
+      // negative control: a change outside the gated code does not block
+      fs.rmSync(path.join(dir, 'src/my scene.py'));
+      write('src/a.ts', 'export const a = 2;\n');
+      expect(changed()).toEqual(['src/a.ts']);
+      expect(f7().status).toBe('pass');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('the end guard fails when the run changed the working tree', () => {

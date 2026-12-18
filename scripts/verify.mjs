@@ -55,10 +55,13 @@ for (const [signal, number] of [
  * started (its process group, scripts/lib/verify-run.mjs).
  */
 const run = (cmd, args, { env = {}, timeoutMin = 10 } = {}) => R.run(cmd, args, { cwd: ROOT, env: { ...process.env, ...env }, timeoutMs: timeoutMin * 60_000 });
-const git = async (...args) => {
+/** The output of a git command exactly as printed (for `-z` output: V.nulFields), or null when it failed. */
+const gitRaw = async (...args) => {
   const r = await run('git', args, { timeoutMin: 2 });
-  return r.code === 0 ? r.stdout.trim() : null;
+  return r.code === 0 ? r.stdout : null;
 };
+/** A git command's output without its trailing newline; its start is kept (a status column can be a space). */
+const git = async (...args) => (await gitRaw(...args))?.trimEnd() ?? null;
 const firstLine = (s) =>
   String(s)
     .split('\n')
@@ -94,7 +97,8 @@ if (!sha) {
 }
 const short = await git('rev-parse', '--short', 'HEAD');
 const branch = await git('symbolic-ref', '--quiet', '--short', 'HEAD');
-const porcelainStart = V.porcelainEntries((await git('status', '--porcelain=v1', '--untracked-files=normal')) ?? '');
+const statusStart = (await gitRaw(...V.GIT_STATUS_ARGS)) ?? '';
+const porcelainStart = V.porcelainEntries(statusStart);
 const stamp = startedAt
   .toISOString()
   .replace(/[-:]/g, '')
@@ -166,9 +170,7 @@ async function changedFiles() {
     ctx.warnings.push('no origin/main to compare with: a skipped gated test (GATES) blocks a pass');
     return null;
   }
-  const committed = ((await git('diff', '--name-only', mergeBase, 'HEAD')) ?? '').split('\n');
-  const local = porcelainStart.map((l) => l.slice(3).replace(/^.* -> /, ''));
-  return [...new Set([...committed, ...local].filter(Boolean))];
+  return V.changeSet((await gitRaw(...V.gitDiffNamesArgs(mergeBase))) ?? '', statusStart);
 }
 
 async function runVitest(args, outFile, timeoutMin) {
@@ -466,7 +468,7 @@ const STEP_IMPL = {
   },
 
   async E1() {
-    const end = V.porcelainEntries((await git('status', '--porcelain=v1', '--untracked-files=normal')) ?? '');
+    const end = V.porcelainEntries((await gitRaw(...V.GIT_STATUS_ARGS)) ?? '');
     const g = V.endGuard(porcelainStart, end);
     return { status: g.status, reason: g.reason, command: 'git status --porcelain (start and end)' };
   },

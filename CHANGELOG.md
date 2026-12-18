@@ -243,6 +243,15 @@ cycles engine changelogs.
   then SIGKILL after five seconds) and when verify is interrupted (exit 129, 130 or 143). A process that left its
   group, and a verify ended with SIGKILL, are out of its reach. Test: "a command that runs past its limit is ended
   together with the processes it started" and the three after it (`tests/verify.test.ts`).
+- **`npm run verify` F7: the change set missed moved files, names git quotes and the first local change.** It read
+  `git diff --name-only` and `git status --porcelain` line by line. A file moved out of the Cycles backend was listed
+  at its new path only, a name with a non-ASCII character or a space came quoted with escapes, and trimming the
+  output took the status column of the first entry, so an unstaged edit lost the first letter of its path. In each
+  case F7 saw no Blender change and passed with a skipped Blender-gated test. The change set is now read
+  NUL-separated (`-z`), with `--no-renames` and both paths of a renamed entry, and git output is no longer trimmed
+  at its start. Tests: "reads git paths NUL-separated: the first status column stays, a rename gives both paths, no
+  path is quoted" and "the change set of a real repository names a moved, a non-ASCII and a spaced path, so F7
+  blocks on each".
 
 ### Repository reorganization: verification, guards, documentation map
 

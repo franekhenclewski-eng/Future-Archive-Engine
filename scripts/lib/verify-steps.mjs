@@ -519,12 +519,62 @@ export function githubRepo(url) {
   return m ? `${m[1]}/${m[2]}` : null;
 }
 
-/** Entries of `git status --porcelain` (v1), one per line. */
-export function porcelainEntries(text) {
+/**
+ * The fields of NUL-separated git output (`-z`). Only that form gives a path as it is on disk: without `-z` git puts a
+ * name with a non-ASCII character, a double quote or a backslash in quotes with octal escapes (and `git status` one
+ * with a space too), and such a string names no file and matches no path rule. Never trim the output either: the
+ * first status entry starts with a space when its file is not staged.
+ */
+export function nulFields(text) {
   return String(text)
-    .split('\n')
-    .filter((l) => l.trim() !== '')
+    .split('\0')
+    .filter((f) => f !== '');
+}
+
+/** `git status` for the helpers below: every entry ends in NUL, and a rename or copy has its original path in a field of its own. */
+export const GIT_STATUS_ARGS = Object.freeze(['status', '--porcelain=v1', '-z', '--untracked-files=normal']);
+
+/**
+ * `git diff` listing every path that differs between two commits. `--no-renames` lists a moved file as a deletion and
+ * an addition: with rename detection (git's default) only its new path is listed.
+ */
+export const gitDiffNamesArgs = (from, to = 'HEAD') => ['diff', '--name-only', '--no-renames', '-z', from, to];
+
+/**
+ * The entries of `git status --porcelain=v1 -z` (GIT_STATUS_ARGS).
+ * @returns {{ xy: string, path: string, from: string | null }[]} `from`: the original path of a rename or copy
+ */
+export function porcelainRecords(text) {
+  const fields = nulFields(text);
+  const out = [];
+  for (let i = 0; i < fields.length; i++) {
+    const xy = fields[i].slice(0, 2);
+    const entry = fields[i].slice(3);
+    out.push({ xy, path: entry, from: /[RC]/.test(xy) ? (fields[++i] ?? null) : null });
+  }
+  return out;
+}
+
+/** The entries of `git status --porcelain=v1 -z` as git prints them without `-z` ("XY path", "XY original -> path"), with the real paths; sorted. */
+export function porcelainEntries(text) {
+  return porcelainRecords(text)
+    .map((r) => `${r.xy} ${r.from === null ? r.path : `${r.from} -> ${r.path}`}`)
     .sort();
+}
+
+/** Every path `git status --porcelain=v1 -z` names: both paths of a rename or copy. */
+export function porcelainPaths(text) {
+  return porcelainRecords(text).flatMap((r) => (r.from === null ? [r.path] : [r.path, r.from]));
+}
+
+/**
+ * The change set F7 compares with GATES: every path a commit since the merge base touched and every path with a local
+ * change.
+ * @param {string} diffNames output of `git diff` with gitDiffNamesArgs(<merge base>)
+ * @param {string} status output of `git status` with GIT_STATUS_ARGS
+ */
+export function changeSet(diffNames, status) {
+  return [...new Set([...nulFields(diffNames), ...porcelainPaths(status)])];
 }
 
 /**
