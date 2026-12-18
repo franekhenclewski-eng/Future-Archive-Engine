@@ -7,12 +7,14 @@
  * (`absent`). `validateEvidence` checks a register against the files it names: every file is there and has the hash it
  * had when it was inspected (a changed file makes its entry stale), every finding says something (at least
  * MIN_FINDING characters), every one of the seven kinds of evidence is present or carries a reason, and a register
- * that is committed names no local path (repository-relative files outside the git-ignored output/, nothing under the
- * home directory, no absolute path). `addEntry` hashes the file and appends an entry; it refuses one without a finding.
+ * that is committed names no local path (repository-relative files outside the git-ignored output/, no other file git
+ * ignores, nothing under the home directory, no absolute path). `addEntry` hashes the file and appends an entry; it
+ * refuses one without a finding.
  *
  * An entry is evidence of inspection, never the owner's acceptance: `inspectedBy: agent` is an agent's inspection,
  * `needs-owner-review` asks the owner.
  */
+import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -131,6 +133,20 @@ function trackedFileProblem(file: string): string | null {
   return null;
 }
 
+/**
+ * The recorded files git ignores in the checkout `root` (a heavy-media pattern such as `*.mp4`, `assets/cache/`,
+ * `dist/`; a file that is committed although a pattern matches it is not ignored). Committed, a register naming one
+ * would name a file no other checkout has. null when git cannot answer (no git, or `root` is not a git work tree): the
+ * rule is then not applied.
+ */
+export function gitIgnoredFiles(root: string, files: readonly string[]): Set<string> | null {
+  const names = files.filter((f) => f && !f.includes('\0'));
+  if (!names.length) return new Set();
+  const r = spawnSync('git', ['check-ignore', '--stdin', '-z'], { cwd: root, input: names.map((f) => `${f}\0`).join(''), encoding: 'utf8' });
+  if (r.error || (r.status !== 0 && r.status !== 1)) return null;
+  return new Set(r.stdout.split('\0').filter(Boolean));
+}
+
 /** Every string value of a JSON value with its path ("entries[2].finding"). */
 function strings(v: unknown, at = ''): Array<[string, string]> {
   if (typeof v === 'string') return [[at, v]];
@@ -162,6 +178,13 @@ export function validateEvidence(register: unknown, root: string, opts: Validate
     return problems;
   }
   const reg = parsed.data;
+  // a committed register names committed files: the ones git ignores (null when git cannot tell) are refused
+  const ignored = tracked
+    ? gitIgnoredFiles(
+        root,
+        reg.entries.map((e) => e.file).filter((f) => !trackedFileProblem(f)),
+      )
+    : null;
   const seen = new Set<string>();
   for (const e of reg.entries) {
     if (seen.has(e.id)) problems.push(`${e.id}: the id is used twice`);
@@ -172,6 +195,10 @@ export function validateEvidence(register: unknown, root: string, opts: Validate
     const local = tracked ? trackedFileProblem(e.file) : null;
     if (local) {
       problems.push(`${e.id}: ${local}`);
+      continue;
+    }
+    if (ignored?.has(e.file)) {
+      problems.push(`${e.id}: names ${e.file}, which git ignores: a committed register names committed files (a small JPEG under docs/)`);
       continue;
     }
     const abs = resolveRecordedPath(e.file, places);

@@ -219,9 +219,10 @@ configuration; record what applies.
 - an id used twice, a schema error (with its field), an `absent` kind that also has entries;
 - a kind with no entry and no reason in `absent`;
 - in a committed register (inside the checkout and outside `output/`): a file under `output/` (git ignores it: commit
-  a small JPEG under `docs/` and record that), an absolute path, a path outside the repository, a local file
-  (`$FAE_OUTPUT_DIR/…`, `~/…`) or any text that names a local directory. A run's own register under the output
-  directory may name `$FAE_OUTPUT_DIR/…` files.
+  a small JPEG under `docs/` and record that), a file git ignores (`*.mp4`, `assets/cache/` and the other patterns of
+  `.gitignore`: committed, the register would name a file no other checkout has; not applied where git cannot answer),
+  an absolute path, a path outside the repository, a local file (`$FAE_OUTPUT_DIR/…`, `~/…`) or any text that names a
+  local directory. A run's own register under the output directory may name `$FAE_OUTPUT_DIR/…` files.
 
 The command line:
 

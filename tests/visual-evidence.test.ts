@@ -151,6 +151,39 @@ describe('validateEvidence', () => {
     expect(validateEvidence(home, root, { places })).toEqual(['entries[2].finding: names a home directory']);
   });
 
+  it('a committed register names no file git ignores (a heavy-media pattern, a cache directory); a run register may', () => {
+    // committed, such a register would name a file that no other checkout has: `check` passed it as "no local path"
+    expect(spawnSync('git', ['init', '-q'], { cwd: root }).status).toBe(0);
+    fs.writeFileSync(path.join(root, '.gitignore'), '*.mp4\nassets/cache/\n');
+    const reg = validRegister();
+    reg.entries[1] = { ...reg.entries[1], ...file('evidence/S02-preview.mp4') };
+    reg.entries[2] = { ...reg.entries[2], ...file('assets/cache/frames/S02-0030.jpg') };
+    expect(validateEvidence(reg, root, { places })).toEqual([
+      'V002: names evidence/S02-preview.mp4, which git ignores: a committed register names committed files (a small JPEG under docs/)',
+      'V003: names assets/cache/frames/S02-0030.jpg, which git ignores: a committed register names committed files (a small JPEG under docs/)',
+    ]);
+    expect(validateEvidence(reg, root, { places, tracked: false })).toEqual([]);
+    // a file that is committed although a pattern matches it is not ignored
+    expect(spawnSync('git', ['add', '-f', 'evidence/S02-preview.mp4'], { cwd: root }).status).toBe(0);
+    expect(validateEvidence(reg, root, { places }).map((p) => p.slice(0, 5))).toEqual(['V003:']);
+    // and add refuses such a file for a committed register
+    expect(() =>
+      addEntry(
+        emptyRegister('t'),
+        {
+          kind: 'shot-preview',
+          file: path.join(root, file('evidence/S03-preview.mp4').file),
+          configuration: { project: 'testbed-production-film', commit: '204d120' },
+          inspectedBy: 'agent',
+          finding: 'the walk start reads, no pop in the first frames',
+          verdict: 'acceptable',
+        },
+        root,
+        { places },
+      ),
+    ).toThrow(/evidence\/S03-preview\.mp4, which git ignores/);
+  });
+
   it('a register is committed when it is inside the checkout and outside output/', () => {
     expect(isTrackedPlace(path.join(root, 'evidence/r.json'), places)).toBe(true);
     expect(isTrackedPlace(path.join(root, 'output/_scratch/r.json'), places)).toBe(false);
