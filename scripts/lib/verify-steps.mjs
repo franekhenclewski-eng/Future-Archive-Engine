@@ -552,11 +552,15 @@ export function nodeSatisfies(version, range) {
 
 /**
  * "owner/name" of a GitHub remote URL (https, ssh, scp-like, or a local git proxy's /git/<owner>/<name> path); null
- * otherwise. The URL itself is never recorded (it may carry credentials).
+ * otherwise. The URL itself is never recorded (it may carry credentials). The host must be github.com itself, not a
+ * host whose name ends in it (notgithub.com) or a path that contains it (example.com/github.com/…), and a git proxy's
+ * host must be the loopback address (127.0.0.1, localhost, [::1]): another server's /git/ path is not a GitHub one.
  */
 export function githubRepo(url) {
   const s = String(url ?? '').trim();
-  const m = /github\.com[/:]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(s) ?? /^https?:\/\/[^/]+\/git\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(s);
+  const m =
+    /^(?:(?:https?|ssh|git):\/\/(?:[^@/]+@)?github\.com\/|(?:[^@/:]+@)?github\.com:)([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(s) ??
+    /^https?:\/\/(?:[^@/]+@)?(?:127(?:\.\d{1,3}){3}|localhost|\[::1\])(?::\d+)?\/git\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(s);
   return m ? `${m[1]}/${m[2]}` : null;
 }
 
@@ -840,8 +844,9 @@ export function redact(text, pairs) {
   let out = String(text);
   for (const [from, to] of [...pairs].filter(([f]) => f && f.length > 1).sort((a, b) => b[0].length - a[0].length)) {
     const esc = from.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // a boundary is a separator, quote, bracket or punctuation, or a full stop that ends a sentence ("in /x/repo.")
-    out = out.replace(new RegExp(before + esc + '(?=[/\\\\\\s\'"`):,;\\]]|\\.(?:\\s|$)|$)', 'gm'), to);
+    // a boundary is a separator, quote, bracket or punctuation, or a full stop that ends a sentence ("in /x/repo."): one
+    // followed by whitespace or the end, or, in the JSON report, by the quote that ends the string or an escape (\n, \")
+    out = out.replace(new RegExp(before + esc + '(?=[/\\\\\\s\'"`):,;\\]]|\\.(?:[\\s"\\\\]|$)|$)', 'gm'), to);
   }
   return out;
 }

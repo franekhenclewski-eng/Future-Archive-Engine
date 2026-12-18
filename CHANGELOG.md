@@ -254,6 +254,21 @@ cycles engine changelogs.
   local pass, although the changed test was skipped and never ran. Found while checking the gate's `.py` rule. Test
   "counts a change to a Blender-gated test file itself as Blender code" in `tests/verify.test.ts` (failed on the old
   code).
+- `npm run verify` reads the GitHub repository from the origin remote only when its host is `github.com`. `githubRepo`
+  looked for `github.com` anywhere in the URL, so `https://notgithub.com/acme/tool` or
+  `https://example.com/github.com/acme/tool` gave `acme/tool`, and steps P2 and P4 read the CI runs, settings and
+  rulesets of that unrelated GitHub repository instead of being skipped. Test "reads a GitHub repository only from a
+  remote whose host is github.com" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`'s report redacts a local path that ends a sentence in the JSON record too. `redact` runs on the
+  output of `JSON.stringify`, where the full stop after `in /work/fae.` is followed by the quote that ends the string
+  or by an escape such as `\n`, not by whitespace or the end of the text, so the path stayed in the `.json` report
+  (a vitest failure message, for one). Test "redacts a path that ends a sentence in the JSON report" in
+  `tests/verify.test.ts` (failed on the old code).
+- `npm run verify` reads a git proxy's `/git/<owner>/<name>` remote as a GitHub repository only when the proxy is on
+  the loopback address (`127.0.0.1`, `localhost`, `[::1]`). Any host was accepted, so another server's
+  `https://git.example.org/git/team/project.git` gave `team/project`, with the same effect on steps P2 and P4. Test
+  "reads a local git proxy's /git/<owner>/<name> remote only on a loopback host" in `tests/verify.test.ts` (failed on
+  the old code).
 
 ### Internal review of the pull request 7 changes
 
