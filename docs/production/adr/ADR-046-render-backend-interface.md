@@ -2,9 +2,9 @@
 
 **Status.** Accepted (draft). Stage III Part VI, package X16. Behaviour-neutral: the backend plans, the shot keys, the
 job slots, memory and attempts, the recorded shot state and the Three.js intermediate are the same before and after
-(gates E1–E4 below). The differences that exist are listed under "Behaviour differences": three are not reachable
-with a valid spec and configuration and the two backends of today, the fourth is a provenance text of the production
-plan.
+(gates E1–E4 below). The differences that exist are listed under "Behaviour differences": five are not reachable
+with a valid spec and configuration, the two backends of today and the stage's default dependencies; the other is a
+provenance text of the production plan.
 
 ## Problem
 
@@ -58,8 +58,11 @@ of this change (`part6-integration` a776401) the backend detail sat in shared co
 
 `renderOneShot` builds the `ShotRenderRequest` (run, shot, timing, browser session, output file, frame mode, frame
 range, policy, run tag, key, models, logger, Blender slot, and the callbacks for frames, verification and journal
-events), calls `backend.render`, verifies any file the backend did not verify, and writes the `ShotState` with the same
-fields in the same order as before (`tests/render-stage-parity.test.ts` compares the field list).
+events), calls `backend.render`, refuses a result that names another file than the shot file (`request.outFile`: the
+file the stage hands on and the next run verifies), verifies the shot file when the backend never called
+`request.verify`, and writes the `ShotState` with the same fields in the same order as before
+(`tests/render-stage-parity.test.ts` compares the field list). The render stage plans with the registry it is given
+(`RenderStageDeps.backends`, handed to its `planBackends`), so a plan names only backends the stage can look up.
 
 ### Capabilities
 
@@ -97,6 +100,7 @@ configuration record is WP9's, written in a parallel package, and does not read 
 | L12 | 10 pipeline files besides the Cycles backend | `findBlender` / `runBlender` from the cycles engine, for character generation | Blender process management lives in the cycles engine; character generation is not rendering |
 | L13 | 8 CLIs (`baseline`, `build-cache-bench`, `character-sequence`, `cycles-sampling`, `cycles-temporal`, `lookdev-cycles`, `lookref`, `parity`) | `buildSceneContract` + `runBlender` instead of `renderShotCycles` | measurement tools with their own call path; not the production path |
 | L14 | `stages/register.ts:97` | the register stage reads the Blender version of a Cycles shot by name | the file belongs to a parallel package (GC) in this change; a later package can ask the registry |
+| L15 | `jobs.ts` (`RENDER_RETRY`, `SLOT_KINDS`), `scheduler.ts`, `stages/render.ts` (slot table), `ShotRenderRequest.blender` | the retry table keeps one entry per backend name; the scheduler's slot kinds (`chromium`, `blender`, `ffmpeg`) and the serial Blender slot every request carries | `RENDER_RETRY` stays exported (the backends' `job.retry` are its entries; `planJobs` reads `needsOf`); slots are the scheduler's resources, not backends: a backend asks for them in `job.slots`, and a new tool slot (a GPU, see the adapters below) is a scheduler change |
 
 Also by name, and kept: the `cycles` field of `ShotState` (a recorded field name; renaming it would change every
 recorded state), the per-renderer `renderers` of look components (`src/core/look/manifest.ts`), and the keys of
@@ -151,15 +155,22 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
 1. A shot that asks for a backend no registered backend has falls back to Three.js with the reason
    `no render backend named "<name>" is registered`. Unreachable today: the spec and configuration enums allow only the
    registered names.
-2. `renderOneShot` verifies the backend's file when the backend did not call `request.verify` before returning. Both
+2. `renderOneShot` verifies the shot file when the backend did not call `request.verify` before returning. Both
    backends verify before their file replaces the shot's, so for them nothing changes; a backend that forgets fails its
-   shot instead of recording an unverified one (tested).
+   shot instead of recording an unverified one (tested). A backend that verifies one file and then puts another in
+   place is not caught: the verification is not repeated, since it would decode every shot twice.
 3. `planJobs` fails a shot without a planned backend with the old message, and a name the registry lacks with the
    registry's message (`no render backend named …`). Unreachable from the render stage.
-4. The production plan (`src/cli/production-plan.ts`) names the source of a Cycles shot's kept-frame folder as the Cycles backend
-   (`src/pipeline/render-backends/cycles.ts`) instead of `renderOneShot`, because the work folder is now set there. For
-   a shot that Cycles would draw, that text and so the printed `planKey` change; nothing stores `planKey`, and it already
-   follows `FAE_OUTPUT_DIR` (docs/production/SCENES_AND_SHOTS.md).
+4. The production plan (`src/pipeline/production-plan.ts`, printed by `fae production-plan`) names the source of a
+   Cycles shot's kept-frame folder as the Cycles backend (`src/pipeline/render-backends/cycles.ts`) instead of
+   `renderOneShot`, because the work folder is now set there. For a shot that Cycles would draw, that text and so the
+   printed `planKey` change; nothing stores `planKey`, and it already follows `FAE_OUTPUT_DIR`
+   (docs/production/SCENES_AND_SHOTS.md).
+5. `renderOneShot` fails a shot (a `PermanentError`) when the backend's result names another file than `request.outFile`.
+   Both backends return the shot file (tested through the stage with a third backend).
+6. The render stage hands its registry (`RenderStageDeps.backends`) to `planBackends`. With the default dependencies
+   the registry is `RENDER_BACKENDS`, as before; a caller that replaces `backends` alone now gets a plan from that
+   registry instead of the default one (tested).
 
 ## Change-impact analysis
 
@@ -171,7 +182,8 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
    signatures: `renderOneShot` (the plan parameter is now `ShotPlan`), `planBackends` and `backendChecks` and
    `backendIssues` (an optional registry parameter added last), `cyclesCandidates`, `RENDER_RETRY`,
    `BLENDER_MEMORY_MB`, `frameModeOf`, `threeFrameSet`, `threeFramesDir`, `CONTACT_PASS_MM`, `CONTACT_WARN_MM`,
-   `ShotBackend`. Changed: `planJobs` requires `needsOf`; `RenderStageDeps` gains `backends`.
+   `ShotBackend`. Changed: `planJobs` requires `needsOf`; `RenderStageDeps` gains `backends`, and its `planBackends`
+   receives that registry as a fourth argument (existing replacements with three parameters still fit).
 3. **Consumers that rely on current behaviour.** The shot keys of every film (cache reuse), the `ShotState` records
    and their field order, `jobs.json`, the QC detail text of `render-backends`, the warnings of `fae validate`, and the
    callers of the kept helpers: `stages/qc.ts`, `preflight.ts`, `estimate.ts`, `character-production.ts`,
@@ -182,8 +194,8 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
    912 shot keys: Three.js without and with models, Cycles with a fixed salt; job needs; the frame-mode table; candidates,
    validator issues, QC checks and real `planBackends` plans with Cycles switched on); a scratch render of one shot
    (E1); the existing tests.
-6. **Expected improvement and acceptance.** The four orchestration modules name no backend; a third backend runs
-   through them unedited. Accepted when E1–E4 hold, the new test passes and the existing tests pass unchanged except for
+6. **Expected improvement and acceptance.** The four orchestration modules name no backend outside the
+   `RENDER_RETRY` table (L15); a third backend runs through them unedited. Accepted when E1–E4 hold, the new test passes and the existing tests pass unchanged except for
    the inputs named above.
 7. **Controlled implementation.** One package branch; the code moved function by function into the backend modules;
    work-in-progress commits; the gate run at the base and at the head.
@@ -208,12 +220,16 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
 - **E2, `tests/render-stage-parity.test.ts`** with Chromium: byte-identical intermediates across 1 worker, 3 workers and
   shot by shot (result in the merge record).
 - **E4.** `git grep "'cycles'"` over `src/pipeline/stages`, `src/pipeline/jobs.ts`, `src/pipeline/shot-render.ts` and
-  `src/pipeline/scheduler.ts` finds one line: `stages/register.ts:97` (L14, a file of a parallel package). The test
-  checks the four modules this change owns for either backend name outside comments.
+  `src/pipeline/scheduler.ts` finds one line: `stages/register.ts:97` (L14, a file of a parallel package), so the gate
+  as written is partial. The test checks the render stage, the job planner, the shot renderer and the scheduler for
+  either backend name, quoted or not, outside comments and module paths; the one exception is the `RENDER_RETRY` table
+  of `jobs.ts` (L15).
 - **Conformance.** `tests/render-backends.test.ts` registers a third backend in the test only; the real `planBackends`,
   render stage, shot renderer, job planner and scheduler plan it, give its jobs one ffmpeg slot, 64 MB and one attempt,
   render a synthetic MP4 per shot with ffmpeg, verify it, record it under the backend's key and reuse it on the next
-  run; QC lists its shots under its label and runs its own check. No file under `src/` names it.
+  run; QC lists its shots under its label and runs its own check. No file under `src/` names it. The stage plans it when
+  the registry is its only replaced dependency; a backend that skips verification, or returns another file than the
+  shot file, fails its shot and nothing is recorded.
 - **Not covered here.** A real Cycles render through the moved code: the Cycles path is exercised by the existing
   Cycles tests with a stand-in Blender; the production run on Blender 5.0.1 is the renderer package's (R2), after this
   change.
@@ -222,6 +238,7 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
 
 - A backend is one module and one registry entry plus the closed lists above; the orchestration does not change.
 - The capability table is code and documentation at once; a change to either fails the test until both agree.
-- `renderOneShot` cannot record an unverified file whatever the backend does.
+- `renderOneShot` records only the shot file, and verifies it when the backend did not; a backend that verifies one
+  file and then puts another in its place is not caught (behaviour difference 2).
 - Still by name: the closed enums, the kept-frame folders on disk, the estimates and preflight checks about Blender,
   the register stage (L14), and the `cycles` record field. Each is listed above with its reason.
