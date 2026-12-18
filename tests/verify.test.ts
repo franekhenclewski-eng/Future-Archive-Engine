@@ -760,6 +760,20 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(npmAuditStatus(1, advisory)).toEqual({ status: 'fail', reason: '1 high severity vulnerability' });
   });
 
+  it('reads a GitHub repository only from a remote whose host is github.com (G7-35)', () => {
+    // the user is put in by a variable, so tests/repo-hygiene.test.ts sees no e-mail-shaped text
+    const user = 'git';
+    expect(githubRepo('https://example.com/github.com/acme/tool')).toBeNull();
+    expect(githubRepo('https://notgithub.com/acme/tool')).toBeNull();
+    expect(githubRepo('https://gitlab.com/group/github.com/acme/tool.git')).toBeNull();
+    expect(githubRepo(`${user}@notgithub.com:acme/tool.git`)).toBeNull();
+    // the forms a GitHub origin takes: https (with a user or a token), ssh, scp-like
+    expect(githubRepo(`https://${user}:token@github.com/owner/repo.git`)).toBe('owner/repo');
+    expect(githubRepo(`ssh://${user}@github.com/owner/repo.git`)).toBe('owner/repo');
+    expect(githubRepo(`${user}@github.com:owner/repo.git`)).toBe('owner/repo');
+    expect(githubRepo('https://github.com/owner/repo/')).toBe('owner/repo');
+  });
+
   it('redacts the repository and home paths, longest first, only at path boundaries', () => {
     const pairs: [string, string][] = [
       ['/srv/u', '~'],

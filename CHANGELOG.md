@@ -254,6 +254,11 @@ cycles engine changelogs.
   local pass, although the changed test was skipped and never ran. Found while checking the gate's `.py` rule. Test
   "counts a change to a Blender-gated test file itself as Blender code" in `tests/verify.test.ts` (failed on the old
   code).
+- `npm run verify` reads the GitHub repository from the origin remote only when its host is `github.com`. `githubRepo`
+  looked for `github.com` anywhere in the URL, so `https://notgithub.com/acme/tool` or
+  `https://example.com/github.com/acme/tool` gave `acme/tool`, and steps P2 and P4 read the CI runs, settings and
+  rulesets of that unrelated GitHub repository instead of being skipped. Test "reads a GitHub repository only from a
+  remote whose host is github.com" in `tests/verify.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

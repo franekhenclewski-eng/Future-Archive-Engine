@@ -476,11 +476,14 @@ export function nodeSatisfies(version, range) {
 
 /**
  * "owner/name" of a GitHub remote URL (https, ssh, scp-like, or a local git proxy's /git/<owner>/<name> path); null
- * otherwise. The URL itself is never recorded (it may carry credentials).
+ * otherwise. The URL itself is never recorded (it may carry credentials). The host must be github.com itself, not a
+ * host whose name ends in it (notgithub.com) or a path that contains it (example.com/github.com/…).
  */
 export function githubRepo(url) {
   const s = String(url ?? '').trim();
-  const m = /github\.com[/:]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(s) ?? /^https?:\/\/[^/]+\/git\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(s);
+  const m =
+    /^(?:(?:https?|ssh|git):\/\/(?:[^@/]+@)?github\.com\/|(?:[^@/:]+@)?github\.com:)([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(s) ??
+    /^https?:\/\/[^/]+\/git\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(s);
   return m ? `${m[1]}/${m[2]}` : null;
 }
 
