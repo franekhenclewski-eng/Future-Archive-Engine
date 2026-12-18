@@ -23,6 +23,7 @@ import { probe } from '../src/lib/media/ffmpeg.js';
 import { FILM_COMMENT, composeArgs, composeFilm, filmTags, masterPartialOf, type AudioSource } from '../src/engines/editing/compose.js';
 import { buildSubtitles } from '../src/engines/editing/index.js';
 import { mp4Atoms, validateVideo } from '../src/engines/qc/index.js';
+import type { VideoProbeFormat } from '../src/engines/qc/video.js';
 import { openJournal } from '../src/pipeline/journal.js';
 import { fileSha256, type HistoryEntry } from '../src/pipeline/production.js';
 import { resolveRenderConfig } from '../src/pipeline/render-config.js';
@@ -206,7 +207,7 @@ describe('the compose stage with the opt-ins', () => {
     expect(tags).toMatchObject({ fae_project: ID, fae_run: ctx.runId, fae_quality: 'draft', fae_spec: 'spec-hash', fae_downgrades: 'quality-tier:final>draft', fae_audio: 'mix', fae_color: 'legacy' });
     expect(tags.fae_render_config).toBe(`${ctx.renderConfig!.version}#${ctx.renderConfig!.hash}`);
     const p = await probe(film);
-    expect(p.format.tags).toMatchObject({ ...tags, comment: 'Produced with Future Archive Engine' });
+    expect((p.format as VideoProbeFormat).tags).toMatchObject({ ...tags, comment: 'Produced with Future Archive Engine' });
     expect(mp4Atoms(film).atoms.map((a) => a.type)).toEqual(['ftyp', 'moov', 'free', 'mdat']);
     const validation = JSON.parse(fs.readFileSync(path.join(run, 'validation.json'), 'utf8'));
     expect(validation.checks.find((c: { id: string }) => c.id === 'metadata')).toMatchObject({ status: 'pass', detail: expect.stringContaining('10 opted-in tag(s) as recorded') });
@@ -221,7 +222,7 @@ describe('the compose stage with the opt-ins', () => {
     expect(ctx.composed).not.toHaveProperty('master');
     expect(ctx.composed).not.toHaveProperty('tags');
     expect(fs.existsSync(path.join(outDir(ID).runs, ctx.runId, 'master.json'))).toBe(false);
-    expect(Object.keys((await probe(film)).format.tags ?? {}).filter((k) => k.startsWith('fae_'))).toEqual([]);
+    expect(Object.keys(((await probe(film)).format as VideoProbeFormat).tags ?? {}).filter((k) => k.startsWith('fae_'))).toEqual([]);
   }, 60_000);
 
   it('a master the encode cannot make is skipped: the film is made without it and the run records master-skipped', async () => {
