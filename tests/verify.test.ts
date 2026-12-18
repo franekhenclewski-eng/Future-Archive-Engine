@@ -821,6 +821,24 @@ describe('npm run verify: running commands (scripts/lib/verify-run.mjs)', () => 
     });
   });
 
+  it('a command past its limit returns although a process that left its group keeps the output open', async () => {
+    await withStarted(async (dir, env, started) => {
+      // the command starts a process in a session of its own that inherits the output (as a daemon does), then waits:
+      // the end of the group does not reach that process, and the output stays open for as long as it runs
+      const leaver = [
+        `const c = require('node:child_process').spawn('sleep', ['20'], { detached: true, stdio: 'inherit' });`,
+        `require('node:fs').writeFileSync(process.env.PID_FILE, String(c.pid));`,
+        `setInterval(() => {}, 1000);`,
+      ].join(' ');
+      const r = await runCommand(process.execPath, ['-e', leaver], { cwd: dir, env, timeoutMs: 1000, graceMs: 300 });
+      // waiting for the output to close waited for that process: 20 s here, without end for one that never exits
+      expect(r.ms).toBeLessThan(8000);
+      expect(r).toMatchObject({ timedOut: true, code: null, signal: 'SIGTERM' });
+      // the process that left the group is out of reach: it runs on (withStarted ends it)
+      expect(ended(started())).toBe(false);
+    });
+  });
+
   it('when verify itself ends, endRunning ends the commands that are still running', async () => {
     await withStarted(async (dir, env, started) => {
       const pending = runCommand('sh', ['-c', START_AND_WAIT], { cwd: dir, env, timeoutMs: 60_000 });

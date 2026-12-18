@@ -296,6 +296,13 @@ cycles engine changelogs.
   Tests: "an interrupted process removes its scratch copy and ends its running command (cleanUpOnExit, as
   verify.mjs installs it)" and "a scratch directory is removed at the end of its step, and one left by a run that
   is gone is removed by the next".
+- **`npm run verify`: a timed-out command could hold verify past its limit.** The process-group change above made
+  `run` wait for the command's output to close. A process that left the group (started detached, as a daemon is)
+  and inherited that output kept it open, so the call returned only when that process exited: 20 s in the test,
+  never for one that does not exit. The limit it replaced (`spawnSync`) returned at the limit. `run` now stops
+  reading the output one second after the SIGKILL of the group and returns the step as timed out
+  (`scripts/lib/verify-run.mjs`). Test "a command past its limit returns although a process that left its group
+  keeps the output open" in `tests/verify.test.ts` (failed on the old code: 20 s for a 1 s limit).
 
 ### Repository reorganization: verification, guards, documentation map
 

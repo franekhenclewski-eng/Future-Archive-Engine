@@ -59,7 +59,9 @@ step's time limit has the whole group ended (SIGTERM, then SIGKILL five seconds 
 vitest worker, ffmpeg, Chromium or Blender running behind the report. The same happens to the commands still running
 when verify itself is interrupted (SIGHUP, SIGINT or SIGTERM: exit 129, 130 or 143, with no verdict and no report).
 What it cannot end: a process that left its group (one started detached), and anything at all when verify is ended
-with SIGKILL. The same exit paths remove F12's scratch copy of the tree.
+with SIGKILL. A process that left its group can keep the command's output open; verify does not wait for it: one
+second after the SIGKILL it stops reading that output and the step is `blocked` as timed out. The same exit paths
+remove F12's scratch copy of the tree.
 
 ## Verification inventory
 

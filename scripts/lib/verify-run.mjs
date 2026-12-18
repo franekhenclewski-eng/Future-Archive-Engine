@@ -7,7 +7,8 @@
  * running: a test stuck on ffmpeg, Chromium or Blender kept its process after verify had reported "timed out".
  *
  * What it cannot end: a process that left the group (it called setsid or was started detached), and anything at all
- * when verify itself is ended with SIGKILL.
+ * when verify itself is ended with SIGKILL. `run` does not wait for a process that left the group either, although
+ * such a process can hold the command's output open: a second after the SIGKILL it stops reading and returns.
  *
  * It also holds the file work of two steps: the scratch copy of the tree that F12 scans (`scratchDir`,
  * `copyListedFiles`), removed however verify ends short of SIGKILL (`cleanUpOnExit`), and the content fingerprints of
@@ -20,6 +21,9 @@ import path from 'node:path';
 
 /** The process groups of the commands running now, by the pid of their leader. */
 const running = new Set();
+
+/** How long `run` still reads a timed-out command's output after the SIGKILL of its group. */
+const OUTPUT_GRACE_MS = 1000;
 
 /** Signal a whole process group; false when no process of the group is left. */
 function signalGroup(pid, signal) {
@@ -35,6 +39,8 @@ function signalGroup(pid, signal) {
  * Run a command to its end; never rejects. stdin is empty. When the command runs longer than `timeoutMs`, its process
  * group gets SIGTERM, then SIGKILL `graceMs` later, and once more when its output has closed, so nothing of the group
  * outlives the call; the result then has `timedOut` (a command may still exit with a code of its own on SIGTERM).
+ * A process that left the group can keep the command's output open after the group is gone: OUTPUT_GRACE_MS after
+ * the SIGKILL the call stops reading the output and returns, so the limit holds whatever that process does.
  * @param {string} cmd
  * @param {string[]} args
  * @param {{ cwd?: string, env?: Record<string, string | undefined>, timeoutMs?: number, graceMs?: number }} [options]
@@ -51,6 +57,7 @@ export function run(cmd, args, { cwd, env, timeoutMs, graceMs = 5000 } = {}) {
     let settled = false;
     let timer;
     let killTimer;
+    let outputTimer;
     /** @type {import('node:child_process').ChildProcess | undefined} */
     let child;
     const finish = (code, signal, error) => {
@@ -58,6 +65,7 @@ export function run(cmd, args, { cwd, env, timeoutMs, graceMs = 5000 } = {}) {
       settled = true;
       clearTimeout(timer);
       clearTimeout(killTimer);
+      clearTimeout(outputTimer);
       if (child?.pid) {
         if (timedOut) signalGroup(child.pid, 'SIGKILL');
         running.delete(child.pid);
@@ -80,7 +88,15 @@ export function run(cmd, args, { cwd, env, timeoutMs, graceMs = 5000 } = {}) {
       timer = setTimeout(() => {
         timedOut = true;
         signalGroup(pid, 'SIGTERM');
-        killTimer = setTimeout(() => signalGroup(pid, 'SIGKILL'), graceMs);
+        killTimer = setTimeout(() => {
+          signalGroup(pid, 'SIGKILL');
+          // the group is gone; output that is still open is held by a process that left it, which may never exit
+          outputTimer = setTimeout(() => {
+            child?.stdout?.destroy();
+            child?.stderr?.destroy();
+            finish(child?.exitCode, child?.signalCode, null);
+          }, OUTPUT_GRACE_MS);
+        }, graceMs);
       }, timeoutMs);
   });
 }
