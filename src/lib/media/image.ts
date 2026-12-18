@@ -54,7 +54,7 @@ export interface ImageInfo {
   grey: boolean;
   /** YUV (a video frame or a YUV still) */
   yuv: boolean;
-  /** bits of the deepest component (rgb565: 6) */
+  /** bits of the deepest component (rgb565: 6); names without le/be (rgb8, rgb4, monow) and the Bayer formats give 8 or 16 */
   bitsPerComponent: number;
 }
 

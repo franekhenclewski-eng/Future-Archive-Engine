@@ -152,9 +152,11 @@ cycles engine changelogs.
   edge and cross-product code; outputs are bit-identical (checked over 40,000 random faces, a degenerate one included)
   and timing is unchanged.
 - Image reader: `pixFmtInfo` read the digits before `le`/`be` in a pixel format's name as the depth of a component, so
-  `rgb565le` reported 65 bits, `rgb444le` 44, `ayuv64le` 64 and `nv20le` 20. Names whose number counts the bits of a
-  pixel, or one digit for each component, now give the depth of their deepest component as `ffmpeg -pix_fmts` lists it
-  (6, 4, 16 and 10 for those four). No caller reads `bitsPerComponent` yet, so no output changes. Test in
+  `rgb565le` reported 65 bits, `rgb444le` 44, `ayuv64le` 64 and `nv20le` 20. The `le`/`be` names whose number counts
+  the bits of a pixel or has one digit for each component (rgb and bgr 565, 555 and 444, ayuv64, xv30, xv36, nv20) now
+  give the depth of their deepest component as `ffmpeg -pix_fmts` lists it (6, 4, 16 and 10 for those four); names
+  without `le`/`be` (rgb8, rgb4, monow and the like) and the Bayer formats report 8 or 16 as before. No caller reads
+  `bitsPerComponent` yet, so no output changes. Test in
   `tests/image-io.test.ts` (failed on the old code).
 - Garment contact: `MeshBvh.nearest` returned null for a triangle exactly `maxDistance` away, although its search
   keeps a box at that distance: the first triangle at the limit lost the lowest-index tie-break against "no triangle
