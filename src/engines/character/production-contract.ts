@@ -216,8 +216,9 @@ export interface CharacterProductionContract {
       issues: readonly RigIssue[];
     };
   };
-  animation: { clips: readonly string[]; cyclesBlockers: Readonly<Record<string, readonly string[]>> };
-  deformation: { skinning: 'renderer-native'; correctives: 'none'; upstream: readonly UpstreamRef[] };
+  /** `upstream`: `id@version` of the validation-only engines behind the section (the record lists them once, in full) */
+  animation: { clips: readonly string[]; cyclesBlockers: Readonly<Record<string, readonly string[]>>; upstream: readonly string[] };
+  deformation: { skinning: 'renderer-native'; correctives: 'none'; upstream: readonly string[] };
   appearance: {
     costume: { threejs: string; cycles?: string };
     file?: string;
@@ -226,10 +227,10 @@ export interface CharacterProductionContract {
     drawn: boolean;
     flag: 'PRODUCTION_RENDERERS_DRAW_APPEARANCE';
   };
-  hair: { threejs: string; cycles?: 'covered by the sealed-suit helmet'; dynamics: 'none'; upstream: readonly UpstreamRef[] };
+  hair: { threejs: string; cycles?: 'covered by the sealed-suit helmet'; dynamics: 'none'; upstream: readonly string[] };
   equipment: { headgear: string; gear: readonly string[]; helmet?: string; held: readonly string[] };
   visibility: { lod: 'none'; plan: 'off'; limitation: 'lod-none' };
-  collision: { footContact: 'legacy' | 2 | 3; interactions: readonly string[]; upstream: readonly UpstreamRef[] };
+  collision: { footContact: 'legacy' | 2 | 3; interactions: readonly string[]; upstream: readonly string[] };
   renderers: {
     threejs: { representation: 'procedural' | 'identity-model'; model?: string; modelReady?: boolean };
     cycles: { supported: boolean; reason?: string; identityAsset?: string; assetReady?: boolean };
@@ -261,7 +262,8 @@ export interface ContractInputs {
   /** grip contracts (`tablet-grip:read@1.0.0`) and the kinematic interactions of the run's actions (`kinematic:press`) */
   interactions: readonly string[];
   footContact: 'legacy' | 2 | 3;
-  upstream: { deformation: readonly UpstreamRef[]; hair: readonly UpstreamRef[]; collision: readonly UpstreamRef[] };
+  /** the validation-only engines behind each section */
+  upstream: { animation: readonly UpstreamRef[]; deformation: readonly UpstreamRef[]; hair: readonly UpstreamRef[]; collision: readonly UpstreamRef[] };
   renderers: CharacterProductionContract['renderers'];
   usedBy: CharacterProductionContract['usedBy'];
   substitutions: readonly Substitution[];
@@ -275,15 +277,16 @@ export function characterContract(i: ContractInputs): CharacterProductionContrac
   if (cin) lims.add('sealed-suit-only');
   if (i.appearance.file) lims.add('appearance-not-drawn');
   if (i.substitutions.some((s) => s.kind === 'procedural-stand-in')) lims.add('procedural-stand-in');
-  for (const u of [...i.upstream.deformation, ...i.upstream.hair, ...i.upstream.collision]) for (const l of u.limitations) lims.add(l);
+  for (const u of Object.values(i.upstream).flat()) for (const l of u.limitations) lims.add(l);
+  const refs = (us: readonly UpstreamRef[]) => us.map((u) => u.ref);
   const state: ContractState = i.issues.length ? 'refused' : i.generated && i.generated.state !== 'ready' ? 'needs-generation' : 'ready';
   return {
     schema: CHARACTER_PRODUCTION_SCHEMA,
     identity: { cast: i.cast, character: i.library.id, identityHash: identityHash(i.drawn), library: i.libraryRef },
     body: { threejs: 'procedural-library', cinematic: !cin ? 'none' : i.generated ? 'generated' : 'makehuman-macro', ...(i.generated ? { generated: i.generated } : {}) },
     rig: { threejs: 'procedural-runtime-rig', ...(i.rig ? { cinematic: i.rig } : {}) },
-    animation: { clips: i.clips, cyclesBlockers: i.cyclesBlockers },
-    deformation: { skinning: 'renderer-native', correctives: 'none', upstream: i.upstream.deformation },
+    animation: { clips: i.clips, cyclesBlockers: i.cyclesBlockers, upstream: refs(i.upstream.animation) },
+    deformation: { skinning: 'renderer-native', correctives: 'none', upstream: refs(i.upstream.deformation) },
     appearance: {
       costume: { threejs: `library-outfit:${i.library.outfit.base}`, ...(cin ? { cycles: `${cin.system}@${cin.systemVersion}:${cin.preset}` } : {}) },
       ...(i.appearance.file ? { file: i.appearance.file } : {}),
@@ -296,11 +299,11 @@ export function characterContract(i: ContractInputs): CharacterProductionContrac
       threejs: i.library.outfit.headgear === 'none' ? `procedural:${i.library.hair.style}` : `procedural:${i.library.hair.style} under ${i.library.outfit.headgear}`,
       ...(cin ? { cycles: 'covered by the sealed-suit helmet' as const } : {}),
       dynamics: 'none',
-      upstream: i.upstream.hair,
+      upstream: refs(i.upstream.hair),
     },
     equipment: { headgear: i.library.outfit.headgear, gear: [...i.library.outfit.gear], ...(cin ? { helmet: cin.helmet } : {}), held: i.held },
     visibility: { lod: 'none', plan: 'off', limitation: 'lod-none' },
-    collision: { footContact: i.footContact, interactions: i.interactions, upstream: i.upstream.collision },
+    collision: { footContact: i.footContact, interactions: i.interactions, upstream: refs(i.upstream.collision) },
     renderers: i.renderers,
     usedBy: i.usedBy,
     substitutions: i.substitutions,
