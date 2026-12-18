@@ -43,7 +43,8 @@ print(json.dumps(out))
 `;
 
 function referencePose(gain: number): { left?: number[]; raised?: string } {
-  const r = spawnSync(python!, ['-I', '-c', SCRIPT, DIR, String(gain)], { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
+  // -B: -I ignores PYTHONDONTWRITEBYTECODE, and the import would leave identity_asset's bytecode in the source tree
+  const r = spawnSync(python!, ['-I', '-B', '-c', SCRIPT, DIR, String(gain)], { encoding: 'utf8' });
   expect(r.status, r.stderr).toBe(0);
   return JSON.parse(r.stdout.trim().split('\n').at(-1)!);
 }
