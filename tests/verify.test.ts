@@ -474,7 +474,7 @@ describe('npm run verify: the vitest report', () => {
   });
 
   // the same rule for the re-run: one with no exit code came out as "failed again" when the caller gave no `unfinished`
-  it('a re-run ended by a signal (no exit code) is blocked although no unfinished reason was given, never "failed again"', () => {
+  it('a re-run ended by a signal (no exit code) is blocked although no unfinished reason was given, never a fail', () => {
     const slow = vitestAudit(report([{ file: 'tests/shot-qc.test.ts', status: 'failed', tests: [['dark', 'failed', TIMEOUT]] }]), root);
     const clean = vitestAudit(report([{ file: 'tests/shot-qc.test.ts', status: 'passed', tests: [['dark', 'passed']] }]), root);
     for (const rerun of [

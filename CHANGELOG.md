@@ -542,10 +542,13 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   by what its pid names here" in `tests/verify.test.ts` (failed on the old code: the live copy was removed).
 - `npm run verify` F6: `testStepStatus` now reports a vitest run with no exit code (a signal ended it) as `blocked`,
   whatever its report says, as `unfinished` does for every step. It reported a plain `fail` ("vitest exit null with no
-  failed test"), or a fail for the report's failures or its missing report. Step F6 already turned such a run into
-  `blocked` before it called the function, so `npm run verify` itself is unchanged; the exported function now keeps
-  the rule on its own (`scripts/lib/verify-steps.mjs`). Test "a run ended by a signal (no exit code) is blocked
-  whatever its report says, never a fail" in `tests/verify.test.ts` (failed on the old code).
+  failed test"), or a fail for the report's failures or its missing report; the re-run of a timeout-only failure with
+  no exit code was "failed again", a fail, when the caller gave it no `unfinished` reason. Step F6 already turned such
+  a run into `blocked` before it called the function and always gives the re-run's reason, so `npm run verify` itself
+  is unchanged; the exported function now keeps the rule on its own (`scripts/lib/verify-steps.mjs`). Tests "a run
+  ended by a signal (no exit code) is blocked whatever its report says, never a fail" and "a re-run ended by a signal
+  (no exit code) is blocked although no unfinished reason was given, never a fail" in `tests/verify.test.ts` (both
+  failed on the old code).
 - Models: a cached model file whose `stat` fails (a link loop, or a link into a directory this process may not search)
   is replaced by a verified download instead of stopping model setup. `pinProblem` let the `stat` error escape (only a
   missing file was handled), so `fae models fetch` and every model load stopped with `ELOOP` or `EACCES` before the
