@@ -214,12 +214,39 @@ describe('glTF reader', () => {
     }
   }, 60_000);
 
-  const DRESSED = 'output/_characters/e2e-03-senior-petite/b0e876ea4ca48ce1/appearance/e2e-03-90db90720136ba34/dressed.glb';
-  it.skipIf(!fs.existsSync(DRESSED))('reads a dressed character the appearance stage exported', () => {
-    const r = readGltf('dressed.glb', new Uint8Array(fs.readFileSync(DRESSED)));
-    expect(errors(r)).toEqual([]);
-    expect(r.summary!.skins[0]!.joints).toBeGreaterThan(100);
-    expect(r.summary!.materials.find((m) => m.name === 'fae_bob01')!.alphaMode).toBe('BLEND');
-    expect(r.summary!.units).toBe('metres');
-  });
+  // Found by pattern: the request-hash directories change with every generator or appearance version, and a literal
+  // path then skipped this test for ever without saying why. The appearance stage makes it (Blender):
+  // `npx tsx src/cli/character.ts dress <e2e-03 body dir> <appearance.json>`, or scripts/blender-validation.mjs.
+  const PATTERN = 'output/_characters/e2e-03-senior-petite/*/appearance/*/dressed.glb';
+  const base = 'output/_characters/e2e-03-senior-petite';
+  const subdirs = (dir: string) =>
+    fs.existsSync(dir)
+      ? fs
+          .readdirSync(dir, { withFileTypes: true })
+          .filter((d) => d.isDirectory())
+          .map((d) => path.join(dir, d.name))
+      : [];
+  const dressed = subdirs(base)
+    .flatMap((body) => subdirs(path.join(body, 'appearance')))
+    .map((dir) => path.join(dir, 'dressed.glb'))
+    .filter((file) => fs.existsSync(file))
+    .sort();
+  it.skipIf(!dressed.length)(
+    dressed.length
+      ? `reads the dressed e2e-03 characters the appearance stage exported (${dressed.length})`
+      : `reads a dressed character the appearance stage exported: SKIPPED, no file matches ${PATTERN}`,
+    () => {
+      for (const file of dressed) {
+        const r = readGltf('dressed.glb', new Uint8Array(fs.readFileSync(file)));
+        expect(errors(r), file).toEqual([]);
+        expect(r.summary!.skins[0]!.joints, file).toBeGreaterThan(100);
+        // the hair item of the appearance request next to the GLB is drawn as blended cards
+        const request = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'request.json'), 'utf8')) as { items: Array<{ id: string; kind: string }> };
+        const hair = request.items.find((i) => i.kind === 'hair')!;
+        expect(r.summary!.materials.find((m) => m.name === `fae_${hair.id}`)?.alphaMode, `${file}: fae_${hair.id}`).toBe('BLEND');
+        expect(r.summary!.units, file).toBe('metres');
+      }
+    },
+    60_000,
+  );
 });

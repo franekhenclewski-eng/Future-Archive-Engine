@@ -1,0 +1,198 @@
+/**
+ * The pure part of the Blender-dependent validation (scripts/lib/blender-validation.mjs; runner
+ * scripts/blender-validation.mjs; docs/production/BLENDER_VALIDATION.md): the list as data, the classification of
+ * vitest's JSON report and of the PoC adapter tests' output, the C10 rows and their verdict, and the exit-code rule. Runs
+ * everywhere: nothing here starts Blender.
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import * as B from '../scripts/lib/blender-validation.mjs';
+import { SKIP_HINTS, vitestAudit } from '../scripts/lib/verify-steps.mjs';
+import { c10Checks } from '../src/engines/character/system/generation.js';
+import { DEFAULT_CORRECTIVES } from '../src/engines/deformation/index.js';
+
+const tracked = new Set(spawnSync('git', ['ls-files'], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean));
+
+describe('the list of what is validated', () => {
+  const items = B.plan();
+
+  it('names only tracked files, and every item id once', () => {
+    for (const i of items) for (const f of i.files) expect(tracked.has(f), `${i.id}: ${f}`).toBe(true);
+    for (const f of [...B.BODY_SPECS, ...B.DRESSED_RUNS.map((d) => d.run), B.POC_TESTS, ...B.GATED_FILES.map((g) => g.file)]) expect(tracked.has(f), f).toBe(true);
+    expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
+  });
+
+  it('every prerequisite is an earlier item, and every step is known', () => {
+    const seen = new Set<string>();
+    for (const i of items) {
+      expect(Object.keys(B.STEPS)).toContain(i.step);
+      for (const a of i.after) expect(seen.has(a), `${i.id} after ${a}`).toBe(true);
+      seen.add(i.id);
+    }
+  });
+
+  it('covers the 16 bodies (tracked specs, file name = identity), the six gated files, the 25 PoC tests and the e2e dressings', () => {
+    expect(B.BODY_SPECS).toHaveLength(16);
+    for (const spec of B.BODY_SPECS) expect(JSON.parse(fs.readFileSync(spec, 'utf8')).identity.id).toBe(B.bodyId(spec));
+    for (const d of B.DRESSED_RUNS) {
+      const run = JSON.parse(fs.readFileSync(d.run, 'utf8'));
+      expect(run.id).toBe(B.runId(d.run));
+      expect(JSON.parse(fs.readFileSync(run.spec, 'utf8')).identity.id).toBe(d.body);
+      expect(B.BODY_SPECS.map(B.bodyId)).toContain(d.body);
+    }
+    expect(items.filter((i) => i.step === 'V4').map((i) => i.id.slice(3))).toEqual(B.BODY_SPECS.map(B.bodyId));
+    expect(items.filter((i) => i.step === 'V5')).toHaveLength(4 * 3);
+    // the gated files are the ones verify knows how to enable, and their gated test counts add up to the plan's 12
+    for (const g of B.GATED_FILES) expect(Object.keys(SKIP_HINTS)).toContain(g.file);
+    expect(B.GATED_FILES.reduce((n, g) => n + g.gated, 0)).toBe(12);
+    const poc = fs.readFileSync(B.POC_TESTS, 'utf8');
+    expect(poc.match(/^def test_\w+\(\):/gm)).toHaveLength(B.POC_COUNT);
+  });
+
+  it('the documented C10 result belongs to the default stack the engine runs today', () => {
+    expect(DEFAULT_CORRECTIVES.map((c) => `${c.id}@${c.version}`)).toEqual(['tension-relax@2.0.0', 'skin-contact@2.0.0']);
+    expect(Object.keys(B.C10_DOCUMENTED).sort()).toEqual([...B.C10_E2E].sort());
+    expect(Object.values(B.C10_DOCUMENTED).reduce((n, d) => n + d.passAfter, 0)).toBe(71);
+    expect(B.STACKS.filter((s) => s.step === 'V5').map((s) => s.name)).toEqual(['3.0.0', 'S4n1', 'S4n2', '2.1.0']);
+  });
+
+  it('--only selects the named items and what they need; a gated file needs its artefacts', () => {
+    const only = B.select(items, ['V1.gltf-import']);
+    expect([...only].sort()).toEqual(['V1.gltf-import', 'dress.e2e-03', 'env', 'generate.e2e-03-senior-petite']);
+    expect(B.select(items, ['V3'])).toEqual(new Set(['V3.poc', 'env']));
+    expect(B.select(items, null).size).toBe(items.length);
+    expect(() => B.select(items, ['V7'])).toThrow(/unknown item or step V7/);
+  });
+
+  it('a prerequisite that failed or did not run blocks an item, with the reason', () => {
+    const item = items.find((i) => i.id === 'physics.e2e-03')!;
+    expect(B.blockedBy(item, new Map())).toBe('prerequisite dress.e2e-03 was not run');
+    expect(B.blockedBy(item, new Map([['dress.e2e-03', { status: 'fail' }]]))).toBe('prerequisite dress.e2e-03 failed');
+    expect(B.blockedBy(item, new Map([['dress.e2e-03', { status: 'not-run' }]]))).toBe('prerequisite dress.e2e-03 did not run');
+    expect(B.blockedBy(item, new Map([['dress.e2e-03', { status: 'pass' }]]))).toBeNull();
+  });
+});
+
+describe('classification of a vitest JSON report: a skip is never a pass', () => {
+  const root = '/r';
+  const gated = B.GATED_FILES.find((g) => g.file === 'tests/gltf-import.test.ts')!;
+  const report = (statuses: string[], message = '') => ({
+    testResults: [
+      {
+        name: '/r/tests/gltf-import.test.ts',
+        status: statuses.includes('failed') || message ? 'failed' : 'passed',
+        message,
+        assertionResults: statuses.map((status, i) => ({ ancestorTitles: ['glTF reader'], title: `t${i}`, status, failureMessages: status === 'failed' ? ['AssertionError: x'] : [] })),
+      },
+    ],
+  });
+  const classify = (r: ReturnType<typeof report>) => {
+    const tests = r.testResults.flatMap((f) => f.assertionResults.map((a) => ({ file: 'tests/gltf-import.test.ts', name: `glTF reader › ${a.title}`, status: a.status })));
+    return B.gatedFileStatus(gated, vitestAudit(r, root), tests);
+  };
+
+  it('all passed → pass', () => {
+    expect(classify(report(['passed', 'passed']))).toMatchObject({ status: 'pass', counts: { tests: 2, passed: 2, failed: 0, skipped: 0 } });
+  });
+  it('one skipped → not-run, naming the test and what it needs', () => {
+    const s = classify(report(['passed', 'skipped']));
+    expect(s.status).toBe('not-run');
+    expect(s.reason).toContain('glTF reader › t1');
+    expect(s.reason).toContain(gated.needs);
+  });
+  it('a failure wins over a skip → fail', () => {
+    const s = classify(report(['failed', 'skipped']));
+    expect(s.status).toBe('fail');
+    expect(s.reason).toMatch(/failed: glTF reader › t0: AssertionError/);
+  });
+  it('a file error → fail; a file missing from the report → not-run', () => {
+    expect(classify(report(['passed'], 'Error: hook timed out')).status).toBe('fail');
+    expect(B.gatedFileStatus(gated, vitestAudit({ testResults: [] }, root), [])).toMatchObject({ status: 'not-run', reason: 'tests/gltf-import.test.ts is not in the vitest report' });
+  });
+});
+
+describe('the PoC adapter tests', () => {
+  const lines = (n: number, fail = -1) => Array.from({ length: n }, (_, i) => (i === fail ? `FAIL test_t${i}: boom` : `PASS test_t${i} ok (0.1s)`)).join('\n');
+  it('pass only with RESULT n/n, n lines, exit 0', () => {
+    expect(B.pocResult(`${lines(25)}\nRESULT 25/25 passed`, 0)).toMatchObject({ status: 'pass', result: { passed: 25, total: 25 } });
+    expect(B.pocResult(`${lines(25, 3)}\nRESULT 24/25 passed`, 1)).toMatchObject({ status: 'fail', reason: 'RESULT 24/25; failed: test_t3: boom' });
+    expect(B.pocResult(`${lines(24)}\nRESULT 24/24 passed`, 0).status).toBe('fail');
+    expect(B.pocResult(lines(25), 0)).toMatchObject({ status: 'fail', reason: 'no RESULT line (Blender exit 0)' });
+    expect(B.pocResult(`${lines(25)}\nRESULT 25/25 passed`, 1)).toMatchObject({ status: 'fail', reason: 'RESULT 25/25 but Blender exit 1' });
+  });
+});
+
+describe('C10 rows (production rule c10Checks) and their verdict', () => {
+  const pose = (f: number, n: number, mn: number, mx: number) => ({ foldedFaces: f, newIntersections: n, edgeStretch: { min: mn, max: mx } });
+  const poses = (p: ReturnType<typeof pose>) => Object.fromEntries(['P0', 'stand', 'walk', 'sit', 'reach', 'overhead'].map((k) => [k, p]));
+  const measure = {
+    reference: poses(pose(10, 500, 0.2, 2)),
+    generated: { ...poses(pose(10, 520, 0.2, 2)), sit: pose(12, 520, 0.1, 2) },
+    corrected: { ...poses(pose(10, 500, 0.2, 2)), P0: pose(10, 501, 0.2, 2) },
+  };
+  const base = { stack: 'default', run: 'validation-x', fingerprint: 'x', correctives: [], blender: '5.0.1', commit: 'c', generator: 'mh-skeletal@1.5.0', measure };
+
+  it('builds the before/after checks of the committed rows with the production rule', () => {
+    const row = B.c10Row({ ...base, id: 'e2e-03-senior-petite' }, c10Checks);
+    expect(row.checks).toHaveLength(24);
+    expect(row.passBefore).toBe(24 - 6 - 2); // six newIntersections over the reference, sit folds and its edgeMin
+    expect(row.passAfter).toBe(23);
+    expect(row.checks.find((c) => c.id === 'P0.newIntersections')).toMatchObject({ limit: '≤ reference (500)', reference: 500, before: 520, after: 501, passBefore: false, passAfter: false });
+    // the committed rows of c10.json have the same check ids in the same order
+    const committed = JSON.parse(fs.readFileSync('docs/deformation/benchmarks/c10.json', 'utf8')).blender[0].checks.map((c: { id: string }) => c.id);
+    expect(row.checks.map((c) => c.id)).toEqual(committed);
+  });
+
+  it('a default-stack row of an e2e body must reproduce the documented result; other rows are measurements', () => {
+    expect(B.c10Verdict(B.c10Row({ ...base, id: 'e2e-03-senior-petite' }, c10Checks)).status).toBe('pass');
+    const e2e01 = B.c10Verdict(B.c10Row({ ...base, id: 'e2e-01-standard' }, c10Checks));
+    expect(e2e01).toMatchObject({ status: 'fail' });
+    expect(e2e01.reason).toContain('documented 24/24, measured');
+    expect(B.c10Verdict(B.c10Row({ ...base, id: 'bench-04-heavy' }, c10Checks))).toMatchObject({ status: 'pass', reason: expect.stringMatching(/^measured: 16\/24 before, 23\/24 after/) });
+    expect(B.c10Verdict(B.c10Row({ ...base, stack: 'S4n2', id: 'e2e-01-standard' }, c10Checks)).status).toBe('pass');
+  });
+
+  it('reads the mirror and re-measure lines of the deformation CLI', () => {
+    expect(B.mirrorCounts('e2e-03 C10 mirror (dual-quaternion; tension-relax + skin-contact): 18/24 before, 24/24 after')).toEqual({
+      stack: 'dual-quaternion; tension-relax + skin-contact',
+      passBefore: 18,
+      passAfter: 24,
+      total: 24,
+    });
+    expect(B.remeasureLine('e2e-03: Blender re-measure equals result.json — generated true, reference false')).toEqual({ generated: true, reference: false });
+    expect(B.remeasureLine('nothing')).toBeNull();
+  });
+});
+
+describe('exit code and report', () => {
+  it('1 when an item failed, else 2 when one did not run, else 0', () => {
+    expect(B.exitCodeOf([{ status: 'pass' }, { status: 'pass' }])).toBe(0);
+    expect(B.exitCodeOf([{ status: 'pass' }, { status: 'not-run' }])).toBe(2);
+    expect(B.exitCodeOf([{ status: 'not-run' }, { status: 'fail' }])).toBe(1);
+    expect(B.exitCodeOf([])).toBe(0);
+  });
+
+  it('Blender executed an item only when the item starts Blender and ran', () => {
+    expect(B.blenderExecuted({ blender: 'runs' }, { status: 'pass' })).toBe(true);
+    expect(B.blenderExecuted({ blender: 'runs' }, { status: 'fail' })).toBe(true);
+    expect(B.blenderExecuted({ blender: 'runs' }, { status: 'not-run' })).toBe(false);
+    expect(B.blenderExecuted({ blender: 'runs' }, { status: 'fail', ran: false })).toBe(false);
+    expect(B.blenderExecuted({ blender: 'reads' }, { status: 'pass' })).toBe(false);
+  });
+
+  it('parses its arguments; a partial run is possible but never exits 0', () => {
+    expect(B.parseArgs(['--only', 'V3,env', '--write-c10'])).toMatchObject({ only: ['V3', 'env'], writeC10: true, reuse: false, threads: 3 });
+    expect(() => B.parseArgs(['--only'])).toThrow(/--only needs a list/);
+    expect(() => B.parseArgs(['--frames'])).toThrow(/unknown argument/);
+    expect(B.runName(new Date('2026-12-18T14:05:06.789Z'), 'abcdef1234')).toBe('20261218T140506Z-abcdef1');
+  });
+});
+
+describe('regression: a gated test names its input by pattern, not by request-hash directories', () => {
+  // tests/gltf-import.test.ts named output/_characters/e2e-03-senior-petite/<request hash>/appearance/<id>-<hash>/: when
+  // a generator or appearance version changed the hashes, the test skipped for ever without saying why
+  it('no gated test file names an output/_characters path with a 16-hex hash directory', () => {
+    for (const g of B.GATED_FILES) expect(fs.readFileSync(g.file, 'utf8'), g.file).not.toMatch(/output\/_characters\/[^'"`\s]*[0-9a-f]{16}/);
+  });
+});
