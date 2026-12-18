@@ -949,7 +949,7 @@ describe('resume checks (ADR-043)', () => {
     const f = findings(r, 'resume.stale');
     expect(f.map((c) => c.severity)).toEqual(['info', 'info']);
     expect(f[1].detail).toContain(`payloadHash ${'a'.repeat(12)} → ${'b'.repeat(12)}`);
-    expect(f[1].detail).toContain('npm run fae -- clean archive-001-the-last-signal --frames');
+    expect(f[1].detail).toContain('npm run fae -- clean archive-001-the-last-signal frames');
   });
 
   it('a run that streams its Three.js frames ignores the kept ones (and leaves them)', async () => {

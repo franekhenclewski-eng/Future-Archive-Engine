@@ -1176,7 +1176,7 @@ export async function preflight(
           severity: 'warn',
           subject: set.shot,
           detail: `${set.shot}: ${keptCount(set)} frames will be discarded: ${why}`,
-          remedy: `nothing to do: the render draws the shot again; npm run fae -- clean ${projectId} --frames frees them now`,
+          remedy: `nothing to do: the render draws the shot again; npm run fae -- clean ${projectId} frames frees them now`,
           data: { stale: set.stale, frames: keptCount(set), bytes: set.inspection.bytes },
         });
       else
@@ -1185,7 +1185,7 @@ export async function preflight(
           area: 'resume',
           severity: 'info',
           subject: set.shot,
-          detail: `${set.shot} (${set.backend}): ${keptCount(set)} stale kept frame(s) this run does not use (${why}): npm run fae -- clean ${projectId} --frames frees them`,
+          detail: `${set.shot} (${set.backend}): ${keptCount(set)} stale kept frame(s) this run does not use (${why}): npm run fae -- clean ${projectId} frames frees them`,
         });
     }
     if (!n) add({ id: 'resume.stale', area: 'resume', severity: 'info', detail: `no stale kept frames at ${quality}` });

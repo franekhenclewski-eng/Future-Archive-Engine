@@ -447,7 +447,7 @@ export async function applyClean(id: string, plan: CleanPlan, o: { yes?: boolean
     try {
       if (it.action === 'release') {
         const key = JSON.parse(fs.readFileSync(path.join(it.path, FRAME_MANIFEST), 'utf8')).key as string;
-        releaseFrames(it.path, key, 'fae clean --frames (intermediate verified)');
+        releaseFrames(it.path, key, 'fae clean frames (intermediate verified)');
       } else fs.rmSync(it.path, { recursive: true, force: true });
       removed.push(it);
     } catch (e) {
