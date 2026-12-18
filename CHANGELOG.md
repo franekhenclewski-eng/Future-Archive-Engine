@@ -8,6 +8,41 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Dependency updates
+
+- CI actions: actions/checkout 4.4.0 to 7.0.1, actions/setup-node 4.4.0 to 7.2.0 and actions/upload-artifact 4.6.2 to
+  7.0.2, the commit SHAs of Dependabot's pull request 10, each checked against its release tag. All three now run on
+  Node 24 instead of Node 20. No input that `ci.yml` uses changed: checkout 7 refuses fork checkouts only under
+  `pull_request_target` and `workflow_run`, which CI does not use; setup-node keeps its explicit `cache: npm` and is
+  given no `registry-url`; upload-artifact keeps `name`, `path` and `retention-days`. Each pin's comment is now its
+  exact release (`# v7.0.1`) instead of `# v4 (v4.4.0)`: Dependabot rewrites a comment only when it ends with the old
+  version, so pull request 10 left all nine comments at v4. `tests/ci-workflow.test.ts` now requires one exact release
+  per pin comment, and `docs/security/PUBLIC_REPOSITORY_SECURITY.md` (finding 7) names the new releases.
+- Development dependencies from Dependabot's pull request 11: prettier 3.10.2 to 3.10.3, tsx 4.23.15 to 4.23.16 and
+  vite 8.4.1 to 8.4.4, with the inventory in `docs/DEPENDENCIES.md` regenerated. The runtime bundle built with vite
+  8.4.4 differs from the 8.4.1 one only in two equivalent places, but its hash changes, so cached shots render again
+  once. playwright stays at 1.63.0: 1.66.0, from the same group, needs Chromium revision 1259, while cloud sessions
+  have revision 1243 in `/opt/pw-browsers` and download no browser, so a render there would fail at the browser launch
+  while `npm run check` stays green (its real-Chromium case is skipped). Keeping the pin or providing Chromium 1259 is
+  the owner's decision.
+- Declined, each pull request left open for the owner's decision (`docs/DEPENDENCIES.md`, "Upgrades deliberately not
+  taken", now gives the reasons and the Node requirement of `engines`, 22.12 or newer):
+  - TypeScript 7.0.2 (pull request 12): `tsc --noEmit` fails (`contact4.ts`, TS7022). 7.1.2 typechecks; TypeScript 7
+    belongs in its own change with the full check.
+  - opentype.js 2.0.2 (pull request 13): `loadSync` returns undefined (7 tests fail), font names moved, and the new
+    kerning narrows Inter text by up to 3.3 %, which moves caption line breaks.
+  - @types/node 26.6.12 (pull request 14): the runtime is Node 22, and the Node 26 types admit APIs that Node 22 lacks
+    (`URLPattern` compiles, then throws a ReferenceError).
+- Every Dependabot npm pull request fails CI at the dependency gate until its inventory is regenerated: Dependabot does
+  not run `node scripts/deps-report.mjs --write`, and the gate runs before `npm ci`, so a red gate also hides the
+  typecheck and the tests.
+- Graphify ledger: reviews 5 and 6 of pull request 15 (`dfec797`, `366fa70`) found nothing, review 6 with incomplete
+  coverage. The reviews of Dependabot's pull requests 10 to 14 add five findings (none on pull request 10): P11-1,
+  P11-2, P12-1, P13-1 and P14-1, all STILL_OPEN at their heads. P11-2 is fixed in `f13564f`; P11-1 is not taken
+  (playwright stays at 1.63.0); P12-1, P13-1 and P14-1 belong to declined updates. All five stay under "Open" until
+  their threads are answered and resolved. The ledger now holds 183 rows for 217 findings and 24 claims raised more
+  than once, and 15 rows (36 findings) are open.
+
 ### Follow-ups after pull request 7
 
 - Review of the follow-up fixes: the output-grace test of `run` times the simulated group from `run`'s first look at it,
