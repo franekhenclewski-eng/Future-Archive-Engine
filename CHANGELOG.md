@@ -676,6 +676,12 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   `finally` right after the launch. Tests in `tests/runtime-session.test.ts`: "a process whose open() fails after the
   launch exits on its own, with the error" (still running at its 20 s timeout on the old code; skipped where no
   Chromium is installed) and two with a stand-in browser that check the close (all three failed on the old code).
+- Look-dev stills (`src/cli/lookdev.ts`): the quality argument was cast to a quality name unchecked, so an unknown
+  name reached the renderer as an undefined profile: the helper built the runtime, launched Chromium and failed with
+  "TypeError: Cannot read properties of undefined (reading 'width')". It now refuses an unknown name before it reads
+  the project, with the message of `--quality` (`unknown quality "bogus" (draft, preview, high, final)`). The check is
+  the one `qualityOpt` made, now `qualityArg` in `src/cli/command.ts` and shared by both. Test "lookdev refuses an
+  unknown quality before it renders, naming the qualities" in `tests/cli-quality.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
