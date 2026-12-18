@@ -20,7 +20,7 @@
       "metric": "headLuminanceRatio",
       "value": 2.5,
       "run": "20261218-214709",
-      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe); on Blender 5.0.1 the visor's reflections of the set lights are softer and dimmer than on 4.5.17 (Cycles head 0.87x, rest of the figure 0.99x, same commit and scene contract): the same commit rendered with 4.5.17 gives 2.170 (recorded 2.17, run 20261206-064000)",
+      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe); on Blender 5.0.1 the helmet's visor highlights are softer and dimmer and its glossy dome darker than on 4.5.17 (Cycles head 0.87x, rest of the figure 0.99x, same commit and scene contract): the same commit rendered with 4.5.17 gives 2.170 (recorded 2.17, run 20261206-064000)",
       "doc": "docs/production/RENDERERS.md#41-known-parity-gaps"
     },
     {
@@ -53,7 +53,7 @@
       "metric": "headLuminanceRatio",
       "value": 2.398,
       "run": "20261218-214709",
-      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe); on Blender 5.0.1 the visor's reflections of the set lights are softer and dimmer than on 4.5.17 (Cycles head 0.87x, rest of the figure 0.99x, same commit and scene contract): the same commit rendered with 4.5.17 gives 2.078 (recorded 2.078, run 20261206-064000)",
+      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe); on Blender 5.0.1 the helmet's visor highlights are softer and dimmer and its glossy dome darker than on 4.5.17 (Cycles head 0.87x, rest of the figure 0.99x, same commit and scene contract): the same commit rendered with 4.5.17 gives 2.078 (recorded 2.078, run 20261206-064000)",
       "doc": "docs/production/RENDERERS.md#41-known-parity-gaps"
     },
     {

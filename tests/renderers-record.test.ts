@@ -1,9 +1,11 @@
 /**
  * The renderer record of Part VI (docs/production/RENDERERS.md) against the data it reports on: the six closing records
  * of brief §4.6 are there, every candidate role of brief §4.3 is answered, the consistency table is the property table
- * of the comparison suite, every known parity gap has a Blender 5.0.1 value and verdict beside its recorded 4.5.17
- * value, every run cited as written to the benchmark history is in docs/benchmarks/history.jsonl with the Blender
- * version the record gives it, and the contact sheets are few and small (docs/ASSET_STRATEGY.md). Pure: reads files.
+ * of the comparison suite, every known parity gap has its recorded value, a Blender 4.5.17 value and a Blender 5.0.1
+ * value with a verdict (the 5.0.1 value equal to the parity history line of the run it cites), every run cited as
+ * written to the benchmark history is in docs/benchmarks/history.jsonl with the Blender version the record gives it,
+ * the fingerprints the record states are the ones its history runs recorded, and the contact sheets are few and small
+ * (docs/ASSET_STRATEGY.md). Pure: reads files.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +16,22 @@ import { RENDERER_PROPERTIES } from '../src/pipeline/renderer-comparison.js';
 const REPO = path.join(import.meta.dirname, '..');
 const DOC = path.join(REPO, 'docs', 'production', 'RENDERERS.md');
 const SHEETS = path.join(REPO, 'docs', 'production', 'renderers');
+/** docs/ASSET_STRATEGY.md, "Images in docs/" (tests/docs-images.test.ts enforces it for every image under docs/). */
+const DOC_IMAGE_MAX_BYTES = 300 * 1024;
 const md = fs.readFileSync(DOC, 'utf8');
+
+interface HistoryLine {
+  kind?: string;
+  runId?: string;
+  software?: { blender?: string | null; commit?: string };
+  fingerprints?: { threejsRuntime?: string; cyclesAdapter?: { source?: string; assets?: string } };
+  shots?: Record<string, Record<string, unknown>>;
+}
+const history: HistoryLine[] = fs
+  .readFileSync(path.join(REPO, 'docs', 'benchmarks', 'history.jsonl'), 'utf8')
+  .trim()
+  .split('\n')
+  .map((l) => JSON.parse(l) as HistoryLine);
 
 /** The rows of the Markdown table that follows the heading starting with `heading` (cells trimmed, header and rule dropped). */
 function table(heading: string): string[][] {
@@ -37,6 +54,12 @@ function table(heading: string): string[][] {
   return rows.slice(2);
 }
 
+/** `1.617 (20261218-214709)` -> value and run. */
+function valueRun(cell: string): { value: number; run: string } | null {
+  const m = /^(\d+\.\d{3}) \((\d{8}-\d{6})\)$/.exec(cell);
+  return m ? { value: Number(m[1]), run: m[2] } : null;
+}
+
 describe('docs/production/RENDERERS.md', () => {
   it('holds the six closing records of brief §4.6', () => {
     const headings = [...md.matchAll(/^## \d+\. (.+)$/gm)].map((m) => m[1].toLowerCase());
@@ -49,7 +72,7 @@ describe('docs/production/RENDERERS.md', () => {
   });
 
   it('answers each candidate role of brief §4.3 and says that Three.js resolves the scene for every backend', () => {
-    const roles = table('2. Role of each backend').map((r) => r[0]);
+    const rows = table('2. Role of each backend');
     for (const role of [
       'Interactive previews',
       'Real-time scene inspection',
@@ -60,7 +83,10 @@ describe('docs/production/RENDERERS.md', () => {
       'Debug visualization',
       'Production review',
     ]) {
-      expect(roles, role).toContain(role);
+      const row = rows.find((r) => r[0] === role);
+      expect(row, role).toBeDefined();
+      // every role has a finding: what was run and seen, or why it was not run here
+      expect(row![4], role).not.toMatch(/^$|pending/);
     }
     expect(md).toMatch(/The Three\.js runtime resolves the scene for every backend/);
   });
@@ -69,28 +95,33 @@ describe('docs/production/RENDERERS.md', () => {
     const rows = table('3. What must match and what may differ');
     expect(Object.fromEntries(rows.map((r) => [r[0], r[1]]))).toEqual(Object.fromEntries(RENDERER_PROPERTIES.map((p) => [p.name, p.class])));
     // every row says what was measured on 5.0.1, or why nothing was
-    for (const r of rows) expect(r[3], r[0]).not.toBe('');
+    for (const r of rows) expect(r[3], r[0]).not.toMatch(/^$|pending/);
   });
 
-  it('gives every known parity gap its recorded 4.5.17 value and a 5.0.1 value with a verdict', () => {
+  it('gives every known parity gap its recorded value, a 4.5.17 value and a 5.0.1 value with a verdict', () => {
     const gaps = parseKnownGaps(JSON.parse(fs.readFileSync(path.join(REPO, 'config', 'parity-known.json'), 'utf8')), Object.keys(PARITY_LIMITS));
     const rows = table('4.1 Known parity gaps');
     expect(rows).toHaveLength(gaps.length);
     for (const g of gaps) {
+      const id = `${g.project} ${g.shot} ${g.pair} ${g.metric}`;
       const row = rows.find((r) => r[0] === g.project && r[1] === g.shot && r[2] === g.pair && r[3] === `\`${g.metric}\``);
-      expect(row, `${g.project} ${g.shot} ${g.pair} ${g.metric}`).toBeDefined();
-      expect(row![4]).toBe(`${g.value} (${g.run})`);
-      expect(row![5], `${g.shot} ${g.pair} ${g.metric}: 5.0.1 value`).toMatch(/^\d+\.\d{3} \(\d{8}-\d{6}\)$/);
-      expect(row![6]).toMatch(/^(pass|known|resolved|regression|new)$/);
+      expect(row, id).toBeDefined();
+      expect(row![4], id).toBe(`${g.value} (${g.run})`);
+      expect(valueRun(row![5]), `${id}: 4.5.17 value`).not.toBeNull();
+      const now = valueRun(row![6]);
+      expect(now, `${id}: 5.0.1 value`).not.toBeNull();
+      expect(row![7], id).toMatch(/^(pass|known|resolved|regression|new)$/);
+      // the 5.0.1 value is the one the parity run wrote to the benchmark history, on Blender 5.0.1
+      const line = history.find((h) => h.kind === 'parity' && h.runId === now!.run);
+      expect(line, `${id}: run ${now!.run} in docs/benchmarks/history.jsonl`).toBeDefined();
+      expect(line!.software?.blender, id).toBe('5.0.1');
+      const metrics = (line!.shots?.[g.shot] as Record<string, Record<string, number>> | undefined)?.[g.pair];
+      expect(metrics?.[g.metric], id).toBeDefined();
+      expect(metrics![g.metric].toFixed(3), id).toBe(now!.value.toFixed(3));
     }
   });
 
   it('cites history runs that docs/benchmarks/history.jsonl holds, with the Blender version given', () => {
-    const history = fs
-      .readFileSync(path.join(REPO, 'docs', 'benchmarks', 'history.jsonl'), 'utf8')
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l) as { runId?: string; software?: { blender?: string | null } });
     const rows = table('10.1 Runs').filter((r) => r[4] === 'yes');
     expect(rows.length).toBeGreaterThan(0);
     for (const r of rows) {
@@ -101,13 +132,29 @@ describe('docs/production/RENDERERS.md', () => {
     }
   });
 
-  it('keeps at most six contact sheets, each under 400 kB and shown in the record', () => {
+  it('states the fingerprints its runs measured, so a later head can tell whether the measurements still hold', () => {
+    const rows = Object.fromEntries(table('10.2 Fingerprints').map((r) => [r[0], r[1].replace(/`/g, '')]));
+    for (const k of ['runtime bundle', 'runtime source', 'Cycles adapter source', 'Cycles asset pins']) expect(rows[k], k).toMatch(/^[0-9a-f]{16}$/);
+    // every 5.0.1 history run the record cites measured these sources
+    const cited = table('10.1 Runs')
+      .filter((r) => r[4] === 'yes' && r[3] === '5.0.1')
+      .map((r) => history.find((h) => h.runId === r[2].replace(/`/g, ''))!);
+    expect(cited.length).toBeGreaterThan(0);
+    for (const h of cited) {
+      if (h.fingerprints?.threejsRuntime) expect(h.fingerprints.threejsRuntime, h.runId).toBe(rows['runtime source']);
+      if (h.fingerprints?.cyclesAdapter?.source) expect(h.fingerprints.cyclesAdapter.source, h.runId).toBe(rows['Cycles adapter source']);
+      if (h.fingerprints?.cyclesAdapter?.assets) expect(h.fingerprints.cyclesAdapter.assets, h.runId).toBe(rows['Cycles asset pins']);
+    }
+  });
+
+  it('keeps at most six contact sheets, each within the docs image limit and shown in the record', () => {
     const sheets = fs.existsSync(SHEETS) ? fs.readdirSync(SHEETS) : [];
     expect(sheets.length).toBeLessThanOrEqual(6);
     for (const f of sheets) {
       expect(f).toMatch(/\.jpg$/);
-      expect(fs.statSync(path.join(SHEETS, f)).size, f).toBeLessThan(400 * 1024);
+      expect(fs.statSync(path.join(SHEETS, f)).size, f).toBeLessThanOrEqual(DOC_IMAGE_MAX_BYTES);
       expect(md, f).toContain(`](renderers/${f})`);
     }
+    for (const m of md.matchAll(/\]\(renderers\/([^)]+)\)/g)) expect(sheets, m[1]).toContain(m[1]);
   });
 });
