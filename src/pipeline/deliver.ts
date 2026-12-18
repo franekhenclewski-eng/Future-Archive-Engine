@@ -174,9 +174,18 @@ const holderText = (h: DirLockOwner | null | undefined) => (h ? `pid ${h.pid} on
 const inProgress = (id: string, h: DirLockOwner | null | undefined) =>
   new CommandNotAllowedError('deliver', 'in-production', `${id}: a run is in progress (${holderText(h)}): wait for it to end, or cancel it (fae cancel ${id})`);
 
+/**
+ * production `id`'s output directory, made if missing, once the id is known to be a plain name (projectDir throws for
+ * any other): outDir does not check it, and an id such as `../x` would make a directory outside the output directory
+ */
+function outputBaseOf(id: string): string {
+  projectDir(id);
+  return outDir(id).base;
+}
+
 /** Run `run` holding production `id`'s run lock, taken at once: with a run in progress it fails, naming the holder. */
 function underRunLockSync<T>(id: string, run: () => T): T {
-  const base = outDir(id).base;
+  const base = outputBaseOf(id);
   fs.mkdirSync(base, { recursive: true });
   const r = tryDirLockSync(base, run, { role: 'cli' });
   if (!r.taken) throw inProgress(id, r.holder);
@@ -185,7 +194,7 @@ function underRunLockSync<T>(id: string, run: () => T): T {
 
 /** underRunLockSync for asynchronous work (a transport stages files, the catalogue records the delivery). */
 async function underRunLock<T>(id: string, run: () => Promise<T>): Promise<T> {
-  const base = outDir(id).base;
+  const base = outputBaseOf(id);
   fs.mkdirSync(base, { recursive: true });
   return withDirLock(base, run, {
     role: 'cli',
@@ -478,12 +487,27 @@ interface VersionManifest {
   files: Array<{ path: string; sha256: string; bytes: number }>;
 }
 
+type PackageFile = VersionPackage['files'][number];
+
+/** The order of a package's file list (manifest.json `files`): by name, as Array.prototype.sort orders strings. */
+const byPath = (a: PackageFile, b: PackageFile) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
+/** Whether a package manifest's `files` list is exactly `expected` (names, SHA-256 and sizes, in order). */
+function sameFiles(listed: unknown, expected: PackageFile[]): boolean {
+  return (
+    Array.isArray(listed) &&
+    listed.length === expected.length &&
+    listed.every((f: Partial<PackageFile> | null, i) => !!f && f.path === expected[i].path && f.sha256 === expected[i].sha256 && f.bytes === expected[i].bytes)
+  );
+}
+
 /**
  * The package of version `entry` (its version directory `vdir`, already checked against its registration): an existing
- * package of the version is taken when it still matches its manifest and was built from the same inputs (its `key`: the
- * version's manifest, the spec, the config snapshot, the states and limitations); otherwise a new directory
- * `delivery/v<NNNN>-<time>-<6 hex>/` is built beside it (in a temporary directory, renamed when whole) and made
- * read-only. No package directory is ever removed or rewritten.
+ * package of the version is taken when it still matches its manifest, was built from the same inputs (its `key`: the
+ * version's manifest, the spec, the config snapshot, the states and limitations) and lists exactly the files these
+ * inputs make (each file's SHA-256 and size: a package whose files and manifest.json were both rewritten is not one of
+ * them); otherwise a new directory `delivery/v<NNNN>-<time>-<6 hex>/` is built beside it (in a temporary directory,
+ * renamed when whole) and made read-only. No package directory is ever removed or rewritten.
  */
 function packageOfVersion(id: string, spec: ProductionSpec, record: ProductionRecord, entry: CatalogueEntry, vdir: string, at: Date): VersionPackage {
   const o = outDir(id);
@@ -519,6 +543,41 @@ function packageOfVersion(id: string, spec: ProductionSpec, record: ProductionRe
     limitations,
   });
 
+  // the files the package makes itself: the spec and the configuration as they are now (their hashes say whether they
+  // are what the film was made from), the run's timing, the audio report, the states and the README
+  const film = filmOf(entry);
+  const readme = readmeOf(
+    `# ${spec.title} — delivery ${versionTag(entry.version)} (${entry.quality}, run ${entry.runId})`,
+    `Project \`${id}\` · archive ${String(spec.archiveNumber).padStart(3, '0')} · version ${entry.version} (${entry.status})${film?.durationSec !== undefined ? ` · ${film.durationSec.toFixed(2)} s` : ''}${film ? ` · ${(film.bytes / 1e6).toFixed(1)} MB` : ''}`,
+    {
+      states,
+      hash,
+      specHash: entry.specHash,
+      narration: run.narration ?? null,
+      engine: entry.engine,
+      limitations,
+      extra: [`Version: \`version-manifest.json\` (sha256 ${entry.manifestSha256}) is the catalogue version's own manifest; its files are this package's.`],
+    },
+  );
+  const generated = new Map<string, Buffer>([
+    ['project.json', projectJson],
+    ['script.md', Buffer.from(renderScript(spec))],
+    ...Object.entries(configs).flatMap(([f, bytes]): Array<[string, Buffer]> => (bytes ? [[`config-${f}`, bytes]] : [])),
+    ...(timingOfRun ? [['timing.json', timingOfRun] as [string, Buffer]] : []),
+    ['audio-report.md', Buffer.from(audioReport(checks, undefined))],
+    ['states.json', Buffer.from(JSON.stringify(states, null, 2) + '\n')],
+    ['README.md', Buffer.from(readme)],
+  ]);
+  // what the package holds besides manifest.json: the version's files as registered (already verified: their recorded
+  // hashes, not a second read of the film), its manifest as version-manifest.json, and the generated files
+  const expected: PackageFile[] = [
+    ...versionManifest.files.map((f) => ({ path: f.path, sha256: f.sha256, bytes: f.bytes })),
+    { path: 'version-manifest.json', sha256: entry.manifestSha256, bytes: fs.statSync(path.join(vdir, 'manifest.json')).size },
+    ...[...generated].map(([f, bytes]) => ({ path: f, sha256: sha256Of(bytes), bytes: bytes.length })),
+  ].sort(byPath);
+  const names = expected.map((f) => f.path);
+  if (new Set(names).size !== names.length) throw new Error(`${versionTag(entry.version)} of ${id}: a file of the version has the name of a file the package makes (${names.join(', ')})`);
+
   for (const name of readdirOrNone(deliveryDir)
     .filter((n) => packageVersion(n) === entry.version)
     .sort()
@@ -532,9 +591,9 @@ function packageOfVersion(id: string, spec: ProductionSpec, record: ProductionRe
         files?: VersionPackage['files'];
         limitations?: string[];
       };
-      if (m.schema !== DELIVERY_PACKAGE_SCHEMA || m.version !== entry.version || m.package?.key !== key || !Array.isArray(m.files)) continue;
+      if (m.schema !== DELIVERY_PACKAGE_SCHEMA || m.version !== entry.version || m.package?.key !== key || !sameFiles(m.files, expected)) continue;
       if (verifyDelivery(dir).problems.length) continue; // a package that changed is never reused (nor repaired)
-      return { dir, name, reused: true, manifestSha256: fileSha256(path.join(dir, 'manifest.json')), files: m.files, limitations: m.limitations ?? limitations };
+      return { dir, name, reused: true, manifestSha256: fileSha256(path.join(dir, 'manifest.json')), files: expected, limitations: m.limitations ?? limitations };
     } catch {
       continue; // not a readable package: neither reused nor touched
     }
@@ -549,37 +608,15 @@ function packageOfVersion(id: string, spec: ProductionSpec, record: ProductionRe
     // the version's files, as registered: the film, its captions, the preview and the poster, the QC and run reports
     for (const f of versionManifest.files) placeFromVersion(path.join(vdir, f.path), path.join(tmp, f.path), f.sha256);
     placeFromVersion(path.join(vdir, 'manifest.json'), path.join(tmp, 'version-manifest.json'), entry.manifestSha256);
-    // the spec and the configuration as they are now (their hashes say whether they are what the film was made from)
-    fs.writeFileSync(path.join(tmp, 'project.json'), projectJson);
-    fs.writeFileSync(path.join(tmp, 'script.md'), renderScript(spec));
-    for (const [f, bytes] of Object.entries(configs)) if (bytes) fs.writeFileSync(path.join(tmp, `config-${f}`), bytes);
-    if (timingOfRun) fs.writeFileSync(path.join(tmp, 'timing.json'), timingOfRun);
-    fs.writeFileSync(path.join(tmp, 'audio-report.md'), audioReport(checks, undefined));
-    fs.writeFileSync(path.join(tmp, 'states.json'), JSON.stringify(states, null, 2) + '\n');
-    const film = filmOf(entry);
-    const readme = readmeOf(
-      `# ${spec.title} — delivery ${versionTag(entry.version)} (${entry.quality}, run ${entry.runId})`,
-      `Project \`${id}\` · archive ${String(spec.archiveNumber).padStart(3, '0')} · version ${entry.version} (${entry.status})${film?.durationSec !== undefined ? ` · ${film.durationSec.toFixed(2)} s` : ''}${film ? ` · ${(film.bytes / 1e6).toFixed(1)} MB` : ''}`,
-      {
-        states,
-        hash,
-        specHash: entry.specHash,
-        narration: run.narration ?? null,
-        engine: entry.engine,
-        limitations,
-        extra: [`Version: \`version-manifest.json\` (sha256 ${entry.manifestSha256}) is the catalogue version's own manifest; its files are this package's.`],
-      },
-    );
-    fs.writeFileSync(path.join(tmp, 'README.md'), readme);
-    const files = fs
+    // `wx`: a new file, never a write through an existing name (a hard link of a version file)
+    for (const [f, bytes] of generated) fs.writeFileSync(path.join(tmp, f), bytes, { flag: 'wx' });
+    const made = fs
       .readdirSync(tmp)
-      .filter((f) => f !== 'manifest.json')
       .sort()
-      .map((f) => {
-        const listed = versionManifest.files.find((x) => x.path === f);
-        // a linked file of the version is the version's (already verified): its recorded hash, not a second read of the film
-        return { path: f, sha256: listed?.sha256 ?? (f === 'version-manifest.json' ? entry.manifestSha256 : fileSha256(path.join(tmp, f))), bytes: fs.statSync(path.join(tmp, f)).size };
-      });
+      .map((f) => ({ path: f, bytes: fs.statSync(path.join(tmp, f)).size }));
+    if (JSON.stringify(made) !== JSON.stringify(expected.map((f) => ({ path: f.path, bytes: f.bytes }))))
+      throw new Error(`the package of ${versionTag(entry.version)} does not hold the files it was to hold (${made.map((f) => f.path).join(', ')})`);
+    const files = expected;
     const manifest = {
       schema: DELIVERY_PACKAGE_SCHEMA,
       project: id,
@@ -601,7 +638,7 @@ function packageOfVersion(id: string, spec: ProductionSpec, record: ProductionRe
       limitations,
       files,
     };
-    fs.writeFileSync(path.join(tmp, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+    fs.writeFileSync(path.join(tmp, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' });
     makeReadOnly(tmp);
     if (fs.existsSync(dir)) throw new Error(`${storedPath(dir)} exists already: a delivery package is never overwritten`);
     fs.renameSync(tmp, dir);
@@ -622,15 +659,23 @@ export async function retrievalCheck(dir: string): Promise<RetrievalCheck> {
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as { film?: { file?: string } | null; files: Array<{ path: string }> };
   const problems = v.problems.map((p) => `${p.issue} ${p.path}: ${p.detail}`);
   const filmName = manifest.film?.file;
-  // the media: the film (the manifest names it; batch 1's packages: its .mp4), the preview, the poster, a master
+  // the media: the film (the manifest names it; batch 1's packages: its .mp4), the preview, the poster, a master. Only
+  // plain names inside the package are opened (verifyDelivery reports any other as invalid-path)
   const media = manifest.files
-    .map((f) => f.path)
+    .map((f) => f?.path)
+    .filter((n): n is string => typeof n === 'string' && !!n && n === path.basename(n) && n !== '.' && n !== '..')
     .filter((n) => (filmName ? n === filmName : /\.mp4$/.test(n)) || /-preview\.mp4$/.test(n) || /-poster\.png$/.test(n) || /-master\.mov$/.test(n))
     .filter((n) => fs.existsSync(path.join(dir, n)));
   let decodeOk = media.length > 0;
   let sha256Match = v.problems.length === 0;
   let framesDecoded: number | undefined;
   if (!media.length) problems.push('no film in the package');
+  // a package whose manifest names its film is checked with that film: without it, the preview and the poster alone
+  // would pass for the film
+  else if (filmName !== undefined && !media.includes(filmName)) {
+    decodeOk = false;
+    problems.push(`the film ${String(filmName)} that manifest.json names is not among its files in the package`);
+  }
   for (const name of [...new Set(media)]) {
     const r = await verifyFile(path.join(dir, name), { manifest: path.join(dir, 'manifest.json') });
     if (r.sha256Match === false) sha256Match = false;

@@ -2,12 +2,13 @@
  * `fae deliver`: a delivery package of a production's film, staged for a transport, and the check of a package or of a
  * retrieved copy (src/pipeline/deliver.ts, src/pipeline/transports/, docs/production/adr/ADR-041-delivery-transports.md).
  *
- * With a catalogue version to deliver (one in review or approved, with its version directory), or with --version or
- * --transport, the package is built from the version directory into a new delivery/v<NNNN>-<time>-<6 hex>/ (or a
- * matching package is reused) and, with a transport, staged and recorded in the catalogue as `staged`. A production
- * without catalogue versions gets batch 1's package of its last film. Nothing here says a film was delivered: a staged
- * delivery prints `staged for <transport>; retrieval not verified`, and only a receipt or a person's confirmation
- * (`fae catalogue receipt`, `fae catalogue confirm`) moves it on.
+ * With a catalogue that has versions (version directories), or with --version or --transport, the version path: the
+ * package is built from the version directory into a new delivery/v<NNNN>-<time>-<6 hex>/ (or a matching package is
+ * reused) and, with a transport, staged and recorded in the catalogue as `staged`; a production whose versions are all
+ * superseded or QC-failed is refused (deliver is guarded by the version's status). A production without catalogue
+ * versions (films made before the catalogue) gets batch 1's package of its last film. Nothing here says a film was
+ * delivered: a staged delivery prints `staged for <transport>; retrieval not verified`, and only a receipt or a
+ * person's confirmation (`fae catalogue receipt`, `fae catalogue confirm`) moves it on.
  *
  * --version, --transport and --target take their value after `=` (`--version=2`): the argument parser does not know
  * them, and a value after a space would be read as an argument.
@@ -47,14 +48,20 @@ async function verify(args: ParsedArgs, json: boolean): Promise<void> {
     return;
   }
   const check = await retrievalCheck(dir);
-  const recorded = check.ok ? await recordLocalCheck(dir, manifest, check) : undefined;
+  const local = check.ok ? await recordLocalCheck(dir, manifest, check) : {};
+  const recorded = local.recorded;
+  if (local.problem) {
+    // the package is not the one its delivery recorded: the check fails, and nothing is recorded
+    check.problems.push(local.problem);
+    check.ok = false;
+  }
   if (json) out({ dir: withoutLocalPaths(dir), ...check, ...(recorded ? { recorded } : {}) });
   else {
     for (const p of check.problems) console.log(`  ✗ ${p}`);
     console.log(
       check.ok
         ? `✓ every file matches manifest.json and the media decode in full${check.framesDecoded !== undefined ? ` (${check.framesDecoded} video frames)` : ''}`
-        : `✗ ${check.problems.length} problem(s): ${!check.manifestVerified ? 'the package does not match its manifest.json' : 'a media file does not decode in full'}`,
+        : `✗ ${check.problems.length} problem(s): ${!check.manifestVerified ? 'the package does not match its manifest.json' : local.problem ? 'the package is not the one that was delivered' : 'a media file does not decode in full'}`,
     );
     if (recorded) console.log(`recorded: delivery ${recorded} of ${manifest.project} v${manifest.version} is automated (a program re-hashed and decoded it here)`);
   }
@@ -63,29 +70,40 @@ async function verify(args: ParsedArgs, json: boolean): Promise<void> {
 
 /**
  * After a clean check of a package in the output directory: when the catalogue has a `local` delivery of exactly this
- * package (still `staged` or `sent`) and `local` is a transport here, its automated check is recorded. A copy elsewhere,
- * another transport's delivery, or a cloud container records nothing (the check is printed only).
+ * package (still `staged` or `sent`), whose recorded manifest SHA-256 is the package's manifest.json now, and `local` is
+ * a transport here, its automated check is recorded (`recorded`). A local delivery of this package that recorded another
+ * manifest means the package changed after it was delivered: that is a `problem`, and nothing is recorded. A copy
+ * elsewhere, another transport's delivery, or a cloud container records nothing (the check is printed only).
  */
 async function recordLocalCheck(
   dir: string,
   manifest: { project?: string; version?: number },
   check: { manifestVerified: boolean; decodeOk: boolean; framesDecoded?: number },
-): Promise<string | undefined> {
-  if (!manifest.project || !Number.isSafeInteger(manifest.version)) return undefined;
+): Promise<{ recorded?: string; problem?: string }> {
+  if (!manifest.project || !Number.isSafeInteger(manifest.version)) return {};
   const { readCatalogue, recordReceipt, storedPath, versionOf } = await import('../../pipeline/catalogue.js');
   const { transportContext } = await import('../../pipeline/deliver.js');
+  const { fileSha256 } = await import('../../pipeline/production.js');
   const { TRANSPORTS } = await import('../../pipeline/transports/index.js');
-  if (!TRANSPORTS.local.available(transportContext()).ok) return undefined;
+  if (!TRANSPORTS.local.available(transportContext()).ok) return {};
   let stored: string;
   let entry;
   try {
     stored = storedPath(dir);
     entry = versionOf(readCatalogue(manifest.project), manifest.version!);
   } catch {
-    return undefined; // not in this output directory, or not a production here
+    return {}; // not in this output directory, or not a production here
   }
-  const d = [...(entry?.deliveries ?? [])].reverse().find((x) => x.transport === 'local' && x.packageDir === stored && (x.retrieval.state === 'staged' || x.retrieval.state === 'sent'));
-  if (!d) return undefined;
+  const mine = (entry?.deliveries ?? []).filter((x) => x.transport === 'local' && x.packageDir === stored);
+  if (!mine.length) return {};
+  const sha256 = fileSha256(path.join(dir, 'manifest.json'));
+  const other = mine.filter((x) => x.manifestSha256 !== sha256);
+  if (other.length)
+    return {
+      problem: `manifest.json has sha256 ${sha256.slice(0, 12)}…, not the ${other[0].manifestSha256.slice(0, 12)}… that delivery ${other[0].id} recorded: the package changed after it was delivered`,
+    };
+  const d = [...mine].reverse().find((x) => x.retrieval.state === 'staged' || x.retrieval.state === 'sent');
+  if (!d) return {};
   await recordReceipt(manifest.project, manifest.version!, d.id, {
     state: 'automated',
     manifestVerified: check.manifestVerified,
@@ -94,7 +112,7 @@ async function recordLocalCheck(
     evidence: 'fae deliver --verify: every file re-hashed against manifest.json, the media decoded in full',
     by: operator(),
   });
-  return d.id;
+  return { recorded: d.id };
 }
 
 export const command: CliCommand = {
@@ -102,7 +120,8 @@ export const command: CliCommand = {
   section: 'Story',
   usage: `  deliver <id> [--version=<n>] [--json]                 package a catalogue version (default: the approved one, else the
                                                         newest in review) into a new delivery/v<NNNN>-… directory; a
-                                                        production without versions: batch 1's package of its last film
+                                                        production without catalogue versions: batch 1's package of
+                                                        its last film
   deliver <id> --transport=<t> [--target=<x>]           and stage it, recorded as staged (local; outbox with
                                                         --target=claude-file|claude-artifact; github-artifact in CI)
   deliver --verify <dir> [--json]                       re-hash a package against its manifest.json and decode its media
@@ -115,13 +134,17 @@ export const command: CliCommand = {
 
     const id = args.positional[0];
     if (!id) throw new Error('usage: deliver <id> [--version=<n>] [--transport=<t> [--target=<x>]]');
-    const { deliver, deliverVersion, deliverableVersion } = await import('../../pipeline/deliver.js');
-    const { parseVersion, readCatalogue, storedPath } = await import('../../pipeline/catalogue.js');
+    const { deliver, deliverVersion } = await import('../../pipeline/deliver.js');
+    const { parseVersion, readCatalogue, storedPath, versionDirOf } = await import('../../pipeline/catalogue.js');
     const { stagedLine, targetOf, transportOf } = await import('../../pipeline/transports/index.js');
     const versionText = valueOpt(args, 'version');
     const transportText = valueOpt(args, 'transport');
     const targetText = valueOpt(args, 'target');
-    const byVersion = versionText !== undefined || transportText !== undefined || targetText !== undefined || !!deliverableVersion(readCatalogue(id));
+    // a production with catalogue versions is delivered by version, also when none is deliverable (all superseded or
+    // QC-failed: refused, never batch 1's package of that film); only one without (films made before the catalogue, or
+    // backfilled entries, which have no version directory) gets batch 1's package of its last film
+    const versioned = (readCatalogue(id)?.entries ?? []).some((e) => versionDirOf(e) !== undefined);
+    const byVersion = versionText !== undefined || transportText !== undefined || targetText !== undefined || versioned;
 
     if (!byVersion) {
       const r = deliver(id);
@@ -163,6 +186,9 @@ export const command: CliCommand = {
         ...(r.delivery ? { delivery: r.delivery } : {}),
       });
     console.log(`${r.project} v${r.version} (${r.quality}, ${r.status}): package ${pkg}/ ${r.package.reused ? '(reused: same inputs, verified)' : '(new)'}`);
+    console.log(`manifest.json sha256 ${r.package.manifestSha256}`);
+    // `local` delivers the package where it is, on this machine: the person opens this folder (printed, never recorded)
+    if (r.staged?.transport === 'local') console.log(`folder: ${r.package.dir}`);
     for (const f of r.package.files) console.log(`  ${f.path.padEnd(48)} ${String(f.bytes).padStart(10)}  ${f.sha256.slice(0, 12)}`);
     console.log(`\nlimitations (${r.package.limitations.length}):`);
     for (const l of r.package.limitations) console.log(`  - ${l}`);
