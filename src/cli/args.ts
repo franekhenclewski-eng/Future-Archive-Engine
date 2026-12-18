@@ -51,3 +51,14 @@ export function parseArgs(argv: string[]): ParsedArgs {
   }
   return { cmd, positional, flags, options };
 }
+
+/**
+ * The value of an option that takes a whole number (`--frames 3`), or `fallback` when the option is not given. Any other
+ * value (`--frames abc`, `--frames 2.5`) is an error: Number() would turn it into NaN, and a NaN count runs no loop.
+ */
+export function wholeNumberOption(name: string, value: string | undefined, fallback: number): number {
+  if (value === undefined) return fallback;
+  const n = value.trim() === '' ? NaN : Number(value);
+  if (!Number.isInteger(n)) throw new Error(`option ${name} needs a whole number, not "${value}"`);
+  return n;
+}

@@ -38,13 +38,14 @@ import { RuntimeSession, buildPayload, ensureRuntimeBuilt, runtimeBuildCurrent }
 import { PY_DIR, buildSceneContract, chooseDevice, detectHardware, findBlender, identityAsset, identityAssetReady, profileFor, runBlender } from '../engines/cycles/index.js';
 import { castCharacter, characters } from '../engines/character/index.js';
 import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
+import { wholeNumberOption } from './args.js';
 
 const argv = process.argv.slice(2);
 const flag = (name: string) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
 };
-const FRAMES = Math.max(2, Number(flag('--frames') ?? 3));
+const FRAMES = Math.max(2, wholeNumberOption('--frames', flag('--frames'), 3));
 const HISTORY = !argv.includes('--no-history');
 const positional = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--frames');
 const [project = 'testbed-reference-suite', q = 'preview', ...reqArgs] = positional;

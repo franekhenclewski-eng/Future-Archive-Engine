@@ -161,6 +161,9 @@ cycles engine changelogs.
   yet". A point exactly at the limit is now within it. Only a query whose nearest point lies at exactly the limit
   changes; the garment, equipment and regression tests give the same results. Test in `tests/physics-garment.test.ts`
   (failed on the old code).
+- Baseline tool (`src/cli/baseline.ts`): a `--frames` value that is not a whole number (`--frames abc`) is refused
+  before the project is read. It became NaN, so no steady-state frame was timed and `baseline.json` recorded `null`
+  frames per shot, with no error. Tests in `tests/cli-args.test.ts` (failed on the old code).
 
 ### Automated review of pull request 7
 
