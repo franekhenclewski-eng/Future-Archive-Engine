@@ -34,13 +34,13 @@ The models are pinned like `config/resources.json`: one Hugging Face commit per 
   temporary name next to the file (`<file>.<pid>-<random>.part`) and hashed on the way; a body longer than the pin is
   refused as soon as it passes the pinned size, a short body, a size or SHA-256 mismatch, an HTTP error or a broken
   stream deletes the temporary file and fails, and only a matching file is renamed into place. A file already in the
-  cache is hashed again and kept when it matches; one that does not match is replaced by a verified download renamed
-  over it, never deleted first, so a refused download leaves the cache as it was and a good file another process has
-  just put in place is never removed. A `.part` file left by a process that was killed mid-download is deleted on the
-  next fetch (one whose process still runs and that was written within the last hour is left alone; an older one goes
-  even when its pid runs, since the pid may now be another process); it is never read as a model file, since only the
-  pinned names are loaded. `scripts/setup.sh` runs
-  `models fetch` at every session start.
+  cache is hashed again and kept when it matches; one that does not match, or that cannot be inspected (a link loop, no
+  permission on the cache), is replaced by a verified download renamed over it, never deleted first, so a refused
+  download leaves the cache as it was and a good file another process has just put in place is never removed. A
+  `.part` file left by a process that was killed mid-download is deleted on the next fetch (one whose process still
+  runs and that was written within the last hour is left alone; an older one goes even when its pid runs, since the pid
+  may now be another process); it is never read as a model file, since only the pinned names are loaded.
+  `scripts/setup.sh` runs `models fetch` at every session start.
 - **Load.** transformers.js only reads local files: `env.allowRemoteModels` is always `false`. It would otherwise
   download from the mutable `main` branch, and kokoro-js cannot pass a revision at all. Before each model load
   `configureTransformers` runs `fetchModel`: every cached file is hashed against its pin, a file that differs is
@@ -53,8 +53,9 @@ The models are pinned like `config/resources.json`: one Hugging Face commit per 
   inspect (no permission on the cache, a link loop) counts as not cached, so these report the model missing instead
   of failing. The hash is checked when a file is written (the only writer is `fetchModel`, since transformers.js cannot
   download), before every model load, at every `models fetch`, and on demand with `npm run fae -- models verify`
-  (re-hashes every cached file, no download, exit 1 on a missing or different file). A same-size file changed after it
-  was fetched therefore shows as cached in `models status` but is refused or replaced at the next load.
+  (re-hashes every cached file, no download, exit 1 on a missing or different file, or one it cannot inspect). A
+  same-size file changed after it was fetched therefore shows as cached in `models status` but is refused or replaced
+  at the next load.
 - **What is outside the pins.** The voice packs are read from the kokoro-js npm package (`voices/*.bin`, locked by
   `package-lock.json`), not from Hugging Face. Only the pinned files are loaded: transformers.js 3.8.1 reads no other
   file for these two models (its optional reads, `generation_config.json` for Whisper, are pinned), and a file

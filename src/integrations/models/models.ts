@@ -149,9 +149,18 @@ async function sha256OfFile(file: string): Promise<string> {
   return h.digest('hex');
 }
 
-/** Why a cached file does not match its pin, or null when it does (size first, then SHA-256). */
+/**
+ * Why a cached file does not match its pin, or null when it does (size first, then SHA-256). A file this process
+ * cannot inspect (a link loop, no permission on the cache) does not match either, as in `modelCached`: `fetchModel`
+ * replaces it with a verified download and `verifyModel` reports it.
+ */
 async function pinProblem(file: string, pin: ModelFilePin): Promise<string | null> {
-  const st = fs.statSync(file, { throwIfNoEntry: false });
+  let st: fs.Stats | undefined;
+  try {
+    st = fs.statSync(file, { throwIfNoEntry: false });
+  } catch (e) {
+    return `cannot be inspected (${(e as NodeJS.ErrnoException).code ?? String(e)})`;
+  }
   if (!st?.isFile()) return 'missing';
   if (st.size !== pin.bytes) return `${st.size} bytes, pinned ${pin.bytes}`;
   const sha256 = await sha256OfFile(file);
@@ -235,11 +244,12 @@ function removeStalePartials(dest: string, log?: (line: string) => void): void {
 
 /**
  * Make every pinned file of `m` present and verified in the cache. A file already there is re-hashed and kept when
- * it matches its pin. A missing file, or one that does not match, is downloaded from the pinned commit through
- * `downloadVerified`, unless downloads are off (FAE_OFFLINE=1 or "models" disabled in config/engines.json): a file that
- * does not match is replaced only by a verified download renamed over it, never deleted first, so a refused or failed
- * download leaves the cache as it was and a good file another process has just put in place is never removed. Either
- * way this throws unless every file matches its pin, so a file that does not is never loaded.
+ * it matches its pin. A missing file, or one that does not match or cannot be inspected (`pinProblem`), is downloaded
+ * from the pinned commit through `downloadVerified`, unless downloads are off (FAE_OFFLINE=1 or "models" disabled in
+ * config/engines.json): a file that does not match is replaced only by a verified download renamed over it, never
+ * deleted first, so a refused or failed download leaves the cache as it was and a good file another process has just
+ * put in place is never removed. Either way this throws unless every file matches its pin, so a file that does not is
+ * never loaded.
  */
 export async function fetchModel(m: ModelInfo, o: FetchModelOptions = {}): Promise<{ downloaded: string[]; present: string[] }> {
   assertUsableModel(m);

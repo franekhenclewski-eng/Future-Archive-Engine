@@ -230,6 +230,33 @@ describe('fetchModel', () => {
     expect(listFiles(process.env.FAE_MODEL_CACHE!)).toEqual([path.join(m.repo, 'config.json')]);
   });
 
+  // Graphify review of pull request 7 (46cbd1e, R14-8): pinProblem let a stat error escape (only a missing file was
+  // handled), so fetchModel and verifyModel stopped with ELOOP (EACCES for a user other than root) for a cached file
+  // that modelCached reports as not cached, instead of replacing it with a verified download or reporting it.
+  it('replaces a cached file it cannot inspect (a link loop) with a verified download, and verifyModel reports it', async () => {
+    const m = testModel();
+    const served = fakeFetch(servedFiles(m));
+    await models.fetchModel(m, { fetch: served.fetch });
+    const config = path.join(process.env.FAE_MODEL_CACHE!, m.repo, 'config.json');
+    fs.rmSync(config);
+    fs.symlinkSync('config.json', config); // a link to itself: every stat of it fails with ELOOP
+    expect(modelCached(m)).toBe(false);
+    expect(await models.verifyModel(m)).toEqual(['config.json: cannot be inspected (ELOOP)']);
+    // with downloads off the link stays as it was, and the refusal names it
+    process.env.FAE_OFFLINE = '1';
+    await expect(models.fetchModel(m, { fetch: served.fetch })).rejects.toThrow(/config\.json that does not match its pin \(cannot be inspected \(ELOOP\)\) and downloads are off/);
+    expect(fs.lstatSync(config).isSymbolicLink()).toBe(true);
+    delete process.env.FAE_OFFLINE;
+    const log: string[] = [];
+    const fetched = await models.fetchModel(m, { fetch: served.fetch, log: (line) => log.push(line) });
+    expect(fetched).toEqual({ downloaded: ['config.json'], present: ['onnx/model.onnx'] });
+    expect(log).toContain(`! ${m.repo}/config.json in the cache does not match its pin (cannot be inspected (ELOOP)): replacing it with a verified download`);
+    expect(fs.lstatSync(config).isFile()).toBe(true);
+    expect(fs.readFileSync(config, 'utf8')).toBe(FILE_A);
+    expect(modelCached(m)).toBe(true);
+    expect(await models.verifyModel(m)).toEqual([]);
+  });
+
   it('never downloads with FAE_OFFLINE=1', async () => {
     const m = testModel();
     process.env.FAE_OFFLINE = '1';

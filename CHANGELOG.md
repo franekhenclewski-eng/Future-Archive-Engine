@@ -546,6 +546,14 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   `blocked` before it called the function, so `npm run verify` itself is unchanged; the exported function now keeps
   the rule on its own (`scripts/lib/verify-steps.mjs`). Test "a run ended by a signal (no exit code) is blocked
   whatever its report says, never a fail" in `tests/verify.test.ts` (failed on the old code).
+- Models: a cached model file that cannot be inspected (a link loop, or no permission on the cache) is replaced by a
+  verified download instead of stopping model setup. `pinProblem` let the `stat` error escape (only a missing file was
+  handled), so `fae models fetch` and every model load stopped with `ELOOP` or `EACCES` before the download that
+  replaces the file, and `fae models verify` stopped instead of reporting it, while `modelCached` already counted such
+  a file as not cached. It is now a problem like a mismatch ("cannot be inspected (ELOOP)"): `fetchModel` downloads
+  the file (or refuses with downloads off) and `verifyModel` reports it (`src/integrations/models/models.ts`). Test
+  "replaces a cached file it cannot inspect (a link loop) with a verified download, and verifyModel reports it" in
+  `tests/models-pinning.test.ts` (failed on the old code).
 
 ### Internal review of the pull request 7 changes
 
