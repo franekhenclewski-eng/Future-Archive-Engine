@@ -464,6 +464,11 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   bare "Unexpected end of JSON input" (or, for `null`, "Cannot read properties of null"), naming no file, from every
   record update. Test "refuses an empty, truncated or null catalogue, naming the file" in `tests/records.test.ts`
   (failed on the old code).
+- A model cache this process cannot inspect (no permission on it, a link loop) shows the models as not cached instead
+  of failing. `modelCached` let the `stat` error escape (only a missing file was handled), so `fae models status`,
+  `kokoroProvider.available()` and with it narration preparation, and the QC intelligibility check stopped with
+  `EACCES` or `ELOOP`. Test "modelCached reports a model it cannot inspect in the cache as not cached, and so does the
+  Kokoro provider" in `tests/models-pinning.test.ts` (failed on the old code).
 
 ### Internal review of the pull request 7 changes
 
