@@ -4,9 +4,10 @@
  * (brief §5.1 and §5.2) with its value and where the value comes from.
  *
  *   scene     derived, not a spec field: the shots that share one environment (template and params). Its `sceneKey` is
- *             the content hash of its configuration (the visual fields of its shots, the cast they show, the
- *             production's visual settings), so an edit of narration, captions or audio changes no scene key, and an
- *             edit of one shot's lighting changes the key of that shot's scene only.
+ *             the content hash of its configuration (the visual fields of its shots, their place in the film and the
+ *             frames each renders, the cast they show, the production's visual settings), so an edit of narration,
+ *             captions or audio changes no scene key, and an edit of one shot's lighting changes the key of that
+ *             shot's scene only. It does not depend on where the output folder is.
  *   sequence  two or more consecutive shots of one scene joined by cuts.
  *   shot      explicit: the spec's shot, every value resolved and labelled with its source.
  *
@@ -30,7 +31,7 @@ import { loadRenderConfig, type RenderBackendName, type RenderConfig } from '../
 import { outDir } from '../core/paths.js';
 import { LOOK_LIBRARY_VERSION, resolveLook, type ResolvedLook } from '../core/look/index.js';
 import { environments, floorAt, isQualityName, QUALITY, QUALITY_ORDER, QUALITY_VERSIONS, resolveAnchor, type QualityName } from '../engines/render/index.js';
-import { castCharacter, identityHash } from '../engines/character/index.js';
+import { castCharacter, characters as characterLibrary, identityHash, type CharacterDef } from '../engines/character/index.js';
 import { profileFor, renderSize } from '../engines/cycles/index.js';
 import { NOT_AUTOMATED, VIDEO_CHECKS } from '../engines/qc/index.js';
 import { backendChecks, cyclesCandidates } from './backends.js';
@@ -128,8 +129,12 @@ export interface CameraPlan {
   /** the look library's camera profile, when the shot or the production names one */
   profile: Planned<string | null>;
   lensGrammar: Planned<{ range: [number, number]; within: boolean }>;
-  /** report-only fact: a fixed camera end point below the local floor (floorAt) */
-  belowFloor: Planned<{ below: boolean; points: Array<{ at: string; point: V3; floor: number | null; surface: string }> } | null>;
+  /**
+   * report-only fact: a fixed camera end point below the local floor (floorAt). `below` covers the tested points only;
+   * `untested` names the end points with no floor to compare with (on a runtime target, outside the set's walkable area).
+   * Null, with the reason, when no end point can be tested.
+   */
+  belowFloor: Planned<{ below: boolean; points: Array<{ at: string; point: V3; floor: number; surface: string }>; untested: string[] } | null>;
 }
 
 export interface ShotPlan {
@@ -278,9 +283,41 @@ function requireQuality(q: string): QualityName {
 }
 
 function requireEnvironment(shot: ShotSpec) {
-  const env = environments[shot.environment.template];
-  if (!env) fail(shot.id, 'environment.template', `unknown environment "${shot.environment.template}" (${Object.keys(environments).join(', ')})`);
-  return env;
+  // own entries only: a name such as "toString" is not an environment
+  if (!Object.hasOwn(environments, shot.environment.template)) fail(shot.id, 'environment.template', `unknown environment "${shot.environment.template}" (${Object.keys(environments).join(', ')})`);
+  return environments[shot.environment.template];
+}
+
+/** The character a cast member is drawn as; a member, library character or generated body that does not resolve throws, naming the shot and the field. */
+function drawnCharacter(spec: ProductionSpec, shot: string, field: string, castId: string): CharacterDef {
+  const member = spec.cast.find((m) => m.id === castId) ?? fail(shot, field, `no cast member "${castId}"`);
+  if (!Object.hasOwn(characterLibrary, member.character)) fail(shot, field, `cast member "${castId}" names character "${member.character}", which is not in the character library`);
+  try {
+    return castCharacter(spec, castId)!;
+  } catch (e) {
+    return fail(shot, `cast[${castId}].body`, `generated body "${member.body}": ${(e as Error).message.split('\n')[0]}`);
+  }
+}
+
+/**
+ * A drawn character without the place of its generated body file: that file lies under the output folder
+ * (cinematic.generated.blend), so the same spec planned with another FAE_OUTPUT_DIR would otherwise give another scene
+ * key. Its content is still covered (the body request hash and the generator).
+ */
+function portableCharacter(def: CharacterDef): unknown {
+  const generated = def.cinematic?.generated;
+  if (!generated) return def;
+  const { blend: _location, ...content } = generated;
+  return { ...def, cinematic: { ...def.cinematic, generated: content } };
+}
+
+/** Shot ids are the plan's keys: two shots with one id would be filed under one scene and sequence. */
+function requireUniqueIds(spec: ProductionSpec): void {
+  const seen = new Set<string>();
+  for (const shot of spec.shots) {
+    if (seen.has(shot.id)) fail(shot.id, 'id', `two shots have the id "${shot.id}"`);
+    seen.add(shot.id);
+  }
 }
 
 /** The look of a shot, resolved; an unresolvable reference throws naming the shot and the field. */
@@ -306,6 +343,8 @@ function visualShot(shot: ShotSpec): Record<string, unknown> {
  * Ids are `<template>#<n>` (n counts the distinct param sets of one template). Shots of one scene need not be adjacent.
  */
 export function deriveScenes(spec: ProductionSpec): SceneRecord[] {
+  requireUniqueIds(spec);
+  const timeline = buildTimeline(spec);
   const groups = new Map<string, ShotSpec[]>();
   for (const shot of spec.shots) {
     requireEnvironment(shot);
@@ -322,21 +361,27 @@ export function deriveScenes(spec: ProductionSpec): SceneRecord[] {
     const n = (perTemplate.get(template) ?? 0) + 1;
     perTemplate.set(template, n);
     const cast = [...new Set(shots.flatMap((s) => s.characters.map((c) => c.cast)))];
-    // each cast member as drawn: the library character (a generated body changes it), the body and appearance files
+    // each cast member as drawn: the library character (a generated body changes it, its file location does not), the
+    // body and appearance files
     const members = cast.map((id) => {
       const where = shots.find((s) => s.characters.some((c) => c.cast === id))!.id;
-      const m = spec.cast.find((x) => x.id === id) ?? fail(where, 'characters.cast', `no cast member "${id}"`);
-      const def = castCharacter(spec, id) ?? fail(where, 'characters.cast', `cast member "${id}" names character "${m.character}", which is not in the character library`);
-      return { id, character: m.character, identity: identityHash(def), body: m.body ?? null, appearance: m.appearance ?? null };
+      const def = drawnCharacter(spec, where, 'characters.cast', id);
+      const m = spec.cast.find((x) => x.id === id)!;
+      return { id, character: m.character, drawn: portableCharacter(def), body: m.body ?? null, appearance: m.appearance ?? null };
     });
     const looks = shots.flatMap((s) => Object.values(shotLook(spec, s)?.refs ?? {}).filter((r): r is string => typeof r === 'string'));
     const environment = { template, params: sortedCopy(shots[0].environment.params), version: env.version };
-    // the configuration a scene is: its set, the visual fields of its shots, the cast they show and the production's
-    // visual settings (look, contact model, size and fps, seed). Not a render-cache key: visualShotKey stays that.
+    // the configuration a scene is: its set, the visual fields of its shots with their place in the film (the runtime
+    // seed follows it) and the frames each renders (a transition's handle is rendered), the cast they show and the
+    // production's visual settings (look, contact model, size and fps, seed). Not a render-cache key: visualShotKey
+    // stays that.
     const sceneKey = hashJson({
-      v: 1,
+      v: 2,
       environment,
-      shots: shots.map(visualShot),
+      shots: shots.map((s) => {
+        const t = timeline.shots.find((x) => x.id === s.id)!;
+        return { visual: visualShot(s), index: t.index, renderFrames: t.renderFrames };
+      }),
       cast: members,
       production: { look: spec.look ?? null, animation: spec.animation ?? null, format: { width: spec.format.width, height: spec.format.height, fps: spec.format.fps }, seed: spec.seed },
     });
@@ -381,32 +426,44 @@ function point(shot: ShotSpec, field: string, ref: PointRef): V3 | null {
   }
 }
 
-/** The fixed end points of the camera (static position, dolly/crane from and to, orbit at both angles). */
-function cameraEndPoints(shot: ShotSpec): Array<{ at: string; point: V3 }> | null {
+/**
+ * The fixed end points of the camera (static position, dolly/crane from and to, orbit at both angles), and the names of
+ * those that sit on a runtime target (`@cast…`, known only per frame in the runtime). Null for a camera that follows a
+ * character (track, pov).
+ */
+function cameraEndPoints(shot: ShotSpec): { points: Array<{ at: string; point: V3 }>; runtime: string[] } | null {
   const rig = shot.camera.rig;
+  const points: Array<{ at: string; point: V3 }> = [];
+  const runtime: string[] = [];
   const at = (name: string, ref: PointRef) => {
     const p = point(shot, `camera.rig.${name}`, ref);
-    return p ? [{ at: name, point: p }] : [];
+    if (p) points.push({ at: name, point: p });
+    else runtime.push(name);
   };
   switch (rig.type) {
     case 'static':
-      return at('position', rig.position);
+      at('position', rig.position);
+      break;
     case 'dolly':
     case 'crane':
-      return [...at('from.position', rig.from.position), ...at('to.position', rig.to.position)];
+      at('from.position', rig.from.position);
+      at('to.position', rig.to.position);
+      break;
     case 'orbit': {
       const c = point(shot, 'camera.rig.center', rig.center);
-      if (!c) return [];
+      if (!c) {
+        runtime.push('fromAngle, toAngle');
+        break;
+      }
       // the runtime's orbit (src/engines/render/runtime/camera.ts): centre + (sin a · r, height, cos a · r)
       const end = (deg: number): V3 => [c[0] + Math.sin((deg * Math.PI) / 180) * rig.radius, c[1] + rig.height, c[2] + Math.cos((deg * Math.PI) / 180) * rig.radius];
-      return [
-        { at: 'fromAngle', point: end(rig.fromAngle) },
-        { at: 'toAngle', point: end(rig.toAngle) },
-      ];
+      points.push({ at: 'fromAngle', point: end(rig.fromAngle) }, { at: 'toAngle', point: end(rig.toAngle) });
+      break;
     }
     default:
       return null; // track, pov: the camera follows a character
   }
+  return { points, runtime };
 }
 
 const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
@@ -420,13 +477,19 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
   let belowFloor: CameraPlan['belowFloor'];
   if (ends === null) belowFloor = none('derived', 'floorAt', `a ${cam.rig.type} camera follows a character: its position is known only per frame in the runtime`);
   else {
-    const points = ends.map(({ at, point: p }) => {
+    const untested = ends.runtime.map((at) => `${at}: on a runtime target`);
+    const points: Array<{ at: string; point: V3; floor: number; surface: string; below: boolean }> = [];
+    for (const { at, point: p } of ends.points) {
       const f = floorAt(shot.environment.template, p[0], p[2]);
-      return { at, point: p.map(r4) as V3, floor: f.y, surface: f.surface, below: f.range !== null && p[1] < f.range[0] };
-    });
-    belowFloor = planned({ below: points.some((p) => p.below), points: points.map(({ below: _b, ...rest }) => rest) }, 'derived', 'floorAt (src/engines/render/library/floors.ts)', {
-      note: 'end points only; report-only, never a QC verdict',
-    });
+      // outside the walkable area there is no floor to compare with: the point is named, not judged
+      if (f.range === null || f.y === null) untested.push(`${at}: outside the set's walkable area`);
+      else points.push({ at, point: p.map(r4) as V3, floor: f.y, surface: f.surface, below: p[1] < f.range[0] });
+    }
+    belowFloor = points.length
+      ? planned({ below: points.some((p) => p.below), points: points.map(({ below: _b, ...rest }) => rest), untested }, 'derived', 'floorAt (src/engines/render/library/floors.ts)', {
+          note: 'end points only; report-only, never a QC verdict',
+        })
+      : none('derived', 'floorAt (src/engines/render/library/floors.ts)', `no fixed end point to test against a floor (${untested.join('; ')})`);
   }
   return {
     rig: planned(sortedCopy(cam.rig), 'spec', `${S}.rig`),
@@ -505,15 +568,22 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
     const ts: TimelineShot = timeline.shots[index];
     const env = requireEnvironment(shot);
     const look = shotLook(spec, shot);
-    const presetDescription = env.lightingPresets[shot.lighting.preset];
-    if (presetDescription === undefined) fail(shot.id, 'lighting.preset', `"${shot.lighting.preset}" is not a lighting preset of ${env.id} (${Object.keys(env.lightingPresets).join(', ')})`);
+    // own entries only: a name such as "constructor" is not a lighting preset
+    const presetDescription: string =
+      (Object.hasOwn(env.lightingPresets, shot.lighting.preset) ? env.lightingPresets[shot.lighting.preset] : undefined) ??
+      fail(shot.id, 'lighting.preset', `"${shot.lighting.preset}" is not a lighting preset of ${env.id} (${Object.keys(env.lightingPresets).join(', ')})`);
     const characters: CharacterPlan[] = shot.characters.map((c, i) => {
-      const member = spec.cast.find((m) => m.id === c.cast) ?? fail(shot.id, `characters[${i}].cast`, `no cast member "${c.cast}"`);
-      const def = castCharacter(spec, c.cast) ?? fail(shot.id, `characters[${i}].cast`, `cast member "${c.cast}" names character "${member.character}", which is not in the character library`);
+      const def = drawnCharacter(spec, shot.id, `characters[${i}].cast`, c.cast);
+      const member = spec.cast.find((m) => m.id === c.cast)!;
       return {
         cast: c.cast,
         character: member.character,
-        identity: planned(identityHash(def), 'derived', 'identityHash(castCharacter) (src/engines/character)'),
+        identity: planned(
+          identityHash(def),
+          'derived',
+          'identityHash(castCharacter) (src/engines/character)',
+          member.body ? { note: 'with a generated body this hash includes where the body file lies under the output folder, as the scene contract records it; the scene key leaves that out' } : {},
+        ),
         body: member.body ? planned(member.body, 'spec', `cast[${c.cast}].body`) : none('spec', `cast[${c.cast}].body`, 'no generated body: the library body'),
         appearance: member.appearance ? planned(member.appearance, 'spec', `cast[${c.cast}].appearance`) : none('spec', `cast[${c.cast}].appearance`, 'no production appearance'),
         at: sortedCopy(c.at),
@@ -566,8 +636,8 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
       ),
       props: planned(ownProps, 'spec', `${S}.props`),
       equipment: planned(
-        shot.characters.map((c) => {
-          const def = castCharacter(spec, c.cast)!;
+        shot.characters.map((c, i) => {
+          const def = drawnCharacter(spec, shot.id, `characters[${i}].cast`, c.cast);
           return {
             cast: c.cast,
             worn: planned({ outfit: def.outfit.base, headgear: def.outfit.headgear, visor: def.outfit.visor ?? null, gear: [...def.outfit.gear] }, 'derived', `character library: ${def.id}.outfit`),
@@ -729,6 +799,7 @@ export function planJson(plan: ProductionPlan): string {
 /** The plan's entries for the named shots, in film order; an unknown id throws naming it. */
 export function planShots(plan: ProductionPlan, ids: readonly string[]): ShotPlan[] {
   const known = plan.shots.map((s) => s.id.value);
+  if (!ids.length) fail(null, 'shot', `the selection names no shot (${known.join(', ')})`);
   for (const id of ids) if (!known.includes(id)) fail(id, 'shot', `no shot "${id}" in ${plan.project} (${known.join(', ')})`);
   return plan.shots.filter((s) => ids.includes(s.id.value));
 }

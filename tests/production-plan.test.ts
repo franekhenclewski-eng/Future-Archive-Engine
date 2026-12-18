@@ -194,6 +194,33 @@ describe('scene keys', () => {
     expect(kb['lab-interior#1']).not.toBe(base['lab-interior#1']);
     expect(kb['control-center#1']).toBe(base['control-center#1']);
   });
+
+  it('a transition edit changes the key of that shot’s scene: the handle it adds is rendered (renderFrames)', () => {
+    const raw = read(TEMPORAL); // every transition is a cut
+    const keys = (r: Raw) => Object.fromEntries(plan(r).scenes.map((s) => [s.id, s.sceneKey]));
+    const base = keys(raw);
+    const e = structuredClone(raw);
+    e.shots[1].transitionOut = { type: 'dissolve', duration: 1 }; // S02, control-center#1
+    expect(buildTimeline(spec(e)).shots[1].renderFrames).toBeGreaterThan(buildTimeline(spec(raw)).shots[1].renderFrames);
+    const k = keys(e);
+    expect(k['control-center#1']).not.toBe(base['control-center#1']);
+    expect(k['lab-interior#1']).toBe(base['lab-interior#1']);
+  });
+
+  it('a scene key does not depend on the output folder (where a generated body file lies)', () => {
+    const raw = read('testbeds/testbed-generated-body/project.json'); // operator and security have generated bodies
+    const saved = process.env.FAE_OUTPUT_DIR;
+    const keysWith = (dir: string) => {
+      process.env.FAE_OUTPUT_DIR = path.join(os.tmpdir(), dir);
+      return plan(raw).scenes.map((s) => s.sceneKey);
+    };
+    try {
+      expect(keysWith('fae-plan-output-a')).toEqual(keysWith('fae-plan-output-b'));
+    } finally {
+      if (saved === undefined) delete process.env.FAE_OUTPUT_DIR;
+      else process.env.FAE_OUTPUT_DIR = saved;
+    }
+  });
 });
 
 /** The same JSON with the keys of every object in reverse order. */
@@ -288,6 +315,16 @@ describe('every number from its single source', () => {
     }
   });
 
+  it('the Cycles kept-frames folder is the one the render writes (tied to its source)', () => {
+    // renderOneShot hands Cycles its work folder, renderShotCycles keeps its frames in <work folder>/frames
+    const shotRender = fs.readFileSync(path.join(REPO, 'src/pipeline/shot-render.ts'), 'utf8');
+    const cyclesRender = fs.readFileSync(path.join(REPO, 'src/engines/cycles/render-shot.ts'), 'utf8');
+    expect(shotRender).toContain("workDir: path.join(dirs.base, 'cycles', opts.quality, shotId),");
+    expect(cyclesRender).toContain("const framesDir = path.join(opts.workDir, 'frames');");
+    const p = plan(read(HYBRID), 'preview', true);
+    expect(p.shots[1].output.value.frames.value).toBe(path.posix.join('cycles', 'preview', 'S02', 'frames'));
+  });
+
   it('the run’s check lists are the lists preflight and video validation use', () => {
     const p = plan(read(HYBRID));
     expect(p.checks.value).toEqual({ preflight: [...PREFLIGHT_CHECKS], video: Object.keys(VIDEO_CHECKS), notAutomated: NOT_AUTOMATED.map((x) => x.check) });
@@ -327,6 +364,27 @@ describe('camera facts', () => {
     expect(t.value).toBeNull();
     expect(t.reason).toMatch(/follows a character/);
   });
+
+  it('an end point on a runtime target or outside the set is not tested: no floor verdict is claimed for it', () => {
+    const raw = read(TEMPORAL); // S01 lab-interior, the researcher in shot
+    const floorOf = (rig: Raw) => {
+      raw.shots[0].camera = { size: 'medium', lens: 35, rig };
+      return plan(raw).shots[0].camera.value.belowFloor;
+    };
+    // an orbit around a character: its centre is known only in the runtime (here 5 m below it)
+    const orbit = floorOf({ type: 'orbit', center: '@researcher', radius: 2, height: -5, fromAngle: 0, toAngle: 30 });
+    expect(orbit.value).toBeNull();
+    expect(orbit.reason).toMatch(/fromAngle, toAngle: on a runtime target/);
+    // a fixed position outside the set's walkable area has no floor under it to compare with
+    const outside = floorOf({ type: 'static', position: [20, -3, 0], target: [0, 1, 0] });
+    expect(outside.value).toBeNull();
+    expect(outside.reason).toMatch(/position: outside the set's walkable area/);
+    // one end point tested, the other not: the verdict covers the tested one and names the other
+    const dolly = floorOf({ type: 'dolly', from: { position: [0, 1.6, -4], target: [0, 1, 0] }, to: { position: '@researcher', target: [0, 1, 0] } });
+    expect(dolly.value?.below).toBe(false);
+    expect(dolly.value?.points.map((p) => p.at)).toEqual(['from.position']);
+    expect(dolly.value?.untested).toEqual(['to.position: on a runtime target']);
+  });
 });
 
 describe('failure paths name the shot and the field and substitute nothing', () => {
@@ -360,6 +418,22 @@ describe('failure paths name the shot and the field and substitute nothing', () 
     expect(throwsFor((r) => (r.shots[0].camera.rig = { type: 'static', position: 'noSuchAnchor', target: [0, 1, 0] }))).toThrow(/shot S01 field camera\.rig\.position: Unknown anchor "noSuchAnchor"/);
     expect(throwsFor((r) => (r.shots[2].lighting.preset = 'disco'))).toThrow(/shot S03 field lighting\.preset: "disco" is not a lighting preset of lab-interior/);
     expect(throwsFor((r) => (r.shots[0].characters[0].cast = 'ghost'))).toThrow(/shot S01 field characters.*cast: no cast member "ghost"/);
+  });
+
+  it('a generated body that cannot be read, a name of an object’s built-in property, a duplicate shot id', () => {
+    const body = (r: Raw) => (r.cast.find((m: Raw) => m.id === 'researcher').body = 'config/characters/no-such-body.json');
+    expect(throwsFor(body)).toThrow(/shot S01 field cast\[researcher\]\.body: .*no-such-body\.json/);
+    expect(throwsFor((r) => (r.shots[0].environment.template = 'toString'))).toThrow(/shot S01 field environment\.template: unknown environment "toString"/);
+    expect(throwsFor((r) => (r.shots[2].lighting.preset = 'constructor'))).toThrow(/shot S03 field lighting\.preset: "constructor" is not a lighting preset of lab-interior/);
+    expect(throwsFor((r) => (r.cast.find((m: Raw) => m.id === 'researcher').character = 'toString'))).toThrow(
+      /shot S01 field characters.*cast: cast member "researcher" names character "toString", which is not in the character library/,
+    );
+    // S02 (control-center) renamed S01: the plan would file the lab shot under the other scene
+    expect(throwsFor((r) => (r.shots[1].id = 'S01'))).toThrow(/shot S01 field id: two shots have the id "S01"/);
+  });
+
+  it('a shot selection that names no shot', () => {
+    expect(() => planShots(plan(raw), [])).toThrow(/field shot: the selection names no shot/);
   });
 });
 
