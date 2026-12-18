@@ -84,6 +84,18 @@ describe('the eighteen properties of brief §4.4', () => {
     }
   });
 
+  it('every must-match property has a gate (parity, the reference check or a test); every may-differ one the reference check', () => {
+    for (const p of RENDERER_PROPERTIES) {
+      const tools = p.measures.map((m) => m.tool);
+      if (p.class === 'must-match')
+        expect(
+          tools.some((t) => t === 'parity' || t === 'reference-library' || t === 'test'),
+          p.id,
+        ).toBe(true);
+      if (p.class === 'may-differ') expect(tools, p.id).toContain('reference-library');
+    }
+  });
+
   it('every must-match property with a parity measure includes the total pair, the one parity gates', () => {
     for (const p of RENDERER_PROPERTIES.filter((x) => x.class === 'must-match')) for (const m of p.measures) if (m.tool === 'parity') expect(m.pairs, `${p.id} ${m.metric}`).toContain('total');
   });

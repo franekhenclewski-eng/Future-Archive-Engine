@@ -88,7 +88,7 @@ reason.
 | Denoising | not-compared | Cycles only (cycles-temporal PSNR against a high-sample reference) |
 | Color management | must-match | lookref frame ΔE; reference check; `tests/look.test.ts` (shared post stage) |
 | Exposure | must-match | lookref frame EV difference; reference check |
-| Tone mapping | must-match | lookref frame ΔE of look shots; legacy shots reported (different curves by decision) |
+| Tone mapping | must-match | lookref frame ΔE of look shots; legacy shots reported (different curves by decision); reference check |
 | Output color space | not-compared | one encode path for both; colorcheck; `tests/delivery-color.test.ts` |
 | Image stability | not-compared | each backend against itself (shot QC; cycles-temporal) |
 

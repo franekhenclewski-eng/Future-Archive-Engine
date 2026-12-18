@@ -80,14 +80,17 @@ for (const [name, quality] of Object.entries(variants)) {
   const measured = lines.filter((_, i) => i % TIMES.length !== 0).sort((a, b) => a - b);
   results[name] = measured[Math.floor(measured.length / 2)];
   if (name === 'base') baseStills.push(...files);
-  // the setting's visual contribution: each still against the base still of the same frame
-  const stills = await Promise.all(
-    files.map(async (f, i) => {
-      if (name === 'base') return { still: path.basename(f) };
-      const [a, b] = await Promise.all([readRgb(baseStills[i], { alpha: 'drop' }), readRgb(f, { alpha: 'drop' })]);
-      return { still: path.basename(f), psnr: fidelity(b, a).psnr, deltaE: imageDeltaE(a, b).mean };
-    }),
-  );
+  // the setting's visual contribution: each still against the base still of the same frame (one decode at a time)
+  const stills: Array<{ still: string; psnr?: number; deltaE?: number }> = [];
+  for (const [i, f] of files.entries()) {
+    if (name === 'base') {
+      stills.push({ still: path.basename(f) });
+      continue;
+    }
+    const a = await readRgb(baseStills[i], { alpha: 'drop' });
+    const b = await readRgb(f, { alpha: 'drop' });
+    stills.push({ still: path.basename(f), psnr: fidelity(b, a).psnr, deltaE: imageDeltaE(a, b).mean });
+  }
   const psnr = stills.map((s) => s.psnr).filter((x): x is number => Number.isFinite(x));
   (report.variants as Record<string, unknown>)[name] = {
     settings: quality,

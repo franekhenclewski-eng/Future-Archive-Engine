@@ -238,6 +238,7 @@ export const RENDERER_PROPERTIES: readonly RendererProperty[] = Object.freeze([
     measures: [
       { tool: 'lookref', metric: 'deltaE', regions: ['frame'], transform: 'look' },
       { tool: 'lookref', metric: 'deltaE', regions: ['frame'], transform: 'legacy' },
+      { tool: 'reference-library', regions: ['frame'], metrics: ['luminance', 'deltaE'] },
     ],
     note: 'look shots use the same curve in both (AgX base or Khronos PBR Neutral); legacy shots keep ACES Filmic against AgX Medium High Contrast by decision, reported in the legacy column',
     doc: 'docs/COLOR_MANAGEMENT.md',
@@ -703,7 +704,7 @@ export function stepSummary(run: StepRun): StepSummary {
   const detail: string[] = missing.length ? [`missing shot(s): ${missing.join(', ')}`] : [];
   if (step.tool === 'parity') {
     const v = (report as ParityReport).verdict;
-    if (!v) return { ...base, status: 'incomplete', detail: [...detail, 'the report has no verdict (parity writes one since Part 3; run parity --verdict on it)'] };
+    if (!v) return { ...base, status: 'incomplete', detail: [...detail, 'the report has no verdict (parity writes one into every report since Part 3): run parity again'] };
     if (!v.acceptable) {
       const bad: string[] = [];
       for (const [shot, pairs] of Object.entries(v.shots))
