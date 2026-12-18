@@ -16,7 +16,11 @@ export function findPreset(id: string, version = '1.0.0'): PbrPreset {
   return p;
 }
 
-/** Height field (0..1) of a detail pattern on a size×size tile. */
+/**
+ * Height field of a detail pattern on a size×size tile: nominally 0..1 around a surface at 0.5, with grooves that go
+ * below 0 (cell seams, scratches, grain pits) and ripstop ribs that go above 1. Its users take any range: the normal
+ * map reads height differences only, and the colour shade and the roughness are clamped.
+ */
 function heightField(p: PbrPreset, size: number, seed: number): { h: Float32Array; scratch: Float32Array } {
   const mid = noiseField(size, seed, 8, 4, 0.5);
   const fine = noiseField(size, seed + 1, 64, 2, 0.5);

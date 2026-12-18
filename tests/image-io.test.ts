@@ -55,6 +55,32 @@ describe('shared image reader: pixel formats', () => {
     expect(pixFmtInfo('pal8').alpha).toBe(false);
   });
 
+  // Regression (Graphify review of pull request 1): the digits before le/be were always read as the depth, so rgb565le
+  // reported 65 bits a component, rgb444le 44, ayuv64le 64 and nv20le 20. The depths are ffmpeg's (`ffmpeg -pix_fmts`).
+  it('reads no depth from digits that count the bits of a pixel, or of each component', () => {
+    for (const [fmt, bits] of [
+      ['rgb565le', 6],
+      ['bgr565be', 6],
+      ['rgb555le', 5],
+      ['bgr555be', 5],
+      ['rgb444le', 4],
+      ['bgr444be', 4],
+      ['ayuv64le', 16],
+      ['xv36be', 12],
+      ['xv30le', 10],
+      ['nv20le', 10],
+      // digits that are a depth still give it
+      ['rgba64le', 16],
+      ['bgr48be', 16],
+      ['yuv444p16le', 16],
+      ['gbrp12be', 12],
+      ['p010le', 10],
+      ['gray9le', 9],
+      ['grayf32le', 32],
+    ] as const)
+      expect(pixFmtInfo(fmt).bitsPerComponent, fmt).toBe(bits);
+  });
+
   it('builds the filter chain from the options', () => {
     expect(readFilter({ alpha: false, yuv: false }, {})).toEqual([]);
     expect(readFilter({ alpha: false, yuv: false }, { width: 10, height: 20 })).toEqual(['-vf', 'scale=10:20:flags=area']);

@@ -146,10 +146,10 @@ files: `npm test`.
 | Deformation (skinning, correctives, contact) | `npx vitest run deformation` | 9 |
 | Motion (rig, locomotion, blending, QC, reference scenario) | `npx vitest run motion` | 7 |
 | Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 16 |
-| Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry asset-manifest grasp grip interaction posture faces gltf-import exchange` | 28 |
+| Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry asset-manifest grasp grip interaction posture faces gltf-import exchange` | 29 |
 | Audio and narration | `npx vitest run audio voice narration-qc sound-picture` | 5 |
-| Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 14 |
-| Pipeline, delivery and encode | `npx vitest run pipeline run-lifecycle queue deliver draft-history encode dir-lock` | 11 |
+| Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 15 |
+| Pipeline, delivery and encode | `npx vitest run pipeline run-lifecycle queue deliver draft-history encode dir-lock` | 12 |
 | Story, spec and editing | `npx vitest run validate story generator storyboard timeline editing catalog cli-args` | 10 |
 | QC | `npx vitest run qc readiness parity visual-quality framing` | 12 |
 | Repository rules (architecture, contracts, docs, hygiene, dependencies, CI workflow, Python syntax, verification, setup script) | `npx vitest run architecture engine-contracts docs repo-hygiene resources deps-report models-pinning local-paths ci-workflow python-syntax verify version setup-script` | 14 |
@@ -158,7 +158,7 @@ What some of these files check:
 
 | File | Covers |
 |---|---|
-| `architecture.test.ts` | import boundaries from manifests, public entries, no cycles, every engine registered and documented |
+| `architecture.test.ts` | import boundaries from manifests, public entries, no cycles, every engine registered and documented, no tool in `src/cli/*.ts` passing a literal relative path into a repository tree to `path.resolve` or a file read |
 | `engine-contracts.test.ts` | SemVer ranges, compatibility check, config validation, bundle hash |
 | `docs.test.ts` | Relative Markdown links resolve to tracked files or folders; every backticked `src/`, `tests/`, `scripts/`, `config/`, `poc/`, `docs/` path is tracked in git (a file, a folder holding tracked files, or a glob matching one; an untracked local file does not count, so the check gives the same answer locally and in CI). The old side of a move record (`` `old` → `new` ``, e.g. in CHANGELOG.md) must exist in git history instead, so history stays valid without exempting files. Docs paths named in tracked code and data must be tracked files; the allowlist needs a reason per entry and fails on a stale entry. Every `docs/*.md` file must be reachable from README.md through links (docs/production/ is exempt until Part VI writes its index). Fixtures prove each check still fails on a broken input. CI checks out full history for it. |
 | `docs-images.test.ts` | every tracked image under `docs/` is at most 300 KiB (307,200 bytes), except the legacy sheets allowlisted by name in docs/ASSET_STRATEGY.md; a stale allowlist entry fails |

@@ -757,6 +757,7 @@ export interface HairDefinition extends SequenceDefinition<HairState, HairFrameI
   /** container of each giving of a containing item, by its key */
   containers: ReadonlyMap<string, EquipmentContainer>;
   equipment: EquipmentFrame[];
+  /** the sequence as given, with the definition's own copies of its head frames and body capsules */
   sequence: HairSequence;
   /** the settled start (head frame of frame 0) and what the pre-roll cost (the pre-roll runs once per definition, shared
    * with initial()) */
@@ -1034,15 +1035,20 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   }
   const noBody: Capsule[] = [];
   const localBounds = [seq.headSurface, ...solids].map((c) => boundOf(c, p.margin));
+  // the definition's own copies of the per-frame inputs. The content key is made from them once (inputsHash, below),
+  // and inputs(f) must depend on f only: read from the caller's arrays, a frame the caller changed afterwards was
+  // simulated under the key of the unchanged one. structuredClone keeps every value, so the key is what it was.
+  const head = structuredClone(seq.head) as RigidFrame[];
+  const body = seq.body ? (structuredClone(seq.body) as Capsule[][]) : undefined;
   // virtual frame −1: the motion from frame 0 to 1 taken backwards (a still start gives frame 0 itself)
-  const before = frames > 1 ? frameBefore(seq.head[0], seq.head[1]) : seq.head[0];
+  const before = frames > 1 ? frameBefore(head[0], head[1]) : head[0];
   const back = (a: V3, b: V3): V3 => [2 * a[0] - b[0], 2 * a[1] - b[1], 2 * a[2] - b[2]];
-  const bodyBefore: readonly Capsule[] = seq.body && frames > 1 ? seq.body[0].map((c, i) => ({ ...c, a: back(c.a, seq.body![1][i].a), b: back(c.b, seq.body![1][i].b) })) : (seq.body?.[0] ?? noBody);
+  const bodyBefore: readonly Capsule[] = body && frames > 1 ? body[0].map((c, i) => ({ ...c, a: back(c.a, body[1][i].a), b: back(c.b, body[1][i].b) })) : (body?.[0] ?? noBody);
   const inputs = (f: number): HairFrameInputs => ({
-    head: seq.head[f],
-    prevHead: f > 0 ? seq.head[f - 1] : before,
-    body: seq.body?.[f] ?? noBody,
-    prevBody: f > 0 ? (seq.body?.[f - 1] ?? noBody) : bodyBefore,
+    head: head[f],
+    prevHead: f > 0 ? head[f - 1] : before,
+    body: body?.[f] ?? noBody,
+    prevBody: f > 0 ? (body?.[f - 1] ?? noBody) : bodyBefore,
     equipment: eq.frames[f],
   });
   const startLocal = (): Float64Array => {
@@ -1725,7 +1731,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   // frame 0 (no start-from-rest jolt), with the velocity dynamic follow-the-leader keeps at rest (ftlVelocity > 0)
   const initial = (): HairState => {
     const r = settledOnce();
-    const s = moving(r.local, before, seq.head[0]);
+    const s = moving(r.local, before, head[0]);
     if (ftlSettle > 0) {
       const v = r.velocity;
       for (let i = 0; i < v.length; i += 3) {
@@ -1783,7 +1789,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     containedRest: contained,
     containers,
     equipment: eq.frames,
-    sequence: seq,
+    sequence: { ...seq, head, ...(body ? { body } : {}) },
     settle: settleReport,
   };
 }

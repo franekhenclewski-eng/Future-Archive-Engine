@@ -364,6 +364,24 @@ describe('hair dynamics: frames and inputs', () => {
     const b = new HairDynamics(sequence('key', g, head, { headSurface: { ...HEAD, elMax: HEAD.elMax - 0.6 } }));
     expect(a.simulation.key).not.toBe(b.simulation.key);
   });
+
+  it("keeps its own head frames and body capsules: changing the caller's after the key was made changes no result (review of PR #1)", () => {
+    const g = groomOf('short', { guides: 60 });
+    const frames = (): RigidFrame[] => Array.from({ length: 4 }, (_, f) => rotZ(12 * f, [0.01 * f, 0, 1.6]));
+    const reference = new HairDynamics(sequence('own-inputs', g, frames()));
+    const want = [0, 1, 2, 3].map((f) => [digest(reference.frame(f).positions), digest(reference.frame(f).local), digest(reference.collidersAt(f))]);
+    const seq = sequence('own-inputs', g, frames());
+    const d = new HairDynamics(seq);
+    expect(d.simulation.key).toBe(reference.simulation.key);
+    d.frame(0);
+    // the caller moves frame 1's head and frame 2's shoulder after the content key was made
+    (seq.head as RigidFrame[])[1].origin[0] += 0.05;
+    (seq.body as Capsule[][])[2][0].a[2] += 0.05;
+    const got = (): string[][] => [0, 1, 2, 3].map((f) => [digest(d.frame(f).positions), digest(d.frame(f).local), digest(d.collidersAt(f))]);
+    expect(got()).toEqual(want);
+    d.reset();
+    expect(got()).toEqual(want);
+  });
 });
 
 describe('hair dynamics (§7 named tests)', () => {

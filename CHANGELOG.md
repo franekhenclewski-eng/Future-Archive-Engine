@@ -151,6 +151,45 @@ cycles engine changelogs.
 - `faceNormals` and `faceCos` (skin-contact correctives) share one `faceCross` helper instead of two copies of the
   edge and cross-product code; outputs are bit-identical (checked over 40,000 random faces, a degenerate one included)
   and timing is unchanged.
+- Image reader: `pixFmtInfo` read the digits before `le`/`be` in a pixel format's name as the depth of a component, so
+  `rgb565le` reported 65 bits, `rgb444le` 44, `ayuv64le` 64 and `nv20le` 20. The `le`/`be` names whose number counts
+  the bits of a pixel or has one digit for each component (rgb and bgr 565, 555 and 444, ayuv64, xv30, xv36, nv20) now
+  give the depth of their deepest component as `ffmpeg -pix_fmts` lists it (6, 4, 16 and 10 for those four); names
+  without `le`/`be` (rgb8, rgb4, monow and the like) and the Bayer formats report 8 or 16 as before. No caller reads
+  `bitsPerComponent` yet, so no output changes. Test in
+  `tests/image-io.test.ts` (failed on the old code).
+- Garment contact: `MeshBvh.nearest` returned null for a triangle exactly `maxDistance` away, although its search
+  keeps a box at that distance: the first triangle at the limit lost the lowest-index tie-break against "no triangle
+  yet". A point exactly at the limit is now within it. Only a query whose nearest point lies at exactly the limit
+  changes; the garment, equipment and regression tests give the same results. Test in `tests/physics-garment.test.ts`
+  (failed on the old code).
+- Baseline tool (`src/cli/baseline.ts`): a `--frames` value that is not a whole number (`--frames abc`) is refused
+  before the project is read. It became NaN, so no steady-state frame was timed and `baseline.json` recorded `null`
+  frames per shot, with no error. Tests in `tests/cli-args.test.ts` (failed on the old code).
+- Cycles temporal benchmark (`src/cli/cycles-temporal.ts`): a run whose directory exists is refused. The run id
+  counts seconds and the directory was created with `recursive`, so a run started in the same second as another wrote
+  the same scene, frame and report files. Test in `tests/cycles-temporal-run.test.ts` (failed on the old code).
+- Hair dynamics: a sequence definition keeps its own copies of the head frames and body capsules. It read the
+  caller's arrays in every step, so a frame the caller changed after the content key was made was simulated under the
+  key of the unchanged frames. The copies keep every value: keys and results are what they were. Test in
+  `tests/character-detail-dynamics.test.ts` (failed on the old code).
+- Seated posture (`seatedLegs` in `src/engines/character/posture.ts` and `seated_legs` in the Blender acting
+  library): a seat so far below the character's floor point that the knee would be more than a shin under the ankle
+  (0.57 m below it for the test rig) is reported as too low to sit on. The shin tilt was the arc cosine of less than
+  −1: NaN angles and no problem in TypeScript, so the staging check said nothing, and a `math domain error` that
+  stopped the Blender build. Tests in `tests/posture.test.ts`, one of them running the Blender function with the
+  system Python (both failed on the old code).
+- Identity asset (`identity_asset.reference_pose`, Blender): a palm twist that six passes did not bring within
+  0.06 degrees raises. The loop ended without a check, so a pose with the palms still turned was measured and exported
+  as P0. The MakeHuman rig needs one pass per side (measured on Blender 5.0.1). Test in
+  `tests/identity-asset-reference-pose.test.ts`, on a stand-in rig with the system Python (failed on the old code).
+- Foot-contact and tablet-grip tools (`src/cli/foot-contact.ts`, `src/cli/grip.ts`): each reads its testbed from the
+  checkout (`paths.testbeds`). They read `testbeds/…` through the working directory, so started from any other
+  directory they stopped with ENOENT before measuring anything. Started from the checkout, nothing changes. Test in
+  `tests/architecture.test.ts`: no tool in `src/cli/*.ts` passes a literal relative path into one of the repository's
+  trees to `path.resolve` or a file read (failed on the old code). `character history` and `rollback` still find the
+  history file, and `fae characters export`, `measure` and `check` the identities and measurements files, through the
+  working directory.
 
 ### Automated review of pull request 7
 
@@ -160,6 +199,11 @@ cycles engine changelogs.
 - Runner: a run whose journal cannot be opened is recorded as failed and removes its interrupt handler, instead of
   staying `running`. A run whose final record cannot be written is reported as such (`RunRecordError`) and is not
   recorded as failed. Tests in `tests/run-lifecycle.test.ts` (failed on the old code).
+- Runner: a run that renders only some shots (`only`, the option behind `fae render --shot`) and does not stop by the
+  render stage is refused in the validate stage, before any work. The runner refused it only after the render stage,
+  so the selected shots were rendered first and the run then failed. `fae render --shot` always stops after the render
+  stage and is unchanged; only a caller of `runPipeline` could start such a run. Tests in
+  `tests/pipeline-shot-selection.test.ts` (failed on the old code).
 - `FAE_OUTPUT_DIR` and `FAE_PROJECTS_DIR` are trimmed before use. Test in `tests/paths.test.ts`.
 - Models: a cached file that differs from its pin stays in place until a verified download replaces it (atomic
   rename), also when downloads are off. A partial download older than one hour is removed even when its process id

@@ -66,6 +66,14 @@ def reference_pose(rig):
             # minus: a positive turn about +Z moves the knuckle line further from -Y (measured; the old sign doubled
             # the error each pass, leaving the P0 palms twisted ~34 degrees)
             pose.rot(rig, f'lowerarm02.{s}', (0, 0, 1), -math.degrees(ang))
+        else:
+            # every pass used (the MakeHuman rig needs one): a pose with the palms still turned is not P0, and what is
+            # measured or exported in it would be wrong without a sign of it
+            bpy.context.view_layer.update()
+            a = _palm_across(rig, s)
+            left = math.atan2(a.x, -a.y)
+            if abs(left) >= 1e-3:
+                raise RuntimeError(f'reference pose: the {s} palm twist did not converge ({math.degrees(left):.2f} degrees left after 6 passes)')
         for b in ('upperleg01', 'upperleg02', 'lowerleg01', 'lowerleg02'):
             pose.aim(rig, f'{b}.{s}', (0, 0, -1))
     bpy.context.view_layer.update()

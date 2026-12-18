@@ -465,7 +465,7 @@ describe('directory lock', () => {
     expect(tokenIn(lockFile(dir))).toBe(live.token);
   });
 
-  it('neither holds nor reports as failed a lock whose write only fails at sync or close (no hard links)', async () => {
+  it('keeps a synced lock whose close fails, and fails leaving no lock of its own when the write fails at sync or at an unsynced close (no hard links)', async () => {
     // no hard links: the lock is created exclusively and written through its file descriptor; `syncError` makes syncing it
     // fail with that code, and closing it fails (unless `closeFails` is false), after really closing it and running
     // `afterClose`; `fstatFails` makes fstat of it fail; `sameInode` makes lstat of the lock path report the inode it

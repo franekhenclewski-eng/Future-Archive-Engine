@@ -144,4 +144,12 @@ describe('architecture', () => {
     for (const f of Object.keys(g)) if (!(f in idx)) visit(f);
     expect(cycles).toEqual([]);
   });
+
+  it("tools read the repository's trees from the checkout, not through the working directory (review of PR #1)", () => {
+    // `path.resolve('testbeds/…')` names the working directory's testbeds: a tool started anywhere else found no file
+    const viaCwd = /(?:path\.resolve|readFileSync|existsSync|readdirSync)\(\s*['"`](?:\.\/)?(?:testbeds|projects|config|assets|docs|scripts|src)\//;
+    const tools = fs.readdirSync('src/cli').filter((f) => f.endsWith('.ts'));
+    expect(tools.length).toBeGreaterThan(10);
+    expect(tools.filter((f) => viaCwd.test(fs.readFileSync(path.join('src/cli', f), 'utf8')))).toEqual([]);
+  });
 });
