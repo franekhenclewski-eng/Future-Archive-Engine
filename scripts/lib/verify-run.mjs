@@ -44,9 +44,11 @@ function signalGroup(pid, signal) {
  * group gets SIGTERM, then SIGKILL `graceMs` later, and once more when its output has closed, so nothing of the group
  * outlives the call; the result then has `timedOut` (a command may still exit with a code of its own on SIGTERM).
  * A process that left the group can keep the command's output open after the group is gone: OUTPUT_GRACE_MS after
- * the SIGKILL the call stops reading the output and returns, so the limit holds whatever that process does. The same
- * holds after a command that exited by itself, with or without `timeoutMs`: OUTPUT_GRACE_MS once no process of its
- * group is left (one that is left may hold the output, and the limit ends it), with the command's own exit code.
+ * the SIGKILL the call stops reading the output and returns, so the limit holds whatever that process does. After a
+ * command that exited by itself, the call waits for a process of its own group that is left (it may hold the output):
+ * with no `timeoutMs` for as long as that process runs (as Node's 'close' event does), with one until the limit ends
+ * it. Once no process of the group is left, with or without `timeoutMs`, it stops reading OUTPUT_GRACE_MS later and
+ * returns the command's own exit code.
  * @param {string} cmd
  * @param {string[]} args
  * @param {{ cwd?: string, env?: Record<string, string | undefined>, timeoutMs?: number, graceMs?: number }} [options]
@@ -106,9 +108,10 @@ export function run(cmd, args, { cwd, env, timeoutMs, graceMs = 5000 } = {}) {
         return e?.code === 'EPERM';
       }
     };
-    // the command has exited, and its output is still open: a process of its group may hold it (the limit ends that
-    // one), so wait while one is left; once none is, the output is held by a process that left the group, which may
-    // never exit, and OUTPUT_GRACE_MS later the call stops reading, with or without a limit
+    // the command has exited, and its output is still open: a process of its group may hold it, so wait while one is
+    // left (with no limit for as long as it runs, with one until the limit ends it); once none is, the output is held
+    // by a process that left the group, which may never exit, and OUTPUT_GRACE_MS later the call stops reading, with
+    // or without a limit
     const afterExit = () => {
       if (!settled) exitTimer = setTimeout(groupLeft() ? afterExit : stopReading, OUTPUT_GRACE_MS);
     };
