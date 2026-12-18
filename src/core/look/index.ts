@@ -3,7 +3,7 @@
  * that bundle them, plus the resolution of a spec's `look` selection into the components a shot uses.
  * docs/LOOK_LIBRARY.md describes the architecture; docs/RENDERER_COMPATIBILITY.md the per-renderer support.
  */
-import crypto from 'node:crypto';
+import { hashOf } from '../canonical.js';
 import { Registry, parseRef, refOf, type ComponentMeta } from './manifest.js';
 import { artifactFingerprint, artifactKey, type ArtifactRecord, type Domain } from '../generation/artifact.js';
 import { LIGHTING_RIGS, type LightingRig } from './lighting.js';
@@ -114,23 +114,9 @@ export function findComponent(ref: string): ComponentMeta | undefined {
   return undefined;
 }
 
-/** Content hash of a component (snapshot test: a published id@version never changes). */
+/** Content hash of a component (snapshot test: a published id@version never changes): sortedJson of core/canonical.ts, 16 hex. */
 export function componentHash(c: ComponentMeta): string {
-  const canon = (v: unknown): unknown =>
-    Array.isArray(v)
-      ? v.map(canon)
-      : v && typeof v === 'object'
-        ? Object.fromEntries(
-            Object.keys(v as object)
-              .sort()
-              .map((k) => [k, canon((v as Record<string, unknown>)[k])]),
-          )
-        : v;
-  return crypto
-    .createHash('sha256')
-    .update(JSON.stringify(canon(c)))
-    .digest('hex')
-    .slice(0, 16);
+  return hashOf('sorted', c, 16);
 }
 
 /** Artefact domain of each kind of look component (docs/ARTIFACT_INDEX.md: non-character records). */

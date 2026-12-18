@@ -20,6 +20,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { parseProductionSpec, type ProductionSpec } from '../core/schema.js';
+import { hashOf } from '../core/canonical.js';
 import { outDir, paths, projectDir } from '../core/paths.js';
 import { tempOwner, writeFileAtomic } from '../core/atomic-write.js';
 import type { DeliveryColor } from '../core/delivery.js';
@@ -367,23 +368,9 @@ export function loadSpec(id: string): ProductionSpec {
   return spec;
 }
 
-/** Stable content hash of a JSON-serializable value. */
+/** Stable content hash of a JSON-serializable value: SHA-256 (16 hex) of the sortedJson encoding (core/canonical.ts). */
 export function hashJson(v: unknown): string {
-  const canon = (x: unknown): unknown =>
-    Array.isArray(x)
-      ? x.map(canon)
-      : x && typeof x === 'object'
-        ? Object.fromEntries(
-            Object.keys(x as object)
-              .sort()
-              .map((k) => [k, canon((x as Record<string, unknown>)[k])]),
-          )
-        : x;
-  return crypto
-    .createHash('sha256')
-    .update(JSON.stringify(canon(v)))
-    .digest('hex')
-    .slice(0, 16);
+  return hashOf('sorted', v, 16);
 }
 
 export function scriptHash(spec: ProductionSpec) {

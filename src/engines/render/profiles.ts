@@ -14,7 +14,7 @@
  * shot includes the version once it is not 1.0.0 (src/pipeline/cache.ts), so a changed tier re-renders and the
  * history records which version drew a film. The profiles are frozen: no code path can change one at run time.
  */
-import { createHash } from 'node:crypto';
+import { hashOf } from '../../core/canonical.js';
 import type { QualityProfile } from './runtime/context.js';
 
 export type QualityName = 'final' | 'high' | 'preview' | 'draft';
@@ -86,22 +86,12 @@ export function assertDeliveryProfile(quality: QualityName, profile: QualityProf
     );
 }
 
-/** Content hash of a profile (canonical JSON, keys sorted; 16 hex). Recorded in quality-snapshots.json and run history. */
+/**
+ * Content hash of a profile (canonical JSON, keys sorted; 16 hex): the sortedJson encoding of core/canonical.ts.
+ * Recorded in quality-snapshots.json and run history.
+ */
 export function profileHash(profile: object): string {
-  const canon = (x: unknown): unknown =>
-    Array.isArray(x)
-      ? x.map(canon)
-      : x && typeof x === 'object'
-        ? Object.fromEntries(
-            Object.keys(x)
-              .sort()
-              .map((k) => [k, canon((x as Record<string, unknown>)[k])]),
-          )
-        : x;
-  return createHash('sha256')
-    .update(JSON.stringify(canon(profile)))
-    .digest('hex')
-    .slice(0, 16);
+  return hashOf('sorted', profile, 16);
 }
 
 // Encoding arguments live in src/lib/media/encoding.ts (shared by the render and editing engines).
