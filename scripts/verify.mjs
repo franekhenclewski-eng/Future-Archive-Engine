@@ -502,7 +502,13 @@ const STEP_IMPL = {
     } catch (e) {
       gaps.push(`the tree was not scanned: its copy could not be made under output/verify (${e?.code ?? e?.message ?? e})`);
     } finally {
-      if (tmp) R.removeScratch(tmp);
+      // a copy that will not go stays listed, so the exit handler tries again; it never replaces the scan's result
+      if (tmp)
+        try {
+          R.removeScratch(tmp);
+        } catch (e) {
+          gaps.push(`the copy of the tree could not be removed (${e?.code ?? e?.message ?? e}); verify tries again when it exits`);
+        }
     }
     const out = V.redact(`${hist.out}\n${tree?.out ?? ''}`, tmp ? [[tmp, '<tree>']] : []);
     const s = V.secretScanStatus({ history: hist.code, tree: tree ? tree.code : null, unreadable, detail: firstLine(tail(out, 3)), unfinished: gaps.filter(Boolean) });

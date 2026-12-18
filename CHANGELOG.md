@@ -515,6 +515,13 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   the hour rule stays (`scripts/lib/verify-run.mjs`). Test "a run still going keeps its scratch copy however old its
   time stamp looks after a step of the wall clock; a reused pid does not" in `tests/verify.test.ts` (failed on the old
   code: the live copy was removed).
+- `npm run verify` F12: a copy of the tree that cannot be removed after the scan no longer replaces the scan's result.
+  The error of `removeScratch` in F12's `finally` became the step's result (`blocked`, "verify.mjs error"), and F12 is
+  not required in the full tier, so a run whose scan had found a leak ended with a local pass. The error is now recorded
+  as a gap: a leak is a fail, a clean scan is `blocked`, and the copy stays listed for the exit handler to remove
+  (`scripts/verify.mjs`). Test "F12: a copy of the tree that cannot be removed after the scan never replaces its result:
+  a leak is a fail, no leak is not a pass" in `tests/verify.test.ts`, which runs F12 in a scratch repository with a
+  stand-in gitleaks (failed on the old code: F12 was blocked).
 
 ### Internal review of the pull request 7 changes
 

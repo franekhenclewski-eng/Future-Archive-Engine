@@ -1198,6 +1198,104 @@ describe('npm run verify: the secret scan of the tree (F12)', () => {
     expect(secretScanStatus({ history: 1, tree: null, unreadable: [], detail: 'leaks found: 2', unfinished: noTree }).status).toBe('fail');
     expect(secretScanStatus({ history: 0, tree: null, unreadable: [], detail: '', unfinished: noTree })).toEqual({ status: 'blocked', reason: `${noTree[0]}: no leak found in what was scanned` });
   });
+
+  /**
+   * F12 as scripts/verify.mjs runs it, in a scratch repository with this checkout's verify scripts, in the full tier:
+   * every other step fails or is blocked there at once (no package.json, no node_modules, no origin). gitleaks is a
+   * stand-in ($GITLEAKS): `dir` runs `hook` with the copy of the tree as $1 (what happens while gitleaks scans it), then
+   * reports a leak (exit 1) when `leak` is set and none (exit 0) otherwise. `preload`: a module that runs first in
+   * verify's process (node --import). Gives F12's record from the report and the copies left once verify has exited.
+   */
+  const f12InScratch = <T>(body: (f12: (o?: { hook?: string; leak?: boolean; preload?: string }) => { status: string; reason: string; left: string[] }) => T): T => {
+    const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-f12-')));
+    const dir = path.join(top, 'repo');
+    const env = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+      GITLEAKS: path.join(top, 'gitleaks'),
+    };
+    const write = (file: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    };
+    try {
+      fs.writeFileSync(
+        env.GITLEAKS,
+        [
+          '#!/bin/sh',
+          'case "$1" in',
+          '  version) echo "8.30.1-test" ;;',
+          '  git) echo "no leaks found" ;;',
+          '  dir) for a; do copy=$a; done; sh -c "$GL_DIR_HOOK" hook "$copy"',
+          '    if [ -n "$GL_DIR_LEAK" ]; then echo "leaks found: 1"; exit 1; fi; echo "no leaks found" ;;',
+          '  *) exit 2 ;;',
+          'esac',
+          '',
+        ].join('\n'),
+        { mode: 0o755 },
+      );
+      for (const f of ['scripts/verify.mjs', 'scripts/lib/verify-steps.mjs', 'scripts/lib/verify-run.mjs']) write(f, fs.readFileSync(path.join(ROOT, f), 'utf8'));
+      write('.gitignore', 'output/\n');
+      write('.gitleaks.toml', '[extend]\nuseDefault = true\n');
+      write('src/a.ts', 'export const a = 1;\n');
+      execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir, env });
+      execFileSync('git', ['add', '-A'], { cwd: dir, env });
+      execFileSync('git', ['commit', '-q', '-m', 'base'], { cwd: dir, env });
+      // not committed: only the scan of the tree (the copy) can see it
+      write('notes/draft.txt', 'not committed\n');
+      const outDir = path.join(dir, 'output', 'verify');
+      return body(({ hook = '', leak = false, preload } = {}) => {
+        fs.rmSync(path.join(dir, 'output'), { recursive: true, force: true });
+        const r = spawnSync(process.execPath, [...(preload ? ['--import', `data:text/javascript,${encodeURIComponent(preload)}`] : []), 'scripts/verify.mjs', '--no-fetch'], {
+          cwd: dir,
+          env: { ...env, GL_DIR_HOOK: hook, GL_DIR_LEAK: leak ? '1' : '' },
+          encoding: 'utf8',
+          timeout: 120_000,
+        });
+        const report = fs.readdirSync(outDir).find((f) => /^[0-9a-f]+-\d{8}T\d{6}Z\.json$/.test(f));
+        expect(report, String(r.stderr)).toBeDefined();
+        const f12 = JSON.parse(fs.readFileSync(path.join(outDir, String(report)), 'utf8')).steps.find((s: { id: string }) => s.id === 'F12');
+        return { status: f12.status, reason: f12.reason, left: fs.readdirSync(outDir).filter((f) => f.startsWith('tree-')) };
+      });
+    } finally {
+      fs.rmSync(top, { recursive: true, force: true });
+    }
+  };
+
+  it('F12: a copy of the tree that cannot be removed after the scan never replaces its result: a leak is a fail, no leak is not a pass', () => {
+    // the first removal of the copy fails (a mount point, an immutable file, no permission); the one at exit works
+    const stuck = [
+      `import fs from 'node:fs';`,
+      `const rm = fs.rmSync;`,
+      `let once = false;`,
+      `fs.rmSync = (p, o) => {`,
+      `  if (!once && /[\\\\/]tree-[^\\\\/]+$/.test(String(p))) {`,
+      `    once = true;`,
+      `    throw Object.assign(new Error('EBUSY: resource busy or locked, rmdir ' + p), { code: 'EBUSY' });`,
+      `  }`,
+      `  return rm(p, o);`,
+      `};`,
+    ].join('\n');
+    f12InScratch((f12) => {
+      expect(f12()).toEqual({ status: 'pass', reason: 'history and tree: no leaks found', left: [] });
+      // the error replaced F12's result: "blocked: verify.mjs error", which the full tier, where F12 is not required, passed over
+      const leak = f12({ leak: true, preload: stuck });
+      expect(leak.status).toBe('fail');
+      expect(leak.reason).toMatch(/^gitleaks exit 0 \(history\) \/ 1 \(tree\)/);
+      // the copy stayed listed, and the exit handler removed it
+      expect(leak.left).toEqual([]);
+      const clean = f12({ preload: stuck });
+      expect(clean.status).toBe('blocked');
+      expect(clean.reason).toMatch(/the copy of the tree could not be removed \(EBUSY\)/);
+      expect(clean.reason).not.toContain('verify.mjs error');
+      expect(clean.left).toEqual([]);
+    });
+  });
 });
 
 describe('npm run verify: the script in a scratch repository (--preflight)', () => {
