@@ -156,6 +156,11 @@ cycles engine changelogs.
   pixel, or one digit for each component, now give the depth of their deepest component as `ffmpeg -pix_fmts` lists it
   (6, 4, 16 and 10 for those four). No caller reads `bitsPerComponent` yet, so no output changes. Test in
   `tests/image-io.test.ts` (failed on the old code).
+- Garment contact: `MeshBvh.nearest` returned null for a triangle exactly `maxDistance` away, although its search
+  keeps a box at that distance: the first triangle at the limit lost the lowest-index tie-break against "no triangle
+  yet". A point exactly at the limit is now within it. Only a query whose nearest point lies at exactly the limit
+  changes; the garment, equipment and regression tests give the same results. Test in `tests/physics-garment.test.ts`
+  (failed on the old code).
 
 ### Automated review of pull request 7
 

@@ -110,6 +110,25 @@ describe('body surface', () => {
     // the same point is now inside the swollen skin
     expect(s.signed(0, -(R + 0.004), 1.2, 0.05)!.signed).toBeLessThan(0);
   });
+
+  // Regression (Graphify review of pull request 1): a triangle exactly `maxDistance` away was not found. The search
+  // keeps a box at the limit, but the first triangle there lost the tie-break against "no triangle yet" (index -1).
+  it('finds a triangle exactly maxDistance away, the lower index of two such, and none beyond the limit', () => {
+    // two triangles that share the vertex (1, 0, 0), the point of both nearest to the origin, one metre away
+    const bvh = new MeshBvh(
+      toMesh(
+        [
+          [0, 1, 2],
+          [0, 3, 4],
+        ],
+        [1, 0, 0, 2, 1, 0, 2, 0, 1, 2, -1, 0, 2, 0, -1],
+      ),
+    );
+    expect(bvh.nearest(0, 0, 0)).toMatchObject({ tri: 0, distance: 1, point: [1, 0, 0] });
+    expect(bvh.nearest(0, 0, 0, 1)).toMatchObject({ tri: 0, distance: 1, point: [1, 0, 0] });
+    expect(bvh.nearest(0, 0, 0, 1, (t) => t === 1)).toMatchObject({ tri: 1, distance: 1 });
+    expect(bvh.nearest(0, 0, 0, 0.999)).toBeNull();
+  });
 });
 
 describe('body–cloth collision', () => {
