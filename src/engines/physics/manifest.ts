@@ -18,4 +18,6 @@ export const manifest: EngineManifest = {
   required: false,
   config: ['FAE_PHYSICS_CACHE (off = always re-simulate)', 'FAE_GARMENT_PHYSICS (disabled | preview | validation; default disabled)'],
   docs: 'docs/engines/physics.md',
+  // garment physics (Part II); the Part I commands of the physics CLI are validation tools that no production stage calls
+  activation: { switch: 'run-mode', env: 'FAE_GARMENT_PHYSICS', production: false, opensWith: 'docs/physics/FEATURE_FLAGS.md' },
 };

@@ -19,16 +19,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { featureFlag } from '../../core/engine.js';
 import { hash16 } from '../../core/generation/artifact.js';
 import { paths } from '../../core/paths.js';
 import type { ProductionSpec } from '../../core/schema.js';
 import * as cs from './system/index.js';
 import { APPEARANCE_VERSION, appearanceIssues, type AppearanceSpec } from './system/appearance.js';
+import { manifest } from './manifest.js';
 
 export const LOOK_APPROVALS_FILE = 'config/characters/look-approvals.json';
 
-/** Whether the production renderers draw generated clothing and hair (S3-9). Changing it needs that integration. */
-export const PRODUCTION_RENDERERS_DRAW_APPEARANCE = false;
+/**
+ * Whether the production renderers draw generated clothing and hair (S3-9). Changing it needs that integration. The
+ * value is the character manifest's feature `production-appearance` (ADR-048), written there once.
+ */
+export const PRODUCTION_RENDERERS_DRAW_APPEARANCE = featureFlag(manifest, 'production-appearance');
 
 const Approval = z.object({
   /** repo-relative character spec path */

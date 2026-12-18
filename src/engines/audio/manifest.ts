@@ -19,4 +19,5 @@ export const manifest: EngineManifest = {
   required: true,
   config: ['FAE_OFFLINE', 'FAE_TTS_APPROVED (external providers only; needs user approval)'],
   docs: 'docs/engines/audio.md',
+  activation: { switch: 'always' },
 };

@@ -10,12 +10,14 @@
  * docs/deformation/FEATURE_FLAGS.md); the digest pins the whole table, so the rules and the code cannot drift together.
  */
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
 import { resolveMotionMode } from '../src/engines/motion/modes.js';
 import { resolveDeformationMode } from '../src/engines/deformation/modes.js';
 import { resolveDetailMode } from '../src/engines/character-detail/modes.js';
 import { resolveGarmentMode } from '../src/engines/physics/garment/modes.js';
+import { RUN_MODES, resolveRunMode, type RunModeDefinition } from '../src/core/run-mode.js';
 
 interface Request {
   requested?: string;
@@ -162,6 +164,61 @@ describe('run modes: characterisation table of the four resolvers', () => {
       expect(r.resolve({}), r.label).toEqual({ mode: 'preview', source: 'environment', [r.key]: true, writes: true, feedsRenderer: false });
       vi.stubEnv(r.env, '');
       expect(r.resolve({}), r.label).toEqual({ mode: 'disabled', source: 'default', [r.key]: false, writes: false, feedsRenderer: false });
+    }
+  });
+});
+
+describe('the one resolver (src/core/run-mode.ts)', () => {
+  /** a fixture engine, not a real one: no engine's production value may change in Part VI */
+  const consumed: RunModeDefinition = {
+    label: 'fixture',
+    subject: 'the fixture engine',
+    env: 'FAE_FIXTURE_MODE',
+    modes: RUN_MODES,
+    productionConsumer: true,
+    notConsumedMessage: 'unused',
+  };
+  const notConsumed: RunModeDefinition = { ...consumed, productionConsumer: false, notConsumedMessage: 'nothing consumes the fixture yet; use validation' };
+
+  it('an engine whose manifest says a production consumes it accepts an opted-in project, and hands results to a renderer', () => {
+    expect(resolveRunMode(consumed, { requested: 'production-opt-in', projectId: 'some-film', projectOptIn: true, env: {} })).toEqual({
+      mode: 'production-opt-in',
+      source: 'request',
+      runs: true,
+      writes: true,
+      feedsRenderer: true,
+    });
+    expect(() => resolveRunMode(notConsumed, { requested: 'production-opt-in', projectId: 'some-film', projectOptIn: true, env: {} })).toThrow(
+      'fixture: nothing consumes the fixture yet; use validation',
+    );
+  });
+
+  it('a consumer still never opts in from the environment, without the project, or for a protected production', () => {
+    expect(() => resolveRunMode(consumed, { env: { FAE_FIXTURE_MODE: 'production-opt-in' }, projectId: 'some-film', projectOptIn: true })).toThrow(
+      "fixture: production use cannot be switched on from the environment; it needs the project's own opt-in",
+    );
+    expect(() => resolveRunMode(consumed, { requested: 'production-opt-in', env: {} })).toThrow("fixture: production use needs a project and that project's explicit opt-in");
+    expect(() => resolveRunMode(consumed, { requested: 'production-opt-in', projectId: 'some-film', projectOptIn: false, env: {} })).toThrow(/explicit opt-in/);
+    for (const id of PROTECTED_PRODUCTIONS) {
+      expect(() => resolveRunMode(consumed, { requested: 'production-opt-in', projectId: id, projectOptIn: true, env: {} }), id).toThrow(
+        `fixture: ${id} is a protected production; the fixture engine never runs in it`,
+      );
+      expect(resolveRunMode(consumed, { projectId: id, env: {} }).mode).toBe('disabled');
+    }
+  });
+
+  it('an unknown mode is an error that lists the modes the definition accepts, never a fallback', () => {
+    expect(() => resolveRunMode(consumed, { requested: 'fast', env: {} })).toThrow('fixture: unknown mode "fast" (disabled, preview, validation, production-opt-in)');
+    const noPreview: RunModeDefinition = { ...consumed, modes: ['disabled', 'validation'] };
+    expect(() => resolveRunMode(noPreview, { requested: 'preview', env: {} })).toThrow('fixture: unknown mode "preview" (disabled, validation)');
+    expect(resolveRunMode(noPreview, { env: { FAE_FIXTURE_MODE: 'validation' } })).toMatchObject({ mode: 'validation', source: 'environment' });
+  });
+
+  it('the four engines use it: none of their modes.ts files repeats the rules', () => {
+    for (const f of ['src/engines/motion/modes.ts', 'src/engines/deformation/modes.ts', 'src/engines/character-detail/modes.ts', 'src/engines/physics/garment/modes.ts']) {
+      const src = fs.readFileSync(f, 'utf8');
+      expect(src, f).toMatch(/resolveRunMode\(/);
+      expect(src, f).not.toMatch(/PROTECTED_PRODUCTIONS|throw new Error|\.trim\(\)/);
     }
   });
 });

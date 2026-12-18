@@ -26,4 +26,5 @@ export const manifest: EngineManifest = {
   required: false,
   config: ['FAE_CHARACTER_DETAIL (disabled | preview | validation; default disabled)'],
   docs: 'docs/engines/character-detail.md',
+  activation: { switch: 'run-mode', env: 'FAE_CHARACTER_DETAIL', production: false, opensWith: 'docs/character-detail/README.md' },
 };
