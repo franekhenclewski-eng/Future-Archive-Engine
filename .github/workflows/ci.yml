@@ -6,6 +6,11 @@
 #   3. integration  every project validates; the runtime bundle builds; a draft still and a draft shot render
 #   4. production   manual only (workflow_dispatch): a draft film end to end with SCRATCH narration + QC report
 #                   as an artifact. It proves the pipeline runs; it is not a production-ready film.
+#      delivery     manual only (workflow_dispatch with delivery=true, instead of draft-film): a draft of a testbed
+#                   packaged by catalogue version, verified and uploaded by the github-artifact transport
+#                   (docs/production/adr/ADR-041-delivery-transports.md). The film package is uploaded only from a
+#                   private repository; from a public one only manifest.json and the QC report (BLOCKED: public
+#                   repository). Retrieval: scripts/fetch-delivery-artifact.sh (docs/production/SCENARIO_H.md).
 #   5. approval     never in CI. Script and film approvals are recorded by a person with `fae approve`.
 #
 # No secrets are used. No paid services. Nothing is committed back.
@@ -22,15 +27,20 @@ on:
   workflow_dispatch:
     inputs:
       project:
-        description: 'Project id for the draft end-to-end run'
+        description: 'Project id for the draft end-to-end run (with delivery: a testbed id, such as testbed-temporal-reference)'
         default: archive-001-the-last-signal
+      delivery:
+        description: 'Run the delivery job instead of draft-film: a testbed draft, packaged, verified and uploaded (the film only from a private repository)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# a push cancels the older run of its branch; a manual run and a run on main always finish
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
 
 env:
   NODE_USE_ENV_PROXY: '1'
@@ -75,7 +85,7 @@ jobs:
   integration-render:
     needs: static-and-unit
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -91,10 +101,20 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Chromium for Playwright
         run: npx playwright install --with-deps chromium
-      - name: Validate every project
-        run: for p in projects/*/; do npm run -s fae -- validate "$(basename "$p")" || exit 1; done
+      - name: Validate every project and testbed
+        # the spec files, not the directories: a testbed without a project.json (testbed-character-storyboard) is no production
+        run: for f in projects/*/project.json testbeds/*/project.json; do npm run -s fae -- validate "$(basename "$(dirname "$f")")" || exit 1; done
       - name: Build runtime bundle
         run: npm run build:runtime
+      - name: Chromium-gated unit tests (their CI home)
+        # static-and-unit has no Chromium, so these files skip there. Here Chromium, ffmpeg and its flite filter must be
+        # present (a missing tool fails the step), and the JSON report must show every test run: a skip fails the step.
+        # The Blender-gated file (character-sequence-blender) stays out: no Blender on the runner.
+        run: |
+          node -e "require('node:fs').accessSync(require('playwright').chromium.executablePath())"
+          ffmpeg -hide_banner -filters | grep -qw flite || { echo "ffmpeg has no flite filter"; exit 1; }
+          npx vitest run tests/camera-rigs.test.ts tests/encode-equivalence.test.ts tests/frame-seek-determinism.test.ts tests/pipeline-run.test.ts tests/render-stage-parity.test.ts tests/runtime-session.test.ts tests/shot-render-frames.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/chromium-tests.json"
+          node -e "const r=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8'));const n=r.numPendingTests+r.numTodoTests;console.log(r.numPassedTests+' passed, '+n+' skipped');if(n>0||r.numPassedTests===0)process.exit(1)" "$RUNNER_TEMP/chromium-tests.json"
       - name: Draft still (render engine smoke test)
         run: npm run -s fae -- stills archive-001-the-last-signal S04:1.5 --quality draft
       - name: Draft shot render (pipeline render stage)
@@ -108,7 +128,8 @@ jobs:
           retention-days: 7
 
   draft-film:
-    if: github.event_name == 'workflow_dispatch'
+    # a delivery dispatch runs the delivery job instead (no film is uploaded from it to a public repository)
+    if: github.event_name == 'workflow_dispatch' && !inputs.delivery
     needs: integration-render
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -143,6 +164,98 @@ jobs:
           path: |
             output/${{ inputs.project }}/final/*.mp4
             output/${{ inputs.project }}/qc/
+          retention-days: 7
+      - name: QC report, also of a failed run
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: draft-film-qc-${{ github.run_id }}
+          path: |
+            output/*/qc/report.json
+            output/*/qc/report.md
+          if-no-files-found: warn
+          retention-days: 7
+
+  delivery:
+    # manual only, and only when asked for (delivery=true): a testbed draft delivered by catalogue version through the
+    # github-artifact transport (docs/production/SCENARIO_H.md). The film package is uploaded only from a private
+    # repository (exactly `github.event.repository.private`); from a public one only manifest.json and the QC report.
+    if: github.event_name == 'workflow_dispatch' && inputs.delivery
+    needs: integration-render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4 (v4.4.0)
+        with:
+          node-version: 22
+          cache: npm
+      - name: System packages
+        # a hung package mirror fails fast instead of holding the job to its timeout
+        timeout-minutes: 6
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Validate the testbed id
+        # a delivery is made of a testbed only (never an archive): a plain id with a testbeds/<id>/project.json
+        env:
+          PROJECT: ${{ inputs.project }}
+        run: |
+          [[ "$PROJECT" =~ ^[a-z0-9][a-z0-9-]{0,79}$ ]] || { echo "invalid project id"; exit 1; }
+          [ -f "testbeds/$PROJECT/project.json" ] || { echo "the delivery job takes a testbed id (testbeds/<id>/project.json): $PROJECT"; exit 1; }
+      - name: Draft of the testbed with scratch narration (NOT production-ready by design)
+        env:
+          PROJECT: ${{ inputs.project }}
+        run: npm run -s fae -- produce "$PROJECT" --quality draft --narration flite
+      - name: Package the version and stage it for the github-artifact transport
+        id: deliver
+        env:
+          PROJECT: ${{ inputs.project }}
+          FAE_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          npm run -s fae -- deliver "$PROJECT" --transport=github-artifact --json > "$RUNNER_TEMP/delivery.json"
+          node -e "const d=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8'));console.log('package=output/'+d.package.path);console.log('blocked='+(d.staged.blocked||''))" "$RUNNER_TEMP/delivery.json" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/delivery.json"
+      - name: Verify the package (re-hash against its manifest, full decode of the media)
+        env:
+          PACKAGE: ${{ steps.deliver.outputs.package }}
+        run: npm run -s fae -- deliver --verify "$PACKAGE"
+      - name: Upload the delivery record (the catalogue's delivery, staged; no film)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: delivery-record-${{ github.run_id }}
+          path: ${{ runner.temp }}/delivery.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload the film package (private repository only)
+        if: github.event.repository.private
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: delivery-package-${{ github.run_id }}
+          path: ${{ steps.deliver.outputs.package }}/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload the manifest and the QC report only (public repository; the film is BLOCKED)
+        if: ${{ !github.event.repository.private }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: delivery-manifest-${{ github.run_id }}
+          path: |
+            ${{ steps.deliver.outputs.package }}/manifest.json
+            ${{ steps.deliver.outputs.package }}/qc-report.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: QC report, also of a failed run
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: delivery-qc-${{ github.run_id }}
+          path: |
+            output/*/qc/report.json
+            output/*/qc/report.md
+          if-no-files-found: warn
           retention-days: 7
 
   secret-scan:
