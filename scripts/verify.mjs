@@ -435,28 +435,21 @@ const STEP_IMPL = {
     const hist = await run(bin.path, ['git', '--config', '.gitleaks.toml', '--redact', '--no-banner', '.'], { timeoutMin: 10 });
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-tree-'));
     let tree;
+    let unreadable;
     try {
-      const files = ((await git('ls-files', '-co', '--exclude-standard')) ?? '').split('\n').filter(Boolean);
-      for (const f of files) {
-        const src = path.join(ROOT, f);
-        const st = fs.lstatSync(src, { throwIfNoEntry: false });
-        if (!st?.isFile()) continue;
-        fs.mkdirSync(path.dirname(path.join(tmp, f)), { recursive: true });
-        fs.copyFileSync(src, path.join(tmp, f));
-      }
+      // NUL-separated: a name git would print quoted (non-ASCII, a quote, a backslash) names no file, and was left out
+      const listed = await gitRaw(...V.GIT_TREE_FILES_ARGS);
+      const deleted = await gitRaw(...V.GIT_DELETED_FILES_ARGS);
+      if (listed === null || deleted === null) return blocked('git ls-files failed: the files of the tree could not be listed for the scan', { command, tool: `gitleaks ${bin.version}` });
+      ({ unreadable } = R.copyListedFiles(ROOT, tmp, V.nulFields(listed), V.nulFields(deleted)));
       fs.copyFileSync(path.join(ROOT, '.gitleaks.toml'), path.join(tmp, '.gitleaks.toml'));
       tree = await run(bin.path, ['dir', '--config', path.join(tmp, '.gitleaks.toml'), '--redact', '--no-banner', tmp], { timeoutMin: 10 });
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-    const ok = hist.code === 0 && tree.code === 0;
     const out = V.redact(`${hist.out}\n${tree.out}`, [[tmp, '<tree>']]);
-    return {
-      ...(ok ? pass('history and tree: no leaks found') : fail(`gitleaks exit ${hist.code} (history) / ${tree.code} (tree): ${firstLine(tail(out, 3))}`)),
-      command,
-      tool: `gitleaks ${bin.version}`,
-      ...(ok ? {} : { output: tail(out) }),
-    };
+    const s = V.secretScanStatus({ history: hist.code, tree: tree.code, unreadable, detail: firstLine(tail(out, 3)) });
+    return { ...s, command, tool: `gitleaks ${bin.version}`, ...(s.status === 'pass' ? {} : { output: tail(out) }) };
   },
 
   F13() {

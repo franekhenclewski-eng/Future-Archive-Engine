@@ -151,6 +151,9 @@ export declare function parseWorktrees(text: string): { path: string; head: stri
 export declare const READ_BY_STEPS: RegExp;
 export declare function assessGit(s: GitState): { status: 'pass' | 'blocked'; reason: string; warnings: string[] };
 export declare function npmAuditStatus(exitCode: number | null, output: string): { status: 'pass' | 'fail' | 'skipped'; reason: string };
+export declare const GIT_TREE_FILES_ARGS: readonly string[];
+export declare const GIT_DELETED_FILES_ARGS: readonly string[];
+export declare function secretScanStatus(scan: { history: number | null; tree: number | null; unreadable: string[]; detail: string }): { status: 'pass' | 'fail' | 'blocked'; reason: string };
 export declare function redact(text: string, pairs: [string, string][]): string;
 export declare function markdownSummary(r: {
   tier: string;

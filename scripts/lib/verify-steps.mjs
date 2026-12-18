@@ -701,6 +701,29 @@ function lastLine(text) {
   );
 }
 
+/** `git ls-files` for F12's copy of the tree: the tracked files and the untracked ones that are not ignored (NUL-separated: nulFields). */
+export const GIT_TREE_FILES_ARGS = Object.freeze(['ls-files', '-z', '-co', '--exclude-standard']);
+
+/** The tracked files deleted in the working tree: GIT_TREE_FILES_ARGS lists them too, and they have nothing to scan. */
+export const GIT_DELETED_FILES_ARGS = Object.freeze(['ls-files', '-z', '-d']);
+
+/**
+ * F12's status from its two gitleaks runs: the history, then a copy of the files of the tree. A run that exits
+ * non-zero is a fail (it found a leak, or gitleaks broke), whatever else happened. With both clean, a listed file that
+ * the copy could not read means the scan did not see the whole tree: blocked, never "no leaks found".
+ * @param {{ history: number | null, tree: number | null, unreadable: string[], detail: string }} scan the exit codes
+ *   of `gitleaks git` and `gitleaks dir`, the listed files the copy could not read, a line of gitleaks' output
+ * @returns {{ status: 'pass' | 'fail' | 'blocked', reason: string }}
+ */
+export function secretScanStatus({ history, tree, unreadable, detail }) {
+  if (history !== 0 || tree !== 0) return { status: 'fail', reason: `gitleaks exit ${history} (history) / ${tree} (tree): ${detail}` };
+  if (unreadable.length) {
+    const names = `${unreadable.slice(0, 3).join(', ')}${unreadable.length > 3 ? ', …' : ''}`;
+    return { status: 'blocked', reason: `the scan of the tree could not read ${unreadable.length} listed file(s) (${names}): no leak found in the history and in the files it did read` };
+  }
+  return { status: 'pass', reason: 'history and tree: no leaks found' };
+}
+
 /**
  * Text with local paths replaced, so a report records no home path or user name: each [path, label] pair, longest
  * path first, is replaced wherever it ends at a path boundary.

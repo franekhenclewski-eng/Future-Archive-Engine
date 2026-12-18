@@ -14,3 +14,4 @@ export interface RunResult {
 }
 export declare function run(cmd: string, args: string[], options?: { cwd?: string; env?: Record<string, string | undefined>; timeoutMs?: number; graceMs?: number }): Promise<RunResult>;
 export declare function endRunning(signal?: NodeJS.Signals): void;
+export declare function copyListedFiles(root: string, dest: string, files: string[], deleted?: string[]): { copied: string[]; unreadable: string[] };

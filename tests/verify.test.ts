@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
 import {
   DOCS_FAST_CHECK,
   GATES,
+  GIT_DELETED_FILES_ARGS,
   GIT_STATUS_ARGS,
+  GIT_TREE_FILES_ARGS,
   GRAPHIFY_NOT_CHECKED,
   READ_BY_STEPS,
   RENDER_NOT_RUN,
@@ -36,6 +38,7 @@ import {
   porcelainPaths,
   porcelainRecords,
   redact,
+  secretScanStatus,
   skipAudit,
   stepsForTier,
   testStepStatus,
@@ -49,7 +52,7 @@ import {
   type StepResult,
   type VitestRunErrors,
 } from '../scripts/lib/verify-steps.mjs';
-import { endRunning, run as runCommand } from '../scripts/lib/verify-run.mjs';
+import { copyListedFiles, endRunning, run as runCommand } from '../scripts/lib/verify-run.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const tracked = () => execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -810,6 +813,77 @@ describe('npm run verify: running commands (scripts/lib/verify-run.mjs)', () => 
     });
     expect(await runCommand('fae-no-such-binary', ['--version'], { timeoutMs: 30_000 })).toMatchObject({ code: null, missing: true, timedOut: false, out: '' });
     expect(await runCommand('sh', ['-c', 'kill -KILL $$'], { timeoutMs: 30_000 })).toMatchObject({ code: null, signal: 'SIGKILL', missing: false, timedOut: false });
+  });
+});
+
+describe('npm run verify: the secret scan of the tree (F12)', () => {
+  it('copies every file git lists under its real name, also one git prints quoted; ignored files stay out', () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-copy-test-')));
+    const repo = path.join(dir, 'repo');
+    const copy = path.join(dir, 'copy');
+    const env = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+    };
+    const g = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', env });
+    const write = (file: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+      fs.writeFileSync(path.join(repo, file), text);
+    };
+    try {
+      fs.mkdirSync(repo);
+      g('init', '-q', '-b', 'main');
+      write('.gitignore', 'ignored/\n');
+      write('src/a.ts', 'export const a = 1;\n');
+      write('gone.txt', 'deleted below\n');
+      g('add', '-A');
+      g('commit', '-q', '-m', 'base');
+      // not committed, so only the scan of the tree can see them; git prints the first three names quoted without -z
+      write('notatki-ł.md', 'a token\n');
+      write('a "quoted" name.txt', 'another\n');
+      write('back\\slash.txt', 'and one more\n');
+      write('docs/plain name.md', 'plain\n');
+      write('src/a.ts', 'export const a = 2;\n');
+      write('ignored/build.txt', 'never listed\n');
+      fs.symlinkSync('src/a.ts', path.join(repo, 'link.ts'));
+      fs.rmSync(path.join(repo, 'gone.txt'));
+      const listed = nulFields(g(...GIT_TREE_FILES_ARGS));
+      const deleted = nulFields(g(...GIT_DELETED_FILES_ARGS));
+      expect(listed).toEqual(expect.arrayContaining(['notatki-ł.md', 'a "quoted" name.txt', 'back\\slash.txt', 'docs/plain name.md', 'src/a.ts', 'gone.txt', 'link.ts']));
+      expect(deleted).toEqual(['gone.txt']);
+
+      const r = copyListedFiles(repo, copy, listed, deleted);
+      expect(r.unreadable).toEqual([]);
+      expect(r.copied.sort()).toEqual(['.gitignore', 'a "quoted" name.txt', 'back\\slash.txt', 'docs/plain name.md', 'notatki-ł.md', 'src/a.ts']);
+      expect(fs.readFileSync(path.join(copy, 'notatki-ł.md'), 'utf8')).toBe('a token\n');
+      expect(fs.readFileSync(path.join(copy, 'a "quoted" name.txt'), 'utf8')).toBe('another\n');
+      expect(fs.readFileSync(path.join(copy, 'src/a.ts'), 'utf8')).toBe('export const a = 2;\n');
+      // a link and a deleted file have no content to scan; an ignored file was never listed
+      for (const absent of ['link.ts', 'gone.txt', 'ignored']) expect(fs.existsSync(path.join(copy, absent)), absent).toBe(false);
+
+      // a listed path that names no file (as a quoted name did) is reported, never passed over in silence
+      const quoted = execFileSync('git', ['-c', 'core.quotePath=true', 'ls-files', '-o', '--exclude-standard'], { cwd: repo, encoding: 'utf8', env }).split('\n').filter(Boolean);
+      expect(quoted).toContain('"notatki-\\305\\202.md"');
+      const lossy = copyListedFiles(repo, path.join(dir, 'copy2'), quoted);
+      expect(lossy.unreadable.sort()).toEqual(['"a \\"quoted\\" name.txt"', '"back\\\\slash.txt"', '"notatki-\\305\\202.md"']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('is "no leaks found" only when both scans are clean and every listed file was read', () => {
+    expect(secretScanStatus({ history: 0, tree: 0, unreadable: [], detail: '' })).toEqual({ status: 'pass', reason: 'history and tree: no leaks found' });
+    const partial = secretScanStatus({ history: 0, tree: 0, unreadable: ['a.md', 'b.md', 'c.md', 'd.md'], detail: '' });
+    expect(partial.status).toBe('blocked');
+    expect(partial.reason).toMatch(/could not read 4 listed file\(s\) \(a\.md, b\.md, c\.md, …\)/);
+    // a leak is a fail, also next to a file that could not be read
+    expect(secretScanStatus({ history: 0, tree: 1, unreadable: ['a.md'], detail: 'leaks found: 1' })).toEqual({ status: 'fail', reason: 'gitleaks exit 0 (history) / 1 (tree): leaks found: 1' });
+    expect(secretScanStatus({ history: 1, tree: 0, unreadable: [], detail: 'leaks found: 2' }).status).toBe('fail');
   });
 });
 

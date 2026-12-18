@@ -10,6 +10,8 @@
  * when verify itself is ended with SIGKILL.
  */
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
 /** The process groups of the commands running now, by the pid of their leader. */
 const running = new Set();
@@ -82,4 +84,39 @@ export function run(cmd, args, { cwd, env, timeoutMs, graceMs = 5000 } = {}) {
 export function endRunning(signal = 'SIGTERM') {
   for (const pid of running) signalGroup(pid, signal);
   running.clear();
+}
+
+/**
+ * Copy the files git lists in `root` into `dest` under the same relative paths: what F12 gives gitleaks to scan.
+ * Left out, having no content of their own: a symbolic link, a directory (a nested repository) and a tracked file that
+ * is deleted in the working tree (`deleted`). Every other listed path that cannot be copied is returned as
+ * `unreadable`, so that a scan which did not see it is never reported as clean.
+ * @param {string} root
+ * @param {string} dest
+ * @param {string[]} files repository-relative paths as they are on disk: nulFields of `git ls-files -z -co --exclude-standard`
+ * @param {string[]} [deleted] nulFields of `git ls-files -z -d`
+ * @returns {{ copied: string[], unreadable: string[] }}
+ */
+export function copyListedFiles(root, dest, files, deleted = []) {
+  const gone = new Set(deleted);
+  const copied = [];
+  const unreadable = [];
+  for (const f of new Set(files)) {
+    try {
+      const src = path.join(root, f);
+      const st = fs.lstatSync(src, { throwIfNoEntry: false });
+      if (!st) {
+        if (!gone.has(f)) unreadable.push(f);
+        continue;
+      }
+      if (st.isSymbolicLink() || st.isDirectory()) continue;
+      if (!st.isFile()) throw new Error('not a regular file');
+      fs.mkdirSync(path.dirname(path.join(dest, f)), { recursive: true });
+      fs.copyFileSync(src, path.join(dest, f));
+      copied.push(f);
+    } catch {
+      unreadable.push(f);
+    }
+  }
+  return { copied, unreadable };
 }

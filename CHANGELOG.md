@@ -252,6 +252,14 @@ cycles engine changelogs.
   at its start. Tests: "reads git paths NUL-separated: the first status column stays, a rename gives both paths, no
   path is quoted" and "the change set of a real repository names a moved, a non-ASCII and a spaced path, so F7
   blocks on each".
+- **`npm run verify` F12: the scan of the tree left out every file whose name git quotes.** The files to copy for
+  `gitleaks dir` came from `git ls-files -co` read line by line, where a name with a non-ASCII character, a double
+  quote or a backslash is printed quoted with escapes. No such file exists, the entry was passed over, and F12 said
+  "no leaks found" for an uncommitted file it had never scanned. The list is now read NUL-separated (`-z`), and a
+  listed file that cannot be copied makes the step blocked instead of clean (a tracked file deleted in the working
+  tree, a symbolic link and a nested repository have nothing to copy). Tests: "copies every file git lists under its
+  real name, also one git prints quoted; ignored files stay out" and "is "no leaks found" only when both scans are
+  clean and every listed file was read".
 
 ### Repository reorganization: verification, guards, documentation map
 
