@@ -55,19 +55,7 @@ export interface CatalogueFile {
 }
 
 export type CatalogueOutputKind =
-  | 'final'
-  | 'master'
-  | 'preview'
-  | 'poster'
-  | 'thumbnail'
-  | 'contact-sheet'
-  | 'waveform'
-  | 'captions'
-  | 'qc-report'
-  | 'render-report'
-  | 'render-config'
-  | 'validation'
-  | 'manifest';
+  'final' | 'master' | 'preview' | 'poster' | 'thumbnail' | 'contact-sheet' | 'waveform' | 'captions' | 'qc-report' | 'render-report' | 'render-config' | 'validation' | 'manifest';
 
 export interface CatalogueOutput {
   /** `final` is the version's film, whatever its quality */
@@ -398,6 +386,9 @@ export function assertCatalogueChange(before: CatalogueFile, after: CatalogueFil
       status = h.to as CatalogueStatus;
     }
     if (a.status !== status) fail(`${at}.status`, `${b.status} → ${a.status} without a recorded transition (transitionVersion)`);
+    // approval: recorded once, with the approval of the version
+    if (b.approval !== undefined && canon(a.approval) !== canon(b.approval)) fail(`${at}.approval`, 'is recorded once (the status history keeps what followed)');
+    if (a.approval !== undefined && !ah.some((h) => h.to === 'approved')) fail(`${at}.approval`, 'is recorded with the approval of the version (approveVersion)');
     // deliveries: append-only; a recorded delivery changes only its retrieval
     const bd = b.deliveries;
     const ad = a.deliveries;
@@ -444,16 +435,19 @@ export function assertCatalogueChange(before: CatalogueFile, after: CatalogueFil
  */
 export async function updateCatalogue<T>(id: string, mutate: (catalogue: CatalogueFile, record: ProductionRecord) => T, opts: RecordLockOptions = {}): Promise<T> {
   const { updateRecords } = await records();
-  return updateRecords(
-    id,
-    (record, catalogue) => {
-      const before = structuredClone(catalogue);
-      const result = mutate(catalogue, record);
-      assertCatalogueChange(before, catalogue);
-      return result;
-    },
-    opts,
-  );
+  return updateRecords(id, (record, catalogue) => checkedChange(catalogue, () => mutate(catalogue, record)), opts);
+}
+
+/**
+ * Run `mutate`, which changes `catalogue` in place, and check the change (assertCatalogueChange): for a caller that
+ * holds the record lock itself (updateRecords or updateRecordsSync of production.ts, which pass the catalogue). A refused
+ * change throws before the caller's update writes anything.
+ */
+export function checkedChange<T>(catalogue: CatalogueFile, mutate: () => T): T {
+  const before = structuredClone(catalogue);
+  const result = mutate();
+  assertCatalogueChange(before, catalogue);
+  return result;
 }
 
 // ------------------------------------------------------------------------------------------------- names, paths
@@ -521,6 +515,29 @@ export function versionDirOf(e: CatalogueEntry): string | undefined {
   const film = filmOf(e);
   const dir = film && path.posix.dirname(film.path);
   return dir === `${e.project}/outputs/${versionDirName(e.version, e.quality)}` ? dir : undefined;
+}
+
+/**
+ * Approve version `version` of `cat` (a change for updateCatalogue, or for checkedChange under the caller's record
+ * lock): review → approved with the approval recorded on it, and the version approved before it superseded. A version
+ * approved already keeps its approval (`already`). Any other status is refused (IllegalVersionTransitionError). The
+ * film checks (final quality, QC, the bytes on disk) are the command's: `fae approve <id> film`.
+ */
+export function approveVersion(cat: CatalogueFile, version: number, approval: NonNullable<CatalogueEntry['approval']>): { entry: CatalogueEntry; superseded: number[]; already: boolean } {
+  const e = versionOf(cat, version);
+  if (!e) throw new Error(`${cat.project} has no version ${version}`);
+  if (e.status === 'approved') return { entry: e, superseded: [], already: true };
+  if (!VERSION_TRANSITIONS[e.status].includes('approved'))
+    throw new IllegalVersionTransitionError(e.version, e.status, 'approved', `v${e.version} is ${e.status}: only a version in review can be approved`);
+  const superseded: number[] = [];
+  for (const o of cat.entries) {
+    if (o === e || o.status !== 'approved') continue;
+    transitionVersion(o, 'superseded', `superseded by the approval of v${e.version}`, { at: approval.at, by: approval.by });
+    superseded.push(o.version);
+  }
+  transitionVersion(e, 'approved', approval.note ? `approved: ${approval.note}` : 'approved', { at: approval.at, by: approval.by });
+  e.approval = { by: approval.by, at: approval.at, hash: approval.hash, ...(approval.note ? { note: approval.note } : {}) };
+  return { entry: e, superseded, already: false };
 }
 
 const readdir = (dir: string): string[] => {
@@ -595,6 +612,10 @@ export interface RegisterInput {
 export interface RegisterDeps {
   /** hard-link the film (default fs.linkSync); EXDEV, EPERM, ENOTSUP, EOPNOTSUPP or EMLINK fall back to a verified copy */
   link?: (src: string, dst: string) => void;
+  /** make the preview (default derivePreview of derive.ts) */
+  derivePreview?: (film: string, out: string, facts: FilmFacts) => Promise<DerivedFile>;
+  /** make the poster (default derivePoster of derive.ts) */
+  derivePoster?: (film: string, out: string, facts: FilmFacts, at?: number) => Promise<DerivedFile>;
 }
 
 export interface RegisteredVersion {
@@ -654,7 +675,8 @@ function mediaFields(v: VideoValidation, color: DeliveryColor | undefined): Part
       const frames = v.facts.decode?.videoFrames ?? Number(s.nb_frames);
       if (Number.isFinite(frames)) out.frameCount = frames;
     }
-    if (s.color_space) out.colour = { space: s.color_space, primaries: s.color_primaries ?? 'unknown', transfer: s.color_transfer ?? 'unknown', range: s.color_range ?? 'unknown', pipeline: color ?? 'legacy' };
+    if (s.color_space)
+      out.colour = { space: s.color_space, primaries: s.color_primaries ?? 'unknown', transfer: s.color_transfer ?? 'unknown', range: s.color_range ?? 'unknown', pipeline: color ?? 'legacy' };
   }
   out.audio = v.facts.audio.length > 0;
   out.validation = { ok: v.ok, at: v.at, version: v.version, failed: [...v.failed] };
@@ -695,8 +717,7 @@ export async function registerVersion(input: RegisterInput, deps: RegisterDeps =
       fs.renameSync(tmp, target);
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
-      if (code === 'EEXIST' || code === 'ENOTEMPTY')
-        throw new VersionExistsError(target, `${storedPath(target)} exists already: a version directory is never overwritten (v${reserved} stays a gap)`);
+      if (code === 'EEXIST' || code === 'ENOTEMPTY') throw new VersionExistsError(target, `${storedPath(target)} exists already: a version directory is never overwritten (v${reserved} stays a gap)`);
       throw e;
     }
   } catch (e) {
@@ -787,7 +808,9 @@ async function placeFilm(src: string, dst: string, sha256: string, link: (src: s
 async function buildVersion(input: RegisterInput, version: number, tmp: string, target: string, deps: RegisterDeps) {
   const { fileSha256 } = await records();
   const { validateVideo } = await media();
-  const { derivePreview, derivePoster } = await derivation();
+  const derive = deps.derivePreview && deps.derivePoster ? undefined : await derivation();
+  const derivePreview = deps.derivePreview ?? derive!.derivePreview;
+  const derivePoster = deps.derivePoster ?? derive!.derivePoster;
   const names = versionFileNames(input.project, version, input.quality);
   const facts = input.film.facts;
   const color = facts.color;
@@ -813,7 +836,12 @@ async function buildVersion(input: RegisterInput, version: number, tmp: string, 
   if (filmCheck.checks.find((c) => c.id === 'integrity')?.status !== 'pass')
     throw new Error(`the film in the version directory is not the validated film: ${filmCheck.checks.find((c) => c.id === 'integrity')?.detail}`);
   kinds.set(names.film, 'final');
-  fields.set(names.film, { ...mediaFields(filmCheck, color), validation: { ...input.film.validation, failed: [...input.film.validation.failed] }, metadataEmbedded: input.encoder.metadataTags, linked });
+  fields.set(names.film, {
+    ...mediaFields(filmCheck, color),
+    validation: { ...input.film.validation, failed: [...input.film.validation.failed] },
+    metadataEmbedded: input.encoder.metadataTags,
+    linked,
+  });
   copy(input.captions, names.captions, 'captions');
 
   // derived: the preview and the poster, each validated; one that fails is reported and left out
@@ -909,7 +937,12 @@ export async function pruneVersionBytes(id: string, o: { keep?: number } = {}): 
   for (const q of QUALITIES) {
     if (q === 'final') continue;
     const held = cat.entries.filter((e) => e.quality === q && versionDirOf(e) && e.outputs.some((x) => x.present)).sort((a, b) => b.version - a.version);
-    victims.push(...held.slice(keep).filter((e) => !pinned(e)).map((e) => e.version));
+    victims.push(
+      ...held
+        .slice(keep)
+        .filter((e) => !pinned(e))
+        .map((e) => e.version),
+    );
   }
   if (!victims.length) return [];
   const confirmed = await updateCatalogue(id, (c) => {
@@ -1042,12 +1075,16 @@ export async function verifyVersion(id: string, version?: number, o: { decode?: 
       else if (!st.isFile()) v.outputs.push({ kind: out.kind, path: out.path, status: 'invalid', detail: 'not a regular file' });
       else {
         const sha = fileSha256(file);
-        if (sha !== out.sha256 || st.size !== out.bytes)
+        if ((sha !== out.sha256 || st.size !== out.bytes) && e.backfilled)
+          // a backfilled entry names the working copy, which a later run replaces (rename-replace): its film is gone
+          v.outputs.push({ kind: out.kind, path: out.path, status: 'missing', detail: 'the working copy is another film now (a later run replaced it)' });
+        else if (sha !== out.sha256 || st.size !== out.bytes)
           v.outputs.push({ kind: out.kind, path: out.path, status: 'changed', detail: `now sha256 ${sha.slice(0, 12)} ${st.size} B, recorded ${out.sha256.slice(0, 12)} ${out.bytes} B` });
-        else if (!e.backfilled && (st.mode & 0o222) !== 0) v.outputs.push({ kind: out.kind, path: out.path, status: 'writable', detail: `mode ${(st.mode & 0o777).toString(8)}: a version file must be read-only` });
+        else if (!e.backfilled && (st.mode & 0o222) !== 0)
+          v.outputs.push({ kind: out.kind, path: out.path, status: 'writable', detail: `mode ${(st.mode & 0o777).toString(8)}: a version file must be read-only` });
         else v.outputs.push({ kind: out.kind, path: out.path, status: 'ok' });
         present = sha === out.sha256 && st.size === out.bytes;
-        const preset = presetOf(e, out);
+        const preset = present ? presetOf(e, out) : undefined;
         if (preset) {
           const check = await validateVideo(
             file,
@@ -1147,7 +1184,17 @@ export async function verifyFile(file: string, o: { manifest?: string; sha256?: 
   const sha256 = validation.facts.sha256 ?? fileSha256(file);
   const bytes = fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
   const sha256Match = expected ? sha256 === expected && (!listed || bytes === listed.bytes) : undefined;
-  return { file: name, preset, sha256, bytes, expected: expected ? { sha256: expected, bytes: listed?.bytes } : undefined, sha256Match, ok: validation.ok && sha256Match !== false, validation, problems: validationProblems(validation) };
+  return {
+    file: name,
+    preset,
+    sha256,
+    bytes,
+    expected: expected ? { sha256: expected, bytes: listed?.bytes } : undefined,
+    sha256Match,
+    ok: validation.ok && sha256Match !== false,
+    validation,
+    problems: validationProblems(validation),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------- backfill
@@ -1165,17 +1212,23 @@ export async function backfill(id: string, o: { dryRun?: boolean; by?: string } 
   const spec = loadSpec(id);
   const rec = loadRecord(id);
   const at = new Date().toISOString();
-  // hashed once, before the record lock is taken (a film is large; the lock is held for milliseconds)
   const hashes = new Map<string, string | undefined>();
   const shaOf = (f: string) => {
     if (!hashes.has(f)) hashes.set(f, fs.existsSync(f) ? fileSha256(f) : undefined);
     return hashes.get(f);
   };
-  const plan = (cat: CatalogueFile): { entries: CatalogueEntry[]; skipped: string[] } => {
+  /** where a run's film may be: its own draft copy (draft-history.ts), then the working copy it recorded */
+  const placesOf = (output: NonNullable<ProductionRecord['history'][number]['output']>) => {
+    const recorded = resolveRecordedPath(output.file);
+    return { recorded, candidates: [output.archived ? path.join(resolveRecordedPath(output.archived), 'film.mp4') : undefined, recorded].filter((f): f is string => !!f && insideOutput(f)) };
+  };
+  // hashed once, before the record lock is taken (a film is large; the lock is held for milliseconds)
+  for (const h of rec.history) if (h.output) placesOf(h.output).candidates.forEach(shaOf);
+  const apply = (cat: CatalogueFile, record: ProductionRecord): { entries: CatalogueEntry[]; skipped: string[] } => {
     const entries: CatalogueEntry[] = [];
     const skipped: string[] = [];
     let next = Math.max(cat.nextVersion, ...cat.entries.map((e) => e.version + 1), highestVersionDir(outDir(id).outputs) + 1);
-    for (const h of rec.history) {
+    for (const h of record.history) {
       if (!h.output) continue;
       if (cat.entries.some((e) => e.runId === h.runId)) {
         skipped.push(`${h.runId}: registered already`);
@@ -1185,9 +1238,8 @@ export async function backfill(id: string, o: { dryRun?: boolean; by?: string } 
         skipped.push(`${h.runId}: no QC verdict recorded`);
         continue;
       }
-      const recorded = resolveRecordedPath(h.output.file);
-      const archived = h.output.archived ? path.join(resolveRecordedPath(h.output.archived), 'film.mp4') : undefined;
-      const found = [archived, recorded].find((f) => f && insideOutput(f) && shaOf(f) === h.output!.sha256);
+      const { recorded, candidates } = placesOf(h.output);
+      const found = candidates.find((f) => shaOf(f) === h.output!.sha256);
       const where = found ?? (insideOutput(recorded) ? recorded : path.join(outDir(id).final, path.basename(recorded)));
       const version = next++;
       const e: CatalogueEntry = {
@@ -1242,30 +1294,29 @@ export async function backfill(id: string, o: { dryRun?: boolean; by?: string } 
         retention: { frames: 'deleted' },
       };
       transitionVersion(e, h.qc === 'fail' ? 'qc-failed' : 'review', `backfilled from production.json (run ${h.status}, QC ${h.qc})`, { at, by: o.by });
-      entries.push(e);
-    }
-    return { entries, skipped };
-  };
-  const preview = plan(readCatalogue(id) ?? emptyCatalogue(id));
-  if (o.dryRun) return preview;
-  return updateCatalogue(id, (cat, record) => {
-    const r = plan(cat);
-    for (const e of r.entries) {
       cat.entries.push(e);
+      entries.push(e);
       // a newer version of the quality supersedes the older ones in review and qc-failed (as at registration)
       for (const older of cat.entries)
         if (older !== e && older.quality === e.quality && older.version < e.version && (older.status === 'qc-failed' || (older.status === 'review' && e.status === 'review')))
           transitionVersion(older, 'superseded', `superseded by v${e.version} (backfill)`, { at, by: o.by });
-      // the approved film of the record
-      const film = record.approvals.film;
-      if (film && film.hash === e.outputs[0].sha256 && e.status === 'review' && !cat.entries.some((x) => x.status === 'approved')) {
-        transitionVersion(e, 'approved', `approved ${film.at} (backfilled from production.json)`, { at, by: film.by });
-        e.approval = { by: film.by, at: film.at, hash: film.hash, ...(film.note ? { note: film.note } : {}) };
-      }
+    }
+    // the approved film of the record: the newest backfilled version of it that is still in review
+    const film = record.approvals.film;
+    const approved = film && !cat.entries.some((x) => x.status === 'approved') ? [...entries].reverse().find((e) => e.status === 'review' && e.outputs[0].sha256 === film.hash) : undefined;
+    if (film && approved) {
+      transitionVersion(approved, 'approved', `approved ${film.at} (backfilled from production.json)`, { at, by: film.by });
+      approved.approval = { by: film.by, at: film.at, hash: film.hash, ...(film.note ? { note: film.note } : {}) };
     }
     cat.nextVersion = Math.max(cat.nextVersion, ...cat.entries.map((e) => e.version + 1));
-    return structuredClone(r);
-  });
+    return structuredClone({ entries, skipped });
+  };
+  if (o.dryRun) {
+    // the same change, made to a copy and checked as a write would be: nothing is written
+    const copy = structuredClone(readCatalogue(id) ?? emptyCatalogue(id));
+    return checkedChange(copy, () => apply(copy, rec));
+  }
+  return updateCatalogue(id, apply);
 }
 
 function insideOutput(file: string): boolean {
