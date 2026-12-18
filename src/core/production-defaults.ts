@@ -1,6 +1,7 @@
 /**
- * Defaults for NEW productions (Stage 2 Part II decision D1; docs/engine-evaluation/PART4_DECISIONS.md A–F, and G: the
- * bloom input clamp of decision D3, docs/engine-evaluation/STAGE1_DECISIONS.md).
+ * Defaults for NEW productions (Stage 2 Part II decision D1; docs/engine-evaluation/PART4_DECISIONS.md A–F, G: the
+ * bloom input clamp of decision D3, docs/engine-evaluation/STAGE1_DECISIONS.md, and H: the film's embedded `fae_*`
+ * metadata, docs/production/adr/ADR-042-quality-downgrades-metadata.md).
  *
  * The owner accepted the Part 4 recommendations as defaults for new productions. Each option is applied on its
  * own, has its own version and can be left out (`fae new … --defaults=A,F` or `--defaults=none`). They are applied
@@ -16,16 +17,18 @@ import { PROTECTED_PRODUCTIONS } from './delivery.js';
 import { OCCLUSION_TABLES } from './look/occlusion.js';
 import { resolveLook } from './look/index.js';
 
-export const DEFAULTS_PROFILE = 'new-production@1.1.0';
+export const DEFAULTS_PROFILE = 'new-production@1.2.0';
 
-export const DEFAULT_OPTION_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'] as const;
+export const DEFAULT_OPTION_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const;
 export type DefaultOptionId = (typeof DEFAULT_OPTION_IDS)[number];
 
 /** Every published profile and its options: a spec written under an older profile stays valid. */
 export const KNOWN_PROFILES: Record<string, readonly DefaultOptionId[]> = {
   'new-production@1.0.0': ['A', 'B', 'C', 'D', 'E', 'F'],
   // 1.1.0: G, the bloom input clamp (Stage 1 decision D3, accepted by the owner for new productions)
-  'new-production@1.1.0': DEFAULT_OPTION_IDS,
+  'new-production@1.1.0': ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
+  // 1.2.0: H, the film's embedded metadata tags (Part VI quality modes and metadata, ADR-042)
+  'new-production@1.2.0': DEFAULT_OPTION_IDS,
 };
 
 export interface DefaultChange {
@@ -158,6 +161,19 @@ export const DEFAULT_OPTIONS: Record<DefaultOptionId, DefaultOption> = {
       if (spec.look?.bloomClamp !== undefined) return { changes: [], skipped: `the spec already sets look.bloomClamp "${spec.look.bloomClamp}"` };
       spec.look = { ...spec.look, bloomClamp: 'glint-clamp@1.0.0' };
       return { changes: [{ field: 'look.bloomClamp', value: 'glint-clamp@1.0.0' }] };
+    },
+  },
+  H: {
+    id: 'H',
+    version: '1.0.0',
+    title: 'Embedded film metadata',
+    effect:
+      'delivery.metadata = "fae-tags@1.0.0" (the film carries fae_* MP4 tags: project, run, quality, profile, spec and render-configuration hashes, engine, downgrades, audio, colour pipeline)',
+    source: 'ADR-042 (docs/production/adr/ADR-042-quality-downgrades-metadata.md)',
+    apply(spec) {
+      if (spec.delivery?.metadata !== undefined) return { changes: [], skipped: `the spec already sets delivery.metadata "${spec.delivery.metadata}"` };
+      spec.delivery = { ...spec.delivery, metadata: 'fae-tags@1.0.0' };
+      return { changes: [{ field: 'delivery.metadata', value: 'fae-tags@1.0.0' }] };
     },
   },
 };

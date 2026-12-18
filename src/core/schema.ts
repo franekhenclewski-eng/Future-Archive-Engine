@@ -15,6 +15,14 @@ import { DELIVERY_COLORS } from './delivery.js';
 
 export const SCHEMA_VERSION = 1;
 
+/** The opt-in metadata of a film (spec `delivery.metadata`): the `fae_*` MP4 tags, versioned. */
+export const DELIVERY_METADATA = ['fae-tags@1.0.0'] as const;
+export type DeliveryMetadata = (typeof DELIVERY_METADATA)[number];
+
+/** Files a spec may ask for beside the film (`delivery.outputs`): encode presets (src/lib/media/encoding.ts). */
+export const DELIVERY_OUTPUTS = ['master-prores@1.0.0', 'hevc@1.0.0'] as const;
+export type DeliveryOutput = (typeof DELIVERY_OUTPUTS)[number];
+
 export const Vec3 = z.tuple([z.number(), z.number(), z.number()]);
 export type Vec3 = z.infer<typeof Vec3>;
 
@@ -448,12 +456,25 @@ export const ProductionSpec = z.object({
     .optional(),
   /**
    * Delivery file options. Optional and without a default: a spec without it delivers exactly as before.
-   *   color  delivery colour pipeline (src/lib/media/encoding.ts DELIVERY_COLORS): 'legacy' (BT.601 pixels under a
-   *          BT.709 tag, every film before Part 3) or 'bt709@1.0.0' (pixels converted to the BT.709 matrix,
-   *          src/core/delivery.ts). The validator refuses a colour pipeline in the protected productions.
+   *   color     delivery colour pipeline (src/lib/media/encoding.ts DELIVERY_COLORS): 'legacy' (BT.601 pixels under a
+   *             BT.709 tag, every film before Part 3) or 'bt709@1.0.0' (pixels converted to the BT.709 matrix,
+   *             src/core/delivery.ts). The validator refuses a colour pipeline in the protected productions.
+   *   metadata  'fae-tags@1.0.0': the film carries `fae_*` MP4 tags (project, run, quality, spec and render
+   *             configuration hashes, downgrades, …; docs/production/adr/ADR-042-quality-downgrades-metadata.md).
+   *             They change the film's bytes, so they are opt-in and refused in the protected productions; every
+   *             other film carries the same facts in its version's manifest only.
+   *   outputs   further files composed with the film: 'master-prores@1.0.0' (an editing master, ProRes 422 HQ in MOV);
+   *             'hevc@1.0.0' is refused by the validator until owner decision P6-O1. Refused in the protected
+   *             productions.
+   *   poster    `at`: the poster's frame time in seconds (default: 40 % of the film).
    */
   delivery: z
-    .object({ color: z.enum(DELIVERY_COLORS).optional() })
+    .object({
+      color: z.enum(DELIVERY_COLORS).optional(),
+      metadata: z.enum(DELIVERY_METADATA).optional(),
+      outputs: z.array(z.enum(DELIVERY_OUTPUTS)).optional(),
+      poster: z.object({ at: z.number().min(0) }).strict().optional(),
+    })
     .strict()
     .optional(),
   /** Look components for every shot (see LookSelection). Opt-in; ARCHIVE productions may only use stable components. */
