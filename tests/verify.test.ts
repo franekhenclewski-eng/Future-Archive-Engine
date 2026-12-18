@@ -473,6 +473,28 @@ describe('npm run verify: the vitest report', () => {
     expect(testStepStatus(0, green).status).toBe('pass');
   });
 
+  // the same rule for the re-run: one with no exit code came out as "failed again" when the caller gave no `unfinished`
+  it('a re-run ended by a signal (no exit code) is blocked although no unfinished reason was given, never "failed again"', () => {
+    const slow = vitestAudit(report([{ file: 'tests/shot-qc.test.ts', status: 'failed', tests: [['dark', 'failed', TIMEOUT]] }]), root);
+    const clean = vitestAudit(report([{ file: 'tests/shot-qc.test.ts', status: 'passed', tests: [['dark', 'passed']] }]), root);
+    for (const rerun of [
+      { exitCode: null, audit: clean },
+      { exitCode: null, audit: null },
+      { exitCode: null, audit: slow, unfinished: null },
+    ]) {
+      const s = testStepStatus(1, slow, rerun);
+      expect(s).toEqual({
+        status: 'blocked',
+        reason:
+          'timed out, and the re-run alone gave no result (the re-run was ended by a signal before it finished): tests/shot-qc.test.ts › suite › dark (timeout); 1 files, 0 passed, 1 failed, 0 skipped',
+      });
+      expect(localVerdict([{ id: 'F6', scope: 'local', required: true, ...s }], []).verdict).toBe('incomplete');
+    }
+    // a re-run with an exit code of its own is judged as before
+    expect(testStepStatus(1, slow, { exitCode: 0, audit: clean }).status).toBe('blocked');
+    expect(testStepStatus(1, slow, { exitCode: 1, audit: slow }).status).toBe('fail');
+  });
+
   it('any other failure is a fail; so is a missing report or an error outside any test', () => {
     const mixed = vitestAudit(
       report([
