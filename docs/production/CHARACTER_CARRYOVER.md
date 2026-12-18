@@ -13,8 +13,9 @@ history, only what was measured again.
 
 - **Code.** Every run below is on the X10 branch, which is `part6-xbase` at `204d120` plus tests, this register, one CLI
   (`src/cli/character-sequence.ts`) and one Blender probe under `tests/blender/` (the logs name `24e535a`; the probe's
-  second run carried its own fix, committed after it). No engine code, default, threshold or pinned digest changed,
-  so the numbers hold at the X10 head. Run on 2026-12-18.
+  second run carried its own fix, committed after it; row 13's table is the third run, at `b7362b8`, with probe 1.1.0
+  from the review of X10). No engine code, default, threshold or pinned digest changed, so the numbers hold at the X10
+  head. Run on 2026-12-18.
 - **Machine.** One shared container, 4 vCPU, other agents running. Every run longer than about a minute went through
   the shared heavy-lane lock (one heavy job at a time on the machine); the load average at start and end is given with
   every timing. Times are indicative only.
@@ -64,7 +65,7 @@ production (the stages under `src/pipeline/stages/` and the two renderers) can r
 | 10 | shared objects in `items[].covers` | no | `FIXED_LATER` (`158c598`) | none (`PRODUCTION_RENDERERS_DRAW_APPEARANCE`) | none |
 | 11 | torso-collider groom | yes, exactly; pinned in `44312b6` | intended effect, not a defect | none | character detail |
 | 12 | container boundary | understood; three mutations caught by 4 / 1 / 2 tests | no defect | none | character detail |
-| 13 | what a Cycles shot draws of its characters, frame by frame (new) | measured on the testbed's S02 and S03: every frame the same in order, in random order and after a rebuild; `Belt` changes its vertex count (864 ↔ 872, frames 21–25); the operator leans 23–27 cm in one frame; S02 sole and knee-guard steps and the S03 pouch over the rule | S02 FAIL, S03 operator FAIL, security PASS; `Belt` and the lean `STILL_OPEN` (new), sole and knee guard `NEEDS_REPRODUCTION` | only with the Cycles backend on (`config/render.json` `backends.cycles.enabled`, off; `FAE_CYCLES=1`) | none (the backend flag) |
+| 13 | what a Cycles shot draws of its characters, frame by frame (new) | measured on the testbed's S02 and S03 (probe 1.1.0: what a render draws, at the render's subdivision levels): every frame the same in order, in random order and after a rebuild; `Belt` changes its vertex count (864 ↔ 872, frames 21–25); the operator leans 23–27 cm in one frame and his hand jumps 12 cm in one frame; S02 sole and knee-guard steps and the S03 pouch over the rule | S02 FAIL, S03 operator FAIL, security PASS; `Belt`, the lean and the hand jump `STILL_OPEN` (new), sole and knee guard `NEEDS_REPRODUCTION` | only with the Cycles backend on (`config/render.json` `backends.cycles.enabled`, off; `FAE_CYCLES=1`) | none (the backend flag) |
 
 
 ## 1. H1: temporal deformation instability of the default corrective stack
@@ -306,7 +307,10 @@ C10 was measured or changed here.
   measured against the hood surface without the hood worn, has 1–3 points outside that surface's lowest row, up to
   176.4 mm: hair on the shoulders before the hood goes up, not a contained point.) On the fixture the committed test
   pins the same picture: the five grooms against the head (538–3566 points in the band, afro 0) and the torso (long
-  hair 25), and a 50-frame head turn (40 037 point-frames), none inside. 96 s, load 6.36 → 5.47.
+  hair 25), and a 50-frame head turn (40 037 point-frames), none inside. 96 s, load 6.36 → 5.47. The torso surface's
+  own jump (225.5 mm) is reached only by a groom: the hair dynamics does not collide with the torso
+  (`src/engines/character-detail/hair/dynamics.ts` has no torso solid), so its exposure is the fixture's groom measure
+  above (pinned), not measured on an e2e torso export.
 - **Rule applied.** Points of the e2e sequences do lie within one grid cell of `elMin`, so by the pre-registered rule
   the item is recorded **open**, with the count (1 568 249 point-frames in the band) and the largest displacement
   (0 mm: none of them is inside the lowest row, so the jump moves none of them). The jump is pinned by the new test.
@@ -437,27 +441,40 @@ C10 was measured or changed here.
 - **Tool.** `src/cli/character-sequence.ts` (new) writes the shot's scene contract as a Cycles render would (the
   Three.js runtime samples every frame), then runs `tests/blender/character_sequence_probe.py` in the production
   Blender (5.0.1). The probe builds the contract's characters as `render_contract.py` does, without the set and without
-  rendering, and for every character object hashes the evaluated vertex positions at every frame: (a) in order, (b) in
-  a seeded random order (seed 1), (c) in order after deleting and rebuilding the scene. It also records per frame the
-  largest vertex step, the largest step of any bone head or tail, the root step and the rigid helmet parts' step. The
-  verdict is the pre-registered rule; a changing evaluated vertex count fails it, naming the frame, the object, both
-  counts and the object's modifiers (added after the first run, below).
+  rendering, and for every object a character draws in a render hashes the evaluated vertex positions at every frame:
+  (a) in order, (b) in a seeded random order (seed 1), (c) in order after deleting and rebuilding the scene. It also
+  records per frame the largest vertex step, the largest step of any bone head or tail, the root step and the rigid
+  helmet parts' step. The verdict is the pre-registered rule; a changing evaluated vertex count fails it, naming the
+  frame, the object, both counts and the object's modifiers (added after the first run, below). What is measured
+  (probe 1.1.0, from the review of X10): the render-visible meshes, curves and text below the rig and the meshes its
+  armature deforms, evaluated with the render's settings (the probe reads Blender's viewport evaluation and first
+  copies the render settings onto it: the Subdivision Surfaces of the suit and gloves go from level 0 to 1 and of the
+  boots from 1 to 2, as a render subdivides them). Probe 1.0.0, which the first two runs used, measured every mesh
+  below the rig at the viewport levels: it included the MakeHuman body, which the costume hides from the render, and
+  left out the curve and text parts (helmet ridge and light strip, hoses, the chest marking).
 - **Command and time.** On a scratch copy of the testbed:
   `FAE_PROJECTS_DIR=<scratch>/projects npx tsx src/cli/character-sequence.ts testbed-hybrid-control S02 S03 --out output/_scratch/part6-char/sequence`
   (draft quality). The first run (126 s, load 4.09 → 7.79) stopped in the probe on S02 with `ValueError: operands
   could not be broadcast together with shapes (872,3) (864,3)`: the probe assumed every object keeps its vertex count.
   With the probe recording such a change, the second run took 313 s (load 1.86 → 4.09): S02 contract 5.7 s, probe
   81.2 s (build 39.4, in order 1.4, random order 1.3, rebuild 37.5, after the reset 1.1); S03 contract 5.7 s, probe
-  219.0 s (124.2, 3.7, 2.6, 85.0, 2.7).
+  219.0 s (124.2, 3.7, 2.6, 85.0, 2.7). The table is the third run, probe 1.1.0, with a new scratch output (every
+  character built fresh first, then from the scene-build cache after the reset): 528 s (load 3.43 → 4.23); S02
+  contract 6.9 s, probe 170.5 s (build 83.7, in order 17.6, random order 17.0, rebuild 34.8, after the reset 16.8);
+  S03 contract 6.1 s, probe 342.2 s (133.2, 41.9, 38.8, 86.0, 41.8). Against probe 1.0.0 every verdict, violation,
+  vertex count change, factor and bone, root and helmet step is the same; the largest vertex steps differ by at most
+  0.19 mm (the render-level vertices are averages of the viewport ones and move a little less).
 
   | shot, cast | frames | objects (vertices) | (a) = (b) = (c) | helmet factor | largest factor | largest vertex step (bone, root), mm | steps over the rule | vertex count changes | verdict |
   | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-  | S02 researcher (walks, tablet) | 75 | 48 (110 885) | every frame | 1.133 | 1.220 | 173.0 at frame 74 (166.7, 36.0) | 4: frames 1 and 2 `SoleL` vertex 11 (17.075 against 13.995 mm, 1.220; 15.870 against 13.618 mm, 1.165), frame 24 `KneeGuardL` vertex 1149 (48.199 against 42.515 mm, 1.134), frame 64 vertex 1044 (55.458 against 48.194 mm, 1.151) | `Belt` 864 → 872 at frame 21, 872 → 864 at frame 25 (modifiers Armature, Solidify, Bevel) | **FAIL** |
-  | S03 operator (press) | 90 | 43 (112 746) | every frame | 1.439 | 5.901 | 268.8 at frame 13 (230.6, 0) | 1: frame 12 `Pouch-1` vertex 53, 6.796 against 1.152 mm | none | **FAIL** |
-  | S03 security (look, point) | 90 | 45 (116 391) | every frame | 1.594 | 1.594 | 242.9 at frame 40 (240.6, 0) | 0 | none | PASS |
+  | S02 researcher (walks, tablet) | 75 | 51 (321 558) | every frame | 1.133 | 1.220 | 173.0 at frame 74 (166.7, 36.0) | 4: frames 1 and 2 `SoleL` vertex 11 (17.075 against 13.995 mm, 1.220; 15.870 against 13.618 mm, 1.165), frame 24 `KneeGuardL` vertex 1149 (48.199 against 42.515 mm, 1.134), frame 64 vertex 1044 (55.458 against 48.194 mm, 1.151) | `Belt` 864 → 872 at frame 21, 872 → 864 at frame 25 (modifiers Armature, Solidify, Bevel) | **FAIL** |
+  | S03 operator (press) | 90 | 45 (321 912) | every frame | 1.439 | 5.901 | 268.8 at frame 13 (230.6, 0) | 1: frame 12 `Pouch-1` vertex 53, 6.796 against 1.152 mm | none | **FAIL** |
+  | S03 security (look, point) | 90 | 47 (326 278) | every frame | 1.594 | 1.594 | 242.8 at frame 40 (240.6, 0) | 0 | none | PASS |
 
 - **Determinism: PASS.** For all three characters every frame is the same bit for bit in order, in random order and
-  after a rebuild (S02 from the costume build cache both times, S03 built once and then from the cache).
+  after a rebuild, in all three runs; in the third, each character was built fresh first and taken from the
+  scene-build cache after the reset (in the second, S02 came from the cache both times, S03 was built once and then
+  taken from the cache).
 - **`Belt` changes its vertex count (new).** The belt is built by `band()` in `src/engines/cycles/blender/costume.py`:
   Solidify (8 mm), then Bevel (3 mm, 2 segments) whose limit method is left at Blender's default, ANGLE at 30°
   (checked in Blender 5.0.1), with the Armature modifier moved first. An angle-limited bevel bevels only the edges
@@ -477,20 +494,31 @@ C10 was measured or changed here.
   `NEEDS_REPRODUCTION`.
 - **The operator leans 23–27 cm in one frame (S03, new).** The press starts at 0.4 s. From frame 12 to 13 the largest
   bone step jumps from 1.2 to 230.6 mm and the helmet moves 268.8 mm, with the root still. Eight more single-frame
-  steps of 26–27 mm stand among steps of 1–3 mm (frames 25, 26, 28, 32, 33, 34, 79 and 86). The probe's rule does not
+  steps of 26–27 mm (the helmet 30–32 mm) come between frames whose steps are 1–4 mm, or 12–17 mm at frames 27 and 31
+  (frames 25, 26, 28, 32, 33, 34, 79 and 86). The probe's rule does not
   catch this (the vertices follow their bones; the jump is in the pose). Probable cause, from the code and not
   confirmed by a run: `lean_to_reach` (`src/engines/cycles/blender/acting.py`, called at `render_contract.py:380`)
   bends the torso in whole 2° steps until the shoulder is in reach, at full strength from the first frame the arm
   action has any weight, while the reach lean just before it is scaled by that weight; the single 26–27 mm steps are
   of the size of one 2° step at the head. What would settle it: log the extra lean per frame and probe again. Class
   `STILL_OPEN` (new; the jump is measured, the cause is not confirmed).
+- **The operator's right hand jumps 12 cm in one frame (S03, new, from the review of X10).** The arm swings to the key
+  over frames 14–21 (bone steps 35–70 mm a frame, then 43 mm at frame 21), the largest bone step is 119.2 mm at frame
+  22 (glove vertices 122.0 mm, the helmet 11.6 mm: the hand, not the lean) and 1.4 mm at frame 23: the hand arrives
+  in one jump and stops. Probable cause, from the code and not confirmed by a run: `act` in `render_contract.py` puts
+  the fingertip on the key with `acting.contact` only when the arm action's weight is above 0.99 (line 394), and the
+  weight, `acting.window` with a 0.35 s smoothstep from the press start at 0.4 s, is 0.945 at frame 21 and 0.993 at
+  frame 22, the first frame above 0.99; frame 22 is that frame. The probe's rule does not catch it (the vertices follow
+  their bones). What would settle it: log the wrist target's correction per frame and probe again. Class `STILL_OPEN`
+  (new; the jump is measured, the cause is not confirmed).
 - **`Pouch-1` (S03 operator).** The belt pouch is not carried by bones: `secondary.swing` keys its hinge from its
   measured acceleration, a central difference that reads the next frame (`P[i + 1]`), so the pouch starts to swing
   (6.796 mm) on frame 12, one frame before the body's jump at frame 13. A FAIL by the rule; it follows from the jump
   above and goes with its fix.
 - **Gate.** None exists for this path: the Cycles backend flag is the only switch. Before Cycles draws characters in
-  a production: the belt's vertex count constant, the lean keyed with the arm's weight, and this probe passing on the
-  shots of that production (with a rule for parts that are not carried by bones, such as the pouch).
+  a production: the belt's vertex count constant, the lean and the fingertip contact keyed with the arm's weight, and
+  this probe passing on the shots of that production (with a rule for parts that are not carried by bones, such as the
+  pouch, and one for steps in the pose itself, which the step rule does not see).
 
 ## Inputs regenerated at head
 
