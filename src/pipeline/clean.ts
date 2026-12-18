@@ -15,23 +15,26 @@
  *   4. a stale frame set (a recorded input differs from the project now, or the spec no longer has the shot) is always
  *      removable, and so are frame files no manifest records;
  *   5. every category says what it frees, in bytes, and a dry run removes nothing.
- * An orphan version directory (no catalogue entry) is removed only after confirmation (`yes`): it is never adopted.
+ * An orphan version directory (no catalogue entry) is removed only after confirmation (`yes`): it is never adopted. A
+ * production without a catalogue has no orphans (a pinned version cannot be told from one): its directories stay.
+ * Outbox staging goes once the latest send of its version to its target is confirmed as retrieved.
  *
  * Every function that removes something must run under the project's run lock (output/<id>/.run.lock): a run holds it
  * for its whole length, and `cleanProject` takes it at once (failing, naming the holder, while a run is in progress).
  * Holding it proves that no run of the project is alive, so the temporary files only runs write (named by their run, or
  * with no owner at all) belong to ended runs. Temporary files any process may write (`.<name>.<pid>-….fae-tmp`) are
- * removed only once their pid is gone (or, for a writer of another boot, after ten minutes).
+ * removed only once their pid is gone (a record writer's name also carries its boot: of another boot, after ten
+ * minutes).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { TEMP_SUFFIX } from '../core/atomic-write.js';
-import { outDir } from '../core/paths.js';
+import { outDir, projectDir } from '../core/paths.js';
 import type { ProductionSpec } from '../core/schema.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { FRAME_MANIFEST, releaseFrames } from '../lib/media/frames.js';
 import { verifyShotFile } from './cache.js';
-import { findOrphans, pinned, pruneVersionBytes, readCatalogue, resolveStoredPath, versionDirOf, versionOf, versionTag, type CatalogueFile } from './catalogue.js';
+import { catalogueFile, findOrphans, pinned, pruneVersionBytes, readCatalogue, resolveStoredPath, versionDirOf, versionOf, versionTag, type CatalogueDelivery, type CatalogueFile } from './catalogue.js';
 import { DIR_LOCK_FILE, bootId, bootsDiffer, withDirLock } from './dir-lock.js';
 import { DRAFT_HISTORY_KEEP } from './draft-history.js';
 import { loadSpec } from './production.js';
@@ -308,6 +311,13 @@ async function judgeFrames(
 
 const VERSION_QUALITIES = ['draft', 'preview', 'high', 'final'] as const;
 
+/** A send's retrieval states that confirm it arrived: its outbox staging has done its work. */
+const CONFIRMED: ReadonlySet<string> = new Set(['automated', 'user-confirmed']);
+
+/** The send recorded last (by its creation time; ties in record order). */
+const latestSend = (sends: CatalogueDelivery[]): CatalogueDelivery | undefined =>
+  sends.reduce<CatalogueDelivery | undefined>((last, d) => (!last || Date.parse(d.createdAt) >= Date.parse(last.createdAt) ? d : last), undefined);
+
 /**
  * What `fae clean` would remove and keep, category by category (nothing is changed). Call it under the run lock (the
  * plan is applied by applyClean in the same lock).
@@ -390,6 +400,21 @@ export async function planClean(id: string, o: CleanOptions): Promise<CleanPlan>
       const p = path.join(dirs.outputs, orphan.name);
       // a temporary registration directory is a temp file (category temp): it is swept without confirmation
       if (VERSION_TEMP.test(orphan.name)) continue;
+      // without a catalogue every version directory looks like an orphan, the pinned ones too (a catalogue.json that
+      // is not in this checkout, or was deleted): none can be told from a version that is approved or delivered
+      if (!cat) {
+        add(
+          {
+            category: 'versions',
+            path: p,
+            rel: relOf(base, p),
+            bytes: bytesOf(p),
+            reason: `${orphan.name}: the production has no catalogue (no ${path.basename(catalogueFile(id))}), so a pinned version cannot be told from an orphan: kept (restore the catalogue, or remove it by hand)`,
+          },
+          false,
+        );
+        continue;
+      }
       add(
         {
           category: 'versions',
@@ -422,11 +447,23 @@ export async function planClean(id: string, o: CleanOptions): Promise<CleanPlan>
         continue;
       }
       const v = Number(m[1]);
+      const target = name.slice(m[0].length);
+      if (!cat) {
+        add({ ...it, version: v, reason: `${name}: the production has no catalogue (no ${path.basename(catalogueFile(id))}): its sends cannot be read, so it stays` }, false);
+        continue;
+      }
       const e = versionOf(cat, v);
-      const confirmed = e?.deliveries.some((d) => d.retrieval.state === 'automated' || d.retrieval.state === 'user-confirmed');
-      if (!e) add({ ...it, action: 'remove', version: v, reason: `${name}: the catalogue has no ${versionTag(v)}` }, true);
-      else if (confirmed) add({ ...it, action: 'remove', version: v, reason: `${name}: a send of ${versionTag(v)} was retrieved and confirmed; the version keeps the bytes` }, true);
-      else add({ ...it, version: v, reason: `${name}: staged for a send of ${versionTag(v)} that is not confirmed yet` }, false);
+      if (!e) {
+        add({ ...it, action: 'remove', version: v, reason: `${name}: the catalogue has no ${versionTag(v)}` }, true);
+        continue;
+      }
+      // the staging is one send's: the latest outbox send of this version to this target (a later send to the same
+      // target stages the same directory again; a send to another target, or by another transport, is not this one)
+      const send = latestSend(e.deliveries.filter((d) => d.transport === 'outbox' && d.target === target));
+      if (!send) add({ ...it, version: v, reason: `${name}: no outbox send of ${versionTag(v)} to ${target || '(no target)'} is recorded (a send in progress, or one never recorded): it stays` }, false);
+      else if (CONFIRMED.has(send.retrieval.state))
+        add({ ...it, action: 'remove', version: v, reason: `${name}: the latest send of ${versionTag(v)} to ${target} was retrieved (${send.retrieval.state}); the version keeps the bytes` }, true);
+      else add({ ...it, version: v, reason: `${name}: the latest send of ${versionTag(v)} to ${target} is ${send.retrieval.state}, not confirmed yet` }, false);
     }
   }
   return { project: id, remove, keep };
@@ -483,6 +520,9 @@ const holderText = (h: { pid: number; host: string; since: string } | undefined)
  * (unless `dryRun`) apply. Temporary files of ended writers are always in the plan.
  */
 export async function cleanProject(id: string, o: Omit<CleanOptions, 'currentRun'> & { dryRun?: boolean; yes?: boolean; lockWaitMs?: number }): Promise<CleanResult> {
+  // the id names a directory under output/: one that is a path (`../x`) is refused before any directory is touched
+  // (projectDir checks it; outDir does not)
+  projectDir(id);
   const base = outDir(id).base;
   if (!fs.existsSync(base)) {
     const empty = sumBy([]);

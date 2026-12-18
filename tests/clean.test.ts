@@ -21,6 +21,7 @@ import { cleanCategories, cleanLines } from '../src/cli/commands/clean.js';
 import { CLEAN_CATEGORIES, cleanProject, findTemps, planClean, sweepTemps, tempTagEnded, type CleanCategory } from '../src/pipeline/clean.js';
 import {
   approveVersion,
+  catalogueFile,
   filmOf,
   pinned,
   readCatalogue,
@@ -421,25 +422,73 @@ describe('versions and outbox', () => {
     expect(fs.existsSync(dirOf(1))).toBe(true);
   }, 60_000);
 
-  it('outbox: removes staging of a confirmed send or a version the catalogue lacks; keeps an unconfirmed send', async () => {
+  it('outbox: removes the staging of a version the catalogue lacks, or whose latest send to that target is confirmed; keeps the rest', async () => {
     await register(); // v1
-    await recordDelivery(ID, 1, { transport: 'local', manifestSha256: 'm'.repeat(64), files: [], location: {} });
+    const send = (target: 'claude-file' | 'claude-artifact', createdAt: string) =>
+      recordDelivery(ID, 1, { transport: 'outbox', target, createdAt, manifestSha256: 'm'.repeat(64), files: [], location: {} });
+    const confirm = (deliveryId: string) =>
+      updateCatalogue(ID, (c) => {
+        const d = versionOf(c, 1)!.deliveries.find((x) => x.id === deliveryId)!;
+        d.retrieval = { ...d.retrieval, state: 'user-confirmed' };
+      });
+    const first = await send('claude-file', '2026-01-02T00:00:00.000Z');
+    await confirm(first.id);
+    // the same version staged again for the same target, not retrieved yet: the staging directory is the new send's
+    const second = await send('claude-file', '2026-01-03T00:00:00.000Z');
+    await recordDelivery(ID, 1, { transport: 'local', manifestSha256: 'm'.repeat(64), files: [], location: {}, retrieval: { state: 'user-confirmed' } });
     const box = outDir(ID).outbox;
-    for (const n of ['v0001-local', 'v0009-local', 'notes']) {
+    for (const n of ['v0001-claude-file', 'v0001-claude-artifact', 'v0001-local', 'v0009-claude-file', 'notes']) {
       fs.mkdirSync(path.join(box, n), { recursive: true });
       fs.writeFileSync(path.join(box, n, 'f'), Buffer.alloc(100));
     }
     let plan = await planClean(ID, { categories: all('outbox') });
-    expect(plan.remove.map((i) => i.rel)).toEqual(['outbox/v0009-local']);
-    expect(plan.keep.map((i) => [i.rel, i.reason])).toEqual([
-      ['outbox/notes', expect.stringContaining('not an outbox staging directory')],
-      ['outbox/v0001-local', expect.stringContaining('not confirmed yet')],
-    ]);
-    // once the send is confirmed as retrieved
-    await updateCatalogue(ID, (c) => void (versionOf(c, 1)!.deliveries[0].retrieval = { ...versionOf(c, 1)!.deliveries[0].retrieval, state: 'user-confirmed' }));
+    expect(plan.remove.map((i) => i.rel)).toEqual(['outbox/v0009-claude-file']);
+    expect(Object.fromEntries(plan.keep.map((i) => [i.rel, i.reason]))).toEqual({
+      'outbox/notes': expect.stringContaining('not an outbox staging directory'),
+      // an earlier send to this target was confirmed; the latest one is not
+      'outbox/v0001-claude-file': expect.stringContaining('the latest send of v0001 to claude-file is not-tested, not confirmed yet'),
+      // a confirmed send to another target (or by another transport) is not this staging's
+      'outbox/v0001-claude-artifact': expect.stringContaining('no outbox send of v0001 to claude-artifact is recorded'),
+      'outbox/v0001-local': expect.stringContaining('no outbox send of v0001 to local is recorded'),
+    });
+    // once the latest send to claude-file is confirmed as retrieved
+    await confirm(second.id);
     plan = await planClean(ID, { categories: all('outbox') });
-    expect(plan.remove.map((i) => i.rel).sort()).toEqual(['outbox/v0001-local', 'outbox/v0009-local']);
+    expect(plan.remove.map((i) => i.rel).sort()).toEqual(['outbox/v0001-claude-file', 'outbox/v0009-claude-file']);
+    const r = await cleanProject(ID, { categories: all('outbox') });
+    expect(r.removed.map((i) => i.rel).sort()).toEqual(['outbox/v0001-claude-file', 'outbox/v0009-claude-file']);
+    expect(fs.readdirSync(box).sort()).toEqual(['notes', 'v0001-claude-artifact', 'v0001-local']);
   }, 60_000);
+
+  it('without a catalogue no version directory is an orphan: nothing goes, even with --yes (a pinned one cannot be told apart)', async () => {
+    await register(); // v1: approved, so pinned
+    await updateCatalogue(ID, (c) => void approveVersion(c, 1, { by: 'desk', at: AT, hash: filmOf(versionOf(c, 1)!)!.sha256 }));
+    await register(); // v2
+    const box = path.join(outDir(ID).outbox, 'v0001-claude-file');
+    fs.mkdirSync(box, { recursive: true });
+    // the catalogue is not there (a checkout without it, or deleted): every version directory has no entry
+    fs.rmSync(catalogueFile(ID));
+    const r = await cleanProject(ID, { categories: all('versions', 'outbox'), yes: true });
+    expect(r.removed).toEqual([]);
+    expect(r.errors).toEqual([]);
+    for (const v of [1, 2]) expect(fs.existsSync(dirOf(v)), `v${v}`).toBe(true);
+    expect(fs.existsSync(box)).toBe(true);
+    expect(r.keep.find((i) => i.rel === 'outputs/v0001-draft')?.reason).toMatch(/has no catalogue \(no catalogue\.json\), so a pinned version cannot be told from an orphan/);
+    expect(r.keep.find((i) => i.rel === 'outbox/v0001-claude-file')?.reason).toMatch(/has no catalogue/);
+  }, 60_000);
+});
+
+describe('the project id', () => {
+  it('an id that is a path is refused before any directory is touched (no lock is taken outside the output directory)', async () => {
+    // a directory beside output/, with a live run lock in it: the id `../elsewhere` names it through outDir
+    const elsewhere = path.join(root, 'elsewhere');
+    fs.mkdirSync(elsewhere);
+    const holder = { pid: process.ppid, host: os.hostname(), token: '11111111-2222-3333-4444-555555555555', since: 'the test', started: processStart(process.ppid) };
+    fs.writeFileSync(path.join(elsewhere, DIR_LOCK_FILE), JSON.stringify(holder));
+    const before = fs.readdirSync(elsewhere);
+    await expect(cleanProject('../elsewhere', { categories: all('frames'), lockWaitMs: 100 })).rejects.toThrow(/Invalid project id/);
+    expect(fs.readdirSync(elsewhere)).toEqual(before);
+  });
 });
 
 describe('file layout', () => {
