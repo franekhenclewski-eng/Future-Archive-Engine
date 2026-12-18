@@ -18,7 +18,7 @@ import {
 } from '../src/engines/character/system/appearance.js';
 import { surfacePreset } from '../src/engines/character/system/surfaces.js';
 import { MATERIAL_PRESETS } from '../src/core/look/materials.js';
-import { crossCheck, isContainedPath, isPlainFileName, licenceOf, validateMhclo, validateMhmat, validateObj } from '../src/engines/character/system/asset-import.js';
+import { crossCheck, distinctInSpans, isContainedPath, isPlainFileName, licenceOf, validateMhclo, validateMhmat, validateObj } from '../src/engines/character/system/asset-import.js';
 import { artifactIssues, type ArtifactRecord } from '../src/core/generation/artifact.js';
 
 const BODY: BodyRef = { id: 'bench-03', generatorVersion: '1.3.0', geometryHash: 'abc', request: { id: 'bench-03' }, factors: {} };
@@ -253,6 +253,43 @@ describe('safe asset import', () => {
     expect(r.findings.find((f) => /^delete_verts lists/.test(f.message))?.message).toMatch(/^delete_verts lists 100 base-mesh vertices/);
     const overlap = validateMhclo('suit.mhclo', mhclo().replace('10 - 19 25 30 - 31\n', '0 - 10 5\n0 - 10\n'), 100);
     expect(overlap.summary.deleteVerts).toBe(11);
+  });
+
+  // Graphify review of pull request 15 (a8e926d): the count collected every listed vertex in a set, so a file of many
+  // full-mesh ranges took minutes to validate; spans are merged instead, so the work follows the number of entries
+  it('counts the vertices of overlapping spans without a value per vertex, so many full-mesh ranges stay cheap', () => {
+    expect(distinctInSpans([])).toBe(0);
+    expect(distinctInSpans([[5, 5]])).toBe(1);
+    expect(
+      distinctInSpans([
+        [0, 10],
+        [5, 5],
+        [0, 10],
+      ]),
+    ).toBe(11);
+    expect(
+      distinctInSpans([
+        [20, 30],
+        [0, 4],
+        [5, 9],
+        [8, 25],
+      ]),
+    ).toBe(31);
+    expect(
+      distinctInSpans([
+        [0, 0],
+        [2, 2],
+        [1, 1],
+      ]),
+    ).toBe(3);
+    const lines = Array.from({ length: 50_000 }, () => '0 - 18999').join('\n');
+    const text = mhclo().replace('10 - 19 25 30 - 31\n', `${lines}\n`);
+    const t0 = performance.now();
+    const r = validateMhclo('suit.mhclo', text, 19158);
+    const ms = performance.now() - t0;
+    expect(r.summary.deleteVerts).toBe(19000);
+    // 950 million set insertions took tens of seconds (about 5 s for 20 000 lines here); merging the spans takes milliseconds
+    expect(ms).toBeLessThan(3000);
   });
 
   it('counts fitted vertices with a negative barycentric weight (shoes: extrapolated fitting)', () => {
