@@ -790,6 +790,52 @@ describe("npm's own view of the lock", () => {
     expect(await npmLockProblems(ROOT, cli)).toEqual([expect.stringMatching(/^npm's own @npmcli\/arborist and npm-package-arg cannot be loaded from .*reset-dep-flags\.js/)]);
   });
 
+  it('an npm whose arborist loads but judges nothing fails the check: no package loaded, or flag functions that do nothing', async () => {
+    // a stand-in npm outside the project whose modules re-export npm's own, unless replaced here
+    const real = loadNpm(ROOT).files;
+    const standIn = (replace: { index?: string; calc?: string; reset?: string } = {}) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-deps-npm-'));
+      tmpDirs.push(dir);
+      const file = (name: string, text: string) => {
+        fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+        fs.writeFileSync(path.join(dir, name), text);
+      };
+      const reexport = (target: string) => `module.exports = require(${JSON.stringify(target)});`;
+      const arborist = 'npm/node_modules/@npmcli/arborist';
+      file('npm/bin/npm-cli.js', '');
+      file(`${arborist}/package.json`, JSON.stringify({ name: '@npmcli/arborist', version: '99.0.0', main: 'lib/index.js' }));
+      file(`${arborist}/lib/index.js`, replace.index ?? reexport(real.Arborist));
+      file(`${arborist}/lib/calc-dep-flags.js`, replace.calc ?? reexport(real.calcDepFlags));
+      file(`${arborist}/lib/reset-dep-flags.js`, replace.reset ?? reexport(real.resetDepFlags));
+      file('npm/node_modules/npm-package-arg/package.json', JSON.stringify({ name: 'npm-package-arg', version: '99.0.0', main: 'index.js' }));
+      file('npm/node_modules/npm-package-arg/index.js', reexport(real.npa));
+      return path.join(dir, 'npm', 'bin', 'npm-cli.js');
+    };
+    const noop = 'module.exports = () => {};';
+    const fails = (cli: string, why: string) => [`npm's arborist, loaded from ${cli}, cannot judge the lock (${why}): the gate needs an update for this npm (docs/TECH_STACK.md)`];
+    // a runtime dependency the lock marks dev, or extraneous: with npm's own modules the stand-in reports both
+    const dev = npmProject({ dependencies: { x: '1.0.0' } }, { 'node_modules/x': entry('x', '1.0.0', { dev: true }) });
+    const extraneous = npmProject({ dependencies: { x: '1.0.0' } }, { 'node_modules/x': entry('x', '1.0.0', { extraneous: true }) });
+    expect(await npmLockProblems(dev, standIn())).toEqual(['node_modules/x: the lock marks it dev, npm computes no flag']);
+    expect(await npmLockProblems(extraneous, standIn())).toEqual(['node_modules/x: the lock marks it extraneous, npm computes no flag']);
+    // an arborist that loads no package, with flag functions that do nothing
+    const empty = standIn({
+      index: `module.exports = class Arborist {
+  constructor({ path }) { this.path = path; }
+  async loadVirtual() { return { meta: { filename: require('node:path').join(this.path, 'package-lock.json') }, inventory: new Map() }; }
+};`,
+      calc: noop,
+      reset: noop,
+    });
+    expect(await npmLockProblems(dev, empty)).toEqual(fails(empty, 'npm loaded no package for 2 lock entries ("", "node_modules/x")'));
+    // npm's arborist with flag functions that do nothing
+    const noFlags = standIn({ calc: noop, reset: noop });
+    expect(await npmLockProblems(dev, noFlags)).toEqual(fails(noFlags, 'reset-dep-flags left a flag unset'));
+    // npm's reset, and a calculation that does nothing
+    const noCalc = standIn({ calc: noop });
+    expect(await npmLockProblems(extraneous, noCalc)).toEqual(fails(noCalc, 'calc-dep-flags left a dependency of package.json extraneous or dev'));
+  });
+
   it("the loader refuses the project's own modules, through a linked node_modules too, and never runs them", () => {
     const marker = path.join(os.tmpdir(), `fae-deps-ran-${process.pid}`);
     const fakeNpm = (dir: string) => {

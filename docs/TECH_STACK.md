@@ -61,8 +61,10 @@ against npm 10.9.9 (arborist 8.0.5, npm-package-arg 12.0.2). With the modules of
 crafted locks (a peer that resolves to a nested copy, a `dev` flag on a runtime package, a URL spec). An npm that
 moves these modules, or changes them so that the gate cannot use them, makes the check fail closed, with a message
 that says how to run it or that the gate needs an update; it never falls back to the project's modules and never
-passes without npm's verdict. An npm that changes what they mean without breaking them would not be noticed: review
-the gate when the npm major changes.
+passes without npm's verdict. That includes an arborist that loads but judges nothing: a tree without a package for
+every lock entry, a reset that leaves a flag unset, or a calculation that leaves a dependency of `package.json`
+extraneous or `dev` (tested with stand-in modules). An npm that changes what they mean in any other way would not be
+noticed: review the gate when the npm major changes.
 
 ## Measured performance (4 vCPU cloud container, no GPU)
 

@@ -606,8 +606,17 @@ export async function npmLockProblems(root, cli = npmCliPath()) {
     const label = (f) => DEP_FLAGS.filter((k) => f[k] && !(k === 'devOptional' && (f.dev || f.optional))).join(' and ');
     const nodes = [...tree.inventory.values()].filter((node) => !node.isRoot && !node.isLink);
     const fromLock = new Map(nodes.map((node) => [node, cast(Object.hasOwn(entries, node.location) && isMap(entries[node.location]) ? entries[node.location] : {})]));
+    // no verdict is not a pass: npm must load every lock entry, and its flag functions must do their work
     npm.resetDepFlags(tree);
+    if (nodes.some((node) => DEP_FLAGS.some((k) => node[k] !== true))) throw new Error('reset-dep-flags left a flag unset');
     npm.calcDepFlags(tree);
+    const locations = new Set([...tree.inventory.values()].map((node) => node.location));
+    const unloaded = Object.keys(entries).filter((key) => !locations.has(key));
+    const named = unloaded.slice(0, 3).map((key) => JSON.stringify(key));
+    if (unloaded.length > 0) throw new Error(`npm loaded no package for ${unloaded.length} lock entries (${named.join(', ')})`);
+    if ([...tree.edgesOut.values()].some((edge) => edge.type === 'prod' && edge.to && !edge.to.isLink && (edge.to.extraneous || edge.to.dev))) {
+      throw new Error('calc-dep-flags left a dependency of package.json extraneous or dev');
+    }
     for (const [node, lock] of fromLock) {
       const computed = cast(written(node));
       if (DEP_FLAGS.some((k) => lock[k] !== computed[k])) problems.push(`${node.location}: the lock marks it ${label(lock) || 'with no flag'}, npm computes ${label(computed) || 'no flag'}`);
