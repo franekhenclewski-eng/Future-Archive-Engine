@@ -61,8 +61,15 @@ const BRIEF_CARRYOVER = [
   'Request-level state isolation in appearanceRequest',
 ];
 
-/** The modules that emit film QC checks (CheckResult ids): the QC engine's checks, the backend and shot-QC checks, the QC stage. */
-const QC_SOURCES = ['src/engines/qc/checks.ts', 'src/pipeline/backends.ts', 'src/pipeline/shot-qc.ts', 'src/pipeline/stages/qc.ts'];
+/**
+ * The modules that emit film QC checks (CheckResult ids): the QC engine's checks, the shared backend check and each
+ * render backend's own checks (src/pipeline/render-backends/, ADR-046), the shot-QC checks, the QC stage.
+ */
+const RENDER_BACKEND_MODULES = fs
+  .readdirSync(path.join(REPO, 'src/pipeline/render-backends'))
+  .filter((f) => f.endsWith('.ts'))
+  .map((f) => `src/pipeline/render-backends/${f}`);
+const QC_SOURCES = ['src/engines/qc/checks.ts', 'src/pipeline/backends.ts', ...RENDER_BACKEND_MODULES, 'src/pipeline/shot-qc.ts', 'src/pipeline/stages/qc.ts'];
 
 function qcCheckIds(): Set<string> {
   const ids = new Set<string>();
