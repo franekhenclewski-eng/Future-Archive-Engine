@@ -60,8 +60,8 @@ checks the format of this file.
 
 ## Scope
 
-- The reviews of pull requests 1 to 9, up to review 16 of PR #7 (`162e088`), and review 1 of PR #15 (`33b17ff`): 203
-  findings as Graphify counted them, in 169 rows. A row is one distinct finding (a row whose text is lost may hold a group); a repeat of it in a later
+- The reviews of pull requests 1 to 9, up to review 16 of PR #7 (`162e088`), and reviews 1 and 2 of PR #15 (`33b17ff`,
+  `2c4e2de`): 204 findings as Graphify counted them, in 170 rows. A row is one distinct finding (a row whose text is lost may hold a group); a repeat of it in a later
   review of the same pull request is named in that review's header and in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
   and PR #6 descriptions). They were not raised in a pull request review.
@@ -98,9 +98,19 @@ Claims raised more than once. Check a new finding against this table first.
 
 ## Pull request 15
 
-Graphify posted no inline comment and no summary review for `33b17ff`: its findings are in the check run "Graphify" of
-that commit and on its review page (read through Graphify's review status). Our triage is the pull request comment
-[7851288576](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7851288576).
+Graphify posted no inline comment and no summary review for `33b17ff` or `2c4e2de`: their findings are in the check run
+"Graphify" of each commit and on its review page (read through Graphify's review status). Our triage is in the pull
+request comments [7851288576](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7851288576) (review 1) and
+[7851635581](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7851635581) (review 2).
+
+### Review 2 of `2c4e2de`
+
+Reviewed SHA `2c4e2de139c3a177ae9a4d804893303858c7b4a6`. Graphify reported 1 finding (1 bug); its fix is in `a1e44ba`.
+The adversarial reviewer of package FU-2 had noted the same wording as pre-existing and outside the package's brief.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P15-3 | `scripts/lib/verify-steps.mjs`:511, `testStepStatus` (Graphify cites the test that pinned the wording, `tests/verify.test.ts`:1670) | A timeout re-run that exits without writing its JSON report, and that no signal ended, is reported as "failed again" although it gave no result | STILL_OPEN | fixed in `a1e44ba` (the reason now says the re-run wrote no JSON report, with its exit code; the status stays a fail, as for a first run with no report). Test `tests/verify.test.ts` "a re-run that an outside signal ended (exit 129, 130 or 143, no JSON report) is blocked, never \"failed again\"" checks the whole result for exits 0, 1 and 137: with the `verify-steps.mjs` of `2c4e2de` it fails (the reasons differ), at `a1e44ba` the file passes (82 of 82) | [comment 7851635581](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7851635581) | n/a |
 
 ### Review 1 of `33b17ff`
 
