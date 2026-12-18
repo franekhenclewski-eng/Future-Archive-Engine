@@ -1630,6 +1630,21 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(Object.values(record).map((t) => redact(t, pairs))).toEqual(Object.values(want));
   });
 
+  it('redacts a path before a closing brace or angle bracket, `|`, a colour code or the punctuation that ends a sentence', () => {
+    const pairs: [string, string][] = [
+      ['/work/fae', '.'],
+      ['/root', '~'],
+    ];
+    // what may come after a path, as AFTER in src/core/paths.ts, and the colour code tool output puts after one
+    expect(redact('{/root} </root> a|/root|b {/work/fae}x </work/fae>out', pairs)).toBe('{~} <~> a|~|b {.}x <.>out');
+    expect(redact(' FAIL \x1b[31m/work/fae\x1b[39m in \x1b[2m/root\x1b[22m', pairs)).toBe(' FAIL \x1b[31m.\x1b[39m in \x1b[2m~\x1b[22m');
+    // the punctuation that ends a sentence, also before a closing bracket or a quote
+    expect(redact("(in /work/fae.) at /root! or /root? and /work/fae... 'in /root.' /root.\x1b[0m", pairs)).toBe("(in ..) at ~! or ~? and .... 'in ~.' ~.\x1b[0m");
+    expect(redact(JSON.stringify({ reason: '(in /work/fae.) at /root!', colour: '/root\x1b[0m' }), pairs)).toBe(JSON.stringify({ reason: '(in ..) at ~!', colour: '~\x1b[0m' }));
+    // a longer name stays: `=`, `!` or `.` followed by more of it, as a digit or an extension
+    expect(redact('x=/root=y /root!x /root.bak /work/fae..x /work/fae2', pairs)).toBe('x=/root=y /root!x /root.bak /work/fae..x /work/fae2');
+  });
+
   it('reads a GitHub repository only from a remote whose host is github.com (G7-35)', () => {
     // the user and token are put in by variables, so tests/repo-hygiene.test.ts sees no e-mail-shaped text
     const user = 'git';

@@ -485,6 +485,12 @@ cycles engine changelogs.
   counted, so "(in /home/user.)" or "at /home/user!" kept the path. `/srv/fae.bak` and `/srv/fae!x` stay: they are
   other names. Test "rewrites a directory before the punctuation that ends a sentence" in `tests/local-paths.test.ts`
   (failed on the old code).
+- `npm run verify`, the report (`redact` in `scripts/lib/verify-steps.mjs`): a path is redacted also right before `}`,
+  `>`, `|` and a colour code (`/home/user\x1b[0m` in coloured tool output), and before the punctuation that ends a
+  sentence (`.)`, `!`, `?`, an ellipsis, a full stop and a quote), as in `withoutLocalPaths`. These kept the home or
+  checkout path in the report. A path followed by `=` stays as it is, like `/home/user2`: `=` goes on with a longer
+  name. Test "redacts a path before a closing brace or angle bracket, `|`, a colour code or the punctuation that ends
+  a sentence" in `tests/verify.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

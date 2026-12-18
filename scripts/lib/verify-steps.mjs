@@ -841,12 +841,15 @@ export function redact(text, pairs) {
   // or punctuation, file://), or after a colour code or a JSON escape (\n, \r, \t), which tool output and the JSON
   // report put right before a path; never inside a longer path (/mnt/work/fae is not /work/fae)
   const before = String.raw`(?<=^|[\s'"\x60=:;,()\[\]{}<>|]|file://|\\[nrt]|(?:\x1b|\\u001b)\[[\d;?]*[A-Za-z])`;
+  // a path ends at a separator, a quote, a closing bracket, `|`, `:`, `,`, `;`, a colour code (ESC) or the end, or at the
+  // punctuation that ends a sentence ("in /x/repo.", "/x/repo!", "(in /x/repo.)", "/x/repo...") when whitespace, a quote,
+  // a closing bracket, a colour code or the end follows it, or, in the JSON report, the quote that ends the string or an
+  // escape (\n, \"); never at a letter, digit, `-`, `=` or `.` that goes on with a longer name (/x/repo2, /x/repo.bak)
+  const after = String.raw`(?=[/\\\s'"\x60):,;\]}>|\x1b]|[.!?]+(?:[\s'"\x60)\]}>|\\\x1b]|$)|$)`;
   let out = String(text);
   for (const [from, to] of [...pairs].filter(([f]) => f && f.length > 1).sort((a, b) => b[0].length - a[0].length)) {
     const esc = from.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // a boundary is a separator, quote, bracket or punctuation, or a full stop that ends a sentence ("in /x/repo."): one
-    // followed by whitespace or the end, or, in the JSON report, by the quote that ends the string or an escape (\n, \")
-    out = out.replace(new RegExp(before + esc + '(?=[/\\\\\\s\'"`):,;\\]]|\\.(?:[\\s"\\\\]|$)|$)', 'gm'), to);
+    out = out.replace(new RegExp(before + esc + after, 'gm'), to);
   }
   return out;
 }
