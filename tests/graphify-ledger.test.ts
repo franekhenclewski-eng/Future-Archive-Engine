@@ -1,7 +1,8 @@
 /**
  * Format of the Graphify review ledger (docs/reviews/GRAPHIFY_LEDGER.md, CLAUDE.md "Graphify findings"): every finding
  * row has a unique ID and an allowed classification, a DUPLICATE names a row that exists, every named test file is
- * tracked, every SHA is 7 to 40 lowercase hex digits, and a finding that is still open (no classification on record, a
+ * tracked, every SHA is 7 to 40 lowercase hex digits, a later classification names the commit it was made in or checked
+ * at ("Later: FALSE_POSITIVE at `abc1234`"), and a finding that is still open (no classification on record, a
  * STILL_OPEN with no fix commit, a NEEDS_REPRODUCTION or an unresolved thread) is listed under "Open", which names no
  * other finding. No network: the ledger is checked as text against the tracked files.
  */
@@ -22,6 +23,11 @@ const ID_RE = /^[A-Z][A-Za-z0-9]*(?:[-#][A-Za-z0-9]+)*(?: item \d+)?$/;
 const SHA_RE = /^[0-9a-f]{7,40}$/;
 /** A fix commit named in a row: "fixed in `abc1234`", "fix `abc1234`". */
 const FIX_RE = /\b[Ff]ix(?:ed)?(?: in)?:? `[0-9a-f]{7,40}`/;
+/**
+ * A later note: "FIXED_LATER in `abc1234`" (the commit that changed the outcome) or "FALSE_POSITIVE at `abc1234`" (the
+ * commit whose code the evidence was taken at), optionally followed by "; DUPLICATE of <id>".
+ */
+const LATER_RE = /^[A-Z_]+ (?:in|at) `[0-9a-f]{7,40}`/;
 /** Hex with at least one digit and one letter: what a commit SHA looks like (review ids are all digits). */
 const looksLikeSha = (s: string) => /^[0-9a-fA-F]{5,}$/.test(s) && /\d/.test(s) && /[a-fA-F]/.test(s);
 
@@ -139,6 +145,7 @@ export function ledgerProblems(text: string, files: Set<string>): string[] {
         const unrecorded = i === 0 && note.startsWith('not recorded');
         if (!unrecorded && !CLASSIFICATIONS.includes(word)) bad.push(`${at}: "${note}" does not start with a classification`);
         if (i > 0 && !/`[0-9a-f]{7,40}`/.test(note)) bad.push(`${at}: the later classification "${note}" names no commit`);
+        else if (i > 0 && !LATER_RE.test(note)) bad.push(`${at}: the later classification "${note}" does not read "<CLASSIFICATION> in|at \`<commit>\`"`);
         for (const targets of duplicateTargets(note)) {
           if (targets.length === 0) bad.push(`${at}: a DUPLICATE that names no row`);
           for (const d of targets) {
@@ -265,6 +272,38 @@ describe('Graphify ledger', () => {
       'line 19: tests/nowhere.test.ts is not a tracked file',
       'line 20: ABC1234 looks like a SHA but is not 7 to 40 lowercase hex digits',
       'line 40: abc12 looks like a SHA but is not 7 to 40 lowercase hex digits',
+    ]);
+  });
+
+  it('accepts a classification made later at the commit it was checked at, and keeps a STILL_OPEN with no fix under Open', () => {
+    const head = `| ${FINDING_HEADER.join(' | ')} |\n|---|---|---|---|---|---|---|`;
+    const text = [
+      '## Pull request 1', // 1
+      '',
+      '### Review 1 of `abc1234`',
+      '',
+      head, // 5, 6
+      '| A-1 | w | f | not recorded (outcome on record) Later: FALSE_POSITIVE at `abc1234` | x. Later, at `abc1234`: a probe | summary only | n/a |', // 7: ok, no fix commit needed
+      '| A-2 | w | f | NEEDS_REPRODUCTION Later: STILL_OPEN at `abc1234` | reproduced at HEAD; fix pending | summary only | n/a |', // 8: ok (under Open)
+      '| A-3 | w | f | not recorded (outcome on record) Later: FIXED_LATER at `abc1234`; DUPLICATE of A-1 | fixed in `def5678` | summary only | n/a |', // 9: ok
+      '| A-4 | w | f | not recorded (outcome on record) Later: FIXED_LATER at `abc1234` | cleanup applied in `def5678` | summary only | n/a |', // 10: no "fixed in" → caught
+      '| A-5 | w | f | NEEDS_REPRODUCTION Later: STILL_OPEN at `abc1234` | reproduced at HEAD; fix pending | summary only | n/a |', // 11: not under Open → caught
+      '| A-6 | w | f | not recorded (never triaged) Later: FALSE_POSITIVE, checked on `abc1234` | x | summary only | n/a |', // 12: not the form → caught
+      '| A-7 | w | f | not recorded (never triaged) Later: FALSE_POSITIVE at HEAD | x | summary only | n/a |', // 13: no commit → caught
+      '| A-8 | w | f | STILL_OPEN (cleanup; not applied) | x | summary only | n/a |', // 14: ok (under Open)
+      '',
+      '## Open',
+      '',
+      '| ID | Pull request | Reviewed | Why it is open | What closes it |',
+      '|---|---|---|---|---|',
+      '| A-2 | 1 | `abc1234` | STILL_OPEN: reproduced at HEAD; fix pending | a fix |', // 20
+      '| A-8 | 1 | `abc1234` | STILL_OPEN (cleanup) at HEAD, not applied | the cleanup |', // 21
+    ].join('\n');
+    expect(ledgerProblems(text, new Set())).toEqual([
+      'line 10: A-4: FIXED_LATER names no fix commit and is not listed under Open',
+      'line 11: A-5: STILL_OPEN names no fix commit and is not listed under Open',
+      'line 12: A-6: the later classification "FALSE_POSITIVE, checked on `abc1234`" does not read "<CLASSIFICATION> in|at `<commit>`"',
+      'line 13: A-7: the later classification "FALSE_POSITIVE at HEAD" names no commit',
     ]);
   });
 

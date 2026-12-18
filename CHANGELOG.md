@@ -576,10 +576,12 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   not meet it. Test "never removes another write's temporary file when the same tag is taken, so that write still
   lands" in `tests/atomic-write.test.ts` (failed on the old code).
 - Graphify ledger: `docs/reviews/GRAPHIFY_LEDGER.md` records every finding of Graphify's reviews of pull requests 1 to
-  9, up to review 13 of pull request 7 (148 rows for 182 findings), with its classification, evidence and thread, the
-  20 claims raised more than once, and the 63 rows (85 findings) still open: no classification on record, a STILL_OPEN
-  with no fix, or NEEDS_REPRODUCTION. CLAUDE.md now says to read it before a triage and to add a row for every new
-  finding. Format test in `tests/graphify-ledger.test.ts`.
+  9, up to review 14 of pull request 7 (158 rows for 192 findings), with its classification, evidence and thread, the
+  20 claims raised more than once, and the 37 rows (59 findings) still open: no classification on record, a STILL_OPEN
+  with no fix, NEEDS_REPRODUCTION or an unresolved thread. 37 older findings of pull requests 1, 3 and 4 are
+  classified with evidence taken at `1ec0dc8` ("Later" notes); three of them are defects reproduced at HEAD with no fix
+  yet (C-24 item 6, C-24 item 16 and PR1-1). CLAUDE.md now says to read it before a triage and to add a row for every
+  new finding. Format test in `tests/graphify-ledger.test.ts`.
 
 ### Internal review of the pull request 7 changes
 
