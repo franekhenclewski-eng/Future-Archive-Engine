@@ -205,7 +205,9 @@ Checked at the base of this change (batch 1 is in its history; the base commit's
   cannot be checked and is left alone.
 - Run lock: `output/<id>/.run.lock`, taken by `withDirLock(base, …)` in `runPipeline`. It fails fast: the wait callback
   throws a message naming the holder (pid, host, since) as soon as a live holder is seen; it waits up to 60 s only for a
-  lock it cannot read.
+  lock it cannot read. The callback hears of the first live holder read after a lock it could not read at first (one
+  being written, or released and taken again); it once heard only the first look, so such a run waited the 60 s and
+  then advised removing a live run's lock (internal review of the run lifecycle; `tests/dir-lock.test.ts`).
 - SIGINT/SIGTERM handler: `onInterruption(interrupted)` in `src/pipeline/runner.ts` at the base; this change moves it to
   `src/pipeline/run-signals.ts` unchanged and re-exports it from the runner.
 - Delivery check: `verifyDelivery(dir): { dir, files, problems }` and `deliver(projectId)` in

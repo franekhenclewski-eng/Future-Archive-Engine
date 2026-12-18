@@ -386,7 +386,10 @@ export interface DirLockOptions {
   pollMs?: number;
   /** how long it waits at most before failing with the holder named (ms) */
   maxWaitMs?: number;
-  /** hears once that the run waits, for a holder that has not ended (undefined: a lock it cannot read) */
+  /**
+   * hears that the run waits, for a holder that has not ended: once for the first such holder it reads, and once before
+   * that for a lock it cannot read (undefined)
+   */
   onWait?: (holder: DirLockOwner | undefined) => void;
   /** recorded in the lock: who runs under it (a project's run lock) */
   role?: DirLockOwner['role'];
@@ -394,9 +397,10 @@ export interface DirLockOptions {
 
 /**
  * Run `run` while this process holds the lock on `dir` (which must exist), waiting for another holder to finish: every
- * `pollMs`, for at most `maxWaitMs`, then failing with the lock's holder named. `onWait` hears once that the run waits,
- * for a holder that has not ended (undefined: a lock it cannot read); an error it throws ends the wait, and withDirLock,
- * with that error. `run` gets the lock's owner, as written in the lock. The lock is removed afterwards only if it is
+ * `pollMs`, for at most `maxWaitMs`, then failing with the lock's holder named. `onWait` hears that the run waits for a
+ * holder that has not ended: once for the first such holder it reads, and once before that if the lock could not be
+ * read at first (undefined: being written, or just released and taken again), so a caller that will not wait for a live
+ * run still hears of the one it meets next; an error it throws ends the wait, and withDirLock, with that error. `run` gets the lock's owner, as written in the lock. The lock is removed afterwards only if it is
  * still this run's.
  */
 export async function withDirLock<T>(dir: string, run: (owner: DirLockOwner) => Promise<T>, opts: DirLockOptions = {}): Promise<T> {
@@ -405,7 +409,8 @@ export async function withDirLock<T>(dir: string, run: (owner: DirLockOwner) => 
   const file = path.join(dir, DIR_LOCK_FILE);
   const me = newOwner(opts.role);
   const t0 = Date.now();
-  let told = false;
+  /** what onWait has heard: nothing yet, a lock it could not read, or a holder */
+  let told: 'nothing' | 'unreadable' | 'holder' = 'nothing';
   for (;;) {
     if (createWhole(file, file, me)) {
       ours.add(me.token);
@@ -419,8 +424,8 @@ export async function withDirLock<T>(dir: string, run: (owner: DirLockOwner) => 
     }
     // a holder that has ended is not waited for, even when this try could not take its lock over (another breaker is
     // at it, or one that ended left its marker, just taken away): the next try takes the lock or meets the run that did
-    if (!told && !ended) {
-      told = true;
+    if (!ended && (holder ? told !== 'holder' : told === 'nothing')) {
+      told = holder ? 'holder' : 'unreadable';
       opts.onWait?.(holder);
     }
     await sleep(pollMs);

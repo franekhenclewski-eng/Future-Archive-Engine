@@ -287,6 +287,15 @@ version changes.
   of an earlier boot when only the boot time differs (no kernel boot id, a clock step)" in
   `tests/dir-lock-boot.test.ts` (failed on the old code: the live holder read as ended); the two tests of an earlier
   boot now run where there is a kernel boot id.
+- Run lock: a run that first finds the project's run lock unreadable (being written, or released and taken again at
+  that moment) and then a live holder now fails at once with "another run of this project is in progress". The wait
+  callback of `withDirLock` heard only its first look, so `runPipeline` ignored that unreadable lock, never heard of
+  the live run, waited 60 s and then failed advising to remove the lock "if that run has ended", the lock of a run
+  still in progress. It now hears of the first live holder it reads as well (and of an unreadable lock at most once
+  before that), so a caller that will not wait for a live run still refuses it; `appearance.ts` may log its waiting
+  line twice. `docs/production/adr/ADR-044-pipeline-seams.md` says so. Test "tells onWait of the first live holder it
+  reads after a lock it could not read, so a caller can still refuse to wait" in `tests/dir-lock.test.ts` (failed on
+  the old code: the callback never heard of the holder).
 
 ### Repository reorganization: verification, guards, documentation map
 
