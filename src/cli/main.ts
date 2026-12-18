@@ -345,8 +345,9 @@ async function main() {
       const r = retitleProject(id, title, { rename: flag('rename'), projectsRoot: scratch });
       for (const c of r.changes) console.log(`  ${c}`);
       for (const m of r.moved) console.log(`  moved ${m}`);
+      // the script hash is taken over the spec's content, so an approval still matches when no field changed
       if (!r.changes.length) console.log('  nothing to change');
-      console.log(`\n${r.id}: the spec changed, so its script needs a fresh approval (npm run fae -- approve ${r.id} script, by you).`);
+      else console.log(`\n${r.id}: the spec changed, so its script needs a fresh approval (npm run fae -- approve ${r.id} script, by you).`);
       if (r.moved.length) console.log(retitleMoveNote(scratch));
       return;
     }

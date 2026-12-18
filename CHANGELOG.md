@@ -269,6 +269,10 @@ cycles engine changelogs.
   `https://git.example.org/git/team/project.git` gave `team/project`, with the same effect on steps P2 and P4. Test
   "reads a local git proxy's /git/<owner>/<name> remote only on a loopback host" in `tests/verify.test.ts` (failed on
   the old code).
+- `fae retitle` with the title a film already has asks for no fresh script approval. It printed "nothing to change"
+  and then "the spec changed, so its script needs a fresh approval", while no field of the spec had changed, so the
+  script hash an approval is bound to was the same and the approval still held. Test "retitle with the current title
+  asks for no fresh approval; a new title does" in `tests/paths.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
