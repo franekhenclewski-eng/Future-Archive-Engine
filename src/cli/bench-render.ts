@@ -13,8 +13,8 @@
  *             `shadowMapSize=<n>`, `textureSize=<n>` change that knob alone from the base, for each value of
  *             KNOB_VALUES other than the tier's own (src/pipeline/renderer-comparison.ts benchVariants)
  *
- * An unknown option, an option without a value or a third positional argument is refused before any spec is read,
- * so a mistyped or incomplete --project never falls back to the default project.
+ * An unknown or repeated option, an option without a value or a third positional argument is refused before any spec
+ * is read, so a mistyped or incomplete --project never falls back to the default project.
  *
  * Each shot is rendered at 1.0, 1.2 and 1.4 s; the first frame of each shot is left out of the timing (shader
  * compile). Each variant's stills are compared with the base stills of the same frame: PSNR on Rec. 709 luma
@@ -38,14 +38,17 @@ import { benchVariants } from '../pipeline/renderer-comparison.js';
 
 const argv = process.argv.slice(2);
 const USAGE = 'usage: bench-render [final|preview|high|draft] [S01,…] [--project <id>] [--shots S01,…] [--variants base,…]';
-// An unknown option, an option without a value or a stray argument is refused before any spec is read: a typo
+// An unknown, repeated or empty option or a stray argument is refused before any spec is read: a typo
 // (`--projct x`) or a missing value (`--project` last) must never fall back to the default project, ARCHIVE 001.
+const given = new Set<string>();
 for (const [i, a] of argv.entries()) {
   if (!a.startsWith('--')) continue;
   const m = /^--(project|shots|variants)(?:=(.*))?$/.exec(a);
   if (!m) throw new Error(`unknown option ${a}; ${USAGE}`);
   const value = m[2] ?? argv[i + 1];
   if (!value || value.startsWith('--')) throw new Error(`--${m[1]} needs a value; ${USAGE}`);
+  if (given.has(m[1])) throw new Error(`--${m[1]} is given twice; ${USAGE}`);
+  given.add(m[1]);
 }
 const opt = (name: string): string | undefined => {
   const i = argv.indexOf(`--${name}`);

@@ -122,4 +122,5 @@ test checks that this table lists every property with its class.
   median ms per frame and the difference of each still to the base still (PSNR on luma, mean ΔE): an effect's cost
   and its visual contribution (brief §4.5). A still identical to the base has an infinite PSNR, which JSON cannot hold:
   it is written as `"psnr": null` with ΔE 0, counted in `toBase.identicalStills` and left out of `toBase.psnrMean`.
-  An unknown option, an option without a value or a third positional argument is refused before any spec is read.
+  An unknown or repeated option, an option without a value or a third positional argument is refused before any spec
+  is read.

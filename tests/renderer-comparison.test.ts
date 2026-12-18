@@ -658,7 +658,7 @@ describe('bench-render reads the project it is given (it was hard-wired to ARCHI
     }
   });
 
-  it('a mistyped option or a --project without a value is refused, never read as the default project (ARCHIVE 001)', () => {
+  it('a mistyped or repeated option or a --project without a value is refused, never read as the default project (ARCHIVE 001)', () => {
     // the scratch projects tree holds only a testbed: reading ARCHIVE 001 would fail with ENOENT, rendering it with a
     // real projects tree would render a protected film
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-bench-render-'));
@@ -672,6 +672,7 @@ describe('bench-render reads the project it is given (it was hard-wired to ARCHI
         [['preview', '--shots', 'S01', '--project'], /--project needs a value/],
         [['preview', '--project', '--shots', 'S01'], /--project needs a value/],
         [['preview', '--projct', 'testbed-reference-suite', '--shots', 'S01'], /unknown option --projct/],
+        [['preview', '--project', 'testbed-reference-suite', '--project=testbed-reference-suite', '--variants', 'nope'], /--project is given twice/],
       ] as const) {
         const r = bench(...args);
         expect(r.status, args.join(' ')).not.toBe(0);
