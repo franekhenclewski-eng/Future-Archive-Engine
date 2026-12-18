@@ -400,11 +400,16 @@ describe('no shared code names a backend', () => {
     host.getSourceFile = (file, language, onError, create) =>
       widened.includes(path.resolve(file)) ? ts.createSourceFile(file, third(fs.readFileSync(file, 'utf8')), language) : read(file, language, onError, create);
     const program = ts.createProgram(['src/pipeline/stages/render.ts'], { ...parsed.options, noEmit: true }, host);
-    const errors = (f: string) =>
-      program.getSemanticDiagnostics(program.getSourceFile(path.resolve(f))).map((d) => {
+    // the checker reads the widened enum (a control: without it every module below would pass trivially)
+    expect(program.getSourceFile(path.resolve('src/core/config.ts'))?.text).toContain("'third-backend'");
+    const errors = (f: string) => {
+      const file = program.getSourceFile(path.resolve(f));
+      if (!file) throw new Error(`${f} is not among the render stage's imports`);
+      return program.getSemanticDiagnostics(file).map((d) => {
         const line = d.file!.getLineAndCharacterOfPosition(d.start!).line;
         return { line: d.file!.text.split('\n')[line], message: ts.flattenDiagnosticMessageText(d.messageText, ' ') };
       });
+    };
     const modules = [
       'src/pipeline/jobs.ts',
       'src/pipeline/shot-render.ts',
