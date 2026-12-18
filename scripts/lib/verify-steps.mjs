@@ -352,8 +352,14 @@ export const GATES = Object.freeze([
   {
     id: 'blender',
     tests: ['tests/cycles-blender5.test.ts', 'tests/face-corrections-blender.test.ts'],
-    // the whole Cycles backend drives Blender: blender.ts finds and starts it (findBlender decides whether these skip)
-    sources: /^(src\/engines\/cycles\/|poc\/|scripts\/setup-blender\.sh$|config\/blender\.json$)|\.py$/,
+    // the whole Cycles backend drives Blender: blender.ts finds and starts it (findBlender decides whether these skip).
+    // Outside it: the scene contract both tests import (cycles-blender5 directly, face-corrections through
+    // src/core/config.ts), the character library (through src/engines/cycles/contract.ts) and the hybrid testbed's spec
+    // that cycles-blender5 renders (projectDir reads projects/<id> first, then testbeds/<id>), and config/render.json,
+    // which both tests read: its cycles.blender is a Blender findBlender tries, and cycles-blender5 renders with its draft
+    // profile. The other files the tests import are not listed: there is no import-closure rule.
+    sources:
+      /^(src\/engines\/cycles\/|poc\/|scripts\/setup-blender\.sh$|config\/(blender|render)\.json$|src\/core\/scene-contract\.ts$|src\/engines\/character\/characters\.ts$|(projects|testbeds)\/testbed-hybrid-control\/project\.json$)|\.py$/,
     enable: 'scripts/setup-blender.sh (Blender 5.0.1); the MakeHuman assets too (scripts/fetch-makehuman.sh, or in a worktree FAE_MAKEHUMAN_DIR=<main checkout>/assets/cache/makehuman)',
   },
 ]);
@@ -832,7 +838,8 @@ export function secretScanStatus({ history, tree, unreadable, detail, unfinished
 
 /**
  * Text with local paths replaced, so a report records no home path or user name: each [path, label] pair, longest
- * path first, is replaced wherever it begins and ends at a path boundary.
+ * path first, is replaced wherever it begins and ends at a path boundary. A path that is empty or the filesystem root
+ * (`/`, `//`) is left out: it would match at every boundary.
  * @param {string} text
  * @param {[string, string][]} pairs e.g. [[repoRoot, '.'], [homeDir, '~']]
  */
@@ -841,12 +848,16 @@ export function redact(text, pairs) {
   // or punctuation, file://), or after a colour code or a JSON escape (\n, \r, \t), which tool output and the JSON
   // report put right before a path; never inside a longer path (/mnt/work/fae is not /work/fae)
   const before = String.raw`(?<=^|[\s'"\x60=:;,()\[\]{}<>|]|file://|\\[nrt]|(?:\x1b|\\u001b)\[[\d;?]*[A-Za-z])`;
+  // a path ends at a separator, a quote, a closing bracket, `|`, `:`, `,`, `;`, a colour code (ESC) or the end, or at the
+  // punctuation that ends a sentence ("in /x/repo.", "/x/repo!", "(in /x/repo.)", "/x/repo...") when whitespace, a quote,
+  // a closing bracket, a colour code or the end follows it, or, in the JSON report, the quote that ends the string or an
+  // escape (\n, \"); never at a letter, digit, `-`, `=` or `.` that goes on with a longer name (/x/repo2, /x/repo.bak)
+  const after = String.raw`(?=[/\\\s'"\x60):,;\]}>|\x1b]|[.!?]+(?:[\s'"\x60)\]}>|\\\x1b]|$)|$)`;
   let out = String(text);
-  for (const [from, to] of [...pairs].filter(([f]) => f && f.length > 1).sort((a, b) => b[0].length - a[0].length)) {
-    const esc = from.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // a boundary is a separator, quote, bracket or punctuation, or a full stop that ends a sentence ("in /x/repo."): one
-    // followed by whitespace or the end, or, in the JSON report, by the quote that ends the string or an escape (\n, \")
-    out = out.replace(new RegExp(before + esc + '(?=[/\\\\\\s\'"`):,;\\]]|\\.(?:[\\s"\\\\]|$)|$)', 'gm'), to);
+  const dirs = pairs.map(([from, to]) => [String(from ?? '').replace(/\/+$/, ''), to]).filter(([d]) => d.length > 1);
+  for (const [dir, to] of dirs.sort((a, b) => b[0].length - a[0].length)) {
+    const esc = dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(before + esc + after, 'gm'), to);
   }
   return out;
 }

@@ -609,6 +609,36 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   an external file it cannot read (a directory, a socket, no permission) as a finding, never a crash" and "the
   character gltf command reads no FIFO and no device as an external file: a finding, never a read without end" in
   `tests/gltf-import.test.ts` (failed on the old code).
+- Committed records (`withoutLocalPaths` in `src/core/paths.ts`): the checkout, the output directory and the home
+  directory are rewritten also right before the punctuation that ends a sentence when whitespace, a closing bracket, a
+  quote or the end follows it: `.)`, `!`, `?`, an ellipsis, `."`. Only a full stop followed by whitespace or the end
+  counted, so "(in /home/user.)" or "at /home/user!" kept the path. `/srv/fae.bak` and `/srv/fae!x` stay: they are
+  other names. Test "rewrites a directory before the punctuation that ends a sentence" in `tests/local-paths.test.ts`
+  (failed on the old code).
+- `npm run verify`, the report (`redact` in `scripts/lib/verify-steps.mjs`): a path is redacted also right before `}`,
+  `>`, `|` and a colour code (`/home/user\x1b[0m` in coloured tool output), and before the punctuation that ends a
+  sentence (`.)`, `!`, `?`, an ellipsis, a full stop and a quote), as in `withoutLocalPaths`. These kept the home or
+  checkout path in the report. A path followed by `=` stays as it is, like `/home/user2`: `=` goes on with a longer
+  name. Test "redacts a path before a closing brace or angle bracket, `|`, a colour code or the punctuation that ends
+  a sentence" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`, the report: the home directory is redacted as HOME gives it and as the user database does
+  (`os.userInfo()`), each only when it is an absolute path other than the filesystem root. With HOME empty or `/`,
+  verify had no home directory to redact, and the user's own one stayed in the report (a fetch error naming
+  `<home>/…`, for one). `redact` also leaves out a path that is the root once its trailing separators are gone: HOME
+  `//` passed its length check and put `~` at every path boundary of the report. Tests "redacts the home directory of
+  the user database when HOME is empty or the filesystem root" and "never redacts with a home directory that is empty
+  or the filesystem root" in `tests/verify.test.ts` (both failed on the old code).
+- `npm run verify` F7: the Blender gate (`GATES` in `scripts/lib/verify-steps.mjs`) also counts as Blender code three
+  files the Blender-gated tests import or read outside the Cycles backend: `src/core/scene-contract.ts` (imported by
+  `tests/cycles-blender5.test.ts`, and through `src/core/config.ts` by `tests/face-corrections-blender.test.ts`),
+  `src/engines/character/characters.ts` (both, through `src/engines/cycles/contract.ts`) and the hybrid testbed's
+  `project.json`, which `tests/cycles-blender5.test.ts` renders (`testbeds/`, or `projects/` should one exist there).
+  A change to one of them with those tests skipped passed F7. The other files they import are still not listed.
+  Test "counts what the Blender-gated tests import or read outside the Cycles backend as Blender code" in
+  `tests/verify.test.ts` (failed on the old code). The gate also counts `config/render.json`, which both tests read:
+  its `cycles.blender` is a Blender `findBlender` tries, so a change to it can decide whether they run, and
+  `tests/cycles-blender5.test.ts` renders with its draft profile. Test "counts the render configuration the
+  Blender-gated tests read as Blender code" (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

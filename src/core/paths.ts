@@ -177,8 +177,12 @@ const spellings = (dir: string) => {
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** what may come right before a path in tool output: start of text, a delimiter, or a file:// URL */
 const BEFORE = String.raw`(?<=^|[\s'"\x60=:;,()\[\]{}<>|]|file://)`;
-/** what may come right after a directory's own name: a separator, a delimiter, a full stop that ends a sentence, or the end */
-const AFTER = String.raw`(?=$|[\\/\s'"\x60:;,()\[\]{}<>|]|\.(?:\s|$))`;
+/**
+ * what may come right after a directory's own name: a separator, a delimiter or the end, or the punctuation that ends a
+ * sentence (a full stop, `!`, `?`, an ellipsis) when whitespace, a closing bracket, a quote or the end follows it
+ * (`/srv/fae.bak` and `/srv/fae!x` are other names)
+ */
+const AFTER = String.raw`(?=$|[\\/\s'"\x60:;,()\[\]{}<>|]|[.!?]+(?:$|[\s'"\x60)\]}>]))`;
 
 /**
  * Text for a committed record, such as a tool's error message: the checkout written `.`, an output directory outside it

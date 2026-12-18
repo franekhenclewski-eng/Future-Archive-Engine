@@ -804,6 +804,34 @@ describe('npm run verify: the vitest report', () => {
     expect(gatedSkips([{ file: 'tests/voice.test.ts', name: 'kokoro' }], ['src/engines/cycles/blender/acting.py'])).toEqual([]);
   });
 
+  it('counts what the Blender-gated tests import or read outside the Cycles backend as Blender code', () => {
+    const skipped = [
+      { file: 'tests/cycles-blender5.test.ts', name: 'cycles adapter › renders a walking character' },
+      { file: 'tests/face-corrections-blender.test.ts', name: 'face corrections' },
+    ];
+    // tests/cycles-blender5.test.ts imports src/core/scene-contract.ts (face-corrections through src/core/config.ts),
+    // both import src/engines/character/characters.ts through src/engines/cycles/contract.ts, and cycles-blender5
+    // renders the hybrid testbed's spec, which projectDir finds in testbeds/ (or in projects/ first, should one exist)
+    for (const f of ['src/core/scene-contract.ts', 'src/engines/character/characters.ts', 'testbeds/testbed-hybrid-control/project.json', 'projects/testbed-hybrid-control/project.json']) {
+      expect(gatedSkips(skipped, [f]), f).toEqual([{ gate: 'blender', enable: GATES[0].enable, touched: [f], tests: skipped }]);
+      expect(skipAudit(skipped, [f], 'full').status, f).toBe('blocked');
+    }
+    // the spec is where the test reads it; the testbed's other files and another testbed's spec are not read
+    expect(fs.existsSync(path.join(ROOT, 'testbeds/testbed-hybrid-control/project.json'))).toBe(true);
+    for (const f of ['testbeds/testbed-hybrid-control/production.json', 'testbeds/testbed-hybrid-control/script.md', 'testbeds/testbed-tablet-grip/project.json'])
+      expect(gatedSkips(skipped, [f]), f).toEqual([]);
+  });
+
+  it('counts the render configuration the Blender-gated tests read as Blender code', () => {
+    const skipped = [{ file: 'tests/face-corrections-blender.test.ts', name: 'face corrections' }];
+    // both tests call findBlender(loadRenderConfig(), …): config/render.json's cycles.blender is a Blender it tries, so a
+    // change to it can decide whether they run; cycles-blender5 also renders with its draft profile
+    expect(gatedSkips(skipped, ['config/render.json'])).toEqual([{ gate: 'blender', enable: GATES[0].enable, touched: ['config/render.json'], tests: skipped }]);
+    expect(skipAudit(skipped, ['config/render.json'], 'full').status).toBe('blocked');
+    // the other configuration files are not read by them
+    for (const f of ['config/series.json', 'config/engines.json', 'config/render.json.bak', 'src/config/render.json']) expect(gatedSkips(skipped, [f]), f).toEqual([]);
+  });
+
   it('counts a change to a Blender-gated test file itself as Blender code', () => {
     // the gated test was skipped, so its own changed lines never ran: no pass
     const skipped = [
@@ -1219,6 +1247,31 @@ describe('npm run verify: the script in a scratch repository (--preflight)', () 
     // the usage error keeps its own code
     expect(spawnSync(process.execPath, [path.join(ROOT, 'scripts/verify.mjs'), '--no-such-option'], { encoding: 'utf8', timeout: 60_000 }).status).toBe(64);
   });
+
+  it('redacts the home directory of the user database when HOME is empty or the filesystem root', () => {
+    // os.homedir() returns HOME as it is ('', '/', '//'); the user database's home directory is stubbed, so the test
+    // knows it. The origin remote is a missing directory in it, so P1's warning names it (git fetch fails).
+    const home = '/srv/fae-verify-home';
+    const userInfo = `data:text/javascript,${encodeURIComponent(`import os from 'node:os'; const info = os.userInfo; os.userInfo = (o) => ({ ...info(o), homedir: '${home}' });`)}`;
+    scratch(({ dir, git }) => {
+      git('remote', 'set-url', 'origin', `${home}/missing-origin`);
+      const warning = (HOME: string) => {
+        fs.rmSync(path.join(dir, 'output'), { recursive: true, force: true });
+        const r = spawnSync(process.execPath, ['--import', userInfo, 'scripts/verify.mjs', '--preflight'], { cwd: dir, env: { ...process.env, ...GIT_ENV, HOME }, encoding: 'utf8', timeout: 60_000 });
+        const reports = fs.readdirSync(path.join(dir, 'output/verify')).filter((f) => /^[0-9a-f]{7}-.*\.(json|md)$/.test(f));
+        expect(reports.length, HOME).toBe(2);
+        for (const f of reports) expect(fs.readFileSync(path.join(dir, 'output/verify', f), 'utf8'), `${HOME}: ${f}`).not.toContain(home);
+        expect(String(r.stdout), HOME).not.toContain(home);
+        return String(r.stdout)
+          .split('\n')
+          .find((l) => l.startsWith('- git fetch failed'));
+      };
+      const usual = warning(home);
+      expect(usual).toContain("'~/missing-origin'");
+      // '' or '/' as HOME left the user's home directory in the report; '//' put `~` at every path boundary
+      for (const HOME of ['', '/', '//']) expect(warning(HOME), JSON.stringify(HOME)).toBe(usual);
+    });
+  });
 });
 
 describe('npm run verify: git, environment and report helpers', () => {
@@ -1628,6 +1681,32 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(redact(JSON.stringify(record, null, 2), pairs)).toBe(JSON.stringify(want, null, 2));
     // the same text before JSON.stringify, as verify.mjs redacts a step's reason and output
     expect(Object.values(record).map((t) => redact(t, pairs))).toEqual(Object.values(want));
+  });
+
+  it('redacts a path before a closing brace or angle bracket, `|`, a colour code or the punctuation that ends a sentence', () => {
+    const pairs: [string, string][] = [
+      ['/work/fae', '.'],
+      ['/root', '~'],
+    ];
+    // what may come after a path, as AFTER in src/core/paths.ts, and the colour code tool output puts after one
+    expect(redact('{/root} </root> a|/root|b {/work/fae}x </work/fae>out', pairs)).toBe('{~} <~> a|~|b {.}x <.>out');
+    expect(redact(' FAIL \x1b[31m/work/fae\x1b[39m in \x1b[2m/root\x1b[22m', pairs)).toBe(' FAIL \x1b[31m.\x1b[39m in \x1b[2m~\x1b[22m');
+    // the punctuation that ends a sentence, also before a closing bracket or a quote
+    expect(redact("(in /work/fae.) at /root! or /root? and /work/fae... 'in /root.' /root.\x1b[0m", pairs)).toBe("(in ..) at ~! or ~? and .... 'in ~.' ~.\x1b[0m");
+    expect(redact(JSON.stringify({ reason: '(in /work/fae.) at /root!', colour: '/root\x1b[0m' }), pairs)).toBe(JSON.stringify({ reason: '(in ..) at ~!', colour: '~\x1b[0m' }));
+    // a longer name stays: `=`, `!` or `.` followed by more of it, as a digit or an extension
+    expect(redact('x=/root=y /root!x /root.bak /work/fae..x /work/fae2', pairs)).toBe('x=/root=y /root!x /root.bak /work/fae..x /work/fae2');
+  });
+
+  it('never redacts with a home directory that is empty or the filesystem root (HOME="", "/" or "//")', () => {
+    const text = "fatal: '/srv/x' (in /work/fae): see /usr/bin/git, then //net/share.";
+    for (const root of ['', '/', '//', '///']) expect(redact(text, [[root, '~']]), JSON.stringify(root)).toBe(text);
+    expect(
+      redact(text, [
+        ['//', '~'],
+        ['/work/fae/', '.'],
+      ]),
+    ).toBe("fatal: '/srv/x' (in .): see /usr/bin/git, then //net/share.");
   });
 
   it('reads a GitHub repository only from a remote whose host is github.com (G7-35)', () => {
