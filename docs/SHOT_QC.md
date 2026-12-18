@@ -24,7 +24,7 @@ Output goes to `output/<id>/qc/shots/<quality>/<shot>/`:
 | **potential artistic issue** | a measurement that may be a choice | nothing in focus, a silhouette that does not separate |
 | **intentional effect** | a would-be anomaly the spec asks for | a low-key shot's dark frame (the subject still reads), a high-key shot's clipped white, a `post.flash` / `post.fade` window, low contrast inside a dense atmosphere (smoke, steam) |
 
-Context comes from the spec:
+Context comes from the spec, and the renderer from the run's shot state:
 - `lighting.intent`;
 - the flash/fade windows (`intentionalUniformWindows`, the same windows production QC uses);
 - the look's atmosphere and the camera's depth of field;
