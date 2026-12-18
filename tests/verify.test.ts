@@ -1249,6 +1249,9 @@ describe('npm run verify: the secret scan of the tree (F12)', () => {
       GIT_COMMITTER_NAME: 'test',
       GIT_COMMITTER_EMAIL: 'test@example.com',
       GITLEAKS: path.join(top, 'gitleaks'),
+      // the npm steps fail at once there: no debug log of theirs in the home directory, no update check
+      npm_config_logs_max: '0',
+      npm_config_update_notifier: 'false',
     };
     const write = (file: string, text: string) => {
       fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
