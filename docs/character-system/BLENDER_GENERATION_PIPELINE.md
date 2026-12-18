@@ -20,7 +20,7 @@ renders. `--force` ignores the cache. `--provider=mpfb` runs the comparison prov
 |---|---|---|
 | 1. parse, resolve | `src/pipeline/body-generation.ts` → character system | spec 1.1.0 → resolved character, proportions (fae-anthro 1.1.0), plausibility |
 | 2. request | `generation.ts` `bodyRequest` | provider, target weights, per-side targets, asymmetry; `requestHash` |
-| 3. cache | `body-generation.ts` | skip when `report.json` has the same request hash, generator version, Blender version and views |
+| 3. cache | `body-generation.ts` `bodyReuseRefusal` | skip when `result.json` has the same request hash, generator version, Blender version and views, and `source.key` beside it is the key of the generator sources now (`generatorSourceKey`: the provider's script, the modules it imports in its folder and in the Cycles adapter's folder, and the data beside them); a result without `source.key` is generated again |
 | 4. Blender | `findBlender(role 'generation')` → 5.0.1; the provider's script (`body_gen.py <request.json> <dir>`) | 30 min timeout, `--factory-startup`; a provider may set environment variables (`mpfb`: `BLENDER_USER_EXTENSIONS`) |
 | 5. shape | `shaped_base` | macro targets (with the young/old age blend), then surface targets, on the CC0 base mesh; new self-intersections the surface targets cause are separated (or, failing that, the targets reduced) and reported; MakeHuman units → metres, Z up, facing −Y; scaled to stature |
 | 5b. skin | `smoothed_skin` | shoulder-zone weights smoothed over the surface; used by the solve, the reference and the body ([DEFORMATION.md](DEFORMATION.md)) |
@@ -36,6 +36,7 @@ renders. `--force` ignores the cache. `--provider=mpfb` runs the comparison prov
 
 Output in `output/_characters/<id>/<requestHash>/` (or `--out`):
 - `request.json`, `result.json` and `report.json`;
+- `source.key`, written only with a complete result;
 - `body.glb` and `body.blend`;
 - the six PNG views.
 
