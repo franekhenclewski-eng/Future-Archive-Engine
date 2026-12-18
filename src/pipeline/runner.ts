@@ -27,7 +27,11 @@ import { loadRecord, loadSpec, markInterruptedRuns, recordRunEndSync, recordedHo
 import { DIR_LOCK_FILE, dirLockHolder, withDirLock, type DirLockOwner } from './dir-lock.js';
 import { PermanentError, engineVersion, visualShotKey, withRetries } from './cache.js';
 import { loadState, saveState } from './state.js';
-import { PROGRESS_INTERVAL_MS, openJournal, writeProgress } from './journal.js';
+import { PROGRESS_INTERVAL_MS, buildRenderReport, openJournal, readRunJournal, writeProgress, writeRenderReport } from './journal.js';
+import { DiskAdmissionError, RSS_SAMPLE_MS, asDiskFull, isDiskFull } from './scheduler.js';
+import { reapedChildrenCpuSeconds, resourceSampler, type ResourceSampler } from './resources.js';
+import { sweepTemps } from './clean.js';
+import { loadRenderConfig } from '../core/config.js';
 import { interruptionEnd, onInterruption, readCancelRequest, type CancelRequest } from './run-signals.js';
 import {
   RESUMABLE_STATUSES,
@@ -61,15 +65,38 @@ export const shotKey = visualShotKey;
 /** How a run ended: as the stages report it, or cancelled (a cancel request) or interrupted (aborted without one). */
 export type RunResult = Omit<StagesRunResult, 'status'> & { status: StagesRunResult['status'] | 'cancelled' | 'interrupted' };
 
-/** Whether `e` (or an error it wraps) is a write that failed because the disk is full. */
+/**
+ * Whether `e` (or an error it wraps) says the disk is full: ENOSPC from a write, "No space left on device" from a tool,
+ * or a job the disk check refused (scheduler.ts isDiskFull). A run it ends is interrupted, not failed (ADR-043).
+ */
 export function diskFull(e: unknown): boolean {
-  for (let x: unknown = e, depth = 0; x && depth < 5; x = (x as { cause?: unknown }).cause, depth++) {
-    if ((x as NodeJS.ErrnoException).code === 'ENOSPC') return true;
-    if (x instanceof AggregateError && x.errors.some((y) => diskFull(y))) return true;
-    if (x instanceof Error && /\bENOSPC\b|No space left on device/.test(x.message)) return true;
-  }
-  return false;
+  return isDiskFull(e);
 }
+
+/** The first error in `e`, its causes or an AggregateError's errors that `pick` accepts. */
+function findError<T>(e: unknown, pick: (x: unknown) => x is T, depth = 0): T | undefined {
+  for (let x: unknown = e, d = depth; x && d < 8; x = (x as { cause?: unknown }).cause, d++) {
+    if (pick(x)) return x;
+    if (x instanceof AggregateError)
+      for (const y of x.errors) {
+        const found = findError(y, pick, d + 1);
+        if (found) return found;
+      }
+  }
+  return undefined;
+}
+
+/**
+ * The reason a run a full disk ended is recorded with: the disk check's refusal as it says it (`disk: need …, free …`),
+ * else `disk full: <the error>`.
+ */
+export function diskReason(e: unknown, msg: string): string {
+  const refused = findError(e, (x): x is DiskAdmissionError => x instanceof DiskAdmissionError);
+  return refused ? withoutLocalPaths(refused.message).slice(0, 500) : `disk full: ${msg.slice(0, 500)}`;
+}
+
+/** An error that says the disk is full, as a permanent DiskFullError (a retry would fill the disk again); others as they are. */
+const permanentIfDiskFull = (e: unknown): unknown => (e instanceof PermanentError ? e : (asDiskFull(e) ?? e));
 
 /** How long a run waits for a run lock it cannot read (being written, or just released) before it fails. */
 const RUN_LOCK_UNREADABLE_WAIT_MS = 60_000;
@@ -217,6 +244,16 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
     throw e;
   }
   for (const h of marked) log.warn(`an earlier run ended without recording its end — recorded as ${h.status}`, h);
+  // the temporary files of writers that have ended (ADR-043): this run holds the run lock, so no other run is alive, and
+  // a temporary file another kind of writer names with its pid stays while that pid lives. Never fails the run
+  try {
+    const swept = sweepTemps(projectId, { currentRun: runId });
+    if (swept.removed.length)
+      log.info('removed the temporary files of writers that have ended', { files: swept.removed.length, bytes: swept.bytes, first: swept.removed.slice(0, 5).map((t) => t.rel) });
+    for (const error of swept.errors) log.warn('could not remove a temporary file', { error });
+  } catch (e) {
+    log.warn('the sweep of temporary files failed (the run goes on)', { error: (e as Error).message });
+  }
   const putEntry = (rec: { history: HistoryEntry[] }) => {
     rec.history = rec.history.filter((h) => h.runId !== runId).concat(entry);
   };
@@ -275,9 +312,26 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
       log.warn('could not write the run heartbeat', { error: (e as Error).message });
     }
   };
+  // the run's resources (render-report.json): memory of its process tree and free disk, sampled every RSS_SAMPLE_MS
+  // and at every stage's start and end; CPU time from here to the report
+  let sampler: ResourceSampler | undefined;
+  let lastSample = 0;
+  const cpu0 = process.cpuUsage();
+  const children0 = reapedChildrenCpuSeconds();
+  const sample = (force = false) => {
+    if (!sampler || (!force && Date.now() - lastSample < RSS_SAMPLE_MS)) return;
+    lastSample = Date.now();
+    try {
+      sampler.sample(currentStage);
+    } catch (e) {
+      log.warn("could not sample the run's resources", { error: (e as Error).message });
+      sampler = undefined;
+    }
+  };
   let timer: ReturnType<typeof setInterval> | undefined;
   const startPolling = () => {
     timer = setInterval(() => {
+      sample();
       try {
         if (!controller.signal.aborted) {
           const req = readCancelRequest(cancelFile);
@@ -350,21 +404,29 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
     currentStage = name;
     entry.stages[name] = { status: 'running' };
     beat(true);
+    sample(true);
     try {
-      // an aborted run never starts another attempt: the check before each attempt throws a permanent error
+      // an aborted run never starts another attempt: the check before each attempt throws a permanent error, and a full
+      // disk is never retried (DiskFullError): the next attempt would fill it again
       const r = await withRetries(
-        () => {
+        async () => {
           checkpoint();
-          return fn();
+          try {
+            return await fn();
+          } catch (e) {
+            throw permanentIfDiskFull(e);
+          }
         },
         { attempts, onRetry: (a, e) => log.warn(`stage ${name} attempt ${a} failed — retrying`, { error: e.message.slice(0, 500) }) },
       );
       const detail = detailOf?.(r);
+      sample(true);
       entry.stages[name] = { status: 'done', seconds: (Date.now() - t0) / 1000, ...(detail ? { detail } : {}) };
       state.stages[name] = { status: 'done', at: new Date().toISOString(), ...(detail ? { detail } : {}) };
       saveState(state);
       return r;
     } catch (e) {
+      sample(true);
       const msg = (e as Error).message;
       // production.json is committed: tool messages there name no local directory (state.json and the log keep them)
       entry.stages[name] = { status: 'failed', seconds: (Date.now() - t0) / 1000, detail: withoutLocalPaths(msg).slice(0, 500) };
@@ -377,6 +439,47 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
   const stopHere = (name: StageName) => opts.stopAfter === name;
   const result = (status: RunResult['status'], more: Partial<RunResult> = {}): RunResult => ({ status, runId, logFile, ...more });
   const stopped = (after: StageName): RunResult => result(settle('stopped', opts.only ? `render --shot ${opts.only.join(',')}: stopped after ${after}` : `--stop-after ${after}`));
+  /**
+   * runs/<runId>/render-report.json (ADR-043): written before the film is registered (the version keeps a copy) and
+   * again when the run ends. Evidence only: a report that cannot be written is logged and the run goes on.
+   */
+  const writeReport = (ended: boolean) => {
+    if (!ctx) return;
+    try {
+      sample(true);
+      const { jobs, events } = readRunJournal(ctx);
+      const cpu = process.cpuUsage(cpu0);
+      const children = reapedChildrenCpuSeconds();
+      let config: unknown = null;
+      try {
+        config = loadRenderConfig();
+      } catch (e) {
+        config = { error: (e as Error).message.slice(0, 300) };
+      }
+      const only = opts.only ? new Set(opts.only) : undefined;
+      writeRenderReport(
+        ctx,
+        buildRenderReport({
+          projectId,
+          runId,
+          quality: opts.quality,
+          ended,
+          entry,
+          shots: timeline.shots.filter((s) => !only || only.has(s.id)).map((s) => ({ id: s.id, frames: s.renderFrames })),
+          states: state.shots[opts.quality] ?? {},
+          renderStats: ctx.renderStats,
+          jobs,
+          events,
+          config,
+          filmFrames: timeline.totalFrames,
+          resources: sampler?.summary() ?? null,
+          cpu: { userSeconds: cpu.user / 1e6, systemSeconds: cpu.system / 1e6, childrenSeconds: children !== null && children0 !== null ? children - children0 : null },
+        }),
+      );
+    } catch (e) {
+      log.warn('could not write the render report (evidence only; the run goes on)', { error: (e as Error).message.slice(0, 300) });
+    }
+  };
 
   let res: RunResult;
   try {
@@ -398,6 +501,11 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
       renderStats: { rendered: [], cached: [], framesRendered: 0, seconds: 0, workers: 0, limitedBy: '' },
     };
     ctx = c;
+    try {
+      sampler = resourceSampler(dirs.base);
+    } catch (e) {
+      log.warn("could not sample the run's resources", { error: (e as Error).message });
+    }
     startPolling();
     beat(true);
     res = await (async (): Promise<RunResult> => {
@@ -440,6 +548,8 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
       const report = await stage('qc', () => qcStage(c));
 
       writeTiming(projectId, opts.quality, c.renderStats, state.shots[opts.quality] ?? {}, entry);
+      // the render report so far: the version registered next keeps a copy (register.ts copies it when present)
+      writeReport(false);
       // register the film (the record of its file; a draft's own copy)
       const output = await stage('register', () => registerStage(c));
       if (report.status === 'fail') {
@@ -468,13 +578,14 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
       if (req) settle('cancelled', `cancelled by ${req.by}${req.reason ? ` (${req.reason})` : ''}`, { cancel: { ...req }, error: msg.slice(0, 1000) });
       else if (controller.signal.aborted) settle('interrupted', `aborted: ${msg.slice(0, 500)}`, { error: msg.slice(0, 1000) });
       // a full disk is not the run's fault: interrupted, so that `fae resume` (once space is freed) and the queue pick it up
-      else if (diskFull(e)) settle('interrupted', `disk full: ${msg.slice(0, 500)}`, { error: msg.slice(0, 1000) });
+      else if (isDiskFull(e)) settle('interrupted', diskReason(e, msg), { error: msg.slice(0, 1000) });
       else settle('failed', msg.slice(0, 500), { error: msg.slice(0, 1000) });
     }
     res = result(entry.status as RunResult['status']);
   }
   stopPolling();
   external?.removeEventListener('abort', forward);
+  writeReport(true);
   currentStage = null;
   beat(true);
   try {

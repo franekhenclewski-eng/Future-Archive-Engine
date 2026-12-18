@@ -189,6 +189,8 @@ export function findTemps(id: string, o: { currentRun?: string } & TempOwnerProb
   const kept: CleanItem[] = [];
   const item = (p: string, ended: boolean, reason: string) =>
     (ended ? removable : kept).push({ category: 'temp', path: p, rel: relOf(base, p), bytes: bytesOf(p), reason, ...(ended ? { action: 'remove' as const } : {}) });
+  const { shots, final } = outDir(id);
+  const encodeDir = (dir: string) => dir === final || path.dirname(dir) === shots;
   const walk = (dir: string, top: boolean) => {
     let entries: fs.Dirent[];
     try {
@@ -218,7 +220,8 @@ export function findTemps(id: string, o: { currentRun?: string } & TempOwnerProb
         item(p, t.ended, t.ended ? `a temporary write of ${t.owner}, which has ended` : `a temporary write of ${t.owner}, which may still be writing`);
         continue;
       }
-      const owner = partialOwner(e.name);
+      // an encode's partial file: only in shots/ and final/, which only runs write (look-dev and stills write elsewhere)
+      const owner = encodeDir(dir) ? partialOwner(e.name) : undefined;
       if (owner === undefined) continue;
       const mine = owner !== null && o.currentRun !== undefined && owner === runTag(o.currentRun);
       item(p, !mine, mine ? 'an encode of the run in progress' : `an encode of ${owner ? `run ${owner}` : 'a run'} that did not finish (only runs write it; the run lock shows none is alive)`);
