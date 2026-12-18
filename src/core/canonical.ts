@@ -13,7 +13,8 @@
  *   stableJson(v)  written out by hand: object keys sorted at every level, `undefined` object values left out.
  *                  Used by `hash16` (src/core/generation/artifact.ts: artefact records, character identities,
  *                  appearance, variants, look approvals, detail caches), the deformation and motion fingerprints, and,
- *                  with `{ nonFinite: 'throw' }`, the physics `canonicalJson` (src/engines/physics/fingerprint.ts).
+ *                  with `{ nonFinite: 'throw' }`, the physics engine's `canonicalJson` (its fingerprint module; core
+ *                  never names that engine's folder: tests/physics-garment-pipeline.test.ts).
  *
  * Where the two differ (each case is a golden vector in tests/canonical.test.ts):
  *   - integer-like keys ("2", "10": canonical array indices below 2^32 - 1): sortedJson writes them first, in numeric
