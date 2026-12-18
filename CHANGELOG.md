@@ -666,6 +666,16 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   `src/cli/commands/` as well, and names each place by file and line; test "`fae characters
   check` reads the identities file from the checkout, whatever the working directory" in
   `tests/character-visual-poc.test.ts`. Both failed on the old code.
+- Render host (`RuntimeSession.open`, `src/engines/render/host/render-shot.ts`): a step after Chromium's launch that
+  failed (an invalid quality profile, the page set-up, loading the runtime page or waiting for it) left the browser
+  open. No caller got a session to close, and the open browser kept the process alive, so `fae`, which reports an
+  error through `process.exitCode`, printed the error and did not exit (`fae stills <id> S01:1 --quality=bogus` was
+  still running 45 s after the error, until stopped). `open()` now closes the browser when a later step fails and
+  rethrows that step's error (a failing close does not hide it), for every caller of `open()`. The other Chromium launches (`runViewer` in
+  `src/pipeline/appearance-compare.ts`, `threeProbe` in `src/pipeline/exchange.ts`) already closed theirs in a
+  `finally` right after the launch. Tests in `tests/runtime-session.test.ts`: "a process whose open() fails after the
+  launch exits on its own, with the error" (still running at its 20 s timeout on the old code; skipped where no
+  Chromium is installed) and two with a stand-in browser that check the close (all three failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
