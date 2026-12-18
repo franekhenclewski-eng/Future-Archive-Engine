@@ -15,7 +15,11 @@ numbered section means it is not tagged; tags and releases are the owner's.
   run with no report.
 - Asset import: the `delete_verts` info message of an mhclo counts each vertex once. A repeated or overlapping index or
   range was counted again, so the message could name more vertices than the file lists, more even than the base mesh
-  has; `appearance_gen.py`'s `read_delete_verts` already collected them in a set.
+  has. The count merges the listed spans rather than collecting a value per vertex, so a file of many full-mesh ranges
+  is still read in milliseconds (50 000 such lines: 50 ms, against 11 s for a set of every vertex).
+- Look-dev story sheets: the sheet is built by `writeStorySheet` (`src/cli/lookdev-story-sheet.ts`), which an
+  FFmpeg-backed test runs: FFmpeg sets no `text` option, and each `textfile` holds exactly its label. The earlier test
+  only searched the source of `lookdev-story.ts`.
 - Standing rule: CLAUDE.md now asks for a clean-up after every finished stage. Whatever the stage needed only for a
   while and is certainly dead (one-off scripts and probes, temporary fixtures and test projects, scratch notes,
   replaced flags and fallbacks, code with no caller, merged worktrees and caches no film needs) is removed. Anything in

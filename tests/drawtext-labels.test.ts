@@ -13,6 +13,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { paths } from '../src/core/paths.js';
 import { drawtextFromFile, escapeFilterValue, ffmpegBin, run, withLabelFiles } from '../src/lib/media/ffmpeg.js';
+import { writeStorySheet } from '../src/cli/lookdev-story-sheet.js';
 
 const POSIX = process.platform !== 'win32';
 const HAS_DRAWTEXT = /^ \S+ drawtext /m.test(spawnSync(ffmpegBin(), ['-hide_banner', '-filters'], { encoding: 'utf8' }).stdout ?? '');
@@ -146,11 +147,13 @@ describe('the drawtext filter for a label file (pure)', () => {
     expect(written).toBe('S06 a b c d e f');
   });
 
-  it('lookdev-story draws its labels from label files, with no drawtext text option', () => {
+  // Graphify review of pull request 15 (a8e926d): this only grepped lookdev-story's source, so it passed with the label
+  // path in dead code. The sheet is now built by writeStorySheet, which the FFmpeg-backed test below runs; the CLI is
+  // only required to call it and to build no drawtext of its own.
+  it('lookdev-story builds its sheet with writeStorySheet and no drawtext of its own', () => {
     const src = fs.readFileSync(path.join(paths.root, 'src/cli/lookdev-story.ts'), 'utf8');
-    expect(src).toMatch(/withLabelFiles\(/);
-    expect(src).toMatch(/drawtextFromFile\(/);
-    expect(src).not.toMatch(/\btext=/);
+    expect(src).toMatch(/^await writeStorySheet\(files, labels, sheet, /m);
+    expect(src).not.toMatch(/drawtext|withLabelFiles|filter_complex|\btext=/);
   });
 });
 
@@ -208,6 +211,26 @@ describe.skipIf(!HAS_DRAWTEXT)('labels drawn by FFmpeg', () => {
     const drawn = await frame(drawtextFromFile(FONT, file, STYLE));
     expect(drawn.textfile).toEqual([file]);
     expect(drawn.pixels.equals(await reference('S01 hook'))).toBe(true);
+  });
+
+  it('writes the lookdev-story sheet with each label read from its own file, and no text option', async () => {
+    const frames = [0, 1].map((i) => path.join(dir, `still-${i}.png`));
+    for (const f of frames) await run('ffmpeg', ['-hide_banner', '-nostdin', '-y', '-f', 'lavfi', '-i', 'color=c=gray:s=64x96:d=1', '-frames:v', '1', f]);
+    const labels = [LABELS[0][1], LABELS[5][1]];
+    const sheet = path.join(dir, 'story-sheet.jpg');
+    let seen: { text: string[]; textfile: string[]; contents: string[] } | undefined;
+    await writeStorySheet(frames, labels, sheet, { width: 64, height: 96, cols: 2, font: FONT }, async (args) => {
+      // the real FFmpeg run, with its debug log: the values it set for the drawtext text options
+      const r = await run('ffmpeg', ['-hide_banner', '-nostdin', '-y', '-v', 'debug', ...args]);
+      const set = (key: string) => [...new Set([...r.stderr.matchAll(new RegExp(`Setting '${key}' to value '(.*)'$`, 'gm'))].map((m) => m[1]))];
+      seen = { text: set('text'), textfile: set('textfile'), contents: set('textfile').map((f) => fs.readFileSync(f, 'utf8')) };
+    });
+    expect(seen!.text).toEqual([]);
+    expect(seen!.contents).toEqual(labels);
+    expect(fs.statSync(sheet).size).toBeGreaterThan(0);
+    // the label files are gone once the sheet is written
+    expect(seen!.textfile.some((f) => fs.existsSync(f))).toBe(false);
+    await expect(writeStorySheet(frames, labels.slice(1), sheet, { width: 64, height: 96, cols: 2, font: FONT })).rejects.toThrow(/one label per frame/);
   });
 
   it('removes the label files when FFmpeg fails', async () => {
