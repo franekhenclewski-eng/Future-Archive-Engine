@@ -10,6 +10,9 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ### Follow-ups after pull request 7
 
+- Asset import: the `delete_verts` info message of an mhclo counts each vertex once. A repeated or overlapping index or
+  range was counted again, so the message could name more vertices than the file lists, more even than the base mesh
+  has; `appearance_gen.py`'s `read_delete_verts` already collected them in a set.
 - Standing rule: CLAUDE.md now asks for a clean-up after every finished stage. Whatever the stage needed only for a
   while and is certainly dead (one-off scripts and probes, temporary fixtures and test projects, scratch notes,
   replaced flags and fallbacks, code with no caller, merged worktrees and caches no film needs) is removed. Anything in

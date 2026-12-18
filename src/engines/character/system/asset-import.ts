@@ -89,6 +89,8 @@ export function validateMhclo(file: string, text: string, baseVertices: number):
   const add = (severity: Severity, message: string) => f.push({ file, severity, message });
   const s: MhcloSummary = { vertices: 0, nonConvex: 0, deleteVerts: 0, licence: licenceOf(text) };
   const scales = new Set<string>();
+  // the distinct base-mesh vertices delete_verts lists: an index or a range may repeat or overlap another
+  const deleted = new Set<number>();
   let section: 'header' | 'verts' | 'delete' = 'header';
   let lineNo = 0;
   for (const raw of text.split(/\r\n?|\n/)) {
@@ -114,12 +116,12 @@ export function validateMhclo(file: string, text: string, baseVertices: number):
         if (m[3] !== undefined) {
           const i = Number(m[3]);
           if (!Number.isInteger(i) || i < 0 || i >= baseVertices) add('error', `line ${lineNo}: delete_verts index ${i} outside 0..${baseVertices - 1}`);
-          else s.deleteVerts++;
+          else deleted.add(i);
         } else {
           const a = Number(m[1]);
           const b = Number(m[2]);
           if (a < 0 || b < a || b >= baseVertices) add('error', `line ${lineNo}: delete_verts range ${a} - ${b} outside 0..${baseVertices - 1}`);
-          else s.deleteVerts += b - a + 1;
+          else for (let k = a; k <= b; k++) deleted.add(k);
         }
       }
       continue;
@@ -144,6 +146,7 @@ export function validateMhclo(file: string, text: string, baseVertices: number):
     }
     if (key === 'vertexboneweights_file' || key === 'weights') add('info', `line ${lineNo}: ${key} is not used (weights come from the skin the proxy references)`);
   }
+  s.deleteVerts = deleted.size;
   if (!s.objFile) add('error', 'no obj_file');
   else if (!isPlainFileName(s.objFile)) add('error', `obj_file ${s.objFile} is not a plain file name in the asset's directory`);
   if (s.material && !isPlainFileName(s.material) && !/^\.\.\/materials\/[A-Za-z0-9_.-]+$/.test(s.material)) add('error', `material ${s.material} leaves the asset's directory`);

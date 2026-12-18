@@ -242,6 +242,19 @@ describe('safe asset import', () => {
     expect(r.findings.find((f) => /^delete_verts lists/.test(f.message))?.message).toMatch(/^delete_verts lists 13 base-mesh vertices, helpers included: /);
   });
 
+  // Graphify review of pull request 15: a repeated or overlapping index or range was counted again, so the message
+  // could name more vertices than delete_verts lists (more even than the base mesh has); appearance_gen.py's
+  // read_delete_verts collects them in a set
+  it('counts each vertex delete_verts lists once, however often an index or a range repeats or overlaps', () => {
+    const text = mhclo().replace('10 - 19 25 30 - 31\n', '10 - 19 25 30 - 31\n15 12 - 21\n0 - 99 0 - 99\n');
+    const r = validateMhclo('suit.mhclo', text, 100);
+    expect(r.findings.filter((f) => f.severity === 'error')).toEqual([]);
+    expect(r.summary.deleteVerts).toBe(100);
+    expect(r.findings.find((f) => /^delete_verts lists/.test(f.message))?.message).toMatch(/^delete_verts lists 100 base-mesh vertices/);
+    const overlap = validateMhclo('suit.mhclo', mhclo().replace('10 - 19 25 30 - 31\n', '0 - 10 5\n0 - 10\n'), 100);
+    expect(overlap.summary.deleteVerts).toBe(11);
+  });
+
   it('counts fitted vertices with a negative barycentric weight (shoes: extrapolated fitting)', () => {
     const r = validateMhclo('shoe.mhclo', mhclo().replace(' 1 2 3 0.2 0.3 0.5', ' 1 2 3 0.74 -0.65 0.91'), 100);
     expect(r.summary.nonConvex).toBe(1);
