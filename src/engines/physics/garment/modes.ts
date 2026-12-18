@@ -38,14 +38,15 @@ export interface ResolvedMode {
   feedsRenderer: boolean;
 }
 
-export const GARMENT_RUN_MODE: RunModeDefinition = {
+/** frozen: an importer cannot open the production gate in process (the constant it replaces could not be assigned either) */
+export const GARMENT_RUN_MODE: Readonly<RunModeDefinition> = Object.freeze({
   label: 'garment physics',
   subject: 'garment physics',
   env: GARMENT_MODE_ENV,
   modes: GARMENT_MODES,
   productionConsumer: PRODUCTION_STAGES_USE_GARMENT_PHYSICS,
   notConsumedMessage: 'no production stage consumes corrected garment geometry yet (Stage III Part VI); use validation',
-};
+});
 
 /**
  * The mode a run may use. Throws on an unknown mode and on a production request that is not allowed; never falls back

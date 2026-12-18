@@ -31,14 +31,15 @@ export const PRODUCTION_STAGES_USE_CHARACTER_DETAIL = runModeActivation(manifest
 export type DetailModeRequest = RunModeRequest;
 export type ResolvedDetailMode = ResolvedRunMode;
 
-export const DETAIL_RUN_MODE: RunModeDefinition = {
+/** frozen: an importer cannot open the production gate in process (the constant it replaces could not be assigned either) */
+export const DETAIL_RUN_MODE: Readonly<RunModeDefinition> = Object.freeze({
   label: 'character-detail',
   subject: 'the character detail engine',
   env: DETAIL_MODE_ENV,
   modes: DETAIL_MODES,
   productionConsumer: PRODUCTION_STAGES_USE_CHARACTER_DETAIL,
   notConsumedMessage: 'no production stage consumes character detail yet (Stage III Part VI); use validation',
-};
+});
 
 /** The mode a run may use. Throws on an unknown mode and on a production request that is not allowed; never falls back. */
 export function resolveDetailMode(r: DetailModeRequest = {}): ResolvedDetailMode {

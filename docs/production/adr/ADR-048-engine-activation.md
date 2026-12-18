@@ -46,7 +46,9 @@ and in four constants, with nothing that tied them together.
   (trimmed), else `disabled`; an unknown mode is an error; every mode but `disabled` is refused for a protected
   production; `production-opt-in` is refused from the environment, without a project and its opt-in, and while no
   production stage consumes the engine. Each engine keeps its `modes.ts` with its exported names, request and result
-  types and messages: a definition and a call (the garment engine maps `runs` to `solves`).
+  types and messages: a definition and a call (the garment engine maps `runs` to `solves`). The four definitions are
+  frozen (`Object.freeze`): the constants they replace could not be assigned by an importer, and an assignment to a
+  definition's `productionConsumer` must not open `production-opt-in` in process either (`tests/run-mode.test.ts`).
 - **Each manifest says how its engine is switched.** `EngineManifest.activation` (`src/core/engine.ts`) is one of
   `{ switch: 'always' }`, `{ switch: 'engines-config'; off }`, `{ switch: 'render-config'; key; env? }` and
   `{ switch: 'run-mode'; env; production; opensWith }`. A flag inside an engine is a `features[]` entry

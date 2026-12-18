@@ -29,14 +29,15 @@ export const PRODUCTION_STAGES_USE_DEFORMATION = runModeActivation(manifest).pro
 export type DeformationModeRequest = RunModeRequest;
 export type ResolvedDeformationMode = ResolvedRunMode;
 
-export const DEFORMATION_RUN_MODE: RunModeDefinition = {
+/** frozen: an importer cannot open the production gate in process (the constant it replaces could not be assigned either) */
+export const DEFORMATION_RUN_MODE: Readonly<RunModeDefinition> = Object.freeze({
   label: 'deformation',
   subject: 'the deformation engine',
   env: DEFORMATION_MODE_ENV,
   modes: DEFORMATION_MODES,
   productionConsumer: PRODUCTION_STAGES_USE_DEFORMATION,
   notConsumedMessage: 'no production stage consumes corrected skin yet (Stage III Part VI); use validation',
-};
+});
 
 /** The mode a run may use. Throws on an unknown mode and on a production request that is not allowed; never falls back. */
 export function resolveDeformationMode(r: DeformationModeRequest = {}): ResolvedDeformationMode {

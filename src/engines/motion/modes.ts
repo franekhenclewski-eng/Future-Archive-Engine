@@ -27,14 +27,15 @@ export const PRODUCTION_STAGES_USE_MOTION = runModeActivation(manifest).producti
 export type MotionModeRequest = RunModeRequest;
 export type ResolvedMotionMode = ResolvedRunMode;
 
-export const MOTION_RUN_MODE: RunModeDefinition = {
+/** frozen: an importer cannot open the production gate in process (the constant it replaces could not be assigned either) */
+export const MOTION_RUN_MODE: Readonly<RunModeDefinition> = Object.freeze({
   label: 'motion',
   subject: 'the motion engine',
   env: MOTION_MODE_ENV,
   modes: MOTION_MODES,
   productionConsumer: PRODUCTION_STAGES_USE_MOTION,
   notConsumedMessage: 'no production stage consumes motion tracks yet (Stage III Part VI); use validation',
-};
+});
 
 /** The mode a run may use. Throws on an unknown mode and on a production request that is not allowed; never falls back. */
 export function resolveMotionMode(r: MotionModeRequest = {}): ResolvedMotionMode {

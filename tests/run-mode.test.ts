@@ -13,10 +13,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
-import { resolveMotionMode } from '../src/engines/motion/modes.js';
-import { resolveDeformationMode } from '../src/engines/deformation/modes.js';
-import { resolveDetailMode } from '../src/engines/character-detail/modes.js';
-import { resolveGarmentMode } from '../src/engines/physics/garment/modes.js';
+import { MOTION_RUN_MODE, resolveMotionMode } from '../src/engines/motion/modes.js';
+import { DEFORMATION_RUN_MODE, resolveDeformationMode } from '../src/engines/deformation/modes.js';
+import { DETAIL_RUN_MODE, resolveDetailMode } from '../src/engines/character-detail/modes.js';
+import { GARMENT_RUN_MODE, resolveGarmentMode } from '../src/engines/physics/garment/modes.js';
 import { RUN_MODES, resolveRunMode, type RunModeDefinition } from '../src/core/run-mode.js';
 
 interface Request {
@@ -212,6 +212,28 @@ describe('the one resolver (src/core/run-mode.ts)', () => {
     const noPreview: RunModeDefinition = { ...consumed, modes: ['disabled', 'validation'] };
     expect(() => resolveRunMode(noPreview, { requested: 'preview', env: {} })).toThrow('fixture: unknown mode "preview" (disabled, validation)');
     expect(resolveRunMode(noPreview, { env: { FAE_FIXTURE_MODE: 'validation' } })).toMatchObject({ mode: 'validation', source: 'environment' });
+  });
+
+  it("the four definitions cannot be changed in process: the production gate stays the manifest's value", () => {
+    // Before ADR-048 each gate read a module constant (`PRODUCTION_STAGES_USE_* = false`), which no importer can assign.
+    // The definitions are exported objects now, so they are frozen: an assignment must not open production-opt-in.
+    const optIn = { requested: 'production-opt-in', projectId: 'some-film', projectOptIn: true, env: {} };
+    for (const [label, def, resolve] of [
+      ['motion', MOTION_RUN_MODE, resolveMotionMode],
+      ['deformation', DEFORMATION_RUN_MODE, resolveDeformationMode],
+      ['character-detail', DETAIL_RUN_MODE, resolveDetailMode],
+      ['garment physics', GARMENT_RUN_MODE, resolveGarmentMode],
+    ] as const) {
+      expect(Object.isFrozen(def), label).toBe(true);
+      expect(() => {
+        (def as { productionConsumer: boolean }).productionConsumer = true;
+      }, label).toThrow(TypeError);
+      expect(() => {
+        (def as { env: string }).env = 'FAE_SOMETHING_ELSE';
+      }, label).toThrow(TypeError);
+      expect(def.productionConsumer, label).toBe(false);
+      expect(() => resolve(optIn), label).toThrow(`${label}: no production stage consumes`);
+    }
   });
 
   it('the four engines use it: none of their modes.ts files repeats the rules', () => {
