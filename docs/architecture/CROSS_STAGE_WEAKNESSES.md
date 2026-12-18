@@ -384,8 +384,10 @@ maintenance or clarity only.
   provider `mh-skeletal@1.2.0`; the code is 1.5.0 (`src/engines/character/system/generation.ts`:40,
   `body_gen.py`:55). Now 1.5.0, with the provider history 1.3.0–1.5.0; test `tests/generation-docs.test.ts` (fails on
   the old text).
-- **Remaining, with owners (read):** `docs/ARCHITECTURE.md`:75-79 (the compatibility check runs "in its `validate`
-  stage", and only `models` can be disabled; both stale since X7; WP11); `docs/ARCHITECTURE.md`:222 (W11; WP11 or X18);
+- **Remaining, with owners (read):** `docs/ARCHITECTURE.md`:75-79 (it says the compatibility check runs "in its
+  `validate` stage" and only `models` can be disabled; at the head the check runs before any stage
+  (`src/pipeline/stages/prepare.ts`:44) and in the preflight, six manifests are optional, and `disabled` is handled per
+  activation since X7; WP11); `docs/ARCHITECTURE.md`:222 (W11; WP11 or X18);
   `docs/README.md` ADR register (written ADRs listed as reserved; WP11); `docs/deformation/CACHE.md`:94 (W6; X20);
   `src/pipeline/appearance.ts`:6 (W3; X18); `docs/production/BLENDER_VALIDATION.md` still describes the `delete_verts`
   block as open, fixed at `a776401` by `7079ba7` (X4 owner or WP11); the header comment of
