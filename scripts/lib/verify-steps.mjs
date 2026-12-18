@@ -122,7 +122,8 @@ export const USAGE = `usage: npm run verify [-- --preflight | --quick] [--worker
   --no-fetch    do not run git fetch first (offline); comparisons use the last fetched refs
   --with-render full tier: ask for the draft shot render; reported as not run until Part VI WP1's scratch isolation exists
 exit 0 local pass, 1 local fail, 2 incomplete (also when verify could not run: not a git checkout, an error of the
-script itself; or could not write its report), 64 usage error, 129/130/143 interrupted; reports in output/verify/`;
+script itself; or could not write the report of a run that would have passed), 64 usage error, 129/130/143
+interrupted; reports in output/verify/`;
 
 /**
  * @param {string[]} argv
