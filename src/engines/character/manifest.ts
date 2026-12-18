@@ -17,4 +17,7 @@ export const manifest: EngineManifest = {
   required: true,
   config: [],
   docs: 'docs/engines/character.md',
+  activation: { switch: 'always' },
+  // drawing generated clothing and hair in production scenes (look-approval.ts); S3-9 lists what opens it
+  features: [{ id: 'production-appearance', flag: 'PRODUCTION_RENDERERS_DRAW_APPEARANCE', production: false, opensWith: 'docs/character-system/PRODUCTION_APPEARANCE.md' }],
 };

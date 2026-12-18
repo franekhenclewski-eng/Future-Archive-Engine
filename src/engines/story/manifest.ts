@@ -19,4 +19,5 @@ export const manifest: EngineManifest = {
   required: true,
   config: ['FAE_LLM_URL', 'FAE_LLM_MODEL'],
   docs: 'docs/engines/story.md',
+  activation: { switch: 'always' },
 };

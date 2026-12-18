@@ -8,24 +8,23 @@
  *   geometry to a renderer;
  * - production-opt-in: may hand corrected geometry to a renderer. Needs the project's explicit opt-in, is refused for
  *   the protected productions, and is refused altogether while no production stage is wired to it (Part VI).
+ *
+ * The rules are src/core/run-mode.ts (ADR-048); whether a production stage consumes corrected garment geometry is
+ * written once, in the physics manifest's `activation.production`. The garment engine names its "may work" switch
+ * `solves`.
  */
-import { PROTECTED_PRODUCTIONS } from '../../../core/delivery.js';
+import { runModeActivation } from '../../../core/engine.js';
+import { resolveRunMode, type RunModeDefinition, type RunModeRequest } from '../../../core/run-mode.js';
+import { manifest } from '../manifest.js';
 import { GARMENT_MODES, type GarmentMode } from './contracts.js';
 
 export const GARMENT_MODE_ENV = 'FAE_GARMENT_PHYSICS';
 
 /** No production stage consumes corrected garment geometry yet: wiring it is Part VI (docs/physics/ROADMAP.md). */
-export const PRODUCTION_STAGES_USE_GARMENT_PHYSICS = false;
+export const PRODUCTION_STAGES_USE_GARMENT_PHYSICS = runModeActivation(manifest).production;
 
-export interface ModeRequest {
-  /** the mode asked for (a CLI flag, a test); wins over the environment */
-  requested?: string;
-  /** the project the run belongs to, if any */
-  projectId?: string;
-  /** the project's own configuration asks for production use */
-  projectOptIn?: boolean;
-  env?: NodeJS.ProcessEnv;
-}
+/** `requested` (a CLI flag, a test) wins over the environment; `projectOptIn`: the project's own configuration asks for production use. */
+export type ModeRequest = RunModeRequest;
 
 export interface ResolvedMode {
   mode: GarmentMode;
@@ -39,26 +38,21 @@ export interface ResolvedMode {
   feedsRenderer: boolean;
 }
 
-const isMode = (v: string): v is GarmentMode => (GARMENT_MODES as readonly string[]).includes(v);
+/** frozen: an importer cannot open the production gate in process (the constant it replaces could not be assigned either) */
+export const GARMENT_RUN_MODE: Readonly<RunModeDefinition> = Object.freeze({
+  label: 'garment physics',
+  subject: 'garment physics',
+  env: GARMENT_MODE_ENV,
+  modes: GARMENT_MODES,
+  productionConsumer: PRODUCTION_STAGES_USE_GARMENT_PHYSICS,
+  notConsumedMessage: 'no production stage consumes corrected garment geometry yet (Stage III Part VI); use validation',
+});
 
 /**
  * The mode a run may use. Throws on an unknown mode and on a production request that is not allowed; never falls back
  * silently to a weaker or stronger mode than the one asked for.
  */
 export function resolveGarmentMode(r: ModeRequest = {}): ResolvedMode {
-  const env = r.env ?? process.env;
-  const fromEnv = (env[GARMENT_MODE_ENV] ?? '').trim();
-  const raw = r.requested ?? (fromEnv || 'disabled');
-  const source: ResolvedMode['source'] = r.requested !== undefined ? 'request' : fromEnv ? 'environment' : 'default';
-  if (!isMode(raw)) throw new Error(`garment physics: unknown mode "${raw}" (${GARMENT_MODES.join(', ')})`);
-  if (raw === 'production-opt-in') {
-    if (r.projectId && (PROTECTED_PRODUCTIONS as readonly string[]).includes(r.projectId))
-      throw new Error(`garment physics: ${r.projectId} is a protected production; garment physics never runs in it`);
-    if (source === 'environment') throw new Error("garment physics: production use cannot be switched on from the environment; it needs the project's own opt-in");
-    if (!r.projectId || !r.projectOptIn) throw new Error("garment physics: production use needs a project and that project's explicit opt-in");
-    if (!PRODUCTION_STAGES_USE_GARMENT_PHYSICS) throw new Error('garment physics: no production stage consumes corrected garment geometry yet (Stage III Part VI); use validation');
-  }
-  if (r.projectId && (PROTECTED_PRODUCTIONS as readonly string[]).includes(r.projectId) && raw !== 'disabled')
-    throw new Error(`garment physics: ${r.projectId} is a protected production; garment physics never runs in it`);
-  return { mode: raw, source, solves: raw !== 'disabled', writes: raw !== 'disabled', feedsRenderer: raw === 'production-opt-in' };
+  const { mode, source, runs, writes, feedsRenderer } = resolveRunMode(GARMENT_RUN_MODE, r);
+  return { mode, source, solves: runs, writes, feedsRenderer };
 }

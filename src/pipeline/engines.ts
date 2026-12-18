@@ -1,9 +1,11 @@
 /**
- * Engine registry: the manifests of every engine and integration, the enable/disable configuration and the
- * compatibility check run before a production. `npm run fae -- engines` prints it.
+ * Engine registry: the manifests of every engine and integration, the enable/disable configuration, the compatibility
+ * check run before a production and the activation report (ADR-048: how each engine is switched, its state now,
+ * whether a production consumes it, the document that lists what opens it). `npm run fae -- engines` prints it.
  */
-import { checkCompatibility, type CompatibilityProblem, type EngineManifest } from '../core/engine.js';
-import { loadEnginesConfig } from '../core/config.js';
+import { activationSummary, checkCompatibility, type CompatibilityProblem, type EngineManifest, type EngineSwitch } from '../core/engine.js';
+import { loadEnginesConfig, loadRenderConfig } from '../core/config.js';
+import { RUN_MODES, resolveRunMode } from '../core/run-mode.js';
 import { manifest as story } from '../engines/story/manifest.js';
 import { manifest as render } from '../engines/render/manifest.js';
 import { manifest as character } from '../engines/character/manifest.js';
@@ -29,10 +31,6 @@ export function engineStatus(disabled = loadEnginesConfig().disabled): EngineSta
   return { manifests: ENGINES, disabled, problems: checkCompatibility(ENGINES, disabled) };
 }
 
-export function isEnabled(id: string, disabled = loadEnginesConfig().disabled): boolean {
-  return !disabled.includes(id);
-}
-
 /** Throw if the configured engine set is inconsistent. Called by the runner before any stage. */
 export function assertEnginesCompatible(disabled = loadEnginesConfig().disabled): void {
   const problems = checkCompatibility(ENGINES, disabled);
@@ -42,4 +40,85 @@ export function assertEnginesCompatible(disabled = loadEnginesConfig().disabled)
 /** id → implementation version, recorded with every run (production.json history) and in delivery manifests. */
 export function engineVersions(): Record<string, string> {
   return Object.fromEntries(ENGINES.map((m) => [m.id, m.version]));
+}
+
+/** One row of the activation report: an engine, or a feature inside one (`<engine>/<feature>`). */
+export interface ActivationRow {
+  id: string;
+  /** the switch; `constant` for a feature switched by a constant in code */
+  switch: EngineSwitch | 'constant';
+  /** how it is switched, as a predicate ("it …") */
+  how: string;
+  /** its state for this configuration and environment */
+  state: string;
+  /** whether a production run uses it when it is on */
+  production: boolean;
+  /** the document that lists what must be true before a production may use it (run-mode engines and features) */
+  gate?: string;
+}
+
+export interface ActivationInputs {
+  /** config/engines.json `disabled` */
+  disabled?: string[];
+  /** config/render.json, parsed */
+  render?: unknown;
+  env?: NodeJS.ProcessEnv;
+}
+
+/** A boolean at a dotted path of a parsed configuration file; undefined when the path does not hold a boolean. */
+function configBoolean(config: unknown, key: string): boolean | undefined {
+  let v: unknown = config;
+  for (const part of key.split('.')) v = v !== null && typeof v === 'object' ? (v as Record<string, unknown>)[part] : undefined;
+  return typeof v === 'boolean' ? v : undefined;
+}
+
+/**
+ * How every engine is switched and where it stands now. Built from the manifests, config/engines.json,
+ * config/render.json and the environment only: it loads no engine.
+ */
+export function activationReport(o: ActivationInputs = {}): ActivationRow[] {
+  const disabled = o.disabled ?? loadEnginesConfig().disabled;
+  const env = o.env ?? process.env;
+  const rows: ActivationRow[] = [];
+  for (const m of ENGINES) {
+    const a = m.activation;
+    const row = { id: m.id, switch: a.switch, how: activationSummary(a) };
+    switch (a.switch) {
+      case 'always':
+        rows.push({ ...row, state: 'on', production: true });
+        break;
+      case 'engines-config':
+        rows.push({ ...row, state: disabled.includes(m.id) ? 'off (config/engines.json "disabled")' : 'on', production: true });
+        break;
+      case 'render-config': {
+        const fromConfig = configBoolean(o.render ?? loadRenderConfig(), a.key);
+        if (fromConfig === undefined) throw new Error(`${m.id}: config/render.json has no boolean ${a.key} (the manifest's activation key)`);
+        const fromEnv = !!a.env && env[a.env] === '1';
+        const state = fromEnv ? `on (${a.env}=1)` : fromConfig ? `on (config/render.json ${a.key})` : 'off';
+        rows.push({ ...row, state, production: true });
+        break;
+      }
+      case 'run-mode': {
+        let state: string;
+        try {
+          const r = resolveRunMode({ label: m.id, subject: m.name, env: a.env, modes: RUN_MODES, productionConsumer: a.production, notConsumedMessage: 'no production stage consumes it' }, { env });
+          state = r.source === 'environment' ? `${r.mode} (${a.env})` : `${r.mode} (${r.source})`;
+        } catch (e) {
+          state = `refused at run time: ${(e as Error).message}`;
+        }
+        rows.push({ ...row, state, production: a.production, gate: a.opensWith });
+        break;
+      }
+    }
+    for (const f of m.features ?? [])
+      rows.push({
+        id: `${m.id}/${f.id}`,
+        switch: 'constant',
+        how: `is switched by the constant ${f.flag} in code (a code change)`,
+        state: f.production ? 'on' : 'off',
+        production: f.production,
+        gate: f.opensWith,
+      });
+  }
+  return rows;
 }

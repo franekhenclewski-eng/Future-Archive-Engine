@@ -77,8 +77,10 @@ const HELP_ENTRIES: HelpEntry[] = [
   {
     name: 'engines',
     section: 'Engines & configuration',
-    usage: `  engines                                               engine/integration versions, contracts, dependencies and the
-                                                        compatibility check (exit 1 if the set is inconsistent)`,
+    usage: `  engines                                               engine/integration versions, contracts, dependencies, how each
+                                                        is switched (activation, state now, production consumer, gate
+                                                        document) and the compatibility check (exit 1 if the set is
+                                                        inconsistent)`,
   },
   {
     name: 'characters',
@@ -116,8 +118,9 @@ async function main() {
       return;
 
     case 'engines': {
-      const { engineStatus } = await import('../pipeline/engines.js');
+      const { engineStatus, activationReport } = await import('../pipeline/engines.js');
       const st = engineStatus();
+      const activation = activationReport({ disabled: st.disabled });
       for (const m of st.manifests) {
         const deps =
           Object.entries(m.dependsOn)
@@ -126,6 +129,11 @@ async function main() {
         const state = st.disabled.includes(m.id) ? 'DISABLED' : m.required ? 'required' : 'optional';
         console.log(`${m.id.padEnd(10)} v${m.version.padEnd(7)} contract ${m.contract.padEnd(6)} ${state.padEnd(9)} deps: ${deps}`);
         console.log(`${''.padEnd(10)} ${m.purpose}`);
+        // ADR-048: how it is switched, its state now, whether a production consumes it, what opens it
+        for (const a of activation.filter((r) => r.id === m.id || r.id.startsWith(`${m.id}/`)))
+          console.log(
+            `${''.padEnd(10)} ${a.id === m.id ? 'activation' : `feature ${a.id.slice(m.id.length + 1)}`}: ${a.switch}, it ${a.how}; now ${a.state}; production consumer: ${a.production ? 'yes' : 'no'}${a.gate ? `; opens with ${a.gate}` : ''}`,
+          );
       }
       if (st.problems.length) {
         console.log('\nINCOMPATIBLE:');

@@ -15,4 +15,5 @@ export const manifest: EngineManifest = {
   required: false,
   config: ['FAE_MODEL_CACHE', 'FAE_OFFLINE', 'HTTPS_PROXY'],
   docs: 'docs/engines/models.md',
+  activation: { switch: 'engines-config', off: 'no model is downloaded, as with FAE_OFFLINE=1; cached models are still used' },
 };

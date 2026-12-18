@@ -12,47 +12,36 @@
  *   hands detail to a renderer.
  * - production-opt-in: may hand detail to a renderer. Needs the project's explicit opt-in, is refused for the
  *   protected productions, and is refused altogether while no production stage is wired to it (Stage III Part VI).
+ *
+ * The rules are src/core/run-mode.ts (ADR-048); whether a production stage consumes character detail is written once,
+ * in the manifest's `activation.production`.
  */
-import { PROTECTED_PRODUCTIONS } from '../../core/delivery.js';
+import { runModeActivation } from '../../core/engine.js';
+import { RUN_MODES, resolveRunMode, type RunModeDefinition, type RunModeRequest, type ResolvedRunMode } from '../../core/run-mode.js';
+import { manifest } from './manifest.js';
 
-export const DETAIL_MODES = ['disabled', 'preview', 'validation', 'production-opt-in'] as const;
+export const DETAIL_MODES = RUN_MODES;
 export type DetailMode = (typeof DETAIL_MODES)[number];
 
 export const DETAIL_MODE_ENV = 'FAE_CHARACTER_DETAIL';
 
 /** No production stage consumes character detail yet: renderer integration is Stage III Part VI. */
-export const PRODUCTION_STAGES_USE_CHARACTER_DETAIL = false;
+export const PRODUCTION_STAGES_USE_CHARACTER_DETAIL = runModeActivation(manifest).production;
 
-export interface DetailModeRequest {
-  requested?: string;
-  projectId?: string;
-  projectOptIn?: boolean;
-  env?: NodeJS.ProcessEnv;
-}
+export type DetailModeRequest = RunModeRequest;
+export type ResolvedDetailMode = ResolvedRunMode;
 
-export interface ResolvedDetailMode {
-  mode: DetailMode;
-  source: 'default' | 'environment' | 'request';
-  runs: boolean;
-  writes: boolean;
-  feedsRenderer: boolean;
-}
-
-const isMode = (v: string): v is DetailMode => (DETAIL_MODES as readonly string[]).includes(v);
+/** frozen: an importer cannot open the production gate in process (the constant it replaces could not be assigned either) */
+export const DETAIL_RUN_MODE: Readonly<RunModeDefinition> = Object.freeze({
+  label: 'character-detail',
+  subject: 'the character detail engine',
+  env: DETAIL_MODE_ENV,
+  modes: DETAIL_MODES,
+  productionConsumer: PRODUCTION_STAGES_USE_CHARACTER_DETAIL,
+  notConsumedMessage: 'no production stage consumes character detail yet (Stage III Part VI); use validation',
+});
 
 /** The mode a run may use. Throws on an unknown mode and on a production request that is not allowed; never falls back. */
 export function resolveDetailMode(r: DetailModeRequest = {}): ResolvedDetailMode {
-  const env = r.env ?? process.env;
-  const fromEnv = (env[DETAIL_MODE_ENV] ?? '').trim();
-  const raw = r.requested ?? (fromEnv || 'disabled');
-  const source: ResolvedDetailMode['source'] = r.requested !== undefined ? 'request' : fromEnv ? 'environment' : 'default';
-  if (!isMode(raw)) throw new Error(`character-detail: unknown mode "${raw}" (${DETAIL_MODES.join(', ')})`);
-  const isProtected = !!r.projectId && (PROTECTED_PRODUCTIONS as readonly string[]).includes(r.projectId);
-  if (isProtected && raw !== 'disabled') throw new Error(`character-detail: ${r.projectId} is a protected production; the character detail engine never runs in it`);
-  if (raw === 'production-opt-in') {
-    if (source === 'environment') throw new Error("character-detail: production use cannot be switched on from the environment; it needs the project's own opt-in");
-    if (!r.projectId || !r.projectOptIn) throw new Error("character-detail: production use needs a project and that project's explicit opt-in");
-    if (!PRODUCTION_STAGES_USE_CHARACTER_DETAIL) throw new Error('character-detail: no production stage consumes character detail yet (Stage III Part VI); use validation');
-  }
-  return { mode: raw, source, runs: raw !== 'disabled', writes: raw !== 'disabled', feedsRenderer: raw === 'production-opt-in' };
+  return resolveRunMode(DETAIL_RUN_MODE, r);
 }
