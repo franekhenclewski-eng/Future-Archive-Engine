@@ -549,15 +549,16 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   ended by a signal (no exit code) is blocked whatever its report says, never a fail" and "a re-run ended by a signal
   (no exit code) is blocked although no unfinished reason was given, never a fail" in `tests/verify.test.ts` (both
   failed on the old code).
-- Models: a cached model file whose `stat` fails (a link loop, or a link into a directory this process may not search)
-  is replaced by a verified download instead of stopping model setup. `pinProblem` let the `stat` error escape (only a
-  missing file was handled), so `fae models fetch` and every model load stopped with `ELOOP` or `EACCES` before the
-  download that replaces the file, and `fae models verify` stopped instead of reporting it, while `modelCached` already
-  counted such a file as not cached. It is now a problem like a mismatch ("cannot be inspected (ELOOP)"): `fetchModel`
-  downloads the file (or refuses with downloads off) and `verifyModel` reports it; a cache directory this process may
-  not read or write still fails the fetch with that error (`src/integrations/models/models.ts`). Test
-  "replaces a cached file it cannot inspect (a link loop) with a verified download, and verifyModel reports it" in
-  `tests/models-pinning.test.ts` (failed on the old code).
+- Models: a cached model file whose `stat` fails (a link loop, or a link into a directory this process may not search),
+  or that this process may not read for its hash (no read permission), is replaced by a verified download instead of
+  stopping model setup. `pinProblem` let the `stat` error and the read error of the hash escape (only a missing file was
+  handled), so `fae models fetch` and every model load stopped with `ELOOP` or `EACCES` before the download that
+  replaces the file, and `fae models verify` stopped instead of reporting it. It is now a problem like a mismatch
+  ("cannot be inspected (ELOOP)", "cannot be read (EACCES)"): `fetchModel` downloads the file (or refuses with
+  downloads off) and `verifyModel` reports it; a cache directory this process may not read or write still fails the
+  fetch with that error (`src/integrations/models/models.ts`). Tests "replaces a cached file it cannot inspect (a link
+  loop) with a verified download, and verifyModel reports it" and "replaces a cached file it cannot read with a verified
+  download, and verifyModel reports it" in `tests/models-pinning.test.ts` (both failed on the old code).
 - `npm run verify`: a command that exits while a process that left its group (one started detached) still holds its
   output no longer keeps `run` waiting. `run` stopped reading such output only on the timeout path, so with no
   `timeoutMs` it waited for as long as that process ran (for ever, for a daemon), and with a limit it waited to the end

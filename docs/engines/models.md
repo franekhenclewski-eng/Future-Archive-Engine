@@ -34,8 +34,8 @@ The models are pinned like `config/resources.json`: one Hugging Face commit per 
   temporary name next to the file (`<file>.<pid>-<random>.part`) and hashed on the way; a body longer than the pin is
   refused as soon as it passes the pinned size, a short body, a size or SHA-256 mismatch, an HTTP error or a broken
   stream deletes the temporary file and fails, and only a matching file is renamed into place. A file already in the
-  cache is hashed again and kept when it matches; one that does not match, or whose `stat` fails (a link loop, a link
-  into a directory this process may not search), is replaced by a verified download renamed over it, never deleted
+  cache is hashed again and kept when it matches; one that does not match, whose `stat` fails (a link loop, a link
+  into a directory this process may not search) or that this process may not read, is replaced by a verified download renamed over it, never deleted
   first, so a refused download leaves the cache as it was and a good file another process has just put in place is
   never removed. A cache directory this process may not read or write fails the fetch with that error. A `.part` file
   left by a process that was killed mid-download is deleted on the next fetch (one whose process still runs and that
@@ -54,7 +54,7 @@ The models are pinned like `config/resources.json`: one Hugging Face commit per 
   inspect (no permission on the cache, a link loop) counts as not cached, so these report the model missing instead
   of failing. The hash is checked when a file is written (the only writer is `fetchModel`, since transformers.js cannot
   download), before every model load, at every `models fetch`, and on demand with `npm run fae -- models verify`
-  (re-hashes every cached file, no download, exit 1 on a missing or different file, or one it cannot inspect). A
+  (re-hashes every cached file, no download, exit 1 on a missing or different file, or one it cannot inspect or read). A
   same-size file changed after it was fetched therefore shows as cached in `models status` but is refused or replaced
   at the next load.
 - **What is outside the pins.** The voice packs are read from the kokoro-js npm package (`voices/*.bin`, locked by

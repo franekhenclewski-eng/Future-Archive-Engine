@@ -8,7 +8,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PassThrough } from 'node:stream';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as models from '../src/integrations/models/models.js';
 import { MODELS, modelCached, type ModelInfo } from '../src/integrations/models/models.js';
 
@@ -254,6 +255,36 @@ describe('fetchModel', () => {
     expect(fs.lstatSync(config).isFile()).toBe(true);
     expect(fs.readFileSync(config, 'utf8')).toBe(FILE_A);
     expect(modelCached(m)).toBe(true);
+    expect(await models.verifyModel(m)).toEqual([]);
+  });
+
+  // The same review: a cached file that stat can read but this process may not read (right size, mode 000, for a user
+  // other than root) made the hash reject with EACCES, so fetchModel and verifyModel stopped there. Root reads a mode
+  // 000 file, so the read error is made here by the stream that hashes it.
+  it('replaces a cached file it cannot read with a verified download, and verifyModel reports it', async () => {
+    const m = testModel();
+    const served = fakeFetch(servedFiles(m));
+    await models.fetchModel(m, { fetch: served.fetch });
+    const config = path.join(process.env.FAE_MODEL_CACHE!, m.repo, 'config.json');
+    fs.writeFileSync(config, 'Z' + FILE_A.slice(1)); // the pinned size, other bytes: only a replacement can make it match
+    const createReadStream = fs.createReadStream;
+    const unreadable = vi.spyOn(fs, 'createReadStream').mockImplementation(((file: fs.PathLike, opts?: Parameters<typeof fs.createReadStream>[1]) => {
+      if (String(file) !== config) return createReadStream(file, opts);
+      const stream = new PassThrough();
+      setImmediate(() => stream.destroy(Object.assign(new Error(`EACCES: permission denied, open '${config}'`), { code: 'EACCES' })));
+      return stream as unknown as fs.ReadStream;
+    }) as typeof fs.createReadStream);
+    try {
+      expect(modelCached(m)).toBe(true); // the size matches, and modelCached does not hash
+      expect(await models.verifyModel(m)).toEqual(['config.json: cannot be read (EACCES)']);
+      const log: string[] = [];
+      const fetched = await models.fetchModel(m, { fetch: served.fetch, log: (line) => log.push(line) });
+      expect(fetched).toEqual({ downloaded: ['config.json'], present: ['onnx/model.onnx'] });
+      expect(log).toContain(`! ${m.repo}/config.json in the cache does not match its pin (cannot be read (EACCES)): replacing it with a verified download`);
+    } finally {
+      unreadable.mockRestore();
+    }
+    expect(fs.readFileSync(config, 'utf8')).toBe(FILE_A);
     expect(await models.verifyModel(m)).toEqual([]);
   });
 

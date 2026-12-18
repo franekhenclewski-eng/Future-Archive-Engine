@@ -151,9 +151,9 @@ async function sha256OfFile(file: string): Promise<string> {
 
 /**
  * Why a cached file does not match its pin, or null when it does (size first, then SHA-256). A file whose `stat` fails
- * (a link loop, no permission on the cache) does not match either, as in `modelCached`: `verifyModel` reports it, and
- * `fetchModel` replaces it with a verified download, or fails with the fs error when the cache directory itself cannot
- * be read or written.
+ * (a link loop, no permission on the cache) does not match either, as in `modelCached`, and neither does one that
+ * cannot be read for its hash (no read permission): `verifyModel` reports it, and `fetchModel` replaces it with a
+ * verified download, or fails with the fs error when the cache directory itself cannot be read or written.
  */
 async function pinProblem(file: string, pin: ModelFilePin): Promise<string | null> {
   let st: fs.Stats | undefined;
@@ -164,7 +164,12 @@ async function pinProblem(file: string, pin: ModelFilePin): Promise<string | nul
   }
   if (!st?.isFile()) return 'missing';
   if (st.size !== pin.bytes) return `${st.size} bytes, pinned ${pin.bytes}`;
-  const sha256 = await sha256OfFile(file);
+  let sha256: string;
+  try {
+    sha256 = await sha256OfFile(file);
+  } catch (e) {
+    return `cannot be read (${(e as NodeJS.ErrnoException).code ?? String(e)})`;
+  }
   return sha256 === pin.sha256 ? null : `sha256 ${sha256}, pinned ${pin.sha256}`;
 }
 
