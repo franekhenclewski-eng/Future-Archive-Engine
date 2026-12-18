@@ -4,7 +4,7 @@
  * half-size preview and a poster, each validated, in a read-only version directory whose manifest verifies.
  *
  * A real run: needs Chromium (Playwright) and an ffmpeg with the flite filter (the scratch voice), and is SKIPPED
- * without them (in CI until the Chromium-gated tests have a CI home). About a minute on 4 vCPU. Never on an ARCHIVE
+ * without them (in CI until the Chromium-gated tests have a CI home). About 2.5 minutes on 4 vCPU. Never on an ARCHIVE
  * spec: a copy of a testbed, in its own FAE_PROJECTS_DIR and FAE_OUTPUT_DIR.
  */
 import { spawnSync } from 'node:child_process';
