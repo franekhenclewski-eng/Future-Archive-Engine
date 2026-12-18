@@ -616,15 +616,16 @@ function uploadPaths(w: Workflow, s: Step): string[] {
 }
 
 /**
- * The delivery job's uploads: an upload of anything but the package's manifest.json and qc-report.json, or the QC
- * report directory, is a film upload and carries exactly `if: github.event.repository.private`; the manifest-only
- * upload runs only when the repository is not private; the QC upload runs always; nothing names an .mp4.
+ * The delivery job's uploads: an upload of anything but the package's manifest.json and qc-report.json, the QC
+ * report directory or the delivery record (delivery.json) is a film upload and carries exactly
+ * `if: github.event.repository.private`; the manifest-only upload runs only when the repository is not private; the QC
+ * upload runs always; nothing names an .mp4.
  */
 function deliveryUploads(w: Workflow): string[] {
   const job = w.jobs.find((j) => j.id === 'delivery');
   if (!job) return [`${w.file}: no delivery job`];
   const out: string[] = [];
-  const metadata = (l: string) => /\/(manifest|qc-report)\.json$/.test(l) || /^output\/\*\/qc\/report\.(json|md)$/.test(l);
+  const metadata = (l: string) => /\/(manifest|qc-report|delivery)\.json$/.test(l) || /^output\/\*\/qc\/report\.(json|md)$/.test(l);
   let film = 0;
   for (const s of job.steps) {
     if (!stepGet(s, 'uses')?.value.startsWith('actions/upload-artifact@')) continue;
@@ -635,6 +636,8 @@ function deliveryUploads(w: Workflow): string[] {
     if (paths.every(metadata)) {
       if (paths.some((l) => l.startsWith('output/*/qc/'))) {
         if (cond !== 'always()') out.push(`${at(w, s.line)}: the QC upload does not run always()`);
+      } else if (paths.every((l) => l.endsWith('/delivery.json'))) {
+        // the delivery record: the catalogue's delivery (ids, hashes, relative paths), no film
       } else if (!/^\$\{\{\s*!\s*github\.event\.repository\.private\s*\}\}$/.test(cond)) out.push(`${at(w, s.line)}: the manifest-only upload is not limited to a public repository`);
       continue;
     }

@@ -222,6 +222,13 @@ jobs:
         env:
           PACKAGE: ${{ steps.deliver.outputs.package }}
         run: npm run -s fae -- deliver --verify "$PACKAGE"
+      - name: Upload the delivery record (the catalogue's delivery, staged; no film)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: delivery-record-${{ github.run_id }}
+          path: ${{ runner.temp }}/delivery.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload the film package (private repository only)
         if: github.event.repository.private
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
