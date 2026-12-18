@@ -11,7 +11,9 @@ export declare function lockEntryName(key: string, entry: { name?: unknown } | u
 export declare function registryTarball(name: string, version: string): string;
 export declare function lockfileProblems(lock: unknown, installScripts?: ReadonlySet<string>, bundles?: ReadonlyMap<string, BundleRecord>): string[];
 export declare function registrySpec(spec: unknown): boolean;
-export declare function projectProblems(pkg: unknown, files: readonly string[]): string[];
+export declare const NPMRC_SETTINGS: ReadonlyMap<string, string>;
+export declare function npmrcProblems(text: string, settings?: ReadonlyMap<string, string>): string[];
+export declare function projectProblems(pkg: unknown, files: readonly string[], npmrc?: string): string[];
 export declare function npmCliPath(env?: Record<string, string | undefined>, execPath?: string, platform?: string): string;
 /** What npm-package-arg makes of a spec (the fields the tests read). */
 export type NpaResult = { type: string; registry?: boolean; name?: string | null; subSpec?: NpaResult };

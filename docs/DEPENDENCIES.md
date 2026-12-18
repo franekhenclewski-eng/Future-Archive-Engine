@@ -17,7 +17,7 @@ Policy:
 | `prettier` | exact | formatting must not change between machines |
 | `overrides.sharp` | `0.35.6` | `@huggingface/transformers` 3.8 asks for `^0.34`, which has libvips/libheif/librsvg CVEs (npm audit, high). We never decode images through it. Kokoro + Whisper verified with the override (`tests/voice.test.ts`, models cached). |
 | `overrides.tar` | `8.1.2` | `onnxruntime-node` asks for `^7`, which has symlink-escape and PAX-header CVEs (npm audit, high). Install and ONNX inference verified with the override. |
-| `.npmrc` `onnxruntime-node-install-cuda=skip` | — | CPU only; avoids a CUDA download during install |
+| `.npmrc` `onnxruntime-node-install-cuda=skip` | — | CPU only; avoids a CUDA download during install. The only setting the dependency gate accepts there (`NPMRC_SETTINGS`, below) |
 | Node | ≥ 20 (CI: 22) | ESM, `fetch`, `NODE_USE_ENV_PROXY` |
 | ffmpeg | 6.1 (Ubuntu 24.04) | needs libx264, libass, flite, rubberband, ebur128 — checked by `scripts/setup.sh` |
 
@@ -75,9 +75,9 @@ Policy:
 
 ## What `npm run deps:report -- --check` verifies, and what it does not
 
-It reads only `package.json`, `package-lock.json`, the names in the repository root and this file, offline, and
-needs no `node_modules`: it runs before `npm ci`, so a lock that breaks a rule fails before any install script
-runs. Besides its own rules it loads the lock with the arborist of the npm that installs it: `@npmcli/arborist` and
+It reads only `package.json`, `package-lock.json`, the project `.npmrc`, the names in the repository root and this
+file, offline, and needs no `node_modules`: it runs before `npm ci`, so a lock that breaks a rule fails before any
+install script runs. Besides its own rules it loads the lock with the arborist of the npm that installs it: `@npmcli/arborist` and
 `npm-package-arg` from the npm that runs the check (`npm_execpath`, else the npm that ships with node), never from
 the project or its `node_modules` (the loader refuses those, links followed). Run it through npm:
 `npm run -s deps:report -- --check`. These are npm's internal modules: an npm that moves or changes them makes the
@@ -159,6 +159,16 @@ first. An option the script does not know is an error (exit 2), so a mistyped mo
   install script. `true` matches no record, so it always fails;
 - an `npm-shrinkwrap.json` sits next to `package.json`, in any letter case: npm installs from it in place of
   `package-lock.json`;
+- the project `.npmrc` has a line that is neither a comment, a blank line nor a reviewed setting written plainly as
+  `key=value` (`NPMRC_SETTINGS` in `scripts/lib/deps-checks.mjs`: `onnxruntime-node-install-cuda=skip`). Lines are
+  split and comments recognised as npm's own ini parser does; a section, a quoted value, an inline comment or a
+  `${VAR}` fails. npm applies that file to `npm ci` and `npm run`, and many settings change what this check vouches
+  for: with `registry=http://127.0.0.1:9/` there, npm 10.9.9 `npm ci` fetched the lock's `https://registry.npmjs.org/`
+  tarball from 127.0.0.1:9 (npm's default `replace-registry-host=npmjs` rewrites that host to the configured
+  registry); `https-proxy`, `strict-ssl` and `cafile` hand the downloads to another server; `${VAR}` sends an
+  environment variable wherever the setting goes; `script-shell` and `node-options` replace or load code into every
+  script npm runs. It is a list of reviewed settings, not of dangerous ones: a setting it does not name fails until it
+  is reviewed and added;
 - an entry is marked `optional` although the root reaches it through dependencies that are not optional. The rule
   reads the lock's dependency maps as npm 10 does (the indexes of an array or a string as names, a truthy
   `peerDependenciesMeta` `optional` as an optional peer) and resolves each name to the nearest copy, from the entry
@@ -214,9 +224,9 @@ It does not check:
   this repository's Node;
 - `deprecated` text: npm 10 prints it with an `npm warn deprecated` prefix on every line and escapes control
   characters other than colour codes, so it cannot start a workflow command in the CI log;
-- settings in `.npmrc`: the check assumes npm's defaults, `legacy-peer-deps` off in particular, as this repository's
-  `.npmrc` leaves them. With `legacy-peer-deps` on, npm builds no peer dependencies and may write a peer as
-  optional, which the check then reports;
+- the user and global npmrc and the `npm_config_*` variables of the machine that runs `npm ci` (the CI workflow sets
+  none): the check assumes npm's defaults there, `legacy-peer-deps` off in particular. With `legacy-peer-deps` on, npm
+  builds no peer dependencies and may write a peer as optional, which the check then reports;
 - models, fonts and other files that are not npm packages (below).
 
 Models and fonts are not npm packages:

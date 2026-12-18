@@ -421,9 +421,45 @@ export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS, bundles
 }
 
 /**
+ * The settings the project .npmrc may hold, each with its one reviewed value. npm applies that file to `npm ci` and
+ * `npm run` (@npmcli/config, project config), and many settings change what the gate vouches for: `registry` moves
+ * every download to another host (npm's default `replace-registry-host=npmjs` rewrites a lock URL on registry.npmjs.org
+ * to the configured registry: pacote remote.js, arborist reify.js), `https-proxy`, `strict-ssl` and `cafile` hand the
+ * downloads to another server, `${VAR}` sends an environment variable wherever the setting goes, and `script-shell`
+ * and `node-options` replace or load code into every script npm runs. So the file is held to a list of reviewed
+ * settings, not to a list of dangerous ones.
+ * @type {ReadonlyMap<string, string>}
+ */
+export const NPMRC_SETTINGS = new Map([['onnxruntime-node-install-cuda', 'skip']]);
+
+/**
+ * The lines of a project .npmrc that are not a reviewed setting (`settings`) written plainly as `key=value`, one
+ * problem per line. Lines are split and comments recognised as npm's ini parser does (ini decode: a line break is any
+ * run of "\r" and "\n"; a line that is empty, white space, or starts with ";" or "#" after white space is skipped).
+ * Any other line fails, whether or not npm would act on it: a section, an array key, a quoted or escaped value, an
+ * inline comment, a `${VAR}` reference.
+ * @param {string} text the content of the project .npmrc
+ * @param {ReadonlyMap<string, string>} [settings]
+ * @returns {string[]}
+ */
+export function npmrcProblems(text, settings = NPMRC_SETTINGS) {
+  const problems = [];
+  for (const line of text.split(/[\r\n]+/)) {
+    if (/^\s*(?:[;#]|$)/.test(line)) continue;
+    const m = /^\s*([\w.-]+)\s*=\s*([\w.-]+)\s*$/.exec(line);
+    if (!m || settings.get(m[1]) !== m[2]) {
+      problems.push(`.npmrc: ${JSON.stringify(line.trim())}: not a reviewed setting (NPMRC_SETTINGS): npm applies the project .npmrc to npm ci and npm run`);
+    }
+  }
+  return problems;
+}
+
+/**
  * Rules for package.json and the repository root, which npm reads next to package-lock.json:
  *  - there is no npm-shrinkwrap.json (by any letter case): npm installs from it in place of package-lock.json, and
  *    the gate reads only package-lock.json;
+ *  - the project .npmrc, when there is one (`npmrc`, its text), holds only comments and reviewed settings
+ *    (npmrcProblems);
  *  - dependencies, devDependencies, optionalDependencies and peerDependencies are objects of registry specs: npm
  *    builds the root's dependencies from package.json, not from the lock's root entry, and fetches a URL, git or path
  *    spec from that source;
@@ -433,11 +469,13 @@ export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS, bundles
  *    gives no "." value (arborist override-set.js).
  * @param {any} pkg parsed package.json
  * @param {readonly string[]} files the names in the repository root
+ * @param {string} [npmrc] the text of the project .npmrc, when there is one
  * @returns {string[]} one line per problem, empty when the project passes
  */
-export function projectProblems(pkg, files) {
+export function projectProblems(pkg, files, npmrc) {
   const problems = [];
   if (files.some((f) => f.toLowerCase() === 'npm-shrinkwrap.json')) problems.push('npm-shrinkwrap.json: npm installs from it in place of package-lock.json, and the gate reads only package-lock.json');
+  if (typeof npmrc === 'string') problems.push(...npmrcProblems(npmrc));
   if (!isMap(pkg)) return [...problems, 'package.json is not a JSON object'];
   problems.push(...mapProblems('package.json', pkg, ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']));
   if (Object.hasOwn(pkg, 'overrides')) {

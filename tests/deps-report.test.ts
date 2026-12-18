@@ -4,17 +4,20 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   ALLOWED,
   BUNDLES,
   INSTALL_SCRIPTS,
+  NPMRC_SETTINGS,
   NPM_REGISTRY,
   licenceAllowed,
   loadNpm,
   lockfileProblems,
   npmCliPath,
   npmLockProblems,
+  npmrcProblems,
   parseSpdx,
   projectProblems,
   registrySpec,
@@ -595,6 +598,59 @@ describe('dependency gate: adversarial review', () => {
     expect(projectProblems([], [])).toEqual(['package.json is not a JSON object']);
   });
 
+  it('the project .npmrc holds only reviewed settings: npm applies it to npm ci and npm run, and `registry=` moves every download', () => {
+    const npmrc = fs.readFileSync(path.join(ROOT, '.npmrc'), 'utf8');
+    const pkg = { name: 'p', version: '1.0.0' };
+    expect([...NPMRC_SETTINGS]).toEqual([['onnxruntime-node-install-cuda', 'skip']]);
+    expect(projectProblems(pkg, ['package.json', '.npmrc'], npmrc)).toEqual([]);
+    // comments, blank lines, white space and CRLF line ends, as npm's ini parser splits and skips them
+    expect(npmrcProblems('; a comment\r\n  # another\r\n\r\n \t\nonnxruntime-node-install-cuda = skip\r\n')).toEqual([]);
+    const problem = (line: string) => `.npmrc: ${JSON.stringify(line)}: not a reviewed setting (NPMRC_SETTINGS): npm applies the project .npmrc to npm ci and npm run`;
+    for (const line of [
+      // another download host, proxy or certificate check: npm rewrites a lock URL on registry.npmjs.org to the registry
+      'registry=http://127.0.0.1:9/',
+      '@s:registry=http://127.0.0.1:9/',
+      'replace-registry-host=always',
+      'https-proxy=http://127.0.0.1:9/',
+      'strict-ssl=false',
+      'cafile=x.pem',
+      // an environment value sent to a host, and code in every script npm runs, the gate's own included
+      '//registry.npmjs.org/:_authToken=${NPM_TOKEN}',
+      'script-shell=/bin/true',
+      'node-options=--require=./x.cjs',
+      'legacy-peer-deps=true',
+      // forms the rule does not read: a section, another value, a reference, an array key, quotes, an inline comment
+      '[s]',
+      'onnxruntime-node-install-cuda=${X}',
+      'onnxruntime-node-install-cuda=download',
+      'onnxruntime-node-install-cuda',
+      'onnxruntime-node-install-cuda[]=skip',
+      'onnxruntime-node-install-cuda="skip"',
+      'onnxruntime-node-install-cuda=skip ; a comment',
+    ]) {
+      expect(projectProblems(pkg, ['.npmrc'], `${npmrc}${line}\n`), line).toEqual([problem(line)]);
+    }
+    // no .npmrc, no rule; an empty one passes
+    expect(projectProblems(pkg, [])).toEqual([]);
+    expect(projectProblems(pkg, ['.npmrc'], '')).toEqual([]);
+  });
+
+  it("whatever the .npmrc rule passes, npm's own ini parser reads as reviewed settings only", () => {
+    // ini as npm loads it (npm's own copy, next to its CLI), on texts made of the pieces that change how a line reads
+    const ini = createRequire(path.resolve(npmCliPath()))('ini') as { parse(text: string): Record<string, unknown> };
+    const pieces = ['onnxruntime-node-install-cuda', 'skip', 'registry', '=', ' ', '\t', '\r\n', '\n', '\r', ';', '#', '[s]', '[]', '"', '\\', '${X}', '\u2028', '\uFEFF', ':', '/'];
+    let seed = 42;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31);
+    let passed = 0;
+    for (let i = 0; i < 20000; i++) {
+      const text = Array.from({ length: 1 + (next() % 8) }, () => pieces[next() % pieces.length]).join('');
+      if (npmrcProblems(text).length > 0) continue;
+      passed++;
+      for (const [key, value] of Object.entries(ini.parse(text))) expect(NPMRC_SETTINGS.get(key), JSON.stringify(text)).toBe(value);
+    }
+    expect(passed).toBeGreaterThan(1000);
+  });
+
   it("hasShrinkwrap fails: npm 10.9.9 `npm ci` installed what the package's own npm-shrinkwrap.json names, not the lock's entries", () => {
     const shrinkwrapped = "node_modules/sw: hasShrinkwrap: npm installs this package's dependencies from the npm-shrinkwrap.json in its tarball, which the gate cannot check";
     const sw = (extra: Record<string, unknown> = {}) => entry('sw', '1.0.0', { dependencies: { inner: '1.0.0' }, ...extra });
@@ -757,7 +813,7 @@ describe("npm's own view of the lock", () => {
     const files = loadNpm(ROOT).files;
     for (const file of Object.values(files)) expect(file.startsWith(fs.realpathSync(ROOT) + path.sep), file).toBe(false);
     expect(lockfileProblems(JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')))).toEqual([]);
-    expect(projectProblems(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')), fs.readdirSync(ROOT))).toEqual([]);
+    expect(projectProblems(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')), fs.readdirSync(ROOT), fs.readFileSync(path.join(ROOT, '.npmrc'), 'utf8'))).toEqual([]);
     expect(await npmLockProblems(ROOT)).toEqual([]);
   });
 
@@ -932,7 +988,7 @@ console.log(JSON.stringify({ problems, files: Object.keys(createRequire(import.m
 const gateCopy = (change: (dir: string) => void = () => {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-gate-'));
   tmpDirs.push(dir);
-  for (const file of ['package.json', 'package-lock.json', 'docs/DEPENDENCIES.md', 'scripts/deps-report.mjs', 'scripts/lib/deps-checks.mjs', 'scripts/setup.sh']) {
+  for (const file of ['package.json', 'package-lock.json', '.npmrc', 'docs/DEPENDENCIES.md', 'scripts/deps-report.mjs', 'scripts/lib/deps-checks.mjs', 'scripts/setup.sh']) {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.copyFileSync(path.join(ROOT, file), path.join(dir, file));
   }
@@ -973,7 +1029,7 @@ describe('the gate before npm ci: the lock-only check and scripts/setup.sh', () 
     expect(lockOnly.stdout).not.toContain('up to date');
   });
 
-  it("--check-lock fails on what --check fails on: a licence, a lock rule, npm's own view, and an npm-shrinkwrap.json next to the lock", () => {
+  it("--check-lock fails on what --check fails on: a licence, a lock rule, npm's own view, an npm-shrinkwrap.json next to the lock, a setting in .npmrc", () => {
     const shrinkwrap = (dir: string) => fs.copyFileSync(path.join(dir, 'package-lock.json'), path.join(dir, 'npm-shrinkwrap.json'));
     const cases: [mode: string, change: (dir: string) => void, line: string][] = [
       ['--check-lock', editLock((p) => void (p['node_modules/zod'].license = 'GPL-3.0-only')), 'licences outside the allow-list:\n  zod (GPL-3.0-only)'],
@@ -982,6 +1038,8 @@ describe('the gate before npm ci: the lock-only check and scripts/setup.sh', () 
       // npm installs from an npm-shrinkwrap.json in place of the lock the gate read
       ['--check-lock', shrinkwrap, 'npm-shrinkwrap.json: npm installs from it in place of package-lock.json'],
       ['--check', shrinkwrap, 'npm-shrinkwrap.json: npm installs from it in place of package-lock.json'],
+      // npm applies the project .npmrc to npm ci: a registry there moves every download off registry.npmjs.org
+      ['--check-lock', (dir) => fs.appendFileSync(path.join(dir, '.npmrc'), 'registry=http://127.0.0.1:9/\n'), '.npmrc: "registry=http://127.0.0.1:9/": not a reviewed setting'],
     ];
     for (const [mode, change, line] of cases) {
       const r = gate(gateCopy(change), mode);

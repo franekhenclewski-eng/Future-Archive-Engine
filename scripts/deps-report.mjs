@@ -67,7 +67,9 @@ for (const [k, v] of Object.entries(pk)) {
   if (!licenceAllowed(l)) bad.push(`${k.replace(/^.*node_modules\//, '')} (${l})`);
 }
 const lockProblems = lockfileProblems(lock);
-const projProblems = projectProblems(pkg, fs.readdirSync('.'));
+// npm applies the project .npmrc to npm ci and npm run: it may hold only reviewed settings (projectProblems)
+const npmrc = fs.existsSync('.npmrc') ? fs.readFileSync('.npmrc', 'utf8') : undefined;
+const projProblems = projectProblems(pkg, fs.readdirSync('.'), npmrc);
 // reviewed bundled dependencies (BUNDLES) come inside another package's tarball and carry no source of their own (lockfileProblems)
 const bundled = Object.values(pk).filter((v) => v?.inBundle && v.resolved === undefined).length;
 const installScripts = Object.entries(pk)
@@ -145,7 +147,7 @@ if (mode === '--write') {
   // the message names what was checked and no more: the check opens no package (docs/DEPENDENCIES.md, "It does not check")
   console.log(
     ok
-      ? `dependencies: ${total} lock entries pass: declared licences on the allow-list, each entry the ${NPM_REGISTRY} tarball of its own name and version with sha512 integrity${bundled ? ` (${bundled} bundled inside a reviewed one)` : ''}, registry specs only in the lock and package.json, hasInstallScript only on allow-listed packages, the lock's flags as npm computes them, no dependency npm would resolve again${lockOnly ? '' : `, ${DOC} up to date`}. What the check does not cover: ${DOC}`
+      ? `dependencies: ${total} lock entries pass: declared licences on the allow-list, each entry the ${NPM_REGISTRY} tarball of its own name and version with sha512 integrity${bundled ? ` (${bundled} bundled inside a reviewed one)` : ''}, registry specs only in the lock and package.json, only reviewed settings in the project .npmrc, hasInstallScript only on allow-listed packages, the lock's flags as npm computes them, no dependency npm would resolve again${lockOnly ? '' : `, ${DOC} up to date`}. What the check does not cover: ${DOC}`
       : 'dependency check FAILED',
   );
   process.exit(ok ? 0 : 1);
