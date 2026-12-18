@@ -87,9 +87,9 @@ Without seams, the later packages would edit the same lines in parallel and thei
   `src/core/exit-hooks.ts` provides `registerSyncExitHook` and `runSyncExitHooks` for synchronous flushes before
   `process.exit`; nothing calls `runSyncExitHooks` yet.
 - **Lock owners and boots.** `DirLockOwner` gains `bootId` (Linux: a hash of `/proc/sys/kernel/random/boot_id`; elsewhere
-  the boot time in seconds, compared with a 10 s tolerance) and `role`. A lock owner on the same host with another boot
-  has ended, even if a process with its pid exists now. Owners without a `bootId` (written before this change) are judged
-  as before.
+  the boot time in seconds, which never proves another boot: it is read off the wall clock, so a step of the clock moves
+  it; automated review of pull request 7) and `role`. A lock owner on the same host with another boot has ended, even if
+  a process with its pid exists now. Owners without a `bootId` (written before this change) are judged as before.
 - **Scratch projects.** `FAE_PROJECTS_DIR` points `projectDir` at a scratch tree of project folders, with no fallback to
   `projects/` or `testbeds/`. It is refused without `FAE_OUTPUT_DIR`. Both are read on every call. A run binds its output
   directory to the projects tree that first used it (`output/<id>/.origin`, the real path of the tree) and refuses

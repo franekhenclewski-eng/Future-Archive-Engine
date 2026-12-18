@@ -487,6 +487,17 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   lifecycle's internal review (LC-7); `docs/production/adr/ADR-044-pipeline-seams.md` says so. Test "journals a run
   that a signal ends while its finish waits for the record lock as it finished, not interrupted" in
   `tests/run-lifecycle.test.ts` (failed on the old code: the next load recorded it interrupted).
+- Locks on a host without a kernel boot id (macOS, Windows, the BSDs; Linux without `/proc`): a live holder is no
+  longer taken for one of another boot after a step of the wall clock. There `bootId` is `t` and the boot time read
+  off the wall clock (now minus `os.uptime()`, which the step does not move), so an NTP correction, a manual change or
+  a resumed virtual machine of more than 10 s moved it as a reboot would. `bootsDiffer` then called the holder's boot
+  another, and `staleDirLock` judged the holder ended before its pid was checked: `withDirLock` and `tryDirLockSync`
+  took over a live run's lock, `dirLockOwnerEnded` let `markInterruptedRuns` mark a live run interrupted, and
+  `sweepRecordTemps` removed a live writer's temporary file once the clock had stepped more than ten minutes forward.
+  Two `t` ids now never name different boots; such owners are judged by their pid, as owners without a boot id are, so
+  a lock left before a reboot whose pid a live process has since taken is waited for. Linux boot ids are compared as
+  before (`src/pipeline/dir-lock.ts`). Tests in `tests/dir-lock-boot.test.ts`, which hide the boot id and step the
+  clock one hour between holder and waiter (failed on the old code).
 
 ### Internal review of the pull request 7 changes
 

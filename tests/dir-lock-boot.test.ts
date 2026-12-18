@@ -128,6 +128,7 @@ describe('lock owners on a host without boot_id, across a step of the wall clock
     const { lock, production } = await load();
     expect(Number(lock.bootId().slice(1)) - Number(holderBoot.slice(1))).toBeGreaterThanOrEqual(STEP_MS / 1000 - 2); // moved with the clock
     expect(lock.staleDirLock(holder)).toBe(false);
+    expect(lock.staleDirLock({ ...holder, pid: 2 ** 22 + 12345 })).toBe(true); // one whose pid is gone has ended
     expect(lock.dirLockOwnerEnded(holder, holder)).toBe(false); // its run is not marked interrupted
     expect(lock.tryDirLockSync(dir, () => 'ran')).toMatchObject({ taken: false, holder: { token: holder.token } });
     expect(production.sweepRecordTemps(path.join(dir, 'production.json'))).toEqual([]);
