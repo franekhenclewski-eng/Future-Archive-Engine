@@ -67,10 +67,10 @@ for a dependency below a `hasShrinkwrap` entry its message says npm would resolv
 provides it (the pure rule reports the entry with every npm). `tests/deps-report.test.ts` expects each npm's answer by
 the version of the arborist it loads, and passes with the modules of npm 9.9.4, 10.9.9, 11.19.1, 11.21.3 and 12.2.3.
 
-An npm that moves these modules, or changes them so that the gate cannot use them, makes the check fail closed, with a
-message that says how to run it or that the gate needs an update; it never falls back to the project's modules and
-never passes without npm's verdict. That includes an arborist that loads but judges nothing: a tree without a package for
-every lock entry, a reset that leaves a flag unset, or a calculation that leaves a dependency of `package.json`
+An npm that moves these modules, or changes them so that the gate cannot use them, makes the check fail closed, with
+a message that says how to run it or that the gate needs an update; it never falls back to the project's modules and
+never passes without npm's verdict. That includes an arborist that loads but judges nothing: a tree without a package
+for every lock entry, a reset that leaves a flag unset, or a calculation that leaves a dependency of `package.json`
 extraneous or `dev` (tested with stand-in modules). An npm that changes what they mean in any other way would not be
 noticed: review the gate when the npm major changes.
 

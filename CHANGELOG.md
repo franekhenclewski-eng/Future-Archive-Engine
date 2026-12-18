@@ -154,8 +154,9 @@ cycles engine changelogs.
 
 ### Dependency gate: fields npm reads from the lock
 
-`npm run deps:report -- --check` now checks every value npm acts on in `package-lock.json` and `package.json`, and
-judges the lock with npm's own arborist as well; `scripts/setup.sh` runs the gate before `npm ci`. Where a bullet says
+`node scripts/deps-report.mjs --check` now checks every value npm acts on in `package-lock.json`, `package.json` and
+the project `.npmrc`, and judges the lock with npm's own arborist as well; `scripts/setup.sh` runs the gate before
+`npm ci`, and CI, setup.sh and `npm run verify` run it with plain node, never through `npm run`. Where a bullet says
 what npm 10.9.9 did, that was run with `npm ci` against a local mock registry. The repository's lock and package.json
 pass every rule and npm's own view unchanged.
 
@@ -194,7 +195,9 @@ pass every rule and npm's own view unchanged.
   does not compute, and registry ranges the locked copy does not satisfy. No dependency is added. The check fails
   closed when npm's modules cannot be loaded, or load but cannot be used (docs/TECH_STACK.md); with the modules of
   npm 9.9.4, 11.21.3 and 12.2.3 it gave the same verdicts as with 10.9.9 on this repository and on three crafted
-  locks.
+  locks. It also fails closed when npm's arborist loads but judges nothing: a tree without a package for every lock
+  entry, a reset that leaves a flag unset, or a calculation that leaves a dependency of package.json extraneous or
+  `dev` (a stand-in npm with an empty tree or no-op flag functions passed before).
 - `scripts/setup.sh` ran `npm ci`, and with it every install script the checked-out lock names, without the gate
   that CI runs first: with a lock whose package came from a `file:` tarball, its postinstall ran. It now runs the
   gate before `npm ci` and stops when it fails. It uses the new `--check-lock` mode of `scripts/deps-report.mjs`,
@@ -202,9 +205,24 @@ pass every rule and npm's own view unchanged.
   the script does not know is an error (exit 2); it used to print the report and exit 0.
 - The success message says what was checked and no more. `docs/DEPENDENCIES.md` lists every rule, the order (the
   gate, `npm ci`, `npm run check`), and what the check does not cover: `bin` names, `engines`, `deprecated` text,
-  whether a declared licence is true, `.npmrc` settings such as `legacy-peer-deps`, and what a tarball ships under
-  its own `node_modules` (npm 10.9.9 left such a copy in place of the registry entry the lock nested at that path,
-  and ran its install script when that entry had `hasInstallScript`).
+  whether a declared licence is true, the user and global npmrc and `npm_config_*` variables (`legacy-peer-deps`, for
+  example), and what a tarball ships under its own `node_modules` (npm 10.9.9 left such a copy in place of the
+  registry entry the lock nested at that path, and ran its install script when that entry had `hasInstallScript`),
+  which needs only a newly published package, not a registry compromise.
+- The project `.npmrc` may hold only reviewed settings (`NPMRC_SETTINGS`: `onnxruntime-node-install-cuda=skip`), with
+  lines split and comments recognised as npm's ini parser does. npm applies that file to `npm ci`: with
+  `registry=http://127.0.0.1:9/` there, npm 10.9.9 `npm ci` fetched the lock's registry.npmjs.org tarball from that
+  host, while the gate passed and its message claimed registry.npmjs.org. `https-proxy`, `strict-ssl`, `cafile`,
+  `${VAR}`, `script-shell` and `node-options` fail too; so does any setting not on the list.
+- The gate runs with plain node (`node scripts/deps-report.mjs`) in CI, `scripts/setup.sh` and `npm run verify` (Q1),
+  never through `npm run`: npm applies the project `.npmrc` to `npm run`, and with `script-shell=/bin/true` there
+  `npm run -s deps:report -- --check-lock` ran that shell in place of the gate, printed nothing and exited 0, while
+  `node-options` loaded a file into the gate's process. node reads no `.npmrc`, and the gate reports the line. The
+  docs and by-hand instructions name the plain-node form; a check whose npm modules cannot be loaded says to run it
+  with the node whose npm installs the project, or to set `npm_execpath`.
+- A lock whose root entry is missing or not an object fails. A `package.json` or `package-lock.json` that is not a
+  JSON object, a lock without a `packages` object, an unreadable `.npmrc` or a null lock entry ends in one gate line
+  and exit 1, not a stack trace (scripts/setup.sh shows only that).
 - False positives, measured on the 59 locks of the earlier reviews that npm wrote itself (npm 9 to 12; other
   projects, and fresh locks of this repository): 42 pass; 15 failed on the old gate too (install scripts off this
   repository's allow-list, a workspace, unreviewed bundles, a package with its own shrinkwrap, a mock-registry URL);
@@ -213,9 +231,9 @@ pass every rule and npm's own view unchanged.
   overrides a peer conflict (`npm warn ERESOLVE overriding peer dependency`, exit 0). The gate rejects such a lock,
   since `npm ci` resolves that peer again, and its message names the way out: settle the conflict in package.json (an
   `overrides` entry such as `{"y": {"p": "$p"}}`, after which npm 10.9.9 wrote the lock without the warning and the
-  gate passed), and write the lock again. Two locks that
-  npm 10.9.9 wrote for this repository, one keeping the locked versions and one from scratch, pass. The 976 distinct
-  dependency specs in these locks and the repository's are registry specs for the gate and for npm-package-arg.
+  gate passed), and write the lock again. Two locks that npm 10.9.9 wrote for this repository, one keeping the locked
+  versions and one from scratch, pass. The 976 distinct dependency specs in these locks and the repository's are
+  registry specs for the gate and for npm-package-arg.
 - Tests in `tests/deps-report.test.ts`: 27 are new and 5 changed; none was removed, and the changed ones expect more
   than before (exact problem lists in place of counts, the bundler's own line, `hasInstallScript: false` reported, more
   forms of import refused in the gate's scripts). Run against the old gate (50dbcfd, where a check that did not exist
@@ -224,6 +242,16 @@ pass every rule and npm's own view unchanged.
   on any gate (every field npm writes, `libc` included; an entry reached only through optional dependencies, with a
   truthy optional peer) and guard against false positives that an unmerged draft of these rules had, and one keeps a
   50dbcfd rule, now with exact lists (an `inBundle` entry below a package that bundles nothing is an ordinary entry).
+- Tests after the adversarial review of the gate, each failing on its code before the fix (511ad9a): the `.npmrc`
+  rule, checked against npm's own ini parser on 20,000 generated texts, and through `--check-lock` and setup.sh;
+  setup.sh and ci.yml run the gate with node before `npm ci` and never through `npm run` (with negative controls in
+  `tests/ci-workflow.test.ts`); in a copy whose `.npmrc` sets `script-shell`, the `npm run` form exits 0 with no
+  output (this pins npm's behaviour) and the node form exits 1 naming the line; the peer-conflict message and its
+  way out; stand-in npms that judge nothing; the root-entry shapes; twelve unreadable inputs. Three expectations
+  now follow the arborist the tests load, as each npm gives its own verdict (docs/TECH_STACK.md: from arborist 9.1.7,
+  npm 11.6.3, a leftover optional peer is extraneous; npm 12 ignores a package's own npm-shrinkwrap.json); with npm 9
+  and 10 they are unchanged. `tests/deps-report.test.ts` passes with the modules of npm 9.9.4, 10.9.9, 11.19.1,
+  11.21.3 and 12.2.3.
 
 ### Automated review of pull request 7
 

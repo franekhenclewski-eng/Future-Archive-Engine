@@ -78,12 +78,13 @@ The dependency gate (`node scripts/deps-report.mjs --check`) fails on anything e
 It reads only `package.json`, `package-lock.json`, the project `.npmrc`, the names in the repository root and this
 file, offline (npm's arborist, as it loads the lock, also looks for `npm-shrinkwrap.json` and `yarn.lock` and reads
 them when they exist; an `npm-shrinkwrap.json` fails the check, below), and needs no `node_modules`: it runs before
-`npm ci`, so a lock that breaks a rule fails before any install script runs. Besides its own rules it loads the lock with the arborist of the npm that installs it: `@npmcli/arborist` and
-`npm-package-arg` from the npm that runs the check (`npm_execpath`, else the npm that ships with node), never from
-the project or its `node_modules` (the loader refuses those, links followed). Run it with plain node, never through
-`npm run` (below): `node scripts/deps-report.mjs --check`. It then judges the lock with the npm that ships with that
-node; `npm_execpath` set to another npm's `bin/npm-cli.js` makes it use that one. These are npm's internal modules: an
-npm that moves or changes them makes the check fail until the gate is updated (docs/TECH_STACK.md). The rules are in
+`npm ci`, so a lock that breaks a rule fails before any install script runs. Besides its own rules it loads the lock
+with the arborist of the npm that installs it: `@npmcli/arborist` and `npm-package-arg` from the npm that runs the
+check (`npm_execpath`, else the npm that ships with node), never from the project or its `node_modules` (the loader
+refuses those, links followed). Run it with plain node, never through `npm run` (below):
+`node scripts/deps-report.mjs --check`. It then judges the lock with the npm that ships with that node;
+`npm_execpath` set to another npm's `bin/npm-cli.js` makes it use that one. These are npm's internal modules: an npm
+that moves or changes them makes the check fail until the gate is updated (docs/TECH_STACK.md). The rules are in
 `scripts/lib/deps-checks.mjs` and tested in `tests/deps-report.test.ts`.
 
 The order is always the gate, then `npm ci`, then `npm run check`, because `npm ci` runs the install scripts of
@@ -199,11 +200,12 @@ mistyped mode does not pass for a check.
   npm 10.9.9 `npm ci` removed the project for a lock whose peer resolved to a nested copy while the outer copy, which
   npm moved the dependency to, was marked optional; the pure rules saw only the nested copy. When a bundle or a
   package's own npm-shrinkwrap.json provides a dependency, the message says so. npm writes a peer dependency that the
-  locked copy does not satisfy itself, with its default settings, when it overrides a peer conflict (`npm warn
-  ERESOLVE overriding peer dependency`, exit 0): npm 10.9.9 did so for a package whose peer `p@^1` met the root's
-  `p@^2`. The check rejects that lock too, since `npm ci` resolves the peer again, and the message names the way out:
-  settle the conflict in `package.json`, with an `overrides` entry (`{"y": {"p": "$p"}}` there, after which npm wrote
-  the lock without the warning and the check passed) or versions that satisfy the peer, and write the lock again;
+  locked copy does not satisfy itself, with its default settings, when it overrides a peer conflict
+  (`npm warn ERESOLVE overriding peer dependency`, exit 0): npm 10.9.9 did so for a package whose peer `p@^1` met the
+  root's `p@^2`. The check rejects that lock too, since `npm ci` resolves the peer again, and the message names the
+  way out: settle the conflict in `package.json`, with an `overrides` entry (`{"y": {"p": "$p"}}` there, after which
+  npm wrote the lock without the warning and the check passed) or versions that satisfy the peer, and write the lock
+  again;
 - npm cannot load the lock, or npm's own modules cannot be loaded (another npm layout, or no npm next to node and no
   `npm_execpath`): the check fails closed;
 - the generated part of this file is out of date.

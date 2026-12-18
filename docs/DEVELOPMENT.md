@@ -116,8 +116,9 @@ it: the head SHA moves, CI runs again and Graphify reviews the new head. So:
    and re-index Graphify.
 6. Dependabot pull requests: merge only after `npm run check` and `node scripts/deps-report.mjs --check` pass. On
    such a branch run the gate before `npm ci`, which runs the lock's install scripts, and with plain node, never
-   through `npm run`, which applies the branch's `.npmrc` to it ([DEPENDENCIES.md](DEPENDENCIES.md)). Pull requests from forks or from any other account: never without the
-   owner's explicit approval in the conversation (CLAUDE.md, "Public repository safeguards").
+   through `npm run`, which applies the branch's `.npmrc` to it ([DEPENDENCIES.md](DEPENDENCIES.md)). Pull requests
+   from forks or from any other account: never without the owner's explicit approval in the conversation (CLAUDE.md,
+   "Public repository safeguards").
 
 No force-push and no history rewrite, ever.
 
