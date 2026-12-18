@@ -56,7 +56,8 @@ try {
   process.exit(64);
 }
 
-const git = (...args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+// trimEnd: a leading space is part of the first porcelain entry (" M file")
+const git = (...args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' }).stdout.trimEnd();
 const commit = git('rev-parse', 'HEAD');
 const statusStart = porcelainEntries(git('status', '--porcelain'));
 const run = B.runName(new Date(), commit);
@@ -411,7 +412,8 @@ const report = {
   schema: B.SCHEMA,
   run,
   commit,
-  dirty: statusStart.length > 0,
+  // tracked changes only: an untracked entry (such as the assets/cache link of a worktree) is listed, not dirt
+  dirty: statusStart.some((l) => !l.startsWith('??')),
   workingTree: statusStart,
   started: started.toISOString(),
   finished: new Date().toISOString(),
