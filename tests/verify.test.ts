@@ -231,6 +231,8 @@ describe('npm run verify: CI for the HEAD commit', () => {
     const v = ciVerdict([run(49396483534, 'push', green)]);
     expect(v.verdict).toBe('success');
     expect(v.line).toBe('success — run 49396483534 (push): static-and-unit success, integration-render success, secret-scan success, draft-film skipped (not required)');
+    // each run's jobs are keyed by job name, not the API's array: F12 reads `runs[i].jobs['secret-scan']`
+    expect(v.runs[0].jobs['secret-scan']).toBe('success');
     expect(ciVerdict([run(1, 'push', green.slice(0, 2))]).verdict).toBe('incomplete'); // secret-scan missing
     expect(ciVerdict([run(1, 'push', [job('static-and-unit', 'success'), job('integration-render', 'cancelled'), job('secret-scan', 'success')])]).verdict).toBe('incomplete');
   });
