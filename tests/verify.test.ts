@@ -647,6 +647,11 @@ describe('npm run verify: the vitest report', () => {
     expect(GATES[0].enable).toMatch(/scripts\/setup-blender\.sh/);
     expect(GATES[0].enable).toMatch(/FAE_MAKEHUMAN_DIR/);
     expect(gatedSkips(skipped, ['poc/character-visual/blender/tests.py'])).toHaveLength(1);
+    // every Python file counts (docs/TESTING.md): the gated tests run Blender scripts outside the directories listed,
+    // tests/blender/face_corrections.py with the character-detail and character generation scripts it imports (G7-30)
+    const face = [{ file: 'tests/face-corrections-blender.test.ts', name: 'face corrections' }];
+    for (const py of ['tests/blender/face_corrections.py', 'src/engines/character-detail/blender/head_export.py', 'src/engines/character/generation/blender/vertex_labels.py'])
+      expect(gatedSkips(face, [py]), py).toHaveLength(1);
     // findBlender (src/engines/cycles/blender.ts) decides whether these tests skip at all
     expect(gatedSkips(skipped, ['src/engines/cycles/blender.ts'])).toHaveLength(1);
     expect(gatedSkips(skipped, ['src/engines/cycles/render-shot.ts'])).toHaveLength(1);
