@@ -618,15 +618,16 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   it, not by the default it asked for" and "classes isolated bright pixels in a shot that fell back to Three.js as
   content, by the shot state of the run" in `tests/cycles.test.ts` (both failed on the old code).
 - Graphify ledger: `docs/reviews/GRAPHIFY_LEDGER.md` records every finding of Graphify's reviews of pull requests 1 to
-  9, up to review 14 of pull request 7 (158 rows for 192 findings), with its classification, evidence and thread, the
-  20 claims raised more than once, and the 17 rows (38 findings) still open: no classification on record, a STILL_OPEN
-  with no fix, NEEDS_REPRODUCTION or an unresolved thread. 60 older rows of pull requests 1, 3, 4, 6 and 7 are
-  classified with evidence taken at `1ec0dc8` ("Later" notes). Six of them were defects reproduced at HEAD: C-24 item
-  6, PR1-1 and PR7-2 are fixed in this pull request (the bullets above); C-24 item 16 (which fingerprint layer an
-  equipment part belongs to is the owner's decision), R8-P1-production-447 (the owner's decision) and R10 (fixed on the
-  Part VI branch) stay open. Six rows (27 findings) whose text was not recovered stay NEEDS_REPRODUCTION. CLAUDE.md now
-  says to read it before a triage and to add a row for every new finding. Format test in
-  `tests/graphify-ledger.test.ts`.
+  9, up to review 15 of pull request 7 (161 rows for 195 findings), with its classification, evidence and thread, the
+  21 claims raised more than once, and the 11 rows (32 findings) still open: no classification on record, a STILL_OPEN
+  with no fix, NEEDS_REPRODUCTION or an unresolved thread. Of review 15 (`59c1b09`), R15-2 is fixed in this pull
+  request (the shot QC bullet above), and R15-1 and R15-3 repeat the false positives R14-4 and S11-5. 60 older rows
+  of pull requests 1, 3, 4, 6 and 7 are classified with evidence taken at `1ec0dc8` ("Later" notes). Six of them were
+  defects reproduced at HEAD: C-24 item 6, PR1-1 and PR7-2 are fixed in this pull request (the bullets above); C-24
+  item 16 (which fingerprint layer an equipment part belongs to is the owner's decision), R8-P1-production-447 (the
+  owner's decision) and R10 (fixed on the Part VI branch) stay open. Six rows (27 findings) whose text was not
+  recovered stay NEEDS_REPRODUCTION. CLAUDE.md now says to read it before a triage and to add a row for every new
+  finding. Format test in `tests/graphify-ledger.test.ts`.
 
 ### Internal review of the pull request 7 changes
 
