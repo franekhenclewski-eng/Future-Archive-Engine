@@ -742,7 +742,14 @@ describe('spec, policy and protection', () => {
   });
 
   it('options the pipeline cannot honour are errors; options it ignores are warnings', async () => {
-    expect(one(await run(loadArchive001(), { ...draft, frames: 'png' }), 'policy.options')).toMatchObject({ severity: 'error', detail: '--frames is not available yet' });
+    // kept frames are honoured since the frames library (ADR-037): planned, not refused
+    const kept = await run(loadArchive001(), { ...draft, frames: 'png' });
+    expect(one(kept, 'policy.options')).toMatchObject({ severity: 'info', detail: 'frames png, audio mix' });
+    expect(kept.plan.frames).toBe('png');
+    // a frame range for more or fewer than one shot is what the frame options still refuse (assertFrameOptionsAvailable)
+    const range = one(await run(loadArchive001(), { ...draft, frameRange: { first: 0, last: 3 } }), 'policy.options');
+    expect(range).toMatchObject({ severity: 'error', detail: 'a frame range (--frames a-b) needs exactly one shot (--shot S)' });
+    expect(range.remedy).toBe('--frames takes png or none; a frame range a-b needs exactly one --shot and kept frames (not --frames none)');
     // --shot without the stop after render: the run would render, then fail
     const shot = one(await run(loadArchive001(), { ...draft, only: ['S01'] }), 'policy.options');
     expect(shot).toMatchObject({ severity: 'error', detail: '--shot renders only some shots; it must stop after the render stage (the run would fail there)' });
