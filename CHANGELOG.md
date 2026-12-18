@@ -278,6 +278,14 @@ cycles engine changelogs.
   other staged content", "fingerprints tell a rewritten file from an untouched one; a file over the size limit is
   compared by size and time" and "E1 fails when a commit is made, or a changed or untracked file is rewritten,
   while verify runs".
+- **`npm run verify` exited 1, the code for a failed check, when it could not verify at all.** Outside a git
+  checkout it called `process.exit(1)`; when `output/verify` could not be created or the report could not be
+  written it died on an uncaught error: exit 1, a stack trace, no summary. It now exits 2 (`incomplete`) when it
+  cannot run, also for an error of the script itself. When the report cannot be written the steps still run and the
+  summary is printed with "the report was not written" in the local verdict line, as `incomplete` if the run would
+  have passed (`withoutReport`); F6 is blocked when it has nowhere to write its own report. Tests: "exits 2, never
+  1, when it cannot verify or cannot write its report; the summary is printed all the same" and "a run that could
+  not write its report is incomplete when it would have passed; a failure stays a failure".
 
 ### Repository reorganization: verification, guards, documentation map
 

@@ -104,6 +104,10 @@ export declare function parseArgs(argv: string[], env?: Record<string, string | 
 
 export declare const EXIT: Readonly<{ pass: 0; fail: 1; incomplete: 2 }>;
 export declare function localVerdict(results: StepResult[], skippedTests?: TestRef[] | null): { verdict: 'pass' | 'fail' | 'incomplete'; exitCode: number; line: string };
+export declare function withoutReport(
+  local: { verdict: 'pass' | 'fail' | 'incomplete'; exitCode: number; line: string },
+  error: string | null,
+): { verdict: 'pass' | 'fail' | 'incomplete'; exitCode: number; line: string };
 export declare const REQUIRED_CI_JOBS: readonly string[];
 export declare function classifyJob(job: Omit<CiJob, 'name'>): string;
 export declare function ciCandidates<R extends Pick<CiRun, 'id' | 'path' | 'name' | 'event' | 'created_at' | 'head_branch'>>(runs: R[], branch?: string | null): R[][];

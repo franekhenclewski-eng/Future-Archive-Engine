@@ -50,6 +50,11 @@ for (const [signal, number] of [
   ['SIGTERM', 15],
 ])
   process.on(signal, () => process.exit(128 + number));
+// an error of this script itself: nothing was verified, which is "incomplete" (exit 2), never "a check failed" (exit 1)
+process.on('uncaughtException', (e) => {
+  console.error(`[verify] error in scripts/verify.mjs, no verdict: ${e?.stack ?? e}`);
+  process.exit(V.EXIT.incomplete);
+});
 
 /**
  * Run a command in the repository; never throws. A command that runs past its limit is ended with everything it
@@ -94,7 +99,8 @@ const startedAt = new Date();
 const sha = await git('rev-parse', 'HEAD');
 if (!sha) {
   console.error('not a git checkout: npm run verify needs the repository');
-  process.exit(1);
+  // nothing was verified: incomplete, not "a check failed"
+  process.exit(V.EXIT.incomplete);
 }
 const short = await git('rev-parse', '--short', 'HEAD');
 const branch = await git('symbolic-ref', '--quiet', '--short', 'HEAD');
@@ -414,6 +420,7 @@ const STEP_IMPL = {
     const command = `${quick ? 'FAE_TEST_TIER=quick ' : ''}${V.VITEST_ERRORS_ENV}=output/verify/${base}.vitest.errors.json npx vitest run --reporter=default --reporter=json --outputFile.json=output/verify/${base}.vitest.json --reporter=./${V.VITEST_ERRORS_REPORTER}${workersArgs.length ? ' ' + workersArgs.join(' ') : ''}`;
     const tool = `vitest ${ctx.tools.vitest ?? pkgVersion('vitest')}`;
     if (!ctx.ffmpegOk) return blocked('ffmpeg with the filters scripts/setup.sh checks is missing: the encode and analysis tests cannot run', { command, tool });
+    if (reportError) return blocked(`${reportError}: vitest has nowhere to write its JSON report`, { command, tool });
     const out = path.join(outDir, `${base}.vitest.json`);
     const first = await runVitest([], out, quick ? 30 : 60);
     ctx.testsRan = true;
@@ -519,7 +526,14 @@ async function gitleaksBinary() {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-fs.mkdirSync(outDir, { recursive: true });
+// why no report can be written, when it cannot: the steps run and the summary is printed all the same
+let reportError = null;
+try {
+  fs.mkdirSync(outDir, { recursive: true });
+} catch (e) {
+  reportError = `cannot create output/verify (${e?.code ?? 'error'})`;
+  console.error(`[verify] ${reportError}: the summary is printed, no report is written`);
+}
 const plan = V.stepsForTier(opts.tier);
 const results = [];
 console.error(`[verify] ${opts.tier} tier on ${short} (${branch ?? 'detached HEAD'}): ${plan.length} steps${opts.tier === 'full' ? ' — about 13–15 min on 4 vCPU' : ''}`);
@@ -555,35 +569,52 @@ if (opts.tier === 'full' && ctx.ciRead && ['in progress', 'none'].includes(ctx.c
 }
 
 // null when there is no vitest report (no test step in the tier, or the step left none): never "no test skipped" then
-const local = V.localVerdict(results, ctx.tests?.skipped ?? null);
+let local = V.localVerdict(results, ctx.tests?.skipped ?? null);
 const ciLine = plan.some((s) => s.id === 'P2') ? (ctx.ci?.line ?? 'not checked') : 'not checked in the quick tier (npm run verify -- --preflight reads it)';
-const report = {
-  schema: 1,
-  tool: 'scripts/verify.mjs',
-  tier: opts.tier,
-  head: { sha, short, branch },
-  startedAt: startedAt.toISOString(),
-  durationMs: Date.now() - startedAt.getTime(),
-  machine: { platform: `${os.platform()}-${os.arch()}`, cpus, load1Start, load1End: os.loadavg()[0] },
-  options: { workers: opts.workers ?? null, fetch: opts.fetch, withRender: opts.withRender },
-  tools: Object.fromEntries(Object.entries(ctx.tools).filter(([, v]) => v)),
-  steps: results,
-  tests: ctx.tests,
-  verdicts: {
-    local: { verdict: local.verdict, exitCode: local.exitCode, line: local.line },
-    ci: { verdict: ctx.ci?.verdict ?? 'not checked', line: ciLine, runs: ctx.ci?.runs ?? [] },
-    graphify: {
-      verdict: V.GRAPHIFY_NOT_CHECKED,
-      line: `${V.GRAPHIFY_NOT_CHECKED} — read the review for ${short} with the review tool; report completed (+ findings), pending or missing, never passed while pending or missing`,
+const durationMs = Date.now() - startedAt.getTime();
+const load1End = os.loadavg()[0];
+/** The report with a local verdict and the place of its full record: the JSON text and the Markdown summary. */
+const render = (verdict, reportPath) => {
+  const report = {
+    schema: 1,
+    tool: 'scripts/verify.mjs',
+    tier: opts.tier,
+    head: { sha, short, branch },
+    startedAt: startedAt.toISOString(),
+    durationMs,
+    machine: { platform: `${os.platform()}-${os.arch()}`, cpus, load1Start, load1End },
+    options: { workers: opts.workers ?? null, fetch: opts.fetch, withRender: opts.withRender },
+    tools: Object.fromEntries(Object.entries(ctx.tools).filter(([, v]) => v)),
+    steps: results,
+    tests: ctx.tests,
+    verdicts: {
+      local: { verdict: verdict.verdict, exitCode: verdict.exitCode, line: verdict.line },
+      ci: { verdict: ctx.ci?.verdict ?? 'not checked', line: ciLine, runs: ctx.ci?.runs ?? [] },
+      graphify: {
+        verdict: V.GRAPHIFY_NOT_CHECKED,
+        line: `${V.GRAPHIFY_NOT_CHECKED} — read the review for ${short} with the review tool; report completed (+ findings), pending or missing, never passed while pending or missing`,
+      },
     },
-  },
-  warnings: ctx.warnings.map(redact),
-  reportPath: `output/verify/${base}.json`,
+    warnings: ctx.warnings.map(redact),
+    reportPath,
+  };
+  return { json: redact(JSON.stringify(report, null, 2)), md: redact(V.markdownSummary({ ...report, startedAt: report.startedAt.replace('T', ' ').replace(/\.\d+Z$/, '') })) };
 };
-const json = redact(JSON.stringify(report, null, 2));
-const md = redact(V.markdownSummary({ ...report, startedAt: report.startedAt.replace('T', ' ').replace(/\.\d+Z$/, '') }));
-fs.writeFileSync(path.join(outDir, `${base}.json`), json + '\n');
-fs.writeFileSync(path.join(outDir, `${base}.md`), md);
-process.stdout.write(md);
-console.error(`[verify] report: output/verify/${base}.md and .json — local ${local.verdict} (exit ${local.exitCode})`);
+let out = render(local, `output/verify/${base}.json`);
+if (!reportError)
+  try {
+    fs.writeFileSync(path.join(outDir, `${base}.json`), out.json + '\n');
+    fs.writeFileSync(path.join(outDir, `${base}.md`), out.md);
+  } catch (e) {
+    reportError = `cannot write output/verify/${base}.json and .md (${e?.code ?? 'error'})`;
+  }
+if (reportError) {
+  // the run leaves no record: the summary still goes to stdout, and it does not claim a pass (exit 2, never 1 for this)
+  local = V.withoutReport(local, reportError);
+  out = render(local, `not written: ${reportError}`);
+}
+process.stdout.write(out.md);
+console.error(
+  reportError ? `[verify] ${reportError} — local ${local.verdict} (exit ${local.exitCode})` : `[verify] report: output/verify/${base}.md and .json — local ${local.verdict} (exit ${local.exitCode})`,
+);
 process.exit(local.exitCode);

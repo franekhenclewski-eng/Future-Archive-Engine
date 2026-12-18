@@ -48,6 +48,7 @@ import {
   vitestAudit,
   vitestRunArgs,
   vitestRunErrors,
+  withoutReport,
   type CiRun,
   type GitState,
   type StepResult,
@@ -216,6 +217,24 @@ describe('npm run verify: the local verdict', () => {
     // with a report the line is as before, and a tier without a test step says nothing about tests
     expect(localVerdict([step('F6', 'pass')], []).line).toBe('pass — no test skipped');
     expect(localVerdict([step('P1', 'pass'), step('E1', 'pass')], null).line).toBe('pass — every required step passed');
+  });
+
+  it('a run that could not write its report is incomplete when it would have passed; a failure stays a failure', () => {
+    const pass = localVerdict([step('Q2', 'pass')], null);
+    expect(withoutReport(pass, null)).toBe(pass);
+    expect(withoutReport(pass, 'cannot create output/verify (ENOTDIR)')).toEqual({
+      verdict: 'incomplete',
+      exitCode: 2,
+      line: 'incomplete — every required step passed; the report was not written (cannot create output/verify (ENOTDIR))',
+    });
+    const failed = localVerdict([step('Q2', 'fail')], null);
+    expect(withoutReport(failed, 'cannot write (ENOSPC)')).toEqual({ verdict: 'fail', exitCode: 1, line: 'fail — failed: Q2; the report was not written (cannot write (ENOSPC))' });
+    const open = localVerdict([step('F10', 'skipped')], null);
+    expect(withoutReport(open, 'cannot write (ENOSPC)')).toMatchObject({
+      verdict: 'incomplete',
+      exitCode: 2,
+      line: 'incomplete — required but F10 skipped; the report was not written (cannot write (ENOSPC))',
+    });
   });
 
   it('the Graphify verdict is never a pass', () => {
@@ -977,6 +996,45 @@ describe('npm run verify: the script in a scratch repository (--preflight)', () 
       expect(e1(String(untouched.stdout))).toMatch(/\| pass \| yes \|.*unchanged \(3 entries\); the content of its 4 changed or untracked file\(s\)/);
       expect(untouched.status).toBe(2);
     });
+  });
+
+  it('exits 2, never 1, when it cannot verify or cannot write its report; the summary is printed all the same', () => {
+    // outside any git checkout: nothing can be verified
+    const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-nogit-')));
+    try {
+      for (const f of ['scripts/verify.mjs', 'scripts/lib/verify-steps.mjs', 'scripts/lib/verify-run.mjs']) {
+        fs.mkdirSync(path.dirname(path.join(top, f)), { recursive: true });
+        fs.copyFileSync(path.join(ROOT, f), path.join(top, f));
+      }
+      const r = spawnSync(process.execPath, ['scripts/verify.mjs', '--preflight', '--no-fetch'], {
+        cwd: top,
+        env: { ...process.env, ...GIT_ENV, GIT_CEILING_DIRECTORIES: path.dirname(top) },
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
+      expect(r.stderr).toContain('not a git checkout');
+      expect(r.status).toBe(2);
+    } finally {
+      fs.rmSync(top, { recursive: true, force: true });
+    }
+
+    // a file where the report directory would go: every step passes, the report cannot be written
+    scratch(({ dir, write, verify }) => {
+      write('output', 'in the way\n');
+      const r = verify();
+      const stdout = String(r.stdout);
+      expect(stdout).toContain('### Verification of ');
+      expect(stdout).toContain('- **Local:** incomplete — every required step passed; the report was not written (cannot create output/verify (ENOTDIR))');
+      expect(stdout).toContain('Full record: not written: cannot create output/verify (ENOTDIR)');
+      expect(e1(stdout)).toContain('| pass | yes |');
+      expect(String(r.stderr)).toContain('cannot create output/verify (ENOTDIR)');
+      expect(String(r.stderr)).not.toMatch(/^\s+at /m); // no stack trace of an uncaught error
+      expect(r.status).toBe(2);
+      expect(fs.statSync(path.join(dir, 'output')).isFile()).toBe(true);
+    });
+
+    // the usage error keeps its own code
+    expect(spawnSync(process.execPath, [path.join(ROOT, 'scripts/verify.mjs'), '--no-such-option'], { encoding: 'utf8', timeout: 60_000 }).status).toBe(64);
   });
 });
 

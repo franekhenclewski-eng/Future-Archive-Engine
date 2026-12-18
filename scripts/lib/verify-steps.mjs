@@ -121,7 +121,8 @@ export const USAGE = `usage: npm run verify [-- --preflight | --quick] [--worker
   --workers N   vitest --maxWorkers (also FAE_TEST_WORKERS)
   --no-fetch    do not run git fetch first (offline); comparisons use the last fetched refs
   --with-render full tier: ask for the draft shot render; reported as not run until Part VI WP1's scratch isolation exists
-exit 0 local pass, 1 local fail, 2 incomplete, 64 usage error; reports in output/verify/`;
+exit 0 local pass, 1 local fail, 2 incomplete (also when verify could not run: not a git checkout, an error of the
+script itself; or could not write its report), 64 usage error, 129/130/143 interrupted; reports in output/verify/`;
 
 /**
  * @param {string[]} argv
@@ -206,6 +207,18 @@ export function localVerdict(results, skippedTests = null) {
   else for (const r of local.filter((x) => x.id === TEST_STEP)) parts.push(`no test report (${r.id} ${r.status})`);
   if (!parts.length) parts.push('every required step passed');
   return { verdict, exitCode: EXIT[verdict], line: `${verdict} — ${parts.join('; ')}` };
+}
+
+/**
+ * The local verdict of a run whose report could not be written. Exit 1 means "a check failed" and nothing else: a run
+ * that leaves no record is incomplete (exit 2) when it would have passed, and a failure stays a failure.
+ * @param {{ verdict: 'pass' | 'fail' | 'incomplete', exitCode: number, line: string }} local localVerdict's result
+ * @param {string | null} error why the report was not written; null when it was
+ */
+export function withoutReport(local, error) {
+  if (!error) return local;
+  const line = `${local.line}; the report was not written (${error})`;
+  return local.verdict === 'pass' ? { verdict: 'incomplete', exitCode: EXIT.incomplete, line: `incomplete — ${line.replace(/^pass — /, '')}` } : { ...local, line };
 }
 
 /** Required CI jobs (ci.yml job ids). `draft-film` is dispatch-only: skipped there is neither a pass nor required. */
