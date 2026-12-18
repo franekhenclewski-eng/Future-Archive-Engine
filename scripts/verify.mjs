@@ -17,9 +17,9 @@
  * cannot see git-ignored files). The report records no host name, user name or home path. The step table,
  * the verdict rules and the parsers are pure functions in scripts/lib/verify-steps.mjs (tests/verify.test.ts).
  *
- * Every command runs in its own process group (scripts/lib/verify-run.mjs): one that runs past its step's limit, or
- * that is still running when verify is interrupted (exit 129, 130 or 143: no verdict, no report), is ended together
- * with everything it started.
+ * Every command runs in its own process group (scripts/lib/verify-run.mjs): one that runs past its step's limit is
+ * ended together with everything it started (SIGTERM, then SIGKILL), and one that is still running when verify is
+ * interrupted (exit 129, 130 or 143: no verdict, no report) gets SIGTERM with everything it started.
  */
 import fs from 'node:fs';
 import os from 'node:os';

@@ -156,8 +156,9 @@ export function removeScratch(dir) {
 }
 
 /**
- * Make this process clean up however it ends, short of SIGKILL: on exit, every command still running is ended with its
- * process group and every scratch directory is removed; SIGHUP, SIGINT and SIGTERM end the process with exit code
+ * Make this process clean up however it ends, short of SIGKILL: on exit, the process group of every command still
+ * running gets SIGTERM (an exiting process cannot wait to follow it with SIGKILL, so a command that ignores SIGTERM
+ * runs on) and every scratch directory is removed; SIGHUP, SIGINT and SIGTERM end the process with exit code
  * 128 + the signal's number (a `finally` block does not run then, and with a handler installed the signal no longer
  * ends the process by itself).
  */

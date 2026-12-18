@@ -240,8 +240,9 @@ cycles engine changelogs.
   itself (`spawnSync`), so the vitest workers and the ffmpeg, Chromium or Blender a stuck test had started ran on
   after the report said "timed out", and an interrupted verify left its commands behind as well. Every command now
   runs in its own process group (`scripts/lib/verify-run.mjs`), and the whole group is ended at the limit (SIGTERM,
-  then SIGKILL after five seconds) and when verify is interrupted (exit 129, 130 or 143). A process that left its
-  group, and a verify ended with SIGKILL, are out of its reach. Test: "a command that runs past its limit is ended
+  then SIGKILL after five seconds), and gets SIGTERM when verify is interrupted (exit 129, 130 or 143). A process
+  that left its group, a command that ignores SIGTERM when verify is interrupted, and a verify ended with SIGKILL are
+  out of its reach. Test: "a command that runs past its limit is ended
   together with the processes it started" and the three after it (`tests/verify.test.ts`).
 - **`npm run verify` F7: the change set missed moved files, names git quotes and the first local change.** It read
   `git diff --name-only` and `git status --porcelain` line by line. A file moved out of the Cycles backend was listed
