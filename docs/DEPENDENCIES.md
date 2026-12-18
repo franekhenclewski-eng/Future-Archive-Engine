@@ -77,7 +77,12 @@ Policy:
 
 It reads only `package.json`, `package-lock.json`, the names in the repository root and this file, offline, and
 needs no `node_modules`: CI runs it before `npm ci`, so a lock that breaks a rule fails before any install script
-runs. The rules are in `scripts/lib/deps-checks.mjs` and tested in `tests/deps-report.test.ts`. It fails when:
+runs. Besides its own rules it loads the lock with the arborist of the npm that installs it: `@npmcli/arborist` and
+`npm-package-arg` from the npm that runs the check (`npm_execpath`, else the npm that ships with node), never from
+the project or its `node_modules` (the loader refuses those, links followed). Run it through npm:
+`npm run -s deps:report -- --check`. These are npm's internal modules: an npm that moves or changes them makes the
+check fail until the gate is updated (docs/TECH_STACK.md). The rules are in `scripts/lib/deps-checks.mjs` and tested in
+`tests/deps-report.test.ts`. It fails when:
 - a locked package's `license` does not satisfy the licence allow-list. The field is read as an SPDX expression:
   parentheses group, `AND` binds tighter than `OR`, an `OR` needs one allowed branch and an `AND` every part (so
   `GPL-3.0-only AND (MIT OR Apache-2.0)` fails); `<id> WITH <exception>` counts only if that whole term is on the
@@ -147,6 +152,19 @@ runs. The rules are in `scripts/lib/deps-checks.mjs` and tested in `tests/deps-r
   dependency: npm 10.9.9 `npm ci` removed the whole project directory. The rule assumes `legacy-peer-deps` is off, as
   in this repository's `.npmrc`: with it on, npm builds no peer dependencies and may write a peer as optional, which
   this rule then reports;
+- npm's own view differs from the lock (`npmLockProblems`). npm loads the lock offline (`loadVirtual`, with npm's
+  defaults: the repository's `.npmrc` plays no part) and computes each package's dependency flags (`dev`, `optional`,
+  `devOptional`, `peer`, `extraneous`) as it would write them; the check fails when the lock's flags, read as npm
+  reads them, differ. npm trusts those flags: an `optional` lie made npm 10.9.9 `npm ci` remove the project, and a
+  `dev` lie makes `npm ci --omit=dev` skip a runtime package and `npm audit --omit=dev` ignore its advisories. It
+  also fails on every dependency npm reports an error for (missing, a copy that does not satisfy the spec, a peer that
+  resolves to its dependent's own nested copy), except a missing optional one: `npm ci` resolves such a dependency
+  again, outside the lock, and may move to another copy or prune the copies the lock lists while keeping their flags.
+  npm 10.9.9 `npm ci` removed the project for a lock whose peer resolved to a nested copy while the outer copy, which
+  npm moved the dependency to, was marked optional; the pure rules saw only the nested copy. When a bundle or a
+  package's own npm-shrinkwrap.json provides a dependency, the message says so;
+- npm cannot load the lock, or npm's own modules cannot be loaded (another npm layout, or the check run outside npm
+  with no npm next to node): the check fails closed;
 - the generated part of this file is out of date.
 
 It does not check:
@@ -166,10 +184,16 @@ It does not check:
   package that ships a `binding.gyp` with node-gyp without that flag. Review lockfile diffs;
 - that the lock's dependency maps, `bin`, `os`, `cpu`, `libc` and `engines` match the packages' own `package.json`
   files. npm reads each entry as the package's manifest, so the lock decides which registry dependencies, bin links
-  and platforms npm goes by: a registry spec that the locked package does not satisfy makes npm resolve that
-  dependency again from the registry, outside the lock;
-- the `dev`, `peer`, `devOptional` and `extraneous` flags: npm trusts them too, and `npm audit --omit=dev` and the
-  `--omit` options go by them;
+  and platforms npm goes by (a registry spec that the locked package does not satisfy is reported, above);
+- `bin` names: a locked package can claim another package's bin name, or `node`, `npm` or `npx`, in
+  `node_modules/.bin`, and CI runs tools from there. npm keeps each bin's target inside its own package;
+- `engines`: npm only warns when it does not match (`engine-strict` is off), and the check does not compare it with
+  this repository's Node;
+- `deprecated` text: npm 10 prints it with an `npm warn deprecated` prefix on every line and escapes control
+  characters other than colour codes, so it cannot start a workflow command in the CI log;
+- settings in `.npmrc`: the check assumes npm's defaults, `legacy-peer-deps` off in particular, as this repository's
+  `.npmrc` leaves them. With `legacy-peer-deps` on, npm builds no peer dependencies and may write a peer as
+  optional, which the check then reports;
 - models, fonts and other files that are not npm packages (below).
 
 Models and fonts are not npm packages:

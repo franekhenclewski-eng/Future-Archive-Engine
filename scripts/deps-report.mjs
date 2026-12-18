@@ -6,12 +6,14 @@
  *   node scripts/deps-report.mjs --write    rewrite the generated part of docs/DEPENDENCIES.md
  *   node scripts/deps-report.mjs --check    exit 1 if any installed package has a licence outside ALLOWED, the
  *                                           lock breaks a lock rule (lockfileProblems), package.json or the
- *                                           repository root breaks a project rule (projectProblems), or
+ *                                           repository root breaks a project rule (projectProblems), npm's own
+ *                                           arborist disagrees with the lock (npmLockProblems), or
  *                                           docs/DEPENDENCIES.md is out of date
- * The allow-lists and the checks are in scripts/lib/deps-checks.mjs.
+ * The allow-lists and the checks are in scripts/lib/deps-checks.mjs. The check runs before `npm ci`: it imports
+ * nothing the project installs, and loads only the arborist that ships with npm (run it through npm).
  */
 import fs from 'node:fs';
-import { INSTALL_SCRIPTS, NPM_REGISTRY, licenceAllowed, lockEntryName, lockfileProblems, projectProblems } from './lib/deps-checks.mjs';
+import { INSTALL_SCRIPTS, NPM_REGISTRY, licenceAllowed, lockEntryName, lockfileProblems, npmLockProblems, projectProblems } from './lib/deps-checks.mjs';
 
 /** Why the weaker-than-permissive licences are acceptable here. */
 const NOTES = {
@@ -126,13 +128,18 @@ if (mode === '--write') {
     console.error(`package.json or the repository root breaks the project rules (docs/DEPENDENCIES.md):\n  ${projProblems.join('\n  ')}`);
     ok = false;
   }
+  const npmProblems = await npmLockProblems(process.cwd());
+  if (npmProblems.length) {
+    console.error(`npm's own view of package-lock.json fails the check (docs/DEPENDENCIES.md):\n  ${npmProblems.join('\n  ')}`);
+    ok = false;
+  }
   if (merged !== doc) {
     console.error(`${DOC} is out of date — run: npm run deps:report -- --write`);
     ok = false;
   }
   console.log(
     ok
-      ? `dependencies: ${total} packages, all licences allowed, all from ${NPM_REGISTRY} with sha512 integrity${bundled ? ` (${bundled} bundled inside one of them)` : ''}, install scripts only from the allow-list, ${DOC} up to date`
+      ? `dependencies: ${total} packages, all licences allowed, every lock entry a ${NPM_REGISTRY} tarball with sha512 integrity${bundled ? ` (${bundled} bundled inside a reviewed one)` : ''}, only registry specs in the lock and package.json, hasInstallScript only on allow-listed packages, npm's own arborist computes the lock's flags and finds in the lock every dependency it would install, ${DOC} up to date (it lists what the check does not cover)`
       : 'dependency check FAILED',
   );
   process.exit(ok ? 0 : 1);

@@ -154,26 +154,52 @@ cycles engine changelogs.
 
 ### Dependency gate: fields npm reads from the lock
 
-- A lock entry may carry only the fields npm 10 and 11 write for a package under `node_modules`
+`npm run deps:report -- --check` now checks every value npm acts on in `package-lock.json` and `package.json`, and
+judges the lock with npm's own arborist as well. Where a bullet says what npm 10.9.9 did, that was run with `npm ci`
+against a local mock registry. The repository's lock and package.json pass every rule and npm's own view unchanged.
+
+- Lock entry fields: an entry may carry only the fields npm 10 and 11 write for a package under `node_modules`
   (`LOCK_ENTRY_FIELDS` in `scripts/lib/deps-checks.mjs`). npm reads an entry as the package's own manifest: npm
   10.9.9 `npm ci` ran a `scripts.postinstall` that only the lock carried, for a package with no install script, and
-  the gate had passed it. `libc` is accepted (npm 11.11 and later write it; npm 10 reads it only in its platform
-  check), `devDependencies` only on the root entry, and npm 12's new fields fail until they are reviewed.
-- A flag is exactly `true` when present: npm writes no other value and reads any value by its truthiness.
-- Dependency maps are objects of strings, `peerDependenciesMeta` an object of objects and `bundleDependencies` true
-  or package names, on every entry and the root entry: npm makes a dependency of each item of an array or a string.
+  the gate had passed it. `libc` passes (npm 11.11 and later write it; npm 10 reads it only in its platform check),
+  `devDependencies` only on the root entry, and npm 12's `patched`, `packageExtensionsApplied` and
+  `npmExtensionApplied` fail until they are reviewed.
+- Flags are exactly `true` when present (npm writes no other value and reads any value by its truthiness). Dependency
+  maps are objects of strings, `peerDependenciesMeta` an object of objects and `bundleDependencies` true or package
+  names, on every entry and the root entry: npm makes a dependency of each item of an array or a string.
 - An entry the root needs through dependencies that are not optional may not be marked `optional`: npm trusts that
   flag, and when such an entry failed to install (another platform), npm 10.9.9 `npm ci` removed the whole project
-  directory; the gate had passed the lock. The flag is read by its truthiness and the maps as npm reads them, so
-  `optional: 1`, `optional: "false"` and array or string maps no longer pass; a truthy `peerDependenciesMeta`
-  `optional` is an optional peer, as for npm.
+  directory. The flag and the maps are read as npm reads them: `optional: 1`, `optional: "false"` and an array or
+  string map that makes a required dependency named "0" removed the project too, and are reported; a truthy
+  `peerDependenciesMeta` `optional` is an optional peer, as for npm.
 - Dependency specs are registry specs (`registrySpec`) in every lock entry, the lock's root entry, package.json's
-  dependency maps and its `overrides` (values and keys): npm 10.9.9 `npm ci` installed a URL, a git repository or a
-  local tarball named there, and ran its install script, while the gate passed the lock.
-- An entry with `hasShrinkwrap` fails (npm installs its dependencies from the shrinkwrap inside its tarball), a
-  package npm unpacks a bundle from needs its `BUNDLES` record whether or not the lock lists the bundled entries, and
-  an `npm-shrinkwrap.json` next to package.json fails (`projectProblems`).
-- The repository's lock and package.json pass every rule unchanged. Tests in `tests/deps-report.test.ts`.
+  dependency maps and its `overrides`: values, `$<name>` references (they must name a dependency of package.json) and
+  keys, whose own spec npm uses when their object has no `"."` value. npm 10.9.9 `npm ci` installed the URL, git or
+  local copy named there in place of the registry entry the gate checked, and ran the install script of the URL copy
+  and the prepare script of the git copy. `1.0.0-x.tgz` counts as the local file npm reads it as. The tests check
+  `registrySpec` against npm-package-arg, as npm loads it, on every spec in the repository and on each kind of spec.
+- An entry with `hasShrinkwrap` fails: npm 10.9.9 installed what the package's own npm-shrinkwrap.json named, not the
+  lock's entries. A package npm unpacks a bundle from needs its `BUNDLES` record whether or not the lock lists the
+  bundled entries: one that declares `bundleDependencies`, and one with an `inBundle` entry below it, which npm makes a
+  bundler (npm 10.9.9 installed the bundle's copy in place of the registry tarball the bundled entry pinned). An
+  `npm-shrinkwrap.json` next to package.json fails (`projectProblems`).
+- npm's own view (`npmLockProblems`): the check loads the lock with the `@npmcli/arborist` of the npm that runs it
+  (`npm_execpath`, else the npm next to node), never with a module from the project or its `node_modules`, and fails
+  when the lock's dependency flags differ from the ones npm computes, when npm finds an error on a dependency
+  (missing, a copy that does not satisfy the spec, a peer that resolves to its dependent's own copy) other than a
+  missing optional one, or when npm cannot load the lock. It catches what the pure rules cannot: a peer that resolves
+  to a nested copy while the outer copy is marked optional (npm 10.9.9 `npm ci` removed the project), a runtime
+  dependency marked `dev` (`npm ci --omit=dev` did not install it), `peer`, `devOptional` and `extraneous` flags npm
+  does not compute, and registry ranges the locked copy does not satisfy. No dependency is added, and the check fails
+  closed when npm's modules cannot be loaded (docs/TECH_STACK.md).
+- The success message says what was checked, and `docs/DEPENDENCIES.md` lists every rule and what the check does
+  not cover: `bin` names, `engines`, `deprecated` text, whether a declared licence is true, `.npmrc` settings such as
+  `legacy-peer-deps`.
+- Tests in `tests/deps-report.test.ts`: 27 are new or changed, and 22 of them failed on the old gate (50dbcfd). The
+  other five must pass on any gate (every field npm writes, an entry reached only through optional dependencies, the
+  repository) or test the new loader of npm's modules. Against the first draft of the field and `optional` rules, 23
+  failed. Among them, the draft reported `libc` and a truthy optional peer, passed `optional: 1`, `"false"`, array
+  maps and flag values other than `true`, and reported the same fields as the new rule with another message.
 
 ### Automated review of pull request 7
 

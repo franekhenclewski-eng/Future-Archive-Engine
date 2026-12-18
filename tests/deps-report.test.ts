@@ -1,10 +1,25 @@
 // The dependency gate behind `npm run deps:report -- --check` (scripts/lib/deps-checks.mjs): SPDX licence expressions
 // against the allow-list, and the package-lock.json rules for sources, integrity and install scripts.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
-import { ALLOWED, BUNDLES, INSTALL_SCRIPTS, NPM_REGISTRY, licenceAllowed, lockfileProblems, parseSpdx, projectProblems, registrySpec, registryTarball } from '../scripts/lib/deps-checks.mjs';
+import { afterAll, describe, expect, it } from 'vitest';
+import {
+  ALLOWED,
+  BUNDLES,
+  INSTALL_SCRIPTS,
+  NPM_REGISTRY,
+  licenceAllowed,
+  loadNpm,
+  lockfileProblems,
+  npmCliPath,
+  npmLockProblems,
+  parseSpdx,
+  projectProblems,
+  registrySpec,
+  registryTarball,
+} from '../scripts/lib/deps-checks.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 
@@ -623,12 +638,245 @@ describe('dependency gate: adversarial review', () => {
   });
 
   it('CI runs the check before npm ci, so a lock that breaks a rule fails before any install script runs', () => {
-    // the script needs nothing that npm installs
-    const imports = [...fs.readFileSync(path.join(ROOT, 'scripts', 'deps-report.mjs'), 'utf8').matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
-    expect(imports.every((m) => m.startsWith('node:') || m.startsWith('./lib/'))).toBe(true);
+    // the script needs nothing that npm installs: it imports only node's own modules and its library, and the library
+    // loads code only through loadNpm, which takes npm's own modules and refuses the project's (tested below)
+    const staticImports = (file: string) => [...fs.readFileSync(path.join(ROOT, 'scripts', file), 'utf8').matchAll(/^import [^;]* from '([^']+)';$/gm)].map((m) => m[1]);
+    expect(staticImports('deps-report.mjs').every((m) => m.startsWith('node:') || m.startsWith('./lib/'))).toBe(true);
+    expect(staticImports(path.join('lib', 'deps-checks.mjs')).every((m) => m.startsWith('node:'))).toBe(true);
+    const library = fs.readFileSync(path.join(ROOT, 'scripts', 'lib', 'deps-checks.mjs'), 'utf8');
+    expect(library).not.toMatch(/\bimport\s*\(/);
+    expect([...library.matchAll(/createRequire\(/g)]).toHaveLength(1);
+    expect(library.slice(library.indexOf('export function loadNpm('))).toContain('createRequire(path.resolve(cli))');
     const ci = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
     const job = ci.slice(ci.indexOf('\n  static-and-unit:'), ci.indexOf('\n  integration-render:'));
     expect(job.indexOf('deps:report -- --check')).toBeGreaterThan(0);
     expect(job.indexOf('deps:report -- --check')).toBeLessThan(job.indexOf('run: npm ci'));
+  });
+});
+
+// npm's own view: the lock loaded by the arborist of the npm that installs it, its flags compared with the flags npm
+// computes, and the dependencies npm would resolve again. These tests need npm's own modules, as the check does.
+const npmLoadable = (() => {
+  try {
+    loadNpm(ROOT);
+    return true;
+  } catch {
+    return false;
+  }
+})();
+const tmpDirs: string[] = [];
+afterAll(() => {
+  for (const dir of tmpDirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+/** A project directory with this package.json and lock (and any other files), in a fresh temporary directory. */
+const project = (pkg: Record<string, unknown>, lockfile: Record<string, unknown>, files: Record<string, string> = {}) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-deps-'));
+  tmpDirs.push(dir);
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(pkg, null, 2));
+  fs.writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify(lockfile, null, 2));
+  for (const [name, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), content);
+  }
+  return dir;
+};
+/** package.json and a lock whose root entry matches it, with these entries. */
+const npmProject = (deps: Record<string, unknown>, packages: Record<string, unknown>) =>
+  project({ name: 'p', version: '1.0.0', ...deps }, { name: 'p', version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name: 'p', version: '1.0.0', ...deps }, ...packages } });
+
+describe("npm's own view of the lock", () => {
+  it('the npm that judges the lock is the one that runs the check, else the one that ships with node', () => {
+    expect(npmCliPath({ npm_execpath: '/usr/lib/node_modules/npm/bin/npm-cli.js' }, '/usr/bin/node', 'linux')).toBe('/usr/lib/node_modules/npm/bin/npm-cli.js');
+    expect(npmCliPath({}, '/opt/node22/bin/node', 'linux')).toBe('/opt/node22/lib/node_modules/npm/bin/npm-cli.js');
+    expect(npmCliPath({}, 'C:\\Program Files\\nodejs\\node.exe', 'win32')).toBe('C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js');
+  });
+
+  it('npm modules that cannot be loaded fail the check, with how to run it', async () => {
+    const missing = path.join(os.tmpdir(), 'fae-no-npm', 'bin', 'npm-cli.js');
+    const problems = await npmLockProblems(ROOT, missing);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/^npm's own @npmcli\/arborist and npm-package-arg cannot be loaded from .*: run the check through npm, `npm run -s deps:report -- --check`/);
+  });
+
+  it("the loader refuses the project's own modules, through a linked node_modules too, and never runs them", () => {
+    const marker = path.join(os.tmpdir(), `fae-deps-ran-${process.pid}`);
+    const fakeNpm = (dir: string) => {
+      const arborist = path.join(dir, 'npm', 'node_modules', '@npmcli', 'arborist');
+      fs.mkdirSync(path.join(arborist, 'lib'), { recursive: true });
+      fs.writeFileSync(path.join(arborist, 'package.json'), JSON.stringify({ name: '@npmcli/arborist', version: '8.0.5', main: 'lib/index.js' }));
+      fs.writeFileSync(path.join(arborist, 'lib', 'index.js'), `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'ran');\n`);
+      fs.mkdirSync(path.join(dir, 'npm', 'bin'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'npm', 'bin', 'npm-cli.js'), '');
+      return path.join(dir, 'npm', 'bin', 'npm-cli.js');
+    };
+    // an npm installed in the project, as `npx npm@…` or a node_modules/.bin/npm would run it
+    const inside = npmProject({}, {});
+    expect(() => loadNpm(inside, fakeNpm(path.join(inside, 'node_modules')))).toThrow(/@npmcli\/arborist resolves to .*, inside the project/);
+    // a node_modules that links elsewhere, as in a git worktree
+    const linked = npmProject({}, {});
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-deps-modules-'));
+    tmpDirs.push(elsewhere);
+    fs.symlinkSync(elsewhere, path.join(linked, 'node_modules'), 'dir');
+    expect(() => loadNpm(linked, fakeNpm(elsewhere))).toThrow(/inside the project/);
+    expect(fs.existsSync(marker)).toBe(false);
+  });
+
+  it.runIf(npmLoadable)('the repository passes: its lock and package.json, and npm agrees with every flag and finds every dependency', async () => {
+    const files = loadNpm(ROOT).files;
+    for (const file of Object.values(files)) expect(file.startsWith(fs.realpathSync(ROOT) + path.sep), file).toBe(false);
+    expect(lockfileProblems(JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')))).toEqual([]);
+    expect(projectProblems(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')), fs.readdirSync(ROOT))).toEqual([]);
+    expect(await npmLockProblems(ROOT)).toEqual([]);
+  });
+
+  it.runIf(npmLoadable)('a full check loads no module from the project or its node_modules', () => {
+    // a fresh node, as CI runs the check: every CommonJS module it loads is one of npm's (the check's own files are ES modules)
+    const script = `import { npmLockProblems } from ${JSON.stringify(path.join(ROOT, 'scripts', 'lib', 'deps-checks.mjs'))};
+import { createRequire } from 'node:module';
+const problems = await npmLockProblems(process.argv[1]);
+console.log(JSON.stringify({ problems, files: Object.keys(createRequire(import.meta.url).cache) }));`;
+    const out = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script, ROOT], { encoding: 'utf8' }));
+    expect(out.problems).toEqual([]);
+    const project = [fs.realpathSync(ROOT), fs.realpathSync(path.join(ROOT, 'node_modules'))];
+    expect(out.files.length).toBeGreaterThan(10);
+    expect(out.files.filter((file: string) => project.some((dir) => file.startsWith(dir + path.sep)))).toEqual([]);
+    const npmDir = fs.realpathSync(path.dirname(path.dirname(npmCliPath())));
+    expect(out.files.filter((file: string) => !file.startsWith(npmDir + path.sep))).toEqual([]);
+  });
+
+  it.runIf(npmLoadable)('registrySpec agrees with npm-package-arg, as npm loads it, on every spec of the repository and on each kind of spec', () => {
+    const { npa } = loadNpm(ROOT);
+    const kind = (spec: string) => {
+      try {
+        const r = npa.resolve('x', spec, ROOT);
+        if (r.type === 'alias') return r.subSpec?.registry ? 'registry' : 'not registry';
+        return ['range', 'version', 'tag'].includes(r.type) ? 'registry' : r.type;
+      } catch {
+        return 'invalid';
+      }
+    };
+    // every spec the repository's lock and package.json hold (overrides included)
+    const lockfile = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'));
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    const maps = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'acceptDependencies'];
+    const corpus = new Set<string>();
+    const entries: Record<string, Record<string, string> | undefined>[] = [pkg, ...Object.values<Record<string, Record<string, string>>>(lockfile.packages)];
+    for (const e of entries) for (const m of maps) for (const spec of Object.values(e[m] ?? {})) corpus.add(spec);
+    for (const spec of Object.values(pkg.overrides ?? {})) if (typeof spec === 'string') corpus.add(spec);
+    expect(corpus.size).toBeGreaterThan(100);
+    for (const spec of corpus) {
+      expect(registrySpec(spec), spec).toBe(true);
+      expect(kind(spec), spec).toBe('registry');
+    }
+    // a table of each kind: what registrySpec accepts npm resolves from the registry, and it rejects every git, URL,
+    // file and directory spec
+    const table = [
+      ...['4.6.7', '^4.6.7', '~1.2.0', '~1', '>=1 <3', '1.x || 2.x', '1.0.0 - 2.0.0', '*', '', 'latest', 'next', 'v1', 'npm:zod@^4.0.0', 'npm:@scope/pkg', 'npm:JSONStream@1.3.5'],
+      ...['git+https://example.com/x.git', 'git+ssh://git@example.com/x.git', 'git://example.com/x.git', 'github:example/x', 'example/x', 'example/x#v1', 'git@example.com:example/x.git'],
+      ...['http://127.0.0.1/x.tgz', 'https://registry.npmjs.org/x/-/x-1.0.0.tgz', 'HTTPS://example.com/x.tgz'],
+      ...['file:../x', 'FILE:x.tgz', '../x', './x', '/tmp/x', '~/x', 'x.tgz', '1.0.0-x.tgz', '1.0.0.tar', '1.0.0-X.TAR.GZ', 'C:\\x', 'npm:x@file:../x', 'npm:x.tgz', 'npm:example/x'],
+      ...['latest#x', 'x\\y', 'npm:x@1@2', '@x', 'workspace:*'],
+    ];
+    for (const spec of table) {
+      if (registrySpec(spec)) expect(kind(spec), spec).toBe('registry');
+      if (['git', 'remote', 'file', 'directory', 'not registry'].includes(kind(spec))) expect(registrySpec(spec), spec).toBe(false);
+    }
+    expect(new Set(table.map(kind))).toEqual(new Set(['registry', 'git', 'remote', 'file', 'directory', 'invalid']));
+  });
+
+  it.runIf(npmLoadable)("a lock flag that differs from npm's own is reported: an optional, dev or peer lie, and the forms the pure rules miss", async () => {
+    const required = (extra: Record<string, unknown>) => npmProject({ dependencies: { x: '1.0.0' } }, { 'node_modules/x': entry('x', '1.0.0', extra) });
+    // an optional flag on a required package: npm 10.9.9 `npm ci` removed the project when such a package failed
+    for (const optional of [true, 1, 'false'])
+      expect(await npmLockProblems(required({ optional, os: ['win32'] })), JSON.stringify(optional)).toEqual(['node_modules/x: the lock marks it optional, npm computes no flag']);
+    // dev: `npm ci --omit=dev` skips the package and `npm audit --omit=dev` ignores its advisories
+    expect(await npmLockProblems(required({ dev: true }))).toEqual(['node_modules/x: the lock marks it dev, npm computes no flag']);
+    expect(await npmLockProblems(required({ peer: true }))).toEqual(['node_modules/x: the lock marks it peer, npm computes no flag']);
+    expect(await npmLockProblems(required({ devOptional: true }))).toEqual(['node_modules/x: the lock marks it devOptional, npm computes no flag']);
+    expect(await npmLockProblems(required({ extraneous: true }))).toEqual(['node_modules/x: the lock marks it extraneous, npm computes no flag']);
+    // and the other way: a dev-only package written as a runtime one
+    expect(await npmLockProblems(npmProject({ devDependencies: { x: '1.0.0' } }, { 'node_modules/x': entry('x', '1.0.0') }))).toEqual([
+      'node_modules/x: the lock marks it with no flag, npm computes dev',
+    ]);
+    // an array map on a nested entry makes a required dependency named "0"
+    const arrayMap = npmProject(
+      { dependencies: { r: '1.0.0' } },
+      { 'node_modules/r': entry('r', '1.0.0', { dependencies: ['1.0.0'] }), 'node_modules/0': entry('0', '1.0.0', { optional: true, os: ['win32'] }) },
+    );
+    expect(await npmLockProblems(arrayMap)).toEqual(['node_modules/0: the lock marks it optional, npm computes no flag']);
+    // the flags npm writes pass: a required package's optional peer, with a truthy peerDependenciesMeta `optional`
+    const peers = (optional: unknown) =>
+      npmProject(
+        { dependencies: { a: '1.0.0' } },
+        {
+          'node_modules/a': entry('a', '1.0.0', { peerDependencies: { x: '1.0.0' }, peerDependenciesMeta: { x: { optional } } }),
+          'node_modules/x': entry('x', '1.0.0', { optional: true, peer: true }),
+        },
+      );
+    expect(await npmLockProblems(peers(true))).toEqual([]);
+    expect(await npmLockProblems(peers(1))).toEqual([]);
+  });
+
+  it.runIf(npmLoadable)('a lock that makes npm ci re-resolve a dependency is reported: npm then keeps the optional flag of the copy it moves to', async () => {
+    // r's peer x resolves to r's own nested copy (PEER LOCAL), so `npm ci` resolves it again, keeps the outer copy the lock
+    // marks optional and prunes the nested one: npm 10.9.9 then removed the project when x failed. The pure rules see
+    // only the nested copy, which they count as required, and pass the lock.
+    const dir = npmProject(
+      { dependencies: { r: '1.0.0' } },
+      {
+        'node_modules/r': entry('r', '1.0.0', { peerDependencies: { x: '1.0.0' } }),
+        'node_modules/r/node_modules/x': entry('x', '1.0.0'),
+        'node_modules/x': entry('x', '1.0.0', { optional: true, os: ['win32'] }),
+      },
+    );
+    expect(lockfileProblems(JSON.parse(fs.readFileSync(path.join(dir, 'package-lock.json'), 'utf8')))).toEqual([]);
+    expect(await npmLockProblems(dir)).toEqual([
+      'node_modules/r/node_modules/x: the lock marks it with no flag, npm computes peer',
+      'node_modules/x: the lock marks it optional, npm computes extraneous',
+      'node_modules/r → x@1.0.0: PEER LOCAL: npm ci would resolve it again, outside the lock',
+    ]);
+  });
+
+  it.runIf(npmLoadable)('a dependency npm would not take from the lock is reported, with where npm takes it from', async () => {
+    const url = 'http://127.0.0.1:47311/x/evil-url.tgz';
+    const via = (spec: string) =>
+      npmProject({ dependencies: { a: '1.0.0' } }, { 'node_modules/a': entry('a', '1.0.0', { dependencies: { evil: spec } }), 'node_modules/evil': entry('evil', '1.0.0') });
+    expect(await npmLockProblems(via(url))).toEqual([`node_modules/a → evil@${url}: INVALID: npm ci would resolve it again, outside the lock`]);
+    // a registry range the locked copy does not satisfy: npm fetches another version, which the lock does not pin
+    expect(await npmLockProblems(via('^2.0.0'))).toEqual(['node_modules/a → evil@^2.0.0: INVALID: npm ci would resolve it again, outside the lock']);
+    // package.json against the lock's root entry
+    const rooted = project(
+      { name: 'p', version: '1.0.0', dependencies: { evil: url } },
+      {
+        name: 'p',
+        version: '1.0.0',
+        lockfileVersion: 3,
+        requires: true,
+        packages: { '': { name: 'p', version: '1.0.0', dependencies: { evil: '1.0.0' } }, 'node_modules/evil': entry('evil', '1.0.0') },
+      },
+    );
+    expect(await npmLockProblems(rooted)).toEqual([`package.json → evil@${url}: INVALID: npm ci would resolve it again, outside the lock`]);
+    // missing from the lock; a missing optional dependency is not reported
+    expect(await npmLockProblems(npmProject({ dependencies: { a: '1.0.0' } }, { 'node_modules/a': entry('a', '1.0.0', { dependencies: { b: '1.0.0' } }) }))).toEqual([
+      'node_modules/a → b@1.0.0: MISSING: npm ci would resolve it again, outside the lock',
+    ]);
+    expect(await npmLockProblems(npmProject({ dependencies: { a: '1.0.0' } }, { 'node_modules/a': entry('a', '1.0.0', { optionalDependencies: { b: '1.0.0' } }) }))).toEqual([]);
+    // a bundle and a shrinkwrap: npm takes those from the package's tarball (the pure rules report the package itself)
+    expect(await npmLockProblems(npmProject({ dependencies: { a: '1.0.0' } }, { 'node_modules/a': entry('a', '1.0.0', { dependencies: { b: '1.0.0' }, bundleDependencies: ['b'] }) }))).toEqual([
+      "node_modules/a → b@1.0.0: MISSING: npm takes it from the bundle in node_modules/a's tarball, not from the lock",
+    ]);
+    expect(await npmLockProblems(npmProject({ dependencies: { a: '1.0.0' } }, { 'node_modules/a': entry('a', '1.0.0', { dependencies: { b: '1.0.0' }, hasShrinkwrap: true }) }))).toEqual([
+      "node_modules/a → b@1.0.0: MISSING: npm takes it from a package's own npm-shrinkwrap.json, not from the lock",
+    ]);
+  });
+
+  it.runIf(npmLoadable)('a lock npm cannot load fails the check', async () => {
+    expect(await npmLockProblems(npmProject({ dependencies: { a: '1.0.0' } }, { 'node_modules/a': entry('a', '1.0.0', { dependencies: { b: 1 } }) }))).toEqual([
+      'npm cannot load the lock: must provide string spec',
+    ]);
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-deps-'));
+    tmpDirs.push(empty);
+    fs.writeFileSync(path.join(empty, 'package.json'), '{"name":"p","version":"1.0.0"}');
+    expect(await npmLockProblems(empty)).toEqual([expect.stringMatching(/^npm cannot load the lock: /)]);
   });
 });

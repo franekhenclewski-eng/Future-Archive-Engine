@@ -1,9 +1,13 @@
 /**
- * The checks behind `npm run deps:report -- --check` (scripts/deps-report.mjs), as pure functions with no I/O so
- * tests can import them: the licence and install-script allow-lists, an SPDX licence-expression evaluator, and the
- * package-lock.json rules for sources, integrity, install scripts and the other values npm acts on.
- * docs/DEPENDENCIES.md says what they cover.
+ * The checks behind `npm run deps:report -- --check` (scripts/deps-report.mjs): the licence and install-script
+ * allow-lists, an SPDX licence-expression evaluator, the package-lock.json and package.json rules for sources,
+ * integrity, install scripts and the other values npm acts on, as pure functions with no I/O so tests can import them,
+ * and npm's own view of the lock (npmLockProblems), which loads the lock with the arborist of the npm that installs
+ * it. docs/DEPENDENCIES.md says what they cover.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
 
 /** Licences a locked package may declare: SPDX ids, or a whole "<id> WITH <exception>" term. */
 export const ALLOWED = new Set(['MIT', 'Apache-2.0', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'BlueOak-1.0.0', 'CC0-1.0', 'MPL-2.0', 'LGPL-3.0-or-later', 'Python-2.0', 'Unlicense']);
@@ -464,6 +468,123 @@ export function projectProblems(pkg, files) {
       }
     };
     walk(pkg.overrides, 'overrides');
+  }
+  return problems;
+}
+
+/**
+ * The npm CLI whose own modules judge the lock: the npm that runs the script (`npm_execpath`, which `npm run` sets),
+ * else the npm that ships with this node: <prefix>/lib/node_modules/npm on Unix, node_modules/npm next to node.exe on
+ * Windows.
+ * @param {Record<string, string | undefined>} [env]
+ * @param {string} [execPath] the node binary
+ * @param {string} [platform]
+ */
+export function npmCliPath(env = process.env, execPath = process.execPath, platform = process.platform) {
+  if (env.npm_execpath) return env.npm_execpath;
+  if (platform === 'win32') return path.win32.join(path.win32.dirname(execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  return path.posix.join(path.posix.dirname(path.posix.dirname(execPath)), 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js');
+}
+
+/** The modules of npm's own installation that npmLockProblems uses, as npm 10 lays them out (arborist 8, npm-package-arg 12). */
+const NPM_MODULES = {
+  Arborist: '@npmcli/arborist',
+  calcDepFlags: '@npmcli/arborist/lib/calc-dep-flags.js',
+  resetDepFlags: '@npmcli/arborist/lib/reset-dep-flags.js',
+  npa: 'npm-package-arg',
+};
+
+/**
+ * Load npm's own arborist and npm-package-arg, resolved from the npm CLI at `cli`: they ship with npm, so they exist
+ * before `npm ci`, and they are the code that reads the lock when npm installs it. A module that resolves inside the
+ * project at `root` or its node_modules (links followed) is refused: the gate never runs code the project installs.
+ * Throws when they cannot be loaded (another npm layout, or no npm).
+ * @param {string} root
+ * @param {string} [cli]
+ */
+export function loadNpm(root, cli = npmCliPath()) {
+  const require = createRequire(path.resolve(cli));
+  const project = [root, path.join(root, 'node_modules')].flatMap((dir) => {
+    try {
+      return [fs.realpathSync(dir)];
+    } catch {
+      return [];
+    }
+  });
+  const loaded = { files: {} };
+  for (const [key, id] of Object.entries(NPM_MODULES)) {
+    const file = fs.realpathSync(require.resolve(id));
+    if (project.some((dir) => file === dir || file.startsWith(dir + path.sep))) throw new Error(`${id} resolves to ${file}, inside the project`);
+    loaded.files[key] = file;
+    loaded[key] = require(file);
+  }
+  return loaded;
+}
+
+/** The dependency flags npm reads from a lock entry, in the order messages name them. */
+const DEP_FLAGS = ['extraneous', 'dev', 'optional', 'devOptional', 'peer'];
+
+/**
+ * npm's own view of the lock: the lock is loaded with the arborist of the npm that installs it (`loadVirtual`, offline,
+ * no network and no config: the repository's .npmrc plays no part), and
+ *  - each package's dependency flags (dev, optional, devOptional, peer, extraneous) as the lock writes them, read as
+ *    npm reads them, must equal the flags npm computes for the same tree (calc-dep-flags.js) in the form npm writes
+ *    them: npm trusts the lock's flags, so a wrong one makes `npm ci` remove the project when an "optional" package
+ *    fails, `npm ci --omit=dev` skip a runtime package, or `npm audit --omit=dev` ignore its advisories;
+ *  - no dependency edge may have an error (MISSING, PEER LOCAL, INVALID, DETACHED), except a missing optional one:
+ *    `npm ci` resolves such an edge again, from outside the lock, and may move or remove the packages the lock lists.
+ * A lock npm cannot load is reported, and so are npm modules that cannot be loaded (the check then fails closed).
+ * @param {string} root the project directory (package.json and its lock)
+ * @param {string} [cli] the npm CLI whose modules judge the lock (npmCliPath)
+ * @returns {Promise<string[]>} one line per problem, empty when npm agrees with the lock
+ */
+export async function npmLockProblems(root, cli = npmCliPath()) {
+  let npm;
+  try {
+    npm = loadNpm(root, cli);
+  } catch (err) {
+    return [
+      `npm's own @npmcli/arborist and npm-package-arg cannot be loaded from ${cli} (${err.message.split('\n')[0]}): run the check through npm, \`npm run -s deps:report -- --check\`, with the npm that installs the project`,
+    ];
+  }
+  let tree;
+  try {
+    tree = await new npm.Arborist({ path: root }).loadVirtual();
+  } catch (err) {
+    return [`npm cannot load the lock: ${err.message}`];
+  }
+  const problems = [];
+  const entries = JSON.parse(fs.readFileSync(tree.meta.filename, 'utf8')).packages ?? {};
+  const cast = (f) => ({ extraneous: !!f.extraneous, dev: !!f.dev, optional: !!f.optional, devOptional: !!(f.devOptional || f.dev || f.optional), peer: !!f.peer });
+  const written = (node) => (node.extraneous ? { extraneous: true } : { dev: node.dev, optional: node.optional, devOptional: node.devOptional && !node.dev && !node.optional, peer: node.peer });
+  const label = (f) => DEP_FLAGS.filter((k) => f[k] && !(k === 'devOptional' && (f.dev || f.optional))).join(' and ');
+  const nodes = [...tree.inventory.values()].filter((node) => !node.isRoot && !node.isLink);
+  const fromLock = new Map(nodes.map((node) => [node, cast(isMap(entries[node.location]) ? entries[node.location] : {})]));
+  npm.resetDepFlags(tree);
+  npm.calcDepFlags(tree);
+  for (const [node, lock] of fromLock) {
+    const computed = cast(written(node));
+    if (DEP_FLAGS.some((k) => lock[k] !== computed[k])) problems.push(`${node.location}: the lock marks it ${label(lock) || 'with no flag'}, npm computes ${label(computed) || 'no flag'}`);
+  }
+  for (const node of tree.inventory.values()) {
+    const from = node.isRoot ? 'package.json' : node.location;
+    const bundled = new Set(node.isProjectRoot || node.isWorkspace ? [] : (node.package.bundleDependencies ?? []));
+    for (const edge of node.edgesOut.values()) {
+      try {
+        const error = edge.error;
+        if (!error || (error === 'MISSING' && edge.optional)) continue;
+        // where npm takes such a dependency from (build-ideal-tree.js, #buildDepStep and #problemEdges)
+        const source =
+          node.hasShrinkwrap || edge.to?.inShrinkwrap
+            ? "npm takes it from a package's own npm-shrinkwrap.json, not from the lock"
+            : bundled.has(edge.name)
+              ? `npm takes it from the bundle in ${from}'s tarball, not from the lock`
+              : 'npm ci would resolve it again, outside the lock';
+        problems.push(`${from} → ${edge.name}@${edge.spec}: ${error}: ${source}`);
+      } catch (err) {
+        problems.push(`${from} → ${edge.name}: npm cannot evaluate this dependency (${err.message})`);
+      }
+    }
   }
   return problems;
 }
