@@ -28,9 +28,28 @@ const NOTES = {
   'BlueOak-1.0.0': 'permissive (tar/minipass family, used by the model downloader).',
 };
 
-const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+/** An input the gate cannot read fails the check with one line, not a stack trace (scripts/setup.sh shows only stderr). */
+const unreadable = (file, why) => {
+  console.error(`dependency gate: cannot read ${file}: ${why}`);
+  if (process.argv[2] === '--check' || process.argv[2] === '--check-lock') console.log('dependency check FAILED');
+  process.exit(1);
+};
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+/** A file read as a JSON object, or the gate fails (unreadable). */
+const readJson = (file) => {
+  let value;
+  try {
+    value = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    unreadable(file, err.message);
+  }
+  if (!isObject(value)) unreadable(file, 'not a JSON object');
+  return value;
+};
+const pkg = readJson('package.json');
+const lock = readJson('package-lock.json');
 const pk = lock.packages;
+if (!isObject(pk)) unreadable('package-lock.json', 'no "packages" object (lockfileVersion 2 or 3 expected)');
 
 const licenceParts = (l) => (l ?? 'UNKNOWN').replace(/[()]/g, '').split(/\s+(?:AND|OR)\s+/);
 
@@ -63,18 +82,23 @@ let total = 0;
 for (const [k, v] of Object.entries(pk)) {
   if (!k) continue;
   total++;
-  const l = v.license ?? 'UNKNOWN';
+  const l = v?.license ?? 'UNKNOWN';
   counts[l] = (counts[l] ?? 0) + 1;
   if (!licenceAllowed(l)) bad.push(`${k.replace(/^.*node_modules\//, '')} (${l})`);
 }
 const lockProblems = lockfileProblems(lock);
 // npm applies the project .npmrc to npm ci and npm run: it may hold only reviewed settings (projectProblems)
-const npmrc = fs.existsSync('.npmrc') ? fs.readFileSync('.npmrc', 'utf8') : undefined;
+let npmrc;
+try {
+  npmrc = fs.existsSync('.npmrc') ? fs.readFileSync('.npmrc', 'utf8') : undefined;
+} catch (err) {
+  unreadable('.npmrc', err.message);
+}
 const projProblems = projectProblems(pkg, fs.readdirSync('.'), npmrc);
 // reviewed bundled dependencies (BUNDLES) come inside another package's tarball and carry no source of their own (lockfileProblems)
 const bundled = Object.values(pk).filter((v) => v?.inBundle && v.resolved === undefined).length;
 const installScripts = Object.entries(pk)
-  .filter(([k, v]) => k && v.hasInstallScript)
+  .filter(([k, v]) => k && v?.hasInstallScript)
   .map(([k, v]) => [lockEntryName(k, v), v.version]);
 
 const generated = [

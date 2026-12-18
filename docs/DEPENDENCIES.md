@@ -113,8 +113,11 @@ mistyped mode does not pass for a check.
   list; anything that does not parse fails (a missing licence, `SEE LICENSE IN …`, lower-case operators).
   Identifiers match in any case (`mit` is MIT, as SPDX says); deprecated identifiers and the `+` suffix are not
   mapped to current ones, so `LGPL-3.0+` fails unless listed as written;
+- `package.json` or `package-lock.json` cannot be read as a JSON object, the lock has no `packages` object, or the
+  project `.npmrc` cannot be read: the check fails with one line that names the file (exit 1), not a stack trace;
 - the lock is not `lockfileVersion` 2 or 3 (for an older or missing version npm does not go by the
-  `hasInstallScript` flags: it reads every installed package's own scripts and runs them);
+  `hasInstallScript` flags: it reads every installed package's own scripts and runs them), or its root entry is
+  missing or not an object (npm writes one for the root project);
 - an entry is a link (`link`: a workspace or a local folder). Nothing here is installed from outside the registry;
 - an entry's key is not a `node_modules/…` path of package names, its `name` (an npm alias) is not a package name,
   or its `version` is not an exact semver version. The registry URL below is built from them, so this keeps `.`

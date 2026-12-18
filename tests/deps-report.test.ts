@@ -185,6 +185,15 @@ describe('dependency gate: adversarial review', () => {
     expect(lockfileProblems({ ...lock({}), lockfileVersion: 2 })).toEqual([]);
   });
 
+  it('the root entry is an object, as npm writes it: missing, null, an array or a string is reported', () => {
+    const zod = { 'node_modules/zod': entry('zod', '4.6.7') };
+    for (const root of [undefined, null, [], 'p', 1]) {
+      const packages = root === undefined ? zod : { '': root, ...zod };
+      expect(lockfileProblems({ lockfileVersion: 3, packages }), JSON.stringify(root)).toEqual(['package-lock.json root entry is missing or not an object (npm writes one for the root project)']);
+    }
+    expect(lockfileProblems({ lockfileVersion: 3, packages: { '': {}, ...zod } })).toEqual([]);
+  });
+
   it('a link entry fails whatever it carries (npm treats any truthy "link" as one)', () => {
     for (const link of [
       { link: true },
@@ -1136,6 +1145,33 @@ describe('the gate before npm ci: the lock-only check and scripts/setup.sh', () 
       const r = gate(gateCopy(change), mode);
       expect(r.stderr, line).toContain(line);
       expect({ status: r.status, stdout: r.stdout }, line).toEqual({ status: 1, stdout: 'dependency check FAILED' });
+    }
+  });
+
+  it('an input the gate cannot read fails the check with one line, not a stack trace', () => {
+    const write = (file: string, text: string) => (dir: string) => fs.writeFileSync(path.join(dir, file), text);
+    const lockText = fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8');
+    const cannot = (file: string) => `dependency gate: cannot read ${file}: `;
+    const cases: [what: string, change: (dir: string) => void, line: string][] = [
+      ['empty lock', write('package-lock.json', ''), cannot('package-lock.json')],
+      ['lock with a byte order mark', write('package-lock.json', `\uFEFF${lockText}`), cannot('package-lock.json')],
+      ['lock with trailing text', write('package-lock.json', `${lockText}x`), cannot('package-lock.json')],
+      ['lock that is an array', write('package-lock.json', '[]'), `${cannot('package-lock.json')}not a JSON object`],
+      ['lock that is null', write('package-lock.json', 'null'), `${cannot('package-lock.json')}not a JSON object`],
+      ['lock without packages', write('package-lock.json', '{"lockfileVersion":3}'), `${cannot('package-lock.json')}no "packages" object`],
+      ['lockfileVersion 1', write('package-lock.json', '{"lockfileVersion":1,"dependencies":{}}'), `${cannot('package-lock.json')}no "packages" object`],
+      ['package.json that is not JSON', write('package.json', '{'), cannot('package.json')],
+      ['package.json that is null', write('package.json', 'null'), `${cannot('package.json')}not a JSON object`],
+      ['no package.json', (dir) => fs.rmSync(path.join(dir, 'package.json')), cannot('package.json')],
+      ['.npmrc that is a folder', (dir) => (fs.rmSync(path.join(dir, '.npmrc')), fs.mkdirSync(path.join(dir, '.npmrc'))), cannot('.npmrc')],
+      // an entry that is null is read as an empty entry, and the rules report it
+      ['null lock entry', editLock((p) => void ((p as Record<string, unknown>)['node_modules/zod'] = null)), 'node_modules/zod: version undefined is not an exact semver version'],
+    ];
+    for (const [what, change, line] of cases) {
+      const r = gate(gateCopy(change), '--check-lock');
+      expect(r.stderr, what).toContain(line);
+      expect(r.stderr, what).not.toMatch(/^\s+at /m);
+      expect({ status: r.status, stdout: r.stdout }, what).toEqual({ status: 1, stdout: 'dependency check FAILED' });
     }
   });
 

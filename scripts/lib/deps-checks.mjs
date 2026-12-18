@@ -334,9 +334,9 @@ function bundleProblem(key, version, bundlerKey, packages, bundles) {
 
 /**
  * Lockfile rules (package-lock.json). The lock has lockfileVersion 2 or 3: for an older or missing version npm
- * ignores the `hasInstallScript` flags and reads every package's scripts. The root entry's dependency maps
- * (devDependencies included), peerDependenciesMeta and bundleDependencies have the shapes npm writes, and its specs
- * are registry specs. Every other entry:
+ * ignores the `hasInstallScript` flags and reads every package's scripts. The root entry is an object, as npm writes
+ * it; its dependency maps (devDependencies included), peerDependenciesMeta and bundleDependencies have the shapes npm
+ * writes, and its specs are registry specs. Every other entry:
  *  - is not a link (a workspace or local folder: npm treats any truthy `link` as one);
  *  - carries only the fields npm 10 and 11 write in a lock entry (LOCK_ENTRY_FIELDS): npm reads the entry as the
  *    package's own manifest, so a `scripts` field there runs;
@@ -374,6 +374,7 @@ export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS, bundles
   if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) problems.push(`package-lock.json: lockfileVersion ${lock.lockfileVersion} (2 or 3 expected)`);
   const root = packages[''];
   if (isMap(root)) problems.push(...mapProblems(where(''), root, [...DEPENDENCY_MAPS, 'devDependencies']), ...metaProblems(where(''), root));
+  else problems.push(`${where('')} is missing or not an object (npm writes one for the root project)`);
   const required = requiredKeys(packages);
   for (const [key, entry] of Object.entries(packages)) {
     if (key === '') continue;
