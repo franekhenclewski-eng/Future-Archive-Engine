@@ -496,7 +496,7 @@ describe('renderer-compare command (reused runs, nothing rendered)', () => {
     );
     // the recorded reference measurements themselves: the check matches unless scaled
     const shots: Record<string, unknown> = {};
-    for (const s of loadLibraryShots()) shots[s] = { metrics: {}, renderers: { look: { frame: region(1) } } };
+    for (const s of referenceTestbedShots()) shots[s] = { metrics: {}, renderers: { look: { frame: region(1) } } };
     for (const e of refShots) {
       const m = e.reference!.metrics!;
       const metrics: Record<string, Record<string, { luminance: number; lab: number[] }>> = {};
@@ -521,12 +521,12 @@ describe('renderer-compare command (reused runs, nothing rendered)', () => {
     });
     return { out, dirs: [hybrid, material, lookref, baseline] };
   }
-  function loadLibraryShots(): string[] {
+  function referenceTestbedShots(): string[] {
     const spec = JSON.parse(fs.readFileSync(path.join(REPO, 'testbeds', 'testbed-cinematic-reference', 'project.json'), 'utf8')) as { shots: Array<{ id: string }> };
     return spec.shots.map((s) => s.id);
   }
   function run(out: string, dirs: string[]) {
-    const env = { ...process.env, FAE_OUTPUT_DIR: out, NODE_NO_WARNINGS: '1' };
+    const env: NodeJS.ProcessEnv = { ...process.env, FAE_OUTPUT_DIR: out, NODE_NO_WARNINGS: '1' };
     delete env.FAE_PROJECTS_DIR;
     const r = spawnSync(tsx, [path.join(REPO, 'src', 'cli', 'renderer-compare.ts'), '--quick', '--no-history', `--reuse=${dirs.join(',')}`], { cwd: REPO, env, encoding: 'utf8', timeout: 120_000 });
     const runs = fs.existsSync(path.join(out, '_renderers')) ? fs.readdirSync(path.join(out, '_renderers')) : [];
@@ -603,5 +603,13 @@ describe('bench-render reads the project it is given (it was hard-wired to ARCHI
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+});
+
+describe('docs/production/RENDERER_COMPARISON.md', () => {
+  it('lists every property with the class the data gives it', () => {
+    const md = fs.readFileSync(path.join(REPO, 'docs', 'production', 'RENDERER_COMPARISON.md'), 'utf8');
+    const listed = Object.fromEntries([...md.matchAll(/^\| ([A-Z][a-z]+(?: [a-z]+)*) \| (must-match|may-differ|not-compared) \|/gm)].map((m) => [m[1], m[2]]));
+    expect(listed).toEqual(Object.fromEntries(RENDERER_PROPERTIES.map((p) => [p.name, p.class])));
   });
 });
