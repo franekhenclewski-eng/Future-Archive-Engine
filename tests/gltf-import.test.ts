@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { gltfAccepted, parseGlb, readGltf } from '../src/engines/character/system/gltf-import.js';
@@ -242,6 +244,51 @@ describe('glTF reader', () => {
       // a mime type that is an object still makes the reader throw (it is matched as text); the command reports that too
       expect(run((d) => (d.images = [{ bufferView: 0, mimeType: NO_STRING }]))).toEqual([expect.stringMatching(/^the reader failed on this asset: Cannot convert object to primitive value/)]);
     } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it('the character gltf command reports an external file it cannot read (a directory, a socket, no permission) as a finding, never a crash', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-gltf-'));
+    const tsx = path.join(import.meta.dirname, '..', 'node_modules', '.bin', 'tsx');
+    const socket = net.createServer();
+    try {
+      // each name is a plain file name next to the asset, so the reader lists it; what is there is not a readable file
+      fs.mkdirSync(path.join(dir, 'textures'));
+      await new Promise<void>((resolve, reject) => socket.once('error', reject).listen(path.join(dir, 'live.bin'), resolve));
+      fs.writeFileSync(path.join(dir, 'locked.png'), 'x');
+      fs.chmodSync(path.join(dir, 'locked.png'), 0o000);
+      fs.writeFileSync(path.join(dir, 'ok.png'), 'x');
+      const file = path.join(dir, 'a.gltf');
+      const names = ['live.bin', 'locked.png', 'ok.png', 'gone.png'];
+      fs.writeFileSync(
+        file,
+        JSON.stringify(
+          doc((d) => {
+            d.buffers[0].uri = 'textures';
+            d.images = names.map((uri) => ({ uri }));
+          }).j,
+        ),
+      );
+      const p = spawnSync(tsx, ['src/cli/character.ts', 'gltf', file], { encoding: 'utf8', env: { ...process.env, NODE_NO_WARNINGS: '1' } });
+      expect(p.stderr).not.toMatch(/EISDIR|\n\s+at /);
+      expect(p.status).toBe(1);
+      const out = JSON.parse(p.stdout) as { accepted: boolean; external: Array<Record<string, unknown>>; findings: Array<{ severity: string; file: string; message: string }> };
+      expect(out.accepted).toBe(false);
+      const problems = Object.fromEntries(out.findings.filter((f) => f.severity === 'error').map((f) => [f.file, f.message]));
+      expect(problems.textures).toBe('referenced by the asset and not readable as a file next to it (EISDIR)');
+      expect(problems['live.bin']).toMatch(/^referenced by the asset and not readable as a file next to it \(E[A-Z]+\)$/);
+      expect(problems['gone.png']).toBe('referenced by the asset and missing next to it');
+      // root reads a file of mode 000 (and Windows has no such mode), so only an ordinary user, as in CI, sees it refused
+      const root = (process.getuid?.() ?? 0) === 0;
+      expect(problems['locked.png']).toBe(root ? undefined : 'referenced by the asset and not readable as a file next to it (EACCES)');
+      expect(Object.keys(problems).sort()).toEqual(['gone.png', 'live.bin', ...(root ? [] : ['locked.png']), 'textures']);
+      // a file that is read is fingerprinted as before; one that is not has no hash
+      expect(out.external.find((e) => e.file === 'ok.png')).toEqual({ file: 'ok.png', sha256: createHash('sha256').update('x').digest('hex') });
+      expect(out.external.find((e) => e.file === 'textures')).toEqual({ file: 'textures', unreadable: 'EISDIR' });
+      expect(out.external.find((e) => e.file === 'gone.png')).toEqual({ file: 'gone.png', missing: true });
+    } finally {
+      socket.close();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);

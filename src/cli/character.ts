@@ -144,9 +144,18 @@ else if (cmd === 'generate' && rest[0]) {
   // external buffers and images the reader listed: they must exist next to the asset (fingerprinted with it)
   const external = (r.summary?.externalFiles ?? []).map((f) => {
     const p = path.join(path.dirname(rest[0]), f);
-    return fs.existsSync(p) ? { file: f, sha256: createHash('sha256').update(fs.readFileSync(p)).digest('hex') } : { file: f, missing: true };
+    if (!fs.existsSync(p)) return { file: f, missing: true };
+    try {
+      return { file: f, sha256: createHash('sha256').update(fs.readFileSync(p)).digest('hex') };
+    } catch (e) {
+      // a directory of that name, or something this user may not read: a finding like a missing file, not a crash
+      return { file: f, unreadable: (e as NodeJS.ErrnoException).code ?? (e instanceof Error ? e.message : String(e)) };
+    }
   });
-  for (const e of external) if ('missing' in e) r.findings.push({ severity: 'error', file: e.file, message: 'referenced by the asset and missing next to it' });
+  for (const e of external) {
+    if ('missing' in e) r.findings.push({ severity: 'error', file: e.file, message: 'referenced by the asset and missing next to it' });
+    else if ('unreadable' in e) r.findings.push({ severity: 'error', file: e.file, message: `referenced by the asset and not readable as a file next to it (${e.unreadable})` });
+  }
   const accepted = characterSystem.gltfImport.gltfAccepted(r);
   console.log(JSON.stringify({ reader: characterSystem.gltfImport.GLTF_READER_VERSION, sha256, accepted, external, ...r }, null, 2));
   process.exitCode = accepted ? 0 : 1;

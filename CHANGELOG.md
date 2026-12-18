@@ -192,6 +192,12 @@ cycles engine changelogs.
   past its buffer view (Three.js fails on such an asset). The 352 `.glb` and `.gltf` files on the development
   container give the same result as before. Test "refuses a byteStride outside the glTF range, or shorter than the
   element, instead of counting bytes with it" in `tests/gltf-import.test.ts` (failed on the old code).
+- `character gltf`: an external buffer or image that cannot be read as a file (a directory of that name, a socket, a
+  file without read permission) is an error finding in the report, `referenced by the asset and not readable as a
+  file next to it (<code>)`, and the asset is refused with exit 1. The command read every listed name that exists, so
+  a directory named like a `uri` ended it with an `EISDIR` stack trace and no report. Test "the character gltf command
+  reports an external file it cannot read (a directory, a socket, no permission) as a finding, never a crash" in
+  `tests/gltf-import.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

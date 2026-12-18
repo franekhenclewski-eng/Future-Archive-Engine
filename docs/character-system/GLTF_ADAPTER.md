@@ -24,7 +24,10 @@ It runs without Blender and without fetching or executing anything:
 - **Container.** GLB magic, version 2, JSON chunk and optional BIN chunk, or a `.gltf` JSON text.
 - **References.** A URI may only be a plain file name next to the asset, or a base64 `data:` URI. `http(s):`, `file:`,
   absolute paths and `..` are errors. External files are listed in `externalFiles`. They are not opened by the reader:
-  the caller fingerprints them, as for any import.
+  the caller fingerprints them, as for any import. `character gltf` fingerprints each one (sha256). One that is
+  missing, or that cannot be read as a file (a directory of that name, a file without read permission), is an error
+  finding with the reason, and the asset is refused (exit 1). Such a directory used to end the command with an
+  `EISDIR` stack trace and no report.
 - **Extensions.**
   - `extensionsRequired` that FAE cannot honour: the asset is refused.
   - Extensions one renderer drops or approximates: a warning per extension, so nothing is lost silently
