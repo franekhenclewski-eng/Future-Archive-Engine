@@ -273,6 +273,9 @@ const expectation = (st: ShotState, quality: string) => {
   return { frames: st.frames, width: st.width ?? q?.width ?? 0, height: st.height ?? q?.height ?? 0, sha256: st.sha256 };
 };
 
+/** A recorded value as a reason shows it: a long hash by its first 12 characters, anything else whole. */
+const shortHash = (v: string) => (v.length > 16 && /^[0-9a-f]+$/i.test(v) ? v.slice(0, 12) : v);
+
 /** Whether a kept set may go (invariants 1 and 4), and how. */
 async function judgeFrames(
   id: string,
@@ -287,7 +290,7 @@ async function judgeFrames(
       remove: true,
       action: 'remove',
       bytes: i.bytes,
-      reason: `stale (${set.stale.map((d) => `${d.fact} ${d.was.slice(0, 16)} → ${d.now.slice(0, 16)}`).join('; ')}): the next render discards them`,
+      reason: `stale (${set.stale.map((d) => `${d.fact} ${shortHash(d.was)} → ${shortHash(d.now)}`).join('; ')}): the next render discards them`,
     };
   if (!i.manifest) return { remove: true, action: 'remove', bytes: i.bytes, reason: 'frame files no manifest records: the next render deletes them' };
   if (i.released) return { remove: false, action: 'release', bytes: i.bytes, reason: `released already (${i.released.reason}, ${i.released.at}): only its record is left` };
