@@ -104,18 +104,34 @@ export const blenderEnv = (env: NodeJS.ProcessEnv = process.env) => ({
 });
 
 export interface BlenderRun {
+  /** Blender's exit code; -1 when it ended by a signal (an abort, the timeout) or was never started (`aborted`) */
   code: number;
   lines: string[];
+  /** the signal of `runBlender`'s options ended this run: Blender was stopped (or, already aborted, never started) */
+  aborted?: boolean;
+  /** the signal Blender ended by, when it did (SIGTERM: it stopped when asked; SIGKILL: it had to be killed) */
+  signal?: NodeJS.Signals;
 }
 
-/** Run a Python script in background Blender; `onLine` sees every stdout line as it arrives. */
+/** After an abort, how long Blender has to end on SIGTERM before it is killed (SIGKILL), ms. */
+export const BLENDER_KILL_GRACE_MS = 3_000;
+
+/**
+ * Run a Python script in background Blender; `onLine` sees every stdout line as it arrives.
+ *
+ * `signal` stops Blender: when it aborts while Blender runs, Blender is sent SIGTERM, and SIGKILL if it is still running
+ * BLENDER_KILL_GRACE_MS later; the run resolves once Blender has ended, with `aborted: true` (never a rejection: the
+ * caller decides what an abort means, and sees the lines Blender printed until then). A signal already aborted starts
+ * no Blender. A Blender that has already exited when the signal aborts is not marked aborted.
+ */
 export function runBlender(
   bin: string,
   script: string,
   args: string[],
-  opts: { log?: Logger; onLine?: (line: string) => void; timeoutMs?: number; env?: NodeJS.ProcessEnv } = {},
+  opts: { log?: Logger; onLine?: (line: string) => void; timeoutMs?: number; env?: NodeJS.ProcessEnv; signal?: AbortSignal } = {},
 ): Promise<BlenderRun> {
   return new Promise((resolve, reject) => {
+    if (opts.signal?.aborted) return resolve({ code: -1, lines: [], aborted: true });
     const child = spawn(bin, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', ...args], { env: { ...blenderEnv(), ...opts.env }, stdio: ['ignore', 'pipe', 'pipe'] });
     // a background Blender outlives its parent unless told otherwise: stop it when this process exits
     // (on exit, and on SIGINT/SIGTERM, which otherwise end Node without running exit handlers)
@@ -143,14 +159,26 @@ export function runBlender(
     child.stdout.on('data', take);
     child.stderr.on('data', take);
     const timer = opts.timeoutMs ? setTimeout(() => child.kill('SIGKILL'), opts.timeoutMs) : null;
+    // the caller's abort: ask Blender to stop, then make it stop
+    let aborted = false;
+    let killTimer: NodeJS.Timeout | null = null;
+    const onAbort = () => {
+      if (child.exitCode !== null || child.signalCode !== null) return; // it ended already: nothing was interrupted
+      aborted = true;
+      child.kill('SIGTERM');
+      killTimer = setTimeout(() => child.kill('SIGKILL'), BLENDER_KILL_GRACE_MS);
+    };
+    opts.signal?.addEventListener('abort', onAbort, { once: true });
     child.on('error', reject);
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       process.off('exit', stop);
       process.off('SIGINT', onSignal);
       process.off('SIGTERM', onSignal);
+      opts.signal?.removeEventListener('abort', onAbort);
       if (timer) clearTimeout(timer);
+      if (killTimer) clearTimeout(killTimer);
       if (buf) lines.push(buf);
-      resolve({ code: code ?? -1, lines });
+      resolve({ code: code ?? -1, lines, ...(aborted ? { aborted } : {}), ...(signal ? { signal } : {}) });
     });
   });
 }

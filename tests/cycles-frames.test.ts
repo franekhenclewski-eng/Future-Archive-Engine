@@ -36,7 +36,8 @@ vi.mock('../src/engines/cycles/contract.js', async (importOriginal) => {
       fs.writeFileSync(file, JSON.stringify(contract));
       const setFile = path.join(o.dir, 'set.glb');
       fs.writeFileSync(setFile, glb([Buffer.from('set')], [0]));
-      return { contract, file, setFile };
+      const diagnostics = { ok: true, controls: [], unknownTracks: [], drawCalls: 9, triangles: 900, lights: 2, errors: [] };
+      return { contract, file, setFile, diagnostics };
     },
   };
 });
@@ -310,17 +311,24 @@ describe('Cycles kept frames with a stand-in Blender', () => {
     expect(m).toMatchObject({ key: 'another-render', frames: {} });
   });
 
-  it.skipIf(!HAS_FFMPEG)('an abort while Blender draws: the frames it finished are recorded, and the next render reuses them all', async () => {
+  it.skipIf(!HAS_FFMPEG)('an abort while Blender draws: the frames it finished are recorded, and the next render draws only the rest', async () => {
     const c = shotCase();
     const stop = new AbortController();
     blender();
     await expect(render(c, { runId: 'run-1', signal: stop.signal, onFrame: (f) => f === 2 && stop.abort() })).rejects.toThrow(/aborted/i);
-    // Blender is not interrupted (it finishes its frames); what it drew is kept
-    expect(Object.keys(readManifest(c.framesDir)!.frames)).toHaveLength(TOTAL);
+    // the abort stops Blender (tests/cycles-abort.test.ts times it with a slow stand-in); this one draws fast, so it may
+    // have finished more frames before it ended: every frame it finished is kept, and none is recorded as failed
+    const kept = Object.keys(readManifest(c.framesDir)!.frames).sort();
+    expect(kept.length).toBeGreaterThanOrEqual(3);
+    expect(kept).toEqual(range(0, kept.length - 1).map(frameName));
+    expect(readManifest(c.framesDir)!.failed).toEqual({});
     expect(fs.existsSync(c.outFile)).toBe(false);
+    // a Blender that had already ended when the abort came wrote its report: nothing is left to draw
+    const reportKept = fs.existsSync(path.join(c.workDir, 'report.json.key'));
     blender();
     const r = await render(c, { runId: 'run-2' });
-    expect(calls()).toEqual([]);
-    expect(r.frameSet).toMatchObject({ reused: TOTAL, rendered: 0 });
+    // the rest; with every frame kept, nothing, or the last frame again for the report it did not write
+    expect(calls()).toEqual(kept.length < TOTAL ? [range(kept.length, TOTAL - 1)] : reportKept ? [] : [[TOTAL - 1]]);
+    expect(r.frameSet).toMatchObject({ count: TOTAL, reused: kept.length < TOTAL ? kept.length : reportKept ? TOTAL : TOTAL - 1 });
   });
 });
