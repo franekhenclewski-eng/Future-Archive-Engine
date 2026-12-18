@@ -54,6 +54,7 @@ import { audioStage, captionsStage, noteNarration } from './stages/audio.js';
 import { composeStage, finalFileOf } from './stages/compose.js';
 import { qcStage } from './stages/qc.js';
 import { registerStage } from './stages/register.js';
+import { assertValidAtQuality, noteDowngrades, renderConfigRef, resolveRenderConfig, writeRenderConfig } from './render-config.js';
 
 export { STAGES, type RunOptions, type StageName } from './run-context.js';
 export { shotFile, type ShotState } from './state.js';
@@ -509,6 +510,16 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
       renderStats: { rendered: [], cached: [], framesRendered: 0, seconds: 0, workers: 0, limitedBy: '' },
     };
     ctx = c;
+    // the run's render configuration, resolved once before any work (ADR-042): its hash is in the run's record, the file
+    // in the run's journal (the version directory keeps a copy; the register stage writes it again if it is lost)
+    c.renderConfig = resolveRenderConfig(spec, opts, { render: loadRenderConfig() });
+    entry.renderConfig = renderConfigRef(c.renderConfig);
+    noteDowngrades(c);
+    try {
+      writeRenderConfig(c, c.renderConfig);
+    } catch (e) {
+      log.warn('could not write the render configuration to the run journal (the register stage writes it again)', { error: (e as Error).message.slice(0, 300) });
+    }
     try {
       sampler = resourceSampler(dirs.base);
     } catch (e) {
@@ -517,7 +528,11 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
     startPolling();
     beat(true);
     res = await (async (): Promise<RunResult> => {
-      await stage('validate', () => validateStage(c));
+      await stage('validate', async () => {
+        await validateStage(c);
+        // what only a run at this quality may not have (a final film is never upscaled)
+        assertValidAtQuality(c);
+      });
       if (stopHere('validate')) return stopped('validate');
 
       // script approval gate
@@ -536,6 +551,8 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
 
       // render
       await stage('render', () => renderStage(c));
+      // what the render used that is not what was asked for (a fallback backend, a skipped identity model)
+      noteDowngrades(c);
       if (stopHere('render')) return stopped('render');
 
       // audio
@@ -593,6 +610,13 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
   }
   stopPolling();
   external?.removeEventListener('abort', forward);
+  // the downgrades as the run ended (evidence: a failure to read an outcome never changes how the run ended)
+  if (ctx)
+    try {
+      noteDowngrades(ctx);
+    } catch (e) {
+      log.warn("could not collect the run's downgrades", { error: (e as Error).message.slice(0, 300) });
+    }
   writeReport(true);
   currentStage = null;
   beat(true);

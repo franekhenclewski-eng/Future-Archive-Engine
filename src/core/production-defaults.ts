@@ -167,8 +167,7 @@ export const DEFAULT_OPTIONS: Record<DefaultOptionId, DefaultOption> = {
     id: 'H',
     version: '1.0.0',
     title: 'Embedded film metadata',
-    effect:
-      'delivery.metadata = "fae-tags@1.0.0" (the film carries fae_* MP4 tags: project, run, quality, profile, spec and render-configuration hashes, engine, downgrades, audio, colour pipeline)',
+    effect: 'delivery.metadata = "fae-tags@1.0.0" (the film carries fae_* MP4 tags: project, run, quality, profile, spec and render-configuration hashes, engine, downgrades, audio, colour pipeline)',
     source: 'ADR-042 (docs/production/adr/ADR-042-quality-downgrades-metadata.md)',
     apply(spec) {
       if (spec.delivery?.metadata !== undefined) return { changes: [], skipped: `the spec already sets delivery.metadata "${spec.delivery.metadata}"` };

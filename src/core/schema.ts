@@ -473,7 +473,10 @@ export const ProductionSpec = z.object({
       color: z.enum(DELIVERY_COLORS).optional(),
       metadata: z.enum(DELIVERY_METADATA).optional(),
       outputs: z.array(z.enum(DELIVERY_OUTPUTS)).optional(),
-      poster: z.object({ at: z.number().min(0) }).strict().optional(),
+      poster: z
+        .object({ at: z.number().min(0) })
+        .strict()
+        .optional(),
     })
     .strict()
     .optional(),
