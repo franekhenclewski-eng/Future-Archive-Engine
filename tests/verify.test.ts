@@ -2002,6 +2002,26 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(redact('x=/root=y /root!x /root.bak /work/fae..x /work/fae2', pairs)).toBe('x=/root=y /root!x /root.bak /work/fae..x /work/fae2');
   });
 
+  // FU-2 (c): the colour code before a path allowed only digits, `;` and `?` as parameters, so a colour with colon
+  // sub-parameters (ITU T.416 form, as some tools write 256-colour and true-colour codes) left the path as it was
+  it('redacts a path next to a colour code with colon sub-parameters (ESC[38:5:196m, ESC[38:2::255:0:0m)', () => {
+    const pairs: [string, string][] = [
+      ['/work/fae', '.'],
+      ['/root', '~'],
+    ];
+    for (const sgr of ['\x1b[38:5:196m', '\x1b[38:2::255:0:0m', '\x1b[1;38:2:0:255:0:0m', '\x1b[4:3m']) {
+      const text = `cannot open ${sgr}/root/x.mp4\x1b[39m in ${sgr}/work/fae${sgr} and ${sgr}/root`;
+      const want = `cannot open ${sgr}~/x.mp4\x1b[39m in ${sgr}.${sgr} and ${sgr}~`;
+      expect(redact(text, pairs), JSON.stringify(sgr)).toBe(want);
+      // the same in the JSON report, where ESC is written \u001b
+      expect(redact(JSON.stringify({ out: text }), pairs), JSON.stringify(sgr)).toBe(JSON.stringify({ out: want }));
+      // still never the tail of a longer path or another name
+      for (const s of [`${sgr}/mnt/root/x`, `${sgr}x/root`, `${sgr}/root2`, `${sgr}/work/fae.bak`]) expect(redact(s, pairs), JSON.stringify(s)).toBe(s);
+    }
+    // what is not a whole colour code before the path is no boundary: no final letter, text after it, no ESC
+    for (const s of ['\x1b[38:5:196/root', '\x1b[38:5:196m-/root', 'x[38:5:196m/root']) expect(redact(s, pairs), JSON.stringify(s)).toBe(s);
+  });
+
   it('never redacts with a home directory that is empty or the filesystem root (HOME="", "/" or "//")', () => {
     const text = "fatal: '/srv/x' (in /work/fae): see /usr/bin/git, then //net/share.";
     for (const root of ['', '/', '//', '///']) expect(redact(text, [[root, '~']]), JSON.stringify(root)).toBe(text);

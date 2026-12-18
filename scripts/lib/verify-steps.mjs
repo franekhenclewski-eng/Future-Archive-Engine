@@ -849,9 +849,10 @@ export function secretScanStatus({ history, tree, unreadable, detail, unfinished
  */
 export function redact(text, pairs) {
   // a path begins where BEFORE in src/core/paths.ts lets one begin (the start of a line, whitespace, a quote, a bracket
-  // or punctuation, file://), or after a colour code or a JSON escape (\n, \r, \t), which tool output and the JSON
-  // report put right before a path; never inside a longer path (/mnt/work/fae is not /work/fae)
-  const before = String.raw`(?<=^|[\s'"\x60=:;,()\[\]{}<>|]|file://|\\[nrt]|(?:\x1b|\\u001b)\[[\d;?]*[A-Za-z])`;
+  // or punctuation, file://), or after a colour code (also one with colon sub-parameters: ESC[38:5:196m) or a JSON
+  // escape (\n, \r, \t), which tool output and the JSON report put right before a path; never inside a longer path
+  // (/mnt/work/fae is not /work/fae)
+  const before = String.raw`(?<=^|[\s'"\x60=:;,()\[\]{}<>|]|file://|\\[nrt]|(?:\x1b|\\u001b)\[[\d;:?]*[A-Za-z])`;
   // a path ends at a separator, a quote, a closing bracket, `|`, `:`, `,`, `;`, a colour code (ESC) or the end, or at the
   // punctuation that ends a sentence ("in /x/repo.", "/x/repo!", "(in /x/repo.)", "/x/repo...") when whitespace, a quote,
   // a closing bracket, a colour code or the end follows it, or, in the JSON report, the quote that ends the string or an

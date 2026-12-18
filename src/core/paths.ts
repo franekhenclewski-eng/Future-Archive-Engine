@@ -193,8 +193,11 @@ const spellings = (dir: string) => {
   }
 };
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** what may come right before a path in tool output: start of text, a delimiter, a file:// URL or a colour code */
-const BEFORE = String.raw`(?<=^|[\s'"\x60=:;,()\[\]{}<>|]|file://|\x1b\[[\d;?]*[A-Za-z])`;
+/**
+ * what may come right before a path in tool output: start of text, a delimiter, a file:// URL or a colour code, also
+ * one with colon sub-parameters (ESC[38:5:196m, ESC[38:2::255:0:0m)
+ */
+const BEFORE = String.raw`(?<=^|[\s'"\x60=:;,()\[\]{}<>|]|file://|\x1b\[[\d;:?]*[A-Za-z])`;
 /**
  * what may come right after a directory's own name: a separator, a delimiter, a colour code (ESC) or the end, or the
  * punctuation that ends a sentence (a full stop, `!`, `?`, an ellipsis) when whitespace, a closing bracket, a quote,
