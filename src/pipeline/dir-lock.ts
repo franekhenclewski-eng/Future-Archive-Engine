@@ -5,10 +5,10 @@
  * The lock is the file `.run.lock` in the directory, created whole (written aside, then hard-linked into place, which
  * fails when the file exists; where the file system has no hard links, created exclusively), so its holder is always
  * readable: pid, host, token, the boot of the machine and, on Linux, the PID namespace and the process start time. A
- * lock is taken over only when its holder has certainly ended: same host and a boot other than this one (the machine
- * restarted since; every cloud container has the host name `vm`), or same host and PID namespace, and its pid is gone,
- * is a process that has ended but that no parent has reaped (a zombie; told on Linux, from /proc), or now belongs to a
- * process started at another time. Any other holder (another host or namespace, another thread of this process, a lock
+ * lock is taken over only when its holder has certainly ended: same host and a kernel boot id other than this one (the
+ * machine restarted since; every cloud container has the host name `vm`), or same host and PID namespace, and its pid
+ * is gone, is a process that has ended but that no parent has reaped (a zombie; told on Linux, from /proc), or now
+ * belongs to a process started at another time. Any other holder (another host or namespace, another thread of this process, a lock
  * that cannot be read or is JSON of another format) is waited for, as is a lock not written yet (but see below). Hosts
  * are told apart by host name, so machines that share a directory must have different ones.
  *
@@ -98,7 +98,8 @@ let boot: string | undefined;
 /**
  * This machine's boot: on Linux the first 16 hex digits of the SHA-256 of /proc/sys/kernel/random/boot_id (a random id
  * the kernel makes at every boot; hashed, because a committed run record carries it); elsewhere `t` and the boot time
- * in seconds since the epoch (now minus the uptime), which bootsDiffer compares within BOOT_TIME_TOLERANCE_S.
+ * in seconds since the epoch (now minus the uptime), which bootsDiffer compares within BOOT_TIME_TOLERANCE_S. A boot
+ * time moves with the wall clock, so it never alone makes a lock holder one of another boot (fromAnotherBoot).
  */
 export function bootId(): string {
   if (boot === undefined) {
@@ -123,8 +124,15 @@ export function bootsDiffer(a: string | undefined, b: string | undefined): boole
   return a !== b;
 }
 
-/** An owner of this host whose machine has booted since it took its lock (so its process has certainly ended). */
-const fromAnotherBoot = (owner: DirLockOwner) => owner.host === os.hostname() && bootsDiffer(owner.bootId, bootId());
+/**
+ * An owner of this host whose machine has booted since it took its lock (so its process has certainly ended), told by
+ * the kernel boot id alone. A boot time (`t`, where there is no boot id) is the wall clock minus the uptime, and the
+ * uptime does not follow the wall clock: after a clock step of more than BOOT_TIME_TOLERANCE_S (NTP, a manual change) a
+ * live holder's boot time reads as another boot. So it never decides alone: such an owner is checked by its pid and
+ * start time like any other (a reboot that gave its pid to another process is then told only where the start time can
+ * be read; elsewhere that lock is waited for, or removed by hand, as its message says).
+ */
+const fromAnotherBoot = (owner: DirLockOwner) => owner.host === os.hostname() && owner.bootId?.[0] === 'b' && bootsDiffer(owner.bootId, bootId());
 
 function newOwner(role?: DirLockOwner['role']): DirLockOwner {
   const pidNs = pidNamespace();
@@ -194,9 +202,9 @@ function alive(pid: number): boolean {
 }
 
 /**
- * Whether the holder of a lock (or of a break marker) has certainly ended: on this host, its machine has booted since;
- * or on this host and in this PID namespace, its pid is gone, or has ended and is not yet reaped, or belongs to a
- * process started at another time, or is this thread's but no run here holds the token.
+ * Whether the holder of a lock (or of a break marker) has certainly ended: on this host, its machine has booted since
+ * (by the kernel boot id); or on this host and in this PID namespace, its pid is gone, or has ended and is not yet
+ * reaped, or belongs to a process started at another time, or is this thread's but no run here holds the token.
  */
 export function staleDirLock(owner: DirLockOwner | undefined): boolean {
   if (!owner || owner.host !== os.hostname()) return false;
@@ -334,10 +342,10 @@ export function dirLockHolder(dir: string): DirLockOwner | null | undefined {
 
 /**
  * Whether the run of `owner` (the owner of a lock that run took, as recorded elsewhere) has certainly ended: on this
- * host, when its machine has booted since (another bootId); on this host and in this PID namespace, as staleDirLock
- * tells; elsewhere, where its pid cannot be checked, when it no longer holds the lock it took (`holder`: the lock of
- * that directory as it reads now, as dirLockHolder gives it; a lock the next run waits for but cannot read, null, may
- * still be the one it took, so that run has not certainly ended).
+ * host, when its machine has booted since (another kernel boot id); on this host and in this PID namespace, as
+ * staleDirLock tells; elsewhere, where its pid cannot be checked, when it no longer holds the lock it took (`holder`: the
+ * lock of that directory as it reads now, as dirLockHolder gives it; a lock the next run waits for but cannot read,
+ * null, may still be the one it took, so that run has not certainly ended).
  */
 export function dirLockOwnerEnded(owner: DirLockOwner, holder: DirLockOwner | null | undefined): boolean {
   if (fromAnotherBoot(owner)) return true;

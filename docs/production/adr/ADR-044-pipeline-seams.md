@@ -97,9 +97,13 @@ Without seams, the later packages would edit the same lines in parallel and thei
   `src/core/exit-hooks.ts` provides `registerSyncExitHook` and `runSyncExitHooks` for synchronous flushes before
   `process.exit`; nothing calls `runSyncExitHooks` yet.
 - **Lock owners and boots.** `DirLockOwner` gains `bootId` (Linux: a hash of `/proc/sys/kernel/random/boot_id`; elsewhere
-  the boot time in seconds, compared with a 10 s tolerance) and `role`. A lock owner on the same host with another boot
-  has ended, even if a process with its pid exists now. Owners without a `bootId` (written before this change) are judged
-  as before.
+  the boot time in seconds, compared with a 10 s tolerance) and `role`. A lock owner on the same host with another
+  kernel boot id has ended, even if a process with its pid exists now. A boot time never decides that alone: it is the
+  wall clock minus the uptime, so a clock step of more than the tolerance (NTP, a manual change) made a live holder look
+  like one of an earlier boot, and its lock was taken over and its run recorded interrupted (internal review of the run
+  lifecycle; `tests/dir-lock-boot.test.ts`). Such an owner is checked by its pid and start time like any other; where
+  there is no start time to read, a lock whose pid a reboot gave to another process is waited for, and removed by hand
+  as its message says. Owners without a `bootId` (written before this change) are judged as before.
 - **Scratch projects.** `FAE_PROJECTS_DIR` points `projectDir` at a scratch tree of project folders, with no fallback to
   `projects/` or `testbeds/`. It is refused without `FAE_OUTPUT_DIR`. Both are read on every call. A run binds its output
   directory to the projects tree that first used it (`output/<id>/.origin`, the real path of the tree) and refuses

@@ -275,6 +275,18 @@ version changes.
   the update end first. `docs/production/adr/ADR-044-pipeline-seams.md` describes the place. Test "keeps the updates
   of two processes whose temporary directories differ" in `tests/records.test.ts` (failed on the old code: the second
   writer's entry was lost); the tests of the lock directory's place and trust rule are ported to the new place.
+- Locks without a kernel boot id: a wall-clock step no longer makes a live lock holder look like one of an earlier boot.
+  Where `/proc/sys/kernel/random/boot_id` cannot be read (macOS, Windows, some Linux sandboxes) the boot id is the boot
+  time, the wall clock minus the uptime, and the uptime does not follow the wall clock: after an NTP or manual step of
+  more than 10 s, a process started later computed another boot time than the one in a live holder's lock, took the
+  run lock over (two runs of one project in one output directory) and recorded the live run interrupted; the queue and
+  record locks used the same test. Only a kernel boot id now tells another boot on its own (`fromAnotherBoot` in
+  `src/pipeline/dir-lock.ts`); an owner with a boot time is checked by its pid and start time like any other, so where
+  there is no start time to read, a lock whose pid a reboot gave to another process is waited for and removed by hand,
+  as its message says. `docs/production/adr/ADR-044-pipeline-seams.md` says so. Test "never takes a live holder for one
+  of an earlier boot when only the boot time differs (no kernel boot id, a clock step)" in
+  `tests/dir-lock-boot.test.ts` (failed on the old code: the live holder read as ended); the two tests of an earlier
+  boot now run where there is a kernel boot id.
 
 ### Repository reorganization: verification, guards, documentation map
 
