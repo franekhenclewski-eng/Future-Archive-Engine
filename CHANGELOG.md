@@ -479,6 +479,13 @@ cycles engine changelogs.
   an external file it cannot read (a directory, a socket, no permission) as a finding, never a crash" and "the
   character gltf command reads no FIFO and no device as an external file: a finding, never a read without end" in
   `tests/gltf-import.test.ts` (failed on the old code).
+- Hair dynamics (`hairSequenceDefinition`): a sequence definition also keeps its own copies of the head surface, the
+  head solids, the equipment containers, the parameters (the wind), the segment lengths and the frame rate, as it
+  keeps its head frames and body capsules. The steps, the settled-start pre-roll, `collidersAt` and `childCollidersAt`
+  read the caller's objects, so a neck radius, head surface, helmet, wind gust, segment length or fps the caller
+  changed after the content key was made changed later frames, and every frame after `reset()`, under the same key.
+  The copies keep every value: keys and results are what they were. Test "keeps its own head surface, head solids,
+  containers, parameters and segment lengths" in `tests/character-detail-dynamics.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

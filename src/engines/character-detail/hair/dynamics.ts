@@ -757,7 +757,8 @@ export interface HairDefinition extends SequenceDefinition<HairState, HairFrameI
   /** container of each giving of a containing item, by its key */
   containers: ReadonlyMap<string, EquipmentContainer>;
   equipment: EquipmentFrame[];
-  /** the sequence as given, with the definition's own copies of its head frames and body capsules */
+  /** the sequence as given, with the definition's own copies of its head frames, body capsules, head surface and head
+   * solids */
   sequence: HairSequence;
   /** the settled start (head frame of frame 0) and what the pre-roll cost (the pre-roll runs once per definition, shared
    * with initial()) */
@@ -969,7 +970,10 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   if (frames < 1) throw new Error('hair dynamics: a sequence needs at least one head frame');
   if (!(seq.fps > 0)) throw new Error(`hair dynamics: fps must be > 0 (got ${seq.fps})`);
   if (seq.body && seq.body.length !== frames) throw new Error(`hair dynamics: body colliders for ${seq.body.length} frames, head frames for ${frames}`);
-  const p: HairDynamicsParams = { ...HAIR_DYNAMICS_DEFAULTS, ...(seq.params ?? {}) };
+  // the definition's own copies (structuredClone) of what the steps, the pre-roll, collidersAt and childCollidersAt read
+  // of the caller's sequence after the content key is made, as of the head frames and body capsules below: the
+  // parameters (the wind), the segment lengths, the head surface, the head solids, the equipment containers, the fps
+  const p: HairDynamicsParams = structuredClone({ ...HAIR_DYNAMICS_DEFAULTS, ...(seq.params ?? {}) });
   if (!Number.isInteger(p.substeps) || p.substeps < 1 || p.substeps > 16) throw new Error(`hair dynamics: substeps must be an integer 1 … 16 (got ${p.substeps})`);
   if (!Number.isInteger(p.containFrames) || p.containFrames < 1) throw new Error(`hair dynamics: containFrames must be an integer ≥ 1 (got ${p.containFrames})`);
   if (!Number.isInteger(p.iterations) || p.iterations < 1 || p.iterations > 8) throw new Error(`hair dynamics: iterations must be an integer 1 … 8 (got ${p.iterations})`);
@@ -999,20 +1003,23 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     throw new Error(`hair dynamics: settleDamping must be < 1 with ftlVelocity > 0 (got ${p.settleDamping}; the pre-roll must keep the velocity of the rest)`);
   const { groom } = seq;
   const spec = groom.spec;
-  const { count, points: np, segment } = groom.strands;
+  const { count, points: np } = groom.strands;
+  const segment = structuredClone(groom.strands.segment);
   const restLocal = Float64Array.from(groom.strands.positions);
-  const solids = seq.headSolids ?? [];
+  const headSurface = structuredClone(seq.headSurface);
+  const solids = structuredClone(seq.headSolids ?? []);
   const eq = equipmentTimeline(frames, seq.equipment?.events ?? [], seq.equipment?.initial ?? []);
   const containers = new Map<string, EquipmentContainer>();
   const contained = new Map<string, Float64Array>();
   // a container for every giving of an item that contains the hair in some frame (the item as given then)
   const activeKeys = [...new Set(eq.frames.flatMap((e) => (e.activeKey ? [e.activeKey] : [])))].sort();
   for (const key of activeKeys) {
-    const c = containerForItem(eq.items.get(key)!, seq.equipment?.containers ?? {});
+    const c = structuredClone(containerForItem(eq.items.get(key)!, seq.equipment?.containers ?? {}));
     containers.set(key, c);
-    contained.set(key, containedRest(groom, c, seq.headSurface, solids, { margin: p.margin, iterations: p.containIterations }));
+    contained.set(key, containedRest(groom, c, headSurface, solids, { margin: p.margin, iterations: p.containIterations }));
   }
   const S = p.substeps;
+  const fps = seq.fps;
   const expo = 30 / (seq.fps * S);
   const dampingSub = (perFrame: number): number => (perFrame >= 1 ? 1 : 1 - Math.pow(1 - perFrame, expo));
   const dSub = dampingSub(spec.damping);
@@ -1034,7 +1041,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     }
   }
   const noBody: Capsule[] = [];
-  const localBounds = [seq.headSurface, ...solids].map((c) => boundOf(c, p.margin));
+  const localBounds = [headSurface, ...solids].map((c) => boundOf(c, p.margin));
   // the definition's own copies of the per-frame inputs. The content key is made from them once (inputsHash, below),
   // and inputs(f) must depend on f only: read from the caller's arrays, a frame the caller changed afterwards was
   // simulated under the key of the unchanged one. structuredClone keeps every value, so the key is what it was.
@@ -1160,7 +1167,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
       if (lastStart && sub === S) lastStart.set(P);
       const alpha = sub / S;
       const Fb = interpolateFrame(inp.prevHead, inp.head, alpha);
-      const t = (frame - 1 + alpha) / seq.fps;
+      const t = (frame - 1 + alpha) / fps;
       // gravity relative to the rest: g (down − R lRest)
       const gx = -g * (Fb.x[0] * lRest[0] + Fb.y[0] * lRest[1] + Fb.z[0] * lRest[2]),
         gy = -g * (Fb.x[1] * lRest[0] + Fb.y[1] * lRest[1] + Fb.z[1] * lRest[2]),
@@ -1757,7 +1764,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   const params = { dynamics: p, groom: groom.key, spec: specNumbers, fps: seq.fps, collision: COLLISION_VERSION };
   const extra = {
     // every field radialRadius reads (1.1.0 left out elMax, and the grid of radial solids)
-    headSurface: radialSurfaceKey(seq.headSurface),
+    headSurface: radialSurfaceKey(headSurface),
     solids: solids.map(colliderKey),
     // every field the container projection reads, its radial surface included (1.3.0 left out the surface: two hoods
     // that differ only in it shared checkpoints and simulated differently)
@@ -1789,7 +1796,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     containedRest: contained,
     containers,
     equipment: eq.frames,
-    sequence: { ...seq, head, ...(body ? { body } : {}) },
+    sequence: { ...seq, head, headSurface, ...(seq.headSolids ? { headSolids: solids } : {}), ...(body ? { body } : {}) },
     settle: settleReport,
   };
 }
