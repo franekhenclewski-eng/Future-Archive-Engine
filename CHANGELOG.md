@@ -10,6 +10,11 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ### Follow-ups after pull request 7
 
+- Standing rule: CLAUDE.md now asks for a clean-up after every finished stage. Whatever the stage needed only for a
+  while and is certainly dead (one-off scripts and probes, temporary fixtures and test projects, scratch notes,
+  replaced flags and fallbacks, code with no caller, merged worktrees and caches no film needs) is removed. Anything in
+  doubt stays and is listed in the stage report. Kept records, remote branches, pull requests and everything films need
+  are never removed. The steps are in `docs/DEVELOPMENT.md`, "Clean-up after a stage".
 - Graphify ledger: `docs/reviews/GRAPHIFY_LEDGER.md` now covers reviews up to review 16 of pull request 7
   (`162e088`). It holds 167 rows for 201 findings and 22 claims raised more than once, and 10 rows (31 findings) are
   still open. All six findings of review 16 are false positives, each checked again at the reviewed commit. Five

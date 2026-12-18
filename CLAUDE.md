@@ -47,6 +47,15 @@ sessions.
 - **Direction:** at every stage, steer the work towards activating features in production for the long term.
   Plan each feature's path from validation-only to production (flags, defaults, QC gates), and activate it once its
   checks and QC pass. The hard rules above still apply.
+- **Clean-up after every finished stage:** once a stage (or a Part of one) is merged into `main`, remove what it
+  needed only for a while and what is now dead: one-off scripts and probes, temporary fixtures and test projects,
+  scratch notes and plans, flags and fallbacks that an activated feature replaced, code no caller uses any more, and
+  merged worktrees with their local branches and caches that no film needs. Remove a thing only when it is certainly
+  dead: nothing refers to it (code, tests, docs, CI, config, package scripts), no documented command or kept record
+  uses it, and the full check passes without it. Keep what is in doubt and list it in the stage report. Never remove
+  history or kept records (CHANGELOG, ADRs, `docs/reviews/`, licence files, production records), remote branches or
+  pull requests, or the libraries, models and caches that films need. Tracked files go in one clean-up pull request;
+  its body and the stage report name every removal and why. Steps: docs/DEVELOPMENT.md, "Clean-up after a stage".
 
 ## Graphify findings
 
