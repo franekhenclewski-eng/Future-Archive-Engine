@@ -111,10 +111,14 @@ export function endRunning(signal = 'SIGTERM') {
 const scratch = new Set();
 
 /**
- * A new private directory `<parent>/<prefix><pid>-XXXXXX` for content that must not outlive the run: F12's copy of the
- * working tree, untracked files included. Remove it with `removeScratch` at the end of the step; `cleanUpOnExit`
+ * A new private directory `<parent>/<prefix><pid>-<start>-XXXXXX` for content that must not outlive the run: F12's copy
+ * of the working tree, untracked files included. `<start>` is when this process started (Linux, `processStart`; left
+ * out, with its `-`, where that cannot be read). Remove it with `removeScratch` at the end of the step; `cleanUpOnExit`
  * removes it when the process ends early. A run ended with SIGKILL removes nothing, so directories of the same prefix
- * that such a run left in `parent` are removed here first: those whose process is gone, or older than `staleMs`.
+ * that such a run left in `parent` are removed here first: those whose process is gone, or older than `staleMs` (the
+ * pid may have been taken by another process since). One whose pid is a process with the start time in its name is
+ * that run's own, still going, and is kept however old it looks: its time stamp, compared with a wall clock that may
+ * have stepped forward since (an NTP correction, a resumed machine), proves nothing.
  * @param {string} parent an existing directory
  * @param {string} prefix
  * @param {number} [staleMs]
@@ -122,19 +126,33 @@ const scratch = new Set();
  */
 export function scratchDir(parent, prefix, staleMs = 60 * 60 * 1000) {
   for (const name of fs.readdirSync(parent)) {
-    const pid = name.startsWith(prefix) ? Number(/^(\d+)-/.exec(name.slice(prefix.length))?.[1]) : NaN;
+    const m = name.startsWith(prefix) ? /^(\d+)-(?:(\d+)-)?/.exec(name.slice(prefix.length)) : null;
+    const pid = Number(m?.[1]);
     if (!Number.isInteger(pid)) continue;
     const dir = path.join(parent, name);
     try {
-      if (isRunning(pid) && Date.now() - fs.statSync(dir).mtimeMs < staleMs) continue;
+      if (isRunning(pid) && ((m?.[2] !== undefined && processStart(pid) === m[2]) || Date.now() - fs.statSync(dir).mtimeMs < staleMs)) continue;
       fs.rmSync(dir, { recursive: true, force: true });
     } catch {
       // not ours to remove, or gone meanwhile
     }
   }
-  const dir = fs.mkdtempSync(path.join(parent, `${prefix}${process.pid}-`));
+  const start = processStart(process.pid);
+  const dir = fs.mkdtempSync(path.join(parent, `${prefix}${process.pid}-${start === undefined ? '' : `${start}-`}`));
   scratch.add(dir);
   return dir;
+}
+
+/** Linux: when process `pid` started (/proc/<pid>/stat field 22, clock ticks after boot); undefined elsewhere. */
+function processStart(pid) {
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    // the command name (field 2) may hold spaces and parentheses: count from after its closing one (field 3 on)
+    const start = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+    return /^\d+$/.test(start ?? '') ? start : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Is there a process with this id? (One of another user counts: the signal is refused, not unknown.) */

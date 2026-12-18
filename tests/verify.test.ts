@@ -1010,6 +1010,50 @@ describe('npm run verify: running commands (scripts/lib/verify-run.mjs)', () => 
     }
   });
 
+  it.runIf(fs.existsSync('/proc/self/stat'))('a run still going keeps its scratch copy however old its time stamp looks after a step of the wall clock; a reused pid does not', async () => {
+    const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-scratchlive-')));
+    // the run that owns the copy, between making it and removing it (F12 while gitleaks scans it)
+    const owner = spawn(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import { scratchDir } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'scripts/lib/verify-run.mjs')).href)}; process.stdout.write(scratchDir(process.argv[1], 'tree-')); setInterval(() => {}, 60_000);`,
+        parent,
+      ],
+      { stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+    const exited = new Promise((resolve) => owner.on('exit', resolve));
+    try {
+      let copy = '';
+      owner.stdout?.setEncoding('utf8').on('data', (d: string) => (copy += d));
+      await expect.poll(() => copy !== '' && fs.existsSync(copy), { timeout: 8000, interval: 20 }).toBe(true);
+      fs.writeFileSync(path.join(copy, 'draft.txt'), 'not committed\n');
+      // a copy whose pid another process has taken since (this one, which started at another time)
+      const reused = path.join(parent, `tree-${process.pid}-1-AbCdEf`);
+      fs.mkdirSync(reused);
+      // another run reaches F12 after the wall clock stepped two hours forward (an NTP correction, a resumed machine)
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 3600_000);
+      let mine = '';
+      try {
+        mine = scratchDir(parent, 'tree-');
+      } finally {
+        clock.mockRestore();
+      }
+      removeScratch(mine);
+      expect(fs.readFileSync(path.join(copy, 'draft.txt'), 'utf8')).toBe('not committed\n');
+      expect(fs.existsSync(reused)).toBe(false);
+      // once the owner is gone (SIGKILL: it removes nothing), the next run removes its copy
+      owner.kill('SIGKILL');
+      await exited;
+      removeScratch(scratchDir(parent, 'tree-'));
+      expect(fs.existsSync(copy)).toBe(false);
+    } finally {
+      owner.kill('SIGKILL');
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
   it('an interrupted process removes its scratch copy and ends its running command (cleanUpOnExit, as verify.mjs installs it)', async () => {
     const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-interrupt-')));
     // what F12 does while gitleaks scans: a scratch copy that holds untracked content, and a command that runs on

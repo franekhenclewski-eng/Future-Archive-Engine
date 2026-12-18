@@ -504,6 +504,17 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   a later call, and throws the first error at the end (`scripts/lib/verify-run.mjs`). F12 holds one copy at a time, so
   verify itself never had a second copy to lose. Test "removeScratch() with no argument removes every other directory
   when one will not go, keeps that one listed, and throws its error" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify` F12: another run no longer removes the scan copy of a run that is still going after the wall clock
+  stepped forward. `scratchDir` removed a copy whose process was alive once its time stamp was an hour old (the rule
+  for a pid that another process has taken since); a copy's time stamp stops moving when the copy is complete, so an
+  NTP correction, a manual change or a resumed machine of more than an hour made a live copy look stale. Another verify
+  run reaching F12 in the same checkout then removed it during the copy or the scan, and `gitleaks dir` reported "no
+  leaks found" on what was left (it skips a path that is gone), so an untracked file with a token passed. On Linux the
+  copy's name now carries its process's start time (`tree-<pid>-<start>-…`, from `/proc/<pid>/stat`) and a copy whose
+  pid is a process with that start time is kept however old it looks; elsewhere, and for a pid with another start time,
+  the hour rule stays (`scripts/lib/verify-run.mjs`). Test "a run still going keeps its scratch copy however old its
+  time stamp looks after a step of the wall clock; a reused pid does not" in `tests/verify.test.ts` (failed on the old
+  code: the live copy was removed).
 
 ### Internal review of the pull request 7 changes
 
