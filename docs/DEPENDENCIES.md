@@ -198,11 +198,13 @@ It does not check:
   the lock and does not open the packages (a `scripts` field in the lock itself fails, above). npm also builds a
   package that ships a `binding.gyp` with node-gyp without that flag. Review lockfile diffs;
 - what a tarball holds besides the package: the check opens none. A tarball can ship files under its own
-  `node_modules` with no `bundleDependencies`, and npm unpacks them with the package. With npm 10.9.9 `npm ci`, in 3
-  of 3 runs, such a copy replaced the registry package of the entry the lock nests at that path (pinned by its own
-  `integrity`, with or without an `inBundle` flag), and when that entry had `hasInstallScript`, npm ran the shipped
-  copy's install script (3 of 3 runs). The check can only say that each tarball is a registry tarball with the
-  locked hash: a new package in a lockfile diff needs the same review as its install script;
+  `node_modules` with no `bundleDependencies`, and npm unpacks them with the package: they are on disk whether or not
+  the lock has an entry at that path. Where the lock nested a registry entry at that path, npm 10.9.9 `npm ci` left
+  the shipped copy there in 3 of 3 runs (with or without an `inBundle` flag on the entry), and when that entry had
+  `hasInstallScript`, npm ran the shipped copy's install script (3 of 3 runs). So the code under a package's folder is
+  whatever its tarball holds, pinned only by that package's `integrity`, and the install-script allow-list, which goes
+  by the entry's name, does not cover a copy of an allow-listed package that another package ships. A new package in
+  a lockfile diff needs the same review as an install script;
 - that the lock's dependency maps, `bin`, `os`, `cpu`, `libc` and `engines` match the packages' own `package.json`
   files. npm reads each entry as the package's manifest, so the lock decides which registry dependencies, bin links
   and platforms npm goes by (a registry spec that the locked package does not satisfy is reported, above);

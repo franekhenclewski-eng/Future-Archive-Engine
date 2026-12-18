@@ -619,7 +619,7 @@ describe('dependency gate: adversarial review', () => {
     expect(lockfileProblems(lock({ [B]: bundler() }))).toEqual([unpacked('no BUNDLES record for bundler@1.0.0')]);
     expect(lockfileProblems(lock({ [B]: bundler({ bundleDependencies: true }) }))).toEqual([unpacked('no BUNDLES record for bundler@1.0.0')]);
     expect(lockfileProblems(lock({ [B]: bundler() }), INSTALL_SCRIPTS, record)).toEqual([]);
-    // inBundle: 1 is bundled for npm too
+    // the gate reads inBundle by its truthiness, as it reads every flag (npm itself goes by the bundler's bundleDependencies)
     const nested = { ...entry('bundled', '1.0.0'), inBundle: 1 };
     expect(lockfileProblems(lock({ [B]: bundler(), [`${B}/node_modules/bundled`]: nested }))).toEqual([
       unpacked('no BUNDLES record for bundler@1.0.0'),
@@ -826,6 +826,19 @@ console.log(JSON.stringify({ problems, files: Object.keys(createRequire(import.m
     expect(await npmLockProblems(required({ peer: true }))).toEqual(['node_modules/x: the lock marks it peer, npm computes no flag']);
     expect(await npmLockProblems(required({ devOptional: true }))).toEqual(['node_modules/x: the lock marks it devOptional, npm computes no flag']);
     expect(await npmLockProblems(required({ extraneous: true }))).toEqual(['node_modules/x: the lock marks it extraneous, npm computes no flag']);
+    // an .npmrc in the project plays no part: npm judges the lock with its defaults
+    const withNpmrc = project(
+      { name: 'p', version: '1.0.0', dependencies: { x: '1.0.0' } },
+      {
+        name: 'p',
+        version: '1.0.0',
+        lockfileVersion: 3,
+        requires: true,
+        packages: { '': { name: 'p', version: '1.0.0', dependencies: { x: '1.0.0' } }, 'node_modules/x': entry('x', '1.0.0', { dev: true }) },
+      },
+      { '.npmrc': 'omit=dev\nlegacy-peer-deps=true\nignore-scripts=true\n' },
+    );
+    expect(await npmLockProblems(withNpmrc)).toEqual(['node_modules/x: the lock marks it dev, npm computes no flag']);
     // and the other way: a dev-only package written as a runtime one
     expect(await npmLockProblems(npmProject({ devDependencies: { x: '1.0.0' } }, { 'node_modules/x': entry('x', '1.0.0') }))).toEqual([
       'node_modules/x: the lock marks it with no flag, npm computes dev',
