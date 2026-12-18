@@ -528,7 +528,7 @@ describe('scheduler: disk admission and resident memory (ADR-043)', () => {
     expect(calls).toHaveLength(3);
   });
 
-  it('counts a resumed job\'s bytes in flight over the frames it renders, not over all its frames (the reused ones are no writes)', async () => {
+  it("counts a resumed job's bytes in flight over the frames it renders, not over all its frames (the reused ones are no writes)", async () => {
     const f = fakes();
     const calls: Array<[number, number]> = [];
     const g = graph([

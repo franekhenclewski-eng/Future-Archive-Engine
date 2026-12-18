@@ -34,7 +34,19 @@ import type { ProductionSpec } from '../core/schema.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { FRAME_MANIFEST, releaseFrames } from '../lib/media/frames.js';
 import { verifyShotFile } from './cache.js';
-import { catalogueFile, findOrphans, pinned, pruneVersionBytes, readCatalogue, resolveStoredPath, versionDirOf, versionOf, versionTag, type CatalogueDelivery, type CatalogueFile } from './catalogue.js';
+import {
+  catalogueFile,
+  findOrphans,
+  pinned,
+  pruneVersionBytes,
+  readCatalogue,
+  resolveStoredPath,
+  versionDirOf,
+  versionOf,
+  versionTag,
+  type CatalogueDelivery,
+  type CatalogueFile,
+} from './catalogue.js';
 import { DIR_LOCK_FILE, bootId, bootsDiffer, withDirLock } from './dir-lock.js';
 import { DRAFT_HISTORY_KEEP } from './draft-history.js';
 import { loadSpec } from './production.js';
@@ -460,7 +472,8 @@ export async function planClean(id: string, o: CleanOptions): Promise<CleanPlan>
       // the staging is one send's: the latest outbox send of this version to this target (a later send to the same
       // target stages the same directory again; a send to another target, or by another transport, is not this one)
       const send = latestSend(e.deliveries.filter((d) => d.transport === 'outbox' && d.target === target));
-      if (!send) add({ ...it, version: v, reason: `${name}: no outbox send of ${versionTag(v)} to ${target || '(no target)'} is recorded (a send in progress, or one never recorded): it stays` }, false);
+      if (!send)
+        add({ ...it, version: v, reason: `${name}: no outbox send of ${versionTag(v)} to ${target || '(no target)'} is recorded (a send in progress, or one never recorded): it stays` }, false);
       else if (CONFIRMED.has(send.retrieval.state))
         add({ ...it, action: 'remove', version: v, reason: `${name}: the latest send of ${versionTag(v)} to ${target} was retrieved (${send.retrieval.state}); the version keeps the bytes` }, true);
       else add({ ...it, version: v, reason: `${name}: the latest send of ${versionTag(v)} to ${target} is ${send.retrieval.state}, not confirmed yet` }, false);
