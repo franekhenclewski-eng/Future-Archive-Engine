@@ -349,13 +349,15 @@ await step('V6', async (item) => {
     const r = exec(item.id, TSX, ['src/cli/detail.ts', 'check', name, '--write', write]);
     if (r.code !== 0 || !fs.existsSync(write)) return { status: 'fail', reason: `exit ${r.code ?? r.signal}: ${r.text.trim().split('\n').slice(-2).join(' | ')}`, log: r.log, seconds: r.seconds };
     const row = JSON.parse(fs.readFileSync(write, 'utf8')).rows[0];
-    const failing = row.checks.filter((c) => c.status === 'fail').map((c) => c.id);
+    // statuses are upper case (PASS, FAIL, PARTIAL, NOT TESTED, SKIPPED)
+    const failing = row.checks.filter((c) => c.status === 'FAIL').map((c) => c.id);
+    const partial = row.checks.filter((c) => c.status === 'PARTIAL').map((c) => c.id);
     return {
       status: 'pass',
       reason: `checks ran: ${Object.entries(row.counts)
         .map(([k, n]) => `${k} ${n}`)
         .join(', ')} (exporter ${row.exporter})`,
-      evidence: { counts: row.counts, failing, file: rel(write) },
+      evidence: { counts: row.counts, failing, partial, file: rel(write) },
       log: r.log,
       seconds: r.seconds,
     };
