@@ -139,7 +139,8 @@ BLOCKED (public repository)).
 - A delivered package never changes; deliveries of a version that change nothing share one package. Disk: a package is
   mostly hard links of the version directory (its own files are a few kilobytes).
 - `local` cannot be exercised from a cloud session; its retrieval is NOT TESTED until a Mac runs it.
-- The `claude-file` card size limit is unknown until scenario H measures it with a final film.
+- The `claude-file` card size limit is unknown: scenario H's final film (2,259,547 B) and poster (1,299,976 B) were
+  accepted, so the limit is above that; a larger film would measure it.
 - `claude-artifact` is NOT TESTED: whether the publish tool takes binary video, and whether the viewer plays it.
 - The CI delivery is recorded in the runner's catalogue, which ends with the runner; the uploaded delivery record and
   the fetch script's output are the evidence. A final-tier CI delivery would need the speech models on the runner: not
