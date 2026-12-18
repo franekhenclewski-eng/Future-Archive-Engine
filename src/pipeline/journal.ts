@@ -268,6 +268,7 @@ export function buildRenderReport(i: RenderReportInput): RenderReport {
     "a job's peak memory is the whole process tree while it ran, shared with the jobs that ran beside it",
     'frames discarded are those the plan found stale or not resumable; a key change the plan cannot check (the browser build, the exported scene) is counted as frames rendered',
     'peak disk use is the drop in free space on the output disk while the run ran: other writers on the same disk count too',
+    'CPU time of child processes counts only those that ended and were waited for: the processes a browser starts (renderer, GPU) count only as far as the browser waited for them, so a browser render is undercounted',
   ];
   if (!i.ended) limitations.push('written before the film was registered: the run had not ended (the run journal holds the final report)');
   if (!i.jobs) limitations.push('no jobs.json: the render stage did not run, or its journal could not be read');

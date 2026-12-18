@@ -211,6 +211,7 @@ describe('the render report', () => {
     });
     expect(r.limitations.join('\n')).toMatch(/transfer seconds are not part of a run/);
     expect(r.limitations.join('\n')).toMatch(/sampled every 2 s/);
+    expect(r.limitations.join('\n')).toMatch(/CPU time of child processes counts only those that ended/);
     expect(JSON.parse(JSON.stringify(r))).toEqual(r);
   });
 
