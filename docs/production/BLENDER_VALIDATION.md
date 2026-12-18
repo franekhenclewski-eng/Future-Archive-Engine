@@ -124,7 +124,9 @@ body) and its regression test were made outside this package and are not in its 
 dressing fails in Blender at this package's head.
 
 **Run with the fix applied, uncommitted** (`20261218T144543Z-9c6fa14`, its report marks the tree dirty and names the
-changed file; evidence for the items above, not a result at head): the three e2e characters dress to the directory
+changed file; evidence for the items above, not a result at head; with `--reuse`: the e2e-03 body came from the
+generator cache of an earlier run in this checkout with the same generator code, the other two bodies and the three
+dressings were made in that run): the three e2e characters dress to the directory
 names of the committed garment registry (e2e-01-field-4fa8046887c417e4, e2e-02-de77c96eab3e0e46,
 e2e-03-3a6bf166d5005bfd; appearance checks 34/34, 33/48 and 20/26 pass), their dressed exports are written, and
 `physics-garment-regressions` (17/17, its three gated re-runs equal to the committed fingerprints and state hashes)
