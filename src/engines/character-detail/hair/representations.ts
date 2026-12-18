@@ -62,7 +62,10 @@ export interface StrandLevel {
   tint: Float64Array;
   /** clump (guide) of each strand */
   clump: Int32Array;
-  /** child points moved by the colliders of the input (projected out of solids, into containers) */
+  /**
+   * points of this level moved by the colliders of the input (projected out of solids, into containers): L0 its child
+   * points, L1 the points of its resampled strands, guides included
+   */
   resolvedPoints: number;
 }
 
@@ -334,13 +337,13 @@ export function buildClumps(inp: RepresentationInput, l0: StrandLevel = buildStr
   });
   // fewer points turn a bend around the skull into a chord through it (measured up to 3.9 mm inside before): resolve
   // the resampled strands, guides included, against the same colliders as L0, before the widths are set
-  resolveStrandCollisions(positions, 0, keep.length, p1, inp.colliders ?? [], frame);
+  const resolvedPoints = resolveStrandCollisions(positions, 0, keep.length, p1, inp.colliders ?? [], frame);
   for (let j = 0; j < keep.length; j++) lenL1 += strandLength(positions, j, p1);
   const width = new Float64Array(keep.length).fill(lenL1 > 0 ? areaL0 / lenL1 : groom.spec.thickness);
   const w = new Float64Array(keep.length);
   for (let j = 0; j < keep.length; j++) w[j] = strandLength(positions, j, p1) * width[j];
   normaliseTints(tint, w);
-  return { representation: 'clumps', count: keep.length, points: p1, positions, width, tint, clump, resolvedPoints: l0.resolvedPoints };
+  return { representation: 'clumps', count: keep.length, points: p1, positions, width, tint, clump, resolvedPoints };
 }
 
 /**

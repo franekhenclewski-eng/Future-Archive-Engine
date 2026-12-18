@@ -276,7 +276,8 @@ export function penetration(c: HairCollider, p: ArrayLike<number>): number {
     case 'radial': {
       const d = sub(p, c.center);
       const r = len(d);
-      const R = radialRadius(c, d);
+      // at the centre the ray has no direction: up, where projectInPlace sends the point
+      const R = radialRadius(c, r < 1e-12 ? [0, 0, 1] : d);
       return R > 0 ? R - r : 0;
     }
     case 'sphere':
@@ -307,7 +308,10 @@ export function penetration(c: HairCollider, p: ArrayLike<number>): number {
  * band counted as resting on the body).
  */
 export function touches(c: HairCollider, p: ArrayLike<number>, within: number): boolean {
-  if (c.kind === 'radial' && !(radialRadius(c, sub(p, c.center)) > 0)) return false;
+  if (c.kind === 'radial') {
+    const d = sub(p, c.center);
+    if (!(radialRadius(c, len(d) < 1e-12 ? [0, 0, 1] : d) > 0)) return false;
+  }
   return penetration(c, p) > -within;
 }
 
@@ -345,7 +349,13 @@ export function projectInPlace(P: { [k: number]: number; length: number }, i: nu
         dy = y - c.center[1],
         dz = z - c.center[2];
       const r = Math.hypot(dx, dy, dz);
-      if (r < 1e-12) return false;
+      if (r < 1e-12) {
+        // at the centre the ray has no direction: straight up, as for a sphere, capsule or ellipsoid
+        const R = radialRadius(c, [0, 0, 1]);
+        if (!(R > 0)) return false;
+        P[o + 2] = c.center[2] + R + margin;
+        return true;
+      }
       const R = radialRadius(c, [dx, dy, dz]);
       if (!(R > 0) || r >= R + margin) return false;
       const k = (R + margin) / r;

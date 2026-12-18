@@ -555,6 +555,94 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   copy of another space is removed only once it is an hour old; a name without it is judged by its pid as before
   (`scripts/lib/verify-run.mjs`). Test "a scratch copy of another PID namespace or machine goes by its age alone, never
   by what its pid names here" in `tests/verify.test.ts` (failed on the old code: the live copy was removed).
+- `npm run verify` F6: `testStepStatus` now reports a vitest run with no exit code (a signal ended it) as `blocked`,
+  whatever its report says, as `unfinished` does for every step. It reported a plain `fail` ("vitest exit null with no
+  failed test"), or a fail for the report's failures or its missing report; the re-run of a timeout-only failure with
+  no exit code was "failed again", a fail, when the caller gave it no `unfinished` reason. Step F6 already turned such
+  a run into `blocked` before it called the function and always gives the re-run's reason, so `npm run verify` itself
+  is unchanged; the exported function now keeps the rule on its own (`scripts/lib/verify-steps.mjs`). Tests "a run
+  ended by a signal (no exit code) is blocked whatever its report says, never a fail" and "a re-run ended by a signal
+  (no exit code) is blocked although no unfinished reason was given, never a fail" in `tests/verify.test.ts` (both
+  failed on the old code).
+- Models: a cached model file whose `stat` fails (a link loop, or a link into a directory this process may not search),
+  or that this process may not read for its hash (no read permission), is replaced by a verified download instead of
+  stopping model setup. `pinProblem` let the `stat` error and the read error of the hash escape (only a missing file was
+  handled), so `fae models fetch` and every model load stopped with `ELOOP` or `EACCES` before the download that
+  replaces the file, and `fae models verify` stopped instead of reporting it. It is now a problem like a mismatch
+  ("cannot be inspected (ELOOP)", "cannot be read (EACCES)"): `fetchModel` downloads the file (or refuses with
+  downloads off) and `verifyModel` reports it; a cache directory this process may not read or write still fails the
+  fetch with that error (`src/integrations/models/models.ts`). Tests "replaces a cached file it cannot inspect (a link
+  loop) with a verified download, and verifyModel reports it" and "replaces a cached file it cannot read with a verified
+  download, and verifyModel reports it" in `tests/models-pinning.test.ts` (both failed on the old code).
+- `npm run verify`: a command that exits while a process that left its group (one started detached) still holds its
+  output no longer keeps `run` waiting. `run` stopped reading such output only on the timeout path, so with no
+  `timeoutMs` it waited for as long as that process ran (for ever, for a daemon), and with a limit it waited to the end
+  of the limit and reported a command that had exited in time as timed out. It now stops reading one second after the
+  command has exited and no process of its group is left, with the command's own exit code; a process of the group
+  that holds the output is still waited for and ended at the limit (`scripts/lib/verify-run.mjs`, docs/TESTING.md).
+  Test "a command that exits returns although a process that left its group keeps the output open, with or without a
+  limit" in `tests/verify.test.ts` (failed on the old code).
+- Atomic writes: a write whose temporary file name is taken (another write with the same explicit `tag`) no longer
+  removes that file. Its exclusive create failed and its cleanup then removed the other write's temporary file. That
+  write's rename then failed and its update was lost, or, when a third write had taken the name in between, moved the
+  third write's unfinished file over the target, so readers saw it cut short. A failed write now removes only a
+  temporary file it created (`src/core/atomic-write.ts`); a file already under its name (a live write's, or one left by
+  a crash) stays, and the write fails with `EEXIST`. Today's callers pass a tag with a random part or none, so they did
+  not meet it. Test "never removes another write's temporary file when the same tag is taken, so that write still
+  lands" in `tests/atomic-write.test.ts` (failed on the old code).
+- Appearance: items whose `delete_verts` list MakeHuman helper vertices can be dressed again (female_casualsuit01,
+  female_elegantsuit01, female_sportsuit01, male_casualsuit02, shoes01, shoes02, shoes06, so every end-to-end outfit).
+  This was a regression from the code-scanning autofix merged in pull request 9 (894a9b9). It bounded the list in
+  `appearance_gen.py` `main()` by the body's 13380 vertices. But `delete_verts` index the whole base mesh, helpers
+  included (19158 vertices, the count `validateMhclo` already uses), so the dressing stopped with "delete_verts range
+  13662 - 13837 outside 0..13379". The bound is now the vertex count of the base mesh the fitting indexes. As before
+  the autofix, helper vertices stay out of the render mask, and an index outside the base mesh is still refused. Tests
+  in `tests/appearance-delete-verts.test.ts`: two that run wherever python3 is installed, and a Blender test that
+  dresses a generated body in shoes06 (heavy). All three failed on the old code.
+- Models: `fae models fetch` no longer says that a cached file which differs from its pin is being replaced by a
+  verified download when no download follows. The line came before the refusal with downloads off (`FAE_OFFLINE=1` or
+  "models" disabled) and the refusal behind a proxy without `NODE_USE_ENV_PROXY=1`, so the output announced a
+  replacement, then the fetch failed and left the file as it was. It is now logged after both refusals, just before the
+  download line (`src/integrations/models/models.ts`; historical Graphify finding PR7-2). Model loads (Kokoro, Whisper)
+  pass no log, so they printed neither line before and print neither now. Test "says it replaces a cached file that
+  differs from its pin only when the download will run" in `tests/models-pinning.test.ts` (failed on the old code).
+- Hair: the L1 (clumps) level's `resolvedPoints` counts the points its own collision pass moved; it reported the count
+  of the L0 it was built from, so the L1 `clipping.resolvedPoints` in the stats of `npm run detail -- hair-export` was
+  L0's (on the e2e-01 fixture with 120 guides × 16 children, `long`: 563, was 4 600). Positions, widths, tints and
+  versions are unchanged (`src/engines/character-detail/hair/representations.ts`; historical Graphify finding PR1-1).
+  Test "L1 resolvedPoints counts the points L1's own collision pass moved, not those of L0" in
+  `tests/character-detail-hair.test.ts` (failed on the old code).
+- Hair collision: a point at the centre of a radial solid (the head surface; less than 1e-12 m from it) is pushed out
+  straight up to the surface plus the margin, as a sphere, capsule or ellipsoid already pushes such a point, and
+  `penetration` and `touches` read it as inside, with the radius straight up. The ray from the centre has no direction
+  there, so `projectInPlace` left the point inside the head, and at the exact centre `penetration` gave depth 0 and
+  `touches` false. A radial solid with no surface straight up still leaves such a point where it is. Results for points
+  1e-12 m or more from the centre are bit-identical (800 000 seeded points on the e2e-01 head and torso surfaces), so
+  `COLLISION_VERSION` stays 1.5.1 (`src/engines/character-detail/hair/collision.ts`; historical finding C-24 item 6).
+  Test "is pushed out straight up and counts as inside, as at the centre of a sphere, capsule or ellipsoid" in
+  `tests/character-detail-hair-collision-edges.test.ts` (failed on the old code).
+- Shot QC: a shot that asked for Cycles and fell back to Three.js is judged as the Three.js frames it is. The renderer
+  came from the request alone (`render.backend`, else `backends.default`), so the isolated bright pixels of such a shot
+  were path-tracing fireflies (an anomaly, with the Cycles explanation) instead of rasteriser content (an artistic
+  finding). Production QC now gives `runShotQc` the run's shot state, and `shotQcContext` takes the backend that drew
+  the shot (`drawnBy`: a record with no `backend` predates the hybrid pipeline, so Three.js); the shot-qc CLI reads it
+  from `output/<id>/state.json` and judges a shot with no record by its request, as before (`src/pipeline/shot-qc.ts`,
+  `src/pipeline/stages/qc.ts`, `src/cli/shot-qc.ts`, docs/SHOT_QC.md, docs/CONFIGURATION.md; Graphify review 15,
+  R15-2). Only the class and explanation of the fireflies finding change; both classes are a WARN that never blocks,
+  so no production readiness changes. Tests "production shot QC judges a shot that fell back by the backend that drew
+  it, not by the default it asked for" and "classes isolated bright pixels in a shot that fell back to Three.js as
+  content, by the shot state of the run" in `tests/cycles.test.ts` (both failed on the old code).
+- Graphify ledger: `docs/reviews/GRAPHIFY_LEDGER.md` records every finding of Graphify's reviews of pull requests 1 to
+  9, up to review 15 of pull request 7 (161 rows for 195 findings), with its classification, evidence and thread, the
+  21 claims raised more than once, and the 11 rows (32 findings) still open: no classification on record, a STILL_OPEN
+  with no fix, NEEDS_REPRODUCTION or an unresolved thread. Of review 15 (`59c1b09`), R15-2 is fixed in this pull
+  request (the shot QC bullet above), and R15-1 and R15-3 repeat the false positives R14-4 and S11-5. 60 older rows
+  of pull requests 1, 3, 4, 6 and 7 are classified with evidence taken at `1ec0dc8` ("Later" notes). Six of them were
+  defects reproduced at HEAD: C-24 item 6, PR1-1 and PR7-2 are fixed in this pull request (the bullets above); C-24
+  item 16 (which fingerprint layer an equipment part belongs to is the owner's decision), R8-P1-production-447 (the
+  owner's decision) and R10 (fixed on the Part VI branch) stay open. Six rows (27 findings) whose text was not
+  recovered stay NEEDS_REPRODUCTION. CLAUDE.md now says to read it before a triage and to add a row for every new
+  finding. Format test in `tests/graphify-ledger.test.ts`.
 
 ### Internal review of the pull request 7 changes
 

@@ -149,12 +149,27 @@ async function sha256OfFile(file: string): Promise<string> {
   return h.digest('hex');
 }
 
-/** Why a cached file does not match its pin, or null when it does (size first, then SHA-256). */
+/**
+ * Why a cached file does not match its pin, or null when it does (size first, then SHA-256). A file whose `stat` fails
+ * (a link loop, no permission on the cache) does not match either, as in `modelCached`, and neither does one that
+ * cannot be read for its hash (no read permission): `verifyModel` reports it, and `fetchModel` replaces it with a
+ * verified download, or fails with the fs error when the cache directory itself cannot be read or written.
+ */
 async function pinProblem(file: string, pin: ModelFilePin): Promise<string | null> {
-  const st = fs.statSync(file, { throwIfNoEntry: false });
+  let st: fs.Stats | undefined;
+  try {
+    st = fs.statSync(file, { throwIfNoEntry: false });
+  } catch (e) {
+    return `cannot be inspected (${(e as NodeJS.ErrnoException).code ?? String(e)})`;
+  }
   if (!st?.isFile()) return 'missing';
   if (st.size !== pin.bytes) return `${st.size} bytes, pinned ${pin.bytes}`;
-  const sha256 = await sha256OfFile(file);
+  let sha256: string;
+  try {
+    sha256 = await sha256OfFile(file);
+  } catch (e) {
+    return `cannot be read (${(e as NodeJS.ErrnoException).code ?? String(e)})`;
+  }
   return sha256 === pin.sha256 ? null : `sha256 ${sha256}, pinned ${pin.sha256}`;
 }
 
@@ -235,11 +250,12 @@ function removeStalePartials(dest: string, log?: (line: string) => void): void {
 
 /**
  * Make every pinned file of `m` present and verified in the cache. A file already there is re-hashed and kept when
- * it matches its pin. A missing file, or one that does not match, is downloaded from the pinned commit through
- * `downloadVerified`, unless downloads are off (FAE_OFFLINE=1 or "models" disabled in config/engines.json): a file that
- * does not match is replaced only by a verified download renamed over it, never deleted first, so a refused or failed
- * download leaves the cache as it was and a good file another process has just put in place is never removed. Either
- * way this throws unless every file matches its pin, so a file that does not is never loaded.
+ * it matches its pin. A missing file, or one that does not match or cannot be inspected (`pinProblem`), is downloaded
+ * from the pinned commit through `downloadVerified`, unless downloads are off (FAE_OFFLINE=1 or "models" disabled in
+ * config/engines.json): a file that does not match is replaced only by a verified download renamed over it, never
+ * deleted first, so a refused or failed download leaves the cache as it was and a good file another process has just
+ * put in place is never removed. Either way this throws unless every file matches its pin, so a file that does not is
+ * never loaded.
  */
 export async function fetchModel(m: ModelInfo, o: FetchModelOptions = {}): Promise<{ downloaded: string[]; present: string[] }> {
   assertUsableModel(m);
@@ -253,11 +269,11 @@ export async function fetchModel(m: ModelInfo, o: FetchModelOptions = {}): Promi
       out.present.push(f);
       continue;
     }
-    if (problem !== 'missing') o.log?.(`! ${m.repo}/${f} in the cache does not match its pin (${problem}): replacing it with a verified download`);
     const state = problem === 'missing' ? 'is not cached' : `has a cached ${f} that does not match its pin (${problem})`;
     if (offline()) throw new Error(`model ${m.repo} ${state} and downloads are off (FAE_OFFLINE=1 or "models" disabled in config/engines.json) — run: npm run fae -- models fetch`);
     if (!o.fetch && (process.env.HTTPS_PROXY || process.env.https_proxy) && process.env.NODE_USE_ENV_PROXY !== '1')
       throw new Error(`model ${m.repo} must be downloaded; behind a proxy Node's fetch needs NODE_USE_ENV_PROXY=1 (the npm scripts set it)`);
+    if (problem !== 'missing') o.log?.(`! ${m.repo}/${f} in the cache does not match its pin (${problem}): replacing it with a verified download`);
     o.log?.(`· downloading ${m.repo}/${f} @ ${m.revision.slice(0, 12)} (${(pin.bytes / 1e6).toFixed(1)} MB)`);
     await downloadVerified(modelFileUrl(m, f), dest, pin, o.fetch);
     out.downloaded.push(f);

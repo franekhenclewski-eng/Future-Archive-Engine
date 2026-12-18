@@ -8,7 +8,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PassThrough } from 'node:stream';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as models from '../src/integrations/models/models.js';
 import { MODELS, modelCached, type ModelInfo } from '../src/integrations/models/models.js';
 
@@ -230,12 +231,106 @@ describe('fetchModel', () => {
     expect(listFiles(process.env.FAE_MODEL_CACHE!)).toEqual([path.join(m.repo, 'config.json')]);
   });
 
+  // Graphify review of pull request 7 (46cbd1e, R14-8): pinProblem let a stat error escape (only a missing file was
+  // handled), so fetchModel and verifyModel stopped with ELOOP (EACCES for a user other than root) for a cached file
+  // that modelCached reports as not cached, instead of replacing it with a verified download or reporting it.
+  it('replaces a cached file it cannot inspect (a link loop) with a verified download, and verifyModel reports it', async () => {
+    const m = testModel();
+    const served = fakeFetch(servedFiles(m));
+    await models.fetchModel(m, { fetch: served.fetch });
+    const config = path.join(process.env.FAE_MODEL_CACHE!, m.repo, 'config.json');
+    fs.rmSync(config);
+    fs.symlinkSync('config.json', config); // a link to itself: every stat of it fails with ELOOP
+    expect(modelCached(m)).toBe(false);
+    expect(await models.verifyModel(m)).toEqual(['config.json: cannot be inspected (ELOOP)']);
+    // with downloads off the link stays as it was, and the refusal names it
+    process.env.FAE_OFFLINE = '1';
+    await expect(models.fetchModel(m, { fetch: served.fetch })).rejects.toThrow(/config\.json that does not match its pin \(cannot be inspected \(ELOOP\)\) and downloads are off/);
+    expect(fs.lstatSync(config).isSymbolicLink()).toBe(true);
+    delete process.env.FAE_OFFLINE;
+    const log: string[] = [];
+    const fetched = await models.fetchModel(m, { fetch: served.fetch, log: (line) => log.push(line) });
+    expect(fetched).toEqual({ downloaded: ['config.json'], present: ['onnx/model.onnx'] });
+    expect(log).toContain(`! ${m.repo}/config.json in the cache does not match its pin (cannot be inspected (ELOOP)): replacing it with a verified download`);
+    expect(fs.lstatSync(config).isFile()).toBe(true);
+    expect(fs.readFileSync(config, 'utf8')).toBe(FILE_A);
+    expect(modelCached(m)).toBe(true);
+    expect(await models.verifyModel(m)).toEqual([]);
+  });
+
+  // The same review: a cached file that stat can read but this process may not read (right size, mode 000, for a user
+  // other than root) made the hash reject with EACCES, so fetchModel and verifyModel stopped there. Root reads a mode
+  // 000 file, so the read error is made here by the stream that hashes it.
+  it('replaces a cached file it cannot read with a verified download, and verifyModel reports it', async () => {
+    const m = testModel();
+    const served = fakeFetch(servedFiles(m));
+    await models.fetchModel(m, { fetch: served.fetch });
+    const config = path.join(process.env.FAE_MODEL_CACHE!, m.repo, 'config.json');
+    fs.writeFileSync(config, 'Z' + FILE_A.slice(1)); // the pinned size, other bytes: only a replacement can make it match
+    const createReadStream = fs.createReadStream;
+    const unreadable = vi.spyOn(fs, 'createReadStream').mockImplementation(((file: fs.PathLike, opts?: Parameters<typeof fs.createReadStream>[1]) => {
+      if (String(file) !== config) return createReadStream(file, opts);
+      const stream = new PassThrough();
+      setImmediate(() => stream.destroy(Object.assign(new Error(`EACCES: permission denied, open '${config}'`), { code: 'EACCES' })));
+      return stream as unknown as fs.ReadStream;
+    }) as typeof fs.createReadStream);
+    try {
+      expect(modelCached(m)).toBe(true); // the size matches, and modelCached does not hash
+      expect(await models.verifyModel(m)).toEqual(['config.json: cannot be read (EACCES)']);
+      const log: string[] = [];
+      const fetched = await models.fetchModel(m, { fetch: served.fetch, log: (line) => log.push(line) });
+      expect(fetched).toEqual({ downloaded: ['config.json'], present: ['onnx/model.onnx'] });
+      expect(log).toContain(`! ${m.repo}/config.json in the cache does not match its pin (cannot be read (EACCES)): replacing it with a verified download`);
+    } finally {
+      unreadable.mockRestore();
+    }
+    expect(fs.readFileSync(config, 'utf8')).toBe(FILE_A);
+    expect(await models.verifyModel(m)).toEqual([]);
+  });
+
   it('never downloads with FAE_OFFLINE=1', async () => {
     const m = testModel();
     process.env.FAE_OFFLINE = '1';
     const served = fakeFetch(servedFiles(m));
     await expect(models.fetchModel(m, { fetch: served.fetch })).rejects.toThrow(/downloads are off/);
     expect(served.urls).toEqual([]);
+  });
+
+  // Regression (Graphify review of pull request 7, PR7-2): the line saying a cached file that differs from its pin is
+  // being replaced came before the offline and proxy refusals, so a fetch that downloads nothing announced a
+  // replacement and then threw, leaving the file as it was.
+  it('says it replaces a cached file that differs from its pin only when the download will run', async () => {
+    const m = testModel();
+    await models.fetchModel(m, { fetch: fakeFetch(servedFiles(m)).fetch });
+    const config = path.join(process.env.FAE_MODEL_CACHE!, m.repo, 'config.json');
+    fs.writeFileSync(config, 'T' + FILE_A.slice(1));
+    const replacing = `! ${m.repo}/config.json in the cache does not match its pin (sha256 ${sha('T' + FILE_A.slice(1))}, pinned ${sha(FILE_A)}): replacing it with a verified download`;
+    // downloads off
+    process.env.FAE_OFFLINE = '1';
+    const offlineLog: string[] = [];
+    await expect(models.fetchModel(m, { fetch: fakeFetch(servedFiles(m)).fetch, log: (line) => offlineLog.push(line) })).rejects.toThrow(/downloads are off/);
+    expect(offlineLog).toEqual([]);
+    delete process.env.FAE_OFFLINE;
+    // behind a proxy that Node's own fetch would not use
+    const env = { HTTPS_PROXY: process.env.HTTPS_PROXY, NODE_USE_ENV_PROXY: process.env.NODE_USE_ENV_PROXY };
+    process.env.HTTPS_PROXY = 'http://127.0.0.1:9';
+    delete process.env.NODE_USE_ENV_PROXY;
+    const proxyLog: string[] = [];
+    try {
+      await expect(models.fetchModel(m, { log: (line) => proxyLog.push(line) })).rejects.toThrow(/NODE_USE_ENV_PROXY=1/);
+    } finally {
+      for (const [k, v] of Object.entries(env)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+    expect(proxyLog).toEqual([]);
+    expect(fs.readFileSync(config, 'utf8')).toBe('T' + FILE_A.slice(1));
+    // a download that runs is announced
+    const log: string[] = [];
+    expect((await models.fetchModel(m, { fetch: fakeFetch(servedFiles(m)).fetch, log: (line) => log.push(line) })).downloaded).toEqual(['config.json']);
+    expect(log).toEqual([replacing, expect.stringMatching(/^· downloading test-org\/test-model\/config\.json @ a{12} /)]);
+    expect(fs.readFileSync(config, 'utf8')).toBe(FILE_A);
   });
 
   it('refuses a model whose revision is not a commit, or whose repository or file would leave the cache', async () => {

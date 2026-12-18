@@ -530,6 +530,26 @@ describe('representations', () => {
     expect(l1Inside).toBe(0);
   });
 
+  // Regression (Graphify review of pull request 1, PR1-1): L1 reported the resolvedPoints of the L0 it was built from,
+  // not the points its own collision pass moved, so the L1 clipping record of detail-hair showed L0's count.
+  it("L1 resolvedPoints counts the points L1's own collision pass moved, not those of L0", () => {
+    let movedLong = 0;
+    for (const style of ['long', 'bob', 'braid', 'short'] as HairStyle[]) {
+      const g = groomOf(style, { childrenPerGuide: 16 });
+      const base = { groom: g, binding: bindChildren(g), guides: g.strands.positions, scalp: SCALP };
+      const l0 = buildStrands({ ...base, colliders: COLLIDERS });
+      const resampled = buildClumps(base, l0); // the same L1 strands, no collision pass
+      const l1 = buildClumps({ ...base, colliders: COLLIDERS }, l0);
+      expect(resampled.resolvedPoints).toBe(0);
+      let moved = 0;
+      for (let i = 0; i < l1.count * l1.points; i++)
+        if (l1.positions[3 * i] !== resampled.positions[3 * i] || l1.positions[3 * i + 1] !== resampled.positions[3 * i + 1] || l1.positions[3 * i + 2] !== resampled.positions[3 * i + 2]) moved++;
+      expect(l1.resolvedPoints).toBe(moved);
+      if (style === 'long') movedLong = moved;
+    }
+    expect(movedLong).toBeGreaterThan(0);
+  });
+
   it('L3 is the envelope of the L0 strands: it keeps the hanging length and holds most strand points (1.0.0 lost them)', () => {
     for (const style of ['long', 'afro', 'short'] as HairStyle[]) {
       const g = groomOf(style, { childrenPerGuide: 8 });

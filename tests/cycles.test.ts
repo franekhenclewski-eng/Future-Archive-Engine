@@ -409,6 +409,69 @@ describe('backends.default (config/render.json) decides for shots that name no b
     expect(await renderers('cycles')).toEqual({ S01: 'cycles', S02: 'cycles', S03: 'threejs' });
     expect(await renderers('threejs')).toEqual({ S01: 'threejs', S02: 'threejs', S03: 'threejs' });
   });
+
+  it('production shot QC judges a shot that fell back by the backend that drew it, not by the default it asked for', async () => {
+    // regression (Graphify review 15, R15-2): the renderer came from the request alone, so a shot that asked for Cycles
+    // through backends.default and fell back was judged as Cycles frames although Three.js drew it
+    const analysis = { width: 360, height: 640 };
+    const { planBackends: plan, shotQcContext: ctx } = await withDefault('cycles');
+    const s = inheritsDefault();
+    const p = await plan(s, 'draft', quiet, {}); // the Cycles flag is off: S01 and S02 fall back to Three.js
+    expect(p.fallbacks.map((f) => f.split(':')[0])).toEqual(['S01', 'S02']);
+    const judged = (drawn: (id: string) => 'threejs' | 'cycles' | undefined) => Object.fromEntries(s.shots.map((shot) => [shot.id, ctx(s, shot.id, 0, 'draft', analysis, drawn(shot.id)).renderer]));
+    expect(judged((id) => p.shots[id].backend)).toEqual({ S01: 'threejs', S02: 'threejs', S03: 'threejs' });
+    // what drew the shot wins over what it asked for; without it (no record of the run), the request decides as before
+    expect(judged(() => 'cycles')).toEqual({ S01: 'cycles', S02: 'cycles', S03: 'cycles' });
+    expect(judged(() => undefined)).toEqual({ S01: 'cycles', S02: 'cycles', S03: 'threejs' });
+  });
+});
+
+describe('production shot QC: the backend that drew each shot', () => {
+  /** Isolated bright pixels on a dark frame: path-tracing fireflies from Cycles, content (stars) from Three.js. */
+  const stars = (width: number, height: number) => {
+    const data = new Uint8Array(width * height * 3).fill(20);
+    for (let y = 5; y < height; y += 12) for (let x = 5; x < width; x += 12) data.fill(255, (y * width + x) * 3, (y * width + x) * 3 + 3);
+    return { width, height, data };
+  };
+
+  it('classes isolated bright pixels in a shot that fell back to Three.js as content, by the shot state of the run', async () => {
+    // regression (Graphify review 15, R15-2): runShotQc never saw the run's shot state, so S02 and S03, which ask for
+    // Cycles (render.backend) and fall back with the committed config (the Cycles flag off), were judged as Cycles
+    // frames: their isolated bright pixels were path-tracing fireflies (anomaly) although Three.js drew them
+    vi.resetModules();
+    vi.doMock('../src/lib/media/image.js', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('../src/lib/media/image.js')>()),
+      readFramesRgb: async (_file: string, o: { width: number; height: number }) => [0, 1, 2].map(() => stars(o.width, o.height)),
+    }));
+    let runShotQc: typeof import('../src/pipeline/shot-qc.js').runShotQc;
+    try {
+      ({ runShotQc } = await import('../src/pipeline/shot-qc.js'));
+    } finally {
+      vi.doUnmock('../src/lib/media/image.js');
+    }
+    const spec = loadTestbed();
+    const plan = await planBackends(spec, 'draft', quiet, {});
+    expect(plan.fallbacks.map((f) => f.split(':')[0])).toEqual(['S02', 'S03']);
+    // the shot state the render stage writes: backend, and the fallback reason (shot-render.ts)
+    const states = Object.fromEntries(Object.entries(plan.shots).map(([id, b]) => [id, { backend: b.backend, ...(b.backend === 'threejs' && b.fallback ? { fallback: b.fallback } : {}) }]));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-shot-qc-'));
+    try {
+      const files = spec.shots.map((s) => {
+        const f = path.join(dir, `${s.id}.mp4`);
+        fs.writeFileSync(f, '');
+        return f;
+      });
+      const fireflies = async (records: Record<string, { backend?: 'threejs' | 'cycles' }>) =>
+        Object.fromEntries(Object.entries(await runShotQc(spec, files, 'draft', records)).map(([id, r]) => [id, r.findings.find((f) => f.check === 'fireflies')?.class]));
+      expect(await fireflies(states)).toEqual({ S01: 'artistic', S02: 'artistic', S03: 'artistic' });
+      // the same frames from a shot Cycles drew are path-tracing fireflies
+      expect(await fireflies({ ...states, S03: { backend: 'cycles' } })).toEqual({ S01: 'artistic', S02: 'artistic', S03: 'anomaly' });
+      // a record written before the hybrid pipeline names no backend: Three.js drew it
+      expect(await fireflies({ S01: {}, S02: {}, S03: {} })).toEqual({ S01: 'artistic', S02: 'artistic', S03: 'artistic' });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('backend QC checks', () => {

@@ -57,8 +57,9 @@ reason, wherever Cycles cannot draw it. The other readers follow the same rule:
   `backends.default` as the source of the request (the flag and Blender belong to the session and are not checked
   there);
 - `fae estimate` takes the same default when it picks the backend each shot is costed for;
-- production shot QC judges a shot as Cycles or Three.js output by the backend it asks for (not the one that drew
-  it after a fallback).
+- production shot QC judges a shot as Cycles or Three.js output by the backend that drew it, from the shot's record
+  in `output/<id>/state.json`, so a shot that fell back is judged as Three.js output; the shot-qc CLI does the same,
+  and judges a shot with no record by the backend it asks for.
 
 The production-defaults rule F (`fae new`: physical falloff for dual-backend productions) looks only at an explicit
 `render.backend`. Run profiles follow the run quality (`cycles.qualityToProfile`: draft → draft, preview → review,

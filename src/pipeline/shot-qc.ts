@@ -2,8 +2,8 @@
  * Shot QC inside production QC (Stage 1 decision D2, docs/SHOT_QC.md "Production QC").
  *
  * Every shot's rendered frames go through the shot QC detectors (src/engines/qc/shot-qc.ts) with the shot's context:
- * lighting intent, flash/fade windows, dense atmosphere, depth of field, the grade's own grain, the renderer, and the
- * effects the spec declares intentional (shot.qc.intentional, decision D6).
+ * lighting intent, flash/fade windows, dense atmosphere, depth of field, the grade's own grain, the backend that drew
+ * the shot (its shot state), and the effects the spec declares intentional (shot.qc.intentional, decision D6).
  *
  * Only hard failures block: a blank, corrupt or missing-texture frame makes the film not production-ready, and the
  * check says which shot, frame and detector. Anomalies and artistic findings are reported as a WARN that never
@@ -36,8 +36,19 @@ export const SHOT_QC_BLOCKING = { enabled: true, since: '2026-12-06', gate: 'cri
 /** Width of the frames shot QC analyses (the same default as the shot-qc CLI). */
 export const SHOT_QC_WIDTH = 360;
 
-/** The detectors' context for one shot; `from` = index of the first analysed frame in the shot's render. */
-export function shotQcContext(spec: ProductionSpec, id: string, from: number, quality: string, analysis: { width: number; height: number }): ShotQcContext {
+/**
+ * The backend that drew a shot, from its record in the run's shot state (no `backend`: a record written before the
+ * hybrid pipeline, so Three.js, as the render-backends check reads it); undefined without a record.
+ */
+export function drawnBy(record: { backend?: 'threejs' | 'cycles' } | undefined): 'threejs' | 'cycles' | undefined {
+  return record ? (record.backend ?? 'threejs') : undefined;
+}
+
+/**
+ * The detectors' context for one shot; `from` = index of the first analysed frame in the shot's render, `drawn` = the
+ * backend that drew it (`drawnBy` of its shot state; undefined: judged by the backend it asks for).
+ */
+export function shotQcContext(spec: ProductionSpec, id: string, from: number, quality: string, analysis: { width: number; height: number }, drawn?: 'threejs' | 'cycles'): ShotQcContext {
   const timeline = buildTimeline(spec);
   const idx = spec.shots.findIndex((s) => s.id === id);
   if (idx < 0) throw new Error(`shot QC: no shot ${id}`);
@@ -54,9 +65,9 @@ export function shotQcContext(spec: ProductionSpec, id: string, from: number, qu
   const grainAmount = lookPost(look)?.params.grain ?? houseGrade.grain;
   const render = isQualityName(quality) ? QUALITY[quality] : analysis;
   const noiseFloor = gradeNoiseFloor(grainAmount, render, analysis);
-  // the backend the shot asks for: its render.backend, else config/render.json backends.default (as cyclesCandidates
-  // decides); a shot that fell back was drawn by Three.js (see the run's render-backends QC)
-  const renderer = (shot.render?.backend ?? loadRenderConfig().backends.default) === 'cycles' ? 'cycles' : 'threejs';
+  // the backend that drew the shot (a shot that fell back was drawn by Three.js: the run's render-backends QC), else
+  // the one it asks for: its render.backend, else config/render.json backends.default (as cyclesCandidates decides)
+  const renderer = drawn ?? ((shot.render?.backend ?? loadRenderConfig().backends.default) === 'cycles' ? 'cycles' : 'threejs');
   const declared: DeclaredEffect[] = (shot.qc?.intentional ?? []).map((d) => ({
     effect: d.effect,
     reason: d.reason,
@@ -126,8 +137,16 @@ export function shotQcCheck(results: Record<string, ShotQcResult>, blocking: { e
   };
 }
 
-/** Run shot QC on every rendered shot of a production run (frames decoded at SHOT_QC_WIDTH). */
-export async function runShotQc(spec: ProductionSpec, shotFiles: string[], quality: string): Promise<Record<string, ShotQcResult>> {
+/**
+ * Run shot QC on every rendered shot of a production run (frames decoded at SHOT_QC_WIDTH), each judged by the backend
+ * that drew it: `records` is the run's shot state at this quality (shot id → record).
+ */
+export async function runShotQc(
+  spec: ProductionSpec,
+  shotFiles: string[],
+  quality: string,
+  records: Record<string, { backend?: 'threejs' | 'cycles' } | undefined>,
+): Promise<Record<string, ShotQcResult>> {
   const width = SHOT_QC_WIDTH;
   const height = Math.round((width * spec.format.height) / spec.format.width / 2) * 2;
   const out: Record<string, ShotQcResult> = {};
@@ -135,7 +154,7 @@ export async function runShotQc(spec: ProductionSpec, shotFiles: string[], quali
     const file = shotFiles[i];
     if (!file || !fs.existsSync(file)) continue;
     const frames = await readFramesRgb(file, { width, height });
-    out[shot.id] = analyseShot(frames, shotQcContext(spec, shot.id, 0, quality, { width, height }));
+    out[shot.id] = analyseShot(frames, shotQcContext(spec, shot.id, 0, quality, { width, height }, drawnBy(records[shot.id])));
   }
   return out;
 }

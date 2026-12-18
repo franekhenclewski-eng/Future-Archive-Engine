@@ -57,6 +57,21 @@ describe('atomic writes', () => {
     expect(fs.readdirSync(dir)).toEqual(['a-directory']);
   });
 
+  it("never removes another write's temporary file when the same tag is taken, so that write still lands", () => {
+    // automated review of pull request 7: a second write with the same explicit tag failed its exclusive create and
+    // then removed the first write's temporary file, whose rename failed and whose update was lost
+    const f = path.join(dir, 'production.json');
+    fs.writeFileSync(f, 'old');
+    const tag = '123-b0123-abcd';
+    const first = tempPath(f, tag); // a first write with this tag: its temporary file is written, not renamed yet
+    fs.writeFileSync(first, 'first write', { flag: 'wx' });
+    expect(() => writeFileAtomic(f, 'second write', { tag })).toThrow(/EEXIST/);
+    expect(fs.readFileSync(first, 'utf8')).toBe('first write');
+    fs.renameSync(first, f); // the first write's rename
+    expect(fs.readFileSync(f, 'utf8')).toBe('first write');
+    expect(fs.readdirSync(dir)).toEqual(['production.json']);
+  });
+
   it('names temporary files `.<name>.<tag>.fae-tmp`, git-ignored, with the writer readable back', () => {
     const t = tempPath(path.join(dir, 'production.json'), '123-b0123-abcd');
     expect(path.basename(t)).toBe('.production.json.123-b0123-abcd.fae-tmp');
