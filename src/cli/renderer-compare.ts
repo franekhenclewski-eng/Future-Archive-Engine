@@ -141,7 +141,7 @@ function runTool(step: SuiteStep, args: string[], logFile: string): Promise<{ co
 async function main() {
   const steps = suiteSteps(MODE, shotsOf);
   if (DRY) {
-    for (const s of steps) console.log(`${s.id.padEnd(16)} npx tsx ${TOOL_SCRIPTS[s.tool]} ${s.args.join(' ')}${s.after ? ` <${s.after} run>` : ''}`);
+    for (const s of steps) console.log(`${s.id.padEnd(16)} npx tsx ${[TOOL_SCRIPTS[s.tool], ...s.args, ...(s.after ? [`<${s.after} run>`] : [])].join(' ')}`);
     return;
   }
   const reused = REUSE.map((dir) => {
